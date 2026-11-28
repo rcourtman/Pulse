@@ -13,8 +13,8 @@ settings, and metrics stay inside the client runtime;
 duplicate hostnames across clients never collide because they never share a
 runtime namespace.
 
-The canonical install is the deploy bundle at
-[`deploy/provider-msp/`](../deploy/provider-msp/): a Docker Compose stack
+The canonical install is the `deploy/provider-msp/` deploy bundle in the Pulse
+repository: a Docker Compose stack
 (Traefik ingress with wildcard TLS, a hardened Docker socket proxy, and the
 control plane), a guided `setup.sh` for fresh hosts, `upgrade.sh` for
 backup-gated upgrades, and `run-install-proof.sh` for an end-to-end fresh
