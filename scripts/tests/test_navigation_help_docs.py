@@ -207,6 +207,77 @@ class NavigationHelpDocsTest(unittest.TestCase):
                 self.assertIn(f'= "{resource}"', perms_go)
                 self.assertIn(f"`{resource}`", arch)
 
+        self.assertIn("`@utility bg-page`", arch)
+        self.assertIn("Tailwind CSS v4", arch)
+        self.assertIn("without DaisyUI or removed `bg-base` classes", arch)
+        self.assertNotIn("(`bg-base`, `bg-surface`", arch)
+
+    def test_design_system_guide_matches_index_css_eslint_and_toggle_model(self):
+        guide = (ROOT / "frontend-modern/DESIGN_SYSTEM.md").read_text(encoding="utf-8")
+        index_css = (ROOT / "frontend-modern/src/index.css").read_text(encoding="utf-8")
+        eslint_cfg = (ROOT / "frontend-modern/eslint.config.js").read_text(encoding="utf-8")
+        toggle_model = (ROOT / "frontend-modern/src/components/shared/toggleModel.ts").read_text(encoding="utf-8")
+        button_model = (ROOT / "frontend-modern/src/components/shared/buttonModel.ts").read_text(encoding="utf-8")
+        form_ts = (ROOT / "frontend-modern/src/components/shared/Form.ts").read_text(encoding="utf-8")
+
+        self.assertIn("@utility bg-page {", index_css)
+        self.assertIn("background-color: var(--color-bg-base);", index_css)
+        self.assertIn("@utility form-select-arrow {", index_css)
+        self.assertIn("@layer utilities {", index_css)
+        self.assertIn("@apply bg-surface border border-border shadow-xs rounded-md;", index_css)
+        self.assertIn("form-select-arrow", form_ts)
+        self.assertIn("'src/features/**/*.{ts,tsx}', 'src/utils/**/*.{ts,tsx}'", eslint_cfg)
+        self.assertIn("TOGGLE_CHECKED_CLASS = 'bg-blue-500'", toggle_model)
+        self.assertIn("TOGGLE_UNCHECKED_CLASS = 'bg-border'", toggle_model)
+        self.assertIn("TOGGLE_KNOB_BASE_CLASS = 'bg-surface border border-border-subtle'", toggle_model)
+
+        for variant in (
+            "primary",
+            "primaryFlat",
+            "secondary",
+            "danger",
+            "dangerOutline",
+            "dangerGhost",
+            "warning",
+            "warningSolid",
+            "info",
+            "success",
+            "successOutline",
+            "successGhost",
+            "ghost",
+            "outline",
+        ):
+            with self.subTest(button_variant=variant):
+                self.assertIn(f"'{variant}'", button_model)
+                self.assertIn(f"`{variant}`", guide)
+
+        for phrase in (
+            "src/components`, `src/pages`, `src/features`, and `src/utils`",
+            "(`bg-page`, `bg-surface`, `bg-surface-alt`)",
+            "`bg-page` + `text-white`",
+            "Pulse does not install DaisyUI",
+            "| `bg-page` (`@utility`) | `bg-page` | Page backdrop (`--color-bg-base`) |",
+            "inside `@layer utilities`",
+            "`bg-surface border border-border shadow-xs rounded-md`",
+            "`@utility form-select-arrow`",
+            "`bg-border` unchecked track",
+            "`bg-blue-500` checked track",
+            "`bg-surface` knob with `border-border-subtle`",
+        ):
+            with self.subTest(design_system_phrase=phrase):
+                self.assertIn(phrase, guide)
+
+        for stale in (
+            "| `base` | `bg-base` |",
+            "(`bg-base`, `bg-surface`, `bg-surface-alt`)",
+            "`bg-base` + `text-white`",
+            "using `@layer base`",
+            "shadow-sm rounded-md",
+            "mapped to `base`, `surface`, and `blue`",
+        ):
+            with self.subTest(stale_design_system_phrase=stale):
+                self.assertNotIn(stale, guide)
+
     def test_help_index_and_storage_proposal_status_match_shipped_docs(self):
         readme = doc_text("README.md")
         self.assertEqual(
