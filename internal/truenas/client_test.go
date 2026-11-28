@@ -38,6 +38,7 @@ func (t *closeTrackingTransport) CloseIdleConnections() {
 }
 
 func TestClientGetters(t *testing.T) {
+	t.Parallel()
 	server := newMockServer(t, defaultAPIResponses(), nil)
 	t.Cleanup(server.Close)
 
@@ -153,6 +154,7 @@ func TestClientGetters(t *testing.T) {
 }
 
 func TestClientAuthHeaderAPIKey(t *testing.T) {
+	t.Parallel()
 	server := newMockServer(t, map[string]apiResponse{
 		"/api/v2.0/system/info": {body: `{"hostname":"nas","version":"TrueNAS-SCALE-24.10.2","buildtime":"b","uptime_seconds":1}`},
 	}, func(t *testing.T, request *http.Request) {
@@ -172,6 +174,7 @@ func TestClientAuthHeaderAPIKey(t *testing.T) {
 }
 
 func TestClientAuthHeaderBasic(t *testing.T) {
+	t.Parallel()
 	server := newMockServer(t, map[string]apiResponse{
 		"/api/v2.0/system/info": {body: `{"hostname":"nas","version":"TrueNAS-SCALE-24.10.2","buildtime":"b","uptime_seconds":1}`},
 	}, func(t *testing.T, request *http.Request) {
@@ -195,6 +198,7 @@ func TestClientAuthHeaderBasic(t *testing.T) {
 }
 
 func TestGetSystemInfoAcceptsStructuredBuildTime(t *testing.T) {
+	t.Parallel()
 	var response systemInfoResponse
 	if err := json.Unmarshal([]byte(`{"hostname":"nas","version":"TrueNAS-SCALE-25.10.3.1","buildtime":{"$date":"2026-05-14T18:24:01+02:00"},"uptime_seconds":1}`), &response); err != nil {
 		t.Fatalf("Unmarshal() error = %v", err)
@@ -206,6 +210,7 @@ func TestGetSystemInfoAcceptsStructuredBuildTime(t *testing.T) {
 }
 
 func TestGetSystemInfoAcceptsFractionalUptimeSeconds(t *testing.T) {
+	t.Parallel()
 	var response systemInfoResponse
 	if err := json.Unmarshal([]byte(`{"hostname":"nas","version":"TrueNAS-SCALE-25.10.3.1","buildtime":{"$date":"2026-05-14T18:24:01+02:00"},"uptime_seconds":360144.629139547}`), &response); err != nil {
 		t.Fatalf("Unmarshal() error = %v", err)
@@ -217,6 +222,7 @@ func TestGetSystemInfoAcceptsFractionalUptimeSeconds(t *testing.T) {
 }
 
 func TestTestConnectionSuccessAndFailure(t *testing.T) {
+	t.Parallel()
 	successServer := newMockServer(t, map[string]apiResponse{
 		"/api/v2.0/system/info": {body: `{"hostname":"nas","version":"TrueNAS-SCALE-24.10.2","buildtime":"b","uptime_seconds":1}`},
 	}, nil)
@@ -239,6 +245,7 @@ func TestTestConnectionSuccessAndFailure(t *testing.T) {
 }
 
 func TestFetchSnapshot(t *testing.T) {
+	t.Parallel()
 	server := newMockServer(t, defaultAPIResponses(), nil)
 	t.Cleanup(server.Close)
 
@@ -288,6 +295,7 @@ func (r *recordingTransport) RoundTrip(req *http.Request) (*http.Response, error
 // that Pulse collects only the enabled surfaces; a disabled one must send no
 // request at all.
 func TestFetchSnapshotHonorsCollectionScope(t *testing.T) {
+	t.Parallel()
 	const (
 		poolPath        = "/api/v2.0/pool"
 		bootPath        = "/api/v2.0/boot/get_state"
@@ -353,6 +361,7 @@ func TestFetchSnapshotHonorsCollectionScope(t *testing.T) {
 }
 
 func TestGetPoolsDatasetsAndAlertsUseNativeQueryShapes(t *testing.T) {
+	t.Parallel()
 	server := newMockServerWithRPC(t, map[string]apiResponse{
 		"/api/v2.0/pool":         {status: http.StatusInternalServerError, body: `{"error":"legacy pool endpoint should not be used"}`},
 		"/api/v2.0/pool/dataset": {status: http.StatusInternalServerError, body: `{"error":"legacy dataset endpoint should not be used"}`},
@@ -417,6 +426,7 @@ func TestGetPoolsDatasetsAndAlertsUseNativeQueryShapes(t *testing.T) {
 }
 
 func TestGetAlertsParsesLegacyDiskIdentityArguments(t *testing.T) {
+	t.Parallel()
 	responses := defaultAPIResponses()
 	responses["/api/v2.0/alert/list"] = apiResponse{
 		body: `[{"id":"smart-1","level":"WARNING","formatted":"53 uncorrectable errors reported for /dev/sda (SER-A).","source":"SMART","klass":"SMARTUncorrectedErrorsAlert","args":{"ue":53,"name":"/dev/sda","serial":"SER-A"},"dismissed":true,"datetime":{"$date":1707400000000}}]`,
@@ -437,6 +447,7 @@ func TestGetAlertsParsesLegacyDiskIdentityArguments(t *testing.T) {
 }
 
 func TestSMARTAlertEvidenceFromArgsUsesOnlyTypedNativeFields(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name                string
 		class               string
@@ -484,6 +495,7 @@ func TestSMARTAlertEvidenceFromArgsUsesOnlyTypedNativeFields(t *testing.T) {
 }
 
 func TestGetServicesUsesNativeServiceQueryShape(t *testing.T) {
+	t.Parallel()
 	server := newMockServerWithRPC(t, map[string]apiResponse{
 		"/api/v2.0/service": {status: http.StatusInternalServerError, body: `{"error":"legacy service endpoint should not be used"}`},
 	}, nil, func(t *testing.T, conn *websocket.Conn) {
@@ -533,6 +545,7 @@ func TestGetServicesUsesNativeServiceQueryShape(t *testing.T) {
 }
 
 func TestGetDisksUsesNativeDiskQueryShape(t *testing.T) {
+	t.Parallel()
 	connectionCount := 0
 	server := newMockServerWithRPC(t, map[string]apiResponse{
 		"/api/v2.0/disk": {status: http.StatusInternalServerError, body: `{"error":"legacy disk endpoint should not be used"}`},
@@ -604,6 +617,7 @@ func TestGetDisksUsesNativeDiskQueryShape(t *testing.T) {
 }
 
 func TestGetDisksParsesRESTSmartStatus(t *testing.T) {
+	t.Parallel()
 	server := newMockServer(t, map[string]apiResponse{
 		"/api/v2.0/disk": {
 			body: `[
@@ -652,6 +666,7 @@ func TestGetDisksParsesRESTSmartStatus(t *testing.T) {
 }
 
 func TestGetVMsParsesNativeVMQueryShape(t *testing.T) {
+	t.Parallel()
 	server := newMockServerWithRPC(t, map[string]apiResponse{}, nil, func(t *testing.T, conn *websocket.Conn) {
 		authReq := readRPCRequest(t, conn)
 		if authReq.Method != "auth.login_with_api_key" {
@@ -728,6 +743,7 @@ func TestGetVMsParsesNativeVMQueryShape(t *testing.T) {
 }
 
 func TestGetAppsParsesNativeAppQueryShape(t *testing.T) {
+	t.Parallel()
 	server := newMockServerWithRPC(t, map[string]apiResponse{
 		"/api/v2.0/app": {status: http.StatusInternalServerError, body: `{"error":"legacy app endpoint should not be used"}`},
 	}, nil, func(t *testing.T, conn *websocket.Conn) {
@@ -777,6 +793,7 @@ func TestGetAppsParsesNativeAppQueryShape(t *testing.T) {
 }
 
 func TestGetAppsEnrichesStatsFromRPC(t *testing.T) {
+	t.Parallel()
 	server := newMockServerWithRPC(t, defaultAPIResponses(), nil, func(t *testing.T, conn *websocket.Conn) {
 		authReq := readRPCRequest(t, conn)
 		if authReq.Method != "auth.login_with_api_key" {
@@ -839,6 +856,7 @@ func TestGetAppsEnrichesStatsFromRPC(t *testing.T) {
 }
 
 func TestGetZFSSnapshotsUsesNativeSnapshotQueryShape(t *testing.T) {
+	t.Parallel()
 	server := newMockServerWithRPC(t, map[string]apiResponse{
 		"/api/v2.0/zfs/snapshot": {status: http.StatusInternalServerError, body: `{"error":"legacy snapshot endpoint should not be used"}`},
 	}, nil, func(t *testing.T, conn *websocket.Conn) {
@@ -893,6 +911,7 @@ func TestGetZFSSnapshotsUsesNativeSnapshotQueryShape(t *testing.T) {
 // must still request only the properties Pulse reads: an unfiltered
 // pool.snapshot.query reads all of them for every snapshot (#4374).
 func TestGetZFSSnapshotsFallbackRequestsOnlyReadProperties(t *testing.T) {
+	t.Parallel()
 	server := newMockServerWithRPC(t, map[string]apiResponse{
 		"/api/v2.0/zfs/snapshot": {status: http.StatusInternalServerError, body: `{"error":"legacy snapshot endpoint should not be used"}`},
 	}, nil, func(t *testing.T, conn *websocket.Conn) {
@@ -963,6 +982,7 @@ func TestGetZFSSnapshotsFallbackRequestsOnlyReadProperties(t *testing.T) {
 }
 
 func TestGetReplicationTasksUsesNativeReplicationQueryShape(t *testing.T) {
+	t.Parallel()
 	server := newMockServerWithRPC(t, map[string]apiResponse{
 		"/api/v2.0/replication": {status: http.StatusInternalServerError, body: `{"error":"legacy replication endpoint should not be used"}`},
 	}, nil, func(t *testing.T, conn *websocket.Conn) {
@@ -1032,6 +1052,7 @@ func TestGetReplicationTasksUsesNativeReplicationQueryShape(t *testing.T) {
 }
 
 func TestStartAndStopAppUseRPCMethods(t *testing.T) {
+	t.Parallel()
 	var rpcSessions int
 	server := newMockServerWithRPC(t, defaultAPIResponses(), nil, func(t *testing.T, conn *websocket.Conn) {
 		rpcSessions++
@@ -1064,6 +1085,7 @@ func TestStartAndStopAppUseRPCMethods(t *testing.T) {
 }
 
 func TestGetAppLogsUsesRPCSubscription(t *testing.T) {
+	t.Parallel()
 	server := newMockServerWithRPC(t, defaultAPIResponses(), nil, func(t *testing.T, conn *websocket.Conn) {
 		authReq := readRPCRequest(t, conn)
 		if authReq.Method != "auth.login_with_api_key" {
@@ -1123,6 +1145,7 @@ func TestGetAppLogsUsesRPCSubscription(t *testing.T) {
 }
 
 func TestGetSystemTelemetryFromRPC(t *testing.T) {
+	t.Parallel()
 	server := newMockServerWithRPC(t, defaultAPIResponses(), nil, func(t *testing.T, conn *websocket.Conn) {
 		authReq := readRPCRequest(t, conn)
 		if authReq.Method != "auth.login_with_api_key" {
@@ -1221,6 +1244,7 @@ func TestGetSystemTelemetryFromRPC(t *testing.T) {
 }
 
 func TestGetSystemMetricHistoryUsesReportingRPC(t *testing.T) {
+	t.Parallel()
 	server := newMockServerWithRPC(t, defaultAPIResponses(), nil, func(t *testing.T, conn *websocket.Conn) {
 		authReq := readRPCRequest(t, conn)
 		if authReq.Method != "auth.login_with_api_key" {
@@ -1326,6 +1350,7 @@ func TestGetSystemMetricHistoryUsesReportingRPC(t *testing.T) {
 }
 
 func TestGetSystemTelemetryIgnoresUnavailableTemperatureRPC(t *testing.T) {
+	t.Parallel()
 	server := newMockServerWithRPC(t, defaultAPIResponses(), nil, func(t *testing.T, conn *websocket.Conn) {
 		authReq := readRPCRequest(t, conn)
 		if authReq.Method != "auth.login_with_api_key" {
@@ -1371,6 +1396,7 @@ func TestGetSystemTelemetryIgnoresUnavailableTemperatureRPC(t *testing.T) {
 }
 
 func TestGetDiskTemperaturesSupportsArrayShape(t *testing.T) {
+	t.Parallel()
 	server := newMockServer(t, map[string]apiResponse{
 		"/api/v2.0/disk/temperatures": {
 			body: `[{"name":"sda","temperature":33},{"identifier":"{disk-2}","temperature_celsius":"48"},{"serial":"SER-C","temperature":{"parsed":52}}]`,
@@ -1395,6 +1421,7 @@ func TestGetDiskTemperaturesSupportsArrayShape(t *testing.T) {
 }
 
 func TestGetDisksToleratesUnavailableTemperatureEndpoint(t *testing.T) {
+	t.Parallel()
 	server := newMockServer(t, map[string]apiResponse{
 		"/api/v2.0/disk": {
 			body: `[{"identifier":"{disk-1}","name":"sda","serial":"SER-A","size":1000000,"model":"Seagate","type":"HDD","pool":"tank","bus":"SATA","rotationrate":7200,"status":"ONLINE"}]`,
@@ -1420,6 +1447,7 @@ func TestGetDisksToleratesUnavailableTemperatureEndpoint(t *testing.T) {
 }
 
 func TestGetDiskTemperaturesFallsBackToReportingRPC(t *testing.T) {
+	t.Parallel()
 	connectionCount := 0
 	server := newMockServerWithRPC(t, map[string]apiResponse{
 		"/api/v2.0/disk": {
@@ -1493,6 +1521,7 @@ func TestGetDiskTemperaturesFallsBackToReportingRPC(t *testing.T) {
 }
 
 func TestGetDisksFallsBackToReportingRPCWhenTemperatureEndpointUnavailable(t *testing.T) {
+	t.Parallel()
 	connectionCount := 0
 	server := newMockServerWithRPC(t, map[string]apiResponse{
 		"/api/v2.0/disk": {
@@ -1569,6 +1598,7 @@ func TestGetDisksFallsBackToReportingRPCWhenTemperatureEndpointUnavailable(t *te
 }
 
 func TestGetDisksIncludesDiskTemperatureAggregatesFromRPC(t *testing.T) {
+	t.Parallel()
 	connectionCount := 0
 	server := newMockServerWithRPC(t, map[string]apiResponse{
 		"/api/v2.0/disk": {
@@ -1650,6 +1680,7 @@ func TestGetDisksIncludesDiskTemperatureAggregatesFromRPC(t *testing.T) {
 }
 
 func TestGetDiskTemperatureHistoryUsesReportingRPC(t *testing.T) {
+	t.Parallel()
 	server := newMockServerWithRPC(t, defaultAPIResponses(), nil, func(t *testing.T, conn *websocket.Conn) {
 		authReq := readRPCRequest(t, conn)
 		if authReq.Method != "auth.login_with_api_key" {
@@ -1722,6 +1753,7 @@ func TestGetDiskTemperatureHistoryUsesReportingRPC(t *testing.T) {
 }
 
 func TestClientHandlesHTTPAndDecodeErrors(t *testing.T) {
+	t.Parallel()
 	t.Run("non-2xx response", func(t *testing.T) {
 		server := newMockServer(t, map[string]apiResponse{
 			"/api/v2.0/pool": {status: http.StatusServiceUnavailable, body: `{"error":"down"}`},
@@ -1773,6 +1805,7 @@ func TestClientHandlesHTTPAndDecodeErrors(t *testing.T) {
 }
 
 func TestClientRejectsOversizedJSONResponses(t *testing.T) {
+	t.Parallel()
 	oversizedBody := fmt.Sprintf(
 		`{"hostname":"%s","version":"v","buildtime":"b","uptime_seconds":1}`,
 		strings.Repeat("a", int(maxResponseBodyBytes)),
@@ -1793,6 +1826,7 @@ func TestClientRejectsOversizedJSONResponses(t *testing.T) {
 }
 
 func TestNewClientRejectsUnsafeURLComponents(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name        string
 		host        string
@@ -1837,6 +1871,7 @@ func TestNewClientRejectsUnsafeURLComponents(t *testing.T) {
 }
 
 func TestClientTLSFingerprintPinning(t *testing.T) {
+	t.Parallel()
 	handler := http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		if request.URL.Path != "/api/v2.0/system/info" {
 			http.NotFound(writer, request)
@@ -1873,6 +1908,7 @@ func TestClientTLSFingerprintPinning(t *testing.T) {
 }
 
 func TestClientCloseClosesIdleConnections(t *testing.T) {
+	t.Parallel()
 	transport := &closeTrackingTransport{}
 	client := &Client{
 		httpClient: &http.Client{
@@ -1887,6 +1923,7 @@ func TestClientCloseClosesIdleConnections(t *testing.T) {
 }
 
 func TestClientCloseNilSafe(t *testing.T) {
+	t.Parallel()
 	var nilClient *Client
 	nilClient.Close()
 
@@ -2188,6 +2225,7 @@ func newLegacyRESTReportingClient(t *testing.T, routes alertArgsTransport) *Clie
 }
 
 func TestRESTSystemTelemetryReadsReportingMemory(t *testing.T) {
+	t.Parallel()
 	routes := alertArgsTransport(defaultAPIResponses())
 	routes["/api/v2.0/system/info"] = apiResponse{body: `{"hostname":"core","version":"TrueNAS-13.0-U6.1","physmem":34359738368}`}
 	routes["/api/v2.0/reporting/get_data"] = apiResponse{body: legacyRESTReportingMemoryBody()}
@@ -2232,6 +2270,7 @@ func TestRESTSystemTelemetryReadsReportingMemory(t *testing.T) {
 }
 
 func TestRESTSystemMetricHistoryUsesReporting(t *testing.T) {
+	t.Parallel()
 	routes := alertArgsTransport(defaultAPIResponses())
 	routes["/api/v2.0/reporting/get_data"] = apiResponse{body: legacyRESTReportingMemoryBody()}
 
@@ -2252,6 +2291,7 @@ func TestRESTSystemMetricHistoryUsesReporting(t *testing.T) {
 }
 
 func TestTrueNASMemoryWithoutAvailableIsNotReportedAsUsed(t *testing.T) {
+	t.Parallel()
 	system := SystemInfo{Hostname: "core", MemoryTotalBytes: 34359738368}
 
 	metrics := metricsFromTrueNASSystem(system, 0, 0)
@@ -2326,6 +2366,7 @@ func (s *isolatedReportingTransport) RoundTrip(r *http.Request) (*http.Response,
 }
 
 func TestRESTReportingGraphFailurePreservesSnapshotTelemetry(t *testing.T) {
+	t.Parallel()
 	routes := alertArgsTransport(defaultAPIResponses())
 	routes["/api/v2.0/system/info"] = apiResponse{body: `{"hostname":"synthetic-core","version":"TrueNAS-13.0-U6.1","physmem":17179869184}`}
 	transport := &isolatedReportingTransport{routes: routes}
@@ -2368,6 +2409,7 @@ func TestRESTReportingGraphFailurePreservesSnapshotTelemetry(t *testing.T) {
 }
 
 func TestRESTReportingGraphFailureBoundaries(t *testing.T) {
+	t.Parallel()
 	for _, status := range []int{200, 400, 401, 403, 404, 422, 429, 500, 503} {
 		t.Run(strconv.Itoa(status), func(t *testing.T) {
 			transport := &isolatedReportingTransport{status: status}
@@ -2396,6 +2438,7 @@ func TestRESTReportingGraphFailureBoundaries(t *testing.T) {
 }
 
 func TestReportingActiveMemoryIsNotTotalUsed(t *testing.T) {
+	t.Parallel()
 	for _, values := range []map[string]float64{
 		{"active": 1 << 30, "free": 2 << 30, "total": 16 << 30},
 		{"active": 1 << 30, "available": 2 << 30, "total": 16 << 30},
@@ -2411,6 +2454,7 @@ func TestReportingActiveMemoryIsNotTotalUsed(t *testing.T) {
 }
 
 func TestRESTReportingPartialAndMalformedResponses(t *testing.T) {
+	t.Parallel()
 	for _, status := range []int{422, 401, 429} {
 		transport := &isolatedReportingTransport{rejectGraph: "memory", graphStatus: status}
 		client := newLegacyRESTReportingClient(t, nil)
@@ -2479,6 +2523,7 @@ func (s *nativeShapeReportingTransport) RoundTrip(r *http.Request) (*http.Respon
 }
 
 func TestRESTReportingRequestMatchesNativeGraphShape(t *testing.T) {
+	t.Parallel()
 	routes := alertArgsTransport(defaultAPIResponses())
 	routes["/api/v2.0/system/info"] = apiResponse{body: `{"hostname":"core","version":"TrueNAS-13.0-U6.1","physmem":16000000000}`}
 	transport := &nativeShapeReportingTransport{routes: routes}
@@ -2506,6 +2551,7 @@ func TestRESTReportingRequestMatchesNativeGraphShape(t *testing.T) {
 // Pin the complete snapshot -> canonical row -> native History path so an
 // optional graph cannot turn a missing measurement into a zero-valued series.
 func TestRESTReportingObservationPresence(t *testing.T) {
+	t.Parallel()
 	previous := IsFeatureEnabled()
 	SetFeatureEnabled(true)
 	t.Cleanup(func() { SetFeatureEnabled(previous) })
@@ -2577,6 +2623,7 @@ func TestRESTReportingObservationPresence(t *testing.T) {
 }
 
 func TestRESTSnapshotRetainsSanitizedTelemetryFailure(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name           string
 		status         int
@@ -2642,6 +2689,7 @@ func TestRESTSnapshotRetainsSanitizedTelemetryFailure(t *testing.T) {
 }
 
 func TestRealtimeObservationPresence(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name   string
 		fields map[string]any
@@ -2681,6 +2729,7 @@ func TestRealtimeObservationPresence(t *testing.T) {
 }
 
 func TestSystemTelemetryFailureCategoriesAreBounded(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		err  error
 		want string
@@ -2703,6 +2752,7 @@ func TestSystemTelemetryFailureCategoriesAreBounded(t *testing.T) {
 }
 
 func TestClientFixtureOwnsRPCSessionLifetime(t *testing.T) {
+	t.Parallel()
 	var client *Client
 	var session *trueNASRPCClient
 	// Also clean up the adverse control when the old helper is restored.
@@ -2748,6 +2798,7 @@ func TestClientFixtureOwnsRPCSessionLifetime(t *testing.T) {
 }
 
 func TestFetchSnapshotReturnsContextErrorWhenDeadlineExpiresDuringOptionalReads(t *testing.T) {
+	t.Parallel()
 	var appCalls int
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")

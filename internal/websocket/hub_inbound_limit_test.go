@@ -16,6 +16,7 @@ import (
 )
 
 func TestHandleWebSocket_DecompressedInboundLimit(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name       string
 		compressed bool

@@ -19,6 +19,7 @@ import (
 )
 
 func TestNativeAPTScenario(t *testing.T) {
+	t.Parallel()
 	for _, value := range []string{"", "recovery", "collector-only-apt"} {
 		got, err := nativeProfileScenario(value)
 		if err != nil || (value == "" && got != "recovery") || (value != "" && got != value) {
@@ -33,6 +34,7 @@ func TestNativeAPTScenario(t *testing.T) {
 }
 
 func TestNativeAPTReferenceInventory(t *testing.T) {
+	t.Parallel()
 	const two = "Inst pulse-native-apt-one [1.0] (2.0 native [amd64])\nInst pulse-native-apt-two [1.0] (2.0 native [amd64])\n"
 	for _, tc := range []struct {
 		name, output string
@@ -71,6 +73,7 @@ func TestNativeAPTReferenceInventory(t *testing.T) {
 }
 
 func TestNativeAPTReferenceSimulation(t *testing.T) {
+	t.Parallel()
 	if _, err := os.Stat("/usr/bin/apt-get"); err != nil {
 		t.Skip("real APT is required for this fixture control; native hosted acceptance remains mandatory")
 	}
@@ -92,6 +95,7 @@ func TestNativeAPTReferenceSimulation(t *testing.T) {
 }
 
 func TestNativeAPTSnapshotPreservesLinksWithoutTraversal(t *testing.T) {
+	t.Parallel()
 	root, outside := t.TempDir(), t.TempDir()
 	if err := os.Mkdir(filepath.Join(root, "auxfiles"), 0o755); err != nil {
 		t.Fatal(err)
@@ -151,6 +155,7 @@ func TestNativeAPTSnapshotPreservesLinksWithoutTraversal(t *testing.T) {
 }
 
 func TestNativeAPTSnapshotDetectsEntryChanges(t *testing.T) {
+	t.Parallel()
 	for _, name := range []string{
 		"file-bytes", "file-mode", "directory-mode", "root-mode", "link-target",
 		"link-removed", "link-to-file", "file-to-link", "link-to-directory",
@@ -222,6 +227,7 @@ func TestNativeAPTSnapshotDetectsEntryChanges(t *testing.T) {
 }
 
 func TestNativeAPTSnapshotRejectsIncompleteTrees(t *testing.T) {
+	t.Parallel()
 	for _, name := range []string{"missing-root", "file-root", "symlink-root", "fifo-child"} {
 		t.Run(name, func(t *testing.T) {
 			root := filepath.Join(t.TempDir(), "lists")
@@ -253,6 +259,7 @@ func TestNativeAPTSnapshotRejectsIncompleteTrees(t *testing.T) {
 }
 
 func TestNativeAPTReportControls(t *testing.T) {
+	t.Parallel()
 	after := time.Now().Add(-time.Minute).UTC()
 	want, err := nativeAPTParse("Inst one [1.0] (2.0 native [amd64])\n")
 	if err != nil {
@@ -299,6 +306,7 @@ func TestNativeAPTReportControls(t *testing.T) {
 }
 
 func TestNativeAPTPackageReportIsAuthenticated(t *testing.T) {
+	t.Parallel()
 	fixture := newSecureRuntimeLabFixture(nil, "", nil, nil, "fixture")
 	t.Cleanup(fixture.actionServer.Shutdown)
 	const payload = `{"agent":{"id":"` + secureRuntimeLabAgentID + `","hostname":"` + secureRuntimeLabHostname + `","version":"fixture"},"host":{"packageUpdates":{"supported":true,"manager":"apt","pendingCount":2,"inventoryHash":"sha256:fixture"}}}`
@@ -321,6 +329,7 @@ func TestNativeAPTPackageReportIsAuthenticated(t *testing.T) {
 }
 
 func TestNativeAPTWorkflowIsolation(t *testing.T) {
+	t.Parallel()
 	var workflow struct {
 		Jobs map[string]struct {
 			Name     string

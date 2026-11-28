@@ -85,6 +85,7 @@ func mspRecipeSafety(recipe string) error {
 }
 
 func TestMSPDiagnosticGuidanceRejectsUnsafeRecipes(t *testing.T) {
+	t.Parallel()
 	recipe := mspValidationRecipes(t)[2]
 	for name, unsafe := range map[string]string{
 		"curl config":  strings.Replace(recipe, "--disable ", "", 1),
@@ -217,6 +218,7 @@ func (lab *mspProbeLab) run(t *testing.T, recipe string, trustCA bool) (string, 
 }
 
 func TestMSPDiagnosticGuidanceCopiedChecksUsePrivateHeadersAndTrustedTLS(t *testing.T) {
+	t.Parallel()
 	lab := newMSPProbeLab(t, false)
 	want := []mspProbeRequest{
 		{"GET", "/", "", ""}, {"GET", "/api/login", "", ""},
@@ -247,6 +249,7 @@ func TestMSPDiagnosticGuidanceCopiedChecksUsePrivateHeadersAndTrustedTLS(t *test
 }
 
 func TestMSPDiagnosticGuidanceUntrustedTLSRemainsFailure(t *testing.T) {
+	t.Parallel()
 	lab := newMSPProbeLab(t, false)
 	output, exit := lab.run(t, mspValidationRecipes(t)[2], false)
 	if exit != 60 || !strings.HasSuffix(output, "000\n") {
@@ -258,6 +261,7 @@ func TestMSPDiagnosticGuidanceUntrustedTLSRemainsFailure(t *testing.T) {
 }
 
 func TestMSPDiagnosticGuidanceDoesNotFollowRedirects(t *testing.T) {
+	t.Parallel()
 	lab := newMSPProbeLab(t, true)
 	output, exit := lab.run(t, mspValidationRecipes(t)[2], true)
 	if exit != 0 || output != "302\n" || len(lab.requests) != 1 {

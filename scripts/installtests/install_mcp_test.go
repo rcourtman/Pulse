@@ -17,6 +17,7 @@ import (
 const productionMCPReleaseKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMZd/DaH+BldzOkq1A8KVTcFk73nAyrE8aJOyf7i00jm pulse-installer"
 
 func TestInstallMCPArgumentsDoNotStartInstallation(t *testing.T) {
+	t.Parallel()
 	for _, tt := range []struct {
 		name string
 		args []string
@@ -91,6 +92,7 @@ func TestInstallMCPArgumentsDoNotStartInstallation(t *testing.T) {
 }
 
 func TestInstallMCPRequiresSignedChecksumEvidence(t *testing.T) {
+	t.Parallel()
 	for _, command := range []string{"bash", "ssh-keygen"} {
 		if _, err := exec.LookPath(command); err != nil {
 			t.Skipf("%s not installed", command)
@@ -268,6 +270,7 @@ cp "$FIXTURE_DIR/$name" "$output"
 }
 
 func TestInstallMCPPowerShellFailsClosed(t *testing.T) {
+	t.Parallel()
 	path := repoFile("scripts", "install-mcp.ps1")
 	assertFileContainsAll(t, path,
 		"$PinnedReleaseSshPublicKey = 'ssh-ed25519 ",

@@ -22,6 +22,7 @@ func newLoopReport(id, scope string, windowEnd time.Time, status LoopReportStatu
 }
 
 func TestSQLiteRecordLoopReport_RoundTrip(t *testing.T) {
+	t.Parallel()
 	dataDir := t.TempDir()
 	store, err := NewSQLiteResourceStore(dataDir, "default")
 	if err != nil {
@@ -47,6 +48,7 @@ func TestSQLiteRecordLoopReport_RoundTrip(t *testing.T) {
 }
 
 func TestLoopReport_RecordMaintenanceVerificationResourceChange(t *testing.T) {
+	t.Parallel()
 	dataDir := t.TempDir()
 	store, err := NewSQLiteResourceStore(dataDir, "default")
 	if err != nil {
@@ -99,6 +101,7 @@ func TestLoopReport_RecordMaintenanceVerificationResourceChange(t *testing.T) {
 }
 
 func TestSQLiteRecordLoopReport_RollsBackWhenTimelineProjectionFails(t *testing.T) {
+	t.Parallel()
 	dataDir := t.TempDir()
 	store, err := NewSQLiteResourceStore(dataDir, "default")
 	if err != nil {
@@ -128,6 +131,7 @@ func TestSQLiteRecordLoopReport_RollsBackWhenTimelineProjectionFails(t *testing.
 }
 
 func TestSQLiteRecordLoopReport_AllowsRerunForSameWindow(t *testing.T) {
+	t.Parallel()
 	dataDir := t.TempDir()
 	store, err := NewSQLiteResourceStore(dataDir, "default")
 	if err != nil {
@@ -163,6 +167,7 @@ func TestSQLiteRecordLoopReport_AllowsRerunForSameWindow(t *testing.T) {
 }
 
 func TestSQLiteRecordLoopReport_RejectsDuplicateID(t *testing.T) {
+	t.Parallel()
 	dataDir := t.TempDir()
 	store, err := NewSQLiteResourceStore(dataDir, "default")
 	if err != nil {
@@ -181,6 +186,7 @@ func TestSQLiteRecordLoopReport_RejectsDuplicateID(t *testing.T) {
 }
 
 func TestSQLiteUpdateLoopReportUserOutcome_RoundTrip(t *testing.T) {
+	t.Parallel()
 	dataDir := t.TempDir()
 	store, err := NewSQLiteResourceStore(dataDir, "default")
 	if err != nil {
@@ -216,6 +222,7 @@ func TestSQLiteUpdateLoopReportUserOutcome_RoundTrip(t *testing.T) {
 }
 
 func TestMemoryStoreRecordLoopReport_AllowsRerun(t *testing.T) {
+	t.Parallel()
 	store := NewMemoryStore()
 	windowEnd := time.Date(2026, 5, 12, 12, 0, 0, 0, time.UTC)
 	original := newLoopReport("mv-mem-1", "vm:101", windowEnd, LoopReportStatusHealthy)
@@ -236,6 +243,7 @@ func TestMemoryStoreRecordLoopReport_AllowsRerun(t *testing.T) {
 }
 
 func TestSQLiteListResourceOperatorStates_ReturnsAllRows(t *testing.T) {
+	t.Parallel()
 	dataDir := t.TempDir()
 	store, err := NewSQLiteResourceStore(dataDir, "default")
 	if err != nil {

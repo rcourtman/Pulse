@@ -27,6 +27,7 @@ func wsHeadersForHTTP(t *testing.T, serverURL string) http.Header {
 }
 
 func TestBroadcastStateEnqueuesRawData(t *testing.T) {
+	t.Parallel()
 	hub := NewHub(nil)
 	state := struct {
 		DockerHosts []string
@@ -48,6 +49,7 @@ func TestBroadcastStateEnqueuesRawData(t *testing.T) {
 }
 
 func TestBroadcastAlertResolvedAndCustom(t *testing.T) {
+	t.Parallel()
 	hub := NewHub(nil)
 
 	hub.BroadcastAlertResolvedToTenant("", "alert-1")
@@ -101,6 +103,7 @@ func TestBroadcastAlertResolvedAndCustom(t *testing.T) {
 }
 
 func TestSendPingEnqueuesMessage(t *testing.T) {
+	t.Parallel()
 	hub := NewHub(nil)
 	hub.sendPing()
 
@@ -123,6 +126,7 @@ func TestSendPingEnqueuesMessage(t *testing.T) {
 }
 
 func TestStopClosesChannel(t *testing.T) {
+	t.Parallel()
 	hub := NewHub(nil)
 	hub.Stop()
 
@@ -137,6 +141,7 @@ func TestStopClosesChannel(t *testing.T) {
 }
 
 func TestStopIsIdempotent(t *testing.T) {
+	t.Parallel()
 	hub := NewHub(nil)
 	hub.Stop()
 	hub.Stop()
@@ -152,6 +157,7 @@ func TestStopIsIdempotent(t *testing.T) {
 }
 
 func TestTryRegisterClientReturnsFalseWhenStopped(t *testing.T) {
+	t.Parallel()
 	hub := NewHub(nil)
 	hub.Stop()
 
@@ -175,6 +181,7 @@ func TestTryRegisterClientReturnsFalseWhenStopped(t *testing.T) {
 }
 
 func TestBroadcastStateSkippedWhenStopped(t *testing.T) {
+	t.Parallel()
 	hub := NewHub(nil)
 	hub.Stop()
 
@@ -188,6 +195,7 @@ func TestBroadcastStateSkippedWhenStopped(t *testing.T) {
 }
 
 func TestHandleWebSocketPingPong(t *testing.T) {
+	t.Parallel()
 	hub := NewHub(nil)
 	go hub.Run()
 	t.Cleanup(hub.Stop)
@@ -228,6 +236,7 @@ func TestHandleWebSocketPingPong(t *testing.T) {
 }
 
 func TestHandleWebSocket_ReadLimitExceededClosesConnection(t *testing.T) {
+	t.Parallel()
 	hub := NewHub(nil)
 	go hub.Run()
 	t.Cleanup(hub.Stop)

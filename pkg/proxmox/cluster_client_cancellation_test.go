@@ -53,7 +53,9 @@ func testClusterSessionConstructionHonoursCallerBudget(t *testing.T) {
 	for _, path := range []string{"selection", "recovery"} {
 		for _, stage := range []string{"first-login", "probe", "full-login"} {
 			for _, end := range []string{"cancel", "deadline"} {
+				path, stage, end := path, stage, end
 				t.Run(path+"/"+stage+"/"+end, func(t *testing.T) {
+					t.Parallel()
 					var logins, reads atomic.Int32
 					entered, release, requestEnded := make(chan struct{}), make(chan struct{}), make(chan struct{})
 					var enteredOnce, releaseOnce sync.Once

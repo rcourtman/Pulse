@@ -5,9 +5,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"math"
+	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"reflect"
 	"strings"
 	"sync"
@@ -22,6 +25,7 @@ import (
 )
 
 func TestNormalClientCloseIsNotAnError(t *testing.T) {
+	t.Parallel()
 	normal := &gorillawebsocket.CloseError{
 		Code: gorillawebsocket.CloseNormalClosure,
 		Text: "Component unmounting",
@@ -40,6 +44,7 @@ func TestNormalClientCloseIsNotAnError(t *testing.T) {
 }
 
 func TestStateBuildStallFollowsCurrentSlotHolder(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		hub := NewHub(nil)
 		defer hub.Stop()
@@ -74,6 +79,7 @@ func TestStateBuildStallFollowsCurrentSlotHolder(t *testing.T) {
 }
 
 func TestClientSafeSendAndCloseAreSynchronized(t *testing.T) {
+	t.Parallel()
 	client := &Client{send: make(chan []byte, 1)}
 	start := make(chan struct{})
 	var senders sync.WaitGroup
@@ -97,6 +103,7 @@ func TestClientSafeSendAndCloseAreSynchronized(t *testing.T) {
 }
 
 func TestClientLifecycleSignalConcurrentInitializationAndClose(t *testing.T) {
+	t.Parallel()
 	client := &Client{}
 	start := make(chan struct{})
 	signals := make([]chan struct{}, 32)
@@ -138,6 +145,7 @@ func TestClientLifecycleSignalConcurrentInitializationAndClose(t *testing.T) {
 }
 
 func TestHubDisconnectedClientsDoNotBuildInitialState(t *testing.T) {
+	t.Parallel()
 	var stateBuilds atomic.Int64
 	hub := NewHub(func(string) interface{} {
 		stateBuilds.Add(1)
@@ -166,6 +174,7 @@ func TestHubDisconnectedClientsDoNotBuildInitialState(t *testing.T) {
 }
 
 func TestHubCurrentStateBroadcastsStaySerializedUnderChurn(t *testing.T) {
+	t.Parallel()
 	hub := NewHub(nil)
 	hub.coalesceWindow = time.Millisecond
 	go hub.Run()
@@ -209,6 +218,7 @@ func TestHubCurrentStateBroadcastsStaySerializedUnderChurn(t *testing.T) {
 }
 
 func TestHubInitialAndBroadcastStateBuildsShareSerialization(t *testing.T) {
+	t.Parallel()
 	var active, maxActive atomic.Int64
 	hub := NewHub(func(string) interface{} {
 		current := active.Add(1)
@@ -244,6 +254,7 @@ func TestHubInitialAndBroadcastStateBuildsShareSerialization(t *testing.T) {
 }
 
 func TestHubRequestedStateBuildsShareSerialization(t *testing.T) {
+	t.Parallel()
 	var active, maxActive atomic.Int64
 	hub := NewHub(func(string) interface{} {
 		current := active.Add(1)
@@ -292,6 +303,7 @@ func TestHubRequestedStateBuildsShareSerialization(t *testing.T) {
 // keeps asking without taking the previous answer must not make the hub build
 // and retain one copy per request.
 func TestHubRequestedStateNotStackedForStalledClient(t *testing.T) {
+	t.Parallel()
 	var builds atomic.Int64
 	hub := NewHub(func(string) interface{} {
 		builds.Add(1)
@@ -326,6 +338,7 @@ func TestHubRequestedStateNotStackedForStalledClient(t *testing.T) {
 }
 
 func TestHubRequestedStateAnsweredAgainForReadingClient(t *testing.T) {
+	t.Parallel()
 	hub := NewHub(func(string) interface{} {
 		return map[string]string{"status": "ok"}
 	})
@@ -364,6 +377,7 @@ func TestHubRequestedStateAnsweredAgainForReadingClient(t *testing.T) {
 }
 
 func TestIsValidPrivateOrigin(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name     string
 		host     string
@@ -415,6 +429,7 @@ func TestIsValidPrivateOrigin(t *testing.T) {
 }
 
 func TestNormalizeForwardedProto(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name     string
 		proto    string
@@ -462,6 +477,7 @@ func TestNormalizeForwardedProto(t *testing.T) {
 }
 
 func TestSanitizeValue(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name     string
 		input    interface{}
@@ -505,6 +521,7 @@ func TestSanitizeValue(t *testing.T) {
 }
 
 func TestSanitizeValue_Map(t *testing.T) {
+	t.Parallel()
 	input := map[string]interface{}{
 		"normal":   float64(42.5),
 		"nan":      math.NaN(),
@@ -547,6 +564,7 @@ func TestSanitizeValue_Map(t *testing.T) {
 }
 
 func TestSanitizeValue_Slice(t *testing.T) {
+	t.Parallel()
 	input := []interface{}{
 		float64(1.0),
 		math.NaN(),
@@ -583,6 +601,7 @@ func TestSanitizeValue_Slice(t *testing.T) {
 }
 
 func TestSanitizeValue_NestedMap(t *testing.T) {
+	t.Parallel()
 	input := map[string]interface{}{
 		"outer": map[string]interface{}{
 			"inner": map[string]interface{}{
@@ -606,6 +625,7 @@ func TestSanitizeValue_NestedMap(t *testing.T) {
 }
 
 func TestCloneMetadata(t *testing.T) {
+	t.Parallel()
 	t.Run("nil input returns nil", func(t *testing.T) {
 		result := cloneMetadata(nil)
 		if result != nil {
@@ -690,6 +710,7 @@ func TestCloneMetadata(t *testing.T) {
 }
 
 func TestCloneMetadataValue(t *testing.T) {
+	t.Parallel()
 	t.Run("clones map[string]interface{}", func(t *testing.T) {
 		input := map[string]interface{}{"key": "value"}
 		result := cloneMetadataValue(input)
@@ -777,6 +798,7 @@ func TestCloneMetadataValue(t *testing.T) {
 }
 
 func TestCloneAlert(t *testing.T) {
+	t.Parallel()
 	t.Run("nil alert returns empty alert", func(t *testing.T) {
 		result := cloneAlert(nil)
 		if result.ID != "" {
@@ -884,6 +906,7 @@ func TestCloneAlert(t *testing.T) {
 }
 
 func TestCloneAlertData(t *testing.T) {
+	t.Parallel()
 	t.Run("handles *alerts.Alert", func(t *testing.T) {
 		original := &alerts.Alert{ID: "alert-123", Message: "test"}
 		result := cloneAlertData(original)
@@ -920,6 +943,7 @@ func TestCloneAlertData(t *testing.T) {
 }
 
 func TestNewHub(t *testing.T) {
+	t.Parallel()
 	stateGetter := func(orgID string) interface{} {
 		return map[string]string{"status": "ok"}
 	}
@@ -960,6 +984,7 @@ func TestNewHub(t *testing.T) {
 }
 
 func TestHub_SetAllowedOrigins(t *testing.T) {
+	t.Parallel()
 	hub := NewHub(nil)
 
 	origins := []string{"http://localhost:3000", "https://example.com"}
@@ -977,6 +1002,7 @@ func TestHub_SetAllowedOrigins(t *testing.T) {
 }
 
 func TestHub_SetAllowedOrigins_DefensiveCopy(t *testing.T) {
+	t.Parallel()
 	hub := NewHub(nil)
 	origins := []string{"http://localhost:3000", "https://example.com"}
 
@@ -992,6 +1018,7 @@ func TestHub_SetAllowedOrigins_DefensiveCopy(t *testing.T) {
 }
 
 func TestHub_SetStateGetter(t *testing.T) {
+	t.Parallel()
 	hub := NewHub(nil)
 
 	if hub.getState != nil {
@@ -1019,6 +1046,7 @@ func TestHub_SetStateGetter(t *testing.T) {
 }
 
 func TestHub_GetClientCount(t *testing.T) {
+	t.Parallel()
 	hub := NewHub(nil)
 
 	if hub.GetClientCount() != 0 {
@@ -1037,6 +1065,7 @@ func TestHub_GetClientCount(t *testing.T) {
 }
 
 func TestMessage_Fields(t *testing.T) {
+	t.Parallel()
 	msg := Message{
 		Type:      "test",
 		Data:      map[string]string{"key": "value"},
@@ -1052,6 +1081,7 @@ func TestMessage_Fields(t *testing.T) {
 }
 
 func TestHub_CheckOrigin(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name           string
 		origin         string
@@ -1256,6 +1286,7 @@ func TestHub_CheckOrigin(t *testing.T) {
 }
 
 func TestHub_CheckOrigin_XForwardedScheme(t *testing.T) {
+	t.Parallel()
 	hub := NewHub(nil)
 	hub.SetTrustedProxyChecker(func(ip string) bool { return true })
 
@@ -1273,6 +1304,7 @@ func TestHub_CheckOrigin_XForwardedScheme(t *testing.T) {
 }
 
 func TestHub_CheckOrigin_UntrustedProxyIgnoresForwarded(t *testing.T) {
+	t.Parallel()
 	hub := NewHub(nil)
 	// No trusted proxy checker set — forwarded headers should be ignored
 
@@ -1291,6 +1323,7 @@ func TestHub_CheckOrigin_UntrustedProxyIgnoresForwarded(t *testing.T) {
 }
 
 func TestBroadcastCurrentStateEnqueuesLazyStateRequest(t *testing.T) {
+	t.Parallel()
 	getterCalls := 0
 	hub := NewHub(func(orgID string) interface{} {
 		getterCalls++
@@ -1329,6 +1362,7 @@ func TestBroadcastCurrentStateEnqueuesLazyStateRequest(t *testing.T) {
 }
 
 func TestBroadcastCurrentStateToTenantResolvesTenantState(t *testing.T) {
+	t.Parallel()
 	var requestedOrg string
 	hub := NewHub(func(orgID string) interface{} {
 		requestedOrg = orgID
@@ -1411,6 +1445,7 @@ func receiveStateValue(t *testing.T, client *Client, within time.Duration) (stri
 // rebuilds the full frontend state. Broadcasts to one audience are spaced by
 // stateBroadcastInterval and carry the latest state (#2199).
 func TestStateBroadcastsSpacedByInterval(t *testing.T) {
+	t.Parallel()
 	hub := NewHub(nil)
 	hub.coalesceWindow = 5 * time.Millisecond
 	hub.stateBroadcastInterval = 300 * time.Millisecond
@@ -1439,6 +1474,7 @@ func TestStateBroadcastsSpacedByInterval(t *testing.T) {
 // earlier restart-on-signal debounce, signals closer together than the window
 // postponed every broadcast until they stopped.
 func TestStateBroadcastNotStarvedBySteadySignals(t *testing.T) {
+	t.Parallel()
 	hub := NewHub(nil)
 	hub.coalesceWindow = 60 * time.Millisecond
 	hub.stateBroadcastInterval = 0
@@ -1464,6 +1500,7 @@ func TestStateBroadcastNotStarvedBySteadySignals(t *testing.T) {
 }
 
 func TestTenantStateBroadcastsSpacedByInterval(t *testing.T) {
+	t.Parallel()
 	hub := NewHub(nil)
 	hub.coalesceWindow = 5 * time.Millisecond
 	hub.stateBroadcastInterval = 300 * time.Millisecond
@@ -1487,6 +1524,7 @@ func TestTenantStateBroadcastsSpacedByInterval(t *testing.T) {
 }
 
 func TestHubGlobalEventBoundary(t *testing.T) {
+	t.Parallel()
 	for _, messageType := range []string{
 		"discovery_started", "discovery_server_found", "discovery_progress",
 		"discovery_update", "discovery_complete", "node_auto_registered",
@@ -1509,6 +1547,7 @@ func TestHubGlobalEventBoundary(t *testing.T) {
 }
 
 func TestHubTenantEventDelivery(t *testing.T) {
+	t.Parallel()
 	for _, orgID := range []string{"org-a", "default", ""} {
 		t.Run("org="+orgID, func(t *testing.T) {
 			hub := NewHub(nil)
@@ -1553,6 +1592,7 @@ func TestHubTenantEventDelivery(t *testing.T) {
 }
 
 func TestHubEmptyOrgEventsBelongToDefaultTenant(t *testing.T) {
+	t.Parallel()
 	hub := NewHub(nil)
 	go hub.Run()
 	t.Cleanup(hub.Stop)
@@ -1570,6 +1610,7 @@ func TestHubEmptyOrgEventsBelongToDefaultTenant(t *testing.T) {
 }
 
 func TestHubInstanceEventsReachAllTenants(t *testing.T) {
+	t.Parallel()
 	hub := NewHub(nil)
 	go hub.Run()
 	t.Cleanup(hub.Stop)
@@ -1591,6 +1632,7 @@ func TestHubInstanceEventsReachAllTenants(t *testing.T) {
 // Queue all frames before starting the real writer. Revalidation only around
 // the outer select would admit the second/third frame through its flush loop.
 func TestClientWriterRevalidatesEveryQueuedFrame(t *testing.T) {
+	t.Parallel()
 	var calls atomic.Int32
 	done := make(chan struct{})
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
@@ -1632,42 +1674,238 @@ func TestClientWriterRevalidatesEveryQueuedFrame(t *testing.T) {
 	}
 }
 
-func TestClientWriterRevalidatesIdleConnection(t *testing.T) {
-	var calls atomic.Int32
-	done := make(chan struct{})
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-		defer close(done)
-		conn, err := (&gorillawebsocket.Upgrader{}).Upgrade(w, req, nil)
-		if err != nil {
-			t.Error(err)
-			return
+type synctestPipeHalf struct {
+	mu       sync.Mutex
+	buf      []byte
+	closed   bool
+	readable chan struct{}
+}
+
+func newSynctestPipeHalf() *synctestPipeHalf {
+	return &synctestPipeHalf{readable: make(chan struct{}, 1)}
+}
+
+func (h *synctestPipeHalf) write(p []byte) (int, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.closed {
+		return 0, io.ErrClosedPipe
+	}
+	h.buf = append(h.buf, p...)
+	select {
+	case h.readable <- struct{}{}:
+	default:
+	}
+	return len(p), nil
+}
+
+func (h *synctestPipeHalf) close() {
+	h.mu.Lock()
+	if !h.closed {
+		h.closed = true
+		close(h.readable)
+	}
+	h.mu.Unlock()
+}
+
+type synctestPipeConn struct {
+	rx            *synctestPipeHalf
+	tx            *synctestPipeHalf
+	deadlineMu    sync.Mutex
+	readDeadline  time.Time
+	deadlineReset chan struct{}
+	closed        atomic.Bool
+}
+
+func newSynctestPipePair() (net.Conn, net.Conn) {
+	a2b := newSynctestPipeHalf()
+	b2a := newSynctestPipeHalf()
+	return &synctestPipeConn{rx: b2a, tx: a2b, deadlineReset: make(chan struct{}, 1)},
+		&synctestPipeConn{rx: a2b, tx: b2a, deadlineReset: make(chan struct{}, 1)}
+}
+
+func (c *synctestPipeConn) Read(p []byte) (int, error) {
+	for {
+		c.rx.mu.Lock()
+		if len(c.rx.buf) > 0 {
+			n := copy(p, c.rx.buf)
+			c.rx.buf = c.rx.buf[n:]
+			if len(c.rx.buf) > 0 {
+				select {
+				case c.rx.readable <- struct{}{}:
+				default:
+				}
+			}
+			c.rx.mu.Unlock()
+			return n, nil
 		}
-		client := &Client{conn: conn, send: make(chan []byte), authorizeWrite: func() bool {
-			calls.Add(1)
-			return false
-		}}
-		// No data or inbound request triggers this writer: its actual existing
-		// 30-second ping must revalidate before sending any keepalive.
-		client.writePump()
-	}))
-	defer server.Close()
-	conn, _, err := gorillawebsocket.DefaultDialer.Dial("ws"+strings.TrimPrefix(server.URL, "http"), nil)
-	if err != nil {
-		t.Fatal(err)
+		if c.rx.closed {
+			c.rx.mu.Unlock()
+			return 0, io.EOF
+		}
+		c.rx.mu.Unlock()
+
+		c.deadlineMu.Lock()
+		dl := c.readDeadline
+		c.deadlineMu.Unlock()
+
+		var timer *time.Timer
+		var timerCh <-chan time.Time
+		if !dl.IsZero() {
+			wait := time.Until(dl)
+			if wait <= 0 {
+				return 0, os.ErrDeadlineExceeded
+			}
+			timer = time.NewTimer(wait)
+			timerCh = timer.C
+		}
+
+		select {
+		case _, ok := <-c.rx.readable:
+			if timer != nil {
+				timer.Stop()
+			}
+			if !ok {
+				continue
+			}
+		case <-c.deadlineReset:
+			if timer != nil {
+				timer.Stop()
+			}
+		case <-timerCh:
+			return 0, os.ErrDeadlineExceeded
+		}
 	}
-	defer conn.Close()
-	if err := conn.SetReadDeadline(time.Now().Add(45 * time.Second)); err != nil {
-		t.Fatal(err)
+}
+
+func (c *synctestPipeConn) Write(p []byte) (int, error) {
+	if c.closed.Load() {
+		return 0, net.ErrClosed
 	}
-	_, body, err := conn.ReadMessage()
-	var closed *gorillawebsocket.CloseError
-	if !errors.As(err, &closed) || closed.Code != gorillawebsocket.ClosePolicyViolation || closed.Text != "Monitoring access ended" {
-		t.Fatalf("idle withdrawal = %q, %v", body, err)
+	return c.tx.write(p)
+}
+
+func (c *synctestPipeConn) Close() error {
+	if c.closed.Swap(true) {
+		return nil
 	}
-	<-done
-	if calls.Load() != 1 {
-		t.Fatalf("idle authorization calls = %d, want 1", calls.Load())
+	c.tx.close()
+	c.rx.close()
+	return nil
+}
+
+func (c *synctestPipeConn) LocalAddr() net.Addr {
+	return &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1), Port: 80}
+}
+
+func (c *synctestPipeConn) RemoteAddr() net.Addr {
+	return &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1), Port: 80}
+}
+
+func (c *synctestPipeConn) SetDeadline(t time.Time) error { return c.SetReadDeadline(t) }
+func (c *synctestPipeConn) SetReadDeadline(t time.Time) error {
+	c.deadlineMu.Lock()
+	c.readDeadline = t
+	c.deadlineMu.Unlock()
+	select {
+	case c.deadlineReset <- struct{}{}:
+	default:
 	}
+	return nil
+}
+func (c *synctestPipeConn) SetWriteDeadline(time.Time) error { return nil }
+
+type synctestPipeListener struct {
+	acceptCh chan net.Conn
+	closed   chan struct{}
+	once     sync.Once
+}
+
+func newSynctestPipeListener() *synctestPipeListener {
+	return &synctestPipeListener{
+		acceptCh: make(chan net.Conn),
+		closed:   make(chan struct{}),
+	}
+}
+
+func (l *synctestPipeListener) Accept() (net.Conn, error) {
+	select {
+	case conn := <-l.acceptCh:
+		return conn, nil
+	case <-l.closed:
+		return nil, net.ErrClosed
+	}
+}
+
+func (l *synctestPipeListener) Close() error {
+	l.once.Do(func() { close(l.closed) })
+	return nil
+}
+
+func (l *synctestPipeListener) Addr() net.Addr {
+	return &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1), Port: 80}
+}
+
+func (l *synctestPipeListener) DialContext(ctx context.Context, _, _ string) (net.Conn, error) {
+	clientConn, serverConn := newSynctestPipePair()
+	select {
+	case l.acceptCh <- serverConn:
+		return clientConn, nil
+	case <-l.closed:
+		_ = clientConn.Close()
+		_ = serverConn.Close()
+		return nil, net.ErrClosed
+	case <-ctx.Done():
+		_ = clientConn.Close()
+		_ = serverConn.Close()
+		return nil, ctx.Err()
+	}
+}
+
+func TestClientWriterRevalidatesIdleConnection(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		var calls atomic.Int32
+		done := make(chan struct{})
+		listener := newSynctestPipeListener()
+		server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+			defer close(done)
+			conn, err := (&gorillawebsocket.Upgrader{}).Upgrade(w, req, nil)
+			if err != nil {
+				t.Error(err)
+				return
+			}
+			client := &Client{conn: conn, send: make(chan []byte), authorizeWrite: func() bool {
+				calls.Add(1)
+				return false
+			}}
+			// No data or inbound request triggers this writer: its actual existing
+			// 30-second ping must revalidate before sending any keepalive.
+			client.writePump()
+		}))
+		server.Listener = listener
+		server.Start()
+		defer server.Close()
+
+		dialer := gorillawebsocket.Dialer{NetDialContext: listener.DialContext}
+		conn, _, err := dialer.Dial("ws"+strings.TrimPrefix(server.URL, "http"), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer conn.Close()
+		if err := conn.SetReadDeadline(time.Now().Add(45 * time.Second)); err != nil {
+			t.Fatal(err)
+		}
+		_, body, err := conn.ReadMessage()
+		var closed *gorillawebsocket.CloseError
+		if !errors.As(err, &closed) || closed.Code != gorillawebsocket.ClosePolicyViolation || closed.Text != "Monitoring access ended" {
+			t.Fatalf("idle withdrawal = %q, %v", body, err)
+		}
+		<-done
+		if calls.Load() != 1 {
+			t.Fatalf("idle authorization calls = %d, want 1", calls.Load())
+		}
+	})
 }
 
 type contextOrgAuthChecker struct {
@@ -1714,6 +1952,7 @@ func TestHandleWebSocket_ChecksDefaultOrgForSignedInUsers(t *testing.T) {
 
 // An installation without authentication has no principal to check.
 func TestHandleWebSocket_SkipsDefaultOrgCheckWithoutPrincipal(t *testing.T) {
+	t.Parallel()
 	hub := NewHub(nil)
 	checker := &contextOrgAuthChecker{allow: false}
 	hub.SetOrgAuthChecker(checker)
@@ -1732,6 +1971,7 @@ func TestHandleWebSocket_SkipsDefaultOrgCheckWithoutPrincipal(t *testing.T) {
 }
 
 func TestClientWriterDistinguishesMembershipFromAuthenticationWithdrawal(t *testing.T) {
+	t.Parallel()
 	for _, authValid := range []bool{true, false} {
 		t.Run(fmt.Sprint(authValid), func(t *testing.T) {
 			var orgChecks atomic.Int32

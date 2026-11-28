@@ -13,6 +13,7 @@ import (
 // rollback, and require it to replace the saved names themselves: nothing
 // reached through them may change, and the root stays closed while it works.
 func TestSafeProfileRollbackReplacesCollectorPlantedStateEntries(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	harness := safeProfileRollbackQuiescenceHarness(t, root)
 	prepareSafeProfileRollback(t, harness)
@@ -68,6 +69,7 @@ grep -qx 'CURRENT_PROFILE=legacy-root-command-capable' "$SAFE_PROFILE_CURRENT_FI
 }
 
 func TestSafeProfileRollbackStopsAtFirstUnrestoredEntry(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	harness := safeProfileRollbackQuiescenceHarness(t, root)
 	prepareSafeProfileRollback(t, harness)
@@ -101,6 +103,7 @@ grep -qx "TRANSACTION_DIR=${transaction}" "$SAFE_PROFILE_CURRENT_FILE"
 }
 
 func TestSafeProfileRollbackRefusesUnsafeStateRootBeforeQuiescence(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	harness := safeProfileRollbackQuiescenceHarness(t, root)
 	prepareSafeProfileRollback(t, harness)
@@ -126,6 +129,7 @@ grep -qx 'migrated-monitoring-token' "${STATE_DIR}.moved/token"
 // Format-v1 snapshots recorded no state-root metadata. The ownership calls are
 // modelled so the control also runs without the privilege to give files away.
 func TestSafeProfileRollbackReturnsFormatOneStateRootToCollector(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	harness := safeProfileRollbackQuiescenceHarness(t, root)
 	prepareSafeProfileRollback(t, harness)

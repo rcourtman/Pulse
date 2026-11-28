@@ -8,6 +8,7 @@ import (
 )
 
 func TestHubConcurrentClients(t *testing.T) {
+	t.Parallel()
 	hub := NewHub(nil)
 
 	// Start hub processing loop in background
