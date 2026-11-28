@@ -74,6 +74,8 @@ pulse_api PUT /api/ai/patrol/autonomy <<'JSON'
 JSON
 ```
 
+Activating **Autopilot** (`"autonomy_level": "full"`) via `PUT /api/ai/patrol/autonomy` also requires an active `acknowledgement_id` created in the same authenticated human session via `POST /api/ai/patrol/autonomy/acknowledgements` (and revocable via `DELETE /api/ai/patrol/autonomy/acknowledgements/{id}`); both acknowledgement endpoints require administrator access, `settings:write`, and a human browser session rather than an API token.
+
 The helper's loopback origin is for requests made on the Pulse host. For remote
 use, change the origin and protocol restriction **in the helper** as the API
 guide describes, using your Pulse **HTTPS** URL with certificate verification
@@ -162,7 +164,7 @@ When Patrol mode is `approval`, `assisted`, or `full`, Patrol investigates findi
 | `patrol_investigation_budget` | `investigation_budget` | 10 | 5-30 | Maximum evidence-tool calls per investigation. Patrol derives a separate model-response safety ceiling. |
 | `patrol_investigation_timeout_sec` | `investigation_timeout_sec` | 600 (1500 for subscription CLIs) | 60-1800 | Maximum seconds per investigation. Subscription agent CLIs (`codex-subscription`, `claude-subscription`) default to 1500 seconds (25 minutes) when unset. |
 
-The following limits are fixed in the runtime and cannot be changed: up to 3 investigations run in parallel (up to 64 additional findings can wait in memory for a free slot, prioritised critical-first), up to 3 attempts per finding, a 1 hour default cooldown between investigation attempts, a 20 minute cooldown after a failed fix or failed fix verification, and a 10 minute cooldown after a timed-out outcome. Runs that fail before producing a conclusion, are interrupted by a restart, or end with unknown fix verification carry no extra cooldown and wait for the next scheduled Patrol cycle.
+The following limits are fixed in the runtime and cannot be changed: up to 3 investigations run in parallel on metered API providers, local subscription agent CLIs (`codex-subscription`, `claude-subscription`) run 1 investigation at a time because each CLI serves one call at a time (`GetPatrolInvestigationConcurrency()`), and up to 64 additional findings can wait in memory for a free slot, prioritised critical-first then longest waiting (`maxDeferredInvestigations`, cleared on restart). Patrol also enforces up to 3 attempts per finding, a 1 hour default cooldown between investigation attempts, a 20 minute cooldown after a failed fix or failed fix verification, and a 10 minute cooldown after a timed-out outcome. Runs that fail before producing a conclusion, are interrupted by a restart, or end with unknown fix verification carry no extra cooldown and wait for the next scheduled Patrol cycle.
 
 Background Patrol action plans, including refreshed Patrol plans, stay open for approval for 24 hours before expiring, matching investigation retention. Direct API and interactive action plans keep the 5-minute default expiry. Live freshness, policy, and emergency-stop checks still run when an approved plan executes.
 
