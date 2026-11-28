@@ -48,6 +48,7 @@ func drainContinuity(t *testing.T, n *NotificationManager) {
 }
 
 func TestNotificationContinuityQueueMetadataMigrationPreservesProviderBytes(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	q, err := NewNotificationQueue(dir)
 	require.NoError(t, err)
@@ -80,6 +81,7 @@ func TestNotificationContinuityQueueMetadataMigrationPreservesProviderBytes(t *t
 }
 
 func TestNotificationContinuityMigratesLandedReceiptSchema(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	db, err := sql.Open("sqlite", filepath.Join(dir, notificationQueueFileName))
 	require.NoError(t, err)
@@ -135,6 +137,7 @@ func TestNotificationContinuityMigratesLandedReceiptSchema(t *testing.T) {
 }
 
 func TestNotificationContinuityFutureTimestampNormalizesAcrossReopen(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	q, err := NewNotificationQueue(dir)
 	require.NoError(t, err)
@@ -161,6 +164,7 @@ func TestNotificationContinuityFutureTimestampNormalizesAcrossReopen(t *testing.
 }
 
 func TestNotificationContinuityRecoveryGroupingKeepsGenerationsSeparate(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	q, err := NewNotificationQueue(dir)
 	require.NoError(t, err)
@@ -188,6 +192,7 @@ func TestNotificationContinuityRecoveryGroupingKeepsGenerationsSeparate(t *testi
 // Each phase is a separate native process sharing only the actual persistent
 // queue and a real HTTP receiver. No successful delivery receipt is fabricated.
 func TestNotificationContinuityNativeRestart(t *testing.T) {
+	t.Parallel()
 	var mu sync.Mutex
 	var got []struct {
 		Event  string         `json:"event"`
@@ -229,6 +234,7 @@ func TestNotificationContinuityNativeRestart(t *testing.T) {
 }
 
 func TestNotificationContinuityChild(t *testing.T) {
+	t.Parallel()
 	raw := os.Getenv("PULSE_CONTINUITY_PHASE")
 	if raw == "" {
 		t.Skip("native restart child only")
@@ -255,6 +261,7 @@ func TestNotificationContinuityChild(t *testing.T) {
 }
 
 func TestNotificationContinuityDestinationScope(t *testing.T) {
+	t.Parallel()
 	var mu sync.Mutex
 	counts := map[string]int{}
 	server := newIPv4HTTPServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -285,6 +292,7 @@ func TestNotificationContinuityDestinationScope(t *testing.T) {
 }
 
 func TestNotificationContinuityLegacyMigration(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	var mu sync.Mutex
 	count := 0
@@ -313,6 +321,7 @@ func TestNotificationContinuityLegacyMigration(t *testing.T) {
 }
 
 func TestNotificationContinuityMonotonicEvidence(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	n := NewNotificationManagerWithDeferredQueue("", dir)
 	hook := WebhookConfig{ID: "ops", URL: "http://127.0.0.1:9", Enabled: true}
@@ -422,6 +431,7 @@ func (f continuityRoundTripper) RoundTrip(r *http.Request) (*http.Response, erro
 // A real process dies after a real HTTP acknowledgement and before receipt
 // commit. The pending row must replay, honestly allowing a second provider send.
 func TestNotificationContinuityAcknowledgementCrashBoundary(t *testing.T) {
+	t.Parallel()
 	var mu sync.Mutex
 	deliveries := 0
 	server := newIPv4HTTPServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { mu.Lock(); deliveries++; mu.Unlock(); w.WriteHeader(200) }))
@@ -491,6 +501,7 @@ func TestNotificationContinuityAcknowledgementCrashBoundary(t *testing.T) {
 // Once the actual provider acceptance and scalar occurrence facts commit,
 // abrupt process death must leave only local settlement work after reopen.
 func TestNotificationContinuityAcceptedFactsSurviveProcessDeath(t *testing.T) {
+	t.Parallel()
 	var mu sync.Mutex
 	deliveries := 0
 	server := newIPv4HTTPServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { mu.Lock(); deliveries++; mu.Unlock(); w.WriteHeader(200) }))
@@ -557,6 +568,7 @@ func TestNotificationContinuityAcceptedFactsSurviveProcessDeath(t *testing.T) {
 }
 
 func TestNotificationContinuityCrashChild(t *testing.T) {
+	t.Parallel()
 	if os.Getenv("PULSE_CONTINUITY_CRASH") == "" {
 		t.Skip("crash boundary child only")
 	}
@@ -589,6 +601,7 @@ func TestNotificationContinuityCrashChild(t *testing.T) {
 }
 
 func TestNotificationContinuityFutureReceiptHasBoundedCooldown(t *testing.T) {
+	t.Parallel()
 	var mu sync.Mutex
 	count := 0
 	server := newIPv4HTTPServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { mu.Lock(); count++; mu.Unlock(); w.WriteHeader(200) }))
@@ -624,6 +637,7 @@ func TestNotificationContinuityFutureReceiptHasBoundedCooldown(t *testing.T) {
 }
 
 func TestNotificationConfigurationFingerprintsScopeRecipients(t *testing.T) {
+	t.Parallel()
 	webhook := WebhookConfig{ID: "ops", URL: "http://127.0.0.1:9", Enabled: true, Service: "pagerduty", Headers: map[string]string{"routing_key": "A"}}
 	changed := copyWebhookConfig(webhook)
 	changed.Headers["routing_key"] = "B"
@@ -643,6 +657,7 @@ func TestNotificationConfigurationFingerprintsScopeRecipients(t *testing.T) {
 }
 
 func TestNotificationNoDestinationDoesNotInventDelivery(t *testing.T) {
+	t.Parallel()
 	n := NewNotificationManagerWithDeferredQueue("", t.TempDir())
 	defer n.Stop()
 	n.SetGroupingConfig(false, 0, false, false)

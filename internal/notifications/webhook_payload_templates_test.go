@@ -9,6 +9,7 @@ import (
 )
 
 func TestWebhookPayloadTemplateReusesOnlyExactStockSources(t *testing.T) {
+	t.Parallel()
 	stock := make(map[string]bool)
 	for _, provider := range GetWebhookTemplates() {
 		for _, source := range []string{provider.PayloadTemplate, provider.ResolvedPayloadTemplate} {
@@ -61,6 +62,7 @@ func TestWebhookPayloadTemplateReusesOnlyExactStockSources(t *testing.T) {
 }
 
 func TestWebhookPayloadTemplateConcurrentFirstUse(t *testing.T) {
+	t.Parallel()
 	// A private fresh index exercises cold OnceValues, irrespective of the order
 	// in which other tests have already used the process-wide index.
 	parsers := newBuiltInWebhookPayloadParsers()

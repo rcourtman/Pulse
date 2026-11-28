@@ -11,6 +11,7 @@ import (
 )
 
 func TestDurableCooldownKeepsSeverityTimeAndDestination(t *testing.T) {
+	t.Parallel()
 	for _, cooldown := range []int{0, 30} {
 		t.Run(time.Duration(cooldown).String(), func(t *testing.T) {
 			dir := t.TempDir()
@@ -58,6 +59,7 @@ func TestDurableCooldownKeepsSeverityTimeAndDestination(t *testing.T) {
 }
 
 func TestDurableCooldownAllowsIncreasesExpiryAndLegacy(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name   string
 		level  alerts.AlertLevel
@@ -94,6 +96,7 @@ func TestDurableCooldownAllowsIncreasesExpiryAndLegacy(t *testing.T) {
 }
 
 func TestReceiptContinuityMigratesOriginalSchema(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	path := filepath.Join(dir, notificationQueueFileName)
 	db, err := sql.Open("sqlite", path)
@@ -117,6 +120,7 @@ func TestReceiptContinuityMigratesOriginalSchema(t *testing.T) {
 }
 
 func TestReceiptRetirementIsPositiveBoundedAndPinned(t *testing.T) {
+	t.Parallel()
 	for _, policy := range []string{"active", "unknown", "resolved", "rotated", "pending-recovery", "retryable-recovery", "unreadable-pending", "revert", "recent-resolution"} {
 		t.Run(policy, func(t *testing.T) {
 			m := NewNotificationManagerWithDeferredQueue("", t.TempDir())
@@ -176,6 +180,7 @@ func TestReceiptRetirementIsPositiveBoundedAndPinned(t *testing.T) {
 }
 
 func TestDestinationRetirementTracksLateReceiptsAndAllTransports(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []string{"webhook", "email", "apprise"} {
 		t.Run(kind, func(t *testing.T) {
 			m := NewNotificationManagerWithDeferredQueue("", t.TempDir())
@@ -240,6 +245,7 @@ func TestCooldownCacheMissIsOwnedByShutdownAdmission(t *testing.T) {
 }
 
 func TestLateDestinationCompletionDoesNotLendCooldown(t *testing.T) {
+	t.Parallel()
 	m := NewNotificationManagerWithDeferredQueue("", t.TempDir())
 	defer m.Stop()
 	m.SetGroupingWindow(3600)
@@ -258,6 +264,7 @@ func TestLateDestinationCompletionDoesNotLendCooldown(t *testing.T) {
 }
 
 func TestOldCooldownRestoreCannotEvictNewOccurrence(t *testing.T) {
+	t.Parallel()
 	m := NewNotificationManagerWithDeferredQueue("", t.TempDir())
 	defer m.Stop()
 	m.SetGroupingWindow(3600)

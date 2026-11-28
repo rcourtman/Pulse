@@ -12,6 +12,7 @@ import (
 // Policy skips are neither provider receipts nor delivery failures. Exercise
 // the real queue processor: checking only its return value hid false success.
 func TestQueueDisabledDeliveryIsCancelledNotSent(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []string{"email", "webhook", "apprise"} {
 		for _, suffix := range []string{"", "_resolved"} {
 			for _, enabled := range []bool{false, true} {

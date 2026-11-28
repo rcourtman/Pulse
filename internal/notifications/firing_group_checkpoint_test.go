@@ -217,6 +217,7 @@ func TestStopCheckpointRacesTimerOnce(t *testing.T) {
 }
 
 func TestCheckpointRoutesOnlySelectedDestinations(t *testing.T) {
+	t.Parallel()
 	for _, target := range []string{"all", "webhook", "email", "apprise"} {
 		t.Run(target, func(t *testing.T) {
 			dir := t.TempDir()
