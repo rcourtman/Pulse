@@ -203,11 +203,27 @@ describe('eslint UI safety and dark-mode contrast guardrails', () => {
 
     // Pre-existing DaisyUI files still enforce dead bg-base checks.
     const daisyTrackedErrors = await lintSnippet(
-      'src/components/Alerts/ThresholdsTableSMARTDefaultsCard.tsx',
-      `export const Card = () => <div class="bg-base" />;`,
+      'src/components/Alerts/IncidentTimelinePanel.tsx',
+      `export const Panel = () => <div class="bg-base" />;`,
     );
     expect(daisyTrackedErrors.map((entry) => entry.message)).toContainEqual(
       expect.stringContaining('Dead CSS class "bg-base"'),
+    );
+
+    // Fixed SMART defaults card is no longer exempt from undefined DaisyUI rules.
+    const smartCardErrors = await lintSnippet(
+      'src/components/Alerts/ThresholdsTableSMARTDefaultsCard.tsx',
+      `export const Card = () => <div class="border-base-300 text-warning input-bordered" />;`,
+    );
+    const smartCardMessages = smartCardErrors.map((entry) => entry.message);
+    expect(smartCardMessages).toContainEqual(
+      expect.stringContaining('Undefined DaisyUI class "border-base-300"'),
+    );
+    expect(smartCardMessages).toContainEqual(
+      expect.stringContaining('Undefined DaisyUI class "text-warning"'),
+    );
+    expect(smartCardMessages).toContainEqual(
+      expect.stringContaining('Undefined DaisyUI class "input-bordered"'),
     );
   });
 

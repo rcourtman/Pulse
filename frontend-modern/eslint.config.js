@@ -314,7 +314,6 @@ const PRODUCTION_UI_SOURCE_FILES = [
 const UNDEFINED_DAISYUI_PREEXISTING_FILES = [
   'src/components/AI/FindingsPanel.tsx',
   'src/components/Alerts/IncidentTimelinePanel.tsx',
-  'src/components/Alerts/ThresholdsTableSMARTDefaultsCard.tsx',
   'src/components/Infrastructure/AvailabilityDrawerHistory.tsx',
   'src/components/Infrastructure/AvailabilityProbeStatusCard.tsx',
   'src/components/Settings/BrandingSettingsCard.tsx',
