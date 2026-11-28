@@ -2,6 +2,7 @@ package monitoring
 
 import (
 	"context"
+	"sync"
 	"time"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
@@ -23,222 +24,233 @@ var connRetryDelays = []time.Duration{
 	60 * time.Second,
 }
 
-// retryFailedConnections attempts to recreate clients that failed during initialization
-// This handles cases where Proxmox/network isn't ready when Pulse starts. Keep
-// the capped retry cadence until every active connection has a client or the
-// monitor stops: providers list clients, so an expired startup retry would leave
-// a missing connection outside ordinary polling permanently.
+// retryFailedConnections restores clients missing after initialization. Keep
+// one serial retry loop per provider so a slow constructor cannot keep other
+// providers out of ordinary polling. Each loop owns its own capped backoff.
 func (m *Monitor) retryFailedConnections(ctx context.Context) {
-	defer recoverFromPanic("retryFailedConnections")
+	var workers sync.WaitGroup
+	var pveDone, pbsDone, pmgDone bool
+	workers.Go(func() { pveDone = retryMissingClients(ctx, InstanceTypePVE, m.retryPVEClients) })
+	workers.Go(func() { pbsDone = retryMissingClients(ctx, InstanceTypePBS, m.retryPBSClients) })
+	workers.Go(func() { pmgDone = retryMissingClients(ctx, InstanceTypePMG, m.retryPMGClients) })
+	workers.Wait()
+	if pveDone && pbsDone && pmgDone && ctx.Err() == nil {
+		log.Info().Msg("all client connections established successfully")
+	}
+}
 
-	// Retry schedule: 5s, 10s, 20s, 40s, 60s, then every 60s.
-	retryDelays := connRetryDelays
-	retryIndex := 0
+// A pass reports true only when it finds no missing, enabled clients.
+func retryMissingClients(ctx context.Context, kind InstanceType, pass func(context.Context, time.Duration) bool) bool {
+	defer recoverFromPanic("retryFailedConnections/" + string(kind))
 
-	for {
-		// Stop when the monitor is cancelled, including while waiting below.
-		select {
-		case <-ctx.Done():
-			return
-		default:
+	for retryIndex := 0; ctx.Err() == nil; retryIndex++ {
+		delay := 60 * time.Second
+		if retryIndex < len(connRetryDelays) {
+			delay = connRetryDelays[retryIndex]
 		}
-
-		// Calculate next retry delay
-		var delay time.Duration
-		if retryIndex < len(retryDelays) {
-			delay = retryDelays[retryIndex]
-			retryIndex++
-		} else {
-			delay = 60 * time.Second // Continue retrying every 60s
-		}
-
-		// Wait before retry
 		select {
 		case <-time.After(delay):
 		case <-ctx.Done():
-			return
+			return false
 		}
+		if ctx.Err() != nil {
+			return false
+		}
+		if pass(ctx, delay) {
+			return true
+		}
+	}
+	return false
+}
 
-		// Check for missing clients and try to recreate them
-		m.mu.Lock()
-		missingPVE := []config.PVEInstance{}
-		missingPBS := []config.PBSInstance{}
-		missingPMG := []config.PMGInstance{}
-		connectionTimeout := 0 * time.Second
-
-		if m.config != nil {
-			connectionTimeout = m.config.ConnectionTimeout
-
-			// Find PVE instances without clients. Skip paused instances —
-			// a missing client for a paused instance is intentional, not a failure.
-			for _, pve := range m.config.PVEInstances {
-				if pve.Disabled {
-					continue
-				}
-				if _, exists := m.pveClients[pve.Name]; !exists {
-					missingPVE = append(missingPVE, pve)
-				}
-			}
-
-			// Find PBS instances without clients. Skip paused instances —
-			// a missing client for a paused instance is intentional, not a failure.
-			for _, pbsInst := range m.config.PBSInstances {
-				if pbsInst.Disabled {
-					continue
-				}
-				if _, exists := m.pbsClients[pbsInst.Name]; !exists {
-					missingPBS = append(missingPBS, pbsInst)
-				}
-			}
-
-			// Find PMG instances without clients. Skip paused instances —
-			// a missing client for a paused instance is intentional, not a failure.
-			for _, pmgInst := range m.config.PMGInstances {
-				if pmgInst.Disabled {
-					continue
-				}
-				if _, exists := m.pmgClients[pmgInst.Name]; !exists {
-					missingPMG = append(missingPMG, pmgInst)
-				}
+func (m *Monitor) retryPVEClients(ctx context.Context, delay time.Duration) bool {
+	m.mu.RLock()
+	var missingPVE []config.PVEInstance
+	connectionTimeout := time.Duration(0)
+	if m.config != nil {
+		connectionTimeout = m.config.ConnectionTimeout
+		for _, instance := range m.config.PVEInstances {
+			if _, exists := m.pveClients[instance.Name]; !instance.Disabled && !exists {
+				missingPVE = append(missingPVE, instance)
 			}
 		}
-		m.mu.Unlock()
+	}
+	m.mu.RUnlock()
+	if len(missingPVE) == 0 {
+		return true
+	}
 
-		// If no missing clients, we're done
-		if len(missingPVE) == 0 && len(missingPBS) == 0 && len(missingPMG) == 0 {
-			log.Info().Msg("all client connections established successfully")
-			return
+	log.Info().
+		Str("type", string(InstanceTypePVE)).
+		Int("missingPVE", len(missingPVE)).
+		Dur("nextRetry", delay).
+		Msg("Attempting to reconnect failed clients")
+
+	for _, pve := range missingPVE {
+		if ctx.Err() != nil {
+			return false
 		}
+		if pve.IsCluster && len(pve.ClusterEndpoints) > 0 {
+			// Create cluster client
+			endpoints, endpointFingerprints, conflictingEndpoints := m.buildClusterEndpointsForReconnect(pve)
 
-		log.Info().
-			Int("missingPVE", len(missingPVE)).
-			Int("missingPBS", len(missingPBS)).
-			Int("missingPMG", len(missingPMG)).
-			Dur("nextRetry", delay).
-			Msg("Attempting to reconnect failed clients")
-
-		// Try to recreate PVE clients
-		for _, pve := range missingPVE {
-			if ctx.Err() != nil {
-				return
-			}
-			if pve.IsCluster && len(pve.ClusterEndpoints) > 0 {
-				// Create cluster client
-				endpoints, endpointFingerprints, conflictingEndpoints := m.buildClusterEndpointsForReconnect(pve)
-
-				clientConfig := config.CreateProxmoxConfig(&pve)
-				clientConfig.Timeout = connectionTimeout
-				clusterClient, err := proxmox.NewClusterClientWithContext(ctx, pve.Name, clientConfig, endpoints, endpointFingerprints, conflictingEndpoints...)
-				if ctx.Err() != nil {
-					return
-				}
-				if err != nil {
-					monErr := monitorerrors.WrapConnectionError("recreate_pve_cluster_client", pve.Name, pveStartupFailureError(err))
-					log.Warn().Err(monErr).Str("instance", pve.Name).Msg("Failed to reconnect cluster client, will retry")
-					m.publishPVEStartupFailure(pve, monErr)
-					continue
-				}
-
-				m.replacePVEClient(pve.Name, clusterClient)
-
-				log.Info().
-					Str("instance", pve.Name).
-					Str("cluster", pve.ClusterName).
-					Msg("Cluster client recreated; awaiting connectivity poll")
-				continue
-			}
-
-			// Create regular client
 			clientConfig := config.CreateProxmoxConfig(&pve)
 			clientConfig.Timeout = connectionTimeout
-			client, err := newProxmoxClientFunc(ctx, clientConfig)
+			clusterClient, err := proxmox.NewClusterClientWithContext(ctx, pve.Name, clientConfig, endpoints, endpointFingerprints, conflictingEndpoints...)
 			if ctx.Err() != nil {
-				return
+				return false
 			}
 			if err != nil {
-				monErr := monitorerrors.WrapConnectionError("recreate_pve_client", pve.Name, pveStartupFailureError(err))
-				log.Warn().
-					Err(monErr).
-					Str("instance", pve.Name).
-					Msg("Failed to reconnect PVE client, will retry")
+				monErr := monitorerrors.WrapConnectionError("recreate_pve_cluster_client", pve.Name, pveStartupFailureError(err))
+				log.Warn().Err(monErr).Str("instance", pve.Name).Msg("Failed to reconnect cluster client, will retry")
 				m.publishPVEStartupFailure(pve, monErr)
 				continue
 			}
 
-			m.replacePVEClient(pve.Name, client)
+			m.replacePVEClient(pve.Name, clusterClient)
 
 			log.Info().
 				Str("instance", pve.Name).
-				Msg("PVE client recreated; awaiting connectivity poll")
+				Str("cluster", pve.ClusterName).
+				Msg("Cluster client recreated; awaiting connectivity poll")
+			continue
 		}
 
-		// Try to recreate PBS clients
-		for _, pbsInst := range missingPBS {
-			if ctx.Err() != nil {
-				return
-			}
-			clientConfig := config.CreatePBSConfig(&pbsInst)
-			clientConfig.Timeout = 60 * time.Second
-			client, err := pbs.NewClientWithContext(ctx, clientConfig)
-			if ctx.Err() != nil {
-				return
-			}
-			if err != nil {
-				monErr := monitorerrors.WrapConnectionError("recreate_pbs_client", pbsInst.Name, err)
-				log.Warn().
-					Err(monErr).
-					Str("instance", pbsInst.Name).
-					Msg("Failed to reconnect PBS client, will retry")
-				m.recordTaskResult(InstanceTypePBS, pbsInst.Name, monErr)
-				if m.stalenessTracker != nil {
-					m.stalenessTracker.UpdateError(InstanceTypePBS, pbsInst.Name)
-				}
-				m.publishPBSConnectionOutcome(models.PBSInstance{
-					ID:       PBSMonitorResourceID(pbsInst.Name),
-					Name:     pbsInst.Name,
-					Host:     pbsInst.Host,
-					GuestURL: pbsInst.GuestURL,
-					Version:  "unknown",
-					LastSeen: time.Now(),
-				}, monErr)
-				continue
-			}
-
-			m.replacePBSClient(pbsInst.Name, client)
-
-			log.Info().
-				Str("instance", pbsInst.Name).
-				Msg("PBS client recreated; awaiting connectivity poll")
+		// Create regular client
+		clientConfig := config.CreateProxmoxConfig(&pve)
+		clientConfig.Timeout = connectionTimeout
+		client, err := newProxmoxClientFunc(ctx, clientConfig)
+		if ctx.Err() != nil {
+			return false
+		}
+		if err != nil {
+			monErr := monitorerrors.WrapConnectionError("recreate_pve_client", pve.Name, pveStartupFailureError(err))
+			log.Warn().
+				Err(monErr).
+				Str("instance", pve.Name).
+				Msg("Failed to reconnect PVE client, will retry")
+			m.publishPVEStartupFailure(pve, monErr)
+			continue
 		}
 
-		// Try to recreate PMG clients
-		for _, pmgInst := range missingPMG {
-			if ctx.Err() != nil {
-				return
-			}
-			clientConfig := config.CreatePMGConfig(&pmgInst)
-			if clientConfig.Timeout <= 0 {
-				clientConfig.Timeout = 45 * time.Second
-			}
-			client, err := newPMGClientFunc(ctx, clientConfig)
-			if ctx.Err() != nil {
-				return
-			}
-			if err != nil {
-				monErr := monitorerrors.WrapConnectionError("recreate_pmg_client", pmgInst.Name, err)
-				log.Warn().
-					Err(monErr).
-					Str("instance", pmgInst.Name).
-					Msg("Failed to reconnect PMG client, will retry")
-				m.publishPMGStartupFailure(pmgInst, monErr)
-				continue
-			}
+		m.replacePVEClient(pve.Name, client)
 
-			m.replacePMGClient(pmgInst.Name, client)
+		log.Info().
+			Str("instance", pve.Name).
+			Msg("PVE client recreated; awaiting connectivity poll")
+	}
+	return false
+}
 
-			log.Info().
-				Str("instance", pmgInst.Name).
-				Msg("PMG client recreated; awaiting connectivity poll")
+func (m *Monitor) retryPBSClients(ctx context.Context, delay time.Duration) bool {
+	m.mu.RLock()
+	var missingPBS []config.PBSInstance
+	if m.config != nil {
+		for _, instance := range m.config.PBSInstances {
+			if _, exists := m.pbsClients[instance.Name]; !instance.Disabled && !exists {
+				missingPBS = append(missingPBS, instance)
+			}
 		}
 	}
+	m.mu.RUnlock()
+	if len(missingPBS) == 0 {
+		return true
+	}
+
+	log.Info().
+		Str("type", string(InstanceTypePBS)).
+		Int("missingPBS", len(missingPBS)).
+		Dur("nextRetry", delay).
+		Msg("Attempting to reconnect failed clients")
+
+	for _, pbsInst := range missingPBS {
+		if ctx.Err() != nil {
+			return false
+		}
+		clientConfig := config.CreatePBSConfig(&pbsInst)
+		clientConfig.Timeout = 60 * time.Second
+		client, err := pbs.NewClientWithContext(ctx, clientConfig)
+		if ctx.Err() != nil {
+			return false
+		}
+		if err != nil {
+			monErr := monitorerrors.WrapConnectionError("recreate_pbs_client", pbsInst.Name, err)
+			log.Warn().
+				Err(monErr).
+				Str("instance", pbsInst.Name).
+				Msg("Failed to reconnect PBS client, will retry")
+			m.recordTaskResult(InstanceTypePBS, pbsInst.Name, monErr)
+			if m.stalenessTracker != nil {
+				m.stalenessTracker.UpdateError(InstanceTypePBS, pbsInst.Name)
+			}
+			m.publishPBSConnectionOutcome(models.PBSInstance{
+				ID:       PBSMonitorResourceID(pbsInst.Name),
+				Name:     pbsInst.Name,
+				Host:     pbsInst.Host,
+				GuestURL: pbsInst.GuestURL,
+				Version:  "unknown",
+				LastSeen: time.Now(),
+			}, monErr)
+			continue
+		}
+
+		m.replacePBSClient(pbsInst.Name, client)
+
+		log.Info().
+			Str("instance", pbsInst.Name).
+			Msg("PBS client recreated; awaiting connectivity poll")
+	}
+	return false
+}
+
+func (m *Monitor) retryPMGClients(ctx context.Context, delay time.Duration) bool {
+	m.mu.RLock()
+	var missingPMG []config.PMGInstance
+	if m.config != nil {
+		for _, instance := range m.config.PMGInstances {
+			if _, exists := m.pmgClients[instance.Name]; !instance.Disabled && !exists {
+				missingPMG = append(missingPMG, instance)
+			}
+		}
+	}
+	m.mu.RUnlock()
+	if len(missingPMG) == 0 {
+		return true
+	}
+
+	log.Info().
+		Str("type", string(InstanceTypePMG)).
+		Int("missingPMG", len(missingPMG)).
+		Dur("nextRetry", delay).
+		Msg("Attempting to reconnect failed clients")
+
+	for _, pmgInst := range missingPMG {
+		if ctx.Err() != nil {
+			return false
+		}
+		clientConfig := config.CreatePMGConfig(&pmgInst)
+		if clientConfig.Timeout <= 0 {
+			clientConfig.Timeout = 45 * time.Second
+		}
+		client, err := newPMGClientFunc(ctx, clientConfig)
+		if ctx.Err() != nil {
+			return false
+		}
+		if err != nil {
+			monErr := monitorerrors.WrapConnectionError("recreate_pmg_client", pmgInst.Name, err)
+			log.Warn().
+				Err(monErr).
+				Str("instance", pmgInst.Name).
+				Msg("Failed to reconnect PMG client, will retry")
+			m.publishPMGStartupFailure(pmgInst, monErr)
+			continue
+		}
+
+		m.replacePMGClient(pmgInst.Name, client)
+
+		log.Info().
+			Str("instance", pmgInst.Name).
+			Msg("PMG client recreated; awaiting connectivity poll")
+	}
+	return false
 }
