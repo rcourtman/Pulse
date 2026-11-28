@@ -344,8 +344,28 @@ does not prove that every reading is fresh. Missing or unavailable is not zero.
   workload rows show an inline amber cue (`Stale · <age>` or `Stale data`) while
   preserving last-known values, workload search matches stale labels, details,
   and recorded source errors, and expanded workload drawers switch the header
-  indicator to amber and display an inline **Readings are stale** notice that
-  clears automatically when live telemetry recovers.
+  indicator to amber, display an inline **Readings are stale** notice, defer
+  stale primary-provider metrics in inline History as last-known
+  (`Last value received <age> ago.` or `Last value received before polling
+  stopped.`) while keeping live linked-agent disk readings current when the
+  agent supplies disk usage, and show static total disk capacity
+  (`<total> disk`) in the facts strip instead of stale used bytes until live
+  telemetry recovers.
+- **Machines** (`/standalone/machines`) keep last-known metrics visible when a
+  Pulse Agent stops reporting (when backend `health.verdict` is `stale`,
+  `telemetry_stale` is recorded, `sourceStatus.agent` is impaired,
+  `agent.stale` is true, or `lastSeen` is older than 5 minutes), moving the host
+  out of **Healthy** into **Degraded** with an amber **Stale** status indicator
+  while keeping explicit **Offline** and awaiting-first-report states distinct.
+  A table banner lists affected hosts and ages (`Telemetry is stale for <host>
+  (<age>). CPU, memory, disk, and sensor readings shown are last known values
+  until their agents report again.`), each affected row shows an always-visible
+  compact amber cue (`Stale · <age>` or `Stale data` on desktop, and `Stale` on
+  phones) beneath the machine name, machine search matches stale labels,
+  details, and recorded source errors, retained RAID summaries are labelled
+  `RAID Arrays (last known)`, and expanded machine details display an amber
+  warning notice (`Agent has stopped reporting.`, `Showing last known
+  readings.`, and `Last error:` when recorded).
 - **Proxmox Ceph clusters** (`/proxmox/ceph`) show **Stale data** beneath the
   cluster name on desktop and phones when Proxmox polling goes quiet or hits a
   collection error, moving stale **Healthy** or **Unknown** clusters out of

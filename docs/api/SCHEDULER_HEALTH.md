@@ -290,11 +290,19 @@ a confirmed removal also retires a claim still waiting for a process worker
 slot (`stage="waiting_for_slot"`): the dispatcher releases that claim without
 starting provider setup or changing the concurrency cap and moves on to
 another due target, preserving any explicit replacement's due time while an
-already-admitted `stage="running"` poll keeps its claim until it returns. Both
-local per-monitor workers and the process dispatcher also check claim
+already-admitted `stage="running"` poll keeps its claim until it returns. Both local per-monitor workers and the process dispatcher also check claim
 retirement at the execution boundary before provider setup, so retirement after
 dequeue or slot admission skips starting an obsolete poll while keeping the
-replacement's own due time.
+replacement's own due time. When an already-admitted `stage="running"` poll
+returns after its monitor context or queue claim was retired, the worker
+releases its process-wide slot without starting another provider cadence read to
+plan a successor while still preserving any explicit replacement's due time.
+Proxmox offline-grace logging, monitoring cache expiry logging, and History
+expiry logging release their shared locks before writing diagnostics, and
+opportunistic removed-agent tombstone expiry defers cleanup when another host
+report or lifecycle operation already holds the lock, so a blocked log sink or
+busy sweep does not stall peer polling, host reports, or History reads and
+writes.
 
 If no result advanced, read `retry.after` beside the later snapshot's
 `updatedAt`. For an `open` or `half_open` breaker, `retryAt` is the earliest
