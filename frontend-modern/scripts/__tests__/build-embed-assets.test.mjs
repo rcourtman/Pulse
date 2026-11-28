@@ -15,15 +15,11 @@ import {
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { afterAll, afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { completeBuild } from './build-output-fixture.mjs';
 
 const repository = fileURLToPath(new URL('../../../', import.meta.url));
 const roots = [];
-// Keep every invocation a fresh process running the real CLI, but reuse V8
-// bytecode compilation for jsdom's unchanged dependency graph within this suite.
-const compileCache = mkdtempSync(path.join(os.tmpdir(), 'pulse-build-embed-bytecode-'));
-const childEnv = { ...process.env, NODE_COMPILE_CACHE: compileCache };
 const previousFiles = completeBuild({
   'assets/previous.js': 'console.log("previous successful frontend");\n',
   'docs/previous.md': 'Previously usable help.\n',
@@ -155,7 +151,7 @@ syncBuiltinESMExports();
     const result = spawnSync(
       process.execPath,
       [...args, path.join(root, 'frontend-modern', 'scripts', name)],
-      { cwd: root, env: childEnv, encoding: 'utf8', timeout: 15_000 },
+      { cwd: root, encoding: 'utf8', timeout: 15_000 },
     );
     expect(result.error).toBeUndefined();
     expect(result.signal).toBeNull();
@@ -180,10 +176,6 @@ function expectNoDebris(f) {
 
 afterEach(() => {
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
-});
-
-afterAll(() => {
-  rmSync(compileCache, { recursive: true, force: true });
 });
 
 describe.each([true, false])('frontend producer with previous output: %s', (previous) => {
