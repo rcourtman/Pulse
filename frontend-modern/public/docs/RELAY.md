@@ -75,16 +75,16 @@ Relay configuration is stored encrypted in `relay.enc` in the Pulse data directo
 
 ## API Reference
 
-All six routes require the `relay` licence entitlement (`HTTP 402` when unlicensed). `/api/settings/relay*` routes require administrator access, while `/api/onboarding/*` routes require authentication and `settings:read`.
+All six routes require the `relay` licence entitlement (`HTTP 402` when unlicensed) and administrator access for browser sessions. For API tokens, `/api/settings/relay*` routes require an instance-wide token with the listed scope, while `/api/onboarding/*` routes accept either `relay:mobile:access` or `settings:read`.
 
 | Method | Endpoint | Access & Scope | Description |
 |---|---|---|---|
-| `GET` | `/api/settings/relay` | Admin, `settings:read` | Get relay status and config |
-| `PUT` | `/api/settings/relay` | Admin, `settings:write` | Update relay settings |
-| `GET` | `/api/settings/relay/status` | Admin, `settings:read` | Get live relay connection status |
-| `GET` | `/api/onboarding/qr` | Authenticated, `settings:read` | Generate mobile onboarding QR code |
-| `POST` | `/api/onboarding/validate` | Authenticated, `settings:read` | Validate a mobile onboarding connection |
-| `GET` | `/api/onboarding/deep-link` | Authenticated, `settings:read` | Generate mobile deep link |
+| `GET` | `/api/settings/relay` | Admin session or instance token (`settings:read`) | Get relay status and config |
+| `PUT` | `/api/settings/relay` | Admin session or instance token (`settings:write`) | Update relay settings |
+| `GET` | `/api/settings/relay/status` | Admin session or instance token (`settings:read`) | Get live relay connection status |
+| `GET` | `/api/onboarding/qr` | Admin session or token (`relay:mobile:access` or `settings:read`) | Generate mobile onboarding QR code |
+| `POST` | `/api/onboarding/validate` | Admin session or token (`relay:mobile:access` or `settings:read`) | Validate a mobile onboarding connection |
+| `GET` | `/api/onboarding/deep-link` | Admin session or token (`relay:mobile:access` or `settings:read`) | Generate mobile deep link |
 
 ## Pulse Mobile Pairing
 
