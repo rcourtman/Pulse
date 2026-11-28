@@ -332,13 +332,95 @@ set -m
 pids=()
 declare -A task_widths=() task_names=() task_starts=()
 free_procs="$VCPUS"
+wait_for_task_groups() {
+  local pgids=("$@")
+  if [ "${#pgids[@]}" -eq 0 ]; then return 0; fi
+  # wait "${pids[@]}" only reaps direct subshell leaders. After SIGKILL, a
+  # TERM-ignoring or orphaned descendant in -$pid can still be exiting in the
+  # kernel; wait until every owned process group has no live non-zombie process.
+  python3 - "${pgids[@]}" <<'PY'
+import os
+import signal
+import sys
+import time
+
+target_pgids = {int(arg) for arg in sys.argv[1:]}
+target_pgids.discard(os.getpgrp())
+if not target_pgids:
+    sys.exit(0)
+
+deadline = time.monotonic() + 5.0
+has_proc = os.path.isdir("/proc")
+
+def live_pgids():
+    if not has_proc:
+        alive = set()
+        for pgid in target_pgids:
+            try:
+                os.kill(-pgid, 0)
+                alive.add(pgid)
+            except ProcessLookupError:
+                pass
+            except PermissionError:
+                alive.add(pgid)
+        return alive
+    alive = set()
+    try:
+        entries = os.listdir("/proc")
+    except OSError:
+        return alive
+    for name in entries:
+        if not name.isdigit():
+            continue
+        try:
+            with open(f"/proc/{name}/stat", "r", encoding="ascii", errors="replace") as handle:
+                stat = handle.read()
+        except OSError:
+            continue
+        sep = stat.rfind(")")
+        if sep < 0:
+            continue
+        parts = stat[sep + 1 :].split()
+        if len(parts) < 3:
+            continue
+        if parts[0] in ("Z", "X", "x"):
+            continue
+        try:
+            pgid = int(parts[2])
+        except ValueError:
+            continue
+        if pgid in target_pgids:
+            alive.add(pgid)
+    return alive
+
+while True:
+    remaining = live_pgids()
+    if not remaining or time.monotonic() >= deadline:
+        break
+    for pgid in remaining:
+        try:
+            os.kill(-pgid, signal.SIGKILL)
+        except OSError:
+            pass
+    time.sleep(0.01)
+PY
+}
+
 stop_tasks() {
-  local pid
+  local pid active_pgids=()
   if [ "${#pids[@]}" -eq 0 ]; then return; fi
   for pid in "${pids[@]}"; do kill -TERM -- "-$pid" >/dev/null 2>&1 || true; done
   sleep 1
   for pid in "${pids[@]}"; do kill -KILL -- "-$pid" >/dev/null 2>&1 || true; done
   wait "${pids[@]}" >/dev/null 2>&1 || true
+  for pid in "${pids[@]}"; do
+    if kill -0 -- "-$pid" >/dev/null 2>&1; then
+      active_pgids+=("$pid")
+    fi
+  done
+  if [ "${#active_pgids[@]}" -gt 0 ]; then
+    wait_for_task_groups "${active_pgids[@]}" >/dev/null 2>&1 || true
+  fi
 }
 trap stop_tasks EXIT
 trap 'exit 130' INT

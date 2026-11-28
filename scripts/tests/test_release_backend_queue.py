@@ -7,9 +7,11 @@ import os
 from pathlib import Path
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 
 
@@ -265,6 +267,94 @@ test "$completed_pid" = "${{pids[0]}}" && test "$status" = {child_exit}
         self.assertEqual(result.returncode, 19, result.stdout + result.stderr)
         self.assertEqual([e["event"] for e in events if e["event"].startswith("orphan")],
                          ["orphan-start"])
+
+    def test_stop_tasks_waits_for_killed_descendants_and_ignores_zombies(self):
+        source = (ROOT / "scripts/run-release-backend-tests.sh").read_text()
+        wait_helper = re.search(r"^wait_for_task_groups\(\) \{\n.*?^\}", source, re.M | re.S)
+        stop_helper = re.search(r"^stop_tasks\(\) \{\n.*?^\}", source, re.M | re.S)
+        self.assertIsNotNone(wait_helper)
+        self.assertIsNotNone(stop_helper)
+        helpers = wait_helper.group() + "\n" + stop_helper.group() + "\n"
+
+        with self.subTest(case="term-ignoring-descendant-after-leader-exit"):
+            with tempfile.TemporaryDirectory() as directory:
+                info = Path(directory) / "descendant.json"
+                script = helpers + f'''
+set -euo pipefail
+set -m
+run_holder() {{
+  python3 - {json.dumps(str(info))} <<'PY'
+import json, os, signal, sys, time
+from pathlib import Path
+signal.signal(signal.SIGTERM, signal.SIG_IGN)
+Path(sys.argv[1]).write_text(json.dumps({{"pid": os.getpid(), "pgid": os.getpgrp()}}))
+time.sleep(10)
+PY
+}}
+run_holder &
+pids=("$!")
+while [ ! -s {json.dumps(str(info))} ]; do sleep .01; done
+stop_tasks
+'''
+                result = subprocess.run(["bash", "-c", script], capture_output=True,
+                                        text=True, timeout=10)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                recorded = json.loads(info.read_text())
+                try:
+                    state = Path(f"/proc/{recorded['pid']}/stat").read_text().rsplit(")", 1)[1].split()[0]
+                except (FileNotFoundError, ProcessLookupError):
+                    state = None
+                self.assertIn(state, (None, "Z", "X", "x"))
+
+        with self.subTest(case="live-process-group-is-killed-and-drained"):
+            proc = subprocess.Popen(
+                [sys.executable, "-c",
+                 "import signal, time; signal.signal(signal.SIGTERM, signal.SIG_IGN); time.sleep(10)"],
+                preexec_fn=os.setpgrp,
+            )
+            try:
+                result = subprocess.run(
+                    ["bash", "-c", helpers + f"wait_for_task_groups {proc.pid}\n"],
+                    capture_output=True, text=True, timeout=10,
+                )
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                try:
+                    state = Path(f"/proc/{proc.pid}/stat").read_text().rsplit(")", 1)[1].split()[0]
+                except (FileNotFoundError, ProcessLookupError):
+                    state = None
+                self.assertIn(state, (None, "Z", "X", "x"))
+            finally:
+                try:
+                    os.kill(-proc.pid, signal.SIGKILL)
+                except OSError:
+                    pass
+                proc.wait(timeout=5)
+
+        with self.subTest(case="zombie-only-group-returns-promptly"):
+            zombie = subprocess.Popen(
+                [sys.executable, "-c", "import os; os._exit(0)"],
+                preexec_fn=os.setpgrp,
+            )
+            try:
+                deadline = time.monotonic() + 5.0
+                state = None
+                while time.monotonic() < deadline:
+                    state = Path(f"/proc/{zombie.pid}/stat").read_text().rsplit(")", 1)[1].split()[0]
+                    if state == "Z":
+                        break
+                    time.sleep(0.01)
+                self.assertEqual(state, "Z")
+                os.kill(-zombie.pid, 0)
+                started = time.monotonic()
+                result = subprocess.run(
+                    ["bash", "-c", helpers + f"wait_for_task_groups {zombie.pid}\n"],
+                    capture_output=True, text=True, timeout=10,
+                )
+                elapsed = time.monotonic() - started
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertLess(elapsed, 2.0, f"zombie-only group stalled wait_for_task_groups for {elapsed:.2f}s")
+            finally:
+                zombie.wait(timeout=5)
 
 
 if __name__ == "__main__":
