@@ -1,11 +1,15 @@
-import { defineConfig } from 'vite';
+import { defineConfig, type PluginOption } from 'vite';
 import tailwindcss from '@tailwindcss/vite';
 import solid from 'vite-plugin-solid';
 import sri from 'vite-plugin-sri-gen';
 import path from 'path';
 import { URL } from 'node:url';
 import { configDefaults } from 'vitest/config';
-import { partitionVitestFiles } from './vitest.projects';
+import {
+  partitionVitestFiles,
+  stripSolidAutoJestDom,
+  type SolidConfigPluginLike,
+} from './vitest.projects';
 
 const frontendDevHost = process.env.FRONTEND_DEV_HOST ?? '127.0.0.1';
 const frontendDevPort = Number(
@@ -42,6 +46,15 @@ const proxyOriginOverride = process.env.PULSE_DEV_PROXY_ORIGIN ?? '';
 
 const srcAlias = path.resolve(__dirname, './src');
 
+// In Vitest mode, vite-plugin-solid defaults to enabling solid-refresh HMR
+// transforms and unconditionally injects @testing-library/jest-dom/vitest into
+// test.setupFiles whenever no setup filename contains "jest-dom". Disable HMR
+// transforms in unit tests and strip that auto-injected setup entry so
+// vitest.setup.ts owns conditional jest-dom loading for DOM tests only.
+function createTestSolidPlugin(): PluginOption {
+  return stripSolidAutoJestDom(solid({ hot: false }) as SolidConfigPluginLike) as PluginOption;
+}
+
 export default defineConfig(({ mode }) => ({
   // preloadDynamicChunks would modulepreload every lazy chunk (~3.1MB raw,
   // the whole app incl. all Settings panels and every locale) at cold start,
@@ -52,7 +65,7 @@ export default defineConfig(({ mode }) => ({
   // import overhead without altering dev or production builds.
   plugins:
     mode === 'test'
-      ? [solid()]
+      ? [createTestSolidPlugin()]
       : [tailwindcss(), solid(), sri({ algorithm: 'sha384', preloadDynamicChunks: false })],
   resolve: {
     alias: {
