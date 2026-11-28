@@ -16,6 +16,7 @@ import (
 // webhook (both custom templated {{.Level}} and generic JSON) must preserve
 // the critical severity that the destination actually received.
 func TestResolvedWebhookPreservesNotifiedCriticalLevelAfterSilentDemotion(t *testing.T) {
+	t.Parallel()
 	type customPayload struct {
 		ID    string `json:"id"`
 		Event string `json:"event"`
@@ -177,6 +178,7 @@ func TestResolvedWebhookPreservesNotifiedCriticalLevelAfterSilentDemotion(t *tes
 }
 
 func TestFilterResolvedJobsAlignsSeverityPerDestinationAndHandlesLegacyAndMemoryModes(t *testing.T) {
+	t.Parallel()
 	t.Run("queued-per-destination-and-legacy-fallback", func(t *testing.T) {
 		nm := NewNotificationManagerWithDataDir("", t.TempDir())
 		t.Cleanup(nm.Stop)

@@ -105,6 +105,7 @@ func webhookGuideRead(t *testing.T, requests <-chan guideRequest) (guideRequest,
 }
 
 func TestWebhookGuidePSALifecycle(t *testing.T) {
+	t.Parallel()
 	manager, webhook, requests := webhookGuideSender(t, webhookGuidePSATemplate(t))
 	start := time.Date(2026, 10, 4, 7, 0, 0, 123456789, time.UTC)
 	alert := &alerts.Alert{ID: "host::metric-threshold:cpu", StartTime: start,
@@ -152,6 +153,7 @@ func TestWebhookGuidePSALifecycle(t *testing.T) {
 }
 
 func TestWebhookGuidePSAGroupMembershipAndInfo(t *testing.T) {
+	t.Parallel()
 	manager, webhook, requests := webhookGuideSender(t, webhookGuidePSATemplate(t))
 	start := time.Date(2026, 10, 4, 9, 0, 0, 987654321, time.FixedZone("synthetic", 2*60*60))
 	primary := &alerts.Alert{ID: "primary", StartTime: start, Level: alerts.AlertLevelWarning}
@@ -177,6 +179,7 @@ func TestWebhookGuidePSAGroupMembershipAndInfo(t *testing.T) {
 }
 
 func TestWebhookGuidePSACloseReasons(t *testing.T) {
+	t.Parallel()
 	start := time.Date(2026, 10, 7, 3, 0, 0, 123456789, time.UTC)
 	recovered := &alerts.Alert{ID: "node::metric-threshold:cpu", StartTime: start,
 		ResourceID: "node", ResourceName: "synthetic-node", Node: "synthetic-node",
@@ -257,6 +260,7 @@ func TestWebhookGuidePSACloseReasons(t *testing.T) {
 }
 
 func TestWebhookGuideShortTemplateEscapesStrings(t *testing.T) {
+	t.Parallel()
 	section := strings.SplitN(webhookGuide(t), "### Sample PSA payloads", 2)[0]
 	block := regexp.MustCompile("(?s)```http\\nPOST /api/notifications/webhooks\\nX-Pulse-Org-ID:.*?\\n\\n(.*?)\\n```").FindStringSubmatch(section)
 	require.Len(t, block, 2)
@@ -286,6 +290,7 @@ func webhookGuideExamplePayload(t *testing.T) string {
 }
 
 func TestWebhookGuideExamplePayloadEscapesAlertText(t *testing.T) {
+	t.Parallel()
 	for _, message := range []struct {
 		name, text       string
 		value, wantValue float64
@@ -313,6 +318,7 @@ func TestWebhookGuideExamplePayloadEscapesAlertText(t *testing.T) {
 }
 
 func TestWebhookGuideExamplePayloadEscapesRecoveryText(t *testing.T) {
+	t.Parallel()
 	manager, webhook, requests := webhookGuideSender(t, webhookGuideExamplePayload(t))
 	alert := &alerts.Alert{ID: "synthetic-example", ResourceName: "synthetic \"host\"\nwith \\ path",
 		Node: "synthetic-node", Level: alerts.AlertLevelWarning, Value: 0,

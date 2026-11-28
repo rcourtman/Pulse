@@ -20,6 +20,7 @@ type continuityRetentionReceipt struct {
 }
 
 func TestNotificationReceiptRetentionAcrossRestart(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name           string
 		receiptAgeDays int
@@ -143,6 +144,7 @@ func TestNotificationReceiptRetentionAcrossRestart(t *testing.T) {
 }
 
 func TestNotificationReceiptRetentionAuthorityAndPendingRecovery(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name        string
 		known       bool
@@ -208,6 +210,7 @@ func TestNotificationReceiptRetentionAuthorityAndPendingRecovery(t *testing.T) {
 }
 
 func TestNotificationDestinationRetirementAndRevert(t *testing.T) {
+	t.Parallel()
 	var mu sync.Mutex
 	counts := map[string]int{}
 	server := newIPv4HTTPServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -263,6 +266,7 @@ func TestNotificationDestinationRetirementAndRevert(t *testing.T) {
 }
 
 func TestNotificationRetirementPinsAdmittedRecovery(t *testing.T) {
+	t.Parallel()
 	n := NewNotificationManagerWithDeferredQueue("", t.TempDir())
 	defer n.Stop()
 	hook := WebhookConfig{ID: "ops", URL: "http://127.0.0.1:9/original", Enabled: true, Service: "generic"}
@@ -307,6 +311,7 @@ func TestNotificationRetirementPinsAdmittedRecovery(t *testing.T) {
 }
 
 func TestNotificationCleanupRevalidatesConcurrentFiringAdmission(t *testing.T) {
+	t.Parallel()
 	n := NewNotificationManagerWithDeferredQueue("", t.TempDir())
 	defer n.Stop()
 	hook := WebhookConfig{ID: "ops", URL: "http://127.0.0.1:9", Enabled: true, Service: "generic"}
@@ -344,6 +349,7 @@ func TestNotificationCleanupRevalidatesConcurrentFiringAdmission(t *testing.T) {
 }
 
 func TestNotificationReceiptDispositionSurvivesHistoryCompaction(t *testing.T) {
+	t.Parallel()
 	n := NewNotificationManagerWithDeferredQueue("", t.TempDir())
 	defer n.Stop()
 	q := n.GetQueue()
@@ -365,6 +371,7 @@ func TestNotificationReceiptDispositionSurvivesHistoryCompaction(t *testing.T) {
 }
 
 func TestNotificationRetirementOrdersInflightHTTPCompletion(t *testing.T) {
+	t.Parallel()
 	for _, operation := range []string{"rotate", "delete", "disable", "revert-before-completion", "legacy-rotate", "legacy-revert-before-completion"} {
 		t.Run(operation, func(t *testing.T) {
 			legacy := strings.HasPrefix(operation, "legacy-")
@@ -457,6 +464,7 @@ func TestNotificationRetirementOrdersInflightHTTPCompletion(t *testing.T) {
 }
 
 func TestNotificationReceiptDispositionRequiresAvailableAuthority(t *testing.T) {
+	t.Parallel()
 	for _, state := range []alerts.NotificationOccurrenceLifecycle{
 		{State: alerts.NotificationOccurrenceUnavailable},
 		{State: alerts.NotificationOccurrenceActive},
@@ -483,6 +491,7 @@ func TestNotificationReceiptDispositionRequiresAvailableAuthority(t *testing.T) 
 }
 
 func TestNotificationExplicitResolutionSettlesWithCompleteCurrentAbsenceDespiteHistoryGap(t *testing.T) {
+	t.Parallel()
 	for _, currentInactive := range []bool{false, true} {
 		t.Run(fmt.Sprintf("current_absence_%t", currentInactive), func(t *testing.T) {
 			n := deferredContinuityManager(t, t.TempDir())
@@ -511,6 +520,7 @@ func TestNotificationExplicitResolutionSettlesWithCompleteCurrentAbsenceDespiteH
 }
 
 func TestNotificationMalformedRecoveryPinsOnlyAffectedProvider(t *testing.T) {
+	t.Parallel()
 	n := NewNotificationManagerWithDeferredQueue("", t.TempDir())
 	defer n.Stop()
 	q := n.GetQueue()
@@ -546,6 +556,7 @@ func TestNotificationMalformedRecoveryPinsOnlyAffectedProvider(t *testing.T) {
 }
 
 func TestNotificationSameURLRecipientRotationRetiresGeneration(t *testing.T) {
+	t.Parallel()
 	var mu sync.Mutex
 	var recipients []string
 	server := newIPv4HTTPServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -579,6 +590,7 @@ func TestNotificationSameURLRecipientRotationRetiresGeneration(t *testing.T) {
 }
 
 func TestNotificationOldRecoveryCannotConsumeRevertedGeneration(t *testing.T) {
+	t.Parallel()
 	n := NewNotificationManagerWithDeferredQueue("", t.TempDir())
 	defer n.Stop()
 	hook := WebhookConfig{ID: "ops", URL: "http://127.0.0.1:9", Enabled: true, Service: "generic"}
@@ -618,6 +630,7 @@ func TestNotificationOldRecoveryCannotConsumeRevertedGeneration(t *testing.T) {
 }
 
 func TestNotificationDestinationRetirementDriverFailureRestoresLiveConfig(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []string{"email", "apprise", "webhook", "delete"} {
 		t.Run(kind, func(t *testing.T) {
 			n := NewNotificationManagerWithDeferredQueue("", t.TempDir())
@@ -704,6 +717,7 @@ func TestNotificationDestinationRetirementDriverFailureRestoresLiveConfig(t *tes
 }
 
 func TestNotificationReceiptCommitFailureRetainsRetryObligation(t *testing.T) {
+	t.Parallel()
 	var mu sync.Mutex
 	count := 0
 	server := newIPv4HTTPServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { mu.Lock(); count++; mu.Unlock(); w.WriteHeader(200) }))
@@ -834,6 +848,7 @@ func TestNotificationReceiptCommitFailureRetainsRetryObligation(t *testing.T) {
 }
 
 func TestNotificationDestinationGenerationFailureDefersProvider(t *testing.T) {
+	t.Parallel()
 	var mu sync.Mutex
 	count := 0
 	server := newIPv4HTTPServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -927,6 +942,7 @@ func retryContinuitySettlementNow(t *testing.T, q *NotificationQueue, deadlines 
 }
 
 func TestNotificationContinuityCheckpointSkipsDeliveredDestination(t *testing.T) {
+	t.Parallel()
 	var mu sync.Mutex
 	counts := map[string]int{}
 	server := newIPv4HTTPServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -976,6 +992,7 @@ func TestNotificationContinuityCheckpointSkipsDeliveredDestination(t *testing.T)
 }
 
 func TestNotificationContinuitySameStartResumeCancelsDelayedRecovery(t *testing.T) {
+	t.Parallel()
 	var mu sync.Mutex
 	var events []string
 	server := newIPv4HTTPServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

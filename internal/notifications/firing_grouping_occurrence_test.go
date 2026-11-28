@@ -22,6 +22,7 @@ func pendingGroupSnapshot(id string, start, seen time.Time, level alerts.AlertLe
 }
 
 func TestPendingFiringGroupSnapshotOrdering(t *testing.T) {
+	t.Parallel()
 	start := time.Now().UTC().Add(-time.Minute)
 	first := pendingGroupSnapshot("cpu", start, start, alerts.AlertLevelWarning, "first")
 	for _, tc := range []struct {
@@ -87,6 +88,7 @@ func TestPendingFiringGroupSnapshotOrdering(t *testing.T) {
 }
 
 func TestPendingFiringGroupConcurrentSnapshots(t *testing.T) {
+	t.Parallel()
 	m := NewNotificationManagerWithDeferredQueue("", t.TempDir())
 	t.Cleanup(m.Stop)
 	m.SetGroupingConfig(true, 3600, false, false)
@@ -109,6 +111,7 @@ func TestPendingFiringGroupConcurrentSnapshots(t *testing.T) {
 }
 
 func TestPendingFiringGroupCancellationAndFlush(t *testing.T) {
+	t.Parallel()
 	for _, target := range []string{"all", "webhook"} {
 		for _, flush := range []string{"disable", "zero_window", "disable_notifications"} {
 			t.Run(target+"/"+flush, func(t *testing.T) {
