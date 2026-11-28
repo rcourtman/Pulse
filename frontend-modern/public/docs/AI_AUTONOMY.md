@@ -74,7 +74,7 @@ pulse_api PUT /api/ai/patrol/autonomy <<'JSON'
 JSON
 ```
 
-Activating **Autopilot** (`"autonomy_level": "full"`) via `PUT /api/ai/patrol/autonomy` also requires an active `acknowledgement_id` created in the same authenticated human session via `POST /api/ai/patrol/autonomy/acknowledgements` (and revocable via `DELETE /api/ai/patrol/autonomy/acknowledgements/{id}`); both acknowledgement endpoints require administrator access, `settings:write`, and a human browser session rather than an API token.
+Activating **Autopilot** (`"autonomy_level": "full"`) via `PUT /api/ai/patrol/autonomy` also requires an active `acknowledgement_id` created in the same authenticated human session via `POST /api/ai/patrol/autonomy/acknowledgements` (and revocable via `DELETE /api/ai/patrol/autonomy/acknowledgements/{id}`). Both acknowledgement endpoints require administrator access, `settings:write`, and a human browser session rather than an API token.
 
 The helper's loopback origin is for requests made on the Pulse host. For remote
 use, change the origin and protocol restriction **in the helper** as the API

@@ -161,7 +161,7 @@ segments.
 
 The `/metrics` listener exposes ten Operational Trust counters and histograms
 under `pulse_operational_trust_*` (`internal/operationaltrust/metrics.go`).
-Labels use closed, low-cardinality vocabularies; resource IDs, evidence IDs,
+Labels use closed, low-cardinality vocabularies. Resource IDs, evidence IDs,
 provider-instance names, actors, and destination IDs never appear as labels:
 
 | Metric | Type | Labels / bounded values |
@@ -179,11 +179,11 @@ provider-instance names, actors, and destination IDs never appear as labels:
 
 Useful alerts include:
 
-- sustained growth in `pulse_operational_trust_active_count_mismatch_total`;
-- `pulse_operational_trust_notification_delivery_total` with `outcome` `failed` or `dead_letter`;
-- growing `stale`, `unavailable`, `denied`, `partial_permission`, or `partial` counts in `pulse_operational_trust_evidence_observations_total`;
-- `ambiguous` or `unresolved` outcomes in `pulse_operational_trust_identity_correlations_total`;
-- `contradicted`, `inconclusive`, or `timed_out` outcomes in `pulse_operational_trust_action_verification_total`.
+- sustained growth in `pulse_operational_trust_active_count_mismatch_total`
+- `pulse_operational_trust_notification_delivery_total` with `outcome` `failed` or `dead_letter`
+- growing `stale`, `unavailable`, `denied`, `partial_permission`, or `partial` counts in `pulse_operational_trust_evidence_observations_total`
+- `ambiguous` or `unresolved` outcomes in `pulse_operational_trust_identity_correlations_total`
+- `contradicted`, `inconclusive`, or `timed_out` outcomes in `pulse_operational_trust_action_verification_total`
 
 ## Upgrade and compatibility
 
