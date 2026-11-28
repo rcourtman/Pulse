@@ -494,6 +494,7 @@ supply `X-Pulse-Org-ID`, it must name an organisation the token already allows.
 |---|---|
 | `400 invalid_org` | Confirm the Pulse instance and exact organisation ID. An ID from another installation is not a destination on this one. |
 | `403 access_denied` | Check the selected header/cookie and the token's organisation binding, or the signed-in user's membership. Adding scopes does not grant access to another organisation. |
+| `403 default_org_access_denied` | A signed-in user without an API token targeted `default` in shared-process multi-organisation mode without instance-administrator authority or explicit `default` membership. Switch to an organisation the user belongs to, or have an instance administrator grant `default` access. |
 | `403 org_suspended` | The organisation is suspended or pending deletion. Stop the integration change; renaming, recreating or re-enrolling it is not access recovery. |
 
 Read the error code and message locally: HTTP `403` alone does not distinguish
