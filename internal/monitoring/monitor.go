@@ -2914,7 +2914,9 @@ func classifyDLQReason(err error) string {
 }
 
 func (m *Monitor) updateDeadLetterMetrics() {
-	if m.pollMetrics == nil || m.deadLetterQueue == nil {
+	// Once the collector reads live queues, a fallback sample would be
+	// discarded. Skip it before taking the queue lock or copying any entries.
+	if m.pollMetrics == nil || m.deadLetterQueue == nil || m.pollMetrics.usesLiveDeadLetters() {
 		return
 	}
 

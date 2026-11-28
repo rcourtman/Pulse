@@ -137,3 +137,25 @@ func TestSchedulerDeadLettersFollowTenantRuntime(t *testing.T) {
 		t.Errorf("retired queue retained %d terminal entries, want 2", count)
 	}
 }
+
+func TestLiveDeadLetterMetricsSkipFallbackCopy(t *testing.T) {
+	// Keep this test serial: AllocsPerRun samples the process-wide counter.
+	queue := NewTaskQueue()
+	for i := range 1000 {
+		queue.Upsert(ScheduledTask{
+			InstanceType: InstanceTypePVE,
+			InstanceName: fmt.Sprintf("fixture-%d", i),
+		})
+	}
+	reg := prometheus.NewRegistry()
+	m := &Monitor{deadLetterQueue: queue, pollMetrics: newPollMetrics(reg)}
+	defer m.pollMetrics.trackDeadLetterQueue(t.Context(), queue)()
+
+	measure := func() float64 { return testing.AllocsPerRun(100, m.updateDeadLetterMetrics) }
+	// Use three fixed samples to allow for unrelated background allocations.
+	allocs := min(measure(), measure(), measure())
+	t.Logf("fallback refresh with %d live dead letters: %g allocs/op", queue.Size(), allocs)
+	if allocs >= 1 {
+		t.Errorf("live metrics still allocate a discarded queue snapshot: %g allocs/op", allocs)
+	}
+}
