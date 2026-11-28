@@ -1183,7 +1183,7 @@ delivery for all resources.
     `settlement_pending`, and `occurrence_pending` obligations. `reason_codes`
     identifies those states without exposing notification content. Counts are
     retention-bounded (`completed_retention_days`: 7 for sent, failed, and
-    cancelled rows; `dead_letter_retention_days`: 30 for dead-letter rows).
+    cancelled rows, and `dead_letter_retention_days`: 30 for dead-letter rows).
   - Includes `failure_classes_7d`, `failure_classes_available`, and
     `failure_class_window_days` (7 days) covering `authentication`,
     `rate_limited`, `connectivity`, `tls`, `configuration`, `rejected`,
