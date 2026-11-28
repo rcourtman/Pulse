@@ -347,17 +347,24 @@ describe('AlertResourceIncidentsPanel', () => {
 
     expect(screen.queryByText('Connectivity incident opened')).not.toBeInTheDocument();
 
-    await fireEvent.click(screen.getByRole('button', { name: 'Events (2)' }));
+    const eventsToggle = screen.getByRole('button', { name: 'Events (2)' });
+    expect(eventsToggle).toHaveAttribute('aria-expanded', 'false');
+    expect(eventsToggle).toHaveClass('min-h-11', 'sm:min-h-0');
+    expect(screen.getByRole('button', { name: 'Refresh' })).toHaveClass('min-h-11', 'sm:min-h-0');
+    expect(screen.getByRole('button', { name: 'Close' })).toHaveClass('min-h-11', 'sm:min-h-0');
+
+    await fireEvent.click(eventsToggle);
 
     expect(toggleResourceIncidentDetails).toHaveBeenCalledWith('incident-1');
-    expect(screen.getByRole('button', { name: 'Hide events' })).toBeInTheDocument();
+    const hideToggle = screen.getByRole('button', { name: 'Hide events' });
+    expect(hideToggle).toHaveAttribute('aria-expanded', 'true');
     expect(screen.getByText('Connectivity incident opened')).toBeVisible();
 
     setEventFilters(new Set<string>(['resolved']));
     expect(screen.queryByText('Connectivity incident opened')).not.toBeInTheDocument();
     expect(screen.getByText('Connectivity restored')).toBeVisible();
 
-    await fireEvent.click(screen.getByRole('button', { name: 'Hide events' }));
+    await fireEvent.click(hideToggle);
     expect(screen.queryByText('Connectivity incident opened')).not.toBeInTheDocument();
   });
 });

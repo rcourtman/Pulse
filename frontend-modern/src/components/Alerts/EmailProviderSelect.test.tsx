@@ -832,4 +832,53 @@ describe('EmailProviderSelect', () => {
       }),
     );
   });
+
+  it('tracks aria-expanded on disclosures and ignores empty/NaN rate limit edits without corrupting state', async () => {
+    const [config, setConfig] = createSignal(makeConfig({ provider: 'Gmail', rateLimit: 45 }));
+
+    render(() => (
+      <EmailProviderSelect
+        config={config()}
+        onChange={(next) => {
+          setConfig(next);
+          onChangeMock(next);
+        }}
+        onTest={onTestMock}
+      />
+    ));
+
+    await waitFor(() => {
+      expect(getEmailProvidersMock).toHaveBeenCalled();
+    });
+
+    const instructionsToggle = screen.getByRole('button', { name: 'Show setup instructions' });
+    expect(instructionsToggle).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(instructionsToggle);
+    expect(screen.getByRole('button', { name: 'Hide setup instructions' })).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    );
+
+    const advancedToggle = screen.getByRole('button', { name: 'Show advanced options' });
+    expect(advancedToggle).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(advancedToggle);
+    expect(screen.getByRole('button', { name: 'Hide advanced options' })).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    );
+
+    const rateLimitInput = screen.getByRole('spinbutton', {
+      name: 'Rate limit',
+    }) as HTMLInputElement;
+    onChangeMock.mockClear();
+    fireEvent.input(rateLimitInput, { target: { value: '' } });
+    expect(onChangeMock).not.toHaveBeenCalled();
+    expect(config().rateLimit).toBe(45);
+
+    fireEvent.blur(rateLimitInput);
+    expect(rateLimitInput.value).toBe('45');
+
+    fireEvent.input(rateLimitInput, { target: { value: '25' } });
+    expect(config().rateLimit).toBe(25);
+  });
 });

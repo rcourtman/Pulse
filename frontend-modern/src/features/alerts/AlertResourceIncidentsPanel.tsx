@@ -45,6 +45,9 @@ interface AlertResourceIncidentsPanelProps {
   showTitle?: boolean;
 }
 
+const RESOURCE_INCIDENT_HEADER_ACTION_CLASS =
+  'min-h-11 rounded-md border border-border px-2 py-1 text-xs text-muted hover:bg-surface-hover focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0';
+
 export function AlertResourceIncidentsPanel(props: AlertResourceIncidentsPanelProps) {
   // The live reading turns stale when evaluations stop, so it rechecks on the
   // shared clock rather than only when the alert changes.
@@ -99,7 +102,7 @@ export function AlertResourceIncidentsPanel(props: AlertResourceIncidentsPanelPr
               <div class="flex items-center gap-2">
                 <button
                   type="button"
-                  class="px-2 py-1 text-xs border rounded-md border-border text-muted hover:bg-surface-hover disabled:opacity-50"
+                  class={`${RESOURCE_INCIDENT_HEADER_ACTION_CLASS} disabled:opacity-50`}
                   disabled={isLoading()}
                   onClick={() => {
                     void props.state.refreshResourceIncidentPanel();
@@ -110,7 +113,7 @@ export function AlertResourceIncidentsPanel(props: AlertResourceIncidentsPanelPr
                 <Show when={props.showCloseAction ?? true}>
                   <button
                     type="button"
-                    class="px-2 py-1 text-xs border rounded-md border-border text-muted hover:bg-surface-hover"
+                    class={RESOURCE_INCIDENT_HEADER_ACTION_CLASS}
                     onClick={() =>
                       props.onClose ? props.onClose() : props.state.setResourceIncidentPanel(null)
                     }
@@ -268,7 +271,8 @@ export function AlertResourceIncidentsPanel(props: AlertResourceIncidentsPanelPr
                               </Show>
                               <button
                                 type="button"
-                                class={getAlertResourceIncidentToggleButtonClass()}
+                                aria-expanded={isExpanded()}
+                                class={`${getAlertResourceIncidentToggleButtonClass()} min-h-11 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0`}
                                 onClick={() =>
                                   props.state.toggleResourceIncidentDetails(incident.id)
                                 }
