@@ -253,7 +253,11 @@ watchdog or deliver notifications while Pulse is down.
 A successful watchdog heartbeat means the receiver heard from Pulse. Pulse
 sends it based on recent activity in the monitoring loop, not on whether polls
 finished, agent reports were accepted or alert rules ran. A `200` from
-`/api/health` only means the web server answered.
+`/api/health` only means the web server answered. On standalone servers,
+`/api/health` can also report `websocketStateStalled: true` (which surfaces an
+amber **Updates stalled** warning in the dashboard header), while its absence
+still does not prove polls finished, agent reports were applied or alert rules
+ran.
 
 If readings look frozen while the monitored systems still respond, check each
 collection path separately, allowing for normal poll and report intervals and

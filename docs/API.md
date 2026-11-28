@@ -302,6 +302,18 @@ the shared WebSocket slot for at least 30 seconds. It clears when the slot is
 released. Hosted and multi-workspace modes omit it. An absent flag does not
 prove readiness. Preserve evidence; do not repeat state requests or auto-restart.
 
+Signed-in browser sessions poll `GET /api/health` (`cache: 'no-store'`) every
+30 seconds while connected with initial data (15 seconds while waiting for the
+first snapshot or disconnected, 5 seconds while reconnecting). While
+`websocketStateStalled: true` holds and the backend is reachable or the
+WebSocket is connected, the dashboard header replaces **Connected** (or
+**Waiting for data**, **Sync reconnecting**, or **Backend healthy**) with an
+amber **Updates stalled** badge (`Backend is reachable, but live dashboard
+state updates are stalled.`), clearing automatically once the flag clears. An
+absent flag or green **Connected** badge (`Live updates are connected. Source
+readings may be older.`) still does not prove fresh polling, applied agent
+reports, or alert evaluation.
+
 ### System State
 `GET /api/state`
 Returns the complete state of your infrastructure (Nodes, VMs, Containers, Storage, Alerts). This is the main endpoint used by the dashboard.

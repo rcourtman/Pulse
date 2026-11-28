@@ -270,7 +270,11 @@ command, URL or report.
   release or a completed download. `GET /api/version` reports the server version;
   a valid signature is not completed installation or healthy operation.
 - Observe ordinary polling, current readings and their original source/time.
-  A green connection badge or response from `/api/health` does not prove every
+  An amber **Updates stalled** badge in the header means `GET /api/health`
+  reported `websocketStateStalled: true` on a standalone server (the backend is
+  reachable, but live dashboard state updates are stalled), and **Waiting for
+  data** means the WebSocket connected before the first snapshot arrived. A
+  green connection badge or response from `/api/health` does not prove every
   collector recovered. Read-only `GET /api/monitoring/scheduler/health` and
   `GET /api/resources` can supplement, not replace, those observations.
 - Check ordinary notification delivery already observed and its destination/
