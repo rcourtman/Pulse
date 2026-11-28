@@ -10,8 +10,8 @@ import {
   runWithOwner,
 } from 'solid-js';
 import { getGlobalWebSocketStore, shutdownGlobalWebSocketStore } from '@/stores/websocket-global';
+import { createEmptyWebSocketState } from '@/stores/websocket';
 import { logger } from '@/utils/logger';
-import { apiFetchJSON } from '@/utils/apiClient';
 import {
   PRIMARY_PLATFORM_NAV_IDS,
   type PlatformNavigationVisibility,
@@ -25,6 +25,8 @@ import type { State } from '@/types/api';
 import { SettingsAPI } from '@/api/settings';
 import {
   apiFetch,
+  apiFetchJSON,
+  clearAuth,
   getOrgID as getSelectedOrgID,
   hasAuth as hasStoredAuthSession,
   setOrgID as setSelectedOrgID,
@@ -72,6 +74,7 @@ type EnhancedStore = ReturnType<typeof getGlobalWebSocketStore>;
 export type AppConnectionStatus = {
   kind:
     | 'connected'
+    | 'state-stalled'
     | 'waiting-for-data'
     | 'sync-reconnecting'
     | 'backend-healthy'
@@ -80,6 +83,51 @@ export type AppConnectionStatus = {
   label: string;
   detail: string;
   tone: 'healthy' | 'warning' | 'offline';
+};
+
+const CONNECTION_STATUSES: Record<AppConnectionStatus['kind'], AppConnectionStatus> = {
+  connected: {
+    kind: 'connected',
+    label: 'Connected',
+    detail: 'Live updates are connected. Source readings may be older.',
+    tone: 'healthy',
+  },
+  'state-stalled': {
+    kind: 'state-stalled',
+    label: 'Updates stalled',
+    detail: 'Backend is reachable, but live dashboard state updates are stalled.',
+    tone: 'warning',
+  },
+  'waiting-for-data': {
+    kind: 'waiting-for-data',
+    label: 'Waiting for data',
+    detail: 'Live updates are connected. Waiting for the first dashboard snapshot.',
+    tone: 'warning',
+  },
+  'sync-reconnecting': {
+    kind: 'sync-reconnecting',
+    label: 'Sync reconnecting',
+    detail: 'Backend is healthy. Live updates are reconnecting.',
+    tone: 'warning',
+  },
+  'backend-healthy': {
+    kind: 'backend-healthy',
+    label: 'Backend healthy',
+    detail: 'Backend is healthy, but the live data stream is not connected.',
+    tone: 'warning',
+  },
+  reconnecting: {
+    kind: 'reconnecting',
+    label: 'Reconnecting...',
+    detail: 'Attempting to reconnect to the backend and live data stream.',
+    tone: 'offline',
+  },
+  disconnected: {
+    kind: 'disconnected',
+    label: 'Disconnected',
+    detail: 'Backend and live data stream are unavailable.',
+    tone: 'offline',
+  },
 };
 
 export type OrganizationListIssue = 'unavailable' | 'empty';
@@ -170,32 +218,7 @@ export const useAppRuntimeState = () => {
     }
   };
 
-  const fallbackState: State = {
-    connectedInfrastructure: [],
-    metrics: [],
-    performance: {
-      apiCallDuration: {},
-      lastPollDuration: 0,
-      pollingStartTime: '',
-      totalApiCalls: 0,
-      failedApiCalls: 0,
-      cacheHits: 0,
-      cacheMisses: 0,
-    },
-    connectionHealth: {},
-    stats: {
-      startTime: new Date().toISOString(),
-      uptime: 0,
-      pollingCycles: 0,
-      webSocketClients: 0,
-      version: '0.0.0',
-    },
-    activeAlerts: [],
-    recentlyResolved: [],
-    pveTagColors: {},
-    lastUpdate: 0,
-    resources: [],
-  };
+  const fallbackState: State = createEmptyWebSocketState('0.0.0');
   const [isLoading, setIsLoading] = createSignal(true);
   const [bootstrapFailed, setBootstrapFailed] = createSignal(false);
   const [needsAuth, setNeedsAuth] = createSignal(false);
@@ -223,6 +246,11 @@ export const useAppRuntimeState = () => {
   const [platformAdmission, setPlatformAdmission] =
     createSignal<PlatformNavigationVisibility | null>(null);
   const [backendHealthy, setBackendHealthy] = createSignal(false);
+  const [websocketStateStalled, setWebsocketStateStalled] = createSignal(false);
+  let healthCheckRead = 0;
+  onCleanup(() => {
+    healthCheckRead += 1;
+  });
   const runtimeStateResolved = (): boolean => {
     const store = wsStore();
     // Alert REST recovery can populate state before the first resource frame.
@@ -247,56 +275,16 @@ export const useAppRuntimeState = () => {
   });
   const [versionInfo, setVersionInfo] = createSignal<VersionInfo | null>(null);
   const connectionStatus = createMemo<AppConnectionStatus>(() => {
+    if (websocketStateStalled() && (connected() || backendHealthy())) {
+      return CONNECTION_STATUSES['state-stalled'];
+    }
     if (connected()) {
-      if (!runtimeStateResolved()) {
-        return {
-          kind: 'waiting-for-data',
-          label: 'Waiting for data',
-          detail: 'Live updates are connected. Waiting for the first dashboard snapshot.',
-          tone: 'warning',
-        };
-      }
-      return {
-        kind: 'connected',
-        label: 'Connected',
-        detail: 'Live updates are connected. Source readings may be older.',
-        tone: 'healthy',
-      };
+      return CONNECTION_STATUSES[runtimeStateResolved() ? 'connected' : 'waiting-for-data'];
     }
-
-    if (backendHealthy() && reconnecting()) {
-      return {
-        kind: 'sync-reconnecting',
-        label: 'Sync reconnecting',
-        detail: 'Backend is healthy. Live updates are reconnecting.',
-        tone: 'warning',
-      };
-    }
-
     if (backendHealthy()) {
-      return {
-        kind: 'backend-healthy',
-        label: 'Backend healthy',
-        detail: 'Backend is healthy, but the live data stream is not connected.',
-        tone: 'warning',
-      };
+      return CONNECTION_STATUSES[reconnecting() ? 'sync-reconnecting' : 'backend-healthy'];
     }
-
-    if (reconnecting()) {
-      return {
-        kind: 'reconnecting',
-        label: 'Reconnecting...',
-        detail: 'Attempting to reconnect to the backend and live data stream.',
-        tone: 'offline',
-      };
-    }
-
-    return {
-      kind: 'disconnected',
-      label: 'Disconnected',
-      detail: 'Backend and live data stream are unavailable.',
-      tone: 'offline',
-    };
+    return CONNECTION_STATUSES[reconnecting() ? 'reconnecting' : 'disconnected'];
   });
   const showOrgSwitcher = createMemo(() => {
     if (!isMultiTenantEnabled()) {
@@ -433,12 +421,28 @@ export const useAppRuntimeState = () => {
   };
 
   const checkBackendHealth = async () => {
+    const read = ++healthCheckRead;
     try {
       const response = await apiFetch('/api/health', { cache: 'no-store' });
-      setBackendHealthy(response.ok);
+      let stalled = false;
+      try {
+        const payload: unknown = await response.json();
+        stalled = isRecord(payload) && payload.websocketStateStalled === true;
+      } catch {
+        // Non-JSON or empty /api/health responses do not assert a stall.
+      }
+      if (read !== healthCheckRead) return response.ok;
+      batch(() => {
+        setBackendHealthy(response.ok);
+        setWebsocketStateStalled(stalled);
+      });
       return response.ok;
     } catch {
-      setBackendHealthy(false);
+      if (read !== healthCheckRead) return false;
+      batch(() => {
+        setBackendHealthy(false);
+        setWebsocketStateStalled(false);
+      });
       return false;
     }
   };
@@ -617,13 +621,18 @@ export const useAppRuntimeState = () => {
 
   createEffect(() => {
     if (isLoading() || needsAuth() || bootstrapFailed() || !hasAuth()) {
-      setBackendHealthy(false);
+      healthCheckRead += 1;
+      batch(() => {
+        setBackendHealthy(false);
+        setWebsocketStateStalled(false);
+      });
       return;
     }
 
-    if (connected()) {
+    const isConnected = connected();
+    const resolved = runtimeStateResolved();
+    if (isConnected) {
       setBackendHealthy(true);
-      return;
     }
 
     void checkBackendHealth();
@@ -631,7 +640,7 @@ export const useAppRuntimeState = () => {
       () => {
         void checkBackendHealth();
       },
-      reconnecting() ? 5000 : 15000,
+      isConnected ? (resolved ? 30000 : 15000) : reconnecting() ? 5000 : 15000,
     );
 
     onCleanup(() => {
@@ -710,7 +719,6 @@ export const useAppRuntimeState = () => {
           '[App] Security status request returned 401. Clearing stored credentials and showing login.',
         );
         try {
-          const { clearAuth } = await import('@/utils/apiClient');
           clearAuth();
         } catch (clearError) {
           logger.warn('[App] Failed to clear stored auth after 401', clearError);
@@ -753,18 +761,22 @@ export const useAppRuntimeState = () => {
       const authConfigured = securityData.hasAuthentication;
       setHasAuth(authConfigured);
 
-      if (securityData.hasProxyAuth && securityData.proxyAuthUsername) {
-        logger.info('[App] Proxy auth detected', { user: securityData.proxyAuthUsername });
-        setProxyAuthInfo({
-          username: securityData.proxyAuthUsername,
-          logoutURL: securityData.proxyAuthLogoutURL,
-        });
+      const completeDelegatedSession = async (username: string, logoutURL?: string) => {
+        setProxyAuthInfo({ username, logoutURL });
         if (!(await beginAuthenticatedRuntime())) {
           setIsLoading(false);
           return;
         }
         void syncVersionInfoFromUpdateStore();
         setIsLoading(false);
+      };
+
+      if (securityData.hasProxyAuth && securityData.proxyAuthUsername) {
+        logger.info('[App] Proxy auth detected', { user: securityData.proxyAuthUsername });
+        await completeDelegatedSession(
+          securityData.proxyAuthUsername,
+          securityData.proxyAuthLogoutURL,
+        );
         return;
       }
 
@@ -773,16 +785,7 @@ export const useAppRuntimeState = () => {
           securityData.ssoSessionDisplayName || securityData.ssoSessionUsername;
         logger.info('[App] SSO session detected', { user: ssoDisplayName });
         setHasAuth(true);
-        setProxyAuthInfo({
-          username: ssoDisplayName,
-          logoutURL: securityData.ssoLogoutURL,
-        });
-        if (!(await beginAuthenticatedRuntime())) {
-          setIsLoading(false);
-          return;
-        }
-        void syncVersionInfoFromUpdateStore();
-        setIsLoading(false);
+        await completeDelegatedSession(ssoDisplayName, securityData.ssoLogoutURL);
         return;
       }
 
@@ -848,13 +851,10 @@ export const useAppRuntimeState = () => {
     });
     const timeout = window.setTimeout(() => controller.abort(), 15_000);
 
+    const raceAbort = <T>(promise: Promise<T>): Promise<T> => Promise.race([promise, aborted]);
     try {
-      const { apiFetch: runtimeApiFetch, clearAuth } = await Promise.race([
-        import('@/utils/apiClient'),
-        aborted,
-      ]);
-      const response = await Promise.race([
-        runtimeApiFetch('/api/logout', {
+      const response = await raceAbort(
+        apiFetch('/api/logout', {
           method: 'POST',
           // Keep normal credentials and CSRF, including token-only browsers.
           // The endpoint ends only the cookie session; it does not revoke tokens.
@@ -864,9 +864,8 @@ export const useAppRuntimeState = () => {
           redirect: 'error',
           signal: controller.signal,
         }),
-        aborted,
-      ]);
-      const acknowledgement = response.ok ? await Promise.race([response.json(), aborted]) : null;
+      );
+      const acknowledgement = response.ok ? await raceAbort(response.json()) : null;
       if (acknowledgement?.success !== true) {
         throw new Error('Pulse did not acknowledge sign-out');
       }
