@@ -168,7 +168,7 @@ provider-instance names, actors, and destination IDs never appear as labels:
 | :--- | :--- | :--- |
 | `pulse_operational_trust_observation_to_open_seconds` | Histogram | None (elapsed seconds from first observation to open record) |
 | `pulse_operational_trust_open_to_notification_enqueue_seconds` | Histogram | None (elapsed seconds from open transition to notification enqueue) |
-| `pulse_operational_trust_evidence_observations_total` | Counter | `source` (bounded provider), `state` (`current`, `stale`, `unknown`, `partial`, `unavailable`, `partial_permission`, `denied`, `other`) |
+| `pulse_operational_trust_evidence_observations_total` | Counter | `source` (bounded provider or `other`), `state` (`current`, `stale`, `unknown`, `partial`, `unavailable`, `partial_permission`, `denied`) |
 | `pulse_operational_trust_identity_correlations_total` | Counter | `outcome` (`attached`, `standalone`, `ambiguous`, `unresolved`, `other`) |
 | `pulse_operational_trust_protection_posture_evaluations_total` | Counter | `state` (`protected`, `attention`, `unprotected`, `unknown`, `other`) |
 | `pulse_operational_trust_protection_posture_evaluation_failures_total` | Counter | `reason` (`invalid_policy`, `invalid_posture`, `store`, `provider`, `other`) |
