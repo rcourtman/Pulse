@@ -411,6 +411,77 @@ PY
         ):
             self.assertIn(marker, temp_go)
 
+    def test_temperature_and_agent_security_docs_match_cluster_peer_ssh_runtime(self):
+        cluster_src = (ROOT / "internal/hostagent/cluster_sensors.go").read_text(encoding="utf-8")
+        host_temps = (ROOT / "internal/monitoring/host_agent_temps.go").read_text(encoding="utf-8")
+        monitor_agents = (ROOT / "internal/monitoring/monitor_agents.go").read_text(encoding="utf-8")
+
+        for marker in (
+            "clusterSensorsPerPeerTimeout = 8 * time.Second",
+            "clusterSensorsTotalBudget    = 15 * time.Second",
+            "a.cfg.DisableClusterPeerSensors",
+            '"/root/.ssh/id_ed25519"',
+            '"/root/.ssh/id_rsa"',
+            '"StrictHostKeyChecking=no"',
+            '"UserKnownHostsFile=/dev/null"',
+            "result.Native = nil",
+        ):
+            self.assertIn(marker, cluster_src)
+        for marker in (
+            "m.nodeHasProvenViewInConnection(node, reporterInstance)",
+            "hostAgentReportCurrent(candidates[i].updatedAt, reporter.IntervalSeconds(), now)",
+        ):
+            self.assertIn(marker, host_temps)
+        for marker in (
+            'm.clusterSensorsCache[reporterID+"\\x00"+nodeName]',
+            "now.Sub(entry.updatedAt) > hostMaximumHealthWindow",
+        ):
+            self.assertIn(marker, monitor_agents)
+
+        temp_doc = " ".join(
+            (ROOT / "docs/TEMPERATURE_MONITORING.md").read_text(encoding="utf-8").split()
+        )
+        self.assertEqual(
+            (ROOT / "docs/TEMPERATURE_MONITORING.md").read_bytes(),
+            (ROOT / "frontend-modern/public/docs/TEMPERATURE_MONITORING.md").read_bytes(),
+        )
+        self.assertNotIn("reports temperatures locally with no SSH keys needed", temp_doc)
+        for phrase in (
+            "pvesh get /cluster/status --output-format json",
+            "/root/.ssh/id_ed25519",
+            "/root/.ssh/id_rsa",
+            "8-second per-peer timeout and a 15-second total budget",
+            "StrictHostKeyChecking=no",
+            "UserKnownHostsFile=/dev/null",
+            "`--disable-cluster-peer-sensors`",
+            "`PULSE_DISABLE_CLUSTER_PEER_SENSORS=true`",
+            "cannot be changed by a centralized agent profile",
+            "keyed by reporting agent ID and node name",
+            "fingerprint-proven view of the same node",
+            "Unlinked reporters never supply peer temperatures",
+        ):
+            with self.subTest(doc="TEMPERATURE_MONITORING.md", phrase=phrase):
+                self.assertIn(phrase, temp_doc)
+
+        agent_sec = " ".join(
+            (ROOT / "docs/AGENT_SECURITY.md").read_text(encoding="utf-8").split()
+        )
+        self.assertEqual(
+            (ROOT / "docs/AGENT_SECURITY.md").read_bytes(),
+            (ROOT / "frontend-modern/public/docs/AGENT_SECURITY.md").read_bytes(),
+        )
+        for phrase in (
+            "discovers online sibling cluster nodes through `pvesh get /cluster/status`",
+            "`/root/.ssh/id_ed25519` or `/root/.ssh/id_rsa`",
+            "`StrictHostKeyChecking=no` and `UserKnownHostsFile=/dev/null`",
+            "8 seconds per peer and 15 seconds total",
+            "`--disable-cluster-peer-sensors`",
+            "`PULSE_DISABLE_CLUSTER_PEER_SENSORS=true`",
+            "TEMPERATURE_MONITORING.md#proxmox-cluster-peer-sensor-collection",
+        ):
+            with self.subTest(doc="AGENT_SECURITY.md", phrase=phrase):
+                self.assertIn(phrase, agent_sec)
+
 
 ZFS_DOC = ROOT / "docs/ZFS_MONITORING.md"
 
