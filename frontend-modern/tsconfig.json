@@ -25,6 +25,12 @@
       "@/*": ["./src/*"]
     }
   },
-  "include": ["src", "vitest.projects.ts", "vitest.setup.ts", "vitest.setup.jestdom.ts"],
+  "include": [
+    "src",
+    "vitest.projects.ts",
+    "vitest.setup.helpers.ts",
+    "vitest.setup.ts",
+    "vitest.setup.jestdom.ts"
+  ],
   "references": [{ "path": "./tsconfig.node.json" }]
 }
