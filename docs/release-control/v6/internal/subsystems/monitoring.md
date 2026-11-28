@@ -357,6 +357,15 @@ slots occupied before enqueue, verifies that the gauge ages even with an
 empty queue, and checks that a newer successful plan does not clear the
 older marker before it unwinds.
 
+The two-cycle admission limit is unchanged at debug level. Routine
+start, completion and skip diagnostics do not run on the cycle path: a
+slow debug sink must not keep an otherwise finished cycle in a slot or
+build a backlog of skipped ticks. Use the planning-age gauge and completed
+cycle statistics for those observations. Provider and failure diagnostics
+are unchanged. `TestPollCycleProgressDoesNotDependOnDebugLifecycleLogging`
+checks queue admission and slot release, and that excess ticks return
+without queuing work while both planners are held.
+
 A periodic poll cycle uses its monitor's cancellation context. Once it
 observes cancellation, it abandons the roster without starting another provider
 read or an instance cadence lookup. If an admitted read returns after
