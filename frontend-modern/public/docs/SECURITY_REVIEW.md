@@ -28,18 +28,30 @@ template. Its baseline can be run with:
 
 ### 1. Authentication, authorization, and tenant isolation
 
-Review browser sessions, API-token scopes, organization binding, proxy
-authentication, and denial behavior. Confirm that a credential valid for one
-route or organization cannot acquire management, agent, or cross-tenant
-authority elsewhere.
+Review browser sessions, CSRF token lifecycles, exact-origin browser write
+checks for proxy-authenticated, Basic, and API-token requests, API-token
+scopes, live session and token withdrawal enforcement across request bodies,
+streams, downloads, and WebSockets, SAML 2.0 and OIDC SSO boundaries,
+organization binding, and denial behavior. Confirm that a credential valid for
+one route or organization cannot acquire management, agent, or cross-tenant
+authority elsewhere, and cannot keep reading after logout or revocation.
 
 Starting points:
 
 - `internal/api/auth.go`
 - `internal/api/authorization.go`
+- `internal/api/csrf_store.go`
 - `internal/api/middleware.go`
+- `internal/api/request_body_authority.go`
+- `internal/api/session_read_authority.go`
+- `internal/api/token_response_authority.go`
+- `internal/api/token_stream_lifetime.go`
+- `internal/api/websocket_auth.go`
 - `internal/api/api_token_scope_transport_integration_test.go`
 - `internal/api/middleware_tenant_authorization_test.go`
+- `internal/api/proxy_csrf_origin_test.go`
+- `internal/api/saml_sp_boundaries_test.go`
+- `internal/api/session_read_logout_test.go`
 - `pkg/auth/`
 - `docs/security-review/AUTH_CREDENTIAL_REVIEW.md`
 
@@ -109,15 +121,21 @@ Starting points:
 
 ### 6. Container and host separation
 
-Review the block on storing host SSH private keys inside Pulse containers,
-Docker/Podman socket handling, Proxmox guest inventory opt-ins, and data-volume
-permissions. Confirm that API-only Proxmox monitoring does not require Pulse
-software on the hypervisor.
+Review direct SSH temperature collection from Pulse containers (which logs a
+security warning while still using an existing mounted private key under strict
+host-key verification, rather than blocking key use), Proxmox host-agent
+cluster-peer SSH sensor reads (enabled under `--enable-proxmox` unless
+`--disable-cluster-peer-sensors` is set), Docker/Podman socket handling,
+Proxmox guest inventory opt-ins, and data-volume permissions. Confirm that
+API-only Proxmox monitoring does not require Pulse software on the hypervisor.
 
 Starting points:
 
 - `SECURITY.md`
 - `docs/AGENT_SECURITY.md`
+- `docs/TEMPERATURE_MONITORING.md`
+- `internal/monitoring/container_ssh_collection_test.go`
+- `internal/hostagent/cluster_sensors.go`
 - `internal/hostagent/proxmox_lxc_filesystems.go`
 - `internal/monitoring/docker_detection.go`
 - `internal/api/contract_test.go`

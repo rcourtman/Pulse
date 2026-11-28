@@ -1778,8 +1778,12 @@ reading.
 - `GET /api/infra-updates/{resourceId}` (requires `monitoring:read`)
 
 ### Diagnostics
-- `GET /api/diagnostics` (admin, `settings:read`)
-- `POST /api/diagnostics/docker/prepare-token` (admin, `settings:write`)
+- `GET /api/diagnostics` (instance admin, `settings:read`): returns diagnostic
+  status cached per scope for 45 seconds (singleflight-deduped with a 30-second
+  compute timeout and an `X-Diagnostics-Cached-At` RFC3339 response header).
+  API-token callers see only the API tokens they are permitted to manage, while
+  instance-wide tokens and browser sessions receive the full token section.
+- `POST /api/diagnostics/docker/prepare-token` (org admin, `settings:write`)
 
 The Docker migration token request accepts `agentId`, optional `tokenName`, and
 optional `enableHost`. When `enableHost` is omitted, the generated token and
@@ -1788,10 +1792,31 @@ in both Hosts and Docker. Set `enableHost` to `false` only for an intentional
 workload-only agent; that mode receives Docker-report scope only.
 
 ### Logs (Admin)
-- `GET /api/logs/stream` (server-sent stream)
-- `GET /api/logs/download` (bundled logs)
-- `GET /api/logs/level`
-- `POST /api/logs/level` (set log level)
+All four log routes require instance-level administrator authority (`403` for
+tenant-bound API tokens and non-admin proxy-auth callers):
+
+- `GET /api/logs/stream` (instance admin, `settings:read`): Server-Sent Events
+  stream (`text/event-stream`) that replays buffered log history and streams
+  live lines. Rechecks session and instance-token authority before writes and
+  every 15 seconds while idle so logout or token withdrawal closes the stream.
+- `GET /api/logs/download` (instance admin, `settings:read`): downloads a
+  private ZIP archive (`pulse-support-bundle-<timestamp>.zip`) containing
+  `pulse.log` (when a log file is configured and readable, otherwise
+  `pulse-tail.log` from the in-memory log buffer) and `system-info.json`,
+  rechecking admitted session or token authority at ZIP writes.
+  `system-info.json` includes only an allowlisted scalar configuration summary
+  (never URLs, credentials, or arbitrary settings) plus validated `GOMAXPROCS`,
+  `GOGC`, and `GOMEMLIMIT` values (invalid values become `[REDACTED]`), never
+  the full process environment. Raw log files are **not** scrubbed, so treat
+  the archive as private rather than an anonymised export or a configuration
+  backup.
+- `GET /api/logs/level` (instance admin, `settings:read`): returns
+  `{"level": "..."}` for the active global log level.
+- `POST /api/logs/level` (instance admin, `settings:write`): accepts a JSON
+  body up to 4096 bytes (`{"level": "debug"|"info"|"warn"|"error"}`,
+  case-insensitive, returning `400` on invalid levels), applies the level at
+  runtime, and persists it to `system.json` so `debug` stays active across
+  restarts until set back to `info`.
 
 ### Server Info
 `GET /api/server/info`
