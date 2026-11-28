@@ -147,6 +147,17 @@ Patrol also recovers investigations that were left running and retries ones
 that timed out. See `recoverStuckInvestigations` and
 `retryTimedOutInvestigations` in `internal/ai/patrol_findings.go`.
 
+**Concurrency and deferred queue:** `GetPatrolInvestigationConcurrency()` in
+`internal/config/ai.go` admits up to `3` parallel investigations on metered API
+providers (`MaxConcurrentInvestigations`) and `1` at a time on local
+`codex-subscription` and `claude-subscription` CLIs. When every slot is busy,
+`FindingsStore.DeferInvestigation` in `internal/ai/patrol_investigation_queue.go`
+holds up to `64` additional findings in memory (`maxDeferredInvestigations`),
+dequeuing critical findings before warnings and then longest waiting
+(`TakeNextDeferredInvestigation`), and re-checking `Finding.ShouldInvestigate`
+before starting each queued run. Because the deferred list lives in memory,
+waiting findings are picked up again on a later Patrol run after a restart.
+
 ### Turn budgets and stuck-run recovery
 
 Investigation turns use caller-owned stall and deadline budgets in

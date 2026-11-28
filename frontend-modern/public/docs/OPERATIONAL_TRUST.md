@@ -159,18 +159,31 @@ segments.
 
 ## Metrics
 
-The `/metrics` listener exposes Operational Trust counters and histograms under
-`pulse_operational_trust_*`. Labels use closed, low-cardinality vocabularies;
-resource IDs, evidence IDs, provider-instance names, actors, and destination
-IDs never appear as labels.
+The `/metrics` listener exposes ten Operational Trust counters and histograms
+under `pulse_operational_trust_*` (`internal/operationaltrust/metrics.go`).
+Labels use closed, low-cardinality vocabularies. Resource IDs, evidence IDs,
+provider-instance names, actors, and destination IDs never appear as labels:
+
+| Metric | Type | Labels / bounded values |
+| :--- | :--- | :--- |
+| `pulse_operational_trust_observation_to_open_seconds` | Histogram | None (elapsed seconds from first observation to open record) |
+| `pulse_operational_trust_open_to_notification_enqueue_seconds` | Histogram | None (elapsed seconds from open transition to notification enqueue) |
+| `pulse_operational_trust_evidence_observations_total` | Counter | `source` (bounded provider or `other`), `state` (`current`, `stale`, `unknown`, `partial`, `unavailable`, `partial_permission`, `denied`) |
+| `pulse_operational_trust_identity_correlations_total` | Counter | `outcome` (`attached`, `standalone`, `ambiguous`, `unresolved`, `other`) |
+| `pulse_operational_trust_protection_posture_evaluations_total` | Counter | `state` (`protected`, `attention`, `unprotected`, `unknown`, `other`) |
+| `pulse_operational_trust_protection_posture_evaluation_failures_total` | Counter | `reason` (`invalid_policy`, `invalid_posture`, `store`, `provider`, `other`) |
+| `pulse_operational_trust_notification_delivery_total` | Counter | `outcome` (`queued`, `retry`, `sent`, `failed`, `dead_letter`, `cancelled`, `other`) |
+| `pulse_operational_trust_active_count_mismatch_total` | Counter | None (canonical active count vs attention projection mismatches) |
+| `pulse_operational_trust_action_offers_total` | Counter | `eligibility` (`eligible`, `ineligible`, `unknown`, `other`) |
+| `pulse_operational_trust_action_verification_total` | Counter | `outcome` (`pending`, `confirmed`, `contradicted`, `inconclusive`, `timed_out`, `not_attempted`, `other`) |
 
 Useful alerts include:
 
-- sustained growth in `active_count_mismatch_total`;
-- notification `failed` or `dead_letter` outcomes;
-- growing stale, unavailable, denied, or partial evidence observations;
-- identity `ambiguous` or `unresolved` outcomes;
-- action verification `contradicted`, `inconclusive`, or `timed_out` outcomes.
+- sustained growth in `pulse_operational_trust_active_count_mismatch_total`
+- `pulse_operational_trust_notification_delivery_total` with `outcome` `failed` or `dead_letter`
+- growing `stale`, `unavailable`, `denied`, `partial_permission`, or `partial` counts in `pulse_operational_trust_evidence_observations_total`
+- `ambiguous` or `unresolved` outcomes in `pulse_operational_trust_identity_correlations_total`
+- `contradicted`, `inconclusive`, or `timed_out` outcomes in `pulse_operational_trust_action_verification_total`
 
 ## Upgrade and compatibility
 

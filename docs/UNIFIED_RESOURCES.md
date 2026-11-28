@@ -152,6 +152,6 @@ The hook hydrates from the WebSocket state when available and falls back to the 
 ## See Also
 
 - [Architecture](../ARCHITECTURE.md) — system architecture overview
-- [Migration Guide](MIGRATION_UNIFIED_NAV.md) — upgrading from platform-specific navigation
+- [Retired unified-navigation migration](MIGRATION_UNIFIED_NAV.md): historical context and platform-shaped equivalents for retired `/workloads`, `/storage`, and `/recovery` routes
 - [API Reference](API.md) — full API documentation
 - [TrueNAS Integration](TRUENAS.md) — TrueNAS-specific details

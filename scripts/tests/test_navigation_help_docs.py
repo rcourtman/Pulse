@@ -588,6 +588,11 @@ class NavigationHelpDocsTest(unittest.TestCase):
             with self.subTest(source="UpdateReadinessChecksPanel.tsx", marker=marker):
                 self.assertIn(marker, panel_tsx)
 
+        self.assertEqual(doc_text("UNIFIED_RESOURCES.md"),
+                         (ROOT / "frontend-modern/public/docs/UNIFIED_RESOURCES.md").read_text(encoding="utf-8"))
+        self.assertNotIn("upgrading from platform-specific navigation", doc_text("UNIFIED_RESOURCES.md"))
+        self.assertIn("Retired unified-navigation migration", doc_text("UNIFIED_RESOURCES.md"))
+
     def test_all_changed_guides_match_their_shipped_copies(self):
         for name in (
             "README.md",

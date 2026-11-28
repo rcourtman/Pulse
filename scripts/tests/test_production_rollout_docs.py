@@ -307,6 +307,24 @@ class ProductionRolloutDocsTest(unittest.TestCase):
         attention = (ROOT / "internal/api/attention_handlers.go").read_text(encoding="utf-8")
         self.assertIn('case path == "/receipts":', attention)
 
+        metrics_go = (ROOT / "internal/operationaltrust/metrics.go").read_text(encoding="utf-8")
+        for metric_suffix in (
+            "observation_to_open_seconds",
+            "open_to_notification_enqueue_seconds",
+            "evidence_observations_total",
+            "identity_correlations_total",
+            "protection_posture_evaluations_total",
+            "protection_posture_evaluation_failures_total",
+            "notification_delivery_total",
+            "active_count_mismatch_total",
+            "action_offers_total",
+            "action_verification_total",
+        ):
+            with self.subTest(metric=metric_suffix):
+                self.assertIn(f'Name:      "{metric_suffix}"', metrics_go)
+                self.assertIn(f"`pulse_operational_trust_{metric_suffix}`", trust)
+        self.assertIn("`partial_permission`", trust)
+
 
 if __name__ == "__main__":
     unittest.main()
