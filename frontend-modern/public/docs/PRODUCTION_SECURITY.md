@@ -190,8 +190,14 @@ For a controlled production installation:
 2. Obtain the correct server edition. **Public GitHub release archives and the
    public Docker image are Community builds**, even with an activation key.
    Paid Pro, continuing Relay and legacy customers must use their private Pro
-   image or archive from the [existing download route](INSTALL.md). Do not
-   replace an installed paid runtime with a public build during an update.
+   image or archive from the [existing download route](INSTALL.md). Eligible
+   activated Community installs on systemd or Proxmox VE LXC can switch in
+   place from **Settings → System → Plans & Billing** (**Switch this install to
+   Pulse Pro**), which verifies the signed broker download, SHA-256 checksum,
+   self-test and rollback backup before restarting. Eligible Docker installs
+   receive digest-pinned commands under **Switch this container to Pulse Pro**
+   (see [Switching from Community to the Pulse Pro Runtime](AUTO_UPDATE.md#switching-from-community-to-the-pulse-pro-runtime)).
+   Do not replace an installed paid runtime with a public build during an update.
 3. For a Community server installation, download `install.sh` and
    `install.sh.sshsig` from the exact release. Verify the installer with the
    published Ed25519 installer key and the `pulse-install` namespace before

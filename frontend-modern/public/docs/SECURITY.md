@@ -672,7 +672,7 @@ install token with remote commands enabled, Pulse requires `agent:exec` on
 the calling token in addition to `settings:write`, so a settings-only token
 cannot mint a command-capable credential.
 
-Manage long-lived tokens in **Settings → API Access**, in the **Security** group,
+Manage long-lived tokens in **Settings → Security → API Access**,
 using the [API token guidance](docs/CONFIGURATION.md#-api-tokens). The legacy
 `API_TOKEN` and `API_TOKENS` environment variables are ignored in v6: setting
 them does not create a token, secure an installation or repair registration.

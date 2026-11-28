@@ -90,6 +90,15 @@ class CloudMigrationDocsTest(unittest.TestCase):
         self.assertNotIn("Update agent `--url` flags", text)
         self.assertNotIn("```", text, "No generic credential, reinstall or hosted-filesystem recipe")
 
+    def test_cloud_availability_matches_docs_index_without_unscheduled_promises(self):
+        text = " ".join(guide().split())
+        docs_index = " ".join((ROOT / "docs/README.md").read_text(encoding="utf-8").split())
+        self.assertIn("Pulse Cloud is not generally available.", docs_index)
+        self.assertIn("Pulse Cloud is not generally available.", text)
+        self.assertIn("Ordinary self-hosted Pulse remains the primary installation path", text)
+        self.assertIn("Custom domains are not supported.", text)
+        self.assertNotIn("planned for a future release", text)
+
     def test_import_errors_and_cutover_do_not_trigger_destructive_diagnostics(self):
         text = section(guide(), "Migrating To/From Cloud", "##")
         for boundary in ("Import can activate monitoring", "single-active cutover before importing",

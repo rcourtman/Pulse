@@ -514,7 +514,19 @@ GitHub release assets or the public `rcourtman/pulse` Docker image for paid
 runtime features. Those public downloads are community builds. They can accept
 an activation key, but they do not include the private Pulse Pro runtime hooks.
 
-Use <https://pulserelay.pro/download.html> with your activation key instead.
+After activating a paid licence on a Community install, open **Settings → System
+→ Plans & Billing** (**Plan** tab):
+
+- **systemd and Proxmox VE LXC:** when eligible, **Switch this install to Pulse
+  Pro** offers **Switch to Pulse Pro** to download the signed Pro binary, create
+  a rollback backup, and restart Pulse in place while keeping your monitoring
+  data and configuration intact.
+- **Docker:** when eligible, **Switch this container to Pulse Pro** provides
+  digest-pinned Compose pull and recreate commands for the private Pro image.
+
+For manual downloads or deployments where in-app switching is not offered, use
+<https://pulserelay.pro/download.html> with your activation key instead (see
+[Switching from Community to the Pulse Pro Runtime](AUTO_UPDATE.md#switching-from-community-to-the-pulse-pro-runtime)).
 Docker users should run the private registry login and
 `PULSE_IMAGE=license.pulserelay.pro/pulse-pro:<version>` compose commands shown
 there. Those commands require your compose file image line to use the
