@@ -302,7 +302,9 @@ expiry logging release their shared locks before writing diagnostics, and
 opportunistic removed-agent tombstone expiry defers cleanup when another host
 report or lifecycle operation already holds the lock, so a blocked log sink or
 busy sweep does not stall peer polling, host reports, or History reads and
-writes.
+writes. PBS poll setup also releases the shared config read lock before logging
+the copied instance scope, so a stalled log sink does not block configuration
+writers or queue unrelated configuration readers.
 
 If no result advanced, read `retry.after` beside the later snapshot's
 `updatedAt`. For an `open` or `half_open` breaker, `retryAt` is the earliest

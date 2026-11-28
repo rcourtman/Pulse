@@ -564,12 +564,70 @@ class AlertingOutageHelpDocsTest(unittest.TestCase):
             "**Proxmox Backups** (`/proxmox/backups`) adds a page-level stale telemetry banner naming stale PVE or PBS sources",
             "amber **Stale data** header cues on **Backup health** and **Backup jobs**",
             "scoped stale cues and drawer notices on affected **Coverage** rows, **By date** restore points, and **Backup servers**",
-            "**Machines** (`/standalone/machines`) and **Standalone VMs** (`/standalone/vms`) surface amber **Stale data** (or `Stale · <age>`) cues and drawer notices",
-            "**Workloads** (`/workloads`) routes stale running Proxmox, vSphere, Docker, and Kubernetes workloads out of **Running** into **Attention**",
+            "**Machines** (`/standalone/machines`) surfaces amber **Stale data** (or `Stale · <age>`) cues and drawer notices",
+            "**Workloads** (VMs and containers across the Proxmox, vSphere, Docker, and Kubernetes pages) routes stale running and stopped workloads out of **Running** into **Attention**",
             "amber **Readings are stale** notice in the guest drawer without flagging fresh hypervisor telemetry when only an optional linked agent is stale",
         ):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, flow_doc)
+        self.assertNotIn("`/workloads`", flow_doc)
+        self.assertNotIn("/standalone/vms", flow_doc)
+        self.assertNotIn("Standalone VMs", flow_doc)
+
+    def test_help_documents_dashboard_header_updates_stalled_warning(self) -> None:
+        runtime_src = (
+            ROOT / "frontend-modern/src/useAppRuntimeState.ts"
+        ).read_text(encoding="utf-8")
+        layout_src = (ROOT / "frontend-modern/src/AppLayout.tsx").read_text(
+            encoding="utf-8"
+        )
+        router_src = (ROOT / "internal/api/router.go").read_text(encoding="utf-8")
+        hub_src = (ROOT / "internal/websocket/hub.go").read_text(encoding="utf-8")
+
+        for marker in (
+            "label: 'Updates stalled'",
+            "detail: 'Backend is reachable, but live dashboard state updates are stalled.'",
+            "detail: 'Live updates are connected. Source readings may be older.'",
+            "if (websocketStateStalled() && (connected() || backendHealthy())) {",
+            "isConnected ? (resolved ? 30000 : 15000) : reconnecting() ? 5000 : 15000",
+        ):
+            self.assertIn(marker, runtime_src)
+        self.assertIn("export function ConnectionStatusBadge(", layout_src)
+        self.assertIn(
+            "if r.wsHub != nil && !r.hostedMode && !IsMultiTenantEnabled() {",
+            router_src,
+        )
+        self.assertIn("stateBuildStallThreshold  = 30 * time.Second", hub_src)
+
+        faq_doc = (ROOT / "docs/FAQ.md").read_text(encoding="utf-8")
+        faq_mirror = (
+            ROOT / "frontend-modern/public/docs/FAQ.md"
+        ).read_text(encoding="utf-8")
+        self.assertEqual(faq_doc, faq_mirror)
+        faq_norm = " ".join(faq_doc.split())
+        for phrase in (
+            "every 30 seconds once connected with initial state, every 15 seconds while waiting for the first snapshot or while disconnected with a reachable backend, and every 5 seconds while reconnecting",
+            "If `/api/health` reports `websocketStateStalled: true` because a shared WebSocket state build has been held for at least 30 seconds while the socket is connected or the backend is reachable",
+            "amber **Updates stalled** warning (`Backend is reachable, but live dashboard state updates are stalled.`) and clears automatically once live updates resume",
+            "**Reconnecting...** or **Disconnected** still takes precedence",
+            "A green **Connected** badge only means live updates are connected (`Live updates are connected. Source readings may be older.`), and hosted or multi-tenant servers omit `websocketStateStalled` from public `/api/health`",
+        ):
+            with self.subTest(doc="FAQ.md", phrase=phrase):
+                self.assertIn(phrase, faq_norm)
+
+        flow_norm = " ".join(
+            (ROOT / "docs/monitoring/METRICS_DATA_FLOW.md")
+            .read_text(encoding="utf-8")
+            .split()
+        )
+        for phrase in (
+            "**The header badge shows Updates stalled.**",
+            "amber **Updates stalled** (`Backend is reachable, but live dashboard state updates are stalled.`) whenever `websocketStateStalled: true` is reported while the socket is connected or the backend is healthy, clearing automatically when live updates resume",
+            "**Reconnecting...** and **Disconnected** still take precedence if the backend is unreachable or unhealthy while the socket is down",
+            "hosted or multi-tenant deployments omit `websocketStateStalled` from public `/api/health`",
+        ):
+            with self.subTest(doc="METRICS_DATA_FLOW.md", phrase=phrase):
+                self.assertIn(phrase, flow_norm)
 
     def test_alert_api_and_alerting_help_align_with_bounds_and_recovery_hardening(
         self,
