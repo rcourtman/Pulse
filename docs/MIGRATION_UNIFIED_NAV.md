@@ -11,7 +11,7 @@
 > If you have automation, bookmarks, or runbooks targeting the unified
 > routes, point them at the platform-shaped equivalents instead:
 >
-> - `/infrastructure?source=pmg` → `/proxmox/mail-gateway` (or the
+> - `/infrastructure?source=pmg` → `/proxmox/mail` (or the
 >   relevant Proxmox sub-page)
 > - `/workloads?type=k8s` → `/kubernetes`
 > - `/storage` → the platform-shaped Storage views on each platform page
@@ -23,6 +23,10 @@
 > - `g p` Proxmox, `g d` Docker, `g k` Kubernetes, `g n` TrueNAS,
 >   `g v` vSphere, `g s` Machines, `g c` Availability
 > - `g a` Alerts, `g r` Patrol, `g t` Settings, `?` shortcuts help
+>
+> Platform shortcuts appear only for visible configured platforms, and `g r` is
+> available only when AI/Patrol is enabled and configured. Press `/` to focus
+> search or `Cmd+K` / `Ctrl+K` for the command palette.
 >
 > The "Classic shortcuts" bar referenced in the historical content below
 > is not part of the shipped product; ignore that aid.
