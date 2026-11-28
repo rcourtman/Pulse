@@ -1040,22 +1040,6 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
             with self.subTest(doc="REVERSE_PROXY.md", phrase=phrase):
                 self.assertIn(phrase, proxy)
 
-        faq_no_data = norm(
-            doc_text("docs/FAQ.md")
-            .split("### No data showing?\n", 1)[1]
-            .split("\n### ", 1)[0]
-        )
-        for phrase in (
-            "**Dashboard header connection badge:**",
-            "`GET /api/health` reports `websocketStateStalled: true`",
-            "always-visible amber **Updates stalled** badge (`Backend is reachable, but live dashboard state updates are stalled.`) on both desktop and phones",
-            "**Waiting for data** means the WebSocket connected before the first dashboard snapshot arrived",
-            "Hosted and multi-workspace servers omit `websocketStateStalled`",
-            "green **Connected** badge (`Live updates are connected. Source readings may be older.`)",
-        ):
-            with self.subTest(doc="FAQ.md", phrase=phrase):
-                self.assertIn(phrase, faq_no_data)
-
         upgrade_post = norm(
             doc_text("docs/UPGRADE_v6.md")
             .split("## Post-Upgrade Checklist\n", 1)[1]

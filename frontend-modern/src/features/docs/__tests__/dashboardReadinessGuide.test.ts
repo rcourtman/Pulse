@@ -132,17 +132,6 @@ describe('dashboard readiness guidance', () => {
     );
     expect(proxy).toMatch(/Neither is fixed by changing proxy headers/);
 
-    const faq = text(section('FAQ', 'No data showing?'));
-    expect(faq).toMatch(
-      /Dashboard header connection badge:.*GET \/api\/health.*websocketStateStalled: true.*amber Updates stalled badge \(Backend is reachable, but live dashboard state updates are stalled\.\) on both desktop and phones/,
-    );
-    expect(faq).toMatch(
-      /Waiting for data means the WebSocket connected before the first dashboard snapshot arrived/,
-    );
-    expect(faq).toMatch(
-      /Hosted and multi-workspace servers omit websocketStateStalled, and even a green Connected badge \(Live updates are connected\. Source readings may be older\.\) does not prove/,
-    );
-
     const upgradeSection = guide('UPGRADE_v6')
       .split('## Post-Upgrade Checklist\n')[1]
       ?.split('\n### ')[0];

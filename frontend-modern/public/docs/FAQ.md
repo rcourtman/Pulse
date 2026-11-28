@@ -326,17 +326,6 @@ does not tell you whether alert rules ran.
 A green connection badge, recent **Last seen** or successful **Test Connection**
 does not prove that every reading is fresh. Missing or unavailable is not zero.
 
-- **Dashboard header connection badge:** While signed in, Pulse polls
-  `GET /api/health` in the background. On standalone servers, if
-  `GET /api/health` reports `websocketStateStalled: true`, the header shows an
-  always-visible amber **Updates stalled** badge (`Backend is reachable, but
-  live dashboard state updates are stalled.`) on both desktop and phones instead
-  of green **Connected**, clearing automatically when the backend releases the
-  state-build slot. **Waiting for data** means the WebSocket connected before
-  the first dashboard snapshot arrived. Hosted and multi-workspace servers omit
-  `websocketStateStalled`, and even a green **Connected** badge (`Live updates
-  are connected. Source readings may be older.`) does not prove that individual
-  pollers, agents, or alert rules are current.
 - **Proxmox nodes** show reading status beside the node name on both desktop and
   phones, withholding live metrics and uptime when readings are not current:
   **Offline** (a failed Proxmox read does not prove the host is powered off),
