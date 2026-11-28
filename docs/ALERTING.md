@@ -110,6 +110,54 @@ Authentication, configuration, rejected, and TLS failures, edited destinations,
 rehearsals, and deliveries older than 24 hours are not automatically re-queued,
 and a successful **Test** send does not trigger this recovery.
 
+### Read delivery health and status banners
+
+**Alerts → Overview** and **Alerts → Notifications** display status banners
+whenever notification delivery is degraded, unavailable, paused, or has no
+enabled destinations:
+
+- **Notification delivery needs attention:** Appears whenever Pulse retains any
+  terminal **Failed** (retained for 7 days) or **Retries stopped**
+  (dead-lettered, retained for 30 days) delivery. Recoverable retry attempts do
+  not trigger this warning. Non-zero queue counts (**Failed**, **Retries
+  stopped**, **Queued**, **Sending**, and **Delivered**) appear as badges.
+  On **Alerts → Notifications**, Pulse expands **Failure causes (last 7 days)**
+  in descending count order with per-cause checks across all non-zero classes
+  (**Authentication failure**, **Rate limited**, **Connectivity failure**,
+  **TLS failure**, **Configuration problem**, **Rejected by destination**,
+  **Destination server error**, and **Unclassified failure**) and moves
+  **Recent delivery activity** directly below the banner above the destination
+  forms. On **Alerts → Overview**, the summary card links to **Review delivery
+  activity** and adds compact **Failure causes (7d)** pills when more than one
+  failure class is present. After fixing the destination, use **Retry retained
+  deliveries** to re-queue retained failures with a fresh retry budget (a
+  destination that accepted an earlier attempt may receive a duplicate), or
+  **Dismiss retained failures** to clear the warning without deleting delivery
+  history (otherwise Pulse removes expired records hourly after their retention
+  limit).
+- **Notification delivery status is unavailable:** Appears when Pulse cannot
+  verify the notification queue or load saved notification settings (for
+  example, configuration load errors, storage bootstrap errors, unsettled
+  storage writes, or unavailable alert occurrence state). Unavailable status is
+  not healthy: Pulse hides non-terminal queue counts and 7-day failure-cause
+  breakdowns so stale counts are not misread as current, while keeping any
+  known retained terminal failure counts visible for retry or dismissal. Check
+  server storage and logs, then select **Refresh delivery status**.
+- **Notifications are paused:** Appears on **Alerts → Overview** and
+  **Alerts → Notifications** when alerts are switched off, delivery is snoozed,
+  or delivery is turned off, with **Turn on delivery** (and **Set up where
+  alerts go** on Overview). **Test** messages bypass this pause, so a passing
+  test warns while delivery is paused and does not mean live alerts are getting
+  through.
+- **No notification destinations enabled:** Appears on **Alerts → Overview**
+  when delivery is active with zero enabled channels, linking through **Manage
+  destinations** to **Alerts → Notifications** (dismissible for the current
+  session).
+- **Notification settings load error:** On **Alerts → Notifications**, if saved
+  notification or webhook settings fail to load, destination details and
+  controls stay hidden until **Retry** succeeds so saved settings cannot be
+  overwritten blind.
+
 ### Rehearse the saved delivery path
 
 In **Alerts → Notifications**, expand **Delivery rehearsal**. Save or discard
