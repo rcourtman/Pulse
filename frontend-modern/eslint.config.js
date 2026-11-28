@@ -212,6 +212,16 @@ const DARK_MODE_CONTRAST_PREEXISTING_COMPONENT_FILES = [
 const DEAD_BG_BASE_TOKEN = /^(?:[a-z0-9-]+:)*bg-base(?:\/[0-9]+)?$/;
 const UNDEFINED_DAISYUI_TOKEN =
   /^(?:[a-z0-9-]+:)*(?:(?:bg|text|border|divide|ring|fill|stroke)-base-(?:100|200|300)|(?:bg|text|border|divide|ring|fill|stroke)-(?:warning|error|success|info|primary|secondary|accent|neutral)(?:-content)?|(?:input|select|textarea)-(?:bordered|ghost|primary|secondary|accent|info|success|warning|error|xs|sm|md|lg)|(?:toggle|checkbox)-(?:primary|secondary|accent|info|success|warning|error|xs|sm|md|lg)|btn-(?:primary|secondary|accent|info|success|warning|error|ghost|link|outline|active|disabled|xs|sm|md|lg|wide|block|circle|square)|badge-(?:neutral|primary|secondary|accent|ghost|info|success|warning|error|outline|xs|sm|md|lg)|alert-(?:info|success|warning|error)|loading-(?:spinner|dots|ring|ball|bars|infinity|xs|sm|md|lg))(?:\/[0-9]+)?$/;
+// Tailwind CSS v4 removed legacy color opacity modifiers (*-opacity-* -> /50
+// slash syntax) and has no *-DEFAULT utilities. They silently emit zero CSS in
+// v4 (backdrop-opacity-* remains a valid backdrop-filter utility and stays
+// allowed).
+const DEAD_TAILWIND_V3_TOKEN =
+  /^(?:[a-z0-9-]+:)*(?:(?:bg|text|border|ring|divide|placeholder)-opacity-[0-9]+|(?:shadow|drop-shadow|blur|rounded|ring)-DEFAULT)$/;
+// In Tailwind CSS v4, outline-none emits outline-style: none, which erases
+// keyboard focus outlines in Windows High Contrast / forced-colors mode.
+// Tailwind v4 provides outline-hidden for an accessible transparent outline.
+const FORCED_COLORS_OUTLINE_NONE_TOKEN = /^(?:[a-z0-9-]+:)*outline-none$/;
 
 function createTokenGuardRule(tokenPattern, formatMessage) {
   return {
@@ -258,8 +268,46 @@ const pulseCssGuardPlugin = {
       (token) =>
         `Undefined DaisyUI class "${token}" generates no CSS in Pulse. Use Pulse semantic tokens (bg-page, bg-surface, bg-surface-alt, border-border, text-base-content, text-muted) or explicit Tailwind palette colors.`,
     ),
+    'no-dead-tailwind-v3-classes': createTokenGuardRule(
+      DEAD_TAILWIND_V3_TOKEN,
+      (token) =>
+        `Dead Tailwind v3 class "${token}" generates no CSS in Tailwind v4. Use slash opacity modifiers (e.g. ring-blue-400/50) or explicit Tailwind v4 utilities instead.`,
+    ),
+    'no-outline-none': createTokenGuardRule(
+      FORCED_COLORS_OUTLINE_NONE_TOKEN,
+      (token) =>
+        `Tailwind v4 "${token}" sets outline-style: none and removes focus rings in forced-colors / Windows High Contrast mode. Use outline-hidden with a visible focus-visible ring or keep the native outline.`,
+    ),
   },
 };
+
+// Pre-existing files containing dead Tailwind v3 utility classes; remove each
+// entry as its browser-verified visual fix lands so the ratchet tightens to zero.
+const DEAD_TAILWIND_V3_PREEXISTING_FILES = [
+  'src/components/Alerts/Thresholds/sections/CollapsibleSection.tsx',
+];
+
+// Pre-existing files using Tailwind v4 outline-none; remove each entry as its
+// browser-verified accessibility fix lands so the ratchet tightens to zero.
+const OUTLINE_NONE_PREEXISTING_FILES = [
+  'src/components/Workloads/GuestDrawerHistory.tsx',
+  'src/features/alerts/AlertNoDestinationsCard.tsx',
+  'src/features/infrastructureMap/InfrastructureMapDrawer.tsx',
+  'src/features/infrastructureMap/InfrastructureMapSurface.tsx',
+  'src/features/infrastructureMap/infrastructureMapRender.ts',
+];
+
+const PRODUCTION_UI_SOURCE_FILES = [
+  'src/*.{ts,tsx}',
+  'src/components/**/*.{ts,tsx}',
+  'src/pages/**/*.{ts,tsx}',
+  'src/features/**/*.{ts,tsx}',
+  'src/utils/**/*.{ts,tsx}',
+  'src/hooks/**/*.{ts,tsx}',
+  'src/stores/**/*.{ts,tsx}',
+  'src/contexts/**/*.{ts,tsx}',
+  'src/routing/**/*.{ts,tsx}',
+];
 
 // Pre-existing files containing undefined DaisyUI classes; remove each entry as
 // its visual fix lands (with browser verification) so the ratchet tightens to zero.
@@ -389,16 +437,27 @@ export default tseslint.config(
       'no-restricted-syntax': ['error', ...SHARED_CSS_SAFETY_RULES, ...DARK_MODE_CONTRAST_RULES],
     },
   },
+  // Extend CSS safety and dark-mode contrast rules to the top-level app shell,
+  // hooks, stores, contexts, and routing helpers so root wrappers and header
+  // chrome get the same protections as pages and features.
+  {
+    files: [
+      'src/*.{ts,tsx}',
+      'src/hooks/**/*.{ts,tsx}',
+      'src/stores/**/*.{ts,tsx}',
+      'src/contexts/**/*.{ts,tsx}',
+      'src/routing/**/*.{ts,tsx}',
+    ],
+    ignores: ['**/__tests__/**', '**/*.test.{ts,tsx}'],
+    rules: {
+      'no-restricted-syntax': ['error', ...SHARED_CSS_SAFETY_RULES, ...DARK_MODE_CONTRAST_RULES],
+    },
+  },
   // Block the dead `bg-base` class everywhere in production UI source.
   // Implemented as a dedicated rule so later `no-restricted-syntax` blocks
   // never replace or drop it.
   {
-    files: [
-      'src/components/**/*.{ts,tsx}',
-      'src/pages/**/*.{ts,tsx}',
-      'src/features/**/*.{ts,tsx}',
-      'src/utils/**/*.{ts,tsx}',
-    ],
+    files: PRODUCTION_UI_SOURCE_FILES,
     ignores: ['**/__tests__/**', '**/*.test.{ts,tsx}'],
     plugins: { pulse: pulseCssGuardPlugin },
     rules: {
@@ -408,16 +467,32 @@ export default tseslint.config(
   // Block undefined DaisyUI classes across production UI source while tracking
   // pre-existing files until their browser-verified visual fixes land.
   {
-    files: [
-      'src/components/**/*.{ts,tsx}',
-      'src/pages/**/*.{ts,tsx}',
-      'src/features/**/*.{ts,tsx}',
-      'src/utils/**/*.{ts,tsx}',
-    ],
+    files: PRODUCTION_UI_SOURCE_FILES,
     ignores: ['**/__tests__/**', '**/*.test.{ts,tsx}', ...UNDEFINED_DAISYUI_PREEXISTING_FILES],
     plugins: { pulse: pulseCssGuardPlugin },
     rules: {
       'pulse/no-undefined-daisyui-classes': 'error',
+    },
+  },
+  // Block dead Tailwind v3 utility classes that silently emit zero CSS in
+  // Tailwind CSS v4 while tracking pre-existing files until browser-verified
+  // fixes land.
+  {
+    files: PRODUCTION_UI_SOURCE_FILES,
+    ignores: ['**/__tests__/**', '**/*.test.{ts,tsx}', ...DEAD_TAILWIND_V3_PREEXISTING_FILES],
+    plugins: { pulse: pulseCssGuardPlugin },
+    rules: {
+      'pulse/no-dead-tailwind-v3-classes': 'error',
+    },
+  },
+  // Block Tailwind v4 `outline-none` (outline-style: none) in favor of
+  // `outline-hidden` so keyboard focus remains visible in forced-colors mode.
+  {
+    files: PRODUCTION_UI_SOURCE_FILES,
+    ignores: ['**/__tests__/**', '**/*.test.{ts,tsx}', ...OUTLINE_NONE_PREEXISTING_FILES],
+    plugins: { pulse: pulseCssGuardPlugin },
+    rules: {
+      'pulse/no-outline-none': 'error',
     },
   },
   {
