@@ -1477,6 +1477,32 @@ not uninstall the existing agent first. The installer repairs the rc.d service,
 enable flag and pfSense boot wrapper in place and reuses saved connection and
 agent identity state when it is still present.
 
+### Unraid boot setup refused before stopping the agent
+
+On Unraid, the agent installer validates `/boot/config/go` in a read-only
+preflight check before stopping any running `pulse-agent` process or watchdog.
+If preflight rejects `/boot/config/go`, the installer exits with the live agent
+still running and without leaving a new `/boot/config/go.pulse-setup.*` staging
+directory behind.
+
+The refusal message names the specific non-secret reason so you can reconcile
+`/boot/config/go` before retrying, including:
+
+- A custom, compound, or unrecognized Pulse Agent entry (printing the expected
+  `bash <wrapper> >> /var/log/pulse-agent.log 2>&1 &` launch line), or an entry
+  inside a compound, quoted, or continued shell block or with a bash syntax
+  error.
+- A previous `/boot/config/go.pulse-setup.*` or `/boot/config/go.pulse-removal.*`
+  directory left from an earlier incomplete setup or removal.
+- A missing trailing newline, a non-regular or unowned boot file, or a file over
+  the 1 MiB safety limit.
+
+Reconcile `/boot/config/go` privately and re-run the installer rather than
+deleting `/boot/config/go` or uninstalling the agent first. If an update fails
+later while writing `/boot/config/go`, the installer reports the failure reason
+and preserves agent recovery files and any `go.pulse-setup.*` staging directory
+for inspection without attempting an automatic restart.
+
 ### Installer Fails With "Not enough free disk space"
 
 The installer checks space for both the staged download and installed binary
