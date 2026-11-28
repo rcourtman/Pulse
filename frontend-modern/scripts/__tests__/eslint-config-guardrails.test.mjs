@@ -251,4 +251,116 @@ describe('eslint UI safety and dark-mode contrast guardrails', () => {
     expect(messages).toContainEqual(expect.stringContaining('opaque dark:bg-*-400/500'));
     expect(messages).toContainEqual(expect.stringContaining('Light hover background'));
   });
+
+  it('blocks dead Tailwind v3 classes and forced-colors outline-none across UI source', async () => {
+    const errors = await lintSnippet(
+      'src/features/alerts/NewThresholdBanner.tsx',
+      `
+        export const NewThresholdBanner = (props: { extra: string }) => (
+          <div class={\`ring-2 ring-blue-400 ring-opacity-50 bg-opacity-75 text-opacity-80 border-opacity-40 divide-opacity-50 placeholder-opacity-50 overflow-ellipsis decoration-clone \${props.extra}\`}>
+            <button type="button" class="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
+              Save
+            </button>
+            <input class="outline-none" />
+          </div>
+        );
+      `,
+    );
+
+    const messages = errors.map((entry) => entry.message);
+    expect(messages).toContainEqual(
+      expect.stringContaining('Dead Tailwind v3 class "ring-opacity-50"'),
+    );
+    expect(messages).toContainEqual(
+      expect.stringContaining('Dead Tailwind v3 class "bg-opacity-75"'),
+    );
+    expect(messages).toContainEqual(
+      expect.stringContaining('Dead Tailwind v3 class "text-opacity-80"'),
+    );
+    expect(messages).toContainEqual(
+      expect.stringContaining('Dead Tailwind v3 class "border-opacity-40"'),
+    );
+    expect(messages).toContainEqual(
+      expect.stringContaining('Dead Tailwind v3 class "divide-opacity-50"'),
+    );
+    expect(messages).toContainEqual(
+      expect.stringContaining('Dead Tailwind v3 class "placeholder-opacity-50"'),
+    );
+    expect(messages).toContainEqual(
+      expect.stringContaining('Dead Tailwind v3 class "overflow-ellipsis"'),
+    );
+    expect(messages).toContainEqual(
+      expect.stringContaining('Dead Tailwind v3 class "decoration-clone"'),
+    );
+    expect(messages).toContainEqual(
+      expect.stringContaining('Tailwind v4 "focus-visible:outline-none"'),
+    );
+    expect(messages).toContainEqual(expect.stringContaining('Tailwind v4 "outline-none"'));
+
+    const allowedErrors = await lintSnippet(
+      'src/features/alerts/AccessibleThresholdBanner.tsx',
+      `
+        export const AccessibleThresholdBanner = () => (
+          <div class="ring-2 ring-blue-400/50 bg-blue-500/20 text-ellipsis box-decoration-clone">
+            <button type="button" class="focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500">
+              Save
+            </button>
+          </div>
+        );
+      `,
+    );
+    expect(allowedErrors).toEqual([]);
+  });
+
+  it('enforces CSS safety, contrast, and Tailwind v4 rules on top-level shell, hooks, and stores', async () => {
+    const shellErrors = await lintSnippet(
+      'src/AppLayout.tsx',
+      `
+        export const Shell = () => (
+          <div class="min-h-screen bg-slate-100 bg-base border-base-300 ring-opacity-50">
+            <button type="button" class="hover:bg-white focus-visible:outline-none">Menu</button>
+          </div>
+        );
+      `,
+    );
+
+    const shellMessages = shellErrors.map((entry) => entry.message);
+    expect(shellMessages).toContainEqual(expect.stringContaining('min-h-screen'));
+    expect(shellMessages).toContainEqual(expect.stringContaining('Light hover background'));
+    expect(shellMessages).toContainEqual(expect.stringContaining('Dead CSS class "bg-base"'));
+    expect(shellMessages).toContainEqual(
+      expect.stringContaining('Undefined DaisyUI class "border-base-300"'),
+    );
+    expect(shellMessages).toContainEqual(
+      expect.stringContaining('Dead Tailwind v3 class "ring-opacity-50"'),
+    );
+    expect(shellMessages).toContainEqual(
+      expect.stringContaining('Tailwind v4 "focus-visible:outline-none"'),
+    );
+
+    const hookErrors = await lintSnippet(
+      'src/hooks/useExampleBadge.ts',
+      `export const badBadge = 'dark:bg-blue-500 dark:text-blue-200 bg-opacity-50 outline-none';`,
+    );
+    const hookMessages = hookErrors.map((entry) => entry.message);
+    expect(hookMessages).toContainEqual(expect.stringContaining('opaque dark:bg-*-400/500'));
+    expect(hookMessages).toContainEqual(
+      expect.stringContaining('Dead Tailwind v3 class "bg-opacity-50"'),
+    );
+    expect(hookMessages).toContainEqual(expect.stringContaining('Tailwind v4 "outline-none"'));
+
+    // Pre-existing tracked files still enforce the remaining Tailwind v4 guards.
+    const collapsibleErrors = await lintSnippet(
+      'src/components/Alerts/Thresholds/sections/CollapsibleSection.tsx',
+      `export const Section = () => <div class="bg-base outline-none border-base-300" />;`,
+    );
+    const collapsibleMessages = collapsibleErrors.map((entry) => entry.message);
+    expect(collapsibleMessages).toContainEqual(expect.stringContaining('Dead CSS class "bg-base"'));
+    expect(collapsibleMessages).toContainEqual(
+      expect.stringContaining('Undefined DaisyUI class "border-base-300"'),
+    );
+    expect(collapsibleMessages).toContainEqual(
+      expect.stringContaining('Tailwind v4 "outline-none"'),
+    );
+  });
 });

@@ -11,7 +11,7 @@
 > If you have automation, bookmarks, or runbooks targeting the unified
 > routes, point them at the platform-shaped equivalents instead:
 >
-> - `/infrastructure?source=pmg` → `/proxmox/mail-gateway` (or the
+> - `/infrastructure?source=pmg` → `/proxmox/mail` (or the
 >   relevant Proxmox sub-page)
 > - `/workloads?type=k8s` → `/kubernetes`
 > - `/storage` → the platform-shaped Storage views on each platform page
