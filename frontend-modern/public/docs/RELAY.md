@@ -75,12 +75,16 @@ Relay configuration is stored encrypted in `relay.enc` in the Pulse data directo
 
 ## API Reference
 
-| Method | Endpoint | Scope | Description |
+All six routes require the `relay` licence entitlement (`HTTP 402` when unlicensed). `/api/settings/relay*` routes require administrator access, while `/api/onboarding/*` routes require authentication and `settings:read`.
+
+| Method | Endpoint | Access & Scope | Description |
 |---|---|---|---|
-| `GET` | `/api/settings/relay` | `settings:read` | Get relay status and config |
-| `PUT` | `/api/settings/relay` | `settings:write` | Update relay settings |
-| `GET` | `/api/onboarding/qr` | `settings:read` | Generate mobile onboarding QR code |
-| `GET` | `/api/onboarding/deep-link` | `settings:read` | Generate mobile deep link |
+| `GET` | `/api/settings/relay` | Admin, `settings:read` | Get relay status and config |
+| `PUT` | `/api/settings/relay` | Admin, `settings:write` | Update relay settings |
+| `GET` | `/api/settings/relay/status` | Admin, `settings:read` | Get live relay connection status |
+| `GET` | `/api/onboarding/qr` | Authenticated, `settings:read` | Generate mobile onboarding QR code |
+| `POST` | `/api/onboarding/validate` | Authenticated, `settings:read` | Validate a mobile onboarding connection |
+| `GET` | `/api/onboarding/deep-link` | Authenticated, `settings:read` | Generate mobile deep link |
 
 ## Pulse Mobile Pairing
 

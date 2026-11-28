@@ -1888,6 +1888,14 @@ Test/preview request contract:
 ### License Features (Authenticated)
 `GET /api/license/features`
 
+### Runtime Capabilities (Authenticated)
+`GET /api/license/runtime-capabilities`
+Returns active `capabilities`, quantitative `limits`, `hosted_mode`, `runtime` build identity (`community` or `pro`), and `blocked_capabilities` for licensed Pro features that are unavailable in a Community binary.
+
+### Entitlements and Commercial Posture (Authenticated)
+- `GET /api/license/entitlements`: returns the normalized entitlement payload, plan version, usage limits, and runtime identity for the current tenant.
+- `GET /api/license/commercial-posture`: returns the non-billing commercial posture derived from the current tenant's entitlement state.
+
 ### Activate License (Admin, `settings:write`)
 `POST /api/license/activate`
 ```json
