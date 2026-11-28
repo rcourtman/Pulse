@@ -15,16 +15,18 @@ Test against a named commit so that every observation can be reproduced.
 
 ## In scope
 
-- Browser session authentication and logout behavior
+- Browser session authentication, CSRF token lifecycle (4-hour TTL, 3-hour 55-minute cookie cap, proactive GET refresh), and logout behavior
 - Password hashing and password policy enforcement
 - API token generation, hashing, comparison, scope enforcement, and revocation
+- Live session and API-token withdrawal enforcement across request-body reads, SSE log streams, ZIP support-bundle downloads, and WebSocket connections
 - Organization binding and cross-tenant denial behavior
-- Proxy authentication and forwarded request boundaries
+- Proxy authentication, forwarded request boundaries, and exact-origin CSRF checks on proxy-auth, Basic, and API-token browser writes
+- OIDC and SAML 2.0 authentication boundaries, including SP-initiated SAML login cookie binding, single-use replay rejection, default-off `allowIdpInitiated`, validated SP-initiated SLO, issuer-scoped SSO principals, and fail-closed group-role mapping replacement
 - Authorization for configuration export and import
 - Encryption key creation, permissions, migration, and validation
 - AES-GCM encryption and decryption behavior
 - Failure behavior when encrypted data exists without usable key material
-- Secret redaction and API responses that represent credential presence
+- Secret redaction, allowlisted support-bundle summaries, and API responses that represent credential presence
 
 ## Out of scope
 
@@ -56,6 +58,9 @@ unnecessary secret exposure that would increase the impact of host compromise.
 
 - Protected routes deny access when identity is missing or invalid.
 - A credential cannot gain authority outside its assigned scopes.
+- Browser session writes enforce `X-CSRF-Token` against live server-side session tokens, and cross-site browser writes using proxy-auth, Basic, or API-token credentials enforce exact-origin checks.
+- Logged-out sessions and revoked or narrowed tokens lose access promptly on in-flight request bodies, SSE streams, ZIP support-bundle downloads, and open WebSocket connections.
+- SP-initiated SAML responses are accepted at most once from the initiating browser within their 10-minute window, IdP-initiated assertions stay disabled by default, and repointing an SSO provider to a different issuer does not transfer saved roles across issuer-scoped principals.
 - Organization selection cannot bypass tenant authorization.
 - Management operations require management authority.
 - Export and import authorization happens before request bodies are consumed
@@ -69,20 +74,28 @@ unnecessary secret exposure that would increase the impact of host compromise.
   and unexpected replacement.
 - Existing encrypted data without its key fails closed instead of creating a
   replacement key.
-- API responses expose credential presence or identifiers without returning
-  stored secret values.
+- API responses and support-bundle `system-info.json` summaries expose only
+  allowlisted diagnostic metadata or credential presence without returning
+  stored secret values or arbitrary process environment variables.
 
 ## Source map
 
 Authentication and authorization:
 
 - `internal/api/auth.go`
+- `internal/api/auth_principal_identity.go`
 - `internal/api/authorization.go`
+- `internal/api/csrf_store.go`
 - `internal/api/router.go`
 - `internal/api/router_routes_auth_security.go`
 - `internal/api/security.go`
 - `internal/api/security_tokens.go`
 - `internal/api/session_store.go`
+- `internal/api/session_read_authority.go`
+- `internal/api/request_body_authority.go`
+- `internal/api/token_response_authority.go`
+- `internal/api/token_stream_lifetime.go`
+- `internal/api/websocket_auth.go`
 - `internal/api/middleware.go`
 - `internal/api/middleware_tenant.go`
 - `internal/config/api_tokens.go`
@@ -90,17 +103,27 @@ Authentication and authorization:
 - `internal/api/oidc_service.go`
 - `internal/api/saml_handlers.go`
 - `internal/api/saml_service.go`
+- `internal/api/sso_load_state.go`
+- `internal/api/sso_management_admission.go`
 - `internal/config/sso.go`
 - `internal/api/api_token_scope_transport_integration_test.go`
+- `internal/api/log_bundle_authority_test.go`
+- `internal/api/log_stream_auth_test.go`
 - `internal/api/oidc_legacy_callback_recovery_test.go`
+- `internal/api/proxy_csrf_origin_test.go`
 - `internal/api/router_csrf_middleware_test.go`
+- `internal/api/saml_callback_policy_test.go`
+- `internal/api/saml_sp_boundaries_test.go`
 - `internal/api/security_tokens_lifecycle_test.go`
+- `internal/api/session_read_logout_test.go`
 - `internal/api/session_store_test.go`
 - `internal/api/saml_service_test.go`
+- `internal/api/sso_oidc_issuer_test.go`
+- `internal/api/sso_provider_write_authority_test.go`
 - `internal/api/middleware_tenant_authorization_test.go`
 - `pkg/auth/`
 
-Credential storage and configuration transfer:
+Credential storage, diagnostics redaction, and configuration transfer:
 
 - `internal/crypto/crypto.go`
 - `internal/crypto/crypto_test.go`
@@ -108,6 +131,8 @@ Credential storage and configuration transfer:
 - `internal/config/persistence_fail_test.go`
 - `internal/api/config_transfer_authorization.go`
 - `internal/api/config_transfer_authorization_test.go`
+- `internal/api/log_bundle.go`
+- `internal/api/log_handlers.go`
 
 ## Reproducible baseline
 
