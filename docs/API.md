@@ -218,6 +218,14 @@ into a command or report. Use the scoped token-file method above for automation.
 State-changing session requests require the CSRF token in the `X-CSRF-Token`
 header (query parameters and form fields are ignored), which the UI handles,
 and replacement `pulse_csrf` cookies are issued only for live sessions.
+Server-side CSRF tokens expire after 4 hours (up to 8 active tokens per
+session), and `pulse_csrf` cookies are bounded to 3 hours 55 minutes (or the
+session duration when shorter) so idle tabs drop stale cookies before server
+expiry. On `GET /api/*` requests for live sessions, Pulse automatically
+refreshes missing, empty, invalid, or expired `pulse_csrf` cookies and
+proactively rotates valid cookies with less than 30 minutes remaining
+(coalesced over a 30-second window so parallel page-load requests mint at most
+one replacement token).
 Admitted local sessions and API tokens are also rechecked while reading
 request bodies, so a logged-out session or revoked token fails with HTTP 401
 instead of finishing an in-flight upload.

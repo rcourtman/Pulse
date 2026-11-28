@@ -1001,6 +1001,81 @@ class AIAutonomyHelpDocsTest(unittest.TestCase):
             with self.subTest(doc="ASSISTANT_SAFETY.md", phrase=phrase):
                 self.assertIn(phrase, safety_doc)
 
+    def test_csrf_lifecycle_and_unraid_preflight_help_matches_source(self) -> None:
+        csrf_store = (ROOT / "internal/api/csrf_store.go").read_text(encoding="utf-8")
+        router_go = (ROOT / "internal/api/router.go").read_text(encoding="utf-8")
+        sec_go = (ROOT / "internal/api/security.go").read_text(encoding="utf-8")
+        install_sh = (ROOT / "scripts/install.sh").read_text(encoding="utf-8")
+
+        self.assertIn("maxCSRFTokensPerSession = 8", csrf_store)
+        self.assertIn("csrfTokenTTL            = 4 * time.Hour", csrf_store)
+        self.assertIn("csrfCookieGraceWindow   = 5 * time.Minute", csrf_store)
+        self.assertIn("csrfProactiveRefreshWindow  = 30 * time.Minute", csrf_store)
+        self.assertIn("csrfProactiveCoalesceWindow = 30 * time.Second", csrf_store)
+        self.assertIn("func csrfCookieMaxAge(sessionDuration time.Duration) int", sec_go)
+        self.assertIn("ValidateCSRFTokenWithMinTTL(sessionCookie.Value, csrfCookie.Value, csrfProactiveRefreshWindow)", router_go)
+        self.assertIn("HasRecentToken(sessionCookie.Value, csrfProactiveCoalesceWindow)", router_go)
+        self.assertIn('write_unraid_go_entry "$GO_SCRIPT" "$WRAPPER_SCRIPT" "$RUNTIME_BINARY" preflight', install_sh)
+        self.assertIn("The existing agent was not stopped.", install_sh)
+        self.assertIn("custom, compound, or unrecognized Pulse Agent entry", install_sh)
+        self.assertIn("does not end with a newline", install_sh)
+        self.assertIn("exceeds the 1 MiB safety limit", install_sh)
+
+        self.assertEqual(
+            (ROOT / "SECURITY.md").read_bytes(),
+            (ROOT / "frontend-modern/public/docs/SECURITY.md").read_bytes(),
+        )
+        for rel in (
+            "docs/API.md",
+            "docs/PRODUCTION_SECURITY.md",
+            "docs/UNIFIED_AGENT.md",
+        ):
+            self.assertEqual(
+                (ROOT / rel).read_bytes(),
+                (ROOT / "frontend-modern/public" / rel).read_bytes(),
+            )
+
+        sec_norm = " ".join((ROOT / "SECURITY.md").read_text(encoding="utf-8").split())
+        for phrase in (
+            "Server-side CSRF tokens expire after **4 hours** (up to **8** active tokens per session)",
+            "`pulse_csrf` browser cookies are capped at **3 hours 55 minutes** (or the session duration when shorter)",
+            "proactively rotates valid cookies with less than **30 minutes** remaining (coalesced over a **30-second** window",
+        ):
+            with self.subTest(doc="SECURITY.md", phrase=phrase):
+                self.assertIn(phrase, sec_norm)
+
+        api_norm = " ".join((ROOT / "docs/API.md").read_text(encoding="utf-8").split())
+        for phrase in (
+            "Server-side CSRF tokens expire after 4 hours (up to 8 active tokens per session)",
+            "`pulse_csrf` cookies are bounded to 3 hours 55 minutes (or the session duration when shorter)",
+            "proactively rotates valid cookies with less than 30 minutes remaining (coalesced over a 30-second window",
+        ):
+            with self.subTest(doc="docs/API.md", phrase=phrase):
+                self.assertIn(phrase, api_norm)
+
+        prod_norm = " ".join(
+            (ROOT / "docs/PRODUCTION_SECURITY.md").read_text(encoding="utf-8").split()
+        )
+        for phrase in (
+            "Server-side CSRF tokens expire after 4 hours, browser `pulse_csrf` cookies are capped at 3 hours 55 minutes (or the session duration when shorter)",
+            "proactively rotates valid cookies with less than 30 minutes remaining (coalesced over a 30-second window).",
+        ):
+            with self.subTest(doc="docs/PRODUCTION_SECURITY.md", phrase=phrase):
+                self.assertIn(phrase, prod_norm)
+
+        agent_norm = " ".join(
+            (ROOT / "docs/UNIFIED_AGENT.md").read_text(encoding="utf-8").split()
+        )
+        for phrase in (
+            "validates `/boot/config/go` in a read-only preflight check before stopping any running `pulse-agent` process or watchdog.",
+            "exits with the live agent still running and without leaving a new `/boot/config/go.pulse-setup.*` staging directory behind.",
+            "A custom, compound, or unrecognized Pulse Agent entry (printing the expected `bash <wrapper> >> /var/log/pulse-agent.log 2>&1 &` launch line)",
+            "A previous `/boot/config/go.pulse-setup.*` or `/boot/config/go.pulse-removal.*` directory",
+            "A missing trailing newline, a non-regular or unowned boot file, or a file over the 1 MiB safety limit.",
+        ):
+            with self.subTest(doc="docs/UNIFIED_AGENT.md", phrase=phrase):
+                self.assertIn(phrase, agent_norm)
+
 
 if __name__ == "__main__":
     unittest.main()

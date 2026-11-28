@@ -158,8 +158,13 @@ and management API.
   material needed by the installation.
 - Browser session writes require the `X-CSRF-Token` header (query parameters
   and form fields are not accepted), and Pulse issues CSRF cookies only for
-  validated live sessions. Proxy-authenticated, Basic-authenticated and
-  proxy-attached API-token browser writes also enforce exact-origin checks (see
+  validated live sessions. Server-side CSRF tokens expire after 4 hours, browser
+  `pulse_csrf` cookies are capped at 3 hours 55 minutes (or the session duration
+  when shorter), and `GET /api/*` traffic for live sessions refreshes missing,
+  invalid, or expired cookies and proactively rotates valid cookies with less
+  than 30 minutes remaining (coalesced over a 30-second window).
+  Proxy-authenticated, Basic-authenticated and proxy-attached API-token browser
+  writes also enforce exact-origin checks (see
   [Proxy Authentication](PROXY_AUTH.md#-header-trust-boundary)).
 - Failed-login lockout is enforced atomically across login, Basic
   authentication, password changes and configuration transfer. Admitted
