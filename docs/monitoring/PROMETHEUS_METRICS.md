@@ -219,8 +219,12 @@ When expected results stop, check the two claimed-poll stages on successive scra
 - `running`: a worker took the poll but has not returned, including task
   preparation, provider calls, rescheduling and recovery logging. A worker
   stays visible in this stage while occupied in panic recovery logging even
-  after releasing its queue claim. The budget starts at worker admission. An
-  execution deadline can expire before the work actually returns.
+  after releasing its queue claim. When an already-admitted `running` poll
+  returns after its monitor context or queue claim was retired, the worker
+  releases its slot without starting another provider cadence read to plan a
+  successor while keeping any explicit replacement's schedule intact. The budget
+  starts at worker admission. An execution deadline can expire before the work
+  actually returns.
 
 If `pulse_scheduler_queued_poll_overdue_seconds` and both claimed-poll stages
 stay at zero while expected poll counters stop moving, check

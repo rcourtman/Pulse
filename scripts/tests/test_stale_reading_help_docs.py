@@ -841,9 +841,31 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
             "without dimming guests as **Node offline**",
             "inline amber cue (`Stale · <age>` or `Stale data`)",
             "workload search matches stale labels, details, and recorded source errors",
-            "inline **Readings are stale** notice that clears automatically when live telemetry recovers",
+            "display an inline **Readings are stale** notice",
+            "defer stale primary-provider metrics in inline History as last-known (`Last value received <age> ago.` or `Last value received before polling stopped.`)",
+            "keeping live linked-agent disk readings current when the agent supplies disk usage",
+            "static total disk capacity (`<total> disk`) in the facts strip instead of stale used bytes until live telemetry recovers",
         ):
             with self.subTest(doc="FAQ.md", phrase=phrase):
+                self.assertIn(phrase, faq_section)
+
+        # Keep preview-only standaloneVms out of stable FAQ guidance.
+        self.assertNotIn("/standalone/vms", faq)
+        self.assertNotIn("Machines VMs", faq)
+
+        for phrase in (
+            "**Machines** (`/standalone/machines`) keep last-known metrics visible when a Pulse Agent stops reporting",
+            "`health.verdict` is `stale`, `telemetry_stale` is recorded, `sourceStatus.agent` is impaired, `agent.stale` is true, or `lastSeen` is older than 5 minutes",
+            "moving the host out of **Healthy** into **Degraded** with an amber **Stale** status indicator",
+            "keeping explicit **Offline** and awaiting-first-report states distinct",
+            "`Telemetry is stale for <host> (<age>). CPU, memory, disk, and sensor readings shown are last known values until their agents report again.`",
+            "`Stale · <age>` or `Stale data` on desktop, and `Stale` on phones",
+            "`RAID Arrays (last known)`",
+            "`Agent has stopped reporting.`",
+            "`Showing last known readings.`",
+            "`Last error:`",
+        ):
+            with self.subTest(doc="FAQ.md (Machines)", phrase=phrase):
                 self.assertIn(phrase, faq_section)
 
         unified = doc_text("docs/UNIFIED_RESOURCES.md")
@@ -861,6 +883,9 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
             "`Stale · <age>` when report age is available, or `Stale data`",
             "Workload search matches stale labels, stale detail text (`Showing the last values received.`), and recorded source error text",
             "inline **Readings are stale** warning notice with the provider stale detail",
+            "defers stale primary-provider metrics in inline History as last-known (`Last value received <age> ago.` or `Last value received before polling stopped.`)",
+            "keeping live linked-agent disk readings current when the agent supplies disk usage",
+            "static total disk capacity (`<total> disk`) in the drawer facts strip instead of showing stale used bytes",
         ):
             with self.subTest(doc="UNIFIED_RESOURCES.md", phrase=phrase):
                 self.assertIn(phrase, stale_section)
@@ -871,7 +896,10 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
         node_header = doc_text("frontend-modern/src/components/shared/NodeGroupHeader.tsx")
         guest_row = doc_text("frontend-modern/src/components/Workloads/GuestRow.tsx")
         guest_drawer = doc_text("frontend-modern/src/components/Workloads/GuestDrawer.tsx")
+        guest_overview = doc_text("frontend-modern/src/components/Workloads/GuestDrawerOverview.tsx")
         status_util = doc_text("frontend-modern/src/utils/status.ts")
+        standalone_staleness = doc_text("frontend-modern/src/features/standalone/standaloneStaleness.ts")
+        machines_table = doc_text("frontend-modern/src/features/standalone/AgentsMachinesTable.tsx")
 
         for marker in (
             "case 'proxmox-pve':",
@@ -917,8 +945,22 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
             "getGuestHealthIndicator(props.guest, props.parentNodeOnline !== false)",
             'data-testid="guest-telemetry-stale-notice"',
             '<p class="font-medium">Readings are stale</p>',
+            "props.guest.disksFromAgent && current.disk !== undefined ? { disk: current.disk } : {}",
+            "`Last value received ${stale.age} ago.`",
+            "'Last value received before polling stopped.'",
         ):
             self.assertIn(marker, guest_drawer)
+        self.assertIn(
+            "if (props.deferredMetrics?.disk) return `${formatBytes(disk.total)} disk`;",
+            guest_overview,
+        )
+        for marker in (
+            "const AGENT_REPORT_STALE_AFTER_MS = 5 * 60 * 1000;",
+            "Telemetry is stale for ${list}. CPU, memory, disk, and sensor readings shown are last known values until their agents report again.",
+            "detail: `Agent has stopped reporting.${lastReportText} Showing last known readings.${errorText}`,",
+        ):
+            self.assertIn(marker, standalone_staleness)
+        self.assertIn("title={lastKnownTitle() ? 'RAID Arrays (last known)' : 'RAID Arrays'}", machines_table)
         for marker in (
             "`Running, not responding to probe · ${stale.label}`",
             "if (stale) {",
