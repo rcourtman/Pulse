@@ -90,6 +90,65 @@ class LicenseRecoveryDocsTest(unittest.TestCase):
         nav = (ROOT / "frontend-modern/src/components/Settings/settingsNavigationModel.ts").read_text(encoding="utf-8")
         self.assertIn("case 'system-billing':\n      return SELF_HOSTED_PRO_BILLING_PLAN_ROUTE;", nav)
 
+    def test_pro_runtime_switch_and_runtime_capabilities_api_align_with_source(self):
+        pro_doc = (ROOT / "docs/PULSE_PRO.md").read_text(encoding="utf-8")
+        api_doc = (ROOT / "docs/API.md").read_text(encoding="utf-8")
+        self.assertEqual(
+            (ROOT / "docs/API.md").read_bytes(),
+            (ROOT / "frontend-modern/public/docs/API.md").read_bytes(),
+        )
+
+        pro_text = section(pro_doc)
+        for phrase in (
+            "Switch this install to Pulse Pro",
+            "Switch this container to Pulse Pro",
+            "/api/updates/pro-runtime",
+            "/api/updates/pro-runtime/apply",
+            "AUTO_UPDATE.md#switching-from-community-to-the-pulse-pro-runtime",
+            "older_release",
+            "prerelease_only",
+            "source_build",
+            "unsupported_deployment",
+        ):
+            with self.subTest(pro_recovery_phrase=phrase):
+                self.assertIn(phrase, pro_text)
+
+        for phrase in (
+            "GET /api/license/runtime-capabilities",
+            "blocked_capabilities",
+            "GET /api/updates/pro-runtime",
+        ):
+            with self.subTest(pro_api_phrase=phrase):
+                self.assertIn(phrase, pro_doc)
+
+        for phrase in (
+            "GET /api/license/runtime-capabilities",
+            "blocked_capabilities",
+            "GET /api/license/entitlements",
+            "GET /api/license/commercial-posture",
+        ):
+            with self.subTest(api_doc_phrase=phrase):
+                self.assertIn(phrase, api_doc)
+
+        plan_section = (ROOT / "frontend-modern/src/components/Settings/ProLicensePlanSection.tsx").read_text(encoding="utf-8")
+        self.assertIn("Switch this install to Pulse Pro", plan_section)
+        self.assertIn("Switch this container to Pulse Pro", plan_section)
+
+        switcher_go = (ROOT / "internal/updates/pro_runtime_switch.go").read_text(encoding="utf-8")
+        for reason in ("older_release", "prerelease_only", "source_build", "unsupported_deployment"):
+            self.assertIn(f'"{reason}"', switcher_go)
+
+        license_routes = (ROOT / "internal/api/router_routes_licensing.go").read_text(encoding="utf-8")
+        for route in (
+            "GET /api/license/runtime-capabilities",
+            "GET /api/license/entitlements",
+            "GET /api/license/commercial-posture",
+        ):
+            self.assertIn(route, license_routes)
+
+        entitlement_payload = (ROOT / "pkg/licensing/entitlement_payload.go").read_text(encoding="utf-8")
+        self.assertIn('`json:"blocked_capabilities,omitempty"`', entitlement_payload)
+
 
 class PricingTieringDocsTest(unittest.TestCase):
     def setUp(self) -> None:

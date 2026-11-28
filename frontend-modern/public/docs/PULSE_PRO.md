@@ -240,11 +240,24 @@ Read the current plan, runtime notice and specific error before changing anythin
 - **The plan is active, but “Pro runtime missing” or “Pulse Pro runtime required”
   is shown:** public GitHub archives and the public `rcourtman/pulse` image are
   Community builds. They can accept a licence, but applying it again does not
-  install the private Pro runtime. Use **Open Pulse Pro downloads**, or open
-  <https://pulserelay.pro/download.html> yourself and enter the existing activation
-  key only in that trusted page. Choose the private image or archive for your
-  deployment; follow [existing-installation preparation](AUTO_UPDATE.md#manual-update-methods)
-  and preserve the configuration, data, keys and service identity. Do not replace
+  install the private Pro runtime. On eligible systemd and Proxmox VE LXC
+  installs, this same **Plan** tab shows a **Switch this install to Pulse Pro**
+  card (`GET /api/updates/pro-runtime`, `POST /api/updates/pro-runtime/apply`)
+  with **Switch to Pulse Pro**, which downloads the signed Pro binary, creates a
+  rollback backup, and restarts Pulse in place while preserving your data and
+  configuration. On eligible Docker installs, the **Switch this container to
+  Pulse Pro** card provides digest-pinned private image commands for your Docker
+  host. When an automatic switch is not offered (for example `older_release`,
+  `prerelease_only`, `source_build`, `unsupported_deployment`, `not_eligible`,
+  or `unavailable`), Pulse explains why instead of downgrading or installing a
+  preview build on the stable channel. See
+  [Switching from Community to the Pulse Pro Runtime](AUTO_UPDATE.md#switching-from-community-to-the-pulse-pro-runtime).
+  To install or retrieve the private runtime manually, use **Open Pulse Pro
+  downloads**, or open <https://pulserelay.pro/download.html> yourself and enter
+  the existing activation key only in that trusted page. Choose the private
+  image or archive for your deployment, follow
+  [existing-installation preparation](AUTO_UPDATE.md#manual-update-methods), and
+  preserve the configuration, data, keys and service identity. Do not replace
   an existing private image with the public image or buy another licence to fix
   this mismatch.
 - **The key is rejected, expired or cannot be verified:** retain the specific
@@ -272,10 +285,10 @@ not a public issue containing account evidence.
 
 ### Feature Status API
 
-You can inspect active feature gates via:
-- `GET /api/license/features` (authenticated)
-
-This returns a feature map including keys like `relay`, `ai_alerts`, `ai_autofix`, `agent_profiles`, `external_probe`, and `multi_tenant` so you can conditionally enable paid workflows safely.
+You can inspect active feature gates and compiled runtime support via:
+- `GET /api/license/features` (authenticated): returns the feature map including keys like `relay`, `ai_alerts`, `ai_autofix`, `agent_profiles`, `external_probe`, and `multi_tenant` so you can conditionally enable paid workflows safely.
+- `GET /api/license/runtime-capabilities` (authenticated): returns the active `capabilities`, `runtime` build identity (`community` or `pro`), and any `blocked_capabilities` that are licensed but require the Pulse Pro runtime binary.
+- `GET /api/updates/pro-runtime` (admin, `settings:read`): reports whether an activated Community install can switch in place or via digest-pinned Docker commands, or returns a typed `reason` when a switch is not offered.
 
 ## Deep Dives
 
