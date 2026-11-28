@@ -285,8 +285,19 @@ class PMGDocsTest(unittest.TestCase):
         self.assertIn("m.publishPMGStartupFailure(pmgInst, monErr)", client_init)
         self.assertIn("PMG client created; awaiting first connectivity poll", client_init)
         self.assertIn("newPMGClientFunc = pmg.NewClientWithContext", reconnect)
-        self.assertIn("missingPMG = append(missingPMG, pmgInst)", reconnect)
-        self.assertIn("m.publishPMGStartupFailure(pmgInst, monErr)", reconnect)
+        self.assertIn("retryMissingClients(ctx, InstanceTypePMG, m.retryPMGClients)", reconnect)
+        retry_pmg = go_block(
+            reconnect, "func (m *Monitor) retryPMGClients(ctx context.Context, delay time.Duration) bool {"
+        )
+        # Verify that only enabled, missing connections enter the retry roster,
+        # without requiring a particular name for the loop variable.
+        self.assertRegex(
+            retry_pmg,
+            r"if _, exists := m\.pmgClients\[(\w+)\.Name\]; !\1\.Disabled && !exists \{\s*"
+            r"missingPMG = append\(missingPMG, \1\)",
+        )
+        self.assertIn("newPMGClientFunc(ctx, clientConfig)", retry_pmg)
+        self.assertIn("m.publishPMGStartupFailure(pmgInst, monErr)", retry_pmg)
         self.assertIn("func (m *Monitor) publishPMGStartupFailure(", pbs_pmg)
         self.assertIn('Status:           "offline"', pbs_pmg)
         self.assertIn('ConnectionHealth: "unhealthy"', pbs_pmg)
