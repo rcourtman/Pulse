@@ -314,7 +314,7 @@ In multi-tenant deployments, most events are scoped to the active organization:
 - Tenant-aware events (logins, role changes, config updates) are stored per-organization.
 - Global events (`oidc_token_refresh`, `config_auto_import`, `websocket_multitenant_access_denied`, and `websocket_org_access_denied`) are written to the global audit logger rather than a tenant-specific database.
 - Switching organizations shows only that organization's tenant-scoped events.
-- The tenant context is determined by `X-Pulse-Org-ID` header or session cookie.
+- The tenant context is determined by the `X-Pulse-Org-ID` header, the `pulse_org_id` browser cookie, a single-organization-bound API token (when neither header nor cookie is sent), or a signed-in user's landing organization before falling back to `default`. Selection never overrides membership or a token's organization binding.
 
 See [Multi-Tenant Organizations](MULTI_TENANT.md) for details.
 
