@@ -275,6 +275,13 @@ test "$completed_pid" = "${{pids[0]}}" && test "$status" = {child_exit}
         self.assertIsNotNone(wait_helper)
         self.assertIsNotNone(stop_helper)
         helpers = wait_helper.group() + "\n" + stop_helper.group() + "\n"
+        try:
+            proc_matches_namespace = (
+                os.readlink("/proc/self") == str(os.getpid())
+                and Path(f"/proc/{os.getpid()}/stat").is_file()
+            )
+        except OSError:
+            proc_matches_namespace = False
 
         with self.subTest(case="term-ignoring-descendant-after-leader-exit"):
             with tempfile.TemporaryDirectory() as directory:
@@ -318,11 +325,13 @@ stop_tasks
                     capture_output=True, text=True, timeout=10,
                 )
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-                try:
-                    state = Path(f"/proc/{proc.pid}/stat").read_text().rsplit(")", 1)[1].split()[0]
-                except (FileNotFoundError, ProcessLookupError):
-                    state = None
-                self.assertIn(state, (None, "Z", "X", "x"))
+                if proc_matches_namespace:
+                    try:
+                        state = Path(f"/proc/{proc.pid}/stat").read_text().rsplit(")", 1)[1].split()[0]
+                    except (FileNotFoundError, ProcessLookupError):
+                        state = None
+                    self.assertIn(state, (None, "Z", "X", "x"))
+                self.assertEqual(proc.wait(timeout=5), -signal.SIGKILL)
             finally:
                 try:
                     os.kill(-proc.pid, signal.SIGKILL)
@@ -331,6 +340,8 @@ stop_tasks
                 proc.wait(timeout=5)
 
         with self.subTest(case="zombie-only-group-returns-promptly"):
+            if not proc_matches_namespace:
+                self.skipTest("/proc does not reflect the current PID namespace")
             zombie = subprocess.Popen(
                 [sys.executable, "-c", "import os; os._exit(0)"],
                 preexec_fn=os.setpgrp,

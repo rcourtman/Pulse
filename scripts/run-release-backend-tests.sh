@@ -350,7 +350,13 @@ if not target_pgids:
     sys.exit(0)
 
 deadline = time.monotonic() + 5.0
-has_proc = os.path.isdir("/proc")
+try:
+    has_proc = (
+        os.readlink("/proc/self") == str(os.getpid())
+        and os.path.isfile(f"/proc/{os.getpid()}/stat")
+    )
+except OSError:
+    has_proc = False
 
 def live_pgids():
     if not has_proc:
