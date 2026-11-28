@@ -26,7 +26,8 @@ describe('eslint UI safety and dark-mode contrast guardrails', () => {
             <span class="bg-blue-50 text-blue-700 dark:bg-blue-500 dark:text-blue-300">Enabled</span>
             <button type="button" class="px-2 hover:bg-slate-100">Cancel</button>
             <div class="dark:bg-white">Bright</div>
-            <div class="bg-base text-white">Low contrast</div>
+            <div class="bg-page text-white">Low contrast</div>
+            <div class="bg-base">Dead background</div>
             <div class="hover: bg-surface">Orphan prefix</div>
           </div>
         );
@@ -36,10 +37,12 @@ describe('eslint UI safety and dark-mode contrast guardrails', () => {
     const messages = featureErrors.map((entry) => entry.message);
     expect(messages).toContainEqual(expect.stringContaining('@/utils/metricThresholds'));
     expect(messages).toContainEqual(expect.stringContaining('min-h-screen'));
+    expect(messages).toContainEqual(expect.stringContaining('bg-page/bg-surface/bg-surface-alt'));
     expect(messages).toContainEqual(expect.stringContaining('opaque dark:bg-*-400/500'));
     expect(messages).toContainEqual(expect.stringContaining('Light hover background'));
     expect(messages).toContainEqual(expect.stringContaining('dark:bg-white'));
-    expect(messages).toContainEqual(expect.stringContaining('bg-base with text-white'));
+    expect(messages).toContainEqual(expect.stringContaining('bg-page with text-white'));
+    expect(messages).toContainEqual(expect.stringContaining('Dead CSS class "bg-base"'));
     expect(messages).toContainEqual(expect.stringContaining('Orphaned CSS prefix'));
 
     const utilErrors = await lintSnippet(
@@ -60,12 +63,14 @@ describe('eslint UI safety and dark-mode contrast guardrails', () => {
       'src/features/alerts/AccessibleCard.tsx',
       `
         export const AccessibleCard = (props: { extra: string }) => (
-          <div class="min-h-screen bg-base text-base-content">
+          <div class="min-h-screen bg-page text-base-content">
+            <span class="text-base bg-surface-alt border border-border text-muted">Semantic</span>
+            <span class="bg-neutral-500 text-white">Tailwind neutral scale</span>
             <span class="bg-blue-50 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300">Tinted</span>
             <span class="dark:bg-blue-500/20 dark:text-blue-300">Translucent</span>
             <span class="bg-blue-600 text-white dark:bg-blue-500 dark:text-white">Primary</span>
             <span class="bg-amber-200 text-amber-900 dark:bg-amber-400 dark:text-slate-950">High contrast</span>
-            <button type="button" class="hover:bg-slate-100 dark:hover:bg-slate-800">Paired</button>
+            <button type="button" class="hover:bg-slate-100 dark:hover:bg-slate-800 focus-visible:ring-blue-500/40">Paired</button>
             <button type="button" class="hover:bg-white/10">Translucent hover</button>
             <button type="button" class={\`hover:bg-slate-100 \${props.extra}\`}>Dynamic</button>
           </div>
@@ -84,8 +89,8 @@ describe('eslint UI safety and dark-mode contrast guardrails', () => {
         export const ExampleTable = () => {
           const [search] = createSignal('');
           return (
-            <div class="dark:bg-blue-500 dark:text-blue-300">
-              <button type="button" class="hover:bg-slate-100">{search()}</button>
+            <div class="dark:bg-blue-500 dark:text-blue-300 bg-base">
+              <button type="button" class="hover:bg-slate-100 focus-visible:ring-primary/40">{search()}</button>
             </div>
           );
         };
@@ -96,13 +101,17 @@ describe('eslint UI safety and dark-mode contrast guardrails', () => {
     expect(tableMessages).toContainEqual(expect.stringContaining('No bespoke search signal'));
     expect(tableMessages).toContainEqual(expect.stringContaining('opaque dark:bg-*-400/500'));
     expect(tableMessages).toContainEqual(expect.stringContaining('Light hover background'));
+    expect(tableMessages).toContainEqual(expect.stringContaining('Dead CSS class "bg-base"'));
+    expect(tableMessages).toContainEqual(
+      expect.stringContaining('Undefined DaisyUI class "focus-visible:ring-primary/40"'),
+    );
 
     const drawerErrors = await lintSnippet(
       'src/features/proxmox/ProxmoxCephClusterDrawer.tsx',
       `
         export const ProxmoxCephClusterDrawer = () => (
-          <div class="bg-base text-white">
-            <table><tbody><tr><td class="hover:bg-slate-100">Cell</td></tr></tbody></table>
+          <div class="bg-page text-white">
+            <table><tbody><tr><td class="hover:bg-slate-100 border-base-300">Cell</td></tr></tbody></table>
           </div>
         );
       `,
@@ -110,8 +119,96 @@ describe('eslint UI safety and dark-mode contrast guardrails', () => {
 
     const drawerMessages = drawerErrors.map((entry) => entry.message);
     expect(drawerMessages).toContainEqual(expect.stringContaining('No raw <table>'));
-    expect(drawerMessages).toContainEqual(expect.stringContaining('bg-base with text-white'));
+    expect(drawerMessages).toContainEqual(expect.stringContaining('bg-page with text-white'));
     expect(drawerMessages).toContainEqual(expect.stringContaining('Light hover background'));
+    expect(drawerMessages).toContainEqual(
+      expect.stringContaining('Undefined DaisyUI class "border-base-300"'),
+    );
+  });
+
+  it('blocks undefined DaisyUI utility and component classes across components, pages, features, and utils', async () => {
+    const componentErrors = await lintSnippet(
+      'src/components/Alerts/NewSmartCard.tsx',
+      `
+        export const NewSmartCard = (props: { extra: string }) => (
+          <section class={\`rounded-lg border border-base-300 bg-base-200/70 \${props.extra}\`}>
+            <p class="text-error dark:text-warning">Broken error/warning tones</p>
+            <input type="checkbox" class="toggle toggle-warning toggle-sm" />
+            <input type="number" class="input input-bordered input-sm" />
+            <button type="button" class="btn-primary focus-visible:ring-primary/40">Save</button>
+          </section>
+        );
+      `,
+    );
+
+    const componentMessages = componentErrors.map((entry) => entry.message);
+    expect(componentMessages).toContainEqual(
+      expect.stringContaining('Undefined DaisyUI class "border-base-300"'),
+    );
+    expect(componentMessages).toContainEqual(
+      expect.stringContaining('Undefined DaisyUI class "bg-base-200/70"'),
+    );
+    expect(componentMessages).toContainEqual(
+      expect.stringContaining('Undefined DaisyUI class "text-error"'),
+    );
+    expect(componentMessages).toContainEqual(
+      expect.stringContaining('Undefined DaisyUI class "dark:text-warning"'),
+    );
+    expect(componentMessages).toContainEqual(
+      expect.stringContaining('Undefined DaisyUI class "toggle-warning"'),
+    );
+    expect(componentMessages).toContainEqual(
+      expect.stringContaining('Undefined DaisyUI class "toggle-sm"'),
+    );
+    expect(componentMessages).toContainEqual(
+      expect.stringContaining('Undefined DaisyUI class "input-bordered"'),
+    );
+    expect(componentMessages).toContainEqual(
+      expect.stringContaining('Undefined DaisyUI class "input-sm"'),
+    );
+    expect(componentMessages).toContainEqual(
+      expect.stringContaining('Undefined DaisyUI class "btn-primary"'),
+    );
+    expect(componentMessages).toContainEqual(
+      expect.stringContaining('Undefined DaisyUI class "focus-visible:ring-primary/40"'),
+    );
+
+    const utilErrors = await lintSnippet(
+      'src/utils/newBadgePresentation.ts',
+      `export const badgeClass = 'badge-warning text-accent hover:border-primary';`,
+    );
+    const utilMessages = utilErrors.map((entry) => entry.message);
+    expect(utilMessages).toContainEqual(
+      expect.stringContaining('Undefined DaisyUI class "badge-warning"'),
+    );
+    expect(utilMessages).toContainEqual(
+      expect.stringContaining('Undefined DaisyUI class "text-accent"'),
+    );
+    expect(utilMessages).toContainEqual(
+      expect.stringContaining('Undefined DaisyUI class "hover:border-primary"'),
+    );
+
+    // Pre-existing dark-mode contrast files still enforce dead bg-base and DaisyUI checks.
+    const contrastTrackedErrors = await lintSnippet(
+      'src/components/Alerts/WebhookConfigForm.tsx',
+      `export const Form = () => <div class="bg-base border-base-300" />;`,
+    );
+    const contrastTrackedMessages = contrastTrackedErrors.map((entry) => entry.message);
+    expect(contrastTrackedMessages).toContainEqual(
+      expect.stringContaining('Dead CSS class "bg-base"'),
+    );
+    expect(contrastTrackedMessages).toContainEqual(
+      expect.stringContaining('Undefined DaisyUI class "border-base-300"'),
+    );
+
+    // Pre-existing DaisyUI files still enforce dead bg-base checks.
+    const daisyTrackedErrors = await lintSnippet(
+      'src/components/Alerts/ThresholdsTableSMARTDefaultsCard.tsx',
+      `export const Card = () => <div class="bg-base" />;`,
+    );
+    expect(daisyTrackedErrors.map((entry) => entry.message)).toContainEqual(
+      expect.stringContaining('Dead CSS class "bg-base"'),
+    );
   });
 
   it('keeps canonical utility owners exempt from helper-duplication rules while enforcing contrast rules', async () => {

@@ -95,13 +95,13 @@ const SHARED_CSS_SAFETY_RULES = [
     selector:
       'Literal[value=/(?=.*(?:^|\\s)min-h-screen(?:$|\\s))(?=.*(?:^|\\s)bg-(?:white|black|slate-\\d{2,3}|gray-\\d{2,3}|zinc-\\d{2,3}|neutral-\\d{2,3}|stone-\\d{2,3}|red-\\d{2,3}|orange-\\d{2,3}|amber-\\d{2,3}|yellow-\\d{2,3}|lime-\\d{2,3}|green-\\d{2,3}|emerald-\\d{2,3}|teal-\\d{2,3}|cyan-\\d{2,3}|sky-\\d{2,3}|blue-\\d{2,3}|indigo-\\d{2,3}|violet-\\d{2,3}|purple-\\d{2,3}|fuchsia-\\d{2,3}|pink-\\d{2,3}|rose-\\d{2,3})(?:$|\\s))/]',
     message:
-      'Full-screen wrappers (min-h-screen) must use semantic backgrounds (bg-base/bg-surface/bg-surface-alt) instead of hardcoded palette classes.',
+      'Full-screen wrappers (min-h-screen) must use semantic backgrounds (bg-page/bg-surface/bg-surface-alt) instead of hardcoded palette classes.',
   },
   {
     selector:
       'TemplateElement[value.raw=/(?=.*(?:^|\\s)min-h-screen(?:$|\\s))(?=.*(?:^|\\s)bg-(?:white|black|slate-\\d{2,3}|gray-\\d{2,3}|zinc-\\d{2,3}|neutral-\\d{2,3}|stone-\\d{2,3}|red-\\d{2,3}|orange-\\d{2,3}|amber-\\d{2,3}|yellow-\\d{2,3}|lime-\\d{2,3}|green-\\d{2,3}|emerald-\\d{2,3}|teal-\\d{2,3}|cyan-\\d{2,3}|sky-\\d{2,3}|blue-\\d{2,3}|indigo-\\d{2,3}|violet-\\d{2,3}|purple-\\d{2,3}|fuchsia-\\d{2,3}|pink-\\d{2,3}|rose-\\d{2,3})(?:$|\\s))/]',
     message:
-      'Full-screen wrappers (min-h-screen) must use semantic backgrounds (bg-base/bg-surface/bg-surface-alt) instead of hardcoded palette classes.',
+      'Full-screen wrappers (min-h-screen) must use semantic backgrounds (bg-page/bg-surface/bg-surface-alt) instead of hardcoded palette classes.',
   },
   // Catch orphaned CSS prefixes (e.g. "hover: " with no utility after it).
   // These produce no CSS output and are always a bug from bad find-replace.
@@ -130,15 +130,16 @@ const SHARED_CSS_SAFETY_RULES = [
   },
   // Prevent low-contrast combinations that caused prior regressions.
   {
-    selector: 'Literal[value=/(?=.*(?:^|\\s)bg-base(?:$|\\s))(?=.*(?:^|\\s)text-white(?:$|\\s))/]',
+    selector:
+      'Literal[value=/(?=.*(?:^|\\s)bg-(?:base|page)(?:$|\\s))(?=.*(?:^|\\s)text-white(?:$|\\s))/]',
     message:
-      'Avoid combining bg-base with text-white. Use semantic pairs like bg-surface + text-base-content or a dedicated accent background.',
+      'Avoid combining bg-page with text-white. Use semantic pairs like bg-surface + text-base-content or a dedicated accent background.',
   },
   {
     selector:
-      'TemplateElement[value.raw=/(?=.*(?:^|\\s)bg-base(?:$|\\s))(?=.*(?:^|\\s)text-white(?:$|\\s))/]',
+      'TemplateElement[value.raw=/(?=.*(?:^|\\s)bg-(?:base|page)(?:$|\\s))(?=.*(?:^|\\s)text-white(?:$|\\s))/]',
     message:
-      'Avoid combining bg-base with text-white. Use semantic pairs like bg-surface + text-base-content or a dedicated accent background.',
+      'Avoid combining bg-page with text-white. Use semantic pairs like bg-surface + text-base-content or a dedicated accent background.',
   },
 ];
 
@@ -201,6 +202,90 @@ const DARK_MODE_CONTRAST_PREEXISTING_COMPONENT_FILES = [
   'src/components/Alerts/WebhookConfigForm.tsx',
   'src/components/Settings/APITokenManager.tsx',
   'src/components/shared/statusBadgeModel.ts',
+];
+
+// Pulse uses Tailwind CSS v4 with its own semantic tokens (bg-page, bg-surface,
+// bg-surface-alt, border-border, border-border-subtle, text-base-content,
+// text-muted) and does not install DaisyUI. Tailwind v4 silently emits zero CSS
+// for unknown DaisyUI classes or the removed `bg-base` utility, breaking
+// borders, error/warning colors, toggles, inputs, and keyboard focus rings.
+const DEAD_BG_BASE_TOKEN = /^(?:[a-z0-9-]+:)*bg-base(?:\/[0-9]+)?$/;
+const UNDEFINED_DAISYUI_TOKEN =
+  /^(?:[a-z0-9-]+:)*(?:(?:bg|text|border|divide|ring|fill|stroke)-base-(?:100|200|300)|(?:bg|text|border|divide|ring|fill|stroke)-(?:warning|error|success|info|primary|secondary|accent|neutral)(?:-content)?|(?:input|select|textarea)-(?:bordered|ghost|primary|secondary|accent|info|success|warning|error|xs|sm|md|lg)|(?:toggle|checkbox)-(?:primary|secondary|accent|info|success|warning|error|xs|sm|md|lg)|btn-(?:primary|secondary|accent|info|success|warning|error|ghost|link|outline|active|disabled|xs|sm|md|lg|wide|block|circle|square)|badge-(?:neutral|primary|secondary|accent|ghost|info|success|warning|error|outline|xs|sm|md|lg)|alert-(?:info|success|warning|error)|loading-(?:spinner|dots|ring|ball|bars|infinity|xs|sm|md|lg))(?:\/[0-9]+)?$/;
+
+function createTokenGuardRule(tokenPattern, formatMessage) {
+  return {
+    meta: { type: 'problem', schema: [] },
+    create(context) {
+      function checkText(node, text, skipFirstToken = false, skipLastToken = false) {
+        if (!text || !text.trim()) return;
+        const tokens = text.split(/\s+/);
+        const start = skipFirstToken && !/^\s/.test(text) ? 1 : 0;
+        const end = skipLastToken && !/\s$/.test(text) ? tokens.length - 1 : tokens.length;
+        for (let index = start; index < end; index += 1) {
+          const token = tokens[index];
+          if (token && tokenPattern.test(token)) {
+            context.report({ node, message: formatMessage(token) });
+          }
+        }
+      }
+
+      return {
+        Literal(node) {
+          if (typeof node.value === 'string') {
+            checkText(node, node.value);
+          }
+        },
+        TemplateElement(node) {
+          const parent = node.parent;
+          const isFirst = parent?.type === 'TemplateLiteral' && parent.quasis[0] === node;
+          checkText(node, node.value.raw, !isFirst, !node.tail);
+        },
+      };
+    },
+  };
+}
+
+const pulseCssGuardPlugin = {
+  rules: {
+    'no-dead-bg-base': createTokenGuardRule(
+      DEAD_BG_BASE_TOKEN,
+      (token) =>
+        `Dead CSS class "${token}" generates no CSS in Tailwind v4. Use bg-page (for wells on a surface card), bg-surface, or bg-surface-alt instead.`,
+    ),
+    'no-undefined-daisyui-classes': createTokenGuardRule(
+      UNDEFINED_DAISYUI_TOKEN,
+      (token) =>
+        `Undefined DaisyUI class "${token}" generates no CSS in Pulse. Use Pulse semantic tokens (bg-page, bg-surface, bg-surface-alt, border-border, text-base-content, text-muted) or explicit Tailwind palette colors.`,
+    ),
+  },
+};
+
+// Pre-existing files containing undefined DaisyUI classes; remove each entry as
+// its visual fix lands (with browser verification) so the ratchet tightens to zero.
+const UNDEFINED_DAISYUI_PREEXISTING_FILES = [
+  'src/components/AI/FindingsPanel.tsx',
+  'src/components/Alerts/IncidentTimelinePanel.tsx',
+  'src/components/Alerts/ThresholdsTableSMARTDefaultsCard.tsx',
+  'src/components/Infrastructure/AvailabilityDrawerHistory.tsx',
+  'src/components/Infrastructure/AvailabilityProbeStatusCard.tsx',
+  'src/components/Settings/BrandingSettingsCard.tsx',
+  'src/components/Settings/ConnectionEditor/CredentialSlots/AvailabilityPushConfigSection.tsx',
+  'src/components/Settings/ConnectionEditor/CredentialSlots/AvailabilityTargetSlot.tsx',
+  'src/components/Settings/ProLicensePlanSection.tsx',
+  'src/components/Settings/ReportScheduleEditor.tsx',
+  'src/components/Settings/ReportingPanel.tsx',
+  'src/components/Settings/SelfHostedCommercialRecoverySection.tsx',
+  'src/components/Settings/UpdateHistorySection.tsx',
+  'src/components/shared/TableCardHeader.tsx',
+  'src/features/alerts/AlertResourceIncidentsPanel.tsx',
+  'src/features/alerts/AlertSnoozeAction.tsx',
+  'src/features/docker/DockerApplications.tsx',
+  'src/features/docker/DockerComposeDeployments.tsx',
+  'src/features/kubernetes/KubernetesConfigTable.tsx',
+  'src/features/platformPage/PlatformHostScope.tsx',
+  'src/features/proxmox/ProxmoxCoverageTable.tsx',
+  'src/features/standalone/AgentsMachinesTable.tsx',
 ];
 
 const FEATURE_UI_SAFETY_RULES = [
@@ -302,6 +387,37 @@ export default tseslint.config(
     ],
     rules: {
       'no-restricted-syntax': ['error', ...SHARED_CSS_SAFETY_RULES, ...DARK_MODE_CONTRAST_RULES],
+    },
+  },
+  // Block the dead `bg-base` class everywhere in production UI source.
+  // Implemented as a dedicated rule so later `no-restricted-syntax` blocks
+  // never replace or drop it.
+  {
+    files: [
+      'src/components/**/*.{ts,tsx}',
+      'src/pages/**/*.{ts,tsx}',
+      'src/features/**/*.{ts,tsx}',
+      'src/utils/**/*.{ts,tsx}',
+    ],
+    ignores: ['**/__tests__/**', '**/*.test.{ts,tsx}'],
+    plugins: { pulse: pulseCssGuardPlugin },
+    rules: {
+      'pulse/no-dead-bg-base': 'error',
+    },
+  },
+  // Block undefined DaisyUI classes across production UI source while tracking
+  // pre-existing files until their browser-verified visual fixes land.
+  {
+    files: [
+      'src/components/**/*.{ts,tsx}',
+      'src/pages/**/*.{ts,tsx}',
+      'src/features/**/*.{ts,tsx}',
+      'src/utils/**/*.{ts,tsx}',
+    ],
+    ignores: ['**/__tests__/**', '**/*.test.{ts,tsx}', ...UNDEFINED_DAISYUI_PREEXISTING_FILES],
+    plugins: { pulse: pulseCssGuardPlugin },
+    rules: {
+      'pulse/no-undefined-daisyui-classes': 'error',
     },
   },
   {
