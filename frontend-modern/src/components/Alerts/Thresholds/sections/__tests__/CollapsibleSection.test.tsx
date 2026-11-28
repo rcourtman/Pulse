@@ -445,7 +445,10 @@ describe('SectionActionButton', () => {
   it('renders with default variant classes', () => {
     render(() => <SectionActionButton label="Action" onClick={() => {}} />);
     const button = screen.getByRole('button');
-    expect(button.className).toContain('text-slate-600');
+    expect(button.className).toContain('text-muted');
+    expect(button.className).toContain('hover:bg-surface-hover');
+    expect(button.className).not.toContain('hover:bg-slate-100');
+    expect(button.className).toContain('min-h-11');
   });
 
   it('renders with primary variant classes', () => {

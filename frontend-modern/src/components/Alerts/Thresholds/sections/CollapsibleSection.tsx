@@ -218,7 +218,7 @@ export interface SectionActionButtonProps {
 }
 export const SectionActionButton: Component<SectionActionButtonProps> = (props) => {
   const variantClasses = {
-    default: 'text-slate-600 hover:text-base-content hover:bg-slate-100',
+    default: 'text-muted hover:text-base-content hover:bg-surface-hover',
     primary:
       'text-blue-600 hover:text-blue-700 hover:bg-blue-50 dark:text-blue-400 dark:hover:text-blue-300 dark:hover:bg-blue-900/25',
     danger:
@@ -233,10 +233,7 @@ export const SectionActionButton: Component<SectionActionButtonProps> = (props) 
       }}
       disabled={props.disabled}
       title={props.title}
-      class={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-sm font-medium
- transition-colors duration-150
- ${variantClasses[props.variant || 'default']}
- ${props.disabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}`}
+      class={`inline-flex min-h-11 items-center gap-1.5 rounded-md px-2.5 py-1.5 text-sm font-medium transition-colors duration-150 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0 ${variantClasses[props.variant || 'default']} ${props.disabled ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'}`}
     >
       <Show when={props.icon}>{props.icon}</Show>
       {props.label}

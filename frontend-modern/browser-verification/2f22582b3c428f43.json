@@ -1,0 +1,53 @@
+{
+  "version": 1,
+  "base_sha": "f1d9e7a2a94e4551998d23b19e5864ccf1553be1",
+  "verified_at": "2026-11-28T18:53:14Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Alerts/EmailProviderSelect.tsx",
+    "frontend-modern/src/components/Alerts/IncidentEventFilters.tsx",
+    "frontend-modern/src/components/Alerts/Thresholds/sections/CollapsibleSection.tsx",
+    "frontend-modern/src/components/Alerts/WebhookConfig.tsx",
+    "frontend-modern/src/components/Alerts/WebhookConfigForm.tsx",
+    "frontend-modern/src/components/Alerts/WebhookConfigList.tsx",
+    "frontend-modern/src/features/alerts/AlertDeadManDestinationSection.tsx",
+    "frontend-modern/src/features/alerts/AlertHistoryAdministrationCard.tsx",
+    "frontend-modern/src/features/alerts/AlertResourceIncidentsPanel.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Alerts/EmailProviderSelect.tsx": "9e81c2fce5db1d346a99ac23c1c98195975e6d6913fa530cffffe9e0d7b84c09",
+    "frontend-modern/src/components/Alerts/IncidentEventFilters.tsx": "a948c944de88eba2a994784ae624a0e80fb889220096703e0610752f17932855",
+    "frontend-modern/src/components/Alerts/Thresholds/sections/CollapsibleSection.tsx": "14fc5d885bc416b46c689f31a8bd50f9506c6743e2d75a99b611cec349f1c177",
+    "frontend-modern/src/components/Alerts/WebhookConfig.tsx": "c6250529e1da033ebb825ad783661206c5c3b9d91dcbee8dc412430adecf85ad",
+    "frontend-modern/src/components/Alerts/WebhookConfigForm.tsx": "f21015da35a7163523cf4fd4bde1d5256aa4600a7899af1286884b4edd5280c6",
+    "frontend-modern/src/components/Alerts/WebhookConfigList.tsx": "6a9876ed4dec2c8543785cfa4e8ef2a97be759b7a1cf989233bc4590a8cfbcde",
+    "frontend-modern/src/features/alerts/AlertDeadManDestinationSection.tsx": "1436bb0e5af3c8cf9304bfa31fe37d4ab44a2e1396460141be2eea0977546cc4",
+    "frontend-modern/src/features/alerts/AlertHistoryAdministrationCard.tsx": "881908a9681e1630f9ca93c57f969fda39c09d691527e97480efe8af9b2533f6",
+    "frontend-modern/src/features/alerts/AlertResourceIncidentsPanel.tsx": "bb1c61c0b247792fd1c13fcbbeb660a3cd9040525868f61047f1e73053291305"
+  },
+  "routes": [
+    "/alerts/destinations",
+    "/alerts/history"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 940
+    },
+    {
+      "width": 360,
+      "height": 820
+    }
+  ],
+  "states": [
+    "Paired production dist builds of base f1d9e7a2a9 and patched Alert Destinations & History served over loopback HTTP via pulse-worker-browser in desktop Chromium (1440x940 dark and light) and touch phone WebKit (360x820 dark, isMobile=true, hasTouch=true) with 0 console errors, 0 page errors, 0 unexpected HTTP>=400 responses, and 0px horizontal overflow across all 12 captures (all 12 PNGs inspected natively).",
+    "/alerts/destinations Webhook edit form Test button hover in desktop Chromium dark mode: background changes from light slate-100 rgb(241, 245, 249) with 1.00:1 contrast (blank white rectangle hiding light text) to dark surface-hover rgb(51, 65, 85) with 9.45:1 contrast; light mode improves from 16.30:1 to 17.06:1.",
+    "/alerts/destinations Email notifications and Webhook controls: Webhook Enabled toggle gains type=\"button\" and aria-pressed=\"true\", Service Type picker gains aria-expanded, Email Show/Hide advanced options and phone Show setup instructions disclosures gain aria-expanded, and clearing Rate limit leaves the input empty without overwriting saved 45 with 60 on blur.",
+    "/alerts/destinations and /alerts/history touch phone WebKit (360x820 dark): External watchdog Remove grows from 38px to 44px, Administrative Actions stacks cleanly with Clear All History growing from 34px to 44px, and the mobile Resource incidents drawer Refresh (26px -> 44px), Fired filter chip (21px -> 44px, aria-pressed=\"true\"), and Events (2) toggle (26px -> 44px, aria-expanded) all meet 44px touch targets with 0px overflow while desktop layout stays compact."
+  ],
+  "interactions": [
+    "Opened Ops Discord webhook editor on /alerts/destinations in desktop Chromium dark and light modes, hovered the form Test button, verified contrast ratio improved from 1.00:1 to 9.45:1 in dark mode and 16.30:1 to 17.06:1 in light mode, and checked explicit button/ARIA attributes.",
+    "Expanded Email advanced options on /alerts/destinations (aria-expanded false -> true), cleared Rate limit from 45 to empty string, and blurred to verify saved 45 was restored instead of snapping to 60.",
+    "Opened Resource incidents on /alerts/history in desktop Chromium dark mode and touch phone WebKit (360x820 dark), verified Fired filter chip aria-pressed=\"true\" and toggled Events (2) -> Hide events (aria-expanded false -> true)."
+  ]
+}
