@@ -212,12 +212,12 @@ const DARK_MODE_CONTRAST_PREEXISTING_COMPONENT_FILES = [
 const DEAD_BG_BASE_TOKEN = /^(?:[a-z0-9-]+:)*bg-base(?:\/[0-9]+)?$/;
 const UNDEFINED_DAISYUI_TOKEN =
   /^(?:[a-z0-9-]+:)*(?:(?:bg|text|border|divide|ring|fill|stroke)-base-(?:100|200|300)|(?:bg|text|border|divide|ring|fill|stroke)-(?:warning|error|success|info|primary|secondary|accent|neutral)(?:-content)?|(?:input|select|textarea)-(?:bordered|ghost|primary|secondary|accent|info|success|warning|error|xs|sm|md|lg)|(?:toggle|checkbox)-(?:primary|secondary|accent|info|success|warning|error|xs|sm|md|lg)|btn-(?:primary|secondary|accent|info|success|warning|error|ghost|link|outline|active|disabled|xs|sm|md|lg|wide|block|circle|square)|badge-(?:neutral|primary|secondary|accent|ghost|info|success|warning|error|outline|xs|sm|md|lg)|alert-(?:info|success|warning|error)|loading-(?:spinner|dots|ring|ball|bars|infinity|xs|sm|md|lg))(?:\/[0-9]+)?$/;
-// Tailwind CSS v4 removed legacy opacity modifiers (*-opacity-* -> /50 slash
-// syntax) and renamed overflow-ellipsis -> text-ellipsis and
-// decoration-slice/clone -> box-decoration-slice/clone. They silently emit zero
-// CSS in v4.
+// Tailwind CSS v4 removed legacy color opacity modifiers (*-opacity-* -> /50
+// slash syntax) and has no *-DEFAULT utilities. They silently emit zero CSS in
+// v4 (backdrop-opacity-* remains a valid backdrop-filter utility and stays
+// allowed).
 const DEAD_TAILWIND_V3_TOKEN =
-  /^(?:[a-z0-9-]+:)*(?:(?:bg|text|border|ring|divide|placeholder|backdrop)-opacity-[0-9]+|overflow-ellipsis|decoration-(?:slice|clone)|(?:shadow|drop-shadow|blur|rounded|ring)-DEFAULT)$/;
+  /^(?:[a-z0-9-]+:)*(?:(?:bg|text|border|ring|divide|placeholder)-opacity-[0-9]+|(?:shadow|drop-shadow|blur|rounded|ring)-DEFAULT)$/;
 // In Tailwind CSS v4, outline-none emits outline-style: none, which erases
 // keyboard focus outlines in Windows High Contrast / forced-colors mode.
 // Tailwind v4 provides outline-hidden for an accessible transparent outline.
@@ -271,7 +271,7 @@ const pulseCssGuardPlugin = {
     'no-dead-tailwind-v3-classes': createTokenGuardRule(
       DEAD_TAILWIND_V3_TOKEN,
       (token) =>
-        `Dead Tailwind v3 class "${token}" generates no CSS in Tailwind v4. Use slash opacity modifiers (e.g. ring-blue-400/50), text-ellipsis, or box-decoration-slice/clone instead.`,
+        `Dead Tailwind v3 class "${token}" generates no CSS in Tailwind v4. Use slash opacity modifiers (e.g. ring-blue-400/50) or explicit Tailwind v4 utilities instead.`,
     ),
     'no-outline-none': createTokenGuardRule(
       FORCED_COLORS_OUTLINE_NONE_TOKEN,

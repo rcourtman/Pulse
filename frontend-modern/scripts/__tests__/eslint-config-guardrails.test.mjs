@@ -257,7 +257,7 @@ describe('eslint UI safety and dark-mode contrast guardrails', () => {
       'src/features/alerts/NewThresholdBanner.tsx',
       `
         export const NewThresholdBanner = (props: { extra: string }) => (
-          <div class={\`ring-2 ring-blue-400 ring-opacity-50 bg-opacity-75 text-opacity-80 border-opacity-40 divide-opacity-50 placeholder-opacity-50 overflow-ellipsis decoration-clone \${props.extra}\`}>
+          <div class={\`ring-2 ring-blue-400 ring-opacity-50 bg-opacity-75 text-opacity-80 border-opacity-40 divide-opacity-50 placeholder-opacity-50 shadow-DEFAULT ring-DEFAULT \${props.extra}\`}>
             <button type="button" class="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
               Save
             </button>
@@ -287,10 +287,10 @@ describe('eslint UI safety and dark-mode contrast guardrails', () => {
       expect.stringContaining('Dead Tailwind v3 class "placeholder-opacity-50"'),
     );
     expect(messages).toContainEqual(
-      expect.stringContaining('Dead Tailwind v3 class "overflow-ellipsis"'),
+      expect.stringContaining('Dead Tailwind v3 class "shadow-DEFAULT"'),
     );
     expect(messages).toContainEqual(
-      expect.stringContaining('Dead Tailwind v3 class "decoration-clone"'),
+      expect.stringContaining('Dead Tailwind v3 class "ring-DEFAULT"'),
     );
     expect(messages).toContainEqual(
       expect.stringContaining('Tailwind v4 "focus-visible:outline-none"'),
@@ -301,7 +301,7 @@ describe('eslint UI safety and dark-mode contrast guardrails', () => {
       'src/features/alerts/AccessibleThresholdBanner.tsx',
       `
         export const AccessibleThresholdBanner = () => (
-          <div class="ring-2 ring-blue-400/50 bg-blue-500/20 text-ellipsis box-decoration-clone">
+          <div class="ring-2 ring-blue-400/50 bg-blue-500/20 backdrop-opacity-50">
             <button type="button" class="focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500">
               Save
             </button>
