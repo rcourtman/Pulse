@@ -78,7 +78,15 @@ interface WebhookConfigFormProps {
   saveError: Accessor<string | null>;
 }
 
+const WEBHOOK_LABEL_CLASS = labelClass();
+const WEBHOOK_INPUT_CLASS = controlClass('px-2 py-1.5');
+const WEBHOOK_PAIR_INPUT_CLASS = controlClass('w-full flex-1 px-2 py-1.5 text-xs font-mono');
+const WEBHOOK_SECONDARY_BUTTON_CLASS =
+  'min-h-11 rounded-sm border border-border px-3 py-1.5 text-xs hover:bg-surface-hover focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0';
+
 export function WebhookConfigForm(props: WebhookConfigFormProps) {
+  const isTestingForm = () => props.testing === (props.editingId() || 'temp-new-webhook');
+
   return (
     <fieldset
       class="min-w-0 space-y-4 border-0 p-0 text-sm"
@@ -94,8 +102,9 @@ export function WebhookConfigForm(props: WebhookConfigFormProps) {
           <span class="text-sm font-medium text-base-content">Service Type</span>
           <button
             type="button"
+            aria-expanded={props.showServiceDropdown()}
             onClick={() => props.setShowServiceDropdown((open) => !open)}
-            class="min-h-11 text-sm text-blue-600 hover:text-blue-700 sm:min-h-0 dark:text-blue-400"
+            class="min-h-11 rounded-xs text-sm text-blue-600 hover:text-blue-700 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0 dark:text-blue-400"
           >
             {getAlertWebhookServiceLabelFromTemplates(props.formData().service, props.templates())}{' '}
             →
@@ -135,7 +144,7 @@ export function WebhookConfigForm(props: WebhookConfigFormProps) {
 
       <div class="grid w-full grid-cols-1 gap-3 md:grid-cols-2">
         <div class={formField}>
-          <label for="alert-webhook-name" class={labelClass()}>
+          <label for="alert-webhook-name" class={WEBHOOK_LABEL_CLASS}>
             Name
           </label>
           <input
@@ -144,7 +153,7 @@ export function WebhookConfigForm(props: WebhookConfigFormProps) {
             value={props.formData().name}
             onInput={(e) => props.setFormData((prev) => ({ ...prev, name: e.currentTarget.value }))}
             placeholder={getAlertWebhookNamePlaceholder(props.currentTemplate()?.name)}
-            class={controlClass('px-2 py-1.5')}
+            class={WEBHOOK_INPUT_CLASS}
           />
         </div>
 
@@ -164,7 +173,7 @@ export function WebhookConfigForm(props: WebhookConfigFormProps) {
       </div>
 
       <div class={formField}>
-        <label for="alert-webhook-url" class={labelClass()}>
+        <label for="alert-webhook-url" class={WEBHOOK_LABEL_CLASS}>
           Webhook URL
         </label>
         <input
@@ -199,7 +208,7 @@ export function WebhookConfigForm(props: WebhookConfigFormProps) {
 
       <div class="space-y-2 border-t border-border pt-3">
         <div>
-          <div class={labelClass()}>Resource tag routing</div>
+          <div class={WEBHOOK_LABEL_CLASS}>Resource tag routing</div>
           <p class={formHelpText + ' mt-1'}>
             Leave empty to receive all alerts. Add tags to route only alerts from matching resources
             to this webhook.
@@ -222,7 +231,7 @@ export function WebhookConfigForm(props: WebhookConfigFormProps) {
                 tagFilterMode: event.currentTarget.value === 'any' ? 'any' : 'all',
               }))
             }
-            selectBaseClass={controlClass('px-2 py-1.5')}
+            selectBaseClass={WEBHOOK_INPUT_CLASS}
           >
             <option value="all">Match all tags</option>
             <option value="any">Match any tag</option>
@@ -252,7 +261,7 @@ export function WebhookConfigForm(props: WebhookConfigFormProps) {
               props.formData().service,
               props.templates(),
             )}
-            class={controlClass('px-2 py-1.5')}
+            class={WEBHOOK_INPUT_CLASS}
           />
           <Show
             when={getAlertWebhookMentionHelpFromTemplates(
@@ -320,7 +329,7 @@ export function WebhookConfigForm(props: WebhookConfigFormProps) {
                       }
                       placeholder={ALERT_WEBHOOK_CUSTOM_FIELD_KEY_PLACEHOLDER}
                       aria-label={`Custom field ${index + 1} key`}
-                      class={controlClass('w-full flex-1 px-2 py-1.5 text-xs font-mono')}
+                      class={WEBHOOK_PAIR_INPUT_CLASS}
                     />
                   </div>
                   <input
@@ -333,7 +342,7 @@ export function WebhookConfigForm(props: WebhookConfigFormProps) {
                       field().placeholder || ALERT_WEBHOOK_CUSTOM_FIELD_VALUE_PLACEHOLDER
                     }
                     aria-label={`Custom field ${index + 1} value`}
-                    class={controlClass('w-full flex-1 px-2 py-1.5 text-xs font-mono')}
+                    class={WEBHOOK_PAIR_INPUT_CLASS}
                   />
                   <Show when={!field().required}>
                     <button
@@ -374,7 +383,7 @@ export function WebhookConfigForm(props: WebhookConfigFormProps) {
                   onInput={(e) => props.updateHeaderInput(index, { key: e.currentTarget.value })}
                   placeholder={ALERT_WEBHOOK_HEADER_KEY_PLACEHOLDER}
                   aria-label={`Custom header ${index + 1} name`}
-                  class={controlClass('w-full flex-1 px-2 py-1.5 text-xs font-mono')}
+                  class={WEBHOOK_PAIR_INPUT_CLASS}
                 />
                 <input
                   type="text"
@@ -382,7 +391,7 @@ export function WebhookConfigForm(props: WebhookConfigFormProps) {
                   onInput={(e) => props.updateHeaderInput(index, { value: e.currentTarget.value })}
                   placeholder={ALERT_WEBHOOK_HEADER_VALUE_PLACEHOLDER}
                   aria-label={`Custom header ${index + 1} value`}
-                  class={controlClass('w-full flex-1 px-2 py-1.5 text-xs font-mono')}
+                  class={WEBHOOK_PAIR_INPUT_CLASS}
                 />
                 <button
                   type="button"
@@ -426,28 +435,24 @@ export function WebhookConfigForm(props: WebhookConfigFormProps) {
       </Show>
 
       <div class="flex justify-end gap-2 text-xs">
-        <button
-          onClick={props.cancelForm}
-          class="min-h-11 px-3 py-1.5 border border-border rounded-sm text-xs hover:bg-surface-hover sm:min-h-0"
-        >
+        <button type="button" onClick={props.cancelForm} class={WEBHOOK_SECONDARY_BUTTON_CLASS}>
           {ALERT_WEBHOOK_CANCEL_LABEL}
         </button>
         <Show when={props.formData().url && props.formData().name}>
           <button
+            type="button"
             onClick={props.testWebhookForm}
-            disabled={props.testing === (props.editingId() || 'temp-new-webhook')}
-            class="min-h-11 px-3 py-1.5 border border-border rounded-sm text-xs hover:bg-slate-100 sm:min-h-0"
+            disabled={isTestingForm()}
+            class={WEBHOOK_SECONDARY_BUTTON_CLASS}
           >
-            {getAlertWebhookTestLabel(
-              props.testing === (props.editingId() || 'temp-new-webhook'),
-              true,
-            )}
+            {getAlertWebhookTestLabel(isTestingForm(), true)}
           </button>
         </Show>
         <button
+          type="button"
           onClick={props.saveWebhook}
           disabled={props.saving() || !props.formData().name || !props.formData().url}
-          class="min-h-11 px-3 py-1.5 bg-blue-600 text-white text-xs rounded-sm hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed sm:min-h-0"
+          class="min-h-11 rounded-sm bg-blue-600 px-3 py-1.5 text-xs text-white hover:bg-blue-700 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-0"
         >
           {props.saving() ? 'Saving…' : getAlertWebhookSubmitLabel(Boolean(props.editingId()))}
         </button>

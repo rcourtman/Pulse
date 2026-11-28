@@ -55,6 +55,11 @@ interface EmailProviderSelectProps extends EmailProviderSelectStateProps {
   testing?: boolean;
 }
 
+const EMAIL_LABEL_CLASS = labelClass();
+const EMAIL_CONTROL_CLASS = controlClass('px-2 py-1.5');
+const EMAIL_INSTRUCTION_BOX_CLASS =
+  'mt-2 rounded-sm border border-blue-200 bg-blue-50 px-3 py-2 text-xs leading-relaxed text-blue-900 dark:border-blue-700 dark:bg-blue-900/25 dark:text-blue-200';
+
 export function EmailProviderSelect(props: EmailProviderSelectProps) {
   const state = useEmailProviderSelectState(props);
   const fieldIdPrefix = `alert-email-${createUniqueId()}`;
@@ -72,8 +77,6 @@ export function EmailProviderSelect(props: EmailProviderSelectProps) {
     brandName: `${fieldIdPrefix}-brand-name`,
     footerNote: `${fieldIdPrefix}-footer-note`,
   };
-  const instructionBoxClass =
-    'mt-2 rounded-sm border border-blue-200 bg-blue-50 px-3 py-2 text-xs leading-relaxed text-blue-900 dark:border-blue-700 dark:bg-blue-900/25 dark:text-blue-200';
 
   return (
     <div class="space-y-4 text-sm overflow-hidden">
@@ -84,7 +87,7 @@ export function EmailProviderSelect(props: EmailProviderSelectProps) {
             label={ALERT_EMAIL_PROVIDER_LABEL}
             value={props.config.provider}
             onChange={(e) => state.handleProviderChange(e.currentTarget.value)}
-            selectBaseClass={controlClass('px-2 py-1.5')}
+            selectBaseClass={EMAIL_CONTROL_CLASS}
             selectClass="sm:w-auto sm:min-w-[180px]"
           >
             <option value="">{ALERT_EMAIL_MANUAL_CONFIGURATION_LABEL}</option>
@@ -113,23 +116,24 @@ export function EmailProviderSelect(props: EmailProviderSelectProps) {
         <div class="sm:hidden w-full">
           <button
             type="button"
+            aria-expanded={state.showInstructions()}
             onClick={state.toggleShowInstructions}
-            class="min-h-11 text-xs font-medium text-blue-600 hover:underline sm:min-h-0 dark:text-blue-300"
+            class="min-h-11 rounded-xs text-xs font-medium text-blue-600 hover:underline focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0 dark:text-blue-300"
           >
             {getAlertEmailSetupInstructionsToggleLabel(state.showInstructions())}
           </button>
           <Show when={state.showInstructions()}>
-            <div class={instructionBoxClass}>{state.currentProvider()!.instructions}</div>
+            <div class={EMAIL_INSTRUCTION_BOX_CLASS}>{state.currentProvider()!.instructions}</div>
           </Show>
         </div>
         <div class="hidden w-full sm:block">
-          <div class={instructionBoxClass}>{state.currentProvider()!.instructions}</div>
+          <div class={EMAIL_INSTRUCTION_BOX_CLASS}>{state.currentProvider()!.instructions}</div>
         </div>
       </Show>
 
       <div class="grid w-full gap-3 sm:grid-cols-2">
         <div class={formField}>
-          <label for={fieldIds.smtpServer} class={labelClass()}>
+          <label for={fieldIds.smtpServer} class={EMAIL_LABEL_CLASS}>
             {ALERT_EMAIL_SMTP_SERVER_LABEL}
           </label>
           <input
@@ -138,12 +142,12 @@ export function EmailProviderSelect(props: EmailProviderSelectProps) {
             value={props.config.server}
             onInput={(e) => props.onChange({ ...props.config, server: e.currentTarget.value })}
             placeholder={ALERT_EMAIL_SMTP_SERVER_PLACEHOLDER}
-            class={controlClass('px-2 py-1.5')}
+            class={EMAIL_CONTROL_CLASS}
           />
         </div>
 
         <div class={formField}>
-          <label for={fieldIds.smtpPort} class={labelClass()}>
+          <label for={fieldIds.smtpPort} class={EMAIL_LABEL_CLASS}>
             {ALERT_EMAIL_SMTP_PORT_LABEL}
           </label>
           <input
@@ -166,12 +170,12 @@ export function EmailProviderSelect(props: EmailProviderSelectProps) {
               }
             }}
             placeholder={ALERT_EMAIL_SMTP_PORT_PLACEHOLDER}
-            class={controlClass('px-2 py-1.5')}
+            class={EMAIL_CONTROL_CLASS}
           />
         </div>
 
         <div class={`${formField} sm:col-span-2`}>
-          <label for={fieldIds.fromAddress} class={labelClass()}>
+          <label for={fieldIds.fromAddress} class={EMAIL_LABEL_CLASS}>
             {ALERT_EMAIL_FROM_ADDRESS_LABEL}
           </label>
           <input
@@ -180,12 +184,12 @@ export function EmailProviderSelect(props: EmailProviderSelectProps) {
             value={props.config.from}
             onInput={(e) => props.onChange({ ...props.config, from: e.currentTarget.value })}
             placeholder={ALERT_EMAIL_FROM_ADDRESS_PLACEHOLDER}
-            class={controlClass('px-2 py-1.5')}
+            class={EMAIL_CONTROL_CLASS}
           />
         </div>
 
         <div class={formField}>
-          <label for={fieldIds.username} class={labelClass()}>
+          <label for={fieldIds.username} class={EMAIL_LABEL_CLASS}>
             {ALERT_EMAIL_USERNAME_LABEL}
           </label>
           <input
@@ -194,13 +198,13 @@ export function EmailProviderSelect(props: EmailProviderSelectProps) {
             value={props.config.username}
             onInput={(e) => props.onChange({ ...props.config, username: e.currentTarget.value })}
             placeholder={getAlertEmailUsernamePlaceholder(props.config.provider)}
-            class={controlClass('px-2 py-1.5')}
+            class={EMAIL_CONTROL_CLASS}
             autocomplete="off"
           />
         </div>
 
         <div class={formField}>
-          <label for={fieldIds.password} class={labelClass()}>
+          <label for={fieldIds.password} class={EMAIL_LABEL_CLASS}>
             {ALERT_EMAIL_PASSWORD_LABEL}
           </label>
           <input
@@ -209,7 +213,7 @@ export function EmailProviderSelect(props: EmailProviderSelectProps) {
             value={props.config.password}
             onInput={(e) => props.onChange({ ...props.config, password: e.currentTarget.value })}
             placeholder={ALERT_EMAIL_PASSWORD_PLACEHOLDER}
-            class={controlClass('px-2 py-1.5')}
+            class={EMAIL_CONTROL_CLASS}
             autocomplete="new-password"
           />
         </div>
@@ -245,7 +249,7 @@ export function EmailProviderSelect(props: EmailProviderSelectProps) {
 
       <div class="space-y-2 border-t border-border pt-3">
         <div>
-          <div class={labelClass()}>Resource tag routing</div>
+          <div class={EMAIL_LABEL_CLASS}>Resource tag routing</div>
           <p class={formHelpText + ' mt-1'}>
             Leave empty to receive all alerts. Add tags to deliver only alerts from matching
             resources.
@@ -268,7 +272,7 @@ export function EmailProviderSelect(props: EmailProviderSelectProps) {
                 tagFilterMode: event.currentTarget.value === 'any' ? 'any' : 'all',
               })
             }
-            selectBaseClass={controlClass('px-2 py-1.5')}
+            selectBaseClass={EMAIL_CONTROL_CLASS}
           >
             <option value="all">Match all tags</option>
             <option value="any">Match any tag</option>
@@ -279,8 +283,9 @@ export function EmailProviderSelect(props: EmailProviderSelectProps) {
       <div class="border-t border-border pt-3">
         <button
           type="button"
+          aria-expanded={state.showAdvanced()}
           onClick={state.toggleShowAdvanced}
-          class="min-h-11 text-xs font-semibold uppercase tracking-wide transition-colors hover:text-muted sm:min-h-0"
+          class="min-h-11 rounded-xs text-xs font-semibold uppercase tracking-wide transition-colors hover:text-muted focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0"
         >
           {getAlertEmailAdvancedToggleLabel(state.showAdvanced())}
         </button>
@@ -322,9 +327,15 @@ export function EmailProviderSelect(props: EmailProviderSelectProps) {
                   type="number"
                   min="1"
                   value={props.config.rateLimit || 60}
-                  onInput={(e) =>
-                    props.onChange({ ...props.config, rateLimit: parseInt(e.currentTarget.value) })
-                  }
+                  onInput={(e) => {
+                    const n = parseInt(e.currentTarget.value, 10);
+                    if (n >= 1) props.onChange({ ...props.config, rateLimit: n });
+                  }}
+                  onBlur={(e) => {
+                    if (!(parseInt(e.currentTarget.value, 10) >= 1)) {
+                      e.currentTarget.value = String(props.config.rateLimit || 60);
+                    }
+                  }}
                   class={`${controlClass('px-2 py-1 text-sm')} w-20`}
                 />
                 <span class={formHelpText}>{ALERT_EMAIL_RATE_LIMIT_SUFFIX}</span>
@@ -335,12 +346,12 @@ export function EmailProviderSelect(props: EmailProviderSelectProps) {
 
             <div class="space-y-3 border-t border-border pt-3">
               <div>
-                <div class={labelClass()}>{ALERT_EMAIL_BRANDING_HEADING}</div>
+                <div class={EMAIL_LABEL_CLASS}>{ALERT_EMAIL_BRANDING_HEADING}</div>
                 <p class={formHelpText + ' mt-1'}>{ALERT_EMAIL_BRANDING_HELP}</p>
               </div>
               <div class="grid w-full gap-3 sm:grid-cols-2">
                 <div class={formField}>
-                  <label for={fieldIds.subjectPrefix} class={labelClass()}>
+                  <label for={fieldIds.subjectPrefix} class={EMAIL_LABEL_CLASS}>
                     {ALERT_EMAIL_SUBJECT_PREFIX_LABEL}
                   </label>
                   <input
@@ -352,11 +363,11 @@ export function EmailProviderSelect(props: EmailProviderSelectProps) {
                       props.onChange({ ...props.config, subjectPrefix: e.currentTarget.value })
                     }
                     placeholder={ALERT_EMAIL_SUBJECT_PREFIX_PLACEHOLDER}
-                    class={controlClass('px-2 py-1.5')}
+                    class={EMAIL_CONTROL_CLASS}
                   />
                 </div>
                 <div class={formField}>
-                  <label for={fieldIds.brandName} class={labelClass()}>
+                  <label for={fieldIds.brandName} class={EMAIL_LABEL_CLASS}>
                     {ALERT_EMAIL_BRAND_NAME_LABEL}
                   </label>
                   <input
@@ -368,11 +379,11 @@ export function EmailProviderSelect(props: EmailProviderSelectProps) {
                       props.onChange({ ...props.config, brandName: e.currentTarget.value })
                     }
                     placeholder={ALERT_EMAIL_BRAND_NAME_PLACEHOLDER}
-                    class={controlClass('px-2 py-1.5')}
+                    class={EMAIL_CONTROL_CLASS}
                   />
                 </div>
                 <div class={`${formField} sm:col-span-2`}>
-                  <label for={fieldIds.footerNote} class={labelClass()}>
+                  <label for={fieldIds.footerNote} class={EMAIL_LABEL_CLASS}>
                     {ALERT_EMAIL_FOOTER_NOTE_LABEL}
                   </label>
                   <input
@@ -384,7 +395,7 @@ export function EmailProviderSelect(props: EmailProviderSelectProps) {
                       props.onChange({ ...props.config, footerNote: e.currentTarget.value })
                     }
                     placeholder={ALERT_EMAIL_FOOTER_NOTE_PLACEHOLDER}
-                    class={controlClass('px-2 py-1.5')}
+                    class={EMAIL_CONTROL_CLASS}
                   />
                 </div>
               </div>

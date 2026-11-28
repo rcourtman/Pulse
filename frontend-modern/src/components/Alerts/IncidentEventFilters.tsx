@@ -45,7 +45,7 @@ export function IncidentEventFilters(props: IncidentEventFiltersProps) {
         {(action) => (
           <button
             type="button"
-            class={getAlertIncidentEventFilterActionButtonClass()}
+            class={`${getAlertIncidentEventFilterActionButtonClass()} min-h-11 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0`}
             onClick={() =>
               props.setFilters(action.id === 'all' ? new Set(INCIDENT_EVENT_TYPES) : new Set())
             }
@@ -60,7 +60,8 @@ export function IncidentEventFilters(props: IncidentEventFiltersProps) {
           return (
             <button
               type="button"
-              class={getAlertIncidentEventFilterChipClass(selected(), props.variant)}
+              aria-pressed={selected()}
+              class={`${getAlertIncidentEventFilterChipClass(selected(), props.variant)} min-h-11 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0`}
               onClick={() => toggleFilter(type)}
             >
               {getAlertTimelineEventTypeLabel(type)}
