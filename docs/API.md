@@ -1171,14 +1171,25 @@ field is preserved on update; an empty `tagFilter` clears routing and restores
 delivery for all resources.
 
 - `GET /api/notifications/health` (admin, `settings:read`; `settings:write` also accepted)
-  - Queue health is `degraded` whenever any retained `failed` or `dlq`
-    delivery exists, and `unavailable` when queue state cannot be read.
-    Recoverable failed attempts that returned to `pending` for retry do not
-    degrade health.
-  - `queue.attention_required` is the retained terminal-failure count.
-    `reason_codes` identifies failed and/or dead-letter state without exposing
-    notification content. Counts are retention-bounded: sent, failed, and
-    cancelled rows are retained for 7 days; dead-letter rows for 30 days.
+  - Queue health is `healthy` when no terminal failure or unsettled obligation
+    exists, `degraded` whenever any retained `failed` or `dlq` delivery exists,
+    and `unavailable` when queue state, saved notification configuration
+    (`notification_configuration_unavailable`), storage bootstrap
+    (`notification_storage_bootstrap_unavailable`), unsettled storage writes
+    (`notification_storage_unsettled`), or alert occurrence state
+    (`occurrence_lifecycle_unavailable`) cannot be verified. Recoverable failed
+    attempts that returned to `pending` for retry do not degrade health.
+  - `queue.attention_required` counts retained `failed`, `dlq`,
+    `settlement_pending`, and `occurrence_pending` obligations. `reason_codes`
+    identifies those states without exposing notification content. Counts are
+    retention-bounded (`completed_retention_days`: 7 for sent, failed, and
+    cancelled rows; `dead_letter_retention_days`: 30 for dead-letter rows).
+  - Includes `failure_classes_7d`, `failure_classes_available`, and
+    `failure_class_window_days` (7 days) covering `authentication`,
+    `rate_limited`, `connectivity`, `tls`, `configuration`, `rejected`,
+    `server_error`, and `unknown`. When saved notification configuration is
+    unavailable, `email`, `webhooks`, and `apprise` report
+    `{"status": "unavailable"}` instead of appearing empty or disabled.
 
 ### Audit Webhooks (Pro)
 - `GET /api/admin/webhooks/audit` (admin, `settings:read`)
