@@ -91,6 +91,18 @@ jobs:
       - name: Check documentation safety workflow contract
         run: python3 scripts/tests/test_public_docs_workflow.py
 
+      - name: Check unreleased feature guide boundaries
+        working-directory: frontend-modern
+        run: node scripts/feature-release-audit.mjs
+
+      - name: Check external Pulse-branded domains
+        working-directory: frontend-modern
+        run: node scripts/external-domain-audit.mjs
+
+      - name: Check planning document status headers
+        working-directory: frontend-modern
+        run: node scripts/planning-doc-status-audit.mjs
+
       # Build and Test skips smoke for docs-only changes. Discover and run
       # all four isolated docs shards concurrently inside this runner without
       # dependency setup; measured whole-suite scheduling retains sorted,
@@ -129,6 +141,11 @@ jobs:
         if: steps.help.outputs.required != 'false'
         working-directory: frontend-modern
         run: npm ci --no-audit --no-fund
+
+      - name: Audit shipped in-app Help links
+        if: steps.help.outputs.required != 'false'
+        working-directory: frontend-modern
+        run: npm run lint:shipped-docs-links
 
       - name: Check in-app Help content and links
         if: steps.help.outputs.required != 'false'
