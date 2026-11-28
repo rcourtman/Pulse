@@ -111,7 +111,17 @@ function analyzeFile(absPath) {
   for (const pattern of classLiteralPatterns) {
     for (const match of content.matchAll(pattern)) {
       const classString = match[1] ?? '';
-      const hasSemanticBackground = /\bbg-(?:base|surface|surface-alt|surface-hover)\b/.test(classString);
+      if (!isTestFile && /(?:^|\s)(?:[a-z0-9-]+:)*bg-base(?:\/[0-9]+)?(?:\s|$)/.test(classString)) {
+        addFinding({
+          file,
+          index: match.index ?? 0,
+          rule: 'theme-shell/dead-bg-base',
+          message:
+            'min-h-screen wrappers must not use the dead bg-base class (it generates no CSS in Tailwind v4). Use bg-page, bg-surface, or bg-surface-alt.',
+        });
+      }
+
+      const hasSemanticBackground = /\bbg-(?:page|surface|surface-alt|surface-hover)\b/.test(classString);
       const hasHardcodedBackground = /\bbg-(?:white|black|slate-\d{2,3}|gray-\d{2,3}|zinc-\d{2,3}|neutral-\d{2,3}|stone-\d{2,3}|red-\d{2,3}|orange-\d{2,3}|amber-\d{2,3}|yellow-\d{2,3}|lime-\d{2,3}|green-\d{2,3}|emerald-\d{2,3}|teal-\d{2,3}|cyan-\d{2,3}|sky-\d{2,3}|blue-\d{2,3}|indigo-\d{2,3}|violet-\d{2,3}|purple-\d{2,3}|fuchsia-\d{2,3}|pink-\d{2,3}|rose-\d{2,3})\b/.test(classString);
 
       if (!hasSemanticBackground && hasHardcodedBackground) {
@@ -119,7 +129,7 @@ function analyzeFile(absPath) {
           file,
           index: match.index ?? 0,
           rule: 'theme-shell/semantic-background',
-          message: 'min-h-screen wrappers must use semantic backgrounds (bg-base/bg-surface/bg-surface-alt).',
+          message: 'min-h-screen wrappers must use semantic backgrounds (bg-page/bg-surface/bg-surface-alt).',
         });
       }
     }
