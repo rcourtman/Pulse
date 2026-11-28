@@ -1977,4 +1977,198 @@ describe('useAppRuntimeState', () => {
       window.localStorage.removeItem('pulse_remembered_login_username');
     }
   });
+
+  it('surfaces a stalled-updates warning when /api/health reports websocketStateStalled while connected and recovers when cleared', async () => {
+    vi.useFakeTimers();
+    try {
+      let stalled = false;
+      websocketState = makeWebSocketState({ lastUpdate: 1_700_000_000_000 });
+      websocketConnected = true;
+      websocketInitialDataReceived = true;
+      websocketResourceSnapshotReceived = true;
+      apiFetchMock.mockImplementation(async (url: string) => {
+        if (url === '/api/state/summary') {
+          return new Response(
+            JSON.stringify({ activeAlerts: 0, nodes: 0, vms: 0, containers: 0, dockerHosts: [] }),
+            { status: 200 },
+          );
+        }
+        if (url === '/api/security/status') {
+          return new Response(JSON.stringify({ hasAuthentication: true }), { status: 200 });
+        }
+        if (url === '/api/health') {
+          return new Response(
+            JSON.stringify(
+              stalled ? { status: 'healthy', websocketStateStalled: true } : { status: 'healthy' },
+            ),
+            { status: 200 },
+          );
+        }
+        throw new Error(`Unhandled apiFetch URL: ${url}`);
+      });
+
+      const { hookState, dispose } = mountHook();
+      await flushAsync();
+      await flushAsync();
+
+      expect(hookState.connectionStatus()).toMatchObject({
+        kind: 'connected',
+        label: 'Connected',
+        tone: 'healthy',
+      });
+
+      stalled = true;
+      await vi.advanceTimersByTimeAsync(30_000);
+      await flushAsync();
+
+      expect(hookState.connectionStatus()).toEqual({
+        kind: 'state-stalled',
+        label: 'Updates stalled',
+        detail: 'Backend is reachable, but live dashboard state updates are stalled.',
+        tone: 'warning',
+      });
+
+      stalled = false;
+      await vi.advanceTimersByTimeAsync(30_000);
+      await flushAsync();
+
+      expect(hookState.connectionStatus()).toMatchObject({
+        kind: 'connected',
+        label: 'Connected',
+        tone: 'healthy',
+      });
+
+      dispose();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it.each([
+    { connected: true, snapshotReceived: false, reconnecting: false, label: 'waiting for data' },
+    { connected: false, snapshotReceived: false, reconnecting: true, label: 'reconnecting' },
+    {
+      connected: false,
+      snapshotReceived: false,
+      reconnecting: false,
+      label: 'disconnected socket',
+    },
+  ])(
+    'prefers the stalled-updates warning over $label when /api/health reports websocketStateStalled',
+    async ({ connected, snapshotReceived, reconnecting }) => {
+      websocketState = makeWebSocketState();
+      websocketConnected = connected;
+      websocketReconnecting = reconnecting;
+      websocketInitialDataReceived = snapshotReceived;
+      websocketResourceSnapshotReceived = snapshotReceived;
+      apiFetchMock.mockImplementation(async (url: string) => {
+        if (url === '/api/state/summary') {
+          return new Response(
+            JSON.stringify({ activeAlerts: 0, nodes: 0, vms: 0, containers: 0, dockerHosts: [] }),
+            { status: 200 },
+          );
+        }
+        if (url === '/api/security/status') {
+          return new Response(JSON.stringify({ hasAuthentication: true }), { status: 200 });
+        }
+        if (url === '/api/health') {
+          return new Response(JSON.stringify({ status: 'healthy', websocketStateStalled: true }), {
+            status: 200,
+          });
+        }
+        throw new Error(`Unhandled apiFetch URL: ${url}`);
+      });
+
+      const { hookState, dispose } = mountHook();
+      await waitFor(() => {
+        expect(hookState.connectionStatus()).toMatchObject({
+          kind: 'state-stalled',
+          label: 'Updates stalled',
+          tone: 'warning',
+        });
+      });
+      dispose();
+    },
+  );
+
+  it('keeps offline states ahead of stalled when /api/health is unavailable and ignores non-JSON bodies', async () => {
+    websocketState = makeWebSocketState();
+    websocketConnected = false;
+    websocketReconnecting = true;
+    apiFetchMock.mockImplementation(async (url: string) => {
+      if (url === '/api/state/summary') {
+        return new Response(
+          JSON.stringify({ activeAlerts: 0, nodes: 0, vms: 0, containers: 0, dockerHosts: [] }),
+          { status: 200 },
+        );
+      }
+      if (url === '/api/security/status') {
+        return new Response(JSON.stringify({ hasAuthentication: true }), { status: 200 });
+      }
+      if (url === '/api/health') {
+        return new Response(JSON.stringify({ status: 'unhealthy', websocketStateStalled: true }), {
+          status: 503,
+        });
+      }
+      throw new Error(`Unhandled apiFetch URL: ${url}`);
+    });
+
+    const { hookState, dispose } = mountHook();
+    await waitFor(() => {
+      expect(hookState.backendHealthy()).toBe(false);
+      expect(hookState.connectionStatus()).toMatchObject({
+        kind: 'reconnecting',
+        tone: 'offline',
+      });
+    });
+    dispose();
+  });
+
+  it('ignores a late stalled /api/health response that resolves after sign-out', async () => {
+    let resolveHealth!: (response: Response) => void;
+    websocketState = makeWebSocketState({ lastUpdate: 1_700_000_000_000 });
+    websocketConnected = true;
+    websocketInitialDataReceived = true;
+    websocketResourceSnapshotReceived = true;
+    apiFetchMock.mockImplementation(async (url: string) => {
+      if (url === '/api/state/summary') {
+        return new Response(
+          JSON.stringify({ activeAlerts: 0, nodes: 0, vms: 0, containers: 0, dockerHosts: [] }),
+          { status: 200 },
+        );
+      }
+      if (url === '/api/security/status') {
+        return new Response(JSON.stringify({ hasAuthentication: true }), { status: 200 });
+      }
+      if (url === '/api/logout') {
+        return new Response(JSON.stringify({ success: true }), { status: 200 });
+      }
+      if (url === '/api/health') {
+        return new Promise<Response>((resolve) => {
+          resolveHealth = resolve;
+        });
+      }
+      throw new Error(`Unhandled apiFetch URL: ${url}`);
+    });
+
+    const { hookState, dispose } = mountHook();
+    await waitFor(() => expect(resolveHealth).toBeTypeOf('function'));
+
+    await hookState.handleLogout();
+    resolveHealth(
+      new Response(JSON.stringify({ status: 'healthy', websocketStateStalled: true }), {
+        status: 200,
+      }),
+    );
+    await flushAsync();
+
+    expect(hookState.needsAuth()).toBe(true);
+    expect(hookState.backendHealthy()).toBe(false);
+    expect(hookState.connectionStatus()).toMatchObject({
+      kind: 'disconnected',
+      tone: 'offline',
+    });
+
+    dispose();
+  });
 });

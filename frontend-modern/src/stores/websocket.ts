@@ -270,6 +270,36 @@ const shouldShowAutoRegisterNotification = (
   return true;
 };
 
+export const createEmptyWebSocketState = (version = '2.0.0'): State => ({
+  // Canonical v6 state comes from unified resources.
+  connectedInfrastructure: [],
+  metrics: [],
+  performance: {
+    apiCallDuration: {},
+    lastPollDuration: 0,
+    pollingStartTime: '',
+    totalApiCalls: 0,
+    failedApiCalls: 0,
+    cacheHits: 0,
+    cacheMisses: 0,
+  },
+  connectionHealth: {},
+  stats: {
+    startTime: new Date().toISOString(),
+    uptime: 0,
+    pollingCycles: 0,
+    webSocketClients: 0,
+    version,
+  },
+  activeAlerts: [],
+  recentlyResolved: [],
+  lastUpdate: 0,
+  pveTagColors: {},
+  pveTagStyles: {},
+  // Unified resources for cross-platform monitoring
+  resources: [],
+});
+
 // Type-safe WebSocket store
 export function createWebSocketStore(url: string) {
   let wsUrl = url;
@@ -279,35 +309,7 @@ export function createWebSocketStore(url: string) {
   // Display admission survives transport reconnects, but not an organisation
   // change. Alerts/status alone cannot establish an empty resource estate.
   const [resourceSnapshotReceived, setResourceSnapshotReceived] = createSignal(false);
-  const createInitialState = (): State => ({
-    // Canonical v6 state comes from unified resources.
-    connectedInfrastructure: [],
-    metrics: [],
-    performance: {
-      apiCallDuration: {},
-      lastPollDuration: 0,
-      pollingStartTime: '',
-      totalApiCalls: 0,
-      failedApiCalls: 0,
-      cacheHits: 0,
-      cacheMisses: 0,
-    },
-    connectionHealth: {},
-    stats: {
-      startTime: new Date().toISOString(),
-      uptime: 0,
-      pollingCycles: 0,
-      webSocketClients: 0,
-      version: '2.0.0',
-    },
-    activeAlerts: [],
-    recentlyResolved: [],
-    lastUpdate: 0,
-    pveTagColors: {},
-    pveTagStyles: {},
-    // Unified resources for cross-platform monitoring
-    resources: [],
-  });
+  const createInitialState = (): State => createEmptyWebSocketState();
   const [state, setState] = createStore<State>(createInitialState());
   const [activeAlerts, setActiveAlerts] = createStore<Record<string, Alert>>({});
   const [activeAlertsHydrationStatus, setActiveAlertsHydrationStatus] =
@@ -518,52 +520,58 @@ export function createWebSocketStore(url: string) {
   const actionReadinessExpandedFromRef = new WeakMap<object, string>();
   const policyExpandedFromRef = new WeakMap<object, string>();
 
+  const expandCatalogRef = <T extends object>(
+    ref: string | undefined,
+    current: T | undefined,
+    cache: WeakMap<object, string>,
+    catalog: Record<string, T>,
+    assign: (value: T) => void,
+  ): void => {
+    if (!ref || (current && cache.get(current) === ref)) return;
+    const entry = catalog[ref];
+    if (!entry) return;
+    // Per-row clone: reconcile mutates adopted objects in place, so rows
+    // must not share one materialized catalog entry.
+    const expanded = structuredClone(entry);
+    cache.set(expanded, ref);
+    assign(expanded);
+  };
+
   const hydrateSlimResource = (resource: Resource): void => {
     if (!resource || typeof resource !== 'object') return;
-    const ref = resource.capabilitiesRef;
-    if (ref) {
-      const current = resource.capabilities as unknown as object | undefined;
-      if (!current || capabilitiesExpandedFromRef.get(current) !== ref) {
-        const entry = capabilityCatalog[ref];
-        if (entry) {
-          // Per-row clone: reconcile mutates adopted objects in place, so rows
-          // must not share one materialized capabilities array.
-          const expanded = structuredClone(entry);
-          capabilitiesExpandedFromRef.set(expanded as unknown as object, ref);
-          resource.capabilities = expanded;
-        }
-      }
-    }
+    expandCatalogRef(
+      resource.capabilitiesRef,
+      resource.capabilities as unknown as object | undefined,
+      capabilitiesExpandedFromRef,
+      capabilityCatalog as unknown as Record<string, object>,
+      (expanded) => {
+        resource.capabilities = expanded as unknown as ResourceCapability[];
+      },
+    );
     // The server sends refusals only as refs, so a row without one refuses
     // nothing, and a patch that removed the ref must take the old list with it.
-    const actionReadinessRef = resource.actionReadinessRef;
-    if (actionReadinessRef) {
-      const current = resource.actionReadiness as unknown as object | undefined;
-      if (!current || actionReadinessExpandedFromRef.get(current) !== actionReadinessRef) {
-        const entry = actionReadinessCatalog[actionReadinessRef];
-        if (entry) {
-          // Per-row clone: reconcile mutates adopted objects in place.
-          const expanded = structuredClone(entry);
-          actionReadinessExpandedFromRef.set(expanded as unknown as object, actionReadinessRef);
-          resource.actionReadiness = expanded;
-        }
-      }
+    if (resource.actionReadinessRef) {
+      expandCatalogRef(
+        resource.actionReadinessRef,
+        resource.actionReadiness as unknown as object | undefined,
+        actionReadinessExpandedFromRef,
+        actionReadinessCatalog as unknown as Record<string, object>,
+        (expanded) => {
+          resource.actionReadiness = expanded as unknown as ResourceActionReadiness[];
+        },
+      );
     } else {
       delete resource.actionReadiness;
     }
-    const policyRef = resource.policyRef;
-    if (policyRef) {
-      const currentPolicy = resource.policy as unknown as object | undefined;
-      if (!currentPolicy || policyExpandedFromRef.get(currentPolicy) !== policyRef) {
-        const policyEntry = policyCatalog[policyRef];
-        if (policyEntry) {
-          // Per-row clone: reconcile mutates adopted objects in place.
-          const expandedPolicy = structuredClone(policyEntry);
-          policyExpandedFromRef.set(expandedPolicy as unknown as object, policyRef);
-          resource.policy = expandedPolicy;
-        }
-      }
-    }
+    expandCatalogRef(
+      resource.policyRef,
+      resource.policy as unknown as object | undefined,
+      policyExpandedFromRef,
+      policyCatalog as unknown as Record<string, object>,
+      (expanded) => {
+        resource.policy = expanded as unknown as Resource['policy'];
+      },
+    );
     if (resource.aiSafeSummaryRef) {
       const summary = aiSafeSummaryCatalog[resource.aiSafeSummaryRef];
       // Strings are immutable; no clone needed.
@@ -723,10 +731,12 @@ export function createWebSocketStore(url: string) {
     }, ACTIVE_ALERTS_COLD_HYDRATION_DELAY_MS);
   };
 
-  const clearHeartbeatTimer = () => {
-    if (heartbeatInterval) {
-      window.clearInterval(heartbeatInterval);
-      heartbeatInterval = 0;
+  const clearActiveAlertsRecovery = () => {
+    activeAlertsRecoveryRequestId += 1;
+    activeAlertsRecoveryInFlight = null;
+    if (activeAlertsColdHydrationTimeout) {
+      window.clearTimeout(activeAlertsColdHydrationTimeout);
+      activeAlertsColdHydrationTimeout = 0;
     }
   };
 
@@ -762,7 +772,7 @@ export function createWebSocketStore(url: string) {
     }
   };
 
-  const resetConnectionBaseline = () => {
+  const clearDeltaBaselines = () => {
     rawServerResources = null;
     deferredResourceIds.clear();
     deferredResourceKeys.clear();
@@ -771,6 +781,10 @@ export function createWebSocketStore(url: string) {
     pendingInfrastructureIds.clear();
     pendingInfrastructureFull = false;
     rawActiveAlerts = null;
+  };
+
+  const resetConnectionBaseline = () => {
+    clearDeltaBaselines();
     deferredLastUpdate = null;
     lastFullStateRecoveryAt = 0;
     oversizedSnapshotObserved = false;
@@ -1085,17 +1099,22 @@ export function createWebSocketStore(url: string) {
     clearReconnectDelayTimeout();
     clearHeartbeatInterval();
     resetAlertAcknowledgements();
-    activeAlertsRecoveryRequestId += 1;
-    activeAlertsRecoveryInFlight = null;
-    if (activeAlertsColdHydrationTimeout) {
-      window.clearTimeout(activeAlertsColdHydrationTimeout);
-      activeAlertsColdHydrationTimeout = 0;
-    }
+    clearActiveAlertsRecovery();
     activeConnectionId = null;
     resetConnectionBaseline();
 
     if (typeof window !== 'undefined') {
       window.removeEventListener(ALERTS_DETECTION_EVENT, handleAlertsDetectionEvent);
+      for (const eventName of OPERATOR_INPUT_EVENTS) {
+        window.removeEventListener(eventName, handleOperatorInput, { capture: true });
+      }
+    }
+    if (typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', handleResourceVisibilityChange);
+    }
+    if (deferredFlushTimer) {
+      window.clearTimeout(deferredFlushTimer);
+      deferredFlushTimer = 0;
     }
 
     if (ws) {
@@ -1483,14 +1502,7 @@ export function createWebSocketStore(url: string) {
         // The server deliberately did not adopt the withheld payload as this
         // client's delta baseline. Invalidate any prior baseline before REST
         // hydration and remain delta-free until a full socket snapshot lands.
-        rawServerResources = null;
-        deferredResourceIds.clear();
-        deferredResourceKeys.clear();
-        deferredResourceDeltaQueue.length = 0;
-        rawConnectedInfrastructure = null;
-        pendingInfrastructureIds.clear();
-        pendingInfrastructureFull = false;
-        rawActiveAlerts = null;
+        clearDeltaBaselines();
         oversizedSnapshotObserved = true;
         logger.warn('Server withheld an oversized state payload. Recovering over REST', {
           supersedes: message.data.supersedes,
@@ -1693,7 +1705,7 @@ export function createWebSocketStore(url: string) {
       currentConnectionOpenedAtMs = lastServerActivityAt;
 
       // Start heartbeat to keep connection alive
-      clearHeartbeatTimer();
+      clearHeartbeatInterval();
       heartbeatInterval = window.setInterval(() => {
         if (isCurrentConnection(connectionId) && socket.readyState === WebSocket.OPEN) {
           const silenceDuration = Date.now() - lastServerActivityAt;
@@ -1770,7 +1782,7 @@ export function createWebSocketStore(url: string) {
       setConnected(false);
 
       // Clear heartbeat interval
-      clearHeartbeatTimer();
+      clearHeartbeatInterval();
 
       if (isDisposed) {
         return;
@@ -1836,39 +1848,7 @@ export function createWebSocketStore(url: string) {
   connect();
 
   // Cleanup on unmount
-  onCleanup(() => {
-    isDisposed = true;
-    isReconnecting = false;
-    activeConnectionId = null;
-    resetConnectionBaseline();
-    window.clearTimeout(reconnectDelayTimeout);
-    window.clearTimeout(reconnectTimeout);
-    window.clearInterval(heartbeatInterval);
-    resetAlertAcknowledgements();
-    activeAlertsRecoveryRequestId += 1;
-    activeAlertsRecoveryInFlight = null;
-    if (activeAlertsColdHydrationTimeout) {
-      window.clearTimeout(activeAlertsColdHydrationTimeout);
-      activeAlertsColdHydrationTimeout = 0;
-    }
-    if (typeof window !== 'undefined') {
-      window.removeEventListener(ALERTS_DETECTION_EVENT, handleAlertsDetectionEvent);
-      for (const eventName of OPERATOR_INPUT_EVENTS) {
-        window.removeEventListener(eventName, handleOperatorInput, { capture: true });
-      }
-    }
-    if (typeof document !== 'undefined') {
-      document.removeEventListener('visibilitychange', handleResourceVisibilityChange);
-    }
-    if (deferredFlushTimer) {
-      window.clearTimeout(deferredFlushTimer);
-      deferredFlushTimer = 0;
-    }
-    if (ws) {
-      ws.close(1000, 'Component unmounting');
-      ws = null;
-    }
-  });
+  onCleanup(shutdown);
 
   const markTokenRevoked = (
     key: 'dockerRuntimes' | 'agents',
@@ -1967,12 +1947,7 @@ export function createWebSocketStore(url: string) {
       }
 
       wsUrl = nextUrl;
-      activeAlertsRecoveryRequestId += 1;
-      activeAlertsRecoveryInFlight = null;
-      if (activeAlertsColdHydrationTimeout) {
-        window.clearTimeout(activeAlertsColdHydrationTimeout);
-        activeAlertsColdHydrationTimeout = 0;
-      }
+      clearActiveAlertsRecovery();
       lastActiveAlertsRecoveryAt = 0;
       hasActiveAlertsSnapshot = false;
       activeAlertsRevision += 1;
