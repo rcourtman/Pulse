@@ -317,6 +317,21 @@ the gap began and use the [stalled-dashboard checks](TROUBLESHOOTING.md#health-i
 before changing a connection. A green Health check or a watchdog heartbeat
 does not tell you whether alert rules ran.
 
+On standalone installs, the dashboard header connection badge also checks
+`/api/health` periodically while signed in (every 30 seconds once connected with
+initial state, every 15 seconds while waiting for the first snapshot or while
+disconnected with a reachable backend, and every 5 seconds while reconnecting).
+If `/api/health` reports `websocketStateStalled: true` because a shared
+WebSocket state build has been held for at least 30 seconds while the socket is
+connected or the backend is reachable, the header badge switches to an amber
+**Updates stalled** warning (`Backend is reachable, but live dashboard state
+updates are stalled.`) and clears automatically once live updates resume. If the
+backend itself is unreachable or unhealthy while the socket is down,
+**Reconnecting...** or **Disconnected** still takes precedence. A green
+**Connected** badge only means live updates are connected (`Live updates are
+connected. Source readings may be older.`), and hosted or multi-tenant servers
+omit `websocketStateStalled` from public `/api/health`.
+
 | Missing item | Check existing evidence first |
 | --- | --- |
 | Whole page or resource | Open its platform page, not just Machines. Follow the [current navigation guide](TROUBLESHOOTING.md#old-bookmarks-dont-work) for moved pages and bookmarks. |

@@ -321,6 +321,23 @@ class WatchdogHelpDocsTest(unittest.TestCase):
             history_src.index("mh.mu.Unlock()\n\tlog.Debug()"),
             history_src.index('Msg("Cleaned up stale metrics history entries")'),
         )
+        pbs_pmg_src = (
+            ROOT / "internal/monitoring/monitor_pbs_pmg.go"
+        ).read_text(encoding="utf-8")
+        pbs_poll_fn = pbs_pmg_src.split(
+            "func (m *Monitor) pollPBSInstance(", 1
+        )[1].split("\nfunc ", 1)[0]
+        self.assertLess(
+            pbs_poll_fn.index("config.Mu.RUnlock()"),
+            pbs_poll_fn.index('Msg("Found PBS instance config")'),
+        )
+        scheduler_doc = plain(
+            (ROOT / "docs/api/SCHEDULER_HEALTH.md").read_text(encoding="utf-8")
+        )
+        self.assertIn(
+            "PBS poll setup also releases the shared config read lock before logging the copied instance scope, so a stalled log sink does not block configuration writers or queue unrelated configuration readers",
+            scheduler_doc,
+        )
 
 
 if __name__ == "__main__":
