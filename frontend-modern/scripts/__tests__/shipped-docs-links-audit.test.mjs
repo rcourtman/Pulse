@@ -5,8 +5,12 @@ import path from 'node:path';
 
 import { afterEach, describe, expect, it } from 'vitest';
 
+import { isForbiddenGithubTreeUrl, stripHtmlTags } from '../shipped-docs-links-audit.mjs';
+
 const auditPath = path.join(process.cwd(), 'scripts', 'shipped-docs-links-audit.mjs');
 const temporaryRoots = [];
+const buildGithubBlobMainUrl = (origin, repoPath = 'rcourtman/Pulse', suffix = 'docs/GUIDE.md') =>
+  `${origin}/${repoPath}/` + `blob/main/${suffix}`;
 
 const makeFrontendRoot = () => {
   const frontendRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'pulse-shipped-docs-links-'));
@@ -159,5 +163,86 @@ describe('shipped docs links audit', () => {
     const result = runAudit(root);
     expect(result.status).toBe(1);
     expect(result.stderr).toContain('non-shipped relative link "../internal/api/router.go"');
+  });
+
+  it('uses structured URL parsing for forbidden GitHub tree links without substring false positives', () => {
+    const httpsBlobMain = buildGithubBlobMainUrl('https://github.com');
+    const httpBlobMain = buildGithubBlobMainUrl('http://github.com');
+    const mixedCaseBlobMain = 'HTTPS://GITHUB.COM/rcourtman/pulse/' + 'BLOB/MAIN/docs/GUIDE.md';
+    const dotSegmentBlobMain =
+      'https://github.com/rcourtman/Pulse/' + 'blob/other/../main/docs/GUIDE.md';
+    const queryEmbedded = `https://example.com/redirect?target=${encodeURIComponent(httpsBlobMain)}`;
+    const rawQueryEmbedded = `https://example.com/redirect?target=${httpsBlobMain}`;
+    const lookalikeSubdomain = buildGithubBlobMainUrl('https://github.com.example.com');
+    const lookalikeSuffix = buildGithubBlobMainUrl('https://notgithub.com');
+    const pinnedTag = 'https://github.com/rcourtman/Pulse/blob/v6.9.0/docs/GUIDE.md';
+
+    expect(isForbiddenGithubTreeUrl(httpsBlobMain)).toBe(true);
+    expect(isForbiddenGithubTreeUrl(httpBlobMain)).toBe(true);
+    expect(isForbiddenGithubTreeUrl(mixedCaseBlobMain)).toBe(true);
+    expect(isForbiddenGithubTreeUrl(dotSegmentBlobMain)).toBe(true);
+
+    expect(isForbiddenGithubTreeUrl(queryEmbedded)).toBe(false);
+    expect(isForbiddenGithubTreeUrl(rawQueryEmbedded)).toBe(false);
+    expect(isForbiddenGithubTreeUrl(lookalikeSubdomain)).toBe(false);
+    expect(isForbiddenGithubTreeUrl(lookalikeSuffix)).toBe(false);
+    expect(isForbiddenGithubTreeUrl(pinnedTag)).toBe(false);
+    expect(isForbiddenGithubTreeUrl('https://github.com/rcourtman/Pulse/issues/123')).toBe(false);
+    expect(isForbiddenGithubTreeUrl(`mailto:ops@example.com?body=${httpsBlobMain}`)).toBe(false);
+    expect(isForbiddenGithubTreeUrl('GUIDE.md#overview')).toBe(false);
+    expect(isForbiddenGithubTreeUrl('/docs/GUIDE')).toBe(false);
+
+    const root = makeFrontendRoot();
+    writeDoc(
+      root,
+      'LINKS.md',
+      [
+        '# Links',
+        '',
+        `Allowed [pinned](${pinnedTag}), [query](${rawQueryEmbedded}), and [lookalike](${lookalikeSubdomain}).`,
+      ].join('\n'),
+    );
+    expect(runAudit(root).status).toBe(0);
+
+    writeDoc(
+      root,
+      'LINKS.md',
+      `# Links\n\nForbidden [http](${httpBlobMain}) and [mixed](${mixedCaseBlobMain}).\n`,
+    );
+    const failed = runAudit(root);
+    expect(failed.status).toBe(1);
+    expect(failed.stderr).toContain(`forbidden GitHub tree link "${httpBlobMain}"`);
+    expect(failed.stderr).toContain(`forbidden GitHub tree link "${mixedCaseBlobMain}"`);
+  });
+
+  it('strips heading HTML tags with a character scanner including quoted attributes and malformed input', () => {
+    expect(stripHtmlTags('<code>foo</code> &amp; <em>bar</em>')).toBe('foo &amp; bar');
+    expect(stripHtmlTags('<span title="a > b">Quoted Double</span>')).toBe('Quoted Double');
+    expect(stripHtmlTags("<span title='a > b'>Quoted Single</span>")).toBe('Quoted Single');
+    expect(stripHtmlTags('<em>CPU</em> < <strong>80%</strong>')).toBe('CPU < 80%');
+    expect(stripHtmlTags('Latency < 50ms')).toBe('Latency < 50ms');
+    expect(stripHtmlTags('<!-- comment -->Visible')).toBe('Visible');
+    expect(stripHtmlTags('<scr<script>ipt>Heading')).toBe('ipt>Heading');
+    expect(stripHtmlTags('<<script>Heading</script>')).toBe('<Heading');
+    expect(stripHtmlTags('Trailing <unclosed attr="1"')).toBe('Trailing ');
+
+    const root = makeFrontendRoot();
+    writeDoc(
+      root,
+      'HEADINGS.md',
+      [
+        '# Headings',
+        '',
+        '## <span title="a > b">Quoted</span> `Code` &amp; _Emphasis_',
+        '',
+        '## Latency < 50ms',
+        '',
+        'See [styled](#quoted-code--emphasis) and [math](#latency--50ms).',
+      ].join('\n'),
+    );
+
+    const result = runAudit(root);
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain('1 docs, 2 internal links checked');
   });
 });

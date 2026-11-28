@@ -14,9 +14,10 @@ import { marked } from 'marked';
 
 const DEFAULT_DOCS_DIR = path.resolve(process.cwd(), 'public', 'docs');
 
-// Assembled from parts so scripts/tests/test_repo_docs_link_drift.py does not
-// flag this audit script for containing the GitHub tree prefix it forbids.
-const FORBIDDEN_GITHUB_TREE_PREFIX = 'https://github.com/rcourtman/Pulse/' + 'blob/main/';
+// Keep host and path prefix separate so scripts/tests/test_repo_docs_link_drift.py
+// does not flag this audit script for containing the GitHub tree URL it forbids.
+const FORBIDDEN_GITHUB_HOST = 'github.com';
+const FORBIDDEN_GITHUB_TREE_PATH_PREFIX = '/rcourtman/pulse/blob/main/';
 
 // Pre-existing relative repository links in files currently claimed by open
 // pull requests (#5072, #5099, #5086). Remove each entry once those PRs land
@@ -77,6 +78,71 @@ function githubHeadingSlug(value) {
     .replace(/ /g, '-');
 }
 
+function isTagStartChar(ch) {
+  if (!ch) return false;
+  const code = ch.charCodeAt(0);
+  return (
+    (code >= 65 && code <= 90) ||
+    (code >= 97 && code <= 122) ||
+    ch === '/' ||
+    ch === '!' ||
+    ch === '?'
+  );
+}
+
+/**
+ * Strips HTML markup from heading fragments using a linear character scanner
+ * instead of regex replacement so nested or quoted attributes are handled
+ * cleanly without multi-character sanitization pitfalls.
+ */
+export function stripHtmlTags(html) {
+  let out = '';
+  let inTag = false;
+  let quote = '';
+
+  for (let i = 0; i < html.length; i += 1) {
+    const ch = html[i];
+    if (inTag) {
+      if (quote) {
+        if (ch === quote) quote = '';
+      } else if (ch === '"' || ch === "'") {
+        quote = ch;
+      } else if (ch === '>') {
+        inTag = false;
+      }
+      continue;
+    }
+
+    if (ch === '<' && isTagStartChar(html[i + 1])) {
+      inTag = true;
+      quote = '';
+      continue;
+    }
+
+    out += ch;
+  }
+
+  return out;
+}
+
+export function isForbiddenGithubTreeUrl(href) {
+  let parsed;
+  try {
+    parsed = new URL(href);
+  } catch {
+    return false;
+  }
+
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    return false;
+  }
+
+  return (
+    parsed.hostname.toLowerCase() === FORBIDDEN_GITHUB_HOST &&
+    parsed.pathname.toLowerCase().startsWith(FORBIDDEN_GITHUB_TREE_PATH_PREFIX)
+  );
+}
+
 function decodeHtmlEntities(text) {
   return text
     .replace(/&#x([0-9a-f]+);/gi, (_, hex) => String.fromCodePoint(Number.parseInt(hex, 16)))
@@ -123,7 +189,7 @@ function extractDocumentIds(html) {
   for (const match of html.matchAll(/<h[1-6]([^>]*)>([\s\S]*?)<\/h[1-6]>/gi)) {
     const attrs = match[1] ?? '';
     if (/\bid="/i.test(attrs)) continue;
-    const plainText = decodeHtmlEntities(match[2].replace(/<[^>]+>/g, ''));
+    const plainText = decodeHtmlEntities(stripHtmlTags(match[2]));
     let id = slug(plainText);
     while (ids.has(id)) id = slug(plainText);
     ids.add(id);
@@ -186,7 +252,7 @@ export function auditShippedDocsLinks(docsDir = DEFAULT_DOCS_DIR) {
       const href = rawHref.trim();
       if (!href) continue;
 
-      if (href.includes(FORBIDDEN_GITHUB_TREE_PREFIX)) {
+      if (isForbiddenGithubTreeUrl(href)) {
         findings.push(
           `${relative}: forbidden GitHub tree link "${href}" (link the shipped Help path instead)`,
         );
