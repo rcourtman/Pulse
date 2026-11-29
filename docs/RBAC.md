@@ -14,10 +14,10 @@ For plan details, see [PULSE_PRO.md](PULSE_PRO.md). For API endpoints, see [API 
 
 A role is a named set of permissions. Each permission is an `(action, resource)` pair:
 
-- **action**: `read`, `write`, `delete`, `admin`, or `*`
-- **resource**: A Pulse resource type. The **Settings → Security → Roles** editor lists `settings`, `audit_logs`, `nodes`, `users`, `license`, and `*`. Custom role definitions via the API also accept other resource names such as `alerts` and `ai`.
+- **action**: `read`, `write`, `delete`, `admin`, or `*` in the **Settings → Security → Roles** editor. Backend authorization and API role definitions also recognize `plan`, `approve`, and `execute` for governed `actions` and remediation-lock controls.
+- **resource**: A Pulse resource type. The **Settings → Security → Roles** editor lists `settings`, `audit_logs`, `nodes`, `users`, `license`, and `*`. Custom role definitions via the API also accept additional backend resource names such as `alerts`, `ai`, `actions`, and `discovery`.
 
-Pulse ships with built-in roles: `admin` (full access), `operator` (manage alerts and resources), `viewer` (read-only), and `auditor` (audit log access). You can create additional custom roles for more granular control.
+Pulse ships with built-in roles: `admin` (full access), `operator` (manage nodes, workloads, and alerts, including `write` on `alerts` for alert policy changes), `viewer` (read-only), and `auditor` (audit log access). You can create additional custom roles for more granular control.
 
 ### Role Assignment
 
@@ -124,9 +124,12 @@ permission exports, tokens, cookies and full responses private.
 ### Before Using the API
 
 Prefer **Settings → Security → Roles** and **Settings → Security → Users** for
-one-off changes. API calls need licensed `rbac`, permission to administer users and a
-full-access (`*`) token bound to an authorised administrator. A monitoring token
-is not enough. Do not widen an agent's token.
+one-off changes. API calls (`/api/admin/roles*`, `/api/admin/users*`,
+`/api/admin/rbac/integrity`, and `/api/admin/rbac/reset-admin`) need licensed
+`rbac`, permission to administer users, and an instance-wide (unbound or
+`default`-bound) full-access (`*`) token bound to an authorised administrator.
+API tokens bound to a non-default organization are refused with HTTP `403`, even
+with `*` scope. A monitoring token is not enough. Do not widen an agent's token.
 
 Use [API authentication](API.md#-authentication) to prepare a private header
 file and define `pulse_api` **in the same Bash session**. It is example code,
