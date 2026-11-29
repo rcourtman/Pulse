@@ -140,6 +140,7 @@ describe('useAlertScheduleState', () => {
 
     result.setCooldownMinutes('1');
     result.setCooldownMaxAlerts('0');
+    expect(hasUnsavedChanges()).toBe(true);
     expect(cooldown()).toMatchObject({ minutes: 5, maxAlerts: 1 });
 
     result.setCooldownMinutes('999');
