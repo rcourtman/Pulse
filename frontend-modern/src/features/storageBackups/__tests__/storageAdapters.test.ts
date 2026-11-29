@@ -301,6 +301,33 @@ describe('storageAdapters', () => {
     ).toHaveLength(1);
   });
 
+  it.each(['pve1', 'cluster'])(
+    'preserves namesake PVE pools at the same %s location in different storage instances',
+    (node) => {
+      const pool = (id: string, instance: string, status: string, used: number) =>
+        makeResourceStorage({
+          id,
+          status,
+          disk: { current: used / 10, total: 1000, used, free: 1000 - used },
+          proxmox: { instance, nodeName: node, sourceId: id },
+          platformData: { type: 'zfspool', shared: node === 'cluster' },
+        });
+      const healthy = pool('pool-east', 'east', 'online', 200);
+      const offline = pool('pool-west', 'west', 'offline', 700);
+      const duplicate = pool('pool-east-copy', 'east', 'online', 200);
+
+      const records = buildStorageRecords({
+        state: baseState(),
+        resources: [healthy, duplicate, offline],
+      });
+
+      expect(records).toMatchObject([
+        { id: 'pool-east', health: 'healthy', capacity: { usedBytes: 200 } },
+        { id: 'pool-west', health: 'offline', capacity: { usedBytes: 700 } },
+      ]);
+    },
+  );
+
   it('keeps records separate when canonical identities differ', () => {
     const resources: Resource[] = [
       makeResourceStorage({

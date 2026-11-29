@@ -33,7 +33,16 @@ export const canonicalStorageIdentityKey = (record: StorageRecord): string => {
   const name = normalizeIdentityPart(record.name) || normalizeIdentityPart(record.id);
   const category = normalizeIdentityPart(record.category || 'other');
 
-  return [platform, location || 'unknown-location', name || 'unknown-name', category].join('|');
+  const localKey = [platform, location || 'unknown-location', name || 'unknown-name', category].join(
+    '|',
+  );
+  // PVE node labels (including the shared "cluster" marker) are local to
+  // the producer's storage instance. Equal labels do not identify one pool.
+  const instance = record.details?.instance;
+  if (platform === 'proxmox-pve' && typeof instance === 'string' && instance.trim()) {
+    return JSON.stringify([localKey, instance.trim()]);
+  }
+  return localKey;
 };
 
 export const resolveStoragePlatformFamily = (platform: StorageBackupPlatform): PlatformFamily => {
