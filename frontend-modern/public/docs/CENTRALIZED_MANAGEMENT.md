@@ -63,7 +63,8 @@ and evidence already available.
 
 `enable_host` controls metrics, not AI or container actions. `commandsEnabled`
 is a separate per-agent administrator policy owned by
-`PATCH /api/agents/agent/{id}/config`, not a profile key. Updating or deleting
+`PATCH /api/agents/agent/{id}/config` (organization-admin authority with
+`agent:manage` token scope), not a profile key. Updating or deleting
 user-editable host metadata with `monitoring:write` ignores `commandsEnabled` and
 preserves the saved command policy. Command use also depends on
 the installed local authority, the token's `agent:exec` scope and its permitted
@@ -123,11 +124,15 @@ keep independent monitoring and incident recovery separate.
 
 ## API Usage
 
-Prefer the signed-in UI for changes. Profile endpoints require administrator
-access, `settings:write` token scope and the `agent_profiles` licence capability,
-even for profile reads. An agent reporting token is not a profile-management
-credential. Keep the current organisation selected; a denied request is not a
-reason to grant unrelated scopes or bypass authentication.
+Prefer the signed-in UI for changes. Profile endpoints require organization
+administrator access, `settings:write` token scope (including organization-bound
+tokens for that organization), and the `agent_profiles` licence capability, even
+for profile reads. In the default organization, session users must be instance
+administrators. In a selected non-default organization, its owner or admin is
+admitted, and proxy users must carry the configured admin role. A narrower
+`settings:read` token, viewer or member session, non-admin proxy user, or agent
+reporting token is refused. Keep the current organisation selected. A denied
+request is not a reason to grant unrelated scopes or bypass authentication.
 
 For a read-only API check, prepare the private header file and define `pulse_api`
 **in the same Bash session** using [API authentication](API.md#-authentication).
@@ -168,7 +173,7 @@ use GET only.
 | DELETE | `/api/admin/profiles/assignments/{agent_id}` | Unassign a profile; not token or command revocation |
 | GET | `/api/admin/profiles/schema` | Supported configuration keys |
 | POST | `/api/admin/profiles/validate` | Validate without saving |
-| POST | `/api/admin/profiles/suggestions` | Optional AI suggestion; may call the configured AI provider, not a read-only diagnostic |
+| POST | `/api/admin/profiles/suggestions` | Optional AI suggestion that may call the configured AI provider (requires an active Pulse Assistant/AI service, returning HTTP 503 when unavailable, with a 120-second timeout), not a read-only diagnostic |
 | GET | `/api/admin/profiles/{id}/versions` | Profile version history |
 | POST | `/api/admin/profiles/{id}/rollback/{version}` | Restore historical content as a new version |
 | GET | `/api/admin/profiles/changelog` | Recorded profile changes |
@@ -205,9 +210,16 @@ failed banner disappear. Creation/readback alone does not establish delivery.
 
 ### Reading an agent's desired configuration
 
-`GET /api/agents/agent/{agent_id}/config` uses a separate credential path:
-`agent:config:read` or a compatible existing agent token is restricted by token
-binding; `agent:manage` or `settings:write` allows management reads. Use the
+`GET /api/agents/agent/{agent_id}/config` uses a separate credential path.
+Browser session and trusted-proxy callers require organization-admin authority
+(instance administrator in the default organization, organization owner or admin
+in a selected non-default organization, or the configured proxy admin role), so
+non-admin viewer sessions are refused. API tokens with `agent:config:read` or
+compatible report-only `agent:report` tokens are restricted by token binding to
+the host bound to that token, while `agent:manage` or `settings:write` allows
+management reads.
+`PATCH /api/agents/agent/{agent_id}/config` requires organization-admin
+authority and, for API tokens, the `agent:manage` scope. Use the
 appropriate existing credential, never give an agent an administrator token to
 work around a denial. The response names the resolved `agentId`; compare it
 with the intended canonical agent before interpreting its settings.

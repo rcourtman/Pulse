@@ -445,9 +445,19 @@ rollback shortcut. An image change alone is not a data rollback.
 
 ## Update History
 
-History entries are stored in `update-history.jsonl` under the Pulse data directory (`/etc/pulse` or `/data`), and exposed via `GET /api/updates/history` and `GET /api/updates/history/entry?id=<event_id>` (admin `settings:read`). In-app rollback from a retained managed backup calls `POST /api/updates/rollback` (admin `settings:write`, JSON `{"eventId": "<event_id>"}`), rejecting Docker installs, missing backups, or concurrent updates with HTTP `409`.
+History entries are stored in `update-history.jsonl` under the Pulse data directory (`/etc/pulse` or `/data`), and exposed via `GET /api/updates/history` and `GET /api/updates/history/entry?id=<event_id>` (admin `settings:read`). In-app rollback from a retained managed backup calls `POST /api/updates/rollback` (admin `settings:write`, JSON `{"eventId": "<event_id>"}`), rejecting unknown event IDs with HTTP `404` and rejecting Docker installs, missing or unmanaged backups, or concurrent updates with HTTP `409`.
 
 Systemd/LXC update runs write detailed logs to `/var/log/pulse/update-<timestamp>.log`.
+
+### Update API access and server-side checks
+
+All server update and Pro runtime switch routes require **instance administrator** authority because they inspect or change the shared Pulse server runtime. Non-default organization owners or admins, non-admin proxy users, and organization-bound API tokens are refused regardless of token scope:
+
+- **Instance admin with `settings:read`:** `GET /api/updates/check`, `GET /api/updates/plan`, `GET /api/updates/status`, `GET /api/updates/stream`, `GET /api/updates/pro-runtime`, `GET /api/updates/history`, and `GET /api/updates/history/entry`.
+- **Instance admin with `settings:write`:** `POST /api/updates/apply`, `POST /api/updates/rollback`, and `POST /api/updates/pro-runtime/apply`.
+- **Any authenticated user with `monitoring:read`:** `GET /api/updates/release-notes` and `GET /api/updates/release-notes/assets/{version}/{asset}`, which serve release notes for the running build so non-admins can view the post-update **What's New** card (returning HTTP `404` on development or source builds).
+
+`POST /api/updates/apply` and `POST /api/updates/pro-runtime/apply` re-run the `GET /api/updates/plan` readiness checks server-side and reject blocked readiness, concurrent updates, Docker installs, prereleases requested on the `stable` channel, or target versions that are not newer than the running version (unless `allowDowngrade: true` is supplied on `/api/updates/apply`) with HTTP `409`. `GET /api/updates/status` returns a cached status snapshot (`X-Cache: HIT`) when polled more often than once every 5 seconds per client IP. `GET /api/updates/stream` retains API token authority across the stream lifetime and sets `Cache-Control: no-cache, no-transform` and `X-Accel-Buffering: no` so reverse proxies do not buffer progress events.
 
 ## Troubleshooting
 
