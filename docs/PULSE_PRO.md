@@ -24,7 +24,7 @@ User-facing plans map to internal tiers as follows:
 - **Retired Relay**: `relay` remains a compatibility tier, not a plan to buy. Continuing Relay subscriptions receive Pro entitlements.
 - **Pro**: `pro`, `pro_annual`, `lifetime`
 - **Cloud**: `cloud` for hosted Pro-level instances, with `enterprise` for internal multi-organization add-ons
-- **MSP**: signed provider MSP license using `msp_*` plan versions, with Enterprise/custom terms for higher client counts or white-label report branding
+- **MSP**: signed provider MSP license using `msp_*` plan versions (Solo 3, Starter 5, Growth 15, or Scale 40 client workspaces). Provider-hosted MSP leases include `white_label` report branding, and Scale is the largest MSP plan today.
 
 Notes:
 - `lifetime` keeps the same runtime feature set as Pro, and lifetime plus grandfathered recurring legacy entitlements are not metered by self-hosted monitoring or child-resource volume under the current v6 policy. Other migrated legacy paid installs can still carry cohort continuity metadata for support and audit, but self-hosted monitoring volume is no longer the paid gate.
@@ -218,7 +218,7 @@ Patrol mode decides how far Pulse can go after Patrol finds something that needs
 ### MSP
 - Provider-hosted MSP is backed by a signed MSP licence, with a self-serve 60-day, two-workspace evaluation and self-serve paid plans (Solo, Starter, Growth and Scale) from **Plan** in the provider portal (see [MSP.md](MSP.md)). The provider control plane runs one isolated Pulse runtime per client workspace.
 - Each client runtime keeps its own data, alerts, webhooks, users, audit history, report settings, and branded PDF reports when `white_label` is granted.
-- Enterprise/custom terms and optional Pulse-hosted MSP (where Pulse operates the provider stack) remain request-assisted.
+- Scale, at 40 client workspaces, is the largest MSP plan today. There is no larger MSP plan or Pulse-hosted MSP service today.
 
 ## License Activation and Introspection
 
