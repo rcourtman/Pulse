@@ -125,5 +125,62 @@ describe('form label audit', () => {
 
     expect(result.status).toBe(1);
     expect(result.stderr.match(/label must target/g)).toHaveLength(2);
+    expect(result.stderr).toContain('native <input> must have an accessible name');
+  });
+
+  it('matches static JSX string expressions between label for/htmlFor and control id', () => {
+    const result = runAudit(`export const Field = () => <>
+      <label for={'host-name'}>Host</label>
+      <input id="host-name" type="text" />
+      <label htmlFor="port-num">Port</label>
+      <input id={\`port-num\`} type="number" />
+    </>;`);
+
+    expect(result.status).toBe(0);
+    expect(result.stderr).toBe('');
+  });
+
+  it.each(['input', 'select', 'textarea'])(
+    'rejects a placeholder-only or unnamed native <%s> control',
+    (tag) => {
+      const result = runAudit(
+        `export const Field = () => <${tag} placeholder="Search..." aria-label="   " />;`,
+      );
+
+      expect(result.status).toBe(1);
+      expect(result.stderr).toContain(`native <${tag}> must have an accessible name`);
+    },
+  );
+
+  it('rejects a control nested inside a label whose explicit for targets a different ID', () => {
+    const result = runAudit(`export const Field = () => <>
+      <label for="first">First<input id="second" type="text" /></label>
+      <input id="first" type="text" />
+    </>;`);
+
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('native <input> must have an accessible name');
+  });
+
+  it('accepts controls named via aria-label, aria-labelledby, title, spread props, or non-text input types', () => {
+    const result = runAudit(`export const Fields = (props) => <>
+      <input type="text" aria-label="Search hosts" />
+      <select aria-labelledby="region-heading" />
+      <textarea title="Patrol context note" />
+      <input type="text" {...props} />
+      <input type="hidden" value="csrf" />
+      <input type="submit" value="Save" />
+      <input type="image" src="/go.png" alt="Go" />
+    </>;`);
+
+    expect(result.status).toBe(0);
+    expect(result.stderr).toBe('');
+  });
+
+  it('rejects an image input without alt or ARIA name', () => {
+    const result = runAudit(`export const Field = () => <input type="image" src="/go.png" />;`);
+
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('native <input> must have an accessible name');
   });
 });
