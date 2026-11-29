@@ -3,6 +3,8 @@
 
 import copy
 import hashlib
+import importlib.util
+import io
 import json
 import os
 from pathlib import Path
@@ -11,6 +13,8 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
+from datetime import datetime, timedelta, timezone
 
 import yaml
 
@@ -654,6 +658,50 @@ func ExampleFixture() { fmt.Println("fixture")
             'TestParA 4.00\n'
             'TestParB 8.00\n',
         )
+
+    def test_output_bursts_reuse_leaf_shares_and_untimed_pause_invalidates(self):
+        spec = importlib.util.spec_from_file_location('timing_recorder', RECORDER)
+        recorder = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(recorder)
+        origin = datetime(2026, 11, 29, tzinfo=timezone.utc)
+        t = lambda second: (origin + timedelta(seconds=second)).isoformat()
+        stream = event('start', time=t(0))
+        for root, children in (('TestA', ('x', 'y')), ('TestB', ('z',))):
+            stream += event('run', root, time=t(0))
+            for child in children:
+                name = root + '/' + child
+                stream += event('run', name, time=t(0)) + event('pause', name, time=t(0))
+                stream += event('cont', name, time=t(0))
+        # A has two execution slots and B one, then an untimed pause leaves
+        # one slot each. Output still advances fractional wall-clock costs.
+        stream += ''.join(event('output', 'TestA/x', 'fixture output\n', time=t(i))
+                          for i in range(1, 101))
+        stream += event('pause', 'TestA/y')
+        stream += ''.join(event('output', 'TestB/z', 'fixture output\n', time=t(i))
+                          for i in range(101, 201))
+        for root, children in (('TestA', ('x', 'y')), ('TestB', ('z',))):
+            for child in children:
+                stream += event('pass', root + '/' + child, elapsed=0, time=t(200))
+            stream += event('pass', root, elapsed=0, time=t(200))
+        stream += event('pass', elapsed=200, time=t(200))
+        with tempfile.TemporaryDirectory() as directory:
+            seconds = Path(directory) / 'seconds.txt'
+            selection = Path(directory) / 'selected'
+            selection.write_text('TestA\nTestB\n')
+            with mock.patch.object(sys, 'argv', [str(RECORDER), str(seconds), str(selection),
+                                                 'example/internal/api']), \
+                    mock.patch.object(sys, 'stdin', io.StringIO(stream)), \
+                    mock.patch.object(sys, 'stdout', io.StringIO()), \
+                    mock.patch.object(recorder, 'active_slot_weights',
+                                      wraps=recorder.active_slot_weights) as weights:
+                self.assertEqual(recorder.main(), 0)
+            self.assertEqual(weights.call_count, 2,
+                             'output-only events must not rescan the live subtest tree')
+            self.assertEqual(seconds.read_text(),
+                             '# package-seconds 200.00\nTestA 116.67\nTestB 83.33\n')
+            index = json.loads(Path(str(seconds) + '.failures.json').read_text())
+            self.assertEqual(index['completed_top_level_test_count'], 2)
+            self.assertEqual(index['recorder_exit_code'], 0)
 
     def test_parallel_subtest_wall_time_is_clamped_to_package_seconds(self):
         stream = (
