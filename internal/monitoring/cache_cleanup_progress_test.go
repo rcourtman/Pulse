@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"github.com/rs/zerolog"
-	"github.com/rs/zerolog/log"
 )
 
 type blockedCacheExpiryLog struct {
@@ -114,11 +113,9 @@ func TestCacheExpiryLoggingDoesNotHoldPollCacheLocks(t *testing.T) {
 				}
 			}
 
-			// No parallel execution: the monitor writes through the package logger.
-			saved, level := log.Logger, zerolog.GlobalLevel()
+			// No parallel execution: the package log sink is shared.
 			sink := blockedCacheExpiryLog{message, make(chan struct{}), make(chan struct{})}
-			log.Logger = zerolog.New(sink).Level(zerolog.DebugLevel)
-			zerolog.SetGlobalLevel(zerolog.DebugLevel)
+			restoreLogs := setPackageTestLogOutput(t, sink, zerolog.DebugLevel)
 			done := make(chan struct{})
 			go func() {
 				defer close(done)
@@ -127,8 +124,7 @@ func TestCacheExpiryLoggingDoesNotHoldPollCacheLocks(t *testing.T) {
 			defer func() {
 				close(sink.resume)
 				<-done
-				log.Logger = saved
-				zerolog.SetGlobalLevel(level)
+				restoreLogs()
 			}()
 			select {
 			case <-sink.entered:

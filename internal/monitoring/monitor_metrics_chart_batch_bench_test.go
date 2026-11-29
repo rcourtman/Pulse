@@ -6,8 +6,6 @@ import (
 	"time"
 
 	"github.com/rcourtman/pulse-go-rewrite/pkg/metrics"
-	"github.com/rs/zerolog"
-	"github.com/rs/zerolog/log"
 )
 
 // newChartBatchBenchMonitor creates a Monitor with a real SQLite metrics store
@@ -16,9 +14,7 @@ import (
 func newChartBatchBenchMonitor(b *testing.B) *Monitor {
 	b.Helper()
 
-	orig := log.Logger
-	log.Logger = zerolog.Nop()
-	b.Cleanup(func() { log.Logger = orig })
+	disablePackageTestLogs(b)
 
 	cfg := metrics.DefaultConfig(b.TempDir())
 	cfg.RetentionRaw = 90 * 24 * time.Hour

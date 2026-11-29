@@ -17,7 +17,6 @@ import (
 	"github.com/rcourtman/pulse-go-rewrite/pkg/pbs"
 	"github.com/rcourtman/pulse-go-rewrite/pkg/pmg"
 	"github.com/rs/zerolog"
-	"github.com/rs/zerolog/log"
 )
 
 type blockedPBSConfigLog struct {
@@ -43,17 +42,14 @@ func TestPollPBSConfigLoggingDoesNotBlockConfigEditOrPeerPoll(t *testing.T) {
 	heldClient := newPBSHealthTestClient(t, held.server.URL)
 	peerClient := newPBSHealthTestClient(t, peer.server.URL)
 
-	// The package logger is shared; don't run this test in parallel.
-	original, originalLevel := log.Logger, zerolog.GlobalLevel()
+	// The package log sink is shared; don't run this test in parallel.
 	entered, release, done := make(chan struct{}), make(chan struct{}), make(chan struct{})
 	unblock := sync.OnceFunc(func() { close(release) })
-	log.Logger = zerolog.New(blockedPBSConfigLog{sync.OnceFunc(func() { close(entered) }), release}).Level(zerolog.DebugLevel)
-	zerolog.SetGlobalLevel(zerolog.DebugLevel)
+	restoreLogs := setPackageTestLogOutput(t, blockedPBSConfigLog{sync.OnceFunc(func() { close(entered) }), release}, zerolog.DebugLevel)
 	defer func() {
 		unblock()
 		<-done
-		log.Logger = original
-		zerolog.SetGlobalLevel(originalLevel)
+		restoreLogs()
 	}()
 	go func() {
 		defer close(done)
