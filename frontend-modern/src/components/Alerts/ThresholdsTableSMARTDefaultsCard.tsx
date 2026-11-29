@@ -1,42 +1,81 @@
-import { For } from 'solid-js';
+import { For, Show } from 'solid-js';
 import ShieldAlert from 'lucide-solid/icons/shield-alert';
 
+import { TogglePrimitive } from '@/components/shared/Toggle';
 import type { ThresholdsTableSectionProps } from '@/features/alerts/thresholds/thresholdsTableSectionProps';
 
-const counterRules = [
+interface SmartNumericRule {
+  readonly key: string;
+  readonly label: string;
+  readonly help: string;
+  readonly ariaSuffix: 'threshold' | 'percentage';
+  readonly max?: number;
+}
+
+const SMART_NUMERIC_RULES: readonly SmartNumericRule[] = [
   {
     key: 'smartReallocated',
     label: 'Reallocated sectors',
     help: 'Alert when the current counter reaches this value.',
+    ariaSuffix: 'threshold',
   },
   {
     key: 'smartPending',
     label: 'Pending sectors',
     help: 'Alert when sectors are waiting to be remapped.',
+    ariaSuffix: 'threshold',
   },
   {
     key: 'smartUncorrectable',
     label: 'Uncorrectable sectors',
     help: 'Alert when offline scans find unreadable sectors.',
+    ariaSuffix: 'threshold',
   },
   {
     key: 'smartMediaErrors',
     label: 'Media errors',
     help: 'Alert when the drive reports media or data-integrity errors.',
+    ariaSuffix: 'threshold',
   },
   {
     key: 'smartCrcErrorDelta',
     label: 'CRC increase',
     help: 'Alert when the CRC counter grows by at least this much between reports.',
+    ariaSuffix: 'threshold',
   },
-] as const;
+  {
+    key: 'smartLifeWarning',
+    label: 'Life remaining warning',
+    help: 'Warn below this value.',
+    ariaSuffix: 'percentage',
+    max: 100,
+  },
+  {
+    key: 'smartLifeCritical',
+    label: 'Life remaining critical',
+    help: 'Critical at or below.',
+    ariaSuffix: 'percentage',
+    max: 100,
+  },
+  {
+    key: 'smartSpareWarning',
+    label: 'NVMe spare warning',
+    help: 'Warn below this value.',
+    ariaSuffix: 'percentage',
+    max: 100,
+  },
+  {
+    key: 'smartSpareCritical',
+    label: 'NVMe spare critical',
+    help: 'Critical at or below.',
+    ariaSuffix: 'percentage',
+    max: 100,
+  },
+];
 
-const percentageRules = [
-  { key: 'smartLifeWarning', label: 'Life remaining warning', help: 'Warn below this value.' },
-  { key: 'smartLifeCritical', label: 'Life remaining critical', help: 'Critical at or below.' },
-  { key: 'smartSpareWarning', label: 'NVMe spare warning', help: 'Warn below this value.' },
-  { key: 'smartSpareCritical', label: 'NVMe spare critical', help: 'Critical at or below.' },
-] as const;
+const SMART_RULE_CARD_CLASS = 'rounded-md border border-border bg-surface-alt/30 px-3 py-2.5';
+const SMART_NUMERIC_INPUT_CLASS =
+  'min-h-11 w-full rounded-md border border-border bg-surface px-2.5 py-1.5 text-sm text-base-content transition-colors focus:border-blue-500 focus:outline-hidden focus:ring-2 focus:ring-blue-500/20 sm:min-h-0';
 
 export function ThresholdsTableSMARTDefaultsCard(props: ThresholdsTableSectionProps) {
   const updateValue = (key: string, value: number) => {
@@ -45,13 +84,29 @@ export function ThresholdsTableSMARTDefaultsCard(props: ThresholdsTableSectionPr
     props.tableProps.setHasUnsavedChanges(true);
   };
 
+  const handleNumericInput = (rule: SmartNumericRule, rawValue: string) => {
+    const trimmed = rawValue.trim();
+    if (!trimmed) return;
+    const parsed = Number(trimmed);
+    if (!Number.isFinite(parsed)) return;
+    const clamped = Math.max(0, Math.trunc(parsed));
+    updateValue(rule.key, rule.max !== undefined ? Math.min(rule.max, clamped) : clamped);
+  };
+
+  const handleNumericBlur = (key: string, input: HTMLInputElement) => {
+    input.value = String(props.tableProps.agentDefaults[key] ?? 0);
+  };
+
   return (
     <section
-      class="rounded-lg border border-base-300 bg-surface p-4"
+      class="rounded-lg border border-border bg-surface p-4"
       aria-labelledby="smart-alert-defaults-title"
     >
       <div class="flex items-start gap-3">
-        <ShieldAlert class="mt-0.5 h-5 w-5 shrink-0 text-warning" aria-hidden="true" />
+        <ShieldAlert
+          class="mt-0.5 h-5 w-5 shrink-0 text-amber-600 dark:text-amber-400"
+          aria-hidden="true"
+        />
         <div>
           <h3 id="smart-alert-defaults-title" class="font-semibold text-base-content">
             SMART alert rules
@@ -62,61 +117,44 @@ export function ThresholdsTableSMARTDefaultsCard(props: ThresholdsTableSectionPr
         </div>
       </div>
 
-      <label class="mt-4 flex min-h-11 items-center justify-between gap-4 rounded-md border border-base-300 px-3 py-2 sm:min-h-0">
-        <span>
+      <div class={`mt-4 flex min-h-11 items-center justify-between gap-4 ${SMART_RULE_CARD_CLASS}`}>
+        <div>
           <span class="block text-sm font-medium text-base-content">Failed health status</span>
           <span class="block text-xs text-muted">
             Alert when SMART reports a failed health state.
           </span>
-        </span>
-        <input
-          type="checkbox"
-          class="toggle toggle-warning toggle-sm"
+        </div>
+        <TogglePrimitive
+          size="sm"
           checked={(props.tableProps.agentDefaults.smartHealthFailure ?? 1) > 0}
           onChange={(event) =>
             updateValue('smartHealthFailure', event.currentTarget.checked ? 1 : 0)
           }
-          aria-label="Alert on failed SMART health status"
+          ariaLabel="Alert on failed SMART health status"
         />
-      </label>
+      </div>
 
       <div class="mt-3 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-        <For each={counterRules}>
+        <For each={SMART_NUMERIC_RULES}>
           {(rule) => (
-            <label class="rounded-md border border-base-300 px-3 py-2">
-              <span class="block text-sm font-medium text-base-content">{rule.label}</span>
-              <span class="block min-h-8 text-xs text-muted">{rule.help}</span>
-              <input
-                type="number"
-                min="0"
-                step="1"
-                class="input input-bordered input-sm mt-2 w-full"
-                value={props.tableProps.agentDefaults[rule.key] ?? 0}
-                onInput={(event) => updateValue(rule.key, event.currentTarget.valueAsNumber)}
-                aria-label={`${rule.label} threshold`}
-              />
-            </label>
-          )}
-        </For>
-        <For each={percentageRules}>
-          {(rule) => (
-            <label class="rounded-md border border-base-300 px-3 py-2">
+            <label class={`block ${SMART_RULE_CARD_CLASS}`}>
               <span class="block text-sm font-medium text-base-content">{rule.label}</span>
               <span class="block min-h-8 text-xs text-muted">{rule.help}</span>
               <div class="mt-2 flex items-center gap-2">
                 <input
                   type="number"
                   min="0"
-                  max="100"
+                  max={rule.max}
                   step="1"
-                  class="input input-bordered input-sm w-full"
+                  class={SMART_NUMERIC_INPUT_CLASS}
                   value={props.tableProps.agentDefaults[rule.key] ?? 0}
-                  onInput={(event) =>
-                    updateValue(rule.key, Math.min(100, event.currentTarget.valueAsNumber))
-                  }
-                  aria-label={`${rule.label} percentage`}
+                  onInput={(event) => handleNumericInput(rule, event.currentTarget.value)}
+                  onBlur={(event) => handleNumericBlur(rule.key, event.currentTarget)}
+                  aria-label={`${rule.label} ${rule.ariaSuffix}`}
                 />
-                <span class="text-sm text-muted">%</span>
+                <Show when={rule.max === 100}>
+                  <span class="text-sm text-muted">%</span>
+                </Show>
               </div>
             </label>
           )}

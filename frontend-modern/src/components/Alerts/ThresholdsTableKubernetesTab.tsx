@@ -1,16 +1,11 @@
-import { Show, type JSX } from 'solid-js';
 import Boxes from 'lucide-solid/icons/boxes';
 import Network from 'lucide-solid/icons/network';
 import Server from 'lucide-solid/icons/server';
 import SquareStack from 'lucide-solid/icons/square-stack';
 import Tags from 'lucide-solid/icons/tags';
 
-import { ResourceTable } from './ResourceTable';
-import { CollapsibleSection } from './Thresholds/sections/CollapsibleSection';
-import { formatMetricValue } from '@/features/alerts/thresholds/helpers';
+import { ThresholdsTableResourceSection } from './ThresholdsTableResourceSection';
 import type { ThresholdsTableSectionProps } from '@/features/alerts/thresholds/thresholdsTableSectionProps';
-import type { Resource } from '@/features/alerts/thresholds/tableTypes';
-import { getAlertThresholdsDefaultsSummary } from '@/utils/alertThresholdsSectionPresentation';
 
 const KUBERNETES_WORKLOAD_COLUMNS = [
   'CPU %',
@@ -22,83 +17,16 @@ const KUBERNETES_WORKLOAD_COLUMNS = [
   'Net Out MB/s',
 ];
 const KUBERNETES_NODE_COLUMNS = ['CPU %', 'Memory %', 'Disk %'];
-
-function KubernetesResourceSection(
-  props: ThresholdsTableSectionProps & {
-    id: string;
-    title: string;
-    resources: () => Resource[];
-    columns: string[];
-    icon: JSX.Element;
-    typeKey: 'k8s-cluster' | 'k8s-node' | 'k8s-namespace' | 'k8s-deployment' | 'pod';
-    defaults?: Record<string, number | undefined>;
-  },
-) {
-  const { state, tableProps } = props;
-
-  return (
-    <Show when={state.hasSection(props.id)}>
-      <CollapsibleSection
-        id={props.id}
-        title={props.title}
-        defaultsSummary={getAlertThresholdsDefaultsSummary(props.columns, props.defaults)}
-        resourceCount={props.resources().length}
-        collapsed={state.isCollapsed(props.id)}
-        onToggle={() => state.toggleSection(props.id)}
-        icon={props.icon}
-        isGloballyDisabled={tableProps.disableAllKubernetes()}
-        emptyMessage="No Kubernetes alert targets match the current filters."
-      >
-        <div ref={state.registerSection(props.id)} class="scroll-mt-24">
-          <ResourceTable
-            title=""
-            onConfigureResourceIntent={tableProps.onConfigureResourceIntent}
-            resources={props.resources()}
-            columns={props.columns}
-            activeAlerts={tableProps.activeAlerts}
-            emptyMessage="No Kubernetes alert targets match the current filters."
-            onEdit={state.startEditing}
-            onSaveEdit={state.saveEdit}
-            onCancelEdit={state.cancelEdit}
-            onRemoveOverride={state.removeOverride}
-            onToggleDisabled={state.toggleDisabled}
-            showOfflineAlertsColumn={false}
-            editingId={state.editingId}
-            editingThresholds={state.editingThresholds}
-            setEditingThresholds={state.setEditingThresholds}
-            editingNote={state.editingNote}
-            setEditingNote={state.setEditingNote}
-            onBulkEdit={(ids) => state.handleBulkEdit(ids, props.columns)}
-            formatMetricValue={formatMetricValue}
-            hasActiveAlert={state.hasActiveAlert}
-            globalDefaults={props.defaults}
-            setGlobalDefaults={props.defaults ? tableProps.setKubernetesDefaults : undefined}
-            setHasUnsavedChanges={tableProps.setHasUnsavedChanges}
-            globalDisableFlag={tableProps.disableAllKubernetes}
-            onToggleGlobalDisable={() =>
-              tableProps.setDisableAllKubernetes(!tableProps.disableAllKubernetes())
-            }
-            showDelayColumn={props.columns.length > 0}
-            globalDelaySeconds={tableProps.timeThresholds()[props.typeKey]}
-            metricDelaySeconds={tableProps.metricTimeThresholds()[props.typeKey] ?? {}}
-            onMetricDelayChange={(metric, value) =>
-              state.updateMetricDelay(props.typeKey, metric, value)
-            }
-            factoryDefaults={props.defaults ? tableProps.factoryKubernetesDefaults : undefined}
-            onResetDefaults={props.defaults ? tableProps.resetKubernetesDefaults : undefined}
-          />
-        </div>
-      </CollapsibleSection>
-    </Show>
-  );
-}
+const KUBERNETES_EMPTY_MESSAGE = 'No Kubernetes alert targets match the current filters.';
 
 export function ThresholdsTableKubernetesTab(props: ThresholdsTableSectionProps) {
   const defaults = () => props.tableProps.kubernetesDefaults ?? {};
+  const toggleDisableAllKubernetes = () =>
+    props.tableProps.setDisableAllKubernetes(!props.tableProps.disableAllKubernetes());
 
   return (
     <>
-      <KubernetesResourceSection
+      <ThresholdsTableResourceSection
         {...props}
         id="kubernetesClusters"
         title="Clusters"
@@ -106,9 +34,15 @@ export function ThresholdsTableKubernetesTab(props: ThresholdsTableSectionProps)
         columns={KUBERNETES_WORKLOAD_COLUMNS}
         icon={<Network class="w-5 h-5" />}
         typeKey="k8s-cluster"
+        emptyMessage={KUBERNETES_EMPTY_MESSAGE}
+        globalDisableFlag={props.tableProps.disableAllKubernetes}
+        onToggleGlobalDisable={toggleDisableAllKubernetes}
         defaults={defaults()}
+        factoryDefaults={props.tableProps.factoryKubernetesDefaults}
+        setGlobalDefaults={props.tableProps.setKubernetesDefaults}
+        onResetDefaults={props.tableProps.resetKubernetesDefaults}
       />
-      <KubernetesResourceSection
+      <ThresholdsTableResourceSection
         {...props}
         id="kubernetesNodes"
         title="Nodes"
@@ -116,9 +50,15 @@ export function ThresholdsTableKubernetesTab(props: ThresholdsTableSectionProps)
         columns={KUBERNETES_NODE_COLUMNS}
         icon={<Server class="w-5 h-5" />}
         typeKey="k8s-node"
+        emptyMessage={KUBERNETES_EMPTY_MESSAGE}
+        globalDisableFlag={props.tableProps.disableAllKubernetes}
+        onToggleGlobalDisable={toggleDisableAllKubernetes}
         defaults={defaults()}
+        factoryDefaults={props.tableProps.factoryKubernetesDefaults}
+        setGlobalDefaults={props.tableProps.setKubernetesDefaults}
+        onResetDefaults={props.tableProps.resetKubernetesDefaults}
       />
-      <KubernetesResourceSection
+      <ThresholdsTableResourceSection
         {...props}
         id="kubernetesNamespaces"
         title="Namespaces"
@@ -126,8 +66,11 @@ export function ThresholdsTableKubernetesTab(props: ThresholdsTableSectionProps)
         columns={[]}
         icon={<Tags class="w-5 h-5" />}
         typeKey="k8s-namespace"
+        emptyMessage={KUBERNETES_EMPTY_MESSAGE}
+        globalDisableFlag={props.tableProps.disableAllKubernetes}
+        onToggleGlobalDisable={toggleDisableAllKubernetes}
       />
-      <KubernetesResourceSection
+      <ThresholdsTableResourceSection
         {...props}
         id="kubernetesDeployments"
         title="Deployments"
@@ -135,9 +78,15 @@ export function ThresholdsTableKubernetesTab(props: ThresholdsTableSectionProps)
         columns={KUBERNETES_WORKLOAD_COLUMNS}
         icon={<SquareStack class="w-5 h-5" />}
         typeKey="k8s-deployment"
+        emptyMessage={KUBERNETES_EMPTY_MESSAGE}
+        globalDisableFlag={props.tableProps.disableAllKubernetes}
+        onToggleGlobalDisable={toggleDisableAllKubernetes}
         defaults={defaults()}
+        factoryDefaults={props.tableProps.factoryKubernetesDefaults}
+        setGlobalDefaults={props.tableProps.setKubernetesDefaults}
+        onResetDefaults={props.tableProps.resetKubernetesDefaults}
       />
-      <KubernetesResourceSection
+      <ThresholdsTableResourceSection
         {...props}
         id="kubernetesPods"
         title="Pods"
@@ -145,7 +94,13 @@ export function ThresholdsTableKubernetesTab(props: ThresholdsTableSectionProps)
         columns={KUBERNETES_WORKLOAD_COLUMNS}
         icon={<Boxes class="w-5 h-5" />}
         typeKey="pod"
+        emptyMessage={KUBERNETES_EMPTY_MESSAGE}
+        globalDisableFlag={props.tableProps.disableAllKubernetes}
+        onToggleGlobalDisable={toggleDisableAllKubernetes}
         defaults={defaults()}
+        factoryDefaults={props.tableProps.factoryKubernetesDefaults}
+        setGlobalDefaults={props.tableProps.setKubernetesDefaults}
+        onResetDefaults={props.tableProps.resetKubernetesDefaults}
       />
     </>
   );

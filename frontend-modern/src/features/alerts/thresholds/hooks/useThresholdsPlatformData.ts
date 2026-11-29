@@ -146,278 +146,160 @@ export function useThresholdsPlatformData(inputs: ThresholdsDataInputs) {
   const trueNASDiskDefaults = () => props.trueNASDiskDefaults ?? {};
   const vmwareDefaults = () => props.vmwareDefaults ?? {};
 
-  const kubernetesClustersWithOverrides = createMemo<TableResource[]>((prev = []) => {
-    if (editingId()) return prev;
-    const search = searchTerm().toLowerCase();
-    const overridesMap = createOverridesMap(props.overrides());
-    return buildKubernetesPageModel(allResources())
-      .clusters.map((resource) =>
-        toTableResource({
-          resource,
-          type: 'kubernetesCluster',
-          resourceType: 'Kubernetes Cluster',
-          defaults: kubernetesDefaults(),
-          overridesMap,
-          node: kubernetesClusterName(resource),
-          instance: kubernetesClusterName(resource),
-        }),
-      )
-      .filter((resource) => searchResource(resource, search));
-  }, []);
+  const searchLower = createMemo(() => searchTerm().toLowerCase());
+  const overridesMapMemo = createMemo(() => createOverridesMap(props.overrides()));
+  const kubernetesModel = createMemo(() => buildKubernetesPageModel(allResources()));
+  const trueNASModel = createMemo(() => buildTrueNASPageModel(allResources()));
+  const vmwareModel = createMemo(() => buildVmwarePageModel(allResources()));
 
-  const kubernetesNodesWithOverrides = createMemo<TableResource[]>((prev = []) => {
-    if (editingId()) return prev;
-    const search = searchTerm().toLowerCase();
-    const overridesMap = createOverridesMap(props.overrides());
-    return buildKubernetesPageModel(allResources())
-      .nodes.map((resource) =>
-        toTableResource({
-          resource,
-          type: 'kubernetesNode',
-          resourceType: 'Kubernetes Node',
-          defaults: kubernetesDefaults(),
-          overridesMap,
-          node: readString(resource.kubernetes?.nodeName) || resource.name,
-          instance: kubernetesClusterName(resource),
-        }),
-      )
-      .filter((resource) => searchResource(resource, search));
-  }, []);
+  const createPlatformList = (
+    source: () => Resource[],
+    type: AlertPlatformResourceType,
+    resourceType: string,
+    getDefaults: (resource: Resource) => Record<string, number | undefined>,
+    getNode: (resource: Resource) => string,
+    getInstance: (resource: Resource) => string,
+  ) =>
+    createMemo<TableResource[]>((prev = []) => {
+      if (editingId()) return prev;
+      const search = searchLower();
+      const overridesMap = overridesMapMemo();
+      return source()
+        .map((resource) =>
+          toTableResource({
+            resource,
+            type,
+            resourceType,
+            defaults: getDefaults(resource),
+            overridesMap,
+            node: getNode(resource),
+            instance: getInstance(resource),
+          }),
+        )
+        .filter((resource) => searchResource(resource, search));
+    }, []);
 
-  const kubernetesNamespacesWithOverrides = createMemo<TableResource[]>((prev = []) => {
-    if (editingId()) return prev;
-    const search = searchTerm().toLowerCase();
-    const overridesMap = createOverridesMap(props.overrides());
-    return buildKubernetesPageModel(allResources())
-      .namespaces.map((resource) =>
-        toTableResource({
-          resource,
-          type: 'kubernetesNamespace',
-          resourceType: 'Kubernetes Namespace',
-          defaults: {},
-          overridesMap,
-          node: kubernetesClusterName(resource),
-          instance: kubernetesClusterName(resource),
-        }),
-      )
-      .filter((resource) => searchResource(resource, search));
-  }, []);
-
-  const kubernetesDeploymentsWithOverrides = createMemo<TableResource[]>((prev = []) => {
-    if (editingId()) return prev;
-    const search = searchTerm().toLowerCase();
-    const overridesMap = createOverridesMap(props.overrides());
-    return buildKubernetesPageModel(allResources())
-      .deployments.map((resource) =>
-        toTableResource({
-          resource,
-          type: 'kubernetesDeployment',
-          resourceType: 'Kubernetes Deployment',
-          defaults: kubernetesDefaults(),
-          overridesMap,
-          node: kubernetesNamespace(resource),
-          instance: kubernetesClusterName(resource),
-        }),
-      )
-      .filter((resource) => searchResource(resource, search));
-  }, []);
-
-  const kubernetesPodsWithOverrides = createMemo<TableResource[]>((prev = []) => {
-    if (editingId()) return prev;
-    const search = searchTerm().toLowerCase();
-    const overridesMap = createOverridesMap(props.overrides());
-    return buildKubernetesPageModel(allResources())
-      .pods.map((resource) =>
-        toTableResource({
-          resource,
-          type: 'kubernetesPod',
-          resourceType: 'Kubernetes Pod',
-          defaults: kubernetesDefaults(),
-          overridesMap,
-          node: readString(resource.kubernetes?.nodeName) || kubernetesNamespace(resource),
-          instance: kubernetesClusterName(resource),
-        }),
-      )
-      .filter((resource) => searchResource(resource, search));
-  }, []);
-
-  const trueNASSystemsWithOverrides = createMemo<TableResource[]>((prev = []) => {
-    if (editingId()) return prev;
-    const search = searchTerm().toLowerCase();
-    const overridesMap = createOverridesMap(props.overrides());
-    return buildTrueNASPageModel(allResources())
-      .systems.map((resource) =>
-        toTableResource({
-          resource,
-          type: 'truenasSystem',
-          resourceType: 'TrueNAS System',
-          defaults: trueNASDefaults(),
-          overridesMap,
-          node: trueNASSystemName(resource),
-          instance: 'TrueNAS',
-        }),
-      )
-      .filter((resource) => searchResource(resource, search));
-  }, []);
-
-  const trueNASPoolsWithOverrides = createMemo<TableResource[]>((prev = []) => {
-    if (editingId()) return prev;
-    const search = searchTerm().toLowerCase();
-    const overridesMap = createOverridesMap(props.overrides());
-    return buildTrueNASPageModel(allResources())
-      .pools.map((resource) =>
-        toTableResource({
-          resource,
-          type: 'truenasPool',
-          resourceType: 'TrueNAS Pool',
-          defaults: { usage: trueNASDefaults().usage ?? 85 },
-          overridesMap,
-          node: trueNASSystemName(resource),
-          instance: 'TrueNAS',
-        }),
-      )
-      .filter((resource) => searchResource(resource, search));
-  }, []);
-
-  const trueNASDatasetsWithOverrides = createMemo<TableResource[]>((prev = []) => {
-    if (editingId()) return prev;
-    const search = searchTerm().toLowerCase();
-    const overridesMap = createOverridesMap(props.overrides());
-    return buildTrueNASPageModel(allResources())
-      .datasets.map((resource) =>
-        toTableResource({
-          resource,
-          type: 'truenasDataset',
-          resourceType: 'TrueNAS Dataset',
-          defaults: { usage: trueNASDefaults().usage ?? 85 },
-          overridesMap,
-          node: trueNASSystemName(resource),
-          instance: 'TrueNAS',
-        }),
-      )
-      .filter((resource) => searchResource(resource, search));
-  }, []);
-
-  const trueNASDisksWithOverrides = createMemo<TableResource[]>((prev = []) => {
-    if (editingId()) return prev;
-    const search = searchTerm().toLowerCase();
-    const overridesMap = createOverridesMap(props.overrides());
-    return buildTrueNASPageModel(allResources())
-      .disks.map((resource) =>
-        toTableResource({
-          resource,
-          type: 'truenasDisk',
-          resourceType: 'TrueNAS Disk',
-          // Each disk inherits the trigger saving would apply to it: the
-          // TrueNAS-wide value, else its type's disk temperature trigger.
-          defaults: {
-            temperature: resolveTrueNASDiskTemperatureDefault(
-              trueNASDiskDefaults().temperature,
-              {
-                agentDiskTemperature: props.agentDefaults?.diskTemperature,
-                diskTempByType: props.diskTempByType ?? {},
-              },
-              resource.physicalDisk?.diskType,
-            ),
-          },
-          overridesMap,
-          node: trueNASSystemName(resource),
-          instance: readString(resource.physicalDisk?.diskType) || 'TrueNAS',
-        }),
-      )
-      .filter((resource) => searchResource(resource, search));
-  }, []);
-
-  const vmwareHostsWithOverrides = createMemo<TableResource[]>((prev = []) => {
-    if (editingId()) return prev;
-    const search = searchTerm().toLowerCase();
-    const overridesMap = createOverridesMap(props.overrides());
-    return buildVmwarePageModel(allResources())
-      .hosts.map((resource) =>
-        toTableResource({
-          resource,
-          type: 'vmwareHost',
-          resourceType: 'vSphere Host',
-          defaults: vmwareDefaults(),
-          overridesMap,
-          node: vmwareNodeName(resource),
-          instance: vmwareConnectionName(resource),
-        }),
-      )
-      .filter((resource) => searchResource(resource, search));
-  }, []);
-
-  const vmwareVMsWithOverrides = createMemo<TableResource[]>((prev = []) => {
-    if (editingId()) return prev;
-    const search = searchTerm().toLowerCase();
-    const overridesMap = createOverridesMap(props.overrides());
-    return buildVmwarePageModel(allResources())
-      .vms.map((resource) =>
-        toTableResource({
-          resource,
-          type: 'vmwareVm',
-          resourceType: 'vSphere VM',
-          defaults: vmwareDefaults(),
-          overridesMap,
-          node: vmwareNodeName(resource),
-          instance: vmwareConnectionName(resource),
-        }),
-      )
-      .filter((resource) => searchResource(resource, search));
-  }, []);
-
-  const vmwareDatastoresWithOverrides = createMemo<TableResource[]>((prev = []) => {
-    if (editingId()) return prev;
-    const search = searchTerm().toLowerCase();
-    const overridesMap = createOverridesMap(props.overrides());
-    return buildVmwarePageModel(allResources())
-      .datastores.map((resource) =>
-        toTableResource({
-          resource,
-          type: 'vmwareDatastore',
-          resourceType: 'vSphere Datastore',
-          defaults: { usage: vmwareDefaults().usage ?? 85 },
-          overridesMap,
-          node: vmwareNodeName(resource),
-          instance: vmwareConnectionName(resource),
-        }),
-      )
-      .filter((resource) => searchResource(resource, search));
-  }, []);
-
-  const vmwareNetworksWithOverrides = createMemo<TableResource[]>((prev = []) => {
-    if (editingId()) return prev;
-    const search = searchTerm().toLowerCase();
-    const overridesMap = createOverridesMap(props.overrides());
-    return buildVmwarePageModel(allResources())
-      .networks.map((resource) =>
-        toTableResource({
-          resource,
-          type: 'vmwareNetwork',
-          resourceType: 'vSphere Network',
-          defaults: {},
-          overridesMap,
-          node: vmwareNodeName(resource),
-          instance: vmwareConnectionName(resource),
-        }),
-      )
-      .filter((resource) => searchResource(resource, search));
-  }, []);
+  const emptyDefaults = () => ({});
+  const trueNASInstance = () => 'TrueNAS';
+  const trueNASUsageDefaults = () => ({ usage: trueNASDefaults().usage ?? 85 });
+  const vmwareUsageDefaults = () => ({ usage: vmwareDefaults().usage ?? 85 });
 
   return {
-    kubernetesClustersWithOverrides,
-    kubernetesNodesWithOverrides,
-    kubernetesNamespacesWithOverrides,
-    kubernetesDeploymentsWithOverrides,
-    kubernetesPodsWithOverrides,
-    trueNASSystemsWithOverrides,
-    trueNASPoolsWithOverrides,
-    trueNASDatasetsWithOverrides,
-    trueNASDisksWithOverrides,
-    vmwareHostsWithOverrides,
-    vmwareVMsWithOverrides,
-    vmwareDatastoresWithOverrides,
-    vmwareNetworksWithOverrides,
+    kubernetesClustersWithOverrides: createPlatformList(
+      () => kubernetesModel().clusters,
+      'kubernetesCluster',
+      'Kubernetes Cluster',
+      kubernetesDefaults,
+      kubernetesClusterName,
+      kubernetesClusterName,
+    ),
+    kubernetesNodesWithOverrides: createPlatformList(
+      () => kubernetesModel().nodes,
+      'kubernetesNode',
+      'Kubernetes Node',
+      kubernetesDefaults,
+      (resource) => readString(resource.kubernetes?.nodeName) || resource.name,
+      kubernetesClusterName,
+    ),
+    kubernetesNamespacesWithOverrides: createPlatformList(
+      () => kubernetesModel().namespaces,
+      'kubernetesNamespace',
+      'Kubernetes Namespace',
+      emptyDefaults,
+      kubernetesClusterName,
+      kubernetesClusterName,
+    ),
+    kubernetesDeploymentsWithOverrides: createPlatformList(
+      () => kubernetesModel().deployments,
+      'kubernetesDeployment',
+      'Kubernetes Deployment',
+      kubernetesDefaults,
+      kubernetesNamespace,
+      kubernetesClusterName,
+    ),
+    kubernetesPodsWithOverrides: createPlatformList(
+      () => kubernetesModel().pods,
+      'kubernetesPod',
+      'Kubernetes Pod',
+      kubernetesDefaults,
+      (resource) => readString(resource.kubernetes?.nodeName) || kubernetesNamespace(resource),
+      kubernetesClusterName,
+    ),
+    trueNASSystemsWithOverrides: createPlatformList(
+      () => trueNASModel().systems,
+      'truenasSystem',
+      'TrueNAS System',
+      trueNASDefaults,
+      trueNASSystemName,
+      trueNASInstance,
+    ),
+    trueNASPoolsWithOverrides: createPlatformList(
+      () => trueNASModel().pools,
+      'truenasPool',
+      'TrueNAS Pool',
+      trueNASUsageDefaults,
+      trueNASSystemName,
+      trueNASInstance,
+    ),
+    trueNASDatasetsWithOverrides: createPlatformList(
+      () => trueNASModel().datasets,
+      'truenasDataset',
+      'TrueNAS Dataset',
+      trueNASUsageDefaults,
+      trueNASSystemName,
+      trueNASInstance,
+    ),
+    trueNASDisksWithOverrides: createPlatformList(
+      () => trueNASModel().disks,
+      'truenasDisk',
+      'TrueNAS Disk',
+      // Each disk inherits the trigger saving would apply to it: the
+      // TrueNAS-wide value, else its type's disk temperature trigger.
+      (resource) => ({
+        temperature: resolveTrueNASDiskTemperatureDefault(
+          trueNASDiskDefaults().temperature,
+          {
+            agentDiskTemperature: props.agentDefaults?.diskTemperature,
+            diskTempByType: props.diskTempByType ?? {},
+          },
+          resource.physicalDisk?.diskType,
+        ),
+      }),
+      trueNASSystemName,
+      (resource) => readString(resource.physicalDisk?.diskType) || 'TrueNAS',
+    ),
+    vmwareHostsWithOverrides: createPlatformList(
+      () => vmwareModel().hosts,
+      'vmwareHost',
+      'vSphere Host',
+      vmwareDefaults,
+      vmwareNodeName,
+      vmwareConnectionName,
+    ),
+    vmwareVMsWithOverrides: createPlatformList(
+      () => vmwareModel().vms,
+      'vmwareVm',
+      'vSphere VM',
+      vmwareDefaults,
+      vmwareNodeName,
+      vmwareConnectionName,
+    ),
+    vmwareDatastoresWithOverrides: createPlatformList(
+      () => vmwareModel().datastores,
+      'vmwareDatastore',
+      'vSphere Datastore',
+      vmwareUsageDefaults,
+      vmwareNodeName,
+      vmwareConnectionName,
+    ),
+    vmwareNetworksWithOverrides: createPlatformList(
+      () => vmwareModel().networks,
+      'vmwareNetwork',
+      'vSphere Network',
+      emptyDefaults,
+      vmwareNodeName,
+      vmwareConnectionName,
+    ),
   };
 }
 

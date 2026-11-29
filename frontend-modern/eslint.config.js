@@ -198,10 +198,7 @@ const DARK_MODE_CONTRAST_RULES = [
 // Pre-existing component violations tracked by active fixes/PRs; remove each
 // entry as its fix lands so the ratchet tightens to zero.
 const DARK_MODE_CONTRAST_PREEXISTING_COMPONENT_FILES = [
-  'src/components/Alerts/Thresholds/sections/CollapsibleSection.tsx',
-  'src/components/Alerts/WebhookConfigForm.tsx',
   'src/components/Settings/APITokenManager.tsx',
-  'src/components/shared/statusBadgeModel.ts',
 ];
 
 // Pulse uses Tailwind CSS v4 with its own semantic tokens (bg-page, bg-surface,
@@ -281,12 +278,6 @@ const pulseCssGuardPlugin = {
   },
 };
 
-// Pre-existing files containing dead Tailwind v3 utility classes; remove each
-// entry as its browser-verified visual fix lands so the ratchet tightens to zero.
-const DEAD_TAILWIND_V3_PREEXISTING_FILES = [
-  'src/components/Alerts/Thresholds/sections/CollapsibleSection.tsx',
-];
-
 // Pre-existing files using Tailwind v4 outline-none; remove each entry as its
 // browser-verified accessibility fix lands so the ratchet tightens to zero.
 const OUTLINE_NONE_PREEXISTING_FILES = [
@@ -312,9 +303,6 @@ const PRODUCTION_UI_SOURCE_FILES = [
 // Pre-existing files containing undefined DaisyUI classes; remove each entry as
 // its visual fix lands (with browser verification) so the ratchet tightens to zero.
 const UNDEFINED_DAISYUI_PREEXISTING_FILES = [
-  'src/components/AI/FindingsPanel.tsx',
-  'src/components/Alerts/IncidentTimelinePanel.tsx',
-  'src/components/Alerts/ThresholdsTableSMARTDefaultsCard.tsx',
   'src/components/Infrastructure/AvailabilityDrawerHistory.tsx',
   'src/components/Infrastructure/AvailabilityProbeStatusCard.tsx',
   'src/components/Settings/BrandingSettingsCard.tsx',
@@ -474,12 +462,10 @@ export default tseslint.config(
       'pulse/no-undefined-daisyui-classes': 'error',
     },
   },
-  // Block dead Tailwind v3 utility classes that silently emit zero CSS in
-  // Tailwind CSS v4 while tracking pre-existing files until browser-verified
-  // fixes land.
+  // Block dead Tailwind v3 utility classes everywhere in production UI source.
   {
     files: PRODUCTION_UI_SOURCE_FILES,
-    ignores: ['**/__tests__/**', '**/*.test.{ts,tsx}', ...DEAD_TAILWIND_V3_PREEXISTING_FILES],
+    ignores: ['**/__tests__/**', '**/*.test.{ts,tsx}'],
     plugins: { pulse: pulseCssGuardPlugin },
     rules: {
       'pulse/no-dead-tailwind-v3-classes': 'error',

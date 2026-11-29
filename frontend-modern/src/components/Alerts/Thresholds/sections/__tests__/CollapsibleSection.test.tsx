@@ -402,6 +402,8 @@ describe('CollapsibleSection', () => {
     ));
 
     const wrapper = container.querySelector('[data-testid="section-test"]')!;
+    expect(wrapper.className).toContain('border-border');
+    expect(wrapper.className).toContain('bg-surface-alt');
     expect(wrapper.className).toContain('opacity-60');
   });
 
@@ -414,7 +416,8 @@ describe('CollapsibleSection', () => {
 
     const wrapper = container.querySelector('[data-testid="section-test"]')!;
     expect(wrapper.className).toContain('ring-2');
-    expect(wrapper.className).toContain('ring-blue-400');
+    expect(wrapper.className).toContain('ring-blue-400/50');
+    expect(wrapper.className).not.toContain('ring-opacity-50');
   });
 });
 

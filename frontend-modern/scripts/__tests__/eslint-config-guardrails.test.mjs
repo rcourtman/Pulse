@@ -190,8 +190,8 @@ describe('eslint UI safety and dark-mode contrast guardrails', () => {
 
     // Pre-existing dark-mode contrast files still enforce dead bg-base and DaisyUI checks.
     const contrastTrackedErrors = await lintSnippet(
-      'src/components/Alerts/WebhookConfigForm.tsx',
-      `export const Form = () => <div class="bg-base border-base-300" />;`,
+      'src/components/Settings/APITokenManager.tsx',
+      `export const Panel = () => <div class="bg-base border-base-300" />;`,
     );
     const contrastTrackedMessages = contrastTrackedErrors.map((entry) => entry.message);
     expect(contrastTrackedMessages).toContainEqual(
@@ -203,11 +203,59 @@ describe('eslint UI safety and dark-mode contrast guardrails', () => {
 
     // Pre-existing DaisyUI files still enforce dead bg-base checks.
     const daisyTrackedErrors = await lintSnippet(
-      'src/components/Alerts/ThresholdsTableSMARTDefaultsCard.tsx',
+      'src/components/Settings/BrandingSettingsCard.tsx',
       `export const Card = () => <div class="bg-base" />;`,
     );
     expect(daisyTrackedErrors.map((entry) => entry.message)).toContainEqual(
       expect.stringContaining('Dead CSS class "bg-base"'),
+    );
+
+    // Fixed SMART defaults, timeline, and Patrol findings files are no longer exempt.
+    const smartCardErrors = await lintSnippet(
+      'src/components/Alerts/ThresholdsTableSMARTDefaultsCard.tsx',
+      `export const Card = () => <div class="border-base-300 text-warning input-bordered" />;`,
+    );
+    const smartCardMessages = smartCardErrors.map((entry) => entry.message);
+    expect(smartCardMessages).toContainEqual(
+      expect.stringContaining('Undefined DaisyUI class "border-base-300"'),
+    );
+    expect(smartCardMessages).toContainEqual(
+      expect.stringContaining('Undefined DaisyUI class "text-warning"'),
+    );
+    expect(smartCardMessages).toContainEqual(
+      expect.stringContaining('Undefined DaisyUI class "input-bordered"'),
+    );
+
+    const timelineErrors = await lintSnippet(
+      'src/components/Alerts/IncidentTimelinePanel.tsx',
+      `export const Panel = () => <div class="text-error text-primary" />;`,
+    );
+    expect(timelineErrors.map((entry) => entry.message)).toContainEqual(
+      expect.stringContaining('Undefined DaisyUI class "text-error"'),
+    );
+
+    const findingsErrors = await lintSnippet(
+      'src/components/AI/FindingsPanel.tsx',
+      `export const Panel = () => <button class="focus-visible:ring-primary/40" />;`,
+    );
+    expect(findingsErrors.map((entry) => entry.message)).toContainEqual(
+      expect.stringContaining('Undefined DaisyUI class "focus-visible:ring-primary/40"'),
+    );
+
+    const webhookErrors = await lintSnippet(
+      'src/components/Alerts/WebhookConfigForm.tsx',
+      `export const Form = () => <button class="hover:bg-slate-100" />;`,
+    );
+    expect(webhookErrors.map((entry) => entry.message)).toContainEqual(
+      expect.stringContaining('Light hover background'),
+    );
+
+    const badgeModelErrors = await lintSnippet(
+      'src/components/shared/statusBadgeModel.ts',
+      `export const bad = 'dark:bg-blue-500 dark:text-blue-200';`,
+    );
+    expect(badgeModelErrors.map((entry) => entry.message)).toContainEqual(
+      expect.stringContaining('opaque dark:bg-*-400/500'),
     );
   });
 
@@ -349,10 +397,10 @@ describe('eslint UI safety and dark-mode contrast guardrails', () => {
     );
     expect(hookMessages).toContainEqual(expect.stringContaining('Tailwind v4 "outline-none"'));
 
-    // Pre-existing tracked files still enforce the remaining Tailwind v4 guards.
+    // CollapsibleSection is no longer exempt from dead Tailwind v3 or dark-mode contrast guards.
     const collapsibleErrors = await lintSnippet(
       'src/components/Alerts/Thresholds/sections/CollapsibleSection.tsx',
-      `export const Section = () => <div class="bg-base outline-none border-base-300" />;`,
+      `export const Section = () => <div class="bg-base outline-none border-base-300 ring-opacity-50 hover:bg-slate-100" />;`,
     );
     const collapsibleMessages = collapsibleErrors.map((entry) => entry.message);
     expect(collapsibleMessages).toContainEqual(expect.stringContaining('Dead CSS class "bg-base"'));
@@ -360,7 +408,11 @@ describe('eslint UI safety and dark-mode contrast guardrails', () => {
       expect.stringContaining('Undefined DaisyUI class "border-base-300"'),
     );
     expect(collapsibleMessages).toContainEqual(
+      expect.stringContaining('Dead Tailwind v3 class "ring-opacity-50"'),
+    );
+    expect(collapsibleMessages).toContainEqual(
       expect.stringContaining('Tailwind v4 "outline-none"'),
     );
+    expect(collapsibleMessages).toContainEqual(expect.stringContaining('Light hover background'));
   });
 });
