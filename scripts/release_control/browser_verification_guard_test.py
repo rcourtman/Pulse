@@ -662,6 +662,57 @@ class IntegrationRangeTest(GuardRepoTestCase):
         self.merge_advanced_main_into_candidate()
         self.assertEqual(self.run_range(), (0, ""))
 
+    def test_covered_final_bytes_do_not_need_formatting_fallback(self) -> None:
+        self.merge_advanced_main_into_candidate()
+        with patch("browser_verification_guard.formatting_only_paths") as formatting:
+            self.assertEqual(self.run_range(), (0, ""))
+        formatting.assert_not_called()
+
+    def test_only_uncovered_bytes_are_considered_for_formatting_exemption(self) -> None:
+        self.verified_change(CHANGED_PATH, "export const a = 1;\n", "verified")
+        self.write(OTHER_PATH, "export const b = 2;\n")
+        self.commit("unverified value edit")
+        with patch("browser_verification_guard.formatting_only_paths", return_value=set()) as formatting:
+            status, stderr = self.run_range()
+        self.assertEqual(status, 1)
+        self.assertIn(OTHER_PATH, stderr)
+        self.assertNotIn(CHANGED_PATH, stderr)
+        formatting.assert_called_once_with(
+            [OTHER_PATH], commit=self.git("rev-parse", "HEAD"),
+            base=self.base, repo_root=self.repo_root,
+        )
+
+    def test_invalid_receipt_cannot_skip_formatting_or_admit_source(self) -> None:
+        self.write(CHANGED_PATH, "export const a = 1;\n")
+        self.write_receipt([CHANGED_PATH], base="b" * 40)
+        self.commit("incorrect parent")
+        with patch("browser_verification_guard.formatting_only_paths", return_value=set()) as formatting:
+            status, stderr = self.run_range()
+        self.assertEqual(status, 1)
+        self.assertIn("base_sha must match", stderr)
+        formatting.assert_called_once_with(
+            [CHANGED_PATH], commit=self.git("rev-parse", "HEAD"),
+            base=self.base, repo_root=self.repo_root,
+        )
+
+    @unittest.skipUnless(REAL_PRETTIER.exists(), "prettier not installed under frontend-modern")
+    def test_mixed_covered_and_real_formatting_only_source_still_passes(self) -> None:
+        self.write(OTHER_PATH, "export const b = {x:1}\n")
+        self.base = self.commit("unformatted baseline")
+        self.verified_change(CHANGED_PATH, "export const a = 1;\n", "verified value edit")
+        self.write(OTHER_PATH, "export const b = { x: 1 };\n")
+        self.commit("format only")
+        self.env["PULSE_PRETTIER_BIN"] = str(REAL_PRETTIER)
+        self.assertEqual(self.run_range(), (0, ""))
+        # A value edit with the same layout is not an exemption, even though
+        # another path in the range still carries valid browser proof.
+        self.write(OTHER_PATH, "export const b = { x: 2 };\n")
+        self.commit("unverified value edit")
+        status, stderr = self.run_range()
+        self.assertEqual(status, 1)
+        self.assertIn(OTHER_PATH, stderr)
+        self.assertNotIn(CHANGED_PATH, stderr)
+
     def test_accepts_receipt_recorded_in_a_later_commit(self) -> None:
         self.write(CHANGED_PATH, "export const a = 1;\n")
         self.commit("frontend change")
