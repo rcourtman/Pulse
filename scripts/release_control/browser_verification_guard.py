@@ -527,11 +527,11 @@ def range_coverage_errors(
     base: str,
     head: str,
     repo_root: Path = REPO_ROOT,
-) -> tuple[list[str], list[str]]:
+) -> tuple[list[str], list[str], set[str]]:
     """Changed frontend paths whose final content no receipt in range verified.
 
     Returned beside the range's receipt-rule violations, which block on their
-    own.
+    own, and its formatting-only exemptions.
 
     Integration merges reviewed commits onto a main that keeps moving, so the
     range tip is usually a merge and the range carries several independently
@@ -544,8 +544,16 @@ def range_coverage_errors(
     covered, diagnostics, violations = range_receipt_coverage(base, head, repo_root=repo_root)
     final = content_sha256(changed_paths, commit=head, repo_root=repo_root)
     uncovered = [path for path in changed_paths if final[path] not in covered.get(path, {})]
+    # Exact, parent-bound receipt coverage is already sufficient. Only paths
+    # without it need the fallback formatting comparison: spawning prettier
+    # for every already-proved file made ordinary integration pay for an
+    # exemption it never used. Invalid/stale/merge receipts cannot skip this.
+    reformatted = formatting_only_paths(
+        uncovered, commit=head, base=base, repo_root=repo_root
+    ) if uncovered else set()
+    uncovered = [path for path in uncovered if path not in reformatted]
     if not uncovered:
-        return [], violations
+        return [], violations, reformatted
     errors: list[str] = []
     for path in uncovered:
         errors.append(
@@ -566,7 +574,7 @@ def range_coverage_errors(
         if len(prior) > 3:
             errors.append(f"{path}: {len(prior) - 3} further valid receipt(s) omitted from hints")
     errors.extend(diagnostics)
-    return errors, violations
+    return errors, violations, reformatted
 
 
 def build_template(paths: Sequence[str], *, repo_root: Path = REPO_ROOT) -> dict:
@@ -853,24 +861,20 @@ def check_commit(
 def check_range(paths: Sequence[str], *, base: str, head: str, repo_root: Path = REPO_ROOT) -> int:
     """Validate base..head: violations block always, coverage when frontend source changed."""
     changed_frontend_paths = frontend_runtime_paths(paths)
-    if changed_frontend_paths:
-        reformatted = formatting_only_paths(
-            changed_frontend_paths, commit=head, base=base, repo_root=repo_root
-        )
-        if reformatted:
-            print(
-                f"Browser verification guard: {len(reformatted)} path(s) are prettier-only "
-                "reformats of their committed content, with no visual delta to verify."
-            )
-            changed_frontend_paths = [
-                path for path in changed_frontend_paths if path not in reformatted
-            ]
     try:
-        errors, violations = range_coverage_errors(
+        errors, violations, reformatted = range_coverage_errors(
             changed_frontend_paths, base=base, head=head, repo_root=repo_root
         )
     except subprocess.CalledProcessError as exc:
         return blocked(f"unable to evaluate browser verification range: {exc}")
+    if reformatted:
+        print(
+            f"Browser verification guard: {len(reformatted)} path(s) are prettier-only "
+            "reformats of their committed content, with no visual delta to verify."
+        )
+        changed_frontend_paths = [
+            path for path in changed_frontend_paths if path not in reformatted
+        ]
     if errors:
         return blocked(
             f"browser verification does not cover {base[:12]}..{head[:12]}:",
