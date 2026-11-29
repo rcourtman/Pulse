@@ -388,7 +388,7 @@ describe('StackedMemoryBar', () => {
     render(() => <StackedMemoryBar used={7 * 1024 ** 3} total={8 * 1024 ** 3} anomaly={anomaly} />);
     // 90/30 = 3.0x
     expect(screen.getByText('3.0x')).toBeInTheDocument();
-    expect(screen.getByText('3.0x')).toHaveClass('text-red-400');
+    expect(screen.getByText('3.0x')).toHaveClass('text-red-700', 'dark:text-red-400');
   });
 
   it('renders up-arrow anomaly for moderate anomaly', () => {
@@ -407,7 +407,7 @@ describe('StackedMemoryBar', () => {
     render(() => <StackedMemoryBar used={4 * 1024 ** 3} total={8 * 1024 ** 3} anomaly={anomaly} />);
     // 50/30 = 1.67x → '↑↑'
     expect(screen.getByText('↑↑')).toBeInTheDocument();
-    expect(screen.getByText('↑↑')).toHaveClass('text-yellow-400');
+    expect(screen.getByText('↑↑')).toHaveClass('text-amber-700', 'dark:text-yellow-400');
   });
 
   it('does not render anomaly indicator when anomaly is null', () => {

@@ -470,8 +470,8 @@ export function buildStackedDiskBarPresentation(
   return {
     aggregateMode,
     anomalyClass: anomaly
-      ? (ANOMALY_SEVERITY_CLASS[anomaly.severity] ?? 'text-yellow-400')
-      : 'text-yellow-400',
+      ? (ANOMALY_SEVERITY_CLASS[anomaly.severity] ?? 'text-amber-700 dark:text-yellow-400')
+      : 'text-amber-700 dark:text-yellow-400',
     anomalyDescription: anomaly?.description,
     anomalyRatio,
     barColor,

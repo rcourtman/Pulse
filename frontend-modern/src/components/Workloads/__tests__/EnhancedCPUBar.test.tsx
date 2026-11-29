@@ -173,39 +173,39 @@ describe('EnhancedCPUBar', () => {
       expect(screen.getByText('↑')).toBeInTheDocument();
     });
 
-    it('applies critical severity class (text-red-400)', () => {
+    it('applies critical severity class (text-red-700 dark:text-red-400)', () => {
       const anomaly = makeAnomaly({ severity: 'critical', current_value: 90, baseline_mean: 30 });
       render(() => <EnhancedCPUBar usage={90} anomaly={anomaly} />);
       const indicator = screen.getByText('3.0x');
-      expect(indicator).toHaveClass('text-red-400');
+      expect(indicator).toHaveClass('text-red-700', 'dark:text-red-400');
     });
 
-    it('applies high severity class (text-orange-400)', () => {
+    it('applies high severity class (text-orange-700 dark:text-orange-400)', () => {
       const anomaly = makeAnomaly({ severity: 'high', current_value: 60, baseline_mean: 30 });
       render(() => <EnhancedCPUBar usage={60} anomaly={anomaly} />);
       const indicator = screen.getByText('2.0x');
-      expect(indicator).toHaveClass('text-orange-400');
+      expect(indicator).toHaveClass('text-orange-700', 'dark:text-orange-400');
     });
 
-    it('applies medium severity class (text-yellow-400)', () => {
+    it('applies medium severity class (text-amber-700 dark:text-yellow-400)', () => {
       const anomaly = makeAnomaly({ severity: 'medium', current_value: 60, baseline_mean: 30 });
       render(() => <EnhancedCPUBar usage={60} anomaly={anomaly} />);
       const indicator = screen.getByText('2.0x');
-      expect(indicator).toHaveClass('text-yellow-400');
+      expect(indicator).toHaveClass('text-amber-700', 'dark:text-yellow-400');
     });
 
-    it('applies low severity class (text-blue-400)', () => {
+    it('applies low severity class (text-blue-700 dark:text-blue-400)', () => {
       const anomaly = makeAnomaly({ severity: 'low', current_value: 60, baseline_mean: 30 });
       render(() => <EnhancedCPUBar usage={60} anomaly={anomaly} />);
       const indicator = screen.getByText('2.0x');
-      expect(indicator).toHaveClass('text-blue-400');
+      expect(indicator).toHaveClass('text-blue-700', 'dark:text-blue-400');
     });
 
-    it('falls back to text-yellow-400 for unknown severity', () => {
+    it('falls back to text-amber-700 dark:text-yellow-400 for unknown severity', () => {
       const anomaly = makeAnomaly({ severity: 'unknown', current_value: 60, baseline_mean: 30 });
       render(() => <EnhancedCPUBar usage={60} anomaly={anomaly} />);
       const indicator = screen.getByText('2.0x');
-      expect(indicator).toHaveClass('text-yellow-400');
+      expect(indicator).toHaveClass('text-amber-700', 'dark:text-yellow-400');
     });
 
     it('has animate-pulse class on anomaly indicator', () => {
@@ -321,13 +321,25 @@ describe('EnhancedCPUBar', () => {
       expect(screen.queryByText('Load (1m)')).not.toBeInTheDocument();
     });
 
+    it('uses semantic contrast classes on tooltip heading and labels', async () => {
+      const { container } = render(() => (
+        <EnhancedCPUBar usage={45} cores={8} model="AMD Ryzen 9 5950X" loadAverage={1.5} />
+      ));
+      await fireEvent.mouseEnter(getBarTrigger(container));
+      expect(screen.getByText('CPU Details')).toHaveClass('text-base-content');
+      expect(screen.getByText('AMD Ryzen 9 5950X')).toHaveClass('text-muted');
+      expect(screen.getByText('CPUs')).toHaveClass('text-muted');
+      expect(screen.getByText('Usage')).toHaveClass('text-muted');
+      expect(screen.getByText('Load (1m)')).toHaveClass('text-muted');
+    });
+
     it('applies red text to usage >90% in tooltip', async () => {
       const { container } = render(() => <EnhancedCPUBar usage={95} />);
       await fireEvent.mouseEnter(getBarTrigger(container));
       // Scope to the tooltip Usage row to avoid false-positive from bar label
       const tooltipValue = getTooltipUsageValue();
       expect(tooltipValue).not.toBeNull();
-      expect(tooltipValue!).toHaveClass('text-red-400');
+      expect(tooltipValue!).toHaveClass('text-red-700', 'dark:text-red-400');
       expect(tooltipValue!).toHaveTextContent('95%');
     });
 
@@ -336,7 +348,8 @@ describe('EnhancedCPUBar', () => {
       await fireEvent.mouseEnter(getBarTrigger(container));
       const tooltipValue = getTooltipUsageValue();
       expect(tooltipValue).not.toBeNull();
-      expect(tooltipValue!).not.toHaveClass('text-red-400');
+      expect(tooltipValue!).not.toHaveClass('text-red-700');
+      expect(tooltipValue!).not.toHaveClass('dark:text-red-400');
       expect(tooltipValue!).toHaveClass('text-base-content');
     });
 
@@ -345,7 +358,7 @@ describe('EnhancedCPUBar', () => {
       await fireEvent.mouseEnter(getBarTrigger(container));
       const tooltipValue = getTooltipUsageValue();
       expect(tooltipValue).not.toBeNull();
-      expect(tooltipValue!).toHaveClass('text-red-400');
+      expect(tooltipValue!).toHaveClass('text-red-700', 'dark:text-red-400');
     });
 
     it('applies red text at usage boundary (91%)', async () => {
@@ -353,7 +366,7 @@ describe('EnhancedCPUBar', () => {
       await fireEvent.mouseEnter(getBarTrigger(container));
       const tooltipValue = getTooltipUsageValue();
       expect(tooltipValue).not.toBeNull();
-      expect(tooltipValue!).toHaveClass('text-red-400');
+      expect(tooltipValue!).toHaveClass('text-red-700', 'dark:text-red-400');
     });
   });
 });

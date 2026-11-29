@@ -25,13 +25,13 @@ export const STORAGE_BAR_LABEL_TEXT_CLASS =
   'max-w-full min-w-0 whitespace-nowrap overflow-hidden text-ellipsis px-0.5 text-center';
 export const STORAGE_BAR_TOOLTIP_WRAP_CLASS = 'min-w-[160px]';
 export const STORAGE_BAR_TOOLTIP_TITLE_CLASS =
-  'font-medium mb-1 text-slate-300 border-b border-border pb-1';
-export const STORAGE_BAR_TOOLTIP_LABEL_CLASS = 'text-slate-400';
+  'font-medium mb-1 text-base-content border-b border-border pb-1';
+export const STORAGE_BAR_TOOLTIP_LABEL_CLASS = 'text-muted';
 export const STORAGE_BAR_TOOLTIP_VALUE_CLASS = 'text-base-content';
-export const STORAGE_BAR_ZFS_SECTION_CLASS = 'mt-1 pt-1 border-t border-slate-600';
-export const STORAGE_BAR_ZFS_HEADING_CLASS = 'font-medium mb-0.5 text-blue-300';
+export const STORAGE_BAR_ZFS_SECTION_CLASS = 'mt-1 pt-1 border-t border-border';
+export const STORAGE_BAR_ZFS_HEADING_CLASS = 'font-medium mb-0.5 text-blue-700 dark:text-blue-300';
 export const STORAGE_BAR_ZFS_STATE_ROW_CLASS = 'flex justify-between gap-3 py-0.5';
-export const STORAGE_BAR_ZFS_STATE_LABEL_CLASS = 'text-slate-400';
+export const STORAGE_BAR_ZFS_STATE_LABEL_CLASS = 'text-muted';
 
 export const getStorageBarUsagePercent = (used: number, total: number): number => {
   if (total <= 0) return 0;

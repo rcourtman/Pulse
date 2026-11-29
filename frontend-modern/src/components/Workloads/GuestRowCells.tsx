@@ -292,7 +292,7 @@ function OSInfoCell(props: { osName: string; osVersion: string; agentVersion: st
         );
       default:
         return (
-          <span class="text-slate-400" aria-hidden="true">
+          <span class="text-muted" aria-hidden="true">
             —
           </span>
         );
@@ -311,16 +311,16 @@ function OSInfoCell(props: { osName: string; osVersion: string; agentVersion: st
 
       <TooltipPortal when={tip.show()} x={tip.pos().x} y={tip.pos().y}>
         <div class="min-w-[120px] max-w-[220px]">
-          <div class="font-medium mb-1 text-slate-300 border-b border-border pb-1">
+          <div class="font-medium mb-1 text-base-content border-b border-border pb-1">
             Operating System
           </div>
           <div class="py-0.5">
             <div class="text-base-content font-medium">{props.osName}</div>
             <Show when={props.osVersion}>
-              <div class="text-slate-400">Version: {props.osVersion}</div>
+              <div class="text-muted">Version: {props.osVersion}</div>
             </Show>
             <Show when={props.agentVersion}>
-              <div class="text-slate-500 text-[9px] mt-1 pt-1 border-t border-border">
+              <div class="text-muted text-[9px] mt-1 pt-1 border-t border-border">
                 Agent: {props.agentVersion}
               </div>
             </Show>
@@ -612,7 +612,9 @@ function InfoTooltipCell(props: { value: string; tooltip: string; type: string }
 
       <TooltipPortal when={tip.show()} x={tip.pos().x} y={tip.pos().y}>
         <div class="max-w-[280px]">
-          <div class="font-medium mb-1 text-slate-300 border-b border-border pb-1">{label()}</div>
+          <div class="font-medium mb-1 text-base-content border-b border-border pb-1">
+            {label()}
+          </div>
           <div class="py-0.5 text-base-content break-all">{props.tooltip}</div>
         </div>
       </TooltipPortal>

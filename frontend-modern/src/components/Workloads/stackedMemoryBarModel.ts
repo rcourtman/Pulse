@@ -74,9 +74,9 @@ export interface StackedMemoryBarPresentation {
 // Tooltip legend for the used segment tracks the same severity that colors
 // the bar, so the legend never claims green while the bar shows warning/red.
 const USED_LABEL_CLASS: Record<MetricSeverity, string> = {
-  normal: 'text-green-400',
-  warning: 'text-yellow-400',
-  critical: 'text-red-400',
+  normal: 'text-emerald-700 dark:text-green-400',
+  warning: 'text-amber-700 dark:text-yellow-400',
+  critical: 'text-red-700 dark:text-red-400',
 };
 
 const MEMORY_COLORS = {
@@ -243,7 +243,7 @@ function getTooltipRows(
       rows.push({
         borderTop: true,
         label: 'Reclaimable cache',
-        labelClass: isMemoryCurrent(props) ? 'text-amber-400' : 'text-muted',
+        labelClass: isMemoryCurrent(props) ? 'text-amber-700 dark:text-amber-400' : 'text-muted',
         value: formatBytes(cache),
       });
     }
@@ -252,7 +252,7 @@ function getTooltipRows(
       rows.push({
         borderTop: true,
         label: 'Balloon Limit',
-        labelClass: isMemoryCurrent(props) ? 'text-blue-400' : 'text-muted',
+        labelClass: isMemoryCurrent(props) ? 'text-blue-700 dark:text-blue-400' : 'text-muted',
         value: formatBytes(balloon),
       });
     }
@@ -273,7 +273,7 @@ function getTooltipRows(
       rows.push({
         borderTop: true,
         label: props.cacheInclusiveLabel ?? 'Used with cache',
-        labelClass: isMemoryCurrent(props) ? 'text-slate-500 italic' : 'text-muted',
+        labelClass: isMemoryCurrent(props) ? 'text-muted italic' : 'text-muted',
         value: formatPercent(((props.used + cache) / props.total) * 100),
       });
     }
@@ -281,7 +281,7 @@ function getTooltipRows(
     rows.push({
       borderTop: true,
       label: 'Utilization',
-      labelClass: isMemoryCurrent(props) ? 'text-blue-300' : 'text-muted',
+      labelClass: isMemoryCurrent(props) ? 'text-blue-700 dark:text-blue-300' : 'text-muted',
       value: displayLabel,
     });
   }
@@ -290,7 +290,7 @@ function getTooltipRows(
     rows.push({
       borderTop: true,
       label: 'Swap',
-      labelClass: isMemoryCurrent(props) ? 'text-amber-400' : 'text-muted',
+      labelClass: isMemoryCurrent(props) ? 'text-amber-700 dark:text-amber-400' : 'text-muted',
       value: `${formatBytes(props.swapUsed || 0)} / ${formatBytes(props.swapTotal || 0)}`,
     });
   }
@@ -334,8 +334,8 @@ export function buildStackedMemoryBarPresentation(
 
   return {
     anomalyClass: anomaly
-      ? (ANOMALY_SEVERITY_CLASS[anomaly.severity] ?? 'text-yellow-400')
-      : 'text-yellow-400',
+      ? (ANOMALY_SEVERITY_CLASS[anomaly.severity] ?? 'text-amber-700 dark:text-yellow-400')
+      : 'text-amber-700 dark:text-yellow-400',
     anomalyDescription: anomaly?.description,
     anomalyRatio,
     displayLabel,
