@@ -348,4 +348,51 @@ describe('alertsConfigurationModel', () => {
     expect(reloaded.backupDefaults.criticalDays).toBe(0);
     expect(reloaded.snapshotDefaults.criticalDays).toBe(0);
   });
+
+  it('blocks saving enabled quiet hours with missing times or zero selected days', () => {
+    const missingStart = createDefaultAlertsConfigurationSnapshot();
+    missingStart.scheduleQuietHours = {
+      ...missingStart.scheduleQuietHours,
+      enabled: true,
+      start: '',
+      end: '07:00',
+    };
+    const missingStartResult = buildAlertsConfigurationPayload({
+      snapshot: missingStart,
+      rawOverridesConfig: {},
+      alertsActivationState: null,
+      alertsActivationConfig: null,
+    });
+    expect(missingStartResult.alertConfig).toBeUndefined();
+    expect(missingStartResult.quietHoursValidationError).toBe(
+      'Start and end times are required for quiet hours.',
+    );
+
+    const noDays = createDefaultAlertsConfigurationSnapshot();
+    noDays.scheduleQuietHours = {
+      ...noDays.scheduleQuietHours,
+      enabled: true,
+      start: '22:00',
+      end: '07:00',
+      days: {
+        monday: false,
+        tuesday: false,
+        wednesday: false,
+        thursday: false,
+        friday: false,
+        saturday: false,
+        sunday: false,
+      },
+    };
+    const noDaysResult = buildAlertsConfigurationPayload({
+      snapshot: noDays,
+      rawOverridesConfig: {},
+      alertsActivationState: null,
+      alertsActivationConfig: null,
+    });
+    expect(noDaysResult.alertConfig).toBeUndefined();
+    expect(noDaysResult.quietHoursValidationError).toBe(
+      'Select at least one quiet day, or disable quiet hours.',
+    );
+  });
 });

@@ -7,6 +7,7 @@ import {
   createDefaultQuietHours,
   createDefaultResolveNotifications,
   clampEscalationDelayMinutes,
+  clampMaxAlertsPerHour,
   fallbackMaxAlertsPerHour,
 } from './helpers';
 import type {
@@ -19,7 +20,7 @@ import type {
   NotificationDeliveryTarget,
   QuietHoursConfig,
 } from './types';
-import { fallbackCooldownMinutes } from './types';
+import { clampCooldownMinutes, fallbackCooldownMinutes } from './types';
 
 export interface UseAlertScheduleStateProps {
   setHasUnsavedChanges: (value: boolean) => void;
@@ -109,6 +110,14 @@ export const ALERT_SCHEDULE_TIMEZONES = [
   'Pacific/Guam',
   'Pacific/Honolulu',
 ] as const;
+
+export function getAlertScheduleTimezoneOptions(currentTimezone?: string | null): string[] {
+  const trimmed = currentTimezone?.trim();
+  if (trimmed && !(ALERT_SCHEDULE_TIMEZONES as readonly string[]).includes(trimmed)) {
+    return [trimmed, ...ALERT_SCHEDULE_TIMEZONES];
+  }
+  return [...ALERT_SCHEDULE_TIMEZONES];
+}
 
 export const ALERT_SCHEDULE_DAYS = [
   { id: 'monday', label: 'M', fullLabel: 'Monday' },
@@ -238,7 +247,7 @@ export function useAlertScheduleState(props: UseAlertScheduleStateProps) {
     const parsed = Number.parseInt(rawValue, 10);
     props.setCooldown({
       ...props.cooldown(),
-      minutes: Number.isNaN(parsed) ? props.cooldown().minutes : parsed,
+      minutes: Number.isNaN(parsed) ? props.cooldown().minutes : clampCooldownMinutes(parsed),
     });
     markUnsaved();
   };
@@ -247,7 +256,7 @@ export function useAlertScheduleState(props: UseAlertScheduleStateProps) {
     const parsed = Number.parseInt(rawValue, 10);
     props.setCooldown({
       ...props.cooldown(),
-      maxAlerts: Number.isNaN(parsed) ? props.cooldown().maxAlerts : parsed,
+      maxAlerts: Number.isNaN(parsed) ? props.cooldown().maxAlerts : clampMaxAlertsPerHour(parsed),
     });
     markUnsaved();
   };

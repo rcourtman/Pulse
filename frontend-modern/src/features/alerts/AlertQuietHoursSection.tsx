@@ -18,7 +18,8 @@ import {
   getAlertQuietSuppressCheckboxClass,
 } from '@/utils/alertSchedulePresentation';
 
-import { ALERT_SCHEDULE_DAYS, ALERT_SCHEDULE_TIMEZONES } from './useAlertScheduleState';
+import { ALERT_SCHEDULE_DAYS, getAlertScheduleTimezoneOptions } from './useAlertScheduleState';
+import { getQuietHoursValidationError, isValidQuietHoursTime } from './helpers';
 import type { QuietHoursConfig } from './types';
 
 interface QuietSuppressOption {
@@ -46,7 +47,13 @@ export function AlertQuietHoursSection(props: AlertQuietHoursSectionProps) {
     title: `${fieldIdPrefix}-title`,
     start: `${fieldIdPrefix}-start`,
     end: `${fieldIdPrefix}-end`,
+    timezone: `${fieldIdPrefix}-timezone`,
   };
+  const timezoneOptions = () => getAlertScheduleTimezoneOptions(props.quietHours.timezone);
+  const validationError = () => getQuietHoursValidationError(props.quietHours);
+  const startInvalid = () =>
+    props.quietHours.enabled && !isValidQuietHoursTime(props.quietHours.start);
+  const endInvalid = () => props.quietHours.enabled && !isValidQuietHoursTime(props.quietHours.end);
 
   return (
     <SettingsPanel
@@ -80,6 +87,7 @@ export function AlertQuietHoursSection(props: AlertQuietHoursSectionProps) {
                 id={fieldIds.start}
                 type="time"
                 value={props.quietHours.start}
+                aria-invalid={startInvalid() ? 'true' : undefined}
                 onChange={(event) => props.setQuietHoursStart(event.currentTarget.value)}
                 class={controlClass('font-mono')}
               />
@@ -92,12 +100,13 @@ export function AlertQuietHoursSection(props: AlertQuietHoursSectionProps) {
                 id={fieldIds.end}
                 type="time"
                 value={props.quietHours.end}
+                aria-invalid={endInvalid() ? 'true' : undefined}
                 onChange={(event) => props.setQuietHoursEnd(event.currentTarget.value)}
                 class={controlClass('font-mono')}
               />
             </div>
             <FormSelect
-              id="alert-quiet-hours-timezone"
+              id={fieldIds.timezone}
               label={ALERT_CONFIG_QUIET_HOURS_TIMEZONE_LABEL}
               labelClass="text-xs uppercase tracking-[0.08em]"
               fieldClass="sm:col-span-2"
@@ -105,11 +114,22 @@ export function AlertQuietHoursSection(props: AlertQuietHoursSectionProps) {
               onChange={(event) => props.setQuietHoursTimezone(event.currentTarget.value)}
               selectBaseClass={controlClass('pr-8')}
             >
-              <For each={ALERT_SCHEDULE_TIMEZONES}>
+              <For each={timezoneOptions()}>
                 {(timezone) => <option value={timezone}>{timezone}</option>}
               </For>
             </FormSelect>
           </div>
+
+          <Show when={validationError()}>
+            {(error) => (
+              <p
+                role="alert"
+                class="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-700 dark:border-red-900/50 dark:bg-red-950/30 dark:text-red-300"
+              >
+                {error()}
+              </p>
+            )}
+          </Show>
 
           <div>
             <span class={`${labelClass('text-xs uppercase tracking-[0.08em]')} mb-2 block`}>

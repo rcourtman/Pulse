@@ -8,6 +8,6 @@ export function getAlertGroupingCardClass(selected: boolean): string {
 
 export function getAlertGroupingCheckboxClass(selected: boolean): string {
   return `flex h-4 w-4 shrink-0 items-center justify-center rounded-sm border-2 ${
-    selected ? 'border-blue-500 bg-blue-500' : 'border-border'
+    selected ? 'border-blue-600 bg-blue-600' : 'border-border'
   }`;
 }
