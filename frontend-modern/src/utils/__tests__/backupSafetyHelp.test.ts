@@ -13,10 +13,16 @@ const section =
     ?.split('### Pause a Docker or Compose server for a planned backup')[0] ?? '';
 const words = section.replace(/\s+/g, ' ');
 
+const renderedCache = new Map<string, HTMLElement>();
 function render(markdown: string, name: string): HTMLElement {
-  const article = document.createElement('article');
-  article.innerHTML = renderDocMarkdown(markdown, name);
-  return article;
+  const key = `${name}\0${markdown}`;
+  let cached = renderedCache.get(key);
+  if (!cached) {
+    cached = document.createElement('article');
+    cached.innerHTML = renderDocMarkdown(markdown, name);
+    renderedCache.set(key, cached);
+  }
+  return cached.cloneNode(true) as HTMLElement;
 }
 
 describe('manual backup safety help', () => {

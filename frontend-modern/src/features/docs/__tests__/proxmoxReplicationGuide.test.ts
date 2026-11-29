@@ -2,24 +2,19 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { renderDocMarkdown } from '../docMarkdown';
+import { createGuideFixture } from './guideFixture';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../../..');
 const fragment = '#replication-jobs-are-pending-stale-or-missing';
 
-function renderGuide(name: string): HTMLElement {
+const renderGuide = createGuideFixture((name: string) => {
   // Literal assigned-base inputs exercise missing guidance without editing
   // the candidate or implying acceptance of its runtime replication path.
   const directory =
     process.env.PULSE_REPLICATION_GUIDE_INPUT_DIRECTORY ??
     path.join(repoRoot, 'frontend-modern/public/docs');
-  const article = document.createElement('article');
-  article.innerHTML = renderDocMarkdown(
-    readFileSync(path.join(directory, `${name}.md`), 'utf8'),
-    name,
-  );
-  return article;
-}
+  return readFileSync(path.join(directory, `${name}.md`), 'utf8');
+});
 
 function replicationSection(): HTMLElement {
   const heading = renderGuide('TROUBLESHOOTING').querySelector(fragment);

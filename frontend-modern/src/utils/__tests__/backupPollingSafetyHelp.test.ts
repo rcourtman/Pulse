@@ -10,10 +10,16 @@ const read = (name: string) => readFileSync(path.join(root, name), 'utf8');
 const guide = read('docs/CONFIGURATION.md');
 const fragment = 'backup-polling-and-guest-safety';
 
+const renderedCache = new Map<string, HTMLElement>();
 function render(markdown: string, slug: string): HTMLElement {
-  const article = document.createElement('article');
-  article.innerHTML = renderDocMarkdown(markdown, slug);
-  return article;
+  const key = `${slug}\0${markdown}`;
+  let cached = renderedCache.get(key);
+  if (!cached) {
+    cached = document.createElement('article');
+    cached.innerHTML = renderDocMarkdown(markdown, slug);
+    renderedCache.set(key, cached);
+  }
+  return cached.cloneNode(true) as HTMLElement;
 }
 
 function help() {

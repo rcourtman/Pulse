@@ -326,34 +326,49 @@ export default defineConfig(({ mode }) => ({
     if (mode !== 'test') {
       return shared;
     }
-    const { nodeFiles } = partitionVitestFiles(__dirname);
+    const { nodeFiles, nodeSharedFiles, nodeIsolatedFiles } = partitionVitestFiles(__dirname);
     if (nodeFiles.length === 0) {
       return shared;
     }
+    const projects = [];
+    if (nodeSharedFiles.length > 0) {
+      projects.push({
+        extends: true,
+        test: {
+          name: 'node-shared',
+          environment: 'node' as const,
+          isolate: false,
+          include: nodeSharedFiles,
+          exclude: baseExclude,
+          setupFiles: ['./vitest.setup.ts'],
+        },
+      });
+    }
+    if (nodeIsolatedFiles.length > 0) {
+      projects.push({
+        extends: true,
+        test: {
+          name: 'node',
+          environment: 'node' as const,
+          include: nodeIsolatedFiles,
+          exclude: baseExclude,
+          setupFiles: ['./vitest.setup.ts'],
+        },
+      });
+    }
+    projects.push({
+      extends: true,
+      test: {
+        name: 'jsdom',
+        environment: 'jsdom' as const,
+        include: configDefaults.include,
+        exclude: [...baseExclude, ...nodeFiles],
+        setupFiles: ['./vitest.setup.ts'],
+      },
+    });
     return {
       ...shared,
-      projects: [
-        {
-          extends: true,
-          test: {
-            name: 'node',
-            environment: 'node' as const,
-            include: nodeFiles,
-            exclude: baseExclude,
-            setupFiles: ['./vitest.setup.ts'],
-          },
-        },
-        {
-          extends: true,
-          test: {
-            name: 'jsdom',
-            environment: 'jsdom' as const,
-            include: configDefaults.include,
-            exclude: [...baseExclude, ...nodeFiles],
-            setupFiles: ['./vitest.setup.ts'],
-          },
-        },
-      ],
+      projects,
     };
   })(),
 }));

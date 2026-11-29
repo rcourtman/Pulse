@@ -2,16 +2,15 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { renderDocMarkdown } from '../docMarkdown';
+import { createGuideFixture } from './guideFixture';
 
 const frontendRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..');
 const repoRoot = path.resolve(frontendRoot, '..');
 const readDoc = (name: string) => readFileSync(path.join(repoRoot, 'docs', name), 'utf8');
+const renderGuide = createGuideFixture((name: string) => readDoc(`${name}.md`));
 
 function recoveryArticle() {
-  const article = document.createElement('article');
-  article.innerHTML = renderDocMarkdown(readDoc('RECOVERY.md'), 'RECOVERY');
-  return article;
+  return renderGuide('RECOVERY');
 }
 
 function scopeText() {

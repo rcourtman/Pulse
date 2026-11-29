@@ -7,10 +7,14 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, describe, expect, it } from 'vitest';
 
 const checker = fileURLToPath(new URL('../check-bundle-size.mjs', import.meta.url));
 const temporaryRoots = [];
+// Keep every invocation a fresh process running the real CLI, without
+// recompiling jsdom's identical dependency graph on every fixture.
+const compileCache = mkdtempSync(path.join(os.tmpdir(), 'pulse-bundle-check-bytecode-'));
+const childEnv = { ...process.env, NODE_COMPILE_CACHE: compileCache };
 const digest = (content, algorithm = 'sha384') =>
   `${algorithm}-${createHash(algorithm).update(content).digest('base64')}`;
 const inventoryError =
@@ -80,6 +84,7 @@ function fixture(algorithm = 'sha384') {
       const result = spawnSync(process.execPath, [script], {
         encoding: 'utf8',
         cwd: root,
+        env: childEnv,
         timeout: 15000,
       });
       expect(result.error).toBeUndefined();
@@ -96,6 +101,10 @@ function fixture(algorithm = 'sha384') {
 
 afterEach(() => {
   while (temporaryRoots.length) rmSync(temporaryRoots.pop(), { recursive: true, force: true });
+});
+
+afterAll(() => {
+  rmSync(compileCache, { recursive: true, force: true });
 });
 
 describe('complete asset budget inventory', () => {
@@ -152,7 +161,7 @@ describe('complete asset budget inventory', () => {
     const result = spawnSync(
       process.execPath,
       [path.join(f.root, 'scripts/check-bundle-size.mjs'), '--update-baseline'],
-      { encoding: 'utf8', cwd: f.root, timeout: 15000 },
+      { encoding: 'utf8', cwd: f.root, env: childEnv, timeout: 15000 },
     );
     expect(result.error).toBeUndefined();
     expect(result.signal).toBeNull();

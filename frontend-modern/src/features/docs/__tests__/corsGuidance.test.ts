@@ -2,20 +2,18 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { renderDocMarkdown } from '../docMarkdown';
+import { createGuideFixture } from './guideFixture';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../../..');
 const names = ['FAQ', 'TROUBLESHOOTING', 'CONFIGURATION', 'REVERSE_PROXY'];
 
-function guide(name: string): HTMLElement {
+const guide = createGuideFixture((name: string) => {
   const root =
     names.includes(name) && process.env.PULSE_CORS_DOCS_TEST_DIR
       ? process.env.PULSE_CORS_DOCS_TEST_DIR
       : path.join(repoRoot, 'frontend-modern/public/docs');
-  const article = document.createElement('article');
-  article.innerHTML = renderDocMarkdown(readFileSync(path.join(root, `${name}.md`), 'utf8'), name);
-  return article;
-}
+  return readFileSync(path.join(root, `${name}.md`), 'utf8');
+});
 
 function section(name: string, id: string): HTMLElement {
   const heading = guide(name).querySelector(`#${id}`);
