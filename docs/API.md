@@ -1238,6 +1238,23 @@ apply. GET and CSV never use AI narration.
 - `GET /api/admin/reports/inventory/vms/export` (admin, `settings:read`)
   - Query params: `format` (`csv` only; optional and defaults to `csv`)
   - Exports the current fleet-wide VM inventory as spreadsheet-friendly CSV using the canonical runtime model.
+- `GET /api/admin/reports/schedules` (org admin, `settings:read`, `advanced_reporting`)
+  - Lists saved report schedules for the active organization along with `delivery_checks` (`ready`, `message`) for each schedule.
+- `POST /api/admin/reports/schedules` (org admin, `settings:write`, `advanced_reporting`)
+  - Creates a report schedule in the active organization and returns `201`. Enabled email schedules require enabled, valid SMTP configuration and at least one recipient (`400 email_not_ready` otherwise).
+- `PUT /api/admin/reports/schedules/{id}` (org admin, `settings:write`, `advanced_reporting`)
+  - Updates a report schedule while preserving server-owned run state (`last_run_status`, `last_error`, `last_report_path`, `last_success_at`) and cancelling any pending automatic retry.
+- `DELETE /api/admin/reports/schedules/{id}` (org admin, `settings:write`, `advanced_reporting`)
+  - Deletes the named report schedule.
+- `POST /api/admin/reports/schedules/{id}/run` (org admin, `settings:write`, `advanced_reporting`)
+  - Runs the schedule immediately. Pass `?retry=true` to retry the saved window of a `failed`, `retrying`, or `unconfirmed` run.
+  - Returns `409 schedule_running` if a run is already in progress, `409 retry_unavailable` if `?retry=true` has no retryable saved window, `200` on `ok`, `202` on `retrying`, `502` on `unconfirmed`, or `500` on `failed`.
+
+Schedule kinds and delivery rules:
+- `kind` must be `resources` (default, PDF or CSV for 1-50 explicit resources or tags), `vm_inventory` (CSV only for all VMs in the organization, with no resource or tag filters), `backup_health` (PDF or CSV for VMs and system containers over completed calendar periods, with optional resource/tag filters and explicit `complete`, `incomplete`, or `unavailable` history coverage), or `patrol_digest` (weekly, email-only, format `email`, fleet-wide summary with no file written to disk).
+- `cadence.type` must be `monthly` (`day_of_month` 1-28) or `weekly` (`weekday`), with `HH:MM` `time` and a valid IANA `timezone`. Missed occurrences within `24h` run automatically while older missed runs are skipped.
+- File-backed schedules save under `reports/generated/` (default retention `12` files per schedule) and support `email` or `disk` delivery. Email attachments are capped at `15 MiB` (disable `attach` to send a saved-path notice instead). Running an email schedule checks SMTP before generating or saving a file.
+- Transient email delivery failures retry automatically up to `3` attempts (`1m`, then `5m`). Uncertain SMTP acceptance sets `last_run_status` to `unconfirmed` (`last_delivery_status: "unconfirmed"`) so an operator can check the recipient before retrying.
 
 Validation and limits:
 - `start` and `end` must be RFC3339 when provided.
@@ -1247,11 +1264,15 @@ Validation and limits:
 - Report body max size is 1MB; oversized payloads return `400 body_too_large`.
 - Report bodies reject trailing payload and unknown JSON fields with `400 invalid_body`.
 - VM inventory export only accepts `csv`.
+- Schedule names are required and must be <= 80 chars (`400 invalid_name`).
 
 Common reporting error codes:
 - `invalid_format`, `missing_params`, `invalid_resource_type`, `invalid_resource_id`
 - `invalid_metric_type`, `invalid_title`, `invalid_time_range`
 - `no_resources`, `too_many_resources`, `body_too_large`, `invalid_body`
+- `invalid_schedule_id`, `invalid_name`, `invalid_kind`, `invalid_scope`, `empty_scope`, `scope_unavailable`
+- `invalid_cadence`, `invalid_day_of_month`, `invalid_weekday`, `invalid_time`, `invalid_timezone`
+- `invalid_delivery`, `email_not_ready`, `email_configuration_unavailable`, `schedule_not_found`, `schedule_running`, `retry_unavailable`
 
 ### Queue and Dead-Letter Tools
 - `GET /api/notifications/delivery-log?limit=200` (admin, `settings:read`)

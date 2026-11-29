@@ -201,6 +201,23 @@ class DeploymentUpdateDocsTest(unittest.TestCase):
                 self.assertNotIn("Access is request-assisted while MSP is staged for rollout", doc_text)
         msp = " ".join(guide("MSP").split())
         self.assertIn("60-day, two-workspace evaluation and every paid plan are self-service", msp)
+        self.assertIn(
+            "Scale, at 40 client workspaces, is the largest plan; there is no larger or Pulse-hosted MSP plan today.",
+            msp,
+        )
+        for doc_name, root_path, mirror_path in (
+            ("PULSE_PRO.md", ROOT / "docs/PULSE_PRO.md", ROOT / "frontend-modern/public/docs/PULSE_PRO.md"),
+            ("DEPLOYMENT_MODELS.md", ROOT / "docs/DEPLOYMENT_MODELS.md", ROOT / "frontend-modern/public/docs/DEPLOYMENT_MODELS.md"),
+            ("ARCHITECTURE.md", ROOT / "ARCHITECTURE.md", ROOT / "frontend-modern/public/docs/ARCHITECTURE.md"),
+        ):
+            with self.subTest(msp_ceiling_doc=doc_name):
+                raw = root_path.read_text(encoding="utf-8")
+                self.assertEqual(raw, mirror_path.read_text(encoding="utf-8"))
+                norm = " ".join(raw.split())
+                self.assertIn("40 client workspaces", norm)
+                self.assertNotIn("optional request-assisted Pulse-hosted MSP", norm)
+                self.assertNotIn("optional Pulse-hosted MSP", norm)
+                self.assertNotIn("custom terms available for larger deployments", norm)
 
 
 if __name__ == "__main__":

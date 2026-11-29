@@ -218,7 +218,7 @@ Patrol mode decides how far Pulse can go after Patrol finds something that needs
 ### MSP
 - Provider-hosted MSP is backed by a signed MSP licence, with a self-serve 60-day, two-workspace evaluation and self-serve paid plans (Solo, Starter, Growth and Scale) from **Plan** in the provider portal (see [MSP.md](MSP.md)). The provider control plane runs one isolated Pulse runtime per client workspace.
 - Each client runtime keeps its own data, alerts, webhooks, users, audit history, report settings, and branded PDF reports when `white_label` is granted.
-- Enterprise/custom terms and optional Pulse-hosted MSP (where Pulse operates the provider stack) remain request-assisted.
+- Scale, at 40 client workspaces, is the largest MSP plan today. There is no larger MSP plan or Pulse-hosted MSP service today.
 
 ## License Activation and Introspection
 
