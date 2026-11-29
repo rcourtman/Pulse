@@ -16,6 +16,7 @@ PROFILE_SUGGESTIONS = ROOT / "internal/api/profile_suggestions.go"
 UPDATES_GO = ROOT / "internal/api/updates.go"
 K8S_AGENTS_GO = ROOT / "internal/api/kubernetes_agents.go"
 AVAIL_HANDLERS_GO = ROOT / "internal/api/availability_handlers.go"
+AVAIL_HISTORY_GO = ROOT / "internal/api/availability_history_handlers.go"
 TENANT_OUTBOUND_GO = ROOT / "internal/api/tenant_outbound_policy.go"
 
 
@@ -32,6 +33,7 @@ class AgentUpdateAndAvailabilityAuthDocsTest(unittest.TestCase):
         self.updates_go = UPDATES_GO.read_text(encoding="utf-8")
         self.k8s_agents_go = K8S_AGENTS_GO.read_text(encoding="utf-8")
         self.avail_handlers_go = AVAIL_HANDLERS_GO.read_text(encoding="utf-8")
+        self.avail_history_go = AVAIL_HISTORY_GO.read_text(encoding="utf-8")
         self.tenant_outbound_go = TENANT_OUTBOUND_GO.read_text(encoding="utf-8")
 
     def test_shipped_mirrors_match_canonical_docs(self) -> None:
@@ -181,6 +183,7 @@ class AgentUpdateAndAvailabilityAuthDocsTest(unittest.TestCase):
             'r.mux.HandleFunc("/api/availability-history", RequireAuth(r.config, RequireScope(config.ScopeMonitoringRead,',
             self.router_mon,
         )
+        self.assertIn("if req.Method != http.MethodPost {", self.avail_history_go)
         self.assertIn("DeleteAvailabilityTargetHistory(targetID)", self.avail_handlers_go)
         self.assertIn("refuseTenantAvailabilityDestination(w, r, target)", self.avail_handlers_go)
         self.assertIn('"destination_not_allowed"', self.tenant_outbound_go)
@@ -193,7 +196,7 @@ class AgentUpdateAndAvailabilityAuthDocsTest(unittest.TestCase):
             "POST /api/availability-targets/{id}/test",
             "organization-admin authority",
             "settings:read for GET reads and settings:write for mutations and tests",
-            "GET/POST /api/availability-history",
+            "POST /api/availability-history",
             "monitoring:read",
             "tenant outbound policy",
             "destination_not_allowed",
@@ -203,6 +206,8 @@ class AgentUpdateAndAvailabilityAuthDocsTest(unittest.TestCase):
         ):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, doc)
+
+        self.assertNotIn("GET/POST /api/availability-history", doc)
 
         self.assertNotIn("push check", doc.lower())
         self.assertNotIn("push checks", doc.lower())
