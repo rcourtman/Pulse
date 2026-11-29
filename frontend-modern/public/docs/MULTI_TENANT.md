@@ -178,9 +178,12 @@ Proxy-authenticated users have no stored RBAC assignment to migrate from and
 must be added explicitly by an instance administrator.
 
 Removing a member from any organization (including `default`) revokes their
-access immediately. Active WebSocket and SSE streams re-check organization access
-every 10 seconds, closing streams after membership removal, default-organization
-revocation, or loss of instance-administrator authority.
+access immediately. For a non-default organization, removing a member also
+immediately blocks user-owned API tokens bound to that organization, while
+machine and agent credentials stay with the organization until revoked or the
+organization is deleted. Active WebSocket and SSE streams re-check organization
+access every 10 seconds, closing streams after membership removal,
+default-organization revocation, or loss of instance-administrator authority.
 
 ### Sharing Resources
 
@@ -220,14 +223,14 @@ Use this for one company operating many internal sites, teams, departments, or e
 To onboard an internal estate:
 
 1. **Create an organization for the estate** (see [Creating an Organization](#creating-an-organization)).
-2. **Create an org-bound API token** with the `agent:report` scope, bound to that estate's organization (`orgId`). A token bound to a single organization automatically routes every agent that uses it into that organization, with no extra header required. Binding also scopes the token: an org-bound token cannot access other organizations, including the default org (bind `default` explicitly if a token genuinely needs it). Legacy unbound tokens keep their default-org access.
-3. **Install the estate's agents** (Proxmox host, Docker, Kubernetes) using that token. Their telemetry lands in the selected organization.
+2. **Create org-bound API tokens with the reporting scope each agent path requires**, bound to that estate's organization (`orgId`): `agent:report` for unified/host/Proxmox agents (`/api/agents/agent/report`), `docker:report` for Docker agents (`/api/agents/docker/report`), and `kubernetes:report` for Kubernetes agents (`/api/agents/kubernetes/report`). Prefer separate scoped tokens per agent role. A token bound to a single organization automatically routes every agent that uses it into that organization, with no extra header required. Binding also scopes the token: an org-bound token cannot access other organizations, including the default org (bind `default` explicitly if a token genuinely needs it). Legacy unbound tokens keep their default-org access.
+3. **Install the estate's agents** (Proxmox host, Docker, Kubernetes) using the matching scoped token for each agent type. Their telemetry lands in the selected organization.
 4. **(Optional) Alias node names per estate.** If two estates both use the default `pve` hostname and you want them visually distinct, set `--hostname` (or the `PULSE_HOSTNAME` environment variable) on the agent, for example `--hostname "acme-pve1"`. See [UNIFIED_AGENT.md](UNIFIED_AGENT.md).
 5. **(Optional) Isolate the agent control plane on its own port.** When remote nodes reach the central server across the internet, enable [Split-Port Agent Ingest](CONFIGURATION.md#split-port-agent-ingest-network-isolation) so reports and command WebSockets share a dedicated, firewalled agent port that never exposes the web UI or management API.
 
-**Addresses an organization admin can use.** Organization owners and admins can add their organization's infrastructure connections, availability checks and SMTP server, but cannot point them at the Pulse server's own loopback, link-local or cloud metadata addresses. Private network addresses work. An instance administrator can add any address. A configuration backup that an organization admin imports is held to the same rule and cannot add Apprise command-line targets: Pulse refuses the whole backup and changes nothing, and an instance administrator can import it instead.
+**Addresses an organization admin can use.** Organization owners and admins can add their organization's infrastructure connections, availability checks and SMTP server, but cannot point them at the Pulse server's own loopback, link-local or cloud metadata addresses. Private network addresses work. Saving or testing new Apprise command-line targets in **Alerts → Notifications** also requires an instance administrator (organization owners and admins configure Apprise through an HTTP API server instead). An instance administrator can add any address. A configuration backup that an organization admin imports is held to the same outbound and Apprise command-line rules: Pulse refuses the whole backup and changes nothing, and an instance administrator can import it instead.
 
-Route each estate's alerts into the right internal system with per-organization webhooks or the org-scoped alerts API. See the multi-tenant section of [WEBHOOKS.md](WEBHOOKS.md).
+Route each estate's alerts into the right internal system with per-organization webhooks or the org-scoped alerts API. Notification destination endpoints (`/api/notifications/*`) refuse API tokens bound to a non-default organization with HTTP `403`, so manage per-organization webhooks, email, and Apprise in a signed-in organization owner or admin session (or with an instance-wide `settings:write` token sending `X-Pulse-Org-ID`), while `/api/alerts/*` accepts organization-bound `monitoring:read` and `monitoring:write` tokens. See the multi-tenant section of [WEBHOOKS.md](WEBHOOKS.md).
 
 **Licensing:** self-hosted multi-tenant requires an Enterprise license with the `multi_tenant` capability (see [Requirements](#requirements)). MSP licensing is separate and is based on a signed provider MSP license that sets the client workspace cap for isolated client runtimes, not shared-process organizations.
 
@@ -247,10 +250,10 @@ When multi-tenant is enabled, **Settings → Organization** shows:
 | Method | Endpoint | Description |
 |---|---|---|
 | `GET` | `/api/orgs` | List organizations the current user can access |
-| `POST` | `/api/orgs` | Create a new organization |
+| `POST` | `/api/orgs` | Create a new organization (session only) |
 | `GET` | `/api/orgs/{id}` | Get organization details |
 | `PUT` | `/api/orgs/{id}` | Update organization (session only) |
-| `DELETE` | `/api/orgs/{id}` | Delete organization |
+| `DELETE` | `/api/orgs/{id}` | Delete organization (session only) |
 | `GET` | `/api/orgs/{id}/members` | List members |
 | `POST` | `/api/orgs/{id}/members` | Invite a member, update an existing member's role, or grant `default` viewer access as an instance admin (session only) |
 | `DELETE` | `/api/orgs/{id}/members/{userId}` | Remove a member (session only) |

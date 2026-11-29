@@ -1,0 +1,152 @@
+#!/usr/bin/env python3
+"""Verify Alerting, Multi-Tenant, and RBAC Help match live route auth contracts.
+
+Anchors shipped Help documentation to router_routes_monitoring.go,
+router_routes_registration.go, router_routes_licensing.go, notifications.go,
+org_handlers.go, authorization.go, security_setup_fix.go, and pkg/auth.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+import re
+import unittest
+
+
+ROOT = Path(__file__).resolve().parents[2]
+ALERTING_DOC = ROOT / "docs/ALERTING.md"
+ALERTING_SHIPPED = ROOT / "frontend-modern/public/docs/ALERTING.md"
+MULTI_TENANT_DOC = ROOT / "docs/MULTI_TENANT.md"
+MULTI_TENANT_SHIPPED = ROOT / "frontend-modern/public/docs/MULTI_TENANT.md"
+RBAC_DOC = ROOT / "docs/RBAC.md"
+RBAC_SHIPPED = ROOT / "frontend-modern/public/docs/RBAC.md"
+
+
+def normalized(path: Path) -> str:
+    return " ".join(path.read_text(encoding="utf-8").split())
+
+
+class AlertingAndOrgAuthDocsTest(unittest.TestCase):
+    def test_shipped_mirrors_match_source_docs(self):
+        for doc, shipped in (
+            (ALERTING_DOC, ALERTING_SHIPPED),
+            (MULTI_TENANT_DOC, MULTI_TENANT_SHIPPED),
+            (RBAC_DOC, RBAC_SHIPPED),
+        ):
+            self.assertEqual(doc.read_bytes(), shipped.read_bytes(), f"mirror drift for {doc.name}")
+
+    def test_alerting_policy_and_notification_auth_boundaries_match_router(self):
+        doc = normalized(ALERTING_DOC)
+        monitoring_router = (ROOT / "internal/api/router_routes_monitoring.go").read_text(encoding="utf-8")
+        notifications_go = (ROOT / "internal/api/alerting/notifications.go").read_text(encoding="utf-8")
+        security_go = (ROOT / "internal/api/security_setup_fix.go").read_text(encoding="utf-8")
+
+        # Alert policy mutations use requireAlertPolicyManager; viewers keep triage actions.
+        self.assertIn("requireAlertPolicyManager", monitoring_router)
+        self.assertIn('case "config", "deadman/config", "intent-policies":', monitoring_router)
+        self.assertIn('case "activate":', monitoring_router)
+        self.assertIn('case "history":', monitoring_router)
+        self.assertIn("auth.ActionWrite, auth.ResourceAlerts", monitoring_router)
+        for token in (
+            "PUT /api/alerts/config",
+            "PUT /api/alerts/deadman/config",
+            "PUT /api/alerts/intent-policies",
+            "POST /api/alerts/activate",
+            "DELETE /api/alerts/history",
+            "built-in `operator` role",
+            "`monitoring:write`",
+            "per-alert triage actions (acknowledge, snooze, clear, and incident notes)",
+        ):
+            self.assertIn(token, doc)
+
+        # Notification destinations use RequireOrgManager (refusing non-default org-bound tokens),
+        # Apprise CLI targets require instance-admin authority, and queue/DLQ/terminal-failure
+        # actions use RequireAdmin.
+        self.assertIn('HandleFunc("/api/notifications/", RequireOrgManager(', monitoring_router)
+        self.assertIn("refuseOrgBoundToken", security_go)
+        self.assertIn("SetAppriseCLIAuthority", monitoring_router)
+        self.assertIn("Apprise command-line delivery needs an instance administrator.", notifications_go)
+        self.assertIn('HandleFunc("/api/notifications/terminal-failures/retry", RequireAdmin(', monitoring_router)
+        self.assertIn('HandleFunc("/api/notifications/terminal-failures/dismiss", RequireAdmin(', monitoring_router)
+        self.assertIn('HandleFunc("/api/notifications/dlq", RequireAdmin(', monitoring_router)
+        self.assertIn('HandleFunc("/api/notifications/queue/stats", RequireAdmin(', monitoring_router)
+
+        for token in (
+            "Managing notification destinations and rehearsals (`/api/notifications/*`)",
+            "API tokens bound to a non-default organization are refused with HTTP `403`",
+            "Saving or testing new Apprise CLI targets also requires an instance administrator",
+            "configure Apprise through an HTTP API server instead",
+            "`/api/notifications/terminal-failures/*`",
+            "`/api/notifications/dlq*`",
+            "`/api/notifications/queue/stats`",
+            "require an instance administrator",
+        ):
+            self.assertIn(token, doc)
+
+    def test_multi_tenant_agent_scopes_org_session_routes_and_notification_limits(self):
+        doc_raw = MULTI_TENANT_DOC.read_text(encoding="utf-8")
+        doc = normalized(MULTI_TENANT_DOC)
+        reg_router = (ROOT / "internal/api/router_routes_registration.go").read_text(encoding="utf-8")
+        org_handlers = (ROOT / "internal/api/org_handlers.go").read_text(encoding="utf-8")
+        authz_go = (ROOT / "internal/api/authorization.go").read_text(encoding="utf-8")
+
+        # Agent report scopes must match registration routes: agent:report, docker:report, kubernetes:report.
+        self.assertIn('HandleFunc("/api/agents/agent/report", RequireOrgAdmin(r.config, RequireScope(config.ScopeAgentReport,', reg_router)
+        self.assertIn('HandleFunc("/api/agents/docker/report", RequireOrgAdmin(r.config, RequireScope(config.ScopeDockerReport,', reg_router)
+        self.assertIn('HandleFunc("/api/agents/kubernetes/report", RequireOrgAdmin(r.config, RequireScope(config.ScopeKubernetesReport,', reg_router)
+        for token in (
+            "`agent:report` for unified/host/Proxmox agents (`/api/agents/agent/report`)",
+            "`docker:report` for Docker agents (`/api/agents/docker/report`)",
+            "`kubernetes:report` for Kubernetes agents (`/api/agents/kubernetes/report`)",
+        ):
+            self.assertIn(token, doc)
+        self.assertNotIn("Create an org-bound API token** with the `agent:report` scope", doc)
+
+        # Member removal blocks user-owned org-bound tokens while machine/agent credentials stay.
+        self.assertIn("apiTokenActsForOwner(token)", authz_go)
+        self.assertIn("immediately blocks user-owned API tokens bound to that organization", doc)
+
+        # Apprise CLI live saves/tests and /api/notifications/* token limits.
+        self.assertIn("Saving or testing new Apprise command-line targets in **Alerts → Notifications** also requires an instance administrator", doc)
+        self.assertIn("Notification destination endpoints (`/api/notifications/*`) refuse API tokens bound to a non-default organization with HTTP `403`", doc)
+        self.assertIn("while `/api/alerts/*` accepts organization-bound `monitoring:read` and `monitoring:write` tokens", doc)
+
+        # POST /api/orgs and DELETE /api/orgs/{id} enforce session_required and must be marked (session only).
+        for func_name in ("HandleCreateOrg", "HandleDeleteOrg"):
+            match = re.search(rf"func \(h \*OrgHandlers\) {func_name}\(.*?\n(?=func \(h \*OrgHandlers\)|\Z)", org_handlers, re.S)
+            self.assertIsNotNone(match, f"missing {func_name} in org_handlers.go")
+            self.assertIn('"session_required"', match.group(0))
+        self.assertIn("| `POST` | `/api/orgs` | Create a new organization (session only) |", doc_raw)
+        self.assertIn("| `DELETE` | `/api/orgs/{id}` | Delete organization (session only) |", doc_raw)
+
+    def test_rbac_actions_resources_and_instance_wide_token_contract(self):
+        doc = normalized(RBAC_DOC)
+        perms_go = (ROOT / "pkg/auth/permissions.go").read_text(encoding="utf-8")
+        lic_router = (ROOT / "internal/api/router_routes_licensing.go").read_text(encoding="utf-8")
+        rbac_mgr = (ROOT / "pkg/auth/rbac_manager.go").read_text(encoding="utf-8")
+
+        for const in (
+            'ActionPlan    = "plan"',
+            'ActionApprove = "approve"',
+            'ActionExecute = "execute"',
+            'ResourceActions   = "actions"',
+            'ResourceDiscovery = "discovery"',
+            'ResourceAlerts    = "alerts"',
+        ):
+            self.assertIn(const, perms_go)
+        self.assertIn('{Action: "write", Resource: "alerts"}', rbac_mgr)
+        self.assertIn("ensureAdminSession already refuses organization-bound tokens.", lic_router)
+
+        for token in (
+            "also recognize `plan`, `approve`, and `execute`",
+            "`alerts`, `ai`, `actions`, and `discovery`",
+            "including `write` on `alerts` for alert policy changes",
+            "`/api/admin/roles*`, `/api/admin/users*`, `/api/admin/rbac/integrity`, and `/api/admin/rbac/reset-admin`",
+            "instance-wide (unbound or `default`-bound) full-access (`*`) token",
+            "API tokens bound to a non-default organization are refused with HTTP `403`, even with `*` scope",
+        ):
+            self.assertIn(token, doc)
+
+
+if __name__ == "__main__":
+    unittest.main()

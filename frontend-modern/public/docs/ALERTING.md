@@ -15,6 +15,14 @@ units and inherited defaults before changing a rule. Save Changes, then reload
 to confirm the saved value. A resource override takes precedence over its group
 default. Turning a metric rule Off leaves its readings visible.
 
+Changing alert policy (`PUT /api/alerts/config`, `PUT /api/alerts/deadman/config`,
+`PUT /api/alerts/intent-policies`, `POST /api/alerts/activate`, and clearing
+history with `DELETE /api/alerts/history`) requires an instance administrator,
+an organization owner or admin on an org-scoped request, an explicit RBAC
+`write` grant on `alerts` (such as the built-in `operator` role), or an API
+token with `monitoring:write`. Any signed-in user keeps alert reads and
+per-alert triage actions (acknowledge, snooze, clear, and incident notes).
+
 Usage alerts have separate trigger and clear values to avoid repeatedly opening
 and closing around one threshold. Evaluation windows and activation or recovery
 delays can also apply. See [thresholds and inheritance](CONFIGURATION.md#metric-thresholds-off-and-inheritance)
@@ -94,6 +102,15 @@ to **15 seconds** and is clamped between **5 and 120 seconds**. Apprise HTTP
 mode uses the same DNS-pinned, non-proxied HTTP transport and private-IP
 allowlist as alert webhooks and ignores `HTTP_PROXY` and `HTTPS_PROXY`.
 
+Managing notification destinations and rehearsals (`/api/notifications/*`)
+requires an instance administrator or an organization owner or admin in a
+signed-in session, or an instance-wide (unbound or `default`-bound) API token
+with `settings:write` (`settings:read` for reads). API tokens bound to a
+non-default organization are refused with HTTP `403`. Saving or testing new
+Apprise CLI targets also requires an instance administrator (non-instance
+organization owners and admins receive HTTP `403` and should configure Apprise
+through an HTTP API server instead).
+
 Email delivery enforces an SMTP send rate limit defaulting to **60 emails per
 minute** when unset. Pulse negotiates `AUTH PLAIN` and falls back to
 `AUTH LOGIN` for mail servers (such as Microsoft 365) that advertise only
@@ -134,7 +151,12 @@ enabled destinations:
   destination that accepted an earlier attempt may receive a duplicate), or
   **Dismiss retained failures** to clear the warning without deleting delivery
   history (otherwise Pulse removes expired records hourly after their retention
-  limit).
+  limit). Because the notification queue is shared across the instance, retrying
+  or dismissing retained failures (`/api/notifications/terminal-failures/*`) and
+  reading or managing the dead-letter queue (`/api/notifications/dlq*`,
+  `/api/notifications/queue/stats`) require an instance administrator (or an
+  instance-wide API token with `settings:write`, or `settings:read` for queue
+  reads, never an organization-bound token).
 - **Notification delivery status is unavailable:** Appears when Pulse cannot
   verify the notification queue or load saved notification settings (for
   example, configuration load errors, storage bootstrap errors, unsettled
