@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "base_sha": "5af79f8856a80acf4c5db3fee5898574933b316d",
+  "verified_at": "2026-11-29T16:21:37.245687Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/shared/NodeGroupHeader.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/shared/NodeGroupHeader.tsx": "98423e791f7efc24a73eec996eecefb18e1d38489f5017c81934d779f54b0e7a"
+  },
+  "routes": [
+    "Grouped Workloads: real WorkloadPanel / NodeGroupHeader in an evidence-only table harness, safe synthetic node/guest props; no installed backend claim"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 760
+    },
+    {
+      "width": 390,
+      "height": 760
+    }
+  ],
+  "states": [
+    "Light/dark paired stale-state captures at desktop and narrow widths. All eight opened with native view_image. Stale warning, node/display name, cluster, agent badge and web-interface action remain in place and readable; no new overflow.",
+    "Source-bound final pass after Prettier formatting, Chromium 141.0.7390.37 / Playwright 1.56.1 matching integration lock. Full app shell and installed monitoring recovery are not tested.",
+    "Receipt-format correction only: initial record used +00:00 instead of the required Z. Browser-verified runtime bytes are unchanged from the parent source; no source edits or new browser execution are claimed."
+  ],
+  "interactions": [
+    "Synthetic node props transition stale \u2192 offline \u2192 online through the actual getNodeStatusIndicator producer and WorkloadPanel consumer; labels, badges, href and layout unchanged across before/after, parent opacity 0.6 \u2192 1 for unhealthy states.",
+    "Keyboard focus reaches the existing web-interface link; source URL preserved, never navigated externally. No page or console errors in the successful passes."
+  ]
+}
