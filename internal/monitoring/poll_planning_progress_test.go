@@ -14,6 +14,7 @@ import (
 	"github.com/prometheus/client_golang/prometheus/testutil"
 	"github.com/rcourtman/pulse-go-rewrite/internal/models"
 	"github.com/rcourtman/pulse-go-rewrite/pkg/proxmox"
+	"github.com/rs/zerolog"
 )
 
 type heldPlanningRoster struct {
@@ -226,4 +227,115 @@ func TestSchedulerPlanningAgeWhileBothPollCyclesAreHeld(t *testing.T) {
 			t.Fatalf("planning slots left held after both returns: %d", m.activePollCount)
 		}
 	})
+}
+
+// Route through the package's atomic sink instead of replacing log.Logger:
+// earlier tests may still have background goroutines emitting unrelated logs.
+type heldPollLifecycleWriter struct {
+	message string
+	resume  <-chan struct{}
+}
+
+func (w heldPollLifecycleWriter) Write(p []byte) (int, error) {
+	if strings.Contains(string(p), w.message) {
+		<-w.resume
+	}
+	return len(p), nil
+}
+
+func TestPollCycleProgressDoesNotDependOnDebugLifecycleLogging(t *testing.T) {
+	for _, tc := range []struct {
+		name, message string
+		saturated     bool
+	}{
+		{name: "before-planning", message: "starting polling cycle"},
+		{name: "before-slot-release", message: "polling cycle completed"},
+		{name: "at-capacity", message: "too many concurrent polls, skipping", saturated: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				ctx := t.Context()
+				m := newScheduleFixture(ctx, false, nil)
+				resume := make(chan struct{})
+				var running sync.WaitGroup
+				restore := setPackageTestLogOutput(t, heldPollLifecycleWriter{
+					message: tc.message, resume: resume,
+				}, zerolog.DebugLevel)
+				defer func() {
+					close(resume)
+					running.Wait()
+					restore()
+				}()
+
+				startCycle := func() <-chan struct{} {
+					done := make(chan struct{})
+					running.Go(func() {
+						defer close(done)
+						m.poll(ctx, nil)
+					})
+					return done
+				}
+				checkReturned := func(done <-chan struct{}) bool {
+					select {
+					case <-done:
+						return true
+					default:
+						return false
+					}
+				}
+				if tc.saturated {
+					release := make(chan struct{})
+					unblock := sync.OnceFunc(func() { close(release) })
+					defer unblock()
+					var rosterReads atomic.Int32
+					if err := m.RegisterPollProvider(heldPlanningRoster{
+						testPollProvider: testPollProvider{providerType: "fixture"},
+						hold: func() {
+							rosterReads.Add(1)
+							<-release
+						},
+					}); err != nil {
+						t.Fatal(err)
+					}
+					first, second := startCycle(), startCycle()
+					synctest.Wait()
+					if got := rosterReads.Load(); got != 2 {
+						t.Fatalf("expected two held planners, got %d", got)
+					}
+					var skipped [8]<-chan struct{}
+					for i := range skipped {
+						skipped[i] = startCycle()
+					}
+					synctest.Wait()
+					for i, done := range skipped {
+						if !checkReturned(done) {
+							t.Fatalf("skipped tick %d did not return while its debug output was blocked", i)
+						}
+					}
+					if got := rosterReads.Load(); got != 2 || m.taskQueue.Size() != 0 {
+						t.Fatalf("skipped ticks admitted work: roster reads=%d, queued=%d", got, m.taskQueue.Size())
+					}
+					unblock()
+					<-first
+					<-second
+				} else {
+					done := startCycle()
+					synctest.Wait()
+					if !checkReturned(done) {
+						t.Fatal("admitted cycle did not return while its debug output was blocked")
+					}
+				}
+				if _, ok := m.taskQueue.Get(InstanceTypePVE, scheduleFixtureNode); !ok || m.activePollCount != 0 {
+					t.Fatalf("expected an admitted poll and released cycle slots: queued=%v active=%d", ok, m.activePollCount)
+				}
+				wantCycles := 1
+				if tc.saturated {
+					wantCycles = 2
+				}
+				if got := int(m.state.GetSnapshot().Stats.PollingCycles); got != wantCycles {
+					t.Errorf("completed cycles = %d; want %d", got, wantCycles)
+				}
+			})
+		})
+	}
 }
