@@ -97,11 +97,14 @@ import Activity from 'lucide-solid/icons/square-activity';`);
   it.each([
     '/workspace/node_modules/consumer/index.ts',
     'C:\\workspace\\node_modules\\consumer\\index.ts',
-    '/workspace/src/consumer.ts?raw',
-    '/workspace/src/consumer.ts?url',
-    '/workspace/src/consumer.ts?other',
     '/workspace/src/example.md',
   ])('does not transform dependency or resource reads: %s', (id) => {
+    expect(fixture().transform("import { Check } from 'lucide-solid';", id)).toBeNull();
+  });
+
+  it.each(['raw', 'url', 'other'])('does not transform resource query IDs: %s', (query) => {
+    // These are synthetic transform IDs, not raw-source imports or file reads.
+    const id = `/workspace/src/consumer.ts?${query}`;
     expect(fixture().transform("import { Check } from 'lucide-solid';", id)).toBeNull();
   });
 
