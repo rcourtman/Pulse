@@ -15,6 +15,10 @@ const digest = (content, algorithm = 'sha384') =>
   `${algorithm}-${createHash(algorithm).update(content).digest('base64')}`;
 const inventoryError =
   'Error: dist/assets/ is missing, unreadable or irregular. Run "npm run build" from frontend-modern first.\n';
+// Each CLI invocation already has a 15-second process deadline. Some cases
+// deliberately run it twice; Vitest's five-second default must not expire
+// before those bounded invocations can return their integrity verdicts.
+const cliCaseTimeout = 35000;
 
 function fixture(algorithm = 'sha384') {
   const root = mkdtempSync(path.join(os.tmpdir(), 'pulse-bundle-check-'));
@@ -98,7 +102,7 @@ afterEach(() => {
   while (temporaryRoots.length) rmSync(temporaryRoots.pop(), { recursive: true, force: true });
 });
 
-describe('complete asset budget inventory', () => {
+describe('complete asset budget inventory', { timeout: cliCaseTimeout }, () => {
   // Deterministic incompressible content makes each nested asset alone exceed
   // the unchanged 10 kB fixture total, independently of minifier/clock state.
   const largeAsset = Buffer.concat(
@@ -196,7 +200,7 @@ describe('complete asset budget inventory', () => {
   );
 });
 
-describe('built JavaScript integrity checks', () => {
+describe('built JavaScript integrity checks', { timeout: cliCaseTimeout }, () => {
   it.each(['sha256', 'sha384', 'sha512'])(
     'accepts correct %s bytes and transitive static preloads',
     (algorithm) => {
