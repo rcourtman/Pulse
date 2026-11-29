@@ -280,7 +280,7 @@ export function getAlertIncidentEventFilterChipClass(
     return `${ALERT_INCIDENT_EVENT_FILTER_BUTTON_BASE} font-medium border-border text-muted hover:bg-surface-alt`;
   }
 
-  return `${ALERT_INCIDENT_EVENT_FILTER_BUTTON_BASE} border-border text-slate-500`;
+  return `${ALERT_INCIDENT_EVENT_FILTER_BUTTON_BASE} border-border text-muted hover:bg-surface-hover`;
 }
 
 export function getAlertIncidentAcknowledgedBadgeClass(): string {

@@ -164,6 +164,10 @@ export function useAlertsConfigurationState(props: AlertsConfigurationSurfacePro
       notificationStore.error(ALERT_DOCKER_GAP_VALIDATION_ERROR);
       return;
     }
+    if (result.quietHoursValidationError) {
+      notificationStore.error(result.quietHoursValidationError);
+      return;
+    }
 
     const destinationsSnapshot = destinationsState.captureDestinations();
     const savedRevision = draftRevision;

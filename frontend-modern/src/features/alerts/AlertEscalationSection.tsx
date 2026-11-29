@@ -124,7 +124,7 @@ export function AlertEscalationSection(props: AlertEscalationSectionProps) {
                           {(destination) => {
                             const checked = () => selectedDestinationIds().includes(destination.id);
                             return (
-                              <label class="flex min-w-0 items-center gap-2 rounded-md border border-border bg-surface px-2.5 py-2 text-sm">
+                              <label class="flex min-h-11 min-w-0 cursor-pointer items-center gap-2 rounded-md border border-border bg-surface px-2.5 py-2 text-sm transition-colors hover:bg-surface-hover focus-within:ring-2 focus-within:ring-blue-500 focus-within:ring-offset-1 sm:min-h-0 dark:focus-within:ring-offset-surface">
                                 <input
                                   type="checkbox"
                                   checked={checked()}
@@ -137,7 +137,7 @@ export function AlertEscalationSection(props: AlertEscalationSectionProps) {
                                         );
                                     props.setEscalationDestinationIds(index(), next);
                                   }}
-                                  class="h-4 w-4 rounded-sm border-border"
+                                  class="h-4 w-4 rounded-sm border-border focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500"
                                 />
                                 <span class="min-w-0 truncate">{destination.label}</span>
                                 <Show when={!destination.enabled}>
@@ -156,7 +156,7 @@ export function AlertEscalationSection(props: AlertEscalationSectionProps) {
                   <button
                     type="button"
                     onClick={() => props.removeEscalationLevel(index())}
-                    class="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-md p-1.5 text-red-600 transition-colors hover:bg-red-100 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-1 sm:min-h-0 sm:min-w-0 dark:hover:bg-red-900/25 dark:focus-visible:ring-offset-surface"
+                    class="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-md p-1.5 text-red-600 transition-colors hover:bg-red-100 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-1 sm:min-h-0 sm:min-w-0 dark:text-red-400 dark:hover:bg-red-900/25 dark:focus-visible:ring-offset-surface"
                     title={ALERT_CONFIG_ESCALATION_REMOVE_TITLE}
                     aria-label={ALERT_CONFIG_ESCALATION_REMOVE_TITLE}
                   >

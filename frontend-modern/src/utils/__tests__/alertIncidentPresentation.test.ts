@@ -208,7 +208,7 @@ describe('alertIncidentPresentation', () => {
       'px-2 py-0.5 rounded-sm border text-[10px] transition-colors border-blue-300 bg-blue-100 text-blue-700 dark:border-blue-800 dark:bg-blue-900/25 dark:text-blue-300',
     );
     expect(getAlertIncidentEventFilterChipClass(false, 'compact')).toBe(
-      'px-2 py-0.5 rounded-sm border text-[10px] transition-colors border-border text-slate-500',
+      'px-2 py-0.5 rounded-sm border text-[10px] transition-colors border-border text-muted hover:bg-surface-hover',
     );
     expect(getAlertIncidentEventFilterChipClass(false, 'panel')).toBe(
       'px-2 py-0.5 rounded-sm border text-[10px] transition-colors font-medium border-border text-muted hover:bg-surface-alt',

@@ -14,6 +14,7 @@ import {
   getAlertConfigSummarySuppressing,
 } from '@/utils/alertConfigPresentation';
 
+import { getQuietHoursValidationError } from './helpers';
 import type {
   CooldownConfig,
   EscalationConfig,
@@ -39,6 +40,8 @@ interface AlertScheduleSummarySectionProps {
 }
 
 export function AlertScheduleSummarySection(props: AlertScheduleSummarySectionProps) {
+  const quietHoursValidationError = () => getQuietHoursValidationError(props.quietHours);
+
   return (
     <SettingsPanel
       title={ALERT_CONFIG_SUMMARY_TITLE}
@@ -49,17 +52,27 @@ export function AlertScheduleSummarySection(props: AlertScheduleSummarySectionPr
       class="lg:col-span-2"
     >
       <Show when={props.quietHours.enabled}>
-        <p>
-          {getAlertConfigSummaryQuietHours(
-            props.quietHours.start,
-            props.quietHours.end,
-            props.quietHours.timezone,
-          )}
-        </p>
+        <Show
+          when={!quietHoursValidationError()}
+          fallback={
+            <p class="font-medium text-amber-700 dark:text-amber-300">
+              • Quiet hours incomplete — {quietHoursValidationError()}
+            </p>
+          }
+        >
+          <p>
+            {getAlertConfigSummaryQuietHours(
+              props.quietHours.start,
+              props.quietHours.end,
+              props.quietHours.timezone,
+            )}
+          </p>
+        </Show>
       </Show>
       <Show
         when={
           props.quietHours.enabled &&
+          !quietHoursValidationError() &&
           (props.quietHours.suppress.performance ||
             props.quietHours.suppress.storage ||
             props.quietHours.suppress.offline)

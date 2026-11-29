@@ -57,23 +57,25 @@ export function EnhancedCPUBar(props: EnhancedCPUBarProps) {
 
       <TooltipPortal when={state.tooltipVisible()} x={state.tip.pos().x} y={state.tip.pos().y}>
         <div class="min-w-[160px]">
-          <div class="font-medium mb-1 text-slate-300 border-b border-border pb-1">CPU Details</div>
+          <div class="font-medium mb-1 text-base-content border-b border-border pb-1">
+            CPU Details
+          </div>
 
           <Show when={props.model}>
-            <div class="text-[9px] text-slate-400 mb-1.5 truncate max-w-[200px]">{props.model}</div>
+            <div class="text-[9px] text-muted mb-1.5 truncate max-w-[200px]">{props.model}</div>
           </Show>
 
           {/* The bar's "(18)" beside the percentage is this count: logical
               CPUs on a host, configured vCPUs on a guest. */}
           <Show when={props.cores}>
             <div class="flex justify-between gap-3 py-0.5">
-              <span class="text-slate-400">CPUs</span>
+              <span class="text-muted">CPUs</span>
               <span class="font-medium text-base-content">{props.cores}</span>
             </div>
           </Show>
 
           <div class="flex justify-between gap-3 py-0.5">
-            <span class="text-slate-400">Usage</span>
+            <span class="text-muted">Usage</span>
             <span class={`font-medium ${presentation().tooltipUsageClass}`}>
               <AnimatedNumber value={props.usage} format={formatPercent} />
             </span>
@@ -81,7 +83,7 @@ export function EnhancedCPUBar(props: EnhancedCPUBarProps) {
 
           <Show when={presentation().displayLoadAverage !== undefined}>
             <div class="flex justify-between gap-3 py-0.5">
-              <span class="text-slate-400">Load (1m)</span>
+              <span class="text-muted">Load (1m)</span>
               <span class="font-medium text-base-content">{presentation().displayLoadAverage}</span>
             </div>
           </Show>
