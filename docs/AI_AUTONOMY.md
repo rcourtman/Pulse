@@ -234,7 +234,7 @@ For current Patrol run detail, finding investigation state, and provider circuit
 
 Token usage and estimated costs are tracked per provider:
 - **UI:** Settings → Pulse Intelligence → Provider & Models → Provider Usage & Spend
-- **API:** `GET /api/ai/cost/summary`, `GET /api/ai/patrol/cost-preview`, and `GET /api/ai/patrol/model-guidance` require `settings:read`. `GET /api/ai/cost/export` requires an instance administrator with `settings:read`, and `POST /api/ai/cost/reset` requires an instance administrator with `settings:write`.
+- **API:** `GET /api/ai/patrol/cost-preview` and `GET /api/ai/patrol/model-guidance` require `settings:read`. `GET /api/ai/cost/summary` and `GET /api/ai/cost/export` require an instance administrator with `settings:read`, and `POST /api/ai/cost/reset` requires an instance administrator with `settings:write`.
 - Set a 30-day budget limit (`30-day budget (USD)`) to flag spend over budget
 
 ### Patrol and Circuit Status
@@ -242,7 +242,7 @@ Token usage and estimated costs are tracked per provider:
 - **API:** `GET /api/ai/patrol/status` (`ai:execute`) for current Patrol runtime status
 - **API:** `GET /api/ai/patrol/runs`, `GET /api/ai/patrol/runs/{id}`, and `GET /api/ai/patrol/stream` (`ai:execute`) for recent Patrol run history and live streaming. Host-command tool output (`include=tool_calls` and stream tool output) is withheld unless the caller also holds `execute` action authority.
 - **API:** `GET /api/ai/patrol/findings` (`ai:execute`) for active findings and investigation status. `DELETE /api/ai/patrol/findings` and standing suppression rules (`POST /api/ai/patrol/suppress`, `POST /api/ai/patrol/suppressions`, and `DELETE /api/ai/patrol/suppressions/{id}` for non-`finding_` rules) require an organisation administrator with `ai:execute`.
-- **API:** `POST /api/ai/patrol/run` requires an instance administrator with `ai:execute`. `POST /api/ai/patrol/preflight` and `POST /api/ai/patrol/readiness` require settings write permission with `settings:write`.
+- **API:** `POST /api/ai/patrol/run` requires an instance administrator with `ai:execute`. `POST /api/ai/patrol/preflight` and `POST /api/ai/patrol/readiness` require an instance administrator with settings write permission and `settings:write`.
 - **API:** `GET /api/ai/circuit/status` (`ai:execute`) for AI provider circuit breaker state
 - **Prompt-context notes and objectives:** Creating, updating, or deleting Patrol objectives (`/api/ai/patrol/objectives`), saving or modifying guest knowledge notes (`/api/ai/knowledge/save`, `/delete`, `/import`, `/clear`), setting finding notes (`/api/ai/patrol/findings/note`), and attaching free-text notes on `/api/ai/patrol/dismiss` or `/api/ai/patrol/resolve` require `execute` action authority in browser or proxy sessions (and `ai:execute` for API tokens) because that text enters Patrol's prompt context. Missing authority returns HTTP `403` (`action_capability_denied`).
 

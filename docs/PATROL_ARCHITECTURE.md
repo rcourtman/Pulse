@@ -218,8 +218,8 @@ inputs, suppression rules, and autonomy controls in
   `plan` and `execute` action capabilities with `ai:execute` (plus Pulse Pro).
   `GET` and `PUT /api/ai/patrol/autonomy` and the Autopilot acknowledgement
   endpoints (`/api/ai/patrol/autonomy/acknowledgements*`) require an instance
-  administrator with `settings:write`, with acknowledgements restricted to human
-  browser sessions.
+  administrator with `settings:write`, with acknowledgements restricted to
+  authenticated human sessions (API tokens are refused).
 
 ## Why it is built this way
 
