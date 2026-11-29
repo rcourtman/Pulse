@@ -229,7 +229,15 @@ describe('ProxmoxCoverageTable column visibility', () => {
       />
     ));
     revealCoverageDetail(screen.getByTestId('proxmox-coverage-detail'));
-    fireEvent.click(screen.getByRole('button', { name: 'Show 8 more possible latest tasks' }));
+    const showMoreTasks = screen.getByRole('button', { name: 'Show 8 more possible latest tasks' });
+    expect(showMoreTasks).toHaveClass(
+      'min-h-10',
+      'text-blue-600',
+      'dark:text-blue-400',
+      'focus-visible:outline-blue-500',
+    );
+    expect(showMoreTasks).not.toHaveClass('text-accent', 'focus-visible:outline-accent');
+    fireEvent.click(showMoreTasks);
     expect(revealCoverageDetail(screen.getByTestId('proxmox-coverage-detail'))).toHaveTextContent(
       'Showing 16 of 24 possible latest tasks.',
     );
@@ -326,11 +334,23 @@ describe('ProxmoxCoverageTable column visibility', () => {
     expect(panel).toHaveTextContent('1 entry has an unavailable or future date');
     expect(current.workload.resourceId).toBe('east-100');
     expect(current.posture).toBe('unknown');
-    fireEvent.click(within(panel).getByRole('button', { name: 'Show 5 more restore points' }));
+    const showMoreRestorePoints = within(panel).getByRole('button', {
+      name: 'Show 5 more restore points',
+    });
+    expect(showMoreRestorePoints).toHaveClass(
+      'min-h-10',
+      'text-blue-600',
+      'dark:text-blue-400',
+      'focus-visible:outline-blue-500',
+    );
+    expect(showMoreRestorePoints).not.toHaveClass('text-accent', 'focus-visible:outline-accent');
+    fireEvent.click(showMoreRestorePoints);
     expect(evidence().querySelectorAll('[data-coverage-evidence-point]')).toHaveLength(13);
-    expect(
-      within(panel).getByRole('button', { name: 'All 13 restore points shown' }),
-    ).toHaveAttribute('aria-disabled', 'true');
+    const allRestorePointsShown = within(panel).getByRole('button', {
+      name: 'All 13 restore points shown',
+    });
+    expect(allRestorePointsShown).toHaveAttribute('aria-disabled', 'true');
+    expect(allRestorePointsShown).toHaveClass('text-muted', 'cursor-default');
     expect(model.coverageRows[0]).toBe(current);
     const more = within(panel).getByRole('button', { name: 'All 13 restore points shown' });
     more.focus();
