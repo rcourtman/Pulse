@@ -92,7 +92,7 @@ export function AlertSnoozeAction(props: {
                 <Button
                   variant="outline"
                   size="md"
-                  class="w-full rounded-lg text-left hover:border-primary hover:bg-primary/5"
+                  class="w-full rounded-lg text-left hover:border-blue-500 hover:bg-blue-50/70 dark:hover:border-blue-400 dark:hover:bg-blue-950/30"
                   disabled={busy()}
                   onClick={async () => {
                     if (busy()) return;

@@ -27,10 +27,14 @@ describe('AlertNoDestinationsCard', () => {
     const manageLink = screen.getByRole('link', { name: 'Manage destinations' });
     expect(manageLink).toHaveAttribute('href', '/alerts/notifications');
     expect(manageLink.className).toContain('min-h-11');
+    expect(manageLink.className).toContain('focus-visible:outline-hidden');
+    expect(manageLink.className).not.toContain('focus-visible:outline-none');
 
     const dismissButton = screen.getByRole('button', { name: 'Dismiss' });
     expect(dismissButton).toHaveAttribute('type', 'button');
     expect(dismissButton.className).toContain('min-h-11');
+    expect(dismissButton.className).toContain('focus-visible:outline-hidden');
+    expect(dismissButton.className).not.toContain('focus-visible:outline-none');
 
     fireEvent.click(dismissButton);
     expect(onDismiss).toHaveBeenCalledTimes(1);

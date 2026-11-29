@@ -113,7 +113,10 @@ describe('AlertResourceIncidentsPanel', () => {
         }
       />
     ));
-    expect(screen.getByRole('alert').textContent).toContain('Use Refresh');
+    const errorAlert = screen.getByRole('alert');
+    expect(errorAlert.textContent).toContain('Use Refresh');
+    expect(errorAlert).toHaveClass('text-red-700', 'dark:text-red-400');
+    expect(errorAlert).not.toHaveClass('text-error');
     expect(screen.queryByText('No incidents recorded for this resource yet.')).toBeNull();
     setFailed(false);
     expect(screen.queryByRole('alert')).toBeNull();
