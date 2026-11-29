@@ -1,0 +1,42 @@
+{
+  "version": 1,
+  "base_sha": "856a304b1e55317debdedd8705f269ee93e3da40",
+  "verified_at": "2026-11-29T01:22:48Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/alerts/AlertNoDestinationsCard.tsx",
+    "frontend-modern/src/features/alerts/AlertResourceIncidentsPanel.tsx",
+    "frontend-modern/src/features/alerts/AlertSnoozeAction.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/alerts/AlertNoDestinationsCard.tsx": "a52586845219386e55c68c884ef7a9883730caffbe216b9ff5eb6b98c2d69528",
+    "frontend-modern/src/features/alerts/AlertResourceIncidentsPanel.tsx": "0a87b3ffa656541cb7c32eb371f9625d1cdcaccd7b0081170d3737747ef1a5fa",
+    "frontend-modern/src/features/alerts/AlertSnoozeAction.tsx": "4e733b28f5efdb69d39d63e9ac1ac6399e85eaaa98e7f2d9beafb47e708c4384"
+  },
+  "routes": [
+    "/alerts",
+    "/alerts/history"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 940
+    },
+    {
+      "width": 360,
+      "height": 820
+    }
+  ],
+  "states": [
+    "Paired production builds (before 45d5c6e709 vs after) served locally and verified via pulse-worker-browser in Chromium desktop (1440x940 dark/light) and WebKit mobile (360x820 dark/light) with reducedMotion=reduce.",
+    "AlertNoDestinationsCard (/alerts): forced-colors keyboard focus on Manage destinations changes from outlineStyle none (0px) before to solid (2px) after in all 4 profiles; 44px mobile touch targets and zero horizontal overflow.",
+    "AlertSnoozeAction (/alerts): Snooze this alert dialog hovering unfocused For 2 hours preset changes from unchanged slate border rgb(51, 65, 85) dark / rgb(226, 232, 240) light before to blue border rgb(96, 165, 250) + rgba(23, 37, 84, 0.3) fill dark and rgb(59, 130, 246) border light after.",
+    "AlertResourceIncidentsPanel (/alerts/history): failed resource-incidents fetch banner changes from plain body foreground rgb(241, 245, 249) dark / rgb(15, 23, 42) light before to WCAG AA red rgb(248, 113, 113) dark (5.29:1 on rgb(30, 41, 59)) and rgb(185, 28, 28) light (6.47:1 on rgb(255, 255, 255)) after in both desktop inline panel and mobile investigation sheet.",
+    "All 24 paired before/after PNG captures copied to the lane output directory and visually inspected pixel-by-pixel with zero page errors, zero unexpected console errors, and 0px horizontal overflow."
+  ],
+  "interactions": [
+    "Focused Manage destinations via keyboard under forcedColors=active and dismissed AlertNoDestinationsCard via Dismiss button.",
+    "Opened Snooze this alert dialog from active critical alert card, hovered unfocused For 2 hours preset button, and closed via Cancel.",
+    "Navigated to /alerts/history and clicked visible Resource incidents action on desktop table row and mobile alert card to trigger and inspect the failed-load alert banner."
+  ]
+}
