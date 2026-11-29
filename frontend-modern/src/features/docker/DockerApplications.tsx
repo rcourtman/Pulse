@@ -157,7 +157,10 @@ function ApplicationDetail(props: { app: DockerComposeApplication; refresh: () =
   return (
     <div class="space-y-4">
       <div>
-        <A class="text-sm text-primary hover:underline" href={applicationsPath}>
+        <A
+          class="inline-flex items-center rounded-sm text-sm font-medium text-blue-600 hover:underline focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 dark:text-blue-400"
+          href={applicationsPath}
+        >
           All applications
         </A>
         <h1 class="break-words text-xl font-semibold">{props.app.project}</h1>
@@ -447,7 +450,7 @@ export function DockerApplications(props: {
                             />
                             <A
                               href={entry.path}
-                              class="truncate font-semibold text-base-content hover:text-primary hover:underline"
+                              class="truncate rounded-xs font-semibold text-base-content hover:text-blue-600 hover:underline focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 dark:hover:text-blue-400"
                               title={entry.app.project}
                             >
                               {entry.app.project}
@@ -530,7 +533,10 @@ export function DockerApplications(props: {
         fallback={
           <div class="space-y-2">
             <p>This application is missing from the current Docker inventory.</p>
-            <A href={applicationsPath} class="text-primary hover:underline">
+            <A
+              href={applicationsPath}
+              class="inline-flex items-center rounded-sm font-medium text-blue-600 hover:underline focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 dark:text-blue-400"
+            >
               All applications
             </A>
           </div>

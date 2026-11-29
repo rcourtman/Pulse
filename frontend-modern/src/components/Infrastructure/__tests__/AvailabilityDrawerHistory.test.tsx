@@ -87,6 +87,8 @@ describe('AvailabilityDrawerHistory', () => {
 
     // Keyboard arrow inspection updates both readouts cleanly.
     const timelineGroup = screen.getByRole('group', { name: /Availability status timeline/i });
+    expect(timelineGroup).toHaveClass('bg-page');
+    expect(timelineGroup).not.toHaveClass('bg-base-200/70');
     fireEvent.keyDown(timelineGroup, { key: 'ArrowRight' });
     expect(screen.getByTestId('availability-timeline-readout')).toHaveTextContent('Reachable');
     expect(screen.getByTestId('availability-timeline-readout')).toHaveTextContent('18 ms');
@@ -172,5 +174,19 @@ describe('AvailabilityDrawerHistory', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
     expect(await screen.findByTestId('availability-drawer-timeline')).toBeInTheDocument();
     expect(batchSpy).toHaveBeenCalledTimes(2);
+  });
+
+  it('uses semantic surface fills on loading skeletons instead of dead DaisyUI classes', () => {
+    vi.spyOn(AvailabilityHistoryAPI, 'batch').mockReturnValue(new Promise(() => {}));
+
+    render(() => <AvailabilityDrawerHistory targetId="target-1" enabled />);
+
+    const loading = screen.getByTestId('availability-drawer-history-loading');
+    const skeletons = loading.querySelectorAll('.animate-pulse');
+    expect(skeletons).toHaveLength(2);
+    for (const skeleton of skeletons) {
+      expect(skeleton).toHaveClass('bg-surface-alt', 'dark:bg-surface-hover');
+      expect(skeleton).not.toHaveClass('bg-base-200/70');
+    }
   });
 });

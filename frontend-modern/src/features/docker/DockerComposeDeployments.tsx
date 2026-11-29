@@ -90,7 +90,7 @@ export function DockerComposeDeployments(props: { runtime: string; project: stri
             {(record) => (
               <li class="space-y-1 py-3">
                 <A
-                  class="font-medium text-primary hover:underline"
+                  class="rounded-xs font-medium text-blue-600 hover:underline focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 dark:text-blue-400"
                   href={buildActionReviewPath(record.id)}
                 >
                   {String(record.request.params?.composeService || 'Service update')} ·{' '}

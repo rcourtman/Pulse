@@ -208,7 +208,7 @@ const DARK_MODE_CONTRAST_PREEXISTING_COMPONENT_FILES = [
 // borders, error/warning colors, toggles, inputs, and keyboard focus rings.
 const DEAD_BG_BASE_TOKEN = /^(?:[a-z0-9-]+:)*bg-base(?:\/[0-9]+)?$/;
 const UNDEFINED_DAISYUI_TOKEN =
-  /^(?:[a-z0-9-]+:)*(?:(?:bg|text|border|divide|ring|fill|stroke)-base-(?:100|200|300)|(?:bg|text|border|divide|ring|fill|stroke)-(?:warning|error|success|info|primary|secondary|accent|neutral)(?:-content)?|(?:input|select|textarea)-(?:bordered|ghost|primary|secondary|accent|info|success|warning|error|xs|sm|md|lg)|(?:toggle|checkbox)-(?:primary|secondary|accent|info|success|warning|error|xs|sm|md|lg)|btn-(?:primary|secondary|accent|info|success|warning|error|ghost|link|outline|active|disabled|xs|sm|md|lg|wide|block|circle|square)|badge-(?:neutral|primary|secondary|accent|ghost|info|success|warning|error|outline|xs|sm|md|lg)|alert-(?:info|success|warning|error)|loading-(?:spinner|dots|ring|ball|bars|infinity|xs|sm|md|lg))(?:\/[0-9]+)?$/;
+  /^(?:[a-z0-9-]+:)*(?:(?:bg|text|border|divide|ring|outline|fill|stroke)-base-(?:100|200|300)|(?:bg|text|border|divide|ring|outline|fill|stroke)-(?:warning|error|success|info|primary|secondary|accent|neutral)(?:-content)?|(?:input|select|textarea)-(?:bordered|ghost|primary|secondary|accent|info|success|warning|error|xs|sm|md|lg)|(?:toggle|checkbox)-(?:primary|secondary|accent|info|success|warning|error|xs|sm|md|lg)|btn-(?:primary|secondary|accent|info|success|warning|error|ghost|link|outline|active|disabled|xs|sm|md|lg|wide|block|circle|square)|badge-(?:neutral|primary|secondary|accent|ghost|info|success|warning|error|outline|xs|sm|md|lg)|alert-(?:info|success|warning|error)|loading-(?:spinner|dots|ring|ball|bars|infinity|xs|sm|md|lg))(?:\/[0-9]+)?$/;
 // Tailwind CSS v4 removed legacy color opacity modifiers (*-opacity-* -> /50
 // slash syntax) and has no *-DEFAULT utilities. They silently emit zero CSS in
 // v4 (backdrop-opacity-* remains a valid backdrop-filter utility and stays
@@ -282,7 +282,6 @@ const pulseCssGuardPlugin = {
 // browser-verified accessibility fix lands so the ratchet tightens to zero.
 const OUTLINE_NONE_PREEXISTING_FILES = [
   'src/components/Workloads/GuestDrawerHistory.tsx',
-  'src/features/alerts/AlertNoDestinationsCard.tsx',
   'src/features/infrastructureMap/InfrastructureMapDrawer.tsx',
   'src/features/infrastructureMap/InfrastructureMapSurface.tsx',
   'src/features/infrastructureMap/infrastructureMapRender.ts',
@@ -303,9 +302,7 @@ const PRODUCTION_UI_SOURCE_FILES = [
 // Pre-existing files containing undefined DaisyUI classes; remove each entry as
 // its visual fix lands (with browser verification) so the ratchet tightens to zero.
 const UNDEFINED_DAISYUI_PREEXISTING_FILES = [
-  'src/components/Infrastructure/AvailabilityDrawerHistory.tsx',
   'src/components/Infrastructure/AvailabilityProbeStatusCard.tsx',
-  'src/components/Settings/BrandingSettingsCard.tsx',
   'src/components/Settings/ConnectionEditor/CredentialSlots/AvailabilityPushConfigSection.tsx',
   'src/components/Settings/ConnectionEditor/CredentialSlots/AvailabilityTargetSlot.tsx',
   'src/components/Settings/ProLicensePlanSection.tsx',
@@ -313,15 +310,6 @@ const UNDEFINED_DAISYUI_PREEXISTING_FILES = [
   'src/components/Settings/ReportingPanel.tsx',
   'src/components/Settings/SelfHostedCommercialRecoverySection.tsx',
   'src/components/Settings/UpdateHistorySection.tsx',
-  'src/components/shared/TableCardHeader.tsx',
-  'src/features/alerts/AlertResourceIncidentsPanel.tsx',
-  'src/features/alerts/AlertSnoozeAction.tsx',
-  'src/features/docker/DockerApplications.tsx',
-  'src/features/docker/DockerComposeDeployments.tsx',
-  'src/features/kubernetes/KubernetesConfigTable.tsx',
-  'src/features/platformPage/PlatformHostScope.tsx',
-  'src/features/proxmox/ProxmoxCoverageTable.tsx',
-  'src/features/standalone/AgentsMachinesTable.tsx',
 ];
 
 const FEATURE_UI_SAFETY_RULES = [

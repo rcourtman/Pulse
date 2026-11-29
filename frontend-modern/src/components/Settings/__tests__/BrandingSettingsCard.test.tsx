@@ -124,7 +124,10 @@ describe('BrandingSettingsCard', () => {
       target: { files: [file] },
     });
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('36 KB or smaller');
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('36 KB or smaller');
+    expect(alert).toHaveClass('text-red-600', 'dark:text-red-400');
+    expect(alert).not.toHaveClass('text-error');
     expect(state.logoBase64()).toBe('');
   });
 
