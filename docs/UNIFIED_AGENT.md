@@ -1351,7 +1351,7 @@ window is inconclusive, not proof of successful reporting. Do not restart,
 re-enrol, delete identity or enable debug logging to manufacture that evidence.
 
 In your signed-in administrator session on the **same Pulse instance** the
-agent targets, open **Settings → API Access** in the Security group. Check
+agent targets, open **Settings → Security → API Access** (`/settings/security/api`) in the Security group. Check
 whether the intended token is listed, its **Created** time, **Last used** value
 and **Scopes**, without revealing or copying its secret. A missing record and a
 listed record with `Never` are different observations; neither proves that the
@@ -1380,7 +1380,7 @@ agent's credential hand-off before another installation. On that same instance,
 open **Settings → Infrastructure → Install on a host**, give one new install
 token a distinct name and choose **Generate token**. Leave command execution
 disabled for a monitoring-only host. Before running any install command, reopen
-**Settings → API Access** and refresh the page: does that named record appear
+**Settings → Security → API Access** (`/settings/security/api`) and refresh the page: does that named record appear
 and remain? Generating the record alone does not change the Pi or any other
 agent's saved credential.
 
