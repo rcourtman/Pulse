@@ -2091,7 +2091,7 @@ describe('useAppRuntimeState', () => {
     },
   );
 
-  it('keeps offline states ahead of stalled when /api/health is unavailable and ignores non-JSON bodies', async () => {
+  it('keeps offline states ahead of stalled when /api/health returns 503', async () => {
     websocketState = makeWebSocketState();
     websocketConnected = false;
     websocketReconnecting = true;
@@ -2122,6 +2122,68 @@ describe('useAppRuntimeState', () => {
       });
     });
     dispose();
+  });
+
+  describe.each([false, true])('health payload after stalled=%s', (previouslyStalled) => {
+    it.each([
+      { label: 'HTML gateway body', body: '<html>Temporary gateway page</html>' },
+      { label: 'empty body', body: '' },
+      { label: 'null', body: 'null' },
+      { label: 'primitive', body: 'true' },
+      { label: 'array', body: '[]' },
+      { label: 'missing flag', body: '{}' },
+      { label: 'explicit false', body: '{"websocketStateStalled":false}' },
+      { label: 'string true', body: '{"websocketStateStalled":"true"}' },
+      { label: 'numeric true', body: '{"websocketStateStalled":1}' },
+      { label: 'object flag', body: '{"websocketStateStalled":{}}' },
+    ])('requires explicit stall evidence in a $label', async ({ body }) => {
+      vi.useFakeTimers();
+      const original = apiFetchMock.getMockImplementation()!;
+      let healthReads = 0;
+      websocketConnected = true;
+      websocketInitialDataReceived = true;
+      websocketResourceSnapshotReceived = true;
+      apiFetchMock.mockImplementation((url, options) => {
+        if (url !== '/api/health') return original(url, options);
+        healthReads += 1;
+        return Promise.resolve(
+          new Response(
+            healthReads === 1 ? JSON.stringify({ websocketStateStalled: previouslyStalled }) : body,
+            { status: 200 },
+          ),
+        );
+      });
+      const { hookState, dispose } = mountHook();
+      try {
+        await flushAsync();
+        await flushAsync();
+        // Establish the previous state before changing the response. Otherwise
+        // a default false could make this pass without reading either body.
+        expect(healthReads).toBe(1);
+        expect(hookState.connectionStatus().kind).toBe(
+          previouslyStalled ? 'state-stalled' : 'connected',
+        );
+        await vi.advanceTimersByTimeAsync(30_000);
+        expect(healthReads).toBe(2);
+        expect(hookState.backendHealthy()).toBe(true);
+        expect(hookState.connectionStatus()).toMatchObject({ kind: 'connected', tone: 'healthy' });
+        // A readable, explicit stall still wins on the following poll. The
+        // malformed-body fallback must not disable later warnings altogether.
+        apiFetchMock.mockImplementation((url, options) =>
+          url === '/api/health'
+            ? Promise.resolve(new Response('{"websocketStateStalled":true}', { status: 200 }))
+            : original(url, options),
+        );
+        await vi.advanceTimersByTimeAsync(30_000);
+        expect(hookState.connectionStatus()).toMatchObject({
+          kind: 'state-stalled',
+          tone: 'warning',
+        });
+      } finally {
+        dispose();
+        vi.useRealTimers();
+      }
+    });
   });
 
   it('ignores a late stalled /api/health response that resolves after sign-out', async () => {
