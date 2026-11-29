@@ -324,7 +324,7 @@ export const UpdateButton: Component<UpdateButtonProps> = (props) => {
               when={state.canEnableRemoteCommands()}
               fallback={
                 <span
-                  class={`inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800 dark:bg-amber-900/25 dark:text-amber-200 cursor-help focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary${
+                  class={`inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800 dark:bg-amber-900/25 dark:text-amber-200 cursor-help focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500${
                     props.touchTarget ? UPDATE_TOUCH_TARGET_CLASS : ''
                   }`}
                   tabindex="0"
@@ -350,7 +350,7 @@ export const UpdateButton: Component<UpdateButtonProps> = (props) => {
               <button
                 ref={lockedTriggerRef}
                 type="button"
-                class={`inline-flex cursor-pointer items-center gap-1 whitespace-nowrap rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800 transition-colors hover:bg-amber-200/80 dark:bg-amber-900/25 dark:text-amber-200 dark:hover:bg-amber-900/45 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary${
+                class={`inline-flex cursor-pointer items-center gap-1 whitespace-nowrap rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800 transition-colors hover:bg-amber-200/80 dark:bg-amber-900/25 dark:text-amber-200 dark:hover:bg-amber-900/45 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500${
                   props.touchTarget ? UPDATE_TOUCH_TARGET_CLASS : ''
                 }`}
                 aria-label={readOnlyUpdateExplanation()}

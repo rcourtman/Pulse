@@ -110,6 +110,13 @@ describe('DockerApplications', () => {
     fireEvent.click(screen.getByRole('button', { name: /^Attention,\s*1$/i }));
     expect(screen.getByText('document-ingest')).toBeInTheDocument();
     expect(screen.queryByText('edge-proxy-01')).toBeNull();
+    const appLink = screen.getByRole('link', { name: 'document-ingest' });
+    expect(appLink).toHaveClass(
+      'hover:text-blue-600',
+      'dark:hover:text-blue-400',
+      'focus-visible:outline-blue-500',
+    );
+    expect(appLink).not.toHaveClass('hover:text-primary');
   });
 
   it('highlights failing HTTP service checks in the application detail view', () => {
@@ -277,5 +284,36 @@ describe('DockerApplications', () => {
     const notice = screen.getByTestId('docker-application-stale-notice');
     expect(notice).toHaveTextContent('Stale data.');
     expect(notice).toHaveTextContent('No Docker report for 18m');
+
+    const backLink = screen.getByRole('link', { name: 'All applications' });
+    expect(backLink).toHaveClass(
+      'text-blue-600',
+      'dark:text-blue-400',
+      'focus-visible:outline-blue-500',
+    );
+    expect(backLink).not.toHaveClass('text-primary');
+
+    cleanup();
+    window.history.replaceState({}, '', '/docker/applications?runtime=host-stale&project=missing');
+    render(() => (
+      <DockerHostIdentitiesProvider value={() => buildDockerHostIdentities(hosts)}>
+        <Router>
+          <Route
+            path="*"
+            component={() => (
+              <DockerApplications hosts={hosts} containers={containers} refresh={vi.fn()} />
+            )}
+          />
+        </Router>
+      </DockerHostIdentitiesProvider>
+    ));
+
+    const missingBackLink = screen.getByRole('link', { name: 'All applications' });
+    expect(missingBackLink).toHaveClass(
+      'text-blue-600',
+      'dark:text-blue-400',
+      'focus-visible:outline-blue-500',
+    );
+    expect(missingBackLink).not.toHaveClass('text-primary');
   });
 });

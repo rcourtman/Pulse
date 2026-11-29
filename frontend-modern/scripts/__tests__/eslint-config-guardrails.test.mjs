@@ -203,11 +203,57 @@ describe('eslint UI safety and dark-mode contrast guardrails', () => {
 
     // Pre-existing DaisyUI files still enforce dead bg-base checks.
     const daisyTrackedErrors = await lintSnippet(
-      'src/components/Settings/BrandingSettingsCard.tsx',
-      `export const Card = () => <div class="bg-base" />;`,
+      'src/components/Settings/UpdateHistorySection.tsx',
+      `export const Section = () => <div class="bg-base" />;`,
     );
     expect(daisyTrackedErrors.map((entry) => entry.message)).toContainEqual(
       expect.stringContaining('Dead CSS class "bg-base"'),
+    );
+
+    // Dead DaisyUI outline-* tokens are blocked alongside bg/text/border/ring utilities.
+    const outlineDaisyErrors = await lintSnippet(
+      'src/components/shared/ContainerUpdateBadge.tsx',
+      `export const Pill = () => <span class="focus-visible:outline-primary focus-visible:outline-accent" />;`,
+    );
+    const outlineDaisyMessages = outlineDaisyErrors.map((entry) => entry.message);
+    expect(outlineDaisyMessages).toContainEqual(
+      expect.stringContaining('Undefined DaisyUI class "focus-visible:outline-primary"'),
+    );
+    expect(outlineDaisyMessages).toContainEqual(
+      expect.stringContaining('Undefined DaisyUI class "focus-visible:outline-accent"'),
+    );
+
+    // Newly fixed Availability, Branding, Alerts, Docker, Kubernetes, Proxmox,
+    // Standalone, and shared header files are no longer exempt.
+    const newlyEnforcedFiles = [
+      ['src/components/Infrastructure/AvailabilityDrawerHistory.tsx', 'bg-base-200/70'],
+      ['src/components/Settings/BrandingSettingsCard.tsx', 'text-error'],
+      ['src/components/shared/TableCardHeader.tsx', 'bg-base-200'],
+      ['src/features/alerts/AlertResourceIncidentsPanel.tsx', 'text-error'],
+      ['src/features/alerts/AlertSnoozeAction.tsx', 'bg-base-200'],
+      ['src/features/docker/DockerApplications.tsx', 'text-primary'],
+      ['src/features/docker/DockerComposeDeployments.tsx', 'text-primary'],
+      ['src/features/kubernetes/KubernetesConfigTable.tsx', 'text-primary'],
+      ['src/features/platformPage/PlatformHostScope.tsx', 'bg-base-200'],
+      ['src/features/proxmox/ProxmoxCoverageTable.tsx', 'text-warning'],
+      ['src/features/standalone/AgentsMachinesTable.tsx', 'text-error'],
+    ];
+    for (const [filePath, badToken] of newlyEnforcedFiles) {
+      const fileErrors = await lintSnippet(
+        filePath,
+        `export const Check = () => <div class="${badToken}" />;`,
+      );
+      expect(fileErrors.map((entry) => entry.message)).toContainEqual(
+        expect.stringContaining(`Undefined DaisyUI class "${badToken}"`),
+      );
+    }
+
+    const noDestOutlineErrors = await lintSnippet(
+      'src/features/alerts/AlertNoDestinationsCard.tsx',
+      `export const Card = () => <button class="outline-none" />;`,
+    );
+    expect(noDestOutlineErrors.map((entry) => entry.message)).toContainEqual(
+      expect.stringContaining('Tailwind v4 "outline-none"'),
     );
 
     // Fixed SMART defaults, timeline, and Patrol findings files are no longer exempt.

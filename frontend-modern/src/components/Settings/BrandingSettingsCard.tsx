@@ -145,7 +145,7 @@ export const BrandingSettingsCard: Component<BrandingSettingsCardProps> = (props
               PNG, JPEG, or GIF, up to 36 KB. Transparent or dark-background banner logos work best.
             </p>
             <Show when={fileError()}>
-              <p class="mt-2 text-xs text-error" role="alert">
+              <p class="mt-2 text-xs text-red-600 dark:text-red-400" role="alert">
                 {fileError()}
               </p>
             </Show>
