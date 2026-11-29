@@ -33,9 +33,12 @@ export const canonicalStorageIdentityKey = (record: StorageRecord): string => {
   const name = normalizeIdentityPart(record.name) || normalizeIdentityPart(record.id);
   const category = normalizeIdentityPart(record.category || 'other');
 
-  const localKey = [platform, location || 'unknown-location', name || 'unknown-name', category].join(
-    '|',
-  );
+  const localKey = [
+    platform,
+    location || 'unknown-location',
+    name || 'unknown-name',
+    category,
+  ].join('|');
   // PVE node labels (including the shared "cluster" marker) are local to
   // the producer's storage instance. Equal labels do not identify one pool.
   const instance = record.details?.instance;
