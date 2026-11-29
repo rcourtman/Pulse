@@ -1,3 +1,4 @@
+import { Buffer } from 'node:buffer';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createComputed, createRoot } from 'solid-js';
 
@@ -87,6 +88,17 @@ const frameOfExactly = (totalBytes: number): string => {
   const fillerLength = totalBytes - prefix.length - suffix.length;
   if (fillerLength < 0) throw new Error(`totalBytes ${totalBytes} is too small`);
   return `${prefix}${'x'.repeat(fillerLength)}${suffix}`;
+};
+
+// Keep byte sizing independent of the browser's TextEncoder used by the
+// production guard. The ASCII remainder makes the frame exact even when the
+// byte budget is not divisible by the chosen character's encoded width.
+const unicodeFrameOfExactly = (totalBytes: number, character: string): string => {
+  const prefix = '{"type":"rawData","data":{"lastUpdate":1,"pad":"';
+  const suffix = '"}}';
+  const remaining = totalBytes - Buffer.byteLength(prefix + suffix, 'utf8');
+  const width = Buffer.byteLength(character, 'utf8');
+  return `${prefix}${character.repeat(Math.floor(remaining / width))}${'x'.repeat(remaining % width)}${suffix}`;
 };
 
 // The REST recovery path awaits a fetch, so the store settles over several
@@ -2189,6 +2201,66 @@ describe('websocket store unified resource contract', () => {
       } finally {
         dispose();
       }
+    });
+
+    describe.each([
+      ['two-byte', 'é'],
+      ['three-byte', '界'],
+      ['surrogate-pair', '🌍'],
+    ])('%s UTF-8 snapshot boundaries', (_label, character) => {
+      it('accepts an exact-limit Unicode frame instead of inventing a lower character ceiling', async () => {
+        const frame = unicodeFrameOfExactly(MAX_INBOUND_WEBSOCKET_MESSAGE_BYTES, character);
+        expect(Buffer.byteLength(frame, 'utf8')).toBe(MAX_INBOUND_WEBSOCKET_MESSAGE_BYTES);
+        // Exercise the exact-byte path, not either cheap character-count bound.
+        expect(frame.length).toBeGreaterThan(Math.floor(MAX_INBOUND_WEBSOCKET_MESSAGE_BYTES / 3));
+        expect(frame.length).toBeLessThan(MAX_INBOUND_WEBSOCKET_MESSAGE_BYTES);
+
+        const { store, dispose } = await createStoreHarness();
+        try {
+          await waitForOpenTick();
+          emitRawMessage(frame);
+          await flushMicrotasks();
+
+          expect(store.state.lastUpdate).toBe(1);
+          expect(apiFetchJSONMock).not.toHaveBeenCalled();
+          expect(sentMessageTypes()).not.toContain('requestData');
+        } finally {
+          dispose();
+        }
+      });
+
+      it('rejects one excess byte even though the character count fits, and recovers fresh state', async () => {
+        const frame = unicodeFrameOfExactly(MAX_INBOUND_WEBSOCKET_MESSAGE_BYTES + 1, character);
+        expect(Buffer.byteLength(frame, 'utf8')).toBe(MAX_INBOUND_WEBSOCKET_MESSAGE_BYTES + 1);
+        expect(frame.length).toBeGreaterThan(Math.floor(MAX_INBOUND_WEBSOCKET_MESSAGE_BYTES / 3));
+        expect(frame.length).toBeLessThan(MAX_INBOUND_WEBSOCKET_MESSAGE_BYTES);
+        apiFetchJSONMock.mockResolvedValue({
+          lastUpdate: 500,
+          resources: [{ id: 'unicode-host', type: 'agent', name: 'hôte-界-🌍', lastSeen: 500 }],
+          activeAlerts: [],
+          recentlyResolved: [],
+        });
+
+        const { store, dispose } = await createStoreHarness();
+        try {
+          await waitForOpenTick();
+          emitRawMessage(frame);
+          // The oversized body's timestamp must not be applied before recovery.
+          expect(store.state.lastUpdate).not.toBe(1);
+          await flushMicrotasks();
+
+          expect(apiFetchJSONMock).toHaveBeenCalledExactlyOnceWith('/api/state');
+          expect(store.state.lastUpdate).toBe(500);
+          expect(store.state.resources.map(({ id, name }) => ({ id, name }))).toEqual([
+            { id: 'unicode-host', name: 'hôte-界-🌍' },
+          ]);
+          expect(store.initialDataReceived()).toBe(true);
+          expect(store.resourceSnapshotReceived()).toBe(true);
+          expect(sentMessageTypes()).not.toContain('requestData');
+        } finally {
+          dispose();
+        }
+      });
     });
 
     it('does not treat an independently built REST snapshot as a delta baseline', async () => {
