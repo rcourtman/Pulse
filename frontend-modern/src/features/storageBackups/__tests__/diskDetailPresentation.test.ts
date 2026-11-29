@@ -51,18 +51,18 @@ describe('diskDetailPresentation', () => {
     expect(getLinkedDiskHealthDotVariant(true)).toBe('warning');
     expect(getLinkedDiskHealthDotVariant(false)).toBe('success');
     // Default agent thresholds (warning 50, critical 55).
-    expect(getLinkedDiskTemperatureTextClass(65)).toBe('text-red-500');
-    expect(getLinkedDiskTemperatureTextClass(52)).toBe('text-yellow-500');
+    expect(getLinkedDiskTemperatureTextClass(65)).toBe('text-red-700 dark:text-red-400');
+    expect(getLinkedDiskTemperatureTextClass(52)).toBe('text-amber-700 dark:text-amber-300');
     expect(getLinkedDiskTemperatureTextClass(45)).toBe('text-muted');
     // Disk temperature alerting off for the disk: no reading is warm or hot.
     expect(getLinkedDiskTemperatureTextClass(80, null)).toBe('text-muted');
     // Explicit thresholds (e.g. resolved for an NVMe disk) shift the colors.
     expect(getLinkedDiskTemperatureTextClass(55, { warning: 65, critical: 70 })).toBe('text-muted');
     expect(getLinkedDiskTemperatureTextClass(67, { warning: 65, critical: 70 })).toBe(
-      'text-yellow-500',
+      'text-amber-700 dark:text-amber-300',
     );
     expect(getLinkedDiskTemperatureTextClass(71, { warning: 65, critical: 70 })).toBe(
-      'text-red-500',
+      'text-red-700 dark:text-red-400',
     );
   });
 

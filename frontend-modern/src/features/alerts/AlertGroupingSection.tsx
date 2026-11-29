@@ -71,7 +71,7 @@ export function AlertGroupingSection(props: AlertGroupingSectionProps) {
                 value={props.grouping.window}
                 aria-valuetext={`${props.grouping.window} minutes`}
                 onInput={(event) => props.setGroupingWindow(event.currentTarget.value)}
-                class="flex-1"
+                class="min-h-11 flex-1 cursor-pointer accent-blue-600 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 sm:min-h-0"
               />
               <div class="w-16 rounded-md bg-surface-alt px-2 py-1 text-center text-sm text-base-content">
                 {props.grouping.window} min

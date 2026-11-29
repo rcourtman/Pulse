@@ -47,6 +47,25 @@ export const clampEscalationDelayMinutes = (value: number, fallback: number): nu
 
 export const getLocalTimezone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
 
+const QUIET_HOURS_TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+export const isValidQuietHoursTime = (value: string | null | undefined): boolean =>
+  typeof value === 'string' && QUIET_HOURS_TIME_PATTERN.test(value.trim());
+
+export const hasSelectedQuietHoursDay = (days: QuietHoursConfig['days'] | undefined): boolean =>
+  Boolean(days && Object.values(days).some(Boolean));
+
+export const getQuietHoursValidationError = (quietHours: QuietHoursConfig): string | null => {
+  if (!quietHours.enabled) return null;
+  if (!isValidQuietHoursTime(quietHours.start) || !isValidQuietHoursTime(quietHours.end)) {
+    return 'Start and end times are required for quiet hours.';
+  }
+  if (!hasSelectedQuietHoursDay(quietHours.days)) {
+    return 'Select at least one quiet day, or disable quiet hours.';
+  }
+  return null;
+};
+
 export const createDefaultQuietHours = (): QuietHoursConfig => ({
   enabled: false,
   start: '22:00',

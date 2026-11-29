@@ -32,6 +32,7 @@ import {
   createDefaultResolveNotifications,
   DEFAULT_DELAY_SECONDS,
   fallbackMaxAlertsPerHour,
+  getQuietHoursValidationError,
   getTriggerValue,
   normalizeMetricDelayMap,
 } from './helpers';
@@ -650,6 +651,7 @@ export function buildAlertsConfigurationPayload({
 }: BuildAlertsConfigurationPayloadArgs): {
   alertConfig?: AlertConfig;
   dockerValidationError?: string;
+  quietHoursValidationError?: string;
 } {
   if (
     snapshot.dockerDefaults.serviceCriticalGapPercent > 0 &&
@@ -658,6 +660,13 @@ export function buildAlertsConfigurationPayload({
   ) {
     return {
       dockerValidationError: ALERT_DOCKER_GAP_VALIDATION_ERROR,
+    };
+  }
+
+  const quietHoursValidationError = getQuietHoursValidationError(snapshot.scheduleQuietHours);
+  if (quietHoursValidationError) {
+    return {
+      quietHoursValidationError,
     };
   }
 

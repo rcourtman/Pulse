@@ -33,7 +33,7 @@ describe('getAlertGroupingCardClass', () => {
 describe('getAlertGroupingCheckboxClass', () => {
   it('emits the checked presentation when selected', () => {
     expect(getAlertGroupingCheckboxClass(true)).toBe(
-      'flex h-4 w-4 shrink-0 items-center justify-center rounded-sm border-2 border-blue-500 bg-blue-500',
+      'flex h-4 w-4 shrink-0 items-center justify-center rounded-sm border-2 border-blue-600 bg-blue-600',
     );
   });
 
@@ -49,7 +49,7 @@ describe('getAlertGroupingCheckboxClass', () => {
 
     expect(selected).not.toBe(unselected);
     // The checked checkbox applies the blue fill; the unchecked one only shows the theme border.
-    expect(selected).toContain('bg-blue-500');
-    expect(unselected).not.toContain('bg-blue-500');
+    expect(selected).toContain('bg-blue-600');
+    expect(unselected).not.toContain('bg-blue-600');
   });
 });
