@@ -3,7 +3,16 @@
 Agent profiles let an administrator save supported `pulse-agent` settings and
 assign them to installed agents. They are configuration, not an installer,
 credential rotation, command-authority grant or proof of fleet-wide deployment.
-The `agent_profiles` licence capability is required.
+The `agent_profiles` licence capability is required. Activating a Pro licence on
+the public Community build still blocks `agent_profiles` (`paid_runtime_required`)
+until the installation runs the private Pulse Pro runtime. Open **Settings →
+System → Plans & Billing** (`/settings/pulse-intelligence/billing/plan`, **Plan**
+tab) to switch in place on eligible systemd or Proxmox VE LXC installs
+(**Switch this install to Pulse Pro**) or get digest-pinned image commands on
+Docker (**Switch this container to Pulse Pro**), or follow **Download Pulse Pro**
+at `https://pulserelay.pro/download.html`. Do not buy another licence or reset
+data to clear the runtime gate. See
+[Switching from Community to the Pulse Pro Runtime](AUTO_UPDATE.md#switching-from-community-to-the-pulse-pro-runtime).
 
 Open **Settings → Infrastructure → Install on a host → Manage agent profiles**.
 Keep the selected organisation and agent identity consistent throughout; an

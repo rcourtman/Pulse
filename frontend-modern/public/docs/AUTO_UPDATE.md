@@ -122,7 +122,7 @@ Do not restart again or raise the limit just to check the update.
 
 ## Switching from Community to the Pulse Pro Runtime
 
-Activating a paid licence on the public Community build unlocks only the licence-gated features compiled into that build. Pro-only runtime features such as Patrol modes, Audit, RBAC, and Reporting require the separately compiled Pulse Pro runtime.
+Activating a paid licence on the public Community build unlocks only the licence-gated features compiled into that build. Private runtime capabilities (`ai_alerts`, `ai_autofix`, `kubernetes_ai`, `agent_profiles`, `rbac`, and `audit_logging`, covering Pro Patrol modes, alert analysis, Kubernetes AI, centralized agent profiles, RBAC, and Audit Log/Webhooks, along with Pro reporting extensions) require the separately compiled Pulse Pro runtime and report `paid_runtime_required` in `GET /api/license/runtime-capabilities` until you switch.
 
 Open **Settings → System → Plans & Billing** (`/settings/pulse-intelligence/billing/plan`, **Plan** tab) to check whether this installation can switch through the license server download broker (`GET /api/updates/pro-runtime`, requires admin `settings:read`):
 

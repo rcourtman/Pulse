@@ -5,9 +5,15 @@ Pulse's audit log records security-relevant events with tamper-evident signature
 **Requires:** Pro, legacy Pro+, or Cloud license with the `audit_logging` capability to query, export, and verify events via the API. Events are recorded on all plans, but the API endpoints are license-gated.
 
 An active licence alone does not enable the audit UI/API on the public
-community runtime. If the panel says **Pulse Pro runtime required**, follow
-**Download Pulse Pro** to the private runtime for your deployment. Do not buy
-a second licence or reset the data directory to clear this gate.
+Community runtime (`audit_logging` is blocked with `paid_runtime_required`).
+If the panel says **Pulse Pro runtime required**, open **Settings → System →
+Plans & Billing** (`/settings/pulse-intelligence/billing/plan`, **Plan** tab)
+to switch in place on eligible systemd or Proxmox VE LXC installs (**Switch
+this install to Pulse Pro**) or get digest-pinned image commands on Docker
+(**Switch this container to Pulse Pro**), or follow **Download Pulse Pro** to
+the private runtime for your deployment (see
+[Switching from Community to the Pulse Pro Runtime](AUTO_UPDATE.md#switching-from-community-to-the-pulse-pro-runtime)).
+Do not buy a second licence or reset the data directory to clear this gate.
 
 For plan details, see [PULSE_PRO.md](PULSE_PRO.md). For API endpoints, see [API Reference](API.md#-audit-log-pro).
 

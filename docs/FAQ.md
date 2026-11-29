@@ -106,8 +106,14 @@ Pro and Cloud unlock **hands-on Patrol modes, issue investigation, governed fixe
 Example output includes trend-based capacity warnings, backup regressions, Kubernetes cluster analysis, and correlated container failures that simple threshold alerts miss.
 See [Pulse Intelligence](AI.md), [Plans and entitlements](PULSE_PRO.md), and <https://pulserelay.pro>.
 
-An accepted licence does not install the private Pro runtime. If a paid plan is
-active but its features remain unavailable, use the [licence recovery distinctions](PULSE_PRO.md#activation-succeeds-but-pro-features-are-unavailable)
+An accepted licence does not install the private Pro runtime. On eligible
+systemd and Proxmox VE LXC installs, open **Settings → System → Plans &
+Billing** (`/settings/pulse-intelligence/billing/plan`, **Plan** tab) to use
+**Switch this install to Pulse Pro**, or **Switch this container to Pulse
+Pro** on Docker (see
+[Switching from Community to the Pulse Pro Runtime](AUTO_UPDATE.md#switching-from-community-to-the-pulse-pro-runtime)).
+If a paid plan is active but its features remain unavailable, use the
+[licence recovery distinctions](PULSE_PRO.md#activation-succeeds-but-pro-features-are-unavailable)
 before applying the key again, clearing it or changing the installation.
 
 ### What happens to Pulse Mobile and Relay?
