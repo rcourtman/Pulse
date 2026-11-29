@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import ast
 import fnmatch
+import hashlib
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -22,6 +24,7 @@ import tempfile
 import textwrap
 import time
 import unittest
+from unittest.mock import patch
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -53,6 +56,42 @@ LEGACY_SUITES = {
     "test_vm_disk_diagnostics.py", "test_troubleshooting_logs.py",
     "test-retired-trial-acquisition-docs.sh",
 }
+
+
+class DocsLogReplayTest(unittest.TestCase):
+    def test_large_and_split_utf8_logs_stream_without_losing_diagnostics(self):
+        spec = importlib.util.spec_from_file_location("docs_shards", ROOT / "scripts/run-docs-shards.py")
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+
+        class Output:
+            def __init__(self):
+                self.digest = hashlib.sha256()
+                self.largest_write = 0
+                self.flushed = False
+
+            def write(self, text):
+                self.digest.update(text.encode("utf-8"))
+                self.largest_write = max(self.largest_write, len(text))
+                return len(text)
+
+            def flush(self):
+                self.flushed = True
+
+        for raw in (b"", b"one line", b"one line\n",
+                    b"x" * (module.LOG_CHUNK_CHARS - 1) + "\u20ac".encode() + b"\xff\n" + b"z" * 524288):
+            with self.subTest(size=len(raw)), tempfile.TemporaryDirectory() as temporary:
+                path = Path(temporary) / "shard.log"
+                path.write_bytes(raw)
+                output = Output()
+                with patch.object(module.sys, "stdout", output):
+                    module.replay_log(path)
+                expected = raw.decode("utf-8", errors="replace")
+                if expected and not expected.endswith("\n"):
+                    expected += "\n"
+                self.assertEqual(output.digest.hexdigest(), hashlib.sha256(expected.encode()).hexdigest())
+                self.assertLessEqual(output.largest_write, module.LOG_CHUNK_CHARS)
+                self.assertTrue(output.flushed)
 
 
 def documentation_suites() -> list[str]:
