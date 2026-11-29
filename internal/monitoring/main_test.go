@@ -8,6 +8,7 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/rcourtman/pulse-go-rewrite/internal/logging"
 	"github.com/rs/zerolog"
 	"github.com/rs/zerolog/log"
 )
@@ -76,7 +77,11 @@ func (b *syncTestLogBuffer) String() string {
 
 func TestMain(m *testing.M) {
 	zerolog.SetGlobalLevel(zerolog.InfoLevel)
-	monitoringTestLogSink.target.Store(&packageTestLogSinkBox{writer: os.Stderr})
+	// Preserve internal/logging's default stderr + LogBroadcaster fan-out so
+	// tests capturing logs via logging.GetBroadcaster() keep receiving entries.
+	monitoringTestLogSink.target.Store(&packageTestLogSinkBox{
+		writer: io.MultiWriter(os.Stderr, logging.GetBroadcaster()),
+	})
 	log.Logger = log.Logger.Output(&monitoringTestLogSink)
 
 	dataDir, err := os.MkdirTemp("", "monitoring-test-data-*")
@@ -122,5 +127,11 @@ func TestPackageTestLogOutputSwapIsRaceFree(t *testing.T) {
 
 	if !bytes.Contains([]byte(buf.String()), []byte("captured-race-probe")) {
 		t.Fatalf("expected captured log message, got %q", buf.String())
+	}
+
+	broadcastCapture := newMonitoringLogCapture(t)
+	log.Info().Msg("broadcaster-restored-probe")
+	if !bytes.Contains([]byte(broadcastCapture.String()), []byte("broadcaster-restored-probe")) {
+		t.Fatalf("expected broadcaster capture to receive restored log message, got %q", broadcastCapture.String())
 	}
 }
