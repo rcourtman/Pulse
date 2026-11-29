@@ -386,6 +386,10 @@ class BatchBlobReadTest(GuardRepoTestCase):
         self.assertEqual(self.read_many(names), expected)
         # Also exercise the non-blob batch response without a newline fallback.
         self.assertEqual(self.read_many([names[-1]]), expected[-1:])
+        # Invalid argv still fails rather than being reinterpreted as batch input.
+        with self.assertRaises(ValueError):
+            self.read_many([":invalid\0name"])
+        self.assertEqual(self.read_many([":non-utf8-\udcff"]), [None])
 
     def test_staged_digest_changes_are_not_cached_and_missing_remains_deleted(self) -> None:
         paths = [CHANGED_PATH, "missing"]

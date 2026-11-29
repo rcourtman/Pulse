@@ -73,12 +73,17 @@ def git_blob_bytes_many(
     contents: list[bytes | None] = []
     for start in range(0, len(object_names), 32):
         chunk = object_names[start : start + 32]
-        if any("\n" in name or "\r" in name for name in chunk):
+        if any(any(character in name for character in "\n\r\0") for name in chunk):
+            contents.extend(git_blob_bytes(name, repo_root=repo_root) for name in chunk)
+            continue
+        try:
+            request = ("\n".join(chunk) + "\n").encode("utf-8")
+        except UnicodeEncodeError:
             contents.extend(git_blob_bytes(name, repo_root=repo_root) for name in chunk)
             continue
         result = subprocess.run(
             ["git", "cat-file", "--batch"], cwd=repo_root, check=False,
-            capture_output=True, input=("\n".join(chunk) + "\n").encode("utf-8"),
+            capture_output=True, input=request,
         )
         offset = 0
         batch: list[bytes | None] = []
