@@ -666,6 +666,68 @@ class AdminDocsTest(unittest.TestCase):
         ):
             self.assertIn(marker, licensing_routes)
 
+    def test_webhooks_and_audit_docs_match_org_bound_token_refusal_and_routes(self):
+        webhooks_doc = " ".join((DOCS / "WEBHOOKS.md").read_text(encoding="utf-8").split())
+        audit_doc = " ".join((DOCS / "AUDIT_LOGGING.md").read_text(encoding="utf-8").split())
+
+        for phrase in (
+            "Pro, legacy Pro+, Cloud, MSP, and Enterprise/custom licenses",
+            "Sign in as an instance administrator (not a non-instance organization owner or admin)",
+            "API tokens bound to a non-default organisation are refused with HTTP `403`",
+            "`/api/notifications/*` refuses API tokens bound to a non-default organisation with HTTP `403`",
+            "**instance-wide** (non-org-bound) token with `settings:write` paired with `X-Pulse-Org-ID: <orgID>`",
+            "non-default org-bound tokens receive `403`",
+            "instance-wide token with `settings:read` or `settings:write`",
+        ):
+            with self.subTest(doc="WEBHOOKS.md", phrase=phrase):
+                self.assertIn(phrase, webhooks_doc)
+        self.assertNotIn(
+            "Programmatic creation needs an organisation-bound token with `settings:write`",
+            webhooks_doc,
+        )
+
+        for phrase in (
+            "Pro, legacy Pro+, Cloud, MSP, or Enterprise/custom license with the `audit_logging` capability",
+            "Use an **instance-wide** (non-org-bound) API token with `audit:read`",
+            "Every `/api/audit*` endpoint enforces instance-administrator authority and refuses API tokens bound to a non-default organization with HTTP `403`",
+            "`GET /api/audit/actions`",
+            "`GET /api/audit/actions/{id}/events`",
+            "`GET /api/audit/exports`",
+            "Pro / legacy Pro+ / Cloud / MSP / Enterprise",
+        ):
+            with self.subTest(doc="AUDIT_LOGGING.md", phrase=phrase):
+                self.assertIn(phrase, audit_doc)
+
+        for name in ("WEBHOOKS.md", "AUDIT_LOGGING.md"):
+            with self.subTest(mirror=name):
+                self.assertEqual(
+                    (DOCS / name).read_bytes(),
+                    (ROOT / "frontend-modern/public/docs" / name).read_bytes(),
+                )
+
+        monitoring_routes = (ROOT / "internal/api/router_routes_monitoring.go").read_text(encoding="utf-8")
+        self.assertIn(
+            'r.mux.HandleFunc("/api/notifications/", RequireOrgManager(r.config, r.notificationHandlers.HandleNotifications))',
+            monitoring_routes,
+        )
+        security_fix = (ROOT / "internal/api/security_setup_fix.go").read_text(encoding="utf-8")
+        for marker in (
+            "func ensureOrgManagerSession(",
+            "func ensureAdminSession(",
+            "refuseOrgBoundToken(w, req, record)",
+        ):
+            self.assertIn(marker, security_fix)
+
+        licensing_routes = (ROOT / "internal/api/router_routes_licensing.go").read_text(encoding="utf-8")
+        for marker in (
+            'r.mux.HandleFunc("GET /api/audit/actions"',
+            'r.mux.HandleFunc("GET /api/audit/actions/{id}/events"',
+            'r.mux.HandleFunc("GET /api/audit/exports"',
+            'r.mux.HandleFunc("/api/admin/webhooks/audit"',
+            "if !ensureAdminSession(r.config, w, req) {",
+        ):
+            self.assertIn(marker, licensing_routes)
+
 
 if __name__ == "__main__":
     unittest.main()

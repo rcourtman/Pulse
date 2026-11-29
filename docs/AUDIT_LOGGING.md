@@ -2,7 +2,7 @@
 
 Pulse's audit log records security-relevant events with tamper-evident signatures. Use it for compliance, incident investigation, and tracking who did what.
 
-**Requires:** Pro, legacy Pro+, or Cloud license with the `audit_logging` capability to query, export, and verify events via the API. Events are recorded on all plans, but the API endpoints are license-gated.
+**Requires:** Pro, legacy Pro+, Cloud, MSP, or Enterprise/custom license with the `audit_logging` capability to query, export, and verify events via the API. Events are recorded on all plans, but the API endpoints are license-gated.
 
 An active licence alone does not enable the audit UI/API on the public
 Community runtime (`audit_logging` is blocked with `paid_runtime_required`).
@@ -121,11 +121,15 @@ The audit log panel shows paginated events in reverse chronological order with f
 
 ### API
 
-Use a token with `audit:read`, bound to a user permitted to read audit logs,
-and the licensed `audit_logging` capability. Prepare the private header file
-in [API authentication](API.md#-authentication); never paste the token or a
+Use an **instance-wide** (non-org-bound) API token with `audit:read`, or a
+signed-in **instance administrator** browser session with permission to read
+`audit_logs`, together with the licensed `audit_logging` capability. Every
+`/api/audit*` endpoint enforces instance-administrator authority and refuses API
+tokens bound to a non-default organization with HTTP `403` (`Admin privileges
+required`), even when they carry `audit:read`. Prepare the private header file
+in [API authentication](API.md#-authentication) and never paste the token or a
 session cookie into a command. For a one-off read, you can instead open the
-API path in your signed-in Pulse browser.
+API path in your signed-in Pulse administrator browser.
 
 Define the `pulse_api` helper from [API authentication](API.md#-authentication)
 **in the same Bash session**, using your `audit:read` header file. It is local
@@ -152,6 +156,13 @@ pulse_api GET '/api/audit?limit=50&event=login&startTime=2026-01-01T00:00:00Z&en
 # Get audit summary
 pulse_api GET /api/audit/summary
 ```
+
+Unified action and export audit trails use the same `audit:read` instance-admin
+and `audit_logging` gates:
+
+- `GET /api/audit/actions`: lists unified governed-action audit records (optional `resourceId`, `since`, and `limit` query filters).
+- `GET /api/audit/actions/{id}/events`: lists lifecycle events for one governed action ID (`[a-zA-Z0-9_-]`, up to 64 characters).
+- `GET /api/audit/exports`: lists unified export audit records (optional `since` and `limit` query filters).
 
 HTTP 401, 402, 403, other errors and redirects are not an empty audit history.
 The helper does not follow redirects or retry. A transport failure can leave a
@@ -321,6 +332,7 @@ In multi-tenant deployments, most events are scoped to the active organization:
 - Global events (`oidc_token_refresh`, `config_auto_import`, `websocket_multitenant_access_denied`, and `websocket_org_access_denied`) are written to the global audit logger rather than a tenant-specific database.
 - Switching organizations shows only that organization's tenant-scoped events.
 - The tenant context is determined by the `X-Pulse-Org-ID` header, the `pulse_org_id` browser cookie, a single-organization-bound API token (when neither header nor cookie is sent), or a signed-in user's landing organization before falling back to `default`. Selection never overrides membership or a token's organization binding.
+- Because `/api/audit*` and `/api/admin/webhooks/audit` require instance-administrator authority, non-default organization-bound API tokens and non-instance organization owners or admins receive HTTP `403` (`Admin privileges required`). To query or forward audit logs for a non-default organization programmatically, send `X-Pulse-Org-ID` with an instance-wide token carrying the required scope (`audit:read` for audit reads, or `settings:read`/`settings:write` for audit webhooks).
 
 See [Multi-Tenant Organizations](MULTI_TENANT.md) for details.
 
@@ -328,7 +340,7 @@ See [Multi-Tenant Organizations](MULTI_TENANT.md) for details.
 
 ## Community vs Pro Behavior
 
-| Capability | Community | Pro / legacy Pro+ / Cloud |
+| Capability | Community | Pro / legacy Pro+ / Cloud / MSP / Enterprise |
 |------------|-----------|-------------|
 | Events captured | Yes | Yes |
 | Persistent storage (SQLite) | Yes | Yes |
