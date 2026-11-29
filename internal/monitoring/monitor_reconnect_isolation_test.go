@@ -102,7 +102,7 @@ func TestStartupReconnectSkipsPausedProviders(t *testing.T) {
 	})
 	m.config.PVEInstances = []config.PVEInstance{
 		{Name: "paused-node", Host: "https://node.example.invalid", Disabled: true},
-		{Name: "paused-cluster", IsCluster: true, ClusterEndpoints: []string{"https://cluster.example.invalid"}, Disabled: true},
+		{Name: "paused-cluster", IsCluster: true, ClusterEndpoints: []config.ClusterEndpoint{{Host: "https://cluster.example.invalid"}}, Disabled: true},
 	}
 	m.config.PBSInstances = []config.PBSInstance{
 		{Name: "paused-backup", Host: "https://backup.example.invalid", Disabled: true},
