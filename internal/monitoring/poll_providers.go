@@ -542,22 +542,14 @@ func (m *Monitor) pollProviderSnapshotWithBuiltins() []PollProvider {
 		byType[providerType] = provider
 	}
 
-	builtins := []PollProvider{
-		newPVEPollProvider(),
-		newPBSPollProvider(),
-		newPMGPollProvider(),
-		newAvailabilityPollProvider(),
-	}
-	for _, provider := range builtins {
-		if provider == nil {
-			continue
-		}
-		providerType := provider.Type()
-		if providerType == "" {
-			continue
-		}
+	// Registered providers already contain the live wiring. Construct a
+	// fallback only for a missing type: PBS and PMG adapters allocate their
+	// closures, and the ordinary registered path needs none of those copies.
+	for _, providerType := range [...]InstanceType{
+		InstanceTypePVE, InstanceTypePBS, InstanceTypePMG, InstanceTypeAvailability,
+	} {
 		if _, exists := byType[providerType]; !exists {
-			byType[providerType] = provider
+			byType[providerType] = builtinPollProvider(providerType)
 		}
 	}
 
