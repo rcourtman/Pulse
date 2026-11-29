@@ -1,5 +1,7 @@
 # Pulse Cloud (Hosted)
 
+> **Availability:** Pulse Cloud is not generally available. Ordinary self-hosted Pulse remains the primary installation path, and MSP and Enterprise access are explicit commercial paths rather than defaults in self-hosted setup.
+
 Pulse Cloud is the hosted version of Pulse. It is a fully managed monitoring instance that runs in the cloud so you don't have to self-host.
 
 Pulse Cloud is for a hosted Pulse instance. Pulse MSP is a separate provider path: the MSP normally runs a Stripe-free provider-hosted control plane with one isolated Pulse runtime per client. Pulse-hosted MSP is available only as a request-assisted option where Pulse operates that provider stack for the MSP.
@@ -43,7 +45,7 @@ Cloud Enterprise shared-process organizations are for one owner separating inter
 
 ### 1. Create Your Account
 
-Sign up via the Pulse Cloud portal. Your instance is provisioned automatically after checkout.
+Where hosted access is available, sign up via the Pulse Cloud portal. Your instance is provisioned automatically after checkout.
 
 ### 2. Connect Agents
 
@@ -180,7 +182,7 @@ of full recovery.
 
 ### Can I use my own domain?
 
-Custom domain support is planned for a future release. Currently, instances use `*.cloud.pulserelay.pro` subdomains.
+Custom domains are not supported. Cloud instances use `*.cloud.pulserelay.pro` subdomains.
 
 ### Is my data shared with other users?
 

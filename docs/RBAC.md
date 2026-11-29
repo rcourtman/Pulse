@@ -45,9 +45,14 @@ user merely because no local administrator is configured.
 An active licence is not an administrator grant. For self-hosted Pulse, the
 public Community runtime also does not gain Pro-only hooks when a licence is
 activated. Check **Settings → System → Plans & Billing** for both the licence and runtime
-status before changing access. If it shows **Pro runtime missing**, follow its
-**Open Pulse Pro downloads** action and the [plans guide](PULSE_PRO.md); do not
-buy a second licence or reset the data directory to clear this gate.
+status before changing access. If it shows **Pro runtime missing**, eligible
+systemd and Proxmox VE LXC installs can use **Switch this install to Pulse Pro**
+(**Switch to Pulse Pro**) on that same **Plan** tab, and Docker installs can
+follow the digest-pinned commands in **Switch this container to Pulse Pro**.
+Otherwise follow its **Open Pulse Pro downloads** action, the
+[Pro runtime switch guide](AUTO_UPDATE.md#switching-from-community-to-the-pulse-pro-runtime),
+and the [plans guide](PULSE_PRO.md), and do not buy a second licence or reset the
+data directory to clear this gate.
 
 Keep an independent administrator recovery path while changing roles. If OIDC
 group mappings are configured, the next sign-in replaces manually assigned
