@@ -1,3 +1,4 @@
+import { createSignal } from 'solid-js';
 import { render, screen } from '@solidjs/testing-library';
 import { describe, expect, it } from 'vitest';
 
@@ -61,6 +62,35 @@ describe('NodeGroupHeader', () => {
     expect(screen.queryByText('PVE 9.1.9')).not.toBeInTheDocument();
     expect(screen.queryByText(/°[CF]/)).not.toBeInTheDocument();
     expect(screen.queryByText('2h')).not.toBeInTheDocument();
+  });
+
+  it('keeps identity and stale warnings readable through lost and recovered telemetry', () => {
+    const [health, setHealth] = createSignal('stale');
+    const { container } = render(() => (
+      <NodeGroupHeader
+        node={makeNode({
+          status: health() === 'online' ? 'online' : 'degraded',
+          connectionHealth: health(),
+          linkedAgentId: 'agent-pve1',
+        })}
+      />
+    ));
+
+    for (const value of ['stale', 'offline', 'online']) {
+      setHealth(value);
+      expect(
+        screen.getByRole('img', { name: value[0].toUpperCase() + value.slice(1) }),
+      ).toBeInTheDocument();
+      expect(screen.getByText('pve1')).toBeInTheDocument();
+      expect(screen.getByText('homelab')).toBeInTheDocument();
+      expect(screen.getByText('Agent')).toBeInTheDocument();
+      expect(container.querySelector('.opacity-60')).toBeNull();
+      expect(screen.queryByText('Stale data') !== null).toBe(value === 'stale');
+      expect(screen.getByRole('link', { name: 'Open web interface for pve1' })).toHaveAttribute(
+        'href',
+        'https://pve1:8006',
+      );
+    }
   });
 
   it('keeps hardware inventory off the grouped workload header', () => {
