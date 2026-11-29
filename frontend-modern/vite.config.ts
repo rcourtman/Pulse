@@ -5,6 +5,7 @@ import sri from 'vite-plugin-sri-gen';
 import path from 'path';
 import { URL } from 'node:url';
 import { configDefaults } from 'vitest/config';
+import { createLucideTestPlugin } from './vitest.lucide';
 import {
   partitionVitestFiles,
   stripSolidAutoJestDom,
@@ -65,7 +66,7 @@ export default defineConfig(({ mode }) => ({
   // import overhead without altering dev or production builds.
   plugins:
     mode === 'test'
-      ? [createTestSolidPlugin()]
+      ? [createLucideTestPlugin(__dirname), createTestSolidPlugin()]
       : [tailwindcss(), solid(), sri({ algorithm: 'sha384', preloadDynamicChunks: false })],
   resolve: {
     alias: {
