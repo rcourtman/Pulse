@@ -2175,7 +2175,10 @@ describe('useAppRuntimeState', () => {
             : original(url, options),
         );
         await vi.advanceTimersByTimeAsync(30_000);
-        expect(hookState.connectionStatus()).toMatchObject({ kind: 'state-stalled', tone: 'warning' });
+        expect(hookState.connectionStatus()).toMatchObject({
+          kind: 'state-stalled',
+          tone: 'warning',
+        });
       } finally {
         dispose();
         vi.useRealTimers();
