@@ -120,7 +120,7 @@ checks still run when an approved plan executes.
 
 ## API and authorization
 
-Read routes require `monitoring:read`:
+Read routes require `monitoring:read` (or legacy `ai:execute`):
 
 - `GET /api/ai/patrol/attention`
 - `GET /api/ai/patrol/attention/summary`
@@ -128,14 +128,14 @@ Read routes require `monitoring:read`:
 - `GET /api/ai/patrol/attention/{id}`
 - `GET /api/ai/patrol/attention/{id}/evidence/{evidenceId}`
 
-Lifecycle mutations require `monitoring:write`:
+Lifecycle mutations require `monitoring:write` (or legacy `ai:execute`):
 
 - `POST /api/ai/patrol/attention/{id}/acknowledge`
 - `POST /api/ai/patrol/attention/{id}/unacknowledge`
 - `POST /api/ai/patrol/attention/{id}/suppress`
 - `POST /api/ai/patrol/attention/{id}/unsuppress`
 
-Suppression body:
+Suppression body (maximum 4 KiB):
 
 ```json
 {
@@ -144,14 +144,24 @@ Suppression body:
 }
 ```
 
-Planning an offered restart requires the action scopes enforced by the
-canonical action API and an active `ai_autofix` entitlement:
+Offering and planning a Docker container restart through Patrol attention requires all three action capabilities (`plan`, `approve`, and `execute`) and an active `ai_autofix` entitlement, and is refused in mock mode with HTTP `403` (`attention_action_mock_mode`):
 
 ```text
 POST /api/ai/patrol/attention/{id}/actions/restart/plan
 ```
 
-Action decision, execution, detail, and audit use `/api/actions`.
+Action decision, execution, detail, and audit use `/api/actions`, with separate scope and role checks per stage:
+
+| Endpoint | Token scopes | Session / RBAC capability |
+| :--- | :--- | :--- |
+| `POST /api/actions/plan`, `POST /api/actions/{id}/refresh` | `actions:plan` or `ai:execute` | `plan` on `actions` (or `write` on `ai`) |
+| `GET /api/actions`, `GET /api/actions/pending`, `GET /api/actions/{id}`, `POST /api/actions/{id}/decision` | `actions:approve` or `ai:execute` | `approve` on `actions` (or `admin` on `ai`) |
+| `POST /api/actions/{id}/execute` | `actions:execute` or `ai:execute` | `execute` on `actions` (or `admin` on `ai`) |
+| `POST /api/actions/{id}/force-fail` | `settings:write` (instance-wide, non-org-bound) | Instance administrator plus `execute` on `actions` |
+
+Under the default authorizer (without custom RBAC grants), browser and proxy sessions require administrator privileges for every action capability. Action decisions, execution, and live agent pre-dispatch checks require a human-bound API token (tokens minted by callers without action review or execution authority have action capabilities withheld and return HTTP `403` `action_capability_denied`). Long-running action admission revalidates live session or token revocation and scope changes before execution.
+
+`POST /api/actions/{id}/force-fail` is a local administrator escape hatch for an action wedged in `executing` when its agent never returned durable completion evidence. It only terminalizes the audit record (never sending, resending, or cancelling anything on the agent transport), refuses already-final actions, and is excluded from external agent capabilities and Relay mobile routes.
 
 All IDs are opaque. Clients must path-escape operational-record and evidence
 IDs because canonical IDs can contain `/`, `:`, and provider-specific
