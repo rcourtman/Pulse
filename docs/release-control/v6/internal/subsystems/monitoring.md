@@ -36,6 +36,21 @@ records the exercised routes and controls.
 
 Docker hosts report their local live-log opt-in separately from failure capture. A runtime with conflicting identity cannot serve a live read.
 
+### Bounded in-memory History backfill allocation
+
+For an ordered seed that fills the in-memory point limit, discard the prefix
+that cannot survive that limit before growing the sample array under the
+History write lock. Count equal adjacent timestamps as one slot, retaining its
+last value. Reuse an existing window-sized array or allocate one bounded array,
+not a seed-sized intermediate. Point limits, retention cutoff, duplicate-tail
+replacement and all guest/node/storage/disk series remain unchanged. Short,
+late or unordered seeds retain the existing append-and-trim path.
+`TestHistoryBackfillMatchesAppendThenTrim` compares the old algorithm, including
+cutoff, duplicate, ordering and mismatched-length cases;
+`TestHistoryBackfillAllocationBound` checks new/reused buffers against an
+old-algorithm allocation control. `BenchmarkHistoryBackfillRetainedWindow`
+compares temporary allocation and time for the same retained samples.
+
 ### Platform poller cancellation boundaries
 
 The shared TrueNAS/VMware loop checks its lifetime before the initial

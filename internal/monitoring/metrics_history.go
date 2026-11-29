@@ -317,6 +317,18 @@ func (mh *MetricsHistory) appendMetricSeries(metrics []MetricPoint, values []flo
 		return metrics
 	}
 
+	// An ordered backfill can replace the whole retained window. Discard
+	// its doomed prefix before growing the buffer, not after allocating
+	// every seed point under the shared History write lock.
+	if start, full := boundedHistorySeedStart(metrics, timestamps[:count], mh.maxDataPoints); full {
+		metrics = metrics[:0]
+		if cap(metrics) < mh.maxDataPoints {
+			metrics = make([]MetricPoint, 0, mh.maxDataPoints)
+		}
+		values, timestamps = values[start:count], timestamps[start:count]
+		count -= start
+	}
+
 	for i := 0; i < count; i++ {
 		point := MetricPoint{Value: values[i], Timestamp: timestamps[i]}
 		if len(metrics) > 0 && metrics[len(metrics)-1].Timestamp.Equal(point.Timestamp) {
@@ -340,6 +352,38 @@ func (mh *MetricsHistory) appendMetricSeries(metrics []MetricPoint, values []flo
 		metrics = append(metrics[:0], metrics[over:]...)
 	}
 	return releaseTrimmedCapacity(metrics)
+}
+
+// boundedHistorySeedStart finds the suffix that alone fills the point limit.
+// Equal adjacent timestamps occupy one slot; the final value wins. Check the
+// complete ordering before skipping anything so malformed/late seeds retain
+// the existing append-and-trim behavior, including its retention semantics.
+func boundedHistorySeedStart(metrics []MetricPoint, timestamps []time.Time, limit int) (int, bool) {
+	if limit <= 0 || len(timestamps) <= limit {
+		return 0, false
+	}
+	for i := 1; i < len(metrics); i++ {
+		if metrics[i].Timestamp.Before(metrics[i-1].Timestamp) {
+			return 0, false
+		}
+	}
+	if len(metrics) > 0 && timestamps[0].Before(metrics[len(metrics)-1].Timestamp) {
+		return 0, false
+	}
+	for i := 1; i < len(timestamps); i++ {
+		if timestamps[i].Before(timestamps[i-1]) {
+			return 0, false
+		}
+	}
+
+	start, groups := len(timestamps)-1, 1
+	for i := start - 1; i >= 0 && groups < limit; i-- {
+		if !timestamps[i].Equal(timestamps[i+1]) {
+			start = i
+			groups++
+		}
+	}
+	return start, groups == limit
 }
 
 func (mh *MetricsHistory) addGuestMetricSeries(guestID, metricType string, values []float64, timestamps []time.Time) {
