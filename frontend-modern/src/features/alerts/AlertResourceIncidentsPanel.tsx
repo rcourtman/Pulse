@@ -127,7 +127,7 @@ export function AlertResourceIncidentsPanel(props: AlertResourceIncidentsPanelPr
               <p class="mt-2 text-xs text-muted">{getAlertResourceIncidentLoadingState().text}</p>
             </Show>
             <Show when={!isLoading() && hasError()}>
-              <p class="mt-2 text-xs text-error" role="alert">
+              <p class="mt-2 text-xs text-red-700 dark:text-red-400" role="alert">
                 {getAlertResourceIncidentLoadFailure()}. Use Refresh to try again.
               </p>
             </Show>
