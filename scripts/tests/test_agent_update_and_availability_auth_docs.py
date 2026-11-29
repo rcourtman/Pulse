@@ -72,12 +72,12 @@ class AgentUpdateAndAvailabilityAuthDocsTest(unittest.TestCase):
 
         for phrase in (
             "organization-admin authority with agent:manage token scope",
-            "organization-admin access (an instance administrator in the default organization, the selected organization's owner or admin in a non-default organization, or a proxy user with the configured admin role)",
-            "settings:write token scope (including organization-bound tokens for that organization)",
+            "organization administrator access, settings:write token scope (including organization-bound tokens for that organization)",
+            "In the default organization, session users must be instance administrators. In a selected non-default organization, its owner or admin is admitted, and proxy users must carry the configured admin role",
             "narrower settings:read token, viewer or member session, non-admin proxy user, or agent reporting token is refused",
             "returning HTTP 503 when unavailable, with a 120-second timeout",
             "Browser session and trusted-proxy callers require organization-admin authority",
-            "API tokens with agent:config:read or compatible report-only agent:report tokens are restricted to the host bound to that token",
+            "API tokens with agent:config:read or compatible report-only agent:report tokens are restricted by token binding to the host bound to that token",
             "PATCH /api/agents/agent/{agent_id}/config requires organization-admin authority and, for API tokens, the agent:manage scope",
         ):
             with self.subTest(phrase=phrase):

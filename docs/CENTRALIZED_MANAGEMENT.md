@@ -124,12 +124,12 @@ keep independent monitoring and incident recovery separate.
 
 ## API Usage
 
-Prefer the signed-in UI for changes. Profile endpoints require
-organization-admin access (an instance administrator in the default
-organization, the selected organization's owner or admin in a non-default
-organization, or a proxy user with the configured admin role), `settings:write`
-token scope (including organization-bound tokens for that organization), and the
-`agent_profiles` licence capability, even for profile reads. A narrower
+Prefer the signed-in UI for changes. Profile endpoints require organization
+administrator access, `settings:write` token scope (including organization-bound
+tokens for that organization), and the `agent_profiles` licence capability, even
+for profile reads. In the default organization, session users must be instance
+administrators. In a selected non-default organization, its owner or admin is
+admitted, and proxy users must carry the configured admin role. A narrower
 `settings:read` token, viewer or member session, non-admin proxy user, or agent
 reporting token is refused. Keep the current organisation selected. A denied
 request is not a reason to grant unrelated scopes or bypass authentication.
@@ -173,7 +173,7 @@ use GET only.
 | DELETE | `/api/admin/profiles/assignments/{agent_id}` | Unassign a profile; not token or command revocation |
 | GET | `/api/admin/profiles/schema` | Supported configuration keys |
 | POST | `/api/admin/profiles/validate` | Validate without saving |
-| POST | `/api/admin/profiles/suggestions` | Optional AI suggestion (requires an active Pulse Assistant/AI service, returning HTTP 503 when unavailable, with a 120-second timeout, and is not a read-only diagnostic) |
+| POST | `/api/admin/profiles/suggestions` | Optional AI suggestion that may call the configured AI provider (requires an active Pulse Assistant/AI service, returning HTTP 503 when unavailable, with a 120-second timeout), not a read-only diagnostic |
 | GET | `/api/admin/profiles/{id}/versions` | Profile version history |
 | POST | `/api/admin/profiles/{id}/rollback/{version}` | Restore historical content as a new version |
 | GET | `/api/admin/profiles/changelog` | Recorded profile changes |
@@ -215,8 +215,9 @@ Browser session and trusted-proxy callers require organization-admin authority
 (instance administrator in the default organization, organization owner or admin
 in a selected non-default organization, or the configured proxy admin role), so
 non-admin viewer sessions are refused. API tokens with `agent:config:read` or
-compatible report-only `agent:report` tokens are restricted to the host bound to
-that token, while `agent:manage` or `settings:write` allows management reads.
+compatible report-only `agent:report` tokens are restricted by token binding to
+the host bound to that token, while `agent:manage` or `settings:write` allows
+management reads.
 `PATCH /api/agents/agent/{agent_id}/config` requires organization-admin
 authority and, for API tokens, the `agent:manage` scope. Use the
 appropriate existing credential, never give an agent an administrator token to
