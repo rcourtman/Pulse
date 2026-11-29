@@ -161,4 +161,18 @@ describe('ThresholdSlider', () => {
     });
     expect(removeDocumentSpy).toHaveBeenCalledWith('mouseup', expect.any(Function));
   });
+
+  it('exposes peer-focus-visible thumb styling and high-contrast thumb label text', () => {
+    render(() => <ThresholdSlider value={65} onChange={vi.fn()} type="memory" />);
+
+    const input = screen.getByTitle('MEMORY: 65%');
+    expect(input.className).toContain('peer');
+
+    const label = screen.getByText('65%');
+    expect(label.className).toContain('text-base-content');
+
+    const thumbWrapper = label.closest('.absolute.pointer-events-none')!;
+    expect(thumbWrapper.className).toContain('peer-focus-visible:[&>div>div]:ring-2');
+    expect(thumbWrapper.className).toContain('peer-focus-visible:[&>div>div]:ring-blue-500');
+  });
 });

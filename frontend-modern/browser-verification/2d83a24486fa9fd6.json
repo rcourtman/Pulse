@@ -1,0 +1,56 @@
+{
+  "version": 1,
+  "base_sha": "0397f636509f77c8487d967c06baa665b9ed1989",
+  "verified_at": "2026-11-29T04:58:58Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Alerts/BulkEditDialog.tsx",
+    "frontend-modern/src/components/Alerts/EmailProviderSelect.tsx",
+    "frontend-modern/src/components/Alerts/ThresholdsTable.tsx",
+    "frontend-modern/src/components/Alerts/WebhookConfigForm.tsx",
+    "frontend-modern/src/components/Workloads/ThresholdSlider.tsx",
+    "frontend-modern/src/features/alerts/AlertAppriseDestinationsSection.tsx",
+    "frontend-modern/src/features/alerts/AlertDeliveryLogCard.tsx",
+    "frontend-modern/src/features/alerts/AlertDestinationOffSummary.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Alerts/BulkEditDialog.tsx": "15538117f470b8cc60808a234ec71d2b1d591466beee943c672eb8c1d696037f",
+    "frontend-modern/src/components/Alerts/EmailProviderSelect.tsx": "a3047632fb8524bf3944381ef6c68f3044adb96b7eca7e87f522936e9c4ead43",
+    "frontend-modern/src/components/Alerts/ThresholdsTable.tsx": "c9aa5b195714fcadababba721d39e4d5673cc0cc9ad2143a68907b5f2d6435d8",
+    "frontend-modern/src/components/Alerts/WebhookConfigForm.tsx": "a8717cc9042bcb0078e2620becd3261311c0ad0fdcb9b8ec1efaa9a43243101a",
+    "frontend-modern/src/components/Workloads/ThresholdSlider.tsx": "f0f5634e782fbd8994b3e3d089c2aa545add6ff56e529a073710af7b55c2c9d7",
+    "frontend-modern/src/features/alerts/AlertAppriseDestinationsSection.tsx": "a6dcef4eb11235df4dd75c3c7d07d10d72a6c8e310b7daf6fa44d07babe4b15e",
+    "frontend-modern/src/features/alerts/AlertDeliveryLogCard.tsx": "80de8708b266a03dda250c3e7267fd057c73fb06b28ba5ae1416a09e759cb9bf",
+    "frontend-modern/src/features/alerts/AlertDestinationOffSummary.tsx": "3cd0418d674a2e7c027da1cc9a68ba65882897231a01b14e4439deeced8d0dcd"
+  },
+  "routes": [
+    "/alerts/thresholds",
+    "/alerts/destinations"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 940
+    },
+    {
+      "width": 360,
+      "height": 820
+    }
+  ],
+  "states": [
+    "Paired before (0397f63650) and after production builds on Chromium desktop 1440x940 dark/light and WebKit mobile 360x820 dark/light with reduced motion, 0px horizontal overflow, and zero console/page errors",
+    "BulkEditDialog renders directly inside Dialog without a nested fixed overlay (eliminating the 2px ghost bar and full-bleed 0..360px phone layout), links aria-labelledby, disables ThresholdSlider when Memory % is toggled Off, raises Unchanged/Clear dark-mode contrast with text-muted, and sizes mobile Clear/Cancel/Apply controls to 44px with focus-visible rings",
+    "ThresholdSlider exposes a visible blue peer-focus-visible ring around the focused CPU % thumb pill and renders thumb values in high-contrast text-base-content across dark and light modes",
+    "ThresholdsTable Expand all, Collapse all, and help-banner dismiss controls render consistent blue focus-visible rings and text-muted hover:text-base-content contrast",
+    "AlertDeliveryLogCard renders semantic neutral surface/border/text tokens and gives Refresh delivery status a 44px mobile touch target with a blue offset focus-visible ring",
+    "WebhookConfigForm service selector grid buttons expose aria-pressed=true/false and blue focus-visible rings alongside Add/Remove header and custom field buttons",
+    "EmailProviderSelect root wrapper removes overflow-hidden so Reapply defaults no longer clips its left focus-ring edge at 360px, and Reapply defaults, Send test email, Apprise Send test notification, and Show settings render crisp blue focus-visible rings"
+  ],
+  "interactions": [
+    "Keyboard-focused Expand all on /alerts/thresholds, expanded Virtualization Hosts, selected both nodes, and opened Bulk Edit Settings across desktop 1440x940 and narrow 360x820 dark/light profiles",
+    "Toggled Memory % Off inside BulkEditDialog and verified its ThresholdSlider becomes disabled and dimmed while keyboard-focusing CPU % shows the peer-focus-visible ring",
+    "Navigated to /alerts/destinations and keyboard-focused Refresh delivery status inside Recent delivery activity",
+    "Clicked Edit on Ops Discord webhook, opened Service Type selector, and keyboard-focused Discord service option verifying aria-pressed=true and focus-visible ring",
+    "Keyboard-focused Reapply defaults in Email notifications and Show settings in Apprise notifications across desktop and narrow viewports"
+  ]
+}

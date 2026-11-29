@@ -16,7 +16,7 @@ export function AlertDestinationOffSummary(props: AlertDestinationOffSummaryProp
       <span>{props.message}</span>
       <button
         type="button"
-        class="min-h-11 text-sm font-medium text-blue-600 hover:underline sm:min-h-0 dark:text-blue-300"
+        class="min-h-11 rounded-xs text-sm font-medium text-blue-600 hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0 dark:text-blue-300"
         onClick={() => props.onShowSettings()}
       >
         {ALERT_DESTINATION_SHOW_SETTINGS_LABEL}

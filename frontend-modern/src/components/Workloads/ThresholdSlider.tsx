@@ -33,14 +33,14 @@ export function ThresholdSlider(props: ThresholdSliderProps) {
         onInput={state.handleInput}
         onMouseDown={state.handleMouseDown}
         onWheel={state.handleInputWheel}
-        class={`absolute inset-0 w-full h-3.5 opacity-0 ${props.disabled ? 'cursor-not-allowed' : 'cursor-pointer'} z-20 touch-none`}
+        class={`peer absolute inset-0 w-full h-3.5 opacity-0 ${props.disabled ? 'cursor-not-allowed' : 'cursor-pointer'} z-20 touch-none`}
         disabled={props.disabled}
         title={state.sliderTitle()}
       />
 
       {/* Custom thumb with value */}
       <div
-        class={`absolute top-1/2 pointer-events-none z-10 ${getThresholdSliderTextClass(props.type)}`}
+        class={`absolute top-1/2 pointer-events-none z-10 peer-focus-visible:[&>div>div]:ring-2 peer-focus-visible:[&>div>div]:ring-blue-500 peer-focus-visible:[&>div>div]:ring-offset-1 peer-focus-visible:[&>div>div]:ring-offset-surface ${getThresholdSliderTextClass(props.type)}`}
         style={{
           left: `${state.thumbPosition()}%`,
           transform: state.thumbTransform(),
@@ -48,7 +48,9 @@ export function ThresholdSlider(props: ThresholdSliderProps) {
       >
         <div class="relative">
           <div class="w-9 h-4 bg-surface rounded-full shadow-xs border-2 border-current flex items-center justify-center">
-            <span class="text-[9px] font-semibold">{state.sliderLabel()}</span>
+            <span class="text-[10px] font-semibold leading-none text-base-content">
+              {state.sliderLabel()}
+            </span>
           </div>
         </div>
       </div>

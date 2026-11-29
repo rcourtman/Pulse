@@ -1611,6 +1611,38 @@ describe('WebhookConfig', () => {
       'button',
     );
   });
+
+  it('exposes aria-pressed and focus-visible rings on webhook service selector and field controls', async () => {
+    render(() => (
+      <WebhookConfig
+        webhooks={[]}
+        onAdd={onAddMock}
+        onUpdate={onUpdateMock}
+        onDelete={onDeleteMock}
+        onTest={onTestMock}
+      />
+    ));
+
+    fireEvent.click(screen.getByRole('button', { name: /add webhook/i }));
+
+    // Adding starts with the service picker already open.
+    const serviceButtons = await waitFor(() => {
+      const buttons = screen
+        .getAllByRole('button')
+        .filter((button) => button.hasAttribute('aria-pressed'));
+      expect(buttons.length).toBeGreaterThan(0);
+      return buttons;
+    });
+    expect(serviceButtons.some((button) => button.getAttribute('aria-pressed') === 'true')).toBe(
+      true,
+    );
+    for (const button of serviceButtons) {
+      expect(button.className).toContain('focus-visible:ring-2');
+    }
+
+    const addHeaderButton = screen.getByRole('button', { name: /add header/i });
+    expect(addHeaderButton.className).toContain('focus-visible:ring-2');
+  });
 });
 
 describe('webhook test/save parity', () => {

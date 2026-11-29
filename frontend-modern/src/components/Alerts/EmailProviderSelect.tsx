@@ -79,7 +79,7 @@ export function EmailProviderSelect(props: EmailProviderSelectProps) {
   };
 
   return (
-    <div class="space-y-4 text-sm overflow-hidden">
+    <div class="space-y-4 text-sm min-w-0">
       <div class={formField}>
         <div class="flex w-full flex-wrap items-end gap-2 sm:flex-nowrap">
           <FormSelect
@@ -104,7 +104,7 @@ export function EmailProviderSelect(props: EmailProviderSelectProps) {
                 const provider = state.currentProvider();
                 if (provider) state.applyProviderDefaults(provider);
               }}
-              class="min-h-11 text-xs font-medium text-blue-600 hover:underline sm:min-h-0 dark:text-blue-400"
+              class="min-h-11 rounded-xs text-xs font-medium text-blue-600 hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0 dark:text-blue-400"
             >
               {ALERT_EMAIL_REAPPLY_DEFAULTS_LABEL}
             </button>
@@ -409,7 +409,7 @@ export function EmailProviderSelect(props: EmailProviderSelectProps) {
           type="button"
           onClick={props.onTest}
           disabled={props.testing || !props.config.enabled}
-          class="min-h-11 rounded-sm border border-blue-500 px-3 py-1.5 text-xs font-medium text-blue-600 transition-colors hover:bg-blue-50 disabled:opacity-50 disabled:cursor-not-allowed sm:min-h-0 dark:border-blue-400 dark:text-blue-300 dark:hover:bg-blue-900/25"
+          class="min-h-11 rounded-sm border border-blue-500 px-3 py-1.5 text-xs font-medium text-blue-600 transition-colors hover:bg-blue-50 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-1 disabled:opacity-50 disabled:cursor-not-allowed sm:min-h-0 dark:border-blue-400 dark:text-blue-300 dark:hover:bg-blue-900/25 dark:focus-visible:ring-offset-surface"
         >
           {getAlertEmailTestButtonLabel(Boolean(props.testing))}
         </button>

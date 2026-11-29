@@ -117,8 +117,9 @@ export function WebhookConfigForm(props: WebhookConfigFormProps) {
               {(service) => (
                 <button
                   type="button"
+                  aria-pressed={props.formData().service === service.id}
                   onClick={() => props.selectService(service.id)}
-                  class={`min-h-11 px-2 py-1.5 text-left border transition-colors text-xs sm:min-h-0 ${
+                  class={`min-h-11 rounded-sm px-2 py-1.5 text-left border transition-colors text-xs focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0 ${
                     props.formData().service === service.id
                       ? 'border-blue-500 bg-blue-50 dark:bg-blue-900/25'
                       : 'border-border hover:bg-surface-hover'
@@ -348,7 +349,7 @@ export function WebhookConfigForm(props: WebhookConfigFormProps) {
                     <button
                       type="button"
                       onClick={() => props.removeCustomFieldInput(index)}
-                      class="min-h-11 self-end px-2 py-1 text-xs text-red-600 hover:underline sm:min-h-0 dark:text-red-400"
+                      class="min-h-11 self-end rounded-sm px-2 py-1 text-xs text-red-600 hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0 dark:text-red-400"
                     >
                       {ALERT_WEBHOOK_CUSTOM_FIELD_REMOVE_LABEL}
                     </button>
@@ -359,7 +360,7 @@ export function WebhookConfigForm(props: WebhookConfigFormProps) {
             <button
               type="button"
               onClick={props.addCustomFieldInput}
-              class="min-h-11 w-full border border-dashed border-border px-2 py-1 text-xs hover:bg-surface-hover sm:min-h-0"
+              class="min-h-11 w-full rounded-sm border border-dashed border-border px-2 py-1 text-xs hover:bg-surface-hover focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0"
             >
               {ALERT_WEBHOOK_CUSTOM_FIELD_ADD_LABEL}
             </button>
@@ -396,7 +397,7 @@ export function WebhookConfigForm(props: WebhookConfigFormProps) {
                 <button
                   type="button"
                   onClick={() => props.removeHeaderInput(index)}
-                  class="min-h-11 self-end px-2 py-1 text-xs text-red-600 hover:underline sm:min-h-0 dark:text-red-400"
+                  class="min-h-11 self-end rounded-sm px-2 py-1 text-xs text-red-600 hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0 dark:text-red-400"
                 >
                   {ALERT_WEBHOOK_HEADER_REMOVE_LABEL}
                 </button>
@@ -406,7 +407,7 @@ export function WebhookConfigForm(props: WebhookConfigFormProps) {
           <button
             type="button"
             onClick={props.addHeaderInput}
-            class="min-h-11 w-full border border-dashed border-border px-2 py-1 text-xs hover:bg-surface-hover sm:min-h-0"
+            class="min-h-11 w-full rounded-sm border border-dashed border-border px-2 py-1 text-xs hover:bg-surface-hover focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0"
           >
             {ALERT_WEBHOOK_HEADER_ADD_LABEL}
           </button>

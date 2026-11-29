@@ -108,5 +108,13 @@ describe('AlertAppriseDestinationsSection', () => {
     const testButton = screen.getByRole('button', { name: /send test/i });
     expect(testButton).toBeInTheDocument();
     expect(testButton).toBeDisabled();
+    expect(testButton.className).toContain('focus-visible:ring-2');
+  });
+
+  it('gives the off-state Show settings button a visible keyboard focus ring', () => {
+    renderSection(makeConfig({ enabled: false }));
+
+    const showSettings = screen.getByRole('button', { name: /show settings/i });
+    expect(showSettings.className).toContain('focus-visible:ring-2');
   });
 });
