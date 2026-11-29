@@ -60,6 +60,57 @@ def git_blob_bytes(object_name: str, *, repo_root: Path = REPO_ROOT) -> bytes | 
     return result.stdout if result.returncode == 0 else None
 
 
+def git_blob_bytes_many(
+    object_names: Sequence[str], *, repo_root: Path = REPO_ROOT
+) -> list[bytes | None]:
+    """Read exact blobs with bounded Git batches, retaining show semantics.
+
+    Batch input is line-delimited, but blob output is size-delimited: source
+    can contain arbitrary bytes, including apparent headers. Unusual object
+    names and non-blob objects retain the individual reader. No results are
+    cached across calls (in particular, the staged index can change).
+    """
+    contents: list[bytes | None] = []
+    for start in range(0, len(object_names), 32):
+        chunk = object_names[start : start + 32]
+        if any("\n" in name or "\r" in name for name in chunk):
+            contents.extend(git_blob_bytes(name, repo_root=repo_root) for name in chunk)
+            continue
+        result = subprocess.run(
+            ["git", "cat-file", "--batch"], cwd=repo_root, check=False,
+            capture_output=True, input=("\n".join(chunk) + "\n").encode("utf-8"),
+        )
+        offset = 0
+        batch: list[bytes | None] = []
+        try:
+            if result.returncode:
+                raise ValueError("batch read failed")
+            for name in chunk:
+                end = result.stdout.index(b"\n", offset)
+                header = result.stdout[offset:end]
+                offset = end + 1
+                if header == name.encode("utf-8") + b" missing":
+                    batch.append(None)
+                    continue
+                fields = header.split()
+                if len(fields) != 3 or not re.fullmatch(b"[0-9a-f]{40}|[0-9a-f]{64}", fields[0]):
+                    raise ValueError("invalid batch header")
+                size = int(fields[2])
+                if size < 0 or result.stdout[offset + size : offset + size + 1] != b"\n":
+                    raise ValueError("incomplete batch content")
+                content = result.stdout[offset : offset + size]
+                offset += size + 1
+                batch.append(content if fields[1] == b"blob" else git_blob_bytes(name, repo_root=repo_root))
+            if offset != len(result.stdout):
+                raise ValueError("unexpected batch content")
+        except ValueError:
+            # A partial/unsupported batch must never shift a later file's
+            # bytes onto the wrong path. Discard it and use the old reader.
+            batch = [git_blob_bytes(name, repo_root=repo_root) for name in chunk]
+        contents.extend(batch)
+    return contents
+
+
 def staged_files(*, repo_root: Path = REPO_ROOT) -> list[str]:
     output = run_git(
         ["diff", "--cached", "--name-only", "--diff-filter=ACMRD"],
@@ -200,9 +251,8 @@ def content_sha256(
     repo_root: Path = REPO_ROOT,
 ) -> dict[str, str]:
     digests: dict[str, str] = {}
-    for path in paths:
-        object_name = f"{commit}:{path}" if commit else f":{path}"
-        content = git_blob_bytes(object_name, repo_root=repo_root)
+    object_names = [f"{commit}:{path}" if commit else f":{path}" for path in paths]
+    for path, content in zip(paths, git_blob_bytes_many(object_names, repo_root=repo_root)):
         digests[path] = "deleted" if content is None else hashlib.sha256(content).hexdigest()
     return digests
 
