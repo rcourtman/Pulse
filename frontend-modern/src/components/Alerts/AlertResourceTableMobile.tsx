@@ -224,7 +224,7 @@ export function AlertResourceTableMobile(props: AlertResourceTableMobileProps) {
                 const metric = normalizeAlertResourceMetricKey(column);
                 return (
                   <div class="p-2 bg-surface rounded-sm border border-border-subtle flex flex-col gap-1">
-                    <span class="text-[10px] uppercase text-slate-500 font-medium">{column}</span>
+                    <span class="text-[10px] uppercase text-muted font-medium">{column}</span>
                     <AlertResourceMetricEditor
                       metric={metric}
                       column={column}
@@ -243,7 +243,7 @@ export function AlertResourceTableMobile(props: AlertResourceTableMobileProps) {
             </For>
             <Show when={props.table.showOfflineAlertsColumn}>
               <div class="p-2 bg-surface rounded-sm border border-border-subtle flex flex-col gap-1">
-                <span class="text-[10px] uppercase text-slate-500 font-medium">Offline alerts</span>
+                <span class="text-[10px] uppercase text-muted font-medium">Offline alerts</span>
                 <div class="flex items-center min-h-11 sm:min-h-0">
                   <Show
                     when={props.table.onSetGlobalOfflineState}
@@ -251,7 +251,7 @@ export function AlertResourceTableMobile(props: AlertResourceTableMobileProps) {
                       <Show
                         when={props.table.onToggleGlobalDisableOffline}
                         fallback={
-                          <span class="text-sm text-slate-400" aria-hidden="true">
+                          <span class="text-sm text-muted" aria-hidden="true">
                             -
                           </span>
                         }
@@ -308,7 +308,7 @@ export function AlertResourceTableMobile(props: AlertResourceTableMobileProps) {
         {(item) => {
           if (item.kind === 'group') {
             return (
-              <div class="px-1 pt-4 pb-1 font-medium text-xs text-slate-500 uppercase">
+              <div class="px-1 pt-4 pb-1 font-medium text-xs text-muted uppercase">
                 <AlertResourceGroupHeader
                   groupKey={item.groupName}
                   meta={props.table.groupHeaderMeta?.[item.groupName]}
@@ -483,7 +483,7 @@ export function AlertResourceTableMobile(props: AlertResourceTableMobileProps) {
               </Show>
 
               <div
-                class={`grid gap-2 text-sm border-t pt-2 ${isEditing() ? 'grid-cols-1' : 'grid-cols-2'}`}
+                class={`grid gap-2 text-sm border-t border-border pt-2 ${isEditing() ? 'grid-cols-1' : 'grid-cols-2'}`}
               >
                 <For each={props.table.columns}>
                   {(column) => {
@@ -646,7 +646,7 @@ export function AlertResourceTableMobile(props: AlertResourceTableMobileProps) {
         }}
       </PlatformWindowedList>
       <Show when={props.hasRows() === false}>
-        <div class="text-center p-8 text-slate-500 text-sm italic bg-surface-alt rounded-md">
+        <div class="text-center p-8 text-muted text-sm italic bg-surface-alt rounded-md">
           {getAlertResourceTableEmptyState(props.table.emptyMessage)}
         </div>
       </Show>

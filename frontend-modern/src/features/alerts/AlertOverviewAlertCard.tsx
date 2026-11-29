@@ -383,7 +383,7 @@ export function AlertOverviewAlertCard(props: AlertOverviewAlertCardProps) {
               >
                 <A
                   href={resourceLink()}
-                  class={`${alertCardPresentation().resourceClassName} hover:underline cursor-pointer`}
+                  class={`${alertCardPresentation().resourceClassName} rounded-xs hover:underline cursor-pointer focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500`}
                   title="View resource"
                 >
                   {props.alert.resourceName}
@@ -486,6 +486,7 @@ export function AlertOverviewAlertCard(props: AlertOverviewAlertCardProps) {
         </div>
         <div class="flex flex-wrap items-center justify-end gap-1.5 self-end sm:ml-4 sm:shrink-0 sm:flex-nowrap sm:self-start">
           <button
+            type="button"
             class={getAlertOverviewPrimaryActionClass(props.alert.acknowledged)}
             disabled={processing()}
             onClick={async (e) => {
@@ -533,6 +534,7 @@ export function AlertOverviewAlertCard(props: AlertOverviewAlertCardProps) {
         >
           <Show when={compactActions()}>{investigateAction()}</Show>
           <button
+            type="button"
             class={getAlertOverviewSecondaryActionClass()}
             onClick={() => {
               void props.timelineState.toggleIncidentTimeline(
