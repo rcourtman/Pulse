@@ -49,7 +49,7 @@ export function AlertScheduleSummarySection(props: AlertScheduleSummarySectionPr
       tone="muted"
       padding="lg"
       bodyClass="space-y-1 text-sm text-blue-800 dark:text-blue-300"
-      class="xl:col-span-2"
+      class="lg:col-span-2"
     >
       <Show when={props.quietHours.enabled}>
         <Show

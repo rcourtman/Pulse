@@ -229,7 +229,7 @@ describe('Alert schedule sections', () => {
     );
   });
 
-  it('aligns schedule summary grid span to xl and reports incomplete quiet hours truthfully', () => {
+  it('preserves the lg summary span and reports incomplete quiet hours truthfully', () => {
     const { container } = render(() => (
       <AlertScheduleSummarySection
         quietHours={makeQuietHours({
@@ -254,9 +254,9 @@ describe('Alert schedule sections', () => {
       />
     ));
 
-    const panel = container.querySelector('.xl\\:col-span-2');
+    const panel = container.querySelector('.lg\\:col-span-2');
     expect(panel).not.toBeNull();
-    expect(container.querySelector('.lg\\:col-span-2')).toBeNull();
+    expect(container.querySelector('.xl\\:col-span-2')).toBeNull();
     expect(screen.getByText(/Quiet hours incomplete/)).toHaveTextContent(
       'Select at least one quiet day, or disable quiet hours.',
     );
