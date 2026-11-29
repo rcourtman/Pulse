@@ -944,6 +944,8 @@ describe('websocket store resilience', () => {
           withholdSnapshot();
           withholdSnapshot(); // Coalesce a trailing refresh while pending.
           dispose();
+          const scheduleTimeout = vi.spyOn(window, 'setTimeout');
+          const scheduleInterval = vi.spyOn(window, 'setInterval');
           if (settlement === 'resolve') oldRead.resolve(snapshot(200));
           else oldRead.reject(new Error('disposed recovery failed'));
           await flushMicrotasks();
@@ -954,7 +956,8 @@ describe('websocket store resilience', () => {
           expect(store.state.connectedInfrastructure[0]?.lastSeen).toBe(100);
           expect(store.activeAlerts[withdrawalAlert.id]?.value).toBe(100);
           expect(apiFetchJSONMock).toHaveBeenCalledExactlyOnceWith('/api/state');
-          expect(vi.getTimerCount()).toBe(0);
+          expect(scheduleTimeout).not.toHaveBeenCalled();
+          expect(scheduleInterval).not.toHaveBeenCalled();
         } finally {
           dispose();
         }
