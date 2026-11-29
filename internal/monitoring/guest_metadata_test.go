@@ -5,6 +5,7 @@ import (
 	"errors"
 	"math/rand"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/models"
@@ -1044,9 +1045,11 @@ func TestFetchGuestAgentMetadataPreservesFreshCacheWhenAgentTemporarilyUnavailab
 	t.Parallel()
 
 	key := guestMetadataCacheKey("pve", "node1", 100)
-	cachedFetchedAt := time.Now().Add(-time.Minute)
 
-	newMonitor := func() *Monitor {
+	newMonitor := func() (*Monitor, time.Time) {
+		// Create freshness only after the parallel child starts, never in its
+		// parent where the timestamp could age while the child is queued.
+		cachedFetchedAt := time.Now().Add(-time.Minute)
 		return &Monitor{
 			guestMetadataCache: map[string]guestMetadataCacheEntry{
 				key: {
@@ -1061,10 +1064,10 @@ func TestFetchGuestAgentMetadataPreservesFreshCacheWhenAgentTemporarilyUnavailab
 				},
 			},
 			guestMetadataLimiter: make(map[string]time.Time),
-		}
+		}, cachedFetchedAt
 	}
 
-	assertCachePreserved := func(t *testing.T, monitor *Monitor, gotIPs []string, gotIfaces []models.GuestNetworkInterface, gotOSName, gotOSVersion, gotAgentVersion string) {
+	assertCachePreserved := func(t *testing.T, monitor *Monitor, cachedFetchedAt time.Time, gotIPs []string, gotIfaces []models.GuestNetworkInterface, gotOSName, gotOSVersion, gotAgentVersion string) {
 		t.Helper()
 
 		if len(gotIPs) != 1 || gotIPs[0] != "192.168.1.10" {
@@ -1087,43 +1090,50 @@ func TestFetchGuestAgentMetadataPreservesFreshCacheWhenAgentTemporarilyUnavailab
 		if len(entry.networkInterfaces) != 1 || entry.networkInterfaces[0].Name != "eth0" {
 			t.Fatalf("expected cached interfaces to remain populated, got %#v", entry.networkInterfaces)
 		}
+		if !entry.fetchedAt.Equal(cachedFetchedAt) {
+			t.Fatalf("unavailable agent renewed cached metadata, old=%v new=%v", cachedFetchedAt, entry.fetchedAt)
+		}
 	}
 
-	t.Run("nil vm status keeps fresh cache", func(t *testing.T) {
-		t.Parallel()
+	for _, tc := range []struct {
+		name   string
+		status *proxmox.VMStatus
+	}{
+		{name: "nil vm status keeps fresh cache"},
+		{name: "agent temporarily unavailable keeps fresh cache", status: &proxmox.VMStatus{Agent: proxmox.VMAgentField{Value: 0}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			// Freeze wall time within each independently scheduled child. Exercise
+			// the real five-minute expiry without wall-clock waits or changing runtime TTLs.
+			synctest.Test(t, func(t *testing.T) {
+				monitor, cachedFetchedAt := newMonitor()
+				fetch := func() ([]string, []models.GuestNetworkInterface, string, string, string, bool) {
+					return monitor.fetchGuestAgentMetadata(context.Background(), &emptyGuestMetadataClient{}, "pve", "node1", "vm100", 100, tc.status, false)
+				}
+				assertFresh := func() {
+					t.Helper()
+					gotIPs, gotIfaces, gotOSName, gotOSVersion, gotAgentVersion, deferred := fetch()
+					if deferred {
+						t.Fatal("unavailable agent must not report command deferral")
+					}
+					assertCachePreserved(t, monitor, cachedFetchedAt, gotIPs, gotIfaces, gotOSName, gotOSVersion, gotAgentVersion)
+				}
 
-		monitor := newMonitor()
-		gotIPs, gotIfaces, gotOSName, gotOSVersion, gotAgentVersion, _ := monitor.fetchGuestAgentMetadata(
-			context.Background(),
-			&emptyGuestMetadataClient{},
-			"pve",
-			"node1",
-			"vm100",
-			100,
-			nil,
-			false,
-		)
-
-		assertCachePreserved(t, monitor, gotIPs, gotIfaces, gotOSName, gotOSVersion, gotAgentVersion)
-	})
-
-	t.Run("agent temporarily unavailable keeps fresh cache", func(t *testing.T) {
-		t.Parallel()
-
-		monitor := newMonitor()
-		gotIPs, gotIfaces, gotOSName, gotOSVersion, gotAgentVersion, _ := monitor.fetchGuestAgentMetadata(
-			context.Background(),
-			&emptyGuestMetadataClient{},
-			"pve",
-			"node1",
-			"vm100",
-			100,
-			&proxmox.VMStatus{Agent: proxmox.VMAgentField{Value: 0}},
-			false,
-		)
-
-		assertCachePreserved(t, monitor, gotIPs, gotIfaces, gotOSName, gotOSVersion, gotAgentVersion)
-	})
+				assertFresh()
+				time.Sleep(4*time.Minute - time.Nanosecond)
+				assertFresh() // Still useful immediately before the original TTL.
+				time.Sleep(time.Nanosecond)
+				gotIPs, gotIfaces, gotOSName, gotOSVersion, gotAgentVersion, deferred := fetch()
+				if len(gotIPs) != 0 || len(gotIfaces) != 0 || gotOSName != "" || gotOSVersion != "" || gotAgentVersion != "" || deferred {
+					t.Fatalf("expired metadata must not survive agent unavailability: ips=%v ifaces=%v os=%q version=%q agent=%q deferred=%v", gotIPs, gotIfaces, gotOSName, gotOSVersion, gotAgentVersion, deferred)
+				}
+				if _, ok := monitor.guestMetadataCache[key]; ok {
+					t.Fatal("expired metadata must be removed, not retained or renewed")
+				}
+			})
+		})
+	}
 }
 
 func TestFetchGuestAgentMetadataRetriesIdentityOnlyCacheSooner(t *testing.T) {
