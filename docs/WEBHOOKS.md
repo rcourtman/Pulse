@@ -367,7 +367,8 @@ changes, to an authorised receiver. They are separate from **Alerts →
 Notifications**: alert templates, signing secrets, retry policies and delivery
 activity do not configure or describe this sender.
 
-Delivery requires the `audit_logging` capability and a supporting runtime. An
+Delivery requires the `audit_logging` capability and a supporting runtime
+(included on Pro, legacy Pro+, Cloud, MSP, and Enterprise/custom licenses). An
 active licence on the public Community runtime does not enable these hooks
 (`audit_logging` is blocked with `paid_runtime_required`). If the panel says
 **Pulse Pro runtime required**, open **Settings → System → Plans & Billing**
@@ -379,8 +380,10 @@ deployment (see
 Do not buy another licence or reset data to clear the gate.
 
 ### Setup
-1. Sign in as an administrator and open **Settings → Security → Audit Webhooks**
-   in the intended organisation. Configuration is organisation-scoped.
+1. Sign in as an instance administrator (not a non-instance organization owner or
+   admin) and open **Settings → Security → Audit Webhooks** in the intended
+   organisation. Configuration is organisation-scoped, while access stays
+   instance administration.
 2. Add a receiver you control, using HTTPS with valid certificate trust, for
    example `https://audit.example.com/ingest/pulse`. This is a placeholder, not
    a destination to send real events to. Audit delivery blocks loopback,
@@ -393,11 +396,16 @@ Do not buy another licence or reset data to clear the gate.
    receiver against an already-recorded event during normal operation. Do not
    create failed logins, change roles or trigger an alert just to test delivery.
 
-The API configuration route is `/api/admin/webhooks/audit`; it requires
-administrator access and the same licence capability, with `settings:read`
-for GET and `settings:write` for updates. Its write body is a **complete URL
-list**, not an append operation. Prefer the signed-in UI; do not copy bearer
-tokens or session cookies into commands, URLs or reports.
+The API configuration route is `/api/admin/webhooks/audit`. It requires
+instance **administrator access** (with RBAC `admin` permission on
+`audit_logs`) and the `audit_logging` licence capability, with `settings:read`
+for GET and `settings:write` for updates (`POST` or `PUT`). API tokens bound to
+a non-default organisation are refused with HTTP `403` (`Admin privileges
+required`), even with `settings:read` or `settings:write`, so programmatic
+updates for a non-default organisation need an instance-wide token paired with
+`X-Pulse-Org-ID`. Its write body is a **complete URL list**, not an append
+operation. Prefer the signed-in UI and do not copy bearer tokens or session
+cookies into commands, URLs or reports.
 
 ### Delivery and missing events
 
@@ -524,11 +532,16 @@ Do not label a moved close as recovery. Add authentication as a custom header
 in the settings form; keep its value private.
 
 Configure it from the UI (**Alerts → Notifications → Add Webhook**) in the
-intended organisation. The HTTP example below describes the API contract;
-its authentication values are placeholders, not a command to paste into a
-terminal. Programmatic creation needs an organisation-bound token with
-`settings:write` and the matching selection above. Keep the receiver's own
-credential private too; it is not a Pulse API token.
+intended organisation as an instance administrator or an owner/admin of that
+organisation. The HTTP example below describes the API contract, and its
+authentication values are placeholders rather than a command to paste into a
+terminal. Because notification destinations hold reusable webhook URLs and
+credentials, `/api/notifications/*` refuses API tokens bound to a non-default
+organisation with HTTP `403` (`Admin privileges required`) whatever scopes they
+hold. Programmatic creation for a non-default organisation therefore requires an
+**instance-wide** (non-org-bound) token with `settings:write` paired with
+`X-Pulse-Org-ID: <orgID>`. Keep the receiver's own credential private too, as it
+is not a Pulse API token.
 
 ```http
 POST /api/notifications/webhooks
@@ -670,12 +683,16 @@ To acknowledge or clear from the PSA side, use a `monitoring:write` token: `POST
 
 ### Scope and targeting summary
 
-| Action | Endpoint | Scope |
-|--------|----------|-------|
-| Create per-org webhook | `POST /api/notifications/webhooks` | `settings:write` (admin) |
-| Update / delete per-org webhook | `PUT` / `DELETE /api/notifications/webhooks/<id>` | `settings:write` (admin) |
-| List per-org webhooks | `GET /api/notifications/webhooks` | `settings:read` (admin) |
-| Read active / historical alerts | `GET /api/alerts/active`, `GET /api/alerts/history` | `monitoring:read` |
-| Acknowledge / clear alerts | `POST /api/alerts/acknowledge`, `POST /api/alerts/clear` | `monitoring:write` |
+| Action | Endpoint | Authority & Scope |
+|--------|----------|-------------------|
+| Create per-org webhook | `POST /api/notifications/webhooks` | Instance or org admin session, or instance-wide token with `settings:write` (non-default org-bound tokens receive `403`) |
+| Update / delete per-org webhook | `PUT` / `DELETE /api/notifications/webhooks/<id>` | Instance or org admin session, or instance-wide token with `settings:write` (non-default org-bound tokens receive `403`) |
+| List per-org webhooks | `GET /api/notifications/webhooks` | Instance or org admin session, or instance-wide token with `settings:read` or `settings:write` (non-default org-bound tokens receive `403`) |
+| Read active / historical alerts | `GET /api/alerts/active`, `GET /api/alerts/history` | Signed-in user, or org-bound/instance-wide token with `monitoring:read` |
+| Acknowledge / clear alerts | `POST /api/alerts/acknowledge`, `POST /api/alerts/clear` | Signed-in user, or org-bound/instance-wide token with `monitoring:write` |
 
-Target an organization with the `X-Pulse-Org-ID: <orgID>` header or an org-bound API token. See [API.md](API.md) for the full endpoint and token reference.
+Target a non-default organization on `/api/notifications/*` with an
+instance-wide API token and `X-Pulse-Org-ID: <orgID>` (or use the UI with an
+instance or organization admin session). On `/api/alerts/*`, you can target an
+organization with either `X-Pulse-Org-ID: <orgID>` or an org-bound API token.
+See [API.md](API.md) for the full endpoint and token reference.
