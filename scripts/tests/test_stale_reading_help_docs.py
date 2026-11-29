@@ -5,6 +5,7 @@ Documentation consistency checks only, not live Proxmox, vSphere, Kubernetes, Do
 """
 
 from pathlib import Path
+import re
 import unittest
 
 
@@ -1001,12 +1002,22 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
             "label: 'Waiting for data'",
             "detail: 'Live updates are connected. Waiting for the first dashboard snapshot.'",
             "if (websocketStateStalled() && (connected() || backendHealthy())) {",
-            "const response = await apiFetch('/api/health', { cache: 'no-store' });",
             "stalled = isRecord(payload) && payload.websocketStateStalled === true;",
             "isConnected ? (resolved ? 30000 : 15000) : reconnecting() ? 5000 : 15000",
         ):
             with self.subTest(source="useAppRuntimeState.ts", marker=marker):
                 self.assertIn(marker, runtime)
+        # Bind the documented no-store health read to its actual request
+        # options without pinning formatting or forbidding cancellation.
+        health_fetch = re.search(
+            r"await\s+apiFetch\(\s*'/api/health'\s*,\s*\{([^}]*)\}\s*\)",
+            runtime,
+        )
+        self.assertIsNotNone(health_fetch, "dashboard must read the health endpoint")
+        options = norm(health_fetch.group(1))
+        self.assertRegex(options, r"(?:^|,\s*)cache:\s*'no-store'(?:,|$)")
+        self.assertRegex(options, r"(?:^|,\s*)signal:\s*controller\.signal(?:,|$)")
+
         for marker in (
             "export function ConnectionStatusBadge(",
             "const showLabelByDefault = () => status().tone !== 'healthy';",

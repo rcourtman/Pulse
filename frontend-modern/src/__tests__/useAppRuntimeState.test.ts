@@ -2171,4 +2171,99 @@ describe('useAppRuntimeState', () => {
 
     dispose();
   });
+
+  it('cancels an unfinished health request before the next poll and on disposal', async () => {
+    vi.useFakeTimers();
+    try {
+      const signals: AbortSignal[] = [];
+      const original = apiFetchMock.getMockImplementation()!;
+      websocketConnected = true;
+      websocketResourceSnapshotReceived = true;
+      apiFetchMock.mockImplementation((url, options) => {
+        if (url !== '/api/health') return original(url, options);
+        signals.push((options as RequestInit).signal!);
+        return new Promise<Response>(() => {});
+      });
+      const { dispose } = mountHook();
+      await flushAsync();
+      await flushAsync();
+      expect(signals).toHaveLength(1);
+      expect(signals[0]?.aborted).toBe(false);
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(signals).toHaveLength(2);
+      expect(signals[0]?.aborted).toBe(true);
+      expect(signals[1]?.aborted).toBe(false);
+      dispose();
+      expect(signals[1]?.aborted).toBe(true);
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(signals).toHaveLength(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('cancels a pending health body and ignores its late result without cancelling the replacement', async () => {
+    vi.useFakeTimers();
+    try {
+      const signals: AbortSignal[] = [];
+      let resolveBody!: (body: unknown) => void;
+      let resolveReplacement!: (response: Response) => void;
+      const original = apiFetchMock.getMockImplementation()!;
+      websocketConnected = true;
+      websocketResourceSnapshotReceived = true;
+      apiFetchMock.mockImplementation((url, options) => {
+        if (url !== '/api/health') return original(url, options);
+        signals.push((options as RequestInit).signal!);
+        if (signals.length === 1) {
+          const response = new Response('{}', { status: 200 });
+          vi.spyOn(response, 'json').mockImplementation(
+            () =>
+              new Promise((resolve) => {
+                resolveBody = resolve;
+              }),
+          );
+          return Promise.resolve(response);
+        }
+        return new Promise<Response>((resolve) => {
+          resolveReplacement = resolve;
+        });
+      });
+      const { hookState, dispose } = mountHook();
+      await flushAsync();
+      await flushAsync();
+      expect(resolveBody).toBeTypeOf('function');
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(signals[0]?.aborted).toBe(true);
+      resolveBody({ websocketStateStalled: true });
+      await flushAsync();
+      expect(hookState.connectionStatus().kind).toBe('connected');
+      expect(signals[1]?.aborted).toBe(false);
+      resolveReplacement(new Response(JSON.stringify({ websocketStateStalled: true })));
+      await flushAsync();
+      expect(hookState.connectionStatus().kind).toBe('state-stalled');
+      dispose();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('aborts the health reader when sign-out retires the authenticated runtime', async () => {
+    const signals: AbortSignal[] = [];
+    const original = apiFetchMock.getMockImplementation()!;
+    apiFetchMock.mockImplementation((url, options) => {
+      if (url === '/api/health') {
+        signals.push((options as RequestInit).signal!);
+        return new Promise<Response>(() => {});
+      }
+      if (url === '/api/logout')
+        return Promise.resolve(new Response(JSON.stringify({ success: true })));
+      return original(url, options);
+    });
+    const { hookState, dispose } = mountHook();
+    await waitFor(() => expect(signals).toHaveLength(1));
+    await hookState.handleLogout();
+    await flushAsync();
+    expect(signals[0]?.aborted).toBe(true);
+    dispose();
+  });
 });

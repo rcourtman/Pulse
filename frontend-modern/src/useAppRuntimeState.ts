@@ -248,9 +248,16 @@ export const useAppRuntimeState = () => {
   const [backendHealthy, setBackendHealthy] = createSignal(false);
   const [websocketStateStalled, setWebsocketStateStalled] = createSignal(false);
   let healthCheckRead = 0;
-  onCleanup(() => {
+  let healthCheckController: AbortController | undefined;
+  const cancelHealthCheck = () => {
+    // Retire the result before aborting: a late rejection from this reader
+    // must not clear the replacement reader's health or stalled warning.
     healthCheckRead += 1;
-  });
+    const controller = healthCheckController;
+    healthCheckController = undefined;
+    controller?.abort();
+  };
+  onCleanup(cancelHealthCheck);
   const runtimeStateResolved = (): boolean => {
     const store = wsStore();
     // Alert REST recovery can populate state before the first resource frame.
@@ -421,9 +428,17 @@ export const useAppRuntimeState = () => {
   };
 
   const checkBackendHealth = async () => {
-    const read = ++healthCheckRead;
+    // A slow response (including its JSON body) must not accumulate behind
+    // subsequent polls. Keep the existing cadence and latest-result policy.
+    cancelHealthCheck();
+    const read = healthCheckRead;
+    const controller = new AbortController();
+    healthCheckController = controller;
     try {
-      const response = await apiFetch('/api/health', { cache: 'no-store' });
+      const response = await apiFetch('/api/health', {
+        cache: 'no-store',
+        signal: controller.signal,
+      });
       let stalled = false;
       try {
         const payload: unknown = await response.json();
@@ -444,6 +459,8 @@ export const useAppRuntimeState = () => {
         setWebsocketStateStalled(false);
       });
       return false;
+    } finally {
+      if (healthCheckController === controller) healthCheckController = undefined;
     }
   };
 
@@ -621,7 +638,7 @@ export const useAppRuntimeState = () => {
 
   createEffect(() => {
     if (isLoading() || needsAuth() || bootstrapFailed() || !hasAuth()) {
-      healthCheckRead += 1;
+      cancelHealthCheck();
       batch(() => {
         setBackendHealthy(false);
         setWebsocketStateStalled(false);
@@ -645,6 +662,7 @@ export const useAppRuntimeState = () => {
 
     onCleanup(() => {
       window.clearInterval(interval);
+      cancelHealthCheck();
     });
   });
 
