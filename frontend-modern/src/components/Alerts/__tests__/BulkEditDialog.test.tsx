@@ -11,6 +11,7 @@ vi.mock('../../Workloads/ThresholdSlider', () => ({
     min: number;
     max: number;
     value: number;
+    disabled?: boolean;
     onChange: (v: number) => void;
   }) => (
     <input
@@ -19,6 +20,7 @@ vi.mock('../../Workloads/ThresholdSlider', () => ({
       min={props.min}
       max={props.max}
       value={props.value}
+      disabled={props.disabled}
       onInput={(e) => props.onChange(parseInt(e.currentTarget.value))}
     />
   ),
@@ -432,5 +434,40 @@ describe('BulkEditDialog', () => {
     render(() => <BulkEditDialog {...props} />);
 
     expect(screen.getByText('Apply to 5 items')).toBeInTheDocument();
+  });
+
+  it('renders directly inside Dialog without a nested fixed overlay and links aria-labelledby', () => {
+    const props = defaultProps();
+    props.columns = ['CPU %', 'Memory %'];
+    render(() => <BulkEditDialog {...props} />);
+
+    const dialog = screen.getByRole('dialog', { name: 'Bulk Edit Settings' });
+    expect(dialog.querySelector('.fixed')).toBeNull();
+    expect(dialog).toHaveAttribute('aria-labelledby');
+
+    const cancelButton = screen.getByRole('button', { name: 'Cancel' });
+    const applyButton = screen.getByRole('button', { name: /Apply to 3 items/ });
+    expect(cancelButton.className).toContain('min-h-11');
+    expect(cancelButton.className).toContain('focus-visible:ring-2');
+    expect(applyButton.className).toContain('min-h-11');
+    expect(applyButton.className).toContain('focus-visible:ring-2');
+  });
+
+  it('disables slider controls while a metric is toggled Off and re-enables them when toggled On', () => {
+    const props = defaultProps();
+    props.columns = ['CPU %'];
+    render(() => <BulkEditDialog {...props} />);
+
+    const slider = screen.getByTestId('slider-cpu') as HTMLInputElement;
+    expect(slider.disabled).toBe(false);
+
+    fireEvent.click(screen.getByRole('button', { name: 'On' }));
+    expect(slider.disabled).toBe(true);
+    expect(screen.getByRole('button', { name: 'Clear' }).className).toContain(
+      'focus-visible:ring-2',
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Off' }));
+    expect(slider.disabled).toBe(false);
   });
 });

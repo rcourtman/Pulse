@@ -881,4 +881,27 @@ describe('EmailProviderSelect', () => {
     fireEvent.input(rateLimitInput, { target: { value: '25' } });
     expect(config().rateLimit).toBe(25);
   });
+
+  it('avoids clipping focus rings on root wrapper and gives Reapply defaults and Test focus rings', async () => {
+    const { container } = render(() => (
+      <EmailProviderSelect
+        config={makeConfig({ enabled: true, provider: 'Gmail' })}
+        onChange={onChangeMock}
+        onTest={onTestMock}
+      />
+    ));
+
+    await waitFor(() => {
+      expect(getEmailProvidersMock).toHaveBeenCalled();
+    });
+
+    expect(container.firstElementChild?.className).not.toContain('overflow-hidden');
+    expect(container.firstElementChild?.className).toContain('min-w-0');
+
+    const reapplyButton = screen.getByRole('button', { name: /reapply defaults/i });
+    expect(reapplyButton.className).toContain('focus-visible:ring-2');
+
+    const testButton = screen.getByRole('button', { name: /send test email/i });
+    expect(testButton.className).toContain('focus-visible:ring-2');
+  });
 });
