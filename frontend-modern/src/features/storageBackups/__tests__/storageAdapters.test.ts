@@ -3,6 +3,7 @@ import type { State } from '@/types/api';
 import type { Resource } from '@/types/resource';
 import { resolveStoragePlatformFamily } from '@/features/storageBackups/storageAdapterCore';
 import { buildStorageRecords } from '@/features/storageBackups/storageAdapters';
+import { getStorageRecordStats } from '@/features/storageBackups/recordPresentation';
 
 const baseState = (overrides: Partial<State> = {}): State => ({
   connectedInfrastructure: [],
@@ -325,6 +326,11 @@ describe('storageAdapters', () => {
         { id: 'pool-east', health: 'healthy', capacity: { usedBytes: 200 } },
         { id: 'pool-west', health: 'offline', capacity: { usedBytes: 700 } },
       ]);
+      expect(getStorageRecordStats(records)).toMatchObject({
+        totalBytes: 2000,
+        usedBytes: 900,
+        byHealth: { healthy: 1, offline: 1 },
+      });
     },
   );
 
