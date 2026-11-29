@@ -166,15 +166,24 @@ ROUTE_ANCHORS = [
     ("`GET /api/ai/patrol/autonomy` (instance admin, `settings:write`)",
      "internal/api/router_routes_ai_relay.go",
      'r.mux.HandleFunc("/api/ai/patrol/autonomy", RequireAdmin(r.config, RequireScope(config.ScopeSettingsWrite,'),
-    ("`POST /api/ai/patrol/preflight` (`settings:write`, settings write permission)",
+    ("`POST /api/ai/test` (instance admin, `settings:write`, settings write permission)",
+     "internal/api/router_routes_ai_relay.go",
+     'r.mux.HandleFunc("/api/ai/test", RequirePermission(r.config, r.authorizer, auth.ActionWrite, auth.ResourceSettings, RequireScope(config.ScopeSettingsWrite, r.aiSettingsHandler.HandleTestAIConnection)))'),
+    ("`POST /api/ai/test/{provider}` (instance admin, `settings:write`, settings write permission)",
+     "internal/api/router_routes_ai_relay.go",
+     'r.mux.HandleFunc("/api/ai/test/{provider}", RequirePermission(r.config, r.authorizer, auth.ActionWrite, auth.ResourceSettings, RequireScope(config.ScopeSettingsWrite, r.aiSettingsHandler.HandleTestProvider)))'),
+    ("`POST /api/ai/patrol/preflight` (instance admin, `settings:write`, settings write permission)",
      "internal/api/router_routes_ai_relay.go",
      'r.mux.HandleFunc("/api/ai/patrol/preflight", RequirePermission(r.config, r.authorizer, auth.ActionWrite, auth.ResourceSettings, RequireScope(config.ScopeSettingsWrite,'),
-    ("`POST /api/ai/patrol/readiness` (`settings:write`, settings write permission)",
+    ("`POST /api/ai/patrol/readiness` (instance admin, `settings:write`, settings write permission)",
      "internal/api/router_routes_ai_relay.go",
      'r.mux.HandleFunc("/api/ai/patrol/readiness", RequirePermission(r.config, r.authorizer, auth.ActionWrite, auth.ResourceSettings, RequireScope(config.ScopeSettingsWrite,'),
     ("`GET /api/ai/debug/context` (instance admin, `settings:read`)",
      "internal/api/router_routes_ai_relay.go",
      'r.mux.HandleFunc("/api/ai/debug/context", RequireAdmin(r.config, RequireScope(config.ScopeSettingsRead, r.aiSettingsHandler.HandleDebugContext)))'),
+    ("`GET /api/ai/cost/summary` (instance admin, `settings:read`)",
+     "internal/api/router_routes_ai_relay.go",
+     'r.mux.HandleFunc("/api/ai/cost/summary", RequireAuth(r.config, RequireScope(config.ScopeSettingsRead, func(w http.ResponseWriter, req *http.Request) {'),
     ("`POST /api/ai/cost/reset` (instance admin, `settings:write`)",
      "internal/api/router_routes_ai_relay.go",
      'r.mux.HandleFunc("/api/ai/cost/reset", RequireAdmin(r.config, RequireScope(config.ScopeSettingsWrite, r.aiSettingsHandler.HandleResetAICostHistory)))'),
@@ -434,6 +443,7 @@ class APIReferenceRoutesTest(unittest.TestCase):
         self.assertIn("record.HasScope(config.ScopeAgentReport)", agent_ingest)
         self.assertIn("record.HasScope(config.ScopeAgentManage)", agent_ingest)
         self.assertIn("record.HasScope(config.ScopeSettingsWrite)", agent_ingest)
+        self.assertIn('if !present || record == nil || (host.TokenID != "" && host.TokenID == record.ID)', agent_ingest)
         self.assertIn('w.Header().Set("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0")', router)
 
         prose = " ".join(self.doc.split())
@@ -442,7 +452,7 @@ class APIReferenceRoutesTest(unittest.TestCase):
             "only legacy pre-provenance configs without a recorded scope default all-false to all enabled on load",
             "Token callers need `agent:config:read` (or a compatible bound `agent:report` token) for their own agent, or `agent:manage` / `settings:write` for management reads.",
             "Browser and proxy sessions require organization administrator access.",
-            "Assigned HTTP availability-check credentials and request bodies are returned only to the token that agent reports under.",
+            "Among API tokens, assigned HTTP availability-check credentials and request bodies are returned only to the token that agent reports under (other tokens receive redacted targets, while organization administrator browser and proxy sessions also receive them).",
             "Public, uncached (`Cache-Control: no-store`) endpoint returning the target agent binary version",
             "Public endpoint returning minimal server info (`isDevelopment` and `version`) for installer scripts.",
             "Requires authentication, `monitoring:read` scope for API tokens, and organization membership (rechecked every 10 seconds).",

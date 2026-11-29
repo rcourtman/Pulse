@@ -2091,8 +2091,8 @@ Configure AI providers, API keys, and preferences. Requires admin + `settings:wr
 Lists models available to the configured providers (queried live from provider APIs).
 
 ### Provider Tests (Admin)
-- `POST /api/ai/test` (`settings:write`, settings write permission)
-- `POST /api/ai/test/{provider}` (`settings:write`, settings write permission)
+- `POST /api/ai/test` (instance admin, `settings:write`, settings write permission)
+- `POST /api/ai/test/{provider}` (instance admin, `settings:write`, settings write permission)
 
 ### Legacy Anthropic OAuth Cleanup
 Anthropic subscription OAuth is unsupported. These routes remain only for
@@ -2205,8 +2205,8 @@ Runs a focused investigation for an alert payload (used by the UI).
 - `PUT /api/ai/patrol/autonomy` (instance admin, `settings:write`)
 - `POST /api/ai/patrol/autonomy/acknowledgements` (instance admin, `settings:write`)
 - `DELETE /api/ai/patrol/autonomy/acknowledgements/{id}` (instance admin, `settings:write`)
-- `POST /api/ai/patrol/preflight` (`settings:write`, settings write permission): one-shot verification that the configured Patrol provider and model support tool calling.
-- `POST /api/ai/patrol/readiness` (`settings:write`, settings write permission): multi-scenario Patrol model readiness check.
+- `POST /api/ai/patrol/preflight` (instance admin, `settings:write`, settings write permission): one-shot verification that the configured Patrol provider and model support tool calling.
+- `POST /api/ai/patrol/readiness` (instance admin, `settings:write`, settings write permission): multi-scenario Patrol model readiness check.
 - `GET /api/ai/patrol/status` (`ai:execute`)
 - `GET /api/ai/patrol/findings`
 - `DELETE /api/ai/patrol/findings` (clear all findings, in a session an administrator or organization manager)
@@ -2334,7 +2334,7 @@ actions, as on the Actions routes. Reading and exporting notes needs `ai:chat`.
 - `GET /api/ai/debug/context` (instance admin, `settings:read`)
 
 ### Cost Tracking
-- `GET /api/ai/cost/summary` (instance admin or `settings:read` token)
+- `GET /api/ai/cost/summary` (instance admin, `settings:read`)
 - `GET /api/ai/patrol/cost-preview` (`settings:read`): optional `model` as `provider:model` and `interval_minutes`. Projects Patrol's 30-day cost for a model and schedule from Pulse's price table and the install's run history, with the per-run token assumption, 30-day spend against budget, and a recommended schedule.
 - `GET /api/ai/patrol/model-guidance` (`settings:read`): recommended, suggested, and caution markers for the Patrol model pickers, plus this install's cached readiness pass.
 - `POST /api/ai/cost/reset` (instance admin, `settings:write`)
@@ -2450,7 +2450,7 @@ Clears the removal block left by `DELETE /api/agents/agent/{agent_id}` so the ag
 
 ### Agent Remote Config
 `GET /api/agents/agent/{agent_id}/config`  
-Returns the server-side config payload for an agent (used by remote config and debugging). Token callers need `agent:config:read` (or a compatible bound `agent:report` token) for their own agent, or `agent:manage` / `settings:write` for management reads. Browser and proxy sessions require organization administrator access. Assigned HTTP availability-check credentials and request bodies are returned only to the token that agent reports under.
+Returns the server-side config payload for an agent (used by remote config and debugging). Token callers need `agent:config:read` (or a compatible bound `agent:report` token) for their own agent, or `agent:manage` / `settings:write` for management reads. Browser and proxy sessions require organization administrator access. Among API tokens, assigned HTTP availability-check credentials and request bodies are returned only to the token that agent reports under (other tokens receive redacted targets, while organization administrator browser and proxy sessions also receive them).
 The `config` object includes the merged desired settings, command enablement
 decision, and desired-config metadata. When signing is configured, the
 signature remains backward-compatible with legacy agents: it covers
