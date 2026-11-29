@@ -3,7 +3,6 @@ package monitoring
 import (
 	"context"
 	"fmt"
-	"io"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -16,7 +15,6 @@ import (
 	"github.com/rcourtman/pulse-go-rewrite/internal/models"
 	"github.com/rcourtman/pulse-go-rewrite/pkg/proxmox"
 	"github.com/rs/zerolog"
-	"github.com/rs/zerolog/log"
 )
 
 type heldPlanningRoster struct {
@@ -231,6 +229,20 @@ func TestSchedulerPlanningAgeWhileBothPollCyclesAreHeld(t *testing.T) {
 	})
 }
 
+// Route through the package's atomic sink instead of replacing log.Logger:
+// earlier tests may still have background goroutines emitting unrelated logs.
+type heldPollLifecycleWriter struct {
+	message string
+	resume  <-chan struct{}
+}
+
+func (w heldPollLifecycleWriter) Write(p []byte) (int, error) {
+	if strings.Contains(string(p), w.message) {
+		<-w.resume
+	}
+	return len(p), nil
+}
+
 func TestPollCycleProgressDoesNotDependOnDebugLifecycleLogging(t *testing.T) {
 	for _, tc := range []struct {
 		name, message string
@@ -246,18 +258,13 @@ func TestPollCycleProgressDoesNotDependOnDebugLifecycleLogging(t *testing.T) {
 				m := newScheduleFixture(ctx, false, nil)
 				resume := make(chan struct{})
 				var running sync.WaitGroup
-				saved, level := log.Logger, zerolog.GlobalLevel()
-				log.Logger = zerolog.New(io.Discard).Level(zerolog.DebugLevel).Hook(zerolog.HookFunc(func(_ *zerolog.Event, _ zerolog.Level, message string) {
-					if message == tc.message {
-						<-resume
-					}
-				}))
-				zerolog.SetGlobalLevel(zerolog.DebugLevel)
+				restore := setPackageTestLogOutput(t, heldPollLifecycleWriter{
+					message: tc.message, resume: resume,
+				}, zerolog.DebugLevel)
 				defer func() {
 					close(resume)
 					running.Wait()
-					log.Logger = saved
-					zerolog.SetGlobalLevel(level)
+					restore()
 				}()
 
 				startCycle := func() <-chan struct{} {

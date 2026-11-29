@@ -83,3 +83,48 @@ func TestStartupReconnectMakesProgressAcrossProviderTypes(t *testing.T) {
 		}
 	})
 }
+
+// Check behavior, not local variable names or a particular predicate spelling.
+// No constructor (including a cluster constructor) may run for a paused source.
+func TestStartupReconnectSkipsPausedProviders(t *testing.T) {
+	oldPVE, oldPMG := newProxmoxClientFunc, newPMGClientFunc
+	t.Cleanup(func() { newProxmoxClientFunc, newPMGClientFunc = oldPVE, oldPMG })
+	newProxmoxClientFunc = func(context.Context, proxmox.ClientConfig) (PVEClientInterface, error) {
+		t.Error("paused PVE constructor was called")
+		return nil, errors.New("unexpected paused PVE attempt")
+	}
+	newPMGClientFunc = func(context.Context, pmg.ClientConfig) (*pmg.Client, error) {
+		t.Error("paused PMG constructor was called")
+		return nil, errors.New("unexpected paused PMG attempt")
+	}
+	m := newPMGStartupTestMonitor([]config.PMGInstance{
+		{Name: "paused-mail", Host: "https://mail.example.invalid", Disabled: true},
+	})
+	m.config.PVEInstances = []config.PVEInstance{
+		{Name: "paused-node", Host: "https://node.example.invalid", Disabled: true},
+		{Name: "paused-cluster", IsCluster: true, ClusterEndpoints: []string{"https://cluster.example.invalid"}, Disabled: true},
+	}
+	m.config.PBSInstances = []config.PBSInstance{
+		{Name: "paused-backup", Host: "https://backup.example.invalid", Disabled: true},
+	}
+	for _, tc := range []struct {
+		name string
+		pass func(context.Context, time.Duration) bool
+	}{
+		{"PVE", m.retryPVEClients},
+		{"PBS", m.retryPBSClients},
+		{"PMG", m.retryPMGClients},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if !tc.pass(t.Context(), time.Second) {
+				t.Error("paused sources entered the missing-client retry roster")
+			}
+		})
+	}
+	if len(m.pveClients)+len(m.pbsClients)+len(m.pmgClients) != 0 {
+		t.Fatal("reconnect installed a client for a paused source")
+	}
+	if len(m.state.GetSnapshot().ConnectionHealth) != 0 {
+		t.Fatal("reconnect published health for a paused source")
+	}
+}
