@@ -314,9 +314,11 @@ Each client runtime (or organization) generates its own reports, scoped to
 that client's resources:
 
 - **UI**: **Settings → Support → Data & Reports** (`/settings/support/reporting`).
-- **API**: `POST /api/admin/reports/generate` (single resource) and
+- **API**: `POST /api/admin/reports/generate` (single resource),
   `POST /api/admin/reports/generate-multi` (up to 50 resources per report),
-  returning PDF or CSV. In shared-process mode, scope with `X-Pulse-Org-ID`
+  returning PDF or CSV, and `GET /api/admin/reports/inventory/vms/export`
+  (current-state CSV inventory of all VMs in the workspace). In shared-process
+  mode, scope with `X-Pulse-Org-ID`
   or an org-bound token. Report generation uses `settings:read`. For
   single-resource and fleet PDF narration, an API token also needs
   `ai:execute` (or full access). Without it, the report still succeeds with a
@@ -328,14 +330,24 @@ that client's resources:
   narrative.
 - **Schedules**: `GET`/`POST /api/admin/reports/schedules`,
   `PUT`/`DELETE /api/admin/reports/schedules/{id}`, and
-  `POST /api/admin/reports/schedules/{id}/run`. Schedules can target explicit
-  resources and/or comma-separated resource tags, choose weekly or monthly
-  cadence, and deliver PDF or CSV output by email or to disk.
-  A schedule's `kind` is `resources` (the default, a PDF or CSV performance
-  report) or `patrol_digest`, which emails the weekly "what Patrol did for you"
-  summary for the whole workspace: runs, new and resolved issues,
-  investigations, fixes, and estimated spend. Digest schedules are weekly and
-  email-only; scope, format, and attachments are fixed by the server.
+  `POST /api/admin/reports/schedules/{id}/run` (with optional `?retry=true` for
+  a failed, retrying, or unconfirmed run window). Schedules choose weekly or
+  monthly cadence, and deliver PDF or CSV output by email or to disk, depending
+  on `kind`:
+  - `resources` (the default): a PDF or CSV performance report targeting
+    explicit resources (up to 50) and/or comma-separated resource tags.
+  - `vm_inventory`: a current-state CSV inventory of all VMs in the workspace.
+    Resource and tag filters are not supported.
+  - `backup_health`: a completed-period PDF or CSV backup health report for VMs
+    and system containers, with optional resource or tag filters (all VMs and
+    containers when empty) and explicit `complete`, `incomplete`,
+    `not_observed`, or `unavailable` history coverage. Rendering requires a
+    Pulse Pro runtime with backup health reporting.
+  - `patrol_digest`: emails the weekly "what Patrol did for you" summary for the
+    whole workspace: runs, new and resolved issues, investigations, fixes, and
+    estimated spend. Digest schedules are weekly and email-only, with scope,
+    format (`email`), and attachments fixed by the server, and nothing is
+    written to disk.
 
 Report branding (logo + display name) supports a provider-wide default via
 environment (`PULSE_REPORT_PROVIDER_BRAND_DISPLAY_NAME`,
@@ -354,10 +366,18 @@ settings remain stored.
 
 Scheduled reports are tenant-local. In provider-hosted MSP, each client
 runtime stores its own schedules in `report_schedules.json`, writes generated
-outputs under `reports/generated/`, and applies its own SMTP settings,
-recipients, resource tags, branding, and entitlement checks. If email delivery
-is selected before SMTP is configured, Pulse records the run and saves the
-report to disk instead of sending it. The Pulse Account portal may show whether
+file-backed outputs under `reports/generated/` (keeping 12 files per schedule by
+default), and applies its own SMTP settings, recipients, resource tags,
+branding, and entitlement checks. Enabled email schedules require enabled, valid
+SMTP settings and at least one recipient in **Alerts → Notifications**. Saving
+an enabled email schedule without ready email settings is rejected with HTTP 400
+(`email_not_ready`), and running an email schedule checks SMTP before generating
+or saving a file so a missing email configuration fails the run rather than
+falling back to disk. Transient SMTP errors retry automatically up to 3 attempts
+(after 1 minute, then 5 minutes), while uncertain mail-server acceptance is
+recorded as `unconfirmed` so you can check the recipient before retrying.
+File-backed email reports enforce a 15 MiB attachment limit (disable attachment
+to email a saved-path notice instead). The Pulse Account portal may show whether
 a workspace has an enabled report schedule, but it does not render cross-client
 reports or collect report data in the provider control plane.
 
