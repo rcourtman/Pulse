@@ -4,7 +4,7 @@
 
 Pulse Cloud is the hosted version of Pulse. It is a fully managed monitoring instance that runs in the cloud so you don't have to self-host.
 
-Pulse Cloud is for a hosted Pulse instance. Pulse MSP is a separate provider path: the MSP normally runs a Stripe-free provider-hosted control plane with one isolated Pulse runtime per client. Pulse-hosted MSP is available only as a request-assisted option where Pulse operates that provider stack for the MSP.
+Pulse Cloud is for a hosted Pulse instance. Pulse MSP is a separate provider path: the MSP runs a Stripe-free provider-hosted control plane with one isolated Pulse runtime per client workspace, capped at Scale (40 client workspaces). There is no larger MSP plan or Pulse-hosted MSP service today.
 
 ## How It Works
 

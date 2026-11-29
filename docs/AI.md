@@ -500,18 +500,23 @@ grant scheduling access. See [Plans and entitlements](PULSE_PRO.md).
 
 1. Check that email notifications are **enabled and configured** under
    **Alerts → Notifications**. Listing recipients on a schedule does not
-   configure a mail provider or enable email.
+   configure a mail provider or enable email. Saving an enabled email schedule
+   without enabled, valid SMTP settings and at least one resolved recipient is
+   rejected with HTTP 400 (`email_not_ready`).
 2. Open **Settings → Support → Data & Reports** (`/settings/support/reporting`), choose **Create schedule**, then set
    **Report type** to **Patrol weekly summary**.
 3. Enter a schedule name, weekday, time and an IANA **Timezone**, such as
    `Europe/London`. The summary is weekly, covers the last seven days, and is
    sent as HTML and plain text email. It is not a PDF/CSV attachment, a
-   resource/tag-filtered report, or a saved disk copy.
+   resource/tag-filtered report, or a saved disk copy. Missed scheduled runs
+   within 24 hours run automatically, while older missed runs are skipped.
 4. Set **Email recipients** deliberately. Blank uses the existing email
    notification recipients; if none are configured, delivery can fall back
-   to the sender address. Use explicit authorised recipients to avoid that
-   ambiguity. The email can contain resource names, findings and costs.
-5. Save with **Enabled** selected for automatic runs. **Run now** sends a real
+   to the sender address. If neither recipients nor a sender address is
+   configured, saving or running the schedule fails with `email_not_ready`.
+   Use explicit authorised recipients to avoid ambiguity. The email can contain
+   resource names, findings and costs.
+5. Save with **Enabled** selected for automatic runs. **Run** sends a real
    email; it is not a preview or a test of future scheduled delivery. Use it
    only when those recipients should receive the summary.
 
@@ -527,16 +532,25 @@ create an API token just to reveal it.
   ordinary run history and errors. “Patrol has not run” can also reflect an
   unavailable Patrol service, not proof that the environment had no problems.
   Do not force a run, restart Pulse or change retention just to fill the card.
-- **Failed schedule:** read **Last run** and the saved error in Reporting. On
-  a narrow screen, use the same signed-in page at a wider viewport to see
-  that column. A missing Patrol service and missing email configuration are
-  different failures. Preserve the original error; do not repeatedly use
-  Run now or send synthetic alerts to diagnose them.
-- **Run marked OK but no email received:** that status means Pulse's sender
-  returned success, not that the message reached the recipient's inbox.
-  Check the selected recipients and the mail provider's delivery or rejection
-  record, then the mailbox's filtering. A successful alert Test does not prove
-  that this schedule ran or used the intended recipients.
+- **Retry scheduled (`retrying`) or Failed schedule (`failed`):** read
+  **Last run** and the saved error in **Settings → Support → Data & Reports**.
+  On a narrow screen, use the same signed-in page at a wider viewport to see
+  that column. Running an email schedule checks SMTP settings before sending, so
+  a missing Patrol service and missing email configuration are different
+  failures. Transient mail-server failures retry automatically up to 3 attempts
+  (after 1 minute, then 5 minutes) while the schedule is enabled. Use **Retry**
+  (`POST /api/admin/reports/schedules/{id}/run?retry=true`) only after fixing
+  the cause to replay the saved window. Preserve the original error. Do not
+  repeatedly trigger runs or send synthetic alerts to diagnose failures.
+- **Delivery unconfirmed (`unconfirmed`):** the mail connection ended before the
+  server confirmed acceptance, so the recipient may already have received the
+  summary. Check the recipient mailbox or mail-server log before using **Retry**
+  to avoid sending a duplicate email.
+- **Email accepted (`ok` / `sent`) but no email received:** that status means
+  Pulse's mail server accepted the message, not that it reached the recipient's
+  inbox. Check the selected recipients and the mail provider's delivery or
+  rejection record, then the mailbox's filtering. A successful alert Test does
+  not prove that this schedule ran or used the intended recipients.
 - **Email links missing:** links depend on the configured Pulse public URL.
   Open Patrol in your existing authenticated browser; do not make Pulse
   publicly accessible or disable TLS to make an email link work.
