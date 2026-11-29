@@ -2,6 +2,7 @@ package monitoring
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"time"
 
@@ -325,6 +326,9 @@ func (m *Monitor) recordGuestSnapshot(instance, guestType, node string, vmid int
 	}
 
 	snapshot = normalizeGuestMemorySnapshot(snapshot)
+	// The producer may reuse its notes after publication. Own this variable-
+	// length field just as the snapshot owns all of its scalar evidence.
+	snapshot.Notes = slices.Clone(snapshot.Notes)
 	snapshot.Instance = instance
 	snapshot.GuestType = guestType
 	snapshot.Node = node
@@ -343,51 +347,56 @@ func (m *Monitor) recordGuestSnapshot(instance, guestType, node string, vmid int
 	m.guestSnapshots[makeGuestSnapshotKey(instance, guestType, node, vmid)] = snapshot
 }
 
-// GetDiagnosticSnapshots returns copies of the latest node and guest memory snapshots.
+// GetDiagnosticSnapshots returns independent copies of the latest node and guest
+// memory snapshots, in stable diagnostic export order.
 func (m *Monitor) GetDiagnosticSnapshots() DiagnosticSnapshotSet {
-	result := DiagnosticSnapshotSet{
-		Nodes:  []NodeMemorySnapshot{},
-		Guests: []GuestMemorySnapshot{},
-	}
+	result := m.copyDiagnosticSnapshots()
 
+	// Sorting touches only the private result. A large diagnostic export must
+	// not keep a poll from publishing its next memory observation.
+	sort.Slice(result.Nodes, func(i, j int) bool {
+		if result.Nodes[i].Instance == result.Nodes[j].Instance {
+			return result.Nodes[i].Node < result.Nodes[j].Node
+		}
+		return result.Nodes[i].Instance < result.Nodes[j].Instance
+	})
+	sort.Slice(result.Guests, func(i, j int) bool {
+		if result.Guests[i].Instance == result.Guests[j].Instance {
+			if result.Guests[i].Node == result.Guests[j].Node {
+				if result.Guests[i].GuestType == result.Guests[j].GuestType {
+					return result.Guests[i].VMID < result.Guests[j].VMID
+				}
+				return result.Guests[i].GuestType < result.Guests[j].GuestType
+			}
+			return result.Guests[i].Node < result.Guests[j].Node
+		}
+		return result.Guests[i].Instance < result.Guests[j].Instance
+	})
+	return result
+}
+
+// copyDiagnosticSnapshots owns the read lock only while copying the maps. Notes
+// are the sole slice in a guest snapshot and cannot escape by reference.
+func (m *Monitor) copyDiagnosticSnapshots() DiagnosticSnapshotSet {
+	result := DiagnosticSnapshotSet{Nodes: []NodeMemorySnapshot{}, Guests: []GuestMemorySnapshot{}}
 	if m == nil {
 		return result
 	}
-
 	m.diagMu.RLock()
 	defer m.diagMu.RUnlock()
-
 	if len(m.nodeSnapshots) > 0 {
 		result.Nodes = make([]NodeMemorySnapshot, 0, len(m.nodeSnapshots))
 		for _, snapshot := range m.nodeSnapshots {
 			result.Nodes = append(result.Nodes, normalizeNodeMemorySnapshot(snapshot))
 		}
-		sort.Slice(result.Nodes, func(i, j int) bool {
-			if result.Nodes[i].Instance == result.Nodes[j].Instance {
-				return result.Nodes[i].Node < result.Nodes[j].Node
-			}
-			return result.Nodes[i].Instance < result.Nodes[j].Instance
-		})
 	}
-
 	if len(m.guestSnapshots) > 0 {
 		result.Guests = make([]GuestMemorySnapshot, 0, len(m.guestSnapshots))
 		for _, snapshot := range m.guestSnapshots {
-			result.Guests = append(result.Guests, normalizeGuestMemorySnapshot(snapshot))
+			snapshot = normalizeGuestMemorySnapshot(snapshot)
+			snapshot.Notes = slices.Clone(snapshot.Notes)
+			result.Guests = append(result.Guests, snapshot)
 		}
-		sort.Slice(result.Guests, func(i, j int) bool {
-			if result.Guests[i].Instance == result.Guests[j].Instance {
-				if result.Guests[i].Node == result.Guests[j].Node {
-					if result.Guests[i].GuestType == result.Guests[j].GuestType {
-						return result.Guests[i].VMID < result.Guests[j].VMID
-					}
-					return result.Guests[i].GuestType < result.Guests[j].GuestType
-				}
-				return result.Guests[i].Node < result.Guests[j].Node
-			}
-			return result.Guests[i].Instance < result.Guests[j].Instance
-		})
 	}
-
 	return result
 }
