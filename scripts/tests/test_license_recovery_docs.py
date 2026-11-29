@@ -149,6 +149,57 @@ class LicenseRecoveryDocsTest(unittest.TestCase):
         entitlement_payload = (ROOT / "pkg/licensing/entitlement_payload.go").read_text(encoding="utf-8")
         self.assertIn('`json:"blocked_capabilities,omitempty"`', entitlement_payload)
 
+    def test_private_runtime_gated_guides_align_with_capability_filter_and_switch_ui(self):
+        entitlement_payload = (ROOT / "pkg/licensing/entitlement_payload.go").read_text(encoding="utf-8")
+        features_go = (ROOT / "pkg/licensing/features.go").read_text(encoding="utf-8")
+        private_block = entitlement_payload.split(
+            "privateRuntimeCapabilities := map[string]struct{}{", 1
+        )[1].split("\n\t}", 1)[0]
+        const_names = re.findall(r"(Feature[A-Za-z0-9_]+):", private_block)
+        self.assertGreaterEqual(len(const_names), 6)
+        private_keys = []
+        for const_name in const_names:
+            match = re.search(rf"{const_name}\s*=\s*\"([^\"]+)\"", features_go)
+            self.assertIsNotNone(match, f"missing feature constant value for {const_name}")
+            private_keys.append(match.group(1))
+
+        auto_update = " ".join((ROOT / "docs/AUTO_UPDATE.md").read_text(encoding="utf-8").split())
+        for key in private_keys:
+            with self.subTest(auto_update_private_key=key):
+                self.assertIn(f"`{key}`", auto_update)
+        self.assertIn("`paid_runtime_required`", auto_update)
+        self.assertIn("`GET /api/license/runtime-capabilities`", auto_update)
+
+        guides = (
+            ("CENTRALIZED_MANAGEMENT", True),
+            ("AI_AUTONOMY", True),
+            ("AUDIT_LOGGING", True),
+            ("WEBHOOKS", True),
+            ("AUTO_UPDATE", False),
+            ("FAQ", False),
+        )
+        for name, requires_paid_runtime_marker in guides:
+            with self.subTest(guide=name):
+                source_path = ROOT / "docs" / f"{name}.md"
+                mirror_path = ROOT / "frontend-modern/public/docs" / f"{name}.md"
+                self.assertEqual(source_path.read_bytes(), mirror_path.read_bytes())
+                text = " ".join(source_path.read_text(encoding="utf-8").split())
+                for marker in (
+                    "**Settings → System → Plans & Billing**",
+                    "`/settings/pulse-intelligence/billing/plan`",
+                    "**Switch this install to Pulse Pro**",
+                    "**Switch this container to Pulse Pro**",
+                ):
+                    self.assertIn(marker, text)
+                if name != "AUTO_UPDATE":
+                    self.assertIn(
+                        "AUTO_UPDATE.md#switching-from-community-to-the-pulse-pro-runtime",
+                        text,
+                    )
+                if requires_paid_runtime_marker:
+                    self.assertIn("`paid_runtime_required`", text)
+                    self.assertIn("**Download Pulse Pro**", text)
+
 
 class PricingTieringDocsTest(unittest.TestCase):
     def setUp(self) -> None:

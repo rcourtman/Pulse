@@ -98,6 +98,8 @@ licence and policy enforcement still apply.
 
 Without the `ai_autofix` capability, the effective Patrol mode is clamped to `monitor` at runtime, regardless of the saved configuration. If you previously had a Pro license and downgraded, your saved setting is preserved but enforcement reverts to `monitor`.
 
+Activating a Pro licence on the public Community build still leaves `ai_autofix` blocked (`paid_runtime_required`) and effective Patrol mode clamped to `monitor` until the installation runs the private Pulse Pro runtime. Open **Settings → System → Plans & Billing** (`/settings/pulse-intelligence/billing/plan`, **Plan** tab) to switch in place on eligible systemd or Proxmox VE LXC installs (**Switch this install to Pulse Pro**) or get digest-pinned image commands on Docker (**Switch this container to Pulse Pro**), or follow **Download Pulse Pro** at `https://pulserelay.pro/download.html`. Do not buy another licence or reset data to clear the runtime gate. See [Switching from Community to the Pulse Pro Runtime](AUTO_UPDATE.md#switching-from-community-to-the-pulse-pro-runtime).
+
 ---
 
 ## Pulse Mobile chat control level
