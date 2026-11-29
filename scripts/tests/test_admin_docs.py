@@ -608,6 +608,64 @@ class AdminDocsTest(unittest.TestCase):
         ):
             self.assertIn(marker, routes)
 
+    def test_api_doc_security_status_rbac_and_org_contracts_match_source(self):
+        api_doc = " ".join((DOCS / "API.md").read_text(encoding="utf-8").split())
+        for phrase in (
+            "three tiered `detailLevel` views",
+            "`public` (unauthenticated)",
+            "`Authorization: Bearer` and query-string tokens are intentionally ignored here",
+            "`authenticated` (signed-in non-admin",
+            "`privileged` (admin with `settings:read`)",
+            "`GET /api/security/tokens/<id>` (admin, `settings:read`)",
+            "`POST /api/security/apply-restart`",
+            "requires a valid bootstrap token in `X-Setup-Token`",
+            "full-access (`*`) scope not bound to a non-default organization",
+            "`GET /api/admin/rbac/integrity`",
+            "`POST /api/admin/rbac/reset-admin`",
+            "OIDC and SAML group-to-role mapping",
+            "`POST /api/orgs/default/members`",
+            "assigns only the `viewer` organization role",
+            "`DELETE /api/orgs/default/members/{userId}`",
+            "`GET /api/orgs/{id}/invitations`",
+            "`DELETE /api/orgs/{id}/invitations/{userId}`",
+            "`GET /api/org-invitations`",
+            "`POST /api/org-invitations/{id}/accept`",
+            "`DELETE /api/org-invitations/{id}`",
+            "`POST /api/orgs/{id}/shares/incoming/{shareId}/accept`",
+            "`DELETE /api/orgs/{id}/shares/incoming/{shareId}`",
+        ):
+            with self.subTest(doc="API.md", phrase=phrase):
+                self.assertIn(phrase, api_doc)
+        self.assertNotIn("Default org members cannot be managed.", api_doc)
+        self.assertEqual(
+            (DOCS / "API.md").read_bytes(),
+            (ROOT / "frontend-modern/public/docs/API.md").read_bytes(),
+        )
+
+        auth_routes = (ROOT / "internal/api/router_routes_auth_security.go").read_text(encoding="utf-8")
+        for marker in (
+            'securityStatusDetailPublic        = "public"',
+            'securityStatusDetailAuthenticated = "authenticated"',
+            'securityStatusDetailPrivileged    = "privileged"',
+            "Bearer and query-string tokens are intentionally not accepted here",
+            "r.handleGetAPIToken(w, req)",
+            "func (r *Router) authorizeSecurityRestart(",
+            "bootstrapTokenHeader",
+        ):
+            self.assertIn(marker, auth_routes)
+
+        licensing_routes = (ROOT / "internal/api/router_routes_licensing.go").read_text(encoding="utf-8")
+        for marker in (
+            'r.mux.HandleFunc("GET /api/admin/rbac/integrity"',
+            'r.mux.HandleFunc("POST /api/admin/rbac/reset-admin"',
+            "RequireScope(config.ScopeWildcard, rbacHandlers.HandleRoles)",
+            "RequireScope(config.ScopeWildcard, rbacHandlers.HandleGetUsers)",
+            "RequireScope(config.ScopeWildcard, rbacHandlers.HandleUserRoleActions)",
+            "RequireScope(config.ScopeWildcard, rbacAdminEndpoints.HandleIntegrityCheck)",
+            "RequireScope(config.ScopeWildcard, rbacAdminEndpoints.HandleAdminReset)",
+        ):
+            self.assertIn(marker, licensing_routes)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1412,7 +1412,10 @@ for the read-only comparison procedure.
 
 ### Security Status
 `GET /api/security/status`
-Returns authentication status, proxy auth state, and security posture flags.
+Returns authentication status and posture in three tiered `detailLevel` views:
+- `public` (unauthenticated): returns only login-discovery fields (`hasAuthentication`, `requiresAuth`, `ssoEnabled`, `hideLocalLogin`, `ssoProviders`, and `presentationPolicy`). `Authorization: Bearer` and query-string tokens are intentionally ignored here. Only a browser session cookie, proxy authentication, or `X-API-Token` elevates detail.
+- `authenticated` (signed-in non-admin or token without admin and `settings:read`): adds `currentUsername`, proxy and SSO session fields, `tokenScopes`, `sessionCapabilities`, and `settingsCapabilities`, while omitting deployment and security posture flags.
+- `privileged` (admin with `settings:read`): adds security posture flags (`apiTokenConfigured`, `apiTokenHint`, `exportProtected`, `unprotectedExportAllowed`, `configuredButPendingRestart`, `hasAuditLogging`, `credentialsEncrypted`, `hasHTTPS`, `clientIP`, `isPrivateNetwork`, `isTrustedNetwork`, `publicAccess`, `authUsername`, `authLastModified`, and `agentUrl`).
 
 ### Change Password
 `POST /api/security/change-password`
@@ -1442,7 +1445,11 @@ change its expiry, and rotation keeps the original [expiry](#checking-a-saved-to
 a new lifetime.
 
 ### List API Tokens
-`GET /api/security/tokens`
+`GET /api/security/tokens` (admin, `settings:read`)
+
+### Get API Token
+`GET /api/security/tokens/<id>` (admin, `settings:read`)
+Returns metadata for a single configured API token without its raw secret, or `404` when the token does not exist or falls outside the caller's organization bindings.
 
 ### Create API Token
 `POST /api/security/tokens` — Missing/`null` `scopes` requests full access (`*`). `[]` returns `400`. [Optional expiry](#token-lifetime).
@@ -1639,7 +1646,7 @@ first run.
 
 ### Apply Security Restart (Systemd Only)
 `POST /api/security/apply-restart`
-Applies auth changes by restarting the service (systemd deployments only).
+Applies auth changes by restarting the service on systemd deployments (non-systemd deployments return HTTP 200 with `"success": false` instead of restarting). When authentication is configured, requires admin access and `settings:write` (non-admin proxy-auth callers get `403`). Before authentication is configured, requires a valid bootstrap token in `X-Setup-Token` (rate-limited with `429` and `Retry-After`, returning `503` if no bootstrap token is available and `401` if invalid).
 
 ---
 
@@ -1930,7 +1937,7 @@ Returns active `capabilities`, quantitative `limits`, `hosted_mode`, `runtime` b
 
 ## 👥 RBAC / Role Management (Pro)
 
-Role-based access control endpoints for managing roles and user assignments. Requires admin access and the `rbac` license feature.
+Role-based access control endpoints for managing roles and user assignments. Requires instance-level administrator access, the `rbac` license feature (`402` when unlicensed), and for API-token callers full-access (`*`) scope not bound to a non-default organization. Narrower tokens (including `settings:write`) and organization-bound tokens get `403` because role changes can grant instance administrator access.
 
 ### List Roles
 `GET /api/admin/roles`
@@ -1972,7 +1979,11 @@ Returns all users with their role assignments and, when available, mutable SSO p
 
 Deletes the Pulse RBAC identity and all assignments and revokes its active sessions. Administrators cannot remove their own current identity. This does not disable the upstream IdP account; a later authorized SSO login recreates the Pulse user record.
 
-> **Note**: OIDC group-to-role mapping can automatically assign roles on login. See [OIDC.md](OIDC.md) for configuration.
+### RBAC Integrity and Break-Glass Admin Reset
+- `GET /api/admin/rbac/integrity` (optional `org_id` matching the request organization context, supplied at most once): returns RBAC data integrity status (`400 invalid_query` on malformed or repeated `org_id`, `400 invalid_org_id` on an invalid ID, `403 access_denied` on an organization mismatch, `501 rbac_unavailable` if RBAC management is unavailable).
+- `POST /api/admin/rbac/reset-admin` (JSON body up to 4 KiB with `username`, single-use `recovery_token` from `/api/security/recovery`, and optional `org_id` matching the request organization context): performs break-glass administrator role recovery without reusing a consumed recovery token.
+
+> **Note**: OIDC and SAML group-to-role mapping can automatically assign roles on login. See [OIDC.md](OIDC.md) for configuration.
 
 ---
 
@@ -2017,11 +2028,18 @@ Returns all members with their roles. User must be a member of the org.
 ```json
 { "userId": "jane", "role": "editor" }
 ```
-Roles: `owner`, `admin`, `editor`, `viewer`. Admin or owner role required. A new user receives a pending invitation (`202`) and must accept it in Pulse before gaining membership. Posting an existing member's `userId` updates their role. There is no member PATCH endpoint. Setting role to `owner` transfers ownership only to an existing member, by the current owner after fresh sign-in. Unless either is an instance administrator, a new owner who already owns 20 organizations is refused with `409` `organization_limit_reached`. Default org members cannot be managed.
+Roles: `owner`, `admin`, `editor`, `viewer`. Admin or owner role required. A new user receives a pending invitation (`202`) and must accept it in Pulse before gaining membership. Posting an existing member's `userId` updates their role. There is no member PATCH endpoint. Setting role to `owner` transfers ownership only to an existing member, by the current owner after fresh sign-in. Unless either is an instance administrator, a new owner who already owns 20 organizations is refused with `409` `organization_limit_reached`. For the `default` organization, instance administrators grant explicit access with `POST /api/orgs/default/members`, which takes effect immediately with HTTP `200` and assigns only the `viewer` organization role (requesting any other role returns HTTP `400` `invalid_role`). Revoke `default` organization access with `DELETE /api/orgs/default/members/{userId}`.
 
 ### Remove Member
 `DELETE /api/orgs/{id}/members/{userId}` (requires `settings:write`, session auth only)
-Admin or owner role required. The organization owner cannot be removed.
+Admin or owner role required (or instance administrator for `default`). The organization owner cannot be removed.
+
+### Organization Invitations
+- `GET /api/orgs/{id}/invitations` (requires `settings:read`, session auth only): lists pending invitations for an organization.
+- `DELETE /api/orgs/{id}/invitations/{userId}` (requires `settings:write`, session auth only): revokes a pending organization invitation.
+- `GET /api/org-invitations` (requires `settings:read`, session auth only): lists the signed-in user's pending invitations.
+- `POST /api/org-invitations/{id}/accept` (requires `settings:write`, session auth only): accepts a pending invitation.
+- `DELETE /api/org-invitations/{id}` (requires `settings:write`, session auth only): declines a pending invitation.
 
 ### List Outgoing Shares
 `GET /api/orgs/{id}/shares` (requires `settings:read`)
@@ -2030,6 +2048,10 @@ Returns resources shared outbound from this organization to others.
 ### List Incoming Shares
 `GET /api/orgs/{id}/shares/incoming` (requires `settings:read`)
 Returns resources shared inbound to this organization from other organizations.
+
+### Accept or Decline an Incoming Share
+- `POST /api/orgs/{id}/shares/incoming/{shareId}/accept` (requires `settings:write`, session auth only): accepts a pending incoming resource share.
+- `DELETE /api/orgs/{id}/shares/incoming/{shareId}` (requires `settings:write`, session auth only): declines a pending incoming resource share.
 
 ### Create Share
 `POST /api/orgs/{id}/shares` (requires `settings:write`, session auth only)

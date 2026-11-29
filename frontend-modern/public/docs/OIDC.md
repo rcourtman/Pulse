@@ -148,10 +148,17 @@ login, and it is not an access-revocation mechanism.
 - Request `offline_access` only when you need token refresh and your IdP
   supports it. The IdP must actually issue a refresh token; the scope alone is
   not enough. SSO can work without a refresh token.
-- Pulse creates the browser cookies with a **24-hour lifetime**. Valid requests
-  extend the server-side session's sliding expiry; this does not extend the
-  browser cookie's expiry. A successful token refresh also extends the
-  server-side session, not the browser cookie.
+- Pulse creates the browser session cookie (`__Host-pulse_session` over HTTPS,
+  `pulse_session` over HTTP) with a **24-hour lifetime**. Valid requests extend
+  the server-side session's sliding expiry, and this does not extend the browser
+  cookie's expiry. A successful token refresh also extends the server-side
+  session, not the browser cookie. The companion `pulse_csrf` cookie is capped
+  at **3 hours 55 minutes** (matching the 4-hour server-side CSRF token TTL, up
+  to 8 active tokens per session) so idle tabs drop stale cookies before server
+  expiry. On `GET /api/*` requests for live sessions, Pulse automatically
+  refreshes missing, empty, invalid, or expired `pulse_csrf` cookies and
+  proactively rotates valid cookies with less than 30 minutes remaining
+  (coalesced over 30 seconds).
 - While a valid session is being used, Pulse can start a background refresh near
   the access token's expiry. This is request-driven, not continuous polling of
   the IdP, and the triggering request can finish before refresh completes.
@@ -273,7 +280,7 @@ Optional signed authentication requests (`signRequests`) require both an SP cert
 - **SP-initiated login binding:** Each SP-initiated `AuthnRequest` is valid for **10 minutes** (up to 1,024 outstanding entries per provider) and is bound to a browser-only HttpOnly login cookie (`__Host-pulse_saml_login` over HTTPS, `pulse_saml_login` over HTTP). Pulse accepts each signed IdP response at most once, only from the browser that started the login, and returns to the local path recorded when login began.
 - **SameSite repost on ACS:** Browsers withhold `SameSite=Lax` cookies on cross-site `POST` requests from the IdP to `/api/saml/{id}/acs`. When a SAML response arrives without the login cookie on an SP-initiated provider, Pulse returns a one-time same-origin repost form so the browser re-submits the assertion with its cookie. If cookies are blocked or no login started in that browser, ACS refuses the login with `saml_validation_failed`.
 - **Keep IdP-initiated SSO off by default:** **Allow IdP-initiated SSO** (`allowIdpInitiated`) is disabled by default because unsolicited assertions answer no `AuthnRequest` and bypass `InResponseTo` and browser binding. Enable it only when an IdP workflow specifically requires it.
-- **Sessions and access boundaries:** SAML creates the same 24-hour browser session cookie as OIDC, binds each user's stable principal to the assertion's verified `Issuer` / IdP Entity ID and `NameID` (an assertion without `NameID` fails with `missing_subject`), enforces all non-empty **Allowed Groups**, **Allowed Domains**, and **Allowed Emails** rules, writes `saml_role_assignment` audit events only when at least one role is mapped, and rejects in-flight callbacks with `invalid_state` if the provider is edited or disabled before completion.
+- **Sessions and access boundaries:** SAML creates the same 24-hour browser session cookie and 3-hour 55-minute `pulse_csrf` cookie lifecycle as OIDC, binds each user's stable principal to the assertion's verified `Issuer` / IdP Entity ID and `NameID` (an assertion without `NameID` fails with `missing_subject`), enforces all non-empty **Allowed Groups**, **Allowed Domains**, and **Allowed Emails** rules, writes `saml_role_assignment` audit events only when at least one role is mapped, and rejects in-flight callbacks with `invalid_state` if the provider is edited or disabled before completion.
 - **Single Logout (SLO):** SP-initiated logout (`POST /api/saml/{id}/logout`) requires an active browser session, clears the local Pulse session first, and redirects to the IdP's SLO endpoint when present in metadata (or to `/?logout=success` otherwise). `/api/saml/{id}/slo` validates only a signed `LogoutResponse` answering an outstanding SP-initiated `LogoutRequest` from that session. **IdP-initiated Single Logout** (`SAMLRequest` sent to `/slo`) is not supported and returns HTTP 400 (`IdP-initiated logout not supported`) without clearing sessions.
 
 ## 🔧 Troubleshooting
