@@ -161,7 +161,7 @@ def workflow_fixture_environment(root: Path, calls: Path, failing: str = "") -> 
                 FIXTURE_SUITE_DIR=str(root / "scripts/tests"), FIXTURE_FAIL_SUITE=failing)
 
 
-class PublicDocsWorkflowTest(unittest.TestCase):
+class PublicDocsAdmissionTest(unittest.TestCase):
     def setUp(self):
         self.source = WORKFLOW.read_text(encoding="utf-8")
 
@@ -230,7 +230,8 @@ class PublicDocsWorkflowTest(unittest.TestCase):
             ("Validate public documentation", "python3 scripts/check_public_docs.py"),
             ("Check getting-started safety and current plans", "python3 scripts/readme_entrypoints_test.py"),
             ("Check shipped docs mirror sync", "python3 scripts/check_docs_mirror.py"),
-            ("Check documentation safety workflow contract", "python3 scripts/tests/test_public_docs_workflow.py"),
+            ("Check documentation safety workflow contract",
+             "python3 scripts/tests/test_public_docs_workflow.py PublicDocsAdmissionTest"),
         ):
             with self.subTest(step=name):
                 step = step_body(validation, name)
@@ -249,6 +250,12 @@ class PublicDocsWorkflowTest(unittest.TestCase):
         self.assertIn("    timeout-minutes: 10\n", check)
         self.assertIn("          persist-credentials: false\n", check)
         self.assertIn("permissions:\n  contents: read\n", self.source)
+
+# Keep process-launching fixture controls out of the pre-recipe admission step.
+# Normal unittest discovery (including the docs shard) still runs both classes.
+class PublicDocsWorkflowTest(unittest.TestCase):
+    def setUp(self):
+        self.source = WORKFLOW.read_text(encoding="utf-8")
 
     def test_zero_dependency_frontend_doc_guards_run_before_shards_and_reject_regressions(self):
         validation = job_body(self.source, DOCS_JOB)
