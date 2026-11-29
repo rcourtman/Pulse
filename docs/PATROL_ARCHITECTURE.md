@@ -187,6 +187,40 @@ Investigation turns use caller-owned stall and deadline budgets in
   with `"Patrol stopped waiting for this investigation after it ran past its time limit."`
   so finding and session telemetry agree.
 
+## Access and prompt-context boundaries
+
+Patrol enforces separate access boundaries for host-command outputs, prompt
+inputs, suppression rules, and autonomy controls in
+`internal/api/router_routes_ai_relay.go` and `internal/api/action_authority.go`:
+
+- **Host-command tool output withholding:** `GET /api/ai/patrol/stream`,
+  `GET /api/ai/patrol/runs`, `GET /api/ai/patrol/runs/{id}`, and
+  `GET /api/ai/findings/{id}/investigation/messages` require `ai:execute` and
+  withhold Patrol's host-command tool outputs unless the caller also holds
+  `execute` action authority.
+- **Prompt-context inputs:** Saving, updating, or deleting Patrol objectives
+  (`/api/ai/patrol/objectives`), modifying guest knowledge notes
+  (`/api/ai/knowledge/save`, `/delete`, `/import`, `/clear`), setting finding
+  notes (`/api/ai/patrol/findings/note`), and supplying non-empty free-text
+  notes on `/api/ai/patrol/dismiss` or `/api/ai/patrol/resolve` enter Patrol's
+  prompt context. Browser and proxy sessions require `execute` action authority
+  (and API tokens require `ai:execute`), or Pulse refuses the write with HTTP
+  `403` (`action_capability_denied`).
+- **Standing suppressions and finding resets:** `POST /api/ai/patrol/suppress`,
+  `POST /api/ai/patrol/suppressions`, `DELETE /api/ai/patrol/suppressions/{id}`
+  for standing (non-`finding_`) rules, and `DELETE /api/ai/patrol/findings`
+  require an organisation administrator with `ai:execute`. Reopening a dismissed
+  finding (`finding_` prefix) remains available to signed-in callers with
+  `ai:execute`.
+- **Manual runs, reinvestigations, and autonomy settings:** Forcing a Patrol
+  run (`POST /api/ai/patrol/run`) requires an instance administrator with
+  `ai:execute`, and `POST /api/ai/findings/{id}/reinvestigate` requires both
+  `plan` and `execute` action capabilities with `ai:execute` (plus Pulse Pro).
+  `GET` and `PUT /api/ai/patrol/autonomy` and the Autopilot acknowledgement
+  endpoints (`/api/ai/patrol/autonomy/acknowledgements*`) require an instance
+  administrator with `settings:write`, with acknowledgements restricted to human
+  browser sessions.
+
 ## Why it is built this way
 
 Model judgement is good at explaining and correlating across mixed

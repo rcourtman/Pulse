@@ -1,0 +1,162 @@
+#!/usr/bin/env python3
+"""Verify Operational Trust, AI Autonomy, Unified Resources, and Patrol Help auth contracts.
+
+Anchors shipped Help documentation to router_routes_monitoring.go,
+router_routes_ai_relay.go, router.go, action_authority.go, attention_actions.go,
+attention_mutations.go, resources_operator_state.go, agent_command_redaction.go,
+actions.go, and ai_handlers.go.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+import unittest
+
+
+ROOT = Path(__file__).resolve().parents[2]
+TRUST_DOC = ROOT / "docs/OPERATIONAL_TRUST.md"
+TRUST_SHIPPED = ROOT / "frontend-modern/public/docs/OPERATIONAL_TRUST.md"
+AUTONOMY_DOC = ROOT / "docs/AI_AUTONOMY.md"
+AUTONOMY_SHIPPED = ROOT / "frontend-modern/public/docs/AI_AUTONOMY.md"
+UNIFIED_DOC = ROOT / "docs/UNIFIED_RESOURCES.md"
+UNIFIED_SHIPPED = ROOT / "frontend-modern/public/docs/UNIFIED_RESOURCES.md"
+PATROL_DOC = ROOT / "docs/PATROL_ARCHITECTURE.md"
+PATROL_SHIPPED = ROOT / "frontend-modern/public/docs/PATROL_ARCHITECTURE.md"
+
+
+def normalized(path: Path) -> str:
+    return " ".join(path.read_text(encoding="utf-8").split())
+
+
+class ActionsPatrolAndResourcesAuthDocsTest(unittest.TestCase):
+    def test_shipped_mirrors_match_source_docs(self):
+        for doc, shipped in (
+            (TRUST_DOC, TRUST_SHIPPED),
+            (AUTONOMY_DOC, AUTONOMY_SHIPPED),
+            (UNIFIED_DOC, UNIFIED_SHIPPED),
+            (PATROL_DOC, PATROL_SHIPPED),
+        ):
+            self.assertEqual(doc.read_bytes(), shipped.read_bytes(), f"mirror drift for {doc.name}")
+
+    def test_operational_trust_actions_and_attention_auth_match_router(self):
+        doc = normalized(TRUST_DOC)
+        monitoring_router = (ROOT / "internal/api/router_routes_monitoring.go").read_text(encoding="utf-8")
+        action_auth = (ROOT / "internal/api/action_authority.go").read_text(encoding="utf-8")
+        attention_actions = (ROOT / "internal/api/attention_actions.go").read_text(encoding="utf-8")
+        attention_mutations = (ROOT / "internal/api/attention_mutations.go").read_text(encoding="utf-8")
+        actions_go = (ROOT / "internal/api/actions.go").read_text(encoding="utf-8")
+
+        self.assertIn("maxAttentionMutationBodyBytes = 4096", " ".join(attention_mutations.split()))
+        self.assertIn('"attention_action_mock_mode"', attention_actions)
+        self.assertIn("[]string{auth.ActionPlan, auth.ActionApprove, auth.ActionExecute}", attention_actions)
+        self.assertIn('HandleFunc("POST /api/actions/plan"', monitoring_router)
+        self.assertIn('HandleFunc("GET /api/actions/pending"', monitoring_router)
+        self.assertIn('HandleFunc("POST /api/actions/{id}/decision"', monitoring_router)
+        self.assertIn('HandleFunc("POST /api/actions/{id}/execute"', monitoring_router)
+        self.assertIn('HandleFunc("POST /api/actions/{id}/force-fail", RequireAdmin(r.config, RequireScope(config.ScopeSettingsWrite,', monitoring_router)
+        self.assertIn("tokenActionsWithheld", action_auth)
+        self.assertIn("ErrApprovalActorNotHuman", action_auth)
+        self.assertIn("withLiveActionCredential", action_auth)
+        self.assertIn("func (h *ResourceHandlers) HandleForceFailAction(", actions_go)
+
+        for token in (
+            "Read routes require `monitoring:read` (or legacy `ai:execute`)",
+            "Lifecycle mutations require `monitoring:write` (or legacy `ai:execute`)",
+            "Suppression body (maximum 4 KiB)",
+            "requires all three action capabilities (`plan`, `approve`, and `execute`)",
+            "`attention_action_mock_mode`",
+            "`POST /api/actions/plan`, `POST /api/actions/{id}/refresh`",
+            "`GET /api/actions`, `GET /api/actions/pending`, `GET /api/actions/{id}`, `POST /api/actions/{id}/decision`",
+            "`POST /api/actions/{id}/execute`",
+            "`POST /api/actions/{id}/force-fail`",
+            "Instance administrator plus `execute` on `actions`",
+            "human-bound API token",
+            "`action_capability_denied`",
+            "only terminalizes the audit record",
+            "excluded from external agent capabilities and Relay mobile routes",
+        ):
+            with self.subTest(token=token):
+                self.assertIn(token, doc)
+
+    def test_ai_autonomy_and_patrol_architecture_auth_boundaries_match_router(self):
+        autonomy_doc = normalized(AUTONOMY_DOC)
+        patrol_doc = normalized(PATROL_DOC)
+        ai_router = (ROOT / "internal/api/router_routes_ai_relay.go").read_text(encoding="utf-8")
+        router_go = (ROOT / "internal/api/router.go").read_text(encoding="utf-8")
+        ai_handlers = (ROOT / "internal/api/ai_handlers.go").read_text(encoding="utf-8")
+        op_state = (ROOT / "internal/api/resources_operator_state.go").read_text(encoding="utf-8")
+
+        self.assertIn('HandleFunc("/api/ai/cost/export", RequireAdmin(r.config, RequireScope(config.ScopeSettingsRead,', ai_router)
+        self.assertIn('HandleFunc("/api/ai/cost/reset", RequireAdmin(r.config, RequireScope(config.ScopeSettingsWrite,', ai_router)
+        self.assertIn('HandleFunc("/api/ai/patrol/run", RequireAdmin(r.config, RequireScope(config.ScopeAIExecute,', ai_router)
+        self.assertIn('HandleFunc("/api/ai/patrol/preflight", RequirePermission(r.config, r.authorizer, auth.ActionWrite, auth.ResourceSettings, RequireScope(config.ScopeSettingsWrite,', ai_router)
+        self.assertIn('HandleFunc("/api/ai/patrol/readiness", RequirePermission(r.config, r.authorizer, auth.ActionWrite, auth.ResourceSettings, RequireScope(config.ScopeSettingsWrite,', ai_router)
+        self.assertIn('HandleFunc("/api/ai/patrol/suppress", RequireOrgAdmin(r.config, RequireScope(config.ScopeAIExecute,', ai_router)
+        self.assertIn('HandleFunc("/api/ai/patrol/findings/note", RequireAuth(r.config, RequireScope(config.ScopeAIExecute,', ai_router)
+        self.assertIn("RequireOrgAdmin(r.config, r.aiSettingsHandler.HandleClearAllFindings)", router_go)
+        self.assertIn("requireActionCapability(r.config, r.authorizer, auth.ActionPlan,", router_go)
+        self.assertIn("patrolToolOutputAllowed", ai_handlers)
+        self.assertIn("Writing a finding resolution note requires permission to execute actions", ai_handlers)
+        self.assertIn("Writing a dismissal note requires permission to execute actions", ai_handlers)
+        self.assertIn("operatorStateRemediationDenied", op_state)
+
+        for token in (
+            "PUT` or `DELETE /api/resources/{id}/operator-state` requires `monitoring:write` for API tokens",
+            "explicit `approve` action grant",
+            "`GET /api/ai/cost/export` requires an instance administrator with `settings:read`",
+            "`POST /api/ai/cost/reset` requires an instance administrator with `settings:write`",
+            "Host-command tool output (`include=tool_calls` and stream tool output) is withheld unless the caller also holds `execute` action authority",
+            "`DELETE /api/ai/patrol/findings` and standing suppression rules",
+            "`POST /api/ai/patrol/run` requires an instance administrator with `ai:execute`",
+            "`POST /api/ai/patrol/preflight` and `POST /api/ai/patrol/readiness` require settings write permission with `settings:write`",
+            "Prompt-context notes and objectives",
+            "`action_capability_denied`",
+        ):
+            with self.subTest(doc="AI_AUTONOMY.md", token=token):
+                self.assertIn(token, autonomy_doc)
+
+        for token in (
+            "## Access and prompt-context boundaries",
+            "`GET /api/ai/findings/{id}/investigation/messages`",
+            "withhold Patrol's host-command tool outputs unless the caller also holds `execute` action authority",
+            "`/api/ai/patrol/objectives`",
+            "`/api/ai/patrol/findings/note`",
+            "`/api/ai/patrol/dismiss` or `/api/ai/patrol/resolve`",
+            "non-`finding_`",
+            "`DELETE /api/ai/patrol/findings`",
+            "`POST /api/ai/findings/{id}/reinvestigate` requires both `plan` and `execute` action capabilities",
+            "`/api/ai/patrol/autonomy/acknowledgements*`",
+        ):
+            with self.subTest(doc="PATROL_ARCHITECTURE.md", token=token):
+                self.assertIn(token, patrol_doc)
+
+    def test_unified_resources_operator_state_and_agent_redaction_match_router(self):
+        doc = normalized(UNIFIED_DOC)
+        monitoring_router = (ROOT / "internal/api/router_routes_monitoring.go").read_text(encoding="utf-8")
+        redaction_go = (ROOT / "internal/api/agent_command_redaction.go").read_text(encoding="utf-8")
+
+        self.assertIn("SetOperatorStateRemediationAuthority(", monitoring_router)
+        self.assertIn('HandleFunc("/api/agent/capabilities", HandleAgentCapabilitiesManifest)', monitoring_router)
+        self.assertIn('HandleFunc("/api/infra-updates/check", RequireAuth(r.config, RequireScope(config.ScopeMonitoringWrite,', monitoring_router)
+        self.assertIn("withAgentCommandDisclosure(", monitoring_router)
+        self.assertIn("CommandRedacted = true", redaction_go)
+        self.assertIn("requestCanReadAgentCommandPayloads", redaction_go)
+
+        for token in (
+            "### Authorization and Redaction Boundaries",
+            "delayed responses recheck live session or token validity before returning data",
+            "Resource identity writes (`POST` link, unlink, and report-merge)",
+            "`PUT`/`DELETE /api/resources/{id}/operator-state`",
+            "explicit `approve` action grant",
+            "`GET /api/agent/capabilities` is an unauthenticated discovery manifest",
+            "`/api/agent/resource-context/{id}`, `/api/agent/recent-changes`, and `/api/agent/events`",
+            "`commandRedacted: true`",
+            "`POST /api/infra-updates/check`",
+            "both `monitoring:write` and `execute` action authority",
+        ):
+            with self.subTest(token=token):
+                self.assertIn(token, doc)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -141,6 +141,13 @@ Returns all unified resources. Supports query parameters:
 
 `GET /api/resources` prunes heavy platform-specific fields (such as PMG domain statistics) to keep list responses compact. Fetch the full payload for one resource with `GET /api/resources/{id}` (URL-encoding the canonical resource ID). Real-time updates are also pushed to the frontend over the unified state WebSocket connection.
 
+### Authorization and Redaction Boundaries
+
+- **Resource reads and identity mutations:** Reading `/api/resources`, `/api/resources/{id}`, facets, timelines, stats, storage summaries, storage incidents, and maintenance verifications requires `monitoring:read`, and delayed responses recheck live session or token validity before returning data. Resource identity writes (`POST` link, unlink, and report-merge) and maintenance-verification reruns or reviews require `monitoring:write`.
+- **Operator overrides (`PUT`/`DELETE /api/resources/{id}/operator-state`):** API tokens require `monitoring:write`. Browser and proxy sessions also require administrator privileges or an explicit `approve` action grant to change the **Never auto-remediate** lock, **Lifecycle** state (`Retired`), or automatic remediation policy (refused with HTTP `403` otherwise), while non-remediation fields such as notes or maintenance windows remain editable when saved remediation fields are unchanged.
+- **Agent context and event streams (`/api/agent/*`):** `GET /api/agent/capabilities` is an unauthenticated discovery manifest. `/api/agent/resource-context/{id}`, `/api/agent/resource-capabilities/{id}`, `/api/agent/fleet-context`, `/api/agent/recent-changes`, `/api/agent/metric-history`, `/api/agent/patrol-control-status`, and the `/api/agent/events` SSE stream require `monitoring:read`. On `/api/agent/resource-context/{id}`, `/api/agent/recent-changes`, and `/api/agent/events`, callers without `ai:execute` (for API tokens) or `approve` action authority (for browser and proxy sessions) receive command-redacted projections (`commandRedacted: true`) with command text, raw `ActionResultV2` output, verification commands and notes, and free-form action error suffixes stripped.
+- **On-host infrastructure update checks:** `POST /api/infra-updates/check` queues a Docker update scan on the target host (which can invoke a configured registry credential helper) and therefore requires both `monitoring:write` and `execute` action authority.
+
 ## Frontend Architecture
 
 The frontend uses SolidJS reactive selectors to derive views from the unified store:
