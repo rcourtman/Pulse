@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen, within } from '@solidjs/testing-library';
-import { NetworkInfoCell } from '../GuestRowCells';
+import { InfoTooltipCell, NetworkInfoCell, OSInfoCell } from '../GuestRowCells';
 import { getWorkloadsGuestNetworkEmptyState } from '@/utils/workloadGuestPresentation';
 
 vi.mock('@/hooks/useTooltip', () => ({
@@ -49,5 +49,22 @@ describe('guest network tooltip palette', () => {
     expect(screen.getByText('No agent data')).toHaveClass('text-muted');
     for (const ip of ['192.0.2.80', '10.88.0.1'])
       expect(screen.getByText(ip)).toHaveClass('text-base-content');
+  });
+
+  it('keeps OSInfoCell and InfoTooltipCell tooltips on the semantic palette', () => {
+    render(() => (
+      <>
+        <OSInfoCell osName="Ubuntu" osVersion="24.04.1 LTS" agentVersion="10.1.0" />
+        <InfoTooltipCell
+          value="nginx:latest"
+          tooltip="docker.io/library/nginx:latest"
+          type="app-container"
+        />
+      </>
+    ));
+    expect(screen.getByText('Operating System')).toHaveClass('text-base-content');
+    expect(screen.getByText('Version: 24.04.1 LTS')).toHaveClass('text-muted');
+    expect(screen.getByText('Agent: 10.1.0')).toHaveClass('text-muted');
+    expect(screen.getByText('Image')).toHaveClass('text-base-content');
   });
 });

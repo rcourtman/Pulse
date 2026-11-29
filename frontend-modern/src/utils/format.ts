@@ -551,10 +551,10 @@ export function estimateTextWidth(text: string, options: EstimateTextWidthOption
  */
 /** CSS class for anomaly severity badge text color. */
 export const ANOMALY_SEVERITY_CLASS: Record<string, string> = {
-  critical: 'text-red-400',
-  high: 'text-orange-400',
-  medium: 'text-yellow-400',
-  low: 'text-blue-400',
+  critical: 'text-red-700 dark:text-red-400',
+  high: 'text-orange-700 dark:text-orange-400',
+  medium: 'text-amber-700 dark:text-yellow-400',
+  low: 'text-blue-700 dark:text-blue-400',
 };
 
 export function formatAnomalyRatio(

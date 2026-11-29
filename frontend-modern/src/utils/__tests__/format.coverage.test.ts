@@ -157,9 +157,9 @@ describe('ANOMALY_SEVERITY_CLASS - structural invariants', () => {
     expect(ANOMALY_SEVERITY_CLASS['made-up']).toBeUndefined();
   });
 
-  it('uses valid Tailwind text-color classes for every severity', () => {
+  it('uses valid Tailwind light/dark text-color classes for every severity', () => {
     for (const cls of Object.values(ANOMALY_SEVERITY_CLASS)) {
-      expect(cls).toMatch(/^text-[a-z]+-400$/);
+      expect(cls).toMatch(/^text-[a-z]+-700 dark:text-[a-z]+-400$/);
     }
   });
 });

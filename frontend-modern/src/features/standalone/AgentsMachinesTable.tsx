@@ -393,11 +393,11 @@ const AgentMachineNetworkInterfacesList: Component<{
                 {/* Interface counters are cumulative totals, not rates — format as bytes. */}
                 <Show when={iface.rxBytes !== undefined || iface.txBytes !== undefined}>
                   <span>
-                    <span class="font-mono text-emerald-500">RX</span>{' '}
+                    <span class="font-mono text-emerald-700 dark:text-emerald-400">RX</span>{' '}
                     {formatBytes(iface.rxBytes ?? 0)}
                   </span>
                   <span>
-                    <span class="font-mono text-orange-400">TX</span>{' '}
+                    <span class="font-mono text-orange-700 dark:text-orange-400">TX</span>{' '}
                     {formatBytes(iface.txBytes ?? 0)}
                   </span>
                 </Show>
@@ -434,9 +434,9 @@ const AgentMachineNetworkCell: Component<{
       maxWidth={380}
       trigger={
         <>
-          <span class="inline-flex shrink-0 text-emerald-500">↓</span>
+          <span class="inline-flex shrink-0 text-emerald-700 dark:text-emerald-400">↓</span>
           <span class="min-w-0 truncate">{formatSpeed(props.network?.rxBytes ?? 0)}</span>
-          <span class="inline-flex shrink-0 text-orange-400">↑</span>
+          <span class="inline-flex shrink-0 text-orange-700 dark:text-orange-400">↑</span>
           <span class="min-w-0 truncate">{formatSpeed(props.network?.txBytes ?? 0)}</span>
         </>
       }
@@ -556,9 +556,9 @@ const AgentMachineDiskIOCell: Component<{
       maxWidth={380}
       trigger={
         <>
-          <span class="inline-flex shrink-0 font-mono text-blue-500">R</span>
+          <span class="inline-flex shrink-0 font-mono text-blue-700 dark:text-blue-400">R</span>
           <span class="min-w-0 truncate">{formatObservedSpeed(props.diskIO?.readRate)}</span>
-          <span class="inline-flex shrink-0 font-mono text-amber-500">W</span>
+          <span class="inline-flex shrink-0 font-mono text-amber-700 dark:text-amber-400">W</span>
           <span class="min-w-0 truncate">{formatObservedSpeed(props.diskIO?.writeRate)}</span>
         </>
       }
@@ -566,11 +566,11 @@ const AgentMachineDiskIOCell: Component<{
       <section>
         <TooltipSectionHeading title="Disk I/O" />
         <div class="mb-1 grid grid-cols-[auto_minmax(0,1fr)] gap-x-2 gap-y-0.5 text-[9px]">
-          <span class="font-mono text-blue-500">Read</span>
+          <span class="font-mono text-blue-700 dark:text-blue-400">Read</span>
           <span class="min-w-0 truncate text-base-content">
             {formatObservedSpeed(props.diskIO?.readRate)}
           </span>
-          <span class="font-mono text-amber-500">Write</span>
+          <span class="font-mono text-amber-700 dark:text-amber-400">Write</span>
           <span class="min-w-0 truncate text-base-content">
             {formatObservedSpeed(props.diskIO?.writeRate)}
           </span>
@@ -588,15 +588,15 @@ const AgentMachineDiskIOCell: Component<{
                 >
                   <div class="mt-1 grid grid-cols-[auto_minmax(0,1fr)_auto_minmax(0,1fr)] gap-x-2 gap-y-0.5 text-[9px] text-muted">
                     <Show when={disk.readBytes !== undefined || disk.writeBytes !== undefined}>
-                      <span class="font-mono text-blue-500">R</span>
+                      <span class="font-mono text-blue-700 dark:text-blue-400">R</span>
                       <span class="min-w-0 truncate">{formatBytes(disk.readBytes ?? 0)}</span>
-                      <span class="font-mono text-amber-500">W</span>
+                      <span class="font-mono text-amber-700 dark:text-amber-400">W</span>
                       <span class="min-w-0 truncate">{formatBytes(disk.writeBytes ?? 0)}</span>
                     </Show>
                     <Show when={disk.readOps !== undefined || disk.writeOps !== undefined}>
-                      <span class="font-mono text-blue-500">RO</span>
+                      <span class="font-mono text-blue-700 dark:text-blue-400">RO</span>
                       <span class="min-w-0 truncate">{Math.round(disk.readOps ?? 0)}</span>
-                      <span class="font-mono text-amber-500">WO</span>
+                      <span class="font-mono text-amber-700 dark:text-amber-400">WO</span>
                       <span class="min-w-0 truncate">{Math.round(disk.writeOps ?? 0)}</span>
                     </Show>
                     <Show when={disk.ioTimeMs !== undefined}>
