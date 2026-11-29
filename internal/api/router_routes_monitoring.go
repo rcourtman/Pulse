@@ -157,6 +157,12 @@ func (r *Router) registerMonitoringResourceRoutes(
 		agentcapabilities.FleetContextCapabilityName,
 		retainTokenResponseAuthority(r.config, config.ScopeMonitoringRead, false, r.agentContextHandler.HandleFleetContext),
 	))))
+	// Agent-consumable live topology and dependency graph, derived from
+	// Pulse's unified presentation resources.
+	r.mux.HandleFunc(agentcapabilities.TopologyCapabilityPath, RequireAuth(r.config, RequireScope(config.ScopeMonitoringRead, r.withExternalAgentCapabilityActivity(
+		agentcapabilities.GetTopologyCapabilityName,
+		retainTokenResponseAuthority(r.config, config.ScopeMonitoringRead, false, r.agentContextHandler.HandleTopology),
+	))))
 	// Agent-consumable change history — "what happened?" across the fleet,
 	// read from the existing resource change store. Companion to the fleet
 	// triage view above, which answers "where do I look now?".

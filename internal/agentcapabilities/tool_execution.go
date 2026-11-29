@@ -14,6 +14,14 @@ func ExecuteCapabilityToolHTTP(ctx context.Context, client HTTPDoer, baseURL, to
 	if err := ValidateToolCallParams(params); err != nil {
 		return ToolResult{}, err
 	}
+	if cap, ok := FindCapability(capabilities, params.Name); ok {
+		if err := ValidateStrictQueryArguments(cap, params.Arguments); err != nil {
+			if topologyAnonymizeRequested(cap, params.Arguments) {
+				return ToolResult{}, fmt.Errorf("call Pulse: invalid query arguments for %s (details redacted for anonymized topology request)", cap.Name)
+			}
+			return ToolResult{}, fmt.Errorf("call Pulse: %w", err)
+		}
+	}
 	resp, err := CallRequestResponseCapabilityHTTPByName(ctx, client, baseURL, token, capabilities, params.Name, params.Arguments)
 	if err != nil {
 		var lookupErr CapabilityLookupError

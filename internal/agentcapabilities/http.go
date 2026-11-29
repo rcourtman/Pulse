@@ -150,8 +150,18 @@ func FetchManifest(ctx context.Context, client HTTPDoer, baseURL string) (*Manif
 // BuildCapabilityHTTPRequest projects a manifest capability invocation into an
 // authenticated Pulse HTTP request.
 func BuildCapabilityHTTPRequest(ctx context.Context, baseURL, token string, cap Capability, args map[string]any) (*http.Request, ProjectedCall, error) {
+	wantAnonymized := topologyAnonymizeRequested(cap, args)
+	if err := ValidateStrictQueryArguments(cap, args); err != nil {
+		if wantAnonymized {
+			return nil, ProjectedCall{}, fmt.Errorf("invalid query arguments for %s (details redacted for anonymized topology request)", cap.Name)
+		}
+		return nil, ProjectedCall{}, err
+	}
 	projected, err := ProjectCapabilityCall(cap, args)
 	if err != nil {
+		if wantAnonymized {
+			return nil, ProjectedCall{}, fmt.Errorf("project %s request failed (details redacted for anonymized topology request)", cap.Name)
+		}
 		return nil, ProjectedCall{}, err
 	}
 	var body io.Reader
@@ -160,6 +170,9 @@ func BuildCapabilityHTTPRequest(ctx context.Context, baseURL, token string, cap 
 	}
 	req, err := NewAgentHTTPRequest(ctx, cap.Method, baseURL, projected.Path, token, body)
 	if err != nil {
+		if wantAnonymized {
+			return nil, ProjectedCall{}, fmt.Errorf("build %s request failed (details redacted for anonymized topology request)", cap.Name)
+		}
 		return nil, ProjectedCall{}, err
 	}
 	// Attach forwarded query parameters (GET/DELETE filter arguments). The
@@ -174,19 +187,109 @@ func BuildCapabilityHTTPRequest(ctx context.Context, baseURL, token string, cap 
 // CallCapabilityHTTP executes a manifest capability through the shared
 // discovery/projection/auth header path. Callers own the surface-specific
 // wrapping of the raw response.
+var safeAnonymizedErrorCodes = map[string]bool{
+	AgentErrCodeResourceNotFound:  true,
+	"access_denied":               true,
+	"scope_required":              true,
+	"invalid_org":                 true,
+	"org_suspended":               true,
+	"topology_response_too_large": true,
+	"topology_encode_failed":      true,
+	"unauthorized":                true,
+	"forbidden":                   true,
+	"bad_request":                 true,
+	"method_not_allowed":          true,
+}
+
+// SanitizedAnonymizedErrorCode returns the canonical trimmed error code when
+// it belongs to the fixed non-identifying allowlist safe to echo under
+// anonymize=true, ensuring surrounding whitespace or control characters never
+// survive.
+func SanitizedAnonymizedErrorCode(code string) (string, bool) {
+	trimmed := strings.TrimSpace(code)
+	if safeAnonymizedErrorCodes[trimmed] {
+		return trimmed, true
+	}
+	return "", false
+}
+
+// IsSafeAnonymizedErrorCode reports whether an error code belongs to the
+// fixed non-identifying allowlist safe to echo when anonymize=true is set.
+func IsSafeAnonymizedErrorCode(code string) bool {
+	_, ok := SanitizedAnonymizedErrorCode(code)
+	return ok
+}
+
+func topologyAnonymizeRequested(cap Capability, args map[string]any) bool {
+	if cap.Name != GetTopologyCapabilityName || args == nil {
+		return false
+	}
+	raw, ok := args["anonymize"]
+	if !ok {
+		return false
+	}
+	switch v := raw.(type) {
+	case bool:
+		return v
+	case string:
+		return strings.EqualFold(strings.TrimSpace(v), "true")
+	default:
+		return false
+	}
+}
+
 func CallCapabilityHTTP(ctx context.Context, client HTTPDoer, baseURL, token string, cap Capability, args map[string]any) (HTTPCallResponse, error) {
+	wantAnonymized := topologyAnonymizeRequested(cap, args)
+	if wantAnonymized && !CapabilityDeclaresBooleanQueryArg(cap, "anonymize") {
+		return HTTPCallResponse{}, fmt.Errorf("refusing %s call: anonymize=true was requested, but capability manifest does not declare boolean anonymize", cap.Name)
+	}
 	req, projected, err := BuildCapabilityHTTPRequest(ctx, baseURL, token, cap, args)
 	if err != nil {
+		if wantAnonymized {
+			return HTTPCallResponse{}, fmt.Errorf("refusing %s call: request construction failed (details redacted for anonymized topology request)", cap.Name)
+		}
 		return HTTPCallResponse{}, err
+	}
+	if wantAnonymized && !strings.EqualFold(projected.Query.Get("anonymize"), "true") {
+		return HTTPCallResponse{}, fmt.Errorf("refusing %s call: anonymize=true was requested, but capability manifest does not declare boolean anonymize", cap.Name)
 	}
 	resp, err := DoAgentHTTPRequest(client, req)
 	if err != nil {
+		if wantAnonymized {
+			return HTTPCallResponse{}, fmt.Errorf("%s %s failed: transport error (details redacted for anonymized topology request)", cap.Method, cap.Path)
+		}
 		return HTTPCallResponse{}, fmt.Errorf("%s %s: %w", cap.Method, projected.Path, err)
 	}
 	defer resp.Body.Close()
 	body, err := readBoundedResponseBody(resp, maxCapabilityResponseBodyBytes)
 	if err != nil {
+		if wantAnonymized {
+			return HTTPCallResponse{}, fmt.Errorf("read %s %s response failed (details redacted for anonymized topology request)", cap.Method, cap.Path)
+		}
 		return HTTPCallResponse{}, fmt.Errorf("read %s %s response: %w", cap.Method, projected.Path, err)
+	}
+	if wantAnonymized {
+		if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+			if env, ok := DecodeErrorEnvelope(body); ok {
+				if safeCode, ok := SanitizedAnonymizedErrorCode(env.Error); ok {
+					redacted, _ := json.Marshal(NewErrorEnvelope(safeCode, "Request failed (error details redacted for anonymized topology request)", nil))
+					body = redacted
+				} else {
+					redacted, _ := json.Marshal(NewErrorEnvelope("request_failed", fmt.Sprintf("Request failed with HTTP %d (error body redacted for anonymized topology request)", resp.StatusCode), nil))
+					body = redacted
+				}
+			} else {
+				redacted, _ := json.Marshal(NewErrorEnvelope("request_failed", fmt.Sprintf("Request failed with HTTP %d (error body redacted for anonymized topology request)", resp.StatusCode), nil))
+				body = redacted
+			}
+		} else {
+			var marker struct {
+				Anonymized bool `json:"anonymized"`
+			}
+			if err := json.Unmarshal(body, &marker); err != nil || !marker.Anonymized {
+				return HTTPCallResponse{}, fmt.Errorf("refusing unredacted %s response: anonymize=true was requested, but server did not confirm anonymized=true", cap.Name)
+			}
+		}
 	}
 	return HTTPCallResponse{
 		Method:     cap.Method,

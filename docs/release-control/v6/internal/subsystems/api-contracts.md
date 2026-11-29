@@ -15251,3 +15251,12 @@ gated behind `availabilityPushChecks` at stage `build` in
 builds and shipped guides. Verified by `availability_push_handlers_test.go`,
 `availability_handlers_test.go`, `route_inventory_test.go`,
 `AvailabilityTargetSlot.test.tsx`, and `npm run lint:feature-releases`.
+
+
+### Live infrastructure topology API, CLI, and MCP capability (29 November 2026)
+
+- `internal/api/agent_topology.go` and `internal/api/router_routes_monitoring.go` expose `GET /api/agent/topology` (`agentcapabilities.TopologyCapabilityPath`) behind `RequireAuth`, `RequireScope(monitoring:read)`, `withExternalAgentCapabilityActivity`, and `retainTokenResponseAuthority`, with buffered JSON encoding, 4 MiB response cap, structured `404 resource_not_found`, and `limit`/`anonymize`/`summaryOnly` filters.
+- `internal/agentcapabilities/projection.go`, `manifest.go`, and `http.go` publish `get_topology` with typed input/output schemas, validate GET filter types against `InputSchema`, and fail closed when `anonymize=true` is requested without `anonymized: true` in the response.
+- `pkg/pulsecli/topology.go` and `pkg/pulsecli/root.go` add `pulse topology` (`--format json|markdown`, `--anonymize`, `--summary-only`, `--limit`, and env token resolution at runtime so `--help` never discloses `PULSE_API_TOKEN`).
+
+Verified by `internal/api/agent_topology_test.go`, `internal/api/route_inventory_test.go`, `internal/api/contract_test.go`, `internal/agentcapabilities/topology_projection_test.go`, and `pkg/pulsecli/topology_test.go`.
