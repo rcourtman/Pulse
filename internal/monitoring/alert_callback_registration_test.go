@@ -47,6 +47,8 @@ func TestAlertCallbackRegistrationLogDoesNotHoldMonitoring(t *testing.T) {
 			writer := &heldCallbackRegistrationLog{message: message, entered: make(chan struct{}), release: release}
 			restore := setPackageTestLogOutput(t, writer, zerolog.InfoLevel)
 			registered, polled := make(chan struct{}), make(chan struct{})
+			callbackRead := make(chan func(*alerts.Alert), 1)
+			callbackReadDone := make(chan struct{})
 			go func() {
 				defer close(registered)
 				set(func(*alerts.Alert) { calls.Add(1) })
@@ -66,6 +68,7 @@ func TestAlertCallbackRegistrationLogDoesNotHoldMonitoring(t *testing.T) {
 				close(release)
 				waitForSignal(t, registered, 5*time.Second, "registration did not return after releasing diagnostic")
 				waitForSignal(t, polled, 5*time.Second, "poll did not return after releasing diagnostic")
+				waitForSignal(t, callbackReadDone, 5*time.Second, "callback read did not return after releasing diagnostic")
 				restore()
 			}()
 
@@ -82,22 +85,30 @@ func TestAlertCallbackRegistrationLogDoesNotHoldMonitoring(t *testing.T) {
 			if node, ok := breakerFixtureNode(m, scheduleFixtureNode); !ok || node.CPU != 0.42 {
 				t.Errorf("no fresh PVE reading while diagnostic held: node=%+v present=%v", node, ok)
 			}
-			// The callback must already be installed while the setter is
-			// still writing its synchronous diagnostic. Do not take a
-			// blocking lock in this assertion on the failing source.
-			if m.mu.TryRLock() {
+			// Require a completed read while the diagnostic is still held, not
+			// a one-shot TryRLock: pollPVE also starts background work which
+			// can briefly take m.mu after the synchronous poll returns.
+			// Join the reader after releasing the sink even on the old,
+			// failing source, where the setter retains m.mu during logging.
+			go func() {
+				defer close(callbackReadDone)
+				m.mu.RLock()
 				callback := m.alertTriggeredAICallback
 				if kind == "resolved" {
 					callback = m.alertResolvedAICallback
 				}
 				m.mu.RUnlock()
+				callbackRead <- callback
+			}()
+			select {
+			case callback := <-callbackRead:
 				if callback == nil {
 					t.Error("callback was not installed before the diagnostic")
 				} else {
 					callback(&alerts.Alert{})
 				}
-			} else {
-				t.Error("registration diagnostic retained the shared monitor mutex")
+			case <-time.After(2 * time.Second):
+				t.Error("callback read blocked while registration diagnostic held")
 			}
 			if calls.Load() != 1 {
 				t.Errorf("installed callback calls = %d; want 1", calls.Load())
