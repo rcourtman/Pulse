@@ -9,6 +9,7 @@ import (
 )
 
 func TestDockerEntrypointSkipsImmutableOwnershipPaths(t *testing.T) {
+	t.Parallel()
 	repoRoot := repoRoot(t)
 	entrypointPath := filepath.Join(repoRoot, "docker-entrypoint.sh")
 
@@ -103,6 +104,7 @@ chown_tree_skipping_immutable_paths pulse:pulse "$root"
 }
 
 func TestDockerEntrypointDoesNotChownAlreadyOwnedTree(t *testing.T) {
+	t.Parallel()
 	repoRoot := repoRoot(t)
 	entrypointPath := filepath.Join(repoRoot, "docker-entrypoint.sh")
 
@@ -162,6 +164,7 @@ chown_tree_if_owner_mismatch pulse:pulse "$uid" "$gid" "$root"
 }
 
 func TestDockerEntrypointWarnsWhenDataDirIsEphemeral(t *testing.T) {
+	t.Parallel()
 	repoRoot := repoRoot(t)
 	entrypointPath := filepath.Join(repoRoot, "docker-entrypoint.sh")
 

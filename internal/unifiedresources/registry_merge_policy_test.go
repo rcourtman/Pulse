@@ -15,6 +15,7 @@ import (
 )
 
 func TestGuestDiskObservationMergeReplacesMissingAndDifferentSource(t *testing.T) {
+	t.Parallel()
 	original := models.GuestDiskObservation{Source: "guest-agent", ObservedAt: time.Now().Add(-time.Minute)}
 	existing := &ProxmoxData{VMID: 105, DiskObservation: original, DiskStatusReason: "prev-agent-error"}
 	for _, tc := range []struct {
@@ -42,6 +43,7 @@ func TestGuestDiskObservationMergeReplacesMissingAndDifferentSource(t *testing.T
 }
 
 func TestGuestAgentEvidenceMergeAndCloneKeepsOriginalAge(t *testing.T) {
+	t.Parallel()
 	origin := models.GuestAgentEvidence{Explicit: true, ObservedAt: time.Now().Add(-time.Minute)}
 	existing := &ProxmoxData{VMID: 105, GuestAgentEvidence: origin}
 	for _, incoming := range []ProxmoxData{
@@ -62,6 +64,7 @@ func TestGuestAgentEvidenceMergeAndCloneKeepsOriginalAge(t *testing.T) {
 }
 
 func TestLinkedMergeAllowsOneSidedNodeHostLinkWhenHostnameCorroborates(t *testing.T) {
+	t.Parallel()
 	registry := NewRegistry(NewMemoryStore())
 
 	agentResource := Resource{
@@ -93,6 +96,7 @@ func TestLinkedMergeAllowsOneSidedNodeHostLinkWhenHostnameCorroborates(t *testin
 }
 
 func TestLinkedMergeSucceedsWithBidirectionalNodeHostLink(t *testing.T) {
+	t.Parallel()
 	registry := NewRegistry(NewMemoryStore())
 
 	agentResource := Resource{
@@ -126,6 +130,7 @@ func TestLinkedMergeSucceedsWithBidirectionalNodeHostLink(t *testing.T) {
 }
 
 func TestLinkedMergeDoesNotTrustOneSidedNodeHostLinkWithoutHostnameCorroboration(t *testing.T) {
+	t.Parallel()
 	registry := NewRegistry(NewMemoryStore())
 
 	agentResource := Resource{
@@ -153,6 +158,7 @@ func TestLinkedMergeDoesNotTrustOneSidedNodeHostLinkWithoutHostnameCorroboration
 }
 
 func TestHostnameIPDoesNotAutoMerge(t *testing.T) {
+	t.Parallel()
 	registry := NewRegistry(NewMemoryStore())
 
 	agentResource := Resource{
@@ -203,6 +209,7 @@ func onlyResourceOfType(t *testing.T, rr *ResourceRegistry, resourceType Resourc
 // monitor's listing, the broadcast coalesce, and the resources API's
 // registry seeded from that listing or from the snapshot.
 func TestOperatorSplitOverridesProxmoxNodeAgentLink(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	for _, link := range []struct {
 		name          string
@@ -450,6 +457,7 @@ func TestOperatorSplitOverridesProxmoxNodeAgentLink(t *testing.T) {
 // the node still completes A's key and keeps the ID it holds with A, as any
 // boot window before A checks in does.
 func TestOperatorSplitFromOneAgentKeepsAnotherAgentsPin(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	store, err := NewSQLiteResourceStore(t.TempDir(), "default")
 	if err != nil {
@@ -502,6 +510,7 @@ func TestOperatorSplitFromOneAgentKeepsAnotherAgentsPin(t *testing.T) {
 // agent declares the node), so nothing but the split drop ties the pin to
 // the agent: its keyless report must not count as another agent's.
 func TestOperatorSplitHoldsWhenTheAgentStopsReportingItsMachineID(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	store, err := NewSQLiteResourceStore(t.TempDir(), "default")
 	if err != nil {
@@ -582,6 +591,7 @@ func hostRowsByFacet(t *testing.T, resources []Resource) nodeAgentRows {
 // machine reached the frontend as a warning with its last report rendered
 // as current readings.
 func TestLeaseExpiredHostAgentStaysOffline(t *testing.T) {
+	t.Parallel()
 	lastReport := time.Now().UTC().Add(-14 * time.Minute)
 	rr := NewRegistry(nil)
 	rr.IngestSnapshot(models.StateSnapshot{
@@ -625,6 +635,7 @@ func TestLeaseExpiredHostAgentStaysOffline(t *testing.T) {
 // An agent that is late but still inside its lease keeps the warning: the
 // monitor has not decided it is gone, so its last readings are only stale.
 func TestLateHostAgentInsideLeaseStaysWarning(t *testing.T) {
+	t.Parallel()
 	rr := NewRegistry(nil)
 	rr.IngestSnapshot(models.StateSnapshot{
 		Hosts: []models.Host{{
@@ -646,6 +657,7 @@ func TestLateHostAgentInsideLeaseStaysWarning(t *testing.T) {
 // A Proxmox node whose linked agent stopped reporting stays online through
 // the PVE poll (issue #1515). Only the agent sighting carries the lease.
 func TestLeaseExpiredAgentOnLiveProxmoxNodeStaysOnline(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	const machineID = "machine-pve1"
 	rr := NewRegistry(nil)
@@ -688,6 +700,7 @@ func TestLeaseExpiredAgentOnLiveProxmoxNodeStaysOnline(t *testing.T) {
 // seconds, is stale, and the row shows the node's readings. Without thresholds
 // both sources are stale by the defaults and the agent keeps its precedence.
 func TestSourceMergesJudgeFreshnessByTheIngestStaleThresholds(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	snapshot := models.StateSnapshot{
 		Nodes: []models.Node{{
@@ -751,6 +764,7 @@ func TestSourceMergesJudgeFreshnessByTheIngestStaleThresholds(t *testing.T) {
 // The metric merge and the stale pass read one threshold rule, so a source
 // sighting the merge treats as current is never one the pass marks stale.
 func TestMetricMergeFreshnessMatchesTheStalePass(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	configured := map[DataSource]time.Duration{SourceProxmox: 4 * time.Minute, SourceVMware: 5 * time.Minute}
 	for _, tc := range []struct {
@@ -859,6 +873,7 @@ func presentedNodeRows(t *testing.T, resources []Resource) map[string]Resource {
 // showed the silent agent's readings on the node whose agent stays its own
 // row.
 func TestRegistrySeededFromMonitorJudgesFreshnessByItsThresholds(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	thresholds := map[DataSource]time.Duration{SourceProxmox: 4 * time.Minute}
 	snapshot := staleThresholdEstateSnapshot(now)
@@ -926,6 +941,7 @@ func TestRegistrySeededFromMonitorJudgesFreshnessByItsThresholds(t *testing.T) {
 
 // An ingest that passes thresholds of its own keeps them over the registry's.
 func TestRegistryIngestThresholdsOverrideConstructionThresholds(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	snapshot := staleThresholdEstateSnapshot(now)
 	registry := NewRegistryWithStaleThresholds(nil, map[DataSource]time.Duration{SourceProxmox: 4 * time.Minute})
@@ -945,6 +961,7 @@ func TestRegistryIngestThresholdsOverrideConstructionThresholds(t *testing.T) {
 // threshold, so a silent Docker host was offline for a while and then
 // flipped to warning once its sighting went stale.
 func TestLeaseExpiredDockerHostStaysOfflineAfterSightingGoesStale(t *testing.T) {
+	t.Parallel()
 	lastReport := time.Now().UTC().Add(-5 * time.Minute)
 	rr := NewRegistry(nil)
 	rr.IngestSnapshot(models.StateSnapshot{
@@ -984,6 +1001,7 @@ func TestLeaseExpiredDockerHostStaysOfflineAfterSightingGoesStale(t *testing.T) 
 // both leases expire. The Docker lease ends first, so its sighting can still
 // be fresh when the agent's goes stale.
 func TestMachineWithExpiredAgentAndDockerLeasesIsOffline(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	const machineID = "machine-both"
 	rr := NewRegistry(nil)
@@ -1021,6 +1039,7 @@ func TestMachineWithExpiredAgentAndDockerLeasesIsOffline(t *testing.T) {
 
 // A live reporter still carries the machine when the other lease expired.
 func TestMachineWithLiveDockerReporterStaysOnline(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	const machineID = "machine-split"
 	rr := NewRegistry(nil)
@@ -1053,6 +1072,7 @@ func TestMachineWithLiveDockerReporterStaysOnline(t *testing.T) {
 // The lease marker is unexported, so a resource that went through JSON (a
 // persisted or remote copy) must recover it from its stored status.
 func TestLeaseExpiredHostAgentStaysOfflineAfterJSONRoundTrip(t *testing.T) {
+	t.Parallel()
 	source := NewRegistry(nil)
 	source.IngestSnapshot(models.StateSnapshot{
 		Hosts: []models.Host{{
@@ -1086,6 +1106,7 @@ func TestLeaseExpiredHostAgentStaysOfflineAfterJSONRoundTrip(t *testing.T) {
 // an agent reinstalled under a new id. The expired sighting of the old one
 // must not replace the live sighting of the new one.
 func TestManualLinkKeepsTheLiveSightingOfASharedSource(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	store := NewMemoryStore()
 	if err := store.AddLink(ResourceLink{
@@ -1141,6 +1162,7 @@ func TestManualLinkKeepsTheLiveSightingOfASharedSource(t *testing.T) {
 // there too, keep the record side's provider payload, and list what the
 // resources API lists after seeding from it.
 func TestManualLinksJoinRecordIngestedResourcesInMonitorRebuild(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	snapshot := models.StateSnapshot{
 		Hosts: []models.Host{
@@ -1303,6 +1325,7 @@ func TestManualLinksJoinRecordIngestedResourcesInMonitorRebuild(t *testing.T) {
 // must not succeed the agent's ID onto the node, which re-keyed the link onto
 // the node itself and split the pair on the next rebuild.
 func TestManualLinkKeepsItsEndpointsThroughIdentityPinPersistence(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	snapshot := models.StateSnapshot{
 		Nodes: []models.Node{{
@@ -1393,6 +1416,7 @@ func manualLinkPinSnapshot(now time.Time, clusterName string) models.StateSnapsh
 // key, minted the agent's machine-derived ID and merged with the agent before
 // the link applied, and removing the link could not separate them.
 func TestManualLinkPinsEachSideFromItsOwnIdentity(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name        string
 		clusterName string
@@ -1507,6 +1531,7 @@ func TestManualLinkPinsEachSideFromItsOwnIdentity(t *testing.T) {
 // holds that cluster with the agent's hostname, so the row keeps it, as an
 // upsert keeps any stored field, and is not rewritten on every rebuild.
 func TestManualLinkSideKeepsAnUnclaimedStoredField(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	snapshot := manualLinkPinSnapshot(now, "lab-cluster")
 	snapshot.Nodes[0].Host = "https://192.0.2.10:8006"
@@ -1565,6 +1590,7 @@ func TestManualLinkSideKeepsAnUnclaimedStoredField(t *testing.T) {
 // other every rebuild. A key the primary's row only kept from an earlier
 // release's merged pin goes to the folded side that reports it.
 func TestManualLinkFoldedSideNeverTakesALiveResourcesKey(t *testing.T) {
+	t.Parallel()
 	newPin := ResourceIdentityPin{CanonicalID: "agent-new", ResourceType: ResourceTypeAgent, MachineID: "machine-new", ClusterName: "pool-a", Hostname: "xcp1"}
 	oldPin := ResourceIdentityPin{CanonicalID: "agent-old", ResourceType: ResourceTypeAgent, MachineID: "machine-old", ClusterName: "pool-a", Hostname: "xcp1"}
 	ownNewPin, ownOldPin := newPin, oldPin
@@ -1621,6 +1647,7 @@ func TestManualLinkFoldedSideNeverTakesALiveResourcesKey(t *testing.T) {
 // rather than a cluster-only one: cluster-slot succession treats a
 // machine-keyless row as a host a later machine in that slot may absorb.
 func TestManualLinkFoldedSideWritesNoPinWithoutItsMachineKey(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	host := func(id, machineID, pool, hostname string) Resource {
 		return Resource{
@@ -1659,6 +1686,7 @@ func TestManualLinkFoldedSideWritesNoPinWithoutItsMachineKey(t *testing.T) {
 // where that hostname would complete a cluster key another resource holds:
 // the store would delete that resource's whole row.
 func TestManualLinkSideKeepsNoHostnameThatCompletesAHeldClusterKey(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	host := func(id, machineID, pool string, hostnames ...string) Resource {
 		return Resource{
@@ -1710,6 +1738,7 @@ func TestManualLinkSideKeepsNoHostnameThatCompletesAHeldClusterKey(t *testing.T)
 // that pool and hostname, so the store deletes the folded side's whole row;
 // the folded side's own pin is written after it, so the side stays pinned.
 func TestManualLinkFoldedSideKeepsItsPinWhenAPrimaryClaimsItsWiderRow(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	host := func(id, machineID, pool string) Resource {
 		return Resource{
@@ -1756,6 +1785,7 @@ func TestManualLinkFoldedSideKeepsItsPinWhenAPrimaryClaimsItsWiderRow(t *testing
 // key and dropped the agent's own pin. The node has nothing of its own to
 // pin, so the agent's own pin takes the key back on the next rebuild.
 func TestManualLinkReturnsABorrowedMachineKeyToItsAgent(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	snapshot := manualLinkPinSnapshot(now, "")
 	snapshot.Nodes[0].Host = "https://192.0.2.10:8006"
@@ -1811,6 +1841,7 @@ func TestManualLinkReturnsABorrowedMachineKeyToItsAgent(t *testing.T) {
 // resource, it is still observed: succeeding it on a later refresh would
 // re-key the link onto its primary.
 func TestRecordDeclaredSuccessionSparesALinkFoldedResource(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	snapshot := models.StateSnapshot{
 		Hosts:      []models.Host{{ID: "host-nas", Hostname: "nas-a-mgmt", MachineID: "machine-nas-a", Status: "online", LastSeen: now}},
@@ -1865,6 +1896,7 @@ func TestRecordDeclaredSuccessionSparesALinkFoldedResource(t *testing.T) {
 // A link merge folds the other resource's provider payloads into the primary
 // where the primary has none, whichever side the operator chose.
 func TestManualLinkKeepsProviderPayloadsThePrimaryLacks(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	store := NewMemoryStore()
 	for _, link := range []ResourceLink{
@@ -1910,6 +1942,7 @@ func TestManualLinkKeepsProviderPayloadsThePrimaryLacks(t *testing.T) {
 // linked into a VM), and the record rides the monitor's listing into a
 // registry seeded from it, which never holds the folded rows.
 func TestManualLinkFoldsNameEachLinkPairAlongAChain(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	store, err := NewSQLiteResourceStore(t.TempDir(), "default")
 	if err != nil {
@@ -1989,6 +2022,7 @@ func TestManualLinkFoldsNameEachLinkPairAlongAChain(t *testing.T) {
 // the record-ingest epilogue folds it again, so the pair must be recorded
 // once however often the records arrive.
 func TestManualLinkFoldsRecordEachPairOnceAcrossRecordIngests(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	store, err := NewSQLiteResourceStore(t.TempDir(), "default")
 	if err != nil {
@@ -2045,6 +2079,7 @@ func TestManualLinkFoldsRecordEachPairOnceAcrossRecordIngests(t *testing.T) {
 // carries everything the earlier fold brought, so the fold keeps every
 // source and a report naming any of them still selects the link.
 func TestManualLinkFoldRepeatedPairKeepsEarlierSources(t *testing.T) {
+	t.Parallel()
 	holder := &Resource{ID: "vm-1"}
 	recordManualLinkFold(holder, "vm-1", &Resource{ID: "agent-1", Sources: []DataSource{SourceAgent, SourceDocker}}, "agent-1")
 	recordManualLinkFold(holder, "vm-1", &Resource{ID: "agent-1", Sources: []DataSource{SourceAgent}}, "agent-1")
@@ -2060,6 +2095,7 @@ func TestManualLinkFoldRepeatedPairKeepsEarlierSources(t *testing.T) {
 // A holder that already took a member in lists that member's sources too, so
 // its own sources come from the record the first fold made, not from its row.
 func TestManualLinkFoldOwnSourcesComeFromTheFirstRecord(t *testing.T) {
+	t.Parallel()
 	holder := &Resource{ID: "vm-1", Sources: []DataSource{SourceProxmox}}
 	first := &Resource{ID: "agent-1", Sources: []DataSource{SourceAgent}}
 	recordManualLinkFold(holder, "vm-1", first, "agent-1")
@@ -2090,6 +2126,7 @@ func TestManualLinkFoldOwnSourcesComeFromTheFirstRecord(t *testing.T) {
 // the operator also linked S into W, so recording every link of the chain
 // leaves three pairs with W reachable through two of them.
 func TestReportedManualLinkFoldsDetachMembersCarryingTheSource(t *testing.T) {
+	t.Parallel()
 	pair := func(holder, folded string, sources, holderOwn, foldedOwn []DataSource) ManualLinkFold {
 		return ManualLinkFold{HolderID: holder, FoldedID: folded, Sources: sources, HolderOwn: holderOwn, FoldedOwn: foldedOwn}
 	}
@@ -2174,6 +2211,7 @@ func TestReportedManualLinkFoldsDetachMembersCarryingTheSource(t *testing.T) {
 // replaced selected folds whose subtree sources named the report, and left W
 // joined through S in the cycle: its control here fails the same check.
 func TestReportedManualLinkFoldsLeaveNoReportedMemberJoined(t *testing.T) {
+	t.Parallel()
 	truenas, proxmox, vmware := []DataSource{SourceTrueNAS}, []DataSource{SourceProxmox}, []DataSource{SourceVMware}
 	cycle := []ManualLinkFold{
 		{HolderID: "V", FoldedID: "S", Sources: proxmox, HolderOwn: truenas, FoldedOwn: proxmox},
@@ -2227,6 +2265,7 @@ func TestReportedManualLinkFoldsLeaveNoReportedMemberJoined(t *testing.T) {
 }
 
 func TestLeaseExpiredKubernetesClusterStaysOffline(t *testing.T) {
+	t.Parallel()
 	rr := NewRegistry(nil)
 	rr.IngestSnapshot(models.StateSnapshot{
 		KubernetesClusters: []models.KubernetesCluster{{
@@ -2248,6 +2287,7 @@ func TestLeaseExpiredKubernetesClusterStaysOffline(t *testing.T) {
 // Pull sources keep the stale-to-warning rule: a stale PVE sighting means
 // Pulse lost its poller, not that the node reported itself gone.
 func TestStaleProxmoxNodeStaysWarning(t *testing.T) {
+	t.Parallel()
 	rr := NewRegistry(nil)
 	rr.IngestSnapshot(models.StateSnapshot{
 		Nodes: []models.Node{{
@@ -2272,6 +2312,7 @@ func TestStaleProxmoxNodeStaysWarning(t *testing.T) {
 // sighting as online, because it only says the poll delivered, and lifted the
 // node back to online.
 func TestProxmoxNodeReportedOfflineStaysOfflineWhenItsAgentFallsSilent(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	for _, tc := range []struct {
 		name        string
@@ -2332,6 +2373,7 @@ func TestProxmoxNodeReportedOfflineStaysOfflineWhenItsAgentFallsSilent(t *testin
 // the grace period and keeps its old LastSeen. That verdict is the poller's
 // own and survives the sighting going stale; it used to read as warning.
 func TestPollerExpiredProxmoxNodeStaysOffline(t *testing.T) {
+	t.Parallel()
 	expiredAt := time.Now().UTC().Add(-10 * time.Minute)
 	node := models.Node{
 		ID:               "homelab-pve9",
@@ -2391,6 +2433,7 @@ func TestPollerExpiredProxmoxNodeStaysOffline(t *testing.T) {
 // Guests take the same rule: a guest Proxmox last saw stopped stays offline
 // when the poll goes quiet, while a running one is only known to be stale.
 func TestQuietProxmoxPollKeepsEachGuestsLastVerdict(t *testing.T) {
+	t.Parallel()
 	lastPoll := time.Now().UTC().Add(-10 * time.Minute)
 	rr := NewRegistry(nil)
 	rr.IngestSnapshot(models.StateSnapshot{
@@ -2419,6 +2462,7 @@ func TestQuietProxmoxPollKeepsEachGuestsLastVerdict(t *testing.T) {
 // them from its stored status, so a node reported offline with a silent
 // agent does not come back online.
 func TestProxmoxNodeReportedOfflineStaysOfflineAfterJSONRoundTrip(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	const machineID = "machine-pve1"
 	source := NewRegistry(nil)
@@ -2464,6 +2508,7 @@ func TestProxmoxNodeReportedOfflineStaysOfflineAfterJSONRoundTrip(t *testing.T) 
 // on purpose (the PBS host-agent association) must not take the stored
 // status as one: that would let the facet decide once the agent goes quiet.
 func TestIngestResourcesKeepsAFacetSightingWithoutAVerdict(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	rr := NewRegistry(nil)
 	rr.IngestResources([]Resource{{
@@ -2501,6 +2546,7 @@ func TestIngestResourcesKeepsAFacetSightingWithoutAVerdict(t *testing.T) {
 // checks on a monitored resource are judged by their own evidence, not their
 // shared sighting.
 func TestAggregateStatusReadsSourceVerdictsNotDelivery(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	lapsed := now.Add(-10 * time.Minute)
 	current := func(reported ResourceStatus) SourceStatus {
@@ -2636,6 +2682,7 @@ func TestAggregateStatusReadsSourceVerdictsNotDelivery(t *testing.T) {
 }
 
 func TestCloneDockerDataPreservesContainerRuntimeMetadata(t *testing.T) {
+	t.Parallel()
 	startedAt := time.Date(2026, 6, 11, 13, 15, 30, 0, time.UTC)
 	finishedAt := startedAt.Add(45 * time.Minute)
 	original := &DockerData{
@@ -2695,6 +2742,7 @@ func TestCloneDockerDataPreservesContainerRuntimeMetadata(t *testing.T) {
 }
 
 func TestMergeTrueNASDataPreservesNativeAppFacetAsClone(t *testing.T) {
+	t.Parallel()
 	existing := &TrueNASData{
 		Hostname: "truenas-a.local",
 		Version:  "25.04.1",
@@ -2836,6 +2884,7 @@ func TestMergeTrueNASDataPreservesNativeAppFacetAsClone(t *testing.T) {
 }
 
 func TestTrueNASNetworkSharePolicyAndParentRelationship(t *testing.T) {
+	t.Parallel()
 	parentID := "storage:truenas:tank/media"
 	resource := Resource{
 		ID:       "network-share:truenas-main:smb:media",
@@ -2881,6 +2930,7 @@ func TestTrueNASNetworkSharePolicyAndParentRelationship(t *testing.T) {
 }
 
 func TestComputeWorkloadPolicyIsInternalUnlessEscalated(t *testing.T) {
+	t.Parallel()
 	// Recalibrated default: ordinary compute workloads are Internal (cloud-summary,
 	// no redaction) so the cloud Assistant can see their names/IPs. Only a tag (or
 	// a genuinely sensitive type) escalates them to Sensitive/redacted.
@@ -2926,6 +2976,7 @@ func containsDataSource(sources []DataSource, want DataSource) bool {
 }
 
 func TestRegistryMemoryUnavailableClearsOnlySameSourceMetric(t *testing.T) {
+	t.Parallel()
 	total := int64(8 << 30)
 	used := total / 2
 	unavailable := &AgentMemoryMeta{
@@ -2995,6 +3046,7 @@ func TestRegistryMemoryUnavailableClearsOnlySameSourceMetric(t *testing.T) {
 }
 
 func TestProxmoxInferenceRejectsSharedHostLocalNetworks(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct{ name, nic, address string }{
 		{"loopback", "lo", "127.0.0.1/8"},
 		{"link-local", "eth0", "fe80::1/64"},
@@ -3032,6 +3084,7 @@ func TestProxmoxInferenceRejectsSharedHostLocalNetworks(t *testing.T) {
 }
 
 func TestProxmoxInferencePreservesManagementNetworkCorroboration(t *testing.T) {
+	t.Parallel()
 	for _, nic := range []string{"eth0", "vmbr0", "br-mgmt", ""} {
 		t.Run(nic, func(t *testing.T) {
 			networks := []models.HostNetworkInterface{{Name: nic, Addresses: []string{"172.17.1.2/24"}}}
@@ -3047,6 +3100,7 @@ func TestProxmoxInferencePreservesManagementNetworkCorroboration(t *testing.T) {
 }
 
 func TestProxmoxOneWayLinkRejectsHostLocalEndpointCorroboration(t *testing.T) {
+	t.Parallel()
 	host := models.Host{ID: "agent", Hostname: "nas", NetworkInterfaces: []models.HostNetworkInterface{{Name: "docker0", Addresses: []string{"172.17.0.1/16"}}}}
 	node := models.Node{ID: "node", Name: "pve", Host: "https://172.17.0.1:8006", LinkedAgentID: host.ID}
 	if trustedProxmoxNodeHostLink(node, host) {
@@ -3069,6 +3123,7 @@ func TestProxmoxOneWayLinkRejectsHostLocalEndpointCorroboration(t *testing.T) {
 // ingest order, even if no disk poll has refreshed the Proxmox copy (a host that
 // is down entirely is never disk-polled).
 func TestPhysicalDiskMergeFollowsAgentWithdrawalOfItsOwnReadings(t *testing.T) {
+	t.Parallel()
 	proxmoxDisk := func(agent diskinventory.FieldStatus) Resource {
 		return Resource{
 			Type: ResourceTypePhysicalDisk, Name: "WDC", Status: StatusOnline,
@@ -3146,6 +3201,7 @@ func TestPhysicalDiskMergeFollowsAgentWithdrawalOfItsOwnReadings(t *testing.T) {
 // Proxmox copy of its earlier withdrawal; a standby withdrawal keeps the
 // pre-sleep reading as last-known.
 func TestPhysicalDiskMergePairsTemperatureWithItsCollectionState(t *testing.T) {
+	t.Parallel()
 	disk := func(temperature int, status diskinventory.FieldStatus) Resource {
 		return Resource{
 			Type: ResourceTypePhysicalDisk, Name: "WDC", Status: StatusOnline,
@@ -3230,6 +3286,7 @@ func TestPhysicalDiskMergePairsTemperatureWithItsCollectionState(t *testing.T) {
 // to hold the same value, so that an earlier merge step's single state cannot
 // tell whose reading is shown.
 func TestPhysicalDiskMergeNeverPresentsAWithdrawnTemperatureAsCollected(t *testing.T) {
+	t.Parallel()
 	disk := func(temperature int, status diskinventory.FieldStatus) Resource {
 		return Resource{
 			Type: ResourceTypePhysicalDisk, Name: "WDC", Status: StatusOnline,
@@ -3262,6 +3319,7 @@ func TestPhysicalDiskMergeNeverPresentsAWithdrawnTemperatureAsCollected(t *testi
 // must not lend it "unsupported", and a second Proxmox row collecting a
 // different value must not change which state belongs to which value.
 func TestPhysicalDiskMergeKeepsALegacyAgentReadingCollected(t *testing.T) {
+	t.Parallel()
 	disk := func(temperature int, status *diskinventory.FieldStatus) Resource {
 		meta := &PhysicalDiskMeta{DevPath: "/dev/sdb", Serial: "WD-LEGACY1", Temperature: temperature}
 		if status != nil {
@@ -3303,6 +3361,7 @@ func TestPhysicalDiskMergeKeepsALegacyAgentReadingCollected(t *testing.T) {
 // read nothing, collect their own reading, or carry a fresh or stale copy of
 // the agent's.
 func TestPhysicalDiskMergePairsEveryShownTemperatureWithItsRowState(t *testing.T) {
+	t.Parallel()
 	disk := func(temperature int, status *diskinventory.FieldStatus, smart bool) Resource {
 		meta := &PhysicalDiskMeta{DevPath: "/dev/sdb", Serial: "WD-CATALOG1", Temperature: temperature}
 		if status != nil {
@@ -3507,6 +3566,7 @@ func describePhysicalDiskMergeRows(rows []physicalDiskMergeRow) string {
 // earlier reading. A second agent reporting the same disk is not a copy of the
 // first, so its withdrawal leaves the other agent's own reading collected.
 func TestPhysicalDiskMergeTemperatureReadingsAcrossIngestBoundaries(t *testing.T) {
+	t.Parallel()
 	disk := func(temperature int, status diskinventory.FieldStatus) Resource {
 		return Resource{
 			Type: ResourceTypePhysicalDisk, Name: "WDC", Status: StatusOnline,
@@ -3869,6 +3929,7 @@ func sharedSerialDisksByNode(t *testing.T, rr *ResourceRegistry) map[string]Reso
 }
 
 func TestPhysicalDisksSharingASerialStayOnEachMachine(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 10, 7, 12, 0, 0, 0, time.UTC)
 	for _, tc := range []struct {
 		name       string
@@ -3925,6 +3986,7 @@ func TestPhysicalDisksSharingASerialStayOnEachMachine(t *testing.T) {
 }
 
 func TestPhysicalDiskIDsHoldAcrossRehydrationWhenAMachineJoins(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 10, 7, 12, 0, 0, 0, time.UTC)
 	first := NewRegistry(nil)
 	first.IngestSnapshot(sharedSerialDiskSnapshot(now, false, "pve2", "pve3"))
@@ -3982,6 +4044,7 @@ func trueNASDiskRecords(now time.Time, system, hostname, pool, serial string) []
 }
 
 func TestPhysicalDiskReportersOnOneMachineJoinAcrossGroupingParents(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 10, 7, 12, 0, 0, 0, time.UTC)
 	agentOnArchive := models.StateSnapshot{Hosts: []models.Host{{
 		ID: "host-archive", Hostname: "archive", MachineID: "machine-archive", Status: "online", LastSeen: now,
@@ -4032,6 +4095,7 @@ func TestPhysicalDiskReportersOnOneMachineJoinAcrossGroupingParents(t *testing.T
 }
 
 func TestPhysicalDiskWithoutItsNodeRowJoinsItsOwnMachinesDisk(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 10, 7, 12, 0, 0, 0, time.UTC)
 	snapshot := sharedSerialDiskSnapshot(now, false, "pve1", "pve2")
 	// pve3 has an agent but no node row this poll, so its PVE disk arrives
@@ -4059,6 +4123,7 @@ func TestPhysicalDiskWithoutItsNodeRowJoinsItsOwnMachinesDisk(t *testing.T) {
 }
 
 func TestPhysicalDiskSiblingJoinHonoursManualExclusions(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 10, 7, 12, 0, 0, 0, time.UTC)
 	// An agent on pve1 that the registry never linked to the node reports the
 	// disk after both nodes' rows; hostname evidence alone joins it to pve1's.
@@ -4096,6 +4161,7 @@ func TestPhysicalDiskSiblingJoinHonoursManualExclusions(t *testing.T) {
 }
 
 func TestPhysicalDiskClonesStayApartAfterSerializedRehydration(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 10, 7, 12, 0, 0, 0, time.UTC)
 	first := NewRegistry(nil)
 	first.IngestRecords(SourceTrueNAS, trueNASDiskRecords(now, "a", "archive", "tank", sharedDiskSerial))
@@ -4119,6 +4185,7 @@ func TestPhysicalDiskClonesStayApartAfterSerializedRehydration(t *testing.T) {
 }
 
 func TestPhysicalDiskRekeyCarriesRetiredIDClaims(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 10, 7, 12, 0, 0, 0, time.UTC)
 	records := trueNASDiskRecords(now, "a", "archive-a", "tank", sharedDiskSerial)
 	records[len(records)-1].SupersededCanonicalIDs = []string{"physical_disk-retired"}
@@ -4140,6 +4207,7 @@ func TestPhysicalDiskRekeyCarriesRetiredIDClaims(t *testing.T) {
 }
 
 func TestPhysicalDiskSplitSurvivesARekey(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 10, 7, 12, 0, 0, 0, time.UTC)
 	agentDisk := func(id, hostname string) models.Host {
 		return models.Host{
@@ -4193,6 +4261,7 @@ func TestPhysicalDiskSplitSurvivesARekey(t *testing.T) {
 }
 
 func TestPhysicalDiskExclusionFallbackStaysPerMachine(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 10, 7, 12, 0, 0, 0, time.UTC)
 	agents := models.StateSnapshot{}
 	for _, name := range []string{"pve1", "pve2"} {
@@ -4247,6 +4316,7 @@ func TestPhysicalDiskExclusionFallbackStaysPerMachine(t *testing.T) {
 // poller asks ProxmoxDiskAgentSMARTSplit before it pairs the agent's SMART
 // row with the Proxmox disk, and it answers as the exclusions split the rows.
 func TestOperatorSplitSeparatesDisksJoinedInsideALinkedHost(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	for _, shape := range []struct {
 		name  string
@@ -4583,6 +4653,7 @@ func linkedDiskRowsOn(t *testing.T, resources []Resource) linkedDiskRows {
 // TestMonitorGenerationAppliesManualLinksAcrossSources exercises the single
 // generation boundary with links spanning snapshot and supplemental sources.
 func TestMonitorGenerationAppliesManualLinksAcrossSources(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	nas := IngestRecord{
 		SourceID: "system:tn-1:vm:nas-vm",
@@ -4643,6 +4714,7 @@ func TestMonitorGenerationAppliesManualLinksAcrossSources(t *testing.T) {
 // the caller's freshness policy at the generation boundary: the three-minute
 // vSphere reading is current with five-minute thresholds and stale by default.
 func TestMonitorGenerationJudgesLinkedReadingsWithConfiguredThresholds(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	total, used := int64(8<<30), int64(3<<30)
 	guest := IngestRecord{

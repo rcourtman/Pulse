@@ -6,14 +6,18 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/gorilla/websocket"
@@ -24,6 +28,7 @@ import (
 // Subscription terminal-message regressions for #2396. The envelope is from
 // the reporter's source-derived 25.04.2.6 example, not a retained wire capture.
 func TestJSONRPCSubscriptionTerminationRejectsWithoutWaitingOrRetry(t *testing.T) {
+	t.Parallel()
 	for _, stream := range []string{"app.stats", "reporting.realtime", "app.container_log_follow"} {
 		for _, beforeReply := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/before_reply=%t", stream, beforeReply), func(t *testing.T) {
@@ -102,6 +107,7 @@ func TestJSONRPCSubscriptionTerminationRejectsWithoutWaitingOrRetry(t *testing.T
 }
 
 func TestJSONRPCSubscriptionTerminationIgnoresOtherCollections(t *testing.T) {
+	t.Parallel()
 	var unsubscribes atomic.Int32
 	fixture := newProtocolFixture(t, func(_ int, request trueNASRPCRequest) protocolFixtureReply {
 		switch request.Method {
@@ -135,6 +141,7 @@ func TestJSONRPCSubscriptionTerminationIgnoresOtherCollections(t *testing.T) {
 }
 
 func TestJSONRPCSubscriptionCleanTerminationDoesNotInventStats(t *testing.T) {
+	t.Parallel()
 	fixture := newProtocolFixture(t, func(_ int, request trueNASRPCRequest) protocolFixtureReply {
 		if request.Method == "auth.login_ex" {
 			return protocolFixtureReply{result: map[string]any{"response_type": "SUCCESS"}}
@@ -153,6 +160,7 @@ func TestJSONRPCSubscriptionCleanTerminationDoesNotInventStats(t *testing.T) {
 }
 
 func TestJSONRPCSubscriptionCleanLogEndKeepsSession(t *testing.T) {
+	t.Parallel()
 	var unsubscribes atomic.Int32
 	fixture := newProtocolFixture(t, func(_ int, request trueNASRPCRequest) protocolFixtureReply {
 		if request.Method == "auth.login_ex" {
@@ -182,6 +190,7 @@ func TestJSONRPCSubscriptionCleanLogEndKeepsSession(t *testing.T) {
 }
 
 func TestJSONRPCSubscriptionMalformedTerminalDiscardsWithoutWireText(t *testing.T) {
+	t.Parallel()
 	for _, terminal := range []any{map[string]any{"error": "private-invalid-errno", "reason": "private-error"}, "private-error", true} {
 		t.Run(fmt.Sprintf("%T", terminal), func(t *testing.T) {
 			fixture := newProtocolFixture(t, func(_ int, request trueNASRPCRequest) protocolFixtureReply {
@@ -310,6 +319,7 @@ func protocolFixtureClient(t *testing.T, serverURL string, config ClientConfig) 
 }
 
 func TestJSONRPCTransportUsesLoginExForReadonlyAPIKey(t *testing.T) {
+	t.Parallel()
 	var sawLogin atomic.Bool
 	fixture := newProtocolFixture(t, func(_ int, request trueNASRPCRequest) protocolFixtureReply {
 		switch request.Method {
@@ -365,6 +375,7 @@ func TestJSONRPCTransportUsesLoginExForReadonlyAPIKey(t *testing.T) {
 }
 
 func TestJSONRPCLegacyAPIKeyLoginRemovalRequestsOwnerUsername(t *testing.T) {
+	t.Parallel()
 	fixture := newProtocolFixture(t, func(_ int, request trueNASRPCRequest) protocolFixtureReply {
 		if request.Method != "auth.login_with_api_key" {
 			t.Errorf("unexpected rpc method %q", request.Method)
@@ -387,6 +398,7 @@ func TestJSONRPCLegacyAPIKeyLoginRemovalRequestsOwnerUsername(t *testing.T) {
 }
 
 func TestJSONRPCPermissionFailureDoesNotDowngradeToREST(t *testing.T) {
+	t.Parallel()
 	fixture := newProtocolFixture(t, func(_ int, request trueNASRPCRequest) protocolFixtureReply {
 		switch request.Method {
 		case "auth.login_ex":
@@ -427,6 +439,7 @@ func TestJSONRPCPermissionFailureDoesNotDowngradeToREST(t *testing.T) {
 }
 
 func TestJSONRPCReadonlyActionDenialIsAuthoritativeAndNotRetried(t *testing.T) {
+	t.Parallel()
 	var actionCalls atomic.Int32
 	fixture := newProtocolFixture(t, func(_ int, request trueNASRPCRequest) protocolFixtureReply {
 		switch request.Method {
@@ -467,6 +480,7 @@ func TestJSONRPCReadonlyActionDenialIsAuthoritativeAndNotRetried(t *testing.T) {
 }
 
 func TestTransportNegotiationAllowsOnlyRecognizedLegacyREST(t *testing.T) {
+	t.Parallel()
 	t.Run("legacy scale", func(t *testing.T) {
 		server := httptest.NewTLSServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 			switch request.URL.Path {
@@ -622,6 +636,7 @@ func TestTransportNegotiationAllowsOnlyRecognizedLegacyREST(t *testing.T) {
 }
 
 func TestJSONRPCCredentialsRequireTLSWithoutSendingAuthentication(t *testing.T) {
+	t.Parallel()
 	var rpcRequests atomic.Int32
 	var restRequests atomic.Int32
 	upgrader := websocket.Upgrader{}
@@ -661,6 +676,7 @@ func TestJSONRPCCredentialsRequireTLSWithoutSendingAuthentication(t *testing.T) 
 }
 
 func TestTransportNegotiationIsIsolatedAcrossAppliances(t *testing.T) {
+	t.Parallel()
 	modern := newProtocolFixture(t, func(_ int, request trueNASRPCRequest) protocolFixtureReply {
 		switch request.Method {
 		case "auth.login_ex":
@@ -709,6 +725,7 @@ func TestTransportNegotiationIsIsolatedAcrossAppliances(t *testing.T) {
 }
 
 func TestNegotiatedJSONRPCTransportNeverRenegotiatesToREST(t *testing.T) {
+	t.Parallel()
 	var websocketAttempts atomic.Int32
 	var restRequests atomic.Int32
 	upgrader := websocket.Upgrader{}
@@ -785,6 +802,7 @@ func TestNegotiatedJSONRPCTransportNeverRenegotiatesToREST(t *testing.T) {
 }
 
 func TestJSONRPCReadReconnectsButActionIsNeverReplayed(t *testing.T) {
+	t.Parallel()
 	t.Run("read reconnect", func(t *testing.T) {
 		var poolCalls atomic.Int32
 		fixture := newProtocolFixture(t, func(session int, request trueNASRPCRequest) protocolFixtureReply {
@@ -841,6 +859,7 @@ func TestJSONRPCReadReconnectsButActionIsNeverReplayed(t *testing.T) {
 }
 
 func TestJSONRPCQueryReturnsCompleteUnpaginatedInventory(t *testing.T) {
+	t.Parallel()
 	poolFixture := make([]map[string]any, 0, 225)
 	for i := 0; i < 225; i++ {
 		poolFixture = append(poolFixture, map[string]any{"id": i + 1, "name": "pool-" + strings.Repeat("x", i%4), "status": "ONLINE"})
@@ -872,6 +891,7 @@ func TestJSONRPCQueryReturnsCompleteUnpaginatedInventory(t *testing.T) {
 }
 
 func TestJSONRPCFetchSnapshotUsesPublishedTrueNAS26MethodsWithoutREST(t *testing.T) {
+	t.Parallel()
 	methodCalls := make(map[string]int)
 	var methodCallsMu sync.Mutex
 	fixture := newProtocolFixture(t, func(_ int, request trueNASRPCRequest) protocolFixtureReply {
@@ -988,6 +1008,7 @@ func TestJSONRPCFetchSnapshotUsesPublishedTrueNAS26MethodsWithoutREST(t *testing
 }
 
 func TestJSONRPCAppStatsNumbersReuseSession(t *testing.T) {
+	t.Parallel()
 	for _, cpu := range []string{"0.0286", "0.0", "17"} {
 		t.Run(cpu, func(t *testing.T) {
 			var logins, subscribes, unsubscribes atomic.Int32
@@ -1052,6 +1073,7 @@ func TestJSONRPCAppStatsNumbersReuseSession(t *testing.T) {
 // Invalid CPU data must still fail the complete event, not fabricate an idle
 // sample or retry a non-transport decode failure after accepting JSON numbers.
 func TestJSONRPCAppStatsRejectsMalformedCPUNumbers(t *testing.T) {
+	t.Parallel()
 	for _, cpu := range []string{`"0.0286"`, `true`, `{}`, `[]`, `1e309`} {
 		t.Run(cpu, func(t *testing.T) {
 			var subscribes, unsubscribes, logins atomic.Int32
@@ -1100,6 +1122,7 @@ func TestJSONRPCAppStatsRejectsMalformedCPUNumbers(t *testing.T) {
 }
 
 func TestJSONRPCMalformedSubscriptionEventDiscardsSession(t *testing.T) {
+	t.Parallel()
 	fixture := newProtocolFixture(t, func(session int, request trueNASRPCRequest) protocolFixtureReply {
 		switch request.Method {
 		case "auth.login_with_api_key":
@@ -1144,6 +1167,7 @@ func TestJSONRPCMalformedSubscriptionEventDiscardsSession(t *testing.T) {
 }
 
 func TestTransportDiagnosticsAreConnectionLocalAndSecretFree(t *testing.T) {
+	t.Parallel()
 	fixture := newProtocolFixture(t, func(_ int, request trueNASRPCRequest) protocolFixtureReply {
 		if request.Method == "auth.login_with_api_key" {
 			data, _ := json.Marshal(map[string]any{
@@ -1216,6 +1240,7 @@ func redirectFixtureClient(t *testing.T, redirectURL string) *Client {
 }
 
 func TestIssue1631HTTPRedirectUpgradesHandshakeToTLS(t *testing.T) {
+	t.Parallel()
 	fixture := newProtocolFixture(t, func(_ int, request trueNASRPCRequest) protocolFixtureReply {
 		if request.Method == "auth.login_ex" {
 			return protocolFixtureReply{result: map[string]any{"response_type": "SUCCESS", "user_info": nil}}
@@ -1255,6 +1280,7 @@ func TestIssue1631HTTPRedirectUpgradesHandshakeToTLS(t *testing.T) {
 }
 
 func TestIssue1631CrossHostRedirectIsRefused(t *testing.T) {
+	t.Parallel()
 	redirect := newHTTPRedirectServer(t, func() string {
 		return "https://other-appliance.example/api/current"
 	}, http.StatusFound)
@@ -1275,6 +1301,7 @@ func TestIssue1631CrossHostRedirectIsRefused(t *testing.T) {
 }
 
 func TestIssue1631HTTPSUpgradeTargetRules(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name     string
 		current  string
@@ -1298,75 +1325,271 @@ func TestIssue1631HTTPSUpgradeTargetRules(t *testing.T) {
 	}
 }
 
-// Model an authenticated appliance with a transport idle limit. This is not
-// evidence of a particular appliance firmware's authenticated timeout policy.
-func TestAuthenticatedRPCSurvivesIdleTransportTimeout(t *testing.T) {
-	var sessions, pings atomic.Int32
-	upgrader := websocket.Upgrader{}
-	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		conn, err := upgrader.Upgrade(w, r, nil)
-		if err != nil {
-			return
-		}
-		defer conn.Close()
-		sessions.Add(1)
-		resetIdle := func() { _ = conn.SetReadDeadline(time.Now().Add(35 * time.Second)) }
-		conn.SetPingHandler(func(data string) error {
-			pings.Add(1)
-			resetIdle()
-			return conn.WriteControl(websocket.PongMessage, []byte(data), time.Now().Add(time.Second))
-		})
-		resetIdle()
-		for {
-			var request trueNASRPCRequest
-			if err := conn.ReadJSON(&request); err != nil {
-				return
-			}
-			resetIdle()
-			var result any = map[string]any{"version": "TrueNAS-SCALE-25.04.2"}
-			if request.Method == "auth.login_ex" {
-				result = map[string]any{"response_type": "SUCCESS"}
-			}
-			if err := conn.WriteJSON(map[string]any{"jsonrpc": "2.0", "id": request.ID, "result": result}); err != nil {
-				return
-			}
-		}
-	}))
-	defer server.Close()
-	client := protocolFixtureClient(t, server.URL, ClientConfig{APIKey: "fixture-key", Username: "fixture-user"})
-	defer client.Close()
-	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Second)
-	defer cancel()
-	if _, err := client.GetSystemInfo(ctx); err != nil {
-		t.Fatal(err)
+type synctestPipeHalf struct {
+	mu       sync.Mutex
+	buf      []byte
+	closed   bool
+	readable chan struct{}
+}
+
+func newSynctestPipeHalf() *synctestPipeHalf {
+	return &synctestPipeHalf{readable: make(chan struct{}, 1)}
+}
+
+func (h *synctestPipeHalf) write(p []byte) (int, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.closed {
+		return 0, io.ErrClosedPipe
 	}
-	client.rpcMu.Lock()
-	session := client.rpc
-	client.rpcMu.Unlock()
-	// Cancelling the opening call must not cancel the persistent session.
-	cancel()
-	ctx, cancel = context.WithTimeout(context.Background(), 50*time.Second)
-	defer cancel()
-	// Longer than the fixture's idle timeout, shorter than two production pings.
-	time.Sleep(40 * time.Second)
-	if _, err := client.GetSystemInfo(ctx); err != nil {
-		t.Fatal(err)
-	}
-	if got := sessions.Load(); got != 1 {
-		t.Errorf("authenticated sessions = %d, want 1 (idle connection was lost)", got)
-	}
-	if pings.Load() == 0 {
-		t.Error("no websocket keepalive received")
-	}
-	client.Close()
+	h.buf = append(h.buf, p...)
 	select {
-	case <-session.keepaliveDone:
+	case h.readable <- struct{}{}:
 	default:
-		t.Error("Close returned before keepalive exited")
+	}
+	return len(p), nil
+}
+
+func (h *synctestPipeHalf) close() {
+	h.mu.Lock()
+	if !h.closed {
+		h.closed = true
+		close(h.readable)
+	}
+	h.mu.Unlock()
+}
+
+type synctestPipeConn struct {
+	rx            *synctestPipeHalf
+	tx            *synctestPipeHalf
+	deadlineMu    sync.Mutex
+	readDeadline  time.Time
+	deadlineReset chan struct{}
+	closed        atomic.Bool
+}
+
+func newSynctestPipePair() (net.Conn, net.Conn) {
+	a2b := newSynctestPipeHalf()
+	b2a := newSynctestPipeHalf()
+	return &synctestPipeConn{rx: b2a, tx: a2b, deadlineReset: make(chan struct{}, 1)},
+		&synctestPipeConn{rx: a2b, tx: b2a, deadlineReset: make(chan struct{}, 1)}
+}
+
+func (c *synctestPipeConn) Read(p []byte) (int, error) {
+	for {
+		c.rx.mu.Lock()
+		if len(c.rx.buf) > 0 {
+			n := copy(p, c.rx.buf)
+			c.rx.buf = c.rx.buf[n:]
+			if len(c.rx.buf) > 0 {
+				select {
+				case c.rx.readable <- struct{}{}:
+				default:
+				}
+			}
+			c.rx.mu.Unlock()
+			return n, nil
+		}
+		if c.rx.closed {
+			c.rx.mu.Unlock()
+			return 0, io.EOF
+		}
+		c.rx.mu.Unlock()
+
+		c.deadlineMu.Lock()
+		dl := c.readDeadline
+		c.deadlineMu.Unlock()
+
+		var timer *time.Timer
+		var timerCh <-chan time.Time
+		if !dl.IsZero() {
+			wait := time.Until(dl)
+			if wait <= 0 {
+				return 0, os.ErrDeadlineExceeded
+			}
+			timer = time.NewTimer(wait)
+			timerCh = timer.C
+		}
+
+		select {
+		case _, ok := <-c.rx.readable:
+			if timer != nil {
+				timer.Stop()
+			}
+			if !ok {
+				continue
+			}
+		case <-c.deadlineReset:
+			if timer != nil {
+				timer.Stop()
+			}
+		case <-timerCh:
+			return 0, os.ErrDeadlineExceeded
+		}
 	}
 }
 
+func (c *synctestPipeConn) Write(p []byte) (int, error) {
+	if c.closed.Load() {
+		return 0, net.ErrClosed
+	}
+	return c.tx.write(p)
+}
+
+func (c *synctestPipeConn) Close() error {
+	if c.closed.Swap(true) {
+		return nil
+	}
+	c.tx.close()
+	c.rx.close()
+	return nil
+}
+
+func (c *synctestPipeConn) LocalAddr() net.Addr {
+	return &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1), Port: 443}
+}
+
+func (c *synctestPipeConn) RemoteAddr() net.Addr {
+	return &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1), Port: 443}
+}
+
+func (c *synctestPipeConn) SetDeadline(t time.Time) error { return c.SetReadDeadline(t) }
+func (c *synctestPipeConn) SetReadDeadline(t time.Time) error {
+	c.deadlineMu.Lock()
+	c.readDeadline = t
+	c.deadlineMu.Unlock()
+	select {
+	case c.deadlineReset <- struct{}{}:
+	default:
+	}
+	return nil
+}
+func (c *synctestPipeConn) SetWriteDeadline(time.Time) error { return nil }
+
+type synctestPipeListener struct {
+	acceptCh chan net.Conn
+	closed   chan struct{}
+	once     sync.Once
+}
+
+func newSynctestPipeListener() *synctestPipeListener {
+	return &synctestPipeListener{
+		acceptCh: make(chan net.Conn),
+		closed:   make(chan struct{}),
+	}
+}
+
+func (l *synctestPipeListener) Accept() (net.Conn, error) {
+	select {
+	case conn := <-l.acceptCh:
+		return conn, nil
+	case <-l.closed:
+		return nil, net.ErrClosed
+	}
+}
+
+func (l *synctestPipeListener) Close() error {
+	l.once.Do(func() { close(l.closed) })
+	return nil
+}
+
+func (l *synctestPipeListener) Addr() net.Addr {
+	return &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1), Port: 443}
+}
+
+func (l *synctestPipeListener) DialContext(ctx context.Context, _, _ string) (net.Conn, error) {
+	clientConn, serverConn := newSynctestPipePair()
+	select {
+	case l.acceptCh <- serverConn:
+		return clientConn, nil
+	case <-l.closed:
+		_ = clientConn.Close()
+		_ = serverConn.Close()
+		return nil, net.ErrClosed
+	case <-ctx.Done():
+		_ = clientConn.Close()
+		_ = serverConn.Close()
+		return nil, ctx.Err()
+	}
+}
+
+// Model an authenticated appliance with a transport idle limit. This is not
+// evidence of a particular appliance firmware's authenticated timeout policy.
+func TestAuthenticatedRPCSurvivesIdleTransportTimeout(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		var sessions, pings atomic.Int32
+		upgrader := websocket.Upgrader{}
+		listener := newSynctestPipeListener()
+		server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			conn, err := upgrader.Upgrade(w, r, nil)
+			if err != nil {
+				return
+			}
+			defer conn.Close()
+			sessions.Add(1)
+			resetIdle := func() { _ = conn.SetReadDeadline(time.Now().Add(35 * time.Second)) }
+			conn.SetPingHandler(func(data string) error {
+				pings.Add(1)
+				resetIdle()
+				return conn.WriteControl(websocket.PongMessage, []byte(data), time.Now().Add(time.Second))
+			})
+			resetIdle()
+			for {
+				var request trueNASRPCRequest
+				if err := conn.ReadJSON(&request); err != nil {
+					return
+				}
+				resetIdle()
+				var result any = map[string]any{"version": "TrueNAS-SCALE-25.04.2"}
+				if request.Method == "auth.login_ex" {
+					result = map[string]any{"response_type": "SUCCESS"}
+				}
+				if err := conn.WriteJSON(map[string]any{"jsonrpc": "2.0", "id": request.ID, "result": result}); err != nil {
+					return
+				}
+			}
+		}))
+		server.Listener = listener
+		server.StartTLS()
+		defer server.Close()
+		client := protocolFixtureClient(t, server.URL, ClientConfig{APIKey: "fixture-key", Username: "fixture-user"})
+		client.outboundDialContext = listener.DialContext
+		defer client.Close()
+		ctx, cancel := context.WithTimeout(context.Background(), 50*time.Second)
+		defer cancel()
+		if _, err := client.GetSystemInfo(ctx); err != nil {
+			t.Fatal(err)
+		}
+		client.rpcMu.Lock()
+		session := client.rpc
+		client.rpcMu.Unlock()
+		// Cancelling the opening call must not cancel the persistent session.
+		cancel()
+		ctx, cancel = context.WithTimeout(context.Background(), 50*time.Second)
+		defer cancel()
+		// Longer than the fixture's idle timeout, shorter than two production pings.
+		time.Sleep(40 * time.Second)
+		if _, err := client.GetSystemInfo(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if got := sessions.Load(); got != 1 {
+			t.Errorf("authenticated sessions = %d, want 1 (idle connection was lost)", got)
+		}
+		if pings.Load() == 0 {
+			t.Error("no websocket keepalive received")
+		}
+		client.Close()
+		select {
+		case <-session.keepaliveDone:
+		default:
+			t.Error("Close returned before keepalive exited")
+		}
+	})
+}
+
 func TestRPCSessionKeepaliveConcurrentCallsAndShutdown(t *testing.T) {
+	t.Parallel()
 	fixture := newProtocolFixture(t, func(_ int, _ trueNASRPCRequest) protocolFixtureReply {
 		time.Sleep(3 * time.Millisecond)
 		return protocolFixtureReply{result: "ok"}
@@ -1433,6 +1656,7 @@ func assertRPCTimeout(t *testing.T, err error) {
 }
 
 func TestJSONRPCConfiguredTimeoutBoundsHandshake(t *testing.T) {
+	t.Parallel()
 	release := make(chan struct{})
 	var restRequests atomic.Int32
 	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -1453,6 +1677,7 @@ func TestJSONRPCConfiguredTimeoutBoundsHandshake(t *testing.T) {
 }
 
 func TestJSONRPCConfiguredTimeoutBoundsAuthentication(t *testing.T) {
+	t.Parallel()
 	release := make(chan struct{})
 	var logins atomic.Int32
 	fixture := newProtocolFixture(t, func(_ int, request trueNASRPCRequest) protocolFixtureReply {
@@ -1472,6 +1697,7 @@ func TestJSONRPCConfiguredTimeoutBoundsAuthentication(t *testing.T) {
 }
 
 func TestJSONRPCConfiguredTimeoutBoundsReadAndRecovers(t *testing.T) {
+	t.Parallel()
 	release := make(chan struct{})
 	var reads atomic.Int32
 	fixture := newProtocolFixture(t, func(_ int, request trueNASRPCRequest) protocolFixtureReply {
@@ -1499,6 +1725,7 @@ func TestJSONRPCConfiguredTimeoutBoundsReadAndRecovers(t *testing.T) {
 }
 
 func TestJSONRPCConfiguredTimeoutIncludesReadRetryBackoff(t *testing.T) {
+	t.Parallel()
 	release := make(chan struct{})
 	var reads atomic.Int32
 	fixture := newProtocolFixture(t, func(_ int, request trueNASRPCRequest) protocolFixtureReply {
@@ -1533,6 +1760,7 @@ func TestJSONRPCConfiguredTimeoutIncludesReadRetryBackoff(t *testing.T) {
 }
 
 func TestJSONRPCConfiguredTimeoutDoesNotExtendCallerDeadline(t *testing.T) {
+	t.Parallel()
 	release := make(chan struct{})
 	fixture := newProtocolFixture(t, func(_ int, request trueNASRPCRequest) protocolFixtureReply {
 		if request.Method == "auth.login_ex" {
@@ -1555,6 +1783,7 @@ func TestJSONRPCConfiguredTimeoutDoesNotExtendCallerDeadline(t *testing.T) {
 }
 
 func TestClientCloseCancelsStalledRPC(t *testing.T) {
+	t.Parallel()
 	for _, method := range []string{"auth.login_ex", "app.start"} {
 		t.Run(method, func(t *testing.T) {
 			entered := make(chan struct{}, 1)
@@ -1620,6 +1849,7 @@ func TestClientCloseCancelsStalledRPC(t *testing.T) {
 }
 
 func TestJSONRPCConfiguredTimeoutDoesNotReplayAction(t *testing.T) {
+	t.Parallel()
 	release := make(chan struct{})
 	var actions atomic.Int32
 	fixture := newProtocolFixture(t, func(_ int, request trueNASRPCRequest) protocolFixtureReply {
@@ -1642,6 +1872,7 @@ func TestJSONRPCConfiguredTimeoutDoesNotReplayAction(t *testing.T) {
 }
 
 func TestJSONRPCConfiguredTimeoutBoundsSubscriptions(t *testing.T) {
+	t.Parallel()
 	for _, stream := range []string{"telemetry", "app-stats", "app-logs"} {
 		t.Run(stream, func(t *testing.T) {
 			fixture := newProtocolFixture(t, func(_ int, request trueNASRPCRequest) protocolFixtureReply {
@@ -1677,6 +1908,7 @@ func TestJSONRPCConfiguredTimeoutBoundsSubscriptions(t *testing.T) {
 }
 
 func TestJSONRPCWaitingDeadlineDoesNotInterruptSessionOwner(t *testing.T) {
+	t.Parallel()
 	release := make(chan struct{})
 	started := make(chan struct{})
 	var reads atomic.Int32
@@ -1732,6 +1964,7 @@ func TestJSONRPCWaitingDeadlineDoesNotInterruptSessionOwner(t *testing.T) {
 }
 
 func TestJSONRPCPreCancelledCallDoesNotDispatch(t *testing.T) {
+	t.Parallel()
 	var actions atomic.Int32
 	fixture := newProtocolFixture(t, func(_ int, request trueNASRPCRequest) protocolFixtureReply {
 		if request.Method == "auth.login_ex" {
@@ -1757,6 +1990,7 @@ func TestJSONRPCPreCancelledCallDoesNotDispatch(t *testing.T) {
 }
 
 func TestJSONRPCSnapshotContinuesAfterTelemetryTimeout(t *testing.T) {
+	t.Parallel()
 	fixture := newProtocolFixture(t, func(_ int, request trueNASRPCRequest) protocolFixtureReply {
 		switch request.Method {
 		case "auth.login_ex":
@@ -1799,6 +2033,7 @@ func TestJSONRPCSnapshotContinuesAfterTelemetryTimeout(t *testing.T) {
 }
 
 func TestJSONRPCEmptyAppsDoNotSubscribeToStats(t *testing.T) {
+	t.Parallel()
 	var appQueries, statsSubscriptions atomic.Int32
 	fixture := newProtocolFixture(t, func(_ int, request trueNASRPCRequest) protocolFixtureReply {
 		switch request.Method {
@@ -1843,6 +2078,7 @@ func TestJSONRPCEmptyAppsDoNotSubscribeToStats(t *testing.T) {
 }
 
 func TestLegacyRESTEmptyAppsDoNotNegotiateStats(t *testing.T) {
+	t.Parallel()
 	var appQueries atomic.Int32
 	fixture := newProtocolFixture(t, func(_ int, request trueNASRPCRequest) protocolFixtureReply {
 		t.Errorf("empty legacy app inventory issued RPC method %s", request.Method)
@@ -1866,6 +2102,7 @@ func TestLegacyRESTEmptyAppsDoNotNegotiateStats(t *testing.T) {
 }
 
 func TestJSONRPCStreamRetryDiscardsUnusableSecondSession(t *testing.T) {
+	t.Parallel()
 	for _, failure := range []string{"malformed_event", "empty_subscription", "unsubscribe_error"} {
 		t.Run(failure, func(t *testing.T) {
 			var subscribes atomic.Int32
@@ -1919,6 +2156,7 @@ func TestJSONRPCStreamRetryDiscardsUnusableSecondSession(t *testing.T) {
 }
 
 func TestJSONRPCStreamRetryReturnsCompletedLogTail(t *testing.T) {
+	t.Parallel()
 	fixture := newProtocolFixture(t, func(session int, request trueNASRPCRequest) protocolFixtureReply {
 		switch request.Method {
 		case "auth.login_ex":
@@ -1955,6 +2193,7 @@ func TestJSONRPCStreamRetryReturnsCompletedLogTail(t *testing.T) {
 }
 
 func TestRPCSessionCloseDetails(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name             string
 		err              error

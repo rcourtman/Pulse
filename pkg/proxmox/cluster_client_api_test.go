@@ -679,8 +679,11 @@ func TestGuestAgentIPv4MappedTrustScope(t *testing.T) {
 // caller cancellation must release the probe without waiting for that peer;
 // returning later without a pin is not enough to bound polling shutdown.
 func TestClusterClientFirstUseCaptureCancellation(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []string{"cancel", "deadline"} {
+		mode := mode
 		t.Run(mode, func(t *testing.T) {
+			t.Parallel()
 			f := newClusterTrustFixture(t)
 			primaryPin := clusterTrustPin(clusterTrustCertificate(t))
 			cc := NewClusterClient("cancelled-capture", clusterTrustConfig("https://primary.trust.invalid", primaryPin), []string{f.server.URL}, nil)

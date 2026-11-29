@@ -72,6 +72,7 @@ import (
 )
 
 func TestMetricValueAlwaysCarriesNumericValueWhenObjectExists(t *testing.T) {
+	t.Parallel()
 	payload, err := json.Marshal(MetricValue{Unit: "bytes/s", Source: SourceProxmox})
 	if err != nil {
 		t.Fatal(err)
@@ -88,6 +89,7 @@ func TestMetricValueAlwaysCarriesNumericValueWhenObjectExists(t *testing.T) {
 }
 
 func TestProviderNeutralVirtualMachineJSONContract(t *testing.T) {
+	t.Parallel()
 	payload, err := json.Marshal(Resource{
 		Type: ResourceTypeVM,
 		VirtualMachine: &VirtualMachineData{
@@ -205,6 +207,7 @@ func TestOperationReceiptProtocolRemainsInternalToIngestAndRuntime(t *testing.T)
 }
 
 func TestDockerOOMEvidenceRemainsAuthoritativeAcrossCanonicalIngest(t *testing.T) {
+	t.Parallel()
 	monitorSource, err := os.ReadFile(filepath.Join("..", "monitoring", "monitor_agents.go"))
 	if err != nil {
 		t.Fatal(err)
@@ -237,6 +240,7 @@ func TestDockerOOMEvidenceRemainsAuthoritativeAcrossCanonicalIngest(t *testing.T
 }
 
 func TestProductionActionLifecycleDoesNotUseRecordActionAuditAsUpsert(t *testing.T) {
+	t.Parallel()
 	paths := []string{"../actionlifecycle/service.go", "../ai/tools/action_audit.go", "../api/patrol_action_broker.go"}
 	for _, path := range paths {
 		src, err := os.ReadFile(path)
@@ -428,6 +432,7 @@ var consumerPackages = []consumerPackage{
 // provider interfaces. All resource types have been migrated to the unified
 // resources registry and ReadState interface (SRC-04b).
 func TestNoDirectStateAccessForMigratedResources(t *testing.T) {
+	t.Parallel()
 	// Collect all consumer file contents, deduplicating across overlapping
 	// package entries (e.g., "ai" walks into "ai/tools" and "ai/chat").
 	// Track exempt files so per-package exemptions are preserved.
@@ -458,6 +463,7 @@ func TestNoDirectStateAccessForMigratedResources(t *testing.T) {
 }
 
 func TestCloneResourceClonesDockerSecurityPosture(t *testing.T) {
+	t.Parallel()
 	original := Resource{
 		ID:   "app-container:docker-host-1:web",
 		Type: ResourceTypeAppContainer,
@@ -487,6 +493,7 @@ func TestCloneResourceClonesDockerSecurityPosture(t *testing.T) {
 }
 
 func TestCloneResourceClonesDockerIdentityConflict(t *testing.T) {
+	t.Parallel()
 	original := Resource{
 		ID:   "agent:docker-host-1",
 		Type: ResourceTypeAgent,
@@ -516,6 +523,7 @@ func TestCloneResourceClonesDockerIdentityConflict(t *testing.T) {
 }
 
 func TestCloneResourceClonesHostAgentIdentityConflict(t *testing.T) {
+	t.Parallel()
 	original := Resource{
 		ID:   "agent:host-1",
 		Type: ResourceTypeAgent,
@@ -544,6 +552,7 @@ func TestCloneResourceClonesHostAgentIdentityConflict(t *testing.T) {
 }
 
 func TestCloneResourcePreservesDockerCPUCapacityMetadata(t *testing.T) {
+	t.Parallel()
 	original := Resource{
 		ID:   "app-container:docker-host-1:web",
 		Type: ResourceTypeAppContainer,
@@ -568,6 +577,7 @@ func TestCloneResourcePreservesDockerCPUCapacityMetadata(t *testing.T) {
 }
 
 func TestCloneResourceCopiesHostThermalState(t *testing.T) {
+	t.Parallel()
 	warningLevel := 1
 	resource := Resource{
 		ID:   "agent:mac-host",
@@ -598,6 +608,7 @@ func TestCloneResourceCopiesHostThermalState(t *testing.T) {
 }
 
 func TestProxmoxWorkloadActionTargetsStayBackendAuthored(t *testing.T) {
+	t.Parallel()
 	apiSource, err := os.ReadFile(filepath.Join("..", "api", "resourceapi", "resources.go"))
 	if err != nil {
 		t.Fatalf("read api resources source: %v", err)
@@ -622,6 +633,7 @@ func TestProxmoxWorkloadActionTargetsStayBackendAuthored(t *testing.T) {
 }
 
 func TestResourceAPIUsesCanonicalTenantUnifiedSeed(t *testing.T) {
+	t.Parallel()
 	data, err := os.ReadFile(filepath.Join("..", "api", "resourceapi", "resources.go"))
 	if err != nil {
 		t.Fatalf("failed to read resources.go: %v", err)
@@ -642,6 +654,7 @@ func TestResourceAPIUsesCanonicalTenantUnifiedSeed(t *testing.T) {
 // with other thresholds. A bare NewRegistry falls back to the defaults and
 // marks a slowly polled source stale between its configured polls.
 func TestResourceAPIRebuildsWithTheSeedingMonitorStaleThresholds(t *testing.T) {
+	t.Parallel()
 	data, err := os.ReadFile(filepath.Join("..", "api", "resourceapi", "resources.go"))
 	if err != nil {
 		t.Fatalf("failed to read resources.go: %v", err)
@@ -669,6 +682,7 @@ func TestResourceAPIRebuildsWithTheSeedingMonitorStaleThresholds(t *testing.T) {
 // a link, and the resources API's registry, seeded from the monitor's
 // already-linked listing, never holds the folded row to derive one from.
 func TestResourceAPIReportMergeExcludesRegistryLinkFolds(t *testing.T) {
+	t.Parallel()
 	data, err := os.ReadFile(filepath.Join("..", "api", "resourceapi", "resources.go"))
 	if err != nil {
 		t.Fatalf("failed to read resources.go: %v", err)
@@ -688,6 +702,7 @@ func TestResourceAPIReportMergeExcludesRegistryLinkFolds(t *testing.T) {
 }
 
 func TestAgentlessAvailabilityTargetKindStaysCanonical(t *testing.T) {
+	t.Parallel()
 	requiredSnippets := map[string][]string{
 		filepath.Join("..", "config", "availability.go"): {
 			"AvailabilityTargetMachine     AvailabilityTargetKind = \"machine\"",
@@ -747,6 +762,7 @@ func TestAgentlessAvailabilityTargetKindStaysCanonical(t *testing.T) {
 }
 
 func TestCanonicalStorageMetadataPreservesBackingPoolField(t *testing.T) {
+	t.Parallel()
 	requiredSnippets := map[string][]string{
 		"types.go": {
 			"Pool  string   `json:\"pool,omitempty\"`",
@@ -781,6 +797,7 @@ func TestCanonicalStorageMetadataPreservesBackingPoolField(t *testing.T) {
 }
 
 func TestCanonicalStorageMetadataCarriesFullZFSPoolReport(t *testing.T) {
+	t.Parallel()
 	requiredSnippets := map[string][]string{
 		"types.go": {
 			"ZFSPool           *models.ZFSPool `json:\"zfsPool,omitempty\"`",
@@ -818,6 +835,7 @@ func TestCanonicalStorageMetadataCarriesFullZFSPoolReport(t *testing.T) {
 }
 
 func TestResourceAPIExposesDedicatedFacetReads(t *testing.T) {
+	t.Parallel()
 	requiredSnippets := map[string][]string{
 		filepath.Join("..", "api", "resourceapi", "resources.go"): {
 			"HandleGetResourceFacets",
@@ -857,6 +875,7 @@ func TestResourceAPIExposesDedicatedFacetReads(t *testing.T) {
 }
 
 func TestActionExecutionContractStaysAPIOwned(t *testing.T) {
+	t.Parallel()
 	requiredSnippets := map[string][]string{
 		// Single map entry per file: Go map literals silently drop
 		// duplicate keys, so two entries for the same file would
@@ -1004,6 +1023,7 @@ func TestActionExecutionContractStaysAPIOwned(t *testing.T) {
 }
 
 func TestResourcePolicySummaryContractOmitsRawSignals(t *testing.T) {
+	t.Parallel()
 	policy := ResourcePolicy{
 		Sensitivity: ResourceSensitivityRestricted,
 		Routing: ResourceRoutingPolicy{
@@ -1021,6 +1041,7 @@ func TestResourcePolicySummaryContractOmitsRawSignals(t *testing.T) {
 }
 
 func TestPlatformActivityTimelineContractStaysCanonical(t *testing.T) {
+	t.Parallel()
 	requiredSnippets := map[string][]string{
 		filepath.Join(".", "changes.go"): {
 			`ChangeActivity            ChangeKind = "activity"`,
@@ -1085,6 +1106,7 @@ func TestPlatformActivityTimelineContractStaysCanonical(t *testing.T) {
 }
 
 func TestExportDecisionHelpersUsedByAIConsumers(t *testing.T) {
+	t.Parallel()
 	data, err := os.ReadFile(filepath.Join("..", "ai", "resource_export.go"))
 	if err != nil {
 		t.Fatalf("failed to read resource_export.go: %v", err)
@@ -1102,6 +1124,7 @@ func TestExportDecisionHelpersUsedByAIConsumers(t *testing.T) {
 }
 
 func TestExportDecisionHelpersCanonicalInUnifiedResources(t *testing.T) {
+	t.Parallel()
 	data, err := os.ReadFile(filepath.Join("privacy.go"))
 	if err != nil {
 		t.Fatalf("failed to read privacy.go: %v", err)
@@ -1119,6 +1142,7 @@ func TestExportDecisionHelpersCanonicalInUnifiedResources(t *testing.T) {
 }
 
 func TestResourceTimelineStoreIndexesSupportFilteredReads(t *testing.T) {
+	t.Parallel()
 	data, err := os.ReadFile(filepath.Join("store.go"))
 	if err != nil {
 		t.Fatalf("failed to read store.go: %v", err)
@@ -1138,6 +1162,7 @@ func TestResourceTimelineStoreIndexesSupportFilteredReads(t *testing.T) {
 }
 
 func TestResourceChangeEmissionCoversRelationshipAndCapabilityChanges(t *testing.T) {
+	t.Parallel()
 	data, err := os.ReadFile(filepath.Join("change_emission.go"))
 	if err != nil {
 		t.Fatalf("failed to read change_emission.go: %v", err)
@@ -1167,6 +1192,7 @@ func TestResourceChangeEmissionCoversRelationshipAndCapabilityChanges(t *testing
 }
 
 func TestAlertSnoozeChangeKindsRemainCanonical(t *testing.T) {
+	t.Parallel()
 	filters, err := ParseResourceChangeFilters([]string{"alert_snoozed,alert_unsnoozed"}, nil, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -1181,6 +1207,7 @@ func TestAlertSnoozeChangeKindsRemainCanonical(t *testing.T) {
 }
 
 func TestResourceFacetCountsAreCanonicalResourceFields(t *testing.T) {
+	t.Parallel()
 	typesData, err := os.ReadFile(filepath.Join("types.go"))
 	if err != nil {
 		t.Fatalf("failed to read types.go: %v", err)
@@ -1219,6 +1246,7 @@ func TestResourceFacetCountsAreCanonicalResourceFields(t *testing.T) {
 }
 
 func TestCanonicalIdentityIsCanonicalResourceField(t *testing.T) {
+	t.Parallel()
 	typesData, err := os.ReadFile(filepath.Join("types.go"))
 	if err != nil {
 		t.Fatalf("failed to read types.go: %v", err)
@@ -1256,6 +1284,7 @@ func TestCanonicalIdentityIsCanonicalResourceField(t *testing.T) {
 // ResourceTypeHost symbol. v6 code must use ResourceTypeAgent and
 // CanonicalResourceType() for legacy normalization.
 func TestNoLegacyHostResourceTypeSymbol(t *testing.T) {
+	t.Parallel()
 	internalDir := filepath.Join("..")
 	err := walkProductionGoFiles(internalDir, func(path string, data []byte) error {
 		content := string(data)
@@ -1273,6 +1302,7 @@ func TestNoLegacyHostResourceTypeSymbol(t *testing.T) {
 }
 
 func TestResourceParentBySourceStateRemainsInternal(t *testing.T) {
+	t.Parallel()
 	resourceType := reflect.TypeOf(Resource{})
 
 	parentIDField, ok := resourceType.FieldByName("ParentID")
@@ -1296,6 +1326,7 @@ func TestResourceParentBySourceStateRemainsInternal(t *testing.T) {
 }
 
 func TestHostMaintenancePostureRemainsAgentScoped(t *testing.T) {
+	t.Parallel()
 	agentType := reflect.TypeOf(AgentData{})
 	field, ok := agentType.FieldByName("PackageUpdates")
 	if !ok {
@@ -1345,6 +1376,7 @@ func TestHostMaintenancePostureRemainsAgentScoped(t *testing.T) {
 }
 
 func TestHostAPTTelemetryTruthStaysUnifiedResourceOwned(t *testing.T) {
+	t.Parallel()
 	ownerSource, err := os.ReadFile("host_apt_telemetry.go")
 	if err != nil {
 		t.Fatalf("read canonical host APT telemetry owner: %v", err)
@@ -1427,6 +1459,7 @@ func TestNoLegacyMigrationHintsInRuntimeCode(t *testing.T) {
 // agent registration journey and eval instructions from drifting back to
 // legacy /api/state.hosts or legacy agent.type="host" assumptions.
 func TestV6AgentRegistrationArtifactsStayCanonical(t *testing.T) {
+	t.Parallel()
 	repoRoot := filepath.Join("..", "..")
 	integrationRoots := []string{
 		filepath.Join(repoRoot, "tests", "integration", "tests"),
@@ -1564,6 +1597,7 @@ func TestV6AgentRegistrationArtifactsStayCanonical(t *testing.T) {
 // TestV6AIEvalPromptsStayCanonical prevents internal AI eval scenarios from
 // teaching legacy pulse_query list types after the v6 canonicalization.
 func TestV6AIEvalPromptsStayCanonical(t *testing.T) {
+	t.Parallel()
 	repoRoot := filepath.Join("..", "..")
 	path := filepath.Join(repoRoot, "internal", "ai", "eval", "scenarios.go")
 
@@ -1599,6 +1633,7 @@ func TestV6AIEvalPromptsStayCanonical(t *testing.T) {
 // TestV6AlertConfigAliasesStayStripped keeps alert-config compatibility tests
 // pinned on dropping removed legacy resource-type aliases and host-era keys.
 func TestV6AlertConfigAliasesStayStripped(t *testing.T) {
+	t.Parallel()
 	repoRoot := filepath.Join("..", "..")
 	path := filepath.Join(repoRoot, "internal", "alerts", "config_aliases_test.go")
 
@@ -1633,6 +1668,7 @@ func TestV6AlertConfigAliasesStayStripped(t *testing.T) {
 // TestV6BroadLegacyAliasCoverage keeps the broader removed alias set pinned in
 // central API, AI, and alerts tests so coverage does not regress back to host-only.
 func TestV6BroadLegacyAliasCoverage(t *testing.T) {
+	t.Parallel()
 	repoRoot := filepath.Join("..", "..")
 	artifacts := []struct {
 		path             string
@@ -1706,6 +1742,7 @@ func TestV6BroadLegacyAliasCoverage(t *testing.T) {
 // TestV6ReleaseFacingAPITestsCoverLegacyHostRejection keeps release-facing API
 // contract tests pinned on strict v6 behavior for removed host aliases.
 func TestV6ReleaseFacingAPITestsCoverLegacyHostRejection(t *testing.T) {
+	t.Parallel()
 	repoRoot := filepath.Join("..", "..")
 	artifacts := []struct {
 		path             string
@@ -1777,6 +1814,7 @@ func TestV6ReleaseFacingAPITestsCoverLegacyHostRejection(t *testing.T) {
 // TestV6DirectHostAliasValidatorCoverage keeps direct validator-level tests in
 // place for the highest-risk host-alias rejection paths.
 func TestV6DirectHostAliasValidatorCoverage(t *testing.T) {
+	t.Parallel()
 	repoRoot := filepath.Join("..", "..")
 	artifacts := []struct {
 		path             string
@@ -1983,6 +2021,7 @@ func TestV6DirectHostAliasValidatorCoverage(t *testing.T) {
 // Migration changelog preserved in git history (see commits SRC-03f → SRC-04g).
 
 func TestResourceAPIHotPathUsesSharedPresentationSnapshot(t *testing.T) {
+	t.Parallel()
 	repoRoot := filepath.Join("..", "..")
 	path := filepath.Join(repoRoot, "internal", "api", "resourceapi", "resources.go")
 
@@ -2015,6 +2054,7 @@ func TestResourceAPIHotPathUsesSharedPresentationSnapshot(t *testing.T) {
 }
 
 func TestCanonicalResourceOrderingContractsStayShared(t *testing.T) {
+	t.Parallel()
 	repoRoot := filepath.Join("..", "..")
 	resourcesPath := filepath.Join(repoRoot, "internal", "api", "resourceapi", "resources.go")
 	registryPath := filepath.Join(repoRoot, "internal", "unifiedresources", "registry.go")
@@ -2040,6 +2080,7 @@ func TestCanonicalResourceOrderingContractsStayShared(t *testing.T) {
 }
 
 func TestCloneHostSensorMetaKeepsGPUSensorsIsolated(t *testing.T) {
+	t.Parallel()
 	temperature := 63.0
 	utilization := 42.0
 	usedBytes := int64(4 * 1024 * 1024 * 1024)
@@ -2086,6 +2127,7 @@ func TestCloneHostSensorMetaKeepsGPUSensorsIsolated(t *testing.T) {
 }
 
 func TestCloneHostSensorMetaKeepsPowerSensorsIsolated(t *testing.T) {
+	t.Parallel()
 	source := &HostSensorMeta{
 		PowerWatts: map[string]float64{
 			"cpu_package": 82.4,
@@ -2104,6 +2146,7 @@ func TestCloneHostSensorMetaKeepsPowerSensorsIsolated(t *testing.T) {
 }
 
 func TestCloneVMwareDataKeepsNestedRuntimeDetailsIsolated(t *testing.T) {
+	t.Parallel()
 	repoRoot := filepath.Join("..", "..")
 	clonePath := filepath.Join(repoRoot, "internal", "unifiedresources", "clone.go")
 
@@ -2139,6 +2182,7 @@ func TestCloneVMwareDataKeepsNestedRuntimeDetailsIsolated(t *testing.T) {
 }
 
 func TestGuestRRDPointCarriesOnlyRecordedGuestColumns(t *testing.T) {
+	t.Parallel()
 	// Issue #1634: GuestRRDPoint once declared memused/memavailable columns
 	// that real PVE guest rrddata responses never contain — they exist only
 	// in node RRD — so every consumer branch reading them was dead and guest
@@ -2166,6 +2210,7 @@ func TestGuestRRDPointCarriesOnlyRecordedGuestColumns(t *testing.T) {
 // unremovable. This is a source-shape guard because the leak is invisible at
 // runtime until a tenant is deleted or a data directory is torn down.
 func TestCachedResourceStoresHaveATenantReleasePath(t *testing.T) {
+	t.Parallel()
 	resources, err := os.ReadFile("../api/resourceapi/resources.go")
 	if err != nil {
 		t.Fatalf("read resources.go: %v", err)

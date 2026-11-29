@@ -49,7 +49,9 @@ func testClientConstructionHonoursContext(t *testing.T, endings ...string) {
 	}
 	for _, encoding := range []string{"json", "form"} {
 		for _, end := range endings {
+			encoding, end := encoding, end
 			t.Run(encoding+"/"+end, func(t *testing.T) {
+				t.Parallel()
 				var logins, reads atomic.Int32
 				var blocking atomic.Bool
 				blocking.Store(true)

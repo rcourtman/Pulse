@@ -21,6 +21,7 @@ import (
 )
 
 func TestSQLiteResourceStoreDoesNotPersistRawOperationReceiptProtocolOrReplayAuthority(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	host := models.Host{
 		ID: "agent-receipt", Hostname: "host-receipt", Platform: "linux", Status: "online", LastSeen: now,
@@ -93,6 +94,7 @@ func atomicLifecycleInitialEvents(record ActionAuditRecord) []ActionLifecycleEve
 }
 
 func TestMemoryStoreCreateActionAuditConcurrentReturnsCurrent(t *testing.T) {
+	t.Parallel()
 	store := NewMemoryStore()
 	record := atomicLifecycleTestRecord("act_memory_create", ActionStatePending)
 	start := make(chan struct{})
@@ -133,6 +135,7 @@ func TestMemoryStoreCreateActionAuditConcurrentReturnsCurrent(t *testing.T) {
 }
 
 func TestMemoryStoreActionAuditReadsDeepCopyPolicyProvenance(t *testing.T) {
+	t.Parallel()
 	store := NewMemoryStore()
 	record := policyProvenanceTestRecord(t, "act_memory_policy_copy")
 	created, ok, err := store.CreateActionAudit(record, policyProvenanceInitialEvents(record))
@@ -152,6 +155,7 @@ func TestMemoryStoreActionAuditReadsDeepCopyPolicyProvenance(t *testing.T) {
 }
 
 func TestMemoryStoreActionTransitionsAreMonotonic(t *testing.T) {
+	t.Parallel()
 	store := NewMemoryStore()
 	record := atomicLifecycleTestRecord("act_memory_terminal", ActionStatePending)
 	if _, _, err := store.CreateActionAudit(record, atomicLifecycleInitialEvents(record)); err != nil {
@@ -175,6 +179,7 @@ func TestMemoryStoreActionTransitionsAreMonotonic(t *testing.T) {
 }
 
 func TestMemoryStorePolicyExecutionStartRequiresAuthorizationLease(t *testing.T) {
+	t.Parallel()
 	store := NewMemoryStore()
 	record := atomicLifecycleTestRecord("act_memory_policy_lease", ActionStatePlanned)
 	record.Plan.RequiresApproval = false
@@ -198,6 +203,7 @@ func TestMemoryStorePolicyExecutionStartRequiresAuthorizationLease(t *testing.T)
 }
 
 func TestMemoryStoreConcurrentExecutionStartHasOneCASWinner(t *testing.T) {
+	t.Parallel()
 	store := NewMemoryStore()
 	record := atomicLifecycleTestRecord("act_memory_execute", ActionStatePlanned)
 	record.Plan.RequiresApproval = false
@@ -227,6 +233,7 @@ func TestMemoryStoreConcurrentExecutionStartHasOneCASWinner(t *testing.T) {
 }
 
 func TestSQLiteStoreCreateActionAuditConcurrentAcrossTwoInstances(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	first, err := NewSQLiteResourceStore(dir, "default")
 	if err != nil {
@@ -270,6 +277,7 @@ func TestSQLiteStoreCreateActionAuditConcurrentAcrossTwoInstances(t *testing.T) 
 }
 
 func TestSQLiteStoreActionTransitionCASAcrossTwoInstances(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	first, err := NewSQLiteResourceStore(dir, "default")
 	if err != nil {
@@ -304,6 +312,7 @@ func TestSQLiteStoreActionTransitionCASAcrossTwoInstances(t *testing.T) {
 }
 
 func TestSQLiteStoreConcurrentExecutionStartAcrossTwoInstancesHasOneWinner(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	first, err := NewSQLiteResourceStore(dir, "default")
 	if err != nil {
@@ -340,6 +349,7 @@ func TestSQLiteStoreConcurrentExecutionStartAcrossTwoInstancesHasOneWinner(t *te
 }
 
 func TestSQLiteStoreCreateActionAuditRollsBackWhenInitialEventInsertFails(t *testing.T) {
+	t.Parallel()
 	store := newTestStore(t)
 	if _, err := store.db.Exec(`CREATE TRIGGER fail_initial_event BEFORE INSERT ON action_lifecycle_events BEGIN SELECT RAISE(ABORT, 'forced event failure'); END`); err != nil {
 		t.Fatal(err)
@@ -354,6 +364,7 @@ func TestSQLiteStoreCreateActionAuditRollsBackWhenInitialEventInsertFails(t *tes
 }
 
 func TestSQLiteStoreActionDecisionRollsBackWhenDecisionEventInsertFails(t *testing.T) {
+	t.Parallel()
 	store := newTestStore(t)
 	record := atomicLifecycleTestRecord("act_transition_rollback", ActionStatePending)
 	if _, _, err := store.CreateActionAudit(record, atomicLifecycleInitialEvents(record)); err != nil {
@@ -377,6 +388,7 @@ func TestSQLiteStoreActionDecisionRollsBackWhenDecisionEventInsertFails(t *testi
 }
 
 func TestSQLiteStoreActionDecisionRollsBackWhenResultingTransitionInsertFails(t *testing.T) {
+	t.Parallel()
 	store := newTestStore(t)
 	record := atomicLifecycleTestRecord("act_transition_rollback", ActionStatePending)
 	if _, _, err := store.CreateActionAudit(record, atomicLifecycleInitialEvents(record)); err != nil {
@@ -400,6 +412,7 @@ func TestSQLiteStoreActionDecisionRollsBackWhenResultingTransitionInsertFails(t 
 }
 
 func TestSQLiteStoreLifecycleRestartPreservesMonotonicState(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	store, err := NewSQLiteResourceStore(dir, "default")
 	if err != nil {
@@ -434,6 +447,7 @@ func TestSQLiteStoreLifecycleRestartPreservesMonotonicState(t *testing.T) {
 }
 
 func TestSQLiteStoreRestartDoesNotReadmitExecutingAction(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	store, err := NewSQLiteResourceStore(dir, "default")
 	if err != nil {
@@ -463,6 +477,7 @@ func TestSQLiteStoreRestartDoesNotReadmitExecutingAction(t *testing.T) {
 }
 
 func TestSQLiteActionLifecycleMigrationRetainsHistoricalDuplicatesAndRestoresTransitionUniqueness(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	path := filepath.Join(dir, "resources", "unified_resources.db")
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
@@ -506,6 +521,7 @@ func TestSQLiteActionLifecycleMigrationRetainsHistoricalDuplicatesAndRestoresTra
 }
 
 func TestSanitizeOrgID_AllowsSafeChars(t *testing.T) {
+	t.Parallel()
 	in := "Acme_Org-123"
 	if got := sanitizeOrgID(in); got != in {
 		t.Fatalf("sanitizeOrgID(%q) = %q, want %q", in, got, in)
@@ -513,6 +529,7 @@ func TestSanitizeOrgID_AllowsSafeChars(t *testing.T) {
 }
 
 func TestSanitizeOrgID_StripsUnsafeCharsAndBoundsLength(t *testing.T) {
+	t.Parallel()
 	in := "../../../../tenant?mode=memory&_pragma=trusted_schema(OFF)#frag"
 	got := sanitizeOrgID(in)
 
@@ -528,12 +545,14 @@ func TestSanitizeOrgID_StripsUnsafeCharsAndBoundsLength(t *testing.T) {
 }
 
 func TestSanitizeOrgID_AllUnsafeInputReturnsEmpty(t *testing.T) {
+	t.Parallel()
 	if got := sanitizeOrgID("../??//..  "); got != "" {
 		t.Fatalf("sanitizeOrgID returned %q, want empty string", got)
 	}
 }
 
 func TestNewSQLiteResourceStore_DefaultOrgUsesSharedResourcesPath(t *testing.T) {
+	t.Parallel()
 	dataDir := t.TempDir()
 	store, err := NewSQLiteResourceStore(dataDir, "default")
 	if err != nil {
@@ -548,6 +567,7 @@ func TestNewSQLiteResourceStore_DefaultOrgUsesSharedResourcesPath(t *testing.T) 
 }
 
 func TestNewSQLiteResourceStore_NonDefaultOrgUsesTenantScopedPath(t *testing.T) {
+	t.Parallel()
 	dataDir := t.TempDir()
 	store, err := NewSQLiteResourceStore(dataDir, "org-a")
 	if err != nil {
@@ -562,6 +582,7 @@ func TestNewSQLiteResourceStore_NonDefaultOrgUsesTenantScopedPath(t *testing.T) 
 }
 
 func TestNewSQLiteResourceStore_OrgDotAndUnderscoreDoNotCollide(t *testing.T) {
+	t.Parallel()
 	dataDir := t.TempDir()
 	dotStore, err := NewSQLiteResourceStore(dataDir, "org.a")
 	if err != nil {
@@ -581,6 +602,7 @@ func TestNewSQLiteResourceStore_OrgDotAndUnderscoreDoNotCollide(t *testing.T) {
 }
 
 func TestNewSQLiteResourceStore_RejectsInvalidOrgID(t *testing.T) {
+	t.Parallel()
 	dataDir := t.TempDir()
 	if _, err := NewSQLiteResourceStore(dataDir, "../bad-org"); err == nil {
 		t.Fatal("expected invalid org ID error, got nil")
@@ -588,6 +610,7 @@ func TestNewSQLiteResourceStore_RejectsInvalidOrgID(t *testing.T) {
 }
 
 func TestNewSQLiteResourceStore_RecoversFromCorruptedDB(t *testing.T) {
+	t.Parallel()
 	dataDir := t.TempDir()
 
 	store, err := NewSQLiteResourceStore(dataDir, "default")
@@ -614,6 +637,7 @@ func TestNewSQLiteResourceStore_RecoversFromCorruptedDB(t *testing.T) {
 }
 
 func TestNewSQLiteResourceStore_MigratesLegacyStore(t *testing.T) {
+	t.Parallel()
 	dataDir := t.TempDir()
 	orgID := "org_a"
 	legacyPath := filepath.Join(dataDir, "resources", legacyResourceStoreFileName(orgID))
@@ -648,6 +672,7 @@ func TestNewSQLiteResourceStore_MigratesLegacyStore(t *testing.T) {
 }
 
 func TestNewSQLiteResourceStore_DoesNotMigrateDefaultOrgStore(t *testing.T) {
+	t.Parallel()
 	dataDir := t.TempDir()
 	defaultStore, err := NewSQLiteResourceStore(dataDir, defaultOrgID)
 	if err != nil {
@@ -683,6 +708,7 @@ func TestNewSQLiteResourceStore_DoesNotMigrateDefaultOrgStore(t *testing.T) {
 }
 
 func TestNewSQLiteResourceStore_DoesNotMigrateAnotherOrgsLegacyStore(t *testing.T) {
+	t.Parallel()
 	dataDir := t.TempDir()
 	legacyPath := filepath.Join(dataDir, "resources", legacyResourceStoreFileName("org_a"))
 	if err := os.MkdirAll(filepath.Dir(legacyPath), 0o700); err != nil {
@@ -780,6 +806,7 @@ func seedReversedManualRows(t *testing.T, store ResourceStore, a, b string, at t
 // same way. The IDs arrive in either order, as the API takes either side as
 // the path, and a row succession stored in the other order is replaced too.
 func TestManualPairDecisionReplacesThePreviousOne(t *testing.T) {
+	t.Parallel()
 	for name, store := range manualDecisionStores(t) {
 		t.Run(name, func(t *testing.T) {
 			at := time.Date(2026, 10, 7, 21, 0, 0, 0, time.UTC)
@@ -843,6 +870,7 @@ func TestManualPairDecisionReplacesThePreviousOne(t *testing.T) {
 // pair, and canonical-ID succession can rewrite two pairs onto one in either
 // order. Reads decide such a pair by its later write; a tie keeps it apart.
 func TestManualPairDecisionReadsResolveStoredConflictsByRecency(t *testing.T) {
+	t.Parallel()
 	sqlite, err := NewSQLiteResourceStore(t.TempDir(), "default")
 	if err != nil {
 		t.Fatal(err)
@@ -943,6 +971,7 @@ func (s tornDecisionStore) GetLinks() ([]ResourceLink, error) { return s.staleLi
 // between its two reads: applyManualLinks does not consult exclusions, so the
 // generation would stay merged.
 func TestRegistryResolvesDecisionsAcrossItsTwoReads(t *testing.T) {
+	t.Parallel()
 	at := time.Date(2026, 10, 7, 21, 0, 0, 0, time.UTC)
 	store := tornDecisionStore{
 		MemoryStore: NewMemoryStore(),
@@ -962,6 +991,7 @@ func TestRegistryResolvesDecisionsAcrossItsTwoReads(t *testing.T) {
 }
 
 func TestNewSQLiteResourceStore_MigratesLegacyResourceChangesTable(t *testing.T) {
+	t.Parallel()
 	dataDir := t.TempDir()
 	legacyPath := filepath.Join(dataDir, "resources", resourceDBFileName)
 	if err := os.MkdirAll(filepath.Dir(legacyPath), 0o700); err != nil {
@@ -1092,6 +1122,7 @@ func TestNewSQLiteResourceStore_MigratesLegacyResourceChangesTable(t *testing.T)
 }
 
 func TestNormalizeResourceChangeRowsSkipsAlreadyCanonicalRows(t *testing.T) {
+	t.Parallel()
 	dataDir := t.TempDir()
 
 	store, err := NewSQLiteResourceStore(dataDir, defaultOrgID)
@@ -1134,6 +1165,7 @@ func TestNormalizeResourceChangeRowsSkipsAlreadyCanonicalRows(t *testing.T) {
 }
 
 func TestNewSQLiteResourceStore_InitializesCanonicalResourceChangesSchema(t *testing.T) {
+	t.Parallel()
 	dataDir := t.TempDir()
 
 	store, err := NewSQLiteResourceStore(dataDir, defaultOrgID)
@@ -1184,6 +1216,7 @@ func TestNewSQLiteResourceStore_InitializesCanonicalResourceChangesSchema(t *tes
 }
 
 func TestNewSQLiteResourceStore_InitializesCanonicalAuditSchemas(t *testing.T) {
+	t.Parallel()
 	dataDir := t.TempDir()
 
 	store, err := NewSQLiteResourceStore(dataDir, defaultOrgID)
@@ -1409,6 +1442,7 @@ func assertActionAuditVerificationDetailsRedactedForTest(t *testing.T, record Ac
 }
 
 func TestRecordChange_RoundTrip(t *testing.T) {
+	t.Parallel()
 	store := newTestStore(t)
 	now := time.Now().UTC().Truncate(time.Second)
 	occurredAt := now.Add(-30 * time.Second)
@@ -1489,6 +1523,7 @@ func TestRecordChange_RoundTrip(t *testing.T) {
 }
 
 func TestResourceChangeFiltersIncludeRelatedResources(t *testing.T) {
+	t.Parallel()
 	store := newTestStore(t)
 	now := time.Date(2026, 4, 25, 21, 10, 0, 0, time.UTC)
 	changes := []ResourceChange{
@@ -1596,6 +1631,7 @@ func TestResourceChangeFiltersIncludeRelatedResources(t *testing.T) {
 }
 
 func TestMemoryStoreResourceChangeFiltersIncludeRelatedResources(t *testing.T) {
+	t.Parallel()
 	store := NewMemoryStore()
 	now := time.Date(2026, 4, 25, 21, 15, 0, 0, time.UTC)
 	for _, change := range []ResourceChange{
@@ -1658,6 +1694,7 @@ func changeIDs(changes []ResourceChange) []string {
 }
 
 func TestRecordChange_IgnoresDuplicateIDs(t *testing.T) {
+	t.Parallel()
 	store := newTestStore(t)
 	now := time.Date(2026, 3, 30, 18, 20, 0, 0, time.UTC)
 
@@ -1698,6 +1735,7 @@ func TestRecordChange_IgnoresDuplicateIDs(t *testing.T) {
 }
 
 func TestMemoryStore_RecordChangeIgnoresDuplicateIDs(t *testing.T) {
+	t.Parallel()
 	store := NewMemoryStore()
 	now := time.Date(2026, 3, 30, 18, 25, 0, 0, time.UTC)
 
@@ -1732,6 +1770,7 @@ func TestMemoryStore_RecordChangeIgnoresDuplicateIDs(t *testing.T) {
 }
 
 func TestRecordChange_PreservesTimelineMetadata(t *testing.T) {
+	t.Parallel()
 	store := newTestStore(t)
 	now := time.Date(2026, 3, 18, 12, 0, 0, 0, time.UTC)
 	occurredAt := now.Add(-5 * time.Minute)
@@ -1785,6 +1824,7 @@ func TestRecordChange_PreservesTimelineMetadata(t *testing.T) {
 }
 
 func TestCountRecentChanges_RespectsFilters(t *testing.T) {
+	t.Parallel()
 	store := newTestStore(t)
 	base := time.Date(2026, 3, 18, 12, 0, 0, 0, time.UTC)
 	changes := []ResourceChange{
@@ -1879,6 +1919,7 @@ func TestCountRecentChanges_RespectsFilters(t *testing.T) {
 }
 
 func TestCountRecentChangesByKind_RespectsFilters(t *testing.T) {
+	t.Parallel()
 	store := newTestStore(t)
 	base := time.Date(2026, 3, 18, 12, 0, 0, 0, time.UTC)
 	changes := []ResourceChange{
@@ -1959,6 +2000,7 @@ func TestCountRecentChangesByKind_RespectsFilters(t *testing.T) {
 }
 
 func TestStorePersistsCanonicalIncidentTimelineKinds(t *testing.T) {
+	t.Parallel()
 	store := newTestStore(t)
 	base := time.Date(2026, 3, 20, 12, 0, 0, 0, time.UTC)
 	changes := []ResourceChange{
@@ -2019,6 +2061,7 @@ func TestStorePersistsCanonicalIncidentTimelineKinds(t *testing.T) {
 }
 
 func TestCountRecentChangesBySourceType_RespectsFilters(t *testing.T) {
+	t.Parallel()
 	store := newTestStore(t)
 	base := time.Date(2026, 3, 18, 12, 0, 0, 0, time.UTC)
 	changes := []ResourceChange{
@@ -2111,6 +2154,7 @@ func TestCountRecentChangesBySourceType_RespectsFilters(t *testing.T) {
 }
 
 func TestGetRecentChanges_RespectsFilters(t *testing.T) {
+	t.Parallel()
 	store := newTestStore(t)
 	base := time.Date(2026, 3, 18, 12, 0, 0, 0, time.UTC)
 	changes := []ResourceChange{
@@ -2180,6 +2224,7 @@ func TestGetRecentChanges_RespectsFilters(t *testing.T) {
 }
 
 func TestActionAuditRecord_RoundTrip(t *testing.T) {
+	t.Parallel()
 	store := newTestStore(t)
 	now := time.Date(2026, 3, 18, 13, 0, 0, 0, time.UTC)
 	expires := now.Add(15 * time.Minute)
@@ -2295,6 +2340,7 @@ func TestActionAuditRecord_RoundTrip(t *testing.T) {
 }
 
 func TestActionAuditRecord_RoundTripLegacyResultVerificationRedactsSQLiteReads(t *testing.T) {
+	t.Parallel()
 	store := newTestStore(t)
 	now := time.Date(2026, 3, 18, 14, 0, 0, 0, time.UTC)
 	rawCommand := "systemctl is-active nginx --token legacy-command-secret"
@@ -2354,6 +2400,7 @@ func TestActionAuditRecord_RoundTripLegacyResultVerificationRedactsSQLiteReads(t
 }
 
 func TestActionAuditRecord_LegacyResultVerificationMigrationRedactsSQLiteAtRest(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	now := time.Date(2026, 3, 18, 15, 0, 0, 0, time.UTC)
 	rawCommand := "systemctl is-active nginx --token legacy-command-at-rest"
@@ -2422,6 +2469,7 @@ func TestActionAuditRecord_LegacyResultVerificationMigrationRedactsSQLiteAtRest(
 }
 
 func TestActionAuditRecord_RoundTripMalformedUnrunVerificationScrubsSQLiteRead(t *testing.T) {
+	t.Parallel()
 	store := newTestStore(t)
 	now := time.Date(2026, 3, 18, 14, 30, 0, 0, time.UTC)
 
@@ -2476,6 +2524,7 @@ func TestActionAuditRecord_RoundTripMalformedUnrunVerificationScrubsSQLiteRead(t
 }
 
 func TestMemoryStore_RecordActionAudit_IsInsertOnly(t *testing.T) {
+	t.Parallel()
 	store := NewMemoryStore()
 	now := time.Date(2026, 3, 18, 13, 30, 0, 0, time.UTC)
 
@@ -2519,6 +2568,7 @@ func TestMemoryStore_RecordActionAudit_IsInsertOnly(t *testing.T) {
 }
 
 func TestActionAudit_GetActionAuditByID(t *testing.T) {
+	t.Parallel()
 	store := newTestStore(t)
 	now := time.Date(2026, 5, 4, 13, 0, 0, 0, time.UTC)
 	record := ActionAuditRecord{
@@ -2565,6 +2615,7 @@ func TestActionAudit_GetActionAuditByID(t *testing.T) {
 }
 
 func TestRecordActionDecision_UpdatesAuditAndAppendsLifecycle(t *testing.T) {
+	t.Parallel()
 	store := newTestStore(t)
 	now := time.Date(2026, 5, 4, 13, 30, 0, 0, time.UTC)
 	record := ActionAuditRecord{
@@ -2633,6 +2684,7 @@ func TestRecordActionDecision_UpdatesAuditAndAppendsLifecycle(t *testing.T) {
 }
 
 func TestRecordActionExecutionStartAndResult_UpdatesAuditAndAppendsLifecycle(t *testing.T) {
+	t.Parallel()
 	store := newTestStore(t)
 	now := time.Date(2026, 5, 4, 14, 30, 0, 0, time.UTC)
 	record := ActionAuditRecord{
@@ -2723,6 +2775,7 @@ func TestRecordActionExecutionStartAndResult_UpdatesAuditAndAppendsLifecycle(t *
 }
 
 func TestRecordActionExecutionStartRejectsDryRunOnlyPlan(t *testing.T) {
+	t.Parallel()
 	store := newTestStore(t)
 	now := time.Date(2026, 5, 4, 15, 0, 0, 0, time.UTC)
 	record := ActionAuditRecord{
@@ -2784,6 +2837,7 @@ func TestRecordActionExecutionStartRejectsDryRunOnlyPlan(t *testing.T) {
 }
 
 func TestRecordActionAudit_NormalizesGovernedPlan(t *testing.T) {
+	t.Parallel()
 	store := newTestStore(t)
 	now := time.Date(2026, 4, 25, 22, 40, 0, 0, time.UTC)
 	record := ActionAuditRecord{
@@ -2825,6 +2879,7 @@ func TestRecordActionAudit_NormalizesGovernedPlan(t *testing.T) {
 }
 
 func TestSQLiteStore_GetActionAudits_AllWhenResourceIDBlank(t *testing.T) {
+	t.Parallel()
 	store := newTestStore(t)
 	now := time.Date(2026, 3, 18, 13, 45, 0, 0, time.UTC)
 
@@ -2874,6 +2929,7 @@ func TestSQLiteStore_GetActionAudits_AllWhenResourceIDBlank(t *testing.T) {
 }
 
 func TestSQLiteStore_GetRecentChanges_AllWhenResourceIDBlank(t *testing.T) {
+	t.Parallel()
 	store := newTestStore(t)
 	now := time.Date(2026, 3, 18, 13, 50, 0, 0, time.UTC)
 
@@ -2922,6 +2978,7 @@ func TestSQLiteStore_GetRecentChanges_AllWhenResourceIDBlank(t *testing.T) {
 }
 
 func TestActionLifecycleEvent_RoundTrip(t *testing.T) {
+	t.Parallel()
 	store := newTestStore(t)
 	now := time.Date(2026, 3, 18, 14, 0, 0, 0, time.UTC)
 
@@ -2961,6 +3018,7 @@ func TestActionLifecycleEvent_RoundTrip(t *testing.T) {
 }
 
 func TestExportAuditRecord_RoundTrip(t *testing.T) {
+	t.Parallel()
 	store := newTestStore(t)
 	now := time.Date(2026, 3, 18, 15, 0, 0, 0, time.UTC)
 
@@ -2996,6 +3054,7 @@ func TestExportAuditRecord_RoundTrip(t *testing.T) {
 }
 
 func TestGetRecentChanges_RespectsTimeFilter(t *testing.T) {
+	t.Parallel()
 	store := newTestStore(t)
 	base := time.Now().UTC().Truncate(time.Second)
 
@@ -3021,6 +3080,7 @@ func TestGetRecentChanges_RespectsTimeFilter(t *testing.T) {
 }
 
 func TestGetRecentChanges_RespectsLimit(t *testing.T) {
+	t.Parallel()
 	store := newTestStore(t)
 	base := time.Now().UTC().Truncate(time.Second)
 
@@ -3079,6 +3139,7 @@ func seedLegacyLinksTable(t *testing.T, legacyPath string) {
 }
 
 func TestSQLiteResourceStore_ResourceOperatorState_RoundTrips(t *testing.T) {
+	t.Parallel()
 	// Smoke test the SQLite implementation of ResourceOperatorState
 	// upsert + get + clear. The Memory store has a deeper test suite in
 	// resource_operator_state_test.go; this run pins that the SQLite
@@ -3184,6 +3245,7 @@ func TestSQLiteResourceStore_ResourceOperatorState_RoundTrips(t *testing.T) {
 // An upsert keeps a stored field the pin leaves empty; a replace writes the
 // pin as the whole row. Both give a strong key to the pin that carries it.
 func TestResourceIdentityPinReplaceClearsFieldsUpsertKeeps(t *testing.T) {
+	t.Parallel()
 	sqliteStore, err := NewSQLiteResourceStore(t.TempDir(), "")
 	if err != nil {
 		t.Fatalf("open sqlite store: %v", err)
@@ -3242,6 +3304,7 @@ func TestResourceIdentityPinReplaceClearsFieldsUpsertKeeps(t *testing.T) {
 }
 
 func TestResourceChangeReadsMergeCanonicalIDEras(t *testing.T) {
+	t.Parallel()
 	const machineID = "7d465a78-test-machine-id"
 	steadyID := buildHashID(ResourceTypeAgent, "machine:"+machineID)
 	bootEraID := buildHashID(ResourceTypeAgent, "cluster:homelab:delly")
@@ -3325,6 +3388,7 @@ func TestResourceChangeReadsMergeCanonicalIDEras(t *testing.T) {
 }
 
 func TestPruneOldRecords_DeletesExpiredChangesAndAudits(t *testing.T) {
+	t.Parallel()
 	store := newTestStore(t)
 
 	old := time.Now().Add(-120 * 24 * time.Hour)
@@ -3406,6 +3470,7 @@ func TestPruneOldRecords_DeletesExpiredChangesAndAudits(t *testing.T) {
 }
 
 func TestCapResourceChanges_KeepsNewestRows(t *testing.T) {
+	t.Parallel()
 	store := newTestStore(t)
 
 	base := time.Now().Add(-10 * time.Hour)
@@ -3448,6 +3513,7 @@ func TestCapResourceChanges_KeepsNewestRows(t *testing.T) {
 }
 
 func TestSQLiteStoreActionAuditOriginRoundTrip(t *testing.T) {
+	t.Parallel()
 	store, err := NewSQLiteResourceStore(t.TempDir(), "default")
 	if err != nil {
 		t.Fatalf("NewSQLiteResourceStore returned error: %v", err)
@@ -3509,6 +3575,7 @@ func TestSQLiteStoreActionAuditOriginRoundTrip(t *testing.T) {
 }
 
 func TestActionAuditOriginReaderReturnsLatestTransition(t *testing.T) {
+	t.Parallel()
 	constructors := []struct {
 		name string
 		new  func(t *testing.T) ResourceStore
@@ -3625,6 +3692,7 @@ func TestActionAuditOriginReaderReturnsLatestTransition(t *testing.T) {
 }
 
 func TestPendingActionAuditReaderReturnsOldestPendingFirst(t *testing.T) {
+	t.Parallel()
 	store := NewMemoryStore()
 	now := time.Now().UTC()
 	for _, record := range []ActionAuditRecord{
@@ -3646,6 +3714,7 @@ func TestPendingActionAuditReaderReturnsOldestPendingFirst(t *testing.T) {
 }
 
 func TestSQLiteResourceStoreCloseJoinsRetentionLoopAndIsIdempotent(t *testing.T) {
+	t.Parallel()
 	store, err := NewSQLiteResourceStore(t.TempDir(), "default")
 	if err != nil {
 		t.Fatalf("NewSQLiteResourceStore: %v", err)
@@ -3669,6 +3738,7 @@ func TestSQLiteResourceStoreCloseJoinsRetentionLoopAndIsIdempotent(t *testing.T)
 // the new canonical ID: the durable succession record merges eras at read
 // time without rewriting history (#1669).
 func TestSuccessionMergesGuestChangeJournalEras(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	store, err := NewSQLiteResourceStore(t.TempDir(), "")
 	if err != nil {
@@ -3711,6 +3781,7 @@ func TestSuccessionMergesGuestChangeJournalEras(t *testing.T) {
 // records, like the health and wearout rows, and a read by the path reference
 // still finds it through ProxmoxPhysicalDiskAlertIdentifiers.
 func TestProxmoxDiskTemperatureAlertRowsFollowRecordedHardwareIdentity(t *testing.T) {
+	t.Parallel()
 	store, err := NewSQLiteResourceStore(t.TempDir(), "default")
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, store.Close()) })
@@ -3739,6 +3810,7 @@ func TestProxmoxDiskTemperatureAlertRowsFollowRecordedHardwareIdentity(t *testin
 // TakeExclusion deletes the pair's exclusion whichever way round it was
 // recorded, returns the row it deleted, and touches nothing else.
 func TestTakeExclusionDeletesThePairEitherWayRound(t *testing.T) {
+	t.Parallel()
 	sqliteStore, err := NewSQLiteResourceStore(t.TempDir(), "default")
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, sqliteStore.Close()) })
@@ -3837,6 +3909,7 @@ func (f *monitorSplitFixture) links() (nodeLinksAgent, agentLinksNode string) {
 // a manual link restored from host continuity, which the reconcile writes
 // for the node once its poll arrives.
 func TestMonitorStateHoldsBackSplitLinksItStartsWith(t *testing.T) {
+	t.Parallel()
 	f := newMonitorSplitFixture(t, "lab", "pve1", "0123456789abcdef")
 	f.cycle()
 	joined := hostRowsByFacet(t, f.adapter.GetAll()).joined
@@ -3872,6 +3945,7 @@ func TestMonitorStateHoldsBackSplitLinksItStartsWith(t *testing.T) {
 // RestoreExclusion records an exclusion only for a pair nothing has decided
 // since, whichever way round the earlier decision was recorded.
 func TestRestoreExclusionKeepsANewerDecision(t *testing.T) {
+	t.Parallel()
 	sqliteStore, err := NewSQLiteResourceStore(t.TempDir(), "default")
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, sqliteStore.Close()) })
@@ -3924,6 +3998,7 @@ func TestRestoreExclusionKeepsANewerDecision(t *testing.T) {
 // after a failed operation brings the split back, while a link newer than the
 // exclusion still blocks the restore.
 func TestRestoreExclusionIgnoresALinkOlderThanIt(t *testing.T) {
+	t.Parallel()
 	sqliteStore, err := NewSQLiteResourceStore(t.TempDir(), "default")
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, sqliteStore.Close()) })
@@ -3968,6 +4043,7 @@ func TestRestoreExclusionIgnoresALinkOlderThanIt(t *testing.T) {
 // A SQLite row stored in the reversed order, as older data can be, counts as
 // the pair's decision: a restore declines it and a take finds it.
 func TestSQLiteExclusionRowsInEitherOrderAreOneDecision(t *testing.T) {
+	t.Parallel()
 	store, err := NewSQLiteResourceStore(t.TempDir(), "default")
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, store.Close()) })
@@ -4029,6 +4105,7 @@ func (s *failingRemoveStore) TakeExclusion(resourceA, resourceB string) (Resourc
 // cannot finish, and what a caller restores later never replaces a decision
 // the operator recorded in between.
 func TestLiftedNodeAgentSplitRestoresOnlyWhatIsStillUndecided(t *testing.T) {
+	t.Parallel()
 	var failing *failingRemoveStore
 	f := newMonitorSplitFixtureWithStore(t, "lab", "pve1", "0123456789abcdef", func(store ResourceStore) ResourceStore {
 		failing = &failingRemoveStore{ResourceStore: store}
@@ -4104,6 +4181,7 @@ func TestLiftedNodeAgentSplitRestoresOnlyWhatIsStillUndecided(t *testing.T) {
 // row taken and, if the caller restores, put back, never the older one read
 // from the listing.
 func TestLiftedNodeAgentSplitReturnsTheRowItRemoved(t *testing.T) {
+	t.Parallel()
 	var racing *failingRemoveStore
 	f := newMonitorSplitFixtureWithStore(t, "lab", "pve1", "0123456789abcdef", func(store ResourceStore) ResourceStore {
 		racing = &failingRemoveStore{ResourceStore: store}
@@ -4140,6 +4218,7 @@ func TestLiftedNodeAgentSplitReturnsTheRowItRemoved(t *testing.T) {
 // ID the pair merged under (its machine-derived ID) keeps that ID through
 // its pin, and stays split from the node in monitoring as in the registry.
 func TestMonitorStateKeepsASplitWhenTheAgentStopsReportingItsMachineID(t *testing.T) {
+	t.Parallel()
 	f := newMonitorSplitFixture(t, "", "pve1", "0123456789abcdef")
 	f.cycle()
 	f.cycle()
@@ -4238,6 +4317,7 @@ func (f *monitorSplitFixture) splitReadByDecider() bool {
 // machine and answers the monitor's split decider "undecided", so the
 // monitor relinks the pair until the next readable rebuild.
 func TestRebuildThatCannotReadDecisionsKeepsANodeAgentSplit(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name string
 		fail func(*unreadableDecisionStore)
@@ -4288,6 +4368,7 @@ func TestRebuildThatCannotReadDecisionsKeepsANodeAgentSplit(t *testing.T) {
 // the split in both places. The decider answers "undecided", so the state
 // relinks the pair on the next report, and the rebuild joins the rows.
 func TestGenerationWithoutDecisionsRejoinsASplitNodeAgent(t *testing.T) {
+	t.Parallel()
 	f, flaky, _, _ := splitMonitorFixture(t)
 	flaky.failAll(true)
 
@@ -4310,6 +4391,7 @@ func TestGenerationWithoutDecisionsRejoinsASplitNodeAgent(t *testing.T) {
 // readable rebuild loads its current decisions, one the operator recorded or
 // lifted during the outage included.
 func TestCarriedDecisionsYieldToTheNextReadableRebuild(t *testing.T) {
+	t.Parallel()
 	f, flaky, apart, nodeCandidate := splitMonitorFixture(t)
 	merged := hostRowsByFacet(t, f.adapter.GetAll())
 	_ = merged
@@ -4341,6 +4423,7 @@ func TestCarriedDecisionsYieldToTheNextReadableRebuild(t *testing.T) {
 // A manual link is carried the same way, so an outage does not unfold the
 // pair it joins, whichever read failed.
 func TestRebuildThatCannotReadDecisionsKeepsAManualLink(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name string
 		fail func(*unreadableDecisionStore)
@@ -4393,6 +4476,7 @@ func TestRebuildThatCannotReadDecisionsKeepsAManualLink(t *testing.T) {
 // A carry owns its copy: the registry that took the decisions neither shares
 // a map or slice it could be written through with the generation it replaced.
 func TestCarriedDecisionsAreCopiedNotAliased(t *testing.T) {
+	t.Parallel()
 	store := NewMemoryStore()
 	at := time.Date(2026, 10, 10, 9, 0, 0, 0, time.UTC)
 	require.NoError(t, store.AddExclusion(ResourceExclusion{ResourceA: "agent-a", ResourceB: "agent-b", CreatedAt: at}))
@@ -4434,6 +4518,7 @@ func TestCarriedDecisionsAreCopiedNotAliased(t *testing.T) {
 // identity pin included). A relink of the rows joins them in both again,
 // and the same request after it splits them again.
 func TestMonitorStateHoldsBackAnOperatorSplitNodeAgentLink(t *testing.T) {
+	t.Parallel()
 	for _, link := range []struct {
 		name          string
 		cluster       string
@@ -4606,6 +4691,7 @@ func TestMonitorStateHoldsBackAnOperatorSplitNodeAgentLink(t *testing.T) {
 // The resource store must take the shared page cache bound instead of a
 // private 64 MB cache held outside the Go heap (#1803).
 func TestSQLiteResourceStoreUsesSharedPageCacheBound(t *testing.T) {
+	t.Parallel()
 	store, err := NewSQLiteResourceStore(t.TempDir(), "default")
 	if err != nil {
 		t.Fatal(err)
@@ -4628,6 +4714,7 @@ func assertSharedPageCacheBound(t *testing.T, name string, conn interface {
 }
 
 func TestLastResourceStatesReadsNewestTransitionAcrossStores(t *testing.T) {
+	t.Parallel()
 	sqlite, err := NewSQLiteResourceStore(t.TempDir(), "default")
 	if err != nil {
 		t.Fatalf("NewSQLiteResourceStore: %v", err)

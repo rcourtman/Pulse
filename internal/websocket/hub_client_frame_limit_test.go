@@ -46,6 +46,7 @@ func decodeStateTooLargeMarker(t *testing.T, raw []byte) stateTooLargePayload {
 }
 
 func TestOversizedFullStateEntersBaselineFreeRESTRecovery(t *testing.T) {
+	t.Parallel()
 	state := paddedFrontendState(20, 4*1024)
 	client := &Client{send: make(chan []byte, 1)}
 	client.maxInboundBytes.Store(minAdvertisedInboundBytes)
@@ -67,6 +68,7 @@ func TestOversizedFullStateEntersBaselineFreeRESTRecovery(t *testing.T) {
 }
 
 func TestRESTRecoverySendsMarkersWithoutAdvancingDeltaBaseline(t *testing.T) {
+	t.Parallel()
 	initial := paddedFrontendState(20, 4*1024)
 	client := &Client{send: make(chan []byte, 2)}
 	client.maxInboundBytes.Store(minAdvertisedInboundBytes)
@@ -95,6 +97,7 @@ func TestRESTRecoverySendsMarkersWithoutAdvancingDeltaBaseline(t *testing.T) {
 }
 
 func TestOversizedDeltaInvalidatesPreviouslyDeliveredBaseline(t *testing.T) {
+	t.Parallel()
 	initial := paddedFrontendState(20, 4*1024)
 	client := &Client{send: make(chan []byte, 2)}
 	if _, sent, err := client.queueFullState("initialState", initial); err != nil || !sent {
@@ -128,6 +131,7 @@ func TestOversizedDeltaInvalidatesPreviouslyDeliveredBaseline(t *testing.T) {
 }
 
 func TestDeliverableFullStateExitsRESTRecovery(t *testing.T) {
+	t.Parallel()
 	client := &Client{send: make(chan []byte, 2)}
 	client.maxInboundBytes.Store(minAdvertisedInboundBytes)
 	if _, sent, err := client.queueFullState("initialState", paddedFrontendState(20, 4*1024)); err != nil || !sent {
@@ -152,6 +156,7 @@ func TestDeliverableFullStateExitsRESTRecovery(t *testing.T) {
 }
 
 func TestApplyAdvertisedInboundLimit(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		raw  string
 		want int64
@@ -172,6 +177,7 @@ func TestApplyAdvertisedInboundLimit(t *testing.T) {
 }
 
 func TestWebSocketUpgradeNegotiatesLimitBeforeInitialState(t *testing.T) {
+	t.Parallel()
 	hub := NewHub(func(string) interface{} {
 		return paddedFrontendState(20, 4*1024)
 	})

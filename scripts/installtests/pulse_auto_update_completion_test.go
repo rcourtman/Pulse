@@ -16,6 +16,7 @@ import (
 // a real flock. The service-state sentinel ends admitted cases before mutation;
 // refused/skipped cases must not even reach it, temporary files or transport.
 func TestAutoUpdateRevalidatesInstalledIdentityUnderLock(t *testing.T) {
+	t.Parallel()
 	for _, tool := range []string{"bash", "flock", "timeout", "python3"} {
 		if _, err := exec.LookPath(tool); err != nil {
 			t.Fatalf("locked updater admission requires %s: %v", tool, err)
@@ -190,6 +191,7 @@ flock --exclusive --nonblock "$INSTALL_DIR" true || { echo 'leaked update lock';
 // Consume the transaction's distinct no-change result through real main. An
 // earlier "new version available" observation is not an installed update.
 func TestAutoUpdateMainRetainsLockedAdmissionOutcome(t *testing.T) {
+	t.Parallel()
 	if _, err := os.Stat("/.dockerenv"); err == nil {
 		t.Fatal("updater main-flow proof requires a non-Docker environment")
 	}
@@ -239,6 +241,7 @@ main
 // or notification destination is contacted. The transaction tests separately
 // establish what a successful perform_update result requires.
 func TestAutoUpdateCompletionDoesNotCallAnUnregisteredNotificationRoute(t *testing.T) {
+	t.Parallel()
 	if _, err := os.Stat("/.dockerenv"); err == nil {
 		t.Fatal("updater main-flow proof requires a non-Docker environment")
 	}

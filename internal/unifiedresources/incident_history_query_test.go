@@ -12,6 +12,7 @@ import (
 // These queries must not lose a relevant incident behind a fleet-wide limit.
 // Use both durable and in-memory stores, including late observations and aliases.
 func TestIncidentHistoryQueryFiltersBeforeLimit(t *testing.T) {
+	t.Parallel()
 	for _, backend := range []string{"memory", "sqlite"} {
 		t.Run(backend, func(t *testing.T) {
 			var store ResourceStore
@@ -94,6 +95,7 @@ func TestIncidentHistoryQueryFiltersBeforeLimit(t *testing.T) {
 }
 
 func TestIncidentHistoryQueryReadFailureIsNotEmptyHistory(t *testing.T) {
+	t.Parallel()
 	store, err := NewSQLiteResourceStore(t.TempDir(), "default")
 	require.NoError(t, err)
 	require.NoError(t, store.Close())
@@ -112,6 +114,7 @@ func TestIncidentHistoryQueryReadFailureIsNotEmptyHistory(t *testing.T) {
 }
 
 func TestIncidentHistoryQueryInvalidLegacyMetadata(t *testing.T) {
+	t.Parallel()
 	store, err := NewSQLiteResourceStore(t.TempDir(), "default")
 	require.NoError(t, err)
 	defer store.Close()
@@ -128,6 +131,7 @@ func TestIncidentHistoryQueryInvalidLegacyMetadata(t *testing.T) {
 }
 
 func TestIncidentHistoryQueryUsesAlertIdentityIndex(t *testing.T) {
+	t.Parallel()
 	store, err := NewSQLiteResourceStore(t.TempDir(), "default")
 	require.NoError(t, err)
 	defer store.Close()

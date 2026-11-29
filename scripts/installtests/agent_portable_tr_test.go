@@ -48,6 +48,7 @@ os.execv(` + fmt.Sprintf("%q", tr) + `, ["tr"] + args)
 }
 
 func TestAgentInstallerPortableTRPreflight(t *testing.T) {
+	t.Parallel()
 	if runtime.GOOS == "windows" {
 		t.Skip("Unix installer")
 	}
@@ -169,6 +170,7 @@ func TestAgentInstallerPortableTRPreflight(t *testing.T) {
 }
 
 func TestAgentInstallerPortableTRIdentityAndTransport(t *testing.T) {
+	t.Parallel()
 	if runtime.GOOS == "windows" {
 		t.Skip("Unix installer")
 	}
