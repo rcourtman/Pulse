@@ -36,6 +36,20 @@ records the exercised routes and controls.
 
 Docker hosts report their local live-log opt-in separately from failure capture. A runtime with conflicting identity cannot serve a live read.
 
+### Platform poller cancellation boundaries
+
+The shared TrueNAS/VMware loop checks its lifetime before the initial
+connection sync, before calculating another wait, after that calculation,
+and after each timer wake. An already canceled or expired lifetime starts
+no callbacks; a ready timer cannot admit a new sync after cancellation.
+Cancellation during sync still prevents the following poll. An admitted
+callback is not forcibly interrupted: the loop clears its running marker
+and closes its stopped signal only after that callback returns. Ordinary
+immediate/periodic polling, duplicate-start exclusion and subsequent restart
+ownership remain unchanged. `TestPlatformPollerLoopCancellationBoundaries`
+and `TestPlatformPollerLoopCadenceAndRestart` exercise these boundaries on
+the actual shared loop with a controlled clock.
+
 ### PVE startup and reconnect health authority
 
 Proxmox VE (PVE) client initialization (`initPVEClients`) and startup reconnect
