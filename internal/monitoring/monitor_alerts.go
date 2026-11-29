@@ -137,8 +137,9 @@ func (m *Monitor) deadManMonitoringProgress() time.Time {
 // This enables token-efficient, real-time AI insights on specific resources
 func (m *Monitor) SetAlertTriggeredAICallback(callback func(*alerts.Alert)) {
 	m.mu.Lock()
-	defer m.mu.Unlock()
 	m.alertTriggeredAICallback = callback
+	m.mu.Unlock()
+	// A slow diagnostic sink must not hold up polling or monitor readers.
 	log.Info().Msg("alert-triggered AI callback registered")
 }
 
