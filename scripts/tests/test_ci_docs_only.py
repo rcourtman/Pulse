@@ -185,7 +185,8 @@ class OwningChecksTest(unittest.TestCase):
         self.assertNotIn("continue-on-error:", source)
         self.assertIn("        run: python3 scripts/run-docs-shards.py\n", check)
         for command in ("scripts/check_public_docs.py", "scripts/readme_entrypoints_test.py",
-                        "scripts/check_docs_mirror.py", "scripts/tests/test_public_docs_workflow.py"):
+                        "scripts/check_docs_mirror.py",
+                        "scripts/tests/test_public_docs_workflow.py PublicDocsAdmissionTest"):
             self.assertIn(f"        run: python3 {command}\n", check)
 
     def test_independent_secret_scan_and_governance_are_unchanged_gates(self):

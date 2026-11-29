@@ -88,8 +88,11 @@ jobs:
       - name: Check shipped docs mirror sync
         run: python3 scripts/check_docs_mirror.py
 
+      # Fail fast on static admission regressions. The discovered docs shard
+      # below runs both these assertions and every behavioral fixture once;
+      # do not run the process-launching fixture suite twice on the serial path.
       - name: Check documentation safety workflow contract
-        run: python3 scripts/tests/test_public_docs_workflow.py
+        run: python3 scripts/tests/test_public_docs_workflow.py PublicDocsAdmissionTest
 
       - name: Check unreleased feature guide boundaries
         working-directory: frontend-modern
