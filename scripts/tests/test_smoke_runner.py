@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import os
 import importlib.util
+import io
 import json
 from pathlib import Path
 import shlex
@@ -840,6 +841,34 @@ class InterruptionObservationTest(unittest.TestCase):
         self.module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(self.module)
 
+    def test_interrupted_output_is_bounded_even_when_a_surviving_writer_appends(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'suite.out'
+            limit = self.module.INTERRUPTED_STREAM_BYTES
+            original = b'prefix' + b'x' * limit + ' diagnostic é\n'.encode()
+            path.write_bytes(original)
+
+            class GrowingDestination(io.StringIO):
+                def write(self, value):
+                    with path.open('ab') as writer:
+                        writer.write(b'new descendant output\n')
+                    return super().write(value)
+
+            destination = GrowingDestination()
+            self.module._replay_interrupted_stream(path, destination)
+            expected = (f'[interrupted output truncated: last {limit} of {len(original)} bytes]\n'
+                        + original[-limit:].decode('utf-8', errors='replace'))
+            self.assertEqual(destination.getvalue(), expected)
+            self.assertGreater(path.stat().st_size, len(original))
+
+    def test_interrupted_short_output_preserves_text_and_replaces_invalid_utf8(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'suite.err'
+            path.write_bytes('diagnostic é\n'.encode() + b'\xff')
+            destination = io.StringIO()
+            self.module._replay_interrupted_stream(path, destination)
+            self.assertEqual(destination.getvalue(), 'diagnostic é\n\ufffd')
+
     def test_first_signal_is_retained_and_original_handlers_are_restored_even_after_error(self):
         original = {number: signal.getsignal(number) for number in (signal.SIGINT, signal.SIGTERM)}
         with self.assertRaisesRegex(RuntimeError, 'fixture'):
@@ -1096,7 +1125,9 @@ class ConcurrentRunnerTest(unittest.TestCase):
         queued_marker = self.root / "queued-ran"
         for name in ("test_hold_1.py", "test_hold_2.py"):
             (self.tests / name).write_text(
-                "import os, time\nfrom pathlib import Path\n"
+                "import os, sys, time\nfrom pathlib import Path\n"
+                f"print({name!r} + ' captured stdout', flush=True)\n"
+                f"print({name!r} + ' captured stderr', file=sys.stderr, flush=True)\n"
                 f"p = Path({str(ready_dir / name)!r})\n"
                 "tmp = p.with_suffix('.tmp')\n"
                 "tmp.write_text(str(os.getpgrp()))\n"
@@ -1157,7 +1188,13 @@ class ConcurrentRunnerTest(unittest.TestCase):
         self.assertFalse(queued_marker.exists(), "queued suite must not start after interruption")
         self.assertNotIn("Summary:", stdout)
         self.assertIn("no passing verdict", stderr)
+        for name in ("test_hold_1.py", "test_hold_2.py"):
+            self.assertIn(name + " captured stdout", stdout)
+            self.assertIn(name + " captured stderr", stderr)
+        self.assertNotIn("PASS", stdout)
         record = json.loads(receipt.read_text(encoding="utf-8"))
+        self.assertNotIn("captured stdout", json.dumps(record))
+        self.assertNotIn("captured stderr", json.dumps(record))
         self.assertFalse(record["collection_complete"])
         self.assertEqual(record["interruption_signal"], signal.SIGTERM)
         self.assertEqual(record["unobserved_indexes"], [2])
