@@ -1808,7 +1808,7 @@ export const AgentsMachinesTable: Component<{
                                         <button
                                           type="button"
                                           data-machine-vms-link={machine.id}
-                                          class="-my-0.5 hidden shrink-0 items-center rounded border border-border bg-base-200/70 px-1.5 py-0.5 text-[10px] font-medium leading-none tabular-nums text-muted transition-colors hover:border-primary/40 hover:bg-primary/10 hover:text-primary focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary/40 sm:inline-flex"
+                                          class="-my-0.5 hidden shrink-0 items-center rounded border border-border bg-surface-alt px-1.5 py-0.5 text-[10px] font-medium leading-none tabular-nums text-muted transition-colors hover:border-blue-500 hover:bg-blue-50 hover:text-blue-700 dark:hover:border-blue-400 dark:hover:bg-blue-900/25 dark:hover:text-blue-300 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500/60 sm:inline-flex"
                                           title={`View ${label()} on ${name()}`}
                                           aria-label={`View ${label()} on ${name()}`}
                                           onClick={(event) => {
