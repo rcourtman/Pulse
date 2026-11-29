@@ -49,13 +49,21 @@ func startPollerLoop(
 			mu.Unlock()
 		}()
 
+		// Connection sync reads saved configuration and can create/retire
+		// providers. Do not begin it for an already retired lifetime.
+		if runCtx.Err() != nil {
+			return
+		}
 		syncConnections()
 		if runCtx.Err() != nil {
 			return
 		}
 		pollAll(runCtx)
-		for {
+		for runCtx.Err() == nil {
 			wait := nextWaitDuration(time.Now())
+			if runCtx.Err() != nil {
+				return
+			}
 			timer := time.NewTimer(wait)
 			select {
 			case <-runCtx.Done():
@@ -67,6 +75,11 @@ func startPollerLoop(
 				}
 				return
 			case <-timer.C:
+				// Both the timer and cancellation can be ready. Cancellation
+				// wins before starting another configuration read.
+				if runCtx.Err() != nil {
+					return
+				}
 				syncConnections()
 				if runCtx.Err() != nil {
 					return
