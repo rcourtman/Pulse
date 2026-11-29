@@ -37,7 +37,7 @@ describe('useEnhancedCPUBarState', () => {
     expect(captured).toBeDefined();
     expect(captured!.presentation().barWidth).toBe('95%');
     expect(captured!.presentation().displayLoadAverage).toBe('2.35');
-    expect(captured!.presentation().tooltipUsageClass).toBe('text-red-400');
+    expect(captured!.presentation().tooltipUsageClass).toBe('text-red-700 dark:text-red-400');
     expect(captured!.presentation().hasAnomaly).toBe(true);
 
     container.firstElementChild?.dispatchEvent(new MouseEvent('mouseenter', { bubbles: true }));

@@ -299,7 +299,7 @@ describe('quiet suppress presentation helpers', () => {
 
   it('returns the selected quiet suppress checkbox presentation', () => {
     expect(getAlertQuietSuppressCheckboxClass(true)).toBe(
-      'mt-1 flex h-4 w-4 shrink-0 items-center justify-center rounded-sm border-2 border-blue-500 bg-blue-500',
+      'mt-1 flex h-4 w-4 shrink-0 items-center justify-center rounded-sm border-2 border-blue-600 bg-blue-600',
     );
   });
 });
