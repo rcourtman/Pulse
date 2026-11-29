@@ -162,7 +162,7 @@ export function ResourceMonitoringPolicyAction(props: ResourceMonitoringPolicyAc
         aria-haspopup="menu"
         aria-expanded={menuOpen()}
         aria-controls={menuButton.menuId}
-        class="inline-flex min-h-9 cursor-pointer items-center rounded-md border border-border bg-surface px-2.5 py-1 text-xs font-medium text-base-content transition-colors hover:bg-surface-hover"
+        class="inline-flex min-h-11 cursor-pointer items-center rounded-md border border-border bg-surface px-2.5 py-1.5 text-xs font-medium text-base-content transition-colors hover:bg-surface-hover focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0"
         onKeyDown={menuButton.handleTriggerKeyDown}
         onClick={(event) => {
           event.stopPropagation();
@@ -199,7 +199,7 @@ export function ResourceMonitoringPolicyAction(props: ResourceMonitoringPolicyAc
                   role="menuitem"
                   tabindex="-1"
                   disabled={saving()}
-                  class="block w-full rounded-sm px-2 py-2 text-left hover:bg-surface-hover disabled:opacity-50"
+                  class="block w-full rounded-sm px-2 py-2 text-left hover:bg-surface-hover focus:bg-surface-hover focus:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500 disabled:opacity-50"
                   onClick={() => void applyChoice(choice)}
                 >
                   <span class="block text-xs font-medium text-base-content">{choice.label}</span>

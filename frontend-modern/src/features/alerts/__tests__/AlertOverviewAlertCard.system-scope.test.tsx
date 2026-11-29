@@ -7,7 +7,7 @@ import { temperatureStore } from '@/utils/temperature';
 
 vi.mock('@solidjs/router', () => ({
   A: (props: any) => (
-    <a href={props.href} title={props.title}>
+    <a href={props.href} title={props.title} class={props.class}>
       {props.children}
     </a>
   ),
@@ -651,6 +651,34 @@ describe('Pulse system-alert overview scope', () => {
           metadata: { resourceType: 'storage' },
         }),
       ).toBe('/proxmox/storage?resource=mock-cluster-1-pve1-local');
+    });
+
+    it('gives alert card actions explicit button types, touch targets, and focus-visible rings', () => {
+      const alert = makeSystemAlert('cpu', {
+        id: 'resource-cpu-a11y',
+        resourceId: 'vm-101',
+        resourceName: 'web-edge-01',
+        metadata: { resourceType: 'vm' },
+      });
+      render(() => (
+        <AlertOverviewAlertCard alert={alert} state={state} timelineState={timelineState} />
+      ));
+      const link = screen.getByRole('link', { name: 'web-edge-01' });
+      expect(link.className).toContain('focus-visible:ring-2');
+
+      const ack = screen.getByRole('button', { name: 'Acknowledge' });
+      const more = screen.getByRole('button', { name: 'More' });
+      expect(ack).toHaveAttribute('type', 'button');
+      expect(ack.className).toContain('min-h-11');
+      expect(ack.className).toContain('focus-visible:ring-2');
+      expect(more.className).toContain('min-h-11');
+      expect(more.className).toContain('focus-visible:ring-2');
+
+      fireEvent.click(more);
+      const timeline = screen.getByRole('button', { name: 'Timeline' });
+      expect(timeline).toHaveAttribute('type', 'button');
+      expect(timeline.className).toContain('min-h-11');
+      expect(timeline.className).toContain('focus-visible:ring-2');
     });
   });
 });

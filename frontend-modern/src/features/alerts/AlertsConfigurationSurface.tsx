@@ -75,7 +75,8 @@ export function AlertsConfigurationSurface(
             </p>
             <Show when={state.configLoadError()}>
               <button
-                class="min-h-11 shrink-0 rounded-md border border-border px-4 py-2 text-sm text-base-content hover:bg-surface-hover"
+                type="button"
+                class="min-h-11 shrink-0 rounded-md border border-border px-4 py-2 text-sm text-base-content hover:bg-surface-hover focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0"
                 onClick={() => void state.loadAlertConfiguration()}
               >
                 {getAlertConfigReloadLabel()}
@@ -115,7 +116,7 @@ export function AlertsConfigurationSurface(
               <div class="flex w-full gap-2 sm:w-auto">
                 <button
                   type="button"
-                  class="flex-1 rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60 sm:flex-initial"
+                  class="min-h-11 flex-1 rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-blue-700 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-60 sm:min-h-0 sm:flex-initial"
                   disabled={
                     !state.isConfigLoaded() ||
                     state.isReloadingConfig() ||
@@ -139,7 +140,7 @@ export function AlertsConfigurationSurface(
                 </button>
                 <button
                   type="button"
-                  class="flex-1 rounded-md border border-border bg-surface px-4 py-2 text-sm text-base-content transition-colors hover:bg-surface-hover disabled:cursor-not-allowed disabled:opacity-60 sm:flex-initial"
+                  class="min-h-11 flex-1 rounded-md border border-border bg-surface px-4 py-2 text-sm text-base-content transition-colors hover:bg-surface-hover focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 disabled:cursor-not-allowed disabled:opacity-60 sm:min-h-0 sm:flex-initial"
                   disabled={state.isReloadingConfig() || state.isSavingConfig()}
                   onClick={async () => {
                     await state.loadAlertConfiguration({ notify: true });

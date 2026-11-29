@@ -103,10 +103,17 @@ export const ResourceOperatorStateSection: Component<ResourceOperatorStateSectio
     return `${String(Math.floor(normalized / 60)).padStart(2, '0')}:${String(normalized % 60).padStart(2, '0')}`;
   };
 
-  const timeToMinute = (value: string): number => {
-    const [hours, minutes] = value.split(':').map(Number);
+  const parseTimeToMinute = (value: string): number | null => {
+    const match = /^(\d{2}):(\d{2})$/.exec(value.trim());
+    if (!match) return null;
+    const hours = Number(match[1]);
+    const minutes = Number(match[2]);
+    if (hours < 0 || hours > 23 || minutes < 0 || minutes > 59) return null;
     return hours * 60 + minutes;
   };
+
+  const FOCUS_RING = 'focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500';
+  const INPUT_FOCUS = 'focus:outline-hidden focus:ring-1 focus:ring-blue-400';
 
   const capabilityDisplayName = (name: string): string =>
     name
@@ -196,8 +203,8 @@ export const ResourceOperatorStateSection: Component<ResourceOperatorStateSectio
     const windowChanged = autoWindowEnabled()
       ? !persistedAuto.window ||
         persistedAuto.window.timezone !== autoWindowTimezone() ||
-        persistedAuto.window.startMinute !== timeToMinute(autoWindowStart()) ||
-        persistedAuto.window.endMinute !== timeToMinute(autoWindowEnd())
+        persistedAuto.window.startMinute !== parseTimeToMinute(autoWindowStart()) ||
+        persistedAuto.window.endMinute !== parseTimeToMinute(autoWindowEnd())
       : Boolean(persistedAuto.window);
     return (
       monitoringMode() !== persistedMonitoringMode ||
@@ -233,10 +240,28 @@ export const ResourceOperatorStateSection: Component<ResourceOperatorStateSectio
     setConfirmingLock(false);
   };
 
+  const buildAutoRemediationWindow = () => {
+    if (!autoWindowEnabled()) return undefined;
+    const startMinute = parseTimeToMinute(autoWindowStart());
+    const endMinute = parseTimeToMinute(autoWindowEnd());
+    if (startMinute === null || endMinute === null) return undefined;
+    return {
+      timezone: autoWindowTimezone().trim() || 'UTC',
+      startMinute,
+      endMinute,
+    };
+  };
+
   const handleSave = async () => {
+    const policyError = autoPolicyValidationError();
+    if (policyError) {
+      notificationStore.error(policyError);
+      return;
+    }
     setSaving(true);
     try {
       const current = persisted();
+      const autoWindow = buildAutoRemediationWindow();
       const input: ResourceOperatorStateInput = {
         monitoringMode: monitoringMode(),
         lifecycleState: lifecycleState(),
@@ -245,15 +270,7 @@ export const ResourceOperatorStateSection: Component<ResourceOperatorStateSectio
         autoRemediationPolicy: {
           enabled: autoRemediationEnabled(),
           capabilityNames: autoCapabilities(),
-          ...(autoWindowEnabled()
-            ? {
-                window: {
-                  timezone: autoWindowTimezone(),
-                  startMinute: timeToMinute(autoWindowStart()),
-                  endMinute: timeToMinute(autoWindowEnd()),
-                },
-              }
-            : {}),
+          ...(autoWindow ? { window: autoWindow } : {}),
         },
         // Preserve any maintenance-window data the API currently holds
         // — window scheduling is a separate action and clobbering it
@@ -336,8 +353,18 @@ export const ResourceOperatorStateSection: Component<ResourceOperatorStateSectio
   const autoPolicyValidationError = createMemo(() => {
     if (!autoRemediationEnabled()) return '';
     if (autoCapabilities().length === 0) return 'Select at least one eligible capability.';
-    if (autoWindowEnabled() && autoWindowStart() === autoWindowEnd()) {
-      return 'The automatic-action window must have different start and end times.';
+    if (autoWindowEnabled()) {
+      const startMinute = parseTimeToMinute(autoWindowStart());
+      const endMinute = parseTimeToMinute(autoWindowEnd());
+      if (startMinute === null || endMinute === null) {
+        return 'Both automatic-action start and end times are required.';
+      }
+      if (!autoWindowTimezone().trim()) {
+        return 'Automatic-action timezone is required.';
+      }
+      if (startMinute === endMinute) {
+        return 'The automatic-action window must have different start and end times.';
+      }
     }
     return '';
   });
@@ -482,7 +509,12 @@ export const ResourceOperatorStateSection: Component<ResourceOperatorStateSectio
     if (scheduleKind() === 'recurring') {
       if (scheduleWeekdays().length === 0) return 'Select at least one day.';
       if (!scheduleTimezone().trim()) return 'Timezone is required.';
-      if (scheduleRecurringStart() === scheduleRecurringEnd()) {
+      const startMinute = parseTimeToMinute(scheduleRecurringStart());
+      const endMinute = parseTimeToMinute(scheduleRecurringEnd());
+      if (startMinute === null || endMinute === null) {
+        return 'Both recurring start and end times are required.';
+      }
+      if (startMinute === endMinute) {
         return 'Recurring start and end times must differ.';
       }
       return null;
@@ -497,16 +529,16 @@ export const ResourceOperatorStateSection: Component<ResourceOperatorStateSectio
   const handleScheduleSave = async () => {
     const start = parseLocalFromInput(scheduleStart());
     const end = parseLocalFromInput(scheduleEnd());
-    if (scheduleKind() === 'once' && (!start || !end)) {
-      notificationStore.error('Both start and end are required.');
+    const validationError = scheduleValidationError();
+    if (validationError) {
+      notificationStore.error(validationError);
       return;
     }
-    if (scheduleKind() === 'once' && end!.getTime() <= start!.getTime()) {
-      notificationStore.error('Maintenance end must be strictly after start.');
-      return;
-    }
+    const recurringStartMinute = parseTimeToMinute(scheduleRecurringStart());
+    const recurringEndMinute = parseTimeToMinute(scheduleRecurringEnd());
     setSaving(true);
     try {
+      const autoWindow = buildAutoRemediationWindow();
       const input: ResourceOperatorStateInput = {
         // Keep the toggle state intact when scheduling — operator
         // editing one facet must not lose work on the other.
@@ -517,15 +549,7 @@ export const ResourceOperatorStateSection: Component<ResourceOperatorStateSectio
         autoRemediationPolicy: {
           enabled: autoRemediationEnabled(),
           capabilityNames: autoCapabilities(),
-          ...(autoWindowEnabled()
-            ? {
-                window: {
-                  timezone: autoWindowTimezone(),
-                  startMinute: timeToMinute(autoWindowStart()),
-                  endMinute: timeToMinute(autoWindowEnd()),
-                },
-              }
-            : {}),
+          ...(autoWindow ? { window: autoWindow } : {}),
         },
         maintenanceStartAt: scheduleKind() === 'once' ? start!.toISOString() : undefined,
         maintenanceEndAt: scheduleKind() === 'once' ? end!.toISOString() : undefined,
@@ -534,8 +558,8 @@ export const ResourceOperatorStateSection: Component<ResourceOperatorStateSectio
             ? {
                 timezone: scheduleTimezone().trim(),
                 weekdays: scheduleWeekdays(),
-                startMinute: timeToMinute(scheduleRecurringStart()),
-                endMinute: timeToMinute(scheduleRecurringEnd()),
+                startMinute: recurringStartMinute!,
+                endMinute: recurringEndMinute!,
               }
             : undefined,
         maintenanceScope: scheduleScope(),
@@ -559,6 +583,7 @@ export const ResourceOperatorStateSection: Component<ResourceOperatorStateSectio
   const handleClearMaintenanceWindow = async () => {
     setSaving(true);
     try {
+      const autoWindow = buildAutoRemediationWindow();
       const input: ResourceOperatorStateInput = {
         monitoringMode: monitoringMode(),
         lifecycleState: lifecycleState(),
@@ -567,15 +592,7 @@ export const ResourceOperatorStateSection: Component<ResourceOperatorStateSectio
         autoRemediationPolicy: {
           enabled: autoRemediationEnabled(),
           capabilityNames: autoCapabilities(),
-          ...(autoWindowEnabled()
-            ? {
-                window: {
-                  timezone: autoWindowTimezone(),
-                  startMinute: timeToMinute(autoWindowStart()),
-                  endMinute: timeToMinute(autoWindowEnd()),
-                },
-              }
-            : {}),
+          ...(autoWindow ? { window: autoWindow } : {}),
         },
         maintenanceStartAt: undefined,
         maintenanceEndAt: undefined,
@@ -791,7 +808,7 @@ export const ResourceOperatorStateSection: Component<ResourceOperatorStateSectio
                   type="button"
                   onClick={handleOpenScheduler}
                   disabled={saving()}
-                  class="min-h-11 self-start rounded-sm border border-border px-2.5 py-1 text-xs font-medium text-base-content hover:bg-surface-hover disabled:opacity-50 sm:min-h-0"
+                  class={`min-h-11 self-start rounded-sm border border-border px-2.5 py-1 text-xs font-medium text-base-content hover:bg-surface-hover disabled:opacity-50 sm:min-h-0 ${FOCUS_RING}`}
                 >
                   Schedule window
                 </button>
@@ -802,7 +819,7 @@ export const ResourceOperatorStateSection: Component<ResourceOperatorStateSectio
                   type="button"
                   onClick={handleOpenScheduler}
                   disabled={saving()}
-                  class="min-h-11 px-2.5 py-1 text-xs font-medium text-base-content border border-border rounded-sm hover:bg-surface-hover disabled:opacity-50 sm:min-h-0"
+                  class={`min-h-11 px-2.5 py-1 text-xs font-medium text-base-content border border-border rounded-sm hover:bg-surface-hover disabled:opacity-50 sm:min-h-0 ${FOCUS_RING}`}
                 >
                   Edit window
                 </button>
@@ -810,7 +827,7 @@ export const ResourceOperatorStateSection: Component<ResourceOperatorStateSectio
                   type="button"
                   onClick={handleClearMaintenanceWindow}
                   disabled={saving()}
-                  class="min-h-11 px-2.5 py-1 text-xs font-medium text-amber-700 border border-amber-200 rounded-sm hover:bg-amber-50 dark:text-amber-300 dark:border-amber-800 dark:hover:bg-amber-900/25 disabled:opacity-50 sm:min-h-0"
+                  class={`min-h-11 px-2.5 py-1 text-xs font-medium text-amber-700 border border-amber-200 rounded-sm hover:bg-amber-50 dark:text-amber-300 dark:border-amber-800 dark:hover:bg-amber-900/25 disabled:opacity-50 sm:min-h-0 ${FOCUS_RING}`}
                 >
                   Cancel window
                 </button>
@@ -825,15 +842,19 @@ export const ResourceOperatorStateSection: Component<ResourceOperatorStateSectio
             <div class="inline-flex gap-0.5 rounded-sm border border-border bg-surface p-0.5 text-xs">
               <button
                 type="button"
+                aria-pressed={scheduleKind() === 'once'}
+                disabled={saving()}
                 onClick={() => setScheduleKind('once')}
-                class={`rounded-sm px-2.5 py-1 ${scheduleKind() === 'once' ? 'bg-blue-600 text-white' : 'text-muted hover:bg-surface-hover'}`}
+                class={`min-h-11 rounded-sm px-2.5 py-1 disabled:opacity-50 sm:min-h-0 ${FOCUS_RING} ${scheduleKind() === 'once' ? 'bg-blue-600 text-white' : 'text-muted hover:text-base-content hover:bg-surface-hover'}`}
               >
                 One time
               </button>
               <button
                 type="button"
+                aria-pressed={scheduleKind() === 'recurring'}
+                disabled={saving()}
                 onClick={() => setScheduleKind('recurring')}
-                class={`rounded-sm px-2.5 py-1 ${scheduleKind() === 'recurring' ? 'bg-blue-600 text-white' : 'text-muted hover:bg-surface-hover'}`}
+                class={`min-h-11 rounded-sm px-2.5 py-1 disabled:opacity-50 sm:min-h-0 ${FOCUS_RING} ${scheduleKind() === 'recurring' ? 'bg-blue-600 text-white' : 'text-muted hover:text-base-content hover:bg-surface-hover'}`}
               >
                 Recurring
               </button>
@@ -847,7 +868,7 @@ export const ResourceOperatorStateSection: Component<ResourceOperatorStateSectio
                     type="datetime-local"
                     value={scheduleStart()}
                     onInput={(e) => setScheduleStart(e.currentTarget.value)}
-                    class="mt-0.5 min-h-11 w-full text-xs rounded-sm border border-border bg-surface px-2 py-1 text-base-content focus:outline-hidden focus:ring-1 focus:ring-blue-400 sm:min-h-0"
+                    class={`mt-0.5 min-h-11 w-full text-xs rounded-sm border border-border bg-surface px-2 py-1 text-base-content sm:min-h-0 ${INPUT_FOCUS}`}
                     disabled={saving()}
                   />
                 </label>
@@ -857,7 +878,7 @@ export const ResourceOperatorStateSection: Component<ResourceOperatorStateSectio
                     type="datetime-local"
                     value={scheduleEnd()}
                     onInput={(e) => setScheduleEnd(e.currentTarget.value)}
-                    class="mt-0.5 min-h-11 w-full text-xs rounded-sm border border-border bg-surface px-2 py-1 text-base-content focus:outline-hidden focus:ring-1 focus:ring-blue-400 sm:min-h-0"
+                    class={`mt-0.5 min-h-11 w-full text-xs rounded-sm border border-border bg-surface px-2 py-1 text-base-content sm:min-h-0 ${INPUT_FOCUS}`}
                     disabled={saving()}
                   />
                 </label>
@@ -870,7 +891,7 @@ export const ResourceOperatorStateSection: Component<ResourceOperatorStateSectio
                       type="button"
                       onClick={() => applyPresetDuration(hours)}
                       disabled={saving()}
-                      class="min-h-11 min-w-11 px-1.5 py-0.5 rounded-sm border border-border hover:bg-surface-hover disabled:opacity-50 sm:min-h-0 sm:min-w-0"
+                      class={`min-h-11 min-w-11 px-1.5 py-0.5 rounded-sm border border-border text-base-content hover:bg-surface-hover disabled:opacity-50 sm:min-h-0 sm:min-w-0 ${FOCUS_RING}`}
                     >
                       {hours}h
                     </button>
@@ -889,8 +910,9 @@ export const ResourceOperatorStateSection: Component<ResourceOperatorStateSectio
                         <button
                           type="button"
                           aria-pressed={scheduleWeekdays().includes(value)}
+                          disabled={saving()}
                           onClick={() => toggleMaintenanceWeekday(value)}
-                          class={`min-h-9 rounded-sm border px-2 text-xs ${scheduleWeekdays().includes(value) ? 'border-blue-600 bg-blue-50 text-blue-700 dark:bg-blue-950/25 dark:text-blue-200' : 'border-border text-muted hover:bg-surface-hover'}`}
+                          class={`min-h-11 rounded-sm border px-2 text-xs disabled:opacity-50 sm:min-h-8 ${FOCUS_RING} ${scheduleWeekdays().includes(value) ? 'border-blue-600 bg-blue-50 text-blue-700 dark:bg-blue-950/25 dark:text-blue-200' : 'border-border text-muted hover:text-base-content hover:bg-surface-hover'}`}
                         >
                           {label}
                         </button>
@@ -905,7 +927,8 @@ export const ResourceOperatorStateSection: Component<ResourceOperatorStateSectio
                       type="time"
                       value={scheduleRecurringStart()}
                       onInput={(event) => setScheduleRecurringStart(event.currentTarget.value)}
-                      class="mt-0.5 min-h-11 w-full rounded-sm border border-border bg-surface px-2 text-xs text-base-content sm:min-h-0"
+                      disabled={saving()}
+                      class={`mt-0.5 min-h-11 w-full rounded-sm border border-border bg-surface px-2 py-1 text-xs text-base-content sm:min-h-0 ${INPUT_FOCUS}`}
                     />
                   </label>
                   <label class="block">
@@ -914,7 +937,8 @@ export const ResourceOperatorStateSection: Component<ResourceOperatorStateSectio
                       type="time"
                       value={scheduleRecurringEnd()}
                       onInput={(event) => setScheduleRecurringEnd(event.currentTarget.value)}
-                      class="mt-0.5 min-h-11 w-full rounded-sm border border-border bg-surface px-2 text-xs text-base-content sm:min-h-0"
+                      disabled={saving()}
+                      class={`mt-0.5 min-h-11 w-full rounded-sm border border-border bg-surface px-2 py-1 text-xs text-base-content sm:min-h-0 ${INPUT_FOCUS}`}
                     />
                   </label>
                   <label class="block">
@@ -923,7 +947,8 @@ export const ResourceOperatorStateSection: Component<ResourceOperatorStateSectio
                       type="text"
                       value={scheduleTimezone()}
                       onInput={(event) => setScheduleTimezone(event.currentTarget.value)}
-                      class="mt-0.5 min-h-11 w-full rounded-sm border border-border bg-surface px-2 text-xs text-base-content sm:min-h-0"
+                      disabled={saving()}
+                      class={`mt-0.5 min-h-11 w-full rounded-sm border border-border bg-surface px-2 py-1 text-xs text-base-content sm:min-h-0 ${INPUT_FOCUS}`}
                     />
                   </label>
                 </div>
@@ -937,6 +962,7 @@ export const ResourceOperatorStateSection: Component<ResourceOperatorStateSectio
               label="Applies to"
               density="compact"
               value={scheduleScope()}
+              disabled={saving()}
               onChange={(event) =>
                 setScheduleScope(
                   event.currentTarget.value as 'resource' | 'resource_and_descendants',
@@ -956,14 +982,16 @@ export const ResourceOperatorStateSection: Component<ResourceOperatorStateSectio
                 value={scheduleReason()}
                 onInput={(e) => setScheduleReason(e.currentTarget.value)}
                 placeholder="e.g. Q3 storage upgrade, kernel patch reboot"
-                class="mt-0.5 min-h-11 w-full text-xs rounded-sm border border-border bg-surface px-2 py-1 text-base-content focus:outline-hidden focus:ring-1 focus:ring-blue-400 sm:min-h-0"
+                class={`mt-0.5 min-h-11 w-full text-xs rounded-sm border border-border bg-surface px-2 py-1 text-base-content sm:min-h-0 ${INPUT_FOCUS}`}
                 disabled={saving()}
                 maxLength={200}
               />
             </label>
 
             <Show when={scheduleValidationError()}>
-              <p class="text-[11px] text-red-700 dark:text-red-400">{scheduleValidationError()}</p>
+              <p class="text-[11px] text-red-700 dark:text-red-400" role="alert">
+                {scheduleValidationError()}
+              </p>
             </Show>
 
             <div class="flex items-center justify-end gap-2 pt-1">
@@ -971,7 +999,7 @@ export const ResourceOperatorStateSection: Component<ResourceOperatorStateSectio
                 type="button"
                 onClick={() => setSchedulerOpen(false)}
                 disabled={saving()}
-                class="min-h-11 px-2.5 py-1 text-xs font-medium text-muted hover:bg-surface-hover rounded-sm transition-colors disabled:opacity-50 sm:min-h-0"
+                class={`min-h-11 px-2.5 py-1 text-xs font-medium text-muted hover:text-base-content hover:bg-surface-hover rounded-sm transition-colors disabled:opacity-50 sm:min-h-0 ${FOCUS_RING}`}
               >
                 Cancel
               </button>
@@ -979,7 +1007,7 @@ export const ResourceOperatorStateSection: Component<ResourceOperatorStateSectio
                 type="button"
                 onClick={handleScheduleSave}
                 disabled={saving() || Boolean(scheduleValidationError())}
-                class="min-h-11 px-2.5 py-1 text-xs font-medium text-white bg-blue-600 hover:bg-blue-700 disabled:bg-blue-400 rounded-sm transition-colors sm:min-h-0"
+                class={`min-h-11 px-2.5 py-1 text-xs font-medium text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-50 rounded-sm transition-colors sm:min-h-0 ${FOCUS_RING}`}
               >
                 {saving() ? 'Saving…' : 'Save window'}
               </button>
@@ -1066,7 +1094,7 @@ export const ResourceOperatorStateSection: Component<ResourceOperatorStateSectio
                         value={autoWindowStart()}
                         onInput={(event) => setAutoWindowStart(event.currentTarget.value)}
                         disabled={saving()}
-                        class="mt-0.5 w-full rounded-sm border border-border bg-surface px-2 py-1 text-xs text-base-content"
+                        class={`mt-0.5 min-h-11 w-full rounded-sm border border-border bg-surface px-2 py-1 text-xs text-base-content sm:min-h-0 ${INPUT_FOCUS}`}
                       />
                     </label>
                     <label class="block text-[11px] text-muted">
@@ -1076,7 +1104,7 @@ export const ResourceOperatorStateSection: Component<ResourceOperatorStateSectio
                         value={autoWindowEnd()}
                         onInput={(event) => setAutoWindowEnd(event.currentTarget.value)}
                         disabled={saving()}
-                        class="mt-0.5 w-full rounded-sm border border-border bg-surface px-2 py-1 text-xs text-base-content"
+                        class={`mt-0.5 min-h-11 w-full rounded-sm border border-border bg-surface px-2 py-1 text-xs text-base-content sm:min-h-0 ${INPUT_FOCUS}`}
                       />
                     </label>
                     <label class="block text-[11px] text-muted">
@@ -1086,13 +1114,13 @@ export const ResourceOperatorStateSection: Component<ResourceOperatorStateSectio
                         value={autoWindowTimezone()}
                         onInput={(event) => setAutoWindowTimezone(event.currentTarget.value)}
                         disabled={saving()}
-                        class="mt-0.5 w-full rounded-sm border border-border bg-surface px-2 py-1 text-xs text-base-content"
+                        class={`mt-0.5 min-h-11 w-full rounded-sm border border-border bg-surface px-2 py-1 text-xs text-base-content sm:min-h-0 ${INPUT_FOCUS}`}
                       />
                     </label>
                   </div>
                 </Show>
                 <Show when={autoPolicyValidationError()}>
-                  <p class="text-[11px] text-red-700 dark:text-red-400">
+                  <p class="text-[11px] text-red-700 dark:text-red-400" role="alert">
                     {autoPolicyValidationError()}
                   </p>
                 </Show>
@@ -1171,14 +1199,14 @@ export const ResourceOperatorStateSection: Component<ResourceOperatorStateSectio
               <button
                 type="button"
                 onClick={confirmLockToggle}
-                class="rounded-sm border border-red-400 bg-white px-2 py-1 text-xs font-medium text-red-900 hover:bg-red-100 dark:border-red-700 dark:bg-red-900/25 dark:text-red-100 dark:hover:bg-red-800"
+                class={`min-h-11 rounded-sm border border-red-400 bg-white px-2.5 py-1 text-xs font-medium text-red-900 hover:bg-red-100 dark:border-red-700 dark:bg-red-900/25 dark:text-red-100 dark:hover:bg-red-800 sm:min-h-0 ${FOCUS_RING}`}
               >
                 Lock this resource
               </button>
               <button
                 type="button"
                 onClick={cancelLockToggle}
-                class="rounded-sm border border-border bg-surface px-2 py-1 text-xs font-medium text-muted hover:bg-surface-hover"
+                class={`min-h-11 rounded-sm border border-border bg-surface px-2.5 py-1 text-xs font-medium text-muted hover:text-base-content hover:bg-surface-hover sm:min-h-0 ${FOCUS_RING}`}
               >
                 Cancel
               </button>
@@ -1192,7 +1220,7 @@ export const ResourceOperatorStateSection: Component<ResourceOperatorStateSectio
               type="button"
               onClick={handleClear}
               disabled={saving()}
-              class="px-2.5 py-1 text-xs font-medium text-muted hover:text-base-content hover:bg-surface-hover rounded-sm transition-colors disabled:opacity-50"
+              class={`min-h-11 px-2.5 py-1 text-xs font-medium text-muted hover:text-base-content hover:bg-surface-hover rounded-sm transition-colors disabled:opacity-50 sm:min-h-0 ${FOCUS_RING}`}
             >
               Clear all overrides
             </button>
@@ -1202,7 +1230,7 @@ export const ResourceOperatorStateSection: Component<ResourceOperatorStateSectio
               type="button"
               onClick={handleDiscard}
               disabled={saving()}
-              class="px-2.5 py-1 text-xs font-medium text-muted hover:bg-surface-hover rounded-sm transition-colors disabled:opacity-50"
+              class={`min-h-11 px-2.5 py-1 text-xs font-medium text-muted hover:text-base-content hover:bg-surface-hover rounded-sm transition-colors disabled:opacity-50 sm:min-h-0 ${FOCUS_RING}`}
             >
               Discard
             </button>
@@ -1210,7 +1238,7 @@ export const ResourceOperatorStateSection: Component<ResourceOperatorStateSectio
               type="button"
               onClick={handleSave}
               disabled={saving() || Boolean(autoPolicyValidationError())}
-              class="px-2.5 py-1 text-xs font-medium text-white bg-blue-600 hover:bg-blue-700 disabled:bg-blue-400 rounded-sm transition-colors"
+              class={`min-h-11 px-2.5 py-1 text-xs font-medium text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-50 rounded-sm transition-colors sm:min-h-0 ${FOCUS_RING}`}
             >
               {saving() ? 'Saving…' : 'Save overrides'}
             </button>

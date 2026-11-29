@@ -305,7 +305,7 @@ export function AlertResourceTableRow(props: AlertResourceTableRowProps) {
             when={props.resource.type === 'agent'}
             fallback={
               <span
-                class={`text-sm font-medium truncate flex-nowrap ${props.resource.disabled ? 'text-slate-500 ' : 'text-base-content'}`}
+                class={`text-sm font-medium truncate flex-nowrap ${props.resource.disabled ? 'text-muted' : 'text-base-content'}`}
               >
                 {getAlertResourceName(props.resource)}
               </span>
@@ -317,7 +317,7 @@ export function AlertResourceTableRow(props: AlertResourceTableRowProps) {
                 url={props.resource.host as string | null | undefined}
                 class="min-w-0"
                 nameClass={`truncate text-sm font-medium ${
-                  props.resource.disabled ? 'text-slate-500' : 'text-base-content'
+                  props.resource.disabled ? 'text-muted' : 'text-base-content'
                 }`}
                 title={`Open ${resourceLabel()} web interface`}
               />
@@ -399,7 +399,7 @@ export function AlertResourceTableRow(props: AlertResourceTableRowProps) {
                 <Show
                   when={onToggle}
                   fallback={
-                    <span class="text-sm text-slate-400" aria-hidden="true">
+                    <span class="text-sm text-muted" aria-hidden="true">
                       -
                     </span>
                   }
@@ -447,7 +447,7 @@ export function AlertResourceTableRow(props: AlertResourceTableRowProps) {
                           openMetricEditor();
                         }
                       }}
-                      class="cursor-pointer hover:bg-surface-hover rounded-sm px-1 py-0.5 transition-colors"
+                      class="cursor-pointer hover:bg-surface-hover rounded-sm px-1 py-0.5 transition-colors focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-400"
                       title={getAlertResourceTableEditMetricTitle()}
                       aria-label={`Edit ${column} threshold for ${resourceLabel()}: ${metricValueText(metric, displayValue(metric))}`}
                     >
@@ -573,7 +573,7 @@ export function AlertResourceTableRow(props: AlertResourceTableRowProps) {
 
             if (!props.onToggleNodeConnectivity) {
               return (
-                <span class="text-sm text-slate-400" aria-hidden="true">
+                <span class="text-sm text-muted" aria-hidden="true">
                   -
                 </span>
               );
