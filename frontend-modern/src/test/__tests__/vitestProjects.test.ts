@@ -219,4 +219,32 @@ describe('vitest project partitioning and conditional setup helpers', () => {
       realSetupFiles.some((entry) => typeof entry === 'string' && /jest-dom/.test(entry)),
     ).toBe(false);
   });
+
+  it('splits stateless node tests into nodeSharedFiles while isolating mocks, env, stores, and script tests', () => {
+    const root = createFixtureRoot({
+      'src/utils/pureMath.ts': 'export const double = (n: number) => n * 2;\n',
+      'src/stores/session.ts': 'export let activeUser = "anon";\n',
+      'src/utils/__tests__/stateless.test.ts':
+        "import { double } from '@/utils/pureMath';\nexport const out = double(21);\n",
+      'src/utils/__tests__/withSpy.test.ts':
+        "import { vi } from 'vitest';\nimport { double } from '@/utils/pureMath';\nexport const spy = vi.spyOn(Math, 'max');\nexport const out = double(2);\n",
+      'src/utils/__tests__/withEnv.test.ts': 'export const flag = process.env.PULSE_TEST;\n',
+      'src/utils/__tests__/withStore.test.ts':
+        "import { activeUser } from '@/stores/session';\nexport const who = activeUser;\n",
+      'scripts/__tests__/pureScript.test.mjs': 'export const ok = true;\n',
+      'scripts/__tests__/domScript.test.mjs': 'export const title = document.title;\n',
+      'scripts/__tests__/explicitScript.test.mjs':
+        '// @vitest-environment node\nexport const ok = true;\n',
+    });
+
+    const { nodeFiles, nodeSharedFiles, nodeIsolatedFiles } = partitionVitestFiles(root);
+    expect(nodeSharedFiles).toEqual(['src/utils/__tests__/stateless.test.ts']);
+    expect(nodeIsolatedFiles).toEqual([
+      'scripts/__tests__/pureScript.test.mjs',
+      'src/utils/__tests__/withEnv.test.ts',
+      'src/utils/__tests__/withSpy.test.ts',
+      'src/utils/__tests__/withStore.test.ts',
+    ]);
+    expect(nodeFiles).toEqual([...nodeSharedFiles, ...nodeIsolatedFiles].sort());
+  });
 });

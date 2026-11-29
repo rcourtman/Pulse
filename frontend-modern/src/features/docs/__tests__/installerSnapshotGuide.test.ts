@@ -1,14 +1,10 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { renderDocMarkdown } from '../docMarkdown';
+import { createGuideFixture } from './guideFixture';
 
 const read = (file: string) => readFileSync(path.resolve(process.cwd(), '..', file), 'utf8');
-const article = (name: string) => {
-  const result = document.createElement('article');
-  result.innerHTML = renderDocMarkdown(read(`docs/${name}.md`), name);
-  return result;
-};
+const article = createGuideFixture((name: string) => read(`docs/${name}.md`));
 const section = () => {
   const heading = article('AUTO_UPDATE').querySelector('#installer-configuration-snapshots');
   expect(heading).not.toBeNull();

@@ -2,18 +2,21 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { renderDocMarkdown } from '../docMarkdown';
+import { createGuideFixture } from './guideFixture';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../../..');
 const servedDocs = path.join(repoRoot, 'frontend-modern/public/docs');
+const renderGuide = createGuideFixture((name: string) =>
+  readFileSync(
+    name === 'FAQ' && process.env.PULSE_TEMPERATURE_FAQ_TEST_INPUT
+      ? process.env.PULSE_TEMPERATURE_FAQ_TEST_INPUT
+      : path.join(servedDocs, `${name}.md`),
+    'utf8',
+  ),
+);
 
 function temperatureFAQ(): HTMLElement {
-  const source = readFileSync(
-    process.env.PULSE_TEMPERATURE_FAQ_TEST_INPUT ?? path.join(servedDocs, 'FAQ.md'),
-    'utf8',
-  );
-  const article = document.createElement('article');
-  article.innerHTML = renderDocMarkdown(source, 'FAQ');
+  const article = renderGuide('FAQ');
   const heading = article.querySelector('#how-do-i-monitor-temperature');
   expect(heading).not.toBeNull();
   const section = document.createElement('section');
@@ -62,11 +65,7 @@ describe('shipped temperature FAQ', () => {
       '/docs/TEMPERATURE_MONITORING#recommended-pulse-agent-proxmox',
       '/docs/TEMPERATURE_MONITORING',
     ]);
-    const guide = document.createElement('article');
-    guide.innerHTML = renderDocMarkdown(
-      readFileSync(path.join(servedDocs, 'TEMPERATURE_MONITORING.md'), 'utf8'),
-      'TEMPERATURE_MONITORING',
-    );
+    const guide = renderGuide('TEMPERATURE_MONITORING');
     for (const link of links) {
       const fragment = link.getAttribute('href')!.split('#')[1];
       if (fragment) expect(guide.querySelector(`#${fragment}`)).not.toBeNull();
@@ -98,11 +97,7 @@ describe('shipped temperature FAQ', () => {
   });
 
   it('makes the existing extra-sensor view findable without promising battery alerts', () => {
-    const guide = document.createElement('article');
-    guide.innerHTML = renderDocMarkdown(
-      readFileSync(path.join(servedDocs, 'TEMPERATURE_MONITORING.md'), 'utf8'),
-      'TEMPERATURE_MONITORING',
-    );
+    const guide = renderGuide('TEMPERATURE_MONITORING');
     const heading = guide.querySelector('#other-linux-sensors-and-fan-readings');
     expect(heading).not.toBeNull();
     const section = document.createElement('section');

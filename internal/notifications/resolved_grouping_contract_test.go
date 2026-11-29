@@ -17,7 +17,10 @@ import (
 
 func waitResolvedContract(t *testing.T, predicate func() bool) {
 	t.Helper()
-	deadline := time.Now().Add(12 * time.Second)
+	// NotificationQueue polls retries on a 5-second processorTicker with 2s and
+	// 4s backoff before moving attempt 3 to the DLQ; worst-case phase alignment
+	// across three attempts is ~16s before accounting for -race CPU contention.
+	deadline := time.Now().Add(30 * time.Second)
 	for !predicate() {
 		if time.Now().After(deadline) {
 			t.Fatal("notification condition not reached")
