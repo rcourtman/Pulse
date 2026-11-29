@@ -546,7 +546,7 @@ is not a Pulse API token.
 ```http
 POST /api/notifications/webhooks
 X-Pulse-Org-ID: acme-corp
-Authorization: Bearer <instance-wide token with settings:write>
+Authorization: Bearer <token with settings:write>
 Content-Type: application/json
 
 {
