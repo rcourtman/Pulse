@@ -826,6 +826,142 @@ describe('websocket store resilience', () => {
     }
   });
 
+  describe('full-state REST recovery ownership', () => {
+    const snapshot = (lastUpdate: number) => ({
+      resources: [
+        { id: 'recovery-host', type: 'agent', name: 'recovery-host', lastSeen: lastUpdate },
+      ],
+      connectedInfrastructure: [
+        { id: 'recovery-infra', name: 'recovery-host', status: 'online', lastSeen: lastUpdate },
+      ],
+      activeAlerts: [{ ...withdrawalAlert, value: lastUpdate }],
+      recentlyResolved: [],
+      lastUpdate,
+    });
+    const deliver = (type: string, data: unknown) => {
+      currentInstance!.onmessage?.({ data: JSON.stringify({ type, data }) } as MessageEvent);
+    };
+    const withholdSnapshot = () =>
+      deliver('stateTooLarge', {
+        supersedes: 'rawData',
+        bytes: MAX_INBOUND_WEBSOCKET_MESSAGE_BYTES + 1,
+        maxBytes: MAX_INBOUND_WEBSOCKET_MESSAGE_BYTES,
+        resourceCount: 1,
+        hydrateFrom: '/api/state',
+      });
+    const pendingRead = () => {
+      let resolve!: (value: unknown) => void;
+      let reject!: (error: Error) => void;
+      const promise = new Promise((done, fail) => {
+        resolve = done;
+        reject = fail;
+      });
+      return { promise, resolve, reject };
+    };
+
+    it('keeps newer socket resources, infrastructure, alerts and delta lineage over a late REST body', async () => {
+      const oldRead = pendingRead();
+      apiFetchJSONMock.mockReturnValueOnce(oldRead.promise);
+      const { store, dispose } = await createStoreHarness();
+      try {
+        vi.advanceTimersByTime(1);
+        deliver('initialState', snapshot(100));
+        withholdSnapshot();
+        expect(apiFetchJSONMock).toHaveBeenCalledExactlyOnceWith('/api/state');
+
+        deliver('rawData', snapshot(300));
+        oldRead.resolve(snapshot(200));
+        await flushMicrotasks();
+        expect(store.state.lastUpdate).toBe(300);
+        expect(store.state.resources[0]?.lastSeen).toBe(300);
+        expect(store.state.connectedInfrastructure[0]?.lastSeen).toBe(300);
+        expect(store.activeAlerts[withdrawalAlert.id]?.value).toBe(300);
+
+        deliver('rawData', {
+          resourceDelta: { upserts: [{ id: 'recovery-host', lastSeen: 400 }] },
+          connectedInfrastructureDelta: { upserts: [{ id: 'recovery-infra', lastSeen: 400 }] },
+          activeAlertsDelta: { upserts: [{ id: withdrawalAlert.id, value: 400 }] },
+          lastUpdate: 400,
+        });
+        expect(store.state.resources[0]?.lastSeen).toBe(400);
+        expect(store.state.connectedInfrastructure[0]?.lastSeen).toBe(400);
+        expect(store.activeAlerts[withdrawalAlert.id]?.value).toBe(400);
+        expect(apiFetchJSONMock).toHaveBeenCalledTimes(1);
+      } finally {
+        dispose();
+      }
+    });
+
+    it.each(['resolve', 'reject'] as const)(
+      'does not let a retired connection %s or release the replacement recovery owner',
+      async (settlement) => {
+        const oldRead = pendingRead();
+        const newRead = pendingRead();
+        apiFetchJSONMock.mockReturnValueOnce(oldRead.promise).mockReturnValueOnce(newRead.promise);
+        const { store, dispose } = await createStoreHarness();
+        try {
+          vi.advanceTimersByTime(1);
+          deliver('initialState', snapshot(100));
+          withholdSnapshot();
+          store.reconnect();
+          vi.advanceTimersByTime(1);
+          withholdSnapshot();
+          expect(apiFetchJSONMock).toHaveBeenCalledTimes(2);
+
+          if (settlement === 'resolve') oldRead.resolve(snapshot(200));
+          else oldRead.reject(new Error('retired recovery failed'));
+          await flushMicrotasks();
+          expect(store.state.lastUpdate).toBe(100);
+          expect(store.state.resources[0]?.lastSeen).toBe(100);
+          expect(store.initialDataReceived()).toBe(false);
+
+          // Even after the throttle window, a still-pending replacement owns
+          // the read. The old finally block must not admit a concurrent one.
+          vi.advanceTimersByTime(30_001);
+          withholdSnapshot();
+          expect(apiFetchJSONMock).toHaveBeenCalledTimes(2);
+          newRead.resolve(snapshot(300));
+          await flushMicrotasks();
+          expect(store.state.resources[0]?.lastSeen).toBe(300);
+          expect(store.state.connectedInfrastructure[0]?.lastSeen).toBe(300);
+          expect(store.activeAlerts[withdrawalAlert.id]?.value).toBe(300);
+          expect(store.initialDataReceived()).toBe(true);
+        } finally {
+          dispose();
+        }
+      },
+    );
+
+    it.each(['resolve', 'reject'] as const)(
+      'does not apply or schedule trailing work when a disposed recovery %ss',
+      async (settlement) => {
+        const oldRead = pendingRead();
+        apiFetchJSONMock.mockReturnValueOnce(oldRead.promise);
+        const { store, dispose } = await createStoreHarness();
+        try {
+          vi.advanceTimersByTime(1);
+          deliver('initialState', snapshot(100));
+          withholdSnapshot();
+          withholdSnapshot(); // Coalesce a trailing refresh while pending.
+          dispose();
+          if (settlement === 'resolve') oldRead.resolve(snapshot(200));
+          else oldRead.reject(new Error('disposed recovery failed'));
+          await flushMicrotasks();
+          vi.advanceTimersByTime(60_000);
+          await flushMicrotasks();
+          expect(store.state.lastUpdate).toBe(100);
+          expect(store.state.resources[0]?.lastSeen).toBe(100);
+          expect(store.state.connectedInfrastructure[0]?.lastSeen).toBe(100);
+          expect(store.activeAlerts[withdrawalAlert.id]?.value).toBe(100);
+          expect(apiFetchJSONMock).toHaveBeenCalledExactlyOnceWith('/api/state');
+          expect(vi.getTimerCount()).toBe(0);
+        } finally {
+          dispose();
+        }
+      },
+    );
+  });
+
   it('keeps URL-switched sockets isolated until their own snapshot arrives', async () => {
     const { store, dispose } = await createStoreHarness();
     try {
