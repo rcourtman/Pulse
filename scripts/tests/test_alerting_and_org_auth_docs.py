@@ -74,6 +74,7 @@ class AlertingAndOrgAuthDocsTest(unittest.TestCase):
         for token in (
             "Managing notification destinations and rehearsals (`/api/notifications/*`)",
             "API tokens bound to a non-default organization are refused with HTTP `403`",
+            "instance-wide API tokens cannot access non-default organizations via `X-Pulse-Org-ID`",
             "Saving or testing new Apprise CLI targets also requires an instance administrator",
             "configure Apprise through an HTTP API server instead",
             "`/api/notifications/terminal-failures/*`",
@@ -89,6 +90,8 @@ class AlertingAndOrgAuthDocsTest(unittest.TestCase):
         reg_router = (ROOT / "internal/api/router_routes_registration.go").read_text(encoding="utf-8")
         org_handlers = (ROOT / "internal/api/org_handlers.go").read_text(encoding="utf-8")
         authz_go = (ROOT / "internal/api/authorization.go").read_text(encoding="utf-8")
+        api_tokens_go = (ROOT / "internal/config/api_tokens.go").read_text(encoding="utf-8")
+        security_go = (ROOT / "internal/api/security_setup_fix.go").read_text(encoding="utf-8")
 
         # Agent report scopes must match registration routes: agent:report, docker:report, kubernetes:report.
         self.assertIn('HandleFunc("/api/agents/agent/report", RequireOrgAdmin(r.config, RequireScope(config.ScopeAgentReport,', reg_router)
@@ -106,10 +109,17 @@ class AlertingAndOrgAuthDocsTest(unittest.TestCase):
         self.assertIn("apiTokenActsForOwner(token)", authz_go)
         self.assertIn("immediately blocks user-owned API tokens bound to that organization", doc)
 
-        # Apprise CLI live saves/tests and /api/notifications/* token limits.
+        # Apprise CLI live saves/tests and /api/notifications/* token limits:
+        # CanAccessOrg denies unbound/default-bound tokens on non-default orgs,
+        # while RequireOrgManager refuses org-bound tokens via tokenActsForInstance.
+        self.assertIn("if r.OrgID == \"\" && len(r.OrgIDs) == 0 {", api_tokens_go)
+        self.assertIn("func tokenActsForInstance(record *config.APITokenRecord) bool", security_go)
         self.assertIn("Saving or testing new Apprise command-line targets in **Alerts → Notifications** also requires an instance administrator", doc)
         self.assertIn("Notification destination endpoints (`/api/notifications/*`) refuse API tokens bound to a non-default organization with HTTP `403`", doc)
-        self.assertIn("while `/api/alerts/*` accepts organization-bound `monitoring:read` and `monitoring:write` tokens", doc)
+        self.assertIn("instance-wide (unbound or `default`-bound) API tokens are denied access to non-default organizations (`403 access_denied`)", doc)
+        self.assertIn("manage non-default organizations' webhooks, email, and Apprise in a signed-in organization owner or admin session", doc)
+        self.assertIn("By contrast, `/api/alerts/*` accepts organization-bound `monitoring:read` and `monitoring:write` tokens", doc)
+        self.assertNotIn("instance-wide `settings:write` token sending `X-Pulse-Org-ID`", doc)
 
         # POST /api/orgs and DELETE /api/orgs/{id} enforce session_required and must be marked (session only).
         for func_name in ("HandleCreateOrg", "HandleDeleteOrg"):

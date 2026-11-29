@@ -105,11 +105,14 @@ allowlist as alert webhooks and ignores `HTTP_PROXY` and `HTTPS_PROXY`.
 Managing notification destinations and rehearsals (`/api/notifications/*`)
 requires an instance administrator or an organization owner or admin in a
 signed-in session, or an instance-wide (unbound or `default`-bound) API token
-with `settings:write` (`settings:read` for reads). API tokens bound to a
-non-default organization are refused with HTTP `403`. Saving or testing new
-Apprise CLI targets also requires an instance administrator (non-instance
-organization owners and admins receive HTTP `403` and should configure Apprise
-through an HTTP API server instead).
+with `settings:write` (`settings:read` for reads) for the `default`
+organization. API tokens bound to a non-default organization are refused with
+HTTP `403`, and instance-wide API tokens cannot access non-default
+organizations via `X-Pulse-Org-ID`, so manage non-default organizations'
+destinations in a signed-in session. Saving or testing new Apprise CLI targets
+also requires an instance administrator (non-instance organization owners and
+admins receive HTTP `403` and should configure Apprise through an HTTP API
+server instead).
 
 Email delivery enforces an SMTP send rate limit defaulting to **60 emails per
 minute** when unset. Pulse negotiates `AUTH PLAIN` and falls back to
