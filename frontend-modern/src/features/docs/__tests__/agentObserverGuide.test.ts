@@ -70,8 +70,7 @@ describe('Agent observer trust and API-access choice', () => {
     for (const [doc, anchor] of targets) {
       const href = doc === 'UNIFIED_AGENT' ? `#${anchor}` : `/docs/${doc}#${anchor}`;
       expect(section.querySelector(`a[href="${href}"]`)).not.toBeNull();
-      const article = document.createElement('article');
-      article.innerHTML = renderDocMarkdown(readDoc(doc), doc);
+      const article = renderGuide(doc);
       expect(article.querySelector(`#${anchor}`)).not.toBeNull();
     }
     expect(readFileSync(path.join(frontendRoot, 'public/docs/UNIFIED_AGENT.md'), 'utf8')).toBe(

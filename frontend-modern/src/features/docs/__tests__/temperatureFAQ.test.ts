@@ -65,11 +65,7 @@ describe('shipped temperature FAQ', () => {
       '/docs/TEMPERATURE_MONITORING#recommended-pulse-agent-proxmox',
       '/docs/TEMPERATURE_MONITORING',
     ]);
-    const guide = document.createElement('article');
-    guide.innerHTML = renderDocMarkdown(
-      readFileSync(path.join(servedDocs, 'TEMPERATURE_MONITORING.md'), 'utf8'),
-      'TEMPERATURE_MONITORING',
-    );
+    const guide = renderGuide('TEMPERATURE_MONITORING');
     for (const link of links) {
       const fragment = link.getAttribute('href')!.split('#')[1];
       if (fragment) expect(guide.querySelector(`#${fragment}`)).not.toBeNull();
@@ -101,11 +97,7 @@ describe('shipped temperature FAQ', () => {
   });
 
   it('makes the existing extra-sensor view findable without promising battery alerts', () => {
-    const guide = document.createElement('article');
-    guide.innerHTML = renderDocMarkdown(
-      readFileSync(path.join(servedDocs, 'TEMPERATURE_MONITORING.md'), 'utf8'),
-      'TEMPERATURE_MONITORING',
-    );
+    const guide = renderGuide('TEMPERATURE_MONITORING');
     const heading = guide.querySelector('#other-linux-sensors-and-fan-readings');
     expect(heading).not.toBeNull();
     const section = document.createElement('section');

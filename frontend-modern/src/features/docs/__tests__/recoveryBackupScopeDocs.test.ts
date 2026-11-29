@@ -102,8 +102,7 @@ describe('Recovery backup scope guidance', () => {
       ['AUTO_UPDATE', 'what-an-update-snapshot-contains'],
     ]) {
       expect(article.querySelector(`a[href="/docs/${name}#${anchor}"]`)).not.toBeNull();
-      const target = document.createElement('article');
-      target.innerHTML = renderDocMarkdown(readDoc(`${name}.md`), name);
+      const target = renderGuide(name);
       expect(target.querySelector(`#${anchor}`)).not.toBeNull();
     }
     expect(article.querySelector('a[href="#where-to-look"]')).not.toBeNull();
