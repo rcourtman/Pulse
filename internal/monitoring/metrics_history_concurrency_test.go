@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/rs/zerolog"
-	"github.com/rs/zerolog/log"
 )
 
 func TestMetricsHistoryConcurrentAccess(t *testing.T) {
@@ -90,16 +89,14 @@ func TestMetricsHistoryCleanupLoggingDoesNotBlockHistory(t *testing.T) {
 		history.AddNodeMetric("live", "cpu", 7, time.Now())
 		time.Sleep(time.Minute)
 
-		// The package logger is shared. Do not run in parallel, and wait
+		// The package log sink is shared. Do not run in parallel, and wait
 		// for all work to exit before restoring it.
-		saved, level := log.Logger, zerolog.GlobalLevel()
 		sink := blockedCacheExpiryLog{
 			message: "Cleaned up stale metrics history entries",
 			entered: make(chan struct{}),
 			resume:  make(chan struct{}),
 		}
-		log.Logger = zerolog.New(sink).Level(zerolog.DebugLevel)
-		zerolog.SetGlobalLevel(zerolog.DebugLevel)
+		restoreLogs := setPackageTestLogOutput(t, sink, zerolog.DebugLevel)
 		done := make(chan struct{})
 		go func() {
 			defer close(done)
@@ -109,8 +106,7 @@ func TestMetricsHistoryCleanupLoggingDoesNotBlockHistory(t *testing.T) {
 			close(sink.resume)
 			<-done
 			synctest.Wait()
-			log.Logger = saved
-			zerolog.SetGlobalLevel(level)
+			restoreLogs()
 		}()
 		synctest.Wait()
 		select {

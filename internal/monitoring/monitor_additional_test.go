@@ -23,7 +23,6 @@ import (
 	unifiedresources "github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
 	"github.com/rcourtman/pulse-go-rewrite/pkg/proxmox"
 	"github.com/rs/zerolog"
-	"github.com/rs/zerolog/log"
 )
 
 type fakeDockerChecker struct{}
@@ -3085,11 +3084,6 @@ func TestScheduledPVENodeOfflineLogDoesNotBlockPeerPoll(t *testing.T) {
 		{"expired grace", "Node offline and grace period expired", "offline", 10 * time.Minute},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			original, originalLevel := log.Logger, zerolog.GlobalLevel()
-			defer func() {
-				log.Logger = original
-				zerolog.SetGlobalLevel(originalLevel)
-			}()
 			synctest.Test(t, func(t *testing.T) {
 				ctx, cancel := context.WithCancel(t.Context())
 				defer cancel()
@@ -3111,8 +3105,8 @@ func TestScheduledPVENodeOfflineLogDoesNotBlockPeerPoll(t *testing.T) {
 				entered, release := make(chan struct{}), make(chan struct{})
 				unblock := sync.OnceFunc(func() { close(release) })
 				defer unblock()
-				log.Logger = zerolog.New(stalledNodeOfflineLog{tc.message, entered, release}).Level(zerolog.DebugLevel)
-				zerolog.SetGlobalLevel(zerolog.DebugLevel)
+				restoreLogs := setPackageTestLogOutput(t, stalledNodeOfflineLog{tc.message, entered, release}, zerolog.DebugLevel)
+				defer restoreLogs()
 
 				runPoll := func(name string) <-chan struct{} {
 					t.Helper()
@@ -3192,15 +3186,14 @@ func TestScheduledPollPanicLogKeepsWorkerVisible(t *testing.T) {
 		{name: "process-limited-worker", processLimit: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			original := log.Logger
-			defer func() { log.Logger = original }()
 			synctest.Test(t, func(t *testing.T) {
 				// Create the gates within the bubble so the fake clock can
 				// advance while the synchronous recovery log is blocked.
 				entered, release := make(chan struct{}), make(chan struct{})
-				log.Logger = zerolog.New(stalledPollPanicLog{entered: entered, release: release}).Level(zerolog.ErrorLevel)
+				restoreLogs := setPackageTestLogOutput(t, stalledPollPanicLog{entered: entered, release: release}, zerolog.ErrorLevel)
 				unblock := sync.OnceFunc(func() { close(release) })
 				ctx, cancel := context.WithCancel(t.Context())
+				defer restoreLogs()
 				defer cancel()
 				defer unblock()
 
