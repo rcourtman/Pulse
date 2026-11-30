@@ -494,6 +494,15 @@ func Run(ctx context.Context, version string) (runErr error) {
 	// Start AI patrol service for background infrastructure monitoring
 	router.StartPatrol(ctx)
 
+	updateRestartChan := make(chan struct{}, 1)
+	router.SetUpdateRestartHook(func() {
+		select {
+		case updateRestartChan <- struct{}{}:
+		default:
+		}
+	})
+	router.StartProAutoUpdater(ctx)
+
 	// Start AI chat service
 	router.StartAIChat(ctx)
 	startup.mark("AI services started")
@@ -918,6 +927,10 @@ func Run(ctx context.Context, version string) (runErr error) {
 			} else {
 				log.Info().Msg("Runtime configuration reloaded")
 			}
+
+		case <-updateRestartChan:
+			log.Info().Msg("Shutting down server cleanly for update restart...")
+			goto shutdown
 
 		case <-sigChan:
 			log.Info().Msg("Shutting down server...")

@@ -66,6 +66,7 @@ func (h *ConfigHandlers) handleGetSystemSettings(w http.ResponseWriter, r *http.
 		settings.UpdateChannel = cfg.UpdateChannel
 		settings.AutoUpdateEnabled = cfg.AutoUpdateEnabled
 		settings.AutoUpdatePreviewConsent = cfg.AutoUpdatePreviewConsent
+		settings.AutoUpdateProConsent = cfg.AutoUpdateProConsent
 		settings.LogLevel = cfg.LogLevel
 		settings.DiscoveryEnabled = cfg.DiscoveryEnabled
 		settings.DiscoverySubnet = cfg.DiscoverySubnet

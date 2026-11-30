@@ -687,3 +687,26 @@ func TestAutoUpdateVersionProbeHasHardDeadline(t *testing.T) {
 		t.Fatalf("deadline: %v, duration %s, output %s", err, time.Since(start), out)
 	}
 }
+
+func TestAutoUpdateEnvVetoExitsCleanly(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "system.json"), []byte(`{"autoUpdateEnabled":true,"updateChannel":"stable"}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	script := "set -euo pipefail\nlog() { printf '%s: %s\n' \"$1\" \"$2\"; }\n" +
+		extractAutoUpdateAdmissionFunction(t, "check_auto_updates_enabled") +
+		"\ncheck_auto_updates_enabled\necho STILL_RUNNING\n"
+	cmd := exec.Command("bash", "-c", script)
+	cmd.Env = append(os.Environ(), "CONFIG_DIR="+dir, "PULSE_DISABLE_AUTO_UPDATE=true")
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("env veto should exit 0, got %v output=%q", err, out)
+	}
+	if strings.Contains(string(out), "STILL_RUNNING") {
+		t.Fatalf("env veto must exit before proceeding, got output=%q", out)
+	}
+	if !strings.Contains(string(out), "PULSE_DISABLE_AUTO_UPDATE") {
+		t.Fatalf("expected env veto log line, got output=%q", out)
+	}
+}

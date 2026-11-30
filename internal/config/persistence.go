@@ -1608,6 +1608,7 @@ type SystemSettings struct {
 	UpdateChannel                string               `json:"updateChannel,omitempty"`
 	AutoUpdateEnabled            bool                 `json:"autoUpdateEnabled"` // Removed omitempty so false is saved
 	AutoUpdatePreviewConsent     bool                 `json:"autoUpdatePreviewConsent,omitempty"`
+	AutoUpdateProConsent         bool                 `json:"autoUpdateProConsent,omitempty"`
 	LogLevel                     string               `json:"logLevel,omitempty"`
 	DiscoveryEnabled             bool                 `json:"discoveryEnabled"`
 	DiscoverySubnet              string               `json:"discoverySubnet,omitempty"`

@@ -152,3 +152,15 @@ func buildTarballWithPulseBinary(t *testing.T, binary []byte) []byte {
 
 	return buf.Bytes()
 }
+
+func TestSelfTestNewBinaryRequiresProEditionWhenRequested(t *testing.T) {
+	commBin := writeFakeVersionScript(t, "echo 'Pulse v6.10.0-beta.4'")
+	if err := selfTestNewBinaryWithOptions(context.Background(), commBin, t.TempDir(), "6.10.0-beta.4", true); err == nil {
+		t.Fatal("expected community binary output to fail Pro edition self-test")
+	}
+
+	proBin := writeFakeVersionScript(t, "echo 'Pulse Pro v6.10.0-beta.4'")
+	if err := selfTestNewBinaryWithOptions(context.Background(), proBin, t.TempDir(), "6.10.0-beta.4", true); err != nil {
+		t.Fatalf("expected Pro binary output to pass self-test, got: %v", err)
+	}
+}

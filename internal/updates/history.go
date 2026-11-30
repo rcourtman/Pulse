@@ -42,11 +42,12 @@ const (
 type InitiatedVia string
 
 const (
-	InitiatedViaUI      InitiatedVia = "ui"
-	InitiatedViaAPI     InitiatedVia = "api"
-	InitiatedViaCLI     InitiatedVia = "cli"
-	InitiatedViaScript  InitiatedVia = "script"
-	InitiatedViaWebhook InitiatedVia = "webhook"
+	InitiatedViaUI           InitiatedVia = "ui"
+	InitiatedViaAPI          InitiatedVia = "api"
+	InitiatedViaCLI          InitiatedVia = "cli"
+	InitiatedViaScript       InitiatedVia = "script"
+	InitiatedViaWebhook      InitiatedVia = "webhook"
+	InitiatedViaProScheduler InitiatedVia = "pro_scheduler"
 )
 
 // UpdateHistoryEntry represents a single update event

@@ -113,3 +113,118 @@ func TestSystemSettingsAutoUpdatePreviewConsent(t *testing.T) {
 		t.Fatalf("expected 400 for non-boolean autoUpdatePreviewConsent, got %d", postRec.Code)
 	}
 }
+
+func TestSystemSettingsAutoUpdateProConsentAndEnvVeto(t *testing.T) {
+	dir := t.TempDir()
+	p := config.NewConfigPersistence(dir)
+	const tokenVal = "test-pro-settings-token-0123456789abcdef"
+	cfg := &config.Config{
+		ConfigPath:    dir,
+		UpdateChannel: "stable",
+		APITokens: []config.APITokenRecord{
+			{
+				ID:     "test-token",
+				Name:   "test",
+				Hash:   auth.HashAPIToken(tokenVal),
+				Scopes: []string{config.ScopeSettingsRead, config.ScopeSettingsWrite},
+			},
+		},
+	}
+	h := NewSystemSettingsHandler(cfg, p, nil, nil, nil, nil, nil)
+	h.mtMonitor = nil
+	h.isProEditionFunc = func() bool { return true }
+	h.autoUpdateCapabilityFunc = func() pulseupdates.AutoUpdateCapability {
+		return pulseupdates.AutoUpdateCapability{
+			Supported:        true,
+			PreviewSupported: true,
+			Mechanism:        pulseupdates.AutoUpdateMechanismInApp,
+		}
+	}
+
+	doGet := func() SystemSettingsResponse {
+		req := httptest.NewRequest(http.MethodGet, "/api/system/settings", nil)
+		req.Header.Set("X-API-Token", tokenVal)
+		rec := httptest.NewRecorder()
+		h.HandleGetSystemSettings(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("GET status=%d body=%s", rec.Code, rec.Body.String())
+		}
+		var got SystemSettingsResponse
+		if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+			t.Fatalf("decode GET: %v", err)
+		}
+		return got
+	}
+
+	doPost := func(raw string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodPost, "/api/system/settings/update", bytes.NewBufferString(raw))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("X-API-Token", tokenVal)
+		rec := httptest.NewRecorder()
+		h.HandleUpdateSystemSettings(rec, req)
+		return rec
+	}
+
+	// Dormant Pro stable config (autoUpdateEnabled:true, autoUpdateProConsent:false) stays disabled.
+	if err := p.SaveSystemSettings(config.SystemSettings{
+		UpdateChannel:     "stable",
+		AutoUpdateEnabled: true,
+	}); err != nil {
+		t.Fatalf("seed settings: %v", err)
+	}
+	got := doGet()
+	if got.AutoUpdateEnabled || got.AutoUpdateProConsent {
+		t.Fatalf("dormant Pro config must stay disabled on GET, got enabled=%t proConsent=%t", got.AutoUpdateEnabled, got.AutoUpdateProConsent)
+	}
+	if got.AutoUpdateCapability == nil || got.AutoUpdateCapability.Mechanism != pulseupdates.AutoUpdateMechanismInApp {
+		t.Fatalf("expected in_app capability, got %+v", got.AutoUpdateCapability)
+	}
+
+	// Explicit Pro opt-in activates Stable unattended updates.
+	rec := doPost(`{"updateChannel":"stable","autoUpdateEnabled":true,"autoUpdateProConsent":true}`)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("POST Pro stable opt-in status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	if !cfg.AutoUpdateEnabled || !cfg.AutoUpdateProConsent {
+		t.Fatalf("expected Pro stable opt-in active, got enabled=%t proConsent=%t", cfg.AutoUpdateEnabled, cfg.AutoUpdateProConsent)
+	}
+
+	// Switching to Preview without previewConsent still disables auto-updates on Pro.
+	rec = doPost(`{"updateChannel":"rc","autoUpdateEnabled":true,"autoUpdateProConsent":true,"autoUpdatePreviewConsent":false}`)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("POST Pro preview without previewConsent status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	if cfg.AutoUpdateEnabled || cfg.AutoUpdatePreviewConsent {
+		t.Fatalf("Pro preview without previewConsent must disable auto-updates")
+	}
+
+	// Explicit Pro + Preview opt-in activates Preview unattended updates.
+	rec = doPost(`{"updateChannel":"rc","autoUpdateEnabled":true,"autoUpdateProConsent":true,"autoUpdatePreviewConsent":true}`)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("POST Pro preview opt-in status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	if !cfg.AutoUpdateEnabled || !cfg.AutoUpdateProConsent || !cfg.AutoUpdatePreviewConsent {
+		t.Fatalf("expected Pro + Preview opt-in active")
+	}
+
+	// Non-boolean autoUpdateProConsent is rejected.
+	rec = doPost(`{"autoUpdateProConsent":"yes"}`)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for non-boolean autoUpdateProConsent, got %d", rec.Code)
+	}
+
+	// Host env veto forces autoUpdateEnabled off, reports envOverrides, and rejects enabling with 409.
+	t.Setenv("PULSE_DISABLE_AUTO_UPDATE", "true")
+	got = doGet()
+	if got.AutoUpdateEnabled || !got.EnvOverrides["autoUpdateEnabled"] {
+		t.Fatalf("expected env veto on GET, got enabled=%t overrides=%+v", got.AutoUpdateEnabled, got.EnvOverrides)
+	}
+	rec = doPost(`{"autoUpdateEnabled":true,"autoUpdateProConsent":true}`)
+	if rec.Code != http.StatusConflict {
+		t.Fatalf("expected 409 when enabling under PULSE_DISABLE_AUTO_UPDATE, got %d body=%s", rec.Code, rec.Body.String())
+	}
+	rec = doPost(`{"theme":"dark","autoUpdateEnabled":false}`)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected unrelated save with autoUpdateEnabled:false to succeed under env veto, got %d body=%s", rec.Code, rec.Body.String())
+	}
+}

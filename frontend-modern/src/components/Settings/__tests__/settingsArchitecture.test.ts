@@ -369,7 +369,13 @@ describe('settings architecture guardrails', () => {
 
   it('wires preview auto-update consent and host capability through useSettingsSystemPanels', () => {
     const setAutoUpdatePreviewConsent = () => false;
-    const autoUpdateCapability = () => ({ supported: true, previewSupported: true });
+    const setAutoUpdateProConsent = () => false;
+    const autoUpdateEnvLocked = () => false;
+    const autoUpdateCapability = () => ({
+      supported: true,
+      previewSupported: true,
+      mechanism: 'in_app' as const,
+    });
     const panels = useSettingsSystemPanels({
       systemSettings: {
         versionInfo: () => null,
@@ -380,6 +386,8 @@ describe('settings architecture guardrails', () => {
         autoUpdateEnabled: () => false,
         setAutoUpdateEnabled: () => false,
         setAutoUpdatePreviewConsent,
+        setAutoUpdateProConsent,
+        autoUpdateEnvLocked,
         autoUpdateCapability,
         checkForUpdates: async () => {},
         setHasUnsavedChanges: () => false,
@@ -395,6 +403,8 @@ describe('settings architecture guardrails', () => {
     });
     const updatesProps = panels.getUpdatesPanelProps();
     expect(updatesProps.setAutoUpdatePreviewConsent).toBe(setAutoUpdatePreviewConsent);
+    expect(updatesProps.setAutoUpdateProConsent).toBe(setAutoUpdateProConsent);
+    expect(updatesProps.autoUpdateEnvLocked).toBe(autoUpdateEnvLocked);
     expect(updatesProps.autoUpdateCapability).toBe(autoUpdateCapability);
   });
 

@@ -24,6 +24,7 @@ import (
 	pulseupdates "github.com/rcourtman/pulse-go-rewrite/internal/updates"
 	"github.com/rcourtman/pulse-go-rewrite/internal/utils"
 	"github.com/rcourtman/pulse-go-rewrite/internal/websocket"
+	"github.com/rcourtman/pulse-go-rewrite/pkg/edition"
 	"github.com/rs/zerolog/log"
 )
 
@@ -65,6 +66,7 @@ type SystemSettingsHandler struct {
 	}
 	defaultMonitor           SystemSettingsMonitor
 	autoUpdateCapabilityFunc func() pulseupdates.AutoUpdateCapability
+	isProEditionFunc         func() bool
 }
 
 type SystemSettingsResponse struct {
@@ -518,6 +520,11 @@ func validateSystemSettings(_ *config.SystemSettings, rawRequest map[string]inte
 			return fmt.Errorf("autoUpdatePreviewConsent must be a boolean")
 		}
 	}
+	if val, ok := rawRequest["autoUpdateProConsent"]; ok {
+		if _, ok := val.(bool); !ok {
+			return fmt.Errorf("autoUpdateProConsent must be a boolean")
+		}
+	}
 
 	if val, ok := rawRequest["discoveryEnabled"]; ok {
 		if _, ok := val.(bool); !ok {
@@ -787,8 +794,16 @@ func (h *SystemSettingsHandler) HandleGetSystemSettings(w http.ResponseWriter, r
 		// Expose effective telemetry value (respects env override)
 		effectiveTelemetry := h.config.TelemetryEnabled
 		settings.TelemetryEnabled = &effectiveTelemetry
+		proEdition := edition.IsPro()
+		if h.isProEditionFunc != nil {
+			proEdition = h.isProEditionFunc()
+		}
+		settings.AutoUpdateProConsent = config.EffectiveAutoUpdateProConsent(settings.AutoUpdateEnabled, proEdition, settings.AutoUpdateProConsent)
 		settings.AutoUpdatePreviewConsent = config.EffectiveAutoUpdatePreviewConsent(settings.UpdateChannel, settings.AutoUpdateEnabled, settings.AutoUpdatePreviewConsent)
-		settings.AutoUpdateEnabled = config.EffectiveAutoUpdateEnabledForChannel(settings.UpdateChannel, settings.AutoUpdateEnabled, settings.AutoUpdatePreviewConsent)
+		if proEdition && !settings.AutoUpdateProConsent {
+			settings.AutoUpdatePreviewConsent = false
+		}
+		settings.AutoUpdateEnabled = config.EffectiveAutoUpdateEnabledForEdition(settings.UpdateChannel, settings.AutoUpdateEnabled, settings.AutoUpdatePreviewConsent, proEdition, settings.AutoUpdateProConsent)
 	}
 
 	// Include env override information
@@ -796,7 +811,17 @@ func (h *SystemSettingsHandler) HandleGetSystemSettings(w http.ResponseWriter, r
 	if settings != nil {
 		response.SystemSettings = *settings
 	}
-	response.EnvOverrides = h.config.EnvOverrides
+	if len(h.config.EnvOverrides) > 0 || config.IsAutoUpdateDisabledByEnv() {
+		copied := make(map[string]bool, len(h.config.EnvOverrides)+2)
+		for k, v := range h.config.EnvOverrides {
+			copied[k] = v
+		}
+		if config.IsAutoUpdateDisabledByEnv() {
+			copied["autoUpdateEnabled"] = true
+			copied["PULSE_DISABLE_AUTO_UPDATE"] = true
+		}
+		response.EnvOverrides = copied
+	}
 	detectCapability := h.autoUpdateCapabilityFunc
 	if detectCapability == nil {
 		detectCapability = pulseupdates.DetectAutoUpdateCapability
@@ -945,6 +970,12 @@ func (h *SystemSettingsHandler) HandleUpdateSystemSettings(w http.ResponseWriter
 		writeErrorResponse(w, http.StatusConflict, "env_locked", "allowedOrigins is locked by the ALLOWED_ORIGINS environment variable", nil)
 		return
 	}
+	_, autoUpdateUpdated := rawRequest["autoUpdateEnabled"]
+	autoUpdateEnvLocked := config.IsAutoUpdateDisabledByEnv() || h.config.EnvOverrides["autoUpdateEnabled"] || h.config.EnvOverrides["PULSE_DISABLE_AUTO_UPDATE"]
+	if autoUpdateUpdated && autoUpdateEnvLocked && updates.AutoUpdateEnabled {
+		writeErrorResponse(w, http.StatusConflict, "env_locked", "autoUpdateEnabled is locked by the PULSE_DISABLE_AUTO_UPDATE environment variable", nil)
+		return
+	}
 
 	// Start with existing settings
 	settings := *existingSettings
@@ -1016,6 +1047,9 @@ func (h *SystemSettingsHandler) HandleUpdateSystemSettings(w http.ResponseWriter
 	if _, ok := rawRequest["autoUpdatePreviewConsent"]; ok {
 		settings.AutoUpdatePreviewConsent = updates.AutoUpdatePreviewConsent
 	}
+	if _, ok := rawRequest["autoUpdateProConsent"]; ok {
+		settings.AutoUpdateProConsent = updates.AutoUpdateProConsent
+	}
 	if _, ok := rawRequest["discoveryEnabled"]; ok {
 		settings.DiscoveryEnabled = updates.DiscoveryEnabled
 	}
@@ -1059,8 +1093,16 @@ func (h *SystemSettingsHandler) HandleUpdateSystemSettings(w http.ResponseWriter
 		settings.FullWidthMode = updates.FullWidthMode
 	}
 	settings.UpdateChannel = config.EffectiveUpdateChannel(settings.UpdateChannel, h.config.UpdateChannel)
+	proEdition := edition.IsPro()
+	if h.isProEditionFunc != nil {
+		proEdition = h.isProEditionFunc()
+	}
+	settings.AutoUpdateProConsent = config.EffectiveAutoUpdateProConsent(settings.AutoUpdateEnabled, proEdition, settings.AutoUpdateProConsent)
 	settings.AutoUpdatePreviewConsent = config.EffectiveAutoUpdatePreviewConsent(settings.UpdateChannel, settings.AutoUpdateEnabled, settings.AutoUpdatePreviewConsent)
-	settings.AutoUpdateEnabled = config.EffectiveAutoUpdateEnabledForChannel(settings.UpdateChannel, settings.AutoUpdateEnabled, settings.AutoUpdatePreviewConsent)
+	if proEdition && !settings.AutoUpdateProConsent {
+		settings.AutoUpdatePreviewConsent = false
+	}
+	settings.AutoUpdateEnabled = config.EffectiveAutoUpdateEnabledForEdition(settings.UpdateChannel, settings.AutoUpdateEnabled, settings.AutoUpdatePreviewConsent, proEdition, settings.AutoUpdateProConsent)
 
 	// Pre-save validation (may return errors before anything is persisted)
 	if settings.Theme != "" && settings.Theme != "light" && settings.Theme != "dark" {
@@ -1140,8 +1182,9 @@ func (h *SystemSettingsHandler) HandleUpdateSystemSettings(w http.ResponseWriter
 		// selection; the ordinary settings writer must publish on it too.
 		config.Mu.Lock()
 		h.config.UpdateChannel = settings.UpdateChannel
+		h.config.AutoUpdateProConsent = settings.AutoUpdateProConsent
 		h.config.AutoUpdatePreviewConsent = settings.AutoUpdatePreviewConsent
-		h.config.AutoUpdateEnabled = config.EffectiveAutoUpdateEnabledForChannel(settings.UpdateChannel, settings.AutoUpdateEnabled, settings.AutoUpdatePreviewConsent)
+		h.config.AutoUpdateEnabled = config.EffectiveAutoUpdateEnabledForEdition(settings.UpdateChannel, settings.AutoUpdateEnabled, settings.AutoUpdatePreviewConsent, proEdition, settings.AutoUpdateProConsent)
 		config.Mu.Unlock()
 		h.config.DiscoveryEnabled = settings.DiscoveryEnabled
 		if settings.DiscoverySubnet != "" {

@@ -31,9 +31,12 @@ export interface ReportBrandSettings {
 }
 
 export type AutoUpdateUnsupportedReason =
+  | 'env_disabled'
   | 'source_build'
   | 'docker'
   | 'pro'
+  | 'pro_not_activated'
+  | 'binary_not_writable'
   | 'unsupported_deployment'
   | 'timer_not_installed'
   | 'timer_disabled'
@@ -41,9 +44,12 @@ export type AutoUpdateUnsupportedReason =
 
 export type AutoUpdatePreviewUnsupportedReason = 'helper_outdated';
 
+export type AutoUpdateMechanism = 'systemd_timer' | 'in_app';
+
 export interface AutoUpdateCapability {
   supported: boolean;
   previewSupported: boolean;
+  mechanism?: AutoUpdateMechanism | string;
   reason?: AutoUpdateUnsupportedReason | string;
   previewReason?: AutoUpdatePreviewUnsupportedReason | string;
 }
@@ -55,6 +61,7 @@ export interface SystemConfig {
   connectionTimeout?: number; // Seconds before timeout (default: 10)
   autoUpdateEnabled: boolean; // Enable auto-updates
   autoUpdatePreviewConsent?: boolean; // Explicit opt-in for unattended Preview channel updates
+  autoUpdateProConsent?: boolean; // Explicit opt-in for unattended Pulse Pro updates
   updateChannel?: UpdateChannel; // Update channel: 'stable' | 'rc'
   backupPollingInterval?: number; // Backup polling interval in seconds (0 = default cadence)
   backupPollingEnabled?: boolean; // Enable backup polling of PVE/PBS data

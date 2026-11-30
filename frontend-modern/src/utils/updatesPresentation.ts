@@ -29,6 +29,16 @@ export const UPDATES_PANEL_COPY = {
     'Runs once daily overnight via the host systemd timer (stable releases only).',
   autoUpdatePreviewScheduleNote:
     'Runs once daily overnight via the host systemd timer (Preview and newer stable releases).',
+  autoUpdateProScheduleNote:
+    "Runs once daily overnight between 02:00 and 06:00 local time via Pulse Pro's built-in updater (stable releases only).",
+  autoUpdateProPreviewScheduleNote:
+    "Runs once daily overnight between 02:00 and 06:00 local time via Pulse Pro's built-in updater (Preview and newer stable releases).",
+  autoUpdateUnsupportedEnvDisabled:
+    'Automatic updates are disabled by the PULSE_DISABLE_AUTO_UPDATE environment variable on this host.',
+  autoUpdateUnsupportedProNotActivated:
+    'Activate your Pulse Pro license before enabling automatic updates.',
+  autoUpdateUnsupportedBinaryNotWritable:
+    'The Pulse binary directory is not writable by the service user, so Pulse Pro cannot install updates automatically.',
   autoUpdateUnsupportedDocker:
     'Automatic updates are managed by your container deployment. Update the image and recreate the container.',
   autoUpdateUnsupportedPro:
@@ -58,21 +68,33 @@ export function getAutoUpdateControlState(params: {
   versionInfo?: Pick<VersionInfo, 'isSourceBuild' | 'isDocker' | 'deploymentType'> | null;
   isProRuntime?: boolean;
   capability?: AutoUpdateCapability | null;
+  envLocked?: boolean;
 }): AutoUpdateControlState {
   const isPreview = params.channel === 'rc';
+  const isInAppPro = params.capability?.mechanism === 'in_app' || Boolean(params.isProRuntime);
   const description = isPreview
     ? UPDATES_PANEL_COPY.autoUpdatePreviewDescription
     : UPDATES_PANEL_COPY.autoUpdateDescription;
-  const scheduleNote = isPreview
-    ? UPDATES_PANEL_COPY.autoUpdatePreviewScheduleNote
-    : UPDATES_PANEL_COPY.autoUpdateScheduleNote;
+  const scheduleNote = isInAppPro
+    ? isPreview
+      ? UPDATES_PANEL_COPY.autoUpdateProPreviewScheduleNote
+      : UPDATES_PANEL_COPY.autoUpdateProScheduleNote
+    : isPreview
+      ? UPDATES_PANEL_COPY.autoUpdatePreviewScheduleNote
+      : UPDATES_PANEL_COPY.autoUpdateScheduleNote;
 
   const reasonToCopy = (reason?: string): string => {
     switch (reason) {
+      case 'env_disabled':
+        return UPDATES_PANEL_COPY.autoUpdateUnsupportedEnvDisabled;
       case 'docker':
         return UPDATES_PANEL_COPY.autoUpdateUnsupportedDocker;
       case 'pro':
         return UPDATES_PANEL_COPY.autoUpdateUnsupportedPro;
+      case 'pro_not_activated':
+        return UPDATES_PANEL_COPY.autoUpdateUnsupportedProNotActivated;
+      case 'binary_not_writable':
+        return UPDATES_PANEL_COPY.autoUpdateUnsupportedBinaryNotWritable;
       case 'source_build':
         return UPDATES_PANEL_COPY.autoUpdateUnsupportedSource;
       case 'timer_not_installed':
@@ -85,6 +107,15 @@ export function getAutoUpdateControlState(params: {
         return UPDATES_PANEL_COPY.autoUpdateUnsupportedDeployment;
     }
   };
+
+  if (params.envLocked) {
+    return {
+      supported: false,
+      disabledReason: UPDATES_PANEL_COPY.autoUpdateUnsupportedEnvDisabled,
+      description,
+      scheduleNote,
+    };
+  }
 
   if (params.capability) {
     if (!params.capability.supported) {

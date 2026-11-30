@@ -54,6 +54,8 @@ export interface UpdatesSettingsPanelProps {
   autoUpdateEnabled: Accessor<boolean>;
   setAutoUpdateEnabled: Setter<boolean>;
   setAutoUpdatePreviewConsent?: Setter<boolean>;
+  setAutoUpdateProConsent?: Setter<boolean>;
+  autoUpdateEnvLocked?: Accessor<boolean>;
   autoUpdateCapability?: Accessor<AutoUpdateCapability | null>;
   checkForUpdates: () => Promise<void>;
   setHasUnsavedChanges: Setter<boolean>;
@@ -79,12 +81,15 @@ export const UpdatesSettingsPanel: Component<UpdatesSettingsPanelProps> = (props
   // a Pro-runtime install must never be shown community pull commands.
   const isProRuntime = () => runtimeCapabilities()?.runtime?.build === 'pro';
   const isPreviewChannel = () => props.updateChannel() === 'rc';
+  const isInAppProAutoUpdate = () =>
+    isProRuntime() || props.autoUpdateCapability?.()?.mechanism === 'in_app';
   const autoUpdateControl = () =>
     getAutoUpdateControlState({
       channel: props.updateChannel(),
       versionInfo: props.versionInfo(),
       isProRuntime: isProRuntime(),
       capability: props.autoUpdateCapability?.(),
+      envLocked: props.autoUpdateEnvLocked?.(),
     });
   const autoUpdateLocked = () => !autoUpdateControl().supported;
   const updateChannelOptions = (): SelectionCardOption<UpdateChannelOptionValue>[] =>
@@ -360,6 +365,7 @@ export const UpdatesSettingsPanel: Component<UpdatesSettingsPanelProps> = (props
                 props.setAutoUpdatePreviewConsent?.(false);
                 if (value === 'rc') {
                   props.setAutoUpdateEnabled(false);
+                  props.setAutoUpdateProConsent?.(false);
                 }
               }
               props.setUpdateChannel(value);
@@ -416,6 +422,7 @@ export const UpdatesSettingsPanel: Component<UpdatesSettingsPanelProps> = (props
                     const checked = e.currentTarget.checked;
                     props.setAutoUpdateEnabled(checked);
                     props.setAutoUpdatePreviewConsent?.(isPreviewChannel() && checked);
+                    props.setAutoUpdateProConsent?.(isInAppProAutoUpdate() && checked);
                     props.setHasUnsavedChanges(true);
                   }}
                   disabled={autoUpdateLocked()}

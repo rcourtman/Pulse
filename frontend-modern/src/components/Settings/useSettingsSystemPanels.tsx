@@ -105,6 +105,8 @@ export function useSettingsSystemPanels(
       autoUpdateEnabled: params.systemSettings.autoUpdateEnabled,
       setAutoUpdateEnabled: params.systemSettings.setAutoUpdateEnabled,
       setAutoUpdatePreviewConsent: params.systemSettings.setAutoUpdatePreviewConsent,
+      setAutoUpdateProConsent: params.systemSettings.setAutoUpdateProConsent,
+      autoUpdateEnvLocked: params.systemSettings.autoUpdateEnvLocked,
       autoUpdateCapability: params.systemSettings.autoUpdateCapability,
       checkForUpdates: params.systemSettings.checkForUpdates,
       setHasUnsavedChanges: params.systemSettings.setHasUnsavedChanges,
