@@ -31,6 +31,7 @@ class VerifyReleaseContainerImagesTests(unittest.TestCase):
         docker_refusal: str = "",
         refusal_message: str = "insufficient_scope: authorization failed",
         attempts: str = "4",
+        diagnostic: Path | None = None,
     ) -> tuple[subprocess.CompletedProcess[str], str, list[str]]:
         with tempfile.TemporaryDirectory() as temp:
             temp_path = Path(temp)
@@ -110,6 +111,9 @@ class VerifyReleaseContainerImagesTests(unittest.TestCase):
                 command.chmod(0o755)
 
             env = os.environ.copy()
+            env.pop("VERIFY_CONTAINER_RESULT_FILE", None)
+            if diagnostic is not None:
+                env["VERIFY_CONTAINER_RESULT_FILE"] = str(diagnostic)
             env.update(
                 {
                     "PATH": f"{bin_path}:{env['PATH']}",
@@ -293,6 +297,52 @@ class VerifyReleaseContainerImagesTests(unittest.TestCase):
         )
         self.assertNotIn("retrying in", result.stderr)
         self.assertEqual(result.stdout, "")
+
+    def test_records_partial_verification_without_retrying_or_claiming_a_move(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            report = Path(directory) / "step-output"
+            reference = "docker.io/rcourtman/pulse-control-plane:v6.4.1"
+            result, attestations, reads = self.run_verifier(
+                docker_refusal=reference,
+                diagnostic=report,
+                refusal_message="insufficient_scope: authorization failed\nignored=provider text",
+            )
+            self.assertEqual(result.returncode, 29)
+            self.assertEqual(len(attestations.splitlines()), 2)
+            self.assertEqual(len(reads), 5)
+            self.assertEqual(reads[-1], reference)
+            self.assertEqual(report.read_text().splitlines(), [
+                "server_verification=tags_and_provenance_verified",
+                "control_plane_verification=access_refused",
+            ])
+
+    def test_diagnostic_distinguishes_read_failure_invalid_digest_and_disagreement(self) -> None:
+        for options, expected in (
+            ({"docker_fail_first": 99}, "manifest_read_failed"),
+            ({"overrides": {"ghcr.io/rcourtman/pulse:6.4.1": "invalid"}}, "invalid_manifest_digest"),
+            ({"overrides": {"ghcr.io/rcourtman/pulse:6.4.1": "sha256:" + "c" * 64}}, "exact_tags_disagree"),
+            ({"gh_exit": 1}, "attestation_failed"),
+        ):
+            with self.subTest(expected=expected), tempfile.TemporaryDirectory() as directory:
+                report = Path(directory) / "step-output"
+                result, _, _ = self.run_verifier(diagnostic=report, **options)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertEqual(report.read_text(), f"server_verification={expected}\n")
+
+    def test_diagnostic_writes_do_not_change_verifier_stdout_or_exit(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            report = Path(directory) / "step-output"
+            result, _, _ = self.run_verifier(diagnostic=report)
+            self.assertEqual(result.returncode, 0)
+            self.assertEqual(report.read_text().splitlines(), [
+                "server_verification=tags_and_provenance_verified",
+                "control_plane_verification=tags_and_provenance_verified",
+            ])
+            unavailable = Path(directory) / "missing" / "step-output"
+            lost, _, _ = self.run_verifier(diagnostic=unavailable)
+            self.assertEqual(lost.returncode, result.returncode)
+            self.assertEqual(lost.stdout, result.stdout)
+            self.assertIn("Could not record container verification diagnostic.", lost.stderr)
 
 
 if __name__ == "__main__":
