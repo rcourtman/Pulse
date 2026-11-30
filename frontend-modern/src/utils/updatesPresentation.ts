@@ -1,4 +1,5 @@
 import type { UpdateAvailability, UpdateInfo, VersionInfo } from '@/api/updates';
+import type { AutoUpdateCapability, UpdateChannel } from '@/types/config';
 import { formatRelativeTime } from '@/utils/format';
 
 export interface UpdateBuildBadge {
@@ -13,19 +14,138 @@ export const UPDATES_PANEL_COPY = {
   checkNowLabel: 'Check Now',
   checkingLabel: 'Checking...',
   updatePreferencesTitle: 'Update Preferences',
-  autoUpdateTitle: 'Automatic Stable Updates',
-  autoUpdateDescription:
-    'Supported host installs can automatically apply stable releases. Preview testing always stays manual.',
-  previewChannelTitle: 'Preview builds stay on a manual channel.',
+  autoUpdateTitle: 'Automatic Updates',
+  autoUpdateDescription: 'Automatically install stable releases overnight. Updates restart Pulse.',
+  autoUpdatePreviewDescription:
+    'Automatically install Preview builds (alpha, beta, and release candidates) and newer stable releases overnight. Updates restart Pulse.',
+  previewChannelTitle: 'Preview channel selected',
   previewChannelDescription:
-    'Use beta builds for user testing and release candidates only when they may become stable without product changes. Keep preview installs on staging or internal validation environments.',
+    'Beta builds and release candidates ship frequently for early testing. Keep preview installs on test or staging environments.',
   previewChannelAutoUpdateNotice:
-    'Automatic stable updates are unavailable while the Preview channel is selected.',
+    'Switching to Preview resets automatic updates to off. Turn on Automatic Updates above to install Preview builds automatically.',
   // The host systemd timer owns the schedule (daily overnight window with a
-  // randomized delay, see install.sh); it is not configurable from the UI.
+  // randomized delay, see install.sh). It is not configurable from the UI.
   autoUpdateScheduleNote:
-    'The host checks for stable releases once a day overnight and applies them automatically.',
+    'Runs once daily overnight via the host systemd timer (stable releases only).',
+  autoUpdatePreviewScheduleNote:
+    'Runs once daily overnight via the host systemd timer (Preview and newer stable releases).',
+  autoUpdateUnsupportedDocker:
+    'Automatic updates are managed by your container deployment. Update the image and recreate the container.',
+  autoUpdateUnsupportedPro:
+    'Automatic updates are not available for Pulse Pro installations. Use Check Now to install updates manually.',
+  autoUpdateUnsupportedSource: 'Automatic updates are unavailable for source builds.',
+  autoUpdateUnsupportedTimerMissing:
+    'Automatic updates require the Pulse systemd update timer. Run the server installer with --enable-auto-updates to set it up.',
+  autoUpdateUnsupportedTimerDisabled:
+    'The host pulse-update.timer systemd unit is disabled. Enable it on the host to allow automatic updates.',
+  autoUpdateUnsupportedHelperMissing:
+    'The host auto-update helper script is missing. Re-run the server installer to restore it.',
+  autoUpdateUnsupportedDeployment:
+    'Automatic updates are only supported on systemd and Proxmox VE host installations.',
+  autoUpdatePreviewHelperOutdated:
+    'This host has an older auto-update script that only installs stable releases. Run the server installer once to refresh it before enabling automatic Preview updates.',
 } as const;
+
+export interface AutoUpdateControlState {
+  supported: boolean;
+  disabledReason: string | null;
+  description: string;
+  scheduleNote: string;
+}
+
+export function getAutoUpdateControlState(params: {
+  channel: UpdateChannel;
+  versionInfo?: Pick<VersionInfo, 'isSourceBuild' | 'isDocker' | 'deploymentType'> | null;
+  isProRuntime?: boolean;
+  capability?: AutoUpdateCapability | null;
+}): AutoUpdateControlState {
+  const isPreview = params.channel === 'rc';
+  const description = isPreview
+    ? UPDATES_PANEL_COPY.autoUpdatePreviewDescription
+    : UPDATES_PANEL_COPY.autoUpdateDescription;
+  const scheduleNote = isPreview
+    ? UPDATES_PANEL_COPY.autoUpdatePreviewScheduleNote
+    : UPDATES_PANEL_COPY.autoUpdateScheduleNote;
+
+  const reasonToCopy = (reason?: string): string => {
+    switch (reason) {
+      case 'docker':
+        return UPDATES_PANEL_COPY.autoUpdateUnsupportedDocker;
+      case 'pro':
+        return UPDATES_PANEL_COPY.autoUpdateUnsupportedPro;
+      case 'source_build':
+        return UPDATES_PANEL_COPY.autoUpdateUnsupportedSource;
+      case 'timer_not_installed':
+        return UPDATES_PANEL_COPY.autoUpdateUnsupportedTimerMissing;
+      case 'timer_disabled':
+        return UPDATES_PANEL_COPY.autoUpdateUnsupportedTimerDisabled;
+      case 'helper_missing':
+        return UPDATES_PANEL_COPY.autoUpdateUnsupportedHelperMissing;
+      default:
+        return UPDATES_PANEL_COPY.autoUpdateUnsupportedDeployment;
+    }
+  };
+
+  if (params.capability) {
+    if (!params.capability.supported) {
+      return {
+        supported: false,
+        disabledReason: reasonToCopy(params.capability.reason),
+        description,
+        scheduleNote,
+      };
+    }
+    if (isPreview && !params.capability.previewSupported) {
+      return {
+        supported: false,
+        disabledReason:
+          params.capability.previewReason === 'helper_outdated'
+            ? UPDATES_PANEL_COPY.autoUpdatePreviewHelperOutdated
+            : UPDATES_PANEL_COPY.autoUpdateUnsupportedDeployment,
+        description,
+        scheduleNote,
+      };
+    }
+    return {
+      supported: true,
+      disabledReason: null,
+      description,
+      scheduleNote,
+    };
+  }
+
+  if (params.versionInfo?.isSourceBuild) {
+    return {
+      supported: false,
+      disabledReason: UPDATES_PANEL_COPY.autoUpdateUnsupportedSource,
+      description,
+      scheduleNote,
+    };
+  }
+  if (params.versionInfo?.isDocker || params.versionInfo?.deploymentType === 'docker') {
+    return {
+      supported: false,
+      disabledReason: UPDATES_PANEL_COPY.autoUpdateUnsupportedDocker,
+      description,
+      scheduleNote,
+    };
+  }
+  if (params.isProRuntime) {
+    return {
+      supported: false,
+      disabledReason: UPDATES_PANEL_COPY.autoUpdateUnsupportedPro,
+      description,
+      scheduleNote,
+    };
+  }
+
+  return {
+    supported: true,
+    disabledReason: null,
+    description,
+    scheduleNote,
+  };
+}
 
 export function getUpdateBuildBadges(
   versionInfo?: Pick<VersionInfo, 'isDevelopment' | 'isDocker' | 'isSourceBuild'> | null,

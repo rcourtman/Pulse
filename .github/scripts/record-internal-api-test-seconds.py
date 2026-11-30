@@ -83,6 +83,29 @@ def bounded_identifiers(names: set[str]) -> dict[str, object]:
             "omitted_count": len(names) - len(retained)}
 
 
+def active_slot_weights(active_parents: set[str], active_children: dict[str, set[str]],
+                        live_children: dict[str, set[str]],
+                        has_paused_child: set[str]) -> tuple[dict[str, int], int]:
+    """Calculate leaf shares from lifecycle state, not from output volume."""
+    weights: dict[str, int] = {}
+    for root in active_parents | active_children.keys():
+        active = active_children.get(root)
+        live = live_children.get(root)
+        leaf_count = 0
+        if active:
+            leaf_count = sum(
+                1 for child in active
+                if not live or not any(other.startswith(child + "/") for other in live)
+            )
+        if root in has_paused_child and leaf_count > 0:
+            weights[root] = leaf_count
+        elif root in active_parents and root not in has_paused_child:
+            weights[root] = 1
+        elif leaf_count > 0:
+            weights[root] = leaf_count
+    return weights, sum(weights.values())
+
+
 def main() -> int:
     if len(sys.argv) not in (2, 4):
         print(f"usage: {sys.argv[0]} <seconds-file> [<selected-tests-file> <expected-package>]",
@@ -132,6 +155,10 @@ def main() -> int:
     has_paused_child: set[str] = set()
     slot_seconds: dict[str, float] = defaultdict(float)
     last_event_time: float | None = None
+    # Output events advance time but cannot change leaf shares. Reuse the
+    # calculation until a lifecycle event changes the active/live tree. This
+    # avoids rescanning every paused sibling for every verbose output line.
+    slot_weights: tuple[dict[str, int], int] | None = None
     package_seconds = None
     failed = False
     failed_tests: set[str] = set()
@@ -149,28 +176,15 @@ def main() -> int:
     out = sys.stdout
 
     def advance_active_slots(timestamp: float | None) -> None:
-        nonlocal last_event_time
+        nonlocal last_event_time, slot_weights
         if timestamp is None:
             return
         if last_event_time is not None and timestamp > last_event_time:
             dt = timestamp - last_event_time
-            weights: dict[str, int] = {}
-            for root in active_parents | active_children.keys():
-                active = active_children.get(root)
-                live = live_children.get(root)
-                leaf_count = 0
-                if active:
-                    leaf_count = sum(
-                        1 for child in active
-                        if not live or not any(other.startswith(child + "/") for other in live)
-                    )
-                if root in has_paused_child and leaf_count > 0:
-                    weights[root] = leaf_count
-                elif root in active_parents and root not in has_paused_child:
-                    weights[root] = 1
-                elif leaf_count > 0:
-                    weights[root] = leaf_count
-            total_weight = sum(weights.values())
+            if slot_weights is None:
+                slot_weights = active_slot_weights(
+                    active_parents, active_children, live_children, has_paused_child)
+            weights, total_weight = slot_weights
             if total_weight > 0:
                 for root, weight in weights.items():
                     slot_seconds[root] += dt * (weight / total_weight)
@@ -225,6 +239,10 @@ def main() -> int:
             continue
         advance_active_slots(parse_event_time(event.get("Time")))
         top = test.split("/", 1)[0]
+        # Invalidate even when this event has no usable timestamp. The next
+        # timed event must see its lifecycle change, not the old cached tree.
+        if top and action in ("run", "pause", "cont", "pass", "fail", "skip"):
+            slot_weights = None
 
         if not top:
             # Package level: build output, `ok`/`FAIL` summary, panics and

@@ -96,7 +96,7 @@ export function ThresholdsTable(props: ThresholdsTableProps) {
           <button
             type="button"
             onClick={state.dismissHelpBanner}
-            class="absolute right-1 top-1 inline-flex min-h-11 min-w-11 items-center justify-center rounded-md p-1 text-blue-600 transition-colors hover:bg-blue-100 hover:text-blue-800 dark:text-blue-300 dark:hover:bg-blue-900/40 dark:hover:text-blue-100 sm:right-2 sm:top-1.5 sm:min-h-0 sm:min-w-0"
+            class="absolute right-1 top-1 inline-flex min-h-11 min-w-11 items-center justify-center rounded-md p-1 text-blue-600 transition-colors hover:bg-blue-100 hover:text-blue-800 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 dark:text-blue-300 dark:hover:bg-blue-900/40 dark:hover:text-blue-100 sm:right-2 sm:top-1.5 sm:min-h-0 sm:min-w-0"
             title={state.getAlertThresholdsHelpDismissLabel()}
             aria-label={state.getAlertThresholdsHelpDismissLabel()}
           >
@@ -181,7 +181,7 @@ export function ThresholdsTable(props: ThresholdsTableProps) {
           <button
             type="button"
             onClick={state.expandAll}
-            class="min-h-11 rounded-sm px-2 py-1 text-xs transition-colors hover:bg-surface-hover hover:text-muted sm:min-h-0"
+            class="min-h-11 rounded-sm px-2 py-1 text-xs text-muted transition-colors hover:bg-surface-hover hover:text-base-content focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0"
           >
             Expand all
           </button>
@@ -191,7 +191,7 @@ export function ThresholdsTable(props: ThresholdsTableProps) {
           <button
             type="button"
             onClick={state.collapseAll}
-            class="min-h-11 rounded-sm px-2 py-1 text-xs transition-colors hover:bg-surface-hover hover:text-muted sm:min-h-0"
+            class="min-h-11 rounded-sm px-2 py-1 text-xs text-muted transition-colors hover:bg-surface-hover hover:text-base-content focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0"
           >
             Collapse all
           </button>

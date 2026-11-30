@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import { beforeAll, beforeEach, expect } from 'vitest';
-import { needsJestDomForSource, needsNonEnglishLocalesForSource } from './vitest.projects';
+import { needsJestDomForSource, needsNonEnglishLocalesForSource } from './vitest.setup.helpers';
 
 type StorageValue = string | null;
 
@@ -99,16 +99,18 @@ if (
   await import('./vitest.setup.jestdom');
 }
 
-beforeAll(async () => {
-  const currentTestPath = expect.getState().testPath ?? initialTestPath;
-  const source =
-    currentTestPath === initialTestPath ? initialTestSource : readTestSource(currentTestPath);
-  if (source !== null && !needsNonEnglishLocalesForSource(source)) {
-    return;
-  }
-  const { FIRST_LOCALIZATION_LOCALES, loadLocaleCatalog } = await import('@/i18n');
-  await Promise.all(FIRST_LOCALIZATION_LOCALES.map((locale) => loadLocaleCatalog(locale)));
-});
+if (initialTestSource === null || needsNonEnglishLocalesForSource(initialTestSource)) {
+  beforeAll(async () => {
+    const currentTestPath = expect.getState().testPath ?? initialTestPath;
+    const source =
+      currentTestPath === initialTestPath ? initialTestSource : readTestSource(currentTestPath);
+    if (source !== null && !needsNonEnglishLocalesForSource(source)) {
+      return;
+    }
+    const { FIRST_LOCALIZATION_LOCALES, loadLocaleCatalog } = await import('@/i18n');
+    await Promise.all(FIRST_LOCALIZATION_LOCALES.map((locale) => loadLocaleCatalog(locale)));
+  });
+}
 
 beforeEach(() => {
   ensureLocalStorage();

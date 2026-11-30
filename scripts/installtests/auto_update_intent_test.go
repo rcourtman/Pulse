@@ -12,6 +12,7 @@ import (
 // Exercise the real main flow and read-default wrapper, not a model of the
 // prompt. External install mutations are stubs confined to each fixture.
 func TestRootInstallExistingAutoUpdatesRequireAffirmativeChoice(t *testing.T) {
+	t.Parallel()
 	type scenario struct {
 		name, config, answer                            string
 		timer, enabled, eof, explicit, optIn, wantSetup bool
@@ -133,6 +134,7 @@ main
 }
 
 func TestRootInstallSafeReadNonTTYDefaultsToNoAutoUpdates(t *testing.T) {
+	t.Parallel()
 	setsid, err := exec.LookPath("setsid")
 	if err != nil {
 		t.Skip("setsid unavailable for a controlling-terminal-free read")

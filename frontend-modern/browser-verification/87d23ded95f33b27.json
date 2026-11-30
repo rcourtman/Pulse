@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "base_sha": "705af07936223de49da7ff98bc54dda0acf84b8c",
+  "verified_at": "2026-11-30T07:09:06Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/useAppRuntimeState.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/useAppRuntimeState.ts": "10abb9b8d3e722239008d13e0d3a914e0916c57fe0d5cdcbd47ce27cb4e1a385"
+  },
+  "routes": [
+    "/alerts/overview \u2014 actual locally served Pulse application and header with synthetic authenticated API and WebSocket traffic"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 840
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Desktop light and narrow dark: immediately after the same HTML health response the base is green, the candidate shows amber Updates stalled, and the real loaded Alerts Overview remains visible.",
+    "Both candidate layouts return to the existing green Connected dot after canonical standalone health omits the cleared flag. All eight paired screenshots opened with native view_image."
+  ],
+  "interactions": [
+    "Chromium 141.0.7390.37 / Playwright 1.56.1. Use the actual app health polling clock and connected fixture socket, then Tab to the existing skip link. Badge accessible label/title and on-screen bounds verified through stall, inconclusive body and recovery. No browser page or console errors. No installed monitoring proof."
+  ]
+}

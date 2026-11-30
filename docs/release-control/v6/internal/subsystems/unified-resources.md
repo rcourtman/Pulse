@@ -10863,3 +10863,12 @@ plus live homelab preview verification.
 - `frontend-modern/src/types/resource.ts`, `frontend-modern/src/hooks/useUnifiedResources.ts`, and `frontend-modern/src/features/infrastructureMap/` carry `rxObservedAt`, `txObservedAt`, `readObservedAt`, and `writeObservedAt` across REST and WebSocket views, gate live map rates per direction at the 120-second boundary, unify network and disk I/O across the `Live:` pill, `Active traffic` filter, and `Live traffic` drawer, restrict By-host directional uplink animation strictly to host-owned counters, prevent dual-homed network double-counting, keep hover arcs static, and clear filters/search on `Hide names`.
 
 Verified by `TestMergeMetrics_TracksRateObservedAtAcrossHeartbeatsAndPresentationCoalesce`, `TestBroadcastConversionPropagatesRateObservedAt`, `TestCOREMixedAgeReportingGraphPreservesPerDirectionRateObservedAt`, `go test -count=1 ./internal/truenas/... ./internal/unifiedresources/... ./internal/models/... ./internal/api/resourceapi/...`, 408/408 Vitest tests, `tsc --noEmit`, `npm run build`, and Playwright Chromium and WebKit verification.
+
+
+### Canonical live topology graph projection (29 November 2026)
+
+- `internal/unifiedresources/topology.go` introduces `BuildTopology` and `TopologySnapshot` (`nodes`, `networks`, `edges`, `exposed`, and bounded `summary`) computed deterministically from `registry.ListForPresentation()`.
+- Each edge carries an explicit `evidenceKind` (`observed`, `configured`, or `inferred`), distinguishing observed live storage consumers (`stores_on`) from PBS/backup consumers (`protected_by`), canonical pool-to-consumer mounts (`mounted_to`), passive TCP peers (`communicates_with`), reverse-proxy and live Kubernetes Ingress exposures (`exposed_by`), and inferred Compose or filesystem-size joins.
+- `TopologyOptions` supports `ResourceID` 1-hop neighborhood focus, `Platform`, `Network`, `RelationshipType`, `Limit` truncation (`1..2000`), `SummaryOnly`, and strict allowlist `Anonymize` redaction (recomputing non-linkable edge IDs and redacting filtered proxy references).
+
+Verified by `internal/unifiedresources/topology_test.go` (`go test -count=1 ./internal/unifiedresources`).

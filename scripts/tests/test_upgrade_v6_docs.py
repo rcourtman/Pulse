@@ -210,6 +210,35 @@ class UpgradeV6DocsTest(unittest.TestCase):
             with self.subTest(section='operations/AUTO_UPDATE.md', phrase=phrase):
                 self.assertIn(phrase, ops_guide)
 
+    def test_pro_runtime_switch_and_security_api_access_path_match_shipped_ui(self):
+        plan_section = (
+            ROOT / 'frontend-modern/src/components/Settings/ProLicensePlanSection.tsx'
+        ).read_text(encoding='utf-8')
+        for label in (
+            'Switch this install to Pulse Pro',
+            'Switch to Pulse Pro',
+            'Switch this container to Pulse Pro',
+        ):
+            self.assertIn(label, plan_section)
+
+        for rel in ('docs/UPGRADE_v6.md', 'docs/RBAC.md', 'docs/PRODUCTION_SECURITY.md'):
+            text = prose((ROOT / rel).read_text(encoding='utf-8'))
+            for phrase in (
+                'Switch this install to Pulse Pro',
+                'Switch this container to Pulse Pro',
+                'AUTO_UPDATE.md#switching-from-community-to-the-pulse-pro-runtime',
+            ):
+                with self.subTest(doc=rel, phrase=phrase):
+                    self.assertIn(phrase, text)
+
+        security_doc = (ROOT / 'SECURITY.md').read_text(encoding='utf-8')
+        self.assertIn('**Settings → Security → API Access**', security_doc)
+        self.assertNotIn('**Settings → API Access**', security_doc)
+        self.assertEqual(
+            security_doc.encode('utf-8'),
+            (ROOT / 'frontend-modern/public/docs/SECURITY.md').read_bytes(),
+        )
+
 
 if __name__ == '__main__':
     unittest.main()

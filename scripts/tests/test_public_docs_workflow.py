@@ -9,6 +9,9 @@ from __future__ import annotations
 
 import ast
 import fnmatch
+import hashlib
+import importlib.util
+import json
 import os
 from pathlib import Path
 import re
@@ -21,6 +24,7 @@ import tempfile
 import textwrap
 import time
 import unittest
+from unittest.mock import patch
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -28,7 +32,13 @@ WORKFLOW = ROOT / ".github/workflows/public-docs.yml"
 SAFETY_STEP = "Exercise documentation safety and diagnostic recipes"
 DOCS_JOB = "check"
 HELP_DIFF_STEP = "Detect in-app Help changes"
+HELP_LINK_AUDIT_STEP = "Audit shipped in-app Help links"
 HELP_TEST_STEP = "Check in-app Help content and links"
+ZERO_DEP_DOC_GUARD_STEPS = (
+    ("Check unreleased feature guide boundaries", "node scripts/feature-release-audit.mjs"),
+    ("Check external Pulse-branded domains", "node scripts/external-domain-audit.mjs"),
+    ("Check planning document status headers", "node scripts/planning-doc-status-audit.mjs"),
+)
 # Independent witnesses: all twelve formerly covered suites, plus the critical
 # privacy/access/recovery checks that the former literal workflow omitted.
 REQUIRED_SUITES = (
@@ -46,6 +56,42 @@ LEGACY_SUITES = {
     "test_vm_disk_diagnostics.py", "test_troubleshooting_logs.py",
     "test-retired-trial-acquisition-docs.sh",
 }
+
+
+class DocsLogReplayTest(unittest.TestCase):
+    def test_large_and_split_utf8_logs_stream_without_losing_diagnostics(self):
+        spec = importlib.util.spec_from_file_location("docs_shards", ROOT / "scripts/run-docs-shards.py")
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+
+        class Output:
+            def __init__(self):
+                self.digest = hashlib.sha256()
+                self.largest_write = 0
+                self.flushed = False
+
+            def write(self, text):
+                self.digest.update(text.encode("utf-8"))
+                self.largest_write = max(self.largest_write, len(text))
+                return len(text)
+
+            def flush(self):
+                self.flushed = True
+
+        for raw in (b"", b"one line", b"one line\n",
+                    b"x" * (module.LOG_CHUNK_CHARS - 1) + "\u20ac".encode() + b"\xff\n" + b"z" * 524288):
+            with self.subTest(size=len(raw)), tempfile.TemporaryDirectory() as temporary:
+                path = Path(temporary) / "shard.log"
+                path.write_bytes(raw)
+                output = Output()
+                with patch.object(module.sys, "stdout", output):
+                    module.replay_log(path)
+                expected = raw.decode("utf-8", errors="replace")
+                if expected and not expected.endswith("\n"):
+                    expected += "\n"
+                self.assertEqual(output.digest.hexdigest(), hashlib.sha256(expected.encode()).hexdigest())
+                self.assertLessEqual(output.largest_write, module.LOG_CHUNK_CHARS)
+                self.assertTrue(output.flushed)
 
 
 def documentation_suites() -> list[str]:
@@ -154,7 +200,7 @@ def workflow_fixture_environment(root: Path, calls: Path, failing: str = "") -> 
                 FIXTURE_SUITE_DIR=str(root / "scripts/tests"), FIXTURE_FAIL_SUITE=failing)
 
 
-class PublicDocsWorkflowTest(unittest.TestCase):
+class PublicDocsAdmissionTest(unittest.TestCase):
     def setUp(self):
         self.source = WORKFLOW.read_text(encoding="utf-8")
 
@@ -223,7 +269,8 @@ class PublicDocsWorkflowTest(unittest.TestCase):
             ("Validate public documentation", "python3 scripts/check_public_docs.py"),
             ("Check getting-started safety and current plans", "python3 scripts/readme_entrypoints_test.py"),
             ("Check shipped docs mirror sync", "python3 scripts/check_docs_mirror.py"),
-            ("Check documentation safety workflow contract", "python3 scripts/tests/test_public_docs_workflow.py"),
+            ("Check documentation safety workflow contract",
+             "python3 scripts/tests/test_public_docs_workflow.py PublicDocsAdmissionTest"),
         ):
             with self.subTest(step=name):
                 step = step_body(validation, name)
@@ -243,6 +290,100 @@ class PublicDocsWorkflowTest(unittest.TestCase):
         self.assertIn("          persist-credentials: false\n", check)
         self.assertIn("permissions:\n  contents: read\n", self.source)
 
+# Keep process-launching fixture controls out of the pre-recipe admission step.
+# Normal unittest discovery (including the docs shard) still runs both classes.
+class PublicDocsWorkflowTest(unittest.TestCase):
+    def setUp(self):
+        self.source = WORKFLOW.read_text(encoding="utf-8")
+
+    def test_zero_dependency_frontend_doc_guards_run_before_shards_and_reject_regressions(self):
+        validation = job_body(self.source, DOCS_JOB)
+        frontend_root = ROOT / "frontend-modern"
+        self.assertIsNotNone(shutil.which("node"), "node must be available to run zero-dependency doc guards")
+
+        for name, command in ZERO_DEP_DOC_GUARD_STEPS:
+            with self.subTest(step=name):
+                step = step_body(validation, name)
+                self.assertIn("        working-directory: frontend-modern\n", step)
+                self.assertEqual(re.findall(r"^        run: (.+)$", step, re.MULTILINE), [command])
+                self.assertNotRegex(step, r"(?m)^        if:")
+                self.assertLess(validation.index(name), validation.index(SAFETY_STEP))
+                live = subprocess.run(
+                    shlex.split(command),
+                    cwd=frontend_root,
+                    text=True,
+                    capture_output=True,
+                    timeout=15,
+                )
+                self.assertEqual(live.returncode, 0, live.stdout + live.stderr)
+
+        with tempfile.TemporaryDirectory(prefix="doc-guards-") as temporary:
+            repo = Path(temporary)
+            fe = repo / "frontend-modern"
+            (fe / "src/utils").mkdir(parents=True)
+            (repo / "docs/releases").mkdir(parents=True)
+            (fe / "public/docs").mkdir(parents=True)
+            subprocess.run(["git", "init", "-q"], cwd=repo, check=True, timeout=5)
+
+            (fe / "src/utils/featureReleases.json").write_text(
+                json.dumps(
+                    {
+                        "sample_feature": {
+                            "name": "Sample Feature",
+                            "stage": "build",
+                            "guides": ["SAMPLE.md"],
+                        }
+                    }
+                )
+                + "\n",
+                encoding="utf-8",
+            )
+            (repo / "docs/SAMPLE.md").write_text("# Sample\n", encoding="utf-8")
+            (fe / "public/docs/SAMPLE.md").write_text("# Sample\n", encoding="utf-8")
+            note = repo / "docs/releases/RELEASE_NOTES_fixture.md"
+            note.write_text("See [Sample](../SAMPLE.md) for details.\n", encoding="utf-8")
+            bad_domain = repo / "docs/domain_fixture.md"
+            bad_domain.write_text("Visit https://docs.pulseapp.io for help.\n", encoding="utf-8")
+            spec = repo / "docs/FIXTURE_SPEC.md"
+            spec.write_text("# Fixture Spec\n\nNo status header yet.\n", encoding="utf-8")
+            subprocess.run(["git", "add", "."], cwd=repo, check=True, timeout=5)
+
+            for script_rel, expected_fragment in (
+                ("scripts/feature-release-audit.mjs", "SAMPLE.md"),
+                ("scripts/external-domain-audit.mjs", "docs.pulseapp.io"),
+                ("scripts/planning-doc-status-audit.mjs", "docs/FIXTURE_SPEC.md"),
+            ):
+                with self.subTest(failing_fixture=script_rel):
+                    result = subprocess.run(
+                        ["node", str(frontend_root / script_rel)],
+                        cwd=fe,
+                        text=True,
+                        capture_output=True,
+                        timeout=15,
+                    )
+                    self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                    self.assertIn(expected_fragment, result.stderr)
+
+            note.write_text("Clean release notes.\n", encoding="utf-8")
+            bad_domain.write_text("Visit https://pulserelay.pro for help.\n", encoding="utf-8")
+            spec.write_text("# Fixture Spec\n\nStatus: PARKED (2026-11-28)\n", encoding="utf-8")
+            subprocess.run(["git", "add", "."], cwd=repo, check=True, timeout=5)
+
+            for script_rel in (
+                "scripts/feature-release-audit.mjs",
+                "scripts/external-domain-audit.mjs",
+                "scripts/planning-doc-status-audit.mjs",
+            ):
+                with self.subTest(passing_fixture=script_rel):
+                    result = subprocess.run(
+                        ["node", str(frontend_root / script_rel)],
+                        cwd=fe,
+                        text=True,
+                        capture_output=True,
+                        timeout=15,
+                    )
+                    self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
     def test_help_proof_is_part_of_the_required_check(self):
         validation = job_body(self.source, DOCS_JOB)
         checkout = step_body(validation, "Check out repository")
@@ -250,12 +391,13 @@ class PublicDocsWorkflowTest(unittest.TestCase):
         detector = step_body(validation, HELP_DIFF_STEP)
         self.assertIn("        id: help\n", detector)
         self.assertIn("github.event.pull_request.base.sha || github.event.before", detector)
-        setup, install, test = (
+        setup, install, link_audit, test = (
             "Set up Node.js for Help assertions",
             "Install locked Help test dependencies",
+            HELP_LINK_AUDIT_STEP,
             HELP_TEST_STEP,
         )
-        for name in (setup, install, test):
+        for name in (setup, install, link_audit, test):
             self.assertIn("        if: steps.help.outputs.required != 'false'\n",
                           step_body(validation, name))
         self.assertIn("cache-dependency-path: frontend-modern/package-lock.json",
@@ -263,13 +405,20 @@ class PublicDocsWorkflowTest(unittest.TestCase):
         self.assertIn("node-version: '24'", step_body(validation, setup))
         for name, command in (
             (install, "npm ci --no-audit --no-fund"),
+            (link_audit, "npm run lint:shipped-docs-links"),
             (test, "npm run test -- src/features/docs/__tests__ src/utils/__tests__/docsLinks.test.ts"),
         ):
             step = step_body(validation, name)
             self.assertIn("        working-directory: frontend-modern\n", step)
             self.assertEqual(re.findall(r"^        run: (.+)$", step, re.MULTILINE), [command])
+        pkg = json.loads((ROOT / "frontend-modern/package.json").read_text(encoding="utf-8"))
+        self.assertEqual(
+            pkg.get("scripts", {}).get("lint:shipped-docs-links"),
+            "node scripts/shipped-docs-links-audit.mjs",
+        )
+        self.assertTrue((ROOT / "frontend-modern/scripts/shipped-docs-links-audit.mjs").is_file())
         order = [validation.index(name) for name in (
-            "Check shipped docs mirror sync", HELP_DIFF_STEP, setup, install, test
+            "Check shipped docs mirror sync", HELP_DIFF_STEP, setup, install, link_audit, test
         )]
         self.assertEqual(order, sorted(order))
 

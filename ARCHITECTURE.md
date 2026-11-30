@@ -103,7 +103,7 @@ All backend code lives under `cmd/`, `internal/`, and `pkg/`. The binary is asse
 
 8. **Entitlements & Licensing (`pkg/licensing`)**
    - Capability-key based gating: `ai_autofix`, `rbac`, `multi_tenant`, `relay`, `agent_profiles`, `kubernetes_ai`, `ai_alerts`, etc.
-   - Core tiers include **Community** (free), **Pro**, a retiring legacy **Relay** tier (no longer sold, receiving Pro entitlements while active), a reserved hosted **Cloud** capability tier, provider-hosted **MSP** (self-serve 60-day evaluation and paid plans), and Enterprise/custom entitlements (including optional request-assisted Pulse-hosted MSP). The Cloud service is not generally available.
+   - Core tiers include **Community** (free), **Pro**, a retiring legacy **Relay** tier (no longer sold, receiving Pro entitlements while active), a reserved hosted **Cloud** capability tier, provider-hosted **MSP** (self-serve 60-day evaluation and paid plans), capped at Scale with 40 client workspaces and no larger or Pulse-hosted MSP plan today, and internal multi-organization Enterprise capabilities. The Cloud service is not generally available.
    - Activation, grant refresh, renewal, expiry, and legacy-license migration.
      Active state is exposed through `/api/license/*`.
 
@@ -142,7 +142,7 @@ The frontend is a modern SPA in `frontend-modern/`, built with **SolidJS** and *
 
 ### Key Technologies
 - **SolidJS**: Reactive UI framework.
-- **TailwindCSS** with a **semantic design token layer**: All structural colours use CSS custom-property tokens (`bg-base`, `bg-surface`, `text-base-content`, `border-border`, etc.) defined in `index.css`— components never hardcode hex values. Light/dark mode switches automatically via class-based theme resolution.
+- **Tailwind CSS v4** with a **semantic design token layer**: Structural colours use `@theme inline` tokens (`bg-surface`, `bg-surface-hover`, `bg-surface-alt`, `border-border`, `border-border-subtle`, `text-base-content`, `text-muted`) plus the `@utility bg-page` backdrop utility defined in `frontend-modern/src/index.css`, without DaisyUI or removed `bg-base` classes. Light/dark mode switches automatically via class-based theme resolution.
 - **Vite**: Build tooling (dev server + production bundling).
 - **Lucide Icons**: Icon library (imported as solid components).
 

@@ -519,6 +519,215 @@ class AdminDocsTest(unittest.TestCase):
         auth_go = (ROOT / "internal/api/auth.go").read_text(encoding="utf-8")
         self.assertIn("if mtm != nil && explicitTokenProvided {", auth_go)
 
+    def test_multi_tenant_audit_and_webhooks_help_match_tenant_context_and_default_org_policy(self):
+        org_doc = " ".join((DOCS / "MULTI_TENANT.md").read_text(encoding="utf-8").split())
+        audit_doc = " ".join((DOCS / "AUDIT_LOGGING.md").read_text(encoding="utf-8").split())
+        webhooks_doc = " ".join((DOCS / "WEBHOOKS.md").read_text(encoding="utf-8").split())
+
+        for phrase in (
+            "Default-organization membership:",
+            "POST /api/orgs/default/members",
+            "DELETE /api/orgs/default/members/{userId}",
+            "assigns only the `viewer` organization role",
+            "HTTP `400` (`invalid_role`)",
+            "`default-org-access-migration.json`",
+            "`migration:default-org-access`",
+            "Proxy-authenticated users have no stored RBAC assignment to migrate from",
+            "Active WebSocket and SSE streams re-check organization access every 10 seconds",
+            "`GET` | `/api/orgs/{id}/invitations`",
+            "`DELETE` | `/api/orgs/{id}/invitations/{userId}`",
+            "`GET` | `/api/org-invitations`",
+            "`DELETE` | `/api/org-invitations/{id}`",
+            "`DELETE` | `/api/orgs/{id}/shares/incoming/{shareId}`",
+            "`pulse_org_id` browser cookie",
+            "Single-organization-bound API token",
+            "Signed-in user's landing organization",
+            "`default_org_access_denied`",
+            "Organization-neutral bootstrap routes",
+            "`/api/security/status`, `/api/logout`, `/api/health`, `GET /api/orgs`, `/api/org-invitations`, `/api/org-invitations/*`",
+            "excluding `/ws`, `/simple-stats`, and `/debug`",
+        ):
+            with self.subTest(doc="MULTI_TENANT.md", phrase=phrase):
+                self.assertIn(phrase, org_doc)
+        self.assertNotIn("Default-organization members cannot be managed here.", org_doc)
+
+        for phrase in (
+            "the `pulse_org_id` browser cookie",
+            "a single-organization-bound API token",
+            "a signed-in user's landing organization before falling back to `default`",
+            "Selection never overrides membership or a token's organization binding.",
+        ):
+            with self.subTest(doc="AUDIT_LOGGING.md", phrase=phrase):
+                self.assertIn(phrase, audit_doc)
+
+        self.assertIn("`403 default_org_access_denied`", webhooks_doc)
+
+        for name in ("MULTI_TENANT.md", "AUDIT_LOGGING.md", "WEBHOOKS.md"):
+            with self.subTest(mirror=name):
+                self.assertEqual(
+                    (DOCS / name).read_bytes(),
+                    (ROOT / "frontend-modern/public/docs" / name).read_bytes(),
+                )
+
+        tenant_mw = (ROOT / "internal/api/middleware_tenant.go").read_text(encoding="utf-8")
+        for marker in (
+            'orgID = strings.TrimSpace(r.Header.Get("X-Pulse-Org-ID"))',
+            "if cookie, err := r.Cookie(CookieNameOrgID); err == nil {",
+            "else if len(t.OrgIDs) == 1 && strings.TrimSpace(t.OrgIDs[0]) != \"\" {",
+            "if landing := policy.LandingOrgID(r.Context(), userID); landing != \"\" {",
+            'code = "default_org_access_denied"',
+            "if !result.Allowed && policy != nil && orgID == \"default\" && token == nil && orgNeutralBootstrapRequest(r) {",
+        ):
+            self.assertIn(marker, tenant_mw)
+
+        org_policy = (ROOT / "internal/api/org_access_policy.go").read_text(encoding="utf-8")
+        for marker in (
+            "var orgAccessRecheckInterval = 10 * time.Second",
+            'case "/api/security/status", "/api/logout", "/api/health":',
+            'case "/ws", "/simple-stats":',
+            'const defaultOrgAccessMigrationFile = "default-org-access-migration.json"',
+            'const defaultOrgAccessMigrationActor = "migration:default-org-access"',
+        ):
+            self.assertIn(marker, org_policy)
+
+        org_handlers = (ROOT / "internal/api/org_handlers.go").read_text(encoding="utf-8")
+        for marker in (
+            "func (h *OrgHandlers) handleAddDefaultOrgMember(",
+            "func (h *OrgHandlers) handleRemoveDefaultOrgMember(",
+            'writeErrorResponse(w, http.StatusBadRequest, "invalid_role", "Default organization members are viewers; instance roles control what they can do", nil)',
+        ):
+            self.assertIn(marker, org_handlers)
+
+        routes = (ROOT / "internal/api/router_routes_licensing.go").read_text(encoding="utf-8")
+        for marker in (
+            'r.mux.HandleFunc("GET /api/orgs/{id}/invitations"',
+            'r.mux.HandleFunc("DELETE /api/orgs/{id}/invitations/{userId}"',
+            'r.mux.HandleFunc("GET /api/org-invitations"',
+            'r.mux.HandleFunc("DELETE /api/org-invitations/{id}"',
+            'r.mux.HandleFunc("DELETE /api/orgs/{id}/shares/incoming/{shareId}"',
+        ):
+            self.assertIn(marker, routes)
+
+    def test_api_doc_security_status_rbac_and_org_contracts_match_source(self):
+        api_doc = " ".join((DOCS / "API.md").read_text(encoding="utf-8").split())
+        for phrase in (
+            "three tiered `detailLevel` views",
+            "`public` (unauthenticated)",
+            "`Authorization: Bearer` and query-string tokens are intentionally ignored here",
+            "`authenticated` (signed-in non-admin",
+            "`privileged` (admin with `settings:read`)",
+            "`GET /api/security/tokens/<id>` (admin, `settings:read`)",
+            "`POST /api/security/apply-restart`",
+            "requires a valid bootstrap token in `X-Setup-Token`",
+            "full-access (`*`) scope not bound to a non-default organization",
+            "`GET /api/admin/rbac/integrity`",
+            "`POST /api/admin/rbac/reset-admin`",
+            "OIDC and SAML group-to-role mapping",
+            "`POST /api/orgs/default/members`",
+            "assigns only the `viewer` organization role",
+            "`DELETE /api/orgs/default/members/{userId}`",
+            "`GET /api/orgs/{id}/invitations`",
+            "`DELETE /api/orgs/{id}/invitations/{userId}`",
+            "`GET /api/org-invitations`",
+            "`POST /api/org-invitations/{id}/accept`",
+            "`DELETE /api/org-invitations/{id}`",
+            "`POST /api/orgs/{id}/shares/incoming/{shareId}/accept`",
+            "`DELETE /api/orgs/{id}/shares/incoming/{shareId}`",
+        ):
+            with self.subTest(doc="API.md", phrase=phrase):
+                self.assertIn(phrase, api_doc)
+        self.assertNotIn("Default org members cannot be managed.", api_doc)
+        self.assertEqual(
+            (DOCS / "API.md").read_bytes(),
+            (ROOT / "frontend-modern/public/docs/API.md").read_bytes(),
+        )
+
+        auth_routes = (ROOT / "internal/api/router_routes_auth_security.go").read_text(encoding="utf-8")
+        for marker in (
+            'securityStatusDetailPublic        = "public"',
+            'securityStatusDetailAuthenticated = "authenticated"',
+            'securityStatusDetailPrivileged    = "privileged"',
+            "Bearer and query-string tokens are intentionally not accepted here",
+            "r.handleGetAPIToken(w, req)",
+            "func (r *Router) authorizeSecurityRestart(",
+            "bootstrapTokenHeader",
+        ):
+            self.assertIn(marker, auth_routes)
+
+        licensing_routes = (ROOT / "internal/api/router_routes_licensing.go").read_text(encoding="utf-8")
+        for marker in (
+            'r.mux.HandleFunc("GET /api/admin/rbac/integrity"',
+            'r.mux.HandleFunc("POST /api/admin/rbac/reset-admin"',
+            "RequireScope(config.ScopeWildcard, rbacHandlers.HandleRoles)",
+            "RequireScope(config.ScopeWildcard, rbacHandlers.HandleGetUsers)",
+            "RequireScope(config.ScopeWildcard, rbacHandlers.HandleUserRoleActions)",
+            "RequireScope(config.ScopeWildcard, rbacAdminEndpoints.HandleIntegrityCheck)",
+            "RequireScope(config.ScopeWildcard, rbacAdminEndpoints.HandleAdminReset)",
+        ):
+            self.assertIn(marker, licensing_routes)
+
+    def test_webhooks_and_audit_docs_match_org_bound_token_refusal_and_routes(self):
+        webhooks_doc = " ".join((DOCS / "WEBHOOKS.md").read_text(encoding="utf-8").split())
+        audit_doc = " ".join((DOCS / "AUDIT_LOGGING.md").read_text(encoding="utf-8").split())
+
+        for phrase in (
+            "Pro, legacy Pro+, Cloud, MSP, and Enterprise/custom licenses",
+            "Sign in as an instance administrator (not a non-instance organization owner or admin)",
+            "API tokens bound to a non-default organisation are refused with HTTP `403`",
+            "`/api/notifications/*` refuses API tokens bound to a non-default organisation with HTTP `403`",
+            "**instance-wide** (non-org-bound) token with `settings:write` paired with `X-Pulse-Org-ID: <orgID>`",
+            "non-default org-bound tokens receive `403`",
+            "instance-wide token with `settings:read` or `settings:write`",
+        ):
+            with self.subTest(doc="WEBHOOKS.md", phrase=phrase):
+                self.assertIn(phrase, webhooks_doc)
+        self.assertNotIn(
+            "Programmatic creation needs an organisation-bound token with `settings:write`",
+            webhooks_doc,
+        )
+
+        for phrase in (
+            "Pro, legacy Pro+, Cloud, MSP, or Enterprise/custom license with the `audit_logging` capability",
+            "Use an **instance-wide** (non-org-bound) API token with `audit:read`",
+            "Every `/api/audit*` endpoint enforces instance-administrator authority and refuses API tokens bound to a non-default organization with HTTP `403`",
+            "`GET /api/audit/actions`",
+            "`GET /api/audit/actions/{id}/events`",
+            "`GET /api/audit/exports`",
+            "Pro / legacy Pro+ / Cloud / MSP / Enterprise",
+        ):
+            with self.subTest(doc="AUDIT_LOGGING.md", phrase=phrase):
+                self.assertIn(phrase, audit_doc)
+
+        for name in ("WEBHOOKS.md", "AUDIT_LOGGING.md"):
+            with self.subTest(mirror=name):
+                self.assertEqual(
+                    (DOCS / name).read_bytes(),
+                    (ROOT / "frontend-modern/public/docs" / name).read_bytes(),
+                )
+
+        monitoring_routes = (ROOT / "internal/api/router_routes_monitoring.go").read_text(encoding="utf-8")
+        self.assertIn(
+            'r.mux.HandleFunc("/api/notifications/", RequireOrgManager(r.config, r.notificationHandlers.HandleNotifications))',
+            monitoring_routes,
+        )
+        security_fix = (ROOT / "internal/api/security_setup_fix.go").read_text(encoding="utf-8")
+        for marker in (
+            "func ensureOrgManagerSession(",
+            "func ensureAdminSession(",
+            "refuseOrgBoundToken(w, req, record)",
+        ):
+            self.assertIn(marker, security_fix)
+
+        licensing_routes = (ROOT / "internal/api/router_routes_licensing.go").read_text(encoding="utf-8")
+        for marker in (
+            'r.mux.HandleFunc("GET /api/audit/actions"',
+            'r.mux.HandleFunc("GET /api/audit/actions/{id}/events"',
+            'r.mux.HandleFunc("GET /api/audit/exports"',
+            'r.mux.HandleFunc("/api/admin/webhooks/audit"',
+            "if !ensureAdminSession(r.config, w, req) {",
+        ):
+            self.assertIn(marker, licensing_routes)
+
 
 if __name__ == "__main__":
     unittest.main()

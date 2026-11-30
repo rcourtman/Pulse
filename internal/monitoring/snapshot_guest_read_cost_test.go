@@ -20,8 +20,6 @@ import (
 	"github.com/rcourtman/pulse-go-rewrite/internal/models"
 	"github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
 	"github.com/rcourtman/pulse-go-rewrite/pkg/proxmox"
-	"github.com/rs/zerolog"
-	"github.com/rs/zerolog/log"
 )
 
 // Keep requested guests/tags fixed while growing only details that snapshot
@@ -156,9 +154,8 @@ func TestSnapshotGuestReadDoesNotCopyUnusedDetails(t *testing.T) {
 		}
 		return
 	}
-	previous := log.Logger
-	log.Logger = zerolog.Nop()
-	defer func() { log.Logger = previous }()
+	restoreLogs := disablePackageTestLogs(t)
+	defer restoreLogs()
 	client := &snapshotPoolClient{read: func(context.Context, string, int) ([]proxmox.Snapshot, error) {
 		return nil, errBackupPollingUnread
 	}}
@@ -239,9 +236,7 @@ const (
 )
 
 func BenchmarkSnapshotGuestReadCost(b *testing.B) {
-	previous := log.Logger
-	log.Logger = zerolog.Nop()
-	b.Cleanup(func() { log.Logger = previous })
+	disablePackageTestLogs(b)
 	for _, detail := range []int{0, 64} {
 		b.Run(fmt.Sprintf("guests-16/detail-%d", detail), func(b *testing.B) {
 			m := snapshotGuestReadFixture(16, detail)

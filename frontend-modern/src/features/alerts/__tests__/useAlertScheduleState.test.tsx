@@ -2,7 +2,7 @@ import { renderHook } from '@solidjs/testing-library';
 import { createSignal } from 'solid-js';
 import { describe, expect, it } from 'vitest';
 
-import { useAlertScheduleState } from '../useAlertScheduleState';
+import { getAlertScheduleTimezoneOptions, useAlertScheduleState } from '../useAlertScheduleState';
 import {
   createDefaultCooldown,
   createDefaultEscalation,
@@ -106,5 +106,48 @@ describe('useAlertScheduleState', () => {
     expect(initialNotify()).toBe('all');
     expect(notifyOnResolve()).toBe(createDefaultResolveNotifications());
     expect(escalation()).toEqual(createDefaultEscalation());
+  });
+
+  it('clamps cooldown minutes and max alerts to backend bounds and preserves unlisted timezones', () => {
+    const [hasUnsavedChanges, setHasUnsavedChanges] = createSignal(false);
+    const [quietHours, setQuietHours] = createSignal(createDefaultQuietHours());
+    const [cooldown, setCooldown] = createSignal(createDefaultCooldown());
+    const [grouping, setGrouping] = createSignal(createDefaultGrouping());
+    const [initialNotify, setInitialNotify] = createSignal<'email' | 'webhook' | 'apprise' | 'all'>(
+      'all',
+    );
+    const [notifyOnResolve, setNotifyOnResolve] = createSignal(false);
+    const [escalation, setEscalation] = createSignal(createDefaultEscalation());
+
+    const { result } = renderHook(() =>
+      useAlertScheduleState({
+        setHasUnsavedChanges,
+        quietHours,
+        setQuietHours,
+        cooldown,
+        setCooldown,
+        grouping,
+        setGrouping,
+        initialNotify,
+        setInitialNotify,
+        notifyOnResolve,
+        setNotifyOnResolve,
+        escalation,
+        setEscalation,
+        escalationDestinations: () => [],
+      }),
+    );
+
+    result.setCooldownMinutes('1');
+    result.setCooldownMaxAlerts('0');
+    expect(hasUnsavedChanges()).toBe(true);
+    expect(cooldown()).toMatchObject({ minutes: 5, maxAlerts: 1 });
+
+    result.setCooldownMinutes('999');
+    result.setCooldownMaxAlerts('50');
+    expect(cooldown()).toMatchObject({ minutes: 120, maxAlerts: 10 });
+
+    expect(getAlertScheduleTimezoneOptions('America/Detroit')[0]).toBe('America/Detroit');
+    expect(getAlertScheduleTimezoneOptions('UTC').filter((tz) => tz === 'UTC')).toHaveLength(1);
   });
 });

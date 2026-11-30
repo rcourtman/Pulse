@@ -130,6 +130,78 @@ ROUTE_ANCHORS = [
     ("`GET /api/agent/capabilities`",
      "internal/api/router_routes_monitoring.go",
      'r.mux.HandleFunc("/api/agent/capabilities", HandleAgentCapabilitiesManifest)'),
+    ("`GET /api/config` (authenticated, `monitoring:read`)",
+     "internal/api/router_routes_registration.go",
+     'r.mux.HandleFunc("/api/config", RequireAuth(r.config, RequireScope(config.ScopeMonitoringRead, r.handleConfig)))'),
+    ("`GET /simple-stats` (authenticated)",
+     "internal/api/router_routes_auth_security.go",
+     'r.mux.HandleFunc("/simple-stats", RequireAuth(r.config, r.handleSimpleStats))'),
+    ("`GET /api/system/settings` (instance admin, `settings:read`)",
+     "internal/api/router_routes_registration.go",
+     'r.mux.HandleFunc("/api/system/settings", RequireAdmin(r.config, RequireScope(config.ScopeSettingsRead, r.systemSettingsHandler.HandleGetSystemSettings)))'),
+    ("`POST /api/system/settings/update` (instance admin, `settings:write`)",
+     "internal/api/router_routes_registration.go",
+     'r.mux.HandleFunc("/api/system/settings/update", RequireAdmin(r.config, RequireScope(config.ScopeSettingsWrite, r.systemSettingsHandler.HandleUpdateSystemSettings)))'),
+    ("`GET /api/config/system` (instance admin, `settings:read`)",
+     "internal/api/router_routes_registration.go",
+     'r.mux.HandleFunc("/api/config/system", func(w http.ResponseWriter, req *http.Request) {'),
+    ("`GET /api/system/mock-mode` (instance admin, `settings:read`)",
+     "internal/api/router_routes_registration.go",
+     'RequireAdmin(r.config, RequireScope(config.ScopeSettingsRead, r.configHandlers.HandleGetMockMode))(w, req)'),
+    ("`POST /api/system/mock-mode` (instance admin, `settings:write`)",
+     "internal/api/router_routes_registration.go",
+     'RequireAdmin(r.config, RequireScope(config.ScopeSettingsWrite, r.configHandlers.HandleUpdateMockMode))(w, req)'),
+    ("`POST /api/truenas/connections/preview` and `POST /api/truenas/connections/{id}/preview` (admin, `settings:write`)",
+     "internal/api/router_routes_registration.go",
+     'r.mux.HandleFunc("/api/truenas/connections/preview", func(w http.ResponseWriter, req *http.Request) {'),
+    ("`GET /api/onboarding/qr` (admin session, or token with `relay:mobile:access` or `settings:read`, Relay+)",
+     "internal/api/router_routes_ai_relay.go",
+     'r.mux.HandleFunc("GET /api/onboarding/qr", RequireAuth(r.config, requireRelayMobileRuntimeRoute(relayMobileRouteOnboardingQR,'),
+    ("`POST /api/onboarding/validate` (admin session, or token with `relay:mobile:access` or `settings:read`, Relay+)",
+     "internal/api/router_routes_ai_relay.go",
+     'r.mux.HandleFunc("POST /api/onboarding/validate", RequireAuth(r.config, requireRelayMobileRuntimeRoute(relayMobileRouteOnboardingValidate,'),
+    ("`GET /api/onboarding/deep-link` (admin session, or token with `relay:mobile:access` or `settings:read`, Relay+)",
+     "internal/api/router_routes_ai_relay.go",
+     'r.mux.HandleFunc("GET /api/onboarding/deep-link", RequireAuth(r.config, requireRelayMobileRuntimeRoute(relayMobileRouteOnboardingDeepLink,'),
+    ("`GET /api/ai/patrol/autonomy` (instance admin, `settings:write`)",
+     "internal/api/router_routes_ai_relay.go",
+     'r.mux.HandleFunc("/api/ai/patrol/autonomy", RequireAdmin(r.config, RequireScope(config.ScopeSettingsWrite,'),
+    ("`POST /api/ai/test` (instance admin, `settings:write`, settings write permission)",
+     "internal/api/router_routes_ai_relay.go",
+     'r.mux.HandleFunc("/api/ai/test", RequirePermission(r.config, r.authorizer, auth.ActionWrite, auth.ResourceSettings, RequireScope(config.ScopeSettingsWrite, r.aiSettingsHandler.HandleTestAIConnection)))'),
+    ("`POST /api/ai/test/{provider}` (instance admin, `settings:write`, settings write permission)",
+     "internal/api/router_routes_ai_relay.go",
+     'r.mux.HandleFunc("/api/ai/test/{provider}", RequirePermission(r.config, r.authorizer, auth.ActionWrite, auth.ResourceSettings, RequireScope(config.ScopeSettingsWrite, r.aiSettingsHandler.HandleTestProvider)))'),
+    ("`POST /api/ai/patrol/preflight` (instance admin, `settings:write`, settings write permission)",
+     "internal/api/router_routes_ai_relay.go",
+     'r.mux.HandleFunc("/api/ai/patrol/preflight", RequirePermission(r.config, r.authorizer, auth.ActionWrite, auth.ResourceSettings, RequireScope(config.ScopeSettingsWrite,'),
+    ("`POST /api/ai/patrol/readiness` (instance admin, `settings:write`, settings write permission)",
+     "internal/api/router_routes_ai_relay.go",
+     'r.mux.HandleFunc("/api/ai/patrol/readiness", RequirePermission(r.config, r.authorizer, auth.ActionWrite, auth.ResourceSettings, RequireScope(config.ScopeSettingsWrite,'),
+    ("`GET /api/ai/debug/context` (instance admin, `settings:read`)",
+     "internal/api/router_routes_ai_relay.go",
+     'r.mux.HandleFunc("/api/ai/debug/context", RequireAdmin(r.config, RequireScope(config.ScopeSettingsRead, r.aiSettingsHandler.HandleDebugContext)))'),
+    ("`GET /api/ai/cost/summary` (instance admin, `settings:read`)",
+     "internal/api/router_routes_ai_relay.go",
+     'r.mux.HandleFunc("/api/ai/cost/summary", RequireAuth(r.config, RequireScope(config.ScopeSettingsRead, func(w http.ResponseWriter, req *http.Request) {'),
+    ("`POST /api/ai/cost/reset` (instance admin, `settings:write`)",
+     "internal/api/router_routes_ai_relay.go",
+     'r.mux.HandleFunc("/api/ai/cost/reset", RequireAdmin(r.config, RequireScope(config.ScopeSettingsWrite, r.aiSettingsHandler.HandleResetAICostHistory)))'),
+    ("`GET /api/ai/cost/export` (instance admin, `settings:read`)",
+     "internal/api/router_routes_ai_relay.go",
+     'r.mux.HandleFunc("/api/ai/cost/export", RequireAdmin(r.config, RequireScope(config.ScopeSettingsRead, r.aiSettingsHandler.HandleExportAICostHistory)))'),
+    ("`POST /api/agents/agent/report` (`agent:report` token, or org admin session)",
+     "internal/api/router_routes_registration.go",
+     'r.mux.HandleFunc("/api/agents/agent/report", RequireOrgAdmin(r.config, RequireScope(config.ScopeAgentReport, r.unifiedAgentHandlers.HandleReport)))'),
+    ("`POST /api/agents/docker/report` (`docker:report` token, or org admin session)",
+     "internal/api/router_routes_registration.go",
+     'r.mux.HandleFunc("/api/agents/docker/report", RequireOrgAdmin(r.config, RequireScope(config.ScopeDockerReport, r.dockerAgentHandlers.HandleReport)))'),
+    ("`POST /api/agents/kubernetes/report` (`kubernetes:report` token, or org admin session)",
+     "internal/api/router_routes_registration.go",
+     'r.mux.HandleFunc("/api/agents/kubernetes/report", RequireOrgAdmin(r.config, RequireScope(config.ScopeKubernetesReport, r.kubernetesAgentHandlers.HandleReport)))'),
+    ("`GET /ws` (authenticated, `monitoring:read`)",
+     "internal/api/router.go",
+     "if !ensureScope(w, req, config.ScopeMonitoringRead) {"),
 ]
 
 
@@ -357,6 +429,36 @@ class APIReferenceRoutesTest(unittest.TestCase):
         self.assertIn("`POST /api/updates/rollback` (admin `settings:write`, JSON `{\"eventId\": \"<event_id>\"}`)", auto_update_doc)
         self.assertEqual(read("frontend-modern/public/docs/API.md"), self.doc)
         self.assertEqual(read("frontend-modern/public/docs/AUTO_UPDATE.md"), auto_update_doc)
+
+    def test_runtime_config_truenas_scope_and_agent_config_match_code(self) -> None:
+        truenas_cfg = read("internal/config/truenas.go")
+        agent_ingest = read("internal/api/agent_ingest.go")
+        router = read("internal/api/router.go")
+
+        self.assertNotIn("### Public Config", self.doc)
+        self.assertNotIn("all to `false` is saved as all enabled", self.doc)
+        self.assertIn("ScopeConfigured bool `json:\"collectionScopeConfigured,omitempty\"`", truenas_cfg)
+        self.assertIn("ApplyDefaults normalizes the poll interval without changing collection scope.", truenas_cfg)
+        self.assertIn("record.HasScope(config.ScopeAgentConfigRead)", agent_ingest)
+        self.assertIn("record.HasScope(config.ScopeAgentReport)", agent_ingest)
+        self.assertIn("record.HasScope(config.ScopeAgentManage)", agent_ingest)
+        self.assertIn("record.HasScope(config.ScopeSettingsWrite)", agent_ingest)
+        self.assertIn('if !present || record == nil || (host.TokenID != "" && host.TokenID == record.ID)', agent_ingest)
+        self.assertIn('w.Header().Set("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0")', router)
+
+        prose = " ".join(self.doc.split())
+        for phrase in (
+            "Setting `monitorDatasets`, `monitorPools`, and `monitorReplication` all to `false` is preserved as all off",
+            "only legacy pre-provenance configs without a recorded scope default all-false to all enabled on load",
+            "Token callers need `agent:config:read` (or a compatible bound `agent:report` token) for their own agent, or `agent:manage` / `settings:write` for management reads.",
+            "Browser and proxy sessions require organization administrator access.",
+            "Among API tokens, assigned HTTP availability-check credentials and request bodies are returned only to the token that agent reports under (other tokens receive redacted targets, while organization administrator browser and proxy sessions also receive them).",
+            "Public, uncached (`Cache-Control: no-store`) endpoint returning the target agent binary version",
+            "Public endpoint returning minimal server info (`isDevelopment` and `version`) for installer scripts.",
+            "Requires authentication, `monitoring:read` scope for API tokens, and organization membership (rechecked every 10 seconds).",
+        ):
+            self.assertIn(phrase, prose)
+        self.assertEqual(read("frontend-modern/public/docs/API.md"), self.doc)
 
     def test_negative_controls_fail_when_reference_or_code_drift(self) -> None:
         # An invented scope on a route line is reported.

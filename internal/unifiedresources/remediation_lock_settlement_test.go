@@ -21,6 +21,7 @@ func referenceSettledGroup(group savedGroup, rekeys []rekeyedID) []string {
 }
 
 func TestSettledGroupsMatchesApplicationOrderExhaustively(t *testing.T) {
+	t.Parallel()
 	ids := []string{"a", "b", "c"}
 	cases := 0
 	for length := 1; length <= 4; length++ {
@@ -62,6 +63,7 @@ func TestSettledGroupsMatchesApplicationOrderExhaustively(t *testing.T) {
 }
 
 func TestSettledGroupsOwnsMembersAndKeepsSparseRepeatedIndices(t *testing.T) {
+	t.Parallel()
 	rekeys := []rekeyedID{{"a", "b"}, {"b", "c"}, {"c", "a"}, {"b", "d"}}
 	groups := []savedGroup{{0, []string{"a", "b", "b", "unknown", ""}}, {0, []string{"c"}}, {2, []string{"a", "b"}}}
 	originals := make([][]string, len(groups))

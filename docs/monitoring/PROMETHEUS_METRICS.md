@@ -379,6 +379,22 @@ Database and RBAC metrics initialize lazily on their first wrapped database or R
 | `pulse_rbac_role_mutations_total` | Counter | RBAC role mutations by `action` (`create`, `update`, `delete`, `deprovision`, `assign`). |
 | `pulse_rbac_integrity_checks_total` | Counter | RBAC integrity checks by `result` (`healthy`, `unhealthy`). |
 
+## Hosted & Control Plane
+
+Hosted-mode metrics initialize lazily on the Pulse server's `/metrics` listener when hosted signup, provisioning, or organization lifecycle endpoints run. Control-plane metrics are served on `pulse-control-plane`'s `/metrics` endpoint, which requires `CP_ADMIN_KEY` by default unless `CP_PUBLIC_METRICS=true` is explicitly set.
+
+| Metric | Type | Description |
+| :--- | :--- | :--- |
+| `pulse_hosted_signups_total` | Counter | Total successful hosted signups. |
+| `pulse_hosted_provisions_total` | Counter | Hosted tenant provisioning attempts by `status` (`success`, `failure`). |
+| `pulse_hosted_lifecycle_transitions_total` | Counter | Hosted lifecycle transitions by `from_status` and `to_status` (`active`, `suspended`, `pending_deletion`). |
+| `pulse_hosted_active_tenants` | Gauge | Current number of active hosted tenants. |
+| `pulse_cp_tenants_by_state` | Gauge | Control-plane tenant count by lifecycle `state`. |
+| `pulse_cp_webhook_requests_total` | Counter | Control-plane Stripe webhook requests by `event_type` and HTTP `status`. |
+| `pulse_cp_webhook_duration_seconds` | Histogram | Control-plane Stripe webhook processing duration in seconds by `event_type`. |
+| `pulse_cp_health_check_results_total` | Counter | Control-plane tenant health check results by `result` (`healthy`, `unhealthy`). |
+| `pulse_cp_provisioning_total` | Counter | Control-plane provisioning attempts by `outcome`. |
+
 ## Unified Agent Metrics (`127.0.0.1:9191/metrics`)
 
 The `pulse-agent` binary exposes its own Prometheus endpoint on each monitored host, separate from the Pulse server listener on port `9091`. By default it binds to `127.0.0.1:9191` and can be changed with `--health-addr` or disabled with `--health-addr ""` or `PULSE_HEALTH_ADDR=off` (see [Agent Security](../AGENT_SECURITY.md#agent-privilege-model)).

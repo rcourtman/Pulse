@@ -363,7 +363,7 @@ describe('event-filter class helpers — variant + selected branch coverage', ()
 
   it('getAlertIncidentEventFilterChipClass returns the unselected compact chip (variant !== "panel")', () => {
     expect(getAlertIncidentEventFilterChipClass(false, 'compact')).toBe(
-      'px-2 py-0.5 rounded-sm border text-[10px] transition-colors border-border text-slate-500',
+      'px-2 py-0.5 rounded-sm border text-[10px] transition-colors border-border text-muted hover:bg-surface-hover',
     );
   });
 });

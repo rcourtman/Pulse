@@ -51,6 +51,7 @@ func persistedActionResultV2WithTruth(t *testing.T, store ResourceStore, id stri
 }
 
 func TestCompensationFailureSurvivesSQLiteReopen(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	store, err := NewSQLiteResourceStore(dir, "default")
 	if err != nil {
@@ -87,6 +88,7 @@ func TestCompensationFailureSurvivesSQLiteReopen(t *testing.T) {
 }
 
 func TestCompensationSucceededRestoredStateSurvivesSQLiteReopen(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	store, err := NewSQLiteResourceStore(dir, "default")
 	if err != nil {
@@ -126,6 +128,7 @@ func TestCompensationSucceededRestoredStateSurvivesSQLiteReopen(t *testing.T) {
 }
 
 func TestMalformedActionResultV2PersistsFailClosed(t *testing.T) {
+	t.Parallel()
 	stores := []struct {
 		name  string
 		store ResourceStore
@@ -166,6 +169,7 @@ func TestMalformedActionResultV2PersistsFailClosed(t *testing.T) {
 }
 
 func TestActionResultV2MemoryStoreRoundTrip(t *testing.T) {
+	t.Parallel()
 	truth := persistedActionResultV2(t, NewMemoryStore(), "act-result-memory")
 	if truth.Execution.Status != ActionExecutionSucceeded || truth.Verification.Status != ActionVerificationContradicted || truth.Compensation.Status != ActionCompensationNotAttempted {
 		t.Fatalf("round-trip truth=%#v", truth)
@@ -173,6 +177,7 @@ func TestActionResultV2MemoryStoreRoundTrip(t *testing.T) {
 }
 
 func TestActionResultV2SQLiteRoundTrip(t *testing.T) {
+	t.Parallel()
 	store, err := NewSQLiteResourceStore(t.TempDir(), "default")
 	if err != nil {
 		t.Fatal(err)
@@ -185,6 +190,7 @@ func TestActionResultV2SQLiteRoundTrip(t *testing.T) {
 }
 
 func TestActionResultV2SurvivesSQLiteReopen(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	store, err := NewSQLiteResourceStore(dir, "default")
 	if err != nil {
@@ -210,6 +216,7 @@ func TestActionResultV2SurvivesSQLiteReopen(t *testing.T) {
 }
 
 func TestLegacyCompletedNilResultMigratesInconclusive(t *testing.T) {
+	t.Parallel()
 	record := actionResultStoreRecord("act-legacy-nil")
 	record.State = ActionStateCompleted
 	record.UpdatedAt = record.CreatedAt.Add(time.Minute)
@@ -220,6 +227,7 @@ func TestLegacyCompletedNilResultMigratesInconclusive(t *testing.T) {
 }
 
 func TestLegacyMissingVerificationMigratesNotAttempted(t *testing.T) {
+	t.Parallel()
 	record := actionResultStoreRecord("act-legacy-no-verification")
 	record.State = ActionStateCompleted
 	record.Result = &ExecutionResult{Success: true, Output: "done"}

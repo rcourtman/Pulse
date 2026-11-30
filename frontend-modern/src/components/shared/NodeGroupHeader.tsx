@@ -22,7 +22,6 @@ interface NodeGroupHeaderProps {
 
 export const NodeGroupHeader: Component<NodeGroupHeaderProps> = (props) => {
   const nodeStatus = () => getNodeStatusIndicator(props.node);
-  const isOnline = () => nodeStatus().variant === 'success';
   const nodeIsStale = () => {
     const connection = (props.node.connectionHealth || '').trim().toLowerCase();
     const status = (props.node.status || '').trim().toLowerCase();
@@ -33,10 +32,7 @@ export const NodeGroupHeader: Component<NodeGroupHeaderProps> = (props) => {
   const showActualName = () => hasAlternateDisplayName(props.node);
 
   const InnerContent = () => (
-    <div
-      class={`flex flex-wrap items-center gap-3 ${isOnline() ? '' : 'opacity-60'}`}
-      title={nodeStatus().label}
-    >
+    <div class="flex flex-wrap items-center gap-3" title={nodeStatus().label}>
       {props.leadingAction}
       <StatusDot
         variant={nodeStatus().variant}

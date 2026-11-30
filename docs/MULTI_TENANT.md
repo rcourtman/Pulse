@@ -157,7 +157,33 @@ PATCHing a member URL:
 
 Only the current owner can transfer ownership, and only to an existing member
 after fresh sign-in. The owner cannot be demoted or removed as an ordinary
-member update. Default-organization members cannot be managed here.
+member update.
+
+**Default-organization membership:** In self-hosted shared-process
+multi-organization mode, accessing the `default` organization requires either
+instance administrator authority or explicit membership in `default`. Instance
+administrators manage `default` members in **Settings → Organization → Access**
+(or via session-authenticated `POST /api/orgs/default/members` and
+`DELETE /api/orgs/default/members/{userId}`). Adding a member to `default` takes
+effect immediately with HTTP `200` (not as a pending invitation) and assigns
+only the `viewer` organization role, because instance RBAC roles control what
+that user can do. Requesting any other organization role for `default` returns
+HTTP `400` (`invalid_role`).
+
+On first startup under this policy, Pulse runs a one-time migration recorded in
+`default-org-access-migration.json` in the base data directory. Existing RBAC
+users who belong to no other organization and have no pending invitation are
+added as `viewer` members of `default` (`migration:default-org-access`).
+Proxy-authenticated users have no stored RBAC assignment to migrate from and
+must be added explicitly by an instance administrator.
+
+Removing a member from any organization (including `default`) revokes their
+access immediately. For a non-default organization, removing a member also
+immediately blocks user-owned API tokens bound to that organization, while
+machine and agent credentials stay with the organization until revoked or the
+organization is deleted. Active WebSocket and SSE streams re-check organization
+access every 10 seconds, closing streams after membership removal,
+default-organization revocation, or loss of instance-administrator authority.
 
 ### Sharing Resources
 
@@ -197,14 +223,14 @@ Use this for one company operating many internal sites, teams, departments, or e
 To onboard an internal estate:
 
 1. **Create an organization for the estate** (see [Creating an Organization](#creating-an-organization)).
-2. **Create an org-bound API token** with the `agent:report` scope, bound to that estate's organization (`orgId`). A token bound to a single organization automatically routes every agent that uses it into that organization, with no extra header required. Binding also scopes the token: an org-bound token cannot access other organizations, including the default org (bind `default` explicitly if a token genuinely needs it). Legacy unbound tokens keep their default-org access.
-3. **Install the estate's agents** (Proxmox host, Docker, Kubernetes) using that token. Their telemetry lands in the selected organization.
+2. **Create org-bound API tokens with the reporting scope each agent path requires**, bound to that estate's organization (`orgId`): `agent:report` for unified/host/Proxmox agents (`/api/agents/agent/report`), `docker:report` for Docker agents (`/api/agents/docker/report`), and `kubernetes:report` for Kubernetes agents (`/api/agents/kubernetes/report`). Prefer separate scoped tokens per agent role. A token bound to a single organization automatically routes every agent that uses it into that organization, with no extra header required. Binding also scopes the token: an org-bound token cannot access other organizations, including the default org (bind `default` explicitly if a token genuinely needs it). Legacy unbound tokens keep their default-org access.
+3. **Install the estate's agents** (Proxmox host, Docker, Kubernetes) using the matching scoped token for each agent type. Their telemetry lands in the selected organization.
 4. **(Optional) Alias node names per estate.** If two estates both use the default `pve` hostname and you want them visually distinct, set `--hostname` (or the `PULSE_HOSTNAME` environment variable) on the agent, for example `--hostname "acme-pve1"`. See [UNIFIED_AGENT.md](UNIFIED_AGENT.md).
 5. **(Optional) Isolate the agent control plane on its own port.** When remote nodes reach the central server across the internet, enable [Split-Port Agent Ingest](CONFIGURATION.md#split-port-agent-ingest-network-isolation) so reports and command WebSockets share a dedicated, firewalled agent port that never exposes the web UI or management API.
 
-**Addresses an organization admin can use.** Organization owners and admins can add their organization's infrastructure connections, availability checks and SMTP server, but cannot point them at the Pulse server's own loopback, link-local or cloud metadata addresses. Private network addresses work. An instance administrator can add any address. A configuration backup that an organization admin imports is held to the same rule and cannot add Apprise command-line targets: Pulse refuses the whole backup and changes nothing, and an instance administrator can import it instead.
+**Addresses an organization admin can use.** Organization owners and admins can add their organization's infrastructure connections, availability checks and SMTP server, but cannot point them at the Pulse server's own loopback, link-local or cloud metadata addresses. Private network addresses work. Saving or testing new Apprise command-line targets in **Alerts → Notifications** also requires an instance administrator (organization owners and admins configure Apprise through an HTTP API server instead). An instance administrator can add any address. A configuration backup that an organization admin imports is held to the same outbound and Apprise command-line rules: Pulse refuses the whole backup and changes nothing, and an instance administrator can import it instead.
 
-Route each estate's alerts into the right internal system with per-organization webhooks or the org-scoped alerts API. See the multi-tenant section of [WEBHOOKS.md](WEBHOOKS.md).
+Route each estate's alerts into the right internal system with per-organization webhooks or the org-scoped alerts API. Notification destination endpoints (`/api/notifications/*`) refuse API tokens bound to a non-default organization with HTTP `403`, and instance-wide (unbound or `default`-bound) API tokens are denied access to non-default organizations (`403 access_denied`), so manage non-default organizations' webhooks, email, and Apprise in a signed-in organization owner or admin session (instance-wide `settings:read` and `settings:write` tokens work only for the `default` organization). By contrast, `/api/alerts/*` accepts organization-bound `monitoring:read` and `monitoring:write` tokens. See the multi-tenant section of [WEBHOOKS.md](WEBHOOKS.md).
 
 **Licensing:** self-hosted multi-tenant requires an Enterprise license with the `multi_tenant` capability (see [Requirements](#requirements)). MSP licensing is separate and is based on a signed provider MSP license that sets the client workspace cap for isolated client runtimes, not shared-process organizations.
 
@@ -224,38 +250,55 @@ When multi-tenant is enabled, **Settings → Organization** shows:
 | Method | Endpoint | Description |
 |---|---|---|
 | `GET` | `/api/orgs` | List organizations the current user can access |
-| `POST` | `/api/orgs` | Create a new organization |
+| `POST` | `/api/orgs` | Create a new organization (session only) |
 | `GET` | `/api/orgs/{id}` | Get organization details |
 | `PUT` | `/api/orgs/{id}` | Update organization (session only) |
-| `DELETE` | `/api/orgs/{id}` | Delete organization |
+| `DELETE` | `/api/orgs/{id}` | Delete organization (session only) |
 | `GET` | `/api/orgs/{id}/members` | List members |
-| `POST` | `/api/orgs/{id}/members` | Invite a member or update an existing member's role (session only) |
-| `DELETE` | `/api/orgs/{id}/members/{userId}` | Remove a member |
+| `POST` | `/api/orgs/{id}/members` | Invite a member, update an existing member's role, or grant `default` viewer access as an instance admin (session only) |
+| `DELETE` | `/api/orgs/{id}/members/{userId}` | Remove a member (session only) |
+| `GET` | `/api/orgs/{id}/invitations` | List pending invitations for an organization (session only) |
+| `DELETE` | `/api/orgs/{id}/invitations/{userId}` | Revoke a pending invitation (session only) |
+| `GET` | `/api/org-invitations` | List the current user's pending invitations (session only) |
 | `POST` | `/api/org-invitations/{id}/accept` | Accept your pending invitation (session only) |
+| `DELETE` | `/api/org-invitations/{id}` | Decline your pending invitation (session only) |
 | `GET` | `/api/orgs/{id}/shares` | List outgoing shares |
 | `GET` | `/api/orgs/{id}/shares/incoming` | List incoming shares |
 | `POST` | `/api/orgs/{id}/shares` | Create or update a share (session only) |
 | `POST` | `/api/orgs/{id}/shares/incoming/{shareId}/accept` | Accept an incoming share (session only) |
-| `DELETE` | `/api/orgs/{id}/shares/{shareId}` | Remove a share |
+| `DELETE` | `/api/orgs/{id}/shares/incoming/{shareId}` | Decline an incoming share (session only) |
+| `DELETE` | `/api/orgs/{id}/shares/{shareId}` | Remove a share (session only) |
 
 ### Tenant Context
 
-All data-fetching endpoints respect the active organization context. The active org is determined by:
+All data-fetching endpoints respect the active organization context. Selection is checked in this order before authorization runs:
 
-1. `X-Pulse-Org-ID` header (API clients)
-2. Session cookie (browser)
-3. Falls back to the `default` organization
+1. `X-Pulse-Org-ID` header (explicit request selection)
+2. `pulse_org_id` browser cookie (separate from the sign-in session cookie)
+3. Single-organization-bound API token (`orgId` or a single-entry `orgIds` list) when neither the header nor `pulse_org_id` is sent. Tokens bound to multiple organizations still require an explicit `X-Pulse-Org-ID` header.
+4. Signed-in user's landing organization when no header, `pulse_org_id` cookie, or API token is present: their workspace in a hosted runtime, or the first organization they belong to when shared-process multi-organization mode restricts `default`.
+5. Falls back to the `default` organization.
 
 Neither the active context nor a token scope overrides organization membership
 or a token's organization binding. A request without an explicit API token does
 not resolve or start a cold non-default organization monitor merely by sending
 `X-Pulse-Org-ID` or a session cookie.
 
+When a signed-in user without an API token targets `default` without instance
+administrator authority or explicit `default` membership, Pulse returns HTTP
+`403` with error code `default_org_access_denied`. Organization-neutral
+bootstrap routes (`/api/security/status`, `/api/logout`, `/api/health`,
+`GET /api/orgs`, `/api/org-invitations`, `/api/org-invitations/*`, and the app
+shell and static assets, excluding `/ws`, `/simple-stats`, and `/debug`) remain
+accessible even with a stale `default` selection so the user can load the UI,
+list their organizations, accept invitations, and sign out.
+
 ## Storage
 
 - The **default** org uses the root data directory (backward compatible).
 - Non-default orgs store data in `{data-dir}/orgs/{org-id}/`.
 - Organization metadata is stored in `org.json` inside each org directory.
+- `default-org-access-migration.json` in the base data directory records the one-time default-organization viewer migration so it does not re-run.
 - When multi-tenant is first enabled, legacy single-tenant data is migrated into `orgs/default/` with symlinks for compatibility.
 
 ## Troubleshooting

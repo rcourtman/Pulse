@@ -11,10 +11,16 @@ const heading = '### Pause a Docker or Compose server for a planned backup';
 const fragment = 'pause-a-docker-or-compose-server-for-a-planned-backup';
 const section = guide.split(heading)[1]?.split('## 🚀 Setup')[0] ?? '';
 
+const renderedCache = new Map<string, HTMLElement>();
 function render(markdown: string, name = 'VM_DISK_MONITORING'): HTMLElement {
-  const article = document.createElement('article');
-  article.innerHTML = renderDocMarkdown(markdown, name);
-  return article;
+  const key = `${name}\0${markdown}`;
+  let cached = renderedCache.get(key);
+  if (!cached) {
+    cached = document.createElement('article');
+    cached.innerHTML = renderDocMarkdown(markdown, name);
+    renderedCache.set(key, cached);
+  }
+  return cached.cloneNode(true) as HTMLElement;
 }
 
 const text = () => render(section).textContent?.replace(/\s+/g, ' ');

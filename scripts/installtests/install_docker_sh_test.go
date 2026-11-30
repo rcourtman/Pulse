@@ -192,6 +192,7 @@ func compareStableVersions(left, right [3]int) int {
 }
 
 func TestPreviousStableForPrereleaseVersionCrossesMinorBoundaries(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		version string
 		want    string
@@ -239,6 +240,7 @@ func TestPreviousStableForPrereleaseVersionCrossesMinorBoundaries(t *testing.T) 
 }
 
 func TestPreviousStablePatchVersionSkipsUnpublishedStables(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		version string
 		want    string
@@ -263,6 +265,7 @@ func TestPreviousStablePatchVersionSkipsUnpublishedStables(t *testing.T) {
 }
 
 func TestStablePatchPromotedPrereleaseDetectsSameVersionCandidate(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	for _, name := range []string{
 		"RELEASE_NOTES_v6.4.5-rc.1.md",
@@ -306,6 +309,7 @@ func previousPrereleaseVersion(version string) (string, bool) {
 // This predecessor is the metadata tool's default comparison base. A cumulative
 // changelog can explicitly compare with the previous stable instead.
 func TestPreviousPrereleaseVersionFollowsItsOwnStage(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		version, want string
 		ok            bool
@@ -329,6 +333,7 @@ func TestPreviousPrereleaseVersionFollowsItsOwnStage(t *testing.T) {
 }
 
 func TestInstallDockerScriptUsesConfiguredImageRepoDefault(t *testing.T) {
+	t.Parallel()
 	workDir := t.TempDir()
 	version := currentReleaseVersion(t)
 	runInstallDockerScript(t, workDir, "DOCKER_IMAGE_REPO=example/pulse-enterprise")
@@ -358,6 +363,7 @@ func TestInstallDockerScriptUsesConfiguredImageRepoDefault(t *testing.T) {
 }
 
 func TestInstallDockerScriptPrefersExplicitPulseImage(t *testing.T) {
+	t.Parallel()
 	workDir := t.TempDir()
 	version := currentReleaseVersion(t)
 	runInstallDockerScript(
@@ -392,6 +398,7 @@ func TestInstallDockerScriptPrefersExplicitPulseImage(t *testing.T) {
 // image-local script path is relocated; the shipped probe runs unchanged with
 // an inert wget double. These fixtures need neither Docker nor a live endpoint.
 func TestDockerComposeHealthcheckPreservesImageProbe(t *testing.T) {
+	t.Parallel()
 	generatedDir := t.TempDir()
 	runInstallDockerScript(t, generatedDir)
 	for name, composePath := range map[string]string{
@@ -503,6 +510,7 @@ exit "$result"
 }
 
 func TestRepoDockerComposeDefaultPinsCurrentVersion(t *testing.T) {
+	t.Parallel()
 	version := currentReleaseVersion(t)
 	content, err := os.ReadFile(repoFile("docker-compose.yml"))
 	if err != nil {
@@ -534,6 +542,7 @@ func TestRepoDockerComposeDefaultPinsCurrentVersion(t *testing.T) {
 }
 
 func TestInstallDockerScriptFallbackPinsCurrentVersion(t *testing.T) {
+	t.Parallel()
 	version := currentReleaseVersion(t)
 	content, err := os.ReadFile(repoFile("scripts", "install-docker.sh"))
 	if err != nil {
@@ -562,6 +571,7 @@ func TestInstallDockerScriptFallbackPinsCurrentVersion(t *testing.T) {
 }
 
 func TestInstallDockerProofTracksStableMinorContract(t *testing.T) {
+	t.Parallel()
 	version := currentReleaseVersion(t)
 	if isPrereleaseVersion(version) {
 		t.Skip("current release is a prerelease")
@@ -672,6 +682,7 @@ func assertDockerSetupBytes(t *testing.T, path, want string, mode os.FileMode) {
 }
 
 func TestInstallDockerScriptKeepsExistingDeployment(t *testing.T) {
+	t.Parallel()
 	workDir := t.TempDir()
 	runInstallDockerScript(t, workDir)
 	compose := filepath.Join(workDir, "docker-compose.yml")
@@ -717,6 +728,7 @@ func TestInstallDockerScriptKeepsExistingDeployment(t *testing.T) {
 }
 
 func TestInstallDockerScriptRefusesAllExistingComposeNames(t *testing.T) {
+	t.Parallel()
 	for _, name := range []string{"compose.yaml", "compose.yml", "docker-compose.yaml", "docker-compose.yml"} {
 		t.Run(name, func(t *testing.T) {
 			workDir := t.TempDir()
@@ -743,6 +755,7 @@ func TestInstallDockerScriptRefusesAllExistingComposeNames(t *testing.T) {
 }
 
 func TestInstallDockerScriptRefusesUnsafeOutputPaths(t *testing.T) {
+	t.Parallel()
 	for _, output := range []string{"docker-compose.yml", ".env"} {
 		for _, shape := range []string{"symlink", "dangling-symlink", "directory", "fifo"} {
 			t.Run(output+"/"+shape, func(t *testing.T) {
@@ -807,6 +820,7 @@ func TestInstallDockerScriptRefusesUnsafeOutputPaths(t *testing.T) {
 }
 
 func TestInstallDockerScriptPreservesRegularEnvironment(t *testing.T) {
+	t.Parallel()
 	workDir := t.TempDir()
 	env := filepath.Join(workDir, ".env")
 	if err := os.WriteFile(env, []byte("PULSE_IMAGE=example/pulse:operator-pin\n"), 0o600); err != nil {
@@ -821,6 +835,7 @@ func TestInstallDockerScriptPreservesRegularEnvironment(t *testing.T) {
 }
 
 func TestInstallDockerScriptDoesNotClobberRacingCompose(t *testing.T) {
+	t.Parallel()
 	workDir := t.TempDir()
 	out, err := runInstallDockerScriptResult(t, workDir, "TEST_RACE_COMPOSE=true")
 	if err == nil || strings.Contains(out, "Configuration prepared") {
@@ -836,6 +851,7 @@ func TestInstallDockerScriptDoesNotClobberRacingCompose(t *testing.T) {
 }
 
 func TestInstallDockerScriptReportsPreparationNotInstallation(t *testing.T) {
+	t.Parallel()
 	workDir := t.TempDir()
 	out, err := runInstallDockerScriptResult(t, workDir)
 	if err != nil {
@@ -856,6 +872,7 @@ func TestInstallDockerScriptReportsPreparationNotInstallation(t *testing.T) {
 }
 
 func TestInstallDockerScriptPreparesWithoutPrivilegesOrDocker(t *testing.T) {
+	t.Parallel()
 	if os.Geteuid() == 0 {
 		t.Skip("unprivileged acceptance requires an ordinary user")
 	}

@@ -242,6 +242,7 @@ Login body:
 Public endpoints include:
 - `GET /api/health`
 - `GET /api/version`
+- `GET /api/server/info` (minimal version and development flag for installers)
 - `GET /api/agent/version` (agent update checks)
 - `GET /api/setup-script` (public; the generated script prompts for its setup token at runtime and skips auto-registration if none is supplied)
 
@@ -302,6 +303,18 @@ the shared WebSocket slot for at least 30 seconds. It clears when the slot is
 released. Hosted and multi-workspace modes omit it. An absent flag does not
 prove readiness. Preserve evidence; do not repeat state requests or auto-restart.
 
+Signed-in browser sessions poll `GET /api/health` (`cache: 'no-store'`) every
+30 seconds while connected with initial data (15 seconds while waiting for the
+first snapshot or disconnected, 5 seconds while reconnecting). While
+`websocketStateStalled: true` holds and the backend is reachable or the
+WebSocket is connected, the dashboard header replaces **Connected** (or
+**Waiting for data**, **Sync reconnecting**, or **Backend healthy**) with an
+amber **Updates stalled** badge (`Backend is reachable, but live dashboard
+state updates are stalled.`), clearing automatically once the flag clears. An
+absent flag or green **Connected** badge (`Live updates are connected. Source
+readings may be older.`) still does not prove fresh polling, applied agent
+reports, or alert evaluation.
+
 ### System State
 `GET /api/state`
 Returns the complete state of your infrastructure (Nodes, VMs, Containers, Storage, Alerts). This is the main endpoint used by the dashboard.
@@ -359,8 +372,8 @@ capped at 30 entries. Powered-off workloads are neutral (`off`), and stale or
 missing telemetry is never reported as `ok`.
 
 ### Simple Stats (HTML)
-`GET /simple-stats`
-Lightweight HTML status page for quick checks.
+`GET /simple-stats` (authenticated)
+Lightweight HTML status page for quick checks. Requires an authenticated session or API token.
 
 ### Unified Resources
 `GET /api/resources`
@@ -772,9 +785,9 @@ Version fields are returned as plain semantic versions (no leading `v`).
 
 ## 🖥️ Nodes & Config
 
-### Public Config
-`GET /api/config`
-Returns a small public config payload (update channel, auto-update enabled).
+### Runtime Config
+`GET /api/config` (authenticated, `monitoring:read`)
+Returns a small runtime config payload (`autoUpdateEnabled`, `updateChannel`, and `csrfProtection`). Requires authentication with `monitoring:read`. Non-GET methods return `405`.
 
 ### List Nodes
 `GET /api/config/nodes` (admin, `settings:read`)
@@ -1171,14 +1184,25 @@ field is preserved on update; an empty `tagFilter` clears routing and restores
 delivery for all resources.
 
 - `GET /api/notifications/health` (admin, `settings:read`; `settings:write` also accepted)
-  - Queue health is `degraded` whenever any retained `failed` or `dlq`
-    delivery exists, and `unavailable` when queue state cannot be read.
-    Recoverable failed attempts that returned to `pending` for retry do not
-    degrade health.
-  - `queue.attention_required` is the retained terminal-failure count.
-    `reason_codes` identifies failed and/or dead-letter state without exposing
-    notification content. Counts are retention-bounded: sent, failed, and
-    cancelled rows are retained for 7 days; dead-letter rows for 30 days.
+  - Queue health is `healthy` when no terminal failure or unsettled obligation
+    exists, `degraded` whenever any retained `failed` or `dlq` delivery exists,
+    and `unavailable` when queue state, saved notification configuration
+    (`notification_configuration_unavailable`), storage bootstrap
+    (`notification_storage_bootstrap_unavailable`), unsettled storage writes
+    (`notification_storage_unsettled`), or alert occurrence state
+    (`occurrence_lifecycle_unavailable`) cannot be verified. Recoverable failed
+    attempts that returned to `pending` for retry do not degrade health.
+  - `queue.attention_required` counts retained `failed`, `dlq`,
+    `settlement_pending`, and `occurrence_pending` obligations. `reason_codes`
+    identifies those states without exposing notification content. Counts are
+    retention-bounded (`completed_retention_days`: 7 for sent, failed, and
+    cancelled rows, and `dead_letter_retention_days`: 30 for dead-letter rows).
+  - Includes `failure_classes_7d`, `failure_classes_available`, and
+    `failure_class_window_days` (7 days) covering `authentication`,
+    `rate_limited`, `connectivity`, `tls`, `configuration`, `rejected`,
+    `server_error`, and `unknown`. When saved notification configuration is
+    unavailable, `email`, `webhooks`, and `apprise` report
+    `{"status": "unavailable"}` instead of appearing empty or disabled.
 
 ### Audit Webhooks (Pro)
 - `GET /api/admin/webhooks/audit` (admin, `settings:read`)
@@ -1215,6 +1239,23 @@ apply. GET and CSV never use AI narration.
 - `GET /api/admin/reports/inventory/vms/export` (admin, `settings:read`)
   - Query params: `format` (`csv` only; optional and defaults to `csv`)
   - Exports the current fleet-wide VM inventory as spreadsheet-friendly CSV using the canonical runtime model.
+- `GET /api/admin/reports/schedules` (org admin, `settings:read`, `advanced_reporting`)
+  - Lists saved report schedules for the active organization along with `delivery_checks` (`ready`, `message`) for each schedule.
+- `POST /api/admin/reports/schedules` (org admin, `settings:write`, `advanced_reporting`)
+  - Creates a report schedule in the active organization and returns `201`. Enabled email schedules require enabled, valid SMTP configuration and at least one recipient (`400 email_not_ready` otherwise).
+- `PUT /api/admin/reports/schedules/{id}` (org admin, `settings:write`, `advanced_reporting`)
+  - Updates a report schedule while preserving server-owned run state (`last_run_status`, `last_error`, `last_report_path`, `last_success_at`) and cancelling any pending automatic retry.
+- `DELETE /api/admin/reports/schedules/{id}` (org admin, `settings:write`, `advanced_reporting`)
+  - Deletes the named report schedule.
+- `POST /api/admin/reports/schedules/{id}/run` (org admin, `settings:write`, `advanced_reporting`)
+  - Runs the schedule immediately. Pass `?retry=true` to retry the saved window of a `failed`, `retrying`, or `unconfirmed` run.
+  - Returns `409 schedule_running` if a run is already in progress, `409 retry_unavailable` if `?retry=true` has no retryable saved window, `200` on `ok`, `202` on `retrying`, `502` on `unconfirmed`, or `500` on `failed`.
+
+Schedule kinds and delivery rules:
+- `kind` must be `resources` (default, PDF or CSV for 1-50 explicit resources or tags), `vm_inventory` (CSV only for all VMs in the organization, with no resource or tag filters), `backup_health` (PDF or CSV for VMs and system containers over completed calendar periods, with optional resource/tag filters, explicit `complete`, `incomplete`, `not_observed`, or `unavailable` history coverage, and a Pulse Pro runtime for rendering), or `patrol_digest` (weekly, email-only, format `email`, fleet-wide summary with no file written to disk).
+- `cadence.type` must be `monthly` (`day_of_month` 1-28) or `weekly` (`weekday`), with `HH:MM` `time` and a valid IANA `timezone`. Missed occurrences within `24h` run automatically while older missed runs are skipped.
+- File-backed schedules save under `reports/generated/` (default retention `12` files per schedule) and support `email` or `disk` delivery. Email attachments are capped at `15 MiB` (disable `attach` to send a saved-path notice instead). Running an email schedule checks SMTP before generating or saving a file.
+- Transient email delivery failures retry automatically up to `3` attempts (`1m`, then `5m`). Uncertain SMTP acceptance sets `last_run_status` to `unconfirmed` (`last_delivery_status: "unconfirmed"`) so an operator can check the recipient before retrying.
 
 Validation and limits:
 - `start` and `end` must be RFC3339 when provided.
@@ -1224,11 +1265,15 @@ Validation and limits:
 - Report body max size is 1MB; oversized payloads return `400 body_too_large`.
 - Report bodies reject trailing payload and unknown JSON fields with `400 invalid_body`.
 - VM inventory export only accepts `csv`.
+- Schedule names are required and must be <= 80 chars (`400 invalid_name`).
 
 Common reporting error codes:
 - `invalid_format`, `missing_params`, `invalid_resource_type`, `invalid_resource_id`
 - `invalid_metric_type`, `invalid_title`, `invalid_time_range`
 - `no_resources`, `too_many_resources`, `body_too_large`, `invalid_body`
+- `invalid_schedule_id`, `invalid_name`, `invalid_kind`, `invalid_scope`, `empty_scope`, `scope_unavailable`
+- `invalid_cadence`, `invalid_day_of_month`, `invalid_weekday`, `invalid_time`, `invalid_timezone`
+- `invalid_delivery`, `email_not_ready`, `email_configuration_unavailable`, `schedule_not_found`, `schedule_running`, `retry_unavailable`
 
 ### Queue and Dead-Letter Tools
 - `GET /api/notifications/delivery-log?limit=200` (admin, `settings:read`)
@@ -1368,7 +1413,10 @@ for the read-only comparison procedure.
 
 ### Security Status
 `GET /api/security/status`
-Returns authentication status, proxy auth state, and security posture flags.
+Returns authentication status and posture in three tiered `detailLevel` views:
+- `public` (unauthenticated): returns only login-discovery fields (`hasAuthentication`, `requiresAuth`, `ssoEnabled`, `hideLocalLogin`, `ssoProviders`, and `presentationPolicy`). `Authorization: Bearer` and query-string tokens are intentionally ignored here. Only a browser session cookie, proxy authentication, or `X-API-Token` elevates detail.
+- `authenticated` (signed-in non-admin or token without admin and `settings:read`): adds `currentUsername`, proxy and SSO session fields, `tokenScopes`, `sessionCapabilities`, and `settingsCapabilities`, while omitting deployment and security posture flags.
+- `privileged` (admin with `settings:read`): adds security posture flags (`apiTokenConfigured`, `apiTokenHint`, `exportProtected`, `unprotectedExportAllowed`, `configuredButPendingRestart`, `hasAuditLogging`, `credentialsEncrypted`, `hasHTTPS`, `clientIP`, `isPrivateNetwork`, `isTrustedNetwork`, `publicAccess`, `authUsername`, `authLastModified`, and `agentUrl`).
 
 ### Change Password
 `POST /api/security/change-password`
@@ -1398,7 +1446,11 @@ change its expiry, and rotation keeps the original [expiry](#checking-a-saved-to
 a new lifetime.
 
 ### List API Tokens
-`GET /api/security/tokens`
+`GET /api/security/tokens` (admin, `settings:read`)
+
+### Get API Token
+`GET /api/security/tokens/<id>` (admin, `settings:read`)
+Returns metadata for a single configured API token without its raw secret, or `404` when the token does not exist or falls outside the caller's organization bindings.
 
 ### Create API Token
 `POST /api/security/tokens` — Missing/`null` `scopes` requests full access (`*`). `[]` returns `400`. [Optional expiry](#token-lifetime).
@@ -1595,28 +1647,29 @@ first run.
 
 ### Apply Security Restart (Systemd Only)
 `POST /api/security/apply-restart`
-Applies auth changes by restarting the service (systemd deployments only).
+Applies auth changes by restarting the service on systemd deployments (non-systemd deployments return HTTP 200 with `"success": false` instead of restarting). When authentication is configured, requires admin access and `settings:write` (non-admin proxy-auth callers get `403`). Before authentication is configured, requires a valid bootstrap token in `X-Setup-Token` (rate-limited with `429` and `Retry-After`, returning `503` if no bootstrap token is available and `401` if invalid).
 
 ---
 
 ## ⚙️ System Settings
 
 ### Get Settings
-`GET /api/system/settings`
+`GET /api/system/settings` (instance admin, `settings:read`)
 Retrieve current system settings.
 
 ### Update Settings
-`POST /api/system/settings/update`
-Update system settings. Requires admin + `settings:write`.
+`POST /api/system/settings/update` (instance admin, `settings:write`)
+Update system settings. Requires instance admin + `settings:write`.
 
 ### Legacy System Settings (Read Only)
-`GET /api/config/system`
-Legacy system settings endpoint (read-only).
+`GET /api/config/system` (instance admin, `settings:read`)
+Legacy system settings endpoint (read-only, `GET` only).
 
 ### Toggle Mock Mode
-`GET /api/system/mock-mode`
-`POST /api/system/mock-mode`
-`PUT /api/system/mock-mode`
+- `GET /api/system/mock-mode` (instance admin, `settings:read`)
+- `POST /api/system/mock-mode` (instance admin, `settings:write`)
+- `PUT /api/system/mock-mode` (instance admin, `settings:write`)
+
 Enable or disable mock data generation (dev/demo only).
 
 ### SSH Config (Temperature Monitoring)
@@ -1767,8 +1820,12 @@ reading.
 - `GET /api/infra-updates/{resourceId}` (requires `monitoring:read`)
 
 ### Diagnostics
-- `GET /api/diagnostics` (admin, `settings:read`)
-- `POST /api/diagnostics/docker/prepare-token` (admin, `settings:write`)
+- `GET /api/diagnostics` (instance admin, `settings:read`): returns diagnostic
+  status cached per scope for 45 seconds (singleflight-deduped with a 30-second
+  compute timeout and an `X-Diagnostics-Cached-At` RFC3339 response header).
+  API-token callers see only the API tokens they are permitted to manage, while
+  instance-wide tokens and browser sessions receive the full token section.
+- `POST /api/diagnostics/docker/prepare-token` (org admin, `settings:write`)
 
 The Docker migration token request accepts `agentId`, optional `tokenName`, and
 optional `enableHost`. When `enableHost` is omitted, the generated token and
@@ -1777,14 +1834,35 @@ in both Hosts and Docker. Set `enableHost` to `false` only for an intentional
 workload-only agent; that mode receives Docker-report scope only.
 
 ### Logs (Admin)
-- `GET /api/logs/stream` (server-sent stream)
-- `GET /api/logs/download` (bundled logs)
-- `GET /api/logs/level`
-- `POST /api/logs/level` (set log level)
+All four log routes require instance-level administrator authority (`403` for
+tenant-bound API tokens and non-admin proxy-auth callers):
 
-### Server Info
-`GET /api/server/info`
-Returns minimal server info for installer scripts.
+- `GET /api/logs/stream` (instance admin, `settings:read`): Server-Sent Events
+  stream (`text/event-stream`) that replays buffered log history and streams
+  live lines. Rechecks session and instance-token authority before writes and
+  every 15 seconds while idle so logout or token withdrawal closes the stream.
+- `GET /api/logs/download` (instance admin, `settings:read`): downloads a
+  private ZIP archive (`pulse-support-bundle-<timestamp>.zip`) containing
+  `pulse.log` (when a log file is configured and readable, otherwise
+  `pulse-tail.log` from the in-memory log buffer) and `system-info.json`,
+  rechecking admitted session or token authority at ZIP writes.
+  `system-info.json` includes only an allowlisted scalar configuration summary
+  (never URLs, credentials, or arbitrary settings) plus validated `GOMAXPROCS`,
+  `GOGC`, and `GOMEMLIMIT` values (invalid values become `[REDACTED]`), never
+  the full process environment. Raw log files are **not** scrubbed, so treat
+  the archive as private rather than an anonymised export or a configuration
+  backup.
+- `GET /api/logs/level` (instance admin, `settings:read`): returns
+  `{"level": "..."}` for the active global log level.
+- `POST /api/logs/level` (instance admin, `settings:write`): accepts a JSON
+  body up to 4096 bytes (`{"level": "debug"|"info"|"warn"|"error"}`,
+  case-insensitive, returning `400` on invalid levels), applies the level at
+  runtime, and persists it to `system.json` so `debug` stays active across
+  restarts until set back to `info`.
+
+### Server Info (Public)
+`GET /api/server/info` (also accepts `HEAD`)
+Public endpoint returning minimal server info (`isDevelopment` and `version`) for installer scripts. Non-GET/HEAD methods return `405`.
 
 ---
 
@@ -1840,6 +1918,14 @@ Test/preview request contract:
 ### License Features (Authenticated)
 `GET /api/license/features`
 
+### Runtime Capabilities (Authenticated)
+`GET /api/license/runtime-capabilities`
+Returns active `capabilities`, quantitative `limits`, `hosted_mode`, `runtime` build identity (`community` or `pro`), and `blocked_capabilities` for licensed Pro features that are unavailable in a Community binary.
+
+### Entitlements and Commercial Posture (Authenticated)
+- `GET /api/license/entitlements`: returns the normalized entitlement payload, plan version, usage limits, and runtime identity for the current tenant.
+- `GET /api/license/commercial-posture`: returns the non-billing commercial posture derived from the current tenant's entitlement state.
+
 ### Activate License (Admin, `settings:write`)
 `POST /api/license/activate`
 ```json
@@ -1853,7 +1939,7 @@ Test/preview request contract:
 
 ## 👥 RBAC / Role Management (Pro)
 
-Role-based access control endpoints for managing roles and user assignments. Requires admin access and the `rbac` license feature.
+Role-based access control endpoints for managing roles and user assignments. Requires instance-level administrator access, the `rbac` license feature (`402` when unlicensed), and for API-token callers full-access (`*`) scope not bound to a non-default organization. Narrower tokens (including `settings:write`) and organization-bound tokens get `403` because role changes can grant instance administrator access.
 
 ### List Roles
 `GET /api/admin/roles`
@@ -1895,7 +1981,11 @@ Returns all users with their role assignments and, when available, mutable SSO p
 
 Deletes the Pulse RBAC identity and all assignments and revokes its active sessions. Administrators cannot remove their own current identity. This does not disable the upstream IdP account; a later authorized SSO login recreates the Pulse user record.
 
-> **Note**: OIDC group-to-role mapping can automatically assign roles on login. See [OIDC.md](OIDC.md) for configuration.
+### RBAC Integrity and Break-Glass Admin Reset
+- `GET /api/admin/rbac/integrity` (optional `org_id` matching the request organization context, supplied at most once): returns RBAC data integrity status (`400 invalid_query` on malformed or repeated `org_id`, `400 invalid_org_id` on an invalid ID, `403 access_denied` on an organization mismatch, `501 rbac_unavailable` if RBAC management is unavailable).
+- `POST /api/admin/rbac/reset-admin` (JSON body up to 4 KiB with `username`, single-use `recovery_token` from `/api/security/recovery`, and optional `org_id` matching the request organization context): performs break-glass administrator role recovery without reusing a consumed recovery token.
+
+> **Note**: OIDC and SAML group-to-role mapping can automatically assign roles on login. See [OIDC.md](OIDC.md) for configuration.
 
 ---
 
@@ -1940,11 +2030,18 @@ Returns all members with their roles. User must be a member of the org.
 ```json
 { "userId": "jane", "role": "editor" }
 ```
-Roles: `owner`, `admin`, `editor`, `viewer`. Admin or owner role required. A new user receives a pending invitation (`202`) and must accept it in Pulse before gaining membership. Posting an existing member's `userId` updates their role. There is no member PATCH endpoint. Setting role to `owner` transfers ownership only to an existing member, by the current owner after fresh sign-in. Unless either is an instance administrator, a new owner who already owns 20 organizations is refused with `409` `organization_limit_reached`. Default org members cannot be managed.
+Roles: `owner`, `admin`, `editor`, `viewer`. Admin or owner role required. A new user receives a pending invitation (`202`) and must accept it in Pulse before gaining membership. Posting an existing member's `userId` updates their role. There is no member PATCH endpoint. Setting role to `owner` transfers ownership only to an existing member, by the current owner after fresh sign-in. Unless either is an instance administrator, a new owner who already owns 20 organizations is refused with `409` `organization_limit_reached`. For the `default` organization, instance administrators grant explicit access with `POST /api/orgs/default/members`, which takes effect immediately with HTTP `200` and assigns only the `viewer` organization role (requesting any other role returns HTTP `400` `invalid_role`). Revoke `default` organization access with `DELETE /api/orgs/default/members/{userId}`.
 
 ### Remove Member
 `DELETE /api/orgs/{id}/members/{userId}` (requires `settings:write`, session auth only)
-Admin or owner role required. The organization owner cannot be removed.
+Admin or owner role required (or instance administrator for `default`). The organization owner cannot be removed.
+
+### Organization Invitations
+- `GET /api/orgs/{id}/invitations` (requires `settings:read`, session auth only): lists pending invitations for an organization.
+- `DELETE /api/orgs/{id}/invitations/{userId}` (requires `settings:write`, session auth only): revokes a pending organization invitation.
+- `GET /api/org-invitations` (requires `settings:read`, session auth only): lists the signed-in user's pending invitations.
+- `POST /api/org-invitations/{id}/accept` (requires `settings:write`, session auth only): accepts a pending invitation.
+- `DELETE /api/org-invitations/{id}` (requires `settings:write`, session auth only): declines a pending invitation.
 
 ### List Outgoing Shares
 `GET /api/orgs/{id}/shares` (requires `settings:read`)
@@ -1953,6 +2050,10 @@ Returns resources shared outbound from this organization to others.
 ### List Incoming Shares
 `GET /api/orgs/{id}/shares/incoming` (requires `settings:read`)
 Returns resources shared inbound to this organization from other organizations.
+
+### Accept or Decline an Incoming Share
+- `POST /api/orgs/{id}/shares/incoming/{shareId}/accept` (requires `settings:write`, session auth only): accepts a pending incoming resource share.
+- `DELETE /api/orgs/{id}/shares/incoming/{shareId}` (requires `settings:write`, session auth only): declines a pending incoming resource share.
 
 ### Create Share
 `POST /api/orgs/{id}/shares` (requires `settings:write`, session auth only)
@@ -1986,27 +2087,27 @@ Returns current AI configuration (providers, models, patrol status). Requires ad
 Configure AI providers, API keys, and preferences. Requires admin + `settings:write`. Changing an OpenAI, Z.ai, or Ollama base URL to a different origin while retaining an existing stored API key or password returns `400` unless the credential is entered again or cleared, preventing a stored secret from being sent to a different server.
 
 ### List Models
-`GET /api/ai/models`
+`GET /api/ai/models` (`ai:chat`)
 Lists models available to the configured providers (queried live from provider APIs).
 
 ### Provider Tests (Admin)
-- `POST /api/ai/test`
-- `POST /api/ai/test/{provider}`
+- `POST /api/ai/test` (instance admin, `settings:write`, settings write permission)
+- `POST /api/ai/test/{provider}` (instance admin, `settings:write`, settings write permission)
 
 ### Legacy Anthropic OAuth Cleanup
 Anthropic subscription OAuth is unsupported. These routes remain only for
 fail-closed compatibility and token cleanup:
-- `POST /api/ai/oauth/start` (admin): returns `501` with `unsupported_anthropic_oauth`
-- `POST /api/ai/oauth/exchange` (admin): returns `501` with `unsupported_anthropic_oauth`
+- `POST /api/ai/oauth/start` (instance admin, `settings:write`): returns `501` with `unsupported_anthropic_oauth`
+- `POST /api/ai/oauth/exchange` (instance admin, `settings:write`): returns `501` with `unsupported_anthropic_oauth`
 - `GET /api/ai/oauth/callback` (public): redirects to settings with `ai_oauth_error=unsupported` unless the provider supplied a specific error
-- `POST /api/ai/oauth/disconnect` (admin): clears stored legacy OAuth tokens
+- `POST /api/ai/oauth/disconnect` (instance admin, `settings:write`): clears stored legacy OAuth tokens
 
 ### Execute (Chat + Tools)
-`POST /api/ai/execute`
+`POST /api/ai/execute` (instance admin, `ai:execute`)
 Runs an AI request which may return tool calls, findings, or suggested actions.
 
 ### Execute (Streaming)
-`POST /api/ai/execute/stream`
+`POST /api/ai/execute/stream` (instance admin, `ai:execute`)
 Streaming variant of execute.
 
 ### Chat Sessions (Pulse Mobile)
@@ -2030,7 +2131,7 @@ actions see every session, including Patrol's background sessions and sessions s
 ownership was recorded.
 
 ### Kubernetes AI Analysis (Compatibility)
-`POST /api/ai/kubernetes/analyze`
+`POST /api/ai/kubernetes/analyze` (instance admin, `ai:execute`)
 ```json
 { "cluster_id": "cluster-id" }
 ```
@@ -2039,7 +2140,7 @@ available for compatibility, but current v6 Pulse Pro marketing does not treat
 Kubernetes-specific analysis as a standalone plan pillar.
 
 ### Alert Investigation (Pro)
-`POST /api/ai/investigate-alert`
+`POST /api/ai/investigate-alert` (instance admin, `ai:execute`)
 Runs a focused investigation for an alert payload (used by the UI).
 
 ### Patrol
@@ -2100,9 +2201,13 @@ Runs a focused investigation for an alert payload (used by the UI).
   retain their existing action-specific scopes.
 - Attention IDs and evidence IDs are opaque and can contain slashes. Clients
   must path-escape each ID.
-- `GET /api/ai/patrol/autonomy`
-- `PUT /api/ai/patrol/autonomy`
-- `GET /api/ai/patrol/status`
+- `GET /api/ai/patrol/autonomy` (instance admin, `settings:write`)
+- `PUT /api/ai/patrol/autonomy` (instance admin, `settings:write`)
+- `POST /api/ai/patrol/autonomy/acknowledgements` (instance admin, `settings:write`)
+- `DELETE /api/ai/patrol/autonomy/acknowledgements/{id}` (instance admin, `settings:write`)
+- `POST /api/ai/patrol/preflight` (instance admin, `settings:write`, settings write permission): one-shot verification that the configured Patrol provider and model support tool calling.
+- `POST /api/ai/patrol/readiness` (instance admin, `settings:write`, settings write permission): multi-scenario Patrol model readiness check.
+- `GET /api/ai/patrol/status` (`ai:execute`)
 - `GET /api/ai/patrol/findings`
 - `DELETE /api/ai/patrol/findings` (clear all findings, in a session an administrator or organization manager)
 - `GET /api/ai/patrol/objectives`
@@ -2185,7 +2290,7 @@ accepted on the acknowledge, dismiss and snooze routes.
 - `POST /api/ai/approvals/{id}/approve`
 - `POST /api/ai/approvals/{id}/deny`
 - `POST /api/ai/run-command` (retired: always returns `410 Gone` with error code `raw_command_retired`; raw command execution is no longer supported, so use advertised typed resource actions instead)
-- `GET /api/ai/agents` (connected agents via `/api/agent/ws`)
+- `GET /api/ai/agents` (`ai:execute`, connected agents via `/api/agent/ws`)
 
 ### Remediation Plans (Pro)
 - `GET /api/ai/remediation/plans`
@@ -2226,14 +2331,14 @@ Patrol reads saved notes on runs that can run commands on hosts, so `save`,
 actions, as on the Actions routes. Reading and exporting notes needs `ai:chat`.
 
 ### Debug
-- `GET /api/ai/debug/context` (admin)
+- `GET /api/ai/debug/context` (instance admin, `settings:read`)
 
 ### Cost Tracking
-- `GET /api/ai/cost/summary`
-- `GET /api/ai/patrol/cost-preview` (optional `model` as `provider:model`, `interval_minutes`; projects Patrol's 30-day cost for a model and schedule from Pulse's price table and the install's run history, with the per-run token assumption, 30-day spend against budget, and a recommended schedule)
-- `GET /api/ai/patrol/model-guidance` (recommended / suggested / caution markers for the Patrol model pickers, plus this install's cached readiness pass)
-- `POST /api/ai/cost/reset` (admin)
-- `GET /api/ai/cost/export` (admin)
+- `GET /api/ai/cost/summary` (instance admin, `settings:read`)
+- `GET /api/ai/patrol/cost-preview` (`settings:read`): optional `model` as `provider:model` and `interval_minutes`. Projects Patrol's 30-day cost for a model and schedule from Pulse's price table and the install's run history, with the per-run token assumption, 30-day spend against budget, and a recommended schedule.
+- `GET /api/ai/patrol/model-guidance` (`settings:read`): recommended, suggested, and caution markers for the Patrol model pickers, plus this install's cached readiness pass.
+- `POST /api/ai/cost/reset` (instance admin, `settings:write`)
+- `GET /api/ai/cost/export` (instance admin, `settings:read`)
 
 ## 📈 Metrics Store
 
@@ -2281,9 +2386,9 @@ The unified agent combines host, Docker, and Kubernetes monitoring. Use `--enabl
 
 See [UNIFIED_AGENT.md](UNIFIED_AGENT.md) for installation instructions.
 
-### Agent Version
-`GET /api/agent/version`
-Returns the current server version for agent update checks.
+### Agent Version (Public)
+`GET /api/agent/version` (also accepts `HEAD`)
+Public, uncached (`Cache-Control: no-store`) endpoint returning the target agent binary version (including its `v` prefix matching `pulse-agent --version`) for agent update checks.
 
 ### Agent Fleet Diagnostics
 `GET /api/agents/diagnostics` (admin, `settings:read`)
@@ -2298,9 +2403,9 @@ Serves the universal `install.sh` used to install `pulse-agent` on target machin
 Serves the PowerShell installer for Windows.
 
 ### Submit Reports
-`POST /api/agents/agent/report` - Agent metrics
-`POST /api/agents/docker/report` - Docker container metrics
-`POST /api/agents/kubernetes/report` - Kubernetes cluster metrics
+- `POST /api/agents/agent/report` (`agent:report` token, or org admin session) - Agent metrics
+- `POST /api/agents/docker/report` (`docker:report` token, or org admin session) - Docker container metrics
+- `POST /api/agents/kubernetes/report` (`kubernetes:report` token, or org admin session) - Kubernetes cluster metrics
 
 ### Agent Management
 `GET /api/agents/agent/lookup?id=<agent_id>`  
@@ -2345,7 +2450,7 @@ Clears the removal block left by `DELETE /api/agents/agent/{agent_id}` so the ag
 
 ### Agent Remote Config
 `GET /api/agents/agent/{agent_id}/config`  
-Returns the server-side config payload for an agent (used by remote config and debugging). Requires `agent:config:read`.
+Returns the server-side config payload for an agent (used by remote config and debugging). Token callers need `agent:config:read` (or a compatible bound `agent:report` token) for their own agent, or `agent:manage` / `settings:write` for management reads. Browser and proxy sessions require organization administrator access. Among API tokens, assigned HTTP availability-check credentials and request bodies are returned only to the token that agent reports under (other tokens receive redacted targets, while organization administrator browser and proxy sessions also receive them).
 The `config` object includes the merged desired settings, command enablement
 decision, and desired-config metadata. When signing is configured, the
 signature remains backward-compatible with legacy agents: it covers
@@ -2508,8 +2613,9 @@ TrueNAS connection management endpoints for adding, testing, and removing TrueNA
 - `POST /api/truenas/connections` (admin, `settings:write`) — Add a new TrueNAS connection.
 - `POST /api/truenas/connections/test` (admin, `settings:write`) — Test a TrueNAS connection before saving.
 - `POST /api/truenas/connections/{id}/test` (admin, `settings:write`) — Live-test a saved connection with its stored credentials. An optional JSON body overrides fields for this test only and is not saved. Returns `404` (`truenas_not_found`) for an unknown ID and `400` (`truenas_invalid_config` or `truenas_connection_failed`) on failure. The probe does not clear poll errors or advance poll freshness, so check the `poll` field from `GET /api/truenas/connections` to see whether ordinary polling has recovered.
+- `POST /api/truenas/connections/preview` and `POST /api/truenas/connections/{id}/preview` (admin, `settings:write`): project the canonical monitored-system impact of adding or editing a TrueNAS connection without persisting changes.
 - `DELETE /api/truenas/connections/{id}` (admin, `settings:write`) — Remove a TrueNAS connection.
-- `PUT /api/truenas/connections/{id}` (admin, `settings:write`) — Update a saved TrueNAS connection. Send only the fields to change in a private JSON file; omitted fields keep their stored values. A masked `apiKey` or `password` returned by a GET response is kept from the stored record, so never send a masked value as a new secret. Saving does not test the connection. Setting `monitorDatasets`, `monitorPools` and `monitorReplication` all to `false` is saved as all enabled. Returns 200 with the redacted connection, 400 `validation_error`, 404 `truenas_not_found`, or 403 `mock_mode_enabled` in mock mode.
+- `PUT /api/truenas/connections/{id}` (admin, `settings:write`): update a saved TrueNAS connection. Send only the fields to change in a private JSON file. Omitted fields keep their stored values. A masked `apiKey` or `password` returned by a GET response is kept from the stored record, so never send a masked value as a new secret. Saving does not test the connection. Setting `monitorDatasets`, `monitorPools`, and `monitorReplication` all to `false` is preserved as all off, so Pulse skips dataset, snapshot, pool, and replication queries while keeping system, disk, and alert reads active (only legacy pre-provenance configs without a recorded scope default all-false to all enabled on load). Returns 200 with the redacted connection, 400 `validation_error`, 404 `truenas_not_found`, or 403 `mock_mode_enabled` in mock mode.
 
 TrueNAS resources (pools, datasets, disks, ZFS snapshots, replication tasks, alerts) are surfaced through the unified `/api/resources` endpoint with `source=truenas`.
 
@@ -2538,21 +2644,21 @@ End-to-end encrypted relay protocol for mobile connectivity.
 
 > Relay pairing endpoints generate the QR code and deep link used by supported Pulse Mobile clients.
 
-### Relay Configuration (Relay and Above; admin session or scoped token)
-- `GET /api/settings/relay` (`settings:read` token scope, or admin session, Relay+) — Get current relay configuration.
-- `PUT /api/settings/relay` (`settings:write` token scope, or admin session, Relay+) — Update relay configuration.
-- `GET /api/settings/relay/status` (`settings:read` token scope, or admin session, Relay+) — Get relay connection status.
+### Relay Configuration (Relay and Above, admin session or instance token)
+- `GET /api/settings/relay` (instance admin session or instance token with `settings:read`, Relay+): get current relay configuration.
+- `PUT /api/settings/relay` (instance admin session or instance token with `settings:write`, Relay+): update relay configuration.
+- `GET /api/settings/relay/status` (instance admin session or instance token with `settings:read`, Relay+): get relay connection status.
 
-### Mobile Onboarding
-- `GET /api/onboarding/qr` (`settings:read`) — Generate QR code for Pulse Mobile pairing.
-- `POST /api/onboarding/validate` (`settings:read`) — Validate a mobile onboarding connection.
-- `GET /api/onboarding/deep-link` (`settings:read`) — Generate deep-link URL for mobile app.
+### Mobile Onboarding (Relay and Above, admin session or scoped token)
+- `GET /api/onboarding/qr` (admin session, or token with `relay:mobile:access` or `settings:read`, Relay+): generate QR code for Pulse Mobile pairing.
+- `POST /api/onboarding/validate` (admin session, or token with `relay:mobile:access` or `settings:read`, Relay+): validate a mobile onboarding connection.
+- `GET /api/onboarding/deep-link` (admin session, or token with `relay:mobile:access` or `settings:read`, Relay+): generate deep-link URL for mobile app.
 
 ---
 
 ## 🔌 WebSocket Endpoints
 
-- `GET /ws` – Primary UI WebSocket (browser sessions).
+- `GET /ws` (authenticated, `monitoring:read`) – Primary UI WebSocket. Requires authentication, `monitoring:read` scope for API tokens, and organization membership (rechecked every 10 seconds).
 - `GET /api/agent/ws` – Agent WebSocket used for AI command execution.
 
 ---

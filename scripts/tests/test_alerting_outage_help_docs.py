@@ -564,12 +564,70 @@ class AlertingOutageHelpDocsTest(unittest.TestCase):
             "**Proxmox Backups** (`/proxmox/backups`) adds a page-level stale telemetry banner naming stale PVE or PBS sources",
             "amber **Stale data** header cues on **Backup health** and **Backup jobs**",
             "scoped stale cues and drawer notices on affected **Coverage** rows, **By date** restore points, and **Backup servers**",
-            "**Machines** (`/standalone/machines`) and **Standalone VMs** (`/standalone/vms`) surface amber **Stale data** (or `Stale · <age>`) cues and drawer notices",
-            "**Workloads** (`/workloads`) routes stale running Proxmox, vSphere, Docker, and Kubernetes workloads out of **Running** into **Attention**",
+            "**Machines** (`/standalone/machines`) surfaces amber **Stale data** (or `Stale · <age>`) cues and drawer notices",
+            "**Workloads** (VMs and containers across the Proxmox, vSphere, Docker, and Kubernetes pages) routes stale running and stopped workloads out of **Running** into **Attention**",
             "amber **Readings are stale** notice in the guest drawer without flagging fresh hypervisor telemetry when only an optional linked agent is stale",
         ):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, flow_doc)
+        self.assertNotIn("`/workloads`", flow_doc)
+        self.assertNotIn("/standalone/vms", flow_doc)
+        self.assertNotIn("Standalone VMs", flow_doc)
+
+    def test_help_documents_dashboard_header_updates_stalled_warning(self) -> None:
+        runtime_src = (
+            ROOT / "frontend-modern/src/useAppRuntimeState.ts"
+        ).read_text(encoding="utf-8")
+        layout_src = (ROOT / "frontend-modern/src/AppLayout.tsx").read_text(
+            encoding="utf-8"
+        )
+        router_src = (ROOT / "internal/api/router.go").read_text(encoding="utf-8")
+        hub_src = (ROOT / "internal/websocket/hub.go").read_text(encoding="utf-8")
+
+        for marker in (
+            "label: 'Updates stalled'",
+            "detail: 'Backend is reachable, but live dashboard state updates are stalled.'",
+            "detail: 'Live updates are connected. Source readings may be older.'",
+            "if (websocketStateStalled() && (connected() || backendHealthy())) {",
+            "isConnected ? (resolved ? 30000 : 15000) : reconnecting() ? 5000 : 15000",
+        ):
+            self.assertIn(marker, runtime_src)
+        self.assertIn("export function ConnectionStatusBadge(", layout_src)
+        self.assertIn(
+            "if r.wsHub != nil && !r.hostedMode && !IsMultiTenantEnabled() {",
+            router_src,
+        )
+        self.assertIn("stateBuildStallThreshold  = 30 * time.Second", hub_src)
+
+        faq_doc = (ROOT / "docs/FAQ.md").read_text(encoding="utf-8")
+        faq_mirror = (
+            ROOT / "frontend-modern/public/docs/FAQ.md"
+        ).read_text(encoding="utf-8")
+        self.assertEqual(faq_doc, faq_mirror)
+        faq_norm = " ".join(faq_doc.split())
+        for phrase in (
+            "every 30 seconds once connected with initial state, every 15 seconds while waiting for the first snapshot or while disconnected with a reachable backend, and every 5 seconds while reconnecting",
+            "If `/api/health` reports `websocketStateStalled: true` because a shared WebSocket state build has been held for at least 30 seconds while the socket is connected or the backend is reachable",
+            "amber **Updates stalled** warning (`Backend is reachable, but live dashboard state updates are stalled.`) and clears automatically once live updates resume",
+            "**Reconnecting...** or **Disconnected** still takes precedence",
+            "A green **Connected** badge only means live updates are connected (`Live updates are connected. Source readings may be older.`), and hosted or multi-tenant servers omit `websocketStateStalled` from public `/api/health`",
+        ):
+            with self.subTest(doc="FAQ.md", phrase=phrase):
+                self.assertIn(phrase, faq_norm)
+
+        flow_norm = " ".join(
+            (ROOT / "docs/monitoring/METRICS_DATA_FLOW.md")
+            .read_text(encoding="utf-8")
+            .split()
+        )
+        for phrase in (
+            "**The header badge shows Updates stalled.**",
+            "amber **Updates stalled** (`Backend is reachable, but live dashboard state updates are stalled.`) whenever `websocketStateStalled: true` is reported while the socket is connected or the backend is healthy, clearing automatically when live updates resume",
+            "**Reconnecting...** and **Disconnected** still take precedence if the backend is unreachable or unhealthy while the socket is down",
+            "hosted or multi-tenant deployments omit `websocketStateStalled` from public `/api/health`",
+        ):
+            with self.subTest(doc="METRICS_DATA_FLOW.md", phrase=phrase):
+                self.assertIn(phrase, flow_norm)
 
     def test_alert_api_and_alerting_help_align_with_bounds_and_recovery_hardening(
         self,
@@ -681,6 +739,129 @@ class AlertingOutageHelpDocsTest(unittest.TestCase):
         ):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, alerting_norm)
+
+    def test_delivery_health_and_status_banners_help_match_runtime_and_ui_source(
+        self,
+    ) -> None:
+        presentation = (
+            ROOT / "frontend-modern/src/utils/alertDestinationsPresentation.ts"
+        ).read_text(encoding="utf-8")
+        health_card = (
+            ROOT / "frontend-modern/src/features/alerts/AlertDeliveryHealthCard.tsx"
+        ).read_text(encoding="utf-8")
+        no_dest_card = (
+            ROOT / "frontend-modern/src/features/alerts/AlertNoDestinationsCard.tsx"
+        ).read_text(encoding="utf-8")
+        messages = (
+            ROOT / "frontend-modern/src/i18n/messages.ts"
+        ).read_text(encoding="utf-8")
+        delivery_health_go = (
+            ROOT / "internal/notifications/delivery_health.go"
+        ).read_text(encoding="utf-8")
+        notifications_api = (
+            ROOT / "internal/api/alerting/notifications.go"
+        ).read_text(encoding="utf-8")
+
+        for src, marker in (
+            (presentation, "Notification delivery needs attention"),
+            (presentation, "Notification delivery status is unavailable"),
+            (presentation, "Refresh delivery status"),
+            (presentation, "Retry retained deliveries"),
+            (presentation, "Dismiss retained failures"),
+            (presentation, "Review delivery activity"),
+            (presentation, "Retries stopped"),
+            (presentation, "Authentication failure"),
+            (presentation, "Rate limited"),
+            (presentation, "Connectivity failure"),
+            (presentation, "TLS failure"),
+            (presentation, "Configuration problem"),
+            (presentation, "Rejected by destination"),
+            (presentation, "Destination server error"),
+            (presentation, "Unclassified failure"),
+            (presentation, "Destination details and controls stay hidden until saved settings can be read."),
+            (health_card, "Failure causes (last {failureWindowDays()} days)"),
+            (health_card, "Failure causes ({failureWindowDays()}d):"),
+            (health_card, "{ terminalOnly: true }"),
+            (no_dest_card, "No notification destinations enabled"),
+            (no_dest_card, "Manage destinations"),
+            (messages, "'alerts.delivery.paused.title': 'Notifications are paused'"),
+            (messages, "'alerts.delivery.paused.action': 'Turn on delivery'"),
+            (messages, "'alerts.delivery.paused.setupLink': 'Set up where alerts go'"),
+            (delivery_health_go, 'NotificationReasonConfigurationUnavailable    = "notification_configuration_unavailable"'),
+            (delivery_health_go, 'NotificationReasonStorageBootstrapUnavailable = "notification_storage_bootstrap_unavailable"'),
+            (delivery_health_go, 'NotificationReasonOccurrenceUnavailable       = "occurrence_lifecycle_unavailable"'),
+            (delivery_health_go, '"notification_storage_unsettled"'),
+            (notifications_api, '"failure_classes_7d"'),
+            (notifications_api, '"failure_classes_available"'),
+            (notifications_api, '"failure_class_window_days"'),
+            (notifications_api, '"completed_retention_days"'),
+            (notifications_api, '"dead_letter_retention_days"'),
+            (notifications_api, 'emailStatus := map[string]interface{}{"status": "unavailable"}'),
+        ):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, src)
+
+        alerting_doc = DOC.read_text(encoding="utf-8")
+        self.assertEqual(alerting_doc, SHIPPED.read_text(encoding="utf-8"))
+        self.assertIn("### Read delivery health and status banners\n", alerting_doc)
+        banner_section = " ".join(
+            alerting_doc.split("### Read delivery health and status banners\n", 1)[1]
+            .split("\n### ", 1)[0]
+            .split()
+        )
+        for phrase in (
+            "**Notification delivery needs attention:**",
+            "**Failed** (retained for 7 days)",
+            "**Retries stopped** (dead-lettered, retained for 30 days)",
+            "Recoverable retry attempts do not trigger this warning",
+            "**Failure causes (last 7 days)**",
+            "**Authentication failure**",
+            "**Rate limited**",
+            "**Connectivity failure**",
+            "**TLS failure**",
+            "**Configuration problem**",
+            "**Rejected by destination**",
+            "**Destination server error**",
+            "**Unclassified failure**",
+            "**Review delivery activity**",
+            "**Failure causes (7d)**",
+            "**Retry retained deliveries**",
+            "may receive a duplicate",
+            "**Dismiss retained failures**",
+            "**Notification delivery status is unavailable:**",
+            "hides non-terminal queue counts and 7-day failure-cause breakdowns",
+            "**Refresh delivery status**",
+            "**Notifications are paused:**",
+            "**Turn on delivery**",
+            "**Set up where alerts go**",
+            "**Test** messages bypass this pause",
+            "**No notification destinations enabled:**",
+            "**Manage destinations**",
+            "**Notification settings load error:**",
+            "stay hidden until **Retry** succeeds",
+        ):
+            with self.subTest(alerting_phrase=phrase):
+                self.assertIn(phrase, banner_section)
+
+        api_doc = (ROOT / "docs/API.md").read_text(encoding="utf-8")
+        shipped_api = (ROOT / "frontend-modern/public/docs/API.md").read_text(
+            encoding="utf-8"
+        )
+        self.assertEqual(api_doc, shipped_api)
+        api_norm = " ".join(api_doc.split())
+        for phrase in (
+            "`notification_configuration_unavailable`",
+            "`notification_storage_bootstrap_unavailable`",
+            "`notification_storage_unsettled`",
+            "`occurrence_lifecycle_unavailable`",
+            "`queue.attention_required` counts retained `failed`, `dlq`, `settlement_pending`, and `occurrence_pending` obligations",
+            "`completed_retention_days`: 7",
+            "`dead_letter_retention_days`: 30",
+            "`failure_classes_7d`, `failure_classes_available`, and `failure_class_window_days` (7 days)",
+            '`{"status": "unavailable"}` instead of appearing empty or disabled',
+        ):
+            with self.subTest(api_phrase=phrase):
+                self.assertIn(phrase, api_norm)
 
 
 if __name__ == "__main__":

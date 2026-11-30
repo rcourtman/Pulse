@@ -12352,3 +12352,12 @@ compatible. Verified by `TestReadActivePeersFrom_FiltersPrivacyAndDetectsDirecti
 ### Per-direction rate observation timestamps and Docker inventory retention (27 November 2026)
 
 `models.DockerHost` adds optional `InventoryObservedAt` (`json:"inventoryObservedAt,omitempty"`), stamped on complete inventory reports and preserved across status-only reports in `preserveDockerInventorySnapshot` so carried-forward container and host I/O rates retain their original observation time. `models.ResourceNetworkFrontend` and `models.ResourceDiskIOFrontend` add optional per-direction `rxObservedAt`, `txObservedAt`, `readObservedAt`, and `writeObservedAt` Unix ms timestamps populated by `monitorResourceToConvertInput`. Agent enrollment, identity, credentials, and command lifecycles are unchanged. Verified by `TestPreserveDockerInventorySnapshotRetainsInventoryObservedAt` and `TestBroadcastConversionPropagatesRateObservedAt`.
+
+
+### Read-only topology endpoint over agent-reported signals (29 November 2026)
+
+`internal/api/agent_topology.go`, `internal/api/router_routes_monitoring.go`, and `internal/api/agent_activity_telemetry.go` expose `GET /api/agent/topology` (`monitoring:read`), consuming existing agent-reported network interfaces, default gateways, DNS servers, and passive `/proc/net/tcp` peers from presentation resources. Agent enrollment, identity, credentials, reporting payloads, and command lifecycles are unchanged. Verified by `internal/api/agent_topology_test.go` and `TestContract_ExternalAgentActivityUsesRouteSpecificMarkers`.
+
+### System settings auto-update boundary unchanged for agents (30 November 2026)
+
+The additive `autoUpdatePreviewConsent` and `autoUpdateCapability` fields on server system settings (`internal/api/system_settings.go`, `internal/api/router.go`, `internal/api/configapi/config_system_handlers.go`) govern only server unattended updates and do not alter agent update endpoints, registration, or command scopes.

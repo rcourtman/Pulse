@@ -422,10 +422,10 @@ const AvailabilityDrawerHistory: Component<AvailabilityDrawerHistoryProps> = (pr
         fallback={
           <div data-testid="availability-drawer-history-loading" class="grid gap-3 md:grid-cols-2">
             <InfoCardFrame>
-              <div class="h-24 animate-pulse rounded bg-base-200/70" />
+              <div class="h-24 animate-pulse rounded bg-surface-alt dark:bg-surface-hover" />
             </InfoCardFrame>
             <InfoCardFrame>
-              <div class="h-24 animate-pulse rounded bg-base-200/70" />
+              <div class="h-24 animate-pulse rounded bg-surface-alt dark:bg-surface-hover" />
             </InfoCardFrame>
           </div>
         }
@@ -519,7 +519,7 @@ const AvailabilityDrawerHistory: Component<AvailabilityDrawerHistoryProps> = (pr
                     onKeyDown={handleTimelineKeyDown}
                     onPointerLeave={() => setActiveIndex(null)}
                     onBlur={() => setActiveIndex(null)}
-                    class="flex h-12 w-full items-stretch gap-px rounded-sm bg-base-200/70 p-0.5 focus:outline-hidden focus:ring-2 focus:ring-blue-500/50"
+                    class="flex h-12 w-full items-stretch gap-px rounded-sm bg-page p-0.5 focus:outline-hidden focus:ring-2 focus:ring-blue-500/50"
                   >
                     <For each={buckets()}>
                       {(bucket, index) => {

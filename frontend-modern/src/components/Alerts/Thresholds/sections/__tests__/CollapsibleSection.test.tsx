@@ -402,6 +402,8 @@ describe('CollapsibleSection', () => {
     ));
 
     const wrapper = container.querySelector('[data-testid="section-test"]')!;
+    expect(wrapper.className).toContain('border-border');
+    expect(wrapper.className).toContain('bg-surface-alt');
     expect(wrapper.className).toContain('opacity-60');
   });
 
@@ -414,7 +416,8 @@ describe('CollapsibleSection', () => {
 
     const wrapper = container.querySelector('[data-testid="section-test"]')!;
     expect(wrapper.className).toContain('ring-2');
-    expect(wrapper.className).toContain('ring-blue-400');
+    expect(wrapper.className).toContain('ring-blue-400/50');
+    expect(wrapper.className).not.toContain('ring-opacity-50');
   });
 });
 
@@ -445,7 +448,10 @@ describe('SectionActionButton', () => {
   it('renders with default variant classes', () => {
     render(() => <SectionActionButton label="Action" onClick={() => {}} />);
     const button = screen.getByRole('button');
-    expect(button.className).toContain('text-slate-600');
+    expect(button.className).toContain('text-muted');
+    expect(button.className).toContain('hover:bg-surface-hover');
+    expect(button.className).not.toContain('hover:bg-slate-100');
+    expect(button.className).toContain('min-h-11');
   });
 
   it('renders with primary variant classes', () => {

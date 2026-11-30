@@ -426,7 +426,11 @@ function CoverageTaskCandidates(props: { tasks: readonly CoverageTask[] }) {
         <Show when={retainControl()}>
           <button
             type="button"
-            class="min-h-10 rounded-sm px-2 py-1 text-xs font-medium text-accent hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+            class={`min-h-10 rounded-sm px-2 py-1 text-xs font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 ${
+              preview().length < props.tasks.length
+                ? 'text-blue-600 hover:bg-surface-hover dark:text-blue-400'
+                : 'cursor-default text-muted'
+            }`}
             aria-disabled={preview().length >= props.tasks.length}
             onClick={() => {
               if (preview().length < props.tasks.length)
@@ -1350,7 +1354,11 @@ export function ProxmoxCoverageTable(props: {
                                 <div class="border-t border-border px-2 py-2">
                                   <button
                                     type="button"
-                                    class="rounded-sm px-2 py-1 text-xs font-medium text-accent hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                                    class={`min-h-10 rounded-sm px-2 py-1 text-xs font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 ${
+                                      evidence().length < row.artifacts.length
+                                        ? 'text-blue-600 hover:bg-surface-hover dark:text-blue-400'
+                                        : 'cursor-default text-muted'
+                                    }`}
                                     aria-disabled={evidence().length >= row.artifacts.length}
                                     onClick={() => {
                                       if (evidence().length < row.artifacts.length)

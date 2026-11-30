@@ -493,6 +493,41 @@ describe('ContainerUpdateBadge', () => {
     expect(markContainerUpdateError).not.toHaveBeenCalled();
     expect(ResourceActionsAPI.planAction).not.toHaveBeenCalled();
   });
+
+  it('uses explicit blue focus outlines on read-only locked update pills instead of dead outline-primary', () => {
+    render(() => (
+      <UpdateButton
+        agentId="agent-1"
+        containerId="container-locked"
+        containerName="web"
+        resourceId="resource-1"
+        updateStatus={{
+          updateAvailable: true,
+          currentDigest: 'sha256:current',
+          latestDigest: 'sha256:latest',
+          lastChecked: 1,
+        }}
+        actionReadiness={[
+          {
+            name: 'update',
+            available: false,
+            reasonCode: 'stale_inventory',
+            reason: 'Docker inventory for this host is stale.',
+          },
+        ]}
+      />
+    ));
+
+    const pill = screen.getByText('Update').closest('[tabindex="0"]');
+    expect(pill).not.toBeNull();
+    expect(pill).toHaveClass(
+      'focus-visible:outline-solid',
+      'focus-visible:outline-2',
+      'focus-visible:outline-offset-2',
+      'focus-visible:outline-blue-500',
+    );
+    expect(pill).not.toHaveClass('focus-visible:outline-primary');
+  });
 });
 
 describe('getUpdatePlanErrorMessage', () => {

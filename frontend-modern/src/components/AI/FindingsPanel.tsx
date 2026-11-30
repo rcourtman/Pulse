@@ -1006,7 +1006,7 @@ export const FindingsPanel: Component<FindingsPanelProps> = (props) => {
                 toggleExpanded();
               }
             }}
-            class="min-w-0 flex-1 cursor-pointer rounded-sm text-left focus:outline-hidden focus-visible:ring-2 focus-visible:ring-primary/40"
+            class="min-w-0 flex-1 cursor-pointer rounded-sm text-left focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500"
           >
             <div class="flex items-center gap-2 flex-wrap">
               {/* Status badge for non-active findings */}
@@ -1360,7 +1360,7 @@ export const FindingsPanel: Component<FindingsPanelProps> = (props) => {
                 aria-expanded={manageOpenId() === finding.id}
                 aria-controls={`finding-${finding.id}-manage`}
                 onClick={toggleFindingOptions}
-                class="inline-flex min-h-11 items-center rounded-sm border border-border bg-surface px-2 py-1 text-xs font-medium text-base-content transition-colors hover:bg-surface-hover focus:outline-hidden focus-visible:ring-2 focus-visible:ring-primary/40 sm:min-h-0"
+                class="inline-flex min-h-11 items-center rounded-sm border border-border bg-surface px-2 py-1 text-xs font-medium text-base-content transition-colors hover:bg-surface-hover focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0"
                 title="Resolve, dismiss, remember as expected, or create a rule"
               >
                 Finding options
@@ -1376,7 +1376,7 @@ export const FindingsPanel: Component<FindingsPanelProps> = (props) => {
               aria-expanded={expandedId() === finding.id}
               aria-controls={`finding-${finding.id}-details`}
               onClick={toggleExpanded}
-              class="inline-flex min-h-11 items-center gap-1 rounded-sm border border-border bg-surface px-2 py-1 text-xs font-medium text-muted transition-colors hover:bg-surface-hover hover:text-base-content focus:outline-hidden focus-visible:ring-2 focus-visible:ring-primary/40 sm:min-h-0"
+              class="inline-flex min-h-11 items-center gap-1 rounded-sm border border-border bg-surface px-2 py-1 text-xs font-medium text-muted transition-colors hover:bg-surface-hover hover:text-base-content focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0"
               title={
                 isPatrolFindingsSource()
                   ? expandedId() === finding.id
@@ -1644,6 +1644,7 @@ export const FindingsPanel: Component<FindingsPanelProps> = (props) => {
             <textarea
               class="w-full text-sm rounded-sm border border-border bg-surface text-base-content px-2 py-1.5 resize-none focus:outline-hidden focus:ring-1 focus:ring-blue-500"
               rows={3}
+              aria-label="Context note for Patrol"
               value={noteText()}
               onInput={(e) => setNoteText(e.currentTarget.value)}
               placeholder="Add context for Patrol (e.g., 'PBS server was decommissioned last week')"
@@ -1775,7 +1776,7 @@ export const FindingsPanel: Component<FindingsPanelProps> = (props) => {
               onClick={(e) => e.stopPropagation()}
               onToggle={(event) => setManageOpenId(event.currentTarget.open ? finding.id : null)}
             >
-              <summary class="list-none cursor-pointer rounded-sm border border-border bg-surface px-3 py-1.5 font-medium text-base-content hover:bg-surface-hover focus:outline-hidden focus-visible:ring-2 focus-visible:ring-primary/40">
+              <summary class="list-none cursor-pointer rounded-sm border border-border bg-surface px-3 py-1.5 font-medium text-base-content hover:bg-surface-hover focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500">
                 Resolve or dismiss
               </summary>
               <div class="mt-1 flex min-w-48 flex-col gap-1 rounded-sm border border-border bg-surface p-1 shadow-xs">
@@ -2009,6 +2010,7 @@ export const FindingsPanel: Component<FindingsPanelProps> = (props) => {
             <textarea
               class="w-full text-xs px-2 py-1.5 rounded-sm border border-border bg-surface text-base-content resize-none focus:outline-hidden focus:ring-1 focus:ring-red-400"
               rows={2}
+              aria-label="Optional dismissal note"
               placeholder="Optional note (for learning context)..."
               value={dismissNote()}
               onInput={(e) => setDismissNote(e.currentTarget.value)}
@@ -2256,7 +2258,7 @@ export const FindingsPanel: Component<FindingsPanelProps> = (props) => {
                       type="button"
                       aria-label={`Close review panel for ${title().label}`}
                       onClick={closeReviewPanel}
-                      class="rounded-sm p-1.5 text-muted transition-colors hover:bg-surface-hover hover:text-base-content focus:outline-hidden focus-visible:ring-2 focus-visible:ring-primary/40"
+                      class="rounded-sm p-1.5 text-muted transition-colors hover:bg-surface-hover hover:text-base-content focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500"
                     >
                       <XIcon class="h-4 w-4" />
                     </button>

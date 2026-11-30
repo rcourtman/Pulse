@@ -196,6 +196,51 @@ class PatrolRuleHelpTests(unittest.TestCase):
         self.assertIn("Any resource", result["confirmations"][0])
         self.assertIn("Any category", result["confirmations"][0])
 
+    def test_weekly_summary_email_schedule_aligns_with_report_schedules_runtime(self):
+        section = GUIDE.read_text(encoding="utf-8").split(
+            "## Weekly summary and email\n", 1
+        )[1].split("\n## ", 1)[0]
+        prose = " ".join(section.split())
+
+        for phrase in (
+            "HTTP 400 (`email_not_ready`)",
+            "Missed scheduled runs within 24 hours run automatically, while older missed runs are skipped.",
+            "fails with `email_not_ready`",
+            "**Run** sends a real email",
+            "**Retry scheduled (`retrying`) or Failed schedule (`failed`):**",
+            "up to 3 attempts (after 1 minute, then 5 minutes)",
+            "`POST /api/admin/reports/schedules/{id}/run?retry=true`",
+            "**Delivery unconfirmed (`unconfirmed`):**",
+            "Check the recipient mailbox or mail-server log before using **Retry** to avoid sending a duplicate email.",
+            "**Email accepted (`ok` / `sent`) but no email received:**",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, prose)
+        self.assertNotIn("**Run now**", prose)
+        self.assertNotIn("**Run marked OK", prose)
+
+        schedules_go = (ROOT / "internal/api/report_schedules.go").read_text(encoding="utf-8")
+        for token in (
+            'code: "email_not_ready"',
+            "5 * time.Minute",
+            "Delivery failed after 3 attempts.",
+            "Check the recipient before retrying to avoid a duplicate.",
+        ):
+            with self.subTest(go_token=token):
+                self.assertIn(token, schedules_go)
+
+        schedules_ts = (
+            ROOT / "frontend-modern/src/components/Settings/reportingSchedulesModel.ts"
+        ).read_text(encoding="utf-8")
+        for label in (
+            "return 'Retry scheduled';",
+            "return 'Delivery unconfirmed';",
+            "return 'Email accepted';",
+            "? 'Retry' : 'Run'",
+        ):
+            with self.subTest(ts_label=label):
+                self.assertIn(label, schedules_ts)
+
 
 if __name__ == "__main__":
     unittest.main()

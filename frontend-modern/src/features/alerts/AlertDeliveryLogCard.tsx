@@ -73,7 +73,7 @@ const outcomeBadgeClasses: Record<NotificationDeliveryLogEntry['outcome'], strin
   retry: 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300',
   failed: 'bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-300',
   dead_letter: 'bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-300',
-  cancelled: 'bg-gray-100 text-gray-600 dark:bg-gray-700/60 dark:text-gray-300',
+  cancelled: 'bg-surface-alt text-muted',
 };
 
 export function AlertDeliveryLogCard(props: AlertDeliveryLogCardProps) {
@@ -146,10 +146,10 @@ export function AlertDeliveryLogCard(props: AlertDeliveryLogCardProps) {
       <div class="flex flex-col gap-3">
         <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div class="min-w-0">
-            <h3 id={titleId} class="text-sm font-semibold text-gray-900 dark:text-gray-100">
+            <h3 id={titleId} class="text-sm font-semibold text-base-content">
               {getAlertDestinationsDeliveryLogTitle()}
             </h3>
-            <p class="mt-1 text-sm leading-6 text-gray-600 dark:text-gray-400">
+            <p class="mt-1 text-sm leading-6 text-muted">
               {getAlertDestinationsDeliveryLogDescription(
                 completedRetentionDays(),
                 deadLetterRetentionDays(),
@@ -158,7 +158,7 @@ export function AlertDeliveryLogCard(props: AlertDeliveryLogCardProps) {
           </div>
           <button
             type="button"
-            class="inline-flex shrink-0 items-center justify-center gap-2 rounded-md border border-gray-300 bg-transparent px-3 py-1.5 text-sm font-medium text-gray-700 transition hover:bg-gray-100 aria-disabled:cursor-not-allowed aria-disabled:opacity-50 dark:border-gray-600 dark:text-gray-300 dark:hover:bg-gray-700/40"
+            class="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-md border border-border bg-transparent px-3 py-1.5 text-sm font-medium text-base-content transition hover:bg-surface-hover focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 aria-disabled:cursor-not-allowed aria-disabled:opacity-50 sm:min-h-0 dark:focus-visible:ring-offset-surface"
             aria-disabled={props.refreshing}
             onClick={() => {
               if (!props.refreshing) props.onRefresh();
@@ -180,12 +180,12 @@ export function AlertDeliveryLogCard(props: AlertDeliveryLogCardProps) {
           </p>
         </Show>
         <Show when={attemptsLoading() && entries().length === 0}>
-          <p class="text-sm text-gray-600 dark:text-gray-400" role="status">
+          <p class="text-sm text-muted" role="status">
             {getAlertDestinationsDeliveryLogLoading()}
           </p>
         </Show>
         <Show when={props.refreshingHeldEvents}>
-          <p class="text-sm text-gray-600 dark:text-gray-400" role="status">
+          <p class="text-sm text-muted" role="status">
             {getAlertDestinationsHeldEventsLoading()}
           </p>
         </Show>
@@ -193,16 +193,14 @@ export function AlertDeliveryLogCard(props: AlertDeliveryLogCardProps) {
           when={rows().length > 0}
           fallback={
             <Show when={confirmedEmpty()}>
-              <p class="text-sm text-gray-600 dark:text-gray-400">
-                {getAlertDestinationsDeliveryLogEmpty()}
-              </p>
+              <p class="text-sm text-muted">{getAlertDestinationsDeliveryLogEmpty()}</p>
             </Show>
           }
         >
           <ul
             tabIndex={0}
             aria-labelledby={titleId}
-            class="max-h-80 divide-y divide-gray-200 overflow-y-auto rounded-sm focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 dark:divide-gray-700"
+            class="max-h-80 divide-y divide-border overflow-y-auto rounded-sm focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500"
           >
             <For each={rows()}>
               {(row) =>
@@ -214,17 +212,17 @@ export function AlertDeliveryLogCard(props: AlertDeliveryLogCardProps) {
                       >
                         {getAlertDeliveryLogOutcomeLabel(row.entry.outcome)}
                       </span>
-                      <span class="min-w-0 truncate text-sm font-medium text-gray-900 dark:text-gray-100">
+                      <span class="min-w-0 truncate text-sm font-medium text-base-content">
                         {destinationLabel(row.entry)}
                       </span>
                       <span
-                        class="min-w-0 truncate text-sm text-gray-600 dark:text-gray-400"
+                        class="min-w-0 truncate text-sm text-muted"
                         title={row.entry.alertIds.join(', ')}
                       >
                         {alertSummary(row.entry)}
                       </span>
                       <time
-                        class="ml-auto shrink-0 text-xs text-gray-500 dark:text-gray-400"
+                        class="ml-auto shrink-0 text-xs text-muted"
                         dateTime={row.entry.timestamp}
                         title={formatRelativeTime(row.entry.timestamp, { now: now() })}
                       >
@@ -256,19 +254,19 @@ export function AlertDeliveryLogCard(props: AlertDeliveryLogCardProps) {
                         class={`inline-flex shrink-0 items-center rounded-full px-2 py-0.5 text-xs font-medium ${
                           row.event.type === 'notification_deferred'
                             ? 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300'
-                            : 'bg-gray-100 text-gray-600 dark:bg-gray-700/60 dark:text-gray-300'
+                            : 'bg-surface-alt text-muted'
                         }`}
                       >
                         {row.event.type === 'notification_deferred' ? 'Deferred' : 'Held'}
                       </span>
-                      <span class="min-w-0 truncate text-sm font-medium text-gray-900 dark:text-gray-100">
+                      <span class="min-w-0 truncate text-sm font-medium text-base-content">
                         {heldResourceLabel(row.event)}
                       </span>
-                      <span class="min-w-0 truncate text-sm text-gray-600 dark:text-gray-400">
+                      <span class="min-w-0 truncate text-sm text-muted">
                         {describeAlertEventReason(row.event.reason)}
                       </span>
                       <time
-                        class="ml-auto shrink-0 text-xs text-gray-500 dark:text-gray-400"
+                        class="ml-auto shrink-0 text-xs text-muted"
                         dateTime={row.event.occurredAt}
                         title={formatRelativeTime(row.event.occurredAt, { now: now() })}
                       >

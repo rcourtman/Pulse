@@ -205,4 +205,49 @@ describe('FindingsPanel overdue commitments filter', () => {
     });
     expect(screen.queryByText('Active finding with no dismissal')).not.toBeInTheDocument();
   });
+
+  it('provides accessible names on note and dismissal textareas and valid focus rings on finding controls', async () => {
+    mockState.findings = [
+      makeFinding({
+        id: 'active-a11y',
+        title: 'Storage pool tank approaching threshold',
+      }),
+    ];
+
+    render(() => <FindingsPanel findingsSource="patrol" />);
+
+    await waitFor(() => expect(mockState.loadPatrolFindings).toHaveBeenCalled());
+
+    const openDetails = screen.getByRole('button', {
+      name: /Open issue details for Storage pool tank approaching threshold/i,
+    });
+    const optionsButton = screen.getByRole('button', {
+      name: /Finding options for Storage pool tank approaching threshold/i,
+    });
+    const reviewButton = screen.getByRole('button', {
+      name: /Review issue for Storage pool tank approaching threshold/i,
+    });
+    for (const control of [openDetails, optionsButton, reviewButton]) {
+      expect(control).toHaveClass('focus-visible:ring-blue-500');
+      expect(control.className).not.toContain('ring-primary');
+    }
+
+    fireEvent.click(optionsButton);
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Add Note' })).toBeInTheDocument();
+    });
+    const closeReview = screen.getByRole('button', {
+      name: /Close review panel for Storage pool tank approaching threshold/i,
+    });
+    expect(closeReview).toHaveClass('focus-visible:ring-blue-500');
+    expect(closeReview.className).not.toContain('ring-primary');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add Note' }));
+    expect(screen.getByRole('textbox', { name: 'Context note for Patrol' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss: Later' }));
+    expect(screen.getByRole('textbox', { name: 'Optional dismissal note' })).toBeInTheDocument();
+  });
 });

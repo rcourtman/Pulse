@@ -14,10 +14,10 @@ For plan details, see [PULSE_PRO.md](PULSE_PRO.md). For API endpoints, see [API 
 
 A role is a named set of permissions. Each permission is an `(action, resource)` pair:
 
-- **action**: `read`, `write`, `delete`, `admin`, or `*`
-- **resource**: A Pulse resource type. The **Settings → Security → Roles** editor lists `settings`, `audit_logs`, `nodes`, `users`, `license`, and `*`. Custom role definitions via the API also accept other resource names such as `alerts` and `ai`.
+- **action**: `read`, `write`, `delete`, `admin`, or `*` in the **Settings → Security → Roles** editor. Backend authorization and API role definitions also recognize `plan`, `approve`, and `execute` for governed `actions` and remediation-lock controls.
+- **resource**: A Pulse resource type. The **Settings → Security → Roles** editor lists `settings`, `audit_logs`, `nodes`, `users`, `license`, and `*`. Custom role definitions via the API also accept additional backend resource names such as `alerts`, `ai`, `actions`, and `discovery`.
 
-Pulse ships with built-in roles: `admin` (full access), `operator` (manage alerts and resources), `viewer` (read-only), and `auditor` (audit log access). You can create additional custom roles for more granular control.
+Pulse ships with built-in roles: `admin` (full access), `operator` (manage nodes, workloads, and alerts, including `write` on `alerts` for alert policy changes), `viewer` (read-only), and `auditor` (audit log access). You can create additional custom roles for more granular control.
 
 ### Role Assignment
 
@@ -45,9 +45,14 @@ user merely because no local administrator is configured.
 An active licence is not an administrator grant. For self-hosted Pulse, the
 public Community runtime also does not gain Pro-only hooks when a licence is
 activated. Check **Settings → System → Plans & Billing** for both the licence and runtime
-status before changing access. If it shows **Pro runtime missing**, follow its
-**Open Pulse Pro downloads** action and the [plans guide](PULSE_PRO.md); do not
-buy a second licence or reset the data directory to clear this gate.
+status before changing access. If it shows **Pro runtime missing**, eligible
+systemd and Proxmox VE LXC installs can use **Switch this install to Pulse Pro**
+(**Switch to Pulse Pro**) on that same **Plan** tab, and Docker installs can
+follow the digest-pinned commands in **Switch this container to Pulse Pro**.
+Otherwise follow its **Open Pulse Pro downloads** action, the
+[Pro runtime switch guide](AUTO_UPDATE.md#switching-from-community-to-the-pulse-pro-runtime),
+and the [plans guide](PULSE_PRO.md), and do not buy a second licence or reset the
+data directory to clear this gate.
 
 Keep an independent administrator recovery path while changing roles. If OIDC
 group mappings are configured, the next sign-in replaces manually assigned
@@ -119,9 +124,12 @@ permission exports, tokens, cookies and full responses private.
 ### Before Using the API
 
 Prefer **Settings → Security → Roles** and **Settings → Security → Users** for
-one-off changes. API calls need licensed `rbac`, permission to administer users and a
-full-access (`*`) token bound to an authorised administrator. A monitoring token
-is not enough. Do not widen an agent's token.
+one-off changes. API calls (`/api/admin/roles*`, `/api/admin/users*`,
+`/api/admin/rbac/integrity`, and `/api/admin/rbac/reset-admin`) need licensed
+`rbac`, permission to administer users, and an instance-wide (unbound or
+`default`-bound) full-access (`*`) token bound to an authorised administrator.
+API tokens bound to a non-default organization are refused with HTTP `403`, even
+with `*` scope. A monitoring token is not enough. Do not widen an agent's token.
 
 Use [API authentication](API.md#-authentication) to prepare a private header
 file and define `pulse_api` **in the same Bash session**. It is example code,

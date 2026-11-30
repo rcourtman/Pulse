@@ -431,10 +431,27 @@ class OIDCSessionDocsTest(unittest.TestCase):
         for expected in (
             "different lifetimes", "does not guarantee a 30- or 90-day",
             "actually issue a refresh token", "SSO can work without",
+            "browser session cookie", "__Host-pulse_session", "pulse_session",
             "24-hour lifetime", "sliding expiry", "not extend the browser cookie",
+            "pulse_csrf", "3 hours 55 minutes", "4-hour server-side CSRF token TTL",
+            "up to 8 active tokens per session", "GET /api/*",
+            "proactively rotates valid cookies with less than 30 minutes remaining",
+            "coalesced over 30 seconds",
             "request-driven, not continuous polling", "before refresh completes",
         ):
             self.assertIn(expected, text)
+        self.assertNotIn("browser cookies with a **24-hour lifetime**", text)
+        saml_text = guide_section("### SAML browser binding, sessions, and Single Logout", "## 🔧 Troubleshooting")
+        self.assertIn("24-hour browser session cookie and 3-hour 55-minute `pulse_csrf` cookie lifecycle", saml_text)
+        csrf_store = (ROOT / "internal/api/csrf_store.go").read_text(encoding="utf-8")
+        for marker in (
+            "maxCSRFTokensPerSession = 8",
+            "csrfTokenTTL            = 4 * time.Hour",
+            "csrfCookieGraceWindow   = 5 * time.Minute",
+            "csrfProactiveRefreshWindow  = 30 * time.Minute",
+            "csrfProactiveCoalesceWindow = 30 * time.Second",
+        ):
+            self.assertIn(marker, csrf_store)
 
     def test_token_exchange_failure_is_not_confused_with_missing_provider(self):
         text = guide_section("### Sessions and `offline_access`", "#### Changing or removing access")

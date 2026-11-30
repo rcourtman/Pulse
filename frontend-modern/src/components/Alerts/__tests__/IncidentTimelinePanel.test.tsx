@@ -72,8 +72,18 @@ describe('IncidentTimelinePanel', () => {
 
     setState({ loading: false, error: true, timeline: undefined });
 
-    expect(screen.getByRole('alert')).toHaveTextContent('Failed to load timeline.');
-    expect(screen.getByRole('button', { name: 'Retry' })).toHaveClass('min-h-11', 'focus:ring-2');
+    const errorAlert = screen.getByRole('alert');
+    expect(errorAlert).toHaveTextContent('Failed to load timeline.');
+    expect(errorAlert).toHaveClass('text-red-700', 'dark:text-red-400');
+    expect(errorAlert).not.toHaveClass('text-error');
+    const retryButton = screen.getByRole('button', { name: 'Retry' });
+    expect(retryButton).toHaveClass(
+      'min-h-11',
+      'focus:ring-2',
+      'text-blue-600',
+      'dark:text-blue-400',
+    );
+    expect(retryButton).not.toHaveClass('text-primary');
 
     setState({ loading: false, error: false, timeline: undefined });
 

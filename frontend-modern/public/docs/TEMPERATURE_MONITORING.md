@@ -10,8 +10,8 @@ If you are upgrading from older releases that used `pulse-sensor-proxy`, see the
 
 ## Recommended: Pulse Agent (Proxmox)
 
-The unified agent runs on each Proxmox host and reports temperatures locally
-with no SSH keys needed. First complete the
+The unified agent runs on each Proxmox host and reports temperatures to Pulse
+without storing SSH keys on the Pulse server. First complete the
 [private-file preparation](UNIFIED_AGENT.md#private-file-installation-linux-macos-and-nas)
 on that host: protect the Pulse agent token, download the installer from your
 Pulse server over verified HTTPS, and inspect it. Then use the same Pulse
@@ -36,6 +36,34 @@ Notes:
 - When a Proxmox host has recent usable agent temperature data, Pulse treats the agent as the source of truth and does not also try SSH temperature collection for that host. SMART-only agent reports on hosts without a CPU sensor chip also count as usable agent temperature data.
 - Agent temperatures are stamped with the agent's own report time, not the merged Proxmox poll time, and stay valid only while the agent remains inside its reporting lease (6x the agent reporting interval, clamped between 60 seconds and 10 minutes). If the agent stops reporting, Pulse stops carrying its last sensor reading past that lease so stale temperatures do not keep feeding live views, alerts, or History, and falls back to an active sibling cluster sensor reading or configured SSH fallback when available.
 - Pulse matches a Proxmox node to its linked Agent ID first and falls back to an unlinked hostname match only when unambiguous across all Proxmox connections. It never borrows sensors from a same-named node on another connection, a linked guest agent, or an agent manually split from that node.
+
+### Proxmox cluster peer sensor collection
+
+On a Linux Proxmox VE cluster host running with `--enable-proxmox`, the unified
+agent also discovers online sibling cluster nodes with
+`pvesh get /cluster/status --output-format json` and runs `sensors -j` on each
+online peer over Proxmox's inter-node root SSH key (`/root/.ssh/id_ed25519` or
+`/root/.ssh/id_rsa`). That collection runs in parallel with an 8-second per-peer
+timeout and a 15-second total budget, using `BatchMode=yes`, `ConnectTimeout=5`,
+`StrictHostKeyChecking=no`, and `UserKnownHostsFile=/dev/null`.
+
+To keep temperature collection strictly local to each host and stop inter-node
+SSH peer reads, pass `--disable-cluster-peer-sensors` or set
+`PULSE_DISABLE_CLUSTER_PEER_SENSORS=true` on the agent. That opt-out is local to
+the host and cannot be changed by a centralized agent profile. It stops only
+cluster-peer discovery and SSH sensor reads while keeping local host, SMART,
+Ceph, and Proxmox reporting active.
+
+On the Pulse server, sibling readings are keyed by reporting agent ID and node
+name and only serve a Proxmox node that lacks its own fresh agent temperature
+reading. A sibling reading is accepted only when the reporting agent is linked
+to a node in that same Proxmox connection (or another connection with a
+fingerprint-proven view of the same node), and both the reporting agent's own
+last sighting and the cached peer observation remain inside that reporter's
+capped lease (up to the 10-minute maximum health window, without renewing the
+observation time when a later report omits sibling sensors). Unlinked reporters
+never supply peer temperatures, and sibling readings carry node temperatures
+only rather than the peer's full native sensor inventory.
 
 ### Other Linux sensors and fan readings
 

@@ -11,6 +11,7 @@ import (
 // Each table can be the only one with a predecessor row, including on a
 // store that previously recorded a batch with no operator data at all.
 func TestSQLiteSuccessionChecksEachRekeyTarget(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name, seed, check string
 	}{
@@ -62,6 +63,7 @@ func TestSQLiteSuccessionChecksEachRekeyTarget(t *testing.T) {
 // history rows to the successor canonical ID, drop the superseded identity
 // pin row, and never clobber rows already present under the successor.
 func TestSQLiteApplyCanonicalIDSuccessions(t *testing.T) {
+	t.Parallel()
 	store, err := NewSQLiteResourceStore(t.TempDir(), "default")
 	if err != nil {
 		t.Fatalf("NewSQLiteResourceStore: %v", err)
@@ -147,6 +149,7 @@ func TestSQLiteApplyCanonicalIDSuccessions(t *testing.T) {
 // must keep it (it is fresher) rather than overwrite it with the superseded
 // row.
 func TestSQLiteCanonicalIDSuccessionKeepsExistingTargetRow(t *testing.T) {
+	t.Parallel()
 	store, err := NewSQLiteResourceStore(t.TempDir(), "default")
 	if err != nil {
 		t.Fatalf("NewSQLiteResourceStore: %v", err)
@@ -191,6 +194,7 @@ func TestSQLiteCanonicalIDSuccessionKeepsExistingTargetRow(t *testing.T) {
 // by whichever row happened to be written second. The successor keeps every
 // setting of its own and gains only the block.
 func TestCanonicalIDSuccessionCarriesRemediationLockOntoExistingSuccessorRow(t *testing.T) {
+	t.Parallel()
 	stores := map[string]func(t *testing.T) ResourceStore{
 		"memory": func(t *testing.T) ResourceStore { return NewMemoryStore() },
 		"sqlite": func(t *testing.T) ResourceStore {
@@ -287,6 +291,7 @@ func TestCanonicalIDSuccessionCarriesRemediationLockOntoExistingSuccessorRow(t *
 // (a reporter whose key changed again re-declares every rebuild) changes
 // nothing, in either store.
 func TestCanonicalIDSuccessionRekeysAPredecessorOnce(t *testing.T) {
+	t.Parallel()
 	stores := map[string]func(t *testing.T) ResourceStore{
 		"memory": func(t *testing.T) ResourceStore { return NewMemoryStore() },
 		"sqlite": func(t *testing.T) ResourceStore {
@@ -326,6 +331,7 @@ func TestCanonicalIDSuccessionRekeysAPredecessorOnce(t *testing.T) {
 // link onto the successor. The successor's lock (whether it kept its own row
 // or took the predecessor's whole row) has to reach the member that survives.
 func TestCanonicalIDSuccessionLockReachesLinkedSurvivor(t *testing.T) {
+	t.Parallel()
 	stores := map[string]func(t *testing.T) ResourceStore{
 		"memory": func(t *testing.T) ResourceStore { return NewMemoryStore() },
 		"sqlite": func(t *testing.T) ResourceStore {
@@ -383,6 +389,7 @@ func TestCanonicalIDSuccessionLockReachesLinkedSurvivor(t *testing.T) {
 // behind (on either side of the succession), and a predecessor linked to its
 // own successor still has its whole row move across.
 func TestCanonicalIDSuccessionKeepsLinkedMembersTogether(t *testing.T) {
+	t.Parallel()
 	stores := map[string]func(t *testing.T) ResourceStore{
 		"memory": func(t *testing.T) ResourceStore { return NewMemoryStore() },
 		"sqlite": func(t *testing.T) ResourceStore {
@@ -553,6 +560,7 @@ func TestCanonicalIDSuccessionKeepsLinkedMembersTogether(t *testing.T) {
 // time the driver cannot read. Reading links to settle a lock must not stop an
 // unrelated succession, or the upgrade carry, from completing.
 func TestSQLiteSuccessionAndUpgradeCarryIgnoreMalformedLinkRows(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	store, err := NewSQLiteResourceStore(dir, "default")
 	if err != nil {
@@ -651,6 +659,7 @@ func operatorStateRow(t *testing.T, store ResourceStore, id string) (ResourceOpe
 // generation they consult lists, and a retired ID that answers "no row" lets
 // Pulse act on a resource the operator locked.
 func TestRetiredCanonicalIDReadsTheLockItsSuccessorHolds(t *testing.T) {
+	t.Parallel()
 	locks := map[string]ResourceOperatorState{
 		"never auto-remediate": {NeverAutoRemediate: true},
 		"retired":              {LifecycleState: LifecycleStateRetired},
@@ -749,6 +758,7 @@ func TestRetiredCanonicalIDReadsTheLockItsSuccessorHolds(t *testing.T) {
 // one batch, and the read follows the record to wherever the row ended up. A
 // chain is as long as the identity changes were, so nothing caps it.
 func TestRetiredCanonicalIDReadFollowsASuccessionChain(t *testing.T) {
+	t.Parallel()
 	const length = 150
 	chain := make([]string, length)
 	for i := range chain {
@@ -811,6 +821,7 @@ func TestRetiredCanonicalIDReadFollowsASuccessionChain(t *testing.T) {
 // (a reporter that gains a key, loses it and gains it again). A read of an ID
 // on such a loop ends, and finds the row wherever the loop left it.
 func TestRetiredCanonicalIDReadEndsOnARecordedLoop(t *testing.T) {
+	t.Parallel()
 	for storeName, newStore := range retiredIDTestStores() {
 		t.Run(storeName, func(t *testing.T) {
 			store := newStore(t)
@@ -859,6 +870,7 @@ func TestRetiredCanonicalIDReadEndsOnARecordedLoop(t *testing.T) {
 // no longer says what the resource is. A retired ID reads what the end of its
 // chain holds, the ID the next generation will list.
 func TestRetiredCanonicalIDReadsWhatTheEndOfItsChainHolds(t *testing.T) {
+	t.Parallel()
 	for storeName, newStore := range retiredIDTestStores() {
 		t.Run(storeName+"/an unlocked row left behind does not hide the lock at the end", func(t *testing.T) {
 			store := newStore(t)

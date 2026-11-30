@@ -61,13 +61,13 @@ export function IncidentTimelinePanel(props: IncidentTimelinePanelProps) {
       </Show>
       <Show when={!props.loading() && props.error()}>
         <div class="flex items-center gap-2">
-          <p class="text-xs text-error" role="alert">
+          <p class="text-xs text-red-700 dark:text-red-400" role="alert">
             {getAlertTimelineFailureState().text}
           </p>
           <Button
             variant="ghost"
             size="sm"
-            class="text-primary hover:underline"
+            class="text-blue-600 hover:underline dark:text-blue-400"
             onClick={() => props.onRetry()}
           >
             {getAlertTimelineFailureState().actionLabel}

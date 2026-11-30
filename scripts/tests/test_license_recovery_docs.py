@@ -90,6 +90,116 @@ class LicenseRecoveryDocsTest(unittest.TestCase):
         nav = (ROOT / "frontend-modern/src/components/Settings/settingsNavigationModel.ts").read_text(encoding="utf-8")
         self.assertIn("case 'system-billing':\n      return SELF_HOSTED_PRO_BILLING_PLAN_ROUTE;", nav)
 
+    def test_pro_runtime_switch_and_runtime_capabilities_api_align_with_source(self):
+        pro_doc = (ROOT / "docs/PULSE_PRO.md").read_text(encoding="utf-8")
+        api_doc = (ROOT / "docs/API.md").read_text(encoding="utf-8")
+        self.assertEqual(
+            (ROOT / "docs/API.md").read_bytes(),
+            (ROOT / "frontend-modern/public/docs/API.md").read_bytes(),
+        )
+
+        pro_text = section(pro_doc)
+        for phrase in (
+            "Switch this install to Pulse Pro",
+            "Switch this container to Pulse Pro",
+            "/api/updates/pro-runtime",
+            "/api/updates/pro-runtime/apply",
+            "AUTO_UPDATE.md#switching-from-community-to-the-pulse-pro-runtime",
+            "older_release",
+            "prerelease_only",
+            "source_build",
+            "unsupported_deployment",
+        ):
+            with self.subTest(pro_recovery_phrase=phrase):
+                self.assertIn(phrase, pro_text)
+
+        for phrase in (
+            "GET /api/license/runtime-capabilities",
+            "blocked_capabilities",
+            "GET /api/updates/pro-runtime",
+        ):
+            with self.subTest(pro_api_phrase=phrase):
+                self.assertIn(phrase, pro_doc)
+
+        for phrase in (
+            "GET /api/license/runtime-capabilities",
+            "blocked_capabilities",
+            "GET /api/license/entitlements",
+            "GET /api/license/commercial-posture",
+        ):
+            with self.subTest(api_doc_phrase=phrase):
+                self.assertIn(phrase, api_doc)
+
+        plan_section = (ROOT / "frontend-modern/src/components/Settings/ProLicensePlanSection.tsx").read_text(encoding="utf-8")
+        self.assertIn("Switch this install to Pulse Pro", plan_section)
+        self.assertIn("Switch this container to Pulse Pro", plan_section)
+
+        switcher_go = (ROOT / "internal/updates/pro_runtime_switch.go").read_text(encoding="utf-8")
+        for reason in ("older_release", "prerelease_only", "source_build", "unsupported_deployment"):
+            self.assertIn(f'"{reason}"', switcher_go)
+
+        license_routes = (ROOT / "internal/api/router_routes_licensing.go").read_text(encoding="utf-8")
+        for route in (
+            "GET /api/license/runtime-capabilities",
+            "GET /api/license/entitlements",
+            "GET /api/license/commercial-posture",
+        ):
+            self.assertIn(route, license_routes)
+
+        entitlement_payload = (ROOT / "pkg/licensing/entitlement_payload.go").read_text(encoding="utf-8")
+        self.assertIn('`json:"blocked_capabilities,omitempty"`', entitlement_payload)
+
+    def test_private_runtime_gated_guides_align_with_capability_filter_and_switch_ui(self):
+        entitlement_payload = (ROOT / "pkg/licensing/entitlement_payload.go").read_text(encoding="utf-8")
+        features_go = (ROOT / "pkg/licensing/features.go").read_text(encoding="utf-8")
+        private_block = entitlement_payload.split(
+            "privateRuntimeCapabilities := map[string]struct{}{", 1
+        )[1].split("\n\t}", 1)[0]
+        const_names = re.findall(r"(Feature[A-Za-z0-9_]+):", private_block)
+        self.assertGreaterEqual(len(const_names), 6)
+        private_keys = []
+        for const_name in const_names:
+            match = re.search(rf"{const_name}\s*=\s*\"([^\"]+)\"", features_go)
+            self.assertIsNotNone(match, f"missing feature constant value for {const_name}")
+            private_keys.append(match.group(1))
+
+        auto_update = " ".join((ROOT / "docs/AUTO_UPDATE.md").read_text(encoding="utf-8").split())
+        for key in private_keys:
+            with self.subTest(auto_update_private_key=key):
+                self.assertIn(f"`{key}`", auto_update)
+        self.assertIn("`paid_runtime_required`", auto_update)
+        self.assertIn("`GET /api/license/runtime-capabilities`", auto_update)
+
+        guides = (
+            ("CENTRALIZED_MANAGEMENT", True),
+            ("AI_AUTONOMY", True),
+            ("AUDIT_LOGGING", True),
+            ("WEBHOOKS", True),
+            ("AUTO_UPDATE", False),
+            ("FAQ", False),
+        )
+        for name, requires_paid_runtime_marker in guides:
+            with self.subTest(guide=name):
+                source_path = ROOT / "docs" / f"{name}.md"
+                mirror_path = ROOT / "frontend-modern/public/docs" / f"{name}.md"
+                self.assertEqual(source_path.read_bytes(), mirror_path.read_bytes())
+                text = " ".join(source_path.read_text(encoding="utf-8").split())
+                for marker in (
+                    "**Settings → System → Plans & Billing**",
+                    "`/settings/pulse-intelligence/billing/plan`",
+                    "**Switch this install to Pulse Pro**",
+                    "**Switch this container to Pulse Pro**",
+                ):
+                    self.assertIn(marker, text)
+                if name != "AUTO_UPDATE":
+                    self.assertIn(
+                        "AUTO_UPDATE.md#switching-from-community-to-the-pulse-pro-runtime",
+                        text,
+                    )
+                if requires_paid_runtime_marker:
+                    self.assertIn("`paid_runtime_required`", text)
+                    self.assertIn("**Download Pulse Pro**", text)
+
 
 class PricingTieringDocsTest(unittest.TestCase):
     def setUp(self) -> None:
@@ -126,7 +236,18 @@ class PricingTieringDocsTest(unittest.TestCase):
         self.assertIn("60-day, two-workspace evaluation", self.prose)
         self.assertIn("direct in-app Stripe checkout from **Plan** in the provider portal", self.prose)
         self.assertIn("Solo, Starter, Growth, and Scale", self.prose)
+        self.assertIn("Provider-hosted MSP leases include `white_label` report branding.", self.prose)
+        self.assertIn("**Scale** (40 client workspaces) is the largest MSP plan today", self.prose)
+        self.assertIn("no larger MSP plan or Pulse-hosted MSP service today", self.prose)
         self.assertNotIn("MSP is an assisted preview, not a public self-serve checkout path", self.prose)
+        self.assertNotIn("### MSP Enterprise (Custom)", self.raw)
+        self.assertNotIn("Pulse-hosted MSP is an optional request-assisted path", self.prose)
+        self.assertNotIn("Pulse-hosted optional by agreement", self.prose)
+        self.assertNotIn("40+ clients", self.raw)
+        features_go = (ROOT / "pkg/licensing/features.go").read_text(encoding="utf-8")
+        self.assertIn('"msp_scale":   40', features_go)
+        lease_go = (ROOT / "pkg/licensing/entitlement_lease.go").read_text(encoding="utf-8")
+        self.assertIn("FeatureWhiteLabel", lease_go)
 
     def test_required_paid_claim_audit_patterns_remain_intact(self) -> None:
         required_patterns = (

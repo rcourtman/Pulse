@@ -137,8 +137,9 @@ func (m *Monitor) deadManMonitoringProgress() time.Time {
 // This enables token-efficient, real-time AI insights on specific resources
 func (m *Monitor) SetAlertTriggeredAICallback(callback func(*alerts.Alert)) {
 	m.mu.Lock()
-	defer m.mu.Unlock()
 	m.alertTriggeredAICallback = callback
+	m.mu.Unlock()
+	// A slow diagnostic sink must not hold up polling or monitor readers.
 	log.Info().Msg("alert-triggered AI callback registered")
 }
 
@@ -431,7 +432,7 @@ func (m *Monitor) materializeImportedAlertTimeline(alert *alerts.Alert, imported
 	}
 
 	var resolvedAt *time.Time
-	if !m.isActiveAlertOccurrence(alert) {
+	if !m.alertManager.HasActiveAlertOccurrence(alert.ID, alert.StartTime) {
 		endedAt := importedAt
 		if alert.OperationalRecord != nil && alert.OperationalRecord.ResolvedAt != nil && !alert.OperationalRecord.ResolvedAt.IsZero() {
 			endedAt = *alert.OperationalRecord.ResolvedAt
@@ -465,21 +466,6 @@ func (m *Monitor) materializeImportedAlertTimeline(alert *alerts.Alert, imported
 	if resolvedAt != nil {
 		m.recordAlertTimelineChange(alert, unifiedresources.ChangeAlertResolved, *resolvedAt, "")
 	}
-}
-
-func (m *Monitor) isActiveAlertOccurrence(candidate *alerts.Alert) bool {
-	if m == nil || m.alertManager == nil || candidate == nil {
-		return false
-	}
-	for _, active := range m.alertManager.GetActiveAlerts() {
-		if active.ID != candidate.ID {
-			continue
-		}
-		if candidate.StartTime.IsZero() || active.StartTime.IsZero() || active.StartTime.Equal(candidate.StartTime) {
-			return true
-		}
-	}
-	return false
 }
 
 const (

@@ -36,6 +36,20 @@ records the exercised routes and controls.
 
 Docker hosts report their local live-log opt-in separately from failure capture. A runtime with conflicting identity cannot serve a live read.
 
+### Platform poller cancellation boundaries
+
+The shared TrueNAS/VMware loop checks its lifetime before the initial
+connection sync, before calculating another wait, after that calculation,
+and after each timer wake. An already canceled or expired lifetime starts
+no callbacks; a ready timer cannot admit a new sync after cancellation.
+Cancellation during sync still prevents the following poll. An admitted
+callback is not forcibly interrupted: the loop clears its running marker
+and closes its stopped signal only after that callback returns. Ordinary
+immediate/periodic polling, duplicate-start exclusion and subsequent restart
+ownership remain unchanged. `TestPlatformPollerLoopCancellationBoundaries`
+and `TestPlatformPollerLoopCadenceAndRestart` exercise these boundaries on
+the actual shared loop with a controlled clock.
+
 ### PVE startup and reconnect health authority
 
 Proxmox VE (PVE) client initialization (`initPVEClients`) and startup reconnect
@@ -64,6 +78,24 @@ instances remain skipped.
 `TestPVEStartupRecoveryKeepsTrustAndFirstPollBoundary`,
 `TestPVEConnectionsLedgerSurfacesStartupFailuresAndAlerts` verify these
 boundaries.
+
+### Independent startup reconnect by provider
+
+PVE, PBS and PMG each own one startup reconnect loop per monitor. Each
+provider keeps the existing 5/10/20/40/60-second retry spacing, measured
+after its own pass, with at most one constructor in flight at a time in that
+loop. A held constructor does not delay another provider’s first or later
+attempt. Within one provider, constructors still run in roster order.
+Cancellation stops future attempts and the reconnect coordinator joins all
+three loops; paused connections are not retried. Successful construction
+only puts the client back in the ordinary polling roster; it does not mark
+the connection healthy. This does not change normal poll concurrency or
+initial client construction.
+
+`TestStartupReconnectMakesProgressAcrossProviderTypes` holds a PVE
+constructor, verifies PBS and PMG become eligible for ordinary polling at
+independent retry times, and verifies cancellation does not install the
+late PVE result or start the next PVE constructor.
 
 ### PMG startup recovery and context-bound client construction
 
@@ -356,6 +388,15 @@ unchanged.
 slots occupied before enqueue, verifies that the gauge ages even with an
 empty queue, and checks that a newer successful plan does not clear the
 older marker before it unwinds.
+
+The two-cycle admission limit is unchanged at debug level. Routine
+start, completion and skip diagnostics do not run on the cycle path: a
+slow debug sink must not keep an otherwise finished cycle in a slot or
+build a backlog of skipped ticks. Use the planning-age gauge and completed
+cycle statistics for those observations. Provider and failure diagnostics
+are unchanged. `TestPollCycleProgressDoesNotDependOnDebugLifecycleLogging`
+checks queue admission and slot release, and that excess ticks return
+without queuing work while both planners are held.
 
 A periodic poll cycle uses its monitor's cancellation context. Once it
 observes cancellation, it abandons the roster without starting another provider
@@ -6877,8 +6918,7 @@ The existing 5/10/20/40/60-second backoff stays capped at sixty seconds; a
 five-minute startup window must not permanently strand a missing client
 outside the providers' ordinary polling lists. Cancellation interrupts the
 wait, paused instances are excluded, and constructor retries preserve the
-configured authority, authentication and TLS trust. This does not add a PMG
-retry route or change existing clients' request/renewal policies.
+configured authority, authentication and TLS trust. This does not change existing clients' request/renewal policies.
 `TestConnectionRetrySurvivesLongStartupOutage` advances the real timers with
 Go's virtual clock through a six-minute outage and checks every attempt's
 cadence and unchanged connection inputs. The cancellation and pause controls

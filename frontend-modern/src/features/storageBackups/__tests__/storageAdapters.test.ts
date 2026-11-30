@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { State } from '@/types/api';
-import type { Resource } from '@/types/resource';
+import type { Resource, ResourceStatus } from '@/types/resource';
 import { resolveStoragePlatformFamily } from '@/features/storageBackups/storageAdapterCore';
 import { buildStorageRecords } from '@/features/storageBackups/storageAdapters';
+import { getStorageRecordStats } from '@/features/storageBackups/recordPresentation';
 
 const baseState = (overrides: Partial<State> = {}): State => ({
   connectedInfrastructure: [],
@@ -300,6 +301,38 @@ describe('storageAdapters', () => {
       records[0].capabilities.filter((capability) => capability === 'compression'),
     ).toHaveLength(1);
   });
+
+  it.each(['pve1', 'cluster'])(
+    'preserves namesake PVE pools at the same %s location in different storage instances',
+    (node) => {
+      const pool = (id: string, instance: string, status: ResourceStatus, used: number) =>
+        makeResourceStorage({
+          id,
+          status,
+          disk: { current: used / 10, total: 1000, used, free: 1000 - used },
+          proxmox: { instance, nodeName: node, sourceId: id },
+          platformData: { type: 'zfspool', shared: node === 'cluster' },
+        });
+      const healthy = pool('pool-east', 'east', 'online', 200);
+      const offline = pool('pool-west', 'west', 'offline', 700);
+      const duplicate = pool('pool-east-copy', 'east', 'online', 200);
+
+      const records = buildStorageRecords({
+        state: baseState(),
+        resources: [healthy, duplicate, offline],
+      });
+
+      expect(records).toMatchObject([
+        { id: 'pool-east', health: 'healthy', capacity: { usedBytes: 200 } },
+        { id: 'pool-west', health: 'offline', capacity: { usedBytes: 700 } },
+      ]);
+      expect(getStorageRecordStats(records)).toMatchObject({
+        totalBytes: 2000,
+        usedBytes: 900,
+        byHealth: { healthy: 1, offline: 1 },
+      });
+    },
+  );
 
   it('keeps records separate when canonical identities differ', () => {
     const resources: Resource[] = [

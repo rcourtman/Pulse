@@ -18,10 +18,16 @@ const legacy = readFileSync(
   'utf8',
 );
 
+const renderedCache = new Map<string, HTMLElement>();
 function render(markdown: string, name = 'AUTO_UPDATE'): HTMLElement {
-  const article = document.createElement('article');
-  article.innerHTML = renderDocMarkdown(markdown, name);
-  return article;
+  const key = `${name}\0${markdown}`;
+  let cached = renderedCache.get(key);
+  if (!cached) {
+    cached = document.createElement('article');
+    cached.innerHTML = renderDocMarkdown(markdown, name);
+    renderedCache.set(key, cached);
+  }
+  return cached.cloneNode(true) as HTMLElement;
 }
 
 function section(id: string): HTMLElement {

@@ -11902,3 +11902,11 @@ using existing semantic palette tokens and `MetadataBadge` primitives.
 ### Infrastructure Map live network and disk IO activity layer (27 November 2026)
 
 `frontend-modern/src/features/infrastructureMap/` renders intensity-scaled animated connectors and directional SVG packet motion strictly on measured host uplinks, keeps hover relationship arcs static, uses neutral `Link speed` legend swatches alongside a `Live flow: light -> heavy` scale indicator, unifies combined network and disk I/O across the `Live:` header pill, `Active traffic` filter, and `Live traffic` drawer, gates live telemetry per direction at the 120-second boundary with an isolated stale-age timer, and clears search queries, network filters, hover state, and network drawers when toggling `Hide names`. Verified by the 7-file Infrastructure Map Vitest suite, `tsc --noEmit`, `npm run build`, and Playwright Chromium (dark and light, desktop and mobile) plus WebKit verification.
+
+### Capability-aware Automatic Updates controls in Settings (30 November 2026)
+
+`UpdatesSettingsPanel.tsx`, `useSettingsSystemPanels.tsx`, and `updatesPresentation.ts` separate update channel selection from host auto-update support:
+
+- Switching from Stable to Preview resets `autoUpdateEnabled` and `autoUpdatePreviewConsent` to `false` so opting into automatic Preview updates always requires an explicit toggle action.
+- Supported Community systemd and Proxmox VE hosts with the updated helper can enable Automatic Updates on Preview, while unsupported hosts (Docker, Pulse Pro, source builds, missing or disabled timer, missing or outdated helper) render the toggle disabled with a specific explanation and keep the header check-mode label aligned.
+- The unchecked toggle track uses high-contrast neutral classes (`bg-slate-300 dark:bg-slate-600`) against the `bg-surface-alt` card background.

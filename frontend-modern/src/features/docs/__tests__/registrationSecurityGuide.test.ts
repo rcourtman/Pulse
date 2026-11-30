@@ -46,7 +46,7 @@ describe('registration security guidance', () => {
 
   it('routes readers away from ignored environment variables without weakening access', () => {
     const section = registration();
-    expect(text(section)).toContain('Settings → API Access');
+    expect(text(section)).toContain('Settings → Security → API Access');
     expect(text(section)).toContain('API_TOKEN and API_TOKENS environment variables are ignored');
     expect(text(section)).toContain('does not create a token, secure an installation');
     expect(text(section)).toContain('instead of widening scopes, disabling authentication');

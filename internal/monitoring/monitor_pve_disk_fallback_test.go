@@ -119,8 +119,9 @@ func TestMaybePollPhysicalDisksAsync_AgentFallbackWhenDiskQueryFails(t *testing.
 	m := &Monitor{
 		state:                models.NewState(),
 		lastPhysicalDiskPoll: make(map[string]time.Time),
-		alertManager:         alerts.NewManager(),
+		alertManager:         alerts.NewManagerWithDataDir(t.TempDir()),
 	}
+	t.Cleanup(m.alertManager.Stop)
 
 	m.state.UpdateNodesForInstance("pve1", []models.Node{{
 		ID:            "pve1-node1",
@@ -181,8 +182,9 @@ func TestMaybePollPhysicalDisksAsync_SkipsOpticalProxmoxDevices(t *testing.T) {
 	m := &Monitor{
 		state:                models.NewState(),
 		lastPhysicalDiskPoll: make(map[string]time.Time),
-		alertManager:         alerts.NewManager(),
+		alertManager:         alerts.NewManagerWithDataDir(t.TempDir()),
 	}
+	t.Cleanup(m.alertManager.Stop)
 	m.state.UpdateNodesForInstance("pve1", []models.Node{{
 		ID:       "pve1-node1",
 		Name:     "node1",
@@ -219,8 +221,9 @@ func TestMaybePollPhysicalDisksAsync_PermissionFailurePreservesPreviousInventory
 	m := &Monitor{
 		state:                models.NewState(),
 		lastPhysicalDiskPoll: make(map[string]time.Time),
-		alertManager:         alerts.NewManager(),
+		alertManager:         alerts.NewManagerWithDataDir(t.TempDir()),
 	}
+	t.Cleanup(m.alertManager.Stop)
 	existing := models.PhysicalDisk{
 		ID:          "pve1-node1--dev-sda",
 		Node:        "node1",

@@ -1940,6 +1940,24 @@ describe('AgentsMachinesTable', () => {
 
     const pill = screen.getByRole('button', { name: 'View 2 VMs on Tower' });
     expect(pill).toHaveTextContent('2 VMs');
+    expect(pill).toHaveClass(
+      'bg-surface-alt',
+      'hover:border-blue-500',
+      'hover:bg-blue-50',
+      'hover:text-blue-700',
+      'dark:hover:border-blue-400',
+      'dark:hover:bg-blue-900/25',
+      'dark:hover:text-blue-300',
+      'focus-visible:outline-hidden',
+      'focus-visible:ring-blue-500/60',
+    );
+    expect(pill).not.toHaveClass(
+      'bg-base-200/70',
+      'hover:border-primary/40',
+      'hover:bg-primary/10',
+      'hover:text-primary',
+      'focus-visible:ring-primary/40',
+    );
     expect(
       screen.queryByRole('button', { name: /View .* VMs? on Mac-Mini/i }),
     ).not.toBeInTheDocument();

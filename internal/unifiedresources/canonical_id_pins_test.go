@@ -12,6 +12,7 @@ import (
 // resolve each full hostname to its own machine and refuse the ambiguous
 // short name instead of handing one machine's pin to another.
 func TestIdentityPinIndexKeepsDottedHostnamesDistinct(t *testing.T) {
+	t.Parallel()
 	pins := []ResourceIdentityPin{
 		{CanonicalID: "agent-rnd", ResourceType: ResourceTypeAgent, MachineID: "machine-rnd", Hostname: "cloud.rnd-lax1"},
 		{CanonicalID: "agent-gce", ResourceType: ResourceTypeAgent, MachineID: "machine-gce", Hostname: "cloud.gce-or1"},
@@ -38,6 +39,7 @@ func TestIdentityPinIndexKeepsDottedHostnamesDistinct(t *testing.T) {
 }
 
 func TestIdentityPinIndexShortAndFQDNStayEquivalent(t *testing.T) {
+	t.Parallel()
 	index := newIdentityPinIndex([]ResourceIdentityPin{
 		{CanonicalID: "agent-web", ResourceType: ResourceTypeAgent, MachineID: "machine-web", Hostname: "web01.lan"},
 	})
@@ -54,6 +56,7 @@ func TestIdentityPinIndexShortAndFQDNStayEquivalent(t *testing.T) {
 }
 
 func TestIdentityPinIndexClusterLookupsUseFullHostname(t *testing.T) {
+	t.Parallel()
 	index := newIdentityPinIndex([]ResourceIdentityPin{
 		{CanonicalID: "agent-delly", ResourceType: ResourceTypeAgent, MachineID: "machine-delly", ClusterName: "homelab", Hostname: "delly.lan"},
 	})
@@ -71,6 +74,7 @@ func TestIdentityPinIndexClusterLookupsUseFullHostname(t *testing.T) {
 // legacy pin must keep matching its own host's full hostname until the next
 // persist heals the row.
 func TestIdentityPinIndexLegacyCollapsedPinStillMatches(t *testing.T) {
+	t.Parallel()
 	index := newIdentityPinIndex([]ResourceIdentityPin{
 		{CanonicalID: "agent-rnd", ResourceType: ResourceTypeAgent, MachineID: "machine-rnd", Hostname: "cloud"},
 	})
@@ -87,6 +91,7 @@ func TestIdentityPinIndexLegacyCollapsedPinStillMatches(t *testing.T) {
 // exclusion check ran, so the pair stayed merged. Each step is judged after
 // three monitor rebuilds, since pins persist on one rebuild and steer the next.
 func TestUnlinkSplitsHostPairWhosePinTookTheOtherSidesKey(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	for _, tc := range []struct {
 		name         string

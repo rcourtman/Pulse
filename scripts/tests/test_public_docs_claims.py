@@ -554,6 +554,11 @@ class AIAutonomyHelpDocsTest(unittest.TestCase):
 
         temp_sec = (ROOT / "docs/security/TEMPERATURE_MONITORING.md").read_text(encoding="utf-8")
         temp_norm = " ".join(temp_sec.split())
+        self.assertNotIn("- Local sensor access only", temp_sec)
+        self.assertIn("`--disable-cluster-peer-sensors`", temp_norm)
+        self.assertIn("`PULSE_DISABLE_CLUSTER_PEER_SENSORS=true`", temp_norm)
+        self.assertIn("`StrictHostKeyChecking=no` and `UserKnownHostsFile=/dev/null`", temp_norm)
+        self.assertIn("8-second per-peer timeout, 15-second total budget", temp_norm)
         self.assertIn('from="<pulse-ip>",command="/usr/local/sbin/pulse-sensors"', temp_sec)
         self.assertNotIn("If you must for dev/test, set `PULSE_DEV_ALLOW_CONTAINER_SSH=true`", temp_norm)
         self.assertIn(

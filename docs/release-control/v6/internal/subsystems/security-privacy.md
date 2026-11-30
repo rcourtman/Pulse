@@ -5731,3 +5731,10 @@ resource snapshots, and rotatable via admin-only
 `POST /api/availability-targets/{id}/rotate-push-token`. Verified by
 `availability_push_handlers_test.go`, `route_inventory_test.go`,
 `router_public_paths_inventory_test.go`, and `router_auth_bypass_inventory_test.go`.
+
+### Explicit Preview auto-update consent boundary (30 November 2026)
+
+`internal/config/config.go` (`EffectiveAutoUpdateEnabledForChannel`, `EffectiveAutoUpdatePreviewConsent`) and `internal/api/system_settings.go` enforce fail-closed consent for unattended Preview updates:
+
+- Dormant persisted `{"updateChannel":"rc","autoUpdateEnabled":true}` records without `autoUpdatePreviewConsent: true` remain disabled on load, API reads, and saves.
+- Switching channels to `stable` clears `autoUpdatePreviewConsent` so returning to `rc` later always requires explicit re-consent.

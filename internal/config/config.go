@@ -84,10 +84,34 @@ func EffectiveUpdateChannel(channel string, fallback string) string {
 	return "stable"
 }
 
-// EffectiveAutoUpdateEnabled enforces the v6 policy that unattended
-// auto-updates only run on the stable channel.
+// EffectiveAutoUpdateEnabled enforces stable-only unattended auto-updates when
+// no explicit Preview channel consent is supplied.
 func EffectiveAutoUpdateEnabled(channel string, enabled bool) bool {
-	return enabled && EffectiveUpdateChannel(channel, "") == "stable"
+	return EffectiveAutoUpdateEnabledForChannel(channel, enabled, false)
+}
+
+// EffectiveAutoUpdatePreviewConsent returns true only when the active channel
+// is rc and unattended Preview updates were explicitly consented to.
+func EffectiveAutoUpdatePreviewConsent(channel string, enabled bool, previewConsent bool) bool {
+	return EffectiveUpdateChannel(channel, "") == "rc" && enabled && previewConsent
+}
+
+// EffectiveAutoUpdateEnabledForChannel resolves whether unattended updates are
+// enabled for the active channel. Stable requires enabled; Preview (rc)
+// requires both enabled and explicit previewConsent so dormant rc+true configs
+// never self-activate.
+func EffectiveAutoUpdateEnabledForChannel(channel string, enabled bool, previewConsent bool) bool {
+	if !enabled {
+		return false
+	}
+	switch EffectiveUpdateChannel(channel, "") {
+	case "stable":
+		return true
+	case "rc":
+		return previewConsent
+	default:
+		return false
+	}
 }
 
 // IsPasswordHashed checks if a string looks like a bcrypt hash
@@ -240,8 +264,9 @@ type Config struct {
 	HTTPRedirectPort int    `envconfig:"HTTP_REDIRECT_PORT" default:"0"` // When HTTPS is enabled, start an HTTP listener on this port that redirects to HTTPS (0 = disabled)
 
 	// Update settings
-	UpdateChannel     string
-	AutoUpdateEnabled bool
+	UpdateChannel            string
+	AutoUpdateEnabled        bool
+	AutoUpdatePreviewConsent bool
 
 	// Discovery settings
 	DiscoveryEnabled bool            `envconfig:"DISCOVERY_ENABLED" default:"false"`
@@ -924,7 +949,8 @@ func load(initLogging bool) (*Config, error) {
 			}
 
 			cfg.UpdateChannel = EffectiveUpdateChannel(systemSettings.UpdateChannel, cfg.UpdateChannel)
-			cfg.AutoUpdateEnabled = EffectiveAutoUpdateEnabled(cfg.UpdateChannel, systemSettings.AutoUpdateEnabled)
+			cfg.AutoUpdatePreviewConsent = EffectiveAutoUpdatePreviewConsent(cfg.UpdateChannel, systemSettings.AutoUpdateEnabled, systemSettings.AutoUpdatePreviewConsent)
+			cfg.AutoUpdateEnabled = EffectiveAutoUpdateEnabledForChannel(cfg.UpdateChannel, systemSettings.AutoUpdateEnabled, systemSettings.AutoUpdatePreviewConsent)
 			if systemSettings.AllowedOrigins != "" {
 				cfg.AllowedOrigins = systemSettings.AllowedOrigins
 			}

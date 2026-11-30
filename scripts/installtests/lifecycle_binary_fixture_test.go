@@ -14,12 +14,18 @@ import (
 	"time"
 )
 
+// Cold non-race compilation of ./cmd/pulse-agent takes ~250 CPU-seconds
+// (scripts/run-release-backend-tests.sh) because backend CI caches race-enabled
+// objects rather than plain builds. Under 4-way concurrent -race shard execution
+// on a 4-vCPU runner (Backend tests rest-1), a 3-minute ceiling killed healthy
+// builds mid-compile and poisoned sync.OnceValues for all lifecycle tests.
+const lifecycleAgentBuildTimeout = 10 * time.Minute
+
 // Each fixture shares only its real source build, and only within this test
 // process. A caller can replace or remove its executable without affecting
 // another test. Reusing Go build objects still leaves a link per invocation.
 var lifecycleAgentFixture = newLifecycleBinaryFixture("pulse-agent", func(binary string) error {
-	// Keep the URL and removal checks' existing three-minute build deadline.
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
+	ctx, cancel := context.WithTimeout(context.Background(), lifecycleAgentBuildTimeout)
 	defer cancel()
 	build := exec.CommandContext(ctx, "go", "build", "-o", binary, "./cmd/pulse-agent")
 	build.Dir = repoFile()

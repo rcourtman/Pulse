@@ -12,6 +12,7 @@ import (
 )
 
 func TestProviderMSPGoBuilderMatchesIntegrationMock(t *testing.T) {
+	t.Parallel()
 	// These builders use the same Go patch level and immutable image. The
 	// mock's build must not exercise a different compiler from the hosted
 	// control plane merely because Dependabot advanced one Dockerfile.
@@ -33,6 +34,7 @@ func TestProviderMSPGoBuilderMatchesIntegrationMock(t *testing.T) {
 }
 
 func TestProviderMSPAlpineRuntimeMatchesIntegrationMock(t *testing.T) {
+	t.Parallel()
 	// The hosted control plane and its mock must not silently retain an older
 	// runtime base when the server and agent runtime images are refreshed.
 	for _, fixture := range []struct {
@@ -51,6 +53,7 @@ func TestProviderMSPAlpineRuntimeMatchesIntegrationMock(t *testing.T) {
 }
 
 func TestProviderMSPControlPlaneImageConsumesExactCandidate(t *testing.T) {
+	t.Parallel()
 	dockerfileBytes, err := os.ReadFile(repoFile("deploy", "provider-msp", "Dockerfile.control-plane"))
 	if err != nil {
 		t.Fatalf("read provider MSP control-plane Dockerfile: %v", err)
@@ -80,6 +83,7 @@ func TestProviderMSPControlPlaneImageConsumesExactCandidate(t *testing.T) {
 }
 
 func TestProviderMSPDeployComposeIsProviderModeAndStripeFree(t *testing.T) {
+	t.Parallel()
 	composePath := repoFile("deploy", "provider-msp", "docker-compose.yml")
 	composeBytes, err := os.ReadFile(composePath)
 	if err != nil {
@@ -130,6 +134,7 @@ func TestProviderMSPDeployComposeIsProviderModeAndStripeFree(t *testing.T) {
 }
 
 func TestProviderMSPDeployEnvExampleMatchesBootstrapPath(t *testing.T) {
+	t.Parallel()
 	envBytes, err := os.ReadFile(repoFile("deploy", "provider-msp", ".env.example"))
 	if err != nil {
 		t.Fatalf("read provider MSP env example: %v", err)
@@ -184,6 +189,7 @@ func TestProviderMSPDeployEnvExampleMatchesBootstrapPath(t *testing.T) {
 }
 
 func TestProviderMSPSetupScriptMatchesProviderContract(t *testing.T) {
+	t.Parallel()
 	scriptPath := repoFile("deploy", "provider-msp", "setup.sh")
 	result := exec.Command("bash", "-n", scriptPath)
 	if output, err := result.CombinedOutput(); err != nil {
@@ -236,6 +242,7 @@ func TestProviderMSPSetupScriptMatchesProviderContract(t *testing.T) {
 }
 
 func TestProviderMSPUpgradeRunnerMatchesComposeContract(t *testing.T) {
+	t.Parallel()
 	scriptPath := repoFile("deploy", "provider-msp", "upgrade.sh")
 	result := exec.Command("bash", "-n", scriptPath)
 	if output, err := result.CombinedOutput(); err != nil {
@@ -284,6 +291,7 @@ func TestProviderMSPUpgradeRunnerMatchesComposeContract(t *testing.T) {
 }
 
 func TestProviderMSPInstallProofRunnerMatchesComposeContract(t *testing.T) {
+	t.Parallel()
 	scriptPath := repoFile("deploy", "provider-msp", "run-install-proof.sh")
 	result := exec.Command("bash", "-n", scriptPath)
 	if output, err := result.CombinedOutput(); err != nil {
@@ -323,6 +331,7 @@ func TestProviderMSPInstallProofRunnerMatchesComposeContract(t *testing.T) {
 // so no install obtained a certificate and ACME_EMAIL and ACME_DNS_PROVIDER
 // never reached Traefik. The static configuration now lives in compose flags.
 func TestProviderMSPTraefikStaticConfigComesFromComposeFlags(t *testing.T) {
+	t.Parallel()
 	if _, err := os.Stat(repoFile("deploy", "provider-msp", "traefik.yml")); !os.IsNotExist(err) {
 		t.Fatal("deploy/provider-msp/traefik.yml must not return: a mounted static file overrides every compose flag")
 	}
@@ -369,6 +378,7 @@ func TestProviderMSPTraefikStaticConfigComesFromComposeFlags(t *testing.T) {
 }
 
 func TestProviderMSPControlPlaneDockerfileBuildsReleaseLicenseBinary(t *testing.T) {
+	t.Parallel()
 	dockerfileBytes, err := os.ReadFile(repoFile("deploy", "provider-msp", "Dockerfile.control-plane"))
 	if err != nil {
 		t.Fatalf("read control-plane Dockerfile: %v", err)
@@ -447,6 +457,7 @@ func assertNotContainsAny(t *testing.T, text string, forbidden ...string) {
 // all four images are public, and the control plane already ran unlicensed on
 // the environment fallback.
 func TestProviderMSPSetupScriptSupportsUnlicensedEvaluation(t *testing.T) {
+	t.Parallel()
 	scriptBytes, err := os.ReadFile(repoFile("deploy", "provider-msp", "setup.sh"))
 	if err != nil {
 		t.Fatalf("read provider MSP setup: %v", err)
@@ -526,6 +537,7 @@ func TestProviderMSPSetupScriptSupportsUnlicensedEvaluation(t *testing.T) {
 }
 
 func TestProviderMSPResolveImageDigestAcceptsManifestJSON(t *testing.T) {
+	t.Parallel()
 	scriptBytes, err := os.ReadFile(repoFile("deploy", "provider-msp", "setup.sh"))
 	if err != nil {
 		t.Fatalf("read provider MSP setup: %v", err)
@@ -559,6 +571,7 @@ func TestProviderMSPResolveImageDigestAcceptsManifestJSON(t *testing.T) {
 }
 
 func TestProviderMSPEvaluationDocsUsePublishedSignedBundle(t *testing.T) {
+	t.Parallel()
 	repoDocBytes, err := os.ReadFile(repoFile("docs", "MSP.md"))
 	if err != nil {
 		t.Fatalf("read repo MSP guide: %v", err)
@@ -643,6 +656,7 @@ func TestProviderMSPEvaluationDocsUsePublishedSignedBundle(t *testing.T) {
 // ACME/DNS material reaches the traefik container, and the DNS-01 provider is
 // overridable for operators whose DNS is not on Cloudflare.
 func TestProviderMSPTraefikEnvIsMinimalAndDNSProviderOverridable(t *testing.T) {
+	t.Parallel()
 	composeBytes, err := os.ReadFile(repoFile("deploy", "provider-msp", "docker-compose.yml"))
 	if err != nil {
 		t.Fatalf("read provider MSP compose: %v", err)
@@ -714,6 +728,7 @@ func TestProviderMSPTraefikEnvIsMinimalAndDNSProviderOverridable(t *testing.T) {
 // validation, wait for the control plane, and only then run the optional
 // install proof and print the summary.
 func TestProviderMSPSetupLeavesPlatformRunning(t *testing.T) {
+	t.Parallel()
 	scriptBytes, err := os.ReadFile(repoFile("deploy", "provider-msp", "setup.sh"))
 	if err != nil {
 		t.Fatalf("read provider MSP setup: %v", err)
@@ -767,6 +782,7 @@ func TestProviderMSPSetupLeavesPlatformRunning(t *testing.T) {
 // two DNS records the certificate needs, and prints day-2 commands with sudo
 // because .env is readable by root only.
 func TestProviderMSPSetupAsksForFirstRunValuesUpFront(t *testing.T) {
+	t.Parallel()
 	scriptBytes, err := os.ReadFile(repoFile("deploy", "provider-msp", "setup.sh"))
 	if err != nil {
 		t.Fatalf("read provider MSP setup: %v", err)
@@ -810,6 +826,7 @@ func TestProviderMSPSetupAsksForFirstRunValuesUpFront(t *testing.T) {
 // a handshake error. Setup now waits for the wildcard certificate, checks the
 // two DNS records, and names the fix in the provider's terms.
 func TestProviderMSPSetupReportsPortalReadiness(t *testing.T) {
+	t.Parallel()
 	scriptBytes, err := os.ReadFile(repoFile("deploy", "provider-msp", "setup.sh"))
 	if err != nil {
 		t.Fatalf("read provider MSP setup: %v", err)
@@ -856,6 +873,7 @@ func TestProviderMSPSetupReportsPortalReadiness(t *testing.T) {
 // builds a shared trial address from the host's public IP, and that address is
 // labelled trial-only because moving off it means reinstalling every agent.
 func TestProviderMSPSetupOffersCertificatesWithoutADNSToken(t *testing.T) {
+	t.Parallel()
 	scriptBytes, err := os.ReadFile(repoFile("deploy", "provider-msp", "setup.sh"))
 	if err != nil {
 		t.Fatalf("read provider MSP setup: %v", err)
@@ -907,6 +925,7 @@ func TestProviderMSPSetupOffersCertificatesWithoutADNSToken(t *testing.T) {
 // re-pin the two Pulse images to the bundle's release, keep a copy of the old
 // .env, and only then hand over to the backup-gated flow.
 func TestProviderMSPUpgradeFromBundleRepinsToTheBundleRelease(t *testing.T) {
+	t.Parallel()
 	newDigest := "sha256:" + strings.Repeat("b", 64)
 	oldControlPlane := "ghcr.io/rcourtman/pulse-control-plane@sha256:" + strings.Repeat("a", 64)
 	oldRuntime := "ghcr.io/rcourtman/pulse@sha256:" + strings.Repeat("a", 64)
@@ -1066,6 +1085,7 @@ func TestProviderMSPUpgradeFromBundleRepinsToTheBundleRelease(t *testing.T) {
 }
 
 func TestProviderMSPEvaluationFallbackUsesTheSameFinalComposeConfig(t *testing.T) {
+	t.Parallel()
 	scriptBytes, err := os.ReadFile(repoFile("deploy", "provider-msp", "setup.sh"))
 	if err != nil {
 		t.Fatal(err)
@@ -1122,6 +1142,7 @@ validate_compose_config
 // the runtime image declares this label, so losing it would quietly send renewal back
 // over the host. The guide states which runtimes need a public address.
 func TestProviderMSPRuntimeImageDeclaresPrivateLeaseRenewal(t *testing.T) {
+	t.Parallel()
 	dockerfile, err := os.ReadFile(repoFile("Dockerfile"))
 	if err != nil {
 		t.Fatalf("read Dockerfile: %v", err)

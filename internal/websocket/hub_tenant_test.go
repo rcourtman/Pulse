@@ -33,6 +33,7 @@ func (m *MockOrgAuthChecker) CanAccessOrg(userID string, token interface{}, orgI
 }
 
 func TestHub_Tenant_Broadcasting(t *testing.T) {
+	t.Parallel()
 	hub := NewHub(nil)
 	go hub.Run()
 	defer func() {
@@ -61,6 +62,7 @@ func TestHub_Tenant_Broadcasting(t *testing.T) {
 }
 
 func TestHub_Setters_Coverage(t *testing.T) {
+	t.Parallel()
 	hub := NewHub(nil)
 
 	// Test SetOrgAuthChecker
@@ -77,6 +79,7 @@ func TestHub_Setters_Coverage(t *testing.T) {
 }
 
 func TestHub_DispatchToTenantClients(t *testing.T) {
+	t.Parallel()
 	// This tests the internal logic of iterating clients
 	hub := NewHub(nil)
 	go hub.Run()
@@ -122,6 +125,7 @@ func TestHub_DispatchToTenantClients(t *testing.T) {
 }
 
 func TestHub_GlobalDropRemovesClientFromTenantIndex(t *testing.T) {
+	t.Parallel()
 	hub := NewHub(nil)
 	go hub.Run()
 	t.Cleanup(hub.Stop)
@@ -151,6 +155,7 @@ func TestHub_GlobalDropRemovesClientFromTenantIndex(t *testing.T) {
 }
 
 func TestHub_TenantDropClearsStaleTenantOnlyClient(t *testing.T) {
+	t.Parallel()
 	hub := NewHub(nil)
 	client := &Client{
 		hub:   hub,

@@ -118,6 +118,26 @@ class LocalizedPublicDocsTest(unittest.TestCase):
                 shipped = ROOT / "frontend-modern/public/docs" / rel.removeprefix("docs/")
                 self.assertEqual(shipped.read_text(encoding="utf-8"), content)
 
+    def test_localized_docs_include_shipped_pro_runtime_switch_cards(self) -> None:
+        plan_section = (
+            ROOT / "frontend-modern/src/components/Settings/ProLicensePlanSection.tsx"
+        ).read_text(encoding="utf-8")
+        for label in (
+            "Switch this install to Pulse Pro",
+            "Switch to Pulse Pro",
+            "Switch this container to Pulse Pro",
+        ):
+            self.assertIn(label, plan_section)
+        for rel in LOCALIZED_DOCS:
+            prose = " ".join(read(rel).split())
+            for label in (
+                "Switch this install to Pulse Pro",
+                "Switch to Pulse Pro",
+                "Switch this container to Pulse Pro",
+            ):
+                with self.subTest(path=rel, label=label):
+                    self.assertIn(label, prose)
+
 
 if __name__ == "__main__":
     unittest.main()

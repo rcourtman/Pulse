@@ -181,6 +181,7 @@ func TestNewMonitorReusesGuestFilesystemReplies(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(monitor.Stop)
 	client := &fsInfoPollClient{used: 400}
 	first := pollFSInfoGuest(t, monitor, client, nil)
 	pollFSInfoGuest(t, monitor, client, &first)

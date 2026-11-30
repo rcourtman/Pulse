@@ -465,6 +465,93 @@ class SecurityDocsTest(unittest.TestCase):
         self.assertEqual(len(bullet_lines), 2)
         self.assertEqual(DOC.read_bytes(), (ROOT / "frontend-modern/public/docs/SECURITY.md").read_bytes())
 
+    def test_security_review_packet_and_diagnostics_log_api_docs_match_source(self):
+        review_doc = ROOT / "docs/SECURITY_REVIEW.md"
+        auth_packet_doc = ROOT / "docs/security-review/AUTH_CREDENTIAL_REVIEW.md"
+        api_doc = ROOT / "docs/API.md"
+
+        review_text = review_doc.read_text(encoding="utf-8")
+        auth_packet_text = auth_packet_doc.read_text(encoding="utf-8")
+        api_text = api_doc.read_text(encoding="utf-8")
+
+        # Shipped Help mirrors must match repo docs byte-for-byte.
+        for src in (review_doc, auth_packet_doc, api_doc):
+            mirror = ROOT / "frontend-modern/public" / src.relative_to(ROOT)
+            self.assertEqual(src.read_bytes(), mirror.read_bytes(), f"mirror mismatch for {src}")
+
+        # Verify container SSH warning vs block and cluster-peer SSH runtime markers.
+        container_ssh_test = (ROOT / "internal/monitoring/container_ssh_collection_test.go").read_text(encoding="utf-8")
+        self.assertIn("TestContainerSSHCollectionWarnsWithoutBypassingKeyOrHostTrust", container_ssh_test)
+        self.assertNotIn("Review the block on storing host SSH private keys inside Pulse containers", review_text)
+        review_norm = " ".join(review_text.split())
+        for phrase in (
+            "logs a security warning while still using an existing mounted private key under strict host-key verification, rather than blocking key use",
+            "Proxmox host-agent cluster-peer SSH sensor reads (enabled under `--enable-proxmox` unless `--disable-cluster-peer-sensors` is set)",
+            "internal/monitoring/container_ssh_collection_test.go",
+            "internal/hostagent/cluster_sensors.go",
+            "internal/api/request_body_authority.go",
+            "internal/api/session_read_authority.go",
+            "internal/api/token_response_authority.go",
+            "internal/api/token_stream_lifetime.go",
+            "internal/api/websocket_auth.go",
+        ):
+            with self.subTest(doc="SECURITY_REVIEW.md", phrase=phrase):
+                self.assertIn(phrase, review_norm)
+
+        # Verify every backticked repository file path in both review packets exists.
+        path_re = re.compile(r"`((?:internal|pkg|cmd|scripts|docs|\.github)/[A-Za-z0-9_./-]+\.(?:go|sh|md|yml|py))`")
+        for doc_path, text in ((review_doc, review_text), (auth_packet_doc, auth_packet_text)):
+            for ref in sorted(set(path_re.findall(text))):
+                with self.subTest(doc=str(doc_path.relative_to(ROOT)), ref=ref):
+                    self.assertTrue((ROOT / ref).exists(), f"missing referenced path {ref}")
+
+        # Verify AUTH_CREDENTIAL_REVIEW.md covers current landed auth/CSRF/SAML/withdrawal/bundle boundaries.
+        packet_norm = " ".join(auth_packet_text.split())
+        for phrase in (
+            "CSRF token lifecycle (4-hour TTL, 3-hour 55-minute cookie cap, proactive GET refresh)",
+            "exact-origin CSRF checks on proxy-auth, Basic, and API-token browser writes",
+            "SP-initiated SAML login cookie binding, single-use replay rejection, default-off `allowIdpInitiated`, validated SP-initiated SLO, issuer-scoped SSO principals",
+            "Logged-out sessions and revoked or narrowed tokens lose access promptly on in-flight request bodies, SSE streams, ZIP support-bundle downloads, and open WebSocket connections.",
+            "support-bundle `system-info.json` summaries expose only allowlisted diagnostic metadata or credential presence",
+            "internal/api/log_bundle.go",
+            "internal/api/log_handlers.go",
+        ):
+            with self.subTest(doc="AUTH_CREDENTIAL_REVIEW.md", phrase=phrase):
+                self.assertIn(phrase, packet_norm)
+
+        # Verify docs/API.md Diagnostics and Logs contracts match Go source.
+        diagnostics_go = (ROOT / "internal/api/diagnostics.go").read_text(encoding="utf-8")
+        routes_go = (ROOT / "internal/api/router_routes_registration.go").read_text(encoding="utf-8")
+        log_handlers_go = (ROOT / "internal/api/log_handlers.go").read_text(encoding="utf-8")
+        log_bundle_go = (ROOT / "internal/api/log_bundle.go").read_text(encoding="utf-8")
+
+        self.assertIn("const diagnosticsCacheTTL = 45 * time.Second", diagnostics_go)
+        self.assertIn('w.Header().Set("X-Diagnostics-Cached-At"', diagnostics_go)
+        self.assertIn("func (r *Router) diagnosticsForCaller(", diagnostics_go)
+        self.assertIn('r.mux.HandleFunc("/api/logs/stream", RequireAdmin(r.config, RequireScope(config.ScopeSettingsRead, r.logHandlers.HandleStreamLogs)))', routes_go)
+        self.assertIn('r.mux.HandleFunc("/api/logs/download", RequireAdmin(r.config, RequireScope(config.ScopeSettingsRead, r.logHandlers.HandleDownloadBundle)))', routes_go)
+        self.assertIn("ticker := time.NewTicker(15 * time.Second)", log_handlers_go)
+        self.assertIn("retainResponseAuthority(h.config, config.ScopeSettingsRead, true, responseMediaZIP, h.writeDownloadBundle)", log_handlers_go)
+        self.assertIn("http.MaxBytesReader(w, r.Body, 4096)", log_handlers_go)
+        self.assertIn('validLevels := map[string]bool{"debug": true, "info": true, "warn": true, "error": true}', log_handlers_go)
+        for env_key in ('"GOMAXPROCS"', '"GOGC"', '"GOMEMLIMIT"'):
+            self.assertIn(env_key, log_bundle_go)
+
+        api_norm = " ".join(api_text.split())
+        for phrase in (
+            "cached per scope for 45 seconds (singleflight-deduped with a 30-second compute timeout and an `X-Diagnostics-Cached-At` RFC3339 response header)",
+            "API-token callers see only the API tokens they are permitted to manage",
+            "All four log routes require instance-level administrator authority (`403` for tenant-bound API tokens and non-admin proxy-auth callers):",
+            "Rechecks session and instance-token authority before writes and every 15 seconds while idle so logout or token withdrawal closes the stream.",
+            "downloads a private ZIP archive (`pulse-support-bundle-<timestamp>.zip`) containing `pulse.log`",
+            "plus validated `GOMAXPROCS`, `GOGC`, and `GOMEMLIMIT` values (invalid values become `[REDACTED]`), never the full process environment.",
+            "Raw log files are **not** scrubbed, so treat the archive as private rather than an anonymised export or a configuration backup.",
+            "accepts a JSON body up to 4096 bytes (`{\"level\": \"debug\"|\"info\"|\"warn\"|\"error\"}`, case-insensitive, returning `400` on invalid levels)",
+            "persists it to `system.json` so `debug` stays active across restarts until set back to `info`.",
+        ):
+            with self.subTest(doc="API.md", phrase=phrase):
+                self.assertIn(phrase, api_norm)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -322,7 +322,7 @@ describe('stackedDiskBarModel (branch coverage 2)', () => {
       expect(p.tooltipTitle).toBe('Disk Usage');
       // No mode + no inline disk mode -> centered container class.
       expect(p.containerClass).toBe('metric-text w-full h-4 flex items-center justify-center');
-      expect(p.anomalyClass).toBe('text-yellow-400');
+      expect(p.anomalyClass).toBe('text-amber-700 dark:text-yellow-400');
       expect(p.anomalyRatio).toBe('');
     });
 
@@ -548,7 +548,7 @@ describe('stackedDiskBarModel (branch coverage 2)', () => {
         { anomaly: makeAnomaly({ severity: 'high', baseline_mean: 10, current_value: 25 }) },
         400,
       );
-      expect(high.anomalyClass).toBe('text-orange-400');
+      expect(high.anomalyClass).toBe('text-orange-700 dark:text-orange-400');
       expect(high.anomalyRatio).toBe('2.5x');
       expect(high.anomalyDescription).toBe('Disk usage spike');
 
@@ -556,23 +556,23 @@ describe('stackedDiskBarModel (branch coverage 2)', () => {
         { anomaly: makeAnomaly({ severity: 'critical', baseline_mean: 10, current_value: 17 }) },
         400,
       );
-      expect(critical.anomalyClass).toBe('text-red-400');
+      expect(critical.anomalyClass).toBe('text-red-700 dark:text-red-400');
       expect(critical.anomalyRatio).toBe('↑↑');
 
       const lowTier = buildStackedDiskBarPresentation(
         { anomaly: makeAnomaly({ severity: 'low', baseline_mean: 10, current_value: 13 }) },
         400,
       );
-      expect(lowTier.anomalyClass).toBe('text-blue-400');
+      expect(lowTier.anomalyClass).toBe('text-blue-700 dark:text-blue-400');
       expect(lowTier.anomalyRatio).toBe('↑');
 
-      // Unknown severity -> ANOMALY_SEVERITY_CLASS[sev] ?? 'text-yellow-400';
+      // Unknown severity -> ANOMALY_SEVERITY_CLASS[sev] ?? 'text-amber-700 dark:text-yellow-400';
       // baseline_mean 0 -> formatAnomalyRatio null -> ?? ''.
       const unknown = buildStackedDiskBarPresentation(
         { anomaly: makeAnomaly({ severity: 'weird', baseline_mean: 0, current_value: 0 }) },
         400,
       );
-      expect(unknown.anomalyClass).toBe('text-yellow-400');
+      expect(unknown.anomalyClass).toBe('text-amber-700 dark:text-yellow-400');
       expect(unknown.anomalyRatio).toBe('');
     });
 

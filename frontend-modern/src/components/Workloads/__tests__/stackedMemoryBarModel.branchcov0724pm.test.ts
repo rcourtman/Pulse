@@ -116,7 +116,7 @@ describe('stackedMemoryBarModel (branch coverage 0724pm)', () => {
         {
           borderTop: true,
           label: 'Utilization',
-          labelClass: 'text-blue-300',
+          labelClass: 'text-blue-700 dark:text-blue-300',
           value: '70%',
         },
       ]);
@@ -138,7 +138,7 @@ describe('stackedMemoryBarModel (branch coverage 0724pm)', () => {
       const swap = p.tooltipRows.find((row) => row.label === 'Swap');
       expect(swap).toBeDefined();
       expect(swap?.borderTop).toBe(true);
-      expect(swap?.labelClass).toBe('text-amber-400');
+      expect(swap?.labelClass).toBe('text-amber-700 dark:text-amber-400');
       expect(swap?.value).toBe('2.00 GB / 8.00 GB');
     });
 
@@ -178,19 +178,19 @@ describe('stackedMemoryBarModel (branch coverage 0724pm)', () => {
         makeProps({ total: 16 * GiB, anomaly: makeAnomaly() }),
         400,
       );
-      expect(p.anomalyClass).toBe('text-orange-400');
+      expect(p.anomalyClass).toBe('text-orange-700 dark:text-orange-400');
       expect(p.anomalyDescription).toBe('Memory spike');
       expect(p.anomalyRatio).toBe('3.0x');
     });
 
     it('falls back to the default anomaly class for an unknown severity', () => {
-      // Branch 39 true arm + the ?? 'text-yellow-400' fallback:
+      // Branch 39 true arm + the ?? 'text-amber-700 dark:text-yellow-400' fallback:
       // ANOMALY_SEVERITY_CLASS has no 'weird' key -> undefined ?? fallback.
       const p = buildStackedMemoryBarPresentation(
         makeProps({ total: 16 * GiB, anomaly: makeAnomaly({ severity: 'weird' }) }),
         400,
       );
-      expect(p.anomalyClass).toBe('text-yellow-400');
+      expect(p.anomalyClass).toBe('text-amber-700 dark:text-yellow-400');
       // description is still threaded through the optional-chain true arm.
       expect(p.anomalyDescription).toBe('Memory spike');
     });

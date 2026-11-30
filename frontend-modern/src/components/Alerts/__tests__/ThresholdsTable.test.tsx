@@ -1528,6 +1528,21 @@ describe('ThresholdsTable V6 ID compatibility', () => {
     render(() => <ThresholdsTable {...(baseProps() as any)} />);
 
     const expandButton = screen.getByRole('button', { name: 'Expand all' });
+    const collapseButton = screen.getByRole('button', { name: 'Collapse all' });
     expect(expandButton.parentElement).toHaveClass('items-center');
+    expect(expandButton.className).toContain('focus-visible:ring-2');
+    expect(expandButton.className).toContain('text-muted');
+    expect(expandButton.className).toContain('hover:text-base-content');
+    expect(collapseButton.className).toContain('focus-visible:ring-2');
+    expect(collapseButton.className).toContain('text-muted');
+    expect(collapseButton.className).toContain('hover:text-base-content');
+  });
+
+  it('provides a visible keyboard focus ring on the help banner dismiss button', () => {
+    localStorage.removeItem('pulse-thresholds-help-dismissed');
+    render(() => <ThresholdsTable {...(baseProps() as any)} />);
+
+    const dismissButton = screen.getByRole('button', { name: /dismiss/i });
+    expect(dismissButton.className).toContain('focus-visible:ring-2');
   });
 });

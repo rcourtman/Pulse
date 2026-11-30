@@ -356,6 +356,14 @@ Use a token scoped for the agent:
 - `kubernetes:report` for Kubernetes reporting
 - `agent:report` if you enable host metrics
 
+#### Cluster management and API token scopes
+
+Kubernetes reporting and cluster lifecycle actions use separate scopes and enforce organization-admin authority (an instance administrator in the default organization, the selected organization's owner or admin in a non-default organization, or a proxy user with the configured admin role):
+
+- **Reporting (`POST /api/agents/kubernetes/report`):** Accepts an API token with `kubernetes:report` (including organization-bound tokens targeting their own organization) or organization-admin session/proxy authority. Report payloads are capped at 2 MiB encoded and 10 MiB decoded JSON.
+- **Cluster lifecycle (`DELETE /api/agents/kubernetes/clusters/{id}`, `POST /api/agents/kubernetes/clusters/{id}/allow-reenroll`, `PUT .../unhide`, `PUT .../pending-uninstall`, `PUT .../display-name`):** Requires organization-admin authority and, for API tokens, the `kubernetes:manage` scope. A `kubernetes:report` agent token cannot remove, rename, unhide, or unblock a cluster.
+- **Removal and re-enrolment block:** Deleting a cluster removes it and blocks future reports for that cluster ID until an administrator clears the block via `POST /api/agents/kubernetes/clusters/{id}/allow-reenroll`.
+
 #### Important DaemonSet Configuration
 
 ##### PULSE_AGENT_ID (Required for DaemonSets)

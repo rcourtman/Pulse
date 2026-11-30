@@ -1400,21 +1400,18 @@ func TestUnifiedStorageMetricsFallbackToResourceIDWhenResolverTargetMissing(t *t
 
 // TestPollersHonorDisabledInstanceFlag asserts that the PVE, PBS, and PMG
 // pollers skip instances whose `Disabled` flag is set, both at client
-// initialization/reconnect time and on every per-instance iteration of the
+// initialization time and on every per-instance iteration of the
 // poll loop. The unified connections ledger surfaces `Disabled` as a
 // `paused` state, so the monitoring runtime must not drive API calls or
 // mark a disabled instance reachable; that behavior is what keeps the
-// ledger's pause semantics honest across restarts.
+// ledger's pause semantics honest across restarts. Reconnect roster behavior
+// is exercised by TestStartupReconnectSkipsPausedProviders.
 func TestPollersHonorDisabledInstanceFlag(t *testing.T) {
 	expectations := map[string][]string{
 		"monitor_client_init.go": {
 			"if pve.Disabled {",
 			"if pbsInst.Disabled {",
 			"if pmgInst.Disabled {",
-		},
-		"monitor_client_reconnect.go": {
-			"if pve.Disabled {",
-			"if pbsInst.Disabled {",
 		},
 		"monitor_pve.go": {
 			"if instanceCfg.Disabled {",
@@ -2081,6 +2078,7 @@ func TestGuestAgentBackupMonitoringContract(t *testing.T) {
 }
 
 func TestGuestAgentOptionalReadOrderingContract(t *testing.T) {
+	t.Parallel()
 	t.Run("current-status", func(t *testing.T) {
 		t.Parallel()
 		testGuestAgentOptionalReadOrdering(t, false)
@@ -2092,10 +2090,12 @@ func TestGuestAgentOptionalReadOrderingContract(t *testing.T) {
 }
 
 func TestGuestWindowsMeminfoPollingContract(t *testing.T) {
+	t.Parallel()
 	testGuestWindowsMeminfoPolling(t)
 }
 
 func TestGuestWindowsRestartPollingContract(t *testing.T) {
+	t.Parallel()
 	t.Run("cold-and-expired", func(t *testing.T) {
 		t.Parallel()
 		testGuestWindowsBootstrapPolling(t)

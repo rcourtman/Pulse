@@ -557,7 +557,7 @@ export function GuestRow(props: GuestRowProps) {
               <Show
                 when={appContainerRuntimeBadge()}
                 fallback={
-                  <span class="text-xs text-slate-400" aria-hidden="true">
+                  <span class="text-xs text-muted" aria-hidden="true">
                     —
                   </span>
                 }
@@ -630,7 +630,7 @@ export function GuestRow(props: GuestRowProps) {
           <td class="px-1.5 sm:px-2 py-0.5 align-middle" data-workload-col="cpu">
             <Show
               when={telemetryAvailable('cpu')}
-              fallback={<div class="text-center text-xs text-slate-400">—</div>}
+              fallback={<div class="text-center text-xs text-muted">—</div>}
             >
               <Show
                 when={isSparklineMode()}
@@ -683,10 +683,7 @@ export function GuestRow(props: GuestRowProps) {
                             when={!memoryDisplayUnavailable()}
                             fallback={
                               <div class="flex justify-center">
-                                <span
-                                  class="text-xs text-slate-400"
-                                  title={memoryUnavailableTooltip()}
-                                >
+                                <span class="text-xs text-muted" title={memoryUnavailableTooltip()}>
                                   -
                                 </span>
                               </div>
@@ -798,7 +795,7 @@ export function GuestRow(props: GuestRowProps) {
                     when={hasDiskUsage()}
                     fallback={
                       <div class="flex justify-center">
-                        <span class="text-xs text-slate-400" title={getDiskStatusTooltip()}>
+                        <span class="text-xs text-muted" title={getDiskStatusTooltip()}>
                           -
                         </span>
                       </div>
@@ -868,7 +865,7 @@ export function GuestRow(props: GuestRowProps) {
               <Show
                 when={ipAddresses().length > 0 || hasNetworkInterfaces()}
                 fallback={
-                  <span class="text-xs text-slate-400" aria-hidden="true">
+                  <span class="text-xs text-muted" aria-hidden="true">
                     —
                   </span>
                 }
@@ -889,13 +886,13 @@ export function GuestRow(props: GuestRowProps) {
               <Show
                 when={isRunning() && telemetryAvailable('uptime')}
                 fallback={
-                  <span class="text-xs text-slate-400" aria-hidden="true">
+                  <span class="text-xs text-muted" aria-hidden="true">
                     —
                   </span>
                 }
               >
                 <span
-                  class={`text-xs whitespace-nowrap ${props.guest.uptime > 0 && props.guest.uptime < 3600 ? 'text-orange-500' : 'text-muted'}`}
+                  class={`text-xs whitespace-nowrap ${props.guest.uptime > 0 && props.guest.uptime < 3600 ? 'text-orange-700 dark:text-orange-400' : 'text-muted'}`}
                 >
                   <Show
                     when={isMobile() || usesCompactTableLayout()}
@@ -916,7 +913,7 @@ export function GuestRow(props: GuestRowProps) {
               <Show
                 when={props.guest.node}
                 fallback={
-                  <span class="text-xs text-slate-400" aria-hidden="true">
+                  <span class="text-xs text-muted" aria-hidden="true">
                     —
                   </span>
                 }
@@ -1011,7 +1008,7 @@ export function GuestRow(props: GuestRowProps) {
               <Show
                 when={supportsBackup()}
                 fallback={
-                  <span class="text-xs text-slate-400" aria-hidden="true">
+                  <span class="text-xs text-muted" aria-hidden="true">
                     —
                   </span>
                 }
@@ -1025,7 +1022,7 @@ export function GuestRow(props: GuestRowProps) {
                   />
                 </Show>
                 <Show when={props.guest.template}>
-                  <span class="text-xs text-slate-400" aria-hidden="true">
+                  <span class="text-xs text-muted" aria-hidden="true">
                     —
                   </span>
                 </Show>
@@ -1085,7 +1082,7 @@ export function GuestRow(props: GuestRowProps) {
                 when={isRunning() && telemetryAvailable('networkIO')}
                 fallback={
                   <div class="text-center">
-                    <span class="text-xs text-slate-400" aria-hidden="true">
+                    <span class="text-xs text-muted" aria-hidden="true">
                       —
                     </span>
                   </div>
@@ -1095,7 +1092,9 @@ export function GuestRow(props: GuestRowProps) {
                   when={historyLensVisible()}
                   fallback={
                     <div class="grid w-full min-w-0 grid-cols-[0.75rem_minmax(0,1fr)_0.75rem_minmax(0,1fr)] items-center gap-x-1 overflow-hidden text-[11px] tabular-nums">
-                      <span class="inline-flex w-3 justify-center text-emerald-500">↓</span>
+                      <span class="inline-flex w-3 justify-center text-emerald-700 dark:text-emerald-400">
+                        ↓
+                      </span>
                       <span
                         class={`block min-w-0 overflow-hidden text-ellipsis whitespace-nowrap ${networkEmphasis().className}`}
                         title={
@@ -1106,7 +1105,9 @@ export function GuestRow(props: GuestRowProps) {
                       >
                         {formatSpeed(networkIn())}
                       </span>
-                      <span class="inline-flex w-3 justify-center text-orange-400">↑</span>
+                      <span class="inline-flex w-3 justify-center text-orange-700 dark:text-orange-400">
+                        ↑
+                      </span>
                       <span
                         class={`block min-w-0 overflow-hidden text-ellipsis whitespace-nowrap ${networkEmphasis().className}`}
                         title={
@@ -1138,7 +1139,7 @@ export function GuestRow(props: GuestRowProps) {
                 when={isRunning() && telemetryAvailable('diskIO')}
                 fallback={
                   <div class="text-center">
-                    <span class="text-xs text-slate-400" aria-hidden="true">
+                    <span class="text-xs text-muted" aria-hidden="true">
                       —
                     </span>
                   </div>
@@ -1148,7 +1149,9 @@ export function GuestRow(props: GuestRowProps) {
                   when={historyLensVisible()}
                   fallback={
                     <div class="grid w-full min-w-0 grid-cols-[0.75rem_minmax(0,1fr)_0.75rem_minmax(0,1fr)] items-center gap-x-1 overflow-hidden text-[11px] tabular-nums">
-                      <span class="inline-flex w-3 justify-center font-mono text-blue-500">R</span>
+                      <span class="inline-flex w-3 justify-center font-mono text-blue-700 dark:text-blue-400">
+                        R
+                      </span>
                       <span
                         class={`block min-w-0 overflow-hidden text-ellipsis whitespace-nowrap ${diskIOEmphasis().className}`}
                         title={
@@ -1159,7 +1162,9 @@ export function GuestRow(props: GuestRowProps) {
                       >
                         {formatSpeed(diskRead())}
                       </span>
-                      <span class="inline-flex w-3 justify-center font-mono text-amber-500">W</span>
+                      <span class="inline-flex w-3 justify-center font-mono text-amber-700 dark:text-amber-400">
+                        W
+                      </span>
                       <span
                         class={`block min-w-0 overflow-hidden text-ellipsis whitespace-nowrap ${diskIOEmphasis().className}`}
                         title={

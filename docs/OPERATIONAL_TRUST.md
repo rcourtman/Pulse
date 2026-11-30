@@ -120,7 +120,7 @@ checks still run when an approved plan executes.
 
 ## API and authorization
 
-Read routes require `monitoring:read`:
+Read routes require `monitoring:read` (or legacy `ai:execute`):
 
 - `GET /api/ai/patrol/attention`
 - `GET /api/ai/patrol/attention/summary`
@@ -128,14 +128,14 @@ Read routes require `monitoring:read`:
 - `GET /api/ai/patrol/attention/{id}`
 - `GET /api/ai/patrol/attention/{id}/evidence/{evidenceId}`
 
-Lifecycle mutations require `monitoring:write`:
+Lifecycle mutations require `monitoring:write` (or legacy `ai:execute`):
 
 - `POST /api/ai/patrol/attention/{id}/acknowledge`
 - `POST /api/ai/patrol/attention/{id}/unacknowledge`
 - `POST /api/ai/patrol/attention/{id}/suppress`
 - `POST /api/ai/patrol/attention/{id}/unsuppress`
 
-Suppression body:
+Suppression body (maximum 4 KiB):
 
 ```json
 {
@@ -144,14 +144,24 @@ Suppression body:
 }
 ```
 
-Planning an offered restart requires the action scopes enforced by the
-canonical action API and an active `ai_autofix` entitlement:
+Offering and planning a Docker container restart through Patrol attention requires all three action capabilities (`plan`, `approve`, and `execute`) and an active `ai_autofix` entitlement, and is refused in mock mode with HTTP `403` (`attention_action_mock_mode`):
 
 ```text
 POST /api/ai/patrol/attention/{id}/actions/restart/plan
 ```
 
-Action decision, execution, detail, and audit use `/api/actions`.
+Action decision, execution, detail, and audit use `/api/actions`, with separate scope and role checks per stage:
+
+| Endpoint | Token scopes | Session / RBAC capability |
+| :--- | :--- | :--- |
+| `POST /api/actions/plan`, `POST /api/actions/{id}/refresh` | `actions:plan` or `ai:execute` | `plan` on `actions` (or `write` on `ai`) |
+| `GET /api/actions`, `GET /api/actions/pending`, `GET /api/actions/{id}`, `POST /api/actions/{id}/decision` | `actions:approve` or `ai:execute` | `approve` on `actions` (or `admin` on `ai`) |
+| `POST /api/actions/{id}/execute` | `actions:execute` or `ai:execute` | `execute` on `actions` (or `admin` on `ai`) |
+| `POST /api/actions/{id}/force-fail` | `settings:write` (instance-wide, non-org-bound) | Instance administrator plus `execute` on `actions` |
+
+Under the default authorizer (without custom RBAC grants), browser and proxy sessions require administrator privileges for every action capability. Action decisions, execution, and live agent pre-dispatch checks require a human-bound API token (tokens minted by callers without action review or execution authority have action capabilities withheld and return HTTP `403` `action_capability_denied`). Long-running action admission revalidates live session or token revocation and scope changes before execution.
+
+`POST /api/actions/{id}/force-fail` is a local administrator escape hatch for an action wedged in `executing` when its agent never returned durable completion evidence. It only terminalizes the audit record (never sending, resending, or cancelling anything on the agent transport), refuses already-final actions, and is excluded from external agent capabilities and Relay mobile routes.
 
 All IDs are opaque. Clients must path-escape operational-record and evidence
 IDs because canonical IDs can contain `/`, `:`, and provider-specific
@@ -159,18 +169,31 @@ segments.
 
 ## Metrics
 
-The `/metrics` listener exposes Operational Trust counters and histograms under
-`pulse_operational_trust_*`. Labels use closed, low-cardinality vocabularies;
-resource IDs, evidence IDs, provider-instance names, actors, and destination
-IDs never appear as labels.
+The `/metrics` listener exposes ten Operational Trust counters and histograms
+under `pulse_operational_trust_*` (`internal/operationaltrust/metrics.go`).
+Labels use closed, low-cardinality vocabularies. Resource IDs, evidence IDs,
+provider-instance names, actors, and destination IDs never appear as labels:
+
+| Metric | Type | Labels / bounded values |
+| :--- | :--- | :--- |
+| `pulse_operational_trust_observation_to_open_seconds` | Histogram | None (elapsed seconds from first observation to open record) |
+| `pulse_operational_trust_open_to_notification_enqueue_seconds` | Histogram | None (elapsed seconds from open transition to notification enqueue) |
+| `pulse_operational_trust_evidence_observations_total` | Counter | `source` (bounded provider or `other`), `state` (`current`, `stale`, `unknown`, `partial`, `unavailable`, `partial_permission`, `denied`) |
+| `pulse_operational_trust_identity_correlations_total` | Counter | `outcome` (`attached`, `standalone`, `ambiguous`, `unresolved`, `other`) |
+| `pulse_operational_trust_protection_posture_evaluations_total` | Counter | `state` (`protected`, `attention`, `unprotected`, `unknown`, `other`) |
+| `pulse_operational_trust_protection_posture_evaluation_failures_total` | Counter | `reason` (`invalid_policy`, `invalid_posture`, `store`, `provider`, `other`) |
+| `pulse_operational_trust_notification_delivery_total` | Counter | `outcome` (`queued`, `retry`, `sent`, `failed`, `dead_letter`, `cancelled`, `other`) |
+| `pulse_operational_trust_active_count_mismatch_total` | Counter | None (canonical active count vs attention projection mismatches) |
+| `pulse_operational_trust_action_offers_total` | Counter | `eligibility` (`eligible`, `ineligible`, `unknown`, `other`) |
+| `pulse_operational_trust_action_verification_total` | Counter | `outcome` (`pending`, `confirmed`, `contradicted`, `inconclusive`, `timed_out`, `not_attempted`, `other`) |
 
 Useful alerts include:
 
-- sustained growth in `active_count_mismatch_total`;
-- notification `failed` or `dead_letter` outcomes;
-- growing stale, unavailable, denied, or partial evidence observations;
-- identity `ambiguous` or `unresolved` outcomes;
-- action verification `contradicted`, `inconclusive`, or `timed_out` outcomes.
+- sustained growth in `pulse_operational_trust_active_count_mismatch_total`
+- `pulse_operational_trust_notification_delivery_total` with `outcome` `failed` or `dead_letter`
+- growing `stale`, `unavailable`, `denied`, `partial_permission`, or `partial` counts in `pulse_operational_trust_evidence_observations_total`
+- `ambiguous` or `unresolved` outcomes in `pulse_operational_trust_identity_correlations_total`
+- `contradicted`, `inconclusive`, or `timed_out` outcomes in `pulse_operational_trust_action_verification_total`
 
 ## Upgrade and compatibility
 

@@ -571,4 +571,23 @@ describe('AlertDeliveryLogCard', () => {
       vi.useRealTimers();
     }
   });
+
+  it('uses semantic neutral tokens and accessible touch/focus styling on the refresh control', () => {
+    const { container } = render(() => (
+      <AlertDeliveryLogCard
+        log={log}
+        unavailable={false}
+        refreshing={false}
+        onRefresh={vi.fn()}
+        webhooks={webhooks}
+      />
+    ));
+
+    const refresh = screen.getByRole('button', { name: 'Refresh delivery status' });
+    expect(refresh.className).toContain('min-h-11');
+    expect(refresh.className).toContain('focus-visible:ring-2');
+    expect(refresh.className).toContain('border-border');
+    expect(refresh.className).toContain('text-base-content');
+    expect(container.innerHTML).not.toMatch(/(?:text|bg|border|divide)-gray-/);
+  });
 });

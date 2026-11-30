@@ -163,13 +163,27 @@ class AuthenticationDiagnosticDocsTest(unittest.TestCase):
 
     def test_ai_autonomy_verification_timeout_and_autopilot_gate_match_runtime(self):
         source = DOCUMENTS["AI_AUTONOMY"].read_text()
+        shipped = (ROOT / "frontend-modern/public/docs/AI_AUTONOMY.md").read_text(encoding="utf-8")
+        self.assertEqual(source, shipped)
         guide = " ".join(source.split())
         self.assertIn("human-session acknowledgement", guide)
+        self.assertIn("POST /api/ai/patrol/autonomy/acknowledgements", source)
+        self.assertIn("DELETE /api/ai/patrol/autonomy/acknowledgements/{id}", source)
         self.assertIn("1500 for subscription CLIs", guide)
         self.assertIn("codex-subscription", source)
         self.assertIn("claude-subscription", source)
-        self.assertIn("const DefaultPatrolSubscriptionInvestigationTimeoutSec = 1500",
-                      (ROOT / "internal/config/ai.go").read_text())
+        self.assertIn("up to 3 investigations run in parallel on metered API providers", guide)
+        self.assertIn("run 1 investigation at a time", guide)
+        self.assertIn("GetPatrolInvestigationConcurrency()", source)
+        self.assertIn("maxDeferredInvestigations", source)
+        ai_cfg = (ROOT / "internal/config/ai.go").read_text(encoding="utf-8")
+        self.assertIn("const DefaultPatrolSubscriptionInvestigationTimeoutSec = 1500", ai_cfg)
+        self.assertIn("func (c *AIConfig) GetPatrolInvestigationConcurrency() int", ai_cfg)
+        queue_go = (ROOT / "internal/ai/patrol_investigation_queue.go").read_text(encoding="utf-8")
+        self.assertIn("const maxDeferredInvestigations = 64", queue_go)
+        routes_go = (ROOT / "internal/api/router_routes_ai_relay.go").read_text(encoding="utf-8")
+        self.assertIn('"/api/ai/patrol/autonomy/acknowledgements"', routes_go)
+        self.assertIn('"/api/ai/patrol/autonomy/acknowledgements/"', routes_go)
         self.assertNotIn("cannot return to idle state without verification", guide)
         self.assertIn("ActionResultV2", source)
         self.assertIn("ASSISTANT_SAFETY.md#evidence-and-outcomes", source)
@@ -237,6 +251,12 @@ class AuthenticationDiagnosticDocsTest(unittest.TestCase):
             "`5`-minute grace window (`investigationRunGrace`)",
             "`stuckInvestigationResult` and `abandonedInvestigationSession`",
             '"Patrol stopped waiting for this investigation after it ran past its time limit."',
+            "`GetPatrolInvestigationConcurrency()`",
+            "`MaxConcurrentInvestigations`",
+            "`1` at a time on local `codex-subscription` and `claude-subscription` CLIs",
+            "`FindingsStore.DeferInvestigation`",
+            "`64` additional findings in memory (`maxDeferredInvestigations`)",
+            "`TakeNextDeferredInvestigation`",
         ):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, guide)

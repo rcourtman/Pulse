@@ -66,7 +66,9 @@ describe('AlertDeadManDestinationSection', () => {
     expect(screen.getByText('5 min (unexpected stop)')).toBeInTheDocument();
     expect(screen.getByText('0')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
+    const removeButton = screen.getByRole('button', { name: 'Remove' });
+    expect(removeButton).toHaveClass('min-h-11', 'sm:min-h-0');
+    fireEvent.click(removeButton);
     expect(pingUrl()).toBe('');
     expect(setHasUnsavedChanges).toHaveBeenCalledWith(true);
   });

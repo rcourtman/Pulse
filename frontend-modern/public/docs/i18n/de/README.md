@@ -30,11 +30,15 @@ Community-Builds. Aktiviere deinen Lizenzschlüssel unter
 **Settings → System → Plans & Billing** (**Plan** → **License recovery**), um Pro-Funktionen freizuschalten.
 
 Diese Community-Builds enthalten nicht die privaten Pulse-Pro-Runtime-Hooks
-für Audit Log, Audit Webhooks, RBAC und governed remediation. Für diese
-Runtime verwende <https://pulserelay.pro/download.html> mit einem
-**v6 activation key**. Ein v6 activation key beginnt mit `ppk_live_`. Ein v5-
-oder Legacy-Lizenzschlüssel ist kein `ppk_live_` activation key und
-funktioniert auf dieser Download-Seite nicht.
+für Audit Log, Audit Webhooks, RBAC und governed remediation. Nach der
+Aktivierung zeigen geeignete systemd- und Proxmox-LXC-Installationen unter
+**Settings → System → Plans & Billing** die Karte **Switch this install to Pulse
+Pro** (**Switch to Pulse Pro**) für den signierten In-Place-Wechsel, und
+Docker-Installationen erhalten unter **Switch this container to Pulse Pro**
+Digest-gepinnte Compose-Befehle. Für den manuellen Download verwende
+<https://pulserelay.pro/download.html> mit einem **v6 activation key**. Ein v6
+activation key beginnt mit `ppk_live_`. Ein v5- oder Legacy-Lizenzschlüssel ist
+kein `ppk_live_` activation key und funktioniert auf dieser Download-Seite nicht.
 
 ## Schnellstart: Proxmox LXC
 

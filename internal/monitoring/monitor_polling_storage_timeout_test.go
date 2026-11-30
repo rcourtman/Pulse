@@ -1,7 +1,6 @@
 package monitoring
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"strings"
@@ -11,7 +10,6 @@ import (
 	"github.com/rcourtman/pulse-go-rewrite/internal/models"
 	"github.com/rcourtman/pulse-go-rewrite/pkg/proxmox"
 	"github.com/rs/zerolog"
-	"github.com/rs/zerolog/log"
 )
 
 type storageErrorStubClient struct {
@@ -43,10 +41,9 @@ func TestIsStorageQueryTimeoutError(t *testing.T) {
 }
 
 func TestPollStorageWithNodes_TimeoutDoesNotBlameDatastoreAuditPermissions(t *testing.T) {
-	var logBuf bytes.Buffer
-	origLogger := log.Logger
-	log.Logger = zerolog.New(&logBuf)
-	defer func() { log.Logger = origLogger }()
+	var logBuf syncTestLogBuffer
+	restoreLogs := setPackageTestLogOutput(t, &logBuf, zerolog.InfoLevel)
+	defer restoreLogs()
 
 	m := &Monitor{
 		config: &config.Config{
@@ -71,10 +68,9 @@ func TestPollStorageWithNodes_TimeoutDoesNotBlameDatastoreAuditPermissions(t *te
 }
 
 func TestPollStorageWithNodes_PermissionFailureStillLogsDatastoreAuditHint(t *testing.T) {
-	var logBuf bytes.Buffer
-	origLogger := log.Logger
-	log.Logger = zerolog.New(&logBuf)
-	defer func() { log.Logger = origLogger }()
+	var logBuf syncTestLogBuffer
+	restoreLogs := setPackageTestLogOutput(t, &logBuf, zerolog.InfoLevel)
+	defer restoreLogs()
 
 	m := &Monitor{
 		config: &config.Config{

@@ -1977,4 +1977,371 @@ describe('useAppRuntimeState', () => {
       window.localStorage.removeItem('pulse_remembered_login_username');
     }
   });
+
+  it('surfaces a stalled-updates warning when /api/health reports websocketStateStalled while connected and recovers when cleared', async () => {
+    vi.useFakeTimers();
+    try {
+      let stalled = false;
+      websocketState = makeWebSocketState({ lastUpdate: 1_700_000_000_000 });
+      websocketConnected = true;
+      websocketInitialDataReceived = true;
+      websocketResourceSnapshotReceived = true;
+      apiFetchMock.mockImplementation(async (url: string) => {
+        if (url === '/api/state/summary') {
+          return new Response(
+            JSON.stringify({ activeAlerts: 0, nodes: 0, vms: 0, containers: 0, dockerHosts: [] }),
+            { status: 200 },
+          );
+        }
+        if (url === '/api/security/status') {
+          return new Response(JSON.stringify({ hasAuthentication: true }), { status: 200 });
+        }
+        if (url === '/api/health') {
+          return new Response(
+            JSON.stringify({
+              status: 'healthy',
+              dependencies: { monitor: true, scheduler: true, websocket: true },
+              ...(stalled ? { websocketStateStalled: true } : {}),
+            }),
+            { status: 200 },
+          );
+        }
+        throw new Error(`Unhandled apiFetch URL: ${url}`);
+      });
+
+      const { hookState, dispose } = mountHook();
+      await flushAsync();
+      await flushAsync();
+
+      expect(hookState.connectionStatus()).toMatchObject({
+        kind: 'connected',
+        label: 'Connected',
+        tone: 'healthy',
+      });
+
+      stalled = true;
+      await vi.advanceTimersByTimeAsync(30_000);
+      await flushAsync();
+
+      expect(hookState.connectionStatus()).toEqual({
+        kind: 'state-stalled',
+        label: 'Updates stalled',
+        detail: 'Backend is reachable, but live dashboard state updates are stalled.',
+        tone: 'warning',
+      });
+
+      stalled = false;
+      await vi.advanceTimersByTimeAsync(30_000);
+      await flushAsync();
+
+      expect(hookState.connectionStatus()).toMatchObject({
+        kind: 'connected',
+        label: 'Connected',
+        tone: 'healthy',
+      });
+
+      dispose();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it.each([
+    { connected: true, snapshotReceived: false, reconnecting: false, label: 'waiting for data' },
+    { connected: false, snapshotReceived: false, reconnecting: true, label: 'reconnecting' },
+    {
+      connected: false,
+      snapshotReceived: false,
+      reconnecting: false,
+      label: 'disconnected socket',
+    },
+  ])(
+    'prefers the stalled-updates warning over $label when /api/health reports websocketStateStalled',
+    async ({ connected, snapshotReceived, reconnecting }) => {
+      websocketState = makeWebSocketState();
+      websocketConnected = connected;
+      websocketReconnecting = reconnecting;
+      websocketInitialDataReceived = snapshotReceived;
+      websocketResourceSnapshotReceived = snapshotReceived;
+      apiFetchMock.mockImplementation(async (url: string) => {
+        if (url === '/api/state/summary') {
+          return new Response(
+            JSON.stringify({ activeAlerts: 0, nodes: 0, vms: 0, containers: 0, dockerHosts: [] }),
+            { status: 200 },
+          );
+        }
+        if (url === '/api/security/status') {
+          return new Response(JSON.stringify({ hasAuthentication: true }), { status: 200 });
+        }
+        if (url === '/api/health') {
+          return new Response(JSON.stringify({ status: 'healthy', websocketStateStalled: true }), {
+            status: 200,
+          });
+        }
+        throw new Error(`Unhandled apiFetch URL: ${url}`);
+      });
+
+      const { hookState, dispose } = mountHook();
+      await waitFor(() => {
+        expect(hookState.connectionStatus()).toMatchObject({
+          kind: 'state-stalled',
+          label: 'Updates stalled',
+          tone: 'warning',
+        });
+      });
+      dispose();
+    },
+  );
+
+  it('keeps offline states ahead of stalled when /api/health returns 503', async () => {
+    websocketState = makeWebSocketState();
+    websocketConnected = false;
+    websocketReconnecting = true;
+    apiFetchMock.mockImplementation(async (url: string) => {
+      if (url === '/api/state/summary') {
+        return new Response(
+          JSON.stringify({ activeAlerts: 0, nodes: 0, vms: 0, containers: 0, dockerHosts: [] }),
+          { status: 200 },
+        );
+      }
+      if (url === '/api/security/status') {
+        return new Response(JSON.stringify({ hasAuthentication: true }), { status: 200 });
+      }
+      if (url === '/api/health') {
+        return new Response(JSON.stringify({ status: 'unhealthy', websocketStateStalled: true }), {
+          status: 503,
+        });
+      }
+      throw new Error(`Unhandled apiFetch URL: ${url}`);
+    });
+
+    const { hookState, dispose } = mountHook();
+    await waitFor(() => {
+      expect(hookState.backendHealthy()).toBe(false);
+      expect(hookState.connectionStatus()).toMatchObject({
+        kind: 'reconnecting',
+        tone: 'offline',
+      });
+    });
+    dispose();
+  });
+
+  describe.each([false, true])('health payload after stalled=%s', (previouslyStalled) => {
+    it.each([
+      { label: 'HTML gateway body', body: '<html>Temporary gateway page</html>' },
+      { label: 'empty body', body: '' },
+      { label: 'null', body: 'null' },
+      { label: 'primitive', body: 'true' },
+      { label: 'array', body: '[]' },
+      { label: 'missing flag', body: '{}' },
+      { label: 'generic healthy response', body: '{"status":"healthy"}' },
+      { label: 'no hub', body: '{"status":"healthy","dependencies":{"websocket":false}}' },
+      { label: 'explicit false', body: '{"websocketStateStalled":false}', recovery: true },
+      { label: 'string true', body: '{"websocketStateStalled":"true"}' },
+      { label: 'numeric true', body: '{"websocketStateStalled":1}' },
+      { label: 'object flag', body: '{"websocketStateStalled":{}}' },
+      { label: 'failed HTTP read', body: '{"websocketStateStalled":false}', status: 503 },
+      { label: 'transport failure', body: '', transportFailure: true },
+    ])(
+      'does not infer a stall or recovery from $label',
+      async ({ body, recovery, status = 200, transportFailure }) => {
+        vi.useFakeTimers();
+        const original = apiFetchMock.getMockImplementation()!;
+        let healthReads = 0;
+        websocketConnected = true;
+        websocketInitialDataReceived = true;
+        websocketResourceSnapshotReceived = true;
+        apiFetchMock.mockImplementation((url, options) => {
+          if (url !== '/api/health') return original(url, options);
+          healthReads += 1;
+          if (healthReads === 2 && transportFailure) {
+            return Promise.reject(new TypeError('Network unavailable'));
+          }
+          return Promise.resolve(
+            new Response(
+              healthReads === 1
+                ? JSON.stringify({ websocketStateStalled: previouslyStalled })
+                : body,
+              { status: healthReads === 1 ? 200 : status },
+            ),
+          );
+        });
+        const { hookState, dispose } = mountHook();
+        try {
+          await flushAsync();
+          await flushAsync();
+          // Establish the previous state before changing the response. Otherwise
+          // a default false could make this pass without reading either body.
+          expect(healthReads).toBe(1);
+          expect(hookState.connectionStatus().kind).toBe(
+            previouslyStalled ? 'state-stalled' : 'connected',
+          );
+          await vi.advanceTimersByTimeAsync(30_000);
+          expect(healthReads).toBe(2);
+          expect(hookState.backendHealthy()).toBe(status === 200 && !transportFailure);
+          expect(hookState.connectionStatus().kind).toBe(
+            previouslyStalled && !recovery ? 'state-stalled' : 'connected',
+          );
+          // A readable, explicit stall still wins on the following poll. The
+          // malformed-body fallback must not disable later warnings altogether.
+          apiFetchMock.mockImplementation((url, options) =>
+            url === '/api/health'
+              ? Promise.resolve(new Response('{"websocketStateStalled":true}', { status: 200 }))
+              : original(url, options),
+          );
+          await vi.advanceTimersByTimeAsync(30_000);
+          expect(hookState.connectionStatus()).toMatchObject({
+            kind: 'state-stalled',
+            tone: 'warning',
+          });
+        } finally {
+          dispose();
+          vi.useRealTimers();
+        }
+      },
+    );
+  });
+
+  it('ignores a late stalled /api/health response that resolves after sign-out', async () => {
+    let resolveHealth!: (response: Response) => void;
+    websocketState = makeWebSocketState({ lastUpdate: 1_700_000_000_000 });
+    websocketConnected = true;
+    websocketInitialDataReceived = true;
+    websocketResourceSnapshotReceived = true;
+    apiFetchMock.mockImplementation(async (url: string) => {
+      if (url === '/api/state/summary') {
+        return new Response(
+          JSON.stringify({ activeAlerts: 0, nodes: 0, vms: 0, containers: 0, dockerHosts: [] }),
+          { status: 200 },
+        );
+      }
+      if (url === '/api/security/status') {
+        return new Response(JSON.stringify({ hasAuthentication: true }), { status: 200 });
+      }
+      if (url === '/api/logout') {
+        return new Response(JSON.stringify({ success: true }), { status: 200 });
+      }
+      if (url === '/api/health') {
+        return new Promise<Response>((resolve) => {
+          resolveHealth = resolve;
+        });
+      }
+      throw new Error(`Unhandled apiFetch URL: ${url}`);
+    });
+
+    const { hookState, dispose } = mountHook();
+    await waitFor(() => expect(resolveHealth).toBeTypeOf('function'));
+
+    await hookState.handleLogout();
+    resolveHealth(
+      new Response(JSON.stringify({ status: 'healthy', websocketStateStalled: true }), {
+        status: 200,
+      }),
+    );
+    await flushAsync();
+
+    expect(hookState.needsAuth()).toBe(true);
+    expect(hookState.backendHealthy()).toBe(false);
+    expect(hookState.connectionStatus()).toMatchObject({
+      kind: 'disconnected',
+      tone: 'offline',
+    });
+
+    dispose();
+  });
+
+  it('cancels an unfinished health request before the next poll and on disposal', async () => {
+    vi.useFakeTimers();
+    try {
+      const signals: AbortSignal[] = [];
+      const original = apiFetchMock.getMockImplementation()!;
+      websocketConnected = true;
+      websocketResourceSnapshotReceived = true;
+      apiFetchMock.mockImplementation((url, options) => {
+        if (url !== '/api/health') return original(url, options);
+        signals.push((options as RequestInit).signal!);
+        return new Promise<Response>(() => {});
+      });
+      const { dispose } = mountHook();
+      await flushAsync();
+      await flushAsync();
+      expect(signals).toHaveLength(1);
+      expect(signals[0]?.aborted).toBe(false);
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(signals).toHaveLength(2);
+      expect(signals[0]?.aborted).toBe(true);
+      expect(signals[1]?.aborted).toBe(false);
+      dispose();
+      expect(signals[1]?.aborted).toBe(true);
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(signals).toHaveLength(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('cancels a pending health body and ignores its late result without cancelling the replacement', async () => {
+    vi.useFakeTimers();
+    try {
+      const signals: AbortSignal[] = [];
+      let resolveBody!: (body: unknown) => void;
+      let resolveReplacement!: (response: Response) => void;
+      const original = apiFetchMock.getMockImplementation()!;
+      websocketConnected = true;
+      websocketResourceSnapshotReceived = true;
+      apiFetchMock.mockImplementation((url, options) => {
+        if (url !== '/api/health') return original(url, options);
+        signals.push((options as RequestInit).signal!);
+        if (signals.length === 1) {
+          const response = new Response('{}', { status: 200 });
+          vi.spyOn(response, 'json').mockImplementation(
+            () =>
+              new Promise((resolve) => {
+                resolveBody = resolve;
+              }),
+          );
+          return Promise.resolve(response);
+        }
+        return new Promise<Response>((resolve) => {
+          resolveReplacement = resolve;
+        });
+      });
+      const { hookState, dispose } = mountHook();
+      await flushAsync();
+      await flushAsync();
+      expect(resolveBody).toBeTypeOf('function');
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(signals[0]?.aborted).toBe(true);
+      resolveBody({ websocketStateStalled: true });
+      await flushAsync();
+      expect(hookState.connectionStatus().kind).toBe('connected');
+      expect(signals[1]?.aborted).toBe(false);
+      resolveReplacement(new Response(JSON.stringify({ websocketStateStalled: true })));
+      await flushAsync();
+      expect(hookState.connectionStatus().kind).toBe('state-stalled');
+      dispose();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('aborts the health reader when sign-out retires the authenticated runtime', async () => {
+    const signals: AbortSignal[] = [];
+    const original = apiFetchMock.getMockImplementation()!;
+    apiFetchMock.mockImplementation((url, options) => {
+      if (url === '/api/health') {
+        signals.push((options as RequestInit).signal!);
+        return new Promise<Response>(() => {});
+      }
+      if (url === '/api/logout')
+        return Promise.resolve(new Response(JSON.stringify({ success: true })));
+      return original(url, options);
+    });
+    const { hookState, dispose } = mountHook();
+    await waitFor(() => expect(signals).toHaveLength(1));
+    await hookState.handleLogout();
+    await flushAsync();
+    expect(signals[0]?.aborted).toBe(true);
+    dispose();
+  });
 });

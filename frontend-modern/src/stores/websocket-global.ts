@@ -1,5 +1,9 @@
 import { createAlertAcknowledgementRequests } from './alertAcknowledgementRequests';
-import { createWebSocketStore, type ActiveAlertsHydrationStatus } from './websocket';
+import {
+  createEmptyWebSocketState,
+  createWebSocketStore,
+  type ActiveAlertsHydrationStatus,
+} from './websocket';
 import { createSignal, createRoot } from 'solid-js';
 import { createStore } from 'solid-js/store';
 import { getPulseWebSocketUrl } from '@/utils/url';
@@ -32,33 +36,7 @@ const createNoopWebSocketStore = (): ReturnType<typeof createWebSocketStore> => 
   // The no-op app's request owner lives as long as this store; shutdown ends
   // it, as the real store's shutdown does.
   const alertAcknowledgementRequests = createAlertAcknowledgementRequests();
-  const [state] = createStore<State>({
-    connectedInfrastructure: [],
-    metrics: [],
-    performance: {
-      apiCallDuration: {},
-      lastPollDuration: 0,
-      pollingStartTime: '',
-      totalApiCalls: 0,
-      failedApiCalls: 0,
-      cacheHits: 0,
-      cacheMisses: 0,
-    },
-    connectionHealth: {},
-    stats: {
-      startTime: new Date().toISOString(),
-      uptime: 0,
-      pollingCycles: 0,
-      webSocketClients: 0,
-      version: '2.0.0',
-    },
-    activeAlerts: [],
-    recentlyResolved: [],
-    lastUpdate: 0,
-    pveTagColors: {},
-    pveTagStyles: {},
-    resources: [],
-  });
+  const [state] = createStore<State>(createEmptyWebSocketState());
 
   return {
     state,

@@ -77,9 +77,10 @@ export function WebhookConfig(props: WebhookConfigProps) {
 
       <Show when={!state.adding()}>
         <button
+          type="button"
           onClick={state.openAddForm}
           disabled={state.saving()}
-          class="min-h-11 w-full border border-dashed border-border px-2 py-1 text-xs text-muted hover:bg-surface-hover sm:min-h-0"
+          class="min-h-11 w-full border border-dashed border-border px-2 py-1 text-xs text-muted hover:bg-surface-hover focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0"
         >
           + {ALERT_WEBHOOK_ADD_LABEL}
         </button>

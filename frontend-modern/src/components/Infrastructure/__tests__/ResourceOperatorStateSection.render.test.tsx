@@ -167,6 +167,63 @@ describe('operator override validation', () => {
     fireEvent.click(screen.getByRole('checkbox', { name: /^Restart/ }));
     expect(screen.queryByText('Select at least one eligible capability.')).not.toBeInTheDocument();
     expect(save).toBeEnabled();
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Restrict automatic actions to daily hours' }),
+    );
+    const autoStart = screen.getByLabelText('Start') as HTMLInputElement;
+    fireEvent.input(autoStart, { target: { value: '' } });
+    expect(
+      screen.getByText('Both automatic-action start and end times are required.'),
+    ).toBeInTheDocument();
+    expect(save).toBeDisabled();
+
+    fireEvent.input(autoStart, { target: { value: '01:00' } });
+    expect(save).toBeEnabled();
+  });
+
+  it('rejects cleared recurring maintenance times and keeps mode controls accessible and disabled while saving', async () => {
+    apiClientMock.apiFetchJSON.mockResolvedValue({ canonicalId: 'recurring-validation' });
+    render(() => <ResourceOperatorStateSection resourceId="recurring-validation" />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Schedule window' }));
+    const oneTimeBtn = screen.getByRole('button', { name: 'One time' });
+    const recurringBtn = screen.getByRole('button', { name: 'Recurring' });
+    expect(oneTimeBtn).toHaveAttribute('aria-pressed', 'true');
+    expect(recurringBtn).toHaveAttribute('aria-pressed', 'false');
+    expect(oneTimeBtn.className).toContain('min-h-11');
+    expect(oneTimeBtn.className).toContain('focus-visible:ring-2');
+
+    fireEvent.click(recurringBtn);
+    expect(oneTimeBtn).toHaveAttribute('aria-pressed', 'false');
+    expect(recurringBtn).toHaveAttribute('aria-pressed', 'true');
+
+    const saveWindow = screen.getByRole('button', { name: 'Save window' });
+    const startInput = screen.getByLabelText('Start') as HTMLInputElement;
+    fireEvent.input(startInput, { target: { value: '' } });
+    expect(screen.getByText('Both recurring start and end times are required.')).toHaveAttribute(
+      'role',
+      'alert',
+    );
+    expect(saveWindow).toBeDisabled();
+
+    fireEvent.input(startInput, { target: { value: '02:00' } });
+    expect(saveWindow).toBeEnabled();
+
+    let finishSave!: () => void;
+    apiClientMock.apiFetchJSON.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finishSave = () => resolve({});
+        }),
+    );
+    fireEvent.click(saveWindow);
+    expect(oneTimeBtn).toBeDisabled();
+    expect(recurringBtn).toBeDisabled();
+    expect(startInput).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Mon' })).toBeDisabled();
+    expect(screen.getByLabelText('Applies to')).toBeDisabled();
+    finishSave();
   });
 });
 

@@ -453,7 +453,7 @@ export const KubernetesConfigTable: Component<{
               >
                 <button
                   type="button"
-                  class="shrink-0 font-medium text-primary hover:underline"
+                  class="shrink-0 rounded-sm px-1.5 py-0.5 font-medium text-blue-600 hover:underline focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 dark:text-blue-400"
                   onClick={() => setShowAllMetadataOnly((current) => !current)}
                 >
                   {shouldCollapseRoutineMetadataOnly()

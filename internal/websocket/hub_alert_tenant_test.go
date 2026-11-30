@@ -71,6 +71,7 @@ func assertNoClientMessage(t *testing.T, client *Client, timeout time.Duration) 
 }
 
 func TestAlertBroadcastTenantIsolation(t *testing.T) {
+	t.Parallel()
 	hub := NewHub(nil)
 	go hub.Run()
 	t.Cleanup(hub.Stop)
@@ -98,6 +99,7 @@ func TestAlertBroadcastTenantIsolation(t *testing.T) {
 }
 
 func TestAlertResolvedBroadcastTenantIsolation(t *testing.T) {
+	t.Parallel()
 	hub := NewHub(nil)
 	go hub.Run()
 	t.Cleanup(hub.Stop)
@@ -125,6 +127,7 @@ func TestAlertResolvedBroadcastTenantIsolation(t *testing.T) {
 }
 
 func TestAlertBroadcastEmptyOrgTargetsDefaultTenantOnly(t *testing.T) {
+	t.Parallel()
 	hub := NewHub(nil)
 	go hub.Run()
 	t.Cleanup(hub.Stop)
@@ -147,6 +150,7 @@ func TestAlertBroadcastEmptyOrgTargetsDefaultTenantOnly(t *testing.T) {
 }
 
 func TestAlertResolvedEmptyOrgTargetsDefaultTenantOnly(t *testing.T) {
+	t.Parallel()
 	hub := NewHub(nil)
 	go hub.Run()
 	t.Cleanup(hub.Stop)
@@ -176,6 +180,7 @@ func TestAlertResolvedEmptyOrgTargetsDefaultTenantOnly(t *testing.T) {
 }
 
 func TestAlertBroadcastUnknownTenantDoesNotLeak(t *testing.T) {
+	t.Parallel()
 	hub := NewHub(nil)
 	go hub.Run()
 	t.Cleanup(hub.Stop)

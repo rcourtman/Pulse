@@ -7,10 +7,16 @@ import { renderDocMarkdown } from '../docMarkdown';
 const frontendRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..');
 const repoRoot = path.resolve(frontendRoot, '..');
 const readDoc = (name: string) => readFileSync(path.join(repoRoot, 'docs', name), 'utf8');
+const renderedCache = new Map<string, HTMLElement>();
 const render = (source: string, slug: string) => {
-  const article = document.createElement('article');
-  article.innerHTML = renderDocMarkdown(source, slug);
-  return article;
+  const key = `${slug}\0${source}`;
+  let cached = renderedCache.get(key);
+  if (!cached) {
+    cached = document.createElement('article');
+    cached.innerHTML = renderDocMarkdown(source, slug);
+    renderedCache.set(key, cached);
+  }
+  return cached.cloneNode(true) as HTMLElement;
 };
 
 const locales = [

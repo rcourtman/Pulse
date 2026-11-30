@@ -45,7 +45,7 @@ func TestUnixBootstrapEveryCurlCallDisablesDefaultConfigFirst(t *testing.T) {
 	for name, want := range map[string]int{
 		"install-container-agent.sh": 1,
 		"install-mcp.sh":             1,
-		"pulse-auto-update.sh":       2,
+		"pulse-auto-update.sh":       3,
 	} {
 		t.Run(name, func(t *testing.T) {
 			content, err := os.ReadFile(repoFile("scripts", name))

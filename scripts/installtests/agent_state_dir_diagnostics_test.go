@@ -33,6 +33,7 @@ func waitForLifecycleOutput(t *testing.T, proc *runningLifecycleAgent, marker st
 // Observe the real testing.T failure/cleanup path in a separate test process.
 // These intentionally failing children must never turn into passing controls.
 func TestLifecycleAgentFailureEvidence(t *testing.T) {
+	t.Parallel()
 	if mode := os.Getenv("PULSE_LIFECYCLE_DIAGNOSTIC_CONTROL"); mode != "" {
 		script := `printf 'fixture stdout bootstrap-one runtime-one\n'; printf 'fixture stderr bootstrap-two runtime-two\n' >&2; `
 		switch mode {
@@ -103,6 +104,7 @@ func TestLifecycleAgentFailureEvidence(t *testing.T) {
 }
 
 func TestLifecycleAgentStopDrainsOutputOnce(t *testing.T) {
+	t.Parallel()
 	proc := startLifecycleProcess(t, exec.Command("bash", "-c", `
 trap 'printf "shutdown stdout\n"; printf "shutdown stderr\n" >&2; exit 0' TERM
 printf 'fixture ready bootstrap-one\n'
@@ -124,6 +126,7 @@ while :; do sleep 0.05; done
 }
 
 func TestLifecycleAgentConcurrentOutputSnapshots(t *testing.T) {
+	t.Parallel()
 	var logs lifecycleAgentOutput
 	var workers sync.WaitGroup
 	for range 4 {
@@ -141,6 +144,7 @@ func TestLifecycleAgentConcurrentOutputSnapshots(t *testing.T) {
 }
 
 func TestLifecycleAgentDiagnosticOutputRedactsBeforeBounding(t *testing.T) {
+	t.Parallel()
 	input := "bootstrap-one runtime-one bootstrap-two runtime-two\n" + strings.Repeat("x", 300*1024)
 	output := lifecycleDiagnosticOutput(input)
 	if !strings.Contains(output, "output_truncated=true omitted_bytes=") || len(output) > 257*1024 ||
@@ -162,6 +166,7 @@ func TestLifecycleAgentDiagnosticOutputRedactsBeforeBounding(t *testing.T) {
 }
 
 func TestLifecycleRequestObservationTiming(t *testing.T) {
+	t.Parallel()
 	start := time.Unix(1_000, 0)
 	for _, tc := range []struct {
 		name, want         string
@@ -190,6 +195,7 @@ func TestLifecycleRequestObservationTiming(t *testing.T) {
 }
 
 func TestLifecycleRequestFailureEvidence(t *testing.T) {
+	t.Parallel()
 	if mode := os.Getenv("PULSE_LIFECYCLE_REQUEST_CONTROL"); mode != "" {
 		proc := startLifecycleProcess(t, exec.Command("bash", "-c", "printf 'fixture ready\\n'; exec sleep 60"))
 		waitForLifecycleOutput(t, proc, "fixture ready")
@@ -250,6 +256,7 @@ func TestLifecycleRequestFailureEvidence(t *testing.T) {
 }
 
 func TestLifecycleRequestObservationsKeepRejectedAttempts(t *testing.T) {
+	t.Parallel()
 	state := &agentLifecycleControlPlane{online: true}
 	state.setCredentials("bootstrap-one", "runtime-one", "agent-one")
 	request := func(path, token string, body []byte, want int) {
@@ -306,6 +313,7 @@ func TestLifecycleRequestObservationsKeepRejectedAttempts(t *testing.T) {
 }
 
 func TestLifecycleRequestObservationsAreConcurrent(t *testing.T) {
+	t.Parallel()
 	state := &agentLifecycleControlPlane{online: true}
 	state.setCredentials("bootstrap-one", "runtime-one", "agent-one")
 	var requests sync.WaitGroup
@@ -327,6 +335,7 @@ func TestLifecycleRequestObservationsAreConcurrent(t *testing.T) {
 }
 
 func TestLifecycleRequestObservationsKeepIncompleteRequests(t *testing.T) {
+	t.Parallel()
 	state := &agentLifecycleControlPlane{online: true}
 	state.setCredentials("bootstrap-one", "runtime-one", "agent-one")
 	reader, writer := io.Pipe()

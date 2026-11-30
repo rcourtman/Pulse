@@ -52,6 +52,20 @@ capacity monitoring, for example a log2ram `/var/log` mount. This reports
 filesystem capacity and usage metadata. It does not read or transmit file
 contents. Local `--disk-exclude` rules still take precedence.
 
+On a Linux Proxmox VE cluster host with `--enable-proxmox`, the root agent also
+discovers online sibling cluster nodes through `pvesh get /cluster/status` and
+runs `sensors -j` on those peers using Proxmox's inter-node root SSH key
+(`/root/.ssh/id_ed25519` or `/root/.ssh/id_rsa`, with `StrictHostKeyChecking=no`
+and `UserKnownHostsFile=/dev/null`, bounded to 8 seconds per peer and 15 seconds
+total). Set `--disable-cluster-peer-sensors` or
+`PULSE_DISABLE_CLUSTER_PEER_SENSORS=true` locally on the agent to disable peer
+discovery and inter-node SSH while keeping local host, SMART, Ceph, and Proxmox
+reporting active. Centralized agent profiles cannot override that local opt-out,
+and the Pulse server only applies sibling readings from a linked reporter in the
+same Proxmox connection (or a fingerprint-proven view of the same node) inside
+that reporter's lease. See
+[Proxmox cluster peer sensor collection](TEMPERATURE_MONITORING.md#proxmox-cluster-peer-sensor-collection).
+
 Passive host network and accelerator telemetry stays bounded to endpoint and
 device metadata. On Linux, routing and resolver reads inspect `/proc/net/route`,
 `/etc/resolv.conf` (and `/run/systemd/resolve/resolv.conf` when only loopback

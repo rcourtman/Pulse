@@ -660,14 +660,27 @@ class WorkflowTest(unittest.TestCase):
         self.assertLessEqual(peak,4)
         self.assertGreaterEqual(ordinary_peak,3, 'finished slices did not release their slots')
 
-        for supplied in ('', '\n'.join(names), '\n'.join(reversed(orders[0])), '\n'.join(orders[1])):
-            result = subprocess.run(['python3', str(SHARD), '--index','0',
-                                     '--ordinary-command','go test -race -timeout 50m $pkgs',
-                                     '--output',str(output / 'rejected')],
-                                    input=supplied, cwd=ROOT, env=env,
-                                    capture_output=True, text=True, timeout=20)
-            self.assertNotEqual(result.returncode,0)
-            self.assertFalse((output / 'rejected').exists())
+        # Reversing a single-package shard produces the same valid selection when
+        # fixed-slice offsets skew the 12-package fixture onto the lighter shard.
+        # Exercise reversed-order rejection on every multi-package shard instead.
+        reordered = [index for index, ordinary in enumerate(orders) if len(ordinary) >= 2]
+        self.assertTrue(reordered, f"expected a multi-package shard in {orders!r}")
+        rejected_cases = [
+            (0, ''),
+            (0, '\n'.join(names)),
+            (0, '\n'.join(orders[1])),
+            (1, '\n'.join(orders[0])),
+            *((index, '\n'.join(reversed(orders[index]))) for index in reordered),
+        ]
+        for index, supplied in rejected_cases:
+            with self.subTest(index=index, supplied=supplied):
+                result = subprocess.run(['python3', str(SHARD), '--index', str(index),
+                                         '--ordinary-command', 'go test -race -timeout 50m $pkgs',
+                                         '--output', str(output / 'rejected')],
+                                        input=supplied, cwd=ROOT, env=env,
+                                        capture_output=True, text=True, timeout=20)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertFalse((output / 'rejected').exists())
 
     def test_inventory_and_launch_failures_cannot_admit_partial_success(self):
         spec = importlib.util.spec_from_file_location('rest_shard', SHARD)

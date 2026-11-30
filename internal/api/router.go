@@ -7993,7 +7993,7 @@ func (r *Router) handleConfig(w http.ResponseWriter, req *http.Request) {
 	// Return public configuration
 	payload := map[string]interface{}{
 		"csrfProtection":    false, // Not implemented yet
-		"autoUpdateEnabled": config.EffectiveAutoUpdateEnabled(r.config.UpdateChannel, r.config.AutoUpdateEnabled),
+		"autoUpdateEnabled": config.EffectiveAutoUpdateEnabledForChannel(r.config.UpdateChannel, r.config.AutoUpdateEnabled, r.config.AutoUpdatePreviewConsent),
 		"updateChannel":     config.EffectiveUpdateChannel(r.config.UpdateChannel, ""),
 	}
 

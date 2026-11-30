@@ -2,17 +2,12 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { renderDocMarkdown } from '../docMarkdown';
+import { createGuideFixture } from './guideFixture';
 
 const frontendRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..');
 const repoRoot = path.resolve(frontendRoot, '..');
 const readDoc = (name: string) => readFileSync(path.join(repoRoot, 'docs', `${name}.md`), 'utf8');
-
-function articleFor(name: string) {
-  const article = document.createElement('article');
-  article.innerHTML = renderDocMarkdown(readDoc(name), name);
-  return article;
-}
+const articleFor = createGuideFixture(readDoc);
 
 function accessSection() {
   const article = articleFor('MIGRATION');

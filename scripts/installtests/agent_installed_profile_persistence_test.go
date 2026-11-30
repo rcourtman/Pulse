@@ -15,6 +15,7 @@ import (
 )
 
 func TestAgentInstalledProfileAcknowledgedState(t *testing.T) {
+	t.Parallel()
 	for _, pendingReads := range []int{0, 1, 2} {
 		t.Run(string(rune('0'+pendingReads))+"-pending-reads", func(t *testing.T) {
 			root := t.TempDir()
@@ -58,6 +59,7 @@ func TestAgentInstalledProfileAcknowledgedState(t *testing.T) {
 }
 
 func TestAgentInstalledProfileAcknowledgedStateRejectsOtherChanges(t *testing.T) {
+	t.Parallel()
 	const id, token, optional, root = "agent-id", "token", "optional", "state-root"
 	baseline := map[string]nativeProfileProtectedIdentity{
 		id:       {Present: true, Type: "regular", Mode: 0o600, Hash: secureRuntimeHash([]byte(secureRuntimeLabAgentID))},
@@ -125,6 +127,7 @@ func TestAgentInstalledProfileAcknowledgedStateRejectsOtherChanges(t *testing.T)
 }
 
 func TestAgentInstalledProfileAcknowledgedStateDeadline(t *testing.T) {
+	t.Parallel()
 	const id = "agent-id"
 	before := map[string]nativeProfileProtectedIdentity{id: {Present: true, Type: "regular", Mode: 0o600,
 		Hash: secureRuntimeHash([]byte(secureRuntimeLabAgentID))}}

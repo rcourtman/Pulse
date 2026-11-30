@@ -1,4 +1,4 @@
-import { createEffect, createMemo, createSignal } from 'solid-js';
+import { createEffect, createMemo, createSignal, untrack } from 'solid-js';
 
 export interface UseTableWindowingOptions {
   /** Total number of renderable items (rows + group headers) */
@@ -11,6 +11,8 @@ export interface UseTableWindowingOptions {
   enableThreshold?: number;
   /** Index to ensure is visible (for deep-link/highlight reveal) */
   revealIndex?: () => number | null;
+  /** Resolve a row index from a virtual offset when grouped decorations add height. */
+  rowIndexAtOffset?: (offset: number, rowHeight: number) => number;
 }
 
 export interface UseTableWindowingResult {
@@ -85,7 +87,11 @@ export const useTableWindowing = (options: UseTableWindowingOptions): UseTableWi
     const safeRowHeight = rowHeight > 0 ? rowHeight : 40;
     const safeContainerHeight = containerHeight > 0 ? containerHeight : safeRowHeight;
     const rowsInView = Math.max(1, Math.ceil(safeContainerHeight / safeRowHeight));
-    const firstVisibleRow = Math.floor(Math.max(0, scrollTop) / safeRowHeight);
+    const safeScrollTop = Math.max(0, scrollTop);
+    const resolvedFirstVisibleRow = options.rowIndexAtOffset?.(safeScrollTop, safeRowHeight);
+    const firstVisibleRow = Number.isFinite(resolvedFirstVisibleRow)
+      ? Math.max(0, Math.floor(resolvedFirstVisibleRow!))
+      : Math.floor(safeScrollTop / safeRowHeight);
     const visibleEnd = Math.min(options.totalCount(), firstVisibleRow + rowsInView);
     const availableBuffer = Math.max(0, normalizedWindowSize() - rowsInView);
     const targetRunway = Math.floor(availableBuffer / 2);
@@ -130,7 +136,8 @@ export const useTableWindowing = (options: UseTableWindowingOptions): UseTableWi
     if (!isWindowed()) return;
     const target = options.revealIndex?.();
     if (target == null || target < 0) return;
-    revealIndex(target);
+    // A reveal target is an initial positioning request, not a permanent pin.
+    untrack(() => revealIndex(target));
   });
 
   return {

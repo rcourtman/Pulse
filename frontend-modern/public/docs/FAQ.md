@@ -106,8 +106,14 @@ Pro and Cloud unlock **hands-on Patrol modes, issue investigation, governed fixe
 Example output includes trend-based capacity warnings, backup regressions, Kubernetes cluster analysis, and correlated container failures that simple threshold alerts miss.
 See [Pulse Intelligence](AI.md), [Plans and entitlements](PULSE_PRO.md), and <https://pulserelay.pro>.
 
-An accepted licence does not install the private Pro runtime. If a paid plan is
-active but its features remain unavailable, use the [licence recovery distinctions](PULSE_PRO.md#activation-succeeds-but-pro-features-are-unavailable)
+An accepted licence does not install the private Pro runtime. On eligible
+systemd and Proxmox VE LXC installs, open **Settings → System → Plans &
+Billing** (`/settings/pulse-intelligence/billing/plan`, **Plan** tab) to use
+**Switch this install to Pulse Pro**, or **Switch this container to Pulse
+Pro** on Docker (see
+[Switching from Community to the Pulse Pro Runtime](AUTO_UPDATE.md#switching-from-community-to-the-pulse-pro-runtime)).
+If a paid plan is active but its features remain unavailable, use the
+[licence recovery distinctions](PULSE_PRO.md#activation-succeeds-but-pro-features-are-unavailable)
 before applying the key again, clearing it or changing the installation.
 
 ### What happens to Pulse Mobile and Relay?
@@ -316,6 +322,21 @@ If neither time advances while the monitored systems still respond, note when
 the gap began and use the [stalled-dashboard checks](TROUBLESHOOTING.md#health-is-green-but-the-dashboard-is-stalled)
 before changing a connection. A green Health check or a watchdog heartbeat
 does not tell you whether alert rules ran.
+
+On standalone installs, the dashboard header connection badge also checks
+`/api/health` periodically while signed in (every 30 seconds once connected with
+initial state, every 15 seconds while waiting for the first snapshot or while
+disconnected with a reachable backend, and every 5 seconds while reconnecting).
+If `/api/health` reports `websocketStateStalled: true` because a shared
+WebSocket state build has been held for at least 30 seconds while the socket is
+connected or the backend is reachable, the header badge switches to an amber
+**Updates stalled** warning (`Backend is reachable, but live dashboard state
+updates are stalled.`) and clears automatically once live updates resume. If the
+backend itself is unreachable or unhealthy while the socket is down,
+**Reconnecting...** or **Disconnected** still takes precedence. A green
+**Connected** badge only means live updates are connected (`Live updates are
+connected. Source readings may be older.`), and hosted or multi-tenant servers
+omit `websocketStateStalled` from public `/api/health`.
 
 | Missing item | Check existing evidence first |
 | --- | --- |

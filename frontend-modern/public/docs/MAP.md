@@ -22,28 +22,36 @@ Each tile has a status dot: healthy, needs attention, critical, not reporting
 or off. When there is more than one network, a coloured mark beside a tile
 matches the dot on its network's pill.
 
-- **Hover** a tile to spotlight it and its connected peers (softly dimming
-  unrelated tiles), read what it is, its address, published ports (Docker,
-  Docker Swarm, TrueNAS apps and Kubernetes Services), Docker user-defined
-  networks, what it is connected to, and collected metrics (CPU, memory,
-  uptime, pending updates, last backup age, host temperature, physical disk
-  summary and health, ZFS pool state and rebuild or error warnings, live
-  network throughput, check protocol and HTTP status with latency, TLS
-  certificate warnings, NIC link speed with full-duplex utilization and
-  **Link busy** warnings, link-down count and Proxmox firewall status). Tiles
-  it is connected to are ringed and joined by curved connection arcs with
+- **Hover or focus** a tile to spotlight it and its connected peers (softly
+  dimming unrelated tiles) and show its details in the **bottom inspector bar**.
+  The inspector bar swaps into the footer legend's exact footprint so the map
+  never shifts or covers neighbouring tiles, host headers or connection arcs.
+  It places high-priority anomalies (`DEGRADED`, ZFS errors, unhealthy disks,
+  link down or busy, and certificate warnings) ahead of telemetry so warnings
+  stay visible on narrower desktop screens, alongside what the tile is, its
+  address, published ports (Docker, Docker Swarm, TrueNAS apps and Kubernetes
+  Services), Docker user-defined networks, what it is connected to, and
+  collected metrics (CPU, memory, uptime, pending updates, last backup age, host
+  temperature, physical disk summary and health, ZFS pool state and rebuild or
+  error warnings, live network throughput, check protocol and HTTP status with
+  latency, TLS certificate warnings, NIC link speed with full-duplex utilization
+  and **Link busy** warnings, link-down count and Proxmox firewall status).
+  Tiles it is connected to are ringed and joined by curved connection arcs with
   relationship labels and a subtle halo (plus gentle animated flow when
   **Live traffic** is on).
-- **Hover a network pill** to spotlight every tile on that network in the
-  network's colour and read its subnet or VLAN detail, connected count, live
-  aggregate throughput, max link speed and any link-down warnings.
+- **Hover or focus a network pill** to spotlight every tile on that network in
+  the network's colour and read its subnet or VLAN detail, connected count, live
+  aggregate throughput, max link speed and any link-down warnings in the bottom
+  inspector bar.
 - **Click** a tile to open it.
 - **With a keyboard**, press `/` to jump straight to **Search map**, `+` or
   `=` to zoom in, `-` to zoom out and `0` to reset zoom (when no drawer or
   input is focused). Tab reaches the map and the arrow keys move between
-  tiles. Enter opens a tile or a **+N** overflow drawer, Escape closes a
-  tooltip or drawer and returns focus, and Tab again leaves the map.
-- **On a touch screen**, the first tap reads the tile and the second opens it.
+  tiles. Enter opens a tile or a **+N** overflow drawer, Escape clears the
+  active inspector bar readout or closes a touch card or drawer and returns
+  focus, and Tab again leaves the map.
+- **On a touch screen**, the first tap opens a touch card to read the tile and
+  the second opens it.
 
 The map fits the window. A long name is written out, on a wider tile or
 on two lines, wherever that leaves the map nearly as large. Where it would
@@ -118,37 +126,37 @@ Pulse surfaces real network telemetry it already collects across your estate:
 - **Network throughput** appears on active tiles (in **Names** mode, while
   preserving stated connection captions such as `via` a container, a Traefik
   or Caddy hostname, or a Kubernetes Ingress hostname), on active network
-  pills and their hover tooltips, in tile tooltips (`Net ↓ ... ↑ ...`), and on
-  rows and network summaries in the slide-over drawer. Inside group and
-  network drawers, switch the sort toggle from **Attention** to **Traffic** to
-  bring the busiest talkers to the top.
-- **Published ports and Kubernetes Ingress routes** appear in tooltips and
-  drawer rows (`Published ...`) for Docker containers, Docker Swarm services,
-  TrueNAS apps and Kubernetes `NodePort` or `LoadBalancer` Services (matched
-  strictly by pod label selectors in the same cluster and namespace, without
-  exposing external IPs). Kubernetes Ingresses linked to a pod's matching
-  Service surface their hostnames directly under the pod tile and on hover
-  (`Ingress: ...`). Enabling **Hide names** strips Ingress hostnames while
-  keeping numeric ports.
-- **Docker user-defined networks** appear in container tooltips and drawer
-  rows (`Docker net: ...`), omitting default Docker bridges such as `bridge`
-  and `host`. Enabling **Hide names** strips user-defined Docker network names
-  from both the page and saved images.
+  pills and their inspector-bar readouts, in tile inspector readouts and touch
+  cards (`Net ↓ ... ↑ ...`), and on rows and network summaries in the
+  slide-over drawer. Inside group and network drawers, switch the sort toggle
+  from **Attention** to **Traffic** to bring the busiest talkers to the top.
+- **Published ports and Kubernetes Ingress routes** appear in the inspector bar,
+  touch cards and drawer rows (`Published ...`) for Docker containers, Docker
+  Swarm services, TrueNAS apps and Kubernetes `NodePort` or `LoadBalancer`
+  Services (matched strictly by pod label selectors in the same cluster and
+  namespace, without exposing external IPs). Kubernetes Ingresses linked to a
+  pod's matching Service surface their hostnames directly under the pod tile and
+  on hover (`Ingress: ...`). Enabling **Hide names** strips Ingress hostnames
+  while keeping numeric ports.
+- **Docker user-defined networks** appear in the inspector bar, touch cards and
+  drawer rows (`Docker net: ...`), omitting default Docker bridges such as
+  `bridge` and `host`. Enabling **Hide names** strips user-defined Docker
+  network names from both the page and saved images.
 - **Check protocol, HTTP status, latency and TLS certificate warnings** appear
-  on monitored router, switch and access point tiles in **Ways in**, in check
-  tooltips (such as `HTTPS 200 · 14 ms`), and in drawer rows. Expiring,
-  expired, invalid or untrusted certificates also surface as warning or danger
-  badges in drawer rows.
+  on monitored router, switch and access point tiles in **Ways in**, in the
+  inspector bar and touch cards (such as `HTTPS 200 · 14 ms`), and in drawer
+  rows. Expiring, expired, invalid or untrusted certificates also surface as
+  warning or danger badges in drawer rows.
 - **NIC link speed, full-duplex utilization and link-down warnings** appear in
-  host tooltips, drawer rows and network hover tooltips and summaries (for
+  the inspector bar, touch cards, drawer rows and network summaries (for
   example `10G link`, `1G link (88%)`, a **Link busy** warning when peak rx or
   tx throughput reaches at least 80% of link speed, and a **Link down**
   warning badge when an online host has a down interface). Sub-1% utilization
   is omitted so idle links stay uncluttered.
-- **Proxmox NIC firewall flag** appears as **NIC firewall flag** in guest
-  tooltips and a **NIC firewall** badge in drawer rows when a Proxmox guest
-  interface has its firewall flag enabled (it does not claim active firewall
-  rules).
+- **Proxmox NIC firewall flag** appears as **NIC firewall flag** in the
+  inspector bar and touch cards and as a **NIC firewall** badge in drawer rows
+  when a Proxmox guest interface has its firewall flag enabled (it does not
+  claim active firewall rules).
 
 Live traffic motion only appears where Pulse actually collects traffic. Idle
 resources, unmonitored hops, and the Internet connector never display
@@ -251,6 +259,55 @@ without traffic animations. A phone opens with icons alone, so choose
 **Names** first there for a picture with names in it.
 
 The picture is made in your browser. It is not sent to Pulse.
+
+## Privacy, security and trust boundaries
+
+- **No network scanning or packet capture.** The map adds no port scanner, ARP
+  sweeper, active network probe or packet capture. Everything on the map is
+  derived passively from inventory Pulse already collects (Proxmox, Docker,
+  Kubernetes, TrueNAS, VMware, PBS, PMG and host agents) plus availability
+  checks you explicitly configure.
+- **Host-side filtering for passive peer links.** On Linux hosts running the
+  Pulse agent, established internal TCP sockets from `/proc/net/tcp` and
+  `/proc/net/tcp6` are filtered on the host before sending. Loopback and public
+  internet addresses are discarded, and only peers matching other resources
+  monitored by your Pulse instance are linked.
+- **No extra agent privileges and no external uploads.** The map requires no
+  additional agent capabilities or credentials. Layout, hover inspection and
+  PNG/SVG export all run locally in your browser, and nothing on the map leaves
+  your Pulse instance.
+- **Same authentication, RBAC and organisation isolation.** The map page,
+  `GET /api/agent/topology`, `pulse topology` and MCP `get_topology` enforce
+  the same session or API token authentication, `monitoring:read` scope and
+  per-organisation isolation as the rest of Pulse. Non-admin users only see
+  resources visible to their organisation and are not shown admin settings
+  shortcuts.
+- **Explicit evidence levels.** The live topology graph tags every edge as
+  `observed` (directly reported telemetry such as parent host, storage
+  consumers, passive internal sockets, gateways and DNS), `configured`
+  (declared routes and mounts such as Traefik, Caddy Docker Proxy, Kubernetes
+  Ingress, Docker volumes or availability checks), or `inferred` (heuristics
+  such as filesystem-size mount matching or same-stack data backend links).
+  Unmonitored gateways appear as dashed tiles rather than guessed devices.
+- **Fail-closed anonymisation for sharing.** Turning on **Hide names** in the
+  UI replaces hostnames, addresses, clusters and network names before exporting
+  an image. Requesting `anonymize=true` (API or MCP) or `--anonymize` (CLI)
+  applies strict allowlist redaction to nodes, networks, edges, exposures and
+  error messages, refusing to return output if redaction is not confirmed.
+
+## API, CLI and MCP access
+
+The live topology graph is also available as a read-only surface behind
+`monitoring:read` authentication:
+
+- **HTTP API:** `GET /api/agent/topology` with optional query filters
+  `resourceId`, `platform`, `network`, `relationshipType`, `limit`,
+  `summaryOnly` and `anonymize=true`.
+- **CLI:** `pulse topology` (JSON or `--format markdown`, with `--resource-id`,
+  `--platform`, `--network`, `--relationship-type`, `--limit`,
+  `--summary-only` and `--anonymize`).
+- **MCP:** `get_topology` in `pulse-mcp`, projected from the agent capability
+  manifest with the same filters and fail-closed `anonymize=true` redaction.
 
 ## What the map does not show
 

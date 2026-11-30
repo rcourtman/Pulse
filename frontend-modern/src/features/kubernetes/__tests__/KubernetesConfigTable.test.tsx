@@ -283,11 +283,20 @@ describe('KubernetesConfigTable', () => {
 
     expect(screen.getByText('ns-prod')).toBeInTheDocument();
     expect(screen.queryByText('cm-0')).toBeNull();
-    expect(screen.getByRole('button', { name: 'Show all 6' })).toBeInTheDocument();
+    const showAllBtn = screen.getByRole('button', { name: 'Show all 6' });
+    expect(showAllBtn).toBeInTheDocument();
+    expect(showAllBtn).toHaveClass(
+      'text-blue-600',
+      'dark:text-blue-400',
+      'focus-visible:outline-blue-500',
+    );
+    expect(showAllBtn).not.toHaveClass('text-primary');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Show all 6' }));
+    fireEvent.click(showAllBtn);
     expect(screen.getByText('cm-0')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Hide routine metadata-only' })).toBeInTheDocument();
+    const hideBtn = screen.getByRole('button', { name: 'Hide routine metadata-only' });
+    expect(hideBtn).toBeInTheDocument();
+    expect(hideBtn).toHaveClass('text-blue-600', 'dark:text-blue-400');
   });
 
   it('surfaces stale readings on config rows and inside expanded record drawers', () => {

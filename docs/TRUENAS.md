@@ -226,15 +226,21 @@ TrueNAS connection credentials are stored encrypted in `truenas.enc` in the Puls
 
 ## API Reference
 
-All endpoints require admin authentication.
+All endpoints require organization-administrator authority (`RequireOrgAdmin`):
+an instance administrator, an owner or admin of the selected organization in a
+signed-in session, or an API token (instance-wide or bound to that
+organization) with the scope shown below.
 
-| Method | Endpoint | Description |
-|---|---|---|
-| `GET` | `/api/truenas/connections` | List all configured TrueNAS connections |
-| `POST` | `/api/truenas/connections` | Add a new TrueNAS connection |
-| `DELETE` | `/api/truenas/connections/{id}` | Remove a TrueNAS connection |
-| `PUT` | `/api/truenas/connections/{id}` | Update a saved connection; send only the fields to change, and never a masked secret |
-| `POST` | `/api/truenas/connections/test` | Test a connection before saving |
+| Method | Endpoint | Scope | Description |
+|---|---|---|---|
+| `GET` | `/api/truenas/connections` | `settings:read` | List all configured TrueNAS connections |
+| `POST` | `/api/truenas/connections` | `settings:write` | Add a new TrueNAS connection |
+| `PUT` | `/api/truenas/connections/{id}` | `settings:write` | Update a saved connection. Send only the fields to change, and never a masked secret. |
+| `DELETE` | `/api/truenas/connections/{id}` | `settings:write` | Remove a TrueNAS connection |
+| `POST` | `/api/truenas/connections/test` | `settings:write` | Test a proposed connection before saving |
+| `POST` | `/api/truenas/connections/{id}/test` | `settings:write` | Test a saved connection using stored server-side credentials, with optional override fields |
+| `POST` | `/api/truenas/connections/preview` | `settings:write` | Preview the monitored-system impact of a proposed connection without saving |
+| `POST` | `/api/truenas/connections/{id}/preview` | `settings:write` | Preview the monitored-system impact of editing a saved connection using stored secret preservation |
 
 ### Testing and adding a connection (API)
 

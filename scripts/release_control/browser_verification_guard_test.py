@@ -16,8 +16,11 @@ from unittest.mock import patch
 from browser_verification_guard import (
     LEGACY_RECEIPT_PATH,
     RECEIPT_DIR,
+    content_sha256,
     formatting_only_paths,
     frontend_runtime_paths,
+    git_blob_bytes,
+    git_blob_bytes_many,
     is_receipt_path,
     main,
     receipt_path_for,
@@ -352,6 +355,79 @@ class GuardRepoTestCase(unittest.TestCase):
         return [line for line in listing.splitlines() if line]
 
 
+class BatchBlobReadTest(GuardRepoTestCase):
+    def read_many(self, names: list[str]) -> list[bytes | None]:
+        with patch.dict("os.environ", self.env, clear=True):
+            return git_blob_bytes_many(names, repo_root=self.repo_root)
+
+    def test_batches_exact_bytes_and_missing_files_without_one_process_per_path(self) -> None:
+        paths = [f"frontend-modern/src/file {number}.tsx" for number in range(65)]
+        for number, path in enumerate(paths):
+            target = self.repo_root / path
+            target.write_bytes(b"\x00\xff\n" + b"a" * 40 + b" blob 3\n" + str(number).encode())
+        self.git("add", "-A")
+        names = [f":{path}" for path in paths] + [":missing", f"{self.base}:{CHANGED_PATH}"]
+        with patch.dict("os.environ", self.env, clear=True):
+            expected = [git_blob_bytes(name, repo_root=self.repo_root) for name in names]
+            with patch("browser_verification_guard.subprocess.run", wraps=subprocess.run) as calls:
+                self.assertEqual(git_blob_bytes_many(names, repo_root=self.repo_root), expected)
+        self.assertEqual(calls.call_count, 3)
+        self.assertTrue(all(call.args[0] == ["git", "cat-file", "--batch"] for call in calls.call_args_list))
+
+    def test_unusual_names_empty_blobs_and_tree_objects_retain_show_semantics(self) -> None:
+        paths = ["frontend-modern/src/empty.ts", "frontend-modern/src/with\nnewline.ts",
+                 "frontend-modern/src/with\rcarriage.ts", "frontend-modern/src/tab\t雪.ts"]
+        for path in paths:
+            self.write(path, "")
+        revision = self.commit("unusual filenames")
+        names = [f"{revision}:{path}" for path in paths] + [f"{revision}:frontend-modern/src"]
+        with patch.dict("os.environ", self.env, clear=True):
+            expected = [git_blob_bytes(name, repo_root=self.repo_root) for name in names]
+        self.assertEqual(self.read_many(names), expected)
+        # Also exercise the non-blob batch response without a newline fallback.
+        self.assertEqual(self.read_many([names[-1]]), expected[-1:])
+        # Invalid argv still fails rather than being reinterpreted as batch input.
+        with self.assertRaises(ValueError):
+            self.read_many([":invalid\0name"])
+        self.assertEqual(self.read_many([":non-utf8-\udcff"]), [None])
+
+    def test_staged_digest_changes_are_not_cached_and_missing_remains_deleted(self) -> None:
+        paths = [CHANGED_PATH, "missing"]
+        with patch.dict("os.environ", self.env, clear=True):
+            before = content_sha256(paths, commit=None, repo_root=self.repo_root)
+            self.write(CHANGED_PATH, "changed")
+            self.git("add", CHANGED_PATH)
+            after = content_sha256(paths, commit=None, repo_root=self.repo_root)
+            committed = content_sha256(paths, commit=self.base, repo_root=self.repo_root)
+        self.assertEqual(before, committed)
+        self.assertNotEqual(before[CHANGED_PATH], after[CHANGED_PATH])
+        self.assertEqual(after[CHANGED_PATH], hashlib.sha256(b"changed").hexdigest())
+        self.assertEqual(before["missing"], "deleted")
+        self.assertEqual(after["missing"], "deleted")
+
+    def test_partial_or_failed_batch_is_discarded_not_misattributed(self) -> None:
+        names = [f"{self.base}:{CHANGED_PATH}", f"{self.base}:{OTHER_PATH}"]
+        original_run = subprocess.run
+        with patch.dict("os.environ", self.env, clear=True):
+            expected = [git_blob_bytes(name, repo_root=self.repo_root) for name in names]
+        for code, output in [(1, b""), (0, b"bad\n"),
+                             (0, b"a" * 40 + b" blob 100\nshort\n"),
+                             (0, b"a" * 40 + b" blob -1\n"),
+                             (0, b"a" * 40 + b" blob 0\n\nextra\n")]:
+            with self.subTest(code=code, output=output):
+                def run(command, **kwargs):
+                    if command == ["git", "cat-file", "--batch"]:
+                        return subprocess.CompletedProcess(command, code, output, b"")
+                    return original_run(command, **kwargs)
+                with patch("browser_verification_guard.subprocess.run", side_effect=run):
+                    self.assertEqual(self.read_many(names), expected)
+
+    def test_empty_request_starts_no_git_process(self) -> None:
+        with patch("browser_verification_guard.subprocess.run") as calls:
+            self.assertEqual(self.read_many([]), [])
+        calls.assert_not_called()
+
+
 class StagedIndexTest(GuardRepoTestCase):
     """The pre-commit form: one commit owes exactly one receipt of its own."""
 
@@ -585,6 +661,57 @@ class IntegrationRangeTest(GuardRepoTestCase):
     def test_accepts_merge_of_verified_candidate_onto_advanced_main(self) -> None:
         self.merge_advanced_main_into_candidate()
         self.assertEqual(self.run_range(), (0, ""))
+
+    def test_covered_final_bytes_do_not_need_formatting_fallback(self) -> None:
+        self.merge_advanced_main_into_candidate()
+        with patch("browser_verification_guard.formatting_only_paths") as formatting:
+            self.assertEqual(self.run_range(), (0, ""))
+        formatting.assert_not_called()
+
+    def test_only_uncovered_bytes_are_considered_for_formatting_exemption(self) -> None:
+        self.verified_change(CHANGED_PATH, "export const a = 1;\n", "verified")
+        self.write(OTHER_PATH, "export const b = 2;\n")
+        self.commit("unverified value edit")
+        with patch("browser_verification_guard.formatting_only_paths", return_value=set()) as formatting:
+            status, stderr = self.run_range()
+        self.assertEqual(status, 1)
+        self.assertIn(OTHER_PATH, stderr)
+        self.assertNotIn(CHANGED_PATH, stderr)
+        formatting.assert_called_once_with(
+            [OTHER_PATH], commit=self.git("rev-parse", "HEAD"),
+            base=self.base, repo_root=self.repo_root,
+        )
+
+    def test_invalid_receipt_cannot_skip_formatting_or_admit_source(self) -> None:
+        self.write(CHANGED_PATH, "export const a = 1;\n")
+        self.write_receipt([CHANGED_PATH], base="b" * 40)
+        self.commit("incorrect parent")
+        with patch("browser_verification_guard.formatting_only_paths", return_value=set()) as formatting:
+            status, stderr = self.run_range()
+        self.assertEqual(status, 1)
+        self.assertIn("base_sha must match", stderr)
+        formatting.assert_called_once_with(
+            [CHANGED_PATH], commit=self.git("rev-parse", "HEAD"),
+            base=self.base, repo_root=self.repo_root,
+        )
+
+    @unittest.skipUnless(REAL_PRETTIER.exists(), "prettier not installed under frontend-modern")
+    def test_mixed_covered_and_real_formatting_only_source_still_passes(self) -> None:
+        self.write(OTHER_PATH, "export const b = {x:1}\n")
+        self.base = self.commit("unformatted baseline")
+        self.verified_change(CHANGED_PATH, "export const a = 1;\n", "verified value edit")
+        self.write(OTHER_PATH, "export const b = { x: 1 };\n")
+        self.commit("format only")
+        self.env["PULSE_PRETTIER_BIN"] = str(REAL_PRETTIER)
+        self.assertEqual(self.run_range(), (0, ""))
+        # A value edit with the same layout is not an exemption, even though
+        # another path in the range still carries valid browser proof.
+        self.write(OTHER_PATH, "export const b = { x: 2 };\n")
+        self.commit("unverified value edit")
+        status, stderr = self.run_range()
+        self.assertEqual(status, 1)
+        self.assertIn(OTHER_PATH, stderr)
+        self.assertNotIn(CHANGED_PATH, stderr)
 
     def test_accepts_receipt_recorded_in_a_later_commit(self) -> None:
         self.write(CHANGED_PATH, "export const a = 1;\n")

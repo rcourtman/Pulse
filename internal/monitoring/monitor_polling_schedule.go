@@ -7,10 +7,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/rcourtman/pulse-go-rewrite/internal/logging"
 	"github.com/rcourtman/pulse-go-rewrite/internal/websocket"
-	"github.com/rs/zerolog"
-	"github.com/rs/zerolog/log"
 )
 
 type pollPlanInstance struct {
@@ -158,20 +155,16 @@ func (m *Monitor) poll(ctx context.Context, wsHub *websocket.Hub) {
 		return
 	}
 
-	// Limit concurrent polls to 2 to prevent resource exhaustion
+	// Limit concurrent cycles to two. Do not log routine cycle lifecycle
+	// events here: a blocked debug sink must not occupy these slots or
+	// accumulate a waiting goroutine on each skipped tick.
 	currentCount := atomic.AddInt32(&m.activePollCount, 1)
 	if currentCount > 2 {
 		atomic.AddInt32(&m.activePollCount, -1)
-		if logging.IsLevelEnabled(zerolog.DebugLevel) {
-			log.Debug().Int32("activePolls", currentCount-1).Msg("too many concurrent polls, skipping")
-		}
 		return
 	}
 	defer atomic.AddInt32(&m.activePollCount, -1)
 
-	if logging.IsLevelEnabled(zerolog.DebugLevel) {
-		log.Debug().Msg("starting polling cycle")
-	}
 	startTime := time.Now()
 	m.planScheduledPolls(ctx, startTime)
 	if ctx.Err() != nil {
@@ -196,10 +189,6 @@ func (m *Monitor) poll(ctx context.Context, wsHub *websocket.Hub) {
 	// Sync alert state so broadcasts include the latest acknowledgement data
 	if ctx.Err() == nil {
 		m.syncAlertsToState()
-	}
-
-	if logging.IsLevelEnabled(zerolog.DebugLevel) {
-		log.Debug().Dur("duration", time.Since(startTime)).Msg("polling cycle completed")
 	}
 
 	// Broadcasting is now handled by the timer in Start()

@@ -57,7 +57,15 @@ describe('AlertSnoozeAction', () => {
 
     const dialog = screen.getByRole('dialog', { name: 'Snooze this alert' });
     const oneHour = within(dialog).getByRole('button', { name: 'For 1 hour' });
-    expect(oneHour).toHaveClass('min-h-11', 'focus:ring-2');
+    expect(oneHour).toHaveClass(
+      'min-h-11',
+      'focus:ring-2',
+      'hover:border-blue-500',
+      'hover:bg-blue-50/70',
+      'dark:hover:border-blue-400',
+      'dark:hover:bg-blue-950/30',
+    );
+    expect(oneHour).not.toHaveClass('hover:border-primary', 'hover:bg-primary/5');
     expect(within(dialog).getByRole('button', { name: 'Cancel' })).toHaveClass(
       'min-h-11',
       'focus:ring-2',

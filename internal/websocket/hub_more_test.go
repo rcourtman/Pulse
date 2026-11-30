@@ -7,6 +7,7 @@ import (
 )
 
 func TestDispatchToClientsDropsFullClient(t *testing.T) {
+	t.Parallel()
 	hub := NewHub(nil)
 	client := &Client{
 		hub:  hub,
@@ -33,6 +34,7 @@ func TestDispatchToClientsDropsFullClient(t *testing.T) {
 }
 
 func TestRunBroadcastSequencerImmediate(t *testing.T) {
+	t.Parallel()
 	hub := NewHub(nil)
 	client := &Client{
 		hub:  hub,
@@ -83,6 +85,7 @@ func TestRunBroadcastSequencerImmediate(t *testing.T) {
 }
 
 func TestRunBroadcastSequencerCoalescesRawData(t *testing.T) {
+	t.Parallel()
 	hub := NewHub(nil)
 	hub.coalesceWindow = 5 * time.Millisecond
 	client := &Client{

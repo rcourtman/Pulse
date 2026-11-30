@@ -15,6 +15,14 @@ units and inherited defaults before changing a rule. Save Changes, then reload
 to confirm the saved value. A resource override takes precedence over its group
 default. Turning a metric rule Off leaves its readings visible.
 
+Changing alert policy (`PUT /api/alerts/config`, `PUT /api/alerts/deadman/config`,
+`PUT /api/alerts/intent-policies`, `POST /api/alerts/activate`, and clearing
+history with `DELETE /api/alerts/history`) requires an instance administrator,
+an organization owner or admin on an org-scoped request, an explicit RBAC
+`write` grant on `alerts` (such as the built-in `operator` role), or an API
+token with `monitoring:write`. Any signed-in user keeps alert reads and
+per-alert triage actions (acknowledge, snooze, clear, and incident notes).
+
 Usage alerts have separate trigger and clear values to avoid repeatedly opening
 and closing around one threshold. Evaluation windows and activation or recovery
 delays can also apply. See [thresholds and inheritance](CONFIGURATION.md#metric-thresholds-off-and-inheritance)
@@ -94,6 +102,18 @@ to **15 seconds** and is clamped between **5 and 120 seconds**. Apprise HTTP
 mode uses the same DNS-pinned, non-proxied HTTP transport and private-IP
 allowlist as alert webhooks and ignores `HTTP_PROXY` and `HTTPS_PROXY`.
 
+Managing notification destinations and rehearsals (`/api/notifications/*`)
+requires an instance administrator or an organization owner or admin in a
+signed-in session, or an instance-wide (unbound or `default`-bound) API token
+with `settings:write` (`settings:read` for reads) for the `default`
+organization. API tokens bound to a non-default organization are refused with
+HTTP `403`, and instance-wide API tokens cannot access non-default
+organizations via `X-Pulse-Org-ID`, so manage non-default organizations'
+destinations in a signed-in session. Saving or testing new Apprise CLI targets
+also requires an instance administrator (non-instance organization owners and
+admins receive HTTP `403` and should configure Apprise through an HTTP API
+server instead).
+
 Email delivery enforces an SMTP send rate limit defaulting to **60 emails per
 minute** when unset. Pulse negotiates `AUTH PLAIN` and falls back to
 `AUTH LOGIN` for mail servers (such as Microsoft 365) that advertise only
@@ -109,6 +129,59 @@ for that destination once, subject to a five-minute cooldown per destination.
 Authentication, configuration, rejected, and TLS failures, edited destinations,
 rehearsals, and deliveries older than 24 hours are not automatically re-queued,
 and a successful **Test** send does not trigger this recovery.
+
+### Read delivery health and status banners
+
+**Alerts → Overview** and **Alerts → Notifications** display status banners
+whenever notification delivery is degraded, unavailable, paused, or has no
+enabled destinations:
+
+- **Notification delivery needs attention:** Appears whenever Pulse retains any
+  terminal **Failed** (retained for 7 days) or **Retries stopped**
+  (dead-lettered, retained for 30 days) delivery. Recoverable retry attempts do
+  not trigger this warning. Non-zero queue counts (**Failed**, **Retries
+  stopped**, **Queued**, **Sending**, and **Delivered**) appear as badges.
+  On **Alerts → Notifications**, Pulse expands **Failure causes (last 7 days)**
+  in descending count order with per-cause checks across all non-zero classes
+  (**Authentication failure**, **Rate limited**, **Connectivity failure**,
+  **TLS failure**, **Configuration problem**, **Rejected by destination**,
+  **Destination server error**, and **Unclassified failure**) and moves
+  **Recent delivery activity** directly below the banner above the destination
+  forms. On **Alerts → Overview**, the summary card links to **Review delivery
+  activity** and adds compact **Failure causes (7d)** pills when more than one
+  failure class is present. After fixing the destination, use **Retry retained
+  deliveries** to re-queue retained failures with a fresh retry budget (a
+  destination that accepted an earlier attempt may receive a duplicate), or
+  **Dismiss retained failures** to clear the warning without deleting delivery
+  history (otherwise Pulse removes expired records hourly after their retention
+  limit). Because the notification queue is shared across the instance, retrying
+  or dismissing retained failures (`/api/notifications/terminal-failures/*`) and
+  reading or managing the dead-letter queue (`/api/notifications/dlq*`,
+  `/api/notifications/queue/stats`) require an instance administrator (or an
+  instance-wide API token with `settings:write`, or `settings:read` for queue
+  reads, never an organization-bound token).
+- **Notification delivery status is unavailable:** Appears when Pulse cannot
+  verify the notification queue or load saved notification settings (for
+  example, configuration load errors, storage bootstrap errors, unsettled
+  storage writes, or unavailable alert occurrence state). Unavailable status is
+  not healthy: Pulse hides non-terminal queue counts and 7-day failure-cause
+  breakdowns so stale counts are not misread as current, while keeping any
+  known retained terminal failure counts visible for retry or dismissal. Check
+  server storage and logs, then select **Refresh delivery status**.
+- **Notifications are paused:** Appears on **Alerts → Overview** and
+  **Alerts → Notifications** when alerts are switched off, delivery is snoozed,
+  or delivery is turned off, with **Turn on delivery** (and **Set up where
+  alerts go** on Overview). **Test** messages bypass this pause, so a passing
+  test warns while delivery is paused and does not mean live alerts are getting
+  through.
+- **No notification destinations enabled:** Appears on **Alerts → Overview**
+  when delivery is active with zero enabled channels, linking through **Manage
+  destinations** to **Alerts → Notifications** (dismissible for the current
+  session).
+- **Notification settings load error:** On **Alerts → Notifications**, if saved
+  notification or webhook settings fail to load, destination details and
+  controls stay hidden until **Retry** succeeds so saved settings cannot be
+  overwritten blind.
 
 ### Rehearse the saved delivery path
 
@@ -205,7 +278,11 @@ watchdog or deliver notifications while Pulse is down.
 A successful watchdog heartbeat means the receiver heard from Pulse. Pulse
 sends it based on recent activity in the monitoring loop, not on whether polls
 finished, agent reports were accepted or alert rules ran. A `200` from
-`/api/health` only means the web server answered.
+`/api/health` only means the web server answered. On standalone servers,
+`/api/health` can also report `websocketStateStalled: true` (which surfaces an
+amber **Updates stalled** warning in the dashboard header), while its absence
+still does not prove polls finished, agent reports were applied or alert rules
+ran.
 
 If readings look frozen while the monitored systems still respond, check each
 collection path separately, allowing for normal poll and report intervals and

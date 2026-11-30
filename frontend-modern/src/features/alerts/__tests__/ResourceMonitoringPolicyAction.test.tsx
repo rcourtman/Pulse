@@ -233,4 +233,27 @@ describe('ResourceMonitoringPolicyAction', () => {
       );
     });
   });
+
+  it('gives the Monitoring trigger and menu items touch-safe sizing and keyboard focus styling', async () => {
+    operatorStateMock.get.mockResolvedValue(null);
+    render(() => (
+      <ResourceMonitoringPolicyAction
+        resourceId="vm:101"
+        resourceName="legacy-lxc"
+        resourceType="system-container"
+      />
+    ));
+
+    const trigger = screen.getByRole('button', { name: 'Monitoring' });
+    expect(trigger.className).toContain('min-h-11');
+    expect(trigger.className).toContain('focus-visible:ring-2');
+
+    fireEvent.click(trigger);
+    const items = await screen.findAllByRole('menuitem');
+    expect(items.length).toBeGreaterThanOrEqual(4);
+    for (const item of items) {
+      expect(item.className).toContain('focus:bg-surface-hover');
+      expect(item.className).toContain('focus-visible:ring-2');
+    }
+  });
 });

@@ -507,6 +507,47 @@ class TrueNASDocsTest(unittest.TestCase):
                         self.assertEqual(result.returncode, 22, result.stderr.decode())
                         self.assertNotIn(b'{"fixture":true}', result.stdout + result.stderr)
 
+    def test_api_reference_matches_registered_truenas_routes_and_scopes(self):
+        prose = " ".join(DOC.read_text(encoding="utf-8").split())
+        for phrase in (
+            "All endpoints require organization-administrator authority (`RequireOrgAdmin`)",
+            "`GET` | `/api/truenas/connections` | `settings:read`",
+            "`POST` | `/api/truenas/connections` | `settings:write`",
+            "`PUT` | `/api/truenas/connections/{id}` | `settings:write`",
+            "`DELETE` | `/api/truenas/connections/{id}` | `settings:write`",
+            "`POST` | `/api/truenas/connections/test` | `settings:write`",
+            "`POST` | `/api/truenas/connections/{id}/test` | `settings:write`",
+            "`POST` | `/api/truenas/connections/preview` | `settings:write`",
+            "`POST` | `/api/truenas/connections/{id}/preview` | `settings:write`",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, prose)
+        self.assertEqual(
+            DOC.read_bytes(),
+            (ROOT / "frontend-modern/public/docs/TRUENAS.md").read_bytes(),
+        )
+
+        reg_routes = (ROOT / "internal/api/router_routes_registration.go").read_text(encoding="utf-8")
+        for marker in (
+            'r.mux.HandleFunc("/api/truenas/connections"',
+            "RequireOrgAdmin(r.config, RequireScope(config.ScopeSettingsRead, r.trueNASHandlers.HandleList))",
+            "RequireOrgAdmin(r.config, RequireScope(config.ScopeSettingsWrite, r.trueNASHandlers.HandleAdd))",
+            'r.mux.HandleFunc("/api/truenas/connections/test"',
+            'r.mux.HandleFunc("/api/truenas/connections/preview"',
+            "test:    r.trueNASHandlers.HandleTestSavedConnection,",
+            "preview: r.trueNASHandlers.HandlePreviewSavedConnection,",
+        ):
+            self.assertIn(marker, reg_routes)
+
+        shared = (ROOT / "internal/api/platform_connection_shared.go").read_text(encoding="utf-8")
+        for marker in (
+            "RequireOrgAdmin(r.config, RequireScope(config.ScopeSettingsWrite, h.test))",
+            "RequireOrgAdmin(r.config, RequireScope(config.ScopeSettingsWrite, h.preview))",
+            "RequireOrgAdmin(r.config, RequireScope(config.ScopeSettingsWrite, h.delete))",
+            "RequireOrgAdmin(r.config, RequireScope(config.ScopeSettingsWrite, h.update))",
+        ):
+            self.assertIn(marker, shared)
+
 
 if __name__ == "__main__":
     unittest.main()

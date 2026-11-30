@@ -85,6 +85,61 @@ func TestDeriveConnectionState_Unauthorized(t *testing.T) {
 	}
 }
 
+func TestDeriveConnectionState_AuthErrorPatternBoundaries(t *testing.T) {
+	now := time.Now()
+	cases := []struct {
+		name      string
+		message   string
+		wantState ConnectionState
+	}{
+		{
+			name:      "tls fingerprint mismatch with ephemeral port containing 401",
+			message:   `create_pve_client failed on pve-wrong-pin: Post "https://127.0.0.1:40129/api2/json/access/ticket": certificate fingerprint mismatch: expected 0000000000000000000000000000000000000000000000000000000000000000, got 468174fd18ae990a0a1e10568e30f9819a8acd23224c319f4ec3eb4f6f2980d9`,
+			wantState: ConnectionStateUnreachable,
+		},
+		{
+			name:      "network error on port 401 or 403",
+			message:   `Post "https://127.0.0.1:403/api2/json/version": dial tcp 127.0.0.1:403: connect: connection refused`,
+			wantState: ConnectionStateUnreachable,
+		},
+		{
+			name:      "tls fingerprint hex containing 401 and 403",
+			message:   `certificate fingerprint mismatch: expected 0000000000000000000000000000000000000000000000000000000000000000, got ab401cd403ef0000000000000000000000000000000000000000000000000000`,
+			wantState: ConnectionStateUnreachable,
+		},
+		{
+			name:      "http 401 error",
+			message:   "API error 401 (Unauthorized): Invalid credentials or token",
+			wantState: ConnectionStateUnauthorized,
+		},
+		{
+			name:      "api error 403",
+			message:   "pmg_quarantine: api error 403: access denied",
+			wantState: ConnectionStateUnauthorized,
+		},
+		{
+			name:      "status colon 401",
+			message:   "status:401 from backend",
+			wantState: ConnectionStateUnauthorized,
+		},
+		{
+			name:      "status equals 403",
+			message:   "status=403 from backend",
+			wantState: ConnectionStateUnauthorized,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			h := healthEntry(nil, tc.message, "transient", "closed")
+			state, _, _, _ := deriveConnectionState(true, h, now, 0)
+			if state != tc.wantState {
+				t.Fatalf("message %q -> state %q, want %q", tc.message, state, tc.wantState)
+			}
+		})
+	}
+}
+
 func TestDeriveConnectionState_Unreachable(t *testing.T) {
 	now := time.Now()
 	h := healthEntry(ptrTime(now.Add(-30*time.Second)), "connection refused", "network", "open")

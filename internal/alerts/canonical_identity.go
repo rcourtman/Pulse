@@ -394,11 +394,15 @@ func cloneAlertForOutput(alert *Alert) *Alert {
 		return nil
 	}
 	clone := alert.Clone()
-	clone.Level = NormalizeAlertLevel(clone.Level)
-	backfillCanonicalIdentity(clone)
-	publicID := exportedAlertID(clone, clone.ID)
-	clone.ID = publicID
+	normalizeOwnedAlertForOutput(clone)
 	return clone
+}
+
+// normalizeOwnedAlertForOutput requires a caller-owned alert.
+func normalizeOwnedAlertForOutput(alert *Alert) {
+	alert.Level = NormalizeAlertLevel(alert.Level)
+	backfillCanonicalIdentity(alert)
+	alert.ID = exportedAlertID(alert, alert.ID)
 }
 
 func canonicalizeAlertHistoryForOutput(history []Alert) []Alert {

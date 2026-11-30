@@ -33,8 +33,8 @@ export function buildEnhancedCPUBarPresentation(
 
   return {
     anomalyClass: props.anomaly
-      ? (ANOMALY_SEVERITY_CLASS[props.anomaly.severity] ?? 'text-yellow-400')
-      : 'text-yellow-400',
+      ? (ANOMALY_SEVERITY_CLASS[props.anomaly.severity] ?? 'text-amber-700 dark:text-yellow-400')
+      : 'text-amber-700 dark:text-yellow-400',
     anomalyDescription: props.anomaly?.description,
     anomalyRatio,
     barClass: getMetricColorClass(props.usage, 'cpu', props.thresholds),
@@ -44,6 +44,8 @@ export function buildEnhancedCPUBarPresentation(
     displayUsage: formatPercent(props.usage),
     hasAnomaly: Boolean(props.anomaly && anomalyRatio),
     tooltipUsageClass:
-      props.usage >= (props.thresholds?.critical ?? 90) ? 'text-red-400' : 'text-base-content',
+      props.usage >= (props.thresholds?.critical ?? 90)
+        ? 'text-red-700 dark:text-red-400'
+        : 'text-base-content',
   };
 }

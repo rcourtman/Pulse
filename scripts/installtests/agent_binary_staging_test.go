@@ -19,14 +19,17 @@ import (
 // doubles; no native service, network, installer entrypoint or customer files
 // are operated here. In particular, do not substitute a model of the ordering.
 func TestAgentInstallerStagesCollectorBeforeStop(t *testing.T) {
+	t.Parallel()
 	testAgentInstallerStaging(t, false, false)
 }
 
 func TestAgentInstallerStagesHelperBeforeStop(t *testing.T) {
+	t.Parallel()
 	testAgentInstallerStaging(t, true, false)
 }
 
 func TestAgentInstallerPreservesStorageRuntimeRelocation(t *testing.T) {
+	t.Parallel()
 	testAgentInstallerStaging(t, false, true)
 }
 
@@ -396,6 +399,7 @@ mv() {
 // files: only a collector that no other account can rewrite may be run, and
 // every other existing collector is still stopped and replaced, not executed.
 func TestAgentInstallerUpgradeProbeRequiresTrustedCollector(t *testing.T) {
+	t.Parallel()
 	installer, err := os.ReadFile("../install.sh")
 	if err != nil {
 		t.Fatal(err)

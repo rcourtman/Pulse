@@ -74,6 +74,8 @@ pulse_api PUT /api/ai/patrol/autonomy <<'JSON'
 JSON
 ```
 
+Activating **Autopilot** (`"autonomy_level": "full"`) via `PUT /api/ai/patrol/autonomy` also requires an active `acknowledgement_id` created in the same authenticated human session via `POST /api/ai/patrol/autonomy/acknowledgements` (and revocable via `DELETE /api/ai/patrol/autonomy/acknowledgements/{id}`). Both acknowledgement endpoints require administrator access, `settings:write`, and a human browser session rather than an API token.
+
 The helper's loopback origin is for requests made on the Pulse host. For remote
 use, change the origin and protocol restriction **in the helper** as the API
 guide describes, using your Pulse **HTTPS** URL with certificate verification
@@ -95,6 +97,8 @@ licence and policy enforcement still apply.
 - `approval`, `assisted`, and `full`: Require the `ai_autofix` capability (Pro, continuing Relay, legacy Pro+, or Cloud license).
 
 Without the `ai_autofix` capability, the effective Patrol mode is clamped to `monitor` at runtime, regardless of the saved configuration. If you previously had a Pro license and downgraded, your saved setting is preserved but enforcement reverts to `monitor`.
+
+Activating a Pro licence on the public Community build still leaves `ai_autofix` blocked (`paid_runtime_required`) and effective Patrol mode clamped to `monitor` until the installation runs the private Pulse Pro runtime. Open **Settings → System → Plans & Billing** (`/settings/pulse-intelligence/billing/plan`, **Plan** tab) to switch in place on eligible systemd or Proxmox VE LXC installs (**Switch this install to Pulse Pro**) or get digest-pinned image commands on Docker (**Switch this container to Pulse Pro**), or follow **Download Pulse Pro** at `https://pulserelay.pro/download.html`. Do not buy another licence or reset data to clear the runtime gate. See [Switching from Community to the Pulse Pro Runtime](AUTO_UPDATE.md#switching-from-community-to-the-pulse-pro-runtime).
 
 ---
 
@@ -162,7 +166,7 @@ When Patrol mode is `approval`, `assisted`, or `full`, Patrol investigates findi
 | `patrol_investigation_budget` | `investigation_budget` | 10 | 5-30 | Maximum evidence-tool calls per investigation. Patrol derives a separate model-response safety ceiling. |
 | `patrol_investigation_timeout_sec` | `investigation_timeout_sec` | 600 (1500 for subscription CLIs) | 60-1800 | Maximum seconds per investigation. Subscription agent CLIs (`codex-subscription`, `claude-subscription`) default to 1500 seconds (25 minutes) when unset. |
 
-The following limits are fixed in the runtime and cannot be changed: up to 3 investigations run in parallel (up to 64 additional findings can wait in memory for a free slot, prioritised critical-first), up to 3 attempts per finding, a 1 hour default cooldown between investigation attempts, a 20 minute cooldown after a failed fix or failed fix verification, and a 10 minute cooldown after a timed-out outcome. Runs that fail before producing a conclusion, are interrupted by a restart, or end with unknown fix verification carry no extra cooldown and wait for the next scheduled Patrol cycle.
+The following limits are fixed in the runtime and cannot be changed: up to 3 investigations run in parallel on metered API providers, local subscription agent CLIs (`codex-subscription`, `claude-subscription`) run 1 investigation at a time because each CLI serves one call at a time (`GetPatrolInvestigationConcurrency()`), and up to 64 additional findings can wait in memory for a free slot, prioritised critical-first then longest waiting (`maxDeferredInvestigations`, cleared on restart). Patrol also enforces up to 3 attempts per finding, a 1 hour default cooldown between investigation attempts, a 20 minute cooldown after a failed fix or failed fix verification, and a 10 minute cooldown after a timed-out outcome. Runs that fail before producing a conclusion, are interrupted by a restart, or end with unknown fix verification carry no extra cooldown and wait for the next scheduled Patrol cycle.
 
 Background Patrol action plans, including refreshed Patrol plans, stay open for approval for 24 hours before expiring, matching investigation retention. Direct API and interactive action plans keep the 5-minute default expiry. Live freshness, policy, and emergency-stop checks still run when an approved plan executes.
 
@@ -199,6 +203,8 @@ An execution receipt reports only what the executor ran, not that the underlying
 
 To stop Pulse acting on a specific guest, host or container, open its drawer, choose **Manage**, turn on **Never auto-remediate** under Operator overrides, confirm the prompt, and click **Save overrides**. Pulse then refuses typed actions that target that exact resource: chat declines to plan one when it can read the lock, Patrol will not run one, and the action lifecycle checks the lock again before it runs an action that was already planned, even when approved. The lock covers that resource only, not its host or other resources, and it does not stop read-only investigation. Turn it off and save again when you want Pulse to act on the resource again. A resource whose lifecycle is Retired is blocked the same way until the lifecycle is set back to Active.
 
+Changing or clearing the **Never auto-remediate** lock, **Lifecycle** state (`Retired`), or automatic remediation policy through `PUT` or `DELETE /api/resources/{id}/operator-state` requires `monitoring:write` for API tokens, or administrator privileges (or an explicit `approve` action grant) for browser and proxy sessions. Callers without that authority receive HTTP `403` if their edit alters any of those remediation fields, while non-remediation fields such as notes or maintenance windows can still be saved when the existing lock and lifecycle values remain unchanged.
+
 ---
 
 ## Recommended Progression
@@ -228,15 +234,17 @@ For current Patrol run detail, finding investigation state, and provider circuit
 
 Token usage and estimated costs are tracked per provider:
 - **UI:** Settings → Pulse Intelligence → Provider & Models → Provider Usage & Spend
-- **API:** `GET /api/ai/cost/summary`
+- **API:** `GET /api/ai/patrol/cost-preview` and `GET /api/ai/patrol/model-guidance` require `settings:read`. `GET /api/ai/cost/summary` and `GET /api/ai/cost/export` require an instance administrator with `settings:read`, and `POST /api/ai/cost/reset` requires an instance administrator with `settings:write`.
 - Set a 30-day budget limit (`30-day budget (USD)`) to flag spend over budget
 
 ### Patrol and Circuit Status
 
-- **API:** `GET /api/ai/patrol/status` for current Patrol runtime status
-- **API:** `GET /api/ai/patrol/runs` for recent Patrol run history
-- **API:** `GET /api/ai/patrol/findings` for active findings and investigation status
-- **API:** `GET /api/ai/circuit/status` for AI provider circuit breaker state
+- **API:** `GET /api/ai/patrol/status` (`ai:execute`) for current Patrol runtime status
+- **API:** `GET /api/ai/patrol/runs`, `GET /api/ai/patrol/runs/{id}`, and `GET /api/ai/patrol/stream` (`ai:execute`) for recent Patrol run history and live streaming. Host-command tool output (`include=tool_calls` and stream tool output) is withheld unless the caller also holds `execute` action authority.
+- **API:** `GET /api/ai/patrol/findings` (`ai:execute`) for active findings and investigation status. `DELETE /api/ai/patrol/findings` and standing suppression rules (`POST /api/ai/patrol/suppress`, `POST /api/ai/patrol/suppressions`, and `DELETE /api/ai/patrol/suppressions/{id}` for non-`finding_` rules) require an organisation administrator with `ai:execute`.
+- **API:** `POST /api/ai/patrol/run` requires an instance administrator with `ai:execute`. `POST /api/ai/patrol/preflight` and `POST /api/ai/patrol/readiness` require an instance administrator with settings write permission and `settings:write`.
+- **API:** `GET /api/ai/circuit/status` (`ai:execute`) for AI provider circuit breaker state
+- **Prompt-context notes and objectives:** Creating, updating, or deleting Patrol objectives (`/api/ai/patrol/objectives`), saving or modifying guest knowledge notes (`/api/ai/knowledge/save`, `/delete`, `/import`, `/clear`), setting finding notes (`/api/ai/patrol/findings/note`), and attaching free-text notes on `/api/ai/patrol/dismiss` or `/api/ai/patrol/resolve` require `execute` action authority in browser or proxy sessions (and `ai:execute` for API tokens) because that text enters Patrol's prompt context. Missing authority returns HTTP `403` (`action_capability_denied`).
 
 ---
 

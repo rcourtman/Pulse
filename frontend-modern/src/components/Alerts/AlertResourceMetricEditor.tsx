@@ -57,13 +57,13 @@ export function AlertResourceMetricEditor(props: AlertResourceMetricEditorProps)
   const inputClass = () => {
     if (props.layout === 'card') {
       return isDefault()
-        ? `min-h-11 w-full rounded-sm border p-1 text-center text-sm sm:min-h-0 ${isOff() ? 'bg-surface-hover' : 'border-border'}`
-        : 'min-h-11 w-16 text-right text-xs p-1 rounded-sm border border-border bg-surface';
+        ? `min-h-11 w-full rounded-sm border p-1 text-center text-sm sm:min-h-0 border-border ${isOff() ? 'bg-surface-hover text-muted' : 'bg-surface text-base-content focus:outline-hidden focus:border-blue-500 focus:ring-1 focus:ring-blue-500'}`
+        : 'min-h-11 w-16 text-right text-xs p-1 rounded-sm border border-border bg-surface text-base-content focus:outline-hidden focus:border-blue-500 focus:ring-1 focus:ring-blue-500';
     }
-    return `${follows() && !isOff() ? 'w-20' : 'w-16'} px-2 py-0.5 text-sm text-center border rounded ${
+    return `${follows() && !isOff() ? 'w-20' : 'w-16'} px-2 py-0.5 text-sm text-center border border-border rounded ${
       isOff()
-        ? 'border-border bg-surface-alt text-muted'
-        : 'border-border text-base-content focus:border-blue-500 focus:ring-1 focus:ring-blue-500'
+        ? 'bg-surface-alt text-muted'
+        : 'bg-surface text-base-content focus:outline-hidden focus:border-blue-500 focus:ring-1 focus:ring-blue-500'
     }`;
   };
 

@@ -245,6 +245,7 @@ func coreMemoryClient(t *testing.T, scenario *coreMemoryScenario, config ClientC
 }
 
 func TestCORE13RealtimeMemoryJourney(t *testing.T) {
+	t.Parallel()
 	for _, password := range []bool{false, true} {
 		name := "api_key"
 		cfg := ClientConfig{APIKey: "synthetic-core-key", Timeout: time.Second}
@@ -312,6 +313,7 @@ func TestCORE13RealtimeMemoryJourney(t *testing.T) {
 }
 
 func TestCORE13RealtimeMemoryFieldBoundaries(t *testing.T) {
+	t.Parallel()
 	const valid = `{"zfs":{"arc_size":8},"memory":{"classes":{"free":2,"arc":8}},"virtual_memory":{"total":16}}`
 	stamp := time.Unix(1793233000, 0).UTC()
 	for _, tc := range []struct {
@@ -361,6 +363,7 @@ func TestCORE13RealtimeMemoryFieldBoundaries(t *testing.T) {
 }
 
 func TestCORE13RealtimeMemoryFailureKeepsReporting(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name      string
 		scenario  *coreMemoryScenario
@@ -407,6 +410,7 @@ func TestCORE13RealtimeMemoryFailureKeepsReporting(t *testing.T) {
 }
 
 func TestCORE13RealtimeMemoryGatesAndTrust(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name, version string
 		plaintext     bool
@@ -464,6 +468,7 @@ func TestCORE13RealtimeMemoryGatesAndTrust(t *testing.T) {
 }
 
 func TestCORE13RealtimeMemoryDoesNotCacheOrMixFrames(t *testing.T) {
+	t.Parallel()
 	scenario := &coreMemoryScenario{restARC: 8 << 30}
 	client := coreMemoryClient(t, scenario, ClientConfig{APIKey: "synthetic-key", Timeout: time.Second})
 	for cycle, frame := range [][]byte{
@@ -507,6 +512,7 @@ func TestCORE13RealtimeMemoryDoesNotCacheOrMixFrames(t *testing.T) {
 }
 
 func TestCORE13RealtimeMemoryCancellation(t *testing.T) {
+	t.Parallel()
 	scenario := &coreMemoryScenario{silent: true}
 	client := coreMemoryClient(t, scenario, ClientConfig{APIKey: "synthetic-key", Timeout: time.Second})
 	if _, err := client.GetSystemInfo(context.Background()); err != nil {
@@ -547,6 +553,7 @@ func TestCORE13RealtimeMemoryCancellation(t *testing.T) {
 }
 
 func TestCORE13RealtimeMemoryIndependentOfEmptyGraphs(t *testing.T) {
+	t.Parallel()
 	for _, valid := range []bool{true, false} {
 		t.Run(fmt.Sprint(valid), func(t *testing.T) {
 			scenario := &coreMemoryScenario{emptyReporting: true}
