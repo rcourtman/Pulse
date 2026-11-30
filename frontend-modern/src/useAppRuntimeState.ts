@@ -439,25 +439,37 @@ export const useAppRuntimeState = () => {
         cache: 'no-store',
         signal: controller.signal,
       });
-      let stalled = false;
+      let stalled: boolean | undefined;
       try {
         const payload: unknown = await response.json();
-        stalled = isRecord(payload) && payload.websocketStateStalled === true;
+        if (isRecord(payload)) {
+          const flag = payload.websocketStateStalled;
+          if (flag === true) {
+            stalled = true;
+          } else if (
+            response.ok &&
+            (flag === false ||
+              // The server omits a false flag from its normal health payload.
+              (flag === undefined &&
+                payload.status === 'healthy' &&
+                isRecord(payload.dependencies) &&
+                payload.dependencies.websocket === true))
+          ) {
+            stalled = false;
+          }
+        }
       } catch {
-        // Non-JSON or empty /api/health responses do not assert a stall.
+        // A gateway response or unreadable body cannot confirm recovery.
       }
       if (read !== healthCheckRead) return response.ok;
       batch(() => {
         setBackendHealthy(response.ok);
-        setWebsocketStateStalled(stalled);
+        if (stalled !== undefined) setWebsocketStateStalled(stalled);
       });
       return response.ok;
     } catch {
       if (read !== healthCheckRead) return false;
-      batch(() => {
-        setBackendHealthy(false);
-        setWebsocketStateStalled(false);
-      });
+      setBackendHealthy(false);
       return false;
     } finally {
       if (healthCheckController === controller) healthCheckController = undefined;
