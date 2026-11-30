@@ -17,6 +17,44 @@ func (m *Manager) GetActiveAlerts() []Alert {
 	return sortActiveAlerts(m.collectActiveAlertReadCopies(nil))
 }
 
+// HasActiveAlertOccurrence checks the exported ID and occurrence start used
+// by history replay. A missing start time on either side retains the legacy
+// ID-only match. Unlike GetActiveAlerts, this does not copy or sort payloads.
+func (m *Manager) HasActiveAlertOccurrence(id string, startedAt time.Time) bool {
+	if m == nil {
+		return false
+	}
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+
+	// Most entries are already keyed by their exported identity. Still scan
+	// on a miss: restored entries can be keyed differently or share an ID.
+	if matchesActiveAlertOccurrence(m.activeAlerts[id], id, startedAt) {
+		return true
+	}
+	for key, alert := range m.activeAlerts {
+		if key != id && matchesActiveAlertOccurrence(alert, id, startedAt) {
+			return true
+		}
+	}
+	return false
+}
+
+func matchesActiveAlertOccurrence(alert *Alert, id string, startedAt time.Time) bool {
+	if alert == nil || (!startedAt.IsZero() && !alert.StartTime.IsZero() && !startedAt.Equal(alert.StartTime)) {
+		return false
+	}
+	if alert.CanonicalState != "" {
+		return alert.CanonicalState == id
+	}
+	// Backfill writes only scalar fields. Do it on a local value so legacy
+	// identity matches the output projection without mutating shared state
+	// or cloning metadata, evidence, or the rest of the payload.
+	legacy := *alert
+	backfillCanonicalIdentity(&legacy)
+	return exportedAlertID(&legacy, legacy.ID) == id
+}
+
 // collectActiveAlertReadCopies applies keep under the read lock, before cloning.
 // It never returns pointers to manager-owned alerts.
 func (m *Manager) collectActiveAlertReadCopies(keep func(*Alert) bool) []Alert {
