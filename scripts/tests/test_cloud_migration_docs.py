@@ -98,6 +98,11 @@ class CloudMigrationDocsTest(unittest.TestCase):
         self.assertIn("Ordinary self-hosted Pulse remains the primary installation path", text)
         self.assertIn("Custom domains are not supported.", text)
         self.assertNotIn("planned for a future release", text)
+        self.assertIn("capped at Scale (40 client workspaces)", text)
+        self.assertIn("There is no larger MSP plan or Pulse-hosted MSP service today.", text)
+        self.assertNotIn("Pulse-hosted MSP is available only as a request-assisted option", text)
+        features_go = (ROOT / "pkg/licensing/features.go").read_text(encoding="utf-8")
+        self.assertIn('"msp_scale":   40', features_go)
 
     def test_import_errors_and_cutover_do_not_trigger_destructive_diagnostics(self):
         text = section(guide(), "Migrating To/From Cloud", "##")

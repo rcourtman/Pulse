@@ -46,10 +46,11 @@ describe('Patrol weekly summary help', () => {
     expect(steps[2]).toContain('not a PDF/CSV attachment');
   });
 
-  it('warns about recipient fallback and real Run now delivery', () => {
+  it('warns about recipient fallback, retry limits, and real Run delivery', () => {
     expect(text).toContain('delivery can fall back to the sender address');
-    expect(text).toContain('Run now sends a real email; it is not a preview');
-    expect(text).toContain("Pulse's sender returned success");
+    expect(text).toContain('Run sends a real email; it is not a preview');
+    expect(text).toContain("Pulse's mail server accepted the message");
+    expect(text).toContain('Check the recipient mailbox or mail-server log before using Retry');
   });
 
   it('does not turn run or action counters into whole-estate acceptance', () => {

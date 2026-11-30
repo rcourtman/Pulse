@@ -236,7 +236,18 @@ class PricingTieringDocsTest(unittest.TestCase):
         self.assertIn("60-day, two-workspace evaluation", self.prose)
         self.assertIn("direct in-app Stripe checkout from **Plan** in the provider portal", self.prose)
         self.assertIn("Solo, Starter, Growth, and Scale", self.prose)
+        self.assertIn("Provider-hosted MSP leases include `white_label` report branding.", self.prose)
+        self.assertIn("**Scale** (40 client workspaces) is the largest MSP plan today", self.prose)
+        self.assertIn("no larger MSP plan or Pulse-hosted MSP service today", self.prose)
         self.assertNotIn("MSP is an assisted preview, not a public self-serve checkout path", self.prose)
+        self.assertNotIn("### MSP Enterprise (Custom)", self.raw)
+        self.assertNotIn("Pulse-hosted MSP is an optional request-assisted path", self.prose)
+        self.assertNotIn("Pulse-hosted optional by agreement", self.prose)
+        self.assertNotIn("40+ clients", self.raw)
+        features_go = (ROOT / "pkg/licensing/features.go").read_text(encoding="utf-8")
+        self.assertIn('"msp_scale":   40', features_go)
+        lease_go = (ROOT / "pkg/licensing/entitlement_lease.go").read_text(encoding="utf-8")
+        self.assertIn("FeatureWhiteLabel", lease_go)
 
     def test_required_paid_claim_audit_patterns_remain_intact(self) -> None:
         required_patterns = (
