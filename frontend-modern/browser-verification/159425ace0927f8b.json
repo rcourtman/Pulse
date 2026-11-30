@@ -1,0 +1,42 @@
+{
+  "version": 1,
+  "base_sha": "e7364be71f736bf39a83a26b1183a56707406b2d",
+  "verified_at": "2026-11-30T09:47:00Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/infrastructureMap/InfrastructureMapSurface.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/infrastructureMap/InfrastructureMapSurface.tsx": "26d4694b0be4f9275fd3795db73fd7c11f4e5694f2f90c1ef9c4ffbb30feed77"
+  },
+  "routes": [
+    "/map",
+    "/docs/MAP"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Desktop default legend footer with passive monitoring copy and How the map works link (single 28px row, no clipping or overflow)",
+    "Desktop tile hover swapping footer to infrastructure-map-inspector without layout shift, restored by Escape",
+    "Desktop Hide names and Compact density toggles keeping footer visible and unclipped",
+    "Desktop /docs/MAP rendering Privacy, security and trust boundaries and API, CLI and MCP access sections with table of contents",
+    "Mobile 390x844 footer wrapping cleanly above the mobile navigation bar (legendBottom 700px <= barTop 799px, zero horizontal overflow)"
+  ],
+  "interactions": [
+    "Authenticated login into built mock server and navigation to /map with featureReleaseTestBuild enabled",
+    "Hovered map tile to trigger infrastructure-map-inspector and pressed Escape to restore legend",
+    "Focused How the map works link via keyboard and hovered a map tile to verify focus preservation",
+    "Toggled Hide names and Compact density controls",
+    "Clicked How the map works link to navigate to /docs/MAP and verified updated sections",
+    "Scrolled mobile 390x844 viewport to bottom and verified legend placement above mobile nav bar",
+    "Visually inspected rendered PNG screenshots for desktop default, desktop hover, /docs/MAP, and mobile footer"
+  ]
+}

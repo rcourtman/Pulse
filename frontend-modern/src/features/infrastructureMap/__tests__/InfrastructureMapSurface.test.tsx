@@ -549,7 +549,7 @@ describe('InfrastructureMapSurface connections', () => {
     draw();
 
     expect(
-      screen.getByText(/Apps are recognised by name, checks are drawn by their type\./),
+      screen.getByText(/Built passively from monitored data \(no network scanning\)\./),
     ).toBeTruthy();
     const guide = screen.getByRole('link', { name: 'How the map works' });
     expect(guide.getAttribute('href')).toBe('/docs/MAP');
