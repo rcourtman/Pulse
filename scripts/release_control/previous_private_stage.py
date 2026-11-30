@@ -88,10 +88,12 @@ def read_api(endpoint: str, label: str = "GitHub API") -> str:
         try:
             command = ["gh", "api", endpoint]
             if endpoint.endswith("/logs"):
-                # Raw logs are not JSON. Retain their response status as well
-                # so a failed gh read cannot erase it with an opaque exit 1.
+                # Raw logs are not JSON and can include ANSI escape sequences
+                # from runner steps. Pass --allow-escape-sequences so gh returns
+                # the captured bytes instead of failing with exit 1, and
+                # --include so a failed read retains its numeric status.
                 # ACK matching ignores headers; no captured headers are printed.
-                command.append("--include")
+                command.extend(["--include", "--allow-escape-sequences"])
             response = subprocess.run(command, capture_output=True, timeout=30, check=True)
             break
         except (OSError, subprocess.SubprocessError) as exc:

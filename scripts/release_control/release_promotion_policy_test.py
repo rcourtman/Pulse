@@ -1728,10 +1728,10 @@ def record(kind, value):
     with (fix / "calls").open("a") as out:
         print(json.dumps([attempt, kind, value]), file=out)
 
-if args[0] == "api" and (len(args) == 2 or args[2:] == ["--include"]):
+if args[0] == "api" and (len(args) == 2 or args[2:] == ["--include", "--allow-escape-sequences"]):
     endpoint = args[1]
     if endpoint.endswith("/logs"):
-        assert args[2:] == ["--include"]
+        assert args[2:] == ["--include", "--allow-escape-sequences"]
         print("HTTP/2.0 200 OK\r\nX-Private: not-for-output\r\n\r\n", end="")
     else:
         assert len(args) == 2
@@ -2087,7 +2087,10 @@ else:
         message = str(ctx.exception)
         self.assertIn("response HTTP 403", message)
         run.assert_called_once_with(
-            ["gh", "api", endpoint, "--include"], capture_output=True, timeout=30, check=True,
+            ["gh", "api", endpoint, "--include", "--allow-escape-sequences"],
+            capture_output=True,
+            timeout=30,
+            check=True,
         )
         self.assertIn(f"stdout {len(payload)} bytes, stderr 21 bytes", message)
         for secret in ("secret.invalid", "token", "private-response-marker", "private-stderr-marker"):
@@ -2104,13 +2107,60 @@ else:
                 self.assertEqual(run.call_count, 1)
                 self.assertIn(f"stdout {len(stdout)} bytes, stderr {len(stderr)} bytes", str(ctx.exception))
 
-        # Headers on a successful raw log do not alter anchored ACK selection.
-        response = b"HTTP/2.0 200 OK\r\nX-Private: hidden\r\n\r\n" + acknowledgement
+        # Non-log JSON reads do not request --include or --allow-escape-sequences.
+        jobs_endpoint = "repos/rcourtman/Pulse/actions/runs/200/attempts/1/jobs?per_page=100"
+        with mock.patch.object(mod.subprocess, "run", return_value=subprocess.CompletedProcess(
+            [], 0, stdout=b"{}", stderr=b"",
+        )) as jobs_run:
+            self.assertEqual(mod.read_api(jobs_endpoint), "{}")
+        jobs_run.assert_called_once_with(
+            ["gh", "api", jobs_endpoint], capture_output=True, timeout=30, check=True,
+        )
+
+        # Headers and ANSI escape sequences in captured raw logs do not break
+        # anchored ACK selection or leak raw control bytes into diagnostics.
+        ansi_prefix = b"HTTP/2.0 200 OK\r\nX-Private: hidden\r\n\r\n2026-11-29T19:41:59Z \x1b[36;1mstep output\x1b[0m\n"
+        ansi_suffix = b"2026-11-29T19:42:05Z \x1b[31;1mwatcher failed\x1b[0m\n"
+        response = ansi_prefix + acknowledgement + ansi_suffix
         with mock.patch.object(mod.subprocess, "run", return_value=subprocess.CompletedProcess(
             [], 0, stdout=response, stderr=b"",
         )):
             text = mod.read_api(endpoint)
         self.assertEqual(mod.ACK.findall(text), ["46302350320"])
+
+        # Zero and duplicate acknowledgements inside ANSI logs still fail closed.
+        job_list = json.dumps({
+            "total_count": 1,
+            "jobs": [{
+                "id": 101,
+                "name": "stage_private_pro_runtime",
+                "run_id": 200,
+                "run_attempt": 1,
+                "head_sha": "a" * 40,
+                "status": "completed",
+                "conclusion": "failure",
+                "steps": [{
+                    "name": "Dispatch private Pro runtime staging",
+                    "status": "completed",
+                    "conclusion": "success",
+                }],
+            }],
+        }).encode("utf-8")
+        for label, log_body in (
+            ("zero", ansi_prefix + ansi_suffix),
+            ("duplicate", ansi_prefix + acknowledgement + acknowledgement + ansi_suffix),
+        ):
+            with self.subTest(ansi_ack_count=label):
+                def fake_run(cmd, **_kwargs):
+                    if cmd[2].endswith("/logs"):
+                        self.assertIn("--allow-escape-sequences", cmd)
+                        return subprocess.CompletedProcess(cmd, 0, stdout=log_body, stderr=b"")
+                    return subprocess.CompletedProcess(cmd, 0, stdout=job_list, stderr=b"")
+                with mock.patch.object(mod.subprocess, "run", side_effect=fake_run):
+                    with self.assertRaises(mod.EvidenceError) as ctx:
+                        mod.previous_child("rcourtman/Pulse", "200", "2", "a" * 40)
+                self.assertIn("no unique child acknowledgement", str(ctx.exception))
+                self.assertNotIn("\x1b", str(ctx.exception))
 
     def test_private_pro_promotion_redispatches_only_a_moved_main_source_refusal(self) -> None:
         """Run the real dispatch loop against doubles: only a pre-credential refusal caused by a
