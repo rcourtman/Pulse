@@ -2177,9 +2177,9 @@ export function InfrastructureMapSurface() {
                   Link speed
                 </li>
               </Show>
-              {/* How a thing gets onto the map is not something the map can show. */}
+              {/* State upfront that the map is passive, and link the guide for details. */}
               <li class="ml-auto">
-                Apps are recognised by name, checks are drawn by their type.{' '}
+                Built passively from monitored data (no network scanning).{' '}
                 <a href={MAP_DOC_URL} class="underline underline-offset-2 hover:text-base-content">
                   How the map works
                 </a>

@@ -260,6 +260,55 @@ without traffic animations. A phone opens with icons alone, so choose
 
 The picture is made in your browser. It is not sent to Pulse.
 
+## Privacy, security and trust boundaries
+
+- **No network scanning or packet capture.** The map adds no port scanner, ARP
+  sweeper, active network probe or packet capture. Everything on the map is
+  derived passively from inventory Pulse already collects (Proxmox, Docker,
+  Kubernetes, TrueNAS, VMware, PBS, PMG and host agents) plus availability
+  checks you explicitly configure.
+- **Host-side filtering for passive peer links.** On Linux hosts running the
+  Pulse agent, established internal TCP sockets from `/proc/net/tcp` and
+  `/proc/net/tcp6` are filtered on the host before sending. Loopback and public
+  internet addresses are discarded, and only peers matching other resources
+  monitored by your Pulse instance are linked.
+- **No extra agent privileges and no external uploads.** The map requires no
+  additional agent capabilities or credentials. Layout, hover inspection and
+  PNG/SVG export all run locally in your browser, and nothing on the map leaves
+  your Pulse instance.
+- **Same authentication, RBAC and organisation isolation.** The map page,
+  `GET /api/agent/topology`, `pulse topology` and MCP `get_topology` enforce
+  the same session or API token authentication, `monitoring:read` scope and
+  per-organisation isolation as the rest of Pulse. Non-admin users only see
+  resources visible to their organisation and are not shown admin settings
+  shortcuts.
+- **Explicit evidence levels.** The live topology graph tags every edge as
+  `observed` (directly reported telemetry such as parent host, storage
+  consumers, passive internal sockets, gateways and DNS), `configured`
+  (declared routes and mounts such as Traefik, Caddy Docker Proxy, Kubernetes
+  Ingress, Docker volumes or availability checks), or `inferred` (heuristics
+  such as filesystem-size mount matching or same-stack data backend links).
+  Unmonitored gateways appear as dashed tiles rather than guessed devices.
+- **Fail-closed anonymisation for sharing.** Turning on **Hide names** in the
+  UI replaces hostnames, addresses, clusters and network names before exporting
+  an image. Requesting `anonymize=true` (API or MCP) or `--anonymize` (CLI)
+  applies strict allowlist redaction to nodes, networks, edges, exposures and
+  error messages, refusing to return output if redaction is not confirmed.
+
+## API, CLI and MCP access
+
+The live topology graph is also available as a read-only surface behind
+`monitoring:read` authentication:
+
+- **HTTP API:** `GET /api/agent/topology` with optional query filters
+  `resourceId`, `platform`, `network`, `relationshipType`, `limit`,
+  `summaryOnly` and `anonymize=true`.
+- **CLI:** `pulse topology` (JSON or `--format markdown`, with `--resource-id`,
+  `--platform`, `--network`, `--relationship-type`, `--limit`,
+  `--summary-only` and `--anonymize`).
+- **MCP:** `get_topology` in `pulse-mcp`, projected from the agent capability
+  manifest with the same filters and fail-closed `anonymize=true` redaction.
+
 ## What the map does not show
 
 - The Internet tile is drawn, not monitored, and never shows live traffic
