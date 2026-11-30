@@ -4,6 +4,23 @@ This changelog describes the changes since `v6.9.0`. Stable `v6.9.0` remains the
 
 ## Changes since v6.9.0
 
+- Keep namesake Proxmox storage pools separate by instance (#5512)
+- Isolate alert history allocation regression check (#5511)
+- Wait for callback reads instead of treating lock contention as deadlock (#5509)
+- Protect full-state recovery against retired and superseded reads (#5510)
+- Keep memory diagnostic reads independent of polling evidence (#5507)
+- Exercise dashboard health payload recovery transitions (#5508)
+- Stream documentation shard diagnostics with bounded memory (#5506)
+- Protect UTF-8 websocket snapshot boundaries (#5505)
+- Retain safe facts for opaque prior-stage log read failures (#5502)
+- Preserve interrupted concurrent smoke diagnostics (#5501)
+- Make guest metadata cache freshness independent of subtest scheduling (#5500)
+- Cancel superseded dashboard health reads (#5499)
+- Avoid formatting fallback for exact browser-covered ranges (#5498)
+- Construct polling fallbacks only for missing providers (#5497)
+- Release monitoring lock before callback registration logging (#5496)
+- Release v6.10.0-beta.3 (#5495)
+- Batch exact browser receipt content reads (#5493)
 - Retain bounded writer observations on monitoring shutdown test failures (#5492)
 - Reuse API timing leaf shares between lifecycle events (#5491)
 - Avoid duplicate documentation workflow fixture execution (#5490)
