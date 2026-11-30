@@ -234,6 +234,17 @@ jq -ne --slurpfile earlier "$earlier" --slurpfile later "$later" '
       (.instances | type == "array" and all(.[];
         (.key | type == "string" and length > 0) and (.pollStatus | type == "object"))))
     then .[0] else error("Expected one saved scheduler snapshot per file") end;
+  # Go timestamps can carry a UTC offset and up to nine fractional digits.
+  # Keep nanoseconds separate from epoch seconds to retain their precision.
+  def capture_time:
+    (capture("^(?<second>[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2})(?:\\.(?<fraction>[0-9]{1,9}))?(?:Z|(?<sign>[+-])(?<hours>[01][0-9]|2[0-3]):(?<minutes>[0-5][0-9]))\\z")
+      // error("Expected an RFC 3339 capture time in updatedAt")) |
+    (.second + "Z") as $stamp |
+    (try ($stamp | fromdateiso8601) catch error("Invalid capture time in updatedAt")) as $seconds |
+    if ($seconds | todateiso8601) != $stamp then error("Invalid capture time in updatedAt") else . end |
+    ((.hours // "0" | tonumber) * 3600 + (.minutes // "0" | tonumber) * 60) as $offset |
+    [$seconds - (if .sign == "-" then -$offset else $offset end),
+     (((.fraction // "") + "000000000")[:9] | tonumber)];
   def by_key:
     INDEX(.instances[]; .key) as $rows |
     if ($rows | length) == (.instances | length)
@@ -249,7 +260,8 @@ jq -ne --slurpfile earlier "$earlier" --slurpfile later "$later" '
        deadLetter: {present: .deadLetter.present, nextRetry: .deadLetter.nextRetry}}
     end;
   ($earlier | snapshot) as $a | ($later | snapshot) as $b |
-  if $a.updatedAt == $b.updatedAt then error("Use two different capture times") else . end |
+  if ($a.updatedAt | capture_time) >= ($b.updatedAt | capture_time)
+  then error("Use two different capture times, with the earlier one first") else . end |
   ($a | by_key) as $old | ($b | by_key) as $new |
   {earlier: ($a | {updatedAt, enabled}), later: ($b | {updatedAt, enabled}),
    oldestQueuedOverdueSeconds: {earlier: $a.queue.oldestOverdueSeconds, later: $b.queue.oldestOverdueSeconds},
@@ -262,7 +274,10 @@ jq -ne --slurpfile earlier "$earlier" --slurpfile later "$later" '
       end)}]}'
 ```
 
-Check the two `updatedAt` times before using the result. In each row, `changes`
+The query rejects a missing or invalid capture time, the same instant written
+with different offsets, and captures supplied in reverse chronological order.
+If Pulse restarted or its clock changed between captures, take a new pair
+before interpreting the difference. In each row, `changes`
 names the fields that differ. It does not judge whether a timestamp advanced.
 An empty list means the recorded fields are unchanged. A null `before` or
 `after` means the connection was absent from that capture, not that its
