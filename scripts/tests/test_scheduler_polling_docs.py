@@ -397,6 +397,31 @@ class SchedulerPollingDocsTest(unittest.TestCase):
         self.assertEqual(value["polls"], [])
         self.assertEqual(value["oldestQueuedOverdueSeconds"], {"earlier": None, "later": 0})
 
+    def test_comparison_orders_capture_instants_not_timestamp_strings(self):
+        cases = (
+            ("2026-10-03T12:00:00Z", "2026-10-03T11:59:59Z", False),
+            ("2026-10-03T12:00:00Z", "2026-10-03T13:00:00+01:00", False),
+            ("2026-10-03T12:00:00Z", "2026-10-03T07:00:00-05:00", False),
+            ("2026-10-03T12:00:00.123456789Z", "2026-10-03T12:00:00.123456788Z", False),
+            ("2026-10-03T12:00:00.100Z", "2026-10-03T12:00:00.1Z", False),
+            ("2026-10-03T12:00:00.123456788Z", "2026-10-03T12:00:00.123456789Z", True),
+            ("2026-10-03T12:00:00Z", "2026-10-03T12:00:00.1Z", True),
+            ("2026-10-03T12:00:00+02:00", "2026-10-03T09:00:01-01:00", True),
+            ("2026-10-03T12:00:00Z", "2026-10-03T12:30:01+00:30", True),
+            ("2026-10-03T12:00:00Z", "2026-11-31T12:00:00Z", False),
+            ("2026-10-03T12:00:00Z", "not-a-date", False),
+        )
+        for first, second, forward in cases:
+            with self.subTest(first=first, second=second):
+                result = self.compare(dict(snapshot(), updatedAt=first),
+                                      dict(snapshot(), updatedAt=second))
+                if forward:
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertEqual(json.loads(result.stdout)["later"]["updatedAt"], second)
+                else:
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertEqual(result.stdout, "")
+
     def test_response_example_is_valid_json_with_the_current_field_names(self):
         example = json.loads(re.findall(r"```json\n(.*?)```", DOC.read_text(), re.DOTALL)[0])
         self.assertEqual(set(example), set(snapshot()))
