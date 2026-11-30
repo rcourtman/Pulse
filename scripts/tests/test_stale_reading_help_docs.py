@@ -1002,11 +1002,17 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
             "label: 'Waiting for data'",
             "detail: 'Live updates are connected. Waiting for the first dashboard snapshot.'",
             "if (websocketStateStalled() && (connected() || backendHealthy())) {",
-            "stalled = isRecord(payload) && payload.websocketStateStalled === true;",
             "isConnected ? (resolved ? 30000 : 15000) : reconnecting() ? 5000 : 15000",
         ):
             with self.subTest(source="useAppRuntimeState.ts", marker=marker):
                 self.assertIn(marker, runtime)
+        # Tie Help to the explicit boolean stall branch. Recovery and malformed
+        # responses are exercised through the hook's behavioral tests.
+        self.assertRegex(
+            runtime,
+            r"const\s+flag\s*=\s*payload\.websocketStateStalled;\s*"
+            r"if\s*\(flag\s*===\s*true\)\s*\{\s*stalled\s*=\s*true;",
+        )
         # Bind the documented no-store health read to its actual request
         # options without pinning formatting or forbidding cancellation.
         health_fetch = re.search(
