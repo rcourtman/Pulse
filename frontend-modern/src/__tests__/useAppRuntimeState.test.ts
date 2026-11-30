@@ -1998,9 +1998,11 @@ describe('useAppRuntimeState', () => {
         }
         if (url === '/api/health') {
           return new Response(
-            JSON.stringify(
-              stalled ? { status: 'healthy', websocketStateStalled: true } : { status: 'healthy' },
-            ),
+            JSON.stringify({
+              status: 'healthy',
+              dependencies: { monitor: true, scheduler: true, websocket: true },
+              ...(stalled ? { websocketStateStalled: true } : {}),
+            }),
             { status: 200 },
           );
         }
@@ -2132,58 +2134,72 @@ describe('useAppRuntimeState', () => {
       { label: 'primitive', body: 'true' },
       { label: 'array', body: '[]' },
       { label: 'missing flag', body: '{}' },
-      { label: 'explicit false', body: '{"websocketStateStalled":false}' },
+      { label: 'generic healthy response', body: '{"status":"healthy"}' },
+      { label: 'no hub', body: '{"status":"healthy","dependencies":{"websocket":false}}' },
+      { label: 'explicit false', body: '{"websocketStateStalled":false}', recovery: true },
       { label: 'string true', body: '{"websocketStateStalled":"true"}' },
       { label: 'numeric true', body: '{"websocketStateStalled":1}' },
       { label: 'object flag', body: '{"websocketStateStalled":{}}' },
-    ])('requires explicit stall evidence in a $label', async ({ body }) => {
-      vi.useFakeTimers();
-      const original = apiFetchMock.getMockImplementation()!;
-      let healthReads = 0;
-      websocketConnected = true;
-      websocketInitialDataReceived = true;
-      websocketResourceSnapshotReceived = true;
-      apiFetchMock.mockImplementation((url, options) => {
-        if (url !== '/api/health') return original(url, options);
-        healthReads += 1;
-        return Promise.resolve(
-          new Response(
-            healthReads === 1 ? JSON.stringify({ websocketStateStalled: previouslyStalled }) : body,
-            { status: 200 },
-          ),
-        );
-      });
-      const { hookState, dispose } = mountHook();
-      try {
-        await flushAsync();
-        await flushAsync();
-        // Establish the previous state before changing the response. Otherwise
-        // a default false could make this pass without reading either body.
-        expect(healthReads).toBe(1);
-        expect(hookState.connectionStatus().kind).toBe(
-          previouslyStalled ? 'state-stalled' : 'connected',
-        );
-        await vi.advanceTimersByTimeAsync(30_000);
-        expect(healthReads).toBe(2);
-        expect(hookState.backendHealthy()).toBe(true);
-        expect(hookState.connectionStatus()).toMatchObject({ kind: 'connected', tone: 'healthy' });
-        // A readable, explicit stall still wins on the following poll. The
-        // malformed-body fallback must not disable later warnings altogether.
-        apiFetchMock.mockImplementation((url, options) =>
-          url === '/api/health'
-            ? Promise.resolve(new Response('{"websocketStateStalled":true}', { status: 200 }))
-            : original(url, options),
-        );
-        await vi.advanceTimersByTimeAsync(30_000);
-        expect(hookState.connectionStatus()).toMatchObject({
-          kind: 'state-stalled',
-          tone: 'warning',
+      { label: 'failed HTTP read', body: '{"websocketStateStalled":false}', status: 503 },
+      { label: 'transport failure', body: '', transportFailure: true },
+    ])(
+      'does not infer a stall or recovery from $label',
+      async ({ body, recovery, status = 200, transportFailure }) => {
+        vi.useFakeTimers();
+        const original = apiFetchMock.getMockImplementation()!;
+        let healthReads = 0;
+        websocketConnected = true;
+        websocketInitialDataReceived = true;
+        websocketResourceSnapshotReceived = true;
+        apiFetchMock.mockImplementation((url, options) => {
+          if (url !== '/api/health') return original(url, options);
+          healthReads += 1;
+          if (healthReads === 2 && transportFailure) {
+            return Promise.reject(new TypeError('Network unavailable'));
+          }
+          return Promise.resolve(
+            new Response(
+              healthReads === 1
+                ? JSON.stringify({ websocketStateStalled: previouslyStalled })
+                : body,
+              { status: healthReads === 1 ? 200 : status },
+            ),
+          );
         });
-      } finally {
-        dispose();
-        vi.useRealTimers();
-      }
-    });
+        const { hookState, dispose } = mountHook();
+        try {
+          await flushAsync();
+          await flushAsync();
+          // Establish the previous state before changing the response. Otherwise
+          // a default false could make this pass without reading either body.
+          expect(healthReads).toBe(1);
+          expect(hookState.connectionStatus().kind).toBe(
+            previouslyStalled ? 'state-stalled' : 'connected',
+          );
+          await vi.advanceTimersByTimeAsync(30_000);
+          expect(healthReads).toBe(2);
+          expect(hookState.backendHealthy()).toBe(status === 200 && !transportFailure);
+          expect(hookState.connectionStatus().kind).toBe(
+            previouslyStalled && !recovery ? 'state-stalled' : 'connected',
+          );
+          // A readable, explicit stall still wins on the following poll. The
+          // malformed-body fallback must not disable later warnings altogether.
+          apiFetchMock.mockImplementation((url, options) =>
+            url === '/api/health'
+              ? Promise.resolve(new Response('{"websocketStateStalled":true}', { status: 200 }))
+              : original(url, options),
+          );
+          await vi.advanceTimersByTimeAsync(30_000);
+          expect(hookState.connectionStatus()).toMatchObject({
+            kind: 'state-stalled',
+            tone: 'warning',
+          });
+        } finally {
+          dispose();
+          vi.useRealTimers();
+        }
+      },
+    );
   });
 
   it('ignores a late stalled /api/health response that resolves after sign-out', async () => {
