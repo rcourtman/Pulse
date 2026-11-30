@@ -111,6 +111,7 @@ func externalAgentCapabilityActivity(capabilityName string) (string, string, boo
 		agentcapabilities.GetMetricHistoryCapabilityName:
 		activity = config.ExternalAgentActivityResourceContext
 	case agentcapabilities.FleetContextCapabilityName,
+		agentcapabilities.GetTopologyCapabilityName,
 		agentcapabilities.ListRecentChangesCapabilityName:
 		activity = config.ExternalAgentActivityFleetContext
 	case agentcapabilities.OperationsLoopStatusCapabilityName:

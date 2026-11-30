@@ -368,6 +368,7 @@ var dynamicRouteAllowlist = []string{
 	"agentcapabilities.PatrolControlStatusCapabilityPath",
 	"agentcapabilities.RecentChangesCapabilityPath",
 	"agentcapabilities.MetricHistoryCapabilityPath",
+	"agentcapabilities.TopologyCapabilityPath",
 }
 
 var publicRouteAllowlist = []string{
