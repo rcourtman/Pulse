@@ -437,26 +437,30 @@ class InventoryCollectionTest(unittest.TestCase):
         step = next(s for s in steps if s.get("id") == "containers")
         alias = next(s for s in steps if s.get("id") == "aliases")
         self.assertIn("steps.containers.outcome == 'success'", alias["if"])
-        for exit_code, expected, comparison in (
-            (29, "b", ""),
-            (0, "b", "activation_digest_comparison=match"),
-            (0, "a", "activation_digest_comparison=mismatch"),
+        for exit_code, expected, comparison, output_available in (
+            (29, "b", "", True),
+            (0, "b", "activation_digest_comparison=match", True),
+            (0, "a", "activation_digest_comparison=mismatch", True),
+            (0, "b", "", False),
+            (0, "a", "", False),
         ):
-            with self.subTest(exit_code=exit_code, expected=expected), tempfile.TemporaryDirectory() as directory:
+            with self.subTest(exit_code=exit_code, expected=expected, output_available=output_available), tempfile.TemporaryDirectory() as directory:
                 root = Path(directory)
                 script = root / "scripts/verify-release-container-images.sh"
                 script.parent.mkdir()
                 control_plane_result = "access_refused" if exit_code else "tags_and_provenance_verified"
                 script.write_text(
                     "#!/bin/bash\n"
-                    f"echo server_verification=tags_and_provenance_verified >> \"$VERIFY_CONTAINER_RESULT_FILE\"\n"
-                    f"echo control_plane_verification={control_plane_result} >> \"$VERIFY_CONTAINER_RESULT_FILE\"\n"
+                    "if [ -d \"$(dirname \"$VERIFY_CONTAINER_RESULT_FILE\")\" ]; then\n"
+                    f"  echo server_verification=tags_and_provenance_verified >> \"$VERIFY_CONTAINER_RESULT_FILE\"\n"
+                    f"  echo control_plane_verification={control_plane_result} >> \"$VERIFY_CONTAINER_RESULT_FILE\"\n"
+                    "fi\n"
                     "echo server_digest=a\n"
                     + ("echo control_plane_digest=b\n" if not exit_code else "")
                     + f"exit {exit_code}\n"
                 )
                 script.chmod(0o755)
-                output = root / "output"
+                output = root / ("output" if output_available else "missing/output")
                 run = subprocess.run(
                     ["bash", "-c", step["run"]], cwd=root, text=True, capture_output=True,
                     env={**os.environ, "GITHUB_OUTPUT": str(output), "TAG": "v6.9.0",
@@ -464,6 +468,11 @@ class InventoryCollectionTest(unittest.TestCase):
                          "EXPECTED_SERVER_DIGEST": "a", "EXPECTED_CONTROL_PLANE_DIGEST": expected},
                 )
                 self.assertEqual(run.returncode, exit_code or int(expected != "b"), run.stderr)
+                self.assertEqual("identities moved" in run.stdout, not exit_code and expected != "b")
+                if not output_available:
+                    self.assertFalse(output.exists())
+                    self.assertIn("Could not record container activation comparison.", run.stderr)
+                    continue
                 result = output.read_text().splitlines()
                 self.assertEqual(result[1], f"control_plane_verification={control_plane_result}")
                 self.assertEqual(result[2:], [comparison] if comparison else [])

@@ -317,16 +317,16 @@ class VerifyReleaseContainerImagesTests(unittest.TestCase):
             ])
 
     def test_diagnostic_distinguishes_read_failure_invalid_digest_and_disagreement(self) -> None:
-        for options, expected in (
-            ({"docker_fail_first": 99}, "manifest_read_failed"),
-            ({"overrides": {"ghcr.io/rcourtman/pulse:6.4.1": "invalid"}}, "invalid_manifest_digest"),
-            ({"overrides": {"ghcr.io/rcourtman/pulse:6.4.1": "sha256:" + "c" * 64}}, "exact_tags_disagree"),
-            ({"gh_exit": 1}, "attestation_failed"),
+        for options, expected, exit_code in (
+            ({"docker_fail_first": 99}, "manifest_read_failed", 1),
+            ({"overrides": {"ghcr.io/rcourtman/pulse:6.4.1": "invalid"}}, "invalid_manifest_digest", 4),
+            ({"overrides": {"ghcr.io/rcourtman/pulse:6.4.1": "sha256:" + "c" * 64}}, "exact_tags_disagree", 1),
+            ({"gh_exit": 1}, "attestation_failed", 1),
         ):
             with self.subTest(expected=expected), tempfile.TemporaryDirectory() as directory:
                 report = Path(directory) / "step-output"
                 result, _, _ = self.run_verifier(diagnostic=report, **options)
-                self.assertNotEqual(result.returncode, 0)
+                self.assertEqual(result.returncode, exit_code)
                 self.assertEqual(report.read_text(), f"server_verification={expected}\n")
 
     def test_diagnostic_writes_do_not_change_verifier_stdout_or_exit(self) -> None:

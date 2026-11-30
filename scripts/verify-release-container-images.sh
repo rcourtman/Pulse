@@ -107,13 +107,14 @@ with_registry_retry() (
 
 resolve_digest() {
     local result_key="$1" reference="$2"
-    local manifest digest
+    local manifest digest status
     manifest="$(with_registry_retry "$result_key" "$reference" manifest_read_failed docker buildx imagetools inspect "$reference" --format '{{json .Manifest}}')" || return "$?"
     if digest="$(jq -er '.digest | select(type == "string" and test("^sha256:[0-9a-f]{64}$"))' <<<"$manifest")"; then
         printf '%s\n' "$digest"
     else
+        status=$?
         record_image_result "$result_key" invalid_manifest_digest
-        return 1
+        return "$status"
     fi
 }
 

@@ -208,17 +208,23 @@ jobs:
           EXPECTED_CONTROL_PLANE_DIGEST: ${{ steps.activation.outputs.control_plane_image_digest }}
         run: |
           set -euo pipefail
-          proof="$(VERIFY_CONTAINER_RESULT_FILE="${GITHUB_OUTPUT}" ./scripts/verify-release-container-images.sh "${TAG}" "${SOURCE_SHA}" "${REPOSITORY}")"
+          record_comparison() {
+            if [ -n "${GITHUB_OUTPUT:-}" ]; then
+              printf 'activation_digest_comparison=%s\n' "$1" >> "${GITHUB_OUTPUT}" ||
+                echo "Could not record container activation comparison." >&2
+            fi
+          }
+          proof="$(VERIFY_CONTAINER_RESULT_FILE="${GITHUB_OUTPUT:-}" ./scripts/verify-release-container-images.sh "${TAG}" "${SOURCE_SHA}" "${REPOSITORY}")"
           printf '%s\n' "${proof}"
           server_digest="$(awk -F= '$1 == "server_digest" {print $2}' <<<"${proof}")"
           control_plane_digest="$(awk -F= '$1 == "control_plane_digest" {print $2}' <<<"${proof}")"
           if [ "${server_digest}" != "${EXPECTED_SERVER_DIGEST}" ] || \
              [ "${control_plane_digest}" != "${EXPECTED_CONTROL_PLANE_DIGEST}" ]; then
-            echo "activation_digest_comparison=mismatch" >> "${GITHUB_OUTPUT}"
             echo "::error::Exact-version container identities moved from the committed activation marker."
+            record_comparison mismatch
             exit 1
           fi
-          echo "activation_digest_comparison=match" >> "${GITHUB_OUTPUT}"
+          record_comparison match
 
       - name: Verify stable container discovery aliases
         id: aliases
