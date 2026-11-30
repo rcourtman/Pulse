@@ -303,9 +303,9 @@ func (m *Manager) GetRecentlyResolved() []models.ResolvedAlert {
 	}
 
 	m.resolvedMutex.RLock()
-	resolvedSnapshot := make([]*ResolvedAlert, 0, len(m.recentlyResolved))
+	resolvedSnapshot := make([]ResolvedAlert, 0, len(m.recentlyResolved))
 	for _, alert := range m.recentlyResolved {
-		resolvedSnapshot = append(resolvedSnapshot, &ResolvedAlert{
+		resolvedSnapshot = append(resolvedSnapshot, ResolvedAlert{
 			Alert:        cloneAlertForOutput(alert.Alert),
 			ResolvedTime: alert.ResolvedTime,
 		})
@@ -316,7 +316,11 @@ func (m *Manager) GetRecentlyResolved() []models.ResolvedAlert {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	for _, alert := range resolvedSnapshot {
-		exported := cloneAlertForOutput(alert.Alert)
+		// Keep the legacy identity projection on the already exported ID,
+		// but do not copy the private snapshot's metadata and evidence again
+		// while holding the primary manager lock.
+		exported := alert.Alert
+		normalizeOwnedAlertForOutput(exported)
 		nodeDisplayName := exported.NodeDisplayName
 		if current := m.resolveNodeDisplayName(exported.Instance, exported.Node); current != "" {
 			nodeDisplayName = current
