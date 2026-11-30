@@ -5171,6 +5171,8 @@ vdev layout is reported` in
 
 ## Current State
 
+- Persisted system settings and graceful shutdown touchpoint (2026-11-30): `system.json` adds `autoUpdateProConsent` through `internal/api/system_settings.go` and `configapi`, while `internal/api/router.go` routes in-app update restarts through `pkg/server/server.go`'s graceful shutdown drain so open stores and background workers flush cleanly before restart.
+
 ### Docker update pull truth opens no storage or recovery path
 
 The telemetry change under `internal/api/` maps the new Docker update step

@@ -551,6 +551,19 @@ func TestLoad_ClearsPreviewConsentOnStableChannel(t *testing.T) {
 	assert.False(t, cfg.AutoUpdatePreviewConsent)
 }
 
+func TestEffectiveAutoUpdateEnabledForEditionAndEnvVeto(t *testing.T) {
+	assert.False(t, EffectiveAutoUpdateEnabledForEdition("stable", true, false, true, false), "dormant Pro stable config must stay disabled")
+	assert.True(t, EffectiveAutoUpdateEnabledForEdition("stable", true, false, true, true), "explicit Pro stable consent must activate")
+	assert.False(t, EffectiveAutoUpdateEnabledForEdition("rc", true, false, true, true), "Pro preview still requires preview consent")
+	assert.False(t, EffectiveAutoUpdateEnabledForEdition("rc", true, true, true, false), "Pro preview still requires Pro consent")
+	assert.True(t, EffectiveAutoUpdateEnabledForEdition("rc", true, true, true, true), "explicit Pro + Preview consent must activate")
+
+	t.Setenv("PULSE_DISABLE_AUTO_UPDATE", "true")
+	assert.True(t, IsAutoUpdateDisabledByEnv())
+	assert.False(t, EffectiveAutoUpdateEnabledForEdition("stable", true, false, false, false))
+	assert.False(t, EffectiveAutoUpdateEnabledForEdition("rc", true, true, true, true))
+}
+
 func TestLoad_ReadErrors(t *testing.T) {
 	if os.Getuid() == 0 {
 		t.Skip("Skipping permission tests as root")

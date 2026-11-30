@@ -5807,6 +5807,8 @@ Agent` secondary handoff against the live setup wizard instead of relying
 
 ## Current State
 
+- Server update coordination touchpoint (2026-11-30): `internal/api/router.go`, `internal/api/system_settings.go`, and `internal/api/configapi/config_system_handlers.go` wire Pulse Pro update capability detection, `SetUpdateRestartHook`, and `StartProAutoUpdater` without altering agent registration, transport, or host-agent lifecycle behavior.
+
 `internal/api/router.go` now gives Patrol a read of a Proxmox node's task log
 (`newProxmoxGuestTaskReader`, `internal/api/proxmox_guest_stop_tasks.go`), and
 `internal/api/patrol_action_broker.go` can add one sentence to a start

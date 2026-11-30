@@ -44,7 +44,13 @@ export function useSystemSettingsState({
     channel: 'stable' | 'rc',
     enabled: boolean,
     previewConsent: boolean,
-  ) => (channel === 'stable' ? enabled : enabled && previewConsent);
+    isProInApp = false,
+    proConsent = false,
+  ) => {
+    if (!enabled) return false;
+    if (isProInApp && !proConsent) return false;
+    return channel === 'stable' ? true : previewConsent;
+  };
   const [hasUnsavedChanges, setHasUnsavedChanges] = createSignal(false);
   const [pvePollingInterval, setPVEPollingInterval] = createSignal<number>(PVE_POLLING_MIN_SECONDS);
   const [pvePollingSelection, setPVEPollingSelection] = createSignal<number | 'custom'>(
@@ -83,6 +89,7 @@ export function useSystemSettingsState({
   const [updateChannel, setUpdateChannel] = createSignal<'stable' | 'rc'>('stable');
   const [autoUpdateEnabled, setAutoUpdateEnabled] = createSignal(false);
   const [autoUpdatePreviewConsent, setAutoUpdatePreviewConsent] = createSignal(false);
+  const [autoUpdateProConsent, setAutoUpdateProConsent] = createSignal(false);
   const [autoUpdateCapability, setAutoUpdateCapability] = createSignal<AutoUpdateCapability | null>(
     null,
   );
@@ -99,6 +106,8 @@ export function useSystemSettingsState({
       envOverrides().temperatureMonitoringEnabled ||
       envOverrides()['ENABLE_TEMPERATURE_MONITORING'],
     );
+  const autoUpdateEnvLocked = () =>
+    Boolean(envOverrides().autoUpdateEnabled || envOverrides()['PULSE_DISABLE_AUTO_UPDATE']);
   const hideLocalLoginLocked = () =>
     Boolean(envOverrides().hideLocalLogin || envOverrides()['PULSE_AUTH_HIDE_LOCAL_LOGIN']);
   const disableDockerUpdateActionsLocked = () =>
@@ -192,20 +201,38 @@ export function useSystemSettingsState({
       setBackupPollingUseCustom(!isPresetInterval && intervalSeconds > 0);
       const savedUpdateChannel =
         systemSettings.updateChannel === 'rc' ? ('rc' as const) : ('stable' as const);
+      const savedCapability = systemSettings.autoUpdateCapability ?? null;
+      const savedIsProInApp = savedCapability?.mechanism === 'in_app';
+      const savedEnvLocked = Boolean(
+        systemSettings.envOverrides?.autoUpdateEnabled ||
+        systemSettings.envOverrides?.['PULSE_DISABLE_AUTO_UPDATE'],
+      );
+      const savedProConsent =
+        !savedEnvLocked &&
+        savedIsProInApp &&
+        Boolean(systemSettings.autoUpdateEnabled) &&
+        Boolean(systemSettings.autoUpdateProConsent);
       const savedPreviewConsent =
+        !savedEnvLocked &&
         savedUpdateChannel === 'rc' &&
         Boolean(systemSettings.autoUpdateEnabled) &&
-        Boolean(systemSettings.autoUpdatePreviewConsent);
+        Boolean(systemSettings.autoUpdatePreviewConsent) &&
+        (!savedIsProInApp || savedProConsent);
       setUpdateChannel(savedUpdateChannel);
+      setAutoUpdateProConsent(savedProConsent);
       setAutoUpdatePreviewConsent(savedPreviewConsent);
       setAutoUpdateEnabled(
-        normalizeAutoUpdateEnabled(
-          savedUpdateChannel,
-          systemSettings.autoUpdateEnabled || false,
-          savedPreviewConsent,
-        ),
+        savedEnvLocked
+          ? false
+          : normalizeAutoUpdateEnabled(
+              savedUpdateChannel,
+              systemSettings.autoUpdateEnabled || false,
+              savedPreviewConsent,
+              savedIsProInApp,
+              savedProConsent,
+            ),
       );
-      setAutoUpdateCapability(systemSettings.autoUpdateCapability ?? null);
+      setAutoUpdateCapability(savedCapability);
 
       if (systemSettings.envOverrides) {
         setEnvOverrides(systemSettings.envOverrides);
@@ -267,13 +294,29 @@ export function useSystemSettingsState({
           pvePollingInterval: pvePollingInterval(),
           allowedOrigins: allowedOrigins(),
           updateChannel: updateChannel(),
-          autoUpdateEnabled: normalizeAutoUpdateEnabled(
-            updateChannel(),
-            autoUpdateEnabled(),
-            autoUpdatePreviewConsent(),
-          ),
-          autoUpdatePreviewConsent:
-            updateChannel() === 'rc' && autoUpdateEnabled() && autoUpdatePreviewConsent(),
+          ...(autoUpdateEnvLocked()
+            ? {}
+            : (() => {
+                const isProInApp = autoUpdateCapability()?.mechanism === 'in_app';
+                const effectiveProConsent =
+                  isProInApp && autoUpdateEnabled() && autoUpdateProConsent();
+                const effectivePreviewConsent =
+                  updateChannel() === 'rc' &&
+                  autoUpdateEnabled() &&
+                  autoUpdatePreviewConsent() &&
+                  (!isProInApp || effectiveProConsent);
+                return {
+                  autoUpdateEnabled: normalizeAutoUpdateEnabled(
+                    updateChannel(),
+                    autoUpdateEnabled(),
+                    effectivePreviewConsent,
+                    isProInApp,
+                    effectiveProConsent,
+                  ),
+                  autoUpdatePreviewConsent: effectivePreviewConsent,
+                  autoUpdateProConsent: effectiveProConsent,
+                };
+              })()),
           backupPollingEnabled: backupPollingEnabled(),
           backupPollingInterval: backupPollingInterval(),
           allowEmbedding: allowEmbedding(),
@@ -631,6 +674,9 @@ export function useSystemSettingsState({
     setAutoUpdateEnabled,
     autoUpdatePreviewConsent,
     setAutoUpdatePreviewConsent,
+    autoUpdateProConsent,
+    setAutoUpdateProConsent,
+    autoUpdateEnvLocked,
     autoUpdateCapability,
     updatePlan,
     isInstallingUpdate,

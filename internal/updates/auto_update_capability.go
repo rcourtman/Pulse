@@ -8,18 +8,24 @@ import (
 	"strings"
 	"time"
 
+	"github.com/rcourtman/pulse-go-rewrite/internal/config"
 	"github.com/rcourtman/pulse-go-rewrite/pkg/edition"
 )
 
 const (
+	AutoUpdateReasonEnvDisabled           = "env_disabled"
 	AutoUpdateReasonSourceBuild           = "source_build"
 	AutoUpdateReasonDocker                = "docker"
 	AutoUpdateReasonPro                   = "pro"
+	AutoUpdateReasonProNotActivated       = "pro_not_activated"
+	AutoUpdateReasonBinaryNotWritable     = "binary_not_writable"
 	AutoUpdateReasonUnsupportedDeployment = "unsupported_deployment"
 	AutoUpdateReasonTimerNotInstalled     = "timer_not_installed"
 	AutoUpdateReasonTimerDisabled         = "timer_disabled"
 	AutoUpdateReasonHelperMissing         = "helper_missing"
 	AutoUpdatePreviewReasonHelperOutdated = "helper_outdated"
+	AutoUpdateMechanismSystemdTimer       = "systemd_timer"
+	AutoUpdateMechanismInApp              = "in_app"
 	autoUpdatePreviewChannelsMarker       = `PULSE_AUTO_UPDATE_CHANNELS="stable rc"`
 )
 
@@ -28,6 +34,7 @@ const (
 type AutoUpdateCapability struct {
 	Supported        bool   `json:"supported"`
 	PreviewSupported bool   `json:"previewSupported"`
+	Mechanism        string `json:"mechanism,omitempty"`
 	Reason           string `json:"reason,omitempty"`
 	PreviewReason    string `json:"previewReason,omitempty"`
 }
@@ -35,16 +42,38 @@ type AutoUpdateCapability struct {
 type autoUpdateProbe struct {
 	getCurrentVersion func() (*VersionInfo, error)
 	isPro             func() bool
+	isEnvDisabled     func() bool
+	hasProCredentials func() bool
+	binaryDirWritable func() bool
 	getenv            func(string) string
 	stat              func(string) (os.FileInfo, error)
 	readFile          func(string) ([]byte, error)
 	timerState        func(unit string) (string, error)
 }
 
-func defaultAutoUpdateProbe() autoUpdateProbe {
+func defaultBinaryDirWritable() bool {
+	exePath, err := os.Executable()
+	if err != nil || strings.TrimSpace(exePath) == "" {
+		return false
+	}
+	dir := filepath.Dir(exePath)
+	f, err := os.CreateTemp(dir, ".pulse-auto-update-write-check-*")
+	if err != nil {
+		return false
+	}
+	name := f.Name()
+	_ = f.Close()
+	_ = os.Remove(name)
+	return true
+}
+
+func defaultAutoUpdateProbe(hasProCredentials func() bool) autoUpdateProbe {
 	return autoUpdateProbe{
 		getCurrentVersion: GetCurrentVersion,
 		isPro:             edition.IsPro,
+		isEnvDisabled:     config.IsAutoUpdateDisabledByEnv,
+		hasProCredentials: hasProCredentials,
+		binaryDirWritable: defaultBinaryDirWritable,
 		getenv:            os.Getenv,
 		stat:              os.Stat,
 		readFile:          os.ReadFile,
@@ -62,10 +91,23 @@ func readSystemdTimerEnabledState(unit string) (string, error) {
 // DetectAutoUpdateCapability inspects the running edition, deployment type,
 // systemd update timer, and installed host auto-update helper.
 func DetectAutoUpdateCapability() AutoUpdateCapability {
-	return detectAutoUpdateCapabilityWithProbe(defaultAutoUpdateProbe())
+	return DetectAutoUpdateCapabilityWithOptions(nil)
+}
+
+// DetectAutoUpdateCapabilityWithOptions inspects host auto-update support,
+// consulting hasProCredentials on Pulse Pro builds to verify license activation.
+func DetectAutoUpdateCapabilityWithOptions(hasProCredentials func() bool) AutoUpdateCapability {
+	return detectAutoUpdateCapabilityWithProbe(defaultAutoUpdateProbe(hasProCredentials))
 }
 
 func detectAutoUpdateCapabilityWithProbe(p autoUpdateProbe) AutoUpdateCapability {
+	if p.isEnvDisabled != nil && p.isEnvDisabled() {
+		return AutoUpdateCapability{
+			Supported: false,
+			Reason:    AutoUpdateReasonEnvDisabled,
+		}
+	}
+
 	versionInfo, err := p.getCurrentVersion()
 	if err != nil || versionInfo == nil {
 		return AutoUpdateCapability{
@@ -85,17 +127,36 @@ func detectAutoUpdateCapabilityWithProbe(p autoUpdateProbe) AutoUpdateCapability
 			Reason:    AutoUpdateReasonDocker,
 		}
 	}
-	if p.isPro() {
-		return AutoUpdateCapability{
-			Supported: false,
-			Reason:    AutoUpdateReasonPro,
-		}
-	}
+
 	deployment := strings.ToLower(strings.TrimSpace(versionInfo.DeploymentType))
 	if deployment != "systemd" && deployment != "proxmoxve" {
 		return AutoUpdateCapability{
 			Supported: false,
 			Reason:    AutoUpdateReasonUnsupportedDeployment,
+		}
+	}
+
+	// Compiled Pulse Pro systemd/Proxmox VE builds update in-process through
+	// the authenticated license download broker rather than pulse-auto-update.sh.
+	if p.isPro != nil && p.isPro() {
+		if p.binaryDirWritable != nil && !p.binaryDirWritable() {
+			return AutoUpdateCapability{
+				Supported: false,
+				Mechanism: AutoUpdateMechanismInApp,
+				Reason:    AutoUpdateReasonBinaryNotWritable,
+			}
+		}
+		if p.hasProCredentials == nil || !p.hasProCredentials() {
+			return AutoUpdateCapability{
+				Supported: false,
+				Mechanism: AutoUpdateMechanismInApp,
+				Reason:    AutoUpdateReasonProNotActivated,
+			}
+		}
+		return AutoUpdateCapability{
+			Supported:        true,
+			PreviewSupported: true,
+			Mechanism:        AutoUpdateMechanismInApp,
 		}
 	}
 
@@ -135,6 +196,7 @@ func detectAutoUpdateCapabilityWithProbe(p autoUpdateProbe) AutoUpdateCapability
 	if !timerFound {
 		return AutoUpdateCapability{
 			Supported: false,
+			Mechanism: AutoUpdateMechanismSystemdTimer,
 			Reason:    AutoUpdateReasonTimerNotInstalled,
 		}
 	}
@@ -145,6 +207,7 @@ func detectAutoUpdateCapabilityWithProbe(p autoUpdateProbe) AutoUpdateCapability
 		case "disabled", "masked", "masked-runtime":
 			return AutoUpdateCapability{
 				Supported: false,
+				Mechanism: AutoUpdateMechanismSystemdTimer,
 				Reason:    AutoUpdateReasonTimerDisabled,
 			}
 		}
@@ -162,6 +225,7 @@ func detectAutoUpdateCapabilityWithProbe(p autoUpdateProbe) AutoUpdateCapability
 	if err != nil {
 		return AutoUpdateCapability{
 			Supported: false,
+			Mechanism: AutoUpdateMechanismSystemdTimer,
 			Reason:    AutoUpdateReasonHelperMissing,
 		}
 	}
@@ -170,11 +234,13 @@ func detectAutoUpdateCapabilityWithProbe(p autoUpdateProbe) AutoUpdateCapability
 		return AutoUpdateCapability{
 			Supported:        true,
 			PreviewSupported: true,
+			Mechanism:        AutoUpdateMechanismSystemdTimer,
 		}
 	}
 	return AutoUpdateCapability{
 		Supported:        true,
 		PreviewSupported: false,
+		Mechanism:        AutoUpdateMechanismSystemdTimer,
 		PreviewReason:    AutoUpdatePreviewReasonHelperOutdated,
 	}
 }

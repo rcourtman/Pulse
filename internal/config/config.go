@@ -26,6 +26,7 @@ import (
 	"github.com/rcourtman/pulse-go-rewrite/internal/logging"
 	"github.com/rcourtman/pulse-go-rewrite/internal/utils"
 	"github.com/rcourtman/pulse-go-rewrite/pkg/auth"
+	"github.com/rcourtman/pulse-go-rewrite/pkg/edition"
 	pkglicensing "github.com/rcourtman/pulse-go-rewrite/pkg/licensing"
 	"github.com/rcourtman/pulse-go-rewrite/pkg/tlsutil"
 	"github.com/rs/zerolog/log"
@@ -96,12 +97,30 @@ func EffectiveAutoUpdatePreviewConsent(channel string, enabled bool, previewCons
 	return EffectiveUpdateChannel(channel, "") == "rc" && enabled && previewConsent
 }
 
+// IsAutoUpdateDisabledByEnv reports whether the host environment explicitly
+// vetoes unattended server auto-updates via PULSE_DISABLE_AUTO_UPDATE.
+func IsAutoUpdateDisabledByEnv() bool {
+	switch strings.ToLower(strings.TrimSpace(os.Getenv("PULSE_DISABLE_AUTO_UPDATE"))) {
+	case "1", "true", "yes":
+		return true
+	default:
+		return false
+	}
+}
+
+// EffectiveAutoUpdateProConsent returns true only on Pulse Pro builds when
+// unattended updates were explicitly adopted after in-app Pro scheduling was
+// introduced, preventing dormant stable or preview configs from self-activating.
+func EffectiveAutoUpdateProConsent(enabled bool, proEdition bool, proConsent bool) bool {
+	return proEdition && enabled && proConsent && !IsAutoUpdateDisabledByEnv()
+}
+
 // EffectiveAutoUpdateEnabledForChannel resolves whether unattended updates are
 // enabled for the active channel. Stable requires enabled; Preview (rc)
 // requires both enabled and explicit previewConsent so dormant rc+true configs
 // never self-activate.
 func EffectiveAutoUpdateEnabledForChannel(channel string, enabled bool, previewConsent bool) bool {
-	if !enabled {
+	if IsAutoUpdateDisabledByEnv() || !enabled {
 		return false
 	}
 	switch EffectiveUpdateChannel(channel, "") {
@@ -112,6 +131,16 @@ func EffectiveAutoUpdateEnabledForChannel(channel string, enabled bool, previewC
 	default:
 		return false
 	}
+}
+
+// EffectiveAutoUpdateEnabledForEdition resolves whether unattended updates are
+// active for the active channel and compiled edition. On Pulse Pro, explicit
+// proConsent is also required so previously ignored configs never self-activate.
+func EffectiveAutoUpdateEnabledForEdition(channel string, enabled bool, previewConsent bool, proEdition bool, proConsent bool) bool {
+	if proEdition && !proConsent {
+		return false
+	}
+	return EffectiveAutoUpdateEnabledForChannel(channel, enabled, previewConsent)
 }
 
 // IsPasswordHashed checks if a string looks like a bcrypt hash
@@ -267,6 +296,7 @@ type Config struct {
 	UpdateChannel            string
 	AutoUpdateEnabled        bool
 	AutoUpdatePreviewConsent bool
+	AutoUpdateProConsent     bool
 
 	// Discovery settings
 	DiscoveryEnabled bool            `envconfig:"DISCOVERY_ENABLED" default:"false"`
@@ -949,8 +979,19 @@ func load(initLogging bool) (*Config, error) {
 			}
 
 			cfg.UpdateChannel = EffectiveUpdateChannel(systemSettings.UpdateChannel, cfg.UpdateChannel)
+			proEdition := edition.IsPro()
+			cfg.AutoUpdateProConsent = EffectiveAutoUpdateProConsent(systemSettings.AutoUpdateEnabled, proEdition, systemSettings.AutoUpdateProConsent)
 			cfg.AutoUpdatePreviewConsent = EffectiveAutoUpdatePreviewConsent(cfg.UpdateChannel, systemSettings.AutoUpdateEnabled, systemSettings.AutoUpdatePreviewConsent)
-			cfg.AutoUpdateEnabled = EffectiveAutoUpdateEnabledForChannel(cfg.UpdateChannel, systemSettings.AutoUpdateEnabled, systemSettings.AutoUpdatePreviewConsent)
+			if proEdition && !cfg.AutoUpdateProConsent {
+				cfg.AutoUpdatePreviewConsent = false
+			}
+			cfg.AutoUpdateEnabled = EffectiveAutoUpdateEnabledForEdition(cfg.UpdateChannel, systemSettings.AutoUpdateEnabled, systemSettings.AutoUpdatePreviewConsent, proEdition, systemSettings.AutoUpdateProConsent)
+			if IsAutoUpdateDisabledByEnv() {
+				if cfg.EnvOverrides == nil {
+					cfg.EnvOverrides = make(map[string]bool)
+				}
+				cfg.EnvOverrides["autoUpdateEnabled"] = true
+			}
 			if systemSettings.AllowedOrigins != "" {
 				cfg.AllowedOrigins = systemSettings.AllowedOrigins
 			}

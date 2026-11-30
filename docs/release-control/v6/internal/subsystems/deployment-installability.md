@@ -4888,6 +4888,8 @@ installed removal, credential revocation, publication or whole-issue recovery.
 
 ## Current State
 
+- Unattended Pulse Pro updates (2026-11-30): Activated Pulse Pro systemd and Proxmox VE installations now support opt-in overnight in-app updates via `internal/updates/pro_auto_update.go` (02:00 to 06:00 local time with deterministic per-install jitter, durable state and failed-version suppression in `<DataPath>/pro-auto-update-state.json`, and startup reconciliation via `ReconcilePendingProAutoUpdate`). `ApplyUpdate` pins `ExpectedVersion`, enforces `RejectMajorUpgrade`, verifies the `Pulse Pro ` version prefix in `selfTestNewBinaryWithOptions`, acquires the shared installation-directory `flock` (`internal/updates/install_lock_unix.go`) also used by `RollbackToBackup` and `scripts/pulse-auto-update.sh`, runs `PreApplyCheck` before backup or binary mutation, and hands off restart through `SetRestartHook` into `pkg/server/server.go`'s graceful shutdown drain while keeping operation admission closed. `PULSE_DISABLE_AUTO_UPDATE` acts as a server-side and script-side host veto.
+
 ### Opt-in Preview channel automatic updates and host capability detection (30 November 2026)
 
 `scripts/pulse-auto-update.sh` now supports explicit opt-in unattended updates on the `rc` (Preview) channel in addition to `stable`, while preserving all existing stable-only, signature, edition, lock, and rollback gates:

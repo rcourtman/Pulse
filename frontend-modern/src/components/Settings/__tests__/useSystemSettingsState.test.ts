@@ -667,6 +667,58 @@ describe('useSystemSettingsState', () => {
     dispose();
   });
 
+  it('keeps dormant Pulse Pro autoUpdateEnabled off until explicit Pro consent is granted', async () => {
+    getSystemSettingsMock.mockResolvedValue({
+      updateChannel: 'stable',
+      autoUpdateEnabled: true,
+      autoUpdateProConsent: false,
+      autoUpdateCapability: { supported: true, previewSupported: true, mechanism: 'in_app' },
+    });
+
+    const { hookState, dispose } = mountHook();
+    await hookState.initializeSystemSettingsState();
+    await flushAsync();
+
+    expect(hookState.autoUpdateEnabled()).toBe(false);
+    expect(hookState.autoUpdateProConsent()).toBe(false);
+
+    hookState.setAutoUpdateEnabled(true);
+    hookState.setAutoUpdateProConsent(true);
+    await hookState.saveSettings();
+    await flushAsync();
+
+    expect(updateSystemSettingsMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        updateChannel: 'stable',
+        autoUpdateEnabled: true,
+        autoUpdateProConsent: true,
+      }),
+    );
+    dispose();
+  });
+
+  it('omits auto-update fields when saving unrelated settings under PULSE_DISABLE_AUTO_UPDATE', async () => {
+    getSystemSettingsMock.mockResolvedValue({
+      updateChannel: 'stable',
+      autoUpdateEnabled: false,
+      envOverrides: { autoUpdateEnabled: true },
+      autoUpdateCapability: { supported: false, previewSupported: false, reason: 'env_disabled' },
+    });
+
+    const { hookState, dispose } = mountHook();
+    await hookState.initializeSystemSettingsState();
+    await flushAsync();
+
+    expect(hookState.autoUpdateEnvLocked()).toBe(true);
+    await hookState.saveSettings();
+    await flushAsync();
+
+    const payload = updateSystemSettingsMock.mock.calls.at(-1)?.[0] as Record<string, unknown>;
+    expect(payload).not.toHaveProperty('autoUpdateEnabled');
+    expect(payload).not.toHaveProperty('autoUpdateProConsent');
+    dispose();
+  });
+
   it.each([true, false])(
     'loads the full telemetry preview on demand (reporting available: %s)',
     async (reportingAvailable) => {

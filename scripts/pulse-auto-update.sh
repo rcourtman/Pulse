@@ -111,6 +111,10 @@ verify_release_signature() {
 # Check if auto-updates are enabled and resolve the admitted channel
 check_auto_updates_enabled() {
     AUTO_UPDATE_CHANNEL="stable"
+    if [[ "${PULSE_DISABLE_AUTO_UPDATE:-}" =~ ^([Tt][Rr][Uu][Ee]|1|[Yy][Ee][Ss])$ ]]; then
+        log info "Auto-updates disabled by PULSE_DISABLE_AUTO_UPDATE environment variable"
+        exit 0
+    fi
     # Consent must come from one complete object, not matching text in a
     # truncated file, nested setting or quoted string. jq is already an
     # installer dependency; without it, leave manual updates available but

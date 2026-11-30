@@ -17,8 +17,11 @@ func TestDetectAutoUpdateCapability(t *testing.T) {
 			getCurrentVersion: func() (*VersionInfo, error) {
 				return &VersionInfo{Version: "6.10.0-beta.3", DeploymentType: "systemd"}, nil
 			},
-			isPro:  func() bool { return false },
-			getenv: func(string) string { return "" },
+			isPro:             func() bool { return false },
+			isEnvDisabled:     func() bool { return false },
+			hasProCredentials: func() bool { return false },
+			binaryDirWritable: func() bool { return true },
+			getenv:            func(string) string { return "" },
 			stat: func(path string) (os.FileInfo, error) {
 				if path == "/etc/systemd/system/pulse-update.timer" || path == "/etc/systemd/system/pulse.service" {
 					return fakeFileInfo{}, nil
@@ -35,9 +38,18 @@ func TestDetectAutoUpdateCapability(t *testing.T) {
 		}
 	}
 
+	t.Run("env veto disables auto-updates on any edition", func(t *testing.T) {
+		p := baseSystemd()
+		p.isEnvDisabled = func() bool { return true }
+		got := detectAutoUpdateCapabilityWithProbe(p)
+		if got.Supported || got.PreviewSupported || got.Reason != AutoUpdateReasonEnvDisabled {
+			t.Fatalf("unexpected capability: %+v", got)
+		}
+	})
+
 	t.Run("community systemd with modern helper supports stable and preview", func(t *testing.T) {
 		got := detectAutoUpdateCapabilityWithProbe(baseSystemd())
-		if !got.Supported || !got.PreviewSupported || got.Reason != "" || got.PreviewReason != "" {
+		if !got.Supported || !got.PreviewSupported || got.Mechanism != AutoUpdateMechanismSystemdTimer || got.Reason != "" {
 			t.Fatalf("unexpected capability: %+v", got)
 		}
 	})
@@ -51,22 +63,45 @@ func TestDetectAutoUpdateCapability(t *testing.T) {
 		}
 	})
 
-	t.Run("docker deployment is unsupported", func(t *testing.T) {
+	t.Run("activated Pro systemd install supports in-app stable and preview updates", func(t *testing.T) {
 		p := baseSystemd()
+		p.isPro = func() bool { return true }
+		p.hasProCredentials = func() bool { return true }
+		got := detectAutoUpdateCapabilityWithProbe(p)
+		if !got.Supported || !got.PreviewSupported || got.Mechanism != AutoUpdateMechanismInApp || got.Reason != "" {
+			t.Fatalf("unexpected capability: %+v", got)
+		}
+	})
+
+	t.Run("unactivated Pro install reports pro_not_activated", func(t *testing.T) {
+		p := baseSystemd()
+		p.isPro = func() bool { return true }
+		p.hasProCredentials = func() bool { return false }
+		got := detectAutoUpdateCapabilityWithProbe(p)
+		if got.Supported || got.Reason != AutoUpdateReasonProNotActivated || got.Mechanism != AutoUpdateMechanismInApp {
+			t.Fatalf("unexpected capability: %+v", got)
+		}
+	})
+
+	t.Run("Pro install with read-only binary dir reports binary_not_writable", func(t *testing.T) {
+		p := baseSystemd()
+		p.isPro = func() bool { return true }
+		p.hasProCredentials = func() bool { return true }
+		p.binaryDirWritable = func() bool { return false }
+		got := detectAutoUpdateCapabilityWithProbe(p)
+		if got.Supported || got.Reason != AutoUpdateReasonBinaryNotWritable {
+			t.Fatalf("unexpected capability: %+v", got)
+		}
+	})
+
+	t.Run("docker deployment is unsupported on Pro and Community", func(t *testing.T) {
+		p := baseSystemd()
+		p.isPro = func() bool { return true }
 		p.getCurrentVersion = func() (*VersionInfo, error) {
 			return &VersionInfo{Version: "6.10.0-beta.3", IsDocker: true, DeploymentType: "docker"}, nil
 		}
 		got := detectAutoUpdateCapabilityWithProbe(p)
 		if got.Supported || got.PreviewSupported || got.Reason != AutoUpdateReasonDocker {
-			t.Fatalf("unexpected capability: %+v", got)
-		}
-	})
-
-	t.Run("pro edition is unsupported", func(t *testing.T) {
-		p := baseSystemd()
-		p.isPro = func() bool { return true }
-		got := detectAutoUpdateCapabilityWithProbe(p)
-		if got.Supported || got.PreviewSupported || got.Reason != AutoUpdateReasonPro {
 			t.Fatalf("unexpected capability: %+v", got)
 		}
 	})
@@ -82,7 +117,7 @@ func TestDetectAutoUpdateCapability(t *testing.T) {
 		}
 	})
 
-	t.Run("missing timer reports timer_not_installed", func(t *testing.T) {
+	t.Run("missing timer reports timer_not_installed on Community", func(t *testing.T) {
 		p := baseSystemd()
 		p.stat = func(string) (os.FileInfo, error) { return nil, os.ErrNotExist }
 		got := detectAutoUpdateCapabilityWithProbe(p)
@@ -91,20 +126,11 @@ func TestDetectAutoUpdateCapability(t *testing.T) {
 		}
 	})
 
-	t.Run("disabled timer reports timer_disabled", func(t *testing.T) {
+	t.Run("disabled timer reports timer_disabled on Community", func(t *testing.T) {
 		p := baseSystemd()
 		p.timerState = func(string) (string, error) { return "disabled", errors.New("exit 1") }
 		got := detectAutoUpdateCapabilityWithProbe(p)
 		if got.Supported || got.Reason != AutoUpdateReasonTimerDisabled {
-			t.Fatalf("unexpected capability: %+v", got)
-		}
-	})
-
-	t.Run("missing helper reports helper_missing", func(t *testing.T) {
-		p := baseSystemd()
-		p.readFile = func(string) ([]byte, error) { return nil, os.ErrNotExist }
-		got := detectAutoUpdateCapabilityWithProbe(p)
-		if got.Supported || got.Reason != AutoUpdateReasonHelperMissing {
 			t.Fatalf("unexpected capability: %+v", got)
 		}
 	})

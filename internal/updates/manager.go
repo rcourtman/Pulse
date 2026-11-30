@@ -250,6 +250,10 @@ type Manager struct {
 	// compiled Pro binary (SetProUpdateCredentialSource, wired at startup).
 	// Nil on the community binary.
 	proCredentialSource func() (ProUpdateCredentials, bool)
+	restartHook         func()
+	installLockDirFn    func() string
+	proSchedulerStopMu  sync.Mutex
+	proSchedulerStarted bool
 
 	// operationGeneration advances, under updateMu, each time an apply or
 	// rollback is admitted. An update check may publish statuses only while
@@ -291,6 +295,16 @@ type ApplyUpdateRequest struct {
 	// server download broker over this community binary (see
 	// ApplyProRuntimeSwitch). DownloadURL is not used.
 	SwitchToProRuntime bool
+	// ExpectedVersion pins apply-time broker resolution to the checked version.
+	// If the broker now points at a different release, ApplyUpdate aborts.
+	ExpectedVersion string
+	// RejectMajorUpgrade refuses an apply when the freshly resolved artifact
+	// crosses a major version boundary (used by unattended updates).
+	RejectMajorUpgrade bool
+	// PreApplyCheck runs after download, signature verification, and binary
+	// self-test, immediately before backup and replacement, while the install
+	// directory flock is held. Returning an error aborts with zero mutation.
+	PreApplyCheck func(ctx context.Context, resolvedVersion string) error
 }
 
 // RollbackRequest describes a rollback of a recorded update, restoring the
@@ -330,6 +344,21 @@ func NewManager(cfg *config.Config) *Manager {
 // SetHistory wires an update history sink for recording update progress.
 func (m *Manager) SetHistory(history *UpdateHistory) {
 	m.history = history
+}
+
+// SetRestartHook wires a graceful process-shutdown trigger used after binary
+// replacement instead of an abrupt os.Exit(0).
+func (m *Manager) SetRestartHook(fn func()) {
+	m.lifecycleMu.Lock()
+	defer m.lifecycleMu.Unlock()
+	m.restartHook = fn
+}
+
+// HasProUpdateCredentials reports whether usable Pulse Pro activation
+// credentials are currently available for the private download broker.
+func (m *Manager) HasProUpdateCredentials() bool {
+	_, ok := m.proUpdateCredentials()
+	return ok
 }
 
 // GetProgressChannel returns the channel for update progress
@@ -738,11 +767,17 @@ func (m *Manager) ApplyUpdate(ctx context.Context, req ApplyUpdateRequest) error
 		return fmt.Errorf("manual migration required: Pulse v4 is a complete rewrite. Please create a fresh installation. See %s", updateReleaseMigrationURL())
 	}
 
-	// Ensure only one update runs at a time.
+	// Ensure only one update runs at a time. When binary replacement succeeds
+	// and restart is scheduled, keep admission closed through process shutdown.
 	if !m.admitUpdateOperation() {
 		return fmt.Errorf("update already in progress")
 	}
-	defer m.releaseUpdateOperation()
+	keepOperationLocked := false
+	defer func() {
+		if !keepOperationLocked {
+			m.releaseUpdateOperation()
+		}
+	}()
 
 	m.updateStatus("downloading", 10, "Downloading update...")
 
@@ -781,6 +816,28 @@ func (m *Manager) ApplyUpdate(ctx context.Context, req ApplyUpdateRequest) error
 		if err := ensureApplyTargetIsNewer(currentInfo.Version, artifact.version); err != nil {
 			m.updateStatus("error", 10, "Update rejected", err)
 			return err
+		}
+	}
+	if expected := strings.TrimPrefix(strings.TrimSpace(req.ExpectedVersion), "v"); expected != "" {
+		resolved := strings.TrimPrefix(strings.TrimSpace(artifact.version), "v")
+		if resolved != expected {
+			driftErr := fmt.Errorf("resolved update target %s does not match approved version %s", artifact.version, req.ExpectedVersion)
+			m.updateStatus("error", 10, "Update target changed before apply", driftErr)
+			return driftErr
+		}
+	}
+	if req.RejectMajorUpgrade {
+		curVer, curErr := ParseVersion(currentInfo.Version)
+		tgtVer, tgtErr := ParseVersion(artifact.version)
+		if curErr != nil || tgtErr != nil {
+			majorErr := fmt.Errorf("cannot verify major version boundary for %s -> %s", currentInfo.Version, artifact.version)
+			m.updateStatus("error", 10, "Update rejected", majorErr)
+			return majorErr
+		}
+		if tgtVer.Major > curVer.Major {
+			majorErr := fmt.Errorf("major version upgrade (%s -> %s) requires manual approval", currentInfo.Version, artifact.version)
+			m.updateStatus("error", 10, "Major upgrade skipped", majorErr)
+			return majorErr
 		}
 	}
 
@@ -925,13 +982,39 @@ func (m *Manager) ApplyUpdate(ctx context.Context, req ApplyUpdateRequest) error
 		runErr = err
 		return runErr
 	}
-	if err := selfTestNewBinary(ctx, newBinary, extractDir, artifact.version); err != nil {
+	if err := selfTestNewBinaryWithOptions(ctx, newBinary, extractDir, artifact.version, useBroker); err != nil {
 		selfTestErr := fmt.Errorf("new binary failed pre-install validation: %w", err)
 		m.updateStatus("error", 50, "New binary failed pre-install validation", selfTestErr)
 		runErr = selfTestErr
 		return runErr
 	}
-	log.Info().Str("version", artifact.version).Msg("New binary passed pre-install self-test")
+	log.Info().Str("version", artifact.version).Bool("proEdition", useBroker).Msg("New binary passed pre-install self-test")
+
+	// Coordinate with scripts/pulse-auto-update.sh and manual installer runs via
+	// the shared installation directory inode flock before mutating files.
+	lockDirFn := m.installLockDirFn
+	if lockDirFn == nil {
+		lockDirFn = resolveInstallLockDir
+	}
+	unlockInstallDir, lockErr := acquireInstallDirLock(lockDirFn())
+	if lockErr != nil {
+		m.updateStatus("error", 55, "Another update is already in progress", lockErr)
+		runErr = lockErr
+		return runErr
+	}
+	defer func() {
+		if !keepOperationLocked {
+			unlockInstallDir()
+		}
+	}()
+
+	if req.PreApplyCheck != nil {
+		if err := req.PreApplyCheck(ctx, artifact.version); err != nil {
+			m.updateStatus("error", 58, "Update cancelled before installation", err)
+			runErr = err
+			return runErr
+		}
+	}
 
 	m.updateStatus("backing-up", 60, "Creating backup...")
 
@@ -967,10 +1050,21 @@ func (m *Manager) ApplyUpdate(ctx context.Context, req ApplyUpdateRequest) error
 
 	m.updateStatus("restarting", 95, "Restarting service...")
 
-	// Schedule a clean exit after a short delay - systemd will restart us
+	// Schedule a graceful shutdown after a short delay so SSE clients observe
+	// completion and systemd restarts Pulse on the new binary. Keep operation
+	// admission and the install-directory flock closed through shutdown.
 	if !dockerUpdatesAllowed() {
+		keepOperationLocked = true
+		m.lifecycleMu.RLock()
+		restartFn := m.restartHook
+		m.lifecycleMu.RUnlock()
 		go func() {
 			time.Sleep(2 * time.Second)
+			if restartFn != nil {
+				log.Info().Msg("Triggering graceful shutdown for restart after update")
+				restartFn()
+				return
+			}
 			log.Info().Msg("Exiting for restart after update")
 			os.Exit(0)
 		}()
@@ -2112,6 +2206,16 @@ func (m *Manager) RollbackToBackup(ctx context.Context, req RollbackRequest) err
 		return fmt.Errorf("update already in progress")
 	}
 	defer m.releaseUpdateOperation()
+
+	lockDirFn := m.installLockDirFn
+	if lockDirFn == nil {
+		lockDirFn = resolveInstallLockDir
+	}
+	unlockInstallDir, lockErr := acquireInstallDirLock(lockDirFn())
+	if lockErr != nil {
+		return lockErr
+	}
+	defer unlockInstallDir()
 
 	initiatedBy := req.InitiatedBy
 	if initiatedBy == "" {

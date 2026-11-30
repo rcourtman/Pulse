@@ -62,6 +62,7 @@ import (
 	"github.com/rcourtman/pulse-go-rewrite/pkg/aicontracts"
 	"github.com/rcourtman/pulse-go-rewrite/pkg/auth"
 	"github.com/rcourtman/pulse-go-rewrite/pkg/diskinventory"
+	"github.com/rcourtman/pulse-go-rewrite/pkg/edition"
 	"github.com/rcourtman/pulse-go-rewrite/pkg/extensions"
 	metricstore "github.com/rcourtman/pulse-go-rewrite/pkg/metrics"
 	"github.com/rcourtman/pulse-go-rewrite/pkg/reporting"
@@ -619,6 +620,11 @@ func (r *Router) setupRoutes() {
 			InstanceFingerprint: state.InstanceFingerprint,
 		}, true
 	})
+	if r.systemSettingsHandler != nil {
+		r.systemSettingsHandler.autoUpdateCapabilityFunc = func() updates.AutoUpdateCapability {
+			return updates.DetectAutoUpdateCapabilityWithOptions(r.updateManager.HasProUpdateCredentials)
+		}
+	}
 	rbacProvider := r.rbacProvider
 	orgHandlers := NewOrgHandlers(r.multiTenant, r.mtMonitor, rbacProvider)
 	orgHandlers.SetHostedMode(r.hostedMode)
@@ -1450,6 +1456,22 @@ func (r *Router) Handler() http.Handler {
 // StartBackgroundWorkers starts router-owned background workers for the API
 // server lifecycle. Unit tests that only need the HTTP handler can construct a
 // router without starting update checks or WebSocket forwarding loops.
+// SetUpdateRestartHook registers a graceful shutdown callback for in-app
+// updates so binary replacement drains active server work before exiting.
+func (r *Router) SetUpdateRestartHook(fn func()) {
+	if r.updateManager != nil {
+		r.updateManager.SetRestartHook(fn)
+	}
+}
+
+// StartProAutoUpdater starts the overnight unattended Pulse Pro updater loop
+// on supported Pulse Pro systemd and Proxmox VE installations.
+func (r *Router) StartProAutoUpdater(ctx context.Context) {
+	if r.updateManager != nil {
+		r.updateManager.StartProAutoUpdater(ctx)
+	}
+}
+
 func (r *Router) StartBackgroundWorkers() {
 	if r == nil {
 		return
@@ -7993,7 +8015,7 @@ func (r *Router) handleConfig(w http.ResponseWriter, req *http.Request) {
 	// Return public configuration
 	payload := map[string]interface{}{
 		"csrfProtection":    false, // Not implemented yet
-		"autoUpdateEnabled": config.EffectiveAutoUpdateEnabledForChannel(r.config.UpdateChannel, r.config.AutoUpdateEnabled, r.config.AutoUpdatePreviewConsent),
+		"autoUpdateEnabled": config.EffectiveAutoUpdateEnabledForEdition(r.config.UpdateChannel, r.config.AutoUpdateEnabled, r.config.AutoUpdatePreviewConsent, edition.IsPro(), r.config.AutoUpdateProConsent),
 		"updateChannel":     config.EffectiveUpdateChannel(r.config.UpdateChannel, ""),
 	}
 
