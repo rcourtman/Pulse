@@ -1,0 +1,49 @@
+{
+  "version": 1,
+  "base_sha": "c1df6e2f1e8737ec907e91772d0bcd404e4c5063",
+  "verified_at": "2026-11-30T11:21:47Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/api/settings.ts",
+    "frontend-modern/src/components/Settings/UpdatesSettingsPanel.tsx",
+    "frontend-modern/src/components/Settings/useSettingsSystemPanels.tsx",
+    "frontend-modern/src/components/Settings/useSystemSettingsState.ts",
+    "frontend-modern/src/types/config.ts",
+    "frontend-modern/src/utils/updatesPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/api/settings.ts": "f48d104ec002cde70cd3c5ea3ef614cab40982fef039d84305de83431b4b187f",
+    "frontend-modern/src/components/Settings/UpdatesSettingsPanel.tsx": "bd36739fb0cefdf5448afe9003506733c0e6f98819ef5d8b22ccdabe93fcac9c",
+    "frontend-modern/src/components/Settings/useSettingsSystemPanels.tsx": "dad1c1481d9736338c38b38b1cfeb2b50baec6b28bae4658fa269cdfc8055757",
+    "frontend-modern/src/components/Settings/useSystemSettingsState.ts": "cdf0177fade0a57c96aa53b6ad035e8a05d115799790b41115a9e9bae8f90285",
+    "frontend-modern/src/types/config.ts": "1e49b96176c998b330ac59be24cead8efacff1d22b09201fd548c883204c143c",
+    "frontend-modern/src/utils/updatesPresentation.ts": "92e77ba59064137a99e139bb70353240f1a356aedf5208625184cf338fffd9f4"
+  },
+  "routes": [
+    "/settings/system-updates"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Stable channel with Automatic Updates enabled on supported host",
+    "Preview channel after channel switch with Automatic Updates reset to off and opt-in notice visible",
+    "Preview channel with explicit Automatic Updates opt-in saved and persisted across full page reload",
+    "Mobile 390x844 Preview channel with Automatic Updates enabled and zero horizontal overflow",
+    "Unsupported host capability states: Docker container, Pulse Pro edition, and outdated host auto-update helper"
+  ],
+  "interactions": [
+    "Authenticated via /api/login against locally built release-versioned Pulse binary with embedded frontend dist",
+    "Switched channel from Stable to Preview and confirmed toggle reset to unchecked while staying enabled on supported host",
+    "Toggled Automatic Updates on under Preview, saved settings, verified POST /api/system/settings/update sent autoUpdateEnabled=true and autoUpdatePreviewConsent=true, and confirmed system.json on disk",
+    "Reloaded /settings/system-updates and verified Preview channel and Automatic Updates remained enabled",
+    "Inspected desktop and mobile screenshots to verify OFF toggle contrast, schedule copy, and unsupported capability notices"
+  ]
+}

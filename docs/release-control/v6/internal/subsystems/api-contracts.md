@@ -15260,3 +15260,11 @@ builds and shipped guides. Verified by `availability_push_handlers_test.go`,
 - `pkg/pulsecli/topology.go` and `pkg/pulsecli/root.go` add `pulse topology` (`--format json|markdown`, `--anonymize`, `--summary-only`, `--limit`, and env token resolution at runtime so `--help` never discloses `PULSE_API_TOKEN`).
 
 Verified by `internal/api/agent_topology_test.go`, `internal/api/route_inventory_test.go`, `internal/api/contract_test.go`, `internal/agentcapabilities/topology_projection_test.go`, and `pkg/pulsecli/topology_test.go`.
+
+### Additive Preview auto-update consent and capability fields (30 November 2026)
+
+`GET /api/system/settings` and `POST /api/system/settings/update` carry two additive fields without altering existing stable-channel semantics:
+
+- `autoUpdatePreviewConsent` (boolean, optional): validated as boolean on write, persisted only when `updateChannel == "rc"` and `autoUpdateEnabled == true`, and cleared when switching back to `stable` or disabling auto-updates.
+- `autoUpdateCapability` (object on `GET /api/system/settings`): reports `{supported, previewSupported, reason?, previewReason?}` from `internal/updates/auto_update_capability.go`.
+- `GET /api/config` and `internal/api/configapi/config_system_handlers.go` resolve effective `autoUpdateEnabled` through `EffectiveAutoUpdateEnabledForChannel` so dormant `rc + true` without explicit consent continues to report `false`.

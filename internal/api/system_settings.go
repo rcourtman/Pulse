@@ -21,6 +21,7 @@ import (
 	"github.com/rcourtman/pulse-go-rewrite/internal/monitoring"
 	"github.com/rcourtman/pulse-go-rewrite/internal/notifications"
 	"github.com/rcourtman/pulse-go-rewrite/internal/telemetry"
+	pulseupdates "github.com/rcourtman/pulse-go-rewrite/internal/updates"
 	"github.com/rcourtman/pulse-go-rewrite/internal/utils"
 	"github.com/rcourtman/pulse-go-rewrite/internal/websocket"
 	"github.com/rs/zerolog/log"
@@ -62,12 +63,14 @@ type SystemSettingsHandler struct {
 	mtMonitor                      interface {
 		GetMonitor(string) (*monitoring.Monitor, error)
 	}
-	defaultMonitor SystemSettingsMonitor
+	defaultMonitor           SystemSettingsMonitor
+	autoUpdateCapabilityFunc func() pulseupdates.AutoUpdateCapability
 }
 
 type SystemSettingsResponse struct {
 	config.SystemSettings
-	EnvOverrides map[string]bool `json:"envOverrides"`
+	EnvOverrides         map[string]bool                    `json:"envOverrides"`
+	AutoUpdateCapability *pulseupdates.AutoUpdateCapability `json:"autoUpdateCapability,omitempty"`
 }
 
 type TelemetryPreviewResponse struct {
@@ -510,6 +513,11 @@ func validateSystemSettings(_ *config.SystemSettings, rawRequest map[string]inte
 			return fmt.Errorf("autoUpdateEnabled must be a boolean")
 		}
 	}
+	if val, ok := rawRequest["autoUpdatePreviewConsent"]; ok {
+		if _, ok := val.(bool); !ok {
+			return fmt.Errorf("autoUpdatePreviewConsent must be a boolean")
+		}
+	}
 
 	if val, ok := rawRequest["discoveryEnabled"]; ok {
 		if _, ok := val.(bool); !ok {
@@ -779,7 +787,8 @@ func (h *SystemSettingsHandler) HandleGetSystemSettings(w http.ResponseWriter, r
 		// Expose effective telemetry value (respects env override)
 		effectiveTelemetry := h.config.TelemetryEnabled
 		settings.TelemetryEnabled = &effectiveTelemetry
-		settings.AutoUpdateEnabled = config.EffectiveAutoUpdateEnabled(settings.UpdateChannel, settings.AutoUpdateEnabled)
+		settings.AutoUpdatePreviewConsent = config.EffectiveAutoUpdatePreviewConsent(settings.UpdateChannel, settings.AutoUpdateEnabled, settings.AutoUpdatePreviewConsent)
+		settings.AutoUpdateEnabled = config.EffectiveAutoUpdateEnabledForChannel(settings.UpdateChannel, settings.AutoUpdateEnabled, settings.AutoUpdatePreviewConsent)
 	}
 
 	// Include env override information
@@ -788,6 +797,12 @@ func (h *SystemSettingsHandler) HandleGetSystemSettings(w http.ResponseWriter, r
 		response.SystemSettings = *settings
 	}
 	response.EnvOverrides = h.config.EnvOverrides
+	detectCapability := h.autoUpdateCapabilityFunc
+	if detectCapability == nil {
+		detectCapability = pulseupdates.DetectAutoUpdateCapability
+	}
+	capVal := detectCapability()
+	response.AutoUpdateCapability = &capVal
 	response = response.NormalizeCollections()
 
 	if err := utils.WriteJSONResponse(w, response); err != nil {
@@ -998,6 +1013,9 @@ func (h *SystemSettingsHandler) HandleUpdateSystemSettings(w http.ResponseWriter
 	if _, ok := rawRequest["autoUpdateEnabled"]; ok {
 		settings.AutoUpdateEnabled = updates.AutoUpdateEnabled
 	}
+	if _, ok := rawRequest["autoUpdatePreviewConsent"]; ok {
+		settings.AutoUpdatePreviewConsent = updates.AutoUpdatePreviewConsent
+	}
 	if _, ok := rawRequest["discoveryEnabled"]; ok {
 		settings.DiscoveryEnabled = updates.DiscoveryEnabled
 	}
@@ -1041,7 +1059,8 @@ func (h *SystemSettingsHandler) HandleUpdateSystemSettings(w http.ResponseWriter
 		settings.FullWidthMode = updates.FullWidthMode
 	}
 	settings.UpdateChannel = config.EffectiveUpdateChannel(settings.UpdateChannel, h.config.UpdateChannel)
-	settings.AutoUpdateEnabled = config.EffectiveAutoUpdateEnabled(settings.UpdateChannel, settings.AutoUpdateEnabled)
+	settings.AutoUpdatePreviewConsent = config.EffectiveAutoUpdatePreviewConsent(settings.UpdateChannel, settings.AutoUpdateEnabled, settings.AutoUpdatePreviewConsent)
+	settings.AutoUpdateEnabled = config.EffectiveAutoUpdateEnabledForChannel(settings.UpdateChannel, settings.AutoUpdateEnabled, settings.AutoUpdatePreviewConsent)
 
 	// Pre-save validation (may return errors before anything is persisted)
 	if settings.Theme != "" && settings.Theme != "light" && settings.Theme != "dark" {
@@ -1121,7 +1140,8 @@ func (h *SystemSettingsHandler) HandleUpdateSystemSettings(w http.ResponseWriter
 		// selection; the ordinary settings writer must publish on it too.
 		config.Mu.Lock()
 		h.config.UpdateChannel = settings.UpdateChannel
-		h.config.AutoUpdateEnabled = config.EffectiveAutoUpdateEnabled(settings.UpdateChannel, settings.AutoUpdateEnabled)
+		h.config.AutoUpdatePreviewConsent = settings.AutoUpdatePreviewConsent
+		h.config.AutoUpdateEnabled = config.EffectiveAutoUpdateEnabledForChannel(settings.UpdateChannel, settings.AutoUpdateEnabled, settings.AutoUpdatePreviewConsent)
 		config.Mu.Unlock()
 		h.config.DiscoveryEnabled = settings.DiscoveryEnabled
 		if settings.DiscoverySubnet != "" {

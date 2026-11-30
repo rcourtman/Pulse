@@ -4888,6 +4888,16 @@ installed removal, credential revocation, publication or whole-issue recovery.
 
 ## Current State
 
+### Opt-in Preview channel automatic updates and host capability detection (30 November 2026)
+
+`scripts/pulse-auto-update.sh` now supports explicit opt-in unattended updates on the `rc` (Preview) channel in addition to `stable`, while preserving all existing stable-only, signature, edition, lock, and rollback gates:
+
+- Declares `PULSE_AUTO_UPDATE_CHANNELS="stable rc"` so the runtime backend can detect whether the installed host script supports Preview automation.
+- Requires top-level `autoUpdatePreviewConsent: true` alongside `autoUpdateEnabled: true` on `rc` so dormant `{"updateChannel":"rc","autoUpdateEnabled":true}` configs remain disabled.
+- Selects the highest eligible Preview release via object-bound `jq` checks on `releases?per_page=100` (accepting stable releases and published `alpha`, `beta`, or `rc` tags matching `v?MAJOR.MINOR.PATCH-(alpha|beta|rc).N` with matching `prerelease` flags) and SemVer 2.0.0 numeric prerelease ordering (`version_greater_than`).
+- Re-verifies persisted consent and channel under the install-directory `flock` when invoked through `main()`.
+- `internal/updates/auto_update_capability.go` exposes `DetectAutoUpdateCapability()` so Settings accurately reports whether the running host supports stable and Preview automatic updates (or why it does not: Docker, Pulse Pro, source build, missing or disabled timer, missing helper, or outdated stable-only helper).
+
 ### QNAP boot updates preserve unrelated startup work (27 October 2026)
 
 The agent installer stages a same-filesystem autorun replacement and admits

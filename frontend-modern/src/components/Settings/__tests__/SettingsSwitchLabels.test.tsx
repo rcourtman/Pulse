@@ -30,7 +30,7 @@ describe('settings switch labels', () => {
       />
     ));
 
-    expect(screen.getByRole('checkbox', { name: 'Automatic Stable Updates' })).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: 'Automatic Updates' })).toBeInTheDocument();
   });
 
   it('keeps the running release notes available from update settings', () => {

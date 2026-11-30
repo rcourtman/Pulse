@@ -8,7 +8,7 @@ import { logger } from '@/utils/logger';
 import { updateStore } from '@/stores/updates';
 import { copyToClipboard } from '@/utils/clipboard';
 import { loadRuntimeBranding, updateDockerUpdateActionsSetting } from '@/stores/systemSettings';
-import type { ReportBrandSettings } from '@/types/config';
+import type { AutoUpdateCapability, ReportBrandSettings } from '@/types/config';
 import {
   BACKUP_INTERVAL_OPTIONS,
   getCheckForUpdatesErrorMessage,
@@ -40,8 +40,11 @@ export function useSystemSettingsState({
   setDiscoveryEnabled,
   applySavedDiscoverySubnet,
 }: UseSystemSettingsStateParams) {
-  const normalizeAutoUpdateEnabled = (channel: 'stable' | 'rc', enabled: boolean) =>
-    channel === 'stable' && enabled;
+  const normalizeAutoUpdateEnabled = (
+    channel: 'stable' | 'rc',
+    enabled: boolean,
+    previewConsent: boolean,
+  ) => (channel === 'stable' ? enabled : enabled && previewConsent);
   const [hasUnsavedChanges, setHasUnsavedChanges] = createSignal(false);
   const [pvePollingInterval, setPVEPollingInterval] = createSignal<number>(PVE_POLLING_MIN_SECONDS);
   const [pvePollingSelection, setPVEPollingSelection] = createSignal<number | 'custom'>(
@@ -79,6 +82,10 @@ export function useSystemSettingsState({
   const [checkingForUpdates, setCheckingForUpdates] = createSignal(false);
   const [updateChannel, setUpdateChannel] = createSignal<'stable' | 'rc'>('stable');
   const [autoUpdateEnabled, setAutoUpdateEnabled] = createSignal(false);
+  const [autoUpdatePreviewConsent, setAutoUpdatePreviewConsent] = createSignal(false);
+  const [autoUpdateCapability, setAutoUpdateCapability] = createSignal<AutoUpdateCapability | null>(
+    null,
+  );
   const [updatePlan, setUpdatePlan] = createSignal<UpdatePlan | null>(null);
   const [isInstallingUpdate, setIsInstallingUpdate] = createSignal(false);
   const [showUpdateConfirmation, setShowUpdateConfirmation] = createSignal(false);
@@ -185,10 +192,20 @@ export function useSystemSettingsState({
       setBackupPollingUseCustom(!isPresetInterval && intervalSeconds > 0);
       const savedUpdateChannel =
         systemSettings.updateChannel === 'rc' ? ('rc' as const) : ('stable' as const);
+      const savedPreviewConsent =
+        savedUpdateChannel === 'rc' &&
+        Boolean(systemSettings.autoUpdateEnabled) &&
+        Boolean(systemSettings.autoUpdatePreviewConsent);
       setUpdateChannel(savedUpdateChannel);
+      setAutoUpdatePreviewConsent(savedPreviewConsent);
       setAutoUpdateEnabled(
-        normalizeAutoUpdateEnabled(savedUpdateChannel, systemSettings.autoUpdateEnabled || false),
+        normalizeAutoUpdateEnabled(
+          savedUpdateChannel,
+          systemSettings.autoUpdateEnabled || false,
+          savedPreviewConsent,
+        ),
       );
+      setAutoUpdateCapability(systemSettings.autoUpdateCapability ?? null);
 
       if (systemSettings.envOverrides) {
         setEnvOverrides(systemSettings.envOverrides);
@@ -250,7 +267,13 @@ export function useSystemSettingsState({
           pvePollingInterval: pvePollingInterval(),
           allowedOrigins: allowedOrigins(),
           updateChannel: updateChannel(),
-          autoUpdateEnabled: normalizeAutoUpdateEnabled(updateChannel(), autoUpdateEnabled()),
+          autoUpdateEnabled: normalizeAutoUpdateEnabled(
+            updateChannel(),
+            autoUpdateEnabled(),
+            autoUpdatePreviewConsent(),
+          ),
+          autoUpdatePreviewConsent:
+            updateChannel() === 'rc' && autoUpdateEnabled() && autoUpdatePreviewConsent(),
           backupPollingEnabled: backupPollingEnabled(),
           backupPollingInterval: backupPollingInterval(),
           allowEmbedding: allowEmbedding(),
@@ -606,6 +629,9 @@ export function useSystemSettingsState({
     setUpdateChannel,
     autoUpdateEnabled,
     setAutoUpdateEnabled,
+    autoUpdatePreviewConsent,
+    setAutoUpdatePreviewConsent,
+    autoUpdateCapability,
     updatePlan,
     isInstallingUpdate,
     showUpdateConfirmation,

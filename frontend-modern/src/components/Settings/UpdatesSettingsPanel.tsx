@@ -13,6 +13,7 @@ import CircleHelp from 'lucide-solid/icons/circle-help';
 import ArrowRight from 'lucide-solid/icons/arrow-right';
 import Package from 'lucide-solid/icons/package';
 import type { UpdateInfo, VersionInfo, UpdatePlan } from '@/api/updates';
+import type { AutoUpdateCapability } from '@/types/config';
 import { runtimeCapabilities } from '@/stores/license';
 import {
   buildDockerImageTag,
@@ -36,6 +37,7 @@ import {
   getUpdatePreparationDescription,
   getUpdateBuildBadges,
   getUpdateCheckedLabel,
+  getAutoUpdateControlState,
   getUpdateCheckModeLabel,
   getUpdatePrimaryStatusLabel,
   UPDATES_PANEL_COPY,
@@ -51,6 +53,8 @@ export interface UpdatesSettingsPanelProps {
   setUpdateChannel: Setter<'stable' | 'rc'>;
   autoUpdateEnabled: Accessor<boolean>;
   setAutoUpdateEnabled: Setter<boolean>;
+  setAutoUpdatePreviewConsent?: Setter<boolean>;
+  autoUpdateCapability?: Accessor<AutoUpdateCapability | null>;
   checkForUpdates: () => Promise<void>;
   setHasUnsavedChanges: Setter<boolean>;
   // Update installation props
@@ -75,7 +79,14 @@ export const UpdatesSettingsPanel: Component<UpdatesSettingsPanelProps> = (props
   // a Pro-runtime install must never be shown community pull commands.
   const isProRuntime = () => runtimeCapabilities()?.runtime?.build === 'pro';
   const isPreviewChannel = () => props.updateChannel() === 'rc';
-  const autoUpdateLocked = () => Boolean(props.versionInfo()?.isSourceBuild || isPreviewChannel());
+  const autoUpdateControl = () =>
+    getAutoUpdateControlState({
+      channel: props.updateChannel(),
+      versionInfo: props.versionInfo(),
+      isProRuntime: isProRuntime(),
+      capability: props.autoUpdateCapability?.(),
+    });
+  const autoUpdateLocked = () => !autoUpdateControl().supported;
   const updateChannelOptions = (): SelectionCardOption<UpdateChannelOptionValue>[] =>
     getUpdateChannelCardOptions(props.versionInfo()).map((option) => ({
       ...option,
@@ -272,7 +283,7 @@ export const UpdatesSettingsPanel: Component<UpdatesSettingsPanelProps> = (props
             <div class="bg-surface border-t border-border px-4 py-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
               <p class="text-xs text-muted">
                 {getUpdateCheckModeLabel(
-                  props.autoUpdateEnabled(),
+                  autoUpdateControl().supported && props.autoUpdateEnabled(),
                   props.versionInfo()?.isSourceBuild,
                 )}
               </p>
@@ -345,8 +356,11 @@ export const UpdatesSettingsPanel: Component<UpdatesSettingsPanelProps> = (props
             options={updateChannelOptions()}
             value={props.updateChannel()}
             onChange={(value) => {
-              if (value === 'rc') {
-                props.setAutoUpdateEnabled(false);
+              if (value !== props.updateChannel()) {
+                props.setAutoUpdatePreviewConsent?.(false);
+                if (value === 'rc') {
+                  props.setAutoUpdateEnabled(false);
+                }
               }
               props.setUpdateChannel(value);
               props.setHasUnsavedChanges(true);
@@ -386,36 +400,57 @@ export const UpdatesSettingsPanel: Component<UpdatesSettingsPanelProps> = (props
                   <span id={autoUpdateTitleId} class="text-sm font-medium text-base-content">
                     {UPDATES_PANEL_COPY.autoUpdateTitle}
                   </span>
-                  <p class="text-xs text-muted">{UPDATES_PANEL_COPY.autoUpdateDescription}</p>
+                  <p class="text-xs text-muted">{autoUpdateControl().description}</p>
                 </div>
               </div>
-              <label class="relative inline-flex items-center cursor-pointer">
+              <label
+                class={`relative inline-flex items-center ${
+                  autoUpdateLocked() ? 'cursor-not-allowed' : 'cursor-pointer'
+                }`}
+              >
                 <input
                   type="checkbox"
                   data-testid="updates-auto-check-toggle"
-                  checked={props.autoUpdateEnabled()}
+                  checked={autoUpdateControl().supported && props.autoUpdateEnabled()}
                   onChange={(e) => {
-                    props.setAutoUpdateEnabled(e.currentTarget.checked);
+                    const checked = e.currentTarget.checked;
+                    props.setAutoUpdateEnabled(checked);
+                    props.setAutoUpdatePreviewConsent?.(isPreviewChannel() && checked);
                     props.setHasUnsavedChanges(true);
                   }}
                   disabled={autoUpdateLocked()}
                   aria-labelledby={autoUpdateTitleId}
                   class="sr-only peer"
                 />
-                <div class="w-11 h-6 bg-surface-alt peer-focus:outline-hidden rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-600 peer-disabled:opacity-50"></div>
+                <div class="w-11 h-6 bg-slate-300 dark:bg-slate-600 peer-focus:outline-hidden rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-600 peer-disabled:opacity-50"></div>
               </label>
             </div>
 
-            <Show when={isPreviewChannel()}>
+            <Show when={autoUpdateControl().disabledReason}>
+              {(reason) => (
+                <p
+                  data-testid="updates-auto-update-unsupported-notice"
+                  class="mt-3 text-xs text-amber-700 dark:text-amber-300"
+                >
+                  {reason()}
+                </p>
+              )}
+            </Show>
+
+            <Show
+              when={
+                autoUpdateControl().supported && isPreviewChannel() && !props.autoUpdateEnabled()
+              }
+            >
               <p class="mt-3 text-xs text-amber-700 dark:text-amber-300">
                 {UPDATES_PANEL_COPY.previewChannelAutoUpdateNotice}
               </p>
             </Show>
 
             {/* Schedule note (shown when enabled). The host systemd timer owns
-                the schedule; it is not configurable from here. */}
-            <Show when={props.autoUpdateEnabled() && !isPreviewChannel()}>
-              <p class="mt-3 text-xs text-muted">{UPDATES_PANEL_COPY.autoUpdateScheduleNote}</p>
+                the schedule. It is not configurable from here. */}
+            <Show when={autoUpdateControl().supported && props.autoUpdateEnabled()}>
+              <p class="mt-3 text-xs text-muted">{autoUpdateControl().scheduleNote}</p>
             </Show>
           </div>
         </div>

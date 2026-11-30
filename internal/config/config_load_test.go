@@ -513,6 +513,44 @@ func TestLoad_DisablesAutoUpdatesForRCChannel(t *testing.T) {
 	assert.False(t, cfg.AutoUpdateEnabled)
 }
 
+func TestLoad_AllowsAutoUpdatesForRCChannelWithExplicitPreviewConsent(t *testing.T) {
+	tempDir := t.TempDir()
+	t.Setenv("PULSE_DATA_DIR", tempDir)
+
+	p := NewConfigPersistence(tempDir)
+	require.NoError(t, p.SaveSystemSettings(SystemSettings{
+		UpdateChannel:            "rc",
+		AutoUpdateEnabled:        true,
+		AutoUpdatePreviewConsent: true,
+	}))
+
+	cfg, err := Load()
+	require.NoError(t, err)
+
+	assert.Equal(t, "rc", cfg.UpdateChannel)
+	assert.True(t, cfg.AutoUpdateEnabled)
+	assert.True(t, cfg.AutoUpdatePreviewConsent)
+}
+
+func TestLoad_ClearsPreviewConsentOnStableChannel(t *testing.T) {
+	tempDir := t.TempDir()
+	t.Setenv("PULSE_DATA_DIR", tempDir)
+
+	p := NewConfigPersistence(tempDir)
+	require.NoError(t, p.SaveSystemSettings(SystemSettings{
+		UpdateChannel:            "stable",
+		AutoUpdateEnabled:        true,
+		AutoUpdatePreviewConsent: true,
+	}))
+
+	cfg, err := Load()
+	require.NoError(t, err)
+
+	assert.Equal(t, "stable", cfg.UpdateChannel)
+	assert.True(t, cfg.AutoUpdateEnabled)
+	assert.False(t, cfg.AutoUpdatePreviewConsent)
+}
+
 func TestLoad_ReadErrors(t *testing.T) {
 	if os.Getuid() == 0 {
 		t.Skip("Skipping permission tests as root")
