@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "base_sha": "f793d570e2b543fefe1e1d9693a84582d7999399",
+  "verified_at": "2026-11-30T06:49:07Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Storage/StoragePageControls.tsx",
+    "frontend-modern/src/components/shared/FilterBar/FilterChip.tsx",
+    "frontend-modern/src/components/shared/FilterBar/filterCatalog.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Storage/StoragePageControls.tsx": "5ccdca9fb9b58913dae790b60fb02d73aab865933a80577e641411e4a169e6c3",
+    "frontend-modern/src/components/shared/FilterBar/FilterChip.tsx": "e15e3744b973dfd635d13e1bb3f3c42f10390588e34edf558cad10ec44fe7f90",
+    "frontend-modern/src/components/shared/FilterBar/filterCatalog.ts": "6bb5a41f0c160260e8b77966d32180dd363e7f02b8f58df6ad35dd37343d908f"
+  },
+  "routes": [
+    "/host-fixture.html?theme=light",
+    "/host-fixture.html?theme=dark"
+  ],
+  "viewports": [
+    {
+      "width": 1160,
+      "height": 660
+    },
+    {
+      "width": 390,
+      "height": 730
+    }
+  ],
+  "states": [
+    "Storage Pools with two long Node choices sharing a prefix. Comparable baseline/runtime captures cover selected East and the open chooser in desktop light and narrow dark using the same fixture. The narrow selection and clear button fit, and both choice suffixes are visible in the opened chooser."
+  ],
+  "interactions": [
+    "Select East, open the Node chooser, select West, and clear the filter. Assert text and clear control bounds and inspect eight captures."
+  ]
+}
