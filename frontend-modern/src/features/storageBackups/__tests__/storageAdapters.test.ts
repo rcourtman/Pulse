@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { State } from '@/types/api';
-import type { Resource } from '@/types/resource';
+import type { Resource, ResourceStatus } from '@/types/resource';
 import { resolveStoragePlatformFamily } from '@/features/storageBackups/storageAdapterCore';
 import { buildStorageRecords } from '@/features/storageBackups/storageAdapters';
 import { getStorageRecordStats } from '@/features/storageBackups/recordPresentation';
@@ -305,7 +305,7 @@ describe('storageAdapters', () => {
   it.each(['pve1', 'cluster'])(
     'preserves namesake PVE pools at the same %s location in different storage instances',
     (node) => {
-      const pool = (id: string, instance: string, status: string, used: number) =>
+      const pool = (id: string, instance: string, status: ResourceStatus, used: number) =>
         makeResourceStorage({
           id,
           status,
