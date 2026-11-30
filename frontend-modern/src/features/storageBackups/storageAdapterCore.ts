@@ -20,6 +20,18 @@ export const dedupe = <T>(values: T[]): T[] => Array.from(new Set(values));
 const normalizeIdentityPart = (value: string | undefined | null): string =>
   (value || '').trim().toLowerCase();
 
+export const scopeStorageIdentityByPveInstance = (
+  record: StorageRecord,
+  localKey: string,
+): string => {
+  // PVE node labels (including the shared "cluster" marker) are local to
+  // the producer's storage instance. Equal labels do not identify one pool.
+  const instance = record.details?.instance;
+  return record.source.platform === 'proxmox-pve' && typeof instance === 'string' && instance.trim()
+    ? JSON.stringify([localKey, instance.trim()])
+    : localKey;
+};
+
 export const getStringArray = (value: unknown): string[] =>
   Array.isArray(value)
     ? value.filter((item): item is string => typeof item === 'string' && item.trim().length > 0)
@@ -33,7 +45,13 @@ export const canonicalStorageIdentityKey = (record: StorageRecord): string => {
   const name = normalizeIdentityPart(record.name) || normalizeIdentityPart(record.id);
   const category = normalizeIdentityPart(record.category || 'other');
 
-  return [platform, location || 'unknown-location', name || 'unknown-name', category].join('|');
+  const localKey = [
+    platform,
+    location || 'unknown-location',
+    name || 'unknown-name',
+    category,
+  ].join('|');
+  return scopeStorageIdentityByPveInstance(record, localKey);
 };
 
 export const resolveStoragePlatformFamily = (platform: StorageBackupPlatform): PlatformFamily => {
