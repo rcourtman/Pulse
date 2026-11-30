@@ -31,6 +31,7 @@ export interface FilterDef {
   value: Accessor<string>;
   setValue: (value: string) => void;
   defaultValue: string;
+  wrapValue?: boolean;
   formatChipValue?: (value: string, options: FilterSelectOption[]) => string;
 }
 

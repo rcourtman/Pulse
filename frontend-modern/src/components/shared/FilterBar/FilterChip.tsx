@@ -114,22 +114,33 @@ export const FilterChip: Component<FilterChipProps> = (props) => {
   );
 
   return (
-    <div ref={containerRef} class="relative inline-flex">
-      <div class="inline-flex items-center rounded-full border border-blue-200 bg-blue-50 text-xs dark:border-blue-900/25 dark:bg-blue-950/40">
+    <div
+      ref={containerRef}
+      class="relative inline-flex"
+      classList={{ 'min-w-0 max-w-full': props.filter.wrapValue }}
+    >
+      <div
+        class="inline-flex items-center rounded-full border border-blue-200 bg-blue-50 text-xs dark:border-blue-900/25 dark:bg-blue-950/40"
+        classList={{ 'min-w-0': props.filter.wrapValue }}
+      >
         <button
           type="button"
           onClick={() => setOpen((value) => !value)}
           aria-haspopup="listbox"
           aria-expanded={open()}
+          classList={{ 'min-w-0 text-left': props.filter.wrapValue }}
           class="inline-flex items-center gap-1 rounded-l-full py-0.5 pl-2 pr-1 text-base-content hover:bg-blue-100/70 dark:hover:bg-blue-900/40"
         >
           <span class="text-muted">{props.filter.label}:</span>
-          <span class="font-medium">{formatFilterChipValue(props.filter)}</span>
+          <span class="font-medium" classList={{ 'min-w-0 wrap-anywhere': props.filter.wrapValue }}>
+            {formatFilterChipValue(props.filter)}
+          </span>
         </button>
         <button
           type="button"
           onClick={() => clearFilter(props.filter)}
           aria-label={`Remove ${props.filter.label} filter`}
+          classList={{ 'shrink-0': props.filter.wrapValue }}
           class="rounded-r-full py-0.5 pr-1.5 pl-1 text-muted hover:bg-blue-100 hover:text-base-content dark:hover:bg-blue-900/50"
         >
           <XIcon class="h-3 w-3" />
@@ -181,7 +192,12 @@ export const FilterChip: Component<FilterChipProps> = (props) => {
                         isActive() ? 'bg-surface-hover' : ''
                       }`}
                     >
-                      <span class={isSelected() ? 'font-medium' : ''}>{option.label}</span>
+                      <span
+                        class={isSelected() ? 'font-medium' : ''}
+                        classList={{ 'min-w-0 wrap-anywhere': props.filter.wrapValue }}
+                      >
+                        {option.label}
+                      </span>
                       <Show when={isSelected()}>
                         <CheckIcon class="h-3 w-3 text-blue-600 dark:text-blue-400" />
                       </Show>
