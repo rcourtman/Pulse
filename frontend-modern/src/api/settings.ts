@@ -1,8 +1,9 @@
-import type { SystemConfig } from '@/types/config';
+import type { AutoUpdateCapability, SystemConfig } from '@/types/config';
 import { apiFetchJSON } from '@/utils/apiClient';
 
 export interface SystemSettingsResponse extends SystemConfig {
   envOverrides?: Record<string, boolean>;
+  autoUpdateCapability?: AutoUpdateCapability;
 }
 
 export interface TelemetryPingPreview {

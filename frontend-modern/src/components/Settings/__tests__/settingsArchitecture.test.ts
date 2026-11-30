@@ -17,6 +17,7 @@ import auditLogPanelSource from '../AuditLogPanel.tsx?raw';
 import securityAuthPanelSource from '../SecurityAuthPanel.tsx?raw';
 import securityOverviewPanelSource from '../SecurityOverviewPanel.tsx?raw';
 import updatesSettingsPanelSource from '../UpdatesSettingsPanel.tsx?raw';
+import { useSettingsSystemPanels } from '../useSettingsSystemPanels';
 import infrastructureWorkspaceSource from '../InfrastructureWorkspace.tsx?raw';
 import infrastructureInstallerSectionSource from '../InfrastructureInstallerSection.tsx?raw';
 import nodeCredentialSlotSource from '../ConnectionEditor/CredentialSlots/NodeCredentialSlot.tsx?raw';
@@ -364,6 +365,37 @@ describe('settings architecture guardrails', () => {
     // renders the guide's Pro and community command sets.
     expect(updatesSettingsPanelSource).toContain("runtimeCapabilities()?.runtime?.build === 'pro'");
     expect(updatesSettingsPanelSource).toContain('isProRuntime={isProRuntime()}');
+  });
+
+  it('wires preview auto-update consent and host capability through useSettingsSystemPanels', () => {
+    const setAutoUpdatePreviewConsent = () => false;
+    const autoUpdateCapability = () => ({ supported: true, previewSupported: true });
+    const panels = useSettingsSystemPanels({
+      systemSettings: {
+        versionInfo: () => null,
+        updateInfo: () => null,
+        checkingForUpdates: () => false,
+        updateChannel: () => 'rc',
+        setUpdateChannel: () => 'rc',
+        autoUpdateEnabled: () => false,
+        setAutoUpdateEnabled: () => false,
+        setAutoUpdatePreviewConsent,
+        autoUpdateCapability,
+        checkForUpdates: async () => {},
+        setHasUnsavedChanges: () => false,
+        updatePlan: () => null,
+        handleInstallUpdate: () => {},
+        isInstallingUpdate: () => false,
+      } as never,
+      darkMode: () => false,
+      themePreference: () => 'system',
+      setThemePreference: () => {},
+      initialLoadComplete: () => true,
+      backupTransferFlow: {} as never,
+    });
+    const updatesProps = panels.getUpdatesPanelProps();
+    expect(updatesProps.setAutoUpdatePreviewConsent).toBe(setAutoUpdatePreviewConsent);
+    expect(updatesProps.autoUpdateCapability).toBe(autoUpdateCapability);
   });
 
   it('keeps setup-handoff token cleanup from masking install failures', () => {

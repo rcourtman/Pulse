@@ -12357,3 +12357,7 @@ compatible. Verified by `TestReadActivePeersFrom_FiltersPrivacyAndDetectsDirecti
 ### Read-only topology endpoint over agent-reported signals (29 November 2026)
 
 `internal/api/agent_topology.go`, `internal/api/router_routes_monitoring.go`, and `internal/api/agent_activity_telemetry.go` expose `GET /api/agent/topology` (`monitoring:read`), consuming existing agent-reported network interfaces, default gateways, DNS servers, and passive `/proc/net/tcp` peers from presentation resources. Agent enrollment, identity, credentials, reporting payloads, and command lifecycles are unchanged. Verified by `internal/api/agent_topology_test.go` and `TestContract_ExternalAgentActivityUsesRouteSpecificMarkers`.
+
+### System settings auto-update boundary unchanged for agents (30 November 2026)
+
+The additive `autoUpdatePreviewConsent` and `autoUpdateCapability` fields on server system settings (`internal/api/system_settings.go`, `internal/api/router.go`, `internal/api/configapi/config_system_handlers.go`) govern only server unattended updates and do not alter agent update endpoints, registration, or command scopes.

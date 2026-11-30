@@ -1,0 +1,115 @@
+import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
+import { createSignal } from 'solid-js';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { AutoUpdateCapability } from '@/types/config';
+import { UPDATES_PANEL_COPY } from '@/utils/updatesPresentation';
+import { UpdatesSettingsPanel } from '../UpdatesSettingsPanel';
+
+describe('UpdatesSettingsPanel automatic update controls', () => {
+  afterEach(() => {
+    cleanup();
+  });
+
+  const mountPanel = (
+    options: {
+      initialChannel?: 'stable' | 'rc';
+      initialAutoUpdate?: boolean;
+      capability?: AutoUpdateCapability | null;
+    } = {},
+  ) => {
+    const [updateChannel, setUpdateChannel] = createSignal<'stable' | 'rc'>(
+      options.initialChannel ?? 'stable',
+    );
+    const [autoUpdateEnabled, setAutoUpdateEnabled] = createSignal(
+      options.initialAutoUpdate ?? false,
+    );
+    const [previewConsent, setPreviewConsent] = createSignal(false);
+    const setHasUnsavedChanges = vi.fn();
+
+    render(() => (
+      <UpdatesSettingsPanel
+        versionInfo={() => ({
+          version: '6.10.0-beta.3',
+          build: 'release',
+          runtime: 'go',
+          isDocker: false,
+          isSourceBuild: false,
+          isDevelopment: false,
+          deploymentType: 'systemd',
+        })}
+        updateInfo={() => null}
+        checkingForUpdates={() => false}
+        updateChannel={updateChannel}
+        setUpdateChannel={setUpdateChannel}
+        autoUpdateEnabled={autoUpdateEnabled}
+        setAutoUpdateEnabled={setAutoUpdateEnabled}
+        setAutoUpdatePreviewConsent={setPreviewConsent}
+        autoUpdateCapability={() =>
+          options.capability !== undefined
+            ? options.capability
+            : { supported: true, previewSupported: true }
+        }
+        checkForUpdates={vi.fn().mockResolvedValue(undefined)}
+        setHasUnsavedChanges={setHasUnsavedChanges}
+        updatePlan={() => null}
+        onInstallUpdate={vi.fn()}
+        isInstalling={() => false}
+      />
+    ));
+
+    return { updateChannel, autoUpdateEnabled, previewConsent, setHasUnsavedChanges };
+  };
+
+  it('resets auto-update off when switching from Stable to Preview and allows explicit Preview opt-in', () => {
+    const state = mountPanel({ initialChannel: 'stable', initialAutoUpdate: true });
+
+    const toggle = screen.getByTestId('updates-auto-check-toggle') as HTMLInputElement;
+    expect(toggle.checked).toBe(true);
+    expect(toggle.disabled).toBe(false);
+
+    fireEvent.click(screen.getByRole('button', { name: /Preview/i }));
+
+    expect(state.updateChannel()).toBe('rc');
+    expect(state.autoUpdateEnabled()).toBe(false);
+    expect(state.previewConsent()).toBe(false);
+    expect(toggle.checked).toBe(false);
+    expect(toggle.disabled).toBe(false);
+
+    fireEvent.click(toggle);
+
+    expect(state.autoUpdateEnabled()).toBe(true);
+    expect(state.previewConsent()).toBe(true);
+    expect(toggle.checked).toBe(true);
+    expect(screen.getByText(UPDATES_PANEL_COPY.autoUpdatePreviewScheduleNote)).toBeInTheDocument();
+  });
+
+  it('disables the toggle and explains why on Docker, Pro, and outdated host helpers', () => {
+    mountPanel({
+      initialChannel: 'stable',
+      initialAutoUpdate: true,
+      capability: { supported: false, previewSupported: false, reason: 'docker' },
+    });
+    const dockerToggle = screen.getByTestId('updates-auto-check-toggle') as HTMLInputElement;
+    expect(dockerToggle.disabled).toBe(true);
+    expect(dockerToggle.checked).toBe(false);
+    expect(screen.getByTestId('updates-auto-update-unsupported-notice')).toHaveTextContent(
+      UPDATES_PANEL_COPY.autoUpdateUnsupportedDocker,
+    );
+
+    cleanup();
+    mountPanel({
+      initialChannel: 'rc',
+      initialAutoUpdate: false,
+      capability: {
+        supported: true,
+        previewSupported: false,
+        previewReason: 'helper_outdated',
+      },
+    });
+    const outdatedToggle = screen.getByTestId('updates-auto-check-toggle') as HTMLInputElement;
+    expect(outdatedToggle.disabled).toBe(true);
+    expect(screen.getByTestId('updates-auto-update-unsupported-notice')).toHaveTextContent(
+      UPDATES_PANEL_COPY.autoUpdatePreviewHelperOutdated,
+    );
+  });
+});

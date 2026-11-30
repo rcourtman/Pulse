@@ -608,7 +608,7 @@ describe('useSystemSettingsState', () => {
     dispose();
   });
 
-  it('forces autoUpdateEnabled off when saving RC channel settings', async () => {
+  it('forces autoUpdateEnabled off when saving RC channel settings without explicit preview consent', async () => {
     const { hookState, dispose } = mountHook();
 
     hookState.setUpdateChannel('rc');
@@ -621,8 +621,49 @@ describe('useSystemSettingsState', () => {
       expect.objectContaining({
         updateChannel: 'rc',
         autoUpdateEnabled: false,
+        autoUpdatePreviewConsent: false,
       }),
     );
+    dispose();
+  });
+
+  it('persists autoUpdateEnabled and autoUpdatePreviewConsent when explicitly opted in on RC channel', async () => {
+    const { hookState, dispose } = mountHook();
+
+    hookState.setUpdateChannel('rc');
+    hookState.setAutoUpdateEnabled(true);
+    hookState.setAutoUpdatePreviewConsent(true);
+
+    await hookState.saveSettings();
+    await flushAsync();
+
+    expect(updateSystemSettingsMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        updateChannel: 'rc',
+        autoUpdateEnabled: true,
+        autoUpdatePreviewConsent: true,
+      }),
+    );
+    dispose();
+  });
+
+  it('restores explicit RC preview auto-update consent during initialization', async () => {
+    getSystemSettingsMock.mockResolvedValue({
+      updateChannel: 'rc',
+      autoUpdateEnabled: true,
+      autoUpdatePreviewConsent: true,
+      autoUpdateCapability: { supported: true, previewSupported: true },
+    });
+
+    const { hookState, dispose } = mountHook();
+
+    await hookState.initializeSystemSettingsState();
+    await flushAsync();
+
+    expect(hookState.updateChannel()).toBe('rc');
+    expect(hookState.autoUpdateEnabled()).toBe(true);
+    expect(hookState.autoUpdatePreviewConsent()).toBe(true);
+    expect(hookState.autoUpdateCapability()).toEqual({ supported: true, previewSupported: true });
     dispose();
   });
 

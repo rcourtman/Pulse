@@ -30,12 +30,31 @@ export interface ReportBrandSettings {
   logoFormat?: 'png' | 'jpg' | 'jpeg' | 'gif' | '';
 }
 
+export type AutoUpdateUnsupportedReason =
+  | 'source_build'
+  | 'docker'
+  | 'pro'
+  | 'unsupported_deployment'
+  | 'timer_not_installed'
+  | 'timer_disabled'
+  | 'helper_missing';
+
+export type AutoUpdatePreviewUnsupportedReason = 'helper_outdated';
+
+export interface AutoUpdateCapability {
+  supported: boolean;
+  previewSupported: boolean;
+  reason?: AutoUpdateUnsupportedReason | string;
+  previewReason?: AutoUpdatePreviewUnsupportedReason | string;
+}
+
 export interface SystemConfig {
   pvePollingInterval?: number; // PVE polling interval in seconds
   pbsPollingInterval?: number; // PBS polling interval in seconds
   pmgPollingInterval?: number; // PMG polling interval in seconds
   connectionTimeout?: number; // Seconds before timeout (default: 10)
   autoUpdateEnabled: boolean; // Enable auto-updates
+  autoUpdatePreviewConsent?: boolean; // Explicit opt-in for unattended Preview channel updates
   updateChannel?: UpdateChannel; // Update channel: 'stable' | 'rc'
   backupPollingInterval?: number; // Backup polling interval in seconds (0 = default cadence)
   backupPollingEnabled?: boolean; // Enable backup polling of PVE/PBS data

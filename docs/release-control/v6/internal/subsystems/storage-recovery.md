@@ -10261,3 +10261,7 @@ backup, and recovery persistence paths are unchanged.
 ### Topology projection of live storage versus backup consumers (29 November 2026)
 
 `internal/unifiedresources/topology.go` and `internal/api/agent_topology.go` expose read-only storage relationships in `GET /api/agent/topology`: live storage pool consumers emit `stores_on` (`observed`), PBS backup datastores emit `protected_by` (`observed`) so backup targets are never misreported as live VM disk pools, and inferred filesystem-size correlations emit canonical pool-to-guest `mounted_to` (`inferred`). Storage, backup, and recovery persistence formats and read/write paths are unchanged. Verified by `internal/unifiedresources/topology_test.go` and `internal/api/agent_topology_test.go`.
+
+### Additive system settings persistence compatibility (30 November 2026)
+
+`SystemSettings.AutoUpdatePreviewConsent` (`json:"autoUpdatePreviewConsent,omitempty"`) in `internal/config/persistence.go` is additive and defaults to `false` when absent in existing `system.json` files or recovery backups, preserving backward compatibility across restores and rollbacks.

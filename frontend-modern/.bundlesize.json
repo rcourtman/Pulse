@@ -1,145 +1,166 @@
 {
   "$comment": "Frontend bundle size baseline. Run 'npm run check:bundlesize' to validate. To update: run 'node scripts/check-bundle-size.mjs --update-baseline' after vite build.",
   "version": 1,
-  "generated": "2026-11-03",
+  "generated": "2026-11-30",
   "defaultThresholdPercent": 15,
   "chunks": {
     "index": {
-      "baselineGzip": 160018
+      "baselineGzip": 180745
     },
     "Alerts": {
-      "baselineGzip": 130147
+      "baselineGzip": 140802
+    },
+    "InfrastructureMap": {
+      "baselineGzip": 122646
     },
     "MetricBar": {
-      "baselineGzip": 109576
-    },
-    "InfrastructureWorkspace": {
-      "baselineGzip": 105299
+      "baselineGzip": 118759
     },
     "Settings": {
-      "baselineGzip": 100832
+      "baselineGzip": 111946
+    },
+    "InfrastructureWorkspace": {
+      "baselineGzip": 109029
     },
     "Proxmox": {
-      "baselineGzip": 94214
+      "baselineGzip": 103570
     },
     "AIIntelligence": {
-      "baselineGzip": 74093
+      "baselineGzip": 79585
     },
     "useWorkloadsState": {
-      "baselineGzip": 55651
+      "baselineGzip": 57035
     },
     "Docker": {
-      "baselineGzip": 29593
+      "baselineGzip": 33413
     },
     "alertOverridesModel": {
-      "baselineGzip": 25813
+      "baselineGzip": 27535
     },
     "vendor-ai": {
       "baselineGzip": 25511
     },
     "Standalone": {
-      "baselineGzip": 24132
+      "baselineGzip": 23814
     },
     "Kubernetes": {
-      "baselineGzip": 21678
+      "baselineGzip": 23064
     },
     "vendor-solid": {
-      "baselineGzip": 18933
+      "baselineGzip": 18932
     },
     "TrueNAS": {
-      "baselineGzip": 18253
-    },
-    "Vmware": {
-      "baselineGzip": 12574
-    },
-    "ReportingPanel": {
-      "baselineGzip": 12332
-    },
-    "AvailabilitySettingsPanel": {
-      "baselineGzip": 11167
+      "baselineGzip": 18628
     },
     "APIAccessPanel": {
-      "baselineGzip": 11151
+      "baselineGzip": 12757
     },
-    "messages.fr": {
-      "baselineGzip": 10744
+    "Vmware": {
+      "baselineGzip": 12233
+    },
+    "ReportingPanel": {
+      "baselineGzip": 12060
     },
     "vendor-icons": {
-      "baselineGzip": 10742
-    },
-    "messages.de": {
-      "baselineGzip": 10489
-    },
-    "ActionReviewDialog": {
-      "baselineGzip": 10445
+      "baselineGzip": 11260
     },
     "useUnifiedResources": {
-      "baselineGzip": 10320
+      "baselineGzip": 10845
+    },
+    "messages.fr": {
+      "baselineGzip": 10775
+    },
+    "messages.de": {
+      "baselineGzip": 10504
+    },
+    "AuditLogPanel": {
+      "baselineGzip": 10315
+    },
+    "AvailabilityTargetSlot": {
+      "baselineGzip": 10247
     },
     "messages.es": {
-      "baselineGzip": 10211
+      "baselineGzip": 10232
+    },
+    "Availability": {
+      "baselineGzip": 10158
     },
     "vendor": {
       "baselineGzip": 9975
     },
     "UpdatesSettingsPanel": {
-      "baselineGzip": 9805
+      "baselineGzip": 9313
     },
-    "AuditLogPanel": {
-      "baselineGzip": 9698
-    },
-    "SearchInput": {
-      "baselineGzip": 8105
+    "ActionReviewDialog": {
+      "baselineGzip": 9083
     },
     "DiagnosticsPanel": {
-      "baselineGzip": 8088
-    },
-    "monitoring": {
-      "baselineGzip": 7035
-    },
-    "physicalDiskAlertOwner": {
-      "baselineGzip": 6337
+      "baselineGzip": 8109
     },
     "OrganizationSharingPanel": {
-      "baselineGzip": 6993
+      "baselineGzip": 8017
     },
-    "truenasPageModel": {
-      "baselineGzip": 6066
-    },
-    "aiPatrolCost": {
-      "baselineGzip": 6016
+    "OrganizationAccessPanel": {
+      "baselineGzip": 7905
     },
     "UserAssignmentsPanel": {
-      "baselineGzip": 6975
+      "baselineGzip": 7762
     },
-    "SetupWizard": {
-      "baselineGzip": 5867
+    "DockerApplications": {
+      "baselineGzip": 7509
     },
-    "SecurityAuthPanel": {
-      "baselineGzip": 5793
+    "ProxmoxCephTable": {
+      "baselineGzip": 7401
     },
     "RolesPanel": {
-      "baselineGzip": 6340
+      "baselineGzip": 7027
+    },
+    "truenasPageModel": {
+      "baselineGzip": 6856
+    },
+    "physicalDiskAlertOwner": {
+      "baselineGzip": 6822
+    },
+    "SearchInput": {
+      "baselineGzip": 6710
+    },
+    "SecurityAuthPanel": {
+      "baselineGzip": 6654
+    },
+    "aiPatrolCost": {
+      "baselineGzip": 6019
+    },
+    "AvailabilityDrawerHistory": {
+      "baselineGzip": 5935
+    },
+    "SetupWizard": {
+      "baselineGzip": 5873
+    },
+    "AuditWebhookPanel": {
+      "baselineGzip": 5757
     },
     "FilterBar": {
-      "baselineGzip": 5372
-    },
-    "HelpIcon": {
-      "baselineGzip": 5296
-    },
-    "PlatformHostScope": {
-      "baselineGzip": 5286
+      "baselineGzip": 5390
     },
     "RelaySettingsPanel": {
-      "baselineGzip": 5263
+      "baselineGzip": 5309
+    },
+    "HelpIcon": {
+      "baselineGzip": 5276
+    },
+    "EnableRemoteCommandsDialog": {
+      "baselineGzip": 5265
+    },
+    "SetupCompletionPreview": {
+      "baselineGzip": 5249
     }
   },
   "totals": {
     "js": {
-      "baselineGzip": 1435000
+      "baselineGzip": 1651169
     },
     "css": {
-      "baselineGzip": 32734
+      "baselineGzip": 37086
     }
   }
 }

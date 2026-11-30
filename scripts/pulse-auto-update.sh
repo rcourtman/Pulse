@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # Pulse Automatic Update Script
-# This script checks for and installs stable Pulse updates
+# This script checks for and installs stable or opted-in Preview Pulse updates
 # It is designed to be run by systemd timer
 
 set -euo pipefail
@@ -22,6 +22,8 @@ PINNED_RELEASE_SSH_PUBLIC_KEY="ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMZd/DaH+Bldz
 # the signed bytes are. verify_release_signature requires this exact line
 # inside the signed bytes before a downloaded copy of this script is run.
 PULSE_RELEASE_ASSET="pulse-auto-update.sh"
+PULSE_AUTO_UPDATE_CHANNELS="stable rc"
+AUTO_UPDATE_CHANNEL="stable"
 
 log_stdout() {
     local level=$1 timestamp=""
@@ -106,14 +108,15 @@ verify_release_signature() {
     return 0
 }
 
-# Check if auto-updates are enabled
+# Check if auto-updates are enabled and resolve the admitted channel
 check_auto_updates_enabled() {
+    AUTO_UPDATE_CHANNEL="stable"
     # Consent must come from one complete object, not matching text in a
     # truncated file, nested setting or quoted string. jq is already an
     # installer dependency; without it, leave manual updates available but
     # refuse to guess whether an unattended update was authorised.
     if [[ -e "$CONFIG_DIR/system.json" || -L "$CONFIG_DIR/system.json" ]]; then
-        local settings="" enabled="" channel=""
+        local settings="" enabled="" channel="" preview_consent=""
         if [[ ! -f "$CONFIG_DIR/system.json" ]] || ! command -v jq >/dev/null 2>&1; then
             log error "Cannot verify auto-update configuration; a regular system.json and jq are required"
             exit 1
@@ -123,25 +126,35 @@ check_auto_updates_enabled() {
                 error("expected one configuration object")
             else .[0] end
             | (.updateChannel | if . == null then "" else . end) as $channel
+            | (.autoUpdatePreviewConsent | if . == null then false else . end) as $preview_consent
             | if ((.autoUpdateEnabled // false) | type) != "boolean"
-                 or ($channel | type) != "string" then
+                 or ($channel | type) != "string"
+                 or ($preview_consent | type) != "boolean" then
                 error("invalid update settings")
               else
-                [(.autoUpdateEnabled // false),
-                 ($channel | gsub("^\\s+|\\s+$"; "") | ascii_downcase)]
+                (($channel | gsub("^\\s+|\\s+$"; "") | ascii_downcase) | if . == "" then "stable" else . end) as $norm_channel
+                | [(.autoUpdateEnabled // false), $norm_channel, $preview_consent]
                 | @tsv
               end
         ' "$CONFIG_DIR/system.json" 2>/dev/null); then
             log error "Cannot parse auto-update configuration; no unattended update attempted"
             exit 1
         fi
-        IFS=$'\t' read -r enabled channel <<< "$settings"
+        IFS=$'\t' read -r enabled channel preview_consent <<< "$settings"
         if [[ "$enabled" != "true" ]]; then
             log info "Auto-updates disabled in configuration"
             exit 0
         fi
-        if [[ -n "$channel" && "$channel" != "stable" ]]; then
-            log info "Non-stable channel detected; unattended auto-updates run only on stable"
+        if [[ -z "$channel" || "$channel" == "stable" ]]; then
+            AUTO_UPDATE_CHANNEL="stable"
+        elif [[ "$channel" == "rc" ]]; then
+            if [[ "$preview_consent" != "true" ]]; then
+                log info "Preview channel detected without explicit preview auto-update consent; no unattended update attempted"
+                exit 0
+            fi
+            AUTO_UPDATE_CHANNEL="rc"
+        else
+            log info "Unsupported update channel detected; no unattended update attempted"
             exit 0
         fi
     fi
@@ -270,6 +283,47 @@ pick_highest_stable_tag() {
     echo "$best"
 }
 
+# Determine whether a tag matches Pulse's published preview release contract:
+# v?MAJOR.MINOR.PATCH-(alpha|beta|rc).N where N is a positive decimal without
+# leading zeros. Build metadata and arbitrary suffixes are rejected.
+is_published_preview_tag() {
+    local tag="${1:-}"
+    if [[ "$tag" =~ ^v?[0-9]+\.[0-9]+\.[0-9]+-(alpha|beta|rc)\.[1-9][0-9]*$ ]]; then
+        return 0
+    fi
+    return 1
+}
+
+# Eligible Preview-channel tags include both published preview releases and
+# newer stable releases so Preview hosts advance smoothly onto stable GA.
+is_eligible_preview_tag() {
+    local tag="${1:-}"
+    if ! is_prerelease_tag "$tag"; then
+        return 0
+    fi
+    if is_published_preview_tag "$tag"; then
+        return 0
+    fi
+    return 1
+}
+
+# Select the highest eligible Preview-channel version (published preview or
+# stable) among tags fed on stdin, one per line.
+pick_highest_preview_tag() {
+    local best=""
+    local tag=""
+    while IFS= read -r tag; do
+        [[ -z "$tag" ]] && continue
+        if ! is_eligible_preview_tag "$tag"; then
+            continue
+        fi
+        if [[ -z "$best" ]] || version_greater_than "$tag" "$best"; then
+            best="$tag"
+        fi
+    done
+    echo "$best"
+}
+
 # Get latest stable release from GitHub. Maturity and tag must come from the
 # same complete release object, independent of JSON whitespace or field order.
 get_latest_stable_version() {
@@ -318,53 +372,143 @@ get_latest_stable_version() {
     echo ""
 }
 
-# Compare versions (returns 0 if v1 > v2, 1 if v1 <= v2)
+# Get latest eligible Preview-channel release from GitHub (highest published
+# alpha/beta/rc or newer stable release). Tag shape and prerelease flag must
+# agree on the same complete release object; /releases/latest is never used.
+get_latest_preview_version() {
+    local release_json="" preview_tags="" latest_version=""
+    if ! command -v jq >/dev/null 2>&1; then
+        log error "jq is required to verify release metadata; no unattended update attempted"
+        echo ""
+        return 0
+    fi
+
+    if ! release_json=$(curl -q --fail --silent --show-error \
+        --connect-timeout 5 --max-time 20 --proto '=https' \
+        "https://api.github.com/repos/$GITHUB_REPO/releases?per_page=100"); then
+        echo ""
+        return 0
+    fi
+
+    if ! preview_tags=$(jq -er -s '
+        if length != 1 then error("expected one release document") else .[0] end
+        | if type == "array" then . else error("expected a release list") end
+        | if all(.[]; type == "object") then . else error("invalid release entry") end
+        | .[]
+        | select(.draft == false)
+        | select((.prerelease | type) == "boolean" and (.tag_name | type) == "string")
+        | select(
+            (.prerelease == false and (.tag_name | test("\\Av?[0-9]+\\.[0-9]+\\.[0-9]+\\z")))
+            or
+            (.prerelease == true and (.tag_name | test("\\Av?[0-9]+\\.[0-9]+\\.[0-9]+-(alpha|beta|rc)\\.[1-9][0-9]*\\z")))
+          )
+        | .tag_name
+    ' <<< "$release_json" 2>/dev/null); then
+        echo ""
+        return 0
+    fi
+
+    latest_version=$(printf '%s\n' "$preview_tags" | pick_highest_preview_tag)
+    echo "$latest_version"
+}
+
+get_latest_version_for_channel() {
+    local channel="${1:-stable}"
+    if [[ "$channel" == "rc" ]]; then
+        get_latest_preview_version
+    else
+        get_latest_stable_version
+    fi
+}
+
+# Compare versions using SemVer 2.0.0 precedence (returns 0 if v1 > v2, 1 if v1 <= v2)
 version_greater_than() {
     local v1="${1#v}"  # Remove 'v' prefix
     local v2="${2#v}"
-    
-    # Don't update if current version is unknown
-    if [[ "$2" == "unknown" ]]; then
+    v1="${v1%%+*}"     # Ignore build metadata per SemVer 2.0.0
+    v2="${v2%%+*}"
+
+    # Don't update if current version is unknown or either input is malformed
+    if [[ "$2" == "unknown" || "$1" == "unknown" ]]; then
         return 1
     fi
-    
-    # Split versions into parts
-    IFS='.' read -ra V1_PARTS <<< "${v1%%-*}"  # Remove pre-release suffix
+    if [[ ! "${v1%%-*}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || [[ ! "${v2%%-*}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+        return 1
+    fi
+
+    # Split core versions into major.minor.patch
+    local -a V1_PARTS=() V2_PARTS=()
+    IFS='.' read -ra V1_PARTS <<< "${v1%%-*}"
     IFS='.' read -ra V2_PARTS <<< "${v2%%-*}"
-    
-    # Compare major.minor.patch
+
+    # Compare major.minor.patch numerically in base 10
+    local i p1 p2
     for i in 0 1 2; do
-        local p1="${V1_PARTS[$i]:-0}"
-        local p2="${V2_PARTS[$i]:-0}"
-        if [[ "$p1" -gt "$p2" ]]; then
+        p1=$((10#${V1_PARTS[$i]:-0}))
+        p2=$((10#${V2_PARTS[$i]:-0}))
+        if (( p1 > p2 )); then
             return 0
-        elif [[ "$p1" -lt "$p2" ]]; then
+        elif (( p1 < p2 )); then
             return 1
         fi
     done
-    
-    # Versions are equal in major.minor.patch
-    # Now check pre-release suffixes
+
+    # Core versions are equal; compare pre-release identifiers per SemVer 2.0.0
     local has_suffix1=false
     local has_suffix2=false
-    
     [[ "$v1" == *-* ]] && has_suffix1=true
     [[ "$v2" == *-* ]] && has_suffix2=true
-    
+
     # Stable (no suffix) > pre-release (has suffix)
     if [[ "$has_suffix1" == "false" ]] && [[ "$has_suffix2" == "true" ]]; then
-        return 0  # v1 (stable) > v2 (pre-release)
+        return 0
     elif [[ "$has_suffix1" == "true" ]] && [[ "$has_suffix2" == "false" ]]; then
-        return 1  # v1 (pre-release) < v2 (stable)
+        return 1
     elif [[ "$has_suffix1" == "true" ]] && [[ "$has_suffix2" == "true" ]]; then
-        # Both are pre-releases, compare suffixes lexicographically
-        local suffix1="${v1#*-}"
-        local suffix2="${v2#*-}"
-        if [[ "$suffix1" > "$suffix2" ]]; then
+        local -a S1_PARTS=() S2_PARTS=()
+        IFS='.' read -ra S1_PARTS <<< "${v1#*-}"
+        IFS='.' read -ra S2_PARTS <<< "${v2#*-}"
+        local len1=${#S1_PARTS[@]} len2=${#S2_PARTS[@]}
+        local limit=$len1
+        if (( len2 < limit )); then
+            limit=$len2
+        fi
+        local id1 id2 is_num1 is_num2 n1 n2
+        for (( i = 0; i < limit; i++ )); do
+            id1="${S1_PARTS[$i]}"
+            id2="${S2_PARTS[$i]}"
+            if [[ "$id1" == "$id2" ]]; then
+                continue
+            fi
+            is_num1=false
+            is_num2=false
+            [[ "$id1" =~ ^[0-9]+$ ]] && is_num1=true
+            [[ "$id2" =~ ^[0-9]+$ ]] && is_num2=true
+            if [[ "$is_num1" == "true" && "$is_num2" == "true" ]]; then
+                n1=$((10#$id1))
+                n2=$((10#$id2))
+                if (( n1 > n2 )); then
+                    return 0
+                elif (( n1 < n2 )); then
+                    return 1
+                fi
+            elif [[ "$is_num1" == "true" && "$is_num2" == "false" ]]; then
+                # SemVer 2.0.0 section 11.4.3: numeric < non-numeric
+                return 1
+            elif [[ "$is_num1" == "false" && "$is_num2" == "true" ]]; then
+                return 0
+            else
+                if [[ "$id1" > "$id2" ]]; then
+                    return 0
+                fi
+                return 1
+            fi
+        done
+        if (( len1 > len2 )); then
             return 0
         fi
     fi
-    
+
     return 1  # v1 <= v2
 }
 
@@ -663,14 +807,22 @@ ensure_service_restarted() {
 
 perform_update() {
     local new_version=$1
+    local update_channel="${2:-${AUTO_UPDATE_CHANNEL:-stable}}"
     local service_name=""
     # A local declaration hides command-substitution failure. Refuse before
     # prior-active observation, backup, installer download or restart traps.
     service_name=$(detect_service_name) || return 1
-    # Never cross the stable channel even if the caller selected a preview.
-    if is_prerelease_tag "$new_version"; then
-        log error "Refusing to install prerelease version $new_version via unattended updater"
-        return 1
+    if [[ "$update_channel" == "rc" ]]; then
+        if is_prerelease_tag "$new_version" && [[ ! "$new_version" =~ ^v?[0-9]+\.[0-9]+\.[0-9]+-(alpha|beta|rc)\.[1-9][0-9]*$ ]]; then
+            log error "Refusing to install ineligible preview version $new_version via unattended updater"
+            return 1
+        fi
+    else
+        # Never cross the stable channel even if the caller selected a preview.
+        if is_prerelease_tag "$new_version"; then
+            log error "Refusing to install prerelease version $new_version via unattended updater"
+            return 1
+        fi
     fi
 
     # systemd serializes one unit, not direct invocations or differently named
@@ -711,6 +863,41 @@ perform_update() {
     if ! version_greater_than "$new_version" "$locked_version"; then
         log info "Update no longer needed: installed $locked_version is not older than $new_version; no installer run"
         return 3  # Distinct no-change result; main must not claim installation.
+    fi
+
+    # Re-verify persisted consent and channel under the lock so disabling
+    # auto-updates or switching channels during discovery cancels installation.
+    if [[ "${AUTO_UPDATE_RECHECK_CONSENT:-false}" == "true" ]] && [[ -e "$CONFIG_DIR/system.json" || -L "$CONFIG_DIR/system.json" ]]; then
+        local locked_settings="" locked_enabled="" locked_channel="" locked_preview_consent=""
+        if [[ ! -f "$CONFIG_DIR/system.json" ]] || ! command -v jq >/dev/null 2>&1; then
+            log error "Cannot re-verify auto-update configuration under lock; no installer run"
+            return 1
+        fi
+        if ! locked_settings=$(jq -er -s '
+            if length != 1 or (.[0] | type) != "object" then
+                error("expected one configuration object")
+            else .[0] end
+            | (.updateChannel | if . == null then "" else . end) as $channel
+            | (.autoUpdatePreviewConsent | if . == null then false else . end) as $preview_consent
+            | if ((.autoUpdateEnabled // false) | type) != "boolean"
+                 or ($channel | type) != "string"
+                 or ($preview_consent | type) != "boolean" then
+                error("invalid update settings")
+              else
+                (($channel | gsub("^\\s+|\\s+$"; "") | ascii_downcase) | if . == "" then "stable" else . end) as $norm_channel
+                | [(.autoUpdateEnabled // false), $norm_channel, $preview_consent]
+                | @tsv
+              end
+        ' "$CONFIG_DIR/system.json" 2>/dev/null {update_lock_fd}<&-); then
+            log error "Cannot parse auto-update configuration under lock; no installer run"
+            return 1
+        fi
+        IFS=$'\t' read -r locked_enabled locked_channel locked_preview_consent <<< "$locked_settings"
+        [[ -z "$locked_channel" ]] && locked_channel="stable"
+        if [[ "$locked_enabled" != "true" || "$locked_channel" != "$update_channel" ]] || [[ "$update_channel" == "rc" && "$locked_preview_consent" != "true" ]]; then
+            log info "Auto-update consent or channel changed before installation; no installer run"
+            return 3
+        fi
     fi
 
     local installer_tmp=""
@@ -1014,22 +1201,22 @@ main() {
         exit 1
     fi
     
-    # Get latest stable version
-    local latest_version=$(get_latest_stable_version)
+    # Get latest version for the admitted channel
+    local latest_version=$(get_latest_version_for_channel "$AUTO_UPDATE_CHANNEL")
     
     if [[ -z "$latest_version" ]]; then
         log error "Could not determine latest version from GitHub"
         exit 1
     fi
     
-    log info "Latest stable version: $latest_version"
+    log info "Latest ${AUTO_UPDATE_CHANNEL} version: $latest_version"
     
     # Compare versions
     if version_greater_than "$latest_version" "$current_version"; then
         log info "New version available: $latest_version (current: $current_version)"
         
         # Perform update
-        if perform_update "$latest_version"; then
+        if AUTO_UPDATE_RECHECK_CONSENT="true" perform_update "$latest_version"; then
             log info "Update completed successfully to $latest_version"
             # Completion is recorded in the journal. Pulse has no internal
             # notification endpoint; a best-effort loopback POST cannot prove
