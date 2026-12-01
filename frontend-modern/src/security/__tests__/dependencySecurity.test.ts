@@ -126,6 +126,15 @@ describe('frontend dependency security floors', () => {
     }
   });
 
+  it('keeps every cross-spawn copy above the GHSA-ghv9-86vm-4v8m floor', () => {
+    const versions = lockedVersions('cross-spawn');
+    expect(versions, 'cross-spawn must be locked').not.toHaveLength(0);
+    for (const version of versions) {
+      expect(version).toMatch(/^7\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)$/);
+      expect(atLeast(version, [7, 1, 0]), `cross-spawn ${version} is below 7.1.0`).toBe(true);
+    }
+  });
+
   it('pins every Seroval copy to the override exercised by the real Solid consumers', () => {
     expect(manifest.overrides.seroval).toBe('1.7.3');
     expect(lockedVersions('seroval')).toEqual(['1.7.3']);
