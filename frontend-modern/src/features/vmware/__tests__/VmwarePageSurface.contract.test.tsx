@@ -29,12 +29,12 @@ const setResources = (
   options: { loading?: boolean; error?: Error; refetch?: ReturnType<typeof vi.fn> } = {},
 ) => {
   const refetch = options.refetch ?? vi.fn().mockResolvedValue(resources);
-  mockUseUnifiedResources.mockReturnValue({
+  mockUseUnifiedResources.mockImplementation(() => ({
     resources: () => resources,
     loading: () => options.loading ?? false,
     error: () => options.error ?? null,
     refetch,
-  });
+  }));
   return refetch;
 };
 
@@ -134,7 +134,9 @@ vi.mock('../VsphereActivityTable', () => ({
 }));
 
 vi.mock('../VsphereAlertsTable', () => ({
-  VsphereAlertsTable: () => <div data-testid="alerts-table" />,
+  VsphereAlertsTable: (props: { incidents: Array<{ summary: string }> }) => (
+    <div data-testid="alerts-table">{props.incidents.map((incident) => incident.summary)}</div>
+  ),
 }));
 
 vi.mock('../VsphereDatastoresTable', () => ({
@@ -191,6 +193,56 @@ describe('VmwarePageSurface contract', () => {
   afterEach(() => {
     cleanup();
     vi.clearAllMocks();
+  });
+
+  it('warns on the overview even when a stale datastore has no reported alarms', () => {
+    const host = makeResource({ id: 'esxi-01', type: 'agent' });
+    const datastore = makeResource({
+      id: 'store-01',
+      type: 'storage',
+      vmware: { entityType: 'datastore' },
+      sourceStatus: { vmware: { status: 'stale' } },
+    });
+    const [healthSnapshot, setHealthSnapshot] = createSignal([
+      host,
+      { ...datastore, sourceStatus: { vmware: { status: 'pending' } } },
+    ]);
+    setResources([host]);
+    const defaults = mockUseUnifiedResources.getMockImplementation()!;
+    mockUseUnifiedResources.mockImplementation((options: { cacheKey: string }) => ({
+      ...defaults(),
+      ...(options.cacheKey === 'vmware-health' ? { resources: healthSnapshot } : {}),
+    }));
+
+    render(() => <VmwarePageSurface />);
+
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    setHealthSnapshot([host, { ...datastore, sourceStatus: { vmware: { status: 'unknown' } } }]);
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+
+    setHealthSnapshot([host, datastore]);
+    expect(screen.getByRole('status')).toHaveTextContent('New alarms may be missing');
+    expect(screen.queryByTestId('alerts-table')).not.toBeInTheDocument();
+
+    const alarm = {
+      code: 'vmware_alarm_state',
+      summary: 'Datastore degraded',
+      severity: 'critical',
+    };
+    setHealthSnapshot([host, { ...datastore, incidents: [alarm] }]);
+    expect(screen.getByRole('status')).toHaveTextContent('health readings are stale');
+    expect(screen.getByTestId('alerts-table')).toHaveTextContent('Datastore degraded');
+
+    setHealthSnapshot([
+      host,
+      {
+        ...datastore,
+        incidents: [alarm],
+        sourceStatus: { vmware: { status: 'online' } },
+      },
+    ]);
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    expect(screen.getByTestId('alerts-table')).toHaveTextContent('Datastore degraded');
   });
 
   it('renders the one workload toolbar above the VM table once workload state is ready', () => {
