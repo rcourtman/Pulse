@@ -151,6 +151,16 @@ you whether a registration was confirmed, which agent reported, or whether a
 particular reading changed. Check **Last seen** and the readings for the same
 machine or Docker host in Pulse.
 
+After an interruption, distinguish reports arriving from live collection
+catching up. **Last seen** can advance when Pulse applies a queued report
+collected before the connection recovered. Several successful requests close
+together can be a backlog draining, not several new collection cycles. Keep
+the first successful burst separate from the following window. Check whether
+the same machine or Docker host continues updating at its usual report
+interval and, if you already have collection times in your agent logs,
+whether they are current. If you cannot tell when a sample was collected,
+record that as unknown rather than using **Last seen** as the collection time.
+
 Choose a window that covers the agents' normal request intervals. With fresh
 scrapes and no Pulse restart, a flat line shows no increase for that route and
 status between samples. A missing line gives you no reading, not zero. An HTTP
