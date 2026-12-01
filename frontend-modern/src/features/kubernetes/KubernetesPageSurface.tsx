@@ -1,3 +1,4 @@
+import { AlertTriangle } from 'lucide-solid';
 import { useLocation, useSearchParams } from '@solidjs/router';
 import { Show, createEffect, createMemo, createSignal, type Accessor } from 'solid-js';
 import { ButtonLink } from '@/components/shared/Button';
@@ -46,6 +47,7 @@ import {
   getKubernetesNodesNeedingAttention,
   filterKubernetesResources,
   getKubernetesPageTabSpecs,
+  hasStaleKubernetesReadings,
   isKubernetesWorkloadAttention,
   matchesKubernetesConfigCategory,
   matchesKubernetesServiceCategory,
@@ -947,6 +949,9 @@ function KubernetesOverview(props: KubernetesOverviewProps) {
     return typeof value === 'string' ? value : '';
   };
 
+  const hasStaleReadings = createMemo(() =>
+    props.model().resources.some(hasStaleKubernetesReadings),
+  );
   const workloadAttention = createMemo(
     () =>
       [
@@ -968,6 +973,21 @@ function KubernetesOverview(props: KubernetesOverviewProps) {
 
   return (
     <div class="space-y-4">
+      <Show when={hasStaleReadings()}>
+        <div
+          role="status"
+          class="flex items-start gap-2 rounded-xs border border-amber-300 bg-amber-50/70 px-3 py-2.5 text-amber-950 dark:border-amber-900/70 dark:bg-amber-950/20 dark:text-amber-100"
+        >
+          <AlertTriangle class="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+          <div>
+            <p class="text-sm font-semibold">Some Kubernetes readings are stale</p>
+            <p class="text-xs leading-5">
+              Readiness and alerts may reflect an older report. Check that the Pulse agent is still
+              reporting Kubernetes data.
+            </p>
+          </div>
+        </div>
+      </Show>
       {/*
         Problems lead, inventory follows: active health signals, then the
         nodes that are not Ready or have an open alert, before the cluster

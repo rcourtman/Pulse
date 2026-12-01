@@ -224,6 +224,60 @@ describe('KubernetesPageSurface contract', () => {
     ).toBeTruthy();
   });
 
+  it('keeps retained incidents visible while Kubernetes readings are stale', () => {
+    const [sourceStatus, setSourceStatus] = createStore<NonNullable<Resource['sourceStatus']>>({
+      agent: { status: 'online', lastSeen: '2026-12-01T19:00:00Z' },
+      kubernetes: { status: 'pending', lastSeen: '2026-12-01T19:00:00Z' },
+    });
+    setResources([
+      makeResource({ id: 'cluster-1', type: 'k8s-cluster' }),
+      makeResource({
+        id: 'node-1',
+        type: 'agent',
+        sources: ['agent', 'kubernetes'],
+        sourceStatus,
+        kubernetes: { ready: true },
+      }),
+      makeResource({
+        id: 'pod-1',
+        type: 'pod',
+        incidents: [{ code: 'pod_crashloop', severity: 'warning', summary: 'CrashLoopBackOff' }],
+      }),
+    ]);
+    renderSurface();
+
+    const warning = () => screen.queryByText('Some Kubernetes readings are stale');
+    const signals = screen.getByTestId('alerts-table');
+    expect(warning()).toBeNull();
+    expect(signals).toHaveAttribute('data-rows', '1');
+
+    setSourceStatus('kubernetes', 'status', 'stale');
+    const notice = warning()?.closest('[role="status"]');
+    expect(notice).toHaveTextContent('Readiness and alerts may reflect an older report.');
+    expect(
+      notice!.compareDocumentPosition(signals) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(signals).toBeVisible();
+
+    setSourceStatus('kubernetes', 'status', 'online');
+    expect(warning()).toBeNull();
+    expect(signals).toBeVisible();
+  });
+
+  it('does not infer stale Kubernetes readings from a different stale source', () => {
+    setResources([
+      makeResource({
+        id: 'node-1',
+        type: 'agent',
+        sources: ['agent', 'kubernetes'],
+        sourceStatus: { agent: { status: 'stale', lastSeen: '2026-12-01T18:00:00Z' } },
+        kubernetes: { ready: true },
+      }),
+    ]);
+    renderSurface();
+    expect(screen.queryByText('Some Kubernetes readings are stale')).toBeNull();
+  });
+
   it('names a Ready node with an open alert among the nodes needing attention', () => {
     setResources([
       makeResource({ id: 'cluster-1', type: 'k8s-cluster' }),
