@@ -1,4 +1,5 @@
 import { cleanup, render, screen } from '@solidjs/testing-library';
+import { createSignal } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Resource } from '@/types/resource';
 import { TrueNASPageSurface } from '../TrueNASPageSurface';
@@ -156,6 +157,67 @@ describe('TrueNASPageSurface contract', () => {
   afterEach(() => {
     cleanup();
     vi.clearAllMocks();
+  });
+
+  it('warns on stale TrueNAS collection even with an online agent and clears on fresh readings', () => {
+    const system = makeResource({ id: 'nas', type: 'agent' });
+    const peer = makeResource({ id: 'nas-peer', type: 'agent' });
+    const [resources, setRows] = createSignal([system, peer]);
+    mockUseUnifiedResources.mockReturnValue({
+      resources,
+      loading: () => false,
+      error: () => null,
+      refetch: vi.fn(),
+    });
+    render(() => <TrueNASPageSurface />);
+
+    const warning = () => screen.queryByText('Some TrueNAS readings are stale');
+    expect(warning()).not.toBeInTheDocument();
+    setRows([
+      { ...system, sourceStatus: { agent: { status: 'online' }, truenas: { status: 'stale' } } },
+      peer,
+    ]);
+    expect(warning()).toBeInTheDocument();
+    expect(screen.getByTestId('systems-table')).toHaveAttribute('data-rows', '2');
+    setRows([
+      {
+        ...system,
+        sourceStatus: { agent: { status: 'stale' }, truenas: { status: 'online' } },
+        platformData: { sourceStatus: { truenas: { status: 'stale' } } },
+      },
+      peer,
+    ]);
+    expect(warning()).not.toBeInTheDocument();
+  });
+
+  it('qualifies a stale health alert without hiding the incident or counting unrelated rows', () => {
+    const system = makeResource({
+      id: 'nas',
+      type: 'agent',
+      sourceStatus: { truenas: { status: 'pending' } },
+    });
+    const disk = makeResource({
+      id: 'disk',
+      type: 'physical_disk',
+      sourceStatus: { truenas: { status: 'stale' } },
+    });
+    const [resources, setRows] = createSignal([system, disk]);
+    mockUseUnifiedResources.mockReturnValue({
+      resources,
+      loading: () => false,
+      error: () => null,
+      refetch: vi.fn(),
+    });
+    render(() => <TrueNASPageSurface />);
+
+    const warning = () => screen.queryByText('Some TrueNAS readings are stale');
+    expect(warning()).not.toBeInTheDocument();
+    setRows([
+      system,
+      { ...disk, incidents: [{ code: 'disk_fault', summary: 'Disk fault', severity: 'critical' }] },
+    ]);
+    expect(warning()).toBeInTheDocument();
+    expect(screen.getByTestId('alerts-table')).toHaveAttribute('data-rows', '1');
   });
 
   it('surfaces stale agent-backed TrueNAS systems', () => {
