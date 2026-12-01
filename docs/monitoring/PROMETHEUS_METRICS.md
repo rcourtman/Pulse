@@ -146,10 +146,11 @@ stream, including when the same Pulse Agent also reports machine readings.
 Compare the lines your installation normally produces. New machine reports
 can keep arriving while Docker reports stop, so do not add the routes together.
 
-An increasing 2xx counter shows HTTP success for that route. It does not tell
-you whether a registration was confirmed, which agent reported, or whether a
-particular reading changed. Check **Last seen** and the readings for the same
-machine or Docker host in Pulse.
+An increasing 2xx counter shows the status Pulse recorded, not that the agent
+received and understood the response. A registration check can return
+HTTP 200 with `registered: false`. The counter also does not identify the agent
+or show whether a reading changed. Check **Last seen** and the readings for
+the same machine or Docker host in Pulse.
 
 After an interruption, distinguish reports arriving from live collection
 catching up. **Last seen** can advance when Pulse applies a queued report
@@ -166,9 +167,13 @@ scrapes and no Pulse restart, a flat line shows no increase for that route and
 status between samples. A missing line gives you no reading, not zero. An HTTP
 request still waiting to return has not been counted. These counters alone
 cannot tell you whether requests stopped reaching Pulse or stopped finishing.
-If an agent's existing log shows timeouts at the same time, keep that timing
-with the poll results. If scrapes failed or are missing, do not infer a stall
-from a flat graph.
+If an agent reports a timeout, compare its timestamp with the poll results
+and, if available, your reverse proxy's existing log for that route. If the
+proxy timed out waiting for Pulse and generated a 504, that is the proxy's
+status. It need not appear as a 504 in Pulse's metrics. Keep proxy and Pulse
+status counts separate: they can cover different requests even in the same
+time window.
+If scrapes failed or are missing, do not infer a stall from a flat graph.
 
 Neither this graph nor a fresh reading proves that alert rules ran. If a
 threshold alert is already open, you can [check its evaluation time](#check-whether-an-open-threshold-alert-was-reevaluated)
