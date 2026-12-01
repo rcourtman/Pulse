@@ -7,7 +7,9 @@ import (
 	alertconfig "github.com/rcourtman/pulse-go-rewrite/internal/alerts/config"
 	"github.com/rcourtman/pulse-go-rewrite/internal/alerts/eventlog"
 	alertspecs "github.com/rcourtman/pulse-go-rewrite/internal/alerts/specs"
+	"github.com/rcourtman/pulse-go-rewrite/internal/logging"
 	"github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
+	"github.com/rs/zerolog"
 	"github.com/rs/zerolog/log"
 )
 
@@ -303,18 +305,48 @@ func shouldPreserveAlertOutsideNodeCleanup(alertID string, alert *Alert) bool {
 	}
 }
 
+type removedNodeAlert struct {
+	id   string
+	node string
+}
+
+type nodeAlertCleanup struct {
+	totalAlerts  int
+	remaining    int
+	removedCount int
+	removed      []removedNodeAlert
+}
+
 // CleanupAlertsForNodes removes stale Proxmox node-scoped alerts.
 func (m *Manager) CleanupAlertsForNodes(existingNodes map[string]bool) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
+	debug := logging.IsLevelEnabled(zerolog.DebugLevel)
+	result := m.cleanupAlertsForNodes(existingNodes, debug)
+	if !debug {
+		return
+	}
 
+	// A slow log sink must not hold up alert evaluation or snapshot reads.
+	// Keep the per-sweep trace, using counts and IDs captured under m.mu.
 	log.Debug().
-		Int("totalAlerts", len(m.activeAlerts)).
+		Int("totalAlerts", result.totalAlerts).
 		Int("existingNodes", len(existingNodes)).
 		Interface("nodes", existingNodes).
 		Msg("Starting alert cleanup for non-existent nodes")
+	for _, alert := range result.removed {
+		log.Debug().Str("alertID", alert.id).Str("node", alert.node).Msg("removed alert for non-existent node")
+	}
+	if result.removedCount > 0 {
+		log.Debug().Int("removed", result.removedCount).Int("remaining", result.remaining).Msg("cleaned up alerts for non-existent nodes")
+	} else {
+		log.Debug().Msg("no alerts needed cleanup")
+	}
+}
 
-	removedCount := 0
+func (m *Manager) cleanupAlertsForNodes(existingNodes map[string]bool, captureDebug bool) nodeAlertCleanup {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	result := nodeAlertCleanup{totalAlerts: len(m.activeAlerts)}
 	for storageKey, alert := range m.activeAlerts {
 		alertID := effectiveAlertID(alert, storageKey)
 		if alert == nil {
@@ -331,17 +363,18 @@ func (m *Manager) CleanupAlertsForNodes(existingNodes map[string]bool) {
 		node := alert.Node
 		if node == "" || !existingNodes[node] {
 			m.retireActiveAlertNoLock(alertID, "resource-removed")
-			removedCount++
-			log.Debug().Str("alertID", alertID).Str("node", node).Msg("removed alert for non-existent node")
+			result.removedCount++
+			if captureDebug {
+				result.removed = append(result.removed, removedNodeAlert{id: alertID, node: node})
+			}
 		}
 	}
 
-	if removedCount > 0 {
-		log.Debug().Int("removed", removedCount).Int("remaining", len(m.activeAlerts)).Msg("cleaned up alerts for non-existent nodes")
+	if result.removedCount > 0 {
 		m.saveActiveAlertsAsync("node cleanup")
-	} else {
-		log.Debug().Msg("no alerts needed cleanup")
 	}
+	result.remaining = len(m.activeAlerts)
+	return result
 }
 
 // ClearActiveAlerts removes all active and pending alerts, resetting the manager state.

@@ -185,6 +185,7 @@ var testLogCapture struct {
 	mu     sync.Mutex
 	active bool
 	lines  []capturedLogLine
+	hook   func(zerolog.Level, string)
 }
 
 type capturedLogLine struct {
@@ -195,9 +196,13 @@ type capturedLogLine struct {
 func TestMain(m *testing.M) {
 	log.Logger = log.Logger.Hook(zerolog.HookFunc(func(_ *zerolog.Event, level zerolog.Level, message string) {
 		testLogCapture.mu.Lock()
-		defer testLogCapture.mu.Unlock()
 		if testLogCapture.active {
 			testLogCapture.lines = append(testLogCapture.lines, capturedLogLine{level: level, message: message})
+		}
+		hook := testLogCapture.hook
+		testLogCapture.mu.Unlock()
+		if hook != nil {
+			hook(level, message)
 		}
 	}))
 	os.Exit(m.Run())
