@@ -10671,11 +10671,11 @@ last accepted cached records, observed inventory and last success time; only an
 accepted refresh replaces them and clears consecutive failures.
 
 When an active TrueNAS or VMware connection is edited and client or provider
-initialization fails, the poller immediately closes and removes the previous
-live provider, clears stale cached records and previous observed inventory, and
+initialization fails, the poller removes the previous live provider from
+ownership, clears stale cached records and previous observed inventory, and
 keeps retrying initialization on later sync cycles instead of polling the old
 endpoint or trust settings. When client initialization succeeds for an edited
-connection, the previous live provider is closed and replaced while
+connection, the previous live provider is replaced while
 last-accepted cached records remain preserved until the rebuilt provider
 completes an accepted refresh, including when sibling connections in the same
 organization refresh first. Pruning removed or disabled connections operates on
@@ -10683,13 +10683,20 @@ active config and status maps independently of live provider presence so
 connections that failed initialization cannot leak into readiness or wake
 scheduling after they are disabled or deleted.
 
+The VMware poller publishes those ownership, cache and status changes under
+its inventory lock, then closes retired transports and emits provider-build
+warnings after releasing the lock. Closing and logging still complete before
+the sync returns, but do not hold up inventory readers; the provider identity
+check continues to reject late results from retired providers.
+
 `TestTrueNASPollTimeoutConfiguration`,
 `TestTrueNASPollerFailedConfigEditClosesPreviousProviderAndStopsPollingOldHost`,
 `TestTrueNASPollerConfigEditPreservesCachedRecordsWhenRefreshFailsAlongsideSiblingRefresh`,
 `TestTrueNASPollerPrunesFailedInitConfigWhenDisabledOrDeleted`,
 `TestTrueNASPollerWholeRefreshTimeoutBoundsStalledOptionalEndpoints`,
 `TestSavedTrueNASOutboundPolicyBindsWarmAndColdPolls`, and
-`TestVMwarePollerPrunesFailedInitConfigAndStatusWhenDisabledOrDeleted` cover
+`TestVMwarePollerPrunesFailedInitConfigAndStatusWhenDisabledOrDeleted` and
+`TestVMwarePollerPublishesReconciliationBeforeSideEffects` cover
 these contracts. These synthetic controls do not substitute for native TrueNAS
 or vCenter field proof.
 

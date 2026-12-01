@@ -260,8 +260,31 @@ func (p *VMwarePoller) syncConnections() {
 		active[orgID] = activeByConnection
 	}
 
+	type buildFailure struct {
+		orgID, connectionID string
+		err                 error
+	}
+	var retired []vmwarePollerProvider
+	var failures []buildFailure
 	p.mu.Lock()
-	defer p.mu.Unlock()
+	defer func() {
+		// Publish ownership and cache changes before touching the retired
+		// transports or the log sink. The poll identity fence already rejects
+		// late results from retired providers.
+		p.mu.Unlock()
+		for _, provider := range retired {
+			provider.Close()
+		}
+		for _, failure := range failures {
+			log.Warn().
+				Str("component", "vmware_poller").
+				Str("action", "build_provider").
+				Str("org_id", failure.orgID).
+				Str("connection_id", failure.connectionID).
+				Err(failure.err).
+				Msg("VMware poller failed to build provider")
+		}
+	}()
 
 	for orgID, connectionMap := range active {
 		if p.providersByOrg[orgID] == nil {
@@ -288,7 +311,7 @@ func (p *VMwarePoller) syncConnections() {
 
 			hadProvider := p.providersByOrg[orgID][connectionID] != nil
 			if provider := p.providersByOrg[orgID][connectionID]; provider != nil {
-				provider.Close()
+				retired = append(retired, provider)
 			}
 
 			provider, err := p.newProvider(instance)
@@ -301,17 +324,11 @@ func (p *VMwarePoller) syncConnections() {
 						status.observedIssueKey = ""
 					}
 				}
-				log.Warn().
-					Str("component", "vmware_poller").
-					Str("action", "build_provider").
-					Str("org_id", orgID).
-					Str("connection_id", connectionID).
-					Err(err).
-					Msg("VMware poller failed to build provider")
 				delete(p.providersByOrg[orgID], connectionID)
 				delete(p.cachedRecordsByOrg[orgID], connectionID)
 				delete(p.cachedChangesByOrg[orgID], connectionID)
 				p.configsByOrg[orgID][connectionID] = instance
+				failures = append(failures, buildFailure{orgID: orgID, connectionID: connectionID, err: err})
 				continue
 			}
 
@@ -327,7 +344,7 @@ func (p *VMwarePoller) syncConnections() {
 				continue
 			}
 			if provider != nil {
-				provider.Close()
+				retired = append(retired, provider)
 			}
 			delete(providers, connectionID)
 		}
