@@ -50,6 +50,21 @@ scrape is not zero. Use the connection's recorded poll results to check
 whether it recovered. Check agent reporting and alert evaluation separately.
 Do not change worker limits, timeouts or polling intervals to identify a wait.
 
+If one Pulse server monitors multiple workspaces, a fresh Prometheus poll
+result can belong to a different workspace. Connection poll counters and
+last-success gauges use the connection type and name, not the workspace.
+For example, a working PBS connection called `backup` can keep that series
+fresh while a PBS connection also called `backup` in another workspace
+stops updating. Filtering to the Pulse scrape target does not separate them.
+
+For a named connection that may share its labels, use the signed-in
+[Scheduler Health comparison](../api/SCHEDULER_HEALTH.md#compare-two-poll-snapshots)
+in the affected workspace. Compare the same connection type and name in
+both snapshots and require a new `pollStatus.lastSuccess` inside the
+observation window. Check `lastError` before counting that result as complete.
+If you cannot read that workspace or identify its connection, record the
+result as unknown rather than borrowing another workspace's success.
+
 #### What happens to work already claimed
 
 When a target is removed
