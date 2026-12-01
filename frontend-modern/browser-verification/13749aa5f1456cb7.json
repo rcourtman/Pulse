@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "base_sha": "47d043a89480b5e7ae58677d412d7ff5378b4cac",
+  "verified_at": "2026-12-01T19:58:51Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/proxmox/ProxmoxPageSurface.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/proxmox/ProxmoxPageSurface.tsx": "8122b36a2ca774af7d90b6f1fef60d364c02c005c6e8771c4ad73d68f02c5851"
+  },
+  "routes": [
+    "/proxmox/overview"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900,
+      "theme": "light"
+    },
+    {
+      "width": 390,
+      "height": 900,
+      "theme": "dark"
+    }
+  ],
+  "states": [
+    "Stale VE source with online linked agent and current peer node; retains row freshness cues and guest counts",
+    "Current VE source with stale agent only; no VE stale warning and identical captures"
+  ],
+  "interactions": [
+    "Scope guests by existing node button using Enter on desktop and tap on phone; verify sibling guest is filtered and selected guest remains visible",
+    "Check scoped REST read and viewport width in both arms"
+  ],
+  "browser": "Playwright 1.56.1 / Chromium 141.0.7390.37"
+}

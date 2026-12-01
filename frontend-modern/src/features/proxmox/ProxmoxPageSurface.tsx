@@ -9,6 +9,7 @@ import {
   onCleanup,
   type Accessor,
 } from 'solid-js';
+import { InlineNotice } from '@/components/shared/InlineNotice';
 import StorageSurface from '@/components/Storage/Storage';
 import { WorkloadsFilter } from '@/components/Workloads/WorkloadsFilter';
 import { WorkloadsSurface } from '@/components/Workloads/WorkloadsSurface';
@@ -573,6 +574,14 @@ interface ProxmoxOverviewProps {
 
 function ProxmoxOverview(props: ProxmoxOverviewProps) {
   const currentModel = createMemo(() => props.model?.() ?? EMPTY_PROXMOX_PAGE_MODEL);
+  // An online linked agent can keep the unified row online while the VE poll
+  // is stale. Qualify only explicitly stale Proxmox observations, not the
+  // aggregate status or another source's freshness.
+  const hasStalePveReadings = createMemo(() => {
+    const { pveNodes, guests } = currentModel();
+    const isStale = (resource: Resource) => resource.sourceStatus?.proxmox?.status === 'stale';
+    return pveNodes.some(isStale) || guests.some(isStale);
+  });
   const overviewWidth = useObservedElementWidth();
   const workloadsState = useWorkloadsState({
     layoutWidth: overviewWidth.width,
@@ -649,6 +658,12 @@ function ProxmoxOverview(props: ProxmoxOverviewProps) {
 
   return (
     <div ref={overviewWidth.setElement} class="pulse-wide-data-surface flex flex-col gap-4">
+      <Show when={hasStalePveReadings()}>
+        <InlineNotice tone="warning" role="status" data-testid="pve-overview-stale-notice">
+          <strong>Some Proxmox VE readings are stale.</strong> Affected node and guest information
+          from Proxmox shows the last successful poll, not current conditions.
+        </InlineNotice>
+      </Show>
       <section>
         <ProxmoxNodesTable
           nodes={currentModel().pveNodes}
