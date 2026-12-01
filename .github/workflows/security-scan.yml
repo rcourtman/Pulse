@@ -214,7 +214,32 @@ jobs:
                 echo "Could not record container activation comparison." >&2
             fi
           }
-          proof="$(VERIFY_CONTAINER_RESULT_FILE="${GITHUB_OUTPUT:-}" ./scripts/verify-release-container-images.sh "${TAG}" "${SOURCE_SHA}" "${REPOSITORY}")"
+          # Keep the verifier away from GitHub's command file. Only these
+          # exact diagnostic records may cross the local output boundary.
+          diagnostics=""
+          if [ -n "${GITHUB_OUTPUT:-}" ]; then
+            diagnostics="$(mktemp)" || echo "Could not create container diagnostics file." >&2
+          fi
+          verifier_status=0
+          proof="$(VERIFY_CONTAINER_RESULT_FILE="${diagnostics}" ./scripts/verify-release-container-images.sh "${TAG}" "${SOURCE_SHA}" "${REPOSITORY}")" || verifier_status=$?
+          if [ -n "${diagnostics}" ]; then
+            while IFS='=' read -r key value; do
+              case "${key}" in
+                server_verification|control_plane_verification) ;;
+                *) continue ;;
+              esac
+              case "${value}" in
+                access_refused|manifest_read_failed|invalid_manifest_digest|exact_tags_disagree|attestation_failed|tags_and_provenance_verified) ;;
+                *) continue ;;
+              esac
+              printf '%s=%s\n' "${key}" "${value}" >> "${GITHUB_OUTPUT}" ||
+                echo "Could not record container verification diagnostic." >&2
+            done < "${diagnostics}"
+            unlink "${diagnostics}" || echo "Could not remove container diagnostics file." >&2
+          fi
+          if [ "${verifier_status}" -ne 0 ]; then
+            exit "${verifier_status}"
+          fi
           printf '%s\n' "${proof}"
           server_digest="$(awk -F= '$1 == "server_digest" {print $2}' <<<"${proof}")"
           control_plane_digest="$(awk -F= '$1 == "control_plane_digest" {print $2}' <<<"${proof}")"

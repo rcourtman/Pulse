@@ -451,7 +451,9 @@ class InventoryCollectionTest(unittest.TestCase):
                 control_plane_result = "access_refused" if exit_code else "tags_and_provenance_verified"
                 script.write_text(
                     "#!/bin/bash\n"
-                    "if [ -d \"$(dirname \"$VERIFY_CONTAINER_RESULT_FILE\")\" ]; then\n"
+                    "if [ -n \"$VERIFY_CONTAINER_RESULT_FILE\" ]; then\n"
+                    "  [ \"$VERIFY_CONTAINER_RESULT_FILE\" != \"$GITHUB_OUTPUT\" ] || exit 99\n"
+                    "  printf '%s\\n' unknown_key=access_refused server_verification=unknown_value= >> \"$VERIFY_CONTAINER_RESULT_FILE\"\n"
                     f"  echo server_verification=tags_and_provenance_verified >> \"$VERIFY_CONTAINER_RESULT_FILE\"\n"
                     f"  echo control_plane_verification={control_plane_result} >> \"$VERIFY_CONTAINER_RESULT_FILE\"\n"
                     "fi\n"
@@ -474,6 +476,7 @@ class InventoryCollectionTest(unittest.TestCase):
                     self.assertIn("Could not record container activation comparison.", run.stderr)
                     continue
                 result = output.read_text().splitlines()
+                self.assertEqual(result[0], "server_verification=tags_and_provenance_verified")
                 self.assertEqual(result[1], f"control_plane_verification={control_plane_result}")
                 self.assertEqual(result[2:], [comparison] if comparison else [])
 
