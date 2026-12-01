@@ -88,7 +88,6 @@ func (m *Monitor) admitAgentCephCluster(clusterID, hostID string, now time.Time)
 	key := strings.ToLower(strings.TrimSpace(clusterID))
 
 	m.cephAgentReportersMu.Lock()
-	defer m.cephAgentReportersMu.Unlock()
 
 	// An agent reports one cluster, so its hold on any other has ended, and
 	// no lease outlives the longest reporting window. That bounds the map by
@@ -102,6 +101,9 @@ func (m *Monitor) admitAgentCephCluster(clusterID, hostID string, now time.Time)
 	if holder, ok := m.cephAgentReporters[key]; ok && holder.hostID != hostID {
 		if host, registered := m.state.GetHost(holder.hostID); registered &&
 			hostAgentReportCurrent(holder.reportedAt, host.IntervalSeconds, now) {
+			// The lease decision is complete. A slow log sink must not
+			// hold up admissions for other clusters.
+			m.cephAgentReportersMu.Unlock()
 			log.Warn().
 				Str("hostId", hostID).
 				Str("clusterId", clusterID).
@@ -115,6 +117,7 @@ func (m *Monitor) admitAgentCephCluster(clusterID, hostID string, now time.Time)
 		m.cephAgentReporters = make(map[string]cephAgentReporter)
 	}
 	m.cephAgentReporters[key] = cephAgentReporter{hostID: hostID, reportedAt: now}
+	m.cephAgentReportersMu.Unlock()
 	return true
 }
 
