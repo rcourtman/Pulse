@@ -11,6 +11,7 @@ import (
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
 	"github.com/rcourtman/pulse-go-rewrite/internal/models"
 	"github.com/rcourtman/pulse-go-rewrite/internal/monitoring"
+	agentsdocker "github.com/rcourtman/pulse-go-rewrite/pkg/agents/docker"
 )
 
 // A full monitor reload (a node is added or registers itself, the polling
@@ -179,24 +180,54 @@ func TestPatrolHearsAlertsAfterARealMonitorReload(t *testing.T) {
 		t.Error("starting Patrol did not give its scan the action broker's lookup")
 	}
 
-	container := func(manager *alerts.Manager, name, health string) {
-		manager.CheckDockerHost(models.DockerHost{
-			ID: "docker01", DisplayName: "docker01", Hostname: "docker01.lan",
-			Containers: []models.DockerContainer{{ID: name + "-1", Name: name, State: "running", Status: "Up 10 minutes", Health: health}},
-		})
+	reportHealth := func(monitor *monitoring.Monitor, name, health string) {
+		t.Helper()
+		// Feed the monitor, not just the alert manager. Otherwise the startup
+		// poll can find the synthetic alert's host missing and resolve it
+		// before the test reads the finding, even though the bridge heard it.
+		_, err := monitor.ApplyDockerReport(agentsdocker.Report{
+			Agent:      agentsdocker.AgentInfo{ID: "docker01", IntervalSeconds: 60},
+			Host:       agentsdocker.HostInfo{Hostname: "docker01.lan"},
+			Containers: []agentsdocker.Container{{ID: name + "-1", Name: name, State: "running", Status: "Up 10 minutes", Health: health}},
+			Timestamp:  time.Now(),
+		}, nil)
+		if err != nil {
+			t.Fatalf("apply %s report for %s: %v", health, name, err)
+		}
 	}
-	// findingFor waits for the bridge's finding for a container to be open or resolved.
-	findingFor := func(name string, resolved bool) bool {
-		deadline := time.Now().Add(3 * time.Second)
-		for time.Now().Before(deadline) {
-			for _, finding := range store.GetAll() {
-				if finding.ResourceName == name && (finding.ResolvedAt != nil) == resolved {
-					return true
+	fireAndCheck := func(monitor *monitoring.Monitor, name string) string {
+		t.Helper()
+		// Publish the host first, so the firing is not the observation that
+		// introduces it to inventory.
+		reportHealth(monitor, name, "healthy")
+		fired := make(chan string, 1)
+		unsubscribe := monitor.GetAlertManager().SubscribeAlertFiringCallback(func(alert *alerts.Alert) {
+			if alert.Type == "docker-container-health" && alert.ResourceName == name {
+				select {
+				case fired <- alert.ID:
+				default:
 				}
 			}
-			time.Sleep(20 * time.Millisecond)
+		})
+		defer unsubscribe()
+		reportHealth(monitor, name, "unhealthy")
+		var id string
+		select {
+		case id = <-fired:
+		default:
+			t.Fatalf("the monitor's alert manager did not fire a Docker health alert for %s", name)
 		}
-		return false
+		// Docker health firing callbacks finish during evaluation. Check that
+		// this exact firing stays open through the normal alert sync as well.
+		monitor.SyncAlertState()
+		finding := store.GetByAlertIdentifier(id)
+		if finding == nil {
+			t.Fatalf("the alert manager fired %s, but the bridge recorded no finding for it", id)
+		}
+		if finding.ResolvedAt != nil {
+			t.Fatalf("the bridge heard %s, but it resolved before the healthy report", id)
+		}
+		return id
 	}
 	flappingFinding := func() bool {
 		for _, finding := range patrol.GetFindings().GetAll(nil) {
@@ -207,34 +238,36 @@ func TestPatrolHearsAlertsAfterARealMonitorReload(t *testing.T) {
 		return false
 	}
 
-	before := reloadable.GetMonitor().GetAlertManager()
-	container(before, "nextcloud", "unhealthy")
-	if !findingFor("nextcloud", false) {
-		t.Fatal("before the reload the bridge did not hear a fired alert")
-	}
+	before := reloadable.GetMonitor()
+	fireAndCheck(before, "nextcloud")
 
 	if err := reload(); err != nil {
 		t.Fatal(err)
 	}
-	after := reloadable.GetMonitor().GetAlertManager()
-	if after == before {
+	after := reloadable.GetMonitor()
+	if after.GetAlertManager() == before.GetAlertManager() {
 		t.Fatal("the reload kept the alert manager, so this test proves nothing")
 	}
 
 	// Fired.
-	container(after, "gitea", "unhealthy")
-	if !findingFor("gitea", false) {
-		t.Error("after the reload the bridge did not hear a fired alert from the new alert manager")
-	}
+	alertID := fireAndCheck(after, "gitea")
 	// Resolved.
-	container(after, "gitea", "healthy")
-	if !findingFor("gitea", true) {
+	reportHealth(after, "gitea", "healthy")
+	resolved := func() bool {
+		finding := store.GetByAlertIdentifier(alertID)
+		return finding != nil && finding.ResolvedAt != nil
+	}
+	deadline := time.Now().Add(3 * time.Second)
+	for !resolved() && time.Now().Before(deadline) {
+		time.Sleep(20 * time.Millisecond)
+	}
+	if !resolved() {
 		t.Error("after the reload the bridge did not hear the alert resolve")
 	}
 	// Flapping.
 	for round := 0; round < 12 && !flappingFinding(); round++ {
-		container(after, "paperless", "unhealthy")
-		container(after, "paperless", "healthy")
+		reportHealth(after, "paperless", "unhealthy")
+		reportHealth(after, "paperless", "healthy")
 		time.Sleep(50 * time.Millisecond)
 	}
 	if !flappingFinding() {
