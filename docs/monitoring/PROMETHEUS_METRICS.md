@@ -86,6 +86,21 @@ preserve exporter labels (`honor_labels: true`) or relabel metrics, inspect
 the actual series labels instead. A poll metric's `instance` may then be the
 connection name, not a label you can match to `up`.
 
+A line at `up = 1` can still include missed scrapes. An instant query can
+reuse the last sample until Prometheus's lookback expires. Graph the age of
+that sample over the same window:
+
+```promql
+time() - timestamp(up{job="pulse", instance="pulse-a.example:9091"})
+```
+
+Compare it with your scrape interval, allowing for normal scrape timing.
+For example, with 30-second scrapes, an age rising past two minutes while
+`up` still shows 1 means the last success is old, not that Pulse kept
+answering. An absent result is not zero age. Treat that part of the window as
+unobserved rather than judging the flat poll counters there. Fresh successful
+scrapes on either side of a gap do not establish what happened inside it.
+
 The staleness gauges above measure age on every scrape, including when polls
 stop finishing. They show `-1` after an observed failure before the first
 success; the corresponding last-success timestamp is absent until a success.
