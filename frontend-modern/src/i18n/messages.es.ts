@@ -472,6 +472,9 @@ export const ES_MESSAGE_OVERRIDES = {
   'settings.header.systemRecovery.description':
     'Administra sondeos de copias/snapshots y flujos de exportación e importación de configuración.',
   'settings.header.systemRecovery.title': 'Recuperación',
+  'settings.header.systemCloudCompanion.description':
+    'Configura alertas externas de caida y acceso remoto desde el navegador sin abrir puertos.',
+  'settings.header.systemCloudCompanion.title': 'Cloud Companion',
   'settings.header.systemRelay.description':
     'Conecta los dispositivos Pulse Mobile emparejados con esta instancia. Pulse Mobile se retirará el 31 de marzo de 2027 y los teléfonos emparejados seguirán funcionando hasta entonces.',
   'settings.header.systemRelay.title': 'Pulse Mobile',
@@ -513,6 +516,7 @@ export const ES_MESSAGE_OVERRIDES = {
   'settings.nav.item.plans': 'Planes y facturacion',
   'settings.nav.item.providerModels': 'Proveedores y modelos',
   'settings.nav.item.recovery': 'Recuperación',
+  'settings.nav.item.cloudCompanion': 'Cloud Companion',
   'settings.nav.item.remoteAccess': 'Pulse Mobile',
   'settings.nav.item.resourcePrivacy': 'Privacidad de recursos',
   'settings.nav.item.roles': 'Roles',

@@ -21,6 +21,10 @@
 
 ## Purpose
 
+### Cloud Companion settings persist inside encrypted relay.enc (1 December 2026)
+
+`internal/api/companion_handlers.go` persists off-site watchdog configuration and SHA-256 browser remote token hashes inside existing encrypted `relay.enc` storage via `SaveRelayConfig` without altering backup polling or recovery exports. Covered by `internal/api/companion_handlers_test.go`.
+
 The Compose deployment history read reports an unavailable action store through
 the existing audit-history error. An unreadable store cannot confirm that an
 application has no previous deployments.

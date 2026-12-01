@@ -1,0 +1,69 @@
+{
+  "version": 1,
+  "base_sha": "b8506dad65c13eecf3a14199544431ae9a064089",
+  "verified_at": "2026-12-01T23:45:57Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/api/companion.ts",
+    "frontend-modern/src/components/Settings/CloudCompanionPanel.tsx",
+    "frontend-modern/src/components/Settings/settingsHeaderMeta.ts",
+    "frontend-modern/src/components/Settings/settingsNavCatalog.ts",
+    "frontend-modern/src/components/Settings/settingsNavVisibility.ts",
+    "frontend-modern/src/components/Settings/settingsNavigationModel.ts",
+    "frontend-modern/src/components/Settings/settingsPanelRegistry.ts",
+    "frontend-modern/src/components/Settings/settingsPanelRegistryContext.tsx",
+    "frontend-modern/src/components/Settings/settingsPanelRegistryLoaders.ts",
+    "frontend-modern/src/components/Settings/useCloudCompanionPanelState.ts",
+    "frontend-modern/src/i18n/messages.de.ts",
+    "frontend-modern/src/i18n/messages.es.ts",
+    "frontend-modern/src/i18n/messages.fr.ts",
+    "frontend-modern/src/i18n/messages.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/api/companion.ts": "07a0db806c64ac1d46afc29594fbea5766dfbef4125dbbf3b1e18f67d01149a9",
+    "frontend-modern/src/components/Settings/CloudCompanionPanel.tsx": "9c5407ff4d730a96af5fade04c50df0b4073f7e884c43ede343c4722be712b12",
+    "frontend-modern/src/components/Settings/settingsHeaderMeta.ts": "48410e728cc1b29f4e57f3e686a0b0a60158902757d041b63978c60dc8a16e63",
+    "frontend-modern/src/components/Settings/settingsNavCatalog.ts": "332dadce222f077c76b27809cf543297503a609d074d3ab192ecdc1cd88bff1a",
+    "frontend-modern/src/components/Settings/settingsNavVisibility.ts": "9b9f9b0cb0481b4817645d8900be7bd15f9dbae68efe5dd22ae5bfb6072deb8b",
+    "frontend-modern/src/components/Settings/settingsNavigationModel.ts": "99259eee9c2cd0b17f8aa4f8de53f983f87fc9a848a3bd1e4ee04739c86e4e75",
+    "frontend-modern/src/components/Settings/settingsPanelRegistry.ts": "e5ef86d0cf0bf11fd628361efdbb40b9602bae1c8c16b2008ca5ce5682fe83d6",
+    "frontend-modern/src/components/Settings/settingsPanelRegistryContext.tsx": "349528a85ca941d79f6af17511a6b8b34eb0c57aaefcffdca10149bb6f037f85",
+    "frontend-modern/src/components/Settings/settingsPanelRegistryLoaders.ts": "bbf77ddd6d4fc738d423992908a152a0ae0cd74a952fd53a2c2b2bb92743a69d",
+    "frontend-modern/src/components/Settings/useCloudCompanionPanelState.ts": "b78ace1fc3edad228af4ded5320b65063a72f4456367e2eb4ad1ee00021c9980",
+    "frontend-modern/src/i18n/messages.de.ts": "a9ac4bf15918f42a49e6996be94c3b7cc82ea428a337a4d41d93237055f6f6b4",
+    "frontend-modern/src/i18n/messages.es.ts": "a7f0e76ec0244c244bc7b2c8a3d204f4ffc1cc30680b2e6f067d195de232b268",
+    "frontend-modern/src/i18n/messages.fr.ts": "486c01b6f3ce4768a41c41ad77906b9d0674ae4b24b705894966f07627fe9029",
+    "frontend-modern/src/i18n/messages.ts": "3e759819a8b44c9e3139cb7c2cc19cd83b0860653aaa3bec042ad2bb72298f2d"
+  },
+  "routes": [
+    "/settings/system-general",
+    "/settings/system-cloud-companion",
+    "/settings/security-roles",
+    "/settings/pulse-intelligence/billing/plan"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "release-build stage=build hides Cloud Companion from Settings nav and redirects /settings/system-cloud-companion",
+    "Community locked preview renders View plans CTA without calling /api/settings/companion",
+    "non-admin without relayRead blocked and read-only relayRead account renders read-only notice with disabled controls",
+    "initial load failure hides editable form and offers Retry recovery without risking blank-default overwrite",
+    "empty/first-run state, validation error alert, saved watchdog + connected relay state, one-time remote link with ExternalTextLink, revoke, and clear-webhook states across light and dark themes"
+  ],
+  "interactions": [
+    "verified 73-cloud-companion.spec.ts (12/12 passed) across chromium, mobile-chrome (Pixel 5), and mobile-safari (iPhone 12 WebKit) on clean zero-node Pulse binary",
+    "verified 58-self-hosted-trial-rate-limit-ui.spec.ts (2/2 passed) in chromium",
+    "recovered from initial 503 load failure via Retry button",
+    "submitted invalid http:// webhook URL and verified accessible role=alert rejection",
+    "saved valid HTTPS watchdog config and browser remote toggle, dispatched off-site test alert, minted and revoked remote access link, and removed saved webhook",
+    "tested Space key toggle accessibility and visually inspected rendered desktop light, desktop dark, error recovery, and 390x844 mobile screenshots"
+  ]
+}

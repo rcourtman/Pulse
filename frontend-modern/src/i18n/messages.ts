@@ -464,6 +464,9 @@ export const EN_MESSAGES = {
   'settings.header.systemRecovery.description':
     'Manage backup/snapshot polling plus configuration export and import workflows.',
   'settings.header.systemRecovery.title': 'Recovery',
+  'settings.header.systemCloudCompanion.description':
+    'Configure off-site outage watchdog alerts and zero-config browser remote access.',
+  'settings.header.systemCloudCompanion.title': 'Cloud Companion',
   'settings.header.systemRelay.description':
     'Connect paired Pulse Mobile devices to this instance. Pulse Mobile is being retired on 31 March 2027, and paired phones keep working until then.',
   'settings.header.systemRelay.title': 'Pulse Mobile',
@@ -505,6 +508,7 @@ export const EN_MESSAGES = {
   'settings.nav.item.plans': 'Plans & Billing',
   'settings.nav.item.providerModels': 'Provider & Models',
   'settings.nav.item.recovery': 'Recovery',
+  'settings.nav.item.cloudCompanion': 'Cloud Companion',
   'settings.nav.item.remoteAccess': 'Pulse Mobile',
   'settings.nav.item.resourcePrivacy': 'Resource Privacy',
   'settings.nav.item.roles': 'Roles',

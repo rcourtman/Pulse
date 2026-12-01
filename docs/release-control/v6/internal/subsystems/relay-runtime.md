@@ -17,6 +17,10 @@
 
 ## Purpose
 
+### Hosted Cloud Companion protocol frames and chunked local HTTP tunnel (Stage 2 Build, 1 December 2026)
+
+`internal/relay/protocol.go`, `config.go`, `client.go`, and `companion.go` add three additive relay control frames (`FrameCompanionConfig = 0x0E`, `FrameCompanionStatus = 0x0F`, and `FrameCompanionHTTP = 0x10`) without altering existing mobile payload contracts. Persisted `CompanionConfig` lives inside encrypted `relay.enc` and auto-syncs on tunnel registration. `HandleCompanionHTTPRequest` stays fail-closed when `BrowserRemoteEnabled` is false, streams multi-chunk local Pulse responses (up to 16 MiB across 36 KiB frames) over the in-process local handler when opted in, preserves Pulse browser cookies and CSRF headers so local authentication and RBAC remain enforced, and strips spoofable proxy-auth headers (`X-Proxy-Secret`, `X-Forwarded-*`, `Forwarded`, `X-API-Token`). Covered by `internal/relay/companion_test.go` and `TestProtocolDriftGuardrail`.
+
 Own the desktop and mobile relay runtimes, their persisted relay state
 boundaries, the server-owned mobile relay capability boundary, and the
 canonical reconnect, encryption, protocol, proxy, and relay-trust behavior

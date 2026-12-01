@@ -180,9 +180,11 @@ type Client struct {
 	instanceID   string
 	sessionToken string
 	channels     map[uint32]*channelState // channelID → channel state
-	connected    bool
-	lastError    string
-	nextRetryAt  time.Time
+	connected       bool
+	lastError       string
+	nextRetryAt     time.Time
+	companionCfg    CompanionConfig
+	companionStatus *CompanionStatusPayload
 
 	// Lifecycle
 	lifecycleMu sync.Mutex
@@ -201,12 +203,13 @@ func NewClient(cfg Config, deps ClientDeps, logger zerolog.Logger) *Client {
 	}
 
 	return &Client{
-		config:     cfg,
-		deps:       deps,
-		proxy:      NewHTTPProxyWithLocalHandler(deps.LocalAddr, deps.LocalHandler, logger),
-		logger:     logger,
-		channels:   make(map[uint32]*channelState),
-		startupErr: startupErr,
+		config:       cfg,
+		deps:         deps,
+		proxy:        NewHTTPProxyWithLocalHandler(deps.LocalAddr, deps.LocalHandler, logger),
+		logger:       logger,
+		channels:     make(map[uint32]*channelState),
+		companionCfg: cfg.Companion,
+		startupErr:   startupErr,
 	}
 }
 
@@ -491,6 +494,9 @@ func (c *Client) connectAndHandle(ctx context.Context) (bool, error) {
 
 	c.logger.Info().Str("instance_id", c.instanceID).Msg("registered with relay server")
 
+	// Automatically sync persisted Cloud Companion settings after registration.
+	c.syncStoredCompanionConfig(sendCh)
+
 	// Per-connection context: cancelled when this connection ends (for any
 	// reason), which tears down the write pump and any in-flight stream
 	// goroutines spawned by handleData. Without this, stream goroutines
@@ -702,6 +708,12 @@ func (c *Client) readPump(ctx context.Context, conn *websocket.Conn, sendCh chan
 					return &licenseError{code: errPayload.Code, message: errPayload.Message}
 				}
 			}
+
+		case FrameCompanionStatus:
+			c.handleCompanionStatusFrame(frame)
+
+		case FrameCompanionHTTP:
+			c.handleCompanionHTTPFrame(ctx, frame, sendCh, dataLimiter, connWG)
 
 		default:
 			c.logger.Debug().Str("type", FrameTypeName(frame.Type)).Msg("ignoring unhandled frame type")

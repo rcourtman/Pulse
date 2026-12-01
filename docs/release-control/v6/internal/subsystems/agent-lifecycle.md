@@ -17,6 +17,10 @@
 
 ## Purpose
 
+### Cloud Companion routes leave agent lifecycle unchanged (1 December 2026)
+
+`internal/api/companion_handlers.go` and `internal/api/router_routes_ai_relay.go` add admin-only `/api/settings/companion*` routes gated by `featureRelayKey` without modifying agent registration, command execution, or token scopes. Covered by `internal/api/companion_handlers_test.go` and `internal/api/route_inventory_test.go`.
+
 ### Agent Profiles preview stays discoverable on self-hosted Community installs (1 December 2026)
 
 `frontend-modern/src/components/Settings/InfrastructureWorkspace.tsx` and `useAgentProfilesPanelState.ts` show the **Manage agent profiles** entry and locked preview whenever commercial surfaces are allowed (`!presentationPolicyHidesCommercialSurfaces()`), rather than hiding them behind `presentationPolicyHidesUpgradePrompts()`. Environments that hide commercial surfaces (such as MSP-managed workspaces) keep the entry hidden. Covered by `InfrastructureWorkspace.test.tsx`, `SettingsDiscoveryPreview.test.tsx`, and Playwright desktop/mobile verification.

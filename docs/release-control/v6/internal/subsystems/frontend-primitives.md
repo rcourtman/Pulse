@@ -20,6 +20,10 @@
 
 ## Purpose
 
+### Stage 2 Cloud Companion Settings surface gated by featureReleases.json (1 December 2026)
+
+`frontend-modern/src/utils/featureReleases.json` adds `cloudCompanion` at stage `build` (`guides: []`). `settingsNavigationModel.ts`, `settingsNavCatalog.ts`, `settingsNavVisibility.ts`, `settingsHeaderMeta.ts`, `settingsPanelRegistry*.ts`, `CloudCompanionPanel.tsx`, and the EN/DE/ES/FR message catalogs add `system-cloud-companion` behind `featureGate: 'cloudCompanion'`. Whenever `isFeatureAvailable('cloudCompanion')` is false (every release build), Settings navigation hides the item and route guards block `/settings/system-cloud-companion`. In development builds, unlicensed installs see a calm `FeatureGateSection` preview and licensed installs manage the off-site watchdog and browser remote access links. Covered by `CloudCompanionPanel.test.tsx`, `settingsArchitecture.test.ts`, `settingsLocalization.test.ts`, `npm run lint:feature-releases`, and Playwright verification across release-hidden and build-enabled modes.
+
 ### Workplace Settings previews stay visible on self-hosted Community installs (1 December 2026)
 
 `frontend-modern/src/components/Settings/settingsNavCatalog.ts`, `settingsFeatureGates.ts`, `useAuditLogPanelState.ts`, `useAuditWebhookPanelState.ts`, and `useReportingPanelState.ts` keep `Data & Reports`, `Roles`, `Users`, `Audit Log`, and `Audit Webhooks` visible in Settings navigation on standard self-hosted Community installs so administrators can inspect calm locked previews of workplace capabilities without adding prompts to monitoring pages. Retired `Pulse Mobile` stays hidden (`hideWhenUnavailable: true`), `security-webhooks` omits lock icons on the nav rail, and commercial-hidden runtimes still hide all unavailable paid tabs. Covered by `settingsFeatureGates.test.ts`, `SettingsDiscoveryPreview.test.tsx`, `AuditLogPanel.test.tsx`, `AuditWebhooksPanel.test.tsx`, `ReportingPanel.test.tsx`, and Playwright desktop/mobile verification.

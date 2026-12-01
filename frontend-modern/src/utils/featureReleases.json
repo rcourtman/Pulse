@@ -15,5 +15,10 @@
     "name": "Push checks",
     "stage": "build",
     "guides": []
+  },
+  "cloudCompanion": {
+    "name": "Cloud Companion",
+    "stage": "build",
+    "guides": []
   }
 }

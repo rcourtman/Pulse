@@ -49,6 +49,10 @@ export const SETTINGS_HEADER_META: SettingsHeaderMetaMap = {
     title: 'Pulse Mobile',
     description: RELAY_SETTINGS_DESCRIPTION,
   },
+  'system-cloud-companion': {
+    title: 'Cloud Companion',
+    description: 'Configure off-site outage watchdog alerts and zero-config browser remote access.',
+  },
   'system-billing': {
     title: SELF_HOSTED_PRO_BILLING_PRESENTATION.shellTitle,
     description: SELF_HOSTED_PRO_BILLING_PRESENTATION.shellDescription,
@@ -168,6 +172,10 @@ const SETTINGS_HEADER_META_KEYS = {
   'system-relay': {
     title: 'settings.header.systemRelay.title',
     description: 'settings.header.systemRelay.description',
+  },
+  'system-cloud-companion': {
+    title: 'settings.header.systemCloudCompanion.title',
+    description: 'settings.header.systemCloudCompanion.description',
   },
   'system-billing': {
     title: 'settings.header.systemBilling.title',
