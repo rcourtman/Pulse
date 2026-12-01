@@ -216,23 +216,30 @@ func (m *Monitor) scheduledBreakerRetryAt(task ScheduledTask) time.Time {
 // current claim. The queue installs it only when that worker returns.
 func (m *Monitor) nextScheduledPoll(task ScheduledTask) (ScheduledTask, pollReschedule) {
 	key := schedulerKey(task.InstanceType, task.InstanceName)
-	m.mu.Lock()
+	m.mu.RLock()
 	outcome, hasOutcome := m.lastOutcome[key]
 	failureCount := m.failureCounts[key]
+	mayRetireDeadLetter := hasOutcome && m.canRetirePollDeadLetterLocked(key, outcome)
+	m.mu.RUnlock()
+
 	// The worker still owns this connection's claim. A later result accepted
 	// as success by the scheduler ends the terminal failure episode. A partial
-	// read can do so too; its outstanding error still lives in pollStatusMap.
-	retiredDeadLetter := false
-	if hasOutcome && outcome.success && m.deadLetterQueue != nil {
-		if record := m.dlqInsightMap[key]; record != nil && !outcome.recordedAt.Before(record.LastAttempt) {
+	// read can do so too. Only actual recovery needs the monitor write lock.
+	if mayRetireDeadLetter {
+		m.mu.Lock()
+		// Re-read both records before mutating: a result or retirement may
+		// have changed since the shared read.
+		outcome, hasOutcome = m.lastOutcome[key]
+		failureCount = m.failureCounts[key]
+		retiredDeadLetter := hasOutcome && m.canRetirePollDeadLetterLocked(key, outcome)
+		if retiredDeadLetter {
 			m.deadLetterQueue.Remove(task.InstanceType, task.InstanceName)
 			delete(m.dlqInsightMap, key)
-			retiredDeadLetter = true
 		}
-	}
-	m.mu.Unlock()
-	if retiredDeadLetter {
-		m.pollMetrics.clearDeadLetterCount(string(task.InstanceType), task.InstanceName)
+		m.mu.Unlock()
+		if retiredDeadLetter {
+			m.pollMetrics.clearDeadLetterCount(string(task.InstanceType), task.InstanceName)
+		}
 	}
 
 	if hasOutcome && !outcome.success {
@@ -286,4 +293,13 @@ func (m *Monitor) nextScheduledPoll(task ScheduledTask) (ScheduledTask, pollResc
 		FixedInterval: fixedInterval,
 	}
 	return m.scheduler.planSuccessor(time.Now(), desc, m.taskQueue.Size(), m.stalenessTracker), pollOnCadence
+}
+
+// canRetirePollDeadLetterLocked requires m.mu held for reading or writing.
+func (m *Monitor) canRetirePollDeadLetterLocked(key string, outcome taskOutcome) bool {
+	if !outcome.success || m.deadLetterQueue == nil {
+		return false
+	}
+	record := m.dlqInsightMap[key]
+	return record != nil && !outcome.recordedAt.Before(record.LastAttempt)
 }
