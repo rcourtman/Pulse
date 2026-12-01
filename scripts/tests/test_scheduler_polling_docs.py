@@ -367,6 +367,32 @@ class SchedulerPollingDocsTest(unittest.TestCase):
                          {key: movement for key, (_, movement) in cases.items()}
                          | {"initial": "appeared"})
 
+    def test_newly_seen_result_is_placed_against_capture_starts(self):
+        start = "2026-10-03T12:00:00.123456789Z"
+        old = "2026-10-03T11:58:00Z"
+        cases = {
+            "old-success": (old, "2026-10-03T11:59:00Z", "advanced", "at_or_before_first_start"),
+            "old-error": (None, "2026-10-03T13:00:00.123456789+01:00", "appeared", "at_or_before_first_start"),
+            "new-success": (old, "2026-10-03T13:00:00.123456790+01:00", "advanced", "between_starts"),
+            "during-second-read": (None, "2026-10-03T12:03:00.000000001Z", "appeared", "after_second_start"),
+            "unchanged": (old, old, "unchanged", None),
+        }
+
+        def rows(index):
+            return [{"key": key, "pollStatus": ({"lastError": {"at": values[index]}}
+                     if key == "old-error" else {"lastSuccess": values[index]})}
+                    for key, values in cases.items()]
+
+        result = self.compare(dict(snapshot(), updatedAt=start, instances=rows(0)),
+                              dict(snapshot(), updatedAt="2026-10-03T12:03:00Z", instances=rows(1)))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        for row in json.loads(result.stdout)["polls"]:
+            key = row["key"]
+            field = "lastErrorAt" if key == "old-error" else "lastSuccess"
+            with self.subTest(key=key):
+                self.assertEqual(row["resultMovement"][field], cases[key][2])
+                self.assertEqual(row["resultTiming"][field], cases[key][3])
+
     def test_comparison_keeps_retry_context_separate_from_finished_polls(self):
         before = snapshot(False)
         before["queue"]["oldestOverdueSeconds"] = 0
