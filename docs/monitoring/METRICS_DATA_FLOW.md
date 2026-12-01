@@ -61,16 +61,25 @@ not need to restart Pulse, send test traffic or change an alert.
 2. **Agent collection:** Check the same machine or Docker host after any
    initial burst of reports. **Last seen** can advance as Pulse works through
    older readings. If you already scrape Pulse, [compare finished requests by route](PROMETHEUS_METRICS.md#check-whether-agent-requests-finished).
-   A finished registration check is not an agent report, and a successful
-   report request alone does not date the reading it carried.
-3. **Alert evaluation:** If a threshold alert is already open, [compare its
+   A successful report request alone does not date the reading it carried.
+3. **Proxmox registration:** If registration checks were also stalling,
+   look for an ordinary check that got a response during the same window.
+   The `/api/auto-register` line in the request graph includes both checks
+   and registration requests. Movement there alone cannot tell you which
+   finished. Use an existing check result, if available: HTTP 200 with
+   `registered: false` means the check returned but Pulse did not count the
+   source as registered. That can happen even with a saved connection if
+   Pulse knows it is disconnected. Neither result proves fresh readings.
+   If no check happened or you only have the route totals, leave check
+   recovery unknown. Don't re-enrol an agent just to get a result.
+4. **Alert evaluation:** If a threshold alert is already open, [compare its
    observation times](PROMETHEUS_METRICS.md#check-whether-an-open-threshold-alert-was-reevaluated).
    An advancing time shows that rule was evaluated again, even if it did
    not fire or clear. If there is no suitable alert, mark this check as
    unknown rather than changing a threshold to create one.
 
-Record which of these advanced and which you could not check. Even if all
-three advanced, that is evidence for the connections, agents and rule you
-checked, not for every source or for notification delivery. If readings
+Record which of these advanced in the same window and which you could not
+check. That is evidence for the connections, agents, checks and rule you
+observed, not for every source or for notification delivery. If readings
 advance in Pulse but a chart does not, return to [the view that disagrees](#if-the-views-disagree)
 instead of treating the chart as proof that collection stopped again.
