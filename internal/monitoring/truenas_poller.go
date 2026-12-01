@@ -19,6 +19,7 @@ import (
 	truenasmapper "github.com/rcourtman/pulse-go-rewrite/internal/recovery/mapper/truenas"
 	"github.com/rcourtman/pulse-go-rewrite/internal/truenas"
 	"github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
+	"github.com/rs/zerolog"
 	"github.com/rs/zerolog/log"
 )
 
@@ -191,11 +192,15 @@ func (p *TrueNASPoller) Stop() {
 }
 
 func (p *TrueNASPoller) syncConnections() {
+	p.syncConnectionsWithLogger(&log.Logger)
+}
+
+func (p *TrueNASPoller) syncConnectionsWithLogger(logger *zerolog.Logger) {
 	if p == nil {
 		return
 	}
 	if p.multiTenant == nil {
-		log.Warn().
+		logger.Warn().
 			Str("component", "truenas_poller").
 			Str("action", "sync_connections").
 			Msg("TrueNAS poller cannot sync connections because multi-tenant persistence is nil")
@@ -204,7 +209,7 @@ func (p *TrueNASPoller) syncConnections() {
 
 	orgIDs, err := p.multiTenant.ListOrganizationIDs()
 	if err != nil {
-		log.Warn().
+		logger.Warn().
 			Str("component", "truenas_poller").
 			Str("action", "list_organizations").
 			Err(err).
@@ -219,7 +224,7 @@ func (p *TrueNASPoller) syncConnections() {
 	for _, orgID := range orgIDs {
 		persistence, err := p.multiTenant.GetPersistence(orgID)
 		if err != nil || persistence == nil {
-			log.Warn().
+			logger.Warn().
 				Str("component", "truenas_poller").
 				Str("action", "get_persistence").
 				Str("org_id", orgID).
@@ -230,7 +235,7 @@ func (p *TrueNASPoller) syncConnections() {
 
 		instances, err := persistence.LoadTrueNASConfig()
 		if err != nil {
-			log.Warn().
+			logger.Warn().
 				Str("component", "truenas_poller").
 				Str("action", "load_truenas_config").
 				Str("org_id", orgID).
@@ -260,15 +265,29 @@ func (p *TrueNASPoller) syncConnections() {
 		}
 	}
 
+	type initFailure struct {
+		orgID, connID string
+		err           error
+	}
+	var failures []initFailure
 	var retired []*truenas.Provider
 	p.mu.Lock()
 	defer func() {
-		// Publish the ownership change before closing old transports. Even
-		// if teardown is still unwinding, reads can proceed and the identity
-		// fence already rejects results from the retired provider.
+		// Publish ownership and failure state before closing old transports
+		// or writing warnings. Neither teardown nor logging should block
+		// inventory and health readers.
 		p.mu.Unlock()
 		for _, provider := range retired {
 			provider.Close()
+		}
+		for _, failure := range failures {
+			logger.Warn().
+				Str("component", "truenas_poller").
+				Str("action", "initialize_client").
+				Str("org_id", failure.orgID).
+				Str("connection_id", failure.connID).
+				Err(failure.err).
+				Msg("TrueNAS poller failed to initialize client")
 		}
 	}()
 
@@ -327,13 +346,7 @@ func (p *TrueNASPoller) syncConnections() {
 						status.observed = nil
 					}
 				}
-				log.Warn().
-					Str("component", "truenas_poller").
-					Str("action", "initialize_client").
-					Str("org_id", orgID).
-					Str("connection_id", connID).
-					Err(err).
-					Msg("TrueNAS poller failed to initialize client")
+				failures = append(failures, initFailure{orgID: orgID, connID: connID, err: err})
 				continue
 			}
 

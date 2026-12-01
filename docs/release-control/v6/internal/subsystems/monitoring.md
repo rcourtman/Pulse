@@ -8698,7 +8698,12 @@ live provider instance instead of keeping stale connection state in memory
 until the process restarts.
 
 TrueNAS publishes revocation/replacement under the poller data lock, but
-releases retired transports after dropping that lock. Closing a client cancels
+releases retired transports after dropping that lock. Client initialization
+warnings are emitted only after reconciliation and transport retirement, so a
+blocked warning writer cannot delay inventory or health reads or keep an old
+provider alive. `TestTrueNASInitWarningDoesNotBlockInventoryOrHealth` holds the
+warning write while verifying the same failure, retired ownership and unaffected
+inventory are already readable. Closing a client cancels
 queued and active RPC work, including a socket waiting for upgrade or
 authentication, without waiting for the appliance's handshake timeout.
 Cancellation does not authorize REST downgrade or replay a dispatched action.

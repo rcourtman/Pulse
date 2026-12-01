@@ -25,6 +25,7 @@ import (
 	"github.com/rcourtman/pulse-go-rewrite/internal/truenas"
 	"github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
 	"github.com/rcourtman/pulse-go-rewrite/pkg/metrics"
+	"github.com/rs/zerolog"
 )
 
 func TestTrueNASPollerReplacementCancelsStalledUpgrade(t *testing.T) {
@@ -3541,5 +3542,109 @@ func TestTrueNASPollerConfigEditPreservesCachedRecordsWhenRefreshFailsAlongsideS
 	}
 	if !hasTrueNASHostForOrg(poller, "default", "sibling-nas") {
 		t.Fatal("expected sibling-nas cached records to remain present")
+	}
+}
+
+type trueNASInitWarningWriter func([]byte) (int, error)
+
+func (w trueNASInitWarningWriter) Write(p []byte) (int, error) { return w(p) }
+
+func TestTrueNASInitWarningDoesNotBlockInventoryOrHealth(t *testing.T) {
+	t.Setenv("PULSE_LEGACY_KEY_PATH", filepath.Join(t.TempDir(), "absent-legacy.key"))
+	mtp, persistence := newTestTenantPersistence(t)
+	retiring := trueNASInstanceForServer(t, "retiring", "https://retiring.invalid:443", true)
+	healthy := trueNASInstanceForServer(t, "healthy", "https://healthy.invalid:443", true)
+	if err := persistence.SaveTrueNASConfig([]config.TrueNASInstance{retiring, healthy}); err != nil {
+		t.Fatal(err)
+	}
+	p := NewTrueNASPoller(mtp, 0, nil)
+	t.Cleanup(func() {
+		for _, byConn := range p.providersByOrg {
+			for _, provider := range byConn {
+				provider.Close()
+			}
+		}
+	})
+	p.syncConnections()
+	if p.providersByOrg["default"][retiring.ID] == nil || p.providersByOrg["default"][healthy.ID] == nil {
+		t.Fatal("expected both providers before replacement")
+	}
+	p.cachedRecordsByOrg["default"] = map[string][]unifiedresources.IngestRecord{
+		retiring.ID: {{SourceID: retiring.ID}},
+		healthy.ID:  {{SourceID: healthy.ID}},
+	}
+	p.ensureConnectionRuntimeStatusLocked("default", retiring.ID).observed = &TrueNASConnectionObservedSummary{Systems: 1}
+
+	broken := retiring
+	broken.Fingerprint = "not-a-valid-fingerprint"
+	if err := persistence.SaveTrueNASConfig([]config.TrueNASInstance{broken, healthy}); err != nil {
+		t.Fatal(err)
+	}
+
+	warnings := make(chan []byte, 1)
+	release, done := make(chan struct{}), make(chan struct{})
+	logger := zerolog.New(trueNASInitWarningWriter(func(p []byte) (int, error) {
+		select {
+		case warnings <- append([]byte(nil), p...):
+		case <-release:
+		}
+		<-release
+		return len(p), nil
+	}))
+	var readerDone chan struct{}
+	defer func() {
+		close(release)
+		<-done
+		if readerDone != nil {
+			<-readerDone
+		}
+	}()
+	go func() {
+		defer close(done)
+		p.syncConnectionsWithLogger(&logger)
+	}()
+
+	select {
+	case raw := <-warnings:
+		var event map[string]any
+		if err := json.Unmarshal(raw, &event); err != nil {
+			t.Fatal(err)
+		}
+		if event["level"] != "warn" || event["component"] != "truenas_poller" ||
+			event["action"] != "initialize_client" || event["org_id"] != "default" ||
+			event["connection_id"] != broken.ID || event["error"] == nil ||
+			event["message"] != "TrueNAS poller failed to initialize client" {
+			t.Fatalf("unexpected warning: %s", raw)
+		}
+	case <-done:
+		t.Fatal("sync stopped without writing its warning")
+	case <-time.After(3 * time.Second):
+		t.Fatal("sync never reached its warning")
+	}
+
+	type readResult struct {
+		records []unifiedresources.IngestRecord
+		health  TrueNASConnectionSummary
+	}
+	read := make(chan readResult, 1)
+	readerDone = make(chan struct{})
+	go func() {
+		defer close(readerDone)
+		read <- readResult{
+			records: p.GetCurrentRecordsForOrg("default"),
+			health:  p.ConnectionSummaries("default", []config.TrueNASInstance{broken})[broken.ID],
+		}
+	}()
+	select {
+	case got := <-read:
+		if len(got.records) != 1 || got.records[0].SourceID != healthy.ID {
+			t.Fatalf("want only unaffected inventory, got %+v", got.records)
+		}
+		if got.health.Poll == nil || got.health.Poll.LastError == nil ||
+			got.health.Poll.ConsecutiveFailures != 1 || got.health.Observed != nil || got.health.Transport != nil {
+			t.Fatalf("want published client failure without retired observations or transport: %+v", got.health)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("inventory and health reads waited for the warning writer")
 	}
 }
