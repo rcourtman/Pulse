@@ -11,7 +11,7 @@ import { eventBus } from '@/stores/events';
 import { showSuccess } from '@/utils/toast';
 import { hasFeature, runtimeCapabilitiesLoaded } from '@/stores/license';
 import { getUpgradeActionDestination } from '@/stores/licenseCommercial';
-import { presentationPolicyHidesUpgradePrompts } from '@/stores/sessionPresentationPolicy';
+import { presentationPolicyHidesCommercialSurfaces } from '@/stores/sessionPresentationPolicy';
 import { getRuntimeCapabilityBlock, loadRuntimeCapabilities } from '@/stores/license';
 import { resolveUpgradeDestination } from '@/utils/upgradeNavigation';
 import { getAuditLogFetchErrorMessage } from '@/utils/auditLogPresentation';
@@ -186,7 +186,7 @@ export const useAuditLogPanelState = (props: AuditLogPanelProps = {}) => {
     () => auditLoggingRuntimeBlock()?.reason === 'paid_runtime_required',
   );
   const showUpgradePrompts = () =>
-    !paidRuntimeRequired() && !presentationPolicyHidesUpgradePrompts();
+    !paidRuntimeRequired() && !presentationPolicyHidesCommercialSurfaces();
   const showFeatureGateAction = () => paidRuntimeRequired() || showUpgradePrompts();
   const showUpgradePaywall = createMemo(
     () => runtimeCapabilitiesLoaded() && !auditLoggingEnabled() && !loading(),

@@ -15,6 +15,10 @@
 
 ## Purpose
 
+### Self-hosted Business plan includes white_label and in-app plan comparison (1 December 2026)
+
+`pkg/licensing/features.go` includes `FeatureWhiteLabel` (`white_label`) on `TierBusiness` alongside `rbac`, `audit_logging`, `compliance_reports`, `fleet_management`, `multi_tenant`, `multi_tenant_organizations`, and `agent_profiles`. `frontend-modern/src/stores/licenseCommercial.ts`, `utils/selfHostedPlans.ts`, `utils/licensePresentation.ts`, `components/Settings/ProLicensePlanSection.tsx`, and `useProLicensePanelState.ts` recognize `business` alongside `pro` in `PRO_TIERS`, `PRO_RUNTIME_REQUIRED_TIERS`, Patrol operator status, and the in-app **Plans & Billing** comparison cards under a single **Available plans** heading (Pulse Pro and Pulse Business) without adding prompts to core monitoring views. Covered by `pkg/licensing/features_test.go`, `selfHostedPlans.test.ts`, `licensePresentation.test.ts`, `ProLicensePanel.test.tsx`, and Playwright verification across desktop and phone viewports.
+
 ### Missing hosted billing does not renew paid authority
 
 An active runtime alone does not establish a paid subscription. For a tenant

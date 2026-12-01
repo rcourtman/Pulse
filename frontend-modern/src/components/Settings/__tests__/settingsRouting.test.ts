@@ -254,7 +254,6 @@ describe('settingsNavigationModel', () => {
   it('locks gated tabs based on features and license state', () => {
     const gatedTabs: Array<[SettingsTab, string]> = [
       ['system-relay', 'relay'],
-      ['security-webhooks', 'audit_logging'],
       ['organization-overview', 'multi_tenant'],
       ['organization-access', 'multi_tenant'],
       ['organization-sharing', 'multi_tenant'],
@@ -265,6 +264,7 @@ describe('settingsNavigationModel', () => {
       expect(isTabLocked(tab, hasFeatures([requiredFeature]), () => true)).toBe(false);
       expect(isTabLocked(tab, hasFeatures([]), () => false)).toBe(false);
     }
+    expect(isTabLocked('security-webhooks', hasFeatures([]), () => true)).toBe(false);
     expect(isTabLocked('infrastructure-systems', hasFeatures([]), () => true)).toBe(false);
   });
 

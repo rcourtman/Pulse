@@ -150,7 +150,7 @@ class AdminDocsTest(unittest.TestCase):
                     navigation, re.DOTALL,
                 ).group(1)
                 self.assertIn("features: ['rbac']", entry)
-                self.assertIn("hideWhenUnavailable: true", entry)
+                self.assertNotIn("hideWhenUnavailable: true", entry)
                 self.assertIn(f"requiredCapability: '{panel}'", entry)
         for label, source in (
             ("Pro runtime missing", "utils/licensePresentation.ts"),

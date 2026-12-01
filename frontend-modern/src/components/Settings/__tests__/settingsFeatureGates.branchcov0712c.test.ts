@@ -122,9 +122,9 @@ describe('isTabLocked - gated tab locks when a required feature is missing', () 
   });
 
   it('locks when the held feature is a proper superset that omits the required key', () => {
-    // security-webhooks requires ['audit_logging']; holding only 'relay' leaves
+    // organization-overview requires ['multi_tenant']; holding only 'relay' leaves
     // every() -> false -> locked. Pins the single-element every() false arm.
-    expect(isTabLocked('security-webhooks', hasFeatures(['relay']), () => true)).toBe(true);
+    expect(isTabLocked('organization-overview', hasFeatures(['relay']), () => true)).toBe(true);
   });
 
   it('locks an organization tab when multi_tenant is missing despite other org features', () => {
@@ -145,7 +145,6 @@ describe('isTabLocked - full tabFeatureRequirements contract', () => {
   // fails loudly, which is the point.
   const expectedMap: Partial<Record<SettingsTab, string[]>> = {
     'system-relay': ['relay'],
-    'security-webhooks': ['audit_logging'],
     'organization-overview': ['multi_tenant'],
     'organization-access': ['multi_tenant'],
     'organization-sharing': ['multi_tenant'],

@@ -15,6 +15,10 @@
 
 ## Purpose
 
+### RBAC Settings previews follow commercial-surface visibility (1 December 2026)
+
+`frontend-modern/src/components/Settings/useRBACFeatureGateState.ts` gates the locked **Roles** and **Users** preview card on `!presentationPolicyHidesCommercialSurfaces()`, matching Settings navigation while preserving session capability checks (`requiredCapability`) and backend RBAC enforcement. Covered by `RBACPaywallPanels.test.tsx`, `SettingsDiscoveryPreview.test.tsx`, `scripts/tests/test_admin_docs.py`, and Playwright desktop/mobile verification.
+
 ### Optional hosted lifecycle bodies are complete decisions
 
 Hosted organization suspension and soft deletion accept an omitted or JSON-

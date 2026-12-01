@@ -558,7 +558,12 @@ const InfrastructureWorkspaceContent: Component<InfrastructureWorkspaceProps> = 
 
   const renderAgentAddSlot = () => (
     <div class="space-y-4">
-      <Show when={runtimeCapabilitiesLoaded() && hasFeature('agent_profiles')}>
+      <Show
+        when={
+          runtimeCapabilitiesLoaded() &&
+          (hasFeature('agent_profiles') || !presentationPolicyHidesCommercialSurfaces())
+        }
+      >
         <div class="flex items-center justify-end">
           <Button
             type="button"

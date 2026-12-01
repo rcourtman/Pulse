@@ -888,7 +888,7 @@ describe('licensePresentation', () => {
     ).toBeUndefined();
   });
 
-  it('offers Community only the Pro card and never offers the retired Relay plan', () => {
+  it('offers Community both Pro and Business cards and never offers the retired Relay plan', () => {
     expect(
       getSelfHostedPlanComparisonPresentation({
         entitlements: {
@@ -909,12 +909,16 @@ describe('licensePresentation', () => {
           groups: [
             {
               title: 'For your team',
-              items: ['3 named team seats', 'Roles and permissions (RBAC)', 'Audit logging'],
+              items: [
+                '3 named team seats',
+                'Roles and permissions (RBAC)',
+                'Signed audit logging and SIEM webhooks',
+              ],
             },
             {
               title: 'For larger estates',
               items: [
-                'Scheduled reports and exports',
+                'Scheduled PDF and CSV reports',
                 'Agent profiles for multi-host configuration',
                 'Commercial support, typically within two business days',
               ],
@@ -924,6 +928,38 @@ describe('licensePresentation', () => {
               items: [
                 'Patrol modes: Ask first, Safe auto-fix, or Autopilot',
                 'Patrol fixes issues and verifies the result',
+              ],
+            },
+          ],
+        },
+        {
+          title: 'Pulse Business',
+          tagline: 'For company teams',
+          price: '$399/year',
+          priceNote: 'Annual billing only',
+          actionLabel: 'Choose Pulse Business',
+          groups: [
+            {
+              title: 'Organization scale',
+              items: [
+                'Unlimited team seats',
+                'Roles and permissions (RBAC)',
+                'Signed audit logging and SIEM webhooks',
+              ],
+            },
+            {
+              title: 'Branding and reports',
+              items: [
+                'Custom application header branding (your name and logo)',
+                'Branded scheduled PDF and CSV executive reports',
+                'Agent profiles for multi-host configuration',
+              ],
+            },
+            {
+              title: 'Support and automation',
+              items: [
+                'Next-business-day commercial support target',
+                'All governed Patrol automation modes',
               ],
             },
           ],

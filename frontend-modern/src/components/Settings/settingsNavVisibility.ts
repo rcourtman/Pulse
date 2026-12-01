@@ -128,6 +128,18 @@ export function shouldHideSettingsNavItem(
     return true;
   }
 
+  if (
+    item.features &&
+    item.features.length > 0 &&
+    !hasRequiredFeatures(tab, context.hasFeature) &&
+    context.presentationPolicyHidesCommercial
+  ) {
+    if (missingFeaturesArePaidRuntimeBlocked(tab, context)) {
+      return false;
+    }
+    return true;
+  }
+
   return false;
 }
 

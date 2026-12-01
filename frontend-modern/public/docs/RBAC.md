@@ -66,9 +66,13 @@ before making another change.
 ### If Roles or Users is missing or unavailable
 
 - **Controls missing:** Settings navigation checks the runtime's `rbac`
-  capability and this session's permission to administer users. A missing menu
-  entry alone does not tell you which check failed. Check the licence/runtime
-  status above and use an account already authorised for user administration.
+  capability and this session's permission to administer users. On standard
+  self-hosted Community installs, authorised administrators see **Roles** and
+  **Users** as a locked plan preview, while sessions without user-administration
+  permission or environments that hide commercial surfaces do not see them. A
+  missing menu entry alone does not tell you which check failed. Check the
+  licence/runtime status above and use an account already authorised for user
+  administration.
 - **Roles are unavailable for this session** or **User access is unavailable
   for this session:** the panel cannot use this session's access. Have an
   authorised administrator review the intended assignment; do not remove proxy

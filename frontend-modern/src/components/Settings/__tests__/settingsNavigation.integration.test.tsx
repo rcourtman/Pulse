@@ -45,7 +45,6 @@ const hasFeatures =
 
 const gatedTabs: Array<[SettingsTab, string]> = [
   ['system-relay', 'relay'],
-  ['security-webhooks', 'audit_logging'],
   ['organization-overview', 'multi_tenant'],
   ['organization-access', 'multi_tenant'],
   ['organization-sharing', 'multi_tenant'],
@@ -172,7 +171,7 @@ describe('settingsNavigation integration scaffold', () => {
     ).toBe(false);
   });
 
-  it('hides paid-only self-hosted tabs from free installs', () => {
+  it('keeps workplace self-hosted tabs visible for free installs while keeping retired Pulse Mobile hidden', () => {
     for (const tab of [
       'security-roles',
       'security-users',
@@ -184,6 +183,8 @@ describe('settingsNavigation integration scaffold', () => {
         shouldHideSettingsNavItem(tab, {
           hasFeature: hasFeatures([]),
           runtimeCapabilitiesLoaded: () => true,
+          presentationPolicyResolved: true,
+          presentationPolicyIsDemoMode: false,
           hostedModeEnabled: false,
           settingsCapabilitiesResolved: true,
           settingsCapabilities: {
@@ -195,11 +196,23 @@ describe('settingsNavigation integration scaffold', () => {
             users: true,
           },
         }),
-      ).toBe(true);
+      ).toBe(false);
     }
+
+    expect(
+      shouldHideSettingsNavItem('system-relay', {
+        hasFeature: hasFeatures([]),
+        runtimeCapabilitiesLoaded: () => true,
+        hostedModeEnabled: false,
+        settingsCapabilitiesResolved: true,
+        settingsCapabilities: {
+          relayRead: true,
+        },
+      }),
+    ).toBe(true);
   });
 
-  it('shows reporting navigation only with advanced reporting', () => {
+  it('shows reporting navigation for free installs outside demo mode and hides it in demo mode', () => {
     expect(
       shouldHideSettingsNavItem('support-reporting', {
         hasFeature: hasFeatures([]),
@@ -208,20 +221,20 @@ describe('settingsNavigation integration scaffold', () => {
         presentationPolicyIsDemoMode: false,
         hostedModeEnabled: false,
       }),
-    ).toBe(true);
+    ).toBe(false);
 
     expect(
       shouldHideSettingsNavItem('support-reporting', {
-        hasFeature: hasFeatures(['advanced_reporting']),
+        hasFeature: hasFeatures([]),
         runtimeCapabilitiesLoaded: () => true,
         presentationPolicyResolved: true,
-        presentationPolicyIsDemoMode: false,
+        presentationPolicyIsDemoMode: true,
         hostedModeEnabled: false,
       }),
-    ).toBe(false);
+    ).toBe(true);
   });
 
-  it('keeps hidden panel-owned feature gates directly routeable for free installs', () => {
+  it('keeps panel-owned workplace feature gates visible and routeable for free installs', () => {
     for (const tab of [
       'support-reporting',
       'security-roles',
@@ -238,7 +251,7 @@ describe('settingsNavigation integration scaffold', () => {
           hostedModeEnabled: false,
           settingsCapabilitiesResolved: false,
         }),
-      ).toBe(true);
+      ).toBe(false);
       expect(
         shouldBlockSettingsRouteItem(tab, {
           hasFeature: hasFeatures([]),

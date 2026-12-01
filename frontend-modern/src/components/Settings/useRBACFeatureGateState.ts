@@ -1,6 +1,6 @@
 import { Accessor, createMemo, onMount } from 'solid-js';
 import { hasFeature, runtimeCapabilitiesLoaded } from '@/stores/license';
-import { presentationPolicyHidesUpgradePrompts } from '@/stores/sessionPresentationPolicy';
+import { presentationPolicyHidesCommercialSurfaces } from '@/stores/sessionPresentationPolicy';
 import { loadRuntimeCapabilities } from '@/stores/license';
 import { getRBACFeatureGateCopy, type RBACFeatureGateCopy } from '@/utils/rbacPresentation';
 
@@ -14,7 +14,7 @@ interface UseRBACFeatureGateStateOptions {
 }
 
 export function useRBACFeatureGateState(options: UseRBACFeatureGateStateOptions) {
-  const showUpgradePrompts = createMemo(() => !presentationPolicyHidesUpgradePrompts());
+  const showUpgradePrompts = createMemo(() => !presentationPolicyHidesCommercialSurfaces());
   const featureGateCopy = createMemo<RBACFeatureGateCopy>(() =>
     getRBACFeatureGateCopy(options.kind, { showCommercialCopy: showUpgradePrompts() }),
   );

@@ -45,6 +45,7 @@ vi.mock('@/stores/licenseCommercial', () => ({
 
 vi.mock('@/stores/sessionPresentationPolicy', () => ({
   presentationPolicyHidesUpgradePrompts: () => panelState.hideUpgradePrompts,
+  presentationPolicyHidesCommercialSurfaces: () => panelState.hideUpgradePrompts,
 }));
 
 vi.mock('@/utils/upgradeNavigation', () => ({

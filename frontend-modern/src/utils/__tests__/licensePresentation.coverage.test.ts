@@ -430,13 +430,13 @@ describe('getBillingAdminTrialStatus - branch coverage', () => {
  * ------------------------------------------------------------------ */
 
 describe('getSelfHostedPlanComparisonPresentation - edge cases', () => {
-  it('shows only the Pro card for null / undefined entitlements', () => {
+  it('shows Pro and Business cards for null / undefined entitlements', () => {
     const result = getSelfHostedPlanComparisonPresentation({ entitlements: null });
-    expect(result.cards).toHaveLength(1);
-    expect(result.cards[0].title).toBe('Pulse Pro');
+    expect(result.cards).toHaveLength(2);
+    expect(result.cards.map((c) => c.title)).toEqual(['Pulse Pro', 'Pulse Business']);
   });
 
-  it('shows only the Pro card for the community tier', () => {
+  it('shows Pro and Business cards for the community tier', () => {
     const result = getSelfHostedPlanComparisonPresentation({
       entitlements: {
         tier: 'community',
@@ -446,7 +446,7 @@ describe('getSelfHostedPlanComparisonPresentation - edge cases', () => {
         upgrade_reasons: [],
       },
     });
-    expect(result.cards.map((c) => c.title)).toEqual(['Pulse Pro']);
+    expect(result.cards.map((c) => c.title)).toEqual(['Pulse Pro', 'Pulse Business']);
   });
 
   it('returns no cards for an unrecognized tier', () => {
