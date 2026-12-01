@@ -123,6 +123,64 @@ describe('AlertDeadManDestinationSection', () => {
     ).toBeInTheDocument();
   });
 
+  it.each([
+    ['an unrelated JSON envelope', undefined],
+    ['an unknown state', { state: 'not_a_watchdog_state' }],
+    ['a prototype property as a state', { state: 'constructor' }],
+    ['a malformed interruption', { lastInterruption: { durationSeconds: '300' } }],
+    ['an invalid grace period', { recommendedGraceSeconds: 0 }],
+    ['an invalid heartbeat time', { lastSuccessAt: 'unavailable' }],
+  ])('rejects %s without inventing watchdog evidence on first read', async (_label, patch) => {
+    const readStatus = vi.mocked(AlertsAPI.getDeadManStatus);
+    const base = await readStatus();
+    const response: unknown = patch ? { ...base, ...patch } : { status: 'ok' };
+    readStatus.mockResolvedValueOnce(response as typeof base);
+
+    render(() => (
+      <AlertDeadManDestinationSection
+        pingUrl={() => ''}
+        setPingUrl={() => {}}
+        setHasUnsavedChanges={() => {}}
+      />
+    ));
+
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Status unavailable'));
+    expect(screen.getByText('No watchdog status received yet.')).toBeInTheDocument();
+    expect(screen.queryByText('Last success')).not.toBeInTheDocument();
+    expect(screen.queryByText('Heartbeat healthy')).not.toBeInTheDocument();
+    expect(screen.queryByText('Not configured')).not.toBeInTheDocument();
+  });
+
+  it('keeps the last confirmed stall when a healthy response lacks heartbeat evidence', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2026-08-27T12:00:30Z') });
+    const readStatus = vi.mocked(AlertsAPI.getDeadManStatus);
+    const base = await readStatus();
+    readStatus
+      .mockResolvedValueOnce({ ...base, state: 'monitor_stalled', lastError: 'Monitor stopped' })
+      .mockResolvedValueOnce({ ...base, lastSuccessAt: undefined, lastInterruption: undefined })
+      .mockResolvedValueOnce({ ...base, lastSuccessAt: '2026-08-27T12:00:29Z' });
+    render(() => (
+      <AlertDeadManDestinationSection
+        pingUrl={() => ''}
+        setPingUrl={() => {}}
+        setHasUnsavedChanges={() => {}}
+      />
+    ));
+
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Monitoring stalled'));
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Status unavailable'));
+    expect(screen.getByText('Last known status: Monitoring stalled.')).toBeInTheDocument();
+    expect(screen.getByText('Monitor stopped')).toBeInTheDocument();
+    expect(screen.getByText('5 min (unexpected stop)')).toBeInTheDocument();
+    expect(screen.getByText('Last success').nextElementSibling).toHaveTextContent('30s ago');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Heartbeat healthy'));
+    expect(screen.queryByText('Last known status: Monitoring stalled.')).not.toBeInTheDocument();
+    expect(screen.queryByText('Monitor stopped')).not.toBeInTheDocument();
+  });
+
   it('distinguishes an unanswered first read from a confirmed unconfigured watchdog', async () => {
     vi.useFakeTimers({
       toFake: ['Date', 'setInterval', 'clearInterval'],
