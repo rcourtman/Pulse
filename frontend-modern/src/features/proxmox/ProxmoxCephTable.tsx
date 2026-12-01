@@ -51,7 +51,7 @@ import { matchesSearchTermSplit, splitSearchExclusions } from '@/utils/searchQue
 // placement groups, pool count and capacity utilisation.
 
 type CephHealth = 'healthy' | 'warning' | 'critical' | 'unknown';
-type CephStatusFilter = 'all' | Exclude<CephHealth, 'unknown'>;
+type CephStatusFilter = 'all' | CephHealth;
 
 export type CephPhoneColumn = 'cluster' | 'health' | 'osds' | 'pools' | 'capacity';
 
@@ -112,6 +112,11 @@ const STATUS_FILTER_OPTIONS: PlatformTableFilterOption<CephStatusFilter>[] = [
     label: 'Critical',
     tone: 'danger',
     leading: filterChipStatusDot('bg-red-500'),
+  },
+  {
+    value: 'unknown',
+    label: 'Unknown',
+    leading: filterChipStatusDot('bg-slate-400'),
   },
 ];
 
@@ -440,7 +445,11 @@ export const ProxmoxCephTable: Component<{
         />
       }
     >
-      <div ref={observedWidth.setElement} class="space-y-3" data-proxmox-ceph-layout={layout()}>
+      <div
+        ref={observedWidth.setElement}
+        class="space-y-3 max-sm:[&_[aria-label=Status]]:flex-wrap"
+        data-proxmox-ceph-layout={layout()}
+      >
         <PlatformTableToolbar
           search={search}
           onSearchChange={setSearch}

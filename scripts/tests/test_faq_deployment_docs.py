@@ -162,7 +162,7 @@ class FAQDeploymentDocsTest(unittest.TestCase):
             presentation,
         )
 
-    def test_ceph_unknown_health_exclusion_matches_source(self):
+    def test_ceph_unknown_health_stays_visible_and_out_of_healthy(self):
         text = answer("Does Pulse monitor Ceph?")
         for phrase in (
             "**Proxmox → Ceph**",
@@ -175,9 +175,11 @@ class FAQDeploymentDocsTest(unittest.TestCase):
                 self.assertIn(phrase, text)
 
         table = (ROOT / "frontend-modern/src/features/proxmox/ProxmoxCephTable.tsx").read_text()
+        # The FAQ promises visibility in All and exclusion from Healthy, not
+        # exclusion from the status options. The mounted table tests exercise
+        # both filters and the dedicated Unknown option.
         for marker in (
             "type CephHealth = 'healthy' | 'warning' | 'critical' | 'unknown';",
-            "type CephStatusFilter = 'all' | Exclude<CephHealth, 'unknown'>;",
             "unknown: { variant: 'muted', label: 'Unknown', tone: 'text-muted' },",
             "if (want !== 'all' && classify(cluster) !== want) return false;",
             "return HEALTH_INDICATORS[reported];",

@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "base_sha": "7ff3aeebd195ab55d5079b051dbae58e8a94e67e",
+  "verified_at": "2026-12-01T20:43:48Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/proxmox/ProxmoxCephTable.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/proxmox/ProxmoxCephTable.tsx": "7694a3ed0d063a5519670f324493d67e5a7d782be8487f0fbd5200a76cac30f2"
+  },
+  "routes": [
+    "/proxmox/ceph"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900,
+      "theme": "light"
+    },
+    {
+      "width": 390,
+      "height": 900,
+      "theme": "dark"
+    }
+  ],
+  "states": [
+    "Paired All and Critical with identical synthetic mixed cluster data: unknown, healthy, warning, stale critical and stale last healthy",
+    "Candidate Unknown: missing or unrecognized verdicts only, excludes stale readings"
+  ],
+  "interactions": [
+    "Keyboard Enter or touch selects filters; Search narrows Unknown and updates its count",
+    "Open Filters on phone; severity cues retain width and controls fit without document overflow"
+  ],
+  "browser": "Playwright 1.56.1 / Chromium 141.0.7390.37"
+}
