@@ -174,6 +174,7 @@ in the same window without changing a rule or sending a test notification.
 | `pulse_scheduler_queue_wait_seconds` | Histogram | Wait time between task readiness and execution. |
 | `pulse_scheduler_claimed_poll_overdue_seconds` | Gauge | Seconds past one poll task timeout for the most overdue claimed poll, by stage. Zero if no claimed poll is over that budget. |
 | `pulse_scheduler_poll_planning_age_seconds` | Gauge | Seconds the oldest active poll planning pass has spent reading rosters, building the plan or putting work on the queue. Process-wide, without labels. Zero means no measurable planning wait, not healthy monitoring. |
+| `pulse_scheduler_poll_post_plan_age_seconds` | Gauge | Seconds since the oldest unfinished cycle entered post-planning work. Process-wide, without labels. Zero means no measurable post-planning work, not healthy monitoring. |
 | `pulse_scheduler_dead_letter_depth` | Gauge | Terminal poll entries still parked in running schedulers at scrape time, by `instance_type` and `instance`. |
 | `pulse_scheduler_breaker_state` | Gauge | `0`=Closed, `1`=Half-Open, `2`=Open, `-1`=Unknown. |
 | `pulse_scheduler_breaker_failure_count` | Gauge | Consecutive failure count. |
@@ -238,12 +239,20 @@ the still-running pass visible in `pulse_scheduler_poll_planning_age_seconds`
 until it returns. Zero means no active planning wait is measured at scrape time,
 not that polling is healthy or that the watchdog heartbeat or alert rules ran.
 
-Use this signal with the [result counters](#check-whether-polling-is-still-running).
+Also check `pulse_scheduler_poll_post_plan_age_seconds` on successive scrapes.
+If it rises while planning age stays at zero, an admitted cycle is still
+holding a slot after planning returned. Check post-planning work (counting
+WebSocket clients, updating poll statistics, or synchronizing alert state)
+before assuming a provider roster is blocked. The gauge cannot tell you
+which operation is waiting. Cancellation does not clear it until the cycle
+returns, and the poll-cycle count can advance before this work finishes.
+
+Compare these gauges with the [result counters](#check-whether-polling-is-still-running).
 A returned error waiting for its next retry is not overdue work. The gauges
-cover claimed polls across the Pulse process, not individual connections or
-tasks still in the queue. Zero does not prove polling is healthy, and a
-missing series is not zero. This does not measure agent reports or rule
-evaluation, decide that a target is down, or send an alert.
+are process-wide, not per connection, and the claimed-poll gauge does not
+include tasks still in the queue. Zero does not prove polling is healthy,
+and a missing series is not zero. These gauges do not measure agent reports
+or rule evaluation, decide that a target is down, or send an alert.
 
 ### Check whether backoff still explains the wait
 
