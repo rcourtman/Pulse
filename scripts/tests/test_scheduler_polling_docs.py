@@ -6,6 +6,7 @@ The documentation, not a second hand-written client, supplies every command.
 """
 
 from contextlib import contextmanager
+from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, HTTPServer
 import json
 import os
@@ -16,6 +17,7 @@ import stat
 import subprocess
 import tempfile
 import threading
+import time
 import unittest
 
 
@@ -52,13 +54,15 @@ def snapshot(enabled=True):
 
 
 @contextmanager
-def server(payload, status=200, *, incomplete_body=False):
+def server(payload, status=200, *, incomplete_body=False, delay=0):
     calls = []
 
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self):
             calls.append({"path": self.path, "method": self.command, "headers": dict(self.headers)})
             body = payload if isinstance(payload, bytes) else json.dumps(payload).encode()
+            if delay:
+                time.sleep(delay)
             self.send_response(status)
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(body) + (10 if incomplete_body else 0)))
@@ -84,7 +88,7 @@ def server(payload, status=200, *, incomplete_body=False):
 
 class SchedulerPollingDocsTest(unittest.TestCase):
     def exercise(self, payload=None, status=200, *, header="X-API-Token", missing_header=False,
-                 refused_connection=False, incomplete_body=False):
+                 refused_connection=False, incomplete_body=False, delay=0):
         payload = snapshot() if payload is None else payload
         with tempfile.TemporaryDirectory(prefix="pulse polling ") as temporary:
             directory = Path(temporary)
@@ -108,7 +112,7 @@ class SchedulerPollingDocsTest(unittest.TestCase):
             env = dict(os.environ, HOME=str(home), TMPDIR=str(directory),
                        PATH=f"{tools}:{os.environ['PATH']}", CURL_ARGV=str(argv_file),
                        REAL_CURL=shutil.which("curl"))
-            with server(payload, status, incomplete_body=incomplete_body) as (port, calls):
+            with server(payload, status, incomplete_body=incomplete_body, delay=delay) as (port, calls):
                 # A closed fixture port supplies an actual connection refusal.
                 if refused_connection:
                     with server(payload) as (closed_port, _):
@@ -116,9 +120,30 @@ class SchedulerPollingDocsTest(unittest.TestCase):
                     port = closed_port
                 code = request().replace("http://127.0.0.1:7655", f"http://127.0.0.1:{port}")
                 code = code.replace("http://HOST:7655", f"http://127.0.0.1:{port}")
+                before = datetime.now(timezone.utc).replace(microsecond=0)
                 result = subprocess.run(["bash", "-c", code], env=env, text=True,
                                         capture_output=True, timeout=25)
+                after = datetime.now(timezone.utc)
                 saved = list(directory.glob("pulse-scheduler.*/health.json"))
+                sidecars = list(directory.glob("pulse-scheduler.*/request-times.txt"))
+                if result.returncode == 0:
+                    self.assertEqual(sidecars, [saved[0].with_name("request-times.txt")])
+                    sidecar = sidecars[0]
+                    self.assertIn(f"Request times: {sidecar}\n", result.stdout)
+                    self.assertEqual(stat.S_IMODE(sidecar.stat().st_mode), 0o600)
+                    requested, received = sidecar.read_text().splitlines()
+                    pattern = "%Y-%m-%dT%H:%M:%SZ"
+                    requested = datetime.strptime(
+                        requested, f"Requested (UTC): {pattern}").replace(tzinfo=timezone.utc)
+                    received = datetime.strptime(
+                        received, f"Received (UTC): {pattern}").replace(tzinfo=timezone.utc)
+                    self.assertLessEqual(before, requested)
+                    self.assertLessEqual(requested, received)
+                    self.assertLessEqual(received, after)
+                    if delay >= 1:
+                        self.assertLess(requested, received)
+                else:
+                    self.assertEqual(sidecars, [])
                 files = [(path.read_bytes(), stat.S_IMODE(path.stat().st_mode),
                           stat.S_IMODE(path.parent.stat().st_mode)) for path in saved]
                 return result, calls, json.loads(argv_file.read_text()), files
@@ -146,6 +171,11 @@ class SchedulerPollingDocsTest(unittest.TestCase):
         self.assertEqual(args[args.index("--max-time") + 1], "15")
         self.assertNotIn("--location", args)
         self.assertNotIn("--insecure", args)
+
+    def test_slow_response_keeps_separate_request_and_receipt_times(self):
+        result, calls, _, _ = self.exercise(delay=1.2)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(len(calls), 1)
 
     def test_http_errors_and_redirects_never_become_successful_snapshots(self):
         for status in (301, 401, 403, 503):

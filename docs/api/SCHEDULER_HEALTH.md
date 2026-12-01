@@ -132,12 +132,14 @@ a new private directory:
   umask 077
   snapshot_dir="$(mktemp -d "${TMPDIR:-/tmp}/pulse-scheduler.XXXXXX")"
   snapshot="$snapshot_dir/health.json"
+  requested_at="$(date -u '+%Y-%m-%dT%H:%M:%SZ')"
   status="$(curl --disable --silent --connect-timeout 5 --max-time 15 \
     --header "@$HOME/.config/pulse/api-header" --output "$snapshot" \
     --write-out '%{http_code}' http://127.0.0.1:7655/api/monitoring/scheduler/health)" || {
     printf 'Scheduler snapshot unavailable (curl exit %s). No poll result.\n' "$?" >&2
     exit 1
   }
+  received_at="$(date -u '+%Y-%m-%dT%H:%M:%SZ')"
   case "$status" in
     200) ;;
     401|403)
@@ -154,7 +156,10 @@ a new private directory:
     printf 'Scheduler snapshot unavailable. The response was not a scheduler snapshot.\n' >&2
     exit 1
   fi
-  printf 'Saved scheduler snapshot: %s\n' "$snapshot"
+  printf 'Requested (UTC): %s\nReceived (UTC): %s\n' \
+    "$requested_at" "$received_at" >"$snapshot_dir/request-times.txt"
+  printf 'Saved scheduler snapshot: %s\nRequest times: %s\n' \
+    "$snapshot" "$snapshot_dir/request-times.txt"
 )
 ```
 
@@ -170,6 +175,9 @@ verbose or trace output or share the header file.
 Use the printed filename in the following local queries. They make no further
 requests. Keep the raw response private: it includes infrastructure names,
 addresses and error text; redact these before sharing selected observations.
+`request-times.txt` stays beside that snapshot and records the client's clock
+just before the request and after curl has received the response. Keep it
+with the private snapshot. It does not record the time a poll ran.
 `updatedAt` is when Pulse started assembling the snapshot, not when it
 finished or when the last successful poll ran. The response reads different
 parts of the scheduler in sequence.
@@ -332,8 +340,12 @@ For each `appeared` or `advanced` result, check `resultTiming`:
   and no later than the start of the second.
 - `after_second_start`: The timestamp is later than the second request's start.
   Pulse can record a result while that request is still assembling its response.
-  Check it against the request's completion or another source of timing before
-  counting it in the same window.
+  Use the later capture's **Received (UTC)** time as an outer bound only if
+  the client and server clocks agree. It is recorded to the second. If the
+  clocks do not agree or that precision leaves the ordering unclear, leave
+  the ordering unknown. A result can be before receipt and still be outside
+  your shared observation window. Compare the result timestamp with the
+  [window itself](../monitoring/METRICS_DATA_FLOW.md#check-what-is-still-moving).
 
 Other movements have no timing classification. In particular, a disappearing
 error, missing timestamp or unreadable timestamp does not establish progress.
