@@ -329,6 +329,7 @@ export const VsphereDatastoresTable: Component<{
                                 </Show>
                               </div>
                             </div>
+                            <PlatformIssueReason issue={issue()} phoneOnly />
                           </TableCell>
                           <TableCell class={getPlatformTableCellClassForKind('text')}>
                             <span class="font-mono text-[11px] text-base-content">
