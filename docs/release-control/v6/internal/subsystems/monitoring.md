@@ -313,7 +313,8 @@ future, waiting workers sleep to that deadline. An insertion, a tightened
 schedule or a returned claim that puts new work at the head sooner wakes the
 waiting workers to recheck the live queue. A removal or postponement can
 leave one old timer wake; workers still claim only a due task under the
-queue lock. Cancellation still ends the wait. The same rules apply to local
+queue lock. Cancellation observed before dequeue, including while waiting
+for the queue lock, ends the wait without consuming a due poll. The same rules apply to local
 workers and the process-limited dispatcher; claim ownership, poll cadence,
 retry backoff, worker limits and published poll results are unchanged.
 
@@ -324,6 +325,8 @@ waiting for an unrelated timer. `TestWaitNext_RearmsForShorterCadence` checks
 that a tightened head runs at, not before, its new deadline.
 `TestWaitNext_RechecksAfterHeadRemoval` checks that an obsolete timer
 does not claim a removed task or a future peer early.
+`TestWaitNext_CancelBeforeClaimUnderContention` checks that a canceled
+waiter leaves the exact due task available to a live waiter.
 `TestWaitNext_WakesWhenClaimReturnsAnExplicitSuccessor` checks that one
 worker takes the replacement only after the original claim returns and that
 an independent peer can still wake the other worker.

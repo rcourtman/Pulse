@@ -1158,6 +1158,54 @@ func TestWaitNext_ContextCancelled(t *testing.T) {
 	}
 }
 
+// firstQueueErrContext lets the test cancel after waitNext has observed a live
+// context, with the waiter still unable to acquire the queue lock.
+type firstQueueErrContext struct {
+	context.Context
+	checked chan struct{}
+}
+
+func (c *firstQueueErrContext) Err() error {
+	err := c.Context.Err()
+	if c.checked != nil {
+		close(c.checked)
+		c.checked = nil
+	}
+	return err
+}
+
+func TestWaitNext_CancelBeforeClaimUnderContention(t *testing.T) {
+	q := NewTaskQueue()
+	due := ScheduledTask{InstanceType: InstanceTypePVE, InstanceName: "site"}
+	q.Upsert(due)
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	checked := make(chan struct{})
+	waitCtx := &firstQueueErrContext{Context: ctx, checked: checked}
+	claimed := make(chan bool, 1)
+
+	q.mu.Lock()
+	go func() {
+		_, ok := q.WaitNext(waitCtx)
+		claimed <- ok
+	}()
+	<-checked
+	cancel()
+	q.mu.Unlock()
+
+	if <-claimed {
+		t.Fatal("retiring waiter claimed a due poll after cancellation")
+	}
+	if got, ok := q.Get(due.InstanceType, due.InstanceName); !ok || got != due {
+		t.Fatalf("due poll did not remain queued: got %v, queued=%v", got, ok)
+	}
+	got, ok := q.WaitNext(t.Context())
+	if !ok || got != due {
+		t.Fatalf("live waiter could not claim retained poll: got %v, claimed=%v", got, ok)
+	}
+	q.completeClaim(got, ScheduledTask{}, noPollReschedule)
+}
+
 // TestWaitNext_ImmediatelyDue tests WaitNext returns immediately for due tasks
 func TestWaitNext_ImmediatelyDue(t *testing.T) {
 	t.Parallel()
