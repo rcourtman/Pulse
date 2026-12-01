@@ -236,15 +236,27 @@ jq -ne --slurpfile earlier "$earlier" --slurpfile later "$later" '
     then .[0] else error("Expected one saved scheduler snapshot per file") end;
   # Go timestamps can carry a UTC offset and up to nine fractional digits.
   # Keep nanoseconds separate from epoch seconds to retain their precision.
-  def capture_time:
+  def instant:
     (capture("^(?<second>[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2})(?:\\.(?<fraction>[0-9]{1,9}))?(?:Z|(?<sign>[+-])(?<hours>[01][0-9]|2[0-3]):(?<minutes>[0-5][0-9]))\\z")
-      // error("Expected an RFC 3339 capture time in updatedAt")) |
+      // error("Expected an RFC 3339 timestamp")) |
     (.second + "Z") as $stamp |
-    (try ($stamp | fromdateiso8601) catch error("Invalid capture time in updatedAt")) as $seconds |
-    if ($seconds | todateiso8601) != $stamp then error("Invalid capture time in updatedAt") else . end |
+    ($stamp | fromdateiso8601) as $seconds |
+    if ($seconds | todateiso8601) != $stamp then error("Invalid calendar date") else . end |
     ((.hours // "0" | tonumber) * 3600 + (.minutes // "0" | tonumber) * 60) as $offset |
     [$seconds - (if .sign == "-" then -$offset else $offset end),
      (((.fraction // "") + "000000000")[:9] | tonumber)];
+  def capture_time:
+    try instant catch error("Invalid RFC 3339 capture time in updatedAt");
+  def movement($before; $after):
+    ($before | try instant catch null) as $old |
+    ($after | try instant catch null) as $new |
+    if ($before != null and $old == null) or ($after != null and $new == null) then "unreadable"
+    elif $old == null and $new == null then "not_recorded"
+    elif $old == null then "appeared"
+    elif $new == null then "disappeared"
+    elif $new > $old then "advanced"
+    elif $new < $old then "backward"
+    else "unchanged" end;
   def by_key:
     INDEX(.instances[]; .key) as $rows |
     if ($rows | length) == (.instances | length)
@@ -269,6 +281,10 @@ jq -ne --slurpfile earlier "$earlier" --slurpfile later "$later" '
      ($old[$key] | poll) as $before | ($new[$key] | poll) as $after |
      {key: $key, before: $before, after: $after,
       retry: {before: ($old[$key] | retry_context), after: ($new[$key] | retry_context)},
+      resultMovement: (if $before == null or $after == null then null else
+        {lastSuccess: movement($before.lastSuccess; $after.lastSuccess),
+         lastErrorAt: movement($before.lastErrorAt; $after.lastErrorAt)}
+      end),
       changes: (if $before == null or $after == null then null else
         [$before | keys[] as $field | select(.[$field] != $after[$field]) | $field]
       end)}]}'
@@ -277,11 +293,15 @@ jq -ne --slurpfile earlier "$earlier" --slurpfile later "$later" '
 The query rejects a missing or invalid capture time, the same instant written
 with different offsets, and captures supplied in reverse chronological order.
 If Pulse restarted or its clock changed between captures, take a new pair
-before interpreting the difference. In each row, `changes`
-names the fields that differ. It does not judge whether a timestamp advanced.
-An empty list means the recorded fields are unchanged. A null `before` or
-`after` means the connection was absent from that capture, not that its
-poll succeeded.
+before interpreting the difference. In each row, read `resultMovement` to see
+whether the recorded success or error time advanced. The query compares
+instants: a different UTC offset or fractional representation of the same time
+is `unchanged`. `appeared` means a timestamp is now recorded; check it against
+the capture window before counting it as new work. `disappeared`,
+`not_recorded` and `unreadable` do not establish progress. A null
+`resultMovement` means the connection was absent from one capture, so the
+query cannot compare it. `changes` still lists which raw fields differ; it can
+include a timestamp whose spelling changed but whose instant stayed the same.
 
 An increasing `oldestQueuedOverdueSeconds` shows the queue has work further
 past its scheduled time, even if the task counts did not change. It does not

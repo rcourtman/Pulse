@@ -330,6 +330,42 @@ class SchedulerPollingDocsTest(unittest.TestCase):
         self.assertIsNone(rows["pbs::unseen"]["after"]["lastSuccess"])
         self.assertIsNone(rows["pbs::removed"]["after"])
         self.assertIsNone(rows["pbs::added"]["before"])
+        self.assertEqual(rows["pve::progress"]["resultMovement"],
+                         {"lastSuccess": "advanced", "lastErrorAt": "not_recorded"})
+        self.assertEqual(rows["pve::partial"]["resultMovement"],
+                         {"lastSuccess": "advanced", "lastErrorAt": "appeared"})
+        self.assertEqual(rows["pbs::failing"]["resultMovement"],
+                         {"lastSuccess": "unchanged", "lastErrorAt": "advanced"})
+        self.assertEqual(rows["pve::recovered"]["resultMovement"]["lastErrorAt"], "disappeared")
+        self.assertEqual(rows["pbs::unseen"]["resultMovement"]["lastSuccess"], "not_recorded")
+        self.assertIsNone(rows["pbs::removed"]["resultMovement"])
+        self.assertIsNone(rows["pbs::added"]["resultMovement"])
+
+    def test_poll_result_movement_uses_instants_and_never_counts_unreadable_as_progress(self):
+        first = "2026-10-03T11:59:00.123456789Z"
+        cases = {
+            "same": ("2026-10-03T12:59:00.123456789+01:00", "unchanged"),
+            "later": ("2026-10-03T10:59:00.123456790-01:00", "advanced"),
+            "older": ("2026-10-03T12:59:00.123456788+01:00", "backward"),
+            "invalid": ("2026-11-31T11:59:00Z", "unreadable"),
+            "wrong-type": (False, "unreadable"),
+            "missing": (None, "disappeared"),
+        }
+
+        def rows(values):
+            return [{"key": key, "pollStatus": {"lastSuccess": stamp}}
+                    for key, stamp in values.items()]
+
+        before = dict(snapshot(), instances=rows(dict.fromkeys(cases, first) | {"initial": None}))
+        after = dict(snapshot(), updatedAt="2026-10-03T12:03:00Z",
+                     instances=rows({key: stamp for key, (stamp, _) in cases.items()}
+                                    | {"initial": first}))
+        result = self.compare(before, after)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual({r["key"]: r["resultMovement"]["lastSuccess"]
+                          for r in json.loads(result.stdout)["polls"]},
+                         {key: movement for key, (_, movement) in cases.items()}
+                         | {"initial": "appeared"})
 
     def test_comparison_keeps_retry_context_separate_from_finished_polls(self):
         before = snapshot(False)
