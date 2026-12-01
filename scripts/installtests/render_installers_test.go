@@ -3,6 +3,7 @@ package installtests
 import (
 	"encoding/base64"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -14,9 +15,36 @@ import (
 
 const renderedInstallerKeyPlaceholder = "__PULSE_INSTALLER_SSH_PUBLIC_KEY__"
 
-func renderInstallersForTest(sourceDir, outputDir string, keyArgs ...string) ([]byte, error) {
-	args := append([]string{"run", "./scripts/render_installers.go", "--source-dir", sourceDir, "--output-dir", outputDir}, keyArgs...)
-	cmd := exec.Command("go", args...)
+// The cases all exercise the same CLI with different inputs. Build once
+// before invoking it, so compiler errors cannot count as template rejection.
+var installerRendererFixture = newLifecycleBinaryFixture(installerRendererName(), func(binary string) error {
+	cmd := exec.Command("go", "build", "-o", binary, "./scripts/render_installers.go")
+	cmd.Dir = repoFile()
+	if out, err := cmd.CombinedOutput(); err != nil {
+		return fmt.Errorf("build installer renderer: %w\n%s", err, out)
+	}
+	return nil
+})
+
+func installerRendererName() string {
+	if runtime.GOOS == "windows" {
+		return "render-installers.exe"
+	}
+	return "render-installers"
+}
+
+func buildInstallerRendererForTest(t *testing.T) string {
+	t.Helper()
+	binary, err := installerRendererFixture(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return binary
+}
+
+func renderInstallersForTest(binary, sourceDir, outputDir string, keyArgs ...string) ([]byte, error) {
+	args := append([]string{"--source-dir", sourceDir, "--output-dir", outputDir}, keyArgs...)
+	cmd := exec.Command(binary, args...)
 	cmd.Dir = repoFile()
 	return cmd.CombinedOutput()
 }
@@ -64,12 +92,13 @@ func TestRenderInstallersKeepSignatureVerificationEnabled(t *testing.T) {
 	}
 	publicKey := strings.TrimSpace(string(publicKeyBytes))
 
+	binary := buildInstallerRendererForTest(t)
 	pinnedDir := filepath.Join(dir, "pinned")
-	if out, err := renderInstallersForTest(sourceDir, pinnedDir, "--installer-ssh-public-key", publicKey); err != nil {
+	if out, err := renderInstallersForTest(binary, sourceDir, pinnedDir, "--installer-ssh-public-key", publicKey); err != nil {
 		t.Fatalf("render pinned installers: %v\n%s", err, out)
 	}
 	unpinnedDir := filepath.Join(dir, "unpinned")
-	if out, err := renderInstallersForTest(sourceDir, unpinnedDir, "--installer-ssh-public-key", "", "--allow-empty-installer-ssh-public-key"); err != nil {
+	if out, err := renderInstallersForTest(binary, sourceDir, unpinnedDir, "--installer-ssh-public-key", "", "--allow-empty-installer-ssh-public-key"); err != nil {
 		t.Fatalf("render unpinned installers: %v\n%s", err, out)
 	}
 	read := func(parts ...string) string {
@@ -249,6 +278,7 @@ func TestRenderInstallersRefuseChangedSignaturePinTemplate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	binary := buildInstallerRendererForTest(t)
 	const publicKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMZd/DaH+BldzOkq1A8KVTcFk73nAyrE8aJOyf7i00jm pulse-installer"
 	for name, change := range map[string]func(string) string{
 		"sentinel removed": func(script string) string {
@@ -274,7 +304,7 @@ func TestRenderInstallersRefuseChangedSignaturePinTemplate(t *testing.T) {
 			if err := os.WriteFile(filepath.Join(sourceDir, "install.ps1"), installPS1, 0o755); err != nil {
 				t.Fatal(err)
 			}
-			out, err := renderInstallersForTest(sourceDir, outputDir, "--installer-ssh-public-key", publicKey)
+			out, err := renderInstallersForTest(binary, sourceDir, outputDir, "--installer-ssh-public-key", publicKey)
 			if err == nil || !strings.Contains(string(out), "installer signature pin template changed") {
 				t.Fatalf("renderer accepted a changed install.sh template: err=%v output=%s", err, out)
 			}
