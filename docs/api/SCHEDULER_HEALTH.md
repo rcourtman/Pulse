@@ -218,12 +218,20 @@ jq '.instances[] | select(.breaker.state != "closed") |
 
 ### Compare two poll snapshots
 
-Use two snapshots from the same running Pulse instance. Allow enough time for
-the connection's normal poll interval and any retry delay. If a snapshot
-request times out, keep that result and stop rather than repeatedly requesting
-it. Put the earlier capture first. This local query joins the saved results by
-connection key even if the row order changes. It leaves out addresses and error
-messages. Keep its output private too: the connection keys can include names.
+Use two snapshots from the affected workspace on the same running Pulse
+instance. Keep each capture with a private note of which workspace it came
+from. The saved response has no workspace identifier, and the query joins by
+connection key alone. For example, `pbs::backup` can refer to different
+connections in two workspaces. A newer success from the other workspace can
+look like recovery. If you cannot confirm the workspace of either capture, or
+the connection was replaced under the same name, don't use that pair to judge
+whether the original connection recovered.
+
+Allow enough time for the connection's normal poll interval and any retry
+delay. If a snapshot request times out, keep that result and stop rather than
+repeatedly requesting it. Put the earlier capture first. The query works even
+if the row order changes. It leaves out addresses and error messages. Keep its
+output private too: the connection keys can include names.
 
 ```bash
 earlier='/absolute/path/to/earlier/health.json'
