@@ -171,6 +171,10 @@ func (m *Monitor) poll(ctx context.Context, wsHub *websocket.Hub) {
 		return
 	}
 
+	progress := m.pollWorkProgress()
+	id := progress.beginPostPlan(time.Now())
+	defer progress.finishPostPlan(id)
+
 	// Update performance metrics atomically to prevent data races when
 	// multiple poll() goroutines run concurrently (e.g. mock mode transitions).
 	wsClients := 0

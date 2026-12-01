@@ -3267,3 +3267,87 @@ func TestScheduledPollTaskPanicDoesNotStopWorker(t *testing.T) {
 		})
 	}
 }
+
+func TestSchedulerScrapeShowsHeldPostPlanWork(t *testing.T) {
+	manager := alerts.NewManagerWithDataDir(t.TempDir())
+	defer manager.Stop()
+	const condition = "post-plan-fixture"
+	if !manager.RaiseSystemAlert(alerts.SystemAlertInput{
+		Type: condition, Level: alerts.AlertLevelWarning, Message: "held alert sync fixture",
+	}) {
+		t.Fatal("could not seed the alert")
+	}
+	if err := manager.AcknowledgeAlert(alerts.SystemAlertID(condition), "fixture"); err != nil {
+		t.Fatal(err)
+	}
+
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		m := newScheduleFixture(ctx, false, nil)
+		m.alertManager = manager
+		reg := prometheus.NewRegistry()
+		m.pollMetrics = newPollMetrics(reg)
+		handler := promhttp.HandlerFor(reg, promhttp.HandlerOpts{})
+		assertScrape := func(postPlan string) {
+			t.Helper()
+			resp := httptest.NewRecorder()
+			handler.ServeHTTP(resp, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+			if resp.Code != http.StatusOK {
+				t.Fatalf("scrape returned HTTP %d", resp.Code)
+			}
+			for _, line := range []string{
+				"pulse_scheduler_poll_planning_age_seconds 0",
+				"pulse_scheduler_poll_post_plan_age_seconds " + postPlan,
+			} {
+				if !strings.Contains("\n"+resp.Body.String(), "\n"+line+"\n") {
+					t.Errorf("scrape is missing %q", line)
+				}
+			}
+		}
+
+		resume := make(chan struct{})
+		unblock := sync.OnceFunc(func() { close(resume) })
+		restore := setPackageTestLogOutput(t, heldPollLifecycleWriter{
+			message: "syncing acknowledged alert", resume: resume,
+		}, zerolog.DebugLevel)
+		var cycles sync.WaitGroup
+		defer func() {
+			unblock()
+			cycles.Wait()
+			restore()
+		}()
+
+		assertScrape("0")
+		cycles.Go(func() { m.poll(ctx, nil) })
+		synctest.Wait()
+		time.Sleep(10 * time.Second)
+		assertScrape("10")
+		cycles.Go(func() { m.poll(ctx, nil) })
+		synctest.Wait()
+		time.Sleep(5 * time.Second)
+
+		m.poll(ctx, nil) // No slot available: this tick must not be counted.
+		if m.activePollCount != 2 || m.state.GetSnapshot().Stats.PollingCycles != 2 {
+			t.Fatal("both admitted cycles must have recorded stats and still hold their slots")
+		}
+		assertScrape("15")
+
+		// Canceling the runtime does not release a slot held inside alert
+		// sync, nor should it hide the outstanding work from the scrape.
+		cancel()
+		time.Sleep(5 * time.Second)
+		assertScrape("20")
+		unblock()
+		cycles.Wait()
+		assertScrape("0")
+		if m.activePollCount != 0 {
+			t.Fatal("the post-plan cycles did not release their slots")
+		}
+		m.poll(t.Context(), nil)
+		if state := m.state.GetSnapshot(); state.Stats.PollingCycles != 3 || len(state.ActiveAlerts) != 1 {
+			t.Fatal("a subsequent cycle did not complete and project the acknowledged alert")
+		}
+		assertScrape("0")
+	})
+}
