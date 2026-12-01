@@ -254,6 +254,16 @@ describe('AlertDeadManDestinationSection', () => {
       expect(screen.getByText('5 min (unexpected stop)')).toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'Refresh' })).not.toBeDisabled();
 
+      // Losing status visibility must not make that same heartbeat sound
+      // healthy again. Keep both the read failure and the aged evidence.
+      vi.mocked(AlertsAPI.getDeadManStatus).mockRejectedValueOnce(new Error('timeout'));
+      fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+      await waitFor(() => expect(badge()).toHaveTextContent('Status unavailable'));
+      expect(
+        screen.getByText(/Last known status: Heartbeat healthy when reported/),
+      ).toHaveTextContent('No recent heartbeat.');
+      expect(lastSuccess()).toHaveTextContent('3 mins ago');
+
       // A later heartbeat lands: the next background re-read picks it up.
       vi.mocked(AlertsAPI.getDeadManStatus).mockResolvedValue({
         ...(await AlertsAPI.getDeadManStatus()),

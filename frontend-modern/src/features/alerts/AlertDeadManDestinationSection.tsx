@@ -160,6 +160,10 @@ export function AlertDeadManDestinationSection(props: AlertDeadManDestinationSec
     if (now() - checkedAt >= DEAD_MAN_STATUS_READ_OVERDUE_MS) return 'overdue';
     return null;
   });
+  const heartbeatOverdue = (snapshot: DeadManStatus) =>
+    snapshot.state === 'healthy' &&
+    now() - Date.parse(snapshot.lastSuccessAt ?? '') >= snapshot.recommendedGraceSeconds * 1_000;
+
   const presentation = createMemo(() => {
     const issue = readIssue();
     if (issue) return readPresentation[issue];
@@ -167,10 +171,7 @@ export function AlertDeadManDestinationSection(props: AlertDeadManDestinationSec
     if (!snapshot) return readPresentation.checking;
     // Reading status is not a heartbeat. Don't keep reporting a healthy
     // heartbeat past Pulse's recommended grace if the sender hasn't advanced it.
-    if (
-      snapshot.state === 'healthy' &&
-      now() - Date.parse(snapshot.lastSuccessAt ?? '') >= snapshot.recommendedGraceSeconds * 1_000
-    ) {
+    if (heartbeatOverdue(snapshot)) {
       return oldHeartbeat;
     }
     return statusPresentation[snapshot.state];
@@ -262,7 +263,11 @@ export function AlertDeadManDestinationSection(props: AlertDeadManDestinationSec
         <Show when={readIssue()}>
           <p class="text-xs leading-5 text-muted">
             <Show when={status()} fallback="No watchdog status received yet.">
-              {(lastKnown) => `Last known status: ${statusPresentation[lastKnown().state].label}.`}
+              {(lastKnown) =>
+                heartbeatOverdue(lastKnown())
+                  ? 'Last known status: Heartbeat healthy when reported. No recent heartbeat.'
+                  : `Last known status: ${statusPresentation[lastKnown().state].label}.`
+              }
             </Show>
           </p>
         </Show>
