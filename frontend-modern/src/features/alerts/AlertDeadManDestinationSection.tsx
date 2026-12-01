@@ -76,6 +76,51 @@ const readPresentation = {
 };
 const oldHeartbeat = { label: 'No recent heartbeat', class: warningStatusClass };
 
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+const isTimestamp = (value: unknown): value is string =>
+  typeof value === 'string' && Number.isFinite(Date.parse(value));
+
+const isCount = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
+
+function isWatchdogStatus(value: unknown): value is DeadManStatus {
+  if (
+    !isRecord(value) ||
+    typeof value.configured !== 'boolean' ||
+    typeof value.state !== 'string' ||
+    !Object.hasOwn(statusPresentation, value.state) ||
+    !isCount(value.heartbeatIntervalSeconds) ||
+    value.heartbeatIntervalSeconds === 0 ||
+    !isCount(value.recommendedGraceSeconds) ||
+    value.recommendedGraceSeconds === 0 ||
+    !isCount(value.consecutiveFailures)
+  ) {
+    return false;
+  }
+
+  const { lastSuccessAt, lastMonitoringProgress, lastAttemptAt, lastError, lastInterruption } =
+    value;
+  if (
+    ((value.state === 'healthy' || lastSuccessAt !== undefined) && !isTimestamp(lastSuccessAt)) ||
+    (lastMonitoringProgress !== undefined && !isTimestamp(lastMonitoringProgress)) ||
+    (lastAttemptAt !== undefined && !isTimestamp(lastAttemptAt)) ||
+    (lastError !== undefined && typeof lastError !== 'string')
+  ) {
+    return false;
+  }
+
+  return (
+    lastInterruption === undefined ||
+    (isRecord(lastInterruption) &&
+      isTimestamp(lastInterruption.from) &&
+      isTimestamp(lastInterruption.to) &&
+      isCount(lastInterruption.durationSeconds) &&
+      typeof lastInterruption.cleanShutdown === 'boolean')
+  );
+}
+
 export function AlertDeadManDestinationSection(props: AlertDeadManDestinationSectionProps) {
   const inputId = `alert-deadman-url-${createUniqueId()}`;
   const titleId = `${inputId}-title`;
@@ -128,6 +173,8 @@ export function AlertDeadManDestinationSection(props: AlertDeadManDestinationSec
     try {
       const next = await AlertsAPI.getDeadManStatus();
       if (disposed || request < latestSettled) return;
+      // HTTP success alone cannot replace the last confirmed watchdog evidence.
+      if (!isWatchdogStatus(next)) throw new Error('Unexpected external watchdog status response');
       latestSettled = request;
       setStatusRead({ snapshot: next, checkedAt: Date.now(), failed: false });
     } catch (error) {
