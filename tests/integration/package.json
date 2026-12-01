@@ -29,11 +29,11 @@
   "author": "rcourtman",
   "license": "MIT",
   "devDependencies": {
-    "@axe-core/playwright": "^4.14.0",
+    "@axe-core/playwright": "^4.14.1",
     "@playwright/test": "1.56.1",
-    "@types/node": "^26.6.6",
+    "@types/node": "^26.6.11",
     "@types/ws": "^8.18.2",
     "typescript": "^7.0.2",
-    "ws": "^8.23.0"
+    "ws": "^8.23.1"
   }
 }
