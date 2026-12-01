@@ -167,7 +167,8 @@ An increasing 2xx counter shows the status Pulse recorded, not that the agent
 received and understood the response. A registration check can return
 HTTP 200 with `registered: false`. The counter also does not identify the agent
 or show whether a reading changed. Check **Last seen** and the readings for
-the same machine or Docker host in Pulse.
+the same machine or Docker host in Pulse. If you also scrape the sending agent,
+[check the individual destination](#check-report-delivery-from-the-agent-side).
 
 After an interruption, distinguish reports arriving from live collection
 catching up. **Last seen** can advance when Pulse applies a queued report
@@ -448,8 +449,29 @@ The `pulse-agent` binary exposes its own Prometheus endpoint on each monitored h
 | `pulse_agent_module_enabled` | Gauge | Whether each agent `module` is configured to run (`1` or `0`). |
 | `pulse_agent_module_ready` | Gauge | Whether each configured agent `module` initialized successfully (`1` or `0`). |
 | `pulse_agent_destination_configured` | Gauge | Configured Pulse report destinations by `module`, `destination`, and `role`. |
-| `pulse_agent_destination_delivery_up` | Gauge | Whether the most recent report delivery to a Pulse destination succeeded (`1` or `0`), by `module`, `destination`, and `role`. |
+| `pulse_agent_destination_delivery_up` | Gauge | Last recorded report send outcome (`1` for success, `0` for failure), by `module`, `destination`, and `role`. |
 | `pulse_hostagent_command_approval_grant_rejections_total` | Counter | Approval-required commands rejected by the host agent due to invalid approval grants, by `reason`. |
+
+### Check report delivery from the agent side
+
+On the **agent's** scrape target, match the expected `module`, `destination`
+and `role`. A successful scrape, an enabled or ready module, and a configured
+destination are not evidence that a report reached Pulse. An observer can
+continue receiving reports while the primary cannot, so don't combine their
+delivery gauges.
+
+The delivery gauge has no timestamp and a fresh scrape can repeat an old
+outcome. A missing delivery series alongside a configured destination can mean
+no outcome has been recorded yet. In particular, the host module does not update
+this gauge while flushing its buffer. A successful buffered send can leave the
+gauge at `0` until a fresh report succeeds. Neither a steady `1` nor a steady
+`0` tells you how many reports got through in the window.
+
+Compare that destination's
+[server-side report results](#check-whether-agent-requests-finished), the sending
+agent's existing log if available, and the same machine's or runtime's readings
+on that Pulse server. Keep backlog delivery separate from fresh samples. Do not
+re-enrol the agent or send a report just to change the gauge.
 
 ## 🚨 Alerting Examples
 
