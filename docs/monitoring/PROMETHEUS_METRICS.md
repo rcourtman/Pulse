@@ -255,8 +255,9 @@ until it returns. Zero means no active planning wait is measured at scrape time,
 not that polling is healthy or that the watchdog heartbeat or alert rules ran.
 
 Also check `pulse_scheduler_poll_post_plan_age_seconds` on successive scrapes.
-If it rises while planning age stays at zero, an admitted cycle is still
-holding a slot after planning returned. Check post-planning work (counting
+If it rises, a cycle is still holding a slot after planning returned. It can
+rise at the same time as the planning age: those gauges track the oldest cycle
+in each phase, not the same cycle. Check post-planning work (counting
 WebSocket clients, updating poll statistics, or synchronizing alert state)
 before assuming a provider roster is blocked. The gauge cannot tell you
 which operation is waiting. Cancellation does not clear it until the cycle
