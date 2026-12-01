@@ -187,7 +187,7 @@ describe('ProxmoxReplicationTable', () => {
       lastSync: 9.5,
       nextSync: 13,
     });
-    expect(compactReplicationNextSyncText('34m overdue', 'overdue')).toBe('-34m');
+    expect(compactReplicationNextSyncText('34m overdue', 'overdue')).toBe('34m late');
     expect(compactReplicationNextSyncText('in 8m', 'normal')).toBe('8m');
     expect(formatMobileReplicationGuestLabel(replicationJob())).toBe('100 web');
   });
@@ -425,7 +425,7 @@ describe('ProxmoxReplicationTable relative times', () => {
     // A stalled scheduler leaves nextSync unchanged, so the countdown must
     // turn overdue on its own.
     expect(screen.getByText('2h')).toBeInTheDocument();
-    expect(screen.getByText('-1h')).toHaveClass('text-red-600');
+    expect(screen.getByText('1h late')).toHaveClass('text-red-600');
     expect(screen.queryByText('10m')).not.toBeInTheDocument();
   });
 

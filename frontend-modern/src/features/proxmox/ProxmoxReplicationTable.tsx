@@ -437,7 +437,7 @@ function nextSyncFor(job: ReplicationJob, now: number): { text: string; tone: Ne
 }
 
 export const compactReplicationNextSyncText = (text: string, tone: NextSyncTone): string => {
-  if (tone === 'overdue') return `-${text.replace(/ overdue$/, '')}`;
+  if (tone === 'overdue') return text.replace(/ overdue$/, ' late');
   return text.replace(/^in /, '');
 };
 
@@ -1123,7 +1123,7 @@ export const ProxmoxReplicationTable: Component<{
                                   class={`${getPlatformTableCellClassForKind('numeric-value')} text-base-content ${mobilePaddingClass()}`}
                                 >
                                   <span
-                                    class={`${NEXT_SYNC_TONE_CLASS[next().tone]} ${isCompact() ? 'text-[10px]' : ''}`}
+                                    class={`${NEXT_SYNC_TONE_CLASS[next().tone]} ${isCompact() ? (next().tone === 'overdue' ? 'text-[10px] whitespace-normal' : 'text-[10px]') : ''}`}
                                     aria-label={
                                       next().tone === 'unknown'
                                         ? 'Next sync time unknown'
