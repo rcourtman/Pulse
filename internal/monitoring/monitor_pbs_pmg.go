@@ -756,6 +756,10 @@ func (m *Monitor) pollPBSInstance(ctx context.Context, instanceName string, clie
 // discovery is not absence evidence. Keeping failure/empty publication inside
 // this admission prevents it from racing an older in-flight backup worker.
 func (m *Monitor) pollPBSBackupsAsync(instanceName string, client *pbs.Client, instanceCfg *config.PBSInstance, datastores []models.PBSDatastore, namespaceErrors map[string]error, discoveryErr error) {
+	m.pollPBSBackupsAsyncWithLogger(instanceName, client, instanceCfg, datastores, namespaceErrors, discoveryErr, &log.Logger)
+}
+
+func (m *Monitor) pollPBSBackupsAsyncWithLogger(instanceName string, client *pbs.Client, instanceCfg *config.PBSInstance, datastores []models.PBSDatastore, namespaceErrors map[string]error, discoveryErr error, logger *zerolog.Logger) {
 	if !instanceCfg.MonitorBackups || !instanceCfg.MonitorDatastores || !m.backupPollingEnabledSetting() {
 		return
 	}
@@ -765,7 +769,7 @@ func (m *Monitor) pollPBSBackupsAsync(instanceName string, client *pbs.Client, i
 	m.mu.RUnlock()
 	shouldPoll, reason, newLast := m.shouldRunBackupPoll(lastPoll, now)
 	if !shouldPoll {
-		log.Debug().Str("instance", instanceName).Str("reason", reason).Msg("Skipping PBS backup polling this cycle")
+		logger.Debug().Str("instance", instanceName).Str("reason", reason).Msg("Skipping PBS backup polling this cycle")
 		return
 	}
 
@@ -779,7 +783,7 @@ func (m *Monitor) pollPBSBackupsAsync(instanceName string, client *pbs.Client, i
 	}
 	owner := m.beginPBSBackupPoll(instanceName, client, lastPoll, newLast)
 	if owner == nil {
-		log.Debug().Str("instance", instanceName).Msg("PBS backup polling already in progress")
+		logger.Debug().Str("instance", instanceName).Msg("PBS backup polling already in progress")
 		return
 	}
 
@@ -796,30 +800,44 @@ func (m *Monitor) pollPBSBackupsAsync(instanceName string, client *pbs.Client, i
 			return
 		}
 		if discoveryErr != nil {
-			unlock, current := m.beginPBSBackupPublication(backupCtx, instanceName)
+			current, err := m.publishPBSBackupDiscoveryFailure(backupCtx, instanceName, discoveryErr)
 			if !current {
 				return
 			}
-			defer unlock()
-			// One unreadable discovery scope, not a guessed datastore count.
-			// Only actual authentication/authorization status establishes denial.
-			denied := 0
-			if status, ok := pbs.HTTPStatus(discoveryErr); ok && (status == 401 || status == 403) {
-				denied = 1
-			}
-			observation, err := buildPBSProtectionProviderObservation(instanceName, 1, 0, 1, denied, false, time.Now().UTC())
 			if err != nil {
-				log.Warn().Err(err).Str("instance", instanceName).Msg("Failed to build PBS discovery failure observation")
+				logger.Warn().Err(err).Str("instance", instanceName).Msg("Failed to build PBS discovery failure observation")
 				return
 			}
-			m.ingestProtectionProviderObservationsAsync([]recovery.ProtectionProviderObservation{observation})
 		} else {
 			// The explicit empty list is authoritative and reconciles only this
 			// connection; the ordinary poller also drops its live rows/cache.
 			m.pollPBSBackups(backupCtx, instanceName, client, datastoreSnapshot, namespaceErrorSnapshot)
 		}
-		log.Info().Str("instance", instanceName).Dur("duration", time.Since(now)).Msg("Completed background PBS backup polling")
+		logger.Info().Str("instance", instanceName).Dur("duration", time.Since(now)).Msg("Completed background PBS backup polling")
 	}()
+}
+
+// Keep the ownership check and enqueue ordered with client replacement, but
+// release the publication fence before writing the worker's diagnostics.
+func (m *Monitor) publishPBSBackupDiscoveryFailure(ctx context.Context, instanceName string, discoveryErr error) (current bool, err error) {
+	unlock, current := m.beginPBSBackupPublication(ctx, instanceName)
+	if !current {
+		return false, nil
+	}
+	defer unlock()
+
+	// One unreadable discovery scope, not a guessed datastore count.
+	// Only actual authentication/authorization status establishes denial.
+	denied := 0
+	if status, ok := pbs.HTTPStatus(discoveryErr); ok && (status == 401 || status == 403) {
+		denied = 1
+	}
+	observation, err := buildPBSProtectionProviderObservation(instanceName, 1, 0, 1, denied, false, time.Now().UTC())
+	if err != nil {
+		return true, err
+	}
+	m.ingestProtectionProviderObservationsAsync([]recovery.ProtectionProviderObservation{observation})
+	return true, nil
 }
 
 const pbsNodeMetricsFamily = "pbs"
