@@ -158,6 +158,7 @@ export const StoragePageControls: Component<StoragePageControlsProps> = (props) 
     if (!props.suppressNodeFilter) {
       filters.push({
         id: 'storage-node',
+        wrapValue: isPoolsView(),
         label: 'Node',
         group: 'scope',
         value: props.selectedNodeId,
