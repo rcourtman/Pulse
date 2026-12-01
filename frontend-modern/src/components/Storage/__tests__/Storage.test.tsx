@@ -1788,4 +1788,125 @@ describe('Storage', () => {
     setStorageFilter('Status', 'Healthy');
     expect(rowIds()).toEqual(['storage-fresh', 'storage-stale']);
   });
+
+  it('shows a filter-aware stale-readings warning for pools and physical disks and clears on recovery', async () => {
+    const staleSource = {
+      proxmox: { status: 'stale' as const, error: 'PVE poll timed out' },
+    };
+    const liveSource = {
+      proxmox: { status: 'online' as const },
+    };
+
+    const nodeStale: Resource = {
+      id: 'node-pve-stale',
+      type: 'agent',
+      name: 'pve-stale',
+      displayName: 'pve-stale',
+      platformId: 'cluster-main',
+      platformType: 'proxmox-pve',
+      sourceType: 'api',
+      status: 'online',
+      lastSeen: Date.now(),
+      sourceStatus: staleSource,
+      platformData: { proxmox: { instance: 'cluster-main', nodeName: 'pve-stale' } },
+    };
+    const nodeLive: Resource = {
+      id: 'node-pve-live',
+      type: 'agent',
+      name: 'pve-live',
+      displayName: 'pve-live',
+      platformId: 'cluster-main',
+      platformType: 'proxmox-pve',
+      sourceType: 'api',
+      status: 'online',
+      lastSeen: Date.now(),
+      sourceStatus: liveSource,
+      platformData: { proxmox: { instance: 'cluster-main', nodeName: 'pve-live' } },
+    };
+
+    const stalePool: Resource = {
+      ...buildStorageResource('storage-pool-stale', 'local-zfs', 'pve-stale', {
+        parentId: 'node-pve-stale',
+        parentName: 'pve-stale',
+      }),
+      sourceStatus: staleSource,
+    };
+    const livePool: Resource = {
+      ...buildStorageResource('storage-pool-live', 'local-lvm', 'pve-live', {
+        parentId: 'node-pve-live',
+        parentName: 'pve-live',
+      }),
+      sourceStatus: liveSource,
+    };
+
+    const staleDisk: Resource = {
+      ...buildPhysicalDiskResource('sda', 'node-pve-stale', 'pve-stale'),
+      sourceStatus: staleSource,
+    };
+    const liveDisk: Resource = {
+      ...buildPhysicalDiskResource('nvme0n1', 'node-pve-live', 'pve-live'),
+      sourceStatus: liveSource,
+    };
+
+    hookResources = [nodeStale, nodeLive, stalePool, livePool, staleDisk, liveDisk];
+    setHookResourcesVersion((v) => v + 1);
+
+    render(() => <Storage forcedSourceFilter="proxmox-pve" />);
+
+    const poolNotice = await screen.findByTestId('storage-stale-notice');
+    expect(poolNotice).toHaveAttribute('role', 'status');
+    expect(poolNotice).toHaveTextContent('Some storage pool readings are stale.');
+    expect(poolNotice).toHaveTextContent('Capacity, usage, and health');
+
+    // Filtering to only the live node hides the stale pool and clears the notice.
+    const searchInput = screen.getByPlaceholderText(/Search storage/i);
+    fireEvent.input(searchInput, { target: { value: 'pve-live' } });
+    await waitFor(() => {
+      expect(screen.queryByTestId('storage-stale-notice')).not.toBeInTheDocument();
+    });
+
+    fireEvent.input(searchInput, { target: { value: '' } });
+    await waitFor(() => {
+      expect(screen.getByTestId('storage-stale-notice')).toHaveTextContent(
+        'Some storage pool readings are stale.',
+      );
+    });
+
+    // Switching to Physical Disks updates the notice to physical disk copy.
+    fireEvent.click(screen.getByRole('tab', { name: /Physical Disks/i }));
+    await waitFor(() => {
+      const diskNotice = screen.getByTestId('storage-stale-notice');
+      expect(diskNotice).toHaveTextContent('Some physical disk readings are stale.');
+      expect(diskNotice).toHaveTextContent('SMART health, temperature, and wear');
+    });
+
+    // Filtering disks to the live host clears the disk stale notice.
+    fireEvent.input(searchInput, { target: { value: 'pve-live' } });
+    await waitFor(() => {
+      expect(screen.queryByTestId('storage-stale-notice')).not.toBeInTheDocument();
+    });
+
+    fireEvent.input(searchInput, { target: { value: '' } });
+    await waitFor(() => {
+      expect(screen.getByTestId('storage-stale-notice')).toHaveTextContent(
+        'Some physical disk readings are stale.',
+      );
+    });
+
+    // Live recovery clears the notice in both Physical Disks and Pools views.
+    hookResources = hookResources.map((resource) => ({
+      ...resource,
+      sourceStatus: liveSource,
+    }));
+    setHookResourcesVersion((v) => v + 1);
+
+    await waitFor(() => {
+      expect(screen.queryByTestId('storage-stale-notice')).not.toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('tab', { name: /Storage/i }));
+    await waitFor(() => {
+      expect(screen.queryByTestId('storage-stale-notice')).not.toBeInTheDocument();
+    });
+  });
 });

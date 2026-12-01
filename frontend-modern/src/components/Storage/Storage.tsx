@@ -1,4 +1,5 @@
-import { Component, createEffect } from 'solid-js';
+import { Component, Show, createEffect } from 'solid-js';
+import { InlineNotice } from '@/components/shared/InlineNotice';
 import StorageContentCard from '@/components/Storage/StorageContentCard';
 import StoragePageControls from '@/components/Storage/StoragePageControls';
 import { DEFAULT_STORAGE_SELECTED_NODE_ID } from './storagePageState';
@@ -73,6 +74,7 @@ const Storage: Component<StorageProps> = (props) => {
     hoveredStorageResourceId,
     isLoadingPools,
     selectedDiskId,
+    staleReadingsNoticeKind,
     setClearSurfaceRootRef,
     setHoveredStorageResourceId,
     setSelectedDiskId,
@@ -136,6 +138,27 @@ const Storage: Component<StorageProps> = (props) => {
             storageFilterGroupBy={storageFilterGroupBy}
           />
         </div>
+
+        <Show when={staleReadingsNoticeKind()}>
+          {(kind) => (
+            <InlineNotice tone="warning" role="status" data-testid="storage-stale-notice">
+              <Show
+                when={kind() === 'disks'}
+                fallback={
+                  <>
+                    <strong>Some storage pool readings are stale.</strong> Capacity, usage, and
+                    health for affected pools show the last successful poll, not current conditions.
+                  </>
+                }
+              >
+                <>
+                  <strong>Some physical disk readings are stale.</strong> SMART health, temperature,
+                  and wear for affected disks show the last successful poll, not current conditions.
+                </>
+              </Show>
+            </InlineNotice>
+          )}
+        </Show>
 
         <StorageContentCard
           view={view}
