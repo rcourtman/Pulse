@@ -351,7 +351,7 @@ class InventoryCollectionTest(unittest.TestCase):
             check = next(s for s in job["steps"] if s.get("id") == name)
             self.assertIn("steps.frontier.outcome == 'success'", check["if"])
 
-    def record_workflow_evidence(self, collections):
+    def record_workflow_evidence(self, collections, **observations):
         workflow = yaml.safe_load((ROOT / ".github/workflows/security-scan.yml").read_text())
         step = next(
             step for step in workflow["jobs"]["release-continuity"]["steps"]
@@ -377,6 +377,7 @@ class InventoryCollectionTest(unittest.TestCase):
                     "FRONTIER_RESULT": "failure",
                     "ACTIVATION_RESULT": "success",
                     "GITHUB_STEP_SUMMARY": str(summary),
+                    **observations,
                 },
             )
             self.assertEqual(result.returncode, 0, result.stderr)
@@ -407,6 +408,77 @@ class InventoryCollectionTest(unittest.TestCase):
             "releases": missing,
         })
         self.assertEqual(report["diagnostics"]["activation_binding"]["status"], "success")
+
+    def test_retains_partial_container_verification_separately_from_activation(self):
+        report = self.record_workflow_evidence(
+            {},
+            TRIGGER_SCHEDULE="30 5 * * 1",
+            CONTAINER_RESULT="failure",
+            ALIAS_RESULT="skipped",
+            SERVER_VERIFICATION="tags_and_provenance_verified",
+            CONTROL_PLANE_VERIFICATION="access_refused",
+        )
+        self.assertEqual(report["checks"]["container_identities"], "failure")
+        self.assertEqual(report["checks"]["stable_container_aliases"], "skipped")
+        self.assertEqual(report["diagnostics"]["exact_version_containers"], {
+            "server": "tags_and_provenance_verified",
+            "control_plane": "access_refused",
+            "activation_digest_comparison": "not_observed",
+        })
+        self.assertEqual(self.record_workflow_evidence({})["diagnostics"]["exact_version_containers"], {
+            "server": "not_observed",
+            "control_plane": "not_observed",
+            "activation_digest_comparison": "not_observed",
+        })
+
+    def test_exact_container_step_compares_only_completed_proof(self):
+        workflow = yaml.safe_load((ROOT / ".github/workflows/security-scan.yml").read_text())
+        steps = workflow["jobs"]["release-continuity"]["steps"]
+        step = next(s for s in steps if s.get("id") == "containers")
+        alias = next(s for s in steps if s.get("id") == "aliases")
+        self.assertIn("steps.containers.outcome == 'success'", alias["if"])
+        for exit_code, expected, comparison, output_available in (
+            (29, "b", "", True),
+            (0, "b", "activation_digest_comparison=match", True),
+            (0, "a", "activation_digest_comparison=mismatch", True),
+            (0, "b", "", False),
+            (0, "a", "", False),
+        ):
+            with self.subTest(exit_code=exit_code, expected=expected, output_available=output_available), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                script = root / "scripts/verify-release-container-images.sh"
+                script.parent.mkdir()
+                control_plane_result = "access_refused" if exit_code else "tags_and_provenance_verified"
+                script.write_text(
+                    "#!/bin/bash\n"
+                    "if [ -n \"$VERIFY_CONTAINER_RESULT_FILE\" ]; then\n"
+                    "  [ \"$VERIFY_CONTAINER_RESULT_FILE\" != \"$GITHUB_OUTPUT\" ] || exit 99\n"
+                    "  printf '%s\\n' unknown_key=access_refused server_verification=unknown_value= >> \"$VERIFY_CONTAINER_RESULT_FILE\"\n"
+                    f"  echo server_verification=tags_and_provenance_verified >> \"$VERIFY_CONTAINER_RESULT_FILE\"\n"
+                    f"  echo control_plane_verification={control_plane_result} >> \"$VERIFY_CONTAINER_RESULT_FILE\"\n"
+                    "fi\n"
+                    "echo server_digest=a\n"
+                    + ("echo control_plane_digest=b\n" if not exit_code else "")
+                    + f"exit {exit_code}\n"
+                )
+                script.chmod(0o755)
+                output = root / ("output" if output_available else "missing/output")
+                run = subprocess.run(
+                    ["bash", "-c", step["run"]], cwd=root, text=True, capture_output=True,
+                    env={**os.environ, "GITHUB_OUTPUT": str(output), "TAG": "v6.9.0",
+                         "SOURCE_SHA": "a" * 40, "REPOSITORY": "rcourtman/Pulse",
+                         "EXPECTED_SERVER_DIGEST": "a", "EXPECTED_CONTROL_PLANE_DIGEST": expected},
+                )
+                self.assertEqual(run.returncode, exit_code or int(expected != "b"), run.stderr)
+                self.assertEqual("identities moved" in run.stdout, not exit_code and expected != "b")
+                if not output_available:
+                    self.assertFalse(output.exists())
+                    self.assertIn("Could not record container activation comparison.", run.stderr)
+                    continue
+                result = output.read_text().splitlines()
+                self.assertEqual(result[0], "server_verification=tags_and_provenance_verified")
+                self.assertEqual(result[1], f"control_plane_verification={control_plane_result}")
+                self.assertEqual(result[2:], [comparison] if comparison else [])
 
 
 class RegistryInventoryPolicyTest(unittest.TestCase):

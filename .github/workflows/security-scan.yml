@@ -208,15 +208,48 @@ jobs:
           EXPECTED_CONTROL_PLANE_DIGEST: ${{ steps.activation.outputs.control_plane_image_digest }}
         run: |
           set -euo pipefail
-          proof="$(./scripts/verify-release-container-images.sh "${TAG}" "${SOURCE_SHA}" "${REPOSITORY}")"
+          record_comparison() {
+            if [ -n "${GITHUB_OUTPUT:-}" ]; then
+              printf 'activation_digest_comparison=%s\n' "$1" >> "${GITHUB_OUTPUT}" ||
+                echo "Could not record container activation comparison." >&2
+            fi
+          }
+          # Keep the verifier away from GitHub's command file. Only these
+          # exact diagnostic records may cross the local output boundary.
+          diagnostics=""
+          if [ -n "${GITHUB_OUTPUT:-}" ]; then
+            diagnostics="$(mktemp)" || echo "Could not create container diagnostics file." >&2
+          fi
+          verifier_status=0
+          proof="$(VERIFY_CONTAINER_RESULT_FILE="${diagnostics}" ./scripts/verify-release-container-images.sh "${TAG}" "${SOURCE_SHA}" "${REPOSITORY}")" || verifier_status=$?
+          if [ -n "${diagnostics}" ]; then
+            while IFS='=' read -r key value; do
+              case "${key}" in
+                server_verification|control_plane_verification) ;;
+                *) continue ;;
+              esac
+              case "${value}" in
+                access_refused|manifest_read_failed|invalid_manifest_digest|exact_tags_disagree|attestation_failed|tags_and_provenance_verified) ;;
+                *) continue ;;
+              esac
+              printf '%s=%s\n' "${key}" "${value}" >> "${GITHUB_OUTPUT}" ||
+                echo "Could not record container verification diagnostic." >&2
+            done < "${diagnostics}"
+            unlink "${diagnostics}" || echo "Could not remove container diagnostics file." >&2
+          fi
+          if [ "${verifier_status}" -ne 0 ]; then
+            exit "${verifier_status}"
+          fi
           printf '%s\n' "${proof}"
           server_digest="$(awk -F= '$1 == "server_digest" {print $2}' <<<"${proof}")"
           control_plane_digest="$(awk -F= '$1 == "control_plane_digest" {print $2}' <<<"${proof}")"
           if [ "${server_digest}" != "${EXPECTED_SERVER_DIGEST}" ] || \
              [ "${control_plane_digest}" != "${EXPECTED_CONTROL_PLANE_DIGEST}" ]; then
             echo "::error::Exact-version container identities moved from the committed activation marker."
+            record_comparison mismatch
             exit 1
           fi
+          record_comparison match
 
       - name: Verify stable container discovery aliases
         id: aliases
@@ -271,6 +304,9 @@ jobs:
           PACKET_RESULT: ${{ steps.packet.outcome }}
           ASSET_RESULT: ${{ steps.assets.outcome }}
           CONTAINER_RESULT: ${{ steps.containers.outcome }}
+          SERVER_VERIFICATION: ${{ steps.containers.outputs.server_verification }}
+          CONTROL_PLANE_VERIFICATION: ${{ steps.containers.outputs.control_plane_verification }}
+          CONTAINER_ACTIVATION_COMPARISON: ${{ steps.containers.outputs.activation_digest_comparison }}
           ALIAS_RESULT: ${{ steps.aliases.outcome }}
           HELM_RESULT: ${{ steps.helm.outcome }}
         run: |
@@ -333,6 +369,9 @@ jobs:
             --arg packet_result "${PACKET_RESULT}" \
             --arg asset_result "${ASSET_RESULT}" \
             --arg container_result "${CONTAINER_RESULT}" \
+            --arg server_verification "${SERVER_VERIFICATION:-not_observed}" \
+            --arg control_plane_verification "${CONTROL_PLANE_VERIFICATION:-not_observed}" \
+            --arg container_activation_comparison "${CONTAINER_ACTIVATION_COMPARISON:-not_observed}" \
             --arg alias_result "${ALIAS_RESULT}" \
             --arg helm_result "${HELM_RESULT}" \
             '{
@@ -367,7 +406,12 @@ jobs:
                   stable_refs: $stable_refs_collection,
                   releases: $releases_collection
                 },
-                activation_binding: $activation_diagnostic[0]
+                activation_binding: $activation_diagnostic[0],
+                exact_version_containers: {
+                  server: $server_verification,
+                  control_plane: $control_plane_verification,
+                  activation_digest_comparison: $container_activation_comparison
+                }
               },
               checks: {
                 release_resolution: $release_result,
