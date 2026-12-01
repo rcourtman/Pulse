@@ -383,6 +383,13 @@ func (q *TaskQueue) waitNext(ctx context.Context, waiter *taskQueueWaiter) (Sche
 	done := ctx.Done()
 	for ctx.Err() == nil {
 		q.mu.Lock()
+		// Cancellation can win while the worker is waiting for this lock.
+		// Leave the task in the heap rather than handing it to a worker
+		// that will discard the claim without running the poll.
+		if ctx.Err() != nil {
+			q.mu.Unlock()
+			return ScheduledTask{}, false
+		}
 		next, hasHead := q.headTimeLocked()
 		if hasHead && time.Until(next) <= 0 {
 			task := heap.Pop(&q.heap).(*scheduledTaskEntry).task
