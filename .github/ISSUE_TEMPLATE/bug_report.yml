@@ -152,7 +152,8 @@ body:
         <details>
         <summary>Failed upgrade: which attempt, stop and recovery?</summary>
 
-        For an interrupted or failed upgrade only: give the starting version, intended version or asset, route (in-app, automatic timer, manual installer or helper), original time and timezone, and last recorded updater/installer result or exit code. Distinguish Pulse stopping from the whole LXC, VM or host stopping. Say what recovery you already performed and which version and state you observed afterwards.
+        For a stalled, interrupted or failed upgrade only: give the starting version, intended version or asset, route (in-app, automatic timer, manual installer or helper), original time and timezone, and last recorded updater/installer result or exit code. Distinguish Pulse stopping from the whole LXC, VM or host stopping. Say what recovery you already performed and which version and state you observed afterwards.
+        If the update never finished, say so. No output is useful to know and is different from an unknown result. If you already saw a CPU spike, say which process was busy (the updater, Pulse after it started, another process or unknown) and for how long. If you tried more than one route, note the last stage or output separately for each attempt.
         A verified download signature is not a completed upgrade; a later boot does not explain the stop. Today's running version does not establish the version at failure. Use existing observations; blank or "unknown" is valid. If already available, include only relevant, locally reviewed and redacted updater and host stop records in the evidence field, not full journals.
         Do not rerun the update, reboot, restore, run Diagnostics or delete rollback backups just to complete this report. Keep backups private and preserve the original evidence.
 
@@ -163,11 +164,12 @@ body:
     attributes:
       label: Upgrade attempt and recovery
       description: |
-        For failed or interrupted upgrades only. Use the original attempt, stop and recovery already observed; blank or "unknown" is valid. Do not repeat the update or delete rollback backups.
+        For stalled, failed or interrupted upgrades only. Use the original observations; blank or "unknown" is valid. Do not repeat the update or delete rollback backups.
       placeholder: |
         Attempt: starting version → intended version; route; time and timezone
-        Last recorded result: error or exit code, or unknown
-        Observed stop: Pulse service / whole LXC, VM or host / unknown
+        Last stage or output: stage, error, exit code, no output, or unknown
+        Outcome: still running / Pulse service stopped / whole LXC, VM or host stopped / unknown
+        If CPU spiked: process name and duration, if already observed
         Recovery already performed: none or original steps; version/state afterwards or unknown
     validations:
       required: false
