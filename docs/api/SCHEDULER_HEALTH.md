@@ -170,7 +170,9 @@ verbose or trace output or share the header file.
 Use the printed filename in the following local queries. They make no further
 requests. Keep the raw response private: it includes infrastructure names,
 addresses and error text; redact these before sharing selected observations.
-`updatedAt` is the snapshot time, not the time of the last successful poll.
+`updatedAt` is when Pulse started assembling the snapshot, not when it
+finished or when the last successful poll ran. The response reads different
+parts of the scheduler in sequence.
 Use the per-connection timestamps to check for progress. Do not enable adaptive
 polling or restart Pulse just to collect this evidence.
 
@@ -257,6 +259,13 @@ jq -ne --slurpfile earlier "$earlier" --slurpfile later "$later" '
     elif $new > $old then "advanced"
     elif $new < $old then "backward"
     else "unchanged" end;
+  def timing($movement; $value; $first; $second):
+    if $movement != "appeared" and $movement != "advanced" then null
+    else ($value | instant) as $when |
+      if $when <= $first then "at_or_before_first_start"
+      elif $when <= $second then "between_starts"
+      else "after_second_start" end
+    end;
   def by_key:
     INDEX(.instances[]; .key) as $rows |
     if ($rows | length) == (.instances | length)
@@ -272,18 +281,24 @@ jq -ne --slurpfile earlier "$earlier" --slurpfile later "$later" '
        deadLetter: {present: .deadLetter.present, nextRetry: .deadLetter.nextRetry}}
     end;
   ($earlier | snapshot) as $a | ($later | snapshot) as $b |
-  if ($a.updatedAt | capture_time) >= ($b.updatedAt | capture_time)
+  ($a.updatedAt | capture_time) as $first | ($b.updatedAt | capture_time) as $second |
+  if $first >= $second
   then error("Use two different capture times, with the earlier one first") else . end |
   ($a | by_key) as $old | ($b | by_key) as $new |
   {earlier: ($a | {updatedAt, enabled}), later: ($b | {updatedAt, enabled}),
    oldestQueuedOverdueSeconds: {earlier: $a.queue.oldestOverdueSeconds, later: $b.queue.oldestOverdueSeconds},
    polls: [($old + $new | keys[]) as $key |
      ($old[$key] | poll) as $before | ($new[$key] | poll) as $after |
+     (if $before == null or $after == null then null else
+       {lastSuccess: movement($before.lastSuccess; $after.lastSuccess),
+        lastErrorAt: movement($before.lastErrorAt; $after.lastErrorAt)}
+     end) as $movement |
      {key: $key, before: $before, after: $after,
       retry: {before: ($old[$key] | retry_context), after: ($new[$key] | retry_context)},
-      resultMovement: (if $before == null or $after == null then null else
-        {lastSuccess: movement($before.lastSuccess; $after.lastSuccess),
-         lastErrorAt: movement($before.lastErrorAt; $after.lastErrorAt)}
+      resultMovement: $movement,
+      resultTiming: (if $movement == null then null else
+        {lastSuccess: timing($movement.lastSuccess; $after.lastSuccess; $first; $second),
+         lastErrorAt: timing($movement.lastErrorAt; $after.lastErrorAt; $first; $second)}
       end),
       changes: (if $before == null or $after == null then null else
         [$before | keys[] as $field | select(.[$field] != $after[$field]) | $field]
@@ -296,12 +311,24 @@ If Pulse restarted or its clock changed between captures, take a new pair
 before interpreting the difference. In each row, read `resultMovement` to see
 whether the recorded success or error time advanced. The query compares
 instants: a different UTC offset or fractional representation of the same time
-is `unchanged`. `appeared` means a timestamp is now recorded; check it against
-the capture window before counting it as new work. `disappeared`,
-`not_recorded` and `unreadable` do not establish progress. A null
-`resultMovement` means the connection was absent from one capture, so the
-query cannot compare it. `changes` still lists which raw fields differ; it can
-include a timestamp whose spelling changed but whose instant stayed the same.
+is `unchanged`. `appeared` only means a timestamp is now visible. `changes`
+still lists which raw fields differ, even when only a timestamp's spelling
+changed. If a connection was absent from one capture, both `resultMovement`
+and `resultTiming` are null for that row.
+
+For each `appeared` or `advanced` result, check `resultTiming`:
+
+- `at_or_before_first_start`: The later snapshot shows an old result. Don't
+  count it as work done after the first capture started.
+- `between_starts`: The recorded result falls after the first capture started
+  and no later than the start of the second.
+- `after_second_start`: The timestamp is later than the second request's start.
+  Pulse can record a result while that request is still assembling its response.
+  Check it against the request's completion or another source of timing before
+  counting it in the same window.
+
+Other movements have no timing classification. In particular, a disappearing
+error, missing timestamp or unreadable timestamp does not establish progress.
 
 An increasing `oldestQueuedOverdueSeconds` shows the queue has work further
 past its scheduled time, even if the task counts did not change. It does not
@@ -363,8 +390,8 @@ gap in recorded results. Don't reset the breaker or retry just to check it.
 
 | What changes | What it tells you |
 | --- | --- |
-| `lastSuccess` appears or advances | Pulse recorded a successful poll. A new `partial` error can still mean some readings were unavailable. |
-| `lastErrorAt` appears or advances without a newer success | Pulse is still recording failures for that connection. Check the error in your local snapshot. |
+| A new `lastSuccess` falls in the window | Pulse recorded a successful poll. A new `partial` error can still mean some readings were unavailable. |
+| A new `lastErrorAt` falls in the window without a newer success | Pulse recorded a failure for that connection. Check the error in your local snapshot. |
 | `lastSuccess` moves backwards or disappears | Check the capture order and whether Pulse restarted or its clock changed. This is not a newly recorded success. |
 | Neither advances during an expected poll window | You have no new recorded result. A slow poll, a pause or a wait for retry can look this way. Do not assume the target is offline. |
 
