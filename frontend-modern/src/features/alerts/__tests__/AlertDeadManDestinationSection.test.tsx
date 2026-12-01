@@ -99,6 +99,33 @@ describe('AlertDeadManDestinationSection', () => {
     expect(input).toHaveAttribute('type', 'password');
   });
 
+  it('shows the recorded stop and restart in UTC even when the gap crosses midnight', async () => {
+    const readStatus = vi.mocked(AlertsAPI.getDeadManStatus);
+    const base = await readStatus();
+    const from = '2026-08-27T01:58:03+02:00';
+    const to = '2026-08-27T02:03:06+02:00';
+    readStatus.mockResolvedValue({
+      ...base,
+      lastInterruption: { from, to, durationSeconds: 303, cleanShutdown: true },
+    });
+
+    render(() => (
+      <AlertDeadManDestinationSection
+        pingUrl={() => ''}
+        setPingUrl={() => {}}
+        setHasUnsavedChanges={() => {}}
+      />
+    ));
+
+    expect(await screen.findByText('5 min (clean restart)')).toBeInTheDocument();
+    const start = screen.getByText('2026-08-26 23:58:03 UTC');
+    const end = screen.getByText('2026-08-27 00:03:06 UTC');
+    expect(start).toHaveAttribute('datetime', from);
+    expect(end).toHaveAttribute('datetime', to);
+    expect(start.parentElement).toHaveTextContent('Stopped:');
+    expect(end.parentElement).toHaveTextContent('Restarted:');
+  });
+
   it('surfaces encrypted configuration failures as an actionable state', async () => {
     vi.mocked(AlertsAPI.getDeadManStatus).mockResolvedValue({
       configured: true,
@@ -158,7 +185,16 @@ describe('AlertDeadManDestinationSection', () => {
     readStatus
       .mockResolvedValueOnce({ ...base, state: 'monitor_stalled', lastError: 'Monitor stopped' })
       .mockResolvedValueOnce({ ...base, lastSuccessAt: undefined, lastInterruption: undefined })
-      .mockResolvedValueOnce({ ...base, lastSuccessAt: '2026-08-27T12:00:29Z' });
+      .mockResolvedValueOnce({
+        ...base,
+        lastSuccessAt: '2026-08-27T12:00:29Z',
+        lastInterruption: {
+          from: '2026-08-27T11:57:00Z',
+          to: '2026-08-27T12:00:15Z',
+          durationSeconds: 195,
+          cleanShutdown: true,
+        },
+      });
     render(() => (
       <AlertDeadManDestinationSection
         pingUrl={() => ''}
@@ -173,12 +209,22 @@ describe('AlertDeadManDestinationSection', () => {
     expect(screen.getByText('Last known status: Monitoring stalled.')).toBeInTheDocument();
     expect(screen.getByText('Monitor stopped')).toBeInTheDocument();
     expect(screen.getByText('5 min (unexpected stop)')).toBeInTheDocument();
+    expect(screen.getByText('2026-08-27 11:55:00 UTC').parentElement).toHaveTextContent(
+      'Last known progress:',
+    );
+    expect(screen.getByText('2026-08-27 12:00:00 UTC').parentElement).toHaveTextContent(
+      'Restarted:',
+    );
     expect(screen.getByText('Last success').nextElementSibling).toHaveTextContent('30s ago');
 
     fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
     await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Heartbeat healthy'));
     expect(screen.queryByText('Last known status: Monitoring stalled.')).not.toBeInTheDocument();
     expect(screen.queryByText('Monitor stopped')).not.toBeInTheDocument();
+    expect(screen.queryByText('5 min (unexpected stop)')).not.toBeInTheDocument();
+    expect(screen.queryByText('2026-08-27 11:55:00 UTC')).not.toBeInTheDocument();
+    expect(screen.getByText('3 min (clean restart)')).toBeInTheDocument();
+    expect(screen.getByText('2026-08-27 12:00:15 UTC')).toBeInTheDocument();
   });
 
   it('distinguishes an unanswered first read from a confirmed unconfigured watchdog', async () => {
