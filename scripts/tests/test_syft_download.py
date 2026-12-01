@@ -86,7 +86,10 @@ class SyftBootstrapTest(unittest.TestCase):
                 pass
 
         self.server = http.server.HTTPServer(("127.0.0.1", 0), Handler)
-        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+        # The default half-second poll delays shutdown of each private
+        # fixture. This controls only the server loop, not curl's timers.
+        self.thread = threading.Thread(target=self.server.serve_forever,
+                                       kwargs={"poll_interval": 0.05}, daemon=True)
         self.thread.start()
         self.addCleanup(self.stop_server)
         self.env = {**os.environ, "PATH": f"{self.bin}:{os.environ['PATH']}",
@@ -170,14 +173,6 @@ sys.exit(subprocess.run([os.environ['REAL_{name.upper()}'], *args]).returncode)
         self.assertFalse((self.bin / "syft").exists())
         self.assertEqual([event["command"] for event in self.events()], ["curl"])
 
-    def test_every_consumer_installs_verified_direct_success_once(self):
-        for workflow in WORKFLOWS:
-            with self.subTest(workflow=workflow):
-                result = self.run_install(workflow=workflow)
-                self.installed(result)
-                self.assertEqual(self.requests, ["/archive"])
-                self.assertIn("OK", result.stdout)
-
     def test_every_consumer_recovers_504_before_verified_extraction(self):
         for workflow in WORKFLOWS:
             with self.subTest(workflow=workflow):
@@ -249,11 +244,13 @@ sys.exit(subprocess.run([os.environ['REAL_{name.upper()}'], *args]).returncode)
                     self.assertEqual([event["command"] for event in self.events()], commands)
                     self.assertFalse((self.bin / "syft").exists())
 
-    def test_production_bounds_pins_and_verification_order_are_unchanged_in_every_consumer(self):
+    def test_every_consumer_installs_once_with_pinned_bounds_and_verification_order(self):
         for workflow in WORKFLOWS:
             with self.subTest(workflow=workflow):
                 result = self.run_install(workflow=workflow)
                 self.installed(result)
+                self.assertEqual(self.requests, ["/archive"])
+                self.assertIn("OK", result.stdout)
                 args = self.events()[0]["args"]
                 self.assertEqual(args[:2], ["-q", "-fsSL"])
                 self.assertEqual([arg for arg in args if arg.startswith("https://")], [URL])
