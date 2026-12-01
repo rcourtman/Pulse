@@ -1,4 +1,5 @@
 import { useLocation, useSearchParams } from '@solidjs/router';
+import AlertTriangle from 'lucide-solid/icons/triangle-alert';
 import { Show, createEffect, createMemo, createSignal, type Accessor } from 'solid-js';
 import { buildInfrastructureAgentUpdatesPath } from '@/components/Settings/infrastructureWorkspaceModel';
 import { getPlatformIcon } from '@/features/platformPage/platformIcon';
@@ -12,6 +13,7 @@ import { TRUENAS_QUERY_PARAMS } from '@/routing/resourceLinks';
 import { useUnifiedResources, type UnifiedResourceFacets } from '@/hooks/useUnifiedResources';
 import { updateStore } from '@/stores/updates';
 import type { Resource } from '@/types/resource';
+import { getResourceSourceStatus } from '@/utils/resourceSourceHealth';
 import {
   PlatformErrorState,
   PlatformSectionTabs,
@@ -56,6 +58,9 @@ const VALID_TABS = new Set<TrueNASPageTabId>(TRUENAS_TAB_SPECS.map((tab) => tab.
 
 const TrueNASIcon = getPlatformIcon('truenas');
 const truenasIcon = () => <TrueNASIcon class="h-6 w-6 text-slate-400" />;
+
+const hasStaleTrueNASReading = (resource: Resource) =>
+  getResourceSourceStatus(resource, TRUENAS_PLATFORM_FILTER)?.status === 'stale';
 
 export function TrueNASPageSurface() {
   const location = useLocation();
@@ -105,6 +110,12 @@ export function TrueNASPageSurface() {
     if (nextFacets) setResourceFacets(nextFacets);
   });
   const model = createMemo(() => buildTrueNASPageModel(resources()));
+  const hasStaleOverviewReadings = createMemo(
+    () =>
+      activeTab() === 'overview' &&
+      (model().systems.some(hasStaleTrueNASReading) ||
+        model().incidents.some(({ resource }) => hasStaleTrueNASReading(resource))),
+  );
   const protection = useRecoveryPoints(() =>
     requestedTab() === 'protection' && model().systems.length > 0
       ? {
@@ -185,6 +196,21 @@ export function TrueNASPageSurface() {
             />
             <Show when={activeTab() === 'overview'}>
               <div class="space-y-4">
+                <Show when={hasStaleOverviewReadings()}>
+                  <div
+                    role="status"
+                    class="flex items-start gap-2 rounded-xs border border-amber-300 bg-amber-50/70 px-3 py-2.5 text-amber-950 dark:border-amber-900/70 dark:bg-amber-950/20 dark:text-amber-100"
+                  >
+                    <AlertTriangle class="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                    <div>
+                      <p class="text-sm font-semibold">Some TrueNAS readings are stale</p>
+                      <p class="text-xs leading-5">
+                        An online Pulse agent does not confirm that TrueNAS is still updating.
+                        Health alerts may be missing or still reflect an earlier poll.
+                      </p>
+                    </div>
+                  </div>
+                </Show>
                 <TrueNASSystemsTable
                   systems={model().systems}
                   scope={model().resources}
