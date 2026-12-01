@@ -56,10 +56,19 @@ need to check, including registration checks if they were affected. Start a
 new window if Pulse restarts. You do not need to restart Pulse, send test
 traffic or change an alert.
 
+Write down the start and end of the shared window separately from when you
+receive each diagnostic response. For a reading that advances, compare the
+time of the result itself with that window. A late response can contain a
+result from before, during or after the window. If you only know when the
+response arrived, or the clocks cannot be compared, leave the timing unknown.
+
 1. **Platform polling:** Compare [recorded poll results](../api/SCHEDULER_HEALTH.md#compare-two-poll-snapshots)
    for each affected connection. A newer success for Proxmox VE does not tell
    you whether Proxmox Backup Server also completed a poll. Check for a new
    partial error before treating all readings on a connection as fresh.
+   The snapshot comparison's timing labels refer to the two request starts,
+   not the shared window. Use the actual `lastSuccess` or error timestamp to
+   place each result.
 2. **Agent collection:** Check the same machine or Docker host after any
    initial burst of reports. **Last seen** can advance as Pulse works through
    older readings. If you already scrape Pulse, [compare finished requests by route](PROMETHEUS_METRICS.md#check-whether-agent-requests-finished).
@@ -87,6 +96,12 @@ of queued reports, note the drain separately and keep fresh agent collection
 unknown until you can place a new reading in the window. If no registration
 check was observed, leave it unknown. A green header badge doesn't fill any
 of those gaps.
+
+For example, if the shared window ends at 12:05 UTC and a Scheduler Health
+response arrives at 12:07 UTC, a new PBS success at 12:06 UTC does not cover
+that window. Record it as later progress. A new success at 12:04 UTC is
+inside the window, even if it was recorded while the response was being
+assembled. In either case, keep any partial error with the result.
 
 That is evidence for the connections, agents, checks and rule you observed,
 not for every source or for notification delivery. If readings advance in
