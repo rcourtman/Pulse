@@ -22,6 +22,7 @@ const (
 	noPollReschedule pollReschedule = iota
 	pollOnCadence
 	pollAfterBackoff
+	returnUnstartedPoll
 )
 
 type scheduledTaskEntry struct {
@@ -255,12 +256,17 @@ func (q *TaskQueue) completeClaim(task, next ScheduledTask, reschedule pollResch
 		// Upsert has already stored the replacement in the claimed entry.
 		entry.keepSchedule = true
 	case followWorkerSchedule:
-		if reschedule == noPollReschedule {
+		switch reschedule {
+		case noPollReschedule:
 			delete(q.entries, key)
 			return
+		case returnUnstartedPoll:
+			// No provider work ran. Retain the original deadline and
+			// planner/explicit/retry intent rather than advancing cadence.
+		default:
+			entry.task = next
+			entry.keepSchedule = reschedule == pollAfterBackoff
 		}
-		entry.task = next
-		entry.keepSchedule = reschedule == pollAfterBackoff
 	case dropWorkerSchedule:
 		delete(q.entries, key)
 		return

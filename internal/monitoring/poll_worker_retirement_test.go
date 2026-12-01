@@ -3,6 +3,7 @@ package monitoring
 import (
 	"context"
 	"slices"
+	"sync"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -284,4 +285,117 @@ func TestProcessPollWorkerSkipsRetiredSuccessor(t *testing.T) {
 			})
 		})
 	}
+}
+
+func TestCanceledPollDispatcherReturnsUnstartedClaim(t *testing.T) {
+	for _, scenario := range []string{"live", "removed", "replaced"} {
+		t.Run(scenario, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				start := time.Now()
+				ctx, cancel := context.WithCancel(t.Context())
+				defer cancel()
+				limiter := newPollTaskWorkerLimiter(1)
+				if !limiter.acquire(ctx) {
+					t.Fatal("could not reserve the process slot")
+				}
+				var readsMu sync.Mutex
+				var reads []time.Time
+				readTimes := func() []time.Time {
+					readsMu.Lock()
+					defer readsMu.Unlock()
+					return slices.Clone(reads)
+				}
+				m := &Monitor{
+					taskQueue: NewTaskQueue(),
+					pollProviders: map[InstanceType]PollProvider{
+						InstanceTypeAvailability: pollProviderAdapter{
+							instanceType: InstanceTypeAvailability,
+							buildPollTask: func(*Monitor, string) (PollTask, error) {
+								return PollTask{Run: func(context.Context) {
+									readsMu.Lock()
+									defer readsMu.Unlock()
+									reads = append(reads, time.Now())
+								}}, nil
+							},
+						},
+					},
+				}
+				m.SetExecutor(newRealExecutor(m))
+				task := ScheduledTask{InstanceType: InstanceTypeAvailability, InstanceName: "check", NextRun: start.Add(-time.Second), Interval: time.Minute}
+				m.taskQueue.Upsert(task)
+				done := make(chan struct{})
+				go func() {
+					defer close(done)
+					m.dispatchTaskWorkers(ctx, limiter)
+				}()
+				synctest.Wait()
+				if m.taskQueue.Size() != 0 || len(readTimes()) != 0 {
+					t.Fatal("expected one unstarted claim behind the held process slot")
+				}
+				// Make cancellation observable before changing the roster; either
+				// dispatcher wake ordering must honor removal and replacement.
+				cancel()
+				want := task
+				if scenario != "live" {
+					m.taskQueue.Remove(task.InstanceType, task.InstanceName)
+				}
+				if scenario == "replaced" {
+					want.NextRun = start.Add(10 * time.Second)
+					m.taskQueue.Upsert(want)
+				}
+				<-done
+				got, queued := m.taskQueue.Get(task.InstanceType, task.InstanceName)
+				if times := readTimes(); queued != (scenario != "removed") || (queued && got != want) || len(times) != 0 {
+					t.Fatalf("after canceled dispatch: got=%+v queued=%v reads=%v, want task=%+v unless removed", got, queued, times, want)
+				}
+
+				limiter.release()
+				liveCtx, stop := context.WithCancel(t.Context())
+				defer stop()
+				go m.dispatchTaskWorkers(liveCtx, limiter)
+				synctest.Wait()
+				if scenario == "replaced" {
+					if times := readTimes(); len(times) != 0 {
+						t.Fatalf("replacement ran before its saved deadline: %v", times)
+					}
+					time.Sleep(time.Until(want.NextRun))
+					synctest.Wait()
+				}
+				times := readTimes()
+				if scenario == "removed" {
+					if len(times) != 0 {
+						t.Fatalf("deleted claim ran: %v", times)
+					}
+				} else if expected := start.Add(max(0, want.NextRun.Sub(start))); !slices.Equal(times, []time.Time{expected}) {
+					t.Fatalf("resumed reads = %v, want one at %v", times, expected)
+				}
+			})
+		})
+	}
+}
+
+func TestCanceledPollWorkerReturnsClaimWithoutLosingExplicitDeadline(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		m := &Monitor{taskQueue: NewTaskQueue()}
+		now := time.Now()
+		task := ScheduledTask{InstanceType: InstanceTypePVE, InstanceName: "site", NextRun: now, Interval: time.Hour}
+		m.taskQueue.Upsert(task)
+		claimed, ok := m.taskQueue.WaitNext(t.Context())
+		if !ok || claimed != task {
+			t.Fatalf("claim = %+v, ok = %v", claimed, ok)
+		}
+		ctx, cancel := context.WithCancel(t.Context())
+		cancel()
+		m.executeAndRescheduleTask(ctx, claimed, nil, 0)
+
+		// A periodic plan would tighten an ordinary cadence entry. An
+		// explicit deadline returned unstarted must retain its queue intent.
+		if got, ok := m.taskQueue.Get(task.InstanceType, task.InstanceName); !ok || got != task {
+			t.Fatalf("returned claim = %+v, queued = %v", got, ok)
+		}
+		requeued := m.taskQueue.entries[taskQueueKey{task.InstanceType, task.InstanceName}]
+		if !requeued.keepSchedule {
+			t.Fatal("returned claim lost its explicit scheduling intent")
+		}
+	})
 }

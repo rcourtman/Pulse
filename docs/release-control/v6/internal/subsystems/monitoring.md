@@ -6733,6 +6733,14 @@ poll already admitted to run still owns its claim until it returns.
 Both local workers and the process dispatcher check again at the execution
 boundary, so retirement after dequeue or slot admission skips provider
 setup and preserves the replacement's own schedule.
+If a worker is canceled before entering provider setup, return an unstarted
+live claim at its original deadline with its existing scheduling intent. A
+confirmed removal or explicit replacement still wins; work that has already
+entered provider setup keeps the existing stop behavior.
+`TestCanceledPollDispatcherReturnsUnstartedClaim` covers a saturated process
+limiter, cancellation and resumed reads, including removal and replacement.
+`TestCanceledPollWorkerReturnsClaimWithoutLosingExplicitDeadline` covers a
+canceled worker at the shared execution boundary.
 `TestProcessPollDispatcherReleasesRetiredClaim` exercises deletion, a live
 peer and a later same-key replacement with the process slot held.
 `TestRetiredPollClaimDoesNotEnterProvider` exercises retirement between

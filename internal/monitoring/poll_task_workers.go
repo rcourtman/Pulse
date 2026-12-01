@@ -36,7 +36,7 @@ func (m *Monitor) dispatchTaskWorkers(ctx context.Context, limiter *pollTaskWork
 		}
 		work := progress.begin(pollWorkWaitingForSlot, due.Add(budget))
 		if !limiter.acquireClaim(ctx, m.taskQueue, task) {
-			m.taskQueue.completeClaim(task, ScheduledTask{}, noPollReschedule)
+			m.taskQueue.completeClaim(task, ScheduledTask{}, returnUnstartedPoll)
 			progress.finish(work)
 			if ctx.Err() != nil {
 				return
@@ -126,6 +126,7 @@ func (m *Monitor) executeAndRescheduleTask(ctx context.Context, task ScheduledTa
 	defer func() { m.taskQueue.completeClaim(task, next, reschedule) }()
 
 	if ctx.Err() != nil {
+		reschedule = returnUnstartedPoll
 		return
 	}
 	if retryAt := m.scheduledBreakerRetryAt(task); retryAt.After(time.Now()) {
@@ -140,7 +141,11 @@ func (m *Monitor) executeAndRescheduleTask(ctx context.Context, task ScheduledTa
 	// granted). Check at the shared execution boundary before asking the
 	// provider to build a task for an old claim. A saved successor still
 	// belongs to completeClaim, and a running poll keeps its slot.
-	if ctx.Err() != nil || !m.taskQueue.canStartClaim(task) {
+	if !m.taskQueue.canStartClaim(task) {
+		return
+	}
+	if ctx.Err() != nil {
+		reschedule = returnUnstartedPoll
 		return
 	}
 	m.executeScheduledTask(ctx, task)
