@@ -77,6 +77,18 @@ describe('Ceph reported health', () => {
     }
     await fireEvent.click(screen.getByRole('button', { name: 'All, 5' }));
     expect(screen.getAllByRole('cell', { name: 'Unknown' })).toHaveLength(2);
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Unknown, 2' }));
+    expect(screen.getAllByRole('cell', { name: 'Unknown' })).toHaveLength(2);
+    for (const name of ['Birch', 'Cedar', 'Dogwood']) {
+      expect(screen.queryByText(name, { exact: true })).not.toBeInTheDocument();
+    }
+    await fireEvent.input(screen.getByPlaceholderText('Search clusters, pools, FSID'), {
+      target: { value: 'Elm' },
+    });
+    expect(screen.getByRole('button', { name: 'Unknown, 1' })).toBeInTheDocument();
+    expect(screen.getByText('Elm', { exact: true })).toBeInTheDocument();
+    expect(screen.queryByText('Alder', { exact: true })).not.toBeInTheDocument();
   });
 
   it('updates the same open drawer when a recognized verdict arrives', () => {
@@ -143,6 +155,7 @@ describe('Ceph reported health', () => {
     expect(screen.getByRole('button', { name: 'Healthy, 1' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Warning, 1' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Critical, 1' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Unknown, 0' })).toBeInTheDocument();
 
     // Expand stale cluster drawer: header repeats Stale and Worth checking surfaces Readings error.
     await fireEvent.click(screen.getByRole('button', { name: 'Expand details for StaleEast' }));
