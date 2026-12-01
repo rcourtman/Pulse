@@ -342,52 +342,55 @@ func (m *Manager) GetRecentlyResolved() []models.ResolvedAlert {
 	}
 
 	m.resolvedMutex.RLock()
-	resolvedSnapshot := make([]ResolvedAlert, 0, len(m.recentlyResolved))
-	for _, alert := range m.recentlyResolved {
-		resolvedSnapshot = append(resolvedSnapshot, ResolvedAlert{
-			Alert:        cloneAlertForOutput(alert.Alert),
-			ResolvedTime: alert.ResolvedTime,
-		})
+	resolved := make([]models.ResolvedAlert, 0, len(m.recentlyResolved))
+	for _, entry := range m.recentlyResolved {
+		resolved = append(resolved, projectRecentlyResolvedAlert(entry))
 	}
 	m.resolvedMutex.RUnlock()
 
-	resolved := make([]models.ResolvedAlert, 0, len(resolvedSnapshot))
+	// Node names are owned by the primary manager lock. Take it only
+	// after releasing resolvedMutex; the rows already own their payloads.
 	m.mu.RLock()
 	defer m.mu.RUnlock()
-	for _, alert := range resolvedSnapshot {
-		// Keep the legacy identity projection on the already exported ID,
-		// but do not copy the private snapshot's metadata and evidence again
-		// while holding the primary manager lock.
-		exported := alert.Alert
-		normalizeOwnedAlertForOutput(exported)
-		nodeDisplayName := exported.NodeDisplayName
-		if current := m.resolveNodeDisplayName(exported.Instance, exported.Node); current != "" {
-			nodeDisplayName = current
+	for i := range resolved {
+		row := &resolved[i]
+		if current := m.resolveNodeDisplayName(row.Instance, row.Node); current != "" {
+			row.NodeDisplayName = current
 		}
-		resolved = append(resolved, models.ResolvedAlert{
-			Alert: models.Alert{
-				ID:              exported.ID,
-				Type:            exported.Type,
-				Level:           string(exported.Level),
-				ResourceID:      exported.ResourceID,
-				ResourceName:    exported.ResourceName,
-				Node:            exported.Node,
-				NodeDisplayName: nodeDisplayName,
-				Instance:        exported.Instance,
-				Message:         exported.Message,
-				Summary:         exported.Summary,
-				Value:           exported.Value,
-				Threshold:       exported.Threshold,
-				StartTime:       exported.StartTime,
-				Acknowledged:    exported.Acknowledged,
-				// exported is a deep clone, so the map is already private.
-				Metadata:   exported.Metadata,
-				Resolution: modelAlertResolution(exported.Resolution),
-			},
-			ResolvedTime: alert.ResolvedTime,
-		})
 	}
 	return resolved
+}
+
+// projectRecentlyResolvedAlert reads a stored entry under resolvedMutex.
+func projectRecentlyResolvedAlert(entry *ResolvedAlert) models.ResolvedAlert {
+	// Normalize only the local value. The identity normalizer reads metadata
+	// but writes scalar fields, and only the projected metadata needs a deep
+	// copy. The live alert's internal evidence and transitions are not returned.
+	exported := *entry.Alert
+	normalizeOwnedAlertForOutput(&exported)
+	// Keep the existing legacy resource backfill on the exported ID.
+	normalizeOwnedAlertForOutput(&exported)
+	return models.ResolvedAlert{
+		Alert: models.Alert{
+			ID:              exported.ID,
+			Type:            exported.Type,
+			Level:           string(exported.Level),
+			ResourceID:      exported.ResourceID,
+			ResourceName:    exported.ResourceName,
+			Node:            exported.Node,
+			NodeDisplayName: exported.NodeDisplayName,
+			Instance:        exported.Instance,
+			Message:         exported.Message,
+			Summary:         exported.Summary,
+			Value:           exported.Value,
+			Threshold:       exported.Threshold,
+			StartTime:       exported.StartTime,
+			Acknowledged:    exported.Acknowledged,
+			Metadata:        cloneMetadata(exported.Metadata),
+			Resolution:      modelAlertResolution(exported.Resolution),
+		},
+		ResolvedTime: entry.ResolvedTime,
+	}
 }
 
 // modelAlertResolution projects a non-recovery close into the state model, so
