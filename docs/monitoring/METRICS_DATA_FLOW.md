@@ -28,11 +28,8 @@ and [what retention keeps](../METRICS_HISTORY.md#retention-and-accessible-range)
   a newly changed node disk bar and an older stored disk point can both be
   correct for their own times.
 - **Several views stop together.** A visible line or a working Pulse Health
-  response cannot settle this. Compare the affected connection's
-  [recorded poll results](../api/SCHEDULER_HEALTH.md#compare-two-poll-snapshots)
-  across its normal interval. Check agent reports and alert evaluation
-  separately. A poll for one connection or a point for one resource does not
-  prove that the other paths advanced.
+  response cannot settle this. [Check what is still moving](#check-what-is-still-moving)
+  before treating a fresh reading as recovery.
 - **The header badge shows Updates stalled.** On standalone installs, the
   dashboard periodically checks `/api/health` while signed in and switches the
   header connection badge to amber **Updates stalled** (`Backend is reachable,
@@ -50,3 +47,30 @@ change polling or retention just to make the views agree. If you report a
 disagreement, keep the view, metric, range, last visible point time and any
 source or error label together. Use consistent private aliases and don't
 post raw API responses or network captures.
+
+## Check what is still moving
+
+Use the same observation window for the affected connections, agents and
+alerts. Give each path time for its normal poll or report interval. You do
+not need to restart Pulse, send test traffic or change an alert.
+
+1. **Platform polling:** Compare [recorded poll results](../api/SCHEDULER_HEALTH.md#compare-two-poll-snapshots)
+   for each affected connection. A newer success for Proxmox VE does not tell
+   you whether Proxmox Backup Server also completed a poll. Check for a new
+   partial error before treating all readings on a connection as fresh.
+2. **Agent collection:** Check the same machine or Docker host after any
+   initial burst of reports. **Last seen** can advance as Pulse works through
+   older readings. If you already scrape Pulse, [compare finished requests by route](PROMETHEUS_METRICS.md#check-whether-agent-requests-finished).
+   A finished registration check is not an agent report, and a successful
+   report request alone does not date the reading it carried.
+3. **Alert evaluation:** If a threshold alert is already open, [compare its
+   observation times](PROMETHEUS_METRICS.md#check-whether-an-open-threshold-alert-was-reevaluated).
+   An advancing time shows that rule was evaluated again, even if it did
+   not fire or clear. If there is no suitable alert, mark this check as
+   unknown rather than changing a threshold to create one.
+
+Record which of these advanced and which you could not check. Even if all
+three advanced, that is evidence for the connections, agents and rule you
+checked, not for every source or for notification delivery. If readings
+advance in Pulse but a chart does not, return to [the view that disagrees](#if-the-views-disagree)
+instead of treating the chart as proof that collection stopped again.
