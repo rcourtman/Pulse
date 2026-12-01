@@ -111,9 +111,9 @@ export const resolveMailGatewayQuarantineTotal = (resource: Resource): number | 
 };
 
 // Each mail gateway alert is about one number in the row, so that number
-// carries it: coloured, with the alert on hover and for screen readers. The
-// row keeps its single line (the shared platform-table rhythm), and an alert
-// with no column of its own (offline) rides on the status dot and drawer.
+// carries it: coloured, with the alert on hover and for screen readers.
+// Affected rows also name their state, including when no metric has a column
+// of its own (such as offline).
 export const mailGatewayAlertColumn = (type: string | undefined): MailGatewayAlertColumn | null => {
   const normalized = (type ?? '').toLowerCase();
   if (normalized === 'queue-deferred') return 'deferred';
@@ -410,7 +410,7 @@ export const ProxmoxMailGatewayTable: Component<{
                     const readingsStale = () => hasStaleMailGatewayReadings(instance);
                     // Offline and open alerts keep their severity, even while
                     // the mail readings are stale. The drawer repeats the dot.
-                    const indicator = (): StatusIndicator => {
+                    const indicator = createMemo((): StatusIndicator => {
                       const base = getSimpleStatusIndicator(instance.status);
                       if (base.variant === 'danger') return base;
                       const top = topAlert();
@@ -420,7 +420,7 @@ export const ProxmoxMailGatewayTable: Component<{
                           label: 'Needs attention',
                         };
                       return readingsStale() ? { variant: 'warning', label: STALE_READINGS } : base;
-                    };
+                    });
                     const degradation = () =>
                       topAlert() ? '' : describeMailGatewayDegradation(instance).join(' ');
                     // Same tint as the other platform tables, from the cached alerts.
@@ -463,6 +463,25 @@ export const ProxmoxMailGatewayTable: Component<{
                                 >
                                   {name()}
                                 </span>
+                                <Show
+                                  when={
+                                    indicator().variant !== 'success' &&
+                                    indicator().label !== STALE_READINGS
+                                  }
+                                >
+                                  <span
+                                    class="block break-words text-[11px] font-medium"
+                                    classList={{
+                                      'text-red-700 dark:text-red-300':
+                                        indicator().variant === 'danger',
+                                      'text-amber-700 dark:text-amber-300':
+                                        indicator().variant === 'warning',
+                                      'text-muted': indicator().variant === 'muted',
+                                    }}
+                                  >
+                                    {indicator().label}
+                                  </span>
+                                </Show>
                                 <Show when={readingsStale()}>
                                   <span class="block text-[11px] font-medium text-amber-700 dark:text-amber-300">
                                     {STALE_READINGS}

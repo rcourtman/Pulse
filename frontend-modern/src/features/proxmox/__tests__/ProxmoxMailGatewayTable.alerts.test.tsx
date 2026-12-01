@@ -88,14 +88,14 @@ describe('ProxmoxMailGatewayTable open alerts', () => {
       />
     ));
 
-    // A message-age alert is about the queue, so the Queue number carries it
-    // and the row stays single-line.
+    // The row names its state; the queue number still carries the specific alert.
     const queue = document.querySelector('[data-mail-gateway-alert-column="queue"]');
     expect(queue?.getAttribute('title')).toContain('queued for 41 minutes');
     expect(queue?.className).toContain('text-amber-700');
     expect(queue?.querySelector('.sr-only')?.textContent).toContain('Message Age:');
     expect(document.querySelectorAll('[data-mail-gateway-alert-column]')).toHaveLength(1);
     const nameCell = screen.getByText('mail-gateway-eu').closest('td');
+    expect(within(nameCell!).getByText('Needs attention')).toBeVisible();
     expect(nameCell?.querySelector('[data-mail-gateway-alert-summary]')).toHaveClass('sr-only');
     expect(nameCell).not.toHaveTextContent('Message Age');
 
@@ -349,8 +349,12 @@ describe('ProxmoxMailGatewayTable metrics reconciliation and degradation context
 
     const east = within(screen.getByRole('row', { name: /mail-east/ }));
     expect(east.getByText('Readings stale')).toBeVisible();
+    expect(east.getByText('Needs attention')).toBeVisible();
     expect(east.getAllByTitle('Deferred queue above critical')[0]).toHaveClass('bg-red-500');
     expect(east.getAllByTitle('Deferred queue above critical')[1]).toHaveTextContent('1');
+    const west = within(screen.getByRole('row', { name: /mail-west/ }));
+    expect(west.getByText('Offline')).toBeVisible();
+    expect(west.getByText('Readings stale')).toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: 'Offline, 1' }));
     expect(screen.queryByText('mail-east')).toBeNull();
     expect(screen.getByText('mail-west')).toBeVisible();
