@@ -185,6 +185,14 @@ or show whether a reading changed. Check **Last seen** and the readings for
 the same machine or Docker host in Pulse. If you also scrape the sending agent,
 [check the individual destination](#check-report-delivery-from-the-agent-side).
 
+Pulse can return HTTP 200 for an older or duplicate machine or Docker report
+without replacing newer readings. Receipt-time connection health can also
+refresh without a new sample. A rising 200 count and a live connection can
+therefore coexist with unchanged readings. For recovery, look for a newer
+observation of the same reading in the shared window, not necessarily a
+different value. If the view does not show when the reading was collected
+and no existing logs supply that time, leave fresh collection unknown.
+
 After an interruption, distinguish reports arriving from live collection
 catching up. **Last seen** can advance when Pulse applies a queued report
 collected before the connection recovered. Several successful requests close
