@@ -177,7 +177,7 @@ exit "$status"
 LOGGER = r'''#!/bin/sh
 set -eu
 # Keep every external sink invocation and exact argv, without starting Python
-# for each of the matrix's 528 installer lines. Counted NUL frames preserve
+# for each installer line. Counted NUL frames preserve
 # empty arguments, whitespace and newlines; no host journal is contacted.
 printf '%s\000' "$#" "$@" >> "$FIXTURE/logger-calls"
 [ "$#" -ge 5 ] || exit 97
@@ -729,10 +729,15 @@ child.wait()
                             time.sleep(0.01)
 
     def assert_real_logger_pipeline(self, state, failure_mode):
-        # Retain the complete >128 KiB stream, early/consecutive/final sink
-        # failures and unterminated last line. Each independent transaction is
-        # a discovered control, not twelve transactions sharing one deadline.
-        lines = ["opening"] + ["x" * 2048 for _ in range(64)] + ["final installer evidence"]
+        # Keep the >128 KiB drain and distinct line/order evidence, but don't
+        # make it depend on launching a logger for each of 64 small chunks
+        # within the fixture deadline. Two short lines exercise consecutive
+        # early failures; the last line is still unterminated on input.
+        lines = (
+            ["opening", "second line"]
+            + [f"chunk {index:02d} " + "x" * 8192 for index in range(16)]
+            + ["final installer evidence"]
+        )
         failures = {
             "success": {},
             "first_failure": {1: 73},
@@ -746,8 +751,12 @@ child.wait()
         self.assertTrue(r["installer_finished"])
         stopped_journal = failure_mode in ("timeout_failure", "kill_failure")
         self.assertEqual(r["collected"], 1 if stopped_journal else len(lines))
-        self.assertEqual(r["output"].count("[info] installer: "), len(lines))
-        self.assertTrue("installer: final installer evidence" in r["output"])
+        marker = " [info] installer: "
+        stdout_lines = [
+            line.split(marker, 1)[1] for line in r["output"].splitlines()
+            if marker in line
+        ]
+        self.assertEqual(stdout_lines, lines)
         installer_calls = [args for args in r["logger_calls"] if args[4].startswith("installer: ")]
         self.assertEqual([args[4] for args in installer_calls],
                          [f"installer: {line}" for line in (lines[:1] if stopped_journal else lines)])
