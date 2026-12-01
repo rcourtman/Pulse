@@ -5,6 +5,9 @@ import (
 	"reflect"
 	"testing"
 	"time"
+
+	"github.com/rcourtman/pulse-go-rewrite/internal/models"
+	"github.com/stretchr/testify/require"
 )
 
 func TestRecentlyResolvedProjectionOwnsNestedMetadata(t *testing.T) {
@@ -54,6 +57,51 @@ func TestRecentlyResolvedProjectionOwnsNestedMetadata(t *testing.T) {
 		stored.NodeDisplayName != "Old name" {
 		t.Fatalf("projected alert shared manager-owned state: %+v", second[0])
 	}
+}
+
+func TestRecentlyResolvedProjectionKeepsScopedNodeAndPublicFields(t *testing.T) {
+	at := time.Unix(1700000000, 0)
+	entry := func(resource, instance string) *ResolvedAlert {
+		return &ResolvedAlert{
+			ResolvedTime: at.Add(time.Minute),
+			Alert: &Alert{
+				ID: "legacy-key", CanonicalState: canonicalMetricStateID(resource, "cpu"),
+				CanonicalSpecID: canonicalMetricSpecID(resource, "cpu"), ResourceID: resource,
+				Type: "cpu", Level: AlertLevelCritical, ResourceName: "Worker",
+				Node: "shared", NodeDisplayName: "Stored display", Instance: instance,
+				Message: "CPU over threshold", Summary: "CPU high", Value: 97, Threshold: 90,
+				StartTime: at, Acknowledged: true, AckTime: &at, AckUser: "fixture",
+				MetricStatus: &models.MetricAlertStatus{ObservedAt: at},
+				Metadata:     map[string]any{"source": "fixture"},
+			},
+		}
+	}
+	east, west := entry("guest:east/101", "east"), entry("guest:west/101", "west")
+	m := &Manager{
+		recentlyResolved: map[string]*ResolvedAlert{"east": east, "west": west},
+		instanceNodeDisplayNames: map[string]string{
+			nodeDisplayNameCacheKey("east", "shared"): "East display",
+		},
+	}
+	got := m.GetRecentlyResolved()
+	want := func(resource, instance, display string) models.ResolvedAlert {
+		return models.ResolvedAlert{
+			Alert: models.Alert{
+				ID: canonicalMetricStateID(resource, "cpu"), ResourceID: resource,
+				Type: "cpu", Level: "critical", ResourceName: "Worker",
+				Node: "shared", NodeDisplayName: display, Instance: instance,
+				Message: "CPU over threshold", Summary: "CPU high", Value: 97, Threshold: 90,
+				StartTime: at, Acknowledged: true, Metadata: map[string]any{"source": "fixture"},
+			},
+			ResolvedTime: at.Add(time.Minute),
+		}
+	}
+	require.ElementsMatch(t, []models.ResolvedAlert{
+		want("guest:east/101", "east", "East display"),
+		want("guest:west/101", "west", "Stored display"),
+	}, got)
+	require.Equal(t, "legacy-key", east.Alert.ID)
+	require.Equal(t, "Stored display", east.Alert.NodeDisplayName)
 }
 
 func BenchmarkRecentlyResolvedProjection(b *testing.B) {
