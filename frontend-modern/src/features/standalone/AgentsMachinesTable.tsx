@@ -1565,6 +1565,12 @@ export const AgentsMachinesTable: Component<{
             />
           }
         >
+          <Show when={tableState.filtered().some((machine) => !isAgentlessMachine(machine))}>
+            <p class="text-xs text-muted">
+              For Pulse Agent machines, Last seen does not tell you when readings were collected.
+              After an outage, a recent time can reflect a queued report.
+            </p>
+          </Show>
           <PlatformTableShell
             title="Machines"
             tableClass="min-w-full table-fixed text-xs md:min-w-[840px]"
