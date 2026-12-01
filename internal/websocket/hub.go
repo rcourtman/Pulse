@@ -846,12 +846,8 @@ func (h *Hub) Run() {
 			}
 
 		case client := <-h.unregister:
-			h.mu.Lock()
-			if h.removeClientLocked(client) {
-				h.mu.Unlock()
+			if h.removeClient(client) {
 				log.Info().Str("client", client.id).Str("org_id", client.orgID).Msg("webSocket client disconnected")
-			} else {
-				h.mu.Unlock()
 			}
 
 		case message := <-h.broadcast:
@@ -1264,12 +1260,16 @@ func normalizeOrgID(orgID string) string {
 	return orgID
 }
 
-// removeClientLocked removes a client from every hub index and closes the send
-// channel once. h.mu must be held by the caller.
-func (h *Hub) removeClientLocked(client *Client) bool {
+// removeClient removes a client from every hub index and closes the send
+// channel once. Log the result after it returns so a slow sink cannot block
+// unrelated hub operations, including the monitoring cycle's client count.
+func (h *Hub) removeClient(client *Client) bool {
 	if client == nil {
 		return false
 	}
+
+	h.mu.Lock()
+	defer h.mu.Unlock()
 
 	removed := false
 	if _, ok := h.clients[client]; ok {
@@ -1318,12 +1318,8 @@ func (h *Hub) dispatchToClients(data []byte, dropLog string) {
 	h.mu.RUnlock()
 
 	for _, client := range clients {
-		if !client.safeSend(data) {
-			h.mu.Lock()
-			if h.removeClientLocked(client) {
-				log.Warn().Str("client", client.id).Msg(dropLog)
-			}
-			h.mu.Unlock()
+		if !client.safeSend(data) && h.removeClient(client) {
+			log.Warn().Str("client", client.id).Msg(dropLog)
 		}
 	}
 }
@@ -1440,11 +1436,9 @@ func (h *Hub) dispatchCurrentStateSnapshot(state interface{}, orgID string) {
 			}
 			continue
 		}
-		h.mu.Lock()
-		if h.removeClientLocked(client) {
+		if h.removeClient(client) {
 			log.Warn().Str("client", client.id).Str("org_id", client.orgID).Msg("Client send channel full, dropping state delta and closing connection")
 		}
-		h.mu.Unlock()
 	}
 }
 
@@ -1742,12 +1736,8 @@ func (h *Hub) dispatchToTenantClients(orgID string, data []byte, dropLog string)
 	h.mu.RUnlock()
 
 	for _, client := range clients {
-		if !client.safeSend(data) {
-			h.mu.Lock()
-			if h.removeClientLocked(client) {
-				log.Warn().Str("client", client.id).Str("org_id", client.orgID).Msg(dropLog)
-			}
-			h.mu.Unlock()
+		if !client.safeSend(data) && h.removeClient(client) {
+			log.Warn().Str("client", client.id).Str("org_id", client.orgID).Msg(dropLog)
 		}
 	}
 }
