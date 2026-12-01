@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "base_sha": "2fc03f6571d4aa47e21434f670fe07742aaabef8",
+  "verified_at": "2026-12-01T19:34:03Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/kubernetes/KubernetesPageSurface.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/kubernetes/KubernetesPageSurface.tsx": "ffee5697d317d94ae9d8fa98b3540a4a322613b65b138ca6a65c88b4906f1600"
+  },
+  "routes": ["/kubernetes/overview"],
+  "viewports": [
+    { "width": 1440, "height": 900, "theme": "light" },
+    { "width": 390, "height": 900, "theme": "dark" }
+  ],
+  "states": [
+    "Merged node with current agent source and explicitly stale Kubernetes source; critical pod incident retained",
+    "Pending Kubernetes source, not labelled stale; critical pod incident retained",
+    "Current Kubernetes source, no stale notice; critical pod incident retained"
+  ],
+  "interactions": [
+    "Select the cluster workload scope with Enter on desktop and a tap on mobile",
+    "Verify the selected state, retained incident, scoped resource request and page width in both arms"
+  ],
+  "browser": "Playwright 1.56.1 / Chromium 141.0.7390.37"
+}
