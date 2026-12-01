@@ -289,11 +289,19 @@ show that the same task was late in both snapshots, or identify a connection
 or cause. `null` means the capture did not include this measurement (for
 example, from an older Pulse build). Zero does not rule out a poll already
 taken by a worker or an unfinished poll planning pass blocked before tasks reach
-the queue. If you have Prometheus, check the separate
-[claimed-poll stages and poll planning age](../monitoring/PROMETHEUS_METRICS.md#-scheduler-health)
+the queue. If your build exposes the series and you already scrape Pulse,
+compare the [claimed-poll stages and poll planning age](../monitoring/PROMETHEUS_METRICS.md#-scheduler-health)
 (`pulse_scheduler_claimed_poll_overdue_seconds` and
-`pulse_scheduler_poll_planning_age_seconds`). A worker that releases its queue
-claim during panic recovery logging stays visible under `stage="running"` until
+`pulse_scheduler_poll_planning_age_seconds`) on successive scrapes.
+
+An empty queue does not rule out a cycle holding its slot after planning,
+either. If `pulse_scheduler_poll_post_plan_age_seconds` rises
+while `pulse_scheduler_poll_planning_age_seconds` stays at zero, check
+post-planning work rather than assuming roster reads are stuck. This is not
+part of the Scheduler Health JSON response, and a missing series is not zero.
+
+A worker that releases its queue claim during panic recovery logging stays
+visible under `stage="running"` until
 logging finishes. When a monitor is retired during poll planning, Pulse abandons
 the returned plan once cancellation is observed instead of queuing tasks or
 running post-plan statistics and alert reconciliation, while keeping any
