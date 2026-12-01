@@ -1,47 +1,75 @@
-# Median script smoke suite seconds from four complete PR Build and Test runs on
-# 27 November 2026: 46013235880, 46006017081, 46004837120 and 46002040651.
-# Each run observed all 174 suites. Unseen holdout 45997858617 did not feed
-# these estimates; its modeled 4-worker longest-first makespan balances at
-# 97.6s/96.4s (spread 1.2s, 194.0s combined vs 771.9s serial).
-# Hints schedule shards and longest-first launch priority; they never define
-# coverage. Suites below 5 seconds and unmeasured suites use the shorter-suite
-# mean. Refresh from complete shard logs when measured imbalance returns.
-DEFAULT_WEIGHT 0.917
-test-hot-dev-bg.sh 12.083
-test-npm-audit-retry.sh 10.781
-test_admin_docs.py 8.607
-test_agent_installer_credential_paths.py 7.731
-test_agent_load.py 38.317
-test_agent_log_docs.py 16.328
-test_agent_removal_systemd.py 7.691
-test_api_auth_docs.py 7.793
-test_api_failure_index.py 28.999
-test_authentication_diagnostic_docs.py 13.474
-test_auto_update_service_state.py 60.509
-test_auto_update_systemd.py 12.480
-test_backend_build_cache.py 16.270
-test_backend_make_test.py 24.323
-test_ci_browser_proof_only.py 9.696
-test_ci_docs_only.py 11.164
-test_ci_secret_scan.py 12.003
-test_dev_prepush_frontend.py 5.658
-test_docker_troubleshooting_docs.py 15.407
-test_go_package_slices.py 9.772
-test_icmp_privilege_docs.py 8.214
-test_memory_troubleshooting_docs.py 27.294
-test_npm_audit_retry.py 25.895
-test_performance_troubleshooting_docs.py 89.399
-test_playwright_acquisition.py 6.143
-test_public_docs_workflow.py 12.208
-test_release_backend_queue.py 15.924
-test_server_installer_stop.py 24.452
-test_server_service_deadlines.py 10.299
-test_server_service_discovery.py 17.518
-test_server_unit_publication.py 5.941
-test_server_update_containment_docs.py 6.577
-test_server_update_menu.py 8.053
-test_server_update_timer.py 20.636
-test_smoke_runner.py 11.147
-test_syft_download.py 18.009
-test_troubleshooting_logs.py 19.418
-test_vm_disk_diagnostics.py 21.196
+# Median script smoke suite seconds from three complete 4-worker sharded
+# Build and Test runs on 1 December 2026: 46635155884, 46684374939, 46688800940.
+# Each observed all 180 suites. Held-out main run 46700791664 models at
+# 117.53s/116.85s (previous hints: 124.38s/110.16s). This is a replay of
+# observed suite durations, not measured CI wall time under the new schedule.
+# Hints schedule shards and longest-first launch priority; discovery still
+# defines coverage. Suites below 2 seconds and unmeasured suites share the
+# shorter-suite mean. Refresh when complete receipts show imbalance again.
+DEFAULT_WEIGHT 0.469
+test-ci-benchmarks.sh 4.117
+test-hot-dev-bg.sh 14.845
+test-install-ps1-parser.sh 2.957
+test-npm-audit-retry.sh 11.417
+test-script-reference-integrity.sh 2.151
+test-toggle-mock.sh 2.663
+test_admin_docs.py 7.721
+test_agent_docs.py 3.028
+test_agent_installer_credential_paths.py 7.795
+test_agent_load.py 38.407
+test_agent_log_docs.py 16.350
+test_agent_removal_systemd.py 8.636
+test_api_auth_docs.py 7.117
+test_api_failure_index.py 30.379
+test_api_secret_body_docs.py 2.362
+test_authentication_diagnostic_docs.py 13.189
+test_auto_update_service_state.py 64.851
+test_auto_update_systemd.py 14.640
+test_backend_build_cache.py 34.825
+test_backend_make_test.py 33.495
+test_ci_browser_proof_only.py 11.477
+test_ci_comparison_checkout.py 6.885
+test_ci_docs_only.py 10.082
+test_ci_secret_scan.py 12.667
+test_ci_watch_reporting.py 3.674
+test_dev_prepush_frontend.py 5.772
+test_docker_troubleshooting_docs.py 15.565
+test_frontend_real_embed.py 4.661
+test_frontend_workflow_order.py 2.017
+test_go_mod_download.py 5.592
+test_go_package_shards.py 2.279
+test_go_package_slices.py 11.277
+test_go_test_compilation.py 6.917
+test_icmp_privilege_docs.py 8.223
+test_mcp_installer_publication.py 3.964
+test_memory_troubleshooting_docs.py 27.543
+test_msp_portal_readiness.py 2.731
+test_native_installer_contract_runner.py 7.004
+test_notification_runtime.py 3.603
+test_npm_audit_retry.py 30.379
+test_performance_troubleshooting_docs.py 92.917
+test_playwright_acquisition.py 6.193
+test_precommit_admission.py 2.645
+test_public_docs_workflow.py 21.280
+test_release_backend_queue.py 16.951
+test_release_continuity_collection.py 5.006
+test_release_lifecycle_rehearsal.py 4.353
+test_server_config_backups.py 4.495
+test_server_installer_stop.py 25.468
+test_server_installer_temporary_inputs.py 2.116
+test_server_release_selection.py 4.883
+test_server_removal_failures.py 3.874
+test_server_script_publication.py 5.741
+test_server_service_deadlines.py 10.330
+test_server_service_discovery.py 17.762
+test_server_unit_publication.py 6.388
+test_server_update_containment_docs.py 6.727
+test_server_update_menu.py 10.220
+test_server_update_repair.py 4.947
+test_server_update_timer.py 20.824
+test_signed_installer_docs.py 5.968
+test_smoke_runner.py 11.585
+test_syft_download.py 18.253
+test_telemetry_adoption_report.py 2.790
+test_troubleshooting_logs.py 19.921
+test_vm_disk_diagnostics.py 22.184
