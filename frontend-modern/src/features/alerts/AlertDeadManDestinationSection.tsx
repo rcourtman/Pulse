@@ -82,6 +82,10 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 const isTimestamp = (value: unknown): value is string =>
   typeof value === 'string' && Number.isFinite(Date.parse(value));
 
+// Match the watchdog's UTC timestamps regardless of the browser's time zone.
+const watchdogTimeUtc = (timestamp: string) =>
+  `${new Date(timestamp).toISOString().slice(0, 19).replace('T', ' ')} UTC`;
+
 const isCount = (value: unknown): value is number =>
   typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
 
@@ -345,9 +349,21 @@ export function AlertDeadManDestinationSection(props: AlertDeadManDestinationSec
                 <div class="font-medium text-muted">Last interruption</div>
                 <div class="mt-1 text-base-content">
                   <Show when={current().lastInterruption} fallback="None recorded">
-                    {(gap) =>
-                      `${Math.max(1, Math.round(gap().durationSeconds / 60))} min (${gap().cleanShutdown ? 'clean restart' : 'unexpected stop'})`
-                    }
+                    {(gap) => (
+                      <>
+                        <div>
+                          {Math.max(1, Math.round(gap().durationSeconds / 60))} min (
+                          {gap().cleanShutdown ? 'clean restart' : 'unexpected stop'})
+                        </div>
+                        <div class="mt-1.5 text-muted">
+                          {gap().cleanShutdown ? 'Stopped: ' : 'Last known progress: '}
+                          <time datetime={gap().from}>{watchdogTimeUtc(gap().from)}</time>
+                        </div>
+                        <div class="mt-1 text-muted">
+                          Restarted: <time datetime={gap().to}>{watchdogTimeUtc(gap().to)}</time>
+                        </div>
+                      </>
+                    )}
                   </Show>
                 </div>
               </div>

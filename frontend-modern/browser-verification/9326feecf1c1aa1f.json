@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "base_sha": "ce3996841491518962bae117df8117b6a500a7f0",
+  "verified_at": "2026-12-01T15:31:08Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/alerts/AlertDeadManDestinationSection.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/alerts/AlertDeadManDestinationSection.tsx": "c64d5b325a454622b963aea7ba7a7318092623461ef197f11f56ed2c5a873c3d"
+  },
+  "routes": [
+    "Alerts / Notifications / External watchdog: production section and AlertsAPI in an isolated preview; synthetic read-only GET responses"
+  ],
+  "viewports": [
+    {
+      "width": 1365,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Paired desktop light and narrow dark with a fixed clock and America/Los_Angeles browser timezone; inspected all twelve before/after captures.",
+    "Confirmed stall and HTTP 503: candidate adds the last known progress and restart datetimes across UTC midnight while preserving the interruption summary, status, failure evidence and actions.",
+    "Fresh HTTP 200 with a newer clean interruption: baseline retains old duration and stop type; candidate updates both and normalizes the offset timestamps to UTC. Healthy badge and live ages update on both sources."
+  ],
+  "interactions": [
+    "Playwright 1.56.1 / Chromium 141.0.7390.37: keyboard Enter on desktop and touch Refresh on narrow. Three GETs per case, no writes, real ping, page exception, or horizontal overflow."
+  ]
+}
