@@ -37,6 +37,63 @@ func deadLetterHealthRow(t *testing.T, health SchedulerHealthResponse, kind Inst
 	return InstanceHealth{}
 }
 
+// A healthy connection should be able to plan its successor alongside
+// another monitor reader, even when unrelated failures are parked.
+func TestPollSuccessorDoesNotTakeWriteLockWithoutRecovery(t *testing.T) {
+	for _, scenario := range []string{"healthy", "older-success"} {
+		t.Run(scenario, func(t *testing.T) {
+			now := time.Now()
+			task := ScheduledTask{InstanceType: InstanceTypePVE, InstanceName: "fixture", Interval: time.Minute}
+			key := schedulerKey(task.InstanceType, task.InstanceName)
+			peer := ScheduledTask{InstanceType: InstanceTypePVE, InstanceName: "peer", NextRun: now}
+			m := &Monitor{
+				lastOutcome:     map[string]taskOutcome{key: {success: true, recordedAt: now}},
+				deadLetterQueue: NewTaskQueue(),
+				dlqInsightMap:   map[string]*dlqInsight{schedulerKey(peer.InstanceType, peer.InstanceName): {LastAttempt: now}},
+			}
+			m.deadLetterQueue.Upsert(peer)
+			if scenario == "older-success" {
+				m.dlqInsightMap[key] = &dlqInsight{LastAttempt: now.Add(time.Second)}
+				m.deadLetterQueue.Upsert(task)
+			}
+			wantDeadLetters := m.deadLetterQueue.Size()
+
+			type result struct {
+				task ScheduledTask
+				mode pollReschedule
+			}
+			done := make(chan result, 1)
+			m.mu.RLock()
+			go func() {
+				next, mode := m.nextScheduledPoll(task)
+				done <- result{next, mode}
+			}()
+			timer := time.NewTimer(2 * time.Second)
+			defer timer.Stop()
+			var got result
+			blocked := false
+			select {
+			case got = <-done:
+			case <-timer.C:
+				blocked = true
+			}
+			m.mu.RUnlock()
+			if blocked {
+				<-done // Join the worker after releasing the reader.
+				t.Fatal("poll successor waited for an unrelated monitor reader")
+			}
+			if got.mode != pollOnCadence || got.task.Interval != task.Interval ||
+				got.task.InstanceName != task.InstanceName || !got.task.NextRun.After(now) {
+				t.Errorf("unexpected successor: %+v", got)
+			}
+			if got := m.deadLetterQueue.Size(); got != wantDeadLetters || len(m.dlqInsightMap) != wantDeadLetters {
+				t.Errorf("successor changed unrelated or newer dead letters: queue=%d insights=%d want=%d",
+					got, len(m.dlqInsightMap), wantDeadLetters)
+			}
+		})
+	}
+}
+
 func TestScheduledPollDeadLetterTracksLatestOutcome(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		ctx, cancel := context.WithTimeout(t.Context(), time.Hour)
