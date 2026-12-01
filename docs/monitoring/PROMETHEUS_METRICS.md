@@ -355,8 +355,19 @@ interval of that rule's polls or agent reports. Match the alert by both `id`
 and `startTime`, since another firing of the same rule can reuse the ID.
 
 Compare `metricStatus.observedAt` for that alert. If it moves forward during
-your observation window, Pulse evaluated that threshold again. The value does
-not have to change. For example, a temperature alert can stay open at 78 °C
+your observation window, Pulse evaluated that threshold again. Record when
+you receive each successful response in UTC. To count an evaluation in a
+shared recovery window, the later `observedAt` must also fall within that
+window and no later than the time you received the second response. Compare
+the times as instants, including their timezone offsets. If the clocks are
+not comparable, leave the timing unknown.
+
+For example, if you are checking 12:00–12:05 UTC and the later response
+shows an advance from 11:54 to 11:58 UTC, it shows a newer observation, not
+an evaluation in the recovery window. An advance from 11:54 to 12:03 UTC
+does show an evaluation in that window for the same firing.
+
+The value does not have to change. A temperature alert can stay open at 78 °C
 with an alert level of 80 °C and a clear level of 75 °C. `lastSeen` still dates
 the last breach, even when the live `observedAt` advances.
 
