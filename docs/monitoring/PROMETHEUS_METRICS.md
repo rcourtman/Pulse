@@ -122,8 +122,25 @@ backoff. Do not fill absent series with zero. For example, the
 When comparing runs before and after an update, check the same connections and
 nodes in both windows. A new poll timestamp does not prove every guest or
 backup datastore refreshed. [Check agent requests separately](#check-whether-agent-requests-finished).
-When measuring memory, treat a gap in collection or reporting as unverified
-work rather than a memory saving.
+
+### Check for a restart before interpreting recovery
+
+On Linux, graph these process metrics over the same window as the polls, using
+the same Pulse **server** scrape target. Do not mix in samples from the unified
+agent's metrics endpoint or from a load-balanced target that can change servers
+between scrapes.
+
+| Series | What to compare |
+| :--- | :--- |
+| `process_start_time_seconds` | The server process start time. If it changes, split the comparison at the change. Progress after a restart does not show that the original process recovered. |
+| `process_resident_memory_bytes` | Resident memory for the server process. This is not total container memory. Compare it under similar load and only when collection and reporting are keeping up. |
+| `process_open_fds` | All open file descriptors in the server process, not just sockets. A rise alongside stalled requests is a clue, not proof of a socket leak or its cause. |
+
+If the start-time series is missing, use an existing service or container
+start record to check for a restart. A scrape gap or a counter that did not
+visibly reset does not prove the same process kept running. Keep unknown
+periods separate. A drop in memory during a restart or a gap in collection
+is not evidence that Pulse now uses less memory for the same work.
 
 ### Check whether agent requests finished
 
