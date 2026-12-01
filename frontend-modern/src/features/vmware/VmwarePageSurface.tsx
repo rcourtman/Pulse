@@ -50,6 +50,7 @@ import {
 } from '@/components/Workloads/workloadMetricHistoryModel';
 import { usePersistentSignal } from '@/hooks/usePersistentSignal';
 import { STORAGE_KEYS } from '@/utils/localStorage';
+import { getResourceSourceStatus } from '@/utils/resourceSourceHealth';
 import type { Resource } from '@/types/resource';
 import { VsphereHostsTable } from './VsphereHostsTable';
 import {
@@ -272,6 +273,19 @@ export function VmwarePageSurface() {
   const overviewIncidents = createMemo(() =>
     activeTab() === 'overview' ? buildVmwareIncidentRows(healthResources.resources()) : [],
   );
+  // Use the same snapshot as the health signals, including datastores and
+  // networks that the overview's own inventory query does not read. A pending
+  // or unknown sighting is not evidence that a previous reading aged out.
+  const hasStaleHealthReadings = createMemo(
+    () =>
+      (activeTab() === 'overview' || activeTab() === 'health') &&
+      healthResources
+        .resources()
+        .some(
+          (resource) =>
+            getResourceSourceStatus(resource, VMWARE_PLATFORM_FILTER)?.status === 'stale',
+        ),
+  );
   const agentUpdateTargetVersion = createMemo(
     () => updateStore.versionInfo()?.agentUpdateTargetVersion,
   );
@@ -335,6 +349,21 @@ export function VmwarePageSurface() {
             onRetry={() => void inventorySources.refetch()}
             sources={inventorySources.value().sources ?? []}
           />
+          <Show when={hasStaleHealthReadings()}>
+            <div
+              role="status"
+              class="flex items-start gap-2 rounded-xs border border-amber-300 bg-amber-50/70 px-3 py-2.5 text-amber-950 dark:border-amber-900/70 dark:bg-amber-950/20 dark:text-amber-100"
+            >
+              <AlertTriangle class="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+              <div>
+                <p class="text-sm font-semibold">Some vSphere health readings are stale</p>
+                <p class="text-xs leading-5">
+                  New alarms may be missing, and older alarms may still be listed. Check collection
+                  status for your vCenter connections in Settings.
+                </p>
+              </div>
+            </div>
+          </Show>
           <Show
             when={model().resources.length > 0}
             fallback={

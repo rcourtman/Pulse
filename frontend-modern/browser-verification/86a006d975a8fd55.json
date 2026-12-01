@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "result": "passed",
+  "base_sha": "1efff497c5aad49a461e5030aef484078187e398",
+  "content_sha256": {
+    "frontend-modern/src/features/vmware/VmwarePageSurface.tsx": "ba2bff6e2db76508563d74db7ed09524b2ae14af7b971c71f185c57740802cb9"
+  },
+  "changed_paths": [
+    "frontend-modern/src/features/vmware/VmwarePageSurface.tsx"
+  ],
+  "routes": [
+    "/vmware/overview",
+    "/vmware/health"
+  ],
+  "states": [
+    "Pending datastore, quiet Overview",
+    "Explicitly stale datastore, quiet Overview",
+    "Explicitly stale datastore, expanded critical alarm on Health",
+    "Current datastore readings, expanded critical alarm still present on Health"
+  ],
+  "interactions": [
+    "Navigate to Health and expand the retained alarm with keyboard on desktop and tap on phone",
+    "Verify scoped health REST read, warning bounds and absence of horizontal overflow in both arms"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900,
+      "theme": "light"
+    },
+    {
+      "width": 390,
+      "height": 900,
+      "theme": "dark"
+    }
+  ],
+  "verified_at": "2026-12-01T18:46:33Z",
+  "browser": "Playwright 1.56.1 / Chromium 141.0.7390.37"
+}
