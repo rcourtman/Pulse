@@ -413,6 +413,28 @@ state do not change. `TestCanceledPollPlanSkipsRemainingCadenceReads` checks
 retirement during roster and per-instance cadence reads, with an active
 fixed-cadence plan as the control.
 
+### Prometheus exposes poll cycles still busy after planning
+
+`pulse_scheduler_poll_post_plan_age_seconds` reports the age of the oldest
+admitted cycle still collecting the WebSocket client count, updating poll
+statistics or synchronising alert state after its plan has returned. A blocked
+cycle here can still hold a slot even though planning age is zero and the
+reported poll-cycle count has advanced. This process-wide, unlabeled gauge
+reads only phase markers, not the queue, provider, state or alert locks. A
+cycle remains visible until it returns or unwinds, even after cancellation;
+skipped ticks do not contribute. Zero means no tracked post-plan work, not
+proof of healthy polling or alert delivery.
+
+Compare this gauge with planning age and queued/claimed work on successive
+scrapes. Growing post-plan age with no ongoing planning directs investigation
+to post-plan work, not the provider roster. It does not identify which
+operation is blocked or establish why.
+
+`TestSchedulerScrapeShowsHeldPostPlanWork` holds real alert-state sync in two
+cycle slots and scrapes through the Prometheus handler. Age grows with no
+unfinished planner, survives cancellation while the slots are still held and
+returns to zero when they unwind. An excess tick cannot consume a third slot.
+
 ### Notification delivery health does not hold the monitoring tick
 
 Periodic notification-health evaluation still starts from the poll tick and
