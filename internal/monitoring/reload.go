@@ -287,11 +287,14 @@ func (rm *ReloadableMonitor) GetMultiTenantMonitor() *MultiTenantMonitor {
 // It ensures the "default" tenant is initialized.
 func (rm *ReloadableMonitor) GetMonitor() *Monitor {
 	rm.mu.RLock()
-	defer rm.mu.RUnlock()
 	if rm.mtMonitor == nil {
+		rm.mu.RUnlock()
 		return nil
 	}
 	monitor, err := rm.mtMonitor.GetMonitor("default")
+	// Keep lookup serialized with runtime replacement, but don't make reload
+	// wait on the diagnostic sink after the lookup has finished.
+	rm.mu.RUnlock()
 	if err != nil {
 		log.Debug().Err(err).Msg("Default monitor unavailable")
 		return nil
