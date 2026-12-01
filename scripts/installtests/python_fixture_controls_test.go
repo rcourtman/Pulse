@@ -114,6 +114,12 @@ if __name__ == "__main__": unittest.main(verbosity=2)
 		{"serial helper preserves ordering", "", "2", "serial control execution", false, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			if tc.parallel == "1" || tc.serialHelper {
+				// The two serial witnesses each wait for a peer that must
+				// not start. Overlap those waits, not the controls within a
+				// witness. Each child binary has its own fixture directory.
+				t.Parallel()
+			}
 			root := t.TempDir()
 			if err := os.WriteFile(filepath.Join(root, "controls.py"), []byte(source), 0600); err != nil {
 				t.Fatal(err)
