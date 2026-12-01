@@ -169,7 +169,9 @@ body:
         <details>
         <summary>Dashboard stuck or readings stopped</summary>
 
-        Say whether you saw **Connecting to Pulse** or the dashboard opened but readings stopped changing. If known, give the last time you saw fresh readings and its time zone. Say whether one source or several stopped, whether any agent's **Last seen** time advanced, or whether new alerts appeared.
+        Say whether you saw **Connecting to Pulse** or the dashboard opened but readings stopped changing. If known, give the last time you saw fresh readings and its time zone. Say whether one source or several stopped.
+
+        If you already saw agent reports timing out, say so separately from whether the agent's **Last seen** or its readings changed in Pulse. If you already expected a particular alert during the gap, say what should have triggered it and whether it appeared in Pulse. No new alerts alone doesn't tell us whether alert checks stopped. Don't trigger a test alert for this report.
 
         If you already have a Pulse health check from the same time, give only its status. HTTP 200 means Pulse answered, not that it was collecting data. Use what you saw or write "unknown". Do not run Diagnostics, restart Pulse or take a process dump just to report it. Keep full responses, network exports and dumps private.
 

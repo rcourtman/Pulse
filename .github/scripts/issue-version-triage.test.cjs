@@ -82,7 +82,10 @@ for (const [name, summary, evidence] of [
     assert.ok(stall, "keep the stall guidance by the description, not in a new submitted field");
     assert.match(stall, /Connecting to Pulse.*dashboard opened but readings stopped changing/);
     assert.match(stall, /If known, give the last time you saw fresh readings.*time zone.*one source or several/);
-    assert.match(stall, /agent's \*\*Last seen\*\* time advanced.*new alerts appeared/);
+    assert.match(stall, /already saw agent reports timing out.*separately.*Last seen.*readings changed in Pulse/);
+    assert.match(stall, /already expected a particular alert.*what should have triggered it.*appeared in Pulse/);
+    assert.match(stall, /No new alerts alone doesn't tell us whether alert checks stopped/);
+    assert.match(stall, /Don't trigger a test alert for this report/);
     assert.match(stall, /already have a Pulse health check from the same time, give only its status/);
     assert.match(stall, /Pulse answered, not that it was collecting data/);
     assert.match(stall, /write "unknown"/);
