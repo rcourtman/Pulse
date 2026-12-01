@@ -55,6 +55,23 @@ func (r *Router) recordExternalAgentHistoryReadDay(req *http.Request, capability
 	if r == nil || req == nil || isFirstPartyBrowserRequest(req) || mock.IsMockEnabled() {
 		return
 	}
+	var (
+		checkConsent bool
+		consentGen   uint64
+	)
+	if r.config != nil {
+		if !r.isTopologyConsentFastPermitted() {
+			return
+		}
+		gen, enabled, indet, timedOut := sampleTopologyConsentDetailedBounded(
+			req.Context(), defaultTopologyConsentLookupTimeout, r.topologyConsentSnapshotDetailed, r.topologyConsentSnapshot,
+		)
+		if timedOut || indet || !enabled {
+			return
+		}
+		checkConsent = true
+		consentGen = gen
+	}
 	_, requiredScope, ok := externalAgentCapabilityActivity(capabilityName)
 	if !ok {
 		return
@@ -71,15 +88,28 @@ func (r *Router) recordExternalAgentHistoryReadDay(req *http.Request, capability
 	if last, seen := externalAgentHistoryReadDays.Load(persistence); seen && last == day {
 		return
 	}
-	if err := persistence.RecordExternalAgentActivity(config.ExternalAgentActivityRecord{
+	rec := config.ExternalAgentActivityRecord{
 		Timestamp: now,
 		Surface:   externalAgentActivitySurface(req),
 		Activity:  config.ExternalAgentActivityHistoryRead,
-	}); err != nil {
+	}
+	var (
+		recorded bool
+		err      error
+	)
+	if checkConsent {
+		recorded, err = persistence.RecordExternalAgentActivityWithRootConsent(r.persistence, rec, consentGen)
+	} else {
+		err = persistence.RecordExternalAgentActivity(rec)
+		recorded = err == nil
+	}
+	if err != nil {
 		log.Debug().Err(err).Msg("Failed to record external agent history read")
 		return
 	}
-	externalAgentHistoryReadDays.Store(persistence, day)
+	if recorded {
+		externalAgentHistoryReadDays.Store(persistence, day)
+	}
 }
 
 func (r *Router) recordExternalAgentCapabilityActivity(req *http.Request, capabilityName string) {
@@ -161,19 +191,54 @@ func (r *Router) recordExternalAgentActivity(req *http.Request, activity string,
 	if isFirstPartyBrowserRequest(req) {
 		return
 	}
+	var (
+		checkConsent bool
+		consentGen   uint64
+	)
+	if r.config != nil {
+		if !r.isTopologyConsentFastPermitted() {
+			return
+		}
+		gen, enabled, indet, timedOut := sampleTopologyConsentDetailedBounded(
+			req.Context(), defaultTopologyConsentLookupTimeout, r.topologyConsentSnapshotDetailed, r.topologyConsentSnapshot,
+		)
+		if timedOut || indet || !enabled {
+			return
+		}
+		checkConsent = true
+		consentGen = gen
+	}
 	token := getAPITokenRecordFromRequest(req)
 	if !apiTokenCoversExternalAgentSurface(token, time.Now().UTC(), requiredScopes...) {
 		return
 	}
-	persistence := r.persistenceForOrg(req.Context())
+	if hook := testHookBeforeAgentActivityPersistenceLookup; hook != nil {
+		hook()
+	}
+	persistence := r.persistenceForOrgReadOnly(req.Context())
 	if persistence == nil {
 		return
 	}
-	if err := persistence.RecordExternalAgentActivity(config.ExternalAgentActivityRecord{
-		Timestamp: time.Now().UTC(),
-		Surface:   externalAgentActivitySurface(req),
-		Activity:  activity,
-	}); err != nil {
+	// Do not write unencrypted telemetry history into an uninitialized tenant
+	// directory that has no encryption key yet.
+	if persistence.IsTenantScoped() && !persistence.HasCrypto() {
+		return
+	}
+	var err error
+	if checkConsent {
+		_, err = persistence.RecordExternalAgentActivityWithRootConsent(r.persistence, config.ExternalAgentActivityRecord{
+			Timestamp: time.Now().UTC(),
+			Surface:   externalAgentActivitySurface(req),
+			Activity:  activity,
+		}, consentGen)
+	} else {
+		err = persistence.RecordExternalAgentActivity(config.ExternalAgentActivityRecord{
+			Timestamp: time.Now().UTC(),
+			Surface:   externalAgentActivitySurface(req),
+			Activity:  activity,
+		})
+	}
+	if err != nil {
 		log.Debug().Err(err).Str("activity", activity).Msg("Failed to record external agent activity")
 	}
 }
@@ -225,23 +290,57 @@ func canonicalWorkflowPromptDeclared(promptName string) bool {
 	return false
 }
 
+var testHookBeforeAgentActivityPersistenceLookup func()
+
 func (r *Router) recordWorkflowPromptActivity(req *http.Request, surface, promptName string) {
 	if r == nil || req == nil || strings.TrimSpace(promptName) == "" {
 		return
+	}
+	var (
+		checkConsent bool
+		consentGen   uint64
+	)
+	if r.config != nil {
+		if !r.isTopologyConsentFastPermitted() {
+			return
+		}
+		gen, enabled, indet, timedOut := sampleTopologyConsentDetailedBounded(
+			req.Context(), defaultTopologyConsentLookupTimeout, r.topologyConsentSnapshotDetailed, r.topologyConsentSnapshot,
+		)
+		if timedOut || indet || !enabled {
+			return
+		}
+		checkConsent = true
+		consentGen = gen
 	}
 	token := getAPITokenRecordFromRequest(req)
 	if !apiTokenCoversExternalAgentSurface(token, time.Now().UTC(), config.ScopeMonitoringRead) {
 		return
 	}
-	persistence := r.persistenceForOrg(req.Context())
+	if hook := testHookBeforeAgentActivityPersistenceLookup; hook != nil {
+		hook()
+	}
+	persistence := r.persistenceForOrgReadOnly(req.Context())
 	if persistence == nil {
 		return
 	}
-	if err := persistence.RecordWorkflowPromptActivity(config.WorkflowPromptActivityRecord{
+	// Do not write unencrypted telemetry history into an uninitialized tenant
+	// directory that has no encryption key yet.
+	if persistence.IsTenantScoped() && !persistence.HasCrypto() {
+		return
+	}
+	rec := config.WorkflowPromptActivityRecord{
 		Timestamp:  time.Now().UTC(),
 		Surface:    surface,
 		PromptName: promptName,
-	}); err != nil {
+	}
+	var err error
+	if checkConsent {
+		_, err = persistence.RecordWorkflowPromptActivityWithRootConsent(r.persistence, rec, consentGen)
+	} else {
+		err = persistence.RecordWorkflowPromptActivity(rec)
+	}
+	if err != nil {
 		log.Debug().Err(err).Str("prompt_name", promptName).Msg("Failed to record workflow prompt activity")
 	}
 }

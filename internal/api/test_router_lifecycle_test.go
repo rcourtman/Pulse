@@ -25,7 +25,10 @@ import (
 func newTestRouter(t testing.TB, cfg *config.Config, monitor *monitoring.Monitor, mtMonitor *monitoring.MultiTenantMonitor, wsHub *websocket.Hub, reloadFunc func() error, serverVersion string) *Router {
 	t.Helper()
 	router := NewRouter(cfg, monitor, mtMonitor, wsHub, reloadFunc, serverVersion)
+	router.WaitTopologyInit()
 	t.Cleanup(func() {
+		router.WaitTopologyObservers()
+		router.WaitTopologyInit()
 		router.ShutdownBackgroundWorkers()
 		router.ShutdownResourceStores()
 		router.ShutdownRBAC()

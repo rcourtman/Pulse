@@ -152,6 +152,7 @@ func runTopology(cmd *cobra.Command, deps *TopologyDeps, opts topologyCommandOpt
 	}
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set(agentcapabilities.AgentSurfaceHeader, agentcapabilities.AgentSurfacePulseCLI)
 
 	var client HTTPDoer
 	if deps != nil {

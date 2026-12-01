@@ -58,6 +58,8 @@ func captureTenantInstanceSettings(cfg *config.Config) tenantInstanceSettings {
 	if cfg == nil {
 		return tenantInstanceSettings{}
 	}
+	config.Mu.RLock()
+	defer config.Mu.RUnlock()
 	return tenantInstanceSettings{
 		publicURL: cfg.PublicURL, backupEnabled: cfg.EnableBackupPolling,
 		backupInterval: cfg.BackupPollingInterval,
@@ -278,19 +280,72 @@ func (mtm *MultiTenantMonitor) GetMonitor(orgID string) (*Monitor, error) {
 	generation := mtm.propagationGeneration
 	mtm.mu.Unlock()
 
-	monitor, err := mtm.initializeTenantMonitor(orgID)
+	monitor, tenantPersistence, tokenImportGen, tokenDirRev, err := mtm.initializeTenantMonitor(orgID)
 	mtm.mu.Lock()
-	for err == nil {
-		if _, deleting = mtm.tenantDeleting[orgID]; mtm.stopped || deleting || generation == mtm.propagationGeneration {
+	// Unified convergence loop: keep rechecking BOTH instance settings
+	// (propagationGeneration) and tenant API token revision (tokenDirRev) in the
+	// same loop so dropping mtm.mu for either refresh can never publish a tenant
+	// with stale tokens or superseded webhook permissions.
+	published := false
+	for attempt := 0; attempt < 16 && err == nil; attempt++ {
+		if _, deleting = mtm.tenantDeleting[orgID]; mtm.stopped || deleting {
+			// A timed-out remover still owns this finished constructor. Do not
+			// expose or start it; publish ownership before signaling completion so
+			// the remover (or a later retry) can stop all of its writers safely.
+			mtm.monitors[orgID] = monitor
+			tenantCancel()
+			close(tenantDone)
+			mtm.mu.Unlock()
+			return nil, fmt.Errorf("organization %q initialization was cancelled", orgID)
+		}
+		if generation != mtm.propagationGeneration {
+			generation = mtm.propagationGeneration
+			instanceSettings := mtm.instanceSettings
+			mtm.mu.Unlock()
+			err = mtm.reconcileTenantInstanceSettings(monitor, instanceSettings)
+			mtm.mu.Lock()
+			continue
+		}
+		if orgID == "default" || tenantPersistence == nil {
+			mtm.monitors[orgID] = monitor
+			published = true
 			break
 		}
-		generation = mtm.propagationGeneration
-		instanceSettings := mtm.instanceSettings
+		revisionMatched := false
+		_ = tenantPersistence.WithAPITokenWriteLock(func() error {
+			if tenantPersistence.APITokensDirRevision() != tokenDirRev {
+				return nil
+			}
+			mtm.monitors[orgID] = monitor
+			if tokenImportGen != 0 {
+				tenantPersistence.ClearRootTokensImportPending(tokenImportGen)
+			}
+			revisionMatched = true
+			return nil
+		})
+		if revisionMatched {
+			published = true
+			break
+		}
 		mtm.mu.Unlock()
-		err = mtm.reconcileTenantInstanceSettings(monitor, instanceSettings)
+		refreshedTokens, refreshedImportGen, refreshedDirRev, refreshErr := tenantPersistence.LoadAPITokensForTenantReload()
+		if refreshErr != nil {
+			err = fmt.Errorf("refresh tenant API tokens before publication for org %s: %w", orgID, refreshErr)
+			mtm.mu.Lock()
+			break
+		}
+		if monCfg := monitor.GetConfig(); monCfg != nil {
+			config.Mu.Lock()
+			monCfg.APITokens = refreshedTokens
+			monCfg.SortAPITokens()
+			config.Mu.Unlock()
+		}
+		tokenImportGen = refreshedImportGen
+		tokenDirRev = refreshedDirRev
 		mtm.mu.Lock()
-		// A save can race this read too. Publication shares mu with the
-		// visitor: repeat until it cannot miss a completed settings update.
+	}
+	if err == nil && !published {
+		err = fmt.Errorf("tenant configuration changed concurrently during publication for org %s", orgID)
 	}
 	if err != nil {
 		tenantCancel()
@@ -304,7 +359,7 @@ func (mtm *MultiTenantMonitor) GetMonitor(orgID string) (*Monitor, error) {
 			delete(mtm.tenantCancel, orgID)
 			delete(mtm.tenantDone, orgID)
 		} else {
-			// Failed settings admission cannot lose an incompletely stopped
+			// Failed settings or token admission cannot lose an incompletely stopped
 			// constructor or expose it as a live runtime on the next lookup.
 			mtm.monitors[orgID] = monitor
 			if mtm.tenantDeleting == nil {
@@ -315,16 +370,6 @@ func (mtm *MultiTenantMonitor) GetMonitor(orgID string) (*Monitor, error) {
 		close(tenantDone)
 		mtm.mu.Unlock()
 		return nil, errors.Join(err, cleanupErr)
-	}
-	mtm.monitors[orgID] = monitor
-	if _, deleting = mtm.tenantDeleting[orgID]; mtm.stopped || deleting {
-		// A timed-out remover still owns this finished constructor. Do not
-		// expose or start it; publish ownership before signaling completion so
-		// the remover (or a later retry) can stop all of its writers safely.
-		tenantCancel()
-		close(tenantDone)
-		mtm.mu.Unlock()
-		return nil, fmt.Errorf("organization %q initialization was cancelled", orgID)
 	}
 	// The scheduler's dead letters are current only while this runtime owns
 	// polling. Cancellation fences the metric before shutdown waits for the
@@ -374,12 +419,12 @@ func (mtm *MultiTenantMonitor) reconcileTenantInstanceSettings(monitor *Monitor,
 
 // initializeTenantMonitor runs under initMu, never mu. Constructors remain
 // serialized, and dependency setters cannot miss an admitted initialization.
-func (mtm *MultiTenantMonitor) initializeTenantMonitor(orgID string) (*Monitor, error) {
+func (mtm *MultiTenantMonitor) initializeTenantMonitor(orgID string) (*Monitor, *config.ConfigPersistence, uint64, uint64, error) {
 	if mtm.persistence == nil {
-		return nil, fmt.Errorf("tenant persistence is not configured")
+		return nil, nil, 0, 0, fmt.Errorf("tenant persistence is not configured")
 	}
 	if orgID != "default" && !mtm.persistence.OrgExists(orgID) {
-		return nil, fmt.Errorf("organization %q is not provisioned", orgID)
+		return nil, nil, 0, 0, fmt.Errorf("organization %q is not provisioned", orgID)
 	}
 
 	// Initialize new monitor for this tenant
@@ -388,18 +433,18 @@ func (mtm *MultiTenantMonitor) initializeTenantMonitor(orgID string) (*Monitor, 
 	// Resolve persistence independently of the base-config lock.
 	tenantPersistence, err := mtm.persistence.GetPersistence(orgID)
 	if err != nil {
-		return nil, fmt.Errorf("failed to get persistence for org %s: %w", orgID, err)
+		return nil, nil, 0, 0, fmt.Errorf("failed to get persistence for org %s: %w", orgID, err)
 	}
 	var instancePersistence *config.ConfigPersistence
 	if orgID != "default" {
 		instancePersistence, err = mtm.persistence.GetPersistence("default")
 		if err != nil {
-			return nil, fmt.Errorf("failed to get instance persistence for org %s: %w", orgID, err)
+			return nil, nil, 0, 0, fmt.Errorf("failed to get instance persistence for org %s: %w", orgID, err)
 		}
 	}
-	monitor, err := mtm.newTenantMonitor(orgID, tenantPersistence)
+	monitor, tokenImportGen, tokenDirRev, err := mtm.newTenantMonitor(orgID, tenantPersistence)
 	if err != nil {
-		return nil, err
+		return nil, nil, 0, 0, err
 	}
 	tenantPersistence.SetMetadataStores(
 		monitor.GuestMetadataStore(),
@@ -435,13 +480,13 @@ func (mtm *MultiTenantMonitor) initializeTenantMonitor(orgID string) (*Monitor, 
 		mtm.initializer(monitor)
 	}
 
-	return monitor, nil
+	return monitor, tenantPersistence, tokenImportGen, tokenDirRev, nil
 }
 
 // newTenantMonitor protects the template copy (and default's canonical config)
 // against actual settings writes. It releases configMu before any initializer
 // or publication, so a held dependency callback cannot block a settings save.
-func (mtm *MultiTenantMonitor) newTenantMonitor(orgID string, tenantPersistence *config.ConfigPersistence) (*Monitor, error) {
+func (mtm *MultiTenantMonitor) newTenantMonitor(orgID string, tenantPersistence *config.ConfigPersistence) (*Monitor, uint64, uint64, error) {
 	mtm.configMu.Lock()
 	defer mtm.configMu.Unlock()
 	// 1. Load Tenant Config
@@ -452,29 +497,41 @@ func (mtm *MultiTenantMonitor) newTenantMonitor(orgID string, tenantPersistence 
 	// so their mutable state and credentials cannot alias the primary runtime.
 	tenantConfig := mtm.baseConfig
 
-	var err error
+	var (
+		tokenImportGen uint64
+		tokenDirRev    uint64
+		err            error
+	)
 	if orgID != "default" {
-		tenantConfig, err = loadTenantRuntimeConfig(mtm.baseConfig, tenantPersistence)
+		tenantConfig, tokenImportGen, tokenDirRev, err = loadTenantRuntimeConfigWithTokenMeta(mtm.baseConfig, tenantPersistence)
 		if err != nil {
-			return nil, fmt.Errorf("failed to load configuration for org %s: %w", orgID, err)
+			return nil, 0, 0, fmt.Errorf("failed to load configuration for org %s: %w", orgID, err)
 		}
 	} else {
-		tenantConfig.PVEInstances = nil
-		tenantConfig.PBSInstances = nil
-		tenantConfig.PMGInstances = nil
-		tenantConfig.DataPath = tenantPersistence.GetConfigDir()
+		var (
+			pveInstances []config.PVEInstance
+			pbsInstances []config.PBSInstance
+			pmgInstances []config.PMGInstance
+		)
 		if nodes, loadErr := tenantPersistence.LoadNodesConfig(); loadErr != nil {
 			log.Warn().Err(loadErr).Str("org_id", orgID).Msg("failed to load tenant nodes config, starting with empty config")
 		} else if nodes != nil {
-			tenantConfig.PVEInstances = nodes.PVEInstances
-			tenantConfig.PBSInstances = nodes.PBSInstances
-			tenantConfig.PMGInstances = nodes.PMGInstances
+			pveInstances = nodes.PVEInstances
+			pbsInstances = nodes.PBSInstances
+			pmgInstances = nodes.PMGInstances
 		}
+		dataPath := tenantPersistence.GetConfigDir()
+		config.Mu.Lock()
+		tenantConfig.DataPath = dataPath
+		tenantConfig.PVEInstances = pveInstances
+		tenantConfig.PBSInstances = pbsInstances
+		tenantConfig.PMGInstances = pmgInstances
+		config.Mu.Unlock()
 	}
 
 	monitor, err := New(tenantConfig)
 	if err != nil {
-		return nil, fmt.Errorf("failed to create monitor for org %s: %w", orgID, err)
+		return nil, 0, 0, fmt.Errorf("failed to create monitor for org %s: %w", orgID, err)
 	}
 	if orgID != "default" {
 		// New gives every monitor a collector for the instance's one sensors
@@ -486,7 +543,7 @@ func (mtm *MultiTenantMonitor) newTenantMonitor(orgID string, tenantPersistence 
 		// temperatures for every organization.
 		monitor.tempCollector = nil
 	}
-	return monitor, nil
+	return monitor, tokenImportGen, tokenDirRev, nil
 }
 
 // PeekMonitor returns the tenant monitor instance if it is already initialized.
@@ -504,6 +561,24 @@ func (mtm *MultiTenantMonitor) PeekMonitor(orgID string) (*Monitor, bool) {
 	}
 	monitor, exists := mtm.monitors[orgID]
 	return monitor, exists
+}
+
+// TryPeekMonitor returns the cached tenant monitor without blocking if a
+// concurrent reload or tenant transition holds mtm.mu.
+func (mtm *MultiTenantMonitor) TryPeekMonitor(orgID string) (*Monitor, bool, bool) {
+	orgID = strings.TrimSpace(orgID)
+	if orgID == "" {
+		return nil, false, false
+	}
+	if !mtm.mu.TryRLock() {
+		return nil, false, true
+	}
+	defer mtm.mu.RUnlock()
+	if _, deleting := mtm.tenantDeleting[orgID]; mtm.stopped || deleting {
+		return nil, false, false
+	}
+	monitor, exists := mtm.monitors[orgID]
+	return monitor, exists, false
 }
 
 // Stop permanently closes admission and stops all tenant monitors. A new
@@ -524,7 +599,10 @@ func (mtm *MultiTenantMonitor) stop() error {
 		mtm.globalCancel()
 	}
 	orgIDs := make([]string, 0, len(mtm.monitors)+len(mtm.tenantDone))
-	for orgID := range mtm.monitors {
+	for orgID, mon := range mtm.monitors {
+		if mon != nil {
+			mon.retired.Store(true)
+		}
 		orgIDs = append(orgIDs, orgID)
 	}
 	for orgID := range mtm.tenantDone {

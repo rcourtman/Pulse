@@ -2553,6 +2553,22 @@ milestone as a local daily count in its own tally file. It opens no storage,
 backup or recovery read or write path and changes no projection. The
 security-privacy contract owns the tally and the schema v24 fields.
 
+### Topology API, CLI and MCP read-day telemetry is adjacent metadata (30 November 2026)
+
+Server-recorded daily topology read markers in
+`internal/api/telemetry_infrastructure_map.go` and
+`internal/config/infrastructure_map_topology_tally.go` use dedicated root
+files (`infrastructure_map_topology_tally.json` and optional
+`infrastructure_map_topology_tally.degraded.json`), round `LastSaved` to the
+UTC day, validate the v1 structure and reject duplicate JSON keys at every
+depth without overwriting invalid files, read degradation and counts under
+one lock, distinguish runtime history loss (`history_lost_day` and
+`tally_missing`) from single missed writes across restarts on both write and
+snapshot paths, reconcile all outstanding in-window failed days on recovery,
+skip identical sidecar rewrites, and remove expired-only sidecars. They open
+no storage, backup, or recovery read or write path and change no projection.
+The security-privacy contract owns the tally and the schema v26 fields.
+
 ## Canonical Files
 
 1. `internal/recovery/index.go`

@@ -236,4 +236,31 @@ describe('SecurityStep', () => {
       'Your admin account was created, but usage statistics could not be turned off. You can turn them off in Settings → System → General.',
     );
   });
+
+  it('reports failure when the opt-out write fails and GET only reflects unlocked fail-closed suppression', async () => {
+    const onComplete = vi.fn();
+    apiFetchJSONMock
+      .mockResolvedValueOnce({ success: true })
+      .mockRejectedValueOnce(new Error('Failed to load existing settings'))
+      .mockResolvedValueOnce({ telemetryEnabled: false, envOverrides: {} });
+
+    render(() => (
+      <SecurityStep
+        state={baseState}
+        updateState={vi.fn()}
+        bootstrapToken="bootstrap-token"
+        onComplete={onComplete}
+        onBack={vi.fn()}
+      />
+    ));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Usage statistics' }));
+    fireEvent.click(screen.getByRole('button', { name: /Create Account & Continue/i }));
+
+    await waitFor(() => expect(onComplete).toHaveBeenCalledOnce());
+    expect(apiFetchJSONMock.mock.calls[2][0]).toBe('/api/system/settings');
+    expect(showErrorMock).toHaveBeenCalledWith(
+      'Your admin account was created, but usage statistics could not be turned off. You can turn them off in Settings → System → General.',
+    );
+  });
 });

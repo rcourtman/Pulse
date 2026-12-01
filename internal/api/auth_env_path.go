@@ -45,6 +45,48 @@ func writeAuthEnvFile(configPath string, dataPath string, content []byte) (strin
 	return "", lastErr
 }
 
+// updateAuthEnvFile reads, transforms, and atomically publishes the exact .env
+// path selected for writing while the caller holds config.LockAuthEnvFiles. Any
+// read error other than os.ErrNotExist aborts immediately so unrelated .env
+// settings are never replaced with an auth-only file after a transient failure.
+const maxAuthEnvFileSizeBytes int64 = 1 << 20
+
+func updateAuthEnvFile(configPath string, dataPath string, transform func(existing []byte, exists bool) ([]byte, error)) (string, error) {
+	paths := resolveAuthEnvWritePaths(configPath, dataPath)
+	var lastErr error
+	for _, envPath := range paths {
+		if err := os.MkdirAll(filepath.Dir(envPath), 0755); err != nil {
+			lastErr = err
+			continue
+		}
+		existing, readErr := config.ReadLimitedRegularFile(envPath, maxAuthEnvFileSizeBytes)
+		exists := true
+		if readErr != nil {
+			if !errors.Is(readErr, os.ErrNotExist) {
+				return "", fmt.Errorf("read auth environment file %s: %w", envPath, readErr)
+			}
+			exists = false
+			existing = nil
+		}
+		updated, err := transform(existing, exists)
+		if err != nil {
+			return "", err
+		}
+		if int64(len(updated)) > maxAuthEnvFileSizeBytes {
+			return "", fmt.Errorf("%w: updated auth environment file %s is %d bytes (limit %d)", config.ErrFileTooLarge, envPath, len(updated), maxAuthEnvFileSizeBytes)
+		}
+		if err := writePrivateAuthSnapshot(envPath, updated, nil); err != nil {
+			lastErr = err
+			continue
+		}
+		return envPath, nil
+	}
+	if lastErr == nil {
+		lastErr = fmt.Errorf("no auth env write path available")
+	}
+	return "", lastErr
+}
+
 func removeAuthEnvFiles(configPath string, dataPath string) error {
 	paths := resolveAuthEnvWritePaths(configPath, dataPath)
 	var lastErr error
@@ -66,7 +108,7 @@ func snapshotAuthEnvFiles(configPath string, dataPath string) ([]authEnvFileSnap
 	paths := resolveAuthEnvWritePaths(configPath, dataPath)
 	snapshots := make([]authEnvFileSnapshot, 0, len(paths))
 	for _, path := range paths {
-		data, err := os.ReadFile(path)
+		data, err := config.ReadLimitedRegularFile(path, maxAuthEnvFileSizeBytes)
 		if errors.Is(err, os.ErrNotExist) {
 			snapshots = append(snapshots, authEnvFileSnapshot{path: path})
 			continue

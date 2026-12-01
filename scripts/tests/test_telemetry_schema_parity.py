@@ -32,7 +32,7 @@ type Ping struct {
 }
 '''
         receiver = '''
-var ping struct {
+type telemetryPingBody struct {
     SchemaVersion int `json:"schema_version"`
     Active bool `json:"active"`
     LicenseTier string `json:"license_tier"`

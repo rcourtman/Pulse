@@ -124,6 +124,7 @@ type organizationContextKey struct{}
 type AgentAdmission struct {
 	OrganizationID    string
 	TokenID           string
+	TokenHash         string
 	AgentID           string
 	Hostname          string
 	RuntimeRole       string
@@ -272,6 +273,7 @@ func actionRunnerAdmissionTombstoneKey(admission AgentAdmission) string {
 	return strings.Join([]string{
 		normalizeOrganizationID(admission.OrganizationID),
 		strings.TrimSpace(admission.TokenID),
+		strings.TrimSpace(admission.TokenHash),
 		strings.TrimSpace(admission.AgentID),
 		unifiedresources.NormalizeFullHostname(admission.Hostname),
 		strings.TrimSpace(admission.RuntimeRole),
@@ -698,6 +700,7 @@ func (s *Server) InvalidateActionRunnerSession(admission AgentAdmission) bool {
 	expected := AgentAdmission{
 		OrganizationID:   normalizeOrganizationID(admission.OrganizationID),
 		TokenID:          strings.TrimSpace(admission.TokenID),
+		TokenHash:        strings.TrimSpace(admission.TokenHash),
 		AgentID:          strings.TrimSpace(admission.AgentID),
 		Hostname:         strings.TrimSpace(admission.Hostname),
 		RuntimeRole:      strings.TrimSpace(admission.RuntimeRole),
@@ -740,6 +743,7 @@ func (s *Server) InvalidateAgentSession(admission AgentAdmission) bool {
 	expected := AgentAdmission{
 		OrganizationID:   normalizeOrganizationID(admission.OrganizationID),
 		TokenID:          strings.TrimSpace(admission.TokenID),
+		TokenHash:        strings.TrimSpace(admission.TokenHash),
 		AgentID:          strings.TrimSpace(admission.AgentID),
 		Hostname:         strings.TrimSpace(admission.Hostname),
 		RuntimeRole:      strings.TrimSpace(admission.RuntimeRole),
@@ -754,6 +758,7 @@ func (s *Server) InvalidateAgentSession(admission AgentAdmission) bool {
 	if !ok || current == nil ||
 		normalizeOrganizationID(current.admission.OrganizationID) != expected.OrganizationID ||
 		strings.TrimSpace(current.admission.TokenID) != expected.TokenID ||
+		(expected.TokenHash != "" && strings.TrimSpace(current.admission.TokenHash) != expected.TokenHash) ||
 		strings.TrimSpace(current.admission.AgentID) != expected.AgentID ||
 		!unifiedresources.HostnamesEquivalent(current.admission.Hostname, expected.Hostname) ||
 		strings.TrimSpace(current.admission.RuntimeRole) != expected.RuntimeRole ||
@@ -773,9 +778,9 @@ func (s *Server) InvalidateAgentSession(admission AgentAdmission) bool {
 func sameActionRunnerAdmission(current, expected AgentAdmission) bool {
 	return normalizeOrganizationID(current.OrganizationID) == expected.OrganizationID &&
 		strings.TrimSpace(current.TokenID) == expected.TokenID &&
+		(expected.TokenHash == "" || strings.TrimSpace(current.TokenHash) == expected.TokenHash) &&
 		strings.TrimSpace(current.AgentID) == expected.AgentID &&
-		(strings.EqualFold(strings.TrimSpace(current.Hostname), expected.Hostname) ||
-			unifiedresources.HostnamesEquivalent(current.Hostname, expected.Hostname)) &&
+		unifiedresources.NormalizeFullHostname(current.Hostname) == unifiedresources.NormalizeFullHostname(expected.Hostname) &&
 		strings.TrimSpace(current.RuntimeRole) == RuntimeRoleActionRunner &&
 		strings.TrimSpace(current.ActionCapability) == ActionCapabilityTypedV1
 }
@@ -1398,7 +1403,7 @@ func (s *Server) HandleWebSocket(w http.ResponseWriter, r *http.Request) {
 		// bound to this agent) are both fixed by re-enrolling, while a token
 		// that exists but lacks the scope is named explicitly. Avoids the silent
 		// retry loop that previously gave operators nothing to act on.
-		rejectedMsg, err := NewMessage(MsgTypeRegistered, "", RegisteredPayload{Success: false, Message: "agent token not authorized for command execution — generate a fresh install command with commands enabled (Settings > Infrastructure > Add Pulse Agent) and re-run it on this host; the existing token cannot be upgraded in place"})
+		rejectedMsg, err := NewMessage(MsgTypeRegistered, "", RegisteredPayload{Success: false, Message: "agent token not authorized for command execution: generate a fresh install command with commands enabled (Settings > Infrastructure > Add Pulse Agent) and re-run it on this host. The existing token cannot be upgraded in place."})
 		if err != nil {
 			log.Warn().Err(err).Str("agent_id", reg.AgentID).Msg("Failed to encode rejection message")
 			conn.Close()

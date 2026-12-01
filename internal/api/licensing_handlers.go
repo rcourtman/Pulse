@@ -840,6 +840,22 @@ func (h *LicenseHandlers) Service(ctx context.Context) *licenseService {
 	return svc
 }
 
+// LoadedService returns the already-loaded license service for the request's
+// organization without touching disk persistence, key permissions, or
+// background refresh loops.
+func (h *LicenseHandlers) LoadedService(ctx context.Context) *licenseService {
+	if h == nil {
+		return nil
+	}
+	orgID := GetOrgID(ctx)
+	if v, ok := h.services.Load(orgID); ok {
+		if svc, ok := v.(*licenseService); ok {
+			return svc
+		}
+	}
+	return nil
+}
+
 // FeatureService resolves a request-scoped feature checker.
 // This satisfies pkg/licensing.FeatureServiceResolver for reusable middleware.
 func (h *LicenseHandlers) FeatureService(ctx context.Context) licenseFeatureChecker {

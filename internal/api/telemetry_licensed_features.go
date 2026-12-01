@@ -19,7 +19,11 @@ func (r *Router) ApplyLicensedFeatureTelemetrySnapshot(s *telemetry.Snapshot, no
 		return
 	}
 
-	for _, orgID := range r.pulseIntelligenceTelemetryOrgIDs() {
+	orgIDs, err := r.pulseIntelligenceTelemetryOrgIDs()
+	if err != nil {
+		return
+	}
+	for _, orgID := range orgIDs {
 		applyRBACAdoption(s, r, orgID)
 	}
 }

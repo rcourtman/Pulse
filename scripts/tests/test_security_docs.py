@@ -443,8 +443,8 @@ class SecurityDocsTest(unittest.TestCase):
             "func defaultVerifyAutoRegisterCredential(",
             "func refuseAgentAutoRegisterCredential(",
             "func (h *ConfigHandlers) agentAutoRegisterAuthorityStands(",
-            "config.ProxmoxFingerprintsConflict(instance.Fingerprint,",
-            "if !(agentAuth && !agentAuthority.installGrant) && !instance.VerifySSLExplicit && instance.VerifySSL && instance.Fingerprint == \"\"",
+            "config.ProxmoxFingerprintsConflict(inst.Fingerprint,",
+            "if !(agentAuth && !agentAuthority.installGrant) && !inst.VerifySSLExplicit && inst.VerifySSL && inst.Fingerprint == \"\"",
             "if req.EnableCommands && !apihttp.EnsureScope(w, r, config.ScopeAgentExec)",
         ):
             self.assertIn(marker, setup_go)

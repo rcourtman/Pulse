@@ -110,6 +110,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/rcourtman/pulse-go-rewrite/internal/config"
 	"github.com/rcourtman/pulse-go-rewrite/internal/mock"
 	"github.com/rcourtman/pulse-go-rewrite/internal/updates"
 	"github.com/rs/zerolog/log"
@@ -122,7 +123,10 @@ const productionPingEndpoint = "https://license.pulserelay.pro/v1/telemetry/ping
 // It is a var (not const) so that tests can redirect it to a local server.
 var pingEndpoint = productionPingEndpoint
 
-var errInstallIDUnavailable = errors.New("telemetry install id unavailable")
+var (
+	errInstallIDUnavailable      = errors.New("telemetry install id unavailable")
+	errSnapshotSuppressedForMock = errors.New("telemetry snapshot suppressed during mock mode or transition")
+)
 
 // errProductionEndpointUnderTest reports a ping suppressed because a test
 // binary tried to reach the live receiver.
@@ -145,7 +149,8 @@ const (
 	httpTimeout = 10 * time.Second
 
 	// installIDFile is the filename persisted in the data directory.
-	installIDFile = ".install_id"
+	installIDFile                   = ".install_id"
+	maxInstallIDFileSizeBytes int64 = 64 * 1024
 
 	// lifecycleStateFile stores only local milestone timestamps and the highest
 	// coarse activation stage observed. It contains no user or infrastructure
@@ -236,7 +241,16 @@ const (
 	// sessions that opened the map, sessions that saved an image, and sessions
 	// that saved one with names hidden. Nothing the map draws (names,
 	// addresses, networks) enters the tally or the payload.
-	TelemetrySchemaVersion = 24
+	// Schema v25 was allocated on unmerged feature branches and skipped on main so
+	// schema v26 unambiguously identifies topology read-day coverage.
+	// Schema v26 adds an availability flag and four content-free 30-day distinct
+	// UTC day counters (0 to 30) for external live GET /api/agent/topology reads
+	// whose complete 200 OK body was accepted by the server ResponseWriter while
+	// the request context remained active: total read days, caller-tagged
+	// pulse_cli days, caller-tagged pulse_mcp days, and anonymized read days.
+	// No topology nodes, edges, addresses, filters, or tokens enter the tally or
+	// ping.
+	TelemetrySchemaVersion = 26
 )
 
 type installIDRecord struct {
@@ -440,9 +454,14 @@ type Ping struct {
 	// Infrastructure map use over the install-ID rotation window. The browser
 	// reports each closed milestone at most once per session; no resource,
 	// name, address or network the map draws enters the tally or payload.
-	InfrastructureMapOpenSessions30d              int `json:"infrastructure_map_open_sessions_30d"`
-	InfrastructureMapExportSessions30d            int `json:"infrastructure_map_export_sessions_30d"`
-	InfrastructureMapExportNamesHiddenSessions30d int `json:"infrastructure_map_export_names_hidden_sessions_30d"`
+	InfrastructureMapOpenSessions30d              int  `json:"infrastructure_map_open_sessions_30d"`
+	InfrastructureMapExportSessions30d            int  `json:"infrastructure_map_export_sessions_30d"`
+	InfrastructureMapExportNamesHiddenSessions30d int  `json:"infrastructure_map_export_names_hidden_sessions_30d"`
+	InfrastructureMapTopologyTelemetryAvailable   bool `json:"infrastructure_map_topology_telemetry_available"`
+	InfrastructureMapTopologyReadDays30d          int  `json:"infrastructure_map_topology_read_days_30d"`
+	InfrastructureMapTopologyCLIDays30d           int  `json:"infrastructure_map_topology_cli_days_30d"`
+	InfrastructureMapTopologyMCPDays30d           int  `json:"infrastructure_map_topology_mcp_days_30d"`
+	InfrastructureMapTopologyAnonymizedDays30d    int  `json:"infrastructure_map_topology_anonymized_days_30d"`
 
 	// Core product outcomes. Alert history is retained locally for 30 days;
 	// notification delivery rows are locally retention-bounded to seven days.
@@ -634,6 +653,12 @@ type Ping struct {
 // The telemetry package calls a user-provided SnapshotFunc to populate this,
 // keeping the package decoupled from monitor/config internals.
 type Snapshot struct {
+	// SuppressForMockOrTransition is set by the server snapshot collector when
+	// any contributing monitor is in mock mode or mid-transition clearing
+	// fixture state. Never serialized into Ping; causes outbound dispatch to
+	// discard the ping without persisting lifecycle milestones.
+	SuppressForMockOrTransition bool
+
 	PulseIntelligencePatrolInvestigationTelemetryAvailable                bool
 	PulseIntelligencePatrolInvestigationObservationDays                   int
 	PulseIntelligencePatrolInvestigationRuns30d                           int
@@ -724,6 +749,11 @@ type Snapshot struct {
 	InfrastructureMapOpenSessions30d                                     int
 	InfrastructureMapExportSessions30d                                   int
 	InfrastructureMapExportNamesHiddenSessions30d                        int
+	InfrastructureMapTopologyTelemetryAvailable                          bool
+	InfrastructureMapTopologyReadDays30d                                 int
+	InfrastructureMapTopologyCLIDays30d                                  int
+	InfrastructureMapTopologyMCPDays30d                                  int
+	InfrastructureMapTopologyAnonymizedDays30d                           int
 	AuthConfigured                                                       bool
 	ConfiguredConnections                                                int
 	AlertsFired30d                                                       int
@@ -1239,22 +1269,48 @@ type Config struct {
 	// DeploymentMethod may be one of docker_compose, docker_run,
 	// container_other, systemd, binary_other, or other. Empty/invalid values
 	// fall back to container_other or binary_other without exporting raw input.
-	DeploymentMethod string
-	Enabled          bool // From cfg.TelemetryEnabled (system settings or env var)
-	GetSnapshot      SnapshotFunc
-	GetServiceHealth func() ServiceHealthObservation
+	DeploymentMethod          string
+	Enabled                   bool                           // From cfg.TelemetryEnabled (system settings or env var)
+	IsEnabled                 func() bool                    // Optional live consent resolver evaluated before sending
+	ExpectedConsentGeneration *uint64                        // Optional consent epoch pinned at snapshot capture time
+	GetSnapshot               SnapshotFunc                   // Legacy context-free snapshot collector
+	GetSnapshotContext        func(context.Context) Snapshot // Context-aware snapshot collector preferred when set
+	GetServiceHealth          func() ServiceHealthObservation
+}
+
+func (cfg Config) isEnabled() bool {
+	if cfg.IsEnabled != nil {
+		return cfg.IsEnabled()
+	}
+	return cfg.Enabled
 }
 
 // runner holds the state for the background heartbeat goroutine.
 type runner struct {
+	id     uint64
 	cancel context.CancelFunc
 	wg     sync.WaitGroup
 }
 
 var (
-	mu      sync.Mutex
-	current *runner
+	mu                      sync.Mutex
+	current                 *runner
+	runnerSeq               uint64
+	installIDMu             sync.Mutex
+	beforeHTTPDispatchFn    func()                   // optional test seam invoked immediately before http.DefaultClient.Do
+	beforeAdmittedHTTPDoFn  func()                   // optional test seam invoked inside telemetrySendMu right before http.DefaultClient.Do
+	beforeMilestoneCommitFn func()                   // optional test seam invoked before deferred milestone persistence
+	beforeInstallIDLockFn   func()                   // optional test seam invoked immediately before acquiring installIDMu
+	periodicCollectSlots    = make(chan struct{}, 2) // Bounds background collector goroutines across stop/start cycles
 )
+
+// IsRunning reports whether a periodic telemetry runner is currently active.
+func IsRunning() bool {
+	mu.Lock()
+	running := current != nil
+	mu.Unlock()
+	return running
+}
 
 // Start begins outbound usage telemetry if enabled.
 // It reads or creates a rotating install ID in dataDir, waits for the monitor
@@ -1263,37 +1319,69 @@ var (
 //
 // This is a no-op when outbound usage telemetry is disabled.
 func Start(ctx context.Context, cfg Config) {
-	startWithDelay(ctx, cfg, startupDelay)
+	_ = startWithDelay(ctx, cfg, startupDelay)
+}
+
+// StartWithToken begins outbound usage telemetry if enabled and returns a
+// non-zero runner token for generation-scoped StopRunner calls (0 if not started).
+func StartWithToken(ctx context.Context, cfg Config) uint64 {
+	return startWithDelay(ctx, cfg, startupDelay)
+}
+
+// StartWithDelayForTest starts the real periodic telemetry runner with a custom
+// startup delay for cross-package tests. It is a no-op outside go test.
+func StartWithDelayForTest(ctx context.Context, cfg Config, delay time.Duration) uint64 {
+	if !testing.Testing() {
+		return 0
+	}
+	return startWithDelay(ctx, cfg, delay)
 }
 
 // Keep the production settling delay constant while allowing deterministic
 // tests to exercise the same background runner without a two-minute sleep.
-func startWithDelay(ctx context.Context, cfg Config, initialDelay time.Duration) {
-	if !cfg.Enabled {
+func startWithDelay(ctx context.Context, cfg Config, initialDelay time.Duration) uint64 {
+	if ctx.Err() != nil {
+		return 0
+	}
+	consentGenBefore := config.TelemetryConsentGeneration()
+	if !cfg.isEnabled() {
 		log.Info().Msg("Outbound usage telemetry is disabled (enable via PULSE_TELEMETRY=true or Settings → System)")
-		return
+		return 0
 	}
 
-	if getOrCreateInstallID(cfg.DataDir) == "" {
-		log.Warn().Msg("Could not determine install ID; telemetry will not run")
-		return
+	if getOrCreateInstallIDWithConsent(ctx, cfg.DataDir, nil, true, consentGenBefore) == "" {
+		if ctx.Err() == nil && config.TelemetryConsentGeneration() == consentGenBefore && cfg.isEnabled() {
+			log.Warn().Msg("Could not determine install ID, telemetry will not run")
+		}
+		return 0
 	}
 
 	ctx, cancel := context.WithCancel(ctx)
 	r := &runner{cancel: cancel}
+	// Register the worker before publishing current so a concurrent Stop()
+	// cannot return before the goroutine has started and entered WaitGroup.
+	r.wg.Add(1)
 
 	mu.Lock()
+	if ctx.Err() != nil {
+		mu.Unlock()
+		cancel()
+		r.wg.Done()
+		return 0
+	}
+	runnerSeq++
+	r.id = runnerSeq
 	if current != nil {
 		current.cancel()
 	}
 	current = r
+	id := r.id
 	mu.Unlock()
 
 	log.Info().
 		Str("platform", platformName(cfg.IsDocker)).
 		Msg("Outbound usage telemetry enabled: sends a rotating pseudonymous install ID, version identity, coarse lifecycle and local service-health buckets, aggregate resource/outcome counts, feature flags, content-free Patrol, Assistant, capability-API, and session-deduplicated workload-history adoption counters")
 
-	r.wg.Add(1)
 	go func() {
 		defer r.wg.Done()
 
@@ -1308,6 +1396,9 @@ func startWithDelay(ctx context.Context, cfg Config, initialDelay time.Duration)
 
 		// Send startup ping with current snapshot.
 		sendEvent(ctx, cfg, "startup")
+		if ctx.Err() != nil {
+			return
+		}
 
 		// Daily heartbeat with jitter.
 		for {
@@ -1321,6 +1412,7 @@ func startWithDelay(ctx context.Context, cfg Config, initialDelay time.Duration)
 			}
 		}
 	}()
+	return id
 }
 
 // Stop shuts down the telemetry background goroutine.
@@ -1336,31 +1428,155 @@ func Stop() {
 	}
 }
 
-// BuildPreview returns the current heartbeat payload without sending it.
+// StopRunner stops only the runner identified by token (if still current) so a
+// delayed opt-out cannot cancel a newer replacement runner started after it.
+func StopRunner(token uint64) {
+	if token == 0 {
+		return
+	}
+	mu.Lock()
+	r := current
+	if r == nil || r.id != token {
+		mu.Unlock()
+		return
+	}
+	current = nil
+	mu.Unlock()
+
+	r.cancel()
+	r.wg.Wait()
+}
+
+type previewModeContextKey struct{}
+
+// WithPreviewMode marks ctx as a read-only telemetry preview build so snapshot
+// collectors skip creating or mutating local telemetry tally files.
+func WithPreviewMode(ctx context.Context) context.Context {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	return context.WithValue(ctx, previewModeContextKey{}, true)
+}
+
+// IsPreviewMode reports whether ctx belongs to a read-only telemetry preview.
+func IsPreviewMode(ctx context.Context) bool {
+	if ctx == nil {
+		return false
+	}
+	v, _ := ctx.Value(previewModeContextKey{}).(bool)
+	return v
+}
+
+// BuildPreview returns the current heartbeat payload without sending it or
+// persisting install ID, lifecycle, service-health, or tally state.
 func BuildPreview(cfg Config) (Ping, error) {
-	return buildPingAt(cfg, "heartbeat", time.Now().UTC())
+	ping, _, err := buildPingNowWithContext(WithPreviewMode(context.Background()), cfg, "heartbeat", false)
+	return ping, err
+}
+
+func resolveConsentWithContext(ctx context.Context, fn func() bool, fallback bool) (bool, error) {
+	if err := ctx.Err(); err != nil {
+		return false, err
+	}
+	if fn == nil {
+		return fallback, nil
+	}
+	ch := make(chan bool, 1)
+	go func() {
+		ch <- fn()
+	}()
+	select {
+	case <-ctx.Done():
+		return false, ctx.Err()
+	case enabled := <-ch:
+		return enabled, nil
+	}
+}
+
+type asyncPingBuildResult struct {
+	ping   Ping
+	commit func()
+	err    error
+}
+
+func buildPingWithContext(ctx context.Context, cfg Config, event string, deferPersist bool) (Ping, func(), error) {
+	if err := ctx.Err(); err != nil {
+		return Ping{}, nil, err
+	}
+	select {
+	case periodicCollectSlots <- struct{}{}:
+	case <-ctx.Done():
+		return Ping{}, nil, ctx.Err()
+	}
+	buildCh := make(chan asyncPingBuildResult, 1)
+	go func() {
+		defer func() { <-periodicCollectSlots }()
+		ping, commit, err := buildPingNowWithContext(ctx, cfg, event, deferPersist)
+		buildCh <- asyncPingBuildResult{ping: ping, commit: commit, err: err}
+	}()
+	select {
+	case <-ctx.Done():
+		return Ping{}, nil, ctx.Err()
+	case res := <-buildCh:
+		return res.ping, res.commit, res.err
+	}
 }
 
 // SendServiceHealthEvent sends one immediate bounded service-health ping. It
 // is used for listener/startup/runtime failures that would otherwise exit
 // before the normal delayed startup heartbeat. Disabled telemetry and mock
-// mode remain fully suppressed.
+// mode remain fully suppressed, and both consent checks and snapshot
+// collection respect ctx.Done().
 func SendServiceHealthEvent(ctx context.Context, cfg Config, event string, observation ServiceHealthObservation) error {
-	if !cfg.Enabled || mock.IsMockEnabled() {
-		return nil
+	mockGenBefore := mock.ModeGeneration()
+	consentGenBefore := config.TelemetryConsentGeneration()
+	if cfg.ExpectedConsentGeneration != nil {
+		if *cfg.ExpectedConsentGeneration != consentGenBefore {
+			return nil
+		}
+		consentGenBefore = *cfg.ExpectedConsentGeneration
 	}
-	cfg.GetServiceHealth = func() ServiceHealthObservation { return observation }
-	ping, err := buildPingAt(cfg, event, time.Now().UTC())
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	enabled, err := resolveConsentWithContext(ctx, cfg.IsEnabled, cfg.Enabled)
 	if err != nil {
 		return err
 	}
-	return send(ctx, ping)
+	if !enabled || config.TelemetryConsentGeneration() != consentGenBefore || mock.IsMockEnabled() || mockGenBefore&1 != 0 {
+		return nil
+	}
+	cfg.GetServiceHealth = func() ServiceHealthObservation { return observation }
+	cfg.ExpectedConsentGeneration = &consentGenBefore
+
+	ping, commit, err := buildPingWithContext(ctx, cfg, event, true)
+	if err != nil {
+		if errors.Is(err, errSnapshotSuppressedForMock) {
+			return nil
+		}
+		return err
+	}
+	mockGenAfter := mock.ModeGeneration()
+	consentGenAfter := config.TelemetryConsentGeneration()
+	if consentGenAfter != consentGenBefore || mock.IsMockEnabled() || mockGenAfter&1 != 0 || mockGenBefore != mockGenAfter {
+		return nil
+	}
+	enabledAfter, err := resolveConsentWithContext(ctx, cfg.IsEnabled, cfg.Enabled)
+	if err != nil {
+		return err
+	}
+	if !enabledAfter || config.TelemetryConsentGeneration() != consentGenBefore {
+		return nil
+	}
+	return sendGuardedWithDir(ctx, cfg.DataDir, ping, cfg.isEnabled, true, consentGenBefore, true, mockGenBefore, commit)
 }
 
 // ResetInstallID rotates the locally stored telemetry install ID immediately
 // and returns the new pseudonymous identifier.
 func ResetInstallID(dataDir string) (string, error) {
-	return resetInstallIDAt(dataDir, time.Now().UTC())
+	installIDMu.Lock()
+	defer installIDMu.Unlock()
+	return resetInstallIDLocked(dataDir, time.Now().UTC())
 }
 
 // IsEnabled reports whether telemetry is enabled.
@@ -1463,11 +1679,14 @@ func applyReportingActivitySnapshot(ping *Ping, snapshot *Snapshot) {
 }
 
 func applySnapshot(base Ping, fn SnapshotFunc) Ping {
-	ping := base
 	if fn == nil {
-		return ping
+		return base
 	}
-	s := fn()
+	return applySnapshotValue(base, fn())
+}
+
+func applySnapshotValue(base Ping, s Snapshot) Ping {
+	ping := base
 	ping.PVENodes = s.PVENodes
 	ping.PBSInstances = s.PBSInstances
 	ping.PMGInstances = s.PMGInstances
@@ -1534,6 +1753,19 @@ func applySnapshot(base Ping, fn SnapshotFunc) Ping {
 	ping.InfrastructureMapOpenSessions30d = s.InfrastructureMapOpenSessions30d
 	ping.InfrastructureMapExportSessions30d = s.InfrastructureMapExportSessions30d
 	ping.InfrastructureMapExportNamesHiddenSessions30d = s.InfrastructureMapExportNamesHiddenSessions30d
+	ping.InfrastructureMapTopologyTelemetryAvailable = s.InfrastructureMapTopologyTelemetryAvailable
+	if !s.InfrastructureMapTopologyTelemetryAvailable {
+		ping.InfrastructureMapTopologyReadDays30d = 0
+		ping.InfrastructureMapTopologyCLIDays30d = 0
+		ping.InfrastructureMapTopologyMCPDays30d = 0
+		ping.InfrastructureMapTopologyAnonymizedDays30d = 0
+	} else {
+		readDays := min(max(s.InfrastructureMapTopologyReadDays30d, 0), 30)
+		ping.InfrastructureMapTopologyReadDays30d = readDays
+		ping.InfrastructureMapTopologyCLIDays30d = min(max(s.InfrastructureMapTopologyCLIDays30d, 0), readDays)
+		ping.InfrastructureMapTopologyMCPDays30d = min(max(s.InfrastructureMapTopologyMCPDays30d, 0), readDays)
+		ping.InfrastructureMapTopologyAnonymizedDays30d = min(max(s.InfrastructureMapTopologyAnonymizedDays30d, 0), readDays)
+	}
 	ping.AuthConfigured = s.AuthConfigured
 	ping.ConfiguredConnections = s.ConfiguredConnections
 	ping.AlertsFired30d = s.AlertsFired30d
@@ -1678,15 +1910,81 @@ func applySnapshot(base Ping, fn SnapshotFunc) Ping {
 }
 
 // getOrCreateInstallID reads or generates a rotating install ID in dataDir.
+// The rotation clock is sampled inside installIDMu so a reader waiting behind
+// ResetInstallID never treats the freshly written IssuedAt as future-dated.
 func getOrCreateInstallID(dataDir string) string {
-	return getOrCreateInstallIDAt(dataDir, time.Now().UTC())
+	if beforeInstallIDLockFn != nil {
+		beforeInstallIDLockFn()
+	}
+	installIDMu.Lock()
+	defer installIDMu.Unlock()
+	return getOrCreateInstallIDLocked(dataDir, time.Now().UTC())
+}
+
+// getOrCreateInstallIDWithConsent acquires the shared per-directory telemetry
+// write barrier and installIDMu, re-confirming ctx, consent generation, and
+// live consent BEFORE creating or rotating .install_id on disk so opt-out
+// drains any in-flight writer and blocks post-opt-out disk writes.
+func getOrCreateInstallIDWithConsent(ctx context.Context, dataDir string, isEnabled func() bool, checkConsentGen bool, expectedConsentGen uint64) string {
+	if beforeInstallIDLockFn != nil {
+		beforeInstallIDLockFn()
+	}
+	if ctx != nil && ctx.Err() != nil {
+		return ""
+	}
+	if isEnabled != nil && !isEnabled() {
+		return ""
+	}
+	releaseBarrier := config.AcquireTelemetryDiskWriteBarrier(dataDir)
+	defer releaseBarrier()
+	if ctx != nil && ctx.Err() != nil {
+		return ""
+	}
+	if checkConsentGen && !config.ConfirmTelemetryDiskConsentAtGen(dataDir, expectedConsentGen) {
+		return ""
+	}
+	installIDMu.Lock()
+	defer installIDMu.Unlock()
+	if ctx != nil && ctx.Err() != nil {
+		return ""
+	}
+	if checkConsentGen && !config.ConfirmTelemetryDiskConsentAtGen(dataDir, expectedConsentGen) {
+		return ""
+	}
+	return getOrCreateInstallIDLocked(dataDir, time.Now().UTC())
+}
+
+// peekOrEphemeralInstallID reads a valid, non-expired install ID from dataDir
+// without ever creating or rotating .install_id on disk. Used by BuildPreview
+// so an opted-out Settings preview writes zero bytes even when .install_id is
+// missing or expired.
+func peekOrEphemeralInstallID(dataDir string) string {
+	if beforeInstallIDLockFn != nil {
+		beforeInstallIDLockFn()
+	}
+	installIDMu.Lock()
+	defer installIDMu.Unlock()
+	now := time.Now().UTC()
+	p := filepath.Join(dataDir, installIDFile)
+	if data, err := config.ReadLimitedRegularFile(p, maxInstallIDFileSizeBytes); err == nil {
+		if record, ok := parseInstallIDRecord(data); ok && shouldKeepInstallIDRecord(record, now) {
+			return record.InstallID
+		}
+	}
+	return uuid.New().String()
 }
 
 func getOrCreateInstallIDAt(dataDir string, now time.Time) string {
+	installIDMu.Lock()
+	defer installIDMu.Unlock()
+	return getOrCreateInstallIDLocked(dataDir, now.UTC())
+}
+
+func getOrCreateInstallIDLocked(dataDir string, now time.Time) string {
 	p := filepath.Join(dataDir, installIDFile)
 	now = now.UTC()
 
-	data, err := os.ReadFile(p)
+	data, err := config.ReadLimitedRegularFile(p, maxInstallIDFileSizeBytes)
 	if err == nil {
 		record, ok := parseInstallIDRecord(data)
 		if ok && shouldKeepInstallIDRecord(record, now) {
@@ -1706,6 +2004,12 @@ func getOrCreateInstallIDAt(dataDir string, now time.Time) string {
 }
 
 func resetInstallIDAt(dataDir string, now time.Time) (string, error) {
+	installIDMu.Lock()
+	defer installIDMu.Unlock()
+	return resetInstallIDLocked(dataDir, now.UTC())
+}
+
+func resetInstallIDLocked(dataDir string, now time.Time) (string, error) {
 	record := installIDRecord{
 		InstallID: uuid.New().String(),
 		IssuedAt:  now.UTC(),
@@ -1716,7 +2020,7 @@ func resetInstallIDAt(dataDir string, now time.Time) (string, error) {
 	return record.InstallID, nil
 }
 
-func writeInstallIDRecordAt(dataDir string, record installIDRecord) error {
+func writeInstallIDRecordAt(dataDir string, record installIDRecord) (retErr error) {
 	if err := os.MkdirAll(dataDir, 0700); err != nil {
 		return err
 	}
@@ -1724,7 +2028,36 @@ func writeInstallIDRecordAt(dataDir string, record installIDRecord) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(filepath.Join(dataDir, installIDFile), append(encoded, '\n'), 0600)
+	encoded = append(encoded, '\n')
+	tmp, err := os.CreateTemp(dataDir, "."+installIDFile+".*.tmp")
+	if err != nil {
+		return err
+	}
+	tmpPath := tmp.Name()
+	closed, published := false, false
+	defer func() {
+		if !closed {
+			_ = tmp.Close()
+		}
+		if !published {
+			_ = os.Remove(tmpPath)
+		}
+	}()
+	if err := tmp.Chmod(0600); err != nil {
+		return err
+	}
+	if _, err := tmp.Write(encoded); err != nil {
+		return err
+	}
+	closed = true
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	if err := os.Rename(tmpPath, filepath.Join(dataDir, installIDFile)); err != nil {
+		return err
+	}
+	published = true
+	return nil
 }
 
 func parseInstallIDRecord(data []byte) (installIDRecord, bool) {
@@ -1765,8 +2098,12 @@ func shouldKeepInstallIDRecord(record installIDRecord, now time.Time) bool {
 var lifecycleMu sync.Mutex
 
 func applyLifecycle(ping *Ping, dataDir string, now time.Time) {
+	_ = applyLifecycleWithPersist(ping, dataDir, now, true)
+}
+
+func applyLifecycleWithPersist(ping *Ping, dataDir string, now time.Time, persist bool) func() {
 	if ping == nil {
-		return
+		return nil
 	}
 	now = now.UTC()
 	lifecycleMu.Lock()
@@ -1826,8 +2163,37 @@ func applyLifecycle(ping *Ping, dataDir string, now time.Time) {
 		}
 	}
 
-	if err := writeLifecycleRecord(dataDir, record); err != nil {
-		log.Debug().Err(err).Msg("Could not persist coarse telemetry lifecycle milestones")
+	if persist {
+		if err := writeLifecycleRecord(dataDir, record); err != nil {
+			log.Debug().Err(err).Msg("Could not persist coarse telemetry lifecycle milestones")
+		}
+		return nil
+	}
+	observedAt := now
+	observedStage := currentStage
+	observedMonitoringActive := ping.MonitoringActive
+	return func() {
+		lifecycleMu.Lock()
+		defer lifecycleMu.Unlock()
+		current := readLifecycleRecord(dataDir)
+		if current.FirstObservedAt.IsZero() || observedAt.Before(current.FirstObservedAt) {
+			current.FirstObservedAt = observedAt
+		}
+		if activationStageRank(observedStage) > activationStageRank(current.HighestObservedActivation) {
+			current.HighestObservedActivation = observedStage
+		}
+		if current.HighestObservedActivation == "" {
+			current.HighestObservedActivation = "started"
+		}
+		if observedMonitoringActive {
+			if current.FirstMonitoredResourceAt == nil || observedAt.Before(*current.FirstMonitoredResourceAt) {
+				t := observedAt
+				current.FirstMonitoredResourceAt = &t
+			}
+		}
+		if err := writeLifecycleRecord(dataDir, current); err != nil {
+			log.Debug().Err(err).Msg("Could not persist coarse telemetry lifecycle milestones")
+		}
 	}
 }
 
@@ -1912,7 +2278,7 @@ func estateSizeBucket(resources int) string {
 }
 
 func readLifecycleRecord(dataDir string) lifecycleRecord {
-	data, err := os.ReadFile(filepath.Join(dataDir, lifecycleStateFile))
+	data, err := config.ReadLimitedRegularFile(filepath.Join(dataDir, lifecycleStateFile), maxInstallIDFileSizeBytes)
 	if err != nil {
 		return lifecycleRecord{}
 	}
@@ -1960,18 +2326,114 @@ func writeLifecycleRecord(dataDir string, record lifecycleRecord) error {
 // runs per event (not once at Start) because mock mode can be toggled at
 // runtime.
 func sendEvent(ctx context.Context, cfg Config, event string) {
-	if mock.IsMockEnabled() {
+	mockGenBefore := mock.ModeGeneration()
+	consentGenBefore := config.TelemetryConsentGeneration()
+	if cfg.IsEnabled != nil {
+		enabled, err := resolveConsentWithContext(ctx, cfg.IsEnabled, true)
+		if err != nil {
+			return
+		}
+		if !enabled || config.TelemetryConsentGeneration() != consentGenBefore {
+			log.Debug().Str("event", event).Msg("Suppressing outbound telemetry ping because telemetry is disabled")
+			return
+		}
+	}
+	if mock.IsMockEnabled() || mockGenBefore&1 != 0 {
 		log.Debug().Str("event", event).Msg("Suppressing outbound telemetry ping while mock mode is enabled")
 		return
 	}
-	ping, err := buildPingAt(cfg, event, time.Now().UTC())
+	cfg.ExpectedConsentGeneration = &consentGenBefore
+	ping, commit, err := buildPingWithContext(ctx, cfg, event, true)
 	if err != nil {
+		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+			return
+		}
+		if errors.Is(err, errSnapshotSuppressedForMock) {
+			log.Debug().Str("event", event).Msg("Suppressing outbound telemetry ping because a contributing monitor is in mock mode or transitioning")
+			return
+		}
 		log.Debug().Err(err).Str("event", event).Msg("Telemetry ping could not be built")
 		return
 	}
-	if err := send(ctx, ping); err != nil {
+	mockGenAfter := mock.ModeGeneration()
+	consentGenAfter := config.TelemetryConsentGeneration()
+	if consentGenAfter != consentGenBefore || mock.IsMockEnabled() || mockGenAfter&1 != 0 || mockGenBefore != mockGenAfter {
+		log.Debug().Str("event", event).Msg("Suppressing outbound telemetry ping after consent or mock-mode change during snapshot build")
+		return
+	}
+	if cfg.IsEnabled != nil {
+		enabled, err := resolveConsentWithContext(ctx, cfg.IsEnabled, true)
+		if err != nil {
+			return
+		}
+		if !enabled || config.TelemetryConsentGeneration() != consentGenBefore {
+			log.Debug().Str("event", event).Msg("Suppressing outbound telemetry ping after consent change during snapshot build")
+			return
+		}
+	}
+	if err := sendGuardedWithDir(ctx, cfg.DataDir, ping, cfg.IsEnabled, true, consentGenBefore, true, mockGenBefore, commit); err != nil {
 		log.Debug().Err(err).Msg("Telemetry ping failed (will retry at next heartbeat)")
 	}
+}
+
+func buildPingNow(cfg Config, event string, deferPersist bool) (Ping, func(), error) {
+	return buildPingNowWithContext(context.Background(), cfg, event, deferPersist)
+}
+
+func buildPingNowWithContext(ctx context.Context, cfg Config, event string, deferPersist bool) (Ping, func(), error) {
+	if err := ctx.Err(); err != nil {
+		return Ping{}, nil, err
+	}
+	var installID string
+	if deferPersist {
+		checkGen := cfg.ExpectedConsentGeneration != nil
+		var expectedGen uint64
+		if checkGen {
+			expectedGen = *cfg.ExpectedConsentGeneration
+		}
+		installID = getOrCreateInstallIDWithConsent(ctx, cfg.DataDir, nil, checkGen, expectedGen)
+	} else {
+		installID = peekOrEphemeralInstallID(cfg.DataDir)
+	}
+	if installID == "" {
+		return Ping{}, nil, errInstallIDUnavailable
+	}
+	now := time.Now().UTC()
+	base := basePing(cfg, installID)
+	var ping Ping
+	if cfg.GetSnapshotContext != nil || cfg.GetSnapshot != nil {
+		var snap Snapshot
+		if cfg.GetSnapshotContext != nil {
+			snap = cfg.GetSnapshotContext(ctx)
+		} else {
+			snap = cfg.GetSnapshot()
+		}
+		if err := ctx.Err(); err != nil {
+			return Ping{}, nil, err
+		}
+		if deferPersist && snap.SuppressForMockOrTransition {
+			return Ping{}, nil, errSnapshotSuppressedForMock
+		}
+		ping = applySnapshotValue(base, snap)
+	} else {
+		ping = base
+	}
+	ping.Event = event
+	ping.SentAt = now.Format(time.RFC3339)
+	commitLifecycle := applyLifecycleWithPersist(&ping, cfg.DataDir, now, false)
+	commitHealth := applyServiceHealthWithPersist(&ping, cfg.DataDir, cfg.GetServiceHealth, false)
+	if !deferPersist {
+		return ping, nil, nil
+	}
+	commit := func() {
+		if commitLifecycle != nil {
+			commitLifecycle()
+		}
+		if commitHealth != nil {
+			commitHealth()
+		}
+	}
+	return ping, commit, nil
 }
 
 func buildPingAt(cfg Config, event string, now time.Time) (Ping, error) {
@@ -1991,6 +2453,14 @@ func buildPingAt(cfg Config, event string, now time.Time) (Ping, error) {
 // send posts a ping to the telemetry endpoint. Errors are observable in debug
 // logs but never affect normal Pulse operation.
 func send(ctx context.Context, ping Ping) error {
+	return sendGuarded(ctx, ping, nil, false, 0, false, 0, nil)
+}
+
+func sendGuarded(ctx context.Context, ping Ping, consentCheck func() bool, checkConsentGen bool, expectedConsentGen uint64, checkMockGen bool, expectedMockGen uint64, commitState func()) error {
+	return sendGuardedWithDir(ctx, "", ping, consentCheck, checkConsentGen, expectedConsentGen, checkMockGen, expectedMockGen, commitState)
+}
+
+func sendGuardedWithDir(ctx context.Context, dataDir string, ping Ping, consentCheck func() bool, checkConsentGen bool, expectedConsentGen uint64, checkMockGen bool, expectedMockGen uint64, commitState func()) error {
 	// A test binary is not a real installation. Any test that boots the real
 	// server (pkg/server.Run and anything like it) runs against a throwaway
 	// data directory, so it mints a fresh install ID per run and would be
@@ -2014,14 +2484,105 @@ func send(ctx context.Context, ping Ping) error {
 	}
 	req.Header.Set("Content-Type", "application/json")
 
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
+	if beforeHTTPDispatchFn != nil {
+		beforeHTTPDispatchFn()
+	}
+	if err := reqCtx.Err(); err != nil {
 		return err
+	}
+	if consentCheck != nil {
+		enabled, err := resolveConsentWithContext(reqCtx, consentCheck, true)
+		if err != nil {
+			return err
+		}
+		if !enabled {
+			return nil
+		}
+	}
+	if checkConsentGen {
+		diskOK, err := resolveConsentWithContext(reqCtx, func() bool {
+			return config.ConfirmTelemetryDiskConsentAtGen(dataDir, expectedConsentGen)
+		}, true)
+		if err != nil {
+			return err
+		}
+		if !diskOK {
+			return nil
+		}
+	}
+
+	// Hold both the per-directory opt-out send barrier and the mock-mode dispatch
+	// guard across ONLY instant atomic generation checks and http.DefaultClient.Do
+	// (ZERO disk I/O inside the barriers, so stalled storage never blocks opt-out
+	// draining or the bounded failure-reporter deadline).
+	var (
+		resp     *http.Response
+		sendErr  error
+		admitted bool
+	)
+	func() {
+		releaseSendBarrier := config.AcquireTelemetrySendBarrier(dataDir)
+		defer releaseSendBarrier()
+		releaseMockGuard := mock.AcquireTelemetryDispatchGuard()
+		defer releaseMockGuard()
+
+		if err := reqCtx.Err(); err != nil {
+			sendErr = err
+			return
+		}
+		if checkConsentGen && (config.TelemetryConsentGeneration() != expectedConsentGen || config.IsRootImportInProgress() || config.IsDurableRootConsentImportFenceActive(dataDir) || config.IsTelemetryEnvForcedDisabled(dataDir)) {
+			return
+		}
+		if checkMockGen {
+			if curGen := mock.ModeGeneration(); mock.IsMockEnabled() || curGen&1 != 0 || curGen != expectedMockGen {
+				return
+			}
+		}
+		if beforeAdmittedHTTPDoFn != nil {
+			beforeAdmittedHTTPDoFn()
+		}
+		admitted = true
+		resp, sendErr = http.DefaultClient.Do(req)
+	}()
+	if sendErr != nil {
+		return sendErr
+	}
+	if !admitted || resp == nil {
+		return nil
 	}
 	defer resp.Body.Close()
 	_, _ = io.CopyN(io.Discard, resp.Body, 4096)
 	if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices {
 		return fmt.Errorf("telemetry endpoint returned HTTP %d", resp.StatusCode)
+	}
+	if commitState != nil {
+		commitHook := beforeMilestoneCommitFn
+		commitDone := make(chan struct{})
+		go func() {
+			defer close(commitDone)
+			if commitHook != nil {
+				commitHook()
+			}
+			if reqCtx.Err() != nil {
+				return
+			}
+			releaseBarrier := config.AcquireTelemetryDiskWriteBarrier(dataDir)
+			defer releaseBarrier()
+			if reqCtx.Err() != nil {
+				return
+			}
+			if checkConsentGen && !config.ConfirmTelemetryDiskConsentAtGen(dataDir, expectedConsentGen) {
+				return
+			}
+			if checkMockGen && (mock.IsMockEnabled() || mock.ModeGeneration() != expectedMockGen || expectedMockGen&1 != 0) {
+				return
+			}
+			commitState()
+		}()
+		select {
+		case <-reqCtx.Done():
+		case <-commitDone:
+		}
 	}
 	return nil
 }

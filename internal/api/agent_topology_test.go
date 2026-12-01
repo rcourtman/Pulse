@@ -2,16 +2,20 @@ package api
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/agentcapabilities"
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
+	"github.com/rcourtman/pulse-go-rewrite/internal/mock"
 	"github.com/rcourtman/pulse-go-rewrite/internal/models"
 	"github.com/rcourtman/pulse-go-rewrite/internal/monitoring"
+	"github.com/rcourtman/pulse-go-rewrite/internal/telemetry"
 	unified "github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
 )
 
@@ -26,6 +30,11 @@ func (p topologyTenantStateProvider) UnifiedReadStateForTenant(orgID string) uni
 
 func (p topologyTenantStateProvider) UnifiedResourceSnapshotForTenant(orgID string) ([]unified.Resource, time.Time) {
 	return p.byOrg[orgID], p.ts
+}
+
+func (p topologyTenantStateProvider) UnifiedResourceSnapshotWithStaleThresholdsAndProvenanceForTenant(orgID string) ([]unified.Resource, time.Time, map[unified.DataSource]time.Duration, bool, bool) {
+	res, ok := p.byOrg[orgID]
+	return res, p.ts, nil, mock.IsMockEnabled(), ok
 }
 
 func TestHandleAgentTopology_ReturnsGraphAndFilters(t *testing.T) {
@@ -204,6 +213,7 @@ func TestRouterTopologyAuthorizationAndOrgIsolation(t *testing.T) {
 		tokB.OrgIDs = []string{"org-b"}
 
 		cfg := newTestConfigWithTokens(t, tokA, tokB)
+		cfg.TelemetryEnabled = true
 		mtp := config.NewMultiTenantPersistence(cfg.DataPath)
 		if err := mtp.SaveOrganization(&models.Organization{ID: "org-a", DisplayName: "ORG-A"}); err != nil {
 			t.Fatalf("save org-a: %v", err)
@@ -235,6 +245,11 @@ func TestRouterTopologyAuthorizationAndOrgIsolation(t *testing.T) {
 			return rec
 		}
 
+		prevMock := mock.IsMockEnabled()
+		setMockEnabledForTest(t, false)
+		t.Cleanup(func() { setMockEnabledForTest(t, prevMock) })
+		day1 := time.Date(2026, 11, 30, 12, 0, 0, 0, time.UTC)
+		router.topologyNow = func() time.Time { return day1 }
 		recA := call("org-a", "orga-topo-token.12345678", "?resourceId=org-a:vm:1")
 		if recA.Code != http.StatusOK {
 			t.Fatalf("org-a own resource status = %d, want 200; body=%s", recA.Code, recA.Body.String())
@@ -250,6 +265,37 @@ func TestRouterTopologyAuthorizationAndOrgIsolation(t *testing.T) {
 		}
 		if crossRec.Body.String() != unknownRec.Body.String() {
 			t.Fatalf("cross-org 404 body %q differs from unknown 404 body %q", crossRec.Body.String(), unknownRec.Body.String())
+		}
+
+		// Wait for day 1's async post-write observer before advancing the test clock.
+		router.WaitTopologyObservers()
+		// Advance the injected clock to a new UTC day and repeat both 404s so
+		// same-day deduplication cannot mask a rejected request recording a day.
+		day2 := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
+		router.topologyNow = func() time.Time { return day2 }
+		if rec := call("org-a", "orga-topo-token.12345678", "?resourceId=org-b:vm:2"); rec.Code != http.StatusNotFound {
+			t.Fatalf("day2 cross-org status = %d, want 404", rec.Code)
+		}
+		if rec := call("org-a", "orga-topo-token.12345678", "?resourceId=nonexistent:vm:999"); rec.Code != http.StatusNotFound {
+			t.Fatalf("day2 unknown status = %d, want 404", rec.Code)
+		}
+
+		// Only the earlier 200 OK org-a read should have recorded one root day,
+		// and no topology tally file should exist inside org-a's tenant dir.
+		var rootSnap telemetry.Snapshot
+		router.ApplyInfrastructureMapTelemetrySnapshot(&rootSnap, day2)
+		if !rootSnap.InfrastructureMapTopologyTelemetryAvailable || rootSnap.InfrastructureMapTopologyReadDays30d != 1 {
+			t.Fatalf("cross-org read root topology snapshot = %+v, want avail=true read=1", rootSnap)
+		}
+		if router.multiTenant == nil {
+			t.Fatalf("expected multiTenant persistence on cross-org router")
+		}
+		orgAP, err := router.multiTenant.GetPersistence("org-a")
+		if err != nil || orgAP == nil {
+			t.Fatalf("GetPersistence(org-a) = %v, %v", orgAP, err)
+		}
+		if _, err := orgAP.LoadInfrastructureMapTopologyTally(); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("expected no topology tally file in org-a dir, got err = %v", err)
 		}
 	})
 }

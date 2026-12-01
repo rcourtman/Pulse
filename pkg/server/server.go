@@ -205,12 +205,14 @@ func Run(ctx context.Context, version string) (runErr error) {
 	mtPersistence := config.NewMultiTenantPersistence(cfg.DataPath)
 	baseDataDir := mtPersistence.BaseDataDir()
 	isDocker := os.Getenv("PULSE_DOCKER") == "true"
-	failureTelemetryCfg := telemetry.Config{
+	telemetryRuntime := newTelemetryRuntimeController(telemetry.Config{
 		Version:  version,
 		DataDir:  baseDataDir,
 		IsDocker: isDocker,
 		Enabled:  cfg.TelemetryEnabled,
-	}
+	}, func() bool {
+		return api.ResolveEffectiveTelemetryEnabledFromDir(cfg, baseDataDir)
+	})
 	failureCategory := telemetry.ServiceHealthFailureStartup
 	defer func() {
 		if runErr == nil {
@@ -222,7 +224,7 @@ func Run(ctx context.Context, version string) (runErr error) {
 			Observed:        true,
 			FailureCategory: failureCategory,
 		}
-		if err := telemetry.SendServiceHealthEvent(reportCtx, failureTelemetryCfg, "startup", observation); err != nil {
+		if err := telemetryRuntime.SendFailureEvent(reportCtx, "startup", observation); err != nil {
 			log.Debug().Err(err).Str("category", failureCategory).Msg("Could not send bounded service-health failure telemetry")
 		}
 	}()
@@ -472,6 +474,7 @@ func Run(ctx context.Context, version string) (runErr error) {
 			// instance-wide settings stored inside the notification manager
 			// are lost on every monitor reload triggered by auto-registration.
 			router.ReloadSystemSettings()
+			telemetryRuntime.Reconcile(ctx)
 		}
 	}
 	reloadFunc := func() error {
@@ -529,208 +532,49 @@ func Run(ctx context.Context, version string) (runErr error) {
 	startup.mark("relay and alert AI wired")
 
 	// Start pseudonymous telemetry (enabled by default; opt out via PULSE_TELEMETRY=false or Settings toggle).
-	// Persistence is created once here (outside the closure) to avoid NewConfigPersistence's
-	// fatal-on-error path running inside the telemetry goroutine.
-	telemetryPersistence := config.NewConfigPersistence(baseDataDir)
+	// Resolve root persistence lazily on collection via mtPersistence so normal
+	// server startup performs zero extra encryption-key I/O when telemetry is off.
+	collectTelemetrySnapshot := buildServerTelemetrySnapshotCollector(cfg, baseDataDir, mtPersistence, reloadableMonitor, router)
 	telemetryCfg := telemetry.Config{
-		Version:          version,
-		DataDir:          baseDataDir,
-		IsDocker:         isDocker,
-		Enabled:          cfg.TelemetryEnabled,
-		GetServiceHealth: newServiceHealthProbe(mainListener, cfg.HTTPSEnabled && cfg.TLSCertFile != "" && cfg.TLSKeyFile != ""),
-		GetSnapshot: func() telemetry.Snapshot {
-			// Use the latest config (may have been swapped by a reload).
-			currentCfg := cfg
-			if reloaded := reloadableMonitor.GetConfig(); reloaded != nil {
-				currentCfg = reloaded
-			}
-
-			snap := telemetry.Snapshot{
-				MultiTenant:           currentCfg.MultiTenantEnabled,
-				HasAPITokens:          currentCfg.HasAPITokens(),
-				AuthConfigured:        currentCfg.AuthUser != "" || currentCfg.AuthPass != "" || currentCfg.HasAPITokens() || currentCfg.ProxyAuthSecret != "",
-				ConfiguredConnections: len(currentCfg.PVEInstances) + len(currentCfg.PBSInstances) + len(currentCfg.PMGInstances),
-			}
-			if truenas, err := telemetryPersistence.LoadTrueNASConfig(); err == nil {
-				snap.ConfiguredConnections += len(truenas)
-			}
-			if vmware, err := telemetryPersistence.LoadVMwareConfig(); err == nil {
-				snap.ConfiguredConnections += len(vmware)
-			}
-			if targets, err := telemetryPersistence.LoadAvailabilityTargets(); err == nil {
-				snap.ConfiguredConnections += len(targets)
-				probeAgents := make(map[string]struct{})
-				for _, target := range targets {
-					if agentID := strings.TrimSpace(target.ProbeAgentID); agentID != "" {
-						snap.AvailabilityProbeTargets++
-						probeAgents[agentID] = struct{}{}
-					}
-				}
-				snap.AvailabilityProbeAgents = len(probeAgents)
-			}
-
-			// Resource counts come from the tenant-aware monitor aggregate, not the
-			// default-org compatibility shim.
-			counts := reloadableMonitor.AggregateInstallSnapshotCounts()
-			snap.PVENodes = counts.PVENodes
-			snap.PBSInstances = counts.PBSInstances
-			snap.PMGInstances = counts.PMGInstances
-			snap.VMs = counts.VMs
-			snap.Containers = counts.Containers
-			snap.AgentHosts = counts.AgentHosts
-			snap.AgentHostsCommandsEnabled = counts.AgentHostsCommandsEnabled
-			snap.DockerHostsFailureLogsEnabled = counts.DockerHostsFailureLogsEnabled
-			snap.DockerHosts = counts.DockerHosts
-			snap.DockerContainers = counts.DockerContainers
-			snap.KubernetesClusters = counts.KubernetesClusters
-			snap.KubernetesNodes = counts.KubernetesNodes
-			snap.KubernetesPods = counts.KubernetesPods
-			snap.KubernetesDeployments = counts.KubernetesDeployments
-			snap.StoragePools = counts.StoragePools
-			snap.PhysicalDisks = counts.PhysicalDisks
-			snap.CephClusters = counts.CephClusters
-			snap.NetworkShares = counts.NetworkShares
-			snap.TrueNASSystems = counts.TrueNASSystems
-			snap.TrueNASVMs = counts.TrueNASVMs
-			snap.TrueNASApps = counts.TrueNASApps
-			snap.VMwareHosts = counts.VMwareHosts
-			snap.VMwareVMs = counts.VMwareVMs
-			snap.VMwareDatastores = counts.VMwareDatastores
-			snap.AvailabilityTargets = counts.AvailabilityTargets
-			snap.ActiveAlerts = counts.ActiveAlerts
-			snap.AlertsFired30d = counts.AlertsFired30d
-			snap.AlertsAcknowledged30d = counts.AlertsAcknowledged30d
-			snap.AlertsResolved30d = counts.AlertsResolved30d
-			snap.ActiveAlertsInfo = counts.AlertQuality.ActiveInfo
-			snap.ActiveAlertsWarning = counts.AlertQuality.ActiveWarning
-			snap.ActiveAlertsCritical = counts.AlertQuality.ActiveCritical
-			snap.ActiveAlertsAgeUnder1h = counts.AlertQuality.ActiveAgeUnder1h
-			snap.ActiveAlertsAge1h24h = counts.AlertQuality.ActiveAge1h24h
-			snap.ActiveAlertsAge1d7d = counts.AlertQuality.ActiveAge1d7d
-			snap.ActiveAlertsAge7dPlus = counts.AlertQuality.ActiveAge7dPlus
-			snap.AlertsFiredInfo30d = counts.AlertQuality.FiredInfo30d
-			snap.AlertsFiredWarning30d = counts.AlertQuality.FiredWarning30d
-			snap.AlertsFiredCritical30d = counts.AlertQuality.FiredCritical30d
-			snap.AlertsResolvedInfo30d = counts.AlertQuality.ResolvedInfo30d
-			snap.AlertsResolvedWarning30d = counts.AlertQuality.ResolvedWarning30d
-			snap.AlertsResolvedCritical30d = counts.AlertQuality.ResolvedCritical30d
-			snap.AlertsResolutionUnder15m30d = counts.AlertQuality.ResolutionUnder15m30d
-			snap.AlertsResolution15m1h30d = counts.AlertQuality.Resolution15m1h30d
-			snap.AlertsResolution1h24h30d = counts.AlertQuality.Resolution1h24h30d
-			snap.AlertsResolution1d7d30d = counts.AlertQuality.Resolution1d7d30d
-			snap.AlertsResolution7dPlus30d = counts.AlertQuality.Resolution7dPlus30d
-			snap.AlertsRepeatOccurrences30d = counts.AlertQuality.RepeatOccurrences30d
-			snap.AlertsSnoozedOccurrences30d = counts.AlertQuality.SnoozedOccurrences30d
-			snap.AlertsResolvedWhileSnoozed30d = counts.AlertQuality.ResolvedWhileSnoozed30d
-			snap.AlertManagerTenants = counts.AlertQuality.ManagerTenants
-			snap.AlertDeliveryActiveTenants = counts.AlertQuality.DeliveryActiveTenants
-			snap.AlertFlappingEnabledTenants = counts.AlertQuality.FlappingEnabledTenants
-			snap.AlertIntentPolicyConfiguredTenants = counts.AlertQuality.IntentPolicyTenants
-			snap.AlertEventHistoryAuthoritativeTenants = counts.AlertQuality.EventHistoryHealthyTenants
-			snap.AlertActiveStateAuthoritativeTenants = counts.AlertQuality.ActiveStateHealthyTenants
-			snap.AlertActiveStatePersistenceDegradedTenants = counts.AlertQuality.ActiveStateDegradedTenants
-			snap.NotificationAttempts7d = counts.NotificationAttempts7d
-			snap.NotificationDeliveries7d = counts.NotificationDeliveries7d
-			snap.NotificationFailures7d = counts.NotificationFailures7d
-			snap.NotificationFailuresAuthentication7d = counts.NotificationFailuresAuthentication7d
-			snap.NotificationFailuresRateLimited7d = counts.NotificationFailuresRateLimited7d
-			snap.NotificationFailuresConnectivity7d = counts.NotificationFailuresConnectivity7d
-			snap.NotificationFailuresTLS7d = counts.NotificationFailuresTLS7d
-			snap.NotificationFailuresConfiguration7d = counts.NotificationFailuresConfiguration7d
-			snap.NotificationFailuresRejected7d = counts.NotificationFailuresRejected7d
-			snap.NotificationFailuresServerError7d = counts.NotificationFailuresServerError7d
-			snap.NotificationFailuresUnknown7d = counts.NotificationFailuresUnknown7d
-			snap.DiscoveryEnabled = currentCfg.DiscoveryEnabled
-
-			// Feature flags from persisted config (using pre-created persistence).
-			snap.AIProviderClass = telemetry.AIProviderClassNone
-			if aiCfg, err := telemetryPersistence.LoadAIConfig(); err == nil && aiCfg != nil {
-				applyAIConfigTelemetrySnapshot(&snap, aiCfg)
-			}
-			if relayCfg, err := telemetryPersistence.LoadRelayConfig(); err == nil {
-				snap.RelayEnabled = relayCfg.Enabled
-			}
-
-			applyLicensedFeatureConfigSnapshot(&snap, telemetryPersistence, time.Now().UTC())
-
-			// SSO/OIDC status.
-			if ssoCfg, err := telemetryPersistence.LoadSSOConfig(); err == nil && ssoCfg != nil {
-				snap.SSOEnabled = ssoCfg.HasEnabledProviders()
-				snap.AuthConfigured = snap.AuthConfigured || snap.SSOEnabled
-			}
-			if emailCfg, err := telemetryPersistence.LoadEmailConfig(); err == nil && emailCfg != nil && emailCfg.Enabled {
-				snap.NotificationsEnabled = true
-			}
-			if !snap.NotificationsEnabled {
-				if appriseCfg, err := telemetryPersistence.LoadAppriseConfig(); err == nil && appriseCfg != nil && appriseCfg.Enabled {
-					snap.NotificationsEnabled = true
-				}
-			}
-			if !snap.NotificationsEnabled {
-				if webhooks, err := telemetryPersistence.LoadWebhooks(); err == nil {
-					for _, webhook := range webhooks {
-						if webhook.Enabled {
-							snap.NotificationsEnabled = true
-							break
-						}
-					}
-				}
-			}
-
-			// Coarse commercial posture only; telemetry does not send exact tiers.
-			if router != nil && router.GetLicenseHandlers() != nil {
-				if svc := router.GetLicenseHandlers().Service(context.Background()); svc != nil {
-					if lic := svc.Current(); lic != nil {
-						snap.PaidLicense = lic.Claims.Tier != pkglicensing.TierFree
-					}
-				}
-			}
-
-			now := time.Now().UTC()
-			if router != nil {
-				router.ApplyUpdateTelemetrySnapshot(&snap, now)
-				router.ApplyLicensedFeatureTelemetrySnapshot(&snap, now)
-				router.ApplyWorkloadHistoryTelemetrySnapshot(&snap, now)
-				router.ApplyInfrastructureMapTelemetrySnapshot(&snap, now)
-			}
-			applyNodeTestTelemetrySnapshot(&snap, telemetryPersistence, now)
-			var actionSnapshot telemetry.PulseIntelligenceActionSnapshot
-			if router != nil {
-				actionSnapshot = router.GetPulseIntelligenceActionTelemetry(now.Add(-telemetry.PulseIntelligenceTelemetryWindow))
-			}
-			applyPulseIntelligenceTelemetrySnapshot(&snap, telemetryPersistence, currentCfg, actionSnapshot, now)
-
-			return snap
-		},
+		Version:            version,
+		DataDir:            baseDataDir,
+		IsDocker:           isDocker,
+		Enabled:            cfg.TelemetryEnabled,
+		GetServiceHealth:   newServiceHealthProbe(mainListener, cfg.HTTPSEnabled && cfg.TLSCertFile != "" && cfg.TLSKeyFile != ""),
+		GetSnapshot:        func() telemetry.Snapshot { return collectTelemetrySnapshot(context.Background()) },
+		GetSnapshotContext: collectTelemetrySnapshot,
 	}
-	failureTelemetryCfg = telemetryCfg
-	telemetry.Start(ctx, telemetryCfg)
-	defer telemetry.Stop()
-	startup.mark("telemetry started")
+	telemetryRuntime.Configure(telemetryCfg, router.EffectiveTelemetryEnabled)
+	telemetryRuntime.SetConsentStatusResolver(router.EffectiveTelemetryEnabledStatus)
+	router.SetTelemetryReconcileFunc(func() {
+		go telemetryRuntime.Reconcile(ctx)
+	})
+	// Run disk-backed telemetry startup admission off the HTTP serving startup
+	// path so stalled config storage cannot prevent the API from serving.
+	go telemetryRuntime.Start(ctx)
+	defer telemetryRuntime.StopPeriodicRunner()
+	startup.mark("telemetry admission scheduled")
 
-	// Wire live telemetry toggle so Settings changes take effect immediately.
-	router.SetTelemetryToggleFunc(func(enabled bool) {
-		if enabled {
-			telemetryCfg.Enabled = true
-			telemetry.Start(ctx, telemetryCfg)
+	// Wire live telemetry toggle so Settings changes take effect immediately
+	// and carry the committed consent generation into the runtime controller.
+	router.SetTelemetryToggleGenerationFunc(func(enabled bool, consentGen uint64) {
+		outcome := telemetryRuntime.ToggleAtGeneration(ctx, enabled, consentGen)
+		switch {
+		case outcome.Stale:
+			log.Debug().Bool("enabled", enabled).Uint64("consentGen", consentGen).Msg("Ignored stale telemetry toggle superseded by newer consent change")
+		case outcome.RunnerStarted:
 			log.Info().Msg("Telemetry re-enabled via settings (live toggle)")
-		} else {
-			telemetryCfg.Enabled = false
-			telemetry.Stop()
+		case outcome.PreferenceEnabled:
+			log.Warn().Msg("Telemetry preference enabled via settings, but background runner did not start")
+		default:
 			log.Info().Msg("Telemetry disabled via settings (live toggle)")
 		}
 	})
 	router.SetTelemetryPreviewFunc(func() (telemetry.Ping, error) {
-		return telemetry.BuildPreview(telemetryCfg)
+		return telemetryRuntime.BuildPreview()
 	})
 	router.SetTelemetryResetFunc(func() (telemetry.Ping, error) {
-		if _, err := telemetry.ResetInstallID(baseDataDir); err != nil {
-			return telemetry.Ping{}, err
-		}
-		if telemetryCfg.Enabled {
-			telemetry.Start(ctx, telemetryCfg)
-		}
-		return telemetry.BuildPreview(telemetryCfg)
+		return telemetryRuntime.ResetInstallID(ctx)
 	})
 
 	// Create HTTP server with unified configuration
@@ -908,6 +752,7 @@ func Run(ctx context.Context, version string) (runErr error) {
 	for {
 		select {
 		case err := <-serverErr:
+			telemetryRuntime.NoteMockModeObserved()
 			runErr = fmt.Errorf("UI/API server stopped unexpectedly: %w", err)
 			log.Error().Err(runErr).Msg("Shutting down after UI/API server failure")
 			goto shutdown
@@ -956,6 +801,22 @@ shutdown:
 		}
 	}
 
+	// Stop periodic telemetry heartbeats before tearing down subsystems or mock
+	// mode, and capture any runtime failure snapshot while RBAC managers,
+	// license services, AI services, and tenant monitors are still live.
+	telemetryRuntime.NoteMockModeObserved()
+	telemetryRuntime.StopPeriodicRunner()
+	if runErr != nil {
+		captureCtx, captureCancel := context.WithTimeout(context.Background(), 3*time.Second)
+		telemetryRuntime.CaptureFailureSnapshot(captureCtx)
+		captureCancel()
+	}
+
+	// Drain startup init, async topology observers, and any sidecar loss
+	// writes (including those enqueued by the final periodic or failure
+	// snapshot) after all producers have stopped, bounded by shutdownCtx.
+	router.WaitTopologyDrain(shutdownCtx)
+
 	// Stop license grant refresh loops
 	router.StopGrantRefresh()
 
@@ -970,7 +831,6 @@ shutdown:
 
 	// Stop AI chat service (kills sidecar process group)
 	router.StopAIChat(shutdownCtx)
-
 	// Ensure mock-mode background update ticker is stopped before process exit.
 	if mock.IsMockEnabled() {
 		if err := mock.SetEnabled(false); err != nil {
@@ -1345,4 +1205,197 @@ func ensureOrgOwnerMembership(org *models.Organization, userID string, now time.
 		AddedBy: userID,
 	})
 	return true
+}
+
+func buildServerTelemetrySnapshotCollector(
+	cfg *config.Config,
+	baseDataDir string,
+	mtPersistence *config.MultiTenantPersistence,
+	reloadableMonitor *monitoring.ReloadableMonitor,
+	router *api.Router,
+) func(context.Context) telemetry.Snapshot {
+	return func(snapCtx context.Context) telemetry.Snapshot {
+		if snapCtx.Err() != nil {
+			return telemetry.Snapshot{}
+		}
+		// Use the latest config (may have been swapped by a reload).
+		currentCfg := cfg
+		if reloadableMonitor != nil {
+			if reloaded := reloadableMonitor.GetConfig(); reloaded != nil {
+				currentCfg = reloaded
+			}
+		}
+		isPreviewSnap := telemetry.IsPreviewMode(snapCtx)
+		consentGenSnap := config.TelemetryConsentGeneration()
+		readOnlyTelemetrySnap := isPreviewSnap || !api.ResolveEffectiveTelemetryEnabledFromDir(currentCfg, baseDataDir)
+		var (
+			telemetryPersistence *config.ConfigPersistence
+			persistenceErr       error
+		)
+		if mtPersistence != nil {
+			// Telemetry snapshot collection is strictly read-only so an opt-out
+			// transition mid-collection can never initialize keys or directories.
+			telemetryPersistence, persistenceErr = mtPersistence.GetPersistenceReadOnly("default")
+			if persistenceErr != nil {
+				telemetryPersistence = nil
+			}
+		}
+
+		config.Mu.RLock()
+		hasAPITokens := currentCfg.HasAPITokens()
+		snap := telemetry.Snapshot{
+			MultiTenant:           currentCfg.MultiTenantEnabled,
+			HasAPITokens:          hasAPITokens,
+			AuthConfigured:        currentCfg.AuthUser != "" || currentCfg.AuthPass != "" || hasAPITokens || currentCfg.ProxyAuthSecret != "",
+			ConfiguredConnections: len(currentCfg.PVEInstances) + len(currentCfg.PBSInstances) + len(currentCfg.PMGInstances),
+		}
+		discoveryEnabled := currentCfg.DiscoveryEnabled
+		config.Mu.RUnlock()
+		if telemetryPersistence != nil {
+			applyPersistedConnectionsTelemetrySnapshot(&snap, telemetryPersistence)
+		}
+
+		if snapCtx.Err() != nil {
+			return telemetry.Snapshot{}
+		}
+		// Resource counts come from the tenant-aware monitor aggregate, not the
+		// default-org compatibility shim. Previews and opted-out snapshots only
+		// inspect already-running monitors so dormant tenants stay untouched.
+		// Aggregate only already-running monitors so telemetry collection never
+		// starts dormant tenant monitors or writes tenant keys even if opt-out
+		// commits mid-collection.
+		var counts monitoring.InstallSnapshotCounts
+		if reloadableMonitor != nil {
+			counts = reloadableMonitor.AggregateInstallSnapshotCountsReadOnly()
+		}
+		if snapCtx.Err() != nil {
+			return telemetry.Snapshot{}
+		}
+		snap.SuppressForMockOrTransition = counts.MockTransitioning
+		snap.PVENodes = counts.PVENodes
+		snap.PBSInstances = counts.PBSInstances
+		snap.PMGInstances = counts.PMGInstances
+		snap.VMs = counts.VMs
+		snap.Containers = counts.Containers
+		snap.AgentHosts = counts.AgentHosts
+		snap.AgentHostsCommandsEnabled = counts.AgentHostsCommandsEnabled
+		snap.DockerHostsFailureLogsEnabled = counts.DockerHostsFailureLogsEnabled
+		snap.DockerHosts = counts.DockerHosts
+		snap.DockerContainers = counts.DockerContainers
+		snap.KubernetesClusters = counts.KubernetesClusters
+		snap.KubernetesNodes = counts.KubernetesNodes
+		snap.KubernetesPods = counts.KubernetesPods
+		snap.KubernetesDeployments = counts.KubernetesDeployments
+		snap.StoragePools = counts.StoragePools
+		snap.PhysicalDisks = counts.PhysicalDisks
+		snap.CephClusters = counts.CephClusters
+		snap.NetworkShares = counts.NetworkShares
+		snap.TrueNASSystems = counts.TrueNASSystems
+		snap.TrueNASVMs = counts.TrueNASVMs
+		snap.TrueNASApps = counts.TrueNASApps
+		snap.VMwareHosts = counts.VMwareHosts
+		snap.VMwareVMs = counts.VMwareVMs
+		snap.VMwareDatastores = counts.VMwareDatastores
+		snap.AvailabilityTargets = counts.AvailabilityTargets
+		snap.ActiveAlerts = counts.ActiveAlerts
+		snap.AlertsFired30d = counts.AlertsFired30d
+		snap.AlertsAcknowledged30d = counts.AlertsAcknowledged30d
+		snap.AlertsResolved30d = counts.AlertsResolved30d
+		snap.ActiveAlertsInfo = counts.AlertQuality.ActiveInfo
+		snap.ActiveAlertsWarning = counts.AlertQuality.ActiveWarning
+		snap.ActiveAlertsCritical = counts.AlertQuality.ActiveCritical
+		snap.ActiveAlertsAgeUnder1h = counts.AlertQuality.ActiveAgeUnder1h
+		snap.ActiveAlertsAge1h24h = counts.AlertQuality.ActiveAge1h24h
+		snap.ActiveAlertsAge1d7d = counts.AlertQuality.ActiveAge1d7d
+		snap.ActiveAlertsAge7dPlus = counts.AlertQuality.ActiveAge7dPlus
+		snap.AlertsFiredInfo30d = counts.AlertQuality.FiredInfo30d
+		snap.AlertsFiredWarning30d = counts.AlertQuality.FiredWarning30d
+		snap.AlertsFiredCritical30d = counts.AlertQuality.FiredCritical30d
+		snap.AlertsResolvedInfo30d = counts.AlertQuality.ResolvedInfo30d
+		snap.AlertsResolvedWarning30d = counts.AlertQuality.ResolvedWarning30d
+		snap.AlertsResolvedCritical30d = counts.AlertQuality.ResolvedCritical30d
+		snap.AlertsResolutionUnder15m30d = counts.AlertQuality.ResolutionUnder15m30d
+		snap.AlertsResolution15m1h30d = counts.AlertQuality.Resolution15m1h30d
+		snap.AlertsResolution1h24h30d = counts.AlertQuality.Resolution1h24h30d
+		snap.AlertsResolution1d7d30d = counts.AlertQuality.Resolution1d7d30d
+		snap.AlertsResolution7dPlus30d = counts.AlertQuality.Resolution7dPlus30d
+		snap.AlertsRepeatOccurrences30d = counts.AlertQuality.RepeatOccurrences30d
+		snap.AlertsSnoozedOccurrences30d = counts.AlertQuality.SnoozedOccurrences30d
+		snap.AlertsResolvedWhileSnoozed30d = counts.AlertQuality.ResolvedWhileSnoozed30d
+		snap.AlertManagerTenants = counts.AlertQuality.ManagerTenants
+		snap.AlertDeliveryActiveTenants = counts.AlertQuality.DeliveryActiveTenants
+		snap.AlertFlappingEnabledTenants = counts.AlertQuality.FlappingEnabledTenants
+		snap.AlertIntentPolicyConfiguredTenants = counts.AlertQuality.IntentPolicyTenants
+		snap.AlertEventHistoryAuthoritativeTenants = counts.AlertQuality.EventHistoryHealthyTenants
+		snap.AlertActiveStateAuthoritativeTenants = counts.AlertQuality.ActiveStateHealthyTenants
+		snap.AlertActiveStatePersistenceDegradedTenants = counts.AlertQuality.ActiveStateDegradedTenants
+		snap.NotificationAttempts7d = counts.NotificationAttempts7d
+		snap.NotificationDeliveries7d = counts.NotificationDeliveries7d
+		snap.NotificationFailures7d = counts.NotificationFailures7d
+		snap.NotificationFailuresAuthentication7d = counts.NotificationFailuresAuthentication7d
+		snap.NotificationFailuresRateLimited7d = counts.NotificationFailuresRateLimited7d
+		snap.NotificationFailuresConnectivity7d = counts.NotificationFailuresConnectivity7d
+		snap.NotificationFailuresTLS7d = counts.NotificationFailuresTLS7d
+		snap.NotificationFailuresConfiguration7d = counts.NotificationFailuresConfiguration7d
+		snap.NotificationFailuresRejected7d = counts.NotificationFailuresRejected7d
+		snap.NotificationFailuresServerError7d = counts.NotificationFailuresServerError7d
+		snap.NotificationFailuresUnknown7d = counts.NotificationFailuresUnknown7d
+		snap.DiscoveryEnabled = discoveryEnabled
+
+		// Feature flags from persisted config (guarded when root persistence is unavailable).
+		snap.AIProviderClass = telemetry.AIProviderClassNone
+		if telemetryPersistence != nil {
+			applyPersistedFeatureConfigTelemetrySnapshot(&snap, telemetryPersistence, time.Now().UTC(), readOnlyTelemetrySnap, true, consentGenSnap)
+		}
+
+		if snapCtx.Err() != nil {
+			return telemetry.Snapshot{}
+		}
+		// Coarse commercial posture only; telemetry does not send exact tiers.
+		if router != nil {
+			applyLicenseTelemetrySnapshot(&snap, snapCtx, router.GetLicenseHandlers(), readOnlyTelemetrySnap)
+		}
+
+		now := time.Now().UTC()
+		if router != nil {
+			router.ApplyUpdateTelemetrySnapshot(&snap, now)
+			router.ApplyLicensedFeatureTelemetrySnapshot(&snap, now)
+			router.ApplyWorkloadHistoryTelemetrySnapshot(&snap, now)
+			if readOnlyTelemetrySnap {
+				router.ApplyInfrastructureMapTelemetrySnapshotReadOnly(&snap, now)
+			} else {
+				router.ApplyInfrastructureMapTelemetrySnapshot(&snap, now)
+			}
+		}
+		if telemetryPersistence != nil {
+			applyNodeTestTelemetrySnapshot(&snap, telemetryPersistence, now)
+		}
+		var actionSnapshot telemetry.PulseIntelligenceActionSnapshot
+		if router != nil {
+			actionSnapshot = router.GetPulseIntelligenceActionTelemetry(now.Add(-telemetry.PulseIntelligenceTelemetryWindow))
+		}
+		if snapCtx.Err() != nil {
+			return telemetry.Snapshot{}
+		}
+		if telemetryPersistence != nil {
+			// High #7 + High #8: Strictly read-only findings and Patrol ledger reads.
+			applyPulseIntelligenceTelemetrySnapshotWithMode(&snap, telemetryPersistence, currentCfg, actionSnapshot, now, true)
+		}
+
+		return snap
+	}
+}
+
+func applyLicenseTelemetrySnapshot(snap *telemetry.Snapshot, snapCtx context.Context, lh *api.LicenseHandlers, _ bool) {
+	if snap == nil || lh == nil {
+		return
+	}
+	// Read only an already-loaded license service so telemetry collection never
+	// initializes licensing, mutates commercial migration state, or starts
+	// background refresh loops after opt-out commits.
+	if svc := lh.LoadedService(snapCtx); svc != nil {
+		if lic := svc.Current(); lic != nil {
+			snap.PaidLicense = lic.Claims.Tier != pkglicensing.TierFree
+		}
+	}
 }

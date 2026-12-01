@@ -19,6 +19,7 @@ import (
 	"github.com/rcourtman/pulse-go-rewrite/internal/remoteconfig"
 	"github.com/rcourtman/pulse-go-rewrite/internal/utils"
 	agentshost "github.com/rcourtman/pulse-go-rewrite/pkg/agents/host"
+	internalauth "github.com/rcourtman/pulse-go-rewrite/pkg/auth"
 )
 
 func resetConfigSigningStateForTests() {
@@ -511,7 +512,13 @@ func TestUnifiedAgentHandlers_HandleConfigSignsDesiredMetadata(t *testing.T) {
 }
 
 func TestUnifiedAgentHandlers_HandleConfigSuppressesCommandsForUnboundExecToken(t *testing.T) {
-	handler, monitor := newUnifiedAgentHandlers(t, nil)
+	tok := config.APITokenRecord{
+		ID:     "install-token",
+		Hash:   internalauth.HashAPIToken("install-token-unbound-secret"),
+		OrgIDs: []string{"default"},
+		Scopes: []string{config.ScopeAgentConfigRead, config.ScopeAgentReport, config.ScopeAgentExec},
+	}
+	handler, monitor := newUnifiedAgentHandlers(t, &config.Config{DataPath: t.TempDir(), APITokens: []config.APITokenRecord{tok}})
 	hostID := seedUnifiedAgentHost(t, monitor)
 	state := monitorState(t, monitor)
 	state.UpsertHost(models.Host{
@@ -526,10 +533,7 @@ func TestUnifiedAgentHandlers_HandleConfigSuppressesCommandsForUnboundExecToken(
 	}
 
 	req := httptest.NewRequest(http.MethodGet, "/api/agents/agent/"+hostID+"/config", nil)
-	attachAPITokenRecord(req, &config.APITokenRecord{
-		ID:     "install-token",
-		Scopes: []string{config.ScopeAgentConfigRead, config.ScopeAgentReport, config.ScopeAgentExec},
-	})
+	attachAPITokenRecord(req, &tok)
 	rec := httptest.NewRecorder()
 	handler.HandleConfig(rec, req)
 	if rec.Code != http.StatusOK {
@@ -548,7 +552,16 @@ func TestUnifiedAgentHandlers_HandleConfigSuppressesCommandsForUnboundExecToken(
 }
 
 func TestUnifiedAgentHandlers_HandleConfigPreservesCommandsForBoundExecToken(t *testing.T) {
-	handler, monitor := newUnifiedAgentHandlers(t, nil)
+	tok := config.APITokenRecord{
+		ID:     "runtime-token",
+		Hash:   internalauth.HashAPIToken("runtime-token-bound-secret"),
+		OrgIDs: []string{"default"},
+		Scopes: []string{config.ScopeAgentConfigRead, config.ScopeAgentReport, config.ScopeAgentExec},
+		Metadata: map[string]string{
+			"bound_hostname": "host-1.local",
+		},
+	}
+	handler, monitor := newUnifiedAgentHandlers(t, &config.Config{DataPath: t.TempDir(), APITokens: []config.APITokenRecord{tok}})
 	hostID := seedUnifiedAgentHost(t, monitor)
 	state := monitorState(t, monitor)
 	state.UpsertHost(models.Host{
@@ -563,13 +576,7 @@ func TestUnifiedAgentHandlers_HandleConfigPreservesCommandsForBoundExecToken(t *
 	}
 
 	req := httptest.NewRequest(http.MethodGet, "/api/agents/agent/"+hostID+"/config", nil)
-	attachAPITokenRecord(req, &config.APITokenRecord{
-		ID:     "runtime-token",
-		Scopes: []string{config.ScopeAgentConfigRead, config.ScopeAgentReport, config.ScopeAgentExec},
-		Metadata: map[string]string{
-			"bound_hostname": "host-1.local",
-		},
-	})
+	attachAPITokenRecord(req, &tok)
 	rec := httptest.NewRecorder()
 	handler.HandleConfig(rec, req)
 	if rec.Code != http.StatusOK {
@@ -588,7 +595,17 @@ func TestUnifiedAgentHandlers_HandleConfigPreservesCommandsForBoundExecToken(t *
 }
 
 func TestUnifiedAgentHandlers_HandleConfigPreservesCommandsForFirstUseProxmoxInstallToken(t *testing.T) {
-	handler, monitor := newUnifiedAgentHandlers(t, nil)
+	tok := config.APITokenRecord{
+		ID:     "proxmox-install-token",
+		Hash:   internalauth.HashAPIToken("proxmox-install-token-secret"),
+		OrgIDs: []string{"default"},
+		Scopes: []string{config.ScopeAgentConfigRead, config.ScopeAgentReport, config.ScopeAgentExec},
+		Metadata: map[string]string{
+			"install_type": proxmoxInstallTypePVE,
+			"issued_via":   agentInstallIssuedViaConfig,
+		},
+	}
+	handler, monitor := newUnifiedAgentHandlers(t, &config.Config{DataPath: t.TempDir(), APITokens: []config.APITokenRecord{tok}})
 	hostID := seedUnifiedAgentHost(t, monitor)
 	state := monitorState(t, monitor)
 	state.UpsertHost(models.Host{
@@ -603,14 +620,7 @@ func TestUnifiedAgentHandlers_HandleConfigPreservesCommandsForFirstUseProxmoxIns
 	}
 
 	req := httptest.NewRequest(http.MethodGet, "/api/agents/agent/"+hostID+"/config", nil)
-	attachAPITokenRecord(req, &config.APITokenRecord{
-		ID:     "proxmox-install-token",
-		Scopes: []string{config.ScopeAgentConfigRead, config.ScopeAgentReport, config.ScopeAgentExec},
-		Metadata: map[string]string{
-			"install_type": proxmoxInstallTypePVE,
-			"issued_via":   agentInstallIssuedViaConfig,
-		},
-	})
+	attachAPITokenRecord(req, &tok)
 	rec := httptest.NewRecorder()
 	handler.HandleConfig(rec, req)
 	if rec.Code != http.StatusOK {

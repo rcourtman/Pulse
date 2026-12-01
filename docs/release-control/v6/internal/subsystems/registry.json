@@ -8408,6 +8408,7 @@
         "internal/config/config.go",
         "internal/config/history_read_activity.go",
         "internal/config/infrastructure_map_activity_tally.go",
+        "internal/config/infrastructure_map_topology_tally.go",
         "internal/config/patrol_investigation_telemetry.go",
         "internal/config/reporting_activity.go",
         "internal/config/watcher.go",
@@ -8507,6 +8508,7 @@
               "frontend-modern/public/docs/PRIVACY.md",
               "internal/config/history_read_activity.go",
               "internal/config/infrastructure_map_activity_tally.go",
+              "internal/config/infrastructure_map_topology_tally.go",
               "internal/config/patrol_investigation_telemetry.go",
               "internal/config/reporting_activity.go",
               "internal/telemetry/patrol_investigation_runs.go",
@@ -9353,6 +9355,7 @@
               "frontend-modern/src/stores/__tests__/websocket-unified.test.ts",
               "frontend-modern/src/types/__tests__/resource.test.ts",
               "frontend-modern/src/utils/__tests__/workloads.test.ts",
+              "internal/api/telemetry_infrastructure_map_test.go",
               "internal/unifiedresources/code_standards_test.go"
             ]
           },

@@ -49,9 +49,14 @@ func (r *Router) HandleWorkloadHistoryActivity(w http.ResponseWriter, req *http.
 		return
 	}
 
-	persistence := r.persistenceForOrg(req.Context())
+	consentGen, enabled, indeterminate := r.topologyConsentSnapshotDetailed()
+	if !enabled || indeterminate {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	persistence := r.persistenceForOrgReadOnly(req.Context())
 	if persistence != nil {
-		if err := persistence.RecordWorkloadHistoryActivity(activity, time.Now().UTC()); err != nil {
+		if _, err := persistence.RecordWorkloadHistoryActivityWithRootConsent(r.persistence, activity, time.Now().UTC(), consentGen); err != nil {
 			log.Debug().Err(err).Str("activity", activity).Msg("Failed to record workload history activity")
 		}
 	}
@@ -68,11 +73,15 @@ func (r *Router) ApplyWorkloadHistoryTelemetrySnapshot(s *telemetry.Snapshot, no
 		now = time.Now()
 	}
 	since := now.UTC().Add(-telemetry.PulseIntelligenceTelemetryWindow)
-	for _, orgID := range r.pulseIntelligenceTelemetryOrgIDs() {
+	orgIDs, err := r.pulseIntelligenceTelemetryOrgIDs()
+	if err != nil {
+		return
+	}
+	for _, orgID := range orgIDs {
 		persistence := r.persistence
 		if orgID != "default" && r.multiTenant != nil {
 			var err error
-			persistence, err = r.multiTenant.GetPersistence(orgID)
+			persistence, err = r.multiTenant.GetPersistenceReadOnly(orgID)
 			if err != nil {
 				continue
 			}

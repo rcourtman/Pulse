@@ -504,6 +504,7 @@ type Host struct {
 	OperationReceiptVersion int                     `json:"-"`
 	ReportIP                string                  `json:"reportIp,omitempty"` // User-specified IP for multi-NIC systems
 	TokenID                 string                  `json:"tokenId,omitempty"`
+	TokenHash               string                  `json:"-"`
 	TokenName               string                  `json:"tokenName,omitempty"`
 	TokenHint               string                  `json:"tokenHint,omitempty"`
 	TokenLastUsedAt         *time.Time              `json:"tokenLastUsedAt,omitempty"`
@@ -1380,6 +1381,7 @@ type RemovedHostAgent struct {
 	Platform          string    `json:"platform,omitempty"` // last-known reported platform, retained for host-side cleanup guidance
 	MachineID         string    `json:"machineId,omitempty"`
 	TokenID           string    `json:"tokenId,omitempty"`
+	RemovedTokenHash  string    `json:"-"`
 	LinkedVMID        string    `json:"linkedVmId,omitempty"`
 	LinkedContainerID string    `json:"linkedContainerId,omitempty"`
 	RemovedAt         time.Time `json:"removedAt"`

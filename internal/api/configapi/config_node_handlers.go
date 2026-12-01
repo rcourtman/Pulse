@@ -831,11 +831,30 @@ func (rec *nodeTestOutcomeRecorder) failed() bool {
 // tally is advisory, so a write failure is logged and never surfaced to the
 // caller: a broken counter must not break a connection test.
 func (h *ConfigHandlers) recordNodeTestOutcome(ctx context.Context, failed bool) {
-	persistence := h.getPersistence(ctx)
+	if h == nil || mock.IsMockEnabled() {
+		return
+	}
+	h.stateMu.RLock()
+	rootPersistence := h.defaultPersistence
+	mtPersistence := h.mtPersistence
+	h.stateMu.RUnlock()
+	orgID := strings.TrimSpace(apicontext.OrgID(ctx))
+	var persistence *config.ConfigPersistence
+	if orgID == "" || orgID == "default" {
+		persistence = rootPersistence
+	} else if mtPersistence != nil {
+		if p, err := mtPersistence.GetPersistenceReadOnly(orgID); err == nil {
+			persistence = p
+		}
+	}
 	if persistence == nil {
 		return
 	}
-	if err := persistence.RecordNodeTestOutcome(failed, time.Now()); err != nil {
+	if rootPersistence == nil {
+		rootPersistence = persistence
+	}
+	gen := config.TelemetryConsentGeneration()
+	if _, err := persistence.RecordNodeTestOutcomeWithRootConsent(rootPersistence, failed, time.Now(), gen); err != nil {
 		log.Warn().Err(err).Msg("Failed to record node connection test outcome")
 	}
 }

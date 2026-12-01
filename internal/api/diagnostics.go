@@ -872,8 +872,12 @@ func (r *Router) diagnosticsForCaller(req *http.Request, diag DiagnosticsInfo) D
 	if caller == nil || tokenHasInstanceWideAuthority(caller) || diag.APITokens == nil {
 		return diag
 	}
+	mon, _ := r.currentMonitors()
+	config.Mu.RLock()
+	cfgSnap := r.config.DeepCopy()
+	config.Mu.RUnlock()
 	view := diag
-	view.APITokens = buildAPITokenDiagnostic(r.config, r.monitor, caller)
+	view.APITokens = buildAPITokenDiagnostic(cfgSnap, mon, caller)
 	return view
 }
 
@@ -1157,6 +1161,10 @@ func appendDiagnosticsAPIRejections(diag *DiagnosticsInfo) {
 
 func (r *Router) computeDiagnostics(ctx context.Context) DiagnosticsInfo {
 	diag := EmptyDiagnosticsInfo()
+	mon, _ := r.currentMonitors()
+	config.Mu.RLock()
+	cfgSnap := r.config.DeepCopy()
+	config.Mu.RUnlock()
 
 	// Version info
 	if versionInfo, err := updates.GetCurrentVersion(); err == nil {
@@ -1168,18 +1176,20 @@ func (r *Router) computeDiagnostics(ctx context.Context) DiagnosticsInfo {
 	}
 
 	// Uptime
-	diag.Uptime = time.Since(r.monitor.GetStartTime()).Seconds()
+	if mon != nil {
+		diag.Uptime = time.Since(mon.GetStartTime()).Seconds()
+	}
 
 	// System info
 	var memStats runtime.MemStats
 	runtime.ReadMemStats(&memStats)
 	diag.System = buildSystemDiagnostic(memStats, currentProcessRSS(), debug.SetMemoryLimit(-1))
 
-	diag.APITokens = buildAPITokenDiagnostic(r.config, r.monitor, nil)
-	diag.MetricsStore = buildMetricsStoreDiagnostic(r.monitor)
+	diag.APITokens = buildAPITokenDiagnostic(cfgSnap, mon, nil)
+	diag.MetricsStore = buildMetricsStoreDiagnostic(mon)
 
 	// Test each configured node
-	for _, node := range r.config.PVEInstances {
+	for _, node := range cfgSnap.PVEInstances {
 		nodeDiag := NodeDiagnostic{
 			ID:   node.Name,
 			Name: node.Name,
@@ -1193,7 +1203,7 @@ func (r *Router) computeDiagnostics(ctx context.Context) DiagnosticsInfo {
 		if strings.TrimSpace(pveKeyName) == "" {
 			pveKeyName = node.Host
 		}
-		monitorConnected, hasMonitorStatus := diagnosticsMonitorConnectionStatus(r.monitor, "pve-"+pveKeyName)
+		monitorConnected, hasMonitorStatus := diagnosticsMonitorConnectionStatus(mon, "pve-"+pveKeyName)
 
 		// Determine auth method (sanitized - don't expose actual values)
 		nodeDiag.AuthMethod = diagnosticsAuthMethod(node.User, node.Password, node.TokenName, node.TokenValue)
@@ -1205,7 +1215,7 @@ func (r *Router) computeDiagnostics(ctx context.Context) DiagnosticsInfo {
 
 		// Trust the certificate polling trusts for this address: a cluster's
 		// pins are saved per endpoint, not in the connection's own field.
-		fingerprint, err := monitoring.PVEEndpointFingerprint(node, node.Host, r.config.Discovery)
+		fingerprint, err := monitoring.PVEEndpointFingerprint(node, node.Host, cfgSnap.Discovery)
 		if err != nil {
 			applyNodeDiagnosticFailure(&nodeDiag, classifyDiagnosticsConnectionFailure(err, "Failed to initialize connection"))
 			log.Error().Err(err).Str("node", node.Name).Msg("Diagnostics: saved Proxmox TLS trust is ambiguous")
@@ -1271,9 +1281,9 @@ func (r *Router) computeDiagnostics(ctx context.Context) DiagnosticsInfo {
 	pbsConnections := make(map[string]Connection)
 	for _, connection := range buildConnections(buildAggregatorInputsWithRuntimeSources(
 		ctx,
-		r.config,
+		cfgSnap,
 		r.persistence,
-		r.monitor,
+		mon,
 		aggregatorRuntimeSources{},
 	)) {
 		if connection.Type == ConnectionTypePBS {
@@ -1283,7 +1293,7 @@ func (r *Router) computeDiagnostics(ctx context.Context) DiagnosticsInfo {
 
 	// Test PBS instances. Connected/state use the canonical scheduler ledger;
 	// Probe records this request's direct check as separate evidence.
-	for _, pbsNode := range r.config.PBSInstances {
+	for _, pbsNode := range cfgSnap.PBSInstances {
 		pbsDiag := PBSDiagnostic{
 			ID:         pbsNode.Name,
 			Name:       pbsNode.Name,
@@ -1329,14 +1339,14 @@ func (r *Router) computeDiagnostics(ctx context.Context) DiagnosticsInfo {
 		diag.PBS = append(diag.PBS, pbsDiag)
 	}
 
-	diag.DockerAgents = buildDockerAgentDiagnostic(r.monitor, diag.Version)
-	diag.Alerts = buildAlertsDiagnostic(r.monitor)
-	diag.AIChat = buildAIChatDiagnostic(r.config, r.aiHandler)
+	diag.DockerAgents = buildDockerAgentDiagnostic(mon, diag.Version)
+	diag.Alerts = buildAlertsDiagnostic(mon)
+	diag.AIChat = buildAIChatDiagnostic(cfgSnap, r.aiHandler)
 
-	diag.Discovery = buildDiscoveryDiagnostic(r.config, r.monitor)
+	diag.Discovery = buildDiscoveryDiagnostic(cfgSnap, mon)
 
-	if r.monitor != nil {
-		snapshots := r.monitor.GetDiagnosticSnapshots()
+	if mon != nil {
+		snapshots := mon.GetDiagnosticSnapshots()
 		if len(snapshots.Nodes) > 0 {
 			diag.NodeSnapshots = snapshots.Nodes
 		}

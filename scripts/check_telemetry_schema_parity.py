@@ -72,7 +72,12 @@ def parity_errors(
     frontend_source: str | None = None,
 ) -> list[str]:
     public = json_fields(public_source, "type Ping struct")
-    receiver = json_fields(receiver_source, "var ping struct")
+    receiver_marker = (
+        "type telemetryPingBody struct"
+        if "type telemetryPingBody struct" in receiver_source
+        else "var ping struct"
+    )
+    receiver = json_fields(receiver_source, receiver_marker)
     errors: list[str] = []
 
     missing = sorted(set(public) - set(receiver))

@@ -12,25 +12,33 @@ import (
 // starts (including after import) from its own persisted resources,
 // retaining the effective instance settings and environment locks in base.
 func loadTenantRuntimeConfig(base *config.Config, p *config.ConfigPersistence) (*config.Config, error) {
+	cfg, _, _, err := loadTenantRuntimeConfigWithTokenMeta(base, p)
+	return cfg, err
+}
+
+func loadTenantRuntimeConfigWithTokenMeta(base *config.Config, p *config.ConfigPersistence) (*config.Config, uint64, uint64, error) {
 	if base == nil || p == nil {
-		return nil, fmt.Errorf("tenant configuration is unavailable")
+		return nil, 0, 0, fmt.Errorf("tenant configuration is unavailable")
 	}
+	config.Mu.RLock()
 	cfg := base.DeepCopy()
+	config.Mu.RUnlock()
 	cfg.DataPath, cfg.ConfigPath = p.GetConfigDir(), p.GetConfigDir()
+	cfg.BindCanonicalDirKeys()
 	// A process-level override names one database file, not a tenant template.
 	cfg.MetricsDBPath = ""
 	cfg.PVEInstances, cfg.PBSInstances, cfg.PMGInstances = nil, nil, nil
 	cfg.APITokens, cfg.APIToken = nil, ""
 	nodes, err := p.LoadNodesConfig()
 	if err != nil {
-		return nil, fmt.Errorf("load tenant nodes: %w", err)
+		return nil, 0, 0, fmt.Errorf("load tenant nodes: %w", err)
 	}
 	if nodes != nil {
 		cfg.PVEInstances, cfg.PBSInstances, cfg.PMGInstances = nodes.PVEInstances, nodes.PBSInstances, nodes.PMGInstances
 	}
-	tokens, err := p.LoadAPITokens()
+	tokens, tokenImportGen, tokenDirRev, err := p.LoadAPITokensForTenantReload()
 	if err != nil {
-		return nil, fmt.Errorf("load tenant API tokens: %w", err)
+		return nil, 0, 0, fmt.Errorf("load tenant API tokens: %w", err)
 	}
 	cfg.APITokens = tokens
 	cfg.SortAPITokens()
@@ -38,7 +46,7 @@ func loadTenantRuntimeConfig(base *config.Config, p *config.ConfigPersistence) (
 	// base config and all live tenant monitors. Importing a tenant archive
 	// must not invent per-tenant overrides or re-read process .env/logging.
 
-	return cfg, nil
+	return cfg, tokenImportGen, tokenDirRev, nil
 }
 
 // ReloadTenant rebuilds only the selected organization's runtime from its own

@@ -337,57 +337,57 @@ func TestApplySnapshot(t *testing.T) {
 
 	snap := func() Snapshot {
 		return Snapshot{
-			PVENodes:                              3,
-			VMs:                                   10,
-			Containers:                            5,
-			AgentHosts:                            2,
-			DockerContainers:                      12,
-			KubernetesPods:                        18,
-			StoragePools:                          4,
-			PhysicalDisks:                         9,
-			TrueNASSystems:                        1,
-			TrueNASApps:                           3,
-			VMwareHosts:                           2,
-			AvailabilityTargets:                   6,
-			AIEnabled:                             true,
-			PatrolEnabled:                         true,
-			DiscoveryEnabled:                      true,
-			NotificationsEnabled:                  true,
-			AIActionsEnabled:                      true,
-			AlertAIEnabled:                        true,
-			ActiveAlerts:                          2,
-			PaidLicense:                           true,
-			HasAPITokens:                          true,
-			RBACCustomRoles:                       3,
-			RBACUserAssignments:                   7,
-			AuditReads30d:                         41,
-			ReportSchedules:                       5,
-			ReportSchedulesEnabled:                4,
-			ReportSchedulesRun30d:                 2,
-			AgentProfiles:                         9,
-			UpdateAttempts30d:                     4,
-			UpdateSuccesses30d:                    2,
-			UpdateFailures30d:                     1,
-			UpdateLastFailureCategory:             "download",
-			ActiveAlertsCritical:                  2,
-			ActiveAlertsAge1h24h:                  2,
-			AlertsFiredCritical30d:                5,
-			AlertsResolvedCritical30d:             3,
-			AlertsResolution1h24h30d:              3,
-			AlertsRepeatOccurrences30d:            2,
-			AlertsSnoozedOccurrences30d:           2,
-			AlertsResolvedWhileSnoozed30d:         1,
-			AlertManagerTenants:                   2,
-			AlertDeliveryActiveTenants:            1,
-			AlertFlappingEnabledTenants:           2,
-			AlertIntentPolicyConfiguredTenants:    1,
-			AlertEventHistoryAuthoritativeTenants: 2,
-			AlertActiveStateAuthoritativeTenants:  2,
-			PulseIntelligenceLoopConfigured:       true,
-			PulseIntelligenceLoopActive30d:        true,
-			PulseIntelligenceCompleteOperationsLoop30d:                     true,
-			PulseIntelligenceApprovedExecutionLoop30d:                      true,
-			PulseIntelligenceResolvedOperationsLoop30d:                     true,
+			PVENodes:                                   3,
+			VMs:                                        10,
+			Containers:                                 5,
+			AgentHosts:                                 2,
+			DockerContainers:                           12,
+			KubernetesPods:                             18,
+			StoragePools:                               4,
+			PhysicalDisks:                              9,
+			TrueNASSystems:                             1,
+			TrueNASApps:                                3,
+			VMwareHosts:                                2,
+			AvailabilityTargets:                        6,
+			AIEnabled:                                  true,
+			PatrolEnabled:                              true,
+			DiscoveryEnabled:                           true,
+			NotificationsEnabled:                       true,
+			AIActionsEnabled:                           true,
+			AlertAIEnabled:                             true,
+			ActiveAlerts:                               2,
+			PaidLicense:                                true,
+			HasAPITokens:                               true,
+			RBACCustomRoles:                            3,
+			RBACUserAssignments:                        7,
+			AuditReads30d:                              41,
+			ReportSchedules:                            5,
+			ReportSchedulesEnabled:                     4,
+			ReportSchedulesRun30d:                      2,
+			AgentProfiles:                              9,
+			UpdateAttempts30d:                          4,
+			UpdateSuccesses30d:                         2,
+			UpdateFailures30d:                          1,
+			UpdateLastFailureCategory:                  "download",
+			ActiveAlertsCritical:                       2,
+			ActiveAlertsAge1h24h:                       2,
+			AlertsFiredCritical30d:                     5,
+			AlertsResolvedCritical30d:                  3,
+			AlertsResolution1h24h30d:                   3,
+			AlertsRepeatOccurrences30d:                 2,
+			AlertsSnoozedOccurrences30d:                2,
+			AlertsResolvedWhileSnoozed30d:              1,
+			AlertManagerTenants:                        2,
+			AlertDeliveryActiveTenants:                 1,
+			AlertFlappingEnabledTenants:                2,
+			AlertIntentPolicyConfiguredTenants:         1,
+			AlertEventHistoryAuthoritativeTenants:      2,
+			AlertActiveStateAuthoritativeTenants:       2,
+			PulseIntelligenceLoopConfigured:            true,
+			PulseIntelligenceLoopActive30d:             true,
+			PulseIntelligenceCompleteOperationsLoop30d: true,
+			PulseIntelligenceApprovedExecutionLoop30d:  true,
+			PulseIntelligenceResolvedOperationsLoop30d: true,
 			PulseIntelligencePatrolControlCompletedOperationsLoop30d:       true,
 			PulseIntelligencePatrolControlResolvedOperationsLoop30d:        true,
 			PulseIntelligencePatrolControlPaidCompletedOperationsLoop30d:   true,
@@ -1008,9 +1008,22 @@ func TestBuildPreview_UsesCurrentHeartbeatPayload(t *testing.T) {
 		t.Fatalf("preview time-to-monitoring bucket = %q, want present_at_first_observation", preview.TimeToFirstMonitoredResourceBucket)
 	}
 
-	record := decodeInstallIDRecordFile(t, filepath.Join(dir, installIDFile))
-	if record.InstallID != preview.InstallID {
-		t.Fatalf("persisted install ID = %q, want %q", record.InstallID, preview.InstallID)
+	// BuildPreview is strictly read-only: on a fresh dir it must not create .install_id.
+	if _, err := os.Stat(filepath.Join(dir, installIDFile)); !os.IsNotExist(err) {
+		t.Fatalf("BuildPreview should not create %s on fresh dir (stat err=%v)", installIDFile, err)
+	}
+	// When a valid .install_id already exists on disk, BuildPreview returns that exact ID.
+	persisted := getOrCreateInstallID(dir)
+	preview2, err := BuildPreview(Config{
+		Version:  "v6.0.0-rc.1-45-gABCDEF",
+		DataDir:  dir,
+		IsDocker: true,
+	})
+	if err != nil {
+		t.Fatalf("BuildPreview with existing install ID: %v", err)
+	}
+	if preview2.InstallID != persisted {
+		t.Fatalf("preview install ID = %q, want persisted %q", preview2.InstallID, persisted)
 	}
 }
 

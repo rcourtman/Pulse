@@ -4846,3 +4846,13 @@ polling paths.
 `resource.relationships` alongside `recentChanges` and `facetCounts` in
 `mergeCanonicalResource` with a reference copy and zero added polling or
 re-computation cost.
+
+
+### Lock-free mock provenance generation counter (30 November 2026)
+
+`internal/mock/integration.go` tracks mock-mode toggles with an atomic
+`ModeGeneration()` counter and `Monitor` mirrors alignment state atomically
+so provenance checks add minimal overhead on the steady live path while
+preserving registry cache reuse during both settled live and settled mock
+generations. Verified by
+`TestBuildRegistryWithProvenanceTracksTransitionsAndCache`.

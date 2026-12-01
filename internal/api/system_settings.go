@@ -7,10 +7,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net"
 	"net/http"
 	"os"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"strings"
 	"sync"
@@ -49,12 +51,15 @@ type SystemSettingsHandler struct {
 	// only the final writes would still lose fields from concurrent partial saves.
 	updateMu                 sync.Mutex
 	stateMu                  sync.RWMutex
+	themeBroadcastMu         sync.Mutex // Serializes WebSocket theme broadcasts in commit order
+	latestThemeSeq           uint64     // Monotonic commit sequence for theme updates
 	config                   *config.Config
 	persistence              *config.ConfigPersistence
 	wsHub                    *websocket.Hub
 	reloadSystemSettingsFunc func() // Function to reload cached system settings
 	reloadMonitorFunc        func() error
-	telemetryToggleFunc      func(enabled bool) // Called when telemetry is toggled at runtime
+	telemetryToggleFunc      func(enabled bool)                    // Legacy test callback when telemetry is toggled
+	telemetryToggleGenFunc   func(enabled bool, consentGen uint64) // Generation-stamped callback when telemetry is toggled at runtime
 	telemetryPreviewFunc     func() (telemetry.Ping, error)
 	telemetryResetFunc       func() (telemetry.Ping, error)
 	// Called after the Proxmox guest Docker inventory opt-in changes at
@@ -114,6 +119,12 @@ func NewSystemSettingsHandler(cfg *config.Config, persistence *config.ConfigPers
 // at runtime (true = start, false = stop).
 func (h *SystemSettingsHandler) SetTelemetryToggleFunc(fn func(enabled bool)) {
 	h.telemetryToggleFunc = fn
+}
+
+// SetTelemetryToggleGenerationFunc sets the generation-stamped callback invoked
+// when telemetry is toggled at runtime.
+func (h *SystemSettingsHandler) SetTelemetryToggleGenerationFunc(fn func(enabled bool, consentGen uint64)) {
+	h.telemetryToggleGenFunc = fn
 }
 
 // SetGuestDockerInventoryToggleFunc sets the callback invoked after the
@@ -269,22 +280,48 @@ func (h *SystemSettingsHandler) SetConfig(cfg *config.Config) {
 	if cfg == nil {
 		return
 	}
+	h.stateMu.Lock()
 	h.config = cfg
+	h.stateMu.Unlock()
+}
+
+func (h *SystemSettingsHandler) currentConfig() *config.Config {
+	if h == nil {
+		return nil
+	}
+	h.stateMu.RLock()
+	cfg := h.config
+	h.stateMu.RUnlock()
+	return cfg
 }
 
 func (h *SystemSettingsHandler) ensureWriteAccess(w http.ResponseWriter, r *http.Request) bool {
+	cfg := h.currentConfig()
 	// Require authentication
 	authWriter := &responseCapture{ResponseWriter: w}
-	if !checkAuth(h.config, authWriter, r, false) {
+	if !checkAuth(cfg, authWriter, r, false) {
 		if !authWriter.wrote {
 			writeErrorResponse(w, http.StatusUnauthorized, "unauthorized", "Unauthorized", nil)
 		}
 		return false
 	}
 
-	// Check if using proxy auth and if so, verify admin status
-	if h.config.ProxyAuthSecret != "" {
-		if valid, username, isAdmin := CheckProxyAuth(h.config, r); valid {
+	// Check if using proxy auth and if so, verify admin status using a
+	// synchronized snapshot of the proxy auth fields so reload cannot race.
+	config.Mu.RLock()
+	var proxyCfg config.Config
+	if cfg != nil {
+		proxyCfg = config.Config{
+			ProxyAuthSecret:        cfg.ProxyAuthSecret,
+			ProxyAuthUserHeader:    cfg.ProxyAuthUserHeader,
+			ProxyAuthRoleHeader:    cfg.ProxyAuthRoleHeader,
+			ProxyAuthAdminRole:     cfg.ProxyAuthAdminRole,
+			ProxyAuthRoleSeparator: cfg.ProxyAuthRoleSeparator,
+		}
+	}
+	config.Mu.RUnlock()
+	if proxyCfg.ProxyAuthSecret != "" {
+		if valid, username, isAdmin := CheckProxyAuth(&proxyCfg, r); valid {
 			if !isAdmin {
 				log.Warn().
 					Str("ip", r.RemoteAddr).
@@ -300,7 +337,7 @@ func (h *SystemSettingsHandler) ensureWriteAccess(w http.ResponseWriter, r *http
 	}
 
 	// SECURITY: Session users must match configured admin identity for settings writes.
-	if !ensureSettingsWriteScope(h.config, w, r) {
+	if !ensureSettingsWriteScope(cfg, w, r) {
 		return false
 	}
 
@@ -428,6 +465,49 @@ func applyDiscoveryConfigOverrides(current config.DiscoveryConfig, cfgMap map[st
 }
 
 // validateSystemSettings validates settings before applying them
+var (
+	systemSettingsCanonicalKeysOnce sync.Once
+	systemSettingsCanonicalKeys     []string
+)
+
+func getSystemSettingsCanonicalKeys() []string {
+	systemSettingsCanonicalKeysOnce.Do(func() {
+		t := reflect.TypeOf(config.SystemSettings{})
+		keys := make([]string, 0, t.NumField())
+		for i := 0; i < t.NumField(); i++ {
+			tag := t.Field(i).Tag.Get("json")
+			if tag == "" || tag == "-" {
+				continue
+			}
+			name, _, _ := strings.Cut(tag, ",")
+			if name != "" && name != "-" {
+				keys = append(keys, name)
+			}
+		}
+		systemSettingsCanonicalKeys = keys
+	})
+	return systemSettingsCanonicalKeys
+}
+
+func canonicalizeSystemSettingsRawKeys(raw map[string]interface{}) map[string]interface{} {
+	if len(raw) == 0 {
+		return raw
+	}
+	canonicalKeys := getSystemSettingsCanonicalKeys()
+	out := make(map[string]interface{}, len(raw))
+	for k, v := range raw {
+		mapped := k
+		for _, canon := range canonicalKeys {
+			if strings.EqualFold(k, canon) {
+				mapped = canon
+				break
+			}
+		}
+		out[mapped] = v
+	}
+	return out
+}
+
 func validateSystemSettings(_ *config.SystemSettings, rawRequest map[string]interface{}) error {
 	if value, present := rawRequest["allowedOrigins"]; present {
 		if _, ok := value.(string); !ok {
@@ -445,7 +525,19 @@ func validateSystemSettings(_ *config.SystemSettings, rawRequest map[string]inte
 		}
 	}
 
-	if val, ok := rawRequest["pvePollingInterval"]; ok {
+	rawFieldFold := func(name string) (interface{}, bool) {
+		if val, ok := rawRequest[name]; ok {
+			return val, true
+		}
+		for k, v := range rawRequest {
+			if strings.EqualFold(k, name) {
+				return v, true
+			}
+		}
+		return nil, false
+	}
+
+	if val, ok := rawFieldFold("pvePollingInterval"); ok {
 		if interval, ok := val.(float64); ok {
 			if interval <= 0 {
 				return fmt.Errorf("PVE polling interval must be positive (minimum 10 seconds)")
@@ -461,7 +553,7 @@ func validateSystemSettings(_ *config.SystemSettings, rawRequest map[string]inte
 		}
 	}
 
-	if val, ok := rawRequest["pbsPollingInterval"]; ok {
+	if val, ok := rawFieldFold("pbsPollingInterval"); ok {
 		if interval, ok := val.(float64); ok {
 			if interval <= 0 {
 				return fmt.Errorf("PBS polling interval must be positive (minimum 10 seconds)")
@@ -477,7 +569,7 @@ func validateSystemSettings(_ *config.SystemSettings, rawRequest map[string]inte
 		}
 	}
 
-	if val, ok := rawRequest["pmgPollingInterval"]; ok {
+	if val, ok := rawFieldFold("pmgPollingInterval"); ok {
 		if interval, ok := val.(float64); ok {
 			if interval <= 0 {
 				return fmt.Errorf("PMG polling interval must be positive (minimum 10 seconds)")
@@ -493,7 +585,7 @@ func validateSystemSettings(_ *config.SystemSettings, rawRequest map[string]inte
 		}
 	}
 
-	if val, ok := rawRequest["backupPollingInterval"]; ok {
+	if val, ok := rawFieldFold("backupPollingInterval"); ok {
 		if interval, ok := val.(float64); ok {
 			if interval < 0 {
 				return fmt.Errorf("backup polling interval cannot be negative")
@@ -757,8 +849,9 @@ func (h *SystemSettingsHandler) HandleGetSystemSettings(w http.ResponseWriter, r
 		return
 	}
 
+	cfg := h.currentConfig()
 	// SECURITY: Session users must match configured admin identity for settings reads.
-	if !ensureSettingsReadScope(h.config, w, r) {
+	if !ensureSettingsReadScope(cfg, w, r) {
 		return
 	}
 
@@ -777,22 +870,35 @@ func (h *SystemSettingsHandler) HandleGetSystemSettings(w http.ResponseWriter, r
 			Str("theme", settings.Theme).
 			Msg("Loaded system settings for API response")
 
-		settings.UpdateChannel = config.EffectiveUpdateChannel(settings.UpdateChannel, h.config.UpdateChannel)
+		config.Mu.RLock()
+		cfgUpdateChannel := cfg.UpdateChannel
+		cfgAllowedOrigins := cfg.AllowedOrigins
+		cfgPVEPollingInterval := cfg.PVEPollingInterval
+		cfgBackupPollingInterval := cfg.BackupPollingInterval
+		cfgEnableBackupPolling := cfg.EnableBackupPolling
+		cfgDiscovery := config.CloneDiscoveryConfig(cfg.Discovery)
+		cfgTemperatureMonitoringEnabled := cfg.TemperatureMonitoringEnabled
+		cfgDisableDockerUpdateActions := cfg.DisableDockerUpdateActions
+		cfgEnableProxmoxGuestDockerInventory := cfg.EnableProxmoxGuestDockerInventory
+		cfgEnvOverrides := maps.Clone(cfg.EnvOverrides)
+		config.Mu.RUnlock()
+
+		settings.UpdateChannel = config.EffectiveUpdateChannel(settings.UpdateChannel, cfgUpdateChannel)
 		// Expose the effective policy, including deployment overrides and clears.
-		settings.AllowedOrigins = h.config.AllowedOrigins
+		settings.AllowedOrigins = cfgAllowedOrigins
 		// Always expose effective backup polling configuration
-		settings.PVEPollingInterval = int(h.config.PVEPollingInterval.Seconds())
-		settings.BackupPollingInterval = int(h.config.BackupPollingInterval.Seconds())
-		enabled := h.config.EnableBackupPolling
+		settings.PVEPollingInterval = int(cfgPVEPollingInterval.Seconds())
+		settings.BackupPollingInterval = int(cfgBackupPollingInterval.Seconds())
+		enabled := cfgEnableBackupPolling
 		settings.BackupPollingEnabled = &enabled
-		settings.DiscoveryConfig = config.CloneDiscoveryConfig(h.config.Discovery)
-		settings.TemperatureMonitoringEnabled = h.config.TemperatureMonitoringEnabled
+		settings.DiscoveryConfig = cfgDiscovery
+		settings.TemperatureMonitoringEnabled = cfgTemperatureMonitoringEnabled
 		// Expose Docker update actions setting (respects env override)
-		settings.DisableDockerUpdateActions = h.config.DisableDockerUpdateActions
+		settings.DisableDockerUpdateActions = cfgDisableDockerUpdateActions
 		// Expose the Proxmox guest Docker inventory opt-in (respects env override)
-		settings.EnableProxmoxGuestDockerInventory = h.config.EnableProxmoxGuestDockerInventory
-		// Expose effective telemetry value (respects env override)
-		effectiveTelemetry := h.config.TelemetryEnabled
+		settings.EnableProxmoxGuestDockerInventory = cfgEnableProxmoxGuestDockerInventory
+		// Expose effective telemetry value from the shared synchronized consent resolver
+		effectiveTelemetry := ResolveEffectiveTelemetryEnabled(cfg, h.persistence)
 		settings.TelemetryEnabled = &effectiveTelemetry
 		proEdition := edition.IsPro()
 		if h.isProEditionFunc != nil {
@@ -804,16 +910,42 @@ func (h *SystemSettingsHandler) HandleGetSystemSettings(w http.ResponseWriter, r
 			settings.AutoUpdatePreviewConsent = false
 		}
 		settings.AutoUpdateEnabled = config.EffectiveAutoUpdateEnabledForEdition(settings.UpdateChannel, settings.AutoUpdateEnabled, settings.AutoUpdatePreviewConsent, proEdition, settings.AutoUpdateProConsent)
+
+		response := EmptySystemSettingsResponse()
+		response.SystemSettings = *settings
+		if len(cfgEnvOverrides) > 0 || config.IsAutoUpdateDisabledByEnv() {
+			copied := make(map[string]bool, len(cfgEnvOverrides)+2)
+			for k, v := range cfgEnvOverrides {
+				copied[k] = v
+			}
+			if config.IsAutoUpdateDisabledByEnv() {
+				copied["autoUpdateEnabled"] = true
+				copied["PULSE_DISABLE_AUTO_UPDATE"] = true
+			}
+			response.EnvOverrides = copied
+		}
+		detectCapability := h.autoUpdateCapabilityFunc
+		if detectCapability == nil {
+			detectCapability = pulseupdates.DetectAutoUpdateCapability
+		}
+		capVal := detectCapability()
+		response.AutoUpdateCapability = &capVal
+		response = response.NormalizeCollections()
+
+		if err := utils.WriteJSONResponse(w, response); err != nil {
+			log.Error().Err(err).Msg("Failed to write system settings response")
+		}
+		return
 	}
 
 	// Include env override information
 	response := EmptySystemSettingsResponse()
-	if settings != nil {
-		response.SystemSettings = *settings
-	}
-	if len(h.config.EnvOverrides) > 0 || config.IsAutoUpdateDisabledByEnv() {
-		copied := make(map[string]bool, len(h.config.EnvOverrides)+2)
-		for k, v := range h.config.EnvOverrides {
+	config.Mu.RLock()
+	cfgEnvOverrides := maps.Clone(cfg.EnvOverrides)
+	config.Mu.RUnlock()
+	if len(cfgEnvOverrides) > 0 || config.IsAutoUpdateDisabledByEnv() {
+		copied := make(map[string]bool, len(cfgEnvOverrides)+2)
+		for k, v := range cfgEnvOverrides {
 			copied[k] = v
 		}
 		if config.IsAutoUpdateDisabledByEnv() {
@@ -843,7 +975,8 @@ func (h *SystemSettingsHandler) HandleGetTelemetryPreview(w http.ResponseWriter,
 		return
 	}
 
-	if !ensureSettingsReadScope(h.config, w, r) {
+	cfg := h.currentConfig()
+	if !ensureSettingsReadScope(cfg, w, r) {
 		return
 	}
 
@@ -859,8 +992,9 @@ func (h *SystemSettingsHandler) HandleGetTelemetryPreview(w http.ResponseWriter,
 		return
 	}
 
+	telemetryEnabled := ResolveEffectiveTelemetryEnabled(cfg, h.persistence)
 	if err := utils.WriteJSONResponse(w, TelemetryPreviewResponse{
-		Enabled: h.config.TelemetryEnabled,
+		Enabled: telemetryEnabled,
 		Payload: payload,
 	}); err != nil {
 		log.Error().Err(err).Msg("Failed to write telemetry preview response")
@@ -893,8 +1027,9 @@ func (h *SystemSettingsHandler) HandleResetTelemetryID(w http.ResponseWriter, r 
 
 	log.Info().Msg("Telemetry install ID reset")
 
+	telemetryEnabled := ResolveEffectiveTelemetryEnabled(h.currentConfig(), h.persistence)
 	if err := utils.WriteJSONResponse(w, TelemetryPreviewResponse{
-		Enabled: h.config.TelemetryEnabled,
+		Enabled: telemetryEnabled,
 		Payload: payload,
 	}); err != nil {
 		log.Error().Err(err).Msg("Failed to write telemetry reset response")
@@ -909,17 +1044,27 @@ func (h *SystemSettingsHandler) HandleUpdateSystemSettings(w http.ResponseWriter
 	}
 
 	h.updateMu.Lock()
-	defer h.updateMu.Unlock()
+	updateMuHeld := true
+	releaseUpdateMu := func() {
+		if updateMuHeld {
+			updateMuHeld = false
+			h.updateMu.Unlock()
+		}
+	}
+	defer releaseUpdateMu()
 
 	if !h.ensureWriteAccess(w, r) {
 		return
 	}
 
-	// Load existing settings first to preserve fields not in the request
+	// Load existing settings first to preserve fields not in the request.
+	// Fail closed on read/parse error so an ordinary settings save can never
+	// overwrite a corrupt or unreadable system.json with defaults.
 	existingSettings, err := h.persistence.LoadSystemSettings()
 	if err != nil {
 		log.Error().Err(err).Msg("Failed to load existing settings")
-		existingSettings = config.DefaultSystemSettings()
+		writeErrorResponse(w, http.StatusInternalServerError, "settings_load_failed", "Failed to load existing settings", nil)
+		return
 	}
 	if existingSettings == nil {
 		existingSettings = config.DefaultSystemSettings()
@@ -927,24 +1072,35 @@ func (h *SystemSettingsHandler) HandleUpdateSystemSettings(w http.ResponseWriter
 
 	// Limit request body to 64KB to prevent memory exhaustion
 	r.Body = http.MaxBytesReader(w, r.Body, 64*1024)
-
-	// Read the request body into a map to check which fields were provided
-	var rawRequest map[string]interface{}
-	if err := json.NewDecoder(r.Body).Decode(&rawRequest); err != nil {
-		writeErrorResponse(w, http.StatusBadRequest, "invalid_request", "Invalid request body", nil)
-		return
-	}
-
-	// Convert the map back to JSON for decoding into struct
-	jsonBytes, err := json.Marshal(rawRequest)
+	bodyBytes, err := io.ReadAll(r.Body)
 	if err != nil {
 		writeErrorResponse(w, http.StatusBadRequest, "invalid_request", "Invalid request body", nil)
 		return
 	}
 
-	// Decode into updates struct
+	// Validate original JSON tokens before map/struct decoding so repeated
+	// identical spellings (e.g. duplicate telemetryEnabled) and conflicting
+	// case-fold aliases are rejected instead of silently collapsing.
+	strictFields, err := config.ValidateStrictSystemSettingsJSONObject(bodyBytes)
+	if err != nil {
+		writeErrorResponse(w, http.StatusBadRequest, "invalid_request", err.Error(), nil)
+		return
+	}
+
+	// Read the validated request body into a map to check which fields were provided
+	var rawRequest map[string]interface{}
+	if err := json.Unmarshal(bodyBytes, &rawRequest); err != nil {
+		writeErrorResponse(w, http.StatusBadRequest, "invalid_request", "Invalid request body", nil)
+		return
+	}
+	// Canonicalize top-level keys with strings.EqualFold against SystemSettings
+	// JSON tags so validation, persistence, and runtime updates agree with
+	// encoding/json for every case spelling (e.g. PBSPollingInterval).
+	rawRequest = canonicalizeSystemSettingsRawKeys(rawRequest)
+
+	// Decode original validated JSON bytes directly into updates struct
 	var updates config.SystemSettings
-	if err := json.Unmarshal(jsonBytes, &updates); err != nil {
+	if err := json.Unmarshal(bodyBytes, &updates); err != nil {
 		writeErrorResponse(w, http.StatusBadRequest, "invalid_request", "Invalid request body", nil)
 		return
 	}
@@ -955,8 +1111,37 @@ func (h *SystemSettingsHandler) HandleUpdateSystemSettings(w http.ResponseWriter
 		return
 	}
 
+	// Use one case-insensitive field-presence decision across env-lock check,
+	// persistence, runtime mutation, and live toggle callback.
+	telemetryFieldPresent := false
+	for key := range strictFields {
+		if strings.EqualFold(key, "telemetryEnabled") {
+			telemetryFieldPresent = true
+			break
+		}
+	}
+	if !telemetryFieldPresent {
+		updates.TelemetryEnabled = nil
+	}
+
+	cfg := h.currentConfig()
+	// Snapshot all shared config fields once under config.Mu.RLock() and
+	// release before validation or persistence so concurrent reload/import
+	// writers never race with unlocked reads.
+	config.Mu.RLock()
+	telemetryEnvLocked := cfg.EnvOverrides["PULSE_TELEMETRY"] || cfg.EnvOverrides["telemetryEnabled"]
+	allowedOriginsLocked := cfg.EnvOverrides["ALLOWED_ORIGINS"] || cfg.EnvOverrides["allowedOrigins"]
+	currentAllowedOrigins := cfg.AllowedOrigins
+	guestDockerInventoryLocked := cfg.EnvOverrides["PULSE_ENABLE_PROXMOX_GUEST_DOCKER_INVENTORY"] ||
+		cfg.EnvOverrides["enableProxmoxGuestDockerInventory"]
+	currentUpdateChannel := cfg.UpdateChannel
+	prevTempEnabled := cfg.TemperatureMonitoringEnabled
+	currentPVEPollingInterval := cfg.PVEPollingInterval
+	prevDiscoveryEnabled := cfg.DiscoveryEnabled
+	config.Mu.RUnlock()
+
 	// Reject early if telemetryEnabled is locked by env var
-	if _, ok := rawRequest["telemetryEnabled"]; ok && h.config.EnvOverrides["PULSE_TELEMETRY"] {
+	if telemetryFieldPresent && telemetryEnvLocked {
 		writeErrorResponse(w, http.StatusConflict, "env_locked", "telemetryEnabled is locked by the PULSE_TELEMETRY environment variable", nil)
 		return
 	}
@@ -965,8 +1150,7 @@ func (h *SystemSettingsHandler) HandleUpdateSystemSettings(w http.ResponseWriter
 	// Accept an unchanged value without copying the override into system.json;
 	// reject attempts to change it, before persisting any part of the patch.
 	_, allowedOriginsUpdated := rawRequest["allowedOrigins"]
-	allowedOriginsLocked := h.config.EnvOverrides["ALLOWED_ORIGINS"] || h.config.EnvOverrides["allowedOrigins"]
-	if allowedOriginsUpdated && allowedOriginsLocked && updates.AllowedOrigins != h.config.AllowedOrigins {
+	if allowedOriginsUpdated && allowedOriginsLocked && updates.AllowedOrigins != currentAllowedOrigins {
 		writeErrorResponse(w, http.StatusConflict, "env_locked", "allowedOrigins is locked by the ALLOWED_ORIGINS environment variable", nil)
 		return
 	}
@@ -980,7 +1164,6 @@ func (h *SystemSettingsHandler) HandleUpdateSystemSettings(w http.ResponseWriter
 	// Start with existing settings
 	settings := *existingSettings
 	discoveryConfigUpdated := false
-	prevTempEnabled := h.config.TemperatureMonitoringEnabled
 	tempToggleRequested := false
 	pveIntervalChanged := false
 
@@ -1073,8 +1256,7 @@ func (h *SystemSettingsHandler) HandleUpdateSystemSettings(w http.ResponseWriter
 	if _, ok := rawRequest["enableProxmoxGuestDockerInventory"]; ok {
 		// The environment opt-in is a deploy-time decision; a locked value
 		// must not be changeable through the API at all.
-		if h.config.EnvOverrides["PULSE_ENABLE_PROXMOX_GUEST_DOCKER_INVENTORY"] ||
-			h.config.EnvOverrides["enableProxmoxGuestDockerInventory"] {
+		if guestDockerInventoryLocked {
 			writeErrorResponse(w, http.StatusBadRequest, "env_override",
 				"Proxmox guest Docker inventory is locked by the PULSE_ENABLE_PROXMOX_GUEST_DOCKER_INVENTORY environment variable", nil)
 			return
@@ -1085,14 +1267,14 @@ func (h *SystemSettingsHandler) HandleUpdateSystemSettings(w http.ResponseWriter
 	if _, ok := rawRequest["reduceProUpsellNoise"]; ok {
 		settings.ReduceProUpsellNoise = updates.ReduceProUpsellNoise
 	}
-	if _, ok := rawRequest["telemetryEnabled"]; ok && updates.TelemetryEnabled != nil {
+	if telemetryFieldPresent && updates.TelemetryEnabled != nil {
 		settings.TelemetryEnabled = updates.TelemetryEnabled
 		// Note: h.config.TelemetryEnabled is updated after successful persistence below
 	}
 	if _, ok := rawRequest["fullWidthMode"]; ok {
 		settings.FullWidthMode = updates.FullWidthMode
 	}
-	settings.UpdateChannel = config.EffectiveUpdateChannel(settings.UpdateChannel, h.config.UpdateChannel)
+	settings.UpdateChannel = config.EffectiveUpdateChannel(settings.UpdateChannel, currentUpdateChannel)
 	proEdition := edition.IsPro()
 	if h.isProEditionFunc != nil {
 		proEdition = h.isProEditionFunc()
@@ -1129,88 +1311,261 @@ func (h *SystemSettingsHandler) HandleUpdateSystemSettings(w http.ResponseWriter
 		if newInterval < 10*time.Second {
 			newInterval = 10 * time.Second
 		}
-		if h.config.PVEPollingInterval != newInterval {
+		if currentPVEPollingInterval != newInterval {
 			pveIntervalChanged = true
 		}
 	}
 
-	prevDiscoveryEnabled := h.config.DiscoveryEnabled
+	// ---- Persist FIRST atomically, then apply to in-memory config ----
+	// Re-read env overrides briefly under config.Mu.RLock() and release before
+	// persistence I/O so a stalled config volume never blocks checkAuth across
+	// tenants, and never acquire config.Mu inside the persistence callback (no
+	// lock-order inversion with monitor reload or config import). Apply ONLY
+	// the requested patch fields directly onto `latest` inside
+	// UpdateSystemSettings so a concurrent backup import is never overwritten.
+	var (
+		saveErr                       error
+		persistedSettings             config.SystemSettings
+		telemetryCommitGen            uint64
+		telemetryEnvLockedNow         bool
+		allowedOriginsLockedNow       bool
+		guestDockerInventoryLockedNow bool
+	)
+	cfgMapForPatch, hasDiscoveryCfgPatch := discoveryConfigMap(rawRequest)
+	config.Mu.RLock()
+	cfg = h.currentConfig()
+	allowedOriginsLocked = cfg.EnvOverrides["ALLOWED_ORIGINS"] || cfg.EnvOverrides["allowedOrigins"]
+	latestUpdateChannel := cfg.UpdateChannel
+	if telemetryFieldPresent && (cfg.EnvOverrides["PULSE_TELEMETRY"] || cfg.EnvOverrides["telemetryEnabled"]) {
+		telemetryEnvLockedNow = true
+	} else if allowedOriginsUpdated && allowedOriginsLocked && updates.AllowedOrigins != cfg.AllowedOrigins {
+		allowedOriginsLockedNow = true
+	} else if guestDockerInventoryToggleRequested && (cfg.EnvOverrides["PULSE_ENABLE_PROXMOX_GUEST_DOCKER_INVENTORY"] || cfg.EnvOverrides["enableProxmoxGuestDockerInventory"]) {
+		guestDockerInventoryLockedNow = true
+	}
+	config.Mu.RUnlock()
 
-	// ---- Persist FIRST, then apply to in-memory config ----
-	// This ensures runtime state never diverges from disk on save failure.
-	if err := h.persistence.SaveSystemSettings(settings); err != nil {
-		log.Error().Err(err).Msg("Failed to save system settings")
+	if !telemetryEnvLockedNow && !allowedOriginsLockedNow && !guestDockerInventoryLockedNow {
+		clearConsentFence := telemetryFieldPresent && updates.TelemetryEnabled != nil
+		persistedSettings, telemetryCommitGen, saveErr = h.persistence.UpdateSystemSettingsWithConsentGenerationOptions(func(latest *config.SystemSettings) error {
+			if _, ok := rawRequest["pvePollingInterval"]; ok {
+				latest.PVEPollingInterval = updates.PVEPollingInterval
+			}
+			if _, ok := rawRequest["pbsPollingInterval"]; ok {
+				latest.PBSPollingInterval = updates.PBSPollingInterval
+			}
+			if _, ok := rawRequest["pmgPollingInterval"]; ok {
+				latest.PMGPollingInterval = updates.PMGPollingInterval
+			}
+			if _, ok := rawRequest["backupPollingInterval"]; ok {
+				latest.BackupPollingInterval = updates.BackupPollingInterval
+			}
+			if allowedOriginsUpdated && !allowedOriginsLocked {
+				latest.AllowedOrigins = updates.AllowedOrigins
+			}
+			if _, ok := rawRequest["connectionTimeout"]; ok {
+				latest.ConnectionTimeout = updates.ConnectionTimeout
+			}
+			if updates.UpdateChannel != "" {
+				latest.UpdateChannel = updates.UpdateChannel
+			}
+			if updates.Theme != "" {
+				latest.Theme = updates.Theme
+			}
+			if updates.DiscoverySubnet != "" {
+				latest.DiscoverySubnet = updates.DiscoverySubnet
+			}
+			if hasDiscoveryCfgPatch && cfgMapForPatch != nil {
+				curDisc := config.CloneDiscoveryConfig(latest.DiscoveryConfig)
+				normDisc, err := applyDiscoveryConfigOverrides(curDisc, cfgMapForPatch)
+				if err != nil {
+					return err
+				}
+				latest.DiscoveryConfig = normDisc
+			}
+			if _, ok := rawRequest["allowedEmbedOrigins"]; ok {
+				latest.AllowedEmbedOrigins = updates.AllowedEmbedOrigins
+			}
+			if _, ok := rawRequest["webhookAllowedPrivateCIDRs"]; ok {
+				latest.WebhookAllowedPrivateCIDRs = updates.WebhookAllowedPrivateCIDRs
+			}
+			if _, ok := rawRequest["publicURL"]; ok {
+				latest.PublicURL = updates.PublicURL
+			}
+			if _, ok := rawRequest["reportBranding"]; ok {
+				latest.ReportBranding = updates.ReportBranding
+			}
+			if _, ok := rawRequest["autoUpdateEnabled"]; ok {
+				latest.AutoUpdateEnabled = updates.AutoUpdateEnabled
+			}
+			if _, ok := rawRequest["autoUpdatePreviewConsent"]; ok {
+				latest.AutoUpdatePreviewConsent = updates.AutoUpdatePreviewConsent
+			}
+			if _, ok := rawRequest["autoUpdateProConsent"]; ok {
+				latest.AutoUpdateProConsent = updates.AutoUpdateProConsent
+			}
+			if _, ok := rawRequest["discoveryEnabled"]; ok {
+				latest.DiscoveryEnabled = updates.DiscoveryEnabled
+			}
+			if _, ok := rawRequest["allowEmbedding"]; ok {
+				latest.AllowEmbedding = updates.AllowEmbedding
+			}
+			if _, ok := rawRequest["hideLocalLogin"]; ok {
+				latest.HideLocalLogin = updates.HideLocalLogin
+			}
+			if _, ok := rawRequest["backupPollingEnabled"]; ok {
+				latest.BackupPollingEnabled = updates.BackupPollingEnabled
+			}
+			if _, ok := rawRequest["temperatureMonitoringEnabled"]; ok {
+				latest.TemperatureMonitoringEnabled = updates.TemperatureMonitoringEnabled
+			}
+			if _, ok := rawRequest["disableDockerUpdateActions"]; ok {
+				latest.DisableDockerUpdateActions = updates.DisableDockerUpdateActions
+			}
+			if guestDockerInventoryToggleRequested {
+				latest.EnableProxmoxGuestDockerInventory = updates.EnableProxmoxGuestDockerInventory
+			}
+			if _, ok := rawRequest["reduceProUpsellNoise"]; ok {
+				latest.ReduceProUpsellNoise = updates.ReduceProUpsellNoise
+			}
+			if telemetryFieldPresent && updates.TelemetryEnabled != nil {
+				latest.TelemetryEnabled = updates.TelemetryEnabled
+			}
+			if _, ok := rawRequest["fullWidthMode"]; ok {
+				latest.FullWidthMode = updates.FullWidthMode
+			}
+			latest.UpdateChannel = config.EffectiveUpdateChannel(latest.UpdateChannel, latestUpdateChannel)
+			latest.AutoUpdateProConsent = config.EffectiveAutoUpdateProConsent(latest.AutoUpdateEnabled, proEdition, latest.AutoUpdateProConsent)
+			latest.AutoUpdatePreviewConsent = config.EffectiveAutoUpdatePreviewConsent(latest.UpdateChannel, latest.AutoUpdateEnabled, latest.AutoUpdatePreviewConsent)
+			if proEdition && !latest.AutoUpdateProConsent {
+				latest.AutoUpdatePreviewConsent = false
+			}
+			latest.AutoUpdateEnabled = config.EffectiveAutoUpdateEnabledForEdition(latest.UpdateChannel, latest.AutoUpdateEnabled, latest.AutoUpdatePreviewConsent, proEdition, latest.AutoUpdateProConsent)
+			return nil
+		}, clearConsentFence)
+	}
+
+	if telemetryEnvLockedNow {
+		writeErrorResponse(w, http.StatusConflict, "env_locked", "telemetryEnabled is locked by the PULSE_TELEMETRY environment variable", nil)
+		return
+	}
+	if allowedOriginsLockedNow {
+		writeErrorResponse(w, http.StatusConflict, "env_locked", "allowedOrigins is locked by the ALLOWED_ORIGINS environment variable", nil)
+		return
+	}
+	if guestDockerInventoryLockedNow {
+		writeErrorResponse(w, http.StatusBadRequest, "env_override",
+			"Proxmox guest Docker inventory is locked by the PULSE_ENABLE_PROXMOX_GUEST_DOCKER_INVENTORY environment variable", nil)
+		return
+	}
+	if saveErr != nil {
+		log.Error().Err(saveErr).Msg("Failed to save system settings")
 		writeErrorResponse(w, http.StatusInternalServerError, "save_failed", "Failed to save settings", nil)
 		return
 	}
+	// Use the freshly merged persisted settings so runtime publication reflects
+	// any concurrent import/update fields preserved in `latest`.
+	settings = persistedSettings
 
 	// ---- Apply config and capture tenant runtime settings together ----
-	// Disk has committed. Do not let a generic visitor read a partial config,
-	// or run runtime callbacks while holding the constructor-template lock.
+	// Disk has committed. Publish all shared config fields under config.Mu so
+	// concurrent GET /api/system/settings, /api/runtime/display, and reload
+	// readers never race with writes, and re-check the telemetry env lock and
+	// committed consent generation before mutating cfg.TelemetryEnabled so a
+	// newer concurrent import cannot be overwritten by an older settings POST.
 	guestDockerInventoryChanged, telemetryChanged := false, false
+	var telemetryPublishedGen uint64
+	appliedDiscoverySubnet := ""
+	var appliedBackupPollingInterval time.Duration
 	h.updateInstanceConfig(func() {
+		config.Mu.Lock()
+		defer config.Mu.Unlock()
+		cfg := h.currentConfig()
+
 		if _, ok := rawRequest["pvePollingInterval"]; ok && settings.PVEPollingInterval > 0 {
 			newInterval := time.Duration(settings.PVEPollingInterval) * time.Second
 			if newInterval < 10*time.Second {
 				newInterval = 10 * time.Second
 			}
-			h.config.PVEPollingInterval = newInterval
+			cfg.PVEPollingInterval = newInterval
 		}
-		if allowedOriginsUpdated && !allowedOriginsLocked {
-			h.config.AllowedOrigins = settings.AllowedOrigins
+		if allowedOriginsUpdated && !cfg.EnvOverrides["ALLOWED_ORIGINS"] && !cfg.EnvOverrides["allowedOrigins"] {
+			cfg.AllowedOrigins = settings.AllowedOrigins
+			config.AdvanceAllowedOriginsRevision()
 		}
-		if settings.ConnectionTimeout > 0 {
-			h.config.ConnectionTimeout = time.Duration(settings.ConnectionTimeout) * time.Second
+		if _, ok := rawRequest["connectionTimeout"]; ok && settings.ConnectionTimeout > 0 {
+			cfg.ConnectionTimeout = time.Duration(settings.ConnectionTimeout) * time.Second
 		}
-		if settings.PBSPollingInterval > 0 {
-			h.config.PBSPollingInterval = time.Duration(settings.PBSPollingInterval) * time.Second
+		if _, ok := rawRequest["pbsPollingInterval"]; ok && settings.PBSPollingInterval > 0 {
+			cfg.PBSPollingInterval = time.Duration(settings.PBSPollingInterval) * time.Second
 		}
-		if settings.PMGPollingInterval > 0 {
-			h.config.PMGPollingInterval = time.Duration(settings.PMGPollingInterval) * time.Second
+		if _, ok := rawRequest["pmgPollingInterval"]; ok && settings.PMGPollingInterval > 0 {
+			cfg.PMGPollingInterval = time.Duration(settings.PMGPollingInterval) * time.Second
 		}
 		if _, ok := rawRequest["backupPollingInterval"]; ok {
 			if settings.BackupPollingInterval <= 0 {
-				h.config.BackupPollingInterval = 0
+				cfg.BackupPollingInterval = 0
 			} else {
-				h.config.BackupPollingInterval = time.Duration(settings.BackupPollingInterval) * time.Second
+				cfg.BackupPollingInterval = time.Duration(settings.BackupPollingInterval) * time.Second
 			}
 		}
-		if settings.BackupPollingEnabled != nil {
-			h.config.EnableBackupPolling = *settings.BackupPollingEnabled
+		if _, ok := rawRequest["backupPollingEnabled"]; ok && settings.BackupPollingEnabled != nil {
+			cfg.EnableBackupPolling = *settings.BackupPollingEnabled
 		}
-		// The background updater and full reload share config.Mu for channel
-		// selection; the ordinary settings writer must publish on it too.
-		config.Mu.Lock()
-		h.config.UpdateChannel = settings.UpdateChannel
-		h.config.AutoUpdateProConsent = settings.AutoUpdateProConsent
-		h.config.AutoUpdatePreviewConsent = settings.AutoUpdatePreviewConsent
-		h.config.AutoUpdateEnabled = config.EffectiveAutoUpdateEnabledForEdition(settings.UpdateChannel, settings.AutoUpdateEnabled, settings.AutoUpdatePreviewConsent, proEdition, settings.AutoUpdateProConsent)
-		config.Mu.Unlock()
-		h.config.DiscoveryEnabled = settings.DiscoveryEnabled
-		if settings.DiscoverySubnet != "" {
-			h.config.DiscoverySubnet = settings.DiscoverySubnet
+		if updates.UpdateChannel != "" {
+			cfg.UpdateChannel = settings.UpdateChannel
 		}
-		h.config.Discovery = config.CloneDiscoveryConfig(settings.DiscoveryConfig)
+		_, autoUpdateRequested := rawRequest["autoUpdateEnabled"]
+		_, previewConsentRequested := rawRequest["autoUpdatePreviewConsent"]
+		_, proConsentRequested := rawRequest["autoUpdateProConsent"]
+		if autoUpdateRequested || previewConsentRequested || proConsentRequested || updates.UpdateChannel != "" {
+			cfg.AutoUpdateProConsent = settings.AutoUpdateProConsent
+			cfg.AutoUpdatePreviewConsent = settings.AutoUpdatePreviewConsent
+			cfg.AutoUpdateEnabled = config.EffectiveAutoUpdateEnabledForEdition(cfg.UpdateChannel, settings.AutoUpdateEnabled, settings.AutoUpdatePreviewConsent, proEdition, settings.AutoUpdateProConsent)
+		}
+		if _, ok := rawRequest["discoveryEnabled"]; ok {
+			cfg.DiscoveryEnabled = settings.DiscoveryEnabled
+		}
+		if updates.DiscoverySubnet != "" {
+			cfg.DiscoverySubnet = settings.DiscoverySubnet
+		}
+		if discoveryConfigUpdated {
+			cfg.Discovery = config.CloneDiscoveryConfig(settings.DiscoveryConfig)
+		}
 		if tempToggleRequested {
-			h.config.TemperatureMonitoringEnabled = settings.TemperatureMonitoringEnabled
+			cfg.TemperatureMonitoringEnabled = settings.TemperatureMonitoringEnabled
 		}
-		h.config.DisableDockerUpdateActions = settings.DisableDockerUpdateActions
+		if _, ok := rawRequest["disableDockerUpdateActions"]; ok {
+			cfg.DisableDockerUpdateActions = settings.DisableDockerUpdateActions
+		}
 		if guestDockerInventoryToggleRequested &&
-			h.config.EnableProxmoxGuestDockerInventory != settings.EnableProxmoxGuestDockerInventory {
-			h.config.EnableProxmoxGuestDockerInventory = settings.EnableProxmoxGuestDockerInventory
+			!cfg.EnvOverrides["PULSE_ENABLE_PROXMOX_GUEST_DOCKER_INVENTORY"] &&
+			!cfg.EnvOverrides["enableProxmoxGuestDockerInventory"] &&
+			cfg.EnableProxmoxGuestDockerInventory != settings.EnableProxmoxGuestDockerInventory {
+			cfg.EnableProxmoxGuestDockerInventory = settings.EnableProxmoxGuestDockerInventory
 			guestDockerInventoryChanged = true
 		}
 		// A null/omitted preference is not a transition, even if disk and runtime
-		// differ. Repeated saves must not restart the telemetry sender either.
-		if updates.TelemetryEnabled != nil && h.config.TelemetryEnabled != *updates.TelemetryEnabled {
-			h.config.TelemetryEnabled = *updates.TelemetryEnabled
-			telemetryChanged = true
+		// differ. Re-verify EnvOverrides and the committed consent generation
+		// under config.Mu so a concurrent reload or newer backup import cannot
+		// be overwritten by an earlier settings POST.
+		if telemetryFieldPresent && updates.TelemetryEnabled != nil &&
+			!cfg.EnvOverrides["PULSE_TELEMETRY"] && !cfg.EnvOverrides["telemetryEnabled"] &&
+			config.TelemetryConsentGeneration() == telemetryCommitGen {
+			if cfg.TelemetryEnabled != *updates.TelemetryEnabled {
+				cfg.TelemetryEnabled = *updates.TelemetryEnabled
+				telemetryChanged = true
+				AdvanceTelemetryConsentGeneration()
+				telemetryPublishedGen = config.TelemetryConsentGeneration()
+			}
 		}
 		if _, ok := rawRequest["publicURL"]; ok {
-			h.config.PublicURL = settings.PublicURL
+			cfg.PublicURL = settings.PublicURL
 			// Operator input, even empty, supersedes any auto-detected guess.
-			h.config.PublicURLAutoDetected = false
+			cfg.PublicURLAutoDetected = false
 		}
+		appliedDiscoverySubnet = cfg.DiscoverySubnet
+		appliedBackupPollingInterval = cfg.BackupPollingInterval
 	})
 	if guestDockerInventoryChanged {
 		if h.guestDockerInventoryToggleFunc != nil {
@@ -1219,23 +1574,21 @@ func (h *SystemSettingsHandler) HandleUpdateSystemSettings(w http.ResponseWriter
 		log.Info().Bool("enabled", settings.EnableProxmoxGuestDockerInventory).
 			Msg("Proxmox guest Docker inventory opt-in changed via settings")
 	}
-	if telemetryChanged && h.telemetryToggleFunc != nil {
-		h.telemetryToggleFunc(*updates.TelemetryEnabled)
-	}
 
 	// ---- Side effects (discovery, temperature, notifications) ----
+	_, discoveryToggleRequested := rawRequest["discoveryEnabled"]
 	if h.getMonitor(r.Context()) != nil {
-		if settings.DiscoveryEnabled && !prevDiscoveryEnabled {
-			subnet := h.config.DiscoverySubnet
+		if discoveryToggleRequested && settings.DiscoveryEnabled && !prevDiscoveryEnabled {
+			subnet := appliedDiscoverySubnet
 			if subnet == "" {
 				subnet = "auto"
 			}
 			h.getMonitor(r.Context()).StartDiscoveryService(context.Background(), h.wsHub, subnet)
 			log.Info().Msg("Discovery service started via settings update")
-		} else if !settings.DiscoveryEnabled && prevDiscoveryEnabled {
+		} else if discoveryToggleRequested && !settings.DiscoveryEnabled && prevDiscoveryEnabled {
 			h.getMonitor(r.Context()).StopDiscoveryService()
 			log.Info().Msg("Discovery service stopped via settings update")
-		} else if settings.DiscoveryEnabled && settings.DiscoverySubnet != "" {
+		} else if updates.DiscoverySubnet != "" && settings.DiscoveryEnabled {
 			if svc := h.getMonitor(r.Context()).GetDiscoveryService(); svc != nil {
 				svc.SetSubnet(settings.DiscoverySubnet)
 			}
@@ -1278,7 +1631,7 @@ func (h *SystemSettingsHandler) HandleUpdateSystemSettings(w http.ResponseWriter
 		})
 	}
 	if _, ok := rawRequest["backupPollingInterval"]; ok {
-		interval := h.config.BackupPollingInterval
+		interval := appliedBackupPollingInterval
 		h.forEachTenantMonitor(r, func(m SystemSettingsMonitor) {
 			m.SetBackupPollingInterval(interval)
 		})
@@ -1303,6 +1656,31 @@ func (h *SystemSettingsHandler) HandleUpdateSystemSettings(w http.ResponseWriter
 		m.ResetSSHFailureBackoff()
 	})
 
+	// Assign a monotonic commit sequence for theme broadcasts while updateMu
+	// is still held so an earlier POST that pauses in telemetry or reload
+	// callbacks cannot broadcast an obsolete theme after a newer save.
+	var themeCommitSeq uint64
+	if settings.Theme != "" {
+		h.themeBroadcastMu.Lock()
+		h.latestThemeSeq++
+		themeCommitSeq = h.latestThemeSeq
+		h.themeBroadcastMu.Unlock()
+	}
+
+	// Release updateMu once persistence, runtime config publication, and live
+	// monitor/notification updates have all been applied in order, BEFORE
+	// running telemetryToggleFunc (which may block on install-ID storage on
+	// opt-in) or reload hooks so a stalled opt-in never blocks a later opt-out.
+	releaseUpdateMu()
+
+	if telemetryChanged {
+		if h.telemetryToggleGenFunc != nil {
+			h.telemetryToggleGenFunc(*updates.TelemetryEnabled, telemetryPublishedGen)
+		} else if h.telemetryToggleFunc != nil && config.TelemetryConsentGeneration() == telemetryPublishedGen {
+			h.telemetryToggleFunc(*updates.TelemetryEnabled)
+		}
+	}
+
 	// Reload cached system settings after successful save
 	if h.reloadSystemSettingsFunc != nil {
 		h.reloadSystemSettingsFunc()
@@ -1318,15 +1696,20 @@ func (h *SystemSettingsHandler) HandleUpdateSystemSettings(w http.ResponseWriter
 
 	log.Info().Msg("System settings updated")
 
-	// Broadcast theme change to all connected clients if theme was updated
-	if settings.Theme != "" && h.wsHub != nil {
-		h.wsHub.BroadcastMessage(websocket.Message{
-			Type: "settingsUpdate",
-			Data: map[string]interface{}{
-				"theme": settings.Theme,
-			},
-		})
-		log.Debug().Str("theme", settings.Theme).Msg("Broadcasting theme change to WebSocket clients")
+	// Broadcast theme change to all connected clients only if no newer save
+	// has already committed a replacement theme.
+	if themeCommitSeq != 0 && h.wsHub != nil {
+		h.themeBroadcastMu.Lock()
+		if themeCommitSeq == h.latestThemeSeq {
+			h.wsHub.BroadcastMessage(websocket.Message{
+				Type: "settingsUpdate",
+				Data: map[string]interface{}{
+					"theme": settings.Theme,
+				},
+			})
+			log.Debug().Str("theme", settings.Theme).Msg("Broadcasting theme change to WebSocket clients")
+		}
+		h.themeBroadcastMu.Unlock()
 	}
 
 	if err := utils.WriteJSONResponse(w, map[string]bool{"success": true}); err != nil {

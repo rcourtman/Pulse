@@ -94,7 +94,13 @@ func admittedTokenRevalidator(cfg *config.Config, req *http.Request) func() bool
 		if tenantInventory {
 			live = tenantTokenConfigForRequest(req)
 		}
-		return live != nil && admittedTokenLocked(live, admitted) != nil
+		if live == nil {
+			return false
+		}
+		if config.HasPendingRootTokensImportForConfig(live) {
+			return false
+		}
+		return admittedTokenLocked(live, admitted) != nil
 	}
 }
 

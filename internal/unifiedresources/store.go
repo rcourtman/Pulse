@@ -1,6 +1,7 @@
 package unifiedresources
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -21,6 +22,151 @@ import (
 	pdb "github.com/rcourtman/pulse-go-rewrite/pkg/db"
 	_ "modernc.org/sqlite"
 )
+
+var testHookBeforeReadOnlySQLiteRead func(path string)
+
+// ErrReadOnlyStore is returned when a caller attempts to mutate through a
+// read-only resource store handle.
+var ErrReadOnlyStore = errors.New("unified resource store is read-only")
+
+// ReadOnlyResourceStore exposes only read queries over a resource store.
+// Returning this interface backed by an opaque wrapper ensures neither warm
+// cache hits nor borrowed writer handles can invoke mutating methods.
+type ReadOnlyResourceStore interface {
+	GetLinks() ([]ResourceLink, error)
+	GetExclusions() ([]ResourceExclusion, error)
+	ListResourceIdentityPins() ([]ResourceIdentityPin, error)
+	ResourceHistoryIDs(resourceID string) ([]string, error)
+	GetRecentChanges(canonicalID string, since time.Time, limit int) ([]ResourceChange, error)
+	GetRecentChangesFiltered(canonicalID string, since time.Time, limit int, filters ResourceChangeFilters) ([]ResourceChange, error)
+	CountRecentChanges(canonicalID string, since time.Time) (int, error)
+	CountRecentChangesFiltered(canonicalID string, since time.Time, filters ResourceChangeFilters) (int, error)
+	CountRecentChangesByKind(canonicalID string, since time.Time) (map[ChangeKind]int, error)
+	CountRecentChangesByKindFiltered(canonicalID string, since time.Time, filters ResourceChangeFilters) (map[ChangeKind]int, error)
+	CountRecentChangesBySourceType(canonicalID string, since time.Time) (map[ChangeSourceType]int, error)
+	CountRecentChangesBySourceTypeFiltered(canonicalID string, since time.Time, filters ResourceChangeFilters) (map[ChangeSourceType]int, error)
+	CountRecentChangesBySourceAdapter(canonicalID string, since time.Time) (map[ChangeSourceAdapter]int, error)
+	CountRecentChangesBySourceAdapterFiltered(canonicalID string, since time.Time, filters ResourceChangeFilters) (map[ChangeSourceAdapter]int, error)
+	GetActionAudit(actionID string) (ActionAuditRecord, bool, error)
+	GetActionAuditByRequest(req ActionRequest, origin *ActionOrigin) (ActionAuditRecord, bool, error)
+	GetActionAudits(canonicalID string, since time.Time, limit int) ([]ActionAuditRecord, error)
+	GetActionLifecycleEvents(actionID string, since time.Time, limit int) ([]ActionLifecycleEvent, error)
+	GetActionDispatchAttempt(actionID string) (ActionDispatchAttempt, bool, error)
+	GetActionDispatchReceipt(attemptID string) (ActionDispatchReceipt, bool, error)
+	GetActionAuditsByStates(states []ActionState, limit int) ([]ActionAuditRecord, error)
+	GetPendingActionAudits(limit int) ([]ActionAuditRecord, error)
+	GetExportAudits(since time.Time, limit int) ([]ExportAuditRecord, error)
+	GetResourceOperatorState(canonicalID string) (ResourceOperatorState, bool, error)
+	ListResourceOperatorStates() ([]ResourceOperatorState, error)
+	GetLoopReport(reportID string) (LoopReport, bool, error)
+	ListLoopReportsForResource(reportType LoopReportType, canonicalID string, limit int) ([]LoopReport, error)
+	FindLoopReportByWindow(reportType LoopReportType, canonicalID string, windowEndedAt time.Time) (LoopReport, bool, error)
+	Close() error
+}
+
+type readOnlyResourceStore struct {
+	inner     ResourceStore
+	closeNoOp bool
+}
+
+// NewReadOnlyResourceStore wraps a live ResourceStore in a strictly read-only
+// view whose Close is a no-op (for cached stores whose lifecycle is managed by
+// the caller's release callback).
+func NewReadOnlyResourceStore(inner ResourceStore) ReadOnlyResourceStore {
+	if inner == nil {
+		return nil
+	}
+	return &readOnlyResourceStore{inner: inner, closeNoOp: true}
+}
+
+func (r *readOnlyResourceStore) GetLinks() ([]ResourceLink, error) { return r.inner.GetLinks() }
+func (r *readOnlyResourceStore) GetExclusions() ([]ResourceExclusion, error) {
+	return r.inner.GetExclusions()
+}
+func (r *readOnlyResourceStore) ListResourceIdentityPins() ([]ResourceIdentityPin, error) {
+	return r.inner.ListResourceIdentityPins()
+}
+func (r *readOnlyResourceStore) ResourceHistoryIDs(resourceID string) ([]string, error) {
+	return r.inner.ResourceHistoryIDs(resourceID)
+}
+func (r *readOnlyResourceStore) GetRecentChanges(canonicalID string, since time.Time, limit int) ([]ResourceChange, error) {
+	return r.inner.GetRecentChanges(canonicalID, since, limit)
+}
+func (r *readOnlyResourceStore) GetRecentChangesFiltered(canonicalID string, since time.Time, limit int, filters ResourceChangeFilters) ([]ResourceChange, error) {
+	return r.inner.GetRecentChangesFiltered(canonicalID, since, limit, filters)
+}
+func (r *readOnlyResourceStore) CountRecentChanges(canonicalID string, since time.Time) (int, error) {
+	return r.inner.CountRecentChanges(canonicalID, since)
+}
+func (r *readOnlyResourceStore) CountRecentChangesFiltered(canonicalID string, since time.Time, filters ResourceChangeFilters) (int, error) {
+	return r.inner.CountRecentChangesFiltered(canonicalID, since, filters)
+}
+func (r *readOnlyResourceStore) CountRecentChangesByKind(canonicalID string, since time.Time) (map[ChangeKind]int, error) {
+	return r.inner.CountRecentChangesByKind(canonicalID, since)
+}
+func (r *readOnlyResourceStore) CountRecentChangesByKindFiltered(canonicalID string, since time.Time, filters ResourceChangeFilters) (map[ChangeKind]int, error) {
+	return r.inner.CountRecentChangesByKindFiltered(canonicalID, since, filters)
+}
+func (r *readOnlyResourceStore) CountRecentChangesBySourceType(canonicalID string, since time.Time) (map[ChangeSourceType]int, error) {
+	return r.inner.CountRecentChangesBySourceType(canonicalID, since)
+}
+func (r *readOnlyResourceStore) CountRecentChangesBySourceTypeFiltered(canonicalID string, since time.Time, filters ResourceChangeFilters) (map[ChangeSourceType]int, error) {
+	return r.inner.CountRecentChangesBySourceTypeFiltered(canonicalID, since, filters)
+}
+func (r *readOnlyResourceStore) CountRecentChangesBySourceAdapter(canonicalID string, since time.Time) (map[ChangeSourceAdapter]int, error) {
+	return r.inner.CountRecentChangesBySourceAdapter(canonicalID, since)
+}
+func (r *readOnlyResourceStore) CountRecentChangesBySourceAdapterFiltered(canonicalID string, since time.Time, filters ResourceChangeFilters) (map[ChangeSourceAdapter]int, error) {
+	return r.inner.CountRecentChangesBySourceAdapterFiltered(canonicalID, since, filters)
+}
+func (r *readOnlyResourceStore) GetActionAudit(actionID string) (ActionAuditRecord, bool, error) {
+	return r.inner.GetActionAudit(actionID)
+}
+func (r *readOnlyResourceStore) GetActionAuditByRequest(req ActionRequest, origin *ActionOrigin) (ActionAuditRecord, bool, error) {
+	return r.inner.GetActionAuditByRequest(req, origin)
+}
+func (r *readOnlyResourceStore) GetActionAudits(canonicalID string, since time.Time, limit int) ([]ActionAuditRecord, error) {
+	return r.inner.GetActionAudits(canonicalID, since, limit)
+}
+func (r *readOnlyResourceStore) GetActionLifecycleEvents(actionID string, since time.Time, limit int) ([]ActionLifecycleEvent, error) {
+	return r.inner.GetActionLifecycleEvents(actionID, since, limit)
+}
+func (r *readOnlyResourceStore) GetActionDispatchAttempt(actionID string) (ActionDispatchAttempt, bool, error) {
+	return r.inner.GetActionDispatchAttempt(actionID)
+}
+func (r *readOnlyResourceStore) GetActionDispatchReceipt(attemptID string) (ActionDispatchReceipt, bool, error) {
+	return r.inner.GetActionDispatchReceipt(attemptID)
+}
+func (r *readOnlyResourceStore) GetActionAuditsByStates(states []ActionState, limit int) ([]ActionAuditRecord, error) {
+	return r.inner.GetActionAuditsByStates(states, limit)
+}
+func (r *readOnlyResourceStore) GetPendingActionAudits(limit int) ([]ActionAuditRecord, error) {
+	return r.inner.GetPendingActionAudits(limit)
+}
+func (r *readOnlyResourceStore) GetExportAudits(since time.Time, limit int) ([]ExportAuditRecord, error) {
+	return r.inner.GetExportAudits(since, limit)
+}
+func (r *readOnlyResourceStore) GetResourceOperatorState(canonicalID string) (ResourceOperatorState, bool, error) {
+	return r.inner.GetResourceOperatorState(canonicalID)
+}
+func (r *readOnlyResourceStore) ListResourceOperatorStates() ([]ResourceOperatorState, error) {
+	return r.inner.ListResourceOperatorStates()
+}
+func (r *readOnlyResourceStore) GetLoopReport(reportID string) (LoopReport, bool, error) {
+	return r.inner.GetLoopReport(reportID)
+}
+func (r *readOnlyResourceStore) ListLoopReportsForResource(reportType LoopReportType, canonicalID string, limit int) ([]LoopReport, error) {
+	return r.inner.ListLoopReportsForResource(reportType, canonicalID, limit)
+}
+func (r *readOnlyResourceStore) FindLoopReportByWindow(reportType LoopReportType, canonicalID string, windowEndedAt time.Time) (LoopReport, bool, error) {
+	return r.inner.FindLoopReportByWindow(reportType, canonicalID, windowEndedAt)
+}
+func (r *readOnlyResourceStore) Close() error {
+	if r.closeNoOp || r.inner == nil {
+		return nil
+	}
+	return r.inner.Close()
+}
 
 // ResourceStore persists identity overrides and manual links.
 type ResourceStore interface {
@@ -168,12 +314,181 @@ type ResourceExclusion struct {
 }
 
 // SQLiteResourceStore stores overrides in SQLite.
+const maxColdReadOnlySQLiteBytes int64 = 128 * 1024 * 1024
+
+// ErrReadOnlyStoreTooLarge is returned when a cold SQLite resource store exceeds
+// the bounded in-memory read-only snapshot limit so callers can distinguish
+// unavailable telemetry data from an absent store.
+var ErrReadOnlyStoreTooLarge = errors.New("read-only resource store exceeds snapshot size limit")
+
+// ErrReadOnlyStoreUnavailable is returned when a present SQLite resource store
+// cannot be snapshotted safely without writing (for example due to an active
+// external -wal/-journal sidecar or concurrent modification during copy).
+// Callers must treat this as an unavailable/incomplete read, never as os.ErrNotExist.
+var ErrReadOnlyStoreUnavailable = errors.New("read-only unified resource store snapshot unavailable")
+
+// sqlitePathGate coordinates in-process writable handles (QueryService,
+// internal/ai, internal/ai/chat) and strictly zero-write read-only handles per
+// symlink-canonicalized database path so:
+//   - active in-process writers are safely borrowed for read-only queries with
+//     full WAL visibility and zero new files,
+//   - cold snapshots read a verified quiescent file into an isolated in-memory
+//     SQLite database via sqlite3_deserialize (never asserting immutable=1 on a
+//     live on-disk file and never creating -wal/-shm/TMPDIR files),
+//   - idle gates are evicted when the last holder/waiter releases,
+//   - unrelated tenants/paths never block each other.
+type sqlitePathGate struct {
+	key           string
+	refs          int
+	mu            sync.Mutex
+	cond          *sync.Cond
+	openWriters   int
+	activeWriters map[*SQLiteResourceStore]struct{}
+	snapshotReads int
+}
+
+var (
+	sqlitePathGatesMu sync.Mutex
+	sqlitePathGates   = make(map[string]*sqlitePathGate)
+)
+
+func canonicalSQLiteGatePath(absPath string) string {
+	clean := filepath.Clean(absPath)
+	if resolved, err := filepath.EvalSymlinks(clean); err == nil {
+		return filepath.Clean(resolved)
+	}
+	cur := clean
+	var tail []string
+	for {
+		parent := filepath.Dir(cur)
+		if parent == cur {
+			return clean
+		}
+		tail = append(tail, filepath.Base(cur))
+		cur = parent
+		if resolved, err := filepath.EvalSymlinks(cur); err == nil {
+			parts := make([]string, 0, 1+len(tail))
+			parts = append(parts, resolved)
+			for i := len(tail) - 1; i >= 0; i-- {
+				parts = append(parts, tail[i])
+			}
+			return filepath.Clean(filepath.Join(parts...))
+		}
+	}
+}
+
+func retainSQLitePathGate(absPath string) *sqlitePathGate {
+	key := canonicalSQLiteGatePath(absPath)
+	sqlitePathGatesMu.Lock()
+	defer sqlitePathGatesMu.Unlock()
+	gate := sqlitePathGates[key]
+	if gate == nil {
+		gate = &sqlitePathGate{
+			key:           key,
+			activeWriters: make(map[*SQLiteResourceStore]struct{}),
+		}
+		gate.cond = sync.NewCond(&gate.mu)
+		sqlitePathGates[key] = gate
+	}
+	gate.refs++
+	return gate
+}
+
+func releaseSQLitePathGate(gate *sqlitePathGate) {
+	if gate == nil {
+		return
+	}
+	sqlitePathGatesMu.Lock()
+	defer sqlitePathGatesMu.Unlock()
+	gate.refs--
+	if gate.refs <= 0 {
+		if cur := sqlitePathGates[gate.key]; cur == gate {
+			delete(sqlitePathGates, gate.key)
+		}
+	}
+}
+
+func hasNonEmptySQLiteSidecar(path string) (bool, error) {
+	for _, suffix := range []string{"-wal", "-journal"} {
+		info, err := os.Stat(path + suffix)
+		if err == nil {
+			if !info.IsDir() && info.Size() > 0 {
+				return true, nil
+			}
+			continue
+		}
+		if !os.IsNotExist(err) {
+			return false, err
+		}
+	}
+	return false, nil
+}
+
+func openDeserializedReadOnlySQLite(buf []byte) (*sql.DB, error) {
+	// A cleanly checkpointed WAL database still carries format bytes (2, 2) at
+	// offsets 18-19. Clear them to rollback-journal (1, 1) on our private RAM
+	// copy so sqlite3_deserialize opens cleanly in :memory: without WAL sidecars.
+	if len(buf) >= 20 && buf[18] == 2 && buf[19] == 2 {
+		buf[18] = 1
+		buf[19] = 1
+	}
+	db, err := sql.Open("sqlite", ":memory:?_pragma=query_only(1)")
+	if err != nil {
+		return nil, fmt.Errorf("open in-memory read-only resources db: %w", err)
+	}
+	db.SetMaxOpenConns(1)
+	db.SetMaxIdleConns(1)
+	db.SetConnMaxLifetime(0)
+
+	conn, err := db.Conn(context.Background())
+	if err != nil {
+		_ = db.Close()
+		return nil, fmt.Errorf("acquire in-memory read-only resources conn: %w", err)
+	}
+	type sqliteDeserializer interface {
+		Deserialize([]byte) error
+	}
+	desErr := conn.Raw(func(driverConn any) error {
+		d, ok := driverConn.(sqliteDeserializer)
+		if !ok {
+			return fmt.Errorf("sqlite driver does not support Deserialize")
+		}
+		return d.Deserialize(buf)
+	})
+	closeConnErr := conn.Close()
+	if desErr != nil {
+		_ = db.Close()
+		return nil, fmt.Errorf("deserialize read-only resources db: %w", desErr)
+	}
+	if closeConnErr != nil {
+		_ = db.Close()
+		return nil, fmt.Errorf("release deserialized resources conn: %w", closeConnErr)
+	}
+	return db, nil
+}
+
 type SQLiteResourceStore struct {
 	db                                     *sql.DB
 	dbPath                                 string
+	pathGate                               *sqlitePathGate
+	borrowedFrom                           *SQLiteResourceStore
+	borrowedReaders                        int
+	readOnlySnapshot                       bool
+	closeOnce                              sync.Once
 	resourceChangesHasTimestamp            bool
 	resourceChangesHasSource               bool
 	resourceChangesObservedAtNeedsFallback bool
+	resourceChangesMissingObservedAt       bool
+	resourceChangesMissingOccurredAt       bool
+	resourceChangesMissingSourceType       bool
+	resourceChangesMissingSourceAdapter    bool
+	resourceChangesMissingActor            bool
+	resourceChangesMissingConfidence       bool
+	resourceChangesMissingRelatedResources bool
+	resourceChangesMissingMetadataJSON     bool
+	resourceChangesMissingAliasTable       bool
+	resourceChangesMissingSuccessionTable  bool
+	resourceChangesMissingIdentitiesTable  bool
 	mu                                     sync.Mutex
 
 	// identityPinCache caches the (tiny) resource_identities table for
@@ -204,6 +519,163 @@ const (
 
 var resourceStoreOrgIDPattern = regexp.MustCompile(`^[A-Za-z0-9._-]{1,64}$`)
 
+// NewSQLiteResourceStoreReadOnly opens an existing SQLite resource store in
+// strictly read-only mode without creating directories, migrating legacy files,
+// initializing schema, or backing up/recreating corrupt databases. If no DB
+// file exists yet for orgID, it returns (nil, os.ErrNotExist).
+func NewSQLiteResourceStoreReadOnly(dataDir, orgID string) (ReadOnlyResourceStore, error) {
+	if dataDir == "" {
+		dataDir = utils.GetDataDir()
+	}
+	resolvedOrgID, err := normalizeOrgID(orgID)
+	if err != nil {
+		return nil, err
+	}
+	path := resourceDBPath(dataDir, resolvedOrgID)
+	chosenPath := ""
+	if info, err := os.Stat(path); err == nil {
+		if info.IsDir() {
+			return nil, ErrReadOnlyStoreUnavailable
+		}
+		chosenPath = path
+	} else if !os.IsNotExist(err) {
+		return nil, err
+	}
+	if chosenPath == "" && resolvedOrgID != defaultOrgID && sanitizeOrgID(resolvedOrgID) == resolvedOrgID {
+		legacyPath := filepath.Join(dataDir, "resources", legacyResourceStoreFileName(resolvedOrgID))
+		if legacyPath != path {
+			if info, err := os.Stat(legacyPath); err == nil {
+				if info.IsDir() {
+					return nil, ErrReadOnlyStoreUnavailable
+				}
+				chosenPath = legacyPath
+			} else if !os.IsNotExist(err) {
+				return nil, err
+			}
+		}
+	}
+	if chosenPath == "" {
+		return nil, os.ErrNotExist
+	}
+	absChosen, err := filepath.Abs(chosenPath)
+	if err != nil {
+		return nil, fmt.Errorf("resolve read-only resources db path %q: %w", chosenPath, err)
+	}
+	// Resolve both directory and database-file symlinks to the canonical target
+	// so sidecar (-wal/-journal) checks and file reads always inspect the real DB.
+	chosenPath = canonicalSQLiteGatePath(absChosen)
+	gate := retainSQLitePathGate(chosenPath)
+	gate.mu.Lock()
+	for len(gate.activeWriters) == 0 && gate.openWriters > 0 {
+		gate.cond.Wait()
+	}
+	if len(gate.activeWriters) > 0 {
+		var writer *SQLiteResourceStore
+		for w := range gate.activeWriters {
+			writer = w
+			break
+		}
+		writer.borrowedReaders++
+		gate.mu.Unlock()
+		return &readOnlyResourceStore{
+			inner: &SQLiteResourceStore{
+				db:                                     writer.db,
+				dbPath:                                 writer.dbPath,
+				pathGate:                               gate,
+				borrowedFrom:                           writer,
+				resourceChangesHasTimestamp:            writer.resourceChangesHasTimestamp,
+				resourceChangesHasSource:               writer.resourceChangesHasSource,
+				resourceChangesObservedAtNeedsFallback: writer.resourceChangesObservedAtNeedsFallback,
+				resourceChangesMissingObservedAt:       writer.resourceChangesMissingObservedAt,
+				resourceChangesMissingOccurredAt:       writer.resourceChangesMissingOccurredAt,
+				resourceChangesMissingSourceType:       writer.resourceChangesMissingSourceType,
+				resourceChangesMissingSourceAdapter:    writer.resourceChangesMissingSourceAdapter,
+				resourceChangesMissingActor:            writer.resourceChangesMissingActor,
+				resourceChangesMissingConfidence:       writer.resourceChangesMissingConfidence,
+				resourceChangesMissingRelatedResources: writer.resourceChangesMissingRelatedResources,
+				resourceChangesMissingMetadataJSON:     writer.resourceChangesMissingMetadataJSON,
+				resourceChangesMissingAliasTable:       writer.resourceChangesMissingAliasTable,
+				resourceChangesMissingSuccessionTable:  writer.resourceChangesMissingSuccessionTable,
+				resourceChangesMissingIdentitiesTable:  writer.resourceChangesMissingIdentitiesTable,
+			},
+		}, nil
+	}
+	// No in-process writer is open, opening, or closing on this canonical path.
+	// Hold snapshotReads only while reading and verifying the quiescent file into
+	// an isolated in-memory SQLite copy so writers never overlap the snapshot and
+	// we never assert immutable=1 against a live on-disk file.
+	gate.snapshotReads++
+	gate.mu.Unlock()
+	releaseSnapshotSlot := func() {
+		gate.mu.Lock()
+		gate.snapshotReads--
+		gate.cond.Broadcast()
+		gate.mu.Unlock()
+		releaseSQLitePathGate(gate)
+	}
+
+	hasSidecar, sidecarErr := hasNonEmptySQLiteSidecar(chosenPath)
+	if sidecarErr != nil {
+		releaseSnapshotSlot()
+		return nil, sidecarErr
+	}
+	if hasSidecar {
+		releaseSnapshotSlot()
+		return nil, ErrReadOnlyStoreUnavailable
+	}
+
+	if testHookBeforeReadOnlySQLiteRead != nil {
+		testHookBeforeReadOnlySQLiteRead(chosenPath)
+	}
+	buf, beforeInfo, err := readRegularSQLiteSnapshotFile(chosenPath, maxColdReadOnlySQLiteBytes)
+	if err != nil {
+		releaseSnapshotSlot()
+		if errors.Is(err, os.ErrNotExist) {
+			return nil, ErrReadOnlyStoreUnavailable
+		}
+		return nil, err
+	}
+	if beforeInfo.Size() == 0 {
+		releaseSnapshotSlot()
+		return nil, ErrReadOnlyStoreUnavailable
+	}
+	afterInfo, err := os.Stat(chosenPath)
+	if err != nil {
+		releaseSnapshotSlot()
+		if errors.Is(err, os.ErrNotExist) {
+			return nil, ErrReadOnlyStoreUnavailable
+		}
+		return nil, err
+	}
+	hasSidecarAfter, sidecarErr := hasNonEmptySQLiteSidecar(chosenPath)
+	if sidecarErr != nil {
+		releaseSnapshotSlot()
+		return nil, sidecarErr
+	}
+	if hasSidecarAfter ||
+		!os.SameFile(beforeInfo, afterInfo) ||
+		beforeInfo.Size() != afterInfo.Size() ||
+		!beforeInfo.ModTime().Equal(afterInfo.ModTime()) ||
+		int64(len(buf)) != afterInfo.Size() {
+		releaseSnapshotSlot()
+		return nil, ErrReadOnlyStoreUnavailable
+	}
+	// File snapshot is now completely in memory; release the per-path gate
+	// before running queries so subsequent writers do not wait on read queries.
+	releaseSnapshotSlot()
+
+	db, err := openDeserializedReadOnlySQLite(buf)
+	if err != nil {
+		return nil, err
+	}
+	snap := &SQLiteResourceStore{db: db, dbPath: chosenPath, readOnlySnapshot: true}
+	if err := snap.detectResourceChangesSchemaReadOnly(); err != nil {
+		_ = db.Close()
+		return nil, err
+	}
+	return &readOnlyResourceStore{inner: snap}, nil
+}
+
 // NewSQLiteResourceStore opens or creates the SQLite store.
 func NewSQLiteResourceStore(dataDir, orgID string) (*SQLiteResourceStore, error) {
 	if dataDir == "" {
@@ -215,7 +687,29 @@ func NewSQLiteResourceStore(dataDir, orgID string) (*SQLiteResourceStore, error)
 		return nil, err
 	}
 
-	path := resourceDBPath(dataDir, resolvedOrgID)
+	rawPath := resourceDBPath(dataDir, resolvedOrgID)
+	path, err := filepath.Abs(rawPath)
+	if err != nil {
+		return nil, fmt.Errorf("resolve resources db path %q: %w", rawPath, err)
+	}
+	path = filepath.Clean(path)
+	gate := retainSQLitePathGate(path)
+	gate.mu.Lock()
+	for gate.snapshotReads > 0 {
+		gate.cond.Wait()
+	}
+	gate.openWriters++
+	gate.mu.Unlock()
+	publishedWriter := false
+	defer func() {
+		if !publishedWriter {
+			gate.mu.Lock()
+			gate.openWriters--
+			gate.cond.Broadcast()
+			gate.mu.Unlock()
+			releaseSQLitePathGate(gate)
+		}
+	}()
 	// Resource-store metadata can include user-authored links/exclusions; keep directory owner-only.
 	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
 		return nil, fmt.Errorf("failed to create resources directory: %w", err)
@@ -229,7 +723,7 @@ func NewSQLiteResourceStore(dataDir, orgID string) (*SQLiteResourceStore, error)
 		}
 	}
 
-	dsn := path + "?" + url.Values{
+	dsn := sqliteFileURI(path, url.Values{
 		"_pragma": []string{
 			"busy_timeout(30000)",
 			"journal_mode(WAL)",
@@ -238,7 +732,7 @@ func NewSQLiteResourceStore(dataDir, orgID string) (*SQLiteResourceStore, error)
 			pdb.PageCachePragma,
 			"auto_vacuum(INCREMENTAL)",
 		},
-	}.Encode()
+	})
 
 	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
@@ -293,8 +787,14 @@ func NewSQLiteResourceStore(dataDir, orgID string) (*SQLiteResourceStore, error)
 		}
 		log.Printf("[INFO] unified_resources: database %q recreated successfully after corruption recovery", path)
 	}
+	store.pathGate = gate
 	store.migrateAutoVacuum()
 	store.retentionStop, store.retentionDone = store.startRetentionLoop()
+	gate.mu.Lock()
+	gate.activeWriters[store] = struct{}{}
+	publishedWriter = true
+	gate.cond.Broadcast()
+	gate.mu.Unlock()
 	return store, nil
 }
 
@@ -1026,6 +1526,63 @@ func (s *SQLiteResourceStore) migrateActionAuditRedaction() error {
 	return nil
 }
 
+func (s *SQLiteResourceStore) detectResourceChangesSchemaReadOnly() error {
+	columns, err := s.tableColumns("resource_changes")
+	if err != nil {
+		return err
+	}
+	if len(columns) == 0 {
+		return nil
+	}
+	_, observedAtExisted := columns["observed_at"]
+	if _, ok := columns["timestamp"]; ok {
+		s.resourceChangesHasTimestamp = true
+	}
+	if _, ok := columns["source"]; ok {
+		s.resourceChangesHasSource = true
+	}
+	if !observedAtExisted {
+		s.resourceChangesObservedAtNeedsFallback = true
+		s.resourceChangesMissingObservedAt = true
+	} else {
+		observedAtNotNull, err := s.tableColumnNotNull("resource_changes", "observed_at")
+		if err != nil {
+			return err
+		}
+		s.resourceChangesObservedAtNeedsFallback = !observedAtNotNull
+	}
+	_, hasOccurredAt := columns["occurred_at"]
+	s.resourceChangesMissingOccurredAt = !hasOccurredAt
+	_, hasSourceType := columns["source_type"]
+	s.resourceChangesMissingSourceType = !hasSourceType
+	_, hasSourceAdapter := columns["source_adapter"]
+	s.resourceChangesMissingSourceAdapter = !hasSourceAdapter
+	_, hasActor := columns["actor"]
+	s.resourceChangesMissingActor = !hasActor
+	_, hasConfidence := columns["confidence"]
+	s.resourceChangesMissingConfidence = !hasConfidence
+	_, hasRelated := columns["related_resources"]
+	s.resourceChangesMissingRelatedResources = !hasRelated
+	_, hasMeta := columns["metadata_json"]
+	s.resourceChangesMissingMetadataJSON = !hasMeta
+	aliasCols, err := s.tableColumns("resource_history_aliases")
+	if err != nil {
+		return err
+	}
+	s.resourceChangesMissingAliasTable = len(aliasCols) == 0
+	succCols, err := s.tableColumns("canonical_id_successions")
+	if err != nil {
+		return err
+	}
+	s.resourceChangesMissingSuccessionTable = len(succCols) == 0
+	idCols, err := s.tableColumns("resource_identities")
+	if err != nil {
+		return err
+	}
+	s.resourceChangesMissingIdentitiesTable = len(idCols) == 0
+	return nil
+}
+
 func (s *SQLiteResourceStore) migrateResourceChangesSchema() error {
 	columns, err := s.tableColumns("resource_changes")
 	if err != nil {
@@ -1180,6 +1737,12 @@ func (s *SQLiteResourceStore) backfillLegacyResourceChangeObservedAt(columns map
 }
 
 func (s *SQLiteResourceStore) resourceChangesObservedAtExpr() string {
+	if s.resourceChangesMissingObservedAt {
+		if s.resourceChangesHasTimestamp {
+			return "COALESCE(timestamp, CURRENT_TIMESTAMP)"
+		}
+		return "CURRENT_TIMESTAMP"
+	}
 	if s.resourceChangesHasTimestamp {
 		return "COALESCE(observed_at, timestamp, CURRENT_TIMESTAMP)"
 	}
@@ -1189,7 +1752,21 @@ func (s *SQLiteResourceStore) resourceChangesObservedAtExpr() string {
 	return "observed_at"
 }
 
+func (s *SQLiteResourceStore) resourceChangesOccurredAtExpr() string {
+	if s.resourceChangesMissingOccurredAt {
+		return "NULL"
+	}
+	return "occurred_at"
+}
+
 func (s *SQLiteResourceStore) resourceChangesSourceTypeExpr() string {
+	if s.resourceChangesMissingSourceType {
+		if !s.resourceChangesHasSource {
+			return "'pulse_diff'"
+		}
+		legacySourceExpr := "lower(TRIM(COALESCE(source, '')))"
+		return "CASE WHEN " + legacySourceExpr + " IN ('platform_event', 'pulse_diff', 'heuristic', 'user_action', 'agent_action') THEN " + legacySourceExpr + " ELSE 'pulse_diff' END"
+	}
 	sourceTypeExpr := "CASE WHEN TRIM(COALESCE(source_type, '')) = '' THEN 'pulse_diff' ELSE lower(TRIM(source_type)) END"
 	if !s.resourceChangesHasSource {
 		return sourceTypeExpr
@@ -1200,10 +1777,44 @@ func (s *SQLiteResourceStore) resourceChangesSourceTypeExpr() string {
 }
 
 func (s *SQLiteResourceStore) resourceChangesSourceAdapterExpr() string {
+	if s.resourceChangesMissingSourceAdapter {
+		if s.resourceChangesHasSource {
+			return "COALESCE(NULLIF(TRIM(source), ''), '')"
+		}
+		return "''"
+	}
 	if s.resourceChangesHasSource {
 		return "CASE WHEN TRIM(COALESCE(source_adapter, '')) = '' THEN COALESCE(NULLIF(TRIM(source), ''), '') ELSE TRIM(source_adapter) END"
 	}
 	return "COALESCE(NULLIF(TRIM(source_adapter), ''), '')"
+}
+
+func (s *SQLiteResourceStore) resourceChangesActorExprForSchema() string {
+	if s.resourceChangesMissingActor {
+		return "''"
+	}
+	return resourceChangesActorExpr()
+}
+
+func (s *SQLiteResourceStore) resourceChangesConfidenceExprForSchema() string {
+	if s.resourceChangesMissingConfidence {
+		return "''"
+	}
+	return "COALESCE(confidence, '')"
+}
+
+func (s *SQLiteResourceStore) resourceChangesRelatedResourcesExprForSchema() string {
+	if s.resourceChangesMissingRelatedResources {
+		return "'[]'"
+	}
+	return resourceChangesRelatedResourcesExpr()
+}
+
+func (s *SQLiteResourceStore) resourceChangesMetadataJSONExprForSchema() string {
+	if s.resourceChangesMissingMetadataJSON {
+		return "'{}'"
+	}
+	return resourceChangesMetadataJSONExpr()
 }
 
 func resourceChangesActorExpr() string {
@@ -1765,20 +2376,59 @@ func (s *SQLiteResourceStore) pruneOldRecords() {
 }
 
 func (s *SQLiteResourceStore) Close() error {
-	if s.retentionStop != nil {
-		s.retentionStopOnce.Do(func() {
-			close(s.retentionStop)
-		})
+	if s == nil {
+		return nil
 	}
-	if s.retentionDone != nil {
-		<-s.retentionDone
-	}
-	if s.db != nil {
-		if err := s.db.Close(); err != nil {
-			return fmt.Errorf("close resources db %q: %w", s.dbPath, err)
+	var closeErr error
+	s.closeOnce.Do(func() {
+		if s.borrowedFrom != nil {
+			if s.pathGate != nil {
+				s.pathGate.mu.Lock()
+				s.borrowedFrom.borrowedReaders--
+				s.pathGate.cond.Broadcast()
+				s.pathGate.mu.Unlock()
+				releaseSQLitePathGate(s.pathGate)
+			}
+			return
 		}
-	}
-	return nil
+		if s.readOnlySnapshot {
+			if s.db != nil {
+				if err := s.db.Close(); err != nil {
+					closeErr = fmt.Errorf("close resources db %q: %w", s.dbPath, err)
+				}
+			}
+			return
+		}
+		if s.pathGate != nil {
+			s.pathGate.mu.Lock()
+			delete(s.pathGate.activeWriters, s)
+			for s.borrowedReaders > 0 {
+				s.pathGate.cond.Wait()
+			}
+			s.pathGate.mu.Unlock()
+		}
+		if s.retentionStop != nil {
+			s.retentionStopOnce.Do(func() {
+				close(s.retentionStop)
+			})
+		}
+		if s.retentionDone != nil {
+			<-s.retentionDone
+		}
+		if s.db != nil {
+			if err := s.db.Close(); err != nil {
+				closeErr = fmt.Errorf("close resources db %q: %w", s.dbPath, err)
+			}
+		}
+		if s.pathGate != nil {
+			s.pathGate.mu.Lock()
+			s.pathGate.openWriters--
+			s.pathGate.cond.Broadcast()
+			s.pathGate.mu.Unlock()
+			releaseSQLitePathGate(s.pathGate)
+		}
+	})
+	return closeErr
 }
 
 func (s *SQLiteResourceStore) UpsertResourceIdentityPins(pins []ResourceIdentityPin) error {
@@ -1791,7 +2441,14 @@ func (s *SQLiteResourceStore) ReplaceResourceIdentityPins(pins []ResourceIdentit
 
 // writeResourceIdentityPins upserts pins. An upsert keeps a stored field the
 // pin leaves empty; a replace writes the pin as the whole row.
+func (s *SQLiteResourceStore) isReadOnly() bool {
+	return s != nil && (s.readOnlySnapshot || s.borrowedFrom != nil)
+}
+
 func (s *SQLiteResourceStore) writeResourceIdentityPins(pins []ResourceIdentityPin, replace bool) error {
+	if s.isReadOnly() {
+		return ErrReadOnlyStore
+	}
 	if len(pins) == 0 {
 		return nil
 	}
@@ -1925,7 +2582,7 @@ func (s *SQLiteResourceStore) resourceChangeIDSet(canonicalID string) ([]string,
 	}
 
 	s.identityPinMu.Lock()
-	if !s.identityPinFresh {
+	if !s.identityPinFresh && !s.resourceChangesMissingIdentitiesTable {
 		pins, err := s.queryResourceIdentityPins()
 		if err == nil {
 			s.identityPinCache = pins
@@ -2072,7 +2729,7 @@ func (s *SQLiteResourceStore) GetRecentChangesFiltered(canonicalID string, since
 	sourceTypeExpr := s.resourceChangesSourceTypeExpr()
 	sourceAdapterExpr := s.resourceChangesSourceAdapterExpr()
 	query := `
-		SELECT id, canonical_id, ` + observedAtExpr + `, occurred_at, COALESCE(kind, ''), COALESCE(from_state, ''), COALESCE(to_state, ''), ` + sourceTypeExpr + `, ` + sourceAdapterExpr + `, ` + resourceChangesActorExpr() + `, COALESCE(confidence, ''), COALESCE(reason, ''), ` + resourceChangesRelatedResourcesExpr() + `, ` + resourceChangesMetadataJSONExpr() + `
+		SELECT id, canonical_id, ` + observedAtExpr + `, ` + s.resourceChangesOccurredAtExpr() + `, COALESCE(kind, ''), COALESCE(from_state, ''), COALESCE(to_state, ''), ` + sourceTypeExpr + `, ` + sourceAdapterExpr + `, ` + s.resourceChangesActorExprForSchema() + `, ` + s.resourceChangesConfidenceExprForSchema() + `, COALESCE(reason, ''), ` + s.resourceChangesRelatedResourcesExprForSchema() + `, ` + s.resourceChangesMetadataJSONExprForSchema() + `
 		FROM resource_changes`
 
 	args := []any{}
@@ -2083,7 +2740,7 @@ func (s *SQLiteResourceStore) GetRecentChangesFiltered(canonicalID string, since
 		if err != nil {
 			return nil, err
 		}
-		conditions, args = appendRecentChangeResourceCondition(conditions, args, ids, filters.IncludeRelated)
+		conditions, args = s.appendRecentChangeResourceCondition(conditions, args, ids, filters.IncludeRelated)
 	} else {
 		conditions = append(conditions, observedAtExpr+" >= ?")
 		args = append(args, since)
@@ -2092,7 +2749,7 @@ func (s *SQLiteResourceStore) GetRecentChangesFiltered(canonicalID string, since
 		conditions = append(conditions, observedAtExpr+" >= ?")
 		args = append(args, since)
 	}
-	conditions, args = appendRecentChangeFilterConditions(conditions, args, filters, observedAtExpr, sourceTypeExpr, sourceAdapterExpr)
+	conditions, args = s.appendRecentChangeFilterConditions(conditions, args, filters, observedAtExpr, sourceTypeExpr, sourceAdapterExpr)
 	if len(conditions) > 0 {
 		query += "\n\t\tWHERE " + strings.Join(conditions, " AND ")
 	}
@@ -2267,7 +2924,7 @@ func (s *SQLiteResourceStore) CountRecentChangesFiltered(canonicalID string, sin
 	if err != nil {
 		return 0, err
 	}
-	query, args := buildRecentChangeCountQuery(
+	query, args := s.buildRecentChangeCountQuery(
 		ids,
 		since,
 		filters,
@@ -2296,7 +2953,7 @@ func (s *SQLiteResourceStore) CountRecentChangesByKindFiltered(canonicalID strin
 	if err != nil {
 		return nil, err
 	}
-	query, args := buildRecentChangeCountQuery(
+	query, args := s.buildRecentChangeCountQuery(
 		ids,
 		since,
 		filters,
@@ -2344,7 +3001,7 @@ func (s *SQLiteResourceStore) CountRecentChangesBySourceTypeFiltered(canonicalID
 		return nil, err
 	}
 	sourceTypeExpr := s.resourceChangesSourceTypeExpr()
-	query, args := buildRecentChangeCountQuery(
+	query, args := s.buildRecentChangeCountQuery(
 		ids,
 		since,
 		filters,
@@ -2392,7 +3049,7 @@ func (s *SQLiteResourceStore) CountRecentChangesBySourceAdapterFiltered(canonica
 		return nil, err
 	}
 	sourceAdapterExpr := s.resourceChangesSourceAdapterExpr()
-	query, args := buildRecentChangeCountQuery(
+	query, args := s.buildRecentChangeCountQuery(
 		ids,
 		since,
 		filters,
@@ -2655,6 +3312,9 @@ func (s *SQLiteResourceStore) CreateActionAudit(record ActionAuditRecord, initia
 // Production lifecycle code must use CreateActionAudit or a typed transition;
 // replacing an existing record would permit state rewind.
 func (s *SQLiteResourceStore) RecordActionAudit(record ActionAuditRecord) error {
+	if s.isReadOnly() {
+		return ErrReadOnlyStore
+	}
 	_, created, err := s.CreateActionAudit(record, nil)
 	if err != nil {
 		return err
@@ -4174,35 +4834,43 @@ func (m *MemoryStore) CountRecentChangesBySourceAdapterFiltered(canonicalID stri
 }
 
 func buildRecentChangeCountQuery(canonicalIDs []string, since time.Time, filters ResourceChangeFilters, selectClause string, observedAtExpr string, sourceTypeExpr string, sourceAdapterExpr string) (string, []any) {
+	return (&SQLiteResourceStore{}).buildRecentChangeCountQuery(canonicalIDs, since, filters, selectClause, observedAtExpr, sourceTypeExpr, sourceAdapterExpr)
+}
+
+func (s *SQLiteResourceStore) buildRecentChangeCountQuery(canonicalIDs []string, since time.Time, filters ResourceChangeFilters, selectClause string, observedAtExpr string, sourceTypeExpr string, sourceAdapterExpr string) (string, []any) {
 	query := selectClause
 	args := []any{}
 	conditions := []string{observedAtExpr + " >= ?"}
 	args = append(args, since)
 	if len(canonicalIDs) > 0 {
-		conditions, args = appendRecentChangeResourceCondition(conditions, args, canonicalIDs, filters.IncludeRelated)
+		conditions, args = s.appendRecentChangeResourceCondition(conditions, args, canonicalIDs, filters.IncludeRelated)
 	}
-	conditions, args = appendRecentChangeFilterConditions(conditions, args, filters, observedAtExpr, sourceTypeExpr, sourceAdapterExpr)
+	conditions, args = s.appendRecentChangeFilterConditions(conditions, args, filters, observedAtExpr, sourceTypeExpr, sourceAdapterExpr)
 	query += ` WHERE ` + strings.Join(conditions, " AND ")
 	return query, args
 }
 
 // appendRecentChangeFilterConditions keeps bounded reads and all aggregate
 // counts on the same predicate. Metadata values are bound parameters, not SQL.
-func appendRecentChangeFilterConditions(conditions []string, args []any, filters ResourceChangeFilters, observedAtExpr, sourceTypeExpr, sourceAdapterExpr string) ([]string, []any) {
+func (s *SQLiteResourceStore) appendRecentChangeFilterConditions(conditions []string, args []any, filters ResourceChangeFilters, observedAtExpr, sourceTypeExpr, sourceAdapterExpr string) ([]string, []any) {
 	if filters.ObservedBefore != nil {
 		conditions = append(conditions, observedAtExpr+" < ?")
 		args = append(args, *filters.ObservedBefore)
 	}
 	if len(filters.AlertIdentifiers) > 0 {
-		placeholders := make([]string, 0, len(filters.AlertIdentifiers))
-		for _, identifier := range filters.AlertIdentifiers {
-			placeholders = append(placeholders, "?")
-			args = append(args, identifier)
+		if s.resourceChangesMissingMetadataJSON {
+			conditions = append(conditions, "1 = 0")
+		} else {
+			placeholders := make([]string, 0, len(filters.AlertIdentifiers))
+			for _, identifier := range filters.AlertIdentifiers {
+				placeholders = append(placeholders, "?")
+				args = append(args, identifier)
+			}
+			// Invalid legacy JSON cannot establish a matching alert identity. Reject
+			// non-string JSON values rather than coercing them into an identifier.
+			metadata := "CASE WHEN json_valid(metadata_json) THEN metadata_json ELSE '{}' END"
+			conditions = append(conditions, "(json_type("+metadata+", '$.alert_identifier') = 'text' AND "+resourceChangesAlertIdentifierExpr()+" IN ("+strings.Join(placeholders, ", ")+"))")
 		}
-		// Invalid legacy JSON cannot establish a matching alert identity. Reject
-		// non-string JSON values rather than coercing them into an identifier.
-		metadata := "CASE WHEN json_valid(metadata_json) THEN metadata_json ELSE '{}' END"
-		conditions = append(conditions, "(json_type("+metadata+", '$.alert_identifier') = 'text' AND "+resourceChangesAlertIdentifierExpr()+" IN ("+strings.Join(placeholders, ", ")+"))")
 	}
 	if len(filters.Kinds) > 0 {
 		placeholders := make([]string, 0, len(filters.Kinds))
@@ -4231,7 +4899,7 @@ func appendRecentChangeFilterConditions(conditions []string, args []any, filters
 	return conditions, args
 }
 
-func appendRecentChangeResourceCondition(conditions []string, args []any, canonicalIDs []string, includeRelated bool) ([]string, []any) {
+func (s *SQLiteResourceStore) appendRecentChangeResourceCondition(conditions []string, args []any, canonicalIDs []string, includeRelated bool) ([]string, []any) {
 	placeholders := make([]string, len(canonicalIDs))
 	for i, id := range canonicalIDs {
 		placeholders[i] = "?"
@@ -4239,7 +4907,7 @@ func appendRecentChangeResourceCondition(conditions []string, args []any, canoni
 	}
 	inClause := "(" + strings.Join(placeholders, ", ") + ")"
 	condition := "canonical_id IN " + inClause
-	if includeRelated {
+	if includeRelated && !s.resourceChangesMissingRelatedResources {
 		for _, id := range canonicalIDs {
 			args = append(args, id)
 		}
@@ -4249,9 +4917,11 @@ func appendRecentChangeResourceCondition(conditions []string, args []any, canoni
 			WHERE TRIM(json_each.value) IN ` + inClause + `
 		))`
 	}
-	if owned, ownedArgs := ownedAlertRowsCondition(canonicalIDs); owned != "" {
-		condition = "(" + condition + " OR " + owned + ")"
-		args = append(args, ownedArgs...)
+	if !s.resourceChangesMissingMetadataJSON {
+		if owned, ownedArgs := ownedAlertRowsCondition(canonicalIDs); owned != "" {
+			condition = "(" + condition + " OR " + owned + ")"
+			args = append(args, ownedArgs...)
+		}
 	}
 	return append(conditions, condition), args
 }
@@ -4997,4 +5667,16 @@ func legacyResourceStoreFileName(orgID string) string {
 		return fmt.Sprintf("unified_resources_%s.db", orgPart)
 	}
 	return resourceDBFileName
+}
+
+func sqliteFileURI(path string, params url.Values) string {
+	uriPath := filepath.ToSlash(path)
+	if !strings.HasPrefix(uriPath, "/") {
+		uriPath = "/" + uriPath
+	}
+	return (&url.URL{
+		Scheme:   "file",
+		Path:     uriPath,
+		RawQuery: params.Encode(),
+	}).String()
 }

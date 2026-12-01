@@ -2,6 +2,7 @@ package telemetry
 
 import (
 	"encoding/json"
+	"github.com/rcourtman/pulse-go-rewrite/internal/config"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -23,19 +24,29 @@ type serviceHealthRecord struct {
 	PreviousFailureCategory string `json:"previous_failure_category,omitempty"`
 }
 
-var serviceHealthMu sync.Mutex
+var (
+	serviceHealthMu              sync.Mutex
+	serviceHealthSeq             uint64
+	lastCommittedServiceHealthSq = make(map[string]uint64)
+)
 
 var storedServiceVersionPattern = regexp.MustCompile(`^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$`)
 
 func applyServiceHealth(ping *Ping, dataDir string, observe func() ServiceHealthObservation) {
+	_ = applyServiceHealthWithPersist(ping, dataDir, observe, true)
+}
+
+func applyServiceHealthWithPersist(ping *Ping, dataDir string, observe func() ServiceHealthObservation, persist bool) func() {
 	if ping == nil || observe == nil {
-		return
+		return nil
 	}
 
 	observation := normalizeServiceHealthObservation(observe())
 	serviceHealthMu.Lock()
 	defer serviceHealthMu.Unlock()
 
+	serviceHealthSeq++
+	observationSeq := serviceHealthSeq
 	record := readServiceHealthRecord(dataDir)
 	switch {
 	case record.CurrentVersion == "":
@@ -63,8 +74,40 @@ func applyServiceHealth(ping *Ping, dataDir string, observe func() ServiceHealth
 	ping.ServiceHealthPreviousObserved = record.PreviousObserved
 	ping.ServiceHealthPreviousHealthy = record.PreviousHealthy
 
-	if err := writeServiceHealthRecord(dataDir, record); err != nil {
-		log.Debug().Err(err).Msg("Could not persist coarse telemetry service-health observation")
+	if persist {
+		if err := writeServiceHealthRecord(dataDir, record); err != nil {
+			log.Debug().Err(err).Msg("Could not persist coarse telemetry service-health observation")
+		} else {
+			lastCommittedServiceHealthSq[dataDir] = observationSeq
+		}
+		return nil
+	}
+	observedVersion := ping.Version
+	observed := observation
+	return func() {
+		serviceHealthMu.Lock()
+		defer serviceHealthMu.Unlock()
+		current := readServiceHealthRecord(dataDir)
+		if observationSeq <= lastCommittedServiceHealthSq[dataDir] && current.CurrentVersion != "" {
+			// A strictly newer observation already committed for this dataDir.
+			return
+		}
+		if current.CurrentVersion != "" && current.CurrentVersion != observedVersion {
+			current.PreviousVersion = current.CurrentVersion
+			current.PreviousObserved = current.CurrentObserved
+			current.PreviousHealthy = current.CurrentHealthy
+			current.PreviousFailureCategory = current.CurrentFailureCategory
+		}
+		current.SchemaVersion = 1
+		current.CurrentVersion = observedVersion
+		current.CurrentObserved = observed.Observed
+		current.CurrentHealthy = observed.Healthy
+		current.CurrentFailureCategory = observed.FailureCategory
+		if err := writeServiceHealthRecord(dataDir, current); err != nil {
+			log.Debug().Err(err).Msg("Could not persist coarse telemetry service-health observation")
+			return
+		}
+		lastCommittedServiceHealthSq[dataDir] = observationSeq
 	}
 }
 
@@ -96,7 +139,7 @@ func canonicalServiceHealthFailureCategory(value string) string {
 }
 
 func readServiceHealthRecord(dataDir string) serviceHealthRecord {
-	data, err := os.ReadFile(filepath.Join(dataDir, serviceHealthStateFile))
+	data, err := config.ReadLimitedRegularFile(filepath.Join(dataDir, serviceHealthStateFile), maxInstallIDFileSizeBytes)
 	if err != nil {
 		return serviceHealthRecord{}
 	}

@@ -1,6 +1,7 @@
 package config
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -120,6 +121,9 @@ func (mtp *MultiTenantPersistence) GetPersistence(orgID string) (*ConfigPersiste
 	if err != nil {
 		return nil, fmt.Errorf("failed to initialize persistence for org %s: %w", orgID, err)
 	}
+	if orgID != "default" {
+		cp.tenantScoped = true
+	}
 
 	// Ensure the directory exists
 	if err := cp.EnsureConfigDir(); err != nil {
@@ -127,6 +131,44 @@ func (mtp *MultiTenantPersistence) GetPersistence(orgID string) (*ConfigPersiste
 	}
 
 	mtp.tenants[orgID] = cp
+	return cp, nil
+}
+
+// GetPersistenceReadOnly returns an existing cached tenant persistence or opens
+// a non-mutating read-only persistence view for an existing tenant directory
+// without creating directories, generating .encryption.key, or caching a
+// read-only handle. Used by telemetry snapshots and previews.
+func (mtp *MultiTenantPersistence) GetPersistenceReadOnly(orgID string) (*ConfigPersistence, error) {
+	if orgID == "" {
+		orgID = "default"
+	}
+	mtp.mu.RLock()
+	persistence, exists := mtp.tenants[orgID]
+	mtp.mu.RUnlock()
+	if exists {
+		return persistence, nil
+	}
+	if !isValidOrgID(orgID) {
+		return nil, fmt.Errorf("invalid organization ID: %s", orgID)
+	}
+	orgDir, err := resolveTenantOrgDir(mtp.baseDataDir, orgID)
+	if err != nil {
+		return nil, err
+	}
+	info, err := os.Stat(orgDir)
+	if err != nil {
+		return nil, err
+	}
+	if !info.IsDir() {
+		return nil, os.ErrNotExist
+	}
+	cp, err := newConfigPersistenceReadOnly(orgDir)
+	if err != nil {
+		return nil, err
+	}
+	if orgID != "default" {
+		cp.tenantScoped = true
+	}
 	return cp, nil
 }
 
@@ -147,6 +189,33 @@ func (mtp *MultiTenantPersistence) OrgExists(orgID string) bool {
 	}
 	stat, err := os.Stat(orgDir)
 	return err == nil && stat.IsDir()
+}
+
+// LoadOrganizationReadOnlyNoLock reads <orgDir>/org.json directly without
+// acquiring organization or persistence directory locks and without creating
+// keys or directories. Safe to call while holding config.Mu or c.mu because
+// SaveOrganization publishes org.json via atomic rename.
+func (mtp *MultiTenantPersistence) LoadOrganizationReadOnlyNoLock(orgID string) (*models.Organization, error) {
+	if mtp == nil {
+		return nil, os.ErrNotExist
+	}
+	if !isValidOrgID(orgID) {
+		return nil, fmt.Errorf("invalid organization ID: %s", orgID)
+	}
+	orgDir, err := resolveTenantOrgDir(mtp.baseDataDir, orgID)
+	if err != nil {
+		return nil, err
+	}
+	orgFile := filepath.Join(orgDir, "org.json")
+	data, err := readLimitedRegularFileFS(defaultFileSystem{}, orgFile, 4<<20)
+	if err != nil {
+		return nil, err
+	}
+	var org models.Organization
+	if err := json.Unmarshal(data, &org); err != nil {
+		return nil, fmt.Errorf("failed to parse org file: %w", err)
+	}
+	return &org, nil
 }
 
 // LoadOrganization loads the organization metadata including members.
@@ -299,6 +368,7 @@ func (mtp *MultiTenantPersistence) DeleteOrganization(orgID string) error {
 	if err := os.RemoveAll(orgDir); err != nil {
 		return fmt.Errorf("failed to delete organization directory: %w", err)
 	}
+	AdvanceOrgMembershipGeneration()
 
 	return nil
 }

@@ -180,6 +180,37 @@ func (s mockModeScope) undisturbedSince(mark uint64) bool {
 	return f.lateFinishes == mark && !f.olderPublishingLocked()
 }
 
+type mockModeFenceState struct {
+	epoch           uint64
+	lateFinishes    uint64
+	registryCurrent bool
+}
+
+// state returns the fence's current epoch, late-finish count, and whether the
+// published registry reflects an undisturbed replacement in the current epoch.
+func (f *mockModeFence) state() mockModeFenceState {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return mockModeFenceState{
+		epoch:           f.epoch,
+		lateFinishes:    f.lateFinishes,
+		registryCurrent: f.registryCurrentLocked(),
+	}
+}
+
+// resetForInitialWiring restores the zero-value initial state after
+// constructor-time built-in provider registration, before the monitor is
+// exposed or any mode switch or live rewiring can occur.
+func (f *mockModeFence) resetForInitialWiring() {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.epoch = 0
+	f.cleanEpoch = 0
+	f.cleanLate = 0
+	f.lateFinishes = 0
+	f.registryStale.Store(false)
+}
+
 // registryCurrent reports whether the registry's last replacement was an
 // undisturbed publish in the current epoch and no ended-epoch publish is still
 // running. Until then it may hold the estate of the mode the monitor left.

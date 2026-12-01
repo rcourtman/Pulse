@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/rcourtman/pulse-go-rewrite/internal/alerts"
+	"github.com/rcourtman/pulse-go-rewrite/internal/notifications"
 	"github.com/rs/zerolog"
 	"github.com/rs/zerolog/log"
 	"github.com/stretchr/testify/assert"
@@ -661,6 +663,7 @@ func TestLoad_SystemSettingsReadFailureWarnsAndKeepsFileIntact(t *testing.T) {
 	cfg, err := LoadWithoutLoggingInit()
 	require.NoError(t, err)
 	assert.True(t, cfg.TemperatureMonitoringEnabled, "run should continue on defaults")
+	assert.False(t, cfg.TelemetryEnabled, "unreadable system.json must fail closed on outbound telemetry")
 
 	assert.Contains(t, logOutput.String(), "Failed to load system settings",
 		"a failing system settings read must be logged, not skipped silently")
@@ -897,4 +900,138 @@ func TestLoad_APITokensMissingFirstInstallStillWorks(t *testing.T) {
 	require.Empty(t, cfg.APITokens)
 	_, err = os.Stat(filepath.Join(dir, "api_tokens.json"))
 	require.True(t, os.IsNotExist(err), "first load created a replacement inventory")
+}
+
+// Medium #3 regression: duplicate and case-equivalent top-level "system"
+// members in a configuration backup must be rejected at the envelope level so
+// an earlier ambiguous consent object cannot merge into ExportData.System.
+func TestValidateImportSectionsRejectsDuplicateOrCaseEquivalentSystemMembers(t *testing.T) {
+	cases := []struct {
+		name string
+		raw  string
+	}{
+		{
+			name: "duplicate exact system key",
+			raw:  `{"nodes":{},"alerts":{},"email":{},"webhooks":[],"system":{"telemetryEnabled":false},"system":{"theme":"dark"}}`,
+		},
+		{
+			name: "case-equivalent system and System keys",
+			raw:  `{"nodes":{},"alerts":{},"email":{},"webhooks":[],"system":{"telemetryEnabled":false},"System":{"theme":"dark"}}`,
+		},
+		{
+			name: "single uppercase System with conflicting telemetryEnabled keys",
+			raw:  `{"nodes":{},"alerts":{},"email":{},"webhooks":[],"System":{"telemetryEnabled":true,"telemetryenabled":false}}`,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			err := validateImportSections([]byte(tc.raw))
+			require.Error(t, err, "expected duplicate/conflicting system section to be rejected")
+		})
+	}
+}
+
+// Low #1 regression: a rolled-back import staging write must not advance
+// TelemetryConsentGeneration, while a committed root import that changes
+// telemetryEnabled advances it on publication.
+func TestImportStagingRollbackDoesNotAdvanceConsentGeneration(t *testing.T) {
+	dir := t.TempDir()
+	p := NewConfigPersistence(dir)
+	tr := true
+	require.NoError(t, p.SaveSystemSettings(SystemSettings{TelemetryEnabled: &tr}))
+
+	// Build a valid export with telemetryEnabled=false.
+	f := false
+	backup := ExportData{
+		Version:  "4.4",
+		Nodes:    NodesConfig{},
+		Alerts:   alerts.AlertConfig{},
+		Email:    notifications.EmailConfig{},
+		Webhooks: []notifications.WebhookConfig{},
+		System:   SystemSettings{TelemetryEnabled: &f},
+	}
+	raw, err := json.Marshal(backup)
+	require.NoError(t, err)
+	enc, err := encryptWithPassphrase(raw, "test-passphrase-123456")
+	require.NoError(t, err)
+	encoded := base64.StdEncoding.EncodeToString(enc)
+
+	// Force import staging to roll back after writer.SaveSystemSettings by
+	// placing a directory at the guest metadata target path or failing on
+	// an invalid SSO/token write? Use a custom import check that verifies
+	// writer.SaveSystemSettings under a transaction never bumps generation.
+	genBefore := TelemetryConsentGeneration()
+	tx, err := newImportTransaction(dir)
+	require.NoError(t, err)
+	defer tx.Cleanup()
+	writer := p.importWriterLocked(tx)
+	require.NoError(t, writer.SaveSystemSettings(SystemSettings{TelemetryEnabled: &f}))
+	require.Equal(t, genBefore, TelemetryConsentGeneration(), "staged SaveSystemSettings must not advance consent generation before commit")
+	tx.Rollback()
+	require.Equal(t, genBefore, TelemetryConsentGeneration(), "rolled-back staging must not advance consent generation")
+
+	// Committed root import changing true -> false DOES advance generation at publication.
+	require.NoError(t, p.ImportConfig(encoded, "test-passphrase-123456"))
+	require.Greater(t, TelemetryConsentGeneration(), genBefore, "committed root import changing consent must advance consent generation")
+
+	// Re-importing identical false -> false does NOT advance generation.
+	genAfterFirst := TelemetryConsentGeneration()
+	require.NoError(t, p.ImportConfig(encoded, "test-passphrase-123456"))
+	require.Equal(t, genAfterFirst, TelemetryConsentGeneration(), "committed root import with unchanged consent must not advance consent generation")
+}
+
+// Low #1 regression: on an upgraded install where telemetryEnabled was omitted
+// (nil, defaulting to enabled), saving explicit telemetryEnabled=true must not
+// advance TelemetryConsentGeneration.
+func TestSavingExplicitTrueOverOmittedDefaultDoesNotAdvanceConsentGeneration(t *testing.T) {
+	dir := t.TempDir()
+	p := NewConfigPersistence(dir)
+	require.NoError(t, p.SaveSystemSettings(SystemSettings{Theme: "dark"}))
+
+	genBefore := TelemetryConsentGeneration()
+	tr := true
+	require.NoError(t, p.SaveSystemSettings(SystemSettings{Theme: "dark", TelemetryEnabled: &tr}))
+	require.Equal(t, genBefore, TelemetryConsentGeneration(), "nil -> true kept consent enabled and must not bump generation")
+
+	// Flipping true -> false DOES advance generation.
+	fa := false
+	require.NoError(t, p.SaveSystemSettings(SystemSettings{Theme: "dark", TelemetryEnabled: &fa}))
+	require.Greater(t, TelemetryConsentGeneration(), genBefore, "true -> false must advance consent generation")
+}
+
+func TestRootTokensImportWatcherMidFlightCleanRollback(t *testing.T) {
+	dir := t.TempDir()
+	p := NewConfigPersistence(dir)
+
+	gen, prevPending, prevFailed, err := p.beginRootTokensImportPublication()
+	if err != nil {
+		t.Fatalf("beginRootTokensImportPublication: %v", err)
+	}
+	if gen == 0 {
+		t.Fatalf("expected non-zero import gen")
+	}
+
+	// Simulate the file watcher inspecting import status while the transaction
+	// is still in flight and the pre-commit marker is on disk.
+	rollbackFailed, inFlight := p.RootTokensImportState()
+	if rollbackFailed {
+		t.Fatalf("expected active in-flight pre-commit marker NOT to report rollbackFailed")
+	}
+	if !inFlight {
+		t.Fatalf("expected RootTokensImportState to report inFlight=true")
+	}
+	if p.HasRootTokensImportRollbackFailed() {
+		t.Fatalf("HasRootTokensImportRollbackFailed must remain false during active transaction")
+	}
+
+	// Now cleanly roll back the transaction.
+	p.rollbackRootTokensImportPublication(gen, prevPending, prevFailed)
+
+	// Marker must be removed and status must be completely clean.
+	if hasDurableRootTokensRollbackFailedMarker(dir) {
+		t.Fatalf("expected clean rollback to remove pre-commit marker even after watcher observed it")
+	}
+	if p.HasRootTokensImportRollbackFailed() {
+		t.Fatalf("expected HasRootTokensImportRollbackFailed=false after clean rollback")
+	}
 }

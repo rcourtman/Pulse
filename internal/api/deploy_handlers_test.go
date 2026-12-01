@@ -525,6 +525,9 @@ func TestHandleEnroll_Success(t *testing.T) {
 	jobID, targetID := seedEnrollJobAndTarget(t, store, deploy.TargetEnrolling)
 	rec := mintTestBootstrapToken(t, h.config, jobID, targetID, "pve-node2")
 	rec.Metadata[apiTokenMetadataOwnerUserID] = "alice"
+	config.Mu.Lock()
+	h.config.UpsertAPIToken(*rec)
+	config.Mu.Unlock()
 	h.persistence = config.NewConfigPersistence(h.config.DataPath)
 	if err := h.persistence.SaveAPITokens(h.config.APITokens); err != nil {
 		t.Fatalf("persist bootstrap token: %v", err)
@@ -2214,5 +2217,139 @@ func TestHandleCreateJob_ConcurrentRequestsAdmitOneInstall(t *testing.T) {
 	}
 	if accepted != 1 || refused != requests-1 {
 		t.Fatalf("accepted=%d refused=%d, want exactly one install admitted", accepted, refused)
+	}
+}
+
+// Round 40 High #2 regression: HandleEnroll must apply first-matching-hash
+// semantics inside the token write transaction and reject a shadowed bootstrap
+// record instead of consuming it and minting a runtime credential.
+func TestRound40_DeployEnrollRejectsShadowedBootstrapToken(t *testing.T) {
+	h, store := newEnrollTestHandlers(t)
+	jobID, targetID := seedEnrollJobAndTarget(t, store, deploy.TargetEnrolling)
+	older := mintTestBootstrapToken(t, h.config, jobID, targetID, "pve-node2")
+	older.CreatedAt = time.Now().UTC().Add(-2 * time.Hour)
+
+	// A newer record with the same hash but a different ID (and no enroll scope)
+	// shadows the admitted bootstrap record under authentication's first-hash rule.
+	shadow := older.Clone()
+	shadow.ID = "shadow-newer-id"
+	shadow.Name = "shadow-revoked-enroll"
+	shadow.Scopes = []string{config.ScopeMonitoringRead}
+	shadow.CreatedAt = time.Now().UTC()
+
+	config.Mu.Lock()
+	h.config.APITokens = []config.APITokenRecord{*older, shadow}
+	h.config.SortAPITokens()
+	config.Mu.Unlock()
+	h.persistence = config.NewConfigPersistence(h.config.DataPath)
+	if err := h.persistence.SaveAPITokens(h.config.APITokens); err != nil {
+		t.Fatalf("persist shadowed inventory: %v", err)
+	}
+
+	body, _ := json.Marshal(map[string]any{
+		"hostname": "pve-node2", "os": "linux", "arch": "amd64", "agentVersion": "6.0.0", "commandsEnabled": true,
+	})
+	req := httptest.NewRequest(http.MethodPost, "/api/agents/agent/enroll", bytes.NewBuffer(body))
+	attachAPITokenRecord(req, older)
+	rr := httptest.NewRecorder()
+	h.HandleEnroll(rr, req)
+	if rr.Code == http.StatusOK {
+		t.Fatalf("expected enroll to reject shadowed bootstrap token, got 200: %s", rr.Body.String())
+	}
+	config.Mu.Lock()
+	defer config.Mu.Unlock()
+	for _, tok := range h.config.APITokens {
+		if tok.HasScope(config.ScopeAgentExec) {
+			t.Fatalf("shadowed enroll minted runtime agent:exec token %q", tok.ID)
+		}
+	}
+}
+
+// Round 41 High #4 regression: HandleEnroll must reject ambiguous duplicate
+// token IDs (different hashes sharing the same ID) instead of removing the
+// unrelated earlier record and leaving the single-use bootstrap token intact.
+func TestRound41_DeployEnrollRejectsAmbiguousDuplicateTokenID(t *testing.T) {
+	h, store := newEnrollTestHandlers(t)
+	jobID, targetID := seedEnrollJobAndTarget(t, store, deploy.TargetEnrolling)
+	bootstrap := mintTestBootstrapToken(t, h.config, jobID, targetID, "pve-node2")
+	bootstrap.CreatedAt = time.Now().UTC().Add(-2 * time.Hour)
+
+	// A newer unrelated token carries the SAME ID as bootstrap but a DIFFERENT hash.
+	unrelated, err := config.NewAPITokenRecord("r41-unrelated-same-id-0123456789abcdef", "unrelated-same-id", []string{config.ScopeMonitoringRead})
+	if err != nil {
+		t.Fatalf("NewAPITokenRecord: %v", err)
+	}
+	unrelated.ID = bootstrap.ID
+	unrelated.CreatedAt = time.Now().UTC()
+
+	config.Mu.Lock()
+	h.config.APITokens = []config.APITokenRecord{*unrelated, *bootstrap}
+	h.config.SortAPITokens()
+	config.Mu.Unlock()
+	h.persistence = config.NewConfigPersistence(h.config.DataPath)
+	if err := h.persistence.SaveAPITokens(h.config.APITokens); err != nil {
+		t.Fatalf("SaveAPITokens: %v", err)
+	}
+
+	body, _ := json.Marshal(map[string]any{
+		"hostname": "pve-node2", "os": "linux", "arch": "amd64", "agentVersion": "6.0.0", "commandsEnabled": true,
+	})
+	req := httptest.NewRequest(http.MethodPost, "/api/agents/agent/enroll", bytes.NewBuffer(body))
+	attachAPITokenRecord(req, bootstrap)
+	rr := httptest.NewRecorder()
+	h.HandleEnroll(rr, req)
+	if rr.Code == http.StatusOK {
+		t.Fatalf("expected enroll to reject ambiguous duplicate token ID, got 200: %s", rr.Body.String())
+	}
+	config.Mu.Lock()
+	defer config.Mu.Unlock()
+	if len(h.config.APITokens) != 2 {
+		t.Fatalf("expected both original tokens untouched on ambiguous ID rejection, got %d", len(h.config.APITokens))
+	}
+	for _, tok := range h.config.APITokens {
+		if tok.HasScope(config.ScopeAgentExec) {
+			t.Fatalf("ambiguous enroll minted runtime agent:exec token %q", tok.ID)
+		}
+	}
+}
+
+// Round 44 High #1 regression: bootstrap enrollment must fail closed when
+// another record shares the bootstrap credential hash so consuming the
+// bootstrap record can never expose a shadowed record to the old bearer.
+func TestRound44_DeployEnrollRejectsDuplicateHash(t *testing.T) {
+	h, store := newEnrollTestHandlers(t)
+	jobID, targetID := seedEnrollJobAndTarget(t, store, deploy.TargetEnrolling)
+	bootstrap := mintTestBootstrapToken(t, h.config, jobID, targetID, "pve-node2")
+	bootstrap.CreatedAt = time.Now().UTC()
+
+	shadow := bootstrap.Clone()
+	shadow.ID = "shadow-different-id-same-hash"
+	shadow.Scopes = []string{config.ScopeMonitoringRead}
+	shadow.Metadata = nil
+	shadow.CreatedAt = bootstrap.CreatedAt.Add(-time.Hour)
+
+	config.Mu.Lock()
+	h.config.APITokens = []config.APITokenRecord{*bootstrap, shadow}
+	h.config.SortAPITokens()
+	config.Mu.Unlock()
+	h.persistence = config.NewConfigPersistence(h.config.DataPath)
+	if err := h.persistence.SaveAPITokens(h.config.APITokens); err != nil {
+		t.Fatalf("SaveAPITokens: %v", err)
+	}
+
+	body, _ := json.Marshal(map[string]any{
+		"hostname": "pve-node2", "os": "linux", "arch": "amd64", "agentVersion": "6.0.0", "commandsEnabled": true,
+	})
+	req := httptest.NewRequest(http.MethodPost, "/api/agents/agent/enroll", bytes.NewBuffer(body))
+	attachAPITokenRecord(req, bootstrap)
+	rr := httptest.NewRecorder()
+	h.HandleEnroll(rr, req)
+	if rr.Code == http.StatusOK || rr.Code == http.StatusCreated {
+		t.Fatalf("expected enroll to reject duplicate bootstrap hash, got %d: %s", rr.Code, rr.Body.String())
+	}
+	config.Mu.Lock()
+	defer config.Mu.Unlock()
+	if len(h.config.APITokens) != 2 {
+		t.Fatalf("duplicate hash enrollment must leave inventory untouched, got %d", len(h.config.APITokens))
 	}
 }

@@ -2,9 +2,7 @@ package config
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
-	"os"
 	"path/filepath"
 	"time"
 
@@ -16,9 +14,10 @@ const (
 	InfrastructureMapActivityExport            = "export"
 	InfrastructureMapActivityExportNamesHidden = "export_names_hidden"
 
-	infrastructureMapActivityTallyFileName = "infrastructure_map_activity_tally.json"
-	infrastructureMapActivityTallyVersion  = 1
-	infrastructureMapActivityRetentionDays = 31
+	maxActivityTallyFileSizeBytes          int64 = 1 * 1024 * 1024
+	infrastructureMapActivityTallyFileName       = "infrastructure_map_activity_tally.json"
+	infrastructureMapActivityTallyVersion        = 1
+	infrastructureMapActivityRetentionDays       = 31
 )
 
 // infrastructureMapActivities is the closed set this tally will hold. Anything
@@ -86,7 +85,7 @@ func (c *ConfigPersistence) infrastructureMapActivityTallyPath() string {
 
 func (c *ConfigPersistence) loadInfrastructureMapActivityTallyLocked() *InfrastructureMapActivityTallyData {
 	data := &InfrastructureMapActivityTallyData{Version: infrastructureMapActivityTallyVersion}
-	if raw, err := c.fs.ReadFile(c.infrastructureMapActivityTallyPath()); err == nil && len(raw) > 0 {
+	if raw, err := readLimitedRegularFileFS(c.fs, c.infrastructureMapActivityTallyPath(), maxActivityTallyFileSizeBytes); err == nil && len(raw) > 0 {
 		decoded := &InfrastructureMapActivityTallyData{}
 		if err := json.Unmarshal(raw, decoded); err == nil {
 			data = decoded
@@ -118,11 +117,27 @@ func (c *ConfigPersistence) LoadInfrastructureMapActivityTally() (*Infrastructur
 // milestone into a bounded daily counter. Unknown values are rejected before
 // any write so this file can never become an event or content sink.
 func (c *ConfigPersistence) RecordInfrastructureMapActivity(activity string, now time.Time) error {
+	_, err := c.recordInfrastructureMapActivity(nil, activity, now, false, 0)
+	return err
+}
+
+// RecordInfrastructureMapActivityWithRootConsent records one allowlisted
+// browser activity milestone into destination c while holding locks in the
+// canonical import order (c.mu -> root.activityConsentMu) and confirming root
+// consent at expectedConsentGen before reading and before publishing.
+func (c *ConfigPersistence) RecordInfrastructureMapActivityWithRootConsent(root *ConfigPersistence, activity string, now time.Time, expectedConsentGen uint64) (bool, error) {
+	if root == nil {
+		root = c
+	}
+	return c.recordInfrastructureMapActivity(root, activity, now, true, expectedConsentGen)
+}
+
+func (c *ConfigPersistence) recordInfrastructureMapActivity(root *ConfigPersistence, activity string, now time.Time, checkConsent bool, expectedConsentGen uint64) (bool, error) {
 	if !IsInfrastructureMapActivity(activity) {
-		return fmt.Errorf("unknown infrastructure map activity")
+		return false, fmt.Errorf("unknown infrastructure map activity")
 	}
 	if c == nil || c.configDir == "" {
-		return nil
+		return false, nil
 	}
 	if now.IsZero() {
 		now = time.Now()
@@ -131,6 +146,19 @@ func (c *ConfigPersistence) RecordInfrastructureMapActivity(activity string, now
 
 	c.mu.Lock()
 	defer c.mu.Unlock()
+
+	var consentOwner *ConfigPersistence
+	if checkConsent {
+		consentOwner = root
+		if consentOwner == nil {
+			consentOwner = c
+		}
+		releaseBarrier := AcquireRootActivityConsentBarrier(consentOwner.configDir)
+		defer releaseBarrier()
+		if consentOwner.confirmTopologyDiskConsentAtGenLocked(expectedConsentGen) != topologyConsentConfirmed {
+			return false, nil
+		}
+	}
 
 	data := c.loadInfrastructureMapActivityTallyLocked()
 	if data.Daily[activity] == nil {
@@ -143,22 +171,19 @@ func (c *ConfigPersistence) RecordInfrastructureMapActivity(activity string, now
 	data.LastSaved = now
 	encoded, err := json.Marshal(data)
 	if err != nil {
-		return fmt.Errorf("encode infrastructure map activity tally: %w", err)
+		return false, fmt.Errorf("encode infrastructure map activity tally: %w", err)
+	}
+
+	if consentOwner != nil && consentOwner.confirmTopologyDiskConsentAtGenLocked(expectedConsentGen) != topologyConsentConfirmed {
+		return false, nil
 	}
 
 	path := c.infrastructureMapActivityTallyPath()
 	if err := c.fs.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return fmt.Errorf("create infrastructure map activity tally directory: %w", err)
+		return false, fmt.Errorf("create infrastructure map activity tally directory: %w", err)
 	}
-	tmpPath := path + ".tmp"
-	if err := c.fs.WriteFile(tmpPath, encoded, 0o600); err != nil {
-		return fmt.Errorf("write temp infrastructure map activity tally: %w", err)
+	if err := writeConfigFileAtomic(c.fs, path, encoded, 0o600); err != nil {
+		return false, fmt.Errorf("commit infrastructure map activity tally: %w", err)
 	}
-	if err := c.fs.Rename(tmpPath, path); err != nil {
-		if removeErr := c.fs.Remove(tmpPath); removeErr != nil && !errors.Is(removeErr, os.ErrNotExist) {
-			log.Warn().Err(removeErr).Str("tmp_path", tmpPath).Msg("Failed to remove temporary infrastructure map activity tally after failed rename")
-		}
-		return fmt.Errorf("commit infrastructure map activity tally: %w", err)
-	}
-	return nil
+	return true, nil
 }

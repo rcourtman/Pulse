@@ -1468,6 +1468,11 @@ type Monitor struct {
 	mockModeFence             mockModeFence            // Keeps mode-dependent alert evaluations inside the epoch they read in
 	mockModeAligned           bool                     // Mock mode the alerts and state belong to; guarded by mockModeSwitchMu
 	mockModeSwitchesSeen      uint64                   // mockModeSwitchCount when they were last aligned; guarded by mockModeSwitchMu
+	mockModeAlignedAtomic     atomic.Bool              // Lock-free mirror of mockModeAligned for snapshot provenance
+	mockModeSwitchesAtomic    atomic.Uint64            // Lock-free mirror of mockModeSwitchesSeen for snapshot provenance
+	retired                   atomic.Bool              // Set when retirement/stop begins so stale snapshots never certify live provenance
+	testAfterProvenanceSample func()                   // Test-only hook invoked after capturing post-view provenance sample
+	testBeforeStateReset      func()                   // Test-only hook invoked after first fence advance and before resetStateLocked
 	dockerChecker             DockerChecker            // Optional Docker checker for LXC containers
 	dockerCheckerConfiguredAt time.Time                // Last time the Docker checker was configured
 	dockerCheckAllowedVMIDs   map[int]struct{}         // Optional VMID allowlist gating the LXC Docker socket probe; empty means all guests
@@ -2149,6 +2154,8 @@ func New(cfg *config.Config) (*Monitor, error) {
 		supplementalProviders:      make(map[unifiedresources.DataSource]MonitorSupplementalRecordsProvider),
 	}
 
+	m.mockModeAlignedAtomic.Store(builtInMockMode)
+	m.mockModeSwitchesAtomic.Store(switchesSeen)
 	m.breakerBaseRetry = 5 * time.Second
 	m.breakerMaxDelay = 5 * time.Minute
 	m.breakerHalfOpenWindow = 30 * time.Second
@@ -2172,6 +2179,7 @@ func New(cfg *config.Config) (*Monitor, error) {
 	// Build caches and clients from the consolidated inventory as well.
 	m.consolidateDuplicateClusters()
 	m.registerBuiltInPollProviders()
+	m.mockModeFence.resetForInitialWiring()
 	m.buildInstanceInfoCache(cfg)
 
 	// Initialize state with config values
@@ -2582,18 +2590,31 @@ func (m *Monitor) startModeRuntime(ctx context.Context, wsHub *websocket.Hub, mo
 		m.startMockMetricsSampler(ctx)
 	}
 
-	// Start runs on its own goroutine while request handlers already read the
-	// service through GetDiscoveryService, so it is published under m.mu, as
-	// StartDiscoveryService and StopDiscoveryService do.
+	// Sample DiscoveryEnabled/DiscoverySubnet under config.Mu.RLock() -> m.mu.Lock()
+	// (canonical lock order) and keep m.mu.Lock() held across service
+	// publication so a concurrent settings toggle cannot interleave between
+	// reading config and publishing/stopping m.discoveryService.
+	config.Mu.RLock()
 	m.mu.Lock()
+	discoveryEnabled := !mockEnabled && m.config != nil && m.config.DiscoveryEnabled
+	discoverySubnet := ""
+	if m.config != nil {
+		discoverySubnet = m.config.DiscoverySubnet
+	}
+	config.Mu.RUnlock()
 	defer m.mu.Unlock()
 
 	// Initialize and start discovery service if enabled
 	if mockEnabled {
 		log.Info().Msg("mock mode enabled - skipping discovery service")
-		m.discoveryService = nil
-	} else if m.config.DiscoveryEnabled {
-		discoverySubnet := m.config.DiscoverySubnet
+		if m.discoveryService != nil {
+			m.discoveryService.Stop()
+			m.discoveryService = nil
+		}
+	} else if discoveryEnabled {
+		if m.discoveryService != nil {
+			return
+		}
 		if discoverySubnet == "" {
 			discoverySubnet = "auto"
 		}
@@ -2609,7 +2630,10 @@ func (m *Monitor) startModeRuntime(ctx context.Context, wsHub *websocket.Hub, mo
 		}
 	} else {
 		log.Info().Msg("discovery service disabled by configuration")
-		m.discoveryService = nil
+		if m.discoveryService != nil {
+			m.discoveryService.Stop()
+			m.discoveryService = nil
+		}
 	}
 }
 
@@ -4996,15 +5020,26 @@ func (m *Monitor) endMockModeEpoch(enable bool) {
 	if !enable {
 		m.forgetMockFixtureHosts()
 	}
+	if m.testBeforeStateReset != nil {
+		m.testBeforeStateReset()
+	}
 	m.mu.Lock()
 	m.resetStateLocked()
 	m.metricsHistory.Reset()
 	m.mu.Unlock()
+	// Advance the fence again once source state has been replaced so any
+	// refresh that acquired a scope between the first advance and
+	// resetStateLocked cannot certify pre-reset state as current for the
+	// post-reset epoch.
+	m.mockModeFence.advance()
 	if enable {
 		m.StopDiscoveryService()
 	}
 	m.mockModeAligned = enable
-	m.mockModeSwitchesSeen = mockModeSwitchCount.Load()
+	switches := mockModeSwitchCount.Load()
+	m.mockModeSwitchesSeen = switches
+	m.mockModeAlignedAtomic.Store(enable)
+	m.mockModeSwitchesAtomic.Store(switches)
 }
 
 // resumeAfterMockModeSwitch restarts the mode-dependent runtime of a monitor
@@ -5037,8 +5072,9 @@ func (m *Monitor) resumeAfterMockModeSwitch(enable, running bool) {
 	if !enable && ctx != nil {
 		// Kick off an immediate poll to repopulate state with live data.
 		go m.poll(ctx, hub)
-		if hub != nil && m.config.DiscoveryEnabled {
-			go m.StartDiscoveryService(ctx, hub, m.config.DiscoverySubnet)
+		if hub != nil {
+			expectedSwitchCount := mockModeSwitchCount.Load()
+			go m.startDiscoveryServiceIfEnabled(ctx, hub, expectedSwitchCount)
 		}
 	}
 }
@@ -5091,6 +5127,37 @@ func (m *Monitor) GetDiscoveryService() *discovery.Service {
 }
 
 // StartDiscoveryService starts the discovery service if not already running
+func (m *Monitor) startDiscoveryServiceIfEnabled(ctx context.Context, wsHub *websocket.Hub, expectedSwitchCount uint64) {
+	config.Mu.RLock()
+	m.mu.Lock()
+	enabled := m.config != nil && m.config.DiscoveryEnabled
+	subnet := ""
+	if m.config != nil {
+		subnet = m.config.DiscoverySubnet
+	}
+	config.Mu.RUnlock()
+	defer m.mu.Unlock()
+
+	if !enabled || m.discoveryService != nil || ctx.Err() != nil ||
+		m.retired.Load() || mock.IsMockEnabled() ||
+		m.mockModeAlignedAtomic.Load() || mockModeSwitchCount.Load() != expectedSwitchCount {
+		return
+	}
+	if subnet == "" {
+		subnet = "auto"
+	}
+	cfgProvider := func() config.DiscoveryConfig {
+		return m.discoveryConfigSnapshot()
+	}
+	m.discoveryService = discovery.NewService(wsHub, m.orgID, 5*time.Minute, subnet, cfgProvider)
+	if m.discoveryService != nil {
+		m.discoveryService.Start(ctx)
+		log.Info().Str("subnet", subnet).Msg("discovery service started")
+	} else {
+		log.Error().Msg("failed to create discovery service")
+	}
+}
+
 func (m *Monitor) StartDiscoveryService(ctx context.Context, wsHub *websocket.Hub, subnet string) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -5452,6 +5519,7 @@ func (m *Monitor) RecentResourceChanges(resourceID string, since time.Time, limi
 
 type monitorUnifiedStateView struct {
 	resources      []unifiedresources.Resource
+	mockMode       bool
 	readState      unifiedresources.ReadState
 	freshness      time.Time
 	metricsTargets MetricsTargetResourceStore
@@ -5567,6 +5635,7 @@ func (m *Monitor) currentUnifiedStateView() monitorUnifiedStateView {
 		m.mockUnifiedViewMu.Lock()
 		if m.mockUnifiedViewValid && m.mockUnifiedViewVersion == version && sameManualLinks(m.mockUnifiedViewLinks, links) {
 			view := m.mockUnifiedView
+			view.mockMode = true
 			m.mockUnifiedViewMu.Unlock()
 			return view
 		}
@@ -5583,6 +5652,7 @@ func (m *Monitor) currentUnifiedStateView() monitorUnifiedStateView {
 			// sharing semantics the persistent-store ReadState path has
 			// always had in real mode: views are read-only.
 			view := monitorUnifiedStateViewFromResources(resources, freshness)
+			view.mockMode = true
 			m.mockUnifiedViewMu.Lock()
 			// Readers key caches on freshness: the resources API reuses
 			// its registry, seeded from this list, while freshness is
@@ -5612,7 +5682,9 @@ func (m *Monitor) currentUnifiedStateView() monitorUnifiedStateView {
 			m.mockUnifiedViewMu.Unlock()
 			return view
 		}
-		return monitorUnifiedStateViewFromSnapshot(m.GetState())
+		view := monitorUnifiedStateViewFromSnapshot(m.GetState())
+		view.mockMode = true
+		return view
 	}
 
 	m.mu.RLock()
@@ -5844,7 +5916,7 @@ func (m *Monitor) updateResourceStoreForReadWithin(state models.StateSnapshot, s
 	if timed, ok := store.(interface{ LastRebuiltAt() time.Time }); ok {
 		last := timed.LastRebuiltAt()
 		cold = last.IsZero()
-		if !cold && time.Since(last) < maxAge {
+		if !cold && maxAge > 0 && time.Since(last) < maxAge {
 			return
 		}
 	}
@@ -8489,6 +8561,7 @@ func (m *Monitor) Stop() {
 }
 
 func (m *Monitor) stop() error {
+	m.retired.Store(true)
 	log.Info().Msg("stopping monitor")
 
 	// Also cover monitors stopped before Start. Refuse new replay admissions,
