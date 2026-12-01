@@ -2,13 +2,91 @@ package monitoring
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"reflect"
 	"testing"
 	"time"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
+	"github.com/rcourtman/pulse-go-rewrite/internal/recovery"
 	"github.com/rcourtman/pulse-go-rewrite/pkg/pbs"
+	"github.com/rs/zerolog"
 )
+
+type heldPBSCompletionLog struct {
+	entered chan []byte
+	release chan struct{}
+}
+
+func (w heldPBSCompletionLog) Write(p []byte) (int, error) {
+	w.entered <- append([]byte(nil), p...)
+	<-w.release
+	return len(p), nil
+}
+
+func TestPBSDiscoveryFailureCompletionLogDoesNotBlockReplacement(t *testing.T) {
+	const name = "pbs-main"
+	m := &Monitor{config: &config.Config{EnableBackupPolling: true}}
+	original, replacement := &pbs.Client{}, &pbs.Client{}
+	m.replacePBSClient(name, original)
+	// Capture the real queued publication, without starting a storage worker.
+	m.recoveryIngestRunning = true
+	writer := heldPBSCompletionLog{entered: make(chan []byte, 1), release: make(chan struct{})}
+	logger := zerolog.New(writer)
+	m.pollPBSBackupsAsyncWithLogger(name, original,
+		&config.PBSInstance{Name: name, MonitorBackups: true, MonitorDatastores: true},
+		nil, nil, errors.New("discovery unavailable"), &logger)
+
+	m.mu.RLock()
+	old := m.pbsBackupPollers[name]
+	m.mu.RUnlock()
+	defer func() {
+		close(writer.release)
+		if old != nil {
+			waitPBSBudget(t, old.done, "completion-log worker exit")
+		}
+	}()
+	if old == nil {
+		t.Fatal("backup discovery failure did not claim a worker")
+	}
+	select {
+	case line := <-writer.entered:
+		var event struct {
+			Message  string   `json:"message"`
+			Level    string   `json:"level"`
+			Instance string   `json:"instance"`
+			Duration *float64 `json:"duration"`
+		}
+		if err := json.Unmarshal(line, &event); err != nil || event.Message != "Completed background PBS backup polling" ||
+			event.Level != "info" || event.Instance != name || event.Duration == nil {
+			t.Fatalf("unexpected completion diagnostic: %s (%v)", line, err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("backup worker did not reach the completion diagnostic")
+	}
+	if pending := m.recoveryIngestPending; len(pending) != 1 || len(pending[0].observations) != 1 ||
+		pending[0].observations[0].HistoryCompleteness != recovery.ProtectionHistoryUnavailable ||
+		pending[0].observations[0].JobState != recovery.OutcomeFailed {
+		t.Fatal("completion log preceded the unavailable-history observation")
+	}
+	// The writer cannot return until released. TryLock fails immediately on
+	// the baseline instead of waiting for a scheduler-dependent timeout.
+	if !m.pbsBackupPublicationMu.TryLock() {
+		t.Fatal("completion log still holds the PBS publication lock")
+	}
+	m.pbsBackupPublicationMu.Unlock()
+	m.replacePBSClient(name, replacement)
+	if old.ctx.Err() != context.Canceled {
+		t.Fatal("client replacement did not withdraw the old worker")
+	}
+	next := time.Now()
+	current := m.beginPBSBackupPoll(name, replacement, time.Time{}, next)
+	if current == nil {
+		t.Fatal("replacement could not claim its first scan while the old log was blocked")
+	}
+	defer m.finishPBSBackupPoll(name, current)
+}
 
 func waitPBSBudget(t *testing.T, ch <-chan struct{}, phase string) {
 	t.Helper()
