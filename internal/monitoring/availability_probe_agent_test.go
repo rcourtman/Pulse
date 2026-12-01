@@ -14,6 +14,7 @@ import (
 	pkglicensing "github.com/rcourtman/pulse-go-rewrite/pkg/licensing"
 	pkgmetrics "github.com/rcourtman/pulse-go-rewrite/pkg/metrics"
 	"github.com/rcourtman/pulse-go-rewrite/pkg/tlsutil"
+	"github.com/rs/zerolog"
 )
 
 func TestPollTaskWorkerLimiterCapsAvailabilityAgentWorkAcrossTenants(t *testing.T) {
@@ -562,6 +563,63 @@ func TestApplyProbeAvailabilityResultsRejectsForeignAgents(t *testing.T) {
 	})
 	if _, ok := monitor.AvailabilityStatusSnapshot()["remote"]; ok {
 		t.Fatal("unlicensed probe agent result was accepted")
+	}
+}
+
+func TestProbeRejectionLogDoesNotBlockAvailabilityProgress(t *testing.T) {
+	stale := probeAgentTarget("changed", "agent-1")
+	stale.ConfigRevision = 2
+	m := newProbeAgentTestMonitor(t, stale, probeAgentTarget("peer", "agent-2"))
+	m.SetLicenseChecker(licenseWithExternalProbe(true))
+
+	sink := blockedCacheExpiryLog{
+		message: "Rejecting probe availability result for an obsolete configuration revision",
+		entered: make(chan struct{}),
+		resume:  make(chan struct{}),
+	}
+	setPackageTestLogOutput(t, sink, zerolog.DebugLevel)
+	rejectedDone := make(chan struct{})
+	peerDone := make(chan struct{})
+	peerStarted := false
+	now := time.Now().UTC()
+	go func() {
+		defer close(rejectedDone)
+		m.applyProbeAvailabilityResultsAt("agent-1", []ProbeAvailabilityResult{
+			{TargetID: "changed", ConfigRevision: 1, Outcome: AvailabilityProbeReachable, CheckedAt: now},
+		}, now)
+	}()
+	defer func() {
+		close(sink.resume)
+		<-rejectedDone
+		if peerStarted {
+			<-peerDone
+		}
+	}()
+	select {
+	case <-sink.entered:
+	case <-time.After(5 * time.Second):
+		t.Fatal("obsolete report did not emit its rejection diagnostic")
+	}
+
+	peerStarted = true
+	go func() {
+		defer close(peerDone)
+		m.RefreshAvailabilityTargets()
+		m.applyProbeAvailabilityResultsAt("agent-2", []ProbeAvailabilityResult{
+			{TargetID: "peer", Outcome: AvailabilityProbeReachable, CheckedAt: now},
+		}, now)
+	}()
+	select {
+	case <-peerDone:
+	case <-time.After(5 * time.Second):
+		t.Fatal("availability refresh and independent probe report did not finish while the rejection log was blocked")
+	}
+	statuses := m.AvailabilityStatusSnapshot()
+	if got := statuses["peer"]; !got.Available || !got.LastSuccess.Equal(now) || got.ProbeAgentID != "agent-2" {
+		t.Fatalf("peer result was not applied: %+v", got)
+	}
+	if got := statuses["changed"]; !got.LastChecked.IsZero() || got.Available {
+		t.Fatalf("obsolete result was applied: %+v", got)
 	}
 }
 

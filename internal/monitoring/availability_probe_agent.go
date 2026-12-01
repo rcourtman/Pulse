@@ -9,9 +9,11 @@ import (
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/availabilityprobe"
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
+	"github.com/rcourtman/pulse-go-rewrite/internal/logging"
 	agentshost "github.com/rcourtman/pulse-go-rewrite/pkg/agents/host"
 	pkglicensing "github.com/rcourtman/pulse-go-rewrite/pkg/licensing"
 	"github.com/rcourtman/pulse-go-rewrite/pkg/tlsutil"
+	"github.com/rs/zerolog"
 	"github.com/rs/zerolog/log"
 )
 
@@ -161,6 +163,14 @@ func (m *Monitor) applyProbeAvailabilityResultsAt(hostID string, results []Probe
 		receivedAt = receivedAt.UTC()
 	}
 
+	type rejection struct {
+		targetID         string
+		message          string
+		reportedRevision int64
+		currentRevision  int64
+	}
+	debug := logging.IsLevelEnabled(zerolog.DebugLevel)
+	var rejections []rejection
 	applied := 0
 	if q := m.taskQueue; q != nil {
 		q.availabilityRefreshMu.Lock()
@@ -175,34 +185,24 @@ func (m *Monitor) applyProbeAvailabilityResultsAt(hostID string, results []Probe
 			continue
 		}
 		target, ok := targetsByID[targetID]
-		if !ok {
-			log.Debug().
-				Str("hostID", hostID).
-				Str("targetID", targetID).
-				Msg("Rejecting probe availability result for unknown target")
-			continue
+		var refused rejection
+		switch {
+		case !ok:
+			refused.message = "Rejecting probe availability result for unknown target"
+		case !target.Enabled:
+			refused.message = "Rejecting probe availability result for disabled target"
+		case !m.targetAssignedToProbeAgent(target, hostID):
+			refused.message = "Rejecting probe availability result from an agent that does not own the target"
+		case result.ConfigRevision > 0 && result.ConfigRevision != target.ConfigRevision:
+			refused.message = "Rejecting probe availability result for an obsolete configuration revision"
+			refused.reportedRevision = result.ConfigRevision
+			refused.currentRevision = target.ConfigRevision
 		}
-		if !target.Enabled {
-			log.Debug().
-				Str("hostID", hostID).
-				Str("targetID", targetID).
-				Msg("Rejecting probe availability result for disabled target")
-			continue
-		}
-		if !m.targetAssignedToProbeAgent(target, hostID) {
-			log.Debug().
-				Str("hostID", hostID).
-				Str("targetID", targetID).
-				Msg("Rejecting probe availability result from an agent that does not own the target")
-			continue
-		}
-		if result.ConfigRevision > 0 && result.ConfigRevision != target.ConfigRevision {
-			log.Debug().
-				Str("hostID", hostID).
-				Str("targetID", targetID).
-				Int64("reportedRevision", result.ConfigRevision).
-				Int64("currentRevision", target.ConfigRevision).
-				Msg("Rejecting probe availability result for an obsolete configuration revision")
+		if refused.message != "" {
+			if debug {
+				refused.targetID = targetID
+				rejections = append(rejections, refused)
+			}
 			continue
 		}
 
@@ -226,11 +226,19 @@ func (m *Monitor) applyProbeAvailabilityResultsAt(hostID string, results []Probe
 		q.availabilityRefreshMu.Unlock()
 	}
 
-	if applied == 0 {
-		return
-	}
-	if m.state != nil {
+	if applied > 0 && m.state != nil {
 		m.updateResourceStore(m.currentStateWithScope())
+	}
+
+	// Rejected results do not publish anything. Their diagnostics must not
+	// hold up settings refreshes or another probe's observation.
+	for _, refused := range rejections {
+		event := log.Debug().Str("hostID", hostID).Str("targetID", refused.targetID)
+		if refused.reportedRevision > 0 {
+			event.Int64("reportedRevision", refused.reportedRevision).
+				Int64("currentRevision", refused.currentRevision)
+		}
+		event.Msg(refused.message)
 	}
 }
 
