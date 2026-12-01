@@ -20,9 +20,14 @@
 # the mean of the medians below 20 seconds. The release queue runs monitoring
 # and installtests whole, so keep their whole-package task-second medians here.
 # This is scheduling, not a wall-time claim.
+# The 3-way offsets alone were recalibrated on complete 30 Nov–1 Dec PR
+# runs 46402109764, 46414974003, 46419701347, 46564970491 and 46623605340.
+# Sum the two slice task costs per shard, normalize by the median ratio
+# of observed to existing weights for ordinary packages weighted >=15s,
+# and subtract the lightest shard from the per-shard medians.
 DEFAULT_WEIGHT 2.968
 REST_SHARD_FIXED_SECONDS 165.028 0.000
-REST_SHARD_FIXED_SECONDS_3 32.619 236.856 0.000
+REST_SHARD_FIXED_SECONDS_3 188.775 192.648 0.000
 github.com/rcourtman/pulse-go-rewrite/cmd/pulse-agent 200.393
 github.com/rcourtman/pulse-go-rewrite/internal/agentidentity 31.811
 github.com/rcourtman/pulse-go-rewrite/internal/agentupdate 35.653
