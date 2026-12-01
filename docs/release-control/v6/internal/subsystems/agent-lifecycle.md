@@ -17,6 +17,10 @@
 
 ## Purpose
 
+### Agent Profiles preview stays discoverable on self-hosted Community installs (1 December 2026)
+
+`frontend-modern/src/components/Settings/InfrastructureWorkspace.tsx` and `useAgentProfilesPanelState.ts` show the **Manage agent profiles** entry and locked preview whenever commercial surfaces are allowed (`!presentationPolicyHidesCommercialSurfaces()`), rather than hiding them behind `presentationPolicyHidesUpgradePrompts()`. Environments that hide commercial surfaces (such as MSP-managed workspaces) keep the entry hidden. Covered by `InfrastructureWorkspace.test.tsx`, `SettingsDiscoveryPreview.test.tsx`, and Playwright desktop/mobile verification.
+
 An agent client reading Compose history supplies both the runtime and project.
 An incomplete scope receives the shared invalid action-list view error before
 Pulse reads the action store or contacts a runtime.

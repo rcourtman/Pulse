@@ -117,9 +117,13 @@ describe('docsLinks', () => {
       'CONFIGURATION.md',
       'METRICS_HISTORY.md',
       'MSP.md',
+      'RBAC.md',
     ]) {
       const shipped = readFileSync(path.join(frontendRoot, 'public/docs', guide), 'utf8');
       expect(shipped).toBe(readFileSync(path.join(repoRoot, 'docs', guide), 'utf8'));
+      if (guide === 'RBAC.md') {
+        expect(shipped).toContain('locked plan preview');
+      }
       if (guide === 'AVAILABILITY.md') {
         expect(shipped).toContain('Check that DNS answers correctly');
         expect(shipped).toContain('Query hostname');

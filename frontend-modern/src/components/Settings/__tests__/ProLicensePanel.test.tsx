@@ -525,18 +525,19 @@ describe('ProLicensePanel', () => {
 
     expect(screen.getByText('Select a plan')).toBeInTheDocument();
     expect(screen.getByText('Available plans')).toBeInTheDocument();
-    // Relay was retired on 2026-09-29: Community sees only the Pro card.
+    // Relay was retired on 2026-09-29: Community sees Pro and Business cards.
     expect(screen.queryByText('Relay plan')).not.toBeInTheDocument();
     expect(screen.getByRole('region', { name: 'Pulse Pro plan' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Pulse Business plan' })).toBeInTheDocument();
     expect(screen.queryByText(/remote web access/i)).not.toBeInTheDocument();
     // Team and estate value leads; Patrol follows. History is free on every plan.
     const highlightTexts = [
       'For your team',
       '3 named team seats',
       'Roles and permissions (RBAC)',
-      'Audit logging',
+      'Signed audit logging and SIEM webhooks',
       'For larger estates',
-      'Scheduled reports and exports',
+      'Scheduled PDF and CSV reports',
       'Agent profiles for multi-host configuration',
       'Commercial support, typically within two business days',
       'Patrol',
@@ -544,6 +545,7 @@ describe('ProLicensePanel', () => {
       'Patrol fixes issues and verifies the result',
     ];
     expect(screen.getByText('$79/year')).toBeInTheDocument();
+    expect(screen.getByText('$399/year')).toBeInTheDocument();
     const proPlan = screen.getByRole('region', { name: 'Pulse Pro plan' });
     const rendered = highlightTexts.map((text) => within(proPlan).getByText(text));
     for (let i = 1; i < rendered.length; i += 1) {
@@ -552,7 +554,7 @@ describe('ProLicensePanel', () => {
       ).toBeTruthy();
     }
 
-    expect(screen.queryByText(/unlimited/i)).not.toBeInTheDocument();
+    expect(within(proPlan).queryByText(/unlimited/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/trial/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/monitoring room/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/monitoring capacity/i)).not.toBeInTheDocument();

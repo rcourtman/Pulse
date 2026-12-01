@@ -251,6 +251,11 @@ var proFeatures = appendFeatures(relayFeatures,
 	FeatureExternalProbe,
 )
 
+// businessFeatures adds custom application and report branding on top of pro.
+var businessFeatures = appendFeatures(proFeatures,
+	FeatureWhiteLabel,
+)
+
 // mspFeatures adds multi-tenant policy on top of pro.
 var mspFeatures = appendFeatures(proFeatures,
 	FeatureUnlimited,
@@ -275,11 +280,11 @@ var TierFeatures = map[Tier][]string{
 	TierFree:       freeFeatures,
 	TierRelay:      relayFeatures,
 	TierPro:        proFeatures,
-	TierProPlus:    proFeatures, // Legacy compatibility tier; same runtime features as Pro
-	TierProAnnual:  proFeatures, // Legacy: same features as Pro
-	TierLifetime:   proFeatures, // Legacy: same features as Pro
-	TierBusiness:   proFeatures, // Same features as Pro; differentiated by max_users limit and support
-	TierCloud:      proFeatures, // Cloud includes all Pro features + managed hosting
+	TierProPlus:    proFeatures,      // Legacy compatibility tier; same runtime features as Pro
+	TierProAnnual:  proFeatures,      // Legacy: same features as Pro
+	TierLifetime:   proFeatures,      // Legacy: same features as Pro
+	TierBusiness:   businessFeatures, // Pro features plus white_label branding, unlimited seats, and next-business-day support
+	TierCloud:      proFeatures,      // Cloud includes all Pro features + managed hosting
 	TierMSP:        mspFeatures,
 	TierEnterprise: enterpriseFeatures,
 }

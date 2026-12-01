@@ -22,6 +22,7 @@ describe('selfHostedPlans', () => {
       'Community',
       'Relay',
       'Pro',
+      'Business',
     ]);
 
     const monitoringScopeRow = SELF_HOSTED_FEATURE_ROWS.find(
@@ -215,6 +216,7 @@ describe('selfHostedPlans', () => {
       { tier: 'community', extras: 'Watch-only Patrol, alerts, and SSO' },
       { tier: 'relay', extras: 'Pulse Mobile pairing and push' },
       { tier: 'pro', extras: 'Patrol modes and team controls' },
+      { tier: 'business', extras: 'Unlimited seats, custom branding, and team controls' },
     ]);
     // Metric history is free on every plan, so it is not a comparison row.
     expect(SELF_HOSTED_FEATURE_ROWS.find((row) => row.key === 'history')).toBeUndefined();

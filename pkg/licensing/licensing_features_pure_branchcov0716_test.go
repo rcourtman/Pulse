@@ -44,13 +44,15 @@ func TestBranchCovGetFeatureMinTierName(t *testing.T) {
 		{name: "pro_audit_logging", feature: FeatureAuditLogging, want: "Pro"},
 		{name: "pro_advanced_reporting", feature: FeatureAdvancedReporting, want: "Pro"},
 
+		// Business-only features (absent from Free/Relay/Pro) resolve to "Business".
+		{name: "business_white_label", feature: FeatureWhiteLabel, want: "Business"},
+
 		// MSP-only features (absent from Free/Relay/Pro/Business) resolve to "MSP".
 		{name: "msp_multi_tenant", feature: FeatureMultiTenant, want: "MSP"},
 		{name: "msp_unlimited", feature: FeatureUnlimited, want: "MSP"},
 
 		// Enterprise-only features (absent from all lower tiers) resolve to "Enterprise".
 		{name: "enterprise_multi_user", feature: FeatureMultiUser, want: "Enterprise"},
-		{name: "enterprise_white_label", feature: FeatureWhiteLabel, want: "Enterprise"},
 
 		// Unknown / boundary inputs hit the fallback return at the end of the scan.
 		{name: "unknown_feature_falls_back", feature: "definitely_not_a_real_feature", want: "Pro"},
@@ -68,32 +70,12 @@ func TestBranchCovGetFeatureMinTierName(t *testing.T) {
 	}
 }
 
-// TestBranchCovGetFeatureMinTierName_BusinessArmUnreachable documents and pins
-// the structural property that makes the TierBusiness arm of the
-// GetFeatureMinTierName ordered scan dead code: TierFeatures[TierBusiness] is
-// the same slice as TierFeatures[TierPro], so Pro (scanned earlier) always wins.
-//
-// Suspected source issue (reported separately, NOT fixed here): the doc comment
-// claims the tier ordering is "Free < Relay < Pro < MSP < Enterprise", but the
-// code inserts TierBusiness between Pro and MSP. Because Business shares Pro's
-// feature set, that arm is unreachable, and GetTierDisplayName(TierBusiness)
-// ("Business") can never be returned by this function. Either the comment is
-// stale or the Business entry should be dropped from the scan.
-func TestBranchCovGetFeatureMinTierName_BusinessArmUnreachable(t *testing.T) {
-	if !reflect.DeepEqual(TierFeatures[TierBusiness], TierFeatures[TierPro]) {
-		t.Fatalf("precondition changed: Business no longer aliases Pro features")
-	}
-
-	for _, features := range TierFeatures {
-		for _, feature := range features {
-			if got := GetFeatureMinTierName(feature); got == "Business" {
-				t.Fatalf(
-					"GetFeatureMinTierName(%q) returned %q; Business arm was expected to be unreachable "+
-						"because Business shares Pro's feature set and Pro is scanned first",
-					feature, got,
-				)
-			}
-		}
+// TestBranchCovGetFeatureMinTierName_BusinessIncludesWhiteLabel pins that
+// Business adds FeatureWhiteLabel on top of Pro so GetFeatureMinTierName
+// resolves white_label to "Business".
+func TestBranchCovGetFeatureMinTierName_BusinessIncludesWhiteLabel(t *testing.T) {
+	if got := GetFeatureMinTierName(FeatureWhiteLabel); got != "Business" {
+		t.Fatalf("GetFeatureMinTierName(%q) = %q, want Business", FeatureWhiteLabel, got)
 	}
 }
 

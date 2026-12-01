@@ -22,6 +22,7 @@ const TIER_LABELS: Record<string, string> = {
   pro: 'Pro',
   pro_plus: 'Legacy Pro+',
   pro_annual: 'Pro Annual',
+  business: 'Business',
   lifetime: 'Lifetime',
   cloud: 'Cloud',
   msp: 'MSP',
@@ -32,6 +33,7 @@ const SELF_HOSTED_PLAN_LABELS: Record<string, string> = {
   pro: 'Pulse Pro',
   pro_annual: 'Pulse Pro Annual',
   pro_plus: 'Legacy Pulse Pro+',
+  business: 'Pulse Business',
   lifetime: 'Pulse Pro Lifetime',
 };
 
@@ -45,6 +47,7 @@ const FEATURE_MIN_TIER_LABELS: Record<string, string> = {
   relay: 'Pro',
   mobile_app: 'Pro',
   push_notifications: 'Pro',
+  white_label: 'Business',
   multi_tenant: 'MSP',
 };
 
@@ -174,6 +177,7 @@ export interface SelfHostedPlanComparisonCardPresentation {
   tagline: string;
   price: string;
   priceNote: string;
+  actionLabel?: string;
   groups: { title: string; items: string[] }[];
 }
 
@@ -203,6 +207,7 @@ const PRO_RUNTIME_REQUIRED_TIERS = new Set([
   'pro',
   'pro_annual',
   'pro_plus',
+  'business',
   'lifetime',
   'enterprise',
 ]);
@@ -405,7 +410,7 @@ const getPatrolControlAction = ({
   if (normalizedState !== 'active' && normalizedState !== 'grace' && normalizedState !== 'trial') {
     return undefined;
   }
-  if (planDefinition?.tier !== 'pro') {
+  if (planDefinition?.tier !== 'pro' && planDefinition?.tier !== 'business') {
     return undefined;
   }
   if (!hasPatrolControlCapability(entitlements)) {
@@ -620,12 +625,16 @@ export const getSelfHostedPlanComparisonPresentation = ({
   const normalizedTier = (entitlements?.tier || '').trim().toLowerCase();
   // Relay was retired on 29 September 2026: it is never offered, and existing
   // Relay subscribers already carry Pro entitlements, so they see no upsell.
+  // Free installs see both Pro (small teams) and Business (company teams with
+  // unlimited seats and custom branding).
   const comparisonTiers =
-    normalizedTier === 'free' || normalizedTier === 'community' || !normalizedTier ? ['pro'] : [];
+    normalizedTier === 'free' || normalizedTier === 'community' || !normalizedTier
+      ? ['pro', 'business']
+      : [];
 
   return {
     cards: comparisonTiers
-      .map((tier) => {
+      .map((tier): SelfHostedPlanComparisonCardPresentation | null => {
         const definition = getSelfHostedPlanDefinitionForBillingTier(tier);
         if (!definition) {
           return null;
@@ -641,6 +650,7 @@ export const getSelfHostedPlanComparisonPresentation = ({
           tagline: definition.comparisonTagline ?? definition.comparisonSummary,
           price: definition.price,
           priceNote: definition.subline,
+          ...(tier === 'business' ? { actionLabel: 'Choose Pulse Business' } : {}),
           groups,
         };
       })

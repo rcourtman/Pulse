@@ -3,7 +3,7 @@ import { apiFetchJSON, getOrgID } from '@/utils/apiClient';
 import { eventBus } from '@/stores/events';
 import { getRuntimeCapabilityBlock, hasFeature, loadRuntimeCapabilities } from '@/stores/license';
 import { getUpgradeActionDestination } from '@/stores/licenseCommercial';
-import { presentationPolicyHidesUpgradePrompts } from '@/stores/sessionPresentationPolicy';
+import { presentationPolicyHidesCommercialSurfaces } from '@/stores/sessionPresentationPolicy';
 import { resolveUpgradeDestination } from '@/utils/upgradeNavigation';
 import {
   getAuditWebhookDuplicateUrlMessage,
@@ -60,7 +60,7 @@ export const useAuditWebhookPanelState = (props: AuditWebhookPanelProps) => {
   const auditLoggingRuntimeBlock = () => getRuntimeCapabilityBlock('audit_logging');
   const paidRuntimeRequired = () => auditLoggingRuntimeBlock()?.reason === 'paid_runtime_required';
   const showUpgradePrompts = () =>
-    !paidRuntimeRequired() && !presentationPolicyHidesUpgradePrompts();
+    !paidRuntimeRequired() && !presentationPolicyHidesCommercialSurfaces();
   const showFeatureGateAction = () => paidRuntimeRequired() || showUpgradePrompts();
   const upgradeDestination = () =>
     paidRuntimeRequired()

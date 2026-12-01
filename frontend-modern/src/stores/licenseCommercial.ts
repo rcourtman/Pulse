@@ -104,6 +104,7 @@ const PRO_TIERS = new Set([
   'pro',
   'pro_annual',
   'pro_plus',
+  'business',
   'lifetime',
   'cloud',
   'msp',

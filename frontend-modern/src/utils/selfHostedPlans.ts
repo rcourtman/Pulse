@@ -3,7 +3,7 @@ import {
   getSelfHostedFeaturesForRole,
 } from './selfHostedFeatureCatalog.generated';
 
-export type SelfHostedTierKey = 'community' | 'relay' | 'pro';
+export type SelfHostedTierKey = 'community' | 'relay' | 'pro' | 'business';
 
 export interface SelfHostedPlanDefinition {
   tier: SelfHostedTierKey;
@@ -30,12 +30,16 @@ export interface SelfHostedPlanComparisonGroup {
 const PRO_COMPARISON_GROUPS: readonly SelfHostedPlanComparisonGroup[] = [
   {
     title: 'For your team',
-    items: ['3 named team seats', 'Roles and permissions (RBAC)', 'Audit logging'],
+    items: [
+      '3 named team seats',
+      'Roles and permissions (RBAC)',
+      'Signed audit logging and SIEM webhooks',
+    ],
   },
   {
     title: 'For larger estates',
     items: [
-      'Scheduled reports and exports',
+      'Scheduled PDF and CSV reports',
       'Agent profiles for multi-host configuration',
       'Commercial support, typically within two business days',
     ],
@@ -46,6 +50,29 @@ const PRO_COMPARISON_GROUPS: readonly SelfHostedPlanComparisonGroup[] = [
       'Patrol modes: Ask first, Safe auto-fix, or Autopilot',
       'Patrol fixes issues and verifies the result',
     ],
+  },
+];
+
+const BUSINESS_COMPARISON_GROUPS: readonly SelfHostedPlanComparisonGroup[] = [
+  {
+    title: 'Organization scale',
+    items: [
+      'Unlimited team seats',
+      'Roles and permissions (RBAC)',
+      'Signed audit logging and SIEM webhooks',
+    ],
+  },
+  {
+    title: 'Branding and reports',
+    items: [
+      'Custom application header branding (your name and logo)',
+      'Branded scheduled PDF and CSV executive reports',
+      'Agent profiles for multi-host configuration',
+    ],
+  },
+  {
+    title: 'Support and automation',
+    items: ['Next-business-day commercial support target', 'All governed Patrol automation modes'],
   },
 ];
 
@@ -76,15 +103,20 @@ export interface SelfHostedCommercialPresentation {
 }
 
 const getTierEntitlementHighlights = (tier: SelfHostedTierKey): readonly string[] =>
-  getSelfHostedFeaturesForRole(tier, 'primary_pillar').map((entry) => entry.comparisonName);
+  getSelfHostedFeaturesForRole(tier === 'business' ? 'pro' : tier, 'primary_pillar').map(
+    (entry) => entry.comparisonName,
+  );
 
 const getTierIncludedExtras = (tier: SelfHostedTierKey): readonly string[] =>
-  getSelfHostedFeaturesForRole(tier, 'included_extra').map((entry) => entry.displayName);
+  getSelfHostedFeaturesForRole(tier === 'business' ? 'pro' : tier, 'included_extra').map(
+    (entry) => entry.displayName,
+  );
 
 const SELF_HOSTED_PLAN_DEFAULT_ENTITLEMENT_LABELS: Record<SelfHostedTierKey, string> = {
   community: 'Community',
   relay: 'Relay',
   pro: 'Pulse Pro',
+  business: 'Pulse Business',
 };
 
 export function getSelfHostedPlanEntitlementSummary(
@@ -98,6 +130,8 @@ export function getSelfHostedPlanEntitlementSummary(
       return `${planLabel} is active on this instance. It includes Pulse Mobile pairing and push notifications until 31 March 2027.`;
     case 'pro':
       return `${planLabel} is active on this instance. It includes Patrol modes (Ask first, Safe auto-fix, Autopilot), RBAC, audit logging, reporting, agent profiles, and Pulse Mobile pairing until 31 March 2027.`;
+    case 'business':
+      return `${planLabel} is active on this instance. It includes unlimited team seats, custom application and report branding, RBAC, signed audit logging, scheduled reporting, agent profiles, and governed Patrol modes.`;
   }
 }
 
@@ -166,12 +200,28 @@ export const SELF_HOSTED_PLAN_DEFINITIONS: readonly SelfHostedPlanDefinition[] =
     comparisonGroups: PRO_COMPARISON_GROUPS,
     highlights: PRO_COMPARISON_GROUPS.flatMap((group) => group.items),
   },
+  {
+    tier: 'business',
+    name: 'Business',
+    price: '$399/year',
+    subline: 'Annual billing only',
+    billingExtrasSummary: 'Unlimited seats, custom branding, and team controls',
+    entitlementSummary: getSelfHostedPlanEntitlementSummary('business'),
+    entitlementHighlights: getTierEntitlementHighlights('business'),
+    includedExtras: [...getTierIncludedExtras('business'), 'Application and report branding'],
+    comparisonSummary:
+      'For company teams: unlimited seats, custom header and PDF report branding, RBAC, signed audit logging, scheduled reporting, and next-business-day support.',
+    comparisonTagline: 'For company teams',
+    comparisonGroups: BUSINESS_COMPARISON_GROUPS,
+    highlights: BUSINESS_COMPARISON_GROUPS.flatMap((group) => group.items),
+  },
 ] as const;
 
 export const SELF_HOSTED_PLAN_BY_TIER: Record<SelfHostedTierKey, SelfHostedPlanDefinition> = {
   community: SELF_HOSTED_PLAN_DEFINITIONS[0],
   relay: SELF_HOSTED_PLAN_DEFINITIONS[1],
   pro: SELF_HOSTED_PLAN_DEFINITIONS[2],
+  business: SELF_HOSTED_PLAN_DEFINITIONS[3],
 };
 
 export function getSelfHostedPlanDefinitionForBillingTier(
@@ -188,6 +238,9 @@ export function getSelfHostedPlanDefinitionForBillingTier(
     case 'pro_plus':
     case 'lifetime':
       return SELF_HOSTED_PLAN_BY_TIER.pro;
+    case 'business':
+    case 'business_annual':
+      return SELF_HOSTED_PLAN_BY_TIER.business;
     default:
       return null;
   }

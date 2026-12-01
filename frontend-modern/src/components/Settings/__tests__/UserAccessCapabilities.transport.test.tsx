@@ -197,7 +197,7 @@ beforeEach(async () => {
     presentationPolicy: {
       demoMode: false,
       readOnly: false,
-      hideCommercial: false,
+      hideCommercial: true,
       hideUpgrade: true,
     },
   });

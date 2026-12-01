@@ -33,6 +33,7 @@ vi.mock('@/stores/licenseCommercial', () => ({
 
 vi.mock('@/stores/sessionPresentationPolicy', () => ({
   presentationPolicyHidesUpgradePrompts: () => presentationPolicyHidesUpgradePromptsMock(),
+  presentationPolicyHidesCommercialSurfaces: () => presentationPolicyHidesUpgradePromptsMock(),
 }));
 
 vi.mock('@/api/relay', () => ({
