@@ -110,6 +110,7 @@ type BackupServerTableItem =
 
 const PBS_DATA_STALE = 'PBS data stale';
 const STALE_NOTE_CLASS = 'block text-[10px] font-medium text-amber-800 dark:text-amber-300';
+const STALE_JOB_NOTE = 'Last report';
 const UNREAD_CAPACITY_NOTE = 'This does not mean the datastore is empty.';
 const unreadCapacityLabel = (state: string) =>
   state === 'unavailable' ? 'Unavailable' : 'Unknown';
@@ -946,6 +947,13 @@ export function ProxmoxBackupServersTable(props: {
                               <Show when={compactState().forecast && row.pollStale}>
                                 <span class={STALE_NOTE_CLASS}>Last forecast</span>
                               </Show>
+                              <Show
+                                when={
+                                  row.pollStale && compactState().jobs && row.jobs.state !== 'none'
+                                }
+                              >
+                                <span class={STALE_NOTE_CLASS}>{STALE_JOB_NOTE}</span>
+                              </Show>
                             </span>
                           </TableCell>
                         </Show>
@@ -1025,6 +1033,9 @@ export function ProxmoxBackupServersTable(props: {
                             data-backup-server-jobs={row.jobs.state}
                           >
                             {row.jobs.label}
+                            <Show when={row.pollStale && row.jobs.state !== 'none'}>
+                              <span class={STALE_NOTE_CLASS}>{STALE_JOB_NOTE}</span>
+                            </Show>
                           </TableCell>
                         </Show>
                         <Show when={columnVisible('backups')}>

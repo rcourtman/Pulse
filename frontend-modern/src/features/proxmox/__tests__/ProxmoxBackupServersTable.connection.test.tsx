@@ -203,6 +203,42 @@ describe.each([390, 1200])('PBS connection rendering at %ipx', (width) => {
     expect(container.querySelector('[data-backup-server-forecast]')).toBeNull();
   });
 
+  it('marks only retained job evidence as last reported and clears the cue when PBS resumes', async () => {
+    const resource = server('healthy');
+    resource.pbs!.datastores!.push({
+      name: 'no-jobs',
+      total: 1000,
+      used: 400,
+      available: 600,
+      status: 'available',
+    });
+    resource.pbs!.jobHealthEvidence = [
+      {
+        id: 'verify-production',
+        family: 'verify',
+        store: 'production',
+        enabled: true,
+        confidence: 'config-last-run',
+        posture: 'healthy',
+      },
+    ];
+    const [snapshot, setSnapshot] = createSignal(withReadings(resource, 'online', 'stale'));
+    render(() => <ProxmoxBackupServersTable servers={[snapshot()]} layoutWidth={() => width} />);
+    const job = () => screen.getByText('OK', { exact: true });
+    expect(job()).toBeVisible();
+    expect(screen.queryByText('Last report')).toBeNull();
+
+    setSnapshot(withReadings(resource, 'stale'));
+    await waitFor(() => expect(screen.getByText('Last report')).toBeVisible());
+    expect(job()).toContainElement(screen.getByText('Last report'));
+    const noJobs = screen.getByText('no-jobs').closest('tr')!;
+    expect(within(noJobs).queryByText('Last report')).toBeNull();
+
+    setSnapshot(withReadings(resource, 'online', 'stale'));
+    await waitFor(() => expect(screen.queryByText('Last report')).toBeNull());
+    expect(job()).toBeVisible();
+  });
+
   it('keeps a known failed verify job and a separate datastore read failure visible', () => {
     const resource = server('healthy', 'warning');
     resource.pbs!.datastores![0].status = 'unavailable';
@@ -223,7 +259,9 @@ describe.each([390, 1200])('PBS connection rendering at %ipx', (width) => {
       />
     ));
     expect(screen.getByText('PBS data stale')).toBeVisible();
-    expect(screen.getByText('Verify failed', { exact: true })).toBeVisible();
+    const failure = screen.getByText('Verify failed', { exact: true });
+    expect(failure).toBeVisible();
+    expect(failure).toContainElement(screen.getByText('Last report'));
     expect(connection(container)).toHaveClass(toneClass.danger);
     expect(usedCell(container).textContent).toBe('Unavailable');
   });
