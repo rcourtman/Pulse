@@ -167,9 +167,17 @@ describe('VsphereNetworksTable', () => {
 
     const row = (name: string) => within(screen.getByText(name, { exact: true }).closest('tr')!);
     expect(row('Edge Trunk').getByText('Stale data')).toBeInTheDocument();
-    expect(
-      row('Edge Trunk').getByTitle('vCenter collection error: vCenter session expired'),
-    ).toBeInTheDocument();
+    const phoneReason = (name: string) =>
+      screen
+        .getByText(name, { exact: true })
+        .closest('tr')
+        ?.querySelector('.platform-table-phone-only-inline');
+    expect(phoneReason('Backup VLAN')).toHaveTextContent('Last reported offline');
+    expect(phoneReason('Backup VLAN')).toHaveClass('text-red-600');
+    expect(phoneReason('VM Network')).toBeNull();
+    expect(phoneReason('Edge Trunk')).toHaveTextContent(
+      'vCenter collection error: vCenter session expired',
+    );
     expect(row('Backup VLAN').getByText('Stale data')).toBeInTheDocument();
     expect(row('Backup VLAN').getByTitle('Attention')).toHaveClass('bg-red-500');
     expect(
@@ -179,6 +187,13 @@ describe('VsphereNetworksTable', () => {
       'Last reported offline\nvCenter collection error: vCenter session expired',
     );
     expect(row('VM Network').queryByText('Stale data')).not.toBeInTheDocument();
+
+    expect(
+      screen
+        .getByText('Edge Trunk', { exact: true })
+        .closest('tr')
+        ?.querySelector('[data-vsphere-health]'),
+    ).toHaveAttribute('title', 'vCenter collection error: vCenter session expired');
 
     await fireEvent.click(screen.getByRole('button', { name: 'Healthy, 1' }));
     expect(screen.queryByText('Edge Trunk', { exact: true })).not.toBeInTheDocument();
@@ -195,6 +210,7 @@ describe('VsphereNetworksTable', () => {
 
     expect(row('Edge Trunk').queryByText('Stale data')).not.toBeInTheDocument();
     expect(row('Edge Trunk').getByTitle('Online')).toBeInTheDocument();
+    expect(phoneReason('Edge Trunk')).toBeNull();
     expect(screen.getByRole('button', { name: 'Healthy, 2' })).toHaveAttribute(
       'aria-pressed',
       'true',

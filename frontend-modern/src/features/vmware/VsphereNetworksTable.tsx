@@ -294,6 +294,7 @@ export const VsphereNetworksTable: Component<{
                                 </Show>
                               </div>
                             </div>
+                            <PlatformIssueReason issue={issue()} phoneOnly />
                           </TableCell>
                           <TableCell
                             class={`${getPlatformTableCellClassForKind('text')} text-base-content`}

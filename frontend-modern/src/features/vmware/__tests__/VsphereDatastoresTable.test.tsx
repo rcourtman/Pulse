@@ -70,15 +70,33 @@ describe('VsphereDatastoresTable', () => {
 
     const row = (name: string) => within(screen.getByText(name, { exact: true }).closest('tr')!);
     expect(row('nvme-east').getByText('Stale data')).toBeInTheDocument();
-    expect(
-      row('nvme-east').getByTitle('vCenter has not updated this recently'),
-    ).toBeInTheDocument();
+    const phoneReason = (name: string) =>
+      screen
+        .getByText(name, { exact: true })
+        .closest('tr')
+        ?.querySelector('.platform-table-phone-only-inline');
+    expect(phoneReason('archive')).toHaveTextContent('Last reported inaccessible');
+    expect(phoneReason('archive')).toHaveClass('text-red-600');
+    expect(phoneReason('nvme-west')).toBeNull();
+    expect(phoneReason('nvme-east')).toHaveTextContent('vCenter has not updated this recently');
     expect(row('nvme-east').getByTestId('stacked-disk-bar')).toBeInTheDocument();
     expect(row('archive').getByTitle('Inaccessible')).toHaveClass('bg-red-500');
-    expect(row('archive').getByTitle('Last reported inaccessible')).toBeInTheDocument();
     expect(row('archive').getByText('Stale data')).toBeInTheDocument();
     expect(row('nvme-west').queryByText('Stale data')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Inaccessible, 1' })).toBeInTheDocument();
+
+    expect(
+      screen
+        .getByText('archive', { exact: true })
+        .closest('tr')
+        ?.querySelector('[data-vsphere-health]'),
+    ).toHaveAttribute('title', 'Last reported inaccessible');
+    expect(
+      screen
+        .getByText('nvme-east', { exact: true })
+        .closest('tr')
+        ?.querySelector('[data-vsphere-health]'),
+    ).toHaveAttribute('title', 'vCenter has not updated this recently');
 
     await fireEvent.click(screen.getByRole('button', { name: 'Accessible, 1' }));
     expect(screen.queryByText('nvme-east', { exact: true })).not.toBeInTheDocument();
@@ -95,6 +113,7 @@ describe('VsphereDatastoresTable', () => {
     ]);
     expect(row('nvme-east').queryByText('Stale data')).not.toBeInTheDocument();
     expect(row('nvme-east').getByTitle('Online')).toBeInTheDocument();
+    expect(phoneReason('nvme-east')).toBeNull();
     expect(screen.getByRole('button', { name: 'Accessible, 2' })).toHaveAttribute(
       'aria-pressed',
       'true',
