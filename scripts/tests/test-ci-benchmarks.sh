@@ -204,6 +204,25 @@ grep -qFx "baseline.tree=$(git -C "${WORK_DIR}/baseline" rev-parse 'HEAD^{tree}'
 [[ "$(grep -c '^list -m ' "${list_log}")" == 1 ]]
 [[ "$(grep -cv '^list -m ' "${list_log}")" == 9 ]]
 
+# Each hosted shard walks only its own closures (including both owners of
+# split packages): 11 package reads across the matrix instead of 27.
+for shard in 0 1 2; do
+  case "${shard}" in
+    0) expected=(./internal/monitoring/ ./internal/unifiedresources/ ./internal/dockeragent/) ;;
+    1) expected=(./pkg/auth/ ./internal/api/ ./internal/unifiedresources/ ./internal/hostagent/) ;;
+    2) expected=(./pkg/metrics/ ./internal/monitoring/ ./cmd/pulse-agent/ ./internal/hostmetrics/) ;;
+  esac
+  : > "${list_log}"
+  FAKE_GO_LIST_LOG="${list_log}" PULSE_BENCH_SHARD="${shard}" run_paired
+  grep -qFx 'selection=affected' "${metadata}"
+  grep -qFx 'packages=' "${metadata}"
+  [[ ! -s "${WORK_DIR}/go.log" ]]
+  [[ "$(grep -c '^list -m ' "${list_log}")" == 1 ]]
+  mapfile -t looked_up < <(awk '/^list -deps -test / {print $NF}' "${list_log}")
+  [[ "${looked_up[*]}" == "${expected[*]}" ]]
+done
+
+
 # A benchmark package's own test file selects that package alone.
 change internal/api/handler_test.go api-test
 commit candidate
@@ -406,7 +425,7 @@ done
 # A newly added inventory member without a fixed assignment fails rather than
 # disappearing from all three jobs. Exercise the actual collector, not a model
 # of the partition function.
-sed '/^PACKAGES=(/a\  ./internal/new-benchmark/' \
+sed '/^BENCHMARK_INVENTORY=(/a\  ./internal/new-benchmark/' \
   "${ROOT_DIR}/scripts/run-ci-benchmarks.sh" > "${WORK_DIR}/unassigned.sh"
 : > "${WORK_DIR}/go.log"
 set +e
@@ -416,7 +435,7 @@ output="$(PATH="${WORK_DIR}/bin:${PATH}" FAKE_GO_LOG="${WORK_DIR}/go.log" \
 status=$?
 set -e
 [[ "${status}" == 2 ]]
-grep -qFx 'Benchmark package has no shard: ./internal/new-benchmark/' <<<"${output}"
+grep -qFx 'Benchmark package has no valid shard: ./internal/new-benchmark/' <<<"${output}"
 [[ ! -s "${WORK_DIR}/go.log" ]]
 
 # A nested archive has no identity of its own; never attribute its parent's SHA.

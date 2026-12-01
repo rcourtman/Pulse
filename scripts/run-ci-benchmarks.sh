@@ -38,17 +38,42 @@ if [[ -n "${BASELINE_DIR}" && ! -d "${BASELINE_DIR}" ]]; then
   exit 2
 fi
 
-PACKAGES=(
-  ./pkg/metrics/
-  ./pkg/auth/
-  ./internal/api/
-  ./internal/monitoring/
-  ./internal/unifiedresources/
-  ./internal/dockeragent/
-  ./cmd/pulse-agent/
-  ./internal/hostagent/
-  ./internal/hostmetrics/
+# Declare package order and shard membership together. A slot suffix
+# selects half of a split package's benchmark names, not half its Go graph.
+BENCHMARK_INVENTORY=(
+  ./pkg/metrics/,2
+  ./pkg/auth/,1
+  ./internal/api/,1
+  ./internal/monitoring/,0:0,2:1
+  ./internal/unifiedresources/,0:0,1:1
+  ./internal/dockeragent/,0
+  ./cmd/pulse-agent/,2
+  ./internal/hostagent/,1
+  ./internal/hostmetrics/,2
 )
+PACKAGES=()
+PACKAGE_SLOTS=()
+for entry in "${BENCHMARK_INVENTORY[@]}"; do
+  package="${entry%%,*}"
+  assignments="${entry#*,}"
+  case "${assignments}" in
+    0|1|2|0:0,1:1|0:0,2:1) ;;
+    *) echo "Benchmark package has no valid shard: ${package}" >&2; exit 2 ;;
+  esac
+  if [[ "${SHARD}" == all ]]; then
+    PACKAGES+=("${package}")
+    PACKAGE_SLOTS+=("")
+  elif [[ "${assignments}" == "${SHARD}" ]]; then
+    PACKAGES+=("${package}")
+    PACKAGE_SLOTS+=("")
+  elif [[ ",${assignments}," == *",${SHARD}:0,"* ]]; then
+    PACKAGES+=("${package}")
+    PACKAGE_SLOTS+=(0)
+  elif [[ ",${assignments}," == *",${SHARD}:1,"* ]]; then
+    PACKAGES+=("${package}")
+    PACKAGE_SLOTS+=(1)
+  fi
+done
 
 work_dir="$(mktemp -d)"
 trap 'rm -rf "${work_dir}"' EXIT
@@ -113,11 +138,12 @@ package_affected() {
 # A paired run measures only packages whose in-module dependency closure the
 # candidate changes. Elsewhere both trees compile identical code, so samples
 # add runner time and noise but no evidence. Module files, or trees or a
-# package graph that cannot be read, select every package.
-SELECTED=("${PACKAGES[@]}")
+# package graph that cannot be read, select every package in the assigned shard.
+# Keep indices so selected packages retain the same split slots and order.
+SELECTED_INDICES=("${!PACKAGES[@]}")
 selection="all (no baseline)"
 select_packages() {
-  local changed="${work_dir}/changed-paths" package root status picked=()
+  local changed="${work_dir}/changed-paths" index root status picked=()
   if ! changed_paths > "${changed}"; then
     selection="all (trees are not both clean Git checkouts)"
     return
@@ -132,11 +158,11 @@ select_packages() {
     selection="all (package graph unreadable)"
     return
   fi
-  for package in "${PACKAGES[@]}"; do
+  for index in "${!PACKAGES[@]}"; do
     status=0
-    package_affected "${package}" "${changed}" "${root}" || status=$?
+    package_affected "${PACKAGES[index]}" "${changed}" "${root}" || status=$?
     case "${status}" in
-      0) picked+=("${package}") ;;
+      0) picked+=("${index}") ;;
       1) ;;
       *)
         selection="all (package graph unreadable)"
@@ -144,7 +170,7 @@ select_packages() {
         ;;
     esac
   done
-  SELECTED=(${picked[@]+"${picked[@]}"})
+  SELECTED_INDICES=("${picked[@]}")
   selection="affected"
 }
 if [[ -n "${BASELINE_DIR}" ]]; then
@@ -271,48 +297,20 @@ UNSPLIT_PACKAGES=()
 SPLIT_PACKAGES=()
 SPLIT_FILTERS=()
 
-shard_packages() {
-  local package owner slot filter picked=()
-  for package in "${SELECTED[@]}"; do
-    slot=""
-    case "${package}" in
-      ./internal/monitoring/)
-        if [[ "${SHARD}" == 0 ]]; then owner=0; slot=0
-        elif [[ "${SHARD}" == 2 ]]; then owner=2; slot=1
-        else owner=split
-        fi
-        ;;
-      ./internal/unifiedresources/)
-        if [[ "${SHARD}" == 0 ]]; then owner=0; slot=0
-        elif [[ "${SHARD}" == 1 ]]; then owner=1; slot=1
-        else owner=split
-        fi
-        ;;
-      ./internal/dockeragent/) owner=0 ;;
-      ./internal/api/|./pkg/auth/|./internal/hostagent/) owner=1 ;;
-      ./pkg/metrics/|./cmd/pulse-agent/|./internal/hostmetrics/) owner=2 ;;
-      *) echo "Benchmark package has no shard: ${package}" >&2; exit 2 ;;
-    esac
-    if [[ "${SHARD}" == all ]]; then
-      picked+=("${package}")
-      UNSPLIT_PACKAGES+=("${package}")
-    elif [[ "${SHARD}" == "${owner}" ]]; then
-      if [[ -n "${slot}" ]]; then
-        filter="$(select_split_filter "${package}" "${slot}")" || exit 1
-        if [[ -n "${filter}" ]]; then
-          picked+=("${package}")
-          SPLIT_PACKAGES+=("${package}")
-          SPLIT_FILTERS+=("${filter}")
-        fi
-      else
-        picked+=("${package}")
-        UNSPLIT_PACKAGES+=("${package}")
-      fi
-    fi
-  done
-  SELECTED=(${picked[@]+"${picked[@]}"})
-}
-shard_packages
+SELECTED=()
+for index in "${SELECTED_INDICES[@]}"; do
+  package="${PACKAGES[index]}"
+  slot="${PACKAGE_SLOTS[index]}"
+  if [[ -n "${slot}" ]]; then
+    filter="$(select_split_filter "${package}" "${slot}")" || exit 1
+    [[ -n "${filter}" ]] || continue
+    SPLIT_PACKAGES+=("${package}")
+    SPLIT_FILTERS+=("${filter}")
+  else
+    UNSPLIT_PACKAGES+=("${package}")
+  fi
+  SELECTED+=("${package}")
+done
 echo "Benchmark packages, ${selection}, shard ${SHARD}: ${SELECTED[*]:-none}"
 
 # Retain provenance without dumping credentials, remote URLs or working paths.
