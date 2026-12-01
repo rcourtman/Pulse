@@ -713,6 +713,19 @@ class AgentNASLiveTeardown(unittest.TestCase):
         # the standard offline source VM; it is not native NAS/root acceptance.
         import signal
         import time
+        # Build identical native bytes once. Each platform still owns an
+        # independent stored executable for its generated production wrapper.
+        build_dir = tempfile.TemporaryDirectory()
+        self.addCleanup(build_dir.cleanup)
+        fixture = Path(build_dir.name) / 'nasfixturecollector'
+        build = subprocess.run(
+            ['go', 'build', '-trimpath', '-o', str(fixture),
+             './scripts/installtests/nasfixturecollector'],
+            cwd=ROOT, capture_output=True, text=True, timeout=30,
+        )
+        self.assertEqual(build.returncode, 0, build.stdout + build.stderr)
+        self.assertTrue(fixture.is_file())
+        self.assertFalse(fixture.is_symlink())
         for platform in ('Unraid', 'QNAP'):
             with self.subTest(platform=platform), tempfile.TemporaryDirectory() as directory:
                 # Darwin's temporary-directory alias must not become a
@@ -725,12 +738,7 @@ class AgentNASLiveTeardown(unittest.TestCase):
                 # executable/process semantics. The generated production
                 # wrapper still copies it to the exact runtime path, and real
                 # kernel rows still drive the unchanged ownership/stop checks.
-                build = subprocess.run(
-                    ['go', 'build', '-trimpath', '-o', str(stored),
-                     './scripts/installtests/nasfixturecollector'],
-                    cwd=ROOT, capture_output=True, text=True, timeout=30,
-                )
-                self.assertEqual(build.returncode, 0, build.stdout + build.stderr)
+                shutil.copyfile(fixture, stored)
                 self.assertTrue(stored.is_file())
                 self.assertFalse(stored.is_symlink())
                 stored.chmod(0o700)
