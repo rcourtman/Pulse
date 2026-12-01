@@ -5,12 +5,48 @@ import (
 	"testing"
 	"time"
 
+	"github.com/rcourtman/pulse-go-rewrite/internal/config"
 	"github.com/rs/zerolog"
 )
 
 type heldDefaultLookupLog struct {
 	entered chan []byte
 	release chan struct{}
+}
+
+type panickingTenantInitLog struct {
+	value *int
+}
+
+func (w panickingTenantInitLog) Write(p []byte) (int, error) {
+	if bytes.Contains(p, []byte("initializing tenant monitor")) {
+		panic(w.value)
+	}
+	return len(p), nil
+}
+
+func TestDefaultMonitorLookupPanicReleasesReloadLock(t *testing.T) {
+	// The initialization log runs before persistence I/O and outside the
+	// tenant data mutex. Recover outside GetMonitor, as a server caller can.
+	manager := NewMultiTenantMonitor(nil, &config.MultiTenantPersistence{}, nil)
+	t.Cleanup(manager.globalCancel)
+	rm := &ReloadableMonitor{mtMonitor: manager}
+	panicValue := new(int)
+	restore := setPackageTestLogOutput(t, panickingTenantInitLog{value: panicValue}, zerolog.InfoLevel)
+	defer restore()
+
+	var recovered any
+	func() {
+		defer func() { recovered = recover() }()
+		rm.GetMonitor()
+	}()
+	if recovered != panicValue {
+		t.Fatalf("expected the initialization writer panic, got %v", recovered)
+	}
+	if !rm.mu.TryLock() {
+		t.Fatal("recovered lookup panic left the reload write lock unavailable")
+	}
+	rm.mu.Unlock()
 }
 
 func (w heldDefaultLookupLog) Write(p []byte) (int, error) {

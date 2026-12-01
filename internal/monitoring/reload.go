@@ -286,20 +286,23 @@ func (rm *ReloadableMonitor) GetMultiTenantMonitor() *MultiTenantMonitor {
 // GetMonitor returns the default monitor instance (compatibility shim)
 // It ensures the "default" tenant is initialized.
 func (rm *ReloadableMonitor) GetMonitor() *Monitor {
-	rm.mu.RLock()
-	if rm.mtMonitor == nil {
-		rm.mu.RUnlock()
-		return nil
-	}
-	monitor, err := rm.mtMonitor.GetMonitor("default")
-	// Keep lookup serialized with runtime replacement, but don't make reload
-	// wait on the diagnostic sink after the lookup has finished.
-	rm.mu.RUnlock()
+	monitor, err := rm.lookupDefaultMonitor()
 	if err != nil {
 		log.Debug().Err(err).Msg("Default monitor unavailable")
 		return nil
 	}
 	return monitor
+}
+
+// Serialize lookup with runtime replacement even during lazy initialization.
+// Release the lock on panic as well as on return, before the caller logs errors.
+func (rm *ReloadableMonitor) lookupDefaultMonitor() (*Monitor, error) {
+	rm.mu.RLock()
+	defer rm.mu.RUnlock()
+	if rm.mtMonitor == nil {
+		return nil, nil
+	}
+	return rm.mtMonitor.GetMonitor("default")
 }
 
 // GetConfig returns the current configuration used by the monitor.
