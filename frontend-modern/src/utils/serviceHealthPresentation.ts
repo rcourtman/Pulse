@@ -25,12 +25,23 @@ export function getServiceHealthPresentation(
 ): ServiceHealthPresentation {
   const normalized = (health || status || '').trim().toLowerCase();
 
-  if (normalized.includes('healthy') || normalized === 'online') {
+  // Only an explicit positive state can certify health. Substring matching
+  // turns both 'unhealthy' and unrecognized/qualified states into success.
+  if (normalized === 'healthy' || normalized === 'online') {
     return {
       bg: 'bg-green-100 dark:bg-green-900/25',
       text: 'text-green-700 dark:text-green-400',
       dot: 'bg-green-500',
       label: 'Healthy',
+    };
+  }
+
+  if (normalized === 'unhealthy') {
+    return {
+      bg: 'bg-red-100 dark:bg-red-900/25',
+      text: 'text-red-700 dark:text-red-400',
+      dot: 'bg-red-500',
+      label: 'Unhealthy',
     };
   }
 
