@@ -687,5 +687,22 @@ echo COMPLETION_RETURNED
         self.assertLess(elapsed, 10, "the five-second read plus kill grace was not bounded")
 
 
+def load_tests(loader, tests, pattern):
+    group = os.environ.get("PULSE_INSTALLTEST_TIMER_GROUP")
+    if group is None:
+        return tests
+    if group not in ("completion", "inventory"):
+        raise ValueError(f"unknown installer timer fixture group: {group}")
+    # Keep the CLI's full discovery for direct runs. Under Go, partition that
+    # same inventory: new controls stay covered without a second method list.
+    selected = unittest.TestSuite(
+        test for suite in tests for test in suite
+        if isinstance(test, ServerUpdateCompletionTest) == (group == "completion")
+    )
+    if not selected.countTestCases():
+        raise ValueError(f"empty installer timer fixture group: {group}")
+    return selected
+
+
 if __name__ == "__main__":
     unittest.main()

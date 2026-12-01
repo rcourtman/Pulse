@@ -6140,17 +6140,26 @@ func TestRootInstallTemporaryInputsRemainPrivateAndAuthenticated(t *testing.T) {
 // Execute discovery and every installer refresh consumer together. systemd
 // manager operations are confined doubles; real inventory uses a fixture root.
 func TestRootInstallTimerDiscoveryReachesConsentPreservingRefresh(t *testing.T) {
-	// The manager doubles and real systemctl --root reads own a private unit
-	// tree. Admit this suite through Go's existing parallel budget, without
-	// changing its internal order or starting its watchdog while it is queued.
+	// Completion and inventory exercise independently owned roots and manager
+	// doubles. Overlap their real timeout witnesses within Go's existing
+	// parallel budget, without shortening any production or fixture deadline.
 	t.Parallel()
-	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, "python3", repoFile("scripts", "tests", "test_server_update_timer.py"), "-v")
-	cmd.Env = append(os.Environ(), "PULSE_INSTALLER_UNDER_TEST="+repoFile("install.sh"))
-	out, err := cmd.CombinedOutput()
-	if err != nil {
-		t.Fatalf("installer timer discovery/refresh controls: %v\n%s", err, out)
+	for _, group := range []string{"inventory", "completion"} {
+		t.Run(group, func(t *testing.T) {
+			t.Parallel()
+			ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+			defer cancel()
+			out, err := pythonFixtureOutput(ctx,
+				[]string{repoFile("scripts", "tests", "test_server_update_timer.py"), "-v"},
+				[]string{
+					"PULSE_INSTALLER_UNDER_TEST=" + repoFile("install.sh"),
+					"PULSE_INSTALLTEST_TIMER_GROUP=" + group,
+				})
+			if err != nil {
+				t.Fatalf("installer timer %s controls: %v\n%s", group, err, out)
+			}
+			t.Logf("%s", out)
+		})
 	}
 }
 
