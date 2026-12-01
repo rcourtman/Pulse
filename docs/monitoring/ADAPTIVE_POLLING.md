@@ -30,11 +30,17 @@ readings are still missing. Neither a quiet queue nor a flat result counter
 shows that the target is down.
 
 If your build exposes [overdue poll stages](PROMETHEUS_METRICS.md#-scheduler-health)
-and you already scrape Pulse, check all three progress signals together. A
-positive `pulse_scheduler_poll_planning_age_seconds` value means an active poll
-planning pass has not finished (for example while reading a provider roster),
-which can leave the queue empty before any task is scheduled. A positive
-`waiting_for_slot` value in `pulse_scheduler_claimed_poll_overdue_seconds` means
+and you already scrape Pulse, compare the following signals on successive
+scrapes while expected poll results are not advancing. A rising
+`pulse_scheduler_poll_planning_age_seconds` shows that an active poll planning
+pass has not finished, for example while reading a provider roster before any
+tasks are queued. A rising `pulse_scheduler_poll_post_plan_age_seconds` while planning
+age stays at zero shows an unfinished cycle after planning returned. It does
+not identify the operation holding the cycle. Check the poll results even if
+the cycle counter advanced: it can advance before post-planning work finishes.
+
+A positive `waiting_for_slot` value in
+`pulse_scheduler_claimed_poll_overdue_seconds` means
 overdue work is waiting for a shared worker slot. When a target is removed
 while its claim is still waiting for a process-wide slot (`POLL_TASK_WORKERS`),
 the dispatcher releases the retired claim without starting provider setup or
@@ -51,7 +57,9 @@ still preserving any explicit replacement's deadline. A positive `running` value
 means a worker took the poll and has not returned within its time budget,
 including while a worker stays occupied in synchronous panic recovery logging
 after releasing its queue claim. Those are server-wide signals, not one
-connection's result. The queue alone cannot tell these stages apart. Do not
+connection's result. The queue alone cannot tell these stages apart. On older
+builds a series may be absent. Do not read absence as zero or zero as evidence
+that collection, agent reporting or alert evaluation is working. Do not
 change worker limits, timeouts or polling intervals just to identify the held
 stage.
 
@@ -129,6 +137,7 @@ The separate Prometheus metrics listener binds to `127.0.0.1:9091` by default. `
 | `pulse_scheduler_queue_due_soon` | Gauge | Tasks still queued across running schedulers that are due now or within 12 seconds at scrape time. Older builds report the last recorded queue sample. |
 | `pulse_scheduler_queued_poll_overdue_seconds` | Gauge | Seconds past scheduled time for the most overdue timestamped poll still queued across running schedulers. |
 | `pulse_scheduler_poll_planning_age_seconds` | Gauge | Age in seconds of the oldest unfinished poll planning pass at scrape time (`0` when none is running), independent of queue depth, claimed-poll timers, and the watchdog heartbeat. |
+| `pulse_scheduler_poll_post_plan_age_seconds` | Gauge | Age in seconds since the oldest unfinished cycle entered post-planning work. Cancellation does not clear this age until the cycle returns. |
 | `pulse_scheduler_claimed_poll_overdue_seconds` | Gauge | Seconds past one poll task timeout for the most overdue claimed poll, split by `waiting_for_slot` and `running` stages (retaining `running` while a worker is occupied in panic recovery logging after releasing its queue claim). |
 | `pulse_scheduler_dead_letter_depth` | Gauge | Terminal poll entries parked in running schedulers at scrape time. Cleared or retired label sets report zero for up to five minutes, then expire from the scrape. |
 
