@@ -73,7 +73,8 @@ func (m *Manager) collectActiveAlertReadCopies(keep func(*Alert) bool) []Alert {
 		if keep != nil && !keep(alert) {
 			continue
 		}
-		a := *cloneAlertForOutput(alert)
+		a := alert.cloneValue()
+		normalizeOwnedAlertForOutput(&a)
 		// Ensure display name is current (handles upgrades, renames, and
 		// alerts created before the cache was populated).
 		if dn := m.resolveNodeDisplayName(a.Instance, a.Node); dn != "" {
