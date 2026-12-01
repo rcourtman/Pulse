@@ -50,9 +50,11 @@ post raw API responses or network captures.
 
 ## Check what is still moving
 
-Use the same observation window for the affected connections, agents and
-alerts. Give each path time for its normal poll or report interval. You do
-not need to restart Pulse, send test traffic or change an alert.
+Record the observation window in UTC, on the same Pulse server and in the
+affected workspace. Allow for the longest normal interval of the paths you
+need to check, including registration checks if they were affected. Start a
+new window if Pulse restarts. You do not need to restart Pulse, send test
+traffic or change an alert.
 
 1. **Platform polling:** Compare [recorded poll results](../api/SCHEDULER_HEALTH.md#compare-two-poll-snapshots)
    for each affected connection. A newer success for Proxmox VE does not tell
@@ -79,7 +81,14 @@ not need to restart Pulse, send test traffic or change an alert.
    unknown rather than changing a threshold to create one.
 
 Record which of these advanced in the same window and which you could not
-check. That is evidence for the connections, agents, checks and rule you
-observed, not for every source or for notification delivery. If readings
-advance in Pulse but a chart does not, return to [the view that disagrees](#if-the-views-disagree)
+check. For example, if Proxmox VE polls and an open rule advance but PBS
+records only new errors, record failed PBS polls, not fresh PBS data. If a machine's **Last seen** jumps during a burst
+of queued reports, note the drain separately and keep fresh agent collection
+unknown until you can place a new reading in the window. If no registration
+check was observed, leave it unknown. A green header badge doesn't fill any
+of those gaps.
+
+That is evidence for the connections, agents, checks and rule you observed,
+not for every source or for notification delivery. If readings advance in
+Pulse but a chart does not, return to [the view that disagrees](#if-the-views-disagree)
 instead of treating the chart as proof that collection stopped again.
