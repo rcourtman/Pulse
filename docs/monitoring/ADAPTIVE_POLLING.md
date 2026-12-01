@@ -29,19 +29,30 @@ recorded a failed poll. A newer success with a partial error means some
 readings are still missing. Neither a quiet queue nor a flat result counter
 shows that the target is down.
 
-If your build exposes [overdue poll stages](PROMETHEUS_METRICS.md#-scheduler-health)
-and you already scrape Pulse, compare the following signals on successive
-scrapes while expected poll results are not advancing. A rising
-`pulse_scheduler_poll_planning_age_seconds` shows that an active poll planning
-pass has not finished, for example while reading a provider roster before any
-tasks are queued. A rising `pulse_scheduler_poll_post_plan_age_seconds` while planning
-age stays at zero shows an unfinished cycle after planning returned. It does
-not identify the operation holding the cycle. Check the poll results even if
-the cycle counter advanced: it can advance before post-planning work finishes.
+If you already scrape Pulse, compare these signals on successive fresh scrapes
+while expected poll results are not advancing. Check them together rather than
+stopping at the first positive result.
 
-A positive `waiting_for_slot` value in
-`pulse_scheduler_claimed_poll_overdue_seconds` means
-overdue work is waiting for a shared worker slot. When a target is removed
+| Signal | What it tells you |
+| --- | --- |
+| Rising `pulse_scheduler_poll_planning_age_seconds` | An active poll planning pass has not finished. It may still be reading the provider roster, building the plan or queuing work. |
+| Positive `pulse_scheduler_queued_poll_overdue_seconds` | A scheduled poll is past its due time and still in the queue. The age can grow even if the number of queued polls stays flat. |
+| Positive `pulse_scheduler_claimed_poll_overdue_seconds{stage="waiting_for_slot"}` | A due poll left the queue but is still waiting past its budget for a shared worker slot. |
+| Positive `pulse_scheduler_claimed_poll_overdue_seconds{stage="running"}` | A worker took the poll and has not returned within its time budget. |
+| Rising `pulse_scheduler_poll_post_plan_age_seconds` | A cycle has finished planning but has not returned. The cycle counter can advance before this work finishes. |
+
+These are [server-wide signals](PROMETHEUS_METRICS.md#-scheduler-health), not
+the result of one connection or a trace of one poll through all the stages.
+Planning and post-planning ages can rise together for different cycles.
+Neither identifies the operation holding a cycle. Zero means no wait of
+that kind was measured. An absent series on an older build or a missed
+scrape is not zero. Use the connection's recorded poll results to check
+whether it recovered. Check agent reporting and alert evaluation separately.
+Do not change worker limits, timeouts or polling intervals to identify a wait.
+
+#### What happens to work already claimed
+
+When a target is removed
 while its claim is still waiting for a process-wide slot (`POLL_TASK_WORKERS`),
 the dispatcher releases the retired claim without starting provider setup or
 changing the worker cap and moves on to another due target, while keeping any
@@ -53,15 +64,9 @@ or slot admission skips starting an obsolete poll and preserves the
 replacement's own due time. When an already-admitted `running` poll returns
 after its monitor context or queue claim was retired, the worker releases the
 slot without starting another provider cadence lookup for a successor, while
-still preserving any explicit replacement's deadline. A positive `running` value
-means a worker took the poll and has not returned within its time budget,
-including while a worker stays occupied in synchronous panic recovery logging
-after releasing its queue claim. Those are server-wide signals, not one
-connection's result. The queue alone cannot tell these stages apart. On older
-builds a series may be absent. Do not read absence as zero or zero as evidence
-that collection, agent reporting or alert evaluation is working. Do not
-change worker limits, timeouts or polling intervals just to identify the held
-stage.
+still preserving any explicit replacement's deadline. The `running` stage
+also includes a worker occupied in synchronous panic recovery logging after
+releasing its queue claim.
 
 ## 🔬 Implementation Details (Developer Info)
 
