@@ -310,6 +310,47 @@ describe('ProxmoxPageSurface contract', () => {
     );
   });
 
+  it.each(['agent', 'vm'] as const)(
+    'qualifies retained Overview readings when a %s has a stale VE source',
+    (type) => {
+      const lastSeen = '2026-12-01T18:45:00Z';
+      const row = makeResource({
+        id: 've-row',
+        type,
+        proxmox: { nodeName: 'pve1', instance: 'lab' },
+      });
+      const [resources, setSnapshot] = createSignal<Resource[]>([row]);
+      const applySourceStates = (proxmox: string, agent: string) =>
+        setSnapshot([
+          {
+            ...row,
+            sourceStatus: {
+              proxmox: { status: proxmox, lastSeen },
+              agent: { status: agent, lastSeen },
+            },
+          },
+        ]);
+      mockUseUnifiedResources.mockReturnValue({
+        resources,
+        loading: () => false,
+        error: () => null,
+        refetch: vi.fn(),
+      });
+      renderSurface();
+
+      const notice = () => screen.queryByTestId('pve-overview-stale-notice');
+      expect(notice()).not.toBeInTheDocument();
+      applySourceStates('pending', 'online');
+      expect(notice()).not.toBeInTheDocument();
+      applySourceStates('stale', 'online');
+      expect(notice()).toHaveTextContent('Some Proxmox VE readings are stale.');
+      expect(screen.getByTestId('workloads-surface')).toBeVisible();
+      expect(screen.getByTestId('nodes-table')).toBeVisible();
+      applySourceStates('online', 'stale');
+      expect(notice()).not.toBeInTheDocument();
+    },
+  );
+
   it('toggles only the node scope when the selected node is activated again', () => {
     const node = makeResource({
       id: 'agent:pve1',
