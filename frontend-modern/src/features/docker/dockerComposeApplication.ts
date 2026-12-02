@@ -1,5 +1,6 @@
 import type { Resource } from '@/types/resource';
 import { hasFailedAttachedAvailabilityCheck } from '@/utils/availabilityProbePresentation';
+import { getSimpleStatusIndicator } from '@/utils/status';
 import {
   dockerComposeMembership,
   getDockerStaleNotice,
@@ -47,16 +48,27 @@ export function getDockerComposeApplicationStaleness(
   return null;
 }
 
-export function composeAttentionCount(app: DockerComposeApplication) {
-  return app.containers.filter((container) => {
-    const { variant } = mapDockerContainerStatus(container);
-    return (
+export function summarizeComposeContainers(app: DockerComposeApplication) {
+  let attentionCount = 0;
+  let hasCritical = false;
+  let allRunning = app.containers.length > 0;
+  let allHealthy = allRunning;
+  for (const container of app.containers) {
+    const { variant, label } = mapDockerContainerStatus(container);
+    if (
       variant === 'danger' ||
       variant === 'warning' ||
       (container.incidentCount ?? 0) > 0 ||
       hasFailedAttachedAvailabilityCheck(container)
-    );
-  }).length;
+    ) {
+      attentionCount++;
+    }
+    hasCritical ||=
+      variant === 'danger' || getSimpleStatusIndicator(container.status).variant === 'danger';
+    allRunning &&= variant === 'success';
+    allHealthy &&= variant === 'success' && label === 'Healthy';
+  }
+  return { attentionCount, hasCritical, allRunning, allHealthy };
 }
 
 export function composeGuestLocation(host?: Resource) {

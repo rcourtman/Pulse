@@ -24,17 +24,17 @@ import {
   getAvailabilityProbePresentation,
 } from '@/utils/availabilityProbePresentation';
 import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
-import { getSimpleStatusIndicator } from '@/utils/status';
+import type { StatusIndicatorVariant } from '@/utils/status';
 import {
   buildDockerComposeApplications,
   composeActivity,
-  composeAttentionCount,
   composeGuestLocation,
   getDockerComposeApplicationStaleness,
+  summarizeComposeContainers,
   type DockerComposeApplication,
 } from './dockerComposeApplication';
 import { useDockerHostIdentities } from './dockerHostIdentity';
-import { dockerComposeMembership, type DockerStaleNotice } from './dockerPageModel';
+import { dockerComposeMembership } from './dockerPageModel';
 import { DockerComposeDeployments } from './DockerComposeDeployments';
 import { DockerLiveLogs } from './DockerLiveLogs';
 import { DockerStaleDataCue } from './DockerNativeTableShared';
@@ -44,7 +44,9 @@ import { DockerHostsTable } from './DockerHostsTable';
 
 const applicationsPath = buildDockerPath('applications');
 
-type DockerApplicationStatusFilter = 'all' | 'attention' | 'healthy';
+type DockerApplicationStatus = 'attention' | 'running' | 'other';
+type DockerApplicationStatusFilter = 'all' | DockerApplicationStatus;
+type DockerApplicationStatusVariant = Exclude<StatusIndicatorVariant, 'info'>;
 
 const DOCKER_APPLICATION_FILTER_OPTIONS: PlatformTableFilterOption<DockerApplicationStatusFilter>[] =
   [
@@ -56,12 +58,26 @@ const DOCKER_APPLICATION_FILTER_OPTIONS: PlatformTableFilterOption<DockerApplica
       leading: filterChipStatusDot('bg-amber-500'),
     },
     {
-      value: 'healthy',
-      label: 'Healthy',
+      value: 'running',
+      label: 'Running normally',
+      compactLabel: 'Running',
       tone: 'success',
       leading: filterChipStatusDot('bg-emerald-500'),
     },
+    {
+      value: 'other',
+      label: 'Not all running',
+      compactLabel: 'Not all up',
+      leading: filterChipStatusDot('bg-slate-400'),
+    },
   ];
+
+const APPLICATION_STATUS_PILL_CLASSES: Record<DockerApplicationStatusVariant, string> = {
+  success: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300',
+  warning: 'bg-amber-100 text-amber-800 dark:bg-amber-950/50 dark:text-amber-300',
+  danger: 'bg-red-100 text-red-700 dark:bg-red-950/50 dark:text-red-300',
+  muted: 'bg-surface-alt text-base-content',
+};
 
 function applicationPath(app: Pick<DockerComposeApplication, 'hostId' | 'project'>) {
   return (
@@ -255,18 +271,6 @@ function ApplicationDetail(props: { app: DockerComposeApplication; refresh: () =
   );
 }
 
-function applicationStatusVariant(
-  app: DockerComposeApplication,
-  staleness: DockerStaleNotice | null,
-): 'success' | 'warning' | 'danger' {
-  const attention = composeAttentionCount(app);
-  if (attention === 0) return staleness ? 'warning' : 'success';
-  const hasCritical = app.containers.some(
-    (container) => getSimpleStatusIndicator(container.status).variant === 'danger',
-  );
-  return hasCritical ? 'danger' : 'warning';
-}
-
 export function DockerApplications(props: {
   hosts: Resource[];
   containers: Resource[];
@@ -288,10 +292,30 @@ export function DockerApplications(props: {
             .map((container) => dockerComposeMembership(container.docker).service)
             .filter(Boolean),
         ).size;
-        const attentionCount = composeAttentionCount(app);
+        const { attentionCount, hasCritical, allRunning, allHealthy } =
+          summarizeComposeContainers(app);
         const staleness = getDockerComposeApplicationStaleness(app);
-        const needsAttention = attentionCount > 0 || Boolean(staleness);
-        const variant = applicationStatusVariant(app, staleness);
+        const status: DockerApplicationStatus =
+          attentionCount > 0 || staleness ? 'attention' : allRunning ? 'running' : 'other';
+        const variant: DockerApplicationStatusVariant =
+          attentionCount > 0 && hasCritical
+            ? 'danger'
+            : status === 'attention'
+              ? 'warning'
+              : status === 'running'
+                ? 'success'
+                : 'muted';
+        const statusLabel =
+          attentionCount > 0
+            ? `${attentionCount} ${attentionCount === 1 ? 'needs' : 'need'} attention`
+            : (staleness?.label ??
+              (status === 'other' ? 'Not all running' : allHealthy ? 'Healthy' : 'Running'));
+        const statusDetail = [
+          status === 'other' ? 'Not all containers report running.' : statusLabel,
+          staleness?.detail,
+        ]
+          .filter(Boolean)
+          .join(' · ');
         const searchHaystack = [
           app.project,
           hostLabel,
@@ -308,8 +332,10 @@ export function DockerApplications(props: {
           serviceCount,
           attentionCount,
           staleness,
-          needsAttention,
+          status,
           variant,
+          statusLabel,
+          statusDetail,
           searchHaystack,
         };
       })
@@ -335,8 +361,7 @@ export function DockerApplications(props: {
   const filterEntries = (filter: DockerApplicationStatusFilter) => {
     const needle = search().trim().toLowerCase();
     return appEntries().filter((entry) => {
-      if (filter === 'attention' && !entry.needsAttention) return false;
-      if (filter === 'healthy' && entry.needsAttention) return false;
+      if (filter !== 'all' && entry.status !== filter) return false;
       if (!needle) return true;
       return entry.searchHaystack.includes(needle);
     });
@@ -455,11 +480,7 @@ export function DockerApplications(props: {
                             <StatusDot
                               size="sm"
                               variant={entry.variant}
-                              title={
-                                entry.attentionCount > 0
-                                  ? `${entry.attentionCount} ${entry.attentionCount === 1 ? 'needs' : 'need'} attention${entry.staleness ? ` · ${entry.staleness.detail}` : ''}`
-                                  : (entry.staleness?.detail ?? 'Healthy')
-                              }
+                              title={entry.statusDetail}
                               ariaHidden
                             />
                             <A
@@ -490,41 +511,18 @@ export function DockerApplications(props: {
                           {entry.app.containers.length}
                         </TableCell>
                         <TableCell class={getPlatformTableCellClassForKind('text')}>
-                          <Show
-                            when={entry.attentionCount > 0}
-                            fallback={
-                              <Show
-                                when={entry.staleness}
-                                fallback={
-                                  <span class="inline-flex items-center rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-medium text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300">
-                                    Healthy
-                                  </span>
-                                }
-                              >
-                                {(stale) => (
-                                  <span
-                                    class="inline-flex items-center rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-medium text-amber-800 dark:bg-amber-950/50 dark:text-amber-300"
-                                    title={stale().detail}
-                                    data-docker-application-stale-pill
-                                  >
-                                    {stale().label}
-                                  </span>
-                                )}
-                              </Show>
+                          <span
+                            class={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium ${APPLICATION_STATUS_PILL_CLASSES[entry.variant]}`}
+                            title={entry.statusDetail}
+                            data-docker-application-attention-pill={
+                              entry.attentionCount > 0 ? '' : undefined
+                            }
+                            data-docker-application-stale-pill={
+                              entry.attentionCount === 0 && entry.staleness ? '' : undefined
                             }
                           >
-                            <span
-                              class={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium ${
-                                entry.variant === 'danger'
-                                  ? 'bg-red-100 text-red-700 dark:bg-red-950/50 dark:text-red-300'
-                                  : 'bg-amber-100 text-amber-800 dark:bg-amber-950/50 dark:text-amber-300'
-                              }`}
-                              data-docker-application-attention-pill
-                            >
-                              {entry.attentionCount} {entry.attentionCount === 1 ? 'needs' : 'need'}{' '}
-                              attention
-                            </span>
-                          </Show>
+                            {entry.statusLabel}
+                          </span>
                         </TableCell>
                         <TableCell class="platform-table-phone-hidden text-right text-muted">
                           <ChevronRightIcon
