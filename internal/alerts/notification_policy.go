@@ -7,6 +7,7 @@ import (
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/alerts/eventlog"
 	"github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
+	"github.com/rs/zerolog"
 	"github.com/rs/zerolog/log"
 )
 
@@ -731,6 +732,20 @@ func hasQuietHoursNotificationReplay(alert *Alert) bool {
 	return false
 }
 
+type notificationPolicyDiagnostic struct {
+	event   *zerolog.Event
+	message string
+}
+
+func (m *Manager) finishNotificationPolicyRead(diagnostic *notificationPolicyDiagnostic) {
+	// The fields describe the decision just made. Only publish after unlocking:
+	// a slow log writer must not hold up another alert's evaluation.
+	m.mu.RUnlock()
+	if diagnostic.event != nil {
+		diagnostic.event.Msg(diagnostic.message)
+	}
+}
+
 // ShouldSuppressNotification checks whether a notification must be dropped at
 // the alert-policy layer. Quiet-hours matches are replayable, so this helper
 // annotates the alert for notification-queue retry and returns false to let
@@ -741,7 +756,8 @@ func (m *Manager) ShouldSuppressNotification(alert *Alert) bool {
 	}
 
 	m.mu.RLock()
-	defer m.mu.RUnlock()
+	var diagnostic notificationPolicyDiagnostic
+	defer m.finishNotificationPolicyRead(&diagnostic)
 	if m.awaitsBackupRevalidationNoLock(alert) {
 		return true
 	}
@@ -756,11 +772,11 @@ func (m *Manager) ShouldSuppressNotification(alert *Alert) bool {
 
 	if suppressed, reason := m.operatorSuppressionForAlertNoLock(alert, time.Now().UTC()); suppressed {
 		clearQuietHoursNotificationReplay(alert)
-		log.Debug().
+		diagnostic.message = "Notification suppressed by resource monitoring policy"
+		diagnostic.event = log.Debug().
 			Str("alertID", alert.ID).
 			Str("type", alert.Type).
-			Str("operatorPolicy", reason).
-			Msg("Notification suppressed by resource monitoring policy")
+			Str("operatorPolicy", reason)
 		return true
 	}
 	if isMonitorOnlyAlert(alert) {
@@ -772,13 +788,13 @@ func (m *Manager) ShouldSuppressNotification(alert *Alert) bool {
 	if suppressed {
 		replayAt := m.quietHoursReplayAt()
 		markQuietHoursNotificationReplay(alert, reason, replayAt)
-		log.Debug().
+		diagnostic.message = "Notification deferred during quiet hours"
+		diagnostic.event = log.Debug().
 			Str("alertID", alert.ID).
 			Str("type", alert.Type).
 			Str("level", string(alert.Level)).
 			Str("quietHoursRule", reason).
-			Time("replayAt", replayAt).
-			Msg("Notification deferred during quiet hours")
+			Time("replayAt", replayAt)
 		return false
 	}
 	clearQuietHoursNotificationReplay(alert)
@@ -796,27 +812,29 @@ func (m *Manager) ShouldSuppressResolvedNotification(alert *Alert) bool {
 	}
 
 	m.mu.RLock()
-	defer m.mu.RUnlock()
+	var diagnostic notificationPolicyDiagnostic
+	defer m.finishNotificationPolicyRead(&diagnostic)
 
 	if alert.Acknowledged {
-		log.Debug().
+		diagnostic.message = "Recovery notification suppressed for acknowledged alert"
+		diagnostic.event = log.Debug().
 			Str("alertID", alert.ID).
-			Str("type", alert.Type).
-			Msg("Recovery notification suppressed for acknowledged alert")
+			Str("type", alert.Type)
 		return true
 	}
 	if _, snoozed := alertSnoozeUntil(alert, m.policyNow()); snoozed {
 		clearQuietHoursNotificationReplay(alert)
-		log.Debug().Str("alertID", alert.ID).Msg("Recovery notification suppressed for snoozed alert")
+		diagnostic.message = "Recovery notification suppressed for snoozed alert"
+		diagnostic.event = log.Debug().Str("alertID", alert.ID)
 		return true
 	}
 	if suppressed, reason := m.operatorSuppressionForAlertNoLock(alert, time.Now().UTC()); suppressed {
 		clearQuietHoursNotificationReplay(alert)
-		log.Debug().
+		diagnostic.message = "Recovery notification suppressed by resource monitoring policy"
+		diagnostic.event = log.Debug().
 			Str("alertID", alert.ID).
 			Str("type", alert.Type).
-			Str("operatorPolicy", reason).
-			Msg("Recovery notification suppressed by resource monitoring policy")
+			Str("operatorPolicy", reason)
 		return true
 	}
 	if isMonitorOnlyAlert(alert) {
@@ -826,30 +844,30 @@ func (m *Manager) ShouldSuppressResolvedNotification(alert *Alert) bool {
 
 	quietHoursReplay := hasQuietHoursNotificationReplay(alert)
 	if alert.LastNotified == nil && !quietHoursReplay {
-		log.Debug().
+		diagnostic.message = "Recovery notification suppressed because firing notification was never sent"
+		diagnostic.event = log.Debug().
 			Str("alertID", alert.ID).
-			Str("type", alert.Type).
-			Msg("Recovery notification suppressed because firing notification was never sent")
+			Str("type", alert.Type)
 		return true
 	}
 
 	suppressed, reason := m.shouldSuppressNotification(alert)
 	if suppressed {
 		if quietHoursReplay {
-			log.Debug().
+			diagnostic.message = "Recovery notification allowed into quiet-hours replay queue"
+			diagnostic.event = log.Debug().
 				Str("alertID", alert.ID).
 				Str("type", alert.Type).
 				Str("level", string(alert.Level)).
-				Str("quietHoursRule", reason).
-				Msg("Recovery notification allowed into quiet-hours replay queue")
+				Str("quietHoursRule", reason)
 			return false
 		}
-		log.Debug().
+		diagnostic.message = "Recovery notification suppressed during quiet hours"
+		diagnostic.event = log.Debug().
 			Str("alertID", alert.ID).
 			Str("type", alert.Type).
 			Str("level", string(alert.Level)).
-			Str("quietHoursRule", reason).
-			Msg("Recovery notification suppressed during quiet hours")
+			Str("quietHoursRule", reason)
 	}
 	return suppressed
 }
