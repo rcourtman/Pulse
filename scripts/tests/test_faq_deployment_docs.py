@@ -190,6 +190,35 @@ class FAQDeploymentDocsTest(unittest.TestCase):
         drawer = (ROOT / "frontend-modern/src/features/proxmox/ProxmoxCephClusterDrawer.tsx").read_text()
         self.assertIn("statusLabel={props.statusIndicator.label}", drawer)
 
+    def test_missing_data_faq_documents_mail_gateway_and_truenas_storage_stale_banners(self):
+        text = answer("No data showing?")
+        for phrase in (
+            "**Proxmox Mail Gateway** (`/proxmox/mail`)",
+            "**Some Mail Gateway readings are stale.**",
+            "`Affected uptime, mail-flow, quarantine, and queue figures reflect the last successful Mail Gateway poll, not current conditions.`",
+            "active status or search filters narrow to current-only instances or live polling recovers",
+            "**TrueNAS Storage** (`/truenas/storage`)",
+            "**Some TrueNAS storage readings are stale.**",
+            "`Affected pool, dataset, and disk capacity, health, and temperature figures reflect the last successful TrueNAS poll, not current conditions.`",
+            "active status, storage type, or search filters narrow to current-only items or live polling recovers",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, text)
+
+        pmg_table = (
+            ROOT / "frontend-modern/src/features/proxmox/ProxmoxMailGatewayTable.tsx"
+        ).read_text(encoding="utf-8")
+        self.assertIn("<strong>Some Mail Gateway readings are stale.</strong>", pmg_table)
+        self.assertIn("Affected uptime, mail-flow,", pmg_table)
+        self.assertIn("quarantine, and queue figures reflect the last successful Mail Gateway poll", pmg_table)
+
+        truenas_table = (
+            ROOT / "frontend-modern/src/features/truenas/TrueNASStorageTopologyTable.tsx"
+        ).read_text(encoding="utf-8")
+        self.assertIn("<strong>Some TrueNAS storage readings are stale.</strong>", truenas_table)
+        self.assertIn("Affected pool, dataset, and", truenas_table)
+        self.assertIn("disk capacity, health, and temperature figures reflect the last successful TrueNAS poll", truenas_table)
+
     def test_shipped_copy_and_detailed_destinations_exist(self):
         self.assertEqual(faq(), (ROOT / "frontend-modern/public/docs/FAQ.md").read_text())
         for guide, heading in (("TROUBLESHOOTING", "### Port change didn't take effect"),
