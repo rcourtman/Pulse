@@ -18,7 +18,8 @@
   },
   "cloudCompanion": {
     "name": "Cloud Companion",
-    "stage": "build",
+    "stage": "preview",
+    "approval": "Richard, 2026-12-02: \"you decide\"",
     "guides": []
   }
 }

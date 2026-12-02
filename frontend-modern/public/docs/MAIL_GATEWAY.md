@@ -91,7 +91,7 @@ similar name in another installation.
 | **Mail**, **Spam**, **Virus** | Collected counts, not a mail-delivery receipt or a configurable spam-rate threshold. The drawer labels its mail-statistics timeframe; compare the same window in PMG. |
 | **Queue**, **Deferred** | Reported backlog across collected nodes. The node details separate active, deferred, held and incoming messages, and show the oldest-message age where available. |
 | **Quarantine** | Collected category totals, not a list of messages awaiting your review or permission to release them. |
-| Gateway/node state | Connection and alert context, not proof that all datasets are complete or that intended recipients received mail. Inspect any attention reason and the affected reading separately. |
+| Gateway/node state | Connection and alert context, not proof that all datasets are complete or that intended recipients received mail. Non-healthy rows name their state (such as **Offline** or the active alert or degraded state) as text directly beneath the instance name so offline and alerting gateways remain distinguishable without relying on colour or hover. In the detail drawer, only an explicit `healthy` or `online` state shows green **Healthy**, keeping **Unhealthy** red and distinct from **Offline** and leaving unrecognised or qualified states neutral. Inspect any attention reason and the affected reading separately. |
 | Domain detail | Optional domain statistics; an absent section is not proof of zero traffic. The drawer shows only the top eight reported domains, not the entire domain inventory. |
 
 **Healthy is not complete collection.** The gateway can remain online after a
@@ -121,7 +121,8 @@ figures, labels the row **Readings stale**, and takes the gateway out of
 
 - **Offline and critical alerts stay visible:** An explicitly **Offline**
   gateway remains under **Offline**, and open critical alerts keep their alert
-  indicator alongside **Readings stale**.
+  indicator alongside **Readings stale**. Non-healthy state text beneath the
+  instance name also stays visible alongside **Readings stale**.
 - **Row details separate quiet polls from PMG faults:** Expanding the row shows
   **Readings stale. Showing the last poll.** together with any actual
   PMG-reported degradation reason (such as unhealthy cluster nodes, queue

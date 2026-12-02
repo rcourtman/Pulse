@@ -1259,6 +1259,72 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
         install_ps1 = doc_text("scripts/install.ps1")
         self.assertIn("'.pulse-agent-' + [Guid]::NewGuid().ToString('N') + '.exe'", install_ps1)
 
+    def test_pbs_and_pmg_help_document_last_report_and_service_health_states(self):
+        pbs = doc_text("docs/PBS.md")
+        pbs_section = norm(
+            pbs.split("### Stale PBS readings and unread datastore capacity\n", 1)[1].split(
+                "\n### ", 1
+            )[0]
+        )
+        for phrase in (
+            "retained datastore job results are labelled **Last report** in the desktop **Jobs** column and narrow **State** column",
+            "**Service connection health in the detail drawer:**",
+            "shows green **Healthy** only for an explicit `healthy` or `online` state",
+            "An `unhealthy` connection renders red **Unhealthy** (distinct from **Offline**)",
+            "unrecognised or qualified states stay neutral rather than being certified healthy",
+        ):
+            with self.subTest(doc="PBS.md", phrase=phrase):
+                self.assertIn(phrase, pbs_section)
+
+        pmg = doc_text("docs/MAIL_GATEWAY.md")
+        pmg_view = norm(
+            pmg.split("## Read the Mail Gateway view\n", 1)[1].split("\n## ", 1)[0]
+        )
+        for phrase in (
+            "Non-healthy rows name their state (such as **Offline** or the active alert or degraded state) as text directly beneath the instance name",
+            "only an explicit `healthy` or `online` state shows green **Healthy**, keeping **Unhealthy** red and distinct from **Offline**",
+            "Non-healthy state text beneath the instance name also stays visible alongside **Readings stale**",
+        ):
+            with self.subTest(doc="MAIL_GATEWAY.md", phrase=phrase):
+                self.assertIn(phrase, pmg_view)
+
+        pbs_table = doc_text(
+            "frontend-modern/src/features/proxmox/ProxmoxBackupServersTable.tsx"
+        )
+        for marker in (
+            "const STALE_JOB_NOTE = 'Last report';",
+            "row.pollStale && compactState().jobs && row.jobs.state !== 'none'",
+            "row.pollStale && row.jobs.state !== 'none'",
+            "{STALE_JOB_NOTE}",
+        ):
+            with self.subTest(source="ProxmoxBackupServersTable.tsx", marker=marker):
+                self.assertIn(marker, pbs_table)
+
+        pmg_table = doc_text(
+            "frontend-modern/src/features/proxmox/ProxmoxMailGatewayTable.tsx"
+        )
+        for marker in (
+            "indicator().variant !== 'success' &&",
+            "indicator().label !== STALE_READINGS",
+            "{indicator().label}",
+            "{STALE_READINGS}",
+        ):
+            with self.subTest(source="ProxmoxMailGatewayTable.tsx", marker=marker):
+                self.assertIn(marker, pmg_table)
+
+        service_health = doc_text(
+            "frontend-modern/src/utils/serviceHealthPresentation.ts"
+        )
+        for marker in (
+            "if (normalized === 'healthy' || normalized === 'online')",
+            "if (normalized === 'unhealthy')",
+            "label: 'Unhealthy'",
+            "label: 'Offline'",
+            "label: 'Unknown'",
+        ):
+            with self.subTest(source="serviceHealthPresentation.ts", marker=marker):
+                self.assertIn(marker, service_health)
+
     def test_shipped_public_docs_mirrors_match_byte_for_byte(self):
         for name in (
             "AGENT_SECURITY.md",
@@ -1266,6 +1332,7 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
             "API.md",
             "FAQ.md",
             "KUBERNETES.md",
+            "MAIL_GATEWAY.md",
             "PBS.md",
             "RECOVERY.md",
             "REVERSE_PROXY.md",

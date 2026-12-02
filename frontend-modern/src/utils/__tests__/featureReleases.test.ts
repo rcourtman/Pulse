@@ -67,11 +67,13 @@ describe('feature release stages', () => {
 
   // Moving a feature past build is Richard's call after its review. This fails
   // on purpose when a stage changes, so the change is never a side effect.
-  it('holds the map and standalone VMs in preview', () => {
+  it('holds the map, standalone VMs, and Cloud Companion in preview', () => {
     expect(getFeatureStage('infrastructureMap')).toBe('preview');
     expect(isFeatureInPreview('infrastructureMap')).toBe(true);
     expect(getFeatureStage('standaloneVms')).toBe('preview');
     expect(isFeatureInPreview('standaloneVms')).toBe(true);
+    expect(getFeatureStage('cloudCompanion')).toBe('preview');
+    expect(isFeatureInPreview('cloudCompanion')).toBe(true);
   });
 
   it('shows the map in this development build and not in a release build', () => {
