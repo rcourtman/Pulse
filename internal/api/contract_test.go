@@ -335,12 +335,16 @@ func TestHandleVersionBuildIdentityContract(t *testing.T) {
 	oldBuildVersion := updates.BuildVersion
 	t.Cleanup(func() { updates.BuildVersion = oldBuildVersion })
 	for _, tc := range []struct {
-		name, version  string
-		marker, source bool
+		name, version, wantChannel, wantStage string
+		marker, source                        bool
 	}{
-		{name: "release", version: "6.4.1"},
+		{name: "release", version: "6.4.1", wantChannel: "stable"},
+		{name: "alpha", version: "6.11.0-alpha.1", wantChannel: "rc", wantStage: "alpha"},
+		{name: "beta", version: "6.11.0-beta.1", wantChannel: "rc", wantStage: "beta"},
+		{name: "rc", version: "6.11.0-rc.1", wantChannel: "rc", wantStage: "rc"},
 		{name: "diagnostic", version: "6.4.1+test.1913.bd37ae18", source: true},
 		{name: "source marker", version: "6.4.1", marker: true, source: true},
+		{name: "source marker beta", version: "6.11.0-beta.1", marker: true, source: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Chdir(t.TempDir())
@@ -360,15 +364,29 @@ func TestHandleVersionBuildIdentityContract(t *testing.T) {
 			if err := json.Unmarshal(rec.Body.Bytes(), &payload); err != nil {
 				t.Fatal(err)
 			}
+			var raw map[string]any
+			if err := json.Unmarshal(rec.Body.Bytes(), &raw); err != nil {
+				t.Fatal(err)
+			}
 			if payload.Version != tc.version || payload.IsSourceBuild != tc.source {
 				t.Fatalf("unexpected build identity: %+v", payload)
 			}
 			if tc.source {
-				if payload.AgentUpdateTargetVersion != "" || payload.Channel != "" {
-					t.Fatalf("source build advertises a release target: %+v", payload)
+				if payload.AgentUpdateTargetVersion != "" || payload.Channel != "" || payload.PreviewStage != "" {
+					t.Fatalf("source build advertises a release target or preview stage: %+v", payload)
 				}
-			} else if payload.AgentUpdateTargetVersion != tc.version || payload.Channel != "stable" {
-				t.Fatalf("release target was lost: %+v", payload)
+				if _, exists := raw["previewStage"]; exists {
+					t.Fatalf("source build must omit previewStage key: %s", rec.Body.String())
+				}
+			} else {
+				if payload.AgentUpdateTargetVersion != tc.version || payload.Channel != tc.wantChannel || payload.PreviewStage != tc.wantStage {
+					t.Fatalf("release identity mismatch: got %+v, want channel=%q previewStage=%q", payload, tc.wantChannel, tc.wantStage)
+				}
+				if tc.wantStage == "" {
+					if _, exists := raw["previewStage"]; exists {
+						t.Fatalf("stable build must omit previewStage key: %s", rec.Body.String())
+					}
+				}
 			}
 			t.Logf("version payload: %s", rec.Body.String())
 		})

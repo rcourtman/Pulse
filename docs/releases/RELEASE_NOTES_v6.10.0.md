@@ -17,11 +17,6 @@ Pulse gives service checks their own page, lets you zoom into resource history, 
 - **Workloads and Machines flag old readings.** Rows, search, filters and drawers show last known readings, and stale workloads move to Attention. Grouped views distinguish stale nodes from offline nodes, and fresh agent disk readings can still update.
 - **Resource drawers make status easier to scan.** The time range sits beside the tabs, passing checks are summarized and repeated messages are trimmed. Viewers can read saved Manage settings and open or copy configured web links.
 - **What’s New is easier to scan and reopen.** Expand longer sections or reopen the notes from the footer version or Settings → System → Updates.
-- **Infrastructure Map has more ways to explore in Preview builds.** Open the first desktop tab, switch between host and role layouts, search collapsed groups and inspect resources or networks in the bottom panel.
-- **The Preview Map shows live traffic and resource usage.** See top talkers, network speed and saturation, down links, disk I/O, CPU, memory, temperatures, physical disks and pool warnings. Old rates drop out.
-- **The Preview Map shows how services connect.** Published & routed lists exposed ports and proxy routes, including Caddy and Kubernetes Ingress. The map also shows shared Docker mounts and accelerator badges.
-- **The Preview Map remembers your view.** Layout, density and traffic settings persist. Use keyboard shortcuts to search or zoom, and use Hide names to clear identifying filters and conceal names before exporting an image.
-- **Machines → VMs is available in Preview builds.** Browse reported Libvirt/KVM and XCP-ng guests by host, state or name. Live updates preserve guest state and vCPU counts.
 - **Live topology is available to scripts and tools.** Use `pulse topology`, the read-only API or MCP to filter relationships by resource, platform or network. Results label observed, configured and inferred links and offer anonymized output.
 
 ## Alerts and notifications

@@ -172,33 +172,48 @@ jobs:
           source_sha=$(jq -r '.head_sha' "${source_run}")
           release_id=$(jq -r '.id // empty' "${release_json}")
           target_commitish=$(jq -r '.target_commitish // empty' "${release_json}")
+          version="${TAG#v}"
+          if [[ "${version}" == *-* ]]; then
+            expected_prerelease="true"
+          else
+            expected_prerelease="false"
+          fi
           is_draft=$(jq -r '.draft // false' "${release_json}")
           is_prerelease=$(jq -r '.prerelease // false' "${release_json}")
           activation_committed=$(jq -r 'any(.assets[]?; .name == "release-activation.json")' "${release_json}")
           if [ -z "${release_id}" ] || [ "${target_commitish}" != "${source_sha}" ] || \
-             [ "${is_draft}" != "true" ] || [ "${activation_committed}" = "true" ]; then
-            echo "::error::${TAG} is not the uncommitted quarantined candidate from run ${SOURCE_RELEASE_RUN_ID}."
+             [ "${is_draft}" != "true" ] || [ "${is_prerelease}" != "${expected_prerelease}" ] || \
+             [ "${activation_committed}" = "true" ]; then
+            echo "::error::${TAG} is not the uncommitted quarantined candidate from run ${SOURCE_RELEASE_RUN_ID} (draft=${is_draft}, prerelease=${is_prerelease}, expected_prerelease=${expected_prerelease})."
             exit 1
           fi
 
-          version="${TAG#v}"
           manifest_artifact="release-candidate-manifest-${source_sha}-${version}"
+          snapshot_artifact="validated-release-snapshot-${TAG}"
+          artifacts_json=$(mktemp)
           gh api --paginate --slurp \
             "repos/${GITHUB_REPOSITORY}/actions/runs/${SOURCE_RELEASE_RUN_ID}/artifacts?per_page=100" \
-            | jq '[.[].artifacts[]]' \
-            | jq -e --arg name "${manifest_artifact}" \
-                'any(.[]; .name == $name and .expired == false)' >/dev/null || {
+            | jq '[.[].artifacts[]]' > "${artifacts_json}"
+          jq -e --arg name "${manifest_artifact}" \
+            'any(.[]; .name == $name and .expired == false)' "${artifacts_json}" >/dev/null || {
               echo "::error::Immutable candidate manifest ${manifest_artifact} is unavailable."
               exit 1
             }
+          jq -e --arg name "${snapshot_artifact}" \
+            'any(.[]; .name == $name and .expired == false)' "${artifacts_json}" >/dev/null || {
+              echo "::error::Validated release snapshot ${snapshot_artifact} from source run ${SOURCE_RELEASE_RUN_ID} is unavailable; rerun release qualification."
+              exit 1
+            }
+          rm -f "${artifacts_json}"
 
           run_created_date=$(jq -r '.created_at | fromdateiso8601 | strftime("%Y%m%d")' "${source_run}")
           r2_prefix="${TAG}-pro-${run_created_date}-${SOURCE_RELEASE_RUN_ID}"
           python3 scripts/write_github_output.py version "${version}"
           echo "source_sha=${source_sha}" >> "$GITHUB_OUTPUT"
           echo "release_id=${release_id}" >> "$GITHUB_OUTPUT"
-          echo "is_prerelease=${is_prerelease}" >> "$GITHUB_OUTPUT"
+          echo "is_prerelease=${expected_prerelease}" >> "$GITHUB_OUTPUT"
           python3 scripts/write_github_output.py manifest_artifact "${manifest_artifact}"
+          python3 scripts/write_github_output.py snapshot_artifact "${snapshot_artifact}"
           python3 scripts/write_github_output.py r2_prefix "${r2_prefix}"
           echo "[OK] ${TAG} is eligible for activation-only recovery from run ${SOURCE_RELEASE_RUN_ID}."
 
@@ -210,32 +225,71 @@ jobs:
           SOURCE_SHA: ${{ steps.qualify.outputs.source_sha }}
           RELEASE_ID: ${{ steps.qualify.outputs.release_id }}
           MANIFEST_ARTIFACT: ${{ steps.qualify.outputs.manifest_artifact }}
+          SNAPSHOT_ARTIFACT: ${{ steps.qualify.outputs.snapshot_artifact }}
         run: |
           set -euo pipefail
           manifest_dir=$(mktemp -d)
+          snapshot_dir=$(mktemp -d)
           release_assets=$(mktemp)
           release_body=$(mktemp)
-          cleanup() { rm -rf "${manifest_dir}"; rm -f "${release_assets}" "${release_body}"; }
+          snapshot_assets="${RUNNER_TEMP}/recovered-release-assets.json"
+          snapshot_body="${RUNNER_TEMP}/recovered-release-body.md"
+          cleanup() { rm -rf "${manifest_dir}" "${snapshot_dir}"; rm -f "${release_assets}" "${release_body}"; }
           trap cleanup EXIT
 
           gh run download "${SOURCE_RELEASE_RUN_ID}" \
             --repo "${GITHUB_REPOSITORY}" \
             --name "${MANIFEST_ARTIFACT}" \
             --dir "${manifest_dir}"
+          gh run download "${SOURCE_RELEASE_RUN_ID}" \
+            --repo "${GITHUB_REPOSITORY}" \
+            --name "${SNAPSHOT_ARTIFACT}" \
+            --dir "${snapshot_dir}"
+          cp "${snapshot_dir}/release-assets.json" "${snapshot_assets}"
+          cp "${snapshot_dir}/release-body.md" "${snapshot_body}"
+
           gh api --paginate --slurp \
             "repos/${GITHUB_REPOSITORY}/releases/${RELEASE_ID}/assets?per_page=100" \
-            | jq '[.[][]]' > "${release_assets}"
+            > "${release_assets}"
           gh api "repos/${GITHUB_REPOSITORY}/releases/${RELEASE_ID}" \
             --jq '.body // ""' > "${release_body}"
+          if ! cmp -s "${release_body}" "${snapshot_body}"; then
+            echo "::error::Current draft body differs from source run ${SOURCE_RELEASE_RUN_ID}'s validated snapshot; refusing recovery."
+            exit 1
+          fi
+          python3 scripts/release_candidate_manifest.py compare-inventories \
+            --expected "${snapshot_assets}" \
+            --actual "${release_assets}"
           python3 scripts/release_candidate_manifest.py verify-release \
             --manifest "${manifest_dir}/release-candidate.json" \
             --assets-json "${release_assets}" \
             --version "${VERSION}" \
             --source-sha "${SOURCE_SHA}" \
-            --release-body-file "${release_body}"
+            --release-body-file "${release_body}" \
+            --repo "${GITHUB_REPOSITORY}" \
+            --require-row-metadata
+          feature_registry_args=()
+          if python3 scripts/release_control/render_release_body.py --requires-feature-registry --version "${VERSION}"; then
+            if [[ -z "${SOURCE_SHA:-}" ]]; then
+              echo "::error::SOURCE_SHA is required to load featureReleases.json for v${VERSION}." >&2
+              exit 1
+            fi
+            registry_b64="$(gh api "repos/${GITHUB_REPOSITORY}/contents/frontend-modern/src/utils/featureReleases.json?ref=${SOURCE_SHA}" --jq '.content')"
+            if [[ -z "${registry_b64}" || "${registry_b64}" == "null" ]]; then
+              echo "::error::Empty featureReleases.json payload for ${SOURCE_SHA}." >&2
+              exit 1
+            fi
+            printf '%s' "${registry_b64}" | base64 -d > "${manifest_dir}/featureReleases.json"
+            if [[ ! -s "${manifest_dir}/featureReleases.json" ]]; then
+              echo "::error::Decoded featureReleases.json for ${SOURCE_SHA} is empty." >&2
+              exit 1
+            fi
+            feature_registry_args=(--feature-releases-file "${manifest_dir}/featureReleases.json")
+          fi
           python3 scripts/release_control/render_release_body.py \
             --version "${VERSION}" \
-            --validate-body-file "${release_body}"
+            --validate-body-file "${release_body}" \
+            "${feature_registry_args[@]}"
           echo "[OK] GitHub's stored RC packet still matches the immutable source-run manifest."
 
       - name: Set up Helm
@@ -360,6 +414,7 @@ jobs:
           activated=false
           committed=false
           marker_staged=false
+          expected_marker_digest=""
 
           require_viable_convergence_owner() {
             local attempt owner_state owner_event owner_status owner_conclusion
@@ -403,11 +458,12 @@ jobs:
               gh api "repos/${GITHUB_REPOSITORY}/releases/${RELEASE_ID}" \
                 -X PATCH --input "${quarantine_payload}" >/dev/null || true
             fi
-            if [ "${marker_staged}" = "true" ] && [ "${committed}" != "true" ]; then
+            if [ "${marker_staged}" = "true" ] && [ "${committed}" != "true" ] && [ -n "${expected_marker_digest}" ]; then
               marker_asset_id="$(
-                gh api --paginate \
+                gh api --paginate --slurp \
                   "repos/${GITHUB_REPOSITORY}/releases/${RELEASE_ID}/assets?per_page=100" \
-                  --jq '.[] | select(.name == "release-activation.json") | .id' \
+                  2>/dev/null \
+                  | jq -r --arg d "${expected_marker_digest}" '[.[][] | select(.name == "release-activation.json" and .digest == $d) | .id] | first // empty' \
                   2>/dev/null || true
               )"
               if [[ "${marker_asset_id}" =~ ^[0-9]+$ ]]; then
@@ -417,7 +473,7 @@ jobs:
               fi
             fi
           }
-          trap compensate_uncommitted_activation ERR
+          trap 'rc=$?; compensate_uncommitted_activation; exit $rc' EXIT
 
           gh api "repos/${GITHUB_REPOSITORY}/releases/${RELEASE_ID}" > "${release_json}"
           jq -e \
@@ -475,13 +531,13 @@ jobs:
               control_plane_image_digest: $control_plane_image_digest,
               helm_chart_digest: $helm_chart_digest
             }' > "${activation_marker}"
-          gh release upload "${TAG}" \
-            "${activation_marker}" --clobber \
-            --repo "${GITHUB_REPOSITORY}"
+          expected_marker_digest="sha256:$(sha256sum "${activation_marker}" | awk '{print $1}')"
           marker_staged=true
+          gh release upload "${TAG}" \
+            "${activation_marker}" \
+            --repo "${GITHUB_REPOSITORY}"
 
           gh api "repos/${GITHUB_REPOSITORY}/releases/${RELEASE_ID}" > "${release_json}"
-          expected_marker_digest="sha256:$(sha256sum "${activation_marker}" | awk '{print $1}')"
           actual_marker_digest="$(
             jq -er \
               '[.assets[] | select(.name == "release-activation.json" and .state == "uploaded")] |
@@ -505,6 +561,39 @@ jobs:
           # Activation-only recovery cannot publish an obsolete or late patch.
           python3 scripts/release_control/stable_patch.py activation-check \
             --version "${TAG}" --source-sha "${EXPECTED_COMMIT}"
+
+          if [ ! -f "${RUNNER_TEMP}/recovered-release-body.md" ] || [ ! -s "${RUNNER_TEMP}/recovered-release-assets.json" ]; then
+            echo "::error::Missing persisted verified recovery snapshots; refusing publication."
+            exit 1
+          fi
+          gh api "repos/${GITHUB_REPOSITORY}/releases/${RELEASE_ID}" > "${release_json}"
+          jq -e \
+            --argjson release_id "${RELEASE_ID}" \
+            --arg tag "${TAG}" \
+            --arg commit "${EXPECTED_COMMIT}" \
+            --argjson prerelease "${IS_PRERELEASE}" \
+            '.id == $release_id and .tag_name == $tag and .target_commitish == $commit and .draft == true and .prerelease == $prerelease' \
+            "${release_json}" >/dev/null || {
+              echo "::error::Recovered draft identity or prerelease flag changed immediately before publication."
+              exit 1
+            }
+          live_body=$(mktemp)
+          live_assets=$(mktemp)
+          jq -r '.body // ""' "${release_json}" > "${live_body}"
+          if ! cmp -s "${live_body}" "${RUNNER_TEMP}/recovered-release-body.md"; then
+            rm -f "${live_body}" "${live_assets}"
+            echo "::error::Draft release body changed after recovery verification; refusing publication."
+            exit 1
+          fi
+          gh api --paginate --slurp \
+            "repos/${GITHUB_REPOSITORY}/releases/${RELEASE_ID}/assets?per_page=100" \
+            > "${live_assets}"
+          python3 scripts/release_candidate_manifest.py compare-inventories \
+            --expected "${RUNNER_TEMP}/recovered-release-assets.json" \
+            --actual "${live_assets}" \
+            --allow-added-asset "release-activation.json=${expected_marker_digest}"
+          rm -f "${live_body}" "${live_assets}"
+
           gh api "repos/${GITHUB_REPOSITORY}/releases/${RELEASE_ID}" \
             -X PATCH --input "${publish_payload}" > "${release_json}"
           activated=true

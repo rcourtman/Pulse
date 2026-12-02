@@ -105,8 +105,9 @@ describe('a feature at build, in a production bundle', () => {
     expect(isFeatureAvailable('standaloneVms')).toBe(false);
     for (const reply of [
       { version: '6.9.0', channel: 'stable' },
-      { version: '6.9.0-beta.4', channel: 'rc' },
-      { version: '6.9.0-rc.4', channel: 'rc' },
+      { version: '6.9.0-alpha.1', channel: 'rc', previewStage: 'alpha' },
+      { version: '6.9.0-beta.4', channel: 'rc', previewStage: 'beta' },
+      { version: '6.9.0-rc.4', channel: 'rc', previewStage: 'rc' },
       { version: '6.9.0-dev', isDevelopment: true, isSourceBuild: true },
     ]) {
       setVersion(reply);

@@ -77,6 +77,7 @@ type VersionInfo struct {
 	Build          string `json:"build"`
 	Runtime        string `json:"runtime"`
 	Channel        string `json:"channel,omitempty"`
+	PreviewStage   string `json:"previewStage,omitempty"`
 	IsDocker       bool   `json:"isDocker"`
 	IsSourceBuild  bool   `json:"isSourceBuild"`
 	IsDevelopment  bool   `json:"isDevelopment"`
@@ -230,16 +231,21 @@ func GetCurrentVersion() (*VersionInfo, error) {
 	allowDockerUpdates := dockerUpdatesAllowed()
 	versionFileRaw, hasVersionFile := readCurrentVersionFile()
 
-	buildInfo := func(raw string, build string, isDev bool) *VersionInfo {
+	buildInfo := func(raw string, build string, isDev bool, trustedReleaseIdentity bool) *VersionInfo {
 		normalized := normalizeVersionString(raw)
 		identity := DescribeUsageDataVersion(normalized)
 		isDev = isDev || identity.IsDevelopment
 		sourceBuild := isSourceBuildEnvironment() || isDev
 		channel := detectChannelFromVersion(normalized)
+		previewStage := ""
+		if trustedReleaseIdentity {
+			previewStage = detectPreviewStageFromVersion(normalized)
+		}
 		if sourceBuild {
 			// Source builds have no published release channel. Keep their
 			// exact version while excluding them from release update flows.
 			channel = ""
+			previewStage = ""
 			build = "source"
 			if isDev {
 				build = "development"
@@ -250,6 +256,7 @@ func GetCurrentVersion() (*VersionInfo, error) {
 			Build:          build,
 			Runtime:        "go",
 			Channel:        channel,
+			PreviewStage:   previewStage,
 			IsDevelopment:  isDev,
 			IsDocker:       isDockerEnvironment(),
 			IsSourceBuild:  sourceBuild,
@@ -266,26 +273,28 @@ func GetCurrentVersion() (*VersionInfo, error) {
 	// Build-time version injected via ldflags takes highest priority.
 	// This covers all release binary deployments regardless of working directory.
 	if BuildVersion != "" && BuildVersion != "dev" {
-		return buildInfo(BuildVersion, "release", false), nil
+		return buildInfo(BuildVersion, "release", false, true), nil
 	}
 
 	if gitVersion, err := getGitVersion(); err == nil && gitVersion != "" {
-		return buildInfo(normalizeDevelopmentVersion(gitVersion, versionFileRaw), "development", true), nil
+		return buildInfo(normalizeDevelopmentVersion(gitVersion, versionFileRaw), "development", true, false), nil
 	}
 
-	// Try to read from VERSION file first (release builds)
+	// Try to read from VERSION file first (release builds). An explicit dev-built
+	// binary (BuildVersion == "dev") retains historical channel fallback but does
+	// not advertise a trusted previewStage derived from an adjacent VERSION file.
 	if hasVersionFile {
-		return buildInfo(versionFileRaw, "release", false), nil
+		return buildInfo(versionFileRaw, "release", false, BuildVersion != "dev"), nil
 	}
 
 	// Fall back to git (development builds)
 	gitVersion, err := getGitVersion()
 	if err == nil && gitVersion != "" {
-		return buildInfo(gitVersion, "development", true), nil
+		return buildInfo(gitVersion, "development", true, false), nil
 	}
 
 	// Final fallback
-	return buildInfo("4.26.0", "release", false), nil
+	return buildInfo("4.26.0", "release", false, false), nil
 }
 
 // DescribeUsageDataVersion normalizes a reported version string into a stable
@@ -445,6 +454,15 @@ func detectChannelFromVersion(version string) string {
 		return "stable"
 	}
 	return "stable"
+}
+
+func detectPreviewStageFromVersion(version string) string {
+	trimmed := strings.TrimSpace(version)
+	parsed, err := ParseVersion(trimmed)
+	if err != nil || parsed.Build != "" || developmentSentinelVersion(parsed) {
+		return ""
+	}
+	return parsed.PreviewStage()
 }
 
 // developmentSentinelVersion reports whether a version carries the 0.0.0

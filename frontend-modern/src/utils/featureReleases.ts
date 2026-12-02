@@ -8,8 +8,10 @@
  *
  *   build     development builds only: the development bundle. Nobody
  *             outside the project sees it.
- *   preview   development builds and Preview builds (betas and release
- *             candidates). Its page carries the Preview tag.
+ *   preview   development builds and alpha/beta Preview builds. Release
+ *             candidates and stable builds keep it off so every RC matches
+ *             the stable release it is a candidate for. Its page carries the
+ *             Preview tag.
  *   released  every build.
  *
  * Only Richard moves a feature to `preview` or `released`, after its review
@@ -48,12 +50,15 @@ export type FeatureBuild = {
    * suite has marked as one. Undefined until the version reply has arrived.
    */
   development: boolean | undefined;
-  /** A published beta or release candidate. Undefined until the server has said. */
+  /** A published alpha or beta build. Undefined until the server has said. */
   preview: boolean | undefined;
 };
 
-// The server's wire value for a published pre-release build of any kind.
+// The server's wire value for a published pre-release build on the Preview update channel.
 const PREVIEW_BUILD_CHANNEL = 'rc';
+// Only alpha and beta prereleases expose preview-stage features. Release candidates
+// stay aligned with the stable release they are a candidate for.
+const PREVIEW_FEATURE_STAGES = new Set<string>(['alpha', 'beta']);
 // The mark a spec adds to its own page's version reply. No server sends it.
 export const FEATURE_RELEASE_TEST_BUILD_FIELD = 'featureReleaseTestBuild';
 
@@ -76,17 +81,20 @@ export const resolveFeatureAvailability = (
   return 'off';
 };
 
-// What the version reply says this build is. A stable build says `stable`
-// and a source build has no channel, so both are off for a feature in
-// preview, and no server's reply makes a development build. If the version
-// cannot be read, the feature stays off.
+// What the version reply says this build is. A preview-stage feature turns on
+// only for published alpha or beta builds (`channel: "rc"` with
+// `previewStage: "alpha" | "beta"`). Release candidates (`previewStage: "rc"`),
+// stable builds (`channel: "stable"`), source builds, and older servers that
+// omit `previewStage` stay off, and no server reply makes a development build.
+// If the version cannot be read, the feature stays off.
 const readServerBuild = (): Pick<FeatureBuild, 'development' | 'preview'> => {
   const version = updateStore.versionInfo();
   if (version) {
     const reply = version as unknown as Record<string, unknown>;
+    const stage = typeof version.previewStage === 'string' ? version.previewStage : '';
     return {
       development: reply[FEATURE_RELEASE_TEST_BUILD_FIELD] === true,
-      preview: version.channel === PREVIEW_BUILD_CHANNEL,
+      preview: version.channel === PREVIEW_BUILD_CHANNEL && PREVIEW_FEATURE_STAGES.has(stage),
     };
   }
   return updateStore.lastError()

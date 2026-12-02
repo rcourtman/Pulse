@@ -54,16 +54,20 @@ func TestGetCurrentVersion_SourceBuildIdentity(t *testing.T) {
 	t.Cleanup(func() { BuildVersion = oldBuildVersion })
 	t.Setenv("PATH", "")
 	for _, tc := range []struct {
-		name, version, build, channel string
-		marker, source, development   bool
+		name, version, build, channel, previewStage string
+		marker, source, development                 bool
 	}{
 		{name: "stable", version: "6.4.1", build: "release", channel: "stable"},
-		{name: "preview", version: "6.4.4-beta.1", build: "release", channel: "rc"},
+		{name: "alpha", version: "6.4.4-alpha.1", build: "release", channel: "rc", previewStage: "alpha"},
+		{name: "beta", version: "6.4.4-beta.1", build: "release", channel: "rc", previewStage: "beta"},
+		{name: "rc", version: "6.4.4-rc.1", build: "release", channel: "rc", previewStage: "rc"},
 		{name: "reporter", version: "6.4.1+test.1913.bd37ae18", build: "development", source: true, development: true},
 		{name: "git metadata", version: "6.4.1+git.2.gabcdef", build: "development", source: true, development: true},
 		{name: "dev base", version: "6.4.1-dev", build: "development", source: true, development: true},
 		{name: "sentinel", version: "0.0.0-qual-build", build: "development", source: true, development: true},
+		{name: "sentinel beta", version: "0.0.0-beta.1", build: "development", source: true, development: true},
 		{name: "marker", version: "6.4.1", build: "source", marker: true, source: true},
+		{name: "marker beta", version: "6.4.4-beta.1", build: "source", marker: true, source: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Chdir(t.TempDir())
@@ -78,10 +82,42 @@ func TestGetCurrentVersion_SourceBuildIdentity(t *testing.T) {
 				t.Fatal(err)
 			}
 			if info.Version != tc.version || info.Build != tc.build || info.Channel != tc.channel ||
+				info.PreviewStage != tc.previewStage ||
 				info.IsSourceBuild != tc.source || info.IsDevelopment != tc.development {
 				t.Fatalf("unexpected build identity: %+v", info)
 			}
 		})
+	}
+}
+
+func TestGetCurrentVersion_ExplicitDevBuildSuppressesPreviewStageFromVersionFile(t *testing.T) {
+	oldBuildVersion := BuildVersion
+	t.Cleanup(func() { BuildVersion = oldBuildVersion })
+	t.Setenv("PATH", "")
+	t.Chdir(t.TempDir())
+	if err := os.WriteFile("VERSION", []byte("6.11.0-beta.1\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	BuildVersion = "dev"
+	info, err := GetCurrentVersion()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Channel != "rc" {
+		t.Fatalf("Channel = %q, want historical fallback rc", info.Channel)
+	}
+	if info.PreviewStage != "" {
+		t.Fatalf("PreviewStage = %q, want empty for explicit dev binary reading VERSION file", info.PreviewStage)
+	}
+
+	BuildVersion = ""
+	infoFromFile, err := GetCurrentVersion()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if infoFromFile.Channel != "rc" || infoFromFile.PreviewStage != "beta" {
+		t.Fatalf("release VERSION fallback = (%q, %q), want (rc, beta)", infoFromFile.Channel, infoFromFile.PreviewStage)
 	}
 }
 

@@ -65,11 +65,14 @@ export interface UpdateStatus {
   updatedAt: string;
 }
 
+export type PreviewBuildStage = 'alpha' | 'beta' | 'rc';
+
 export interface VersionInfo {
   version: string;
   build: string;
   runtime: string;
   channel?: UpdateChannel;
+  previewStage?: PreviewBuildStage;
   isDocker: boolean;
   isSourceBuild: boolean;
   isDevelopment: boolean;

@@ -1,0 +1,47 @@
+{
+  "version": 1,
+  "base_sha": "cc04004cd870b7b964224ca14b6b7e242801daa4",
+  "verified_at": "2026-12-02T17:27:56Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/api/updates.ts",
+    "frontend-modern/src/utils/featureReleases.json",
+    "frontend-modern/src/utils/featureReleases.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/api/updates.ts": "0821269e812272dfc79d34124d0fd00c8b83b8664f8b44df06b598d5e57d690e",
+    "frontend-modern/src/utils/featureReleases.json": "c09a1d3cfc92f0b01fd1920962947f0532b650bd3324927ecaebad04ce283db8",
+    "frontend-modern/src/utils/featureReleases.ts": "940713e8d3f6e697870966a834e5cad00c257242111c56fb4b8efde677db3d09"
+  },
+  "routes": [
+    "/settings/system-cloud-companion",
+    "/docs/CLOUD_COMPANION",
+    "/docs/README",
+    "/map",
+    "/docs/MAP",
+    "/standalone/vms"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "live production v6.11.0-rc.1 binary (/api/version returns channel=rc, previewStage=rc): preview-stage Cloud Companion hidden in Settings sidebar and panel, /docs/CLOUD_COMPANION blocked with shipped-docs message, /docs/README omits CLOUD_COMPANION and links released MAP, released /map and /standalone/vms accessible without Preview badge",
+    "beta build (channel=rc, previewStage=beta): Cloud Companion visible with Preview badge at 1440x900 and 390x844, reload persistence verified, guide link navigates to /docs/CLOUD_COMPANION",
+    "stable build (channel=stable): preview-stage Cloud Companion and /docs/CLOUD_COMPANION hidden",
+    "legacy server omitting previewStage (channel=rc): fail-closed hides preview-stage Cloud Companion and /docs/CLOUD_COMPANION"
+  ],
+  "interactions": [
+    "authenticated session via POST /api/login against production pulse-bin built with -ldflags -X main.Version=v6.11.0-rc.1",
+    "navigated to /settings/system-cloud-companion, /docs/CLOUD_COMPANION, /docs/README, /map, /docs/MAP, and /standalone/vms at 1440x900 and 390x844",
+    "clicked How Cloud Companion works guide link in beta state and verified navigation to Hosted Cloud Companion guide",
+    "reloaded /settings/system-cloud-companion in beta state and verified no horizontal overflow or uncaught page errors",
+    "inspected captured PNG screenshots for desktop and mobile beta and RC states"
+  ]
+}

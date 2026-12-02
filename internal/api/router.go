@@ -6218,6 +6218,7 @@ func (r *Router) handleVersion(w http.ResponseWriter, req *http.Request) {
 		GoVersion:                runtime.Version(),
 		Runtime:                  versionInfo.Runtime,
 		Channel:                  versionInfo.Channel,
+		PreviewStage:             versionInfo.PreviewStage,
 		IsDocker:                 versionInfo.IsDocker,
 		IsSourceBuild:            versionInfo.IsSourceBuild,
 		IsDevelopment:            versionInfo.IsDevelopment,

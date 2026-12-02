@@ -9,7 +9,8 @@ on:
         type: string
       version:
         description: 'Version number without v prefix (e.g., 4.29.0)'
-        required: true
+        required: false
+        default: ''
         type: string
       release_id:
         description: 'GitHub release ID'
@@ -25,35 +26,6 @@ on:
         type: string
       candidate_manifest_artifact:
         description: 'Same-run immutable candidate manifest artifact for fast digest verification'
-        required: false
-        default: ''
-        type: string
-  release:
-    types: [edited]
-  workflow_dispatch:
-    inputs:
-      tag:
-        description: 'Release tag (e.g., v4.29.0)'
-        required: true
-        type: string
-      version:
-        description: 'Version number without v prefix (e.g., 4.29.0)'
-        required: true
-        type: string
-      release_id:
-        description: 'GitHub release ID'
-        required: true
-        type: string
-      draft:
-        description: 'Set to true to run against a draft release'
-        required: true
-        type: boolean
-      target_commitish:
-        description: 'Commit SHA associated with the release'
-        required: true
-        type: string
-      candidate_manifest_artifact:
-        description: 'Optional immutable candidate manifest artifact name'
         required: false
         default: ''
         type: string
@@ -104,7 +76,10 @@ jobs:
               result["draft"] = str(release.get("draft", False)).lower()
           else:
               result["tag"] = os.environ.get("INPUT_TAG", "")
-              result["version"] = os.environ.get("INPUT_VERSION", "")
+              raw_version = os.environ.get("INPUT_VERSION", "")
+              result["version"] = raw_version or (
+                  result["tag"][1:] if result["tag"].startswith("v") else result["tag"]
+              )
               result["release_id"] = os.environ.get("INPUT_RELEASE_ID", "")
               result["target_commitish"] = os.environ.get("INPUT_COMMIT", "")
               draft_value = os.environ.get("INPUT_DRAFT", "false")
@@ -134,27 +109,141 @@ jobs:
           cat context.env >> "$GITHUB_OUTPUT"
           cat context.env
 
-      - name: Validate release body integrity
-        id: body_integrity
+      - name: Verify release identity
+        id: release_identity
         if: steps.context.outputs.should_run == 'true'
-        continue-on-error: true
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           WORKFLOW_OUTPUT_1: ${{ steps.context.outputs.release_id }}
           WORKFLOW_OUTPUT_2: ${{ steps.context.outputs.version }}
+          WORKFLOW_OUTPUT_3: ${{ steps.context.outputs.tag }}
+          WORKFLOW_OUTPUT_4: ${{ steps.context.outputs.target_commitish }}
+          WORKFLOW_OUTPUT_5: ${{ steps.context.outputs.draft }}
         run: |
           set -euo pipefail
           RELEASE_JSON_FILE=$(mktemp)
-          RELEASE_BODY_FILE=$(mktemp)
           gh api "repos/${{ github.repository }}/releases/${WORKFLOW_OUTPUT_1}" \
             > "$RELEASE_JSON_FILE"
-          jq -r '.body // ""' "$RELEASE_JSON_FILE" > "$RELEASE_BODY_FILE"
+          FETCHED_ID=$(jq -r '.id // ""' "$RELEASE_JSON_FILE")
+          FETCHED_TAG=$(jq -r '.tag_name // ""' "$RELEASE_JSON_FILE")
+          FETCHED_TARGET=$(jq -r '.target_commitish // ""' "$RELEASE_JSON_FILE")
+          FETCHED_DRAFT=$(jq -r 'if .draft == true then "true" else "false" end' "$RELEASE_JSON_FILE")
+          if [[ "$FETCHED_ID" != "${WORKFLOW_OUTPUT_1}" ]]; then
+            echo "::error::Fetched release ID '${FETCHED_ID}' does not match validated context ID '${WORKFLOW_OUTPUT_1}'." >&2
+            exit 1
+          fi
+          if [[ "$FETCHED_TAG" != "${WORKFLOW_OUTPUT_3}" ]]; then
+            echo "::error::Fetched release tag '${FETCHED_TAG}' does not match validated context tag '${WORKFLOW_OUTPUT_3}'." >&2
+            exit 1
+          fi
+          if [[ "$FETCHED_TARGET" != "${WORKFLOW_OUTPUT_4}" ]]; then
+            echo "::error::Fetched release target_commitish '${FETCHED_TARGET}' does not match validated context '${WORKFLOW_OUTPUT_4}'." >&2
+            exit 1
+          fi
+          if [[ "$FETCHED_DRAFT" != "${WORKFLOW_OUTPUT_5}" ]]; then
+            echo "::error::Fetched release draft state '${FETCHED_DRAFT}' does not match validated context '${WORKFLOW_OUTPUT_5}'." >&2
+            exit 1
+          fi
+          VERIFIED_SHA="$FETCHED_TARGET"
+          TAG_COMMIT_JSON=$(mktemp)
+          TAG_COMMIT_ERR=$(mktemp)
+          set +e
+          gh api "repos/${{ github.repository }}/commits/${WORKFLOW_OUTPUT_3}" > "$TAG_COMMIT_JSON" 2> "$TAG_COMMIT_ERR"
+          TAG_LOOKUP_RC=$?
+          set -e
+          if [[ "$TAG_LOOKUP_RC" -eq 0 ]]; then
+            TAG_COMMIT_SHA=$(jq -r '.sha // ""' "$TAG_COMMIT_JSON")
+            if [[ -z "$TAG_COMMIT_SHA" || "$TAG_COMMIT_SHA" != "$FETCHED_TARGET" ]]; then
+              echo "::error::Existing Git tag '${WORKFLOW_OUTPUT_3}' points to '${TAG_COMMIT_SHA}', which disagrees with release target_commitish '${FETCHED_TARGET}'." >&2
+              exit 1
+            fi
+            VERIFIED_SHA="$TAG_COMMIT_SHA"
+          elif [[ "$FETCHED_DRAFT" != "true" ]]; then
+            echo "::error::Published release tag '${WORKFLOW_OUTPUT_3}' could not be resolved to a Git commit: $(cat "$TAG_COMMIT_ERR")" >&2
+            exit 1
+          elif ! grep -qiE '404|not found|No commit found' "$TAG_COMMIT_ERR"; then
+            echo "::error::Unable to check Git tag '${WORKFLOW_OUTPUT_3}': $(cat "$TAG_COMMIT_ERR")" >&2
+            exit 1
+          fi
+          VERIFIED_BODY_FILE="${RUNNER_TEMP}/release-body.md"
+          jq -r '.body // ""' "$RELEASE_JSON_FILE" > "$VERIFIED_BODY_FILE"
+          echo "verified=true" >> "$GITHUB_OUTPUT"
+          echo "verified_sha=${VERIFIED_SHA}" >> "$GITHUB_OUTPUT"
+          echo "body_file=${VERIFIED_BODY_FILE}" >> "$GITHUB_OUTPUT"
+
+      - name: Fetch release feature registry
+        id: feature_registry
+        if: steps.context.outputs.should_run == 'true' && steps.release_identity.outputs.verified == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          WORKFLOW_OUTPUT_2: ${{ steps.context.outputs.version }}
+          VERIFIED_SHA: ${{ steps.release_identity.outputs.verified_sha }}
+        run: |
+          set -euo pipefail
+          PERSISTED_REGISTRY_FILE=""
+          if python3 scripts/release_control/render_release_body.py --requires-feature-registry --version "${WORKFLOW_OUTPUT_2}"; then
+            if [[ -z "${VERIFIED_SHA:-}" ]]; then
+              echo "::error::Verified release commit SHA is required to load featureReleases.json for v${WORKFLOW_OUTPUT_2}." >&2
+              exit 1
+            fi
+            PERSISTED_REGISTRY_FILE="${RUNNER_TEMP}/release-feature-releases.json"
+            REGISTRY_B64="$(gh api "repos/${{ github.repository }}/contents/frontend-modern/src/utils/featureReleases.json?ref=${VERIFIED_SHA}" --jq '.content')"
+            if [[ -z "$REGISTRY_B64" || "$REGISTRY_B64" == "null" ]]; then
+              echo "::error::Empty featureReleases.json payload for ${VERIFIED_SHA}." >&2
+              exit 1
+            fi
+            printf '%s' "$REGISTRY_B64" | base64 -d > "$PERSISTED_REGISTRY_FILE"
+            if [[ ! -s "$PERSISTED_REGISTRY_FILE" ]]; then
+              echo "::error::Decoded featureReleases.json for ${VERIFIED_SHA} is empty." >&2
+              exit 1
+            fi
+          fi
+          echo "feature_releases_file=${PERSISTED_REGISTRY_FILE}" >> "$GITHUB_OUTPUT"
+
+      - name: Validate release body integrity
+        id: body_integrity
+        if: steps.context.outputs.should_run == 'true' && steps.release_identity.outputs.verified == 'true'
+        continue-on-error: true
+        env:
+          WORKFLOW_OUTPUT_2: ${{ steps.context.outputs.version }}
+          RELEASE_BODY_FILE: ${{ steps.release_identity.outputs.body_file }}
+          FEATURE_RELEASES_FILE: ${{ steps.feature_registry.outputs.feature_releases_file }}
+        run: |
+          set -euo pipefail
+          FEATURE_REGISTRY_ARGS=()
+          if python3 scripts/release_control/render_release_body.py --requires-feature-registry --version "${WORKFLOW_OUTPUT_2}"; then
+            if [[ -z "${FEATURE_RELEASES_FILE:-}" || ! -s "${FEATURE_RELEASES_FILE}" ]]; then
+              echo "::error::Missing persisted source-commit featureReleases.json for v${WORKFLOW_OUTPUT_2}." >&2
+              exit 1
+            fi
+            FEATURE_REGISTRY_ARGS=(--feature-releases-file "${FEATURE_RELEASES_FILE}")
+          fi
+          RESULT_FILE="${RUNNER_TEMP}/body-integrity-result.json"
+          rm -f "$RESULT_FILE"
+          set +e
           python3 scripts/release_control/render_release_body.py \
             --version "${WORKFLOW_OUTPUT_2}" \
-            --validate-body-file "$RELEASE_BODY_FILE"
+            --validate-body-file "$RELEASE_BODY_FILE" \
+            --result-file "$RESULT_FILE" \
+            "${FEATURE_REGISTRY_ARGS[@]}"
+          RENDER_RC=$?
+          set -e
+          if [ "$RENDER_RC" -eq 0 ]; then
+            echo "failure_category=none" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          CATEGORY="error"
+          if [ -s "$RESULT_FILE" ]; then
+            PARSED_CAT=$(jq -r '.category // "error"' "$RESULT_FILE" 2>/dev/null || echo "error")
+            case "$PARSED_CAT" in
+              notes|registry|error) CATEGORY="$PARSED_CAT" ;;
+            esac
+          fi
+          echo "failure_category=${CATEGORY}" >> "$GITHUB_OUTPUT"
+          exit "$RENDER_RC"
 
       - name: Quarantine malformed release body
-        if: steps.context.outputs.should_run == 'true' && steps.context.outputs.draft == 'true' && steps.body_integrity.outcome == 'failure'
+        if: steps.context.outputs.should_run == 'true' && steps.context.outputs.draft == 'true' && steps.release_identity.outputs.verified == 'true' && steps.body_integrity.outcome == 'failure' && steps.body_integrity.outputs.failure_category == 'notes'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           WORKFLOW_OUTPUT_1: ${{ steps.context.outputs.tag }}
@@ -162,8 +251,19 @@ jobs:
           WORKFLOW_OUTPUT_3: ${{ steps.context.outputs.release_id }}
         run: |
           set -euo pipefail
+          PRECHECK_JSON=$(mktemp)
           PATCH_PAYLOAD=$(mktemp)
           RELEASE_JSON_FILE=$(mktemp)
+
+          gh api "repos/${{ github.repository }}/releases/${WORKFLOW_OUTPUT_3}" > "$PRECHECK_JSON"
+          PRE_ID=$(jq -r '.id // ""' "$PRECHECK_JSON")
+          PRE_TAG=$(jq -r '.tag_name // ""' "$PRECHECK_JSON")
+          PRE_TARGET=$(jq -r '.target_commitish // ""' "$PRECHECK_JSON")
+          PRE_DRAFT=$(jq -r 'if .draft == true then "true" else "false" end' "$PRECHECK_JSON")
+          if [ "$PRE_ID" != "${WORKFLOW_OUTPUT_3}" ] || [ "$PRE_TAG" != "${WORKFLOW_OUTPUT_1}" ] || [ "$PRE_TARGET" != "${WORKFLOW_OUTPUT_2}" ] || [ "$PRE_DRAFT" != "true" ]; then
+            echo "::error::Refusing to quarantine release ${WORKFLOW_OUTPUT_3}: state changed before mutation (id=${PRE_ID}, tag=${PRE_TAG}, target=${PRE_TARGET}, draft=${PRE_DRAFT})." >&2
+            exit 1
+          fi
 
           jq -n \
             --arg tag "${WORKFLOW_OUTPUT_1}" \
@@ -219,8 +319,6 @@ jobs:
           gh api --paginate \
             "repos/${{ github.repository }}/releases/${WORKFLOW_OUTPUT_1}/assets?per_page=100" \
             --slurp > "$RUNNER_TEMP/release-assets.json"
-          gh api "repos/${{ github.repository }}/releases/${WORKFLOW_OUTPUT_1}" \
-            --jq '.body // ""' > "$RUNNER_TEMP/release-body.md"
           count="$(jq '[.[][]] | length' "$RUNNER_TEMP/release-assets.json")"
           if [ "$count" -eq 0 ]; then
             echo "::error::No assets found in release"
@@ -236,14 +334,19 @@ jobs:
           WORKFLOW_OUTPUT_1: ${{ steps.context.outputs.tag }}
           WORKFLOW_OUTPUT_2: ${{ steps.context.outputs.release_id }}
         run: |
+          set -euo pipefail
           echo "Downloading all assets from release ${WORKFLOW_OUTPUT_1}..."
 
           mkdir -p release
           cd release
 
-          # Get asset info (id and name) - API works with GITHUB_TOKEN for draft releases
-          # Use --paginate to handle releases with >30 assets
-          ASSETS_JSON=$(gh api --paginate "repos/${{ github.repository }}/releases/${WORKFLOW_OUTPUT_2}/assets")
+          # Reuse the single captured asset inventory from Fetch release asset metadata so
+          # downloaded binaries and visual sidecars are verified against the exact same snapshot.
+          if [ ! -s "$RUNNER_TEMP/release-assets.json" ]; then
+            echo "::error::Missing captured release asset inventory at $RUNNER_TEMP/release-assets.json" >&2
+            exit 1
+          fi
+          ASSETS_JSON=$(jq '[.[][]]' "$RUNNER_TEMP/release-assets.json")
 
           if [ "$(echo "$ASSETS_JSON" | jq '. | length')" -eq 0 ]; then
             echo "::error::No assets found in release"
@@ -254,23 +357,23 @@ jobs:
           echo "has_assets=true" >> $GITHUB_OUTPUT
           echo "Found $(echo "$ASSETS_JSON" | jq '. | length') assets"
 
-          # Download each asset using the API (works with draft releases)
-          echo "$ASSETS_JSON" | jq -r '.[] | "\(.id) \(.name)"' | while read -r asset_id filename; do
+          # Download each asset using the API (works with draft releases); fail closed on HTTP errors.
+          while read -r asset_id filename; do
+            [ -n "$asset_id" ] || continue
             echo "Downloading $filename (ID: $asset_id)..."
 
-            # Use GitHub API to download with authentication
-            curl -L -H "Authorization: token $GH_TOKEN" \
+            if curl --fail-with-body --silent --show-error -L \
+              -H "Authorization: token $GH_TOKEN" \
               -H "Accept: application/octet-stream" \
               "https://api.github.com/repos/${{ github.repository }}/releases/assets/$asset_id" \
-              -o "$filename"
-
-            if [ $? -eq 0 ] && [ -f "$filename" ]; then
+              -o "$filename" && [ -s "$filename" ]; then
               echo "✓ Downloaded $filename ($(du -h "$filename" | cut -f1))"
             else
-              echo "::error::Failed to download $filename"
+              rm -f "$filename"
+              echo "::error::Failed to download $filename" >&2
               exit 1
             fi
-          done
+          done < <(echo "$ASSETS_JSON" | jq -r '.[] | "\(.id) \(.name)"')
 
           echo ""
           echo "All assets downloaded:"
@@ -333,11 +436,16 @@ jobs:
           WORKFLOW_OUTPUT_2: ${{ steps.context.outputs.target_commitish }}
           WORKFLOW_OUTPUT_3: ${{ steps.docker.outputs.image_available }}
           WORKFLOW_OUTPUT_4: ${{ steps.docker.outputs.image }}
+          RELEASE_BODY_FILE: ${{ steps.release_identity.outputs.body_file }}
+          RELEASE_REPOSITORY: ${{ github.repository }}
         run: |
           set +e
           set -o pipefail
           echo "Running validation script..."
           OUTPUT_FILE=$(mktemp)
+
+          VERIFY_RESULT_FILE="${RUNNER_TEMP}/asset-validation-result.json"
+          rm -f "$VERIFY_RESULT_FILE"
 
           if [ -n "${CANDIDATE_MANIFEST_ARTIFACT}" ]; then
             echo "Validating GitHub's stored SHA-256 digests against the immutable candidate manifest..."
@@ -346,7 +454,10 @@ jobs:
               --assets-json "$RUNNER_TEMP/release-assets.json" \
               --version "${WORKFLOW_OUTPUT_1}" \
               --source-sha "${WORKFLOW_OUTPUT_2}" \
-              --release-body-file "$RUNNER_TEMP/release-body.md" 2>&1 | tee "$OUTPUT_FILE"
+              --release-body-file "$RUNNER_TEMP/release-body.md" \
+              --repo "${RELEASE_REPOSITORY}" \
+              --require-row-metadata \
+              --result-file "$VERIFY_RESULT_FILE" 2>&1 | tee "$OUTPUT_FILE"
           elif [ "${WORKFLOW_OUTPUT_3}" = "true" ]; then
             echo "Running full validation (Docker + assets)..."
             scripts/validate-release.sh \
@@ -363,39 +474,42 @@ jobs:
 
           VALIDATION_EXIT_CODE=${PIPESTATUS[0]}
 
+          if [ "$VALIDATION_EXIT_CODE" -eq 0 ] && [ -z "${CANDIDATE_MANIFEST_ARTIFACT}" ]; then
+            echo "Validating release-body visual sidecar links against stored release assets..."
+            python3 scripts/release_candidate_manifest.py verify-visuals \
+              --assets-json "$RUNNER_TEMP/release-assets.json" \
+              --release-body-file "$RUNNER_TEMP/release-body.md" \
+              --version "${WORKFLOW_OUTPUT_1}" \
+              --repo "${RELEASE_REPOSITORY}" \
+              --result-file "$VERIFY_RESULT_FILE" 2>&1 | tee -a "$OUTPUT_FILE"
+            VALIDATION_EXIT_CODE=${PIPESTATUS[0]}
+          fi
+
           echo "VALIDATION_OUTPUT<<EOF" >> $GITHUB_OUTPUT
           cat "$OUTPUT_FILE" >> $GITHUB_OUTPUT
           echo "EOF" >> $GITHUB_OUTPUT
 
           if [ $VALIDATION_EXIT_CODE -eq 0 ]; then
             echo "validation_passed=true" >> $GITHUB_OUTPUT
+            echo "asset_mismatch=false" >> $GITHUB_OUTPUT
             echo "✅ Validation PASSED"
           else
             echo "validation_passed=false" >> $GITHUB_OUTPUT
-            echo "❌ Validation FAILED"
+            ASSET_MISMATCH="false"
+            if [ -n "${CANDIDATE_MANIFEST_ARTIFACT}" ]; then
+              if [ -s "$VERIFY_RESULT_FILE" ] && [ "$(jq -r '.category // ""' "$VERIFY_RESULT_FILE" 2>/dev/null || echo "")" = "asset_mismatch" ]; then
+                ASSET_MISMATCH="true"
+              fi
+            fi
+            echo "asset_mismatch=${ASSET_MISMATCH}" >> $GITHUB_OUTPUT
+            echo "❌ Validation FAILED (asset_mismatch=${ASSET_MISMATCH})"
           fi
 
           exit $VALIDATION_EXIT_CODE
 
-      - name: Set commit status - Success
-        if: steps.context.outputs.should_run == 'true' && steps.body_integrity.outcome == 'success' && steps.validate.outputs.validation_passed == 'true'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          WORKFLOW_OUTPUT_1: ${{ steps.context.outputs.target_commitish }}
-        run: |
-          curl --fail-with-body --silent --show-error -X POST \
-            -H "Authorization: token $GH_TOKEN" \
-            -H "Accept: application/vnd.github+json" \
-            "https://api.github.com/repos/${{ github.repository }}/statuses/${WORKFLOW_OUTPUT_1}" \
-            -d '{
-              "state": "success",
-              "target_url": "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}",
-              "description": "All release assets validated successfully",
-              "context": "Release Asset Validation"
-            }'
-
       - name: Update release body - Success
-        if: steps.context.outputs.should_run == 'true' && steps.context.outputs.draft == 'true' && steps.body_integrity.outcome == 'success' && steps.validate.outputs.validation_passed == 'true'
+        if: steps.context.outputs.should_run == 'true' && steps.context.outputs.draft == 'true' && steps.release_identity.outputs.verified == 'true' && steps.body_integrity.outcome == 'success' && steps.validate.outputs.validation_passed == 'true'
+        id: update_success_body
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           WORKFLOW_OUTPUT_1: ${{ steps.context.outputs.draft }}
@@ -403,6 +517,8 @@ jobs:
           WORKFLOW_OUTPUT_3: ${{ steps.context.outputs.version }}
           WORKFLOW_OUTPUT_4: ${{ steps.context.outputs.tag }}
           WORKFLOW_OUTPUT_5: ${{ steps.context.outputs.target_commitish }}
+          FEATURE_RELEASES_FILE: ${{ steps.feature_registry.outputs.feature_releases_file }}
+          RELEASE_BODY_FILE: ${{ steps.release_identity.outputs.body_file }}
         run: |
           set -euo pipefail
           echo "✅ Validation passed - updating release description"
@@ -428,11 +544,44 @@ jobs:
 
           gh api "repos/${{ github.repository }}/releases/${WORKFLOW_OUTPUT_2}" \
             > "$CURRENT_RELEASE_JSON"
+          CUR_ID=$(jq -r '.id // ""' "$CURRENT_RELEASE_JSON")
+          CUR_TAG=$(jq -r '.tag_name // ""' "$CURRENT_RELEASE_JSON")
+          CUR_TARGET=$(jq -r '.target_commitish // ""' "$CURRENT_RELEASE_JSON")
+          CUR_DRAFT=$(jq -r 'if .draft == true then "true" else "false" end' "$CURRENT_RELEASE_JSON")
+          if [ "$CUR_ID" != "${WORKFLOW_OUTPUT_2}" ] || [ "$CUR_TAG" != "${WORKFLOW_OUTPUT_4}" ] || [ "$CUR_TARGET" != "${WORKFLOW_OUTPUT_5}" ] || [ "$CUR_DRAFT" != "true" ]; then
+            echo "::error::Refusing to update release ${WORKFLOW_OUTPUT_2}: state changed before mutation (id=${CUR_ID}, tag=${CUR_TAG}, target=${CUR_TARGET}, draft=${CUR_DRAFT})." >&2
+            exit 1
+          fi
           jq -r '.body // ""' "$CURRENT_RELEASE_JSON" > "$CURRENT_BODY_FILE"
+          if [ -z "${RELEASE_BODY_FILE:-}" ] || [ ! -f "${RELEASE_BODY_FILE}" ]; then
+            echo "::error::Missing validated release body snapshot at ${RELEASE_BODY_FILE:-<unset>}; refusing to annotate unchecked body." >&2
+            exit 1
+          fi
+          if ! cmp -s "$CURRENT_BODY_FILE" "${RELEASE_BODY_FILE}"; then
+            echo "::error::Release body changed after asset and visual validation; refusing to annotate unchecked body. Re-run validation." >&2
+            exit 1
+          fi
+          LIVE_ASSETS_FILE=$(mktemp)
+          gh api --paginate --slurp \
+            "repos/${{ github.repository }}/releases/${WORKFLOW_OUTPUT_2}/assets?per_page=100" \
+            > "$LIVE_ASSETS_FILE"
+          python3 scripts/release_candidate_manifest.py compare-inventories \
+            --expected "$RUNNER_TEMP/release-assets.json" \
+            --actual "$LIVE_ASSETS_FILE"
+          rm -f "$LIVE_ASSETS_FILE"
+          FEATURE_REGISTRY_ARGS=()
+          if python3 scripts/release_control/render_release_body.py --requires-feature-registry --version "${WORKFLOW_OUTPUT_3}"; then
+            if [[ -z "${FEATURE_RELEASES_FILE:-}" || ! -s "${FEATURE_RELEASES_FILE}" ]]; then
+              echo "::error::Missing persisted source-commit featureReleases.json for v${WORKFLOW_OUTPUT_3}." >&2
+              exit 1
+            fi
+            FEATURE_REGISTRY_ARGS=(--feature-releases-file "${FEATURE_RELEASES_FILE}")
+          fi
           python3 scripts/release_control/render_release_body.py \
             --version "${WORKFLOW_OUTPUT_3}" \
             --validate-body-file "$CURRENT_BODY_FILE" \
-            --output "$CLEAN_BODY_FILE"
+            --output "$CLEAN_BODY_FILE" \
+            "${FEATURE_REGISTRY_ARGS[@]}"
 
           read -r -d '' VALIDATION_BLOCK <<'EOF' || true
           <!-- VALIDATION_STATUS_START -->
@@ -464,6 +613,16 @@ jobs:
 
           printf '%s\n\n' "$VALIDATION_BLOCK" > "$NEW_BODY_FILE"
           cat "$CLEAN_BODY_FILE" >> "$NEW_BODY_FILE"
+          python3 scripts/release_control/render_release_body.py \
+            --version "${WORKFLOW_OUTPUT_3}" \
+            --validate-body-file "$NEW_BODY_FILE" \
+            --expected-body-file "$CLEAN_BODY_FILE" \
+            "${FEATURE_REGISTRY_ARGS[@]}"
+          python3 scripts/release_candidate_manifest.py verify-visuals \
+            --assets-json "$RUNNER_TEMP/release-assets.json" \
+            --release-body-file "$NEW_BODY_FILE" \
+            --version "${WORKFLOW_OUTPUT_3}" \
+            --repo "${{ github.repository }}"
           jq -n \
             --rawfile body "$NEW_BODY_FILE" \
             --arg tag "${WORKFLOW_OUTPUT_4}" \
@@ -491,53 +650,159 @@ jobs:
           python3 scripts/release_control/render_release_body.py \
             --version "${WORKFLOW_OUTPUT_3}" \
             --validate-body-file "$PATCHED_BODY_FILE" \
-            --expected-body-file "$CLEAN_BODY_FILE"
+            --expected-body-file "$CLEAN_BODY_FILE" \
+            "${FEATURE_REGISTRY_ARGS[@]}"
+          ANNOTATED_BODY_FILE="${RUNNER_TEMP}/annotated-release-body.md"
+          cp "$PATCHED_BODY_FILE" "$ANNOTATED_BODY_FILE"
+          python3 scripts/release_candidate_manifest.py verify-visuals \
+            --assets-json "$RUNNER_TEMP/release-assets.json" \
+            --release-body-file "$ANNOTATED_BODY_FILE" \
+            --version "${WORKFLOW_OUTPUT_3}" \
+            --repo "${{ github.repository }}"
+          echo "body_file=${ANNOTATED_BODY_FILE}" >> "$GITHUB_OUTPUT"
 
-      - name: Set commit status - Failure
-        if: steps.context.outputs.should_run == 'true' && steps.body_integrity.outcome == 'success' && (failure() || steps.validate.outputs.validation_passed == 'false')
+      - name: Set commit status - Success
+        if: steps.context.outputs.should_run == 'true' && steps.release_identity.outputs.verified == 'true' && steps.body_integrity.outcome == 'success' && steps.validate.outputs.validation_passed == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           WORKFLOW_OUTPUT_1: ${{ steps.context.outputs.target_commitish }}
+          WORKFLOW_OUTPUT_2: ${{ steps.context.outputs.release_id }}
+          WORKFLOW_OUTPUT_3: ${{ steps.context.outputs.draft }}
+          WORKFLOW_OUTPUT_4: ${{ steps.context.outputs.tag }}
+          RELEASE_BODY_FILE: ${{ steps.release_identity.outputs.body_file }}
+          ANNOTATED_BODY_FILE: ${{ steps.update_success_body.outputs.body_file }}
         run: |
+          set -euo pipefail
+          if [ "${WORKFLOW_OUTPUT_3}" = "true" ]; then
+            EXPECTED_BODY_FILE="${ANNOTATED_BODY_FILE:-}"
+            EXPECTED_DRAFT="true"
+          else
+            EXPECTED_BODY_FILE="${RELEASE_BODY_FILE:-}"
+            EXPECTED_DRAFT="false"
+          fi
+          if [ -z "${EXPECTED_BODY_FILE}" ] || [ ! -f "${EXPECTED_BODY_FILE}" ]; then
+            echo "::error::Missing verified release body snapshot before publishing green status." >&2
+            exit 1
+          fi
+          LIVE_JSON=$(mktemp)
+          LIVE_BODY=$(mktemp)
+          gh api "repos/${{ github.repository }}/releases/${WORKFLOW_OUTPUT_2}" > "$LIVE_JSON"
+          LIVE_ID=$(jq -r '.id // ""' "$LIVE_JSON")
+          LIVE_TAG=$(jq -r '.tag_name // ""' "$LIVE_JSON")
+          LIVE_TARGET=$(jq -r '.target_commitish // ""' "$LIVE_JSON")
+          LIVE_DRAFT=$(jq -r 'if .draft == true then "true" else "false" end' "$LIVE_JSON")
+          jq -r '.body // ""' "$LIVE_JSON" > "$LIVE_BODY"
+          if [ "$LIVE_ID" != "${WORKFLOW_OUTPUT_2}" ] || [ "$LIVE_TAG" != "${WORKFLOW_OUTPUT_4}" ] || [ "$LIVE_TARGET" != "${WORKFLOW_OUTPUT_1}" ] || [ "$LIVE_DRAFT" != "${EXPECTED_DRAFT}" ]; then
+            echo "::error::Release identity changed before posting green status (id=${LIVE_ID}, tag=${LIVE_TAG}, target=${LIVE_TARGET}, draft=${LIVE_DRAFT})." >&2
+            exit 1
+          fi
+          if ! cmp -s "$LIVE_BODY" "${EXPECTED_BODY_FILE}"; then
+            echo "::error::Release body changed after structural and visual validation; refusing to post green status. Re-run validation." >&2
+            exit 1
+          fi
+          LIVE_STATUS_ASSETS=$(mktemp)
+          gh api --paginate --slurp \
+            "repos/${{ github.repository }}/releases/${WORKFLOW_OUTPUT_2}/assets?per_page=100" \
+            > "$LIVE_STATUS_ASSETS"
+          python3 scripts/release_candidate_manifest.py compare-inventories \
+            --expected "$RUNNER_TEMP/release-assets.json" \
+            --actual "$LIVE_STATUS_ASSETS"
+          rm -f "$LIVE_STATUS_ASSETS"
           curl --fail-with-body --silent --show-error -X POST \
             -H "Authorization: token $GH_TOKEN" \
             -H "Accept: application/vnd.github+json" \
             "https://api.github.com/repos/${{ github.repository }}/statuses/${WORKFLOW_OUTPUT_1}" \
             -d '{
-              "state": "failure",
+              "state": "success",
               "target_url": "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}",
-              "description": "Release asset validation failed",
+              "description": "All release assets validated successfully",
               "context": "Release Asset Validation"
             }'
 
+      - name: Stage validated release snapshot for activation
+        if: steps.context.outputs.should_run == 'true' && steps.context.outputs.draft == 'true' && steps.release_identity.outputs.verified == 'true' && steps.body_integrity.outcome == 'success' && steps.validate.outputs.validation_passed == 'true'
+        env:
+          ANNOTATED_BODY_FILE: ${{ steps.update_success_body.outputs.body_file }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/validated-release-snapshot"
+          cp "${ANNOTATED_BODY_FILE}" "$RUNNER_TEMP/validated-release-snapshot/release-body.md"
+          cp "$RUNNER_TEMP/release-assets.json" "$RUNNER_TEMP/validated-release-snapshot/release-assets.json"
+
+      - name: Upload validated release snapshot
+        if: steps.context.outputs.should_run == 'true' && steps.context.outputs.draft == 'true' && steps.release_identity.outputs.verified == 'true' && steps.body_integrity.outcome == 'success' && steps.validate.outputs.validation_passed == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: validated-release-snapshot-${{ steps.context.outputs.tag }}
+          path: ${{ runner.temp }}/validated-release-snapshot
+          if-no-files-found: error
+          retention-days: 7
+
       - name: Delete all release assets on failure
-        if: steps.context.outputs.should_run == 'true' && steps.context.outputs.draft == 'true' && steps.body_integrity.outcome == 'success' && (failure() || steps.validate.outputs.validation_passed == 'false')
+        if: steps.context.outputs.should_run == 'true' && steps.context.outputs.draft == 'true' && failure() && steps.body_integrity.outcome == 'success' && steps.release_identity.outputs.verified == 'true' && steps.validate.outputs.validation_passed == 'false' && steps.validate.outputs.asset_mismatch == 'true'
+        id: delete_assets
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           WORKFLOW_OUTPUT_1: ${{ steps.context.outputs.release_id }}
+          WORKFLOW_OUTPUT_2: ${{ steps.context.outputs.tag }}
+          WORKFLOW_OUTPUT_3: ${{ steps.context.outputs.target_commitish }}
         run: |
-          echo "❌ Validation failed - deleting all release assets"
+          set -euo pipefail
+          echo "cleanup_complete=false" >> "$GITHUB_OUTPUT"
+          echo "❌ Validation failed - deleting validated release assets"
 
-          ASSET_IDS=$(curl -s -H "Authorization: token $GH_TOKEN" \
-            "https://api.github.com/repos/${{ github.repository }}/releases/${WORKFLOW_OUTPUT_1}/assets" \
-            | jq -r '.[].id')
+          VALIDATED_ASSETS_FILE="${RUNNER_TEMP}/release-assets.json"
+          if [ ! -s "$VALIDATED_ASSETS_FILE" ]; then
+            echo "::error::Missing validated asset inventory at ${VALIDATED_ASSETS_FILE}; refusing blind deletion." >&2
+            exit 1
+          fi
+
+          check_draft_identity() {
+            local pre_json
+            pre_json=$(mktemp)
+            gh api "repos/${{ github.repository }}/releases/${WORKFLOW_OUTPUT_1}" > "$pre_json"
+            local pre_id pre_tag pre_target pre_draft
+            pre_id=$(jq -r '.id // ""' "$pre_json")
+            pre_tag=$(jq -r '.tag_name // ""' "$pre_json")
+            pre_target=$(jq -r '.target_commitish // ""' "$pre_json")
+            pre_draft=$(jq -r 'if .draft == true then "true" else "false" end' "$pre_json")
+            rm -f "$pre_json"
+            if [ "$pre_id" != "${WORKFLOW_OUTPUT_1}" ] || [ "$pre_tag" != "${WORKFLOW_OUTPUT_2}" ] || [ "$pre_target" != "${WORKFLOW_OUTPUT_3}" ] || [ "$pre_draft" != "true" ]; then
+              echo "::error::Refusing to delete assets from release ${WORKFLOW_OUTPUT_1}: state changed before mutation (id=${pre_id}, tag=${pre_tag}, target=${pre_target}, draft=${pre_draft})." >&2
+              return 1
+            fi
+          }
+
+          check_draft_identity
+
+          CURRENT_ASSETS_FILE=$(mktemp)
+          gh api --paginate --slurp \
+            "repos/${{ github.repository }}/releases/${WORKFLOW_OUTPUT_1}/assets?per_page=100" \
+            > "$CURRENT_ASSETS_FILE"
+
+          ASSET_IDS=$(python3 scripts/release_candidate_manifest.py compare-inventories \
+            --expected "$VALIDATED_ASSETS_FILE" \
+            --actual "$CURRENT_ASSETS_FILE" \
+            --print-ids)
+          rm -f "$CURRENT_ASSETS_FILE"
 
           if [ -n "$ASSET_IDS" ]; then
-            echo "$ASSET_IDS" | while read -r asset_id; do
+            while IFS= read -r asset_id; do
               if [ -n "$asset_id" ] && [ "$asset_id" != "null" ]; then
+                check_draft_identity
                 echo "Deleting asset ID: $asset_id"
-                curl -X DELETE \
-                  -H "Authorization: token $GH_TOKEN" \
-                  "https://api.github.com/repos/${{ github.repository }}/releases/assets/$asset_id"
+                gh api -X DELETE \
+                  "repos/${{ github.repository }}/releases/assets/$asset_id" >/dev/null
               fi
-            done
+            done <<< "$ASSET_IDS"
             echo "✓ Asset deletion process completed"
           else
             echo "No assets to delete"
           fi
+          echo "cleanup_complete=true" >> "$GITHUB_OUTPUT"
 
       - name: Update release body - Failure
-        if: steps.context.outputs.should_run == 'true' && steps.context.outputs.draft == 'true' && steps.body_integrity.outcome == 'success' && (failure() || steps.validate.outputs.validation_passed == 'false')
+        if: steps.context.outputs.should_run == 'true' && steps.context.outputs.draft == 'true' && failure() && steps.body_integrity.outcome == 'success' && steps.release_identity.outputs.verified == 'true' && steps.validate.outputs.validation_passed == 'false' && steps.validate.outputs.asset_mismatch == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           WORKFLOW_OUTPUT_1: ${{ steps.context.outputs.release_id }}
@@ -545,13 +810,19 @@ jobs:
           WORKFLOW_OUTPUT_3: ${{ steps.validate.outputs.VALIDATION_OUTPUT }}
           WORKFLOW_OUTPUT_4: ${{ steps.context.outputs.tag }}
           WORKFLOW_OUTPUT_5: ${{ steps.context.outputs.target_commitish }}
+          FEATURE_RELEASES_FILE: ${{ steps.feature_registry.outputs.feature_releases_file }}
+          CLEANUP_COMPLETE: ${{ steps.delete_assets.outputs.cleanup_complete }}
         run: |
           set -euo pipefail
           echo "❌ Validation failed - updating release description"
 
           HEADER_LINE="## ❌ Release Asset Validation: FAILED"
           STATUS_LINE="**Status**: ⛔ Draft release blocked until validation passes"
-          INTRO_LINE="Release assets failed validation checks. All assets have been deleted to prevent publishing an invalid release."
+          if [ "${CLEANUP_COMPLETE:-false}" = "true" ]; then
+            INTRO_LINE="Release assets failed validation checks. All validated draft assets have been deleted to prevent publishing an invalid release."
+          else
+            INTRO_LINE="Release assets failed validation checks. Automated asset cleanup did not complete. Verify and remove remaining draft assets before retrying."
+          fi
 
           CURRENT_RELEASE_JSON=$(mktemp)
           CURRENT_BODY_FILE=$(mktemp)
@@ -563,11 +834,28 @@ jobs:
 
           gh api "repos/${{ github.repository }}/releases/${WORKFLOW_OUTPUT_1}" \
             > "$CURRENT_RELEASE_JSON"
+          CUR_ID=$(jq -r '.id // ""' "$CURRENT_RELEASE_JSON")
+          CUR_TAG=$(jq -r '.tag_name // ""' "$CURRENT_RELEASE_JSON")
+          CUR_TARGET=$(jq -r '.target_commitish // ""' "$CURRENT_RELEASE_JSON")
+          CUR_DRAFT=$(jq -r 'if .draft == true then "true" else "false" end' "$CURRENT_RELEASE_JSON")
+          if [ "$CUR_ID" != "${WORKFLOW_OUTPUT_1}" ] || [ "$CUR_TAG" != "${WORKFLOW_OUTPUT_4}" ] || [ "$CUR_TARGET" != "${WORKFLOW_OUTPUT_5}" ] || [ "$CUR_DRAFT" != "true" ]; then
+            echo "::error::Refusing to annotate failure on release ${WORKFLOW_OUTPUT_1}: state changed before mutation (id=${CUR_ID}, tag=${CUR_TAG}, target=${CUR_TARGET}, draft=${CUR_DRAFT})." >&2
+            exit 1
+          fi
           jq -r '.body // ""' "$CURRENT_RELEASE_JSON" > "$CURRENT_BODY_FILE"
+          FEATURE_REGISTRY_ARGS=()
+          if python3 scripts/release_control/render_release_body.py --requires-feature-registry --version "${WORKFLOW_OUTPUT_2}"; then
+            if [[ -z "${FEATURE_RELEASES_FILE:-}" || ! -s "${FEATURE_RELEASES_FILE}" ]]; then
+              echo "::error::Missing persisted source-commit featureReleases.json for v${WORKFLOW_OUTPUT_2}." >&2
+              exit 1
+            fi
+            FEATURE_REGISTRY_ARGS=(--feature-releases-file "${FEATURE_RELEASES_FILE}")
+          fi
           python3 scripts/release_control/render_release_body.py \
             --version "${WORKFLOW_OUTPUT_2}" \
             --validate-body-file "$CURRENT_BODY_FILE" \
-            --output "$CLEAN_BODY_FILE"
+            --output "$CLEAN_BODY_FILE" \
+            "${FEATURE_REGISTRY_ARGS[@]}"
 
           VALIDATION_OUTPUT="${WORKFLOW_OUTPUT_3}"
           if [ -n "$VALIDATION_OUTPUT" ]; then
@@ -646,16 +934,68 @@ jobs:
           python3 scripts/release_control/render_release_body.py \
             --version "${WORKFLOW_OUTPUT_2}" \
             --validate-body-file "$PATCHED_BODY_FILE" \
-            --expected-body-file "$CLEAN_BODY_FILE"
+            --expected-body-file "$CLEAN_BODY_FILE" \
+            "${FEATURE_REGISTRY_ARGS[@]}"
 
       - name: Fail the workflow
-        if: steps.context.outputs.should_run == 'true' && steps.body_integrity.outcome == 'success' && (failure() || steps.validate.outputs.validation_passed == 'false')
+        if: failure() && steps.context.outputs.should_run == 'true' && steps.body_integrity.outcome == 'success' && steps.release_identity.outputs.verified == 'true' && steps.validate.outputs.validation_passed == 'false'
+        env:
+          IS_DRAFT: ${{ steps.context.outputs.draft }}
+          ASSET_MISMATCH: ${{ steps.validate.outputs.asset_mismatch }}
+          CLEANUP_COMPLETE: ${{ steps.delete_assets.outputs.cleanup_complete }}
         run: |
-          echo "::error::Release asset validation failed. Draft assets are deleted; published releases remain immutable for explicit remediation."
+          if [ "${IS_DRAFT:-false}" != "true" ]; then
+            echo "::error::Release asset validation failed. Published releases remain immutable for explicit remediation."
+          elif [ "${ASSET_MISMATCH:-false}" != "true" ]; then
+            echo "::error::Release asset validation failed with an operational error. Draft assets were retained without deletion."
+          elif [ "${CLEANUP_COMPLETE:-false}" = "true" ]; then
+            echo "::error::Release asset validation failed. All validated draft assets were deleted."
+          else
+            echo "::error::Release asset validation failed. Automated draft asset cleanup did not complete; verify and remove remaining draft assets."
+          fi
           exit 1
 
       - name: Fail malformed release body
         if: always() && steps.context.outputs.should_run == 'true' && steps.body_integrity.outcome == 'failure'
+        env:
+          FAILURE_CATEGORY: ${{ steps.body_integrity.outputs.failure_category }}
         run: |
-          echo "::error::Release body integrity failed. Draft releases are quarantined; published releases remain immutable for explicit remediation."
+          if [ "${FAILURE_CATEGORY:-error}" = "notes" ]; then
+            echo "::error::Release body integrity failed. Draft releases are quarantined; published releases remain immutable for explicit remediation."
+          elif [ "${FAILURE_CATEGORY:-error}" = "registry" ]; then
+            echo "::error::Feature release registry validation failed (category=registry). The release was not quarantined."
+          else
+            echo "::error::Release body validator failed with an operational error (category=${FAILURE_CATEGORY:-error}). The release was not quarantined."
+          fi
           exit 1
+
+      - name: Set commit status - Failure
+        if: failure() && steps.context.outputs.should_run == 'true' && steps.release_identity.outputs.verified == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          WORKFLOW_OUTPUT_1: ${{ steps.context.outputs.target_commitish }}
+          BODY_OUTCOME: ${{ steps.body_integrity.outcome }}
+        run: |
+          if [ "${BODY_OUTCOME:-}" = "failure" ]; then
+            curl --fail-with-body --silent --show-error -X POST \
+              -H "Authorization: token $GH_TOKEN" \
+              -H "Accept: application/vnd.github+json" \
+              "https://api.github.com/repos/${{ github.repository }}/statuses/${WORKFLOW_OUTPUT_1}" \
+              -d '{
+                "state": "failure",
+                "target_url": "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}",
+                "description": "Release body integrity failed",
+                "context": "Release Asset Validation"
+              }'
+          else
+            curl --fail-with-body --silent --show-error -X POST \
+              -H "Authorization: token $GH_TOKEN" \
+              -H "Accept: application/vnd.github+json" \
+              "https://api.github.com/repos/${{ github.repository }}/statuses/${WORKFLOW_OUTPUT_1}" \
+              -d '{
+                "state": "failure",
+                "target_url": "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}",
+                "description": "Release asset validation failed",
+                "context": "Release Asset Validation"
+              }'
+          fi

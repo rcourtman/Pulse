@@ -12383,3 +12383,6 @@ compatible. Verified by `TestReadActivePeersFrom_FiltersPrivacyAndDetectsDirecti
 ### System settings auto-update boundary unchanged for agents (30 November 2026)
 
 The additive `autoUpdatePreviewConsent` and `autoUpdateCapability` fields on server system settings (`internal/api/system_settings.go`, `internal/api/router.go`, `internal/api/configapi/config_system_handlers.go`) govern only server unattended updates and do not alter agent update endpoints, registration, or command scopes.
+### Version endpoint previewStage boundary unchanged for agents (2 December 2026)
+
+The additive optional `previewStage` field on `GET /api/version` (`internal/api/router.go`, `internal/api/types.go`) is read by the web UI for preview-stage feature gating while preserving `channel` and `agentUpdateTargetVersion` unchanged. Agent enrollment, identity, update targeting, and command lifecycles are unchanged. Verified by `TestHandleVersionBuildIdentityContract` in `internal/api/contract_test.go`.

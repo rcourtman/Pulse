@@ -4,13 +4,21 @@
 from __future__ import annotations
 
 import argparse
+import ipaddress
+import json
+import posixpath
 import re
 import sys
 from pathlib import Path
+from urllib.parse import unquote, urlsplit
 
 
 class ReleaseBodyIntegrityError(ValueError):
     """Raised when release-note Markdown is not safe to publish."""
+
+
+class FeatureRegistryError(ReleaseBodyIntegrityError):
+    """Raised when featureReleases.json is missing, unreadable, or malformed."""
 
 
 _VALIDATION_STATUS_BLOCK_RE = re.compile(
@@ -66,6 +74,15 @@ _MAX_HIGHLIGHT_LENGTH = 140
 _MAX_CUSTOMER_FIX_ITEMS = 12
 _MAX_CUSTOMER_ITEM_LENGTH = 260
 _MAX_CUSTOMER_SUMMARY_LENGTH = 600
+_DEFAULT_FEATURE_RELEASES_PATH = (
+    Path(__file__).resolve().parents[2]
+    / "frontend-modern"
+    / "src"
+    / "utils"
+    / "featureReleases.json"
+)
+_PREVIEW_ALPHA_BETA_RE = re.compile(r"-(alpha|beta)\.[1-9][0-9]*$", re.IGNORECASE)
+_UNAVAILABLE_FEATURE_MINIMUM_CORE = (6, 10, 0)
 
 
 def _normalize_newlines(text: str) -> str:
@@ -338,7 +355,585 @@ def _validate_customer_facing_release_notes(text: str, version: str) -> None:
         )
 
 
-def validate_release_notes_shape(raw_text: str, version: str) -> None:
+_FEATURE_RELEASE_STAGES = frozenset({"build", "preview", "released"})
+_GUIDE_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*\.md$")
+_INLINE_LINK_RE = re.compile(
+    r"""!?\[((?:[^\[\]]|\[[^\]]*\])*)\]\(\s*<?([^)\s>]+)>?(?:\s+(?:"[^"]*"|'[^']*'|\([^)]*\)))?\s*\)"""
+)
+_HTML_LINK_ATTR_RE = re.compile(
+    r"""<(?:a|img)\b[^>]*?\b(?:href|src)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))""",
+    re.IGNORECASE,
+)
+_REF_DEF_RE = re.compile(
+    r"(?m)^[ \t]{0,3}\[([^\]]+)\]:[ \t]*<?([^\s>]+)>?(?:[ \t]+.*)?$"
+)
+_REF_LINK_RE = re.compile(r"!?\[([^\]]+)\]\[([^\]]*)\]")
+_SHORTCUT_REF_RE = re.compile(r"(?<!!)\[([^\]\n]+)\](?![\(\[])")
+_AUTOLINK_URL_RE = re.compile(r"<(https?://[^\s<>]+)>", re.IGNORECASE)
+_BARE_URL_RE = re.compile(r"(?<![(<\w])(https?://[^\s<>()\[\]]+)", re.IGNORECASE)
+_PULSE_LOCAL_TLDS = frozenset({"local", "lan", "home", "internal", "arpa"})
+_PULSE_GITHUB_REPO_PREFIX_RE = re.compile(r"^/rcourtman/pulse(/.*)$", re.IGNORECASE)
+
+
+def _requires_feature_registry(version: str) -> bool:
+    core = _release_core(version)
+    return core is not None and core > _UNAVAILABLE_FEATURE_MINIMUM_CORE
+
+
+def _target_build_allows_feature_stage(version: str, stage: str) -> bool:
+    if stage == "released":
+        return True
+    if stage == "preview":
+        return bool(_PREVIEW_ALPHA_BETA_RE.search(version.strip()))
+    return False
+
+
+def _guide_reference_re(guide: str) -> re.Pattern[str]:
+    file_pat = re.escape(guide)
+    stem_pat = re.escape(re.sub(r"\.md$", "", guide, flags=re.IGNORECASE))
+    # Match `MAP.md`, `/docs/MAP`, `docs/MAP.`, or `docs/MAP#anchor` without
+    # matching `ROADMAP.md`, `docs/MAPPING`, or `docs/MAP.png`.
+    return re.compile(
+        rf"(?<![\w-]){file_pat}(?!\w)|(?<![\w-])docs/{stem_pat}(?![\w-]|\.[A-Za-z0-9])",
+        re.IGNORECASE,
+    )
+
+
+def _route_token_re(route: str) -> re.Pattern[str]:
+    escaped = re.escape(route.rstrip("/"))
+    # Match `/map`, `/map/`, `/map?x`, `/map.`, without matching `/map.svg` or `/mapping`.
+    return re.compile(
+        rf"(?<![A-Za-z0-9_./-]){escaped}(?![A-Za-z0-9_-]|\.[A-Za-z0-9])",
+        re.IGNORECASE,
+    )
+
+
+def _prose_phrase_re(phrase: str) -> re.Pattern[str]:
+    parts = [re.escape(part) for part in phrase.strip().split()]
+    body = r"\s+".join(parts)
+    return re.compile(rf"(?<![A-Za-z0-9_]){body}(?![A-Za-z0-9_])", re.IGNORECASE)
+
+
+def _decode_url_path(raw_path: str) -> str:
+    decoded = (raw_path or "").strip()
+    for _ in range(2):
+        next_decoded = unquote(decoded)
+        if next_decoded == decoded:
+            break
+        decoded = next_decoded
+    return decoded
+
+
+def _normalize_path_for_route_match(raw_path: str) -> str:
+    raw = _decode_url_path(raw_path)
+    if not raw:
+        return ""
+    if raw.startswith("/"):
+        normalized = posixpath.normpath(raw)
+        if normalized.startswith("//"):
+            normalized = "/" + normalized.lstrip("/")
+    else:
+        normalized = posixpath.normpath(raw)
+        if normalized == ".":
+            return ""
+    if normalized != "/":
+        normalized = normalized.rstrip("/")
+    return normalized.lower()
+
+
+def _is_pulse_instance_hostname(hostname: str) -> bool:
+    host = hostname.strip().lower().rstrip(".")
+    if not host:
+        return False
+    if host == "localhost" or host.endswith(".ts.net"):
+        return True
+    try:
+        ip = ipaddress.ip_address(host)
+        return ip.is_private or ip.is_loopback or ip.is_link_local
+    except ValueError:
+        pass
+    labels = host.split(".")
+    if labels[-1] in _PULSE_LOCAL_TLDS:
+        return True
+    if host == "pulserelay.pro" or host.endswith(".pulserelay.pro"):
+        return True
+    for label in labels:
+        if label == "pulse" or label.startswith("pulse-") or label.endswith("-pulse"):
+            return True
+    return False
+
+
+def _classify_destination(dest: str) -> tuple[str, str]:
+    """Classify a Markdown link or URL destination.
+
+    Returns (scope, normalized_path) where scope is:
+    - "pulse": relative path or Pulse instance URL (checked for UI routes and guides)
+    - "pulse-repo": GitHub URL into rcourtman/Pulse (checked for held guides)
+    - "external": unrelated external host (not matched against Pulse UI routes)
+    """
+    cleaned = dest.strip().rstrip(".,;:!?'\"")
+    try:
+        parsed = urlsplit(cleaned)
+    except ValueError:
+        return ("external", "")
+    if not parsed.scheme and not parsed.netloc:
+        return ("pulse", _normalize_path_for_route_match(parsed.path))
+    if not parsed.scheme and parsed.netloc:
+        try:
+            parsed = urlsplit("https:" + cleaned)
+        except ValueError:
+            return ("external", "")
+    if parsed.scheme.lower() not in ("http", "https"):
+        return ("external", "")
+    hostname = (parsed.hostname or "").lower()
+    if hostname in ("github.com", "www.github.com", "raw.githubusercontent.com"):
+        decoded_path = _decode_url_path(parsed.path or "")
+        repo_match = _PULSE_GITHUB_REPO_PREFIX_RE.match(decoded_path)
+        if repo_match:
+            return ("pulse-repo", _normalize_path_for_route_match(repo_match.group(1)))
+        return ("external", "")
+    if _is_pulse_instance_hostname(hostname):
+        return ("pulse", _normalize_path_for_route_match(parsed.path))
+    return ("external", "")
+
+
+_REF_DEF_HEADER_ONLY_RE = re.compile(r"^[ \t]{0,3}\[([^\]]+)\]:[ \t]*$")
+_REF_DEF_CONT_DEST_RE = re.compile(r"^[ \t]*<?([^\s>]+)>?(?:[ \t]+.*)?$")
+
+
+def _parse_reference_definitions(text: str) -> tuple[dict[str, str], list[tuple[int, str]]]:
+    refs: dict[str, str] = {}
+    def_entries: list[tuple[int, str]] = []
+    in_fence = False
+    lines = _normalize_newlines(text).splitlines()
+    idx = 0
+    while idx < len(lines):
+        line_no = idx + 1
+        raw_line = lines[idx]
+        if raw_line.strip().startswith("```"):
+            in_fence = not in_fence
+            idx += 1
+            continue
+        if in_fence:
+            idx += 1
+            continue
+        match = _REF_DEF_RE.match(raw_line)
+        if match:
+            key = " ".join(match.group(1).strip().lower().split())
+            dest = match.group(2).strip()
+            refs.setdefault(key, dest)
+            def_entries.append((line_no, dest))
+            idx += 1
+            continue
+        hdr = _REF_DEF_HEADER_ONLY_RE.match(raw_line)
+        if hdr and idx + 1 < len(lines) and not lines[idx + 1].strip().startswith("```"):
+            cont = _REF_DEF_CONT_DEST_RE.match(lines[idx + 1])
+            if cont:
+                key = " ".join(hdr.group(1).strip().lower().split())
+                dest = cont.group(1).strip()
+                refs.setdefault(key, dest)
+                def_entries.append((line_no + 1, dest))
+                idx += 2
+                continue
+        idx += 1
+    return refs, def_entries
+
+
+def _extract_block_destinations(block: str, ref_defs: dict[str, str]) -> list[str]:
+    destinations: list[str] = []
+    # 1. Inline links [text](dest)
+    for match in _INLINE_LINK_RE.finditer(block):
+        destinations.append(match.group(2))
+    # 2. Reference links [text][label] and collapsed [label][]
+    for match in _REF_LINK_RE.finditer(block):
+        label = (match.group(2) or match.group(1)).strip()
+        key = " ".join(label.lower().split())
+        if key in ref_defs:
+            destinations.append(ref_defs[key])
+    # 3. Shortcut reference links [label]
+    without_inline_and_ref = _REF_LINK_RE.sub(" ", _INLINE_LINK_RE.sub(" ", block))
+    for match in _SHORTCUT_REF_RE.finditer(without_inline_and_ref):
+        key = " ".join(match.group(1).strip().lower().split())
+        if key in ref_defs:
+            destinations.append(ref_defs[key])
+    # 4. Angle-bracket autolinks <https://...>
+    for match in _AUTOLINK_URL_RE.finditer(block):
+        destinations.append(match.group(1))
+    # 4b. Raw HTML <a href="..."> and <img src="...">
+    for match in _HTML_LINK_ATTR_RE.finditer(block):
+        dest = (match.group(1) or match.group(2) or match.group(3) or "").strip()
+        if dest:
+            destinations.append(dest)
+    # 5. Bare URLs outside inline links, HTML attrs, and autolinks
+    stripped_links = _HTML_LINK_ATTR_RE.sub(" ", _AUTOLINK_URL_RE.sub(" ", _INLINE_LINK_RE.sub(" ", block)))
+    for match in _BARE_URL_RE.finditer(stripped_links):
+        destinations.append(match.group(1))
+    return destinations
+
+
+def _iter_prose_blocks(text: str) -> list[tuple[int, str]]:
+    """Collapse soft line breaks inside each Markdown paragraph or bullet."""
+    blocks: list[tuple[int, str]] = []
+    start_line = 0
+    buf: list[str] = []
+    in_fence = False
+
+    def flush() -> None:
+        nonlocal start_line, buf
+        if buf:
+            joined = " ".join(part.strip() for part in buf if part.strip())
+            if joined:
+                blocks.append((start_line, joined))
+            buf = []
+            start_line = 0
+
+    lines = _normalize_newlines(text).splitlines()
+    idx = 0
+    while idx < len(lines):
+        line_no = idx + 1
+        raw_line = lines[idx]
+        stripped = raw_line.strip()
+        if stripped.startswith("```"):
+            flush()
+            in_fence = not in_fence
+            idx += 1
+            continue
+        if in_fence:
+            blocks.append((line_no, raw_line))
+            idx += 1
+            continue
+        if _REF_DEF_RE.match(raw_line):
+            flush()
+            idx += 1
+            continue
+        if _REF_DEF_HEADER_ONLY_RE.match(raw_line) and idx + 1 < len(lines) and _REF_DEF_CONT_DEST_RE.match(lines[idx + 1]):
+            flush()
+            idx += 2
+            continue
+        if not stripped:
+            flush()
+            idx += 1
+            continue
+        if stripped.startswith(("#", "- ", "* ", "+ ")) or re.match(r"^\d+\.\s+", stripped):
+            flush()
+            start_line = line_no
+            buf = [stripped]
+            idx += 1
+            continue
+        if not buf:
+            start_line = line_no
+        buf.append(stripped)
+        idx += 1
+    flush()
+    return blocks
+
+
+_PROSE_DOTSEG_PATH_RE = re.compile(
+    r"(?<![A-Za-z0-9_])/(?:[A-Za-z0-9_.-]+/)*\.{1,2}/[A-Za-z0-9_./-]*"
+)
+
+
+def _render_block_prose(block: str) -> str:
+    """Render a Markdown block to plain visible text (link labels kept, URLs & emphasis stripped)."""
+    cleaned = _INLINE_LINK_RE.sub(lambda m: m.group(1), block)
+    cleaned = _REF_LINK_RE.sub(lambda m: m.group(1), cleaned)
+    cleaned = _HTML_LINK_ATTR_RE.sub(" ", cleaned)
+    cleaned = _AUTOLINK_URL_RE.sub(" ", cleaned)
+    cleaned = _BARE_URL_RE.sub(" ", cleaned)
+    cleaned = re.sub(r"[*_`~]+", "", cleaned)
+    return _PROSE_DOTSEG_PATH_RE.sub(
+        lambda m: _normalize_path_for_route_match(m.group(0)), cleaned
+    )
+
+
+def _is_valid_guide_name(guide: object) -> bool:
+    return isinstance(guide, str) and bool(_GUIDE_NAME_RE.fullmatch(guide)) and ".." not in guide
+
+
+def _load_validated_feature_registry(registry_path: Path) -> dict[str, dict[str, object]]:
+    if not registry_path.is_file():
+        raise FeatureRegistryError(
+            f"missing feature release registry {registry_path}"
+        )
+    try:
+        registry = json.loads(registry_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise FeatureRegistryError(
+            f"unable to read feature release registry {registry_path}: {exc}"
+        ) from exc
+    if not isinstance(registry, dict):
+        raise FeatureRegistryError(
+            f"feature release registry {registry_path} must be a JSON object"
+        )
+    validated: dict[str, dict[str, object]] = {}
+    for feature_id, entry in registry.items():
+        if not isinstance(feature_id, str) or not feature_id.strip():
+            raise FeatureRegistryError(
+                f"feature release registry {registry_path} has an empty feature identifier"
+            )
+        if not isinstance(entry, dict):
+            raise FeatureRegistryError(
+                f"feature release registry {registry_path}: entry {feature_id!r} must be a JSON object"
+            )
+        name = entry.get("name")
+        if not isinstance(name, str) or not name.strip():
+            raise FeatureRegistryError(
+                f"feature release registry {registry_path}: entry {feature_id!r} field 'name' must be a non-empty string"
+            )
+        stage = entry.get("stage")
+        if not isinstance(stage, str) or stage not in _FEATURE_RELEASE_STAGES:
+            raise FeatureRegistryError(
+                f"feature release registry {registry_path}: entry {feature_id!r} has invalid stage {stage!r}"
+            )
+        guides = entry.get("guides")
+        if not isinstance(guides, list) or any(not _is_valid_guide_name(g) for g in guides):
+            raise FeatureRegistryError(
+                f"feature release registry {registry_path}: entry {feature_id!r} field 'guides' must list Markdown filenames under docs/ such as 'MAP.md'"
+            )
+        if "releaseNoteNames" in entry:
+            release_note_names = entry["releaseNoteNames"]
+            if (
+                not isinstance(release_note_names, list)
+                or len(release_note_names) == 0
+                or any(not isinstance(a, str) or not a.strip() for a in release_note_names)
+            ):
+                raise FeatureRegistryError(
+                    f"feature release registry {registry_path}: entry {feature_id!r} field 'releaseNoteNames' must be a non-empty list of non-empty strings when set"
+                )
+        if "ownedPaths" in entry:
+            owned_paths = entry["ownedPaths"]
+
+            def _is_canonical_owned_path(p: object) -> bool:
+                if not isinstance(p, str) or not p or p != p.strip():
+                    return False
+                if p.startswith("/") or "\\" in p or "//" in p:
+                    return False
+                stripped = p[:-1] if p.endswith("/") else p
+                if not stripped:
+                    return False
+                parts = stripped.split("/")
+                return all(part not in ("", ".", "..") for part in parts)
+
+            if (
+                not isinstance(owned_paths, list)
+                or len(owned_paths) == 0
+                or any(not _is_canonical_owned_path(p) for p in owned_paths)
+            ):
+                raise FeatureRegistryError(
+                    f"feature release registry {registry_path}: entry {feature_id!r} field 'ownedPaths' must be a non-empty list of canonical repo-relative paths when set"
+                )
+        validated[feature_id] = entry
+    return validated
+
+
+def _feature_unavailable_aliases(feature_id: str, entry: dict[str, object]) -> list[str]:
+    aliases: list[str] = []
+    seen: set[str] = set()
+
+    def add(value: str) -> None:
+        cleaned = value.strip()
+        if cleaned and cleaned.lower() not in seen:
+            seen.add(cleaned.lower())
+            aliases.append(cleaned)
+
+    display = str(entry.get("name", "")).strip()
+    if len(display) >= 6 or " " in display:
+        add(display)
+    raw_names = entry.get("releaseNoteNames")
+    if isinstance(raw_names, list):
+        for item in raw_names:
+            add(str(item))
+    return aliases
+
+
+def _validate_unavailable_feature_mentions(
+    text: str,
+    version: str,
+    *,
+    feature_releases_path: Path | None = None,
+) -> None:
+    if not _requires_feature_registry(version):
+        return
+    registry_path = feature_releases_path or _DEFAULT_FEATURE_RELEASES_PATH
+    registry = _load_validated_feature_registry(registry_path)
+
+    ref_defs, ref_def_entries = _parse_reference_definitions(text)
+    blocks = _iter_prose_blocks(text)
+    block_data = [
+        (
+            line_number,
+            re.sub(r"/(?:\./)+", "/", block),
+            re.sub(r"/(?:\./)+", "/", _render_block_prose(block)),
+            _extract_block_destinations(block, ref_defs),
+        )
+        for line_number, block in blocks
+    ]
+
+    for feature_id, entry in registry.items():
+        stage = str(entry["stage"])
+        guides = [str(g).strip() for g in entry["guides"]]  # type: ignore[index]
+        ui_allowed = _target_build_allows_feature_stage(version, stage)
+
+        # Held guides are forbidden in EVERY release note before stage == "released"
+        # (including beta notes), matching frontend-modern/scripts/feature-release-audit.mjs.
+        if stage != "released" and guides:
+            guide_patterns = [(g, _guide_reference_re(g)) for g in guides]
+            guide_stems = {
+                re.sub(r"\.md$", "", g, flags=re.IGNORECASE).lower(): g for g in guides
+            }
+
+            def check_guide_dest(dest: str, line_number: int) -> None:
+                scope, norm_path = _classify_destination(dest)
+                if scope not in ("pulse", "pulse-repo"):
+                    return
+                candidates = {norm_path}
+                if scope == "pulse" and norm_path and not norm_path.startswith("/"):
+                    # Release notes live in docs/releases/ (e.g. ../MAP.md -> /docs/map.md).
+                    resolved_from_releases = _normalize_path_for_route_match(
+                        posixpath.join("/docs/releases", norm_path)
+                    )
+                    candidates.add(resolved_from_releases)
+                for stem, guide in guide_stems.items():
+                    held_paths = {
+                        f"/docs/{stem}",
+                        f"/docs/{stem}.md",
+                        f"docs/{stem}",
+                        f"docs/{stem}.md",
+                        f"/frontend-modern/public/docs/{stem}",
+                        f"/frontend-modern/public/docs/{stem}.md",
+                        f"frontend-modern/public/docs/{stem}",
+                        f"frontend-modern/public/docs/{stem}.md",
+                        f"{stem}.md",
+                    }
+                    repo_suffixes = (
+                        f"/docs/{stem}",
+                        f"/docs/{stem}.md",
+                        f"/frontend-modern/public/docs/{stem}",
+                        f"/frontend-modern/public/docs/{stem}.md",
+                    )
+                    if (candidates & held_paths) or (
+                        scope == "pulse-repo" and any(norm_path.endswith(sfx) for sfx in repo_suffixes)
+                    ):
+                        raise ReleaseBodyIntegrityError(
+                            f"release notes for v{version} link held guide {guide} "
+                            f"(feature {feature_id} is at stage {stage!r}) near line {line_number}"
+                        )
+
+            for line_number, _normalized_block, prose_block, destinations in block_data:
+                for guide, pattern in guide_patterns:
+                    if pattern.search(prose_block):
+                        raise ReleaseBodyIntegrityError(
+                            f"release notes for v{version} mention held guide {guide} "
+                            f"(feature {feature_id} is at stage {stage!r}) near line {line_number}"
+                        )
+                for dest in destinations:
+                    check_guide_dest(dest, line_number)
+            for line_number, dest in ref_def_entries:
+                check_guide_dest(dest, line_number)
+
+        if ui_allowed:
+            continue
+
+        aliases = _feature_unavailable_aliases(feature_id, entry)
+        route_aliases = [a.rstrip("/").lower() for a in aliases if a.startswith("/")]
+        route_patterns = [(a, _route_token_re(a)) for a in aliases if a.startswith("/")]
+        phrase_patterns = [
+            (token, _prose_phrase_re(token))
+            for token in [feature_id, *[a for a in aliases if not a.startswith("/")]]
+            if token
+        ]
+        short_display = str(entry.get("name", "")).strip()
+        short_raw_patterns: list[tuple[str, re.Pattern[str]]] = []
+        if short_display and len(short_display) < 6 and " " not in short_display:
+            esc_short = re.escape(short_display)
+            # 1. Emphasized/quoted/linked UI label in raw Markdown (e.g. **Map**, `Map`, "Map", [Map](...))
+            short_raw_patterns.append(
+                (
+                    short_display,
+                    re.compile(
+                        rf"(?:\*\*|\*|`|\"|'|\b\[){esc_short}(?:['’]s)?(?:[.!?])?(?:\*\*|\*|`|\"|'|\])"
+                    ),
+                )
+            )
+            # 2. Treat capitalized short display name as a feature mention by default:
+            #    - Any section heading containing it
+            #    - Any mid-sentence capitalized use ("Select Map from...", "Open the Map")
+            #    - Any sentence/bullet-start use ("Map search...", "Map's new filters...",
+            #      "Map connects...", "Map now..."), with a narrow exception ONLY for imperative
+            #      verb-object phrasing like "Map port bindings by service." or "Map host ports to..."
+            #    Ordinary lowercase prose ("map port bindings") is never matched.
+            imperative_object_exception = (
+                r"port\s+bindings?"
+                r"|host\s+ports?"
+                r"|container\s+ports?"
+                r"|your\s+(?:ports?|drives?|volumes?|disks?|shares?|mounts?|groups?|roles?)"
+                r"|(?:ports?|drives?|volumes?|disks?|hosts?|nodes?|ids|groups?|roles?|users?|keys?|paths?|shares?|mounts?|devices?|interfaces?)\s+(?:to|by|from|into|onto|across|with|and)\b"
+            )
+            phrase_patterns.extend(
+                [
+                    (
+                        short_display,
+                        re.compile(rf"^#{{1,6}}\s+.*\b{esc_short}\b"),
+                    ),
+                    (
+                        short_display,
+                        re.compile(
+                            rf"(?<![A-Za-z0-9_]){esc_short}"
+                            rf"(?:['’]s(?![A-Za-z0-9_])|(?![A-Za-z0-9_])(?!\s+(?:{imperative_object_exception})))"
+                        ),
+                    ),
+                ]
+            )
+
+        def check_route_dest(dest: str, line_number: int) -> None:
+            scope, norm_path = _classify_destination(dest)
+            if scope != "pulse" or not norm_path:
+                return
+            candidates = [norm_path]
+            if not norm_path.startswith("/"):
+                resolved = posixpath.normpath("/docs/releases/" + norm_path).lower()
+                if resolved != "/":
+                    resolved = resolved.rstrip("/")
+                candidates.append(resolved)
+            for cand in candidates:
+                for route in route_aliases:
+                    if cand == route or cand.startswith(route + "/"):
+                        raise ReleaseBodyIntegrityError(
+                            f"release notes for v{version} link unavailable route {route!r} "
+                            f"(feature {feature_id}, stage {stage!r}) near line {line_number}"
+                        )
+
+        for line_number, normalized_block, prose_block, destinations in block_data:
+            for dest in destinations:
+                check_route_dest(dest, line_number)
+            for route, pattern in route_patterns:
+                if pattern.search(prose_block):
+                    raise ReleaseBodyIntegrityError(
+                        f"release notes for v{version} mention unavailable feature "
+                        f"{feature_id} ({route!r}, stage {stage!r}) near line {line_number}"
+                    )
+            for token, pattern in short_raw_patterns:
+                if pattern.search(normalized_block):
+                    raise ReleaseBodyIntegrityError(
+                        f"release notes for v{version} mention unavailable feature "
+                        f"{feature_id} ({token!r}, stage {stage!r}) near line {line_number}"
+                    )
+            for token, pattern in phrase_patterns:
+                if pattern.search(prose_block):
+                    raise ReleaseBodyIntegrityError(
+                        f"release notes for v{version} mention unavailable feature "
+                        f"{feature_id} ({token!r}, stage {stage!r}) near line {line_number}"
+                    )
+        for line_number, dest in ref_def_entries:
+            check_route_dest(dest, line_number)
+
+
+def validate_release_notes_shape(
+    raw_text: str,
+    version: str,
+    *,
+    feature_releases_path: Path | None = None,
+) -> None:
     """Fail closed when authored release-note Markdown has lost its structure."""
 
     text = _normalize_newlines(raw_text).strip()
@@ -372,7 +967,9 @@ def validate_release_notes_shape(raw_text: str, version: str) -> None:
     _highlight_items(text)
     if _requires_customer_facing_standard(version):
         _validate_customer_facing_release_notes(text, version)
-
+    _validate_unavailable_feature_mentions(
+        text, version, feature_releases_path=feature_releases_path
+    )
 
 def strip_validation_status_block(text: str) -> str:
     """Remove the workflow-owned validation annotation from a release body."""
@@ -408,13 +1005,53 @@ def validate_server_updater_guidance(text: str) -> None:
                 )
 
 
+_LEADING_VALIDATION_BLOCK_RE = re.compile(
+    r"^<!-- VALIDATION_STATUS_START -->\n(.*?)\n<!-- VALIDATION_STATUS_END -->(?:\n{0,2}|$)",
+    re.DOTALL,
+)
+_VALIDATION_BLOCK_HEADER_RE = re.compile(
+    r"^## (?:(?:✅|❌) )?Release Asset Validation\b"
+)
+
+
+def _validate_validation_status_block(body: str) -> None:
+    normalized = _normalize_newlines(body)
+    has_start = "<!-- VALIDATION_STATUS_START -->" in normalized
+    has_end = "<!-- VALIDATION_STATUS_END -->" in normalized
+    if not has_start and not has_end:
+        return
+    if normalized.count("<!-- VALIDATION_STATUS_START -->") != 1 or normalized.count("<!-- VALIDATION_STATUS_END -->") != 1:
+        raise ReleaseBodyIntegrityError(
+            "published release body contains malformed or duplicate validation status markers"
+        )
+    match = _LEADING_VALIDATION_BLOCK_RE.match(normalized.lstrip("\n"))
+    if not match:
+        raise ReleaseBodyIntegrityError(
+            "validation status block must appear only at the top of the published release body"
+        )
+    first_non_empty = next(
+        (line.strip() for line in match.group(1).splitlines() if line.strip()),
+        "",
+    )
+    if not _VALIDATION_BLOCK_HEADER_RE.match(first_non_empty):
+        raise ReleaseBodyIntegrityError(
+            "validation status block must begin with the workflow-owned Release Asset Validation heading"
+        )
+
+
 def validate_release_body_shape(
     body: str,
     version: str,
     *,
     expected_body: str | None = None,
+    feature_releases_path: Path | None = None,
 ) -> str:
     """Validate a stored GitHub release body and return its authored body."""
+
+    _validate_validation_status_block(body)
+    _validate_unavailable_feature_mentions(
+        body, version, feature_releases_path=feature_releases_path
+    )
 
     clean_body = strip_validation_status_block(body)
 
@@ -422,6 +1059,9 @@ def validate_release_body_shape(
         raise ReleaseBodyIntegrityError(
             "published release body must contain exactly one Install section"
         )
+    _validate_unavailable_feature_mentions(
+        clean_body, version, feature_releases_path=feature_releases_path
+    )
     if clean_body.count("## Roll back\n") != 1:
         raise ReleaseBodyIntegrityError(
             "published release body must contain exactly one Roll back section"
@@ -459,7 +1099,11 @@ def validate_release_body_shape(
             "published release body must contain at most one See the difference section"
         )
     authored_notes = authored_prefix.split(visual_heading, 1)[0]
-    validate_release_notes_shape(authored_notes, version)
+    validate_release_notes_shape(
+        authored_notes,
+        version,
+        feature_releases_path=feature_releases_path,
+    )
     validate_server_updater_guidance(clean_body)
 
     if expected_body is not None:
@@ -632,6 +1276,16 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--validate-notes-file")
     parser.add_argument("--validate-body-file")
     parser.add_argument("--expected-body-file")
+    parser.add_argument("--feature-releases-file")
+    parser.add_argument(
+        "--requires-feature-registry",
+        action="store_true",
+        help="Exit 0 when --version requires source-commit featureReleases.json validation, else 1",
+    )
+    parser.add_argument(
+        "--result-file",
+        help="Optional JSON file receiving structured validation outcome category (ok|notes|registry|error)",
+    )
     parser.add_argument("--output")
     parser.add_argument("--promotion-channel")
     parser.add_argument("--candidate-tag")
@@ -646,6 +1300,9 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--unsigned-windows-exception")
     parser.add_argument("--unsigned-windows-reason", default="")
     args = parser.parse_args()
+
+    if args.requires_feature_registry:
+        return args
 
     if args.validate_notes_file or args.validate_body_file:
         if args.release_notes_file:
@@ -683,10 +1340,32 @@ def parse_args() -> argparse.Namespace:
 
 def main() -> int:
     args = parse_args()
+    if args.requires_feature_registry:
+        return 0 if _requires_feature_registry(args.version) else 1
+
+    def _write_result(category: str, message: str = "") -> None:
+        if not args.result_file:
+            return
+        try:
+            Path(args.result_file).write_text(
+                json.dumps({"category": category, "message": message}) + "\n",
+                encoding="utf-8",
+            )
+        except OSError:
+            pass
+
     try:
+        feature_releases_path = (
+            Path(args.feature_releases_file) if args.feature_releases_file else None
+        )
         if args.validate_notes_file:
             raw_text = Path(args.validate_notes_file).read_text(encoding="utf-8")
-            validate_release_notes_shape(raw_text, args.version)
+            validate_release_notes_shape(
+                raw_text,
+                args.version,
+                feature_releases_path=feature_releases_path,
+            )
+            _write_result("ok")
             return 0
 
         if args.validate_body_file:
@@ -698,13 +1377,19 @@ def main() -> int:
                 body,
                 args.version,
                 expected_body=expected_body,
+                feature_releases_path=feature_releases_path,
             )
             if args.output:
                 Path(args.output).write_text(clean_body, encoding="utf-8")
+            _write_result("ok")
             return 0
 
         raw_text = Path(args.release_notes_file).read_text(encoding="utf-8")
-        validate_release_notes_shape(raw_text, args.version)
+        validate_release_notes_shape(
+            raw_text,
+            args.version,
+            feature_releases_path=feature_releases_path,
+        )
         sanitized = sanitize_release_notes(raw_text, args.version).rstrip("\n")
         sections = [sanitized]
         if args.release_visuals_file:
@@ -727,12 +1412,26 @@ def main() -> int:
         if comparison:
             sections.append(comparison)
         rendered = "\n\n".join(sections) + "\n"
-        validate_release_body_shape(rendered, args.version)
+        validate_release_body_shape(
+            rendered,
+            args.version,
+            feature_releases_path=feature_releases_path,
+        )
         Path(args.output).write_text(rendered, encoding="utf-8")
+        _write_result("ok")
         return 0
+    except FeatureRegistryError as exc:
+        _write_result("registry", str(exc))
+        print(f"feature release registry error: {exc}", file=sys.stderr)
+        return 3
     except ReleaseBodyIntegrityError as exc:
+        _write_result("notes", str(exc))
         print(f"release body integrity check failed: {exc}", file=sys.stderr)
         return 1
+    except Exception as exc:
+        _write_result("error", f"{type(exc).__name__}: {exc}")
+        print(f"release body validator operational error: {type(exc).__name__}: {exc}", file=sys.stderr)
+        return 4
 
 
 if __name__ == "__main__":
