@@ -719,15 +719,21 @@ quality. The standard Z.ai `/api/paas/` endpoint remains a `metered_api` route.
 
 Pulse uses model identifiers in the form: `provider:model-name`
 
-Custom OpenAI-compatible model catalogs are authoritative. Pulse lists every
-non-empty model ID returned by the endpoint, including IDs without a known
-vendor prefix, and binds them to the configured `openai` provider instead of
-guessing from the ID. Pulse omits empty Authorization headers, uses the
-portable `max_tokens` request field, and omits optional OpenAI stream extensions
-on custom endpoints. If an endpoint explicitly supports only buffered
-completions, Pulse validates the complete response before projecting it through
-the streaming runtime. Partial or malformed tool responses never become
-executable calls.
+Custom OpenAI-compatible model catalogs are authoritative. Pulse normalizes the
+configured base URL to a `/chat/completions` endpoint, derives the model-list
+URL by replacing `/chat/completions` with `/models` (or falling back to
+`/v1/models`), and expects an OpenAI-format `{"data": [{"id": "..."}]}`
+response. Pulse lists every non-empty model ID returned by the endpoint,
+including IDs without a known vendor prefix, and binds them to the configured
+`openai` provider instead of guessing from the ID. Pulse omits empty
+`Authorization` headers, uses the portable `max_tokens` request field, omits
+optional OpenAI stream extensions on custom endpoints, and does not send
+arbitrary custom HTTP headers (such as gateway-specific routing headers).
+Gateways that require extra request headers or use a non-OpenAI model-listing
+path or response format will fail model discovery and connection testing. If an
+endpoint explicitly supports only buffered completions, Pulse validates the
+complete response before projecting it through the streaming runtime. Partial or
+malformed tool responses never become executable calls.
 
 Ollama `keep_alive` is an optional provider setting. Blank is the default and
 means Pulse omits the field so the Ollama server's own policy applies; explicit
@@ -958,6 +964,19 @@ Pulse tracks token usage and costs:
 - View usage summary: `GET /api/ai/cost/summary`
 - Reset counters: `POST /api/ai/cost/reset` (admin)
 - Set monthly budget limits in AI settings
+
+Patrol detection and investigation record token usage at each provider-response
+boundary before the next loop budget check runs, capture billed tokens on
+interrupted Anthropic streams without falsely marking a turn complete, and
+retain spend across context-window retries without double-counting. Prompt-cache
+write and read tokens are estimated with explicit per-tier rates where known
+(including Claude 5.5 Opus, Sonnet, and tiered Haiku) and fall back to the
+model's ordinary input rate when a separate cache rate is not configured.
+
+Scoped Patrol runs probe only in-scope guests, multi-tenant AI endpoints fail
+closed instead of falling back to the default organization when multi-tenant
+managers are unavailable, and Patrol forensic session history is capped at 200
+messages on both success and error exits.
 
 ---
 
