@@ -35,8 +35,11 @@ checks below and the provider's recovery procedure instead.
 There is no top-level Recovery page. Open the existing platform view:
 
 - **Proxmox → Backups** (`/proxmox/backups`): **By date** lists recorded
-  artifacts; **Coverage** groups them by workload. Expand a coverage row to
-  inspect its protection reason and individual artifacts. Backup servers have
+  artifacts. **Coverage** groups them by workload. For an unprotected workload,
+  the reason appears beneath its name. For example, **Only guest snapshots**
+  means Pulse found snapshots but no separate backup. **OK** in the Task
+  column describes the job result. Expand the row to inspect the restore
+  points and task history. Backup servers have
   their own rows on the same page. When Proxmox VE or PBS polling goes quiet or
   hits an error, stale indicators mark affected summaries and rows rather than
   showing retained data as fresh. See

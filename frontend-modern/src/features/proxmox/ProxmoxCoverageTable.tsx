@@ -81,7 +81,7 @@ import {
   COVERAGE_RESTORE_EVIDENCE_PAGE_SIZE,
   type CoverageColumnId,
 } from './proxmoxBackupsTablePresentation';
-import { compactBackupReasonLabel } from './proxmoxBackupVerdict';
+import { compactBackupReasonLabel, unprotectedBackupReason } from './proxmoxBackupVerdict';
 import type { BackupStaleNotice } from './proxmoxBackupStaleness';
 import { PlatformWindowedRows } from '@/features/platformPage/PlatformWindowedRows';
 
@@ -851,6 +851,7 @@ export function ProxmoxCoverageTable(props: {
                     return staleNotice() && base === 'success' ? 'warning' : base;
                   };
                   const explanation = () => postureExplanation(row, props.guestMatchingUnavailable);
+                  const unprotectedReason = () => unprotectedBackupReason(row);
                   const evidence = createMemo(() =>
                     selectCoverageRestoreEvidence(row.artifacts, evidenceLimit()),
                   );
@@ -926,6 +927,13 @@ export function ProxmoxCoverageTable(props: {
                                   )}
                                 </Show>
                               </div>
+                              <Show when={unprotectedReason()}>
+                                {(reason) => (
+                                  <span class="block whitespace-normal break-words text-[11px] leading-tight text-muted">
+                                    {reason()}
+                                  </span>
+                                )}
+                              </Show>
                             </div>
                           </div>
                         </TableCell>
@@ -964,12 +972,12 @@ export function ProxmoxCoverageTable(props: {
                         </Show>
                         <TableCell
                           class={`${getPlatformTableCellClassForKind('text')} ${
-                            layoutMode() === 'compact' ? '!pl-1.5 !pr-0.5' : ''
+                            layoutMode() === 'compact' ? '!pl-1 !pr-0.5' : ''
                           }`}
                         >
                           <div
                             class={`flex items-center ${
-                              layoutMode() === 'compact' ? 'gap-1.5' : 'gap-2'
+                              layoutMode() === 'compact' ? 'gap-1' : 'gap-2'
                             }`}
                           >
                             <StatusDot
@@ -992,9 +1000,16 @@ export function ProxmoxCoverageTable(props: {
                                   <span class="sr-only">
                                     {getWorkloadRecoveryPostureLabel(row.posture)}: {explanation()}
                                   </span>
-                                  <span aria-hidden="true">
-                                    {compactBackupReasonLabel(row) ??
-                                      compactPostureLabel(row.posture)}
+                                  <span
+                                    aria-hidden="true"
+                                    classList={{
+                                      'text-[10px] tracking-tight': row.posture === 'unprotected',
+                                    }}
+                                  >
+                                    {row.posture === 'unprotected'
+                                      ? getWorkloadRecoveryPostureLabel(row.posture)
+                                      : (compactBackupReasonLabel(row) ??
+                                        compactPostureLabel(row.posture))}
                                   </span>
                                 </Show>
                               </span>
