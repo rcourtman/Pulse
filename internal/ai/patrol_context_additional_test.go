@@ -26,7 +26,7 @@ func TestPatrolService_buildSeedContext_QuietSummary(t *testing.T) {
 		},
 	}
 
-	seed, _ := ps.buildSeedContextState(patrolRuntimeStateForTest(ps, state), nil, nil)
+	seed, _ := ps.buildTriageSeedContextState(&TriageResult{FlaggedIDs: map[string]bool{"node-1": true}}, patrolRuntimeStateForTest(ps, state), nil, nil)
 	if !strings.Contains(seed, "# Node Metrics") {
 		t.Fatalf("expected detailed node metrics section, got:\n%s", seed)
 	}
@@ -47,7 +47,7 @@ func TestPatrolService_buildSeedContext_ScopeSection(t *testing.T) {
 		Depth:           PatrolDepthQuick,
 	}
 
-	seed, _ := ps.buildSeedContextState(patrolRuntimeStateForTest(ps, models.StateSnapshot{}), scope, nil)
+	seed, _ := ps.buildTriageSeedContextState(nil, patrolRuntimeStateForTest(ps, models.StateSnapshot{}), scope, nil)
 	if !strings.Contains(seed, "# Patrol Scope") {
 		t.Fatalf("expected patrol scope section, got:\n%s", seed)
 	}
@@ -94,7 +94,7 @@ func TestPatrolService_buildSeedContext_TypeScopedEffectiveScopeSection(t *testi
 		},
 	}
 
-	seed, _ := ps.buildSeedContextState(patrolRuntimeStateForTest(ps, state), scope, nil)
+	seed, _ := ps.buildTriageSeedContextState(nil, patrolRuntimeStateForTest(ps, state), scope, nil)
 	if !strings.Contains(seed, "Model-context identity aliases: 2 aliases (node-1, node-2)") {
 		t.Fatalf("expected type-scoped model-context aliases, got:\n%s", seed)
 	}

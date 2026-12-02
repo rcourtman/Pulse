@@ -2,6 +2,7 @@ package ai
 
 import (
 	"encoding/json"
+	"context"
 	"strings"
 	"testing"
 	"time"
@@ -190,7 +191,7 @@ func TestPatrolService_BuildScopedSetForRuntime_TypeOnlyScopeWithCorrelation(t *
 	}
 }
 
-func TestBuildSeedContextState_TypeOnlyScopeUsesRuntimeScopedSet(t *testing.T) {
+func TestRunDeterministicTriageState_TypeOnlyScopeUsesRuntimeScopedSet(t *testing.T) {
 	ps := NewPatrolService(nil, nil)
 
 	changeDetector := newLegacyChangeDetector(t,
@@ -207,16 +208,18 @@ func TestBuildSeedContextState_TypeOnlyScopeUsesRuntimeScopedSet(t *testing.T) {
 		nodes: []*ur.NodeView{&node},
 	}
 
-	output, _ := ps.buildSeedContextState(runtimeState, &PatrolScope{ResourceTypes: []string{"node"}}, nil)
-	if strings.Contains(output, "# Recent Infrastructure Changes") {
-		t.Fatalf("expected type-only scoped patrol to omit out-of-scope recent changes, got: %s", output)
+	scope := &PatrolScope{ResourceTypes: []string{"node"}}
+	triage := ps.runDeterministicTriageState(context.Background(), runtimeState, scope, nil)
+	if len(triage.Intel.recentChanges) != 0 {
+		t.Fatalf("expected type-only scoped patrol to omit out-of-scope recent changes, got: %+v", triage.Intel.recentChanges)
 	}
+	output, _ := ps.buildTriageSeedContextState(triage, runtimeState, scope, nil)
 	if strings.Contains(output, "vm-1") {
 		t.Fatalf("expected type-only scoped patrol to omit unrelated VM change context, got: %s", output)
 	}
 }
 
-func TestBuildSeedContextState_TypeOnlyScopeIncludesCorrelatedRuntimeChange(t *testing.T) {
+func TestRunDeterministicTriageState_TypeOnlyScopeIncludesCorrelatedRuntimeChange(t *testing.T) {
 	ps := NewPatrolService(nil, nil)
 
 	changeDetector := newLegacyChangeDetector(t,
@@ -250,12 +253,17 @@ func TestBuildSeedContextState_TypeOnlyScopeIncludesCorrelatedRuntimeChange(t *t
 		nodes: []*ur.NodeView{&node},
 	}
 
-	output, _ := ps.buildSeedContextState(runtimeState, &PatrolScope{ResourceTypes: []string{"node"}}, nil)
-	if !strings.Contains(output, "# Recent Infrastructure Changes") {
-		t.Fatalf("expected correlated change context to be included, got: %s", output)
+	scope := &PatrolScope{ResourceTypes: []string{"node"}}
+	triage := ps.runDeterministicTriageState(context.Background(), runtimeState, scope, nil)
+	foundCorrelated := false
+	for _, ch := range triage.Intel.recentChanges {
+		if ch.ResourceID == "qemu/101" || ch.ResourceName == "vm-1" {
+			foundCorrelated = true
+			break
+		}
 	}
-	if !strings.Contains(output, "vm-1") {
-		t.Fatalf("expected correlated VM change context in type-only patrol, got: %s", output)
+	if !foundCorrelated {
+		t.Fatalf("expected correlated VM change context in type-only patrol, got: %+v", triage.Intel.recentChanges)
 	}
 }
 

@@ -1201,60 +1201,6 @@ func (p *PatrolService) buildTriageSeedSectionsState(
 	return sections, seededFindingIDs
 }
 
-// buildSeedContext produces the infrastructure state context for the agentic patrol loop.
-// It pre-assembles current metrics, storage health, backup status, disk health, alerts,
-// connection health, and baselines/trends so the model can analyze without tool calls.
-// Tools remain available for targeted deep-dives.
-func (p *PatrolService) buildSeedContextState(snap patrolRuntimeState, scope *PatrolScope, guestIntel map[string]*GuestIntelligence) (string, []string) {
-	sections, seededFindingIDs := p.buildSeedSectionsState(snap, scope, guestIntel)
-	return p.assembleSeedWithinBudget(sections, p.calculateSeedBudget()), seededFindingIDs
-}
-
-func (p *PatrolService) buildSeedSectionsState(snap patrolRuntimeState, scope *PatrolScope, guestIntel map[string]*GuestIntelligence) ([]seedSection, []string) {
-	p.mu.RLock()
-	cfg := p.config
-	p.mu.RUnlock()
-
-	now := time.Now()
-	scopedSet := p.buildScopedSetForRuntime(scope, snap)
-	intel := p.seedPrecomputeIntelligenceState(snap, scopedSet, now)
-	var findingsCtx string
-	var seededFindingIDs []string
-	if !isPatrolObjectivePlanningScope(scope) {
-		findingsCtx, seededFindingIDs = p.seedFindingsAndContextState(scope, snap)
-	}
-	effectiveScopeIDs := sortedScopedIDs(scopedSet)
-
-	sections := []seedSection{
-		// P0 — always include.
-		{priority: 0, name: "operator_objectives", content: p.seedPatrolObjectives(effectiveScopeIDs, scope != nil, now)},
-		{priority: 0, name: "findings", content: findingsCtx},
-		{priority: 0, name: "health_alerts", content: p.seedHealthAndAlertsState(snap, scopedSet, cfg, now)},
-		{priority: 0, name: "scope", content: buildScopeSection(scope, effectiveScopeIDs)},
-
-		// P1 — always include (typically compact).
-		{priority: 1, name: "previous_run", content: p.seedPreviousRun(now)},
-		{priority: 1, name: "guest_memory_evidence", content: patrolGuestMemoryEvidenceSection(snap, scopedSet, cfg)},
-
-		// P2 — summarize when needed.
-		{
-			priority: 2,
-			name:     "resource_inventory",
-			content:  p.seedResourceInventoryState(snap, scopedSet, cfg, now, false, guestIntel),
-			summary:  p.seedResourceInventorySummaryState(snap, scopedSet, cfg, now, guestIntel),
-		},
-
-		// P3 — droppable if budget is tight.
-		{priority: 3, name: "intelligence", content: p.seedIntelligenceContext(intel, now)},
-		{priority: 3, name: "backup_analysis", content: p.seedBackupAnalysisState(snap, scopedSet, now)},
-
-		// P4 — least critical, dropped first.
-		{priority: 4, name: "pmg_snapshot", content: p.seedPMGSnapshotStringState(snap, scopedSet, cfg, intel.isQuiet)},
-	}
-
-	return sections, seededFindingIDs
-}
-
 func (p *PatrolService) calculateSeedBudget() int {
 	const (
 		defaultContextWindow = 128_000
