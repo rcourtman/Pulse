@@ -323,9 +323,9 @@ class PublicDocsWorkflowTest(unittest.TestCase):
                 file.parent.mkdir(parents=True, exist_ok=True)
                 file.write_text(content, encoding="utf-8")
 
-            def validate(base):
+            def validate(base, **overrides):
                 return subprocess.run(["bash", "-e", "-o", "pipefail", "-c", command],
-                                      cwd=repo, env=dict(env, PUBLIC_DOCS_BASE_SHA=base),
+                                      cwd=repo, env=dict(env, PUBLIC_DOCS_BASE_SHA=base, **overrides),
                                       capture_output=True, text=True, timeout=10)
 
             git("init", "-q", "-b", "main")
@@ -359,6 +359,24 @@ class PublicDocsWorkflowTest(unittest.TestCase):
                     result = validate(wrong_base)
                     self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
                     self.assertIn("exact PR merge base", result.stdout)
+
+            # A real empty diff succeeds. Failure to produce one does not.
+            git("switch", "-qc", "no-doc-edits", base)
+            git("commit", "--allow-empty", "-qm", "unrelated change")
+            git("switch", "-qc", "merge-no-doc-edits", base)
+            git("merge", "-q", "--no-ff", "-m", "PR merge tree", "no-doc-edits")
+            result = validate(base)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+            git_path = shutil.which("git")
+            self.assertIsNotNone(git_path)
+            write("fixture-bin/git", "#!/bin/sh\n"
+                  'if [ "$1" = diff ]; then exit 128; fi\n'
+                  f'exec {shlex.quote(git_path)} "$@"\n')
+            (repo / "fixture-bin/git").chmod(0o700)
+            result = validate(base, PATH=f"{repo / 'fixture-bin'}{os.pathsep}{env['PATH']}")
+            self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+            self.assertIn("Cannot read the required public documentation diff", result.stderr)
 
     def test_zero_dependency_frontend_doc_guards_run_before_shards_and_reject_regressions(self):
         validation = job_body(self.source, DOCS_JOB)
