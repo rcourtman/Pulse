@@ -201,6 +201,26 @@ func (t *StalenessTracker) snapshotWithBounds(instanceType InstanceType, instanc
 	return snap, t.maxStale, ok
 }
 
+// Bound each read hold so a large plan can't keep a poll result from
+// recording freshness for the duration of the full inventory scan.
+const pollFreshnessBatchSize = 32
+
+// stagePollFreshness reads a batch from the scheduler's private roster.
+// It invokes no providers or selectors and takes no other locks.
+func (t *StalenessTracker) stagePollFreshness(scoreAt time.Time, inventory []InstanceDescriptor, tasks []ScheduledTask) {
+	t.mu.RLock()
+	defer t.mu.RUnlock()
+	for i := range inventory {
+		inst := &inventory[i]
+		if snap, ok := t.entries[freshnessTarget{inst.Type, inst.Name}]; ok {
+			inst.LastSuccess = snap.LastSuccess
+			inst.LastFailure = snap.LastError
+			inst.Metadata.ChangeHash = snap.ChangeHash
+			tasks[i].Priority = stalenessAt(scoreAt, snap.LastSuccess, t.maxStale)
+		}
+	}
+}
+
 // StalenessSnapshot represents staleness data for a single instance.
 type StalenessSnapshot struct {
 	Instance    string    `json:"instance"`

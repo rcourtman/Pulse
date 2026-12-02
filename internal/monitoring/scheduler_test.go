@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"math/rand"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -89,6 +90,70 @@ func TestAdaptiveSchedulerFreshnessReadDoesNotBlockOtherPlans(t *testing.T) {
 	case <-time.After(2 * time.Second):
 		t.Fatal("inventory plan did not finish after freshness was available")
 	}
+}
+
+func TestAdaptiveSchedulerStagesFreshnessAcrossBatches(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		now := time.Now()
+		tracker := NewStalenessTracker(nil)
+		tracker.SetBounds(10*time.Second, time.Minute)
+		seen := make(map[string]IntervalRequest)
+		scheduler := NewAdaptiveScheduler(DefaultSchedulerConfig(), tracker, testIntervalSelectorFunc(func(req IntervalRequest) time.Duration {
+			seen[req.InstanceKey] = req
+			return 15 * time.Second
+		}), nil)
+
+		// Two full batches and a partial one, with shared names across
+		// providers and a mix of observed and unobserved connections.
+		inventory := make([]InstanceDescriptor, 2*pollFreshnessBatchSize+3)
+		want := make([]ScheduledTask, len(inventory))
+		wantSuccess := make([]time.Time, len(inventory))
+		for i := range inventory {
+			name := fmt.Sprintf("connection-%d", i/2)
+			kind := InstanceTypePVE
+			if i%2 != 0 {
+				kind = InstanceTypePBS
+			}
+			inventory[i] = InstanceDescriptor{Name: name, Type: kind}
+			want[i] = ScheduledTask{InstanceName: name, InstanceType: kind, Interval: 15 * time.Second, NextRun: now}
+			switch i % 4 {
+			case 0:
+				// No tracker entry: preserve metadata supplied by the roster.
+				inventory[i].Metadata.ChangeHash = "roster"
+				want[i].Metadata.ChangeHash = "roster"
+			case 1:
+				wantSuccess[i] = now.Add(-30 * time.Second)
+				tracker.setSnapshot(FreshnessSnapshot{InstanceType: kind, Instance: name, LastSuccess: wantSuccess[i], ChangeHash: "observed"})
+				want[i].Priority = 0.5
+				want[i].Metadata.ChangeHash = "observed"
+			case 2:
+				tracker.UpdateError(kind, name)
+				want[i].Priority = 1
+			case 3:
+				inventory[i].FixedInterval = 45 * time.Second
+				want[i].Interval = 45 * time.Second
+			}
+		}
+
+		got := make([]ScheduledTask, len(inventory))
+		scheduler.buildUnsortedPlan(now, inventory, 0, got, tracker)
+		for i, task := range got {
+			if task != want[i] {
+				t.Fatalf("task %d = %+v, want %+v", i, task, want[i])
+			}
+			req, selected := seen[schedulerKey(task.InstanceType, task.InstanceName)]
+			if inventory[i].FixedInterval > 0 {
+				if selected {
+					t.Fatalf("fixed-cadence task %d reached the adaptive selector", i)
+				}
+			} else if !selected || !req.LastSuccess.Equal(wantSuccess[i]) || req.StalenessScore != want[i].Priority || req.QueueDepth != i {
+				t.Fatalf("task %d selector inputs = %+v (present %v)", i, req, selected)
+			}
+			if i%4 == 2 && !inventory[i].LastFailure.Equal(now) {
+				t.Fatalf("failure timestamp lost for task %d: %s", i, inventory[i].LastFailure)
+			}
+		}
+	})
 }
 
 // mockIntervalSelector is a test implementation of IntervalSelector
