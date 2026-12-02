@@ -34,6 +34,8 @@ describe('a feature in preview', () => {
     expect(isFeatureInPreview('infrastructureMap')).toBe(true);
     expect(getFeatureStage('standaloneVms')).toBe('preview');
     expect(isFeatureInPreview('standaloneVms')).toBe(true);
+    expect(getFeatureStage('cloudCompanion')).toBe('preview');
+    expect(isFeatureInPreview('cloudCompanion')).toBe(true);
   });
 
   it('is on in a beta or release candidate', () => {
@@ -41,6 +43,7 @@ describe('a feature in preview', () => {
     expect(getFeatureAvailability('infrastructureMap')).toBe('on');
     expect(isFeatureGuideAvailable('MAP')).toBe(true);
     expect(getFeatureAvailability('standaloneVms')).toBe('on');
+    expect(getFeatureAvailability('cloudCompanion')).toBe('on');
   });
 
   it('is off in a stable build and in a source build', () => {
@@ -49,6 +52,7 @@ describe('a feature in preview', () => {
       expect(getFeatureAvailability('infrastructureMap')).toBe('off');
       expect(isFeatureGuideAvailable('MAP')).toBe(false);
       expect(getFeatureAvailability('standaloneVms')).toBe('off');
+      expect(getFeatureAvailability('cloudCompanion')).toBe('off');
     }
   });
 
@@ -56,30 +60,37 @@ describe('a feature in preview', () => {
     setVersion({ channel: 'stable', isDevelopment: true });
     expect(getFeatureAvailability('infrastructureMap')).toBe('off');
     expect(getFeatureAvailability('standaloneVms')).toBe('off');
+    expect(getFeatureAvailability('cloudCompanion')).toBe('off');
     setVersion({ isDevelopment: true });
     expect(getFeatureAvailability('infrastructureMap')).toBe('off');
     expect(getFeatureAvailability('standaloneVms')).toBe('off');
+    expect(getFeatureAvailability('cloudCompanion')).toBe('off');
     setVersion({ channel: 'rc', isDevelopment: true });
     expect(getFeatureAvailability('infrastructureMap')).toBe('on');
     expect(getFeatureAvailability('standaloneVms')).toBe('on');
+    expect(getFeatureAvailability('cloudCompanion')).toBe('on');
   });
 
   it('is on in a page the end-to-end suite has marked, whatever the channel', () => {
     setVersion({ channel: 'stable', featureReleaseTestBuild: true });
     expect(getFeatureAvailability('infrastructureMap')).toBe('on');
     expect(getFeatureAvailability('standaloneVms')).toBe('on');
+    expect(getFeatureAvailability('cloudCompanion')).toBe('on');
   });
 
   it('waits while the version is unknown and stays off if it cannot be read', () => {
     expect(getFeatureAvailability('infrastructureMap')).toBe('pending');
     expect(getFeatureGuideAvailability('MAP')).toBe('pending');
     expect(getFeatureAvailability('standaloneVms')).toBe('pending');
+    expect(getFeatureAvailability('cloudCompanion')).toBe('pending');
     expect(isFeatureAvailable('infrastructureMap')).toBe(false);
     expect(isFeatureAvailable('standaloneVms')).toBe(false);
+    expect(isFeatureAvailable('cloudCompanion')).toBe(false);
     setLastError('Failed to check for updates');
     expect(getFeatureAvailability('infrastructureMap')).toBe('off');
     expect(getFeatureGuideAvailability('MAP')).toBe('off');
     expect(getFeatureAvailability('standaloneVms')).toBe('off');
+    expect(getFeatureAvailability('cloudCompanion')).toBe('off');
   });
 
   it('turns on for anything already on the page when the version arrives', () => {
@@ -87,11 +98,14 @@ describe('a feature in preview', () => {
       // A memo is recomputed only if it tracked what changed.
       const mapAvailable = createMemo(() => isFeatureAvailable('infrastructureMap'));
       const vmsAvailable = createMemo(() => isFeatureAvailable('standaloneVms'));
+      const companionAvailable = createMemo(() => isFeatureAvailable('cloudCompanion'));
       expect(mapAvailable()).toBe(false);
       expect(vmsAvailable()).toBe(false);
+      expect(companionAvailable()).toBe(false);
       setVersion({ channel: 'rc' });
       expect(mapAvailable()).toBe(true);
       expect(vmsAvailable()).toBe(true);
+      expect(companionAvailable()).toBe(true);
       dispose();
     });
   });
@@ -101,5 +115,6 @@ describe('a feature in preview', () => {
     setVersion({ channel: 'stable' });
     expect(getFeatureAvailability('infrastructureMap')).toBe('on');
     expect(getFeatureAvailability('standaloneVms')).toBe('on');
+    expect(getFeatureAvailability('cloudCompanion')).toBe('on');
   });
 });
