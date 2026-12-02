@@ -430,6 +430,16 @@ does not prove that every reading is fresh. Missing or unavailable is not zero.
   source errors. See
   [Stale Proxmox backup telemetry](RECOVERY.md#stale-proxmox-backup-telemetry)
   and [Stale PBS readings](PBS.md#stale-pbs-readings-and-unread-datastore-capacity).
+- **Proxmox Replication** (`/proxmox/replication`) shows a filter-aware warning
+  banner above the table (**Some replication job readings are stale.**:
+  `Affected status, sync times, duration, and failure counts reflect the last
+  successful Proxmox poll, not current conditions.`) whenever any displayed
+  replication job has stale Proxmox readings, hiding automatically when active
+  filters narrow to current-only jobs or live polling recovers. Stale
+  **Healthy** jobs move into the amber **Stale** filter chip while **Failed**,
+  **Pending**, **Unknown**, and **Disabled** rows keep their primary status with
+  an inline amber **Stale** cue. See
+  [Proxmox replication freshness](RECOVERY.md#proxmox-replication-freshness).
 - **TrueNAS protection** (`/truenas/protection`) matches cached ZFS snapshots
   and replication tasks to their owning TrueNAS system (by connection ID or
   provider scope first, then unambiguous hostname) when TrueNAS polling hits a

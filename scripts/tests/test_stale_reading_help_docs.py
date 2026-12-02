@@ -1373,6 +1373,51 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
             with self.subTest(source="Storage.tsx", marker=marker):
                 self.assertIn(marker, storage_ui)
 
+    def test_recovery_and_faq_document_proxmox_replication_stale_banner(self):
+        recovery = norm(
+            doc_text("docs/RECOVERY.md")
+            .split("## Proxmox replication freshness\n", 1)[1]
+            .split("\n## ", 1)[0]
+        )
+        for phrase in (
+            "a filter-aware warning banner appears above the table",
+            "**Some replication job readings are stale.**",
+            "`Affected status, sync times, duration, and failure counts reflect the last successful Proxmox poll, not current conditions.`",
+            "hiding automatically when active filters narrow to current-only jobs or when live polling recovers",
+        ):
+            with self.subTest(doc="RECOVERY.md", phrase=phrase):
+                self.assertIn(phrase, recovery)
+
+        faq = norm(
+            doc_text("docs/FAQ.md")
+            .split("### No data showing?\n", 1)[1]
+            .split("\n### ", 1)[0]
+        )
+        for phrase in (
+            "**Proxmox Replication** (`/proxmox/replication`)",
+            "**Some replication job readings are stale.**",
+            "`Affected status, sync times, duration, and failure counts reflect the last successful Proxmox poll, not current conditions.`",
+            "hiding automatically when active filters narrow to current-only jobs or live polling recovers",
+            "[Proxmox replication freshness](RECOVERY.md#proxmox-replication-freshness)",
+        ):
+            with self.subTest(doc="FAQ.md", phrase=phrase):
+                self.assertIn(phrase, faq)
+
+        table = doc_text(
+            "frontend-modern/src/features/proxmox/ProxmoxReplicationTable.tsx"
+        )
+        for marker in (
+            "const hasStaleDisplayedJobs = createMemo(() =>",
+            "filtered().some((job) => Boolean(staleNoticeFor(job))),",
+            'data-testid="proxmox-replication-stale-notice"',
+            "Some replication job readings are stale.",
+            "Affected status, sync",
+            "times, duration, and failure counts reflect the last successful Proxmox poll, not",
+            "current conditions.",
+        ):
+            with self.subTest(source="ProxmoxReplicationTable.tsx", marker=marker):
+                self.assertIn(marker, table)
+
     def test_shipped_public_docs_mirrors_match_byte_for_byte(self):
         for name in (
             "AGENT_SECURITY.md",
