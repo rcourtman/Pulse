@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "base_sha": "121f08ad7bb17107ffc88b8a6a23617569e61dba",
+  "verified_at": "2026-12-02T18:19:32Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/infrastructureMap/InfrastructureMapSurface.tsx",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapModel.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/infrastructureMap/InfrastructureMapSurface.tsx": "8318ffcc3a6a7c0e35beca8cc2462c06b8023df5c661b1d3e2a7364c6abd0915",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapModel.ts": "cb0e088e866040a693a536efe5441d2f6290a3ead0d32773d3f0e74ba5cfe94d"
+  },
+  "routes": [
+    "/map"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 800
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Paired real-frontend production Vite builds of baseline 121f08ad7b and modified HEAD served with identical multi-host estate fixtures in pulse-worker-browser (Chromium), 0 console/page/HTTP errors and 0px horizontal overflow across all 12 captures",
+    "Desktop light (1280x800) partial stall: pve-stale with sourceStatus.proxmox=stale (no health.verdict) transitions from false green Online to muted Not reporting dot, and warning InlineNotice (role=status) qualifies 2 stale resources in view",
+    "Desktop light (1280x800) search filter (vm-web): warning InlineNotice hides cleanly when narrowed to current-only resources",
+    "Desktop light (1280x800) live WebSocket recovery: pushing fresh rawData clears the warning InlineNotice in place and restores pve-stale to Online",
+    "Desktop light (1280x800) whole-estate expired (15m): warning InlineNotice qualifies stale map readings alongside the preserved Last sample 15m ago pill",
+    "Phone dark (390x844, darkClass=true) partial stall and whole-estate expired: readable dark-mode amber contrast, clean wrapping, muted Not reporting dot on pve-stale, 0px horizontal overflow"
+  ],
+  "interactions": [
+    "Loaded /map in desktop light (1280x800) and phone dark (390x844) across partial-stale and whole-stale estates",
+    "Typed vm-web into infrastructure-map-search to confirm filter-aware banner dismissal",
+    "Cleared search and pushed live WebSocket rawData recovery payload to confirm in-place banner clearance and Online recovery",
+    "Natively inspected all 12 paired before/after PNG captures via read_file"
+  ]
+}

@@ -28,6 +28,7 @@ import { Button, ButtonLink } from '@/components/shared/Button';
 import { EmptyState } from '@/components/shared/EmptyState';
 import { FilterButtonGroup } from '@/components/shared/FilterButtonGroup';
 import { FeaturePreviewTag } from '@/components/FeatureRelease';
+import { InlineNotice } from '@/components/shared/InlineNotice';
 import { PageHeader } from '@/components/shared/PageHeader';
 import { StatusDot } from '@/components/shared/StatusDot';
 import { showPressedTooltip } from '@/components/shared/Tooltip';
@@ -43,6 +44,7 @@ import {
   sessionCanReadInfrastructureSettings,
 } from '@/stores/sessionSettingsCapabilities';
 import { MAP_DOC_URL } from '@/utils/docsLinks';
+import type { Resource } from '@/types/resource';
 import { formatBytes, formatSpeed } from '@/utils/format';
 import type { StatusIndicatorVariant } from '@/utils/status';
 import { showError, showSuccess } from '@/utils/toast';
@@ -77,6 +79,7 @@ import {
 import {
   anonymizeInfrastructureMapModel,
   buildInfrastructureMapModel,
+  hasStaleMapResourceTelemetry,
   isSampleTimestampExpired,
   MAP_LINK_SATURATED_PERCENT,
   MAP_LIVE_SAMPLE_MAX_AGE_MS,
@@ -96,11 +99,13 @@ import {
 import {
   buildServiceDiagram,
   collectActiveTrafficTiles,
+  collectDiagramGroups,
   countDiagramResources,
   formatMapLatency,
   formatMapLinkSpeed,
   type DiagramNetwork,
   type DiagramTile,
+  type ServiceDiagram,
   type ServiceDiagramFilter,
 } from './infrastructureMapServices';
 
@@ -198,6 +203,40 @@ const readInitialMapPrefs = (): {
   } catch {
     return defaults;
   }
+};
+
+const countVisibleStaleResources = (
+  diagram: ServiceDiagram | null,
+  layoutMode: MapLayoutMode,
+  byId: ReadonlyMap<string, Resource>,
+): number => {
+  if (!diagram) return 0;
+  const seen = new Set<string>();
+  let stale = 0;
+  const visit = (tile: DiagramTile) => {
+    if (seen.has(tile.id)) return;
+    seen.add(tile.id);
+    if (tile.health === 'stale' || hasStaleMapResourceTelemetry(byId.get(tile.id))) {
+      stale += 1;
+    }
+  };
+  for (const tile of diagram.gateways) visit(tile);
+  if (layoutMode === 'hosts') {
+    for (const tile of diagram.access?.allTiles ?? []) visit(tile);
+    for (const frame of diagram.hostFrames) {
+      visit(frame.host);
+      for (const tile of frame.allTiles) visit(tile);
+      for (const pool of frame.pools) visit(pool);
+    }
+    for (const tile of diagram.sharedStorage?.allTiles ?? []) visit(tile);
+    for (const tile of diagram.backups?.allTiles ?? []) visit(tile);
+    for (const tile of diagram.checks?.allTiles ?? []) visit(tile);
+    return stale;
+  }
+  for (const group of collectDiagramGroups(diagram)) {
+    for (const tile of group.allTiles) visit(tile);
+  }
+  return stale;
 };
 
 const formatNetTelemetry = (rxBytes?: number, txBytes?: number): string => {
@@ -923,6 +962,40 @@ export function InfrastructureMapSurface() {
     if (!diagram) return false;
     return matchedResourceCount() > 0 || diagram.gateways.length > 0;
   });
+  const visibleStaleCount = createMemo(() =>
+    countVisibleStaleResources(activeDiagram(), layoutMode(), resourceById()),
+  );
+  const staleNotice = createMemo<{ headline: string; detail: string } | null>(() => {
+    if (liveModel().isEmpty || !hasVisibleMatches()) return null;
+    if (isEstateStale()) {
+      return {
+        headline: 'Map readings are stale.',
+        detail:
+          'No fresh telemetry has arrived recently. Shown status and metrics reflect the last received report, not current conditions.',
+      };
+    }
+    const count = visibleStaleCount();
+    if (count <= 0) return null;
+    const subject =
+      count === 1
+        ? '1 resource in this view has stopped reporting.'
+        : `${count.toLocaleString()} resources in this view have stopped reporting.`;
+    return {
+      headline: 'Some map readings are stale.',
+      detail: `${subject} Shown status and metrics reflect the last received report, not current conditions.`,
+    };
+  });
+  createEffect(
+    on(
+      () => Boolean(staleNotice()),
+      () => {
+        if (typeof requestAnimationFrame !== 'undefined') {
+          requestAnimationFrame(measure);
+        }
+      },
+      { defer: true },
+    ),
+  );
   const scene = createMemo(() => (hasVisibleMatches() ? (fitted()?.scene ?? null) : null));
   const hits = createMemo(() => {
     const out: MapHit[] = [];
@@ -1927,6 +2000,19 @@ export function InfrastructureMapSurface() {
             Clear filters
           </button>
         </div>
+      </Show>
+
+      <Show when={staleNotice()}>
+        {(notice) => (
+          <InlineNotice
+            tone="warning"
+            role="status"
+            icon={<TriangleAlertIcon class="h-4 w-4" aria-hidden="true" />}
+            data-testid="infrastructure-map-stale-notice"
+          >
+            <strong>{notice().headline}</strong> {notice().detail}
+          </InlineNotice>
+        )}
       </Show>
 
       <div

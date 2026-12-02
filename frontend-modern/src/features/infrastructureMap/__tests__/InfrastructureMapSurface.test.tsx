@@ -2663,4 +2663,146 @@ describe('InfrastructureMapSurface persisted preferences, networks summary, keyb
       clippedTileSpy.mockRestore();
     }
   });
+
+  it('shows a filter-aware stale-readings banner for partial stalls, sourceStatus staleness, and live recovery', () => {
+    const now = Date.now();
+    const freshTs = now - 10_000;
+    const makeSnapshot = (staleActive: boolean): Resource[] => [
+      resource({
+        id: 'pve-fresh',
+        type: 'agent',
+        name: 'pve-fresh',
+        platformType: 'proxmox-pve',
+        status: 'online',
+        lastSeen: freshTs,
+        health: { verdict: 'ok', reasons: [] },
+        sourceStatus: { proxmox: { status: 'online' } },
+      }),
+      resource({
+        id: 'vm-fresh',
+        type: 'vm',
+        name: 'vm-fresh',
+        platformType: 'proxmox-pve',
+        parentId: 'pve-fresh',
+        status: 'running',
+        lastSeen: freshTs,
+        health: { verdict: 'ok', reasons: [] },
+        sourceStatus: { proxmox: { status: 'online' } },
+      }),
+      resource({
+        id: 'pve-stale',
+        type: 'agent',
+        name: 'pve-stale',
+        platformType: 'proxmox-pve',
+        status: 'online',
+        lastSeen: freshTs,
+        sourceStatus: { proxmox: { status: staleActive ? 'stale' : 'online' } },
+      }),
+      resource({
+        id: 'vm-stale',
+        type: 'vm',
+        name: 'vm-stale',
+        platformType: 'proxmox-pve',
+        parentId: 'pve-stale',
+        status: 'running',
+        lastSeen: freshTs,
+        health: {
+          verdict: staleActive ? 'stale' : 'ok',
+          reasons: staleActive ? [{ code: 'telemetry_stale', detail: '12m' }] : [],
+        },
+        sourceStatus: { proxmox: { status: staleActive ? 'stale' : 'online' } },
+      }),
+    ];
+
+    const [list, setList] = createSignal<Resource[]>(makeSnapshot(true));
+    resourcesMock.read = list;
+
+    render(() => <InfrastructureMapSurface />);
+
+    // Partial stall: pve-fresh is still fresh (liveSamplesExpired is false), yet
+    // both pve-stale (sourceStatus stale) and vm-stale (verdict stale) trigger the banner.
+    const notice = screen.getByTestId('infrastructure-map-stale-notice');
+    expect(notice).toHaveAttribute('role', 'status');
+    expect(notice).toHaveTextContent('Some map readings are stale.');
+    expect(notice).toHaveTextContent('2 resources in this view have stopped reporting.');
+
+    // Narrowing search to fresh-only resources hides the banner in By host layout.
+    const search = screen.getByTestId('infrastructure-map-search');
+    fireEvent.input(search, { target: { value: 'vm-fresh' } });
+    expect(screen.queryByTestId('infrastructure-map-stale-notice')).not.toBeInTheDocument();
+
+    // Switching to By role layout keeps the banner hidden for fresh-only matches,
+    // and shows a singular count when narrowed to one stale VM.
+    fireEvent.click(screen.getByRole('button', { name: /By role/i }));
+    expect(screen.queryByTestId('infrastructure-map-stale-notice')).not.toBeInTheDocument();
+    fireEvent.input(search, { target: { value: 'vm-stale' } });
+    expect(screen.getByTestId('infrastructure-map-stale-notice')).toHaveTextContent(
+      '1 resource in this view has stopped reporting.',
+    );
+
+    // Zero-match filter hides the stale notice.
+    fireEvent.input(search, { target: { value: 'does-not-exist' } });
+    expect(screen.queryByTestId('infrastructure-map-stale-notice')).not.toBeInTheDocument();
+
+    // Clearing search restores the full notice; Hide names keeps it without leaking hostnames.
+    fireEvent.input(search, { target: { value: '' } });
+    fireEvent.click(screen.getByRole('button', { name: /Hide names/i }));
+    const redactedNotice = screen.getByTestId('infrastructure-map-stale-notice');
+    expect(redactedNotice).toHaveTextContent('2 resources in this view have stopped reporting.');
+    expect(redactedNotice).not.toHaveTextContent('pve-stale');
+
+    // Live recovery clears the stale notice automatically.
+    setList(makeSnapshot(false));
+    expect(screen.queryByTestId('infrastructure-map-stale-notice')).not.toBeInTheDocument();
+  });
+
+  it('shows a whole-estate stale warning alongside the expired sample pill and clears on fresh telemetry', () => {
+    vi.useFakeTimers();
+    try {
+      const now = Date.parse('2026-12-02T17:50:00Z');
+      vi.setSystemTime(now);
+      const expiredTs = now - 15 * 60_000;
+
+      const makeSnapshot = (ts: number): Resource[] => [
+        resource({
+          id: 'pve-whole',
+          type: 'agent',
+          name: 'pve-whole',
+          platformType: 'proxmox-pve',
+          status: 'online',
+          health: { verdict: 'ok', reasons: [] },
+          lastSeen: ts,
+        }),
+        resource({
+          id: 'vm-whole',
+          type: 'vm',
+          name: 'vm-whole',
+          platformType: 'proxmox-pve',
+          parentId: 'pve-whole',
+          status: 'running',
+          health: { verdict: 'ok', reasons: [] },
+          lastSeen: ts,
+        }),
+      ];
+
+      const [list, setList] = createSignal<Resource[]>(makeSnapshot(expiredTs));
+      resourcesMock.read = list;
+
+      render(() => <InfrastructureMapSurface />);
+
+      const notice = screen.getByTestId('infrastructure-map-stale-notice');
+      expect(notice).toHaveTextContent('Map readings are stale.');
+      expect(notice).toHaveTextContent('No fresh telemetry has arrived recently.');
+      expect(screen.getByTestId('infrastructure-map-stale-samples')).toHaveTextContent(
+        'Last sample 15m ago',
+      );
+
+      // Fresh telemetry clears both the warning banner and the expired sample pill.
+      setList(makeSnapshot(now - 5_000));
+      expect(screen.queryByTestId('infrastructure-map-stale-notice')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('infrastructure-map-stale-samples')).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

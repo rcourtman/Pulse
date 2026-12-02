@@ -861,18 +861,61 @@ const certWarningOf = (resource: Resource): string | undefined => {
   return undefined;
 };
 
+const asRecord = (value: unknown): Record<string, unknown> | undefined =>
+  value && typeof value === 'object' ? (value as Record<string, unknown>) : undefined;
+
+const hasStaleSourceStatusEntry = (sourceStatus: Record<string, unknown> | undefined): boolean => {
+  if (!sourceStatus) return false;
+  for (const entry of Object.values(sourceStatus)) {
+    const status = asRecord(entry)?.status;
+    if (typeof status === 'string' && status.trim().toLowerCase() === 'stale') {
+      return true;
+    }
+  }
+  return false;
+};
+
+/**
+ * True when any source reported on the resource is explicitly marked stale,
+ * whether attached at top-level `sourceStatus` or nested under `platformData`.
+ */
+export const hasStaleMapSourceStatus = (resource: Resource): boolean =>
+  hasStaleSourceStatusEntry(asRecord(resource.sourceStatus)) ||
+  hasStaleSourceStatusEntry(asRecord(resource.platformData?.sourceStatus));
+
+/**
+ * True when the resource carries stale telemetry evidence via its canonical
+ * health verdict or reasons, or via an explicit stale `sourceStatus` entry.
+ */
+export const hasStaleMapResourceTelemetry = (resource: Resource | undefined): boolean => {
+  if (!resource) return false;
+  if (resource.health?.verdict === 'stale') return true;
+  if (resource.health?.reasons?.some((reason) => reason.code === 'telemetry_stale')) return true;
+  return hasStaleMapSourceStatus(resource);
+};
+
 export const resolveMapHealth = (resource: Resource): MapHealth => {
   const verdict = resource.health?.verdict;
-  if (verdict) return verdict;
+  if (verdict) {
+    if (verdict !== 'critical' && verdict !== 'attention' && hasStaleMapSourceStatus(resource)) {
+      return 'stale';
+    }
+    return verdict;
+  }
   switch (resource.status) {
-    case 'online':
-    case 'running':
-      return 'ok';
     case 'degraded':
     case 'warning':
       return 'attention';
     case 'offline':
       return 'critical';
+    default:
+      break;
+  }
+  if (hasStaleMapSourceStatus(resource)) return 'stale';
+  switch (resource.status) {
+    case 'online':
+    case 'running':
+      return 'ok';
     case 'stopped':
     case 'paused':
       return 'off';
