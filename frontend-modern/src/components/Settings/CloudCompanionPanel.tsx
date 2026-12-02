@@ -46,6 +46,14 @@ export const CloudCompanionPanel: Component<CloudCompanionPanelProps> = (props) 
           <FeaturePreviewTag feature="cloudCompanion" />
         </span>
       }
+      action={
+        <a
+          href="/docs/CLOUD_COMPANION"
+          class="text-xs font-medium text-muted underline underline-offset-2 hover:text-base-content"
+        >
+          How Cloud Companion works
+        </a>
+      }
     >
       <Show
         when={state.licenseReady() && !state.loading()}

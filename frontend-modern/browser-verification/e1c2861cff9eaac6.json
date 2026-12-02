@@ -1,0 +1,44 @@
+{
+  "version": 1,
+  "base_sha": "4a7613e05ea292fab9558021cf5000c3c69593d6",
+  "verified_at": "2026-12-02T10:32:08Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Settings/CloudCompanionPanel.tsx",
+    "frontend-modern/src/components/Settings/useUserAssignmentsPanelState.ts",
+    "frontend-modern/src/utils/rbacPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Settings/CloudCompanionPanel.tsx": "3f6362a787942d86ceb045ebd67fe300db775f8779a253a6c707fb72b4c78fcb",
+    "frontend-modern/src/components/Settings/useUserAssignmentsPanelState.ts": "96ca2b80c3fd4fceaea7741a9262fdbc0305e13c24bae45aa3e52ab349fe7afd",
+    "frontend-modern/src/utils/rbacPresentation.ts": "3a4451a1b391ce3a5fe911ffa08836ca9b72e7a00bca9f94613c07e207f70044"
+  },
+  "routes": [
+    "/settings/system-cloud-companion",
+    "/docs/CLOUD_COMPANION",
+    "/docs/README",
+    "/settings/security-users"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 800
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Stable build hides Cloud Companion route, nav button, /docs/CLOUD_COMPANION, and /docs/README link",
+    "Preview and development builds render How Cloud Companion works link in SettingsPanel header on both Community locked preview and entitled states",
+    "Hosted Cloud Companion guide renders headings, table of contents, and zero horizontal overflow at desktop and mobile viewports",
+    "User Access Manage Access dialog retains selected draft roles and displays focused seat-limit InlineNotice on HTTP 402 max_users without clearing saved inventory"
+  ],
+  "interactions": [
+    "Ran tests/73-cloud-companion.spec.ts (12/12 passed across chromium, mobile-chrome, mobile-safari) against freshly built production frontend and Go binary on pulse-dev",
+    "Clicked How Cloud Companion works in SettingsPanel header and verified navigation to /docs/CLOUD_COMPANION with zero console/page errors",
+    "Opened Manage Access dialog for unseated user on /settings/security-users, checked Viewer role, submitted Save Changes against HTTP 402 max_users response, verified focused seat-limit notice and preserved draft checkbox, then dismissed dialog with Escape",
+    "Inspected desktop (1280x800) and mobile (390x844) Playwright screenshots for Cloud Companion panel, /docs/CLOUD_COMPANION, and RBAC 402 dialog"
+  ]
+}

@@ -416,6 +416,13 @@ func (h *RBACHandlers) HandleUserRoleActions(w http.ResponseWriter, r *http.Requ
 			}
 		}
 
+		if blocked, limitExceeded := enforceUserLimitForRBACAssignment(w, r.Context(), manager, username, req.RoleIDs); blocked {
+			if limitExceeded {
+				LogAuditEventForTenant(GetOrgID(r.Context()), "user_roles_seat_limit_denied", auth.GetUser(r.Context()), GetClientIP(r), r.URL.Path, false, "License user seat limit reached while assigning roles to "+username)
+			}
+			return
+		}
+
 		if err := manager.UpdateUserRoles(username, req.RoleIDs); err != nil {
 			LogAuditEventForTenant(GetOrgID(r.Context()), "user_roles_update_failed", auth.GetUser(r.Context()), GetClientIP(r), r.URL.Path, false, fmt.Sprintf("Failed to update roles for user %s", username))
 			writeErrorResponse(w, http.StatusInternalServerError, "update_failed", "Failed to update user roles", nil)

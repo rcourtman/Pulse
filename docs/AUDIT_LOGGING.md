@@ -68,6 +68,7 @@ Pulse automatically captures the following events:
 | `role_deleted` | Custom RBAC role deleted | Deleted role `ops-viewer` |
 | `role_delete_failed` | Custom RBAC role deletion failed | Failed to delete role `ops-viewer` |
 | `user_roles_updated` | RBAC role assignments changed | Updated roles for user jane: [operator] |
+| `user_roles_seat_limit_denied` | RBAC role assignment blocked by license seat limit | Blocked role assignment for user jane: license user limit reached |
 | `user_roles_update_failed` | RBAC role assignment update failed | Failed to update roles for user jane |
 | `user_roles_self_modify_denied` | Blocked attempt to modify own RBAC roles | Attempted to modify own role assignments |
 | `user_deprovisioned` | User removed and active sessions revoked | Removed user jane and revoked active sessions |

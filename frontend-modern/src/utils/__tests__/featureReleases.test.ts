@@ -91,17 +91,22 @@ describe('feature release stages', () => {
     expect(getGuideFeature('map')).toBe('infrastructureMap');
     expect(getGuideFeature('docs/MAP.md')).toBe('infrastructureMap');
     expect(getGuideFeature('MAP.MD')).toBe('infrastructureMap');
+    expect(getGuideFeature('CLOUD_COMPANION')).toBe('cloudCompanion');
+    expect(getGuideFeature('docs/CLOUD_COMPANION.md')).toBe('cloudCompanion');
     expect(getGuideFeature('ROADMAP')).toBeUndefined();
     expect(getGuideFeature('README')).toBeUndefined();
     expect(getGuideFeature('')).toBeUndefined();
   });
 
-  it('opens the map guide in this development build and not in a release build', () => {
+  it('opens staged guides in this development build and not in a release build', () => {
     expect(isFeatureGuideAvailable('MAP')).toBe(true);
+    expect(isFeatureGuideAvailable('CLOUD_COMPANION')).toBe(true);
 
     vi.stubEnv('DEV', false);
     expect(isFeatureGuideAvailable('MAP')).toBe(false);
     expect(isFeatureGuideAvailable('map.md')).toBe(false);
+    expect(isFeatureGuideAvailable('CLOUD_COMPANION')).toBe(false);
+    expect(isFeatureGuideAvailable('cloud_companion.md')).toBe(false);
     expect(isFeatureGuideAvailable('README')).toBe(true);
     expect(isFeatureGuideAvailable('AVAILABILITY')).toBe(true);
   });

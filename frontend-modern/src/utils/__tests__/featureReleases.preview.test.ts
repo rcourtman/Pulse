@@ -44,6 +44,7 @@ describe('a feature in preview', () => {
     expect(isFeatureGuideAvailable('MAP')).toBe(true);
     expect(getFeatureAvailability('standaloneVms')).toBe('on');
     expect(getFeatureAvailability('cloudCompanion')).toBe('on');
+    expect(isFeatureGuideAvailable('CLOUD_COMPANION')).toBe(true);
   });
 
   it('is off in a stable build and in a source build', () => {
@@ -53,6 +54,7 @@ describe('a feature in preview', () => {
       expect(isFeatureGuideAvailable('MAP')).toBe(false);
       expect(getFeatureAvailability('standaloneVms')).toBe('off');
       expect(getFeatureAvailability('cloudCompanion')).toBe('off');
+      expect(isFeatureGuideAvailable('CLOUD_COMPANION')).toBe(false);
     }
   });
 
