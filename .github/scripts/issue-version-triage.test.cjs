@@ -4739,3 +4739,29 @@ for (const action of ["opened", "edited", "reopened"]) {
     assert.deepEqual(calls.getLatestRelease, []);
   });
 }
+
+test("v6 pre-release feedback license tier includes Business", () => {
+  const form = fs.readFileSync(
+    path.resolve(__dirname, "../ISSUE_TEMPLATE/v6_rc_feedback.yml"),
+    "utf8"
+  );
+  const field = form.split("    id: license_tier\n")[1].split("  - type: ")[0];
+  const selections = [...field.matchAll(/^        - (.+)$/gm)].map(match => match[1]);
+  assert.ok(selections.includes("Business"), "license_tier must include Business");
+  assert.ok(selections.includes("Pro+"), "license_tier must retain Pro+");
+  assert.ok(selections.includes("Enterprise"), "license_tier must retain Enterprise");
+});
+
+for (const name of ["bug_report.yml", "v6_rc_feedback.yml"]) {
+  test(`failed upgrade guidance covers optional LXC tmpfs and agent auto-update AV cues: ${name}`, () => {
+    const form = fs.readFileSync(path.resolve(__dirname, "../ISSUE_TEMPLATE", name), "utf8");
+    const guidance = fieldGuidance(form, "upgrade_context");
+    assert.match(guidance, /LXC in-app upgrade stall/);
+    assert.match(guidance, /container RAM limit/);
+    assert.match(guidance, /`\/tmp` is `tmpfs`/);
+    assert.match(guidance, /df -hT \/ \/tmp \/var\/lib\/pulse/);
+    assert.match(guidance, /Access is denied/);
+    assert.match(guidance, /antivirus or endpoint security/);
+    assert.match(guidance, /do not disable protection or retry just to check/);
+  });
+}
