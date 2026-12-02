@@ -10,6 +10,7 @@ import (
 	"github.com/rcourtman/pulse-go-rewrite/internal/alerts/eventlog"
 	"github.com/rcourtman/pulse-go-rewrite/internal/alerts/reducer"
 	"github.com/rcourtman/pulse-go-rewrite/internal/operationaltrust"
+	"github.com/rs/zerolog"
 	"github.com/rs/zerolog/log"
 )
 
@@ -861,10 +862,30 @@ func logClearedAlert(publicID string) {
 		Msg("Alert cleared")
 }
 
-func (m *Manager) clearActiveAlertIfPresentNoLock(alertID string) bool {
-	if _, exists := m.getActiveAlertNoLock(alertID); !exists {
-		return false
+type policyAlertClear struct {
+	stateID  string
+	label    string
+	publicID string
+	cleared  bool
+}
+
+// clearAlertsDisabledByPolicy closes the existing batch under the shared lock,
+// then emits its diagnostics from captured values so polling unrelated resources
+// and reading alert state do not wait on the log sink.
+func (m *Manager) clearAlertsDisabledByPolicy(clears []policyAlertClear, resourceType, resourceName, reason string, level zerolog.Level) {
+	m.mu.Lock()
+	for i := range clears {
+		clears[i].publicID, clears[i].cleared = m.resolveActiveAlertNoLock(clears[i].stateID)
 	}
-	m.clearAlertNoLock(alertID)
-	return true
+	m.mu.Unlock()
+
+	for _, clear := range clears {
+		if clear.cleared {
+			logClearedAlert(clear.publicID)
+			log.WithLevel(level).
+				Str("alertID", clear.stateID).
+				Str(resourceType, resourceName).
+				Msg("Cleared " + clear.label + " alert - " + reason)
+		}
+	}
 }

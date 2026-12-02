@@ -10,6 +10,7 @@ import (
 	"github.com/rcourtman/pulse-go-rewrite/internal/models"
 	"github.com/rcourtman/pulse-go-rewrite/internal/storagehealth"
 	"github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
+	"github.com/rs/zerolog"
 	"github.com/rs/zerolog/log"
 )
 
@@ -29,25 +30,14 @@ func (m *Manager) CheckStorageWithCapacityTrend(storage models.Storage, trend Ca
 	resourceIDs := storageAlertResourceIDs(storage)
 	if allDisabled, _ := m.alertPolicyTypeSwitchesNoLock("storage"); allDisabled {
 		m.mu.RUnlock()
-		// Clear any existing storage alerts when all storage alerts are disabled
-		m.mu.Lock()
+		clears := make([]policyAlertClear, 0, 2*len(resourceIDs))
 		for _, resourceID := range resourceIDs {
-			usageAlertID := canonicalMetricStateID(resourceID, "usage")
-			if m.clearActiveAlertIfPresentNoLock(usageAlertID) {
-				log.Info().
-					Str("alertID", usageAlertID).
-					Str("storage", storage.Name).
-					Msg("Cleared usage alert - all storage alerts disabled")
-			}
-			offlineAlertID := canonicalConnectivityStateID(resourceID)
-			if m.clearActiveAlertIfPresentNoLock(offlineAlertID) {
-				log.Info().
-					Str("alertID", offlineAlertID).
-					Str("storage", storage.Name).
-					Msg("Cleared offline alert - all storage alerts disabled")
-			}
+			clears = append(clears,
+				policyAlertClear{stateID: canonicalMetricStateID(resourceID, "usage"), label: "usage"},
+				policyAlertClear{stateID: canonicalConnectivityStateID(resourceID), label: "offline"},
+			)
 		}
-		m.mu.Unlock()
+		m.clearAlertsDisabledByPolicy(clears, "storage", storage.Name, "all storage alerts disabled", zerolog.InfoLevel)
 		return
 	}
 

@@ -8,6 +8,7 @@ import (
 	alertspecs "github.com/rcourtman/pulse-go-rewrite/internal/alerts/specs"
 	"github.com/rcourtman/pulse-go-rewrite/internal/models"
 	"github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
+	"github.com/rs/zerolog"
 	"github.com/rs/zerolog/log"
 )
 
@@ -35,34 +36,7 @@ func (m *Manager) CheckPBS(pbs models.PBSInstance) {
 	}
 	if allDisabled, _ := m.alertPolicyTypeSwitchesNoLock("pbs"); allDisabled {
 		m.mu.RUnlock()
-		// Clear any existing PBS alerts when all PBS alerts are disabled
-		m.mu.Lock()
-		// Reset offline confirmation tracking
-		// Clear CPU alert
-		cpuAlertID := canonicalMetricStateID(pbs.ID, "cpu")
-		if m.clearActiveAlertIfPresentNoLock(cpuAlertID) {
-			log.Info().
-				Str("alertID", cpuAlertID).
-				Str("pbs", pbs.Name).
-				Msg("Cleared CPU alert - all PBS alerts disabled")
-		}
-		// Clear Memory alert
-		memAlertID := canonicalMetricStateID(pbs.ID, "memory")
-		if m.clearActiveAlertIfPresentNoLock(memAlertID) {
-			log.Info().
-				Str("alertID", memAlertID).
-				Str("pbs", pbs.Name).
-				Msg("Cleared Memory alert - all PBS alerts disabled")
-		}
-		// Clear offline alert
-		offlineAlertID := canonicalConnectivityStateID(pbs.ID)
-		if m.clearActiveAlertIfPresentNoLock(offlineAlertID) {
-			log.Info().
-				Str("alertID", offlineAlertID).
-				Str("pbs", pbs.Name).
-				Msg("Cleared offline alert - all PBS alerts disabled")
-		}
-		m.mu.Unlock()
+		m.clearDisabledPBSAlerts(pbs, "all PBS alerts disabled", zerolog.InfoLevel)
 		return
 	}
 
@@ -72,33 +46,7 @@ func (m *Manager) CheckPBS(pbs models.PBSInstance) {
 
 	// Check override disable BEFORE offline detection to prevent spurious notifications
 	if thresholds.Disabled {
-		m.mu.Lock()
-		// Reset offline confirmation tracking
-		// Clear CPU alert
-		cpuAlertID := canonicalMetricStateID(pbs.ID, "cpu")
-		if m.clearActiveAlertIfPresentNoLock(cpuAlertID) {
-			log.Debug().
-				Str("alertID", cpuAlertID).
-				Str("pbs", pbs.Name).
-				Msg("Cleared CPU alert - PBS has alerts disabled")
-		}
-		// Clear Memory alert
-		memAlertID := canonicalMetricStateID(pbs.ID, "memory")
-		if m.clearActiveAlertIfPresentNoLock(memAlertID) {
-			log.Debug().
-				Str("alertID", memAlertID).
-				Str("pbs", pbs.Name).
-				Msg("Cleared Memory alert - PBS has alerts disabled")
-		}
-		// Clear offline alert
-		offlineAlertID := canonicalConnectivityStateID(pbs.ID)
-		if m.clearActiveAlertIfPresentNoLock(offlineAlertID) {
-			log.Debug().
-				Str("alertID", offlineAlertID).
-				Str("pbs", pbs.Name).
-				Msg("Cleared offline alert - PBS has alerts disabled")
-		}
-		m.mu.Unlock()
+		m.clearDisabledPBSAlerts(pbs, "PBS has alerts disabled", zerolog.DebugLevel)
 		return
 	}
 
@@ -148,6 +96,14 @@ func (m *Manager) CheckPBS(pbs models.PBSInstance) {
 		input.Memory = &UnifiedResourceMetric{Percent: pbs.Memory}
 	}
 	m.evaluateUnifiedMetrics(input, thresholds, nil)
+}
+
+func (m *Manager) clearDisabledPBSAlerts(pbs models.PBSInstance, reason string, level zerolog.Level) {
+	m.clearAlertsDisabledByPolicy([]policyAlertClear{
+		{stateID: canonicalMetricStateID(pbs.ID, "cpu"), label: "CPU"},
+		{stateID: canonicalMetricStateID(pbs.ID, "memory"), label: "Memory"},
+		{stateID: canonicalConnectivityStateID(pbs.ID), label: "offline"},
+	}, "pbs", pbs.Name, reason, level)
 }
 
 // checkPBSOffline creates an alert for offline PBS instances
