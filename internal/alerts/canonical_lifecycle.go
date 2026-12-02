@@ -280,11 +280,47 @@ func canonicalAlertSeverity(level AlertLevel) alertspecs.AlertSeverity {
 	}
 }
 
+// A discrete evaluation can emit at most one of these diagnostics. Capture
+// the decision's fields under the manager lock, then construct and write the
+// log outside it. State, history, notification admission, and shadow feed
+// ordering remain part of the locked evaluation.
+type canonicalDiscreteDiagnostic struct {
+	message     string
+	alertID     string
+	resourceID  string
+	specID      string
+	err         error
+	trackingKey string
+	maxPerHour  int
+}
+
+func (d *canonicalDiscreteDiagnostic) emit() {
+	if d.message == "" {
+		return
+	}
+	if d.err != nil {
+		log.Warn().Err(d.err).
+			Str("alertID", d.alertID).
+			Str("resourceID", d.resourceID).
+			Str("specID", d.specID).
+			Msg(d.message)
+		return
+	}
+
+	event := log.Debug().Str("alertID", d.alertID)
+	if d.maxPerHour > 0 {
+		event.Str("trackingKey", d.trackingKey).Int("maxPerHour", d.maxPerHour)
+	}
+	event.Msg(d.message)
+}
+
 func (m *Manager) evaluateCanonicalLifecycleAlert(params canonicalLifecycleAlertParams) (alertspecs.EvaluationResult, bool) {
 	if params.Evidence.ObservedAt.IsZero() {
 		params.Evidence.ObservedAt = time.Now()
 	}
 
+	var diagnostic canonicalDiscreteDiagnostic
+	defer diagnostic.emit()
 	m.mu.Lock()
 	migratedAlertIdentity := false
 	defer func() {
@@ -330,21 +366,17 @@ func (m *Manager) evaluateCanonicalLifecycleAlert(params canonicalLifecycleAlert
 	// Validate the spec and evidence exactly as the evaluator did, so
 	// malformed input is skipped rather than misread as a recovery.
 	if err := params.Spec.Validate(); err != nil {
-		log.Warn().
-			Err(err).
-			Str("alertID", storageKey).
-			Str("resourceID", params.ResourceID).
-			Str("specID", params.Spec.ID).
-			Msg("Skipping invalid canonical lifecycle evaluation")
+		diagnostic = canonicalDiscreteDiagnostic{
+			message: "Skipping invalid canonical lifecycle evaluation",
+			alertID: storageKey, resourceID: params.ResourceID, specID: params.Spec.ID, err: err,
+		}
 		return alertspecs.EvaluationResult{}, false
 	}
 	if err := alertspecs.ValidateEvidence(params.Spec.Kind, params.Evidence); err != nil {
-		log.Warn().
-			Err(err).
-			Str("alertID", storageKey).
-			Str("resourceID", params.ResourceID).
-			Str("specID", params.Spec.ID).
-			Msg("Skipping invalid canonical lifecycle evidence")
+		diagnostic = canonicalDiscreteDiagnostic{
+			message: "Skipping invalid canonical lifecycle evidence",
+			alertID: storageKey, resourceID: params.ResourceID, specID: params.Spec.ID, err: err,
+		}
 		return alertspecs.EvaluationResult{}, false
 	}
 
@@ -560,9 +592,7 @@ func (m *Manager) evaluateCanonicalLifecycleAlert(params canonicalLifecycleAlert
 			if params.AddToHistory {
 				m.historyManager.UpdateAlertLastSeenForAlert(alert, alert.LastSeen)
 			}
-			log.Debug().
-				Str("alertID", storageKey).
-				Msg("Alert re-fired within cooldown, reactivated without new history entry")
+			diagnostic = canonicalDiscreteDiagnostic{message: "Alert re-fired within cooldown, reactivated without new history entry", alertID: storageKey}
 			if params.RateLimit && !m.checkRateLimit(trackingKey) {
 				return result, true
 			}
@@ -579,11 +609,10 @@ func (m *Manager) evaluateCanonicalLifecycleAlert(params canonicalLifecycleAlert
 		}
 
 		if params.RateLimit && !m.checkRateLimit(trackingKey) {
-			log.Debug().
-				Str("alertID", storageKey).
-				Str("trackingKey", trackingKey).
-				Int("maxPerHour", m.config.Schedule.MaxAlertsHour).
-				Msg("Lifecycle alert notification suppressed due to rate limit")
+			diagnostic = canonicalDiscreteDiagnostic{
+				message: "Lifecycle alert notification suppressed due to rate limit",
+				alertID: storageKey, trackingKey: trackingKey, maxPerHour: m.config.Schedule.MaxAlertsHour,
+			}
 			return result, true
 		}
 
@@ -624,6 +653,8 @@ func (m *Manager) evaluateCanonicalStatefulAlert(params canonicalStatefulAlertPa
 		params.Evidence.ObservedAt = time.Now()
 	}
 
+	var diagnostic canonicalDiscreteDiagnostic
+	defer diagnostic.emit()
 	m.mu.Lock()
 	migratedAlertIdentity := false
 	defer func() {
@@ -648,21 +679,17 @@ func (m *Manager) evaluateCanonicalStatefulAlert(params canonicalStatefulAlertPa
 	}
 
 	if err := params.Spec.Validate(); err != nil {
-		log.Warn().
-			Err(err).
-			Str("alertID", storageKey).
-			Str("resourceID", params.ResourceID).
-			Str("specID", params.Spec.ID).
-			Msg("Skipping invalid canonical stateful evaluation")
+		diagnostic = canonicalDiscreteDiagnostic{
+			message: "Skipping invalid canonical stateful evaluation",
+			alertID: storageKey, resourceID: params.ResourceID, specID: params.Spec.ID, err: err,
+		}
 		return alertspecs.EvaluationResult{}, false
 	}
 	if err := alertspecs.ValidateEvidence(params.Spec.Kind, params.Evidence); err != nil {
-		log.Warn().
-			Err(err).
-			Str("alertID", storageKey).
-			Str("resourceID", params.ResourceID).
-			Str("specID", params.Spec.ID).
-			Msg("Skipping invalid canonical stateful evidence")
+		diagnostic = canonicalDiscreteDiagnostic{
+			message: "Skipping invalid canonical stateful evidence",
+			alertID: storageKey, resourceID: params.ResourceID, specID: params.Spec.ID, err: err,
+		}
 		return alertspecs.EvaluationResult{}, false
 	}
 
@@ -820,9 +847,7 @@ func (m *Manager) evaluateCanonicalStatefulAlert(params canonicalStatefulAlertPa
 				if params.AddToHistory {
 					m.historyManager.UpdateAlertLastSeenForAlert(alert, alert.LastSeen)
 				}
-				log.Debug().
-					Str("alertID", storageKey).
-					Msg("Stateful alert re-fired within cooldown, reactivated without new history entry")
+				diagnostic = canonicalDiscreteDiagnostic{message: "Stateful alert re-fired within cooldown, reactivated without new history entry", alertID: storageKey}
 				if params.RateLimit && !m.checkRateLimit(trackingKey) {
 					return result, true
 				}
@@ -839,11 +864,10 @@ func (m *Manager) evaluateCanonicalStatefulAlert(params canonicalStatefulAlertPa
 				}
 			}
 			if params.RateLimit && !m.checkRateLimit(trackingKey) {
-				log.Debug().
-					Str("alertID", storageKey).
-					Str("trackingKey", trackingKey).
-					Int("maxPerHour", m.config.Schedule.MaxAlertsHour).
-					Msg("Stateful alert notification suppressed due to rate limit")
+				diagnostic = canonicalDiscreteDiagnostic{
+					message: "Stateful alert notification suppressed due to rate limit",
+					alertID: storageKey, trackingKey: trackingKey, maxPerHour: m.config.Schedule.MaxAlertsHour,
+				}
 				return result, true
 			}
 			m.dispatchAlert(alert, params.DispatchAsync)
@@ -861,11 +885,10 @@ func (m *Manager) evaluateCanonicalStatefulAlert(params canonicalStatefulAlertPa
 				m.historyManager.AddAlertTransition(*alert)
 			}
 			if params.RateLimit && !m.checkRateLimit(trackingKey) {
-				log.Debug().
-					Str("alertID", storageKey).
-					Str("trackingKey", trackingKey).
-					Int("maxPerHour", m.config.Schedule.MaxAlertsHour).
-					Msg("Stateful escalation notification suppressed due to rate limit")
+				diagnostic = canonicalDiscreteDiagnostic{
+					message: "Stateful escalation notification suppressed due to rate limit",
+					alertID: storageKey, trackingKey: trackingKey, maxPerHour: m.config.Schedule.MaxAlertsHour,
+				}
 				return result, true
 			}
 			m.dispatchAlert(alert, params.DispatchAsync)
