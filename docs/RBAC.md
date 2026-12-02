@@ -254,6 +254,31 @@ JSON
 
 Note: Users cannot modify their own role assignments (self-escalation prevention).
 
+### License Seat Limits
+
+When the active licence carries a user seat limit (`max_users`, such as 3 named
+team seats on Pro), single-instance RBAC counts every user with at least one
+assigned role as a seated user. Users with an empty role list (`[]`) do not
+occupy a seat, and plans without a seat cap (such as Business) allow unlimited
+team seats.
+
+- **Blocked new seat:** Assigning roles to a previously unseated user once the
+  seat limit is reached is rejected with HTTP `402` (`feature: "max_users"`)
+  and logged in the [audit log](AUDIT_LOGGING.md) as
+  `user_roles_seat_limit_denied`.
+- **Allowed edits at the cap:** Updating roles for an already-seated user or
+  clearing a user's roles (`{"roleIds": []}`) remains allowed even when the
+  instance is at its seat limit.
+- **Fail-closed check:** If Pulse cannot read saved role assignments to count
+  seated users, it refuses the assignment rather than bypassing the seat limit.
+- **Settings → Security → Users behaviour:** A `402` seat-limit response is a
+  definite rejection, not an unconfirmed save. Pulse shows *"User seat limit
+  reached for this license. Remove a seated user or upgrade your license to
+  assign more team members."*, keeps the role editor open with your draft
+  selections intact, and leaves saved assignments unchanged. Clear roles from
+  or remove an existing seated user, or upgrade your licence in
+  **Settings → System → Plans & Billing** (see [PULSE_PRO.md](PULSE_PRO.md)).
+
 ### Removing User Access
 
 ```bash
