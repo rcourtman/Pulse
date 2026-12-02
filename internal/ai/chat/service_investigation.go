@@ -135,10 +135,6 @@ func (s *Service) ExecuteInvestigationStream(ctx context.Context, req Investigat
 	if parts := strings.SplitN(investigationModel, ":", 2); len(parts) == 2 {
 		loop.SetProviderInfo(parts[0], parts[1])
 	}
-	if s.budgetChecker != nil {
-		loop.SetBudgetChecker(s.budgetChecker)
-	}
-
 	sessionID := req.SessionID
 	if sessionID == "" {
 		sessionID = "investigation-" + strings.TrimSpace(req.Identity.InvestigationID)
@@ -146,6 +142,12 @@ func (s *Service) ExecuteInvestigationStream(ctx context.Context, req Investigat
 	session, err := sessions.EnsureSession(sessionID)
 	if err != nil {
 		return nil, fmt.Errorf("failed to ensure investigation session: %w", err)
+	}
+	if recorder, ok := s.newPatrolTurnUsageRecorder(provider, investigationModel, session.ID, req.ResourceType, req.ResourceID, req.Identity.FindingID); ok {
+		loop.SetTurnUsageRecorder(recorder)
+	}
+	if s.budgetChecker != nil {
+		loop.SetBudgetChecker(s.budgetChecker)
 	}
 	executor.SetResolvedContext(sessions.GetResolvedContext(session.ID))
 	if resourceID := strings.TrimSpace(req.ResourceID); resourceID != "" && !executor.AttachResource(ctx, resourceID, req.ResourceType) {

@@ -273,6 +273,16 @@ type ErrorEvent struct {
 	Message string `json:"message"`
 }
 
+// UsageEvent carries billed token usage observed on a stream that ended before
+// emitting a terminal DoneEvent. Consumers must record this usage without
+// treating the response as completed.
+type UsageEvent struct {
+	InputTokens              int `json:"input_tokens,omitempty"`
+	OutputTokens             int `json:"output_tokens,omitempty"`
+	CacheCreationInputTokens int `json:"cache_creation_input_tokens,omitempty"`
+	CacheReadInputTokens     int `json:"cache_read_input_tokens,omitempty"`
+}
+
 // DoneEvent is the data for "done" stream events
 type DoneEvent struct {
 	StopReason   string     `json:"stop_reason,omitempty"`

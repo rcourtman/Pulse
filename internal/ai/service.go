@@ -234,6 +234,20 @@ type PatrolStreamResponse struct {
 	// ToolCalls carries calls observed by bounded Patrol follow-up passes so
 	// the parent run's durable audit contains every provider action.
 	ToolCalls []ToolCallRecord `json:"tool_calls,omitempty"`
+	// UsageRecorded is true when each completed turn was already recorded into
+	// the cost store at the provider-response boundary.
+	UsageRecorded bool `json:"usage_recorded,omitempty"`
+	// TurnUsages preserves per-response token usage so fallback accounting keeps
+	// tiered prompt-size pricing accurate across multi-turn attempts.
+	TurnUsages []PatrolTurnUsage `json:"turn_usages,omitempty"`
+}
+
+// PatrolTurnUsage holds token buckets for one provider response inside a Patrol run.
+type PatrolTurnUsage struct {
+	InputTokens              int `json:"input_tokens,omitempty"`
+	OutputTokens             int `json:"output_tokens,omitempty"`
+	CacheCreationInputTokens int `json:"cache_creation_input_tokens,omitempty"`
+	CacheReadInputTokens     int `json:"cache_read_input_tokens,omitempty"`
 }
 
 // Service orchestrates AI interactions

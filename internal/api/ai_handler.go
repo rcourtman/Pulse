@@ -696,10 +696,11 @@ func (h *AIHandler) readStateForOrg(orgID string) unifiedresources.ReadState {
 				return readState
 			}
 		}
-		if orgID != "default" {
-			// Security: never fall back to default-org read state for non-default orgs.
-			return nil
-		}
+	}
+	if orgID != "default" {
+		// Security: never fall back to default-org read state for non-default orgs,
+		// even when multi-tenant monitor ownership is nil during startup or reload.
+		return nil
 	}
 
 	return fallbackReadState
@@ -715,10 +716,9 @@ func (h *AIHandler) getConfig(ctx context.Context) *config.Config {
 		if m, err := mtMonitor.GetMonitor(orgID); err == nil && m != nil {
 			return m.GetConfig()
 		}
-		// Security: never fall back to default config for non-default orgs.
-		return nil
 	}
-	return defaultConfig
+	// Security: never fall back to default config for non-default orgs.
+	return nil
 }
 
 func (h *AIHandler) getPersistence(ctx context.Context) AIPersistence {
@@ -731,10 +731,9 @@ func (h *AIHandler) getPersistence(ctx context.Context) AIPersistence {
 		if p, err := mtPersistence.GetPersistence(orgID); err == nil && p != nil {
 			return p
 		}
-		// Security: never fall back to default persistence for non-default orgs.
-		return nil
 	}
-	return defaultPersistence
+	// Security: never fall back to default persistence for non-default orgs.
+	return nil
 }
 
 // loadAIConfig loads AI config for the current context

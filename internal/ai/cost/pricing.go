@@ -80,9 +80,11 @@ type modelPrice struct {
 
 type priceTier struct {
 	// MaxInputTokens is inclusive. Zero means no upper bound.
-	MaxInputTokens   int64
-	InputUSDPerMTok  float64
-	OutputUSDPerMTok float64
+	MaxInputTokens       int64
+	InputUSDPerMTok      float64
+	OutputUSDPerMTok     float64
+	CacheWriteUSDPerMTok float64
+	CacheReadUSDPerMTok  float64
 }
 
 const pricingAsOf = "2026-08-29"
@@ -100,10 +102,16 @@ var providerPrices = map[string][]modelPrice{
 		flatPrice("gpt-4o*", 5.00, 15.00),
 	},
 	"anthropic": {
-		// Anthropic first-party standard API prices, checked from
-		// https://platform.claude.com/docs/en/about-claude/pricing on 2026-08-29.
-		// Keep version-specific rows before the legacy family fallbacks because
+		// Anthropic first-party standard API prices.
+		// Keep version-specific rows before broader family fallbacks because
 		// lookupPrice returns the first matching prefix.
+		// 5.5 model and cache-read rates verified from platform.claude.com on 2026-12-02.
+		anthropicFlatPriceAsOf("claude-opus-5-5*", 4.00, 20.00, 5.00, 0.20, "2026-12-02"),
+		anthropicFlatPriceAsOf("claude-sonnet-5-5*", 2.00, 10.00, 2.50, 0.10, "2026-12-02"),
+		anthropicTieredPriceAsOf("claude-haiku-5-5*", "2026-12-02",
+			priceTier{MaxInputTokens: 100_000, InputUSDPerMTok: 0.10, OutputUSDPerMTok: 0.50, CacheWriteUSDPerMTok: 0.125, CacheReadUSDPerMTok: 0.01},
+			priceTier{InputUSDPerMTok: 0.50, OutputUSDPerMTok: 2.50, CacheWriteUSDPerMTok: 0.625, CacheReadUSDPerMTok: 0.05},
+		),
 		flatPriceAsOf("claude-fable-5*", 10.00, 50.00, "2026-08-29"),
 		flatPriceAsOf("claude-mythos-5*", 10.00, 50.00, "2026-08-29"),
 		flatPriceAsOf("claude-opus-5*", 5.00, 25.00, "2026-08-28"),
@@ -200,6 +208,27 @@ func tieredPrice(pattern string, tiers ...priceTier) modelPrice {
 	}
 }
 
+func anthropicFlatPriceAsOf(pattern string, inputUSDPerMTok, outputUSDPerMTok, cacheWriteUSDPerMTok, cacheReadUSDPerMTok float64, asOf string) modelPrice {
+	return modelPrice{
+		Pattern: pattern,
+		AsOf:    asOf,
+		Tiers: []priceTier{{
+			InputUSDPerMTok:      inputUSDPerMTok,
+			OutputUSDPerMTok:     outputUSDPerMTok,
+			CacheWriteUSDPerMTok: cacheWriteUSDPerMTok,
+			CacheReadUSDPerMTok:  cacheReadUSDPerMTok,
+		}},
+	}
+}
+
+func anthropicTieredPriceAsOf(pattern, asOf string, tiers ...priceTier) modelPrice {
+	return modelPrice{
+		Pattern: pattern,
+		AsOf:    asOf,
+		Tiers:   tiers,
+	}
+}
+
 func lookupPrice(provider, model string, inputTokens int64) (TokenPrice, bool) {
 	provider = strings.ToLower(strings.TrimSpace(provider))
 	model = strings.ToLower(strings.TrimSpace(model))
@@ -223,13 +252,19 @@ func lookupPrice(provider, model string, inputTokens int64) (TokenPrice, bool) {
 				asOf = pricingAsOf
 			}
 			price := TokenPrice{
-				InputUSDPerMTok:  tier.InputUSDPerMTok,
-				OutputUSDPerMTok: tier.OutputUSDPerMTok,
-				AsOf:             asOf,
+				InputUSDPerMTok:      tier.InputUSDPerMTok,
+				OutputUSDPerMTok:     tier.OutputUSDPerMTok,
+				CacheWriteUSDPerMTok: tier.CacheWriteUSDPerMTok,
+				CacheReadUSDPerMTok:  tier.CacheReadUSDPerMTok,
+				AsOf:                 asOf,
 			}
 			if provider == "anthropic" {
-				price.CacheWriteUSDPerMTok = tier.InputUSDPerMTok * anthropicCacheWriteMultiplier
-				price.CacheReadUSDPerMTok = tier.InputUSDPerMTok * anthropicCacheReadMultiplier
+				if price.CacheWriteUSDPerMTok <= 0 {
+					price.CacheWriteUSDPerMTok = tier.InputUSDPerMTok * anthropicCacheWriteMultiplier
+				}
+				if price.CacheReadUSDPerMTok <= 0 {
+					price.CacheReadUSDPerMTok = tier.InputUSDPerMTok * anthropicCacheReadMultiplier
+				}
 			}
 			return price, true
 		}

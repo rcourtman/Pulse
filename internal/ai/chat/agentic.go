@@ -679,6 +679,7 @@ type AgenticLoop struct {
 	totalOutputTokens        int
 	totalCacheCreationTokens int
 	totalCacheReadTokens     int
+	recordedTurns            []TurnUsage
 	totalToolCalls           int
 	totalModelTurns          int
 	totalEvidenceCalls       int
@@ -697,6 +698,9 @@ type AgenticLoop struct {
 
 	// Budget checker called after each turn to enforce token spending limits
 	budgetChecker func() error
+
+	// Turn usage recorder called at the provider-response boundary before budgetChecker
+	turnUsageRecorder func(TurnUsage)
 
 	// Request sanitizer applied immediately before model-bound transport.
 	requestSanitizer func(providers.ChatRequest) providers.ChatRequest
@@ -1284,15 +1288,22 @@ func (a *AgenticLoop) executeWithTools(ctx context.Context, sessionID string, me
 						)
 					}
 
+				case "usage":
+					if data, ok := event.Data.(providers.UsageEvent); ok {
+						a.recordTurnUsage(TurnUsage{
+							InputTokens:              data.InputTokens,
+							OutputTokens:             data.OutputTokens,
+							CacheCreationInputTokens: data.CacheCreationInputTokens,
+							CacheReadInputTokens:     data.CacheReadInputTokens,
+						})
+					}
+
 				case "done":
 					if data, ok := event.Data.(providers.DoneEvent); ok {
 						attemptSawDone = true
 						stopReason = data.StopReason
 						toolCalls = agentcapabilities.NormalizeProviderToolCallsForExecution(data.ToolCalls)
-						a.totalInputTokens += data.InputTokens
-						a.totalCacheCreationTokens += data.CacheCreationInputTokens
-						a.totalCacheReadTokens += data.CacheReadInputTokens
-						a.totalOutputTokens += data.OutputTokens
+						a.recordDoneUsage(data)
 						log.Info().
 							Int("turn", turn).
 							Int("input_tokens_this_turn", data.InputTokens).

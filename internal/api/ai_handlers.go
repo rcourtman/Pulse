@@ -381,14 +381,25 @@ func (h *AISettingsHandler) loadAIConfig(ctx context.Context) (*config.AIConfig,
 // and never constructs one. GetAIService builds and configures a tenant service
 // on first use, which can list provider models and start background workers,
 // so read paths that must not reach an AI provider use this instead.
+func (h *AISettingsHandler) singleTenantServiceMatchesOrg(defaultAIService *ai.Service, orgID string, mtPersistence *config.MultiTenantPersistence, mtMonitor *monitoring.MultiTenantMonitor) bool {
+	if mtPersistence != nil || mtMonitor != nil || defaultAIService == nil {
+		return false
+	}
+	boundOrg := strings.TrimSpace(defaultAIService.GetOrgID())
+	return boundOrg != "" && boundOrg != "default" && boundOrg == orgID
+}
+
 func (h *AISettingsHandler) ExistingAIService(ctx context.Context) *ai.Service {
 	if h == nil {
 		return nil
 	}
 	mtPersistence, mtMonitor, _, _, _, _ := h.stateRefs()
 	defaultAIService := h.providerSnapshot().defaultAIService
-	orgID := GetOrgID(ctx)
-	if orgID == "default" || orgID == "" || (mtPersistence == nil && mtMonitor == nil) {
+	orgID := strings.TrimSpace(GetOrgID(ctx))
+	if orgID == "default" || orgID == "" {
+		return defaultAIService
+	}
+	if h.singleTenantServiceMatchesOrg(defaultAIService, orgID, mtPersistence, mtMonitor) {
 		return defaultAIService
 	}
 	h.aiServicesMu.RLock()
@@ -401,16 +412,18 @@ func (h *AISettingsHandler) GetAIService(ctx context.Context) *ai.Service {
 	providers := h.providerSnapshot()
 	defaultAIService := providers.defaultAIService
 
-	orgID := GetOrgID(ctx)
+	orgID := strings.TrimSpace(GetOrgID(ctx))
 	if orgID == "default" || orgID == "" {
 		return defaultAIService
 	}
 	if mtPersistence == nil {
-		if mtMonitor != nil {
-			log.Warn().Str("orgID", orgID).Msg("Failed to get persistence manager for tenant AI service")
-			return h.newFailClosedTenantService(orgID)
+		if h.singleTenantServiceMatchesOrg(defaultAIService, orgID, mtPersistence, mtMonitor) {
+			return defaultAIService
 		}
-		return defaultAIService
+		// Security: never fall back to a default-org or other-org AI service for a
+		// non-default organization even when both multi-tenant managers are nil.
+		log.Warn().Str("orgID", orgID).Msg("Failed to get persistence manager for tenant AI service")
+		return h.newFailClosedTenantService(orgID)
 	}
 
 	h.aiServicesMu.RLock()
@@ -683,10 +696,11 @@ func (h *AISettingsHandler) readStateForOrg(orgID string) unifiedresources.ReadS
 				return readState
 			}
 		}
-		if orgID != "default" {
-			// Security: never fall back to default-org read state for non-default orgs.
-			return nil
-		}
+	}
+	if orgID != "default" {
+		// Security: never fall back to default-org read state for non-default orgs,
+		// even when multi-tenant monitor ownership is nil during startup or reload.
+		return nil
 	}
 
 	return fallbackReadState
@@ -710,10 +724,11 @@ func (h *AISettingsHandler) unifiedResourceProviderForOrg(orgID string) ai.Unifi
 				}
 			}
 		}
-		if orgID != "default" {
-			// Security: never fall back to default-org unified provider for non-default orgs.
-			return nil
-		}
+	}
+	if orgID != "default" {
+		// Security: never fall back to default-org unified provider for non-default orgs,
+		// even when multi-tenant monitor ownership is nil during startup or reload.
+		return nil
 	}
 
 	return fallbackProvider

@@ -5,7 +5,6 @@ package ai
 import (
 	"context"
 	"fmt"
-	"sync"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/agentexec"
 	aitools "github.com/rcourtman/pulse-go-rewrite/internal/ai/tools"
@@ -48,12 +47,25 @@ type guestIPInfo struct {
 	ip         string
 }
 
+type guestProbeBatchResult struct {
+	guests  []guestIPInfo
+	results map[string]PingResult
+	err     error
+}
+
 // gatherGuestIntelligence builds a map of guest intelligence keyed by guest ID
 // (e.g. "qemu/100" or "lxc/101") and probes reachability via host agents. The entire operation is best-effort
 // and capped at 5 seconds — errors are logged but never block patrol.
 //
 // Requires ReadState to be wired — returns an empty map if it is not.
 func (p *PatrolService) gatherGuestIntelligence(ctx context.Context) map[string]*GuestIntelligence {
+	return p.gatherGuestIntelligenceForScope(ctx, patrolRuntimeState{}, nil)
+}
+
+// gatherGuestIntelligenceForScope builds guest reachability intelligence limited
+// to the canonical effective scope when scope restricts the run. Whole-estate
+// runs (scope == nil) keep full fleet coverage.
+func (p *PatrolService) gatherGuestIntelligenceForScope(ctx context.Context, snap patrolRuntimeState, scope *PatrolScope) map[string]*GuestIntelligence {
 	intel := make(map[string]*GuestIntelligence)
 
 	// ReadState is required — return empty if not wired.
@@ -66,11 +78,22 @@ func (p *PatrolService) gatherGuestIntelligence(ctx context.Context) map[string]
 		return intel
 	}
 
-	// Build a GuestIntelligence entry for every guest
+	var allowedGuestIDs map[string]bool
+	if scope != nil && (len(scope.ResourceIDs) > 0 || len(scope.ResourceTypes) > 0 || scope.AlertIdentifier != "" || scope.FindingID != "") {
+		allowedGuestIDs = make(map[string]bool)
+		for id := range p.buildScopedSetForRuntime(scope, snap) {
+			allowedGuestIDs[id] = true
+		}
+		for _, id := range patrolRuntimeResourceIDs(snap) {
+			allowedGuestIDs[id] = true
+		}
+	}
+
+	// Build a GuestIntelligence entry for every in-scope guest.
 	// Also collect running guests with IPs grouped by node for reachability probing.
 	nodeGuests := make(map[patrolGuestNode][]guestIPInfo) // node -> guests with IPs
 
-	gatherGuestsFromReadState(rs, intel, nodeGuests)
+	gatherGuestsFromReadState(rs, allowedGuestIDs, intel, nodeGuests)
 
 	// Reachability probing via host agents
 	p.mu.RLock()
@@ -81,10 +104,15 @@ func (p *PatrolService) gatherGuestIntelligence(ctx context.Context) map[string]
 		return intel
 	}
 
-	var wg sync.WaitGroup
-	var mu sync.Mutex // protects intel map writes
+	type probeJob struct {
+		node    patrolGuestNode
+		agentID string
+		ips     []string
+		guests  []guestIPInfo
+	}
 
 	agents := prober.GetConnectedAgents()
+	jobs := make([]probeJob, 0, len(nodeGuests))
 	for node, guests := range nodeGuests {
 		agent, ok := aitools.ConnectedAgentForGuestNode(rs, guests[0].resourceID, node.instance, node.name, agents)
 		if !ok {
@@ -101,20 +129,46 @@ func (p *PatrolService) gatherGuestIntelligence(ctx context.Context) map[string]
 			}
 		}
 
-		wg.Add(1)
-		go func(node patrolGuestNode, agentID string, ips []string, guests []guestIPInfo) {
-			defer wg.Done()
+		jobs = append(jobs, probeJob{
+			node:    node,
+			agentID: agent.AgentID,
+			ips:     ips,
+			guests:  guests,
+		})
+	}
 
-			results, err := prober.PingGuests(ctx, agentID, ips)
+	if len(jobs) == 0 {
+		return intel
+	}
+
+	// Workers never mutate intel directly. They send immutable results over a
+	// buffered channel sized to len(jobs) so late workers never race with the
+	// returned map or block after ctx cancellation.
+	resultCh := make(chan guestProbeBatchResult, len(jobs))
+	for _, job := range jobs {
+		go func(job probeJob) {
+			results, err := prober.PingGuests(ctx, job.agentID, job.ips)
 			if err != nil {
-				log.Warn().Err(err).Str("node", node.name).Str("instance", node.instance).Msg("AI Patrol: Guest ping probe failed")
-				return
+				log.Warn().Err(err).Str("node", job.node.name).Str("instance", job.node.instance).Msg("AI Patrol: Guest ping probe failed")
 			}
+			resultCh <- guestProbeBatchResult{
+				guests:  job.guests,
+				results: results,
+				err:     err,
+			}
+		}(job)
+	}
 
-			mu.Lock()
-			defer mu.Unlock()
-			for _, g := range guests {
-				if result, ok := results[g.ip]; ok {
+	completed := 0
+	for completed < len(jobs) {
+		select {
+		case batch := <-resultCh:
+			completed++
+			if batch.err != nil {
+				continue
+			}
+			for _, g := range batch.guests {
+				if result, ok := batch.results[g.ip]; ok {
 					gi := intel[g.guestID]
 					if gi != nil {
 						// A guest with multiple IPs is reachable if ANY IP responds.
@@ -127,21 +181,10 @@ func (p *PatrolService) gatherGuestIntelligence(ctx context.Context) map[string]
 					}
 				}
 			}
-		}(node, agent.AgentID, ips, guests)
-	}
-
-	// Wait for all probes to complete (bounded by caller's context timeout)
-	done := make(chan struct{})
-	go func() {
-		wg.Wait()
-		close(done)
-	}()
-
-	select {
-	case <-done:
-		// All probes completed
-	case <-ctx.Done():
-		log.Warn().Msg("AI Patrol: Guest reachability probing timed out")
+		case <-ctx.Done():
+			log.Warn().Msg("AI Patrol: Guest reachability probing timed out")
+			completed = len(jobs)
+		}
 	}
 
 	probed := 0
@@ -180,11 +223,25 @@ type patrolGuestView interface {
 // StatusOnline because the registry normalizes "running" → "online".
 func gatherGuestsFromReadState(
 	rs unifiedresources.ReadState,
+	allowedGuestIDs map[string]bool,
 	intel map[string]*GuestIntelligence,
 	nodeGuests map[patrolGuestNode][]guestIPInfo,
 ) {
-	gatherGuestIntelligenceFromViews(rs.VMs(), "vm", intel, nodeGuests)
-	gatherGuestIntelligenceFromViews(rs.Containers(), "system-container", intel, nodeGuests)
+	gatherGuestIntelligenceFromViews(rs.VMs(), "vm", allowedGuestIDs, intel, nodeGuests)
+	gatherGuestIntelligenceFromViews(rs.Containers(), "system-container", allowedGuestIDs, intel, nodeGuests)
+}
+
+func guestMatchesAllowedScope(g patrolGuestView, sourceID string, allowedGuestIDs map[string]bool) bool {
+	if allowedGuestIDs == nil {
+		return true
+	}
+	if allowedGuestIDs[sourceID] || (g.ID() != "" && allowedGuestIDs[g.ID()]) {
+		return true
+	}
+	if g.VMID() > 0 && allowedGuestIDs[fmt.Sprintf("%d", g.VMID())] {
+		return true
+	}
+	return false
 }
 
 // gatherGuestIntelligenceFromViews collects per-guest intelligence for one
@@ -192,16 +249,13 @@ func gatherGuestsFromReadState(
 func gatherGuestIntelligenceFromViews[V patrolGuestView](
 	guests []V,
 	guestType string,
+	allowedGuestIDs map[string]bool,
 	intel map[string]*GuestIntelligence,
 	nodeGuests map[patrolGuestNode][]guestIPInfo,
 ) {
 	for _, g := range guests {
 		if g.Template() {
 			continue
-		}
-		gi := &GuestIntelligence{
-			Name:      g.Name(),
-			GuestType: guestType,
 		}
 
 		// Use SourceID (legacy guest ID like "qemu/100") as the map key
@@ -210,6 +264,14 @@ func gatherGuestIntelligenceFromViews[V patrolGuestView](
 		sourceID := g.SourceID()
 		if sourceID == "" {
 			sourceID = g.ID()
+		}
+		if !guestMatchesAllowedScope(g, sourceID, allowedGuestIDs) {
+			continue
+		}
+
+		gi := &GuestIntelligence{
+			Name:      g.Name(),
+			GuestType: guestType,
 		}
 		intel[sourceID] = gi
 

@@ -535,7 +535,7 @@ func (p *PatrolService) runAIAnalysisState(ctx context.Context, snap patrolRunti
 
 	// Gather guest reachability before building seed context
 	intelCtx, intelCancel := context.WithTimeout(ctx, 5*time.Second)
-	guestIntel := p.gatherGuestIntelligence(intelCtx)
+	guestIntel := p.gatherGuestIntelligenceForScope(intelCtx, snap, scope)
 	intelCancel()
 
 	// Phase 1: Deterministic triage
@@ -855,7 +855,38 @@ func (p *PatrolService) runAIAnalysisState(ctx context.Context, snap patrolRunti
 		}
 	}
 
+	var totalInputTokens, totalOutputTokens, totalCacheCreationTokens, totalCacheReadTokens int
+	accumulateAttemptUsage := func(att *patrolStreamAttempt) {
+		if att == nil || att.response == nil {
+			return
+		}
+		totalInputTokens += att.response.InputTokens
+		totalOutputTokens += att.response.OutputTokens
+		totalCacheCreationTokens += att.response.CacheCreationInputTokens
+		totalCacheReadTokens += att.response.CacheReadInputTokens
+		if !att.response.UsageRecorded {
+			if len(att.response.TurnUsages) > 0 {
+				for _, turn := range att.response.TurnUsages {
+					p.recordPatrolUsage(
+						turn.InputTokens,
+						turn.OutputTokens,
+						turn.CacheCreationInputTokens,
+						turn.CacheReadInputTokens,
+					)
+				}
+			} else {
+				p.recordPatrolUsage(
+					att.response.InputTokens,
+					att.response.OutputTokens,
+					att.response.CacheCreationInputTokens,
+					att.response.CacheReadInputTokens,
+				)
+			}
+		}
+	}
+
 	attempt, chatErr := executePatrol(seedContext)
+	accumulateAttemptUsage(attempt)
 	if chatErr != nil && isPatrolContextWindowError(chatErr) {
 		for _, retryBudget := range patrolSeedRetryBudgets(chatErr) {
 			if retryBudget >= seedBudget {
@@ -877,6 +908,7 @@ func (p *PatrolService) runAIAnalysisState(ctx context.Context, snap patrolRunti
 			seedBudget = retryBudget
 			seedContext = retrySeedContext
 			attempt, chatErr = executePatrol(seedContext)
+			accumulateAttemptUsage(attempt)
 			if chatErr == nil {
 				break
 			}
@@ -888,19 +920,15 @@ func (p *PatrolService) runAIAnalysisState(ctx context.Context, snap patrolRunti
 
 	if chatErr != nil {
 		var partialResult *AIAnalysisResult
-		if attempt != nil && attempt.response != nil {
-			p.recordPatrolUsage(attempt.response.InputTokens, attempt.response.OutputTokens, attempt.response.CacheCreationInputTokens, attempt.response.CacheReadInputTokens)
-		}
-		if attempt != nil {
-			inputTokens, outputTokens, cacheCreationTokens, cacheReadTokens := 0, 0, 0, 0
-			if attempt.response != nil {
-				inputTokens = attempt.response.InputTokens
-				outputTokens = attempt.response.OutputTokens
-				cacheCreationTokens = attempt.response.CacheCreationInputTokens
-				cacheReadTokens = attempt.response.CacheReadInputTokens
+		if attempt != nil || patrolHasTokenUsage(totalInputTokens, totalOutputTokens, totalCacheCreationTokens, totalCacheReadTokens) {
+			finalContent := ""
+			var toolCalls []ToolCallRecord
+			if attempt != nil {
+				finalContent = attempt.finalContent
+				toolCalls = attempt.toolCalls
 			}
-			candidate := buildAnalysisResult(attempt.finalContent, attempt.toolCalls, inputTokens, outputTokens, cacheCreationTokens, cacheReadTokens)
-			if candidate.Response != "" || patrolHasTokenUsage(inputTokens, outputTokens, cacheCreationTokens, cacheReadTokens) || len(candidate.ToolCalls) > 0 ||
+			candidate := buildAnalysisResult(finalContent, toolCalls, totalInputTokens, totalOutputTokens, totalCacheCreationTokens, totalCacheReadTokens)
+			if candidate.Response != "" || patrolHasTokenUsage(totalInputTokens, totalOutputTokens, totalCacheCreationTokens, totalCacheReadTokens) || len(candidate.ToolCalls) > 0 ||
 				len(candidate.Findings) > 0 || len(candidate.ResolvedIDs) > 0 || len(candidate.Assessments) > 0 || len(candidate.QueriedFindingIDs) > 0 {
 				partialResult = candidate
 			}
@@ -913,11 +941,10 @@ func (p *PatrolService) runAIAnalysisState(ctx context.Context, snap patrolRunti
 	}
 
 	finalContent := attempt.finalContent
-	inputTokens = attempt.response.InputTokens
-	outputTokens = attempt.response.OutputTokens
-	cacheCreationTokens := attempt.response.CacheCreationInputTokens
-	cacheReadTokens := attempt.response.CacheReadInputTokens
-	p.recordPatrolUsage(attempt.response.InputTokens, attempt.response.OutputTokens, attempt.response.CacheCreationInputTokens, attempt.response.CacheReadInputTokens)
+	inputTokens = totalInputTokens
+	outputTokens = totalOutputTokens
+	cacheCreationTokens := totalCacheCreationTokens
+	cacheReadTokens := totalCacheReadTokens
 
 	log.Debug().
 		Int("input_tokens", inputTokens).

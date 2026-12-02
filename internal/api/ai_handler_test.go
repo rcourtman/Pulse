@@ -2486,8 +2486,8 @@ func TestSetReadStatePropagatesToExistingServices(t *testing.T) {
 	if len(defaultSvc.updates) != 1 || defaultSvc.updates[0] != readState {
 		t.Fatalf("default service read-state updates = %#v, want one propagated read state", defaultSvc.updates)
 	}
-	if len(tenantSvc.updates) != 1 || tenantSvc.updates[0] != readState {
-		t.Fatalf("tenant service read-state updates = %#v, want one propagated read state", tenantSvc.updates)
+	if len(tenantSvc.updates) != 1 || tenantSvc.updates[0] != nil {
+		t.Fatalf("tenant service read-state updates = %#v, want fail-closed nil read state when multi-tenant monitor is unavailable", tenantSvc.updates)
 	}
 	_, _, _, _, storedReadState, _ := h.stateRefs()
 	if storedReadState != readState {
@@ -2792,22 +2792,22 @@ func TestRemoveTenantService_DefaultNoop(t *testing.T) {
 	assert.True(t, exists)
 }
 
-func TestGetConfig_NonDefaultFallsBackWhenMultiTenantUnavailable(t *testing.T) {
+func TestGetConfig_NonDefaultFailsClosedWhenMultiTenantUnavailable(t *testing.T) {
 	cfg := &config.Config{APIToken: "token"}
 	h := newTestAIHandler(cfg, nil, nil)
 	ctx := context.WithValue(context.Background(), OrgIDContextKey, "acme")
 
 	result := h.getConfig(ctx)
-	assert.Same(t, cfg, result)
+	assert.Nil(t, result)
 }
 
-func TestGetPersistence_NonDefaultFallsBackWhenMultiTenantUnavailable(t *testing.T) {
+func TestGetPersistence_NonDefaultFailsClosedWhenMultiTenantUnavailable(t *testing.T) {
 	mockPersist := new(MockAIPersistence)
 	h := newTestAIHandler(nil, mockPersist, nil)
 	ctx := context.WithValue(context.Background(), OrgIDContextKey, "acme")
 
 	result := h.getPersistence(ctx)
-	assert.Same(t, mockPersist, result)
+	assert.Nil(t, result)
 }
 
 func TestGetConfig_NonDefaultInvalidOrgFailsClosedWhenMultiTenantAvailable(t *testing.T) {
