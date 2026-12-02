@@ -1,5 +1,6 @@
 import { Route, Router } from '@solidjs/router';
 import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
+import { createSignal } from 'solid-js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Resource } from '@/types/resource';
 import { DockerApplications } from '../DockerApplications';
@@ -256,11 +257,33 @@ describe('DockerApplications', () => {
       'Stale data',
     );
 
-    // Filtering by Healthy shows only the fresh app.
+    // Top-level stale notice warns when displayed applications carry stale Docker readings.
+    const tableStaleNotice = screen.getByTestId('docker-applications-stale-notice');
+    expect(tableStaleNotice).toHaveAttribute('role', 'status');
+    expect(tableStaleNotice).toHaveTextContent('Some Compose application readings are stale.');
+    expect(tableStaleNotice).toHaveTextContent(
+      'Affected service, container, and status figures reflect the last successful Docker report, not current conditions.',
+    );
+
+    // Filtering by Attention keeps the stale notice visible.
+    fireEvent.click(screen.getByRole('button', { name: /^Attention,\s*2$/i }));
+    expect(screen.getByTestId('docker-applications-stale-notice')).toBeInTheDocument();
+
+    // Filtering by Healthy shows only the fresh app and hides the stale notice.
     fireEvent.click(screen.getByRole('button', { name: /^Healthy,\s*1$/i }));
     expect(screen.getByText('edge-proxy')).toBeInTheDocument();
     expect(screen.queryByText('billing-stack')).toBeNull();
     expect(screen.queryByText('jobs-stack')).toBeNull();
+    expect(screen.queryByTestId('docker-applications-stale-notice')).toBeNull();
+
+    // Switching back to All and narrowing search to a fresh app hides the stale notice.
+    fireEvent.click(screen.getByRole('button', { name: /^All,\s*3$/i }));
+    expect(screen.getByTestId('docker-applications-stale-notice')).toBeInTheDocument();
+    const searchInput = screen.getByPlaceholderText('Search Compose applications or hosts');
+    fireEvent.input(searchInput, { target: { value: 'edge-proxy' } });
+    expect(screen.queryByTestId('docker-applications-stale-notice')).toBeNull();
+    fireEvent.input(searchInput, { target: { value: 'billing-stack' } });
+    expect(screen.getByTestId('docker-applications-stale-notice')).toBeInTheDocument();
 
     cleanup();
     window.history.replaceState(
@@ -315,5 +338,52 @@ describe('DockerApplications', () => {
       'focus-visible:outline-blue-500',
     );
     expect(missingBackLink).not.toHaveClass('text-primary');
+  });
+
+  it('omits the top-level stale notice when all Compose applications are current and clears on live recovery', () => {
+    window.history.replaceState({}, '', '/docker/applications');
+    const staleHost: Resource = {
+      ...makeHost('host-live', 'ops-live-01'),
+      status: 'warning',
+      health: { verdict: 'stale', reasons: [{ code: 'telemetry_stale', detail: '12m' }] },
+      sourceStatus: { docker: { status: 'stale', lastSeen: '2026-11-27T10:00:00Z' } },
+    };
+    const freshHost = makeHost('host-live', 'ops-live-01');
+    const [hosts, setHosts] = createSignal<Resource[]>([staleHost]);
+    const containers = [
+      makeContainer({
+        id: 'c-live-ok',
+        name: 'billing-web',
+        status: 'online',
+        docker: {
+          hostSourceId: 'host-live',
+          hostname: 'ops-live-01',
+          containerId: 'c-live-ok',
+          containerState: 'running',
+          labels: {
+            'com.docker.compose.project': 'billing-stack',
+            'com.docker.compose.service': 'web',
+          },
+        },
+      }),
+    ];
+
+    render(() => (
+      <DockerHostIdentitiesProvider value={() => buildDockerHostIdentities(hosts())}>
+        <Router>
+          <Route
+            path="*"
+            component={() => (
+              <DockerApplications hosts={hosts()} containers={containers} refresh={vi.fn()} />
+            )}
+          />
+        </Router>
+      </DockerHostIdentitiesProvider>
+    ));
+
+    expect(screen.getByTestId('docker-applications-stale-notice')).toBeInTheDocument();
+
+    setHosts([freshHost]);
+    expect(screen.queryByTestId('docker-applications-stale-notice')).toBeNull();
   });
 });

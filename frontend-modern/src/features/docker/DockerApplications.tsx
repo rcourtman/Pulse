@@ -343,6 +343,9 @@ export function DockerApplications(props: {
   };
 
   const filteredEntries = createMemo(() => filterEntries(statusFilter()));
+  const hasStaleDisplayedApplications = createMemo(() =>
+    filteredEntries().some((entry) => Boolean(entry.staleness)),
+  );
   const countForStatus = (value: DockerApplicationStatusFilter) => filterEntries(value).length;
   const hasActiveFilters = () => search().trim().length > 0 || statusFilter() !== 'all';
   const resetFilters = () => {
@@ -392,6 +395,17 @@ export function DockerApplications(props: {
                 />
               }
             >
+              <Show when={hasStaleDisplayedApplications()}>
+                <InlineNotice
+                  tone="warning"
+                  role="status"
+                  data-testid="docker-applications-stale-notice"
+                >
+                  <strong>Some Compose application readings are stale.</strong> Affected service,
+                  container, and status figures reflect the last successful Docker report, not
+                  current conditions.
+                </InlineNotice>
+              </Show>
               <PlatformTableShell
                 title="Compose applications"
                 tableClass="min-w-full table-fixed text-xs md:min-w-[780px]"
