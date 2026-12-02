@@ -158,30 +158,33 @@ func (m *Monitor) ApplyKubernetesReport(report agentsk8s.Report, tokenRecord *co
 		}
 
 		m.mu.Lock()
-		if boundAgentID, exists := m.kubernetesTokenBindings[tokenID]; exists {
-			if boundAgentID != agentID {
-				m.mu.Unlock()
-				tokenHint := tokenHintFromRecord(tokenRecord)
-				if tokenHint != "" {
-					tokenHint = " (" + tokenHint + ")"
-				}
-				log.Warn().
-					Str("tokenID", tokenID).
-					Str("tokenHint", tokenHint).
-					Str("reportingAgentID", agentID).
-					Str("boundAgentID", boundAgentID).
-					Msg("Rejecting Kubernetes report: token already bound to different agent")
-				return models.KubernetesCluster{}, fmt.Errorf("API token%s is already in use by agent %q. Each Kubernetes agent must use a unique API token. Generate a new token for this agent", tokenHint, boundAgentID)
-			}
-		} else {
+		boundAgentID, exists := m.kubernetesTokenBindings[tokenID]
+		if !exists {
 			m.kubernetesTokenBindings[tokenID] = agentID
+		}
+		// A diagnostic write must not hold up other work using the monitor lock.
+		m.mu.Unlock()
+
+		if exists && boundAgentID != agentID {
+			tokenHint := tokenHintFromRecord(tokenRecord)
+			if tokenHint != "" {
+				tokenHint = " (" + tokenHint + ")"
+			}
+			log.Warn().
+				Str("tokenID", tokenID).
+				Str("tokenHint", tokenHint).
+				Str("reportingAgentID", agentID).
+				Str("boundAgentID", boundAgentID).
+				Msg("Rejecting Kubernetes report: token already bound to different agent")
+			return models.KubernetesCluster{}, fmt.Errorf("API token%s is already in use by agent %q. Each Kubernetes agent must use a unique API token. Generate a new token for this agent", tokenHint, boundAgentID)
+		}
+		if !exists {
 			log.Debug().
 				Str("tokenID", tokenID).
 				Str("agentID", agentID).
 				Str("clusterID", identifier).
 				Msg("Bound Kubernetes agent token to agent identity")
 		}
-		m.mu.Unlock()
 	}
 
 	receivedAt := time.Now()
@@ -1181,10 +1184,6 @@ func (m *Monitor) RemoveKubernetesCluster(clusterID string) (models.KubernetesCl
 	m.removedKubernetesClusters[clusterID] = removedAt
 	if cluster.TokenID != "" {
 		delete(m.kubernetesTokenBindings, cluster.TokenID)
-		log.Debug().
-			Str("tokenID", cluster.TokenID).
-			Str("k8sClusterID", clusterID).
-			Msg("Unbound Kubernetes agent token from removed cluster")
 	}
 	m.mu.Unlock()
 
@@ -1196,6 +1195,13 @@ func (m *Monitor) RemoveKubernetesCluster(clusterID string) (models.KubernetesCl
 	})
 
 	m.state.RemoveConnectionHealth(kubernetesConnectionPrefix + clusterID)
+
+	if cluster.TokenID != "" {
+		log.Debug().
+			Str("tokenID", cluster.TokenID).
+			Str("k8sClusterID", clusterID).
+			Msg("Unbound Kubernetes agent token from removed cluster")
+	}
 
 	log.Info().
 		Str("k8sClusterID", clusterID).
