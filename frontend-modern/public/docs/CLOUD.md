@@ -200,7 +200,7 @@ state need separate handling. Verify the destination before retiring the source.
 
 ## See Also
 
-- [Plans & Entitlements](PULSE_PRO.md): feature comparison across Community, Pro, legacy Relay/Pro+, and Cloud
+- [Plans & Entitlements](PULSE_PRO.md): feature comparison across Community, Pro, Business, Enterprise, legacy Relay/Pro+, and Cloud
 - [Installation (Self-Hosted)](INSTALL.md) — self-hosted installation guide
 - [Relay / Mobile Access](RELAY.md): retirement schedule and existing paired-phone guidance
 - [Multi-Tenant](MULTI_TENANT.md), Enterprise/internal multi-organization mode
