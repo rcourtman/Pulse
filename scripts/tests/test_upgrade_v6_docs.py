@@ -241,6 +241,28 @@ class UpgradeV6DocsTest(unittest.TestCase):
             (ROOT / 'frontend-modern/public/docs/SECURITY.md').read_bytes(),
         )
 
+    def test_post_upgrade_links_windows_agent_tmp_update_recovery(self):
+        post = prose(section('Post-Upgrade Checklist').split('### Failed or interrupted upgrade', 1)[0])
+        agent_doc = prose((ROOT / 'docs/UNIFIED_AGENT.md').read_text(encoding='utf-8'))
+        identity_go = (ROOT / 'internal/agentupdate/identity.go').read_text(encoding='utf-8')
+        self.assertIn('downloaded executable %s failed: %w', identity_go)
+        self.assertIn('u.runIdentityProbe(ctx, path, "--version")', identity_go)
+        self.assertIn('### Agent Not Updating', (ROOT / 'docs/UNIFIED_AGENT.md').read_text(encoding='utf-8'))
+        self.assertIn('pulse-agent-*.tmp', agent_doc)
+        for phrase in (
+            'downloaded executable --version failed',
+            'Access is denied',
+            'pulse-agent-*.tmp',
+            'keep endpoint protection and TLS verification enabled',
+            'UNIFIED_AGENT.md#agent-not-updating',
+            'Settings → Infrastructure → Agent Doctor',
+            'install.ps1',
+            'Local Machine',
+            'Trusted Root Certification Authorities',
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, post)
+
 
 if __name__ == '__main__':
     unittest.main()
