@@ -22795,15 +22795,33 @@ func TestMetricStatusStaysOutOfDurableAlertSnapshots(t *testing.T) {
 	if got := metricBreachTime(t, live[0].MetricStatus); !got.Equal(fired.LastSeen) {
 		t.Fatalf("live status lost the breach's date: %v, want %v", got, fired.LastSeen)
 	}
-	for _, alert := range m.snapshotActiveAlerts() {
-		if alert.MetricStatus != nil {
-			t.Fatalf("durable checkpoint carries volatile status for %s: %+v", alert.ID, alert.MetricStatus)
-		}
-	}
-	for _, alert := range m.activeRecoverySnapshot() {
-		if alert.MetricStatus != nil {
-			t.Fatalf("recovery projection carries volatile status for %s: %+v", alert.ID, alert.MetricStatus)
-		}
+	for _, snapshot := range []struct {
+		name   string
+		alerts []*Alert
+	}{
+		{"checkpoint", m.snapshotActiveAlerts()},
+		{"recovery projection", m.activeRecoverySnapshot()},
+	} {
+		t.Run(snapshot.name, func(t *testing.T) {
+			if len(snapshot.alerts) != 1 {
+				t.Fatalf("got %d durable alerts, want one", len(snapshot.alerts))
+			}
+			alert := snapshot.alerts[0]
+			if alert.ID != live[0].ID || !alert.StartTime.Equal(live[0].StartTime) {
+				t.Fatalf("durable snapshot lost the live occurrence: id=%q start=%v", alert.ID, alert.StartTime)
+			}
+			raw, err := json.Marshal(alert)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var fields map[string]json.RawMessage
+			if err := json.Unmarshal(raw, &fields); err != nil {
+				t.Fatal(err)
+			}
+			if _, present := fields["metricStatus"]; present {
+				t.Fatal("durable JSON contains the volatile metricStatus field")
+			}
+		})
 	}
 }
 

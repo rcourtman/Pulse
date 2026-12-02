@@ -182,12 +182,12 @@ class AlertingOutageHelpDocsTest(unittest.TestCase):
         alerts_handler = (ROOT / "internal/api/alerting/alerts.go").read_text(encoding="utf-8")
         alert_model = (ROOT / "internal/alerts/model.go").read_text(encoding="utf-8")
         models_go = (ROOT / "internal/models/models.go").read_text(encoding="utf-8")
-        persistence = (ROOT / "internal/alerts/active_persistence.go").read_text(encoding="utf-8")
-
         self.assertIn('case path == "active" && r.Method == http.MethodGet:', alerts_handler)
         self.assertIn("config.ScopeMonitoringRead", alerts_handler)
         self.assertIn("h.GetActiveAlerts(w, r)", alerts_handler)
-        self.assertIn("clone.MetricStatus = nil", persistence)
+        # The durable omission is exercised by
+        # TestMetricStatusStaysOutOfDurableAlertSnapshots in the Go suite.
+        # Here check the route, wire names, and what the Help tells operators.
 
         for field, source in (
             ("id", alert_model),
