@@ -257,6 +257,11 @@ export const VsphereActivityTable: Component<{
   const sortedRows = createMemo(() =>
     sort.sortRows(tableState.filtered(), getVsphereActivitySortValue),
   );
+  const hasStaleDisplayedRows = createMemo(() =>
+    tableState
+      .filtered()
+      .some((row) => getPlatformResourceStaleNotice('vmware', row.resource) !== null),
+  );
 
   return (
     <Show
@@ -270,6 +275,12 @@ export const VsphereActivityTable: Component<{
       }
     >
       <div class="space-y-3">
+        <Show when={hasStaleDisplayedRows()}>
+          <InlineNotice tone="warning" role="status" data-testid="vsphere-activity-stale-banner">
+            <strong>Some vSphere activity readings are stale.</strong> Affected tasks and events
+            reflect the last successful vCenter poll; newer vCenter activity may be missing.
+          </InlineNotice>
+        </Show>
         <Show when={props.showToolbar !== false}>
           <PlatformTableToolbar
             search={tableState.search}
