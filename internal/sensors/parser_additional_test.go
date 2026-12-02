@@ -5,24 +5,23 @@ import (
 	"testing"
 )
 
-func TestNormalizeSensorKey(t *testing.T) {
-	tests := []struct {
-		chipName   string
-		sensorName string
-		expected   string
-	}{
-		{"nct6687-isa-0a20", "CPU Fan", "nct6687_cpu_fan"},
-		{"amdgpu-pci-0400", "edge-temp", "amdgpu_edge_temp"},
-		{"nvme-pci-0100", "Composite", "nvme_composite"},
+func TestParseSingleChipKeepsLegacySensorKeys(t *testing.T) {
+	data, err := Parse(`{
+		"nct6687-isa-0a20": {"CPU Fan": {"fan1_input": 1300}},
+		"spd5118-i2c-0-50": {"temp1": {"temp1_input": 37}},
+		"nvme-pci-c100": {"Composite": {"temp1_input": 39}, "Sensor 1": {"temp2_input": 42}}
+	}`)
+	if err != nil {
+		t.Fatal(err)
 	}
-
-	for _, tc := range tests {
-		t.Run(tc.expected, func(t *testing.T) {
-			got := normalizeSensorKey(tc.chipName, tc.sensorName)
-			if got != tc.expected {
-				t.Fatalf("normalizeSensorKey(%q, %q) = %q, want %q", tc.chipName, tc.sensorName, got, tc.expected)
-			}
-		})
+	if len(data.Fans) != 1 || data.Fans["nct6687_cpu_fan"] != 1300 {
+		t.Fatalf("single-chip fans = %v", data.Fans)
+	}
+	if len(data.Other) != 2 || data.Other["spd5118_temp1"] != 37 || data.Other["nvme_sensor_1"] != 42 {
+		t.Fatalf("single-chip additional = %v", data.Other)
+	}
+	if len(data.NVMe) != 1 || data.NVMe["nvme0"] != 39 {
+		t.Fatalf("single-chip composites = %v", data.NVMe)
 	}
 }
 

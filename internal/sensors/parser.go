@@ -46,6 +46,18 @@ func Parse(jsonStr string) (*TemperatureData, error) {
 	foundCPUChip := false
 	nvmeTempsByChip := make(map[string]float64)
 
+	chipTypeCounts := make(map[string]int)
+	for chipName, chipData := range sensorsData {
+		// The CPU sysfs fallback's collision suffix is synthetic, not a
+		// second lm-sensors device. It must not rename the real chip's fan.
+		if strings.HasPrefix(chipName, "cpu_thermal-virtual-0-sysfs-") {
+			continue
+		}
+		if _, ok := chipData.(map[string]interface{}); ok {
+			chipTypeCounts[legacySensorChipType(chipName)]++
+		}
+	}
+
 	// Parse each sensor chip
 	for chipName, chipData := range sensorsData {
 		chipMap, ok := chipData.(map[string]interface{})
@@ -74,7 +86,14 @@ func Parse(jsonStr string) (*TemperatureData, error) {
 		}
 
 		// Parse all fans and other temperatures from every chip
-		parseFansAndOther(chipName, chipMap, data)
+		chipType := legacySensorChipType(chipName)
+		keyPrefix := chipType + "_"
+		if chipTypeCounts[chipType] > 1 {
+			// Qualify every sibling, even when some readings are unavailable.
+			// Never leave the formerly ambiguous key assigned to one sibling.
+			keyPrefix = chipName + "/"
+		}
+		parseFansAndOther(chipName, keyPrefix, chipMap, data)
 
 		data.Native = append(data.Native, collectNativeSensors(chipName, chipMap)...)
 	}
@@ -324,7 +343,7 @@ func parseStringTemperature(value string) (float64, bool) {
 
 // parseFansAndOther extracts fan speeds and other temperature readings from a sensor chip.
 // This captures DDR5/RAM temps, motherboard temps, additional NVMe sensors, fan speeds, etc.
-func parseFansAndOther(chipName string, chipMap map[string]interface{}, data *TemperatureData) {
+func parseFansAndOther(chipName, keyPrefix string, chipMap map[string]interface{}, data *TemperatureData) {
 	chipLower := strings.ToLower(chipName)
 
 	for sensorName, sensorData := range chipMap {
@@ -343,9 +362,7 @@ func parseFansAndOther(chipName string, chipMap map[string]interface{}, data *Te
 			if strings.HasPrefix(keyLower, "fan") && strings.HasSuffix(keyLower, "_input") {
 				rpm := extractNumericValue(value)
 				if rpm > 0 {
-					// Create a readable key: chipName_sensorName (e.g., "nct6687_cpu_fan")
-					fanKey := normalizeSensorKey(chipName, sensorName)
-					data.Fans[fanKey] = rpm
+					data.Fans[keyPrefix+normalizeSensorLabel(sensorNameLower)] = rpm
 					log.Debug().
 						Str("chip", chipName).
 						Str("sensor", sensorName).
@@ -382,10 +399,10 @@ func parseFansAndOther(chipName string, chipMap map[string]interface{}, data *Te
 		// Extract other temperature readings (DDR5, motherboard, etc.)
 		tempVal := extractTempInput(sensorMap)
 		if !math.IsNaN(tempVal) && tempVal > 0 && tempVal < 150 { // Sanity check: 0-150°C range
-			tempKey := normalizeSensorKey(chipName, sensorName)
-			// Avoid duplicating temps already in other maps
-			if _, exists := data.Other[tempKey]; !exists {
-				data.Other[tempKey] = tempVal
+			sensorKey := keyPrefix + normalizeSensorLabel(sensorNameLower)
+			// The legacy map exposes one reading per normalized label per chip.
+			if _, exists := data.Other[sensorKey]; !exists {
+				data.Other[sensorKey] = tempVal
 				log.Debug().
 					Str("chip", chipName).
 					Str("sensor", sensorName).
@@ -396,22 +413,17 @@ func parseFansAndOther(chipName string, chipMap map[string]interface{}, data *Te
 	}
 }
 
-// normalizeSensorKey creates a readable, normalized key from chip and sensor names.
-// e.g., "nct6687-isa-0a20" + "CPU Fan" -> "nct6687_cpu_fan"
-func normalizeSensorKey(chipName, sensorName string) string {
-	// Strip the address suffix from chip names (e.g., "-isa-0a20", "-pci-0400")
-	chipClean := chipName
+// legacySensorChipType is the prefix used in the legacy map for a single chip
+// of one type, e.g. "nct6687-isa-0a20" -> "nct6687".
+func legacySensorChipType(chipName string) string {
 	if idx := strings.Index(chipName, "-"); idx > 0 {
-		// Keep just the chip type (e.g., "nct6687", "amdgpu")
-		chipClean = chipName[:idx]
+		chipName = chipName[:idx]
 	}
+	return strings.ToLower(chipName)
+}
 
-	// Normalize sensor name: lowercase, replace spaces with underscores
-	sensorClean := strings.ToLower(sensorName)
-	sensorClean = strings.ReplaceAll(sensorClean, " ", "_")
-	sensorClean = strings.ReplaceAll(sensorClean, "-", "_")
-
-	return fmt.Sprintf("%s_%s", strings.ToLower(chipClean), sensorClean)
+func normalizeSensorLabel(lowerLabel string) string {
+	return strings.ReplaceAll(strings.ReplaceAll(lowerLabel, " ", "_"), "-", "_")
 }
 
 // extractNumericValue extracts a numeric value from an interface{}

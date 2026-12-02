@@ -898,8 +898,7 @@ and `fanN_input` of every chip, keyed `<chip>/<channel>` from the full
 lm-sensors chip name (bus address included) and the canonical channel (`tempN`
 or `fanN`, no leading zeros), with the chip's original feature label, kind,
 unit, unconverted value and an `ok`/`invalid` status. Two chips of one type and
-labels that differ only by case keep separate entries, which the legacy
-`TemperatureCelsius`, `FanRPM` and `Additional` maps cannot do. The key is a
+labels that differ only by case keep separate entries. The key is a
 host-scoped source key, not a physical-device identity: a moved PCI address,
 re-enumerated USB/I²C chip or renumbered channel can change or reuse it, so
 persisted preferences need their own device-binding and migration rules.
@@ -912,9 +911,22 @@ still reports its inventory. Ingest keeps an entry only when its ID is exactly
 `<chip>/<channel>` for a canonical channel of the reported kind, derives the
 unit from the kind, recomputes the status with the same policy, keeps the first
 entry of a repeated ID and applies the same 256 bound. A chip with inventory
-only still skips power collection, as before. The legacy maps keep
-their keys, filters and consumers. Cluster peer collection omits the
-inventory, which belongs to each host's own report.
+only still skips power collection, as before. Cluster peer collection omits
+the inventory, which belongs to each host's own report.
+
+The legacy additional temperature and fan maps retain their filters and
+consumers. A chip alone in its family keeps `<chip-type>_<normalized-label>`.
+If a scan contains more than one chip of a family, every such chip uses
+`<full-chip>/<normalized-label>`; a missing or invalid reading on one sibling
+does not switch the other back to the ambiguous key. The synthetic sysfs CPU
+fallback suffix is not counted as a second chip. A topology change may change
+the displayed key, and normalized labels are not native channel IDs.
+CPU, GPU and NVMe composite projections are unchanged. These additional
+temperature and fan keys are live readings, not Pulse History or alert
+identities. No historical data is relabelled or backfilled.
+`TestAgentCollectTemperaturesSameChipFamily` covers repeated full reports
+with two NVMe devices, DIMMs and fan controllers plus changes in order,
+missing/invalid inputs and a single-chip compatibility key.
 
 This is the identity foundation for #3565. The alert engine reads it only for
 temperature inputs with their own threshold, and Alerts → Thresholds lists it
