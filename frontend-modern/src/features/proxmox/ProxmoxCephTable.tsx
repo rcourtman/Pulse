@@ -9,6 +9,7 @@ import {
 } from 'solid-js';
 import { filterChipStatusDot } from '@/components/shared/FilterBar';
 import { InlineDetailTableRow } from '@/components/shared/InlineDetailTableRow';
+import { InlineNotice } from '@/components/shared/InlineNotice';
 import { StatusDot } from '@/components/shared/StatusDot';
 import type { StatusIndicatorVariant } from '@/utils/status';
 import { TableCell, TableHead, TableRow } from '@/components/shared/Table';
@@ -391,6 +392,9 @@ export const ProxmoxCephTable: Component<{
     });
   };
   const filtered = createMemo(() => filterByStatus(status()));
+  const hasStaleDisplayedClusters = createMemo(() =>
+    filtered().some((cluster) => Boolean(getCephClusterStaleNotice(cluster))),
+  );
   const countForStatus = (value: CephStatusFilter): number => filterByStatus(value).length;
 
   const total = createMemo(() => props.resources.length);
@@ -473,6 +477,13 @@ export const ProxmoxCephTable: Component<{
             />
           }
         >
+          <Show when={hasStaleDisplayedClusters()}>
+            <InlineNotice tone="warning" role="status" data-testid="proxmox-ceph-stale-notice">
+              <strong>Some Ceph cluster readings are stale.</strong> Affected health, quorum, OSD,
+              pool, and capacity figures reflect the last successful Proxmox poll, not current
+              conditions.
+            </InlineNotice>
+          </Show>
           <PlatformTableShell
             tableClass="min-w-0 table-fixed text-xs"
             colgroup={

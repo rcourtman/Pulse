@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "base_sha": "f4a2d1e5122ceb1cf439c6db9f1d031acc1d69c0",
+  "verified_at": "2026-12-02T00:20:58Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/proxmox/ProxmoxCephTable.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/proxmox/ProxmoxCephTable.tsx": "7dd0594788a3865ee0fbab0f3622fcc2d912c86b1885c76d5318a84046ee4357"
+  },
+  "routes": [
+    "/proxmox/ceph"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900,
+      "theme": "light"
+    },
+    {
+      "width": 390,
+      "height": 900,
+      "theme": "dark"
+    }
+  ],
+  "states": [
+    "Paired All view with stale last-healthy cluster, stale critical cluster, and current healthy peer",
+    "Paired Healthy filter narrowing to current-only cluster hides stale notice",
+    "Paired all-current control view with zero stale clusters remains unchanged"
+  ],
+  "interactions": [
+    "Click Healthy filter on desktop and open Filters disclosure then Healthy on phone; notice hides with zero overflow",
+    "All 12 paired before/after PNGs visually inspected; zero console or page errors"
+  ],
+  "browser": "Playwright 1.56.1 / Chromium 141.0.7390.37"
+}
