@@ -622,7 +622,14 @@ ownership before closing its transport and cancels in-flight RPC work
 (including a socket blocked in negotiation) without waiting for an appliance
 timeout or replaying interrupted operations.
 
-When TrueNAS polling goes quiet or hits a collection error, clear ZFS pools in
+When TrueNAS polling goes quiet or hits a collection error, **TrueNAS → Storage**
+(`/truenas/storage`) shows a filter-aware warning banner above the table whenever
+any displayed pool, dataset, or physical disk has stale TrueNAS readings
+(**Some TrueNAS storage readings are stale.** `Affected pool, dataset, and disk
+capacity, health, and temperature figures reflect the last successful TrueNAS
+poll, not current conditions.`), hiding automatically when active status,
+storage type, or search filters narrow to current-only items or when live
+readings recover. Clear ZFS pools in
 **TrueNAS → Storage** switch to amber **Stale** (leaving **Status: Healthy**,
 joining **Status: Needs attention** and **Status: Warning**, and sorting ahead
 of fresh healthy pools), while **Degraded**, **Faulted**, **Offline**, and open

@@ -114,7 +114,13 @@ An independent availability check (such as an HTTPS or port check) can keep
 passing while the PMG poll stops or lags. A passing availability check does not
 make mail, queue or quarantine counts current.
 
-When the PMG poll is stale, **Proxmox → Mail Gateway** keeps the retained mail,
+When the PMG poll is stale, **Proxmox → Mail Gateway** (`/proxmox/mail`) shows a
+filter-aware warning banner above the table whenever any displayed gateway has
+stale PMG readings (**Some Mail Gateway readings are stale.** `Affected uptime,
+mail-flow, quarantine, and queue figures reflect the last successful Mail
+Gateway poll, not current conditions.`), hiding automatically when active status
+or search filters narrow to current-only gateways or when live readings recover.
+The table keeps the retained mail,
 quarantine and node queue counts visible so you do not lose the last known
 figures, labels the row **Readings stale**, and takes the gateway out of
 **Healthy** into **Degraded** in the status filter:
