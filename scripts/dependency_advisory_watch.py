@@ -19,6 +19,7 @@ from pathlib import Path
 
 GHSA_RE = re.compile(r"GHSA(?:-[23456789cfghjmpqrvwx]{4}){3}")
 PACKAGE_RE = re.compile(r"^(?:@[a-z0-9][a-z0-9._~-]*/)?[a-z0-9][a-z0-9._~-]*$")
+COMMIT_RE = re.compile(r"[a-f0-9]{40}")
 FINDING_PREFIX = "audit finding "
 UNREACHABLE_MARKER = "could not reach the advisory endpoint"
 FIX_STEPS = (
@@ -67,11 +68,18 @@ def markdown_cell(value: object) -> str:
     return text
 
 
-def render(branch: str, outcome: str, log: str) -> tuple[str, str | None]:
+def render(branch: str, outcome: str, log: str, audited_sha: str) -> tuple[str, str | None]:
     """Return the step summary and the annotation (None when clean)."""
     findings = parse_findings(log)
     header = f"## Frontend dependency audit: `{branch}`\n\n"
+    if audited_sha:
+        header += f"Manifest source: `{audited_sha}` (fetched main, not the workflow checkout).\n\n"
+    else:
+        header += "Manifest source unavailable: no complete input pair was recorded.\n\n"
     if outcome == "success":
+        if not audited_sha:
+            text = "Cannot verify the audit verdict without the exact manifest source."
+            return header + text + "\n", text
         note = ""
         if UNREACHABLE_MARKER in log:
             note = " The advisory endpoint did not answer, so this run proves nothing new."
@@ -144,6 +152,7 @@ def main(argv: list[str] | None = None) -> int:
     commands = parser.add_subparsers(dest="command", required=True)
     summary = commands.add_parser("summary")
     summary.add_argument("--branch", required=True)
+    summary.add_argument("--audited-sha", required=True)
     summary.add_argument("--outcome", required=True)
     summary.add_argument("--log", required=True, type=Path)
     summary.add_argument("--summary-file", required=True, type=Path)
@@ -152,15 +161,20 @@ def main(argv: list[str] | None = None) -> int:
     if args.branch != "main":
         print(f"refusing unexpected branch name {args.branch!r}", file=sys.stderr)
         return 2
+    if args.audited_sha and not COMMIT_RE.fullmatch(args.audited_sha):
+        print("refusing invalid manifest source SHA", file=sys.stderr)
+        return 2
     try:
         log = args.log.read_text(encoding="utf-8", errors="replace")
     except OSError:
         log = ""
-    body, annotation = render(args.branch, args.outcome, log)
+    body, annotation = render(args.branch, args.outcome, log, args.audited_sha)
     with args.summary_file.open("a", encoding="utf-8") as stream:
         stream.write(body)
     if annotation:
         print(f"::error title=Dependency advisory watch ({args.branch})::{annotation}")
+    if args.outcome == "success" and not args.audited_sha:
+        return 2
     return 0
 
 

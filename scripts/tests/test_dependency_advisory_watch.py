@@ -19,6 +19,7 @@ ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "scripts" / "dependency_advisory_watch.py"
 WORKFLOW_PATH = ROOT / ".github" / "workflows" / "dependency-advisory-watch.yml"
 BUILD_AND_TEST = ROOT / ".github" / "workflows" / "build-and-test.yml"
+AUDITED_SHA = "a" * 40
 SPEC = importlib.util.spec_from_file_location("dependency_advisory_watch", SCRIPT)
 watch = importlib.util.module_from_spec(SPEC)
 assert SPEC.loader is not None
@@ -46,12 +47,14 @@ def audit_log(*findings: dict) -> str:
 
 
 class SummaryTest(unittest.TestCase):
-    def run_summary(self, branch: str, outcome: str, log: str) -> tuple[subprocess.CompletedProcess, str]:
+    def run_summary(self, branch: str, outcome: str, log: str,
+                    audited_sha: str = AUDITED_SHA) -> tuple[subprocess.CompletedProcess, str]:
         with tempfile.TemporaryDirectory() as directory:
             log_path = Path(directory) / "audit.log"
             summary = Path(directory) / "summary.md"
             log_path.write_text(log, encoding="utf-8")
             result = subprocess.run([sys.executable, str(SCRIPT), "summary", "--branch", branch,
+                                     "--audited-sha", audited_sha,
                                      "--outcome", outcome, "--log", str(log_path), "--summary-file", str(summary)],
                                     capture_output=True, text=True, check=False)
             return result, summary.read_text(encoding="utf-8") if summary.exists() else ""
@@ -60,6 +63,7 @@ class SummaryTest(unittest.TestCase):
         result, summary = self.run_summary("main", "failure", audit_log(FINDING, TRANSITIVE))
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("`main`", summary)
+        self.assertIn(f"Manifest source: `{AUDITED_SHA}`", summary)
         self.assertIn("GHSA-p98j-92pf-mc4p", summary)
         self.assertIn("GHSA-q2hr-2g5m-vwhr", summary)
         self.assertIn("dependencySecurity.test.ts", summary)
@@ -118,6 +122,20 @@ class SummaryTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertNotIn("::error", result.stdout)
         self.assertIn("No advisories reported.", summary)
+        self.assertIn(f"Manifest source: `{AUDITED_SHA}`", summary)
+
+    def test_success_without_source_is_not_a_clean_verdict(self) -> None:
+        result, summary = self.run_summary("main", "success", "", "")
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("Manifest source unavailable", summary)
+        self.assertNotIn("No advisories reported.", summary)
+        self.assertIn("Cannot verify the audit verdict", result.stdout)
+
+    def test_malformed_source_is_not_rendered(self) -> None:
+        result, summary = self.run_summary("main", "success", "", "main\n::error::bad")
+        self.assertEqual(result.returncode, 2)
+        self.assertEqual(summary, "")
+        self.assertEqual(result.stdout, "")
 
     def test_unreachable_endpoint_is_not_called_an_advisory(self) -> None:
         log = "::error::npm audit (all) could not reach the advisory endpoint after 3 attempts\n"
@@ -127,7 +145,8 @@ class SummaryTest(unittest.TestCase):
         self.assertIn("No advisory was observed", summary)
 
     def test_install_failure_without_audit_is_reported(self) -> None:
-        result, _ = self.run_summary("main", "skipped", "")
+        result, summary = self.run_summary("main", "skipped", "", "")
+        self.assertIn("Manifest source unavailable", summary)
         self.assertIn("failed without an advisory finding", result.stdout)
 
     def test_unexpected_branch_name_is_refused(self) -> None:
@@ -179,14 +198,24 @@ class WorkflowContractTest(unittest.TestCase):
         self.assertIn("for file in package.json package-lock.json", read["run"])
         summary = next(step for step in audit["steps"] if step.get("name") == "Report advisories and fix")
         self.assertEqual(summary["env"]["BRANCH"], "main")
+        self.assertEqual(summary["env"]["AUDITED_SHA"], "${{ steps.inputs.outputs.audited_sha }}")
+        self.assertIn('--audited-sha "${AUDITED_SHA}"', summary["run"])
 
     def test_real_input_recipe_is_fixed_main_and_never_executes_fetched_code(self) -> None:
+        self.check_input_recipe(lockfile_available=True)
+
+    def test_incomplete_input_pair_never_publishes_a_source(self) -> None:
+        self.check_input_recipe(lockfile_available=False)
+
+    def check_input_recipe(self, *, lockfile_available: bool) -> None:
         read = next(step for step in self.workflow["jobs"]["audit"]["steps"]
                     if step.get("name") == "Read main's lockfile inputs")
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             fake_git = root / "git"
             calls = root / "calls.jsonl"
+            output = root / "output"
+            output.touch()
             fake_git.write_text(
                 f"#!{sys.executable}\n"
                 "import json, os, sys\n"
@@ -194,16 +223,26 @@ class WorkflowContractTest(unittest.TestCase):
                 "with open(os.environ['CALLS'], 'a') as stream: stream.write(json.dumps(args)+'\\n')\n"
                 "if args == ['fetch', '--no-tags', '--depth=1', 'origin', '+refs/heads/main:refs/remotes/audited/head']: pass\n"
                 "elif args == ['rev-parse', 'refs/remotes/audited/head']: print('a'*40)\n"
-                "elif args == ['show', 'refs/remotes/audited/head:frontend-modern/package.json']: print('{}')\n"
-                "elif args == ['show', 'refs/remotes/audited/head:frontend-modern/package-lock.json']: print('{\"lockfileVersion\":3}')\n"
+                f"elif args == ['show', '{AUDITED_SHA}:frontend-modern/package.json']: print('{{}}')\n"
+                f"elif args == ['show', '{AUDITED_SHA}:frontend-modern/package-lock.json']:\n"
+                "    if os.environ['LOCKFILE_AVAILABLE'] != 'yes': sys.exit(128)\n"
+                "    print('{\"lockfileVersion\":3}')\n"
                 "else: sys.exit(19)\n", encoding="utf-8")
             fake_git.chmod(0o755)
             result = subprocess.run(["bash", "-c", read["run"]], capture_output=True, text=True,
                                     env={**os.environ, "PATH": f"{root}:{os.environ['PATH']}",
                                          "AUDITED": str(root / "audited"), "CALLS": str(calls),
+                                         "GITHUB_SHA": "b" * 40, "GITHUB_OUTPUT": str(output),
+                                         "LOCKFILE_AVAILABLE": "yes" if lockfile_available else "no",
                                          "BRANCH": "release/v6.6"}, check=False)
+            if not lockfile_available:
+                self.assertEqual(result.returncode, 128, result.stderr)
+                self.assertEqual(output.read_text(), "")
+                self.assertNotIn("AUDITED_MAIN_SHA", result.stdout)
+                return
             self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertEqual(result.stdout, "AUDITED_MAIN_SHA=" + "a" * 40 + "\n")
+            self.assertEqual(result.stdout, f"AUDITED_MAIN_SHA={AUDITED_SHA}\n")
+            self.assertEqual(output.read_text(), f"audited_sha={AUDITED_SHA}\n")
             self.assertEqual(json.loads((root / "audited/package.json").read_text()), {})
             self.assertEqual(json.loads((root / "audited/package-lock.json").read_text()), {"lockfileVersion": 3})
             commands = [json.loads(row) for row in calls.read_text().splitlines()]
