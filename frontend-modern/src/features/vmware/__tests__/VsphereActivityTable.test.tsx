@@ -1,10 +1,15 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@solidjs/testing-library';
-import { createSignal, type JSX } from 'solid-js';
+import { batch, createMemo, createSignal, type JSX } from 'solid-js';
+import { createStore, reconcile } from 'solid-js/store';
 import { Route, Router } from '@solidjs/router';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { VsphereActivityTable } from '@/features/vmware/VsphereActivityTable';
-import { buildVmwareActivityRows, filterVmwareActivity } from '@/features/vmware/vmwarePageModel';
+import {
+  buildVmwareActivityRows,
+  buildVmwarePageModel,
+  filterVmwareActivity,
+} from '@/features/vmware/vmwarePageModel';
 import type { Resource } from '@/types/resource';
 
 // Record drawers link to the object they are about, which needs a router.
@@ -428,6 +433,85 @@ describe('VsphereActivityTable', () => {
       />
     ));
 
+    expect(screen.queryByTestId('vsphere-activity-stale-banner')).not.toBeInTheDocument();
+  });
+
+  it('clears the stale-readings banner after filter toggles and fine-grained store recovery', async () => {
+    const staleHost = makeVm({
+      id: 'esxi-01',
+      type: 'agent',
+      name: 'esxi-01.lab.local',
+      displayName: 'esxi-01.lab.local',
+      sourceStatus: { vmware: { status: 'stale', error: 'vCenter poll timed out' } },
+      health: { verdict: 'stale', reasons: [{ code: 'telemetry_stale', detail: '18m' }] },
+      vmware: {
+        entityType: 'host',
+        managedObjectId: 'host-101',
+        connectionId: 'vc-lab',
+        connectionName: 'Lab vCenter',
+      },
+      recentChanges: [],
+    });
+    const freshHost = makeVm({
+      id: 'esxi-02',
+      type: 'agent',
+      name: 'esxi-02.lab.local',
+      displayName: 'esxi-02.lab.local',
+      sourceStatus: { vmware: { status: 'online' }, agent: { status: 'stale' } },
+      health: { verdict: 'ok', reasons: [] },
+      vmware: {
+        entityType: 'host',
+        managedObjectId: 'host-102',
+        connectionId: 'vc-prod',
+        connectionName: 'Prod vCenter',
+      },
+      recentChanges: [],
+    });
+    const changes = [
+      {
+        ...makeVm().recentChanges![0],
+        id: 'activity-task-host',
+        resourceId: 'esxi-01',
+        metadata: {
+          ...makeVm().recentChanges![0].metadata,
+          vmwareManagedObjectId: 'host-101',
+          vmwareEntityType: 'host',
+        },
+      },
+      {
+        ...makeVm().recentChanges![1],
+        id: 'activity-event-host',
+        resourceId: 'esxi-02',
+        metadata: {
+          ...makeVm().recentChanges![1].metadata,
+          vmwareManagedObjectId: 'host-102',
+          vmwareEntityType: 'host',
+        },
+      },
+    ];
+    const [resources, setResources] = createStore<Resource[]>([staleHost, freshHost]);
+    const model = createMemo(() => buildVmwarePageModel(resources, changes));
+
+    renderInRouter(() => (
+      <VsphereActivityTable
+        activity={model().activity}
+        emptyIcon={<span />}
+        emptyTitle="No activity"
+        emptyDescription="No activity"
+      />
+    ));
+
+    expect(screen.getByTestId('vsphere-activity-stale-banner')).toBeInTheDocument();
+    await fireEvent.click(screen.getByRole('button', { name: 'Events, 1' }));
+    expect(screen.queryByTestId('vsphere-activity-stale-banner')).not.toBeInTheDocument();
+    await fireEvent.click(screen.getByRole('button', { name: 'All, 2' }));
+    expect(screen.getByTestId('vsphere-activity-stale-banner')).toBeInTheDocument();
+
+    batch(() => {
+      setResources(0, 'sourceStatus', reconcile({ vmware: { status: 'online' } }));
+      setResources(0, 'health', reconcile({ verdict: 'ok', reasons: [] }));
+    });
+    expect(document.querySelectorAll('[data-vsphere-activity-stale="true"]')).toHaveLength(0);
     expect(screen.queryByTestId('vsphere-activity-stale-banner')).not.toBeInTheDocument();
   });
 });
