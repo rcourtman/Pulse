@@ -288,7 +288,15 @@ command, URL or report.
   resource identity. A successful Test does not prove ordinary delivery; do not
   send a Test, trigger an alert or replay a queue just to complete this checklist.
 - Check agents individually where used. A current server does not prove that
-  every installed agent upgraded, authenticated or resumed reporting.
+  every installed agent upgraded, authenticated or resumed reporting. On Windows,
+  if an agent's automatic update fails with `downloaded executable --version failed`
+  and `Access is denied` on a `pulse-agent-*.tmp` path, keep endpoint protection
+  and TLS verification enabled and follow
+  [Windows agent update recovery](UNIFIED_AGENT.md#agent-not-updating) (using
+  **Settings → Infrastructure → Agent Doctor** so `install.ps1` prepares a `.exe`
+  binary while keeping the saved agent ID and hostname, and trusting any private
+  or self-signed HTTPS certificate in the Windows **Local Machine** Trusted Root
+  Certification Authorities store).
 - If monitoring was paused for backup safety, restore only its previously active
   services/timers after independent thaw, every-covered-filesystem writes and
   workload liveness checks pass. An OK backup task is not that proof.
