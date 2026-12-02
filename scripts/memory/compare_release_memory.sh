@@ -249,6 +249,13 @@ run_tree() {
       mv "${heap}.partial" "${heap}" || true
     fi
   fi
+  # Read what Pulse serves, not what the synthetic upstreams sent. Keep this
+  # outside sampling and heap profiling so the read cannot change either arm's
+  # measured workload. Missing reads remain diagnostics, not a memory verdict.
+  if [[ "${ESTATE}" == proxmox && "${driver_status}" == 0 ]] && kill -0 "${pid}" 2>/dev/null; then
+    python3 "${SCRIPT_DIR}/read_backups_inventory.py" "${port}" \
+      > "${OUT_DIR}/proxmox-backups-${label}.json" || true
+  fi
   local stop_request_status=0 pulse_status=0 before_stop=null after_stop_request=null
   # Pulse can exit between the liveness check and the end of the profile read.
   # Require the stop request itself to succeed, then inspect the actual wait.
