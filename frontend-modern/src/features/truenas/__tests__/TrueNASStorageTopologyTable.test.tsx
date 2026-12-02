@@ -647,13 +647,13 @@ describe('TrueNASStorageTopologyTable', () => {
       expect(screen.getByTestId('truenas-storage-stale-notice')).toBeInTheDocument();
     });
 
-    // Reset to All, then filter Storage type to Disks (only current disk displayed).
-    fireEvent.click(screen.getByRole('button', { name: /^All,\s*3$/i }));
+    // Reset to All, then filter Storage type to Physical disks (only current disk displayed).
+    fireEvent.click(screen.getAllByRole('button', { name: /^All,\s*3$/i })[0]);
     await waitFor(() => {
       expect(screen.getByTestId('truenas-storage-stale-notice')).toBeInTheDocument();
     });
 
-    fireEvent.click(screen.getByRole('button', { name: /^Disks,\s*1$/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^Physical disks,\s*1$/i }));
     await waitFor(() => {
       expect(screen.queryByTestId('truenas-storage-stale-notice')).toBeNull();
     });
