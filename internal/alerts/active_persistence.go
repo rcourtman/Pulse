@@ -181,17 +181,22 @@ func (m *Manager) snapshotActiveAlerts() []*Alert {
 		if alert == nil {
 			continue
 		}
-		clone := alert.Clone()
-		backfillCanonicalIdentity(clone)
-		clone.ID = exportedAlertID(clone, clone.ID)
-		// The live status changes on every poll while a threshold alert
-		// holds; keeping it out of the checkpoint keeps an unchanged alert
-		// set byte-identical, so the recovery mirror is not rewritten.
-		clone.MetricStatus = nil
-		alerts = append(alerts, clone)
+		alerts = append(alerts, cloneDurableActiveAlert(alert))
 	}
 	m.mu.RUnlock()
 	return alerts
+}
+
+// cloneDurableActiveAlert owns the recovery fields without copying the live
+// metric status. That status changes with every observation; it belongs only
+// in the live projection and must not make an unchanged checkpoint differ.
+func cloneDurableActiveAlert(alert *Alert) *Alert {
+	durable := *alert
+	durable.MetricStatus = nil
+	clone := durable.Clone()
+	backfillCanonicalIdentity(clone)
+	clone.ID = exportedAlertID(clone, clone.ID)
+	return clone
 }
 
 func (m *Manager) writeActiveAlertsRecoveryMirror(alerts []*Alert, boundaries ...eventlog.JournalBoundary) error {
@@ -371,10 +376,7 @@ func (m *Manager) setActiveRecoveryAlert(alert *Alert, fallback string, control 
 	if m == nil || alert == nil {
 		return
 	}
-	clone := alert.Clone()
-	backfillCanonicalIdentity(clone)
-	clone.ID = exportedAlertID(clone, clone.ID)
-	clone.MetricStatus = nil
+	clone := cloneDurableActiveAlert(alert)
 	storageKey := activeAlertStorageKey(clone, fallback)
 	if storageKey == "" {
 		return
