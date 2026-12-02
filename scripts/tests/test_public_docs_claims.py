@@ -716,9 +716,9 @@ class AIAutonomyHelpDocsTest(unittest.TestCase):
         self.assertEqual(pro_doc, pro_mirror)
         pro_norm = " ".join(pro_doc.split())
         for phrase in (
-            "| `FeatureExternalProbe` | `external_probe` | External Probes | N | N | Y | Y |",
+            "| `FeatureExternalProbe` | `external_probe` | External Probes | N | N | Y | Y | Y |",
             "Remote availability-check observation locations on connected agents. Local server checks remain included in Community.",
-            "| `FeatureUnlimited` | `unlimited` | Hosted Capacity Policy | N | N | N | Y* |",
+            "| `FeatureUnlimited` | `unlimited` | Hosted Capacity Policy | N | N | N | N | Y* |",
             "External availability-check probes from connected remote agents (`external_probe`).",
             "`external_probe`, and `multi_tenant`",
         ):
