@@ -259,9 +259,15 @@ Note: Users cannot modify their own role assignments (self-escalation prevention
 When the active licence carries a user seat limit (`max_users`, such as 3 named
 team seats on Pro), single-instance RBAC counts every user with at least one
 assigned role as a seated user. Users with an empty role list (`[]`) do not
-occupy a seat, and plans without a seat cap (such as Business) allow unlimited
-team seats.
+occupy a seat, and plans without a seat cap (such as Business, Lifetime,
+Community, or grandfathered licences) allow unlimited team seats and omit
+`max_users` from `/api/license/runtime-capabilities` `limits`.
 
+- **Seat usage in Settings → Security → Users:** When a seat limit applies and
+  at least one user record is loaded, the User Access summary bar shows
+  `X of Y seats used`. When the instance reaches its cap, Pulse highlights that
+  counter and shows **Upgrade for unlimited seats** alongside it unless
+  commercial surfaces are hidden by the deployment's presentation policy.
 - **Blocked new seat:** Assigning roles to a previously unseated user once the
   seat limit is reached is rejected with HTTP `402` (`feature: "max_users"`)
   and logged in the [audit log](AUDIT_LOGGING.md) as
@@ -271,13 +277,14 @@ team seats.
   instance is at its seat limit.
 - **Fail-closed check:** If Pulse cannot read saved role assignments to count
   seated users, it refuses the assignment rather than bypassing the seat limit.
-- **Settings → Security → Users behaviour:** A `402` seat-limit response is a
-  definite rejection, not an unconfirmed save. Pulse shows *"User seat limit
-  reached for this license. Remove a seated user or upgrade your license to
-  assign more team members."*, keeps the role editor open with your draft
-  selections intact, and leaves saved assignments unchanged. Clear roles from
-  or remove an existing seated user, or upgrade your licence in
-  **Settings → System → Plans & Billing** (see [PULSE_PRO.md](PULSE_PRO.md)).
+- **Manage Access 402 handling:** A `402` seat-limit response is a definite
+  rejection, not an unconfirmed save. Pulse shows *"User seat limit reached for
+  this license. Remove a seated user or upgrade your license to assign more team
+  members."*, includes a **View Business plan** link when commercial surfaces
+  are enabled, keeps the role editor open with your draft selections intact, and
+  leaves saved assignments unchanged. Clear roles from or remove an existing
+  seated user, or upgrade your licence in **Settings → System → Plans &
+  Billing** (see [PULSE_PRO.md](PULSE_PRO.md)).
 
 ### Removing User Access
 

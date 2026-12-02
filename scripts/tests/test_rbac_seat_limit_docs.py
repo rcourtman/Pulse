@@ -18,6 +18,10 @@ LIMIT_SRC = ROOT / "internal/api/user_limit_enforcement.go"
 HANDLER_SRC = ROOT / "internal/api/access_control_handlers.go"
 PRESENTATION_SRC = ROOT / "frontend-modern/src/utils/rbacPresentation.ts"
 PANEL_STATE_SRC = ROOT / "frontend-modern/src/components/Settings/useUserAssignmentsPanelState.ts"
+PANEL_SRC = ROOT / "frontend-modern/src/components/Settings/UserAssignmentsPanel.tsx"
+DIALOG_SRC = ROOT / "frontend-modern/src/components/Settings/UserAssignmentsDialog.tsx"
+GATE_SRC = ROOT / "frontend-modern/src/components/Settings/useRBACFeatureGateState.ts"
+ENTITLEMENT_SRC = ROOT / "pkg/licensing/entitlement_payload.go"
 
 
 def plain(text: str) -> str:
@@ -35,6 +39,10 @@ class RBACSeatLimitDocsTest(unittest.TestCase):
         self.handler_src = HANDLER_SRC.read_text(encoding="utf-8")
         self.presentation_src = PRESENTATION_SRC.read_text(encoding="utf-8")
         self.panel_state_src = PANEL_STATE_SRC.read_text(encoding="utf-8")
+        self.panel_src = PANEL_SRC.read_text(encoding="utf-8")
+        self.dialog_src = DIALOG_SRC.read_text(encoding="utf-8")
+        self.gate_src = GATE_SRC.read_text(encoding="utf-8")
+        self.entitlement_src = ENTITLEMENT_SRC.read_text(encoding="utf-8")
 
     def test_shipped_mirrors_match_docs(self) -> None:
         self.assertEqual(RBAC_DOC.read_bytes(), RBAC_MIRROR.read_bytes())
@@ -59,18 +67,30 @@ class RBACSeatLimitDocsTest(unittest.TestCase):
             self.presentation_src,
         )
         self.assertIn("[400, 401, 402, 403, 404, 409, 422, 429]", self.panel_state_src)
+        self.assertIn("if status.MaxUsers > 0 {", self.entitlement_src)
+        self.assertIn("Key:     MaxUsersLicenseGateKey,", self.entitlement_src)
+        self.assertIn("getRuntimeLimit('max_users')", self.gate_src)
+        self.assertIn("if (!showUpgradePrompts()) return undefined;", self.gate_src)
+        self.assertIn("{state.seatedUserCount()} of {limit()} seats used", self.panel_src)
+        self.assertIn("Upgrade for unlimited seats", self.panel_src)
+        self.assertIn("'View Business plan'", self.dialog_src)
 
         for phrase in (
             "License Seat Limits",
             "max_users",
             "at least one assigned role as a seated user",
             "empty role list ([]) do not occupy a seat",
+            "omit max_users from /api/license/runtime-capabilities limits",
+            "X of Y seats used",
+            "Upgrade for unlimited seats",
+            "commercial surfaces are hidden",
             'HTTP 402 (feature: "max_users")',
             "user_roles_seat_limit_denied",
             "Updating roles for an already-seated user or clearing a user's roles",
             "refuses the assignment rather than bypassing the seat limit",
             "402 seat-limit response is a definite rejection, not an unconfirmed save",
             "User seat limit reached for this license. Remove a seated user or upgrade your license to assign more team members.",
+            "View Business plan",
             "keeps the role editor open with your draft selections intact",
         ):
             with self.subTest(rbac_phrase=phrase):
