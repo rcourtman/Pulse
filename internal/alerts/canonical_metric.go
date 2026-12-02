@@ -135,12 +135,22 @@ func (m *Manager) evaluateCanonicalMetricAlert(spec alertspecs.ResourceAlertSpec
 
 	m.mu.Lock()
 	migratedAlertIdentity := false
+	var cooldownDeadline time.Time
 	defer func() {
+		m.mu.Unlock()
 		if migratedAlertIdentity {
 			m.saveActiveAlertsAsync("canonical guest metric node move")
 		}
+		if !cooldownDeadline.IsZero() {
+			// A cooling metric may hit this on every poll. A slow sink must
+			// not keep other resources from evaluating or publishing alerts.
+			log.Debug().
+				Str("alertID", storageKey).
+				Str("trackingKey", trackingKey).
+				Time("suppressedUntil", cooldownDeadline).
+				Msg("Canonical metric alert suppressed")
+		}
 	}()
-	defer m.mu.Unlock()
 	if m.dockerContainerResourceMutedNoLock(spec.ResourceID) {
 		return false
 	}
@@ -156,11 +166,7 @@ func (m *Manager) evaluateCanonicalMetricAlert(spec alertspecs.ResourceAlertSpec
 	monitorOnly := opts != nil && opts.MonitorOnly
 
 	if suppressUntil, suppressed := m.suppressedUntil[trackingKey]; suppressed && time.Now().Before(suppressUntil) {
-		log.Debug().
-			Str("alertID", storageKey).
-			Str("trackingKey", trackingKey).
-			Time("suppressedUntil", suppressUntil).
-			Msg("Canonical metric alert suppressed")
+		cooldownDeadline = suppressUntil
 		return true
 	}
 
