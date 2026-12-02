@@ -201,7 +201,7 @@ destination can block queued work, but **does not recall a request already in
 flight**, revoke a provider credential or delete the receiver's copy. Follow
 the [pause and cancellation limits](TROUBLESHOOTING.md#pause-and-cancellation-limits)
 before treating a paused banner or cancelled row as containment. Alert delivery
-controls do not stop the separate [audit forwarding route](#-audit-webhooks-prolegacy-procloud).
+controls do not stop the separate [audit forwarding route](#-audit-webhooks-probusinesslegacy-procloud).
 
 **Correlation header.** Alert webhooks carry `X-Pulse-Event-ID` in the form
 `<alertID>:<event>` (e.g. `a1b2c3:alert`, `a1b2c3:resolved`). Retries retain it,
@@ -360,7 +360,7 @@ actions. Do not cause a production outage or notification storm for this test.
 - **Same-origin redirects**: Alert webhooks follow redirects only within the same scheme, host, and port, stopping on a third redirect (at most 2 redirects across 3 requests). Cross-origin redirects fail immediately as configuration errors without forwarding alert bodies, custom headers, or signatures.
 - **Outbound HTTP/HTTPS proxies**: Alert webhooks and Apprise HTTP requests deliberately ignore `HTTP_PROXY` and `HTTPS_PROXY` and dial pinned resolved IP addresses directly so an outbound proxy cannot bypass private-IP SSRF checks. Ensure the Pulse host has a direct network route to the receiver, and allowlist private targets in **Settings → System → Network → Webhook Security** when intended.
 
-## 🧾 Audit Webhooks (Pro/legacy Pro+/Cloud)
+## 🧾 Audit Webhooks (Pro/Business/legacy Pro+/Cloud)
 
 Audit webhooks forward recorded security events, such as logins and settings
 changes, to an authorised receiver. They are separate from **Alerts →
@@ -368,10 +368,13 @@ Notifications**: alert templates, signing secrets, retry policies and delivery
 activity do not configure or describe this sender.
 
 Delivery requires the `audit_logging` capability and a supporting runtime
-(included on Pro, legacy Pro+, Cloud, MSP, and Enterprise/custom licenses). An
-active licence on the public Community runtime does not enable these hooks
-(`audit_logging` is blocked with `paid_runtime_required`). If the panel says
-**Pulse Pro runtime required**, open **Settings → System → Plans & Billing**
+(included on Pro, Business, legacy Pro+, Cloud, MSP, and Enterprise/custom
+licenses). On Community installs, **Settings → Security → Audit Webhooks**
+remains visible in Settings as a locked preview for discovery without adding
+prompts to monitoring pages. An active licence on the public Community runtime
+does not enable these hooks (`audit_logging` is blocked with
+`paid_runtime_required`). If the panel says **Pulse Pro runtime required**, open
+**Settings → System → Plans & Billing**
 (`/settings/pulse-intelligence/billing/plan`, **Plan** tab) to use **Switch
 this install to Pulse Pro** (systemd or Proxmox VE LXC) or **Switch this
 container to Pulse Pro** (Docker), or follow **Download Pulse Pro** for that

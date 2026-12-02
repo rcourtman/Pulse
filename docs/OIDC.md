@@ -88,7 +88,7 @@ clears it on save. Separators alone or unmatched quotes are rejected before savi
 
 ### Group-to-Role Mapping
 
-Automatically assign Pulse roles based on OIDC group membership. When a user logs in, Pulse checks their groups claim and assigns the corresponding roles. Mapping groups to the built-in `admin`, `operator`, and `viewer` roles is included with Community SSO. Creating custom roles and manually managing user assignments remain Pro RBAC features.
+Automatically assign Pulse roles based on OIDC group membership. When a user logs in, Pulse checks their groups claim and assigns the corresponding roles. Mapping groups to the built-in `admin`, `operator`, and `viewer` roles is included with Community SSO. Creating custom roles and manually managing user assignments remain Pro/Business RBAC features (on Community installs, **Settings → Security → Roles** and **Settings → Security → Users** remain visible as locked previews for discovery).
 
 **Configuration:**
 Group-role mappings are configured per SSO provider through the UI (or the
@@ -194,7 +194,7 @@ For planned access removal:
 
 1. Block future sign-ins for the affected identity at the IdP or its application
    assignment, without changing access for unrelated users.
-2. Where Pro RBAC user administration is available, use the documented
+2. Where Pro/Business RBAC user administration is available, use the documented
    [Remove user access](RBAC.md#removing-user-access) operation for the exact
    provider-scoped identity. It removes the role assignment and revokes that
    identity's active Pulse sessions; it does not disable the IdP account, and a
@@ -260,7 +260,7 @@ separate-session login and permission checks in Quick Start.
 
 > **Warning — group overage**: if a user belongs to more groups than Entra will fit in a token, Entra omits the `groups` claim entirely and sends a `_claim_names` / `_claim_sources` overage marker pointing at Microsoft Graph instead. Pulse does not follow that marker, so it sees the user as having no groups — and because a configured group-role mapping is authoritative, that login **clears** the user's role assignments instead of leaving them alone. Selecting **Groups assigned to the application** rather than **Security groups** in Token configuration keeps the claim small and avoids the overage. If the token still carries every security group after that, check the app registration **Manifest**: `groupMembershipClaims` must be exactly `"ApplicationGroup"`. A value like `"SecurityGroup, ApplicationGroup"` (left over from an earlier Token configuration choice) keeps emitting all security groups no matter what **Assignment required** is set to, so edit the manifest to drop `SecurityGroup`.
 
-> **Note**: Plain SSO login, **Allowed Groups** gating, and group mapping to built-in roles work on every plan. Creating custom roles and manually managing user assignments require Pro RBAC.
+> **Note**: Plain SSO login, **Allowed Groups** gating, and group mapping to built-in roles work on every plan. Creating custom roles and manually managing user assignments require Pro or Business RBAC.
 
 ## SAML 2.0 Single Sign-On
 

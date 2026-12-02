@@ -118,6 +118,8 @@ class UpgradeV6DocsTest(unittest.TestCase):
         licensing = prose(section('License and Entitlements', '###'))
         self.assertNotIn('Community / Relay / Pro plan model', licensing)
         self.assertNotIn('Relay raises history to 14 days', licensing)
+        self.assertIn('Paid Pulse Pro, Business, Relay, and eligible legacy customers', licensing)
+        self.assertIn('Community / Pro / Business plan model', licensing)
         for boundary in ('Relay is no longer sold', 'existing Relay subscribers receive Pro features',
                          'current price while their subscription continues', 'private runtime'):
             self.assertIn(boundary, licensing)

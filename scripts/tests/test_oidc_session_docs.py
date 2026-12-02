@@ -471,7 +471,7 @@ class OIDCSessionDocsTest(unittest.TestCase):
             "does **not** re-evaluate", "existing Pulse session or role assignments",
             "Disabling or deleting a provider", "must not be treated as revoking",
             "independent administrator login", "Block future sign-ins",
-            "Pro RBAC", "RBAC.md#removing-user-access", "provider-scoped identity",
+            "Pro/Business RBAC", "RBAC.md#removing-user-access", "provider-scoped identity",
             "active Pulse sessions", "later authorised SSO login can recreate",
             "not proof that an old session lost access", "targeted user removal is unavailable",
             "network or authenticated reverse-proxy access boundary",
