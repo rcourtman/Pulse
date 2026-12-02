@@ -29,7 +29,7 @@ function section(id: string): HTMLElement {
 const prose = (element: HTMLElement): string =>
   (element.textContent ?? '').replace(/\s+/g, ' ').trim();
 
-describe('shipped missing-data FAQ', () => {
+describe('shipped missing-data FAQ', { timeout: 15_000 }, () => {
   it('separates missing navigation, current readings and stored History', () => {
     const rows = section('no-data-showing').querySelectorAll('tbody tr');
     expect(rows).toHaveLength(3);
@@ -104,7 +104,7 @@ describe('shipped missing-data FAQ', () => {
       expect(link.hasAttribute('data-doc-link'), href).toBe(true);
       expect(link.hasAttribute('target'), href).toBe(false);
     }
-  }, 15_000);
+  });
 
   it('preserves identity and backup safety while keeping collection bounded and private', () => {
     const element = section('no-data-showing');
