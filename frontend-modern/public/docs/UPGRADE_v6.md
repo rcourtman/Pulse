@@ -211,6 +211,13 @@ or a monitored guest. Do not execute an absent or unknown helper; its filename
 `/bin/update` alone does not identify its owner or prove it accepts an exact version.
 Do not apply default installation paths over a custom deployment.
 
+On a memory-constrained Proxmox LXC or small systemd host (for example 1 GiB RAM
+with limited swap), the in-app updater can stall during extraction while Pulse is
+still running (especially if `/tmp` is `tmpfs`). Take a consistent backup first,
+stop Pulse (`sudo systemctl stop pulse`) to free memory, and complete a manual
+update instead. See
+[low-memory LXC extraction-stall recovery](AUTO_UPDATE.md#in-app-update-stalls-during-extraction-on-a-low-memory-lxc-or-small-host).
+
 If a community helper selects a Helm-chart asset, use
 [chart-selection recovery](AUTO_UPDATE.md#a-helper-selects-a-helm-chart-release),
 not another blind attempt, a GitHub token or a recreated LXC. The public signed
@@ -298,6 +305,15 @@ Use [update failure checks](AUTO_UPDATE.md#update-failed) and, if needed,
 without stopping a working Pulse server. Do not start, cancel or repeat an
 uncertain in-progress updater. Do not repeat the update, reboot, restore, run
 Diagnostics or delete rollback backups merely to obtain evidence.
+
+If an in-app update on a low-memory LXC or small systemd host stalled immediately
+after `Checksum verification passed` (pinning CPU and leaving an `In progress`
+row in **Update History** after the process was stopped), follow
+[low-memory LXC extraction-stall recovery](AUTO_UPDATE.md#in-app-update-stalls-during-extraction-on-a-low-memory-lxc-or-small-host):
+that left-over `In progress` row does not prove an updater is still running, so
+check `systemctl is-active pulse` and `df -hT / /tmp /var/lib/pulse`, then stop
+Pulse before completing a manual CLI update rather than retrying the in-app
+button while Pulse is live.
 
 An older binary may not understand newer data. Use the
 [stopped-service recovery procedure](AUTO_UPDATE.md#manual-rollback) for matching
