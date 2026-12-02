@@ -629,6 +629,38 @@ class UpdateRecoveryDocsTest(unittest.TestCase):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, text)
 
+    def test_upgrade_v6_links_low_memory_lxc_extraction_stall_recovery(self):
+        anchor = "AUTO_UPDATE.md#in-app-update-stalls-during-extraction-on-a-low-memory-lxc-or-small-host"
+        shipped_upgrade = (ROOT / "frontend-modern/public/docs/UPGRADE_v6.md").read_text(encoding="utf-8")
+        shipped_auto = (ROOT / "frontend-modern/public/docs/AUTO_UPDATE.md").read_text(encoding="utf-8")
+        self.assertEqual(guide("UPGRADE_v6"), shipped_upgrade)
+        self.assertIn(
+            "\n### In-app update stalls during extraction on a low-memory LXC or small host\n",
+            shipped_auto,
+        )
+
+        lxc = " ".join(section("UPGRADE_v6", "systemd and Proxmox LXC installs", "###").split())
+        for phrase in (
+            "memory-constrained Proxmox LXC",
+            "`tmpfs`",
+            "sudo systemctl stop pulse",
+            f"]({anchor})",
+        ):
+            with self.subTest(section="lxc", phrase=phrase):
+                self.assertIn(phrase, lxc)
+
+        failed = " ".join(section("UPGRADE_v6", "Failed or interrupted upgrade", "###").split())
+        for phrase in (
+            "Checksum verification passed",
+            "`In progress`",
+            "does not prove an updater is still running",
+            "systemctl is-active pulse",
+            "df -hT / /tmp /var/lib/pulse",
+            f"]({anchor})",
+        ):
+            with self.subTest(section="failed", phrase=phrase):
+                self.assertIn(phrase, failed)
+
 
 if __name__ == "__main__":
     unittest.main()
