@@ -325,16 +325,18 @@ notification path outside the failure you want to detect. Use your existing
 protected scrape path. Do not open the metrics port to set up these rules.
 
 **Pulse metrics unavailable.** Alert when Prometheus cannot scrape the expected
-Pulse target or has no scrape series for it:
+Pulse target, has no scrape series for it, or is only seeing a stale `up`
+sample:
 
 ```promql
 up{job="pulse", instance="pulse-a.example:9091"} == 0
 or absent(up{job="pulse", instance="pulse-a.example:9091"})
+or (time() - timestamp(up{job="pulse", instance="pulse-a.example:9091"}) >= 90)
 ```
 
 **No recent successful poll.** Alert for a connection you expect to keep
 polling. This checks for an old or missing success time only while the matching
-Pulse scrape works:
+Pulse scrape is fresh and succeeding:
 
 ```promql
 (
@@ -349,14 +351,22 @@ Pulse scrape works:
 )
 and on (job, instance)
   (up{job="pulse", instance="pulse-a.example:9091"} == 1)
+and on (job, instance)
+  (time() - timestamp(up{job="pulse", instance="pulse-a.example:9091"}) < 90)
 ```
 
 Replace the example labels and check that the timestamp series appears during
-normal polling before enabling the rule. With Prometheus's default label
-handling, `instance` is the Pulse scrape target and `exported_instance` is the
-connection name reported by Pulse. If you keep exporter labels or relabel
-metrics, use the actual labels and match on the labels that identify the scrape
-target. For PBS, use `instance_type="pbs"` and its own connection name.
+normal polling before enabling the rule. The 90-second sample age limit is an
+example for a 30-second scrape interval; adjust it to your scrape interval and
+allow for normal scrape delays. Without that fresh-scrape check, a scrape gap
+lets the poll age grow against a cached sample until Prometheus's lookback
+expires, firing a misleading poll-stall alert and then clearing silently. If
+the poll alert disappears during a scrape gap, that does not mean polling
+recovered. With Prometheus's default label handling (`honor_labels: false`),
+`instance` is the Pulse scrape target and `exported_instance` is the connection
+name reported by Pulse. If you keep exporter labels or relabel metrics, use the
+actual labels and match on the labels that identify the scrape target. For PBS,
+use `instance_type="pbs"` and its own connection name.
 
 The 300 seconds is an example, not a Pulse default. Allow for the connection's
 normal poll interval, poll duration and retry delays. Give each alert a
@@ -415,6 +425,15 @@ is not zero):
   `pulse_scheduler_poll_planning_age_seconds` until it returns. Zero means no
   active planning wait is measured at scrape time, not that polling recovered
   or that alert rules ran.
+- **Unfinished post-planning work:** also check
+  `pulse_scheduler_poll_post_plan_age_seconds` across fresh scrapes. A rising
+  age means a cycle is still holding a slot after planning returned (counting
+  WebSocket clients, updating poll statistics, or synchronizing alert state).
+  It can rise at the same time as `pulse_scheduler_poll_planning_age_seconds`
+  because each gauge tracks the oldest cycle in its own phase. Cancellation
+  does not clear it until the cycle returns, and zero means no measurable
+  post-planning wait at scrape time, not that polling recovered or that alert
+  rules ran.
 - **Parked poll failures:** `pulse_scheduler_dead_letter_depth` counts terminal
   poll entries still parked in running schedulers at scrape time by
   `instance_type` and `instance`. After a connection recovers, or its scheduler
