@@ -16,6 +16,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 2
 
       - name: Verify shared reporting boundary exemption
         run: python3 scripts/repo-boundary-regression.py
@@ -33,3 +34,19 @@ jobs:
           name: repo-boundary-audit
           path: repo-boundary-audit.txt
           if-no-files-found: error
+
+      # The path-filtered Public docs workflow cannot be a required check
+      # on every PR. Carry its static public-content check in the required
+      # audit without a separate runner or dependency installation.
+      - name: Validate public documentation before merge
+        if: github.event_name == 'pull_request'
+        shell: bash
+        env:
+          PUBLIC_DOCS_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [[ ! "$PUBLIC_DOCS_BASE_SHA" =~ ^[0-9a-f]{40}$ ]] ||
+             [[ "$(git rev-parse --verify 'HEAD^1^{commit}')" != "$PUBLIC_DOCS_BASE_SHA" ]]; then
+            echo "::error::Cannot validate public documentation against the exact PR merge base"
+            exit 1
+          fi
+          python3 scripts/check_public_docs.py
