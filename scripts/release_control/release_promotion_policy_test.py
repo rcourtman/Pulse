@@ -4330,6 +4330,28 @@ sleep() {
         login = read("frontend-modern/src/utils/localStorage.ts")
         self.assertIn("DEMO_AUTO_LOGIN: 'pulse-demo-auto-login'", login)
 
+    def test_public_demo_smoke_matches_shipped_connected_badge(self) -> None:
+        runtime = read("frontend-modern/src/useAppRuntimeState.ts")
+        layout = read("frontend-modern/src/AppLayout.tsx")
+        smoke = read("scripts/demo_public_browser_smoke.cjs")
+        # Binding the consumer only to a label repeated in its own tests missed
+        # v6.10.0's changed accessible name and broke stable convergence.
+        connected = re.search(
+            r"(?m)^  connected: \{\n(?P<props>.*?)^  \},$", runtime, re.DOTALL
+        )
+        self.assertIsNotNone(connected, "missing connected runtime status")
+        detail = re.search(r"(?m)^    detail: '([^']+)',$", connected["props"])
+        self.assertIsNotNone(detail, "missing connected runtime detail")
+        self.assertIn('aria-label={status().detail}', layout)
+        wait = smoke.split("async function waitForConnectedWorkspace(", 1)[1].split(
+            "async function demoModeEnabled(", 1
+        )[0]
+        self.assertIn(
+            f".or(page.getByRole('status', {{ name: '{detail[1]}', exact: true, }}))",
+            normalize_ws(wait),
+        )
+        self.assertNotIn("getByText('Connected'", wait)
+
     def test_demo_mutation_waits_for_same_attempt_native_prerequisite(self) -> None:
         native = yaml.safe_load(read('.github/workflows/demo-runtime-native.yml'))
         triggers = native.get('on', native.get(True))
