@@ -45,6 +45,12 @@ async function waitForConnectedWorkspace(page, startedAt, label) {
   await page.locator('main').waitFor({ state: 'visible', timeout: 60000 });
   await page
     .getByRole('status', { name: 'Backend and live data stream are connected.' })
+    // Current releases distinguish a connected live stream from fresh source
+    // readings. Keep the legacy label for recovery on older demo runtimes.
+    .or(page.getByRole('status', {
+      name: 'Live updates are connected. Source readings may be older.',
+      exact: true,
+    }))
     .waitFor({ state: 'visible', timeout: 60000 });
 
   const authenticatedBody = normalizeText(await page.locator('body').innerText());
