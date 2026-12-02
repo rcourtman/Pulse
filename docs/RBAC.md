@@ -2,7 +2,7 @@
 
 RBAC lets you define custom roles with granular permissions and assign them to users. This restricts what each user can see and do in Pulse.
 
-**Requires:** Pro, legacy Pro+, Cloud, MSP, or Enterprise/custom license with the `rbac` capability.
+**Requires:** Pro, Business, legacy Pro+, Cloud, MSP, or Enterprise/custom license with the `rbac` capability.
 
 For plan details, see [PULSE_PRO.md](PULSE_PRO.md). For API endpoints, see [API Reference](API.md#-rbac--role-management-pro).
 
@@ -37,7 +37,7 @@ user merely because no local administrator is configured.
 
 ## Quick Start
 
-1. Confirm a Pro, grandfathered Pro+, Cloud, MSP, or Enterprise/custom license is active in **Settings → System → Plans & Billing**.
+1. Confirm a Pro, Business, grandfathered Pro+, Cloud, MSP, or Enterprise/custom license is active in **Settings → System → Plans & Billing**.
 2. Go to **Settings → Security → Roles**.
 3. Create roles with the permissions you need.
 4. Assign roles to users.

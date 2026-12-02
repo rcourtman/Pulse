@@ -2,7 +2,7 @@
 
 Pulse's audit log records security-relevant events with tamper-evident signatures. Use it for compliance, incident investigation, and tracking who did what.
 
-**Requires:** Pro, legacy Pro+, Cloud, MSP, or Enterprise/custom license with the `audit_logging` capability to query, export, and verify events via the API. Events are recorded on all plans, but the API endpoints are license-gated.
+**Requires:** Pro, Business, legacy Pro+, Cloud, MSP, or Enterprise/custom license with the `audit_logging` capability to query, export, and verify events via the API. Events are recorded on all plans, but the API endpoints are license-gated. On standard self-hosted Community installs, authorised sessions see **Settings → Security → Audit Log** and **Settings → Security → Audit Webhooks** as a locked plan preview, while sessions without audit access or environments that hide commercial surfaces do not see them.
 
 An active licence alone does not enable the audit UI/API on the public
 Community runtime (`audit_logging` is blocked with `paid_runtime_required`).
@@ -340,7 +340,7 @@ See [Multi-Tenant Organizations](MULTI_TENANT.md) for details.
 
 ## Community vs Pro Behavior
 
-| Capability | Community | Pro / legacy Pro+ / Cloud / MSP / Enterprise |
+| Capability | Community | Pro / Business / legacy Pro+ / Cloud / MSP / Enterprise |
 |------------|-----------|-------------|
 | Events captured | Yes | Yes |
 | Persistent storage (SQLite) | Yes | Yes |
