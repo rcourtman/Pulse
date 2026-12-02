@@ -65,7 +65,7 @@ integration against their own vCenter before production use.
 - [Recovery data](RECOVERY.md)
 - [Webhooks](WEBHOOKS.md)
 - [Automatic updates](AUTO_UPDATE.md)
-- [Centralized agent management](CENTRALIZED_MANAGEMENT.md) (Pro)
+- [Centralized agent management](CENTRALIZED_MANAGEMENT.md) (Pro / Business)
 - [Unified resources](UNIFIED_RESOURCES.md)
 - [Operational trust model](OPERATIONAL_TRUST.md)
 - [Live demo (online)](https://demo.pulserelay.pro) — generated sample data,
@@ -94,14 +94,14 @@ Pulse Pro capabilities.
 - [Privacy and telemetry disclosure](PRIVACY.md)
 - [OIDC and SSO](OIDC.md)
 - [Proxy authentication](PROXY_AUTH.md)
-- [Role-based access control](RBAC.md) (Pro)
-- [Audit logging](AUDIT_LOGGING.md) (Pro)
+- [Role-based access control](RBAC.md) (Pro / Business)
+- [Audit logging](AUDIT_LOGGING.md) (Pro / Business)
 - [Reverse proxy configuration](REVERSE_PROXY.md)
 - [Code-signing policy](CODE_SIGNING_POLICY.md)
 
 ## Plans and managed access
 
-- [Plans and entitlements](PULSE_PRO.md) (Community, Pro, and continuing Relay subscribers)
+- [Plans and entitlements](PULSE_PRO.md) (Community, Pro, Business, and continuing Relay subscribers)
 - [Relay and Pulse Mobile retirement](RELAY.md) (retiring on 31 March 2027)
 - [Pulse Cloud (hosted)](CLOUD.md)
 - [Multi-tenant organizations](MULTI_TENANT.md) (Enterprise/custom)

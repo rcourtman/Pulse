@@ -49,7 +49,7 @@ Pulse uses a split config model:
 - **AI remediation data**: `ai_remediations.json`
 - **AI incident tracking**: `ai_incidents.json`
 - **Audit log database**: `audit/audit.db` (default store; persistent capture on all plans, licensed query/export)
-- **Relay/Pro/legacy Pro+/Cloud license**: `license.enc` (encrypted)
+- **Relay/Pro/Business/legacy Pro+/Cloud license**: `license.enc` (encrypted)
 - **Host metadata**: `host_metadata.json`
 - **Docker metadata**: `docker_metadata.json`
 - **Guest metadata**: `guest_metadata.json`
@@ -64,7 +64,7 @@ Pulse uses a split config model:
 - **Metrics history**: `metrics.db` (SQLite)
 - **Organization metadata**: `org.json` (Enterprise/internal multi-org)
 - **Relay config**: `relay.enc` (encrypted, existing paired Pulse Mobile devices until retirement on 31 March 2027)
-- **RBAC roles**: `rbac_roles.json` (Pro/legacy Pro+/Cloud)
+- **RBAC roles**: `rbac_roles.json` (Pro/Business/legacy Pro+/Cloud)
 
 Default path mapping:
 

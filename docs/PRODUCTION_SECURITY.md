@@ -217,13 +217,19 @@ can verify the installer before execution. See [Installation](INSTALL.md) and
 [Agent Security](AGENT_SECURITY.md#supply-chain-boundary) for the commands and
 the documented v5-to-v6 first-update limitation.
 
-## Community and Pro boundaries
+## Community, Pro, and Business boundaries
 
 Current self-hosted plans do not sell monitoring capacity by node, VM,
 container, or other child-resource volume. Community includes core self-hosted
-monitoring and 90 days of metric history. Pro adds Patrol
-investigation and governed fixes, RBAC, audit logging, reporting and centralized
-agent profiles. SSO is included with Community and higher tiers.
+monitoring and 90 days of metric history. Pro ($79/yr or $8.99/mo, 3 named
+seats) adds Patrol investigation and governed fixes, RBAC, audit logging,
+reporting, and centralized agent profiles. Business ($399/yr) includes all Pro
+capabilities plus unlimited team seats, custom application header and PDF
+report branding (`white_label`), and a next-business-day commercial support
+target. SSO is included with Community and higher tiers. On Community installs,
+workplace Settings tabs (**Data & Reports**, **Roles**, **Users**, **Audit
+Log**, **Audit Webhooks**) remain visible in Settings as locked previews until
+a qualifying Pro or Business licence is active on the Pro runtime.
 
 **Relay is no longer sold. Pulse Mobile and Relay retire on 31 March 2027.**
 Existing paired phones keep working until then; continuing Relay subscribers
