@@ -1595,9 +1595,11 @@ or repeat an update to fill the gap.
    then tried to run `--version` on the temporary `.tmp` file in the install
    directory, which endpoint protection or execution policy blocked. Keep
    endpoint protection and TLS verification enabled. To update that host in
-   place without losing its saved identity or token, run the Windows update
+   place while keeping its saved agent ID and hostname, run the Windows update
    command from **Settings → Infrastructure → Agent Doctor** (which uses
-   `install.ps1` to prepare a `.exe` binary before replacing the service). If
+   `install.ps1` to prepare a `.exe` binary before replacing the service). The
+   command carries the token Agent Doctor provides rather than the saved one,
+   so generate one first if Agent Doctor asks for it. If
    Pulse uses a verified private or self-signed HTTPS certificate, trust it in
    the Windows **Local Machine** Trusted Root Certification Authorities store
    rather than only the current user's store, because the Pulse agent runs as a
