@@ -90,6 +90,12 @@ telemetry, or goes offline in Pulse, **TrueNAS → Protection** marks its cached
 snapshots and replication tasks as stale instead of leaving them green
 **Healthy** or pulsing **Running**:
 
+- **Table banner:** Whenever any displayed row in **Snapshots & Replication**
+  is stale, an amber status banner (**Some TrueNAS protection readings are
+  stale.** `Affected snapshot and replication outcomes reflect the last
+  successful TrueNAS poll. Newer runs or failures may be missing.`) appears
+  above the table (alongside the refresh-error notice if a protection refresh
+  also failed).
 - **Owning-system matching:** Pulse matches each event to its TrueNAS system by
   connection ID or provider scope first (keeping appliances that share a
   hostname isolated), then by unambiguous hostname, falling back only when host

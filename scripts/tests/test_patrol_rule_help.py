@@ -241,6 +241,50 @@ class PatrolRuleHelpTests(unittest.TestCase):
             with self.subTest(ts_label=label):
                 self.assertIn(label, schedules_ts)
 
+    def test_patrol_inbox_readiness_and_setup_while_off_docs_match_ui(self):
+        section = GUIDE.read_text(encoding="utf-8").split(
+            "### The Patrol attention queue\n", 1
+        )[1].split("\n### ", 1)[0]
+        prose = " ".join(section.split())
+
+        for phrase in (
+            "**Nothing needs you right now**",
+            "completed a fresh healthy check with current coverage",
+            "needs setup, is off, has not finished its first check, is currently checking, failed its last check, or has stale coverage",
+            "**No items in your Inbox**",
+            "instead of treating the empty view as proof of health",
+            "Patrol setup card stays interactive while Patrol is off",
+            "without turning scheduled scans on first",
+            "Alert-backed items still appear in **Inbox** independently",
+            "points to **Inbox** and **Activity**",
+            "protection posture (shown only when the item carries one)",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, prose)
+
+        presentation_ts = (
+            ROOT / "frontend-modern/src/features/patrol/patrolControlPresentation.ts"
+        ).read_text(encoding="utf-8")
+        for token in (
+            "resolvePatrolCheckReadinessState",
+            "getPatrolInboxEmptyStatePresentation",
+            "heading: 'No items in your Inbox'",
+            "heading: 'Nothing needs you right now'",
+            "Pulse is not treating an empty Inbox as proof of health.",
+        ):
+            with self.subTest(presentation_token=token):
+                self.assertIn(token, presentation_ts)
+
+        workbench_ts = (
+            ROOT / "frontend-modern/src/features/patrol/PatrolAttentionWorkbench.tsx"
+        ).read_text(encoding="utf-8")
+        self.assertIn("<Show when={loaded().item.protectionPosture}>", workbench_ts)
+
+        surface_ts = (
+            ROOT / "frontend-modern/src/features/patrol/PatrolIntelligenceSurface.tsx"
+        ).read_text(encoding="utf-8")
+        self.assertNotIn("pointer-events-none opacity-50", surface_ts)
+
 
 if __name__ == "__main__":
     unittest.main()
