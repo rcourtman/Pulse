@@ -460,14 +460,10 @@ export const TrueNASStorageTopologyTable: Component<{
       onResetFilters={resetFilters}
       notice={
         <Show when={hasStaleDisplayedRows()}>
-          <InlineNotice
-            tone="warning"
-            role="status"
-            data-testid="truenas-storage-stale-notice"
-          >
+          <InlineNotice tone="warning" role="status" data-testid="truenas-storage-stale-notice">
             <strong>Some TrueNAS storage readings are stale.</strong> Affected pool, dataset, and
-            disk capacity, health, and temperature figures reflect the last successful TrueNAS
-            poll, not current conditions.
+            disk capacity, health, and temperature figures reflect the last successful TrueNAS poll,
+            not current conditions.
           </InlineNotice>
         </Show>
       }
