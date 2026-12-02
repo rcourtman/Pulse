@@ -25,14 +25,14 @@ Patrol mode sets how far Pulse can go when Patrol finds something that needs att
 | Mode | Key | Detect | Investigate | Fix warning-level issues | Fix critical issues | Plan |
 |-------|-----|:------:|:-----------:|:------------------------:|:-------------------:|------|
 | **Watch only** | `monitor` | Yes | No | No | No | Community |
-| **Ask first** | `approval` | Yes | Yes | Approval required | Approval required | Pro / legacy Pro+ / Cloud |
-| **Safe auto-fix** | `assisted` | Yes | Yes | Execute automatically | Approval required | Pro / legacy Pro+ / Cloud |
-| **Autopilot** | `full` | Yes | Yes | Execute automatically | Execute automatically | Pro / legacy Pro+ / Cloud |
+| **Ask first** | `approval` | Yes | Yes | Approval required | Approval required | Pro / Business / Enterprise / legacy Pro+ / Cloud |
+| **Safe auto-fix** | `assisted` | Yes | Yes | Execute automatically | Approval required | Pro / Business / Enterprise / legacy Pro+ / Cloud |
+| **Autopilot** | `full` | Yes | Yes | Execute automatically | Execute automatically | Pro / Business / Enterprise / legacy Pro+ / Cloud |
 
 - **Watch only**: Patrol creates findings but takes no action. This is the Community baseline and the default without Pro. Suitable for learning what Patrol detects before enabling investigation or fix execution.
 - **Ask first** (Pro and above): Patrol investigates findings and proposes fixes. All fixes queue for manual approval before execution, and background Patrol plans stay open for approval for 24 hours.
-- **Safe auto-fix** (Pro and above): Warning-level safe fix plans can execute automatically. Critical findings still require approval. This is the recommended starting point for most Pro and legacy Pro+ users who enable fix execution.
-- **Autopilot** (Pro and above): Safe fix plans can execute without approval. Activation requires an explicit human-session acknowledgement and a Pro, legacy Pro+, or Cloud license. Recommended only for environments with thorough alert coverage.
+- **Safe auto-fix** (Pro and above): Warning-level safe fix plans can execute automatically. Critical findings still require approval. This is the recommended starting point for most Pro, Business, Enterprise, and legacy Pro+ users who enable fix execution.
+- **Autopilot** (Pro and above): Safe fix plans can execute without approval. Activation requires an explicit human-session acknowledgement and a Pro, Business, Enterprise, legacy Pro+, or Cloud license. Recommended only for environments with thorough alert coverage.
 
 Relay is no longer sold, and Pulse Mobile and Relay retire on 31 March 2027. Continuing Relay subscribers receive Pro entitlements, including Pro Patrol modes, at their current price while their subscription continues.
 
@@ -94,7 +94,7 @@ licence and policy enforcement still apply.
 ### License Requirements
 
 - `monitor`: Available on all plans. Community installs can run Patrol in Watch only mode with BYOK.
-- `approval`, `assisted`, and `full`: Require the `ai_autofix` capability (Pro, continuing Relay, legacy Pro+, or Cloud license).
+- `approval`, `assisted`, and `full`: Require the `ai_autofix` capability (Pro, Business, Enterprise, continuing Relay, legacy Pro+, or Cloud license).
 
 Without the `ai_autofix` capability, the effective Patrol mode is clamped to `monitor` at runtime, regardless of the saved configuration. If you previously had a Pro license and downgraded, your saved setting is preserved but enforcement reverts to `monitor`.
 

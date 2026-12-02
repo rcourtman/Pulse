@@ -477,7 +477,7 @@ class AIAutonomyHelpDocsTest(unittest.TestCase):
         )
         self.assertIn("retire on 31 March 2027", normalized)
         self.assertIn(
-            "Pro, continuing Relay, legacy Pro+, or Cloud license",
+            "Pro, Business, Enterprise, continuing Relay, legacy Pro+, or Cloud license",
             normalized,
         )
         self.assertIn("`investigation_budget`", normalized)
