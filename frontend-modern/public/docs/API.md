@@ -1205,6 +1205,7 @@ delivery for all resources.
     `{"status": "unavailable"}` instead of appearing empty or disabled.
 
 ### Audit Webhooks (Pro)
+Requires the `audit_logging` capability (included in Pulse Pro, Business, and Enterprise).
 - `GET /api/admin/webhooks/audit` (admin, `settings:read`)
 - `POST /api/admin/webhooks/audit` (admin, `settings:write`)
   - Body: `{ "urls": ["https://..."] }`
@@ -1215,7 +1216,7 @@ delivery for all resources.
 
 ### Advanced Reporting (Pro)
 
-Report generation uses `settings:read`. For single-resource and fleet PDF
+Requires the `advanced_reporting` capability (included in Pulse Pro, Business, and Enterprise; custom report branding uses `white_label` on Business, Enterprise, or explicitly entitled MSP runtimes). Report generation uses `settings:read`. For single-resource and fleet PDF
 narration, an API token also needs `ai:execute` (or full access). Without it,
 the report still succeeds with a deterministic summary and no AI provider call;
 a single-resource PDF also explains the missing scope. Browser sessions and
@@ -1550,7 +1551,7 @@ Returns the new raw token (shown once) and updates stored hashes:
 
 ## 🧾 Audit Log (Pro)
 
-These endpoints require admin access, audit-log read permission, and the `audit:read` scope. On Community (no `audit_logging` license), these endpoints return HTTP 402 Payment Required with `error: "license_required"` and `feature: "audit_logging"` before any events are read.
+These endpoints require admin access, audit-log read permission, the `audit:read` scope, and the `audit_logging` capability (included in Pulse Pro, Business, and Enterprise). On Community (no `audit_logging` license), these endpoints return HTTP 402 Payment Required with `error: "license_required"` and `feature: "audit_logging"` before any events are read.
 
 ### List Audit Events
 `GET /api/audit?limit=100&event=login&user=admin&success=true&startTime=2024-01-01T00:00:00Z&endTime=2024-01-31T23:59:59Z`
@@ -1795,7 +1796,8 @@ reading.
   update history entry (`400` without `id`, `404` if not found, `503` if
   unavailable).
 - `GET /api/updates/pro-runtime` (`settings:read`): whether this community build
-  can switch to the Pulse Pro runtime. The license server decides eligibility;
+  can switch to the Pulse Pro runtime (used by eligible Pro, Business, and
+  Enterprise licenses). The license server decides eligibility;
   `reason` explains a switch that is not offered (`not_activated`,
   `not_eligible`, `older_release`, `unavailable`, ...). Docker installs get the
   digest-pinned image commands in `docker`.
@@ -1910,7 +1912,7 @@ Test/preview request contract:
 
 ---
 
-## 💳 License (Relay / Pro / legacy Pro+ / Cloud)
+## 💳 License (Pro / Business / Enterprise / legacy Relay & Pro+ / Cloud)
 
 ### License Status (Admin)
 `GET /api/license/status`
@@ -1920,7 +1922,11 @@ Test/preview request contract:
 
 ### Runtime Capabilities (Authenticated)
 `GET /api/license/runtime-capabilities`
-Returns active `capabilities`, quantitative `limits`, `hosted_mode`, `runtime` build identity (`community` or `pro`), and `blocked_capabilities` for licensed Pro features that are unavailable in a Community binary.
+Returns active `capabilities`, quantitative `limits`, `hosted_mode`, `runtime` build identity (`community` or `pro`), and `blocked_capabilities` for licensed Pro, Business, or Enterprise features that are unavailable in a Community binary.
+
+### Runtime Branding (Authenticated, `monitoring:read`)
+`GET /api/runtime/branding`
+Returns the narrow presentation-only application brand (`enabled`, `displayName`, `logoDataUrl`) so authenticated viewers can render the header without reading full system settings. Requires the `white_label` entitlement (included in Pulse Business, Enterprise, and explicitly entitled MSP runtimes); returns `{"enabled":false,"displayName":"","logoDataUrl":""}` when the runtime lacks `white_label` or no custom brand is configured. Non-`GET` methods return `405` (`method_not_allowed`).
 
 ### Entitlements and Commercial Posture (Authenticated)
 - `GET /api/license/entitlements`: returns the normalized entitlement payload, plan version, usage limits, and runtime identity for the current tenant.
@@ -1939,7 +1945,7 @@ Returns active `capabilities`, quantitative `limits`, `hosted_mode`, `runtime` b
 
 ## 👥 RBAC / Role Management (Pro)
 
-Role-based access control endpoints for managing roles and user assignments. Requires instance-level administrator access, the `rbac` license feature (`402` when unlicensed), and for API-token callers full-access (`*`) scope not bound to a non-default organization. Narrower tokens (including `settings:write`) and organization-bound tokens get `403` because role changes can grant instance administrator access.
+Role-based access control endpoints for managing roles and user assignments. Requires instance-level administrator access, the `rbac` license feature (included in Pulse Pro, Business, and Enterprise; `402` when unlicensed), and for API-token callers full-access (`*`) scope not bound to a non-default organization. Narrower tokens (including `settings:write`) and organization-bound tokens get `403` because role changes can grant instance administrator access.
 
 ### List Roles
 `GET /api/admin/roles`
@@ -2076,7 +2082,7 @@ Revoke a resource share. Admin or owner role required.
 
 ## 🤖 Pulse Intelligence
 
-**Paid gating:** endpoints labeled with a paid plan require the relevant Relay, Pro, legacy Pro+, or Cloud capability and return `402 Payment Required` if the feature is not licensed.
+**Paid gating:** endpoints labeled with a paid plan require the relevant Pro, Business, Enterprise, legacy Relay/Pro+, or Cloud capability and return `402 Payment Required` if the feature is not licensed.
 
 ### Get AI Settings
 `GET /api/settings/ai`
@@ -2135,7 +2141,7 @@ ownership was recorded.
 ```json
 { "cluster_id": "cluster-id" }
 ```
-Requires Pro, legacy Pro+, or Cloud with the `kubernetes_ai` feature enabled. This route remains
+Requires Pro, Business, Enterprise, legacy Pro+, or Cloud with the `kubernetes_ai` feature enabled. This route remains
 available for compatibility, but current v6 Pulse Pro marketing does not treat
 Kubernetes-specific analysis as a standalone plan pillar.
 
@@ -2503,6 +2509,7 @@ These routes manage Docker / Podman telemetry and container actions reported by 
 - `PUT /api/agents/kubernetes/clusters/{clusterId}/display-name` (`kubernetes:manage`)
 
 ### Agent Profiles (Pro)
+Requires the `agent_profiles` capability (included in Pulse Pro, Business, and Enterprise).
 `GET /api/admin/profiles/` (admin, `settings:write`, Pro)
 `POST /api/admin/profiles/` (admin, `settings:write`, Pro)
 `GET /api/admin/profiles/{id}` (admin, `settings:write`, Pro)

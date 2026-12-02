@@ -1013,9 +1013,9 @@ Environment="PULSE_DISABLE_AUTO_UPDATE=true"
 Then apply it with `sudo systemctl daemon-reload` and
 `sudo systemctl restart pulse-agent`.
 
-## Remote Configuration (Agent Profiles, Pro/legacy Pro+/Cloud)
+## Remote Configuration (Agent Profiles, Pro/Business/Enterprise/legacy Pro+/Cloud)
 
-Pro, legacy Pro+, and Cloud can push centralized settings to agents via Agent Profiles.
+Pro, Business, Enterprise, legacy Pro+, and Cloud can push centralized settings to agents via Agent Profiles.
 
 Behavior:
 - The agent fetches remote config on startup from `/api/agents/agent/{agent_id}/config`.

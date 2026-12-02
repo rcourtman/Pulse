@@ -30,7 +30,7 @@ class AgentProfileDocsTest(unittest.TestCase):
         self.central = texts[NAMES[0]]
         self.guide = plain(self.central)
         self.agent = plain(texts[NAMES[1]].split(
-            "## Remote Configuration (Agent Profiles, Pro/legacy Pro+/Cloud)", 1)[1].split(
+            "## Remote Configuration (Agent Profiles, Pro/Business/Enterprise/legacy Pro+/Cloud)", 1)[1].split(
                 "\n## Uninstall", 1)[0])
 
     def test_shipped_mirrors_match(self):
