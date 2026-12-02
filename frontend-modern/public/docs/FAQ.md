@@ -517,10 +517,16 @@ does not prove that every reading is fresh. Missing or unavailable is not zero.
   turning stale healthy or muted snapshots amber instead of green while keeping
   worse states (**Failed**, **Rejected**, **Orphaned**, **Manager unreachable**,
   **Down**, **Drained**, **Update paused**, **Rolling back**, **Rollback
-  paused**, and `0 / N running`) ahead of staleness. Stale Compose applications
-  move out of **Healthy** into **Attention**, stale Swarm resources move out of
-  **Healthy** into **Degraded**, and expanded detail panels show an inline
-  warning notice
+  paused**, and `0 / N running`) ahead of staleness. On **Docker →
+  Applications** (`/docker/applications`), whenever any displayed Compose
+  application has stale readings, a filter-aware warning banner (**Some Compose
+  application readings are stale.**: `Affected service, container, and status
+  figures reflect the last successful Docker report, not current conditions.`)
+  appears above the table and hides automatically when active status or search
+  filters narrow to current-only applications or when live readings recover.
+  Stale Compose applications move out of **Healthy** into **Attention**, stale
+  Swarm resources move out of **Healthy** into **Degraded**, and expanded detail
+  panels show an inline warning notice
   (`Showing the last Docker report — no fresh update received recently.`,
   `No Docker report for <age> — showing the last values received.`, or
   `Docker collection error — showing the last report received.`, plus
