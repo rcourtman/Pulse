@@ -19,8 +19,18 @@ Open it from the **Map** tab on the left of the navigation bar (or the **Map** b
 Switch between **By host** and **By role** in the toolbar at any time. Your layout (**By host** or **By role**), density (**Names** or **Compact**) and **Live traffic** preference are saved automatically in your browser (while **Hide names** and temporary filters always reset on reload). In **By host** view, horizontal cards show each guest's VLAN accent stripe, VM or CT ID, last IPv4 octet, published ports and live rate or route, while host headers surface **BUSY** NIC saturation, **DOWN** link warnings and a clickable platform-aware count (`guests`, `containers`, `pods` or `apps`) to open that host's inspector drawer. Inline storage pool bars surface **REBUILD**, **DEGRADED**, **FAULTED** and error-count badges directly on affected pools. Connectors scale with reported NIC speed (`10G`, `2.5G`, `1G`, `100M`), take a single-network host's network colour or turn amber when saturated, and hover arcs label up to six connections directly on the line. **Save image** exports whichever layout you are viewing, including the link-speed key when speeds are collected.
 
 Each tile has a status dot: healthy, needs attention, critical, not reporting
-or off. When there is more than one network, a coloured mark beside a tile
-matches the dot on its network's pill.
+or off. A tile whose monitoring source has stopped reporting never shows a
+green healthy dot—it switches to **not reporting** while keeping stronger
+**critical** and **needs attention** verdicts ahead of staleness. When visible
+resources in your current view have stopped reporting—or when no fresh
+telemetry has arrived recently across the estate—a warning banner above the map
+(`Some map readings are stale.` or `Map readings are stale.`) tells you that
+shown status and metrics reflect the last received report rather than current
+conditions. The banner updates across **By host** and **By role** layouts and
+active search or filters, hides when you filter down to current-only resources
+or zero matches, avoids naming resources when **Hide names** is enabled, and
+clears automatically once fresh telemetry arrives. When there is more than one
+network, a coloured mark beside a tile matches the dot on its network's pill.
 
 - **Hover or focus** a tile to spotlight it and its connected peers (softly
   dimming unrelated tiles) and show its details in the **bottom inspector bar**.
