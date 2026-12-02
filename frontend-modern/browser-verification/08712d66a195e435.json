@@ -1,0 +1,47 @@
+{
+  "version": 1,
+  "base_sha": "898b4342cac5f539c3af0ac910c710f0d37eacc1",
+  "verified_at": "2026-12-02T17:01:14Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/truenas/TrueNASAppsTable.tsx",
+    "frontend-modern/src/features/truenas/TrueNASNetworkSharesTable.tsx",
+    "frontend-modern/src/features/truenas/TrueNASServicesTable.tsx",
+    "frontend-modern/src/features/truenas/TrueNASVirtualMachinesTable.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/truenas/TrueNASAppsTable.tsx": "a32fb4872febf0065272613a6b1653dde41852f60be74b9b1ebc684dfe4c8d8e",
+    "frontend-modern/src/features/truenas/TrueNASNetworkSharesTable.tsx": "c6d92892c27af521da11d558cd53e433da6bd4b39273ab6ec452cc8f52941f02",
+    "frontend-modern/src/features/truenas/TrueNASServicesTable.tsx": "b39579203dcd1ec007d6204d7d9be993a33e551b0e7fdfb6e2d86f053c9c7ef3",
+    "frontend-modern/src/features/truenas/TrueNASVirtualMachinesTable.tsx": "42bdec9b1c84b554e2ec4ae8af3ec6139267cfb08cded8735b9e8410e33c8d9d"
+  },
+  "routes": [
+    "/truenas/services",
+    "/truenas/apps",
+    "/truenas/vms",
+    "/truenas/shares"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900,
+      "theme": "light"
+    },
+    {
+      "width": 390,
+      "height": 900,
+      "theme": "dark"
+    }
+  ],
+  "states": [
+    "Paired mixed-stale All view across /truenas/services, /truenas/apps, /truenas/vms, and /truenas/shares showing filter-aware amber stale-readings banners on after and none on before",
+    "Paired current-only status filter (Running on Services/Apps/VMs, Active on Shares) hiding the stale-readings banner",
+    "Search narrowing to current-only rows and zero-match queries hiding the stale-readings banner across all four tabs",
+    "Paired live WebSocket rawData recovery after filter and search toggles clearing stale-readings banners and row cues across all four tabs"
+  ],
+  "interactions": [
+    "Clicked Running/Active and All status filter chips (opening Filters disclosure on phone dark 390x900), typed current-only and zero-match search queries, pushed live WebSocket recovery, and verified 0 console/page/HTTP errors and 0px horizontal overflow across all four tabs",
+    "All 24 paired before (e2199ac2f9) / after (exact final bytes) PNG captures visually inspected natively with read_file"
+  ],
+  "browser": "Playwright / Chromium via pulse-worker-browser"
+}
