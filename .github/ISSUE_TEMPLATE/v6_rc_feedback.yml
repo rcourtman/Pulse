@@ -110,6 +110,7 @@ body:
 
         For a stalled, interrupted or failed upgrade only: give the starting version, intended version or asset, route (in-app, automatic timer, manual installer or helper), original time and timezone, and last recorded updater/installer result or exit code. Distinguish Pulse stopping from the whole LXC, VM or host stopping. Say what recovery you already performed and which version and state you observed afterwards.
         If the update never finished, say so. No output is useful to know and is different from an unknown result. If you already saw a CPU spike, say which process was busy (the updater, Pulse after it started, another process or unknown) and for how long. If you tried more than one route, note the last stage or output separately for each attempt.
+        For an LXC in-app upgrade stall, include the container RAM limit and whether `/tmp` is `tmpfs` (for example from an existing `df -hT / /tmp /var/lib/pulse` check) if you already have them. For an agent auto-update failing with `Access is denied` on a staged temporary file, note whether antivirus or endpoint security logged a block on that path; do not disable protection or retry just to check.
         A verified download signature is not a completed upgrade; a later boot does not explain the stop. Today's running version does not establish the version at failure. Use existing observations; blank or "unknown" is valid. If already available, include only relevant, locally reviewed and redacted updater and host stop records in the evidence field, not full journals.
         Do not rerun the update, reboot, restore, run Diagnostics or delete rollback backups just to complete this report. Keep backups private and preserve the original evidence.
 
@@ -148,6 +149,7 @@ body:
         - Relay
         - Pro
         - Pro+
+        - Business
         - Cloud
         - MSP
         - Enterprise
