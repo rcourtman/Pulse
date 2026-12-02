@@ -8,6 +8,7 @@ import (
 	alertspecs "github.com/rcourtman/pulse-go-rewrite/internal/alerts/specs"
 	"github.com/rcourtman/pulse-go-rewrite/internal/models"
 	"github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
+	"github.com/rs/zerolog"
 	"github.com/rs/zerolog/log"
 )
 
@@ -26,31 +27,14 @@ func (m *Manager) CheckNode(node models.Node) {
 	}
 	if allDisabled, _ := m.alertPolicyTypeSwitchesNoLock("node"); allDisabled {
 		m.mu.RUnlock()
-		// Clear any existing node alerts when all node alerts are disabled
-		m.mu.Lock()
-		// Clear offline tracking
-		// Clear all possible node alert types
-		alertTypes := []string{"cpu", "memory", "disk", "temperature"}
-		for _, alertType := range alertTypes {
-			alertID := canonicalMetricStateID(node.ID, alertType)
-			if m.hasActiveAlertNoLock(alertID) {
-				m.clearAlertNoLock(alertID)
-				log.Info().
-					Str("alertID", alertID).
-					Str("node", node.Name).
-					Msg("Cleared node alert - all node alerts disabled")
-			}
+		clears := []policyAlertClear{
+			{stateID: canonicalMetricStateID(node.ID, "cpu"), label: "node"},
+			{stateID: canonicalMetricStateID(node.ID, "memory"), label: "node"},
+			{stateID: canonicalMetricStateID(node.ID, "disk"), label: "node"},
+			{stateID: canonicalMetricStateID(node.ID, "temperature"), label: "node"},
+			{stateID: canonicalConnectivityStateID(node.ID), label: "offline"},
 		}
-		// Clear offline alert
-		offlineAlertID := canonicalConnectivityStateID(node.ID)
-		if m.hasActiveAlertNoLock(offlineAlertID) {
-			m.clearAlertNoLock(offlineAlertID)
-			log.Info().
-				Str("alertID", offlineAlertID).
-				Str("node", node.Name).
-				Msg("Cleared offline alert - all node alerts disabled")
-		}
-		m.mu.Unlock()
+		m.clearAlertsDisabledByPolicy(clears, "node", node.Name, "all node alerts disabled", zerolog.InfoLevel)
 		return
 	}
 	_, disableNodesOffline := m.alertPolicyTypeSwitchesNoLock("node")
