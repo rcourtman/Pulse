@@ -1,28 +1,24 @@
 # Development and Automation Transparency
 
-I maintain Pulse, and I build it with heavy use of coding agents and
-automation. This page explains how, so it doesn't need repeating in every
-commit, release or issue.
+I maintain Pulse and build it with AI coding agents, which write most of the
+code. I set direction, decide what reaches users, and answer for everything
+that ships.
 
 ## Who does what
 
-- **I** maintain Pulse: I set direction, decide what gets built, and answer for
-  everything that ships. I don't claim to have written every line.
-- **Coding agents** write code, tests and documentation from requirements I set.
-- **Automation** handles routine triage and fixes within limits I set. Its issue
-  replies and commits come from `pulse-triage[bot]`; repository workflows appear
-  as `github-actions[bot]`. Each problem in a mixed report gets its own answer
-  under the [triage contract](ISSUE_TRIAGE.md).
-
-I handle private support email myself. Automation does not read a support
-mailbox or send email. Keep credentials and private diagnostics out of public
-threads.
+- Unattended agents fix bugs, build features, write documentation and triage
+  issues. Their commits and replies come from `pulse-triage[bot]`. Each problem
+  in a mixed report gets its own answer under the
+  [triage contract](ISSUE_TRIAGE.md).
+- Agents I work with directly commit under my account.
+- I answer support email, with help from AI tools. Keep credentials and private
+  diagnostics out of public threads.
 
 ## How changes land and ship
 
-Every change reaches `main` through a pull request. Automated changes receive
-independent review, and every change must pass the repository's required checks
-before merging. Nobody can bypass this, me included.
+Every change reaches `main` through a pull request and must pass the
+repository's required checks before merging. Nobody can bypass this, me
+included.
 
 Releases follow a fixed weekly train: daily betas, then a release candidate that
 soaks for 24 hours and is promoted unchanged to stable unless a `release-blocker`
@@ -53,11 +49,9 @@ have them. Don't repeat an outage, update or backup just to retest.
 
 ## Authority and responsibility
 
-Routine fixes and issue replies don't need my sign-off each time, and the
-release train publishes on schedule without per-release approval; no model
-chooses what goes in a release or when. None of this skips review, soak or
-release checks. I can switch any of it off, and if something automated is
-wrong, it's my bug to fix.
+The release train ships `main` on a fixed schedule, without per-release
+approval. New features stay switched off in stable releases until I turn them
+on. If something automated is wrong, it's my bug to fix.
 
 ## How the work should be judged
 

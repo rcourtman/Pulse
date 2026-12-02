@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Keep the public triage disclosure honest about delivery and private support.
+"""Keep the public development disclosure honest about delivery and support.
 
 These checks cover documentation claims, not operation of the release train.
 """
@@ -86,11 +86,11 @@ class TransparencyDocsTest(unittest.TestCase):
                 self.assertIn("A fix merged to `main` is not yet a published fix", text)
                 self.assertIn("only after checking its released source", text)
 
-    def test_private_support_is_not_automated_or_public_diagnostics(self):
+    def test_support_email_is_not_denied_and_diagnostics_stay_private(self):
         for path, text in self.documents():
             with self.subTest(document=path):
-                self.assertIn("I handle private support email myself", text)
-                self.assertIn("does not read a support mailbox or send email", text)
+                self.assertIn("I answer support email, with help from AI tools", text)
+                self.assertNotIn("does not read a support mailbox", text)
                 self.assertIn("Keep credentials and private diagnostics out of public threads", text)
                 self.assertNotIn("Automated support replies are sent", text)
                 self.assertIn("[triage contract](ISSUE_TRIAGE.md)", text)
@@ -125,13 +125,14 @@ class TransparencyDocsTest(unittest.TestCase):
                 self.assertIn("Don't repeat an outage, update or backup just to retest", text)
                 self.assertIn("TROUBLESHOOTING.md#collect-diagnostics-safely", text)
 
-    def test_standing_authority_preserves_review_and_mechanical_releases(self):
+    def test_standing_authority_keeps_checks_and_mechanical_releases(self):
         for path, text in self.documents():
             with self.subTest(document=path):
-                self.assertIn("Automated changes receive independent review", text)
                 self.assertIn("must pass the repository's required checks before merging", text)
                 self.assertIn("without per-release approval", text)
-                self.assertIn("no model chooses what goes in a release or when", text)
+                self.assertIn("New features stay switched off in stable releases until I turn them on", text)
+                self.assertNotIn("Automated changes receive independent review", text)
+                self.assertNotIn("no model chooses what goes in a release", text)
                 self.assertNotIn("maintainer chooses release scope, maturity and timing", text)
                 self.assertNotIn("b64709e7b7ad174e9c94ad2a0d3d841678690935", text)
 
