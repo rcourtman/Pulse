@@ -1,6 +1,7 @@
 package installtests
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -585,11 +586,11 @@ func TestProviderMSPEvaluationDocsUsePublishedSignedBundle(t *testing.T) {
 	}
 
 	doc := string(repoDocBytes)
+	if err := checkMSPEvaluationBundlePin(doc); err != nil {
+		t.Fatal(err)
+	}
 	assertContainsAll(t, doc,
-		"signed provider bundle published",
-		"with Pulse v6.10.0",
 		"**not** download the moving `main` branch archive",
-		`export PULSE_VERSION=v6.10.0`,
 		`PULSE_MSP_BUNDLE="pulse-provider-msp-${PULSE_VERSION}.tar.gz"`,
 		`releases/download/${PULSE_VERSION}`,
 		"ssh-keygen -Y verify",
@@ -648,6 +649,44 @@ func TestProviderMSPEvaluationDocsUsePublishedSignedBundle(t *testing.T) {
 		"cd Pulse-main/deploy/provider-msp",
 		"sudo -E ./setup.sh",
 	)
+}
+
+func checkMSPEvaluationBundlePin(doc string) error {
+	// Keep the independently verified published pin in the guide, not in two
+	// different source files that can drift at every stable release.
+	prose := regexp.MustCompile(`signed provider bundle published\s+with Pulse (v[0-9]+\.[0-9]+\.[0-9]+)\.\s`).FindAllStringSubmatch(doc, -1)
+	commands := regexp.MustCompile(`(?m)^export PULSE_VERSION=(.*)$`).FindAllStringSubmatch(doc, -1)
+	if len(prose) != 1 || len(commands) != 1 {
+		return fmt.Errorf("MSP evaluation guide must name one stable bundle in prose and export PULSE_VERSION once (found %d and %d)", len(prose), len(commands))
+	}
+	if commands[0][1] != prose[0][1] {
+		return fmt.Errorf("MSP evaluation example PULSE_VERSION = %q, want the documented stable bundle %q", commands[0][1], prose[0][1])
+	}
+	return nil
+}
+
+func TestProviderMSPEvaluationBundlePin(t *testing.T) {
+	t.Parallel()
+	const prose = "Use the signed provider bundle published\nwith Pulse v6.11.0. Download its assets.\n"
+	const command = "export PULSE_VERSION=v6.11.0\n"
+	for _, tc := range []struct {
+		name, doc string
+		wantError bool
+	}{
+		{"next stable pin", prose + command, false},
+		{"stale command", prose + "export PULSE_VERSION=v6.10.0\n", true},
+		{"matching prerelease", strings.ReplaceAll(prose+command, "v6.11.0", "v6.11.0-rc.1"), true},
+		{"moving command", prose + "export PULSE_VERSION=main\n", true},
+		{"missing command", prose, true},
+		{"duplicate command", prose + command + command, true},
+		{"duplicate prose pin", prose + prose + command, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if err := checkMSPEvaluationBundlePin(tc.doc); (err != nil) != tc.wantError {
+				t.Fatalf("pin validation error = %v, want error: %t", err, tc.wantError)
+			}
+		})
+	}
 }
 
 // Traefik terminates TLS at the internet edge. Handing it the whole operator
