@@ -2702,10 +2702,18 @@ func (h *ConfigHandlers) handleAutoRegister(w http.ResponseWriter, r *http.Reque
 	authenticated := false
 	setupToken := strings.TrimSpace(req.AuthToken)
 
-	log.Debug().
-		Bool("hasAuthToken", setupToken != "").
-		Bool("hasConfigToken", h.getConfig(r.Context()).HasAPITokens()).
-		Msg("Checking authentication for auto-register")
+	if event := log.Debug(); event.Enabled() {
+		cfg := h.getConfig(r.Context())
+		// Snapshot only the diagnostic flag; registration can replace the token
+		// inventory under config.Mu, and the log sink must not hold that lock.
+		config.Mu.RLock()
+		hasConfigToken := cfg != nil && cfg.HasAPITokens()
+		config.Mu.RUnlock()
+		event.
+			Bool("hasAuthToken", setupToken != "").
+			Bool("hasConfigToken", hasConfigToken).
+			Msg("Checking authentication for auto-register")
+	}
 
 	// First check for the one-time setup token in the request.
 	if setupToken != "" {
