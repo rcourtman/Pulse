@@ -82,6 +82,14 @@ using that hardware's documentation; Pulse does not identify every sensor's
 physical location. A missing row is not a zero reading, and this is not an
 inventory of every `hwmon` file: the direct sysfs fallback is CPU/SoC-only.
 
+If two NVMe drives both report **Sensor 1**, older agents can put both
+readings under one key. Agents with the same-chip-type fix include the chip
+address when multiple chips of that type appear in the same scan. Match
+`nvme-pci-c100/sensor_1` to the `nvme-pci-c100` chip in the local output, not
+to whichever drive was hotter. The same rule applies to DIMMs and fan
+controllers. It affects new readings only. It cannot tell you which chip
+produced an old reading stored under the shared key in an external chart.
+
 The card is a reading list, not a sensor picker. It does not offer friendly-name
 editing, fan min/max, a separate History series or an alert threshold for each
 extra sensor, or selection of a different sensor for the CPU row. CPU
