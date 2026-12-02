@@ -1418,6 +1418,34 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
             with self.subTest(source="ProxmoxReplicationTable.tsx", marker=marker):
                 self.assertIn(marker, table)
 
+    def test_faq_documents_docker_applications_stale_banner(self):
+        faq = norm(
+            doc_text("docs/FAQ.md")
+            .split("### No data showing?\n", 1)[1]
+            .split("\n### ", 1)[0]
+        )
+        for phrase in (
+            "On **Docker → Applications** (`/docker/applications`), whenever any displayed Compose application has stale readings, a filter-aware warning banner",
+            "**Some Compose application readings are stale.**",
+            "`Affected service, container, and status figures reflect the last successful Docker report, not current conditions.`",
+            "hides automatically when active status or search filters narrow to current-only applications or when live readings recover",
+        ):
+            with self.subTest(doc="FAQ.md", phrase=phrase):
+                self.assertIn(phrase, faq)
+
+        apps = doc_text("frontend-modern/src/features/docker/DockerApplications.tsx")
+        for marker in (
+            "const hasStaleDisplayedApplications = createMemo(() =>",
+            "filteredEntries().some((entry) => Boolean(entry.staleness)),",
+            'data-testid="docker-applications-stale-notice"',
+            "Some Compose application readings are stale.",
+            "Affected service,",
+            "container, and status figures reflect the last successful Docker report, not",
+            "current conditions.",
+        ):
+            with self.subTest(source="DockerApplications.tsx", marker=marker):
+                self.assertIn(marker, apps)
+
     def test_shipped_public_docs_mirrors_match_byte_for_byte(self):
         for name in (
             "AGENT_SECURITY.md",
