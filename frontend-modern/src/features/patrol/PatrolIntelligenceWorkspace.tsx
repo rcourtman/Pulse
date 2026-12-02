@@ -410,8 +410,8 @@ export function PatrolIntelligenceWorkspace(props: {
                 </div>
                 <ul class="mt-2 space-y-2 text-xs leading-5 text-muted">
                   <li>Patrol checks monitored infrastructure for current issues.</li>
-                  <li>Findings, approvals, and verification stay together in Open work.</li>
-                  <li>Past checks remain available from History.</li>
+                  <li>Findings, approvals, and next steps stay together in Inbox.</li>
+                  <li>Weekly summaries, verified outcomes, and past checks stay in Activity.</li>
                 </ul>
               </div>
             </div>

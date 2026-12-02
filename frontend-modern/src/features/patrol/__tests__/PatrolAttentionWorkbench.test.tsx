@@ -264,7 +264,11 @@ describe('PatrolAttentionWorkbench', () => {
         <Route
           path="/patrol"
           component={() => (
-            <PatrolAttentionWorkbench autonomyLevel="approval" {...workbenchProps} />
+            <PatrolAttentionWorkbench
+              autonomyLevel="approval"
+              patrolCheckState="ready"
+              {...workbenchProps}
+            />
           )}
         />
       </Router>
@@ -351,9 +355,7 @@ describe('PatrolAttentionWorkbench', () => {
     expect(
       await screen.findByRole('heading', { name: 'Nothing needs you right now' }),
     ).toBeInTheDocument();
-    expect(
-      screen.getByText(/current operational evaluation has no active items/i),
-    ).toBeInTheDocument();
+    expect(screen.getByText(/No active issues found/i)).toBeInTheDocument();
     expect(screen.queryByText(/trust score/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/auto-resolved/i)).not.toBeInTheDocument();
 
@@ -447,7 +449,11 @@ describe('PatrolAttentionWorkbench', () => {
         <Route
           path="/patrol"
           component={() => (
-            <PatrolAttentionWorkbench autonomyLevel="assisted" autonomyLocked={false} />
+            <PatrolAttentionWorkbench
+              autonomyLevel="assisted"
+              autonomyLocked={false}
+              patrolCheckState="ready"
+            />
           )}
         />
       </Router>
@@ -1778,5 +1784,86 @@ describe('PatrolAttentionWorkbench', () => {
     await waitFor(() => expect(apiMocks.getList).toHaveBeenCalledWith('active', 2, 50));
     expect(await screen.findByRole('button', { name: /Alert item 66/ })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Load more/ })).not.toBeInTheDocument();
+  });
+
+  it('does not show green calm reassurance when Patrol requires setup, is off, or has quiet work while non-ready', async () => {
+    const calm = summary({ evaluatedAt: new Date(Date.now() - 60_000).toISOString() });
+    apiMocks.getList.mockResolvedValue(listResponse([], calm));
+
+    renderWorkbench({ patrolCheckState: 'setup_required' });
+    expect(
+      await screen.findByRole('heading', { name: 'No items in your Inbox' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/Finish Patrol setup above before Patrol can check your environment/i),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('heading', { name: 'Nothing needs you right now' }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText(/Checked /i)).not.toBeInTheDocument();
+
+    cleanup();
+    renderWorkbench({ patrolCheckState: 'off' });
+    expect(
+      await screen.findByRole('heading', { name: 'No items in your Inbox' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/No open alert items right now\. Patrol is off\./i),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('heading', { name: 'Nothing needs you right now' }),
+    ).not.toBeInTheDocument();
+
+    cleanup();
+    const quietItem = item({
+      id: 'att-quiet-off',
+      title: 'Background safe task',
+      availableActions: [
+        {
+          actionId: 'act-safe',
+          targetResourceId: 'vm-101',
+          capability: 'service.restart',
+          kind: 'command',
+          label: 'Restart safe service',
+          mode: 'execute',
+          risk: 'low',
+          approval: 'not-required',
+          eligibility: 'eligible',
+          reasons: [],
+          evidenceIds: [],
+          expectedPostcondition: 'Service resumes cleanly.',
+          verificationPolicy: 'Confirm healthy heartbeat.',
+          requiresApproval: false,
+        },
+      ],
+    });
+    apiMocks.getList.mockResolvedValue(
+      listResponse([quietItem], summary({ activeCount: 1, openCount: 1, calm: false })),
+    );
+    renderWorkbench({ autonomyLevel: 'assisted', patrolCheckState: 'failed' });
+    expect(
+      await screen.findByRole('heading', { name: 'No items in your Inbox' }),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/The last Patrol check did not complete/i)).toBeInTheDocument();
+    expect(
+      screen.queryByRole('heading', { name: 'Nothing needs you right now' }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('omits protection status in the detail strip when the item carries no protection posture', async () => {
+    const plainItem = item({ id: 'att-plain', title: 'Sustained CPU load' });
+    delete (plainItem as { protectionPosture?: unknown }).protectionPosture;
+    apiMocks.getList.mockResolvedValue(
+      listResponse([plainItem], summary({ activeCount: 1, openCount: 1, calm: false })),
+    );
+    apiMocks.getDetail.mockResolvedValue(detail(plainItem));
+
+    renderWorkbench();
+
+    fireEvent.click(await screen.findByRole('button', { name: /Sustained CPU load/i }));
+    const detailRegion = await screen.findByRole('complementary', { name: /Sustained CPU load/i });
+    expect(
+      within(detailRegion).queryByText('Protection status unavailable'),
+    ).not.toBeInTheDocument();
   });
 });

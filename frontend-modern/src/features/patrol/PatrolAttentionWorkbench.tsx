@@ -48,7 +48,9 @@ import { ActionReviewDialog } from '@/features/actions/ActionReviewDialog';
 import {
   getPatrolAttentionEvidencePresentation,
   getPatrolAttentionProtectionPresentation,
+  getPatrolInboxEmptyStatePresentation,
   getPatrolProtectionProviderLabels,
+  type PatrolCheckReadinessState,
 } from '@/features/patrol/patrolControlPresentation';
 import { aiIntelligenceStore, type UnifiedFinding } from '@/stores/aiIntelligence';
 import { patrolAttentionStore } from '@/stores/patrolAttention';
@@ -188,6 +190,7 @@ export function PatrolAttentionWorkbench(
     autonomyLevel?: PatrolAutonomyLevel;
     autonomyLocked?: boolean;
     pendingActionCount?: number;
+    patrolCheckState?: PatrolCheckReadinessState;
     onOpenFindings?: (item: AttentionItem) => void;
     /**
      * Current Patrol findings, so the selected detail can show the finding
@@ -687,6 +690,7 @@ export function PatrolAttentionWorkbench(
             itemButtons={itemButtons}
             onSelect={selectItem}
             view={attentionView()}
+            patrolCheckState={props.patrolCheckState}
             findings={props.findings}
           />
           <Show when={attention().needsUser.length > PRIMARY_DECISION_LIMIT || hasMorePages()}>
@@ -830,6 +834,7 @@ function AttentionList(props: {
   itemButtons: Map<string, HTMLButtonElement>;
   onSelect: (itemId: string) => void;
   view: PatrolAttentionView;
+  patrolCheckState?: PatrolCheckReadinessState;
   findings?: () => UnifiedFinding[];
 }) {
   const now = useRelativeTimeNow();
@@ -873,6 +878,7 @@ function AttentionList(props: {
             <AttentionEmptyState
               hasQuietWork={props.view === 'inbox' && hasQuietWork()}
               view={props.view}
+              patrolCheckState={props.patrolCheckState}
             />
           }
         >
@@ -1012,11 +1018,18 @@ function AttentionList(props: {
   );
 }
 
-function AttentionEmptyState(props: { hasQuietWork: boolean; view: PatrolAttentionView }) {
+function AttentionEmptyState(props: {
+  hasQuietWork: boolean;
+  view: PatrolAttentionView;
+  patrolCheckState?: PatrolCheckReadinessState;
+}) {
   const now = useRelativeTimeNow();
   const summary = () => patrolAttentionStore.summary();
   const activeFilter = () => patrolAttentionStore.filter() === 'active';
+  const patrolPresentation = () =>
+    getPatrolInboxEmptyStatePresentation(props.patrolCheckState ?? 'pending_first_check');
   const trustworthyCalm = () =>
+    patrolPresentation().trustworthyCalm &&
     activeFilter() &&
     summary()?.calm === true &&
     summary()?.coverageState === 'current' &&
@@ -1041,15 +1054,21 @@ function AttentionEmptyState(props: { hasQuietWork: boolean; view: PatrolAttenti
         }
       >
         <Show
-          when={trustworthyCalm() || props.hasQuietWork}
+          when={trustworthyCalm() || (patrolPresentation().trustworthyCalm && props.hasQuietWork)}
           fallback={
             <>
               <ClockIcon class="h-8 w-8 text-muted" aria-hidden="true" />
-              <h3 class="mt-3 text-sm font-semibold text-base-content">No items in this view</h3>
+              <h3 class="mt-3 text-sm font-semibold text-base-content">
+                {!patrolPresentation().trustworthyCalm
+                  ? patrolPresentation().heading
+                  : 'No items in this view'}
+              </h3>
               <p class="mt-1 max-w-md text-xs leading-5 text-muted">
-                {summary()?.coverageState === 'partial'
-                  ? 'The Inbox is empty, but protection context is incomplete. Pulse is not treating that gap as proof of health.'
-                  : 'Refresh the Inbox to check the current evaluation.'}
+                {!patrolPresentation().trustworthyCalm
+                  ? patrolPresentation().detail
+                  : summary()?.coverageState === 'partial'
+                    ? 'The Inbox is empty, but protection context is incomplete. Pulse is not treating that gap as proof of health.'
+                    : 'Refresh the Inbox to check for current issues.'}
               </p>
             </>
           }
@@ -1059,7 +1078,7 @@ function AttentionEmptyState(props: { hasQuietWork: boolean; view: PatrolAttenti
           <p class="mt-1 max-w-md text-xs leading-5 text-muted">
             {props.hasQuietWork
               ? 'Patrol can continue with the current issues under this mode.'
-              : 'The current operational evaluation has no active items.'}
+              : patrolPresentation().detail}
             <Show when={summary()?.evaluatedAt}>
               {' Checked '}
               {formatRelativeTime(summary()!.evaluatedAt, { compact: true, now: now() })}.
@@ -1261,8 +1280,10 @@ function AttentionDetail(props: {
                 />
                 <span aria-hidden="true">·</span>
                 <EvidenceLabel item={loaded().item} detail />
-                <span aria-hidden="true">·</span>
-                <ProtectionLabel item={loaded().item} detail />
+                <Show when={loaded().item.protectionPosture}>
+                  <span aria-hidden="true">·</span>
+                  <ProtectionLabel item={loaded().item} detail />
+                </Show>
                 <span aria-hidden="true">·</span>
                 <span>
                   Last seen{' '}

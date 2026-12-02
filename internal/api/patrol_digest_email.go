@@ -152,7 +152,11 @@ func patrolDigestEmailLines(digest ai.PatrolDigest) []patrolDigestEmailLine {
 		if !ok {
 			continue
 		}
-		outcomeDetails = append(outcomeDetails, fmt.Sprintf("%d %s", digest.Investigations.ByOutcome[key], label))
+		count := digest.Investigations.ByOutcome[key]
+		if key == "needs_attention" && count == 1 {
+			label = "needs you"
+		}
+		outcomeDetails = append(outcomeDetails, fmt.Sprintf("%d %s", count, label))
 		if len(outcomeDetails) == 2 {
 			break
 		}

@@ -7,6 +7,8 @@ import {
   getPatrolWatchOnlyInvestigationNudge,
   getPatrolAttentionEvidencePresentation,
   getPatrolAttentionProtectionPresentation,
+  getPatrolInboxEmptyStatePresentation,
+  resolvePatrolCheckReadinessState,
   getPatrolProtectionProviderLabels,
   getMonitorContextPatrolProtectionPosture,
   getPatrolReadyWorkDetail,
@@ -700,5 +702,94 @@ describe('patrolControlPresentation', () => {
     expect(getPatrolWatchOnlyInvestigationNudge({ ...base, severity: 'info' })).toBeUndefined();
     expect(getPatrolWatchOnlyInvestigationNudge({ ...base, severity: undefined })).toBeUndefined();
     expect(getPatrolWatchOnlyInvestigationNudge({ ...base, status: 'resolved' })).toBeUndefined();
+  });
+});
+
+describe('resolvePatrolCheckReadinessState and getPatrolInboxEmptyStatePresentation', () => {
+  it('distinguishes setup_required, off, checking, failed, stale, pending_first_check, and ready', () => {
+    const nowMs = Date.parse('2026-12-02T12:00:00Z');
+    expect(
+      resolvePatrolCheckReadinessState({ patrolEnabled: false, setupRequired: true, nowMs }),
+    ).toBe('setup_required');
+    expect(
+      resolvePatrolCheckReadinessState({ patrolEnabled: false, setupRequired: false, nowMs }),
+    ).toBe('off');
+    expect(
+      resolvePatrolCheckReadinessState({
+        patrolEnabled: true,
+        setupRequired: false,
+        checking: true,
+        nowMs,
+      }),
+    ).toBe('checking');
+    expect(
+      resolvePatrolCheckReadinessState({
+        patrolEnabled: true,
+        setupRequired: false,
+        latestRun: { error_count: 1, status: 'error' },
+        nowMs,
+      }),
+    ).toBe('failed');
+    expect(
+      resolvePatrolCheckReadinessState({
+        patrolEnabled: true,
+        setupRequired: false,
+        latestRun: { error_count: 0, status: 'healthy', completed_at: '2026-11-28T12:00:00Z' },
+        nowMs,
+      }),
+    ).toBe('stale');
+    expect(
+      resolvePatrolCheckReadinessState({ patrolEnabled: true, setupRequired: false, nowMs }),
+    ).toBe('pending_first_check');
+    expect(
+      resolvePatrolCheckReadinessState({
+        patrolEnabled: true,
+        setupRequired: false,
+        latestRun: { error_count: 0, status: 'healthy' },
+        nowMs,
+      }),
+    ).toBe('pending_first_check');
+    expect(
+      resolvePatrolCheckReadinessState({
+        patrolEnabled: true,
+        setupRequired: false,
+        latestRun: { error_count: 0, status: 'healthy', completed_at: 'not-a-date' },
+        nowMs,
+      }),
+    ).toBe('pending_first_check');
+    expect(
+      resolvePatrolCheckReadinessState({
+        patrolEnabled: true,
+        setupRequired: false,
+        latestRun: { error_count: 0, status: 'healthy', completed_at: '2026-12-03T12:00:00Z' },
+        nowMs,
+      }),
+    ).toBe('pending_first_check');
+    expect(
+      resolvePatrolCheckReadinessState({
+        patrolEnabled: true,
+        setupRequired: false,
+        latestRun: { error_count: 0, status: 'healthy', completed_at: '2026-12-02T11:30:00Z' },
+        nowMs,
+      }),
+    ).toBe('ready');
+
+    for (const nonReady of [
+      'setup_required',
+      'off',
+      'pending_first_check',
+      'checking',
+      'failed',
+      'stale',
+    ] as const) {
+      const pres = getPatrolInboxEmptyStatePresentation(nonReady);
+      expect(pres.trustworthyCalm).toBe(false);
+      expect(pres.heading).toBe('No items in your Inbox');
+    }
+    expect(getPatrolInboxEmptyStatePresentation('ready')).toEqual({
+      trustworthyCalm: true,
+      heading: 'Nothing needs you right now',
+      detail: 'No active issues found.',
+    });
   });
 });

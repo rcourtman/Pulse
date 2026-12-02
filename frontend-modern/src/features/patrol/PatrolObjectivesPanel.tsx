@@ -211,8 +211,7 @@ export const PatrolObjectivesPanel: Component = () => {
             Protected outcomes
           </h2>
           <p class="mt-1 max-w-3xl text-sm leading-5 text-muted">
-            Tell Patrol what must stay true. It builds the smallest useful background signal and
-            reports when the outcome changes.
+            Choose what Patrol should watch and when to notify you.
           </p>
         </div>
         <Button variant="primary" size="sm" onClick={(event) => openCreate(event.currentTarget)}>
@@ -243,8 +242,8 @@ export const PatrolObjectivesPanel: Component = () => {
                 <div class="rounded-lg border border-dashed border-border px-4 py-4">
                   <p class="text-sm font-semibold text-base-content">Choose what matters most</p>
                   <p class="mt-1 max-w-2xl text-xs leading-5 text-muted">
-                    Start with an outcome. Patrol works out how to observe it safely and tells you
-                    when coverage is ready.
+                    Start with a goal below. Patrol checks whether your existing metrics cover it
+                    and reports if anything changes.
                   </p>
                   <p class="mt-3 text-xs font-medium text-base-content">Start with</p>
                   <div class="mt-2 flex flex-wrap gap-2" aria-label="Example protected outcomes">
