@@ -29,6 +29,8 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
 WORKFLOW = ROOT / ".github/workflows/public-docs.yml"
+BOUNDARY_WORKFLOW = ROOT / ".github/workflows/repo-boundary-audit.yml"
+PUBLIC_DOCS_MERGE_STEP = "Validate public documentation before merge"
 SAFETY_STEP = "Exercise documentation safety and diagnostic recipes"
 DOCS_JOB = "check"
 HELP_DIFF_STEP = "Detect in-app Help changes"
@@ -295,6 +297,68 @@ class PublicDocsAdmissionTest(unittest.TestCase):
 class PublicDocsWorkflowTest(unittest.TestCase):
     def setUp(self):
         self.source = WORKFLOW.read_text(encoding="utf-8")
+
+    def test_required_boundary_audit_rejects_invalid_public_prose_on_the_pr_merge_tree(self):
+        source = BOUNDARY_WORKFLOW.read_text(encoding="utf-8")
+        self.assertIn("\non:\n  pull_request:\n  workflow_dispatch:\n", source)
+        audit = job_body(source, "audit")
+        self.assertIn("          fetch-depth: 2\n", step_body(audit, "Checkout"))
+        step = step_body(audit, PUBLIC_DOCS_MERGE_STEP)
+        self.assertIn("if: github.event_name == 'pull_request'", step)
+        self.assertIn("${{ github.event.pull_request.base.sha }}", step)
+        self.assertNotIn("continue-on-error:", audit)
+        command = step_script(source, "audit", PUBLIC_DOCS_MERGE_STEP)
+
+        with tempfile.TemporaryDirectory(prefix="docs-merge-") as temporary:
+            repo = Path(temporary)
+            env = dict(os.environ, GIT_AUTHOR_NAME="Fixture", GIT_AUTHOR_EMAIL="fixture@example.invalid",
+                       GIT_COMMITTER_NAME="Fixture", GIT_COMMITTER_EMAIL="fixture@example.invalid")
+
+            def git(*args):
+                return subprocess.run(["git", *args], cwd=repo, env=env, check=True,
+                                      text=True, capture_output=True, timeout=5).stdout.strip()
+
+            def write(path, content):
+                file = repo / path
+                file.parent.mkdir(parents=True, exist_ok=True)
+                file.write_text(content, encoding="utf-8")
+
+            def validate(base):
+                return subprocess.run(["bash", "-e", "-o", "pipefail", "-c", command],
+                                      cwd=repo, env=dict(env, PUBLIC_DOCS_BASE_SHA=base),
+                                      capture_output=True, text=True, timeout=10)
+
+            git("init", "-q", "-b", "main")
+            for path in ("README.md", "ARCHITECTURE.md", "docs/README.md", "docs/FAQ.md",
+                         "docs/SCREENSHOTS.md", ".github/ISSUE_TEMPLATE/config.yml"):
+                write(path, "# Fixture\n")
+            write("scripts/check_public_docs.py", (ROOT / "scripts/check_public_docs.py").read_text())
+            write("docs/MAP.md", "# Map\n\nExisting prose — not in this PR.\n")
+            git("add", ".")
+            git("commit", "-qm", "base with legacy prose")
+            old_base = git("rev-parse", "HEAD")
+            git("commit", "--allow-empty", "-qm", "main advances before the PR merge")
+            base = git("rev-parse", "HEAD")
+
+            for branch, sentence, expected in (
+                ("bad", "A stalled source — not green.", 1),
+                ("good", "A stalled source is not green.", 0),
+            ):
+                with self.subTest(branch=branch):
+                    git("switch", "-qc", branch, old_base)
+                    write("docs/MAP.md", "# Map\n\nExisting prose — not in this PR.\n\n" + sentence + "\n")
+                    git("commit", "-qam", branch)
+                    git("switch", "-qc", f"merge-{branch}", base)
+                    git("merge", "-q", "--no-ff", "-m", "PR merge tree", branch)
+                    result = validate(base)
+                    self.assertEqual(result.returncode, expected, result.stdout + result.stderr)
+                    if expected:
+                        self.assertIn("docs/MAP.md:5: avoid em dashes", result.stderr)
+            for wrong_base in ("", "0" * 40, old_base, git("rev-parse", "HEAD")):
+                with self.subTest(wrong_base=wrong_base):
+                    result = validate(wrong_base)
+                    self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                    self.assertIn("exact PR merge base", result.stdout)
 
     def test_zero_dependency_frontend_doc_guards_run_before_shards_and_reject_regressions(self):
         validation = job_body(self.source, DOCS_JOB)
