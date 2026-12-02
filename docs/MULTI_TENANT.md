@@ -284,6 +284,12 @@ or a token's organization binding. A request without an explicit API token does
 not resolve or start a cold non-default organization monitor merely by sending
 `X-Pulse-Org-ID` or a session cookie.
 
+AI settings and AI request handlers (`AISettingsHandler` and `AIHandler`) also
+fail closed for non-default organizations. When multi-tenant monitor or
+persistence managers are unavailable (for example during startup or reload),
+Pulse never falls back to the `default` organization's read state, unified
+resource provider, configuration, persistence, or AI service.
+
 When a signed-in user without an API token targets `default` without instance
 administrator authority or explicit `default` membership, Pulse returns HTTP
 `403` with error code `default_org_access_denied`. Organization-neutral

@@ -129,6 +129,16 @@ class AlertingAndOrgAuthDocsTest(unittest.TestCase):
         self.assertIn("| `POST` | `/api/orgs` | Create a new organization (session only) |", doc_raw)
         self.assertIn("| `DELETE` | `/api/orgs/{id}` | Delete organization (session only) |", doc_raw)
 
+        # AI handlers fail closed for non-default organizations when multi-tenant managers are nil.
+        ai_handler = (ROOT / "internal/api/ai_handler.go").read_text(encoding="utf-8")
+        ai_handlers = (ROOT / "internal/api/ai_handlers.go").read_text(encoding="utf-8")
+        self.assertIn("never fall back to default-org read state for non-default orgs", ai_handler)
+        self.assertIn("never fall back to default config for non-default orgs", ai_handler)
+        self.assertIn("never fall back to default persistence for non-default orgs", ai_handler)
+        self.assertIn("never fall back to a default-org or other-org AI service for a", ai_handlers)
+        self.assertIn("AI settings and AI request handlers (`AISettingsHandler` and `AIHandler`) also fail closed for non-default organizations", doc)
+        self.assertIn("Pulse never falls back to the `default` organization's read state, unified resource provider, configuration, persistence, or AI service", doc)
+
     def test_rbac_actions_resources_and_instance_wide_token_contract(self):
         doc = normalized(RBAC_DOC)
         perms_go = (ROOT / "pkg/auth/permissions.go").read_text(encoding="utf-8")

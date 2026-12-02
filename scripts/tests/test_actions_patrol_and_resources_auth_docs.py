@@ -136,6 +136,31 @@ class ActionsPatrolAndResourcesAuthDocsTest(unittest.TestCase):
             with self.subTest(doc="PATROL_ARCHITECTURE.md", token=token):
                 self.assertIn(token, patrol_doc)
 
+    def test_patrol_architecture_budget_probe_scope_and_session_cap_match_runtime(self):
+        patrol_doc = normalized(PATROL_DOC)
+        chat_service = (ROOT / "internal/ai/chat/service.go").read_text(encoding="utf-8")
+        patrol_intel = (ROOT / "internal/ai/patrol_intelligence.go").read_text(encoding="utf-8")
+        patrol_ai = (ROOT / "internal/ai/patrol_ai.go").read_text(encoding="utf-8")
+        anthropic_go = (ROOT / "internal/ai/providers/anthropic.go").read_text(encoding="utf-8")
+
+        self.assertIn("newPatrolTurnUsageRecorder(", chat_service)
+        self.assertIn("const maxPatrolSessionMessages = 200", chat_service)
+        self.assertIn("AppendMessagesAndTrim(session.ID, batch, maxPatrolSessionMessages)", chat_service)
+        self.assertIn("func (p *PatrolService) gatherGuestIntelligenceForScope(", patrol_intel)
+        self.assertIn("accumulateAttemptUsage", patrol_ai)
+        self.assertIn("TurnUsages", patrol_ai)
+        self.assertIn("Data: UsageEvent{", anthropic_go)
+
+        for token in (
+            "record each turn's token usage into the cost store at the provider-response boundary before the agentic loop's mid-run budget check runs",
+            "Interrupted Anthropic streams still emit a `UsageEvent` for already-billed tokens without marking the turn complete",
+            "keep per-turn usage slices (`TurnUsages`)",
+            "Scoped Patrol runs (`gatherGuestIntelligenceForScope`) limit discovery and reachability probing to in-scope guests",
+            "batch-appends and trims that session (`AppendMessagesAndTrim`) to at most `200` messages (`maxPatrolSessionMessages`)",
+        ):
+            with self.subTest(doc="PATROL_ARCHITECTURE.md", token=token):
+                self.assertIn(token, patrol_doc)
+
     def test_unified_resources_operator_state_and_agent_redaction_match_router(self):
         doc = normalized(UNIFIED_DOC)
         monitoring_router = (ROOT / "internal/api/router_routes_monitoring.go").read_text(encoding="utf-8")
