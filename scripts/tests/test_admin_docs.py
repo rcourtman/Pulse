@@ -671,7 +671,7 @@ class AdminDocsTest(unittest.TestCase):
         audit_doc = " ".join((DOCS / "AUDIT_LOGGING.md").read_text(encoding="utf-8").split())
 
         for phrase in (
-            "Pro, legacy Pro+, Cloud, MSP, and Enterprise/custom licenses",
+            "Pro, Business, legacy Pro+, Cloud, MSP, and Enterprise/custom licenses",
             "Sign in as an instance administrator (not a non-instance organization owner or admin)",
             "API tokens bound to a non-default organisation are refused with HTTP `403`",
             "`/api/notifications/*` refuses API tokens bound to a non-default organisation with HTTP `403`",
