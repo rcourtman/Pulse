@@ -188,7 +188,12 @@ while TrueNAS still reports the condition.
 use the saved per-disk temperature override, then the TrueNAS-wide default,
 then the inherited agent/by-type policy. An Off or disabled temperature policy
 leaves the reading visible but unjudged; a last known reading is never current
-heat. When TrueNAS polling goes stale or hits a collection error, clear physical
+heat. When TrueNAS polling goes stale or hits a collection error, **Storage →
+Physical Disks** shows a filter-aware warning banner above the table whenever
+visible disks are stale (**Some physical disk readings are stale.** `SMART
+health, temperature, and wear for affected disks show the last successful poll,
+not current conditions.`), hiding automatically when filters narrow to
+current-only disks or live polling recovers. Clear physical
 disks switch from **Healthy** to amber **Stale** (leaving the **Healthy** filter
 and joining **Attention** and **Warning**), while **Replace Now** and **Needs
 Attention** verdicts stay visible with an inline amber **Stale data** cue
