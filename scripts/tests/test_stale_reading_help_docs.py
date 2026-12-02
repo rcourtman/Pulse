@@ -81,6 +81,10 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
         )
         for phrase in (
             "**Proxmox → Ceph**",
+            "isolate unrecognised-health clusters with the **Unknown** status filter",
+            "**Some Ceph cluster readings are stale.**",
+            "`Affected health, quorum, OSD, pool, and capacity figures reflect the last successful Proxmox poll, not current conditions.`",
+            "hiding when active filters narrow to current-only clusters or live readings recover",
             "**Stale data** beneath the cluster name on both desktop and phones",
             "switches stale **Healthy** or **Unknown** rows to amber **Stale**",
             "out of **Healthy** into **Warning**",
@@ -95,6 +99,9 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
         )
         for phrase in (
             "**Proxmox Ceph clusters** (`/proxmox/ceph`)",
+            "**Some Ceph cluster readings are stale.**",
+            "`Affected health, quorum, OSD, pool, and capacity figures reflect the last successful Proxmox poll, not current conditions.`",
+            "hiding when filters narrow to current-only clusters or live readings recover",
             "**Stale data** beneath the cluster name on desktop and phones",
             "moving stale **Healthy** or **Unknown** clusters out of **Healthy** into **Warning** with an amber **Stale** indicator",
             "keeping worse **Warning** and **Critical** verdicts ahead of staleness",
@@ -119,6 +126,15 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
 
         table = doc_text("frontend-modern/src/features/proxmox/ProxmoxCephTable.tsx")
         for marker in (
+            "type CephStatusFilter = 'all' | CephHealth;",
+            "value: 'unknown',\n    label: 'Unknown',",
+            "const hasStaleDisplayedClusters = createMemo(() =>",
+            "filtered().some((cluster) => Boolean(getCephClusterStaleNotice(cluster))),",
+            'data-testid="proxmox-ceph-stale-notice"',
+            "Some Ceph cluster readings are stale.",
+            "Affected health, quorum, OSD,",
+            "pool, and capacity figures reflect the last successful Proxmox poll, not current",
+            "conditions.",
             "if (reported === 'critical') return 'critical';",
             "return getCephClusterStaleNotice(resource) ? 'warning' : reported;",
             "label: 'Stale'",
