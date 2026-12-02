@@ -1204,6 +1204,61 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
             with self.subTest(source="useStoragePageModel.ts", marker=marker):
                 self.assertIn(marker, storage_model)
 
+    def test_faq_documents_vsphere_overview_and_health_stale_banner(self):
+        faq = norm(
+            doc_text("docs/FAQ.md")
+            .split("### No data showing?\n", 1)[1]
+            .split("\n### ", 1)[0]
+        )
+        for phrase in (
+            "**VMware → Overview** and **VMware → Health**",
+            "**Some vSphere health readings are stale**",
+            "`New alarms may be missing, and older alarms may still be listed. Check collection status for your vCenter connections in Settings.`",
+            "without treating unknown or pending sightings as stale",
+            "preserving existing alarm severity, age, and detail",
+        ):
+            with self.subTest(doc="FAQ.md", phrase=phrase):
+                self.assertIn(phrase, faq)
+
+        vmware_surface = doc_text(
+            "frontend-modern/src/features/vmware/VmwarePageSurface.tsx"
+        )
+        for marker in (
+            "(activeTab() === 'overview' || activeTab() === 'health')",
+            "getResourceSourceStatus(resource, VMWARE_PLATFORM_FILTER)?.status === 'stale'",
+            "Some vSphere health readings are stale",
+            "New alarms may be missing, and older alarms may still be listed. Check collection",
+            "status for your vCenter connections in Settings.",
+        ):
+            with self.subTest(source="VmwarePageSurface.tsx", marker=marker):
+                self.assertIn(marker, vmware_surface)
+
+    def test_unified_agent_documents_windows_tmp_probe_access_denied_recovery(self):
+        agent_doc = norm(
+            doc_text("docs/UNIFIED_AGENT.md")
+            .split("### Agent Not Updating\n", 1)[1]
+            .split("\n### ", 1)[0]
+        )
+        for phrase in (
+            "`downloaded executable --version failed` with `Access is denied` on a `pulse-agent-*.tmp` path",
+            "Keep endpoint protection and TLS verification enabled.",
+            "**Settings → Infrastructure → Agent Doctor**",
+            "`install.ps1` to prepare a `.exe` binary before replacing the service",
+            "**Local Machine** Trusted Root Certification Authorities store",
+            "Pulse agent runs as a Windows service",
+        ):
+            with self.subTest(doc="UNIFIED_AGENT.md", phrase=phrase):
+                self.assertIn(phrase, agent_doc)
+
+        update_go = doc_text("internal/agentupdate/update.go")
+        self.assertIn('createTempFn(targetDir, agentName+"-*.tmp")', update_go)
+
+        identity_go = doc_text("internal/agentupdate/identity.go")
+        self.assertIn('downloaded executable %s failed: %w', identity_go)
+
+        install_ps1 = doc_text("scripts/install.ps1")
+        self.assertIn("'.pulse-agent-' + [Guid]::NewGuid().ToString('N') + '.exe'", install_ps1)
+
     def test_shipped_public_docs_mirrors_match_byte_for_byte(self):
         for name in (
             "AGENT_SECURITY.md",
