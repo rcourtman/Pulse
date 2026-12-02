@@ -7,6 +7,8 @@ import {
   anonymizeInfrastructureMapModel,
   buildInfrastructureMapModel,
   computeMapLinkUtilizationPercent,
+  hasStaleMapResourceTelemetry,
+  hasStaleMapSourceStatus,
   resolveMapHealth,
   resolveMapTrafficTier,
   type MapBlock,
@@ -1916,5 +1918,94 @@ describe('live network telemetry extraction', () => {
     expect(splitHost.netTxBytes).toBe(2_048);
     expect(splitHost.diskReadBytes).toBeUndefined();
     expect(splitHost.diskWriteBytes).toBe(4_096);
+  });
+
+  it('prevents false green health when sourceStatus is stale while preserving stronger failure verdicts', () => {
+    const nowMs = Date.parse('2026-12-02T17:50:00Z');
+    const freshTs = nowMs - 10_000;
+
+    const freshIso = new Date(freshTs).toISOString();
+
+    const topLevelStale = resource({
+      id: 'pve-stale',
+      type: 'agent',
+      name: 'pve-stale',
+      platformType: 'proxmox-pve',
+      status: 'online',
+      lastSeen: freshTs,
+      sourceStatus: {
+        proxmox: { status: 'stale', lastSeen: freshIso },
+        agent: { status: 'online', lastSeen: freshIso },
+      },
+      network: { rxBytes: 20_000_000, txBytes: 1_000_000 },
+    });
+    const nestedStaleWithOkVerdict = resource({
+      id: 'vm-nested-stale',
+      type: 'vm',
+      name: 'vm-nested-stale',
+      platformType: 'proxmox-pve',
+      parentId: 'pve-stale',
+      status: 'running',
+      health: { verdict: 'ok', reasons: [] },
+      lastSeen: freshTs,
+      platformData: {
+        sourceStatus: { proxmox: { status: 'STALE' } },
+      },
+    });
+    const criticalWithStaleReason = resource({
+      id: 'vm-critical-stale',
+      type: 'vm',
+      name: 'vm-critical-stale',
+      platformType: 'proxmox-pve',
+      parentId: 'pve-stale',
+      status: 'running',
+      health: {
+        verdict: 'critical',
+        reasons: [
+          { code: 'critical_alert', detail: 'cpu' },
+          { code: 'telemetry_stale', detail: '15m' },
+        ],
+      },
+      sourceStatus: { proxmox: { status: 'stale' } },
+    });
+    const offlineWithStaleSource = resource({
+      id: 'host-offline-stale',
+      type: 'agent',
+      name: 'host-offline-stale',
+      platformType: 'proxmox-pve',
+      status: 'offline',
+      sourceStatus: { proxmox: { status: 'stale' } },
+    });
+    const healthyCurrent = resource({
+      id: 'host-current',
+      type: 'agent',
+      name: 'host-current',
+      platformType: 'proxmox-pve',
+      status: 'online',
+      health: { verdict: 'ok', reasons: [] },
+      sourceStatus: { proxmox: { status: 'online' } },
+    });
+
+    expect(hasStaleMapSourceStatus(topLevelStale)).toBe(true);
+    expect(hasStaleMapSourceStatus(nestedStaleWithOkVerdict)).toBe(true);
+    expect(hasStaleMapSourceStatus(healthyCurrent)).toBe(false);
+
+    expect(resolveMapHealth(topLevelStale)).toBe('stale');
+    expect(resolveMapHealth(nestedStaleWithOkVerdict)).toBe('stale');
+    expect(resolveMapHealth(criticalWithStaleReason)).toBe('critical');
+    expect(resolveMapHealth(offlineWithStaleSource)).toBe('critical');
+    expect(resolveMapHealth(healthyCurrent)).toBe('ok');
+
+    expect(hasStaleMapResourceTelemetry(topLevelStale)).toBe(true);
+    expect(hasStaleMapResourceTelemetry(nestedStaleWithOkVerdict)).toBe(true);
+    expect(hasStaleMapResourceTelemetry(criticalWithStaleReason)).toBe(true);
+    expect(hasStaleMapResourceTelemetry(offlineWithStaleSource)).toBe(true);
+    expect(hasStaleMapResourceTelemetry(healthyCurrent)).toBe(false);
+
+    const model = buildInfrastructureMapModel([topLevelStale, nestedStaleWithOkVerdict], { nowMs });
+    const host = hostNamed(model.blocks, 'pve-stale');
+    expect(host.health).toBe('stale');
+    expect(host.netRxBytes).toBeUndefined();
+    expect(host.sections[0].items[0].health).toBe('stale');
   });
 });
