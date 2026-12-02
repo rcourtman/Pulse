@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "base_sha": "b8506dad65c13eecf3a14199544431ae9a064089",
+  "verified_at": "2026-12-01T23:47:11Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Storage/Storage.tsx",
+    "frontend-modern/src/components/Storage/useStoragePageModel.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Storage/Storage.tsx": "8f82aa51fde4f2f55260726d109f76421b973711ed61ca75ff211c5c097fa82b",
+    "frontend-modern/src/components/Storage/useStoragePageModel.ts": "3ac902a3dd8149978153a04091e2686488daca1157ab504984ec89c02dd58c80"
+  },
+  "routes": [
+    "/proxmox/storage"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900,
+      "theme": "light"
+    },
+    {
+      "width": 390,
+      "height": 900,
+      "theme": "dark"
+    }
+  ],
+  "states": [
+    "Stale storage pool alongside current peer; renders pool stale warning notice while preserving row cues and columns",
+    "Stale physical disk alongside current peer; updates warning notice to SMART health, temperature, and wear copy while preserving row cues",
+    "All-current pools control state; renders no stale warning notice and matches baseline captures"
+  ],
+  "interactions": [
+    "Filter pools to live peer via search input on desktop; verify stale warning clears when only current pools remain visible and returns when search is cleared",
+    "Switch from Storage pools to Physical Disks via keyboard Enter on desktop and touch tap on phone; verify notice copy updates and zero horizontal overflow"
+  ],
+  "browser": "Playwright 1.56.1 / Chromium 141.0.7390.37"
+}

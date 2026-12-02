@@ -6,11 +6,19 @@ import {
 } from '@/components/shared/summaryTimeRange';
 import { buildStorageCapacityDeltaPresentation } from '@/features/storageBackups/storageCapacityDeltaPresentation';
 import {
+  extractPhysicalDiskFreshness,
+  extractPhysicalDiskPresentationData,
+  filterAndSortPhysicalDisks,
+  getPhysicalDiskHostLabel,
+} from '@/features/storageBackups/diskPresentation';
+import {
   resolvePhysicalDiskMetricResourceId,
   resolveStorageRecordMetricResourceId,
 } from '@/features/storageBackups/storageMetricsIdentity';
 import { useKioskMode } from '@/hooks/useKioskMode';
 import { useSummaryPageInteractionState } from '@/components/shared/summaryTableFocus';
+import { getProxmoxData } from '@/utils/resourcePlatformData';
+import { matchesPhysicalDiskNode } from './diskResourceUtils';
 import { useStorageExpansionState } from './useStorageExpansionState';
 import { useStorageFilterState } from './useStorageFilterState';
 import { useStoragePageData } from './useStoragePageData';
@@ -278,8 +286,50 @@ export const useStoragePageModel = (options: UseStoragePageModelOptions = {}) =>
     },
   });
 
+  const staleReadingsNoticeKind = createMemo<'pools' | 'disks' | null>(() => {
+    if (view() === 'disks') {
+      const selectedNode =
+        selectedNodeId() === DEFAULT_STORAGE_SELECTED_NODE_ID
+          ? null
+          : (nodes().find((node) => node.id === selectedNodeId()) ?? null);
+      const visibleDisks = filterAndSortPhysicalDisks(physicalDisks(), {
+        selectedNode,
+        sourceFilter: sourceFilter(),
+        healthFilter: healthFilter(),
+        roleFilter: diskRoleFilter(),
+        groupFilter: diskGroupFilter(),
+        searchTerm: search(),
+        getDiskData: (disk) => {
+          const raw = extractPhysicalDiskPresentationData(
+            disk,
+            undefined,
+            getDiskAlertResourceIds(disk),
+          );
+          const parentNode = disk.parentId
+            ? nodes().find((node) => node.id === disk.parentId)
+            : undefined;
+          const hostLabel =
+            disk.proxmox?.nodeDisplayName?.trim() ||
+            parentNode?.proxmox?.nodeDisplayName?.trim() ||
+            parentNode?.displayName?.trim() ||
+            parentNode?.name?.trim() ||
+            getProxmoxData(disk)?.nodeName?.trim() ||
+            disk.parentName?.trim() ||
+            getPhysicalDiskHostLabel(raw, disk);
+          return hostLabel && hostLabel !== raw.node ? { ...raw, node: hostLabel } : raw;
+        },
+        matchesNode: matchesPhysicalDiskNode,
+      });
+      return visibleDisks.some((disk) => extractPhysicalDiskFreshness(disk).freshness === 'stale')
+        ? 'disks'
+        : null;
+    }
+    return filteredRecords().some((record) => record.freshness === 'stale') ? 'pools' : null;
+  });
+
   return {
     activeSummaryStorageResourceId: summaryInteraction.activeSeriesId,
+    staleReadingsNoticeKind,
     clearPinnedSummaryScope,
     kioskMode,
     reconnect: reconnectSurface,
