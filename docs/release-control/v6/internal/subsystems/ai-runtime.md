@@ -25,6 +25,11 @@ that same result. Successful reads retain their content and execution provenance
 
 ## Purpose
 
+### Capability-aware Patrol tool scoping preserves configured integrations and deterministic schema order (2 December 2026)
+
+Patrol detection and investigation manifests scope optional domain tools (`pulse_docker`, `pulse_kubernetes`, `pulse_pmg`, and `pulse_storage`) to active estate capabilities resolved from both configured integrations (PVE, PBS, PMG, TrueNAS, Proxmox guest Docker discovery, and connection-health records) and observed runtime inventory. Startup or unpopulated estates fail open until runtime inventory arrives, configured-but-disconnected integrations retain their tools, Proxmox estates always retain `pulse_storage` for pools, snapshots, backups, and replication, explicit `PatrolAnalyzeDocker` and `PatrolAnalyzeStorage` flags remain authoritative, and filtered manifests preserve exact deterministic tool order.
+
+
 ### Failed approval initialization preserves saved data
 
 Approval initialization reads and decodes both saved files before publishing any
