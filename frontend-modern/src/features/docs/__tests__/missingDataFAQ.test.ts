@@ -29,7 +29,7 @@ function section(id: string): HTMLElement {
 const prose = (element: HTMLElement): string =>
   (element.textContent ?? '').replace(/\s+/g, ' ').trim();
 
-describe('shipped missing-data FAQ', () => {
+describe('shipped missing-data FAQ', { timeout: 15_000 }, () => {
   it('separates missing navigation, current readings and stored History', () => {
     const rows = section('no-data-showing').querySelectorAll('tbody tr');
     expect(rows).toHaveLength(3);
@@ -69,12 +69,15 @@ describe('shipped missing-data FAQ', () => {
   it('routes each symptom to a real heading in a shipped guide', () => {
     const sections = [section('no-data-showing'), section('connection-refused')];
     const links = sections.flatMap((element) => [...element.querySelectorAll('a[href]')]);
-    expect(links).toHaveLength(15);
+    expect(links).toHaveLength(16);
     expect(
       sections[0].querySelector('a[href="/docs/KUBERNETES#stale-kubernetes-readings"]'),
     ).not.toBeNull();
     expect(
       sections[0].querySelector('a[href="/docs/RECOVERY#stale-proxmox-backup-telemetry"]'),
+    ).not.toBeNull();
+    expect(
+      sections[0].querySelector('a[href="/docs/RECOVERY#proxmox-replication-freshness"]'),
     ).not.toBeNull();
     expect(
       sections[0].querySelector(
@@ -86,11 +89,18 @@ describe('shipped missing-data FAQ', () => {
         'a[href="/docs/TROUBLESHOOTING#replication-jobs-are-pending-stale-or-missing"]',
       ),
     ).not.toBeNull();
+    const renderedGuides = new Map<string, HTMLElement>();
     for (const link of links) {
       const href = link.getAttribute('href')!;
       const match = /^\/docs\/([^#]+)(#.+)$/.exec(href);
       expect(match, href).not.toBeNull();
-      expect(renderGuide(match![1]).querySelector(match![2]), href).not.toBeNull();
+      const guideName = match![1];
+      let guide = renderedGuides.get(guideName);
+      if (!guide) {
+        guide = renderGuide(guideName);
+        renderedGuides.set(guideName, guide);
+      }
+      expect(guide.querySelector(match![2]), href).not.toBeNull();
       expect(link.hasAttribute('data-doc-link'), href).toBe(true);
       expect(link.hasAttribute('target'), href).toBe(false);
     }

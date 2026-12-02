@@ -261,6 +261,9 @@ export const ProxmoxMailGatewayTable: Component<{
     filter: (resources, search, status) =>
       filterPlatformResources(resources, search, status, effectiveStatus),
   });
+  const hasStaleDisplayedInstances = createMemo(() =>
+    tableState.filtered().some(hasStaleMailGatewayReadings),
+  );
   const detail = createPlatformResourceDetailState({ idPrefix: 'proxmox-mail-gateway-detail' });
   const observedWidth = useObservedElementWidth();
   const layout = createMemo(() =>
@@ -331,6 +334,17 @@ export const ProxmoxMailGatewayTable: Component<{
             />
           }
         >
+          <Show when={hasStaleDisplayedInstances()}>
+            <InlineNotice
+              tone="warning"
+              role="status"
+              data-testid="proxmox-mail-gateway-stale-notice"
+            >
+              <strong>Some Mail Gateway readings are stale.</strong> Affected uptime, mail-flow,
+              quarantine, and queue figures reflect the last successful Mail Gateway poll, not
+              current conditions.
+            </InlineNotice>
+          </Show>
           <PlatformTableShell
             tableClass="min-w-0 table-fixed text-xs"
             colgroup={

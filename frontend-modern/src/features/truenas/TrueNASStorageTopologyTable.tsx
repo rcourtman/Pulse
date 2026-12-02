@@ -1,5 +1,6 @@
 import { Show, createMemo, createSignal, type Component, type JSX } from 'solid-js';
 import type { FilterDef } from '@/components/shared/FilterBar';
+import { InlineNotice } from '@/components/shared/InlineNotice';
 import { ResponsiveMetricCell } from '@/components/shared/responsive';
 import { TableCell, TableRow } from '@/components/shared/Table';
 import { filterChipStatusDot } from '@/components/shared/FilterBar';
@@ -439,6 +440,9 @@ export const TrueNASStorageTopologyTable: Component<{
       getTrueNASDiskTemperatureThresholds,
     ),
   );
+  const hasStaleDisplayedRows = createMemo(() =>
+    sortedRows().some((row) => Boolean(getTrueNASStaleNotice(row.resource))),
+  );
 
   return (
     <TrueNASTableFrame
@@ -454,6 +458,15 @@ export const TrueNASStorageTopologyTable: Component<{
       rowNoun="items"
       hasActiveFilters={hasActiveFilters()}
       onResetFilters={resetFilters}
+      notice={
+        <Show when={hasStaleDisplayedRows()}>
+          <InlineNotice tone="warning" role="status" data-testid="truenas-storage-stale-notice">
+            <strong>Some TrueNAS storage readings are stale.</strong> Affected pool, dataset, and
+            disk capacity, health, and temperature figures reflect the last successful TrueNAS poll,
+            not current conditions.
+          </InlineNotice>
+        </Show>
+      }
       title="Storage"
       tableClass="min-w-full table-fixed text-xs md:min-w-[960px]"
       header={

@@ -1,3 +1,4 @@
+import { createSignal } from 'solid-js';
 import { cleanup, fireEvent, render, screen, waitFor } from '@solidjs/testing-library';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -587,5 +588,147 @@ describe('TrueNASStorageTopologyTable', () => {
     ).not.toBeNull();
     expect(row('pool-recovered').querySelector('[data-truenas-storage-stale="true"]')).toBeNull();
     expect(row('pool-recovered').querySelector('[data-truenas-storage-health]')).toBeNull();
+  });
+
+  it('shows a filter-aware stale-readings notice only when displayed storage items are stale', async () => {
+    const stalePool = makeStorageResource({
+      id: 'pool-stale',
+      name: 'tank',
+      status: 'online',
+      sourceStatus: { truenas: { status: 'stale' } },
+      storage: { topology: 'pool', platform: 'truenas', zfsPoolState: 'ONLINE' },
+    });
+    const currentPool = makeStorageResource({
+      id: 'pool-current',
+      name: 'media',
+      status: 'online',
+      sourceStatus: { truenas: { status: 'online' } },
+      storage: { topology: 'pool', platform: 'truenas', zfsPoolState: 'ONLINE' },
+    });
+    const currentDisk = makeStorageResource({
+      id: 'disk-current',
+      name: 'sda',
+      type: 'physical_disk',
+      status: 'online',
+      sourceStatus: { truenas: { status: 'online' } },
+      storage: undefined,
+      physicalDisk: {
+        devPath: '/dev/sda',
+        diskType: 'sata',
+        temperature: 34,
+      },
+    });
+    const resources = [stalePool, currentPool, currentDisk];
+
+    render(() => (
+      <TrueNASStorageTopologyTable
+        resources={resources}
+        scope={resources}
+        emptyIcon={<span />}
+        emptyTitle="No storage"
+        emptyDescription="No storage"
+      />
+    ));
+
+    const notice = screen.getByTestId('truenas-storage-stale-notice');
+    expect(notice).toHaveAttribute('role', 'status');
+    expect(notice).toHaveTextContent('Some TrueNAS storage readings are stale.');
+    expect(notice).toHaveTextContent('last successful TrueNAS poll');
+
+    // Status filter to Healthy hides stale pool and hides the notice.
+    fireEvent.click(screen.getByRole('button', { name: /^Healthy,\s*2$/i }));
+    await waitFor(() => {
+      expect(screen.queryByTestId('truenas-storage-stale-notice')).toBeNull();
+    });
+
+    // Status filter to Attention shows the stale pool and restores the notice.
+    fireEvent.click(screen.getByRole('button', { name: /^Attention,\s*1$/i }));
+    await waitFor(() => {
+      expect(screen.getByTestId('truenas-storage-stale-notice')).toBeInTheDocument();
+    });
+
+    // Reset to All, then filter Storage type to Physical disks (only current disk displayed).
+    fireEvent.click(screen.getAllByRole('button', { name: /^All,\s*3$/i })[0]);
+    await waitFor(() => {
+      expect(screen.getByTestId('truenas-storage-stale-notice')).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /^Physical disks,\s*1$/i }));
+    await waitFor(() => {
+      expect(screen.queryByTestId('truenas-storage-stale-notice')).toBeNull();
+    });
+
+    // Return to Volumes (stale pool displayed) and narrow by search to current pool.
+    fireEvent.click(screen.getByRole('button', { name: /^Volumes,\s*2$/i }));
+    await waitFor(() => {
+      expect(screen.getByTestId('truenas-storage-stale-notice')).toBeInTheDocument();
+    });
+
+    const searchInput = screen.getByPlaceholderText('Search TrueNAS pools, datasets, or disks');
+    fireEvent.input(searchInput, { target: { value: 'media' } });
+    await waitFor(() => {
+      expect(screen.queryByTestId('truenas-storage-stale-notice')).toBeNull();
+    });
+
+    fireEvent.input(searchInput, { target: { value: '' } });
+    await waitFor(() => {
+      expect(screen.getByTestId('truenas-storage-stale-notice')).toBeInTheDocument();
+    });
+  });
+
+  it('omits the stale-readings notice on all-current storage and clears it on live recovery', async () => {
+    const staleDisk = makeStorageResource({
+      id: 'disk-stale',
+      name: 'nvme0n1',
+      type: 'physical_disk',
+      status: 'online',
+      sourceStatus: { truenas: { status: 'stale' } },
+      storage: undefined,
+      physicalDisk: {
+        devPath: '/dev/nvme0n1',
+        diskType: 'nvme',
+        temperature: 41,
+      },
+    });
+    const currentPool = makeStorageResource({
+      id: 'pool-current',
+      name: 'media',
+      status: 'online',
+      sourceStatus: { truenas: { status: 'online' } },
+      storage: { topology: 'pool', platform: 'truenas', zfsPoolState: 'ONLINE' },
+    });
+
+    const [resources, setResources] = createSignal<Resource[]>([currentPool]);
+
+    render(() => (
+      <TrueNASStorageTopologyTable
+        resources={resources()}
+        scope={resources()}
+        emptyIcon={<span />}
+        emptyTitle="No storage"
+        emptyDescription="No storage"
+      />
+    ));
+
+    // All-current storage omits the notice.
+    expect(screen.queryByTestId('truenas-storage-stale-notice')).toBeNull();
+
+    // When a stale disk arrives, the notice appears.
+    setResources([currentPool, staleDisk]);
+    await waitFor(() => {
+      expect(screen.getByTestId('truenas-storage-stale-notice')).toBeInTheDocument();
+    });
+
+    // When TrueNAS polling recovers, the notice clears.
+    setResources([
+      currentPool,
+      {
+        ...staleDisk,
+        sourceStatus: { truenas: { status: 'online' } },
+      },
+    ]);
+    await waitFor(() => {
+      expect(screen.queryByTestId('truenas-storage-stale-notice')).toBeNull();
+    });
   });
 });
