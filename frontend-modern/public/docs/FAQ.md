@@ -440,6 +440,22 @@ does not prove that every reading is fresh. Missing or unavailable is not zero.
   **Pending**, **Unknown**, and **Disabled** rows keep their primary status with
   an inline amber **Stale** cue. See
   [Proxmox replication freshness](RECOVERY.md#proxmox-replication-freshness).
+- **Proxmox Mail Gateway** (`/proxmox/mail`) shows a filter-aware warning banner
+  above the table (**Some Mail Gateway readings are stale.**: `Affected uptime,
+  mail-flow, quarantine, and queue figures reflect the last successful Mail
+  Gateway poll, not current conditions.`) whenever any displayed Mail Gateway
+  instance has stale PMG source readings, hiding automatically when active
+  status or search filters narrow to current-only instances or live polling
+  recovers. Existing columns, row cues, and expanded drawer notices remain
+  intact.
+- **TrueNAS Storage** (`/truenas/storage`) shows a filter-aware warning banner
+  above the table (**Some TrueNAS storage readings are stale.**: `Affected pool,
+  dataset, and disk capacity, health, and temperature figures reflect the last
+  successful TrueNAS poll, not current conditions.`) whenever any displayed
+  pool, dataset, or physical disk has stale TrueNAS readings, hiding
+  automatically when active status, storage type, or search filters narrow to
+  current-only items or live polling recovers. Existing columns, row cues, and
+  expanded drawers remain intact.
 - **TrueNAS protection** (`/truenas/protection`) matches cached ZFS snapshots
   and replication tasks to their owning TrueNAS system (by connection ID or
   provider scope first, then unambiguous hostname) when TrueNAS polling hits a
