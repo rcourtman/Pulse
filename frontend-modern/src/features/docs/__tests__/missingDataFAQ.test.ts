@@ -67,27 +67,34 @@ describe('shipped missing-data FAQ', { timeout: 15_000 }, () => {
   });
 
   it('routes each symptom to a real heading in a shipped guide', () => {
-    const sections = [section('no-data-showing'), section('connection-refused')];
-    const links = sections.flatMap((element) => [...element.querySelectorAll('a[href]')]);
-    expect(links).toHaveLength(16);
+    const missingData = section('no-data-showing');
+    const connectionRefused = section('connection-refused');
+    const links = [missingData, connectionRefused].flatMap((element) => [
+      ...element.querySelectorAll('a[href]'),
+    ]);
+    // Require the known recovery routes, but validate new links rather than
+    // making additions to the guides fail an unrelated count assertion.
     expect(
-      sections[0].querySelector('a[href="/docs/KUBERNETES#stale-kubernetes-readings"]'),
+      missingData.querySelector('a[href="/docs/KUBERNETES#stale-kubernetes-readings"]'),
     ).not.toBeNull();
     expect(
-      sections[0].querySelector('a[href="/docs/RECOVERY#stale-proxmox-backup-telemetry"]'),
+      missingData.querySelector('a[href="/docs/RECOVERY#stale-proxmox-backup-telemetry"]'),
     ).not.toBeNull();
     expect(
-      sections[0].querySelector('a[href="/docs/RECOVERY#proxmox-replication-freshness"]'),
-    ).not.toBeNull();
-    expect(
-      sections[0].querySelector(
+      missingData.querySelector(
         'a[href="/docs/PBS#stale-pbs-readings-and-unread-datastore-capacity"]',
       ),
     ).not.toBeNull();
     expect(
-      sections[0].querySelector(
+      missingData.querySelector(
         'a[href="/docs/TROUBLESHOOTING#replication-jobs-are-pending-stale-or-missing"]',
       ),
+    ).not.toBeNull();
+    expect(
+      missingData.querySelector('a[href="/docs/RECOVERY#proxmox-replication-freshness"]'),
+    ).not.toBeNull();
+    expect(
+      connectionRefused.querySelector('a[href="/docs/TROUBLESHOOTING#connection-refused"]'),
     ).not.toBeNull();
     const renderedGuides = new Map<string, HTMLElement>();
     for (const link of links) {
