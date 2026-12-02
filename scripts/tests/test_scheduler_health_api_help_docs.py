@@ -241,6 +241,7 @@ class SchedulerHealthAPIHelpDocsTest(unittest.TestCase):
         ).read_text(encoding="utf-8")
 
         self.assertIn('"pulse_scheduler_poll_planning_age_seconds"', work_progress)
+        self.assertIn('"pulse_scheduler_poll_post_plan_age_seconds"', work_progress)
         self.assertIn('"pulse_scheduler_claimed_poll_overdue_seconds"', work_progress)
         self.assertIn("defer progress.finish(work)", task_workers)
         self.assertIn("Recovered from panic in scheduled poll task", task_workers)
@@ -250,7 +251,9 @@ class SchedulerHealthAPIHelpDocsTest(unittest.TestCase):
 
         for phrase in (
             "does not prove that poll planning finished",
+            "post-planning work (client count, statistics or alert state sync) returned",
             "`pulse_scheduler_poll_planning_age_seconds`",
+            "`pulse_scheduler_poll_post_plan_age_seconds`",
             "`pulse_scheduler_claimed_poll_overdue_seconds`",
             "occupied in panic recovery logging after releasing its queue claim",
             "Under `POLL_TASK_WORKERS`, a confirmed removal releases a claim still waiting in `waiting_for_slot` without starting provider setup or changing the concurrency limit so another due target can proceed",
