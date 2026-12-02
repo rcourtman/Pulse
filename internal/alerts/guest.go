@@ -549,6 +549,17 @@ func (m *Manager) checkGuestPoweredOffWithThresholdsAndIntentAndTags(guestID, na
 
 // clearGuestPoweredOffAlert removes powered-off alert when guest starts running.
 func (m *Manager) clearGuestPoweredOffAlert(guestID, name string) {
+	downtime, resolved := m.resolveGuestPoweredOffAlert(guestID, name)
+	if resolved {
+		// A slow log sink must not hold up unrelated alert evaluation or reads.
+		log.Info().
+			Str("guest", name).
+			Dur("downtime", downtime).
+			Msg("Guest is now running")
+	}
+}
+
+func (m *Manager) resolveGuestPoweredOffAlert(guestID, name string) (time.Duration, bool) {
 	alertID := canonicalPoweredStateStateID(guestID)
 
 	m.mu.Lock()
@@ -586,7 +597,7 @@ func (m *Manager) clearGuestPoweredOffAlert(guestID, name string) {
 	if !exists {
 		alert = m.migrateGuestAlertNoLock(alertID, canonicalPoweredStateSpecID(guestID), string(alertspecs.AlertSpecKindPoweredState), guestID, name, "", "", "guest")
 		if alert == nil {
-			return
+			return 0, false
 		}
 		migratedAlertIdentity = true
 	}
@@ -602,11 +613,7 @@ func (m *Manager) clearGuestPoweredOffAlert(guestID, name string) {
 	// via ShouldSuppressResolvedNotification, and we currently hold m.mu.Lock)
 	m.safeCallResolvedAlertCallback(resolvedAlert, effectiveAlertID(alert, alertID), true)
 
-	// Log recovery
-	log.Info().
-		Str("guest", name).
-		Dur("downtime", downtime).
-		Msg("Guest is now running")
+	return downtime, true
 }
 
 type pulseTagSettings struct {
