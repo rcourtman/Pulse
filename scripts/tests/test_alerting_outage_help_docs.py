@@ -863,6 +863,30 @@ class AlertingOutageHelpDocsTest(unittest.TestCase):
             with self.subTest(api_phrase=phrase):
                 self.assertIn(phrase, api_norm)
 
+    def test_prometheus_poll_alert_rules_require_fresh_scrape_and_cover_post_plan_age(
+        self,
+    ) -> None:
+        section = " ".join(outage_section().split())
+        work_progress = (
+            ROOT / "internal/monitoring/poll_work_progress.go"
+        ).read_text(encoding="utf-8")
+
+        self.assertEqual(DOC.read_bytes(), SHIPPED.read_bytes())
+        self.assertIn('"pulse_scheduler_poll_post_plan_age_seconds"', work_progress)
+
+        for phrase in (
+            'or (time() - timestamp(up{job="pulse", instance="pulse-a.example:9091"}) >= 90)',
+            'and on (job, instance) (time() - timestamp(up{job="pulse", instance="pulse-a.example:9091"}) < 90)',
+            "Without that fresh-scrape check, a scrape gap lets the poll age grow against a cached sample until Prometheus's lookback expires",
+            "If the poll alert disappears during a scrape gap, that does not mean polling recovered.",
+            "(`honor_labels: false`)",
+            "`pulse_scheduler_poll_post_plan_age_seconds`",
+            "still holding a slot after planning returned (counting WebSocket clients, updating poll statistics, or synchronizing alert state)",
+            "Cancellation does not clear it until the cycle returns, and zero means no measurable post-planning wait at scrape time, not that polling recovered or that alert rules ran.",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, section)
+
 
 if __name__ == "__main__":
     unittest.main()
