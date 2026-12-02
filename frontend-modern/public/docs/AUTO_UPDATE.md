@@ -506,6 +506,44 @@ Share only the relevant times, versions, failed step and redacted error. Keep
 full logs, service environments, configuration, credentials and private backup
 paths out of public reports.
 
+### In-app update stalls during extraction on a low-memory LXC or small host
+
+On a memory-constrained Proxmox LXC or small systemd host (for example 1 GiB RAM
+with limited swap), an in-app update can stall immediately after
+`Checksum verification passed` (at **Extracting update...**, before the
+pre-install self-test), pinning a CPU core and making console filesystem
+commands unresponsive until the process or container is stopped.
+
+The in-app updater sizes and extracts the release archive while the Pulse server
+is still running, so live server memory plus extraction can exhaust container
+memory and swap, especially if staging or extraction lands on a RAM-backed
+`/tmp` (`tmpfs`).
+
+1. **Check running state first.** After stopping the stalled attempt and
+   regaining shell access, check `systemctl is-active pulse` and the running
+   version in **Settings → System → Updates**. An `In progress` row left in
+   **Update History** records the interrupted attempt, and does not prove an
+   updater is still running. Do not delete configuration, data, or encryption
+   keys to clear that entry.
+2. **Check filesystem headroom and `tmpfs`.** Run a read-only check inside the
+   Pulse LXC or host before trying again:
+
+   ```bash
+   df -hT / /tmp /var/lib/pulse
+   ```
+
+   Substitute your effective `PULSE_DATA_DIR` if customised. Confirm free disk
+   space and note whether `/tmp` is mounted as `tmpfs`.
+3. **Stop Pulse before updating manually.** Rather than retrying the in-app
+   button while Pulse is live, take a consistent backup first, stop Pulse
+   (`sudo systemctl stop pulse`) so the server frees its memory, and complete
+   the update through [ProxmoxVE LXC (Manual)](#proxmoxve-lxc-manual) or
+   [Systemd Service (Manual)](#systemd-service-manual). Keep private Pro
+   installations on their private runtime rather than substituting the public
+   Community installer.
+4. **Verify monitoring after restart.** Once the service is running again,
+   [check that monitoring resumed](#check-that-monitoring-resumed).
+
 ### Pause further unattended attempts without stopping Pulse
 
 If an automatic server update failed or its result is uncertain, you can pause

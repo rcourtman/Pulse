@@ -597,6 +597,38 @@ class UpdateRecoveryDocsTest(unittest.TestCase):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, switch_text)
 
+    def test_low_memory_lxc_extraction_stall_help_matches_updater_and_stays_synced(self):
+        heading = "In-app update stalls during extraction on a low-memory LXC or small host"
+        text = " ".join(section("AUTO_UPDATE", heading, "###").split())
+        shipped = (ROOT / "frontend-modern/public/docs/AUTO_UPDATE.md").read_text(encoding="utf-8")
+        manager = (ROOT / "internal/updates/manager.go").read_text(encoding="utf-8")
+
+        self.assertEqual(guide("AUTO_UPDATE"), shipped)
+        for marker in (
+            'Checksum verification passed',
+            'Extracting update...',
+            'estimateTarballExtractBytes(tarballPath)',
+            'm.extractTarball(tarballPath, extractDir)',
+        ):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, manager)
+
+        for phrase in (
+            "Checksum verification passed",
+            "**Extracting update...**",
+            "pre-install self-test",
+            "`tmpfs`",
+            "`In progress`",
+            "df -hT / /tmp /var/lib/pulse",
+            "sudo systemctl stop pulse",
+            "(#proxmoxve-lxc-manual)",
+            "(#systemd-service-manual)",
+            "private Pro installations on their private runtime",
+            "(#check-that-monitoring-resumed)",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, text)
+
 
 if __name__ == "__main__":
     unittest.main()
