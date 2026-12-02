@@ -1,4 +1,5 @@
 import { getResourceStaleness } from '@/features/platformPage/resourceStaleness';
+import CheckIcon from 'lucide-solid/icons/check';
 import {
   getPlatformInlineStateClass,
   isPlatformAttentionVariant,
@@ -6,6 +7,14 @@ import {
 import { For, Show, Suspense, createMemo, lazy, type Component, type JSX } from 'solid-js';
 import { useSearchParams } from '@solidjs/router';
 import { type FilterDef } from '@/components/shared/FilterBar';
+import { FilterActionButton } from '@/components/shared/FilterToolbar';
+import { useWebSocket } from '@/contexts/appRuntime';
+import { alertTypeDisplayLabel } from '@/features/alerts/helpers';
+import {
+  formatAlertSeverityLabel,
+  getAlertSeverityTextClass,
+} from '@/utils/alertSeverityPresentation';
+import { indexOwnAlertsForUnifiedResources } from '@/utils/alerts';
 import { UpdateButton } from '@/components/shared/ContainerUpdateBadge';
 import { getDockerContainerUpdateAction } from './dockerContainerUpdateAction';
 import {
@@ -109,6 +118,7 @@ import { DockerContainerLifecycleControls } from './DockerContainerLifecycleCont
 import { CONTAINER_CPU_CAPACITY_DESCRIPTION } from './dockerCpuPresentation';
 import { DockerImageReferenceText } from './DockerImageReferenceText';
 import {
+  getDockerContainerHealthCheckPresentation,
   getDockerContainerStatePresentation,
   getDockerContainerUptimeSeconds,
 } from './dockerContainerStatePresentation';
@@ -285,6 +295,14 @@ const DOCKER_CONTAINER_SEARCH_TIPS = {
 
 export const DockerContainersTable: Component<DockerContainersTableProps> = (props) => {
   const alertsActivation = useAlertsActivation();
+  const { activeAlerts } = useWebSocket();
+  const alertsByContainer = createMemo(() =>
+    indexOwnAlertsForUnifiedResources(
+      props.resources,
+      activeAlerts,
+      alertsActivation.detectionEnabled(),
+    ),
+  );
   const breakpoint = useBreakpoint();
   const observedWidth = useObservedElementWidth();
   const layoutMode = createMemo(() => {
@@ -299,6 +317,12 @@ export const DockerContainersTable: Component<DockerContainersTableProps> = (pro
   // containers stay hidden every time you open it. URL writes replace the
   // history entry so typing does not pile up back-button states.
   const [searchParams, setSearchParams] = useSearchParams();
+  const activeAlertsOnly = () => searchParams[DOCKER_QUERY_PARAMS.alerts] === 'active';
+  const toggleActiveAlerts = () =>
+    setSearchParams(
+      { [DOCKER_QUERY_PARAMS.alerts]: activeAlertsOnly() ? null : 'active' },
+      { replace: true },
+    );
   const searchFilter = () => {
     const value = searchParams[DOCKER_QUERY_PARAMS.query];
     return typeof value === 'string' ? value : '';
@@ -359,16 +383,22 @@ export const DockerContainersTable: Component<DockerContainersTableProps> = (pro
       },
     ];
   });
-  const applyHostScope = (rows: Resource[]) => {
+  const applyScope = (rows: Resource[]) => {
     const host = hostFilter();
-    return host ? rows.filter((resource) => dockerResourceMatchesHostScope(resource, host)) : rows;
+    const alerted = activeAlertsOnly();
+    if (!host && !alerted) return rows;
+    return rows.filter(
+      (resource) =>
+        (!host || dockerResourceMatchesHostScope(resource, host)) &&
+        (!alerted || alertsByContainer().has(resource.id)),
+    );
   };
-  const scopedRows = createMemo(() => applyHostScope(tableState.filtered()));
-  // The host facet narrows rows after the shared filter state, so chip counts
-  // must apply it too or a scoped view would count other hosts' containers.
+  const scopedRows = createMemo(() => applyScope(tableState.filtered()));
+  // Status counts and visible rows share the same host and alert scope.
   const countForStatus = (value: DockerResourceStatusFilter): number =>
-    applyHostScope(filterDockerResources(props.resources, tableState.search(), value)).length;
-  const hasActiveFilters = () => tableState.hasActiveFilters() || hostFilter() !== '';
+    applyScope(filterDockerResources(props.resources, tableState.search(), value)).length;
+  const hasActiveFilters = () =>
+    tableState.hasActiveFilters() || hostFilter() !== '' || activeAlertsOnly();
   // Reset must clear every URL param in ONE navigation. Consecutive
   // setSearchParams calls each merge against the pre-navigation URL (the
   // router commits inside an async transition), so clearing search, status,
@@ -376,6 +406,7 @@ export const DockerContainersTable: Component<DockerContainersTableProps> = (pro
   const resetFilters = () =>
     setSearchParams(
       {
+        [DOCKER_QUERY_PARAMS.alerts]: null,
         [DOCKER_QUERY_PARAMS.query]: null,
         [DOCKER_QUERY_PARAMS.status]: null,
         [DOCKER_QUERY_PARAMS.host]: null,
@@ -440,10 +471,15 @@ export const DockerContainersTable: Component<DockerContainersTableProps> = (pro
         typeof resource.docker?.restartCount === 'number' && resource.docker.restartCount > 0,
     ),
   );
-  // A running container with a failing or starting health check needs the
-  // State column as much as a stopped one does.
+  // Keep a passing health check visible even when an alert or a filter
+  // leaves only healthy containers in the table.
   const showStateColumn = createMemo(() =>
-    scopedRows().some((resource) => stateFor(resource).tone !== null),
+    scopedRows().some(
+      (resource) =>
+        stateFor(resource).tone !== null ||
+        (alertsByContainer().has(resource.id) &&
+          getDockerContainerHealthCheckPresentation(resource)),
+    ),
   );
   const showUptimeColumn = createMemo(() =>
     scopedRows().some((resource) => getDockerContainerUptimeSeconds(resource) !== undefined),
@@ -531,6 +567,7 @@ export const DockerContainersTable: Component<DockerContainersTableProps> = (pro
     // REST reconciliation keeps this resource object and row alive. Read
     // its current health verdict rather than retaining the first green dot.
     const indicator = () => mapDockerContainerStatus(resource);
+    const rowAlerts = () => alertsByContainer().get(resource.id);
     const image = () => dockerTextValue(resource.docker?.image);
     const state = () => stateFor(resource);
     const stateWords = () => (
@@ -597,7 +634,23 @@ export const DockerContainersTable: Component<DockerContainersTableProps> = (pro
             <DockerResourceNameCell
               resource={resource}
               indicator={indicator()}
-              detail={stateUnderName() ? stateBesideName() : undefined}
+              detail={stateUnderName() && !rowAlerts() ? stateBesideName() : undefined}
+              belowName={
+                <Show when={rowAlerts()}>
+                  {(alerts) => (
+                    <div class="mt-0.5 text-[11px] leading-tight">
+                      <Show when={stateUnderName()}>{stateWords()}</Show>
+                      <span
+                        class={`block whitespace-normal break-words font-medium ${getAlertSeverityTextClass(alerts()[0].level)}`}
+                      >
+                        {formatAlertSeverityLabel(alerts()[0].level)} ·{' '}
+                        {alertTypeDisplayLabel(alerts()[0].type)}
+                        <Show when={alerts().length > 1}> (+{alerts().length - 1} more)</Show>
+                      </span>
+                    </div>
+                  )}
+                </Show>
+              }
               detailToggle={
                 <PlatformResourceDetailToggleButton
                   expanded={isExpanded()}
@@ -877,6 +930,18 @@ export const DockerContainersTable: Component<DockerContainersTableProps> = (pro
             onStatusChange={tableState.setStatus}
             statusOptions={withPlatformStatusCounts(PLATFORM_HEALTH_FILTER_OPTIONS, countForStatus)}
             filters={scopeFilters()}
+            leadingControls={
+              <FilterActionButton
+                active={activeAlertsOnly()}
+                aria-pressed={activeAlertsOnly()}
+                onClick={toggleActiveAlerts}
+              >
+                <Show when={activeAlertsOnly()}>
+                  <CheckIcon class="h-3.5 w-3.5" aria-hidden="true" />
+                </Show>
+                Active alerts
+              </FilterActionButton>
+            }
             visible={scopedRows().length}
             total={tableState.total()}
             rowNoun="containers"
@@ -904,7 +969,7 @@ export const DockerContainersTable: Component<DockerContainersTableProps> = (pro
             <PlatformTableEmptyState
               icon={props.emptyIcon}
               title="No containers match current filters"
-              description="Adjust the search, status, or host filter to see more Docker containers."
+              description="Clear or adjust your filters to see more Docker containers."
             />
           }
         >

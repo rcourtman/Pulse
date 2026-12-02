@@ -1,0 +1,45 @@
+{
+  "version": 1,
+  "base_sha": "13f7875719e69c28fffda6052f7d973b141fe314",
+  "verified_at": "2026-12-02T22:04:49Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/docker/DockerContainersTable.tsx",
+    "frontend-modern/src/features/docker/DockerNativeTableShared.tsx",
+    "frontend-modern/src/routing/resourceLinks.ts",
+    "frontend-modern/src/utils/alerts.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/docker/DockerContainersTable.tsx": "e52bcdda72f3f85efee5cd3c5cd9a7430b86291a4cd2e7b6c2e6cf7af9e479c0",
+    "frontend-modern/src/features/docker/DockerNativeTableShared.tsx": "0c5f5940f34cd71695e3a9d9ebe45ca007207f3bc2895408599f2e8b7b646992",
+    "frontend-modern/src/routing/resourceLinks.ts": "af541bdba145609247ac14cec8d209522c3ca4b05ec2e91da00ee6f1edbf8ec1",
+    "frontend-modern/src/utils/alerts.ts": "dbe3b8eceb53c09644292f739847b31737559df3a9a6c566a2fcded2a399125d"
+  },
+  "routes": [
+    "/docker/overview"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 960
+    },
+    {
+      "width": 800,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "With all containers shown, influxdb had a passing Docker health check and a memory limit warning. Gitea had no alert label.",
+    "Active alerts showed three of 22 containers, including two healthy containers. The warning wrapped inside the phone name cell.",
+    "The expanded influxdb row reported the same memory limit warning. Selecting a host, health state and search produced both a single match and an empty result."
+  ],
+  "interactions": [
+    "Toggled Active alerts with pointer, Enter and Space. Checked focus, pressed state and selected checkmark.",
+    "Expanded and collapsed the phone filters. Opened the container details and compared its alert with the collapsed row.",
+    "Combined Active alerts with Healthy, a host and a search term. Reloaded the filtered URL and cleared all filters."
+  ]
+}
