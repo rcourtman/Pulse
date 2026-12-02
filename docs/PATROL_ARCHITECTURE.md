@@ -37,11 +37,23 @@ The budget check runs before context assembly and before a chat service is
 acquired. A run that cannot afford to complete is stopped at the cheapest
 possible point rather than after the expensive work.
 
+During execution, `ExecutePatrolStream` and `ExecuteInvestigationStream` also
+record each turn's token usage into the cost store at the provider-response
+boundary before the agentic loop's mid-run budget check runs, so spending
+limits see in-flight Patrol spend. Interrupted Anthropic streams still emit a
+`UsageEvent` for already-billed tokens without marking the turn complete.
+Context-window retries accumulate spend across attempts without double-counting
+turns already recorded during the loop, and keep per-turn usage slices
+(`TurnUsages`) so fallback accounting preserves tiered model pricing and
+per-tier cache write/read rates.
+
 ## Guest intelligence
 
 Discovery and reachability probing run before the seed context is built, with a
 five-second timeout, so the context the model receives already reflects which
-guests are reachable.
+guests are reachable. Scoped Patrol runs (`gatherGuestIntelligenceForScope`)
+limit discovery and reachability probing to in-scope guests rather than probing
+the entire fleet, while whole-estate runs keep full fleet coverage.
 
 ## Deterministic triage and seed context
 
@@ -69,6 +81,13 @@ launch a separate follow-up model session to infer missing verdicts from old
 finding excerpts or signal counts. When an active seeded finding finishes a run
 without an accepted verdict, `patrolMissingAssessmentIDs` leaves that omission
 explicit and records an incomplete-assessment error on the run.
+
+`ExecutePatrolStream` reuses the `patrol-main` session for sidebar forensics
+without loading it back into the next stateless run. On both success and error
+exits, it batch-appends and trims that session (`AppendMessagesAndTrim`) to at
+most `200` messages (`maxPatrolSessionMessages`) so repeated failures cannot
+grow the session file without bound; the canonical forensic log remains the
+`PatrolRunRecord` history.
 
 ## Deterministic signal detection and verification
 
