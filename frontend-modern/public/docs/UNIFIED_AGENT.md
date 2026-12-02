@@ -389,6 +389,25 @@ successful inventory while normal host metrics continue to report.
 This local integration covers one XCP-ng pool. Multi-pool deployments that
 need a central Xen Orchestra connection remain a separate integration surface.
 
+### Viewing standalone VMs and stale host telemetry
+
+Virtual machines reported by standalone Pulse Agents (Unraid, Linux libvirt/KVM,
+and XCP-ng) appear automatically under **Machines → VMs** (`/standalone/vms`).
+Select a host's VM count cue on **Machines** to open `/standalone/vms?host=<id>`
+scoped to that host, or search by guest name with `/standalone/vms?q=<name>`.
+
+When a standalone host agent stops reporting on time, Pulse qualifies the cached
+readings rather than presenting them as live:
+
+- On **Machines**, an inline warning banner above the table reports
+  `Telemetry is stale for <host>. CPU, memory, disk, and sensor readings shown are last known values until their agents report again.`,
+  and affected hosts appear under **Degraded** with an inline `stale` cue and
+  drawer notice until the agent reports again.
+- On **Machines → VMs**, an inline warning banner above the VMs table reports
+  `Host agent telemetry is stale for <host>. VM states and metrics shown for affected guests are last known values.`,
+  and affected guests carry an inline `stale` cue until their host agent
+  recovers.
+
 ### Windows CPU and motherboard temperatures
 
 Windows does not expose dependable built-in CPU or motherboard temperature
