@@ -3,6 +3,8 @@ import { sanitizeDiagnosticsData } from '../diagnosticsModel';
 import type { DiagnosticsData } from '../diagnosticsModel';
 import { getBrokerRegistryLoginPrompt } from '../updatesSettingsModel';
 import { SETTINGS_NAV_GROUPS } from '../settingsNavCatalog';
+import { deriveTabFromPath, settingsTabPath } from '../settingsNavigationModel';
+import { SETTINGS_PANEL_REGISTRY_LOADERS } from '../settingsPanelRegistryLoaders';
 import settingsSource from '../Settings.tsx?raw';
 import { EN_MESSAGES } from '@/i18n/messages';
 import aiSettingsSource from '../AISettings.tsx?raw';
@@ -557,5 +559,16 @@ describe('User Access reader projection', () => {
     );
     expect(systemGroup?.items.some((item) => item.id === 'system-billing')).toBe(true);
     expect(intelligenceGroup?.items.some((item) => item.id === 'system-billing')).toBe(false);
+  });
+
+  it('wires Cloud Companion behind the cloudCompanion Stage 2 release gate across nav, routes, and registry', () => {
+    const systemGroup = SETTINGS_NAV_GROUPS.find((group) => group.id === 'system');
+    const companionItem = systemGroup?.items.find((item) => item.id === 'system-cloud-companion');
+    expect(companionItem?.featureGate).toBe('cloudCompanion');
+    expect(companionItem?.requiredCapability).toBe('relayRead');
+    expect(settingsTabPath('system-cloud-companion')).toBe('/settings/system-cloud-companion');
+    expect(deriveTabFromPath('/settings/system-cloud-companion')).toBe('system-cloud-companion');
+    expect(typeof SETTINGS_PANEL_REGISTRY_LOADERS.CloudCompanionPanel).toBe('function');
+    expect(settingsPanelRegistryContextSource).toContain('getCloudCompanionPanelProps');
   });
 });

@@ -49,6 +49,7 @@ const ALL_TABS: readonly SettingsTab[] = [
   'system-ai-patrol',
   'system-ai-agents',
   'system-relay',
+  'system-cloud-companion',
   'system-billing',
   'support-diagnostics',
   'support-reporting',

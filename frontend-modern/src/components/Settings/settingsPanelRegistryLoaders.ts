@@ -7,6 +7,9 @@ export const SETTINGS_PANEL_REGISTRY_LOADERS = {
   APIAccessPanel: lazy(() =>
     import('./APIAccessPanel').then((m) => ({ default: m.APIAccessPanel })),
   ),
+  CloudCompanionPanel: lazy(() =>
+    import('./CloudCompanionPanel').then((m) => ({ default: m.CloudCompanionPanel })),
+  ),
   DiagnosticsPanel: lazy(() =>
     import('./DiagnosticsPanel').then((m) => ({ default: m.DiagnosticsPanel })),
   ),

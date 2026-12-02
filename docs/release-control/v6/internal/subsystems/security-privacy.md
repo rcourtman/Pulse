@@ -18,6 +18,10 @@
 
 ## Purpose
 
+### Cloud Companion localized copy and credential redaction boundaries (1 December 2026)
+
+The EN/DE/ES/FR message catalogs add localized titles and descriptions for the Stage 2 `cloudCompanion` Settings tab without exposing stored webhook URLs or browser remote access tokens. Covered by `settingsLocalization.test.ts` and `internal/api/companion_handlers_test.go`.
+
 Live Docker log requests require local read consent, a caller with Docker
 management authority and the bound agent report identity. Raw paths, shell
 commands and remote URLs are absent from reviewed Compose action requests.

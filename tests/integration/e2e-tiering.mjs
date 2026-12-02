@@ -69,6 +69,10 @@ export const PROBATION_SPECS = [
   // It runs its journeys in a development build it makes for itself, and has
   // not yet run on main. It earns stable under the promotion rule.
   '**/71-infrastructure-map.spec.ts',
+  // New (2026-12-01): Stage 3 completeness spec for Hosted Cloud Companion.
+  // Runs against the shipped build (confirming stage=build hides it) and in a
+  // development test build for its journeys. Earns stable under the promotion rule.
+  '**/73-cloud-companion.spec.ts',
   '**/75-agent-integrations-surface-contract.spec.ts',
   '**/77-msp-isolation.spec.ts',
   '**/78-monitor-first-patrol-workbench.spec.ts',

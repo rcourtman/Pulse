@@ -111,4 +111,18 @@ describe('settings localization catalog', () => {
     );
     expect(getSettingsHeaderMeta()['security-auth'].title).toBe('Autenticación');
   });
+
+  it('localizes Cloud Companion labels and descriptions across catalog locales', () => {
+    expect(SETTINGS_HEADER_META['system-cloud-companion'].title).toBe('Cloud Companion');
+    expect(getSettingsNavItem('system-cloud-companion', 'de')?.label).toBe('Cloud Companion');
+    expect(getSettingsNavItem('system-cloud-companion', 'es')?.label).toBe('Cloud Companion');
+    expect(getSettingsNavItem('system-cloud-companion', 'fr')?.label).toBe('Cloud Companion');
+    expect(getSettingsHeaderMeta('de')['system-cloud-companion'].description).toContain('Watchdog');
+    expect(getSettingsHeaderMeta('es')['system-cloud-companion'].description).toContain(
+      'navegador',
+    );
+    expect(getSettingsHeaderMeta('fr')['system-cloud-companion'].description).toContain(
+      'navigateur',
+    );
+  });
 });

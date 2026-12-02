@@ -397,6 +397,9 @@ func TestProtocolDriftGuardrail(t *testing.T) {
 		0x0B: "DRAIN",
 		0x0C: "KEY_EXCHANGE",
 		0x0D: "PUSH_NOTIFICATION",
+		0x0E: "COMPANION_CONFIG",
+		0x0F: "COMPANION_STATUS",
+		0x10: "COMPANION_HTTP",
 	}
 
 	for val, wantName := range expectedFrameTypes {

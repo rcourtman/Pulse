@@ -1,4 +1,5 @@
 import RadioTower from 'lucide-solid/icons/radio-tower';
+import Cloud from 'lucide-solid/icons/cloud';
 import Shield from 'lucide-solid/icons/shield';
 import ShieldCheck from 'lucide-solid/icons/shield-check';
 import Lock from 'lucide-solid/icons/lock';
@@ -365,6 +366,28 @@ export const SETTINGS_NAV_GROUPS: SettingsNavGroup[] = [
         // installs too; demo and white-label runtimes still hide it.
         hideWhenCommercialHidden: true,
       },
+      {
+        id: 'system-cloud-companion',
+        label: 'Cloud Companion',
+        keywords: [
+          'cloud',
+          'companion',
+          'watchdog',
+          'deadman',
+          'offline',
+          'outage',
+          'remote',
+          'tunnel',
+          'browser',
+          'relay',
+        ],
+        icon: Cloud,
+        iconProps: { strokeWidth: 2 },
+        featureGate: 'cloudCompanion',
+        features: ['relay'],
+        hideWhenDemoMode: true,
+        requiredCapability: 'relayRead',
+      },
     ],
   },
   {
@@ -617,6 +640,7 @@ const SETTINGS_NAV_ITEM_LABEL_KEYS = {
   'system-ai-patrol': 'settings.nav.item.patrol',
   'system-ai-agents': 'settings.nav.item.externalAgents',
   'system-relay': 'settings.nav.item.remoteAccess',
+  'system-cloud-companion': 'settings.nav.item.cloudCompanion',
   'system-billing': 'settings.nav.item.plans',
   'support-diagnostics': 'settings.nav.item.diagnosticsHealth',
   'support-reporting': 'settings.nav.item.dataReports',

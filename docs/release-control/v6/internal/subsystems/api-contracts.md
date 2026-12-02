@@ -21,6 +21,10 @@
 
 ## Purpose
 
+### Hosted Cloud Companion admin API routes (Stage 2 Build, 1 December 2026)
+
+`internal/api/companion_handlers.go`, `router_routes_ai_relay.go`, and `frontend-modern/src/api/companion.ts` add five admin-only, `relay`-entitled routes: `GET /api/settings/companion`, `PUT /api/settings/companion`, `POST /api/settings/companion/test-alert`, `POST /api/settings/companion/browser-token`, and `DELETE /api/settings/companion/browser-token`. Responses set `Cache-Control: no-store`, redact saved webhook URLs to host-only display, validate public HTTPS webhook targets against loopback/private/link-local addresses, store only SHA-256 browser token hashes in encrypted `relay.enc`, and expose generated remote links once at creation time. Covered by `internal/api/companion_handlers_test.go`, `internal/api/route_inventory_test.go`, and `frontend-modern/src/api/__tests__/companion.test.ts`.
+
 A source-aware Docker update retains a typed receipt for a local mutation or
 Git proposal. The scoped `GET /api/actions?view=compose&runtime=…&project=…`
 read joins the reviewed target to current running-image inventory and fresh

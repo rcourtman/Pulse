@@ -15,6 +15,10 @@
 
 ## Purpose
 
+### Settings panel registry context adds Cloud Companion capability props (1 December 2026)
+
+`frontend-modern/src/components/Settings/settingsPanelRegistryContext.tsx` exposes `getCloudCompanionPanelProps` using existing `relayWrite` capability checks without altering organization access, sharing, or RBAC panel props. Covered by `settingsArchitecture.test.ts` and `CloudCompanionPanel.test.tsx`.
+
 ### RBAC Settings previews follow commercial-surface visibility (1 December 2026)
 
 `frontend-modern/src/components/Settings/useRBACFeatureGateState.ts` gates the locked **Roles** and **Users** preview card on `!presentationPolicyHidesCommercialSurfaces()`, matching Settings navigation while preserving session capability checks (`requiredCapability`) and backend RBAC enforcement. Covered by `RBACPaywallPanels.test.tsx`, `SettingsDiscoveryPreview.test.tsx`, `scripts/tests/test_admin_docs.py`, and Playwright desktop/mobile verification.

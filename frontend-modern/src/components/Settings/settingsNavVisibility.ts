@@ -1,4 +1,5 @@
 import type { SecurityStatusSettingsCapabilities } from '@/types/config';
+import { getFeatureAvailability, isFeatureAvailable } from '@/utils/featureReleases';
 import { isTabLocked } from './settingsFeatureGates';
 import { getSettingsNavItem } from './settingsNavCatalog';
 import type { SettingsTab } from './settingsNavigationModel';
@@ -22,7 +23,11 @@ export function canMountSettingsPanel(
   tab: SettingsTab,
   settingsCapabilities: Partial<SecurityStatusSettingsCapabilities> | null | undefined,
 ): boolean {
-  const requiredCapability = getSettingsNavItem(tab)?.requiredCapability;
+  const item = getSettingsNavItem(tab);
+  if (item?.featureGate && !isFeatureAvailable(item.featureGate)) {
+    return false;
+  }
+  const requiredCapability = item?.requiredCapability;
   return !requiredCapability || settingsCapabilities?.[requiredCapability] === true;
 }
 
@@ -45,6 +50,7 @@ function missingFeaturesArePaidRuntimeBlocked(
 
 const PANEL_OWNED_FEATURE_GATE_TABS = new Set<SettingsTab>([
   'system-relay',
+  'system-cloud-companion',
   'support-reporting',
   'security-roles',
   'security-users',
@@ -58,6 +64,10 @@ export function shouldHideSettingsNavItem(
 ): boolean {
   const item = getSettingsNavItem(tab);
   if (!item) return false;
+
+  if (item.featureGate && !isFeatureAvailable(item.featureGate)) {
+    return true;
+  }
 
   if (item.hostedOnly && !context.hostedModeEnabled) {
     return true;
@@ -149,6 +159,10 @@ export function shouldBlockSettingsRouteItem(
 ): boolean {
   const item = getSettingsNavItem(tab);
   if (!item) return false;
+
+  if (item.featureGate && getFeatureAvailability(item.featureGate) === 'off') {
+    return true;
+  }
 
   if (item.hostedOnly && !context.hostedModeEnabled) {
     return true;

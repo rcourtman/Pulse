@@ -16,6 +16,7 @@ const canonicalTabPaths = {
   'system-ai-patrol': '/settings/pulse-intelligence/patrol',
   'system-ai-agents': '/settings/pulse-intelligence/agents',
   'system-relay': '/settings/system-relay',
+  'system-cloud-companion': '/settings/system-cloud-companion',
   'system-billing': '/settings/pulse-intelligence/billing/plan',
   'support-diagnostics': '/settings/support/diagnostics',
   'support-reporting': '/settings/support/reporting',
