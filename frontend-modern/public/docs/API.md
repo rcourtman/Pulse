@@ -408,10 +408,11 @@ instead of deriving health from provider-specific status strings.
 For Proxmox and PBS memory and disk metrics with `unit: "bytes"`, `percent`
 is already a percentage. A value of `0.49` means 0.49%, not 49%.
 
-Older releases such as v6.8.0 can report a percentage 100 times too high
-when the actual usage is above zero and at most 1%. To check, calculate
-`100 × used / total` from the two byte values in the **same metric**, with
-a positive `total`. For example, 49 of 10,000 bytes is 0.49%.
+Older releases before v6.10.0 (such as v6.8.0 and v6.9.0) can report a
+percentage 100 times too high when the actual usage is above zero and at most
+1%. To check, calculate `100 × used / total` from the two byte values in the
+**same metric**, with a positive `total`. For example, 49 of 10,000 bytes is
+0.49%.
 
 A measured zero can omit `percent` while still reporting `used: 0` and a
 positive `total`. A missing metric or missing bytes do not establish zero.
@@ -1741,11 +1742,14 @@ poll interval:
   change this monitor's score.
 
 This endpoint covers scheduled polling only. Zero overdue queued tasks or
-advancing `lastSuccess` does not prove that poll planning finished, that a poll
-claimed by a worker finished, that host or Docker agent reports arrived, that
-WebSocket state reached the browser or that alert rules ran. When Prometheus
-scraping is enabled, check `pulse_scheduler_poll_planning_age_seconds` for
-unfinished planning passes and `pulse_scheduler_claimed_poll_overdue_seconds`
+advancing `lastSuccess` does not prove that poll planning finished, that
+post-planning work (client count, statistics or alert state sync) returned,
+that a poll claimed by a worker finished, that host or Docker agent reports
+arrived, that WebSocket state reached the browser or that alert rules ran. When
+Prometheus scraping is enabled, check `pulse_scheduler_poll_planning_age_seconds`
+for unfinished planning passes, `pulse_scheduler_poll_post_plan_age_seconds`
+across fresh scrapes for cycles still held in post-planning work after planning
+returns to zero, and `pulse_scheduler_claimed_poll_overdue_seconds`
 (`waiting_for_slot` and `running`, which stays active while a worker is
 occupied in panic recovery logging after releasing its queue claim) for held
 workers. Under `POLL_TASK_WORKERS`, a confirmed removal releases a claim still
