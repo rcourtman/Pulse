@@ -652,14 +652,23 @@ describe('agentMachineTableModel coverage2', () => {
         resource({
           agent: {
             sensors: {
-              temperatureCelsius: { s1: 10, s2: 20, s3: 30, s4: 40, s5: 50, s6: 60, s7: 70 },
+              temperatureCelsius: {
+                s1: 10,
+                s2: 20,
+                s3: 30,
+                s4: 40,
+                s5: 50,
+                s6: 60,
+                s7: 70,
+                s8: 80,
+              },
             },
           },
         }),
       );
       const lines = title.split('\n');
-      expect(lines).toContain('+1 more');
-      expect(lines).toContain('s7: 70°C');
+      expect(lines).toContain('+2 more');
+      expect(lines).toContain('s8: 80°C');
     });
   });
 });

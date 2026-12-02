@@ -236,23 +236,50 @@ describe('agentMachineTableModel coverage', () => {
         resource({
           agent: {
             sensors: {
-              temperatureCelsius: { s1: 10, s2: 20, s3: 30, s4: 40, s5: 50, s6: 60, s7: 70 },
+              temperatureCelsius: {
+                s1: 10,
+                s2: 20,
+                s3: 30,
+                s4: 40,
+                s5: 50,
+                s6: 60,
+                s7: 70,
+                s8: 80,
+              },
             },
           },
         }),
       );
       const rows = rowsFor(sections, 'Temperatures');
       expect(rows).toHaveLength(7);
-      // Worst-first, so the least alarming (s1=10°C) is dropped behind the marker.
+      // Worst-first, so the two coolest readings are dropped behind the marker.
       expect(rows.slice(0, 6).map((row) => row.value)).toEqual([
+        '80°C',
         '70°C',
         '60°C',
         '50°C',
         '40°C',
         '30°C',
-        '20°C',
       ]);
-      expect(rows[6]).toEqual({ label: '+1 more', value: '', muted: true });
+      expect(rows[6]).toEqual({ label: '+2 more', value: '', muted: true });
+    });
+
+    it('shows a seventh sensor in the line that would only say one more', () => {
+      const additional = {
+        'nvme-pci-c100/sensor_1': 42,
+        'nvme-pci-c100/sensor_2': 45,
+        'nvme-pci-c500/sensor_1': 65,
+        'nvme-pci-c500/sensor_2': 68,
+        'spd5118-i2c-0-50/temp1': 37,
+        'spd5118-i2c-0-51/temp1': 38,
+        board_ambient: 32,
+      };
+      const sections = getAgentMachineTemperatureDetailSections(
+        resource({ agent: { sensors: { additional } } }),
+      );
+      const rows = rowsFor(sections, 'Other Sensors');
+      expect(rows).toHaveLength(7);
+      expect(rows.at(-1)).toEqual({ label: 'board_ambient', value: '32°C' });
     });
 
     it('does not cap sections with six or fewer rows', () => {
