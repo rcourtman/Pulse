@@ -266,6 +266,44 @@ class PricingTieringDocsTest(unittest.TestCase):
     def test_self_service_lifecycle_anchor_preserved(self) -> None:
         self.assertIn("### 10. Self-service lifecycle contract", self.raw)
 
+    def test_business_plan_and_workplace_settings_discovery_match_source(self) -> None:
+        pro_doc = (ROOT / "docs/PULSE_PRO.md").read_text(encoding="utf-8")
+        pro_mirror = (ROOT / "frontend-modern/public/docs/PULSE_PRO.md").read_text(
+            encoding="utf-8"
+        )
+        self.assertEqual(pro_doc, pro_mirror)
+        pro_norm = " ".join(pro_doc.split())
+        for phrase in (
+            "# Pulse Plans and Entitlements (Community / Pro / Business / Cloud / MSP)",
+            "**Business**: `business`, `business_annual`",
+            "| Business | $399/yr | Included | 90 days |",
+            "lists both **Pro** and **Business** under **Available plans**",
+            "| `FeatureWhiteLabel` | `white_label` | White-Label Branding | N | N | N | Y | Y* |",
+            "### Business",
+            "Unlimited team seats.",
+            "Custom application header branding (your name and logo) and branded scheduled PDF and CSV executive reports (`white_label`).",
+            "Next-business-day commercial support target.",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, pro_norm)
+
+        features_go = (ROOT / "pkg/licensing/features.go").read_text(encoding="utf-8")
+        self.assertIn("businessFeatures = appendFeatures(proFeatures,\n\tFeatureWhiteLabel,", features_go)
+        self.assertIn("TierBusiness:   businessFeatures,", features_go)
+
+        plans_ts = (
+            ROOT / "frontend-modern/src/utils/selfHostedPlans.ts"
+        ).read_text(encoding="utf-8")
+        for snippet in (
+            "tier: 'business'",
+            "price: '$399/year'",
+            "Unlimited team seats",
+            "Custom application header branding (your name and logo)",
+            "Next-business-day commercial support target",
+        ):
+            with self.subTest(plans_ts_snippet=snippet):
+                self.assertIn(snippet, plans_ts)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,4 +1,4 @@
-# Pulse Plans and Entitlements (Community / Pro / Cloud / MSP)
+# Pulse Plans and Entitlements (Community / Pro / Business / Cloud / MSP)
 
 This document explains Pulse's current plans, self-hosted commercial model, and
 how those plans map to runtime feature gates.
@@ -23,6 +23,7 @@ User-facing plans map to internal tiers as follows:
 - **Community**: `free`
 - **Retired Relay**: `relay` remains a compatibility tier, not a plan to buy. Continuing Relay subscriptions receive Pro entitlements.
 - **Pro**: `pro`, `pro_annual`, `lifetime`
+- **Business**: `business`, `business_annual` (all Pro capabilities plus `white_label` custom application header and report branding, unlimited team seats, and next-business-day commercial support target)
 - **Cloud**: `cloud` for hosted Pro-level instances, with `enterprise` for internal multi-organization add-ons
 - **MSP**: signed provider MSP license using `msp_*` plan versions (Solo 3, Starter 5, Growth 15, or Scale 40 client workspaces). Provider-hosted MSP leases include `white_label` report branding, and Scale is the largest MSP plan today.
 
@@ -44,11 +45,16 @@ Self-hosted pricing is:
 | Plan | Price | Core monitoring | Metric history | Purpose |
 |---|---:|---|---:|---|
 | Community | Free | Included | 90 days | Full self-hosted monitoring for normal homelab use |
-| Pro | $79/yr or $8.99/mo | Included | 90 days | AI operations and advanced admin features |
+| Pro | $79/yr or $8.99/mo | Included | 90 days | Small teams (3 named seats), AI operations, and advanced admin features |
+| Business | $399/yr | Included | 90 days | Company teams: unlimited seats, custom application & PDF report branding, and all Pro features |
 
 Metric history is free on every plan: charts go back as far as storage
 retention keeps (90 days by default). Continuing Relay subscribers receive Pro
-features at their existing price.
+features at their existing price. On Community installs, **Settings → System →
+Plans & Billing** lists both **Pro** and **Business** under **Available plans**,
+and workplace Settings tabs (**Data & Reports**, **Roles**, **Users**, **Audit
+Log**, **Audit Webhooks**) remain visible in Settings for discovery without
+adding prompts to monitoring pages.
 
 Counted examples:
 - Proxmox PVE node
@@ -91,7 +97,7 @@ Migration policy:
 | Existing Relay subscriber | The continuing subscription receives Pro entitlements without a new purchase. | The existing price stays in place for as long as the subscription continues. Pro features continue after Pulse Mobile and Relay retire on 31 March 2027. |
 | Legacy paid v5 license migrated into v6 outside the recurring grandfathered path | The install can still exchange into the v6 activation model without forcing a repurchase. Migration records can still preserve the original cohort for support and audit. | Self-hosted monitoring stays available; monitored-system volume is no longer sold as a paid gate on current v6 self-hosted plans. |
 | Former recurring subscriber who already canceled or later lapses/cancels | A later return is treated as a new paid purchase, not as a grandfathered renewal. | The old grandfathered price does not resume automatically; current public v6 pricing applies for paid features while self-hosted monitoring remains included without a monitored-system volume gate. |
-| New self-hosted v6 purchase | Community monitoring is free; Pro is the current paid self-hosted plan. | Core monitoring is included by default; paid value comes from AI and advanced admin features. Relay is no longer sold. |
+| New self-hosted v6 purchase | Community monitoring is free. Pro and Business are the current paid self-hosted plans. | Core monitoring is included by default. Paid value comes from AI, team controls, and (on Business) unlimited seats and custom branding. Relay is no longer sold. |
 
 Support rule:
 - If any self-hosted v6 install shows a finite monitored-system, guest, or child-resource volume limit after activation or migration, treat it as a bug rather than as intended policy.
@@ -153,26 +159,26 @@ describes old `relay` payloads, not a current purchase or continuing subscriber'
 plan. Continuing Relay subscribers receive the **Pro** column; the compatibility
 keys and old 14-day limit remain in code without changing that policy.
 
-| Constant | Capability Key | Display Name | Community | Relay (legacy) | Pro | Cloud | Primary Gating Mechanism / Notes |
-|---|---|---|:---:|:---:|:---:|:---:|---|
-| `FeatureAIPatrol` | `ai_patrol` | Pulse Patrol (Background Health Checks) | Y | Y | Y | Y | Patrol itself is available on Community with your own provider or local model. Higher-autonomy outcomes and fix execution are separately gated. |
-| `FeatureRelay` | `relay` | Pulse Relay (Mobile Connection) | N | Y | Y | Y | API route gating via `RequireLicenseFeature(..., relay, ...)` for relay settings and onboarding endpoints. |
-| `FeatureAIAlerts` | `ai_alerts` | Patrol Investigates Issues and Explains the Root Cause | N | N | Y | Y | API route gating via `RequireLicenseFeature(..., ai_alerts, ...)`. |
-| `FeatureAIAutoFix` | `ai_autofix` | Patrol Applies Safe Fixes and Verifies the Result | N | N | Y | Y | Required for governed fix execution and automatic Patrol actions. |
-| `FeatureKubernetesAI` | `kubernetes_ai` | Kubernetes AI Analysis (Compatibility) | N | N | Y | Y | Legacy compatibility gate for `/api/ai/kubernetes/analyze`; not a primary marketed v6 Pro plan pillar. |
-| `FeatureAgentProfiles` | `agent_profiles` | Centralized Agent Profiles | N | N | Y | Y | API route gating via `RequireLicenseFeature(..., agent_profiles, ...)`. |
-| `FeatureUpdateAlerts` | `update_alerts` | Update Alerts (Container/Package Updates) | Y | Y | Y | Y | Included in Community tier per `TierFeatures[TierFree]`. |
-| `FeatureSSO` | `sso` | Core SSO (OIDC/SAML) | Y | Y | Y | Y | OIDC and SAML SSO, including group mapping to built-in roles, are included in Community tier. |
-| `FeatureAdvancedSSO` | `advanced_sso` | Multi-Provider SSO | Y | Y | Y | Y | Compatibility capability key; retained for existing entitlement payloads and included in Community to avoid an SSO tax. |
-| `FeatureRBAC` | `rbac` | Role-Based Access Control (RBAC) | N | N | Y | Y | Custom-role and manual user-assignment administration is gated via `RequireLicenseFeature(..., rbac, ...)`. |
-| `FeatureAuditLogging` | `audit_logging` | Audit Logging | N | N | Y | Y | API route gating for audit query, verify, and export endpoints. |
-| `FeatureAdvancedReporting` | `advanced_reporting` | PDF/CSV Reporting | N | N | Y | Y | API route gating via `RequireLicenseFeature(..., advanced_reporting, ...)`. |
-| `FeatureExternalProbe` | `external_probe` | External Probes | N | N | Y | Y | Remote availability-check observation locations on connected agents. Local server checks remain included in Community. |
-| `FeatureLongTermMetrics` | `long_term_metrics` | Metric History | Y | Y | Y | Y | Compatibility key. Metric history is not plan-limited; storage retention settings decide how far back it goes. |
-| `FeatureMultiUser` | `multi_user` | Multi-User Mode | N | N | N | Y* | Enterprise/custom only. |
-| `FeatureMultiTenant` | `multi_tenant` | Multi-Tenant Mode | N | N | N | Y* | Requires both `PULSE_MULTI_TENANT_ENABLED=true` and the `multi_tenant` capability for non-default orgs. |
-| `FeatureUnlimited` | `unlimited` | Hosted Capacity Policy | N | N | N | Y* | MSP and Enterprise capacity policy marker in `pkg/licensing/features.go`. Not part of `TierCloud` defaults or a self-hosted core monitoring gate. |
-| `FeatureWhiteLabel` | `white_label` | White-Label Report Branding | N | N | N | Y* | Gates custom report branding. Provider defaults and per-client overrides render only when this entitlement is active. |
+| Constant | Capability Key | Display Name | Community | Relay (legacy) | Pro | Business | Cloud | Primary Gating Mechanism / Notes |
+|---|---|---|:---:|:---:|:---:|:---:|:---:|---|
+| `FeatureAIPatrol` | `ai_patrol` | Pulse Patrol (Background Health Checks) | Y | Y | Y | Y | Y | Patrol itself is available on Community with your own provider or local model. Higher-autonomy outcomes and fix execution are separately gated. |
+| `FeatureRelay` | `relay` | Pulse Relay (Mobile Connection) | N | Y | Y | Y | Y | API route gating via `RequireLicenseFeature(..., relay, ...)` for relay settings and onboarding endpoints. |
+| `FeatureAIAlerts` | `ai_alerts` | Patrol Investigates Issues and Explains the Root Cause | N | N | Y | Y | Y | API route gating via `RequireLicenseFeature(..., ai_alerts, ...)`. |
+| `FeatureAIAutoFix` | `ai_autofix` | Patrol Applies Safe Fixes and Verifies the Result | N | N | Y | Y | Y | Required for governed fix execution and automatic Patrol actions. |
+| `FeatureKubernetesAI` | `kubernetes_ai` | Kubernetes AI Analysis (Compatibility) | N | N | Y | Y | Y | Legacy compatibility gate for `/api/ai/kubernetes/analyze`. Not a primary marketed v6 Pro plan pillar. |
+| `FeatureAgentProfiles` | `agent_profiles` | Centralized Agent Profiles | N | N | Y | Y | Y | API route gating via `RequireLicenseFeature(..., agent_profiles, ...)`. |
+| `FeatureUpdateAlerts` | `update_alerts` | Update Alerts (Container/Package Updates) | Y | Y | Y | Y | Y | Included in Community tier per `TierFeatures[TierFree]`. |
+| `FeatureSSO` | `sso` | Core SSO (OIDC/SAML) | Y | Y | Y | Y | Y | OIDC and SAML SSO, including group mapping to built-in roles, are included in Community tier. |
+| `FeatureAdvancedSSO` | `advanced_sso` | Multi-Provider SSO | Y | Y | Y | Y | Y | Compatibility capability key, retained for existing entitlement payloads and included in Community to avoid an SSO tax. |
+| `FeatureRBAC` | `rbac` | Role-Based Access Control (RBAC) | N | N | Y | Y | Y | Custom-role and manual user-assignment administration is gated via `RequireLicenseFeature(..., rbac, ...)`. |
+| `FeatureAuditLogging` | `audit_logging` | Audit Logging | N | N | Y | Y | Y | API route gating for audit query, verify, and export endpoints. |
+| `FeatureAdvancedReporting` | `advanced_reporting` | PDF/CSV Reporting | N | N | Y | Y | Y | API route gating via `RequireLicenseFeature(..., advanced_reporting, ...)`. |
+| `FeatureExternalProbe` | `external_probe` | External Probes | N | N | Y | Y | Y | Remote availability-check observation locations on connected agents. Local server checks remain included in Community. |
+| `FeatureLongTermMetrics` | `long_term_metrics` | Metric History | Y | Y | Y | Y | Y | Compatibility key. Metric history is not plan-limited, and storage retention settings decide how far back it goes. |
+| `FeatureMultiUser` | `multi_user` | Multi-User Mode | N | N | N | N | Y* | Enterprise/custom only. |
+| `FeatureMultiTenant` | `multi_tenant` | Multi-Tenant Mode | N | N | N | N | Y* | Requires both `PULSE_MULTI_TENANT_ENABLED=true` and the `multi_tenant` capability for non-default orgs. |
+| `FeatureUnlimited` | `unlimited` | Hosted Capacity Policy | N | N | N | N | Y* | MSP and Enterprise capacity policy marker in `pkg/licensing/features.go`. Not part of `TierCloud` defaults or a self-hosted core monitoring gate. |
+| `FeatureWhiteLabel` | `white_label` | White-Label Branding | N | N | N | Y | Y* | Gates custom application header and report branding. Included on Business, provider-hosted MSP leases, and Enterprise/custom entitlements. Provider defaults and per-client overrides render only when this entitlement is active. |
 
 ## Patrol Modes
 
@@ -181,9 +187,9 @@ Patrol mode decides how far Pulse can go after Patrol finds something that needs
 | Mode | Behavior | Plan |
 |---|---|---|
 | **Watch only** | Detect issues only. No investigation or fix execution. | Community / legacy Relay payload |
-| **Ask first** | Investigates findings and proposes fixes. All fixes require approval before execution. | Pro / hosted Cloud |
-| **Safe auto-fix** | Runs approved safe fixes and verifies the outcome. Critical findings require approval by default. | Pro / hosted Cloud |
-| **Autopilot** | Runs eligible policy-approved fixes without approval when explicitly enabled. | Pro / hosted Cloud |
+| **Ask first** | Investigates findings and proposes fixes. All fixes require approval before execution. | Pro / Business / hosted Cloud |
+| **Safe auto-fix** | Runs approved safe fixes and verifies the outcome. Critical findings require approval by default. | Pro / Business / hosted Cloud |
+| **Autopilot** | Runs eligible policy-approved fixes without approval when explicitly enabled. | Pro / Business / hosted Cloud |
 
 ## What You Get (By Plan)
 
@@ -201,12 +207,20 @@ Patrol mode decides how far Pulse can go after Patrol finds something that needs
 
 ### Pro
 - Everything in Community, plus:
+- 3 named team seats.
 - Patrol investigates issues.
 - Patrol handles safe fixes through Patrol mode.
 - Centralized agent profiles.
 - RBAC, audit logging, and advanced reporting.
 - External availability-check probes from connected remote agents (`external_probe`). Local checks on the Pulse server stay free in Community.
 - Existing Pulse Mobile pairing and push notifications until 31 March 2027.
+
+### Business
+- Everything in Pro, plus:
+- Unlimited team seats.
+- Custom application header branding (your name and logo) and branded scheduled PDF and CSV executive reports (`white_label`).
+- Next-business-day commercial support target.
+- Eligible for the in-app **Switch to Pulse Pro** private runtime switch on systemd/LXC and digest-pinned Docker commands in **Settings → System → Plans & Billing**.
 
 ### Legacy Pro+
 - Existing Pro+ entitlements remain supported for current holders, but Pro+ is no longer presented as a public self-hosted plan because monitored-system volume is no longer the paid boundary.
