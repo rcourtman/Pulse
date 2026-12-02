@@ -242,11 +242,27 @@ describe('ProxmoxReplicationTable stale-reading presentation', () => {
     const [nodeSignal, setNodeSignal] = createSignal<Resource[]>([staleNodeA, freshNodeB]);
     mount(() => jobs, nodeSignal);
 
+    // Top-level stale notice qualifies displayed replication readings when any visible job is stale.
+    const tableStaleNotice = screen.getByTestId('proxmox-replication-stale-notice');
+    expect(tableStaleNotice).toHaveAttribute('role', 'status');
+    expect(tableStaleNotice).toHaveTextContent('Some replication job readings are stale.');
+    expect(tableStaleNotice).toHaveTextContent(
+      'Affected status, sync times, duration, and failure counts reflect the last successful Proxmox poll, not current conditions.',
+    );
+
     // Filter chips separate fresh Healthy (1), Stale (1), and Failed (1).
     expect(screen.getByRole('button', { name: 'All, 3' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Healthy, 1' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Stale, 1' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Failed, 1' })).toBeInTheDocument();
+
+    // Filtering to current-only Healthy hides the top-level stale notice; Failed keeps it visible.
+    await fireEvent.click(screen.getByRole('button', { name: 'Healthy, 1' }));
+    expect(screen.queryByTestId('proxmox-replication-stale-notice')).toBeNull();
+    await fireEvent.click(screen.getByRole('button', { name: 'Failed, 1' }));
+    expect(screen.getByTestId('proxmox-replication-stale-notice')).toBeInTheDocument();
+    await fireEvent.click(screen.getByRole('button', { name: 'All, 3' }));
+    expect(screen.getByTestId('proxmox-replication-stale-notice')).toBeInTheDocument();
 
     const billingRow = screen.getByText('100 (billing-db)').closest('tr')!;
     expect(within(billingRow).getByText('Stale data')).toBeInTheDocument();
@@ -305,6 +321,7 @@ describe('ProxmoxReplicationTable stale-reading presentation', () => {
 
     await fireEvent.click(screen.getByRole('button', { name: 'All, 3' }));
     expect(screen.queryByRole('button', { name: /^Stale,/ })).not.toBeInTheDocument();
+    expect(screen.queryByTestId('proxmox-replication-stale-notice')).toBeNull();
     expect(
       within(screen.getAllByText('100 (billing-db)')[0].closest('tr')!).getByText('Healthy'),
     ).toBeInTheDocument();
@@ -336,6 +353,7 @@ describe('ProxmoxReplicationTable stale-reading presentation', () => {
     );
 
     const billingRow = screen.getByText('100 billing-db').closest('tr')!;
+    expect(screen.getByTestId('proxmox-replication-stale-notice')).toBeInTheDocument();
     expect(within(billingRow).getByText('Stale')).toBeInTheDocument();
     expect(within(billingRow).queryByText('Stale data')).not.toBeInTheDocument();
 

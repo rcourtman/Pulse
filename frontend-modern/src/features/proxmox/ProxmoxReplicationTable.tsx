@@ -788,6 +788,9 @@ export const ProxmoxReplicationTable: Component<{
       ? matchingJobs()
       : matchingJobs().filter((job) => classifyJob(job, staleNoticeFor(job)) === want);
   const filtered = createMemo(() => filterByStatus(status()));
+  const hasStaleDisplayedJobs = createMemo(() =>
+    filtered().some((job) => Boolean(staleNoticeFor(job))),
+  );
   const countForStatus = (value: ReplicationStatusFilter): number => filterByStatus(value).length;
   const statusFilterOptions = createMemo(() => {
     const showStaleChip = countForStatus('stale') > 0 || status() === 'stale';
@@ -895,6 +898,17 @@ export const ProxmoxReplicationTable: Component<{
                 />
               }
             >
+              <Show when={hasStaleDisplayedJobs()}>
+                <InlineNotice
+                  tone="warning"
+                  role="status"
+                  data-testid="proxmox-replication-stale-notice"
+                >
+                  <strong>Some replication job readings are stale.</strong> Affected status, sync
+                  times, duration, and failure counts reflect the last successful Proxmox poll, not
+                  current conditions.
+                </InlineNotice>
+              </Show>
               <PlatformTableShell
                 tableClass="min-w-0 table-fixed text-xs"
                 colgroup={
