@@ -136,6 +136,7 @@ func (m *Manager) evaluateCanonicalMetricAlert(spec alertspecs.ResourceAlertSpec
 	m.mu.Lock()
 	migratedAlertIdentity := false
 	var cooldownDeadline time.Time
+	var historyLog alertHistoryWriteDiagnostic
 	defer func() {
 		m.mu.Unlock()
 		if migratedAlertIdentity {
@@ -150,6 +151,7 @@ func (m *Manager) evaluateCanonicalMetricAlert(spec alertspecs.ResourceAlertSpec
 				Time("suppressedUntil", cooldownDeadline).
 				Msg("Canonical metric alert suppressed")
 		}
+		historyLog.emit()
 	}()
 	if m.dockerContainerResourceMutedNoLock(spec.ResourceID) {
 		return false
@@ -353,7 +355,7 @@ func (m *Manager) evaluateCanonicalMetricAlert(spec alertspecs.ResourceAlertSpec
 				return true
 			}
 			m.recentAlerts[trackingKey] = alert
-			m.historyManager.AddAlert(*alert)
+			historyLog = m.historyManager.addAlertWithDeferredLog(*alert, false)
 			m.recordAlertEvent(eventlog.TypeFired, alert, storageKey, "metric-threshold", message, nil)
 
 			m.saveActiveAlertsAsync("canonical metric create")

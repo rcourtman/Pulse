@@ -171,14 +171,16 @@ func (m *Manager) RaiseSystemAlertUnlessSuperseded(input SystemAlertInput, super
 	}
 
 	m.setActiveAlertNoLock(alertID, alert)
+	var historyLog alertHistoryWriteDiagnostic
 	if m.historyManager != nil {
-		m.historyManager.AddAlert(*alert)
+		historyLog = m.historyManager.addAlertWithDeferredLog(*alert, false)
 	}
 	m.recordAlertEvent(eventlog.TypeFired, alert, alertID, "system-alert", input.Message, nil)
 	m.dispatchAlert(alert, true)
 	m.mu.Unlock()
 
 	m.saveActiveAlertsAsync("system-alert-raise")
+	historyLog.emit()
 	log.Warn().
 		Str("alertID", alertID).
 		Str("level", string(level)).
