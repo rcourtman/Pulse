@@ -446,4 +446,191 @@ describe('TrueNASProtectionTable stale-reading UI', () => {
         .closest('tr'),
     ).toHaveTextContent('Healthy');
   });
+
+  it('shows a filter-aware stale banner above the table and clears it on filter narrowing or live recovery', async () => {
+    const staleNas = makeSystem({
+      id: 'truenas:agent:system:conn-east',
+      name: 'nas-east',
+      displayName: 'nas-east',
+      agent: { agentId: 'conn-east', hostname: 'nas-east' },
+      truenas: { hostname: 'nas-east' },
+      sourceStatus: { truenas: { status: 'stale', error: 'API connection refused' } },
+      health: {
+        verdict: 'stale',
+        reasons: [{ code: 'telemetry_stale', detail: '14m' }],
+      },
+    });
+    const freshNas = makeSystem({
+      id: 'truenas:agent:system:conn-west',
+      name: 'nas-west',
+      displayName: 'nas-west',
+      agent: { agentId: 'conn-west', hostname: 'nas-west' },
+      truenas: { hostname: 'nas-west' },
+      sourceStatus: { truenas: { status: 'online' } },
+    });
+
+    const points: RecoveryPoint[] = [
+      makePoint({
+        id: 'snap-east-ok',
+        kind: 'snapshot',
+        mode: 'snapshot',
+        outcome: 'success',
+        display: { itemLabel: 'tank/billing', nodeHostLabel: 'nas-east' },
+        details: {
+          connectionId: 'conn-east',
+          hostname: 'nas-east',
+          dataset: 'tank/billing',
+          snapshot: 'auto-20261127-1200',
+        },
+      }),
+      makePoint({
+        id: 'rep-east-failed',
+        kind: 'backup',
+        mode: 'remote',
+        outcome: 'failed',
+        display: { itemLabel: 'tank/archive', nodeHostLabel: 'nas-east' },
+        details: {
+          connectionId: 'conn-east',
+          hostname: 'nas-east',
+          taskName: 'replicate-archive',
+          lastState: 'FAILED',
+        },
+      }),
+      makePoint({
+        id: 'snap-west-ok',
+        kind: 'snapshot',
+        mode: 'snapshot',
+        outcome: 'success',
+        display: { itemLabel: 'vault/docs', nodeHostLabel: 'nas-west' },
+        details: {
+          connectionId: 'conn-west',
+          hostname: 'nas-west',
+          dataset: 'vault/docs',
+          snapshot: 'auto-20261127-1205',
+        },
+      }),
+    ];
+
+    const [systems, setSystems] = createSignal<Resource[]>([staleNas, freshNas]);
+
+    renderInRouter(() => (
+      <TrueNASProtectionTable
+        points={points}
+        systems={systems()}
+        emptyIcon={<span />}
+        emptyTitle="No protection"
+        emptyDescription="No protection"
+      />
+    ));
+
+    // All view includes stale rows -> banner is visible with role="status"
+    const banner = screen.getByTestId('truenas-protection-stale-banner');
+    expect(banner).toHaveAttribute('role', 'status');
+    expect(banner).toHaveTextContent('Some TrueNAS protection readings are stale.');
+    expect(banner).toHaveTextContent(
+      'Affected snapshot and replication outcomes reflect the last successful TrueNAS poll. Newer runs or failures may be missing.',
+    );
+
+    // Narrowing to Healthy (current-only) hides the banner
+    await fireEvent.click(screen.getByRole('button', { name: 'Healthy, 1' }));
+    expect(screen.queryByTestId('truenas-protection-stale-banner')).toBeNull();
+
+    // Switching to Stale or Failed restores the banner
+    await fireEvent.click(screen.getByRole('button', { name: 'Stale, 2' }));
+    expect(screen.getByTestId('truenas-protection-stale-banner')).toBeInTheDocument();
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Failed, 1' }));
+    expect(screen.getByTestId('truenas-protection-stale-banner')).toBeInTheDocument();
+
+    // Returning to All and narrowing search to the fresh system hides the banner
+    await fireEvent.click(screen.getByRole('button', { name: 'All, 3' }));
+    expect(screen.getByTestId('truenas-protection-stale-banner')).toBeInTheDocument();
+
+    const searchInput = screen.getByPlaceholderText('Search snapshots or replication');
+    await fireEvent.input(searchInput, { target: { value: 'vault/docs' } });
+    expect(screen.queryByTestId('truenas-protection-stale-banner')).toBeNull();
+
+    // Searching with no matches also hides the banner
+    await fireEvent.input(searchInput, { target: { value: 'nonexistent-dataset' } });
+    expect(screen.queryByTestId('truenas-protection-stale-banner')).toBeNull();
+
+    // Clearing search restores the banner; live recovery clears it without reload
+    await fireEvent.input(searchInput, { target: { value: '' } });
+    expect(screen.getByTestId('truenas-protection-stale-banner')).toBeInTheDocument();
+
+    setSystems([
+      makeSystem({
+        ...staleNas,
+        sourceStatus: { truenas: { status: 'online' } },
+        health: { verdict: 'ok', reasons: [] },
+      }),
+      freshNas,
+    ]);
+    expect(screen.queryByTestId('truenas-protection-stale-banner')).toBeNull();
+  });
+
+  it('omits the table stale banner when all systems are current and preserves refresh error coexistence', () => {
+    const freshNas = makeSystem({
+      id: 'truenas:agent:system:conn-west',
+      name: 'nas-west',
+      displayName: 'nas-west',
+      agent: { agentId: 'conn-west', hostname: 'nas-west' },
+      truenas: { hostname: 'nas-west' },
+      sourceStatus: { truenas: { status: 'online' } },
+    });
+    const staleNas = makeSystem({
+      id: 'truenas:agent:system:conn-east',
+      name: 'nas-east',
+      displayName: 'nas-east',
+      agent: { agentId: 'conn-east', hostname: 'nas-east' },
+      truenas: { hostname: 'nas-east' },
+      sourceStatus: { truenas: { status: 'stale' } },
+    });
+
+    const points: RecoveryPoint[] = [
+      makePoint({
+        id: 'snap-west-ok',
+        kind: 'snapshot',
+        mode: 'snapshot',
+        outcome: 'success',
+        display: { itemLabel: 'vault/docs', nodeHostLabel: 'nas-west' },
+        details: { connectionId: 'conn-west', hostname: 'nas-west', dataset: 'vault/docs' },
+      }),
+      makePoint({
+        id: 'snap-east-ok',
+        kind: 'snapshot',
+        mode: 'snapshot',
+        outcome: 'success',
+        display: { itemLabel: 'tank/billing', nodeHostLabel: 'nas-east' },
+        details: { connectionId: 'conn-east', hostname: 'nas-east', dataset: 'tank/billing' },
+      }),
+    ];
+
+    const [systems, setSystems] = createSignal<Resource[]>([
+      freshNas,
+      makeSystem({ ...staleNas, sourceStatus: { truenas: { status: 'online' } } }),
+    ]);
+    const [error, setError] = createSignal<Error | undefined>(undefined);
+
+    renderInRouter(() => (
+      <TrueNASProtectionTable
+        points={points}
+        systems={systems()}
+        error={error()}
+        emptyIcon={<span />}
+        emptyTitle="No protection"
+        emptyDescription="No protection"
+      />
+    ));
+
+    expect(screen.queryByTestId('truenas-protection-stale-banner')).toBeNull();
+    expect(screen.queryByRole('alert', { name: 'Protection refresh failed' })).toBeNull();
+
+    // Both refresh failure and stale TrueNAS source render together without suppressing either
+    setSystems([freshNas, staleNas]);
+    setError(new Error('503 Service Unavailable'));
+
+    expect(screen.getByRole('alert', { name: 'Protection refresh failed' })).toBeInTheDocument();
+    expect(screen.getByTestId('truenas-protection-stale-banner')).toBeInTheDocument();
+  });
 });

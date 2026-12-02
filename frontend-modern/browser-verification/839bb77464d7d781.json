@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "base_sha": "899fd2f1fffdcdfebd095d756f0a0a35157e1b1e",
+  "verified_at": "2026-12-02T16:17:10Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/truenas/TrueNASProtectionTable.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/truenas/TrueNASProtectionTable.tsx": "4cc78f60157710b8ee53d0e4f7f3534da3898cfe3f872c670130758dbd0afee9"
+  },
+  "routes": [
+    "/truenas/protection"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900,
+      "theme": "light"
+    },
+    {
+      "width": 390,
+      "height": 900,
+      "theme": "dark"
+    }
+  ],
+  "states": [
+    "Paired All view with stale TrueNAS system (nas-east: tank/archive Failed, tank/media Running, tank/billing Stale data) and current system (nas-west: vault/docs Healthy) showing updated two-sentence stale-readings banner",
+    "Paired Healthy/OK filter narrowing to current-only vault/docs hides stale banner",
+    "Paired Stale filter showing stale nas-east events keeps stale banner visible",
+    "Paired live WebSocket recovery when nas-east returns online clears stale banner and Stale filter chip",
+    "Paired all-current control view with zero stale systems renders no banner"
+  ],
+  "interactions": [
+    "Clicked Healthy, Stale, and All filters on desktop light (1440x900); opened Filters disclosure and clicked OK, Stale, and All on phone dark (390x900); pushed live WebSocket recovery; verified 0 console/page/HTTP errors and 0px horizontal overflow",
+    "All 20 paired before (5a8b55bc23) / after (4cc78f6015) PNGs visually inspected natively with read_file"
+  ],
+  "browser": "Playwright / Chromium via pulse-worker-browser"
+}

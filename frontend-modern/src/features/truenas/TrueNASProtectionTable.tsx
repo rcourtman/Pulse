@@ -383,6 +383,9 @@ export const TrueNASProtectionTable: Component<{
       getTrueNASProtectionSortValue(point, key, staleNoticeByPointId().get(point.id)),
     ),
   );
+  const hasStaleDisplayedRows = createMemo(() =>
+    sortedRows().some((point) => staleNoticeByPointId().has(point.id)),
+  );
 
   return (
     <Show
@@ -415,26 +418,39 @@ export const TrueNASProtectionTable: Component<{
           precounted
           rowNoun="events"
           notice={
-            <Show when={props.error}>
-              <InlineNotice role="alert" tone="warning" aria-label="Protection refresh failed">
-                <p class="font-medium">Could not refresh TrueNAS protection.</p>
-                <p>
-                  Showing previously loaded events. Outcomes and counts may be out of date. Newer
-                  activity may be missing.
-                </p>
-                <Show when={props.onRefresh}>
-                  <Button
-                    size="sm"
-                    class="mt-2"
-                    disabled={props.loading}
-                    aria-label="Refresh TrueNAS protection"
-                    onClick={() => props.onRefresh?.()}
-                  >
-                    {props.loading ? 'Refreshing...' : 'Refresh'}
-                  </Button>
-                </Show>
-              </InlineNotice>
-            </Show>
+            <>
+              <Show when={props.error}>
+                <InlineNotice role="alert" tone="warning" aria-label="Protection refresh failed">
+                  <p class="font-medium">Could not refresh TrueNAS protection.</p>
+                  <p>
+                    Showing previously loaded events. Outcomes and counts may be out of date. Newer
+                    activity may be missing.
+                  </p>
+                  <Show when={props.onRefresh}>
+                    <Button
+                      size="sm"
+                      class="mt-2"
+                      disabled={props.loading}
+                      aria-label="Refresh TrueNAS protection"
+                      onClick={() => props.onRefresh?.()}
+                    >
+                      {props.loading ? 'Refreshing...' : 'Refresh'}
+                    </Button>
+                  </Show>
+                </InlineNotice>
+              </Show>
+              <Show when={hasStaleDisplayedRows()}>
+                <InlineNotice
+                  tone="warning"
+                  role="status"
+                  data-testid="truenas-protection-stale-banner"
+                >
+                  <strong>Some TrueNAS protection readings are stale.</strong> Affected snapshot and
+                  replication outcomes reflect the last successful TrueNAS poll. Newer runs or
+                  failures may be missing.
+                </InlineNotice>
+              </Show>
+            </>
           }
           title="Snapshots & Replication"
           actions={
