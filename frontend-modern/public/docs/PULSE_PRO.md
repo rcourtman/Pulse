@@ -146,6 +146,7 @@ surface upgrade prompts unless the user deliberately enters a commercial path.
 | Pro includes Patrol issue investigation and verified fix actions. | `internal/api/ai_handlers.go` gates alert-triggered analysis behind `ai_alerts` and fix/autonomy behavior behind `ai_autofix`; `internal/ai/service.go` enforces the same capabilities in service-level paths. | `pkg/licensing/features_test.go`, `internal/api/router_routes_ai_execute_stream_test.go`, `internal/api/ai_intelligence_handlers_remediation_more_test.go`, and `frontend-modern/src/pages/__tests__/AIIntelligence.test.tsx`. |
 | Metric history is free on every plan. | `pkg/licensing/features.go` includes `long_term_metrics` in Community; `internal/api/router.go` (`handleMetricsHistory`) and `internal/api/availability_history_handlers.go` serve every supported range without a plan check; storage retention alone decides how far back data goes. | `pkg/licensing/upgrade_retirement_test.go`, `internal/api/router_version_tenant_metrics_test.go` (`TestHandleMetricsHistory_EveryPlanServesEveryRange`), and `frontend-modern/src/components/shared/__tests__/useHistoryChartState.test.tsx`. |
 | Pro includes business/admin extras: RBAC, audit logging, reporting, agent profiles, and remote external probes. | Router and settings gates use `rbac`, `audit_logging`, `advanced_reporting`, `agent_profiles`, and `external_probe`. Audit capture is SQLite-backed in `pkg/server/server.go` and `pkg/audit/sqlite_factory.go`, while query/export remains license-gated. | `internal/api/security_regression_test.go`, `internal/api/rbac_lifecycle_test.go`, `pkg/reporting/catalog_test.go`, `pkg/licensing/upgrade_test.go`, `internal/api/contract_test.go`, and `frontend-modern/src/components/Settings/__tests__/settingsNavigation.integration.test.tsx`. |
+| Pro enforces its 3-seat RBAC cap (`max_users`) while Business, Lifetime, and grandfathered licenses have unlimited seats. | `internal/api/user_limit_enforcement.go` (`enforceUserLimitForRBACAssignment`) checks seated users (`len(RoleIDs) > 0`) on `PUT/POST /api/admin/users/{username}/roles`, returning HTTP `402` (`feature: max_users`) and auditing `user_roles_seat_limit_denied`. `pkg/licensing/entitlement_payload.go` (`BuildEntitlementPayloadWithUsage`) emits `max_users` in `/api/license/runtime-capabilities` `limits` only when `status.MaxUsers > 0`. `UserAssignmentsPanel` surfaces `X of Y seats used` and Business upgrade links. | `internal/api/license_user_limit_test.go`, `pkg/licensing/entitlement_payload_test.go` (`TestBuildRuntimeCapabilitiesPayloadWithUsage_IncludesMaxUsersSeatLimit`), `frontend-modern/src/components/Settings/__tests__/RBACPaywallPanels.test.tsx`, and `frontend-modern/src/components/Settings/__tests__/UserAccessTransport.test.tsx`. |
 
 ## Feature Matrix
 
@@ -170,7 +171,7 @@ keys and old 14-day limit remain in code without changing that policy.
 | `FeatureUpdateAlerts` | `update_alerts` | Update Alerts (Container/Package Updates) | Y | Y | Y | Y | Y | Included in Community tier per `TierFeatures[TierFree]`. |
 | `FeatureSSO` | `sso` | Core SSO (OIDC/SAML) | Y | Y | Y | Y | Y | OIDC and SAML SSO, including group mapping to built-in roles, are included in Community tier. |
 | `FeatureAdvancedSSO` | `advanced_sso` | Multi-Provider SSO | Y | Y | Y | Y | Y | Compatibility capability key, retained for existing entitlement payloads and included in Community to avoid an SSO tax. |
-| `FeatureRBAC` | `rbac` | Role-Based Access Control (RBAC) | N | N | Y | Y | Y | Custom-role and manual user-assignment administration is gated via `RequireLicenseFeature(..., rbac, ...)`. |
+| `FeatureRBAC` | `rbac` | Role-Based Access Control (RBAC) | N | N | Y | Y | Y | Custom-role and manual user-assignment administration is gated via `RequireLicenseFeature(..., rbac, ...)`. Pro enforces its `max_users` seat cap (3 seated users with at least one assigned role) on `PUT/POST /api/admin/users/{username}/roles`, returning HTTP `402` (`feature: max_users`) when adding a new seated user at cap while still allowing edits to already-seated users or clearing roles. Business, Lifetime, and grandfathered licenses have unlimited seats. |
 | `FeatureAuditLogging` | `audit_logging` | Audit Logging | N | N | Y | Y | Y | API route gating for audit query, verify, and export endpoints. |
 | `FeatureAdvancedReporting` | `advanced_reporting` | PDF/CSV Reporting | N | N | Y | Y | Y | API route gating via `RequireLicenseFeature(..., advanced_reporting, ...)`. |
 | `FeatureExternalProbe` | `external_probe` | External Probes | N | N | Y | Y | Y | Remote availability-check observation locations on connected agents. Local server checks remain included in Community. |
@@ -207,7 +208,7 @@ Patrol mode decides how far Pulse can go after Patrol finds something that needs
 
 ### Pro
 - Everything in Community, plus:
-- 3 named team seats.
+- 3 named team seats. Any user with at least one assigned RBAC role counts as seated. Editing an already-seated user's roles or clearing roles stays allowed at cap, and **Settings → Security → Users** shows `X of Y seats used` with an **Upgrade for unlimited seats** link when at cap.
 - Patrol investigates issues.
 - Patrol handles safe fixes through Patrol mode.
 - Centralized agent profiles.
@@ -301,7 +302,7 @@ not a public issue containing account evidence.
 
 You can inspect active feature gates and compiled runtime support via:
 - `GET /api/license/features` (authenticated): returns the feature map including keys like `relay`, `ai_alerts`, `ai_autofix`, `agent_profiles`, `external_probe`, and `multi_tenant` so you can conditionally enable paid workflows safely.
-- `GET /api/license/runtime-capabilities` (authenticated): returns the active `capabilities`, `runtime` build identity (`community` or `pro`), and any `blocked_capabilities` that are licensed but require the Pulse Pro runtime binary.
+- `GET /api/license/runtime-capabilities` (authenticated): returns the active `capabilities`, `limits` (including `max_users` when a finite seat cap applies, and omitted on unlimited Business, Lifetime, Community, and grandfathered licenses), `runtime` build identity (`community` or `pro`), and any `blocked_capabilities` that are licensed but require the Pulse Pro runtime binary.
 - `GET /api/updates/pro-runtime` (admin, `settings:read`): reports whether an activated Community install can switch in place or via digest-pinned Docker commands, or returns a typed `reason` when a switch is not offered.
 
 ## Deep Dives

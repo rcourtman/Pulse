@@ -304,6 +304,47 @@ class PricingTieringDocsTest(unittest.TestCase):
             with self.subTest(plans_ts_snippet=snippet):
                 self.assertIn(snippet, plans_ts)
 
+    def test_rbac_seat_limit_proof_and_runtime_capabilities_limits_match_source(self) -> None:
+        pro_doc = (ROOT / "docs/PULSE_PRO.md").read_text(encoding="utf-8")
+        pro_mirror = (ROOT / "frontend-modern/public/docs/PULSE_PRO.md").read_text(
+            encoding="utf-8"
+        )
+        self.assertEqual(pro_doc, pro_mirror)
+        pro_norm = " ".join(pro_doc.split())
+        for phrase in (
+            "Pro enforces its 3-seat RBAC cap (`max_users`) while Business, Lifetime, and grandfathered licenses have unlimited seats.",
+            "`enforceUserLimitForRBACAssignment`",
+            "`user_roles_seat_limit_denied`",
+            "`BuildEntitlementPayloadWithUsage`",
+            "`TestBuildRuntimeCapabilitiesPayloadWithUsage_IncludesMaxUsersSeatLimit`",
+            "3 named team seats. Any user with at least one assigned RBAC role counts as seated. Editing an already-seated user's roles or clearing roles stays allowed at cap",
+            "`X of Y seats used` with an **Upgrade for unlimited seats** link when at cap.",
+            "`GET /api/license/runtime-capabilities` (authenticated): returns the active `capabilities`, `limits` (including `max_users` when a finite seat cap applies, and omitted on unlimited Business, Lifetime, Community, and grandfathered licenses)",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, pro_norm)
+
+        enforcement_go = (
+            ROOT / "internal/api/user_limit_enforcement.go"
+        ).read_text(encoding="utf-8")
+        self.assertIn("func enforceUserLimitForRBACAssignment(", enforcement_go)
+        self.assertIn("countSeatedRBACUsers(", enforcement_go)
+
+        entitlement_go = (
+            ROOT / "pkg/licensing/entitlement_payload.go"
+        ).read_text(encoding="utf-8")
+        self.assertIn("func BuildEntitlementPayloadWithUsage(", entitlement_go)
+        self.assertIn("if status.MaxUsers > 0 {", entitlement_go)
+        self.assertIn("Key:     MaxUsersLicenseGateKey,", entitlement_go)
+
+        entitlement_test_go = (
+            ROOT / "pkg/licensing/entitlement_payload_test.go"
+        ).read_text(encoding="utf-8")
+        self.assertIn(
+            "TestBuildRuntimeCapabilitiesPayloadWithUsage_IncludesMaxUsersSeatLimit",
+            entitlement_test_go,
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
