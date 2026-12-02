@@ -701,18 +701,55 @@ func (m *Manager) removeActiveAlertNoLock(alertID string) {
 // reducer core owns the recovery gate.
 func (m *Manager) clearResourceOfflineAlert(resourceID, resourceName, host, resourceKind string, requiredRecoveryCount int) {
 	alertID := canonicalConnectivityStateID(resourceID)
+	specKey := canonicalConnectivitySpecID(resourceID)
 
+	var diagnostic discreteRecoveryDiagnostic
 	m.mu.Lock()
-	defer m.mu.Unlock()
-	defer m.shadowObserveRecoveryNoLock(resourceID, canonicalConnectivitySpecID(resourceID), alertID, requiredRecoveryCount)
+	defer func() {
+		m.mu.Unlock()
+		diagnostic.emit(resourceKind, resourceName, host, requiredRecoveryCount)
+	}()
+	defer m.shadowObserveRecoveryNoLock(resourceID, specKey, alertID, requiredRecoveryCount)
 
-	m.resolveDiscreteRecoveryNoLock(resourceID, canonicalConnectivitySpecID(resourceID), alertID, requiredRecoveryCount, resourceKind, resourceName, host)
+	diagnostic = m.resolveDiscreteRecoveryNoLock(resourceID, specKey, alertID, requiredRecoveryCount)
+}
+
+type discreteRecoveryOutcome uint8
+
+const (
+	discreteRecoveryNoAlert discreteRecoveryOutcome = iota
+	discreteRecoveryPending
+	discreteRecoveryConfirmed
+)
+
+type discreteRecoveryDiagnostic struct {
+	outcome  discreteRecoveryOutcome
+	downtime time.Duration
+}
+
+// emit runs outside the shared alert lock. A stalled log sink must not make
+// an observation for one resource hold up alert processing for other resources.
+func (d discreteRecoveryDiagnostic) emit(resourceKind, resourceName, host string, requiredRecoveryCount int) {
+	switch d.outcome {
+	case discreteRecoveryPending:
+		log.Debug().
+			Str(strings.ToLower(resourceKind), resourceName).
+			Int("required", requiredRecoveryCount).
+			Msg(resourceKind + " appears back online, waiting for recovery confirmation")
+	case discreteRecoveryConfirmed:
+		log.Info().
+			Str(strings.ToLower(resourceKind), resourceName).
+			Str("host", host).
+			Dur("downtime", d.downtime).
+			Msg(resourceKind + " instance is back online")
+	}
 }
 
 // resolveDiscreteRecoveryNoLock feeds one healthy observation for a
 // poll-driven discrete condition to the reducer core and resolves the
-// active alert once the core's recovery gate confirms. Caller holds m.mu.
-func (m *Manager) resolveDiscreteRecoveryNoLock(resourceID, specKey, alertID string, requiredRecoveryCount int, resourceKind, resourceName, host string) {
+// active alert once the core's recovery gate confirms. Caller holds m.mu
+// and emits the returned diagnostic only after releasing it.
+func (m *Manager) resolveDiscreteRecoveryNoLock(resourceID, specKey, alertID string, requiredRecoveryCount int) discreteRecoveryDiagnostic {
 	// An existing alert the core does not know about means it was firing:
 	// adopt it before the healthy observation, exactly as the old engine
 	// treated any active alert as previously firing.
@@ -735,7 +772,7 @@ func (m *Manager) resolveDiscreteRecoveryNoLock(resourceID, specKey, alertID str
 
 	alert, exists := m.getActiveAlertNoLock(alertID)
 	if !exists {
-		return
+		return discreteRecoveryDiagnostic{}
 	}
 
 	resolved := false
@@ -749,11 +786,7 @@ func (m *Manager) resolveDiscreteRecoveryNoLock(resourceID, specKey, alertID str
 		// Self-heal in the authoritative direction: an alert with no core
 		// incident resolves immediately rather than sticking.
 		if _, hasIncident := m.core.Incident(resourceID, specKey); hasIncident {
-			log.Debug().
-				Str(strings.ToLower(resourceKind), resourceName).
-				Int("required", requiredRecoveryCount).
-				Msg(resourceKind + " appears back online, waiting for recovery confirmation")
-			return
+			return discreteRecoveryDiagnostic{outcome: discreteRecoveryPending}
 		}
 	}
 
@@ -764,11 +797,7 @@ func (m *Manager) resolveDiscreteRecoveryNoLock(resourceID, specKey, alertID str
 
 	m.safeCallResolvedAlertCallback(resolvedAlert, alertID, true)
 
-	log.Info().
-		Str(strings.ToLower(resourceKind), resourceName).
-		Str("host", host).
-		Dur("downtime", time.Since(alert.StartTime)).
-		Msg(resourceKind + " instance is back online")
+	return discreteRecoveryDiagnostic{outcome: discreteRecoveryConfirmed, downtime: time.Since(alert.StartTime)}
 }
 
 // ClearAlert removes an alert from active alerts while keeping it in history.

@@ -328,12 +328,16 @@ func (m *Manager) clearConnectionDegradedAlert(snap ConnectionSnapshot) {
 	alertID := canonicalDiscreteStateStateID(snap.ID, connectionDegradedStateKey)
 	specKey := canonicalDiscreteStateSpecID(snap.ID, connectionDegradedStateKey)
 
+	var diagnostic discreteRecoveryDiagnostic
 	m.mu.Lock()
-	defer m.mu.Unlock()
+	defer func() {
+		m.mu.Unlock()
+		diagnostic.emit("Connection", snap.Name, snap.ID, offlineRecoveryConfirmationsDefault)
+	}()
 	defer m.shadowObserveRecoveryNoLock(snap.ID, specKey, alertID, offlineRecoveryConfirmationsDefault)
 
 	// Healthy evidence ends pending activation grace as well as the reducer's
 	// activation count. A firing incident still uses the recovery gate below.
 	m.clearConnectionDegradedIntentNoLock(snap.ID)
-	m.resolveDiscreteRecoveryNoLock(snap.ID, specKey, alertID, offlineRecoveryConfirmationsDefault, "Connection", snap.Name, snap.ID)
+	diagnostic = m.resolveDiscreteRecoveryNoLock(snap.ID, specKey, alertID, offlineRecoveryConfirmationsDefault)
 }
