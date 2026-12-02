@@ -5,7 +5,7 @@
 //	Scheduled/Event Trigger
 //	        │
 //	        ▼
-//	buildSeedContextState()  ── patrol runtime state
+//	buildTriageSeedContextState()  ── patrol runtime state
 //	        │
 //	        ▼
 //	runAIAnalysisState() ── agentic LLM loop with tools
