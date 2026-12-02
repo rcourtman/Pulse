@@ -446,7 +446,7 @@ export const TrueNASProtectionTable: Component<{
                   data-testid="truenas-protection-stale-banner"
                 >
                   <strong>Some TrueNAS protection readings are stale.</strong> Affected snapshot and
-                  replication outcomes reflect the last successful TrueNAS poll; newer runs or
+                  replication outcomes reflect the last successful TrueNAS poll. Newer runs or
                   failures may be missing.
                 </InlineNotice>
               </Show>

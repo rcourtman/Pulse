@@ -528,7 +528,7 @@ describe('TrueNASProtectionTable stale-reading UI', () => {
     expect(banner).toHaveAttribute('role', 'status');
     expect(banner).toHaveTextContent('Some TrueNAS protection readings are stale.');
     expect(banner).toHaveTextContent(
-      'Affected snapshot and replication outcomes reflect the last successful TrueNAS poll; newer runs or failures may be missing.',
+      'Affected snapshot and replication outcomes reflect the last successful TrueNAS poll. Newer runs or failures may be missing.',
     );
 
     // Narrowing to Healthy (current-only) hides the banner
