@@ -161,8 +161,14 @@ func (m *Manager) clearStorageZFSAlerts(storage models.Storage) {
 	}
 	compositePrefix := storageID + "/zfs-pool:"
 
+	var clearedIDs []string
 	m.mu.Lock()
-	defer m.mu.Unlock()
+	defer func() {
+		m.mu.Unlock()
+		for _, publicID := range clearedIDs {
+			logClearedAlert(publicID)
+		}
+	}()
 	for alertID, alert := range m.activeAlerts {
 		if alert == nil {
 			continue
@@ -176,7 +182,9 @@ func (m *Manager) clearStorageZFSAlerts(storage models.Storage) {
 		if resourceID != storageID && !strings.HasPrefix(resourceID, compositePrefix) {
 			continue
 		}
-		m.clearAlertNoLock(alertID)
+		if publicID, cleared := m.resolveActiveAlertNoLock(alertID); cleared {
+			clearedIDs = append(clearedIDs, publicID)
+		}
 	}
 }
 
@@ -212,8 +220,15 @@ func (m *Manager) SyncStorageAlertsForInstance(instanceName string, storages []m
 		}
 	}
 
+	// Log completed resolutions after releasing the shared alert lock.
+	var clearedIDs []string
 	m.mu.Lock()
-	defer m.mu.Unlock()
+	defer func() {
+		m.mu.Unlock()
+		for _, publicID := range clearedIDs {
+			logClearedAlert(publicID)
+		}
+	}()
 
 	for alertID, alert := range m.activeAlerts {
 		if alert == nil {
@@ -246,7 +261,9 @@ func (m *Manager) SyncStorageAlertsForInstance(instanceName string, storages []m
 				continue
 			}
 		}
-		m.clearAlertNoLock(alertID)
+		if publicID, cleared := m.resolveActiveAlertNoLock(alertID); cleared {
+			clearedIDs = append(clearedIDs, publicID)
+		}
 	}
 }
 
