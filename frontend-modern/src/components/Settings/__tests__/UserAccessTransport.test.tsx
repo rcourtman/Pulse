@@ -497,6 +497,10 @@ describe('User Access through the real RBAC transport', () => {
     expect(state.actionError()).toBe(
       'User seat limit reached for this license. Remove a seated user or upgrade your license to assign more team members.',
     );
+    expect(state.seatedUserCount()).toBe(1);
+    expect(state.seatLimit()).toBeNull();
+    expect(state.seatLimitReached()).toBe(false);
+    expect(state.actionErrorUpgradeHref()).toBeUndefined();
     expect(
       JSON.stringify([
         state.actionError(),

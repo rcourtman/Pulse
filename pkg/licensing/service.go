@@ -731,12 +731,16 @@ func (s *Service) Status() *LicenseStatus {
 				if maxGuests, ok := s.evaluator.GetLimit("max_guests"); ok {
 					status.MaxGuests = safeIntFromInt64(maxGuests)
 				}
+				if maxUsers, ok := s.evaluator.GetLimit(MaxUsersLicenseGateKey); ok {
+					status.MaxUsers = safeIntFromInt64(maxUsers)
+				}
 			default:
 				status.Tier = TierFree
 				status.Valid = false
 				// Keep effective capabilities free-tier only when subscription is not entitled.
 				status.Features = append([]string(nil), TierFeatures[TierFree]...)
 				status.MaxGuests = 0
+				status.MaxUsers = 0
 			}
 		} else {
 			// No license, no evaluator: Community remains active for core monitoring.
@@ -751,8 +755,12 @@ func (s *Service) Status() *LicenseStatus {
 	status.DaysRemaining = s.license.LicensePeriodDaysRemaining()
 	status.Features = s.license.AllFeatures()
 
-	if maxGuests, ok := s.license.Claims.EffectiveLimits()["max_guests"]; ok {
+	effectiveLimits := s.license.Claims.EffectiveLimits()
+	if maxGuests, ok := effectiveLimits["max_guests"]; ok {
 		status.MaxGuests = safeIntFromInt64(maxGuests)
+	}
+	if maxUsers, ok := effectiveLimits[MaxUsersLicenseGateKey]; ok {
+		status.MaxUsers = safeIntFromInt64(maxUsers)
 	}
 
 	if s.license.LicensePeriodExpiresAt() != nil {
@@ -774,6 +782,7 @@ func (s *Service) Status() *LicenseStatus {
 		status.Valid = false
 		status.Features = append([]string(nil), TierFeatures[TierFree]...)
 		status.MaxGuests = 0
+		status.MaxUsers = 0
 	}
 
 	return status

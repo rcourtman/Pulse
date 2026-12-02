@@ -308,6 +308,7 @@ type EntitlementUsageSnapshot struct {
 	// system billing must be backed by an explicit canonical availability signal.
 	Nodes             int64
 	Guests            int64
+	Users             int64
 	LegacyConnections LegacyConnectionCounts
 }
 
@@ -443,6 +444,14 @@ func BuildEntitlementPayloadWithUsage(
 			Limit:   int64(status.MaxGuests),
 			Current: usage.Guests,
 			State:   LimitState(usage.Guests, int64(status.MaxGuests)),
+		})
+	}
+	if status.MaxUsers > 0 {
+		payload.Limits = append(payload.Limits, LimitStatus{
+			Key:     MaxUsersLicenseGateKey,
+			Limit:   int64(status.MaxUsers),
+			Current: usage.Users,
+			State:   LimitState(usage.Users, int64(status.MaxUsers)),
 		})
 	}
 

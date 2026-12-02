@@ -204,19 +204,45 @@ export const UserAssignmentsPanel: Component<UserAssignmentsPanelProps> = (props
         </Show>
 
         <Show when={inventoryReady() && state.assignmentCount() > 0}>
-          <div
-            role="status"
-            aria-label="User search results"
-            aria-live="polite"
-            aria-atomic="true"
-            class="px-3 py-3 text-sm text-muted sm:px-6"
-          >
-            <Show
-              when={state.searchQuery().trim()}
-              fallback={`${state.assignmentCount()} ${state.assignmentCount() === 1 ? 'user' : 'users'}`}
+          <div class="flex flex-wrap items-center justify-between gap-2 px-3 py-3 text-sm text-muted sm:px-6">
+            <div
+              role="status"
+              aria-label="User search results"
+              aria-live="polite"
+              aria-atomic="true"
             >
-              Showing {state.filteredAssignments().length} of {state.assignmentCount()}{' '}
-              {state.assignmentCount() === 1 ? 'user' : 'users'}
+              <Show
+                when={state.searchQuery().trim()}
+                fallback={`${state.assignmentCount()} ${state.assignmentCount() === 1 ? 'user' : 'users'}`}
+              >
+                Showing {state.filteredAssignments().length} of {state.assignmentCount()}{' '}
+                {state.assignmentCount() === 1 ? 'user' : 'users'}
+              </Show>
+            </div>
+            <Show when={state.seatLimit()}>
+              {(limit) => (
+                <div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+                  <span
+                    class={
+                      state.seatLimitReached()
+                        ? 'font-medium text-amber-700 dark:text-amber-300'
+                        : 'text-muted'
+                    }
+                  >
+                    {state.seatedUserCount()} of {limit()} seats used
+                  </span>
+                  <Show when={state.seatLimitReached() && state.upgradePlanHref()}>
+                    {(href) => (
+                      <a
+                        href={href()}
+                        class="font-medium text-blue-600 hover:underline dark:text-blue-400"
+                      >
+                        Upgrade for unlimited seats
+                      </a>
+                    )}
+                  </Show>
+                </div>
+              )}
             </Show>
           </div>
         </Show>
@@ -349,6 +375,7 @@ export const UserAssignmentsPanel: Component<UserAssignmentsPanelProps> = (props
 
       <UserAssignmentsDialog
         actionError={state.actionError()}
+        actionErrorUpgradeHref={state.actionErrorUpgradeHref()}
         actionErrorRef={(element) => {
           editorFailureNotice = element;
         }}
