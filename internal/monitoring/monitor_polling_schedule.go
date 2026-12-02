@@ -28,8 +28,12 @@ func (m *Monitor) describeInstancesForScheduler(ctx context.Context) []InstanceD
 	if ctx.Err() != nil {
 		return nil
 	}
+	return m.describePollProviders(ctx, m.pollProviderSnapshotWithBuiltins())
+}
+
+func (m *Monitor) describePollProviders(ctx context.Context, providers []PollProvider) []InstanceDescriptor {
 	var descriptors []InstanceDescriptor
-	for _, provider := range m.pollProviderSnapshotWithBuiltins() {
+	for _, provider := range providers {
 		if ctx.Err() != nil {
 			return nil
 		}
@@ -123,18 +127,49 @@ func (m *Monitor) schedulePollDescriptors(now time.Time, descriptors []InstanceD
 }
 
 func (m *Monitor) planScheduledPolls(ctx context.Context, now time.Time) {
-	if m.pollMetrics != nil {
-		progress := m.pollMetrics.workProgress
-		id := progress.beginPlanning(time.Now())
-		defer progress.finishPlanning(id)
-	}
 	if ctx.Err() != nil {
 		return
 	}
-	// Bind queue admission to the roster revision before reading providers.
-	// A settings refresh can finish while an older planner is still reading.
-	revision := m.taskQueue.availabilityPlanRevision()
-	descriptors := m.describeInstancesForScheduler(ctx)
+	progress := m.pollWorkProgress()
+	id := progress.beginPlanning(time.Now())
+	defer progress.finishPlanning(id)
+
+	providers := m.pollProviderSnapshotWithBuiltins()
+	for i, provider := range providers {
+		if provider.Type() == InstanceTypeAvailability {
+			// Availability reads saved configuration. Do not make both
+			// ordinary cycle slots wait for that same catalog.
+			m.startAvailabilityPollPlan(ctx, now, provider)
+			providers = slices.Delete(providers, i, i+1)
+			break
+		}
+	}
+	m.planProviderPolls(ctx, now, providers, 0)
+}
+
+func (m *Monitor) startAvailabilityPollPlan(ctx context.Context, now time.Time, provider PollProvider) {
+	q := m.taskQueue
+	if _, builtin := provider.(availabilityPollProvider); builtin && m.configPersist == nil {
+		return // No saved targets to discover.
+	}
+	if ctx.Err() != nil || q == nil || !q.availabilityPlanSlot.TryLock() {
+		return // One admitted read per queue; no pending goroutines.
+	}
+	go func() {
+		defer q.availabilityPlanSlot.Unlock()
+		defer recoverFromPanic("availabilityPollPlan")
+		progress := m.pollWorkProgress()
+		id := progress.beginPlanning(time.Now())
+		defer progress.finishPlanning(id)
+		// Bind queue admission to the roster revision before the read.
+		// A settings refresh may supersede it while the catalog is busy.
+		revision := q.availabilityPlanRevision()
+		m.planProviderPolls(ctx, now, []PollProvider{provider}, revision)
+	}()
+}
+
+func (m *Monitor) planProviderPolls(ctx context.Context, now time.Time, providers []PollProvider, revision uint64) {
+	descriptors := m.describePollProviders(ctx, providers)
 	// Roster reads can outlive the monitor that started them. Do not write
 	// their results to the adaptive plan cache or queue once retired.
 	if ctx.Err() != nil {
