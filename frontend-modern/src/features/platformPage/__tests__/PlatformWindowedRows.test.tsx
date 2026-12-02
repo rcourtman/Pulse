@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@solidjs/testing-library';
-import { createSignal, onCleanup, Show } from 'solid-js';
+import { batch, createMemo, createSignal, onCleanup, Show } from 'solid-js';
+import { createStore, reconcile } from 'solid-js/store';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { PlatformWindowedRows } from '../PlatformWindowedRows';
@@ -537,4 +538,47 @@ describe('opt-in measured table extent reservation', () => {
       expect(shell.style.minHeight).toBe('12px');
     },
   );
+
+  it('preserves nested store proxies on caller wrapper rows across filter toggles and reconcile updates', () => {
+    const [resources, setResources] = createStore([
+      { id: 'r1', status: 'stale' },
+      { id: 'r2', status: 'online' },
+    ]);
+    const rows = createMemo(() =>
+      resources.map((resource) => ({ id: `row-${resource.id}`, resource })),
+    );
+    const [onlySecond, setOnlySecond] = createSignal(false);
+    const filtered = createMemo(() => (onlySecond() ? [rows()[1]] : rows()));
+    const hasStale = createMemo(() => filtered().some((row) => row.resource.status === 'stale'));
+
+    render(() => (
+      <div>
+        <Show when={hasStale()}>
+          <div data-testid="stale-banner">stale</div>
+        </Show>
+        <table>
+          <tbody>
+            <PlatformWindowedRows items={filtered} estimatedRowHeight={32}>
+              {(row) => (
+                <tr data-row={row.id}>
+                  <td>{row.resource.status}</td>
+                </tr>
+              )}
+            </PlatformWindowedRows>
+          </tbody>
+        </table>
+      </div>
+    ));
+
+    expect(screen.getByTestId('stale-banner')).toBeInTheDocument();
+    setOnlySecond(true);
+    expect(screen.queryByTestId('stale-banner')).not.toBeInTheDocument();
+    setOnlySecond(false);
+    expect(screen.getByTestId('stale-banner')).toBeInTheDocument();
+
+    batch(() => {
+      setResources(0, reconcile({ id: 'r1', status: 'online' }));
+    });
+    expect(screen.queryByTestId('stale-banner')).not.toBeInTheDocument();
+  });
 });

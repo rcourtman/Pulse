@@ -274,4 +274,74 @@ describe('VsphereDatastoresTable', () => {
     expect(dot('edge-warm-nfs')).toHaveAttribute('title', 'Maintenance');
     expect(dot('nvme-primary')).toHaveAttribute('title', 'Online');
   });
+
+  it('shows a filter-aware stale-readings banner above the table and hides it for current-only views and live recovery', async () => {
+    const stale = makeDatastore({
+      id: 'nvme-east',
+      sourceStatus: { vmware: { status: 'stale', error: 'vCenter poll timed out' } },
+    });
+    const current = makeDatastore({
+      id: 'nvme-west',
+      sourceStatus: { vmware: { status: 'online' }, agent: { status: 'stale' } },
+    });
+    const [rows, setRows] = createSignal([stale, current]);
+
+    render(() => (
+      <VsphereDatastoresTable
+        datastores={rows()}
+        scope={rows()}
+        emptyIcon={<span />}
+        emptyTitle="No datastores"
+        emptyDescription="No datastores"
+      />
+    ));
+
+    const banner = () => screen.queryByTestId('vsphere-datastores-stale-banner');
+    expect(banner()).toBeInTheDocument();
+    expect(banner()).toHaveAttribute('role', 'status');
+    expect(banner()).toHaveTextContent('Some vSphere datastore readings are stale.');
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Accessible, 1' }));
+    expect(banner()).not.toBeInTheDocument();
+
+    await fireEvent.click(screen.getByRole('button', { name: 'All, 2' }));
+    expect(banner()).toBeInTheDocument();
+
+    const search = screen.getByPlaceholderText('Search vSphere datastores');
+    await fireEvent.input(search, { target: { value: 'nvme-west' } });
+    expect(banner()).not.toBeInTheDocument();
+
+    await fireEvent.input(search, { target: { value: 'no-such-datastore' } });
+    expect(banner()).not.toBeInTheDocument();
+
+    await fireEvent.input(search, { target: { value: '' } });
+    expect(banner()).toBeInTheDocument();
+
+    setRows([
+      makeDatastore({ id: 'nvme-east', sourceStatus: { vmware: { status: 'online' } } }),
+      current,
+    ]);
+    expect(banner()).not.toBeInTheDocument();
+  });
+
+  it('does not show the stale-readings banner when all datastores have current vCenter readings', () => {
+    const rows = [
+      makeDatastore({
+        id: 'nvme-west',
+        sourceStatus: { vmware: { status: 'online' }, agent: { status: 'stale' } },
+      }),
+    ];
+
+    render(() => (
+      <VsphereDatastoresTable
+        datastores={rows}
+        scope={rows}
+        emptyIcon={<span />}
+        emptyTitle="No datastores"
+        emptyDescription="No datastores"
+      />
+    ));
+
+    expect(screen.queryByTestId('vsphere-datastores-stale-banner')).not.toBeInTheDocument();
+  });
 });

@@ -1,4 +1,5 @@
 import { Show, createMemo, type Component, type JSX } from 'solid-js';
+import { InlineNotice } from '@/components/shared/InlineNotice';
 import { StatusDot } from '@/components/shared/StatusDot';
 import { StackedDiskBar } from '@/components/Workloads/StackedDiskBar';
 import { TableCell, TableRow } from '@/components/shared/Table';
@@ -30,6 +31,7 @@ import {
   getPlatformResourceDetailRowClass,
 } from '@/features/platformPage/PlatformResourceDetailTableRow';
 import type { Resource } from '@/types/resource';
+import { getVmwareStaleNotice } from '@/utils/vmwareDisplay';
 import {
   filterVmwareDatastores,
   getVmwareDatastoreIssue,
@@ -150,6 +152,9 @@ export const VsphereDatastoresTable: Component<{
   const sortedRows = createMemo(() =>
     sort.sortRows(tableState.filtered(), getVsphereDatastoreSortValue),
   );
+  const hasStaleDisplayedRows = createMemo(() =>
+    tableState.filtered().some((datastore) => getVmwareStaleNotice(datastore) !== null),
+  );
 
   return (
     <Show
@@ -163,6 +168,13 @@ export const VsphereDatastoresTable: Component<{
       }
     >
       <div class="space-y-3">
+        <Show when={hasStaleDisplayedRows()}>
+          <InlineNotice tone="warning" role="status" data-testid="vsphere-datastores-stale-banner">
+            <strong>Some vSphere datastore readings are stale.</strong> Affected capacity, host
+            mounts, VM counts, and health reflect the last successful vCenter poll. Newer changes
+            may be missing.
+          </InlineNotice>
+        </Show>
         <Show when={props.showToolbar !== false}>
           <PlatformTableToolbar
             search={tableState.search}

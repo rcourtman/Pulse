@@ -1,0 +1,55 @@
+{
+  "version": 1,
+  "base_sha": "65804cb57a556e41dfb1dcbd36cff09c85f8fc37",
+  "verified_at": "2026-12-02T15:38:29Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/platformPage/PlatformWindowedRows.tsx",
+    "frontend-modern/src/features/vmware/VsphereActivityTable.tsx",
+    "frontend-modern/src/features/vmware/VsphereDatastoresTable.tsx",
+    "frontend-modern/src/features/vmware/VsphereNetworksTable.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/platformPage/PlatformWindowedRows.tsx": "b7a10b63fc7600a8023775ef5a0de07de616af10cc2bcde86d172de99201749a",
+    "frontend-modern/src/features/vmware/VsphereActivityTable.tsx": "7c30a0243fa6eb2b7ee3f6ab2edb374e19f63d809b4ae58457ce805ab800e172",
+    "frontend-modern/src/features/vmware/VsphereDatastoresTable.tsx": "a590cc9aba23c24106d6c67cc520fb44ec5063676942210bf2f41e826b246ba5",
+    "frontend-modern/src/features/vmware/VsphereNetworksTable.tsx": "7fd7c9ea5985c31b2eac05ebf12204314439bedda1967f5c18e3da3ba19577c8"
+  },
+  "routes": [
+    "/vmware/storage",
+    "/vmware/networks",
+    "/vmware/activity"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900,
+      "theme": "light"
+    },
+    {
+      "width": 390,
+      "height": 900,
+      "theme": "dark"
+    }
+  ],
+  "states": [
+    "desktop-light-datastores-stale (before/after paired: amber stale banner appears above toolbar while preserving capacity bars, Stale data cues, and inaccessible danger health)",
+    "desktop-light-datastores-filtered (before/after paired: Accessible filter narrows to current-only nvme-west and hides stale banner cleanly)",
+    "desktop-light-datastores-recovered (before/after paired: live REST refetch clears stale banner and row cues while keeping archive-nfs inaccessible)",
+    "desktop-light-networks-stale (before/after paired: amber stale banner appears above Networks toolbar while preserving offline danger health and row cues)",
+    "desktop-light-activity-stale (before/after paired: amber stale banner appears above Activity toolbar and clears on live recovery even after Events->All and search toggles)",
+    "phone-dark-datastores-stale (before/after paired: dark-mode amber banner wraps cleanly above search and Filters button with zero overflow)",
+    "phone-dark-datastores-recovered (before/after paired: live recovery clears banner and restores current row states on phone dark)",
+    "phone-dark-networks-stale (before/after paired: dark-mode amber banner wraps cleanly above Networks toolbar with zero overflow)",
+    "phone-dark-activity-stale (before/after paired: dark-mode amber banner wraps cleanly above Activity toolbar and clears cleanly after phone filter/search toggles and recovery)"
+  ],
+  "console_errors": 0,
+  "page_errors": 0,
+  "interactions": [
+    "Built paired before (87edb985bf) and after Vite bundles of real VmwarePageSurface + PlatformWindowedRows + Tailwind v4 index.css and served them over loopback HTTP + RFC 6455 WebSocket inside pulse-worker-browser",
+    "Verified Datastores (/vmware/storage), Networks (/vmware/networks), and Activity (/vmware/activity) at 1440x900 light and 390x900 dark",
+    "Exercised status filter chips (desktop toolbar and phone Filters popover), search narrowing to current-only rows, zero-match search, and post-filter live recovery via pulse:resource-metadata-changed across all three tabs",
+    "Confirmed zero console errors, zero page errors, zero failed requests, zero horizontal overflow, and natively inspected all 18 paired before/after PNGs"
+  ],
+  "browser": "Playwright / Chromium via pulse-worker-browser"
+}
