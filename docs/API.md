@@ -1981,10 +1981,18 @@ Full policy replacement. [Preserve saved fields](RBAC.md#before-using-the-api).
 Returns all users with their role assignments and, when available, mutable SSO presentation fields (`displayName`, `email`, `providerType`, `providerId`, and `lastLoginAt`). The opaque `username` remains the stable authorization principal.
 
 ### Set User Roles
-`PUT /api/admin/users/{username}/roles`
+`PUT /api/admin/users/{username}/roles` (also accepts `POST`)
 ```json
 { "roleIds": ["alert-manager", "viewer"] }
 ```
+
+When the active licence sets `max_users`, assigning roles to a previously
+unseated user once the seat cap is reached returns HTTP `402`
+(`feature: "max_users"`) and records `user_roles_seat_limit_denied` in the
+audit log. Only users with at least one assigned role count as seated. Updating
+an already-seated user's roles or clearing roles (`{"roleIds": []}`) stays
+allowed, and store read errors fail closed. See
+[License Seat Limits](RBAC.md#license-seat-limits).
 
 ### Remove User Access
 `DELETE /api/admin/users/{username}`
