@@ -553,12 +553,16 @@ Deployments, controllers, and the remaining inventory tables (**Autoscaling**,
 **Events**), along with **Active Alerts** on **Kubernetes → Overview**, with
 **Stale data** instead of presenting retained healthy states as current.
 
-- **Overview banner.** When any Kubernetes resource source has explicitly aged
-  out, **Kubernetes → Overview** displays an amber warning banner (**Some
-  Kubernetes readings are stale**: `Readiness and alerts may reflect an older
-  report. Check that the Pulse agent is still reporting Kubernetes data.`) above
-  the overview tables while keeping retained incidents and workload controls
-  visible, without labelling a pending or unrelated source stale.
+- **Page-level banner across all Kubernetes tabs.** When any Kubernetes resource
+  source has explicitly aged out, an amber warning banner (**Some Kubernetes
+  readings are stale**: `Readiness and alerts may reflect an older report.
+  Check that the Pulse agent is still reporting Kubernetes data.`) appears
+  above the active tab across **Overview**, **Nodes**, **Workloads**,
+  **Services**, **Storage**, **Configuration**, and **Events** (including when
+  opening a bookmarked tab directly) while keeping retained incidents, tab rows,
+  and workload controls visible, without labelling a pending or unrelated
+  (agent-only) source stale, and clears automatically when live reporting
+  recovers.
 - **Worse states stay first.** Failure and attention states such as **Offline**,
   **NotReady**, **Unschedulable**, **Failed**, **CrashLoopBackOff** and replica
   shortfalls remain visible ahead of **Stale data**. Across inventory tables,

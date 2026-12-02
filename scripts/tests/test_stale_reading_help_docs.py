@@ -1107,9 +1107,10 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
             "**Some TrueNAS readings are stale**",
             "`An online Pulse agent does not confirm that TrueNAS is still updating. Health alerts may be missing or still reflect an earlier poll.`",
             "without treating a stale linked agent as stale TrueNAS collection",
+            "Across all Kubernetes tabs (**Overview**, **Nodes**, **Workloads**, **Services**, **Storage**, **Configuration**, and **Events**, including direct bookmarks)",
             "**Some Kubernetes readings are stale**",
             "`Readiness and alerts may reflect an older report. Check that the Pulse agent is still reporting Kubernetes data.`",
-            "without labelling a pending or unrelated source stale",
+            "without labelling a pending or unrelated source stale, and clears automatically when live reporting recovers",
             "**Some physical disk readings are stale.**",
             "`SMART health, temperature, and wear for affected disks show the last successful poll, not current conditions.`",
             "**Some storage pool readings are stale.**",
@@ -1137,10 +1138,12 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
             doc_text("docs/KUBERNETES.md").split("### Stale Kubernetes readings\n", 1)[1]
         )
         for phrase in (
-            "**Overview banner.**",
+            "**Page-level banner across all Kubernetes tabs.**",
+            "across **Overview**, **Nodes**, **Workloads**, **Services**, **Storage**, **Configuration**, and **Events** (including when opening a bookmarked tab directly)",
             "**Some Kubernetes readings are stale**",
             "`Readiness and alerts may reflect an older report. Check that the Pulse agent is still reporting Kubernetes data.`",
-            "without labelling a pending or unrelated source stale",
+            "without labelling a pending or unrelated (agent-only) source stale",
+            "clears automatically when live reporting recovers",
         ):
             with self.subTest(doc="KUBERNETES.md", phrase=phrase):
                 self.assertIn(phrase, k8s_doc)
@@ -1173,6 +1176,9 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
             "frontend-modern/src/features/kubernetes/KubernetesPageSurface.tsx"
         )
         for marker in (
+            "function KubernetesStaleReadingsBanner",
+            "activeTab() !== 'overview'",
+            "<KubernetesStaleReadingsBanner model={model} />",
             "props.model().resources.some(hasStaleKubernetesReadings)",
             "Some Kubernetes readings are stale",
             "Readiness and alerts may reflect an older report. Check that the Pulse agent is still",

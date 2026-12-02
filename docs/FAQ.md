@@ -513,11 +513,14 @@ does not prove that every reading is fresh. Missing or unavailable is not zero.
   **Networking**, **Storage**, **Configuration**, **Policy** and **Events**),
   show **Stale data** when Kubernetes reporting goes quiet or hits a collection
   error, even if a merged host agent or attached availability check keeps the
-  host online. On **Kubernetes → Overview**, when any Kubernetes resource source
-  has explicitly aged out, a page-level banner (**Some Kubernetes readings are
+  host online. Across all Kubernetes tabs (**Overview**, **Nodes**,
+  **Workloads**, **Services**, **Storage**, **Configuration**, and **Events**,
+  including direct bookmarks), when any Kubernetes resource source has
+  explicitly aged out, a page-level banner (**Some Kubernetes readings are
   stale**: `Readiness and alerts may reflect an older report. Check that the
-  Pulse agent is still reporting Kubernetes data.`) appears above the tables
-  without labelling a pending or unrelated source stale. Worse states such as **Offline**, **NotReady**,
+  Pulse agent is still reporting Kubernetes data.`) appears above the tab
+  content without labelling a pending or unrelated source stale, and clears
+  automatically when live reporting recovers. Worse states such as **Offline**, **NotReady**,
   **Unschedulable**, **Failed**, **CrashLoopBackOff** and replica shortfalls
   stay ahead of staleness, and **Events** rows keep their **Warning** and
   **Normal** severity dots alongside the **Stale data** cue. Stale resources
