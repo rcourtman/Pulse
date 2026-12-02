@@ -138,8 +138,21 @@ func (m *Manager) SyncUnifiedResourceIncidents(resources []unifiedresources.Reso
 		}
 	}
 
+	var clearedIDs []string
 	m.mu.Lock()
-	defer m.mu.Unlock()
+	defer func() {
+		m.mu.Unlock()
+		// Keep reconciliation atomic without making peer evaluation wait for
+		// these diagnostics to be written.
+		for _, id := range clearedIDs {
+			logClearedAlert(id)
+		}
+	}()
+	clearIncident := func(storageKey string) {
+		if publicID, cleared := m.resolveActiveAlertNoLock(storageKey); cleared {
+			clearedIDs = append(clearedIDs, publicID)
+		}
+	}
 
 	// Availability failure thresholds establish that an incident exists;
 	// intent grace is a second, operator-controlled gate before activation.
@@ -233,14 +246,14 @@ func (m *Manager) SyncUnifiedResourceIncidents(resources []unifiedresources.Reso
 			// Explicit alert disable, resource override, or parent/child
 			// suppression changes eligibility without asserting recovery.
 			delete(m.unifiedIncidentRecoveries, storageKey)
-			m.clearAlertNoLock(storageKey)
+			clearIncident(storageKey)
 			continue
 		}
 		if !enabled {
 			// Turning provider-incident evaluation off is an explicit policy
 			// change, not a provider recovery observation.
 			delete(m.unifiedIncidentRecoveries, storageKey)
-			m.clearAlertNoLock(storageKey)
+			clearIncident(storageKey)
 			continue
 		}
 		resourceID := unifiedresources.CanonicalResourceID(alert.ResourceID)
@@ -257,7 +270,7 @@ func (m *Manager) SyncUnifiedResourceIncidents(resources []unifiedresources.Reso
 			}
 		}
 		delete(m.unifiedIncidentRecoveries, storageKey)
-		m.clearAlertNoLock(storageKey)
+		clearIncident(storageKey)
 	}
 
 	// Synthesis replaces its previous links in place. Remember which retained
