@@ -66,8 +66,50 @@ class WorkplaceHelpDocsTests(unittest.TestCase):
             central_doc,
         )
 
+    def test_overview_guides_align_with_business_tier_and_community_previews(self) -> None:
+        docs_readme = normalized(ROOT / "docs/README.md")
+        for phrase in (
+            "[Centralized agent management](CENTRALIZED_MANAGEMENT.md) (Pro / Business)",
+            "[Role-based access control](RBAC.md) (Pro / Business)",
+            "[Audit logging](AUDIT_LOGGING.md) (Pro / Business)",
+            "[Plans and entitlements](PULSE_PRO.md) (Community, Pro, Business, and continuing Relay subscribers)",
+        ):
+            with self.subTest(doc="docs/README.md", phrase=phrase):
+                self.assertIn(phrase, docs_readme)
+
+        faq = normalized(ROOT / "docs/FAQ.md")
+        for phrase in (
+            "### What do Pro, Business, and Cloud unlock?",
+            "Business ($399/yr) adds unlimited team seats, custom application header and PDF report branding (`white_label`)",
+            "workplace Settings tabs (**Data & Reports**, **Roles**, **Users**, **Audit Log**, **Audit Webhooks**) remain visible in Settings as locked previews.",
+        ):
+            with self.subTest(doc="docs/FAQ.md", phrase=phrase):
+                self.assertIn(phrase, faq)
+
+        deployment = normalized(ROOT / "docs/DEPLOYMENT_MODELS.md")
+        self.assertIn("**Relay/Pro/Business/legacy Pro+/Cloud license**: `license.enc`", deployment)
+        self.assertIn("**RBAC roles**: `rbac_roles.json` (Pro/Business/legacy Pro+/Cloud)", deployment)
+
+        prod_sec = normalized(ROOT / "docs/PRODUCTION_SECURITY.md")
+        for phrase in (
+            "## Community, Pro, and Business boundaries",
+            "Business ($399/yr) includes all Pro capabilities plus unlimited team seats, custom application header and PDF report branding (`white_label`)",
+            "workplace Settings tabs (**Data & Reports**, **Roles**, **Users**, **Audit Log**, **Audit Webhooks**) remain visible in Settings as locked previews",
+        ):
+            with self.subTest(doc="docs/PRODUCTION_SECURITY.md", phrase=phrase):
+                self.assertIn(phrase, prod_sec)
+
     def test_shipped_help_mirrors_match_canonical_docs(self) -> None:
-        for name in ("RBAC.md", "AUDIT_LOGGING.md", "CENTRALIZED_MANAGEMENT.md", "MULTI_TENANT.md"):
+        for name in (
+            "RBAC.md",
+            "AUDIT_LOGGING.md",
+            "CENTRALIZED_MANAGEMENT.md",
+            "MULTI_TENANT.md",
+            "README.md",
+            "FAQ.md",
+            "DEPLOYMENT_MODELS.md",
+            "PRODUCTION_SECURITY.md",
+        ):
             with self.subTest(doc=name):
                 self.assertEqual(
                     (ROOT / "docs" / name).read_bytes(),

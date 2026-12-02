@@ -59,7 +59,7 @@ class ProductionRolloutDocsTest(unittest.TestCase):
         self.assertIn("Paid Pro installs must keep their private image", deployment)
 
     def test_retirement_is_not_a_current_remote_web_or_purchase_offer(self):
-        text = section("## Community and Pro boundaries")
+        text = section("## Community, Pro, and Business boundaries")
         for boundary in ("Relay is no longer sold", "31 March 2027",
                          "Existing paired phones keep working until then",
                          "current price", "for as long as their subscription continues",
@@ -74,7 +74,7 @@ class ProductionRolloutDocsTest(unittest.TestCase):
         self.assertIn("Those Pro features do not end with the app's retirement", plans)
 
     def test_current_plan_copy_keeps_free_sso_and_history_distinct(self):
-        text = section("## Community and Pro boundaries")
+        text = section("## Community, Pro, and Business boundaries")
         self.assertIn("90 days of metric history", text)
         self.assertNotIn("Pro adds 90-day history", text)
         self.assertIn("SSO is included with Community and higher tiers", text)

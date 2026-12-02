@@ -100,8 +100,8 @@ passwords and tokens.
 
 ## 🔍 Monitoring & Metrics
 
-### What do Pro and Cloud unlock?
-Pro and Cloud unlock **hands-on Patrol modes, issue investigation, governed fixes, and verified outcomes** along with the broader operations feature set. Existing legacy Pro+ holders keep their current continuity, but self-hosted pricing no longer sells more monitoring volume. Pulse Patrol is available to everyone on Community with BYOK and provides scheduled, cross-system analysis that correlates real-time state, recent metrics history, and diagnostics to surface actionable findings.
+### What do Pro, Business, and Cloud unlock?
+Pro ($79/yr or $8.99/mo, 3 named seats) and Cloud unlock **hands-on Patrol modes, issue investigation, governed fixes, and verified outcomes** along with the broader operations feature set (RBAC, audit logging, reporting, and centralized agent profiles). Business ($399/yr) adds unlimited team seats, custom application header and PDF report branding (`white_label`), and a next-business-day commercial support target on top of all Pro capabilities. Existing legacy Pro+ holders keep their current continuity, but self-hosted pricing no longer sells more monitoring volume. Pulse Patrol is available to everyone on Community with BYOK and provides scheduled, cross-system analysis that correlates real-time state, recent metrics history, and diagnostics to surface actionable findings. On Community installs, **Settings → System → Plans & Billing** lists both **Pro** and **Business** under **Available plans**, and workplace Settings tabs (**Data & Reports**, **Roles**, **Users**, **Audit Log**, **Audit Webhooks**) remain visible in Settings as locked previews.
 
 Example output includes trend-based capacity warnings, backup regressions, Kubernetes cluster analysis, and correlated container failures that simple threshold alerts miss.
 See [Pulse Intelligence](AI.md), [Plans and entitlements](PULSE_PRO.md), and <https://pulserelay.pro>.
