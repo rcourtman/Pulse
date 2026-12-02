@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "base_sha": "d52e267cee6fdfac9a00bf4b35f4b5f4d00f084f",
+  "verified_at": "2026-12-02T22:53:34Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/kubernetes/KubernetesClustersTable.tsx",
+    "frontend-modern/src/features/kubernetes/kubernetesPageModel.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/kubernetes/KubernetesClustersTable.tsx": "e3e269da5134c032047ba10c12970af87f6d45a9a877a7a925f2dabb06c8646d",
+    "frontend-modern/src/features/kubernetes/kubernetesPageModel.ts": "5bea7f1369e1efada2c68e0e79cd90a9e53167170cf272503ecbda4daa6dee4a"
+  },
+  "routes": [
+    "/kubernetes/overview"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900,
+      "theme": "light"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "theme": "dark"
+    }
+  ],
+  "states": [
+    "Desktop light and phone dark before/after: mixed confirmed, stale, offline and unknown child readings, two clusters, and deployments with omitted replica counts.",
+    "Desktop light and phone dark before/after: scoped resource refresh restores confirmed health and leaves neutral deployment inventory outside the healthy numerator. All eight captures inspected in the native image tool."
+  ],
+  "console_errors": 0,
+  "page_errors": 0,
+  "interactions": [
+    "Served both Vite production builds under pulse-worker-browser; fed the real Kubernetes Overview a safe REST fixture.",
+    "Opened and closed cluster details with Enter, toggled the cluster workload scope twice, then refreshed the source-filtered resource snapshot through the existing metadata-change event.",
+    "Measured no document horizontal overflow or text clipping in visible count cells. Existing NotReady, stale, and CrashLoopBackOff evidence remains in the underlying tables."
+  ],
+  "browser": "Playwright 1.56.1 / Chromium 141.0.7390.37 via pulse-worker-browser"
+}
