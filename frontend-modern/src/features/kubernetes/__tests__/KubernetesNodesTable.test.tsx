@@ -231,6 +231,70 @@ describe('KubernetesNodesTable', () => {
     expect(row('node-2')).not.toHaveClass('bg-yellow-50');
   });
 
+  it('keeps readiness alongside the live reason in the attention list', () => {
+    const node = makeNodeResource({
+      id: 'merged-node',
+      type: 'agent',
+      agent: { agentId: 'host-02' },
+    } as Partial<Resource>);
+    const disk: Alert = {
+      id: 'disk',
+      resourceId: 'agent:host-02/disk:root',
+      resourceName: 'worker-01 (/)',
+      node: 'worker-01',
+      instance: '',
+      type: 'disk',
+      level: 'warning',
+      message: 'Disk usage reached 93%',
+      value: 93,
+      threshold: 92,
+      startTime: new Date().toISOString(),
+      acknowledged: false,
+      metadata: { mountpoint: '/' },
+      metricStatus: {
+        phase: 'latched',
+        value: 90,
+        unit: '%',
+        trigger: 92,
+        recovery: 87,
+        observedAt: new Date().toISOString(),
+      },
+    };
+    setActiveAlerts({
+      disk,
+      cpu: {
+        ...disk,
+        id: 'cpu',
+        resourceId: 'agent:host-02',
+        type: 'cpu',
+        level: 'critical',
+        metricStatus: undefined,
+        message: 'CPU limit exceeded',
+      },
+    });
+    const { container } = render(() => (
+      <KubernetesNodesTable
+        resources={[node]}
+        emptyIcon={<span />}
+        emptyTitle="No nodes"
+        emptyDescription="No nodes"
+        showToolbar={false}
+        showAttentionReason
+      />
+    ));
+    const row = container.querySelector('[data-kubernetes-node-row]')!;
+    expect(row).toHaveTextContent('CPU limit exceeded · +1 more');
+    expect(row.querySelector('[data-kubernetes-node-status-phone]')).toHaveTextContent('Ready');
+    expect(row.querySelector('[data-kubernetes-node-status-phone]')).not.toHaveClass('sr-only');
+    setActiveAlerts('cpu', 'acknowledged', true);
+    expect(row).toHaveTextContent('Root disk warning · 90% used');
+    expect(row).not.toHaveTextContent('93%');
+    setActiveAlerts('disk', 'metricStatus', 'observedAt', '2020-01-01T00:00:00Z');
+    expect(row).toHaveTextContent('Root disk warning · No recent reading');
+    setActiveAlerts('disk', 'acknowledged', true);
+    expect(row).not.toHaveTextContent('Root disk');
+  });
+
   it('shows Stale data in desktop Status, phone inline cue, and drawer notice for stale merged nodes', () => {
     const staleMergedNode = makeNodeResource({
       id: 'node-stale-merged',

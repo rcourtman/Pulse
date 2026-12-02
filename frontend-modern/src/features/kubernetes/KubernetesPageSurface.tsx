@@ -1018,6 +1018,7 @@ function KubernetesOverview(props: KubernetesOverviewProps) {
         <div data-kubernetes-nodes-needing-attention>
           <KubernetesNodesTable
             resources={nodesNeedingAttention()}
+            showAttentionReason
             title="Nodes needing attention"
             sortStorageKey="kubernetesNodesNeedingAttention"
             emptyIcon={k8sIcon()}
