@@ -1077,6 +1077,117 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
             alerting_outage,
         )
 
+    def test_help_docs_bind_overview_and_storage_stale_reading_banners(self):
+        faq = norm(
+            doc_text("docs/FAQ.md")
+            .split("### No data showing?\n", 1)[1]
+            .split("\n### ", 1)[0]
+        )
+        for phrase in (
+            "**Some Proxmox VE readings are stale.**",
+            "`Affected node and guest information from Proxmox shows the last successful poll, not current conditions.`",
+            "even if a separate linked agent is current",
+            "without hiding node or guest details or flagging pending or agent-only staleness",
+            "**Some TrueNAS readings are stale**",
+            "`An online Pulse agent does not confirm that TrueNAS is still updating. Health alerts may be missing or still reflect an earlier poll.`",
+            "without treating a stale linked agent as stale TrueNAS collection",
+            "**Some Kubernetes readings are stale**",
+            "`Readiness and alerts may reflect an older report. Check that the Pulse agent is still reporting Kubernetes data.`",
+            "without labelling a pending or unrelated source stale",
+            "**Some physical disk readings are stale.**",
+            "`SMART health, temperature, and wear for affected disks show the last successful poll, not current conditions.`",
+            "**Some storage pool readings are stale.**",
+            "`Capacity, usage, and health for affected pools show the last successful poll, not current conditions.`",
+            "hides when filters narrow to current-only disks or live readings recover",
+            "hides when filters narrow to current-only pools or live readings recover",
+        ):
+            with self.subTest(doc="FAQ.md", phrase=phrase):
+                self.assertIn(phrase, faq)
+
+        truenas_doc = norm(
+            doc_text("docs/TRUENAS.md")
+            .split("## Unified Resource Mapping\n", 1)[1]
+            .split("\n## ", 1)[0]
+        )
+        for phrase in (
+            "**Some TrueNAS readings are stale**",
+            "`An online Pulse agent does not confirm that TrueNAS is still updating. Health alerts may be missing or still reflect an earlier poll.`",
+            "without treating a stale linked agent as stale TrueNAS collection",
+        ):
+            with self.subTest(doc="TRUENAS.md", phrase=phrase):
+                self.assertIn(phrase, truenas_doc)
+
+        k8s_doc = norm(
+            doc_text("docs/KUBERNETES.md").split("### Stale Kubernetes readings\n", 1)[1]
+        )
+        for phrase in (
+            "**Overview banner.**",
+            "**Some Kubernetes readings are stale**",
+            "`Readiness and alerts may reflect an older report. Check that the Pulse agent is still reporting Kubernetes data.`",
+            "without labelling a pending or unrelated source stale",
+        ):
+            with self.subTest(doc="KUBERNETES.md", phrase=phrase):
+                self.assertIn(phrase, k8s_doc)
+
+        pve_surface = doc_text(
+            "frontend-modern/src/features/proxmox/ProxmoxPageSurface.tsx"
+        )
+        for marker in (
+            "resource.sourceStatus?.proxmox?.status === 'stale'",
+            "Some Proxmox VE readings are stale.",
+            "Affected node and guest information",
+            "from Proxmox shows the last successful poll, not current conditions.",
+        ):
+            with self.subTest(source="ProxmoxPageSurface.tsx", marker=marker):
+                self.assertIn(marker, pve_surface)
+
+        truenas_surface = doc_text(
+            "frontend-modern/src/features/truenas/TrueNASPageSurface.tsx"
+        )
+        for marker in (
+            "getResourceSourceStatus(resource, TRUENAS_PLATFORM_FILTER)?.status === 'stale'",
+            "Some TrueNAS readings are stale",
+            "An online Pulse agent does not confirm that TrueNAS is still updating.",
+            "Health alerts may be missing or still reflect an earlier poll.",
+        ):
+            with self.subTest(source="TrueNASPageSurface.tsx", marker=marker):
+                self.assertIn(marker, truenas_surface)
+
+        k8s_surface = doc_text(
+            "frontend-modern/src/features/kubernetes/KubernetesPageSurface.tsx"
+        )
+        for marker in (
+            "props.model().resources.some(hasStaleKubernetesReadings)",
+            "Some Kubernetes readings are stale",
+            "Readiness and alerts may reflect an older report. Check that the Pulse agent is still",
+            "reporting Kubernetes data.",
+        ):
+            with self.subTest(source="KubernetesPageSurface.tsx", marker=marker):
+                self.assertIn(marker, k8s_surface)
+
+        storage_surface = doc_text("frontend-modern/src/components/Storage/Storage.tsx")
+        for marker in (
+            "Some storage pool readings are stale.",
+            "Capacity, usage, and",
+            "health for affected pools show the last successful poll, not current conditions.",
+            "Some physical disk readings are stale.",
+            "SMART health, temperature,",
+            "and wear for affected disks show the last successful poll, not current conditions.",
+        ):
+            with self.subTest(source="Storage.tsx", marker=marker):
+                self.assertIn(marker, storage_surface)
+
+        storage_model = doc_text(
+            "frontend-modern/src/components/Storage/useStoragePageModel.ts"
+        )
+        for marker in (
+            "const staleReadingsNoticeKind = createMemo<'pools' | 'disks' | null>",
+            "visibleDisks.some((disk) => extractPhysicalDiskFreshness(disk).freshness === 'stale')",
+            "filteredRecords().some((record) => record.freshness === 'stale')",
+        ):
+            with self.subTest(source="useStoragePageModel.ts", marker=marker):
+                self.assertIn(marker, storage_model)
+
     def test_shipped_public_docs_mirrors_match_byte_for_byte(self):
         for name in (
             "AGENT_SECURITY.md",
