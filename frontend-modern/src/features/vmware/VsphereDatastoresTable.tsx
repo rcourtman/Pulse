@@ -171,7 +171,7 @@ export const VsphereDatastoresTable: Component<{
         <Show when={hasStaleDisplayedRows()}>
           <InlineNotice tone="warning" role="status" data-testid="vsphere-datastores-stale-banner">
             <strong>Some vSphere datastore readings are stale.</strong> Affected capacity, host
-            mounts, VM counts, and health reflect the last successful vCenter poll; newer changes
+            mounts, VM counts, and health reflect the last successful vCenter poll. Newer changes
             may be missing.
           </InlineNotice>
         </Show>

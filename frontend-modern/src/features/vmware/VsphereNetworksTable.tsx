@@ -155,7 +155,7 @@ export const VsphereNetworksTable: Component<{
         <Show when={hasStaleDisplayedRows()}>
           <InlineNotice tone="warning" role="status" data-testid="vsphere-networks-stale-banner">
             <strong>Some vSphere network readings are stale.</strong> Affected host attachments, VM
-            counts, and health reflect the last successful vCenter poll; newer changes may be
+            counts, and health reflect the last successful vCenter poll. Newer changes may be
             missing.
           </InlineNotice>
         </Show>
