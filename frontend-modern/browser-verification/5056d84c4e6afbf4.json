@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "base_sha": "af91ee4c3720146bc4e89e10f1fd38c824637a9a",
+  "verified_at": "2026-12-02T05:14:30Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/proxmox/ProxmoxReplicationTable.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/proxmox/ProxmoxReplicationTable.tsx": "18cd0406ce1dd3b2e82a677b82cddf34ade0d4e7b812234a15760b46c4ac1b06"
+  },
+  "routes": [
+    "/proxmox/replication"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900,
+      "theme": "light"
+    },
+    {
+      "width": 390,
+      "height": 900,
+      "theme": "dark"
+    }
+  ],
+  "states": [
+    "Paired All view with stale last-healthy job, stale failed job, and current healthy peer",
+    "Paired Healthy filter narrowing to current-only job hides stale notice",
+    "Paired all-current control view with zero stale jobs remains unchanged"
+  ],
+  "interactions": [
+    "Click Healthy filter on desktop and open Filters disclosure then Healthy on phone; notice hides with zero overflow",
+    "All 12 paired before/after PNGs visually inspected; zero console or page errors"
+  ],
+  "browser": "Playwright 1.56.1 / Chromium 141.0.7390.37"
+}
