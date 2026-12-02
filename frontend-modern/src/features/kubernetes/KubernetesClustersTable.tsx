@@ -6,6 +6,7 @@ import {
   PlatformWindowedRows,
   PlatformSortableTableHead,
   PlatformTableCountRatioValue,
+  PlatformTableNumberValue,
   PlatformTableMetricFallback,
   PlatformResponsiveTableLabel,
   createPlatformTableFilterState,
@@ -27,6 +28,7 @@ import {
   filterKubernetesResources,
   hasStaleKubernetesReadings,
   mapKubernetesClusterStatus,
+  type KubernetesClusterChildCount,
   type KubernetesResourceStatusFilter,
 } from './kubernetesPageModel';
 import {
@@ -61,6 +63,39 @@ const KUBERNETES_CLUSTER_SORT_KEYS = [
 ] as const;
 
 type KubernetesClusterSortKey = (typeof KUBERNETES_CLUSTER_SORT_KEYS)[number];
+
+const KubernetesChildHealth: Component<{ count: KubernetesClusterChildCount }> = (props) => {
+  const unconfirmed = () =>
+    props.count.total - props.count.healthy - props.count.attention - props.count.scaledToZero;
+
+  return (
+    <div class="flex flex-col items-end leading-tight">
+      <div class="flex flex-wrap justify-end gap-x-1">
+        <PlatformTableCountRatioValue
+          current={props.count.healthy}
+          total={props.count.total}
+          currentTone={props.count.attention > 0 ? 'warning' : undefined}
+        />
+        <span class="text-muted">healthy</span>
+      </div>
+      <Show when={props.count.attention > 0}>
+        <span class="text-amber-700 dark:text-amber-300">
+          <PlatformTableNumberValue value={props.count.attention} /> need attention
+        </span>
+      </Show>
+      <Show when={unconfirmed() > 0}>
+        <span class="text-muted">
+          <PlatformTableNumberValue value={unconfirmed()} /> unknown
+        </span>
+      </Show>
+      <Show when={props.count.scaledToZero > 0}>
+        <span class="text-muted">
+          <PlatformTableNumberValue value={props.count.scaledToZero} /> scaled to 0
+        </span>
+      </Show>
+    </div>
+  );
+};
 
 export const KubernetesClustersTable: Component<{
   clusters: Resource[];
@@ -304,29 +339,17 @@ export const KubernetesClustersTable: Component<{
                       <TableCell
                         class={`${getPlatformTableCellClassForKind('numeric-value')} text-base-content`}
                       >
-                        <PlatformTableCountRatioValue
-                          current={counts().nodes.total - counts().nodes.attention}
-                          total={counts().nodes.total}
-                          currentTone={counts().nodes.attention > 0 ? 'warning' : undefined}
-                        />
+                        <KubernetesChildHealth count={counts().nodes} />
                       </TableCell>
                       <TableCell
                         class={`${getPlatformTableCellClassForKind('numeric-value')} text-base-content platform-table-narrow-hidden`}
                       >
-                        <PlatformTableCountRatioValue
-                          current={counts().pods.total - counts().pods.attention}
-                          total={counts().pods.total}
-                          currentTone={counts().pods.attention > 0 ? 'warning' : undefined}
-                        />
+                        <KubernetesChildHealth count={counts().pods} />
                       </TableCell>
                       <TableCell
                         class={`${getPlatformTableCellClassForKind('numeric-value')} hidden text-base-content md:table-cell`}
                       >
-                        <PlatformTableCountRatioValue
-                          current={counts().deployments.total - counts().deployments.attention}
-                          total={counts().deployments.total}
-                          currentTone={counts().deployments.attention > 0 ? 'warning' : undefined}
-                        />
+                        <KubernetesChildHealth count={counts().deployments} />
                       </TableCell>
                     </TableRow>
                     <KubernetesDetailRow

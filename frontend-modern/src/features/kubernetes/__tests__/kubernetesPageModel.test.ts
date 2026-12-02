@@ -812,14 +812,14 @@ describe('kubernetesPageModel', () => {
 
       const counts = buildKubernetesClusterChildCounts(resources, [prod, stg]);
       expect(counts.get('cluster-prod')).toEqual({
-        nodes: { total: 2, attention: 0 },
-        pods: { total: 3, attention: 0 },
-        deployments: { total: 1, attention: 0 },
+        nodes: { total: 2, healthy: 2, attention: 0, scaledToZero: 0 },
+        pods: { total: 3, healthy: 0, attention: 0, scaledToZero: 0 },
+        deployments: { total: 1, healthy: 0, attention: 0, scaledToZero: 0 },
       });
       expect(counts.get('cluster-stg')).toEqual({
-        nodes: { total: 1, attention: 0 },
-        pods: { total: 1, attention: 0 },
-        deployments: { total: 0, attention: 0 },
+        nodes: { total: 1, healthy: 1, attention: 0, scaledToZero: 0 },
+        pods: { total: 1, healthy: 0, attention: 0, scaledToZero: 0 },
+        deployments: { total: 0, healthy: 0, attention: 0, scaledToZero: 0 },
       });
     });
 
@@ -870,11 +870,11 @@ describe('kubernetesPageModel', () => {
         [prod],
       );
       expect(counts.get('cluster-prod')).toEqual({
-        nodes: { total: 2, attention: 1 },
-        pods: { total: 2, attention: 1 },
+        nodes: { total: 2, healthy: 1, attention: 1, scaledToZero: 0 },
+        pods: { total: 2, healthy: 1, attention: 1, scaledToZero: 0 },
         // Scaled-to-zero is muted, not degraded; only the partial rollout
         // counts as attention.
-        deployments: { total: 2, attention: 1 },
+        deployments: { total: 2, healthy: 0, attention: 1, scaledToZero: 1 },
       });
     });
 
@@ -899,9 +899,9 @@ describe('kubernetesPageModel', () => {
         [prod],
       );
       expect(counts.get('cluster-prod')).toEqual({
-        nodes: { total: 1, attention: 0 },
-        pods: { total: 0, attention: 0 },
-        deployments: { total: 0, attention: 0 },
+        nodes: { total: 1, healthy: 1, attention: 0, scaledToZero: 0 },
+        pods: { total: 0, healthy: 0, attention: 0, scaledToZero: 0 },
+        deployments: { total: 0, healthy: 0, attention: 0, scaledToZero: 0 },
       });
     });
 
@@ -916,9 +916,9 @@ describe('kubernetesPageModel', () => {
         [prod],
       );
       expect(counts.get('cluster-prod')).toEqual({
-        nodes: { total: 0, attention: 0 },
-        pods: { total: 0, attention: 0 },
-        deployments: { total: 0, attention: 0 },
+        nodes: { total: 0, healthy: 0, attention: 0, scaledToZero: 0 },
+        pods: { total: 0, healthy: 0, attention: 0, scaledToZero: 0 },
+        deployments: { total: 0, healthy: 0, attention: 0, scaledToZero: 0 },
       });
     });
 
@@ -1480,9 +1480,9 @@ describe('Kubernetes source freshness handling', () => {
         'cluster-prod',
       ),
     ).toEqual({
-      nodes: { total: 1, attention: 1 },
-      pods: { total: 1, attention: 1 },
-      deployments: { total: 1, attention: 1 },
+      nodes: { total: 1, healthy: 0, attention: 1, scaledToZero: 0 },
+      pods: { total: 1, healthy: 0, attention: 1, scaledToZero: 0 },
+      deployments: { total: 1, healthy: 0, attention: 1, scaledToZero: 0 },
     });
   });
 

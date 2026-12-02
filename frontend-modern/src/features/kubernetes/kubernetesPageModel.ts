@@ -1018,10 +1018,9 @@ export function buildKubernetesOverviewPosture(
 
 export type KubernetesClusterChildCount = {
   total: number;
-  // Rows whose status indicator is danger or warning. Healthy-for-display is
-  // total - attention, so muted states (Unknown, Scaled to 0) never read as
-  // degraded.
+  healthy: number;
   attention: number;
+  scaledToZero: number;
 };
 
 export type KubernetesClusterChildCounts = {
@@ -1030,19 +1029,32 @@ export type KubernetesClusterChildCounts = {
   deployments: KubernetesClusterChildCount;
 };
 
+const emptyKubernetesChildCount = (): KubernetesClusterChildCount => ({
+  total: 0,
+  healthy: 0,
+  attention: 0,
+  scaledToZero: 0,
+});
+
 export const emptyKubernetesClusterChildCounts = (): KubernetesClusterChildCounts => ({
-  nodes: { total: 0, attention: 0 },
-  pods: { total: 0, attention: 0 },
-  deployments: { total: 0, attention: 0 },
+  nodes: emptyKubernetesChildCount(),
+  pods: emptyKubernetesChildCount(),
+  deployments: emptyKubernetesChildCount(),
 });
 
 const tallyKubernetesChild = (
   count: KubernetesClusterChildCount,
   indicator: StatusIndicator,
+  explicitlyScaledToZero = false,
 ): void => {
   count.total += 1;
-  if (indicator.variant === 'danger' || indicator.variant === 'warning') {
+  if (indicator.variant === 'success') {
+    count.healthy += 1;
+  } else if (indicator.variant === 'danger' || indicator.variant === 'warning') {
     count.attention += 1;
+  } else if (explicitlyScaledToZero && indicator.variant === 'muted') {
+    // A stale or degraded snapshot takes precedence over a retained zero.
+    count.scaledToZero += 1;
   }
 };
 
@@ -1069,8 +1081,8 @@ const matchClusterFor = (
 
 // Walks the resource snapshot once and rolls per-cluster Nodes / Pods /
 // Deployments into a Map keyed by cluster row id, carrying both the total
-// and how many rows need attention so the Overview can render the v5-style
-// healthy/total fractions. The Overview clusters table calls this instead
+// and how many rows are healthy, need attention, or explicitly scaled to zero.
+// The remaining rows have unconfirmed health. The Overview calls this instead
 // of computing counts inline, so the same rollup is testable and reusable
 // by other consumers (incident rollups, future Overview "active issues"
 // cards).
@@ -1096,7 +1108,11 @@ export function buildKubernetesClusterChildCounts(
     } else if (resource.type === 'pod') {
       tallyKubernetesChild(bucket.pods, mapKubernetesPodStatus(resource));
     } else if (resource.type === 'k8s-deployment') {
-      tallyKubernetesChild(bucket.deployments, mapKubernetesDeploymentStatus(resource));
+      tallyKubernetesChild(
+        bucket.deployments,
+        mapKubernetesDeploymentStatus(resource),
+        resource.kubernetes?.desiredReplicas === 0,
+      );
     }
   }
   return counts;
