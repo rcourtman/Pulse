@@ -185,6 +185,12 @@ is worth reporting, even when memory no longer grows.
 
 ## Runtime and container alert scopes
 
+In **Docker → Overview**, select **Active alerts** above the container list
+to see containers with open alerts. You can combine it with a host, search,
+or health filter. Each affected row shows the most severe alert and how many
+others are open. A container can pass its Docker health check while Pulse
+has an active memory or CPU alert. Expand the row to read the alerts.
+
 In **Alerts → Thresholds → Docker**, runtime connectivity, per-container alert
 rules and machine maintenance have different scopes. Turning off one check
 is not a blanket mute for everything on that machine.

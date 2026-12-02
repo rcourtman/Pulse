@@ -1,10 +1,18 @@
-import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
+import { cleanup, fireEvent, render, screen, waitFor } from '@solidjs/testing-library';
 import { Route, Router } from '@solidjs/router';
 import type { JSX } from 'solid-js';
+import { createStore, reconcile } from 'solid-js/store';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { Resource } from '@/types/resource';
+import type { Alert } from '@/types/api';
 import { DockerContainersTable } from '../DockerContainersTable';
+
+const [activeAlerts, setActiveAlerts] = createStore<Record<string, Alert>>({});
+vi.mock('@/contexts/appRuntime', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/contexts/appRuntime')>()),
+  useWebSocket: () => ({ activeAlerts }),
+}));
 
 vi.mock('@/api/monitoring', () => ({
   MonitoringAPI: {},
@@ -85,7 +93,7 @@ const FIXTURE: Resource[] = [
   makeContainer({ id: 'yankee', host: 'host-b', cpu: { current: 55 } }),
 ];
 
-const renderTable = () =>
+const renderTable = (resources = FIXTURE, showToolbar = false) =>
   render(() => (
     <Router>
       <Route
@@ -93,11 +101,11 @@ const renderTable = () =>
         component={
           (() => (
             <DockerContainersTable
-              resources={FIXTURE}
+              resources={resources}
               emptyIcon={<span />}
               emptyTitle="No containers"
               emptyDescription="No containers"
-              showToolbar={false}
+              showToolbar={showToolbar}
             />
           )) as () => JSX.Element
         }
@@ -128,7 +136,58 @@ afterEach(() => {
   window.history.pushState({}, '', '/');
   window.localStorage.clear();
   cleanup();
+  setActiveAlerts(reconcile({}));
   vi.clearAllMocks();
+});
+
+it('keeps Docker health visible while filtering containers by live, host-scoped alerts', async () => {
+  const resources = ['east', 'west'].map((host) =>
+    makeContainer({
+      id: host,
+      host,
+      name: 'db',
+      docker: {
+        hostSourceId: host,
+        containerId: 'db-id',
+        containerState: 'running',
+        health: 'healthy',
+      },
+    }),
+  );
+  const alert: Alert = {
+    id: 'memory',
+    type: 'docker-container-memory-limit',
+    level: 'warning',
+    resourceId: 'docker:east/db-id',
+    resourceName: 'db',
+    node: 'east',
+    instance: 'Docker',
+    value: 91,
+    threshold: 90,
+    message: 'Memory above limit',
+    startTime: '2026-12-01T00:00:00Z',
+    acknowledged: true,
+  };
+  const { container } = renderTable(resources, true);
+  const toggle = screen.getByRole('button', { name: 'Active alerts' });
+  fireEvent.click(toggle);
+  await waitFor(() =>
+    expect(screen.getByText('No containers match current filters')).toBeVisible(),
+  );
+  await waitFor(() => expect(window.location.search).toContain('alerts=active'));
+  setActiveAlerts({ memory: alert, cpu: { ...alert, id: 'cpu', type: 'cpu', level: 'critical' } });
+  await waitFor(() => expect(visibleRowOrder(container)).toContain('east'));
+  expect(visibleRowOrder(container)).not.toContain('west');
+  const row = container.querySelector('[data-docker-container-row="east"]');
+  expect(row).toHaveTextContent('Critical · CPU (+1 more)');
+  expect(row).toHaveTextContent('Healthy');
+  setActiveAlerts(reconcile({ memory: alert }));
+  expect(row).toHaveTextContent('Warning · Memory Limit');
+  setActiveAlerts(reconcile({}));
+  expect(screen.getByText('No containers match current filters')).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+  await waitFor(() => expect(visibleRowOrder(container)).toContain('west'));
+  await waitFor(() => expect(window.location.search).toBe(''));
 });
 
 describe('DockerContainersTable host groups', () => {

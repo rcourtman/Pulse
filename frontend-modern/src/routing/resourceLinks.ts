@@ -163,6 +163,7 @@ export const isExternalAgentSetupHash = (hash: string | null | undefined): boole
   hash === `#${EXTERNAL_AGENT_SETUP_ANCHOR}` || hash === `#${PULSE_MCP_SETUP_ANCHOR}`;
 
 export const DOCKER_QUERY_PARAMS = {
+  alerts: 'alerts',
   host: 'host',
   query: 'q',
   status: 'status',

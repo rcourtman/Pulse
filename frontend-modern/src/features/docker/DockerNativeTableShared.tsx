@@ -137,6 +137,7 @@ export const DockerResourceNameCell: Component<{
   // Words that join the name on its line, for a field the layout has no
   // column for. The row stays one line tall; the name truncates first.
   detail?: JSX.Element;
+  belowName?: JSX.Element;
 }> = (props) => {
   const resolvedIndicator = (): StatusIndicator =>
     props.indicator ??
@@ -172,6 +173,7 @@ export const DockerResourceNameCell: Component<{
           )}
         </Show>
       </div>
+      {props.belowName}
     </TableCell>
   );
 };
