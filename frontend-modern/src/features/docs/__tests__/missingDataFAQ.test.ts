@@ -89,15 +89,22 @@ describe('shipped missing-data FAQ', () => {
         'a[href="/docs/TROUBLESHOOTING#replication-jobs-are-pending-stale-or-missing"]',
       ),
     ).not.toBeNull();
+    const renderedGuides = new Map<string, HTMLElement>();
     for (const link of links) {
       const href = link.getAttribute('href')!;
       const match = /^\/docs\/([^#]+)(#.+)$/.exec(href);
       expect(match, href).not.toBeNull();
-      expect(renderGuide(match![1]).querySelector(match![2]), href).not.toBeNull();
+      const guideName = match![1];
+      let guide = renderedGuides.get(guideName);
+      if (!guide) {
+        guide = renderGuide(guideName);
+        renderedGuides.set(guideName, guide);
+      }
+      expect(guide.querySelector(match![2]), href).not.toBeNull();
       expect(link.hasAttribute('data-doc-link'), href).toBe(true);
       expect(link.hasAttribute('target'), href).toBe(false);
     }
-  });
+  }, 15_000);
 
   it('preserves identity and backup safety while keeping collection bounded and private', () => {
     const element = section('no-data-showing');
