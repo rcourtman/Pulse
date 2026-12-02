@@ -343,10 +343,13 @@ def check_changed_prose_punctuation(
     *,
     staged: bool = False,
     base_ref: str | None = None,
+    require_exact_base: bool = False,
 ) -> list[str]:
     """Check newly added or edited lines in public docs for em dashes and semicolons."""
 
     if _git_output("rev-parse", "--is-inside-work-tree") is None:
+        if require_exact_base:
+            return ["Cannot verify the checkout for the required public documentation diff"]
         return []
 
     public_by_rel = {path.relative_to(ROOT).as_posix(): path for path in files}
@@ -369,12 +372,14 @@ def check_changed_prose_punctuation(
         return errors
 
     if base_ref:
-        resolved = _resolve_base_commit(base_ref)
+        resolved = base_ref if require_exact_base else _resolve_base_commit(base_ref)
         if resolved is None:
             return []
         diff_text = _git_output(
             "diff", "-U0", "--no-ext-diff", "--no-color", resolved, "HEAD", "--", *sorted(public_by_rel)
         )
+        if diff_text is None and require_exact_base:
+            return ["Cannot read the required public documentation diff against the exact base"]
         added_lines = _parse_added_diff_lines(diff_text or "")
         errors = []
         for rel_path, line_numbers in sorted(added_lines.items()):
@@ -423,7 +428,14 @@ def main(argv: list[str] | None = None) -> int:
         default=os.environ.get("PUBLIC_DOCS_BASE_SHA") or None,
         help="Git base commit or ref to diff HEAD against for prose checks.",
     )
+    parser.add_argument(
+        "--require-exact-base",
+        action="store_true",
+        help="Require a full base SHA and fail if the committed diff cannot be read.",
+    )
     args = parser.parse_args(argv)
+    if args.require_exact_base and (args.staged or not re.fullmatch(r"[0-9a-f]{40}", args.base_ref or "")):
+        parser.error("--require-exact-base needs a full base SHA and cannot be used with --staged")
 
     files = public_markdown_files()
     errors = check_links(files)
@@ -434,6 +446,7 @@ def main(argv: list[str] | None = None) -> int:
             files,
             staged=args.staged,
             base_ref=args.base_ref,
+            require_exact_base=args.require_exact_base,
         )
     )
 
