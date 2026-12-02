@@ -53,10 +53,11 @@ const makeGateway = (opts: {
     status: opts.status ?? 'online',
     uptime: 86_400,
     lastSeen: Date.now(),
-    sourceStatus: opts.pmgSourceStatus
-      ? { pmg: { status: opts.pmgSourceStatus } }
-      : undefined,
-    canonicalIdentity: { primaryId: `agent:${opts.instanceId}`, aliases: [opts.instanceId, opts.name] },
+    sourceStatus: opts.pmgSourceStatus ? { pmg: { status: opts.pmgSourceStatus } } : undefined,
+    canonicalIdentity: {
+      primaryId: `agent:${opts.instanceId}`,
+      aliases: [opts.instanceId, opts.name],
+    },
     metricsTarget: { resourceType: 'agent', resourceId: opts.instanceId },
     pmg: {
       instanceId: opts.instanceId,
