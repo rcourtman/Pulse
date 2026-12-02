@@ -525,7 +525,7 @@ Pulse v6 does not work that way. This is a breaking change for paid installs:
 
 #### Paid Pulse Pro Runtime
 
-Paid Pulse Pro, Relay, and eligible legacy customers should not use public
+Paid Pulse Pro, Business, Relay, and eligible legacy customers should not use public
 GitHub release assets or the public `rcourtman/pulse` Docker image for paid
 runtime features. Those public downloads are community builds. They can accept
 an activation key, but they do not include the private Pulse Pro runtime hooks.
@@ -581,7 +581,7 @@ When an existing paid user asks what changes for them specifically, use this rul
 - Existing lifetime customers remain permanently valid, with self-hosted monitoring and child-resource volume not metered under the current v6 policy.
 - Legacy paid v5 licenses migrated into v6 outside the recurring grandfathered path can still exchange into the v6 activation model without repurchasing. Migration records can preserve the original cohort for support and audit, but self-hosted monitoring volume is no longer the paid gate.
 - Former recurring customers who already canceled, or who cancel and later return, do not resume the old grandfathered pricing automatically; they re-enter on current public v6 pricing for paid features while self-hosted monitoring remains included without a monitored-system volume gate.
-- New self-hosted v6 purchases use the current Community / Pro plan model with core monitoring included; Relay is no longer sold.
+- New self-hosted v6 purchases use the current Community / Pro / Business plan model with core monitoring included. Relay is no longer sold.
 
 If a self-hosted v6 install sees a new monitored-system, guest, or child-resource volume cap after moving to v6, treat that as a regression, not as expected upgrade behavior.
 

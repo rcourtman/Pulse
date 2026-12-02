@@ -227,6 +227,8 @@ class AuditWebhookDocsTest(unittest.TestCase):
     def test_audit_access_is_not_alert_configuration_or_licence_only(self):
         for phrase in ("separate from", "retry policies and delivery activity do not configure",
                        "`audit_logging` capability and a supporting runtime",
+                       "Pro, Business, legacy Pro+, Cloud, MSP",
+                       "visible in Settings as a locked preview for discovery",
                        "public Community runtime does not enable", "Pulse Pro runtime required",
                        "Download Pulse Pro", "Do not buy another licence or reset data",
                        "Configuration is organisation-scoped", "administrator access",

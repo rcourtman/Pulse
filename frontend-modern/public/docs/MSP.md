@@ -356,7 +356,7 @@ environment (`PULSE_REPORT_PROVIDER_BRAND_DISPLAY_NAME`,
 model each client runtime has its own settings, so the override is
 per-client; in shared-process mode the settings override applies
 instance-wide, so all organizations share one brand (usually yours). Branding
-requires the `white_label` entitlement on the licence. Entitled administrators
+requires the `white_label` entitlement on the licence (included on self-hosted Business, MSP, and Enterprise licences). Entitled administrators
 can edit the settings-based display name and bounded inline PNG, JPEG, or GIF
 under **Settings → System → General → Appearance**. That override is used by
 both generated reports and the authenticated application header; the browser
@@ -383,7 +383,7 @@ reports or collect report data in the provider control plane.
 
 ## Licensing
 
-MSP and Enterprise capabilities (`multi_tenant`, `unlimited`, `white_label`)
+MSP and Enterprise capabilities (`multi_tenant`, `unlimited`, and `white_label`, with `white_label` also included on self-hosted Business licences)
 are carried on the licence key. MSP plans are sized by client workspace count
 (Solo 3, Starter 5, Growth 15, Scale 40); workspace creation is blocked, not
 billed, when the limit is reached. The 60-day, two-workspace evaluation and
