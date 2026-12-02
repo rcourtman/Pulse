@@ -438,6 +438,15 @@ cycle slots and scrapes through the Prometheus handler. Age grows with no
 unfinished planner, survives cancellation while the slots are still held and
 returns to zero when they unwind. An excess tick cannot consume a third slot.
 
+Periodic cycles still prune alerts for removed Docker hosts and publish
+acknowledgements and recent resolutions. They do not log a Debug line on
+every unchanged acknowledgement or nonempty recent-resolution snapshot.
+Explicit alert sync keeps those diagnostics, and an actual Docker prune
+still logs the cleanup. `TestPeriodicPollProjectsAlertsWithoutSnapshotDebugWrites`
+holds each redundant line's sink and checks that cycle slots, provider reads,
+and alert snapshots still advance. `TestPeriodicPollKeepsDockerPruneEvidence`
+checks the prune, the retained resolution, and the explicit-sync diagnostics.
+
 ### Notification delivery health does not hold the monitoring tick
 
 Periodic notification-health evaluation still starts from the poll tick and

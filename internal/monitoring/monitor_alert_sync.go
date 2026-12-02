@@ -15,6 +15,14 @@ import (
 // syncAlertsToState copies the latest alert manager data into the shared state snapshot.
 // This keeps WebSocket broadcasts aligned with in-memory acknowledgement updates.
 func (m *Monitor) syncAlertsToState() {
+	m.projectAlertState(true)
+}
+
+// Periodic polling still prunes and copies alert state, but need not log the
+// same acknowledged and resolved snapshots on every cycle. Those messages
+// can block both poll-cycle slots at a slow Debug sink. Keep the diagnostics
+// on explicit syncs and keep the Docker prune diagnostic on actual changes.
+func (m *Monitor) projectAlertState(logSnapshot bool) {
 	if m.pruneStaleDockerAlerts() {
 		if logging.IsLevelEnabled(zerolog.DebugLevel) {
 			log.Debug().Msg("pruned stale docker alerts during sync")
@@ -22,15 +30,17 @@ func (m *Monitor) syncAlertsToState() {
 	}
 
 	modelAlerts := m.activeAlertsSnapshot()
-	for _, alert := range modelAlerts {
-		if alert.Acknowledged && logging.IsLevelEnabled(zerolog.DebugLevel) {
-			log.Debug().Str("alertID", alert.ID).Interface("ackTime", alert.AckTime).Msg("syncing acknowledged alert")
+	if logSnapshot && logging.IsLevelEnabled(zerolog.DebugLevel) {
+		for _, alert := range modelAlerts {
+			if alert.Acknowledged {
+				log.Debug().Str("alertID", alert.ID).Interface("ackTime", alert.AckTime).Msg("syncing acknowledged alert")
+			}
 		}
 	}
 	m.state.UpdateActiveAlerts(modelAlerts)
 
 	recentlyResolved := m.alertManager.GetRecentlyResolved()
-	if len(recentlyResolved) > 0 && logging.IsLevelEnabled(zerolog.DebugLevel) {
+	if logSnapshot && len(recentlyResolved) > 0 && logging.IsLevelEnabled(zerolog.DebugLevel) {
 		log.Debug().Int("count", len(recentlyResolved)).Msg("syncing recently resolved alerts")
 	}
 	m.state.UpdateRecentlyResolved(recentlyResolved)
