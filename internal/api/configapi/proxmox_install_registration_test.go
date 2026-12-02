@@ -304,6 +304,12 @@ func TestProxmoxInstallTokenConcurrentBootstrapConsumesOneGrant(t *testing.T) {
 	}
 	handler := newTestConfigHandlers(t, cfg)
 
+	// With a persisted inventory, successful completion replaces the live
+	// token slice rather than only updating the in-memory record.
+	if err := handler.defaultPersistence.SaveAPITokens(cfg.APITokens); err != nil {
+		t.Fatalf("seed persisted install token: %v", err)
+	}
+
 	start := make(chan struct{})
 	statuses := make(chan int, 2)
 	var wg sync.WaitGroup
@@ -337,5 +343,18 @@ func TestProxmoxInstallTokenConcurrentBootstrapConsumesOneGrant(t *testing.T) {
 	}
 	if len(cfg.PVEInstances) != 1 {
 		t.Fatalf("PVE instances = %d, want one successful bootstrap", len(cfg.PVEInstances))
+	}
+	persisted, err := handler.defaultPersistence.LoadAPITokens()
+	if err != nil {
+		t.Fatalf("load persisted install token: %v", err)
+	}
+	if len(persisted) != 1 || persisted[0].ID != record.ID {
+		t.Fatal("expected exactly the original install token in the persisted inventory")
+	}
+	metadata := persisted[0].Metadata
+	if metadata[proxmoxInstallRegistrationCompletedKey] != "true" ||
+		metadata[proxmoxInstallRegistrationTypeKey] != "pve" ||
+		metadata[proxmoxInstallRegistrationHostKey] != cfg.PVEInstances[0].Host {
+		t.Fatal("persisted grant consumption does not match the registered PVE source")
 	}
 }
