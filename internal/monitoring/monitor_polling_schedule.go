@@ -192,7 +192,7 @@ func (m *Monitor) poll(ctx context.Context, wsHub *websocket.Hub) {
 
 	// Sync alert state so broadcasts include the latest acknowledgement data
 	if ctx.Err() == nil {
-		m.syncAlertsToState()
+		m.projectAlertState(false)
 	}
 
 	// Broadcasting is now handled by the timer in Start()

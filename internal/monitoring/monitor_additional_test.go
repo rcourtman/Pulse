@@ -3269,19 +3269,19 @@ func TestScheduledPollTaskPanicDoesNotStopWorker(t *testing.T) {
 }
 
 func TestSchedulerScrapeShowsHeldPostPlanWork(t *testing.T) {
-	manager := alerts.NewManagerWithDataDir(t.TempDir())
-	defer manager.Stop()
-	const condition = "post-plan-fixture"
-	if !manager.RaiseSystemAlert(alerts.SystemAlertInput{
-		Type: condition, Level: alerts.AlertLevelWarning, Message: "held alert sync fixture",
-	}) {
-		t.Fatal("could not seed the alert")
-	}
-	if err := manager.AcknowledgeAlert(alerts.SystemAlertID(condition), "fixture"); err != nil {
-		t.Fatal(err)
-	}
-
 	synctest.Test(t, func(t *testing.T) {
+		manager := alerts.NewManagerWithDataDir(t.TempDir())
+		defer manager.Stop()
+		const condition = "post-plan-fixture"
+		if !manager.RaiseSystemAlert(alerts.SystemAlertInput{
+			Type: condition, Level: alerts.AlertLevelWarning, Message: "held alert sync fixture",
+		}) {
+			t.Fatal("could not seed the alert")
+		}
+		if err := manager.AcknowledgeAlert(alerts.SystemAlertID(condition), "fixture"); err != nil {
+			t.Fatal(err)
+		}
+
 		ctx, cancel := context.WithCancel(t.Context())
 		defer cancel()
 		m := newScheduleFixture(ctx, false, nil)
@@ -3309,7 +3309,7 @@ func TestSchedulerScrapeShowsHeldPostPlanWork(t *testing.T) {
 		resume := make(chan struct{})
 		unblock := sync.OnceFunc(func() { close(resume) })
 		restore := setPackageTestLogOutput(t, heldPollLifecycleWriter{
-			message: "syncing acknowledged alert", resume: resume,
+			message: "pruned stale docker alerts during sync", resume: resume,
 		}, zerolog.DebugLevel)
 		var cycles sync.WaitGroup
 		defer func() {
@@ -3317,12 +3317,20 @@ func TestSchedulerScrapeShowsHeldPostPlanWork(t *testing.T) {
 			cycles.Wait()
 			restore()
 		}()
+		seedRemovedHost := func(id string) {
+			host := models.DockerHost{ID: id, DisplayName: id}
+			for i := 0; i < 3; i++ {
+				manager.HandleDockerHostOffline(host)
+			}
+		}
 
 		assertScrape("0")
+		seedRemovedHost("post-plan-orphan-1")
 		cycles.Go(func() { m.poll(ctx, nil) })
 		synctest.Wait()
 		time.Sleep(10 * time.Second)
 		assertScrape("10")
+		seedRemovedHost("post-plan-orphan-2")
 		cycles.Go(func() { m.poll(ctx, nil) })
 		synctest.Wait()
 		time.Sleep(5 * time.Second)
