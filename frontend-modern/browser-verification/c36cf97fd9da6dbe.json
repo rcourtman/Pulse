@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "base_sha": "cc8c981f0c7bd48ea9587b37bb4b4eb328c50058",
+  "verified_at": "2026-12-02T08:45:20Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/truenas/TrueNASStorageTopologyTable.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/truenas/TrueNASStorageTopologyTable.tsx": "2708c62d1a716c379ae08c7ef4b9adad9e1e72efb0982e6ef63ee9c3385dba79"
+  },
+  "routes": [
+    "/truenas/storage"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900,
+      "theme": "light"
+    },
+    {
+      "width": 390,
+      "height": 900,
+      "theme": "dark"
+    }
+  ],
+  "states": [
+    "Paired All view with stale pool (tank), stale child dataset (tank/backups), current pool (media), current SATA disk (sda), and stale error NVMe disk (nvme0n1)",
+    "Paired Healthy filter narrowing to current-only items (media, sda) hides stale notice",
+    "Paired Disks filter on desktop showing current sda and stale nvme0n1 keeps stale notice visible",
+    "Paired all-current control view with zero stale items remains unchanged"
+  ],
+  "interactions": [
+    "Click Healthy and Disks filters on desktop; open Filters disclosure and click Healthy on phone; notice shows/hides strictly with displayed stale items and zero horizontal overflow",
+    "All 14 paired before/after PNGs visually inspected natively; zero console or page errors"
+  ],
+  "browser": "Playwright / Chromium via pulse-worker-browser"
+}
