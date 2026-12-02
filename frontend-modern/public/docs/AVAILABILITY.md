@@ -117,13 +117,16 @@ sender or a stale browser status read:
 | **Heartbeat healthy** | Pulse sent an accepted success ping within the recommended 3-minute grace period. |
 | **No recent heartbeat** | The browser read status from Pulse, but **Last success** has reached or passed the recommended grace period. A live status read does not mean a heartbeat was sent. |
 | **Status read overdue** | The browser has not received a fresh watchdog status read for two 30-second poll intervals (60 seconds). Displayed figures are the last known snapshot until a new read succeeds. |
-| **Status unavailable** | The latest watchdog status request failed. Use **Refresh** to retry. Any figures shown below remain the last known snapshot. |
+| **Status unavailable** | The latest watchdog status request failed or returned an incomplete snapshot (including a `healthy` response without a recorded successful heartbeat). Use **Refresh** to retry. Any figures shown below remain the last known snapshot rather than claiming recovery. |
 | **Delivery failing** | Pulse could not deliver a heartbeat to the configured watchdog URL. Check **Consecutive failures** and any recorded error message. |
 | **Monitoring stalled** | Pulse's monitoring loop stalled and sent a `/fail` signal to the watchdog. |
 | **Starting** / **Not configured** / **Configuration invalid** / **Configuration unavailable** | Startup or watchdog configuration states before ordinary heartbeats can run. |
 
 After a restart, **Last interruption** records any monitoring gap of two minutes
-or longer and distinguishes a `clean restart` from an `unexpected stop`.
+or longer, distinguishes a `clean restart` from an `unexpected stop`, and shows
+the interruption window in UTC (**Stopped** for a clean restart or **Last known
+progress** for an unexpected stop, plus **Restarted**) regardless of browser
+time zone so you can match the gap against external logs.
 
 When monitoring progress recovers after a stall, **Monitoring stalled** clears
 immediately and moves to **Starting** or **Delivery failing** if the recovery

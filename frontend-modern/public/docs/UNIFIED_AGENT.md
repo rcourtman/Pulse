@@ -105,7 +105,10 @@ updates. The same collection can also be sent to explicitly configured,
 report-only **observer** instances; see [Observer destinations](#observer-destinations).
 After an upgrade, check the relevant platform page or **Machines** view once
 the agent has reported, and confirm the host-local version with
-`pulse-agent --version` if the UI has not received a fresh report yet.
+`pulse-agent --version` if the UI has not received a fresh report yet. On
+**Machines**, **Last seen** for a Pulse Agent machine does not tell you when
+readings were collected: after an outage, a recent time can reflect a queued
+report rather than fresh collection.
 
 This is the agent installer served by your Pulse server. It is separate from the
 top-level GitHub `install.sh`, which installs or updates the Pulse server itself.

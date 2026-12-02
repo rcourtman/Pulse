@@ -43,12 +43,37 @@ class AlertingOutageHelpDocsTest(unittest.TestCase):
         machine_model = (
             ROOT / "frontend-modern/src/features/standalone/agentMachineTableModel.ts"
         ).read_text(encoding="utf-8")
+        machines_table = (
+            ROOT / "frontend-modern/src/features/standalone/AgentsMachinesTable.tsx"
+        ).read_text(encoding="utf-8")
+        agent_doc = (ROOT / "docs/UNIFIED_AGENT.md").read_text(encoding="utf-8")
+        agent_mirror = (ROOT / "frontend-modern/public/docs/UNIFIED_AGENT.md").read_text(
+            encoding="utf-8"
+        )
+        self.assertEqual(agent_doc, agent_mirror)
+        agent_norm = " ".join(agent_doc.split())
 
         for label in ("Latest from device", "Latest recorded"):
             self.assertIn(label, history_model)
             self.assertIn(f"**{label}**", section)
         self.assertIn("label: 'Last seen'", machine_model)
+        self.assertIn(
+            "For Pulse Agent machines, Last seen does not tell you when readings were collected.",
+            machines_table,
+        )
+        self.assertIn(
+            "After an outage, a recent time can reflect a queued report.",
+            machines_table,
+        )
         self.assertIn("**Last seen**", section)
+        self.assertIn(
+            "For Pulse Agent machines, **Last seen** does not tell you when readings were collected. After an outage, a recent time can reflect a queued report rather than fresh collection.",
+            section,
+        )
+        self.assertIn(
+            "**Last seen** for a Pulse Agent machine does not tell you when readings were collected: after an outage, a recent time can reflect a queued report rather than fresh collection.",
+            agent_norm,
+        )
         self.assertIn("a new chart point alone does not prove Pulse polled again", section)
         self.assertIn("Check **Docker** hosts separately", section)
         self.assertIn("machine reports keep arriving from the same agent", section)

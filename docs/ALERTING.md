@@ -294,9 +294,11 @@ retry delays:
   include points the device kept during a Pulse outage, so a new chart point
   alone does not prove Pulse polled again.
 - **Agents:** Check **Last seen** (shown as **Seen** on narrow screens) and
-  the readings you need in **Machines**. Check **Docker** hosts separately:
-  container reports use their own stream and can stall even while machine
-  reports keep arriving from the same agent.
+  the readings you need in **Machines**. For Pulse Agent machines, **Last seen**
+  does not tell you when readings were collected. After an outage, a recent time
+  can reflect a queued report rather than fresh collection. Check **Docker**
+  hosts separately: container reports use their own stream and can stall even
+  while machine reports keep arriving from the same agent.
 - **Platform alert tables:** Across Docker (**Active Alerts**), Kubernetes
   (**Active Alerts**), TrueNAS (**Health Alerts**), and VMware (**Health
   Signals**), rows whose provider or agent stopped reporting show an amber
