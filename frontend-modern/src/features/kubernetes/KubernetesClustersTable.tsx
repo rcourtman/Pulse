@@ -64,12 +64,14 @@ const KUBERNETES_CLUSTER_SORT_KEYS = [
 
 type KubernetesClusterSortKey = (typeof KUBERNETES_CLUSTER_SORT_KEYS)[number];
 
-const KubernetesChildHealth: Component<{ count: KubernetesClusterChildCount }> = (props) => {
-  const unconfirmed = () =>
-    props.count.total - props.count.healthy - props.count.attention - props.count.scaledToZero;
+const KubernetesChildHealth: Component<{
+  count: KubernetesClusterChildCount;
+  unconfirmedLabel?: string;
+}> = (props) => {
+  const unconfirmed = () => props.count.total - props.count.healthy - props.count.attention;
 
   return (
-    <div class="flex flex-col items-end leading-tight">
+    <div class="flex flex-col items-end text-right leading-tight whitespace-normal wrap-anywhere">
       <div class="flex flex-wrap justify-end gap-x-1">
         <PlatformTableCountRatioValue
           current={props.count.healthy}
@@ -80,17 +82,12 @@ const KubernetesChildHealth: Component<{ count: KubernetesClusterChildCount }> =
       </div>
       <Show when={props.count.attention > 0}>
         <span class="text-amber-700 dark:text-amber-300">
-          <PlatformTableNumberValue value={props.count.attention} /> need attention
+          <PlatformTableNumberValue value={props.count.attention} /> to check
         </span>
       </Show>
       <Show when={unconfirmed() > 0}>
         <span class="text-muted">
-          <PlatformTableNumberValue value={unconfirmed()} /> unknown
-        </span>
-      </Show>
-      <Show when={props.count.scaledToZero > 0}>
-        <span class="text-muted">
-          <PlatformTableNumberValue value={props.count.scaledToZero} /> scaled to 0
+          <PlatformTableNumberValue value={unconfirmed()} /> {props.unconfirmedLabel ?? 'unknown'}
         </span>
       </Show>
     </div>
@@ -221,7 +218,7 @@ export const KubernetesClustersTable: Component<{
               kind="numeric-value"
               sort={sort}
               sortKey="nodes"
-              class="platform-table-mobile-w-15 md:w-[8%]"
+              class="platform-table-mobile-w-20 md:w-[8%]"
             >
               <PlatformResponsiveTableLabel compact="Nds" full="Nodes" />
             </PlatformSortableTableHead>
@@ -229,7 +226,7 @@ export const KubernetesClustersTable: Component<{
               kind="numeric-value"
               sort={sort}
               sortKey="pods"
-              class="platform-table-mobile-w-15 md:w-[8%] platform-table-narrow-hidden"
+              class="platform-table-mobile-w-20 md:w-[8%] platform-table-narrow-hidden"
             >
               Pods
             </PlatformSortableTableHead>
@@ -349,7 +346,10 @@ export const KubernetesClustersTable: Component<{
                       <TableCell
                         class={`${getPlatformTableCellClassForKind('numeric-value')} hidden text-base-content md:table-cell`}
                       >
-                        <KubernetesChildHealth count={counts().deployments} />
+                        <KubernetesChildHealth
+                          count={counts().deployments}
+                          unconfirmedLabel="unknown or scaled down"
+                        />
                       </TableCell>
                     </TableRow>
                     <KubernetesDetailRow

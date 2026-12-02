@@ -142,7 +142,7 @@ describe('KubernetesClustersTable', () => {
     expect(row?.querySelectorAll('.tabular-nums').length).toBeGreaterThanOrEqual(2);
   });
 
-  it('keeps unknown, explicitly scaled-to-zero, and stale children distinct in the rollup', () => {
+  it('does not count unknown or scaled-down children as healthy or in need of attention', () => {
     const cluster = makeClusterResource();
     const node = makeClusterResource({
       id: 'unreported-node',
@@ -186,14 +186,14 @@ describe('KubernetesClustersTable', () => {
       .getAllByRole('cell')
       .slice(-3);
     expect(nodes).toHaveTextContent(/0\/1\s*healthy\s*1 unknown/);
-    expect(nodes).not.toHaveTextContent('need attention');
-    expect(pods).toHaveTextContent(/0\/1\s*healthy\s*1 need attention/);
-    expect(deployments).toHaveTextContent(/0\/2\s*healthy\s*1 unknown\s*1 scaled to 0/);
-    expect(deployments).not.toHaveTextContent('need attention');
+    expect(nodes).not.toHaveTextContent('to check');
+    expect(pods).toHaveTextContent(/0\/1\s*healthy\s*1 to check/);
+    expect(deployments).toHaveTextContent(/0\/2\s*healthy\s*2 unknown or scaled down/);
+    expect(deployments).not.toHaveTextContent('to check');
 
     setScope([cluster, node, { ...stalePod, sourceStatus: {} }, scaledDown, unreportedDeployment]);
     expect(pods).toHaveTextContent(/1\/1\s*healthy/);
-    expect(pods).not.toHaveTextContent('need attention');
+    expect(pods).not.toHaveTextContent('to check');
   });
 
   it('badges clusters whose agent is pending uninstall', () => {
