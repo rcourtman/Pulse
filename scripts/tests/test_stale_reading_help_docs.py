@@ -1325,6 +1325,54 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
             with self.subTest(source="serviceHealthPresentation.ts", marker=marker):
                 self.assertIn(marker, service_health)
 
+    def test_zfs_vm_disk_and_truenas_disk_help_document_storage_stale_banners(self):
+        zfs = norm(doc_text("docs/ZFS_MONITORING.md"))
+        for phrase in (
+            "**Storage → Pools** shows a filter-aware warning banner above the table",
+            "**Some storage pool readings are stale.**",
+            "`Capacity, usage, and health for affected pools show the last successful poll, not current conditions.`",
+            "hiding automatically when filters narrow to current-only pools or live reporting recovers",
+        ):
+            with self.subTest(doc="ZFS_MONITORING.md", phrase=phrase):
+                self.assertIn(phrase, zfs)
+
+        vm_disk = norm(doc_text("docs/VM_DISK_MONITORING.md"))
+        for phrase in (
+            "On **Storage → Physical Disks**, any visible stale disk triggers a filter-aware warning banner above the table",
+            "**Some physical disk readings are stale.**",
+            "`SMART health, temperature, and wear for affected disks show the last successful poll, not current conditions.`",
+            "hiding automatically when filters narrow to current-only disks or live reporting recovers",
+        ):
+            with self.subTest(doc="VM_DISK_MONITORING.md", phrase=phrase):
+                self.assertIn(phrase, vm_disk)
+
+        truenas_disk = norm(
+            doc_text("docs/TRUENAS.md")
+            .split("## Disk temperature and health\n", 1)[1]
+            .split("## Multiple TrueNAS Systems", 1)[0]
+        )
+        for phrase in (
+            "**Storage → Physical Disks** shows a filter-aware warning banner above the table whenever visible disks are stale",
+            "**Some physical disk readings are stale.**",
+            "`SMART health, temperature, and wear for affected disks show the last successful poll, not current conditions.`",
+            "hiding automatically when filters narrow to current-only disks or live polling recovers",
+        ):
+            with self.subTest(doc="TRUENAS.md", phrase=phrase):
+                self.assertIn(phrase, truenas_disk)
+
+        storage_ui = doc_text("frontend-modern/src/components/Storage/Storage.tsx")
+        for marker in (
+            'data-testid="storage-stale-notice"',
+            "Some storage pool readings are stale.",
+            "Capacity, usage, and",
+            "health for affected pools show the last successful poll, not current conditions.",
+            "Some physical disk readings are stale.",
+            "SMART health, temperature,",
+            "and wear for affected disks show the last successful poll, not current conditions.",
+        ):
+            with self.subTest(source="Storage.tsx", marker=marker):
+                self.assertIn(marker, storage_ui)
+
     def test_shipped_public_docs_mirrors_match_byte_for_byte(self):
         for name in (
             "AGENT_SECURITY.md",
@@ -1340,6 +1388,8 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
             "UNIFIED_AGENT.md",
             "UNIFIED_RESOURCES.md",
             "UPGRADE_v6.md",
+            "VM_DISK_MONITORING.md",
+            "ZFS_MONITORING.md",
         ):
             with self.subTest(doc=name):
                 self.assertEqual(

@@ -415,8 +415,13 @@ working Machines view does not prove that the QEMU-only path recovered. Use
 [existing Machines readings](#use-existing-machines-readings-without-changing-the-guest)
 only with those distinctions, without installing another agent.
 
-Linked physical disks shown in a guest drawer follow the same freshness rules
-when their host agent or Proxmox source stops updating. Clear stale disks switch
+Linked physical disks shown in a guest drawer and on **Storage → Physical Disks**
+follow the same freshness rules when their host agent or Proxmox source stops
+updating. On **Storage → Physical Disks**, any visible stale disk triggers a
+filter-aware warning banner above the table (**Some physical disk readings are
+stale.** `SMART health, temperature, and wear for affected disks show the last
+successful poll, not current conditions.`), hiding automatically when filters
+narrow to current-only disks or live reporting recovers. Clear stale disks switch
 from **Healthy** to an amber **Stale** verdict, while **Replace Now** and
 **Needs Attention** disks keep their fault verdict beside an inline amber
 **Stale data** cue. Retained temperatures stay muted as last-known values

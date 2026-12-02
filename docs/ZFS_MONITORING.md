@@ -105,7 +105,12 @@ match.
 - **Pool health disagrees:** compare the same pool's native health and device
   errors with Pulse's reading and last successful collection time. A retained
   value is not proof of a fresh read; missing health is **unknown**, not
-  `ONLINE`. When Proxmox polling goes stale or hits a collection error, clear
+  `ONLINE`. When Proxmox polling goes stale or hits a collection error,
+  **Storage → Pools** shows a filter-aware warning banner above the table
+  (**Some storage pool readings are stale.** `Capacity, usage, and health for
+  affected pools show the last successful poll, not current conditions.`),
+  hiding automatically when filters narrow to current-only pools or live
+  reporting recovers. Clear
   ZFS storage pool rows switch to amber **Stale** (leaving **Status: Healthy**
   and joining **Status: Needs attention** and **Status: Warning**), while
   **Degraded**, **Faulted**, **Offline**, and open alert headlines stay visible
