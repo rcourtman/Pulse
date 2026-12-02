@@ -1512,6 +1512,93 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
             with self.subTest(source="ProxmoxMailGatewayTable.tsx", marker=marker):
                 self.assertIn(marker, table)
 
+    def test_unified_resources_documents_platform_stale_reading_banners(self):
+        unified = doc_text("docs/UNIFIED_RESOURCES.md")
+        section = norm(
+            unified.split("### Platform stale-reading banners\n", 1)[1].split(
+                "\n## API", 1
+            )[0]
+        )
+        banners = (
+            (
+                "Some Proxmox VE readings are stale.",
+                "frontend-modern/src/features/proxmox/ProxmoxPageSurface.tsx",
+            ),
+            (
+                "Some storage pool readings are stale.",
+                "frontend-modern/src/components/Storage/Storage.tsx",
+            ),
+            (
+                "Some physical disk readings are stale.",
+                "frontend-modern/src/components/Storage/Storage.tsx",
+            ),
+            (
+                "Some Ceph cluster readings are stale.",
+                "frontend-modern/src/features/proxmox/ProxmoxCephTable.tsx",
+            ),
+            (
+                "Some replication job readings are stale.",
+                "frontend-modern/src/features/proxmox/ProxmoxReplicationTable.tsx",
+            ),
+            (
+                "Some Mail Gateway readings are stale.",
+                "frontend-modern/src/features/proxmox/ProxmoxMailGatewayTable.tsx",
+            ),
+            (
+                "Some Compose application readings are stale.",
+                "frontend-modern/src/features/docker/DockerApplications.tsx",
+            ),
+            (
+                "Some Kubernetes readings are stale",
+                "frontend-modern/src/features/kubernetes/KubernetesPageSurface.tsx",
+            ),
+            (
+                "Some TrueNAS readings are stale",
+                "frontend-modern/src/features/truenas/TrueNASPageSurface.tsx",
+            ),
+            (
+                "Some TrueNAS storage readings are stale.",
+                "frontend-modern/src/features/truenas/TrueNASStorageTopologyTable.tsx",
+            ),
+            (
+                "Some vSphere health readings are stale",
+                "frontend-modern/src/features/vmware/VmwarePageSurface.tsx",
+            ),
+        )
+        for phrase, rel_source in banners:
+            with self.subTest(doc="UNIFIED_RESOURCES.md", phrase=phrase):
+                self.assertIn(phrase, section)
+            with self.subTest(source=rel_source, marker=phrase):
+                self.assertIn(phrase, doc_text(rel_source))
+
+        for phrase in (
+            "all seven Kubernetes tabs",
+            "excluding pending or agent-only staleness",
+        ):
+            with self.subTest(doc="UNIFIED_RESOURCES.md", phrase=phrase):
+                self.assertIn(phrase, section)
+
+    def test_unified_resources_documents_capacity_percentage_point_scale(self):
+        unified = norm(doc_text("docs/UNIFIED_RESOURCES.md"))
+        for phrase in (
+            "canonical `0`–`100` percentage-point scale",
+            "sub-1% usage such as `0.88%` stays in percentage points",
+            "Proxmox and PBS CPU ratios are normalised into percentage points",
+        ):
+            with self.subTest(doc="UNIFIED_RESOURCES.md", phrase=phrase):
+                self.assertIn(phrase, unified)
+
+        metrics_src = doc_text("internal/unifiedresources/metrics.go")
+        for marker in (
+            "Proxmox and PBS CPU inputs can be ratios. Their capacity usage inputs",
+            "already carry percentage points, including 0..1, and must not use this.",
+            "func percentFromCPUUsage(value float64) float64",
+            "Percent: node.Memory.Usage",
+            "Percent: node.Disk.Usage",
+        ):
+            with self.subTest(source="internal/unifiedresources/metrics.go", marker=marker):
+                self.assertIn(marker, metrics_src)
+
     def test_shipped_public_docs_mirrors_match_byte_for_byte(self):
         for name in (
             "AGENT_SECURITY.md",
