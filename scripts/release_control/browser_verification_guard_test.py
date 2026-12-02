@@ -33,6 +33,7 @@ from repo_file_io import strip_local_git_env
 BASE_SHA = "a" * 40
 CHANGED_PATH = "frontend-modern/src/components/Example.tsx"
 OTHER_PATH = "frontend-modern/src/components/Other.tsx"
+FEATURE_RELEASES_PATH = "frontend-modern/src/utils/featureReleases.json"
 CONTENT_SHA = "c" * 64
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -103,6 +104,8 @@ class BrowserVerificationGuardTest(unittest.TestCase):
                     LEGACY_RECEIPT_PATH,
                     receipt_path_for({CHANGED_PATH: CONTENT_SHA}),
                     "frontend-modern/index.html",
+                    "frontend-modern/src/components/__fixtures__/settings.json",
+                    "frontend-modern/src/utils/unrelated.json",
                     "internal/api/server.go",
                 ]
             ),
@@ -445,6 +448,19 @@ class StagedIndexTest(GuardRepoTestCase):
         self.assertIn(f"{expected} must be added and staged", stderr)
         self.assertIn("--write-template", stderr)
 
+    def test_feature_release_switch_requires_a_staged_receipt(self) -> None:
+        self.write(FEATURE_RELEASES_PATH, '{"example":{"stage":"preview"}}\n')
+        self.commit("seed preview stage")
+        self.write(FEATURE_RELEASES_PATH, '{"example":{"stage":"released"}}\n')
+        self.git("add", FEATURE_RELEASES_PATH)
+
+        status, _, stderr = self.run_guard()
+        self.assertEqual(status, 1)
+        self.assertIn("must be added and staged", stderr)
+
+        self.git("add", self.write_receipt([FEATURE_RELEASES_PATH]))
+        self.assertEqual(self.run_guard()[0], 0)
+
     def test_stdin_path_list_is_held_to_the_same_receipt(self) -> None:
         self.assertEqual(self.run_guard("--files-from-stdin", stdin=CHANGED_PATH + "\n")[0], 1)
 
@@ -661,6 +677,20 @@ class IntegrationRangeTest(GuardRepoTestCase):
     def test_accepts_merge_of_verified_candidate_onto_advanced_main(self) -> None:
         self.merge_advanced_main_into_candidate()
         self.assertEqual(self.run_range(), (0, ""))
+
+    def test_feature_release_switch_needs_proof_for_its_final_bytes(self) -> None:
+        self.write(FEATURE_RELEASES_PATH, '{"example":{"stage":"preview"}}\n')
+        base = self.commit("seed preview stage")
+        self.verified_change(
+            FEATURE_RELEASES_PATH, '{"example":{"stage":"released"}}\n', "verify released stage"
+        )
+        self.assertEqual(self.run_range(base=base), (0, ""))
+
+        self.write(FEATURE_RELEASES_PATH, '{"example":{"stage":"build"}}\n')
+        self.commit("change stage without proof")
+        status, stderr = self.run_range(base=base)
+        self.assertEqual(status, 1)
+        self.assertIn(FEATURE_RELEASES_PATH, stderr)
 
     def test_covered_final_bytes_do_not_need_formatting_fallback(self) -> None:
         self.merge_advanced_main_into_candidate()
