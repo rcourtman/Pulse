@@ -353,7 +353,12 @@ does not prove that every reading is fresh. Missing or unavailable is not zero.
   **Stale · API error** (a linked agent is online while the Proxmox connection
   failed), **Stale · Degraded** (the Proxmox provider is degraded), **Stale**
   (Pulse has no recent Proxmox readings), and **Degraded** (a node warning with
-  current Proxmox readings).
+  current Proxmox readings). On **Proxmox → Overview**, when any Proxmox VE node
+  or guest has an explicitly stale Proxmox source (even if a separate linked
+  agent is current), a page-level banner (**Some Proxmox VE readings are
+  stale.**: `Affected node and guest information from Proxmox shows the last
+  successful poll, not current conditions.`) appears above the tables without
+  hiding node or guest details or flagging pending or agent-only staleness.
 - **Workloads (VMs and containers)** across Proxmox, VMware vSphere, Docker, and
   Kubernetes surface stale primary provider telemetry without falsely flagging
   fresh hypervisor readings when only an optional linked Pulse agent goes quiet.
@@ -454,13 +459,22 @@ does not prove that every reading is fresh. Missing or unavailable is not zero.
   the last report received and newer vCenter tasks or events may be missing.`,
   search matches stale labels and collection errors on vSphere, TrueNAS and
   Docker alert/activity tables, and stale notices clear automatically when live
-  updates resume.
+  updates resume. On **TrueNAS → Overview**, when TrueNAS has stopped updating
+  readings used by the visible **Systems** or **Health Alerts** tables, a
+  page-level banner (**Some TrueNAS readings are stale**: `An online Pulse
+  agent does not confirm that TrueNAS is still updating. Health alerts may be
+  missing or still reflect an earlier poll.`) appears without treating a stale
+  linked agent as stale TrueNAS collection.
 - **Kubernetes clusters, nodes, pods, Deployments and controllers**, together
   with the remaining Kubernetes inventory tables (**Autoscaling**, **Services**,
   **Networking**, **Storage**, **Configuration**, **Policy** and **Events**),
   show **Stale data** when Kubernetes reporting goes quiet or hits a collection
   error, even if a merged host agent or attached availability check keeps the
-  host online. Worse states such as **Offline**, **NotReady**,
+  host online. On **Kubernetes → Overview**, when any Kubernetes resource source
+  has explicitly aged out, a page-level banner (**Some Kubernetes readings are
+  stale**: `Readiness and alerts may reflect an older report. Check that the
+  Pulse agent is still reporting Kubernetes data.`) appears above the tables
+  without labelling a pending or unrelated source stale. Worse states such as **Offline**, **NotReady**,
   **Unschedulable**, **Failed**, **CrashLoopBackOff** and replica shortfalls
   stay ahead of staleness, and **Events** rows keep their **Warning** and
   **Normal** severity dots alongside the **Stale data** cue. Stale resources
@@ -516,7 +530,12 @@ does not prove that every reading is fresh. Missing or unavailable is not zero.
   present, plus `Health, temperature, and SMART readings reflect the last report
   received and may no longer be current.`), labels the health card **Last known
   temperature**, and defers temperature and SMART history charts as last-known
-  values until live reporting recovers.
+  values until live reporting recovers. On the **Storage** Physical Disks view,
+  when any visible physical disk has stale readings, a filter-aware warning
+  banner (**Some physical disk readings are stale.**: `SMART health,
+  temperature, and wear for affected disks show the last successful poll, not
+  current conditions.`) appears above the table and hides when filters narrow to
+  current-only disks or live readings recover.
 - **Storage pools** (Proxmox storage pools, Ceph storage pools, and TrueNAS ZFS
   pools on **Storage** tables) surface source staleness when polling goes quiet
   or hits a collection error, even when an unrelated availability check stays
@@ -533,7 +552,12 @@ does not prove that every reading is fresh. Missing or unavailable is not zero.
   inline Capacity History as last known
   (`Retained last-known storage values, not a current reading.`) instead of live
   readings, and shows total pool capacity rather than a live used figure in the
-  facts strip until live updates resume.
+  facts strip until live updates resume. On the **Storage** Pools view, when any
+  visible storage pool has stale readings, a filter-aware warning banner (**Some
+  storage pool readings are stale.**: `Capacity, usage, and health for affected
+  pools show the last successful poll, not current conditions.`) appears above
+  the table and hides when filters narrow to current-only pools or live readings
+  recover.
 
 Use the relevant checks for [stale TrueNAS data](TRUENAS.md#stale-truenas-data),
 [stale Kubernetes readings](KUBERNETES.md#stale-kubernetes-readings),
