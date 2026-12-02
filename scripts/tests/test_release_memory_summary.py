@@ -338,6 +338,33 @@ class ReleaseMemorySummaryTests(unittest.TestCase):
         self.assertIn("Baseline: PBS datastore status evidence is unavailable for the RSS window.", mismatched)
         self.assertNotIn("- Candidate:", mismatched)
         self.assertNotIn("PBS datastores had no status response in the RSS window.", mismatched)
+        self.assertIn("| pbs2/store-archive | n/a | 10 | n/a | 31 s |", mismatched)
+        self.assertNotIn("PBS datastore status response counts differ", mismatched)
+
+        # Hosted run 46812705861: both sides covered all four stores, but the
+        # status traffic differed even though the longest gaps were similar.
+        def status_counts(count, gap_ms):
+            return dict(baseline, pbs_steady_datastore_status={
+                "window_s": 300,
+                "datastores": {
+                    instance: {store: {"responses": count, "longest_gap_ms": gap_ms}
+                               for store in primary}
+                    for instance in ("pbs1", "pbs2")
+                },
+            })
+
+        code, result, unequal = self.run_summary(
+            full, samples(98304, 25, 0), estate="proxmox",
+            proxmox={"baseline": status_counts(6, 60901), "candidate": status_counts(5, 60877)},
+            env={"PULSE_MEMORY_GATE": "0"}, wait_statuses=(0, 0),
+        )
+        self.assertEqual(code, 0)
+        self.assertEqual(result["rss_growth_kib"], -32768)
+        self.assertIn("| pbs2/store-archive | 6 | 5 | 60.901 s | 60.877 s |", unequal)
+        self.assertIn("PBS datastore status response counts differ", unequal)
+        self.assertIn("not a poll failure", unequal)
+        self.assertIn("| pbs2/store-archive | 10 | 10 | 31 s | 31 s |", intact)
+        self.assertNotIn("PBS datastore status response counts differ", intact)
 
         # A completed reply near the end, or bursts on either side of a long
         # gap, can coexist with lower RSS and complete snapshot group coverage.

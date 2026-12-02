@@ -221,20 +221,45 @@ def pve_archive_responses(stats: dict) -> str:
     )
 
 
-def pbs_datastore_rows(coverage: dict) -> list[dict]:
-    return [store for instance in coverage["datastores"].values() for store in instance.values()]
+def pbs_datastore_rows(stats: dict | None, window_s: int) -> dict[tuple[str, str], dict]:
+    coverage = (stats or {}).get("pbs_steady_datastore_status")
+    if not coverage or coverage["window_s"] != window_s:
+        return {}
+    return {(instance, store): row for instance, stores in coverage["datastores"].items()
+            for store, row in stores.items()}
 
 
-def pbs_steady_datastore_status(stats: dict) -> str:
-    coverage = stats.get("pbs_steady_datastore_status")
-    if coverage is None:
-        return "n/a"
-    stores = pbs_datastore_rows(coverage)
+def pbs_steady_datastore_status(stats: dict, window_s: int) -> str:
+    stores = pbs_datastore_rows(stats, window_s).values()
     if not stores:
         return "n/a"
     seen = sum(store["responses"] > 0 for store in stores)
     longest = max(store["longest_gap_ms"] for store in stores) / 1000
-    return f"{seen}/{len(stores)} with a response; longest gap {longest:g} s in {coverage['window_s']} s"
+    return f"{seen}/{len(stores)} with a response; longest gap {longest:g} s in {window_s} s"
+
+
+def pbs_status_window_lines(baseline: dict | None, candidate: dict | None, window_s: int) -> list[str]:
+    base = pbs_datastore_rows(baseline, window_s)
+    cand = pbs_datastore_rows(candidate, window_s)
+    lines = ["", f"**PBS datastore status responses in the {window_s} s RSS window**", ""]
+    if not base and not cand:
+        return [*lines, "No same-window datastore status evidence is available."]
+    lines += [
+        "| PBS datastore | Baseline responses | Candidate responses | Baseline longest gap | Candidate longest gap |",
+        "|---|---:|---:|---:|---:|",
+    ]
+    differ = False
+    for instance, store in sorted(base.keys() | cand.keys()):
+        rows = [side.get((instance, store)) for side in (base, cand)]
+        counts = [str(row["responses"]) if row is not None else "n/a" for row in rows]
+        gaps = [f"{row['longest_gap_ms'] / 1000:g} s" if row is not None else "n/a" for row in rows]
+        lines.append(f"| {instance}/{store} | {' | '.join(counts + gaps)} |")
+        differ |= "n/a" not in counts and counts[0] != counts[1]
+    if differ:
+        lines += ["", "**PBS datastore status response counts differ between builds.** "
+                  "Matching datastore coverage does not establish equal status traffic. "
+                  "A count difference alone is not a poll failure."]
+    return lines
 
 
 def pbs_steady_snapshot_listings(
@@ -320,26 +345,24 @@ def proxmox_polling_limits(label: str, stats: dict | None, window_s: int) -> lis
                          f"{', '.join(silent_nodes)}.")
 
     if stats["pbs_instances"] > 0:
-        pbs = stats.get("pbs_steady_datastore_status")
-        stores = pbs_datastore_rows(pbs) if pbs is not None and pbs["window_s"] == window_s else []
+        stores = pbs_datastore_rows(stats, window_s)
         if not stores:
             notes.append(f"- {label}: PBS datastore status evidence is unavailable for the RSS window.")
         else:
-            silent = sum(store["responses"] == 0 for store in stores)
+            silent = sum(store["responses"] == 0 for store in stores.values())
             if silent:
                 notes.append(f"- {label}: {silent} of {len(stores)} PBS datastores had no status response in the RSS window.")
             # A late response or several clustered completions can make all
             # stores look covered even when much of the RSS window was quiet.
             # This is an observation limit, not a PBS poll interval or gate.
-            for instance, datastores in sorted(pbs["datastores"].items()):
-                for store, observation in sorted(datastores.items()):
-                    count, gap_ms = observation["responses"], observation["longest_gap_ms"]
-                    if count == 1:
-                        notes.append(f"- {label}: PBS datastore {instance}/{store} had only one status response "
-                                     f"in the RSS window (longest gap {gap_ms / 1000:g} s).")
-                    elif count > 1 and 2 * gap_ms > window_s * 1000:
-                        notes.append(f"- {label}: PBS datastore {instance}/{store} had no status response for "
-                                     f"{gap_ms / 1000:g} s, more than half of the {window_s} s RSS window.")
+            for (instance, store), observation in sorted(stores.items()):
+                count, gap_ms = observation["responses"], observation["longest_gap_ms"]
+                if count == 1:
+                    notes.append(f"- {label}: PBS datastore {instance}/{store} had only one status response "
+                                 f"in the RSS window (longest gap {gap_ms / 1000:g} s).")
+                elif count > 1 and 2 * gap_ms > window_s * 1000:
+                    notes.append(f"- {label}: PBS datastore {instance}/{store} had no status response for "
+                                 f"{gap_ms / 1000:g} s, more than half of the {window_s} s RSS window.")
     return notes
 
 
@@ -378,7 +401,7 @@ def proxmox_lines(baseline: dict | None, candidate: dict | None, window_s: int) 
         ("PVE archive responses by node (all / steady)", pve_archive_responses),
         ("PBS API requests", lambda d: d["pbs_requests"]),
         ("PBS snapshot groups served/configured (whole run)", pbs_snapshot_coverage),
-        ("PBS datastore status responses during steady RSS sampling", pbs_steady_datastore_status),
+        ("PBS datastore status responses during steady RSS sampling", lambda d: pbs_steady_datastore_status(d, window_s)),
         ("Dashboard connections", lambda d: d["dashboard"]["connects"]),
         ("Dashboard application messages", lambda d: d["dashboard"]["messages"]),
         ("Dashboard state messages", lambda d: d["dashboard"].get("state_messages", "n/a")),
@@ -389,6 +412,7 @@ def proxmox_lines(baseline: dict | None, candidate: dict | None, window_s: int) 
         cells = [str(value(d)) if d else "n/a" for d in (baseline, candidate)]
         lines.append(f"| {label} | {cells[0]} | {cells[1]} |")
     if any(stats and stats["pbs_instances"] > 0 for stats in (baseline, candidate)):
+        lines += pbs_status_window_lines(baseline, candidate, window_s)
         lines += pbs_snapshot_window_lines(baseline, candidate, window_s)
     return lines
 
