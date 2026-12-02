@@ -229,6 +229,7 @@ type LicenseStatus struct {
 	DaysRemaining   int                           `json:"days_remaining"`
 	Features        []string                      `json:"features"`
 	MaxGuests       int                           `json:"max_guests,omitempty"`
+	MaxUsers        int                           `json:"max_users,omitempty"`
 	InGracePeriod   bool                          `json:"in_grace_period,omitempty"`
 	GracePeriodEnd  *string                       `json:"grace_period_end,omitempty"`
 	Synchronization *LicenseSynchronizationStatus `json:"synchronization,omitempty"`

@@ -62,6 +62,7 @@ export const RoleAccessIdentity: Component<{
 
 interface UserAssignmentsDialogProps {
   actionError?: string | null;
+  actionErrorUpgradeHref?: string;
   actionErrorRef?: (element: HTMLDivElement) => void;
   editingUser: UserRoleAssignment | null;
   formRoleIds: string[];
@@ -144,6 +145,8 @@ export const UserAssignmentsDialog: Component<UserAssignmentsDialogProps> = (pro
                   tone="danger"
                   role="alert"
                   aria-live="polite"
+                  actionHref={props.actionErrorUpgradeHref}
+                  actionLabel={props.actionErrorUpgradeHref ? 'View Business plan' : undefined}
                   class="focus:outline-hidden focus:ring-2 focus:ring-blue-500 focus:ring-offset-2"
                 >
                   {message()}

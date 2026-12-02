@@ -11,6 +11,7 @@ import {
   getUserIdentityLabel,
   isCompleteUserAccessInventory,
   sameRoleIDs,
+  USER_ACCESS_SEAT_LIMIT_COPY,
 } from '@/utils/rbacPresentation';
 import { useRBACFeatureGateState } from './useRBACFeatureGateState';
 
@@ -341,8 +342,21 @@ export function useUserAssignmentsPanelState(props: UserAssignmentsPanelProps = 
         : [...currentRoleIds, roleId],
     );
   };
+  const seatLimit = createMemo(() => featureGate.seatLimit?.() ?? null);
+  const seatedUserCount = createMemo(
+    () => assignments().filter((assignment) => assignment.roleIds.length > 0).length,
+  );
+  const seatLimitReached = createMemo(() => {
+    const limit = seatLimit();
+    return limit !== null && seatedUserCount() >= limit;
+  });
+  const upgradePlanHref = createMemo(() => featureGate.upgradePlanHref?.());
+  const actionErrorUpgradeHref = createMemo(() =>
+    actionError() === USER_ACCESS_SEAT_LIMIT_COPY ? upgradePlanHref() : undefined,
+  );
   return {
     actionError,
+    actionErrorUpgradeHref,
     assignmentCount: () => assignments().length,
     successNotice,
     accessAllowed,
@@ -370,9 +384,13 @@ export function useUserAssignmentsPanelState(props: UserAssignmentsPanelProps = 
     roles,
     saving,
     searchQuery,
+    seatLimit,
+    seatLimitReached,
+    seatedUserCount,
     setSearchQuery,
     showModal,
     toggleRole,
+    upgradePlanHref,
     userPendingDeletion,
     userPermissions,
     unconfirmedChange,

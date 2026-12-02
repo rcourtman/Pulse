@@ -7,6 +7,7 @@ import { RolesPanel } from '../RolesPanel';
 import { UserAssignmentsPanel } from '../UserAssignmentsPanel';
 
 const hasFeatureMock = vi.fn();
+const getRuntimeLimitMock = vi.fn();
 const loadLicenseStatusMock = vi.fn();
 const loadCommercialPostureMock = vi.fn();
 const startProTrialMock = vi.fn();
@@ -35,6 +36,7 @@ function deferred<T>() {
 }
 
 vi.mock('@/stores/license', () => ({
+  getRuntimeLimit: (...args: unknown[]) => getRuntimeLimitMock(...args),
   hasFeature: (...args: unknown[]) => hasFeatureMock(...args),
   loadRuntimeCapabilities: (...args: unknown[]) => loadLicenseStatusMock(...args),
   runtimeCapabilitiesLoaded: () => runtimeReady(),
@@ -90,6 +92,7 @@ describe('RBAC paywall settings panels', () => {
   beforeEach(() => {
     runtimeReady = () => true;
     hasFeatureMock.mockReset();
+    getRuntimeLimitMock.mockReset();
     loadLicenseStatusMock.mockReset();
     loadCommercialPostureMock.mockReset();
     startProTrialMock.mockReset();
@@ -107,6 +110,7 @@ describe('RBAC paywall settings panels', () => {
     loggerErrorMock.mockReset();
 
     hasFeatureMock.mockReturnValue(true);
+    getRuntimeLimitMock.mockReturnValue(undefined);
     loadLicenseStatusMock.mockResolvedValue(undefined);
     loadCommercialPostureMock.mockResolvedValue(undefined);
     startProTrialMock.mockResolvedValue({ outcome: 'started' });
@@ -1209,5 +1213,50 @@ describe('RBAC paywall settings panels', () => {
     expect(screen.getByRole('link', { name: 'View plans' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Start trial' })).not.toBeInTheDocument();
     expect(startProTrialMock).not.toHaveBeenCalled();
+  });
+
+  it('shows the seat meter and Business upgrade links at cap, and hides commercial links when suppressed', async () => {
+    getRuntimeLimitMock.mockImplementation((key: string) =>
+      key === 'max_users'
+        ? { key: 'max_users', limit: 3, current: 3, state: 'enforced' }
+        : undefined,
+    );
+    getUsersMock.mockResolvedValue([
+      { username: 'alice', roleIds: ['admin'] },
+      { username: 'bob', roleIds: ['admin'] },
+      { username: 'carol', roleIds: ['admin'] },
+      { username: 'dave', roleIds: [] },
+    ]);
+    updateUserRolesMock.mockRejectedValueOnce(
+      Object.assign(new Error('User limit reached (3/3).'), {
+        status: 402,
+        feature: 'max_users',
+      }),
+    );
+
+    render(() => <UserAssignmentsPanel />);
+
+    expect(await screen.findByText('3 of 3 seats used')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Upgrade for unlimited seats' })).toHaveAttribute(
+      'href',
+      'https://example.com/upgrade?feature=rbac',
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Manage access for dave' }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('checkbox'));
+    fireEvent.click(within(dialog).getByRole('button', { name: /Save/i }));
+
+    expect(await within(dialog).findByRole('link', { name: 'View Business plan' })).toHaveAttribute(
+      'href',
+      'https://example.com/upgrade?feature=rbac',
+    );
+
+    cleanup();
+    presentationPolicyHidesUpgradePromptsMock.mockReturnValue(true);
+    render(() => <UserAssignmentsPanel />);
+
+    expect(await screen.findByText('3 of 3 seats used')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Upgrade for unlimited seats' })).toBeNull();
   });
 });
