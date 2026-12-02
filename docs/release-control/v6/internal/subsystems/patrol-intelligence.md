@@ -17,7 +17,7 @@
 
 ### Patrol setup stays interactive while off and empty Inbox never claims unverified health (2 December 2026)
 
-When Patrol requires setup, the setup card on the Inbox tab stays interactive even while Patrol is turned off, so operators can connect a provider and run the model check without implicitly enabling scheduled background scans. The independent operational Inbox remains available alongside setup for alert-backed items, and its empty state distinguishes Patrol readiness (`setup_required`, `off`, `pending_first_check`, `checking`, `failed`, `stale`, and `ready`): it only shows the green calm reassurance after Patrol is ready and has completed a fresh healthy check. Protection posture metadata appears in the Inbox detail strip only when the item carries a protection posture.
+When Patrol requires setup, the setup card on the Inbox tab stays interactive even while Patrol is turned off, so operators can connect a provider and run the model check without implicitly enabling scheduled background scans. The independent operational Inbox remains available alongside setup for alert-backed items, and its empty state distinguishes Patrol readiness (`setup_required`, `off`, `pending_first_check`, `checking`, `failed`, `stale`, `uncovered`, and `ready`): it only shows the green calm reassurance after Patrol is ready and has completed a fresh healthy check with positive resource coverage. Protection posture metadata appears in the Inbox detail strip only when the item carries a protection posture.
 
 
 ### A stopped container no alert covers is Patrol's to judge (12 November 2026)

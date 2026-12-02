@@ -16,7 +16,7 @@ func TestPatrolLoopRestartRetainsRemainingInterval(t *testing.T) {
 		completed := time.Now().Add(-5 * time.Minute)
 		p.runHistoryStore.Add(PatrolRunRecord{
 			ID: "before-restart", Type: "patrol", TriggerReason: "scheduled",
-			StartedAt: completed.Add(-time.Minute), CompletedAt: completed, Status: "healthy",
+			StartedAt: completed.Add(-time.Minute), CompletedAt: completed, ResourcesChecked: 1, Status: "healthy",
 		})
 		ctx, cancel := context.WithCancel(context.Background())
 		defer cancel()

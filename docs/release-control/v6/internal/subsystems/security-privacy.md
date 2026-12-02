@@ -1950,8 +1950,10 @@ remain unavailable, and a failed observation is retried before coverage returns.
 
 `InvestigationHandoffReason` in `pkg/aicontracts/investigation_telemetry.go`
 is a closed vocabulary. Model conclusions may classify human decision,
-missing evidence or unsupported remediation; known command/guest-action access,
-expiry and planning-continuation facts own their runtime categories. No
+missing evidence or unsupported remediation. A specific recorded handoff reason
+survives measurement and replay. If the reason is absent, unspecified or invalid,
+an expired action, disabled commands or unavailable guest actions supply the
+fallback category in that order. No
 heuristic reads customer prose to classify a handoff. Unknown attribution is
 unspecified. Labels do not grant authority or score model quality.
 `internal/telemetry/patrol_investigation_runs.go` owns the outbound projection.

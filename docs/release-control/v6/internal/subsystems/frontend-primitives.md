@@ -1148,6 +1148,8 @@ keyboard/touch controls at desktop and phone widths.
 
 ### Patrol setup panel uses existing form primitives
 
+The empty Inbox uses neutral styling when the latest check has no recorded resource coverage. A fresh timestamp alone cannot enable the healthy empty state. Alert-backed items remain available for review.
+
 `PatrolSetupPanel.tsx` builds the provider choice from `SelectionCardGroup`
 (compact), the inputs from the shared form classes, results from
 `InlineNotice`, and actions from `Button`. It adds no shared primitive; at

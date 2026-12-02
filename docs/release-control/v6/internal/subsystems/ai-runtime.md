@@ -25,6 +25,14 @@ that same result. Successful reads retain their content and execution provenance
 
 ## Purpose
 
+### Full Patrol checks require resource coverage
+
+A full check with no resources in its enabled inventory records an incomplete
+check with the reason “No resources checked”. It skips model analysis and leaves
+the provider circuit alone. Historical healthy full checks with zero recorded
+coverage use the same verdict when read from persisted history. Their timestamps,
+usage, findings and tool evidence remain available.
+
 ### Capability-aware Patrol tool scoping preserves configured integrations and deterministic schema order (2 December 2026)
 
 Patrol detection and investigation manifests scope optional domain tools (`pulse_docker`, `pulse_kubernetes`, `pulse_pmg`, and `pulse_storage`) to active estate capabilities resolved from both configured integrations (PVE, PBS, PMG, TrueNAS, Proxmox guest Docker discovery, and connection-health records) and observed runtime inventory. Startup or unpopulated estates fail open until runtime inventory arrives, configured-but-disconnected integrations retain their tools, Proxmox estates always retain `pulse_storage` for pools, snapshots, backups, and replication, explicit `PatrolAnalyzeDocker` and `PatrolAnalyzeStorage` flags remain authoritative, and filtered manifests preserve exact deterministic tool order.
@@ -1766,8 +1774,10 @@ remain unavailable, and a failed observation is retried before coverage returns.
 
 `InvestigationHandoffReason` in `pkg/aicontracts/investigation_telemetry.go`
 is a closed vocabulary. Model conclusions may classify human decision,
-missing evidence or unsupported remediation; known command/guest-action access,
-expiry and planning-continuation facts own their runtime categories. No
+missing evidence or unsupported remediation. A specific recorded handoff reason
+survives measurement and replay. If the reason is absent, unspecified or invalid,
+an expired action, disabled commands or unavailable guest actions supply the
+fallback category in that order. No
 heuristic reads customer prose to classify a handoff. Unknown attribution is
 unspecified. Labels do not grant authority or score model quality.
 `internal/telemetry/patrol_investigation_runs.go` owns the outbound projection.

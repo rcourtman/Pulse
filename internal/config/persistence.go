@@ -3820,6 +3820,7 @@ type PatrolRunRecord struct {
 	FindingIDs       []string `json:"finding_ids"`
 	ErrorCount       int      `json:"error_count"`
 	Status           string   `json:"status"` // "healthy", "issues_found", "critical", "error"
+	ErrorCode        string   `json:"error_code,omitempty"`
 	ErrorSummary     string   `json:"error_summary,omitempty"`
 	ErrorDetail      string   `json:"error_detail,omitempty"`
 	// Triage stats
@@ -3869,6 +3870,7 @@ type patrolRunRecordJSON struct {
 	FindingIDs                []string                            `json:"finding_ids"`
 	ErrorCount                int                                 `json:"error_count"`
 	Status                    string                              `json:"status"`
+	ErrorCode                 string                              `json:"error_code,omitempty"`
 	ErrorSummary              string                              `json:"error_summary,omitempty"`
 	ErrorDetail               string                              `json:"error_detail,omitempty"`
 	TriageFlags               int                                 `json:"triage_flags"`
@@ -3962,6 +3964,7 @@ func (r PatrolRunRecord) MarshalJSON() ([]byte, error) {
 		FindingIDs:                normalized.FindingIDs,
 		ErrorCount:                normalized.ErrorCount,
 		Status:                    normalized.Status,
+		ErrorCode:                 normalized.ErrorCode,
 		ErrorSummary:              normalized.ErrorSummary,
 		ErrorDetail:               normalized.ErrorDetail,
 		TriageFlags:               normalized.TriageFlags,
@@ -4016,6 +4019,7 @@ func (r *PatrolRunRecord) UnmarshalJSON(data []byte) error {
 		FindingIDs:                payload.FindingIDs,
 		ErrorCount:                payload.ErrorCount,
 		Status:                    payload.Status,
+		ErrorCode:                 payload.ErrorCode,
 		ErrorSummary:              payload.ErrorSummary,
 		ErrorDetail:               payload.ErrorDetail,
 		TriageFlags:               payload.TriageFlags,

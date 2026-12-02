@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "base_sha": "ccc7ebb2e93adb507f57f9f95086e621a9468f10",
+  "verified_at": "2026-12-02T23:35:49Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/api/patrol.ts",
+    "frontend-modern/src/features/patrol/patrolControlPresentation.ts",
+    "frontend-modern/src/utils/patrolRunPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/api/patrol.ts": "58b6e3e33483bcc965cc88f7da087bfe0e2fdb1e5b49c363c0e9e0a14c183376",
+    "frontend-modern/src/features/patrol/patrolControlPresentation.ts": "31738d6135403d87fb451753238333488d664ce96069304b87c8e24c476766f6",
+    "frontend-modern/src/utils/patrolRunPresentation.ts": "c3f00a875550944a9abcc19e8c4f134ff90ad965a5cbf42227e0ba1e20d905f7"
+  },
+  "routes": [
+    "/patrol",
+    "/patrol/activity"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Empty Inbox with a new incomplete check, an older healthy record with zero coverage, and a healthy check covering nine resources",
+    "An open alert alongside an incomplete check",
+    "History details for a new and a normalized older zero-coverage check, a healthy covered check, and genuine provider failures with zero and seven resources"
+  ],
+  "interactions": [
+    "Inspected the empty and covered Inbox on desktop and phone, then opened the alert using Enter to read its next step",
+    "Reloaded Activity, opened History and selected runs using the keyboard. Verified both no_resources records omit the model settings action and both genuine provider failures keep it",
+    "Inspected rendered detail panels and checked for horizontal overflow on both viewports"
+  ]
+}

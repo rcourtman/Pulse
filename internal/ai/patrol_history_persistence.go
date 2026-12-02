@@ -2,6 +2,7 @@
 package ai
 
 import (
+	"strings"
 	"sync"
 	"time"
 
@@ -85,6 +86,7 @@ func (a *PatrolHistoryPersistenceAdapter) SavePatrolRunHistory(runs []PatrolRunR
 			FindingIDs:                normalized.FindingIDs,
 			ErrorCount:                normalized.ErrorCount,
 			Status:                    normalized.Status,
+			ErrorCode:                 normalized.ErrorCode,
 			ErrorSummary:              normalized.ErrorSummary,
 			ErrorDetail:               normalized.ErrorDetail,
 			TriageFlags:               normalized.TriageFlags,
@@ -146,6 +148,7 @@ func (a *PatrolHistoryPersistenceAdapter) LoadPatrolRunHistory() ([]PatrolRunRec
 			FindingIDs:                r.FindingIDs,
 			ErrorCount:                r.ErrorCount,
 			Status:                    r.Status,
+			ErrorCode:                 r.ErrorCode,
 			ErrorSummary:              r.ErrorSummary,
 			ErrorDetail:               r.ErrorDetail,
 			TriageFlags:               r.TriageFlags,
@@ -256,6 +259,24 @@ func NewPatrolRunHistoryStore(maxRuns int) *PatrolRunHistoryStore {
 	}
 }
 
+// Older versions could persist a healthy verdict for a full check with no
+// coverage. Keep its timestamps, findings, model usage and tool evidence.
+func correctEmptyPatrolVerdict(run *PatrolRunRecord) {
+	if run.ResourcesChecked != 0 || !isFullPatrolRun(*run) || run.Status != "healthy" || run.CompletedAt.IsZero() {
+		return
+	}
+	run.Status = "error"
+	run.ErrorCount = max(1, run.ErrorCount)
+	if run.ErrorSummary == "" {
+		run.ErrorCode = patrolRunErrorNoResources
+		run.ErrorSummary = patrolNoResourcesSummary
+		run.ErrorDetail = patrolNoResourcesDetail
+	}
+	run.FindingsSummary = patrolNoResourcesSummary
+	run.AIAnalysis = replacePatrolSummarySection(run.AIAnalysis, "Infrastructure Status", patrolNoResourcesDetail)
+	run.AIAnalysis = strings.ReplaceAll(run.AIAnalysis, "- No findings reported — all clear.", "- No findings recorded. Coverage was unavailable.")
+}
+
 // SetPersistence sets the persistence layer and loads existing history
 func (s *PatrolRunHistoryStore) SetPersistence(p PatrolHistoryPersistence) error {
 	s.mu.Lock()
@@ -271,6 +292,9 @@ func (s *PatrolRunHistoryStore) SetPersistence(p PatrolHistoryPersistence) error
 		if len(runs) > 0 {
 			if len(runs) > s.maxRuns {
 				runs = runs[:s.maxRuns]
+			}
+			for i := range runs {
+				correctEmptyPatrolVerdict(&runs[i])
 			}
 			s.mu.Lock()
 			s.runs = runs
@@ -324,6 +348,7 @@ func (s *PatrolRunHistoryStore) SetSchedule(next time.Time, interval time.Durati
 
 // Add adds a new patrol run to the history
 func (s *PatrolRunHistoryStore) Add(run PatrolRunRecord) {
+	correctEmptyPatrolVerdict(&run)
 	if run.DurationMs == 0 && run.Duration > 0 {
 		run.DurationMs = run.Duration.Milliseconds()
 	}

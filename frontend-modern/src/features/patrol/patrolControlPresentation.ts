@@ -671,7 +671,14 @@ export function getPatrolWatchOnlyInvestigationNudge(
 }
 
 export type PatrolCheckReadinessState =
-  'off' | 'setup_required' | 'pending_first_check' | 'checking' | 'failed' | 'stale' | 'ready';
+  | 'off'
+  | 'setup_required'
+  | 'pending_first_check'
+  | 'checking'
+  | 'failed'
+  | 'stale'
+  | 'uncovered'
+  | 'ready';
 
 export interface PatrolCheckReadinessInput {
   patrolEnabled: boolean;
@@ -679,14 +686,19 @@ export interface PatrolCheckReadinessInput {
   checking?: boolean;
   latestRun?:
     | (Pick<PatrolRunRecord, 'error_count' | 'status'> &
-        Partial<Pick<PatrolRunRecord, 'completed_at'>>)
+        Partial<Pick<PatrolRunRecord, 'completed_at' | 'resources_checked'>>)
     | null;
   patrolStatus?:
     | (Pick<PatrolStatus, 'running'> &
         Partial<
           Pick<
             PatrolStatus,
-            'error_count' | 'interval_ms' | 'last_patrol_at' | 'next_patrol_at' | 'runtime_state'
+            | 'error_count'
+            | 'interval_ms'
+            | 'last_patrol_at'
+            | 'next_patrol_at'
+            | 'resources_checked'
+            | 'runtime_state'
           >
         >)
     | null;
@@ -729,7 +741,10 @@ export function resolvePatrolCheckReadinessState(
   if (!Number.isFinite(lastCheckMs) || lastCheckMs > nowMs) {
     return 'pending_first_check';
   }
-  return 'ready';
+  const checked = input.latestRun
+    ? input.latestRun.resources_checked
+    : input.patrolStatus?.resources_checked;
+  return normalizeCount(checked) > 0 ? 'ready' : 'uncovered';
 }
 
 export function getPatrolInboxEmptyStatePresentation(
@@ -754,6 +769,13 @@ export function getPatrolInboxEmptyStatePresentation(
         trustworthyCalm: false,
         heading: 'No items in your Inbox',
         detail: 'No open alert items right now. Patrol has not completed its first check yet.',
+      };
+    case 'uncovered':
+      return {
+        trustworthyCalm: false,
+        heading: 'No items in your Inbox',
+        detail:
+          'The last Patrol check recorded no resource coverage. Check your monitored resources.',
       };
     case 'checking':
       return {

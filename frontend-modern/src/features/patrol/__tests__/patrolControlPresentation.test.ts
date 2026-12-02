@@ -769,15 +769,36 @@ describe('resolvePatrolCheckReadinessState and getPatrolInboxEmptyStatePresentat
       resolvePatrolCheckReadinessState({
         patrolEnabled: true,
         setupRequired: false,
-        latestRun: { error_count: 0, status: 'healthy', completed_at: '2026-12-02T11:30:00Z' },
+        latestRun: {
+          error_count: 0,
+          status: 'healthy',
+          resources_checked: 1,
+          completed_at: '2026-12-02T11:30:00Z',
+        },
         nowMs,
       }),
     ).toBe('ready');
+
+    expect(
+      resolvePatrolCheckReadinessState({
+        patrolEnabled: true,
+        setupRequired: false,
+        latestRun: {
+          status: 'healthy',
+          error_count: 0,
+          resources_checked: 0,
+          completed_at: '2026-12-02T11:30:00Z',
+        },
+        patrolStatus: { running: false, resources_checked: 12 },
+        nowMs,
+      }),
+    ).toBe('uncovered');
 
     for (const nonReady of [
       'setup_required',
       'off',
       'pending_first_check',
+      'uncovered',
       'checking',
       'failed',
       'stale',

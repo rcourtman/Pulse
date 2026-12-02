@@ -21,6 +21,14 @@
 
 ## Purpose
 
+### Patrol run coverage errors
+
+The run history API returns `error_code: "no_resources"` for a full check
+that could not assess any enabled resources. The optional code survives
+history reload. A zero resource count alone does not identify the cause of a
+historical failure. Clients can still offer provider settings for earlier
+runs with a provider error.
+
 ### Hosted Cloud Companion admin API routes (Stage 2 Build, 1 December 2026)
 
 `internal/api/companion_handlers.go`, `router_routes_ai_relay.go`, and `frontend-modern/src/api/companion.ts` add five admin-only, `relay`-entitled routes: `GET /api/settings/companion`, `PUT /api/settings/companion`, `POST /api/settings/companion/test-alert`, `POST /api/settings/companion/browser-token`, and `DELETE /api/settings/companion/browser-token`. Responses set `Cache-Control: no-store`, redact saved webhook URLs to host-only display, validate public HTTPS webhook targets against loopback/private/link-local addresses, store only SHA-256 browser token hashes in encrypted `relay.enc`, and expose generated remote links once at creation time. Covered by `internal/api/companion_handlers_test.go`, `internal/api/route_inventory_test.go`, and `frontend-modern/src/api/__tests__/companion.test.ts`.
@@ -1848,8 +1856,10 @@ remain unavailable, and a failed observation is retried before coverage returns.
 
 `InvestigationHandoffReason` in `pkg/aicontracts/investigation_telemetry.go`
 is a closed vocabulary. Model conclusions may classify human decision,
-missing evidence or unsupported remediation; known command/guest-action access,
-expiry and planning-continuation facts own their runtime categories. No
+missing evidence or unsupported remediation. A specific recorded handoff reason
+survives measurement and replay. If the reason is absent, unspecified or invalid,
+an expired action, disabled commands or unavailable guest actions supply the
+fallback category in that order. No
 heuristic reads customer prose to classify a handoff. Unknown attribution is
 unspecified. Labels do not grant authority or score model quality.
 `internal/telemetry/patrol_investigation_runs.go` owns the outbound projection.
