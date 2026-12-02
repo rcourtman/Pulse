@@ -16,12 +16,29 @@ type reportingActivityRecorder interface {
 	RecordReportingActivity(config.ReportingActivityEvent) error
 }
 
+type reportingActivityConsentRecorder interface {
+	RecordReportingActivityWithRootConsent(*config.ConfigPersistence, config.ReportingActivityEvent, uint64) (bool, error)
+}
+
 func (h *ReportingHandlers) recordReportingActivity(event config.ReportingActivityEvent) {
-	if h == nil || mock.IsMockEnabled() {
+	if h == nil || mock.IsMockEnabled() || h.settingsStore == nil {
+		return
+	}
+	if consentRecorder, ok := h.settingsStore.(reportingActivityConsentRecorder); ok {
+		gen := config.TelemetryConsentGeneration()
+		if _, err := consentRecorder.RecordReportingActivityWithRootConsent(nil, event, gen); err != nil {
+			// No report, scope, recipient, schedule or error content enters this log.
+			log.Debug().Msg("Unable to retain aggregate reporting activity")
+		}
 		return
 	}
 	recorder, ok := h.settingsStore.(reportingActivityRecorder)
 	if !ok {
+		return
+	}
+	if settings, err := h.settingsStore.LoadSystemSettings(); err != nil {
+		return
+	} else if settings != nil && settings.TelemetryEnabled != nil && !*settings.TelemetryEnabled {
 		return
 	}
 	if err := recorder.RecordReportingActivity(event); err != nil {

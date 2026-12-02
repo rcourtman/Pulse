@@ -14,7 +14,9 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
+	"unicode"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/alerts"
 	"github.com/rcourtman/pulse-go-rewrite/internal/crypto"
@@ -29,7 +31,54 @@ import (
 
 // ConfigPersistence handles saving and loading configuration
 type ConfigPersistence struct {
-	mu                         persistenceMutex
+	mu                           persistenceMutex
+	systemSettingsMu             persistenceMutex // Dedicated per-directory lock isolating system.json from c.mu (API tokens/auth).
+	topologyMu                   persistenceMutex // Dedicated per-directory lock isolating topology tally files from c.mu and systemSettingsMu.
+	topologyFailedDays           map[string]uint8
+	topologyHistoryLostDay       string
+	topologyPrunedBefore         string
+	topologyHighWaterMu          sync.Mutex // Fast in-memory lock (no disk I/O) for pending writes and dropped/timeout failures.
+	localTopologyHW              topologyDirHighWaterState
+	topologyPendingWriteDays     map[string]int
+	topologyInMemoryMaxFailedDay string
+	// Local fallback only for literal test fixtures with empty configDir.
+	topologyEnvLocalForcedEnabled        atomic.Bool
+	topologyEnvLocalForcedDisabled       atomic.Bool
+	topologyInMemoryRequestLossDay       string
+	topologyInMemoryRequestLossGen       uint64
+	topologyDirtyUncertaintyDay          string
+	topologyDirtyMaintenanceCheckConsent bool
+	topologyDirtyMaintenanceConsentGen   uint64
+	topologyDirtyRequestLossDay          string
+	topologyDirtyRequestLossGen          uint64
+	topologyDirtyPrunedBefore            string
+	topologyDirtyMissingDay              string
+	topologyDirtyMarkMissing             bool
+	topologyDirtyClearMissing            bool
+	topologyDirtyReappearedBeforeMissing bool
+	topologyDirtyFailedDays              map[string]topologyFailedDayRetry
+	topologyRetryUncertaintyDay          string
+	topologyRetryMaintenanceCheckConsent bool
+	topologyRetryMaintenanceConsentGen   uint64
+	topologyRetryRequestLossDay          string
+	topologyRetryRequestLossGen          uint64
+	topologyRetryPrunedBefore            string
+	topologyRetryMissingDay              string
+	topologyRetryMarkMissing             bool
+	topologyRetryClearMissing            bool
+	topologyRetryReappearedBeforeMissing bool
+	topologyRetryFailedDays              map[string]topologyFailedDayRetry
+	topologyInFlightFailedDays           map[string]topologyFailedDayRetry
+	topologyInFlightMarkMissing          bool
+	topologyInFlightUncertaintyDay       string
+	topologyInFlightPrunedBefore         string
+	topologyDirtyLossWorkerRunning       bool
+	topologyInitPending                  bool
+	topologyInitDone                     chan struct{}
+	topologyClosed                       bool
+	topologyUncertaintyWG                sync.WaitGroup
+	// topologyTallyMissing and topologyMissingClearedInMemory live on topologyHW() so multiple handles share them.
+	tenantScoped               bool       // Non-default org persistence never governs root telemetry consent.
 	patrolHistoryMu            sync.Mutex // Serializes history/schedule read-modify-write updates.
 	tx                         *importTransaction
 	configDir                  string
@@ -61,6 +110,7 @@ type ConfigPersistence struct {
 	orgFile                    string
 	relayFile                  string
 	crypto                     *crypto.CryptoManager
+	fsMu                       sync.RWMutex
 	fs                         FileSystem
 
 	// Lazy loaded metadata stores
@@ -315,19 +365,43 @@ func NewConfigPersistence(configDir string) *ConfigPersistence {
 }
 
 func newConfigPersistence(configDir string) (*ConfigPersistence, error) {
+	return newConfigPersistenceWithMode(configDir, false)
+}
+
+func newConfigPersistenceReadOnly(configDir string) (*ConfigPersistence, error) {
+	return newConfigPersistenceWithMode(configDir, true)
+}
+
+func newConfigPersistenceWithMode(configDir string, readOnly bool) (*ConfigPersistence, error) {
 	resolvedConfigDir, resolvedPaths, err := resolveConfigPersistencePaths(configDir)
 	if err != nil {
 		return nil, err
 	}
 
-	// Initialize crypto manager
-	cryptoMgr, err := crypto.NewCryptoManagerAt(resolvedConfigDir)
-	if err != nil {
-		return nil, err
+	var cryptoMgr *crypto.CryptoManager
+	if readOnly {
+		cryptoMgr, err = crypto.LoadCryptoManagerReadOnlyAt(resolvedConfigDir)
+		if err != nil {
+			return nil, err
+		}
+	} else {
+		// Initialize crypto manager
+		cryptoMgr, err = crypto.NewCryptoManagerAt(resolvedConfigDir)
+		if err != nil {
+			return nil, err
+		}
 	}
 
+	dirLockKey := registerCanonicalDirKey(resolvedConfigDir)
+	var systemSettingsLockKey, topologyLockKey string
+	if dirLockKey != "" {
+		systemSettingsLockKey = dirLockKey + "\x00system-settings"
+		topologyLockKey = dirLockKey + "\x00topology-tally"
+	}
 	cp := &ConfigPersistence{
-		mu:                         persistenceMutex{directory: resolvedConfigDir},
+		mu:                         persistenceMutex{directory: dirLockKey},
+		systemSettingsMu:           persistenceMutex{directory: systemSettingsLockKey},
+		topologyMu:                 persistenceMutex{directory: topologyLockKey},
 		configDir:                  resolvedConfigDir,
 		alertFile:                  resolvedPaths.alertFile,
 		alertIntentFile:            resolvedPaths.alertIntentFile,
@@ -474,6 +548,7 @@ func (c *ConfigPersistence) saveOrganization(org *models.Organization) error {
 		return fmt.Errorf("failed to write org file: %w", err)
 	}
 	org.PersistenceVersion = organizationVersion(c.orgFile, data)
+	AdvanceOrgMembershipGeneration()
 
 	log.Debug().Str("org_id", org.ID).Msg("Saved organization metadata")
 	return nil
@@ -518,6 +593,20 @@ func (c *ConfigPersistence) writeConfigFileLocked(path string, data []byte, perm
 	return writeConfigFileAtomic(c.fs, path, data, perm)
 }
 
+// writeConfigFileDurableLocked writes a config file durably (fsync file +
+// parent dir), or stages it in an active import transaction (whose Commit
+// fsyncs file + parent dir). Caller MUST hold c.mu.
+func (c *ConfigPersistence) writeConfigFileDurableLocked(path string, data []byte, perm os.FileMode) error {
+	tx := c.tx
+	if tx != nil {
+		if err := tx.StageFile(path, data, perm); err != nil {
+			return fmt.Errorf("stage config file %s: %w", path, err)
+		}
+		return nil
+	}
+	return writeConfigFileAtomicDurable(c.fs, path, data, perm)
+}
+
 // writeConfigBackupLocked preserves ordinary backup writes, but makes them
 // part of an active import instead of changing recovery files before commit.
 // Caller must hold c.mu.
@@ -549,6 +638,10 @@ func (c *ConfigPersistence) preserveCorruptConfigFileLocked(path string) error {
 // saveJSON is a generic helper that marshals data to JSON, optionally encrypts,
 // and writes to file. Caller must NOT already hold c.mu.
 func saveJSON[T any](c *ConfigPersistence, filePath string, data T, encrypt bool) error {
+	return saveJSONWithLimit(c, filePath, data, encrypt, maxConfigStateFileSizeBytes)
+}
+
+func saveJSONWithLimit[T any](c *ConfigPersistence, filePath string, data T, encrypt bool, maxBytes int64) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
@@ -565,6 +658,10 @@ func saveJSON[T any](c *ConfigPersistence, filePath string, data T, encrypt bool
 		jsonData = encrypted
 	}
 
+	if maxBytes > 0 && int64(len(jsonData)) > maxBytes {
+		return fmt.Errorf("%w: encoded config data for %s is %d bytes (limit %d)", ErrFileTooLarge, filePath, len(jsonData), maxBytes)
+	}
+
 	if err := c.EnsureConfigDir(); err != nil {
 		return fmt.Errorf("prepare config directory for %s: %w", filePath, err)
 	}
@@ -576,12 +673,20 @@ func saveJSON[T any](c *ConfigPersistence, filePath string, data T, encrypt bool
 }
 
 func rewriteEncryptedJSONLocked(c *ConfigPersistence, filePath string, jsonData []byte, context string) error {
+	return rewriteEncryptedJSONWithLimitLocked(c, filePath, jsonData, context, maxConfigStateFileSizeBytes)
+}
+
+func rewriteEncryptedJSONWithLimitLocked(c *ConfigPersistence, filePath string, jsonData []byte, context string, maxBytes int64) error {
 	if c.crypto != nil {
 		encrypted, err := c.crypto.Encrypt(jsonData)
 		if err != nil {
 			return fmt.Errorf("encrypt %s: %w", context, err)
 		}
 		jsonData = encrypted
+	}
+
+	if maxBytes > 0 && int64(len(jsonData)) > maxBytes {
+		return fmt.Errorf("%w: encoded %s is %d bytes (limit %d)", ErrFileTooLarge, context, len(jsonData), maxBytes)
 	}
 
 	if err := c.writeConfigFileLocked(filePath, jsonData, 0600); err != nil {
@@ -595,11 +700,11 @@ func rewriteEncryptedSliceLocked[T any](c *ConfigPersistence, filePath string, d
 	if err != nil {
 		return fmt.Errorf("marshal %s: %w", context, err)
 	}
-	return rewriteEncryptedJSONLocked(c, filePath, jsonData, context)
+	return rewriteEncryptedJSONWithLimitLocked(c, filePath, jsonData, context, maxConfigSliceFileSizeBytes)
 }
 
 func loadEncryptedJSONLocked[T any](c *ConfigPersistence, filePath string, target *T, context string) (bool, []byte, error) {
-	data, err := c.fs.ReadFile(filePath)
+	data, err := readLimitedRegularFileFS(c.fs, filePath, maxConfigStateFileSizeBytes)
 	if err != nil {
 		return false, nil, err
 	}
@@ -625,10 +730,23 @@ func loadEncryptedJSONLocked[T any](c *ConfigPersistence, filePath string, targe
 // and unmarshals into a slice of T. Returns an empty slice if the file doesn't
 // exist or is empty. Caller must NOT already hold c.mu.
 func loadSlice[T any](c *ConfigPersistence, filePath string, decrypt bool) ([]T, error) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
+	return loadSliceWithMode[T](c, filePath, decrypt, false)
+}
 
-	data, err := c.fs.ReadFile(filePath)
+func loadSliceReadOnly[T any](c *ConfigPersistence, filePath string, decrypt bool) ([]T, error) {
+	return loadSliceWithMode[T](c, filePath, decrypt, true)
+}
+
+func loadSliceWithMode[T any](c *ConfigPersistence, filePath string, decrypt bool, readOnly bool) ([]T, error) {
+	if readOnly {
+		c.mu.RLock()
+		defer c.mu.RUnlock()
+	} else {
+		c.mu.Lock()
+		defer c.mu.Unlock()
+	}
+
+	data, err := readLimitedRegularFileFS(c.fs, filePath, maxConfigSliceFileSizeBytes)
 	if err != nil {
 		if os.IsNotExist(err) {
 			return []T{}, nil
@@ -655,7 +773,7 @@ func loadSlice[T any](c *ConfigPersistence, filePath string, decrypt bool) ([]T,
 		return nil, fmt.Errorf("decode config file %s: %w", filePath, err)
 	}
 
-	if migratedPlaintext {
+	if migratedPlaintext && !readOnly {
 		if err := rewriteEncryptedSliceLocked(c, filePath, result, "config slice migration rewrite"); err != nil {
 			return nil, err
 		}
@@ -667,10 +785,23 @@ func loadSlice[T any](c *ConfigPersistence, filePath string, decrypt bool) ([]T,
 // loadJSON is a generic helper that reads a JSON file, optionally decrypts,
 // and unmarshals into the provided target value. Caller must NOT already hold c.mu.
 func loadJSON[T any](c *ConfigPersistence, filePath string, decrypt bool, target *T) error {
-	c.mu.Lock()
-	defer c.mu.Unlock()
+	return loadJSONWithMode(c, filePath, decrypt, target, false)
+}
 
-	data, err := c.fs.ReadFile(filePath)
+func loadJSONReadOnly[T any](c *ConfigPersistence, filePath string, decrypt bool, target *T) error {
+	return loadJSONWithMode(c, filePath, decrypt, target, true)
+}
+
+func loadJSONWithMode[T any](c *ConfigPersistence, filePath string, decrypt bool, target *T, readOnly bool) error {
+	if readOnly {
+		c.mu.RLock()
+		defer c.mu.RUnlock()
+	} else {
+		c.mu.Lock()
+		defer c.mu.Unlock()
+	}
+
+	data, err := readLimitedRegularFileFS(c.fs, filePath, maxConfigStateFileSizeBytes)
 	if err != nil {
 		return fmt.Errorf("read config file %s: %w", filePath, err)
 	}
@@ -689,7 +820,7 @@ func loadJSON[T any](c *ConfigPersistence, filePath string, decrypt bool, target
 		return fmt.Errorf("decode config file %s: %w", filePath, err)
 	}
 
-	if migratedPlaintext {
+	if migratedPlaintext && !readOnly {
 		if err := rewriteEncryptedJSONLocked(c, filePath, data, "config object migration rewrite"); err != nil {
 			return err
 		}
@@ -721,12 +852,40 @@ func persistMetadata(fs FileSystem, dataPath, fileName string, data []byte) erro
 	return nil
 }
 
+// persistMetadataDurable writes metadata atomically and fsyncs both the file
+// and its parent directory before returning so acknowledged security policy
+// overrides survive power loss.
+func persistMetadataDurable(fs FileSystem, dataPath, fileName string, data []byte) error {
+	filePath := filepath.Join(dataPath, fileName)
+
+	log.Debug().Str("path", filePath).Msg("Saving metadata durably to disk")
+
+	if err := fs.MkdirAll(dataPath, 0o700); err != nil {
+		return fmt.Errorf("failed to create data directory: %w", err)
+	}
+
+	if err := writeConfigFileAtomicDurable(fs, filePath, data, 0o600); err != nil {
+		return fmt.Errorf("failed to durably persist metadata file: %w", err)
+	}
+
+	return nil
+}
+
 // LoadAPITokens loads API token metadata from disk. Only a first load may
 // interpret a missing file as an unconfigured installation. A present file must
 // contain complete JSON; a zero-byte/truncated write is not an empty inventory.
 func (c *ConfigPersistence) LoadAPITokens() ([]APITokenRecord, error) {
-	tokens, _, err := c.loadAPITokenSnapshot(true)
+	tokens, _, _, err := c.loadAPITokenSnapshotWithGen(true)
 	return tokens, err
+}
+
+// LoadAPITokenSnapshotForReload loads the authoritative API token inventory
+// for a running server hot reload (requiring an existing file so a replacement
+// gap cannot wipe live tokens) and returns the post-migration token generation
+// captured inside c.mu.Lock().
+func (c *ConfigPersistence) LoadAPITokenSnapshotForReload() ([]APITokenRecord, uint64, error) {
+	tokens, _, gen, err := c.loadAPITokenSnapshotWithGen(false)
+	return tokens, gen, err
 }
 
 // A hot reload needs positive saved authority, including for an empty inventory.
@@ -737,15 +896,23 @@ func (c *ConfigPersistence) LoadAPITokens() ([]APITokenRecord, error) {
 // A canonical migration may rewrite the file; polling will observe that new
 // encoding on its next pass without overlooking any intervening withdrawal.
 func (c *ConfigPersistence) loadAPITokenSnapshot(allowMissing bool) ([]APITokenRecord, string, error) {
+	tokens, hash, _, err := c.loadAPITokenSnapshotWithGen(allowMissing)
+	return tokens, hash, err
+}
+
+func (c *ConfigPersistence) loadAPITokenSnapshotWithGen(allowMissing bool) ([]APITokenRecord, string, uint64, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	return c.loadAPITokenSnapshotLocked(allowMissing)
+}
 
-	data, err := c.fs.ReadFile(c.apiTokensFile)
+func (c *ConfigPersistence) loadAPITokenSnapshotLocked(allowMissing bool) ([]APITokenRecord, string, uint64, error) {
+	data, err := readLimitedRegularFileFS(c.fs, c.apiTokensFile, maxAPITokensFileSizeBytes)
 	if err != nil {
 		if allowMissing && os.IsNotExist(err) {
-			return []APITokenRecord{}, "", nil
+			return []APITokenRecord{}, "", APITokensGeneration(), nil
 		}
-		return nil, "", fmt.Errorf("read api tokens file %s: %w", c.apiTokensFile, err)
+		return nil, "", 0, fmt.Errorf("read api tokens file %s: %w", c.apiTokensFile, err)
 	}
 	digest := sha256.Sum256(data)
 
@@ -761,16 +928,23 @@ func (c *ConfigPersistence) loadAPITokenSnapshot(allowMissing bool) ([]APITokenR
 
 	var tokens []APITokenRecord
 	if err := json.Unmarshal(data, &tokens); err != nil {
-		return nil, "", fmt.Errorf("decode api tokens file %s: %w", c.apiTokensFile, err)
+		return nil, "", 0, fmt.Errorf("decode api tokens file %s: %w", c.apiTokensFile, err)
+	}
+	// Legacy Pulse releases serialized a nil token slice as JSON null when the
+	// last token was revoked (explicitly tested in watcher_test.go and
+	// watcher_token_discovery_test.go). Normalize nil to an empty slice while
+	// continuing to reject non-array/malformed payloads.
+	if tokens == nil {
+		tokens = []APITokenRecord{}
 	}
 
 	migrations, err := canonicalizeAPITokens(tokens)
 	if err != nil {
-		return nil, "", fmt.Errorf("validate api token authority in %s: %w", c.apiTokensFile, err)
+		return nil, "", 0, fmt.Errorf("validate api token authority in %s: %w", c.apiTokensFile, err)
 	}
 	if migratedPlaintext || migrations.changed() {
-		if err := c.persistAPITokensLocked(tokens); err != nil {
-			return nil, "", fmt.Errorf("persist canonical api tokens file %s: %w", c.apiTokensFile, err)
+		if err := c.persistAPITokensLockedWithGen(tokens, false); err != nil {
+			return nil, "", 0, fmt.Errorf("persist canonical api tokens file %s: %w", c.apiTokensFile, err)
 		}
 		log.Warn().
 			Bool("encrypted_plaintext", migratedPlaintext && c.crypto != nil).
@@ -781,7 +955,7 @@ func (c *ConfigPersistence) loadAPITokenSnapshot(allowMissing bool) ([]APITokenR
 			Msg("Migrated API token metadata before loading")
 	}
 
-	return tokens, hex.EncodeToString(digest[:]), nil
+	return tokens, hex.EncodeToString(digest[:]), APITokensGeneration(), nil
 }
 
 // SaveTrueNASConfig persists TrueNAS instance configuration to encrypted storage.
@@ -793,12 +967,30 @@ func (c *ConfigPersistence) SaveTrueNASConfig(instances []TrueNASInstance) error
 			stored[i] = storedTrueNASInstance{TrueNASInstance: instance, ScopeConfigured: true}
 		}
 	}
-	return saveJSON(c, c.trueNASFile, stored, true)
+	return saveJSONWithLimit(c, c.trueNASFile, stored, true, maxConfigSliceFileSizeBytes)
 }
 
 // LoadTrueNASConfig loads TrueNAS instance configuration from encrypted storage.
 func (c *ConfigPersistence) LoadTrueNASConfig() ([]TrueNASInstance, error) {
-	stored, err := loadSlice[storedTrueNASInstance](c, c.trueNASFile, true)
+	return c.loadTrueNASConfig(false)
+}
+
+// LoadTrueNASConfigReadOnly loads TrueNAS instance configuration without
+// rewriting legacy plaintext files.
+func (c *ConfigPersistence) LoadTrueNASConfigReadOnly() ([]TrueNASInstance, error) {
+	return c.loadTrueNASConfig(true)
+}
+
+func (c *ConfigPersistence) loadTrueNASConfig(readOnly bool) ([]TrueNASInstance, error) {
+	var (
+		stored []storedTrueNASInstance
+		err    error
+	)
+	if readOnly {
+		stored, err = loadSliceReadOnly[storedTrueNASInstance](c, c.trueNASFile, true)
+	} else {
+		stored, err = loadSlice[storedTrueNASInstance](c, c.trueNASFile, true)
+	}
 	if err != nil || stored == nil {
 		return nil, err
 	}
@@ -820,13 +1012,19 @@ func (c *ConfigPersistence) LoadTrueNASConfig() ([]TrueNASInstance, error) {
 // SaveVMwareConfig persists VMware vCenter instance configuration to encrypted
 // storage.
 func (c *ConfigPersistence) SaveVMwareConfig(instances []VMwareVCenterInstance) error {
-	return saveJSON(c, c.vmwareFile, instances, true)
+	return saveJSONWithLimit(c, c.vmwareFile, instances, true, maxConfigSliceFileSizeBytes)
 }
 
 // LoadVMwareConfig loads VMware vCenter instance configuration from encrypted
 // storage.
 func (c *ConfigPersistence) LoadVMwareConfig() ([]VMwareVCenterInstance, error) {
 	return loadSlice[VMwareVCenterInstance](c, c.vmwareFile, true)
+}
+
+// LoadVMwareConfigReadOnly loads VMware vCenter instance configuration without
+// rewriting legacy plaintext files.
+func (c *ConfigPersistence) LoadVMwareConfigReadOnly() ([]VMwareVCenterInstance, error) {
+	return loadSliceReadOnly[VMwareVCenterInstance](c, c.vmwareFile, true)
 }
 
 // SaveAvailabilityTargets persists agentless availability target configuration
@@ -836,13 +1034,31 @@ func (c *ConfigPersistence) SaveAvailabilityTargets(targets []AvailabilityTarget
 	for _, target := range targets {
 		normalized = append(normalized, NormalizeAvailabilityTarget(target))
 	}
-	return saveJSON(c, c.availabilityFile, normalized, true)
+	return saveJSONWithLimit(c, c.availabilityFile, normalized, true, maxConfigSliceFileSizeBytes)
 }
 
 // LoadAvailabilityTargets loads agentless availability target configuration
 // from encrypted storage.
 func (c *ConfigPersistence) LoadAvailabilityTargets() ([]AvailabilityTarget, error) {
-	targets, err := loadSlice[AvailabilityTarget](c, c.availabilityFile, true)
+	return c.loadAvailabilityTargets(false)
+}
+
+// LoadAvailabilityTargetsReadOnly loads agentless availability target
+// configuration without rewriting legacy plaintext files.
+func (c *ConfigPersistence) LoadAvailabilityTargetsReadOnly() ([]AvailabilityTarget, error) {
+	return c.loadAvailabilityTargets(true)
+}
+
+func (c *ConfigPersistence) loadAvailabilityTargets(readOnly bool) ([]AvailabilityTarget, error) {
+	var (
+		targets []AvailabilityTarget
+		err     error
+	)
+	if readOnly {
+		targets, err = loadSliceReadOnly[AvailabilityTarget](c, c.availabilityFile, true)
+	} else {
+		targets, err = loadSlice[AvailabilityTarget](c, c.availabilityFile, true)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -860,7 +1076,196 @@ func (c *ConfigPersistence) SaveAPITokens(tokens []APITokenRecord) error {
 	return c.persistAPITokensLocked(tokens)
 }
 
+// WithAPITokenWriteLock runs fn while holding this directory's persistence lock
+// c.mu (caller holds config.Mu.Lock() for root inventories), keeping pending
+// root-import refresh, caller revalidation, mutation, and save in one atomic
+// transaction so ImportConfig cannot commit between check and save.
+func (c *ConfigPersistence) WithAPITokenWriteLock(fn func() error) error {
+	if c == nil {
+		return fn()
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return fn()
+}
+
+// SyncPendingRootImportTokensAlreadyLocked refreshes cfg.APITokens from disk
+// when a committed root backup import has not yet been published into memory.
+// Caller must hold both config.Mu.Lock() and c.mu.Lock() (via WithAPITokenWriteLock).
+// Returns an error if the authoritative disk snapshot cannot be read so callers
+// fail closed instead of mutating or authorizing against stale inventory.
+// ErrRootTokensImportRollbackFailed is returned when a failed root import left
+// on-disk token state partially restored; callers must fail closed instead of
+// silently publishing the ambiguous on-disk file as a committed import.
+var ErrRootTokensImportRollbackFailed = errors.New("root api token import rollback failed: manual repair or replacement required")
+var ErrTenantTokensImportPending = errors.New("tenant api token import pending monitor reload")
+
+func (c *ConfigPersistence) SyncPendingRootImportTokensAlreadyLocked(cfg *Config) error {
+	if c == nil || cfg == nil {
+		return nil
+	}
+	importGen, pending, rollbackFailed, _ := c.rootTokensImportStatus()
+	if !pending {
+		return nil
+	}
+	if rollbackFailed {
+		return ErrRootTokensImportRollbackFailed
+	}
+	if c.tenantScoped {
+		// Only MultiTenantMonitor.GetMonitor may clear a tenant directory's
+		// pending import fence upon publishing the active tenant monitor.
+		// A retired tenant monitor's Config must never clear the active fence.
+		return ErrTenantTokensImportPending
+	}
+	tokens, _, _, err := c.loadAPITokenSnapshotLocked(false)
+	if err != nil {
+		return fmt.Errorf("refresh imported api tokens: %w", err)
+	}
+	cfg.APITokens = tokens
+	cfg.SortAPITokens()
+	c.ClearRootTokensImportPending(importGen)
+	return nil
+}
+
+// SaveAPITokensAlreadyLocked persists tokens while caller already holds c.mu.Lock()
+// via WithAPITokenWriteLock.
+func (c *ConfigPersistence) SaveAPITokensAlreadyLocked(tokens []APITokenRecord) error {
+	return c.persistAPITokensLocked(tokens)
+}
+
+// SaveAPITokensReplaceInventory intentionally replaces the full token inventory
+// (used only by first-run security setup and factory reset), clearing any
+// pending root-import reload flag ONLY AFTER durable persistence succeeds so a
+// failed write never reopens stale pre-import token authority.
+// LoadAPITokensAlreadyLocked reads the authoritative on-disk API token
+// inventory while caller already holds c.mu.Lock() via WithAPITokenWriteLock.
+// Fails closed if a root import rollback failed and requires repair.
+// ConfigDir returns the cleaned configuration directory path for this store.
+func (c *ConfigPersistence) ConfigDir() string {
+	if c == nil {
+		return ""
+	}
+	return c.configDir
+}
+
+// BindCanonicalDirKeys resolves ConfigPath and DataPath once at config binding
+// time (outside hot locks) so hot-path checks such as
+// HasPendingRootTokensImportForConfig never perform relative-path or symlink
+// syscalls while holding config.Mu.
+func (c *Config) BindCanonicalDirKeys() {
+	if c == nil {
+		return
+	}
+	if strings.TrimSpace(c.ConfigPath) != "" {
+		c.canonicalConfigDirKey = registerCanonicalDirKey(ResolveRuntimeDataDir(c.ConfigPath))
+	} else {
+		c.canonicalConfigDirKey = ""
+	}
+	if strings.TrimSpace(c.DataPath) != "" {
+		c.canonicalDataDirKey = registerCanonicalDirKey(ResolveRuntimeDataDir(c.DataPath))
+	} else {
+		c.canonicalDataDirKey = ""
+	}
+}
+
+// LockKey returns the canonical directory lock identity shared by c.mu so
+// multi-inventory callers can deduplicate and order persistence locks without
+// double-locking handles that alias the same directory via relative or symlink paths.
+func (c *ConfigPersistence) LockKey() string {
+	if c == nil {
+		return ""
+	}
+	if c.mu.directory != "" {
+		return c.mu.directory
+	}
+	return normalizeDirStateKey(c.configDir)
+}
+
+func (c *ConfigPersistence) canonicalDirKey() string {
+	if c == nil {
+		return ""
+	}
+	if c.mu.directory != "" {
+		return c.mu.directory
+	}
+	return resolveDirStateKeyForDiskOrBarrier(c.configDir)
+}
+
+func (c *ConfigPersistence) LoadAPITokensAlreadyLocked() ([]APITokenRecord, error) {
+	tokens, _, err := c.LoadAPITokensWithExistsAlreadyLocked()
+	return tokens, err
+}
+
+// LoadAPITokensWithExistsAlreadyLocked reads the authoritative on-disk API
+// token inventory and reports whether api_tokens.json exists on disk.
+// LoadAPITokensForTenantReload loads a tenant's authoritative API tokens and
+// captures both the active import generation and the committed directory
+// revision under c.mu.Lock(), failing closed if a previous token import
+// rollback failed.
+func (c *ConfigPersistence) LoadAPITokensForTenantReload() ([]APITokenRecord, uint64, uint64, error) {
+	if c == nil {
+		return nil, 0, 0, nil
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	importGen, _, rollbackFailed, _ := c.rootTokensImportStatus()
+	if rollbackFailed {
+		return nil, 0, 0, ErrRootTokensImportRollbackFailed
+	}
+	tokens, _, _, err := c.loadAPITokenSnapshotLocked(true)
+	if err != nil {
+		return nil, 0, 0, err
+	}
+	return tokens, importGen, c.APITokensDirRevision(), nil
+}
+
+func (c *ConfigPersistence) LoadAPITokensWithExistsAlreadyLocked() ([]APITokenRecord, bool, error) {
+	if c == nil {
+		return nil, false, nil
+	}
+	if c.HasRootTokensImportRollbackFailed() {
+		return nil, false, ErrRootTokensImportRollbackFailed
+	}
+	tokens, _, _, err := c.loadAPITokenSnapshotLocked(false)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return nil, false, nil
+		}
+		return nil, false, err
+	}
+	return tokens, true, nil
+}
+
+func (c *ConfigPersistence) SaveAPITokensReplaceInventory(tokens []APITokenRecord) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	gen, pending, rollbackFailed, _ := c.rootTokensImportStatus()
+	if err := c.persistAPITokensLocked(tokens); err != nil {
+		return err
+	}
+	if rollbackFailed {
+		if _, isDefault := c.fs.(defaultFileSystem); isDefault {
+			if err := syncFilePath(c.apiTokensFile); err != nil {
+				return fmt.Errorf("sync replacement api tokens before clearing rollback fence: %w", err)
+			}
+			if err := syncDir(filepath.Dir(c.apiTokensFile)); err != nil {
+				return fmt.Errorf("sync api tokens directory before clearing rollback fence: %w", err)
+			}
+		}
+		if err := c.clearRootTokensImportRollbackFailed(); err != nil {
+			return fmt.Errorf("clear root token rollback fence after replacement: %w", err)
+		}
+	} else if pending {
+		c.ClearRootTokensImportPending(gen)
+	}
+	return nil
+}
+
 func (c *ConfigPersistence) persistAPITokensLocked(tokens []APITokenRecord) error {
+	return c.persistAPITokensLockedWithGen(tokens, true)
+}
+
+func (c *ConfigPersistence) persistAPITokensLockedWithGen(tokens []APITokenRecord, advanceGen bool) error {
 	// Invalid input must not replace either the canonical inventory or its
 	// last backup, even when it is syntactically complete JSON.
 	if err := validateAPITokenCredentials(tokens); err != nil {
@@ -900,9 +1305,30 @@ func (c *ConfigPersistence) persistAPITokensLocked(tokens []APITokenRecord) erro
 	// replace a distinct recovery point until the primary write succeeds.
 	// Validation, encoding, encryption and primary-write failures must leave
 	// the backup untouched, especially when the primary is itself incomplete.
-	existing, readErr := c.fs.ReadFile(c.apiTokensFile)
-	if err := c.writeConfigFileLocked(c.apiTokensFile, data, 0600); err != nil {
+	if int64(len(data)) > maxAPITokensFileSizeBytes {
+		return fmt.Errorf("%w: encoded api tokens payload is %d bytes (limit %d)", ErrFileTooLarge, len(data), maxAPITokensFileSizeBytes)
+	}
+	existing, readErr := readLimitedRegularFileFS(c.fs, c.apiTokensFile, maxAPITokensFileSizeBytes)
+	if err := c.writeConfigFileDurableLocked(c.apiTokensFile, data, 0600); err != nil {
+		var syncErr *DurablePublishSyncError
+		if errors.As(err, &syncErr) {
+			// Rename already published the new api_tokens.json on disk: advance
+			// directory revision and root token generation so watchers and
+			// multi-inventory revocations observe the published disk state.
+			if c.tx == nil {
+				c.advanceAPITokensDirRevision()
+			}
+			if advanceGen && !c.tenantScoped {
+				AdvanceAPITokensGeneration()
+			}
+		}
 		return fmt.Errorf("persist api tokens file %s: %w", c.apiTokensFile, err)
+	}
+	if c.tx == nil {
+		c.advanceAPITokensDirRevision()
+	}
+	if advanceGen && !c.tenantScoped {
+		AdvanceAPITokensGeneration()
 	}
 	// The backup remains best effort: once the primary commits, a backup
 	// failure must not make callers roll back live credentials to old state.
@@ -1071,6 +1497,9 @@ func (c *ConfigPersistence) SaveAlertConfig(config alerts.AlertConfig) error {
 		return fmt.Errorf("prepare config directory for alert config: %w", err)
 	}
 
+	if int64(len(data)) > maxConfigSliceFileSizeBytes {
+		return fmt.Errorf("%w: encoded alert config is %d bytes (limit %d)", ErrFileTooLarge, len(data), maxConfigSliceFileSizeBytes)
+	}
 	if err := c.writeConfigFileLocked(c.alertFile, data, 0600); err != nil {
 		return fmt.Errorf("persist alert config: %w", err)
 	}
@@ -1084,7 +1513,7 @@ func (c *ConfigPersistence) LoadAlertConfig() (*alerts.AlertConfig, error) {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
 
-	data, err := c.fs.ReadFile(c.alertFile)
+	data, err := readLimitedRegularFileFS(c.fs, c.alertFile, maxConfigSliceFileSizeBytes)
 	if err != nil {
 		if os.IsNotExist(err) {
 			// A fresh install has no alerts.json yet. It starts from the alert
@@ -1246,6 +1675,9 @@ func (c *ConfigPersistence) SaveEmailConfig(config notifications.EmailConfig) er
 		data = encrypted
 	}
 
+	if int64(len(data)) > maxConfigStateFileSizeBytes {
+		return fmt.Errorf("%w: encoded email config is %d bytes (limit %d)", ErrFileTooLarge, len(data), maxConfigStateFileSizeBytes)
+	}
 	// Save with restricted permissions (owner read/write only)
 	if err := c.writeConfigFileLocked(c.emailFile, data, 0600); err != nil {
 		return fmt.Errorf("persist email config: %w", err)
@@ -1260,8 +1692,22 @@ func (c *ConfigPersistence) SaveEmailConfig(config notifications.EmailConfig) er
 
 // LoadEmailConfig loads email configuration from file (decrypts if encrypted)
 func (c *ConfigPersistence) LoadEmailConfig() (*notifications.EmailConfig, error) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
+	return c.loadEmailConfig(false)
+}
+
+// LoadEmailConfigReadOnly loads email configuration without rewriting legacy plaintext files.
+func (c *ConfigPersistence) LoadEmailConfigReadOnly() (*notifications.EmailConfig, error) {
+	return c.loadEmailConfig(true)
+}
+
+func (c *ConfigPersistence) loadEmailConfig(readOnly bool) (*notifications.EmailConfig, error) {
+	if readOnly {
+		c.mu.RLock()
+		defer c.mu.RUnlock()
+	} else {
+		c.mu.Lock()
+		defer c.mu.Unlock()
+	}
 
 	var config notifications.EmailConfig
 	migratedPlaintext, _, err := loadEncryptedJSONLocked(c, c.emailFile, &config, "email config")
@@ -1278,7 +1724,7 @@ func (c *ConfigPersistence) LoadEmailConfig() (*notifications.EmailConfig, error
 		return nil, err
 	}
 
-	if migratedPlaintext {
+	if migratedPlaintext && !readOnly {
 		jsonData, err := json.Marshal(config)
 		if err != nil {
 			return nil, fmt.Errorf("marshal email config migration rewrite: %w", err)
@@ -1319,6 +1765,9 @@ func (c *ConfigPersistence) SaveAppriseConfig(config notifications.AppriseConfig
 		data = encrypted
 	}
 
+	if int64(len(data)) > maxConfigStateFileSizeBytes {
+		return fmt.Errorf("%w: encoded apprise config is %d bytes (limit %d)", ErrFileTooLarge, len(data), maxConfigStateFileSizeBytes)
+	}
 	if err := c.writeConfigFileLocked(c.appriseFile, data, 0600); err != nil {
 		return fmt.Errorf("persist apprise config: %w", err)
 	}
@@ -1332,8 +1781,22 @@ func (c *ConfigPersistence) SaveAppriseConfig(config notifications.AppriseConfig
 
 // LoadAppriseConfig loads Apprise configuration from file (decrypts if encrypted)
 func (c *ConfigPersistence) LoadAppriseConfig() (*notifications.AppriseConfig, error) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
+	return c.loadAppriseConfig(false)
+}
+
+// LoadAppriseConfigReadOnly loads Apprise configuration without rewriting legacy plaintext files.
+func (c *ConfigPersistence) LoadAppriseConfigReadOnly() (*notifications.AppriseConfig, error) {
+	return c.loadAppriseConfig(true)
+}
+
+func (c *ConfigPersistence) loadAppriseConfig(readOnly bool) (*notifications.AppriseConfig, error) {
+	if readOnly {
+		c.mu.RLock()
+		defer c.mu.RUnlock()
+	} else {
+		c.mu.Lock()
+		defer c.mu.Unlock()
+	}
 
 	var config notifications.AppriseConfig
 	migratedPlaintext, _, err := loadEncryptedJSONLocked(c, c.appriseFile, &config, "apprise config")
@@ -1352,7 +1815,7 @@ func (c *ConfigPersistence) LoadAppriseConfig() (*notifications.AppriseConfig, e
 		return nil, err
 	}
 
-	if migratedPlaintext {
+	if migratedPlaintext && !readOnly {
 		jsonData, err := json.Marshal(config)
 		if err != nil {
 			return nil, fmt.Errorf("marshal apprise config migration rewrite: %w", err)
@@ -1428,6 +1891,10 @@ func (c *ConfigPersistence) SaveWebhooks(webhooks []notifications.WebhookConfig)
 		data = encrypted
 	}
 
+	if int64(len(data)) > maxConfigSliceFileSizeBytes {
+		return fmt.Errorf("%w: encoded webhooks config is %d bytes (limit %d)", ErrFileTooLarge, len(data), maxConfigSliceFileSizeBytes)
+	}
+
 	if err := c.writeConfigFileLocked(c.webhookFile, data, 0600); err != nil {
 		return fmt.Errorf("persist webhooks config: %w", err)
 	}
@@ -1441,32 +1908,48 @@ func (c *ConfigPersistence) SaveWebhooks(webhooks []notifications.WebhookConfig)
 
 // LoadWebhooks loads webhook configurations from file (decrypts if encrypted)
 func (c *ConfigPersistence) LoadWebhooks() ([]notifications.WebhookConfig, error) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
+	return c.loadWebhooks(false)
+}
+
+// LoadWebhooksReadOnly loads webhook configurations without migrating or rewriting legacy files.
+func (c *ConfigPersistence) LoadWebhooksReadOnly() ([]notifications.WebhookConfig, error) {
+	return c.loadWebhooks(true)
+}
+
+func (c *ConfigPersistence) loadWebhooks(readOnly bool) ([]notifications.WebhookConfig, error) {
+	if readOnly {
+		c.mu.RLock()
+		defer c.mu.RUnlock()
+	} else {
+		c.mu.Lock()
+		defer c.mu.Unlock()
+	}
 
 	// First try to load from encrypted file
-	data, err := c.fs.ReadFile(c.webhookFile)
+	data, err := readLimitedRegularFileFS(c.fs, c.webhookFile, maxConfigSliceFileSizeBytes)
 	if err != nil {
 		if os.IsNotExist(err) {
 			// Check for legacy unencrypted file
 			legacyFile := filepath.Join(c.configDir, "webhooks.json")
-			legacyData, legacyErr := c.fs.ReadFile(legacyFile)
+			legacyData, legacyErr := readLimitedRegularFileFS(c.fs, legacyFile, maxConfigSliceFileSizeBytes)
 			if legacyErr == nil {
 				// Legacy file exists, parse it
 				var webhooks []notifications.WebhookConfig
 				if err := json.Unmarshal(legacyData, &webhooks); err == nil {
 					webhooks = normalizeWebhookConfigs(webhooks)
-					log.Info().
-						Str("file", legacyFile).
-						Int("count", len(webhooks)).
-						Msg("Found unencrypted webhooks - migrating to encrypted storage")
+					if !readOnly {
+						log.Info().
+							Str("file", legacyFile).
+							Int("count", len(webhooks)).
+							Msg("Found unencrypted webhooks - migrating to encrypted storage")
 
-					if err := rewriteEncryptedSliceLocked(c, c.webhookFile, webhooks, "legacy webhook migration rewrite"); err != nil {
-						return nil, err
-					}
-					backupFile := legacyFile + ".backup"
-					if err := c.fs.Rename(legacyFile, backupFile); err != nil {
-						log.Warn().Err(err).Str("file", legacyFile).Msg("Failed to back up legacy webhooks file after migration")
+						if err := rewriteEncryptedSliceLocked(c, c.webhookFile, webhooks, "legacy webhook migration rewrite"); err != nil {
+							return nil, err
+						}
+						backupFile := legacyFile + ".backup"
+						if err := c.fs.Rename(legacyFile, backupFile); err != nil {
+							log.Warn().Err(err).Str("file", legacyFile).Msg("Failed to back up legacy webhooks file after migration")
+						}
 					}
 					return webhooks, nil
 				}
@@ -1485,12 +1968,14 @@ func (c *ConfigPersistence) LoadWebhooks() ([]notifications.WebhookConfig, error
 			var webhooks []notifications.WebhookConfig
 			if jsonErr := json.Unmarshal(data, &webhooks); jsonErr == nil {
 				webhooks = normalizeWebhookConfigs(webhooks)
-				log.Info().
-					Str("file", c.webhookFile).
-					Int("count", len(webhooks)).
-					Msg("Loaded unencrypted webhooks - rewriting encrypted storage")
-				if err := rewriteEncryptedSliceLocked(c, c.webhookFile, webhooks, "webhook migration rewrite"); err != nil {
-					return nil, err
+				if !readOnly {
+					log.Info().
+						Str("file", c.webhookFile).
+						Int("count", len(webhooks)).
+						Msg("Loaded unencrypted webhooks - rewriting encrypted storage")
+					if err := rewriteEncryptedSliceLocked(c, c.webhookFile, webhooks, "webhook migration rewrite"); err != nil {
+						return nil, err
+					}
 				}
 				return webhooks, nil
 			}
@@ -1789,6 +2274,9 @@ func (c *ConfigPersistence) saveNodesConfig(pveInstances []PVEInstance, pbsInsta
 		data = encrypted
 	}
 
+	if int64(len(data)) > maxConfigSliceFileSizeBytes {
+		return fmt.Errorf("%w: encoded nodes config is %d bytes (limit %d)", ErrFileTooLarge, len(data), maxConfigSliceFileSizeBytes)
+	}
 	if err := c.writeConfigFileLocked(c.nodesFile, data, 0600); err != nil {
 		return fmt.Errorf("persist nodes config: %w", err)
 	}
@@ -2129,36 +2617,252 @@ func (c *ConfigPersistence) LoadNodesConfig() (*NodesConfig, error) {
 // bytes, including unknown fields or malformed data that needs recovery. The
 // shared lock makes the existence check atomic with ordinary settings saves.
 func (c *ConfigPersistence) InitializeSystemSettings(settings SystemSettings) error {
-	c.mu.Lock()
-	defer c.mu.Unlock()
+	c.systemSettingsMu.Lock()
+	defer c.systemSettingsMu.Unlock()
 
-	if _, err := c.fs.ReadFile(c.systemFile); err == nil {
+	if _, err := readLimitedRegularFileFS(c.fs, c.systemFile, maxConfigStateFileSizeBytes); err == nil {
 		return nil
 	} else if !os.IsNotExist(err) {
 		return fmt.Errorf("inspect existing system settings: %w", err)
 	}
-	return c.saveSystemSettingsLocked(settings)
+	return c.saveSystemSettingsLocked(settings, false)
 }
 
-// SaveSystemSettings saves system settings to file.
+// SaveSystemSettings saves system settings to file and explicitly clears any
+// pending durable root consent import fence.
 func (c *ConfigPersistence) SaveSystemSettings(settings SystemSettings) error {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return c.saveSystemSettingsLocked(settings)
+	c.systemSettingsMu.Lock()
+	defer c.systemSettingsMu.Unlock()
+	return c.saveSystemSettingsLocked(settings, true)
 }
 
-func (c *ConfigPersistence) saveSystemSettingsLocked(settings SystemSettings) error {
+// UpdateSystemSettings atomically loads, transforms, and persists system.json
+// under a single persistence write lock so concurrent field-level updates
+// cannot overwrite each other's saved preferences. Unrelated field updates
+// (such as changing log level) preserve any active durable root consent import
+// fence so a failed import can never silently re-enable telemetry.
+func (c *ConfigPersistence) UpdateSystemSettings(fn func(*SystemSettings) error) (SystemSettings, error) {
+	updated, _, err := c.UpdateSystemSettingsWithConsentGenerationOptions(fn, false)
+	return updated, err
+}
+
+// UpdateSystemSettingsWithConsentGeneration atomically updates system.json and
+// returns the TelemetryConsentGeneration observed while still holding the lock
+// so a concurrent backup import cannot commit between save and generation capture.
+// Preserves any durable consent import fence unless clearConsentFence is passed
+// via UpdateSystemSettingsWithConsentGenerationOptions.
+func (c *ConfigPersistence) UpdateSystemSettingsWithConsentGeneration(fn func(*SystemSettings) error) (SystemSettings, uint64, error) {
+	return c.UpdateSystemSettingsWithConsentGenerationOptions(fn, false)
+}
+
+// UpdateSystemSettingsWithConsentGenerationOptions atomically updates system.json
+// and clears the durable root consent import fence ONLY when clearConsentFence
+// is true (i.e. the caller explicitly submitted a telemetryEnabled preference).
+func (c *ConfigPersistence) UpdateSystemSettingsWithConsentGenerationOptions(fn func(*SystemSettings) error, clearConsentFence bool) (SystemSettings, uint64, error) {
+	c.systemSettingsMu.Lock()
+	defer c.systemSettingsMu.Unlock()
+
+	existing, err := c.loadSystemSettingsLocked(false)
+	if err != nil {
+		return SystemSettings{}, 0, err
+	}
+	if existing == nil {
+		existing = DefaultSystemSettings()
+		if existing == nil {
+			existing = &SystemSettings{}
+		}
+	}
+	updated := *existing
+	if err := fn(&updated); err != nil {
+		return SystemSettings{}, 0, err
+	}
+	if err := c.saveSystemSettingsLocked(updated, clearConsentFence); err != nil {
+		return SystemSettings{}, 0, err
+	}
+	return updated, TelemetryConsentGeneration(), nil
+}
+
+// ValidateStrictSystemSettingsJSONObject verifies raw is a single JSON object
+// with no duplicate or case-fold-conflicting keys (including telemetryEnabled
+// and polling-interval aliases) so map validation and struct decoding always
+// observe the exact same values.
+const maxSystemSettingsFileSizeBytes int64 = 1 << 20
+
+// canonicalCaseFoldKey maps every rune to the smallest rune in its
+// unicode.SimpleFold orbit so two keys match under strings.EqualFold if and
+// only if their canonical forms are identical, enabling O(n) conflict checks.
+func canonicalCaseFoldKey(s string) string {
+	var b strings.Builder
+	b.Grow(len(s))
+	for _, r := range s {
+		if r < 128 {
+			if r >= 'a' && r <= 'z' {
+				r -= 'a' - 'A'
+			}
+			b.WriteRune(r)
+			continue
+		}
+		minRune := r
+		for next := unicode.SimpleFold(r); next != r; next = unicode.SimpleFold(next) {
+			if next < minRune {
+				minRune = next
+			}
+		}
+		b.WriteRune(minRune)
+	}
+	return b.String()
+}
+
+func ValidateStrictSystemSettingsJSONObject(raw []byte) (map[string]json.RawMessage, error) {
+	fields, err := decodeStrictJSONObject(raw)
+	if err != nil {
+		return nil, fmt.Errorf("invalid system settings JSON object: %w", err)
+	}
+	seenFolded := make(map[string]string, len(fields))
+	for key := range fields {
+		folded := canonicalCaseFoldKey(key)
+		if prev, exists := seenFolded[folded]; exists {
+			if strings.EqualFold(key, "telemetryEnabled") {
+				return nil, errors.New("invalid system settings JSON object: conflicting telemetryEnabled keys")
+			}
+			return nil, fmt.Errorf("invalid system settings JSON object: conflicting keys %q and %q", prev, key)
+		}
+		seenFolded[folded] = key
+	}
+	return fields, nil
+}
+
+func effectivePersistedTelemetryEnabled(val *bool) bool {
+	if val == nil {
+		return true
+	}
+	return *val
+}
+
+func systemSettingsTelemetryConsentChanged(prev *SystemSettings, prevErr error, next *bool) bool {
+	if prevErr != nil {
+		// Previously unreadable or corrupt system.json failed closed (false).
+		// Replacing it with a valid file transitions consent only when the new
+		// effective persisted preference is enabled.
+		return effectivePersistedTelemetryEnabled(next)
+	}
+	var prevVal *bool
+	if prev != nil {
+		prevVal = prev.TelemetryEnabled
+	}
+	return effectivePersistedTelemetryEnabled(prevVal) != effectivePersistedTelemetryEnabled(next)
+}
+
+func (c *ConfigPersistence) saveSystemSettingsLocked(settings SystemSettings, clearConsentFence bool) error {
+	var (
+		trackConsentTransition = !c.tenantScoped && c.tx == nil
+		prevSettings           *SystemSettings
+		prevErr                error
+		prevHadFence           bool
+	)
+	if trackConsentTransition {
+		prevHadFence = c.HasDurableRootConsentImportFence()
+		prevSettings, prevErr = c.loadSystemSettingsLocked(false)
+		if prevHadFence && prevErr == nil {
+			// While the durable consent import fence was active, effective
+			// consent was fail-closed (false) regardless of system.json contents.
+			prevErr = ErrRootImportActive
+		}
+	}
+
 	data, err := json.Marshal(settings)
 	if err != nil {
 		return fmt.Errorf("marshal system settings: %w", err)
+	}
+	if int64(len(data)) > maxSystemSettingsFileSizeBytes {
+		return fmt.Errorf("system settings size %d bytes exceeds max size %d bytes", len(data), maxSystemSettingsFileSizeBytes)
 	}
 
 	if err := c.EnsureConfigDir(); err != nil {
 		return fmt.Errorf("prepare config directory for system settings: %w", err)
 	}
 
-	if err := c.writeConfigFileLocked(c.systemFile, data, 0600); err != nil {
-		return fmt.Errorf("persist system settings: %w", err)
+	// High #5: When opting back into telemetry (disabled/fenced -> enabled),
+	// durably advance any existing patrol investigation ledger replay floor
+	// BEFORE publishing enabled system.json or clearing the consent fence so a
+	// crash or write error can never leave enabled consent paired with an old
+	// replay cutoff.
+	willOptIn := trackConsentTransition &&
+		!c.isTelemetryEnvForcedOff() &&
+		effectivePersistedTelemetryEnabled(settings.TelemetryEnabled) &&
+		(!prevHadFence || clearConsentFence) &&
+		systemSettingsTelemetryConsentChanged(prevSettings, prevErr, settings.TelemetryEnabled)
+	if willOptIn {
+		if err := c.advancePatrolInvestigationReplayFloorBeforeOptIn(time.Now().UTC()); err != nil {
+			return fmt.Errorf("advance patrol investigation replay floor before telemetry opt-in: %w", err)
+		}
+	}
+
+	drainPublishedOptOut := func() {
+		if !trackConsentTransition || effectivePersistedTelemetryEnabled(settings.TelemetryEnabled) {
+			return
+		}
+		AdvanceTelemetryConsentGeneration()
+		DrainRootActivityConsentBarrier(c.configDir)
+		DrainTelemetryDiskWriteBarrier(c.configDir)
+		DrainTelemetrySendBarrier(c.configDir)
+		c.topologyMu.Lock()
+		c.topologyMu.Unlock()
+		c.ClearPendingPatrolInvestigationMeasurements()
+	}
+
+	if trackConsentTransition && (!effectivePersistedTelemetryEnabled(settings.TelemetryEnabled) || (clearConsentFence && prevHadFence)) {
+		// Durable ordering (High #8): sync system.json and its parent directory
+		// BEFORE removing the durable consent import fence.
+		if err := writeConfigFileAtomicDurable(c.fs, c.systemFile, data, 0600); err != nil {
+			if IsDurablePublishSyncError(err) {
+				drainPublishedOptOut()
+			}
+			return fmt.Errorf("persist system settings: %w", err)
+		}
+	} else {
+		if err := c.writeConfigFileLocked(c.systemFile, data, 0600); err != nil {
+			if IsDurablePublishSyncError(err) {
+				drainPublishedOptOut()
+			}
+			return fmt.Errorf("persist system settings: %w", err)
+		}
+	}
+	fenceStillActive := prevHadFence
+	if trackConsentTransition && !c.tenantScoped && clearConsentFence {
+		if fenceErr := c.clearDurableRootConsentImportFence(); fenceErr != nil {
+			// system.json is already published on disk: invalidate and drain any
+			// admitted opt-out sends even when fence cleanup fails.
+			drainPublishedOptOut()
+			return fmt.Errorf("clear root consent import fence: %w", fenceErr)
+		}
+		fenceStillActive = false
+	}
+	// If the durable consent import fence remains active (e.g. an unrelated
+	// log-level or theme save), effective consent stayed fail-closed (false)
+	// before and after this write, so do not trigger an opt-in transition.
+	if trackConsentTransition && !fenceStillActive && systemSettingsTelemetryConsentChanged(prevSettings, prevErr, settings.TelemetryEnabled) {
+		AdvanceTelemetryConsentGeneration()
+		if !effectivePersistedTelemetryEnabled(settings.TelemetryEnabled) {
+			// Opt-out commit barrier (c.systemSettingsMu -> root.activityConsentMu ->
+			// root.telemetryWriteMu -> c.topologyMu): wait for every admitted root OR
+			// tenant activity writer, telemetry disk writer, and topology drainer to
+			// finish or abort before returning.
+			DrainRootActivityConsentBarrier(c.configDir)
+			DrainTelemetryDiskWriteBarrier(c.configDir)
+			DrainTelemetrySendBarrier(c.configDir)
+			c.topologyMu.Lock()
+			c.topologyMu.Unlock()
+			c.ClearPendingPatrolInvestigationMeasurements()
+		} else if !c.isTelemetryEnvForcedOff() {
+			optInAt := time.Now().UTC()
+			if err := c.EnsureInfrastructureMapTopologyTallyIfConsented(optInAt); err != nil {
+				log.Warn().Err(err).Msg("Failed to initialize infrastructure map topology tally after telemetry opt-in")
+			}
+			if err := c.AdvancePatrolInvestigationReplayFloorIfConsented(optInAt); err != nil {
+				log.Warn().Err(err).Msg("Failed to advance patrol investigation telemetry replay floor after telemetry opt-in")
+			}
+		}
 	}
 
 	// Also update the .env file if it exists
@@ -2219,6 +2923,9 @@ func (c *ConfigPersistence) SaveSSOConfig(settings *SSOConfig) error {
 		data = encrypted
 	}
 
+	if int64(len(data)) > maxConfigStateFileSizeBytes {
+		return fmt.Errorf("%w: encoded sso config is %d bytes (limit %d)", ErrFileTooLarge, len(data), maxConfigStateFileSizeBytes)
+	}
 	if err := c.writeConfigFileLocked(c.ssoFile, data, 0600); err != nil {
 		return fmt.Errorf("persist sso config: %w", err)
 	}
@@ -2231,7 +2938,15 @@ func (c *ConfigPersistence) SaveSSOConfig(settings *SSOConfig) error {
 func (c *ConfigPersistence) LoadSSOConfig() (*SSOConfig, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	return c.loadSSOConfigLocked(true)
+	return c.loadSSOConfigLocked(true, false)
+}
+
+// LoadSSOConfigReadOnly reads SSO (or legacy OIDC) settings strictly without
+// creating sso.enc or rewriting plaintext files on disk.
+func (c *ConfigPersistence) LoadSSOConfigReadOnly() (*SSOConfig, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.loadSSOConfigLocked(true, true)
 }
 
 // LoadPersistedSSOConfig reads only the saved multi-provider configuration.
@@ -2241,10 +2956,10 @@ func (c *ConfigPersistence) LoadSSOConfig() (*SSOConfig, error) {
 func (c *ConfigPersistence) LoadPersistedSSOConfig() (*SSOConfig, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	return c.loadSSOConfigLocked(false)
+	return c.loadSSOConfigLocked(false, false)
 }
 
-func (c *ConfigPersistence) loadSSOConfigLocked(allowLegacy bool) (*SSOConfig, error) {
+func (c *ConfigPersistence) loadSSOConfigLocked(allowLegacy, readOnly bool) (*SSOConfig, error) {
 	// A present file must contain a settings object. Decoding JSON null into a
 	// struct succeeds with a zero value, which would look like known-empty
 	// authority and could even be rewritten by the plaintext migration below.
@@ -2253,7 +2968,7 @@ func (c *ConfigPersistence) loadSSOConfigLocked(allowLegacy bool) (*SSOConfig, e
 	if err != nil {
 		if os.IsNotExist(err) {
 			if allowLegacy {
-				return c.loadLegacyOIDCConfigAsSSOLocked()
+				return c.loadLegacyOIDCConfigAsSSOLocked(readOnly)
 			}
 			return nil, nil
 		}
@@ -2263,7 +2978,7 @@ func (c *ConfigPersistence) loadSSOConfigLocked(allowLegacy bool) (*SSOConfig, e
 		return nil, errors.New("decode sso config: expected a settings object")
 	}
 
-	if migratedPlaintext {
+	if migratedPlaintext && !readOnly {
 		jsonData, err := json.Marshal(settings)
 		if err != nil {
 			return nil, fmt.Errorf("marshal sso config migration rewrite: %w", err)
@@ -2277,7 +2992,7 @@ func (c *ConfigPersistence) loadSSOConfigLocked(allowLegacy bool) (*SSOConfig, e
 	return settings, nil
 }
 
-func (c *ConfigPersistence) loadLegacyOIDCConfigAsSSOLocked() (*SSOConfig, error) {
+func (c *ConfigPersistence) loadLegacyOIDCConfigAsSSOLocked(readOnly bool) (*SSOConfig, error) {
 	var legacy *OIDCConfig
 	_, _, err := loadEncryptedJSONLocked(c, c.oidcFile, &legacy, "legacy oidc config")
 	if err != nil {
@@ -2298,19 +3013,20 @@ func (c *ConfigPersistence) loadLegacyOIDCConfigAsSSOLocked() (*SSOConfig, error
 		return nil, nil
 	}
 
-	jsonData, err := json.Marshal(settings)
-	if err != nil {
-		return nil, fmt.Errorf("marshal legacy oidc migration: %w", err)
+	if !readOnly {
+		jsonData, err := json.Marshal(settings)
+		if err != nil {
+			return nil, fmt.Errorf("marshal legacy oidc migration: %w", err)
+		}
+		if err := rewriteEncryptedJSONLocked(c, c.ssoFile, jsonData, "legacy oidc migration to sso config"); err != nil {
+			return nil, err
+		}
+		log.Info().
+			Str("from", c.oidcFile).
+			Str("to", c.ssoFile).
+			Int("providers", len(settings.Providers)).
+			Msg("Migrated legacy OIDC configuration to SSO configuration")
 	}
-	if err := rewriteEncryptedJSONLocked(c, c.ssoFile, jsonData, "legacy oidc migration to sso config"); err != nil {
-		return nil, err
-	}
-
-	log.Info().
-		Str("from", c.oidcFile).
-		Str("to", c.ssoFile).
-		Int("providers", len(settings.Providers)).
-		Msg("Migrated legacy OIDC configuration to SSO configuration")
 	return settings, nil
 }
 
@@ -2361,6 +3077,9 @@ func (c *ConfigPersistence) SaveAIConfig(settings AIConfig) error {
 		data = encrypted
 	}
 
+	if int64(len(data)) > maxConfigSliceFileSizeBytes {
+		return fmt.Errorf("%w: encoded ai config is %d bytes (limit %d)", ErrFileTooLarge, len(data), maxConfigSliceFileSizeBytes)
+	}
 	if err := c.writeConfigFileLocked(c.aiFile, data, 0600); err != nil {
 		return fmt.Errorf("persist ai config: %w", err)
 	}
@@ -2371,10 +3090,21 @@ func (c *ConfigPersistence) SaveAIConfig(settings AIConfig) error {
 
 // LoadAIConfig retrieves the persisted AI settings. It returns default config when no configuration exists yet.
 func (c *ConfigPersistence) LoadAIConfig() (*AIConfig, error) {
+	return c.loadAIConfig(false)
+}
+
+// LoadAIConfigReadOnly reads persisted AI settings without performing any
+// on-disk legacy migration rewrites. Used by telemetry preview and opted-out
+// snapshots so preview writes zero bytes even when legacy fields are present.
+func (c *ConfigPersistence) LoadAIConfigReadOnly() (*AIConfig, error) {
+	return c.loadAIConfig(true)
+}
+
+func (c *ConfigPersistence) loadAIConfig(readOnly bool) (*AIConfig, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
-	data, err := c.fs.ReadFile(c.aiFile)
+	data, err := readLimitedRegularFileFS(c.fs, c.aiFile, maxConfigSliceFileSizeBytes)
 	if err != nil {
 		if os.IsNotExist(err) {
 			// Return default config if file doesn't exist
@@ -2449,12 +3179,12 @@ func (c *ConfigPersistence) LoadAIConfig() (*AIConfig, error) {
 	}
 	migratedQuickstartAliases := settings.NormalizeQuickstartModelAliases()
 
-	if migratedPlaintext || migratedLegacyFields || migratedControlLevel || migratedPatrolTriggerFields || migratedQuickstartAliases {
+	if !readOnly && (migratedPlaintext || migratedLegacyFields || migratedControlLevel || migratedPatrolTriggerFields || migratedQuickstartAliases) {
 		jsonData, err := json.Marshal(*settings)
 		if err != nil {
 			return nil, fmt.Errorf("marshal ai config migration rewrite: %w", err)
 		}
-		if err := rewriteEncryptedJSONLocked(c, c.aiFile, jsonData, "ai config migration rewrite"); err != nil {
+		if err := rewriteEncryptedJSONWithLimitLocked(c, c.aiFile, jsonData, "ai config migration rewrite", maxConfigSliceFileSizeBytes); err != nil {
 			return nil, err
 		}
 		log.Info().
@@ -2706,7 +3436,7 @@ func (c *ConfigPersistence) SaveAIFindingsWithSuppression(findings map[string]*A
 		SuppressionRules: suppressionRules,
 	}
 
-	if err := saveJSON(c, c.aiFindingsFile, data, true); err != nil {
+	if err := saveJSONWithLimit(c, c.aiFindingsFile, data, true, maxConfigSliceFileSizeBytes); err != nil {
 		return err
 	}
 
@@ -2720,16 +3450,47 @@ func (c *ConfigPersistence) SaveAIFindingsWithSuppression(findings map[string]*A
 
 // SetFileSystem allows injecting a mock file system for testing
 func (c *ConfigPersistence) SetFileSystem(fs FileSystem) {
+	c.systemSettingsMu.Lock()
 	c.mu.Lock()
-	defer c.mu.Unlock()
+	c.topologyMu.Lock()
+	c.fsMu.Lock()
 	c.fs = fs
+	c.fsMu.Unlock()
+	c.topologyMu.Unlock()
+	c.mu.Unlock()
+	c.systemSettingsMu.Unlock()
+}
+
+func (c *ConfigPersistence) currentFS() FileSystem {
+	c.fsMu.RLock()
+	fs := c.fs
+	c.fsMu.RUnlock()
+	if fs == nil {
+		return defaultFileSystem{}
+	}
+	return fs
+}
+
+// FileSystemForTest returns the currently configured FileSystem for wrapping in tests.
+func (c *ConfigPersistence) FileSystemForTest() FileSystem {
+	return c.currentFS()
 }
 
 // LoadAIFindings loads AI findings from disk
 func (c *ConfigPersistence) LoadAIFindings() (*AIFindingsData, error) {
+	return c.loadAIFindings(false)
+}
+
+// LoadAIFindingsReadOnly reads AI findings strictly without corrupt-file moves,
+// schema migration writes, or plaintext encryption rewrites on disk.
+func (c *ConfigPersistence) LoadAIFindingsReadOnly() (*AIFindingsData, error) {
+	return c.loadAIFindings(true)
+}
+
+func (c *ConfigPersistence) loadAIFindings(readOnly bool) (*AIFindingsData, error) {
 	// Read file under read lock
 	c.mu.RLock()
-	data, err := c.fs.ReadFile(c.aiFindingsFile)
+	data, err := readLimitedRegularFileFS(c.fs, c.aiFindingsFile, maxConfigSliceFileSizeBytes)
 	c.mu.RUnlock()
 
 	if err != nil {
@@ -2764,11 +3525,13 @@ func (c *ConfigPersistence) LoadAIFindings() (*AIFindingsData, error) {
 		// Decrypt falls back to parsing the raw ciphertext as JSON. If the
 		// file cannot be moved aside, fail the load so those savers abort
 		// instead of clobbering it.
-		c.mu.Lock()
-		preserveErr := c.preserveCorruptConfigFileLocked(c.aiFindingsFile)
-		c.mu.Unlock()
-		if preserveErr != nil {
-			return nil, fmt.Errorf("preserve unparseable AI findings file %s: %w", c.aiFindingsFile, preserveErr)
+		if !readOnly {
+			c.mu.Lock()
+			preserveErr := c.preserveCorruptConfigFileLocked(c.aiFindingsFile)
+			c.mu.Unlock()
+			if preserveErr != nil {
+				return nil, fmt.Errorf("preserve unparseable AI findings file %s: %w", c.aiFindingsFile, preserveErr)
+			}
 		}
 		return &AIFindingsData{
 			LoadIncomplete:   true,
@@ -2786,8 +3549,11 @@ func (c *ConfigPersistence) LoadAIFindings() (*AIFindingsData, error) {
 	}
 
 	// Version 2 changed finding ID format to include issue key.
-	// Clear old findings since IDs are incompatible, and persist immediately.
-	if findingsData.Version < 2 {
+	// Clear old findings since IDs are incompatible, and persist immediately
+	// unless called in strictly read-only telemetry mode.
+	if findingsData.Version < 2 && readOnly {
+		findingsData.Findings = make(map[string]*AIFindingRecord)
+	} else if findingsData.Version < 2 {
 		oldCount := len(findingsData.Findings)
 		findingsData.LoadIncomplete = oldCount > 0
 		findingsData.Findings = make(map[string]*AIFindingRecord)
@@ -2818,7 +3584,7 @@ func (c *ConfigPersistence) LoadAIFindings() (*AIFindingsData, error) {
 			}
 		}
 		c.mu.Unlock()
-	} else if findingsData.Version < 3 {
+	} else if findingsData.Version < 3 && !readOnly {
 		// v2 -> v4: keep findings; start persisting explicit suppression rules and investigation records.
 		findingsData.Version = aiFindingsDataVersion
 		findingsData.LastSaved = time.Now()
@@ -2838,7 +3604,7 @@ func (c *ConfigPersistence) LoadAIFindings() (*AIFindingsData, error) {
 			}
 		}
 		c.mu.Unlock()
-	} else if findingsData.Version < aiFindingsDataVersion {
+	} else if findingsData.Version < aiFindingsDataVersion && !readOnly {
 		// v3 -> v4: keep findings and start writing structured investigation records.
 		findingsData.Version = aiFindingsDataVersion
 		findingsData.LastSaved = time.Now()
@@ -2858,10 +3624,10 @@ func (c *ConfigPersistence) LoadAIFindings() (*AIFindingsData, error) {
 			}
 		}
 		c.mu.Unlock()
-	} else if migratedPlaintext {
+	} else if migratedPlaintext && !readOnly {
 		c.mu.Lock()
 		if jsonData, err := json.Marshal(findingsData); err == nil {
-			if err := rewriteEncryptedJSONLocked(c, c.aiFindingsFile, jsonData, "ai findings migration rewrite"); err != nil {
+			if err := rewriteEncryptedJSONWithLimitLocked(c, c.aiFindingsFile, jsonData, "ai findings migration rewrite", maxConfigSliceFileSizeBytes); err != nil {
 				log.Warn().Err(err).Msg("Failed to persist encrypted AI findings migration rewrite")
 			}
 		}
@@ -3630,8 +4396,31 @@ func newEmptyWorkflowPromptActivityHistoryData() *WorkflowPromptActivityHistoryD
 // marker and prunes old records while holding the persistence lock, avoiding
 // load-append-save races between concurrent agent requests.
 func (c *ConfigPersistence) RecordExternalAgentActivity(record ExternalAgentActivityRecord) error {
+	_, err := c.recordExternalAgentActivity(nil, record, false, 0)
+	return err
+}
+
+// RecordExternalAgentActivityWithConsentGen records one external-agent activity
+// marker gated on this persistence's root consent state.
+func (c *ConfigPersistence) RecordExternalAgentActivityWithConsentGen(record ExternalAgentActivityRecord, expectedConsentGen uint64) (bool, error) {
+	return c.recordExternalAgentActivity(c, record, true, expectedConsentGen)
+}
+
+// RecordExternalAgentActivityWithRootConsent records one external-agent activity
+// marker into destination c (root OR tenant persistence) while holding root's
+// shared activityConsentMu read barrier and re-confirming ROOT disk consent at
+// expectedConsentGen, so root opt-out drains every tenant and root writer before
+// returning. Returns (true, nil) only when a durable marker was persisted.
+func (c *ConfigPersistence) RecordExternalAgentActivityWithRootConsent(root *ConfigPersistence, record ExternalAgentActivityRecord, expectedConsentGen uint64) (bool, error) {
+	if root == nil {
+		root = c
+	}
+	return c.recordExternalAgentActivity(root, record, true, expectedConsentGen)
+}
+
+func (c *ConfigPersistence) recordExternalAgentActivity(root *ConfigPersistence, record ExternalAgentActivityRecord, checkConsent bool, expectedConsentGen uint64) (bool, error) {
 	if c == nil {
-		return nil
+		return false, nil
 	}
 	now := time.Now().UTC()
 	if record.Timestamp.IsZero() {
@@ -3639,10 +4428,24 @@ func (c *ConfigPersistence) RecordExternalAgentActivity(record ExternalAgentActi
 	}
 	record, ok := normalizeExternalAgentActivityRecord(record)
 	if !ok {
-		return nil
+		return false, nil
 	}
-	return recordActivityHistoryLocked(c, c.externalAgentActivityFile,
+	var (
+		consentOwner *ConfigPersistence
+		confirm      func() bool
+	)
+	if checkConsent {
+		consentOwner = root
+		if consentOwner == nil {
+			consentOwner = c
+		}
+		confirm = func() bool {
+			return consentOwner.confirmTopologyDiskConsentAtGenLocked(expectedConsentGen) == topologyConsentConfirmed
+		}
+	}
+	return recordActivityHistoryWithConfirmLocked(c, consentOwner, c.externalAgentActivityFile,
 		"external agent activity history", "Resetting unreadable external agent activity history",
+		confirm,
 		newEmptyExternalAgentActivityHistoryData,
 		func(history *ExternalAgentActivityHistoryData) {
 			if !externalAgentHistoryReadMarkerRecorded(history.Events, record) {
@@ -3670,18 +4473,45 @@ func recordActivityHistoryLocked[H any](
 	newEmpty func() *H,
 	appendAndPrune func(*H),
 ) error {
+	_, err := recordActivityHistoryWithConfirmLocked(c, nil, file, label, resetMsg, nil, newEmpty, appendAndPrune)
+	return err
+}
+
+func recordActivityHistoryWithConfirmLocked[H any](
+	c *ConfigPersistence,
+	consentOwner *ConfigPersistence,
+	file string,
+	label string,
+	resetMsg string,
+	confirm func() bool,
+	newEmpty func() *H,
+	appendAndPrune func(*H),
+) (bool, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	// Strict lock order: c.systemSettingsMu -> ... -> c.mu -> root.activityConsentMu -> root.telemetryWriteMu -> c.topologyMu -> c.fsMu.
+	if consentOwner != nil {
+		releaseActivityBarrier := AcquireRootActivityConsentBarrier(consentOwner.configDir)
+		defer releaseActivityBarrier()
+	}
+
+	if confirm != nil && !confirm() {
+		return false, nil
+	}
+	if c.tenantScoped && c.crypto == nil {
+		return false, fmt.Errorf("refusing unencrypted %s write without tenant encryption key", label)
+	}
 
 	if err := c.EnsureConfigDir(); err != nil {
-		return fmt.Errorf("prepare config directory for %s: %w", label, err)
+		return false, fmt.Errorf("prepare config directory for %s: %w", label, err)
 	}
 
 	history := newEmpty()
-	data, err := c.fs.ReadFile(file)
+	const maxActivityHistoryFileSizeBytes int64 = 8 * 1024 * 1024
+	data, err := readLimitedRegularFileFS(c.fs, file, maxActivityHistoryFileSizeBytes)
 	if err != nil {
 		if !os.IsNotExist(err) {
-			return fmt.Errorf("read %s: %w", label, err)
+			return false, fmt.Errorf("read %s: %w", label, err)
 		}
 	} else {
 		if c.crypto != nil {
@@ -3690,6 +4520,11 @@ func recordActivityHistoryLocked[H any](
 			}
 		}
 		if unmarshalErr := json.Unmarshal(data, history); unmarshalErr != nil {
+			if c.crypto == nil {
+				// Never overwrite potentially encrypted history with plaintext from
+				// a keyless or read-only handle.
+				return false, fmt.Errorf("unreadable %s without encryption key: %w", label, unmarshalErr)
+			}
 			log.Debug().Err(unmarshalErr).Str("file", file).Msg(resetMsg)
 			history = newEmpty()
 		}
@@ -3699,19 +4534,27 @@ func recordActivityHistoryLocked[H any](
 
 	jsonData, err := json.Marshal(history)
 	if err != nil {
-		return fmt.Errorf("marshal %s: %w", label, err)
+		return false, fmt.Errorf("marshal %s: %w", label, err)
 	}
 	if c.crypto != nil {
 		encrypted, encErr := c.crypto.Encrypt(jsonData)
 		if encErr != nil {
-			return fmt.Errorf("encrypt %s: %w", label, encErr)
+			return false, fmt.Errorf("encrypt %s: %w", label, encErr)
 		}
 		jsonData = encrypted
 	}
-	if err := c.writeConfigFileLocked(file, jsonData, 0600); err != nil {
-		return fmt.Errorf("persist %s: %w", label, err)
+	if confirm != nil && !confirm() {
+		return false, nil
 	}
-	return nil
+	if err := c.writeConfigFileLocked(file, jsonData, 0600); err != nil {
+		return false, fmt.Errorf("persist %s: %w", label, err)
+	}
+	return true, nil
+}
+
+// HasCrypto reports whether this persistence handle has an active encryption key.
+func (c *ConfigPersistence) HasCrypto() bool {
+	return c != nil && c.crypto != nil
 }
 
 // RecordWorkflowPromptActivity appends one content-free workflow prompt
@@ -3719,8 +4562,23 @@ func recordActivityHistoryLocked[H any](
 // avoiding load-append-save races between concurrent Assistant and MCP
 // requests.
 func (c *ConfigPersistence) RecordWorkflowPromptActivity(record WorkflowPromptActivityRecord) error {
+	_, err := c.recordWorkflowPromptActivity(c, record, false, 0)
+	return err
+}
+
+// RecordWorkflowPromptActivityWithRootConsent appends one content-free workflow
+// prompt activity marker only while root telemetry consent remains confirmed at
+// expectedConsentGen under the shared root activity consent barrier.
+func (c *ConfigPersistence) RecordWorkflowPromptActivityWithRootConsent(root *ConfigPersistence, record WorkflowPromptActivityRecord, expectedConsentGen uint64) (bool, error) {
+	if root == nil {
+		root = c
+	}
+	return c.recordWorkflowPromptActivity(root, record, true, expectedConsentGen)
+}
+
+func (c *ConfigPersistence) recordWorkflowPromptActivity(root *ConfigPersistence, record WorkflowPromptActivityRecord, checkConsent bool, expectedConsentGen uint64) (bool, error) {
 	if c == nil {
-		return nil
+		return false, nil
 	}
 	now := time.Now().UTC()
 	if record.Timestamp.IsZero() {
@@ -3728,10 +4586,24 @@ func (c *ConfigPersistence) RecordWorkflowPromptActivity(record WorkflowPromptAc
 	}
 	record, ok := normalizeWorkflowPromptActivityRecord(record)
 	if !ok {
-		return nil
+		return false, nil
 	}
-	return recordActivityHistoryLocked(c, c.workflowPromptActivityFile,
+	var (
+		consentOwner *ConfigPersistence
+		confirm      func() bool
+	)
+	if checkConsent {
+		consentOwner = root
+		if consentOwner == nil {
+			consentOwner = c
+		}
+		confirm = func() bool {
+			return consentOwner.confirmTopologyDiskConsentAtGenLocked(expectedConsentGen) == topologyConsentConfirmed
+		}
+	}
+	return recordActivityHistoryWithConfirmLocked(c, consentOwner, c.workflowPromptActivityFile,
 		"workflow prompt activity history", "Resetting unreadable workflow prompt activity history",
+		confirm,
 		newEmptyWorkflowPromptActivityHistoryData,
 		func(history *WorkflowPromptActivityHistoryData) {
 			history.Events = append(history.Events, record)
@@ -3810,6 +4682,25 @@ func loadHistoryData[T any](
 
 // LoadAIUsageHistory loads AI usage events from disk.
 func (c *ConfigPersistence) LoadAIUsageHistory() (*AIUsageHistoryData, error) {
+	return c.loadAIUsageHistory(false)
+}
+
+// LoadAIUsageHistoryReadOnly loads AI usage events without rewriting legacy plaintext files.
+func (c *ConfigPersistence) LoadAIUsageHistoryReadOnly() (*AIUsageHistoryData, error) {
+	return c.loadAIUsageHistory(true)
+}
+
+func (c *ConfigPersistence) loadAIUsageHistory(readOnly bool) (*AIUsageHistoryData, error) {
+	var rewrite func(*AIUsageHistoryData) error
+	if !readOnly {
+		rewrite = func(data *AIUsageHistoryData) error {
+			jsonData, err := json.Marshal(data)
+			if err != nil {
+				return fmt.Errorf("marshal ai usage history migration rewrite: %w", err)
+			}
+			return rewriteEncryptedJSONLocked(c, c.aiUsageHistoryFile, jsonData, "ai usage history migration rewrite")
+		}
+	}
 	return loadHistoryData(
 		c.fs,
 		&c.mu,
@@ -3821,13 +4712,7 @@ func (c *ConfigPersistence) LoadAIUsageHistory() (*AIUsageHistoryData, error) {
 				data.Events = make([]AIUsageEventRecord, 0)
 			}
 		},
-		func(data *AIUsageHistoryData) error {
-			jsonData, err := json.Marshal(data)
-			if err != nil {
-				return fmt.Errorf("marshal ai usage history migration rewrite: %w", err)
-			}
-			return rewriteEncryptedJSONLocked(c, c.aiUsageHistoryFile, jsonData, "ai usage history migration rewrite")
-		},
+		rewrite,
 		func(data *AIUsageHistoryData) int {
 			return len(data.Events)
 		},
@@ -3841,6 +4726,26 @@ func (c *ConfigPersistence) LoadAIUsageHistory() (*AIUsageHistoryData, error) {
 // LoadExternalAgentActivityHistory loads external-agent activity markers from
 // disk.
 func (c *ConfigPersistence) LoadExternalAgentActivityHistory() (*ExternalAgentActivityHistoryData, error) {
+	return c.loadExternalAgentActivityHistory(false)
+}
+
+// LoadExternalAgentActivityHistoryReadOnly loads external-agent activity markers
+// without rewriting legacy plaintext files.
+func (c *ConfigPersistence) LoadExternalAgentActivityHistoryReadOnly() (*ExternalAgentActivityHistoryData, error) {
+	return c.loadExternalAgentActivityHistory(true)
+}
+
+func (c *ConfigPersistence) loadExternalAgentActivityHistory(readOnly bool) (*ExternalAgentActivityHistoryData, error) {
+	var rewrite func(*ExternalAgentActivityHistoryData) error
+	if !readOnly {
+		rewrite = func(data *ExternalAgentActivityHistoryData) error {
+			jsonData, err := json.Marshal(data)
+			if err != nil {
+				return fmt.Errorf("marshal external agent activity history migration rewrite: %w", err)
+			}
+			return rewriteEncryptedJSONLocked(c, c.externalAgentActivityFile, jsonData, "external agent activity history migration rewrite")
+		}
+	}
 	return loadHistoryData(
 		c.fs,
 		&c.mu,
@@ -3850,13 +4755,7 @@ func (c *ConfigPersistence) LoadExternalAgentActivityHistory() (*ExternalAgentAc
 		func(data *ExternalAgentActivityHistoryData) {
 			data.Events = normalizeExternalAgentActivityRecords(data.Events)
 		},
-		func(data *ExternalAgentActivityHistoryData) error {
-			jsonData, err := json.Marshal(data)
-			if err != nil {
-				return fmt.Errorf("marshal external agent activity history migration rewrite: %w", err)
-			}
-			return rewriteEncryptedJSONLocked(c, c.externalAgentActivityFile, jsonData, "external agent activity history migration rewrite")
-		},
+		rewrite,
 		func(data *ExternalAgentActivityHistoryData) int {
 			return len(data.Events)
 		},
@@ -3870,6 +4769,26 @@ func (c *ConfigPersistence) LoadExternalAgentActivityHistory() (*ExternalAgentAc
 // LoadWorkflowPromptActivityHistory loads content-free workflow prompt activity
 // markers from disk.
 func (c *ConfigPersistence) LoadWorkflowPromptActivityHistory() (*WorkflowPromptActivityHistoryData, error) {
+	return c.loadWorkflowPromptActivityHistory(false)
+}
+
+// LoadWorkflowPromptActivityHistoryReadOnly loads workflow prompt activity
+// markers without rewriting legacy plaintext files.
+func (c *ConfigPersistence) LoadWorkflowPromptActivityHistoryReadOnly() (*WorkflowPromptActivityHistoryData, error) {
+	return c.loadWorkflowPromptActivityHistory(true)
+}
+
+func (c *ConfigPersistence) loadWorkflowPromptActivityHistory(readOnly bool) (*WorkflowPromptActivityHistoryData, error) {
+	var rewrite func(*WorkflowPromptActivityHistoryData) error
+	if !readOnly {
+		rewrite = func(data *WorkflowPromptActivityHistoryData) error {
+			jsonData, err := json.Marshal(data)
+			if err != nil {
+				return fmt.Errorf("marshal workflow prompt activity history migration rewrite: %w", err)
+			}
+			return rewriteEncryptedJSONLocked(c, c.workflowPromptActivityFile, jsonData, "workflow prompt activity history migration rewrite")
+		}
+	}
 	return loadHistoryData(
 		c.fs,
 		&c.mu,
@@ -3879,13 +4798,7 @@ func (c *ConfigPersistence) LoadWorkflowPromptActivityHistory() (*WorkflowPrompt
 		func(data *WorkflowPromptActivityHistoryData) {
 			data.Events = normalizeWorkflowPromptActivityRecords(data.Events)
 		},
-		func(data *WorkflowPromptActivityHistoryData) error {
-			jsonData, err := json.Marshal(data)
-			if err != nil {
-				return fmt.Errorf("marshal workflow prompt activity history migration rewrite: %w", err)
-			}
-			return rewriteEncryptedJSONLocked(c, c.workflowPromptActivityFile, jsonData, "workflow prompt activity history migration rewrite")
-		},
+		rewrite,
 		func(data *WorkflowPromptActivityHistoryData) int {
 			return len(data.Events)
 		},
@@ -3948,10 +4861,29 @@ func newEmptyPatrolRunHistoryData() *PatrolRunHistoryData {
 
 // LoadPatrolRunHistory loads patrol run history from disk
 func (c *ConfigPersistence) LoadPatrolRunHistory() (*PatrolRunHistoryData, error) {
-	return c.loadPatrolRunHistory(false)
+	return c.loadPatrolRunHistoryWithMode(false, false)
+}
+
+// LoadPatrolRunHistoryReadOnly loads patrol run history without rewriting legacy plaintext files.
+func (c *ConfigPersistence) LoadPatrolRunHistoryReadOnly() (*PatrolRunHistoryData, error) {
+	return c.loadPatrolRunHistoryWithMode(false, true)
 }
 
 func (c *ConfigPersistence) loadPatrolRunHistory(strictDecode bool) (*PatrolRunHistoryData, error) {
+	return c.loadPatrolRunHistoryWithMode(strictDecode, false)
+}
+
+func (c *ConfigPersistence) loadPatrolRunHistoryWithMode(strictDecode, readOnly bool) (*PatrolRunHistoryData, error) {
+	var rewrite func(*PatrolRunHistoryData) error
+	if !readOnly {
+		rewrite = func(data *PatrolRunHistoryData) error {
+			jsonData, err := json.Marshal(data)
+			if err != nil {
+				return fmt.Errorf("marshal patrol run history migration rewrite: %w", err)
+			}
+			return rewriteEncryptedJSONLocked(c, c.aiPatrolRunsFile, jsonData, "patrol run history migration rewrite")
+		}
+	}
 	return loadHistoryData(
 		c.fs,
 		&c.mu,
@@ -3969,13 +4901,7 @@ func (c *ConfigPersistence) loadPatrolRunHistory(strictDecode bool) (*PatrolRunH
 				data.DailyNewFindings = make(map[string]int)
 			}
 		},
-		func(data *PatrolRunHistoryData) error {
-			jsonData, err := json.Marshal(data)
-			if err != nil {
-				return fmt.Errorf("marshal patrol run history migration rewrite: %w", err)
-			}
-			return rewriteEncryptedJSONLocked(c, c.aiPatrolRunsFile, jsonData, "patrol run history migration rewrite")
-		},
+		rewrite,
 		func(data *PatrolRunHistoryData) int {
 			return len(data.Runs)
 		},
@@ -3989,15 +4915,1043 @@ func (c *ConfigPersistence) loadPatrolRunHistory(strictDecode bool) (*PatrolRunH
 
 // LoadSystemSettings loads system settings from file
 func (c *ConfigPersistence) LoadSystemSettings() (*SystemSettings, error) {
-	c.mu.RLock()
-	defer c.mu.RUnlock()
+	c.systemSettingsMu.RLock()
+	defer c.systemSettingsMu.RUnlock()
+	return c.loadSystemSettingsLocked(true)
+}
 
-	data, err := c.fs.ReadFile(c.systemFile)
+// LoadSystemSettingsQuiet loads system.json using the same strict validation as
+// LoadSystemSettings without emitting an info log on every high-frequency
+// consent or reload read.
+func (c *ConfigPersistence) LoadSystemSettingsQuiet() (*SystemSettings, error) {
+	c.systemSettingsMu.RLock()
+	defer c.systemSettingsMu.RUnlock()
+	return c.loadSystemSettingsLocked(false)
+}
+
+var (
+	rootImportInProgress atomic.Int32
+	rootImportRevision   atomic.Uint64
+	apiTokensGen         atomic.Uint64
+
+	dirTokensImportMu    sync.Mutex
+	dirTokensImportState = make(map[string]*rootTokensImportDirState)
+
+	authEnvFileLocksMu     sync.Mutex
+	authEnvFileLocks       = make(map[string]*sync.Mutex)
+	authEnvRevision        atomic.Uint64
+	allowedOriginsRevision atomic.Uint64
+
+	// ErrRootImportActive signals that a root backup import is actively
+	// committing or rolling back system.json (a transient fence, not corruption).
+	ErrRootImportActive = errors.New("root configuration import in progress")
+
+	// ErrRootImportTokensPending is returned by root SaveAPITokens callers if a
+	// committed root backup import replaced api_tokens.json on disk and live config
+	// has not yet refreshed from disk.
+	ErrRootImportTokensPending = errors.New("root backup import api tokens pending live reload")
+)
+
+// IsRootImportInProgress reports whether a root backup import is actively
+// committing or rolling back.
+func IsRootImportInProgress() bool {
+	return rootImportInProgress.Load() > 0
+}
+
+// BeginRootImportConsentFence marks a root backup import publication/rollback
+// in progress and advances a monotonic import revision at both entry and exit
+// so consent readers fail closed both during the import AND if their read
+// spanned a completed or rolled-back import.
+func BeginRootImportConsentFence() func() {
+	rootImportRevision.Add(1)
+	rootImportInProgress.Add(1)
+	var once sync.Once
+	return func() {
+		once.Do(func() {
+			rootImportRevision.Add(1)
+			rootImportInProgress.Add(-1)
+		})
+	}
+}
+
+type rootTokensImportDirState struct {
+	gen            uint64
+	inFlightGen    uint64
+	pending        bool
+	rollbackFailed bool
+}
+
+// markRootTokensImportPending records that a committed root backup import
+// replaced api_tokens.json in this persistence directory and has not yet been
+// published into live config.Config.APITokens.
+func (c *ConfigPersistence) markRootTokensImportPending() uint64 {
+	gen, _, _, _ := c.beginRootTokensImportPublication()
+	return gen
+}
+
+const rootTokensImportRollbackFailedMarker = "api_tokens.import_rollback_failed"
+
+var (
+	canonicalDirAliasesMu sync.RWMutex
+	canonicalDirAliases   = make(map[string]string)
+)
+
+// normalizeDirStateKeyPure resolves non-empty paths (including ".") without
+// performing any filesystem symlink syscalls so dispatch and auth locks never
+// block on storage.
+func normalizeDirStateKeyPure(dir string) string {
+	trimmed := strings.TrimSpace(dir)
+	if trimmed == "" {
+		return ""
+	}
+	return filepath.Clean(trimmed)
+}
+
+// registerCanonicalDirKey resolves relative paths and symlinks ONCE at
+// persistence/directory binding time (outside hot locks) and caches absolute
+// and canonical spellings in memory so hot-path normalizeDirStateKey executes
+// zero filesystem or getwd syscalls. Relative spellings are never inserted into
+// the process-global alias map because working directory changes would stale them.
+func registerCanonicalDirKey(dir string) string {
+	rawClean := normalizeDirStateKeyPure(dir)
+	if rawClean == "" {
+		return ""
+	}
+	absClean := rawClean
+	if !filepath.IsAbs(absClean) {
+		if abs, err := filepath.Abs(absClean); err == nil {
+			absClean = filepath.Clean(abs)
+		}
+	}
+	canon := resolveCanonicalDirKeyOnce(absClean)
+	canonicalDirAliasesMu.Lock()
+	if filepath.IsAbs(absClean) {
+		canonicalDirAliases[absClean] = canon
+	}
+	if filepath.IsAbs(canon) {
+		canonicalDirAliases[canon] = canon
+	}
+	canonicalDirAliasesMu.Unlock()
+	return canon
+}
+
+func resolveCanonicalDirKeyOnce(clean string) string {
+	if resolved, err := filepath.EvalSymlinks(clean); err == nil {
+		return filepath.Clean(resolved)
+	}
+	cur := clean
+	var tail []string
+	for {
+		parent := filepath.Dir(cur)
+		if parent == cur {
+			return clean
+		}
+		tail = append(tail, filepath.Base(cur))
+		cur = parent
+		if resolved, err := filepath.EvalSymlinks(cur); err == nil {
+			parts := make([]string, 0, 1+len(tail))
+			parts = append(parts, resolved)
+			for i := len(tail) - 1; i >= 0; i-- {
+				parts = append(parts, tail[i])
+			}
+			return filepath.Clean(filepath.Join(parts...))
+		}
+	}
+}
+
+// normalizeDirStateKey returns the canonical directory key using ONLY pure
+// string normalization plus the in-memory alias table populated at binding
+// time (ZERO filesystem I/O inside dispatch or authentication locks).
+func normalizeDirStateKey(dir string) string {
+	pure := normalizeDirStateKeyPure(dir)
+	if pure == "" {
+		return ""
+	}
+	canonicalDirAliasesMu.RLock()
+	if canon, ok := canonicalDirAliases[pure]; ok {
+		canonicalDirAliasesMu.RUnlock()
+		return canon
+	}
+	canonicalDirAliasesMu.RUnlock()
+	return pure
+}
+
+// resolveDirStateKeyForDiskOrBarrier uses zero-syscall normalizeDirStateKey for
+// absolute paths (registered at binding time) and resolves relative paths
+// (such as ".") via registerCanonicalDirKey only on disk/barrier paths outside
+// hot authentication locks.
+func resolveDirStateKeyForDiskOrBarrier(dir string) string {
+	pure := normalizeDirStateKeyPure(dir)
+	if pure == "" {
+		return ""
+	}
+	if filepath.IsAbs(pure) {
+		return normalizeDirStateKey(pure)
+	}
+	return registerCanonicalDirKey(pure)
+}
+
+func rootTokensRollbackFailedMarkerPath(dir string) string {
+	clean := resolveDirStateKeyForDiskOrBarrier(dir)
+	if clean == "" {
+		return ""
+	}
+	return filepath.Join(clean, rootTokensImportRollbackFailedMarker)
+}
+
+const rootConsentImportFenceMarker = "system.json.import_in_progress"
+
+func rootConsentImportFenceMarkerPath(dir string) string {
+	clean := resolveDirStateKeyForDiskOrBarrier(dir)
+	if clean == "" {
+		return ""
+	}
+	return filepath.Join(clean, rootConsentImportFenceMarker)
+}
+
+func durableFenceMarkerActiveOnDisk(path string) bool {
+	if path == "" {
+		return false
+	}
+	data, err := readLimitedRegularFileFS(defaultFileSystem{}, path, 4096)
+	if err != nil {
+		return !os.IsNotExist(err)
+	}
+	return string(data) != durableFenceClearedMarkerContent
+}
+
+// hasDurableRootConsentImportFence fails closed on ANY non-ENOENT stat/read
+// error so an indeterminate directory read never treats a failed/interrupted
+// import as clean opt-in consent.
+func hasDurableRootConsentImportFence(dir string) bool {
+	return durableFenceMarkerActiveOnDisk(rootConsentImportFenceMarkerPath(dir))
+}
+
+// HasDurableRootConsentImportFence reports whether a durable root consent
+// import fence is active in memory (including after a failed post-unlink dir
+// fsync) or on disk (failing closed on stat errors). Serialized under
+// st.fenceMu so a concurrent reload can never re-latch a cleared fence.
+func (c *ConfigPersistence) HasDurableRootConsentImportFence() bool {
+	if c == nil || c.tenantScoped || c.configDir == "" {
+		return false
+	}
+	st := getRootConsentDirState(c.configDir)
+	if st == nil {
+		return hasDurableRootConsentImportFence(c.configDir)
+	}
+	if st.durableImportFenceActive.Load() {
+		return true
+	}
+	st.fenceMu.Lock()
+	defer st.fenceMu.Unlock()
+	if st.durableImportFenceActive.Load() {
+		return true
+	}
+	if hasDurableRootConsentImportFence(c.configDir) {
+		st.durableImportFenceActive.Store(true)
+		return true
+	}
+	return false
+}
+
+func (c *ConfigPersistence) beginDurableRootConsentImportFence() (bool, error) {
+	if c == nil || c.tenantScoped || c.configDir == "" {
+		return false, nil
+	}
+	st := getRootConsentDirState(c.configDir)
+	if st != nil {
+		st.fenceMu.Lock()
+	}
+	prevHadFence := false
+	if st != nil && st.durableImportFenceActive.Load() {
+		prevHadFence = true
+	} else if hasDurableRootConsentImportFence(c.configDir) {
+		prevHadFence = true
+		if st != nil {
+			st.durableImportFenceActive.Store(true)
+		}
+	}
+	marker := rootConsentImportFenceMarkerPath(c.configDir)
+	err := writeConfigFileAtomicDurable(defaultFileSystem{}, marker, []byte("import_in_progress\n"), 0o600)
+	needDrain := false
+	if err != nil {
+		if IsDurablePublishSyncError(err) {
+			if st != nil {
+				st.durableImportFenceActive.Store(true)
+			}
+			needDrain = true
+		}
+	} else if st != nil {
+		st.durableImportFenceActive.Store(true)
+	}
+	if st != nil {
+		st.fenceMu.Unlock()
+	}
+	if needDrain {
+		AdvanceTelemetryConsentGeneration()
+		DrainTelemetrySendBarrier(c.configDir)
+	}
+	if err != nil {
+		return prevHadFence, fmt.Errorf("persist root consent import fence: %w", err)
+	}
+	return prevHadFence, nil
+}
+
+func (c *ConfigPersistence) clearDurableRootConsentImportFence() error {
+	if c == nil || c.tenantScoped || c.configDir == "" {
+		return nil
+	}
+	marker := rootConsentImportFenceMarkerPath(c.configDir)
+	if marker == "" {
+		return nil
+	}
+	st := getRootConsentDirState(c.configDir)
+	if st != nil {
+		st.fenceMu.Lock()
+		defer st.fenceMu.Unlock()
+	}
+	// Latch any recovered on-disk fence BEFORE unlinking/replacing the marker so
+	// a post-unlink parent-directory sync failure cannot leave both predicates false.
+	if hasDurableRootConsentImportFence(c.configDir) && st != nil {
+		st.durableImportFenceActive.Store(true)
+	}
+	if err := removeFileDurable(marker); err != nil {
+		return err
+	}
+	if st != nil {
+		st.durableImportFenceActive.Store(false)
+	}
+	return nil
+}
+
+// IsDurableRootConsentImportFenceActive reports whether dataDir currently has
+// an active durable root consent import fence (zero disk I/O).
+func IsDurableRootConsentImportFenceActive(dataDir string) bool {
+	st := getRootConsentDirState(dataDir)
+	if st == nil {
+		return false
+	}
+	return st.durableImportFenceActive.Load()
+}
+
+// hasDurableRootTokensRollbackFailedMarker fails closed on ANY non-ENOENT stat
+// error so storage errors never falsely report a clean token directory.
+func hasDurableRootTokensRollbackFailedMarker(dir string) bool {
+	if dir != "" {
+		if info, err := os.Stat(dir); err == nil && !info.IsDir() {
+			return false
+		}
+	}
+	return durableFenceMarkerActiveOnDisk(rootTokensRollbackFailedMarkerPath(dir))
+}
+
+// HasRootTokensImportRollbackFailed reports whether a failed or interrupted
+// root import left on-disk api_tokens.json in an ambiguous state (checked
+// against both in-memory state and the durable pre-commit marker file).
+// An active in-flight import transaction owned by this process does NOT latch
+// rollbackFailed.
+func (c *ConfigPersistence) HasRootTokensImportRollbackFailed() bool {
+	_, _, failed, _ := c.rootTokensImportStatus()
+	return failed
+}
+
+// RootTokensImportState reports whether a root token import is currently in
+// flight in this process or left a failed/interrupted rollback marker on disk.
+func (c *ConfigPersistence) RootTokensImportState() (rollbackFailed bool, inFlight bool) {
+	_, _, failed, active := c.rootTokensImportStatus()
+	return failed, active
+}
+
+// beginRootTokensImportPublication persists and confirms the durable token
+// import fence BEFORE commitImport touches any live file so a crash mid-commit
+// or storage failure leaves startup fenced. All disk I/O runs OUTSIDE
+// dirTokensImportMu so stalled storage never blocks HasPendingRootTokensImportForConfig
+// on other tenants, and inFlightGen is set BEFORE writing the marker so the
+// file watcher never misclassifies an active transaction's marker as rollbackFailed.
+func (c *ConfigPersistence) beginRootTokensImportPublication() (uint64, bool, bool, error) {
+	if c == nil || c.configDir == "" {
+		return 0, false, false, nil
+	}
+	hadDurableMarker := hasDurableRootTokensRollbackFailedMarker(c.configDir)
+
+	dirTokensImportMu.Lock()
+	st := dirTokensImportState[c.canonicalDirKey()]
+	if st == nil {
+		st = &rootTokensImportDirState{}
+		dirTokensImportState[c.canonicalDirKey()] = st
+	}
+	if hadDurableMarker && st.inFlightGen == 0 {
+		st.rollbackFailed = true
+		st.pending = true
+	}
+	prevPending := st.pending
+	prevRollbackFailed := st.rollbackFailed
+	st.gen++
+	gen := st.gen
+	st.inFlightGen = gen
+	st.pending = true
+	dirTokensImportMu.Unlock()
+
+	if marker := rootTokensRollbackFailedMarkerPath(c.configDir); marker != "" {
+		if err := writeConfigFileAtomicDurable(defaultFileSystem{}, marker, []byte("import_in_progress\n"), 0o600); err != nil {
+			dirTokensImportMu.Lock()
+			if cur := dirTokensImportState[c.canonicalDirKey()]; cur != nil && cur.gen == gen {
+				cur.inFlightGen = 0
+				cur.pending = prevPending
+				cur.rollbackFailed = prevRollbackFailed
+			}
+			dirTokensImportMu.Unlock()
+			return 0, prevPending, prevRollbackFailed, fmt.Errorf("persist pre-commit root token import fence: %w", err)
+		}
+	}
+	return gen, prevPending, prevRollbackFailed, nil
+}
+
+// completeRootTokensImportPublication removes the durable pre-commit fence
+// after commitImport cleanly committed and fsynced a replacement api_tokens.json.
+// Removes the marker BEFORE clearing inFlightGen so no observer sees an orphaned
+// marker during cleanup.
+func (c *ConfigPersistence) completeRootTokensImportPublication(gen uint64) error {
+	if c == nil || c.configDir == "" || gen == 0 {
+		return nil
+	}
+	var removeErr error
+	if marker := rootTokensRollbackFailedMarkerPath(c.configDir); marker != "" {
+		removeErr = removeFileDurable(marker)
+	}
+	dirTokensImportMu.Lock()
+	if st := dirTokensImportState[c.canonicalDirKey()]; st != nil && st.gen == gen {
+		st.inFlightGen = 0
+		if removeErr != nil {
+			st.pending = true
+			st.rollbackFailed = true
+		} else {
+			st.rollbackFailed = false
+		}
+	}
+	dirTokensImportMu.Unlock()
+	return removeErr
+}
+
+var (
+	dirTokensRevMu sync.Mutex
+	dirTokensRev   = make(map[string]uint64)
+
+	testHookAfterRootTokensMarkerStat func(dir string)
+)
+
+// APITokensDirRevision returns a process-local monotonic revision for this
+// persistence directory's committed API token inventory (advanced on every
+// committed token save and every root or tenant import commit).
+func (c *ConfigPersistence) APITokensDirRevision() uint64 {
+	if c == nil || c.configDir == "" {
+		return 0
+	}
+	dirTokensRevMu.Lock()
+	rev := dirTokensRev[c.canonicalDirKey()]
+	dirTokensRevMu.Unlock()
+	return rev
+}
+
+func (c *ConfigPersistence) advanceAPITokensDirRevision() uint64 {
+	if c == nil || c.configDir == "" {
+		return 0
+	}
+	dirTokensRevMu.Lock()
+	dirTokensRev[c.canonicalDirKey()]++
+	rev := dirTokensRev[c.canonicalDirKey()]
+	dirTokensRevMu.Unlock()
+	return rev
+}
+
+func (c *ConfigPersistence) clearRootTokensImportRollbackFailed() error {
+	if c == nil || c.configDir == "" {
+		return nil
+	}
+	if marker := rootTokensRollbackFailedMarkerPath(c.configDir); marker != "" {
+		if err := removeFileDurable(marker); err != nil {
+			return err
+		}
+	}
+	dirTokensImportMu.Lock()
+	st := dirTokensImportState[c.canonicalDirKey()]
+	if st == nil {
+		st = &rootTokensImportDirState{gen: 1}
+		dirTokensImportState[c.canonicalDirKey()] = st
+	} else {
+		st.gen++
+		st.inFlightGen = 0
+		st.pending = false
+		st.rollbackFailed = false
+	}
+	dirTokensImportMu.Unlock()
+	return nil
+}
+
+// rollbackRootTokensImportPublication restores prior pending state and removes
+// the pre-commit marker ONLY when rollback cleanly restored and fsynced every
+// target AND no prior rollback failure was already latched.
+func (c *ConfigPersistence) rollbackRootTokensImportPublication(gen uint64, prevPending, prevRollbackFailed bool) {
+	if c == nil || c.configDir == "" || gen == 0 {
+		return
+	}
+	dirTokensImportMu.Lock()
+	st := dirTokensImportState[c.canonicalDirKey()]
+	if st == nil || st.gen != gen {
+		dirTokensImportMu.Unlock()
+		return
+	}
+	if prevRollbackFailed || st.rollbackFailed {
+		st.inFlightGen = 0
+		st.pending = true
+		st.rollbackFailed = true
+		dirTokensImportMu.Unlock()
+		return
+	}
+	dirTokensImportMu.Unlock()
+
+	var removeErr error
+	if marker := rootTokensRollbackFailedMarkerPath(c.configDir); marker != "" {
+		removeErr = removeFileDurable(marker)
+	}
+	dirTokensImportMu.Lock()
+	if cur := dirTokensImportState[c.canonicalDirKey()]; cur != nil && cur.gen == gen {
+		cur.inFlightGen = 0
+		if removeErr != nil {
+			cur.pending = true
+			cur.rollbackFailed = true
+		} else {
+			cur.pending = prevPending
+		}
+	}
+	dirTokensImportMu.Unlock()
+}
+
+func (c *ConfigPersistence) markRootTokensImportRollbackFailed(gen uint64) {
+	if c == nil || c.configDir == "" || gen == 0 {
+		return
+	}
+	if marker := rootTokensRollbackFailedMarkerPath(c.configDir); marker != "" {
+		_ = writeConfigFileAtomicDurable(defaultFileSystem{}, marker, []byte("rollback_failed\n"), 0o600)
+	}
+	dirTokensImportMu.Lock()
+	st := dirTokensImportState[c.canonicalDirKey()]
+	if st == nil {
+		st = &rootTokensImportDirState{gen: gen}
+		dirTokensImportState[c.canonicalDirKey()] = st
+	}
+	if st.gen == gen {
+		st.inFlightGen = 0
+		st.pending = true
+		st.rollbackFailed = true
+	}
+	dirTokensImportMu.Unlock()
+}
+
+func (c *ConfigPersistence) rootTokensImportStatus() (uint64, bool, bool, bool) {
+	if c == nil || c.configDir == "" {
+		return 0, false, false, false
+	}
+	// High #6: Validate in-memory import generation and inFlightGen on BOTH
+	// sides of the filesystem marker observation and retry if import state
+	// changed concurrently, so a watcher observing a pre-commit marker right
+	// before clean commit/rollback clears it can NEVER latch rollbackFailed.
+	for attempt := 0; attempt < 8; attempt++ {
+		dirTokensImportMu.Lock()
+		st := dirTokensImportState[c.canonicalDirKey()]
+		var (
+			genBefore      uint64
+			inFlightBefore uint64
+			failedBefore   bool
+		)
+		if st != nil {
+			genBefore = st.gen
+			inFlightBefore = st.inFlightGen
+			failedBefore = st.rollbackFailed
+		}
+		dirTokensImportMu.Unlock()
+
+		if inFlightBefore != 0 {
+			return genBefore, true, failedBefore, true
+		}
+
+		durableMarker := hasDurableRootTokensRollbackFailedMarker(c.configDir)
+		if hook := testHookAfterRootTokensMarkerStat; hook != nil {
+			hook(c.configDir)
+		}
+
+		dirTokensImportMu.Lock()
+		st = dirTokensImportState[c.canonicalDirKey()]
+		var (
+			genAfter      uint64
+			inFlightAfter uint64
+		)
+		if st != nil {
+			genAfter = st.gen
+			inFlightAfter = st.inFlightGen
+		}
+		if inFlightAfter != 0 {
+			gen, failed := st.gen, st.rollbackFailed
+			dirTokensImportMu.Unlock()
+			return gen, true, failed, true
+		}
+		if genAfter != genBefore {
+			// An import started, committed, or rolled back while we called os.Stat;
+			// discard the stale marker observation and retry.
+			dirTokensImportMu.Unlock()
+			continue
+		}
+		if durableMarker {
+			if st == nil {
+				st = &rootTokensImportDirState{gen: 1, pending: true, rollbackFailed: true}
+				dirTokensImportState[c.canonicalDirKey()] = st
+			} else {
+				st.pending = true
+				st.rollbackFailed = true
+			}
+			gen := st.gen
+			dirTokensImportMu.Unlock()
+			return gen, true, true, false
+		}
+		if st == nil || !st.pending {
+			dirTokensImportMu.Unlock()
+			return 0, false, false, false
+		}
+		gen, failed := st.gen, st.rollbackFailed
+		dirTokensImportMu.Unlock()
+		return gen, true, failed, false
+	}
+
+	dirTokensImportMu.Lock()
+	defer dirTokensImportMu.Unlock()
+	st := dirTokensImportState[c.canonicalDirKey()]
+	if st == nil {
+		return 0, false, false, false
+	}
+	if st.inFlightGen != 0 {
+		return st.gen, true, st.rollbackFailed, true
+	}
+	return st.gen, st.pending, st.rollbackFailed, false
+}
+
+// RootTokensImportPending reports whether a committed root backup import for
+// this persistence directory still needs publication to live Config.APITokens.
+func (c *ConfigPersistence) RootTokensImportPending() (uint64, bool) {
+	gen, pending, _, _ := c.rootTokensImportStatus()
+	return gen, pending
+}
+
+// HasPendingRootTokensImport reports whether this persistence directory has an
+// in-flight, pending-reload, or rollback-failed token import using only the
+// immutable configDir (safe to call without holding config.Mu).
+func (c *ConfigPersistence) HasPendingRootTokensImport() bool {
+	if c == nil || c.configDir == "" {
+		return false
+	}
+	key := c.LockKey()
+	if key == "" {
+		key = c.canonicalDirKey()
+	}
+	dirTokensImportMu.Lock()
+	st := dirTokensImportState[key]
+	pending := st != nil && (st.pending || st.rollbackFailed || st.inFlightGen != 0)
+	dirTokensImportMu.Unlock()
+	return pending
+}
+
+// LockAuthEnvFile serializes read-modify-write and live-config publication
+// operations on a specific .env path across password/setup/reset writers,
+// settings .env updates, imports, and the config watcher.
+func LockAuthEnvFile(envPath string) func() {
+	return LockAuthEnvFiles(envPath)
+}
+
+// LockAuthEnvFiles acquires per-path .env locks in deterministic sorted path
+// order (deduplicated) so multi-path writers (ConfigPath + DataPath fallback)
+// never deadlock.
+func LockAuthEnvFiles(envPaths ...string) func() {
+	unique := make(map[string]struct{}, len(envPaths))
+	ordered := make([]string, 0, len(envPaths))
+	for _, p := range envPaths {
+		trimmed := strings.TrimSpace(p)
+		if trimmed == "" {
+			continue
+		}
+		parentCanon := registerCanonicalDirKey(filepath.Dir(trimmed))
+		clean := filepath.Join(parentCanon, filepath.Base(trimmed))
+		if _, seen := unique[clean]; seen {
+			continue
+		}
+		unique[clean] = struct{}{}
+		ordered = append(ordered, clean)
+	}
+	sort.Strings(ordered)
+	locks := make([]*sync.Mutex, 0, len(ordered))
+	authEnvFileLocksMu.Lock()
+	for _, clean := range ordered {
+		mu := authEnvFileLocks[clean]
+		if mu == nil {
+			mu = &sync.Mutex{}
+			authEnvFileLocks[clean] = mu
+		}
+		locks = append(locks, mu)
+	}
+	authEnvFileLocksMu.Unlock()
+	for _, mu := range locks {
+		mu.Lock()
+	}
+	return func() {
+		for i := len(locks) - 1; i >= 0; i-- {
+			locks[i].Unlock()
+		}
+	}
+}
+
+// HasPendingRootTokensImportForConfig reports whether a committed root backup
+// import replaced api_tokens.json for cfg's config/data directory and live
+// tokens have not yet been refreshed from disk (used to fail closed root token
+// authentication during partial live-apply failures).
+// HasPendingRootTokensImportForConfig checks ONLY in-memory dirTokensImportState
+// (zero disk I/O / os.Stat on the auth and topology hot paths). Startup Load()
+// and publication/reload paths check the durable marker on disk.
+func HasPendingRootTokensImportForConfig(cfg *Config) bool {
+	if cfg == nil {
+		return false
+	}
+	dirTokensImportMu.Lock()
+	defer dirTokensImportMu.Unlock()
+	if len(dirTokensImportState) == 0 {
+		return false
+	}
+	for _, boundKey := range []string{cfg.canonicalConfigDirKey, cfg.canonicalDataDirKey} {
+		if boundKey == "" {
+			continue
+		}
+		if st := dirTokensImportState[boundKey]; st != nil && (st.pending || st.rollbackFailed || st.inFlightGen != 0) {
+			return true
+		}
+	}
+	for _, rawDir := range []string{cfg.ConfigPath, cfg.DataPath} {
+		if strings.TrimSpace(rawDir) == "" {
+			continue
+		}
+		resolved := normalizeDirStateKey(ResolveRuntimeDataDir(rawDir))
+		if st := dirTokensImportState[resolved]; st != nil && (st.pending || st.rollbackFailed || st.inFlightGen != 0) {
+			return true
+		}
+		clean := normalizeDirStateKey(rawDir)
+		if clean != resolved {
+			if st := dirTokensImportState[clean]; st != nil && (st.pending || st.rollbackFailed || st.inFlightGen != 0) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// IsTenantScoped reports whether this persistence store belongs to a non-default tenant.
+func (c *ConfigPersistence) IsTenantScoped() bool {
+	return c != nil && c.tenantScoped
+}
+
+// ClearRootTokensImportPending clears the pending root-import token sync flag
+// for this directory if no newer root backup import has committed since gen.
+func (c *ConfigPersistence) ClearRootTokensImportPending(gen uint64) {
+	if c == nil || c.configDir == "" || gen == 0 {
+		return
+	}
+	if hasDurableRootTokensRollbackFailedMarker(c.configDir) {
+		return
+	}
+	dirTokensImportMu.Lock()
+	defer dirTokensImportMu.Unlock()
+	st := dirTokensImportState[c.canonicalDirKey()]
+	if st != nil && st.gen == gen && !st.rollbackFailed && st.inFlightGen == 0 {
+		st.pending = false
+	}
+}
+
+// rootConsentDirState holds process-wide consent barriers and environment
+// overrides shared across EVERY ConfigPersistence handle (router, import
+// handler, multi-tenant default org, telemetry runner) pointing at the same
+// cleaned root directory.
+type topologyDirHighWaterState struct {
+	mu                     sync.Mutex
+	highWaterDay           string
+	knownPrunedBefore      string
+	observedDays           map[string]uint8
+	tallyMissing           bool
+	missingClearedInMemory bool
+}
+
+type rootConsentDirState struct {
+	fenceMu                  sync.Mutex
+	activityConsentMu        sync.RWMutex
+	telemetryWriteMu         sync.RWMutex
+	telemetrySendMu          sync.RWMutex
+	envForcedEnabled         atomic.Bool
+	envForcedDisabled        atomic.Bool
+	durableImportFenceActive atomic.Bool
+	topologyHW               topologyDirHighWaterState
+}
+
+// ResetTopologyRuntimeStateForDir clears process-wide in-memory topology
+// high-water and missing-file state for dir (for tests simulating a cold
+// process restart in the same Go process).
+func ResetTopologyRuntimeStateForDir(dir string) {
+	st := getRootConsentDirState(dir)
+	if st == nil {
+		return
+	}
+	st.topologyHW.mu.Lock()
+	st.topologyHW.highWaterDay = ""
+	st.topologyHW.knownPrunedBefore = ""
+	st.topologyHW.observedDays = nil
+	st.topologyHW.tallyMissing = false
+	st.topologyHW.missingClearedInMemory = false
+	st.topologyHW.mu.Unlock()
+}
+
+var (
+	rootConsentStateMu  sync.Mutex
+	rootConsentStateMap = make(map[string]*rootConsentDirState)
+)
+
+func getRootConsentDirState(dir string) *rootConsentDirState {
+	clean := resolveDirStateKeyForDiskOrBarrier(dir)
+	if clean == "" {
+		return nil
+	}
+	rootConsentStateMu.Lock()
+	defer rootConsentStateMu.Unlock()
+	st := rootConsentStateMap[clean]
+	if st == nil {
+		st = &rootConsentDirState{}
+		rootConsentStateMap[clean] = st
+	}
+	return st
+}
+
+// AcquireRootActivityConsentBarrier enters the shared root directory read
+// barrier for external-agent activity writes so any opt-out (via settings or
+// backup import) drains both root and tenant writers before returning.
+func AcquireRootActivityConsentBarrier(rootDir string) func() {
+	st := getRootConsentDirState(rootDir)
+	if st == nil {
+		return func() {}
+	}
+	st.activityConsentMu.RLock()
+	return st.activityConsentMu.RUnlock
+}
+
+// DrainRootActivityConsentBarrier waits for every admitted root or tenant
+// activity writer targeting rootDir to finish or abort before opt-out returns.
+func DrainRootActivityConsentBarrier(rootDir string) {
+	st := getRootConsentDirState(rootDir)
+	if st == nil {
+		return
+	}
+	st.activityConsentMu.Lock()
+	st.activityConsentMu.Unlock()
+}
+
+// AcquireTelemetryDiskWriteBarrier enters the shared per-directory read barrier
+// for background telemetry disk writes (.install_id, lifecycle, service_health)
+// so opt-out drains every already-admitted writer before returning.
+func AcquireTelemetryDiskWriteBarrier(dataDir string) func() {
+	st := getRootConsentDirState(dataDir)
+	if st == nil {
+		return func() {}
+	}
+	st.telemetryWriteMu.RLock()
+	return st.telemetryWriteMu.RUnlock
+}
+
+// DrainTelemetryDiskWriteBarrier waits for every already-admitted telemetry
+// disk writer (.install_id, lifecycle, service_health) in dataDir to finish or
+// abort before opt-out returns.
+func DrainTelemetryDiskWriteBarrier(dataDir string) {
+	st := getRootConsentDirState(dataDir)
+	if st == nil {
+		return
+	}
+	st.telemetryWriteMu.Lock()
+	st.telemetryWriteMu.Unlock()
+}
+
+// AcquireTelemetrySendBarrier enters the shared per-directory read barrier
+// for outbound telemetry HTTP dispatches so root opt-out drains every
+// already-admitted send before returning and prevents paused senders from
+// starting requests after opt-out commits.
+func AcquireTelemetrySendBarrier(dataDir string) func() {
+	st := getRootConsentDirState(dataDir)
+	if st == nil {
+		return func() {}
+	}
+	st.telemetrySendMu.RLock()
+	return st.telemetrySendMu.RUnlock
+}
+
+// DrainTelemetrySendBarrier waits for every already-admitted outbound
+// telemetry HTTP dispatch in dataDir to finish or abort before opt-out returns.
+func DrainTelemetrySendBarrier(dataDir string) {
+	st := getRootConsentDirState(dataDir)
+	if st == nil {
+		return
+	}
+	st.telemetrySendMu.Lock()
+	st.telemetrySendMu.Unlock()
+}
+
+// SetTopologyEnvOverrideForDir publishes reloaded PULSE_TELEMETRY environment
+// override flags for dataDir so lock-free consent checks match reloaded config.
+func SetTopologyEnvOverrideForDir(dataDir string, forcedOn, forcedOff bool) {
+	st := getRootConsentDirState(dataDir)
+	if st == nil {
+		return
+	}
+	st.envForcedEnabled.Store(forcedOn)
+	st.envForcedDisabled.Store(forcedOff)
+}
+
+// IsTelemetryEnvForcedDisabled reports whether PULSE_TELEMETRY=false is
+// currently published for dataDir using only atomic state (zero disk I/O).
+func IsTelemetryEnvForcedDisabled(dataDir string) bool {
+	st := getRootConsentDirState(dataDir)
+	if st == nil {
+		return false
+	}
+	return st.envForcedDisabled.Load()
+}
+
+// ConfirmTelemetryDiskConsentAtGen confirms effective telemetry consent for
+// dataDir at expectedConsentGen using only atomic state and a direct read-only
+// os.ReadFile of system.json (NEVER acquiring systemSettingsMu or config.Mu,
+// and NEVER initializing crypto/.encryption.key on disk).
+// ConfirmTelemetryDiskConsentAtGen confirms effective telemetry consent for
+// dataDir at expectedConsentGen using LoadSystemSettingsForConsentFromDir
+// (strict JSON validation rejecting top-level null and duplicate keys plus
+// root-import revision detection, without acquiring systemSettingsMu/config.Mu
+// or creating .encryption.key).
+func ConfirmTelemetryDiskConsentAtGen(dataDir string, expectedConsentGen uint64) bool {
+	if TelemetryConsentGeneration() != expectedConsentGen || rootImportInProgress.Load() > 0 {
+		return false
+	}
+	clean := resolveDirStateKeyForDiskOrBarrier(dataDir)
+	if clean == "" {
+		return true
+	}
+	if st := getRootConsentDirState(clean); st != nil {
+		if st.envForcedDisabled.Load() {
+			return false
+		}
+		if st.envForcedEnabled.Load() {
+			return true
+		}
+	}
+	settings, err := LoadSystemSettingsForConsentFromDir(clean)
+	if err != nil {
+		return false
+	}
+	if settings != nil && settings.TelemetryEnabled != nil && !*settings.TelemetryEnabled {
+		return false
+	}
+	return TelemetryConsentGeneration() == expectedConsentGen && rootImportInProgress.Load() == 0
+}
+
+// APITokensGeneration returns the monotonic generation of committed API token
+// mutations (creates, revocations, imports, monitor reloads, and watcher reloads).
+func APITokensGeneration() uint64 {
+	return apiTokensGen.Load()
+}
+
+// AdvanceAPITokensGeneration records an API token inventory mutation or
+// publication so concurrent reload/watcher paths detect superseded snapshots.
+func AdvanceAPITokensGeneration() uint64 {
+	return apiTokensGen.Add(1)
+}
+
+// AuthEnvRevision returns the monotonic revision of live auth credential
+// updates from the watched .env file.
+func AuthEnvRevision() uint64 {
+	return authEnvRevision.Load()
+}
+
+// AdvanceAuthEnvRevision records a live auth credential update.
+func AdvanceAuthEnvRevision() uint64 {
+	return authEnvRevision.Add(1)
+}
+
+// AllowedOriginsRevision returns the monotonic revision of live AllowedOrigins
+// updates from system settings.
+func AllowedOriginsRevision() uint64 {
+	return allowedOriginsRevision.Load()
+}
+
+// AdvanceAllowedOriginsRevision records a live AllowedOrigins update.
+func AdvanceAllowedOriginsRevision() uint64 {
+	return allowedOriginsRevision.Add(1)
+}
+
+// LoadSystemSettingsForConsent reads and strictly validates system.json
+// without holding c.mu so a stalled consent lookup can never block c.mu
+// (such as LoadAPITokens during monitor reload / checkAuth across tenants).
+// Safe because system.json is written via atomic temp-file rename.
+func (c *ConfigPersistence) LoadSystemSettingsForConsent() (*SystemSettings, error) {
+	if c == nil {
+		return nil, nil
+	}
+	var revBefore uint64
+	if !c.tenantScoped {
+		revBefore = rootImportRevision.Load()
+		if rootImportInProgress.Load() > 0 {
+			return nil, ErrRootImportActive
+		}
+		// High #2: Fail closed when a failed or interrupted root import left
+		// the durable consent fence on disk until an operator commits new settings.
+		if c.systemFile != "" && (IsDurableRootConsentImportFenceActive(filepath.Dir(c.systemFile)) || hasDurableRootConsentImportFence(filepath.Dir(c.systemFile))) {
+			return nil, ErrRootImportActive
+		}
+	}
+	settings, err := c.loadSystemSettingsFromFS(c.currentFS(), false)
+	if !c.tenantScoped && (rootImportInProgress.Load() > 0 || rootImportRevision.Load() != revBefore) {
+		return nil, ErrRootImportActive
+	}
+	return settings, err
+}
+
+// LoadSystemSettingsForConsentFromDir reads and strictly validates system.json
+// directly from dataDir without constructing a full ConfigPersistence (avoiding
+// eager encryption-key initialization on the serving startup path).
+func LoadSystemSettingsForConsentFromDir(dataDir string) (*SystemSettings, error) {
+	if strings.TrimSpace(dataDir) == "" {
+		return nil, nil
+	}
+	lightweight := &ConfigPersistence{
+		systemFile: filepath.Join(dataDir, "system.json"),
+		fs:         defaultFileSystem{},
+	}
+	return lightweight.LoadSystemSettingsForConsent()
+}
+
+func (c *ConfigPersistence) loadSystemSettingsLocked(logLoad bool) (*SystemSettings, error) {
+	return c.loadSystemSettingsFromFS(c.fs, logLoad)
+}
+
+func (c *ConfigPersistence) loadSystemSettingsFromFS(fs FileSystem, logLoad bool) (*SystemSettings, error) {
+	data, err := readLimitedRegularFileFS(fs, c.systemFile, maxSystemSettingsFileSizeBytes)
 	if err != nil {
 		if os.IsNotExist(err) {
 			// Return nil if file doesn't exist - let env vars take precedence
 			return nil, nil
 		}
+		return nil, err
+	}
+
+	// Require a single JSON object and reject duplicate or conflicting
+	// case-fold telemetryEnabled keys so top-level null, non-objects, or
+	// ambiguous aliases fail closed rather than defaulting or flipping consent.
+	if _, err := ValidateStrictSystemSettingsJSONObject(data); err != nil {
 		return nil, err
 	}
 
@@ -4009,21 +5963,26 @@ func (c *ConfigPersistence) LoadSystemSettings() (*SystemSettings, error) {
 		return nil, err
 	}
 
-	log.Info().Str("file", c.systemFile).Msg("System settings loaded")
+	if logLoad {
+		log.Info().Str("file", c.systemFile).Msg("System settings loaded")
+	}
 	return settings, nil
 }
 
 // updateEnvFile updates the .env file with new system settings
 func (c *ConfigPersistence) updateEnvFile(envFile string, settings SystemSettings) error {
-	// Check if .env file exists
-	if _, err := c.fs.Stat(envFile); os.IsNotExist(err) {
-		// File doesn't exist, nothing to update
-		return nil
+	if c.tx == nil {
+		unlockEnv := LockAuthEnvFile(envFile)
+		defer unlockEnv()
 	}
 
-	// Read the existing .env file content
-	existingContent, err := c.fs.ReadFile(envFile)
+	// Read the existing .env file using bounded non-blocking regular-file read
+	// so a FIFO or oversized file cannot block settings saves or password rotation.
+	existingContent, err := readLimitedRegularFileFS(c.fs, envFile, maxWatcherEnvFileSizeBytes)
 	if err != nil {
+		if os.IsNotExist(err) {
+			return nil
+		}
 		return fmt.Errorf("read env file %s: %w", envFile, err)
 	}
 
@@ -4069,6 +6028,9 @@ func (c *ConfigPersistence) updateEnvFile(envFile string, settings SystemSetting
 	if string(existingContent) == content {
 		log.Debug().Str("file", envFile).Msg("Skipping .env update - content unchanged")
 		return nil
+	}
+	if int64(len(content)) > maxWatcherEnvFileSizeBytes {
+		return fmt.Errorf("%w: updated env file %s is %d bytes (limit %d)", ErrFileTooLarge, envFile, len(content), maxWatcherEnvFileSizeBytes)
 	}
 
 	// Preserve owner permissions, never group/other access to environment secrets.
@@ -4155,9 +6117,14 @@ func (c *ConfigPersistence) LoadAgentProfiles() ([]models.AgentProfile, error) {
 	return loadSlice[models.AgentProfile](c, c.agentProfilesFile, true)
 }
 
+// LoadAgentProfilesReadOnly loads agent profiles without rewriting legacy plaintext files.
+func (c *ConfigPersistence) LoadAgentProfilesReadOnly() ([]models.AgentProfile, error) {
+	return loadSliceReadOnly[models.AgentProfile](c, c.agentProfilesFile, true)
+}
+
 // SaveAgentProfiles saves agent profiles to file
 func (c *ConfigPersistence) SaveAgentProfiles(profiles []models.AgentProfile) error {
-	return saveJSON(c, c.agentProfilesFile, profiles, true)
+	return saveJSONWithLimit(c, c.agentProfilesFile, profiles, true, maxConfigSliceFileSizeBytes)
 }
 
 // LoadAgentProfileAssignments loads agent profile assignments from file
@@ -4167,7 +6134,7 @@ func (c *ConfigPersistence) LoadAgentProfileAssignments() ([]models.AgentProfile
 
 // SaveAgentProfileAssignments saves agent profile assignments to file
 func (c *ConfigPersistence) SaveAgentProfileAssignments(assignments []models.AgentProfileAssignment) error {
-	return saveJSON(c, c.agentAssignmentsFile, assignments, true)
+	return saveJSONWithLimit(c, c.agentAssignmentsFile, assignments, true, maxConfigSliceFileSizeBytes)
 }
 
 // LoadAgentProfileVersions loads profile version history from file
@@ -4177,7 +6144,7 @@ func (c *ConfigPersistence) LoadAgentProfileVersions() ([]models.AgentProfileVer
 
 // SaveAgentProfileVersions saves profile version history to file
 func (c *ConfigPersistence) SaveAgentProfileVersions(versions []models.AgentProfileVersion) error {
-	return saveJSON(c, filepath.Join(c.configDir, "profile-versions.json"), versions, true)
+	return saveJSONWithLimit(c, filepath.Join(c.configDir, "profile-versions.json"), versions, true, maxConfigSliceFileSizeBytes)
 }
 
 // LoadProfileDeploymentStatus loads deployment status from file
@@ -4187,7 +6154,7 @@ func (c *ConfigPersistence) LoadProfileDeploymentStatus() ([]models.ProfileDeplo
 
 // SaveProfileDeploymentStatus saves deployment status to file
 func (c *ConfigPersistence) SaveProfileDeploymentStatus(status []models.ProfileDeploymentStatus) error {
-	return saveJSON(c, filepath.Join(c.configDir, "profile-deployments.json"), status, true)
+	return saveJSONWithLimit(c, filepath.Join(c.configDir, "profile-deployments.json"), status, true, maxConfigSliceFileSizeBytes)
 }
 
 // LoadProfileChangeLogs loads change logs from file
@@ -4197,7 +6164,7 @@ func (c *ConfigPersistence) LoadProfileChangeLogs() ([]models.ProfileChangeLog, 
 
 // SaveProfileChangeLogs saves change logs to file
 func (c *ConfigPersistence) SaveProfileChangeLogs(logs []models.ProfileChangeLog) error {
-	return saveJSON(c, filepath.Join(c.configDir, "profile-changelog.json"), logs, true)
+	return saveJSONWithLimit(c, filepath.Join(c.configDir, "profile-changelog.json"), logs, true, maxConfigSliceFileSizeBytes)
 }
 
 // AppendProfileChangeLog adds a new entry to the change log
@@ -4290,6 +6257,9 @@ func (c *ConfigPersistence) SaveAIChatSessions(sessions map[string]*AIChatSessio
 		}
 	}
 
+	if int64(len(jsonData)) > maxConfigSliceFileSizeBytes {
+		return fmt.Errorf("%w: encoded ai chat sessions is %d bytes (limit %d)", ErrFileTooLarge, len(jsonData), maxConfigSliceFileSizeBytes)
+	}
 	if err := c.writeConfigFileLocked(c.aiChatSessionsFile, jsonData, 0600); err != nil {
 		return fmt.Errorf("persist ai chat sessions: %w", err)
 	}

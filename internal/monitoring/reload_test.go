@@ -3,6 +3,7 @@ package monitoring
 import (
 	"context"
 	"errors"
+	"sync"
 	"testing"
 	"time"
 
@@ -370,7 +371,9 @@ func testTelemetryMonitor(
 	}
 	state.UpdateActiveAlerts(alerts)
 
-	return &Monitor{state: state}
+	m := &Monitor{state: state}
+	m.mockModeSwitchesAtomic.Store(mockModeSwitchCount.Load())
+	return m
 }
 
 // These fixtures exercise only the reload handshake; no monitor or storage is started.
@@ -476,5 +479,61 @@ func TestReloadBeforeStart(t *testing.T) {
 	}
 	if len(rm.reloadChan) != 0 {
 		t.Fatal("unstarted reload was queued")
+	}
+}
+
+// Medium #6 regression: concurrent discovery settings toggles racing with
+// startModeRuntime must leave m.discoveryService matching the final config
+// without leaking an active discovery service or racing under -race.
+func TestStartModeRuntimeSerializedWithDiscoveryToggle(t *testing.T) {
+	cfg := &config.Config{
+		DiscoveryEnabled: false,
+		DiscoverySubnet:  "auto",
+	}
+	m := &Monitor{
+		config: cfg,
+		orgID:  "default",
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer func() {
+		cancel()
+		m.StopDiscoveryService()
+	}()
+
+	var wg sync.WaitGroup
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		for i := 0; i < 10; i++ {
+			m.startModeRuntime(ctx, nil, false)
+		}
+	}()
+	go func() {
+		defer wg.Done()
+		for i := 0; i < 10; i++ {
+			enabled := i%2 == 0
+			config.Mu.Lock()
+			cfg.DiscoveryEnabled = enabled
+			config.Mu.Unlock()
+			if enabled {
+				m.StartDiscoveryService(ctx, nil, "auto")
+			} else {
+				m.StopDiscoveryService()
+			}
+		}
+	}()
+	wg.Wait()
+
+	// Final deterministic state: disable discovery and verify service stops cleanly.
+	config.Mu.Lock()
+	cfg.DiscoveryEnabled = false
+	config.Mu.Unlock()
+	m.StopDiscoveryService()
+	m.startModeRuntime(ctx, nil, false)
+	m.mu.RLock()
+	svc := m.discoveryService
+	m.mu.RUnlock()
+	if svc != nil {
+		t.Fatal("expected nil discoveryService when DiscoveryEnabled is false")
 	}
 }

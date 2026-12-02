@@ -261,14 +261,23 @@ func (c *DefaultAuthorizationChecker) TokenCanAccessOrg(token *config.APITokenRe
 
 // UserCanAccessOrg checks if a user is a member of the specified organization.
 func (c *DefaultAuthorizationChecker) UserCanAccessOrg(userID, orgID string) bool {
+	allowed, _ := c.userCanAccessOrgDetailed(userID, orgID)
+	return allowed
+}
+
+// userCanAccessOrgDetailed distinguishes definite denials (non-member or
+// missing organization) from indeterminate storage failures so callers still
+// fail closed on access while telemetry can record degraded coverage.
+func (c *DefaultAuthorizationChecker) userCanAccessOrgDetailed(userID, orgID string) (allowed bool, indeterminate bool) {
 	if userID == "" {
-		return false
+		return false, false
 	}
 
 	// Single-tenant deployments keep the default organization open to every
 	// authenticated user; multi-organization mode limits it.
 	if orgID == "default" {
-		return c.userDefaultOrgAccess(context.Background(), userID).Allowed
+		res := c.userDefaultOrgAccess(context.Background(), userID)
+		return res.Allowed, res.Indeterminate
 	}
 
 	// Fail closed when membership data cannot be resolved.
@@ -277,7 +286,7 @@ func (c *DefaultAuthorizationChecker) UserCanAccessOrg(userID, orgID string) boo
 			Str("user_id", userID).
 			Str("org_id", orgID).
 			Msg("No organization loader configured, denying access")
-		return false
+		return false, false
 	}
 
 	org, err := c.loadOrganizationForAccess(orgID)
@@ -287,7 +296,7 @@ func (c *DefaultAuthorizationChecker) UserCanAccessOrg(userID, orgID string) boo
 			Str("user_id", userID).
 			Str("org_id", orgID).
 			Msg("Failed to load organization for access check")
-		return false
+		return false, !errors.Is(err, os.ErrNotExist)
 	}
 
 	if org == nil {
@@ -295,7 +304,7 @@ func (c *DefaultAuthorizationChecker) UserCanAccessOrg(userID, orgID string) boo
 			Str("user_id", userID).
 			Str("org_id", orgID).
 			Msg("Organization not found for access check")
-		return false
+		return false, false
 	}
 
 	canAccess := org.CanUserIDAccess(userID)
@@ -306,13 +315,17 @@ func (c *DefaultAuthorizationChecker) UserCanAccessOrg(userID, orgID string) boo
 			Msg("User is not a member of the organization")
 	}
 
-	return canAccess
+	return canAccess, false
 }
 
 // AuthorizationResult contains the result of an authorization check.
 type AuthorizationResult struct {
 	// Allowed indicates if access is allowed.
 	Allowed bool
+
+	// Indeterminate indicates that access was denied fail-closed because of a
+	// transient or storage error rather than a definite membership denial.
+	Indeterminate bool
 
 	// Reason provides a human-readable reason for the decision.
 	Reason string
@@ -369,11 +382,14 @@ func (c *DefaultAuthorizationChecker) CheckAccessContext(ctx context.Context, to
 		// they were issued for, and default-organization tokens keep the
 		// binding rule. A checker built without an organization loader has
 		// no membership data and rechecks bindings only.
-		if orgID != "default" && c.orgLoader != nil && apiTokenActsForOwner(token) &&
-			!c.UserCanAccessOrg(apiTokenBoundUser(token), orgID) {
-			return AuthorizationResult{
-				Allowed: false,
-				Reason:  "Token owner is not a member of the organization",
+		if orgID != "default" && c.orgLoader != nil && apiTokenActsForOwner(token) {
+			allowed, indeterminate := c.userCanAccessOrgDetailed(apiTokenBoundUser(token), orgID)
+			if !allowed {
+				return AuthorizationResult{
+					Allowed:       false,
+					Indeterminate: indeterminate,
+					Reason:        "Token owner is not a member of the organization",
+				}
 			}
 		}
 		return AuthorizationResult{

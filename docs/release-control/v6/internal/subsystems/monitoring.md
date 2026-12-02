@@ -11005,3 +11005,18 @@ and `TestApplyHostReportCarriesActivePeers`.
 - `internal/truenas/` (`types.go`, `client.go`, `provider.go`) retains each reporting graph direction's latest sample timestamp (`NetInObservedAt`, `NetOutObservedAt`, `DiskReadObservedAt`, `DiskWriteObservedAt`) through `systemInfoFromMetricHistory`, `mergeSystemTelemetry`, and `metricsFromTrueNASSystem` so mixed-age TrueNAS CORE reporting graphs do not refresh expired RX or disk-read samples.
 
 Verified by `TestBroadcastConversionPropagatesRateObservedAt`, `TestPreserveDockerInventorySnapshotRetainsInventoryObservedAt`, and `TestCOREMixedAgeReportingGraphPreservesPerDirectionRateObservedAt`.
+
+
+### Monitor mock-mode snapshot provenance for topology telemetry (30 November 2026)
+
+`internal/mock/integration.go` adds a lock-free monotonic `ModeGeneration()`
+counter (odd during transition, even when settled), `endMockModeEpoch`
+advances `mockModeFence` again after `resetStateLocked()` so refreshes
+running between epoch advance and state reset cannot certify pre-reset
+state, `captureMockProvenanceSample` binds `mockModeFence.state()`,
+`mockModeAlignedAtomic`, and switch counts on both sides of view capture,
+and `refreshUnifiedResourceReadWithin` carries `maxAge=0` through
+`updateResourceStoreForReadWithin` and `TryReplaceRegistryForRead` when
+the fence marks the registry stale so the first live read replaces it.
+Verified by `TestBuildRegistryWithProvenanceTracksTransitionsAndCache` and
+`TestMonitorUnifiedResourceSnapshotProvenanceDuringAndAfterDisable`.

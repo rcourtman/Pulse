@@ -4518,3 +4518,17 @@ are not carried. Routes, request fields and account roles are unchanged.
 Registered account-handler, route and Stripe provisioner tests cover ordering,
 failure retention, ownership succession, two-way restoration, legacy records,
 the registered wiring and the boundary to other accounts.
+
+### Side-effect-free license lookup for telemetry snapshots (1 December 2026)
+
+`internal/api/licensing_handlers.go` exposes `LicenseHandlers.LoadedService(ctx)`,
+which returns an already-loaded organization license service from `h.services`
+without constructing persistence, mutating `.license-key` file permissions, or
+starting background refresh loops. `pkg/server/server.go` uses only `LoadedService`
+during both preview and outbound telemetry snapshot collection (never calling
+`Service`), so telemetry collection never initializes unloaded licensing or
+starts background refresh loops. Verified by
+`TestRound35_OptedOutPreviewDoesNotChmodLicenseKey` in
+`pkg/server/server_test.go` and
+`TestRound38_EnabledSnapshotCollectorNeverInitializesUnloadedLicenseService` in
+`pkg/server/telemetry_consent_test.go`.

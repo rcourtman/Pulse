@@ -443,7 +443,7 @@ class APIReferenceRoutesTest(unittest.TestCase):
         self.assertIn("record.HasScope(config.ScopeAgentReport)", agent_ingest)
         self.assertIn("record.HasScope(config.ScopeAgentManage)", agent_ingest)
         self.assertIn("record.HasScope(config.ScopeSettingsWrite)", agent_ingest)
-        self.assertIn('if !present || record == nil || (host.TokenID != "" && host.TokenID == record.ID)', agent_ingest)
+        self.assertIn('if !present || record == nil || (uniqueTokenID && hostOwnedByTokenPositive(host, record))', agent_ingest)
         self.assertIn('w.Header().Set("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0")', router)
 
         prose = " ".join(self.doc.split())

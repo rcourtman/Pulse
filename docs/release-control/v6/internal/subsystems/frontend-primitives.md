@@ -11920,3 +11920,7 @@ using existing semantic palette tokens and `MetadataBadge` primitives.
 - Switching from Stable to Preview resets `autoUpdateEnabled` and `autoUpdatePreviewConsent` to `false` so opting into automatic Preview updates always requires an explicit toggle action.
 - Supported Community systemd and Proxmox VE hosts with the updated helper can enable Automatic Updates on Preview, while unsupported hosts (Docker, Pulse Pro, source builds, missing or disabled timer, missing or outdated helper) render the toggle disabled with a specific explanation and keep the header check-mode label aligned.
 - The unchecked toggle track uses high-contrast neutral classes (`bg-slate-300 dark:bg-slate-600`) against the `bg-surface-alt` card background.
+
+### Telemetry failure-report timing disclosure in setup and settings catalogs (30 November 2026)
+
+`frontend-modern/src/i18n/messages.ts`, `messages.de.ts`, `messages.es.ts`, and `messages.fr.ts` disclose alongside the daily usage summary that a startup or runtime failure can send one immediate failure summary while telemetry is enabled, matching `docs/PRIVACY.md` and verified by `frontend-modern/src/i18n/__tests__/i18n.test.ts`.

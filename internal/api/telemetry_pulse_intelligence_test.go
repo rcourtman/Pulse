@@ -1,6 +1,9 @@
 package api
 
 import (
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -523,5 +526,205 @@ func pulseTelemetryActionRecord(
 			PlanHash:            "sha256:" + id,
 		},
 		Approvals: approvals,
+	}
+}
+
+// Round 40 Medium #3 regression: action telemetry must keep a cold SQLite
+// read-only handle open through Patrol attribution and outcome classification
+// so an action created before the 30-day window with a recent approval/attempt
+// inside the window is still fetched via GetActionAudit.
+func TestRound40_ActionTelemetryKeepsColdStoreOpenForOlderActionWithRecentTransition(t *testing.T) {
+	now := time.Now().UTC()
+	since := now.Add(-telemetry.PulseIntelligenceTelemetryWindow)
+	dataDir := t.TempDir()
+
+	// Seed a Patrol-origin action created 45 days ago (outside GetActionAudits creation
+	// window) that was approved and executed cleanly inside the last 30 days.
+	writer, err := unifiedresources.NewSQLiteResourceStore(dataDir, "default")
+	if err != nil {
+		t.Fatalf("NewSQLiteResourceStore: %v", err)
+	}
+	oldCreated := now.AddDate(0, 0, -45)
+	recentTransition := now.Add(-2 * time.Hour)
+	rec := pulseTelemetryActionRecord("older-patrol-recent-exec", oldCreated, unifiedresources.ActionStateCompleted, true, []unifiedresources.ActionApprovalRecord{{
+		Outcome:   unifiedresources.OutcomeApproved,
+		Method:    unifiedresources.MethodUI,
+		Timestamp: recentTransition,
+		Actor:     "operator",
+	}})
+	rec.UpdatedAt = recentTransition
+	rec.Origin = &unifiedresources.ActionOrigin{
+		Surface:         "patrol",
+		FindingID:       "finding-r40-cold",
+		InvestigationID: "inv-r40-cold",
+	}
+	truth := apiActionResultTruth(t, unifiedresources.ActionExecutionSucceeded, unifiedresources.ActionVerificationConfirmed, unifiedresources.ActionEvidenceIndependent)
+	rec.Result = &unifiedresources.ExecutionResult{
+		ActionResultV2: &truth,
+	}
+	if err := writer.RecordActionAudit(rec); err != nil {
+		_ = writer.Close()
+		t.Fatalf("RecordActionAudit: %v", err)
+	}
+	if err := writer.RecordActionLifecycleEvent(unifiedresources.ActionLifecycleEvent{
+		ActionID:  rec.ID,
+		State:     unifiedresources.ActionStateApproved,
+		Timestamp: recentTransition,
+		Actor:     "operator",
+	}); err != nil {
+		_ = writer.Close()
+		t.Fatalf("RecordActionLifecycleEvent(approved): %v", err)
+	}
+	if err := writer.RecordActionLifecycleEvent(unifiedresources.ActionLifecycleEvent{
+		ActionID:  rec.ID,
+		State:     unifiedresources.ActionStateCompleted,
+		Timestamp: recentTransition.Add(time.Minute),
+		Actor:     "operator",
+	}); err != nil {
+		_ = writer.Close()
+		t.Fatalf("RecordActionLifecycleEvent(completed): %v", err)
+	}
+	if err := writer.Close(); err != nil {
+		t.Fatalf("close writer: %v", err)
+	}
+
+	// Cold QueryService: store is NOT in cache, so StoreReadOnly opens a cold read-only handle.
+	router := &Router{
+		resourceHandlers: NewResourceHandlers(&config.Config{DataPath: dataDir}),
+	}
+	got := router.GetPulseIntelligenceActionTelemetry(since)
+	if got.ApprovedActionDecisions30d != 1 || got.ApprovedActionAttempts30d != 1 || got.ApprovedActionSuccesses30d != 1 {
+		t.Fatalf("expected 1 recent decision/attempt/success for older action, got %+v", got)
+	}
+	if got.PatrolApprovedActionDecisions30d != 1 || got.PatrolApprovedActionAttempts30d != 1 || got.PatrolApprovedActionSuccesses30d != 1 {
+		t.Fatalf("cold store closed before GetActionAudit Patrol attribution: got %+v", got)
+	}
+}
+
+// Round 43 High #7 regression: outbound approved_action_last_failure_reason_30d
+// must only emit closed-allowlist machine codes and never leak hostnames or IPs.
+func TestRound43_ActionFailureReasonClosedAllowlistBlocksHostnamesAndIPs(t *testing.T) {
+	for _, identifying := range []string{"pve-prod-01.corp.lan", "192.168.1.42", "node-1.internal", "10.0.0.5"} {
+		if got := pulseIntelligenceSanitizedReasonCode(identifying, "execution_failed"); got != "execution_failed" {
+			t.Fatalf("identifying string %q leaked through allowlist as %q", identifying, got)
+		}
+	}
+	if got := pulseIntelligenceSanitizedReasonCode("plan_drift", "pre_dispatch_other"); got != "plan_drift" {
+		t.Fatalf("known reason code rejected: got %q", got)
+	}
+}
+
+// Round 43 Medium #7 regression: cross-org most-recent failure reason selection
+// must preserve the globally newest failure regardless of organization order.
+func TestRound43_ActionTelemetryCrossOrgMostRecentFailureOrderIndependent(t *testing.T) {
+	now := time.Now().UTC()
+	since := now.Add(-telemetry.PulseIntelligenceTelemetryWindow)
+	for _, order := range [][]string{{"org-newer", "org-older"}, {"org-older", "org-newer"}} {
+		dataDir := t.TempDir()
+		makeStore := func(orgID, actionID string, refusalErr error, at time.Time) {
+			st, err := unifiedresources.NewSQLiteResourceStore(dataDir, orgID)
+			if err != nil {
+				t.Fatalf("NewSQLiteResourceStore(%s): %v", orgID, err)
+			}
+			rec := pulseTelemetryActionRecord(actionID, at.Add(-time.Minute), unifiedresources.ActionStateApproved, true, []unifiedresources.ActionApprovalRecord{{
+				Outcome:   unifiedresources.OutcomeApproved,
+				Method:    unifiedresources.MethodUI,
+				Timestamp: at.Add(-time.Minute),
+				Actor:     "operator",
+			}})
+			rec.Plan.ExpiresAt = now.Add(time.Hour)
+			if err := st.RecordActionAudit(rec); err != nil {
+				_ = st.Close()
+				t.Fatalf("RecordActionAudit(%s): %v", orgID, err)
+			}
+			if _, err := actionlifecycle.RecordRefusedExecution(st, rec, "operator", at, refusalErr); err != nil {
+				_ = st.Close()
+				t.Fatalf("RecordRefusedExecution(%s): %v", orgID, err)
+			}
+			if err := st.Close(); err != nil {
+				t.Fatalf("Close(%s): %v", orgID, err)
+			}
+		}
+		makeStore("org-newer", "act-new", unifiedresources.ErrActionPlanDrift, now.Add(-1*time.Hour))
+		makeStore("org-older", "act-old", unifiedresources.ErrResourceRemediationLocked, now.Add(-5*time.Hour))
+
+		// Accumulate directly using the exact shared lastFailureAt loop in both orders.
+		rh := NewResourceHandlers(&config.Config{DataPath: dataDir})
+		var snap telemetry.PulseIntelligenceActionSnapshot
+		var lastFailureAt time.Time
+		for _, orgID := range order {
+			st, closeFn, err := rh.StoreReadOnly(orgID)
+			if err != nil || st == nil {
+				t.Fatalf("StoreReadOnly(%s): st=%v err=%v", orgID, st, err)
+			}
+			recs, err := st.GetActionAudits("", since, 0)
+			if err != nil {
+				closeFn()
+				t.Fatalf("GetActionAudits(%s): %v", orgID, err)
+			}
+			byID := map[string]unifiedresources.ActionAuditRecord{}
+			attempts := map[string]struct{}{}
+			for _, r := range recs {
+				byID[r.ID] = r
+				attempts[r.ID] = struct{}{}
+			}
+			if err := accumulatePulseIntelligenceApprovedActionOutcomes(&snap, &lastFailureAt, st, orgID, attempts, map[string]struct{}{}, byID, now); err != nil {
+				closeFn()
+				t.Fatalf("accumulate(%s): %v", orgID, err)
+			}
+			closeFn()
+		}
+		if snap.ApprovedActionLastFailureReason30d != "plan_drift" {
+			t.Fatalf("order %v: ApprovedActionLastFailureReason30d = %q, want plan_drift", order, snap.ApprovedActionLastFailureReason30d)
+		}
+	}
+}
+
+// Round 43 Medium #1 & #2 regression: if an org's SQLite store has an active
+// external -wal (ErrReadOnlyStoreUnavailable), StoreReadOnly propagates the
+// error and GetPulseIntelligenceActionTelemetry suppresses partial counts.
+func TestRound43_ActionTelemetrySuppressesCountsWhenStoreHasExternalWAL(t *testing.T) {
+	now := time.Now().UTC()
+	since := now.Add(-telemetry.PulseIntelligenceTelemetryWindow)
+	dataDir := t.TempDir()
+
+	st, err := unifiedresources.NewSQLiteResourceStore(dataDir, "default")
+	if err != nil {
+		t.Fatalf("NewSQLiteResourceStore: %v", err)
+	}
+	rec := pulseTelemetryActionRecord("act-wal-1", now.Add(-1*time.Hour), unifiedresources.ActionStateFailed, true, []unifiedresources.ActionApprovalRecord{{
+		Outcome:   unifiedresources.OutcomeApproved,
+		Method:    unifiedresources.MethodUI,
+		Timestamp: now.Add(-1 * time.Hour),
+		Actor:     "operator",
+	}})
+	if err := st.RecordActionAudit(rec); err != nil {
+		_ = st.Close()
+		t.Fatalf("RecordActionAudit: %v", err)
+	}
+	if err := st.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+
+	// Find the actual seeded .db file and place a non-empty external -wal next to it.
+	var dbPath string
+	_ = filepath.Walk(dataDir, func(path string, info os.FileInfo, err error) error {
+		if err == nil && info != nil && !info.IsDir() && strings.HasSuffix(path, ".db") {
+			dbPath = path
+		}
+		return nil
+	})
+	if dbPath == "" {
+		t.Fatal("expected seeded resource store .db file")
+	}
+	if err := os.WriteFile(dbPath+"-wal", []byte("active-external-wal"), 0o600); err != nil {
+		t.Fatalf("seed wal: %v", err)
+	}
+	router := &Router{
+		resourceHandlers: NewResourceHandlers(&config.Config{DataPath: dataDir}),
+	}
+	got := router.GetPulseIntelligenceActionTelemetry(since)
+	if got.ActionPlans30d != 0 || got.ApprovedActionAttempts30d != 0 {
+		t.Fatalf("expected suppressed zero counts when store has active external WAL, got %+v", got)
 	}
 }

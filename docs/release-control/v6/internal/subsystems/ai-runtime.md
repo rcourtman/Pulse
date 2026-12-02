@@ -9072,3 +9072,18 @@ catalog, and sidecar extension boundaries are unchanged.
 ### Read-only topology capability in Pulse MCP manifest (29 November 2026)
 
 `internal/agentcapabilities/projection.go`, `manifest.go`, `http.go`, and regenerated `cmd/pulse-mcp/README.md` add the read-only `get_topology` capability (`GET /api/agent/topology`, scope `monitoring:read`, `scope_only`) to the canonical Pulse MCP surface, validate schema-typed GET arguments before dispatch, and fail closed if `anonymize=true` is requested without `anonymized: true` in the server response. Patrol, governed action planning, and execution boundaries are unchanged. Verified by `internal/agentcapabilities/topology_projection_test.go`, `cmd/pulse-mcp/main_test.go`, and `TestContract_PulseMCPReadmeManifestProjectionStaysGenerated`.
+
+
+### CLI surface constant and topology read observer (30 November 2026)
+
+`internal/agentcapabilities/http.go` adds `AgentSurfacePulseCLI = "pulse_cli"`
+beside `AgentSurfacePulseMCP = "pulse_mcp"` for the shared
+`X-Pulse-Agent-Surface` header, sent by `pkg/pulsecli/topology.go`.
+`AgentContextHandler.HandleTopology` invokes an optional content-free
+read observer only after its `ResponseWriter` accepts the complete `200 OK`
+body while the request context remains active, passing the validated
+`opts.Anonymize` and `provenance.LiveTelemetryEligible()` from
+`BuildRegistryWithProvenance`. MCP manifest schemas, capability dispatch,
+Patrol, and governed action boundaries are unchanged. Verified by
+`pkg/pulsecli/topology_test.go`, `internal/api/agent_topology_test.go`, and
+`internal/api/telemetry_infrastructure_map_test.go`.

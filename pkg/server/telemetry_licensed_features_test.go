@@ -1,6 +1,8 @@
 package server
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -93,5 +95,20 @@ func TestApplyLicensedFeatureConfigSnapshotReportingOutcomes(t *testing.T) {
 	applyLicensedFeatureConfigSnapshot(&snap, p, now)
 	if !snap.ReportingTelemetryAvailable || snap.ReportingObservationDays != 1 || snap.ReportingGeneratedBackupHealth30d != 1 || snap.ReportingBackupHealthActiveDays30d != 1 || snap.ReportingSaved30d != 1 || snap.ReportingEmailAccepted30d != 1 || snap.ReportingDeliveryFailed30d != 1 || snap.ReportingDeliveryUnconfirmed30d != 1 || snap.ReportingDataIncomplete30d != 1 {
 		t.Fatalf("reporting snapshot: %+v", snap)
+	}
+}
+
+// High #7 regression: read-only preview/opted-out licensed feature snapshot
+// must never create reporting_activity.json when absent.
+func TestApplyLicensedFeatureConfigSnapshotReadOnlyWritesZeroBytes(t *testing.T) {
+	dir := t.TempDir()
+	p := config.NewConfigPersistence(dir)
+	var snap telemetry.Snapshot
+	applyLicensedFeatureConfigSnapshotWithMode(&snap, p, time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC), true, false, 0)
+	if snap.ReportingTelemetryAvailable || snap.ReportingObservationDays != 0 {
+		t.Fatalf("expected unavailable zero reporting snapshot when file absent, got avail=%v days=%d", snap.ReportingTelemetryAvailable, snap.ReportingObservationDays)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "reporting_activity.json")); !os.IsNotExist(err) {
+		t.Fatalf("read-only licensed feature snapshot created reporting_activity.json (stat err=%v)", err)
 	}
 }

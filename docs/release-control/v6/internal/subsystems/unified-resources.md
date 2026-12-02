@@ -10872,3 +10872,15 @@ Verified by `TestMergeMetrics_TracksRateObservedAtAcrossHeartbeatsAndPresentatio
 - `TopologyOptions` supports `ResourceID` 1-hop neighborhood focus, `Platform`, `Network`, `RelationshipType`, `Limit` truncation (`1..2000`), `SummaryOnly`, and strict allowlist `Anonymize` redaction (recomputing non-linkable edge IDs and redacting filtered proxy references).
 
 Verified by `internal/unifiedresources/topology_test.go` (`go test -count=1 ./internal/unifiedresources`).
+
+
+### Registry build provenance and generation-bound cache isolation (30 November 2026)
+
+`internal/api/resourceapi/resources.go` adds `BuildRegistryWithProvenance`
+returning `RegistryProvenance{MockMode, MonitorUnavailable, ProvenanceVerified}`
+and binds `registryCacheEntry` to `settled`, `mockMode`,
+`monitorUnavailable`, `provenanceVerified`, and `mockGeneration`,
+preserving cache reuse within any settled generation while requiring
+affirmative live monitor provenance (excluding legacy fallback snapshots)
+before counting telemetry. Verified by
+`TestBuildRegistryWithProvenanceTracksTransitionsAndCache`.

@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/rcourtman/pulse-go-rewrite/internal/agentcapabilities"
 	unified "github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
 	"github.com/spf13/cobra"
 )
@@ -55,6 +56,7 @@ func TestTopologyCommand_JSONAndQueryParams(t *testing.T) {
 	var gotPath string
 	var gotQuery string
 	var gotAuth string
+	var gotSurface string
 
 	payload := unified.TopologySnapshot{
 		GeneratedAt: time.Date(2026, 11, 29, 18, 0, 0, 0, time.UTC),
@@ -76,6 +78,7 @@ func TestTopologyCommand_JSONAndQueryParams(t *testing.T) {
 		gotPath = req.URL.Path
 		gotQuery = req.URL.RawQuery
 		gotAuth = req.Header.Get("Authorization")
+		gotSurface = req.Header.Get(agentcapabilities.AgentSurfaceHeader)
 		return &http.Response{
 			StatusCode: http.StatusOK,
 			Status:     "200 OK",
@@ -112,6 +115,9 @@ func TestTopologyCommand_JSONAndQueryParams(t *testing.T) {
 	}
 	if gotAuth != "Bearer tok-123" {
 		t.Fatalf("Authorization = %q, want Bearer tok-123", gotAuth)
+	}
+	if gotSurface != agentcapabilities.AgentSurfacePulseCLI {
+		t.Fatalf("%s = %q, want %q", agentcapabilities.AgentSurfaceHeader, gotSurface, agentcapabilities.AgentSurfacePulseCLI)
 	}
 	for _, wantParam := range []string{"resourceId=w1", "platform=proxmox", "limit=50", "anonymize=true"} {
 		if !strings.Contains(gotQuery, wantParam) {

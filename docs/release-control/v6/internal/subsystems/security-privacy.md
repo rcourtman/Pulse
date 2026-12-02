@@ -2031,6 +2031,7 @@ retain null counts for unmeasured/older installs and reject extra content.
 58. `internal/config/patrol_investigation_telemetry.go`
 59. `internal/telemetry/patrol_investigation_runs.go`
 60. `internal/config/infrastructure_map_activity_tally.go`
+61. `internal/config/infrastructure_map_topology_tally.go`
 
 
 ## Shared Boundaries
@@ -4690,7 +4691,7 @@ carry the schema notice for the first release that includes this field.
 
 ### Telemetry ingestion matches the released sender while storage stays compatible
 
-The active outbound contract is schema v24. Schema v8 added content-free
+The active outbound contract is schema v26. Schema v8 added content-free
 approved-action refusal counters for target change, prerequisite failure, and
 invalid typed contract so agent-side pre-mutation failures no longer collapse
 into `other`. Schema v9 completes that split with a content-free `uncoded`
@@ -4723,6 +4724,48 @@ schema v24 and caps saves with names hidden at the saves. Proofs:
 `TestInfrastructureMapActivityTally*`, `TestHandleInfrastructureMapActivity*`,
 `TestApplyInfrastructureMapTelemetrySnapshotAggregatesRollingCounts` and
 `TestPingCarriesInfrastructureMapCounts`.
+Schema v26 (skipping 25 to avoid colliding with unmerged feature branches)
+adds `infrastructure_map_topology_telemetry_available` and four content-free
+30-day distinct UTC day counters (0 to 30) for external live
+`GET /api/agent/topology` reads where the server's `ResponseWriter` accepted
+the complete `200 OK` body while the request context remained active and
+telemetry is enabled: `infrastructure_map_topology_read_days_30d`,
+`infrastructure_map_topology_cli_days_30d`,
+`infrastructure_map_topology_mcp_days_30d`, and
+`infrastructure_map_topology_anonymized_days_30d`. CLI and MCP day counts
+measure server reads tagged by the caller via `X-Pulse-Agent-Surface`.
+Markers live in a dedicated root file
+(`infrastructure_map_topology_tally.json`, initialized on writable startup,
+separate from v24's browser tally so rollbacks cannot discard v26 history),
+with UTC-day-rounded `LastSaved`, only when effective telemetry is enabled
+and for valid `monitoring:read` API tokens when monitor and registry
+provenance are affirmatively verified as live (`ProvenanceVerified`,
+`captureMockProvenanceSample` bound on both sides of view capture,
+post-reset `mockModeFence.advance()`, even `mock.ModeGeneration()`, and
+resolved tenant/default monitor), excluding first-party browser requests via
+topology-scoped `isFirstPartyTopologyBrowserRequest`. Missing, unreadable,
+empty, duplicate-key, or structurally invalid files are preserved untouched
+on disk, unrecovered write failures and detected runtime tally loss
+(`history_lost_day` and `tally_missing`) persist in
+`infrastructure_map_topology_tally.degraded.json` across restarts (on both
+write and snapshot paths), recover all outstanding in-window failed days on
+storage recovery without rewriting identical sidecars or extending a single
+loss watermark, clean up expired-only sidecars, and guard against backward
+clock movement under a single lock, reporting
+`infrastructure_map_topology_telemetry_available=false` with zero counts
+when unavailable. Browser `POST /api/usage/infrastructure-map` rejects
+topology milestones with 400, and snapshots read topology days only from root
+persistence with subset intersection against root read days. Both sender and
+Pulse Pro receiver clamp counts to 0..30, cap subsets at total read days, and
+zero pre-v26 or unavailable pings. Proofs:
+`TestInfrastructureMapTopologyTally*`,
+`TestMonitorUnifiedResourceSnapshotProvenanceDuringAndAfterDisable`,
+`TestHandleTopologyObserverWriteFailuresAndMockProvenance`,
+`TestBuildRegistryWithProvenanceTracksTransitionsAndCache`,
+`TestRouterTopologyTelemetryRecordingEndToEnd`,
+`TestApplyInfrastructureMapTelemetrySnapshotTopologyRootOnlyAndIntersection`,
+`TestPingCarriesInfrastructureMapTopologyReadDays`, and
+`TestPingClampsInfrastructureMapTopologyReadDays`.
 Schema v17 adds four closed Patrol posture strings and thirteen investigation
 outcome counts so the fleet can be read for local versus cloud model routes,
 approximate Patrol cost, effective autonomy mode, and how investigations end.

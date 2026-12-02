@@ -32,6 +32,7 @@ func (c *ConfigPersistence) importWriterLocked(tx *importTransaction) *ConfigPer
 		ssoFile:         c.ssoFile,
 		crypto:          c.crypto,
 		fs:              c.fs,
+		tenantScoped:    c.tenantScoped,
 		tx:              tx,
 	}
 }
@@ -43,8 +44,10 @@ type importTransaction struct {
 	stagingDir string
 	timestamp  string
 
-	staged  map[string]string // target path -> staged temp file
-	backups map[string]string // target path -> backup file path
+	staged          map[string]string   // target path -> staged temp file
+	backups         map[string]string   // target path -> backup file path
+	createdNew      map[string]bool     // targets created during commit that had no prior file
+	unsyncedTargets map[string]struct{} // restored targets whose file+dir durability is not yet confirmed
 
 	committed bool
 }
@@ -56,11 +59,13 @@ func newImportTransaction(configDir string) (*importTransaction, error) {
 	}
 
 	tx := &importTransaction{
-		configDir:  configDir,
-		stagingDir: stagingDir,
-		timestamp:  time.Now().UTC().Format("20060102-150405"),
-		staged:     make(map[string]string),
-		backups:    make(map[string]string),
+		configDir:       configDir,
+		stagingDir:      stagingDir,
+		timestamp:       time.Now().UTC().Format("20060102-150405"),
+		staged:          make(map[string]string),
+		backups:         make(map[string]string),
+		createdNew:      make(map[string]bool),
+		unsyncedTargets: make(map[string]struct{}),
 	}
 	return tx, nil
 }
@@ -179,26 +184,39 @@ func (tx *importTransaction) Commit() error {
 			// Restore backup if present.
 			if backup := tx.backups[target]; backup != "" {
 				if _, err := os.Stat(backup); err != nil {
-					if !os.IsNotExist(err) {
-						joinRestoreErr(fmt.Errorf("stat backup %s during restore: %w", backup, err))
-					}
+					joinRestoreErr(fmt.Errorf("stat backup %s during restore: %w", backup, err))
 					continue
 				}
 
-				if err := os.Remove(target); err != nil && !os.IsNotExist(err) {
-					joinRestoreErr(fmt.Errorf("remove target %s during restore: %w", target, err))
-					continue
-				}
-				if err := os.Rename(backup, target); err != nil {
+				if err := replaceImportFileDurable(backup, target); err != nil {
 					joinRestoreErr(fmt.Errorf("restore backup %s to %s: %w", backup, target, err))
 					continue
 				}
 				tx.backups[target] = ""
-			} else {
+				// Medium #4: Keep the restored target tracked until BOTH file and
+				// parent directory sync are confirmed so outer Rollback cannot clear
+				// import fences without durable restoration.
+				tx.unsyncedTargets[target] = struct{}{}
+				if err := syncFilePath(target); err != nil {
+					joinRestoreErr(fmt.Errorf("sync restored backup %s: %w", target, err))
+				} else if err := syncDir(filepath.Dir(target)); err != nil {
+					joinRestoreErr(fmt.Errorf("sync restored directory %s: %w", filepath.Dir(target), err))
+				} else {
+					delete(tx.unsyncedTargets, target)
+				}
+			} else if tx.createdNew[target] {
 				// This target did not exist before the import. Restoring its
 				// absence matters just as much as restoring an overwritten file.
-				if err := os.Remove(target); err != nil && !os.IsNotExist(err) {
+				if err := removeImportFileDurable(target); err != nil {
 					joinRestoreErr(fmt.Errorf("remove new target %s during restore: %w", target, err))
+				} else {
+					delete(tx.createdNew, target)
+					tx.unsyncedTargets[target] = struct{}{}
+					if err := syncDir(filepath.Dir(target)); err != nil {
+						joinRestoreErr(fmt.Errorf("sync directory after removing new target %s: %w", target, err))
+					} else {
+						delete(tx.unsyncedTargets, target)
+					}
 				}
 			}
 		}
@@ -225,20 +243,43 @@ func (tx *importTransaction) Commit() error {
 				return failWithRestore(fmt.Errorf("destination %s is a directory", target))
 			}
 			backupPath := fmt.Sprintf("%s.import-backup-%s", target, tx.timestamp)
-			if err := os.Rename(target, backupPath); err != nil {
+			if err := replaceImportFileDurable(target, backupPath); err != nil {
 				return failWithRestore(fmt.Errorf("backup existing file %s: %w", target, err))
 			}
 			tx.backups[target] = backupPath
-		} else if !os.IsNotExist(err) {
+		} else if os.IsNotExist(err) {
+			tx.createdNew[target] = true
+		} else {
 			return failWithRestore(fmt.Errorf("stat destination %s: %w", target, err))
+		}
+
+		// Sync staged file contents before renaming into the live target path
+		// so committed targets are durable before any import fence is cleared.
+		if err := syncFilePath(stagedPath); err != nil {
+			return failWithRestore(fmt.Errorf("sync staged file for %s: %w", target, err))
 		}
 
 		// Track the target before replacement: a failed rename after moving
 		// the original into a backup must restore that original too.
 		applied = append(applied, target)
-		if err := os.Rename(stagedPath, target); err != nil {
+		if err := replaceImportFileDurable(stagedPath, target); err != nil {
 			return failWithRestore(fmt.Errorf("apply staged file to %s: %w", target, err))
 		}
+	}
+
+	// Durable barrier (High #8): fsync every committed target parent directory
+	// BEFORE returning so no power loss can expose an absent import fence
+	// alongside uncommitted target renames.
+	syncedDirs := make(map[string]struct{}, len(applied))
+	for _, target := range applied {
+		dir := filepath.Dir(target)
+		if _, seen := syncedDirs[dir]; seen {
+			continue
+		}
+		if err := syncDir(dir); err != nil {
+			return failWithRestore(fmt.Errorf("sync target directory %s: %w", dir, err))
+		}
+		syncedDirs[dir] = struct{}{}
 	}
 
 	// Successful commit: remove backups. Keep success behavior, but surface cleanup failures in logs.
@@ -254,32 +295,64 @@ func (tx *importTransaction) Commit() error {
 	return nil
 }
 
-// Rollback drops all staged files and restores any backups already created.
-func (tx *importTransaction) Rollback() {
+// Rollback drops all staged files, restores any remaining backups, and removes
+// any newly created targets that the first restore pass failed to delete.
+// Returns true ONLY when every modified target was cleanly restored or removed.
+func (tx *importTransaction) Rollback() bool {
+	restoredAll := true
+	affectedDirs := make(map[string]struct{}, len(tx.staged))
 	for target, stagedPath := range tx.staged {
+		affectedDirs[filepath.Dir(target)] = struct{}{}
 		if err := os.Remove(stagedPath); err != nil && !os.IsNotExist(err) {
 			log.Warn().Err(err).Str("staged_path", stagedPath).Str("target", target).Msg("Failed to remove staged file during rollback")
 		}
 
 		if backup := tx.backups[target]; backup != "" {
-			// Only attempt restore when backup still exists.
+			// A tracked backup that disappeared means we cannot confirm the
+			// original target was cleanly restored: fail closed.
 			if _, err := os.Stat(backup); err != nil {
-				if !os.IsNotExist(err) {
-					log.Warn().Err(err).Str("backup_path", backup).Str("target", target).Msg("Failed to stat backup during rollback")
-				}
+				log.Warn().Err(err).Str("backup_path", backup).Str("target", target).Msg("Failed to stat backup during rollback")
+				restoredAll = false
 				continue
 			}
-			if err := os.Remove(target); err != nil && !os.IsNotExist(err) {
-				log.Warn().Err(err).Str("target", target).Str("backup_path", backup).Msg("Failed to remove target during rollback")
-				continue
-			}
-			if err := os.Rename(backup, target); err != nil {
+			if err := replaceImportFileDurable(backup, target); err != nil {
 				log.Warn().Err(err).Str("target", target).Str("backup_path", backup).Msg("Failed to restore backup during rollback")
+				restoredAll = false
 				continue
+			}
+			if err := syncFilePath(target); err != nil {
+				log.Warn().Err(err).Str("target", target).Msg("Failed to sync restored backup during rollback")
+				restoredAll = false
 			}
 			tx.backups[target] = ""
 		}
+		if tx.createdNew[target] {
+			if err := removeImportFileDurable(target); err != nil {
+				log.Warn().Err(err).Str("target", target).Msg("Failed to remove newly created import target during rollback")
+				restoredAll = false
+				continue
+			}
+			delete(tx.createdNew, target)
+		}
 	}
+	for target := range tx.unsyncedTargets {
+		affectedDirs[filepath.Dir(target)] = struct{}{}
+		if err := syncFilePath(target); err != nil {
+			log.Warn().Err(err).Str("target", target).Msg("Failed to sync restored target during rollback")
+			restoredAll = false
+			continue
+		}
+		delete(tx.unsyncedTargets, target)
+	}
+	if restoredAll {
+		for dir := range affectedDirs {
+			if err := syncDir(dir); err != nil {
+				log.Warn().Err(err).Str("dir", dir).Msg("Failed to sync directory after import rollback")
+				restoredAll = false
+			}
+		}
+	}
+	return restoredAll
 }
 
 // Cleanup removes the staging directory.

@@ -16,7 +16,7 @@ third-party analytics, support diagnostics, or ordinary Settings surfaces.
 
 Pulse includes outbound usage telemetry that is **enabled by default**. It sends a lightweight ping on startup and once every 24 hours with a rotating pseudonymous install ID to help me understand how many active installations exist, which releases are actually deployed, which features are in use, and whether Patrol control and governed Pulse Intelligence operations are being adopted.
 
-The telemetry payload does not include hostnames, credentials, infrastructure identifiers, IP addresses, URLs, paths, locale, prompts, chat messages, command text, action output, token values, names, email addresses, or account identifiers. Lifecycle and outcome signals are deliberately limited to closed buckets, booleans, and aggregate counts. Local service-health signals are likewise limited to closed buckets, booleans, and normalized release versions. Four browser-derived workload-history milestones are counted locally at most once per browser session and sent only as rolling aggregate counts; Pulse does not send raw browser events or an event-level clickstream. The local service-health probe requests only Pulse's own bound listener and never transmits the listener address, request URL, response content, or raw failure text. See the full field list below.
+The telemetry payload does not include hostnames, credentials, infrastructure identifiers, IP addresses, URLs, paths, locale, prompts, chat messages, command text, action output, token values, names, email addresses, or account identifiers. Lifecycle and outcome signals are deliberately limited to closed buckets, booleans, and aggregate counts. Local service-health signals are likewise limited to closed buckets, booleans, and normalized release versions. Four browser-derived workload-history milestones are counted locally at most once per browser session and sent only as rolling aggregate counts. Pulse does not send raw browser events or an event-level clickstream. The local service-health probe requests only Pulse's own bound listener and never transmits the listener address, request URL, response content, or raw failure text. See the full field list below.
 
 While mock/demo fixture mode is enabled, Pulse suppresses outbound telemetry entirely: a mock-mode instance reports a synthetic fixture fleet rather than a real installation, so it never pings.
 
@@ -26,13 +26,14 @@ While mock/demo fixture mode is enabled, Pulse suppresses outbound telemetry ent
 - **Settings → System → General → Outbound usage telemetry** (toggle off), or
 - Set the environment variable `PULSE_TELEMETRY=false`
 
-The first startup ping is sent about two minutes after Pulse starts. The setup and Settings switches stop every later ping; setting `PULSE_TELEMETRY=false` before the first start prevents the first one as well.
+The first startup ping is sent about two minutes after Pulse starts. If Pulse exits early with a startup or runtime service-health failure while telemetry is enabled, a bounded failure ping can be sent immediately (including the configured snapshot once the server is initialized). The setup and Settings switches stop every later ping, including failure reports. Setting `PULSE_TELEMETRY=false` before the first start prevents startup and failure pings as well.
 
 #### How to inspect or rotate it
 
-- **Settings → System → General → Preview payload** shows the exact heartbeat JSON Pulse would send with the current runtime state.
+- **Settings → System → General → Preview payload** shows the heartbeat JSON built from the current runtime state without writing local telemetry state to disk. If no valid persisted install ID exists yet (or the existing ID has expired), the preview displays an illustrative UUID rather than creating or rotating `.install_id`, and enabling telemetry persists its own install ID when telemetry starts.
 - **Settings → System → General → Reset ID** immediately rotates the local telemetry install ID and refreshes the previewed payload.
-- If telemetry is currently disabled, the preview still shows the payload Pulse would send if you enable it.
+- Both the preview and outbound telemetry payloads aggregate resource counts from currently loaded organization monitors and read paid-license status from the loaded license service. Inactive organization monitors and unloaded license state are not initialized for telemetry, so those values can differ until those services are loaded.
+- If telemetry is currently disabled, the preview still shows the fields and current aggregate counts from currently loaded services without writing local telemetry state.
 
 #### Exactly what is sent
 
@@ -40,7 +41,7 @@ Every field is listed below with the reason it exists. Nothing else is included 
 
 | Field | Example | Purpose |
 |-------|---------|---------|
-| Schema version | `24` | Identify the exact payload contract so old and new signals are not mixed silently |
+| Schema version | `26` | Identify the exact payload contract so old and new signals are not mixed silently |
 | Sent at | `2026-07-23T08:30:00Z` | Date the individual heartbeat without sending a history of client activity |
 | Install ID | `a1b2c3d4-...` | Distinguish active installations within one rotation window without tying telemetry to an account or person |
 | Version | `6.0.0-rc.1` | Track the canonical release identity currently deployed |
@@ -52,11 +53,11 @@ Every field is listed below with the reason it exists. Nothing else is included 
 | Platform | `docker` or `binary` | Understand whether runtime behavior differs between container and non-container installs |
 | OS | `linux` | See whether operating-system-specific issues exist |
 | Arch | `amd64` | See whether CPU-architecture-specific issues exist |
-| Event | `startup` or `heartbeat` | Distinguish first-run/session starts from daily active-install heartbeats |
+| Event | `startup` or `heartbeat` | Distinguish startup pings and immediate startup/runtime failure reports (which also use `startup`, so counting `startup` rows can count a failing session more than once) from daily active-install heartbeats |
 | Deployment method | `docker_compose`, `docker_run`, `container_other`, `systemd`, `binary_other`, or `other` | Compare coarse current-runtime installation evidence without sending an image name, filesystem path, command, or URL. Upgraded installs often fall back to `container_other` or `binary_other`, so this is not precise evidence of the original installation path |
 | Known install age bucket | `under_1d`, `1_7d`, `8_30d`, `31_90d`, `91_365d`, or `over_365d` | Measure coarse time since Pulse first created the schema-v2 lifecycle record. For upgraded installs this is only a lower bound, not the original installation age |
 | Activation stage | `started`, `secured`, `connected`, `monitoring`, or `outcome_observed` | Measure the highest coarse setup milestone reached without sending a user journey or event log |
-| Time to first monitored resource bucket | `not_observed`, `present_at_first_observation`, `under_15m`, `15m_1h`, `1_6h`, `6_24h`, `1_3d`, `4_7d`, `8_30d`, or `over_30d` | Measure coarse time to initial monitoring value without sending exact timestamps or resource identity; `present_at_first_observation` keeps upgraded installs from being assigned an invented historical duration |
+| Time to first monitored resource bucket | `not_observed`, `present_at_first_observation`, `under_15m`, `15m_1h`, `1_6h`, `6_24h`, `1_3d`, `4_7d`, `8_30d`, or `over_30d` | Measure coarse time to initial monitoring value without sending exact timestamps or resource identity. `present_at_first_observation` keeps upgraded installs from being assigned an invented historical duration |
 | Estate size bucket | `empty`, `1_10`, `11_50`, `51_200`, `201_1000`, or `over_1000` | Segment aggregate usage by approximate monitored-resource scale without adding a new identifier |
 | Auth configured | `true`/`false` | See whether an installation has crossed the basic security setup milestone without sending auth type, usernames, or account data |
 | Configured connections | `4` | Count configured monitoring connections in aggregate without sending connection names, addresses, credentials, or resource IDs |
@@ -85,10 +86,10 @@ Every field is listed below with the reason it exists. Nothing else is included 
 | VMware VMs | `35` | Understand VMware vSphere VM monitoring adoption in aggregate |
 | VMware datastores | `4` | Understand VMware datastore visibility adoption in aggregate |
 | Availability targets | `9` | Understand agentless availability-check adoption in aggregate |
-| Availability probe targets | `2` | Understand external-probe adoption in aggregate; counts only, no agent names or addresses |
-| Availability probe agents | `1` | Understand how many distinct probe agents installs deploy; counts only |
-| Agent hosts commands enabled | `1` | Count agent hosts whose owner turned on commands, so changes that need commands can be judged by how many owners they reach; a count only, never which hosts |
-| Docker hosts failure logs enabled | `0` | Count Docker hosts whose owner turned on the last log lines of a failed container; a count only, never which hosts or any log text |
+| Availability probe targets | `2` | Understand external-probe adoption in aggregate. Counts only, no agent names or addresses |
+| Availability probe agents | `1` | Understand how many distinct probe agents installs deploy. Counts only |
+| Agent hosts commands enabled | `1` | Count agent hosts whose owner turned on commands, so changes that need commands can be judged by how many owners they reach. A count only, never which hosts |
+| Docker hosts failure logs enabled | `0` | Count Docker hosts whose owner turned on the last log lines of a failed container. A count only, never which hosts or any log text |
 | AI enabled | `true`/`false` | See whether AI features are actually used before expanding or removing them |
 | Patrol enabled | `true`/`false` | See whether proactive AI health patrol is used |
 | Discovery enabled | `true`/`false` | See whether network subnet discovery is used |
@@ -134,7 +135,7 @@ Every field is listed below with the reason it exists. Nothing else is included 
 | Notification failures connectivity 7d (schema v5) | `2` | Count terminal failures classified locally as DNS, timeout, or connection failures without sending addresses, hosts, or raw errors |
 | Notification failures TLS 7d (schema v5) | `0` | Count terminal failures classified locally as certificate or TLS failures without sending certificates, hostnames, or raw errors |
 | Notification failures configuration 7d (schema v5) | `0` | Count terminal failures classified locally as missing or invalid destination configuration without sending configuration values |
-| Notification failures rejected 7d (schema v5; new schema v15 classifications are HTTP 4xx) | `0` | Count terminal failures classified locally as destination request or payload rejection without sending response or payload content; schema v5-v14 included destination HTTP 5xx responses, and those locally retained rows can remain in this rolling count for up to seven days after upgrade |
+| Notification failures rejected 7d (schema v5, new schema v15 classifications are HTTP 4xx) | `0` | Count terminal failures classified locally as destination request or payload rejection without sending response or payload content. Schema v5-v14 included destination HTTP 5xx responses, and those locally retained rows can remain in this rolling count for up to seven days after upgrade |
 | Notification failures server error 7d (schema v15) | `0` | Count terminal failures classified locally as destination server-side or temporary failures (HTTP 5xx responses, the temporary HTTP 423 Locked and 425 Too Early responses, and transient SMTP 4xx replies) without sending response content, destination identity, or provider identity |
 | Notification failures unknown 7d (schema v5) | `0` | Count terminal failures that do not match another fixed class without sending raw errors |
 | Alert AI enabled | `true`/`false` | See whether AI analysis on alert firing is switched on, without sending alert content, resource identifiers, or analysis text |
@@ -149,7 +150,7 @@ Every field is listed below with the reason it exists. Nothing else is included 
 | Audit reads 30d | `41` | Count how many times an entitled operator opened or exported the audit log in the current 30-day telemetry window, without sending query filters, actors, ranges, or any audit event |
 | Report schedules | `5` | Count configured scheduled reports without sending schedule names, report scope, formats, or delivery recipients |
 | Report schedules enabled | `4` | Count scheduled reports that are switched on, without sending schedule names, scope, or recipients |
-| Report schedules run 30d | `2` | Count scheduled reports that last ran inside the current 30-day telemetry window, without sending run times or report contents; this legacy field counts recent attempts, not confirmed success |
+| Report schedules run 30d | `2` | Count scheduled reports that last ran inside the current 30-day telemetry window, without sending run times or report contents. This legacy field counts recent attempts, not confirmed success |
 | Reporting generated resources 30d (`reporting_generated_resources_30d`) | `1` | Successful generation attempts for this report kind, including retry generations and fully written direct downloads |
 | Reporting generated vm inventory 30d (`reporting_generated_vm_inventory_30d`) | `1` | Successful generation attempts for this report kind, including retry generations and fully written direct downloads |
 | Reporting generated backup health 30d (`reporting_generated_backup_health_30d`) | `1` | Successful generation attempts for this report kind, including retry generations and fully written direct downloads |
@@ -158,23 +159,23 @@ Every field is listed below with the reason it exists. Nothing else is included 
 | Reporting successful vm inventory periods 30d (`reporting_successful_vm_inventory_periods_30d`) | `1` | Distinct reporting windows of saved schedules whose successful final state was persisted, for this report kind |
 | Reporting successful backup health periods 30d (`reporting_successful_backup_health_periods_30d`) | `1` | Distinct reporting windows of saved schedules whose successful final state was persisted, for this report kind |
 | Reporting successful patrol digest periods 30d (`reporting_successful_patrol_digest_periods_30d`) | `1` | Distinct reporting windows of saved schedules whose successful final state was persisted, for this report kind |
-| Reporting repeat resources periods 30d (`reporting_repeat_resources_periods_30d`) | `1` | Those successful windows with another distinct successful window on the same schedule observed within 90 days; retries and same-period reruns are excluded |
-| Reporting repeat vm inventory periods 30d (`reporting_repeat_vm_inventory_periods_30d`) | `1` | Those successful windows with another distinct successful window on the same schedule observed within 90 days; retries and same-period reruns are excluded |
-| Reporting repeat backup health periods 30d (`reporting_repeat_backup_health_periods_30d`) | `1` | Those successful windows with another distinct successful window on the same schedule observed within 90 days; retries and same-period reruns are excluded |
-| Reporting repeat patrol digest periods 30d (`reporting_repeat_patrol_digest_periods_30d`) | `1` | Those successful windows with another distinct successful window on the same schedule observed within 90 days; retries and same-period reruns are excluded |
+| Reporting repeat resources periods 30d (`reporting_repeat_resources_periods_30d`) | `1` | Those successful windows with another distinct successful window on the same schedule observed within 90 days. Retries and same-period reruns are excluded |
+| Reporting repeat vm inventory periods 30d (`reporting_repeat_vm_inventory_periods_30d`) | `1` | Those successful windows with another distinct successful window on the same schedule observed within 90 days. Retries and same-period reruns are excluded |
+| Reporting repeat backup health periods 30d (`reporting_repeat_backup_health_periods_30d`) | `1` | Those successful windows with another distinct successful window on the same schedule observed within 90 days. Retries and same-period reruns are excluded |
+| Reporting repeat patrol digest periods 30d (`reporting_repeat_patrol_digest_periods_30d`) | `1` | Those successful windows with another distinct successful window on the same schedule observed within 90 days. Retries and same-period reruns are excluded |
 | Reporting saved 30d (`reporting_saved_30d`) | `1` | Successfully saved scheduled report files, including separate retry attempts |
-| Reporting email accepted 30d (`reporting_email_accepted_30d`) | `1` | Scheduled email attempts accepted by SMTP; this does not establish inbox receipt |
+| Reporting email accepted 30d (`reporting_email_accepted_30d`) | `1` | Scheduled email attempts accepted by SMTP. This does not establish inbox receipt |
 | Reporting delivery failed 30d (`reporting_delivery_failed_30d`) | `1` | Scheduled delivery attempts with a definite failure, including preflight failures and attempts later retried |
 | Reporting delivery unconfirmed 30d (`reporting_delivery_unconfirmed_30d`) | `1` | Scheduled delivery attempts with uncertain acceptance, including interrupted sending recovered after restart |
 | Reporting data complete 30d (`reporting_data_complete_30d`) | `1` | Generated backup-health reports with complete source data |
 | Reporting data incomplete 30d (`reporting_data_incomplete_30d`) | `1` | Generated backup-health reports with partial or incomplete source data |
 | Reporting data unavailable 30d (`reporting_data_unavailable_30d`) | `1` | Generated backup-health reports with unavailable source data |
-| Reporting telemetry available (`reporting_telemetry_available`) | `true`/`false` | Whether the local aggregate tally could be read and retained; false means unmeasured, not zero usage |
-| Reporting observation days (`reporting_observation_days`) | `1` | Elapsed UTC days since the local tally began, capped at 30; this does not imply continuous uptime |
-| Reporting resources active days 30d (`reporting_resources_active_days_30d`) | `2` | Distinct UTC days with successful generation for this kind, including direct downloads; multiple same-day attempts count once, with a maximum of 30 days |
-| Reporting vm inventory active days 30d (`reporting_vm_inventory_active_days_30d`) | `2` | Distinct UTC days with successful generation for this kind, including direct downloads; multiple same-day attempts count once, with a maximum of 30 days |
-| Reporting backup health active days 30d (`reporting_backup_health_active_days_30d`) | `2` | Distinct UTC days with successful generation for this kind, including direct downloads; multiple same-day attempts count once, with a maximum of 30 days |
-| Reporting patrol digest active days 30d (`reporting_patrol_digest_active_days_30d`) | `2` | Distinct UTC days with successful generation for this kind, including direct downloads; multiple same-day attempts count once, with a maximum of 30 days |
+| Reporting telemetry available (`reporting_telemetry_available`) | `true`/`false` | Whether the local aggregate tally could be read and retained. False means unmeasured, not zero usage |
+| Reporting observation days (`reporting_observation_days`) | `1` | Elapsed UTC days since the local tally began, capped at 30. This does not imply continuous uptime |
+| Reporting resources active days 30d (`reporting_resources_active_days_30d`) | `2` | Distinct UTC days with successful generation for this kind, including direct downloads. Multiple same-day attempts count once, with a maximum of 30 days |
+| Reporting vm inventory active days 30d (`reporting_vm_inventory_active_days_30d`) | `2` | Distinct UTC days with successful generation for this kind, including direct downloads. Multiple same-day attempts count once, with a maximum of 30 days |
+| Reporting backup health active days 30d (`reporting_backup_health_active_days_30d`) | `2` | Distinct UTC days with successful generation for this kind, including direct downloads. Multiple same-day attempts count once, with a maximum of 30 days |
+| Reporting patrol digest active days 30d (`reporting_patrol_digest_active_days_30d`) | `2` | Distinct UTC days with successful generation for this kind, including direct downloads. Multiple same-day attempts count once, with a maximum of 30 days |
 | Agent profiles | `9` | Count configured agent profiles without sending profile names, targets, or profile contents |
 | Update attempts 30d | `2` | Count update attempts recorded in the current 30-day telemetry window without sending download URLs, logs, or command output |
 | Update successes 30d | `1` | Count successful update attempts in the current 30-day telemetry window |
@@ -230,31 +231,31 @@ Every field is listed below with the reason it exists. Nothing else is included 
 | Pulse Intelligence Patrol AI calls 30d | `6` | Count Patrol model calls in the current 30-day telemetry window without sending provider-bound context or findings text |
 | Pulse Intelligence Patrol runs 30d | `12` | Count Patrol investigations in the current 30-day telemetry window |
 | Pulse Intelligence Patrol new findings 30d | `5` | Count new findings produced by Patrol in the current 30-day telemetry window without sending finding IDs or details |
-| Pulse Intelligence Patrol investigation telemetry available | `true`/`false` | Whether the independent investigation ledger can be read completely; false means unmeasured, never zero outcomes |
-| Pulse Intelligence Patrol investigation observation days | `0` to `30` | Elapsed age of the independent observation window, capped at 30; not continuous uptime or historical coverage before upgrade |
-| Pulse Intelligence Patrol investigation runs 30d | `12` | Count distinct closed investigation runs independently of finding cleanup; repeated investigations count separately, replay and later action transitions update the same run |
-| `pulse_intelligence_patrol_investigation_runs_resolved_30d` | `0` | Count closed runs whose current outcome is `resolved`; these fixed buckets partition the run total |
-| `pulse_intelligence_patrol_investigation_runs_fix_queued_30d` | `0` | Count closed runs whose current outcome is `fix_queued`; these fixed buckets partition the run total |
-| `pulse_intelligence_patrol_investigation_runs_fix_executed_30d` | `0` | Count closed runs whose current outcome is `fix_executed`; these fixed buckets partition the run total |
-| `pulse_intelligence_patrol_investigation_runs_fix_rejected_30d` | `0` | Count closed runs whose current outcome is `fix_rejected`; these fixed buckets partition the run total |
-| `pulse_intelligence_patrol_investigation_runs_fix_failed_30d` | `0` | Count closed runs whose current outcome is `fix_failed`; these fixed buckets partition the run total |
-| `pulse_intelligence_patrol_investigation_runs_fix_verified_30d` | `0` | Count closed runs whose current outcome is `fix_verified`; these fixed buckets partition the run total |
-| `pulse_intelligence_patrol_investigation_runs_fix_verification_failed_30d` | `0` | Count closed runs whose current outcome is `fix_verification_failed`; these fixed buckets partition the run total |
-| `pulse_intelligence_patrol_investigation_runs_fix_verification_unknown_30d` | `0` | Count closed runs whose current outcome is `fix_verification_unknown`; these fixed buckets partition the run total |
-| `pulse_intelligence_patrol_investigation_runs_needs_attention_30d` | `0` | Count closed runs whose current outcome is `needs_attention`; these fixed buckets partition the run total |
-| `pulse_intelligence_patrol_investigation_runs_cannot_fix_30d` | `0` | Count closed runs whose current outcome is `cannot_fix`; these fixed buckets partition the run total |
-| `pulse_intelligence_patrol_investigation_runs_timed_out_30d` | `0` | Count closed runs whose current outcome is `timed_out`; these fixed buckets partition the run total |
-| `pulse_intelligence_patrol_investigation_runs_interrupted_30d` | `0` | Count closed runs whose current outcome is `interrupted`; these fixed buckets partition the run total |
-| `pulse_intelligence_patrol_investigation_runs_unclassified_30d` | `0` | Count closed runs whose current outcome is `unclassified`; these fixed buckets partition the run total |
-| `pulse_intelligence_patrol_investigation_runs_failed_30d` | `0` | Count closed runs whose current outcome is `failed`; these fixed buckets partition the run total |
-| `pulse_intelligence_patrol_investigation_handoff_human_decision_30d` | `0` | Count attention/cannot-fix handoffs attributed to `human_decision`; fixed categories only, no reason text |
-| `pulse_intelligence_patrol_investigation_handoff_missing_evidence_30d` | `0` | Count attention/cannot-fix handoffs attributed to `missing_evidence`; fixed categories only, no reason text |
-| `pulse_intelligence_patrol_investigation_handoff_unsupported_remediation_30d` | `0` | Count attention/cannot-fix handoffs attributed to `unsupported_remediation`; fixed categories only, no reason text |
-| `pulse_intelligence_patrol_investigation_handoff_unspecified_30d` | `0` | Count attention/cannot-fix handoffs attributed to `unspecified`; fixed categories only, no reason text |
-| `pulse_intelligence_patrol_investigation_handoff_commands_disabled_30d` | `0` | Count attention/cannot-fix handoffs attributed to `commands_disabled`; fixed categories only, no reason text |
-| `pulse_intelligence_patrol_investigation_handoff_guest_actions_unavailable_30d` | `0` | Count attention/cannot-fix handoffs attributed to `guest_actions_unavailable`; fixed categories only, no reason text |
-| `pulse_intelligence_patrol_investigation_handoff_action_expired_30d` | `0` | Count attention/cannot-fix handoffs attributed to `action_expired`; fixed categories only, no reason text |
-| `pulse_intelligence_patrol_investigation_handoff_planning_failed_30d` | `0` | Count attention/cannot-fix handoffs attributed to `planning_failed`; fixed categories only, no reason text |
+| Pulse Intelligence Patrol investigation telemetry available | `true`/`false` | Whether the independent investigation ledger can be read completely. False means unmeasured, never zero outcomes |
+| Pulse Intelligence Patrol investigation observation days | `0` to `30` | Elapsed age of the independent observation window, capped at 30. Not continuous uptime or historical coverage before upgrade |
+| Pulse Intelligence Patrol investigation runs 30d | `12` | Count distinct closed investigation runs independently of finding cleanup. Repeated investigations count separately. Replay and later action transitions update the same run |
+| `pulse_intelligence_patrol_investigation_runs_resolved_30d` | `0` | Count closed runs whose current outcome is `resolved`. These fixed buckets partition the run total |
+| `pulse_intelligence_patrol_investigation_runs_fix_queued_30d` | `0` | Count closed runs whose current outcome is `fix_queued`. These fixed buckets partition the run total |
+| `pulse_intelligence_patrol_investigation_runs_fix_executed_30d` | `0` | Count closed runs whose current outcome is `fix_executed`. These fixed buckets partition the run total |
+| `pulse_intelligence_patrol_investigation_runs_fix_rejected_30d` | `0` | Count closed runs whose current outcome is `fix_rejected`. These fixed buckets partition the run total |
+| `pulse_intelligence_patrol_investigation_runs_fix_failed_30d` | `0` | Count closed runs whose current outcome is `fix_failed`. These fixed buckets partition the run total |
+| `pulse_intelligence_patrol_investigation_runs_fix_verified_30d` | `0` | Count closed runs whose current outcome is `fix_verified`. These fixed buckets partition the run total |
+| `pulse_intelligence_patrol_investigation_runs_fix_verification_failed_30d` | `0` | Count closed runs whose current outcome is `fix_verification_failed`. These fixed buckets partition the run total |
+| `pulse_intelligence_patrol_investigation_runs_fix_verification_unknown_30d` | `0` | Count closed runs whose current outcome is `fix_verification_unknown`. These fixed buckets partition the run total |
+| `pulse_intelligence_patrol_investigation_runs_needs_attention_30d` | `0` | Count closed runs whose current outcome is `needs_attention`. These fixed buckets partition the run total |
+| `pulse_intelligence_patrol_investigation_runs_cannot_fix_30d` | `0` | Count closed runs whose current outcome is `cannot_fix`. These fixed buckets partition the run total |
+| `pulse_intelligence_patrol_investigation_runs_timed_out_30d` | `0` | Count closed runs whose current outcome is `timed_out`. These fixed buckets partition the run total |
+| `pulse_intelligence_patrol_investigation_runs_interrupted_30d` | `0` | Count closed runs whose current outcome is `interrupted`. These fixed buckets partition the run total |
+| `pulse_intelligence_patrol_investigation_runs_unclassified_30d` | `0` | Count closed runs whose current outcome is `unclassified`. These fixed buckets partition the run total |
+| `pulse_intelligence_patrol_investigation_runs_failed_30d` | `0` | Count closed runs whose current outcome is `failed`. These fixed buckets partition the run total |
+| `pulse_intelligence_patrol_investigation_handoff_human_decision_30d` | `0` | Count attention/cannot-fix handoffs attributed to `human_decision`. Fixed categories only, no reason text |
+| `pulse_intelligence_patrol_investigation_handoff_missing_evidence_30d` | `0` | Count attention/cannot-fix handoffs attributed to `missing_evidence`. Fixed categories only, no reason text |
+| `pulse_intelligence_patrol_investigation_handoff_unsupported_remediation_30d` | `0` | Count attention/cannot-fix handoffs attributed to `unsupported_remediation`. Fixed categories only, no reason text |
+| `pulse_intelligence_patrol_investigation_handoff_unspecified_30d` | `0` | Count attention/cannot-fix handoffs attributed to `unspecified`. Fixed categories only, no reason text |
+| `pulse_intelligence_patrol_investigation_handoff_commands_disabled_30d` | `0` | Count attention/cannot-fix handoffs attributed to `commands_disabled`. Fixed categories only, no reason text |
+| `pulse_intelligence_patrol_investigation_handoff_guest_actions_unavailable_30d` | `0` | Count attention/cannot-fix handoffs attributed to `guest_actions_unavailable`. Fixed categories only, no reason text |
+| `pulse_intelligence_patrol_investigation_handoff_action_expired_30d` | `0` | Count attention/cannot-fix handoffs attributed to `action_expired`. Fixed categories only, no reason text |
+| `pulse_intelligence_patrol_investigation_handoff_planning_failed_30d` | `0` | Count attention/cannot-fix handoffs attributed to `planning_failed`. Fixed categories only, no reason text |
 | Pulse Intelligence Patrol investigations 30d | `3` | Count findings investigated by Patrol in the current 30-day telemetry window without sending finding IDs, resource IDs, or details |
 | Pulse Intelligence Patrol resolved findings 30d | `2` | Count findings resolved or fix-verified in the current 30-day telemetry window without sending finding IDs, resource IDs, fix details, or verification detail |
 | Pulse Intelligence Patrol blocked cause | `provider_not_configured` | See one fixed machine cause code when Patrol is enabled but blocked from running, so an install whose Patrol can never work is distinguishable from one that runs and finds nothing, without sending blocked-reason text, provider endpoints, model names, error text, or configuration |
@@ -318,12 +319,17 @@ Every field is listed below with the reason it exists. Nothing else is included 
 | Workload history range change sessions 30d | `6` | Count browser sessions that changed the workload history range, deduplicated locally once per session without sending the selected range or browser identity |
 | Workload history details selection sessions 30d | `4` | Count browser sessions that chose the legacy Details hover mode, deduplicated locally once per session without sending subsequent interactions or browser identity |
 | Infrastructure map open sessions 30d | `5` | Count browser sessions that opened the infrastructure map, deduplicated locally once per session without sending anything the map draws |
-| Infrastructure map export sessions 30d | `2` | Count browser sessions that saved the map as an image, deduplicated locally once per session; the image is built and saved in the browser and is never sent |
+| Infrastructure map export sessions 30d | `2` | Count browser sessions that saved the map as an image, deduplicated locally once per session. The image is built and saved in the browser and is never sent |
 | Infrastructure map export names hidden sessions 30d | `1` | Count browser sessions that saved an image with names hidden, deduplicated locally once per session without sending any name, address or network |
+| Infrastructure map topology telemetry available | `true` | Report whether the dedicated local topology read-day tally file exists, parses cleanly, and has no unrecovered marker write failure or runtime history loss recorded in the 30-day window |
+| Infrastructure map topology read days 30d | `4` | Count distinct UTC days (0 to 30) on which the server's `ResponseWriter` accepted a complete live `200 OK` `GET /api/agent/topology` body for an external API-token caller while the request context remained active, without sending nodes, edges, addresses, filters, or tokens |
+| Infrastructure map topology cli days 30d | `2` | Subset of topology read days (0 to 30) for server reads tagged by the caller with `X-Pulse-Agent-Surface: pulse_cli`, without sending flags or output |
+| Infrastructure map topology mcp days 30d | `2` | Subset of topology read days (0 to 30) for server reads tagged by the caller with `X-Pulse-Agent-Surface: pulse_mcp`, without sending arguments or output |
+| Infrastructure map topology anonymized days 30d | `3` | Subset of topology read days (0 to 30) on which a completed topology read requested `anonymize=true` (or `--anonymize`) |
 
 Telemetry schema v3 corrects the meaning of `notification_failures_7d`: v2
 counted every unsuccessful queue attempt, including attempts that later
-succeeded on retry; v3 counts only terminal `failed` or dead-letter outcomes.
+succeeded on retry. V3 counts only terminal `failed` or dead-letter outcomes.
 The adoption report keeps those schema cohorts separate, so legacy retry noise
 is not compared with current terminal-delivery failures. This correction adds
 no notification content or identity fields.
@@ -336,7 +342,7 @@ send action, finding, resource, evidence, actor, or command identity or content.
 Telemetry schema v5 adds seven fixed notification terminal-failure counters so
 fleet health can distinguish authentication, rate limiting, connectivity, TLS,
 configuration, destination rejection, and unknown failures. Classification is
-performed locally; raw error text and destination/provider identity are never
+performed locally. Raw error text and destination/provider identity are never
 included in the payload.
 
 Schema v15 adds an eighth
@@ -345,7 +351,7 @@ temporary failures: HTTP 5xx responses, the temporary HTTP 423 Locked and 425
 Too Early responses, and transient SMTP 4xx replies. From v15 onward,
 new terminal failures enter `notification_failures_rejected_7d` only for HTTP
 4xx destination or payload rejections. Locally retained v5-v14 rows may still
-include HTTP 5xx responses for up to seven days after upgrade; first-heartbeat
+include HTTP 5xx responses for up to seven days after upgrade. First-heartbeat
 rolling counters therefore remain baseline-only. The new counter remains an
 aggregate count and adds no destination, provider, response, or error content.
 
@@ -368,13 +374,14 @@ occurrence exists, leaving no trustworthy fired-alert denominator. Detected
 flapping episodes are not reported because their diagnostic event path may be
 dropped under pressure. Configuration adoption is reported instead.
 
-The current telemetry contract is schema version 24. Schema v16 adds four
+The current telemetry contract is schema version 26. Schema v16 adds four
 workload-history adoption counts. The browser
 sends only one closed milestone name to the local Pulse server and deduplicates
 each milestone once per browser session. Pulse stores bounded UTC-day counts
-locally and includes only their rolling 30-day totals in the existing heartbeat;
-there is no browser identifier, raw event stream, guest identity, selected
-range, cursor coordinate, value, route, or interaction timing.
+locally and includes only their rolling 30-day totals in the existing heartbeat
+and initialized failure reports. There is no browser identifier, raw event
+stream, guest identity, selected range, cursor coordinate, value, route, or
+interaction timing.
 
 Schema v24 adds three infrastructure map counts in the same way: browser
 sessions that opened the map, sessions that saved it as an image, and sessions
@@ -384,10 +391,74 @@ image is built and saved in the browser. No resource, name, address, network,
 port or image leaves the browser for this count, and none is stored in the
 local tally.
 
+Schema v26 adds an availability flag and four bounded distinct-day counts
+(0 to 30 UTC days) for external live `GET /api/agent/topology` reads where the
+server's `ResponseWriter` accepted the complete `200 OK` body while the request
+context remained active and telemetry is enabled (requests while telemetry is
+disabled or canceled at or before the post-write check are excluded): total
+topology read days, CLI-tagged days, MCP-tagged days, and anonymized read days.
+CLI and MCP counts measure server reads tagged by the caller via
+`X-Pulse-Agent-Surface` (`pulse_cli` or `pulse_mcp`). Older CLI builds without
+that header still count under total read days and (when `--anonymize` is used)
+anonymized days, lacking only CLI surface attribution, and the server cannot
+verify which client executable ran or whether the client consumed the response.
+Markers are stored locally in a dedicated root tally file
+(`infrastructure_map_topology_tally.json`, separate from the v24 browser tally)
+for valid `monitoring:read` API tokens when monitor and registry provenance are
+affirmatively verified as live (excluding mock-mode, transitioning,
+unverified-provenance, or unresolved-monitor snapshots and first-party browser
+requests detected by `Sec-Fetch-Site`, trusted same-origin `Origin`/`Referer`,
+or the `X-Requested-With` fallback heuristic when no origin metadata is
+present), deduplicated to one mark per UTC day, and never include nodes, edges,
+hostnames, addresses, filters, or tokens. If pre-write consent sampling times
+out before consent is established, that individual read is omitted without
+writing a loss watermark to disk. Writable startup (or opting back into telemetry) initializes an empty v1
+tally file when telemetry is enabled and none exists yet. Opted-out
+installations do not write topology tally files.
+`infrastructure_map_topology_telemetry_available` is `true` only when root
+persistence is configured, background startup tally initialization has
+completed, `infrastructure_map_topology_tally.json` exists and passes strict v1
+validation, the optional sibling
+`infrastructure_map_topology_tally.degraded.json` sidecar is either absent
+(healthy) or passes strict validation, no transient condition is active
+(startup initialization still pending, an in-flight marker write, or snapshot
+lock contention), no dated loss evidence is recorded on or after the start of
+the 30-day window (an unrecovered marker write failure, a bounded
+consent-sampling or async-recorder timeout or saturation loss watermark, a
+detected runtime tally deletion, or an observed restore of a valid older
+tally), and the requested 30-day window does not start before the tally's
+recorded pruning boundary (`pruned_before`, for example after retention pruning
+and a backward clock jump). Transient conditions clear as soon as the
+in-flight operation finishes, storage or validation faults (such as a missing
+or corrupt primary tally or a corrupt degraded sidecar) stay `false` until
+repaired, a backward clock jump before `pruned_before` clears as soon as the
+system clock is corrected (including across restarts), and dated loss
+watermarks persist across restarts until the affected days age out of the
+30-day window. When any of those conditions prevents reliable 30-day coverage,
+`infrastructure_map_topology_telemetry_available` is reported as `false` with
+zero
+counts (for example on a read-only config volume where no valid tally file
+already exists or once a required marker write fails, if the tally file is
+missing, unreadable, empty, or structurally invalid, which is preserved
+untouched on disk, after an unrecovered write failure or detected runtime tally
+deletion until the affected days leave the 30-day window even after startup
+recreates an empty tally, or when a backward clock jump asks for a window that
+starts before `pruned_before`). Two storage limits remain: Settings preview stays strictly read-only (zero-write)
+and reports unavailable if it sees a missing tally without writing a marker, so
+durable loss tracking across a restart requires observation by a consented
+writable path (if the tally file is deleted externally and goes unobserved by
+any consented writable path before startup initialization, startup recreates an
+empty tally and cannot distinguish that from a fresh or newly upgraded install),
+and if storage rejects every write (including the sibling failure marker) before
+a restart, in-memory failure state does not survive that restart. Measurement begins on
+upgrade to a schema v26 build, so an initial zero does not establish 30 days of
+non-use.
+
 Schema v20 adds the reporting fields listed above. Counters cover the current
-UTC day and previous 29 UTC days and travel only in the existing startup/daily
-heartbeat when usage statistics are enabled. There is no extra remote event
-stream. Generated reports and delivery outcomes count separate attempts. A
+UTC day and previous 29 UTC days and travel only in the existing outbound
+telemetry payload (startup/daily heartbeats and any initialized startup/runtime
+failure summary) when usage statistics are enabled. There is no extra remote
+event stream. Generated reports and delivery outcomes count separate attempts. A
 successful period requires a saved schedule's final successful state to be
 persisted. Repeat use requires another distinct reporting window for that same
 saved schedule within 90 days. Retries and reruns of the same window do not
@@ -411,13 +482,13 @@ opt-out controls and receiver retention are unchanged.
 
 Schema v17 adds four closed Patrol posture fields and thirteen outcome counts.
 The provider class says only how the Patrol model is reached (local,
-bring-your-own-key cloud, CLI subscription, the retired hosted route, or none);
-it is derived locally from the configured route and never carries the
+bring-your-own-key cloud, CLI subscription, the retired hosted route, or none).
+It is derived locally from the configured route and never carries the
 provider, model name, endpoint, or account. The autonomy level is the
 effective mode Pulse enforces. The two token fields are coarse buckets of the
 existing local usage ledger, so exact token counts, prices, providers, and
 models stay on the install. The outcome counts partition the findings already
-counted as investigated; no finding, resource, session, or action identity is
+counted as investigated. No finding, resource, session, or action identity is
 added.
 
 Schema v18 adds three update-discovery fields. The update channel is the
@@ -446,13 +517,13 @@ account-linking restrictions and 90-day receiver retention are unchanged.
 #### Server-side handling and retention
 
 - Telemetry pings are stored on the Pulse license server only for aggregate install/use analysis.
-- The license server stores only the same coarse telemetry fields listed above; it does not expand them into exact commercial tiers, exact API-token counts, prompts, chat messages, command text, action output, token values, or resource identifiers.
+- The license server stores only the same coarse telemetry fields listed above. It does not expand them into exact commercial tiers, exact API-token counts, prompts, chat messages, command text, action output, token values, or resource identifiers.
 - Pulse may derive aggregate Pulse Intelligence adoption reports from those same rows, including whether an install reached Patrol issue activity, Patrol resolution, Assistant, direct external-agent, or MCP collaboration, Patrol mode starter use, paid Patrol mode cohorts, governed-action activity, approved or rejected action decisions, approved action success, completed Patrol control work, recent retention, and observed free-to-paid movement within the source window. Those reports do not add prompts, findings, resource identifiers, tool names, tool inputs, tool outputs, command payloads, action outputs, account links, or exact commercial tiers.
 - Aggregate reports preserve the closed deployment-method buckets, but treat them as best-effort current-runtime evidence. In particular, `container_other` and `binary_other` are unknown fallbacks for many upgraded installs, not precise original installation provenance.
 - Aggregate reports describe the known-age bucket as time since Pulse first created the schema-v2 lifecycle record. It is only a lower bound for an upgraded install and must not be presented as original installation age.
 - Aggregate release-health reports use the direct schema-v13 current and immediately previous observations. They do not infer new-release health from rolling update, feature, alert, or action counters.
 - Aggregate alert-quality release comparisons require schema v14 on both cohorts, compare rolling counters only between consecutive same-version heartbeats, and stratify cohort exposure by known-age and heartbeat-count buckets. A first heartbeat is baseline-only, and cohorts with materially different exposure are not presented as like-for-like outcomes.
-- External-agent/MCP activity is stored only as a coarse adapter-origin flag plus capability-class counters: context, event stream, provisioning, operator state, findings, and action requests.
+- External-agent/MCP activity is stored only as a coarse adapter-origin flag, capability-class counters (context, event stream, provisioning, operator state, findings, and action requests), distinct history-read days, and topology read-day availability plus distinct topology read days (total, caller-tagged CLI/MCP, and anonymized).
 - The receiver stores only fields in its versioned telemetry allowlist. A cross-repository parity check prevents client fields from being silently dropped and prevents the storage contract from growing beyond the disclosed payload.
 - Telemetry rows older than **90 days** are purged automatically.
 - The license server uses request IP addresses transiently for abuse/rate limiting, but it does **not** store IP addresses in telemetry rows.
@@ -491,13 +562,14 @@ buckets instead of exporting a sequence of setup events.
 
 #### Payload changes
 
-Every change to the payload bumps the schema version, is listed here with its date, and appears in the release notes of the first release that carries it. Pulse does not interrupt existing installations with an in-app notice for a new counter inside an already-disclosed category; **Preview payload** in Settings always shows the exact current contract. An in-app notice is reserved for a change in kind: a new identifier, a new class of data, or a change to retention or handling.
+Every change to the payload bumps the schema version, is listed here with its date, and appears in the release notes of the first release that carries it. Pulse does not interrupt existing installations with an in-app notice for a new counter inside an already-disclosed category. **Preview payload** in Settings always shows the exact current contract. An in-app notice is reserved for a change in kind: a new identifier, a new class of data, or a change to retention or handling.
 
 | Schema | Date | Change |
 |--------|------|--------|
+| 26 | 2026-11-30 | Availability flag and four content-free 30-day distinct UTC day counters (0 to 30) for external live `GET /api/agent/topology` reads: total, caller-tagged CLI, caller-tagged MCP, and anonymized (schema 25 skipped to avoid colliding with unmerged feature branches) |
 | 24 | 2026-11-18 | Three content-free infrastructure map counters: sessions that opened the map, sessions that saved an image, and sessions that saved one with names hidden |
-| 23 | 2026-11-17 | Independent closed-investigation-run outcomes, fixed handoff reasons and explicit observation coverage; no customer content or new outbound identifiers |
-| 22 | 2026-11-14 | Counts of agent hosts with commands on and Docker hosts with failure logs on; never which hosts |
+| 23 | 2026-11-17 | Independent closed-investigation-run outcomes, fixed handoff reasons and explicit observation coverage. No customer content or new outbound identifiers |
+| 22 | 2026-11-14 | Counts of agent hosts with commands on and Docker hosts with failure logs on. Never which hosts |
 | 21 | 2026-10-29 | Content-free count of distinct days on which an external agent or MCP client successfully read change or metric history |
 | 20 | 2026-10-17 | Content-free aggregate report generation, delivery outcomes, source-data states and distinct-period repeat use, with measurement availability and elapsed observation days |
 | 19 | 2026-10-16 | Content-free rolling count of successful metric-history responses that return data older than seven days |
@@ -513,7 +585,7 @@ Every change to the payload bumps the schema version, is listed here with its da
 | 9 | 2026-08-19 | Refusals with no machine reason code separated from refusals with an unrecognised code |
 | 8 | 2026-08-13 | Agent-side pre-mutation refusals split into target-change, prerequisite, and invalid-contract categories |
 | 7 | 2026-08-05 | `audit_reads_30d` replaces `audit_logging_persistent` and `audit_events_30d` |
-| 6 | 2026-08-05 | Licensed-feature adoption counts; the never-populated Patrol autofix counter removed |
+| 6 | 2026-08-05 | Licensed-feature adoption counts. The never-populated Patrol autofix counter removed |
 | 5 | 2026-07-29 | Bounded, content-free notification failure classes |
 | 4 | 2026-07-27 | Complete approved-action outcome accounting, fixed pre-dispatch refusal categories, and verified finding-resolution linkage |
 | 3 | 2026-07-23 | `notification_failures_7d` becomes a terminal-delivery count |
@@ -543,8 +615,7 @@ Pulse can make outbound connections when you enable specific features:
 
 A hosted model can receive resource names and addresses, monitoring state,
 relationships, notes, findings and tool results used in a run. Non-local hosted
-providers receive this context directly from your self-managed Pulse instance;
-AI prompts do not transit Pulse infrastructure. BYOK supplies your credentials,
+providers receive this context directly from your self-managed Pulse instance. AI prompts do not transit Pulse infrastructure. BYOK supplies your credentials,
 not a local-processing or provider-retention guarantee. Review your provider's
 retention and training policies. For local processing, verify that the chosen
 endpoint runs within your trusted network and does not forward requests elsewhere.
@@ -558,9 +629,9 @@ These safeguards do not make every free-form note or tool result anonymous.
 
 Context can include active Patrol objective briefs and their optional operator
 context when they apply to a run. Retained objective text and observer artifacts
-are encrypted at rest in the local organisation data directory; objective text
+are encrypted at rest in the local organisation data directory, and objective text
 is not included in Pulse usage telemetry. A provider may return a model-authored
-observer proposal for an uncovered objective; Pulse encrypts that artifact with
+observer proposal for an uncovered objective. Pulse encrypts that artifact with
 the retained objective, excludes it from public objective reads and later prompt
 seeds, and does not include its content in usage telemetry or audit messages.
 Saving an objective by itself does not call a model.
@@ -588,11 +659,11 @@ session history. Startup replays only post-observation retained sessions to
 recover a close interrupted before its measurement write.
 
 Only aggregate counts, availability and elapsed observation days leave the
-installation. Outcomes partition the run count; handoff categories partition
+installation. Outcomes partition the run count. Handoff categories partition
 needs-attention and cannot-fix outcomes. Human decision, missing evidence and
 unsupported remediation are model-reported classifications. Commands disabled,
 guest actions unavailable, action expiry and planning continuation failure are
-runtime facts when known; otherwise the category is unspecified. These labels
+runtime facts when known. Otherwise the category is unspecified. These labels
 are measurements, never permission or an assessment of diagnostic correctness.
 Missing, corrupt or failed ledger reads/writes are unmeasured. Coverage begins
 at zero elapsed days, remains partial until 30 days, and does not prove uptime.

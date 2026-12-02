@@ -406,6 +406,26 @@ describe('i18n foundation', () => {
       expect(I18N_MESSAGES[locale]['settings.general.telemetry.description']).toContain(
         neverSold[locale],
       );
+      const failureSummary = {
+        de: 'Fehlerzusammenfassung',
+        es: 'resumen inmediato de fallo',
+        fr: 'résumé de panne',
+      } as const;
+      expect(telemetryNotice).toContain(failureSummary[locale]);
+      expect(setupTelemetryChoice).toContain(failureSummary[locale]);
+      expect(I18N_MESSAGES[locale]['settings.general.telemetry.description']).toContain(
+        failureSummary[locale],
+      );
+      const startupCadence = {
+        de: 'Start',
+        es: 'al iniciar',
+        fr: 'au démarrage',
+      } as const;
+      expect(telemetryNotice).toContain(startupCadence[locale]);
+      expect(setupTelemetryChoice).toContain(startupCadence[locale]);
+      expect(I18N_MESSAGES[locale]['settings.general.telemetry.description']).toContain(
+        startupCadence[locale],
+      );
       expect(deploymentChoice).toContain('Pulse');
       expect(deploymentChoice).not.toContain('Docker');
       expect(deploymentChoice).not.toContain('LXC');

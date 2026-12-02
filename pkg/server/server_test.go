@@ -14,6 +14,7 @@ import (
 
 	"github.com/gorilla/websocket"
 	"github.com/rcourtman/pulse-go-rewrite/internal/agentexec"
+	"github.com/rcourtman/pulse-go-rewrite/internal/api"
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
 	"github.com/rcourtman/pulse-go-rewrite/internal/securityutil"
 	"github.com/rcourtman/pulse-go-rewrite/internal/telemetry"
@@ -451,5 +452,133 @@ func TestApplyNodeTestTelemetrySnapshotToleratesMissingTally(t *testing.T) {
 	applyNodeTestTelemetrySnapshot(&snap, config.NewConfigPersistence(t.TempDir()), time.Now().UTC())
 	if snap.NodeTestAttempts30d != 0 || snap.NodeTestFailures30d != 0 {
 		t.Fatalf("counts = %d/%d, want 0/0", snap.NodeTestAttempts30d, snap.NodeTestFailures30d)
+	}
+}
+
+func TestProductionTelemetrySnapshotCollector_ReadOnlyLegacyFilesUnchanged(t *testing.T) {
+	dir := t.TempDir()
+	p := config.NewConfigPersistence(dir)
+
+	// Seed legacy plaintext files across every config & history store read by
+	// collectTelemetrySnapshot and applyPulseIntelligenceTelemetrySnapshotWithMode.
+	legacyFiles := map[string]string{
+		"truenas.enc":                   `[{"id":"tn1","name":"nas","host":"https://nas.local"}]`,
+		"vmware.enc":                    `[{"id":"vc1","name":"vc","host":"https://vc.local"}]`,
+		"availability_targets.enc":      `[{"id":"av1","name":"web","type":"http","target":"https://example.com"}]`,
+		"email.enc":                     `{"enabled":true,"smtpHost":"smtp.example.com","smtpPort":587}`,
+		"apprise.enc":                   `{"enabled":true,"mode":"cli","targets":["mailto://a@example.com"]}`,
+		"webhooks.json":                 `[{"id":"wh1","name":"legacy","url":"https://example.com/hook","enabled":true}]`,
+		"relay.enc":                     `{"enabled":false}`,
+		"oidc.enc":                      `{"enabled":true,"issuerUrl":"https://idp.example.com","clientId":"cid"}`,
+		"ai.enc":                        `{"enabled":true,"provider":"openai","patrol_enabled":true}`,
+		"ai_findings.json":              `{"version":2,"findings":{"f1":{"id":"f1","severity":"warning"}},"suppression_rules":{}}`,
+		"ai_usage_history.json":         `{"version":1,"events":[]}`,
+		"ai_patrol_runs.json":           `{"version":1,"runs":[]}`,
+		"external_agent_activity.json":  `{"version":1,"events":[]}`,
+		"workflow_prompt_activity.json": `{"version":1,"events":[]}`,
+		"audit_read_activity.json":      `{"version":1,"events":[]}`,
+		"agent_profiles.json":           `[{"id":"prof-1","name":"default"}]`,
+	}
+	beforeContents := make(map[string][]byte, len(legacyFiles))
+	for name, content := range legacyFiles {
+		fp := filepath.Join(dir, name)
+		if err := os.WriteFile(fp, []byte(content), 0o600); err != nil {
+			t.Fatalf("seed %s: %v", name, err)
+		}
+		beforeContents[name] = []byte(content)
+	}
+
+	entriesBefore, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatalf("ReadDir before: %v", err)
+	}
+	beforeSet := make(map[string]struct{}, len(entriesBefore))
+	for _, e := range entriesBefore {
+		beforeSet[e.Name()] = struct{}{}
+	}
+
+	now := time.Now().UTC()
+	var snap telemetry.Snapshot
+	applyPersistedConnectionsTelemetrySnapshot(&snap, p)
+	applyPersistedFeatureConfigTelemetrySnapshot(&snap, p, now, true, false, 0)
+	applyNodeTestTelemetrySnapshot(&snap, p, now)
+	applyPulseIntelligenceTelemetrySnapshotWithMode(&snap, p, &config.Config{}, telemetry.PulseIntelligenceActionSnapshot{}, now, true)
+
+	if snap.ConfiguredConnections != 3 || !snap.NotificationsEnabled || !snap.SSOEnabled || !snap.AIEnabled || snap.AgentProfiles != 1 {
+		t.Fatalf("expected legacy files to be read accurately: conns=%d notif=%v sso=%v ai=%v profiles=%d",
+			snap.ConfiguredConnections, snap.NotificationsEnabled, snap.SSOEnabled, snap.AIEnabled, snap.AgentProfiles)
+	}
+
+	entriesAfter, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatalf("ReadDir after: %v", err)
+	}
+	if len(entriesAfter) != len(entriesBefore) {
+		t.Fatalf("directory file count changed during read-only telemetry collection: before=%d after=%d", len(entriesBefore), len(entriesAfter))
+	}
+	for _, e := range entriesAfter {
+		if _, ok := beforeSet[e.Name()]; !ok {
+			t.Fatalf("unexpected new file created during read-only telemetry collection: %s", e.Name())
+		}
+	}
+	for name, expected := range beforeContents {
+		got, err := os.ReadFile(filepath.Join(dir, name))
+		if err != nil {
+			t.Fatalf("file %s missing after read-only collection: %v", name, err)
+		}
+		if string(got) != string(expected) {
+			t.Fatalf("legacy file %s was rewritten during read-only telemetry collection", name)
+		}
+	}
+}
+
+func TestRound35_OptedOutPreviewDoesNotChmodLicenseKey(t *testing.T) {
+	dir := t.TempDir()
+	keyPath := filepath.Join(dir, ".license-key")
+	keyBytes := make([]byte, 32)
+	for i := range keyBytes {
+		keyBytes[i] = byte(i + 1)
+	}
+	if err := os.WriteFile(keyPath, keyBytes, 0o644); err != nil {
+		t.Fatalf("seed .license-key: %v", err)
+	}
+	if err := os.Chmod(keyPath, 0o644); err != nil {
+		t.Fatalf("chmod .license-key 0644: %v", err)
+	}
+
+	mtp := config.NewMultiTenantPersistence(dir)
+	lh := api.NewLicenseHandlers(mtp, false)
+	t.Cleanup(lh.StopAllBackgroundLoops)
+
+	// Case 1: Service not yet loaded; read-only preview must not initialize
+	// persistence or chmod .license-key.
+	previewCtx := telemetry.WithPreviewMode(context.Background())
+	var snap1 telemetry.Snapshot
+	applyLicenseTelemetrySnapshot(&snap1, previewCtx, lh, true)
+
+	info1, err := os.Stat(keyPath)
+	if err != nil {
+		t.Fatalf("stat .license-key after unloaded preview: %v", err)
+	}
+	if perm := info1.Mode().Perm(); perm != 0o644 {
+		t.Fatalf("unloaded preview mutated .license-key permissions: got %o want 0644", perm)
+	}
+
+	// Case 2: Service already loaded in cache, then key permissions observed at
+	// 0644; read-only preview must read the cached service without invoking
+	// getPersistenceForOrg (which would chmod .license-key back to 0600).
+	_ = lh.Service(context.Background())
+	if err := os.Chmod(keyPath, 0o644); err != nil {
+		t.Fatalf("restore .license-key 0644: %v", err)
+	}
+	var snap2 telemetry.Snapshot
+	applyLicenseTelemetrySnapshot(&snap2, previewCtx, lh, true)
+
+	info2, err := os.Stat(keyPath)
+	if err != nil {
+		t.Fatalf("stat .license-key after cached preview: %v", err)
+	}
+	if perm := info2.Mode().Perm(); perm != 0o644 {
+		t.Fatalf("cached preview mutated .license-key permissions: got %o want 0644", perm)
 	}
 }

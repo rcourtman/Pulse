@@ -2,7 +2,6 @@ package api
 
 import (
 	"context"
-	"regexp"
 	"strings"
 	"time"
 
@@ -90,78 +89,141 @@ func (r *Router) GetPulseIntelligenceActionTelemetry(since time.Time) telemetry.
 		return snapshot
 	}
 
-	for _, orgID := range r.pulseIntelligenceTelemetryOrgIDs() {
-		store, err := r.resourceHandlers.getStore(orgID)
-		if err != nil || store == nil {
-			log.Warn().Err(err).Str("org_id", orgID).Msg("Unable to resolve action audit store for telemetry summary")
-			continue
+	orgIDs, orgErr := r.pulseIntelligenceTelemetryOrgIDs()
+	if orgErr != nil {
+		return telemetry.PulseIntelligenceActionSnapshot{
+			PatrolBlockedCause:  snapshot.PatrolBlockedCause,
+			PatrolAutonomyLevel: snapshot.PatrolAutonomyLevel,
 		}
-		approvedAttemptIDs, approvedSuccessIDs := pulseIntelligenceApprovedActionOutcomeIDs(store, orgID, since)
-		rejectedDecisionIDs := pulseIntelligenceRejectedActionDecisionIDs(store, orgID, since)
-		approvedDecisionIDs := pulseIntelligenceApprovedActionDecisionIDs(store, orgID, since)
-		records, err := store.GetActionAudits("", since, 0)
-		if err != nil {
-			log.Warn().Err(err).Str("org_id", orgID).Msg("Unable to query action audit telemetry summary")
-			continue
-		}
-		recordsByID := make(map[string]unifiedresources.ActionAuditRecord, len(records))
-		for _, record := range records {
-			if actionID := strings.TrimSpace(record.ID); actionID != "" {
-				recordsByID[actionID] = record
+	}
+
+	incomplete := false
+	var lastFailureAt time.Time
+	now := time.Now().UTC()
+	for _, orgID := range orgIDs {
+		func(orgID string) {
+			store, closeStore, err := r.resourceHandlers.StoreReadOnly(orgID)
+			if err != nil {
+				incomplete = true
+				log.Warn().Err(err).Str("org_id", orgID).Msg("Unable to resolve action audit store for telemetry summary")
+				return
 			}
-			snapshot.ActionPlans30d++
-			patrolOrigin := isPatrolActionOrigin(record.Origin)
-			if patrolOrigin {
-				snapshot.PatrolActionPlans30d++
+			if store == nil {
+				return
 			}
-			if pulseIntelligenceActionRequiresApproval(record) {
-				snapshot.ApprovalRequests30d++
+			defer closeStore()
+			approvedAttemptIDs, approvedSuccessIDs, err := pulseIntelligenceApprovedActionOutcomeIDs(store, orgID, since)
+			if err != nil {
+				incomplete = true
+				return
+			}
+			rejectedDecisionIDs, err := pulseIntelligenceRejectedActionDecisionIDs(store, orgID, since)
+			if err != nil {
+				incomplete = true
+				return
+			}
+			approvedDecisionIDs, err := pulseIntelligenceApprovedActionDecisionIDs(store, orgID, since)
+			if err != nil {
+				incomplete = true
+				return
+			}
+			records, err := store.GetActionAudits("", since, 0)
+			if err != nil {
+				incomplete = true
+				log.Warn().Err(err).Str("org_id", orgID).Msg("Unable to query action audit telemetry summary")
+				return
+			}
+			recordsByID := make(map[string]unifiedresources.ActionAuditRecord, len(records))
+			for _, record := range records {
+				if actionID := strings.TrimSpace(record.ID); actionID != "" {
+					recordsByID[actionID] = record
+				}
+				snapshot.ActionPlans30d++
+				patrolOrigin := isPatrolActionOrigin(record.Origin)
 				if patrolOrigin {
-					snapshot.PatrolApprovalRequests30d++
+					snapshot.PatrolActionPlans30d++
+				}
+				if pulseIntelligenceActionRequiresApproval(record) {
+					snapshot.ApprovalRequests30d++
+					if patrolOrigin {
+						snapshot.PatrolApprovalRequests30d++
+					}
+				}
+				if pulseIntelligenceActionWasRejected(record) {
+					if actionID := strings.TrimSpace(record.ID); actionID != "" {
+						rejectedDecisionIDs[actionID] = struct{}{}
+					}
+				}
+				if pulseIntelligenceActionWasApprovedSince(record, since) {
+					if actionID := strings.TrimSpace(record.ID); actionID != "" {
+						approvedDecisionIDs[actionID] = struct{}{}
+					}
+				}
+				if pulseIntelligenceApprovedActionAttempt(record) {
+					if actionID := strings.TrimSpace(record.ID); actionID != "" {
+						approvedAttemptIDs[actionID] = struct{}{}
+					}
+				}
+				if pulseIntelligenceApprovedActionSuccess(record) {
+					if actionID := strings.TrimSpace(record.ID); actionID != "" {
+						approvedSuccessIDs[actionID] = struct{}{}
+					}
 				}
 			}
-			if pulseIntelligenceActionWasRejected(record) {
-				if actionID := strings.TrimSpace(record.ID); actionID != "" {
-					rejectedDecisionIDs[actionID] = struct{}{}
-				}
+			patrolRejected, err := pulseIntelligencePatrolOriginActionCount(store, rejectedDecisionIDs, recordsByID)
+			if err != nil {
+				incomplete = true
+				return
 			}
-			if pulseIntelligenceActionWasApprovedSince(record, since) {
-				if actionID := strings.TrimSpace(record.ID); actionID != "" {
-					approvedDecisionIDs[actionID] = struct{}{}
-				}
+			patrolApproved, err := pulseIntelligencePatrolOriginActionCount(store, approvedDecisionIDs, recordsByID)
+			if err != nil {
+				incomplete = true
+				return
 			}
-			if pulseIntelligenceApprovedActionAttempt(record) {
-				if actionID := strings.TrimSpace(record.ID); actionID != "" {
-					approvedAttemptIDs[actionID] = struct{}{}
-				}
+			patrolAttempts, err := pulseIntelligencePatrolOriginActionCount(store, approvedAttemptIDs, recordsByID)
+			if err != nil {
+				incomplete = true
+				return
 			}
-			if pulseIntelligenceApprovedActionSuccess(record) {
-				if actionID := strings.TrimSpace(record.ID); actionID != "" {
-					approvedSuccessIDs[actionID] = struct{}{}
-				}
+			patrolSuccesses, err := pulseIntelligencePatrolOriginActionCount(store, approvedSuccessIDs, recordsByID)
+			if err != nil {
+				incomplete = true
+				return
 			}
+			snapshot.RejectedActionDecisions30d += len(rejectedDecisionIDs)
+			snapshot.ApprovedActionDecisions30d += len(approvedDecisionIDs)
+			snapshot.ApprovedActionAttempts30d += len(approvedAttemptIDs)
+			snapshot.ApprovedActionSuccesses30d += len(approvedSuccessIDs)
+			snapshot.PatrolRejectedActionDecisions30d += patrolRejected
+			snapshot.PatrolApprovedActionDecisions30d += patrolApproved
+			snapshot.PatrolApprovedActionAttempts30d += patrolAttempts
+			snapshot.PatrolApprovedActionSuccesses30d += patrolSuccesses
+			if err := accumulatePulseIntelligenceApprovedActionOutcomes(&snapshot, &lastFailureAt, store, orgID, approvedAttemptIDs, approvedSuccessIDs, recordsByID, now); err != nil {
+				incomplete = true
+				return
+			}
+		}(orgID)
+	}
+	if incomplete {
+		return telemetry.PulseIntelligenceActionSnapshot{
+			PatrolBlockedCause:  snapshot.PatrolBlockedCause,
+			PatrolAutonomyLevel: snapshot.PatrolAutonomyLevel,
 		}
-		snapshot.RejectedActionDecisions30d += len(rejectedDecisionIDs)
-		snapshot.ApprovedActionDecisions30d += len(approvedDecisionIDs)
-		snapshot.ApprovedActionAttempts30d += len(approvedAttemptIDs)
-		snapshot.ApprovedActionSuccesses30d += len(approvedSuccessIDs)
-		snapshot.PatrolRejectedActionDecisions30d += pulseIntelligencePatrolOriginActionCount(store, rejectedDecisionIDs, recordsByID)
-		snapshot.PatrolApprovedActionDecisions30d += pulseIntelligencePatrolOriginActionCount(store, approvedDecisionIDs, recordsByID)
-		snapshot.PatrolApprovedActionAttempts30d += pulseIntelligencePatrolOriginActionCount(store, approvedAttemptIDs, recordsByID)
-		snapshot.PatrolApprovedActionSuccesses30d += pulseIntelligencePatrolOriginActionCount(store, approvedSuccessIDs, recordsByID)
-		accumulatePulseIntelligenceApprovedActionOutcomes(&snapshot, store, orgID, approvedAttemptIDs, approvedSuccessIDs, recordsByID, time.Now().UTC())
 	}
 
 	return snapshot
 }
 
-func pulseIntelligencePatrolOriginActionCount(store unifiedresources.ResourceStore, actionIDs map[string]struct{}, recordsByID map[string]unifiedresources.ActionAuditRecord) int {
+func pulseIntelligencePatrolOriginActionCount(store unifiedresources.ReadOnlyResourceStore, actionIDs map[string]struct{}, recordsByID map[string]unifiedresources.ActionAuditRecord) (int, error) {
 	count := 0
 	for actionID := range actionIDs {
 		record, ok := recordsByID[actionID]
 		if !ok && store != nil {
 			fetched, found, err := store.GetActionAudit(actionID)
-			if err == nil && found {
+			if err != nil {
+				return 0, err
+			}
+			if found {
 				record = fetched
 				ok = true
 			}
@@ -170,7 +232,7 @@ func pulseIntelligencePatrolOriginActionCount(store unifiedresources.ResourceSto
 			count++
 		}
 	}
-	return count
+	return count, nil
 }
 
 // pulseIntelligenceStuckExecutingThreshold separates an in-flight dispatch
@@ -178,26 +240,104 @@ func pulseIntelligencePatrolOriginActionCount(store unifiedresources.ResourceSto
 // is 30 minutes, so an executing record untouched for longer is stuck.
 const pulseIntelligenceStuckExecutingThreshold = time.Hour
 
-// pulseIntelligenceReasonCodePattern bounds exported failure reason codes to
-// closed machine-code shape so telemetry stays content-free even if a future
-// executor misuses the reason-code field.
-var pulseIntelligenceReasonCodePattern = regexp.MustCompile(`^[a-z0-9_.-]{1,64}$`)
+// pulseIntelligenceAllowedFailureReasonCodes is the closed allowlist of
+// content-free machine reason codes permitted in outbound telemetry. Unknown
+// or identifying strings (such as hostnames or IPv4 addresses) map to a fixed
+// fallback so outbound pings can never leak user-identifying text.
+var pulseIntelligenceAllowedFailureReasonCodes = map[string]struct{}{
+	"plan_drift":                          {},
+	"action_plan_drift":                   {},
+	"action_plan_expired":                 {},
+	"action_replan_required":              {},
+	"resource_remediation_locked":         {},
+	"policy_authorization_expired":        {},
+	"policy_authorization_invalid":        {},
+	"policy_authorization_revoked":        {},
+	"action_emergency_stop":               {},
+	"action_dry_run_only":                 {},
+	"action_execution_unavailable":        {},
+	"agent_capability_unavailable":        {},
+	"target_state_changed":                {},
+	"target_precondition_failed":          {},
+	"package_inventory_changed":           {},
+	"cleanup_inventory_changed":           {},
+	"image_unchanged":                     {},
+	"target_inspection_unavailable":       {},
+	"package_manager_busy":                {},
+	"package_index_refresh_failed":        {},
+	"package_preflight_failed":            {},
+	"package_manager_unhealthy":           {},
+	"package_manager_health_unknown":      {},
+	"cleanup_preflight_failed":            {},
+	"image_pull_failed":                   {},
+	"container_stop_failed":               {},
+	"container_rename_failed":             {},
+	"action_contract_invalid":             {},
+	actionRefusalUncoded:                  {},
+	"pre_dispatch_refused":                {},
+	"pre_dispatch_other":                  {},
+	"execution_failed":                    {},
+	"verification_unconfirmed":            {},
+	"verification_timeout":                {},
+	"stuck_executing":                     {},
+	"operator_force_failed":               {},
+	"proxmox_command_failed":              {},
+	"possible_partial_effect":             {},
+	"agent_readback_unavailable":          {},
+	"agent_readback_inconclusive":         {},
+	"stale_agent_readback":                {},
+	"independent_observation_required":    {},
+	"independent_observation_unavailable": {},
+	"compose_rollout_observation_pending": {},
+	"postcondition_contradicted":          {},
+	"postcondition_unregistered":          {},
+	"observed_field_missing":              {},
+	"comparison_field_missing":            {},
+	"action_start_missing":                {},
+	"observed_timestamp_invalid":          {},
+	"before_field_missing":                {},
+	"observed_number_invalid":             {},
+	"before_value_insufficient":           {},
+	"comparator_unsupported":              {},
+	"before_state_mismatch":               {},
+	"unsupported_handler":                 {},
+	"agent_preflight_unavailable":         {},
+	"executor_readiness_unavailable":      {},
+	"command_agent_disconnected":          {},
+	"legacy_execution_failed":             {},
+	"legacy_missing_result":               {},
+	"legacy_result_invalid":               {},
+	"legacy_unknown_effect":               {},
+	"legacy_verification_inconclusive":    {},
+	"result_v2_invalid":                   {},
+	"execution_outcome_inconclusive":      {},
+	"redaction_contract_violation":        {},
+	"tenant_emergency_stop":               {},
+	"tenant_policy_unavailable":           {},
+	"resource_policy_missing":             {},
+	"resource_policy_unavailable":         {},
+	"resource_window_closed":              {},
+	"resource_never_auto_remediate":       {},
+	"resource_capability_not_allowed":     {},
+	"capability_dry_run_only":             {},
+	"unknown":                             {},
+}
 
 // accumulatePulseIntelligenceApprovedActionOutcomes attributes every approved
 // attempt to exactly one success, failure, stuck, in-flight, or unclassified
 // bucket. It also records fixed refusal categories and the machine reason code
-// of the most recent failure.
-func accumulatePulseIntelligenceApprovedActionOutcomes(snapshot *telemetry.PulseIntelligenceActionSnapshot, store unifiedresources.ResourceStore, orgID string, attemptIDs, successIDs map[string]struct{}, recordsByID map[string]unifiedresources.ActionAuditRecord, now time.Time) {
-	var lastFailureAt time.Time
+// of the most recent failure across all organizations.
+func accumulatePulseIntelligenceApprovedActionOutcomes(snapshot *telemetry.PulseIntelligenceActionSnapshot, lastFailureAt *time.Time, store unifiedresources.ReadOnlyResourceStore, orgID string, attemptIDs, successIDs map[string]struct{}, recordsByID map[string]unifiedresources.ActionAuditRecord, now time.Time) error {
 	for actionID := range attemptIDs {
 		_, isSuccess := successIDs[actionID]
 		record, ok := recordsByID[actionID]
 		if !ok {
 			fetched, found, err := store.GetActionAudit(actionID)
-			if err != nil || !found {
-				if err != nil {
-					log.Warn().Err(err).Str("org_id", orgID).Msg("Unable to resolve action audit for failure-cause telemetry summary")
-				}
+			if err != nil {
+				log.Warn().Err(err).Str("org_id", orgID).Msg("Unable to resolve action audit for failure-cause telemetry summary")
+				return err
+			}
+			if !found {
 				// A success outcome is already accounted by its lifecycle event;
 				// only unresolved non-success attempts belong in unclassified.
 				if !isSuccess {
@@ -213,11 +353,11 @@ func accumulatePulseIntelligenceApprovedActionOutcomes(snapshot *telemetry.Pulse
 			}
 			continue
 		}
-		cause, reason := pulseIntelligenceApprovedActionFailureCause(record, now)
+		cause, reason, refusalCategory := pulseIntelligenceApprovedActionFailureCause(record, now)
 		switch cause {
 		case "pre_dispatch":
 			snapshot.ApprovedActionFailuresPreDispatch30d++
-			switch pulseIntelligenceApprovedActionRefusalCategory(reason) {
+			switch refusalCategory {
 			case "plan_stale":
 				snapshot.ApprovedActionRefusalsPlanStale30d++
 			case "policy":
@@ -248,35 +388,44 @@ func accumulatePulseIntelligenceApprovedActionOutcomes(snapshot *telemetry.Pulse
 			snapshot.ApprovedActionUnclassified30d++
 			continue
 		}
-		if record.UpdatedAt.After(lastFailureAt) {
-			lastFailureAt = record.UpdatedAt
+		if record.UpdatedAt.After(*lastFailureAt) || (record.UpdatedAt.Equal(*lastFailureAt) && snapshot.ApprovedActionLastFailureReason30d != "" && reason < snapshot.ApprovedActionLastFailureReason30d) {
+			*lastFailureAt = record.UpdatedAt
 			snapshot.ApprovedActionLastFailureReason30d = reason
 		}
 	}
+	return nil
 }
 
 // pulseIntelligenceApprovedActionFailureCause classifies an approved attempt
-// that is not a verified success into a coarse cause bucket plus the specific
-// machine reason code. A recently-executing record is explicitly classified as
-// in flight because it may yet succeed.
-func pulseIntelligenceApprovedActionFailureCause(record unifiedresources.ActionAuditRecord, now time.Time) (string, string) {
+// that is not a verified success into a coarse cause bucket, a closed-allowlist
+// machine reason code, and (for pre-dispatch refusals) a fixed refusal bucket.
+func pulseIntelligenceApprovedActionFailureCause(record unifiedresources.ActionAuditRecord, now time.Time) (string, string, string) {
 	switch record.State {
 	case unifiedresources.ActionStateExecuting:
 		if record.UpdatedAt.IsZero() || now.Sub(record.UpdatedAt) >= pulseIntelligenceStuckExecutingThreshold {
-			return "stuck_executing", "stuck_executing"
+			return "stuck_executing", "stuck_executing", ""
 		}
-		return "in_flight", ""
+		return "in_flight", "", ""
 	case unifiedresources.ActionStateFailed:
 		truth := unifiedresources.CanonicalActionResultV2(record)
 		if truth.Execution.Status == unifiedresources.ActionExecutionNotRun {
-			return "pre_dispatch", pulseIntelligenceSanitizedReasonCode(truth.Execution.ReasonCode, "pre_dispatch_refused")
+			raw := strings.TrimSpace(truth.Execution.ReasonCode)
+			if raw == "" {
+				return "pre_dispatch", "pre_dispatch_refused", "uncoded"
+			}
+			cat := pulseIntelligenceApprovedActionRefusalCategory(raw)
+			fallback := "pre_dispatch_other"
+			if cat == "uncoded" {
+				fallback = "pre_dispatch_refused"
+			}
+			return "pre_dispatch", pulseIntelligenceSanitizedReasonCode(raw, fallback), cat
 		}
-		return "execution", pulseIntelligenceSanitizedReasonCode(truth.Execution.ReasonCode, "execution_failed")
+		return "execution", pulseIntelligenceSanitizedReasonCode(truth.Execution.ReasonCode, "execution_failed"), ""
 	case unifiedresources.ActionStateCompleted:
 		truth := unifiedresources.CanonicalActionResultV2(record)
-		return "unverified", pulseIntelligenceSanitizedReasonCode(truth.Verification.ReasonCode, "verification_unconfirmed")
+		return "unverified", pulseIntelligenceSanitizedReasonCode(truth.Verification.ReasonCode, "verification_unconfirmed"), ""
 	default:
-		return "", ""
+		return "", "", ""
 	}
 }
 
@@ -318,28 +467,25 @@ func pulseIntelligenceVerifiedFindingResolution(record unifiedresources.ActionAu
 
 func pulseIntelligenceSanitizedReasonCode(code, fallback string) string {
 	code = strings.TrimSpace(code)
-	if pulseIntelligenceReasonCodePattern.MatchString(code) {
+	if _, ok := pulseIntelligenceAllowedFailureReasonCodes[code]; ok {
 		return code
 	}
 	return fallback
 }
 
-func (r *Router) pulseIntelligenceTelemetryOrgIDs() []string {
+func (r *Router) pulseIntelligenceTelemetryOrgIDs() ([]string, error) {
 	if r == nil || r.multiTenant == nil {
-		return []string{"default"}
+		return []string{"default"}, nil
 	}
-	orgs, err := r.multiTenant.ListOrganizations()
+	rawIDs, err := r.multiTenant.ListOrganizationIDs()
 	if err != nil {
 		log.Warn().Err(err).Msg("Unable to list organizations for telemetry summary")
-		return []string{"default"}
+		return nil, err
 	}
 	seen := map[string]struct{}{}
-	orgIDs := make([]string, 0, len(orgs))
-	for _, org := range orgs {
-		if org == nil {
-			continue
-		}
-		orgID := strings.TrimSpace(org.ID)
+	orgIDs := make([]string, 0, len(rawIDs))
+	for _, rawID := range rawIDs {
+		orgID := strings.TrimSpace(rawID)
 		if orgID == "" {
 			orgID = "default"
 		}
@@ -350,9 +496,9 @@ func (r *Router) pulseIntelligenceTelemetryOrgIDs() []string {
 		orgIDs = append(orgIDs, orgID)
 	}
 	if len(orgIDs) == 0 {
-		return []string{"default"}
+		return []string{"default"}, nil
 	}
-	return orgIDs
+	return orgIDs, nil
 }
 
 func pulseIntelligenceActionRequiresApproval(record unifiedresources.ActionAuditRecord) bool {
@@ -363,16 +509,16 @@ func pulseIntelligenceActionRequiresApproval(record unifiedresources.ActionAudit
 		record.State == unifiedresources.ActionStateApproved || record.State == unifiedresources.ActionStateRejected
 }
 
-func pulseIntelligenceApprovedActionOutcomeIDs(store unifiedresources.ResourceStore, orgID string, since time.Time) (map[string]struct{}, map[string]struct{}) {
+func pulseIntelligenceApprovedActionOutcomeIDs(store unifiedresources.ReadOnlyResourceStore, orgID string, since time.Time) (map[string]struct{}, map[string]struct{}, error) {
 	attemptIDs := map[string]struct{}{}
 	successIDs := map[string]struct{}{}
 	if store == nil {
-		return attemptIDs, successIDs
+		return attemptIDs, successIDs, nil
 	}
 	events, err := store.GetActionLifecycleEvents("", since, 0)
 	if err != nil {
 		log.Warn().Err(err).Str("org_id", orgID).Msg("Unable to query action lifecycle telemetry summary")
-		return attemptIDs, successIDs
+		return nil, nil, err
 	}
 	for _, event := range events {
 		if !pulseIntelligenceActionLifecycleIndicatesAttempt(event) {
@@ -385,7 +531,7 @@ func pulseIntelligenceApprovedActionOutcomeIDs(store unifiedresources.ResourceSt
 		record, ok, err := store.GetActionAudit(actionID)
 		if err != nil {
 			log.Warn().Err(err).Str("org_id", orgID).Msg("Unable to resolve action audit for lifecycle telemetry summary")
-			continue
+			return nil, nil, err
 		}
 		if ok && pulseIntelligenceActionWasApproved(record) {
 			attemptIDs[actionID] = struct{}{}
@@ -394,26 +540,26 @@ func pulseIntelligenceApprovedActionOutcomeIDs(store unifiedresources.ResourceSt
 			}
 		}
 	}
-	return attemptIDs, successIDs
+	return attemptIDs, successIDs, nil
 }
 
-func pulseIntelligenceRejectedActionDecisionIDs(store unifiedresources.ResourceStore, orgID string, since time.Time) map[string]struct{} {
+func pulseIntelligenceRejectedActionDecisionIDs(store unifiedresources.ReadOnlyResourceStore, orgID string, since time.Time) (map[string]struct{}, error) {
 	return pulseIntelligenceActionDecisionIDs(store, orgID, since, unifiedresources.ActionStateRejected, "rejected", pulseIntelligenceActionWasRejected)
 }
 
-func pulseIntelligenceApprovedActionDecisionIDs(store unifiedresources.ResourceStore, orgID string, since time.Time) map[string]struct{} {
+func pulseIntelligenceApprovedActionDecisionIDs(store unifiedresources.ReadOnlyResourceStore, orgID string, since time.Time) (map[string]struct{}, error) {
 	return pulseIntelligenceActionDecisionIDs(store, orgID, since, unifiedresources.ActionStateApproved, "approved", pulseIntelligenceActionWasApproved)
 }
 
-func pulseIntelligenceActionDecisionIDs(store unifiedresources.ResourceStore, orgID string, since time.Time, state unifiedresources.ActionState, decisionLabel string, auditMatches func(unifiedresources.ActionAuditRecord) bool) map[string]struct{} {
+func pulseIntelligenceActionDecisionIDs(store unifiedresources.ReadOnlyResourceStore, orgID string, since time.Time, state unifiedresources.ActionState, decisionLabel string, auditMatches func(unifiedresources.ActionAuditRecord) bool) (map[string]struct{}, error) {
 	decisionIDs := map[string]struct{}{}
 	if store == nil {
-		return decisionIDs
+		return decisionIDs, nil
 	}
 	events, err := store.GetActionLifecycleEvents("", since, 0)
 	if err != nil {
 		log.Warn().Err(err).Str("org_id", orgID).Msgf("Unable to query %s action lifecycle telemetry summary", decisionLabel)
-		return decisionIDs
+		return nil, err
 	}
 	for _, event := range events {
 		if event.State != state {
@@ -426,13 +572,13 @@ func pulseIntelligenceActionDecisionIDs(store unifiedresources.ResourceStore, or
 		record, ok, err := store.GetActionAudit(actionID)
 		if err != nil {
 			log.Warn().Err(err).Str("org_id", orgID).Msgf("Unable to resolve %s action audit for telemetry summary", decisionLabel)
-			continue
+			return nil, err
 		}
 		if ok && auditMatches(record) {
 			decisionIDs[actionID] = struct{}{}
 		}
 	}
-	return decisionIDs
+	return decisionIDs, nil
 }
 
 func pulseIntelligenceApprovedActionAttempt(record unifiedresources.ActionAuditRecord) bool {

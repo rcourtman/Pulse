@@ -21,6 +21,7 @@ import (
 	"github.com/rcourtman/pulse-go-rewrite/internal/monitoring"
 	agentshost "github.com/rcourtman/pulse-go-rewrite/pkg/agents/host"
 	"github.com/rcourtman/pulse-go-rewrite/pkg/audit"
+	internalauth "github.com/rcourtman/pulse-go-rewrite/pkg/auth"
 	"github.com/stretchr/testify/require"
 )
 
@@ -348,7 +349,7 @@ func TestCollectorUninstallTransactionFailsClosedAndRetriesAfterRestart(t *testi
 		blockedPath func(string) string
 	}{
 		{name: "continuity persistence", blockedPath: func(dataPath string) string {
-			return filepath.Join(dataPath, "host_continuity.json.tmp")
+			return filepath.Join(dataPath, "host_continuity.json")
 		}},
 		{name: "credential persistence", blockedPath: func(dataPath string) string {
 			return filepath.Join(dataPath, "api_tokens.json")
@@ -401,11 +402,11 @@ func TestCollectorUninstallTransactionFailsClosedAndRetriesAfterRestart(t *testi
 				// files. Block their final rename while retaining the original
 				// inventory for restart, rather than guessing a temporary pathname.
 				retainedCredentials := ""
-				if failure.name == "credential persistence" {
-					retainedCredentials = filepath.Join(dataPath, "api_tokens.fixture-retained")
+				if _, statErr := os.Stat(blocker); statErr == nil {
+					retainedCredentials = blocker + ".fixture-retained"
 					if err := os.Rename(blocker, retainedCredentials); err != nil {
 						runtime.stop()
-						t.Fatalf("retain original credential inventory: %v", err)
+						t.Fatalf("retain original persisted state: %v", err)
 					}
 				}
 				if err := os.Mkdir(blocker, 0o700); err != nil {
@@ -1016,13 +1017,18 @@ func TestAgentConfigFetchAuditsNewDeliveriesAndEveryFailure(t *testing.T) {
 		SetTenantAuditManager(prevManager)
 	})
 
-	handler, monitor := newUnifiedAgentHandlers(t, nil)
+	cfg := &config.Config{DataPath: t.TempDir()}
+	handler, monitor := newUnifiedAgentHandlers(t, cfg)
 	hostID := seedUnifiedAgentHost(t, monitor)
 	monitorState(t, monitor).UpsertHost(models.Host{ID: hostID, Hostname: "node-1", TokenID: "runtime-token"})
 	fetch := func(scopes ...string) int {
 		t.Helper()
+		tok := config.APITokenRecord{ID: "runtime-token", Hash: internalauth.HashAPIToken("runtime-token-audit-secret"), OrgIDs: []string{"default"}, Scopes: scopes}
+		config.Mu.Lock()
+		cfg.APITokens = []config.APITokenRecord{tok}
+		config.Mu.Unlock()
 		req := httptest.NewRequest(http.MethodGet, "/api/agents/agent/"+hostID+"/config", nil)
-		attachAPITokenRecord(req, &config.APITokenRecord{ID: "runtime-token", Scopes: scopes})
+		attachAPITokenRecord(req, &tok)
 		rec := httptest.NewRecorder()
 		handler.HandleConfig(rec, req)
 		return rec.Code

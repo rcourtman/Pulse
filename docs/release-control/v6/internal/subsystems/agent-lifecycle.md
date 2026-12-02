@@ -2545,6 +2545,18 @@ milestone as a local daily count. Its body is one closed enum value. It reads
 and changes no agent, enrolment, command, token or install state. The
 security-privacy contract owns the tally and the schema v24 fields.
 
+### Topology API, CLI and MCP read-day telemetry is adjacent metadata (30 November 2026)
+
+`AgentContextHandler.HandleTopology` in `internal/api/agent_topology.go` and
+`recordInfrastructureMapTopologyReadDay` in
+`internal/api/telemetry_infrastructure_map.go` record one content-free UTC day
+marker in `infrastructure_map_topology_tally.json` on root persistence after
+the server's `ResponseWriter` accepts a complete live `200 OK` external
+`GET /api/agent/topology` body while the request context remains active and
+telemetry is enabled. It reads and changes no agent, enrolment, command,
+token, or install state. The security-privacy contract owns the tally and the
+schema v26 fields.
+
 ## Canonical Files
 
 1. `scripts/verify-agent-executable-identity.sh` builds the exact staged-source packet and requires full format, installer and ARM execution proofs.

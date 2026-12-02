@@ -668,16 +668,29 @@ func (s *SQLiteResourceStore) expandHistoryAliases(ids []string) ([]string, erro
 	if len(ids) == 0 {
 		return ids, nil
 	}
+	if s.resourceChangesMissingAliasTable && s.resourceChangesMissingSuccessionTable {
+		return append([]string(nil), ids...), nil
+	}
 	seeds := make([]string, len(ids))
 	args := make([]any, len(ids))
 	for i, id := range ids {
 		seeds[i], args[i] = "(?)", id
 	}
+	var unions []string
+	if !s.resourceChangesMissingAliasTable {
+		unions = append(unions,
+			"UNION SELECT a.canonical_id FROM resource_history_aliases a JOIN history_ids h ON a.source_id = h.id",
+			"UNION SELECT a.source_id FROM resource_history_aliases a JOIN history_ids h ON a.canonical_id = h.id",
+		)
+	}
+	if !s.resourceChangesMissingSuccessionTable {
+		unions = append(unions,
+			"UNION SELECT s.old_canonical_id FROM canonical_id_successions s JOIN history_ids h ON s.new_canonical_id = h.id",
+		)
+	}
 	rows, err := s.db.Query(`WITH RECURSIVE history_ids(id) AS (
 		VALUES `+strings.Join(seeds, ",")+`
-		UNION SELECT a.canonical_id FROM resource_history_aliases a JOIN history_ids h ON a.source_id = h.id
-		UNION SELECT a.source_id FROM resource_history_aliases a JOIN history_ids h ON a.canonical_id = h.id
-		UNION SELECT s.old_canonical_id FROM canonical_id_successions s JOIN history_ids h ON s.new_canonical_id = h.id
+		`+strings.Join(unions, "\n\t\t")+`
 	) SELECT id FROM history_ids`, args...)
 	if err != nil {
 		return nil, fmt.Errorf("read resource history identities: %w", err)

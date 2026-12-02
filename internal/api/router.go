@@ -105,6 +105,7 @@ type Router struct {
 	maintenanceVerificationHandlers *MaintenanceVerificationHandlers
 	maintenanceSentinel             *maintenancesentinel.Sentinel
 	agentContextHandler             *AgentContextHandler
+	topologyNow                     func() time.Time
 	agentEventBroadcaster           *AgentEventBroadcaster
 	agentChangeEvents               *agentChangeEventProducer
 	resourceRegistry                *unifiedresources.ResourceRegistry
@@ -154,38 +155,43 @@ type Router struct {
 	serverVersion                   string
 	projectRoot                     string
 	// Cached system settings to avoid loading from disk on every request
-	settingsMu                  sync.RWMutex
-	cachedAllowEmbedding        bool
-	cachedAllowedOrigins        string
-	publicURLMu                 sync.Mutex
-	publicURLDetected           bool
-	bootstrapTokenHash          string
-	bootstrapTokenPath          string
-	checksumMu                  sync.RWMutex
-	checksumCache               map[string]checksumCacheEntry
-	unifiedAgentValidationCache sync.Map
-	installScriptClient         *http.Client
-	proxiedReleaseAssets        proxiedReleaseAssets
-	relayMu                     sync.RWMutex
-	relayClient                 relayRuntimeClient
-	relayCancel                 context.CancelFunc
-	relayAlertMinimumSeverity   string
-	lifecycleCtx                context.Context
-	lifecycleCancel             context.CancelFunc
-	lifecycleWG                 sync.WaitGroup
-	backgroundWorkersOnce       sync.Once
-	backgroundShutdownOnce      sync.Once
-	lifecycleMu                 sync.Mutex
-	lifecycleStopped            bool
-	hostedMode                  bool
-	orgAccess                   *DefaultAuthorizationChecker // organization access policy every caller shares
-	stripeWebhookHandlers       *StripeWebhookHandlers
-	patrolLifecycleMu           sync.Mutex
-	startedPatrolOrgs           map[string]bool
-	patrolAlertSources          patrolAlertSources // which alert manager each organisation's Patrol listens to
-	actionRecoveryMu            sync.Mutex
-	aiAutoFixEndpoints          extensions.AIAutoFixEndpoints
-	aiAlertAnalysisEndpoints    extensions.AIAlertAnalysisEndpoints
+	settingsMu                     sync.RWMutex
+	monitorMu                      sync.RWMutex // Guards r.monitor and r.mtMonitor pointer swaps during monitor reload.
+	topologyInitWG                 sync.WaitGroup
+	topologyOrgMembershipSlotsOnce sync.Once
+	topologyOrgMembershipSlots     chan struct{}
+	topologyOrgMembershipWG        sync.WaitGroup
+	cachedAllowEmbedding           bool
+	cachedAllowedOrigins           string
+	publicURLMu                    sync.Mutex
+	publicURLDetected              bool
+	bootstrapTokenHash             string
+	bootstrapTokenPath             string
+	checksumMu                     sync.RWMutex
+	checksumCache                  map[string]checksumCacheEntry
+	unifiedAgentValidationCache    sync.Map
+	installScriptClient            *http.Client
+	proxiedReleaseAssets           proxiedReleaseAssets
+	relayMu                        sync.RWMutex
+	relayClient                    relayRuntimeClient
+	relayCancel                    context.CancelFunc
+	relayAlertMinimumSeverity      string
+	lifecycleCtx                   context.Context
+	lifecycleCancel                context.CancelFunc
+	lifecycleWG                    sync.WaitGroup
+	backgroundWorkersOnce          sync.Once
+	backgroundShutdownOnce         sync.Once
+	lifecycleMu                    sync.Mutex
+	lifecycleStopped               bool
+	hostedMode                     bool
+	orgAccess                      *DefaultAuthorizationChecker // organization access policy every caller shares
+	stripeWebhookHandlers          *StripeWebhookHandlers
+	patrolLifecycleMu              sync.Mutex
+	startedPatrolOrgs              map[string]bool
+	patrolAlertSources             patrolAlertSources // which alert manager each organisation's Patrol listens to
+	actionRecoveryMu               sync.Mutex
+	aiAutoFixEndpoints             extensions.AIAutoFixEndpoints
+	aiAlertAnalysisEndpoints       extensions.AIAlertAnalysisEndpoints
 
 	// Per-router perf state: keeps caches and singleflight groups isolated
 	// between tests and prevents cross-tenant cache pollution.
@@ -201,6 +207,7 @@ func pulseBinDir() string {
 
 // NewRouter creates a new router instance
 func NewRouter(cfg *config.Config, monitor *monitoring.Monitor, mtMonitor *monitoring.MultiTenantMonitor, wsHub *websocket.Hub, reloadFunc func() error, serverVersion string) *Router {
+	cfg.BindCanonicalDirKeys()
 	// Initialize persistent auth stores and capture the exact workers this router owns.
 	sessionStore := ensureSessionStore(cfg.DataPath)
 	csrfStore := ensureCSRFStore(cfg.DataPath)
@@ -345,7 +352,7 @@ func NewRouter(cfg *config.Config, monitor *monitoring.Monitor, mtMonitor *monit
 	handler = tenantMiddleware.Middleware(handler)
 
 	// Auth context middleware extracts user/token info BEFORE tenant middleware
-	handler = authContextMiddlewareWithMonitorResolver(cfg, r.configHandlers.MultiTenantMonitor, handler)
+	handler = authContextMiddlewareWithMonitorResolvers(cfg, r.configHandlers.MultiTenantMonitor, r.configHandlers.TryMultiTenantMonitor, handler)
 
 	handler = UniversalRateLimitMiddlewareWithConfig(r.endpointRateLimitConfig, handler)
 	r.wrapped = handler
@@ -360,11 +367,12 @@ func (r *Router) tenantMonitorGuardMiddleware(next http.Handler) http.Handler {
 			return
 		}
 
-		if r.mtMonitor == nil {
+		_, mtMon := r.currentMonitors()
+		if mtMon == nil {
 			writeErrorResponse(w, http.StatusServiceUnavailable, "tenant_unavailable", "Tenant monitor is not configured", nil)
 			return
 		}
-		monitor, err := r.mtMonitor.GetMonitor(orgID)
+		monitor, err := mtMon.GetMonitor(orgID)
 		if err != nil || monitor == nil {
 			writeErrorResponse(w, http.StatusServiceUnavailable, "tenant_unavailable", "Tenant monitor is not available", nil)
 			return
@@ -467,17 +475,20 @@ func (r *Router) setupRoutes() {
 	updateHandlers.SetUpdateReadinessSources(
 		r.updateReadinessConfigSnapshot,
 		func(context.Context) []models.Host {
-			if r.monitor == nil {
+			mon, _ := r.currentMonitors()
+			if mon == nil {
 				return nil
 			}
-			return r.monitor.HostsSnapshot()
+			return mon.HostsSnapshot()
 		},
 	)
 	r.dockerAgentHandlers = NewDockerAgentHandlers(r.mtMonitor, r.monitor, r.wsHub, r.config)
 	r.kubernetesAgentHandlers = NewKubernetesAgentHandlers(r.mtMonitor, r.monitor, r.wsHub)
 	r.unifiedAgentHandlers = NewUnifiedAgentHandlers(r.mtMonitor, r.monitor, r.wsHub)
+	r.unifiedAgentHandlers.SetRootConfig(r.config)
 	r.unifiedAgentHandlers.SetServerVersion(r.serverVersion)
 	r.unifiedAgentHandlers.SetReportedIdentityRecorder(r.recordReportedAgentIdentity)
+	r.unifiedAgentHandlers.SetReportedIdentityTokenRecorder(r.recordReportedAgentIdentityForToken)
 	r.kubernetesAgentHandlers.SetRecoveryIngestor(r.recoveryHandlers)
 	r.resourceHandlers = NewResourceHandlers(r.config)
 	r.resourceHandlers.SetOperatorStateChanged(func(_ string, resourceID string) {
@@ -521,7 +532,43 @@ func (r *Router) setupRoutes() {
 	if r.maintenanceSentinel != nil {
 		r.maintenanceSentinel.Start(r.lifecycleCtx)
 	}
+	if r.persistence != nil && r.config != nil {
+		config.Mu.RLock()
+		envOverride := r.config.EnvOverrides["PULSE_TELEMETRY"] || r.config.EnvOverrides["telemetryEnabled"]
+		envForcedOn := envOverride && r.config.TelemetryEnabled
+		envForcedOff := envOverride && !r.config.TelemetryEnabled
+		config.Mu.RUnlock()
+		r.persistence.SetTopologyEnvOverride(envForcedOn, envForcedOff)
+	}
+	if r.persistence != nil {
+		// Initialize the optional topology tally off the HTTP serving startup
+		// path when telemetry is enabled so a stalled tally file never prevents
+		// the API from starting and opted-out installs write zero tally bytes.
+		r.persistence.MarkTopologyInitPending()
+		initPersistence := r.persistence
+		r.topologyInitWG.Add(1)
+		go func() {
+			defer r.topologyInitWG.Done()
+			defer initPersistence.MarkTopologyInitDone()
+			if r.config != nil && !r.EffectiveTelemetryEnabled() {
+				return
+			}
+			if err := initPersistence.EnsureInfrastructureMapTopologyTallyIfConsented(time.Now().UTC()); err != nil {
+				log.Warn().Err(err).Msg("Failed to initialize infrastructure map topology tally")
+			}
+		}()
+	}
 	r.agentContextHandler = NewAgentContextHandler(r.resourceHandlers)
+	r.agentContextHandler.SetTopologyFastEligibilityChecker(r.isTopologyRequestFastEligible)
+	r.agentContextHandler.SetTopologyCompletionTokenChecker(r.isTopologyTokenEligibleAtCompletion)
+	r.agentContextHandler.SetTopologyCompletionTokenFastChecker(r.topologyCompletionTokenFastCheck, r.checkTopologyCompletionTokenBounded, r.checkTopologyTokenOrgMembershipBounded)
+	r.agentContextHandler.SetTopologyFastConsentChecker(r.isTopologyConsentFastPermitted)
+	r.agentContextHandler.SetTopologyConsentSampler(r.topologyConsentSnapshot)
+	r.agentContextHandler.SetTopologyConsentSamplerDetailed(r.topologyConsentSnapshotDetailed)
+	r.agentContextHandler.SetTopologyDegradedNotifier(r.markInfrastructureMapTopologyDegradedInMemory)
+	r.agentContextHandler.SetTopologyPendingWriteHook(r.beginInfrastructureMapTopologyPendingWrite)
+	r.agentContextHandler.SetTopologyReadObserver(r.recordInfrastructureMapTopologyReadDay)
+	r.agentContextHandler.SetTopologyReadObserverWithConsentGen(r.recordInfrastructureMapTopologyReadDayWithConsentGen)
 	r.agentContextHandler.SetWorkflowPromptActivityProvider(agentWorkflowPromptActivityProviderFunc(func(ctx context.Context) (*config.WorkflowPromptActivityHistoryData, error) {
 		persistence := r.persistenceForOrg(ctx)
 		if persistence == nil {
@@ -1117,46 +1164,72 @@ func (r *Router) revokeTenantCredentials(orgID string) error {
 	}
 
 	config.Mu.Lock()
-	previousTokens := append([]config.APITokenRecord(nil), r.config.APITokens...)
-	keptTokens := make([]config.APITokenRecord, 0, len(previousTokens))
 	revoked := 0
-	for _, record := range previousTokens {
-		bound := record.GetBoundOrgs()
-		remaining := slices.DeleteFunc(slices.Clone(bound), func(boundOrgID string) bool {
-			return strings.TrimSpace(boundOrgID) == orgID
-		})
-		if len(remaining) == len(bound) {
-			keptTokens = append(keptTokens, record)
-			continue
-		}
-		revoked++
-		// A multi-org token keeps its other organizations.
-		narrowed := record.Clone()
-		narrowed.OrgIDs = remaining
-		if strings.TrimSpace(narrowed.OrgID) == orgID {
-			narrowed.OrgID = ""
-		}
-		// Losing the binding must never widen the token: with no organization
-		// left it would read as an unbound legacy token, and with only the
-		// default one left it would start acting for the instance. Remove it.
-		if len(remaining) == 0 || tokenActsForInstance(&narrowed) {
-			continue
-		}
-		keptTokens = append(keptTokens, narrowed)
-	}
-	if revoked > 0 {
-		r.config.APITokens = keptTokens
-		r.config.SortAPITokens()
+	var persistErr error
+	_ = r.persistence.WithAPITokenWriteLock(func() error {
 		if r.persistence != nil {
-			if err := r.persistence.SaveAPITokens(r.config.APITokens); err != nil {
-				r.config.APITokens = previousTokens
-				r.config.SortAPITokens()
-				config.Mu.Unlock()
-				return fmt.Errorf("persist API token revocation: %w", err)
+			if err := r.persistence.SyncPendingRootImportTokensAlreadyLocked(r.config); err != nil {
+				persistErr = fmt.Errorf("refresh imported API tokens: %w", err)
+				return nil
 			}
 		}
-	}
+		previousTokens := append([]config.APITokenRecord(nil), r.config.APITokens...)
+		keptTokens := make([]config.APITokenRecord, 0, len(previousTokens))
+		removedHashes := make([]string, 0)
+		for _, record := range previousTokens {
+			bound := record.GetBoundOrgs()
+			remaining := slices.DeleteFunc(slices.Clone(bound), func(boundOrgID string) bool {
+				return strings.TrimSpace(boundOrgID) == orgID
+			})
+			if len(remaining) == len(bound) {
+				keptTokens = append(keptTokens, record)
+				continue
+			}
+			revoked++
+			narrowed := record.Clone()
+			narrowed.OrgIDs = remaining
+			if strings.TrimSpace(narrowed.OrgID) == orgID {
+				narrowed.OrgID = ""
+			}
+			if len(remaining) == 0 || tokenActsForInstance(&narrowed) {
+				if h := strings.TrimSpace(record.Hash); h != "" {
+					removedHashes = append(removedHashes, h)
+				}
+				continue
+			}
+			keptTokens = append(keptTokens, narrowed)
+		}
+		if revoked > 0 {
+			// Refuse publication if any surviving record shares a removed record's
+			// hash: dropping the removed record would expose the previously shadowed
+			// survivor to the deleted tenant's bearer.
+			for _, removedHash := range removedHashes {
+				for i := range keptTokens {
+					if constantTimeStringEqual(strings.TrimSpace(keptTokens[i].Hash), removedHash) {
+						persistErr = fmt.Errorf("ambiguous API token hash across surviving records during tenant %q credential revocation", orgID)
+						return nil
+					}
+				}
+			}
+			r.config.APITokens = keptTokens
+			r.config.SortAPITokens()
+			if r.persistence != nil {
+				if err := r.persistence.SaveAPITokensAlreadyLocked(r.config.APITokens); err != nil {
+					if !config.IsDurablePublishSyncError(err) {
+						r.config.APITokens = previousTokens
+						r.config.SortAPITokens()
+					}
+					persistErr = fmt.Errorf("persist API token revocation: %w", err)
+					return nil
+				}
+			}
+		}
+		return nil
+	})
 	config.Mu.Unlock()
+	if persistErr != nil {
+		return persistErr
+	}
 
 	if revoked > 0 {
 		log.Info().
@@ -1610,7 +1683,9 @@ func (r *Router) SetMonitor(m *monitoring.Monitor) {
 	if r.notificationQueueHandlers != nil {
 		r.notificationQueueHandlers.SetMonitor(m)
 	}
+	r.monitorMu.Lock()
 	r.monitor = m
+	r.monitorMu.Unlock()
 	r.bindDefaultMetadataStores(m)
 	r.configureMetadataProviderFactory()
 	if r.alertHandlers != nil {
@@ -1636,16 +1711,26 @@ func (r *Router) SetMonitor(m *monitoring.Monitor) {
 	if r.systemSettingsHandler != nil {
 		r.systemSettingsHandler.SetMonitor(m)
 	}
+	if r.resourceHandlers != nil {
+		if m != nil {
+			r.resourceHandlers.SetStateProvider(m)
+		} else {
+			r.resourceHandlers.SetStateProvider(nil)
+		}
+	}
 	if m != nil {
-		if url := strings.TrimSpace(r.config.PublicURL); url != "" {
+		var publicURL string
+		if r.config != nil {
+			config.Mu.RLock()
+			publicURL = strings.TrimSpace(r.config.PublicURL)
+			config.Mu.RUnlock()
+		}
+		if publicURL != "" {
 			if mgr := m.GetNotificationManager(); mgr != nil {
-				mgr.SetPublicURL(url)
+				mgr.SetPublicURL(publicURL)
 			}
 		}
 		r.configureMonitorDependencies(m)
-		if r.resourceHandlers != nil {
-			r.resourceHandlers.SetStateProvider(m)
-		}
 
 		// Set state provider on AI handler so patrol service gets created
 		// (Critical: patrol service is created lazily in SetStateProvider)
@@ -1703,11 +1788,12 @@ func (r *Router) configureMetadataProviderFactory() {
 			orgID = "default"
 		}
 
+		mon, mtMon := r.currentMonitors()
 		var monitor *monitoring.Monitor
 		if orgID == "default" {
-			monitor = r.monitor
-		} else if r.mtMonitor != nil {
-			monitor, _ = r.mtMonitor.GetMonitor(orgID)
+			monitor = mon
+		} else if mtMon != nil {
+			monitor, _ = mtMon.GetMonitor(orgID)
 		}
 		if monitor != nil {
 			return NewMetadataProvider(
@@ -2022,21 +2108,22 @@ func (r *Router) syncPlatformSupplementalProviders(mockEnabled bool) {
 // For non-default orgs, it fails closed when tenant monitor resolution fails.
 func (r *Router) getTenantMonitor(ctx context.Context) *monitoring.Monitor {
 	orgID := GetOrgID(ctx)
+	mon, mtMon := r.currentMonitors()
 
 	// Default/legacy path remains backward compatible.
 	if orgID == "" || orgID == "default" {
-		return r.monitor
+		return mon
 	}
 
 	// Security: non-default orgs must never use the default monitor.
-	if r.mtMonitor == nil {
+	if mtMon == nil {
 		log.Warn().
 			Str("org_id", orgID).
 			Msg("Tenant monitor unavailable for non-default org request")
 		return nil
 	}
 
-	monitor, err := r.mtMonitor.GetMonitor(orgID)
+	monitor, err := mtMon.GetMonitor(orgID)
 	if err != nil || monitor == nil {
 		log.Warn().
 			Err(err).
@@ -3005,6 +3092,29 @@ func (r *Router) persistenceForOrg(ctx context.Context) *config.ConfigPersistenc
 	return nil
 }
 
+// persistenceForOrgReadOnly resolves an existing organization's persistence
+// handle without creating directories or generating .encryption.key, so
+// consent-gated activity handlers never produce disk side effects before
+// acquiring the shared consent barrier and confirming consent.
+func (r *Router) persistenceForOrgReadOnly(ctx context.Context) *config.ConfigPersistence {
+	if r == nil {
+		return nil
+	}
+
+	orgID := strings.TrimSpace(GetOrgID(ctx))
+	if orgID == "" || orgID == "default" {
+		return r.persistence
+	}
+
+	if r.multiTenant != nil {
+		if p, err := r.multiTenant.GetPersistenceReadOnly(orgID); err == nil {
+			return p
+		}
+	}
+
+	return nil
+}
+
 // wireAIChatDependenciesForService wires org-scoped Assistant tool providers and chat-service
 // integration for a specific chat service instance.
 func (r *Router) wireAIChatDependenciesForService(ctx context.Context, service AIService) {
@@ -3628,8 +3738,11 @@ func (r *Router) StartRelay(ctx context.Context) {
 		},
 		TokenValidator: func(token string) bool {
 			config.Mu.Lock()
+			defer config.Mu.Unlock()
+			if config.HasPendingRootTokensImportForConfig(r.config) {
+				return false
+			}
 			_, ok := r.config.ValidateAPIToken(token)
-			config.Mu.Unlock()
 			return ok
 		},
 		LocalAddr: localAddr,
@@ -4035,6 +4148,14 @@ func (r *Router) SetTelemetryToggleFunc(fn func(enabled bool)) {
 	}
 }
 
+// SetTelemetryToggleGenerationFunc wires a generation-stamped callback invoked
+// when telemetry is toggled at runtime via system settings.
+func (r *Router) SetTelemetryToggleGenerationFunc(fn func(enabled bool, consentGen uint64)) {
+	if r.systemSettingsHandler != nil {
+		r.systemSettingsHandler.SetTelemetryToggleGenerationFunc(fn)
+	}
+}
+
 // SetTelemetryPreviewFunc wires the exact runtime telemetry preview callback
 // into the system settings handler.
 func (r *Router) SetTelemetryPreviewFunc(fn func() (telemetry.Ping, error)) {
@@ -4205,23 +4326,28 @@ func (r *Router) reloadSystemSettings() {
 		r.cachedAllowedOrigins = systemSettings.AllowedEmbedOrigins
 
 		// Update HideLocalLogin so it takes effect immediately without restart
-		// BUT respect environment variable override if present
-		if !r.config.EnvOverrides["PULSE_AUTH_HIDE_LOCAL_LOGIN"] {
+		// BUT respect environment variable override if present. Synchronize with
+		// config.Mu so concurrent monitor reload publication cannot race.
+		config.Mu.Lock()
+		if r.config != nil && !r.config.EnvOverrides["PULSE_AUTH_HIDE_LOCAL_LOGIN"] {
 			r.config.HideLocalLogin = systemSettings.HideLocalLogin
 		}
+		config.Mu.Unlock()
 
 		// Update webhook allowed private CIDRs in notification managers.
 		// The setting is instance-wide, so every tenant monitor's manager
-		// must observe it, not just the default org's.
-		if r.monitor != nil {
-			if nm := r.monitor.GetNotificationManager(); nm != nil {
+		// must observe it, not just the default org's. Snapshot monitor pointers
+		// under monitorMu so concurrent reload swaps cannot race.
+		mon, mtMon := r.currentMonitors()
+		if mon != nil {
+			if nm := mon.GetNotificationManager(); nm != nil {
 				if err := nm.UpdateAllowedPrivateCIDRs(systemSettings.WebhookAllowedPrivateCIDRs); err != nil {
 					log.Error().Err(err).Msg("Failed to update webhook allowed private CIDRs during settings reload")
 				}
 			}
 		}
-		if r.mtMonitor != nil {
-			r.mtMonitor.ForEachMonitor(func(m *monitoring.Monitor) {
+		if mtMon != nil {
+			mtMon.ForEachMonitor(func(m *monitoring.Monitor) {
 				if nm := m.GetNotificationManager(); nm != nil {
 					if err := nm.UpdateAllowedPrivateCIDRs(systemSettings.WebhookAllowedPrivateCIDRs); err != nil {
 						log.Error().Err(err).Msg("Failed to update webhook allowed private CIDRs on tenant monitor during settings reload")
@@ -5180,7 +5306,8 @@ func (r *Router) handleHealth(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 
-	monitorHealthy := r.monitor != nil
+	mon, _ := r.currentMonitors()
+	monitorHealthy := mon != nil
 	// The scheduler is healthy when the monitor is running. Individual
 	// tasks that are dead-lettered (e.g. an unreachable node) are normal
 	// operational events tracked via the scheduler health endpoint, not a
@@ -5198,7 +5325,7 @@ func (r *Router) handleHealth(w http.ResponseWriter, req *http.Request) {
 
 	uptimeSeconds := 0.0
 	if monitorHealthy {
-		uptimeSeconds = time.Since(r.monitor.GetStartTime()).Seconds()
+		uptimeSeconds = time.Since(mon.GetStartTime()).Seconds()
 	}
 
 	response := EmptyHealthResponse()
@@ -5293,7 +5420,20 @@ func (r *Router) handleChangePassword(w http.ResponseWriter, req *http.Request) 
 	// Check lockout status for the client IP and for the account whose password
 	// the request tests, as sign-in does. Failures counted per address alone
 	// let a caller spread guesses over addresses past the account lockout.
-	_, userLockedUntil, userLocked := GetLockoutInfo(r.config.AuthUser)
+	config.Mu.RLock()
+	cfgSnap := r.config.DeepCopy()
+	config.Mu.RUnlock()
+	initialAuthUser := ""
+	proxyAuthSecret := ""
+	configPathSnap := ""
+	dataPathSnap := ""
+	if cfgSnap != nil {
+		initialAuthUser = cfgSnap.AuthUser
+		proxyAuthSecret = cfgSnap.ProxyAuthSecret
+		configPathSnap = cfgSnap.ConfigPath
+		dataPathSnap = cfgSnap.DataPath
+	}
+	_, userLockedUntil, userLocked := GetLockoutInfo(initialAuthUser)
 	_, ipLockedUntil, ipLocked := GetLockoutInfo(clientIP)
 	if userLocked || ipLocked {
 		lockedUntil := userLockedUntil
@@ -5305,8 +5445,8 @@ func (r *Router) handleChangePassword(w http.ResponseWriter, req *http.Request) 
 	}
 
 	// Check if using proxy auth and if so, verify admin status
-	if r.config.ProxyAuthSecret != "" {
-		if valid, username, isAdmin := CheckProxyAuth(r.config, req); valid {
+	if proxyAuthSecret != "" {
+		if valid, username, isAdmin := CheckProxyAuth(cfgSnap, req); valid {
 			if !isAdmin {
 				// User is authenticated but not an admin
 				log.Warn().
@@ -5374,7 +5514,7 @@ func (r *Router) handleChangePassword(w http.ResponseWriter, req *http.Request) 
 	// If there's an Authorization header AND it's not from a proxy, use it
 	authHeader := req.Header.Get("Authorization")
 	useAuthHeader := false
-	username := r.config.AuthUser // Default to configured username
+	username := initialAuthUser // Default to configured username
 
 	if authHeader != "" {
 		const basicPrefix = "Basic "
@@ -5383,18 +5523,22 @@ func (r *Router) handleChangePassword(w http.ResponseWriter, req *http.Request) 
 			if err == nil {
 				parts := strings.SplitN(string(decoded), ":", 2)
 				if len(parts) == 2 {
+					config.Mu.RLock()
+					curAuthUser := r.config.AuthUser
+					curAuthPass := r.config.AuthPass
+					config.Mu.RUnlock()
 					// Check if this looks like Pulse credentials (matching username)
-					if constantTimeStringEqual(parts[0], r.config.AuthUser) {
+					if constantTimeStringEqual(parts[0], curAuthUser) {
 						// This is likely from Pulse's own auth, not a proxy
 						username = parts[0]
 						useAuthHeader = true
 						// Verify the password from the header matches
-						if !auth.CheckPasswordHash(parts[1], r.config.AuthPass) {
+						if !auth.CheckPasswordHash(parts[1], curAuthPass) {
 							log.Warn().
 								Str("ip", req.RemoteAddr).
 								Str("username", username).
 								Msg("Failed password change attempt - incorrect current password in auth header")
-							if lockedUntil, locked := RecordLoginAttempt(false, r.config.AuthUser, clientIP); locked {
+							if lockedUntil, locked := RecordLoginAttempt(false, curAuthUser, clientIP); locked {
 								writePasswordChangeLockedOut(w, clientIP, lockedUntil)
 								return
 							}
@@ -5409,15 +5553,20 @@ func (r *Router) handleChangePassword(w http.ResponseWriter, req *http.Request) 
 		}
 	}
 
+	config.Mu.RLock()
+	verifiedAuthUser := r.config.AuthUser
+	verifiedAuthPass := r.config.AuthPass
+	config.Mu.RUnlock()
+
 	// If we didn't use the auth header, or need to double-check, verify from JSON body
 	if !useAuthHeader || changeReq.CurrentPassword != "" {
 		// Verify current password from JSON body
-		if !auth.CheckPasswordHash(changeReq.CurrentPassword, r.config.AuthPass) {
+		if !auth.CheckPasswordHash(changeReq.CurrentPassword, verifiedAuthPass) {
 			log.Warn().
 				Str("ip", req.RemoteAddr).
 				Str("username", username).
 				Msg("Failed password change attempt - incorrect current password")
-			if lockedUntil, locked := RecordLoginAttempt(false, r.config.AuthUser, clientIP); locked {
+			if lockedUntil, locked := RecordLoginAttempt(false, verifiedAuthUser, clientIP); locked {
 				writePasswordChangeLockedOut(w, clientIP, lockedUntil)
 				return
 			}
@@ -5431,7 +5580,7 @@ func (r *Router) handleChangePassword(w http.ResponseWriter, req *http.Request) 
 	// guesses sent together all passed it. One that was still being verified
 	// when the account or address reached its limit is refused even though it
 	// is right, as RecordLoginAttempt refuses the wrong ones.
-	if lockedUntil, locked := RecordLoginAttempt(true, r.config.AuthUser, clientIP); locked {
+	if lockedUntil, locked := RecordLoginAttempt(true, verifiedAuthUser, clientIP); locked {
 		writePasswordChangeLockedOut(w, clientIP, lockedUntil)
 		return
 	}
@@ -5448,58 +5597,90 @@ func (r *Router) handleChangePassword(w http.ResponseWriter, req *http.Request) 
 	// Check if we're running in Docker
 	isDocker := os.Getenv("PULSE_DOCKER") == "true"
 
-	if isDocker {
-		// For Docker, update the .env file in the data directory
-		envPath := resolveAuthEnvPath(r.config.ConfigPath)
-
-		// Read existing .env file to preserve other settings
-		envContent := ""
-		existingContent, err := os.ReadFile(envPath)
-		if err == nil {
-			// Parse existing content and update password
-			scanner := bufio.NewScanner(strings.NewReader(string(existingContent)))
-			for scanner.Scan() {
-				line := scanner.Text()
-				// Skip empty lines and comments
-				if line == "" || strings.HasPrefix(line, "#") {
-					envContent += line + "\n"
-					continue
-				}
-				// Update password line, keep others
-				if strings.HasPrefix(line, "PULSE_AUTH_PASS=") {
-					envContent += fmt.Sprintf("PULSE_AUTH_PASS='%s'\n", hashedPassword)
-				} else {
-					envContent += line + "\n"
-				}
-			}
-		} else {
-			// Create new .env file if it doesn't exist
-			envContent = fmt.Sprintf(`# Auto-generated by Pulse password change
+	buildRotatedAuthEnvContent := func(existingContent []byte, exists bool, currentAuthUser string) ([]byte, error) {
+		if !exists {
+			return []byte(fmt.Sprintf(`# Auto-generated by Pulse password change
 # Generated on %s
 PULSE_AUTH_USER='%s'
 PULSE_AUTH_PASS='%s'
-`, time.Now().Format(time.RFC3339), r.config.AuthUser, hashedPassword)
+`, time.Now().Format(time.RFC3339), currentAuthUser, hashedPassword)), nil
+		}
+		var b strings.Builder
+		foundPass := false
+		scanner := bufio.NewScanner(strings.NewReader(string(existingContent)))
+		for scanner.Scan() {
+			line := scanner.Text()
+			if line == "" || strings.HasPrefix(line, "#") {
+				b.WriteString(line)
+				b.WriteByte('\n')
+				continue
+			}
+			if strings.HasPrefix(line, "PULSE_AUTH_PASS=") {
+				fmt.Fprintf(&b, "PULSE_AUTH_PASS='%s'\n", hashedPassword)
+				foundPass = true
+			} else {
+				b.WriteString(line)
+				b.WriteByte('\n')
+			}
+		}
+		if scanErr := scanner.Err(); scanErr != nil {
+			return nil, fmt.Errorf("parse existing .env file: %w", scanErr)
+		}
+		if !foundPass {
+			fmt.Fprintf(&b, "PULSE_AUTH_PASS='%s'\n", hashedPassword)
+		}
+		return []byte(b.String()), nil
+	}
+
+	if isDocker {
+		// For Docker, update the .env file in the data directory.
+		// Lock all candidate auth env paths (preferred + fallback) in sorted order
+		// and hold through live config.Mu publication so concurrent password
+		// changes, imports, resets, and watcher reloads serialize in one order
+		// (authEnvMu -> config.Mu) and never reverse disk vs memory state.
+		unlockEnv := config.LockAuthEnvFiles(resolveAuthEnvWritePaths(configPathSnap, dataPathSnap)...)
+
+		config.Mu.RLock()
+		currentAuthUser := r.config.AuthUser
+		currentAuthPass := r.config.AuthPass
+		config.Mu.RUnlock()
+		if currentAuthPass != verifiedAuthPass {
+			unlockEnv()
+			writeErrorResponse(w, http.StatusUnauthorized, "unauthorized",
+				"Current password is incorrect", nil)
+			return
 		}
 
-		// Write the updated .env file
-		envPath, err = writeAuthEnvFile(r.config.ConfigPath, r.config.DataPath, []byte(envContent))
+		// Read, merge, and publish the exact selected .env file while holding authEnvMu.
+		envPath, err := updateAuthEnvFile(configPathSnap, dataPathSnap, func(existing []byte, exists bool) ([]byte, error) {
+			return buildRotatedAuthEnvContent(existing, exists, currentAuthUser)
+		})
 		if err != nil {
-			log.Error().Err(err).Msg("Failed to write .env file")
+			unlockEnv()
+			log.Error().Err(err).Msg("Failed to update .env file")
 			writeErrorResponse(w, http.StatusInternalServerError, "config_error",
 				"Failed to save new password", nil)
 			return
 		}
+		_ = envPath
 
-		// Update the running config
+		config.Mu.Lock()
 		r.config.AuthPass = hashedPassword
+		// Keep process env aligned with the rotated .env file so subsequent
+		// config.LoadWithoutLoggingInit() reloads (which use non-overwriting
+		// godotenv.Load) never reinstate the pre-rotation startup password hash.
+		_ = os.Setenv("PULSE_AUTH_PASS", hashedPassword)
+		config.AdvanceAuthEnvRevision()
+		config.Mu.Unlock()
+		unlockEnv()
 
 		log.Info().Msg("Password changed successfully in Docker environment")
 
-		// Invalidate all sessions
-		InvalidateUserSessions(r.config.AuthUser)
+		// Invalidate all sessions for the username captured in the successful transaction.
+		InvalidateUserSessions(currentAuthUser)
 
 		// Audit log
-		LogAuditEventForTenant(GetOrgID(req.Context()), "password_change", r.config.AuthUser, GetClientIP(req), req.URL.Path, true, "Password changed (Docker)")
+		LogAuditEventForTenant(GetOrgID(req.Context()), "password_change", currentAuthUser, GetClientIP(req), req.URL.Path, true, "Password changed (Docker)")
 
 		// Return success with Docker-specific message
 		w.Header().Set("Content-Type", "application/json")
@@ -5509,56 +5690,48 @@ PULSE_AUTH_PASS='%s'
 		})
 
 	} else {
-		// For non-Docker (systemd/manual), save to .env file
-		envPath := resolveAuthEnvPath(r.config.ConfigPath)
+		// For non-Docker (systemd/manual), save to .env file.
+		unlockEnv := config.LockAuthEnvFiles(resolveAuthEnvWritePaths(configPathSnap, dataPathSnap)...)
 
-		// Read existing .env file to preserve other settings
-		envContent := ""
-		existingContent, err := os.ReadFile(envPath)
-		if err == nil {
-			// Parse and update existing content
-			scanner := bufio.NewScanner(strings.NewReader(string(existingContent)))
-			for scanner.Scan() {
-				line := scanner.Text()
-				if line == "" || strings.HasPrefix(line, "#") {
-					envContent += line + "\n"
-					continue
-				}
-				// Update password line, keep others
-				if strings.HasPrefix(line, "PULSE_AUTH_PASS=") {
-					envContent += fmt.Sprintf("PULSE_AUTH_PASS='%s'\n", hashedPassword)
-				} else {
-					envContent += line + "\n"
-				}
-			}
-		} else {
-			// Create new .env if doesn't exist
-			envContent = fmt.Sprintf(`# Auto-generated by Pulse password change
-# Generated on %s
-PULSE_AUTH_USER='%s'
-PULSE_AUTH_PASS='%s'
-`, time.Now().Format(time.RFC3339), r.config.AuthUser, hashedPassword)
+		config.Mu.RLock()
+		currentAuthUser := r.config.AuthUser
+		currentAuthPass := r.config.AuthPass
+		config.Mu.RUnlock()
+		if currentAuthPass != verifiedAuthPass {
+			unlockEnv()
+			writeErrorResponse(w, http.StatusUnauthorized, "unauthorized",
+				"Current password is incorrect", nil)
+			return
 		}
 
-		// Try to write the .env file
-		envPath, err = writeAuthEnvFile(r.config.ConfigPath, r.config.DataPath, []byte(envContent))
+		// Read, merge, and publish the exact selected .env file while holding authEnvMu.
+		_, err := updateAuthEnvFile(configPathSnap, dataPathSnap, func(existing []byte, exists bool) ([]byte, error) {
+			return buildRotatedAuthEnvContent(existing, exists, currentAuthUser)
+		})
 		if err != nil {
+			unlockEnv()
 			log.Error().Err(err).Msg("Failed to write .env file")
 			writeErrorResponse(w, http.StatusInternalServerError, "config_error",
 				"Failed to save new password. You may need to update the password manually.", nil)
 			return
 		}
 
-		// Update the running config
+		config.Mu.Lock()
 		r.config.AuthPass = hashedPassword
+		// Keep process env aligned with the rotated .env file so subsequent
+		// config.LoadWithoutLoggingInit() reloads never reinstate the old hash.
+		_ = os.Setenv("PULSE_AUTH_PASS", hashedPassword)
+		config.AdvanceAuthEnvRevision()
+		config.Mu.Unlock()
+		unlockEnv()
 
 		log.Info().Msg("Password changed successfully")
 
-		// Invalidate all sessions
-		InvalidateUserSessions(r.config.AuthUser)
+		// Invalidate all sessions for the username captured in the successful transaction.
+		InvalidateUserSessions(currentAuthUser)
 
 		// Audit log
-		LogAuditEventForTenant(GetOrgID(req.Context()), "password_change", r.config.AuthUser, GetClientIP(req), req.URL.Path, true, "Password changed")
+		LogAuditEventForTenant(GetOrgID(req.Context()), "password_change", currentAuthUser, GetClientIP(req), req.URL.Path, true, "Password changed")
 
 		// Detect service name for restart instructions
 		serviceName := detectServiceName()
@@ -8505,14 +8678,15 @@ func (r *Router) handleDiagnosticsDockerPrepareToken(w http.ResponseWriter, req 
 
 	orgID := strings.TrimSpace(GetOrgID(req.Context()))
 
-	monitor := r.getTenantMonitor(req.Context())
+	mon, mtMon := r.currentMonitors()
+	monitor := mon
 	if orgID != "" && orgID != "default" {
 		// Security-sensitive endpoint: do not fall back to the default monitor for tenant-scoped requests.
-		if r.mtMonitor == nil {
+		if mtMon == nil {
 			writeErrorResponse(w, http.StatusInternalServerError, "tenant_unavailable", "Tenant monitor is not configured", nil)
 			return
 		}
-		tenantMonitor, err := r.mtMonitor.GetMonitor(orgID)
+		tenantMonitor, err := mtMon.GetMonitor(orgID)
 		if err != nil || tenantMonitor == nil {
 			writeErrorResponse(w, http.StatusInternalServerError, "tenant_unavailable", "Failed to resolve tenant monitor", nil)
 			return
@@ -8605,21 +8779,48 @@ func (r *Router) handleDiagnosticsDockerPrepareToken(w http.ResponseWriter, req 
 	}
 
 	config.Mu.Lock()
-	previousTokens := append([]config.APITokenRecord(nil), r.config.APITokens...)
-	r.config.APITokens = append(r.config.APITokens, *record)
-	r.config.SortAPITokens()
-
-	if r.persistence != nil {
-		if err := r.persistence.SaveAPITokens(r.config.APITokens); err != nil {
-			r.config.APITokens = previousTokens
-			r.config.SortAPITokens()
-			config.Mu.Unlock()
-			log.Error().Err(err).Msg("Failed to persist API tokens after container runtime migration generation")
-			writeErrorResponse(w, http.StatusInternalServerError, "token_persist_failed", "Failed to persist API token", nil)
-			return
+	var (
+		callerFailure *tokenMutationFailure
+		persistErr    error
+	)
+	_ = r.withTokenMutationWriteLocks(req, func(lockState tokenMutationLocksState) error {
+		callerToken, failure := r.currentTokenMutationCallerWithTenantLocked(req, lockState)
+		if failure != nil {
+			callerFailure = failure
+			return nil
 		}
-	}
+		if callerToken != nil {
+			if !r.checkTokenOrgAccessLocked(req.Context(), callerToken, record.OrgID).Allowed {
+				callerFailure = &tokenMutationFailure{status: http.StatusForbidden, message: "Admin privileges required"}
+				return nil
+			}
+		}
+		setAPITokenOwnerUserID(record, apiTokenOwnerUserIDForRequest(r.config, req))
+		previousTokens := append([]config.APITokenRecord(nil), r.config.APITokens...)
+		r.config.APITokens = append(r.config.APITokens, *record)
+		r.config.SortAPITokens()
+		if r.persistence != nil {
+			if err := r.persistence.SaveAPITokensAlreadyLocked(r.config.APITokens); err != nil {
+				if !config.IsDurablePublishSyncError(err) {
+					r.config.APITokens = previousTokens
+					r.config.SortAPITokens()
+				}
+				persistErr = err
+				return nil
+			}
+		}
+		return nil
+	})
 	config.Mu.Unlock()
+	if callerFailure != nil {
+		callerFailure.write(w)
+		return
+	}
+	if persistErr != nil {
+		log.Error().Err(persistErr).Msg("Failed to persist API tokens after container runtime migration generation")
+		writeErrorResponse(w, http.StatusInternalServerError, "token_persist_failed", "Failed to persist API token", nil)
+		return
+	}
 
 	installCommand := buildContainerRuntimeAgentInstallCommand(baseURL, rawToken, enableHost)
 

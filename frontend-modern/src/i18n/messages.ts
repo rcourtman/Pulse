@@ -104,14 +104,14 @@ export const EN_MESSAGES = {
   'setup.security.showPassword.hide': 'Hide',
   'setup.security.showPassword.show': 'Show',
   'setup.security.telemetry.description':
-    'Send a small daily usage summary so the features and platforms you rely on get priority. It holds counts and on/off flags with a rotating pseudonymous install ID, never hostnames, credentials, or IP addresses. It is never sold or shared and is not linked to a Pulse account. Change this at any time in Settings.',
+    'Send a small usage summary on startup and once a day so the features and platforms you rely on get priority. A startup or runtime failure can also send one immediate failure summary. It holds counts and on/off flags with a rotating pseudonymous install ID, never hostnames, credentials, or IP addresses. It is never sold or shared and is not linked to a Pulse account. Change this at any time in Settings.',
   'setup.security.telemetry.title': 'Usage statistics',
   'setup.security.title': 'Create your admin account',
   'setup.step.firstSource': 'First source',
   'setup.step.security': 'Security',
   'setup.step.unlockServer': 'Unlock server',
   'setup.welcome.telemetryNotice.description':
-    'Pulse sends a small daily usage summary showing which releases are deployed and which features and platforms are in use, so development effort goes where Pulse is actually used. It holds counts and on/off flags with a rotating pseudonymous install ID, never hostnames, credentials, IP addresses, or anything you type. It is never sold, shared, or used for advertising, and it is not linked to a Pulse account or license. It is on by default. You choose on the next step and can change it at any time in Settings.',
+    'Pulse sends a small usage summary on startup and once a day showing which releases are deployed and which features and platforms are in use, so development effort goes where Pulse is actually used. A startup or runtime failure can also send one immediate failure summary. It holds counts and on/off flags with a rotating pseudonymous install ID, never hostnames, credentials, IP addresses, or anything you type. It is never sold, shared, or used for advertising, and it is not linked to a Pulse account or license. It is on by default. You choose on the next step and can change it at any time in Settings.',
   'setup.welcome.telemetryNotice.title': 'Usage statistics',
   'setup.wizard.ariaLabel': 'Pulse Setup Wizard',
   'alerts.activation.switchLabel': 'Send notifications',
@@ -374,12 +374,12 @@ export const EN_MESSAGES = {
     'Control how frequently Pulse polls Proxmox VE nodes.',
   'settings.general.monitoringCadence.section.title': 'Monitoring cadence',
   'settings.general.telemetry.description':
-    'Help improve Pulse by sharing a daily usage summary. Preview payload shows exactly what would be sent: a rotating pseudonymous install ID, normalized release identity, runtime platform, coarse deployment and lifecycle buckets, aggregate resource and outcome counts, coarse feature flags, content-free Patrol, Assistant, and capability-API usage counters, and four session-deduplicated workload-history adoption counts. It never includes hostnames, credentials, infrastructure identifiers, URLs, paths, locale, raw browser events, an event-level clickstream, prompts, chat messages, command text, action output, token values, names, email addresses, or IP addresses. It is never sold, shared with anyone else, or used for advertising, and it is not linked to a Pulse account or license. Telemetry rows are retained for up to 90 days, and request IP addresses are used only transiently for rate limiting and are not stored in telemetry rows.',
+    'Help improve Pulse by sharing a usage summary on startup and once a day. A startup or runtime failure can also send one immediate failure summary while telemetry is enabled. Preview payload shows the fields Pulse would send (using an illustrative install ID when no valid, unexpired install ID is available): a rotating pseudonymous install ID, normalized release identity, runtime platform, coarse deployment and lifecycle buckets, aggregate resource and outcome counts, coarse feature flags, content-free Patrol, Assistant, and capability-API usage counters, and four session-deduplicated workload-history adoption counts. It never includes hostnames, credentials, infrastructure identifiers, URLs, paths, locale, raw browser events, an event-level clickstream, prompts, chat messages, command text, action output, token values, names, email addresses, or IP addresses. It is never sold, shared with anyone else, or used for advertising, and it is not linked to a Pulse account or license. Telemetry rows are retained for up to 90 days, and request IP addresses are used only transiently for rate limiting and are not stored in telemetry rows.',
   'settings.general.temperature.description': 'Display temperatures in Celsius or Fahrenheit.',
   'settings.general.temperature.title': 'Temperature unit',
   'settings.general.telemetry.copyJson': 'Copy JSON',
   'settings.general.telemetry.disabledPreview':
-    'Telemetry is currently disabled. This preview shows the payload Pulse would send if you enable it.',
+    'Telemetry is currently disabled. This preview shows the current fields and counts Pulse would send if you enable it, using an illustrative install ID when no valid, unexpired install ID is available.',
   'settings.general.telemetry.fullDetails': 'Full details',
   'settings.general.telemetry.payloadAriaLabel': 'Telemetry payload preview',
   'settings.general.telemetry.payloadTitle': 'Current heartbeat payload',

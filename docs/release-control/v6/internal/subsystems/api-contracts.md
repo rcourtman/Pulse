@@ -13355,6 +13355,34 @@ identity. The schema parity checker remains the executable cross-repository
 proof that the browser preview and private allowlisted receiver cannot drift
 from the public runtime payload.
 
+### Topology API, CLI and MCP read-day telemetry is a closed aggregate contract at schema v26 (30 November 2026)
+
+`internal/agentcapabilities/http.go` defines `AgentSurfacePulseCLI = "pulse_cli"`
+for `X-Pulse-Agent-Surface`, sent by `pkg/pulsecli/topology.go`. After
+`AgentContextHandler.HandleTopology`'s `ResponseWriter` accepts a complete
+live `200 OK` body while the request context remains active and telemetry is
+enabled, built with `BuildRegistryWithProvenance` (requiring affirmative
+verified live provenance and excluding mock-mode, mid-transition, pre-reset,
+fallback-snapshot, or unresolved-monitor registries and first-party browser
+requests via topology-scoped `isFirstPartyTopologyBrowserRequest`),
+`recordInfrastructureMapTopologyReadDay` records bounded UTC-day markers in
+`infrastructure_map_topology_tally.json` on root persistence.
+`POST /api/usage/infrastructure-map` continues rejecting server-side topology
+milestones with 400. `TelemetryPingPreview` in
+`frontend-modern/src/api/settings.ts`, `internal/telemetry/telemetry.go`, and
+the Pulse Pro receiver stay in lockstep on the five schema v26 fields
+(`infrastructure_map_topology_telemetry_available`,
+`infrastructure_map_topology_read_days_30d`,
+`infrastructure_map_topology_cli_days_30d`,
+`infrastructure_map_topology_mcp_days_30d`, and
+`infrastructure_map_topology_anonymized_days_30d`), with counts bounded to
+0..30 and subset counts intersected against root read days (schema 25 skipped
+to avoid colliding with unmerged branches). Verified by
+`scripts/check_telemetry_schema_parity.py`,
+`tests/integration/scripts/check-telemetry-schema-version.mjs`,
+`TestRouterTopologyAuthorizationAndOrgIsolation`, and
+`TestHandleInfrastructureMapActivityRejectsServerSideTopologyMilestones`.
+
 ### Infrastructure map use is a closed aggregate contract at schema v24 (18 November 2026)
 
 `POST /api/usage/infrastructure-map` takes exactly

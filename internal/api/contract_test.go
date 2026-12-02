@@ -257,7 +257,8 @@ func TestAgentConfigFetchAuditCapacityContract(t *testing.T) {
 		audit.SetLogger(previousLogger)
 		SetTenantAuditManager(previousManager)
 	})
-	handler, monitor := newUnifiedAgentHandlers(t, nil)
+	cfg := &config.Config{DataPath: t.TempDir()}
+	handler, monitor := newUnifiedAgentHandlers(t, cfg)
 	hostID := seedUnifiedAgentHost(t, monitor)
 	monitorState(t, monitor).UpsertHost(models.Host{ID: hostID, Hostname: "node-1", TokenID: "runtime-token"})
 	for i := 0; i < maxAgentConfigFetchAudits; i++ {
@@ -268,8 +269,12 @@ func TestAgentConfigFetchAuditCapacityContract(t *testing.T) {
 		{config.ScopeAgentConfigRead, config.ScopeAgentReport},
 		{config.ScopeMonitoringRead},
 	} {
+		tok := config.APITokenRecord{ID: "runtime-token", Hash: authpkg.HashAPIToken("runtime-token-secret"), OrgIDs: []string{"default"}, Scopes: scopes}
+		config.Mu.Lock()
+		cfg.APITokens = []config.APITokenRecord{tok}
+		config.Mu.Unlock()
 		req := httptest.NewRequest(http.MethodGet, "/api/agents/agent/"+hostID+"/config", nil)
-		attachAPITokenRecord(req, &config.APITokenRecord{ID: "runtime-token", Scopes: scopes})
+		attachAPITokenRecord(req, &tok)
 		rec := httptest.NewRecorder()
 		handler.HandleConfig(rec, req)
 		if (rec.Code == http.StatusOK) != (scopes[0] == config.ScopeAgentConfigRead) {
@@ -16190,7 +16195,13 @@ func TestContract_ProxmoxInstallTokenCreatesOneDeclaredSource(t *testing.T) {
 }
 
 func TestContract_AgentConfigSuppressesCommandsForUnboundExecToken(t *testing.T) {
-	handler, monitor := newUnifiedAgentHandlers(t, nil)
+	tok := config.APITokenRecord{
+		ID:     "runtime-token",
+		Hash:   authpkg.HashAPIToken("runtime-token-unbound-secret"),
+		OrgIDs: []string{"default"},
+		Scopes: []string{config.ScopeAgentConfigRead, config.ScopeAgentReport, config.ScopeAgentExec},
+	}
+	handler, monitor := newUnifiedAgentHandlers(t, &config.Config{DataPath: t.TempDir(), APITokens: []config.APITokenRecord{tok}})
 	hostID := seedUnifiedAgentHost(t, monitor)
 	state := monitorState(t, monitor)
 	state.UpsertHost(models.Host{
@@ -16205,10 +16216,7 @@ func TestContract_AgentConfigSuppressesCommandsForUnboundExecToken(t *testing.T)
 	}
 
 	req := httptest.NewRequest(http.MethodGet, "/api/agents/agent/"+hostID+"/config", nil)
-	attachAPITokenRecord(req, &config.APITokenRecord{
-		ID:     "runtime-token",
-		Scopes: []string{config.ScopeAgentConfigRead, config.ScopeAgentReport, config.ScopeAgentExec},
-	})
+	attachAPITokenRecord(req, &tok)
 	rec := httptest.NewRecorder()
 	handler.HandleConfig(rec, req)
 
@@ -16228,7 +16236,17 @@ func TestContract_AgentConfigSuppressesCommandsForUnboundExecToken(t *testing.T)
 }
 
 func TestContract_AgentConfigAllowsFirstUseProxmoxInstallCommandToken(t *testing.T) {
-	handler, monitor := newUnifiedAgentHandlers(t, nil)
+	tok := config.APITokenRecord{
+		ID:     "proxmox-runtime-token",
+		Hash:   authpkg.HashAPIToken("proxmox-runtime-token-secret"),
+		OrgIDs: []string{"default"},
+		Scopes: []string{config.ScopeAgentConfigRead, config.ScopeAgentReport, config.ScopeAgentExec},
+		Metadata: map[string]string{
+			"install_type": proxmoxInstallTypePVE,
+			"issued_via":   agentInstallIssuedViaConfig,
+		},
+	}
+	handler, monitor := newUnifiedAgentHandlers(t, &config.Config{DataPath: t.TempDir(), APITokens: []config.APITokenRecord{tok}})
 	hostID := seedUnifiedAgentHost(t, monitor)
 	state := monitorState(t, monitor)
 	state.UpsertHost(models.Host{
@@ -16243,14 +16261,7 @@ func TestContract_AgentConfigAllowsFirstUseProxmoxInstallCommandToken(t *testing
 	}
 
 	req := httptest.NewRequest(http.MethodGet, "/api/agents/agent/"+hostID+"/config", nil)
-	attachAPITokenRecord(req, &config.APITokenRecord{
-		ID:     "proxmox-runtime-token",
-		Scopes: []string{config.ScopeAgentConfigRead, config.ScopeAgentReport, config.ScopeAgentExec},
-		Metadata: map[string]string{
-			"install_type": proxmoxInstallTypePVE,
-			"issued_via":   agentInstallIssuedViaConfig,
-		},
-	})
+	attachAPITokenRecord(req, &tok)
 	rec := httptest.NewRecorder()
 	handler.HandleConfig(rec, req)
 
@@ -20807,7 +20818,7 @@ func TestContract_PulseIntelligenceApprovedDecisionTelemetryUsesActionDecisionEv
 	}
 	src := string(source)
 	for _, fragment := range []string{
-		`approvedDecisionIDs := pulseIntelligenceApprovedActionDecisionIDs(store, orgID, since)`,
+		`approvedDecisionIDs, err := pulseIntelligenceApprovedActionDecisionIDs(store, orgID, since)`,
 		`pulseIntelligenceActionDecisionIDs(store, orgID, since, unifiedresources.ActionStateApproved, "approved", pulseIntelligenceActionWasApproved)`,
 		`pulseIntelligenceActionWasApprovedSince(record, since)`,
 		`if approval.Outcome != unifiedresources.OutcomeApproved`,
@@ -20865,7 +20876,7 @@ func TestContract_PulseIntelligenceRejectedDecisionTelemetryUsesActionLifecycle(
 	}
 	src := string(source)
 	for _, fragment := range []string{
-		`rejectedDecisionIDs := pulseIntelligenceRejectedActionDecisionIDs(store, orgID, since)`,
+		`rejectedDecisionIDs, err := pulseIntelligenceRejectedActionDecisionIDs(store, orgID, since)`,
 		`pulseIntelligenceActionDecisionIDs(store, orgID, since, unifiedresources.ActionStateRejected, "rejected", pulseIntelligenceActionWasRejected)`,
 		`store.GetActionAudit(actionID)`,
 		`pulseIntelligenceActionWasRejected(record)`,

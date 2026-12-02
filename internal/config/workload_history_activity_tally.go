@@ -2,9 +2,7 @@ package config
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
-	"os"
 	"path/filepath"
 	"time"
 
@@ -102,7 +100,7 @@ func (c *ConfigPersistence) workloadHistoryActivityTallyPath() string {
 
 func (c *ConfigPersistence) loadWorkloadHistoryActivityTallyLocked() *WorkloadHistoryActivityTallyData {
 	data := &WorkloadHistoryActivityTallyData{Version: workloadHistoryActivityTallyVersion}
-	if raw, err := c.fs.ReadFile(c.workloadHistoryActivityTallyPath()); err == nil && len(raw) > 0 {
+	if raw, err := readLimitedRegularFileFS(c.fs, c.workloadHistoryActivityTallyPath(), maxActivityTallyFileSizeBytes); err == nil && len(raw) > 0 {
 		decoded := &WorkloadHistoryActivityTallyData{}
 		if err := json.Unmarshal(raw, decoded); err == nil {
 			data = decoded
@@ -138,8 +136,32 @@ func (c *ConfigPersistence) LoadWorkloadHistoryActivityTally() (*WorkloadHistory
 // milestone into a bounded daily counter. Unknown values are rejected before
 // any write so this file can never become an event or content sink.
 func (c *ConfigPersistence) RecordWorkloadHistoryActivity(activity string, now time.Time) error {
+	_, err := c.recordWorkloadHistoryActivity(nil, activity, now, false, 0)
+	return err
+}
+
+// RecordWorkloadHistoryActivityWithRootConsent records one allowlisted browser
+// workload-history milestone into destination c while holding locks in the
+// canonical import order (c.mu -> root.activityConsentMu) and confirming root
+// consent at expectedConsentGen before reading and before publishing.
+func (c *ConfigPersistence) RecordWorkloadHistoryActivityWithRootConsent(root *ConfigPersistence, activity string, now time.Time, expectedConsentGen uint64) (bool, error) {
+	if root == nil {
+		root = c
+	}
+	return c.recordWorkloadHistoryActivity(root, activity, now, true, expectedConsentGen)
+}
+
+func (c *ConfigPersistence) recordWorkloadHistoryActivity(root *ConfigPersistence, activity string, now time.Time, checkConsent bool, expectedConsentGen uint64) (bool, error) {
+	switch activity {
+	case WorkloadHistoryActivityPreview,
+		WorkloadHistoryActivityScrub,
+		WorkloadHistoryActivityRangeChange,
+		WorkloadHistoryActivityDetailsSelected:
+	default:
+		return false, fmt.Errorf("unknown workload history activity")
+	}
 	if c == nil || c.configDir == "" {
-		return nil
+		return false, nil
 	}
 	if now.IsZero() {
 		now = time.Now()
@@ -148,6 +170,19 @@ func (c *ConfigPersistence) RecordWorkloadHistoryActivity(activity string, now t
 
 	c.mu.Lock()
 	defer c.mu.Unlock()
+
+	var consentOwner *ConfigPersistence
+	if checkConsent {
+		consentOwner = root
+		if consentOwner == nil {
+			consentOwner = c
+		}
+		releaseBarrier := AcquireRootActivityConsentBarrier(consentOwner.configDir)
+		defer releaseBarrier()
+		if consentOwner.confirmTopologyDiskConsentAtGenLocked(expectedConsentGen) != topologyConsentConfirmed {
+			return false, nil
+		}
+	}
 
 	data := c.loadWorkloadHistoryActivityTallyLocked()
 	day := workloadHistoryActivityDayKey(now)
@@ -160,8 +195,6 @@ func (c *ConfigPersistence) RecordWorkloadHistoryActivity(activity string, now t
 		data.DailyRanges[day]++
 	case WorkloadHistoryActivityDetailsSelected:
 		data.DailyDetails[day]++
-	default:
-		return fmt.Errorf("unknown workload history activity")
 	}
 
 	pruneWorkloadHistoryActivityTally(data, now)
@@ -169,22 +202,19 @@ func (c *ConfigPersistence) RecordWorkloadHistoryActivity(activity string, now t
 	data.LastSaved = now
 	encoded, err := json.Marshal(data)
 	if err != nil {
-		return fmt.Errorf("encode workload history activity tally: %w", err)
+		return false, fmt.Errorf("encode workload history activity tally: %w", err)
+	}
+
+	if consentOwner != nil && consentOwner.confirmTopologyDiskConsentAtGenLocked(expectedConsentGen) != topologyConsentConfirmed {
+		return false, nil
 	}
 
 	path := c.workloadHistoryActivityTallyPath()
 	if err := c.fs.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return fmt.Errorf("create workload history activity tally directory: %w", err)
+		return false, fmt.Errorf("create workload history activity tally directory: %w", err)
 	}
-	tmpPath := path + ".tmp"
-	if err := c.fs.WriteFile(tmpPath, encoded, 0o600); err != nil {
-		return fmt.Errorf("write temp workload history activity tally: %w", err)
+	if err := writeConfigFileAtomic(c.fs, path, encoded, 0o600); err != nil {
+		return false, fmt.Errorf("commit workload history activity tally: %w", err)
 	}
-	if err := c.fs.Rename(tmpPath, path); err != nil {
-		if removeErr := c.fs.Remove(tmpPath); removeErr != nil && !errors.Is(removeErr, os.ErrNotExist) {
-			log.Warn().Err(removeErr).Str("tmp_path", tmpPath).Msg("Failed to remove temporary workload history activity tally after failed rename")
-		}
-		return fmt.Errorf("commit workload history activity tally: %w", err)
-	}
-	return nil
+	return true, nil
 }

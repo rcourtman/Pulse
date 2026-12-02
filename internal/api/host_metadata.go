@@ -81,30 +81,30 @@ func (h *HostMetadataHandler) HandleGetMetadata(w http.ResponseWriter, r *http.R
 	}
 
 	if isCollection {
-		// Get all metadata.
+		// Get all metadata (projected to public fields only; internal credential
+		// pins are never exposed over the monitoring API).
 		w.Header().Set("Content-Type", "application/json")
 		store := h.getStore(r.Context())
 		allMeta := store.GetAll()
-		if allMeta == nil {
-			// Return empty object instead of null
-			json.NewEncoder(w).Encode(make(map[string]*config.HostMetadata))
-		} else {
-			json.NewEncoder(w).Encode(allMeta)
+		publicAll := make(map[string]*config.HostMetadata, len(allMeta))
+		for id, meta := range allMeta {
+			publicAll[id] = meta.PublicView()
 		}
+		json.NewEncoder(w).Encode(publicAll)
 		return
 	}
 
 	w.Header().Set("Content-Type", "application/json")
 
 	if hostID != "" {
-		// Get specific agent metadata.
+		// Get specific agent metadata (projected to public fields only).
 		store := h.getStore(r.Context())
 		meta := store.Get(hostID)
 		if meta == nil {
 			// Return empty metadata instead of 404
 			json.NewEncoder(w).Encode(&config.HostMetadata{ID: hostID})
 		} else {
-			json.NewEncoder(w).Encode(meta)
+			json.NewEncoder(w).Encode(meta.PublicView())
 		}
 	} else {
 		// This shouldn't happen with current routing, but handle it anyway
@@ -166,7 +166,7 @@ func (h *HostMetadataHandler) HandleUpdateMetadata(w http.ResponseWriter, r *htt
 	log.Info().Str("hostID", hostID).Str("url", meta.CustomURL).Msg("Updated host metadata")
 
 	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(meta)
+	json.NewEncoder(w).Encode(meta.PublicView())
 }
 
 // HandleDeleteMetadata removes metadata for an agent.

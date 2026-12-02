@@ -286,3 +286,8 @@ names agent-attested versus independent evidence.
 Legacy status-string notification input remains a compatibility boundary; new
 workflow producers must not use it as a competing truth model. Task 11 owns
 client presentation and Task 12 owns final-SHA certification.
+
+Telemetry snapshot and preview collection reads Relay enablement through
+`ConfigPersistence.LoadRelayConfigReadOnly`, which decrypts or parses persisted
+`relay.enc` without rewriting plaintext files on disk so opted-out telemetry
+preview and read-only telemetry probes remain strictly zero-write.

@@ -10,8 +10,10 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/alerts"
@@ -225,12 +227,33 @@ func (c *ConfigPersistence) ImportConfigWithOptions(encryptedData string, passph
 		log.Warn().Str("version", exportData.Version).Msg("Config was exported from unsupported version. Proceeding with best effort.")
 	}
 
-	// Keep ordinary readers/savers and other imports outside the entire
-	// replacement, including rollback and cleanup. Staging uses a private
-	// writer: attaching tx to this live instance would let unrelated saves
-	// acknowledge staged data that a failed import can later discard.
+	if hook := loadBeforeImportLockHook(); hook != nil {
+		hook()
+	}
+	// Strict lock order: c.systemSettingsMu -> authEnvMu -> c.mu.
+	// Holding authEnvMu across staging, commit, and rollback prevents a
+	// concurrent password change from being overwritten by a staged .env file,
+	// while waiting on systemSettingsMu BEFORE taking c.mu prevents stalled
+	// settings saves from blocking API token reloads or CheckAuth.
+	c.systemSettingsMu.Lock()
+	defer c.systemSettingsMu.Unlock()
+	unlockEnv := LockAuthEnvFile(filepath.Join(c.configDir, ".env"))
+	defer unlockEnv()
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	var (
+		prevSystemSettings *SystemSettings
+		prevSystemErr      error
+	)
+	if !c.tenantScoped {
+		prevHadFence := c.HasDurableRootConsentImportFence()
+		prevSystemSettings, prevSystemErr = c.loadSystemSettingsLocked(false)
+		if prevHadFence && prevSystemErr == nil {
+			// While a previous durable consent import fence was active,
+			// effective consent was fail-closed regardless of system.json.
+			prevSystemErr = ErrRootImportActive
+		}
+	}
 	tx, err := newImportTransaction(c.configDir)
 	if err != nil {
 		return fmt.Errorf("failed to start import transaction: %w", err)
@@ -284,7 +307,8 @@ func (c *ConfigPersistence) ImportConfigWithOptions(encryptedData string, passph
 	}
 
 	// Import API tokens for export versions that include them.
-	if exportData.Version != "4.0" && !opts.KeepAccessCredentials {
+	importedAPITokens := exportData.Version != "4.0" && !opts.KeepAccessCredentials
+	if importedAPITokens {
 		if exportData.APITokens == nil {
 			exportData.APITokens = []APITokenRecord{}
 		}
@@ -306,10 +330,137 @@ func (c *ConfigPersistence) ImportConfigWithOptions(encryptedData string, passph
 		}
 	}
 
+	var (
+		endConsentFence     func()
+		consentHadPrevFence bool
+		tokImportGen        uint64
+		tokImportHadPrev    bool
+		tokImportPrevFailed bool
+	)
+	if !c.tenantScoped {
+		// High #2: Persist and confirm the durable consent import fence BEFORE
+		// commitImport touches any live file so a crash or failed rollback
+		// cannot undo an opt-out on restart.
+		var fenceErr error
+		consentHadPrevFence, fenceErr = c.beginDurableRootConsentImportFence()
+		if fenceErr != nil {
+			return fenceErr
+		}
+		endConsentFence = BeginRootImportConsentFence()
+		defer func() {
+			if endConsentFence != nil {
+				endConsentFence()
+			}
+		}()
+	}
+	if importedAPITokens {
+		// Persist and confirm the durable token import fence for BOTH root and
+		// tenant imports BEFORE commitImport touches any live file so a crash,
+		// pre-reload interval, or failed runtime reload stays fail-closed.
+		var tokFenceErr error
+		tokImportGen, tokImportHadPrev, tokImportPrevFailed, tokFenceErr = c.beginRootTokensImportPublication()
+		if tokFenceErr != nil {
+			if !c.tenantScoped && !consentHadPrevFence {
+				_ = c.clearDurableRootConsentImportFence()
+			}
+			return tokFenceErr
+		}
+	}
 	if err := c.GetGuestMetadataStore().commitImport(tx, exportData.GuestMetadata); err != nil {
+		// Ensure rollback finishes BEFORE releasing the fences. Keep durable
+		// consent and token fences on disk whenever rollback was incomplete.
+		restoredAll := tx.Rollback()
+		committed = true
+		if tokImportGen != 0 {
+			if restoredAll {
+				c.rollbackRootTokensImportPublication(tokImportGen, tokImportHadPrev, tokImportPrevFailed)
+			} else {
+				c.markRootTokensImportRollbackFailed(tokImportGen)
+			}
+		}
+		if !c.tenantScoped {
+			fenceCleared := false
+			if restoredAll && !consentHadPrevFence {
+				if clearErr := c.clearDurableRootConsentImportFence(); clearErr == nil {
+					fenceCleared = true
+				}
+			}
+			if !fenceCleared {
+				// Durable fence remains active: invalidate and drain any sender
+				// that sampled disk consent before this failed import began.
+				AdvanceTelemetryConsentGeneration()
+				DrainTelemetrySendBarrier(c.configDir)
+			}
+		}
 		return fmt.Errorf("failed to commit import transaction: %w", err)
 	}
 	committed = true
+	importedOptIn := !c.tenantScoped &&
+		!c.isTelemetryEnvForcedOff() &&
+		systemSettingsTelemetryConsentChanged(prevSystemSettings, prevSystemErr, exportData.System.TelemetryEnabled) &&
+		effectivePersistedTelemetryEnabled(exportData.System.TelemetryEnabled)
+	replayFloorBlocked := false
+	if importedOptIn {
+		// High #5: Durably advance any existing patrol investigation ledger
+		// replay floor BEFORE clearing the durable root consent import fence.
+		// If advancing fails, leave the durable fence active so telemetry and
+		// startup replay remain fail-closed across process restarts.
+		if err := c.advancePatrolInvestigationReplayFloorBeforeOptInLocked(time.Now().UTC()); err != nil {
+			replayFloorBlocked = true
+			AdvanceTelemetryConsentGeneration()
+			DrainTelemetrySendBarrier(c.configDir)
+			log.Warn().Err(err).Msg("Failed to advance patrol investigation replay floor after import, leaving durable consent fence active")
+		}
+	}
+	if !c.tenantScoped && !replayFloorBlocked {
+		if err := c.clearDurableRootConsentImportFence(); err != nil {
+			AdvanceTelemetryConsentGeneration()
+			DrainTelemetrySendBarrier(c.configDir)
+			log.Warn().Err(err).Msg("Failed to clear durable root consent import fence after commit, telemetry remains fail-closed")
+		}
+	}
+	if importedAPITokens {
+		c.advanceAPITokensDirRevision()
+		if err := c.completeRootTokensImportPublication(tokImportGen); err != nil {
+			log.Warn().Err(err).Msg("Failed to clear durable token import fence after commit, tokens remain fenced")
+		}
+		if !c.tenantScoped {
+			AdvanceAPITokensGeneration()
+		}
+	}
+	consentChanged := !c.tenantScoped && systemSettingsTelemetryConsentChanged(prevSystemSettings, prevSystemErr, exportData.System.TelemetryEnabled)
+	if consentChanged {
+		AdvanceTelemetryConsentGeneration()
+	}
+	// Medium #1: Release the root import consent fence right after files commit
+	// and consent generation advances so an imported opt-in can read the newly
+	// committed system.json and initialize its v1 topology tally cleanly.
+	if endConsentFence != nil {
+		endConsentFence()
+		endConsentFence = nil
+	}
+	if consentChanged {
+		if !effectivePersistedTelemetryEnabled(exportData.System.TelemetryEnabled) {
+			// Opt-out commit barrier (c.systemSettingsMu -> ... -> c.mu ->
+			// root.activityConsentMu -> root.telemetryWriteMu -> c.topologyMu):
+			// ensure every admitted root/tenant activity writer, telemetry disk writer,
+			// and topology drainer finishes or aborts before ImportConfig returns.
+			DrainRootActivityConsentBarrier(c.configDir)
+			DrainTelemetryDiskWriteBarrier(c.configDir)
+			DrainTelemetrySendBarrier(c.configDir)
+			c.topologyMu.Lock()
+			c.topologyMu.Unlock()
+			c.ClearPendingPatrolInvestigationMeasurements()
+		} else if !c.HasDurableRootConsentImportFence() && !c.isTelemetryEnvForcedOff() {
+			optInAt := time.Now().UTC()
+			if err := c.EnsureInfrastructureMapTopologyTallyIfConsented(optInAt); err != nil {
+				log.Warn().Err(err).Msg("Failed to initialize infrastructure map topology tally after imported telemetry opt-in")
+			}
+			if err := c.advancePatrolInvestigationReplayFloorIfConsentedLocked(optInAt); err != nil {
+				log.Warn().Err(err).Msg("Failed to advance patrol investigation telemetry replay floor after imported telemetry opt-in")
+			}
+		}
+	}
 	c.cleanupOldBackups(c.nodesFile + ".backup-*")
 
 	return nil
@@ -428,4 +579,24 @@ func decryptWithPassphrase(ciphertext []byte, passphrase string) ([]byte, error)
 		return nil, lastErr
 	}
 	return nil, fmt.Errorf("failed to decrypt export payload")
+}
+
+var beforeImportLockHook atomic.Value
+
+// SetBeforeImportLockHookForTest installs an optional hook invoked in
+// ImportConfigWithOptions right after archive decryption/validation and
+// immediately before acquiring c.systemSettingsMu.Lock().
+func SetBeforeImportLockHookForTest(fn func()) {
+	if fn == nil {
+		beforeImportLockHook.Store((func())(nil))
+		return
+	}
+	beforeImportLockHook.Store(fn)
+}
+
+func loadBeforeImportLockHook() func() {
+	if fn, ok := beforeImportLockHook.Load().(func()); ok {
+		return fn
+	}
+	return nil
 }

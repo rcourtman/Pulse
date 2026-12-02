@@ -219,6 +219,7 @@ type ConfigHandlers struct {
 	defaultMonitor     *monitoring.Monitor
 
 	reloadFunc               func() error
+	telemetryReconcileFunc   func()
 	reloadSystemSettingsFunc func() // Function to reload cached system settings
 	mockModeChanged          func(bool)
 	ssoConfigReload          func() error
@@ -322,6 +323,19 @@ func (h *ConfigHandlers) MultiTenantMonitor() *monitoring.MultiTenantMonitor {
 	return h.mtMonitor
 }
 
+// TryMultiTenantMonitor returns the current multi-tenant monitor without
+// blocking if stateMu is write-locked during a reload.
+func (h *ConfigHandlers) TryMultiTenantMonitor() (*monitoring.MultiTenantMonitor, bool) {
+	if h == nil {
+		return nil, false
+	}
+	if !h.stateMu.TryRLock() {
+		return nil, true
+	}
+	defer h.stateMu.RUnlock()
+	return h.mtMonitor, false
+}
+
 // reloadMonitor applies a saved node change to the runtime that owns it. A
 // non-default organization recreates only its own monitor, as configuration
 // import does: the instance-wide hook stops every organization's monitoring
@@ -374,6 +388,16 @@ func (h *ConfigHandlers) SetMockModeChangeHook(hook func(bool)) {
 // SetSSOConfigReloadHook registers the callback that publishes the saved SSO
 // configuration to the running server after a default-organization import
 // replaced it.
+// SetTelemetryReconcileFunc attaches a callback invoked after a default-org
+// config import fails and releases its root-import consent fence so any
+// telemetry startup or opt-in delayed by the fence reconciles promptly.
+func (h *ConfigHandlers) SetTelemetryReconcileFunc(fn func()) {
+	if h == nil {
+		return
+	}
+	h.telemetryReconcileFunc = fn
+}
+
 func (h *ConfigHandlers) SetSSOConfigReloadHook(hook func() error) {
 	h.stateMu.Lock()
 	defer h.stateMu.Unlock()
@@ -760,15 +784,21 @@ func (h *ConfigHandlers) isRecentlyAutoRegistered(nodeType, nodeName string) boo
 }
 
 func (h *ConfigHandlers) findInstanceNameByHost(ctx context.Context, nodeType, host string) string {
+	cfg := h.getConfig(ctx)
+	if cfg == nil {
+		return ""
+	}
+	config.Mu.RLock()
+	defer config.Mu.RUnlock()
 	switch nodeType {
 	case "pve":
-		for _, node := range h.getConfig(ctx).PVEInstances {
+		for _, node := range cfg.PVEInstances {
 			if node.Host == host {
 				return node.Name
 			}
 		}
 	case "pbs":
-		for _, node := range h.getConfig(ctx).PBSInstances {
+		for _, node := range cfg.PBSInstances {
 			if node.Host == host {
 				return node.Name
 			}
@@ -2298,6 +2328,11 @@ func HostsShareResolvedIdentity(existingHost, candidateHost string) bool {
 // This handles cases where multiple Proxmox hosts have the same hostname (e.g., "px1" on different networks).
 // Returns the original name if unique, or "name (ip)" if duplicates exist.
 func (h *ConfigHandlers) disambiguateNodeName(ctx context.Context, name, host, nodeType string) string {
+	cfg := h.getConfig(ctx)
+	return disambiguateNodeNameInSlices(cfg.PVEInstances, cfg.PBSInstances, name, host, nodeType)
+}
+
+func disambiguateNodeNameInSlices(pveInstances []config.PVEInstance, pbsInstances []config.PBSInstance, name, host, nodeType string) string {
 	if name == "" {
 		return name
 	}
@@ -2305,14 +2340,14 @@ func (h *ConfigHandlers) disambiguateNodeName(ctx context.Context, name, host, n
 	// Check if any existing node has the same name
 	hasDuplicate := false
 	if nodeType == "pve" {
-		for _, node := range h.getConfig(ctx).PVEInstances {
+		for _, node := range pveInstances {
 			if strings.EqualFold(node.Name, name) && node.Host != host {
 				hasDuplicate = true
 				break
 			}
 		}
 	} else if nodeType == "pbs" {
-		for _, node := range h.getConfig(ctx).PBSInstances {
+		for _, node := range pbsInstances {
 			if strings.EqualFold(node.Name, name) && node.Host != host {
 				hasDuplicate = true
 				break

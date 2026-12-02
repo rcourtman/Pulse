@@ -576,7 +576,7 @@ func TestMetricsStoreRuntimeOverridesStayOnMonitorBoundary(t *testing.T) {
 		t.Fatalf("failed to read multi_tenant_monitor.go: %v", err)
 	}
 	tenantSource := string(data)
-	loadIdx := strings.Index(tenantSource, "if orgID != \"default\" {\n\t\ttenantConfig, err = loadTenantRuntimeConfig(mtm.baseConfig, tenantPersistence)")
+	loadIdx := strings.Index(tenantSource, "if orgID != \"default\" {\n\t\ttenantConfig, tokenImportGen, tokenDirRev, err = loadTenantRuntimeConfigWithTokenMeta(mtm.baseConfig, tenantPersistence)")
 	// A helper extraction may change := to = (or back) without changing the
 	// boundary. Check the loader/constructor calls, not the assignment spelling.
 	newIdx := strings.Index(tenantSource, "New(tenantConfig)")
@@ -815,7 +815,7 @@ func TestProxmoxGuestDockerLXCProbingRequiresExplicitOptIn(t *testing.T) {
 		// authoritative and locks the toggle out of the API when set.
 		"../api/system_settings.go": {
 			`rawRequest["enableProxmoxGuestDockerInventory"]`,
-			`h.config.EnvOverrides["PULSE_ENABLE_PROXMOX_GUEST_DOCKER_INVENTORY"]`,
+			`cfg.EnvOverrides["PULSE_ENABLE_PROXMOX_GUEST_DOCKER_INVENTORY"]`,
 			"guestDockerInventoryToggleFunc",
 		},
 		"../config/persistence.go": {

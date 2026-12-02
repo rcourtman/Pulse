@@ -27,6 +27,8 @@ type HostContinuityEntry struct {
 	DisplayName       string    `json:"displayName,omitempty"`
 	MachineID         string    `json:"machineId,omitempty"`
 	TokenID           string    `json:"tokenId,omitempty"`
+	TokenHash         string    `json:"tokenHash,omitempty"`
+	RemovedTokenHash  string    `json:"removedTokenHash,omitempty"`
 	DeniedTokenIDs    []string  `json:"deniedTokenIds,omitempty"`
 	AgentVersion      string    `json:"agentVersion,omitempty"`
 	Platform          string    `json:"platform,omitempty"`
@@ -105,6 +107,8 @@ func normalizeHostContinuityEntry(entry HostContinuityEntry) (HostContinuityEntr
 	entry.DisplayName = strings.TrimSpace(entry.DisplayName)
 	entry.MachineID = strings.TrimSpace(entry.MachineID)
 	entry.TokenID = strings.TrimSpace(entry.TokenID)
+	entry.TokenHash = strings.TrimSpace(entry.TokenHash)
+	entry.RemovedTokenHash = strings.TrimSpace(entry.RemovedTokenHash)
 	entry.DeniedTokenIDs = uniqueTrimmedStrings(entry.DeniedTokenIDs...)
 	sort.Strings(entry.DeniedTokenIDs)
 	entry.AgentVersion = strings.TrimSpace(entry.AgentVersion)
@@ -179,6 +183,10 @@ func (s *HostContinuityStore) Load() error {
 
 // save writes the whole journal, including any pending liveness changes.
 func (s *HostContinuityStore) save() error {
+	return s.saveWithSync(false)
+}
+
+func (s *HostContinuityStore) saveWithSync(durable bool) error {
 	data, err := json.Marshal(s.entries)
 	if err != nil {
 		return fmt.Errorf("failed to marshal continuity: %w", err)
@@ -186,8 +194,15 @@ func (s *HostContinuityStore) save() error {
 	if err := checkMetadataFileSize("host_continuity.json", data, maxHostContinuityFileSizeBytes); err != nil {
 		return err
 	}
-	if err := persistMetadata(s.fs, s.dataPath, "host_continuity.json", data); err != nil {
-		return err
+	if durable {
+		path := filepath.Join(s.dataPath, "host_continuity.json")
+		if err := writeConfigFileAtomicDurable(s.fs, path, data, 0600); err != nil {
+			return err
+		}
+	} else {
+		if err := persistMetadata(s.fs, s.dataPath, "host_continuity.json", data); err != nil {
+			return err
+		}
 	}
 	s.dirty = false
 	return nil
@@ -304,6 +319,16 @@ func hostContinuityLivenessOnlyChange(previous, next HostContinuityEntry) bool {
 }
 
 func (s *HostContinuityStore) Upsert(entry HostContinuityEntry) error {
+	return s.upsertWithSync(entry, false)
+}
+
+// UpsertDurable writes and fsyncs the continuity file and parent directory so
+// removal tombstones survive a power loss or crash.
+func (s *HostContinuityStore) UpsertDurable(entry HostContinuityEntry) error {
+	return s.upsertWithSync(entry, true)
+}
+
+func (s *HostContinuityStore) upsertWithSync(entry HostContinuityEntry, durable bool) error {
 	normalized, ok := normalizeHostContinuityEntry(entry)
 	if !ok {
 		return fmt.Errorf("host continuity entry requires host ID")
@@ -313,11 +338,29 @@ func (s *HostContinuityStore) Upsert(entry HostContinuityEntry) error {
 	defer s.mu.Unlock()
 	previous, existed := s.entries[normalized.HostID]
 	s.entries[normalized.HostID] = normalized
-	if err := s.save(); err != nil {
+	if err := s.saveWithSync(durable); err != nil {
 		if existed {
 			s.entries[normalized.HostID] = previous
 		} else {
 			delete(s.entries, normalized.HostID)
+		}
+		return err
+	}
+	return nil
+}
+
+func (s *HostContinuityStore) DeleteDurable(hostID string) error {
+	hostID = strings.TrimSpace(hostID)
+	if hostID == "" {
+		return nil
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	previous, existed := s.entries[hostID]
+	delete(s.entries, hostID)
+	if err := s.saveWithSync(true); err != nil {
+		if existed {
+			s.entries[hostID] = previous
 		}
 		return err
 	}
@@ -365,8 +408,10 @@ func (s *HostContinuityStore) ClearRemoval(
 	}
 	previous := entry
 	entry.RemovedAt = time.Time{}
+	entry.RemovedTokenHash = ""
 	if replacementTokenID = strings.TrimSpace(replacementTokenID); replacementTokenID != "" {
 		entry.TokenID = replacementTokenID
+		entry.TokenHash = ""
 	}
 	if clearDeniedTokens {
 		entry.DeniedTokenIDs = nil

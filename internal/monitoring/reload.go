@@ -2,6 +2,7 @@ package monitoring
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"sync"
@@ -17,6 +18,9 @@ import (
 // InstallSnapshotCounts holds install-wide resource and alert counts aggregated
 // across tenant monitors.
 type InstallSnapshotCounts struct {
+	// MockTransitioning is true when any contributing monitor is in mock mode
+	// or mid-transition while clearing fixture state.
+	MockTransitioning                    bool
 	PVENodes                             int
 	PBSInstances                         int
 	PMGInstances                         int
@@ -58,6 +62,26 @@ type InstallSnapshotCounts struct {
 	NotificationFailuresServerError7d    int
 	NotificationFailuresUnknown7d        int
 	AlertQuality                         alerts.AlertQualitySnapshot
+}
+
+var (
+	beforeReloadTokenReadMu sync.RWMutex
+	beforeReloadTokenReadFn func()
+)
+
+// SetBeforeReloadTokenReadHookForTest registers a synchronization callback
+// invoked immediately before Reload() reads the final API token snapshot.
+func SetBeforeReloadTokenReadHookForTest(fn func()) {
+	beforeReloadTokenReadMu.Lock()
+	beforeReloadTokenReadFn = fn
+	beforeReloadTokenReadMu.Unlock()
+}
+
+func loadBeforeReloadTokenReadHook() func() {
+	beforeReloadTokenReadMu.RLock()
+	fn := beforeReloadTokenReadFn
+	beforeReloadTokenReadMu.RUnlock()
+	return fn
 }
 
 // ReloadableMonitor wraps a Monitor with reload capability
@@ -208,6 +232,12 @@ func (rm *ReloadableMonitor) doReload() error {
 	rm.pending = nil
 	rm.pendingMu.Unlock()
 
+	// Capture live credential/origin revisions BEFORE loading configuration so
+	// a concurrent .env password rotation or Settings AllowedOrigins change is
+	// never overwritten when *rm.config = *cfg publishes below.
+	authEnvBefore := config.AuthEnvRevision()
+	allowedOriginsBefore := config.AllowedOriginsRevision()
+
 	// Load fresh configuration
 	cfg, err := config.LoadWithoutLoggingInit()
 	if err != nil {
@@ -248,20 +278,131 @@ func (rm *ReloadableMonitor) doReload() error {
 	// as the config watcher does. Publishing the earlier read would accept a
 	// token revoked in the meantime and drop one created in the meantime.
 	tokenStore := config.NewConfigPersistence(cfg.DataPath)
+	// Read system.json outside config.Mu so a stalled config volume cannot
+	// block checkAuth across tenants. Capture the consent generation before
+	// reading so a newer live consent mutation published in between wins.
+	var (
+		reloadedTelemetryEnabled     *bool
+		reloadedTelemetryFailed      bool
+		reloadedTelemetryImportFence bool
+		consentGenBefore             uint64
+	)
+	if !cfg.EnvOverrides["PULSE_TELEMETRY"] && !cfg.EnvOverrides["telemetryEnabled"] {
+		var (
+			latestSettings *config.SystemSettings
+			err            error
+		)
+		// If a root backup import is actively committing or rolling back, wait
+		// briefly for it to settle before reading system.json so a rolled-back
+		// import does not durably overwrite live TelemetryEnabled with false.
+		for attempt := 0; attempt < 20; attempt++ {
+			consentGenBefore = config.TelemetryConsentGeneration()
+			latestSettings, err = tokenStore.LoadSystemSettingsForConsent()
+			if !errors.Is(err, config.ErrRootImportActive) {
+				break
+			}
+			time.Sleep(25 * time.Millisecond)
+		}
+		if errors.Is(err, config.ErrRootImportActive) {
+			reloadedTelemetryImportFence = true
+		} else if err != nil {
+			log.Warn().Err(err).Msg("failed to re-read system settings for monitor reload, failing closed on telemetry consent")
+			reloadedTelemetryFailed = true
+		} else if latestSettings != nil && latestSettings.TelemetryEnabled != nil {
+			val := *latestSettings.TelemetryEnabled
+			reloadedTelemetryEnabled = &val
+		}
+	}
+
+	// Read API tokens BEFORE acquiring config.Mu.Lock() so a stalled settings
+	// save holding the directory lock never blocks checkAuth across tenants.
+	// Require a present token file (hot reload) and use the post-migration
+	// generation returned inside c.mu.Lock() so self-migration publishes its
+	// authoritative result while any later revocation is preserved.
+	tokenGenBefore := config.APITokensGeneration()
+	if hook := loadBeforeReloadTokenReadHook(); hook != nil {
+		hook()
+	}
+	importGenBefore, _ := tokenStore.RootTokensImportPending()
+	reloadedTokens, _, tokenReloadErr := tokenStore.LoadAPITokenSnapshotForReload()
+	if tokenReloadErr != nil {
+		log.Error().Err(tokenReloadErr).Msg("failed to re-read API tokens for monitor reload, keeping the live inventory")
+	}
+
+	var optOutReload, optInReload bool
+	var drainDir string
 	config.Mu.Lock()
 	if rm.config == nil {
 		rm.config = cfg
 	} else {
-		if tokens, err := tokenStore.LoadAPITokens(); err != nil {
-			log.Error().Err(err).Msg("failed to re-read API tokens for monitor reload, keeping the live inventory")
+		publishedNewTokens := false
+		if tokenReloadErr != nil || tokenStore.HasRootTokensImportRollbackFailed() || config.APITokensGeneration() != tokenGenBefore {
 			cfg.APITokens = rm.config.APITokens
 		} else {
-			cfg.APITokens = tokens
+			cfg.APITokens = reloadedTokens
+			tokenStore.ClearRootTokensImportPending(importGenBefore)
+			publishedNewTokens = true
 		}
 		cfg.SortAPITokens()
+		if config.AuthEnvRevision() != authEnvBefore {
+			cfg.AuthUser = rm.config.AuthUser
+			cfg.AuthPass = rm.config.AuthPass
+			if cfg.EnvOverrides == nil {
+				cfg.EnvOverrides = make(map[string]bool)
+			}
+			cfg.EnvOverrides["PULSE_AUTH_USER"] = rm.config.EnvOverrides["PULSE_AUTH_USER"]
+			cfg.EnvOverrides["PULSE_AUTH_PASS"] = rm.config.EnvOverrides["PULSE_AUTH_PASS"]
+		}
+		if config.AllowedOriginsRevision() != allowedOriginsBefore &&
+			!cfg.EnvOverrides["ALLOWED_ORIGINS"] && !cfg.EnvOverrides["allowedOrigins"] {
+			cfg.AllowedOrigins = rm.config.AllowedOrigins
+		}
+		if !cfg.EnvOverrides["PULSE_TELEMETRY"] && !cfg.EnvOverrides["telemetryEnabled"] {
+			if reloadedTelemetryImportFence || config.TelemetryConsentGeneration() != consentGenBefore {
+				cfg.TelemetryEnabled = rm.config.TelemetryEnabled
+			} else if reloadedTelemetryFailed {
+				cfg.TelemetryEnabled = false
+			} else if reloadedTelemetryEnabled != nil {
+				cfg.TelemetryEnabled = *reloadedTelemetryEnabled
+			}
+		}
+		prevEnabled := rm.config.TelemetryEnabled
+		prevEnvLocked := rm.config.EnvOverrides["PULSE_TELEMETRY"] || rm.config.EnvOverrides["telemetryEnabled"]
+		nextEnvLocked := cfg.EnvOverrides["PULSE_TELEMETRY"] || cfg.EnvOverrides["telemetryEnabled"]
 		*rm.config = *cfg
+		if publishedNewTokens {
+			config.AdvanceAPITokensGeneration()
+		}
+		nextEnvForcedOn := nextEnvLocked && cfg.TelemetryEnabled
+		nextEnvForcedOff := nextEnvLocked && !cfg.TelemetryEnabled
+		config.SetTopologyEnvOverrideForDir(cfg.DataPath, nextEnvForcedOn, nextEnvForcedOff)
+		if tokenStore != nil {
+			tokenStore.SetTopologyEnvOverride(nextEnvForcedOn, nextEnvForcedOff)
+		}
+		optOutReload = (prevEnabled && !cfg.TelemetryEnabled) || nextEnvForcedOff
+		optInReload = !prevEnabled && cfg.TelemetryEnabled
+		if prevEnabled != cfg.TelemetryEnabled || prevEnvLocked != nextEnvLocked {
+			config.AdvanceTelemetryConsentGeneration()
+		}
+		drainDir = cfg.DataPath
+		if drainDir == "" {
+			drainDir = cfg.ConfigPath
+		}
 	}
 	config.Mu.Unlock()
+	if optOutReload && drainDir != "" {
+		config.DrainRootActivityConsentBarrier(drainDir)
+		config.DrainTelemetryDiskWriteBarrier(drainDir)
+		config.DrainTelemetrySendBarrier(drainDir)
+		if tokenStore != nil {
+			tokenStore.DrainTopologyWriteLock()
+			tokenStore.ClearPendingPatrolInvestigationMeasurements()
+		}
+	} else if optInReload && tokenStore != nil {
+		if err := tokenStore.AdvancePatrolInvestigationReplayFloorIfConsented(time.Now().UTC()); err != nil {
+			log.Warn().Err(err).Msg("Failed to advance patrol investigation replay floor after reload opt-in")
+		}
+	}
 
 	// Create new multi-tenant monitor
 	// Note: We lose existing instances state here, which is expected on full reload.
@@ -388,6 +529,57 @@ func (rm *ReloadableMonitor) AggregateInstallSnapshotCounts() InstallSnapshotCou
 	return counts
 }
 
+// AggregateInstallSnapshotCountsReadOnly aggregates resource and outcome counts
+// across already-running tenant monitors without constructing writable tenant
+// persistence, creating encryption keys, or starting dormant tenant monitors.
+func (rm *ReloadableMonitor) AggregateInstallSnapshotCountsReadOnly() InstallSnapshotCounts {
+	rm.mu.RLock()
+	mtMonitor := rm.mtMonitor
+	persistence := rm.persistence
+	rm.mu.RUnlock()
+
+	if mtMonitor == nil {
+		return InstallSnapshotCounts{}
+	}
+
+	orgIDs := []string{"default"}
+	if persistence != nil {
+		ids, err := persistence.ListOrganizationIDs()
+		if err != nil {
+			log.Warn().Err(err).Msg("Read-only telemetry snapshot falling back to default organization after tenant listing failed")
+		} else {
+			seen := make(map[string]struct{}, len(ids)+1)
+			orgIDs = orgIDs[:0]
+			for _, rawID := range ids {
+				orgID := strings.TrimSpace(rawID)
+				if orgID == "" {
+					continue
+				}
+				if _, exists := seen[orgID]; exists {
+					continue
+				}
+				seen[orgID] = struct{}{}
+				orgIDs = append(orgIDs, orgID)
+			}
+			if _, hasDefault := seen["default"]; !hasDefault {
+				orgIDs = append([]string{"default"}, orgIDs...)
+			}
+		}
+	}
+
+	var counts InstallSnapshotCounts
+	now := time.Now().UTC()
+	for _, orgID := range orgIDs {
+		monitor, ok := mtMonitor.PeekMonitor(orgID)
+		if !ok || monitor == nil {
+			continue
+		}
+		accumulateInstallSnapshotCounts(&counts, monitor)
+		accumulateInstallOutcomeCounts(&counts, monitor, now)
+	}
+	return counts
+}
+
 func accumulateInstallOutcomeCounts(counts *InstallSnapshotCounts, monitor *Monitor, now time.Time) {
 	if counts == nil || monitor == nil {
 		return
@@ -441,7 +633,18 @@ func accumulateInstallSnapshotCounts(counts *InstallSnapshotCounts, monitor *Mon
 		return
 	}
 
+	provBefore := monitor.captureMockProvenanceSample()
+	if provBefore.isMock() {
+		counts.MockTransitioning = true
+		return
+	}
 	readState := monitor.GetUnifiedReadStateOrSnapshot()
+	resources, _, _, isMock := monitor.UnifiedResourceSnapshotWithStaleThresholdsAndProvenance()
+	provAfter := monitor.captureMockProvenanceSample()
+	if isMock || provAfter.isMock() || provBefore != provAfter {
+		counts.MockTransitioning = true
+		return
+	}
 	if readState != nil {
 		counts.PVENodes += len(readState.Nodes())
 		counts.PBSInstances += len(readState.PBSInstances())
@@ -460,7 +663,6 @@ func accumulateInstallSnapshotCounts(counts *InstallSnapshotCounts, monitor *Mon
 		counts.StoragePools += len(readState.StoragePools())
 		counts.PhysicalDisks += len(readState.PhysicalDisks())
 	}
-	resources, _ := monitor.UnifiedResourceSnapshot()
 	accumulateInstallSnapshotUnifiedResourceCounts(counts, resources)
 	counts.ActiveAlerts += len(monitor.ActiveAlertsSnapshot())
 }

@@ -198,12 +198,14 @@ func normalizeEnvAuthPassword(raw string) (string, error) {
 // NOTE: The envconfig tags are legacy and not used - configuration is loaded from encrypted JSON files
 type Config struct {
 	// Server settings
-	BindAddress  string
-	FrontendPort int `envconfig:"FRONTEND_PORT" default:"7655"`
-	ConfigPath   string
-	DataPath     string
-	AppRoot      string `json:"-"`                                // Root directory of the application (where binary lives)
-	PublicURL    string `envconfig:"PULSE_PUBLIC_URL" default:""` // Full URL to access Pulse (e.g., http://198.51.100.100:7655)
+	BindAddress           string
+	FrontendPort          int `envconfig:"FRONTEND_PORT" default:"7655"`
+	ConfigPath            string
+	DataPath              string
+	canonicalConfigDirKey string
+	canonicalDataDirKey   string
+	AppRoot               string `json:"-"`                                // Root directory of the application (where binary lives)
+	PublicURL             string `envconfig:"PULSE_PUBLIC_URL" default:""` // Full URL to access Pulse (e.g., http://198.51.100.100:7655)
 	// PublicURLAutoDetected marks PublicURL as a boot-time or request-time
 	// guess rather than operator configuration. Auto-detected values yield to
 	// the live request origin when advertising URLs (refs #1692).
@@ -945,136 +947,48 @@ func load(initLogging bool) (*Config, error) {
 		}
 
 		// Load system configuration
+		consentFenceActive := persistence.HasDurableRootConsentImportFence()
 		if systemSettings, err := loadSystemSettingsWithRetry(persistence.LoadSystemSettings); err == nil && systemSettings != nil {
-			// Load polling intervals if configured
-			if systemSettings.PVEPollingInterval > 0 {
-				cfg.PVEPollingInterval = time.Duration(systemSettings.PVEPollingInterval) * time.Second
+			applyLoadedSystemSettings(cfg, systemSettings)
+			if consentFenceActive {
+				cfg.TelemetryEnabled = false
+				log.Warn().Str("file", persistence.systemFile).Msg("Durable root import consent fence active, keeping telemetry disabled until settings are saved")
 			}
-			if systemSettings.PBSPollingInterval > 0 {
-				cfg.PBSPollingInterval = time.Duration(systemSettings.PBSPollingInterval) * time.Second
-			}
-			if systemSettings.PMGPollingInterval > 0 {
-				cfg.PMGPollingInterval = time.Duration(systemSettings.PMGPollingInterval) * time.Second
-			}
-
-			if systemSettings.BackupPollingInterval > 0 {
-				cfg.BackupPollingInterval = time.Duration(systemSettings.BackupPollingInterval) * time.Second
-			} else if systemSettings.BackupPollingInterval == 0 {
-				cfg.BackupPollingInterval = 0
-			}
-			if systemSettings.BackupPollingEnabled != nil {
-				cfg.EnableBackupPolling = *systemSettings.BackupPollingEnabled
-			}
-			if systemSettings.AdaptivePollingEnabled != nil {
-				cfg.AdaptivePollingEnabled = *systemSettings.AdaptivePollingEnabled
-			}
-			if systemSettings.AdaptivePollingBaseInterval > 0 {
-				cfg.AdaptivePollingBaseInterval = time.Duration(systemSettings.AdaptivePollingBaseInterval) * time.Second
-			}
-			if systemSettings.AdaptivePollingMinInterval > 0 {
-				cfg.AdaptivePollingMinInterval = time.Duration(systemSettings.AdaptivePollingMinInterval) * time.Second
-			}
-			if systemSettings.AdaptivePollingMaxInterval > 0 {
-				cfg.AdaptivePollingMaxInterval = time.Duration(systemSettings.AdaptivePollingMaxInterval) * time.Second
-			}
-
-			cfg.UpdateChannel = EffectiveUpdateChannel(systemSettings.UpdateChannel, cfg.UpdateChannel)
-			proEdition := edition.IsPro()
-			cfg.AutoUpdateProConsent = EffectiveAutoUpdateProConsent(systemSettings.AutoUpdateEnabled, proEdition, systemSettings.AutoUpdateProConsent)
-			cfg.AutoUpdatePreviewConsent = EffectiveAutoUpdatePreviewConsent(cfg.UpdateChannel, systemSettings.AutoUpdateEnabled, systemSettings.AutoUpdatePreviewConsent)
-			if proEdition && !cfg.AutoUpdateProConsent {
-				cfg.AutoUpdatePreviewConsent = false
-			}
-			cfg.AutoUpdateEnabled = EffectiveAutoUpdateEnabledForEdition(cfg.UpdateChannel, systemSettings.AutoUpdateEnabled, systemSettings.AutoUpdatePreviewConsent, proEdition, systemSettings.AutoUpdateProConsent)
-			if IsAutoUpdateDisabledByEnv() {
-				if cfg.EnvOverrides == nil {
-					cfg.EnvOverrides = make(map[string]bool)
-				}
-				cfg.EnvOverrides["autoUpdateEnabled"] = true
-			}
-			if systemSettings.AllowedOrigins != "" {
-				cfg.AllowedOrigins = systemSettings.AllowedOrigins
-			}
-			if systemSettings.ConnectionTimeout > 0 {
-				cfg.ConnectionTimeout = time.Duration(systemSettings.ConnectionTimeout) * time.Second
-			}
-			if systemSettings.LogLevel != "" {
-				cfg.LogLevel = systemSettings.LogLevel
-			}
-			// Always load DiscoveryEnabled even if false
-			cfg.DiscoveryEnabled = systemSettings.DiscoveryEnabled
-			if systemSettings.DiscoverySubnet != "" {
-				cfg.DiscoverySubnet = systemSettings.DiscoverySubnet
-			}
-			cfg.Discovery = NormalizeDiscoveryConfig(CloneDiscoveryConfig(systemSettings.DiscoveryConfig))
-			cfg.TemperatureMonitoringEnabled = systemSettings.TemperatureMonitoringEnabled
-			// Load DNS cache timeout
-			if systemSettings.DNSCacheTimeout > 0 {
-				cfg.DNSCacheTimeout = time.Duration(systemSettings.DNSCacheTimeout) * time.Second
-			}
-			// Load SSH port
-			if systemSettings.SSHPort > 0 {
-				cfg.SSHPort = systemSettings.SSHPort
-			} else {
-				cfg.SSHPort = 22 // Default SSH port
-			}
-			// Load HideLocalLogin
-			cfg.HideLocalLogin = systemSettings.HideLocalLogin
-			// Load DisableDockerUpdateActions (hide Docker update buttons)
-			cfg.DisableDockerUpdateActions = systemSettings.DisableDockerUpdateActions
-			// Load the Proxmox guest Docker inventory opt-in (env var overrides below)
-			cfg.EnableProxmoxGuestDockerInventory = systemSettings.EnableProxmoxGuestDockerInventory
-			// Load TelemetryEnabled (enabled by default; nil means true for upgrading users)
-			if systemSettings.TelemetryEnabled != nil {
-				cfg.TelemetryEnabled = *systemSettings.TelemetryEnabled
-			} else {
-				cfg.TelemetryEnabled = true // default: enabled
-			}
-			// Load PublicURL from settings (will be overridden by env var if set)
-			if systemSettings.PublicURL != "" {
-				cfg.PublicURL = systemSettings.PublicURL
-			}
-
-			// Load metrics retention settings (only override if explicitly set)
-			if systemSettings.MetricsRetentionRawHours > 0 {
-				cfg.MetricsRetentionRawHours = systemSettings.MetricsRetentionRawHours
-			}
-			if systemSettings.MetricsRetentionMinuteHours > 0 {
-				cfg.MetricsRetentionMinuteHours = systemSettings.MetricsRetentionMinuteHours
-			}
-			if systemSettings.MetricsRetentionHourlyDays > 0 {
-				cfg.MetricsRetentionHourlyDays = systemSettings.MetricsRetentionHourlyDays
-			}
-			if systemSettings.MetricsRetentionDailyDays > 0 {
-				cfg.MetricsRetentionDailyDays = systemSettings.MetricsRetentionDailyDays
-			}
-
-			// APIToken is not loaded from system.json; it is kept in sync from APITokens.
-			log.Info().
-				Str("updateChannel", cfg.UpdateChannel).
-				Str("logLevel", cfg.LogLevel).
-				Dur("dnsCacheTimeout", cfg.DNSCacheTimeout).
-				Int("metricsRetentionDailyDays", cfg.MetricsRetentionDailyDays).
-				Msg("Loaded system configuration")
-		} else if err != nil {
-			// A read failure is not a missing file: leave system.json on disk
-			// untouched and run on defaults rather than recreating it.
-			log.Warn().Err(err).Str("file", persistence.systemFile).Msg("Failed to load system settings; using defaults for this run")
+		} else if err != nil || consentFenceActive {
+			// A read failure or an active durable import consent fence is NOT a
+			// fresh install: leave system.json untouched and keep telemetry
+			// disabled so a failed/interrupted import can never undo an opt-out.
+			cfg.TelemetryEnabled = false
+			log.Warn().Err(err).Bool("consent_fence_active", consentFenceActive).Str("file", persistence.systemFile).Msg("Failed to load system settings, keeping telemetry disabled for this run")
 		} else {
-			// No system.json exists - create default one
+			// No system.json existed on initial load; initialize atomically so
+			// a concurrent settings save (such as a live opt-out or polling
+			// interval change during reload) is never overwritten with defaults,
+			// then apply ALL fields from the winning file through the ordinary path.
 			log.Info().Msg("No system.json found, creating default")
 			defaultSettings := DefaultSystemSettings()
 			defaultSettings.ConnectionTimeout = int(cfg.ConnectionTimeout.Seconds())
-			if err := persistence.SaveSystemSettings(*defaultSettings); err != nil {
+			if err := persistence.InitializeSystemSettings(*defaultSettings); err != nil {
 				log.Warn().Err(err).Msg("Failed to create default system.json")
+			}
+			if winning, readErr := persistence.LoadSystemSettingsQuiet(); readErr != nil {
+				cfg.TelemetryEnabled = false
+				log.Warn().Err(readErr).Str("file", persistence.systemFile).Msg("Failed to re-read system settings after initialization, disabling telemetry for this run")
+			} else if winning != nil {
+				applyLoadedSystemSettings(cfg, winning)
 			}
 		}
 
 	}
 
-	// API tokens are an authentication boundary. Starting with an unreadable or
-	// unpersistable token inventory would silently turn token-only mode into an
-	// unconfigured runtime. Fail startup/reload instead of weakening auth.
+	// API tokens are an authentication boundary. Starting with an unreadable,
+	// unpersistable, or partially rolled-back token inventory would silently
+	// adopt ambiguous credentials. Fail startup/reload instead of weakening auth.
+	if rollbackFailed, inFlight := persistence.RootTokensImportState(); rollbackFailed {
+		return nil, fmt.Errorf("load API tokens: %w", ErrRootTokensImportRollbackFailed)
+	} else if inFlight {
+		return nil, fmt.Errorf("load API tokens: %w", ErrRootImportActive)
+	}
 	tokens, err := persistence.LoadAPITokens()
 	if err != nil {
 		return nil, fmt.Errorf("load API tokens: %w", err)
@@ -1832,6 +1746,7 @@ func load(initLogging bool) (*Config, error) {
 		return nil, fmt.Errorf("load config: invalid configuration: %w", err)
 	}
 
+	cfg.BindCanonicalDirKeys()
 	return cfg, nil
 }
 
@@ -2008,4 +1923,107 @@ func getOutboundIP() string {
 		return ""
 	}
 	return localAddr.IP.String()
+}
+
+func applyLoadedSystemSettings(cfg *Config, systemSettings *SystemSettings) {
+	if cfg == nil || systemSettings == nil {
+		return
+	}
+	if systemSettings.PVEPollingInterval > 0 {
+		cfg.PVEPollingInterval = time.Duration(systemSettings.PVEPollingInterval) * time.Second
+	}
+	if systemSettings.PBSPollingInterval > 0 {
+		cfg.PBSPollingInterval = time.Duration(systemSettings.PBSPollingInterval) * time.Second
+	}
+	if systemSettings.PMGPollingInterval > 0 {
+		cfg.PMGPollingInterval = time.Duration(systemSettings.PMGPollingInterval) * time.Second
+	}
+	if systemSettings.BackupPollingInterval > 0 {
+		cfg.BackupPollingInterval = time.Duration(systemSettings.BackupPollingInterval) * time.Second
+	} else if systemSettings.BackupPollingInterval == 0 {
+		cfg.BackupPollingInterval = 0
+	}
+	if systemSettings.BackupPollingEnabled != nil {
+		cfg.EnableBackupPolling = *systemSettings.BackupPollingEnabled
+	}
+	if systemSettings.AdaptivePollingEnabled != nil {
+		cfg.AdaptivePollingEnabled = *systemSettings.AdaptivePollingEnabled
+	}
+	if systemSettings.AdaptivePollingBaseInterval > 0 {
+		cfg.AdaptivePollingBaseInterval = time.Duration(systemSettings.AdaptivePollingBaseInterval) * time.Second
+	}
+	if systemSettings.AdaptivePollingMinInterval > 0 {
+		cfg.AdaptivePollingMinInterval = time.Duration(systemSettings.AdaptivePollingMinInterval) * time.Second
+	}
+	if systemSettings.AdaptivePollingMaxInterval > 0 {
+		cfg.AdaptivePollingMaxInterval = time.Duration(systemSettings.AdaptivePollingMaxInterval) * time.Second
+	}
+
+	cfg.UpdateChannel = EffectiveUpdateChannel(systemSettings.UpdateChannel, cfg.UpdateChannel)
+	proEdition := edition.IsPro()
+	cfg.AutoUpdateProConsent = EffectiveAutoUpdateProConsent(systemSettings.AutoUpdateEnabled, proEdition, systemSettings.AutoUpdateProConsent)
+	cfg.AutoUpdatePreviewConsent = EffectiveAutoUpdatePreviewConsent(cfg.UpdateChannel, systemSettings.AutoUpdateEnabled, systemSettings.AutoUpdatePreviewConsent)
+	if proEdition && !cfg.AutoUpdateProConsent {
+		cfg.AutoUpdatePreviewConsent = false
+	}
+	cfg.AutoUpdateEnabled = EffectiveAutoUpdateEnabledForEdition(cfg.UpdateChannel, systemSettings.AutoUpdateEnabled, systemSettings.AutoUpdatePreviewConsent, proEdition, systemSettings.AutoUpdateProConsent)
+	if IsAutoUpdateDisabledByEnv() {
+		if cfg.EnvOverrides == nil {
+			cfg.EnvOverrides = make(map[string]bool)
+		}
+		cfg.EnvOverrides["autoUpdateEnabled"] = true
+	}
+	if systemSettings.AllowedOrigins != "" {
+		cfg.AllowedOrigins = systemSettings.AllowedOrigins
+	}
+	if systemSettings.ConnectionTimeout > 0 {
+		cfg.ConnectionTimeout = time.Duration(systemSettings.ConnectionTimeout) * time.Second
+	}
+	if systemSettings.LogLevel != "" {
+		cfg.LogLevel = systemSettings.LogLevel
+	}
+	cfg.DiscoveryEnabled = systemSettings.DiscoveryEnabled
+	if systemSettings.DiscoverySubnet != "" {
+		cfg.DiscoverySubnet = systemSettings.DiscoverySubnet
+	}
+	cfg.Discovery = NormalizeDiscoveryConfig(CloneDiscoveryConfig(systemSettings.DiscoveryConfig))
+	cfg.TemperatureMonitoringEnabled = systemSettings.TemperatureMonitoringEnabled
+	if systemSettings.DNSCacheTimeout > 0 {
+		cfg.DNSCacheTimeout = time.Duration(systemSettings.DNSCacheTimeout) * time.Second
+	}
+	if systemSettings.SSHPort > 0 {
+		cfg.SSHPort = systemSettings.SSHPort
+	} else {
+		cfg.SSHPort = 22
+	}
+	cfg.HideLocalLogin = systemSettings.HideLocalLogin
+	cfg.DisableDockerUpdateActions = systemSettings.DisableDockerUpdateActions
+	cfg.EnableProxmoxGuestDockerInventory = systemSettings.EnableProxmoxGuestDockerInventory
+	if systemSettings.TelemetryEnabled != nil {
+		cfg.TelemetryEnabled = *systemSettings.TelemetryEnabled
+	} else {
+		cfg.TelemetryEnabled = true
+	}
+	if systemSettings.PublicURL != "" {
+		cfg.PublicURL = systemSettings.PublicURL
+	}
+	if systemSettings.MetricsRetentionRawHours > 0 {
+		cfg.MetricsRetentionRawHours = systemSettings.MetricsRetentionRawHours
+	}
+	if systemSettings.MetricsRetentionMinuteHours > 0 {
+		cfg.MetricsRetentionMinuteHours = systemSettings.MetricsRetentionMinuteHours
+	}
+	if systemSettings.MetricsRetentionHourlyDays > 0 {
+		cfg.MetricsRetentionHourlyDays = systemSettings.MetricsRetentionHourlyDays
+	}
+	if systemSettings.MetricsRetentionDailyDays > 0 {
+		cfg.MetricsRetentionDailyDays = systemSettings.MetricsRetentionDailyDays
+	}
+
+	log.Info().
+		Str("updateChannel", cfg.UpdateChannel).
+		Str("logLevel", cfg.LogLevel).
+		Dur("dnsCacheTimeout", cfg.DNSCacheTimeout).
+		Int("metricsRetentionDailyDays", cfg.MetricsRetentionDailyDays).
+		Msg("Loaded system configuration")
 }

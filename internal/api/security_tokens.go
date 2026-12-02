@@ -233,40 +233,50 @@ func (r *Router) createAPITokenRecord(
 	config.Mu.Lock()
 	defer config.Mu.Unlock()
 
-	callerToken, failure := r.currentTokenMutationCallerLocked(req)
-	if failure != nil {
-		return "", nil, failure
-	}
-	if callerToken != nil {
-		for _, requested := range scopes {
-			if !callerToken.HasScope(requested) {
-				return "", nil, fmt.Errorf("Cannot grant scope %q: your token does not have this scope", requested)
+	var txErr error
+	_ = r.withTokenMutationWriteLocks(req, func(lockState tokenMutationLocksState) error {
+		callerToken, failure := r.currentTokenMutationCallerWithTenantLocked(req, lockState)
+		if failure != nil {
+			txErr = failure
+			return nil
+		}
+		if callerToken != nil {
+			for _, requested := range scopes {
+				if !callerToken.HasScope(requested) {
+					txErr = fmt.Errorf("Cannot grant scope %q: your token does not have this scope", requested)
+					return nil
+				}
 			}
 		}
-	}
 
-	// A full-access token in the default organization is instance-wide. A
-	// caller that is not itself instance-wide must not mint one, even if it
-	// holds every scope, because it would escape its own organization binding.
-	if callerToken != nil &&
-		tokenHasInstanceWideAuthority(record) && !tokenHasInstanceWideAuthority(callerToken) {
-		return "", nil, fmt.Errorf("Cannot grant scope %q in the default organization: your token is not an instance-wide full-access token", config.ScopeWildcard)
-	}
-	setAPITokenOwnerUserID(record, apiTokenOwnerUserIDForRequest(r.config, req))
-
-	previousTokens := append([]config.APITokenRecord(nil), r.config.APITokens...)
-	r.config.APITokens = append(r.config.APITokens, *record)
-	r.config.SortAPITokens()
-
-	if r.persistence != nil {
-		if err := r.persistence.SaveAPITokens(r.config.APITokens); err != nil {
-			// The new record sorts newest-first, so truncating the sorted slice
-			// would remove an older valid token and leave the unreturned token
-			// active. Restore the complete pre-mutation inventory instead.
-			r.config.APITokens = previousTokens
-			r.config.SortAPITokens()
-			return "", nil, fmt.Errorf("persist token: %w", err)
+		// A full-access token in the default organization is instance-wide. A
+		// caller that is not itself instance-wide must not mint one, even if it
+		// holds every scope, because it would escape its own organization binding.
+		if callerToken != nil &&
+			tokenHasInstanceWideAuthority(record) && !tokenHasInstanceWideAuthority(callerToken) {
+			txErr = fmt.Errorf("Cannot grant scope %q in the default organization: your token is not an instance-wide full-access token", config.ScopeWildcard)
+			return nil
 		}
+		setAPITokenOwnerUserID(record, apiTokenOwnerUserIDForRequest(r.config, req))
+
+		previousTokens := append([]config.APITokenRecord(nil), r.config.APITokens...)
+		r.config.APITokens = append(r.config.APITokens, *record)
+		r.config.SortAPITokens()
+
+		if r.persistence != nil {
+			if err := r.persistence.SaveAPITokensAlreadyLocked(r.config.APITokens); err != nil {
+				if !config.IsDurablePublishSyncError(err) {
+					r.config.APITokens = previousTokens
+					r.config.SortAPITokens()
+				}
+				txErr = fmt.Errorf("persist token: %w", err)
+				return nil
+			}
+		}
+		return nil
+	})
+	if txErr != nil {
+		return "", nil, txErr
 	}
 
 	// The stored record and the result must not share mutable metadata after
@@ -530,99 +540,147 @@ func (r *Router) handleUpdateAPIToken(w http.ResponseWriter, req *http.Request) 
 	}
 
 	config.Mu.Lock()
-	// Keep validation and durable save/rollback atomic, but never retain
-	// configuration ownership across audit destinations or HTTP output.
-
-	callerToken, failure := r.currentTokenMutationCallerLocked(req)
-	if failure != nil {
-		config.Mu.Unlock()
-		r.auditTokenEvent(req, "token_updated", false, "Caller authority changed before token update")
-		failure.write(w)
-		return
-	}
-
-	tokenIndex := -1
-	for idx := range r.config.APITokens {
-		if r.config.APITokens[idx].ID == tokenID {
-			tokenIndex = idx
-			break
+	// Keep pending root-import refresh, validation, and durable save/rollback
+	// inside one directory-scoped transaction, never retaining locks across
+	// audit destinations or HTTP output.
+	var (
+		updateDone    bool
+		updateAfter   func()
+		updatedRecord config.APITokenRecord
+		oldRecord     config.APITokenRecord
+	)
+	_ = r.withTokenMutationWriteLocks(req, func(lockState tokenMutationLocksState) error {
+		callerToken, failure := r.currentTokenMutationCallerWithTenantLocked(req, lockState)
+		if failure != nil {
+			updateAfter = func() {
+				r.auditTokenEvent(req, "token_updated", false, "Caller authority changed before token update")
+				failure.write(w)
+			}
+			return nil
 		}
-	}
-	if tokenIndex == -1 {
-		config.Mu.Unlock()
-		r.auditTokenEvent(req, "token_updated", false, fmt.Sprintf("API token id=%s not found for update", tokenID))
-		http.Error(w, "Token not found", http.StatusNotFound)
-		return
-	}
 
-	if !callerTokenMayManage(callerToken, &r.config.APITokens[tokenIndex]) {
-		config.Mu.Unlock()
-		r.auditTokenEvent(req, "token_updated", false, fmt.Sprintf("Organization boundary denied: caller cannot manage token id=%s", tokenID))
-		http.Error(w, "Token not found", http.StatusNotFound)
-		return
-	}
-
-	storedRecord := r.config.APITokens[tokenIndex]
-	oldRecord := storedRecord.Clone()
-
-	// A token-authenticated caller must be able to control both sides of the
-	// transition. Checking the existing scopes prevents a limited caller from
-	// narrowing or otherwise mutating a more privileged credential; checking
-	// the requested scopes prevents widening a token beyond the caller's own
-	// authority, including when editing itself.
-	if payload.Scopes != nil {
-		if callerToken != nil {
-			for _, scope := range oldRecord.Scopes {
-				if !callerToken.HasScope(scope) {
-					config.Mu.Unlock()
-					r.auditTokenEvent(req, "token_updated", false,
-						fmt.Sprintf("Scope update denied: caller missing existing scope %q on target token id=%s", scope, tokenID))
-					http.Error(w, fmt.Sprintf("Cannot update token with scope %q: your token does not have this scope", scope), http.StatusForbidden)
-					return
+		tokenIndex := -1
+		idMatches := 0
+		callerCanManageAnyMatch := false
+		for idx := range r.config.APITokens {
+			if r.config.APITokens[idx].ID == tokenID {
+				idMatches++
+				if tokenIndex == -1 {
+					tokenIndex = idx
+				}
+				if callerTokenMayManage(callerToken, &r.config.APITokens[idx]) {
+					callerCanManageAnyMatch = true
 				}
 			}
-			for _, scope := range scopes {
-				if !callerToken.HasScope(scope) {
-					config.Mu.Unlock()
-					r.auditTokenEvent(req, "token_updated", false,
-						fmt.Sprintf("Scope update denied: caller cannot grant scope %q on target token id=%s", scope, tokenID))
-					http.Error(w, fmt.Sprintf("Cannot grant scope %q: your token does not have this scope", scope), http.StatusForbidden)
-					return
+		}
+		if tokenIndex == -1 {
+			updateAfter = func() {
+				r.auditTokenEvent(req, "token_updated", false, fmt.Sprintf("API token id=%s not found for update", tokenID))
+				http.Error(w, "Token not found", http.StatusNotFound)
+			}
+			return nil
+		}
+		if !callerCanManageAnyMatch {
+			updateAfter = func() {
+				r.auditTokenEvent(req, "token_updated", false, fmt.Sprintf("Organization boundary denied: caller cannot manage token id=%s", tokenID))
+				http.Error(w, "Token not found", http.StatusNotFound)
+			}
+			return nil
+		}
+		if idMatches > 1 {
+			updateAfter = func() {
+				r.auditTokenEvent(req, "token_updated", false, fmt.Sprintf("API token id=%s is ambiguous across %d records, refusing update", tokenID, idMatches))
+				http.Error(w, "Ambiguous token ID", http.StatusConflict)
+			}
+			return nil
+		}
+		if targetHash := strings.TrimSpace(r.config.APITokens[tokenIndex].Hash); targetHash != "" {
+			for idx := range r.config.APITokens {
+				if idx == tokenIndex {
+					continue
+				}
+				if constantTimeStringEqual(strings.TrimSpace(r.config.APITokens[idx].Hash), targetHash) {
+					updateAfter = func() {
+						r.auditTokenEvent(req, "token_updated", false, fmt.Sprintf("API token id=%s shares credential hash with another record, refusing update", tokenID))
+						http.Error(w, "Ambiguous token credential", http.StatusConflict)
+					}
+					return nil
 				}
 			}
-			// Widening a default-organization token to full access makes it
-			// instance-wide, which only an instance-wide caller may create.
-			promoted := oldRecord.Clone()
-			promoted.Scopes = append([]string(nil), scopes...)
-			if tokenHasInstanceWideAuthority(&promoted) && !tokenHasInstanceWideAuthority(callerToken) {
-				config.Mu.Unlock()
-				r.auditTokenEvent(req, "token_updated", false,
-					fmt.Sprintf("Scope update denied: caller cannot make token id=%s instance-wide", tokenID))
-				http.Error(w, fmt.Sprintf("Cannot grant scope %q in the default organization: your token is not an instance-wide full-access token", config.ScopeWildcard), http.StatusForbidden)
-				return
+		}
+
+		storedRecord := r.config.APITokens[tokenIndex]
+		oldRecord = storedRecord.Clone()
+
+		if payload.Scopes != nil {
+			if callerToken != nil {
+				for _, scope := range oldRecord.Scopes {
+					if !callerToken.HasScope(scope) {
+						missingScope := scope
+						updateAfter = func() {
+							r.auditTokenEvent(req, "token_updated", false,
+								fmt.Sprintf("Scope update denied: caller missing existing scope %q on target token id=%s", missingScope, tokenID))
+							http.Error(w, fmt.Sprintf("Cannot update token with scope %q: your token does not have this scope", missingScope), http.StatusForbidden)
+						}
+						return nil
+					}
+				}
+				for _, scope := range scopes {
+					if !callerToken.HasScope(scope) {
+						missingScope := scope
+						updateAfter = func() {
+							r.auditTokenEvent(req, "token_updated", false,
+								fmt.Sprintf("Scope update denied: caller cannot grant scope %q on target token id=%s", missingScope, tokenID))
+							http.Error(w, fmt.Sprintf("Cannot grant scope %q: your token does not have this scope", missingScope), http.StatusForbidden)
+						}
+						return nil
+					}
+				}
+				promoted := oldRecord.Clone()
+				promoted.Scopes = append([]string(nil), scopes...)
+				if tokenHasInstanceWideAuthority(&promoted) && !tokenHasInstanceWideAuthority(callerToken) {
+					updateAfter = func() {
+						r.auditTokenEvent(req, "token_updated", false,
+							fmt.Sprintf("Scope update denied: caller cannot make token id=%s instance-wide", tokenID))
+						http.Error(w, fmt.Sprintf("Cannot grant scope %q in the default organization: your token is not an instance-wide full-access token", config.ScopeWildcard), http.StatusForbidden)
+					}
+					return nil
+				}
 			}
 		}
-	}
 
-	if payload.Scopes != nil {
-		r.config.APITokens[tokenIndex].Scopes = append([]string(nil), scopes...)
-	}
-	if payload.Name != nil {
-		r.config.APITokens[tokenIndex].Name = name
-	}
-	if r.persistence != nil {
-		if err := r.persistence.SaveAPITokens(r.config.APITokens); err != nil {
-			r.config.APITokens[tokenIndex] = storedRecord
-			config.Mu.Unlock()
-			r.auditTokenEvent(req, "token_updated", false, fmt.Sprintf("Failed to persist token update for token id=%s", tokenID))
-			log.Error().Err(err).Str("token_id", tokenID).Msg("Failed to persist API token update")
-			http.Error(w, "Failed to save token", http.StatusInternalServerError)
-			return
+		if payload.Scopes != nil {
+			r.config.APITokens[tokenIndex].Scopes = append([]string(nil), scopes...)
 		}
-	}
+		if payload.Name != nil {
+			r.config.APITokens[tokenIndex].Name = name
+		}
+		if r.persistence != nil {
+			if err := r.persistence.SaveAPITokensAlreadyLocked(r.config.APITokens); err != nil {
+				if !config.IsDurablePublishSyncError(err) {
+					r.config.APITokens[tokenIndex] = storedRecord
+				}
+				saveErr := err
+				updateAfter = func() {
+					r.auditTokenEvent(req, "token_updated", false, fmt.Sprintf("Failed to persist token update for token id=%s", tokenID))
+					log.Error().Err(saveErr).Str("token_id", tokenID).Msg("Failed to persist API token update")
+					http.Error(w, "Failed to save token", http.StatusInternalServerError)
+				}
+				return nil
+			}
+		}
 
-	updatedRecord := r.config.APITokens[tokenIndex].Clone()
+		updatedRecord = r.config.APITokens[tokenIndex].Clone()
+		updateDone = true
+		return nil
+	})
 	config.Mu.Unlock()
+	if !updateDone {
+		if updateAfter != nil {
+			updateAfter()
+		}
+		return
+	}
 	if payload.Scopes != nil {
 		r.auditTokenEvent(req, "token_updated", true,
 			fmt.Sprintf(
@@ -733,71 +791,114 @@ func (r *Router) handleDeleteAPIToken(w http.ResponseWriter, req *http.Request) 
 	}
 
 	config.Mu.Lock()
-	// Keep validation and durable save/rollback atomic, but never retain
-	// configuration ownership across audit destinations or HTTP output.
-
-	callerToken, failure := r.currentTokenMutationCallerLocked(req)
-	if failure != nil {
-		config.Mu.Unlock()
-		r.auditTokenEvent(req, "token_deleted", false, "Caller authority changed before token deletion")
-		failure.write(w)
-		return
-	}
-
-	previousTokens := append([]config.APITokenRecord(nil), r.config.APITokens...)
-	removed := r.config.RemoveAPIToken(tokenID)
-	if removed == nil {
-		config.Mu.Unlock()
-		r.auditTokenEvent(req, "token_deleted", false, fmt.Sprintf("API token id=%s not found for deletion", tokenID))
-		http.Error(w, "Token not found", http.StatusNotFound)
-		return
-	}
-
-	// Scope escalation prevention: if the caller is an API token, they can only
-	// delete tokens whose scopes are a subset of their own. This prevents a
-	// limited-scope token from deleting a broader token and forcing rotation or
-	// lockout on a more privileged credential.
-	if callerToken != nil {
-		if !callerTokenMayManage(callerToken, removed) {
-			// Put the record back before returning so the in-memory config is unchanged.
-			r.config.APITokens = append(r.config.APITokens, *removed)
-			r.config.SortAPITokens()
-			config.Mu.Unlock()
-			r.auditTokenEvent(req, "token_deleted", false,
-				fmt.Sprintf("Organization boundary denied: caller cannot manage token id=%s", tokenID))
-			http.Error(w, "Token not found", http.StatusNotFound)
-			return
+	var (
+		removed  *config.APITokenRecord
+		delDone  bool
+		delAfter func()
+	)
+	_ = r.withTokenMutationWriteLocks(req, func(lockState tokenMutationLocksState) error {
+		callerToken, failure := r.currentTokenMutationCallerWithTenantLocked(req, lockState)
+		if failure != nil {
+			delAfter = func() {
+				r.auditTokenEvent(req, "token_deleted", false, "Caller authority changed before token deletion")
+				failure.write(w)
+			}
+			return nil
 		}
-		for _, targetScope := range removed.Scopes {
-			if !callerToken.HasScope(targetScope) {
-				// Put the record back before returning so the in-memory config is unchanged.
-				r.config.APITokens = append(r.config.APITokens, *removed)
-				r.config.SortAPITokens()
-				config.Mu.Unlock()
-				r.auditTokenEvent(req, "token_deleted", false,
-					fmt.Sprintf("Scope escalation denied: caller missing scope %q on target token id=%s", targetScope, tokenID))
-				http.Error(w, fmt.Sprintf("Cannot delete token with scope %q: your token does not have this scope", targetScope), http.StatusForbidden)
-				return
+
+		previousTokens := append([]config.APITokenRecord(nil), r.config.APITokens...)
+		targetIdx := -1
+		idMatches := 0
+		callerCanManageAnyMatch := callerToken == nil
+		for i := range r.config.APITokens {
+			if r.config.APITokens[i].ID == tokenID {
+				idMatches++
+				targetIdx = i
+				if callerToken != nil && callerTokenMayManage(callerToken, &r.config.APITokens[i]) {
+					callerCanManageAnyMatch = true
+				}
 			}
 		}
-	}
-
-	r.config.SortAPITokens()
-
-	if r.persistence != nil {
-		if err := r.persistence.SaveAPITokens(r.config.APITokens); err != nil {
-			r.config.APITokens = previousTokens
-			r.config.SortAPITokens()
-			config.Mu.Unlock()
-			r.auditTokenEvent(req, "token_deleted", false,
-				fmt.Sprintf("Failed to persist API token deletion for id=%s", tokenID))
-			log.Error().Err(err).Msg("Failed to persist API tokens after deletion")
-			http.Error(w, "Failed to save token deletion", http.StatusInternalServerError)
-			return
+		if idMatches == 0 {
+			delAfter = func() {
+				r.auditTokenEvent(req, "token_deleted", false, fmt.Sprintf("API token id=%s not found for deletion", tokenID))
+				http.Error(w, "Token not found", http.StatusNotFound)
+			}
+			return nil
 		}
-	}
+		if !callerCanManageAnyMatch {
+			delAfter = func() {
+				r.auditTokenEvent(req, "token_deleted", false,
+					fmt.Sprintf("Organization boundary denied: caller cannot manage token id=%s", tokenID))
+				http.Error(w, "Token not found", http.StatusNotFound)
+			}
+			return nil
+		}
+		if idMatches > 1 {
+			delAfter = func() {
+				r.auditTokenEvent(req, "token_deleted", false, fmt.Sprintf("Ambiguous duplicate API token id=%s", tokenID))
+				http.Error(w, "Ambiguous API token identifier", http.StatusConflict)
+			}
+			return nil
+		}
+		targetHash := r.config.APITokens[targetIdx].Hash
+		for i := range r.config.APITokens {
+			if i != targetIdx && constantTimeStringEqual(r.config.APITokens[i].Hash, targetHash) {
+				delAfter = func() {
+					r.auditTokenEvent(req, "token_deleted", false, fmt.Sprintf("Ambiguous duplicate hash for API token id=%s", tokenID))
+					http.Error(w, "Ambiguous API token hash", http.StatusConflict)
+				}
+				return nil
+			}
+		}
+		removedCopy := r.config.APITokens[targetIdx].Clone()
+		removed = &removedCopy
+		r.config.APITokens = append(r.config.APITokens[:targetIdx], r.config.APITokens[targetIdx+1:]...)
 
+		if callerToken != nil {
+			for _, targetScope := range removed.Scopes {
+				if !callerToken.HasScope(targetScope) {
+					r.config.APITokens = append(r.config.APITokens, *removed)
+					r.config.SortAPITokens()
+					missingScope := targetScope
+					delAfter = func() {
+						r.auditTokenEvent(req, "token_deleted", false,
+							fmt.Sprintf("Scope escalation denied: caller missing scope %q on target token id=%s", missingScope, tokenID))
+						http.Error(w, fmt.Sprintf("Cannot delete token with scope %q: your token does not have this scope", missingScope), http.StatusForbidden)
+					}
+					return nil
+				}
+			}
+		}
+
+		r.config.SortAPITokens()
+
+		if r.persistence != nil {
+			if err := r.persistence.SaveAPITokensAlreadyLocked(r.config.APITokens); err != nil {
+				if !config.IsDurablePublishSyncError(err) {
+					r.config.APITokens = previousTokens
+					r.config.SortAPITokens()
+				}
+				saveErr := err
+				delAfter = func() {
+					r.auditTokenEvent(req, "token_deleted", false,
+						fmt.Sprintf("Failed to persist API token deletion for id=%s", tokenID))
+					log.Error().Err(saveErr).Msg("Failed to persist API tokens after deletion")
+					http.Error(w, "Failed to save token deletion", http.StatusInternalServerError)
+				}
+				return nil
+			}
+		}
+		delDone = true
+		return nil
+	})
 	config.Mu.Unlock()
+	if !delDone {
+		if delAfter != nil {
+			delAfter()
+		}
+		return
+	}
 
 	r.auditTokenEvent(req, "token_deleted", true, fmt.Sprintf("Deleted API token id=%s", removed.ID))
 
@@ -829,114 +930,154 @@ func (r *Router) handleRotateAPIToken(w http.ResponseWriter, req *http.Request) 
 	tokenID := strings.TrimSpace(parts[0])
 
 	config.Mu.Lock()
-	// Keep validation and durable save/rollback atomic, but never retain
-	// configuration ownership across audit destinations or HTTP output.
-
-	callerToken, failure := r.currentTokenMutationCallerLocked(req)
-	if failure != nil {
-		config.Mu.Unlock()
-		r.auditTokenEvent(req, "token_rotated", false, "Caller authority changed before token rotation")
-		failure.write(w)
-		return
-	}
-
-	// Find existing token
-	var oldRecord config.APITokenRecord
-	found := false
-	for idx := range r.config.APITokens {
-		if r.config.APITokens[idx].ID == tokenID {
-			oldRecord = r.config.APITokens[idx] // copy for safety (slice may reallocate)
-			found = true
-			break
+	var (
+		rawToken       string
+		newRecord      *config.APITokenRecord
+		responseRecord apiTokenDTO
+		rotateDone     bool
+		rotateAfter    func()
+	)
+	_ = r.withTokenMutationWriteLocks(req, func(lockState tokenMutationLocksState) error {
+		callerToken, failure := r.currentTokenMutationCallerWithTenantLocked(req, lockState)
+		if failure != nil {
+			rotateAfter = func() {
+				r.auditTokenEvent(req, "token_rotated", false, "Caller authority changed before token rotation")
+				failure.write(w)
+			}
+			return nil
 		}
-	}
-	if !found {
-		config.Mu.Unlock()
-		r.auditTokenEvent(req, "token_rotated", false, fmt.Sprintf("API token id=%s not found for rotation", tokenID))
-		http.Error(w, "Token not found", http.StatusNotFound)
-		return
-	}
 
-	// Scope escalation prevention: if the caller is an API token, they can only
-	// rotate tokens whose scopes are a subset of their own. This prevents a
-	// limited-scope token from rotating a wildcard token to obtain its raw value.
-	// The same applies to organizations: a caller bound to one organization
-	// must not rotate, and so obtain the raw value of, another organization's
-	// token.
-	if callerToken != nil {
-		if !callerTokenMayManage(callerToken, &oldRecord) {
-			config.Mu.Unlock()
-			r.auditTokenEvent(req, "token_rotated", false,
-				fmt.Sprintf("Organization boundary denied: caller cannot manage token id=%s", tokenID))
-			http.Error(w, "Token not found", http.StatusNotFound)
-			return
-		}
-		for _, targetScope := range oldRecord.Scopes {
-			if !callerToken.HasScope(targetScope) {
-				config.Mu.Unlock()
-				r.auditTokenEvent(req, "token_rotated", false,
-					fmt.Sprintf("Scope escalation denied: caller missing scope %q on target token id=%s", targetScope, tokenID))
-				http.Error(w, fmt.Sprintf("Cannot rotate token with scope %q: your token does not have this scope", targetScope), http.StatusForbidden)
-				return
+		var oldRecord config.APITokenRecord
+		found := false
+		for idx := range r.config.APITokens {
+			if r.config.APITokens[idx].ID == tokenID {
+				oldRecord = r.config.APITokens[idx]
+				found = true
+				break
 			}
 		}
-	}
-
-	// Generate new token
-	rawToken, err := internalauth.GenerateAPIToken()
-	if err != nil {
-		config.Mu.Unlock()
-		r.auditTokenEvent(req, "token_rotated", false, fmt.Sprintf("Failed to generate replacement token for id=%s", tokenID))
-		log.Error().Err(err).Msg("Failed to generate token during rotation")
-		http.Error(w, "Failed to generate token", http.StatusInternalServerError)
-		return
-	}
-
-	newRecord, err := config.NewAPITokenRecord(rawToken, oldRecord.Name, oldRecord.Scopes)
-	if err != nil {
-		config.Mu.Unlock()
-		r.auditTokenEvent(req, "token_rotated", false, fmt.Sprintf("Failed to construct replacement token for id=%s", tokenID))
-		log.Error().Err(err).Msg("Failed to construct token record during rotation")
-		http.Error(w, "Failed to generate token", http.StatusInternalServerError)
-		return
-	}
-
-	// Preserve org bindings from old token
-	newRecord.OrgID = oldRecord.OrgID
-	newRecord.OrgIDs = append([]string{}, oldRecord.OrgIDs...)
-	if oldRecord.Metadata != nil {
-		newRecord.Metadata = make(map[string]string, len(oldRecord.Metadata))
-		for k, v := range oldRecord.Metadata {
-			newRecord.Metadata[k] = v
+		if !found {
+			rotateAfter = func() {
+				r.auditTokenEvent(req, "token_rotated", false, fmt.Sprintf("API token id=%s not found for rotation", tokenID))
+				http.Error(w, "Token not found", http.StatusNotFound)
+			}
+			return nil
 		}
-	}
-	// Preserve expiration policy if set
-	if oldRecord.ExpiresAt != nil {
-		t := *oldRecord.ExpiresAt
-		newRecord.ExpiresAt = &t
-	}
 
-	// Remove old, add new (rollback if persistence fails)
-	prevTokens := append([]config.APITokenRecord{}, r.config.APITokens...)
-	r.config.RemoveAPIToken(tokenID)
-	r.config.APITokens = append(r.config.APITokens, *newRecord)
-	r.config.SortAPITokens()
-
-	if r.persistence != nil {
-		if err := r.persistence.SaveAPITokens(r.config.APITokens); err != nil {
-			// Rollback the in-memory rotation so the in-memory config stays consistent with disk.
-			r.config.APITokens = prevTokens
-			r.config.SortAPITokens()
-			config.Mu.Unlock()
-			r.auditTokenEvent(req, "token_rotated", false, fmt.Sprintf("Failed to persist rotated token for id=%s", tokenID))
-			log.Error().Err(err).Msg("Failed to persist API tokens after rotation")
-			http.Error(w, "Failed to save rotated token", http.StatusInternalServerError)
-			return
+		if callerToken != nil {
+			if !callerTokenMayManage(callerToken, &oldRecord) {
+				rotateAfter = func() {
+					r.auditTokenEvent(req, "token_rotated", false,
+						fmt.Sprintf("Organization boundary denied: caller cannot manage token id=%s", tokenID))
+					http.Error(w, "Token not found", http.StatusNotFound)
+				}
+				return nil
+			}
+			for _, targetScope := range oldRecord.Scopes {
+				if !callerToken.HasScope(targetScope) {
+					missingScope := targetScope
+					rotateAfter = func() {
+						r.auditTokenEvent(req, "token_rotated", false,
+							fmt.Sprintf("Scope escalation denied: caller missing scope %q on target token id=%s", missingScope, tokenID))
+						http.Error(w, fmt.Sprintf("Cannot rotate token with scope %q: your token does not have this scope", missingScope), http.StatusForbidden)
+					}
+					return nil
+				}
+			}
 		}
-	}
 
-	responseRecord := toAPITokenDTO(*newRecord)
+		var err error
+		rawToken, err = internalauth.GenerateAPIToken()
+		if err != nil {
+			genErr := err
+			rotateAfter = func() {
+				r.auditTokenEvent(req, "token_rotated", false, fmt.Sprintf("Failed to generate replacement token for id=%s", tokenID))
+				log.Error().Err(genErr).Msg("Failed to generate token during rotation")
+				http.Error(w, "Failed to generate token", http.StatusInternalServerError)
+			}
+			return nil
+		}
+
+		newRecord, err = config.NewAPITokenRecord(rawToken, oldRecord.Name, oldRecord.Scopes)
+		if err != nil {
+			recErr := err
+			rotateAfter = func() {
+				r.auditTokenEvent(req, "token_rotated", false, fmt.Sprintf("Failed to construct replacement token for id=%s", tokenID))
+				log.Error().Err(recErr).Msg("Failed to construct token record during rotation")
+				http.Error(w, "Failed to generate token", http.StatusInternalServerError)
+			}
+			return nil
+		}
+
+		newRecord.OrgID = oldRecord.OrgID
+		newRecord.OrgIDs = append([]string{}, oldRecord.OrgIDs...)
+		if oldRecord.Metadata != nil {
+			newRecord.Metadata = make(map[string]string, len(oldRecord.Metadata))
+			for k, v := range oldRecord.Metadata {
+				newRecord.Metadata[k] = v
+			}
+		}
+		if oldRecord.ExpiresAt != nil {
+			t := *oldRecord.ExpiresAt
+			newRecord.ExpiresAt = &t
+		}
+
+		targetIdx := -1
+		idMatches := 0
+		for i := range r.config.APITokens {
+			if r.config.APITokens[i].ID == tokenID {
+				idMatches++
+				targetIdx = i
+			}
+		}
+		if idMatches != 1 {
+			rotateAfter = func() {
+				r.auditTokenEvent(req, "token_rotated", false, fmt.Sprintf("Ambiguous duplicate API token id=%s", tokenID))
+				http.Error(w, "Ambiguous API token identifier", http.StatusConflict)
+			}
+			return nil
+		}
+		for i := range r.config.APITokens {
+			if i != targetIdx && constantTimeStringEqual(r.config.APITokens[i].Hash, oldRecord.Hash) {
+				rotateAfter = func() {
+					r.auditTokenEvent(req, "token_rotated", false, fmt.Sprintf("Ambiguous duplicate hash for API token id=%s", tokenID))
+					http.Error(w, "Ambiguous API token hash", http.StatusConflict)
+				}
+				return nil
+			}
+		}
+		prevTokens := append([]config.APITokenRecord{}, r.config.APITokens...)
+		r.config.APITokens = append(r.config.APITokens[:targetIdx], r.config.APITokens[targetIdx+1:]...)
+		r.config.APITokens = append(r.config.APITokens, *newRecord)
+		r.config.SortAPITokens()
+
+		if r.persistence != nil {
+			if err := r.persistence.SaveAPITokensAlreadyLocked(r.config.APITokens); err != nil {
+				if !config.IsDurablePublishSyncError(err) {
+					r.config.APITokens = prevTokens
+					r.config.SortAPITokens()
+				}
+				saveErr := err
+				rotateAfter = func() {
+					r.auditTokenEvent(req, "token_rotated", false, fmt.Sprintf("Failed to persist rotated token for id=%s", tokenID))
+					log.Error().Err(saveErr).Msg("Failed to persist API tokens after rotation")
+					http.Error(w, "Failed to save rotated token", http.StatusInternalServerError)
+				}
+				return nil
+			}
+		}
+
+		responseRecord = toAPITokenDTO(*newRecord)
+		rotateDone = true
+		return nil
+	})
 	config.Mu.Unlock()
+	if !rotateDone {
+		if rotateAfter != nil {
+			rotateAfter()
+		}
+		return
+	}
 
 	r.auditTokenEvent(req, "token_rotated", true, fmt.Sprintf("Rotated API token old_id=%s new_id=%s", tokenID, newRecord.ID))
 

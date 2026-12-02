@@ -121,7 +121,7 @@ class NotificationRuntimeControls(unittest.TestCase):
                       'webhookAllowedPrivateCIDRs': '127.0.0.1/32'})])
         self.assertEqual(journey.phases, ['deployment-telemetry-lock-preserved'])
         handler = (ROOT / 'internal/api/system_settings.go').read_text()
-        self.assertIn('rawRequest["telemetryEnabled"]; ok && h.config.EnvOverrides["PULSE_TELEMETRY"]', handler)
+        self.assertIn('if telemetryFieldPresent && telemetryEnvLocked {', handler)
 
     def test_policy_readback_requires_disabled_locked_telemetry(self):
         system = {'publicURL': RUNTIME.PUBLIC_URL, 'webhookAllowedPrivateCIDRs': '127.0.0.1/32',
