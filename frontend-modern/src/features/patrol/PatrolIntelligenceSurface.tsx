@@ -23,6 +23,7 @@ import { PatrolRecentWorkPanel } from './PatrolRecentWorkPanel';
 import { PatrolWeeklyDigestCard } from './PatrolWeeklyDigestCard';
 import { PatrolSuppressionRules } from './PatrolSuppressionRules';
 import type { AttentionItem } from '@/api/patrolAttention';
+import { resolvePatrolCheckReadinessState } from './patrolControlPresentation';
 
 interface FindingResourceScope {
   id: string;
@@ -113,6 +114,22 @@ export function PatrolIntelligenceSurface() {
     event.preventDefault();
     activateView(PATROL_WORKSPACE_VIEWS[requestedIndex], true);
   };
+  const patrolCheckState = createMemo(() => {
+    const status = state.patrolStatus?.();
+    const latestRun = state.patrolRunHistory?.value?.()?.[0] ?? null;
+    return resolvePatrolCheckReadinessState({
+      patrolEnabled: state.patrolEnabledLocal(),
+      setupRequired: state.shouldShowPatrolSetupOnly(),
+      checking:
+        Boolean(state.isTriggeringPatrol?.()) ||
+        Boolean(state.manualRunRequested?.()) ||
+        Boolean(state.patrolStream?.isStreaming?.()) ||
+        Boolean(status?.running),
+      latestRun,
+      patrolStatus: status,
+    });
+  });
+
   const openFindings = (item: AttentionItem) => {
     state.setActiveTab('findings');
     state.setSelectedRun(null);
@@ -163,9 +180,7 @@ export function PatrolIntelligenceSurface() {
           class="space-y-4"
         >
           <Show when={state.shouldShowPatrolSetupOnly()}>
-            <div
-              class={`rounded-lg border border-border bg-surface p-4 sm:p-5 ${!state.patrolEnabledLocal() ? 'pointer-events-none opacity-50' : ''}`}
-            >
+            <div class="rounded-lg border border-border bg-surface p-4 sm:p-5">
               <PatrolIntelligenceWorkspace state={state} />
             </div>
           </Show>
@@ -173,6 +188,7 @@ export function PatrolIntelligenceSurface() {
             autonomyLevel={state.autonomyLevel()}
             autonomyLocked={state.autoFixLocked()}
             pendingActionCount={actionInboxStore.pendingActionCount}
+            patrolCheckState={patrolCheckState()}
             onOpenFindings={openFindings}
             findings={() => aiIntelligenceStore.patrolFindings}
           />

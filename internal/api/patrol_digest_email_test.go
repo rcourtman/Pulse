@@ -33,7 +33,7 @@ func TestRenderPatrolDigestEmailMirrorsTheCardInPlainLanguage(t *testing.T) {
 		"Patrol runs: 38", "1520 checks across 40 resources.", "5 alerts looked into.", "1 run failed.",
 		"New issues: 12", "4 still open (1 critical, 3 warning).",
 		"Issues resolved: 9", "7 cleared by Patrol on its own.", "2 dismissed by you.",
-		"Investigated: 4", "1 need you, 2 fixed and verified.",
+		"Investigated: 4", "1 needs you, 2 fixed and verified.",
 		"Fixes run: 2", "1 of 2 verified afterwards.", "1 fix waiting for your approval.",
 		"Estimated spend: $1.23", "40 model calls.",
 		"Ask first. Patrol investigates and prepares fixes, but every change waits for your approval.",

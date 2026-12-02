@@ -137,7 +137,7 @@ describe('PatrolWeeklyDigestCard', () => {
     expect(screen.getByText('4 still open (1 critical, 3 warning).')).toBeInTheDocument();
     expect(screen.getByText('7 cleared by Patrol on its own.')).toBeInTheDocument();
     expect(screen.getByText('2 dismissed by you.')).toBeInTheDocument();
-    expect(screen.getByText('1 need you,')).toBeInTheDocument();
+    expect(screen.getByText('1 needs you,')).toBeInTheDocument();
     expect(screen.getByText('2 fixed and verified.')).toBeInTheDocument();
     expect(screen.getByText('1 of 2 verified afterwards.')).toBeInTheDocument();
     const pendingLink = screen.getByText('1 fix waiting for your approval');

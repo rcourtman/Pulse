@@ -33,8 +33,12 @@ type DigestOutcomeKey = InvestigationOutcome | 'failed';
 
 // Same order and wording as the digest email (PatrolDigestOutcomeOrder and
 // internal/api/patrol_digest_email.go), most actionable first.
-const INVESTIGATION_OUTCOME_COPY: Array<{ key: DigestOutcomeKey; label: string }> = [
-  { key: 'needs_attention', label: 'need you' },
+const INVESTIGATION_OUTCOME_COPY: Array<{
+  key: DigestOutcomeKey;
+  label: string;
+  singularLabel?: string;
+}> = [
+  { key: 'needs_attention', singularLabel: 'needs you', label: 'need you' },
   { key: 'fix_failed', label: 'fix failed' },
   { key: 'fix_verification_failed', label: 'fix not confirmed' },
   { key: 'cannot_fix', label: 'could not fix' },
@@ -69,7 +73,10 @@ export function describeDigestInvestigationOutcomes(
   const lines: string[] = [];
   for (const entry of INVESTIGATION_OUTCOME_COPY) {
     const count = byOutcome[entry.key] ?? 0;
-    if (count > 0) lines.push(`${count} ${entry.label}`);
+    if (count > 0)
+      lines.push(
+        `${count} ${count === 1 && entry.singularLabel ? entry.singularLabel : entry.label}`,
+      );
     if (lines.length >= limit) break;
   }
   return lines;

@@ -669,3 +669,118 @@ export function getPatrolWatchOnlyInvestigationNudge(
     actionLabel: 'Switch to Ask first',
   };
 }
+
+export type PatrolCheckReadinessState =
+  'off' | 'setup_required' | 'pending_first_check' | 'checking' | 'failed' | 'stale' | 'ready';
+
+export interface PatrolCheckReadinessInput {
+  patrolEnabled: boolean;
+  setupRequired: boolean;
+  checking?: boolean;
+  latestRun?:
+    | (Pick<PatrolRunRecord, 'error_count' | 'status'> &
+        Partial<Pick<PatrolRunRecord, 'completed_at'>>)
+    | null;
+  patrolStatus?:
+    | (Pick<PatrolStatus, 'running'> &
+        Partial<
+          Pick<
+            PatrolStatus,
+            'error_count' | 'interval_ms' | 'last_patrol_at' | 'next_patrol_at' | 'runtime_state'
+          >
+        >)
+    | null;
+  nowMs?: number;
+}
+
+export interface PatrolInboxEmptyStatePresentation {
+  trustworthyCalm: boolean;
+  heading: string;
+  detail: string;
+}
+
+export function resolvePatrolCheckReadinessState(
+  input: PatrolCheckReadinessInput,
+): PatrolCheckReadinessState {
+  if (input.setupRequired) return 'setup_required';
+  if (!input.patrolEnabled) return 'off';
+  if (input.checking || input.patrolStatus?.running) return 'checking';
+  if (
+    hasFailedPatrolCheck(input.latestRun) ||
+    normalizeCount(input.patrolStatus?.error_count) > 0
+  ) {
+    return 'failed';
+  }
+  if (
+    isPatrolCoverageStale({
+      latestRun: input.latestRun,
+      nowMs: input.nowMs,
+      patrolStatus: input.patrolStatus,
+    })
+  ) {
+    return 'stale';
+  }
+  const nowMs = input.nowMs ?? Date.now();
+  const lastCheckAt = input.latestRun?.completed_at || input.patrolStatus?.last_patrol_at;
+  if (!lastCheckAt) {
+    return 'pending_first_check';
+  }
+  const lastCheckMs = Date.parse(lastCheckAt);
+  if (!Number.isFinite(lastCheckMs) || lastCheckMs > nowMs) {
+    return 'pending_first_check';
+  }
+  return 'ready';
+}
+
+export function getPatrolInboxEmptyStatePresentation(
+  state: PatrolCheckReadinessState,
+): PatrolInboxEmptyStatePresentation {
+  switch (state) {
+    case 'setup_required':
+      return {
+        trustworthyCalm: false,
+        heading: 'No items in your Inbox',
+        detail:
+          'No open alert items right now. Finish Patrol setup above before Patrol can check your environment.',
+      };
+    case 'off':
+      return {
+        trustworthyCalm: false,
+        heading: 'No items in your Inbox',
+        detail: 'No open alert items right now. Patrol is off.',
+      };
+    case 'pending_first_check':
+      return {
+        trustworthyCalm: false,
+        heading: 'No items in your Inbox',
+        detail: 'No open alert items right now. Patrol has not completed its first check yet.',
+      };
+    case 'checking':
+      return {
+        trustworthyCalm: false,
+        heading: 'No items in your Inbox',
+        detail: 'No open alert items right now. Patrol is checking your environment.',
+      };
+    case 'failed':
+      return {
+        trustworthyCalm: false,
+        heading: 'No items in your Inbox',
+        detail:
+          'No open alert items right now. The last Patrol check did not complete, so Pulse is not treating an empty Inbox as proof of health.',
+      };
+    case 'stale':
+      return {
+        trustworthyCalm: false,
+        heading: 'No items in your Inbox',
+        detail:
+          'No open alert items right now. The last Patrol check is out of date, so run a check to refresh coverage.',
+      };
+    case 'ready':
+    default:
+      return {
+        trustworthyCalm: true,
+        heading: 'Nothing needs you right now',
+        detail: 'No active issues found.',
+      };
+  }
+}
