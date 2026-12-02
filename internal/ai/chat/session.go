@@ -846,6 +846,12 @@ func (s *SessionStore) TrimMessages(id string, keepMostRecent int) error {
 
 // AddMessage adds a message to a session
 func (s *SessionStore) AddMessage(id string, msg Message) error {
+	return s.AppendMessagesAndTrim(id, []Message{msg}, 0)
+}
+
+// AppendMessagesAndTrim appends a batch of messages to a session and optionally
+// trims it to keepMostRecent messages in a single read-modify-write cycle.
+func (s *SessionStore) AppendMessagesAndTrim(id string, msgs []Message, keepMostRecent int) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -854,23 +860,37 @@ func (s *SessionStore) AddMessage(id string, msg Message) error {
 		return err
 	}
 
-	// Generate message ID if not set
-	if msg.ID == "" {
-		msg.ID = uuid.New().String()
-	}
-	if msg.Timestamp.IsZero() {
-		msg.Timestamp = time.Now()
-	}
-	msg = msg.NormalizeCollections()
+	now := time.Now()
+	changed := false
+	for _, msg := range msgs {
+		if msg.ID == "" {
+			msg.ID = uuid.New().String()
+		}
+		if msg.Timestamp.IsZero() {
+			msg.Timestamp = now
+		}
+		msg = msg.NormalizeCollections()
+		data.Messages = append(data.Messages, msg)
+		changed = true
 
-	data.Messages = append(data.Messages, msg)
-	data.UpdatedAt = time.Now()
-
-	// Auto-generate title from first user message if not set
-	if data.Title == "" && msg.Role == "user" && msg.Content != "" {
-		data.Title = generateTitle(msg.Content)
+		// Auto-generate title from first user message if not set
+		if data.Title == "" && msg.Role == "user" && msg.Content != "" {
+			data.Title = generateTitle(msg.Content)
+		}
 	}
 
+	if keepMostRecent > 0 && len(data.Messages) > keepMostRecent {
+		start := len(data.Messages) - keepMostRecent
+		trimmed := make([]Message, keepMostRecent)
+		copy(trimmed, data.Messages[start:])
+		data.Messages = trimmed
+		changed = true
+	}
+
+	if !changed {
+		return nil
+	}
+	data.UpdatedAt = now
 	return s.writeSession(*data)
 }
 
