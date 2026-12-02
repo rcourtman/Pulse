@@ -378,14 +378,21 @@ class NavigationHelpDocsTest(unittest.TestCase):
             (ROOT / "frontend-modern/public/docs/VM_DISK_MONITORING.md").read_text(encoding="utf-8"),
         )
 
-        # Keep preview-only standaloneVms out of stable user guides.
-        for name, text in (("UNIFIED_RESOURCES.md", unified), ("VM_DISK_MONITORING.md", vm_disk)):
-            with self.subTest(preview_guard=name):
-                self.assertNotIn("/standalone/vms", text)
-                self.assertNotIn("Machines VMs", text)
+        # infrastructureMap and standaloneVms are Stage 5 released (#5665);
+        # UNIFIED_RESOURCES.md documents both alongside the TrueNAS Protection
+        # stale-reading banner (#5675).
+        feature_releases = (
+            ROOT / "frontend-modern/src/utils/featureReleases.json"
+        ).read_text(encoding="utf-8")
+        self.assertIn('"infrastructureMap"', feature_releases)
+        self.assertIn('"standaloneVms"', feature_releases)
+        self.assertIn("Some TrueNAS protection readings are stale.", source("features/truenas/TrueNASProtectionTable.tsx"))
 
         unified_norm = " ".join(unified.split())
         for phrase in (
+            "| **Map** | Interactive infrastructure map across monitored networks, hosts, workloads, storage, and checks (`/map`) |",
+            "**Machines → VMs** at `/standalone/vms`",
+            "**Some TrueNAS protection readings are stale.** banner appears on **TrueNAS → Protection** (`/truenas/protection`)",
             "| `health` | Backend-owned canonical health envelope with a `verdict` (including `stale` and `critical`) and stable `reasons` (`code` such as `telemetry_stale` plus optional detail) |",
             "### Stale Pulse Agent telemetry on Machines",
             "**Machines** (`/standalone/machines`)",
