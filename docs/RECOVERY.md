@@ -46,15 +46,25 @@ There is no top-level Recovery page. Open the existing platform view:
   See [Proxmox replication freshness](#proxmox-replication-freshness).
 - **TrueNAS → Protection** (`/truenas/protection`): snapshots and replication
   activity reported by the TrueNAS connection. When the owning TrueNAS system
-  has a collection error, stale telemetry, or goes offline in Pulse, cached
-  events surface amber **Stale data** indicators (**Stale** on phones for stale
-  **Healthy** rows), move out of **Healthy** and **Running** into **Attention**
-  and the dynamic **Stale** filter chip, and show **Status** and **Last
-  reported** with a stale warning notice in expanded details. See
+  has a collection error, stale telemetry, or goes offline in Pulse,
+  **Snapshots & Replication** shows a filter-aware amber warning banner above
+  the table (**Some TrueNAS protection readings are stale.** `Affected snapshot
+  and replication outcomes reflect the last successful TrueNAS poll. Newer runs
+  or failures may be missing.`). The banner hides when status or search filters
+  narrow to current-only rows or when live polling recovers, and coexists with
+  refresh-failure alerts. Cached events surface amber **Stale data** indicators
+  (**Stale** on phones for stale **Healthy** rows), move out of **Healthy** and
+  **Running** into **Attention** and the dynamic **Stale** filter chip, and show
+  **Status** and **Last reported** with a stale warning notice in expanded
+  details. See
   [Read TrueNAS protection evidence](TRUENAS.md#read-truenas-protection-evidence).
 - **Kubernetes**: recovery records depend on the agent reporting VolumeSnapshot
   or Velero inventory. An installed agent or a connected cluster does not
-  establish that either is available.
+  establish that either is available. When Kubernetes reporting stops updating,
+  an amber **Some Kubernetes readings are stale** banner appears across
+  Kubernetes tabs alongside row and drawer **Stale data** cues until live
+  reporting recovers. See
+  [Stale Kubernetes readings](KUBERNETES.md#stale-kubernetes-readings).
 
 Provider collection is separate from presentation. Not every platform displays
 the same columns or filters, and a missing reading is not proof that no backup

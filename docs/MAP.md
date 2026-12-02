@@ -20,10 +20,10 @@ Switch between **By host** and **By role** in the toolbar at any time. Your layo
 
 Each tile has a status dot: healthy, needs attention, critical, not reporting
 or off. A tile whose monitoring source has stopped reporting never shows a
-green healthy dot—it switches to **not reporting** while keeping stronger
+green healthy dot. It switches to **not reporting** while keeping stronger
 **critical** and **needs attention** verdicts ahead of staleness. When visible
-resources in your current view have stopped reporting—or when no fresh
-telemetry has arrived recently across the estate—a warning banner above the map
+resources in your current view have stopped reporting or no fresh telemetry has
+arrived recently across the estate, a warning banner above the map
 (`Some map readings are stale.` or `Map readings are stale.`) tells you that
 shown status and metrics reflect the last received report rather than current
 conditions. The banner updates across **By host** and **By role** layouts and
