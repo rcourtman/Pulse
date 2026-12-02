@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify Relay API reference and Preview Map inspector documentation against live source."""
+"""Verify Relay API reference and released Map inspector documentation against live source."""
 
 import json
 from pathlib import Path
@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[2]
 
 class RelayAndMapDocsTest(unittest.TestCase):
     def test_shipped_mirrors_match_repo_docs(self) -> None:
-        for name in ("RELAY.md", "MAP.md"):
+        for name in ("RELAY.md", "MAP.md", "README.md", "AVAILABILITY.md", "API.md"):
             with self.subTest(doc=name):
                 self.assertEqual(
                     (ROOT / "docs" / name).read_bytes(),
@@ -42,17 +42,18 @@ class RelayAndMapDocsTest(unittest.TestCase):
         self.assertIn("administrator access for browser sessions", relay_doc)
         self.assertIn("`relay:mobile:access` or `settings:read`", relay_doc)
 
-    def test_map_doc_describes_bottom_inspector_bar_and_stays_unlinked_before_release(self) -> None:
+    def test_map_doc_describes_bottom_inspector_bar_and_is_linked_when_released(self) -> None:
         map_doc = (ROOT / "docs/MAP.md").read_text(encoding="utf-8")
         surface = (
             ROOT / "frontend-modern/src/features/infrastructureMap/InfrastructureMapSurface.tsx"
         ).read_text(encoding="utf-8")
         docs_readme = (ROOT / "docs/README.md").read_text(encoding="utf-8")
+        availability_doc = (ROOT / "docs/AVAILABILITY.md").read_text(encoding="utf-8")
         releases = json.loads(
             (ROOT / "frontend-modern/src/utils/featureReleases.json").read_text(encoding="utf-8")
         )
 
-        self.assertNotEqual(releases["infrastructureMap"]["stage"], "released")
+        self.assertEqual(releases["infrastructureMap"]["stage"], "released")
         self.assertIn("data-testid=\"infrastructure-map-inspector\"", surface)
         self.assertIn("data-map-inspector-anomaly=", surface)
         self.assertIn("bottom inspector bar", map_doc)
@@ -62,7 +63,8 @@ class RelayAndMapDocsTest(unittest.TestCase):
         self.assertNotIn("host tooltips", map_doc.lower())
         self.assertNotIn("guest tooltips", map_doc.lower())
         self.assertNotIn("check tooltips", map_doc.lower())
-        self.assertNotIn("MAP.md", docs_readme)
+        self.assertIn("MAP.md", docs_readme)
+        self.assertIn("MAP.md#add-your-router-switch-or-access-point", availability_doc)
 
 
 if __name__ == "__main__":

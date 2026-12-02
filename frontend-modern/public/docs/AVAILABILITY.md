@@ -53,14 +53,14 @@ to remote-only locations are dropped instead of restoring outdated state.
 Keep credentials and private target addresses out of public screenshots and
 support reports. Use a service you own or are authorised to monitor.
 
-The target type says what the check is on:
+The target type says what the check is on, and every page reads it:
 
-| Target type | Use it for |
-| --- | --- |
-| Website or service | A site, an API, a port |
-| Machine or server | A computer without a Pulse agent |
-| Router or firewall, Switch, Access point | Network gear |
-| Other device | A printer, a UPS, a sensor |
+| Target type | Use it for | On the map |
+| --- | --- | --- |
+| Website or service | A site, an API, a port | **Checks** |
+| Machine or server | A computer without a Pulse agent | **Checks** |
+| Router or firewall, Switch, Access point | Network gear | **Ways in**, as that device |
+| Other device | A printer, a UPS, a sensor | **Checks** |
 
 A machine check does not add the computer to **Machines**. That takes a Pulse
 agent.
@@ -69,6 +69,8 @@ The router, switch and access point types need a Pulse server that knows
 them. Before downgrading to an older release, set those checks to **Other
 device**: an older server cannot run a check of a type it does not know, and
 reports it unreachable.
+
+See [Add your router, switch or access point](MAP.md#add-your-router-switch-or-access-point).
 
 ## Check from another network with Pro
 

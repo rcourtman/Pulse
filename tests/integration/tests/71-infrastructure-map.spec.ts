@@ -160,6 +160,18 @@ test.describe("Infrastructure map", () => {
         .locator('[data-testid="infrastructure-map"] [data-page-header]')
         .getByText("Preview", { exact: true });
       await expect(tag).toHaveCount(MAP_STAGE === "preview" ? 1 : 0);
+
+      // Once released, the shipped docs index links to the map guide and the
+      // guide opens without requiring a preview or development build.
+      if (MAP_STAGE === "released") {
+        await page.goto("/docs/README", { waitUntil: "domcontentloaded" });
+        const mapDocLink = page.locator('a[href*="/docs/MAP"]').first();
+        await expect(mapDocLink).toBeVisible({ timeout: 30_000 });
+        await mapDocLink.click();
+        await expect(
+          page.getByRole("heading", { level: 1, name: "See everything on one map" }),
+        ).toBeVisible({ timeout: 30_000 });
+      }
       return;
     }
 

@@ -180,7 +180,7 @@ describe('AppLayout navigation icons', () => {
     makeResource({ id: 'docker-1', type: 'docker-host', platformType: 'docker' }),
   ];
 
-  it('does not remember the address of the held VMs view as a Machines entry', () => {
+  it('remembers the released VMs view as a Machines entry in a release build', () => {
     vi.stubEnv('DEV', false);
     renderLayout(
       [makeResource({ id: 'agent-1', type: 'agent', platformType: 'agent' })],
@@ -188,9 +188,9 @@ describe('AppLayout navigation icons', () => {
     );
 
     const machines = getInfrastructureLink('Machines');
-    expect(machines).toHaveAttribute('href', '/standalone/machines');
-    expect(machines).not.toHaveAttribute('aria-current', 'page');
-    expect(document.title).toBe('Pulse');
+    expect(machines).toHaveAttribute('href', '/standalone/vms/?host=agent-1');
+    expect(machines).toHaveAttribute('aria-current', 'page');
+    expect(document.title).toBe('Machines · Pulse');
   });
 
   it('renders fresh utility icons for both desktop and mobile navigation trees', () => {

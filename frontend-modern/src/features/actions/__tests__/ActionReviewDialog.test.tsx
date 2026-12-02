@@ -400,7 +400,7 @@ describe('ActionReviewDialog trust gates', () => {
     );
   });
 
-  it('keeps review focus inside while a VM resolves to a view that is not shown', async () => {
+  it('keeps review focus inside while a released standalone VM resolves its resource link', async () => {
     vi.stubEnv('DEV', false);
     const id = 'agent:lab:libvirt:web';
     const audit = makeAudit('resolved', '2099-01-01T00:00:00Z');
@@ -434,7 +434,12 @@ describe('ActionReviewDialog trust gates', () => {
       platformScopes: ['agent'],
     } as Resource);
     await lookup;
-    expect(screen.queryByRole('link', { name: 'Open resource' })).not.toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.getByRole('link', { name: 'Open resource' })).toHaveAttribute(
+        'href',
+        '/standalone/vms?q=Web+guest',
+      ),
+    );
     expect(close).toHaveFocus();
   });
 

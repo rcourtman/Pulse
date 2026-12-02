@@ -2564,7 +2564,7 @@ through the API for automation.
 Target payload fields:
 
 - `name` - Display name.
-- `targetKind` - what the check is on: `service`, `machine`, `router`, `switch`, `access_point`, or `device`; defaults to `service`.
+- `targetKind` - what the check is on: `service`, `machine`, `router`, `switch`, `access_point`, or `device`, defaulting to `service`. The map draws a router, switch or access point as that device.
 - `address` - Hostname, IP address, or URL.
 - `protocol` - `icmp`, `tcp`, `udp`, `dns`, `http`, or `https`. The input alias `ping` is accepted and is stored/returned as canonical `icmp`.
 - `port` - Required for `tcp`/`udp`, optional for `dns` (defaults to `53`) and `http`/`https`, and omitted for `icmp`.

@@ -86,7 +86,7 @@ describe('buildResourcePagePath', () => {
     ).toBe('/standalone/machines?q=Apollo-114');
   });
 
-  it('offers a standalone VM backlink only where the VM view is shown', () => {
+  it('offers a standalone VM backlink in both development and release builds once released', () => {
     const vm = resource({
       id: 'agent:tower:libvirt:domain-1',
       type: 'vm',
@@ -97,7 +97,7 @@ describe('buildResourcePagePath', () => {
     expect(buildResourcePagePath({ id: vm.id, resource: vm })).toBe('/standalone/vms?q=pulse-dev');
 
     vi.stubEnv('DEV', false);
-    expect(buildResourcePagePath({ id: vm.id, resource: vm })).toBeNull();
+    expect(buildResourcePagePath({ id: vm.id, resource: vm })).toBe('/standalone/vms?q=pulse-dev');
     expect(
       buildResourcePagePath({
         id: 'pve-vm-3',

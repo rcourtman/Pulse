@@ -412,7 +412,7 @@ describe('StandalonePageSurface', () => {
     );
   });
 
-  it('keeps Machines usable with VM inventory in a release build', () => {
+  it('exposes the VMs tab and host VM navigation in a stable release build', () => {
     vi.stubEnv('DEV', false);
     mocks.versionInfo.mockReturnValue({ channel: 'stable' });
     mocks.useUnifiedResources.mockReturnValue({
@@ -427,12 +427,15 @@ describe('StandalonePageSurface', () => {
 
     render(() => <StandalonePageSurface />);
 
-    expect(screen.queryByTestId('standalone-section-tabs')).not.toBeInTheDocument();
+    expect(screen.getByTestId('standalone-section-tabs')).toHaveAttribute(
+      'data-tabs',
+      'machines,vms',
+    );
     expect(screen.getByTestId('agents-machines-table')).toHaveAttribute('data-resource-count', '1');
     expect(screen.queryByTestId('standalone-vms-table-mock')).not.toBeInTheDocument();
     const machineProps = mocks.AgentsMachinesTable.mock.calls.at(-1)?.[0];
-    expect(machineProps?.vmCountByMachineId?.().has('tower')).toBe(false);
-    expect(machineProps?.onOpenHostVms).toBeUndefined();
+    expect(machineProps?.vmCountByMachineId?.().get('tower')).toBe(1);
+    expect(machineProps?.onOpenHostVms).toBeTypeOf('function');
   });
 
   it('does not treat a held VM as a reason to hide ordinary first-run actions', () => {
