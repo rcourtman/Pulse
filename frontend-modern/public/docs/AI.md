@@ -125,12 +125,21 @@ create a second finding lifecycle.
   presenting old work as live.
 - **Stale or unknown** means Pulse lacks current enough evidence. It is never
   shown as healthy or resolved.
-- A calm message appears only when the lifecycle evaluation succeeded, coverage
-  is current, and no active item exists. An unavailable evaluation says so
-  explicitly.
+- A calm **Nothing needs you right now** message (and quiet-work reassurance)
+  appears only when Patrol is enabled, has completed a fresh healthy check with
+  current coverage, and no active item exists. When Patrol still needs setup,
+  is off, has not finished its first check, is currently checking, failed its
+  last check, or has stale coverage, an empty Inbox shows **No items in your
+  Inbox** with that readiness state instead of treating the empty view as proof
+  of health. An unavailable lifecycle evaluation says so explicitly.
+- The Patrol setup card stays interactive while Patrol is off so you can
+  configure a provider and check model readiness without turning scheduled
+  scans on first. Alert-backed items still appear in **Inbox** independently,
+  and completed setup points to **Inbox** and **Activity**.
 
 Select an item to see the affected resource, impact, next step, typed evidence,
-protection posture, and lifecycle timeline.
+protection posture (shown only when the item carries one), and lifecycle
+timeline.
 
 Open items can be acknowledged directly. Suppression is temporary and requires
 an operator reason plus a bounded expiry; it never resolves the detector's

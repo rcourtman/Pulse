@@ -548,6 +548,33 @@ class TrueNASDocsTest(unittest.TestCase):
         ):
             self.assertIn(marker, shared)
 
+    def test_protection_table_stale_banner_docs_match_ui(self):
+        section = DOC.read_text(encoding="utf-8").split(
+            "## Read TrueNAS protection evidence\n", 1
+        )[1].split("\n| Row kind |", 1)[0]
+        prose = " ".join(section.split())
+
+        for phrase in (
+            "**Table banner:**",
+            "**Snapshots & Replication**",
+            "**Some TrueNAS protection readings are stale.**",
+            "Affected snapshot and replication outcomes reflect the last successful TrueNAS poll. Newer runs or failures may be missing.",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, prose)
+
+        table_tsx = (
+            ROOT / "frontend-modern/src/features/truenas/TrueNASProtectionTable.tsx"
+        ).read_text(encoding="utf-8")
+        for marker in (
+            'data-testid="truenas-protection-stale-banner"',
+            "Some TrueNAS protection readings are stale.",
+            "Affected snapshot and",
+            "replication outcomes reflect the last successful TrueNAS poll.",
+        ):
+            with self.subTest(table_marker=marker):
+                self.assertIn(marker, table_tsx)
+
 
 if __name__ == "__main__":
     unittest.main()
