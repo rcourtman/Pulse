@@ -28,7 +28,7 @@ Every monitored entity is a `Resource` with:
 | `health` | Backend-owned canonical health envelope with a `verdict` (including `stale` and `critical`) and stable `reasons` (`code` such as `telemetry_stale` plus optional detail) |
 | `sources` | Array of contributing data sources (e.g., `["proxmox", "agent"]`) |
 | `sourceStatus` | Per-source health status |
-| `metrics` | CPU, memory, disk, network (when available) |
+| `metrics` | CPU, memory, disk, network (when available). Capacity percentages use the canonical `0`–`100` percentage-point scale, so sub-1% usage such as `0.88%` stays in percentage points rather than being multiplied by 100. Proxmox and PBS CPU ratios are normalised into percentage points |
 | Platform extensions | `.kubernetes`, `.truenas`, `.docker`, etc. |
 
 ### Sources
@@ -110,6 +110,18 @@ Workload tables and drawers (VMs, system containers, and container workloads acr
 - **Filter routing and status priority:** Stale running and stopped workloads leave **Running** and route into **Attention** so stale workloads do not appear healthy, while explicit `offline`, `error`, and `failed` resource states stay ahead of staleness. If a running workload also has a failed attached availability probe, the header indicator keeps the probe warning alongside the stale label (`Running, not responding to probe · <stale label>`).
 - **Parent node headers and workload rows:** Only a confirmed offline parent node marks its guests **Node offline** and dims them. A stale or degraded parent node displays an amber **Stale data** badge in the node group header (`Node telemetry is stale. Workload readings below reflect the last poll received.`) while keeping last-known guest rows readable. Affected workload rows show an inline amber cue (`Stale · <age>` when report age is available, or `Stale data`) with hover detail while preserving last-known metrics.
 - **Search and workload drawer:** Workload search matches stale labels, stale detail text (`Showing the last values received.`), and recorded source error text. Expanding a stale workload aligns the drawer header status dot to amber, shows an inline **Readings are stale** warning notice with the provider stale detail, defers stale primary-provider metrics in inline History as last-known (`Last value received <age> ago.` or `Last value received before polling stopped.`) while keeping live linked-agent disk readings current when the agent supplies disk usage, and keeps static total disk capacity (`<total> disk`) in the drawer facts strip instead of showing stale used bytes. These notices and deferred metrics clear reactively as soon as live telemetry resumes.
+
+### Platform stale-reading banners
+
+Across platform overviews and inventory tabs, canonical resource staleness (`health.verdict: stale` or an impaired primary source) also surfaces a warning banner so last-known readings are never mistaken for live health:
+
+- **Proxmox VE Overview** (`/proxmox/overview`): **Some Proxmox VE readings are stale.** qualifies retained node and guest information until fresh Proxmox updates arrive.
+- **Storage pools and physical disks**: **Some storage pool readings are stale.** (capacity, usage, and health) and **Some physical disk readings are stale.** (SMART health, temperature, and wear) appear above affected tables and hide automatically when filters narrow to current-only resources or live polling recovers.
+- **Proxmox Ceph, Replication, and Mail Gateway**: Filter-aware banners appear above **Proxmox → Ceph** (**Some Ceph cluster readings are stale.**), **Proxmox → Replication** (**Some replication job readings are stale.**), and **Proxmox → Mail Gateway** (**Some Mail Gateway readings are stale.**), clearing when filtered to current-only rows or when live polling resumes.
+- **Docker Compose Applications**: **Some Compose application readings are stale.** appears above affected Compose application rows and hides when filters narrow to current-only applications or live Docker reporting recovers.
+- **Kubernetes** (`/kubernetes/*`): **Some Kubernetes readings are stale** stays visible across all seven Kubernetes tabs (including direct bookmarks) whenever any Kubernetes resource reports stale Kubernetes telemetry, excluding pending or agent-only staleness and clearing on live recovery.
+- **TrueNAS Overview and Storage**: **Some TrueNAS readings are stale** appears on **TrueNAS → Overview**, and a filter-aware **Some TrueNAS storage readings are stale.** banner appears on **TrueNAS → Storage** above affected pools, datasets, and disks.
+- **VMware vSphere Overview**: **Some vSphere health readings are stale** qualifies retained vCenter and ESXi health readings until fresh vSphere updates arrive.
 
 ## API
 
