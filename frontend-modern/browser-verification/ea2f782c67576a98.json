@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "base_sha": "b75aa994610f6e99a49d69b08aca4499c23b0ff4",
+  "verified_at": "2026-12-02T23:39:25Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/proxmox/ProxmoxBackupsCoverageStrip.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/proxmox/ProxmoxBackupsCoverageStrip.tsx": "0ae8694d92c154dd66e7fd11d4bc3703e1eb886bdb09ebec0afb36afdf2d1c06"
+  },
+  "routes": [
+    "/proxmox/backups/coverage"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 320,
+      "height": 800
+    }
+  ],
+  "states": [
+    "Before and after: stale PBS resource with a protected workload, a known backup exception, one listed restore point, and independent unavailable job history.",
+    "The last-read label and amber marker replace green success while keeping one protected and the 50 percent bar; the full label wraps on the phone.",
+    "The green Protected row returns on a fresh resource read without changing counts, the failed-workload reason or the job-history notice."
+  ],
+  "interactions": [
+    "Used the keyboard to apply and clear the backup exception filter and open and close What the counts mean.",
+    "Replaced the stale resource with a fresh REST response while the page stayed open; the stale notice cleared."
+  ]
+}

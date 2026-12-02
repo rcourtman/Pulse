@@ -203,4 +203,35 @@ describe('Backup health unrated counts', () => {
       screen.getByText('Restore points older than 7 days need attention.'),
     ).toBeInTheDocument();
   });
+
+  it('qualifies the retained protected count without losing the known backup exceptions', () => {
+    const [staleNotice, setStaleNotice] = createSignal<string | null>('PBS polling stopped');
+    const select = vi.fn();
+    const view = render(() => (
+      <ProxmoxBackupsCoverageStrip
+        title="Backup health"
+        verdict={verdict(row('first', 'protected'), row('second', 'unprotected'))}
+        staleNotice={staleNotice()}
+        onSelectGroup={select}
+      />
+    ));
+    const protectedRow = view.container.querySelector('[data-backup-protected-row]');
+    expect(screen.getByText('Protected at last read')).toBeVisible();
+    expect(protectedRow?.children[2]).toHaveTextContent(/^1$/);
+    expect(protectedRow?.children[3]).toHaveTextContent(/^50%$/);
+    const exception = screen.getByRole('button', { name: '1 no successful backup' });
+    fireEvent.click(exception);
+    expect(select).toHaveBeenCalledExactlyOnceWith('no-backup');
+    expect(view.container.querySelector('[data-backup-verdict]')).toHaveAttribute(
+      'data-backup-verdict',
+      'unprotected',
+    );
+
+    setStaleNotice(null);
+    expect(screen.queryByText('Protected at last read')).not.toBeInTheDocument();
+    expect(screen.getByText('Protected')).toBeVisible();
+    expect(protectedRow?.children[2]).toHaveTextContent(/^1$/);
+    expect(protectedRow?.children[3]).toHaveTextContent(/^50%$/);
+    expect(screen.getByRole('button', { name: '1 no successful backup' })).toBe(exception);
+  });
 });
