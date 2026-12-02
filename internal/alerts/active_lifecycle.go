@@ -827,9 +827,17 @@ func (m *Manager) ClearAlert(alertID string) bool {
 
 // clearAlertNoLock clears an alert without locking. Caller must hold m.mu.
 func (m *Manager) clearAlertNoLock(alertID string) {
+	if publicID, cleared := m.resolveActiveAlertNoLock(alertID); cleared {
+		logClearedAlert(publicID)
+	}
+}
+
+// resolveActiveAlertNoLock performs the existing resolution under the caller's
+// m.mu ownership, returning the public ID for callers that log after unlocking.
+func (m *Manager) resolveActiveAlertNoLock(alertID string) (string, bool) {
 	alert, exists := m.getActiveAlertNoLock(alertID)
 	if !exists {
-		return
+		return "", false
 	}
 	publicID := effectiveAlertID(alert, alertID)
 
@@ -844,7 +852,10 @@ func (m *Manager) clearAlertNoLock(alertID string) {
 	m.addRecentlyResolvedWithPrimaryLock(resolvedAlert)
 
 	m.safeCallResolvedAlertCallback(resolvedAlert, publicID, true)
+	return publicID, true
+}
 
+func logClearedAlert(publicID string) {
 	log.Info().
 		Str("alertID", publicID).
 		Msg("Alert cleared")
