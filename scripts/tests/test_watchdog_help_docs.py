@@ -52,17 +52,25 @@ class WatchdogHelpDocsTest(unittest.TestCase):
         self.assertIn("Last interruption", self.component)
         self.assertIn("clean restart", self.component)
         self.assertIn("unexpected stop", self.component)
+        self.assertIn("const watchdogTimeUtc = (timestamp: string) =>", self.component)
+        self.assertIn("Stopped: ", self.component)
+        self.assertIn("Last known progress: ", self.component)
+        self.assertIn("Restarted: ", self.component)
+        self.assertIn("function isWatchdogStatus(value: unknown): value is DeadManStatus {", self.component)
+        self.assertIn("((value.state === 'healthy' || lastSuccessAt !== undefined) && !isTimestamp(lastSuccessAt))", self.component)
 
         for phrase in (
             "Alerts → Notifications → External watchdog",
             "3-minute grace period",
             "A live status read does not mean a heartbeat was sent",
             "two 30-second poll intervals (60 seconds)",
+            "failed or returned an incomplete snapshot (including a healthy response without a recorded successful heartbeat)",
             "Use Refresh to retry",
-            "last known snapshot",
+            "last known snapshot rather than claiming recovery",
             "Last interruption",
             "clean restart",
             "unexpected stop",
+            "shows the interruption window in UTC (Stopped for a clean restart or Last known progress for an unexpected stop, plus Restarted) regardless of browser time zone",
         ):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, self.guide)
