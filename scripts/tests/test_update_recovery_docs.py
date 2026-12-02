@@ -661,6 +661,29 @@ class UpdateRecoveryDocsTest(unittest.TestCase):
             with self.subTest(section="failed", phrase=phrase):
                 self.assertIn(phrase, failed)
 
+    def test_deployment_models_links_low_memory_lxc_extraction_stall_recovery(self):
+        anchor = "AUTO_UPDATE.md#in-app-update-stalls-during-extraction-on-a-low-memory-lxc-or-small-host"
+        shipped_models = (ROOT / "frontend-modern/public/docs/DEPLOYMENT_MODELS.md").read_text(encoding="utf-8")
+        shipped_auto = (ROOT / "frontend-modern/public/docs/AUTO_UPDATE.md").read_text(encoding="utf-8")
+        self.assertEqual(guide("DEPLOYMENT_MODELS"), shipped_models)
+        self.assertIn(
+            "\n### In-app update stalls during extraction on a low-memory LXC or small host\n",
+            shipped_auto,
+        )
+
+        lxc = " ".join(section("DEPLOYMENT_MODELS", "systemd and Proxmox LXC", "###").split())
+        for phrase in (
+            "memory-constrained Proxmox LXC",
+            "df -hT / /tmp /var/lib/pulse",
+            "`tmpfs`",
+            "`In progress`",
+            "systemctl is-active pulse",
+            "sudo systemctl stop pulse",
+            f"]({anchor})",
+        ):
+            with self.subTest(section="deployment_models_lxc", phrase=phrase):
+                self.assertIn(phrase, lxc)
+
 
 if __name__ == "__main__":
     unittest.main()
