@@ -590,12 +590,16 @@ describe('TrueNASProtectionTable stale-reading UI', () => {
     const points: RecoveryPoint[] = [
       makePoint({
         id: 'snap-west-ok',
+        kind: 'snapshot',
+        mode: 'snapshot',
         outcome: 'success',
         display: { itemLabel: 'vault/docs', nodeHostLabel: 'nas-west' },
         details: { connectionId: 'conn-west', hostname: 'nas-west', dataset: 'vault/docs' },
       }),
       makePoint({
         id: 'snap-east-ok',
+        kind: 'snapshot',
+        mode: 'snapshot',
         outcome: 'success',
         display: { itemLabel: 'tank/billing', nodeHostLabel: 'nas-east' },
         details: { connectionId: 'conn-east', hostname: 'nas-east', dataset: 'tank/billing' },
