@@ -526,6 +526,50 @@ Path(os.environ['HOME'], '.config/pulse/agent-install.sh').write_text('other sav
                 with self.subTest(doc=name, phrase=phrase):
                     self.assertIn(phrase, normalized)
 
+    def test_standalone_vms_and_stale_telemetry_help_match_runtime(self):
+        feature_releases = json.loads(
+            (ROOT / "frontend-modern/src/utils/featureReleases.json").read_text(encoding="utf-8")
+        )
+        self.assertEqual(feature_releases["standaloneVms"]["stage"], "released")
+
+        staleness_ts = (
+            ROOT / "frontend-modern/src/features/standalone/standaloneStaleness.ts"
+        ).read_text(encoding="utf-8")
+        self.assertIn(
+            "Telemetry is stale for ${list}. CPU, memory, disk, and sensor readings shown are last known values until their agents report again.",
+            staleness_ts,
+        )
+        self.assertIn(
+            "Host agent telemetry is stale for ${list}. VM states and metrics shown for affected guests are last known values.",
+            staleness_ts,
+        )
+
+        surface_tsx = (
+            ROOT / "frontend-modern/src/features/standalone/StandalonePageSurface.tsx"
+        ).read_text(encoding="utf-8")
+        self.assertIn(
+            "Virtual machines reported by standalone Pulse Agents (Unraid, Linux libvirt/KVM, and XCP-ng) appear here automatically.",
+            surface_tsx,
+        )
+
+        src_bytes = (ROOT / "docs/UNIFIED_AGENT.md").read_bytes()
+        self.assertEqual(
+            src_bytes,
+            (ROOT / "frontend-modern/public/docs/UNIFIED_AGENT.md").read_bytes(),
+        )
+        normalized = " ".join(src_bytes.decode("utf-8").split())
+        for phrase in (
+            "Machines → VMs",
+            "/standalone/vms",
+            "/standalone/vms?host=<id>",
+            "/standalone/vms?q=<name>",
+            "Unraid, Linux libvirt/KVM, and XCP-ng",
+            "Telemetry is stale for <host>. CPU, memory, disk, and sensor readings shown are last known values until their agents report again.",
+            "Host agent telemetry is stale for <host>. VM states and metrics shown for affected guests are last known values.",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, normalized)
+
 
 if __name__ == "__main__":
     unittest.main()
