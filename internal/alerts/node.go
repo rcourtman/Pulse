@@ -294,14 +294,5 @@ func (m *Manager) checkNodeOffline(node models.Node) {
 
 // clearNodeOfflineAlert removes offline alert when node comes back online
 func (m *Manager) clearNodeOfflineAlert(node models.Node) {
-	alertID := canonicalConnectivityStateID(node.ID)
-
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	defer m.shadowObserveRecoveryNoLock(node.ID, canonicalConnectivitySpecID(node.ID), alertID, offlineRecoveryConfirmationsDefault)
-
-	// Reset the legacy offline counter; the reducer core owns the
-	// confirmation run itself.
-
-	m.resolveDiscreteRecoveryNoLock(node.ID, canonicalConnectivitySpecID(node.ID), alertID, offlineRecoveryConfirmationsDefault, "Node", node.Name, node.Instance)
+	m.clearResourceOfflineAlert(node.ID, node.Name, node.Instance, "Node", offlineRecoveryConfirmationsDefault)
 }
