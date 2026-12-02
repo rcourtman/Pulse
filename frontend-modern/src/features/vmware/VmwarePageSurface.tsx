@@ -9,6 +9,7 @@ import {
   type Accessor,
 } from 'solid-js';
 import AlertTriangle from 'lucide-solid/icons/triangle-alert';
+import { InlineNotice } from '@/components/shared/InlineNotice';
 import { buildInfrastructureAgentUpdatesPath } from '@/components/Settings/infrastructureWorkspaceModel';
 import { getPlatformIcon } from '@/features/platformPage/platformIcon';
 import { PlatformOutdatedAgentNotice } from '@/features/platformPage/PlatformOutdatedAgentNotice';
@@ -225,6 +226,9 @@ export function VmwarePageSurface() {
       query: VMWARE_RESOURCE_QUERY_BY_TAB[tab],
       cacheKey: `vmware-${tab}`,
       initialHydration: 'prefer-ws-then-rest',
+      // Realtime inventory may advance even when the Health snapshot fails.
+      // Only a successful Health read clears that read error.
+      retainReadError: tab === 'health',
       enabled: () => shouldHydrateTab(tab),
       realtimeEnabled: () => shouldHydrateTab(tab),
     });
@@ -241,6 +245,10 @@ export function VmwarePageSurface() {
   const loading = () => resourceState().loading();
   const error = () => resourceState().error();
   const refetch = () => resourceState().refetch();
+  const retryHealth = () => void healthResources.refetch().catch(() => undefined);
+  const healthReadFailed = () =>
+    (activeTab() === 'overview' || activeTab() === 'health') && Boolean(healthResources.error());
+  const keepHealthSnapshot = () => activeTab() === 'health' && resources().length > 0;
   createEffect(() => {
     const state = resourceState();
     setNavigationResources(state.resources());
@@ -335,12 +343,12 @@ export function VmwarePageSurface() {
         }
       >
         <Show
-          when={!error()}
+          when={!error() || keepHealthSnapshot()}
           fallback={
             <PlatformErrorState
               title="Could not load VMware resources"
               description="Refresh the resource snapshot or check the API connection state."
-              onRefresh={() => void refetch()}
+              onRefresh={() => void refetch().catch(() => undefined)}
             />
           }
         >
@@ -349,6 +357,18 @@ export function VmwarePageSurface() {
             onRetry={() => void inventorySources.refetch()}
             sources={inventorySources.value().sources ?? []}
           />
+          <Show when={healthReadFailed()}>
+            <InlineNotice
+              tone="warning"
+              role="status"
+              icon={<AlertTriangle />}
+              actionLabel="Retry health read"
+              actionOnClick={retryHealth}
+            >
+              <p class="font-semibold">Could not refresh vSphere health signals</p>
+              <p>New alarms may be missing, and older alarms may still be listed.</p>
+            </InlineNotice>
+          </Show>
           <Show when={hasStaleHealthReadings()}>
             <div
               role="status"
@@ -433,8 +453,16 @@ export function VmwarePageSurface() {
                 singleVcenter={singleVcenter()}
                 incidents={model().incidents}
                 emptyIcon={vmwareIcon()}
-                emptyTitle="No active vSphere health signals"
-                emptyDescription="vSphere triggered alarms and overall health signals appear here when vCenter reports them."
+                emptyTitle={
+                  hasStaleHealthReadings() || healthReadFailed()
+                    ? 'No vSphere health signals in the available readings'
+                    : 'No active vSphere health signals'
+                }
+                emptyDescription={
+                  hasStaleHealthReadings() || healthReadFailed()
+                    ? 'Pulse cannot confirm whether there are new alarms.'
+                    : 'vSphere triggered alarms and overall health signals appear here when vCenter reports them.'
+                }
               />
             </Show>
             <Show when={activeTab() === 'activity'}>

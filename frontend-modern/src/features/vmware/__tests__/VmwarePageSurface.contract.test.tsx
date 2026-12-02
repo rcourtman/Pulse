@@ -134,8 +134,21 @@ vi.mock('../VsphereActivityTable', () => ({
 }));
 
 vi.mock('../VsphereAlertsTable', () => ({
-  VsphereAlertsTable: (props: { incidents: Array<{ summary: string }> }) => (
-    <div data-testid="alerts-table">{props.incidents.map((incident) => incident.summary)}</div>
+  VsphereAlertsTable: (props: {
+    incidents: Array<{ summary: string }>;
+    emptyTitle: string;
+    emptyDescription: string;
+  }) => (
+    <div data-testid="alerts-table">
+      {props.incidents.length > 0 ? (
+        props.incidents.map((incident) => incident.summary)
+      ) : (
+        <>
+          <h3>{props.emptyTitle}</h3>
+          <p>{props.emptyDescription}</p>
+        </>
+      )}
+    </div>
   ),
 }));
 
@@ -243,6 +256,88 @@ describe('VmwarePageSurface contract', () => {
     ]);
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
     expect(screen.getByTestId('alerts-table')).toHaveTextContent('Datastore degraded');
+  });
+
+  it('warns when the separate Health read fails and leaves the host overview available', async () => {
+    const host = makeResource({ id: 'esxi-01', type: 'agent' });
+    const [readError, setReadError] = createSignal<Error | null>(new Error('internal read detail'));
+    const retryHealth = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('still unavailable'))
+      .mockImplementationOnce(async () => {
+        setReadError(null);
+        return [host];
+      });
+    const retryOverview = setResources([host]);
+    const defaults = mockUseUnifiedResources.getMockImplementation()!;
+    mockUseUnifiedResources.mockImplementation((options: { cacheKey: string }) => ({
+      ...defaults(),
+      ...(options.cacheKey === 'vmware-health' ? { error: readError, refetch: retryHealth } : {}),
+    }));
+
+    render(() => <VmwarePageSurface />);
+    expect(mockUseUnifiedResources).toHaveBeenCalledWith(
+      expect.objectContaining({ cacheKey: 'vmware-health', retainReadError: true }),
+    );
+    expect(screen.getByTestId('hosts-table')).toHaveAttribute('data-rows', '1');
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Could not refresh vSphere health signals',
+    );
+    expect(screen.queryByText('internal read detail')).not.toBeInTheDocument();
+
+    const retry = screen.getByRole('button', { name: 'Retry health read' });
+    await fireEvent.click(retry);
+    expect(screen.getByRole('status')).toHaveTextContent('New alarms may be missing');
+    await fireEvent.click(retry);
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    expect(retryHealth).toHaveBeenCalledTimes(2);
+    expect(retryOverview).not.toHaveBeenCalled();
+  });
+
+  it('keeps retained Health alarms visible and qualifies an empty list while readings are stale', () => {
+    mockPathname.mockReturnValue('/vmware/health');
+    const current = makeResource({ id: 'esxi-01', type: 'agent' });
+    const stale = {
+      ...current,
+      sourceStatus: { vmware: { status: 'stale' } },
+    } as Resource;
+    const alarmed = {
+      ...current,
+      incidents: [{ code: 'vmware_alarm', severity: 'critical', summary: 'Datastore degraded' }],
+    } as Resource;
+    const [healthSnapshot, setHealthSnapshot] = createSignal<Resource[]>([alarmed]);
+    const [readError, setReadError] = createSignal<Error | null>(new Error('health read failed'));
+    mockUseUnifiedResources.mockImplementation(
+      (options: { cacheKey: string; enabled: () => boolean }) => ({
+        resources: () =>
+          options.cacheKey === 'vmware-health' && options.enabled() ? healthSnapshot() : [alarmed],
+        // A health signal omitted from the available rows need not retire the
+        // Health tab while the inventory facets still count it.
+        facets: () => ({ byType: { agent: 1 }, incidentCount: 1 }),
+        loading: () => false,
+        error: options.cacheKey === 'vmware-health' ? readError : () => null,
+        refetch: vi.fn().mockResolvedValue([]),
+      }),
+    );
+    render(() => <VmwarePageSurface />);
+    expect(screen.getByTestId('platform-section-tabs')).toHaveAttribute('data-active', 'health');
+    expect(screen.getByTestId('alerts-table')).toHaveTextContent('Datastore degraded');
+    expect(screen.queryByTestId('platform-error-state')).not.toBeInTheDocument();
+
+    setReadError(null);
+    setHealthSnapshot([stale]);
+    expect(
+      screen.getByRole('heading', { name: 'No vSphere health signals in the available readings' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText('Pulse cannot confirm whether there are new alarms.'),
+    ).toBeInTheDocument();
+
+    setHealthSnapshot([current]);
+    expect(
+      screen.getByRole('heading', { name: 'No active vSphere health signals' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
   });
 
   it('renders the one workload toolbar above the VM table once workload state is ready', () => {
