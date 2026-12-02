@@ -1446,6 +1446,66 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
             with self.subTest(source="DockerApplications.tsx", marker=marker):
                 self.assertIn(marker, apps)
 
+    def test_truenas_guide_documents_storage_tab_stale_banner(self):
+        truenas = norm(
+            doc_text("docs/TRUENAS.md")
+            .split("### Stale TrueNAS data\n", 1)[1]
+            .split("### Disabling TrueNAS integration", 1)[0]
+        )
+        for phrase in (
+            "**TrueNAS → Storage** (`/truenas/storage`) shows a filter-aware warning banner above the table whenever any displayed pool, dataset, or physical disk has stale TrueNAS readings",
+            "**Some TrueNAS storage readings are stale.**",
+            "`Affected pool, dataset, and disk capacity, health, and temperature figures reflect the last successful TrueNAS poll, not current conditions.`",
+            "hiding automatically when active status, storage type, or search filters narrow to current-only items or when live readings recover",
+        ):
+            with self.subTest(doc="TRUENAS.md", phrase=phrase):
+                self.assertIn(phrase, truenas)
+
+        table = doc_text(
+            "frontend-modern/src/features/truenas/TrueNASStorageTopologyTable.tsx"
+        )
+        for marker in (
+            "const hasStaleDisplayedRows = createMemo(() =>",
+            "sortedRows().some((row) => Boolean(getTrueNASStaleNotice(row.resource))),",
+            'data-testid="truenas-storage-stale-notice"',
+            "Some TrueNAS storage readings are stale.",
+            "Affected pool, dataset, and",
+            "disk capacity, health, and temperature figures reflect the last successful TrueNAS poll,",
+            "not current conditions.",
+        ):
+            with self.subTest(source="TrueNASStorageTopologyTable.tsx", marker=marker):
+                self.assertIn(marker, table)
+
+    def test_mail_gateway_guide_documents_table_stale_banner(self):
+        pmg = norm(
+            doc_text("docs/MAIL_GATEWAY.md")
+            .split("### When readings are stale\n", 1)[1]
+            .split("\n## ", 1)[0]
+        )
+        for phrase in (
+            "**Proxmox → Mail Gateway** (`/proxmox/mail`) shows a filter-aware warning banner above the table whenever any displayed gateway has stale PMG readings",
+            "**Some Mail Gateway readings are stale.**",
+            "`Affected uptime, mail-flow, quarantine, and queue figures reflect the last successful Mail Gateway poll, not current conditions.`",
+            "hiding automatically when active status or search filters narrow to current-only gateways or when live readings recover",
+        ):
+            with self.subTest(doc="MAIL_GATEWAY.md", phrase=phrase):
+                self.assertIn(phrase, pmg)
+
+        table = doc_text(
+            "frontend-modern/src/features/proxmox/ProxmoxMailGatewayTable.tsx"
+        )
+        for marker in (
+            "const hasStaleDisplayedInstances = createMemo(() =>",
+            "tableState.filtered().some(hasStaleMailGatewayReadings),",
+            'data-testid="proxmox-mail-gateway-stale-notice"',
+            "Some Mail Gateway readings are stale.",
+            "Affected uptime, mail-flow,",
+            "quarantine, and queue figures reflect the last successful Mail Gateway poll, not",
+            "current conditions.",
+        ):
+            with self.subTest(source="ProxmoxMailGatewayTable.tsx", marker=marker):
+                self.assertIn(marker, table)
+
     def test_shipped_public_docs_mirrors_match_byte_for_byte(self):
         for name in (
             "AGENT_SECURITY.md",
