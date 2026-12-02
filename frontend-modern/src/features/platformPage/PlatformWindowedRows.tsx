@@ -1,4 +1,5 @@
 import {
+  $PROXY,
   createEffect,
   createMemo,
   createSignal,
@@ -52,16 +53,46 @@ const stableRowKeys = <Row,>(
   return keys as (string | number)[];
 };
 
+const isStoreProxy = (value: object): boolean =>
+  (value as Record<PropertyKey, unknown>)[$PROXY] === value;
+
+const isPlainObject = (value: unknown): value is Record<string, unknown> => {
+  if (typeof value !== 'object' || value === null || isStoreProxy(value)) return false;
+  const proto = Object.getPrototypeOf(value);
+  return proto === Object.prototype || proto === null;
+};
+
+// Solid's createStore/reconcile runs unwrap() in place on non-proxy objects,
+// which overwrites nested store proxies (such as row.resource on wrapper rows)
+// with their raw targets and drops fine-grained tracking for sibling memos
+// outside PlatformWindowedRows. Detaching plain wrappers isolates unwrap() to
+// the row store's own copy while returning live store proxies untouched.
+const detachPlainWrappersForStore = <T,>(value: T, seen = new WeakSet<object>()): T => {
+  if (typeof value !== 'object' || value === null || isStoreProxy(value)) return value;
+  if (seen.has(value)) return value;
+  if (Array.isArray(value)) {
+    seen.add(value);
+    return value.map((entry) => detachPlainWrappersForStore(entry, seen)) as unknown as T;
+  }
+  if (!isPlainObject(value)) return value;
+  seen.add(value);
+  const copy: Record<string, unknown> = {};
+  for (const key of Object.keys(value)) {
+    copy[key] = detachPlainWrappersForStore(value[key], seen);
+  }
+  return copy as T;
+};
+
 const createStableRow = <Row,>(key: string | number, initialValue: Row): StablePlatformRow<Row> => {
   if (typeof initialValue === 'object' && initialValue !== null) {
-    const [value, setValue] = createStore(initialValue);
+    const [value, setValue] = createStore(detachPlainWrappersForStore(initialValue));
     return {
       __platformWindowStableRow: true,
       __platformWindowKey: key,
       value: () => value,
       update: (nextValue) => {
         if (typeof nextValue === 'object' && nextValue !== null) {
-          setValue(reconcile(nextValue));
+          setValue(reconcile(detachPlainWrappersForStore(nextValue)));
         }
       },
     };

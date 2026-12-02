@@ -1,4 +1,5 @@
 import { Show, createMemo, type Component, type JSX } from 'solid-js';
+import { InlineNotice } from '@/components/shared/InlineNotice';
 import { StatusDot } from '@/components/shared/StatusDot';
 import { TableCell, TableRow } from '@/components/shared/Table';
 import { filterChipStatusDot } from '@/components/shared/FilterBar';
@@ -27,6 +28,7 @@ import {
   getPlatformResourceDetailRowClass,
 } from '@/features/platformPage/PlatformResourceDetailTableRow';
 import type { Resource } from '@/types/resource';
+import { getVmwareStaleNotice } from '@/utils/vmwareDisplay';
 import {
   filterVmwareNetworks,
   getVmwareNetworkIssue,
@@ -134,6 +136,9 @@ export const VsphereNetworksTable: Component<{
   const sortedRows = createMemo(() =>
     sort.sortRows(tableState.filtered(), getVsphereNetworkSortValue),
   );
+  const hasStaleDisplayedRows = createMemo(() =>
+    tableState.filtered().some((network) => getVmwareStaleNotice(network) !== null),
+  );
 
   return (
     <Show
@@ -147,6 +152,13 @@ export const VsphereNetworksTable: Component<{
       }
     >
       <div class="space-y-3">
+        <Show when={hasStaleDisplayedRows()}>
+          <InlineNotice tone="warning" role="status" data-testid="vsphere-networks-stale-banner">
+            <strong>Some vSphere network readings are stale.</strong> Affected host attachments, VM
+            counts, and health reflect the last successful vCenter poll; newer changes may be
+            missing.
+          </InlineNotice>
+        </Show>
         <Show when={props.showToolbar !== false}>
           <PlatformTableToolbar
             search={tableState.search}

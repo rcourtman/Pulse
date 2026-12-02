@@ -216,4 +216,74 @@ describe('VsphereNetworksTable', () => {
       'true',
     );
   });
+
+  it('shows a filter-aware stale-readings banner above the table and hides it for current-only views and live recovery', async () => {
+    const stale = makeNetwork({
+      id: 'Edge Trunk',
+      sourceStatus: { vmware: { status: 'stale', error: 'vCenter session expired' } },
+    });
+    const current = makeNetwork({
+      id: 'VM Network',
+      sourceStatus: { vmware: { status: 'online' }, agent: { status: 'stale' } },
+    });
+    const [networks, setNetworks] = createSignal([stale, current]);
+
+    render(() => (
+      <VsphereNetworksTable
+        networks={networks()}
+        scope={networks()}
+        emptyIcon={<span />}
+        emptyTitle="No networks"
+        emptyDescription="No networks"
+      />
+    ));
+
+    const banner = () => screen.queryByTestId('vsphere-networks-stale-banner');
+    expect(banner()).toBeInTheDocument();
+    expect(banner()).toHaveAttribute('role', 'status');
+    expect(banner()).toHaveTextContent('Some vSphere network readings are stale.');
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Healthy, 1' }));
+    expect(banner()).not.toBeInTheDocument();
+
+    await fireEvent.click(screen.getByRole('button', { name: 'All, 2' }));
+    expect(banner()).toBeInTheDocument();
+
+    const search = screen.getByPlaceholderText('Search vSphere networks');
+    await fireEvent.input(search, { target: { value: 'VM Network' } });
+    expect(banner()).not.toBeInTheDocument();
+
+    await fireEvent.input(search, { target: { value: 'no-such-network' } });
+    expect(banner()).not.toBeInTheDocument();
+
+    await fireEvent.input(search, { target: { value: '' } });
+    expect(banner()).toBeInTheDocument();
+
+    setNetworks([
+      makeNetwork({ id: 'Edge Trunk', sourceStatus: { vmware: { status: 'online' } } }),
+      current,
+    ]);
+    expect(banner()).not.toBeInTheDocument();
+  });
+
+  it('does not show the stale-readings banner when all networks have current vCenter readings', () => {
+    const networks = [
+      makeNetwork({
+        id: 'VM Network',
+        sourceStatus: { vmware: { status: 'online' }, agent: { status: 'stale' } },
+      }),
+    ];
+
+    render(() => (
+      <VsphereNetworksTable
+        networks={networks}
+        scope={networks}
+        emptyIcon={<span />}
+        emptyTitle="No networks"
+        emptyDescription="No networks"
+      />
+    ));
+
+    expect(screen.queryByTestId('vsphere-networks-stale-banner')).not.toBeInTheDocument();
+  });
 });
