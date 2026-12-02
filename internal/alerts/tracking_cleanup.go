@@ -27,7 +27,6 @@ func (m *Manager) trackingMapCleanup() {
 // and don't correspond to any active alert.
 func (m *Manager) cleanupStaleMaps() {
 	m.mu.Lock()
-	defer m.mu.Unlock()
 
 	now := time.Now()
 	staleThreshold := StaleTrackingThreshold
@@ -169,27 +168,48 @@ func (m *Manager) cleanupStaleMaps() {
 			staleAlerts = append(staleAlerts, alertID)
 		}
 	}
-	staleResolved := 0
+	type staleAlertDiagnostic struct {
+		id           string
+		clearedID    string
+		resourceName string
+		lastSeen     time.Time
+	}
+	var resolved []staleAlertDiagnostic
 	for _, alertID := range staleAlerts {
 		alert, exists := m.getActiveAlertNoLock(alertID)
 		if !exists || alert == nil {
 			continue
 		}
-		log.Info().
-			Str("alertID", alertID).
-			Str("resourceName", alert.ResourceName).
-			Time("lastSeen", alert.LastSeen).
-			Dur("staleFor", now.Sub(alert.LastSeen)).
-			Msg("Auto-resolving stale alert - resource no longer being monitored")
-		m.clearAlertNoLock(alertID)
-		cleaned++
-		staleResolved++
+		diagnostic := staleAlertDiagnostic{
+			id: alertID, resourceName: alert.ResourceName, lastSeen: alert.LastSeen,
+		}
+		if clearedID, cleared := m.resolveActiveAlertNoLock(alertID); cleared {
+			diagnostic.clearedID = clearedID
+			resolved = append(resolved, diagnostic)
+			cleaned++
+		}
 	}
 
-	if staleResolved > 0 {
+	if len(resolved) > 0 {
 		m.saveActiveAlertsAsync("stale cleanup")
+	}
+	m.mu.Unlock()
+
+	// Diagnostics must not make other resources wait on the log sink. Use
+	// the fields captured before resolving, not live alert pointers.
+	for _, alert := range resolved {
 		log.Info().
-			Int("count", staleResolved).
+			Str("alertID", alert.id).
+			Str("resourceName", alert.resourceName).
+			Time("lastSeen", alert.lastSeen).
+			Dur("staleFor", now.Sub(alert.lastSeen)).
+			Msg("Auto-resolving stale alert - resource no longer being monitored")
+		logClearedAlert(alert.clearedID)
+	}
+
+	if len(resolved) > 0 {
+		log.Info().
+			Int("count", len(resolved)).
 			Msg("Auto-resolved stale alerts")
 	}
 
