@@ -83,6 +83,14 @@ response arrived, or the clocks cannot be compared, leave the timing unknown.
    Pulse knows it is disconnected. Neither result proves fresh readings.
    If no check happened or you only have the route totals, leave check
    recovery unknown. Don't re-enrol an agent just to get a result.
+   If registration and polling stalled together, one completed check proves
+   only that the check finished. To see whether both can make progress at
+   once, use the start and finish times of ordinary work already recorded
+   on that server. For example, a poll running from 12:02:10 to 12:02:20 UTC
+   and a check running from 12:02:14 to 12:02:16 UTC both completed, and their
+   recorded intervals overlap. Two finish times in the same minute don't establish
+   overlap. If start times are missing, keep the observed completions and
+   record overlap as unknown. There is no need to force a check or poll.
 4. **Alert evaluation:** If a threshold alert is already open, [compare its
    observation times](PROMETHEUS_METRICS.md#check-whether-an-open-threshold-alert-was-reevaluated).
    An advancing time shows that rule was evaluated again, even if it did
