@@ -37,7 +37,12 @@ RECEIPT_FINGERPRINT_LENGTH = 16
 DEFAULT_LANDED_REF = "origin/main"
 GUARD_COMMAND = "python3 scripts/release_control/browser_verification_guard.py"
 FRONTEND_SOURCE_PREFIX = "frontend-modern/src/"
-FRONTEND_ENTRY_FILES = {"frontend-modern/index.html"}
+FRONTEND_RUNTIME_FILES = {
+    "frontend-modern/index.html",
+    # Imported by featureReleases.ts to control visible routes, guides and
+    # preview badges. Stage changes can affect release builds without a TS diff.
+    "frontend-modern/src/utils/featureReleases.json",
+}
 FRONTEND_SOURCE_SUFFIXES = {".css", ".scss", ".ts", ".tsx"}
 
 
@@ -141,7 +146,7 @@ def is_frontend_test_or_fixture(path: str) -> bool:
 
 
 def is_user_visible_frontend_source(path: str) -> bool:
-    if path in FRONTEND_ENTRY_FILES:
+    if path in FRONTEND_RUNTIME_FILES:
         return True
     if not path.startswith(FRONTEND_SOURCE_PREFIX):
         return False
