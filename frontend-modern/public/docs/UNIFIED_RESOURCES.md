@@ -81,7 +81,8 @@ The v6 UI keeps platform-shaped top-level navigation. The unified resource model
 
 | Page | What it shows |
 |---|---|
-| **Proxmox**, **Docker**, **Kubernetes**, **TrueNAS**, **vSphere**, **Machines** | One page per platform, shown only when Pulse has resources for that platform |
+| **Map** | Interactive infrastructure map across monitored networks, hosts, workloads, storage, and checks (`/map`) |
+| **Proxmox**, **Docker**, **Kubernetes**, **TrueNAS**, **vSphere**, **Machines** | One page per platform, shown only when Pulse has resources for that platform (**Machines** includes **Machines** at `/standalone/machines` and **Machines → VMs** at `/standalone/vms` for agent-reported libvirt/KVM guests) |
 | **Availability** | Website, service, device, and TLS certificate checks (`/availability`) |
 | **Alerts** | Alerts across all platforms |
 | **Patrol** | Patrol checks, shown only when AI is enabled |
@@ -120,7 +121,7 @@ Across platform overviews and inventory tabs, canonical resource staleness (`hea
 - **Proxmox Ceph, Replication, and Mail Gateway**: Filter-aware banners appear above **Proxmox → Ceph** (**Some Ceph cluster readings are stale.**), **Proxmox → Replication** (**Some replication job readings are stale.**), and **Proxmox → Mail Gateway** (**Some Mail Gateway readings are stale.**), clearing when filtered to current-only rows or when live polling resumes.
 - **Docker Compose Applications**: **Some Compose application readings are stale.** appears above affected Compose application rows and hides when filters narrow to current-only applications or live Docker reporting recovers.
 - **Kubernetes** (`/kubernetes/*`): **Some Kubernetes readings are stale** stays visible across all seven Kubernetes tabs (including direct bookmarks) whenever any Kubernetes resource reports stale Kubernetes telemetry, excluding pending or agent-only staleness and clearing on live recovery.
-- **TrueNAS Overview and Storage**: **Some TrueNAS readings are stale** appears on **TrueNAS → Overview**, and a filter-aware **Some TrueNAS storage readings are stale.** banner appears on **TrueNAS → Storage** above affected pools, datasets, and disks.
+- **TrueNAS Overview, Storage, and Protection**: **Some TrueNAS readings are stale** appears on **TrueNAS → Overview**, a filter-aware **Some TrueNAS storage readings are stale.** banner appears on **TrueNAS → Storage** above affected pools, datasets, and disks, and a filter-aware **Some TrueNAS protection readings are stale.** banner appears on **TrueNAS → Protection** (`/truenas/protection`) above affected ZFS snapshot and replication rows.
 - **VMware vSphere Overview**: **Some vSphere health readings are stale** qualifies retained vCenter and ESXi health readings until fresh vSphere updates arrive.
 
 ## API
