@@ -142,4 +142,19 @@ describe('getPatrolAttentionFindingRead', () => {
     const read = getPatrolAttentionFindingRead(item, [finding({ mirrorsAlertId: 'alert-1' })]);
     expect(read?.finding.id).toBe('finding-1');
   });
+
+  it('omits a duplicate plain finding callout when the attention item is already that direct patrol_finding', () => {
+    const directItem: AttentionItem = {
+      ...item,
+      id: 'finding-1',
+      operationalRecordId: 'finding-1',
+      kind: 'patrol_finding',
+    };
+    expect(getPatrolAttentionFindingRead(directItem, [finding({ id: 'finding-1' })])).toBeNull();
+    expect(
+      getPatrolAttentionFindingRead(directItem, [
+        finding({ id: 'finding-1', investigationStatus: 'running' }),
+      ]),
+    ).toMatchObject({ state: 'investigating' });
+  });
 });

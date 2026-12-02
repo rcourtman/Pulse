@@ -79,6 +79,7 @@ import {
   getPatrolAttentionFindingRead,
   getPatrolFindingsOnSubject,
   getPatrolRememberedDecisionPresentation,
+  isDirectPatrolFindingItem,
   partitionPatrolAttention,
   PATROL_AUTONOMY_EXPERIENCE,
   PATROL_LASTING_DECISIONS,
@@ -536,6 +537,44 @@ export function PatrolAttentionWorkbench(
     }
   };
 
+  const syncAfterFindingMutation = async (options: {
+    advanceIfDirect: boolean;
+    successLabel: string;
+  }) => {
+    const selected = selectedItemId();
+    const queueBefore = orderedDecisions();
+    const selectedIndex = queueBefore.findIndex((decision) => decision.item.id === selected);
+    const nextCandidateId =
+      queueBefore[selectedIndex + 1]?.item.id ?? queueBefore[selectedIndex - 1]?.item.id ?? '';
+    await patrolAttentionStore.load(attentionView() === 'handled' ? 'all' : 'active');
+    const remaining = orderedDecisions();
+    const stillInQueue = Boolean(
+      selected && remaining.some((decision) => decision.item.id === selected),
+    );
+    if (options.advanceIfDirect && selected && !stillInQueue) {
+      const next =
+        remaining.find((decision) => decision.item.id === nextCandidateId) ?? remaining[0];
+      setReviewNotice(
+        attentionView() === 'handled'
+          ? remaining.length > 0
+            ? `${options.successLabel}. ${remaining.length} ${remaining.length === 1 ? 'handled issue remains' : 'handled issues remain'}.`
+            : `${options.successLabel}. No other handled issues remain.`
+          : remaining.length > 0
+            ? `${options.successLabel}. ${remaining.length} ${remaining.length === 1 ? `${queueNounSingular()} remains` : `${queueNounPlural()} remain`}.`
+            : `${options.successLabel}. ${isPassiveWatchOnly() ? 'Your review queue is clear.' : 'Your decision inbox is clear.'}`,
+      );
+      if (next) {
+        selectItem(next.item.id, true);
+      } else {
+        closeDetail();
+      }
+      return;
+    }
+    if (selected) {
+      await patrolAttentionStore.select(selected);
+    }
+  };
+
   onMount(() => {
     void patrolAttentionStore.load('active');
     const interval = window.setInterval(loadCurrentFilter, 30000);
@@ -739,11 +778,7 @@ export function PatrolAttentionWorkbench(
           </Show>
         </div>
         <Show when={selectedItemId()}>
-          <div
-            ref={detailPanel}
-            tabindex="-1"
-            class="order-first min-w-0 scroll-mt-4 lg:order-0 lg:max-h-208 lg:overflow-y-auto"
-          >
+          <div ref={detailPanel} tabindex="-1" class="order-first min-w-0 scroll-mt-4 lg:order-0">
             <AttentionDetail
               detail={selectedDetail()}
               loading={patrolAttentionStore.detailLoading()}
@@ -806,6 +841,7 @@ export function PatrolAttentionWorkbench(
                   },
                 })
               }
+              onFindingMutated={syncAfterFindingMutation}
               onOpenFindings={props.onOpenFindings}
               findings={props.findings}
             />
@@ -1115,13 +1151,26 @@ function AttentionDetail(props: {
   onUnacknowledge: (itemId: string) => Promise<void>;
   onSuppress: (itemId: string, reason: string, expiresAt: string) => Promise<void>;
   onUnsuppress: (itemId: string, reviewed: boolean) => Promise<void>;
+  onFindingMutated?: (options: { advanceIfDirect: boolean; successLabel: string }) => Promise<void>;
   onOpenFindings?: (item: AttentionItem) => void;
   findings?: () => UnifiedFinding[];
 }) {
   const [copiedResourceId, setCopiedResourceId] = createSignal('');
+  const [lastingNotice, setLastingNotice] = createSignal('');
+  let lastNoticeItemId = '';
   const now = useRelativeTimeNow();
   const detail = () => props.detail;
   const item = () => detail()?.item;
+  createEffect(() => {
+    const nextId = item()?.id ?? '';
+    if (nextId && nextId !== lastNoticeItemId) {
+      lastNoticeItemId = nextId;
+      setLastingNotice('');
+    } else if (!nextId && !props.loading) {
+      lastNoticeItemId = '';
+      setLastingNotice('');
+    }
+  });
   const linkedFindings = createMemo(() => {
     const current = detail();
     const findings = props.findings?.();
@@ -1132,7 +1181,10 @@ function AttentionDetail(props: {
     const current = detail();
     const findings = props.findings?.();
     if (!current || !findings) return [];
-    return getPatrolFindingsOnSubject(current.item, findings);
+    const linkedIds = new Set(linkedFindings().map((finding) => finding.id));
+    return getPatrolFindingsOnSubject(current.item, findings).filter(
+      (finding) => !linkedIds.has(finding.id),
+    );
   });
   const patrolRead = createMemo(() => {
     const current = detail();
@@ -1487,6 +1539,9 @@ function AttentionDetail(props: {
               item={loaded().item}
               linkedFindings={linkedFindings()}
               subjectFindings={subjectFindings()}
+              notice={lastingNotice()}
+              onNotice={setLastingNotice}
+              onFindingMutated={props.onFindingMutated}
               onOpenFindings={props.onOpenFindings}
               thresholdsHref={thresholdsHref()}
             />
@@ -1843,6 +1898,9 @@ function AttentionLastingDecisions(props: {
   item: AttentionItem;
   linkedFindings: UnifiedFinding[];
   subjectFindings: UnifiedFinding[];
+  notice?: string;
+  onNotice?: (message: string) => void;
+  onFindingMutated?: (options: { advanceIfDirect: boolean; successLabel: string }) => Promise<void>;
   onOpenFindings?: (item: AttentionItem) => void;
   thresholdsHref: string;
 }) {
@@ -1850,7 +1908,15 @@ function AttentionLastingDecisions(props: {
   const [note, setNote] = createSignal('');
   const [busy, setBusy] = createSignal(false);
   const [error, setError] = createSignal('');
-  const [notice, setNotice] = createSignal('');
+  const [localNotice, setLocalNotice] = createSignal('');
+  const notice = () => (props.onNotice ? (props.notice ?? '') : localNotice());
+  const setNotice = (message: string) => {
+    if (props.onNotice) {
+      props.onNotice(message);
+    } else {
+      setLocalNotice(message);
+    }
+  };
   const activeFinding = createMemo(() =>
     props.linkedFindings.find((finding) => finding.status === 'active' && !finding.dismissedReason),
   );
@@ -1878,7 +1944,13 @@ function AttentionLastingDecisions(props: {
     setBusy(true);
     setError('');
     try {
-      if (decision.kind === 'create_rule') {
+      const advanceIfDirect = isDirectPatrolFindingItem(props.item);
+      if (decision.kind === 'resolve') {
+        const resolved = await aiIntelligenceStore.resolveFinding(finding.id, reason || undefined);
+        if (!resolved) throw new Error('Patrol could not resolve this finding.');
+        await props.onFindingMutated?.({ advanceIfDirect, successLabel: 'Marked resolved' });
+        setNotice(`${decision.label} saved. ${decision.explanation}`);
+      } else if (decision.kind === 'create_rule') {
         await createSuppressionRuleFromFinding({
           resourceId: finding.resourceId,
           resourceName: finding.resourceName,
@@ -1886,6 +1958,7 @@ function AttentionLastingDecisions(props: {
           description: reason,
         });
         await aiIntelligenceStore.loadPatrolFindings();
+        await props.onFindingMutated?.({ advanceIfDirect, successLabel: 'Rule created' });
         setNotice(
           `Rule created. Future ${finding.category} findings on ${finding.resourceName} are dismissed automatically.`,
         );
@@ -1896,6 +1969,10 @@ function AttentionLastingDecisions(props: {
           reason || undefined,
         );
         if (!saved) throw new Error('Patrol could not save this decision.');
+        await props.onFindingMutated?.({
+          advanceIfDirect,
+          successLabel: `${decision.label} saved`,
+        });
         setNotice(`${decision.label} saved. ${decision.explanation}`);
       }
       cancel();
@@ -1912,6 +1989,7 @@ function AttentionLastingDecisions(props: {
     try {
       const reopened = await aiIntelligenceStore.reopenFinding(finding.id);
       if (!reopened) throw new Error('Patrol could not reopen this finding.');
+      await props.onFindingMutated?.({ advanceIfDirect: false, successLabel: 'Finding reopened' });
       setNotice('Finding reopened. Patrol will raise it again.');
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'The finding could not be reopened.');
@@ -1978,10 +2056,20 @@ function AttentionLastingDecisions(props: {
           {(finding) => (
             <>
               <p class="text-xs leading-5 text-muted">
-                Patrol also raised{' '}
-                <span class="font-medium text-base-content">{finding().title}</span> for this
-                resource. Decide once here and Patrol remembers it. The alert above keeps its own
-                lifecycle.
+                <Show
+                  when={!isDirectPatrolFindingItem(props.item)}
+                  fallback={
+                    <>
+                      Decide how Patrol should handle this finding going forward. Marking it
+                      reviewed above only hides it temporarily.
+                    </>
+                  }
+                >
+                  Patrol also raised{' '}
+                  <span class="font-medium text-base-content">{finding().title}</span> for this
+                  resource. Decide once here and Patrol remembers it. The alert above keeps its own
+                  lifecycle.
+                </Show>
               </p>
               <ul class="mt-2 divide-y divide-border-subtle" aria-label="Lasting decisions">
                 <For each={PATROL_LASTING_DECISIONS}>
@@ -2080,60 +2168,95 @@ function AttentionAlertOnlyGuidance(props: {
   onOpenFindings?: (item: AttentionItem) => void;
   thresholdsHref: string;
 }) {
+  const isPatrolFinding = () => isDirectPatrolFindingItem(props.item);
   return (
     <div>
       <Show
-        when={props.subjectFindings.length > 0}
+        when={!isPatrolFinding()}
         fallback={
-          <p class="text-xs leading-5 text-muted">
-            This is an alert and Patrol has not raised a finding about it, so there is nothing for
-            Patrol to remember here. To change it for good, adjust when this alert fires or turn it
-            off for {props.item.subjectResourceName} under alert thresholds.
-          </p>
+          <>
+            <p class="text-xs leading-5 text-muted">
+              This Patrol finding is no longer active in Patrol&apos;s finding list.
+              <Show when={props.subjectFindings.length > 0}>
+                {' '}
+                Patrol still has{' '}
+                <span class="font-medium text-base-content">
+                  {props.subjectFindings.length === 1
+                    ? props.subjectFindings[0]?.title
+                    : `${props.subjectFindings.length} other findings`}
+                </span>{' '}
+                open for this resource.
+              </Show>
+            </p>
+            <Show when={props.onOpenFindings && props.subjectFindings.length > 0}>
+              <div class="mt-2 flex flex-wrap gap-2">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  class="min-h-11 sm:min-h-0"
+                  onClick={() => props.onOpenFindings?.(props.item)}
+                >
+                  Browse Patrol findings
+                </Button>
+              </div>
+            </Show>
+          </>
         }
       >
-        <p class="text-xs leading-5 text-muted">
-          <Show
-            when={props.subjectFindings.length === 1}
-            fallback={
-              <>
-                Patrol also raised{' '}
-                <span class="font-medium text-base-content">
-                  {props.subjectFindings.length} findings
-                </span>{' '}
-                for this resource and keeps them separate from this alert, so decide on them from
-                the findings.
-              </>
-            }
-          >
-            Patrol also raised{' '}
-            <span class="font-medium text-base-content">{props.subjectFindings[0]?.title}</span> for
-            this resource and keeps it separate from this alert, so decide on it from the finding.
-          </Show>{' '}
-          To change this alert for good, adjust when it fires or turn it off for{' '}
-          {props.item.subjectResourceName} under alert thresholds.
-        </p>
-      </Show>
-      <div class="mt-2 flex flex-wrap gap-2">
-        <ButtonLink
-          href={props.thresholdsHref}
-          variant="secondary"
-          size="sm"
-          class="min-h-11 sm:min-h-0"
+        <Show
+          when={props.subjectFindings.length > 0}
+          fallback={
+            <p class="text-xs leading-5 text-muted">
+              This is an alert and Patrol has not raised a finding about it, so there is nothing for
+              Patrol to remember here. To change it for good, adjust when this alert fires or turn
+              it off for {props.item.subjectResourceName} under alert thresholds.
+            </p>
+          }
         >
-          Adjust alert thresholds
-        </ButtonLink>
-        <Show when={props.onOpenFindings && props.subjectFindings.length > 0}>
-          <Button
-            variant="ghost"
+          <p class="text-xs leading-5 text-muted">
+            <Show
+              when={props.subjectFindings.length === 1}
+              fallback={
+                <>
+                  Patrol also raised{' '}
+                  <span class="font-medium text-base-content">
+                    {props.subjectFindings.length} findings
+                  </span>{' '}
+                  for this resource and keeps them separate from this alert, so decide on them from
+                  the findings.
+                </>
+              }
+            >
+              Patrol also raised{' '}
+              <span class="font-medium text-base-content">{props.subjectFindings[0]?.title}</span>{' '}
+              for this resource and keeps it separate from this alert, so decide on it from the
+              finding.
+            </Show>{' '}
+            To change this alert for good, adjust when it fires or turn it off for{' '}
+            {props.item.subjectResourceName} under alert thresholds.
+          </p>
+        </Show>
+        <div class="mt-2 flex flex-wrap gap-2">
+          <ButtonLink
+            href={props.thresholdsHref}
+            variant="secondary"
             size="sm"
             class="min-h-11 sm:min-h-0"
-            onClick={() => props.onOpenFindings?.(props.item)}
           >
-            Browse Patrol findings for this resource
-          </Button>
-        </Show>
-      </div>
+            Adjust alert thresholds
+          </ButtonLink>
+          <Show when={props.onOpenFindings && props.subjectFindings.length > 0}>
+            <Button
+              variant="ghost"
+              size="sm"
+              class="min-h-11 sm:min-h-0"
+              onClick={() => props.onOpenFindings?.(props.item)}
+            >
+              Browse Patrol findings for this resource
+            </Button>
+          </Show>
+        </div>
+      </Show>
     </div>
   );
 }

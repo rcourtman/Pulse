@@ -1,0 +1,53 @@
+{
+  "version": 1,
+  "base_sha": "121f08ad7bb17107ffc88b8a6a23617569e61dba",
+  "verified_at": "2026-12-02T17:39:45Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/api/patrol.ts",
+    "frontend-modern/src/features/patrol/PatrolAttentionWorkbench.tsx",
+    "frontend-modern/src/features/patrol/PatrolIntelligenceSurface.tsx",
+    "frontend-modern/src/features/patrol/patrolHomePresentation.ts",
+    "frontend-modern/src/stores/aiIntelligence.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/api/patrol.ts": "2f8d5a2ecfed69e5279738c0b4979bfe66c62b4eb1598061f45d4b0ca61c7540",
+    "frontend-modern/src/features/patrol/PatrolAttentionWorkbench.tsx": "b764cd3ef906dcc750d62b7dfe4bc0468181b86bd319550953bc68d42ff442a0",
+    "frontend-modern/src/features/patrol/PatrolIntelligenceSurface.tsx": "121fe49c713e8af940f39b7fcd6479cbebf94a8568862785a95716135fbbecbf",
+    "frontend-modern/src/features/patrol/patrolHomePresentation.ts": "83a2c5a0931b7ef54b304e1d72905bd1fbad5e4067ac61fcf5da93f487c6484c",
+    "frontend-modern/src/stores/aiIntelligence.ts": "b98a4cdf4c188ae42cab54db64b8de61fba6aac2e8624a4d38aaf1c12228d4f0"
+  },
+  "routes": [
+    "/patrol",
+    "/patrol/activity"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 1200
+    },
+    {
+      "width": 960,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "first_run_patrol_off_clickable_setup",
+    "patrol_on_pending_first_check_fail_closed",
+    "direct_patrol_finding_detail_open",
+    "resolved_with_note_detail_closed_calm_inbox",
+    "reloaded_calm_and_activity_disclosure",
+    "non_admin_viewer_role"
+  ],
+  "interactions": [
+    "Verified first-run Patrol off state has clickable setup and no false calm reassurance, and Patrol on before first check shows fail-closed pending state",
+    "Triggered Check now, opened direct patrol_finding Inbox item across desktop, 960px intermediate, and 390px mobile viewports with zero overflow, no Protection status unavailable, no self-referential alert wording, no duplicate What Patrol found card, and unclipped Lasting decisions",
+    "Focused Mark resolved via keyboard, pressed Enter, typed resolution note, confirmed POST /api/ai/patrol/resolve with resolution_note, and verified detail closed into calm Inbox with status notice",
+    "Reloaded /patrol to confirm calm persistence, switched to Activity tab to verify updated disclosure wording, and verified non-admin viewer role renders cleanly with zero page errors"
+  ],
+  "summary": "Verified combined PR 1 + PR 2 Patrol end-to-end journey (off -> pending -> check -> direct finding -> keyboard resolve with resolution_note -> calm -> reload -> Activity -> viewer role) across desktop, 960px intermediate, and 390px mobile viewports in Chromium."
+}

@@ -282,8 +282,7 @@ export function PatrolIntelligenceSurface() {
                       Finding options and history
                     </span>
                     <span class="mt-1 block text-xs font-normal leading-5 text-muted">
-                      Resolve or dismiss findings, remember expected behavior, create rules, and
-                      inspect check history.
+                      Inspect past Patrol checks and full finding history for any resource.
                     </span>
                   </span>
                 </span>

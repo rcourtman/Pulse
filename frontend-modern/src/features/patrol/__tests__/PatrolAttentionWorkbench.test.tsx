@@ -21,6 +21,7 @@ const apiMocks = vi.hoisted(() => ({
   planAction: vi.fn(),
   getAction: vi.fn(),
   dismissFinding: vi.fn(),
+  resolveFinding: vi.fn(),
   reopenFinding: vi.fn(),
   loadPatrolFindings: vi.fn(),
   createRule: vi.fn(),
@@ -34,6 +35,7 @@ vi.mock('@/api/resources', () => ({ ResourceAPI: { getResource } }));
 vi.mock('@/stores/aiIntelligence', () => ({
   aiIntelligenceStore: {
     dismissFinding: (...args: unknown[]) => apiMocks.dismissFinding(...args),
+    resolveFinding: (...args: unknown[]) => apiMocks.resolveFinding(...args),
     reopenFinding: (...args: unknown[]) => apiMocks.reopenFinding(...args),
     loadPatrolFindings: (...args: unknown[]) => apiMocks.loadPatrolFindings(...args),
     get patrolFindings() {
@@ -246,6 +248,7 @@ describe('PatrolAttentionWorkbench', () => {
     apiMocks.planAction.mockReset();
     apiMocks.getAction.mockReset();
     apiMocks.dismissFinding.mockReset();
+    apiMocks.resolveFinding.mockReset();
     apiMocks.reopenFinding.mockReset();
     apiMocks.loadPatrolFindings.mockReset();
     apiMocks.createRule.mockReset();
@@ -1865,5 +1868,175 @@ describe('PatrolAttentionWorkbench', () => {
     expect(
       within(detailRegion).queryByText('Protection status unavailable'),
     ).not.toBeInTheDocument();
+  });
+
+  it('offers Mark resolved and lasting decisions directly on a patrol_finding item without self-referential copy or nested clipping', async () => {
+    const directItem = item({
+      id: 'finding-direct-99',
+      operationalRecordId: 'finding-direct-99',
+      kind: 'patrol_finding',
+      subjectResourceId: 'node:pve-main',
+      subjectResourceName: 'pve-main',
+      title: 'Sustained CPU load on pve-main',
+      plainLanguageSummary: 'CPU stayed above 85% for 25 minutes.',
+    });
+    const ownFinding: UnifiedFinding = {
+      id: 'finding-direct-99',
+      source: 'ai-patrol',
+      severity: 'warning',
+      category: 'reliability',
+      resourceId: 'node:pve-main',
+      resourceName: 'pve-main',
+      resourceType: 'node',
+      title: 'Sustained CPU load on pve-main',
+      description: 'CPU stayed above 85% for 25 minutes.',
+      detectedAt: directItem.firstObservedAt,
+      status: 'active',
+    };
+    let resolved = false;
+    apiMocks.resolveFinding.mockImplementation(async () => {
+      resolved = true;
+      return true;
+    });
+    apiMocks.getList.mockImplementation(async () =>
+      resolved
+        ? listResponse([], summary({ activeCount: 0, openCount: 0, resolvedCount: 1, calm: true }))
+        : listResponse([directItem], summary({ activeCount: 1, openCount: 1, calm: false })),
+    );
+    apiMocks.getDetail.mockResolvedValue(detail(directItem));
+
+    renderWorkbench({ findings: () => (resolved ? [] : [ownFinding]) });
+    fireEvent.click(await screen.findByRole('button', { name: /Sustained CPU load/i }));
+
+    const detailRegion = await screen.findByRole('complementary', {
+      name: /Sustained CPU load/i,
+    });
+    expect(detailRegion.parentElement).not.toHaveClass('lg:max-h-208');
+    expect(
+      within(detailRegion).queryByText(/keeps it separate from this alert/i),
+    ).not.toBeInTheDocument();
+    expect(within(detailRegion).queryByTestId('patrol-attention-finding')).not.toBeInTheDocument();
+    expect(
+      within(detailRegion).getByText(/Decide how Patrol should handle this finding going forward/i),
+    ).toBeInTheDocument();
+
+    fireEvent.click(within(detailRegion).getByRole('button', { name: 'Mark resolved' }));
+    fireEvent.input(within(detailRegion).getByLabelText(/Note for Patrol \(optional\)/i), {
+      target: { value: 'Restarted stalled backup worker' },
+    });
+    fireEvent.click(within(detailRegion).getByRole('button', { name: 'Confirm: Mark resolved' }));
+
+    await vi.waitFor(() =>
+      expect(apiMocks.resolveFinding).toHaveBeenCalledWith(
+        'finding-direct-99',
+        'Restarted stalled backup worker',
+      ),
+    );
+    await vi.waitFor(() =>
+      expect(
+        screen.queryByRole('complementary', { name: /Sustained CPU load/i }),
+      ).not.toBeInTheDocument(),
+    );
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      /Marked resolved\. Your decision inbox is clear\./i,
+    );
+  });
+
+  it('reloads attention list and detail when reopening a remembered finding', async () => {
+    const directItem = item({
+      id: 'finding-direct-101',
+      operationalRecordId: 'finding-direct-101',
+      kind: 'patrol_finding',
+      subjectResourceId: 'node:pve-main',
+      subjectResourceName: 'pve-main',
+      title: 'Expected nightly scrub load',
+      plainLanguageSummary: 'Nightly scrub uses high IO.',
+    });
+    const dismissedFinding: UnifiedFinding = {
+      id: 'finding-direct-101',
+      source: 'ai-patrol',
+      severity: 'warning',
+      category: 'performance',
+      resourceId: 'node:pve-main',
+      resourceName: 'pve-main',
+      resourceType: 'node',
+      title: 'Expected nightly scrub load',
+      description: 'Nightly scrub uses high IO.',
+      detectedAt: directItem.firstObservedAt,
+      status: 'dismissed',
+      dismissedReason: 'expected_behavior',
+    };
+    apiMocks.reopenFinding.mockResolvedValue(true);
+    apiMocks.getList.mockResolvedValue(
+      listResponse([directItem], summary({ activeCount: 1, openCount: 1, calm: false })),
+    );
+    apiMocks.getDetail.mockResolvedValue(detail(directItem));
+
+    renderWorkbench({ findings: () => [dismissedFinding] });
+    fireEvent.click(await screen.findByRole('button', { name: /Expected nightly scrub load/i }));
+
+    const detailRegion = await screen.findByRole('complementary', {
+      name: /Expected nightly scrub load/i,
+    });
+    const listCallsBefore = apiMocks.getList.mock.calls.length;
+    const detailCallsBefore = apiMocks.getDetail.mock.calls.length;
+
+    fireEvent.click(within(detailRegion).getByRole('button', { name: 'Reopen finding' }));
+
+    await vi.waitFor(() =>
+      expect(apiMocks.reopenFinding).toHaveBeenCalledWith('finding-direct-101'),
+    );
+    await vi.waitFor(() =>
+      expect(apiMocks.getList.mock.calls.length).toBeGreaterThan(listCallsBefore),
+    );
+    await vi.waitFor(() =>
+      expect(apiMocks.getDetail.mock.calls.length).toBeGreaterThan(detailCallsBefore),
+    );
+  });
+
+  it('surfaces an error if Mark resolved fails instead of pretending it succeeded', async () => {
+    const directItem = item({
+      id: 'finding-direct-100',
+      operationalRecordId: 'finding-direct-100',
+      kind: 'patrol_finding',
+      subjectResourceId: 'node:pve-main',
+      subjectResourceName: 'pve-main',
+      title: 'Backup job overdue on pve-main',
+      plainLanguageSummary: 'No completed backup for 3 days.',
+    });
+    const ownFinding: UnifiedFinding = {
+      id: 'finding-direct-100',
+      source: 'ai-patrol',
+      severity: 'warning',
+      category: 'backup',
+      resourceId: 'node:pve-main',
+      resourceName: 'pve-main',
+      resourceType: 'node',
+      title: 'Backup job overdue on pve-main',
+      description: 'No completed backup for 3 days.',
+      detectedAt: directItem.firstObservedAt,
+      status: 'active',
+    };
+    apiMocks.resolveFinding.mockResolvedValue(false);
+    apiMocks.getList.mockResolvedValue(
+      listResponse([directItem], summary({ activeCount: 1, openCount: 1, calm: false })),
+    );
+    apiMocks.getDetail.mockResolvedValue(detail(directItem));
+
+    renderWorkbench({ findings: () => [ownFinding] });
+    fireEvent.click(await screen.findByRole('button', { name: /Backup job overdue/i }));
+
+    const detailRegion = await screen.findByRole('complementary', {
+      name: /Backup job overdue/i,
+    });
+    fireEvent.click(within(detailRegion).getByRole('button', { name: 'Mark resolved' }));
+    fireEvent.click(within(detailRegion).getByRole('button', { name: 'Confirm: Mark resolved' }));
+
+    await vi.waitFor(() =>
+      expect(apiMocks.resolveFinding).toHaveBeenCalledWith('finding-direct-100', undefined),
+    );
+    expect(await within(detailRegion).findByRole('alert')).toHaveTextContent(
+      /Patrol could not resolve this finding/i,
+    );
   });
 });

@@ -239,15 +239,34 @@ const normalizeResourceKey = (value: string | undefined): string =>
  * resource is not enough to tell them apart. Resolved findings are history and
  * are not linked.
  */
+export function isDirectPatrolFindingItem(item: Pick<AttentionItem, 'kind'>): boolean {
+  return (item.kind ?? '').trim().toLowerCase() === 'patrol_finding';
+}
+
+export function isDirectMatchForPatrolFinding(
+  item: Pick<AttentionItem, 'id' | 'operationalRecordId' | 'kind'>,
+  finding: Pick<UnifiedFinding, 'id'>,
+): boolean {
+  if (!isDirectPatrolFindingItem(item)) return false;
+  const findingId = (finding.id ?? '').trim();
+  if (!findingId) return false;
+  const recordId = (item.operationalRecordId ?? '').trim();
+  const itemId = (item.id ?? '').trim();
+  return findingId === recordId || findingId === itemId;
+}
+
 export function getLinkedPatrolFindings(
   item: AttentionItem,
   findings: readonly UnifiedFinding[],
 ): UnifiedFinding[] {
-  const alertId = item.operationalRecordId.trim();
-  if (!alertId) return [];
-  return findings.filter(
-    (finding) => finding.status !== 'resolved' && finding.mirrorsAlertId?.trim() === alertId,
-  );
+  const alertId = (item.operationalRecordId ?? '').trim();
+  const itemId = (item.id ?? '').trim();
+  if (!alertId && !itemId) return [];
+  return findings.filter((finding) => {
+    if (finding.status === 'resolved') return false;
+    if (alertId && finding.mirrorsAlertId?.trim() === alertId) return true;
+    return isDirectMatchForPatrolFinding(item, finding);
+  });
 }
 
 /**
@@ -341,7 +360,14 @@ export function getPatrolAttentionFindingRead(
   ]) {
     if (seen.has(finding.id) || finding.status !== 'active' || finding.dismissedReason) continue;
     seen.add(finding.id);
-    reads.push(readPatrolFinding(finding));
+    const read = readPatrolFinding(finding);
+    // A direct patrol_finding Inbox item already shows its own title and summary;
+    // only show the Patrol finding callout when there is an investigation answer,
+    // an active investigation, a waiting fix action, or a genuinely distinct finding.
+    if (read.state === 'found' && isDirectMatchForPatrolFinding(item, finding)) {
+      continue;
+    }
+    reads.push(read);
   }
   reads.sort(
     (left, right) =>
@@ -351,7 +377,7 @@ export function getPatrolAttentionFindingRead(
 }
 
 export type PatrolLastingDecisionKind =
-  'expected_behavior' | 'not_an_issue' | 'will_fix_later' | 'create_rule';
+  'resolve' | 'expected_behavior' | 'not_an_issue' | 'will_fix_later' | 'create_rule';
 
 export interface PatrolLastingDecision {
   kind: PatrolLastingDecisionKind;
@@ -371,6 +397,13 @@ export interface PatrolLastingDecision {
  * permanent until deleted under Patrol suppression rules.
  */
 export const PATROL_LASTING_DECISIONS: readonly PatrolLastingDecision[] = [
+  {
+    kind: 'resolve',
+    label: 'Mark resolved',
+    explanation:
+      'Marks this finding fixed now. If Patrol sees the problem again on a later check, it will raise it again.',
+    requiresReason: false,
+  },
   {
     kind: 'expected_behavior',
     label: 'Remember as expected',
