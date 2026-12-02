@@ -1,4 +1,5 @@
 from copy import deepcopy
+import json
 import os
 import subprocess
 import tempfile
@@ -9,7 +10,7 @@ from unittest.mock import patch
 from canonical_completion_guard import REPO_ROOT, infer_impacted_subsystems, required_contract_updates
 from repo_file_io import canonical_workspace_repos_root, strip_local_git_env
 from subsystem_lookup import lookup_paths, normalize_input_path, parse_args, render_pretty
-from subsystem_lookup import _load_lookup_evidence
+from subsystem_lookup import _LookupEvidence, _load_lookup_evidence
 from subsystem_contracts import load_contract_index
 
 
@@ -193,10 +194,19 @@ class SubsystemLookupTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls) -> None:
-        cls.evidence = _load_lookup_evidence()
+        evidence = _load_lookup_evidence()
+        # Decode a fresh JSON tree in every test rather than recursively
+        # copying the same unchanged source evidence in Python.
+        cls.encoded_evidence = json.dumps(vars(evidence))
+        if cls.fresh_evidence() != evidence:
+            raise AssertionError("The shared lookup fixture must round-trip through JSON unchanged")
+
+    @classmethod
+    def fresh_evidence(cls) -> _LookupEvidence:
+        return _LookupEvidence(**json.loads(cls.encoded_evidence))
 
     def setUp(self) -> None:
-        evidence = deepcopy(self.evidence)
+        evidence = self.fresh_evidence()
         loader = patch("subsystem_lookup._load_lookup_evidence", return_value=evidence)
         loader.start()
         self.addCleanup(loader.stop)
