@@ -13,9 +13,62 @@ import (
 	"github.com/rs/zerolog/log"
 )
 
+// cleanupDiagnostic contains only scalar values captured with the cleanup mutation.
+type cleanupDiagnostic struct {
+	level   zerolog.Level
+	idField string
+	id      string
+	message string
+	age     time.Duration
+	atField string
+	at      time.Time
+}
+
 // Cleanup removes old acknowledged alerts and cleans up tracking maps.
 func (m *Manager) Cleanup(maxAge time.Duration) {
+	autoAcked, diagnostics := m.cleanupActiveAlerts(maxAge)
+	if len(autoAcked) > 0 {
+		m.saveActiveAlertsAsync("auto acknowledge")
+	}
+	for _, alert := range autoAcked {
+		m.safeCallAcknowledgedCallback(alert, "system-auto")
+	}
+	for _, diagnostic := range diagnostics {
+		event := log.WithLevel(diagnostic.level).Str(diagnostic.idField, diagnostic.id)
+		if diagnostic.level == zerolog.InfoLevel {
+			event.Dur("age", diagnostic.age)
+		}
+		if diagnostic.atField != "" {
+			event.Time(diagnostic.atField, diagnostic.at)
+		}
+		event.Msg(diagnostic.message)
+	}
+}
+
+func (m *Manager) cleanupActiveAlerts(maxAge time.Duration) ([]*Alert, []cleanupDiagnostic) {
 	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	// A slow diagnostic sink must not hold up alert reads or evaluation.
+	// Preserve diagnostic fields without keeping pointers to live alert state.
+	var diagnostics []cleanupDiagnostic
+	info := logging.IsLevelEnabled(zerolog.InfoLevel)
+	debug := logging.IsLevelEnabled(zerolog.DebugLevel)
+	recordInfo := func(id, message string, age time.Duration) {
+		if info {
+			diagnostics = append(diagnostics, cleanupDiagnostic{
+				level: zerolog.InfoLevel, idField: "alertID", id: id, message: message, age: age,
+			})
+		}
+	}
+	recordDebug := func(idField, id, message, atField string, at time.Time) {
+		if debug {
+			diagnostics = append(diagnostics, cleanupDiagnostic{
+				level: zerolog.DebugLevel, idField: idField, id: id, message: message, atField: atField, at: at,
+			})
+		}
+	}
+
 	now := time.Now()
 	var autoAcked []*Alert
 
@@ -34,10 +87,7 @@ func (m *Manager) Cleanup(maxAge time.Duration) {
 		autoAckThreshold := time.Duration(m.config.AutoAcknowledgeAfterHours) * time.Hour
 		for id, alert := range m.activeAlerts {
 			if !alert.Acknowledged && now.Sub(alert.StartTime) > autoAckThreshold {
-				log.Info().
-					Str("alertID", id).
-					Dur("age", now.Sub(alert.StartTime)).
-					Msg("Auto-acknowledging old alert")
+				recordInfo(id, "Auto-acknowledging old alert", now.Sub(alert.StartTime))
 				alert.Acknowledged = true
 				ackTime := now
 				alert.AckTime = &ackTime
@@ -65,10 +115,7 @@ func (m *Manager) Cleanup(maxAge time.Duration) {
 			if alert.Acknowledged && alert.AckTime != nil &&
 				now.Sub(*alert.AckTime) > acknowledgedTTL &&
 				lastSeenTooOld(alert, acknowledgedTTL) {
-				log.Info().
-					Str("alertID", id).
-					Dur("age", now.Sub(*alert.AckTime)).
-					Msg("Cleaning up old acknowledged alert (TTL)")
+				recordInfo(id, "Cleaning up old acknowledged alert (TTL)", now.Sub(*alert.AckTime))
 				m.retireActiveAlertNoLock(id, "acknowledged-retention")
 			}
 		}
@@ -82,10 +129,7 @@ func (m *Manager) Cleanup(maxAge time.Duration) {
 			// observed; deleting it would re-fire on the next failing poll.
 			if !alert.Acknowledged && now.Sub(alert.StartTime) > alertTTL &&
 				lastSeenTooOld(alert, alertTTL) {
-				log.Info().
-					Str("alertID", id).
-					Dur("age", now.Sub(alert.StartTime)).
-					Msg("Cleaning up old unacknowledged alert (TTL)")
+				recordInfo(id, "Cleaning up old unacknowledged alert (TTL)", now.Sub(alert.StartTime))
 				m.retireActiveAlertNoLock(id, "inactive-retention")
 			}
 		}
@@ -167,9 +211,7 @@ func (m *Manager) Cleanup(maxAge time.Duration) {
 			if suppressUntil, suppressed := m.suppressedUntil[alertID]; !suppressed || now.After(suppressUntil.Add(flappingCleanupAge)) {
 				delete(m.flappingHistory, alertID)
 				delete(m.flappingActive, alertID)
-				log.Debug().
-					Str("alertID", alertID).
-					Msg("Cleaned up flapping history for inactive alert")
+				recordDebug("alertID", alertID, "Cleaned up flapping history for inactive alert", "", time.Time{})
 			}
 		}
 	}
@@ -177,9 +219,7 @@ func (m *Manager) Cleanup(maxAge time.Duration) {
 	for resourceID, record := range m.dockerRestartTracking {
 		if now.Sub(record.lastChecked) > 24*time.Hour {
 			delete(m.dockerRestartTracking, resourceID)
-			log.Debug().
-				Str("resourceID", resourceID).
-				Msg("Cleaned up stale Docker restart tracking entry")
+			recordDebug("resourceID", resourceID, "Cleaned up stale Docker restart tracking entry", "", time.Time{})
 		}
 	}
 
@@ -188,10 +228,7 @@ func (m *Manager) Cleanup(maxAge time.Duration) {
 		if tracker != nil && !tracker.LastSampleTime.IsZero() {
 			if now.Sub(tracker.LastSampleTime) > staleTrackerAge {
 				delete(m.pmgAnomalyTrackers, pmgID)
-				log.Debug().
-					Str("pmgID", pmgID).
-					Time("lastSampleTime", tracker.LastSampleTime).
-					Msg("Cleaned up stale PMG anomaly tracker")
+				recordDebug("pmgID", pmgID, "Cleaned up stale PMG anomaly tracker", "lastSampleTime", tracker.LastSampleTime)
 			}
 		}
 	}
@@ -200,39 +237,25 @@ func (m *Manager) Cleanup(maxAge time.Duration) {
 	for pmgID, snapshots := range m.pmgQuarantineHistory {
 		if len(snapshots) == 0 {
 			delete(m.pmgQuarantineHistory, pmgID)
-			log.Debug().
-				Str("pmgID", pmgID).
-				Msg("Cleaned up empty PMG quarantine history")
+			recordDebug("pmgID", pmgID, "Cleaned up empty PMG quarantine history", "", time.Time{})
 			continue
 		}
 
 		lastSnapshot := snapshots[len(snapshots)-1]
 		if now.Sub(lastSnapshot.Timestamp) > staleHistoryAge {
 			delete(m.pmgQuarantineHistory, pmgID)
-			log.Debug().
-				Str("pmgID", pmgID).
-				Time("lastSnapshot", lastSnapshot.Timestamp).
-				Msg("Cleaned up stale PMG quarantine history")
+			recordDebug("pmgID", pmgID, "Cleaned up stale PMG quarantine history", "lastSnapshot", lastSnapshot.Timestamp)
 		}
 	}
 
 	for resourceID, snapshot := range m.smartCounterSnapshots {
 		if snapshot.LastObserved.IsZero() || now.Sub(snapshot.LastObserved) > staleTrackerAge {
 			delete(m.smartCounterSnapshots, resourceID)
-			log.Debug().
-				Str("resourceID", resourceID).
-				Msg("Cleaned up stale SMART counter snapshot")
+			recordDebug("resourceID", resourceID, "Cleaned up stale SMART counter snapshot", "", time.Time{})
 		}
 	}
 
-	m.mu.Unlock()
-
-	if len(autoAcked) > 0 {
-		m.saveActiveAlertsAsync("auto acknowledge")
-	}
-	for _, alert := range autoAcked {
-		m.safeCallAcknowledgedCallback(alert, "system-auto")
-	}
+	return autoAcked, diagnostics
 }
 
 func alertMetadataResourceType(alert *Alert) string {
