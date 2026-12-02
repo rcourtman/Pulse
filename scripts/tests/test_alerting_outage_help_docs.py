@@ -912,6 +912,36 @@ class AlertingOutageHelpDocsTest(unittest.TestCase):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, section)
 
+    def test_metrics_data_flow_covers_pmg_truenas_storage_and_all_k8s_tab_stale_banners(
+        self,
+    ) -> None:
+        data_flow = " ".join(
+            (ROOT / "docs/monitoring/METRICS_DATA_FLOW.md")
+            .read_text(encoding="utf-8")
+            .split()
+        )
+        pmg_table = (
+            ROOT / "frontend-modern/src/features/proxmox/ProxmoxMailGatewayTable.tsx"
+        ).read_text(encoding="utf-8")
+        truenas_table = (
+            ROOT / "frontend-modern/src/features/truenas/TrueNASStorageTopologyTable.tsx"
+        ).read_text(encoding="utf-8")
+        k8s_surface = (
+            ROOT / "frontend-modern/src/features/kubernetes/KubernetesPageSurface.tsx"
+        ).read_text(encoding="utf-8")
+
+        self.assertIn("Some Mail Gateway readings are stale.", pmg_table)
+        self.assertIn("Some TrueNAS storage readings are stale.", truenas_table)
+        self.assertIn("Some Kubernetes readings are stale", k8s_surface)
+
+        for phrase in (
+            "**Proxmox → Mail Gateway** (`/proxmox/mail-gateway`: **Some Mail Gateway readings are stale.** `Affected uptime, mail-flow, quarantine, and queue figures reflect the last successful Mail Gateway poll, not current conditions.`)",
+            "**TrueNAS → Storage** (`/truenas/storage`: **Some TrueNAS storage readings are stale.** `Affected pool, dataset, and disk capacity, health, and temperature figures reflect the last successful TrueNAS poll, not current conditions.`)",
+            "**Kubernetes** (`/kubernetes/*`) keeps the page-level **Some Kubernetes readings are stale** warning visible across all seven tabs (including direct bookmarks) whenever any Kubernetes resource reports stale Kubernetes telemetry, excluding pending or agent-only staleness and clearing on live recovery.",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, data_flow)
+
 
 if __name__ == "__main__":
     unittest.main()
