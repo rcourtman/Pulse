@@ -153,6 +153,15 @@ test.describe("Hosted Cloud Companion", () => {
       await expect(previewTag).toHaveCount(
         COMPANION_STAGE === "preview" ? 1 : 0,
       );
+      await expect(
+        page.getByRole("link", { name: "How Cloud Companion works" }),
+      ).toHaveAttribute("href", "/docs/CLOUD_COMPANION");
+      await page.goto("/docs/CLOUD_COMPANION", {
+        waitUntil: "domcontentloaded",
+      });
+      await expect(
+        page.getByRole("heading", { level: 1, name: "Hosted Cloud Companion" }),
+      ).toBeVisible({ timeout: 30_000 });
       return;
     }
 
@@ -174,9 +183,26 @@ test.describe("Hosted Cloud Companion", () => {
     });
     await expect(page.getByText("Hosted Cloud Companion")).toHaveCount(0);
     await expect(page.getByText("Off-Site Dead-Man Watchdog")).toHaveCount(0);
+
+    // Its guide is not part of what a stable build ships.
+    await page.goto("/docs/CLOUD_COMPANION", {
+      waitUntil: "domcontentloaded",
+    });
+    await expect(
+      page.getByText(
+        "That document is not part of this installation's shipped documentation set.",
+      ),
+    ).toBeVisible({ timeout: 30_000 });
+
+    // The docs index does not point to it while held in preview.
+    await page.goto("/docs/README", { waitUntil: "domcontentloaded" });
+    await expect(page.locator("h2").first()).toBeVisible({ timeout: 30_000 });
+    await expect(page.locator('a[href*="/docs/CLOUD_COMPANION"]')).toHaveCount(
+      0,
+    );
   });
 
-  test("Community installs see a calm locked preview without calling companion endpoints", async ({
+  test("Community installs see a calm locked preview and working guide link without calling companion endpoints", async ({
     page,
   }) => {
     const pageErrors: string[] = [];
@@ -196,9 +222,27 @@ test.describe("Hosted Cloud Companion", () => {
     await expect(page.getByText("Hosted Cloud Companion")).toBeVisible({
       timeout: 30_000,
     });
+    const guideLink = page.getByRole("link", {
+      name: "How Cloud Companion works",
+    });
+    await expect(guideLink).toBeVisible();
+    await expect(guideLink).toHaveAttribute("href", "/docs/CLOUD_COMPANION");
     await expect(page.getByRole("link", { name: "View plans" })).toBeVisible();
     await expect(page.getByText("Off-Site Dead-Man Watchdog")).toHaveCount(0);
     expect(companionRequests).toEqual([]);
+    await assertNoHorizontalOverflow(page);
+
+    await guideLink.click();
+    await expect(page).toHaveURL(/\/docs\/CLOUD_COMPANION$/);
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Hosted Cloud Companion" }),
+    ).toBeVisible({ timeout: 30_000 });
+    await expect(
+      page.getByRole("heading", {
+        level: 2,
+        name: "Set up the off-site dead-man watchdog",
+      }),
+    ).toBeVisible();
     await assertNoHorizontalOverflow(page);
     expect(pageErrors).toEqual([]);
   });

@@ -20,6 +20,6 @@
     "name": "Cloud Companion",
     "stage": "preview",
     "approval": "Richard, 2026-12-02: \"you decide\"",
-    "guides": []
+    "guides": ["CLOUD_COMPANION.md"]
   }
 }

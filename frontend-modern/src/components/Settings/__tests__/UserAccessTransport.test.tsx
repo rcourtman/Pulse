@@ -475,6 +475,38 @@ describe('User Access through the real RBAC transport', () => {
     },
   );
 
+  it('keeps the role editor open with seat-limit guidance on HTTP 402 max_users without clearing inventory', async () => {
+    mutationReply = async () =>
+      json(
+        {
+          error: 'license_required',
+          feature: 'max_users',
+          message: 'synthetic-private-response',
+        },
+        402,
+      );
+    const { state } = mount();
+    await prepare(state, 'save');
+    await confirm(state, 'save');
+    expect(mutations()).toHaveLength(1);
+    expect(state.showModal()).toBe(true);
+    expect(state.unconfirmedChange()).toBeNull();
+    expect(state.successNotice()).toBeNull();
+    expect(state.filteredAssignments()).toEqual([original]);
+    expect(state.formRoleIds()).toEqual(['reader', 'saved-unlisted-role', 'operator']);
+    expect(state.actionError()).toBe(
+      'User seat limit reached for this license. Remove a seated user or upgrade your license to assign more team members.',
+    );
+    expect(
+      JSON.stringify([
+        state.actionError(),
+        log.error.mock.calls,
+        log.warn.mock.calls,
+        log.debug.mock.calls,
+      ]),
+    ).not.toContain('synthetic-private-response');
+  });
+
   it('keeps a refused org-bound directory unavailable without silently selecting default or enabling writes', async () => {
     usersReply = () => json({ error: 'invalid_org' }, 400);
     const { state } = mount();

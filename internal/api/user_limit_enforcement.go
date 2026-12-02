@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/models"
+	"github.com/rcourtman/pulse-go-rewrite/pkg/auth"
 )
 
 // maxUsersLimitForContext returns the max_users limit from the license for the current context.
@@ -47,4 +48,71 @@ func enforceUserLimitForMemberAdd(w http.ResponseWriter, ctx context.Context, or
 		userLimitExceededMessageFromLicensing(current, limit),
 	)
 	return true
+}
+
+func countSeatedRBACUsers(assignments []auth.UserRoleAssignment) int {
+	count := 0
+	for _, assignment := range assignments {
+		if len(assignment.RoleIDs) > 0 {
+			count++
+		}
+	}
+	return count
+}
+
+// enforceUserLimitForRBACAssignment checks if assigning roles to a newly seated
+// user would exceed the license max_users limit on single-instance RBAC.
+// Returns (blocked, limitExceeded) where blocked=true means a response (402 or
+// store error) was already written. Updating roles for an already-seated user
+// or clearing roles ([]string{}) is always permitted.
+func enforceUserLimitForRBACAssignment(
+	w http.ResponseWriter,
+	ctx context.Context,
+	manager auth.Manager,
+	username string,
+	roleIDs []string,
+) (bool, bool) {
+	limit := maxUsersLimitForContext(ctx)
+	if limit <= 0 || len(roleIDs) == 0 || manager == nil {
+		return false, false
+	}
+
+	var existing auth.UserRoleAssignment
+	var hasExisting bool
+	var assignments []auth.UserRoleAssignment
+
+	if errorAware, ok := manager.(auth.ErrorAwareManager); ok {
+		var err error
+		existing, hasExisting, err = errorAware.GetUserAssignmentWithError(username)
+		if err != nil {
+			writeRBACStoreError(w, err)
+			return true, false
+		}
+		if hasExisting && len(existing.RoleIDs) > 0 {
+			return false, false
+		}
+		assignments, err = errorAware.GetUserAssignmentsWithError()
+		if err != nil {
+			writeRBACStoreError(w, err)
+			return true, false
+		}
+	} else {
+		existing, hasExisting = manager.GetUserAssignment(username)
+		if hasExisting && len(existing.RoleIDs) > 0 {
+			return false, false
+		}
+		assignments = manager.GetUserAssignments()
+	}
+
+	current := countSeatedRBACUsers(assignments)
+	if !exceedsUserLimitFromLicensing(current, 1, limit) {
+		return false, false
+	}
+
+	WriteLicenseRequired(
+		w,
+		maxUsersLicenseGateKey,
+		userLimitExceededMessageFromLicensing(current, limit),
+	)
+	return true, true
 }

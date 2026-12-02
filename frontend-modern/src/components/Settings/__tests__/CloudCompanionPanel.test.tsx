@@ -93,6 +93,10 @@ describe('CloudCompanionPanel and Stage 2 release gate', () => {
     render(() => <CloudCompanionPanel canManage />);
 
     expect(await screen.findByText('Hosted Cloud Companion')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'How Cloud Companion works' })).toHaveAttribute(
+      'href',
+      '/docs/CLOUD_COMPANION',
+    );
     expect(screen.getByRole('link', { name: 'View plans' })).toBeInTheDocument();
     expect(getSpy).not.toHaveBeenCalled();
   });

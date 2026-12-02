@@ -287,10 +287,10 @@ export function useUserAssignmentsPanelState(props: UserAssignmentsPanelProps = 
       const status = (err as { status?: number } | null)?.status;
       // A definite rejection leaves a correctable draft. A lost response,
       // server error or unreadable success does not establish rollback.
-      if (status && [400, 401, 403, 404, 409, 422, 429].includes(status)) {
+      if (status && [400, 401, 402, 403, 404, 409, 422, 429].includes(status)) {
         setActionError(
           kind === 'save'
-            ? getUserAssignmentsUpdateErrorMessage()
+            ? getUserAssignmentsUpdateErrorMessage(err)
             : getUserAssignmentsDeleteErrorMessage(err),
         );
       } else {
