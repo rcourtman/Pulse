@@ -594,10 +594,18 @@ polls from retained snapshots and unread datastores:
   datastore header show **PBS data stale** (preserving any existing connection
   error or failed job status as `PBS data stale · Last status: ...`). Datastore
   capacity cells label retained figures as **Last reading** (or **Last reading &
-  forecast**, and **Last forecast** in compact narrow layouts), and the expanded
-  datastore details note **Stale. Capacity, forecasts and jobs are last reported
-  values.** Existing capacity figures, job findings, backup counts, and
-  connection errors stay visible rather than being hidden or replaced with zeros.
+  forecast**, and **Last forecast** in compact narrow layouts), retained
+  datastore job results are labelled **Last report** in the desktop **Jobs**
+  column and narrow **State** column (keeping the recorded result and severity
+  until fresh polls resume), and the expanded datastore details note **Stale.
+  Capacity, forecasts and jobs are last reported values.** Existing capacity
+  figures, job findings, backup counts, and connection errors stay visible
+  rather than being hidden or replaced with zeros.
+- **Service connection health in the detail drawer:** The PBS detail drawer
+  shows green **Healthy** only for an explicit `healthy` or `online` state. An
+  `unhealthy` connection renders red **Unhealthy** (distinct from **Offline**),
+  and unrecognised or qualified states stay neutral rather than being certified
+  healthy.
 - **Unavailable or Unknown capacity:** A reachable PBS server can still fail to
   read an individual datastore. When a datastore read fails or lacks valid
   capacity bytes, Pulse shows **Unavailable** or **Unknown** with the note
