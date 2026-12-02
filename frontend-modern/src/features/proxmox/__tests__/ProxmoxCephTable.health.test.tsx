@@ -55,6 +55,7 @@ describe('Ceph reported health', () => {
       cluster('Elm', 'unknown', 'HEALTH_UNRECOGNIZED'),
     ];
     render(() => table(() => resources));
+    expect(screen.queryByTestId('proxmox-ceph-stale-notice')).toBeNull();
 
     const row = (name: string) =>
       within(
@@ -130,6 +131,14 @@ describe('Ceph reported health', () => {
     ]);
     render(() => table(resources));
 
+    // Top-level stale notice qualifies displayed Ceph readings when any visible cluster is stale.
+    const staleNotice = screen.getByTestId('proxmox-ceph-stale-notice');
+    expect(staleNotice).toHaveAttribute('role', 'status');
+    expect(staleNotice).toHaveTextContent('Some Ceph cluster readings are stale.');
+    expect(staleNotice).toHaveTextContent(
+      'Affected health, quorum, OSD, pool, and capacity figures reflect the last successful Proxmox poll, not current conditions.',
+    );
+
     const row = (name: string) =>
       within(
         screen.getByRole('button', { name: new RegExp(`details for ${name}$`) }).closest('tr')!,
@@ -157,6 +166,14 @@ describe('Ceph reported health', () => {
     expect(screen.getByRole('button', { name: 'Critical, 1' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Unknown, 0' })).toBeInTheDocument();
 
+    // Filtering to current-only Healthy hides the top-level stale notice; Critical keeps it visible.
+    await fireEvent.click(screen.getByRole('button', { name: 'Healthy, 1' }));
+    expect(screen.queryByTestId('proxmox-ceph-stale-notice')).toBeNull();
+    await fireEvent.click(screen.getByRole('button', { name: 'Critical, 1' }));
+    expect(screen.getByTestId('proxmox-ceph-stale-notice')).toBeInTheDocument();
+    await fireEvent.click(screen.getByRole('button', { name: 'All, 3' }));
+    expect(screen.getByTestId('proxmox-ceph-stale-notice')).toBeInTheDocument();
+
     // Expand stale cluster drawer: header repeats Stale and Worth checking surfaces Readings error.
     await fireEvent.click(screen.getByRole('button', { name: 'Expand details for StaleEast' }));
     const drawer = screen.getByTestId('ceph-cluster-drawer');
@@ -181,5 +198,23 @@ describe('Ceph reported health', () => {
     expect(within(drawer).queryByTestId('ceph-cluster-drawer-exceptions')).toBeNull();
     expect(screen.getByRole('button', { name: 'Healthy, 2' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Warning, 0' })).toBeInTheDocument();
+    // StaleWest is still stale, so the notice stays visible until all displayed clusters recover.
+    expect(screen.getByTestId('proxmox-ceph-stale-notice')).toBeInTheDocument();
+
+    setResources([
+      {
+        ...staleHealthy,
+        status: 'online',
+        sourceStatus: { proxmox: { status: 'online' } },
+      },
+      {
+        ...staleCritical,
+        status: 'online',
+        ceph: { ...staleCritical.ceph!, healthStatus: 'HEALTH_OK', healthMessage: '' },
+        sourceStatus: { proxmox: { status: 'online' } },
+      },
+      freshHealthy,
+    ]);
+    expect(screen.queryByTestId('proxmox-ceph-stale-notice')).toBeNull();
   });
 });
