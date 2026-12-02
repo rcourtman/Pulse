@@ -1772,22 +1772,25 @@ func (m *Monitor) recordAuthFailure(instanceName string, nodeType string) {
 
 // resetAuthFailures resets the failure count for a node after successful auth
 func (m *Monitor) resetAuthFailures(instanceName string, nodeType string) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-
 	nodeID := instanceName
 	if nodeType != "" {
 		nodeID = nodeType + "-" + instanceName
 	}
 
-	if count, exists := m.authFailures[nodeID]; exists && count > 0 {
+	m.mu.Lock()
+	count := m.authFailures[nodeID]
+	if count > 0 {
+		delete(m.authFailures, nodeID)
+		delete(m.lastAuthAttempt, nodeID)
+	}
+	m.mu.Unlock()
+
+	// A slow diagnostic sink must not hold the shared monitor lock.
+	if count > 0 {
 		log.Info().
 			Str("node", nodeID).
 			Int("previousFailures", count).
 			Msg("Authentication succeeded, resetting failure count")
-
-		delete(m.authFailures, nodeID)
-		delete(m.lastAuthAttempt, nodeID)
 	}
 }
 
