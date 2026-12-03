@@ -170,6 +170,62 @@ class UnifiedResourcesStaleHelpDocsTest(unittest.TestCase):
             with self.subTest(marker=marker):
                 self.assertIn(marker, compose_model)
 
+    def test_unified_resources_documents_stale_docker_host_drawer(self):
+        doc = norm(doc_text("docs/UNIFIED_RESOURCES.md"))
+        for phrase in (
+            "**Docker host drawer** (`/docker/hosts`): Stale or collection-errored Docker hosts no longer show a green **Online** status dot in the drawer header across the **Overview** and **Manage** tabs",
+            "surfaces the stale or collection-error notice at the top",
+            "`Docker collection error. Showing its history only.` or `No recent report. Showing its history only.`",
+            "lifts non-offline danger states into **Observed state**",
+            "leaves unreported Network I/O directions unfabricated rather than showing `0 B/s`",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, doc)
+
+        host_drawer = doc_text(
+            "frontend-modern/src/features/docker/DockerHostDrawer.tsx"
+        )
+        self.assertIn(
+            "applyDockerSourceFreshness(props.host, getSimpleStatusIndicator(props.host.status))",
+            host_drawer,
+        )
+
+        host_overview = doc_text(
+            "frontend-modern/src/features/docker/DockerHostDrawerOverview.tsx"
+        )
+        for marker in (
+            "<DockerStaleReadingsNotice notice={staleNotice()} />",
+            "'Docker collection error. Showing its history only.'",
+            "'No recent report. Showing its history only.'",
+            "liveReadingsAvailable={!liveReadingsWithheld()}",
+            "formatObservedSpeed(props.host.network?.rxBytes)",
+        ):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, host_overview)
+
+    def test_unified_resources_documents_stale_docker_application_service_checks(self):
+        doc = norm(doc_text("docs/UNIFIED_RESOURCES.md"))
+        for phrase in (
+            "Attached **Service checks** on a Compose application never show a green dot or green result text when their latest probe reading is stale (**Stale reading**), lacks a poll interval or validity window (**Freshness unknown**), or reports an indeterminate, degraded, or disagreed outcome",
+            "Red and amber failure pills stay ahead of staleness while keeping last measured latency and hover details visible.",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, doc)
+
+        docker_apps = doc_text(
+            "frontend-modern/src/features/docker/DockerApplications.tsx"
+        )
+        for marker in (
+            "label: 'Stale reading'",
+            "label: 'Freshness unknown'",
+            "check.probeOutcome === 'indeterminate'",
+            "check.aggregateState === 'degraded'",
+            "check.disagreement === true",
+            "if (outcome === 'danger' || outcome === 'warning') return outcome;",
+        ):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, docker_apps)
+
 
 if __name__ == "__main__":
     unittest.main()
