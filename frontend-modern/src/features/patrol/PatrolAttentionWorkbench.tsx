@@ -353,6 +353,7 @@ export function PatrolAttentionWorkbench(
       return `${count} reviewed or suppressed ${count === 1 ? 'issue' : 'issues'}`;
     }
     if (count === 0) {
+      if (typeof props.patrolCheckState === 'object') return 'Latest check';
       return isPassiveWatchOnly() ? 'No issues to review' : 'No decisions are waiting';
     }
     if (isPassiveWatchOnly()) {

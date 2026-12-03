@@ -20,6 +20,10 @@
 
 ## Purpose
 
+### Patrol observation presentation
+
+The shared run presentation renders the recorded filesystem summary and a warning badge for the observations status. The empty Inbox uses that same measured summary.
+
 ### Stage 2 Cloud Companion Settings surface gated by featureReleases.json (1 December 2026)
 
 `frontend-modern/src/utils/featureReleases.json` adds `cloudCompanion` at stage `build` (`guides: []`). `settingsNavigationModel.ts`, `settingsNavCatalog.ts`, `settingsNavVisibility.ts`, `settingsHeaderMeta.ts`, `settingsPanelRegistry*.ts`, `CloudCompanionPanel.tsx`, and the EN/DE/ES/FR message catalogs add `system-cloud-companion` behind `featureGate: 'cloudCompanion'`. Whenever `isFeatureAvailable('cloudCompanion')` is false (every release build), Settings navigation hides the item and route guards block `/settings/system-cloud-companion`. In development builds, unlicensed installs see a calm `FeatureGateSection` preview and licensed installs manage the off-site watchdog and browser remote access links. Covered by `CloudCompanionPanel.test.tsx`, `settingsArchitecture.test.ts`, `settingsLocalization.test.ts`, `npm run lint:feature-releases`, and Playwright verification across release-hidden and build-enabled modes.

@@ -867,7 +867,7 @@ export const investigationOutcomeColors: Record<InvestigationOutcome, string> = 
 // Patrol Run History APIs
 // =============================================================================
 
-export type PatrolRunStatus = 'healthy' | 'issues_found' | 'critical' | 'error';
+export type PatrolRunStatus = 'healthy' | 'issues_found' | 'observations' | 'critical' | 'error';
 
 export type ToolCallVerificationStatus = 'unknown' | 'verified' | 'unverified' | 'failed';
 

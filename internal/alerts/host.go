@@ -203,6 +203,31 @@ func isHostFilesystemResourceID(resourceID string) bool {
 	return ok && strings.HasPrefix(child, "disk:")
 }
 
+// Used only when a caller has no configured alert manager.
+var factoryHostFilesystemPolicy = &Manager{config: DefaultAlertConfig()}
+
+// HostFilesystemPolicy returns the resource ID and fill threshold used by CheckHost.
+// Reading it does not advance the alert's activation or recovery timers.
+func (m *Manager) HostFilesystemPolicy(host models.Host, disk models.Disk) (string, float64) {
+	if m == nil {
+		m = factoryHostFilesystemPolicy
+	}
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	disabled, _ := m.alertPolicyTypeSwitchesNoLock("agent")
+	thresholds := m.resolveHostThresholdsNoLock(host.ID, host.LinkedNodeID, host.LinkedVMID, host.LinkedContainerID)
+	id, _ := hostDiskResourceID(host, disk)
+	if !m.config.Enabled || disabled || thresholds.Disabled {
+		return id, 0
+	}
+	override, exists := m.hostThresholdOverrideNoLock(host.ID, host.LinkedNodeID, host.LinkedVMID, host.LinkedContainerID)
+	threshold, _ := m.hostDiskUsageThresholdNoLock(id, disk.Device, thresholds.Disk, exists && override.Disk != nil)
+	if threshold == nil {
+		return id, 0
+	}
+	return id, threshold.Trigger
+}
+
 // hostDiskUsageThresholdNoLock resolves the usage threshold one agent
 // filesystem is judged by: the filesystem's own override, then an explicit
 // host or inherited disk override, then the fill threshold for its hardware
