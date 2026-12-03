@@ -190,8 +190,39 @@ func (hm *HistoryManager) AddAlertTransition(alert Alert) {
 	hm.addAlert(alert, true)
 }
 
+type alertHistoryWriteDiagnostic struct {
+	alertID string
+	message string
+}
+
+func (d *alertHistoryWriteDiagnostic) emit() {
+	if d.message != "" {
+		log.Debug().Str("alertID", d.alertID).Msg(d.message)
+	}
+}
+
 func (hm *HistoryManager) addAlert(alert Alert, forceAppend bool) {
+	diagnostic, callbacks := hm.recordAlert(alert, forceAppend)
+	diagnostic.emit()
+	for _, cb := range callbacks {
+		cb(alert)
+	}
+}
+
+// addAlertWithDeferredLog keeps the history write and its callbacks at the
+// existing lifecycle boundary. Callers holding the alert manager lock must
+// emit the returned diagnostic after unlocking.
+func (hm *HistoryManager) addAlertWithDeferredLog(alert Alert, forceAppend bool) alertHistoryWriteDiagnostic {
+	diagnostic, callbacks := hm.recordAlert(alert, forceAppend)
+	for _, cb := range callbacks {
+		cb(alert)
+	}
+	return diagnostic
+}
+
+func (hm *HistoryManager) recordAlert(alert Alert, forceAppend bool) (alertHistoryWriteDiagnostic, []AlertCallback) {
 	hm.mu.Lock()
+	defer hm.mu.Unlock()
 
 	entry := HistoryEntry{
 		Alert:     *alert.Clone(),
@@ -207,9 +238,7 @@ func (hm *HistoryManager) addAlert(alert Alert, forceAppend bool) {
 			}
 			if sameHistoryIncident(hm.history[i], entry) {
 				hm.history[i].Alert = mergeHistoryAlertSnapshots(hm.history[i].Alert, entry.Alert)
-				hm.mu.Unlock()
-				log.Debug().Str("alertID", alert.ID).Msg("updated existing alert history occurrence")
-				return
+				return alertHistoryWriteDiagnostic{alert.ID, "updated existing alert history occurrence"}, nil
 			}
 			if canTrimHistoryEntryEvidence(&hm.history[i], resolvedCutoff) {
 				hm.history[i].Alert.Evidence = newestHistoryEvidence(hm.history[i].Alert.Evidence)
@@ -219,15 +248,7 @@ func (hm *HistoryManager) addAlert(alert Alert, forceAppend bool) {
 	}
 
 	hm.history = append(hm.history, entry)
-	callbacks := append([]AlertCallback(nil), hm.callbacks...)
-	hm.mu.Unlock()
-
-	log.Debug().Str("alertID", alert.ID).Msg("added alert to history")
-
-	// Call callbacks outside the lock
-	for _, cb := range callbacks {
-		cb(alert)
-	}
+	return alertHistoryWriteDiagnostic{alert.ID, "added alert to history"}, append([]AlertCallback(nil), hm.callbacks...)
 }
 
 func sameHistoryIncident(existing, incoming HistoryEntry) bool {

@@ -139,6 +139,7 @@ func (m *Manager) SyncUnifiedResourceIncidents(resources []unifiedresources.Reso
 	}
 
 	var clearedIDs []string
+	var historyLogs []alertHistoryWriteDiagnostic
 	m.mu.Lock()
 	defer func() {
 		m.mu.Unlock()
@@ -146,6 +147,9 @@ func (m *Manager) SyncUnifiedResourceIncidents(resources []unifiedresources.Reso
 		// these diagnostics to be written.
 		for _, id := range clearedIDs {
 			logClearedAlert(id)
+		}
+		for _, diagnostic := range historyLogs {
+			diagnostic.emit()
 		}
 	}()
 	clearIncident := func(storageKey string) {
@@ -344,7 +348,7 @@ func (m *Manager) SyncUnifiedResourceIncidents(resources []unifiedresources.Reso
 			continue
 		}
 		m.recentAlerts[canonicalTrackingKeyForAlert(alert)] = alert
-		m.historyManager.AddAlert(*alert)
+		historyLogs = append(historyLogs, m.historyManager.addAlertWithDeferredLog(*alert, false))
 		m.recordAlertEvent(eventlog.TypeFired, alert, storageKey, "unified-incident", alert.Message, nil)
 		m.dispatchAlert(alert, false)
 	}

@@ -321,6 +321,8 @@ func (m *Manager) evaluateCanonicalLifecycleAlert(params canonicalLifecycleAlert
 
 	var diagnostic canonicalDiscreteDiagnostic
 	defer diagnostic.emit()
+	var historyLog alertHistoryWriteDiagnostic
+	defer historyLog.emit()
 	m.mu.Lock()
 	migratedAlertIdentity := false
 	defer func() {
@@ -559,7 +561,7 @@ func (m *Manager) evaluateCanonicalLifecycleAlert(params canonicalLifecycleAlert
 			if primary == reducer.EventSeverityChanged {
 				result.Transition = transition(alertspecs.EvaluationTransitionSeverityChanged, alertspecs.AlertStateFiring, alertspecs.AlertStateFiring)
 				if params.AddToHistoryOnSeverityChange {
-					m.historyManager.AddAlertTransition(*alert)
+					historyLog = m.historyManager.addAlertWithDeferredLog(*alert, true)
 				}
 				if params.NotifyOnSeverityChange {
 					if !params.RateLimit || m.checkRateLimit(trackingKey) {
@@ -601,11 +603,7 @@ func (m *Manager) evaluateCanonicalLifecycleAlert(params canonicalLifecycleAlert
 		}
 
 		if params.AddToHistory {
-			if hadResolvedOccurrence {
-				m.historyManager.AddAlertTransition(*alert)
-			} else {
-				m.historyManager.AddAlert(*alert)
-			}
+			historyLog = m.historyManager.addAlertWithDeferredLog(*alert, hadResolvedOccurrence)
 		}
 
 		if params.RateLimit && !m.checkRateLimit(trackingKey) {
@@ -655,6 +653,8 @@ func (m *Manager) evaluateCanonicalStatefulAlert(params canonicalStatefulAlertPa
 
 	var diagnostic canonicalDiscreteDiagnostic
 	defer diagnostic.emit()
+	var historyLog alertHistoryWriteDiagnostic
+	defer historyLog.emit()
 	m.mu.Lock()
 	migratedAlertIdentity := false
 	defer func() {
@@ -857,11 +857,7 @@ func (m *Manager) evaluateCanonicalStatefulAlert(params canonicalStatefulAlertPa
 
 			m.recordAlertEvent(eventlog.TypeFired, alert, storageKey, matchReason, message, nil)
 			if params.AddToHistory {
-				if hadResolvedOccurrence {
-					m.historyManager.AddAlertTransition(*alert)
-				} else {
-					m.historyManager.AddAlert(*alert)
-				}
+				historyLog = m.historyManager.addAlertWithDeferredLog(*alert, hadResolvedOccurrence)
 			}
 			if params.RateLimit && !m.checkRateLimit(trackingKey) {
 				diagnostic = canonicalDiscreteDiagnostic{
@@ -882,7 +878,7 @@ func (m *Manager) evaluateCanonicalStatefulAlert(params canonicalStatefulAlertPa
 		if severityChanged ||
 			(backupRevalidated && m.shouldNotifyAfterCooldown(alert)) {
 			if severityChanged && params.AddToHistoryOnSeverityChange {
-				m.historyManager.AddAlertTransition(*alert)
+				historyLog = m.historyManager.addAlertWithDeferredLog(*alert, true)
 			}
 			if params.RateLimit && !m.checkRateLimit(trackingKey) {
 				diagnostic = canonicalDiscreteDiagnostic{
