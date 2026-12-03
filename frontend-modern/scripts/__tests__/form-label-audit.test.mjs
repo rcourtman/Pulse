@@ -184,7 +184,7 @@ describe('form label audit', () => {
     expect(result.stderr).toContain('native <input> must have an accessible name');
   });
 
-  it('rejects icon-only or aria-hidden-only native buttons and links without an accessible name', () => {
+  it('rejects icon-only or aria-hidden-only buttons and links without a name', () => {
     const result = runAudit(`
       import { RefreshCw, ExternalLink } from 'lucide-solid';
       export const Controls = (props) => <>
@@ -199,11 +199,15 @@ describe('form label audit', () => {
     `);
 
     expect(result.status).toBe(1);
-    expect(result.stderr.match(/native <button> must have visible text or an accessible name/g)).toHaveLength(6);
-    expect(result.stderr.match(/native <a> must have visible link text or an accessible name/g)).toHaveLength(1);
+    expect(
+      result.stderr.match(/native <button> must have visible text or an accessible name/g),
+    ).toHaveLength(6);
+    expect(
+      result.stderr.match(/native <a> must have visible link text or an accessible name/g),
+    ).toHaveLength(1);
   });
 
-  it('accepts buttons and links named by visible text, sr-only text, SVG title, non-empty img alt, ARIA, or label', () => {
+  it('accepts buttons and links named via text, sr-only, SVG title, img alt, or ARIA', () => {
     const result = runAudit(`
       import { RefreshCw, ExternalLink } from 'lucide-solid';
       export const Controls = (props) => <>
@@ -226,7 +230,8 @@ describe('form label audit', () => {
 
   it('rejects a native button inside a form without a valid explicit type', () => {
     // Confirm HTML default behavior: omitting or using an invalid type submits the form.
-    document.body.innerHTML = '<form><button>Cancel</button><button type="bogus">Reset</button></form>';
+    document.body.innerHTML =
+      '<form><button>Cancel</button><button type="bogus">Reset</button></form>';
     const [untypedButton, invalidTypeButton] = document.querySelectorAll('button');
     expect(untypedButton.type).toBe('submit');
     expect(invalidTypeButton.type).toBe('submit');
@@ -247,7 +252,7 @@ describe('form label audit', () => {
     ).toHaveLength(2);
   });
 
-  it('accepts buttons outside forms and buttons with explicit or dynamic/spread type inside forms', () => {
+  it('accepts standalone buttons and form buttons with valid or dynamic type', () => {
     const result = runAudit(`export const Form = (props) => <>
       <button>Standalone action</button>
       <form>
@@ -288,7 +293,7 @@ describe('form label audit', () => {
     expect(result.stderr.match(/native <img> must specify an alt attribute/g)).toHaveLength(2);
   });
 
-  it('rejects native target=_blank links missing rel noopener while allowing safe or dynamic rel', () => {
+  it('rejects target=_blank links without rel noopener while allowing safe rel', () => {
     const result = runAudit(`export const Links = (props) => <>
       <a href="https://example.com" target="_blank">Missing rel</a>
       <a href="https://example.com" target="_blank" rel="external">Missing noopener</a>

@@ -245,7 +245,11 @@ const nodeProvidesAccessibleName = (node, sourceFile, iconNames) => {
     if (attrs.some(ts.isJsxSpreadAttribute)) return true;
     const tag = getTagName(node, sourceFile);
     if (tag === 'img') {
-      return hasNonEmptyAttribute(attrs, ['alt', 'aria-label', 'aria-labelledby', 'title'], sourceFile);
+      return hasNonEmptyAttribute(
+        attrs,
+        ['alt', 'aria-label', 'aria-labelledby', 'title'],
+        sourceFile,
+      );
     }
     if (hasNonEmptyAttribute(attrs, ['aria-label', 'aria-labelledby', 'title'], sourceFile)) {
       return true;
@@ -281,11 +285,7 @@ const nodeProvidesAccessibleName = (node, sourceFile, iconNames) => {
         return true;
       }
     }
-    if (
-      /^[A-Z]/.test(tag) &&
-      !controlFlowComponents.has(tag) &&
-      node.children.length === 0
-    ) {
+    if (/^[A-Z]/.test(tag) && !controlFlowComponents.has(tag) && node.children.length === 0) {
       return true;
     }
     return node.children.some((child) => nodeProvidesAccessibleName(child, sourceFile, iconNames));
@@ -548,10 +548,16 @@ for (const sourcePath of sourceFiles.sort()) {
             const attributes = element.attributes.properties;
             const hasLabel =
               attributes.some(ts.isJsxSpreadAttribute) ||
-              hasNonEmptyAttribute(attributes, ['aria-label', 'aria-labelledby', 'title'], sourceFile);
+              hasNonEmptyAttribute(
+                attributes,
+                ['aria-label', 'aria-labelledby', 'title'],
+                sourceFile,
+              );
             const hasChildName =
               ts.isJsxElement(node) &&
-              node.children.some((child) => nodeProvidesAccessibleName(child, sourceFile, iconNames));
+              node.children.some((child) =>
+                nodeProvidesAccessibleName(child, sourceFile, iconNames),
+              );
             if (!hasLabel && !hasChildName) {
               diagnostics.push(
                 `${location} ` +
