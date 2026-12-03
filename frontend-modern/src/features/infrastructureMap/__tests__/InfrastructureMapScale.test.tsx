@@ -582,7 +582,7 @@ describe('InfrastructureMapSurface scale interactions', () => {
     // Open estate-wide Live traffic drawer via summary pill (names top mover jellyfin + 1 other).
     const trafficPill = screen.getByTestId('infrastructure-map-traffic-summary');
     expect(trafficPill).toHaveTextContent('jellyfin');
-    expect(trafficPill).toHaveTextContent('(+1 active)');
+    expect(trafficPill).toHaveTextContent('1 more active');
     fireEvent.click(trafficPill);
 
     const drawer = screen.getByTestId('infrastructure-map-drawer');

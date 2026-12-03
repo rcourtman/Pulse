@@ -16,7 +16,13 @@ Open it from the **Map** tab on the left of the navigation bar (or the **Map** b
 | **By role** boxes | Guests and containers grouped by purpose (**Media**, **Monitoring**, **Security**, and so on), with **Storage**, **Backups** and **Hardware** underneath |
 | **Checks** | Availability checks on websites, services, machines without an agent and other devices |
 
-Switch between **By host** and **By role** in the toolbar at any time. Your layout (**By host** or **By role**), density (**Names** or **Compact**) and **Live traffic** preference are saved automatically in your browser (while **Hide names** and temporary filters always reset on reload). In **By host** view, horizontal cards show each guest's VLAN accent stripe, VM or CT ID, last IPv4 octet, published ports and live rate or route, while host headers surface **BUSY** NIC saturation, **DOWN** link warnings and a clickable platform-aware count (`guests`, `containers`, `pods` or `apps`) to open that host's inspector drawer. Inline storage pool bars surface **REBUILD**, **DEGRADED**, **FAULTED** and error-count badges directly on affected pools. Connectors scale with reported NIC speed (`10G`, `2.5G`, `1G`, `100M`), take a single-network host's network colour or turn amber when saturated, and hover arcs label up to six connections directly on the line. **Save image** exports whichever layout you are viewing, including the link-speed key when speeds are collected.
+Switch between **By host** and **By role** in the toolbar at any time. Your layout (**By host** or **By role**), density (**Detailed** or **Compact**) and **Live traffic** preference are saved automatically in your browser (while **Hide names** and temporary filters always reset on reload). In **By host** view, horizontal cards show each guest's VLAN accent stripe, VM or CT ID, last IPv4 octet, published ports and live rate or route, while host headers surface **BUSY** NIC saturation, **DOWN** link warnings and a clickable platform-aware count (`guests`, `containers`, `pods` or `apps`) to open that host's inspector drawer. Inline storage pool bars surface **REBUILD**, **DEGRADED**, **FAULTED** and error-count badges directly on affected pools. Connectors scale with reported NIC speed (`10G`, `2.5G`, `1G`, `100M`), take a single-network host's network colour or turn amber when saturated, and hover arcs label up to six connections directly on the line. **Save image** exports whichever layout you are viewing, including the link-speed key when speeds are collected.
+
+In **By host** view every host hangs off one line from its network. Where a
+short host would leave a gap beside a tall one, the short hosts are stacked in a
+column so the map stays on one screen. **Backups** and **Checks** sit underneath
+with no line to them, because they cover the whole estate and not one host. A
+handful of checks are written out by name even in **Compact**.
 
 Each tile has a status dot: healthy, needs attention, critical, not reporting
 or off. A tile whose monitoring source has stopped reporting never shows a
@@ -66,12 +72,12 @@ network, a coloured mark beside a tile matches the dot on its network's pill.
 The map fits the window. A long name is written out, on a wider tile or
 on two lines, wherever that leaves the map nearly as large. Where it would
 not, the name is cut short, and hovering the tile reads it whole. When there
-is too much to name, the map switches to icons alone. **Names** and
+is too much to name, the map switches to icons alone. **Detailed** and
 **Compact** let you choose for yourself.
 
 On a phone the map is drawn at full size in one column and the page
 scrolls, so every tile is big enough to tap and every label to read. It
-opens with icons alone. **Names** writes every name out.
+opens with icons alone. **Detailed** writes every name out.
 
 ## Search, filter, inspect and zoom
 
@@ -133,7 +139,7 @@ Pulse surfaces real network telemetry it already collects across your estate:
   alongside their guests. Click the speed pill beside the title to open the
   **Live traffic** drawer, jump straight to the busiest resources, or click
   **Filter map** to isolate active talkers directly on the map.
-- **Network throughput** appears on active tiles (in **Names** mode, while
+- **Network throughput** appears on active tiles (in **Detailed** mode, while
   preserving stated connection captions such as `via` a container, a Traefik
   or Caddy hostname, or a Kubernetes Ingress hostname), on active network
   pills and their inspector-bar readouts, in tile inspector readouts and touch
@@ -266,7 +272,7 @@ says what you run and nothing about where.
 
 The picture has the detail the page has, rendered as a clean static image
 without traffic animations. A phone opens with icons alone, so choose
-**Names** first there for a picture with names in it.
+**Detailed** first there for a picture with names in it.
 
 The picture is made in your browser. It is not sent to Pulse.
 

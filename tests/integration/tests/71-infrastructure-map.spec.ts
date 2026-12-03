@@ -301,7 +301,7 @@ test.describe("Infrastructure map", () => {
     // Names on, so there is something to hide.
     await page
       .getByRole("group", { name: "Map detail" })
-      .getByRole("button", { name: "Names" })
+      .getByRole("button", { name: "Detailed" })
       .click();
     const addresses = () =>
       page

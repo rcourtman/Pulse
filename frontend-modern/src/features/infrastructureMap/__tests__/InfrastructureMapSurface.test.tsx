@@ -1013,8 +1013,8 @@ describe('InfrastructureMapSurface on a phone', () => {
     expect(pressed()).toBe('Compact');
     expect(lastFlow()?.[2]).toBe('marks');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Names' }));
-    expect(pressed()).toBe('Names');
+    fireEvent.click(screen.getByRole('button', { name: 'Detailed' }));
+    expect(pressed()).toBe('Detailed');
     expect(lastFlow()?.[2]).toBe('names');
   });
 
@@ -1026,7 +1026,7 @@ describe('InfrastructureMapSurface on a phone', () => {
 
       expect(flowServiceDiagram, String(width)).not.toHaveBeenCalled();
       expect(fitServiceDiagram, String(width)).toHaveBeenCalled();
-      expect(pressed(), String(width)).toBe('Names');
+      expect(pressed(), String(width)).toBe('Detailed');
       view.unmount();
     }
   });
@@ -2271,9 +2271,9 @@ describe('InfrastructureMapSurface persisted preferences, networks summary, keyb
     render(() => <InfrastructureMapSurface />);
 
     const pill = screen.getByTestId('infrastructure-map-traffic-summary');
-    expect(pill).toHaveTextContent('Live: jellyfin');
+    expect(pill).toHaveTextContent('Busiest: jellyfin');
     expect(pill).toHaveTextContent('Read 16M/s');
-    expect(pill).toHaveTextContent('(+1 active)');
+    expect(pill).toHaveTextContent('1 more active');
 
     fireEvent.click(pill);
     const list = screen.getByTestId('infrastructure-map-drawer-list');

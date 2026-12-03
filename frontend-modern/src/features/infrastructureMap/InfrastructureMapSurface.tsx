@@ -118,7 +118,9 @@ const LEGEND: Array<[StatusIndicatorVariant, string]> = [
 ];
 
 const DENSITY_OPTIONS: Array<{ value: MapDensity; label: string; title: string }> = [
-  { value: 'names', label: 'Names', title: 'Write the name of every guest and container' },
+  // "Detailed", not "Names": beside it sits Hide names, which is about
+  // sharing the picture, and two controls with "names" in them read as one.
+  { value: 'names', label: 'Detailed', title: 'Write the name of every guest and container' },
   { value: 'marks', label: 'Compact', title: 'Draw each guest and container as its icon only' },
 ];
 
@@ -1758,12 +1760,12 @@ export function InfrastructureMapSurface() {
             <ActivityIcon class="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             <span>
               {topActiveMover()
-                ? `Live: ${topActiveMover()!.tile.name} · ${topActiveMover()!.metricText}${
+                ? `Busiest: ${topActiveMover()!.tile.name} · ${topActiveMover()!.metricText}${
                     topActiveMover()!.otherCount > 0
-                      ? ` (+${topActiveMover()!.otherCount} active)`
+                      ? ` · ${topActiveMover()!.otherCount.toLocaleString()} more active`
                       : ''
                   }`
-                : `Live: ${formatSpeed(estateTrafficBytes())}`}
+                : `Network: ${formatSpeed(estateTrafficBytes())}`}
             </span>
           </button>
         </Show>

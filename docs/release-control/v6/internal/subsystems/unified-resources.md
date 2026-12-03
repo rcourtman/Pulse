@@ -3087,6 +3087,15 @@ poster width of 1480 pixels, and at a wider one of a fixed few only when that
 comes out clearly shorter, which is when it keeps a layer from wrapping.
 Anything the page explains outside the drawing or on hover has to be drawn
 into the saved image as well.
+In the By host layout (`layoutHostDiagram` in `infrastructureMapHostDiagram.ts`)
+every host hangs off one bus from its network. Short host cards stack in a
+column beside a tall one, each stepping in from one rail, wherever that makes
+the hosts shorter, so a one-container host does not take a full-height slot
+and push the row into a wrap that scales the whole map down. The bus, a
+wrapped row's trunk and a column's rail are structure: thin, in the accent
+tone, with no live flow. Live flow is drawn only on the line into each host,
+where that host's own counters measure it. No line runs from the hosts to
+Backups or Checks, because those cover the estate and not one host.
 The map is drawn in the product's own style and must not grow one of its own.
 On the page every structural colour is a reference to a semantic token
 variable (`MAP_PAGE_PALETTES` in `infrastructureMapRender.ts`), a box is a
