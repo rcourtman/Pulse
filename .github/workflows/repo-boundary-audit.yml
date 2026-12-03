@@ -50,3 +50,12 @@ jobs:
             exit 1
           fi
           python3 scripts/check_public_docs.py --require-exact-base
+
+      # These static Help witnesses replace application smoke for their
+      # exact allowlisted paths, even when Public docs has not reported.
+      - name: Verify static stale Help witnesses
+        if: github.event_name == 'pull_request'
+        shell: bash
+        run: |
+          python3 scripts/tests/test_recovery_stale_help_docs.py
+          python3 scripts/tests/test_unified_resources_stale_help_docs.py
