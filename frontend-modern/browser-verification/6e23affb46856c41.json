@@ -1,0 +1,57 @@
+{
+  "version": 1,
+  "base_sha": "ea24d44a3123ac0b0d2552abbf7bde83d6085b08",
+  "verified_at": "2026-12-03T13:58:01Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/kubernetes/KubernetesClustersTable.tsx",
+    "frontend-modern/src/features/kubernetes/KubernetesControllersTable.tsx",
+    "frontend-modern/src/features/kubernetes/KubernetesDeploymentsTable.tsx",
+    "frontend-modern/src/features/kubernetes/KubernetesNodesTable.tsx",
+    "frontend-modern/src/features/kubernetes/KubernetesPageSurface.tsx",
+    "frontend-modern/src/features/kubernetes/KubernetesPodsTable.tsx",
+    "frontend-modern/src/features/kubernetes/KubernetesRecordDetail.tsx",
+    "frontend-modern/src/features/kubernetes/kubernetesPageModel.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/kubernetes/KubernetesClustersTable.tsx": "d67e247dcaa485b22b3770763aaa5d0c6c169d4fec430dd59820df2e1d51e54f",
+    "frontend-modern/src/features/kubernetes/KubernetesControllersTable.tsx": "b8563e0b9d456efbaf6cdd70e354e8c559327bdb9db54501e4ba0d730d8955dc",
+    "frontend-modern/src/features/kubernetes/KubernetesDeploymentsTable.tsx": "73375ff157cdcd74265ab395027417743826d48d54febcd53d73e943531a661a",
+    "frontend-modern/src/features/kubernetes/KubernetesNodesTable.tsx": "3e196eb50ebdda1293ab770c471530d2702d8e0b246f3218ef483317ff34e541",
+    "frontend-modern/src/features/kubernetes/KubernetesPageSurface.tsx": "9cf90f3a24bd80e96c18797fc9899e104335a69451860863e7c26b55e15921db",
+    "frontend-modern/src/features/kubernetes/KubernetesPodsTable.tsx": "580f8335cdae7cc9448890d16fa9c04a2767ac8920d535be428703283e9c8652",
+    "frontend-modern/src/features/kubernetes/KubernetesRecordDetail.tsx": "d4ed99480c5c61627ddfb9d8d8fea1f8432516d33b628d997ec0786c170a75a4",
+    "frontend-modern/src/features/kubernetes/kubernetesPageModel.ts": "24c53379b82a18cfd9afbabeb90462127ebaca816458a44dfaf89ef1144d511e"
+  },
+  "routes": [
+    "/kubernetes/overview",
+    "/kubernetes/workloads",
+    "/kubernetes/nodes"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900,
+      "theme": "light"
+    },
+    {
+      "width": 390,
+      "height": 900,
+      "theme": "dark"
+    }
+  ],
+  "states": [
+    "Verified before/after on /kubernetes/overview: health-stale edge-us cluster, node, and pod move out of false green (1/1 healthy -> 0/1 healthy \u00b7 1 to check, Running -> Stale data), worker-health-stale surfaces in Nodes needing attention, and prod-eu/worker-err-01/worker-notready-stale show unclipped Collection error and Stale data cues without pushing Workload search off the 390x900 mobile viewport.",
+    "Verified before/after on /kubernetes/overview with worker-err-01 drawer expanded: reveals Collection error warning notice with full Last error: dial tcp 10.0.0.10:6443: i/o timeout (previously absent).",
+    "Verified before/after on /kubernetes/workloads with worker-crash-stale-1 drawer expanded: CrashLoopBackOff stays visible alongside inline Stale data cue, checkout-api shows Collection error, and filter counts move from Healthy 2 / Degraded 2 to Healthy 1 / Degraded 3.",
+    "Verified before/after on /kubernetes/nodes with collection-error-only cluster fixture: degraded collection banner appears above the toolbar (previously absent) and searching 6443 matches worker-err-01 (0 -> 1) and clears back to 2. All 16 paired captures visually inspected via native image rendering."
+  ],
+  "console_errors": 0,
+  "page_errors": 0,
+  "interactions": [
+    "Served matching before/after production Vite builds in offline Chromium via pulse-worker-browser with synthetic REST and mocked WebSocket initialState responses.",
+    "Expanded and collapsed worker-err-01 node drawer on /kubernetes/overview and worker-crash-stale-1 pod drawer on /kubernetes/workloads.",
+    "Searched 6443 on /kubernetes/nodes and cleared search, verifying live filtering and zero horizontal overflow on 1440x900 light and 390x900 dark."
+  ],
+  "browser": "Playwright / Chromium via pulse-worker-browser"
+}

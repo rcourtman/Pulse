@@ -9,6 +9,8 @@ import {
   kubernetesScopeDisplayLabel,
 } from '../kubernetesPageModel';
 import {
+  KUBERNETES_COLLECTION_DEGRADED_LABEL,
+  KUBERNETES_COLLECTION_ERROR_LABEL,
   KUBERNETES_STALE_READINGS_LABEL,
   KUBERNETES_TAB_SPECS,
   buildKubernetesClusterChildCounts,
@@ -24,6 +26,7 @@ import {
   compareKubernetesNodes,
   compareKubernetesPods,
   getKubernetesPageTabSpecs,
+  getKubernetesSourceFreshnessNotice,
   hasStaleKubernetesReadings,
   isKubernetesWorkloadAttention,
   kubernetesClusterLabel,
@@ -1547,5 +1550,146 @@ describe('Kubernetes source freshness handling', () => {
         (r) => r.id,
       ),
     ).toEqual(['svc-stale']);
+  });
+
+  it('qualifies backend health-stale Kubernetes resources without sourceStatus while ignoring unrelated stale sources', () => {
+    const healthStaleCluster = makeResource({
+      id: 'cluster-health-stale',
+      type: 'k8s-cluster',
+      status: 'online',
+      health: { verdict: 'stale', reasons: [{ code: 'telemetry_stale', detail: '14m' }] },
+      kubernetes: { clusterId: 'edge-us', clusterName: 'edge-us' },
+    });
+    const healthStaleNode = makeResource({
+      id: 'node-health-stale',
+      type: 'k8s-node',
+      status: 'online',
+      health: { verdict: 'stale', reasons: [{ code: 'telemetry_stale', detail: '14m' }] },
+      kubernetes: { clusterId: 'edge-us', ready: true },
+    });
+    const healthStalePod = makeResource({
+      id: 'pod-health-stale',
+      type: 'pod',
+      status: 'online',
+      health: { verdict: 'stale', reasons: [{ code: 'telemetry_stale', detail: '14m' }] },
+      kubernetes: {
+        clusterId: 'edge-us',
+        podPhase: 'Running',
+        podContainers: [{ ready: true, state: 'running' }],
+      },
+    });
+    const agentOnlyStaleHybrid = makeResource({
+      id: 'node-agent-stale-only',
+      type: 'agent',
+      sources: ['agent', 'kubernetes'],
+      status: 'online',
+      health: { verdict: 'stale', reasons: [{ code: 'telemetry_stale', detail: '9m' }] },
+      sourceStatus: { agent: { status: 'stale', lastSeen: '2026-12-01T18:00:00Z' } },
+      kubernetes: { clusterId: 'edge-us', ready: true },
+    });
+    const freshK8sHybrid = makeResource({
+      id: 'node-k8s-fresh-agent-stale',
+      type: 'agent',
+      sources: ['agent', 'kubernetes'],
+      status: 'online',
+      health: { verdict: 'stale', reasons: [{ code: 'telemetry_stale', detail: '9m' }] },
+      sourceStatus: {
+        agent: { status: 'stale', lastSeen: '2026-12-01T18:00:00Z' },
+        kubernetes: { status: 'online', lastSeen: '2026-12-01T19:00:00Z' },
+      },
+      kubernetes: { clusterId: 'edge-us', ready: true },
+    });
+
+    expect(hasStaleKubernetesReadings(healthStaleCluster)).toBe(true);
+    expect(hasStaleKubernetesReadings(healthStaleNode)).toBe(true);
+    expect(hasStaleKubernetesReadings(healthStalePod)).toBe(true);
+    expect(describeKubernetesStaleReadings(healthStaleNode)).toBe(
+      'No Kubernetes report for 14m — showing the last values received.',
+    );
+    expect(mapKubernetesNodeStatus(healthStaleNode)).toEqual({
+      variant: 'warning',
+      label: KUBERNETES_STALE_READINGS_LABEL,
+    });
+    expect(mapKubernetesPodStatus(healthStalePod)).toEqual({
+      variant: 'warning',
+      label: KUBERNETES_STALE_READINGS_LABEL,
+    });
+    expect(
+      buildKubernetesClusterChildCounts(
+        [healthStaleCluster, healthStaleNode, healthStalePod],
+        [healthStaleCluster],
+      ).get('cluster-health-stale'),
+    ).toEqual({
+      nodes: { total: 1, healthy: 0, attention: 1 },
+      pods: { total: 1, healthy: 0, attention: 1 },
+      deployments: { total: 0, healthy: 0, attention: 0 },
+    });
+
+    expect(hasStaleKubernetesReadings(agentOnlyStaleHybrid)).toBe(false);
+    expect(hasStaleKubernetesReadings(freshK8sHybrid)).toBe(false);
+    expect(mapKubernetesNodeStatus(freshK8sHybrid)).toEqual({ variant: 'success', label: 'Ready' });
+  });
+
+  it('builds collection-error and degraded freshness notices, keeps pending quiet, and indexes recorded errors for search', () => {
+    const errorCluster = makeResource({
+      id: 'cluster-error',
+      type: 'k8s-cluster',
+      status: 'online',
+      sourceStatus: {
+        kubernetes: {
+          status: 'error',
+          lastSeen: '2026-12-01T18:00:00Z',
+          error: 'dial tcp 10.0.0.10:6443: i/o timeout',
+        },
+      },
+    });
+    const degradedCluster = makeResource({
+      id: 'cluster-degraded',
+      type: 'k8s-cluster',
+      status: 'online',
+      sourceStatus: {
+        kubernetes: {
+          status: 'degraded',
+          lastSeen: '2026-12-01T18:00:00Z',
+          error: 'partial API list failure',
+        },
+      },
+    });
+    const pendingCluster = makeResource({
+      id: 'cluster-pending',
+      type: 'k8s-cluster',
+      status: 'online',
+      sourceStatus: { kubernetes: { status: 'pending', lastSeen: '2026-12-01T18:00:00Z' } },
+    });
+
+    expect(getKubernetesSourceFreshnessNotice(errorCluster)).toEqual({
+      kind: 'error',
+      label: KUBERNETES_COLLECTION_ERROR_LABEL,
+      detail:
+        'Kubernetes collection error — showing the last report received. Last error: dial tcp 10.0.0.10:6443: i/o timeout',
+      error: 'dial tcp 10.0.0.10:6443: i/o timeout',
+    });
+    expect(describeKubernetesStaleReadings(errorCluster)).toContain('10.0.0.10:6443');
+    expect(getKubernetesSourceFreshnessNotice(degradedCluster)).toEqual({
+      kind: 'degraded',
+      label: KUBERNETES_COLLECTION_DEGRADED_LABEL,
+      detail:
+        'Kubernetes collection is degraded — showing the last report received. Last error: partial API list failure',
+      error: 'partial API list failure',
+    });
+    expect(getKubernetesSourceFreshnessNotice(pendingCluster)).toBeNull();
+
+    expect(
+      filterKubernetesResources([errorCluster, degradedCluster, pendingCluster], '6443', 'all').map(
+        (r) => r.id,
+      ),
+    ).toEqual(['cluster-error']);
+    expect(
+      filterKubernetesResources(
+        [errorCluster, degradedCluster, pendingCluster],
+        'collection error',
+        'all',
+      ).map((r) => r.id),
+    ).toEqual(['cluster-error']);
   });
 });

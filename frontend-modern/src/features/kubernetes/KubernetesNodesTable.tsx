@@ -39,6 +39,7 @@ import {
   compareKubernetesNodes,
   filterKubernetesResources,
   getKubernetesNodeAttentionRank,
+  getKubernetesSourceFreshnessNotice,
   kubernetesClusterLabel,
   mapKubernetesNodeStatus,
   type KubernetesResourceStatusFilter,
@@ -47,6 +48,7 @@ import {
   KubernetesCpuMemoryCells,
   KubernetesDetailRow,
   KubernetesRowLead,
+  KubernetesStaleDataCue,
   KubernetesTableFrame,
   createKubernetesDetailState,
   getKubernetesMemorySortValue,
@@ -325,6 +327,7 @@ export const KubernetesNodesTable: Component<{
                   return capacityLabel();
                 };
                 const indicator = () => mapKubernetesNodeStatus(node);
+                const freshness = () => getKubernetesSourceFreshnessNotice(node);
                 const canRenderMetrics = () => indicator().variant !== 'muted';
                 const isExpanded = () => drawer.isExpanded(node);
                 // The same open alerts the node's drawer lists: a node that
@@ -343,6 +346,10 @@ export const KubernetesNodesTable: Component<{
                   const reason = getCompactAlertReason(first, now);
                   return others.length ? `${reason} · +${others.length} more` : reason;
                 });
+                const showInlineFreshnessCue = () => {
+                  const notice = freshness();
+                  return Boolean(notice) && indicator().label !== notice?.label;
+                };
                 const nodeAlertBg = () => {
                   const first = openAlerts()[0];
                   if (!first) return '';
@@ -394,6 +401,12 @@ export const KubernetesNodesTable: Component<{
                             >
                               {indicator().label}
                             </span>
+                            <KubernetesStaleDataCue
+                              when={showInlineFreshnessCue()}
+                              scope="node"
+                              label={freshness()?.label}
+                              title={freshness()?.detail}
+                            />
                           </div>
                         </KubernetesRowLead>
                       </TableCell>
