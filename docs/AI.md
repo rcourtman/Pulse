@@ -127,11 +127,24 @@ create a second finding lifecycle.
   shown as healthy or resolved.
 - A calm **Nothing needs you right now** message (and quiet-work reassurance)
   appears only when Patrol is enabled, has completed a fresh healthy check with
-  current coverage, and no active item exists. When Patrol still needs setup,
-  is off, has not finished its first check, is currently checking, failed its
-  last check, or has stale coverage, an empty Inbox shows **No items in your
-  Inbox** with that readiness state instead of treating the empty view as proof
-  of health. An unavailable lifecycle evaluation says so explicitly.
+  current coverage (at least one resource checked), and no active item exists.
+  When Patrol still needs setup, is off, has not finished its first check, is
+  currently checking, failed its last check, has stale coverage, or recorded no
+  resource coverage, an empty Inbox shows **No items in your Inbox** with that
+  readiness state instead of treating the empty view as proof of health. For an
+  uncovered check, it explains: "The last Patrol check recorded no resource
+  coverage. Check your monitored resources." An unavailable lifecycle evaluation
+  says so explicitly.
+- When a full Patrol check covers zero resources, Patrol skips provider
+  analysis and records an `error` run with `error_code` `no_resources` and
+  summary **No resources checked** ("Patrol could not assess infrastructure
+  health because the check covered no resources.") instead of marking the run
+  healthy, and Patrol status reports unhealthy. Older persisted healthy full
+  runs with zero resources checked are corrected to `error` (`no_resources`) on
+  history load while retaining their timestamps, findings, model usage, and tool
+  evidence. Run history suppresses the provider-retry primary action for
+  `no_resources` runs because the gap is missing monitored-resource coverage
+  rather than a provider failure.
 - When a completed check files no finding but observes a host filesystem at or
   above its configured host alert threshold, Patrol records the run with status
   `observations` (shown as an **observation** status badge and a **High
