@@ -837,13 +837,15 @@ func (c *Client) GetNodeStatus(ctx context.Context) (*NodeStatus, error) {
 	}
 	defer statusResp.Body.Close()
 
-	// Read the response body to log it
+	// Keep the bounded body for decoding and the optional Debug diagnostic.
 	body, err := readResponseBodyLimited(statusResp.Body)
 	if err != nil {
 		return nil, fmt.Errorf("failed to read status response: %w", err)
 	}
 
-	log.Debug().Str("response", string(body)).Msg("PBS node status response")
+	if event := log.Debug(); event.Enabled() {
+		event.Str("response", string(body)).Msg("PBS node status response")
+	}
 
 	var statusResult struct {
 		Data *struct {
