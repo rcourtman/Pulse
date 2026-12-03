@@ -2,6 +2,7 @@ package monitoring
 
 import (
 	"context"
+	"maps"
 	"strings"
 	"time"
 
@@ -177,25 +178,37 @@ func (m *Monitor) recordPVEArchiveWriters(instance string, nodes []proxmox.Backu
 			unreadNodes[node.Node] = true
 		}
 	}
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	writers := make(map[string]pveArchiveWriter)
-	previous := m.pveArchiveWriters[instance]
-	if len(previous) > 0 {
-		jobRunning := make(map[string]bool, len(jobs))
-		for _, job := range jobs {
-			jobRunning[job.ID] = job.EndTime.IsZero()
+	// The inner maps are immutable once published. Take the same snapshot
+	// for the full inventory scan without making unrelated monitor work wait.
+	var jobRunning map[string]bool
+	for {
+		previous := m.pveArchiveWriterSnapshot(instance)
+		if len(previous) > 0 && jobRunning == nil {
+			jobRunning = make(map[string]bool, len(jobs))
+			for _, job := range jobs {
+				jobRunning[job.ID] = job.EndTime.IsZero()
+			}
 		}
-		for id, writer := range previous {
-			if running, listed := jobRunning[writer.parent]; listed {
-				if !running {
-					continue
-				}
-			} else if !unreadNodes[writer.node] {
+		writers := reconcilePVEArchiveWriters(instance, unreadNodes, previous, jobRunning, tasks)
+		if m.replacePVEArchiveWriterSnapshot(instance, previous, writers) {
+			return
+		}
+		// A concurrent update or withdrawal changed the carry-forward base.
+		// Recompute against it rather than restoring retired writer evidence.
+	}
+}
+
+func reconcilePVEArchiveWriters(instance string, unreadNodes map[string]bool, previous map[string]pveArchiveWriter, jobRunning map[string]bool, tasks []models.BackupTask) map[string]pveArchiveWriter {
+	writers := make(map[string]pveArchiveWriter)
+	for id, writer := range previous {
+		if running, listed := jobRunning[writer.parent]; listed {
+			if !running {
 				continue
 			}
-			writers[id] = writer
+		} else if !unreadNodes[writer.node] {
+			continue
 		}
+		writers[id] = writer
 	}
 	for _, task := range tasks {
 		if task.Instance != instance || task.Type != "vzdump" || task.VMID <= 0 {
@@ -207,24 +220,41 @@ func (m *Monitor) recordPVEArchiveWriters(instance string, nodes []proxmox.Backu
 			writers[task.ID] = pveArchiveWriter{node: task.Node, parent: vzdumpParentTaskID(task), vmid: task.VMID, start: task.StartTime}
 		}
 	}
+	return writers
+}
+
+func (m *Monitor) pveArchiveWriterSnapshot(instance string) map[string]pveArchiveWriter {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	return m.pveArchiveWriters[instance]
+}
+
+func (m *Monitor) replacePVEArchiveWriterSnapshot(instance string, previous, writers map[string]pveArchiveWriter) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	// Only compare live writers, never the much larger execution history.
+	// Equal evidence is interchangeable even if another scan published it.
+	if !maps.Equal(m.pveArchiveWriters[instance], previous) {
+		return false
+	}
 	if len(writers) == 0 {
 		delete(m.pveArchiveWriters, instance)
-		return
+		return true
 	}
 	if m.pveArchiveWriters == nil {
 		m.pveArchiveWriters = make(map[string]map[string]pveArchiveWriter)
 	}
 	m.pveArchiveWriters[instance] = writers
+	return true
 }
 
 // An OK for another task, even if its time matches a single listed file,
 // gives no archive identity. Only compare writer scope and the file's origin:
 // an unrelated local disk's independently listed archive remains eligible.
 func (m *Monitor) pveArchiveWriterStarts(instance string) map[int]map[string]time.Time {
-	m.mu.RLock()
-	defer m.mu.RUnlock()
+	writers := m.pveArchiveWriterSnapshot(instance)
 	starts := make(map[int]map[string]time.Time)
-	for _, writer := range m.pveArchiveWriters[instance] {
+	for _, writer := range writers {
 		byNode := starts[writer.vmid]
 		if byNode == nil {
 			byNode = make(map[string]time.Time)

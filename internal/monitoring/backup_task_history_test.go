@@ -610,3 +610,35 @@ func TestBackupHistoryRetainsAcceptedResultsAfterLogDeadline(t *testing.T) {
 		})
 	}
 }
+
+func TestPVEArchiveWriterSnapshotRejectsStaleCarry(t *testing.T) {
+	t.Parallel()
+	start := time.Date(2026, 11, 30, 10, 0, 0, 0, time.UTC)
+	observation := models.BackupTask{ID: "job-vm101", Instance: "site", Node: "member",
+		VMID: 101, Type: "vzdump", Status: "running", StartTime: start}
+	m := &Monitor{}
+	m.recordPVEArchiveWriters("site", nil, []models.BackupTask{observation}, nil)
+	missing := map[string]bool{"member": true}
+	previous := m.pveArchiveWriterSnapshot("site")
+	staged := reconcilePVEArchiveWriters("site", missing, previous, nil, nil)
+
+	// A new observation can change the content without changing the count
+	// or task IDs. Neither it nor the old snapshot may be overwritten.
+	newer := observation
+	newer.StartTime = start.Add(time.Minute)
+	m.recordPVEArchiveWriters("site", nil, []models.BackupTask{newer}, nil)
+	require.False(t, m.replacePVEArchiveWriterSnapshot("site", previous, staged))
+	require.Equal(t, start, previous[observation.ID].start)
+	require.Equal(t, newer.StartTime, m.pveArchiveWriterStarts("site")[101]["member"])
+
+	// Use the same withdrawal path as an ordinary client replacement.
+	previous = m.pveArchiveWriterSnapshot("site")
+	staged = reconcilePVEArchiveWriters("site", missing, previous, nil, nil)
+	m.replacePVEClient("site", nil)
+	require.False(t, m.replacePVEArchiveWriterSnapshot("site", previous, staged))
+	require.Empty(t, m.pveArchiveWriterStarts("site"))
+
+	// Retrying a missing read uses the post-withdrawal base, not the old one.
+	m.recordPVEArchiveWriters("site", []proxmox.BackupTaskHistoryNode{{Node: "member", Reason: "collection_failed"}}, nil, nil)
+	require.Empty(t, m.pveArchiveWriterStarts("site"))
+}
