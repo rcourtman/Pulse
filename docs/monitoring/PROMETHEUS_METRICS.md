@@ -86,6 +86,22 @@ preserve exporter labels (`honor_labels: true`) or relabel metrics, inspect
 the actual series labels instead. A poll metric's `instance` may then be the
 connection name, not a label you can match to `up`.
 
+If the same Pulse server monitors more than one workspace, check for
+connections of the same type and name before using these series to verify
+recovery. The connection counters and freshness gauges have no workspace
+label. For example, if two workspaces each have a PBS connection named
+`backup`, a successful poll in one can advance the shared success counter
+and keep its age low while the other stops receiving new readings. Node
+metrics add a node name, not a workspace. Matching the scrape target does
+not separate connections or nodes that share all their labels.
+
+For a shared label set, use [Scheduler Health in the affected workspace](../api/SCHEDULER_HEALTH.md#compare-two-poll-snapshots)
+to verify that the named connection recorded a new success in your window,
+and check for a partial error. That confirms a connection poll, not that
+every node refreshed. Check the affected node's readings separately. If you
+cannot verify the workspace or the node, leave its recovery unknown rather
+than borrowing another source's success.
+
 A line at `up = 1` can still include missed scrapes. An instant query can
 reuse the last sample until Prometheus's lookback expires. Graph the age of
 that sample over the same window:
@@ -633,7 +649,9 @@ instead. Without the fresh-scrape check, a scrape gap lets the age grow against
 a cached sample until lookback expires, firing a misleading overdue-poll alert
 and then clearing silently. Paused or removed nodes can keep their last
 timestamp until Pulse restarts, so check that the node is still meant to be
-polled.
+polled. If two workspaces share the same connection type, connection name
+and node name, a fresh poll in one can keep this alert quiet for both.
+Treat it as a signal for the shared series, not as a per-workspace alert.
 
 This alert cannot fire before the first successful poll because there is
 no success timestamp yet. If the Pulse scrape is fresh but an expected
