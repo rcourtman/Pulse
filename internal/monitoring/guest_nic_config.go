@@ -354,22 +354,31 @@ func isPlacementOnlyInterface(iface models.GuestNetworkInterface) bool {
 		proxmoxNetDeviceKey.MatchString(iface.Name)
 }
 
+func hasGuestReportedInterface(interfaces []models.GuestNetworkInterface) bool {
+	for _, iface := range interfaces {
+		if !isPlacementOnlyInterface(iface) {
+			return true
+		}
+	}
+	return false
+}
+
 // guestReportedInterfaces returns a copy without placement-only entries. What
 // is left is what the guest reported, which is the only part that counts as
 // evidence that something inside the guest answered.
 func guestReportedInterfaces(interfaces []models.GuestNetworkInterface) []models.GuestNetworkInterface {
-	if len(interfaces) == 0 {
-		return nil
-	}
-	out := make([]models.GuestNetworkInterface, 0, len(interfaces))
-	for _, iface := range cloneGuestNetworkInterfaces(interfaces) {
+	var out []models.GuestNetworkInterface
+	for _, iface := range interfaces {
 		if isPlacementOnlyInterface(iface) {
 			continue
 		}
+		if out == nil {
+			out = make([]models.GuestNetworkInterface, 0, len(interfaces))
+		}
+		if len(iface.Addresses) > 0 {
+			iface.Addresses = cloneStringSlice(iface.Addresses)
+		}
 		out = append(out, iface)
-	}
-	if len(out) == 0 {
-		return nil
 	}
 	return out
 }
