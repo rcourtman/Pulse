@@ -79,21 +79,32 @@ class PMGDocsTest(unittest.TestCase):
         table = frontend("features/proxmox/ProxmoxMailGatewayTable.tsx")
         drawer = frontend("features/proxmox/ProxmoxMailGatewayDrawer.tsx")
         self.assertIn("resource.sourceStatus?.pmg?.status === 'stale'", drawer)
+        self.assertIn("getMailGatewayStaleNotice", drawer)
+        self.assertIn("PMG collection error", drawer)
+        self.assertIn("Last reported online", drawer)
         self.assertIn("quietWarning", drawer)
         self.assertIn("const STALE_READINGS = 'Readings stale';", table)
         self.assertIn(". Showing the last poll. ", table)
         self.assertIn("hasStaleMailGatewayReadings(resource)", table)
+        self.assertIn("readings stale stale data", table)
         section = self.guide.split("When readings are stale", 1)[1].split("Alerts", 1)[0]
         for phrase in (
             "independent availability check",
             "does not make mail, queue or quarantine counts current",
+            "collection error",
+            "backend health staleness",
+            "Initial pending discovery with no error and unrelated non-PMG source stalls stay quiet",
             "keeps the retained mail, quarantine and node queue counts visible",
             "labels the row Readings stale",
+            "last-report age as Readings stale · `<age>`",
             "out of Healthy into Degraded",
+            "Searching for `readings stale`, `stale data`, or text from the collection error matches affected gateways",
             "Offline gateway remains under Offline",
             "open critical alerts keep their alert indicator alongside Readings stale",
             "Readings stale. Showing the last poll.",
+            "PMG collection error: ...",
             "without attributing a quiet poll to PMG itself",
+            "demoted from green Online to neutral Last reported online",
             "clears Readings stale and restores Healthy",
             "without reloading or restarting Pulse",
             "Older published releases may not display Readings stale",
