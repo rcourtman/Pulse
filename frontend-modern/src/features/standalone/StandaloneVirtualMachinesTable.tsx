@@ -55,6 +55,7 @@ import {
   getStandaloneVMStateLabel,
   getStandaloneVMTotalDiskIORate,
   getStandaloneVMTotalNetIORate,
+  isStandaloneVMLastReportedStopped,
   mapStandaloneVMStatus,
   matchesStandaloneVMHostScope,
   resolveStandaloneVMHostName,
@@ -408,7 +409,6 @@ export const StandaloneVirtualMachinesTable: Component<{
                       resolveStandaloneVMHostName(vm, machinesById(), machinesByName());
                     const hypervisor = () => getStandaloneVMHypervisorLabel(vm);
                     const staleNotice = () => getStandaloneVMStaleness(vm, parentHost(), now());
-                    const statusBucket = () => mapStandaloneVMStatus(vm, parentHost(), now());
                     const indicator = () =>
                       getSimpleStatusIndicator(
                         getStandaloneVMDisplayStatus(vm, parentHost(), now()),
@@ -417,7 +417,9 @@ export const StandaloneVirtualMachinesTable: Component<{
                     const dotLabel = () =>
                       staleNotice() ? `${stateLabel()} · Stale` : stateLabel();
                     const note = () => vmStateNote(vm, parentHost(), staleNotice(), now());
-                    const isStopped = () => statusBucket() === 'stopped';
+                    // Stale shutdowns need attention, but still have no live
+                    // utilization to show for their last reported state.
+                    const isStopped = () => isStandaloneVMLastReportedStopped(vm);
                     const cpuPercent = () => getPlatformTableFiniteMetric(vm.cpu?.current);
                     const vcpus = () => {
                       const count = vm.virtualMachine?.vcpus;

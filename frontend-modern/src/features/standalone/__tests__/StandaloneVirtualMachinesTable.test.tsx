@@ -1,5 +1,5 @@
-import { Show } from 'solid-js';
-import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
+import { Show, createSignal } from 'solid-js';
+import { cleanup, fireEvent, render, screen, within } from '@solidjs/testing-library';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Resource } from '@/types/resource';
 import { StandaloneVirtualMachinesTable } from '../StandaloneVirtualMachinesTable';
@@ -143,6 +143,52 @@ describe('StandaloneVirtualMachinesTable', () => {
 
     const pausedRow = document.querySelector('[data-standalone-vm-row="agent:box:libvirt:paused"]');
     expect(pausedRow?.textContent).toContain('Paused');
+  });
+
+  it('keeps the last shutdown visible without counting it as stopped until fresh evidence', () => {
+    const retained = {
+      ...win11,
+      id: 'agent:box:libvirt:retained',
+      name: 'archive-vm',
+      displayName: 'archive-vm',
+      cpu: { current: 0 },
+      diskIO: { readRate: 1024, writeRate: 0 },
+    };
+    const [vms, setVms] = createSignal<Resource[]>([
+      pulseDev,
+      win11,
+      { ...retained, sourceStatus: { agent: { status: 'stale' } } },
+    ]);
+
+    render(() => (
+      <StandaloneVirtualMachinesTable
+        vms={vms()}
+        machines={[tower, workstation]}
+        emptyIcon={<span />}
+        emptyTitle="No virtual machines"
+        emptyDescription="Empty"
+      />
+    ));
+
+    const archiveRow = () => screen.getByText('archive-vm').closest('tr')!;
+    expect(within(archiveRow()).getByLabelText('Shutoff · Stale')).toBeInTheDocument();
+    expect(
+      within(archiveRow()).getByText('Host agent has not reported recently'),
+    ).toBeInTheDocument();
+    expect(archiveRow()).not.toHaveTextContent('0%');
+    expect(archiveRow()).toHaveTextContent('16 GB');
+    expect(screen.getByRole('button', { name: 'Stopped, 1' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Attention, 1' }));
+    expect(screen.getByText('archive-vm')).toBeInTheDocument();
+    expect(screen.queryByText('win11')).not.toBeInTheDocument();
+    expect(screen.queryByText('pulse-dev')).not.toBeInTheDocument();
+
+    setVms([pulseDev, win11, retained]);
+    expect(screen.queryByText('archive-vm')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Stopped, 2' }));
+    expect(screen.getByText('win11')).toBeInTheDocument();
+    expect(within(archiveRow()).getByLabelText('Shutoff')).toBeInTheDocument();
+    expect(within(archiveRow()).queryByText('Host agent has not reported recently')).toBeNull();
   });
 
   it('closes an open VM detail drawer on Escape while ignoring Escape from dialogs and toolbar search', () => {

@@ -38,28 +38,21 @@ export const isStandaloneVMSourceImpaired = (
   nowMs?: number,
 ): boolean => Boolean(getStandaloneVMStaleness(resource, parentHost, nowMs));
 
+export const isStandaloneVMLastReportedStopped = (resource: Resource): boolean => {
+  const state = getStandaloneVMRuntimeState(resource);
+  return state === 'shutoff' || state === 'stopped' || state === 'halted' || state === 'offline';
+};
+
 export const mapStandaloneVMStatus = (
   resource: Resource,
   parentHost?: Resource,
   nowMs?: number,
 ): StandaloneVMStatusBucket => {
+  // Stopped, like Running, describes a confirmed state rather than the
+  // last-known state of a guest whose agent telemetry is stale.
+  if (isStandaloneVMSourceImpaired(resource, parentHost, nowMs)) return 'attention';
+  if (isStandaloneVMLastReportedStopped(resource)) return 'stopped';
   const state = getStandaloneVMRuntimeState(resource);
-  if (state === 'shutoff' || state === 'stopped' || state === 'halted' || state === 'offline') {
-    return 'stopped';
-  }
-  if (
-    isStandaloneVMSourceImpaired(resource, parentHost, nowMs) ||
-    state === 'paused' ||
-    state === 'suspended' ||
-    state === 'shutting-down' ||
-    state === 'crashed' ||
-    state === 'degraded' ||
-    state === 'warning' ||
-    state === 'unknown' ||
-    !state
-  ) {
-    return 'attention';
-  }
   if (state === 'running' || state === 'blocked' || state === 'online') {
     return 'running';
   }
