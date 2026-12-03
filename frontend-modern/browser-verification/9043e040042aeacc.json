@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "base_sha": "a81bdb59727945d0205ca742f0624f3c30bf0f9f",
+  "verified_at": "2026-12-03T05:42:09Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/vmware/VsphereNetworksTable.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/vmware/VsphereNetworksTable.tsx": "e6b86f6209daf5117dabfe4a69171d4067bc0b4126ab2e72007d3dbcf7097749"
+  },
+  "routes": [
+    "/vmware/networks"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 900
+    }
+  ],
+  "states": [
+    "Compared the production Networks table and expanded detail with identical synthetic vSphere records, time, themes and interactions before and after.",
+    "Three attached references with one display name show 3 instead of 1. Names-only, references-only and no-attachment controls retain 2, 1 and 0. The stale banner, row cue and last reported values stay in place.",
+    "Inspected all eight Chromium captures. The existing connected VM name stays visible in the desktop table and in expanded Details at both widths."
+  ],
+  "interactions": [
+    "Sorted by VMs using desktop keyboard and phone touch; the network with three references sorts first.",
+    "Opened the network, expanded Details and closed the drawer at both widths. No page errors or document horizontal overflow. Playwright 1.56.1 and Chromium 141.0.7390.37; no live vCenter."
+  ]
+}
