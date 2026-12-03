@@ -1650,6 +1650,42 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
             ):
                 self.assertIn(marker, policy_table)
 
+    def test_unified_agent_documents_capped_nvme_smart_counters(self):
+        doc = norm(doc_text("docs/UNIFIED_AGENT.md"))
+        for phrase in (
+            "128-bit SMART counter (`media_errors`, `power_on_hours`, `power_cycles`, or `unsafe_shutdowns`) above the 64-bit reporting limit",
+            "keeps the drive's health, temperature, wear, and remaining SMART readings instead of dropping the record",
+            "**At or above reporting limit**",
+            "`Media errors detected (count at or above reporting limit)`",
+        ):
+            with self.subTest(doc="UNIFIED_AGENT.md", phrase=phrase):
+                self.assertIn(phrase, doc)
+
+        smartctl = doc_text("internal/hostagent/smartctl.go")
+        for marker in (
+            "func normalizeNVMeSMARTCounter(raw json.RawMessage) *int64",
+            'PowerOnHours    json.RawMessage `json:"power_on_hours"`',
+            'UnsafeShutdowns json.RawMessage `json:"unsafe_shutdowns"`',
+            'MediaErrors     json.RawMessage `json:"media_errors"`',
+            'PowerCycles     json.RawMessage `json:"power_cycles"`',
+        ):
+            with self.subTest(source="internal/hostagent/smartctl.go", marker=marker):
+                self.assertIn(marker, smartctl)
+
+        risk = doc_text("internal/storagehealth/risk.go")
+        self.assertIn(
+            'Media errors detected (count at or above reporting limit)',
+            risk,
+        )
+
+        presentation = doc_text(
+            "frontend-modern/src/features/storageBackups/diskDetailPresentation.ts"
+        )
+        self.assertIn(
+            "const NVME_COUNTER_LIMIT_LABEL = 'At or above reporting limit';",
+            presentation,
+        )
+
     def test_shipped_public_docs_mirrors_match_byte_for_byte(self):
         for name in (
             "AGENT_SECURITY.md",
