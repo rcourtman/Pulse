@@ -664,6 +664,33 @@ class SchedulerPollingDocsTest(unittest.TestCase):
             rollout,
         )
 
+    def test_api_docs_document_full_scheduler_dead_letter_fields(self) -> None:
+        monitor_src = (ROOT / "internal/monitoring/monitor.go").read_text()
+        for field in (
+            'Present      bool       `json:"present"`',
+            'Reason       string     `json:"reason,omitempty"`',
+            'FirstAttempt *time.Time `json:"firstAttempt,omitempty"`',
+            'LastAttempt  *time.Time `json:"lastAttempt,omitempty"`',
+            'RetryCount   int        `json:"retryCount,omitempty"`',
+            'NextRetry    *time.Time `json:"nextRetry,omitempty"`',
+        ):
+            self.assertIn(field, monitor_src)
+
+        api_doc = (ROOT / "docs/API.md").read_text()
+        help_api_doc = (ROOT / "frontend-modern/public/docs/API.md").read_text()
+        self.assertEqual(api_doc, help_api_doc)
+
+        for expected in (
+            "`present`, `reason`, `firstAttempt`, `lastAttempt`, `retryCount` and",
+            "`nextRetry`",
+            "Compare `lastAttempt` and",
+            "`retryCount` across two snapshots so a retained parked entry is not mistaken",
+            "for a new terminal failure.",
+            "A partial read can clear that entry while still leaving",
+            "`pollStatus.lastError` with category `partial`.",
+        ):
+            self.assertIn(expected, api_doc)
+
 
 if __name__ == "__main__":
     unittest.main()
