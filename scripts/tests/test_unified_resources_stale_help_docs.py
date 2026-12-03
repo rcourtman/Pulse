@@ -77,6 +77,62 @@ class UnifiedResourcesStaleHelpDocsTest(unittest.TestCase):
             with self.subTest(marker=marker):
                 self.assertIn(marker, map_surface)
 
+    def test_unified_resources_documents_stale_standalone_vm_shutdowns(self):
+        doc = norm(doc_text("docs/UNIFIED_RESOURCES.md"))
+        for phrase in (
+            "**Standalone VMs (`/standalone/vms`):**",
+            "On **Machines → VMs**, stale VMs — including guests last reported stopped",
+            "join **Attention** instead of **Running** or **Stopped**",
+            "appending `· Stale` to the status label",
+            "withhold live CPU, memory, disk I/O, and network utilization for VMs last reported stopped",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, doc)
+
+        vm_model = doc_text(
+            "frontend-modern/src/features/standalone/standaloneVmTableModel.ts"
+        )
+        for marker in (
+            "isStandaloneVMLastReportedStopped",
+            "if (isStandaloneVMSourceImpaired(resource, parentHost, nowMs)) return 'attention';",
+            "if (isStandaloneVMLastReportedStopped(resource)) return 'stopped';",
+        ):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, vm_model)
+
+        vm_table = doc_text(
+            "frontend-modern/src/features/standalone/StandaloneVirtualMachinesTable.tsx"
+        )
+        for marker in (
+            "const isStopped = () => isStandaloneVMLastReportedStopped(vm);",
+            "`${stateLabel()} · Stale`",
+        ):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, vm_table)
+
+    def test_unified_resources_documents_stale_vsphere_host_power_qualifier(self):
+        doc = norm(doc_text("docs/UNIFIED_RESOURCES.md"))
+        for phrase in (
+            "In the **vSphere → Overview** ESXi hosts table, stale rows keep the last reported power state visible next to the stale notice without a green current-power dot:",
+            "desktop shows a muted dot for a stale powered-on state with **Last reported** beneath the power label",
+            "narrow screens show `Last power: <state>` inline beneath the host name",
+            "restoring the current state cue on the first fresh snapshot",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, doc)
+
+        hosts_table = doc_text(
+            "frontend-modern/src/features/vmware/VsphereHostsTable.tsx"
+        )
+        for marker in (
+            "const powerLabelIsRetained = () =>",
+            "staleNotice() && powerVariant() === 'success' ? 'muted' : powerVariant();",
+            "Last power: {powerLabel()}",
+            "Last reported",
+        ):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, hosts_table)
+
 
 if __name__ == "__main__":
     unittest.main()
