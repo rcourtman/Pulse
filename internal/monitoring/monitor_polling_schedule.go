@@ -157,10 +157,12 @@ func (m *Monitor) startAvailabilityPollPlan(ctx context.Context, now time.Time, 
 	}
 	go func() {
 		defer q.availabilityPlanSlot.Unlock()
-		defer recoverFromPanic("availabilityPollPlan")
 		progress := m.pollWorkProgress()
 		id := progress.beginPlanning(time.Now())
 		defer progress.finishPlanning(id)
+		// Recovery logs synchronously while this planner still owns the
+		// slot. Keep the pass visible until that write returns.
+		defer recoverFromPanic("availabilityPollPlan")
 		// Bind queue admission to the roster revision before the read.
 		// A settings refresh may supersede it while the catalog is busy.
 		revision := q.availabilityPlanRevision()

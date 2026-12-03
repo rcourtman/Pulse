@@ -339,3 +339,84 @@ func TestPollCycleProgressDoesNotDependOnDebugLifecycleLogging(t *testing.T) {
 		})
 	}
 }
+
+type heldAvailabilityPanicLog struct {
+	entered chan<- struct{}
+	release <-chan struct{}
+}
+
+func (w heldAvailabilityPanicLog) Write(p []byte) (int, error) {
+	if strings.Contains(string(p), `"goroutine":"availabilityPollPlan"`) {
+		close(w.entered)
+		<-w.release
+	}
+	return len(p), nil
+}
+
+func TestAvailabilityPlanningAgeWhilePanicRecoveryHoldsSlot(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx := t.Context()
+		m := newScheduleFixture(ctx, true, nil)
+		reg := prometheus.NewPedanticRegistry()
+		m.pollMetrics = newPollMetrics(reg)
+		entered, release := make(chan struct{}), make(chan struct{})
+		unblock := sync.OnceFunc(func() { close(release) })
+		restore := setPackageTestLogOutput(t, heldAvailabilityPanicLog{entered, release}, zerolog.ErrorLevel)
+		defer restore()
+		defer unblock()
+
+		var rosterReads int
+		m.pollProviders = map[InstanceType]PollProvider{InstanceTypeAvailability: heldPlanningRoster{
+			testPollProvider: testPollProvider{providerType: InstanceTypeAvailability},
+			hold: func() {
+				rosterReads++
+				if rosterReads == 1 {
+					panic("fixture Availability planner panic")
+				}
+			},
+		}}
+
+		scrape := func(age int) {
+			t.Helper()
+			const name = "pulse_scheduler_poll_planning_age_seconds"
+			want := fmt.Sprintf("# HELP %[1]s Age in seconds of the oldest poll planning pass still running; zero if none.\n"+
+				"# TYPE %[1]s gauge\n%[1]s %[2]d\n", name, age)
+			if err := testutil.GatherAndCompare(reg, strings.NewReader(want), name); err != nil {
+				t.Error(err)
+			}
+		}
+
+		scrape(0)
+		m.poll(ctx, nil)
+		synctest.Wait()
+		select {
+		case <-entered:
+		default:
+			t.Fatal("Availability planner did not reach the held recovery log")
+		}
+
+		// Availability still holds its own slot, not an ordinary cycle slot.
+		time.Sleep(3 * time.Second)
+		m.poll(ctx, nil)
+		synctest.Wait()
+		if rosterReads != 1 || m.state.GetSnapshot().Stats.PollingCycles != 2 {
+			t.Fatal("ordinary cycles must advance without admitting a second Availability read")
+		}
+		if _, ok := m.taskQueue.Get(InstanceTypePVE, scheduleFixtureNode); !ok {
+			t.Fatal("held Availability recovery prevented PVE queue admission")
+		}
+		scrape(3)
+		time.Sleep(4 * time.Second)
+		scrape(7)
+
+		unblock()
+		synctest.Wait()
+		scrape(0)
+		m.poll(ctx, nil)
+		synctest.Wait()
+		if rosterReads != 2 {
+			t.Fatal("the next Availability planning pass did not use the released slot")
+		}
+		scrape(0)
+	})
+}

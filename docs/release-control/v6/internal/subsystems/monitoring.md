@@ -403,6 +403,11 @@ modes, including a provider target that becomes ready after the hold.
 `TestCanceledAvailabilityPlanDropsLateRoster` checks that a canceled detached
 read cannot fill the queue or adaptive cache and that the slot can be used
 again once the read returns.
+`TestAvailabilityPlanningAgeWhilePanicRecoveryHoldsSlot` verifies that a
+blocked synchronous panic diagnostic still counts toward planning age while
+it holds the independent Availability slot. Ordinary cycles can continue,
+and the marker clears when recovery returns so the next Availability plan
+can enter the slot.
 
 `TestSchedulerPlanningAgeWhileBothPollCyclesAreHeld` keeps both planning
 slots occupied before enqueue, verifies that the gauge ages even with an
