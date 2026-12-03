@@ -331,34 +331,46 @@ Pulse target, has no scrape series for it, or is only seeing a stale `up`
 sample:
 
 ```promql
-up{job="pulse", instance="pulse-a.example:9091"} == 0
-or absent(up{job="pulse", instance="pulse-a.example:9091"})
-or (time() - timestamp(up{job="pulse", instance="pulse-a.example:9091"}) >= 90)
+group by (job, instance) (
+  (up{job="pulse", instance="pulse-a.example:9091"} == 0)
+  or (time() - timestamp(up{job="pulse", instance="pulse-a.example:9091"}) >= 90)
+  or absent(up{job="pulse", instance="pulse-a.example:9091"})
+)
 ```
+
+Keep the grouping so a failed, stale or missing scrape has the same alert
+labels. Without it, an extra label such as `environment` disappears with
+the scrape series and can restart the alert's pending timer mid-outage.
 
 **No recent successful poll.** Alert for a connection you expect to keep
 polling. This checks for an old or missing success time only while the matching
 Pulse scrape is fresh and succeeding:
 
 ```promql
-(
-  time() - pulse_monitor_poll_last_success_timestamp{
-    job="pulse", instance="pulse-a.example:9091",
-    instance_type="pve", exported_instance="home-pve"
-  } > 300
-  or absent(pulse_monitor_poll_last_success_timestamp{
-    job="pulse", instance="pulse-a.example:9091",
-    instance_type="pve", exported_instance="home-pve"
-  })
+group by (job, instance, instance_type, exported_instance) (
+  (
+    time() - pulse_monitor_poll_last_success_timestamp{
+      job="pulse", instance="pulse-a.example:9091",
+      instance_type="pve", exported_instance="home-pve"
+    } > 300
+    or absent(pulse_monitor_poll_last_success_timestamp{
+      job="pulse", instance="pulse-a.example:9091",
+      instance_type="pve", exported_instance="home-pve"
+    })
+  )
+  and on (job, instance)
+    (up{job="pulse", instance="pulse-a.example:9091"} == 1)
+  and on (job, instance)
+    (time() - timestamp(up{job="pulse", instance="pulse-a.example:9091"}) < 90)
 )
-and on (job, instance)
-  (up{job="pulse", instance="pulse-a.example:9091"} == 1)
-and on (job, instance)
-  (time() - timestamp(up{job="pulse", instance="pulse-a.example:9091"}) < 90)
 ```
 
 Replace the example labels and check that the timestamp series appears during
-normal polling before enabling the rule. The 90-second sample age limit is an
+normal polling before enabling the rule. The grouping keeps the same alert
+labels when an old success series goes missing. Both rules return 1 for an
+alerting label set, not the age of the sample or poll.
+
+The 90-second sample age limit is an
 example for a 30-second scrape interval; adjust it to your scrape interval and
 allow for normal scrape delays. Without that fresh-scrape check, a scrape gap
 lets the poll age grow against a cached sample until Prometheus's lookback
