@@ -612,7 +612,14 @@ does not prove that every reading is fresh. Missing or unavailable is not zero.
   banner (**Some physical disk readings are stale.**: `SMART health,
   temperature, and wear for affected disks show the last successful poll, not
   current conditions.`) appears above the table and hides when filters narrow to
-  current-only disks or live readings recover.
+  current-only disks or live readings recover. Separately, when an NVMe drive
+  reports a 128-bit SMART counter (`media_errors`, `power_on_hours`,
+  `power_cycles`, or `unsafe_shutdowns`) above the 64-bit reporting limit, the
+  agent keeps the drive's health, temperature, wear, and remaining SMART
+  readings instead of dropping the record, Disk Details shows any capped counter
+  as **At or above reporting limit**, and capped media errors still raise
+  `Media errors detected (count at or above reporting limit)`. See
+  [S.M.A.R.T. Disk Health](UNIFIED_AGENT.md#smart-disk-health).
 - **Storage pools** (Proxmox storage pools, Ceph storage pools, and TrueNAS ZFS
   pools on **Storage** tables) surface source staleness when polling goes quiet
   or hits a collection error, even when an unrelated availability check stays
