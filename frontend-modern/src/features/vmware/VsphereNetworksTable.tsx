@@ -82,7 +82,9 @@ const vmSummary = (resource: Resource): { label: string; title: string } =>
   summarizePlatformTableValues(resource.vmware?.networkVmNames);
 
 const vmCount = (resource: Resource): number =>
-  resource.vmware?.networkVmNames?.length ?? resource.vmware?.networkVmIds?.length ?? 0;
+  // vCenter's VM references identify attachments. The collector deduplicates
+  // display names, so distinct VMs with the same name can share one label.
+  resource.vmware?.networkVmIds?.length || (resource.vmware?.networkVmNames?.length ?? 0);
 
 // Columns a user can sort by. Hosts and Connected VMs summarize several names
 // at once, so they carry no single scalar to order on.

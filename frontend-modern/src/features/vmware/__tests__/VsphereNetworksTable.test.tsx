@@ -38,6 +38,44 @@ afterEach(() => {
 });
 
 describe('VsphereNetworksTable', () => {
+  it('counts and sorts attached VMs by reference without hiding their display names', async () => {
+    const network = (id: string, networkVmIds?: string[], networkVmNames?: string[]) =>
+      makeNetwork({ id, vmware: { entityType: 'network', networkVmIds, networkVmNames } });
+    const networks = [
+      network('Names only', undefined, ['gateway-a', 'gateway-b']),
+      network('IDs only', ['vm-104']),
+      network('Same-name VMs', ['vm-101', 'vm-102', 'vm-103'], ['app-01']),
+      network('No attachments'),
+    ];
+
+    render(() => (
+      <VsphereNetworksTable
+        networks={networks}
+        scope={networks}
+        emptyIcon={<span />}
+        emptyTitle="No networks"
+        emptyDescription="No networks"
+        showToolbar={false}
+      />
+    ));
+
+    const row = (name: string) => within(screen.getByText(name, { exact: true }).closest('tr')!);
+    expect(row('Same-name VMs').getByRole('cell', { name: '3' })).toBeInTheDocument();
+    expect(row('Same-name VMs').getByText('app-01')).toBeInTheDocument();
+    expect(row('Names only').getByRole('cell', { name: '2' })).toBeInTheDocument();
+    expect(row('IDs only').getByRole('cell', { name: '1' })).toBeInTheDocument();
+    expect(row('No attachments').getByRole('cell', { name: '0' })).toBeInTheDocument();
+
+    const vmHeader = screen.getByRole('columnheader', { name: 'VMs' });
+    await fireEvent.click(within(vmHeader).getByRole('button'));
+    expect(vmHeader).toHaveAttribute('aria-sort', 'descending');
+    expect(
+      [...screen.getByRole('table').querySelectorAll('[data-vsphere-network-row]')].map((element) =>
+        element.getAttribute('data-vsphere-network-row'),
+      ),
+    ).toEqual(['Same-name VMs', 'Names only', 'IDs only', 'No attachments']);
+  });
+
   it('renders vCenter network topology as a table', async () => {
     const vmNetwork = makeNetwork({ id: 'VM Network', name: 'VM Network' });
     const edgeStateful = makeNetwork({
