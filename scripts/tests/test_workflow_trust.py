@@ -39,6 +39,22 @@ class WorkflowTrustTest(unittest.TestCase):
             path.write_text(content, encoding="utf-8")
             return [finding.message for finding in workflow_trust.audit_workflow(path)]
 
+    def test_helm_keeps_pr_proof_without_repeating_unchanged_chart_on_push(self) -> None:
+        helm = triggers("helm-ci.yml")
+        self.assertIn("workflow_dispatch", helm)
+        self.assertEqual(helm["push"]["branches"], ["main"])
+        for guide in ("docs/KUBERNETES.md", "README.md"):
+            with self.subTest(guide=guide):
+                self.assertTrue(triggered([guide], helm["pull_request"]["paths"]))
+                self.assertFalse(triggered([guide], helm["push"]["paths"]))
+                for event in ("push", "pull_request"):
+                    for path in (
+                        "deploy/helm/pulse/Chart.yaml",
+                        "deploy/helm/pulse/templates/deployment.yaml",
+                        ".github/workflows/helm-ci.yml",
+                    ):
+                        self.assertTrue(triggered([guide, path], helm[event]["paths"]))
+
     def test_patrol_regression_only_coalesces_first_attempts_for_the_same_pr(self) -> None:
         path = REPO_ROOT / ".github/workflows/patrol-qualification-regression.yml"
         workflow = workflow_trust.yaml.safe_load(path.read_text(encoding="utf-8"))

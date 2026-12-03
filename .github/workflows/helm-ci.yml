@@ -6,8 +6,8 @@ on:
     paths:
       - "deploy/helm/**"
       - ".github/workflows/helm-ci.yml"
-      - "docs/KUBERNETES.md"
-      - "README.md"
+      # Guide edits retain the PR check below. On main, repeat Helm lint and
+      # rendering only when the chart or this workflow actually changes.
   pull_request:
     paths:
       - "deploy/helm/**"
