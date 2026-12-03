@@ -23,6 +23,7 @@ import {
   getDockerHostDrawerCurrentMetrics,
   getDockerHostDrawerHistoryTarget,
 } from './dockerHostDrawerModel';
+import { applyDockerSourceFreshness } from './dockerPageModel';
 
 interface DockerHostDrawerProps {
   host: Resource;
@@ -44,7 +45,9 @@ export const DockerHostDrawer: Component<DockerHostDrawerProps> = (props) => {
   const displayName = createMemo(() => getDockerHostRowName(props.host, hostIdentities()).label);
   const historyTarget = createMemo(() => getDockerHostDrawerHistoryTarget(props.host));
   const currentMetrics = createMemo(() => getDockerHostDrawerCurrentMetrics(props.host));
-  const headerIndicator = createMemo(() => getSimpleStatusIndicator(props.host.status));
+  const headerIndicator = createMemo(() =>
+    applyDockerSourceFreshness(props.host, getSimpleStatusIndicator(props.host.status)),
+  );
   const metadataId = createMemo(
     () => asTrimmedString(props.host.docker?.hostSourceId) || asTrimmedString(props.host.id),
   );

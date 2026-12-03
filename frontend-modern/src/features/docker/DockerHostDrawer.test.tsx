@@ -54,6 +54,7 @@ vi.mock('@/components/Workloads/GuestDrawerHistory', () => ({
     target: { resourceType: string; resourceId: string };
     range: string;
     enabled?: boolean;
+    liveReadingsAvailable?: boolean;
     onRangeChange?: (range: string) => void;
     alerts?: Record<string, unknown>;
     currentMetrics?: Record<string, number | undefined>;
@@ -62,6 +63,7 @@ vi.mock('@/components/Workloads/GuestDrawerHistory', () => ({
       data-testid="docker-host-history"
       data-alert-metrics={Object.keys(props.alerts ?? {}).join(',')}
       data-live-metrics={props.currentMetrics ? 'shown' : 'withheld'}
+      data-live-available={String(props.liveReadingsAvailable !== false)}
       data-target={props.target.resourceId}
       data-range={props.range}
       data-enabled={String(props.enabled)}
@@ -191,25 +193,26 @@ describe('DockerHostDrawer history', () => {
 
   it('shows live readings for a reporting host', async () => {
     render(() => <DockerHostDrawer host={{ ...host(), temperature: 48 } as Resource} />);
-    expect(await screen.findByTestId('docker-host-history')).toHaveAttribute(
-      'data-live-metrics',
-      'shown',
-    );
+    const history = await screen.findByTestId('docker-host-history');
+    expect(history).toHaveAttribute('data-live-metrics', 'shown');
+    expect(history).toHaveAttribute('data-live-available', 'true');
     expect(screen.queryByTestId('docker-host-drawer-readings-withheld')).toBeNull();
+    expect(screen.queryByTestId('docker-stale-readings-notice')).toBeNull();
+    expect(screen.getByTitle('Online')).toHaveClass('bg-emerald-500');
   });
 
   it("does not present an offline host's last readings as live", async () => {
     render(() => <DockerHostDrawer host={{ ...host(), status: 'offline' } as Resource} />);
-    expect(await screen.findByTestId('docker-host-history')).toHaveAttribute(
-      'data-live-metrics',
-      'withheld',
-    );
+    const history = await screen.findByTestId('docker-host-history');
+    expect(history).toHaveAttribute('data-live-metrics', 'withheld');
+    expect(history).toHaveAttribute('data-live-available', 'false');
     expect(screen.getByTestId('docker-host-drawer-readings-withheld')).toHaveTextContent(
       'Docker host is offline. Showing its history only.',
     );
+    expect(screen.getByTitle('Offline')).toHaveClass('bg-red-500');
   });
 
-  it("does not present a stale host's last readings as live", async () => {
+  it("does not present a stale host's last readings as live and qualifies the header", async () => {
     render(() => (
       <DockerHostDrawer
         host={
@@ -223,13 +226,78 @@ describe('DockerHostDrawer history', () => {
         }
       />
     ));
-    expect(await screen.findByTestId('docker-host-history')).toHaveAttribute(
-      'data-live-metrics',
-      'withheld',
-    );
+    const history = await screen.findByTestId('docker-host-history');
+    expect(history).toHaveAttribute('data-live-metrics', 'withheld');
+    expect(history).toHaveAttribute('data-live-available', 'false');
     expect(screen.getByTestId('docker-host-drawer-readings-withheld')).toHaveTextContent(
       'No report for 12m. Showing its history only.',
     );
+    expect(screen.getByTestId('docker-stale-readings-notice')).toHaveTextContent(
+      'Stale data. No Docker report for 12m — showing the last values received.',
+    );
+    expect(screen.getByTitle('Stale data')).toHaveClass('bg-amber-500');
+    expect(screen.queryByTitle('Online')).toBeNull();
+  });
+
+  it('qualifies Docker source collection errors and withholds live readings and stale usage', async () => {
+    render(() => (
+      <DockerHostDrawer
+        host={
+          {
+            ...host(),
+            memory: { current: 71, total: 8 * 1024 ** 3, used: 5.7 * 1024 ** 3 },
+            disk: { current: 44, total: 100 * 1024 ** 3, used: 44 * 1024 ** 3 },
+            temperature: 51,
+            sourceStatus: {
+              docker: {
+                source: 'docker',
+                status: 'error',
+                error: 'dial unix /var/run/docker.sock: permission denied',
+              },
+            },
+          } as Resource
+        }
+      />
+    ));
+    const history = await screen.findByTestId('docker-host-history');
+    expect(history).toHaveAttribute('data-live-metrics', 'withheld');
+    expect(history).toHaveAttribute('data-live-available', 'false');
+    expect(screen.getByTestId('docker-host-drawer-readings-withheld')).toHaveTextContent(
+      'Docker collection error. Showing its history only.',
+    );
+    expect(screen.getByTestId('docker-stale-readings-notice')).toHaveTextContent(
+      'Stale data. Docker collection error — showing the last report received. Last error: dial unix /var/run/docker.sock: permission denied',
+    );
+    expect(screen.getByTitle('Stale data')).toHaveClass('bg-amber-500');
+    expect(screen.queryByTitle('Online')).toBeNull();
+    const facts = screen.getByTestId('docker-host-drawer-facts');
+    expect(facts).toHaveTextContent('8.00 GB RAM');
+    expect(facts).not.toHaveTextContent('of 8.00 GB');
+    expect(facts).toHaveTextContent('100 GB disk');
+    expect(facts).not.toHaveTextContent('of 100 GB');
+  });
+
+  it('qualifies source-level agent staleness even when no history target is available', () => {
+    render(() => (
+      <DockerHostDrawer
+        host={
+          {
+            ...host(),
+            id: '',
+            name: '',
+            displayName: 'Unkeyed Host',
+            sourceStatus: {
+              agent: { source: 'agent', status: 'stale' },
+            },
+          } as Resource
+        }
+      />
+    ));
+    expect(screen.queryByTestId('docker-host-history')).toBeNull();
+    expect(screen.getByTestId('docker-stale-readings-notice')).toHaveTextContent(
+      'Stale data. Showing the last Docker report — no fresh update received recently.',
+    );
+    expect(screen.getByTitle('Stale data')).toHaveClass('bg-amber-500');
   });
 });
 
@@ -388,5 +456,26 @@ describe('DockerHostDrawer inventory', () => {
     const facts = screen.getByTestId('docker-host-drawer-facts');
     expect(facts).toHaveTextContent('8.00 GB RAM');
     expect(facts).not.toHaveTextContent('of 8.00 GB');
+  });
+
+  it('lifts non-offline danger states and renders unreported network directions as a dash', async () => {
+    render(() => (
+      <DockerHostDrawer
+        host={inventoryHost({
+          status: 'stopped',
+          lastSeen: Date.now() - 600_000,
+          network: { rxBytes: 125_000 } as Resource['network'],
+        })}
+      />
+    ));
+    const lifted = screen.getByTestId('docker-host-drawer-exceptions');
+    expect(within(lifted).getByText(/^Stopped · last seen/)).toBeInTheDocument();
+    expect(await screen.findByTestId('docker-host-drawer-readings-withheld')).toHaveTextContent(
+      'Docker host is stopped. Showing its history only.',
+    );
+    const details = screen.getByTestId('docker-host-technical-details');
+    expect(within(details).getByText('Network I/O')).toBeInTheDocument();
+    expect(within(details).getByText(/\/ -$/)).toBeInTheDocument();
+    expect(within(details).queryByText(/\/ 0 B\/s/)).toBeNull();
   });
 });
