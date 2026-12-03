@@ -148,7 +148,8 @@ metadata, so a valid-looking JSON response cannot silently replace or truncate
 the packet that the release advertises.
 
 `stable-install-continuity.yml` complements those byte-identity checks with a
-weekly reinstall of the advertised stable release from its public assets. It
+weekly reinstall of the advertised stable release from its public assets, with a
+second Saturday slot in case Wednesday's run is missed or precedes publication. It
 admits only the immutable stable identity accepted by the same continuity
 validator, calls the release install-and-boot smoke under a read-only token,
 and verifies the live service health and exact version. The privileged systemd
