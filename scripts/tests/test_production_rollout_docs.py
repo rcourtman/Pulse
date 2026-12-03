@@ -325,6 +325,39 @@ class ProductionRolloutDocsTest(unittest.TestCase):
                 self.assertIn(f"`pulse_operational_trust_{metric_suffix}`", trust)
         self.assertIn("`partial_permission`", trust)
 
+    def test_sso_outbound_network_boundary_matches_runtime(self):
+        text = section("## Discovery and network access")
+        for phrase in (
+            "Pulse server → OIDC/SAML identity provider",
+            "Server-side OIDC discovery, JWKS, token, and userinfo fetches, SAML metadata downloads, and SSO connection tests",
+            "Public and private LAN/VLAN addresses are allowed by default",
+            "loopback (`127.0.0.0/8`, `::1`)",
+            "link-local (`169.254.0.0/16`, `fe80::/10`, including rootless Podman `pasta` host gateways such as `169.254.1.1`)",
+            "cloud metadata endpoints (`169.254.169.254`, `metadata.google.internal`, `metadata.goog`)",
+            "IPv6 transition addresses embedding any blocked IPv4 destination",
+            "redirects must stay on the same origin",
+            "OIDC.md#outbound-network-boundaries-for-idp-fetches",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, text)
+
+        sso_outbound = (ROOT / "internal/api/sso_outbound.go").read_text(encoding="utf-8")
+        self.assertIn('AllowedSchemes:  []string{"http", "https"}', sso_outbound)
+        self.assertIn("AllowPrivateIPs: true", sso_outbound)
+        self.assertIn("AllowLoopback:   allowLoopbackSSOFetch", sso_outbound)
+
+        outbound_http = (ROOT / "pkg/securityutil/outbound_http.go").read_text(encoding="utf-8")
+        for token in (
+            'ip.IsLoopback() && !opts.AllowLoopback',
+            'ip.Equal(net.ParseIP("169.254.169.254"))',
+            'ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast()',
+            'case "metadata.google.internal", "metadata.goog":',
+            'EmbeddedIPv4Candidates(ip)',
+            'redirects must stay on the same origin',
+        ):
+            with self.subTest(token=token):
+                self.assertIn(token, outbound_http)
+
 
 if __name__ == "__main__":
     unittest.main()
