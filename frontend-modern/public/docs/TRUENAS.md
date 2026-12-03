@@ -59,7 +59,7 @@ TrueNAS resources are mapped into the unified resource model:
 - **TrueNAS VMs** → appear as canonical `vm` workloads under **TrueNAS → VMs** (`/truenas/vms`).
 - **Network shares** → appear as canonical `network-share` resources under **TrueNAS → Shares** (`/truenas/shares`).
 - **ZFS snapshots and replication** → appear under **TrueNAS → Protection** (`/truenas/protection`) as recovery points.
-- **TrueNAS alerts** → surfaced in **Health Alerts** on **TrueNAS → Overview** (`/truenas/overview`) and on the **Alerts** page alongside Proxmox and other platform alerts. When TrueNAS stops updating readings used by the visible **Systems** or **Health Alerts** tables on **TrueNAS → Overview**, a page-level amber banner (**Some TrueNAS readings are stale**: `An online Pulse agent does not confirm that TrueNAS is still updating. Health alerts may be missing or still reflect an earlier poll.`) appears without treating a stale linked agent as stale TrueNAS collection. When TrueNAS reporting goes stale or hits a collection error, **Health Alerts** rows keep their **Critical**, **Warning**, and **Info** severity indicators, show an amber **Stale data** cue beneath the affected resource name, match stale labels and collection-error text in search, and display an amber drawer notice (`This alert reflects the last report received and may no longer be current.`) that clears automatically when live polling recovers.
+- **TrueNAS alerts** → surfaced in **Health Alerts** on **TrueNAS → Overview** (`/truenas/overview`) and on the **Alerts** page alongside Proxmox and other platform alerts. When TrueNAS hits a collection error (`error`, `failed`, `unauthorized`, `offline`, or `degraded`) or stops updating readings used by the visible **Systems** or **Health Alerts** tables on **TrueNAS → Overview** (including backend health staleness), a page-level amber banner (**Some TrueNAS readings are stale**: `An online Pulse agent does not confirm that TrueNAS is still updating. Health alerts may be missing or still reflect an earlier poll.`) appears without treating a stale linked agent as stale TrueNAS collection, while initial `pending` discovery stays quiet unless backend health explicitly marks the resource stale. When TrueNAS reporting goes stale or hits a collection error, **Health Alerts** rows keep their **Critical**, **Warning**, and **Info** severity indicators, show an amber **Stale data** cue beneath the affected resource name, match stale labels and collection-error text in search, and display an amber drawer notice (`This alert reflects the last report received and may no longer be current.`) that clears automatically when live polling recovers.
 
 TrueNAS drive-health alerts that identify a specific disk remain disk-health
 evidence after they are dismissed in TrueNAS. Dismissal acknowledges the
@@ -645,6 +645,19 @@ under **Worth checking**, defers inline Capacity History as a last-known value
 (`Retained last-known storage values, not a current reading.`), and shows total
 pool capacity instead of a live used figure in the facts strip until live
 polling recovers.
+
+Across **TrueNAS → Storage** and TrueNAS resource detail drawers (systems,
+pools, datasets, physical disks, shares, VMs, and apps), backend health
+staleness (`verdict: stale` or `telemetry_stale`) is qualified with report-age
+detail (such as `No TrueNAS report for <age>` or `(last report <age> ago)`),
+and Storage search matches stale labels and collection-error text. Inside stale
+or collection-errored TrueNAS detail drawers, positive green status tones are
+demoted to neutral while every last-reported value and all warning or danger
+tones remain visible. Drawer metric History defers stale TrueNAS system, pool,
+dataset, and physical disk readings as last-known values, while hybrid
+appliances with a connected Pulse agent keep live agent host metrics flowing
+when only the TrueNAS API stalled unless backend health itself marked the
+system stale.
 
 **Test connection** is not a complete poll. Some older builds, including Pulse
 6.4.1 and 6.4.5, also let a saved-connection test update `lastAttemptAt` and
