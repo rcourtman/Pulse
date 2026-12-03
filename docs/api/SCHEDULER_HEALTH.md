@@ -405,7 +405,12 @@ logging finishes. When a monitor is retired during poll planning, Pulse abandons
 the returned plan once cancellation is observed instead of queuing tasks or
 running post-plan statistics and alert reconciliation, while keeping any
 still-running roster read visible in `pulse_scheduler_poll_planning_age_seconds`
-until it returns. Once cancellation is observed, the retired planner also stops
+until it returns. Availability check planning runs in its own single-slot
+detached pass, so a blocked Availability catalog read or synchronous panic
+recovery log write also stays visible in
+`pulse_scheduler_poll_planning_age_seconds` until that pass returns and
+releases its slot, even while ordinary provider poll cycles continue advancing.
+Once cancellation is observed, the retired planner also stops
 starting further provider roster or cadence reads between providers without
 pretending to cancel a callback already in flight. Under `POLL_TASK_WORKERS`,
 a confirmed removal also retires a claim still waiting for a process worker
