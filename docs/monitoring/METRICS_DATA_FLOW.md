@@ -50,6 +50,14 @@ post raw API responses or network captures.
 
 ### When a platform still shows inventory
 
+- **Proxmox → Replication:** **Could not refresh replication jobs** means
+  Pulse is showing the last job list it read, not that a Proxmox
+  poll or a replication job failed. **Next sync** is the last scheduled
+  time Pulse read. If it has passed, the retained list can't tell you
+  whether the sync ran. Use **Refresh** to try reading the list again.
+  If you need to know whether the job ran before the list refreshes, check
+  the replication task in Proxmox. If the separate stale Proxmox readings
+  banner is also present, check the connection's poll results independently.
 - **vSphere → Health:** If Pulse says **Could not refresh vSphere health
   signals**, select **Retry health read**. That retries the Health read,
   not the host inventory. The Overview can still show current hosts while

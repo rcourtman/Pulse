@@ -912,6 +912,23 @@ class AlertingOutageHelpDocsTest(unittest.TestCase):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, section)
 
+    def test_metrics_data_flow_distinguishes_replication_refresh_from_poll_failure(self):
+        guide = (ROOT / "docs/monitoring/METRICS_DATA_FLOW.md").read_text(encoding="utf-8")
+        section = guide.split("### When a platform still shows inventory", 1)[1]
+        replication = " ".join(section.split("- **vSphere", 1)[0].split())
+        table = (
+            ROOT / "frontend-modern/src/features/proxmox/ProxmoxReplicationTable.tsx"
+        ).read_text(encoding="utf-8")
+
+        self.assertIn("**Could not refresh replication jobs**", replication)
+        self.assertIn("Could not refresh replication jobs.", table)
+        self.assertIn("the retained list can't tell you whether the sync ran", replication)
+        self.assertIn("not whether the sync ran.", table)
+        self.assertIn("Use **Refresh** to try reading the list again", replication)
+        self.assertIn('actionAriaLabel="Refresh replication jobs"', table)
+        self.assertIn("check the connection's poll results independently", replication)
+        self.assertIn("Boolean(staleNoticeByJobId().get(job.id))", table)
+
     def test_metrics_data_flow_covers_pmg_truenas_storage_and_all_k8s_tab_stale_banners(
         self,
     ) -> None:
