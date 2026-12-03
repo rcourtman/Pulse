@@ -4153,5 +4153,83 @@ describe('layoutServiceDiagram', () => {
         expect(texts(many)).not.toContain('Probe 1');
       });
     });
+
+    describe('a guest drawn with what runs inside it', () => {
+      const pveWith = (guestCount: number): Resource[] => [
+        resource({
+          id: 'pve-big',
+          type: 'agent',
+          name: 'pve-big',
+          platformType: 'proxmox-pve',
+          status: 'online',
+          agent: {
+            networkInterfaces: [{ name: 'vmbr0', addresses: ['10.30.0.10/24'], linkUp: true }],
+          },
+        }),
+        ...Array.from({ length: guestCount }, (_, index) =>
+          guest(`svc-${index}`, {
+            id: `ct-svc-${index}`,
+            parentId: 'pve-big',
+            proxmox: { sourceId: `lab:pve-big:${100 + index}`, vmid: 100 + index },
+          }),
+        ),
+      ];
+      const dockerIn = (index: number): Resource[] => [
+        resource({
+          id: `dock-in-${index}`,
+          type: 'docker-host',
+          name: `svc-${index}`,
+          platformType: 'docker',
+          status: 'online',
+          docker: { hostSourceId: `proxmox-lxc-docker:lab:pve-big:${100 + index}` },
+        }),
+        resource({
+          id: `app-in-${index}`,
+          type: 'app-container',
+          name: `inner-${index}`,
+          platformType: 'docker',
+          parentId: `dock-in-${index}`,
+          status: 'running',
+          docker: { image: 'example/app:latest' },
+        }),
+      ];
+      const sceneFor = (resources: Resource[], width: number, density: MapDensity) =>
+        layoutHostDiagram(buildServiceDiagram(buildInfrastructureMapModel(resources)), {
+          width,
+          density,
+        });
+      const hitOf = (scene: MapScene, id: string) =>
+        ofKind(scene, 'hit').find((node) => node.hit.id === id)!;
+
+      it('heads the box with the guest tile when names are written, and titles it in Compact', () => {
+        const resources = [...pveWith(3), ...dockerIn(1)];
+        const named = sceneFor(resources, 1400, 'names');
+        // The guest's own tile is the heading: no title repeats its name.
+        expect(texts(named)).not.toContain('SVC-1');
+        const guestHit = hitOf(named, 'ct-svc-1');
+        const innerHit = hitOf(named, 'app-in-1');
+        expect(innerHit.x).toBe(guestHit.x);
+        expect(innerHit.y).toBeGreaterThan(guestHit.y);
+        // One host on the map, and no frame for the Docker host.
+        expect(ofKind(named, 'hit').some((node) => node.hit.id === 'dock-in-1')).toBe(false);
+
+        const compact = sceneFor(resources, 1400, 'marks');
+        expect(texts(compact)).toContain('SVC-1');
+      });
+
+      it('gives a very full host a fourth column only where the page has room for it', () => {
+        const columnsOf = (scene: MapScene) =>
+          new Set(
+            ofKind(scene, 'hit')
+              .filter((node) => node.hit.id.startsWith('ct-svc-'))
+              .map((node) => Math.round(node.x)),
+          ).size;
+        expect(columnsOf(sceneFor(pveWith(24), 1900, 'names'))).toBe(4);
+        expect(columnsOf(sceneFor(pveWith(16), 1900, 'names'))).toBe(3);
+        const narrow = sceneFor(pveWith(24), 800, 'names');
+        expect(columnsOf(narrow)).toBeLessThanOrEqual(3);
+        expect(narrow.width).toBeLessThanOrEqual(800);
+      });
+    });
   });
 });

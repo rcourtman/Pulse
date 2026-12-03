@@ -24,6 +24,13 @@ column so the map stays on one screen. **Backups** and **Checks** sit underneath
 with no line to them, because they cover the whole estate and not one host. A
 handful of checks are written out by name even in **Compact**.
 
+A Docker host that Pulse found by looking inside a Proxmox container is that
+container, so the map draws it once: the guest and what runs inside it share
+one box on the host the guest runs on, and **By role** lists no separate
+machine for it. Pulse matches the two on the container's own ID, never on a
+name, so a Docker host on another machine that happens to share a guest's
+name stays a host of its own.
+
 Each tile has a status dot: healthy, needs attention, critical, not reporting
 or off. A tile whose monitoring source has stopped reporting never shows a
 green healthy dot. It switches to **not reporting** while keeping stronger

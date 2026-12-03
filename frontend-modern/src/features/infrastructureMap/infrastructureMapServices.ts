@@ -169,6 +169,8 @@ export interface DiagramHostStack {
   key: string;
   label: string;
   tiles: DiagramTile[];
+  /** Set when the box is a guest and what runs inside it. The guest's tile is first. */
+  guestId?: string;
 }
 
 export interface DiagramHostFrame {
@@ -1275,6 +1277,26 @@ export function buildServiceDiagram(
     (host.platform === 'backup' ? backupServers : hardware).push(tile);
   }
 
+  // A Docker host Pulse found by probing a Proxmox guest is that guest, so the
+  // machine is on the map once. By host, its containers are drawn with the
+  // guest on the host the guest runs on, and it gets no frame of its own. By
+  // role, it gets no hardware tile, and the guest's tile speaks for it.
+  const guestOwnerHostId = new Map<string, string>();
+  for (const [ownerId, entries] of hostWorkloads) {
+    for (const { tile } of entries) guestOwnerHostId.set(tile.id, ownerId);
+  }
+  const insideGuests = new Map<string, Array<{ guestId: string; inner: MapHost }>>();
+  const guestOfDockerHost = new Map<string, string>();
+  for (const inner of hostResources) {
+    const guestId = inner.insideGuestId;
+    const ownerId = guestId ? guestOwnerHostId.get(guestId) : undefined;
+    if (!guestId || !ownerId || ownerId === inner.id || !hostTilesById.has(ownerId)) continue;
+    guestOfDockerHost.set(inner.id, guestId);
+    const list = insideGuests.get(ownerId) ?? [];
+    list.push({ guestId, inner });
+    insideGuests.set(ownerId, list);
+  }
+
   // A container that carries other containers' networks is there for them,
   // so it is drawn in the box most of them are in, and they follow it.
   const categoryOf = new Map<string, MapCategoryId>();
@@ -1367,7 +1389,9 @@ export function buildServiceDiagram(
   ];
   const backupTiles = filterTiles(backupTilesAll, 'Backups');
 
-  const hardwareSorted = [...hardware].sort((a, b) => collator.compare(a.name, b.name));
+  const hardwareSorted = hardware
+    .filter((tile) => !guestOfDockerHost.has(tile.id))
+    .sort((a, b) => collator.compare(a.name, b.name));
   const hardwareTiles = filterTiles(hardwareSorted, 'Hardware');
 
   const access = group('access');
@@ -1428,7 +1452,7 @@ export function buildServiceDiagram(
   // says what kind of things it runs, most first, counted in the boxes they
   // are drawn in.
   for (const [hostId, runs] of runsOn) {
-    const tile = drawn.get(hostId);
+    const tile = drawn.get(guestOfDockerHost.get(hostId) ?? hostId);
     if (!tile) continue;
     const kinds = new Map<MapCategoryId, number>();
     for (const { id, category } of runs) {
@@ -1445,7 +1469,7 @@ export function buildServiceDiagram(
         .map(([category, count]) => `${MAP_CATEGORY_LABEL[category]} ${count.toLocaleString()}`)
         .join(' · '),
     );
-    for (const { id } of runs) tie(hostId, id, 'runs on');
+    for (const { id } of runs) tie(tile.id, id, 'runs on');
   }
   const drawnPools = (list: PoolTile[]) => list.filter(({ tile }) => drawn.has(tile.id));
   for (const { tile, hostIds } of drawnPools(storagePools)) {
@@ -1808,12 +1832,22 @@ export function buildServiceDiagram(
   const hostFrames: DiagramHostFrame[] = [];
   for (const host of hostResources) {
     const hostTile = hostTilesById.get(host.id);
-    if (!hostTile) continue;
+    if (!hostTile || guestOfDockerHost.has(host.id)) continue;
     const clusterMeta = hostClusterById.get(host.id);
     const clusterName = clusterMeta?.name;
     const rawWorkloads = (hostWorkloads.get(host.id) ?? []).filter(
       ({ category }) => category !== 'access',
     );
+    // Tile id to the guest it is drawn with: the guest itself and what runs in it.
+    const guestOf = new Map<string, string>();
+    for (const { guestId, inner } of insideGuests.get(host.id) ?? []) {
+      guestOf.set(guestId, guestId);
+      for (const entry of hostWorkloads.get(inner.id) ?? []) {
+        if (entry.category === 'access') continue;
+        rawWorkloads.push(entry);
+        guestOf.set(entry.tile.id, guestId);
+      }
+    }
     const rawPools = host.pools
       .filter((pool) => !pool.backup)
       .map((pool) => localPoolTile(pool, host, drawn, allTilesById));
@@ -1838,12 +1872,24 @@ export function buildServiceDiagram(
     }
 
     const frameAllTiles = [...visibleWorkloads].sort(compareDiagramTilesByAttention);
-    const displayed = frameAllTiles.slice(0, max);
+    // What runs inside a guest does not use up the host's room for guests.
+    const insideCount = frameAllTiles.filter(
+      (tile) => (guestOf.get(tile.id) ?? tile.id) !== tile.id,
+    ).length;
+    const displayed = frameAllTiles.slice(0, max + insideCount);
     const overflowCount = Math.max(0, frameAllTiles.length - displayed.length);
 
+    const byGuest = new Map<string, DiagramTile[]>();
+    for (const tile of displayed) {
+      const guestId = guestOf.get(tile.id);
+      if (!guestId) continue;
+      const list = byGuest.get(guestId) ?? [];
+      list.push(tile);
+      byGuest.set(guestId, list);
+    }
     const byProject = new Map<string, DiagramTile[]>();
     for (const tile of displayed) {
-      if (!tile.composeProject) continue;
+      if (!tile.composeProject || guestOf.has(tile.id)) continue;
       const list = byProject.get(tile.composeProject) ?? [];
       list.push(tile);
       byProject.set(tile.composeProject, list);
@@ -1857,6 +1903,22 @@ export function buildServiceDiagram(
         key: `${host.id}:stack:${project}`,
         label: project,
         tiles: [...members].sort(compareDiagramTilesByAttention),
+      });
+    }
+    for (const [guestId, members] of byGuest) {
+      const guestTile = members.find((member) => member.id === guestId);
+      // A guest drawn without its containers, or a container whose guest a
+      // filter hides, stays a plain tile.
+      if (!guestTile || members.length < 2) continue;
+      for (const member of members) stackedIds.add(member.id);
+      stacks.push({
+        key: `${host.id}:guest:${guestId}`,
+        label: guestTile.name,
+        guestId,
+        tiles: [
+          guestTile,
+          ...members.filter((member) => member.id !== guestId).sort(compareDiagramTilesByAttention),
+        ],
       });
     }
     stacks.sort((a, b) => collator.compare(a.label, b.label));
@@ -1890,7 +1952,9 @@ export function buildServiceDiagram(
       pools: visiblePools,
       allTiles: frameAllTiles,
       attentionCount: frameAllTiles.filter((tile) => isDiagramTileAttention(tile.health)).length,
-      totalCount: frameAllTiles.length,
+      // What runs inside a guest is not another guest of the host.
+      totalCount: frameAllTiles.filter((tile) => (guestOf.get(tile.id) ?? tile.id) === tile.id)
+        .length,
       overflowCount,
       ...(trafficTier !== undefined ? { trafficTier } : {}),
       ...(hostTile.linkSpeedMbps !== undefined ? { linkSpeedMbps: hostTile.linkSpeedMbps } : {}),

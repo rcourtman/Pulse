@@ -2008,4 +2008,56 @@ describe('live network telemetry extraction', () => {
     expect(host.netRxBytes).toBeUndefined();
     expect(host.sections[0].items[0].health).toBe('stale');
   });
+
+  it('says which Proxmox guest a Docker host is only on the id Pulse probed it by', () => {
+    const pve = resource({ id: 'pve', type: 'agent', name: 'delly', platformType: 'proxmox-pve' });
+    const lxc = (id: string, name: string, sourceId: string): Resource =>
+      resource({
+        id,
+        type: 'system-container',
+        name,
+        platformType: 'proxmox-pve',
+        parentId: 'pve',
+        status: 'running',
+        proxmox: { sourceId },
+      });
+    const docker = (id: string, name: string, hostSourceId: string): Resource =>
+      resource({ id, type: 'docker-host', name, platformType: 'docker', docker: { hostSourceId } });
+    const insideOf = (resources: Resource[], name: string) =>
+      hostsOf(buildInfrastructureMapModel(resources).blocks).find(
+        (host) => host.platform === 'docker' && host.name === name,
+      )?.insideGuestId;
+
+    const frigate = lxc('ct-105', 'frigate', 'homelab:delly:105');
+    // Found by probing container 105: the id names the guest.
+    expect(
+      insideOf(
+        [pve, frigate, docker('dock-a', 'frigate', 'proxmox-lxc-docker:homelab:delly:105')],
+        'frigate',
+      ),
+    ).toBe('ct-105');
+    // The same name on a machine with its own agent is another machine.
+    expect(insideOf([pve, frigate, docker('dock-b', 'frigate', 'machine-4f2a')], 'frigate')).toBe(
+      undefined,
+    );
+    // A probed id that no monitored guest carries places nothing.
+    expect(
+      insideOf(
+        [pve, frigate, docker('dock-c', 'frigate', 'proxmox-lxc-docker:homelab:delly:999')],
+        'frigate',
+      ),
+    ).toBe(undefined);
+    // Nor does one that two guests claim.
+    expect(
+      insideOf(
+        [
+          pve,
+          frigate,
+          lxc('ct-105-twin', 'frigate-copy', 'homelab:delly:105'),
+          docker('dock-d', 'frigate', 'proxmox-lxc-docker:homelab:delly:105'),
+        ],
+        'frigate',
+      ),
+    ).toBe(undefined);
+  });
 });

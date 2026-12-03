@@ -3096,6 +3096,17 @@ wrapped row's trunk and a column's rail are structure: thin, in the accent
 tone, with no live flow. Live flow is drawn only on the line into each host,
 where that host's own counters measure it. No line runs from the hosts to
 Backups or Checks, because those cover the estate and not one host.
+A Docker host is drawn as the Proxmox guest it runs in only when its
+`docker.hostSourceId` is `proxmox-lxc-docker:<connection>:<node>:<vmid>` and
+exactly one guest carries that tail as `proxmox.sourceId`
+(`MapHost.insideGuestId` in `infrastructureMapModel.ts`). A shared name or
+address is never enough, in keeping with the rule above. By host, such a
+Docker host gets no frame: the guest's tile and what runs inside it share one
+box (`DiagramHostStack.guestId`) on the guest's host, the host still counts
+guests only, and what runs inside a guest does not use the host's tile limit.
+By role, it gets no hardware tile and the guest's tile is tied to what it
+runs. A full host may take a fourth column of named tiles only where that
+makes the hosts shorter on the page.
 The map is drawn in the product's own style and must not grow one of its own.
 On the page every structural colour is a reference to a semantic token
 variable (`MAP_PAGE_PALETTES` in `infrastructureMapRender.ts`), a box is a
