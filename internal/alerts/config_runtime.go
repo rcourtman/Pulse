@@ -3,12 +3,14 @@ package alerts
 import (
 	"errors"
 	"fmt"
-	"github.com/rcourtman/pulse-go-rewrite/internal/models"
 	"strings"
 	"time"
 
 	alertconfig "github.com/rcourtman/pulse-go-rewrite/internal/alerts/config"
 	alertspecs "github.com/rcourtman/pulse-go-rewrite/internal/alerts/specs"
+	"github.com/rcourtman/pulse-go-rewrite/internal/logging"
+	"github.com/rcourtman/pulse-go-rewrite/internal/models"
+	"github.com/rs/zerolog"
 	"github.com/rs/zerolog/log"
 )
 
@@ -16,9 +18,13 @@ import (
 // retains its maps, slices and thresholds for encoding or further edits; only
 // another explicit update may change the running alert policy.
 func (m *Manager) UpdateConfig(config AlertConfig) {
+	var diagnostics alertConfigDiagnostics
 	m.mu.Lock()
-	defer m.mu.Unlock()
-	m.updateConfigLocked(config.Clone())
+	defer func() {
+		m.mu.Unlock()
+		diagnostics.emit()
+	}()
+	diagnostics = m.updateConfigLocked(config.Clone())
 }
 
 // ErrConfigSnapshot reports an update that was applied but could not be copied
@@ -33,13 +39,17 @@ var ErrConfigSnapshot = errors.New("snapshot applied alert configuration")
 // config that the caller owns, so persisting it cannot write into the live
 // config's maps.
 func (m *Manager) ApplyConfigUpdate(update []byte) (AlertConfig, error) {
+	var diagnostics alertConfigDiagnostics
 	m.mu.Lock()
-	defer m.mu.Unlock()
+	defer func() {
+		m.mu.Unlock()
+		diagnostics.emit()
+	}()
 	config, err := alertconfig.ApplyAlertConfigUpdate(m.config, update)
 	if err != nil {
 		return AlertConfig{}, err
 	}
-	m.updateConfigLocked(config)
+	diagnostics = m.updateConfigLocked(config)
 	snapshot, err := alertconfig.CloneAlertConfig(m.config)
 	if err != nil {
 		return AlertConfig{}, fmt.Errorf("%w: %w", ErrConfigSnapshot, err)
@@ -47,7 +57,33 @@ func (m *Manager) ApplyConfigUpdate(update []byte) (AlertConfig, error) {
 	return snapshot, nil
 }
 
-func (m *Manager) updateConfigLocked(config AlertConfig) {
+// Capture only owned fields while reconciling under m.mu. A stalled log
+// writer must not keep a different resource from evaluating an alert.
+type alertConfigDiagnostics struct {
+	report        bool
+	activation    string
+	enabled       bool
+	guestDefaults ThresholdConfig
+	resolutions   []alertConfigResolutionDiagnostic
+}
+
+func (d alertConfigDiagnostics) emit() {
+	if !d.report {
+		return
+	}
+	if d.activation != "" {
+		log.Info().Msg(d.activation)
+	}
+	log.Info().
+		Bool("enabled", d.enabled).
+		Interface("guestDefaults", d.guestDefaults).
+		Msg("Alert configuration updated")
+	for _, resolution := range d.resolutions {
+		resolution.emit()
+	}
+}
+
+func (m *Manager) updateConfigLocked(config AlertConfig) alertConfigDiagnostics {
 	// Clients and rollback-era config writers may not know about the additive
 	// identity schema marker. Never lower a version already held by this
 	// process; an older binary can still omit it on disk and the migration will
@@ -90,7 +126,7 @@ func (m *Manager) updateConfigLocked(config AlertConfig) {
 	alertconfig.NormalizeEscalationConfig(&config.Schedule.Escalation)
 
 	// Migration logic for activation state (backward compatibility)
-	m.migrateActivationState(&config)
+	activation := m.migrateActivationState(&config)
 
 	// Validate hysteresis thresholds to prevent stuck alerts
 	alertconfig.ValidateHysteresisThresholds(&config)
@@ -124,10 +160,12 @@ func (m *Manager) updateConfigLocked(config AlertConfig) {
 	m.reconcileMutedDockerContainersNoLock()
 	m.applyGlobalOfflineSettingsLocked()
 
-	log.Info().
-		Bool("enabled", config.Enabled).
-		Interface("guestDefaults", config.GuestDefaults).
-		Msg("Alert configuration updated")
+	diagnostics := alertConfigDiagnostics{report: logging.IsLevelEnabled(zerolog.InfoLevel)}
+	if diagnostics.report {
+		diagnostics.activation = activation
+		diagnostics.enabled = config.Enabled
+		diagnostics.guestDefaults = config.GuestDefaults.Clone()
+	}
 
 	// Pending-only temperature runs have no active alert to re-evaluate.
 	// Disabling and re-enabling between reports must not reuse their grace.
@@ -139,12 +177,14 @@ func (m *Manager) updateConfigLocked(config AlertConfig) {
 	}
 
 	// Re-evaluate active alerts against new thresholds
-	m.reevaluateActiveAlertsLocked()
+	diagnostics.resolutions = m.reevaluateActiveAlertsLocked()
 	m.pruneHostSMARTDiskAbsencesNoLock()
+	return diagnostics
 }
 
-// migrateActivationState handles backward compatibility for activation state.
-func (m *Manager) migrateActivationState(config *AlertConfig) {
+// migrateActivationState handles backward compatibility for activation state
+// and returns its diagnostic, if any, for emission after releasing m.mu.
+func (m *Manager) migrateActivationState(config *AlertConfig) string {
 	if config.ActivationState == "" {
 		// Determine if this is an existing installation or new.
 		// Existing installations have active alerts already.
@@ -154,13 +194,14 @@ func (m *Manager) migrateActivationState(config *AlertConfig) {
 			config.ActivationState = ActivationActive
 			now := time.Now()
 			config.ActivationTime = &now
-			log.Info().Msg("migrating existing installation to active alert state")
+			return "migrating existing installation to active alert state"
 		} else {
 			// New install: start in pending review.
 			config.ActivationState = ActivationPending
-			log.Info().Msg("new installation: alerts pending activation")
+			return "new installation: alerts pending activation"
 		}
 	}
+	return ""
 }
 
 // normalizeOverrides normalizes all threshold overrides.
@@ -450,13 +491,54 @@ func alertResourceTypeKeysContain(keys []string, target string) bool {
 	return false
 }
 
+type alertConfigResolutionReason uint8
+
+const (
+	configBelowClear alertConfigResolutionReason = iota
+	configBelowTrigger
+	configResolved
+)
+
+type alertConfigResolutionDiagnostic struct {
+	alertID   string
+	reason    alertConfigResolutionReason
+	value     float64
+	threshold float64 // the original threshold for a clear, or the new trigger
+	clear     float64
+}
+
+func (d alertConfigResolutionDiagnostic) emit() {
+	switch d.reason {
+	case configBelowClear:
+		log.Info().
+			Str("alertID", d.alertID).
+			Float64("value", d.value).
+			Float64("oldThreshold", d.threshold).
+			Float64("newClearThreshold", d.clear).
+			Msg("Resolving alert due to threshold change")
+	case configBelowTrigger:
+		log.Info().
+			Str("alertID", d.alertID).
+			Float64("value", d.value).
+			Float64("newTrigger", d.threshold).
+			Float64("newClear", d.clear).
+			Msg("Resolving alert - value now below trigger threshold after config change")
+	case configResolved:
+		log.Info().
+			Str("alertID", d.alertID).
+			Msg("Alert auto-resolved after configuration change")
+	}
+}
+
 // reevaluateActiveAlertsLocked re-evaluates all active alerts against the current configuration.
-// This should only be called with m.mu already locked.
-func (m *Manager) reevaluateActiveAlertsLocked() {
+// The caller holds m.mu and emits the returned diagnostics after unlocking.
+func (m *Manager) reevaluateActiveAlertsLocked() []alertConfigResolutionDiagnostic {
 	if len(m.activeAlerts) == 0 {
-		return
+		return nil
 	}
 
+	var diagnostics []alertConfigResolutionDiagnostic
+	report := logging.IsLevelEnabled(zerolog.InfoLevel)
 	// Track alerts that should be resolved.
 	alertsToResolve := make([]string, 0)
 
@@ -733,20 +815,18 @@ func (m *Manager) reevaluateActiveAlertsLocked() {
 
 		if hasRecoveryBand && alert.Value <= clearThreshold {
 			alertsToResolve = append(alertsToResolve, alertID)
-			log.Info().
-				Str("alertID", alertID).
-				Float64("value", alert.Value).
-				Float64("oldThreshold", alert.Threshold).
-				Float64("newClearThreshold", clearThreshold).
-				Msg("Resolving alert due to threshold change")
+			if report {
+				diagnostics = append(diagnostics, alertConfigResolutionDiagnostic{
+					alertID: alertID, reason: configBelowClear, value: alert.Value, threshold: alert.Threshold, clear: clearThreshold,
+				})
+			}
 		} else if alert.Value < threshold.Trigger {
 			alertsToResolve = append(alertsToResolve, alertID)
-			log.Info().
-				Str("alertID", alertID).
-				Float64("value", alert.Value).
-				Float64("newTrigger", threshold.Trigger).
-				Float64("newClear", clearThreshold).
-				Msg("Resolving alert - value now below trigger threshold after config change")
+			if report {
+				diagnostics = append(diagnostics, alertConfigResolutionDiagnostic{
+					alertID: alertID, reason: configBelowTrigger, value: alert.Value, threshold: threshold.Trigger, clear: clearThreshold,
+				})
+			}
 		}
 	}
 
@@ -758,9 +838,9 @@ func (m *Manager) reevaluateActiveAlertsLocked() {
 			m.removeActiveAlertNoLock(alertID)
 			m.addRecentlyResolvedWithPrimaryLock(resolvedAlert)
 
-			log.Info().
-				Str("alertID", alertID).
-				Msg("Alert auto-resolved after configuration change")
+			if report {
+				diagnostics = append(diagnostics, alertConfigResolutionDiagnostic{alertID: alertID, reason: configResolved})
+			}
 
 			m.safeCallResolvedAlertCallback(resolvedAlert, alertID, true)
 		}
@@ -769,6 +849,7 @@ func (m *Manager) reevaluateActiveAlertsLocked() {
 	if len(alertsToResolve) > 0 {
 		m.saveActiveAlertsAsync("config update")
 	}
+	return diagnostics
 }
 
 // GetConfig returns a copy of the alert configuration that the caller owns.
