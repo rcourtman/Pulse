@@ -47,7 +47,8 @@ test_msp_portal_readiness.py 2.731
 test_native_installer_contract_runner.py 7.004
 test_notification_runtime.py 3.603
 test_npm_audit_retry.py 30.379
-test_performance_troubleshooting_docs.py 92.917
+test_performance_deadline_docs.py 81.000
+test_performance_troubleshooting_docs.py 11.917
 test_playwright_acquisition.py 6.193
 test_precommit_admission.py 2.645
 test_public_docs_workflow.py 21.280

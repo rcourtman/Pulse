@@ -16,7 +16,8 @@ test_http_fixture_docs.py 1.171
 test_icmp_privilege_docs.py 8.286
 test_memory_troubleshooting_docs.py 27.463
 test_pbs_docs.py 1.619
-test_performance_troubleshooting_docs.py 91.056
+test_performance_deadline_docs.py 81.000
+test_performance_troubleshooting_docs.py 10.056
 test_public_docs_workflow.py 16.607
 test_scheduler_polling_docs.py 2.958
 test_security_docs.py 2.035
