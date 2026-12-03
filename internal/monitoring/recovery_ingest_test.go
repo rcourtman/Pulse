@@ -26,6 +26,27 @@ func recoveryIngestTestMonitor(t *testing.T) (*Monitor, *recoverymanager.Manager
 	return &Monitor{recoveryManager: manager}, manager
 }
 
+func TestStartupBackupCleanupSynchronizesWithNodePublication(t *testing.T) {
+	cfg := &config.Config{}
+	// There is no recovery manager: this exercises the startup snapshot,
+	// not the subsequent store work.
+	m := &Monitor{config: cfg}
+	published := make(chan struct{})
+	go func() {
+		defer close(published)
+		// Publish the PBS slice the same way canonical auto-registration
+		// publishes staged node config, even for a PVE-only registration.
+		config.Mu.Lock()
+		cfg.PBSInstances = []config.PBSInstance{{Name: "new-pbs"}}
+		config.Mu.Unlock()
+	}()
+
+	// No ordering between the writer and this call: -race catches a read
+	// protected only by the otherwise unrelated monitor lock.
+	m.purgeStalePVEPBSBackupsBestEffort(t.Context())
+	<-published
+}
+
 func recoveryIngestTestPoint(id string, instance string, at time.Time) recovery.RecoveryPoint {
 	return recovery.RecoveryPoint{
 		ID:          id,

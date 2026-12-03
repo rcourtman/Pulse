@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/rcourtman/pulse-go-rewrite/internal/config"
 	"github.com/rcourtman/pulse-go-rewrite/internal/operationaltrust"
 	"github.com/rcourtman/pulse-go-rewrite/internal/recovery"
 	recoverymanager "github.com/rcourtman/pulse-go-rewrite/internal/recovery/manager"
@@ -901,11 +902,16 @@ func (m *Monitor) purgeStalePVEPBSBackupsBestEffort(ctx context.Context) {
 		return
 	}
 
+	// Auto-registration can replace the live node slices during startup
+	// under config.Mu, without taking the monitor lock. Keep the existing
+	// config-before-monitor lock order and release both before doing I/O.
+	config.Mu.RLock()
 	m.mu.RLock()
 	rm := m.recoveryManager
 	orgID := strings.TrimSpace(m.orgID)
 	hasPBSDirectConnection := m.config != nil && len(m.config.PBSInstances) > 0
 	m.mu.RUnlock()
+	config.Mu.RUnlock()
 
 	if !hasPBSDirectConnection || rm == nil {
 		return

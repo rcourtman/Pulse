@@ -3549,6 +3549,71 @@ type trueNASInitWarningWriter func([]byte) (int, error)
 
 func (w trueNASInitWarningWriter) Write(p []byte) (int, error) { return w(p) }
 
+func TestTrueNASCachedRecordsScopedOrderedAndDetached(t *testing.T) {
+	p := &TrueNASPoller{cachedRecordsByOrg: map[string]map[string][]unifiedresources.IngestRecord{
+		"default": {
+			"b":     {{SourceID: "b"}},
+			"empty": nil,
+			"a":     {{SourceID: "a-first"}, {SourceID: "a-second"}},
+		},
+		"other":     {"a": {{SourceID: "other-a"}}},
+		"empty-org": {"a": nil},
+	}}
+	for _, org := range []string{"", " default "} {
+		got := p.GetCurrentRecordsForOrg(org)
+		if len(got) != 3 || got[0].SourceID != "a-first" || got[1].SourceID != "a-second" || got[2].SourceID != "b" {
+			t.Fatalf("org %q: expected connection order and preserved batch order, got %+v", org, got)
+		}
+		got[0].SourceID = "caller edit"
+	}
+	if got := p.GetCurrentRecordsForOrg("other"); len(got) != 1 || got[0].SourceID != "other-a" {
+		t.Fatalf("tenant read returned %+v", got)
+	}
+	for _, org := range []string{"unknown", "empty-org"} {
+		if got := p.GetCurrentRecordsForOrg(org); got != nil {
+			t.Fatalf("org %q: expected no readings, got %+v", org, got)
+		}
+	}
+}
+
+func TestTrueNASCapturedRecordsAllowPublicationAndRetirement(t *testing.T) {
+	p := &TrueNASPoller{cachedRecordsByOrg: map[string]map[string][]unifiedresources.IngestRecord{
+		"default": {
+			"staying":  {{SourceID: "old"}},
+			"retiring": {{SourceID: "retiring"}},
+		},
+	}}
+	batches, count := p.captureCachedRecordBatches("default")
+
+	published := make(chan struct{})
+	go func() {
+		p.mu.Lock()
+		p.cachedRecordsByOrg["default"]["staying"] = []unifiedresources.IngestRecord{{SourceID: "new"}}
+		delete(p.cachedRecordsByOrg["default"], "retiring")
+		p.mu.Unlock()
+		close(published)
+	}()
+	select {
+	case <-published:
+	case <-time.After(time.Second):
+		t.Fatal("retaining the captured batches blocked cache publication")
+	}
+
+	captured := make(map[string]string, len(batches))
+	for _, batch := range batches {
+		if len(batch.records) != 1 {
+			t.Fatalf("captured batch %q has %d rows, want 1", batch.connectionID, len(batch.records))
+		}
+		captured[batch.connectionID] = batch.records[0].SourceID
+	}
+	if count != 2 || len(captured) != 2 || captured["staying"] != "old" || captured["retiring"] != "retiring" {
+		t.Fatalf("capture changed after cache publication: count=%d batches=%v", count, captured)
+	}
+	if got := p.GetCurrentRecords(); len(got) != 1 || got[0].SourceID != "new" {
+		t.Fatalf("next read did not see fresh inventory and retirement: %+v", got)
+	}
+}
+
 func TestTrueNASInitWarningDoesNotBlockInventoryOrHealth(t *testing.T) {
 	t.Setenv("PULSE_LEGACY_KEY_PATH", filepath.Join(t.TempDir(), "absent-legacy.key"))
 	mtp, persistence := newTestTenantPersistence(t)
