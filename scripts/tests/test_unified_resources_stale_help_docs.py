@@ -354,6 +354,58 @@ class UnifiedResourcesStaleHelpDocsTest(unittest.TestCase):
             with self.subTest(history_model_marker=marker):
                 self.assertIn(marker, history_model_ts)
 
+    def test_unified_resources_documents_proxmox_ceph_pmg_and_disk_stale_qualification(self):
+        doc = norm(doc_text("docs/UNIFIED_RESOURCES.md"))
+        for phrase in (
+            "**Proxmox VE Overview** (`/proxmox/overview`): **Some Proxmox VE readings are stale.**",
+            "hits a collection error (`error`, `failed`, `unauthorized`, `degraded`, `offline`, `unreachable`, or `unhealthy`)",
+            "reports impaired `connectionHealth`",
+            "keeping initial `pending` discovery and linked-agent-only stalls quiet",
+            "Physical disk freshness also honours backend health staleness (`verdict: stale` or `telemetry_stale`), while ignoring availability-only staleness when the disk's primary telemetry source is online.",
+            "On **Proxmox → Ceph**, backend health-stale clusters show report age (`Stale · <age>`), initial `pending` clusters stay out of **Stale**, Ceph search matches `stale data`, and all-running MON/MGR **Services** rows demote from bright green to neutral inside stale Ceph drawers while keeping last-reported values visible.",
+            "On **Proxmox → Mail Gateway**, collection errors and backend health staleness show report age and error detail across the table and drawer, match in search, keep pending or unrelated stalls quiet, and demote stale cluster node dots from green to neutral.",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, doc)
+
+        pve_surface = doc_text(
+            "frontend-modern/src/features/proxmox/ProxmoxPageSurface.tsx"
+        )
+        for marker in (
+            "export const hasStaleProxmoxVeReadings = (resource: Resource): boolean =>",
+            "hasUnrelatedImpairedProxmoxSource(resource)",
+            "IMPAIRED_PROXMOX_SOURCE_STATUSES.has(connHealth)",
+        ):
+            with self.subTest(pve_marker=marker):
+                self.assertIn(marker, pve_surface)
+
+        ceph_table = doc_text(
+            "frontend-modern/src/features/proxmox/ProxmoxCephTable.tsx"
+        )
+        self.assertIn("staleNotice ? 'stale data' : undefined", ceph_table)
+
+        ceph_model = doc_text(
+            "frontend-modern/src/features/proxmox/proxmoxCephClusterDrawerModel.ts"
+        )
+        for marker in (
+            "if (status === 'pending' && !error) return null;",
+            "badge: `Stale · ${age}`",
+            "if (service.running >= service.total) return isStale ? 'default' : 'success';",
+        ):
+            with self.subTest(ceph_marker=marker):
+                self.assertIn(marker, ceph_model)
+
+        disk_pres = doc_text(
+            "frontend-modern/src/features/storageBackups/diskPresentation.ts"
+        )
+        for marker in (
+            "const healthStale = getResourceStaleness(resource);",
+            "const staleAvailabilityOnly =",
+            "if (healthStale && !staleAvailabilityOnly)",
+        ):
+            with self.subTest(disk_marker=marker):
+                self.assertIn(marker, disk_pres)
+
 
 if __name__ == "__main__":
     unittest.main()
