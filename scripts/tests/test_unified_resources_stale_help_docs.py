@@ -226,6 +226,33 @@ class UnifiedResourcesStaleHelpDocsTest(unittest.TestCase):
             with self.subTest(marker=marker):
                 self.assertIn(marker, docker_apps)
 
+    def test_unified_resources_documents_vsphere_health_read_failure_and_empty_state(self):
+        doc = norm(doc_text("docs/UNIFIED_RESOURCES.md"))
+        for phrase in (
+            "On **vSphere → Overview** and **vSphere → Health** (`/vmware/health`), if the separate Health read fails",
+            "keeps the host overview and any retained alarms visible",
+            "**Could not refresh vSphere health signals** (`New alarms may be missing, and older alarms may still be listed.`)",
+            "with a **Retry health read** action until a Health read succeeds",
+            "replaces **No active vSphere health signals** with **No vSphere health signals in the available readings** (`Pulse cannot confirm whether there are new alarms.`)",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, doc)
+
+        vmware_surface = doc_text(
+            "frontend-modern/src/features/vmware/VmwarePageSurface.tsx"
+        )
+        for marker in (
+            "retainReadError: tab === 'health'",
+            'actionLabel="Retry health read"',
+            "Could not refresh vSphere health signals",
+            "New alarms may be missing, and older alarms may still be listed.",
+            "'No vSphere health signals in the available readings'",
+            "'No active vSphere health signals'",
+            "'Pulse cannot confirm whether there are new alarms.'",
+        ):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, vmware_surface)
+
 
 if __name__ == "__main__":
     unittest.main()
