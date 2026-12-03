@@ -105,7 +105,7 @@ describe('DockerApplications', () => {
     expect(screen.getByText('Compose applications')).toBeInTheDocument();
     expect(screen.getByPlaceholderText('Search Compose applications or hosts')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /^Attention,\s*1$/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /^Healthy,\s*1$/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Running normally,\s*1$/i })).toBeInTheDocument();
     expect(screen.getByText('1 needs attention')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: /^Attention,\s*1$/i }));
@@ -118,6 +118,73 @@ describe('DockerApplications', () => {
       'focus-visible:outline-blue-500',
     );
     expect(appLink).not.toHaveClass('hover:text-primary');
+  });
+
+  it('keeps stopped, paused and unknown projects out of Running normally until every container reports running', () => {
+    const hosts = [makeHost('host-1', 'ops-services-01')];
+    const inProject = (project: string, id: string, status: Resource['status'], health?: string) =>
+      makeContainer({
+        id,
+        name: id,
+        status,
+        docker: {
+          hostSourceId: 'host-1',
+          containerId: id,
+          health,
+          labels: {
+            'com.docker.compose.project': project,
+            'com.docker.compose.service': id,
+          },
+        },
+      });
+
+    const [containers, setContainers] = createSignal([
+      inProject('mixed', 'api', 'online', 'healthy'),
+      inProject('mixed', 'queue', 'unknown'),
+      inProject('idle', 'batch', 'stopped'),
+      inProject('idle', 'worker', 'paused'),
+      inProject('running', 'web', 'online'),
+      inProject('healthy', 'proxy', 'online', 'healthy'),
+    ]);
+
+    render(() => (
+      <DockerHostIdentitiesProvider value={() => buildDockerHostIdentities(hosts)}>
+        <Router>
+          <Route
+            path="*"
+            component={() => (
+              <DockerApplications hosts={hosts} containers={containers()} refresh={vi.fn()} />
+            )}
+          />
+        </Router>
+      </DockerHostIdentitiesProvider>
+    ));
+
+    const row = (project: string) =>
+      document.querySelector(`[data-docker-application-row="${project}"]`);
+    const status = (project: string) => row(project)?.querySelector('td:nth-child(5)');
+    expect(status('mixed')).toHaveTextContent('Not all running');
+    expect(status('idle')).toHaveTextContent('Not all running');
+    expect(status('running')).toHaveTextContent('Running');
+    expect(status('running')).not.toHaveTextContent('Healthy');
+    expect(status('healthy')).toHaveTextContent('Healthy');
+    fireEvent.click(screen.getByRole('button', { name: /^Running normally,\s*2$/i }));
+    expect(row('idle')).toBeNull();
+    expect(row('mixed')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: /^Not all running,\s*2$/i }));
+    expect(row('idle')).toBeInTheDocument();
+    expect(row('mixed')).toBeInTheDocument();
+    expect(row('healthy')).toBeNull();
+
+    setContainers((current) =>
+      current.map((container) =>
+        container.id === 'queue' ? { ...container, status: 'online' } : container,
+      ),
+    );
+    expect(row('mixed')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /^Running normally,\s*3$/i }));
+    expect(status('mixed')).toHaveTextContent('Running');
   });
 
   it('highlights failing HTTP service checks in the application detail view', () => {
@@ -240,7 +307,7 @@ describe('DockerApplications', () => {
 
     // Both the failing stale app and the otherwise-healthy stale app sit under Attention.
     expect(screen.getByRole('button', { name: /^Attention,\s*2$/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /^Healthy,\s*1$/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Running normally,\s*1$/i })).toBeInTheDocument();
 
     const billingRow = document.querySelector('[data-docker-application-row="billing-stack"]')!;
     expect(billingRow.querySelector('[data-docker-application-stale-pill]')).toHaveTextContent(
@@ -269,8 +336,8 @@ describe('DockerApplications', () => {
     fireEvent.click(screen.getByRole('button', { name: /^Attention,\s*2$/i }));
     expect(screen.getByTestId('docker-applications-stale-notice')).toBeInTheDocument();
 
-    // Filtering by Healthy shows only the fresh app and hides the stale notice.
-    fireEvent.click(screen.getByRole('button', { name: /^Healthy,\s*1$/i }));
+    // Filtering for normal operation shows only the fresh app and hides the stale notice.
+    fireEvent.click(screen.getByRole('button', { name: /^Running normally,\s*1$/i }));
     expect(screen.getByText('edge-proxy')).toBeInTheDocument();
     expect(screen.queryByText('billing-stack')).toBeNull();
     expect(screen.queryByText('jobs-stack')).toBeNull();
