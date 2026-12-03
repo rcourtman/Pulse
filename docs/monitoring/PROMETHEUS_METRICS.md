@@ -509,6 +509,33 @@ re-enrol the agent or send a report just to change the gauge.
 
 ## 🚨 Alerting Examples
 
+**Expected Pulse scrape unavailable.** Pair the examples below with a
+separate alert for each Pulse server you expect Prometheus to scrape. The
+other rules deliberately stop evaluating a target when it has no fresh
+successful scrape. Without a separate check, that can look like recovery
+even though Prometheus can no longer see the server's metrics.
+
+Replace both example labels with the target's actual `up` labels:
+
+```promql
+(up{job="pulse", instance="pulse-a.example:9091"} == 0)
+or (time() - timestamp(up{job="pulse", instance="pulse-a.example:9091"}) >= 90)
+or absent(up{job="pulse", instance="pulse-a.example:9091"})
+```
+
+The first branch catches a failed scrape. The second catches an old sample
+that Prometheus is still returning, even if it says `up = 1`. The last
+catches a missing series, including when the target disappears from scrape
+configuration. Keep the exact target match: another Pulse server in the
+same job must not hide a missing server. Update the expected target if you
+move or intentionally retire it.
+
+The 90-second threshold is an example for a 30-second scrape interval. Use
+the same age limit in this check and the fresh-scrape guards below. A fresh
+successful scrape clears this condition, but does not prove polls, agent
+reports or alert evaluation have recovered. This rule also cannot notify you
+if Prometheus itself stops evaluating. Monitor Prometheus separately.
+
 **High share of Pulse HTTP 5xx responses.** This example fires when more than
 5% of requests recorded by a Pulse target over the last five minutes returned
 5xx. Replace `job="pulse"` with your scrape job. Both sides use the same
@@ -535,8 +562,8 @@ and on (job, instance) (time() - timestamp(up{job="pulse"}) < 90)
 The 90-second sample age limit is an example for a 30-second scrape interval.
 Adjust it to your interval and allow for normal scrape delays. Without this
 limit, Prometheus can reuse an old `up = 1` sample and still evaluate the
-five-minute error ratio after scrapes stop. Monitor failed, stale and missing
-scrapes separately for the targets you expect to see. If the 5xx alert
+five-minute error ratio after scrapes stop. Use the separate expected-scrape
+check above. If the 5xx alert
 disappears during a scrape gap, that does not mean the errors stopped.
 
 This is a percentage threshold, not 0.05 errors per second. On a low-traffic
