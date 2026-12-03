@@ -444,6 +444,7 @@ Pulse supports **OIDC** and **SAML** SSO providers with multi-provider configura
 - **SAML**: For enterprise IdPs that use SAML assertions. See the [SAML 2.0 SSO guide](docs/OIDC.md#saml-20-single-sign-on).
 - Multiple providers can be enabled simultaneously; the login page shows all available SSO buttons.
 - Configure via **Settings → Security → Single Sign-On** (admin required).
+- **Server-side outbound network boundaries**: OIDC discovery, JWKS, token, and userinfo fetches, SAML metadata downloads, and provider connection tests allow public and private LAN/VLAN addresses over `http://` or `https://`, but by default block loopback (`127.0.0.0/8`, `::1`), link-local (`169.254.0.0/16`, `fe80::/10`, including rootless Podman `pasta` host gateways such as `169.254.1.1`), cloud metadata endpoints (`169.254.169.254`, `metadata.google.internal`, `metadata.goog`), multicast, unspecified addresses (`0.0.0.0`, `::`), and IPv6 transition addresses embedding blocked IPv4 destinations. Every redirect hop is re-checked and redirects must stay on the same origin (same scheme, host, and effective port). See [Outbound network boundaries for IdP fetches](docs/OIDC.md#outbound-network-boundaries-for-idp-fetches).
 
 See `docs/OIDC.md` for OIDC and SAML configuration, and `docs/PROXY_AUTH.md` for proxy-based auth (Authentik, Authelia, Cloudflare).
 
