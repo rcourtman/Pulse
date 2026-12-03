@@ -80,8 +80,8 @@ In both the **Availability** Table and Fleet views, a check that needs attention
 | --- | --- |
 | **Stale** | The latest observation is older than its validity window. The last measured latency or failure stays visible, but it is not a current healthy reading. |
 | **Freshness unknown** | Pulse has a prior check result without a poll interval or validity window to confirm that it is current. The result uses warning styling instead of healthy green. |
-| **Identity unresolved** | Pulse could not match the check to a single inventory resource. The check stays visible as its own availability entry. |
-| **Ambiguous match** | More than one resource matched the check's correlation rules, so Pulse keeps the check separate rather than attaching it to the wrong resource. |
+| **Identity unresolved** | The check's **Link to resource** setting names a resource Pulse does not currently discover, so its status cannot appear on that resource's row. Edit the check to pick a current resource or clear the link. The check stays visible as its own availability entry. |
+| **Ambiguous match** | The check has no resource link and its IP address or full hostname exactly matches more than one resource, so Pulse keeps the check separate rather than attaching it to the wrong resource. Use **Link to resource** to choose the right one. |
 
 When a check runs from more than one observation location, both Table and Fleet views show `X/Y locations reporting` as the probe source instead of **Local Pulse**, so you can see at a glance how many configured locations are currently reporting.
 

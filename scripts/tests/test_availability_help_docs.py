@@ -158,6 +158,15 @@ class AvailabilityHelpDocsTest(unittest.TestCase):
                 self.assertIn(f"label: '{cue}'", presentation)
                 self.assertIn(cue, self.guide)
 
+        target_slot = (
+            ROOT
+            / "frontend-modern/src/components/Settings/ConnectionEditor/CredentialSlots/AvailabilityTargetSlot.tsx"
+        ).read_text(encoding="utf-8")
+        self.assertIn('label="Link to resource (optional)"', target_slot)
+        self.assertIn("(not currently discovered)", target_slot)
+        self.assertIn("Link to resource setting names a resource Pulse does not currently discover", self.guide)
+        self.assertIn("full hostname exactly matches more than one resource", self.guide)
+
         self.assertIn("locations reporting", presentation)
         self.assertIn("locations reporting", self.guide)
         self.assertIn("Local Pulse", fleet)
