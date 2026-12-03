@@ -597,8 +597,8 @@ Deployments, controllers, and the remaining inventory tables (**Autoscaling**,
 presenting retained healthy states as current.
 
 - **Page-level banner across all Kubernetes tabs.** When any Kubernetes resource
-  source has explicitly aged out—or reports stale Kubernetes health telemetry
-  without an unrelated source explaining the staleness—an amber warning banner
+  source has explicitly aged out, or reports stale Kubernetes health telemetry
+  without an unrelated source explaining the staleness, an amber warning banner
   (**Some Kubernetes readings are stale**: `Readiness and alerts may reflect an
   older report. Check that the Pulse agent is still reporting Kubernetes data.`)
   appears above the active tab across **Overview**, **Nodes**, **Workloads**,
