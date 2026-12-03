@@ -323,6 +323,8 @@ func (m *Manager) evaluateCanonicalLifecycleAlert(params canonicalLifecycleAlert
 	defer diagnostic.emit()
 	var historyLog alertHistoryWriteDiagnostic
 	defer historyLog.emit()
+	var preservationLog alertStatePreservationDiagnostic
+	defer preservationLog.emit()
 	m.mu.Lock()
 	migratedAlertIdentity := false
 	defer func() {
@@ -529,7 +531,7 @@ func (m *Manager) evaluateCanonicalLifecycleAlert(params canonicalLifecycleAlert
 		}
 		applyCanonicalIdentity(alert, params.Spec.ID, string(params.Spec.Kind))
 		applyCanonicalOperationalEvidence(alert, params.Spec, params.Evidence, time.Now())
-		m.preserveAlertState(storageKey, alert)
+		preservationLog = m.preserveAlertState(storageKey, alert)
 		// The reducer core is authoritative for occurrence start and
 		// acknowledgement restoration.
 		alert.StartTime = incident.StartedAt
@@ -655,6 +657,8 @@ func (m *Manager) evaluateCanonicalStatefulAlert(params canonicalStatefulAlertPa
 	defer diagnostic.emit()
 	var historyLog alertHistoryWriteDiagnostic
 	defer historyLog.emit()
+	var preservationLog alertStatePreservationDiagnostic
+	defer preservationLog.emit()
 	m.mu.Lock()
 	migratedAlertIdentity := false
 	defer func() {
@@ -826,7 +830,7 @@ func (m *Manager) evaluateCanonicalStatefulAlert(params canonicalStatefulAlertPa
 		}
 		applyCanonicalIdentity(alert, params.Spec.ID, string(params.Spec.Kind))
 		applyCanonicalOperationalEvidence(alert, params.Spec, params.Evidence, time.Now())
-		m.preserveAlertState(storageKey, alert)
+		preservationLog = m.preserveAlertState(storageKey, alert)
 		if !m.setActiveAlertNoLock(storageKey, alert) {
 			result.State.State = alertspecs.AlertStateSuppressed
 			result.State.Reason = "operator-suppressed"

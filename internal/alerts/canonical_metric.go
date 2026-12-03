@@ -137,6 +137,7 @@ func (m *Manager) evaluateCanonicalMetricAlert(spec alertspecs.ResourceAlertSpec
 	migratedAlertIdentity := false
 	var cooldownDeadline time.Time
 	var historyLog alertHistoryWriteDiagnostic
+	var preservationLog alertStatePreservationDiagnostic
 	defer func() {
 		m.mu.Unlock()
 		if migratedAlertIdentity {
@@ -151,6 +152,7 @@ func (m *Manager) evaluateCanonicalMetricAlert(spec alertspecs.ResourceAlertSpec
 				Time("suppressedUntil", cooldownDeadline).
 				Msg("Canonical metric alert suppressed")
 		}
+		preservationLog.emit()
 		historyLog.emit()
 	}()
 	if m.dockerContainerResourceMutedNoLock(spec.ResourceID) {
@@ -338,7 +340,7 @@ func (m *Manager) evaluateCanonicalMetricAlert(spec alertspecs.ResourceAlertSpec
 
 			applyCanonicalIdentity(alert, spec.ID, string(spec.Kind))
 			applyCanonicalOperationalEvidence(alert, spec, evidence, time.Now())
-			m.preserveAlertState(storageKey, alert)
+			preservationLog = m.preserveAlertState(storageKey, alert)
 			// The reducer core is authoritative for occurrence start and
 			// acknowledgement restoration.
 			alert.StartTime = incident.StartedAt
