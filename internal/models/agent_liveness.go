@@ -1,6 +1,9 @@
 package models
 
-import "time"
+import (
+	"strings"
+	"time"
+)
 
 // AgentReportLease defines a family's grace window for missing reports.
 // A report exactly at the deadline is still current.
@@ -75,6 +78,33 @@ type HostAgentLiveness struct {
 	LastSeen             time.Time
 	IntervalSeconds      int
 	Expired              *Host // detached fallback if the lease cannot be expired in state
+}
+
+// HostAgentHeartbeat is the name and report timing used for probe alert ownership.
+type HostAgentHeartbeat struct {
+	Hostname, DisplayName string
+	LastSeen              time.Time
+	IntervalSeconds       int
+}
+
+// HostAgentHeartbeats takes one snapshot without copying any host telemetry.
+// Keep the first match in state order for IDs that differ only in whitespace.
+func (s *State) HostAgentHeartbeats() map[string]HostAgentHeartbeat {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	result := make(map[string]HostAgentHeartbeat, len(s.Hosts))
+	for i := range s.Hosts {
+		host := &s.Hosts[i]
+		id := strings.TrimSpace(host.ID)
+		if _, exists := result[id]; id == "" || exists {
+			continue
+		}
+		result[id] = HostAgentHeartbeat{
+			Hostname: host.Hostname, DisplayName: host.DisplayName,
+			LastSeen: host.LastSeen, IntervalSeconds: host.IntervalSeconds,
+		}
+	}
+	return result
 }
 
 // HostAgentLiveness reads the connectivity state of current hosts without
