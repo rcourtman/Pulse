@@ -1687,6 +1687,34 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
             presentation,
         )
 
+    def test_faq_and_temperature_monitoring_document_capped_nvme_smart_counters(self):
+        for rel_path, expected_phrases in (
+            (
+                "docs/FAQ.md",
+                (
+                    "128-bit SMART counter (`media_errors`, `power_on_hours`, `power_cycles`, or `unsafe_shutdowns`) above the 64-bit reporting limit",
+                    "keeps the drive's health, temperature, wear, and remaining SMART readings instead of dropping the record",
+                    "**At or above reporting limit**",
+                    "`Media errors detected (count at or above reporting limit)`",
+                    "[S.M.A.R.T. Disk Health](UNIFIED_AGENT.md#smart-disk-health)",
+                ),
+            ),
+            (
+                "docs/TEMPERATURE_MONITORING.md",
+                (
+                    "128-bit SMART counter (`media_errors`, `power_on_hours`, `power_cycles`, or `unsafe_shutdowns`) above the 64-bit reporting limit",
+                    "keeps the drive's SMART temperature, health, wear, and remaining readings instead of dropping the record",
+                    "**At or above reporting limit**",
+                    "`Media errors detected (count at or above reporting limit)`",
+                    "[S.M.A.R.T. Disk Health](UNIFIED_AGENT.md#smart-disk-health)",
+                ),
+            ),
+        ):
+            doc = norm(doc_text(rel_path))
+            for phrase in expected_phrases:
+                with self.subTest(doc=rel_path, phrase=phrase):
+                    self.assertIn(phrase, doc)
+
     def test_shipped_public_docs_mirrors_match_byte_for_byte(self):
         for name in (
             "AGENT_SECURITY.md",
@@ -1698,6 +1726,7 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
             "PBS.md",
             "RECOVERY.md",
             "REVERSE_PROXY.md",
+            "TEMPERATURE_MONITORING.md",
             "TRUENAS.md",
             "UNIFIED_AGENT.md",
             "UNIFIED_RESOURCES.md",
