@@ -637,8 +637,11 @@ class SchedulerPollingDocsTest(unittest.TestCase):
             "`pulse_scheduler_claimed_poll_overdue_seconds`",
             "panic recovery logging",
             "Under `POLL_TASK_WORKERS`, removing a target releases a claim still waiting for a worker slot without starting provider setup so other due targets are not held behind it, while an already-admitted poll still finishes before releasing its claim.",
+            "on current builds `pulse_monitor_poll_staleness_seconds` keeps rising during a stall",
+            "older exporter that updates it only when a result is recorded can leave the gauge flat at zero",
         ):
             self.assertIn(expected, rollout)
+        self.assertNotIn("A quiet error counter or a flat staleness gauge can also mean no poll finished.", rollout)
 
         task_queue = (ROOT / "internal/monitoring/task_queue.go").read_text()
         self.assertIn("func (l *pollTaskWorkerLimiter) acquireClaim(", task_workers)

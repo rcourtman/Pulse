@@ -83,9 +83,13 @@ Treat these as supporting signals. Two workspaces on the same Pulse server
 can share a poll series when their connections have the same type and name.
 Check each affected workspace's own Scheduler Health results rather than
 count a fresh shared series as a successful rollout. A quiet error counter
-or a flat staleness gauge can also mean no poll finished. Missing metrics or a
-failed read are unavailable evidence, not zero errors. Do not prolong a
-failure merely to finish the 15-minute observation.
+can still mean no poll finished: on current builds
+`pulse_monitor_poll_staleness_seconds` keeps rising during a stall (`-1`
+after a failure before the first success, and absent before any recorded
+result), whereas an older exporter that updates it only when a result is
+recorded can leave the gauge flat at zero. Missing metrics or a failed read
+are unavailable evidence, not zero errors. Do not prolong a failure merely
+to finish the 15-minute observation.
 
 ## ↩️ Rollback
 
