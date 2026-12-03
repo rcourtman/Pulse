@@ -537,9 +537,11 @@ no longer see the server's metrics.
 Replace both example labels with the target's actual `up` labels:
 
 ```promql
-(up{job="pulse", instance="pulse-a.example:9091"} == 0)
-or (time() - timestamp(up{job="pulse", instance="pulse-a.example:9091"}) >= 90)
-or absent(up{job="pulse", instance="pulse-a.example:9091"})
+group by (job, instance) (
+  (up{job="pulse", instance="pulse-a.example:9091"} == 0)
+  or (time() - timestamp(up{job="pulse", instance="pulse-a.example:9091"}) >= 90)
+  or absent(up{job="pulse", instance="pulse-a.example:9091"})
+)
 ```
 
 The first branch catches a failed scrape. The second catches an old sample
@@ -547,7 +549,11 @@ that Prometheus is still returning, even if it says `up = 1`. The last
 catches a missing series, including when the target disappears from scrape
 configuration. Keep the exact target match: another Pulse server in the
 same job must not hide a missing server. Update the expected target if you
-move or intentionally retire it.
+move or intentionally retire it. Grouping keeps only `job` and `instance` and
+returns 1 in each failure case. Extra scrape labels such as `environment`
+are present on the failed or stale sample but are not restored by `absent()`.
+Keeping the same alert labels prevents a scrape disappearing from restarting
+the alert's pending timer when the outage is continuous.
 
 The 90-second threshold is an example for a 30-second scrape interval. Use
 the same age limit in this check and the fresh-scrape guards below. A fresh
