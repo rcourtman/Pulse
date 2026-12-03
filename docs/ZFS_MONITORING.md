@@ -121,7 +121,11 @@ match.
   reporting recovers. When a linked physical disk's host agent or Proxmox source
   goes stale, pool member details keep its retained temperature muted as a
   last-known reading without triggering live **Running Hot**, and clear the
-  stale cue automatically once live reporting resumes. Keep established native
+  stale cue automatically once live reporting resumes. The same stale
+  qualification applies when backend health reports stale disk telemetry, while
+  an availability-only probe stall does not mark a linked physical disk stale as
+  long as its primary agent or Proxmox telemetry source remains online. Keep
+  established native
   ZFS health checks meanwhile. Do not scrub, export/import, clear errors or
   replace a device just to investigate a display.
 
