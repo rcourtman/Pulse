@@ -585,12 +585,30 @@ func appendExplicitOperationalTransition(
 	alert.Transitions = appendOperationalTransition(alert.Transitions, transition.Clone())
 }
 
+type alertStatePreservationDiagnostic struct {
+	alertID   string
+	startTime time.Time
+	duration  time.Duration
+}
+
+func (d *alertStatePreservationDiagnostic) emit() {
+	if d.alertID != "" {
+		log.Debug().
+			Str("alertID", d.alertID).
+			Time("originalStartTime", d.startTime).
+			Dur("currentDuration", d.duration).
+			Msg("Preserving alert state including StartTime")
+	}
+}
+
 // preserveAlertState copies acknowledgement and escalation metadata from an existing alert
 // into a freshly constructed alert before it replaces the existing entry in the map. This
-// prevents UI state from regressing when alerts are rebuilt during polling.
-func (m *Manager) preserveAlertState(alertID string, updated *Alert) {
+// prevents UI state from regressing when alerts are rebuilt during polling. The caller
+// holds m.mu and emits the returned diagnostic after unlocking, so refreshing one
+// firing occurrence cannot hold up unrelated evaluation on the log sink.
+func (m *Manager) preserveAlertState(alertID string, updated *Alert) alertStatePreservationDiagnostic {
 	if updated == nil {
-		return
+		return alertStatePreservationDiagnostic{}
 	}
 	backfillCanonicalIdentity(updated)
 
@@ -640,12 +658,11 @@ func (m *Manager) preserveAlertState(alertID string, updated *Alert) {
 			updated.Evidence = appendOperationalEvidence(updated.Evidence, envelope.Clone())
 		}
 
-		log.Debug().
-			Str("alertID", alertID).
-			Time("originalStartTime", existing.StartTime).
-			Dur("currentDuration", time.Since(existing.StartTime)).
-			Msg("Preserving alert state including StartTime")
-		return
+		return alertStatePreservationDiagnostic{
+			alertID:   alertID,
+			startTime: existing.StartTime,
+			duration:  time.Since(existing.StartTime),
+		}
 	}
 
 	if m.historyManager != nil {
@@ -667,6 +684,7 @@ func (m *Manager) preserveAlertState(alertID string, updated *Alert) {
 		t := record.time
 		updated.AckTime = &t
 	}
+	return alertStatePreservationDiagnostic{}
 }
 
 func (m *Manager) removeActiveAlertNoLock(alertID string) {

@@ -140,6 +140,7 @@ func (m *Manager) SyncUnifiedResourceIncidents(resources []unifiedresources.Reso
 
 	var clearedIDs []string
 	var historyLogs []alertHistoryWriteDiagnostic
+	var preservationLogs []alertStatePreservationDiagnostic
 	m.mu.Lock()
 	defer func() {
 		m.mu.Unlock()
@@ -147,6 +148,9 @@ func (m *Manager) SyncUnifiedResourceIncidents(resources []unifiedresources.Reso
 		// these diagnostics to be written.
 		for _, id := range clearedIDs {
 			logClearedAlert(id)
+		}
+		for _, diagnostic := range preservationLogs {
+			diagnostic.emit()
 		}
 		for _, diagnostic := range historyLogs {
 			diagnostic.emit()
@@ -343,7 +347,9 @@ func (m *Manager) SyncUnifiedResourceIncidents(resources []unifiedresources.Reso
 			continue
 		}
 
-		m.preserveAlertState(storageKey, alert)
+		if diagnostic := m.preserveAlertState(storageKey, alert); diagnostic.alertID != "" {
+			preservationLogs = append(preservationLogs, diagnostic)
+		}
 		if !m.setActiveAlertNoLock(storageKey, alert) {
 			continue
 		}
