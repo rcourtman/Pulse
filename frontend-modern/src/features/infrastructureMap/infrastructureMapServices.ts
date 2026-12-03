@@ -657,6 +657,16 @@ const gearTile = (
   };
 };
 
+const serviceItemsOf = (host: MapHost): MapItem[] =>
+  host.sections.filter((section) => SERVICE_SECTION.test(section.key)).flatMap((s) => s.items);
+
+// Whether a container is the app its guest was made to run. The catalogue
+// decides where it knows both. Where it knows neither, the same name does.
+const isGuestsOwnApp = (guest: MapItem, container: MapItem): boolean => {
+  if (guest.app || container.app) return guest.app?.id === container.app?.id;
+  return guest.name.trim().toLowerCase() === container.name.trim().toLowerCase();
+};
+
 const foldTile = (key: string, name: string, caption: string): DiagramTile => ({
   id: key,
   name,
@@ -1154,6 +1164,33 @@ export function buildServiceDiagram(
       }
     }
   }
+  // A guest made to run one app, with that app as a container inside it, is
+  // one thing to the reader. The container gets no tile beside the guest: the
+  // guest's tile stands for both and carries what only the container knew. A
+  // container in a different state from its guest keeps its own tile, so the
+  // difference is seen, and a filter draws what it matched as it is.
+  const standsFor = new Map<string, string>();
+  const absorbed = new Map<string, MapItem>();
+  if (!hasFilter) {
+    const guestHome = new Map<string, { item: MapItem; hostId: string }>();
+    for (const host of hostsOf(model)) {
+      if (!host.isResource) continue;
+      for (const item of serviceItemsOf(host)) guestHome.set(item.id, { item, hostId: host.id });
+    }
+    for (const inner of hostsOf(model)) {
+      const home = inner.insideGuestId ? guestHome.get(inner.insideGuestId) : undefined;
+      if (!inner.isResource || !home || home.hostId === inner.id) continue;
+      if (absorbed.has(home.item.id)) continue;
+      const own = serviceItemsOf(inner).filter((item) => isGuestsOwnApp(home.item, item));
+      if (own.length !== 1) continue;
+      const [container] = own;
+      if (container.health !== 'ok' && container.health !== home.item.health) continue;
+      standsFor.set(container.id, home.item.id);
+      absorbed.set(home.item.id, container);
+    }
+  }
+  const shownAs = (id: string): string => standsFor.get(id) ?? id;
+
   for (const host of hostsOf(model)) {
     let services = 0;
     const runs: Array<{ id: string; category: MapCategoryId }> = [];
@@ -1161,6 +1198,7 @@ export function buildServiceDiagram(
     for (const section of host.sections) {
       if (!SERVICE_SECTION.test(section.key)) continue;
       for (const item of section.items) {
+        if (standsFor.has(item.id)) continue;
         services += 1;
         const category = item.category ?? 'other';
         runs.push({ id: item.id, category });
@@ -1297,6 +1335,30 @@ export function buildServiceDiagram(
     insideGuests.set(ownerId, list);
   }
 
+  // The guest's tile says what only its container knew: that it is Docker,
+  // the ports it publishes, the names it is routed by, and its updates.
+  for (const [guestId, container] of absorbed) {
+    const tile = allTilesById.get(guestId);
+    if (!tile) continue;
+    allTilesById.set(container.id, tile);
+    tile.links = [...(tile.links ?? []), `Runs in Docker as ${container.name}`];
+    if (!tile.detail && container.detail) tile.detail = container.detail;
+    if (container.ingressHosts?.length && !ingressHostsById.has(guestId)) {
+      ingressHostsById.set(guestId, container.ingressHosts);
+      tile.caption = mapRouteLabel(container.ingressHosts);
+      tile.hasConnectionCaption = true;
+      tile.links.push(`Ingress: ${container.ingressHosts.join(', ')}`);
+    }
+    const updates = (tile.pendingUpdates ?? 0) + (container.pendingUpdates ?? 0);
+    if (updates > 0) tile.pendingUpdates = updates;
+    if (!tile.dockerNetworks?.length && container.dockerNetworks?.length) {
+      tile.dockerNetworks = container.dockerNetworks;
+    }
+    if (!tile.accelerators?.length && container.accelerators?.length) {
+      tile.accelerators = container.accelerators;
+    }
+  }
+
   // A container that carries other containers' networks is there for them,
   // so it is drawn in the box most of them are in, and they follow it.
   const categoryOf = new Map<string, MapCategoryId>();
@@ -1411,6 +1473,11 @@ export function buildServiceDiagram(
     if (!entry) continue;
     for (const tile of entry.tiles) if (tile.navigable) drawn.set(tile.id, tile);
   }
+  // What is said about a container its guest stands for is said about the guest.
+  for (const [containerId, guestId] of standsFor) {
+    const tile = drawn.get(guestId);
+    if (tile) drawn.set(containerId, tile);
+  }
   const say = (tile: DiagramTile, sentence: string) => {
     tile.links = [...(tile.links ?? []), sentence];
   };
@@ -1432,7 +1499,9 @@ export function buildServiceDiagram(
   };
   const links: DiagramLink[] = [];
   const linkByPair = new Map<string, DiagramLink>();
-  const tie = (fromId: string, toId: string, label?: string) => {
+  const tie = (from: string, to: string, label?: string) => {
+    const fromId = shownAs(from);
+    const toId = shownAs(to);
     if (fromId === toId || !drawn.has(fromId) || !drawn.has(toId)) return;
     const trimmed = label?.trim() || undefined;
     const key = fromId < toId ? `${fromId}>${toId}` : `${toId}>${fromId}`;
@@ -1807,7 +1876,8 @@ export function buildServiceDiagram(
   const routeInfoByTarget = new Map<string, { hosts: Set<string>; proxyNames: Set<string> }>();
   for (const link of model.connections.links) {
     if (link.kind !== 'route') continue;
-    const entry = routeInfoByTarget.get(link.toId) ?? {
+    const targetId = shownAs(link.toId);
+    const entry = routeInfoByTarget.get(targetId) ?? {
       hosts: new Set<string>(),
       proxyNames: new Set<string>(),
     };
@@ -1817,7 +1887,7 @@ export function buildServiceDiagram(
     }
     const proxyTile = allTilesById.get(link.fromId);
     if (proxyTile?.name) entry.proxyNames.add(proxyTile.name);
-    routeInfoByTarget.set(link.toId, entry);
+    routeInfoByTarget.set(targetId, entry);
   }
   for (const targetId of routeInfoByTarget.keys()) {
     const tile = allTilesById.get(targetId);

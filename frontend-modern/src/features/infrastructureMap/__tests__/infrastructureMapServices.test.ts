@@ -3087,7 +3087,7 @@ describe('a Docker host that is a Proxmox guest', () => {
       platformType: 'docker',
       docker: { hostSourceId: 'proxmox-lxc-docker:homelab:delly:105' },
     }),
-    container('c-frigate', 'frigate', 'dock-frigate', 'ghcr.io/blakeblackshear/frigate:stable'),
+    container('c-go2rtc', 'go2rtc', 'dock-frigate', 'alexxit/go2rtc'),
     container('c-watchtower', 'watchtower', 'dock-frigate', 'containrrr/watchtower'),
     // Shares a guest's name and nothing else: a machine with its own agent.
     resource({
@@ -3113,7 +3113,7 @@ describe('a Docker host that is a Proxmox guest', () => {
     expect(pve.stacks[0]).toMatchObject({ guestId: 'ct-105', label: 'frigate' });
     // The guest's tile first, then what runs inside it.
     expect(idsOf(pve.stacks[0].tiles)[0]).toBe('ct-105');
-    expect(idsOf(pve.stacks[0].tiles).slice(1).sort()).toEqual(['c-frigate', 'c-watchtower']);
+    expect(idsOf(pve.stacks[0].tiles).slice(1).sort()).toEqual(['c-go2rtc', 'c-watchtower']);
     expect(idsOf(pve.looseTiles)).toEqual(['ct-124']);
     // The host still counts its guests, not what runs inside them.
     expect(pve.totalCount).toBe(2);
@@ -3129,7 +3129,7 @@ describe('a Docker host that is a Proxmox guest', () => {
       diagram.links.some(
         (link) => (link.fromId === a && link.toId === b) || (link.fromId === b && link.toId === a),
       );
-    expect(tied('ct-105', 'c-frigate')).toBe(true);
+    expect(tied('ct-105', 'c-go2rtc')).toBe(true);
     expect(tied('ct-105', 'c-watchtower')).toBe(true);
     expect(tied('ct-124', 'c-grafana')).toBe(false);
   });
@@ -3139,7 +3139,7 @@ describe('a Docker host that is a Proxmox guest', () => {
     expect(pve.overflowCount).toBe(0);
     expect(
       idsOf([...pve.stacks.flatMap((stack) => stack.tiles), ...pve.looseTiles]).sort(),
-    ).toEqual(['c-frigate', 'c-watchtower', 'ct-105', 'ct-124']);
+    ).toEqual(['c-go2rtc', 'c-watchtower', 'ct-105', 'ct-124']);
   });
 
   it('leaves a container a plain tile when a filter hides its guest', () => {
@@ -3158,5 +3158,107 @@ describe('a Docker host that is a Proxmox guest', () => {
     expect(diagram.hostFrames).toHaveLength(2);
     expect(pve.stacks[0].guestId).toBe('ct-105');
     expect(pve.stacks[0].label).not.toContain('frigate');
+  });
+});
+
+describe('a guest and the one container that is its app', () => {
+  const container = (
+    id: string,
+    name: string,
+    image: string,
+    extra: Partial<Resource> = {},
+  ): Resource =>
+    resource({
+      id,
+      type: 'app-container',
+      name,
+      platformType: 'docker',
+      parentId: 'dock-105',
+      status: 'running',
+      ...extra,
+      docker: { image, ...(extra.docker ?? {}) },
+    });
+  const estate = (guestName: string, inside: Resource[]): Resource[] => [
+    resource({ id: 'pve', type: 'agent', name: 'delly', platformType: 'proxmox-pve' }),
+    guest(guestName, 'pve', { id: 'ct-105', proxmox: { sourceId: 'homelab:delly:105' } }),
+    resource({
+      id: 'dock-105',
+      type: 'docker-host',
+      name: guestName,
+      platformType: 'docker',
+      docker: { hostSourceId: 'proxmox-lxc-docker:homelab:delly:105' },
+    }),
+    ...inside,
+  ];
+  const frigate = (extra: Partial<Resource> = {}) =>
+    container('c-frigate', 'frigate', 'ghcr.io/blakeblackshear/frigate:stable', extra);
+  const watchtower = container('c-watchtower', 'watchtower', 'containrrr/watchtower');
+  const diagramOf = (
+    inside: Resource[],
+    options?: Parameters<typeof buildServiceDiagram>[1],
+    guestName = 'frigate',
+  ) => buildServiceDiagram(buildInfrastructureMapModel(estate(guestName, inside)), options);
+  const tileIds = (diagram: ReturnType<typeof buildServiceDiagram>) => [
+    ...new Set(
+      [
+        ...(diagram.access?.allTiles ?? []),
+        ...diagram.groups.flatMap((entry) => entry.allTiles),
+        ...diagram.hostFrames.flatMap((frame) => frame.allTiles),
+      ].map((tile) => tile.id),
+    ),
+  ];
+  const guestTile = (diagram: ReturnType<typeof buildServiceDiagram>) =>
+    diagram.hostFrames.flatMap((frame) => frame.allTiles).find((tile) => tile.id === 'ct-105')!;
+
+  it('draws one tile for the two, and the tile says it runs in Docker', () => {
+    const diagram = diagramOf([frigate()]);
+    expect(tileIds(diagram)).toEqual(['ct-105']);
+    const pve = diagram.hostFrames.find((frame) => frame.id === 'pve')!;
+    expect(pve.stacks).toEqual([]);
+    expect(pve.looseTiles.map((tile) => tile.id)).toEqual(['ct-105']);
+    expect(guestTile(diagram).links).toContain('Runs in Docker as frigate');
+  });
+
+  it('leaves the other containers in the box with the guest', () => {
+    const pve = diagramOf([frigate(), watchtower]).hostFrames.find((frame) => frame.id === 'pve')!;
+    expect(pve.stacks).toHaveLength(1);
+    expect(pve.stacks[0].tiles.map((tile) => tile.id)).toEqual(['ct-105', 'c-watchtower']);
+  });
+
+  it('carries the ports the container publishes, so the guest is listed as exposed', () => {
+    const diagram = diagramOf([
+      frigate({ docker: { ports: [{ publicPort: 5000, privatePort: 5000 }] } }),
+    ]);
+    expect(guestTile(diagram).detail).toContain('5000');
+    expect(diagram.exposed.map((entry) => entry.tile.id)).toEqual(['ct-105']);
+  });
+
+  it('keeps the container a tile of its own when it is stopped and the guest is not', () => {
+    const diagram = diagramOf([frigate({ status: 'stopped' })]);
+    expect(tileIds(diagram).sort()).toEqual(['c-frigate', 'ct-105']);
+  });
+
+  it('keeps both when two containers are the app, since neither is the one', () => {
+    const diagram = diagramOf([
+      frigate(),
+      container('c-frigate-test', 'frigate-test', 'ghcr.io/blakeblackshear/frigate:dev'),
+    ]);
+    expect(tileIds(diagram).sort()).toEqual(['c-frigate', 'c-frigate-test', 'ct-105']);
+  });
+
+  it('draws what a filter matched as it is', () => {
+    const diagram = diagramOf([frigate()], { filter: { query: 'frigate' } });
+    expect(tileIds(diagram).sort()).toEqual(['c-frigate', 'ct-105']);
+  });
+
+  it('goes by the name only where the catalogue knows neither', () => {
+    const named = (name: string) => [container('c-inner', name, 'registry.local/in-house:1')];
+    expect(tileIds(diagramOf(named('Stock-Ledger'), undefined, 'stock-ledger'))).toEqual([
+      'ct-105',
+    ]);
+    expect(tileIds(diagramOf(named('ledger-worker'), undefined, 'stock-ledger')).sort()).toEqual([
+      'c-inner',
+      'ct-105',
+    ]);
   });
 });

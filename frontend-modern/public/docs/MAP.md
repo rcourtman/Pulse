@@ -31,6 +31,13 @@ machine for it. Pulse matches the two on the container's own ID, never on a
 name, so a Docker host on another machine that happens to share a guest's
 name stays a host of its own.
 
+Where such a guest exists to run one app, and that app is the one container
+of its kind inside it, the map draws one tile for the two: the guest's. Its
+hover line says which container it runs in Docker as, and it carries the
+container's published ports, routed names and updates. If the container is
+stopped or unwell while the guest is not, it keeps a tile of its own so you
+see the difference, and a search or filter shows both as they are.
+
 Each tile has a status dot: healthy, needs attention, critical, not reporting
 or off. A tile whose monitoring source has stopped reporting never shows a
 green healthy dot. It switches to **not reporting** while keeping stronger
