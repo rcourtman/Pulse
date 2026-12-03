@@ -7,6 +7,7 @@ import {
 } from '@/features/platformPage/resourceStaleness';
 import {
   getTrueNASDatasetStateSummary,
+  getTrueNASProviderSourceNotice,
   getTrueNASStaleNotice,
   isTrueNASSourceImpaired,
   type TrueNASStaleNotice,
@@ -930,7 +931,7 @@ const buildTrueNASSystemStaleNotice = (system: Resource): TrueNASProtectionStale
     asTrimmedString(system.name) ||
     asTrimmedString(system.truenas?.hostname) ||
     system.id;
-  const baseNotice = getTrueNASStaleNotice(system);
+  const baseNotice = getTrueNASProviderSourceNotice(system);
   const staleness = getResourceStaleness(system);
   const age = staleness?.age ?? undefined;
   const ageSuffix = age ? ` (last report ${age} ago)` : '';
@@ -1264,10 +1265,13 @@ const matchesTrueNASStorageSearch = (resource: Resource, search: string): boolea
   if (!needle) return true;
   const storage = resource.storage;
   const disk = resource.physicalDisk;
+  const staleNotice = getTrueNASStaleNotice(resource);
   return joinSearchTokens([
     ...resourceSearchBase(resource),
     resource.status,
     resource.metricsTarget?.resourceId,
+    staleNotice?.badge,
+    staleNotice?.detail,
     storage?.type,
     storage?.topology,
     storage?.platform,

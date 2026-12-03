@@ -731,4 +731,82 @@ describe('TrueNASStorageTopologyTable', () => {
       expect(screen.queryByTestId('truenas-storage-stale-notice')).toBeNull();
     });
   });
+
+  it('qualifies backend health-stale pools and disks and matches stale cues and errors in storage search', async () => {
+    const healthStalePool = makeStorageResource({
+      id: 'pool-health-stale',
+      name: 'tank-archive',
+      status: 'online',
+      health: {
+        verdict: 'stale',
+        reasons: [{ code: 'telemetry_stale', detail: '19m' }],
+      },
+      storage: { topology: 'pool', platform: 'truenas', zfsPoolState: 'ONLINE' },
+    });
+    const erroredDisk = makeStorageResource({
+      id: 'disk-error',
+      name: 'nvme0n1',
+      type: 'physical_disk',
+      status: 'online',
+      sourceStatus: { truenas: { status: 'error', error: 'API key unauthorized' } },
+      storage: undefined,
+      physicalDisk: {
+        devPath: '/dev/nvme0n1',
+        diskType: 'nvme',
+        health: 'PASSED',
+        temperature: 38,
+      },
+    });
+    const freshPool = makeStorageResource({
+      id: 'pool-fresh',
+      name: 'tank-live',
+      status: 'online',
+      sourceStatus: { truenas: { status: 'online' } },
+      storage: { topology: 'pool', platform: 'truenas', zfsPoolState: 'ONLINE' },
+    });
+    const resources = [healthStalePool, erroredDisk, freshPool];
+
+    const { container } = render(() => (
+      <TrueNASStorageTopologyTable
+        resources={resources}
+        scope={resources}
+        emptyIcon={<span />}
+        emptyTitle="No storage"
+        emptyDescription="No storage"
+      />
+    ));
+
+    expect(screen.getByTestId('truenas-storage-stale-notice')).toBeInTheDocument();
+    const stalePoolRow = container.querySelector(
+      '[data-truenas-storage-resource="pool-health-stale"]',
+    );
+    expect(stalePoolRow?.querySelector('[data-truenas-storage-stale="true"]')).toHaveTextContent(
+      'Stale data',
+    );
+    expect(
+      stalePoolRow?.querySelector('[data-truenas-storage-health="attention"]'),
+    ).toHaveAttribute('title', 'No TrueNAS report for 19m — showing the last values received.');
+
+    const searchInput = screen.getByPlaceholderText('Search TrueNAS pools, datasets, or disks');
+    fireEvent.input(searchInput, { target: { value: 'stale data' } });
+    await waitFor(() => {
+      expect(
+        container.querySelector('[data-truenas-storage-resource="pool-health-stale"]'),
+      ).not.toBeNull();
+      expect(
+        container.querySelector('[data-truenas-storage-resource="disk-error"]'),
+      ).not.toBeNull();
+      expect(container.querySelector('[data-truenas-storage-resource="pool-fresh"]')).toBeNull();
+    });
+
+    fireEvent.input(searchInput, { target: { value: 'API key unauthorized' } });
+    await waitFor(() => {
+      expect(
+        container.querySelector('[data-truenas-storage-resource="disk-error"]'),
+      ).not.toBeNull();
+      expect(
+        container.querySelector('[data-truenas-storage-resource="pool-health-stale"]'),
+      ).toBeNull();
+    });
+  });
 });

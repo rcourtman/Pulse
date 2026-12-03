@@ -819,25 +819,49 @@ const buildTrueNASShareSections = (
   ]);
 };
 
+// Stale or collection-errored TrueNAS snapshots keep their last-reported values
+// visible, but positive green tones must not read as confirmed current health.
+const withoutStaleSuccessTones = (
+  sections: ResourceDetailDrawerTrueNASSection[],
+  stale: boolean,
+): ResourceDetailDrawerTrueNASSection[] => {
+  if (!stale) return sections;
+  return sections.map((section) => ({
+    ...section,
+    rows: section.rows.map((detailRow) =>
+      detailRow.tone === 'success' ? { ...detailRow, tone: 'default' } : detailRow,
+    ),
+  }));
+};
+
 export const buildTrueNASDetailSections = (
   resource: Resource,
   resolveDiskTemperatureThresholds?: TrueNASDiskTemperatureThresholdResolver,
 ): ResourceDetailDrawerTrueNASSection[] => {
-  if (resource.truenas?.share) return buildTrueNASShareSections(resource, resource.truenas.share);
-  if (resource.truenas?.vm) return buildTrueNASVMSections(resource, resource.truenas.vm);
-  if (resource.truenas?.app) return buildTrueNASAppSections(resource, resource.truenas.app);
+  const stale = isTrueNASSourceImpaired(resource);
+  if (resource.truenas?.share) {
+    return withoutStaleSuccessTones(
+      buildTrueNASShareSections(resource, resource.truenas.share),
+      stale,
+    );
+  }
+  if (resource.truenas?.vm) {
+    return withoutStaleSuccessTones(buildTrueNASVMSections(resource, resource.truenas.vm), stale);
+  }
+  if (resource.truenas?.app) {
+    return withoutStaleSuccessTones(buildTrueNASAppSections(resource, resource.truenas.app), stale);
+  }
   if (isTrueNASScopedResource(resource) && resource.storage) {
-    return buildTrueNASStorageSections(resource, resource.storage);
+    return withoutStaleSuccessTones(buildTrueNASStorageSections(resource, resource.storage), stale);
   }
   if (isTrueNASScopedResource(resource) && resource.physicalDisk) {
-    return buildTrueNASDiskSections(
-      resource,
-      resource.physicalDisk,
-      resolveDiskTemperatureThresholds,
+    return withoutStaleSuccessTones(
+      buildTrueNASDiskSections(resource, resource.physicalDisk, resolveDiskTemperatureThresholds),
+      stale,
     );
   }
   if (isTrueNASScopedResource(resource) && resource.truenas) {
-    return buildTrueNASSystemSections(resource, resource.truenas);
+    return withoutStaleSuccessTones(buildTrueNASSystemSections(resource, resource.truenas), stale);
   }
   return [];
 };
