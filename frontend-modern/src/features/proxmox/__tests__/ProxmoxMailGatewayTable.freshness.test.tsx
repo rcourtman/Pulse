@@ -41,7 +41,9 @@ const makeGateway = (opts: {
   name: string;
   instanceId: string;
   status?: Resource['status'];
-  pmgSourceStatus?: 'online' | 'ok' | 'stale';
+  pmgSourceStatus?: 'online' | 'ok' | 'stale' | 'error' | 'pending';
+  pmgSourceError?: string;
+  health?: Resource['health'];
 }): Resource =>
   ({
     id: opts.id,
@@ -53,7 +55,15 @@ const makeGateway = (opts: {
     status: opts.status ?? 'online',
     uptime: 86_400,
     lastSeen: Date.now(),
-    sourceStatus: opts.pmgSourceStatus ? { pmg: { status: opts.pmgSourceStatus } } : undefined,
+    sourceStatus: opts.pmgSourceStatus
+      ? {
+          pmg: {
+            status: opts.pmgSourceStatus,
+            ...(opts.pmgSourceError ? { error: opts.pmgSourceError } : {}),
+          },
+        }
+      : undefined,
+    ...(opts.health ? { health: opts.health } : {}),
     canonicalIdentity: {
       primaryId: `agent:${opts.instanceId}`,
       aliases: [opts.instanceId, opts.name],
@@ -178,5 +188,50 @@ describe('ProxmoxMailGatewayTable stale readings notice', () => {
     ));
 
     expect(screen.queryByTestId('proxmox-mail-gateway-stale-notice')).toBeNull();
+  });
+
+  it('qualifies collection-errored and backend health-stale gateways, supports error search, and surfaces detail in the drawer', () => {
+    const erroredGateway = makeGateway({
+      id: 'pmg-error',
+      name: 'mail-gateway-error',
+      instanceId: 'pmg-error',
+      pmgSourceStatus: 'error',
+      pmgSourceError: 'PMG API 503 Service Unavailable',
+      health: {
+        verdict: 'stale',
+        reasons: [{ code: 'telemetry_stale', detail: '11m' }],
+      },
+    });
+    const pendingGateway = makeGateway({
+      id: 'pmg-pending',
+      name: 'mail-gateway-pending',
+      instanceId: 'pmg-pending',
+      pmgSourceStatus: 'pending',
+    });
+
+    render(() => (
+      <ProxmoxMailGatewayTable
+        resources={[erroredGateway, pendingGateway]}
+        emptyTitle="No gateways"
+        emptyDescription="No gateways"
+      />
+    ));
+
+    expect(screen.getByTestId('proxmox-mail-gateway-stale-notice')).toBeVisible();
+    expect(screen.getByText('Readings stale · 11m')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Healthy, 1' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Degraded, 1' })).toBeInTheDocument();
+
+    const search = screen.getByPlaceholderText('Search Mail Gateways');
+    fireEvent.input(search, { target: { value: '503' } });
+    expect(screen.getByText('mail-gateway-error')).toBeInTheDocument();
+    expect(screen.queryByText('mail-gateway-pending')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Expand details for mail-gateway-error' }));
+    const context = screen.getByTestId('pmg-drawer-degradation-context');
+    expect(context).toHaveTextContent('Readings stale. Showing the last poll.');
+    expect(context).toHaveTextContent(
+      'PMG collection error: PMG API 503 Service Unavailable (last report 11m ago).',
+    );
   });
 });

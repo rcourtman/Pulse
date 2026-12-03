@@ -10,13 +10,15 @@ import {
   formatPlatformTableIntegerValue,
   formatPlatformTablePercentValue,
 } from '@/features/platformPage/sharedPlatformPage';
+import { getResourceStaleness } from '@/features/platformPage/resourceStaleness';
 import type { Resource, ResourceCephPoolMeta, ResourceCephServiceMeta } from '@/types/resource';
 import { formatBytes } from '@/utils/format';
 import { getMetricColorClass, getMetricSeverity } from '@/utils/metricThresholds';
-import { getResourceSourceStatus, hasImpairedResourceSource } from '@/utils/resourceSourceHealth';
+import { getResourceSourceStatus } from '@/utils/resourceSourceHealth';
 import { asTrimmedString } from '@/utils/stringUtils';
 
 const ERROR_SOURCE_STATUS = /^(error|failed|unauthorized)$/;
+const CONNECTED_SOURCE_STATUSES = new Set(['online', 'running', 'healthy', 'connected', 'ok']);
 
 export type CephStaleNotice = {
   badge: string;
@@ -24,20 +26,42 @@ export type CephStaleNotice = {
 };
 
 // Prefer live WebSocket/REST top-level sourceStatus (with platformData
-// fallback inside getResourceSourceStatus) so stale Proxmox polling never
-// leaves a Ceph cluster showing a fresh green HEALTH_OK verdict.
+// fallback inside getResourceSourceStatus) and backend health staleness so
+// stale or collection-errored Proxmox polling never leaves a Ceph cluster
+// showing a fresh green HEALTH_OK verdict, while keeping initial pending
+// discovery quiet.
 export const getCephClusterStaleNotice = (resource: Resource): CephStaleNotice | null => {
-  if (!hasImpairedResourceSource(resource, 'proxmox')) return null;
   const entry = getResourceSourceStatus(resource, 'proxmox');
   const status = typeof entry?.status === 'string' ? entry.status.trim().toLowerCase() : '';
+  if (CONNECTED_SOURCE_STATUSES.has(status)) return null;
+
   const error = asTrimmedString(entry?.error);
+  if (status === 'pending' && !error) return null;
+
+  const healthStale = getResourceStaleness(resource);
+  const impairedSource = Boolean(entry) && status !== 'pending' && status !== 'unknown';
+  if (!impairedSource && !error && !healthStale) return null;
+
+  const age = healthStale?.age ?? null;
+  const ageSuffix = age ? ` (last report ${age} ago)` : '';
   const prefix =
     error && ERROR_SOURCE_STATUS.test(status)
       ? 'Proxmox collection error'
       : 'Proxmox has not updated this cluster recently';
+  const detail = error
+    ? `${prefix}: ${error}${ageSuffix}`
+    : age
+      ? `No Proxmox report for ${age}`
+      : prefix;
+  if (age) {
+    return {
+      badge: `Stale · ${age}`,
+      detail,
+    };
+  }
   return {
     badge: 'Stale data',
-    detail: error ? `${prefix}: ${error}` : prefix,
+    detail,
   };
 };
 
@@ -66,9 +90,9 @@ const poolUsedTone = (pool: ResourceCephPoolMeta): DetailValueTone | undefined =
 const serviceLabel = (service: ResourceCephServiceMeta): string =>
   (asTrimmedString(service.type) || 'service').toUpperCase();
 
-const serviceTone = (service: ResourceCephServiceMeta): DetailValueTone => {
+const serviceTone = (service: ResourceCephServiceMeta, isStale = false): DetailValueTone => {
   if (service.total === 0) return 'muted';
-  if (service.running >= service.total) return 'success';
+  if (service.running >= service.total) return isStale ? 'default' : 'success';
   return service.running === 0 ? 'danger' : 'warning';
 };
 
@@ -174,6 +198,7 @@ export const getCephClusterExceptionRows = (
 
 /** The pools and daemons that stay in view: the cluster's own content. */
 export const buildCephClusterContentSections = (resource: Resource): DetailSection[] => {
+  const isStale = Boolean(getCephClusterStaleNotice(resource));
   const pools = resource.ceph?.pools ?? [];
   const services = resource.ceph?.services ?? [];
   return compactDetailSections([
@@ -209,7 +234,7 @@ export const buildCephClusterContentSections = (resource: Resource): DetailSecti
       rows: services.map((service) => ({
         label: serviceLabel(service),
         value: serviceValue(service),
-        tone: serviceTone(service),
+        tone: serviceTone(service, isStale),
       })),
     },
   ]);

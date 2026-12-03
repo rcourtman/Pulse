@@ -36,9 +36,12 @@ import {
   PlatformResourceDetailTableRow,
   PlatformResourceDetailToggleButton,
 } from '@/features/platformPage/PlatformResourceDetailTableRow';
+import { ensureStaleNoticeSentence } from '@/features/platformPage/resourceStaleness';
+import { matchesSearchTermSplit, splitSearchExclusions } from '@/utils/searchQuery';
 import type { Resource } from '@/types/resource';
 import {
   describeMailGatewayDegradation,
+  getMailGatewayStaleNotice,
   hasStaleMailGatewayReadings,
 } from './ProxmoxMailGatewayDrawer';
 
@@ -258,8 +261,37 @@ export const ProxmoxMailGatewayTable: Component<{
   const tableState = createPlatformTableFilterState({
     resources: () => props.resources,
     initialStatus: 'all' as PlatformResourceStatusFilter,
-    filter: (resources, search, status) =>
-      filterPlatformResources(resources, search, status, effectiveStatus),
+    filter: (resources, search, status) => {
+      const statusMatched = filterPlatformResources(resources, '', status, effectiveStatus);
+      const split = splitSearchExclusions(search);
+      if (!split.needle && split.excludes.length === 0) return statusMatched;
+      return statusMatched.filter((resource) => {
+        const staleNotice = getMailGatewayStaleNotice(resource);
+        const haystack = [
+          resource.name,
+          resource.displayName,
+          resource.id,
+          resource.parentName,
+          resource.platformId,
+          resource.platformType,
+          resource.canonicalIdentity?.displayName,
+          resource.canonicalIdentity?.hostname,
+          resource.canonicalIdentity?.primaryId,
+          ...(resource.canonicalIdentity?.aliases ?? []),
+          resource.pmg?.hostname,
+          resource.pmg?.version,
+          ...(resource.tags ?? []),
+          staleNotice ? 'readings stale stale data' : undefined,
+          staleNotice?.badge,
+          staleNotice?.detail,
+          staleNotice?.error,
+        ]
+          .filter((value): value is string => typeof value === 'string')
+          .join(' ')
+          .toLowerCase();
+        return matchesSearchTermSplit(haystack, split);
+      });
+    },
   });
   const hasStaleDisplayedInstances = createMemo(() =>
     tableState.filtered().some(hasStaleMailGatewayReadings),
@@ -421,7 +453,8 @@ export const ProxmoxMailGatewayTable: Component<{
                     const columnAlerts = (column: MailGatewayAlertColumn) =>
                       rowAlerts().filter((alert) => mailGatewayAlertColumn(alert.type) === column);
                     const topAlert = () => rowAlerts()[0];
-                    const readingsStale = () => hasStaleMailGatewayReadings(instance);
+                    const staleNotice = () => getMailGatewayStaleNotice(instance);
+                    const readingsStale = () => Boolean(staleNotice());
                     // Offline and open alerts keep their severity, even while
                     // the mail readings are stale. The drawer repeats the dot.
                     const indicator = createMemo((): StatusIndicator => {
@@ -496,10 +529,17 @@ export const ProxmoxMailGatewayTable: Component<{
                                     {indicator().label}
                                   </span>
                                 </Show>
-                                <Show when={readingsStale()}>
-                                  <span class="block text-[11px] font-medium text-amber-700 dark:text-amber-300">
-                                    {STALE_READINGS}
-                                  </span>
+                                <Show when={staleNotice()}>
+                                  {(notice) => (
+                                    <span
+                                      class="block text-[11px] font-medium text-amber-700 dark:text-amber-300"
+                                      data-proxmox-pmg-stale="gateway"
+                                      title={notice().detail}
+                                    >
+                                      {STALE_READINGS}
+                                      <Show when={notice().age}>{(age) => ` · ${age()}`}</Show>
+                                    </span>
+                                  )}
                                 </Show>
                               </span>
                               <Show when={rowAlerts().length > 0}>
@@ -595,13 +635,21 @@ export const ProxmoxMailGatewayTable: Component<{
                           colSpan={visibleColumnCount()}
                           onClose={() => detail.close(instance)}
                           context={
-                            <Show when={readingsStale() || degradation()}>
+                            <Show when={staleNotice() || degradation()}>
                               <div class="mb-3" data-testid="pmg-drawer-degradation-context">
                                 <InlineNotice tone="warning" role="status">
                                   <span class="font-medium">
-                                    {readingsStale() ? STALE_READINGS : 'Why degraded:'}
+                                    {staleNotice() ? STALE_READINGS : 'Why degraded:'}
                                   </span>
-                                  {readingsStale() ? '. Showing the last poll. ' : ' '}
+                                  {staleNotice() ? '. Showing the last poll. ' : ' '}
+                                  <Show when={staleNotice()}>
+                                    {(notice) => (
+                                      <>
+                                        {ensureStaleNoticeSentence(notice().detail)}
+                                        <Show when={degradation()}> </Show>
+                                      </>
+                                    )}
+                                  </Show>
                                   {degradation()}
                                 </InlineNotice>
                               </div>

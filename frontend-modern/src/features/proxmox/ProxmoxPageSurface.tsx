@@ -72,6 +72,10 @@ import { getAlertsForResource } from '@/utils/alerts';
 import type { ReplicationJob } from '@/types/api';
 import type { Resource } from '@/types/resource';
 import { updateStore } from '@/stores/updates';
+import { getResourceStaleness } from '@/features/platformPage/resourceStaleness';
+import { getResourceSourceStatus } from '@/utils/resourceSourceHealth';
+import { normalizeSourcePlatformKey } from '@/utils/sourcePlatforms';
+import { asTrimmedString } from '@/utils/stringUtils';
 import {
   PROXMOX_TAB_SPECS,
   buildProxmoxPageModel,
@@ -572,15 +576,95 @@ interface ProxmoxOverviewProps {
   setInventoryCountsVisible: (visible: boolean) => void;
 }
 
+const CONNECTED_PROXMOX_SOURCE_STATUSES = new Set([
+  'online',
+  'running',
+  'healthy',
+  'connected',
+  'ok',
+]);
+
+const IMPAIRED_PROXMOX_SOURCE_STATUSES = new Set([
+  'stale',
+  'error',
+  'failed',
+  'unauthorized',
+  'degraded',
+  'offline',
+  'unreachable',
+  'unhealthy',
+]);
+
+const hasUnrelatedImpairedProxmoxSource = (resource: Resource): boolean => {
+  const checkMap = (sourceStatus: Record<string, unknown> | undefined): boolean => {
+    if (!sourceStatus) return false;
+    for (const [key, value] of Object.entries(sourceStatus)) {
+      const normalizedKey = normalizeSourcePlatformKey(key) || key.trim().toLowerCase();
+      if (normalizedKey === 'proxmox') continue;
+      if (!value || typeof value !== 'object') continue;
+      const status =
+        typeof (value as { status?: unknown }).status === 'string'
+          ? (value as { status: string }).status.trim().toLowerCase()
+          : '';
+      if (
+        status &&
+        !CONNECTED_PROXMOX_SOURCE_STATUSES.has(status) &&
+        status !== 'pending' &&
+        status !== 'unknown'
+      ) {
+        return true;
+      }
+    }
+    return false;
+  };
+  return (
+    checkMap(resource.sourceStatus as Record<string, unknown> | undefined) ||
+    checkMap(
+      (resource.platformData?.sourceStatus as Record<string, unknown> | undefined) ?? undefined,
+    )
+  );
+};
+
+// An online linked agent can keep the unified row online while the VE poll
+// is stale or errored. Qualify stale, errored, or backend health-stale Proxmox
+// VE observations without letting an unrelated linked-agent stall trigger the
+// Proxmox VE banner or making initial pending discovery look stale.
+export const hasStaleProxmoxVeReadings = (resource: Resource): boolean => {
+  if (resource.sourceStatus?.proxmox?.status === 'stale') return true;
+  const proxmoxSource = getResourceSourceStatus(resource, 'proxmox');
+  const sourceStatus =
+    typeof proxmoxSource?.status === 'string' ? proxmoxSource.status.trim().toLowerCase() : '';
+  const connHealth = (resource.proxmox?.connectionHealth ?? '').trim().toLowerCase();
+  const sourceError = asTrimmedString(proxmoxSource?.error);
+
+  if (
+    CONNECTED_PROXMOX_SOURCE_STATUSES.has(sourceStatus) &&
+    !IMPAIRED_PROXMOX_SOURCE_STATUSES.has(connHealth)
+  ) {
+    return false;
+  }
+  if (
+    sourceStatus === 'pending' &&
+    !sourceError &&
+    !IMPAIRED_PROXMOX_SOURCE_STATUSES.has(connHealth)
+  ) {
+    return false;
+  }
+  if (
+    IMPAIRED_PROXMOX_SOURCE_STATUSES.has(sourceStatus) ||
+    IMPAIRED_PROXMOX_SOURCE_STATUSES.has(connHealth) ||
+    Boolean(sourceError)
+  ) {
+    return true;
+  }
+  return Boolean(getResourceStaleness(resource)) && !hasUnrelatedImpairedProxmoxSource(resource);
+};
+
 function ProxmoxOverview(props: ProxmoxOverviewProps) {
   const currentModel = createMemo(() => props.model?.() ?? EMPTY_PROXMOX_PAGE_MODEL);
-  // An online linked agent can keep the unified row online while the VE poll
-  // is stale. Qualify only explicitly stale Proxmox observations, not the
-  // aggregate status or another source's freshness.
   const hasStalePveReadings = createMemo(() => {
     const { pveNodes, guests } = currentModel();
-    const isStale = (resource: Resource) => resource.sourceStatus?.proxmox?.status === 'stale';
-    return pveNodes.some(isStale) || guests.some(isStale);
+    return pveNodes.some(hasStaleProxmoxVeReadings) || guests.some(hasStaleProxmoxVeReadings);
   });
   const overviewWidth = useObservedElementWidth();
   const workloadsState = useWorkloadsState({

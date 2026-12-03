@@ -217,4 +217,30 @@ describe('Ceph reported health', () => {
     ]);
     expect(screen.queryByTestId('proxmox-ceph-stale-notice')).toBeNull();
   });
+
+  it('qualifies backend health-stale clusters with age and keeps pending clusters quiet', async () => {
+    const healthStale: Resource = {
+      ...cluster('HealthStaleCluster', 'online', 'HEALTH_OK'),
+      health: {
+        verdict: 'stale',
+        reasons: [{ code: 'telemetry_stale', detail: '14m' }],
+      },
+    };
+    const pending: Resource = {
+      ...cluster('PendingCluster', 'online', 'HEALTH_OK'),
+      sourceStatus: { proxmox: { status: 'pending' } },
+    };
+
+    render(() => table(() => [healthStale, pending]));
+
+    expect(screen.getByTestId('proxmox-ceph-stale-notice')).toBeInTheDocument();
+    expect(screen.getByText('Stale · 14m')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Healthy, 1' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Warning, 1' })).toBeInTheDocument();
+
+    const search = screen.getByPlaceholderText('Search clusters, pools, FSID');
+    await fireEvent.input(search, { target: { value: 'stale data' } });
+    expect(screen.getByText('HealthStaleCluster')).toBeInTheDocument();
+    expect(screen.queryByText('PendingCluster')).toBeNull();
+  });
 });

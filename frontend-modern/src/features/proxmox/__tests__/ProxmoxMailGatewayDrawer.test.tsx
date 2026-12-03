@@ -8,6 +8,8 @@ import type { Resource } from '@/types/resource';
 import {
   ProxmoxMailGatewayMailFlow,
   describeMailGatewayDegradation,
+  getMailGatewayStaleNotice,
+  hasStaleMailGatewayReadings,
 } from '../ProxmoxMailGatewayDrawer';
 
 const apiFetchMock = vi.hoisted(() => vi.fn());
@@ -277,5 +279,64 @@ describe('ProxmoxMailGatewayMailFlow', () => {
     const notice = await screen.findByTestId('pmg-degradation-notice');
     expect(notice).toHaveTextContent('Cluster node pmg-us-node-2 is degraded.');
     expect(notice).toHaveTextContent('7 deferred');
+  });
+
+  it('qualifies PMG collection errors and backend health staleness, ignores pending/unrelated stalls, and demotes green node dots when stale', async () => {
+    const erroredGateway = {
+      ...gateway,
+      sourceStatus: {
+        pmg: { status: 'error', error: 'PMG API 503 Service Unavailable' },
+      },
+      health: {
+        verdict: 'stale',
+        reasons: [{ code: 'telemetry_stale', detail: '11m' }],
+      },
+    } satisfies Resource;
+    expect(getMailGatewayStaleNotice(erroredGateway)).toEqual({
+      badge: 'Readings stale · 11m',
+      age: '11m',
+      detail: 'PMG collection error: PMG API 503 Service Unavailable (last report 11m ago)',
+      error: 'PMG API 503 Service Unavailable',
+    });
+    expect(hasStaleMailGatewayReadings(erroredGateway)).toBe(true);
+
+    const healthStaleOnly = {
+      ...gateway,
+      health: {
+        verdict: 'stale',
+        reasons: [{ code: 'telemetry_stale', detail: '11m' }],
+      },
+    } satisfies Resource;
+    expect(getMailGatewayStaleNotice(healthStaleOnly)).toEqual({
+      badge: 'Readings stale · 11m',
+      age: '11m',
+      detail: 'No PMG report for 11m',
+    });
+
+    const pendingGateway = {
+      ...gateway,
+      sourceStatus: { pmg: { status: 'pending' } },
+    } satisfies Resource;
+    expect(getMailGatewayStaleNotice(pendingGateway)).toBeNull();
+
+    const unrelatedStale = {
+      ...gateway,
+      sourceStatus: {
+        pmg: { status: 'online' },
+        availability: { status: 'stale' },
+      },
+      health: {
+        verdict: 'stale',
+        reasons: [{ code: 'telemetry_stale', detail: '11m' }],
+      },
+    } satisfies Resource;
+    expect(getMailGatewayStaleNotice(unrelatedStale)).toBeNull();
+
+    apiFetchMock.mockResolvedValue(respond({ data: [instance], meta: { total: 1 } }));
+    render(() => <ProxmoxMailGatewayMailFlow resource={erroredGateway} />);
+
+    const nodes = within(await screen.findByTestId('pmg-cluster-nodes'));
+    expect(nodes.getByTitle('Last reported online')).toBeInTheDocument();
+    expect(nodes.queryByTitle('Online')).toBeNull();
   });
 });

@@ -5,6 +5,7 @@ import type {
   Resource,
   ResourceStorageRiskReason,
 } from '@/types/resource';
+import { getResourceStaleness } from '@/features/platformPage/resourceStaleness';
 import { getPlatformTableWeightedColumnWidthStyle } from '@/features/platformPage/sharedPlatformPage';
 import {
   getSourcePlatformLabel,
@@ -482,19 +483,36 @@ export function extractPhysicalDiskFreshness(resource: Resource): {
   const entries = Object.entries(sourceStatus ?? {}).filter(
     ([source]) => source.trim().toLowerCase() !== 'availability',
   );
+  const healthStale = getResourceStaleness(resource);
   const degraded = entries.find(([, entry]) =>
     STALE_PHYSICAL_DISK_SOURCE_STATUSES.has((entry?.status || '').trim().toLowerCase()),
   )?.[1];
   if (degraded) {
     return {
       freshness: 'stale',
-      freshnessError: degraded.error?.trim() || undefined,
+      freshnessError: degraded.error?.trim() || healthStale?.label || undefined,
       observedAt: parseObservedAt(degraded.lastSeen) ?? parseObservedAt(resource.lastSeen),
     };
   }
   const connected = entries.some(([, entry]) =>
     CONNECTED_PHYSICAL_DISK_SOURCE_STATUSES.has((entry?.status || '').trim().toLowerCase()),
   );
+  const availabilityStatus = (
+    (sourceStatus?.availability as { status?: string } | undefined)?.status ?? ''
+  )
+    .trim()
+    .toLowerCase();
+  const staleAvailabilityOnly =
+    connected &&
+    Boolean(availabilityStatus) &&
+    !CONNECTED_PHYSICAL_DISK_SOURCE_STATUSES.has(availabilityStatus);
+  if (healthStale && !staleAvailabilityOnly) {
+    return {
+      freshness: 'stale',
+      freshnessError: healthStale.label,
+      observedAt: parseObservedAt(resource.lastSeen),
+    };
+  }
   return {
     freshness: connected ? 'fresh' : 'unknown',
     observedAt: parseObservedAt(resource.lastSeen),
