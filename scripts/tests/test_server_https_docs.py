@@ -110,6 +110,46 @@ class ServerHttpsDocsTest(unittest.TestCase):
         basic = (ROOT / "internal/api/basic_auth_session.go").read_text(encoding="utf-8")
         self.assertIn("func issueBasicBrowserSession(", basic)
 
+    def test_reverse_proxy_help_matches_sso_outbound_network_boundaries(self):
+        canonical = ROOT / "docs/REVERSE_PROXY.md"
+        shipped = ROOT / "frontend-modern/public/docs/REVERSE_PROXY.md"
+        self.assertEqual(canonical.read_bytes(), shipped.read_bytes())
+        text = " ".join(canonical.read_text(encoding="utf-8").split())
+        for phrase in (
+            "OIDC or SAML IdP fetches fail behind a same-host proxy",
+            "public and private LAN/VLAN addresses over `http://` or `https://`",
+            "loopback (`127.0.0.0/8`, `::1`)",
+            "link-local (`169.254.0.0/16`, `fe80::/10`",
+            "rootless Podman `pasta` host gateways such as `169.254.1.1`",
+            "`169.254.169.254`",
+            "`metadata.google.internal`",
+            "`metadata.goog`",
+            "IPv6 transition addresses embedding blocked IPv4 destinations",
+            "Every redirect hop must stay on the same origin",
+            "OIDC.md#outbound-network-boundaries-for-idp-fetches",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, text)
+
+        sso_outbound = (ROOT / "internal/api/sso_outbound.go").read_text(encoding="utf-8")
+        for marker in (
+            'AllowedSchemes:  []string{"http", "https"}',
+            "AllowPrivateIPs: true",
+            "AllowLoopback:   allowLoopbackSSOFetch",
+        ):
+            self.assertIn(marker, sso_outbound)
+
+        outbound_http = (ROOT / "pkg/securityutil/outbound_http.go").read_text(encoding="utf-8")
+        for marker in (
+            '"loopback addresses are not allowed"',
+            '"169.254.169.254"',
+            '"link-local addresses are not allowed"',
+            '"metadata.google.internal", "metadata.goog"',
+            '"redirects must stay on the same origin"',
+            "EmbeddedIPv4Candidates(ip)",
+        ):
+            self.assertIn(marker, outbound_http)
+
 
 if __name__ == "__main__":
     unittest.main()
