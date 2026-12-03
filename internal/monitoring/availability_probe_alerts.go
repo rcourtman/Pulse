@@ -60,10 +60,13 @@ func (m *Monitor) syncAvailabilityProbeAlerts(
 	}
 	sort.Strings(agentIDs)
 
+	heartbeats := m.availabilityProbeHeartbeats(agentIDs)
 	snapshots := make([]alerts.ExternalProbeSnapshot, 0, len(agentIDs))
 	for _, agentID := range agentIDs {
 		accumulator := byAgent[agentID]
-		name, hostKnown, hostHealthy := m.availabilityProbeHostHealth(agentID, now)
+		heartbeat, hostKnown := heartbeats[agentID]
+		hostHealthy := !heartbeat.LastSeen.IsZero() &&
+			now.Sub(heartbeat.LastSeen) <= hostAgentHealthWindow(heartbeat.IntervalSeconds)
 		state := alerts.ExternalProbeStateGrace
 		switch {
 		case hostKnown && !hostHealthy:
@@ -75,7 +78,7 @@ func (m *Monitor) syncAvailabilityProbeAlerts(
 		}
 		snapshots = append(snapshots, alerts.ExternalProbeSnapshot{
 			AgentID:        agentID,
-			Name:           name,
+			Name:           availabilityProbeHostDisplayName(agentID, heartbeat),
 			State:          state,
 			TargetIDs:      accumulator.targetIDs,
 			StaleTargetIDs: accumulator.staleTargetIDs,
@@ -84,44 +87,45 @@ func (m *Monitor) syncAvailabilityProbeAlerts(
 	m.alertManager.SyncExternalProbes(snapshots)
 }
 
-func (m *Monitor) availabilityProbeHostHealth(agentID string, now time.Time) (string, bool, bool) {
-	agentID = strings.TrimSpace(agentID)
-	if m == nil || agentID == "" {
-		return agentID, false, false
+func (m *Monitor) availabilityProbeHeartbeats(agentIDs []string) map[string]models.HostAgentHeartbeat {
+	if len(agentIDs) == 0 {
+		return nil
 	}
+	var heartbeats map[string]models.HostAgentHeartbeat
 	if m.state != nil {
-		for _, host := range m.state.GetHosts() {
-			if strings.TrimSpace(host.ID) != agentID {
-				continue
-			}
-			return availabilityProbeHostDisplayName(host),
-				true,
-				!host.LastSeen.IsZero() && now.Sub(host.LastSeen) <= hostAgentHealthWindow(host.IntervalSeconds)
-		}
+		heartbeats = m.state.HostAgentHeartbeats()
+	} else {
+		heartbeats = make(map[string]models.HostAgentHeartbeat)
 	}
-	for _, entry := range m.recentStandaloneHostContinuityEntries() {
-		if strings.TrimSpace(entry.HostID) != agentID {
+	for _, agentID := range agentIDs {
+		if _, known := heartbeats[agentID]; known {
 			continue
 		}
-		host := hostFromContinuityEntry(entry)
-		return availabilityProbeHostDisplayName(host),
-			true,
-			!host.LastSeen.IsZero() && now.Sub(host.LastSeen) <= hostAgentHealthWindow(host.IntervalSeconds)
+		// Read saved-only hosts at most once, and only when one is needed.
+		// A live entry (even with an expired heartbeat) keeps precedence.
+		for _, entry := range m.recentStandaloneHostContinuityEntries() {
+			id := strings.TrimSpace(entry.HostID)
+			if _, known := heartbeats[id]; id == "" || known {
+				continue
+			}
+			heartbeats[id] = models.HostAgentHeartbeat{
+				Hostname: entry.Hostname, DisplayName: entry.DisplayName,
+				LastSeen: entry.LastSeen, IntervalSeconds: entry.IntervalSeconds,
+			}
+		}
+		break
 	}
-	return agentID, false, false
+	return heartbeats
 }
 
-func availabilityProbeHostDisplayName(host models.Host) string {
+func availabilityProbeHostDisplayName(agentID string, host models.HostAgentHeartbeat) string {
 	if name := strings.TrimSpace(host.DisplayName); name != "" {
 		return name
 	}
 	if name := strings.TrimSpace(host.Hostname); name != "" {
 		return name
 	}
-	if id := strings.TrimSpace(host.ID); id != "" {
-		return id
-	}
-	return "External Probe"
+	return agentID
 }
 
 // HasExternalProbeAssignments allows notification routing to recognize the

@@ -2,6 +2,7 @@ package monitoring
 
 import (
 	"context"
+	"fmt"
 	"sync"
 	"testing"
 	"time"
@@ -1034,6 +1035,87 @@ func TestAvailabilityProbeHostOfflineOwnsConnectivityLifecycle(t *testing.T) {
 		if alert.Type == alerts.ExternalProbeUnavailableAlertType {
 			t.Fatalf("probe-specific alert duplicated host-offline lifecycle: %+v", alert)
 		}
+	}
+}
+
+func TestAvailabilityProbeAlertsKeepLiveAndSavedHeartbeatPrecedence(t *testing.T) {
+	m := newProbeAgentTestMonitor(t)
+	m.SetLicenseChecker(licenseWithExternalProbe(true))
+	m.alertManager = alerts.NewManagerWithDataDir(t.TempDir())
+	t.Cleanup(m.alertManager.Stop)
+	m.hostContinuityStore = config.NewHostContinuityStore(t.TempDir(), nil)
+	now := time.Now().UTC()
+	const interval = 30
+	atDeadline := now.Add(-hostAgentHealthWindow(interval))
+	expired := atDeadline.Add(-time.Nanosecond)
+	m.state.Hosts = []models.Host{
+		{ID: " exact ", DisplayName: " Live Name ", LastSeen: atDeadline, IntervalSeconds: interval},
+		{ID: "exact", Hostname: "later duplicate", LastSeen: expired, IntervalSeconds: interval},
+		{ID: "offline", Hostname: "offline live", LastSeen: expired, IntervalSeconds: interval},
+	}
+	for _, entry := range []config.HostContinuityEntry{
+		{HostID: "exact", Hostname: "old name", LastSeen: expired, IntervalSeconds: interval},
+		{HostID: "offline", Hostname: "saved online", LastSeen: now, IntervalSeconds: interval},
+		{HostID: "saved", Hostname: "saved-only.local", LastSeen: now, IntervalSeconds: interval},
+		{HostID: "removed", Hostname: "removed name", LastSeen: expired, RemovedAt: now, IntervalSeconds: interval},
+	} {
+		if err := m.hostContinuityStore.Upsert(entry); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var targets []config.AvailabilityTarget
+	statuses := make(map[string]AvailabilityProbeStatus)
+	for _, id := range []string{"exact", "offline", "saved", "removed", "unknown"} {
+		targets = append(targets, config.NormalizeAvailabilityTarget(probeAgentTarget("check-"+id, id)))
+		statuses["check-"+id] = AvailabilityProbeStatus{
+			Outcome: string(AvailabilityProbeIndeterminate), LastError: availabilityProbeStaleError,
+		}
+	}
+	m.syncAvailabilityProbeAlerts(targets, statuses, now)
+	want := map[string]string{"exact": "Live Name", "saved": "saved-only.local", "removed": "removed", "unknown": "unknown"}
+	for _, alert := range m.alertManager.GetActiveAlerts() {
+		id, _ := alert.Metadata["hostId"].(string)
+		if name, ok := want[id]; !ok || alert.Type != alerts.ExternalProbeUnavailableAlertType || alert.ResourceName != name {
+			t.Errorf("unexpected probe alert for %q: type=%s name=%q", id, alert.Type, alert.ResourceName)
+		}
+		delete(want, id)
+	}
+	if len(want) != 0 {
+		t.Errorf("expected probe alerts not raised: %v", want)
+	}
+}
+
+func BenchmarkAvailabilityProbeAlertHeartbeats(b *testing.B) {
+	for _, count := range []int{1, 16} {
+		b.Run(fmt.Sprintf("%d-assigned", count), func(b *testing.B) {
+			now := time.Now().UTC()
+			state := models.NewState()
+			var targets []config.AvailabilityTarget
+			for i := range 256 {
+				id := fmt.Sprintf("host-%03d", i)
+				state.Hosts = append(state.Hosts, models.Host{
+					ID: id, Hostname: id, LastSeen: now, IntervalSeconds: 30,
+					Disks: make([]models.Disk, 8),
+					NetworkInterfaces: []models.HostNetworkInterface{
+						{Name: "eth0", Addresses: []string{"192.0.2.42"}},
+					},
+					Sensors: models.HostSensorSummary{
+						TemperatureCelsius: map[string]float64{"cpu": 46, "system": 38},
+					},
+				})
+				if i < count {
+					targets = append(targets, config.NormalizeAvailabilityTarget(probeAgentTarget("check-"+id, id)))
+				}
+			}
+			manager := alerts.NewManagerWithDataDir(b.TempDir())
+			b.Cleanup(manager.Stop)
+			m := &Monitor{state: state, alertManager: manager}
+			m.SetLicenseChecker(licenseWithExternalProbe(true))
+			b.ReportAllocs()
+			for b.Loop() {
+				m.syncAvailabilityProbeAlerts(targets, nil, now)
+			}
+		})
 	}
 }
 
