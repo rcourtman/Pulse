@@ -159,10 +159,11 @@ class PVEBackupTroubleshootingDocsTest(unittest.TestCase):
                 # The expansion is a record drawer of shared detail rows; its
                 # sections and rows carry the labels the help names.
                 if label == "Next sync":
-                    # A retained snapshot shows the previously scheduled time,
+                    # A stale or retained snapshot shows the previously scheduled time,
                     # not a prediction or proof that the run was missed.
                     self.assertRegex(
-                        table, r"makeDetailRow\(\s*retained \? 'Last scheduled sync' : 'Next sync'"
+                        table,
+                        r"makeDetailRow\(\s*unconfirmed && next\.temporal === 'past' \? 'Last scheduled sync' : 'Next sync'",
                     )
                     self.assertRegex(
                         table, r"<TableHead[^>]*>\s*\{layout\(\) === 'compact' \? 'Next' : 'Next sync'\}"
