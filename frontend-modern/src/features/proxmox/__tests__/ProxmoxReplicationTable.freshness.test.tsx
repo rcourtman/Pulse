@@ -57,7 +57,12 @@ const makeJob = (overrides: Partial<ReplicationJobWithPoll> = {}): ReplicationJo
   ...overrides,
 });
 
-const mount = (jobs: () => ReplicationJob[], nodes: () => Resource[] | undefined) =>
+const mount = (
+  jobs: () => ReplicationJob[] | undefined,
+  nodes: () => Resource[] | undefined,
+  error: () => unknown = () => undefined,
+  onRetry: () => void = () => undefined,
+) =>
   render(() => (
     <Router>
       <Route
@@ -66,8 +71,8 @@ const mount = (jobs: () => ReplicationJob[], nodes: () => Resource[] | undefined
           <ProxmoxReplicationTable
             jobs={jobs()}
             nodes={nodes()}
-            error={undefined}
-            onRetry={() => undefined}
+            error={error()}
+            onRetry={onRetry}
             emptyIcon={<span />}
             emptyTitle="No replication jobs"
             emptyDescription="Replication jobs appear here."
@@ -180,6 +185,105 @@ describe('getReplicationJobStaleNotice', () => {
 
 describe('ProxmoxReplicationTable stale-reading presentation', () => {
   const nowMs = Date.parse('2026-11-27T12:00:00Z');
+
+  it('keeps the latest readable jobs and open details when a refresh fails', async () => {
+    vi.spyOn(Date, 'now').mockReturnValue(nowMs);
+    const [error, setError] = createSignal<Error>();
+    const onRetry = vi.fn();
+    mount(
+      () => [
+        makeJob(),
+        makeJob({
+          id: 'site-a-101-0',
+          jobId: '101-0',
+          guestId: 101,
+          guestName: 'worker-queue',
+          lastSyncStatus: 'error',
+          failCount: 2,
+          error: 'Last send failed',
+        }),
+      ],
+      () => [makeNode()],
+      error,
+      onRetry,
+    );
+
+    await fireEvent.click(
+      screen.getByRole('button', { name: 'Expand details for replication job 100-0' }),
+    );
+    const detail = screen.getByTestId('replication-job-detail');
+    expect(within(detail).getByRole('row', { name: /^Next sync / })).toHaveTextContent(
+      '5m overdue',
+    );
+
+    setError(new Error('Could not read jobs'));
+    const banner = screen.getByTestId('proxmox-replication-retained-notice');
+    expect(within(banner).getByRole('status')).toHaveTextContent('Showing the last snapshot.');
+    expect(screen.queryByTestId('proxmox-replication-stale-notice')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Healthy, 0' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Stale, 1' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Failed, 1' })).toBeInTheDocument();
+    const failedRow = screen.getByText('101 (worker-queue)').closest('tr')!;
+    expect(within(failedRow).getByText('Failed')).toBeInTheDocument();
+    expect(within(failedRow).getByText('Stale')).toBeInTheDocument();
+    expect(within(failedRow).getByText('Last send failed')).toBeInTheDocument();
+    expect(screen.getByTestId('replication-job-detail')).toBe(detail);
+    expect(within(detail).getByRole('row', { name: /^Last reported / })).toHaveTextContent(
+      'Healthy',
+    );
+    expect(within(detail).getByRole('row', { name: /^Last scheduled sync / })).toHaveTextContent(
+      '5m ago',
+    );
+    expect(screen.queryByText(/overdue/)).not.toBeInTheDocument();
+
+    fireEvent.input(screen.getByPlaceholderText('Search jobs, guests, nodes'), {
+      target: { value: 'does not match' },
+    });
+    expect(screen.getByText('No replication jobs match current filters')).toBeInTheDocument();
+    expect(banner).toBeInTheDocument();
+    const refresh = within(banner).getByRole('button', { name: 'Refresh replication jobs' });
+    await fireEvent.click(refresh);
+    expect(onRetry).toHaveBeenCalledOnce();
+
+    setError(undefined);
+    expect(banner).not.toBeInTheDocument();
+    expect(screen.getByPlaceholderText('Search jobs, guests, nodes')).toHaveValue('does not match');
+    fireEvent.input(screen.getByPlaceholderText('Search jobs, guests, nodes'), {
+      target: { value: '' },
+    });
+    expect(screen.getByRole('button', { name: 'Healthy, 1' })).toBeInTheDocument();
+    const healthyRow = screen.getAllByText('100 (billing-db)')[0].closest('tr')!;
+    expect(within(healthyRow).getByText('5m overdue')).toBeVisible();
+  });
+
+  it.each([401, 403])('withdraws even retained rows on HTTP %s', (status) => {
+    const [error, setError] = createSignal<Error>();
+    mount(
+      () => [makeJob()],
+      () => [makeNode()],
+      error,
+    );
+    expect(screen.getByText('100 (billing-db)')).toBeInTheDocument();
+    setError(Object.assign(new Error('Replication access refused'), { status }));
+    expect(screen.getByText('Could not load replication jobs')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Refresh' })).toBeInTheDocument();
+    expect(screen.queryByText('100 (billing-db)')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('proxmox-replication-retained-notice')).not.toBeInTheDocument();
+  });
+
+  it.each([undefined, []])(
+    'does not turn a failed read without jobs into an empty result',
+    (jobs) => {
+      mount(
+        () => jobs,
+        () => [],
+        () => new Error('Could not read jobs'),
+      );
+      expect(screen.getByText('Could not load replication jobs')).toBeInTheDocument();
+      expect(screen.queryByText('No replication jobs')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('proxmox-replication-retained-notice')).not.toBeInTheDocument();
+    },
+  );
 
   it('moves stale healthy jobs to Stale, keeps Failed jobs Failed, and clears on recovery', async () => {
     vi.spyOn(Date, 'now').mockReturnValue(nowMs);

@@ -1419,7 +1419,13 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
         )
         for marker in (
             "const hasStaleDisplayedJobs = createMemo(() =>",
-            "filtered().some((job) => Boolean(staleNoticeFor(job))),",
+            # Only source evidence drives this filter-aware Proxmox warning.
+            # A failed inventory refresh is a separate table-wide warning.
+            "filtered().some((job) => Boolean(staleNoticeByJobId().get(job.id))),",
+            '<Show when={showingRetainedJobs()}>',
+            'data-testid="proxmox-replication-retained-notice"',
+            "Could not refresh replication jobs.",
+            'actionAriaLabel="Refresh replication jobs"',
             'data-testid="proxmox-replication-stale-notice"',
             "Some replication job readings are stale.",
             "Affected status, sync",

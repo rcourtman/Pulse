@@ -15,6 +15,7 @@ import { StatusDot } from '@/components/shared/StatusDot';
 import type { StatusIndicatorVariant } from '@/utils/status';
 import { TableCell, TableHead, TableRow } from '@/components/shared/Table';
 import { apiErrorFromResponse, apiFetch } from '@/utils/apiClient';
+import { getAPIReadAccessErrorMessage } from '@/utils/apiAccessError';
 import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 import type { Resource } from '@/types/resource';
 import { resolveProxmoxSourceStaleness } from './proxmoxBackupStaleness';
@@ -77,6 +78,12 @@ export interface ReplicationStaleNotice {
   detail: string;
   error?: string;
 }
+
+const RETAINED_REPLICATION_NOTICE: ReplicationStaleNotice = {
+  badge: 'Stale data',
+  compactBadge: 'Stale',
+  detail: 'Pulse could not refresh replication jobs. This job is shown as last reported.',
+};
 
 const normalizeReplicationToken = (value: unknown): string =>
   typeof value === 'string' ? value.trim().toLowerCase() : '';
@@ -421,7 +428,11 @@ const NEXT_SYNC_TONE_CLASS: Record<NextSyncTone, string> = {
 // job state). The countdown is measured from the shared relative-time clock:
 // a stalled scheduler leaves nextSync unchanged, so a countdown read once at
 // render would sit at "in 3m" and never turn overdue.
-function nextSyncFor(job: ReplicationJob, now: number): { text: string; tone: NextSyncTone } {
+function nextSyncFor(
+  job: ReplicationJob,
+  now: number,
+  retained = false,
+): { text: string; tone: NextSyncTone } {
   if (!job.enabled) return { text: '—', tone: 'muted' };
   const time = readReplicationSyncTime(job.nextSyncTime, job.nextSyncUnix);
   if (time.state === 'missing') return { text: '—', tone: 'muted' };
@@ -429,10 +440,14 @@ function nextSyncFor(job: ReplicationJob, now: number): { text: string; tone: Ne
   const minutes = Math.floor((time.ms - now) / 60_000);
   if (minutes < 0) {
     const overdue = Math.abs(minutes);
-    const text = overdue < 60 ? `${overdue}m overdue` : `${Math.floor(overdue / 60)}h overdue`;
-    return { text, tone: 'overdue' };
+    const age = overdue < 60 ? `${overdue}m` : `${Math.floor(overdue / 60)}h`;
+    // An unread snapshot cannot tell us whether the scheduled sync ran.
+    return retained
+      ? { text: `${age} ago`, tone: 'normal' }
+      : { text: `${age} overdue`, tone: 'overdue' };
   }
-  if (minutes < 60) return { text: `in ${minutes}m`, tone: minutes < 5 ? 'imminent' : 'normal' };
+  if (minutes < 60)
+    return { text: `in ${minutes}m`, tone: !retained && minutes < 5 ? 'imminent' : 'normal' };
   return { text: `in ${Math.floor(minutes / 60)}h ${minutes % 60}m`, tone: 'normal' };
 }
 
@@ -541,16 +556,16 @@ const replicationJobGuestSubject = (job: ReplicationJob) => {
   };
 };
 
-const replicationJobSummary = (job: ReplicationJob, now: number): string => {
+const replicationJobSummary = (job: ReplicationJob, now: number, retained: boolean): string => {
   const last = lastSyncFor(job, now);
-  const next = nextSyncFor(job, now);
+  const next = nextSyncFor(job, now, retained);
   return [
     last.summary,
     next.tone === 'muted'
       ? ''
       : next.tone === 'unknown'
         ? 'next sync time unknown'
-        : `next sync ${next.text}`,
+        : `${retained ? 'last scheduled sync' : 'next sync'} ${next.text}`,
   ]
     .filter(Boolean)
     .join(' · ');
@@ -562,10 +577,11 @@ const buildReplicationJobSections = (
   staleNotice: ReplicationStaleNotice | null,
   guestLabel: string,
   now: number,
+  retained: boolean,
 ): DetailSection[] => {
   const errorText = (job.error ?? '').trim();
   const last = lastSyncFor(job, now);
-  const next = nextSyncFor(job, now);
+  const next = nextSyncFor(job, now, retained);
   const failCount = replicationFailCount(job);
   const polledRaw = (job as ReplicationJobRecord).lastPolled ?? job.polledAt;
   const polled = readReplicationSyncTime(polledRaw, undefined, now);
@@ -630,9 +646,11 @@ const buildReplicationJobSections = (
       rows: compactDetailRows([
         makeDetailRow('Schedule', job.schedule),
         makeDetailRow('Last sync', last.text === '—' ? 'Not reported' : last.text),
-        makeDetailRow('Next sync', next.tone === 'muted' ? '' : next.text, {
-          tone: NEXT_SYNC_DETAIL_TONE[next.tone],
-        }),
+        makeDetailRow(
+          retained ? 'Last scheduled sync' : 'Next sync',
+          next.tone === 'muted' ? '' : next.text,
+          { tone: NEXT_SYNC_DETAIL_TONE[next.tone] },
+        ),
         makeDetailRow(
           'Duration',
           formatPlatformTableDurationValue(job.lastSyncDurationSeconds, {
@@ -658,6 +676,7 @@ const ReplicationJobDetail: Component<{
   staleNotice: ReplicationStaleNotice | null;
   guestLabel: string;
   now: number;
+  retained: boolean;
   onClose: () => void;
 }> = (props) => {
   const indicator = () => indicatorFor(props.classification);
@@ -674,7 +693,7 @@ const ReplicationJobDetail: Component<{
       summary={
         <Show
           when={props.classification === 'failed' && errorText()}
-          fallback={replicationJobSummary(props.job, props.now)}
+          fallback={replicationJobSummary(props.job, props.now, props.retained)}
         >
           <span class="text-red-600 dark:text-red-300" data-replication-job-error>
             {errorText()}
@@ -688,6 +707,7 @@ const ReplicationJobDetail: Component<{
         props.staleNotice,
         props.guestLabel,
         props.now,
+        props.retained,
       )}
       onClose={props.onClose}
     >
@@ -733,6 +753,13 @@ export const ProxmoxReplicationTable: Component<{
   // the shared clock to keep moving while a job's timestamps do not change.
   const now = useRelativeTimeNow();
 
+  // A failed inventory refresh is not proof that any PVE poll failed. Keep
+  // only a nonempty last snapshot, and never show it on an access denial.
+  const showingRetainedJobs = () =>
+    Boolean(props.error) &&
+    !getAPIReadAccessErrorMessage(props.error) &&
+    (props.jobs?.length ?? 0) > 0;
+
   const staleNoticeByJobId = createMemo(() => {
     const notices = new Map<string, ReplicationStaleNotice | null>();
     for (const job of props.jobs ?? []) {
@@ -741,7 +768,8 @@ export const ProxmoxReplicationTable: Component<{
     return notices;
   });
   const staleNoticeFor = (job: ReplicationJob): ReplicationStaleNotice | null =>
-    staleNoticeByJobId().get(job.id) ?? null;
+    staleNoticeByJobId().get(job.id) ??
+    (showingRetainedJobs() ? RETAINED_REPLICATION_NOTICE : null);
 
   const matchingJobs = createMemo(() => {
     const jobs = props.jobs ?? [];
@@ -789,7 +817,7 @@ export const ProxmoxReplicationTable: Component<{
       : matchingJobs().filter((job) => classifyJob(job, staleNoticeFor(job)) === want);
   const filtered = createMemo(() => filterByStatus(status()));
   const hasStaleDisplayedJobs = createMemo(() =>
-    filtered().some((job) => Boolean(staleNoticeFor(job))),
+    filtered().some((job) => Boolean(staleNoticeByJobId().get(job.id))),
   );
   const countForStatus = (value: ReplicationStatusFilter): number => filterByStatus(value).length;
   const statusFilterOptions = createMemo(() => {
@@ -842,7 +870,7 @@ export const ProxmoxReplicationTable: Component<{
 
   return (
     <Show
-      when={!props.error}
+      when={!props.error || showingRetainedJobs()}
       fallback={
         <PlatformErrorState
           title="Could not load replication jobs"
@@ -875,6 +903,21 @@ export const ProxmoxReplicationTable: Component<{
             class="space-y-3"
             data-proxmox-replication-layout={layout()}
           >
+            <Show when={showingRetainedJobs()}>
+              <InlineNotice
+                tone="warning"
+                actionLabel="Refresh"
+                actionOnClick={() => props.onRetry()}
+                actionAriaLabel="Refresh replication jobs"
+                data-testid="proxmox-replication-retained-notice"
+              >
+                <div role="status">
+                  <strong>Could not refresh replication jobs.</strong> Showing the last snapshot.
+                  The job list, statuses, and times may have changed. Next sync shows the last
+                  scheduled time, not whether the sync ran.
+                </div>
+              </InlineNotice>
+            </Show>
             <PlatformTableToolbar
               search={search}
               onSearchChange={setSearch}
@@ -998,7 +1041,7 @@ export const ProxmoxReplicationTable: Component<{
                         const classification = () => classifyJob(job, staleNotice());
                         const ind = () => indicatorFor(classification());
                         const last = () => lastSyncFor(job, now());
-                        const next = () => nextSyncFor(job, now());
+                        const next = () => nextSyncFor(job, now(), showingRetainedJobs());
                         const sourceNode = (job.sourceNode ?? '').trim() || '—';
                         const targetNode = (job.targetNode ?? '').trim() || '—';
                         const guestLabel = formatGuestLabel(job);
@@ -1221,6 +1264,7 @@ export const ProxmoxReplicationTable: Component<{
                                   staleNotice={staleNotice()}
                                   guestLabel={guestLabel}
                                   now={now()}
+                                  retained={showingRetainedJobs()}
                                   onClose={() => setExpandedJobId(null)}
                                 />
                               </InlineDetailTableRow>

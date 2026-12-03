@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "base_sha": "e7ccda91c74b1c8c3fae8c0d7629aa3fb1870713",
+  "verified_at": "2026-12-03T01:07:31Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/proxmox/ProxmoxReplicationTable.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/proxmox/ProxmoxReplicationTable.tsx": "d8a09511ff7453b816aa0b755d2ed5a844b96146728c6fc89244fda5707e4085"
+  },
+  "routes": [
+    "/proxmox/replication"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 1000,
+      "theme": "light"
+    },
+    {
+      "width": 390,
+      "height": 940,
+      "theme": "dark"
+    }
+  ],
+  "states": [
+    "Same production route and scripted fixtures before and after: successful inventory, HTTP 503 background refresh with an open job, HTTP 200 recovery, then HTTP 403 withdrawal.",
+    "During the failed refresh the healthy job becomes Stale, the failed job keeps its failed result, and the last scheduled time replaces an unconfirmed overdue claim.",
+    "Recovery and permission-denied captures match before and after at each viewport."
+  ],
+  "interactions": [
+    "Opened job details with Enter before the refresh failed; the candidate kept the disclosure open without re-opening it.",
+    "Used keyboard Refresh after the failed read and observed the replacement jobs; then verified that the next denied read removed all jobs and details.",
+    "Inspected all 12 paired captures with native image review; no document overflow or unexpected browser errors."
+  ],
+  "browser": "Playwright 1.56.1 / Chromium 141.0.7390.37"
+}
