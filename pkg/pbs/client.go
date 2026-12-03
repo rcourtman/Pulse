@@ -846,10 +846,26 @@ func (c *Client) GetNodeStatus(ctx context.Context) (*NodeStatus, error) {
 	log.Debug().Str("response", string(body)).Msg("PBS node status response")
 
 	var statusResult struct {
-		Data *NodeStatus `json:"data"`
+		Data *struct {
+			NodeStatus
+			CPU    *float64 `json:"cpu"`
+			Memory struct {
+				Memory
+				Used  *int64 `json:"used"`
+				Total *int64 `json:"total"`
+			} `json:"memory"`
+		} `json:"data"`
 	}
 
 	if err := json.Unmarshal(body, &statusResult); err != nil {
+		// Keep the diagnostic's original type and field names, not the
+		// private wire struct used by the fast path.
+		var legacy struct {
+			Data *NodeStatus `json:"data"`
+		}
+		if legacyErr := json.Unmarshal(body, &legacy); legacyErr != nil {
+			err = legacyErr
+		}
 		return nil, fmt.Errorf("failed to decode status response: %w", err)
 	}
 
@@ -859,10 +875,37 @@ func (c *Client) GetNodeStatus(ctx context.Context) (*NodeStatus, error) {
 		return nil, fmt.Errorf("node status response contains no data")
 	}
 
-	// The poller has one availability flag for CPU and memory. Require both
-	// measurements before marking the snapshot available; omitted JSON numbers
-	// otherwise decode to zero and can fabricate recovery. Do not require
-	// unrelated fields (load, swap, root, etc.) or reject measured zero usage.
+	// The wire fields shadow the scalar fields for the three required
+	// measurements. Decode their presence with the other readings, without
+	// interpreting omitted or null usage as measured zero.
+	m := statusResult.Data
+	if m.CPU == nil || m.Memory.Used == nil || m.Memory.Total == nil {
+		// Preserve the old decoder's handling of a repeated data object
+		// separated by null. A normal complete response does not need this.
+		if err := validateIncompleteNodeStatus(body); err != nil {
+			return nil, err
+		}
+	} else if err := validateNodeMeasurements(m.CPU, m.Memory.Used, m.Memory.Total); err != nil {
+		return nil, err
+	}
+
+	status := &m.NodeStatus
+	status.Memory = m.Memory.Memory // Preserve optional fields such as free bytes.
+	if m.CPU != nil {
+		status.CPU = *m.CPU
+	}
+	if m.Memory.Used != nil {
+		status.Memory.Used = *m.Memory.Used
+	}
+	if m.Memory.Total != nil {
+		status.Memory.Total = *m.Memory.Total
+	}
+	return status, nil
+}
+
+// The old admission check decoded data into a value, not a pointer. Null can
+// clear the actual reading but does not clear the value used for validation.
+func validateIncompleteNodeStatus(body []byte) error {
 	var measurements struct {
 		Data struct {
 			CPU    *float64 `json:"cpu"`
@@ -873,17 +916,20 @@ func (c *Client) GetNodeStatus(ctx context.Context) (*NodeStatus, error) {
 		} `json:"data"`
 	}
 	if err := json.Unmarshal(body, &measurements); err != nil {
-		return nil, fmt.Errorf("failed to decode node measurements: %w", err)
+		return fmt.Errorf("failed to decode node measurements: %w", err)
 	}
 	m := measurements.Data
-	if m.CPU == nil || m.Memory.Used == nil || m.Memory.Total == nil {
-		return nil, fmt.Errorf("node status response contains incomplete CPU or memory measurements")
-	}
-	if *m.CPU < 0 || *m.Memory.Used < 0 || *m.Memory.Total <= 0 {
-		return nil, fmt.Errorf("node status response contains invalid CPU or memory measurements")
-	}
+	return validateNodeMeasurements(m.CPU, m.Memory.Used, m.Memory.Total)
+}
 
-	return statusResult.Data, nil
+func validateNodeMeasurements(cpu *float64, used, total *int64) error {
+	if cpu == nil || used == nil || total == nil {
+		return fmt.Errorf("node status response contains incomplete CPU or memory measurements")
+	}
+	if *cpu < 0 || *used < 0 || *total <= 0 {
+		return fmt.Errorf("node status response contains invalid CPU or memory measurements")
+	}
+	return nil
 }
 
 // GetDatastores returns all datastores with their status.
