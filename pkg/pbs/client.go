@@ -939,6 +939,15 @@ func (c *Client) GetDatastores(ctx context.Context) ([]Datastore, error) {
 	return c.GetDatastoresFiltered(ctx, nil)
 }
 
+// Release each detail response before decoding or issuing another request.
+// After a read error the body may not be at EOF. Do not retain that transport
+// work until the entire scan returns. As before, only the read result governs
+// detail admission; the authoritative inventory has its own stricter checks.
+func readDatastoreDetailBody(resp *http.Response) ([]byte, error) {
+	defer resp.Body.Close()
+	return readResponseBodyLimited(resp.Body)
+}
+
 // GetDatastoresFiltered returns datastores with their status, applying include
 // to the cheap datastore-name listing before any per-datastore RRD, status, or
 // GC requests are made. A nil include function keeps every datastore.
@@ -1000,8 +1009,7 @@ func (c *Client) GetDatastoresFiltered(
 		rrdResp, err := c.get(ctx, rrdPath)
 		var dedupFactor float64
 		if err == nil {
-			defer rrdResp.Body.Close()
-			rrdBody, err := readResponseBodyLimited(rrdResp.Body)
+			rrdBody, err := readDatastoreDetailBody(rrdResp)
 			if err != nil {
 				log.Warn().Err(err).Str("store", ds.Store).Msg("Skipping datastore RRD response that exceeds size limit")
 				rrdBody = nil
@@ -1033,9 +1041,7 @@ func (c *Client) GetDatastoresFiltered(
 			})
 			continue
 		}
-		defer statusResp.Body.Close()
-
-		statusBody, err := readResponseBodyLimited(statusResp.Body)
+		statusBody, err := readDatastoreDetailBody(statusResp)
 		if err != nil {
 			log.Error().Str("store", ds.Store).Err(err).Msg("Failed to read datastore status response")
 			datastores = append(datastores, Datastore{
@@ -1090,8 +1096,7 @@ func (c *Client) GetDatastoresFiltered(
 		if dedupFactor == 0 {
 			gcResp, err := c.get(ctx, fmt.Sprintf("/admin/datastore/%s/gc", ds.Store))
 			if err == nil {
-				defer gcResp.Body.Close()
-				gcBody, err := readResponseBodyLimited(gcResp.Body)
+				gcBody, err := readDatastoreDetailBody(gcResp)
 				if err != nil {
 					log.Warn().Err(err).Str("store", ds.Store).Msg("Skipping datastore GC response that exceeds size limit")
 					gcBody = nil
