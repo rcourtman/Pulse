@@ -124,12 +124,26 @@ stop finishing. They show `-1` after an observed failure before the first
 success; the corresponding last-success timestamp is absent until a success.
 The age and timestamp for each label set on a scrape use the same successful
 completion. A delayed older result still counts as a poll but does not move
-that completion backwards. An older exporter may update the age gauges only
-when a result is recorded, so its gauges can stay at zero during a stall. For queries that work
-with either exporter, subtract the last successful poll time from query time:
+that completion backwards. Prefer the age gauge when your Pulse version
+recalculates it on each scrape. It measures elapsed time on the Pulse server,
+without comparing Pulse's clock with Prometheus's clock.
+
+An older exporter may update the age gauges only when a result is recorded,
+so its gauges can stay at zero during a stall. On those versions, if the two
+hosts' clocks agree closely enough for your threshold, subtract the last
+successful poll time from query time:
 
 - **Per connection:** `time() - pulse_monitor_poll_last_success_timestamp`
 - **Per node:** `time() - pulse_monitor_node_poll_last_success_timestamp`
+
+If Pulse's clock is five minutes ahead, a poll that actually last completed
+two minutes ago can appear to have an age of minus three minutes by this
+calculation. A negative timestamp-derived age is not a fresh poll and is
+not the age gauge's `-1` flag. A clock offset can also give a plausible but
+wrong positive age. If you cannot compare the clocks, use consecutive
+successful scrapes to check whether that source's success counter advanced
+without a restart. That shows another success was recorded between scrapes,
+not how old it is or that every reading on the connection refreshed.
 
 Look at the connections and nodes you still expect Pulse to poll. Paused or
 removed targets can retain old series. Allow for the configured cadence,
@@ -631,6 +645,12 @@ failure in **Scheduler Health**. An absent age series is different: there is
 no poll result visible in the scrape for that source. Compare the expected
 connection and node with the [poll and scrape checks](#check-whether-polling-is-still-running)
 above. Do not treat either case as a recent successful poll.
+
+The timestamp-based alert also assumes the two hosts' clocks agree. If your
+Pulse version recalculates the age gauge on every scrape, you can compare
+`pulse_monitor_node_poll_staleness_seconds{job="pulse"} > 300` instead. Keep
+both fresh-scrape guards. This still does not alert on `-1` or an absent
+series, so check those separately as described above.
 
 **Circuit breaker open.** Replace `job="pulse"` with your scrape job and keep
 the same fresh-scrape guard so a cached sample does not keep an old breaker
