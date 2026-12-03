@@ -44,10 +44,10 @@ const makeCluster = (
     },
   }) as unknown as Resource;
 
-describe('ProxmoxCephTable quorum and services separation', () => {
+describe('ProxmoxCephTable monitor evidence', () => {
   afterEach(cleanup);
 
-  it('renders distinct quorum verdicts and formatted service counts without duplicating MON/MGR counts', () => {
+  it('reports monitor runtime counts, not quorum, and keeps the other service counts', () => {
     render(() => (
       <ProxmoxCephTable
         resources={[
@@ -60,13 +60,15 @@ describe('ProxmoxCephTable quorum and services separation', () => {
               { type: 'mds', running: 1, total: 2 },
             ],
           }),
-          makeCluster('ceph-lost', {
+          makeCluster('ceph-critical', {
             healthStatus: 'HEALTH_ERR',
+            healthMessage: 'Native MON_DOWN check',
             services: [
               { type: 'mon', running: 1, total: 3 },
               { type: 'mgr', running: 0, total: 2 },
             ],
           }),
+          makeCluster('ceph-stopped', { services: [{ type: 'mon', running: 0, total: 3 }] }),
         ]}
         emptyIcon={<span />}
         emptyTitle="No Ceph clusters"
@@ -75,18 +77,50 @@ describe('ProxmoxCephTable quorum and services separation', () => {
     ));
 
     const healthyRow = screen.getByText('ceph-healthy').closest('tr')!;
-    expect(within(healthyRow).getByText('In quorum')).toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: 'Monitors' })).toBeInTheDocument();
+    expect(screen.queryByRole('columnheader', { name: 'Quorum' })).toBeNull();
+    expect(within(healthyRow).getByText('3/3 running')).toBeInTheDocument();
     expect(within(healthyRow).getByText('MON 3/3')).toBeInTheDocument();
     expect(within(healthyRow).getByText('MGR 2/2')).toBeInTheDocument();
     expect(within(healthyRow).getByText('MDS 2/2')).toBeInTheDocument();
     expect(healthyRow.textContent).not.toContain('MON 3 · MGR 2');
 
     const degradedRow = screen.getByText('ceph-degraded').closest('tr')!;
-    expect(within(degradedRow).getByText('Degraded')).toHaveClass('text-amber-600');
+    expect(within(degradedRow).getByText('2/3 running')).toHaveClass('text-amber-600');
     expect(within(degradedRow).getByText('MDS 1/2')).toHaveClass('text-amber-600');
 
-    const lostRow = screen.getByText('ceph-lost').closest('tr')!;
-    expect(within(lostRow).getByText('No quorum')).toHaveClass('text-red-600');
-    expect(within(lostRow).getByText('MGR 0/2')).toHaveClass('text-red-600');
+    const criticalRow = screen.getByText('ceph-critical').closest('tr')!;
+    expect(within(criticalRow).getByText('1/3 running')).toHaveClass('text-amber-600');
+    expect(within(criticalRow).getByText('MGR 0/2')).toHaveClass('text-red-600');
+    expect(within(criticalRow).getByText('Native MON_DOWN check')).toBeInTheDocument();
+    const stoppedRow = screen.getByText('ceph-stopped').closest('tr')!;
+    expect(within(stoppedRow).getByText('0/3 running')).toHaveClass('text-red-600');
+    expect(screen.queryByText(/^(In|No) quorum$/)).toBeNull();
+  });
+
+  it('distinguishes topology-only, unreported, and invalid daemon counts', () => {
+    render(() => (
+      <ProxmoxCephTable
+        resources={[
+          makeCluster('topology-only', { numMons: 5, services: undefined }),
+          makeCluster('unreported', { numMons: 0, services: [] }),
+          makeCluster('legacy-omitted', { numMons: undefined, services: [] }),
+          makeCluster('invalid-runtime', {
+            numMons: 3,
+            services: [{ type: 'mon', running: 4, total: 3 }],
+          }),
+        ]}
+        emptyIcon={<span />}
+        emptyTitle="No Ceph clusters"
+        emptyDescription="No clusters"
+      />
+    ));
+
+    const row = (name: string) => within(screen.getByText(name).closest('tr')!);
+    expect(row('topology-only').getByText('5 reported')).toBeInTheDocument();
+    expect(row('unreported').getByText('Not reported')).toHaveClass('text-muted');
+    expect(row('legacy-omitted').getByText('Not reported')).toBeInTheDocument();
+    expect(row('invalid-runtime').getByText('3 reported')).toBeInTheDocument();
+    expect(screen.queryByText(/^(In|No) quorum$/)).toBeNull();
   });
 });

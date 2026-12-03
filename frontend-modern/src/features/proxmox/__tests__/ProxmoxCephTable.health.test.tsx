@@ -136,7 +136,7 @@ describe('Ceph reported health', () => {
     expect(staleNotice).toHaveAttribute('role', 'status');
     expect(staleNotice).toHaveTextContent('Some Ceph cluster readings are stale.');
     expect(staleNotice).toHaveTextContent(
-      'Affected health, quorum, OSD, pool, and capacity figures reflect the last successful Proxmox poll, not current conditions.',
+      'Affected health, monitor, OSD, pool, and capacity figures reflect the last successful Proxmox poll, not current conditions.',
     );
 
     const row = (name: string) =>

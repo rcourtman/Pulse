@@ -79,11 +79,18 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
         ceph_section = norm(
             faq.split("### Does Pulse monitor Ceph?\n", 1)[1].split("\n### ", 1)[0]
         )
+        stale_banner = (
+            "Affected health, monitor, OSD, pool, and capacity figures "
+            "reflect the last successful Proxmox poll, not current conditions."
+        )
         for phrase in (
             "**Proxmox → Ceph**",
+            "**Monitors** shows how many reported daemons are running",
+            "a topology count when that is all Pulse received, or **Not reported**",
+            "These counts do not establish quorum membership.",
             "isolate unrecognised-health clusters with the **Unknown** status filter",
             "**Some Ceph cluster readings are stale.**",
-            "`Affected health, quorum, OSD, pool, and capacity figures reflect the last successful Proxmox poll, not current conditions.`",
+            f"`{stale_banner}`",
             "hiding when active filters narrow to current-only clusters or live readings recover",
             "**Stale data** beneath the cluster name on both desktop and phones",
             "switches stale **Healthy** or **Unknown** rows to amber **Stale**",
@@ -100,7 +107,7 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
         for phrase in (
             "**Proxmox Ceph clusters** (`/proxmox/ceph`)",
             "**Some Ceph cluster readings are stale.**",
-            "`Affected health, quorum, OSD, pool, and capacity figures reflect the last successful Proxmox poll, not current conditions.`",
+            f"`{stale_banner}`",
             "hiding when filters narrow to current-only clusters or live readings recover",
             "**Stale data** beneath the cluster name on desktop and phones",
             "moving stale **Healthy** or **Unknown** clusters out of **Healthy** into **Warning** with an amber **Stale** indicator",
@@ -125,6 +132,7 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
             self.assertIn(marker, model)
 
         table = doc_text("frontend-modern/src/features/proxmox/ProxmoxCephTable.tsx")
+        self.assertIn(stale_banner, norm(table))
         for marker in (
             "type CephStatusFilter = 'all' | CephHealth;",
             "value: 'unknown',\n    label: 'Unknown',",
@@ -132,9 +140,6 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
             "filtered().some((cluster) => Boolean(getCephClusterStaleNotice(cluster))),",
             'data-testid="proxmox-ceph-stale-notice"',
             "Some Ceph cluster readings are stale.",
-            "Affected health, quorum, OSD,",
-            "pool, and capacity figures reflect the last successful Proxmox poll, not current",
-            "conditions.",
             "if (reported === 'critical') return 'critical';",
             "return getCephClusterStaleNotice(resource) ? 'warning' : reported;",
             "label: 'Stale'",

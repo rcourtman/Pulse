@@ -150,7 +150,11 @@ See [Missing-reading and setup guidance](VM_DISK_MONITORING.md#a-missing-reading
 
 ### Does Pulse monitor Ceph?
 Yes. When Pulse detects Ceph storage on Proxmox, **Proxmox → Ceph** shows cluster
-health, quorum, OSDs, pools, and capacity automatically. If a cluster reports
+health, monitor counts, OSDs, pools, and capacity automatically. **Monitors**
+shows how many reported daemons are running when service details are available,
+a topology count when that is all Pulse received, or **Not reported** when
+neither is available. These counts do not establish quorum membership.
+On a phone, open the cluster row for monitor and service details. If a cluster reports
 topology or capacity without a recognised health verdict, Pulse shows **Unknown**
 in both the table and cluster drawer, keeps that row out of the **Healthy**
 filter (visible under **All**), and lets you isolate unrecognised-health clusters
@@ -158,14 +162,14 @@ with the **Unknown** status filter.
 
 When Proxmox polling goes quiet or hits a collection error, **Proxmox → Ceph**
 shows a filter-aware warning banner above the table (**Some Ceph cluster
-readings are stale.**: `Affected health, quorum, OSD, pool, and capacity figures
+readings are stale.**: `Affected health, monitor, OSD, pool, and capacity figures
 reflect the last successful Proxmox poll, not current conditions.`) whenever any
 displayed cluster is stale, hiding when active filters narrow to current-only
 clusters or live readings recover. It also marks affected clusters **Stale data**
 beneath the cluster name on both desktop and phones, switches stale **Healthy**
 or **Unknown** rows to amber **Stale** and moves them out of **Healthy** into
 **Warning** while keeping worse **Warning** and **Critical** verdicts visible.
-Retained quorum, OSD, pool and capacity figures stay on screen. See
+Retained monitor, OSD, pool and capacity figures stay on screen. See
 [No data showing?](#no-data-showing) for the drawer warning and withheld live
 chart readings.
 
@@ -400,14 +404,14 @@ does not prove that every reading is fresh. Missing or unavailable is not zero.
   readings.`, and `Last error:` when recorded).
 - **Proxmox Ceph clusters** (`/proxmox/ceph`) show a filter-aware warning banner
   above the table (**Some Ceph cluster readings are stale.**: `Affected health,
-  quorum, OSD, pool, and capacity figures reflect the last successful Proxmox
+  monitor, OSD, pool, and capacity figures reflect the last successful Proxmox
   poll, not current conditions.`) when any displayed cluster has stale Proxmox
   readings, hiding when filters narrow to current-only clusters or live readings
   recover. Affected rows also show **Stale data** beneath the cluster name on
   desktop and phones when Proxmox polling goes quiet or hits a collection error,
   moving stale **Healthy** or **Unknown** clusters out of **Healthy** into
   **Warning** with an amber **Stale** indicator while keeping worse **Warning**
-  and **Critical** verdicts ahead of staleness. Retained quorum, OSD, pool and
+  and **Critical** verdicts ahead of staleness. Retained monitor, OSD, pool and
   capacity figures remain visible, **Detail** surfaces
   `Proxmox collection error` or `Proxmox has not updated this cluster recently`
   when no Ceph health message is present, the cluster drawer lists **Readings**
