@@ -59,6 +59,10 @@ class APIFailureIndexTest(unittest.TestCase):
                 'config_200_ms=100 attempt_ms=4012 observed_ms=4050 predicate=true')
         timeout = ('FIRST_REPORT_PHASES start_unix_ms=1796288400000 enrollment_ms=90 '
                    'config_200_ms=100 attempt_ms=missing observed_ms=20300 predicate=false')
+        child_good = ('FIRST_REPORT_CHILD_PHASES assembly_enter_unix_ms=1796288400101 '
+                      'assembly_return_unix_ms=1796288403999 transport_enter_unix_ms=1796288404010')
+        child_partial = ('FIRST_REPORT_CHILD_PHASES assembly_enter_unix_ms=1796288400101 '
+                         'assembly_return_unix_ms=missing transport_enter_unix_ms=missing')
         default = 'default_state_commands_disabled'
         custom = 'custom_state_commands_enabled'
         for verdict in ('pass', 'fail'):
@@ -67,22 +71,26 @@ class APIFailureIndexTest(unittest.TestCase):
                     return event(action, test, output).replace('example/internal/api', package)
 
                 stream = row('run', root)
-                for arm, marker in ((default, good), (custom, good if verdict == 'pass' else timeout)):
+                expected = []
+                for arm, phases, child in ((default, good, child_good),
+                                           (custom, good, child_good) if verdict == 'pass'
+                                           else (custom, timeout, child_partial)):
                     test = f'{root}/{arm}'
-                    stream += (row('run', test) +
-                               row('output', test, prefix + marker + '\n') +
-                               row('output', test, prefix + marker + '\n') +
-                               row(verdict, test))
-                stream += (row('output', f'{root}/foreign-arm', prefix + good + '\n') +
+                    stream += row('run', test)
+                    for marker in (phases, child):
+                        stream += row('output', test, prefix + marker + '\n') * 2
+                        expected.append(f'{arm}: {marker}')
+                    stream += row(verdict, test)
+                stream += (row('output', f'{root}/foreign-arm', prefix + child_good + '\n') +
                            row('output', root + '/' + default, prefix + good + ' trailing-text\n') +
                            row(verdict, root) + row(verdict))
                 result, _, index, raw = self.record(stream, [root], package)
                 self.assertEqual(result.returncode, int(verdict == 'fail'), result.stderr)
                 self.assertEqual(index['package_terminal_action'], verdict)
                 self.assertNotIn('start_unix_ms', raw)
+                self.assertNotIn('assembly_enter_unix_ms', raw)
                 promoted = [line for line in result.stdout.splitlines() if line.startswith((default, custom))]
-                self.assertEqual(promoted, [f'{default}: {good}',
-                                            f'{custom}: {good if verdict == "pass" else timeout}'])
+                self.assertEqual(promoted, expected)
                 if verdict == 'pass':
                     self.assertNotIn('trailing-text', result.stdout)
                 else:
@@ -90,9 +98,8 @@ class APIFailureIndexTest(unittest.TestCase):
 
     def test_first_report_marker_is_not_promoted_from_another_package_or_arm(self):
         root = 'TestPulseAgentStateDirLifecycleIntegration'
-        marker = ('    agent_state_dir_lifecycle_test.go:589: FIRST_REPORT_PHASES '
-                  'start_unix_ms=1796288400000 enrollment_ms=missing config_200_ms=missing '
-                  'attempt_ms=missing observed_ms=17 predicate=false\n')
+        marker = ('    agent_state_dir_lifecycle_test.go:589: FIRST_REPORT_CHILD_PHASES '
+                  'assembly_enter_unix_ms=missing assembly_return_unix_ms=missing transport_enter_unix_ms=missing\n')
         for package, path, payload in (
             ('example/internal/api', root + '/default_state_commands_disabled', marker),
             ('github.com/rcourtman/pulse-go-rewrite/scripts/installtests', root + '/private-arm', marker),
