@@ -132,6 +132,15 @@ create a second finding lifecycle.
   last check, or has stale coverage, an empty Inbox shows **No items in your
   Inbox** with that readiness state instead of treating the empty view as proof
   of health. An unavailable lifecycle evaluation says so explicitly.
+- When a completed check files no finding but observes a host filesystem at or
+  above its configured host alert threshold, Patrol records the run with status
+  `observations` (shown as an **observation** status badge and a **High
+  filesystem usage** badge in run history) instead of marking it healthy. An
+  empty **Inbox** then heads with **Latest check** and shows **High filesystem
+  usage** with the observed mount and usage summary rather than **Nothing needs
+  you right now**. This keeps a single high reading visible even while the
+  alert engine waits for another sample or before a disk alert fires. Stale
+  agent disk readings and mounts outside the check's scope are not used.
 - The Patrol setup card stays interactive while Patrol is off so you can
   configure a provider and check model readiness without turning scheduled
   scans on first. Alert-backed items still appear in **Inbox** independently,
@@ -162,7 +171,7 @@ Every patrol run passes the LLM comprehensive context about your environment:
 | **TrueNAS** | Pools, datasets, disk health, SMART status, replication, alerts |
 | **PBS/PMG** | Datastore status, backup jobs, job failures, verification status |
 | **Ceph** | Cluster health, OSD states, PG status |
-| **Agent Hosts** | Load averages, memory, disk, RAID status, temperatures |
+| **Agent Hosts** | Load averages, memory, per-mount filesystem usage (evaluated against host disk alert thresholds), RAID status, temperatures |
 
 ### Model-Bound Context
 
