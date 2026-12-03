@@ -329,4 +329,71 @@ describe('VsphereHostsTable', () => {
     fireEvent.click(row);
     expect(row.querySelector('[data-row-action="true"]')).toHaveAttribute('aria-expanded', 'true');
   });
+
+  it('qualifies backend health-stale and collection-errored hosts, keeps pending and agent-only hosts healthy, and indexes error text in search', async () => {
+    const healthStale = makeHost({
+      id: 'host-health-stale',
+      name: 'esxi-health-stale.lab.local',
+      health: { verdict: 'stale', reasons: [{ code: 'telemetry_stale', detail: '14m' }] },
+    });
+    const errored = makeHost({
+      id: 'host-errored',
+      name: 'esxi-errored.lab.local',
+      sourceStatus: {
+        vmware: { status: 'error', error: 'dial tcp 10.0.0.5:443: i/o timeout' },
+      },
+    });
+    const pending = makeHost({
+      id: 'host-pending',
+      name: 'esxi-pending.lab.local',
+      sourceStatus: { vmware: { status: 'pending' } },
+    });
+    const hybrid = makeHost({
+      id: 'host-hybrid',
+      name: 'esxi-hybrid.lab.local',
+      sourceStatus: { vmware: { status: 'online' }, agent: { status: 'stale' } },
+      health: { verdict: 'stale', reasons: [{ code: 'telemetry_stale', detail: '14m' }] },
+    });
+    const hosts = [healthStale, errored, pending, hybrid];
+
+    const { container } = render(() => (
+      <VsphereHostsTable
+        hosts={hosts}
+        scope={hosts}
+        emptyIcon={<span />}
+        emptyTitle="No hosts"
+        emptyDescription="No hosts"
+      />
+    ));
+
+    const row = (id: string) => within(container.querySelector(`[data-vsphere-host-row="${id}"]`)!);
+    expect(row('host-health-stale').getByText('Stale data')).toHaveAttribute(
+      'title',
+      'No vCenter report for 14m — showing the last values received',
+    );
+    expect(row('host-health-stale').getByTitle('degraded')).toHaveClass('bg-amber-500');
+    expect(row('host-health-stale').getByText('Last reported')).toBeInTheDocument();
+
+    expect(row('host-errored').getByText('Collection error')).toHaveAttribute(
+      'title',
+      'vCenter collection error: dial tcp 10.0.0.5:443: i/o timeout',
+    );
+    expect(row('host-errored').getByTitle('degraded')).toHaveClass('bg-amber-500');
+
+    expect(row('host-pending').queryByText(/Stale data|Collection error/)).not.toBeInTheDocument();
+    expect(row('host-pending').getByTitle('online')).toHaveClass('bg-emerald-500');
+
+    expect(row('host-hybrid').queryByText(/Stale data|Collection error/)).not.toBeInTheDocument();
+    expect(row('host-hybrid').getByTitle('online')).toHaveClass('bg-emerald-500');
+
+    const search = screen.getByPlaceholderText('Search ESXi hosts');
+    await fireEvent.input(search, { target: { value: 'i/o timeout' } });
+    expect(container.querySelector('[data-vsphere-host-row="host-errored"]')).not.toBeNull();
+    expect(container.querySelector('[data-vsphere-host-row="host-health-stale"]')).toBeNull();
+    expect(container.querySelector('[data-vsphere-host-row="host-pending"]')).toBeNull();
+
+    await fireEvent.input(search, { target: { value: 'collection error' } });
+    expect(container.querySelector('[data-vsphere-host-row="host-errored"]')).not.toBeNull();
+    expect(container.querySelector('[data-vsphere-host-row="host-hybrid"]')).toBeNull();
+  });
 });

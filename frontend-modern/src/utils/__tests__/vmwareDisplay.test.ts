@@ -1,7 +1,27 @@
 import { describe, expect, it } from 'vitest';
 
-import type { ResourceVMwareMeta } from '@/types/resource';
-import { formatVmwareClusterServices } from '@/utils/vmwareDisplay';
+import type { Resource, ResourceVMwareMeta } from '@/types/resource';
+import {
+  formatVmwareClusterServices,
+  getVmwareStaleNotice,
+  isVmwareHealthStale,
+  isVmwareSourceImpaired,
+} from '@/utils/vmwareDisplay';
+
+const makeVmwareResource = (overrides: Partial<Resource> = {}): Resource =>
+  ({
+    id: 'esxi-01',
+    type: 'agent',
+    name: 'esxi-01.lab.local',
+    displayName: 'esxi-01.lab.local',
+    status: 'online',
+    platformType: 'vmware-vsphere',
+    platformScopes: ['vmware-vsphere'],
+    sourceType: 'api',
+    sources: ['vmware-vsphere'],
+    lastSeen: 1_700_000_000_000,
+    ...overrides,
+  }) as Resource;
 
 describe('vmwareDisplay', () => {
   describe('formatVmwareClusterServices', () => {
@@ -54,6 +74,93 @@ describe('vmwareDisplay', () => {
           clusterHaEnabled: true,
         } as ResourceVMwareMeta),
       ).toBe('HA enabled');
+    });
+  });
+
+  describe('getVmwareStaleNotice', () => {
+    it('returns null for healthy, pending, and unknown sightings without an error', () => {
+      expect(getVmwareStaleNotice(makeVmwareResource())).toBeNull();
+      expect(
+        getVmwareStaleNotice(
+          makeVmwareResource({ sourceStatus: { vmware: { status: 'online' } } }),
+        ),
+      ).toBeNull();
+      expect(
+        getVmwareStaleNotice(
+          makeVmwareResource({ sourceStatus: { vmware: { status: 'pending' } } }),
+        ),
+      ).toBeNull();
+      expect(
+        getVmwareStaleNotice(
+          makeVmwareResource({ sourceStatus: { 'vmware-vsphere': { status: 'unknown' } } }),
+        ),
+      ).toBeNull();
+    });
+
+    it('qualifies backend health-stale vSphere resources when no unrelated source explains it', () => {
+      const stale = makeVmwareResource({
+        health: {
+          verdict: 'stale',
+          reasons: [{ code: 'telemetry_stale', detail: '14m' }],
+        },
+      });
+      expect(getVmwareStaleNotice(stale)).toEqual({
+        badge: 'Stale data',
+        detail: 'No vCenter report for 14m — showing the last values received',
+        kind: 'stale',
+      });
+      expect(isVmwareHealthStale(stale)).toBe(true);
+      expect(isVmwareSourceImpaired(stale)).toBe(true);
+    });
+
+    it('does not blame vCenter when vCenter is online or only an unrelated source is stale', () => {
+      const hybridOnline = makeVmwareResource({
+        sourceStatus: { vmware: { status: 'online' }, agent: { status: 'stale' } },
+        health: {
+          verdict: 'stale',
+          reasons: [{ code: 'telemetry_stale', detail: '14m' }],
+        },
+      });
+      expect(getVmwareStaleNotice(hybridOnline)).toBeNull();
+      expect(isVmwareHealthStale(hybridOnline)).toBe(false);
+      expect(isVmwareSourceImpaired(hybridOnline)).toBe(false);
+
+      const agentOnlyStale = makeVmwareResource({
+        sourceStatus: { agent: { status: 'stale' } },
+        health: {
+          verdict: 'stale',
+          reasons: [{ code: 'telemetry_stale', detail: '14m' }],
+        },
+      });
+      expect(getVmwareStaleNotice(agentOnlyStale)).toBeNull();
+    });
+
+    it('classifies collection errors with error kind while preserving age and error detail', () => {
+      const errored = makeVmwareResource({
+        sourceStatus: {
+          vmware: { status: 'error', error: 'dial tcp 10.0.0.5:443: i/o timeout' },
+        },
+        health: {
+          verdict: 'stale',
+          reasons: [{ code: 'telemetry_stale', detail: '9m' }],
+        },
+      });
+      expect(getVmwareStaleNotice(errored)).toEqual({
+        badge: 'Stale data',
+        detail: 'vCenter collection error: dial tcp 10.0.0.5:443: i/o timeout (last report 9m ago)',
+        error: 'dial tcp 10.0.0.5:443: i/o timeout',
+        kind: 'error',
+      });
+      expect(isVmwareHealthStale(errored)).toBe(false);
+      expect(isVmwareSourceImpaired(errored)).toBe(true);
+    });
+
+    it('lets live top-level online sourceStatus override a stale platformData copy', () => {
+      const recovered = makeVmwareResource({
+        sourceStatus: { vmware: { status: 'online' } },
+        platformData: { sourceStatus: { vmware: { status: 'stale' } } },
+      });
+      expect(getVmwareStaleNotice(recovered)).toBeNull();
     });
   });
 });

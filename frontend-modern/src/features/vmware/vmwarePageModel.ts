@@ -907,20 +907,26 @@ const buildSearchHaystack = (parts: readonly unknown[]): string =>
     .join(' ')
     .toLowerCase();
 
-const commonResourceSearchFields = (resource: Resource): readonly unknown[] => [
-  resource.id,
-  resource.name,
-  resource.displayName,
-  resource.parentName,
-  resource.status,
-  resource.vmware?.connectionName,
-  resource.vmware?.vcenterHost,
-  resource.vmware?.managedObjectId,
-  resource.vmware?.datacenterName,
-  resource.vmware?.folderName,
-  resource.vmware?.overallStatus,
-  ...(resource.tags ?? []),
-];
+const commonResourceSearchFields = (resource: Resource): readonly unknown[] => {
+  const staleNotice = getVmwareStaleNotice(resource);
+  return [
+    resource.id,
+    resource.name,
+    resource.displayName,
+    resource.parentName,
+    resource.status,
+    resource.vmware?.connectionName,
+    resource.vmware?.vcenterHost,
+    resource.vmware?.managedObjectId,
+    resource.vmware?.datacenterName,
+    resource.vmware?.folderName,
+    resource.vmware?.overallStatus,
+    staleNotice?.badge,
+    staleNotice?.kind === 'error' ? 'collection error' : undefined,
+    staleNotice?.detail,
+    ...(resource.tags ?? []),
+  ];
+};
 
 const filterBySearch = <T>(
   items: T[],
