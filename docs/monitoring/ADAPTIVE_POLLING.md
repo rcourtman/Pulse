@@ -108,6 +108,29 @@ scheduler uses a 750ms base and a 4-second cap. An open breaker can defer
 execution independently of that delay. Read the connection's recorded
 `breaker.retryAt` rather than calculating it from the scheduler backoff.
 
+### Tell whether the breaker is still holding a connection
+
+Use the affected connection's row in the signed-in
+[Scheduler Health comparison](../api/SCHEDULER_HEALTH.md#compare-two-poll-snapshots).
+The Prometheus breaker gauges identify a connection by type and name, not
+workspace. Two PBS connections called `backup` on one Pulse server share a
+breaker series. A fresh scrape can therefore show an open breaker whose
+deadline belongs to the other workspace.
+
+- **Open with a future `retryAt`:** The recorded deadline is the earliest
+  the breaker can admit a probe, not when a worker will run it. Compare the
+  deadline with current UTC before calling it a wait now. The snapshot's
+  `updatedAt` is the request start, so a deadline later than `updatedAt`
+  could already have elapsed by the time you get the response.
+- **Open with an elapsed `retryAt`:** The recorded wait has elapsed, but
+  the open state can remain until the scheduler tries a probe. Check the
+  queue and claimed-poll stages above, then compare that connection's next
+  normal poll result. Zero seconds on the gauge is not a success.
+- **Closed, missing, or no readable deadline:** Do not infer a successful
+  poll or an active breaker delay from that alone. Check the row's
+  `lastSuccess` and current error. A connection with a new partial result
+  may still have missing readings.
+
 ## ⚙️ Configuration
 Adaptive polling is **disabled by default**.
 
