@@ -548,6 +548,23 @@ unacknowledged alert beneath the node name. A node can still report **Ready** wh
 its root disk has a warning. Expand the row to see all open alerts and, for metric
 alerts with a current evaluation, the levels that trigger and clear them.
 
+### Unreported ResourceQuota usage and limits
+
+On **Kubernetes → Configuration** (`/kubernetes/configuration`), **ResourceQuota**
+rows in the **Policy** table separate missing observations from an observed `0` or
+an absent limit:
+
+- **Spec / limits** counts only reported hard limits (`<n> hard limit` /
+  `<n> hard limits`), and reads `Limits not reported` when the report includes no
+  hard limits rather than claiming no limit exists.
+- **Observed state** shows `<resource> unknown/<limit>` when usage is unreported,
+  `<resource> <usage>/—` when the hard limit is unreported, and `No quota values`
+  when neither map has entries.
+- Expanding the row opens **Quota (used of hard limit)**: reported pairs read
+  `<usage> of <limit>` (including `0 of <limit>` for an observed zero), while
+  missing sides read `Usage not reported · limit <limit>`,
+  `<usage> used · limit not reported`, or `Usage not reported · limit not reported`.
+
 ### Stale Kubernetes readings
 
 A merged host agent or an attached availability check can keep a node or cluster
