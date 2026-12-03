@@ -575,6 +575,68 @@ class TrueNASDocsTest(unittest.TestCase):
             with self.subTest(table_marker=marker):
                 self.assertIn(marker, table_tsx)
 
+    def test_truenas_stale_and_drawer_qualification_docs_match_ui(self):
+        prose = " ".join(DOC.read_text(encoding="utf-8").split())
+        for phrase in (
+            "hits a collection error (`error`, `failed`, `unauthorized`, `offline`, or `degraded`)",
+            "initial `pending` discovery stays quiet unless backend health explicitly marks the resource stale",
+            "backend health staleness (`verdict: stale` or `telemetry_stale`) is qualified with report-age detail",
+            "Storage search matches stale labels and collection-error text",
+            "positive green status tones are demoted to neutral while every last-reported value and all warning or danger tones remain visible",
+            "hybrid appliances with a connected Pulse agent keep live agent host metrics flowing when only the TrueNAS API stalled unless backend health itself marked the system stale",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, prose)
+
+        self.assertEqual(
+            DOC.read_bytes(),
+            (ROOT / "frontend-modern/public/docs/TRUENAS.md").read_bytes(),
+        )
+
+        surface_tsx = (
+            ROOT / "frontend-modern/src/features/truenas/TrueNASPageSurface.tsx"
+        ).read_text(encoding="utf-8")
+        for marker in (
+            'data-testid="truenas-overview-stale-notice"',
+            "isPendingTrueNASSource",
+            "if (isPendingTrueNASSource(resource) && !getResourceStaleness(resource)) return false;",
+        ):
+            with self.subTest(surface_marker=marker):
+                self.assertIn(marker, surface_tsx)
+
+        dataset_state_ts = (
+            ROOT / "frontend-modern/src/utils/truenasDatasetState.ts"
+        ).read_text(encoding="utf-8")
+        for marker in (
+            "entry.code === 'telemetry_stale'",
+            "health.verdict !== 'stale'",
+            "(last report ${age} ago)",
+            "No TrueNAS report for ${age} — showing the last values received.",
+        ):
+            with self.subTest(dataset_state_marker=marker):
+                self.assertIn(marker, dataset_state_ts)
+
+        drawer_model_ts = (
+            ROOT / "frontend-modern/src/components/Infrastructure/resourceDetailDrawerTrueNASModel.ts"
+        ).read_text(encoding="utf-8")
+        for marker in (
+            "withoutStaleSuccessTones",
+            "detailRow.tone === 'success' ? { ...detailRow, tone: 'default' } : detailRow",
+        ):
+            with self.subTest(drawer_model_marker=marker):
+                self.assertIn(marker, drawer_model_ts)
+
+        history_model_ts = (
+            ROOT / "frontend-modern/src/components/Infrastructure/resourceDetailDrawerMetricsHistoryModel.ts"
+        ).read_text(encoding="utf-8")
+        for marker in (
+            "getRetainedTrueNASReading",
+            "getResourceSourceHealth(resource, 'agent') === 'connected'",
+            "!getResourceStaleness(resource)",
+        ):
+            with self.subTest(history_model_marker=marker):
+                self.assertIn(marker, history_model_ts)
+
 
 if __name__ == "__main__":
     unittest.main()
