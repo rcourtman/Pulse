@@ -133,6 +133,43 @@ class UnifiedResourcesStaleHelpDocsTest(unittest.TestCase):
             with self.subTest(marker=marker):
                 self.assertIn(marker, hosts_table)
 
+    def test_unified_resources_documents_docker_compose_health_truthfulness(self):
+        doc = norm(doc_text("docs/UNIFIED_RESOURCES.md"))
+        for phrase in (
+            "**Docker Compose Applications** (`/docker/applications`): **Some Compose application readings are stale.**",
+            "shows a green **Healthy** pill only when every container is running and confirms a Docker healthcheck",
+            "the row shows **Running** under the **Running normally** filter (compact **Running**)",
+            "stay under **Attention** (showing `<N> needs attention` / `<N> need attention` or the amber stale cue)",
+            "neutral **Not all running** status (compact **Not all up**, detail `Not all containers report running.`)",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, doc)
+
+        docker_apps = doc_text(
+            "frontend-modern/src/features/docker/DockerApplications.tsx"
+        )
+        for marker in (
+            "label: 'Running normally'",
+            "compactLabel: 'Running'",
+            "label: 'Not all running'",
+            "compactLabel: 'Not all up'",
+            "status === 'other' ? 'Not all running' : allHealthy ? 'Healthy' : 'Running'",
+            "status === 'other' ? 'Not all containers report running.' : statusLabel",
+        ):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, docker_apps)
+
+        compose_model = doc_text(
+            "frontend-modern/src/features/docker/dockerComposeApplication.ts"
+        )
+        for marker in (
+            "export function summarizeComposeContainers(app: DockerComposeApplication)",
+            "allRunning &&= variant === 'success';",
+            "allHealthy &&= variant === 'success' && label === 'Healthy';",
+        ):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, compose_model)
+
 
 if __name__ == "__main__":
     unittest.main()
