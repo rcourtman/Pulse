@@ -366,6 +366,56 @@ class WatchdogHelpDocsTest(unittest.TestCase):
             scheduler_doc,
         )
 
+        # Verify detached Availability planning-age visibility through panic recovery (#5733, #5774).
+        avail_plan_fn = schedule_src.split(
+            "func (m *Monitor) startAvailabilityPollPlan(", 1
+        )[1].split("\nfunc ", 1)[0]
+        self.assertIn("!q.availabilityPlanSlot.TryLock()", avail_plan_fn)
+        self.assertIn("defer progress.finishPlanning(id)", avail_plan_fn)
+        self.assertIn('defer recoverFromPanic("availabilityPollPlan")', avail_plan_fn)
+        self.assertLess(
+            avail_plan_fn.index("defer progress.finishPlanning(id)"),
+            avail_plan_fn.index('defer recoverFromPanic("availabilityPollPlan")'),
+        )
+        avail_plan_docs = (
+            (
+                "docs/monitoring/PROMETHEUS_METRICS.md",
+                (
+                    "Availability check planning runs in its own single-slot detached pass, so a slow Availability catalog read or blocked synchronous panic recovery log write also keeps pulse_scheduler_poll_planning_age_seconds rising until that pass returns and releases its slot, even while ordinary provider poll cycles continue advancing",
+                    "Because the gauge is process-wide without labels, compare pulse_monitor_poll_total and pulse_monitor_poll_staleness_seconds by instance_type to tell whether only Availability planning is blocked or ordinary provider polling has also stalled",
+                ),
+            ),
+            (
+                "docs/monitoring/ADAPTIVE_POLLING.md",
+                (
+                    "Availability check planning runs in its own single-slot detached pass, so a slow Availability catalog read or blocked synchronous panic recovery log write also stays visible in pulse_scheduler_poll_planning_age_seconds until that pass returns and releases its slot, even while ordinary provider poll cycles continue advancing",
+                ),
+            ),
+            (
+                "docs/ALERTING.md",
+                (
+                    "Availability check planning runs in its own single-slot detached pass, so a blocked Availability catalog read or synchronous panic recovery log write also keeps pulse_scheduler_poll_planning_age_seconds rising until that pass returns and releases its slot, even while ordinary provider poll cycles continue advancing",
+                ),
+            ),
+            (
+                "frontend-modern/public/docs/ALERTING.md",
+                (
+                    "Availability check planning runs in its own single-slot detached pass, so a blocked Availability catalog read or synchronous panic recovery log write also keeps pulse_scheduler_poll_planning_age_seconds rising until that pass returns and releases its slot, even while ordinary provider poll cycles continue advancing",
+                ),
+            ),
+            (
+                "docs/api/SCHEDULER_HEALTH.md",
+                (
+                    "Availability check planning runs in its own single-slot detached pass, so a blocked Availability catalog read or synchronous panic recovery log write also stays visible in pulse_scheduler_poll_planning_age_seconds until that pass returns and releases its slot, even while ordinary provider poll cycles continue advancing",
+                ),
+            ),
+        )
+        for rel_path, phrases in avail_plan_docs:
+            text = plain((ROOT / rel_path).read_text(encoding="utf-8"))
+            for phrase in phrases:
+                with self.subTest(avail_plan_doc=rel_path, phrase=phrase):
+                    self.assertIn(phrase, text)
+
 
 if __name__ == "__main__":
     unittest.main()

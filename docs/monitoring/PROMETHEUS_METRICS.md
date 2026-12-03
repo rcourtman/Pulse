@@ -340,7 +340,15 @@ When a monitor is retired while a planning pass is reading rosters, Pulse
 abandons the returned plan once cancellation is observed instead of queuing
 tasks or running post-plan statistics and alert reconciliation, while keeping
 the still-running pass visible in `pulse_scheduler_poll_planning_age_seconds`
-until it returns. Zero means no active planning wait is measured at scrape time,
+until it returns. Availability check planning runs in its own single-slot
+detached pass, so a slow Availability catalog read or blocked synchronous panic
+recovery log write also keeps `pulse_scheduler_poll_planning_age_seconds`
+rising until that pass returns and releases its slot, even while ordinary
+provider poll cycles continue advancing. Because the gauge is process-wide
+without labels, compare `pulse_monitor_poll_total` and
+`pulse_monitor_poll_staleness_seconds` by `instance_type` to tell whether only
+Availability planning is blocked or ordinary provider polling has also stalled.
+Zero means no active planning wait is measured at scrape time,
 not that polling is healthy or that the watchdog heartbeat or alert rules ran.
 
 Also check `pulse_scheduler_poll_post_plan_age_seconds` on successive scrapes.

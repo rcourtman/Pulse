@@ -450,7 +450,12 @@ is not zero):
   returned plan once cancellation is observed instead of queuing tasks or
   running post-plan statistics and alert reconciliation, while keeping any
   still-running roster read visible in
-  `pulse_scheduler_poll_planning_age_seconds` until it returns. Zero means no
+  `pulse_scheduler_poll_planning_age_seconds` until it returns. Availability
+  check planning runs in its own single-slot detached pass, so a blocked
+  Availability catalog read or synchronous panic recovery log write also keeps
+  `pulse_scheduler_poll_planning_age_seconds` rising until that pass returns
+  and releases its slot, even while ordinary provider poll cycles continue
+  advancing. Zero means no
   active planning wait is measured at scrape time, not that polling recovered
   or that alert rules ran.
 - **Unfinished post-planning work:** also check
