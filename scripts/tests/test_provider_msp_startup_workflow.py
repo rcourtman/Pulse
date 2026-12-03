@@ -44,6 +44,25 @@ class ProviderMSPStartupWorkflowTest(unittest.TestCase):
                     self.assertFalse(triggered(paths, provider[event]["paths"]))
                     self.assertTrue(triggered(paths, docs[event]["paths"]))
 
+    def test_frontend_unit_changes_still_reach_build_and_test_not_compose(self):
+        provider = triggers("provider-msp-startup.yml")
+        build = triggers("build-and-test.yml")
+        for event in ("pull_request", "push"):
+            for path in (
+                "frontend-modern/src/__tests__/useAppRuntimeState.test.ts",
+                "frontend-modern/src/features/docs/__tests__/missingDataFAQ.test.ts",
+                "frontend-modern/src/components/__tests__/Login.test.tsx",
+            ):
+                with self.subTest(event=event, path=path):
+                    self.assertFalse(triggered(
+                        [path, "frontend-modern/public/docs/PBS.md"],
+                        provider[event]["paths"],
+                    ))
+                    # Build and Test does not filter these paths out at the
+                    # workflow level; its frontend unit job owns the suites.
+                    patterns = build[event].get("paths")
+                    self.assertTrue(patterns is None or triggered([path], patterns))
+
     def test_mixed_diffs_still_prove_exact_source_startup(self):
         provider = triggers("provider-msp-startup.yml")
         for event in ("pull_request", "push"):
@@ -55,6 +74,9 @@ class ProviderMSPStartupWorkflowTest(unittest.TestCase):
                 "deploy/provider-msp/compose.yml",
                 "scripts/installtests/provider_msp_startup_test.go",
                 "frontend-modern/src/App.tsx",
+                "frontend-modern/src/components/__tests__/setup.ts",
+                "frontend-modern/public/example.test.ts",
+                "frontend-modern/vite.config.ts",
                 "frontend-modern/public/docs/diagram.svg",
                 "frontend-modern/public/help.md",
                 "frontend-modern/package-lock.json",
@@ -64,7 +86,11 @@ class ProviderMSPStartupWorkflowTest(unittest.TestCase):
             ):
                 with self.subTest(event=event, path=path):
                     self.assertTrue(triggered(
-                        ["frontend-modern/public/docs/PBS.md", path],
+                        [
+                            "frontend-modern/public/docs/PBS.md",
+                            "frontend-modern/src/stores/__tests__/websocket-resilience.test.ts",
+                            path,
+                        ],
                         provider[event]["paths"],
                     ))
 
