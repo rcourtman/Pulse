@@ -92,8 +92,9 @@ The scheduler's record of each connection's recent poll results. For Availabilit
 *   **`pollStatus`**: `lastSuccess` timestamp, the current outstanding `lastError` if present, and `consecutiveFailures`. A complete success clears the error. A partial read can record both a success and a `partial` error with no consecutive failures. Proxmox VE startup and reconnect construction failures populate `pollStatus`, breaker state, and staleness tracking immediately. TrueNAS and VMware pollers drop explicit shutdown cancellations without fabricating poll failures while still reporting genuine poll timeouts, and fence in-flight completions against active provider ownership so deleted, paused, or unreadable-config fail-closed connections cannot resurrect cached state or overwrite a replacement provider.
 *   **`breaker`**: `state` (`closed`/`open`/`half_open`), `retryAt` next retry, `since` state start, `lastTransition` timestamp.
 *   **`deadLetter`**: `present` flag, `reason` (e.g., `permanent_failure`),
-    `retryCount` and the recorded `nextRetry`. This time does not schedule a
-    poll. When a later scheduled result succeeds, Pulse removes the terminal
+    `retryCount`, `lastAttempt` (when Pulse last recorded a terminal failure
+    for this entry) and the recorded `nextRetry`. The retry time does not schedule
+    a poll. When a later scheduled result succeeds, Pulse removes the terminal
     entry. A partial read can clear that entry and still leave a
     `pollStatus.lastError` with category `partial`.
 
@@ -315,7 +316,8 @@ jq -ne --slurpfile earlier "$earlier" --slurpfile later "$later" \
   def retry_context:
     if . == null then null else
       {breaker: {state: .breaker.state, retryAt: .breaker.retryAt},
-       deadLetter: {present: .deadLetter.present, nextRetry: .deadLetter.nextRetry}}
+       deadLetter: {present: .deadLetter.present, lastAttempt: .deadLetter.lastAttempt,
+                    nextRetry: .deadLetter.nextRetry}}
     end;
   ($earlier | snapshot) as $a | ($later | snapshot) as $b |
   ($a.updatedAt | capture_time) as $first | ($b.updatedAt | capture_time) as $second |
@@ -332,7 +334,11 @@ jq -ne --slurpfile earlier "$earlier" --slurpfile later "$later" \
         lastErrorAt: movement($before.lastErrorAt; $after.lastErrorAt)}
      end) as $movement |
      {key: $key, before: $before, after: $after,
-      retry: {before: ($old[$key] | retry_context), after: ($new[$key] | retry_context)},
+      retry: {before: ($old[$key] | retry_context), after: ($new[$key] | retry_context),
+              terminalAttemptMovement:
+                (if $old[$key].deadLetter.present == true and $new[$key].deadLetter.present == true
+                 then movement($old[$key].deadLetter.lastAttempt; $new[$key].deadLetter.lastAttempt)
+                 else null end)},
       resultMovement: $movement,
       resultTiming: (if $movement == null then null else
         {lastSuccess: timing($movement.lastSuccess; $after.lastSuccess; $first; $second),
@@ -429,7 +435,16 @@ that time the breaker may still show the same state until work reaches it.
 If `deadLetter.present` is true, the scheduler has recorded this connection
 in its dead-letter queue. Older builds may keep the entry after recovery.
 A null `nextRetry` means this snapshot has no recorded retry time for it.
-A retry timestamp changing or passing does not mean a poll ran.
+A retry timestamp changing or passing does not mean a poll ran. If both
+captures show an entry, check `retry.terminalAttemptMovement`. An `advanced`
+`lastAttempt` distinguishes a newly recorded terminal failure from the same
+entry still being listed. It dates the dead-letter record, not when the
+provider failed. Use `pollStatus.lastError` in the private snapshot to place
+the poll result in your observation window. An `unchanged` entry does not
+rule out other poll attempts. `appeared` means the timestamp is newly visible,
+not necessarily new. Missing or unreadable timestamps are not evidence of a
+new terminal failure. If the entry is only in one capture, no movement is
+reported. A removed entry alone does not prove that readings recovered.
 Only the poll fields are included in `changes`. If neither result moved
 after the normal polling interval and any recorded wait, keep this as a
 gap in recorded results. Don't reset the breaker or retry just to check it.
