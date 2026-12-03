@@ -380,6 +380,12 @@ export const VsphereHostsTable: Component<{
                       vmCountByHost().get(asTrimmedString(meta()?.managedObjectId) || '') ?? 0;
                     const mobilePowerException = () => getMobilePowerException(meta()?.powerState);
                     const staleNotice = () => getVmwareStaleNotice(host);
+                    const powerLabel = () => formatVmwarePowerState(meta()?.powerState);
+                    const powerVariant = () => getVmwarePowerStateVariant(meta()?.powerState);
+                    const powerLabelIsRetained = () =>
+                      Boolean(staleNotice() && asTrimmedString(meta()?.powerState));
+                    const powerDotVariant = () =>
+                      staleNotice() && powerVariant() === 'success' ? 'muted' : powerVariant();
                     const displayStatus = () => getVmwareResourceDisplayStatus(host);
                     const indicator = () => getSimpleStatusIndicator(displayStatus());
                     const metricsKey = () => buildMetricKeyForUnifiedResource(host);
@@ -475,8 +481,22 @@ export const VsphereHostsTable: Component<{
                                     </span>
                                   )}
                                 </Show>
+                                <Show when={powerLabelIsRetained()}>
+                                  <span
+                                    class="block whitespace-normal text-[10px] md:hidden"
+                                    classList={{
+                                      'text-red-800 dark:text-red-300': powerVariant() === 'danger',
+                                      'text-amber-800 dark:text-amber-300':
+                                        powerVariant() === 'warning',
+                                      'text-base-content':
+                                        powerVariant() !== 'danger' && powerVariant() !== 'warning',
+                                    }}
+                                  >
+                                    Last power: {powerLabel()}
+                                  </span>
+                                </Show>
                               </div>
-                              <Show when={mobilePowerException()}>
+                              <Show when={!powerLabelIsRetained() && mobilePowerException()}>
                                 {(power) => (
                                   <MetadataBadge
                                     size="xs"
@@ -515,13 +535,18 @@ export const VsphereHostsTable: Component<{
                             <div class="flex items-center gap-2">
                               <StatusDot
                                 size="sm"
-                                variant={getVmwarePowerStateVariant(meta()?.powerState)}
+                                variant={powerDotVariant()}
                                 title={meta()?.powerState || 'unknown'}
                                 ariaHidden
                               />
-                              <span class="text-base-content">
-                                {formatVmwarePowerState(meta()?.powerState)}
-                              </span>
+                              <div class="min-w-0 whitespace-normal text-base-content">
+                                <span class="block">{powerLabel()}</span>
+                                <Show when={powerLabelIsRetained()}>
+                                  <span class="block text-[10px] leading-tight text-muted">
+                                    Last reported
+                                  </span>
+                                </Show>
+                              </div>
                             </div>
                           </TableCell>
                           <TableCell

@@ -175,9 +175,15 @@ describe('VsphereHostsTable', () => {
       name: 'esxi-offline.lab.local',
       status: 'offline',
       sourceStatus: stale,
+      vmware: { ...staleHost.vmware!, powerState: 'poweredOff' },
     });
     const healthyHost = makeHost({ id: 'host-fresh', name: 'esxi-fresh.lab.local' });
-    const [hosts, setHosts] = createSignal([staleHost, offlineStale, healthyHost]);
+    const unknownStale = makeHost({
+      id: 'host-unknown',
+      sourceStatus: stale,
+      vmware: { ...staleHost.vmware!, powerState: undefined },
+    });
+    const [hosts, setHosts] = createSignal([staleHost, offlineStale, healthyHost, unknownStale]);
 
     const { container } = render(() => (
       <VsphereHostsTable
@@ -196,12 +202,21 @@ describe('VsphereHostsTable', () => {
       'vCenter has not updated this recently: vCenter poll timed out',
     );
     expect(row('host-stale').getByTitle('degraded')).toHaveClass('bg-amber-500');
+    expect(row('host-stale').getByText('Last reported').closest('td')).toHaveTextContent('On');
+    expect(row('host-stale').getByText('Last power: On')).toHaveClass('md:hidden');
+    expect(row('host-stale').getByTitle('poweredOn')).not.toHaveClass('bg-emerald-500');
     expect(row('host-stale').getByTestId('responsive-metric-cell')).toBeInTheDocument();
     expect(row('host-stale').getByTestId('stacked-memory-bar')).toBeInTheDocument();
 
     expect(row('host-offline').getByText('Stale data')).toBeInTheDocument();
     expect(row('host-offline').getByTitle('offline')).toHaveClass('bg-red-500');
+    expect(row('host-offline').getByText('Last reported').closest('td')).toHaveTextContent('Off');
+    expect(row('host-offline').getByTitle('poweredOff')).toHaveClass('bg-red-500');
+    expect(row('host-offline').getByText('Last power: Off')).toHaveClass('text-red-800');
+    expect(row('host-unknown').queryByText(/Last reported|Last power:/)).not.toBeInTheDocument();
+    expect(row('host-unknown').getByTitle('Power state: Unknown')).toHaveTextContent('Unknown');
     expect(row('host-fresh').queryByText('Stale data')).not.toBeInTheDocument();
+    expect(row('host-fresh').getByTitle('poweredOn')).toHaveClass('bg-emerald-500');
 
     setHosts([
       {
@@ -211,9 +226,12 @@ describe('VsphereHostsTable', () => {
       },
       offlineStale,
       healthyHost,
+      unknownStale,
     ]);
 
     expect(row('host-stale').queryByText('Stale data')).not.toBeInTheDocument();
+    expect(row('host-stale').queryByText(/Last reported|Last power:/)).not.toBeInTheDocument();
+    expect(row('host-stale').getByTitle('poweredOn')).toHaveClass('bg-emerald-500');
     expect(row('host-stale').getByTitle('online')).toHaveClass('bg-emerald-500');
   });
   it('shows the vCenter column by connection name only when several vCenters are connected', () => {
