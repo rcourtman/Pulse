@@ -120,10 +120,21 @@ func (cmd *dockerHostCommand) hasExpired(now time.Time) bool {
 	return now.After(*cmd.status.ExpiresAt)
 }
 
+// finishDockerCommand releases the monitor lock before emitting a diagnostic.
+// Callers publish state and indexes first and capture values, not mutable
+// command fields, before handing off to the log sink.
+func (m *Monitor) finishDockerCommand(diagnostic *func()) {
+	m.mu.Unlock()
+	if *diagnostic != nil {
+		(*diagnostic)()
+	}
+}
+
 // queueDockerStopCommand enqueues a stop command for the specified docker host.
 func (m *Monitor) queueDockerStopCommand(hostID string) (models.DockerHostCommandStatus, error) {
 	m.mu.Lock()
-	defer m.mu.Unlock()
+	var diagnostic func()
+	defer m.finishDockerCommand(&diagnostic)
 
 	hostID = normalizeDockerHostID(hostID)
 	if hostID == "" {
@@ -155,18 +166,22 @@ func (m *Monitor) queueDockerStopCommand(hostID string) (models.DockerHostComman
 
 	m.state.SetDockerHostPendingUninstall(hostID, true)
 	m.state.SetDockerHostCommand(hostID, &cmd.status)
-	log.Info().
-		Str("dockerHostID", hostID).
-		Str("commandID", cmd.status.ID).
-		Msg("Queued docker host stop command")
+	status := cmd.status
+	diagnostic = func() {
+		log.Info().
+			Str("dockerHostID", hostID).
+			Str("commandID", status.ID).
+			Msg("Queued docker host stop command")
+	}
 
-	return cmd.status, nil
+	return status, nil
 }
 
 // QueueDockerContainerUpdateCommand enqueues an update command for a specific container.
 func (m *Monitor) QueueDockerContainerUpdateCommand(hostID, containerID, containerName string) (models.DockerHostCommandStatus, error) {
 	m.mu.Lock()
-	defer m.mu.Unlock()
+	var diagnostic func()
+	defer m.finishDockerCommand(&diagnostic)
 
 	hostID = normalizeDockerHostID(hostID)
 	if hostID == "" {
@@ -215,21 +230,25 @@ func (m *Monitor) QueueDockerContainerUpdateCommand(hostID, containerID, contain
 	m.dockerCommandIndex[cmd.status.ID] = hostID
 
 	m.state.SetDockerHostCommand(hostID, &cmd.status)
-	log.Info().
-		Str("dockerHostID", hostID).
-		Str("containerId", containerID).
-		Str("containerName", containerName).
-		Str("commandID", cmd.status.ID).
-		Msg("Queued docker container update command")
+	status := cmd.status
+	diagnostic = func() {
+		log.Info().
+			Str("dockerHostID", hostID).
+			Str("containerId", containerID).
+			Str("containerName", containerName).
+			Str("commandID", status.ID).
+			Msg("Queued docker container update command")
+	}
 
-	return cmd.status, nil
+	return status, nil
 }
 
 // QueueDockerUpdateAllCommand enqueues an update_all command for a docker host.
 // The monitor selects containers with UpdateStatus.UpdateAvailable == true and includes their IDs in the payload.
 func (m *Monitor) QueueDockerUpdateAllCommand(hostID string) (models.DockerHostCommandStatus, error) {
 	m.mu.Lock()
-	defer m.mu.Unlock()
+	var diagnostic func()
+	defer m.finishDockerCommand(&diagnostic)
 
 	hostID = normalizeDockerHostID(hostID)
 	if hostID == "" {
@@ -312,19 +331,23 @@ func (m *Monitor) QueueDockerUpdateAllCommand(hostID string) (models.DockerHostC
 	m.dockerCommandIndex[cmd.status.ID] = hostID
 
 	m.state.SetDockerHostCommand(hostID, &cmd.status)
-	log.Info().
-		Str("dockerHostID", hostID).
-		Int("containers", len(containerIDs)).
-		Str("commandID", cmd.status.ID).
-		Msg("Queued docker update all command")
+	status := cmd.status
+	diagnostic = func() {
+		log.Info().
+			Str("dockerHostID", hostID).
+			Int("containers", len(containerIDs)).
+			Str("commandID", status.ID).
+			Msg("Queued docker update all command")
+	}
 
-	return cmd.status, nil
+	return status, nil
 }
 
 // QueueDockerCheckUpdatesCommand queues a command to check for container updates on a Docker host.
 func (m *Monitor) QueueDockerCheckUpdatesCommand(hostID string) (models.DockerHostCommandStatus, error) {
 	m.mu.Lock()
-	defer m.mu.Unlock()
+	var diagnostic func()
+	defer m.finishDockerCommand(&diagnostic)
 
 	hostID = normalizeDockerHostID(hostID)
 	if hostID == "" {
@@ -358,12 +381,15 @@ func (m *Monitor) QueueDockerCheckUpdatesCommand(hostID string) (models.DockerHo
 	m.dockerCommandIndex[cmd.status.ID] = hostID
 
 	m.state.SetDockerHostCommand(hostID, &cmd.status)
-	log.Info().
-		Str("dockerHostID", hostID).
-		Str("commandID", cmd.status.ID).
-		Msg("Queued docker check updates command")
+	status := cmd.status
+	diagnostic = func() {
+		log.Info().
+			Str("dockerHostID", hostID).
+			Str("commandID", status.ID).
+			Msg("Queued docker check updates command")
+	}
 
-	return cmd.status, nil
+	return status, nil
 }
 
 // GetDockerCommandStatus returns the current status of a docker host command
@@ -398,7 +424,8 @@ func (m *Monitor) GetDockerCommandStatus(commandID string) (models.DockerHostCom
 
 func (m *Monitor) getDockerCommandPayload(hostID string) (map[string]any, *models.DockerHostCommandStatus) {
 	m.mu.Lock()
-	defer m.mu.Unlock()
+	var diagnostic func()
+	defer m.finishDockerCommand(&diagnostic)
 
 	hostID = normalizeDockerHostID(hostID)
 	if hostID == "" {
@@ -421,10 +448,13 @@ func (m *Monitor) getDockerCommandPayload(hostID string) (map[string]any, *model
 			m.state.SetDockerHostPendingUninstall(hostID, false)
 		}
 
-		log.Warn().
-			Str("dockerHostID", hostID).
-			Str("commandID", cmd.status.ID).
-			Msg("Docker command expired prior to dispatch")
+		commandID := cmd.status.ID
+		diagnostic = func() {
+			log.Warn().
+				Str("dockerHostID", hostID).
+				Str("commandID", commandID).
+				Msg("Docker command expired prior to dispatch")
+		}
 		delete(m.dockerCommands, hostID)
 		delete(m.dockerCommandIndex, cmd.status.ID)
 		return nil, nil
