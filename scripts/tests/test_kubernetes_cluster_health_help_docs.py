@@ -44,6 +44,23 @@ class KubernetesClusterHealthHelpDocsTest(unittest.TestCase):
         self.assertIn("Scaled to 0", normalized)
         self.assertIn("omits zero replica counts", normalized)
 
+    def test_kubernetes_doc_covers_collection_error_and_degraded_cues(self) -> None:
+        doc = (ROOT / "docs/KUBERNETES.md").read_text(encoding="utf-8")
+        normalized = " ".join(doc.split())
+
+        for phrase in (
+            "**Some Kubernetes collection sources are degraded**",
+            "Readiness and alerts may reflect an older report because Pulse could not refresh Kubernetes data. Check the Pulse agent and cluster API connection.",
+            "**Collection error**",
+            "**Collection degraded**",
+            "Kubernetes collection error — showing the last report received.",
+            "Kubernetes collection is degraded — showing the last report received.",
+            "reports stale Kubernetes health telemetry without an unrelated source explaining the staleness",
+            "compact inline **Stale data**, **Collection error**, or **Collection degraded** cue beneath the name",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, normalized)
+
 
 if __name__ == "__main__":
     unittest.main()

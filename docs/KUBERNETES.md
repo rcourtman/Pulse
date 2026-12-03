@@ -560,7 +560,8 @@ items as healthy:
   ready or `Succeeded` pods, and Deployments meeting a positive desired replica count).
 - **`<n> to check`** appears in amber when any child has a warning or danger status
   (such as `NotReady`, `Unschedulable`, `Offline`, `Pending`, `Not ready`, `Failed`,
-  `CrashLoopBackOff`, under-replicated Deployments, or **Stale data**).
+  `CrashLoopBackOff`, under-replicated Deployments, **Stale data**, **Collection error**,
+  or **Collection degraded**).
 - **`<n> unknown`** (on **Nodes** and **Pods**) and **`<n> unknown or scaled down`**
   (on **Deployments**) show remaining unconfirmed items separately in muted text,
   neither healthy nor counted in `to check`. Because the Kubernetes API omits zero
@@ -592,41 +593,55 @@ go stale or hit a collection error, Pulse marks affected clusters, nodes, pods,
 Deployments, controllers, and the remaining inventory tables (**Autoscaling**,
 **Services**, **Networking**, **Storage**, **Configuration**, **Policy**, and
 **Events**), along with **Active Alerts** on **Kubernetes → Overview**, with
-**Stale data** instead of presenting retained healthy states as current.
+**Stale data**, **Collection error**, or **Collection degraded** instead of
+presenting retained healthy states as current.
 
 - **Page-level banner across all Kubernetes tabs.** When any Kubernetes resource
-  source has explicitly aged out, an amber warning banner (**Some Kubernetes
-  readings are stale**: `Readiness and alerts may reflect an older report.
-  Check that the Pulse agent is still reporting Kubernetes data.`) appears
-  above the active tab across **Overview**, **Nodes**, **Workloads**,
+  source has explicitly aged out—or reports stale Kubernetes health telemetry
+  without an unrelated source explaining the staleness—an amber warning banner
+  (**Some Kubernetes readings are stale**: `Readiness and alerts may reflect an
+  older report. Check that the Pulse agent is still reporting Kubernetes data.`)
+  appears above the active tab across **Overview**, **Nodes**, **Workloads**,
   **Services**, **Storage**, **Configuration**, and **Events** (including when
-  opening a bookmarked tab directly) while keeping retained incidents, tab rows,
-  and workload controls visible, without labelling a pending or unrelated
-  (agent-only) source stale, and clears automatically when live reporting
-  recovers.
+  opening a bookmarked tab directly). When Kubernetes collection sources report
+  an error or degraded state without a stale reading, the banner instead reads
+  **Some Kubernetes collection sources are degraded** (`Readiness and alerts may
+  reflect an older report because Pulse could not refresh Kubernetes data. Check
+  the Pulse agent and cluster API connection.`). Each banner keeps retained
+  incidents, tab rows, and workload controls visible, without labelling a pending
+  or unrelated (agent-only) source stale, and clears automatically when live
+  reporting recovers.
 - **Worse states stay first.** Failure and attention states such as **Offline**,
   **NotReady**, **Unschedulable**, **Failed**, **CrashLoopBackOff** and replica
-  shortfalls remain visible ahead of **Stale data**. Across inventory tables,
-  stale online or unknown rows read as amber **Stale data** while worse
-  **Offline** and **Degraded** verdicts stay first. On **Events**, rows keep
-  their **Warning** and **Normal** severity dots and add an amber **Stale data**
-  cue beneath the event name. On **Active Alerts**, rows keep their
-  **Critical**, **Warning** and **Info** severity indicators and add an amber
-  **Stale data** cue beneath the affected resource name.
-- **Filters, search and overview placement.** Stale Kubernetes resources leave
-  **Healthy** and appear under **Degraded**. Stale nodes also appear in
-  **Nodes needing attention** on **Kubernetes → Overview**. Inventory table
-  search matches the **Stale data** label and recorded Kubernetes source error
-  text.
-- **Inline drawer context.** Expanding a stale Kubernetes resource, inline
-  record drawer (ConfigMaps, Secrets, ServiceAccounts, RBAC, Policy and Events),
-  or **Active Alerts** row shows an amber **Stale data** notice
-  (`Showing the last Kubernetes report — no fresh update received recently.` or
-  `No Kubernetes report for <age> — showing the last values received.`, followed
-  by `Last error:` when Pulse recorded a source error, plus `This alert reflects
-  the last report received and may no longer be current.` in alert drawers)
-  while keeping the last reported metrics, counts and record fields visible
-  until live reporting recovers.
+  shortfalls remain visible ahead of **Stale data**, **Collection error**, and
+  **Collection degraded**. Across inventory tables, stale online or unknown rows
+  read as amber **Stale data** while worse **Offline** and **Degraded** verdicts
+  stay first. On **Nodes** and **Pods**, failing or degraded rows also show a
+  compact inline **Stale data**, **Collection error**, or **Collection degraded**
+  cue beneath the name without duplicating an existing **Stale data** status
+  label. On **Events**, rows keep their **Warning** and **Normal** severity dots
+  and add an amber **Stale data** cue beneath the event name. On **Active
+  Alerts**, rows keep their **Critical**, **Warning** and **Info** severity
+  indicators and add an amber **Stale data** cue beneath the affected resource
+  name.
+- **Filters, search and overview placement.** Stale and collection-errored
+  Kubernetes resources leave **Healthy** and appear under **Degraded**. Stale
+  and collection-errored nodes also appear in **Nodes needing attention** on
+  **Kubernetes → Overview**. Inventory table search matches the **Stale data**
+  label and recorded Kubernetes source error text, as well as **Collection
+  error** and **Collection degraded**.
+- **Inline drawer context.** Expanding a stale or collection-errored Kubernetes
+  resource, inline record drawer (ConfigMaps, Secrets, ServiceAccounts, RBAC,
+  Policy and Events), or **Active Alerts** row shows an amber **Stale data**,
+  **Collection error**, or **Collection degraded** notice
+  (`Showing the last Kubernetes report — no fresh update received recently.`,
+  `No Kubernetes report for <age> — showing the last values received.`,
+  `Kubernetes collection error — showing the last report received.`, or
+  `Kubernetes collection is degraded — showing the last report received.`,
+  followed by `Last error:` when Pulse recorded a source error, plus `This alert
+  reflects the last report received and may no longer be current.` in alert
+  drawers) while keeping the last reported metrics, counts and record fields
+  visible until live reporting recovers.
 
 Check the existing agent pod status, recent agent logs and the Pulse connection
 error before changing configuration. Do not restart pods, reapply the Secret or
