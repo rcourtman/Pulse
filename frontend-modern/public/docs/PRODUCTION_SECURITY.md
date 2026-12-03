@@ -131,7 +131,7 @@ Normal network paths are:
 
 - Pulse server → Proxmox API over HTTPS;
 - Pulse server → OIDC/SAML identity provider over `https://` (or `http://` on a
-  private LAN/VLAN);
+  private LAN/VLAN)
 - agent → Pulse server for enrollment, reports, configuration, and updates;
 - browser → Pulse web UI/API, preferably through HTTPS or a trusted reverse
   proxy.
