@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -108,7 +109,9 @@ type TrueNASPoller struct {
 	configsByOrg map[string]map[string]config.TrueNASInstance
 	// statusByOrg is keyed by orgID, then connection ID.
 	statusByOrg map[string]map[string]*trueNASConnectionRuntimeStatus
-	// cachedRecordsByOrg is keyed by orgID, then connection ID.
+	// cachedRecordsByOrg is keyed by orgID, then connection ID. Published
+	// batches are replaced or removed under mu; their backing arrays are
+	// never edited in place.
 	cachedRecordsByOrg map[string]map[string][]unifiedresources.IngestRecord
 	cancel             context.CancelFunc
 	stopped            chan struct{}
@@ -661,7 +664,9 @@ func (p *TrueNASPoller) rebuildCachedRecordsForOrg(orgID string) {
 		if p.providersByOrg[orgID][connectionID] != providersByConnection[connectionID] {
 			continue
 		}
-		p.cachedRecordsByOrg[orgID][connectionID] = cloneIngestRecords(records)
+		// The projection allocated this batch for the cache. Transfer it
+		// without copying its rows while holding the publication lock.
+		p.cachedRecordsByOrg[orgID][connectionID] = records
 	}
 	p.mu.Unlock()
 }
@@ -1353,33 +1358,44 @@ func (p *TrueNASPoller) GetCurrentRecordsForOrg(orgID string) []unifiedresources
 		orgID = "default"
 	}
 
+	batches, total := p.captureCachedRecordBatches(orgID)
+	if total == 0 {
+		return nil
+	}
+	slices.SortFunc(batches, func(a, b trueNASCachedRecordBatch) int {
+		return strings.Compare(a.connectionID, b.connectionID)
+	})
+	records := make([]unifiedresources.IngestRecord, 0, total)
+	for _, batch := range batches {
+		records = append(records, batch.records...)
+	}
+	return records
+}
+
+type trueNASCachedRecordBatch struct {
+	connectionID string
+	records      []unifiedresources.IngestRecord
+}
+
+// Capture membership and slice headers together, then let the caller sort and
+// copy the rows without blocking a poll or connection edit.
+func (p *TrueNASPoller) captureCachedRecordBatches(orgID string) ([]trueNASCachedRecordBatch, int) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 
 	recordsByConn := p.cachedRecordsByOrg[orgID]
 	if len(recordsByConn) == 0 {
-		return nil
+		return nil, 0
 	}
-
-	connectionIDs := make([]string, 0, len(recordsByConn))
-	for id := range recordsByConn {
-		connectionIDs = append(connectionIDs, id)
-	}
-	sort.Strings(connectionIDs)
-
+	batches := make([]trueNASCachedRecordBatch, 0, len(recordsByConn))
 	total := 0
-	for _, id := range connectionIDs {
-		total += len(recordsByConn[id])
+	for id, records := range recordsByConn {
+		if len(records) != 0 {
+			batches = append(batches, trueNASCachedRecordBatch{id, records})
+			total += len(records)
+		}
 	}
-	if total == 0 {
-		return nil
-	}
-
-	records := make([]unifiedresources.IngestRecord, 0, total)
-	for _, id := range connectionIDs {
-		records = append(records, cloneIngestRecords(recordsByConn[id])...)
-	}
-	return records
+	return batches, total
 }
 
 func (p *TrueNASPoller) activeConnectionConfigsForOrg(orgID string) map[string]config.TrueNASInstance {
