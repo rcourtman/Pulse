@@ -387,6 +387,23 @@ zero does not establish poll freshness, agent progress or alert evaluation.
 The watchdog's canonical loop heartbeat and the queue and claim gauges are
 unchanged.
 
+The periodic Availability roster read has one independent slot per monitor
+queue. Reading its saved catalog does not occupy either ordinary cycle slot.
+A tick that finds that read still in flight skips the Availability plan without
+starting a waiter; already queued checks keep their schedules. The active read
+still contributes to planning age, even while Proxmox cycles and their stats
+advance. Both plans use the live queue depth, and adaptive target positions
+are counted within the ordinary plan, not offset by fixed Availability rows.
+The saved cadence and refresh revision fence still apply: a late read cannot
+re-queue a check superseded by an edit. No parallel Availability probe or
+provider execution slot is added.
+`TestSavedAvailabilityRosterCannotStarveNewProxmoxPolls` holds a real saved
+catalog read and checks PVE and PBS scheduler progress in fixed and adaptive
+modes, including a provider target that becomes ready after the hold.
+`TestCanceledAvailabilityPlanDropsLateRoster` checks that a canceled detached
+read cannot fill the queue or adaptive cache and that the slot can be used
+again once the read returns.
+
 `TestSchedulerPlanningAgeWhileBothPollCyclesAreHeld` keeps both planning
 slots occupied before enqueue, verifies that the gauge ages even with an
 empty queue, and checks that a newer successful plan does not clear the
@@ -401,11 +418,12 @@ are unchanged. `TestPollCycleProgressDoesNotDependOnDebugLifecycleLogging`
 checks queue admission and slot release, and that excess ticks return
 without queuing work while both planners are held.
 
-A periodic poll cycle uses its monitor's cancellation context. Once it
-observes cancellation, it abandons the roster without starting another provider
-read or an instance cadence lookup. If an admitted read returns after
-cancellation, the partial inventory reaches neither the adaptive cache nor the
-queue, and the abandoned cycle does not record statistics or reconcile alerts.
+A periodic poll cycle and its independent Availability plan use the monitor's
+cancellation context. Once either observes cancellation, it abandons its roster
+without starting another provider read or an instance cadence lookup. If an
+admitted read returns after cancellation, that partial inventory reaches neither
+the adaptive cache nor the queue, and an abandoned ordinary cycle does not
+record statistics or reconcile alerts.
 A cycle also checks cancellation before each enqueue and before starting its
 post-plan updates. These are admission checks, not a promise to interrupt a
 callback or update already in progress.

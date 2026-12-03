@@ -170,10 +170,16 @@ class WatchdogHelpDocsTest(unittest.TestCase):
         )
 
         # The roster read uses the monitor context but can still return after
-        # cancellation. Check that its result is discarded before publishing.
+        # cancellation. Both planning paths must use the shared discard check
+        # before building or publishing tasks.
+        for call in (
+            "m.planProviderPolls(ctx, now, providers, 0)",
+            "m.planProviderPolls(ctx, now, []PollProvider{provider}, revision)",
+        ):
+            self.assertIn(call, schedule_src)
         self.assertRegex(
             schedule_src,
-            r"descriptors := m\.describeInstancesForScheduler\(ctx\)\s*"
+            r"descriptors := m\.describePollProviders\(ctx, providers\)\s*"
             r"(?://[^\n]*\n\s*)*if ctx\.Err\(\) != nil \{\s*return\s*\}",
         )
 

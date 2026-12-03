@@ -41,6 +41,10 @@ func TestAvailabilityRetirementRejectsOldPlansAndWorkerSuccessors(t *testing.T) 
 				})
 				m.configPersist = persistence
 				m.RefreshAvailabilityTargets()
+				claimed, ok := m.taskQueue.WaitNext(ctx)
+				if !ok || claimed.InstanceType != InstanceTypeAvailability || claimed.InstanceName != retired.ID {
+					t.Fatalf("expected a worker claim for %s, got %+v %v", retired.ID, claimed, ok)
+				}
 				held, release, planned := make(chan struct{}), make(chan struct{}), make(chan struct{})
 				finish := sync.OnceFunc(func() { close(release) })
 				defer finish()
@@ -54,11 +58,8 @@ func TestAvailabilityRetirementRejectsOldPlansAndWorkerSuccessors(t *testing.T) 
 					m.planScheduledPolls(ctx, time.Now())
 					close(planned)
 				}()
-				<-held // the planner already read the roster that still included the target
-				claimed, ok := m.taskQueue.WaitNext(ctx)
-				if !ok || claimed.InstanceType != InstanceTypeAvailability || claimed.InstanceName != retired.ID {
-					t.Fatalf("expected a worker claim for %s, got %+v %v", retired.ID, claimed, ok)
-				}
+				<-held    // the planner already read the roster that still included the target
+				<-planned // the unrelated plan must finish with that roster still held
 
 				if err := persistence.SaveAvailabilityTargets(nil); err != nil {
 					t.Fatal(err)
@@ -72,7 +73,7 @@ func TestAvailabilityRetirementRejectsOldPlansAndWorkerSuccessors(t *testing.T) 
 				}
 
 				finish()
-				<-planned
+				synctest.Wait()
 				if _, ok := m.taskQueue.Get(InstanceTypeAvailability, retired.ID); ok {
 					t.Error("a plan made before the saved deletion requeued the check")
 				}
@@ -89,6 +90,7 @@ func TestAvailabilityRetirementRejectsOldPlansAndWorkerSuccessors(t *testing.T) 
 					t.Fatalf("PVE poll did not publish its reading: %+v %v", node, ok)
 				}
 				m.planScheduledPolls(ctx, time.Now())
+				synctest.Wait()
 				if _, ok := m.taskQueue.Get(InstanceTypeAvailability, retired.ID); ok {
 					t.Error("an ordinary fresh plan contained the deleted check")
 				}
@@ -97,6 +99,7 @@ func TestAvailabilityRetirementRejectsOldPlansAndWorkerSuccessors(t *testing.T) 
 					t.Fatal(err)
 				}
 				m.planScheduledPolls(ctx, time.Now())
+				synctest.Wait()
 				if _, ok := m.taskQueue.Get(InstanceTypeAvailability, replacement.ID); !ok {
 					t.Error("a fresh plan could not admit a newly saved check")
 				}

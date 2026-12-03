@@ -100,6 +100,10 @@ type TaskQueue struct {
 	// reconciliation. Planners and workers never need the refresh mutex.
 	availabilityRefreshMu        sync.Mutex
 	availabilityScheduleRevision uint64
+
+	// At most one periodic Availability roster read may be in flight.
+	// It holds neither the queue mutex nor a general poll cycle slot.
+	availabilityPlanSlot sync.Mutex
 }
 
 // NewTaskQueue constructs an empty queue.
