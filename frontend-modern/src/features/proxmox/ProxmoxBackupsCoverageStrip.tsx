@@ -47,7 +47,7 @@ const TONE_DOT_CLASS: Record<BackupVerdictTone, string> = {
   checking: 'bg-blue-400',
 };
 
-type RowTone = BackupExceptionTone | 'protected';
+type RowTone = BackupExceptionTone | 'protected' | 'retained';
 
 const PILL_BASE =
   'inline-flex min-w-8 justify-center items-center rounded-md px-1.5 py-0.5 text-[11px] font-semibold tabular-nums';
@@ -74,6 +74,11 @@ const ROW_TONE: Record<RowTone, { dot: string; pill: string; fill: string }> = {
     dot: 'bg-emerald-500',
     pill: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300',
     fill: 'bg-metric-normal-bg',
+  },
+  retained: {
+    dot: 'bg-amber-500',
+    pill: 'bg-surface-alt text-muted',
+    fill: 'bg-slate-400/80',
   },
 };
 
@@ -134,7 +139,12 @@ const RowCells: Component<{ tone: RowTone; label: string; count: number; total: 
   return (
     <>
       <span class={`h-2 w-2 rounded-full ${ROW_TONE[props.tone].dot}`} aria-hidden="true" />
-      <span class="min-w-0 truncate text-left text-base-content">{props.label}</span>
+      <span
+        class="min-w-0 text-left text-base-content"
+        classList={{ truncate: props.tone !== 'retained' }}
+      >
+        {props.label}
+      </span>
       <span class={`${PILL_BASE} ${ROW_TONE[props.tone].pill}`}>{props.count}</span>
       <ProgressBar
         value={share()}
@@ -281,10 +291,10 @@ export const ProxmoxBackupsCoverageStrip: Component<CoverageStripProps> = (props
           </For>
         </ul>
         <Show when={props.verdict.protected > 0}>
-          <div class={`${ROW_GRID} h-8 border-t border-border`} data-backup-protected-row>
+          <div class={`${ROW_GRID} min-h-8 border-t border-border py-1`} data-backup-protected-row>
             <RowCells
-              tone="protected"
-              label="Protected"
+              tone={props.staleNotice ? 'retained' : 'protected'}
+              label={props.staleNotice ? 'Protected at last read' : 'Protected'}
               count={props.verdict.protected}
               total={rated()}
             />
