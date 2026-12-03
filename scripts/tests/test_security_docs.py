@@ -552,6 +552,49 @@ class SecurityDocsTest(unittest.TestCase):
             with self.subTest(doc="API.md", phrase=phrase):
                 self.assertIn(phrase, api_norm)
 
+    def test_sso_outbound_network_boundaries_match_runtime(self):
+        source = DOC.read_text(encoding="utf-8")
+        self.assertEqual(
+            DOC.read_bytes(),
+            (ROOT / "frontend-modern/public/docs/SECURITY.md").read_bytes(),
+        )
+        section = source.split("### SSO / Single Sign-On\n", 1)[1].split("\n### ", 1)[0]
+        guide = " ".join(section.split())
+
+        for phrase in (
+            "public and private LAN/VLAN addresses over `http://` or `https://`",
+            "loopback (`127.0.0.0/8`, `::1`)",
+            "link-local (`169.254.0.0/16`, `fe80::/10`",
+            "rootless Podman `pasta` host gateways such as `169.254.1.1`",
+            "`169.254.169.254`",
+            "`metadata.google.internal`",
+            "`metadata.goog`",
+            "IPv6 transition addresses embedding blocked IPv4 destinations",
+            "redirects must stay on the same origin",
+            "docs/OIDC.md#outbound-network-boundaries-for-idp-fetches",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, guide)
+
+        sso_outbound = (ROOT / "internal/api/sso_outbound.go").read_text(encoding="utf-8")
+        for marker in (
+            'AllowedSchemes:  []string{"http", "https"}',
+            "AllowPrivateIPs: true",
+            "AllowLoopback:   allowLoopbackSSOFetch",
+        ):
+            self.assertIn(marker, sso_outbound)
+
+        outbound_http = (ROOT / "pkg/securityutil/outbound_http.go").read_text(encoding="utf-8")
+        for marker in (
+            '"loopback addresses are not allowed"',
+            '"169.254.169.254"',
+            '"link-local addresses are not allowed"',
+            '"metadata.google.internal", "metadata.goog"',
+            '"redirects must stay on the same origin"',
+            "EmbeddedIPv4Candidates(ip)",
+        ):
+            self.assertIn(marker, outbound_http)
+
 
 if __name__ == "__main__":
     unittest.main()
