@@ -7,6 +7,28 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestHasDockerAlertCleanupCandidatesMatchesCleanupWithoutInventory(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		alert Alert
+		want  bool
+	}{
+		{"non-Docker", Alert{ID: "node-a", ResourceID: "pve:node-a", Type: "cpu"}, false},
+		{"legacy Docker host", Alert{ID: "docker-host-offline-present", ResourceID: "old", Type: "docker-host-offline"}, true},
+		{"legacy Docker metric", Alert{ID: "docker:host/c1-cpu", ResourceID: "old", Type: "cpu"}, true},
+		{"canonical Docker", Alert{ID: "container-a", ResourceID: "docker:host/c1", Type: "container-health"}, true},
+		{"no usable Docker host", Alert{ID: "container-b", ResourceID: "docker: /c1", Type: "container-health"}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m := &Manager{activeAlerts: map[string]*Alert{"alert": &tc.alert}}
+			require.Equal(t, tc.want, m.HasDockerAlertCleanupCandidates())
+			require.Equal(t, tc.want, len(m.OrphanedDockerAlertHosts(nil)) > 0)
+		})
+	}
+	require.False(t, (&Manager{}).HasDockerAlertCleanupCandidates())
+	require.False(t, (*Manager)(nil).HasDockerAlertCleanupCandidates())
+}
+
 func TestOrphanedDockerAlertHostsKeepsActiveAlertCleanupOrder(t *testing.T) {
 	started := time.Unix(1800000000, 0)
 	m := &Manager{activeAlerts: map[string]*Alert{
