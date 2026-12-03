@@ -44,6 +44,8 @@ const makeGateway = (opts: {
   pmgSourceStatus?: 'online' | 'ok' | 'stale' | 'error' | 'pending';
   pmgSourceError?: string;
   health?: Resource['health'];
+  agentHostname?: string;
+  identityHostname?: string;
 }): Resource =>
   ({
     id: opts.id,
@@ -64,6 +66,8 @@ const makeGateway = (opts: {
         }
       : undefined,
     ...(opts.health ? { health: opts.health } : {}),
+    ...(opts.agentHostname ? { agent: { hostname: opts.agentHostname } } : {}),
+    ...(opts.identityHostname ? { identity: { hostname: opts.identityHostname } } : {}),
     canonicalIdentity: {
       primaryId: `agent:${opts.instanceId}`,
       aliases: [opts.instanceId, opts.name],
@@ -233,5 +237,59 @@ describe('ProxmoxMailGatewayTable stale readings notice', () => {
     expect(context).toHaveTextContent(
       'PMG collection error: PMG API 503 Service Unavailable (last report 11m ago).',
     );
+  });
+
+  it('matches resource.agent.hostname, resource.identity.hostname, stale terms, and exclusions through the shared platform matcher', () => {
+    const agentHosted = makeGateway({
+      id: 'pmg-agent-edge',
+      name: 'mail-gateway-edge',
+      instanceId: 'pmg-edge',
+      pmgSourceStatus: 'error',
+      pmgSourceError: 'PMG API 503 Service Unavailable',
+      health: {
+        verdict: 'stale',
+        reasons: [{ code: 'telemetry_stale', detail: '11m' }],
+      },
+      agentHostname: 'mx-agent-01.corp.internal',
+    });
+    const identityHosted = makeGateway({
+      id: 'pmg-identity-core',
+      name: 'mail-gateway-core',
+      instanceId: 'pmg-core',
+      pmgSourceStatus: 'online',
+      identityHostname: 'mx-ident-02.corp.internal',
+    });
+
+    render(() => (
+      <ProxmoxMailGatewayTable
+        resources={[agentHosted, identityHosted]}
+        emptyTitle="No gateways"
+        emptyDescription="No gateways"
+      />
+    ));
+
+    const search = screen.getByPlaceholderText('Search Mail Gateways');
+
+    fireEvent.input(search, { target: { value: 'mx-agent-01.corp.internal' } });
+    expect(screen.getByText('mail-gateway-edge')).toBeInTheDocument();
+    expect(screen.queryByText('mail-gateway-core')).toBeNull();
+    expect(screen.getByTestId('proxmox-mail-gateway-stale-notice')).toBeVisible();
+
+    fireEvent.input(search, { target: { value: 'mx-ident-02.corp.internal' } });
+    expect(screen.getByText('mail-gateway-core')).toBeInTheDocument();
+    expect(screen.queryByText('mail-gateway-edge')).toBeNull();
+    expect(screen.queryByTestId('proxmox-mail-gateway-stale-notice')).toBeNull();
+
+    fireEvent.input(search, { target: { value: 'stale data' } });
+    expect(screen.getByText('mail-gateway-edge')).toBeInTheDocument();
+    expect(screen.queryByText('mail-gateway-core')).toBeNull();
+
+    fireEvent.input(search, { target: { value: '-503' } });
+    expect(screen.getByText('mail-gateway-core')).toBeInTheDocument();
+    expect(screen.queryByText('mail-gateway-edge')).toBeNull();
+
+    fireEvent.input(search, { target: { value: '-mx-ident-02' } });
+    expect(screen.getByText('mail-gateway-edge')).toBeInTheDocument();
+    expect(screen.queryByText('mail-gateway-core')).toBeNull();
   });
 });

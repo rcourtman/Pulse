@@ -37,7 +37,6 @@ import {
   PlatformResourceDetailToggleButton,
 } from '@/features/platformPage/PlatformResourceDetailTableRow';
 import { ensureStaleNoticeSentence } from '@/features/platformPage/resourceStaleness';
-import { matchesSearchTermSplit, splitSearchExclusions } from '@/utils/searchQuery';
 import type { Resource } from '@/types/resource';
 import {
   describeMailGatewayDegradation,
@@ -258,40 +257,22 @@ export const ProxmoxMailGatewayTable: Component<{
       ? resource.status
       : 'warning';
   };
+  const mailGatewayStaleSearchTerms = (resource: Resource): readonly (string | undefined)[] => {
+    const staleNotice = getMailGatewayStaleNotice(resource);
+    if (!staleNotice) return [];
+    return ['readings stale stale data', staleNotice.badge, staleNotice.detail, staleNotice.error];
+  };
   const tableState = createPlatformTableFilterState({
     resources: () => props.resources,
     initialStatus: 'all' as PlatformResourceStatusFilter,
-    filter: (resources, search, status) => {
-      const statusMatched = filterPlatformResources(resources, '', status, effectiveStatus);
-      const split = splitSearchExclusions(search);
-      if (!split.needle && split.excludes.length === 0) return statusMatched;
-      return statusMatched.filter((resource) => {
-        const staleNotice = getMailGatewayStaleNotice(resource);
-        const haystack = [
-          resource.name,
-          resource.displayName,
-          resource.id,
-          resource.parentName,
-          resource.platformId,
-          resource.platformType,
-          resource.canonicalIdentity?.displayName,
-          resource.canonicalIdentity?.hostname,
-          resource.canonicalIdentity?.primaryId,
-          ...(resource.canonicalIdentity?.aliases ?? []),
-          resource.pmg?.hostname,
-          resource.pmg?.version,
-          ...(resource.tags ?? []),
-          staleNotice ? 'readings stale stale data' : undefined,
-          staleNotice?.badge,
-          staleNotice?.detail,
-          staleNotice?.error,
-        ]
-          .filter((value): value is string => typeof value === 'string')
-          .join(' ')
-          .toLowerCase();
-        return matchesSearchTermSplit(haystack, split);
-      });
-    },
+    filter: (resources, search, status) =>
+      filterPlatformResources(
+        resources,
+        search,
+        status,
+        effectiveStatus,
+        mailGatewayStaleSearchTerms,
+      ),
   });
   const hasStaleDisplayedInstances = createMemo(() =>
     tableState.filtered().some(hasStaleMailGatewayReadings),
