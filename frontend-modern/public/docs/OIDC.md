@@ -294,6 +294,17 @@ Optional signed authentication requests (`signRequests`) require both an SP cert
 | **`saml_validation_failed`** | The SAML response failed signature/assertion checks, expired past the 10-minute login window, was replayed, or arrived without the browser's login cookie (including when cookies or JavaScript are blocked on the same-origin ACS repost). Start a fresh SP-initiated login from Pulse in the same browser and check the IdP signing certificate and clock skew locally. |
 | **`missing_subject`** | The SAML assertion omitted `NameID`. Configure the IdP to send a stable `NameID` subject for the user. |
 | **`provider_not_initialized`** | Pulse could not initialize the SAML service from its saved metadata URL/XML or SP signing credentials. Check metadata reachability, XML validity, and any SP certificate/key paths privately. |
+| **Outbound address or redirect blocked** | Server-side OIDC discovery/JWKS/token/userinfo and SAML metadata requests allow private LAN/VLAN addresses, but by default block loopback, link-local, cloud metadata, multicast, and unspecified addresses, and require redirects to stay on the same origin. See [Outbound network boundaries for IdP fetches](#outbound-network-boundaries-for-idp-fetches). |
+
+### Outbound network boundaries for IdP fetches
+
+When Pulse fetches OIDC discovery, JWKS, token, or userinfo endpoints, downloads SAML IdP metadata, or runs a provider connection test, it validates both the configured URL and its resolved IP addresses:
+
+- **Allowed by default:** public and private LAN/VLAN addresses over `http://` or `https://`.
+- **Blocked by default:** loopback (`127.0.0.0/8`, `::1`), link-local (`169.254.0.0/16`, `fe80::/10`), cloud metadata endpoints (`169.254.169.254`, `metadata.google.internal`, `metadata.goog`), multicast, unspecified addresses (`0.0.0.0`, `::`), and IPv6 transition addresses embedding any blocked IPv4 destination.
+- **Same-origin redirects only:** every redirect hop is re-checked against the same IP policy and must keep the same scheme, host, and effective port (`redirects must stay on the same origin`). Configure the final `https://` issuer or metadata URL directly rather than relying on an `http://` to `https://` or cross-host redirect.
+
+If your identity provider runs on the same machine as Pulse (for example in Docker or rootless Podman), a hostname resolving only to loopback or a link-local host gateway (such as `169.254.1.1`) is rejected by default. Reach the provider over a routable private LAN/VLAN or shared container-network address instead, and keep TLS verification enabled.
 
 ### Safe diagnosis
 
