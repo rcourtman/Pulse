@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -1110,6 +1111,49 @@ func TestClient_GetNodeStatus_MetricCompleteness(t *testing.T) {
 				t.Fatalf("incomplete/invalid measurements = (%+v, %v), want nil status and error", status, err)
 			}
 		})
+	}
+}
+
+func TestClient_GetNodeStatus_PreservesOptionalReadings(t *testing.T) {
+	client, server := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api2/json/nodes/localhost/status" {
+			t.Errorf("unexpected path: %s", r.URL.Path)
+			http.NotFound(w, r)
+			return
+		}
+		_, _ = w.Write([]byte(`{"data":{
+			"cpu":0.25,"memory":{"used":40,"total":1000,"free":950},
+			"uptime":1800,"loadavg":[0.1,0.2,0.3],"ksm":{"shared":204},
+			"swap":{"total":512,"used":11,"free":501},
+			"root":{"total":2048,"used":256,"free":1792},
+			"provider-extension":{"ignored":true}
+		}}`))
+	})
+	defer server.Close()
+	status, err := client.GetNodeStatus(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := &NodeStatus{
+		CPU: 0.25, Memory: Memory{Used: 40, Total: 1000, Free: 950},
+		Uptime: 1800, LoadAverage: []float64{0.1, 0.2, 0.3}, KSM: KSMInfo{Shared: 204},
+		Swap:   Memory{Total: 512, Used: 11, Free: 501},
+		RootFS: FSInfo{Total: 2048, Used: 256, Free: 1792},
+	}
+	if !reflect.DeepEqual(status, want) {
+		t.Fatalf("measurements = %+v, want %+v", status, want)
+	}
+}
+
+func TestClient_GetNodeStatus_PreservesTypeError(t *testing.T) {
+	client, server := newTestClient(t, func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"data":{"cpu":0,"memory":{"used":"unknown","total":1000}}}`))
+	})
+	defer server.Close()
+	status, err := client.GetNodeStatus(t.Context())
+	var typeError *json.UnmarshalTypeError
+	if status != nil || !errors.As(err, &typeError) || typeError.Struct != "Memory" || typeError.Field != "data.memory.used" {
+		t.Fatalf("invalid metrics = (%+v, %v), want original memory.used diagnostic", status, err)
 	}
 }
 
