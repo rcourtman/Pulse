@@ -277,11 +277,14 @@ class UpgradeV6DocsTest(unittest.TestCase):
             '`169.254.169.254`',
             '`metadata.google.internal`',
             '`metadata.goog`',
+            'From v6.2.0, IPv6 transition addresses embedding any blocked IPv4 destination are blocked too.',
             'redirects must stay on the same origin',
             'OIDC.md#outbound-network-boundaries-for-idp-fetches',
         ):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, migration)
+        # The transition-address rule first shipped in v6.2.0, not v6.0.0.
+        self.assertNotIn('and IPv6 transition addresses embedding', migration)
 
         sso_outbound = (ROOT / 'internal/api/sso_outbound.go').read_text(encoding='utf-8')
         for marker in (
