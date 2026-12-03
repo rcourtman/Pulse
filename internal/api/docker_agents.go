@@ -339,6 +339,14 @@ func (h *DockerAgentHandlers) HandleCommandAck(w http.ResponseWriter, r *http.Re
 		}
 	}
 
+	// Keep the diagnostic out of the monitor's lock and after the command's
+	// follow-up work, so a slow sink cannot delay that work or peer monitoring.
+	log.Info().
+		Str("dockerHostID", agentID).
+		Str("commandID", commandStatus.ID).
+		Str("status", commandStatus.Status).
+		Msg("Docker host acknowledged command")
+
 	h.broadcastState(r.Context())
 
 	if err := utils.WriteJSONResponse(w, map[string]any{
