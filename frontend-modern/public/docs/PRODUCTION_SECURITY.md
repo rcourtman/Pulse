@@ -130,9 +130,23 @@ selection.
 Normal network paths are:
 
 - Pulse server → Proxmox API over HTTPS;
+- Pulse server → OIDC/SAML identity provider over `https://` (or `http://` on a
+  private LAN/VLAN);
 - agent → Pulse server for enrollment, reports, configuration, and updates;
 - browser → Pulse web UI/API, preferably through HTTPS or a trusted reverse
   proxy.
+
+Server-side OIDC discovery, JWKS, token, and userinfo fetches, SAML metadata
+downloads, and SSO connection tests validate both the configured URL and its
+resolved IP addresses before dialing. Public and private LAN/VLAN addresses are
+allowed by default, while loopback (`127.0.0.0/8`, `::1`), link-local
+(`169.254.0.0/16`, `fe80::/10`, including rootless Podman `pasta` host gateways
+such as `169.254.1.1`), cloud metadata endpoints (`169.254.169.254`,
+`metadata.google.internal`, `metadata.goog`), multicast, unspecified addresses
+(`0.0.0.0`, `::`), and IPv6 transition addresses embedding any blocked IPv4
+destination are blocked by default. Redirects must stay on the same scheme,
+host, and effective port (`redirects must stay on the same origin`). See
+[Outbound network boundaries for IdP fetches](OIDC.md#outbound-network-boundaries-for-idp-fetches).
 
 For agents crossing an untrusted network, use HTTPS and consider the
 [split-port agent ingest](CONFIGURATION.md#split-port-agent-ingest-network-isolation)
