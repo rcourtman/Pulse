@@ -92,8 +92,17 @@ func (m *Manager) runActiveAlertsSaveWorker(save func() error) {
 func (m *Manager) SaveActiveAlerts() error {
 	// Serialize snapshots and writes so concurrent async saves cannot
 	// overwrite newer state with an older snapshot.
+	var savedMessage string
+	var savedCount int
 	m.saveMu.Lock()
-	defer m.saveMu.Unlock()
+	defer func() {
+		m.saveMu.Unlock()
+		// The checkpoint is already complete. Do not make another save
+		// (for example the periodic checkpoint) wait for its diagnostic.
+		if savedMessage != "" {
+			log.Debug().Int("count", savedCount).Msg(savedMessage)
+		}
+	}()
 
 	const maxCheckpointAttempts = 8
 	for attempt := 0; attempt < maxCheckpointAttempts; attempt++ {
@@ -132,7 +141,7 @@ func (m *Manager) SaveActiveAlerts() error {
 			if err := errors.Join(mirrorErr, intentErr); err != nil {
 				return err
 			}
-			log.Debug().Int("count", len(alerts)).Msg("saved active alert recovery mirror")
+			savedMessage, savedCount = "saved active alert recovery mirror", len(alerts)
 			return nil
 		}
 
@@ -167,7 +176,7 @@ func (m *Manager) SaveActiveAlerts() error {
 		if err := errors.Join(mirrorErr, intentErr); err != nil {
 			return fmt.Errorf("SQLite active alert checkpoint succeeded but recovery persistence failed: %w", err)
 		}
-		log.Debug().Int("count", len(alerts)).Msg("saved active alerts to durable state and recovery mirror")
+		savedMessage, savedCount = "saved active alerts to durable state and recovery mirror", len(alerts)
 		return nil
 	}
 
