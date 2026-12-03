@@ -371,16 +371,21 @@ describe('ProxmoxReplicationTable stale-reading presentation', () => {
     const billingRow = screen.getByText('100 (billing-db)').closest('tr')!;
     expect(within(billingRow).getByText('Stale data')).toBeInTheDocument();
     expect(within(billingRow).queryByText('Healthy')).not.toBeInTheDocument();
+    expect(within(billingRow).getByText('5m ago')).toBeInTheDocument();
+    expect(within(billingRow).queryByText(/overdue/)).not.toBeInTheDocument();
 
     const failedRow = screen.getByText('101 (worker-queue)').closest('tr')!;
     expect(within(failedRow).getByText('Failed')).toBeInTheDocument();
     expect(within(failedRow).getByText('Stale')).toBeInTheDocument();
+    expect(within(failedRow).getByText('5m ago')).toBeInTheDocument();
+    expect(within(failedRow).queryByText(/overdue/)).not.toBeInTheDocument();
 
     const freshRow = screen.getByText('102 (edge-proxy)').closest('tr')!;
     expect(within(freshRow).getByText('Healthy')).toBeInTheDocument();
     expect(within(freshRow).queryByText(/Stale/)).not.toBeInTheDocument();
+    expect(within(freshRow).getByText('5m overdue')).toHaveClass('text-red-600');
 
-    // Expand stale healthy job drawer: warning notice, Last reported, Last polled.
+    // Expand stale healthy job drawer: warning notice, Last reported, Last scheduled sync, Last polled.
     await fireEvent.click(
       screen.getByRole('button', { name: 'Expand details for replication job 100-0' }),
     );
@@ -392,6 +397,10 @@ describe('ProxmoxReplicationTable stale-reading presentation', () => {
     expect(within(panel).getByRole('row', { name: /^Last reported / })).toHaveTextContent(
       'Healthy',
     );
+    expect(within(panel).getByRole('row', { name: /^Last scheduled sync / })).toHaveTextContent(
+      '5m ago',
+    );
+    expect(within(panel).queryByText(/overdue/)).not.toBeInTheDocument();
     expect(within(panel).getByRole('row', { name: /^Last polled / })).toHaveTextContent('18m ago');
 
     // Searching "stale" matches both stale jobs (Stale data and Failed + Stale), not fresh peer.
@@ -460,9 +469,109 @@ describe('ProxmoxReplicationTable stale-reading presentation', () => {
     expect(screen.getByTestId('proxmox-replication-stale-notice')).toBeInTheDocument();
     expect(within(billingRow).getByText('Stale')).toBeInTheDocument();
     expect(within(billingRow).queryByText('Stale data')).not.toBeInTheDocument();
+    expect(within(billingRow).getByText('5m ago')).toBeInTheDocument();
+    expect(within(billingRow).queryByText(/late/)).not.toBeInTheDocument();
 
     const failedRow = screen.getByText('101 worker-queue').closest('tr')!;
     expect(within(failedRow).getByText('Failed')).toBeInTheDocument();
     expect(within(failedRow).getByText('Stale')).toBeInTheDocument();
+    expect(within(failedRow).getByText('5m ago')).toBeInTheDocument();
+    expect(within(failedRow).queryByText(/late/)).not.toBeInTheDocument();
+  });
+
+  it('qualifies stale future schedules without sounding elapsed and restores live tones on recovery', async () => {
+    vi.spyOn(Date, 'now').mockReturnValue(nowMs);
+    const staleNodeA = makeNode({
+      id: 'pve:pve-a',
+      name: 'pve-a',
+      status: 'warning',
+      proxmox: { instance: 'site-a', nodeName: 'pve-a', connectionHealth: 'stale' },
+      sourceStatus: { proxmox: { status: 'stale', lastSeen: '2026-11-27T11:42:00Z' } },
+      health: { verdict: 'stale', reasons: [{ code: 'telemetry_stale', detail: '18m' }] },
+    });
+    const freshNodeB = makeNode({
+      id: 'pve:pve-b',
+      name: 'pve-b',
+      proxmox: { instance: 'site-a', nodeName: 'pve-b', connectionHealth: 'healthy' },
+    });
+    const jobs: ReplicationJobWithPoll[] = [
+      makeJob({
+        id: 'site-a-100-0',
+        jobId: '100-0',
+        guestId: 100,
+        guestName: 'billing-db',
+        sourceNode: 'pve-a',
+        nextSyncUnix: Date.parse('2026-11-27T11:55:00Z') / 1000,
+      }),
+      makeJob({
+        id: 'site-a-101-0',
+        jobId: '101-0',
+        guestId: 101,
+        guestName: 'analytics-db',
+        sourceNode: 'pve-a',
+        nextSyncUnix: Date.parse('2026-11-27T12:03:00Z') / 1000,
+      }),
+      makeJob({
+        id: 'site-a-103-0',
+        jobId: '103-0',
+        guestId: 103,
+        guestName: 'edge-proxy',
+        sourceNode: 'pve-b',
+        nextSyncUnix: Date.parse('2026-11-27T11:55:00Z') / 1000,
+      }),
+    ];
+    const [nodeSignal, setNodeSignal] = createSignal<Resource[]>([staleNodeA, freshNodeB]);
+    mount(() => jobs, nodeSignal);
+
+    const pastRow = screen.getByText('100 (billing-db)').closest('tr')!;
+    const pastNext = within(pastRow).getByText('5m ago');
+    expect(pastNext).not.toHaveClass('text-red-600');
+    expect(pastNext).toHaveAttribute(
+      'aria-label',
+      'Last scheduled 5m ago. Sync completion is unconfirmed while readings are stale.',
+    );
+
+    const futureRow = screen.getByText('101 (analytics-db)').closest('tr')!;
+    const futureNext = within(futureRow).getByText('in 3m');
+    expect(futureNext).not.toHaveClass('text-amber-600');
+    expect(futureNext).toHaveAttribute(
+      'aria-label',
+      'Scheduled in 3m as last reported. Schedule may have changed while readings are stale.',
+    );
+
+    const freshRow = screen.getByText('103 (edge-proxy)').closest('tr')!;
+    expect(within(freshRow).getByText('5m overdue')).toHaveClass('text-red-600');
+
+    await fireEvent.click(
+      screen.getByRole('button', { name: 'Expand details for replication job 101-0' }),
+    );
+    const futureDetail = screen.getByTestId('replication-job-detail');
+    expect(
+      within(futureDetail).getByText('Last synced 20m ago · scheduled in 3m'),
+    ).toBeInTheDocument();
+    expect(within(futureDetail).getByRole('row', { name: /^Next sync / })).toHaveTextContent(
+      'in 3m (last read)',
+    );
+    expect(
+      within(futureDetail).queryByRole('row', { name: /^Last scheduled sync / }),
+    ).not.toBeInTheDocument();
+
+    setNodeSignal([
+      makeNode({
+        id: 'pve:pve-a',
+        name: 'pve-a',
+        proxmox: { instance: 'site-a', nodeName: 'pve-a', connectionHealth: 'healthy' },
+      }),
+      freshNodeB,
+    ]);
+
+    expect(within(pastRow).getByText('5m overdue')).toHaveClass('text-red-600');
+    expect(within(futureRow).getByText('in 3m')).toHaveClass('text-amber-600');
+    expect(
+      within(futureDetail).getByText('Last synced 20m ago · next sync in 3m'),
+    ).toBeInTheDocument();
+    expect(within(futureDetail).getByRole('row', { name: /^Next sync / })).toHaveTextContent(
+      /^Next sync\s*in 3m$/,
+    );
   });
 });

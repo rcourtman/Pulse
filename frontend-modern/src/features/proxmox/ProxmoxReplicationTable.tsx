@@ -413,6 +413,13 @@ function lastSyncFor(job: ReplicationJob, now: number) {
 }
 
 type NextSyncTone = 'overdue' | 'imminent' | 'normal' | 'muted' | 'unknown';
+type NextSyncTemporal = 'past' | 'future' | 'none' | 'invalid';
+
+interface NextSyncPresentation {
+  text: string;
+  tone: NextSyncTone;
+  temporal: NextSyncTemporal;
+}
 
 const NEXT_SYNC_TONE_CLASS: Record<NextSyncTone, string> = {
   overdue: 'text-red-600 dark:text-red-300 font-semibold',
@@ -428,27 +435,43 @@ const NEXT_SYNC_TONE_CLASS: Record<NextSyncTone, string> = {
 // job state). The countdown is measured from the shared relative-time clock:
 // a stalled scheduler leaves nextSync unchanged, so a countdown read once at
 // render would sit at "in 3m" and never turn overdue.
-function nextSyncFor(
-  job: ReplicationJob,
-  now: number,
-  retained = false,
-): { text: string; tone: NextSyncTone } {
-  if (!job.enabled) return { text: '—', tone: 'muted' };
+function nextSyncFor(job: ReplicationJob, now: number, unconfirmed = false): NextSyncPresentation {
+  if (!job.enabled) return { text: '—', tone: 'muted', temporal: 'none' };
   const time = readReplicationSyncTime(job.nextSyncTime, job.nextSyncUnix);
-  if (time.state === 'missing') return { text: '—', tone: 'muted' };
-  if (time.state === 'invalid') return { text: 'Unknown', tone: 'unknown' };
+  if (time.state === 'missing') return { text: '—', tone: 'muted', temporal: 'none' };
+  if (time.state === 'invalid') return { text: 'Unknown', tone: 'unknown', temporal: 'invalid' };
   const minutes = Math.floor((time.ms - now) / 60_000);
   if (minutes < 0) {
     const overdue = Math.abs(minutes);
     const age = overdue < 60 ? `${overdue}m` : `${Math.floor(overdue / 60)}h`;
-    // An unread snapshot cannot tell us whether the scheduled sync ran.
-    return retained
-      ? { text: `${age} ago`, tone: 'normal' }
-      : { text: `${age} overdue`, tone: 'overdue' };
+    // A stale source or unread snapshot cannot tell us whether the scheduled sync ran.
+    return unconfirmed
+      ? { text: `${age} ago`, tone: 'normal', temporal: 'past' }
+      : { text: `${age} overdue`, tone: 'overdue', temporal: 'past' };
   }
   if (minutes < 60)
-    return { text: `in ${minutes}m`, tone: !retained && minutes < 5 ? 'imminent' : 'normal' };
-  return { text: `in ${Math.floor(minutes / 60)}h ${minutes % 60}m`, tone: 'normal' };
+    return {
+      text: `in ${minutes}m`,
+      tone: !unconfirmed && minutes < 5 ? 'imminent' : 'normal',
+      temporal: 'future',
+    };
+  return {
+    text: `in ${Math.floor(minutes / 60)}h ${minutes % 60}m`,
+    tone: 'normal',
+    temporal: 'future',
+  };
+}
+
+function nextSyncCellNote(next: NextSyncPresentation, unconfirmed: boolean): string | undefined {
+  if (next.tone === 'unknown') return 'Next sync time unknown';
+  if (!unconfirmed) return undefined;
+  if (next.temporal === 'past') {
+    return `Last scheduled ${next.text}. Sync completion is unconfirmed while readings are stale.`;
+  }
+  if (next.temporal === 'future') {
+    return `Scheduled ${next.text} as last reported. Schedule may have changed while readings are stale.`;
+  }
+  return undefined;
 }
 
 export const compactReplicationNextSyncText = (text: string, tone: NextSyncTone): string => {
@@ -556,16 +579,16 @@ const replicationJobGuestSubject = (job: ReplicationJob) => {
   };
 };
 
-const replicationJobSummary = (job: ReplicationJob, now: number, retained: boolean): string => {
+const replicationJobSummary = (job: ReplicationJob, now: number, unconfirmed: boolean): string => {
   const last = lastSyncFor(job, now);
-  const next = nextSyncFor(job, now, retained);
+  const next = nextSyncFor(job, now, unconfirmed);
   return [
     last.summary,
     next.tone === 'muted'
       ? ''
       : next.tone === 'unknown'
         ? 'next sync time unknown'
-        : `${retained ? 'last scheduled sync' : 'next sync'} ${next.text}`,
+        : `${unconfirmed ? 'scheduled' : 'next sync'} ${next.text}`,
   ]
     .filter(Boolean)
     .join(' · ');
@@ -577,11 +600,11 @@ const buildReplicationJobSections = (
   staleNotice: ReplicationStaleNotice | null,
   guestLabel: string,
   now: number,
-  retained: boolean,
+  unconfirmed: boolean,
 ): DetailSection[] => {
   const errorText = (job.error ?? '').trim();
   const last = lastSyncFor(job, now);
-  const next = nextSyncFor(job, now, retained);
+  const next = nextSyncFor(job, now, unconfirmed);
   const failCount = replicationFailCount(job);
   const polledRaw = (job as ReplicationJobRecord).lastPolled ?? job.polledAt;
   const polled = readReplicationSyncTime(polledRaw, undefined, now);
@@ -647,8 +670,12 @@ const buildReplicationJobSections = (
         makeDetailRow('Schedule', job.schedule),
         makeDetailRow('Last sync', last.text === '—' ? 'Not reported' : last.text),
         makeDetailRow(
-          retained ? 'Last scheduled sync' : 'Next sync',
-          next.tone === 'muted' ? '' : next.text,
+          unconfirmed && next.temporal === 'past' ? 'Last scheduled sync' : 'Next sync',
+          next.tone === 'muted'
+            ? ''
+            : unconfirmed && next.temporal === 'future'
+              ? `${next.text} (last read)`
+              : next.text,
           { tone: NEXT_SYNC_DETAIL_TONE[next.tone] },
         ),
         makeDetailRow(
@@ -676,7 +703,7 @@ const ReplicationJobDetail: Component<{
   staleNotice: ReplicationStaleNotice | null;
   guestLabel: string;
   now: number;
-  retained: boolean;
+  unconfirmed: boolean;
   onClose: () => void;
 }> = (props) => {
   const indicator = () => indicatorFor(props.classification);
@@ -693,7 +720,7 @@ const ReplicationJobDetail: Component<{
       summary={
         <Show
           when={props.classification === 'failed' && errorText()}
-          fallback={replicationJobSummary(props.job, props.now, props.retained)}
+          fallback={replicationJobSummary(props.job, props.now, props.unconfirmed)}
         >
           <span class="text-red-600 dark:text-red-300" data-replication-job-error>
             {errorText()}
@@ -707,7 +734,7 @@ const ReplicationJobDetail: Component<{
         props.staleNotice,
         props.guestLabel,
         props.now,
-        props.retained,
+        props.unconfirmed,
       )}
       onClose={props.onClose}
     >
@@ -1038,10 +1065,12 @@ export const ProxmoxReplicationTable: Component<{
                     <PlatformWindowedRows items={filtered} estimatedRowHeight={32}>
                       {(job) => {
                         const staleNotice = () => staleNoticeFor(job);
+                        const unconfirmedSchedule = () => Boolean(staleNotice());
                         const classification = () => classifyJob(job, staleNotice());
                         const ind = () => indicatorFor(classification());
                         const last = () => lastSyncFor(job, now());
-                        const next = () => nextSyncFor(job, now(), showingRetainedJobs());
+                        const next = () => nextSyncFor(job, now(), unconfirmedSchedule());
+                        const nextNote = () => nextSyncCellNote(next(), unconfirmedSchedule());
                         const sourceNode = (job.sourceNode ?? '').trim() || '—';
                         const targetNode = (job.targetNode ?? '').trim() || '—';
                         const guestLabel = formatGuestLabel(job);
@@ -1181,16 +1210,8 @@ export const ProxmoxReplicationTable: Component<{
                                 >
                                   <span
                                     class={`${NEXT_SYNC_TONE_CLASS[next().tone]} ${isCompact() ? (next().tone === 'overdue' ? 'text-[10px] whitespace-normal' : 'text-[10px]') : ''}`}
-                                    aria-label={
-                                      next().tone === 'unknown'
-                                        ? 'Next sync time unknown'
-                                        : undefined
-                                    }
-                                    title={
-                                      next().tone === 'unknown'
-                                        ? 'Next sync time unknown'
-                                        : undefined
-                                    }
+                                    aria-label={nextNote()}
+                                    title={nextNote()}
                                   >
                                     {isCompact()
                                       ? next().tone === 'unknown'
@@ -1264,7 +1285,7 @@ export const ProxmoxReplicationTable: Component<{
                                   staleNotice={staleNotice()}
                                   guestLabel={guestLabel}
                                   now={now()}
-                                  retained={showingRetainedJobs()}
+                                  unconfirmed={unconfirmedSchedule()}
                                   onClose={() => setExpandedJobId(null)}
                                 />
                               </InlineDetailTableRow>
