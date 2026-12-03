@@ -64,9 +64,8 @@ concurrency:
 
 jobs:
   # Preserve the existing required check name on one ubuntu-24.04 runner.
-  # Fast static validations fail before recipe work; all four isolated recipe
-  # shards then run concurrently without dependency setup, followed by
-  # conditional Help assertions when guides change.
+  # Fast static validations and applicable Help checks fail before recipe
+  # work. All four isolated recipe shards then run concurrently.
   check:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -105,13 +104,6 @@ jobs:
       - name: Check planning document status headers
         working-directory: frontend-modern
         run: node scripts/planning-doc-status-audit.mjs
-
-      # Build and Test skips smoke for docs-only changes. Discover and run
-      # all four isolated docs shards concurrently inside this runner without
-      # dependency setup; measured whole-suite scheduling retains sorted,
-      # isolated execution and every recipe deadline.
-      - name: Exercise documentation safety and diagnostic recipes
-        run: python3 scripts/run-docs-shards.py
 
       # A byte-identical guide can still break a rendered Help assertion.
       # Build and Test skips its unit job for Markdown-only diffs. Exercise the
@@ -154,3 +146,10 @@ jobs:
         if: steps.help.outputs.required != 'false'
         working-directory: frontend-modern
         run: npm run test -- src/features/docs/__tests__ src/utils/__tests__/docsLinks.test.ts
+
+      # Build and Test skips smoke for docs-only changes. Discover and run
+      # all four isolated docs shards concurrently inside this runner without
+      # dependency setup; measured whole-suite scheduling retains sorted,
+      # isolated execution and every recipe deadline.
+      - name: Exercise documentation safety and diagnostic recipes
+        run: python3 scripts/run-docs-shards.py
