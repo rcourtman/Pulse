@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, describe, expect, it } from 'vitest';
 
 import {
   auditShippedDocsLinks,
@@ -13,6 +13,11 @@ import {
 
 const auditPath = path.join(process.cwd(), 'scripts', 'shipped-docs-links-audit.mjs');
 const temporaryRoots = [];
+// Keep every invocation a fresh process running the real CLI, but reuse Node's
+// bytecode cache across fixtures. Start it empty for this suite and remove it
+// after all children have settled.
+const compileCache = fs.mkdtempSync(path.join(os.tmpdir(), 'pulse-docs-links-bytecode-'));
+const childEnv = { ...process.env, NODE_COMPILE_CACHE: compileCache };
 const buildGithubBlobMainUrl = (origin, repoPath = 'rcourtman/Pulse', suffix = 'docs/GUIDE.md') =>
   `${origin}/${repoPath}/` + `blob/main/${suffix}`;
 
@@ -35,12 +40,17 @@ const writeSrc = (frontendRoot, relativePath, content) => {
   fs.writeFileSync(fullPath, content);
 };
 
-const runAudit = (cwd) => spawnSync(process.execPath, [auditPath], { cwd, encoding: 'utf8' });
+const runAudit = (cwd) =>
+  spawnSync(process.execPath, [auditPath], { cwd, env: childEnv, encoding: 'utf8' });
 
 afterEach(() => {
   while (temporaryRoots.length > 0) {
     fs.rmSync(temporaryRoots.pop(), { force: true, recursive: true });
   }
+});
+
+afterAll(() => {
+  fs.rmSync(compileCache, { force: true, recursive: true });
 });
 
 describe('shipped docs links audit', () => {
