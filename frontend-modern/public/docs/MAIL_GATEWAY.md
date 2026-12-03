@@ -114,26 +114,35 @@ An independent availability check (such as an HTTPS or port check) can keep
 passing while the PMG poll stops or lags. A passing availability check does not
 make mail, queue or quarantine counts current.
 
-When the PMG poll is stale, **Proxmox → Mail Gateway** (`/proxmox/mail`) shows a
-filter-aware warning banner above the table whenever any displayed gateway has
-stale PMG readings (**Some Mail Gateway readings are stale.** `Affected uptime,
-mail-flow, quarantine, and queue figures reflect the last successful Mail
-Gateway poll, not current conditions.`), hiding automatically when active status
-or search filters narrow to current-only gateways or when live readings recover.
-The table keeps the retained mail,
-quarantine and node queue counts visible so you do not lose the last known
-figures, labels the row **Readings stale**, and takes the gateway out of
-**Healthy** into **Degraded** in the status filter:
+When the PMG poll is stale, encounters a collection error (such as `error`,
+`failed` or `unauthorized`), or falls behind backend health staleness,
+**Proxmox → Mail Gateway** (`/proxmox/mail`) shows a filter-aware warning banner
+above the table whenever any displayed gateway has stale PMG readings (**Some
+Mail Gateway readings are stale.** `Affected uptime, mail-flow, quarantine, and
+queue figures reflect the last successful Mail Gateway poll, not current
+conditions.`), hiding automatically when active status or search filters narrow
+to current-only gateways or when live readings recover. Initial pending
+discovery with no error and unrelated non-PMG source stalls stay quiet. The
+table keeps the retained mail, quarantine and node queue counts visible so you
+do not lose the last known figures, labels the row **Readings stale** (adding
+the last-report age as **Readings stale · `<age>`** when known), and takes the
+gateway out of **Healthy** into **Degraded** in the status filter. Searching for
+`readings stale`, `stale data`, or text from the collection error matches
+affected gateways:
 
 - **Offline and critical alerts stay visible:** An explicitly **Offline**
   gateway remains under **Offline**, and open critical alerts keep their alert
   indicator alongside **Readings stale**. Non-healthy state text beneath the
   instance name also stays visible alongside **Readings stale**.
 - **Row details separate quiet polls from PMG faults:** Expanding the row shows
-  **Readings stale. Showing the last poll.** together with any actual
-  PMG-reported degradation reason (such as unhealthy cluster nodes, queue
-  backlog or non-healthy connection health), without attributing a quiet poll to
-  PMG itself.
+  **Readings stale. Showing the last poll.** together with the collection-error
+  or report-age detail (such as `PMG collection error: ...` or `No PMG report
+  for <age>`) and any actual PMG-reported degradation reason (such as unhealthy
+  cluster nodes, queue backlog or non-healthy connection health), without
+  attributing a quiet poll to PMG itself. Inside a stale gateway drawer, cluster
+  nodes that were last reported online are demoted from green **Online** to
+  neutral **Last reported online** so stale cluster nodes do not read as
+  currently green.
 - **Recovery updates live:** When a fresh PMG poll arrives, the view updates
   the counts, clears **Readings stale** and restores **Healthy** (when no
   offline state or open alert remains) without reloading or restarting Pulse.
