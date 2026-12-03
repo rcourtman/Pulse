@@ -48,6 +48,24 @@ disagreement, keep the view, metric, range, last visible point time and any
 source or error label together. Use consistent private aliases and don't
 post raw API responses or network captures.
 
+### When a platform still shows inventory
+
+- **vSphere → Health:** If Pulse says **Could not refresh vSphere health
+  signals**, select **Retry health read**. That retries the Health read,
+  not the host inventory. The Overview can still show current hosts while
+  the Health read fails. Listed alarms can be from the last successful
+  read. **No vSphere health signals in the available readings** means
+  Pulse cannot confirm whether there are new alarms, not that vCenter
+  reported none. If you already have access, check vCenter directly for a
+  current alarm verdict before the read succeeds.
+- **Proxmox → Backups:** **Protected at last read** in **Backup health**
+  is a retained total, not proof that scheduled backups are still
+  succeeding. Check which PVE or PBS source is stale in the page banner.
+  Use **Coverage** for a workload's recorded protection and **By date**
+  for the last recorded restore points. Keep any known exceptions with
+  those counts. A fresh result from another source does not confirm
+  recovery for the stale one.
+
 ## Check what is still moving
 
 Record the observation window in UTC, on the same Pulse server and in the
