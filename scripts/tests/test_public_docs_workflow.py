@@ -41,6 +41,7 @@ ZERO_DEP_DOC_GUARD_STEPS = (
     ("Check external Pulse-branded domains", "node scripts/external-domain-audit.mjs"),
     ("Check planning document status headers", "node scripts/planning-doc-status-audit.mjs"),
 )
+LIVE_DOC_AUDITS_COMPLETE = "PULSE_DOCS_LIVE_AUDITS_COMPLETE"
 # Independent witnesses: all twelve formerly covered suites, plus the critical
 # privacy/access/recovery checks that the former literal workflow omitted.
 REQUIRED_SUITES = (
@@ -280,6 +281,20 @@ class PublicDocsAdmissionTest(unittest.TestCase):
                 self.assertNotRegex(step, r"(?m)^        if:")
                 self.assertLess(validation.index(name), validation.index(HELP_DIFF_STEP))
 
+    def test_public_docs_runs_live_audits_before_marking_them_complete_for_recipes(self):
+        validation = job_body(self.source, DOCS_JOB)
+        recipe = step_body(validation, SAFETY_STEP)
+        self.assertEqual(self.source.count(f"{LIVE_DOC_AUDITS_COMPLETE}:"), 1)
+        self.assertIn(f'          {LIVE_DOC_AUDITS_COMPLETE}: "true"\n', recipe)
+        for name, command in ZERO_DEP_DOC_GUARD_STEPS:
+            with self.subTest(step=name):
+                step = step_body(validation, name)
+                self.assertIn("        working-directory: frontend-modern\n", step)
+                self.assertEqual(re.findall(r"^        run: (.+)$", step, re.MULTILINE), [command])
+                self.assertNotRegex(step, r"(?m)^        if:")
+                self.assertLess(validation.index(name), validation.index(HELP_DIFF_STEP))
+                self.assertLess(validation.index(name), validation.index(SAFETY_STEP))
+
     def test_single_required_check_job_is_mandatory_and_bounded(self):
         jobs = self.source.split("\njobs:\n", 1)[1]
         self.assertEqual(re.findall(r"(?m)^  ([a-z0-9_-]+):\s*$", jobs), [DOCS_JOB])
@@ -378,27 +393,27 @@ class PublicDocsWorkflowTest(unittest.TestCase):
             self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
             self.assertIn("Cannot read the required public documentation diff", result.stderr)
 
-    def test_zero_dependency_frontend_doc_guards_run_before_shards_and_reject_regressions(self):
-        validation = job_body(self.source, DOCS_JOB)
+    @unittest.skipIf(
+        os.environ.get(LIVE_DOC_AUDITS_COMPLETE) == "true",
+        "Public docs already ran these audits on this checkout",
+    )
+    def test_zero_dependency_doc_guards_accept_the_live_checkout(self):
         frontend_root = ROOT / "frontend-modern"
-        self.assertIsNotNone(shutil.which("node"), "node must be available to run zero-dependency doc guards")
-
         for name, command in ZERO_DEP_DOC_GUARD_STEPS:
             with self.subTest(step=name):
-                step = step_body(validation, name)
-                self.assertIn("        working-directory: frontend-modern\n", step)
-                self.assertEqual(re.findall(r"^        run: (.+)$", step, re.MULTILINE), [command])
-                self.assertNotRegex(step, r"(?m)^        if:")
-                self.assertLess(validation.index(name), validation.index(HELP_DIFF_STEP))
+                # This scans the growing repository alongside other smoke
+                # processes. Bound a hang, not normal checkout scan latency.
                 live = subprocess.run(
                     shlex.split(command),
                     cwd=frontend_root,
                     text=True,
                     capture_output=True,
-                    timeout=15,
+                    timeout=60,
                 )
                 self.assertEqual(live.returncode, 0, live.stdout + live.stderr)
 
+    def test_zero_dependency_doc_guards_reject_regressions(self):
+        frontend_root = ROOT / "frontend-modern"
         with tempfile.TemporaryDirectory(prefix="doc-guards-") as temporary:
             repo = Path(temporary)
             fe = repo / "frontend-modern"
