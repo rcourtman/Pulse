@@ -64,6 +64,21 @@ const ROW_GAP = 6;
 const COL_GAP = 8;
 const CARD_PAD = 10;
 const STACK_HEADER_H = 22;
+/** Columns of named tiles in a full host. */
+const HOST_NAMED_COLUMNS = 3;
+/**
+ * A very full host may take one more column, where that makes the hosts
+ * shorter on the page: a host that holds its guests and what they run is
+ * otherwise the one tall card the whole map is scaled to.
+ */
+const HOST_WIDE_COLUMNS = 4;
+const HOST_WIDE_MIN_TILES = 22;
+/**
+ * With names written out, a guest's box needs no title: the guest's own tile
+ * heads it, and a title would say the name a third time.
+ */
+const namedStackHeaderH = (stack: DiagramHostStack): number =>
+  stack.guestId ? STACK_PAD_BOTTOM : STACK_HEADER_H;
 const STACK_PAD_X = 6;
 const STACK_PAD_BOTTOM = 6;
 const STACK_GAP = 8;
@@ -1464,6 +1479,7 @@ const sizeHostFrame = (
   inner: number,
   liveTraffic: boolean,
   inCluster = false,
+  maxColumns = HOST_NAMED_COLUMNS,
 ): SizedHostFrame => {
   const headerH = hostHeaderH(density);
   const stackTileCount = frame.stacks.reduce((sum, stack) => sum + stack.tiles.length, 0);
@@ -1637,7 +1653,14 @@ const sizeHostFrame = (
     1,
     Math.floor((inner - CARD_PAD * 2 + COL_GAP) / (baseRowW + COL_GAP)),
   );
-  const desiredCols = displayedWorkloads >= 15 ? 3 : displayedWorkloads >= 5 ? 2 : 1;
+  const desiredCols =
+    displayedWorkloads >= HOST_WIDE_MIN_TILES && maxColumns > HOST_NAMED_COLUMNS
+      ? maxColumns
+      : displayedWorkloads >= 15
+        ? HOST_NAMED_COLUMNS
+        : displayedWorkloads >= 5
+          ? 2
+          : 1;
   const columns = Math.max(1, Math.min(maxFitCols, desiredCols));
   const rawBodyW = columns * baseRowW + (columns - 1) * COL_GAP;
   const minWForHeader =
@@ -1666,7 +1689,10 @@ const sizeHostFrame = (
       const stackW = span * colW + (span - 1) * COL_GAP;
       const rows = Math.ceil(stack.tiles.length / span);
       const stackH =
-        STACK_HEADER_H + rows * ROW_H + Math.max(0, rows - 1) * ROW_GAP + STACK_PAD_BOTTOM;
+        namedStackHeaderH(stack) +
+        rows * ROW_H +
+        Math.max(0, rows - 1) * ROW_GAP +
+        STACK_PAD_BOTTOM;
       const entry: PlacedStack = { stack, span, cols: span, w: stackW, h: stackH };
       if (currentRow.length > 0 && usedSpan + span > columns) {
         stackRows.push(currentRow);
@@ -2346,26 +2372,28 @@ const drawHostFrame = (
           });
           const countText = String(entry.stack.tiles.length);
           const countW = textWidth(countText, 10, 600);
-          out.nodes.push({
-            kind: 'text',
-            x: sx + 8,
-            y: curY + 15,
-            text: fitMapText(entry.stack.label.toUpperCase(), entry.w - countW - 24, 10, 600),
-            size: 10,
-            weight: 600,
-            fill: 'muted',
-            caps: true,
-          });
-          out.nodes.push({
-            kind: 'text',
-            x: sx + entry.w - 8,
-            y: curY + 15,
-            text: countText,
-            size: 10,
-            weight: 600,
-            fill: 'muted',
-            anchor: 'end',
-          });
+          if (!entry.stack.guestId) {
+            out.nodes.push({
+              kind: 'text',
+              x: sx + 8,
+              y: curY + 15,
+              text: fitMapText(entry.stack.label.toUpperCase(), entry.w - countW - 24, 10, 600),
+              size: 10,
+              weight: 600,
+              fill: 'muted',
+              caps: true,
+            });
+            out.nodes.push({
+              kind: 'text',
+              x: sx + entry.w - 8,
+              y: curY + 15,
+              text: countText,
+              size: 10,
+              weight: 600,
+              fill: 'muted',
+              anchor: 'end',
+            });
+          }
           const innerTileW = (entry.w - STACK_PAD_X * 2 - (entry.cols - 1) * COL_GAP) / entry.cols;
           entry.stack.tiles.forEach((tile, index) => {
             const col = index % entry.cols;
@@ -2374,7 +2402,7 @@ const drawHostFrame = (
               painter,
               tile,
               sx + STACK_PAD_X + col * (innerTileW + COL_GAP),
-              curY + STACK_HEADER_H + row * (ROW_H + ROW_GAP),
+              curY + namedStackHeaderH(entry.stack) + row * (ROW_H + ROW_GAP),
               innerTileW,
               { inStack: true, groupKey },
             );
@@ -2722,14 +2750,15 @@ const sizeLayoutUnit = (
   density: MapLayoutOptions['density'],
   inner: number,
   liveTraffic: boolean,
+  maxColumns = HOST_NAMED_COLUMNS,
 ): SizedLayoutUnit => {
   if (unit.kind === 'host') {
-    const sized = sizeHostFrame(unit.frame, density, inner, liveTraffic, false);
+    const sized = sizeHostFrame(unit.frame, density, inner, liveTraffic, false, maxColumns);
     return { kind: 'host', sized, w: sized.w, h: sized.h };
   }
   const clusterInner = Math.max(220, inner - CLUSTER_PAD * 2);
   const sizedChildren = unit.frames.map((frame) =>
-    sizeHostFrame(frame, density, clusterInner, liveTraffic, true),
+    sizeHostFrame(frame, density, clusterInner, liveTraffic, true, maxColumns),
   );
   const childRows = packIntoRows(sizedChildren, clusterInner, CLUSTER_GAP);
   const maxRowW = Math.max(
@@ -3611,16 +3640,25 @@ export function layoutHostDiagram(diagram: ServiceDiagram, options: MapLayoutOpt
   // Layer 3: Architectural Host Frames & Automatic Cluster Containers
   const hostFrames = diagram.hostFrames ?? [];
   const units = partitionHostUnits(hostFrames);
-  const plainUnits = units.map((unit) => sizeLayoutUnit(unit, options.density, inner, liveTraffic));
-  const plainRows: PackedUnit[][] = packIntoRows(plainUnits, inner, GROUP_GAP);
-  const stackedUnits = stackShortUnits(plainUnits, inner);
-  const stackedRows =
-    stackedUnits === plainUnits ? plainRows : packIntoRows(stackedUnits, inner, GROUP_GAP);
   const rowsHeight = (rows: PackedUnit[][]): number =>
     rows.reduce((sum, row) => sum + Math.max(...row.map((unit) => unit.h)), 0) +
     FRAME_ROW_GAP * Math.max(0, rows.length - 1);
-  // Columns are kept only where they make the hosts shorter on the page.
-  const unitRows = rowsHeight(stackedRows) < rowsHeight(plainRows) ? stackedRows : plainRows;
+  const arrangeHosts = (maxColumns: number): { rows: PackedUnit[][]; height: number } => {
+    const plainUnits = units.map((unit) =>
+      sizeLayoutUnit(unit, options.density, inner, liveTraffic, maxColumns),
+    );
+    const plainRows: PackedUnit[][] = packIntoRows(plainUnits, inner, GROUP_GAP);
+    const stackedUnits = stackShortUnits(plainUnits, inner);
+    const stackedRows =
+      stackedUnits === plainUnits ? plainRows : packIntoRows(stackedUnits, inner, GROUP_GAP);
+    // Columns are kept only where they make the hosts shorter on the page.
+    const rows = rowsHeight(stackedRows) < rowsHeight(plainRows) ? stackedRows : plainRows;
+    return { rows, height: rowsHeight(rows) };
+  };
+  // So is a wider full host.
+  const usualHosts = arrangeHosts(HOST_NAMED_COLUMNS);
+  const wideHosts = arrangeHosts(HOST_WIDE_COLUMNS);
+  const unitRows = wideHosts.height < usualHosts.height ? wideHosts.rows : usualHosts.rows;
   const placedUnits: Box[][] = [];
   const placedDrops: HostDropTarget[][] = [];
   let rowTop = y;

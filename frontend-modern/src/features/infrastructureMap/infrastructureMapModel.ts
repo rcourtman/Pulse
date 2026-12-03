@@ -1,6 +1,7 @@
 import type { Resource, ResourceType } from '@/types/resource';
 import { getDiskPercent, getMemoryPercent } from '@/types/resource';
 import { formatBytes } from '@/utils/format';
+import { LXC_DOCKER_HOST_PREFIX } from '@/utils/resourceBadgePresentation';
 import type { AvailabilityTargetKind } from '@/api/availabilityTargets';
 import { normalizeAvailabilityTargetKind } from '@/utils/availabilityTargetKinds';
 import {
@@ -258,6 +259,12 @@ export interface MapHost {
   address?: string;
   /** Networks the host has an address on. */
   ownSegmentIds: string[];
+  /**
+   * The Proxmox guest this Docker host is, as a resource id. Set only when
+   * Pulse found the host by probing that guest, so the host's own id names
+   * the guest's connection, node and VMID. A matching name is never enough.
+   */
+  insideGuestId?: string;
 }
 
 export interface MapGroup {
@@ -1356,6 +1363,23 @@ export function buildInfrastructureMapModel(
   const attachments = networks.attachments;
   const podExposures = resolveKubernetesPodExposures(resources);
 
+  // Guests by the id Proxmox knows them by (`connection:node:vmid`). Two
+  // guests that claim one id place nothing.
+  const guestBySourceId = new Map<string, string | null>();
+  for (const resource of resources) {
+    if (resource.type !== 'vm' && resource.type !== 'system-container') continue;
+    const sourceId = clean(resource.proxmox?.sourceId);
+    if (!sourceId) continue;
+    guestBySourceId.set(sourceId, guestBySourceId.has(sourceId) ? null : resource.id);
+  }
+  const guestInsideOf = (resource: Resource): string | undefined => {
+    const hostSourceId = clean(resource.docker?.hostSourceId);
+    if (resource.type !== 'docker-host' || !hostSourceId.startsWith(LXC_DOCKER_HOST_PREFIX)) {
+      return undefined;
+    }
+    return guestBySourceId.get(hostSourceId.slice(LXC_DOCKER_HOST_PREFIX.length)) ?? undefined;
+  };
+
   const drafts = new Map<string, HostDraft>();
   for (const resource of resources) {
     const platform = hostPlatform(resource);
@@ -1409,6 +1433,7 @@ export function buildInfrastructureMapModel(
         pools: [],
         ...(own[0]?.address ? { address: own[0].address } : {}),
         ownSegmentIds: own.map((entry) => entry.segmentId),
+        ...(guestInsideOf(resource) ? { insideGuestId: guestInsideOf(resource) } : {}),
       },
     });
   }

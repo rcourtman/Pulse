@@ -3063,3 +3063,100 @@ describe('buildServiceDiagram', () => {
     });
   });
 });
+
+describe('a Docker host that is a Proxmox guest', () => {
+  const container = (id: string, name: string, parentId: string, image: string): Resource =>
+    resource({
+      id,
+      type: 'app-container',
+      name,
+      platformType: 'docker',
+      parentId,
+      status: 'running',
+      docker: { image },
+    });
+  const estate = (): Resource[] => [
+    resource({ id: 'pve', type: 'agent', name: 'delly', platformType: 'proxmox-pve' }),
+    guest('frigate', 'pve', { id: 'ct-105', proxmox: { sourceId: 'homelab:delly:105' } }),
+    guest('grafana', 'pve', { id: 'ct-124', proxmox: { sourceId: 'homelab:delly:124' } }),
+    // Found by probing container 105.
+    resource({
+      id: 'dock-frigate',
+      type: 'docker-host',
+      name: 'frigate',
+      platformType: 'docker',
+      docker: { hostSourceId: 'proxmox-lxc-docker:homelab:delly:105' },
+    }),
+    container('c-frigate', 'frigate', 'dock-frigate', 'ghcr.io/blakeblackshear/frigate:stable'),
+    container('c-watchtower', 'watchtower', 'dock-frigate', 'containrrr/watchtower'),
+    // Shares a guest's name and nothing else: a machine with its own agent.
+    resource({
+      id: 'dock-grafana',
+      type: 'docker-host',
+      name: 'grafana',
+      platformType: 'docker',
+      docker: { hostSourceId: 'machine-4f2a' },
+    }),
+    container('c-grafana', 'grafana', 'dock-grafana', 'grafana/grafana:latest'),
+  ];
+  const diagramOf = (options?: Parameters<typeof buildServiceDiagram>[1]) =>
+    buildServiceDiagram(buildInfrastructureMapModel(estate()), options);
+  const idsOf = (tiles: DiagramTile[]) => tiles.map((tile) => tile.id);
+
+  it('draws it once, as the guest with what it runs, on the host the guest runs on', () => {
+    const diagram = diagramOf();
+    // No frame for the probed Docker host. The same-named machine keeps its own.
+    expect(diagram.hostFrames.map((frame) => frame.id).sort()).toEqual(['dock-grafana', 'pve']);
+
+    const pve = diagram.hostFrames.find((frame) => frame.id === 'pve')!;
+    expect(pve.stacks).toHaveLength(1);
+    expect(pve.stacks[0]).toMatchObject({ guestId: 'ct-105', label: 'frigate' });
+    // The guest's tile first, then what runs inside it.
+    expect(idsOf(pve.stacks[0].tiles)[0]).toBe('ct-105');
+    expect(idsOf(pve.stacks[0].tiles).slice(1).sort()).toEqual(['c-frigate', 'c-watchtower']);
+    expect(idsOf(pve.looseTiles)).toEqual(['ct-124']);
+    // The host still counts its guests, not what runs inside them.
+    expect(pve.totalCount).toBe(2);
+
+    const other = diagram.hostFrames.find((frame) => frame.id === 'dock-grafana')!;
+    expect(idsOf(other.allTiles)).toEqual(['c-grafana']);
+  });
+
+  it('keeps it out of the By role hardware row and lets the guest speak for it', () => {
+    const diagram = diagramOf();
+    expect(idsOf(diagram.hardware?.allTiles ?? []).sort()).toEqual(['dock-grafana', 'pve']);
+    const tied = (a: string, b: string) =>
+      diagram.links.some(
+        (link) => (link.fromId === a && link.toId === b) || (link.fromId === b && link.toId === a),
+      );
+    expect(tied('ct-105', 'c-frigate')).toBe(true);
+    expect(tied('ct-105', 'c-watchtower')).toBe(true);
+    expect(tied('ct-124', 'c-grafana')).toBe(false);
+  });
+
+  it('does not spend the host tile limit on what runs inside a guest', () => {
+    const pve = diagramOf({ maxTilesPerGroup: 2 }).hostFrames.find((frame) => frame.id === 'pve')!;
+    expect(pve.overflowCount).toBe(0);
+    expect(
+      idsOf([...pve.stacks.flatMap((stack) => stack.tiles), ...pve.looseTiles]).sort(),
+    ).toEqual(['c-frigate', 'c-watchtower', 'ct-105', 'ct-124']);
+  });
+
+  it('leaves a container a plain tile when a filter hides its guest', () => {
+    const pve = diagramOf({ filter: { query: 'watchtower' } }).hostFrames.find(
+      (frame) => frame.id === 'pve',
+    )!;
+    expect(pve.stacks).toEqual([]);
+    expect(idsOf(pve.looseTiles)).toEqual(['c-watchtower']);
+  });
+
+  it('stays one machine with names hidden, under a stand-in name', () => {
+    const diagram = buildServiceDiagram(
+      anonymizeInfrastructureMapModel(buildInfrastructureMapModel(estate())),
+    );
+    const pve = diagram.hostFrames.find((frame) => frame.id === 'pve')!;
+    expect(diagram.hostFrames).toHaveLength(2);
+    expect(pve.stacks[0].guestId).toBe('ct-105');
+    expect(pve.stacks[0].label).not.toContain('frigate');
+  });
+});
