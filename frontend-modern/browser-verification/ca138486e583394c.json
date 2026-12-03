@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "base_sha": "a5b28ff910279fd975e700d8880374e294d93e29",
+  "verified_at": "2026-12-03T03:43:29Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/vmware/VsphereHostsTable.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/vmware/VsphereHostsTable.tsx": "2e0422bac16a69e1c203309ea6a744182d0b88a8c304bf5301eec083591e2078"
+  },
+  "routes": [
+    "/vmware/overview"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Compared Before and After Overview components in Chromium with the same synthetic resource snapshots at the inventory reader boundary, light desktop and dark phone.",
+    "Stale power keeps On, Off and Suspended visible without a green On indication. Missing power remains Unknown. CPU, memory, uptime and VM counts remain visible; no label crosses its cell.",
+    "A refreshed snapshot clears the stale qualifier only for the recovered host and restores its current power cue."
+  ],
+  "interactions": [
+    "Keyboard-selected one host, verified only its VM remained, then cleared the selection and verified both VM rows returned in both builds at both widths.",
+    "Applied a fresh snapshot to the same page and compared desktop and phone pixels before and after the source change. Chromium 141.0.7390.37, Playwright 1.56.1. No installed vCenter or transport claim."
+  ]
+}
