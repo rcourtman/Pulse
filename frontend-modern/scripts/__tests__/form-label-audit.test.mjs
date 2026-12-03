@@ -3,17 +3,23 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, describe, expect, it } from 'vitest';
 
 const auditPath = path.join(process.cwd(), 'scripts', 'form-label-audit.mjs');
 const temporaryRoots = [];
+// Keep every invocation a fresh process running the real CLI, but do not
+// recompile TypeScript's identical compiler graph for every fixture. Node's
+// cache contains bytecode, never module state or audit results. Start it empty
+// for this suite and remove it after all children have settled.
+const compileCache = fs.mkdtempSync(path.join(os.tmpdir(), 'pulse-form-label-bytecode-'));
+const childEnv = { ...process.env, NODE_COMPILE_CACHE: compileCache };
 
 const runAudit = (source) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'pulse-form-label-audit-'));
   temporaryRoots.push(root);
   fs.mkdirSync(path.join(root, 'src', 'nested'), { recursive: true });
   fs.writeFileSync(path.join(root, 'src', 'nested', 'Fixture.tsx'), source);
-  return spawnSync(process.execPath, [auditPath], { cwd: root, encoding: 'utf8' });
+  return spawnSync(process.execPath, [auditPath], { cwd: root, env: childEnv, encoding: 'utf8' });
 };
 
 afterEach(() => {
@@ -21,6 +27,10 @@ afterEach(() => {
     fs.rmSync(temporaryRoots.pop(), { recursive: true, force: true });
   }
   document.body.replaceChildren();
+});
+
+afterAll(() => {
+  fs.rmSync(compileCache, { recursive: true, force: true });
 });
 
 describe('form label audit', () => {
