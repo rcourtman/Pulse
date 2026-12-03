@@ -68,7 +68,10 @@ FIRST_REPORT_PHASES = re.compile(
     r"[ \t]+agent_state_dir_lifecycle_test\.go:[0-9]{1,5}: "
     r"(FIRST_REPORT_PHASES start_unix_ms=[0-9]{1,16} "
     r"enrollment_ms=(?:missing|[0-9]{1,9}) config_200_ms=(?:missing|[0-9]{1,9}) "
-    r"attempt_ms=(?:missing|[0-9]{1,9}) observed_ms=[0-9]{1,9} predicate=(?:true|false))\n"
+    r"attempt_ms=(?:missing|[0-9]{1,9}) observed_ms=[0-9]{1,9} predicate=(?:true|false)"
+    r"|FIRST_REPORT_CHILD_PHASES assembly_enter_unix_ms=(?:missing|[0-9]{1,16}) "
+    r"assembly_return_unix_ms=(?:missing|[0-9]{1,16}) "
+    r"transport_enter_unix_ms=(?:missing|[0-9]{1,16}))\n"
 )
 
 
@@ -185,7 +188,7 @@ def main() -> int:
     invalid_events = 0
     unexpected_package_events = 0
     out = sys.stdout
-    observed_lifecycle_arms: set[str] = set()
+    observed_lifecycle_phases: set[tuple[str, str]] = set()
 
     def advance_active_slots(timestamp: float | None) -> None:
         nonlocal last_event_time, slot_weights
@@ -313,12 +316,14 @@ def main() -> int:
         if (action == "output" and package == expected_package == LIFECYCLE_PACKAGE
                 and top == LIFECYCLE_TEST and top in running and top in expected):
             arm = test.removeprefix(top + "/")
-            if arm in LIFECYCLE_ARMS and arm not in observed_lifecycle_arms:
+            if arm in LIFECYCLE_ARMS:
                 match = FIRST_REPORT_PHASES.fullmatch(text)
                 if match:
-                    observed_lifecycle_arms.add(arm)
-                    out.write(f"{arm}: {match[1]}\n")
-                    out.flush()
+                    key = (arm, match[1].split(" ", 1)[0])
+                    if key not in observed_lifecycle_phases:
+                        observed_lifecycle_phases.add(key)
+                        out.write(f"{arm}: {match[1]}\n")
+                        out.flush()
         if text:
             held[top].write(text)
         if test != top or action not in ("pass", "fail", "skip"):

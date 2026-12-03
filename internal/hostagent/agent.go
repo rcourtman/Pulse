@@ -696,7 +696,7 @@ func (a *Agent) Run(ctx context.Context) error {
 	defer a.persistBuffer()
 	defer a.persistObserverBuffers()
 
-	if err := a.process(ctx); err != nil && !errors.Is(err, context.Canceled) {
+	if err := a.process(withFirstReportWitness(ctx)); err != nil && !errors.Is(err, context.Canceled) {
 		a.logger.Error().
 			Err(err).
 			Str("hostname", a.hostname).
@@ -960,7 +960,9 @@ func (a *Agent) runOnce(ctx context.Context) error {
 }
 
 func (a *Agent) process(ctx context.Context) error {
+	markFirstReportPhase(ctx, firstReportAssemblyEnter)
 	report, err := a.buildReport(ctx)
+	markFirstReportPhase(ctx, firstReportAssemblyReturn)
 	if err != nil {
 		return fmt.Errorf("build report: %w", err)
 	}
@@ -1529,6 +1531,9 @@ func (a *Agent) sendReportToDestination(ctx context.Context, report agentshost.R
 	}
 	req.Header.Set("User-Agent", "pulse-agent/"+Version)
 
+	if authoritative {
+		markFirstReportPhase(ctx, firstReportTransportEnter)
+	}
 	resp, err := securityutil.DoAgentControlPlaneRequest(client, req)
 	if err != nil {
 		return fmt.Errorf("send request: %w", err)

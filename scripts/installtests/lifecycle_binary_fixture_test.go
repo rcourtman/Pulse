@@ -27,7 +27,7 @@ const lifecycleAgentBuildTimeout = 10 * time.Minute
 var lifecycleAgentFixture = newLifecycleBinaryFixture("pulse-agent", func(binary string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), lifecycleAgentBuildTimeout)
 	defer cancel()
-	build := exec.CommandContext(ctx, "go", "build", "-o", binary, "./cmd/pulse-agent")
+	build := exec.CommandContext(ctx, "go", "build", "-tags=pulse_lifecycle_fixture", "-o", binary, "./cmd/pulse-agent")
 	build.Dir = repoFile()
 	if output, err := build.CombinedOutput(); err != nil {
 		return fmt.Errorf("build pulse-agent lifecycle binary: %w\n%s", errors.Join(err, ctx.Err()), output)
