@@ -511,9 +511,10 @@ re-enrol the agent or send a report just to change the gauge.
 
 **Expected Pulse scrape unavailable.** Pair the examples below with a
 separate alert for each Pulse server you expect Prometheus to scrape. The
-other rules deliberately stop evaluating a target when it has no fresh
-successful scrape. Without a separate check, that can look like recovery
-even though Prometheus can no longer see the server's metrics.
+other rules deliberately return no result for a target when it has no
+fresh successful scrape. A firing alert can clear as a result. Without a
+separate check, that can look like recovery even though Prometheus can
+no longer see the server's metrics.
 
 Replace both example labels with the target's actual `up` labels:
 
@@ -592,14 +593,28 @@ Matching on `(job, instance)` assumes Prometheus's default
 `honor_labels: true` or relabel `instance`, join on your scrape-target labels
 instead. Without the fresh-scrape check, a scrape gap lets the age grow against
 a cached sample until lookback expires, firing a misleading overdue-poll alert
-and then clearing silently. The query does not alert on a missing series, and
-paused or removed nodes can keep their last timestamp until Pulse restarts. Use
-the [poll and scrape checks](#check-whether-polling-is-still-running) above to
-distinguish scrape gaps from stalled polling.
+and then clearing silently. Paused or removed nodes can keep their last
+timestamp until Pulse restarts, so check that the node is still meant to be
+polled.
+
+This alert cannot fire before the first successful poll because there is
+no success timestamp yet. If the Pulse scrape is fresh but an expected
+node is absent from this alert, look at that node's
+`pulse_monitor_node_poll_staleness_seconds` series. For the whole connection,
+use `pulse_monitor_poll_staleness_seconds`. A value of `-1` means Pulse recorded
+a failure but has not recorded a success. Check the connection's most recent
+failure in **Scheduler Health**. An absent age series is different: there is
+no poll result visible in the scrape for that source. Compare the expected
+connection and node with the [poll and scrape checks](#check-whether-polling-is-still-running)
+above. Do not treat either case as a recent successful poll.
 
 **Circuit breaker open.** Replace `job="pulse"` with your scrape job and keep
-the same fresh-scrape guard so a scrape outage does not leave a stale open
-breaker firing or silently clear it when lookback expires.
+the same fresh-scrape guard so a cached sample does not keep an old breaker
+alert firing. A scrape failure or gap can clear the alert without closing the
+breaker. Check the **Expected Pulse scrape unavailable** alert before treating
+a cleared breaker alert as recovery. Once scrapes resume, check for a new
+successful poll of that connection rather than relying on the breaker alert
+alone.
 
 ```promql
 (
