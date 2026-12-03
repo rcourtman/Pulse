@@ -314,6 +314,12 @@ inventing a URL. Sign in with the new provider in a separate browser profile or
 private window and check that the account has the expected Pulse permissions.
 Keep your independent administrator login available.
 
+If OIDC discovery, token exchange, JWKS, or SAML metadata fetches fail against a
+same-host or reverse-proxied identity provider, check
+[Outbound network boundaries for IdP fetches](OIDC.md#outbound-network-boundaries-for-idp-fetches):
+by default Pulse blocks loopback, link-local, and cloud-metadata addresses for
+server-side SSO requests and only follows same-origin redirects.
+
 ---
 
 ## ⚠️ Troubleshooting
@@ -480,13 +486,16 @@ does not prove that every reading is fresh. Missing or unavailable is not zero.
   updated this datastore recently.` on inline Capacity History). Missing or
   unreadable capacity displays as a dash (`—`), not `0%`.
 - **vSphere ESXi hosts and networks** also show **Stale data** beneath stale
-  names on desktop and phones while preserving severe failure states (including
+  names on desktop and phones (and **Collection error** on affected ESXi host
+  rows when vCenter collection fails, while keeping pending or unknown sightings
+  without an error quiet) while preserving severe failure states (including
   **Last reported offline** for offline networks with stale vCenter reads) and
-  retained metrics, uptime and counts. Expanded vSphere drawers surface the
-  stale or collection-error detail under **Worth checking** (**Readings**), and
-  inline host History defers live metrics with `vCenter has not updated this
-  host recently.` while keeping last-known values visible until live polling
-  recovers.
+  retained metrics, uptime and counts. vSphere host, datastore, network, and VM
+  search indexes stale labels and recorded vCenter collection-error messages.
+  Expanded vSphere drawers surface the stale or collection-error detail under
+  **Worth checking** (**Readings**), and inline host History defers live metrics
+  with `vCenter has not updated this host recently.` while keeping last-known
+  values visible until live polling recovers.
 - **vSphere Activity** (`/vmware/activity`) and **platform alert tables**
   (**Health Signals** on **VMware → Overview** and **VMware → Health**,
   **Health Alerts** on **TrueNAS → Overview**, and **Active Alerts** on
@@ -506,6 +515,12 @@ does not prove that every reading is fresh. Missing or unavailable is not zero.
   stale**: `New alarms may be missing, and older alarms may still be listed.
   Check collection status for your vCenter connections in Settings.`) appears
   above the tables while preserving existing alarm severity, age, and detail.
+  When vCenter collection sources are impaired (error, failed, unauthorized,
+  degraded, or offline) without an aged-out reading, the banner instead reads
+  **Some vSphere collection sources are degraded** (`New alarms may be missing,
+  and older alarms may still be listed because Pulse could not refresh vSphere
+  data. Check collection status for your vCenter connections in Settings.`), and
+  an empty Health list is qualified rather than claiming no active issues.
   On **TrueNAS → Overview**, when TrueNAS has stopped updating
   readings used by the visible **Systems** or **Health Alerts** tables, a
   page-level banner (**Some TrueNAS readings are stale**: `An online Pulse
@@ -515,16 +530,22 @@ does not prove that every reading is fresh. Missing or unavailable is not zero.
 - **Kubernetes clusters, nodes, pods, Deployments and controllers**, together
   with the remaining Kubernetes inventory tables (**Autoscaling**, **Services**,
   **Networking**, **Storage**, **Configuration**, **Policy** and **Events**),
-  show **Stale data** when Kubernetes reporting goes quiet or hits a collection
-  error, even if a merged host agent or attached availability check keeps the
-  host online. Across all Kubernetes tabs (**Overview**, **Nodes**,
+  show **Stale data** (or **Collection error** / **Collection degraded** when
+  collection fails, with `Last error` in expanded drawers while keeping pending
+  or unknown sightings quiet) when Kubernetes reporting goes quiet or hits a
+  collection error, even if a merged host agent or attached availability check
+  keeps the host online. Across all Kubernetes tabs (**Overview**, **Nodes**,
   **Workloads**, **Services**, **Storage**, **Configuration**, and **Events**,
   including direct bookmarks), when any Kubernetes resource source has
   explicitly aged out, a page-level banner (**Some Kubernetes readings are
   stale**: `Readiness and alerts may reflect an older report. Check that the
   Pulse agent is still reporting Kubernetes data.`) appears above the tab
   content without labelling a pending or unrelated source stale, and clears
-  automatically when live reporting recovers. Worse states such as **Offline**, **NotReady**,
+  automatically when live reporting recovers. When Kubernetes collection sources
+  are impaired without an aged-out reading, the banner instead reads **Some
+  Kubernetes collection sources are degraded** (`Readiness and alerts may
+  reflect an older report because Pulse could not refresh Kubernetes data. Check
+  the Pulse agent and cluster API connection.`). Worse states such as **Offline**, **NotReady**,
   **Unschedulable**, **Failed**, **CrashLoopBackOff** and replica shortfalls
   stay ahead of staleness, and **Events** rows keep their **Warning** and
   **Normal** severity dots alongside the **Stale data** cue. Stale resources
