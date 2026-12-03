@@ -3107,6 +3107,15 @@ guests only, and what runs inside a guest does not use the host's tile limit.
 By role, it gets no hardware tile and the guest's tile is tied to what it
 runs. A full host may take a fourth column of named tiles only where that
 makes the hosts shorter on the page.
+Inside such a guest, a container is not drawn beside the guest when it is the
+guest's own app: exactly one container there shares the guest's catalogue app
+(or its name, where the catalogue knows neither), its health is `ok` or equal
+to the guest's, and no filter is active (`standsFor` in
+`buildServiceDiagram`). The guest's tile then stands for both. It takes the
+container's published ports, ingress hosts and pending updates, says
+`Runs in Docker as <name>`, and every link or sentence about the container
+lands on it, so the exposed list and the ties lose nothing. A container in a
+different state from its guest always keeps its own tile.
 The map is drawn in the product's own style and must not grow one of its own.
 On the page every structural colour is a reference to a semantic token
 variable (`MAP_PAGE_PALETTES` in `infrastructureMapRender.ts`), a box is a
