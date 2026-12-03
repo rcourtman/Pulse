@@ -58,7 +58,7 @@ import {
   isBackupServerDatastoreAlert,
   type DatastoreFillForecast,
 } from './proxmoxBackupServerForecast';
-import { isPBSServerPollStale } from './proxmoxBackupStaleness';
+import { getPBSServerPollStaleness } from './proxmoxBackupStaleness';
 
 // "Backup servers" answers the two questions the coverage table can't: is my
 // PBS reachable, and is its datastore about to fill? Datastore fill is the
@@ -81,7 +81,10 @@ interface BackupServerRow {
   resource: Resource;
   serverName: string;
   online: boolean;
+  connectionStale: boolean;
   pollStale: boolean;
+  pollStaleBadge?: string;
+  pollStaleDetail?: string;
   connectionLabel: string;
   connectionVariant: StatusIndicatorVariant;
   datastore?: ResourcePBSDatastore;
@@ -97,7 +100,10 @@ interface BackupServerGroup {
   customUrl?: string;
   serverName: string;
   online: boolean;
+  connectionStale: boolean;
   pollStale: boolean;
+  pollStaleBadge?: string;
+  pollStaleDetail?: string;
   connectionLabel: string;
   connectionVariant: StatusIndicatorVariant;
   statusLabel: string;
@@ -109,6 +115,7 @@ type BackupServerTableItem =
   { kind: 'server'; group: BackupServerGroup } | { kind: 'datastore'; row: BackupServerRow };
 
 const PBS_DATA_STALE = 'PBS data stale';
+const PBS_DATA_STALE_DETAIL = 'Stale. Capacity, forecasts and jobs are last reported values.';
 const STALE_NOTE_CLASS = 'block text-[10px] font-medium text-amber-800 dark:text-amber-300';
 const STALE_JOB_NOTE = 'Last report';
 const UNREAD_CAPACITY_NOTE = 'This does not mean the datastore is empty.';
@@ -120,11 +127,14 @@ const datastoreByteUsage = (datastore: ResourcePBSDatastore) =>
 function withPBSPollFreshness(
   status: { variant: StatusIndicatorVariant; label: string },
   pollStale: boolean,
+  pollStaleBadge?: string,
 ): { variant: StatusIndicatorVariant; label: string } {
   if (!pollStale) return status;
+  const badge = pollStaleBadge || PBS_DATA_STALE;
+  const redundantStaleLabel = status.label.trim().toLowerCase() === 'stale';
   return {
     variant: status.variant === 'danger' ? 'danger' : 'warning',
-    label: `${PBS_DATA_STALE} · Last status: ${status.label}`,
+    label: redundantStaleLabel ? badge : `${badge} · Last status: ${status.label}`,
   };
 }
 
@@ -163,6 +173,7 @@ export function groupBackupServerRows(rows: readonly BackupServerRow[]): BackupS
     const status = withPBSPollFreshness(
       effectiveBackupServerStatus(current.connectionVariant, current.connectionLabel, currentJobs),
       current.pollStale,
+      current.pollStaleBadge,
     );
     current.statusVariant = status.variant;
     current.statusLabel = status.label;
@@ -176,7 +187,10 @@ export function groupBackupServerRows(rows: readonly BackupServerRow[]): BackupS
         customUrl: row.resource.customUrl,
         serverName: row.serverName,
         online: row.online,
+        connectionStale: row.connectionStale,
         pollStale: row.pollStale,
+        pollStaleBadge: row.pollStaleBadge,
+        pollStaleDetail: row.pollStaleDetail,
         connectionLabel: row.connectionLabel,
         connectionVariant: row.connectionVariant,
         statusLabel: row.connectionLabel,
@@ -215,19 +229,21 @@ function buildBackupCounts(backups: readonly PBSBackup[]): Map<string, Map<strin
 // through to a retained online status, nor turn into a failed connection.
 function serverConnection(
   resource: Resource,
-): Pick<BackupServerRow, 'online' | 'connectionLabel' | 'connectionVariant'> {
+): Pick<BackupServerRow, 'online' | 'connectionStale' | 'connectionLabel' | 'connectionVariant'> {
   const value = resource.pbs?.connectionHealth?.trim() || (resource.status ?? '').trim();
   const state = value.toLowerCase();
   const online = state === 'ok' || state === 'connected' || isConnectedHealthStatus(state);
+  const connectionStale = state === 'stale';
   const connectionVariant = online
     ? 'success'
-    : state === 'warning' || state === 'degraded'
+    : connectionStale || state === 'warning' || state === 'degraded'
       ? 'warning'
       : state === 'unhealthy' || (state !== 'inactive' && OFFLINE_HEALTH_STATUSES.has(state))
         ? 'danger'
         : 'muted';
   return {
     online,
+    connectionStale,
     connectionLabel: formatStatusLabel(value),
     connectionVariant,
   };
@@ -245,6 +261,7 @@ function connectionToneClass(variant: StatusIndicatorVariant): string {
 function datastoreCapacity(
   datastore: ResourcePBSDatastore | undefined,
   connection: StatusIndicatorVariant,
+  connectionStale = false,
 ) {
   if (!datastore) return { state: 'absent' as const, percent: undefined };
   const status =
@@ -257,9 +274,10 @@ function datastoreCapacity(
     return { state: 'unavailable' as const, percent: undefined };
   }
   // Empty status is supported by older payloads; an unrecognised explicit
-  // status must not be interpreted as current healthy capacity.
+  // status must not be interpreted as current healthy capacity. A stale poll
+  // keeps its last-reported capacity visible and qualifies it separately.
   if (
-    connection !== 'success' ||
+    (connection !== 'success' && !connectionStale) ||
     (status && !['available', 'online', 'healthy', 'ok'].includes(status)) ||
     !Number.isFinite(datastore.total) ||
     datastore.total <= 0 ||
@@ -329,7 +347,7 @@ function BackupServerDatastoreContext(props: {
   const id = createUniqueId();
   const headingId = () => `backup-datastore-drawer-${id}`;
   const capacity = createMemo(() =>
-    datastoreCapacity(props.row.datastore, props.row.connectionVariant),
+    datastoreCapacity(props.row.datastore, props.row.connectionVariant, props.row.connectionStale),
   );
   const headingStatus = createMemo<{ variant: StatusIndicatorVariant; label: string }>(() => {
     const status = effectiveBackupServerStatus(
@@ -344,7 +362,7 @@ function BackupServerDatastoreContext(props: {
       status.variant === 'success' && (state === 'unavailable' || state === 'unknown')
         ? { variant: 'warning' as const, label: `Datastore capacity ${state}` }
         : status;
-    return withPBSPollFreshness(displayStatus, props.row.pollStale);
+    return withPBSPollFreshness(displayStatus, props.row.pollStale, props.row.pollStaleBadge);
   });
   const capacityText = () => {
     const datastore = props.row.datastore;
@@ -404,7 +422,7 @@ function BackupServerDatastoreContext(props: {
                 ? [
                     {
                       label: 'PBS data',
-                      value: 'Stale. Capacity, forecasts and jobs are last reported values.',
+                      value: props.row.pollStaleDetail ?? PBS_DATA_STALE_DETAIL,
                       tone: 'warning' as const,
                     },
                   ]
@@ -643,11 +661,14 @@ export function buildBackupServerRows(
     const datastores = (server.pbs?.datastores ?? [])
       .slice()
       .sort((left, right) => left.name.localeCompare(right.name));
+    const pollStaleness = getPBSServerPollStaleness(server);
     const host = {
       serverName: server.name,
       // Use the registry's PBS cadence, not aggregate status or lastSeen
       // (which can still advance from a linked host agent).
-      pollStale: isPBSServerPollStale(server),
+      pollStale: Boolean(pollStaleness),
+      pollStaleBadge: pollStaleness?.badge,
+      pollStaleDetail: pollStaleness?.detail,
       ...serverConnection(server),
     };
     // Each keyed row has a reconciled Solid store. Give it its own JSON DTO
@@ -710,7 +731,9 @@ function BackupServerGroupRow(props: { group: BackupServerGroup; colSpan: number
             </span>
           </Show>
           {/* Connection health is the server's, so only its header says it. */}
-          <Show when={!props.group.online}>
+          <Show
+            when={!props.group.online && !(props.group.connectionStale && props.group.pollStale)}
+          >
             <span
               class={`shrink-0 text-[10px] font-medium ${connectionToneClass(props.group.connectionVariant)}`}
               data-backup-server-connection
@@ -720,7 +743,13 @@ function BackupServerGroupRow(props: { group: BackupServerGroup; colSpan: number
           </Show>
         </div>
         <Show when={props.group.pollStale}>
-          <span class={`pl-3.5 ${STALE_NOTE_CLASS}`}>{PBS_DATA_STALE}</span>
+          <span
+            class={`pl-3.5 ${STALE_NOTE_CLASS}`}
+            title={props.group.pollStaleDetail}
+            data-backup-server-stale
+          >
+            {props.group.pollStaleBadge ?? PBS_DATA_STALE}
+          </span>
         </Show>
       </td>
     </tr>
@@ -833,7 +862,7 @@ export function ProxmoxBackupServersTable(props: {
                   const row = item.row;
                   // Read admission is not a generic storage-adapter capacity snapshot.
                   const capacityEvidence = () =>
-                    datastoreCapacity(row.datastore, row.connectionVariant);
+                    datastoreCapacity(row.datastore, row.connectionVariant, row.connectionStale);
                   const pct = () => capacityEvidence().percent;
                   const pressure = () => usagePressure(pct());
                   const availableDatastore = () =>
@@ -876,7 +905,7 @@ export function ProxmoxBackupServersTable(props: {
                         forecast: fill.level,
                       };
                     }
-                    if (row.online) {
+                    if (row.online || row.connectionStale) {
                       return {
                         label: row.jobs.label,
                         title: describeDatastoreJobs(row.jobs),
@@ -1080,6 +1109,7 @@ export function ProxmoxBackupServersTable(props: {
                         statusIndicator={withPBSPollFreshness(
                           { variant: row.connectionVariant, label: row.connectionLabel },
                           row.pollStale,
+                          row.pollStaleBadge,
                         )}
                         open={isExpanded()}
                         detailRowId={detailRowId()}
