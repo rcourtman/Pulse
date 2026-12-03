@@ -203,12 +203,7 @@ export const ProxmoxBackupJobsCard: Component<{
   };
   const last = () => props.jobs.last24h;
   const maxTotal = () => Math.max(1, ...props.jobs.days.map((day) => backupJobsTotal(day.counts)));
-  const pills = () => {
-    const counts = last().counts;
-    const shown = OUTCOMES.filter(({ key }) => counts[key] > 0);
-    if (shown.length > 0) return shown.reverse();
-    return last().historyState === 'complete' ? [OUTCOMES[OUTCOMES.length - 1]] : [];
-  };
+  const pills = () => OUTCOMES.filter(({ key }) => last().counts[key] > 0).reverse();
   const namesFor = (outcome: string) => failureNames(last().failures, outcome);
   const chosenDay = createMemo(
     () => props.jobs.days.find((day) => day.date === props.selectedDay) ?? null,
@@ -292,7 +287,13 @@ export const ProxmoxBackupJobsCard: Component<{
                 </span>
                 <For
                   each={pills()}
-                  fallback={<span class="text-[11px] text-muted">No outcomes observed</span>}
+                  fallback={
+                    <span class="text-[11px] text-muted">
+                      {last().historyState === 'complete'
+                        ? 'No jobs recorded'
+                        : 'No outcomes observed'}
+                    </span>
+                  }
                 >
                   {(outcome) => (
                     <span
