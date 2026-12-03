@@ -12,9 +12,9 @@ on:
       - "internal/api/ai_handlers.go"
       - "internal/api/ai_handlers_patrol_actions_additional_test.go"
       - "tests/qualification/patrol/**"
-      - "docs/AI_PATROL_QUALIFICATION.md"
+      # Public docs checks the qualification guide and its mirror against
+      # the scenario catalogue. Keep this runner for executable inputs.
       - "docs/release-control/v6/internal/subsystems/ai-runtime.md"
-      - "frontend-modern/public/docs/AI_PATROL_QUALIFICATION.md"
   push:
     branches: [main]
     paths:
@@ -27,9 +27,7 @@ on:
       - "internal/api/ai_handlers.go"
       - "internal/api/ai_handlers_patrol_actions_additional_test.go"
       - "tests/qualification/patrol/**"
-      - "docs/AI_PATROL_QUALIFICATION.md"
       - "docs/release-control/v6/internal/subsystems/ai-runtime.md"
-      - "frontend-modern/public/docs/AI_PATROL_QUALIFICATION.md"
   schedule:
     - cron: "23 3 * * *"
   workflow_dispatch:

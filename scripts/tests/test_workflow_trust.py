@@ -10,6 +10,8 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+from test_provider_msp_startup_workflow import triggered, triggers
+
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 MODULE_PATH = REPO_ROOT / "scripts" / "check_workflow_trust.py"
@@ -52,6 +54,25 @@ class WorkflowTrustTest(unittest.TestCase):
         job = workflow["jobs"]["deterministic-regression"]
         self.assertNotIn("if", job)
         self.assertNotIn("continue-on-error", job)
+
+    def test_patrol_guide_changes_keep_docs_checks_without_starting_go_qualification(self) -> None:
+        patrol = triggers("patrol-qualification-regression.yml")
+        docs = triggers("public-docs.yml")
+        guides = ["docs/AI_PATROL_QUALIFICATION.md",
+                  "frontend-modern/public/docs/AI_PATROL_QUALIFICATION.md"]
+        for event in ("pull_request", "push"):
+            with self.subTest(event=event):
+                if event == "push":
+                    self.assertEqual(patrol[event]["branches"], ["main"])
+                paths = patrol[event]["paths"]
+                for guide in guides:
+                    self.assertTrue(triggered([guide], docs[event]["paths"]))
+                    self.assertFalse(triggered([guide], paths))
+                for retained in ("cmd/patrol-qualify/main.go",
+                                 "internal/ai/patrol_run.go",
+                                 "tests/qualification/patrol/scenarios/example.json",
+                                 "docs/release-control/v6/internal/subsystems/ai-runtime.md"):
+                    self.assertTrue(triggered([*guides, retained], paths), retained)
 
     def test_key_pattern_reuse_is_bounded_without_caching_workflow_verdicts(self) -> None:
         expected = workflow_trust._yaml_key("uses")
