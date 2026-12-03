@@ -589,18 +589,23 @@ and follow [Backup safety](VM_DISK_MONITORING.md#backup-safety).
 In **Proxmox → Backups**, the **Backup servers** table separates fresh PBS
 polls from retained snapshots and unread datastores:
 
-- **PBS data stale:** When direct PBS polling goes quiet (even if a linked host
-  agent still updates the host's last-seen time), the server header and expanded
-  datastore header show **PBS data stale** (preserving any existing connection
-  error or failed job status as `PBS data stale · Last status: ...`). Datastore
-  capacity cells label retained figures as **Last reading** (or **Last reading &
-  forecast**, and **Last forecast** in compact narrow layouts), retained
-  datastore job results are labelled **Last report** in the desktop **Jobs**
-  column and narrow **State** column (keeping the recorded result and severity
-  until fresh polls resume), and the expanded datastore details note **Stale.
-  Capacity, forecasts and jobs are last reported values.** Existing capacity
-  figures, job findings, backup counts, and connection errors stay visible
-  rather than being hidden or replaced with zeros.
+- **PBS data stale:** When direct PBS polling goes quiet or records a collection
+  error (even if a linked host agent still updates the host's last-seen time,
+  while never-polled `pending` or `unknown` PBS sources without an error stay
+  quiet), the server header and expanded datastore header show **PBS data stale**
+  (or `PBS data stale · <age>` when report age is known, preserving any
+  non-stale connection error or failed job status as
+  `PBS data stale · Last status: ...` without repeating `Last status: Stale`).
+  Datastore capacity cells label retained figures as **Last reading** (or **Last
+  reading & forecast**, and **Last forecast** in compact narrow layouts),
+  retained datastore job results are labelled **Last report** in the desktop
+  **Jobs** column and narrow **State** column (keeping the recorded result and
+  severity until fresh polls resume), and the expanded datastore details note
+  **Stale. Capacity, forecasts and jobs are last reported values.** (including
+  report age and `Last error: ...` when recorded). Existing capacity figures,
+  deduplication ratios, fill forecasts, job findings, backup counts, and
+  connection errors stay visible rather than being hidden or replaced with zeros
+  when PBS polling goes stale.
 - **Service connection health in the detail drawer:** The PBS detail drawer
   shows green **Healthy** only for an explicit `healthy` or `online` state. An
   `unhealthy` connection renders red **Unhealthy** (distinct from **Offline**),

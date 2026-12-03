@@ -67,7 +67,11 @@ export const resolveProxmoxSourceStaleness = (
   const resStatus = norm(resource.status);
   const impaired =
     Boolean(staleness) ||
-    (srcStatus !== '' && srcStatus !== 'pending' && !CONNECTED.has(srcStatus)) ||
+    Boolean(error) ||
+    (srcStatus !== '' &&
+      srcStatus !== 'pending' &&
+      srcStatus !== 'unknown' &&
+      !CONNECTED.has(srcStatus)) ||
     IMPAIRED_HEALTH.has(connHealth) ||
     ((resStatus === 'offline' || resStatus === 'unknown' || resStatus === 'unreachable') &&
       !CONNECTED.has(srcStatus));
@@ -119,12 +123,17 @@ export const getPBSServerPollStaleness = (server: Resource): PBSServerPollStalen
   }
 
   const staleness = getResourceStaleness(server);
-  const srcImpaired = srcStatus !== '' && srcStatus !== 'pending' && !CONNECTED.has(srcStatus);
+  const error = asTrimmedString(source?.error);
+  const srcImpaired =
+    Boolean(error) ||
+    (srcStatus !== '' &&
+      srcStatus !== 'pending' &&
+      srcStatus !== 'unknown' &&
+      !CONNECTED.has(srcStatus));
   const connStale = connHealth === 'stale';
   if (!srcImpaired && !connStale && !staleness) return null;
 
   const age = staleness?.age ?? null;
-  const error = asTrimmedString(source?.error);
   const badge = age ? `PBS data stale · ${age}` : 'PBS data stale';
   const prefix = age ? `Stale (${age}).` : 'Stale.';
   const baseDetail = `${prefix} Capacity, forecasts and jobs are last reported values.`;

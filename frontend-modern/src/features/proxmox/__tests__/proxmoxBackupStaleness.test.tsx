@@ -183,6 +183,20 @@ describe('proxmoxBackupStaleness pure model', () => {
         pbs: { status: 'pending' },
       },
     };
+    const unknownUnpolledPBS: Resource = {
+      ...makePBSServer('pbs-unknown'),
+      health: { verdict: 'ok', reasons: [] },
+      sourceStatus: {
+        pbs: { status: 'unknown' },
+      },
+    };
+    const unknownWithErrorPBS: Resource = {
+      ...makePBSServer('pbs-unknown-err'),
+      health: { verdict: 'ok', reasons: [] },
+      sourceStatus: {
+        pbs: { status: 'unknown', error: 'TLS handshake timeout' },
+      },
+    };
     const agentOnlyStaleWithoutPBSSource: Resource = {
       ...makePBSServer('pbs-hybrid'),
       health: { verdict: 'stale', reasons: [{ code: 'telemetry_stale', detail: '9m' }] },
@@ -204,6 +218,23 @@ describe('proxmoxBackupStaleness pure model', () => {
     });
     expect(isPBSServerPollStale(erroredPBS)).toBe(true);
     expect(getPBSServerPollStaleness(pendingPBS)).toBeNull();
+    expect(getPBSServerPollStaleness(unknownUnpolledPBS)).toBeNull();
+    expect(isPBSServerPollStale(unknownUnpolledPBS)).toBe(false);
+    expect(collectStaleBackupSources([unknownUnpolledPBS])).toEqual([]);
+    expect(getPBSServerPollStaleness(unknownWithErrorPBS)).toEqual({
+      age: null,
+      error: 'TLS handshake timeout',
+      badge: 'PBS data stale',
+      detail:
+        'Stale. Capacity, forecasts and jobs are last reported values. Last error: TLS handshake timeout.',
+    });
+    expect(collectStaleBackupSources([unknownWithErrorPBS])).toMatchObject([
+      {
+        provider: 'proxmox-pbs',
+        name: 'pbs-unknown-err',
+        error: 'TLS handshake timeout',
+      },
+    ]);
     expect(getPBSServerPollStaleness(agentOnlyStaleWithoutPBSSource)).toBeNull();
     expect(collectStaleBackupSources([agentOnlyStaleWithoutPBSSource])).toEqual([]);
   });
