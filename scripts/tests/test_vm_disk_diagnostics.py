@@ -34,6 +34,7 @@ PRIVATE = "synthetic-private-infrastructure-marker"
 READS = [["status", "100"], ["config", "100", "--current"]]
 STATUS_LIMIT = 256
 CONFIG_LIMIT = 64 * 1024
+PREFLIGHT_MAX_SECONDS = 14
 DEADLINE_CASES = (("status", "producer"),
                   ("status", "inherited-pipe"),
                   ("status", "reader"),
@@ -159,12 +160,31 @@ else:
 '''
 
 
+def observe_blocked_reader(record, deadline):
+    """Require a complete witness within the enclosing preflight budget."""
+    incomplete = False
+    while True:
+        try:
+            return json.loads(record.read_text())["pid"]
+        except FileNotFoundError:
+            pass
+        except json.JSONDecodeError:
+            # The writer can be between creation and flush of its tiny record.
+            incomplete = True
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise AssertionError("owned reader identity was incomplete" if incomplete else
+                                 "owned blocked reader was not observed")
+        time.sleep(min(0.01, remaining))
+
+
 def run_owned_preflight(invocation, env, *, blocked=False):
     """Observe the exact fixture process; emergency cleanup is not a pass.
 
     A pidfd remains bound to that synthetic reader if its pipes close or its
     parent exits. No hypervisor process, service or guest is signalled.
     """
+    start = time.monotonic()
     with subprocess.Popen(invocation, env=env, cwd=ROOT, text=True,
                           stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                           start_new_session=True) as process:
@@ -172,26 +192,14 @@ def run_owned_preflight(invocation, env, *, blocked=False):
         try:
             if blocked:
                 record = Path(env["VM_FIXTURE"]) / "blocked-reader.json"
-                deadline = time.monotonic() + 3
-                while not record.exists() and time.monotonic() < deadline:
-                    time.sleep(0.01)
-                if not record.exists():
-                    raise AssertionError("owned blocked reader was not observed")
-                # The writer can be between creation and flush of its tiny
-                # record. Retain a bounded wait, not a favourable test replay.
-                while True:
-                    try:
-                        pid = json.loads(record.read_text())["pid"]
-                        break
-                    except json.JSONDecodeError:
-                        if time.monotonic() >= deadline:
-                            raise AssertionError("owned reader identity was incomplete")
-                        time.sleep(0.01)
+                # A configuration witness follows the real status read. It
+                # need not appear in the first three seconds of the whole test.
+                pid = observe_blocked_reader(record, start + PREFLIGHT_MAX_SECONDS)
                 reader_fd = os.pidfd_open(pid)
                 poller = select.poll()
                 poller.register(reader_fd, select.POLLIN)
             try:
-                stdout, stderr = process.communicate(timeout=16)
+                stdout, stderr = process.communicate(timeout=max(0, start + 16 - time.monotonic()))
             except subprocess.TimeoutExpired as error:
                 raise AssertionError("preflight exceeded its complete-read deadline") from error
             if reader_fd is not None:
@@ -561,7 +569,7 @@ class VMDiskDiagnosticsTest(unittest.TestCase):
                     self.assertEqual(result.returncode, 1, result.stdout)
                     label = "status" if operation == "status" else "configuration"
                     self.assertIn(f"{label} read timed out", result.stderr)
-                    self.assertLess(elapsed, 14)
+                    self.assertLess(elapsed, PREFLIGHT_MAX_SECONDS)
                     self.assertNotIn("preflight completed", result.stdout)
                     self.assertNotIn("Guest agent configured:", result.stdout)
                     self.assertNotIn("VM lock:", result.stdout)
@@ -569,6 +577,22 @@ class VMDiskDiagnosticsTest(unittest.TestCase):
                         self.assertNotIn("VM status:", result.stdout)
                     self.assertLess(len(result.stdout + result.stderr), 600)
                     self.assert_passive(calls, operations=READS[:1] if operation == "status" else READS)
+
+    def test_blocked_reader_witness_can_follow_a_slow_status_read(self):
+        with tempfile.TemporaryDirectory() as directory:
+            record = Path(directory) / "blocked-reader.json"
+            now = 0.0
+
+            def advance(seconds):
+                nonlocal now
+                now += seconds
+                if now >= 4:
+                    record.write_text('{"pid": 42}')
+
+            with mock.patch.object(time, "monotonic", side_effect=lambda: now), \
+                    mock.patch.object(time, "sleep", side_effect=advance):
+                self.assertEqual(observe_blocked_reader(record, PREFLIGHT_MAX_SECONDS), 42)
+            self.assertGreaterEqual(now, 4)
 
     def deadline_adapter(self, barrier, calls, *, fail, error=None):
         """Independent command/result witness for scheduling controls only."""
