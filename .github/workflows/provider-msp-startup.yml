@@ -13,6 +13,13 @@ on:
       # Public docs validates these Markdown mirrors. A mixed diff still
       # runs Compose when another path matches a startup input.
       - '!frontend-modern/public/docs/**.md'
+      # Vitest suites are covered by Build and Test, not by the embedded
+      # production build or this native Compose journey. Keep other files
+      # (including fixtures and build inputs) conservatively in scope.
+      - '!frontend-modern/src/__tests__/*.test.ts'
+      - '!frontend-modern/src/__tests__/*.test.tsx'
+      - '!frontend-modern/src/**/__tests__/*.test.ts'
+      - '!frontend-modern/src/**/__tests__/*.test.tsx'
       - 'go.mod'
       - 'go.sum'
       - '.github/workflows/provider-msp-startup.yml'
@@ -26,6 +33,10 @@ on:
       - 'scripts/installtests/provider_msp*'
       - 'frontend-modern/**'
       - '!frontend-modern/public/docs/**.md'
+      - '!frontend-modern/src/__tests__/*.test.ts'
+      - '!frontend-modern/src/__tests__/*.test.tsx'
+      - '!frontend-modern/src/**/__tests__/*.test.ts'
+      - '!frontend-modern/src/**/__tests__/*.test.tsx'
       - 'go.mod'
       - 'go.sum'
       - '.github/workflows/provider-msp-startup.yml'
