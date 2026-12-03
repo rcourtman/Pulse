@@ -664,6 +664,28 @@ class SchedulerPollingDocsTest(unittest.TestCase):
             rollout,
         )
 
+    def test_api_doc_scheduler_health_dead_letter_matches_monitor_struct_and_help_mirror(self):
+        api_doc_path = ROOT / "docs/API.md"
+        help_mirror_path = ROOT / "frontend-modern/public/docs/API.md"
+        self.assertEqual(api_doc_path.read_bytes(), help_mirror_path.read_bytes())
+
+        monitor_source = (ROOT / "internal/monitoring/monitor.go").read_text(encoding="utf-8")
+        struct_match = re.search(r"type InstanceDLQ struct \{(.*?)\}", monitor_source, re.DOTALL)
+        self.assertIsNotNone(struct_match, "InstanceDLQ struct not found in monitor.go")
+        json_fields = re.findall(r'json:"([^",]+)', struct_match.group(1))
+        self.assertEqual(
+            set(json_fields),
+            {"present", "reason", "firstAttempt", "lastAttempt", "retryCount", "nextRetry"},
+        )
+
+        api_text = " ".join(api_doc_path.read_text(encoding="utf-8").split())
+        for expected in (
+            "Each instance entry exposes `present`, `reason`, `firstAttempt`, `lastAttempt`, `retryCount` and `nextRetry`.",
+            "`lastAttempt` records when Pulse last logged a terminal failure for that entry; compare `lastAttempt` and `retryCount` across two snapshots so an unchanged parked entry is not read as a new failure.",
+            "a partial read can clear it while leaving `pollStatus.lastError` with `category: \"partial\"`",
+        ):
+            self.assertIn(expected, api_text)
+
 
 if __name__ == "__main__":
     unittest.main()

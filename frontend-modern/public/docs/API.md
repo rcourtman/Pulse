@@ -1731,9 +1731,14 @@ poll interval:
   breakers outside the default `closed`/zero-failure state.
 - **`instances[].deadLetter` and `deadLetter`**: `deadLetter.count` and up to
   25 `tasks` summarise terminal poll entries. Each instance entry exposes
-  `present`, `reason` and `nextRetry`. `nextRetry` does not schedule a poll. A
-  later successful scheduled poll clears the dead-letter entry on current
-  builds, though older builds may retain it after recovery.
+  `present`, `reason`, `firstAttempt`, `lastAttempt`, `retryCount` and
+  `nextRetry`. `lastAttempt` records when Pulse last logged a terminal failure
+  for that entry; compare `lastAttempt` and `retryCount` across two snapshots
+  so an unchanged parked entry is not read as a new failure. `nextRetry` does
+  not schedule a poll. A later successful scheduled poll clears the dead-letter
+  entry on current builds (a partial read can clear it while leaving
+  `pollStatus.lastError` with `category: "partial"`), though older builds may
+  retain it after recovery.
 - **`staleness`**: Per-connection freshness entries (`instance`, `type`,
   `score`, `lastSuccess`, and optional `lastError`) computed locally inside
   this monitor. Each `score` ages from `0` right after a successful poll up to
