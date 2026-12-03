@@ -37,6 +37,22 @@ class WorkflowTrustTest(unittest.TestCase):
             path.write_text(content, encoding="utf-8")
             return [finding.message for finding in workflow_trust.audit_workflow(path)]
 
+    def test_patrol_regression_only_coalesces_first_attempts_for_the_same_pr(self) -> None:
+        path = REPO_ROOT / ".github/workflows/patrol-qualification-regression.yml"
+        workflow = workflow_trust.yaml.safe_load(path.read_text(encoding="utf-8"))
+        first_pr = "github.event_name == 'pull_request' && github.run_attempt == 1"
+        self.assertEqual(workflow.get("concurrency"), {
+            "group": "${{ github.workflow }}-${{ " + first_pr + " && github.ref || github.run_id }}",
+            "cancel-in-progress": "${{ " + first_pr + " }}",
+        })
+        # Cancellation must not substitute for qualifying the surviving PR
+        # revision or remove independently scheduled/merged-catalogue proof.
+        triggers = workflow[True]  # PyYAML's YAML 1.1 loader reads 'on' as True.
+        self.assertEqual(set(triggers), {"pull_request", "push", "schedule", "workflow_dispatch"})
+        job = workflow["jobs"]["deterministic-regression"]
+        self.assertNotIn("if", job)
+        self.assertNotIn("continue-on-error", job)
+
     def test_key_pattern_reuse_is_bounded_without_caching_workflow_verdicts(self) -> None:
         expected = workflow_trust._yaml_key("uses")
         for index in range(128):
