@@ -85,6 +85,8 @@ In both the **Availability** Table and Fleet views, a check that needs attention
 
 When a check runs from more than one observation location, both Table and Fleet views show `X/Y locations reporting` as the probe source instead of **Local Pulse**, so you can see at a glance how many configured locations are currently reporting.
 
+In **Docker → Applications**, attached **Service checks** apply the same freshness distinction: a check with an expired observation shows an amber **Stale reading** cue, and a prior result without a poll interval or validity window shows **Freshness unknown** with warning styling instead of a healthy green dot. Last measured latency and hover detail stay visible, red and amber probe failures (including unavailable, failed, HTTP 4xx/5xx, indeterminate, degraded, or disagreed multi-location outcomes) stay ahead of staleness, and **Disabled** checks remain muted.
+
 ## Check from another network with Pro
 
 In the check editor's **Observation locations**, select a connected Pulse agent

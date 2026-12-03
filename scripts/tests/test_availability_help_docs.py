@@ -181,6 +181,38 @@ class AvailabilityHelpDocsTest(unittest.TestCase):
                 self.assertIn(helper, table)
                 self.assertIn(helper, fleet)
 
+    def test_docker_application_service_check_freshness_matches_source(self) -> None:
+        docker_apps = (
+            ROOT / "frontend-modern/src/features/docker/DockerApplications.tsx"
+        ).read_text(encoding="utf-8")
+
+        for marker in (
+            "function endpointOutcomeVariant(",
+            "function endpointAttentionCue(",
+            "label: 'Stale reading'",
+            "label: 'Freshness unknown'",
+            "check.aggregateState === 'unavailable'",
+            "check.probeOutcome === 'indeterminate'",
+            "check.aggregateState === 'degraded'",
+            "check.disagreement === true",
+            "data-endpoint-check-attention-cue={cue().kind}",
+            "Disabled",
+        ):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, docker_apps)
+
+        for phrase in (
+            "Docker → Applications",
+            "Service checks",
+            "Stale reading",
+            "Freshness unknown",
+            "indeterminate, degraded, or disagreed multi-location outcomes",
+            "stay ahead of staleness",
+            "Disabled checks remain muted",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, self.guide)
+
     def test_build_stage_push_checks_not_mentioned(self) -> None:
         self.assertNotIn("push check", self.guide.lower())
         self.assertNotIn("push checks", self.guide.lower())
