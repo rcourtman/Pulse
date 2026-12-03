@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, render, screen, within } from '@solidjs/testing-library';
+import { createSignal } from 'solid-js';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import type { Resource } from '@/types/resource';
@@ -147,6 +148,44 @@ describe('KubernetesPolicyTable', () => {
 
     fireEvent.click(detail.getByRole('button', { name: 'Collapse apps-quota details' }));
     expect(document.querySelector('[data-testid="kubernetes-policy-detail"]')).toBeNull();
+  });
+
+  it('distinguishes unreported quota usage and limits from an observed zero', () => {
+    const [used, setUsed] = createSignal<Record<string, string>>({ configmaps: '0', secrets: '7' });
+    render(() => (
+      <KubernetesPolicyTable
+        resources={[
+          makeResource({
+            id: 'partial-quota',
+            type: 'k8s-resource-quota',
+            kubernetes: {
+              namespace: 'apps',
+              hard: { configmaps: '20', pods: '80' },
+              used: used(),
+            },
+          }),
+        ]}
+        emptyIcon={<span />}
+        emptyTitle="No policy"
+        emptyDescription="No policy"
+        showToolbar={false}
+      />
+    ));
+
+    const disclosure = screen.getByRole('button', { name: 'Expand details for partial-quota' });
+    const row = within(disclosure.closest('tr')!);
+    expect(row.getByText('2 hard limits')).toBeInTheDocument();
+    expect(row.getByText(/configmaps 0\/20, pods unknown\/80/)).toBeInTheDocument();
+    fireEvent.click(disclosure);
+    const detail = within(screen.getByTestId('kubernetes-policy-detail'));
+    expect(detail.getByText('0 of 20')).toBeInTheDocument();
+    expect(detail.getByText('Usage not reported · limit 80')).toBeInTheDocument();
+    expect(detail.getByText('7 used · limit not reported')).toBeInTheDocument();
+
+    setUsed({ ...used(), pods: '0' });
+    expect(row.getByText(/pods 0\/80/)).toBeInTheDocument();
+    expect(detail.getByText('0 of 80')).toBeInTheDocument();
+    expect(detail.queryByText('Usage not reported · limit 80')).not.toBeInTheDocument();
   });
 
   it('surfaces stale readings on policy rows and inside expanded policy drawers', () => {

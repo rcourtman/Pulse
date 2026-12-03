@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "base_sha": "f7e2b622eb85049779358b2c5e748c3dea35b77d",
+  "verified_at": "2026-12-03T05:18:06Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/kubernetes/KubernetesPolicyTable.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/kubernetes/KubernetesPolicyTable.tsx": "a796ed3e5ef6c21cc3f548d929487cc47662bebca335de11de8a6b38cc2d7d15"
+  },
+  "routes": [
+    "/kubernetes/configuration"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Compared the real Policies table and expanded record with identical synthetic Kubernetes inventory, light desktop and dark phone. Unknown usage no longer looks like zero. A known limit, an observed zero on another quota and reported usage without a reported limit stay visible.",
+    "Freshly reported zero replaces unknown usage in the same open record. No viewport overflow or uncaught browser errors in the compared states."
+  ],
+  "interactions": [
+    "Opened and collapsed the same record with Enter on desktop and touch on phone. Updated the fixture while details were open.",
+    "All eight paired captures opened and inspected with the native image tool. Chromium 141.0.7390.37, Playwright 1.56.1."
+  ]
+}
