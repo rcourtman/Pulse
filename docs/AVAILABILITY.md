@@ -72,6 +72,19 @@ reports it unreachable.
 
 See [Add your router, switch or access point](MAP.md#add-your-router-switch-or-access-point).
 
+## Read stale and non-fresh check states
+
+In both the **Availability** Table and Fleet views, a check that needs attention shows an amber cue alongside its last recorded result instead of hiding the prior measurement or relying only on a hover tooltip:
+
+| Cue | What it means |
+| --- | --- |
+| **Stale** | The latest observation is older than its validity window. The last measured latency or failure stays visible, but it is not a current healthy reading. |
+| **Freshness unknown** | Pulse has a prior check result without a poll interval or validity window to confirm that it is current. The result uses warning styling instead of healthy green. |
+| **Identity unresolved** | Pulse could not match the check to a single inventory resource. The check stays visible as its own availability entry. |
+| **Ambiguous match** | More than one resource matched the check's correlation rules, so Pulse keeps the check separate rather than attaching it to the wrong resource. |
+
+When a check runs from more than one observation location, both Table and Fleet views show `X/Y locations reporting` as the probe source instead of **Local Pulse**, so you can see at a glance how many configured locations are currently reporting.
+
 ## Check from another network with Pro
 
 In the check editor's **Observation locations**, select a connected Pulse agent
