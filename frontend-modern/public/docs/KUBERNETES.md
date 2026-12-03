@@ -548,6 +548,25 @@ unacknowledged alert beneath the node name. A node can still report **Ready** wh
 its root disk has a warning. Expand the row to see all open alerts and, for metric
 alerts with a current evaluation, the levels that trigger and clear them.
 
+### Cluster health counts
+
+In the **Clusters** table on **Kubernetes → Overview** (`/kubernetes/overview`), the
+**Nodes**, **Pods**, and **Deployments** columns count only confirmed healthy children
+in the `<healthy>/<total> healthy` ratio instead of treating unknown or scaled-down
+items as healthy:
+
+- **`<healthy>/<total> healthy`** counts only children with a confirmed healthy status
+  and fresh Kubernetes readings (`Ready` nodes, `Running` pods with all containers
+  ready or `Succeeded` pods, and Deployments meeting a positive desired replica count).
+- **`<n> to check`** appears in amber when any child has a warning or danger status
+  (such as `NotReady`, `Unschedulable`, `Offline`, `Pending`, `Not ready`, `Failed`,
+  `CrashLoopBackOff`, under-replicated Deployments, or **Stale data**).
+- **`<n> unknown`** (on **Nodes** and **Pods**) and **`<n> unknown or scaled down`**
+  (on **Deployments**) show remaining unconfirmed items separately in muted text,
+  neither healthy nor counted in `to check`. Because the Kubernetes API omits zero
+  replica counts, Deployments whose desired replicas are `0` or omitted (`Scaled to 0`)
+  stay separate rather than reading as healthy or as an incident.
+
 ### Unreported ResourceQuota usage and limits
 
 On **Kubernetes → Configuration** (`/kubernetes/configuration`), **ResourceQuota**
