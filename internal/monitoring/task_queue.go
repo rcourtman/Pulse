@@ -100,6 +100,9 @@ type TaskQueue struct {
 	// reconciliation. Planners and workers never need the refresh mutex.
 	availabilityRefreshMu        sync.Mutex
 	availabilityScheduleRevision uint64
+	// Subset of entries (including claimed checks), maintained under mu.
+	// A settings refresh must not scan unrelated providers' work.
+	availabilityEntries map[string]*scheduledTaskEntry
 
 	// At most one periodic Availability roster read may be in flight.
 	// It holds neither the queue mutex nor a general poll cycle slot.
@@ -109,9 +112,10 @@ type TaskQueue struct {
 // NewTaskQueue constructs an empty queue.
 func NewTaskQueue() *TaskQueue {
 	tq := &TaskQueue{
-		entries:      make(map[taskQueueKey]*scheduledTaskEntry),
-		heap:         make(taskHeap, 0),
-		queuedByType: make(map[string]int),
+		entries:             make(map[taskQueueKey]*scheduledTaskEntry),
+		heap:                make(taskHeap, 0),
+		queuedByType:        make(map[string]int),
+		availabilityEntries: make(map[string]*scheduledTaskEntry),
 	}
 	heap.Init(&tq.heap)
 	return tq
@@ -182,6 +186,12 @@ func (q *TaskQueue) upsertLocked(task ScheduledTask, fromPlanner bool) {
 	entry := &scheduledTaskEntry{task: task, keepSchedule: !fromPlanner}
 	q.pushLocked(entry)
 	q.entries[key] = entry
+	if key.kind == InstanceTypeAvailability {
+		if q.availabilityEntries == nil {
+			q.availabilityEntries = make(map[string]*scheduledTaskEntry)
+		}
+		q.availabilityEntries[key.name] = entry
+	}
 	q.wakeEarlierHeadLocked(previous, hadHead)
 }
 
@@ -201,11 +211,9 @@ func (q *TaskQueue) refreshAvailabilitySchedule(localTasks map[string]ScheduledT
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	q.availabilityScheduleRevision++
-	for key, entry := range q.entries {
-		if entry.task.InstanceType == InstanceTypeAvailability {
-			if _, keep := localTasks[entry.task.InstanceName]; !keep {
-				q.removeLocked(key, entry)
-			}
+	for name, entry := range q.availabilityEntries {
+		if _, keep := localTasks[name]; !keep {
+			q.removeLocked(taskQueueKey{kind: InstanceTypeAvailability, name: name}, entry)
 		}
 	}
 	for _, task := range localTasks {
@@ -260,13 +268,13 @@ func (q *TaskQueue) completeClaim(task, next ScheduledTask, reschedule pollResch
 		entry.keepSchedule = true
 	case followWorkerSchedule:
 		if reschedule == noPollReschedule {
-			delete(q.entries, key)
+			q.forgetEntryLocked(key)
 			return
 		}
 		entry.task = next
 		entry.keepSchedule = reschedule == pollAfterBackoff
 	case dropWorkerSchedule:
-		delete(q.entries, key)
+		q.forgetEntryLocked(key)
 		return
 	}
 	entry.followup = followWorkerSchedule
@@ -314,7 +322,14 @@ func (q *TaskQueue) removeLocked(key taskQueueKey, entry *scheduledTaskEntry) {
 	}
 	heap.Remove(&q.heap, entry.index)
 	q.uncountLocked(entry.task.InstanceType)
+	q.forgetEntryLocked(key)
+}
+
+func (q *TaskQueue) forgetEntryLocked(key taskQueueKey) {
 	delete(q.entries, key)
+	if key.kind == InstanceTypeAvailability {
+		delete(q.availabilityEntries, key.name)
+	}
 }
 
 func (q *TaskQueue) pushLocked(entry *scheduledTaskEntry) {

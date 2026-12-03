@@ -190,7 +190,11 @@ remain independently eligible.
 Refreshing the saved availability catalog reconciles its local queue entries,
 including checks deleted before their first observation. A returning worker
 does not reschedule a retired check, and a planner that read the old catalog
-cannot queue it again after refresh. Other providers' work is independent.
+cannot queue it again after refresh. Reconciliation looks up only queued and
+claimed Availability checks, not every provider's entries under the shared
+queue lock. The normal heap updates and same-name provider separation remain
+unchanged. `TestTaskQueueAvailabilityRefreshKeepsClaimAndProviderBoundaries`
+covers claimed replacements, deletion, stale plans and queued or running peers.
 An unreadable catalog leaves the last local schedule intact; it is not an
 empty roster. `TestDeleteAvailabilityTargetRetiresScheduledPoll` checks the
 saved API delete and Scheduler Health read. `TestAvailabilityRetirementRejectsOldPlansAndWorkerSuccessors`
