@@ -220,12 +220,12 @@ export function getPatrolRunOperatorRecordPresentation(
 }
 
 export function getPatrolRunPrimaryActionPresentation(
-  run: Pick<PatrolRunRecord, 'error_count' | 'error_summary' | 'error_detail'>,
+  run: Pick<PatrolRunRecord, 'error_count' | 'error_summary' | 'error_detail' | 'error_code'>,
 ): PatrolRunPrimaryActionPresentation | undefined {
   const hasRuntimeFailureDetail = Boolean(
     String(run.error_summary || '').trim() || String(run.error_detail || '').trim(),
   );
-  if (Math.max(0, run.error_count || 0) <= 0) {
+  if (run.error_code === 'no_resources' || Math.max(0, run.error_count || 0) <= 0) {
     return undefined;
   }
   if (!hasRuntimeFailureDetail) {
@@ -241,6 +241,7 @@ export function getPatrolRunRecordSummaryPresentation(
     | 'auto_fix_count'
     | 'duration_ms'
     | 'effective_scope_resource_ids'
+    | 'error_code'
     | 'error_count'
     | 'error_detail'
     | 'error_summary'

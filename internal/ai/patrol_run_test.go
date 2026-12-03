@@ -1,6 +1,7 @@
 package ai
 
 import (
+	"encoding/json"
 	"strings"
 	"sync"
 	"testing"
@@ -8,6 +9,7 @@ import (
 
 	"github.com/prometheus/client_golang/prometheus/testutil"
 	"github.com/rcourtman/pulse-go-rewrite/internal/alerts"
+	"github.com/rcourtman/pulse-go-rewrite/internal/config"
 	"github.com/rcourtman/pulse-go-rewrite/internal/models"
 	"github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
 )
@@ -188,6 +190,69 @@ func TestResolvePatrolScopeResolvesDockerAlertResourceIDs(t *testing.T) {
 				t.Fatalf("alert resource ID %q resolved types = %v, want [%s]", tc.requested, resolved.resolvedResourceTypes, tc.resourceType)
 			}
 		}
+	}
+}
+
+func TestFullPatrolWithoutCoverage(t *testing.T) {
+	for _, trigger := range []TriggerReason{TriggerReasonScheduled, TriggerReasonManual, TriggerReasonStartup} {
+		t.Run(string(trigger), func(t *testing.T) {
+			ps := NewPatrolService(nil, &mockStateProvider{})
+			ps.SetConfig(PatrolConfig{Enabled: true, AnalyzeNodes: true, Interval: time.Hour})
+			ps.runPatrolWithTrigger(t.Context(), trigger, nil)
+			runs := ps.runHistoryStore.GetRecent(1)
+			if len(runs) != 1 {
+				t.Fatalf("want one completed check, got %d", len(runs))
+			}
+			run := runs[0]
+			if run.Status != "error" || run.ErrorCount != 1 || run.ErrorCode != patrolRunErrorNoResources || run.ErrorSummary != patrolNoResourcesSummary || run.ResourcesChecked != 0 || run.TriggerReason != string(trigger) {
+				t.Fatalf("unexpected uncovered check: %+v", run)
+			}
+			if run.AIAnalysis != "" || ps.GetStatus().Healthy || ps.GetStatus().BlockedReason != "" {
+				t.Fatal("empty inventory produced analysis, health reassurance or a provider block")
+			}
+		})
+	}
+}
+
+func TestNoResourceCoverageCodeSurvivesHistoryAndAPIEncoding(t *testing.T) {
+	adapter := NewPatrolHistoryPersistenceAdapter(config.NewConfigPersistence(t.TempDir()))
+	run := PatrolRunRecord{ID: "empty", Type: "patrol", Status: "error", CompletedAt: time.Now(), ErrorCount: 1, ErrorCode: patrolRunErrorNoResources}
+	if err := adapter.SavePatrolRunHistory([]PatrolRunRecord{run}); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := adapter.LoadPatrolRunHistory()
+	if err != nil || len(rows) != 1 {
+		t.Fatalf("load persisted run: %v, %v", rows, err)
+	}
+	wire, err := json.Marshal(rows[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	var apiResponse struct {
+		ErrorCode string `json:"error_code"`
+	}
+	if err := json.Unmarshal(wire, &apiResponse); err != nil || apiResponse.ErrorCode != patrolRunErrorNoResources {
+		t.Fatalf("missing coverage reason on API response: %s, %v", wire, err)
+	}
+}
+
+func TestEmptyPatrolVerdictRestoredFromHistory(t *testing.T) {
+	old := PatrolRunRecord{ID: "empty", Type: "patrol", CompletedAt: time.Now(), Status: "healthy", FindingsSummary: "All healthy", InputTokens: 123,
+		AIAnalysis: "### Infrastructure Status\nPatrol scanned.\n### Actions Taken\n- No findings reported — all clear.\n### Observations\nNo metrics available."}
+	covered := old
+	covered.ID, covered.ResourcesChecked = "covered", 1
+	store := NewPatrolRunHistoryStore(10)
+	if err := store.SetPersistence(&mockPatrolHistoryPersistence{runs: []PatrolRunRecord{old, covered}}); err != nil {
+		t.Fatal(err)
+	}
+	run, _ := store.GetByID(old.ID)
+	if run.Status != "error" || run.ErrorCode != patrolRunErrorNoResources || run.ErrorSummary != patrolNoResourcesSummary || run.InputTokens != 123 ||
+		strings.Contains(run.AIAnalysis, "all clear") || !strings.Contains(run.AIAnalysis, "No metrics available.") {
+		t.Fatalf("unexpected restored record: %+v", run)
+	}
+	run, _ = store.GetByID(covered.ID)
+	if run.Status != "healthy" || run.AIAnalysis != covered.AIAnalysis {
+		t.Fatalf("covered record changed: %+v", run)
 	}
 }
 
@@ -1793,7 +1858,7 @@ func TestInitialPatrolSchedule_ResumesAfterRecentSuccessfulFullRun(t *testing.T)
 	p := NewPatrolService(nil, nil)
 	p.runHistoryStore.Add(PatrolRunRecord{
 		ID: "full-success", Type: "patrol", TriggerReason: "scheduled",
-		CompletedAt: now.Add(-10 * time.Minute), Status: "healthy",
+		CompletedAt: now.Add(-10 * time.Minute), ResourcesChecked: 1, Status: "healthy",
 	})
 	next, trigger := p.initialPatrolSchedule(now, 15*time.Minute)
 	if trigger != TriggerReasonScheduled || !next.Equal(now.Add(5*time.Minute)) {

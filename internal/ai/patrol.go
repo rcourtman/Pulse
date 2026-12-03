@@ -166,6 +166,7 @@ type PatrolRunRecord struct {
 	FindingAssessments []PatrolFindingAssessment `json:"finding_assessments,omitempty"`
 	ErrorCount         int                       `json:"error_count"`
 	Status             string                    `json:"status"` // "healthy", "issues_found", "error"
+	ErrorCode          string                    `json:"error_code,omitempty"`
 	ErrorSummary       string                    `json:"error_summary,omitempty"`
 	ErrorDetail        string                    `json:"error_detail,omitempty"`
 	// Triage stats
@@ -216,6 +217,7 @@ type patrolRunRecordJSON struct {
 	FindingAssessments        []PatrolFindingAssessment           `json:"finding_assessments,omitempty"`
 	ErrorCount                int                                 `json:"error_count"`
 	Status                    string                              `json:"status"`
+	ErrorCode                 string                              `json:"error_code,omitempty"`
 	ErrorSummary              string                              `json:"error_summary,omitempty"`
 	ErrorDetail               string                              `json:"error_detail,omitempty"`
 	TriageFlags               int                                 `json:"triage_flags"`
@@ -350,6 +352,7 @@ func (r PatrolRunRecord) MarshalJSON() ([]byte, error) {
 		FindingAssessments:        normalized.FindingAssessments,
 		ErrorCount:                normalized.ErrorCount,
 		Status:                    normalized.Status,
+		ErrorCode:                 normalized.ErrorCode,
 		ErrorSummary:              normalized.ErrorSummary,
 		ErrorDetail:               normalized.ErrorDetail,
 		TriageFlags:               normalized.TriageFlags,
@@ -405,6 +408,7 @@ func (r *PatrolRunRecord) UnmarshalJSON(data []byte) error {
 		FindingAssessments:        payload.FindingAssessments,
 		ErrorCount:                payload.ErrorCount,
 		Status:                    payload.Status,
+		ErrorCode:                 payload.ErrorCode,
 		ErrorSummary:              payload.ErrorSummary,
 		ErrorDetail:               payload.ErrorDetail,
 		TriageFlags:               payload.TriageFlags,

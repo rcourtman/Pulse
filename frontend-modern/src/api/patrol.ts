@@ -921,6 +921,7 @@ export interface PatrolRunRecord {
   finding_ids?: string[];
   error_count: number;
   status: PatrolRunStatus;
+  error_code?: string;
   error_summary?: string;
   error_detail?: string;
   triage_flags: number;

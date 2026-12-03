@@ -81,6 +81,14 @@ describe('patrolRunPresentation', () => {
   it('offers Patrol provider settings for runtime-failed runs only', () => {
     expect(
       getPatrolRunPrimaryActionPresentation({
+        error_code: 'no_resources',
+        error_count: 1,
+        error_summary: 'No resources checked',
+        error_detail: 'Patrol could not assess infrastructure health.',
+      }),
+    ).toBeUndefined();
+    expect(
+      getPatrolRunPrimaryActionPresentation({
         error_count: 1,
         error_summary: 'Selected model does not support Patrol tools',
         error_detail: 'Provider rejected tool_choice',
