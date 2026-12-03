@@ -258,6 +258,62 @@ describe('VmwarePageSurface contract', () => {
     expect(screen.getByTestId('alerts-table')).toHaveTextContent('Datastore degraded');
   });
 
+  it('qualifies collection-errored and backend health-stale resources on Overview and Health without blaming agent-only staleness', async () => {
+    mockPathname.mockReturnValue('/vmware/health');
+    const erroredHost = makeResource({
+      id: 'esxi-err',
+      type: 'agent',
+      sourceStatus: {
+        vmware: { status: 'error', error: 'dial tcp 10.0.0.5:443: i/o timeout' },
+      },
+    });
+    const healthStaleHost = makeResource({
+      id: 'esxi-health-stale',
+      type: 'agent',
+      health: { verdict: 'stale', reasons: [{ code: 'telemetry_stale', detail: '14m' }] },
+    });
+    const hybridFreshVcenterHost = makeResource({
+      id: 'esxi-hybrid',
+      type: 'agent',
+      sourceStatus: { vmware: { status: 'online' }, agent: { status: 'stale' } },
+      health: { verdict: 'stale', reasons: [{ code: 'telemetry_stale', detail: '14m' }] },
+    });
+    const [healthSnapshot, setHealthSnapshot] = createSignal<Resource[]>([erroredHost]);
+    setResources([erroredHost]);
+    const defaults = mockUseUnifiedResources.getMockImplementation()!;
+    mockUseUnifiedResources.mockImplementation((options: { cacheKey: string }) => ({
+      ...defaults(),
+      facets: () => ({ byType: { agent: 1 }, incidentCount: 1 }),
+      ...(options.cacheKey === 'vmware-health' ? { resources: healthSnapshot } : {}),
+    }));
+
+    render(() => <VmwarePageSurface />);
+
+    expect(screen.getByTestId('vmware-health-freshness-banner')).toHaveTextContent(
+      'Some vSphere collection sources are degraded',
+    );
+    expect(await screen.findByTestId('alerts-table')).toHaveTextContent(
+      'No vSphere health signals in the available readings',
+    );
+    expect(screen.getByTestId('alerts-table')).toHaveTextContent(
+      'Pulse cannot confirm whether there are new alarms.',
+    );
+
+    setHealthSnapshot([healthStaleHost]);
+    expect(screen.getByTestId('vmware-health-freshness-banner')).toHaveTextContent(
+      'Some vSphere health readings are stale',
+    );
+    expect(screen.getByTestId('alerts-table')).toHaveTextContent(
+      'No vSphere health signals in the available readings',
+    );
+
+    setHealthSnapshot([hybridFreshVcenterHost]);
+    expect(screen.queryByTestId('vmware-health-freshness-banner')).not.toBeInTheDocument();
+    expect(screen.getByTestId('alerts-table')).toHaveTextContent(
+      'No active vSphere health signals',
+    );
+  });
+
   it('warns when the separate Health read fails and leaves the host overview available', async () => {
     const host = makeResource({ id: 'esxi-01', type: 'agent' });
     const [readError, setReadError] = createSignal<Error | null>(new Error('internal read detail'));

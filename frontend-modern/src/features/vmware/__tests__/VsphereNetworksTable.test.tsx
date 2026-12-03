@@ -324,4 +324,44 @@ describe('VsphereNetworksTable', () => {
 
     expect(screen.queryByTestId('vsphere-networks-stale-banner')).not.toBeInTheDocument();
   });
+
+  it('qualifies backend health-stale networks, keeps pending sightings quiet, and matches error text in search', async () => {
+    const healthStale = makeNetwork({
+      id: 'Core VLAN',
+      health: { verdict: 'stale', reasons: [{ code: 'telemetry_stale', detail: '11m' }] },
+    });
+    const errored = makeNetwork({
+      id: 'Edge Trunk',
+      sourceStatus: {
+        vmware: { status: 'error', error: 'vCenter session expired' },
+      },
+    });
+    const pending = makeNetwork({
+      id: 'Pending VLAN',
+      sourceStatus: { vmware: { status: 'pending' } },
+    });
+    const networks = [healthStale, errored, pending];
+
+    render(() => (
+      <VsphereNetworksTable
+        networks={networks}
+        scope={networks}
+        emptyIcon={<span />}
+        emptyTitle="No networks"
+        emptyDescription="No networks"
+      />
+    ));
+
+    const row = (name: string) => within(screen.getByText(name, { exact: true }).closest('tr')!);
+    expect(screen.getByTestId('vsphere-networks-stale-banner')).toBeInTheDocument();
+    expect(row('Core VLAN').getByText('Stale data')).toBeInTheDocument();
+    expect(row('Pending VLAN').queryByText('Stale data')).not.toBeInTheDocument();
+    expect(row('Pending VLAN').getByTitle('Online')).toBeInTheDocument();
+
+    const search = screen.getByPlaceholderText('Search vSphere networks');
+    await fireEvent.input(search, { target: { value: 'session expired' } });
+    expect(screen.getByText('Edge Trunk', { exact: true })).toBeInTheDocument();
+    expect(screen.queryByText('Core VLAN', { exact: true })).not.toBeInTheDocument();
+    expect(screen.queryByText('Pending VLAN', { exact: true })).not.toBeInTheDocument();
+  });
 });

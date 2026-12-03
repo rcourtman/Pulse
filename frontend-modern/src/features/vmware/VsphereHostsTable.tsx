@@ -10,6 +10,7 @@ import { useWebSocket } from '@/contexts/appRuntime';
 import { useAlertsActivation } from '@/stores/alertsActivation';
 import { unifiedPlatformOverrideIdCandidates } from '@/features/alerts/alertOverridesModel';
 import { asTrimmedString } from '@/utils/stringUtils';
+import { matchesSearchTermSplit, splitSearchExclusions } from '@/utils/searchQuery';
 import { formatVmwareClusterServices, getVmwareStaleNotice } from '@/utils/vmwareDisplay';
 import {
   formatVmwarePowerState,
@@ -171,8 +172,46 @@ export const VsphereHostsTable: Component<{
   const tableState = createPlatformTableFilterState({
     resources: () => props.hosts,
     initialStatus: 'all' as PlatformResourceStatusFilter,
-    filter: (resources, search, status) =>
-      filterPlatformResources(resources, search, status, getVmwareResourceDisplayStatus),
+    filter: (resources, search, status) => {
+      const split = splitSearchExclusions(search);
+      if (!split.needle && split.excludes.length === 0) {
+        return filterPlatformResources(resources, '', status, getVmwareResourceDisplayStatus);
+      }
+      const baseMatched = new Set(
+        filterPlatformResources(resources, search, status, getVmwareResourceDisplayStatus).map(
+          (host) => host.id,
+        ),
+      );
+      if (split.excludes.length > 0) {
+        return resources.filter((host) => baseMatched.has(host.id));
+      }
+      const statusMatched = filterPlatformResources(
+        resources,
+        '',
+        status,
+        getVmwareResourceDisplayStatus,
+      );
+      return statusMatched.filter((host) => {
+        if (baseMatched.has(host.id)) return true;
+        const notice = getVmwareStaleNotice(host);
+        if (!notice) return false;
+        const staleHaystack = [
+          host.name,
+          host.displayName,
+          host.vmware?.connectionName,
+          host.vmware?.vcenterHost,
+          host.vmware?.datacenterName,
+          host.vmware?.clusterName,
+          notice.badge,
+          notice.kind === 'error' ? 'collection error' : '',
+          notice.detail,
+        ]
+          .filter((value): value is string => typeof value === 'string' && value.trim().length > 0)
+          .join(' ')
+          .toLowerCase();
+        return matchesSearchTermSplit(staleHaystack, split);
+      });
+    },
   });
   const drawer = createPlatformResourceDetailState({ idPrefix: 'vsphere-host-drawer' });
   const resolveResourceLabel = createPlatformResourceLabelResolver(() => props.scope);
@@ -477,7 +516,9 @@ export const VsphereHostsTable: Component<{
                                       class="block text-[10px] font-medium text-amber-800 dark:text-amber-300"
                                       title={notice().detail}
                                     >
-                                      {notice().badge}
+                                      {notice().kind === 'error'
+                                        ? 'Collection error'
+                                        : notice().badge}
                                     </span>
                                   )}
                                 </Show>

@@ -52,6 +52,7 @@ import {
 import { usePersistentSignal } from '@/hooks/usePersistentSignal';
 import { STORAGE_KEYS } from '@/utils/localStorage';
 import { getResourceSourceStatus } from '@/utils/resourceSourceHealth';
+import { isVmwareHealthStale, isVmwareSourceImpaired } from '@/utils/vmwareDisplay';
 import type { Resource } from '@/types/resource';
 import { VsphereHostsTable } from './VsphereHostsTable';
 import {
@@ -175,6 +176,41 @@ function VmwareInventoryCompletenessNotice(props: {
   );
 }
 
+function VmwareHealthFreshnessBanner(props: { stale: boolean; impaired: boolean }) {
+  return (
+    <Show when={props.stale || props.impaired}>
+      <div
+        role="status"
+        data-testid="vmware-health-freshness-banner"
+        class="flex items-start gap-2 rounded-xs border border-amber-300 bg-amber-50/70 px-3 py-2.5 text-amber-950 dark:border-amber-900/70 dark:bg-amber-950/20 dark:text-amber-100"
+      >
+        <AlertTriangle class="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+        <div>
+          <Show
+            when={props.stale}
+            fallback={
+              <>
+                <p class="text-sm font-semibold">Some vSphere collection sources are degraded</p>
+                <p class="text-xs leading-5">
+                  New alarms may be missing, and older alarms may still be listed because Pulse
+                  could not refresh vSphere data. Check collection status for your vCenter
+                  connections in Settings.
+                </p>
+              </>
+            }
+          >
+            <p class="text-sm font-semibold">Some vSphere health readings are stale</p>
+            <p class="text-xs leading-5">
+              New alarms may be missing, and older alarms may still be listed. Check collection
+              status for your vCenter connections in Settings.
+            </p>
+          </Show>
+        </div>
+      </div>
+    </Show>
+  );
+}
+
 export function VmwarePageSurface() {
   const location = useLocation();
   const inventorySources = createNonSuspendingQuery({
@@ -282,17 +318,31 @@ export function VmwarePageSurface() {
     activeTab() === 'overview' ? buildVmwareIncidentRows(healthResources.resources()) : [],
   );
   // Use the same snapshot as the health signals, including datastores and
-  // networks that the overview's own inventory query does not read. A pending
-  // or unknown sighting is not evidence that a previous reading aged out.
+  // networks that the overview's own inventory query does not read, while
+  // falling back to overview hosts/VMs when not yet present in healthResources.
+  // A pending or unknown sighting is not evidence that a previous reading aged out.
+  const healthFreshnessResources = createMemo(() => {
+    const tab = activeTab();
+    if (tab !== 'overview' && tab !== 'health') return [];
+    if (tab === 'health') return healthResources.resources();
+    const byId = new Map<string, Resource>();
+    for (const resource of model().resources) byId.set(resource.id, resource);
+    for (const resource of healthResources.resources()) byId.set(resource.id, resource);
+    return Array.from(byId.values());
+  });
   const hasStaleHealthReadings = createMemo(
     () =>
       (activeTab() === 'overview' || activeTab() === 'health') &&
-      healthResources
-        .resources()
-        .some(
-          (resource) =>
-            getResourceSourceStatus(resource, VMWARE_PLATFORM_FILTER)?.status === 'stale',
-        ),
+      healthFreshnessResources().some(
+        (resource) =>
+          getResourceSourceStatus(resource, VMWARE_PLATFORM_FILTER)?.status === 'stale' ||
+          isVmwareHealthStale(resource),
+      ),
+  );
+  const hasImpairedHealthReadings = createMemo(
+    () =>
+      (activeTab() === 'overview' || activeTab() === 'health') &&
+      healthFreshnessResources().some(isVmwareSourceImpaired),
   );
   const agentUpdateTargetVersion = createMemo(
     () => updateStore.versionInfo()?.agentUpdateTargetVersion,
@@ -369,21 +419,10 @@ export function VmwarePageSurface() {
               <p>New alarms may be missing, and older alarms may still be listed.</p>
             </InlineNotice>
           </Show>
-          <Show when={hasStaleHealthReadings()}>
-            <div
-              role="status"
-              class="flex items-start gap-2 rounded-xs border border-amber-300 bg-amber-50/70 px-3 py-2.5 text-amber-950 dark:border-amber-900/70 dark:bg-amber-950/20 dark:text-amber-100"
-            >
-              <AlertTriangle class="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-              <div>
-                <p class="text-sm font-semibold">Some vSphere health readings are stale</p>
-                <p class="text-xs leading-5">
-                  New alarms may be missing, and older alarms may still be listed. Check collection
-                  status for your vCenter connections in Settings.
-                </p>
-              </div>
-            </div>
-          </Show>
+          <VmwareHealthFreshnessBanner
+            stale={hasStaleHealthReadings()}
+            impaired={hasImpairedHealthReadings()}
+          />
           <Show
             when={model().resources.length > 0}
             fallback={
@@ -454,12 +493,12 @@ export function VmwarePageSurface() {
                 incidents={model().incidents}
                 emptyIcon={vmwareIcon()}
                 emptyTitle={
-                  hasStaleHealthReadings() || healthReadFailed()
+                  hasStaleHealthReadings() || hasImpairedHealthReadings() || healthReadFailed()
                     ? 'No vSphere health signals in the available readings'
                     : 'No active vSphere health signals'
                 }
                 emptyDescription={
-                  hasStaleHealthReadings() || healthReadFailed()
+                  hasStaleHealthReadings() || hasImpairedHealthReadings() || healthReadFailed()
                     ? 'Pulse cannot confirm whether there are new alarms.'
                     : 'vSphere triggered alarms and overall health signals appear here when vCenter reports them.'
                 }

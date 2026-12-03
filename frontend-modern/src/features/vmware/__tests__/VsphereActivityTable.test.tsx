@@ -514,4 +514,34 @@ describe('VsphereActivityTable', () => {
     expect(document.querySelectorAll('[data-vsphere-activity-stale="true"]')).toHaveLength(0);
     expect(screen.queryByTestId('vsphere-activity-stale-banner')).not.toBeInTheDocument();
   });
+
+  it('does not mark vSphere activity stale when vCenter is online or pending despite agent staleness', () => {
+    const hybridVm = makeVm({
+      id: 'vm-hybrid',
+      name: 'warehouse-hybrid-01',
+      displayName: 'warehouse-hybrid-01',
+      sourceStatus: { vmware: { status: 'online' }, agent: { status: 'stale' } },
+      health: { verdict: 'stale', reasons: [{ code: 'telemetry_stale', detail: '14m' }] },
+    });
+    const pendingVm = makeVm({
+      id: 'vm-pending',
+      name: 'warehouse-pending-01',
+      displayName: 'warehouse-pending-01',
+      sourceStatus: { vmware: { status: 'pending' } },
+    });
+    const model = buildVmwarePageModel([hybridVm, pendingVm], []);
+
+    renderInRouter(() => (
+      <VsphereActivityTable
+        activity={model.activity}
+        emptyIcon={<span />}
+        emptyTitle="No activity"
+        emptyDescription="No activity"
+      />
+    ));
+
+    expect(model.activity.length).toBeGreaterThan(0);
+    expect(document.querySelectorAll('[data-vsphere-activity-stale="true"]')).toHaveLength(0);
+    expect(screen.queryByTestId('vsphere-activity-stale-banner')).not.toBeInTheDocument();
+  });
 });

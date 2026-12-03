@@ -1,0 +1,51 @@
+{
+  "version": 1,
+  "base_sha": "cd27675da65670769326d8df064de63455d155b9",
+  "verified_at": "2026-12-03T14:46:44Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/platformPage/resourceStaleness.ts",
+    "frontend-modern/src/features/vmware/VmwarePageSurface.tsx",
+    "frontend-modern/src/features/vmware/VsphereHostsTable.tsx",
+    "frontend-modern/src/features/vmware/vmwarePageModel.ts",
+    "frontend-modern/src/utils/vmwareDisplay.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/platformPage/resourceStaleness.ts": "a17b88e48ebcfd49c86eb55f39361ee0b123ee6d4417566d628709a147035eb3",
+    "frontend-modern/src/features/vmware/VmwarePageSurface.tsx": "0367fb645f0993567d957a8168bf6def6969eeb26e6a500581618f42a2c11e37",
+    "frontend-modern/src/features/vmware/VsphereHostsTable.tsx": "91871de2ef1668d318f645ce68169072210bfbb8870e9877f418ecfe816e7ad8",
+    "frontend-modern/src/features/vmware/vmwarePageModel.ts": "1308701c8a9ea270b77a3dd805d9916133303ffc31ee805af20a7196742b173a",
+    "frontend-modern/src/utils/vmwareDisplay.ts": "bffc215410ddce05013b9e8304637a3b81bf4429fa39b7ca9bd2445806a16e2c"
+  },
+  "routes": [
+    "/vmware/overview",
+    "/vmware/storage",
+    "/vmware/health"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900,
+      "theme": "light"
+    },
+    {
+      "width": 390,
+      "height": 900,
+      "theme": "dark"
+    }
+  ],
+  "states": [
+    "Verified before/after on /vmware/overview: backend health-stale esxi-health-stale.lab.local moves from false green (online + green On dot) to amber Stale data with Last reported / Last power: On, esxi-err.lab.local distinguishes Collection error cleanly without clipping on 390px dark mobile, esxi-pending.lab.local drops its false Stale data warning, esxi-hybrid.lab.local stays truthfully green despite agent-only staleness, and the Some vSphere health readings are stale banner appears above HOSTS.",
+    "Verified before/after on /vmware/overview with esxi-health-stale.lab.local drawer expanded: header dot switches from green to amber, WORTH CHECKING surfaces Readings: No vCenter report for 14m \u2014 showing the last values received, and Utilization charts qualify CPU/Memory readings as not recently updated.",
+    "Verified before/after on /vmware/storage: backend health-stale nvme-health-stale moves from false green Accessible into Attention with amber Stale data and No vCenter report for 12m, pending nvme-pending moves out of false stale into truthful Accessible, hybrid nvme-fresh stays Accessible, and searching session expired matches nfs-errored (0 -> 1) and clears back to 4.",
+    "Verified before/after on /vmware/health with collection-error-only vCenter fixture: Some vSphere collection sources are degraded warning banner renders above HOSTS (previously absent) alongside Collection error on esxi-err.lab.local. All 16 paired captures visually inspected via native image rendering."
+  ],
+  "console_errors": 0,
+  "page_errors": 0,
+  "interactions": [
+    "Served matching before (cd27675da6) and after production Vite builds in offline Chromium via pulse-worker-browser with synthetic REST and mocked WebSocket initialState responses.",
+    "Expanded esxi-health-stale.lab.local host drawer via chevron button on /vmware/overview at 1440x900 light and 390x900 dark.",
+    "Searched session expired on /vmware/storage and cleared search, verifying 0 -> 1 match delta and 0 horizontal overflow on desktop and 390px mobile."
+  ],
+  "browser": "Playwright / Chromium via pulse-worker-browser"
+}
