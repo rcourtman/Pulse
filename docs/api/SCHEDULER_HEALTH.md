@@ -217,12 +217,19 @@ jq '.instances[] | select(.deadLetter.present) |
   {key, reason: .deadLetter.reason}' "$snapshot"
 ```
 
-**Find Open Breakers:**
+**Find open or half-open breakers:**
+
 ```bash
 snapshot='/absolute/path/to/health.json' # use the printed filename
-jq '.instances[] | select(.breaker.state != "closed") |
+jq '.instances[] | select(.breaker.state == "open" or .breaker.state == "half_open") |
   {key, state: .breaker.state}' "$snapshot"
 ```
+
+An open breaker can defer a poll. A half-open breaker has admitted a probe,
+but does not tell you whether it finished. A missing or unknown breaker state
+is not an open breaker. An empty list only means neither state was reported in
+the returned rows. [Compare poll results below](#compare-two-poll-snapshots) to
+check whether the expected connection is present and its polls are progressing.
 
 ### Compare two poll snapshots
 

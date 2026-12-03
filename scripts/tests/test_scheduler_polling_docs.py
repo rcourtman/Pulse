@@ -251,6 +251,9 @@ class SchedulerPollingDocsTest(unittest.TestCase):
              "breaker": {"state": "closed"}, "deadLetter": {"present": False}},
             {"key": "pbs::no-result-yet", "pollStatus": {"consecutiveFailures": 0},
              "breaker": {"state": "closed"}, "deadLetter": {"present": False}},
+            {"key": "pbs::no-breaker-reading", "pollStatus": {"consecutiveFailures": 0}},
+            {"key": "pve::unknown-breaker", "pollStatus": {"consecutiveFailures": 0},
+             "breaker": {"state": "unknown"}},
         ])
         with tempfile.TemporaryDirectory(prefix="saved scheduler ") as temporary:
             path = Path(temporary) / "health.json"
@@ -274,7 +277,7 @@ class SchedulerPollingDocsTest(unittest.TestCase):
                 results.append(rows)
             self.assertEqual(results[0], [{"updatedAt": snapshot()["updatedAt"], "enabled": True,
                                           "queueDepth": 3, "oldestQueuedOverdueSeconds": 0,
-                                          "deadLetterCount": 1, "instanceCount": 5}])
+                                          "deadLetterCount": 1, "instanceCount": 7}])
             self.assertEqual(results[1], [
                 {"key": "pve::retrying", "lastSuccess": "2026-10-03T11:59:00Z", "failures": 2,
                  "lastErrorAt": "2026-10-03T11:59:30Z", "lastErrorCategory": "transient"},
