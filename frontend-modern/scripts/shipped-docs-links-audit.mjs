@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 /**
- * Audit every shipped Help document under frontend-modern/public/docs/ so links
- * clicked inside Pulse's in-app Help viewer (/docs/*) never 404 or miss their
+ * Audit every shipped Help document under frontend-modern/public/docs/ and every
+ * production UI Help reference under frontend-modern/src/ so links clicked
+ * inside Pulse or its in-app Help viewer (/docs/*) never 404 or miss their
  * target heading anchor.
  *
  * Uses the same markdown parser (marked), path normalization/clamping, and
@@ -11,8 +12,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { marked } from 'marked';
+import ts from 'typescript';
 
 const DEFAULT_DOCS_DIR = path.resolve(process.cwd(), 'public', 'docs');
+const UI_SOURCE_PREFILTER =
+  /(?:\/docs\/|docsLinks|docMarkdown|getShippedDocUrl|docRouteForPath|SHIPPED_DOCS_ROOT|DOC_ROUTE_PREFIX|github\.com)/i;
 
 // Keep host and path prefix separate so scripts/tests/test_repo_docs_link_drift.py
 // does not flag this audit script for containing the GitHub tree URL it forbids.
@@ -221,12 +225,542 @@ function decodeFragment(rawFragment) {
   }
 }
 
-export function auditShippedDocsLinks(docsDir = DEFAULT_DOCS_DIR) {
+function isProductionUiSourceFile(relativePath) {
+  return (
+    !relativePath.startsWith('api/generated/') &&
+    !relativePath.includes('/__tests__/') &&
+    !relativePath.startsWith('__tests__/') &&
+    !relativePath.includes('.test.') &&
+    !relativePath.includes('.spec.') &&
+    !relativePath.includes('.stories.')
+  );
+}
+
+function collectUiSourceFiles(dir, prefix = '') {
+  if (!dir || !fs.existsSync(dir)) return [];
+  const results = [];
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const relative = prefix ? `${prefix}/${entry.name}` : entry.name;
+    const fullPath = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      if (entry.name === '__tests__' || entry.name === 'node_modules') continue;
+      results.push(...collectUiSourceFiles(fullPath, relative));
+    } else if (
+      entry.isFile() &&
+      /\.(ts|tsx)$/.test(entry.name) &&
+      isProductionUiSourceFile(relative)
+    ) {
+      results.push(relative);
+    }
+  }
+  return results.sort();
+}
+
+function unwrapExpression(node) {
+  let current = node;
+  while (current) {
+    if (ts.isParenthesizedExpression(current)) {
+      current = current.expression;
+      continue;
+    }
+    if (ts.isAsExpression(current) || ts.isSatisfiesExpression(current)) {
+      current = current.expression;
+      continue;
+    }
+    break;
+  }
+  return current;
+}
+
+function getStaticStringValue(node) {
+  const expr = unwrapExpression(node);
+  if (!expr) return null;
+  if (ts.isStringLiteral(expr) || ts.isNoSubstitutionTemplateLiteral(expr)) {
+    return expr.text;
+  }
+  return null;
+}
+
+function isDocsLinksModuleSpecifier(specifier) {
+  return specifier === '@/utils/docsLinks' || /(?:^|\/)docsLinks(?:\.ts)?$/.test(specifier);
+}
+
+function isDocMarkdownModuleSpecifier(specifier) {
+  return (
+    specifier === '@/features/docs/docMarkdown' || /(?:^|\/)docMarkdown(?:\.ts)?$/.test(specifier)
+  );
+}
+
+function isExportedVariableStatement(statement) {
+  return (
+    ts.isVariableStatement(statement) &&
+    Boolean(statement.modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword))
+  );
+}
+
+function parseDirectDocsLiteral(rawValue) {
+  const trimmed = rawValue.trim();
+  if (!trimmed.startsWith('/docs/')) return null;
+  if (trimmed === '/docs/') return null;
+  const [pathPart, rawFragment = ''] = splitFragment(trimmed);
+  if (/[*:<>{}]/.test(pathPart)) return null;
+  const docKey = normalizeDocPath(pathPart);
+  if (!docKey) return null;
+  return {
+    kind: 'doc',
+    docKey,
+    rawFragment,
+    display: trimmed,
+    invalidMdFragment: null,
+  };
+}
+
+function parseHelperArgTarget(rawArg, calleeName) {
+  const trimmed = rawArg.trim();
+  if (!trimmed) return null;
+  const [pathPart, rawFragment = ''] = splitFragment(trimmed);
+  const docKey = normalizeDocPath(pathPart);
+  const invalidMdFragment =
+    rawFragment && /\.md$/i.test(pathPart.trim()) ? `${calleeName}("${trimmed}")` : null;
+  return {
+    kind: 'doc',
+    docKey,
+    rawFragment,
+    display: rawFragment ? `/docs/${docKey}${rawFragment}` : `/docs/${docKey}`,
+    invalidMdFragment,
+  };
+}
+
+function getDocHelperCallName(callExpr, bindings) {
+  const callee = unwrapExpression(callExpr.expression);
+  if (!callee) return null;
+  if (ts.isIdentifier(callee) && bindings.helperNames.has(callee.text)) {
+    return callee.text;
+  }
+  if (ts.isPropertyAccessExpression(callee) && ts.isIdentifier(callee.expression)) {
+    const objectName = callee.expression.text;
+    const memberName = callee.name.text;
+    if (bindings.docsLinksNamespaces.has(objectName) && memberName === 'getShippedDocUrl') {
+      return `${objectName}.${memberName}`;
+    }
+    if (
+      bindings.docMarkdownNamespaces.has(objectName) &&
+      (memberName === 'docRouteForPath' || memberName === 'docAssetUrlForPath')
+    ) {
+      return `${objectName}.${memberName}`;
+    }
+  }
+  return null;
+}
+
+function resolveDocTargetExpression(node, bindings, exportedDocsConstants, localConsts) {
+  const expr = unwrapExpression(node);
+  if (!expr) return null;
+
+  if (ts.isIdentifier(expr)) {
+    if (bindings.rootConstNames.has(expr.text)) return { kind: 'root' };
+    const localTarget = localConsts?.get(expr.text);
+    if (localTarget) return localTarget;
+    const importedTarget = bindings.constTargets.get(expr.text);
+    if (importedTarget) return importedTarget;
+    return null;
+  }
+
+  if (ts.isPropertyAccessExpression(expr) && ts.isIdentifier(expr.expression)) {
+    const objectName = expr.expression.text;
+    const memberName = expr.name.text;
+    if (
+      (bindings.docsLinksNamespaces.has(objectName) && memberName === 'SHIPPED_DOCS_ROOT') ||
+      (bindings.docMarkdownNamespaces.has(objectName) && memberName === 'DOC_ROUTE_PREFIX')
+    ) {
+      return { kind: 'root' };
+    }
+    if (bindings.docsLinksNamespaces.has(objectName) && exportedDocsConstants.has(memberName)) {
+      return exportedDocsConstants.get(memberName);
+    }
+    return null;
+  }
+
+  if (ts.isCallExpression(expr)) {
+    const calleeName = getDocHelperCallName(expr, bindings);
+    if (!calleeName || expr.arguments.length === 0) return null;
+    const rawArg = getStaticStringValue(expr.arguments[0]);
+    if (rawArg === null) return null;
+    return parseHelperArgTarget(rawArg, calleeName);
+  }
+
+  if (ts.isStringLiteral(expr) || ts.isNoSubstitutionTemplateLiteral(expr)) {
+    return parseDirectDocsLiteral(expr.text);
+  }
+
+  if (ts.isTemplateExpression(expr) && expr.head.text === '' && expr.templateSpans.length === 1) {
+    const [span] = expr.templateSpans;
+    const suffix = span.literal.text;
+    const base = resolveDocTargetExpression(
+      span.expression,
+      bindings,
+      exportedDocsConstants,
+      localConsts,
+    );
+    if (!base) return null;
+    if (base.kind === 'root' && suffix.startsWith('/')) {
+      return parseDirectDocsLiteral(`/docs${suffix}`);
+    }
+    if (base.kind === 'doc' && /^[?#]/.test(suffix)) {
+      return {
+        kind: 'doc',
+        docKey: base.docKey,
+        rawFragment: suffix,
+        display: `/docs/${base.docKey}${suffix}`,
+        invalidMdFragment: base.invalidMdFragment,
+      };
+    }
+    return null;
+  }
+
+  if (ts.isBinaryExpression(expr) && expr.operatorToken.kind === ts.SyntaxKind.PlusToken) {
+    const suffix = getStaticStringValue(expr.right);
+    if (suffix === null) return null;
+    const base = resolveDocTargetExpression(
+      expr.left,
+      bindings,
+      exportedDocsConstants,
+      localConsts,
+    );
+    if (!base) return null;
+    if (base.kind === 'root' && suffix.startsWith('/')) {
+      return parseDirectDocsLiteral(`/docs${suffix}`);
+    }
+    if (base.kind === 'doc' && /^[?#]/.test(suffix)) {
+      return {
+        kind: 'doc',
+        docKey: base.docKey,
+        rawFragment: suffix,
+        display: `/docs/${base.docKey}${suffix}`,
+        invalidMdFragment: base.invalidMdFragment,
+      };
+    }
+  }
+
+  return null;
+}
+
+function collectFileDocsBindings(sourceFile, relativePath, exportedDocsConstants) {
+  const helperNames = new Set();
+  const constTargets = new Map();
+  const rootConstNames = new Set();
+  const docsLinksNamespaces = new Set();
+  const docMarkdownNamespaces = new Set();
+
+  if (relativePath === 'utils/docsLinks.ts') {
+    helperNames.add('getShippedDocUrl');
+    rootConstNames.add('SHIPPED_DOCS_ROOT');
+    for (const [name, target] of exportedDocsConstants.entries()) {
+      constTargets.set(name, target);
+    }
+  }
+  if (relativePath === 'features/docs/docMarkdown.ts') {
+    helperNames.add('docRouteForPath');
+    helperNames.add('docAssetUrlForPath');
+    rootConstNames.add('DOC_ROUTE_PREFIX');
+  }
+
+  for (const statement of sourceFile.statements) {
+    if (
+      !ts.isImportDeclaration(statement) ||
+      !ts.isStringLiteral(statement.moduleSpecifier) ||
+      !statement.importClause?.namedBindings
+    ) {
+      continue;
+    }
+    const specifier = statement.moduleSpecifier.text;
+    const isDocsLinks = isDocsLinksModuleSpecifier(specifier);
+    const isDocMarkdown = isDocMarkdownModuleSpecifier(specifier);
+    if (!isDocsLinks && !isDocMarkdown) continue;
+
+    const namedBindings = statement.importClause.namedBindings;
+    if (ts.isNamespaceImport(namedBindings)) {
+      if (isDocsLinks) docsLinksNamespaces.add(namedBindings.name.text);
+      if (isDocMarkdown) docMarkdownNamespaces.add(namedBindings.name.text);
+      continue;
+    }
+
+    if (ts.isNamedImports(namedBindings)) {
+      for (const element of namedBindings.elements) {
+        const importedName = (element.propertyName ?? element.name).text;
+        const localName = element.name.text;
+        if (isDocsLinks) {
+          if (importedName === 'getShippedDocUrl') helperNames.add(localName);
+          else if (importedName === 'SHIPPED_DOCS_ROOT') rootConstNames.add(localName);
+          else if (exportedDocsConstants.has(importedName)) {
+            constTargets.set(localName, exportedDocsConstants.get(importedName));
+          }
+        }
+        if (isDocMarkdown) {
+          if (importedName === 'docRouteForPath' || importedName === 'docAssetUrlForPath') {
+            helperNames.add(localName);
+          } else if (importedName === 'DOC_ROUTE_PREFIX') {
+            rootConstNames.add(localName);
+          }
+        }
+      }
+    }
+  }
+
+  return {
+    helperNames,
+    constTargets,
+    rootConstNames,
+    docsLinksNamespaces,
+    docMarkdownNamespaces,
+  };
+}
+
+function loadDocsLinksExports(srcDir) {
+  const exportedDocsConstants = new Map();
+  const docsLinksPath = path.join(srcDir, 'utils', 'docsLinks.ts');
+  if (!fs.existsSync(docsLinksPath)) return exportedDocsConstants;
+
+  const source = fs.readFileSync(docsLinksPath, 'utf8');
+  const sourceFile = ts.createSourceFile(
+    docsLinksPath,
+    source,
+    ts.ScriptTarget.Latest,
+    true,
+    ts.ScriptKind.TS,
+  );
+  const declarations = [];
+  for (const statement of sourceFile.statements) {
+    if (!isExportedVariableStatement(statement)) continue;
+    for (const declaration of statement.declarationList.declarations) {
+      if (ts.isIdentifier(declaration.name) && declaration.initializer) {
+        declarations.push({ name: declaration.name.text, initializer: declaration.initializer });
+      }
+    }
+  }
+
+  const baseBindings = collectFileDocsBindings(
+    sourceFile,
+    'utils/docsLinks.ts',
+    exportedDocsConstants,
+  );
+  for (let pass = 0; pass < declarations.length; pass += 1) {
+    let progressed = false;
+    for (const { name, initializer } of declarations) {
+      if (exportedDocsConstants.has(name) || name === 'SHIPPED_DOCS_ROOT') continue;
+      const target = resolveDocTargetExpression(
+        initializer,
+        baseBindings,
+        exportedDocsConstants,
+        exportedDocsConstants,
+      );
+      if (target && target.kind === 'doc') {
+        exportedDocsConstants.set(name, target);
+        baseBindings.constTargets.set(name, target);
+        progressed = true;
+      }
+    }
+    if (!progressed) break;
+  }
+
+  return exportedDocsConstants;
+}
+
+function extractCandidateHttpUrls(text) {
+  const urls = [];
+  const pattern = /https?:\/\/[^\s"'`<>()[\]{}]+/gi;
+  for (const match of text.matchAll(pattern)) {
+    urls.push(match[0].replace(/[.,;:!?]+$/, ''));
+  }
+  return urls;
+}
+
+function validateUiDocTarget({ fileLabel, line, target, idsByDoc, renderedByDoc, findings }) {
+  if (target.invalidMdFragment) {
+    findings.push(
+      `${fileLabel}:${line}: ${target.invalidMdFragment} keeps ".md" before "${target.rawFragment}" (append "${target.rawFragment}" outside the helper so ".md" is stripped)`,
+    );
+    return;
+  }
+
+  if (!target.docKey || !idsByDoc.has(target.docKey)) {
+    findings.push(
+      `${fileLabel}:${line}: broken UI Help link "${target.display}" (no shipped doc "${target.docKey}.md" under public/docs/)`,
+    );
+    return;
+  }
+
+  const fragment = decodeFragment(target.rawFragment);
+  if (fragment.invalid) {
+    findings.push(`${fileLabel}:${line}: malformed fragment in UI Help link "${target.display}"`);
+  } else if (fragment.present && !idsByDoc.get(target.docKey).has(fragment.id)) {
+    findings.push(
+      `${fileLabel}:${line}: broken UI Help anchor "${target.display}" (no heading id "${fragment.id}" in ${renderedByDoc.get(target.docKey).relative})`,
+    );
+  }
+}
+
+function auditUiSourceHelpLinks({ srcDir, idsByDoc, renderedByDoc, findings }) {
+  const uiFiles = collectUiSourceFiles(srcDir);
+  if (uiFiles.length === 0) return 0;
+
+  const exportedDocsConstants = loadDocsLinksExports(srcDir);
+  let uiLinkCount = 0;
+
+  for (const relative of uiFiles) {
+    const fullPath = path.join(srcDir, ...relative.split('/'));
+    const source = fs.readFileSync(fullPath, 'utf8');
+    if (!UI_SOURCE_PREFILTER.test(source)) continue;
+
+    const fileLabel = `src/${relative}`;
+    const sourceFile = ts.createSourceFile(
+      fullPath,
+      source,
+      ts.ScriptTarget.Latest,
+      true,
+      relative.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
+    );
+    const bindings = collectFileDocsBindings(sourceFile, relative, exportedDocsConstants);
+    const localConsts = new Map();
+    const handledNodes = new Set();
+
+    const collectLocalConsts = (node) => {
+      if (
+        ts.isVariableDeclaration(node) &&
+        ts.isIdentifier(node.name) &&
+        node.initializer &&
+        ts.isVariableDeclarationList(node.parent) &&
+        Boolean(node.parent.flags & ts.NodeFlags.Const)
+      ) {
+        const resolved = resolveDocTargetExpression(
+          node.initializer,
+          bindings,
+          exportedDocsConstants,
+          localConsts,
+        );
+        if (resolved && resolved.kind === 'doc') {
+          localConsts.set(node.name.text, resolved);
+        }
+      }
+      ts.forEachChild(node, collectLocalConsts);
+    };
+    collectLocalConsts(sourceFile);
+
+    const checkForbiddenUrlsInText = (node, text) => {
+      if (!/github\.com/i.test(text)) return;
+      for (const candidate of extractCandidateHttpUrls(text)) {
+        if (isForbiddenGithubTreeUrl(candidate)) {
+          const pos = sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile));
+          findings.push(
+            `${fileLabel}:${pos.line + 1}: forbidden GitHub tree link "${candidate}" (link the shipped Help path instead)`,
+          );
+        }
+      }
+    };
+
+    const visit = (node) => {
+      if (handledNodes.has(node)) return;
+
+      if (
+        ts.isStringLiteral(node) ||
+        ts.isNoSubstitutionTemplateLiteral(node) ||
+        ts.isTemplateHead(node) ||
+        ts.isTemplateMiddle(node) ||
+        ts.isTemplateTail(node)
+      ) {
+        checkForbiddenUrlsInText(node, node.text);
+      }
+
+      if (ts.isTemplateExpression(node) || ts.isBinaryExpression(node)) {
+        const target = resolveDocTargetExpression(
+          node,
+          bindings,
+          exportedDocsConstants,
+          localConsts,
+        );
+        if (target && target.kind === 'doc') {
+          uiLinkCount += 1;
+          const pos = sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile));
+          validateUiDocTarget({
+            fileLabel,
+            line: pos.line + 1,
+            target,
+            idsByDoc,
+            renderedByDoc,
+            findings,
+          });
+          if (ts.isTemplateExpression(node)) {
+            handledNodes.add(unwrapExpression(node.templateSpans[0].expression));
+          } else {
+            handledNodes.add(unwrapExpression(node.left));
+            handledNodes.add(unwrapExpression(node.right));
+          }
+          return;
+        }
+      }
+
+      if (ts.isCallExpression(node)) {
+        const calleeName = getDocHelperCallName(node, bindings);
+        if (calleeName && node.arguments.length > 0) {
+          const argExpr = unwrapExpression(node.arguments[0]);
+          const rawArg = getStaticStringValue(argExpr);
+          if (rawArg !== null) {
+            const target = parseHelperArgTarget(rawArg, calleeName);
+            if (target) {
+              uiLinkCount += 1;
+              const pos = sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile));
+              validateUiDocTarget({
+                fileLabel,
+                line: pos.line + 1,
+                target,
+                idsByDoc,
+                renderedByDoc,
+                findings,
+              });
+              if (argExpr) handledNodes.add(argExpr);
+              return;
+            }
+          }
+        }
+      }
+
+      if (
+        (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) &&
+        !ts.isImportDeclaration(node.parent) &&
+        !ts.isExportDeclaration(node.parent)
+      ) {
+        const target = parseDirectDocsLiteral(node.text);
+        if (target) {
+          uiLinkCount += 1;
+          const pos = sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile));
+          validateUiDocTarget({
+            fileLabel,
+            line: pos.line + 1,
+            target,
+            idsByDoc,
+            renderedByDoc,
+            findings,
+          });
+          return;
+        }
+      }
+
+      ts.forEachChild(node, visit);
+    };
+
+    visit(sourceFile);
+  }
+
+  return uiLinkCount;
+}
+
+export function auditShippedDocsLinks(docsDir = DEFAULT_DOCS_DIR, options = {}) {
   const markdownFiles = collectMarkdownFiles(docsDir);
   if (markdownFiles.length === 0) {
     return {
       docCount: 0,
       internalLinkCount: 0,
+      uiLinkCount: 0,
       findings: [`No shipped Markdown files found under ${docsDir}.`],
     };
   }
@@ -336,9 +870,21 @@ export function auditShippedDocsLinks(docsDir = DEFAULT_DOCS_DIR) {
     }
   }
 
+  const defaultSrcDir = path.resolve(docsDir, '..', '..', 'src');
+  const srcDir =
+    options.srcDir !== undefined
+      ? options.srcDir
+      : fs.existsSync(defaultSrcDir)
+        ? defaultSrcDir
+        : null;
+  const uiLinkCount = srcDir
+    ? auditUiSourceHelpLinks({ srcDir, idsByDoc, renderedByDoc, findings })
+    : 0;
+
   return {
     docCount: markdownFiles.length,
     internalLinkCount,
+    uiLinkCount,
     findings,
   };
 }
@@ -356,7 +902,8 @@ if (isMainModule) {
     }
     process.exit(1);
   }
+  const uiSummary = result.uiLinkCount > 0 ? `, ${result.uiLinkCount} UI links` : '';
   console.log(
-    `Shipped docs links audit passed (${result.docCount} docs, ${result.internalLinkCount} internal links checked).`,
+    `Shipped docs links audit passed (${result.docCount} docs, ${result.internalLinkCount} internal links${uiSummary} checked).`,
   );
 }

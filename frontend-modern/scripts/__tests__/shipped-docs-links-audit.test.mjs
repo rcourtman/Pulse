@@ -5,7 +5,11 @@ import path from 'node:path';
 
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { isForbiddenGithubTreeUrl, stripHtmlTags } from '../shipped-docs-links-audit.mjs';
+import {
+  auditShippedDocsLinks,
+  isForbiddenGithubTreeUrl,
+  stripHtmlTags,
+} from '../shipped-docs-links-audit.mjs';
 
 const auditPath = path.join(process.cwd(), 'scripts', 'shipped-docs-links-audit.mjs');
 const temporaryRoots = [];
@@ -25,6 +29,12 @@ const writeDoc = (frontendRoot, relativePath, content) => {
   fs.writeFileSync(fullPath, content);
 };
 
+const writeSrc = (frontendRoot, relativePath, content) => {
+  const fullPath = path.join(frontendRoot, 'src', relativePath);
+  fs.mkdirSync(path.dirname(fullPath), { recursive: true });
+  fs.writeFileSync(fullPath, content);
+};
+
 const runAudit = (cwd) => spawnSync(process.execPath, [auditPath], { cwd, encoding: 'utf8' });
 
 afterEach(() => {
@@ -34,13 +44,13 @@ afterEach(() => {
 });
 
 describe('shipped docs links audit', () => {
-  it('passes on the live shipped Help docs under public/docs', () => {
+  it('passes on the live shipped Help docs under public/docs and UI links under src', () => {
     const result = runAudit(process.cwd());
     expect(result.status).toBe(0);
     expect(result.stdout).toMatch(
-      /Shipped docs links audit passed \(\d+ docs, \d+ internal links checked\)\./,
+      /Shipped docs links audit passed \(\d+ docs, \d+ internal links, [1-9]\d* UI links checked\)\./,
     );
-  });
+  }, 15_000);
 
   it('accepts valid sibling, clamped parent, nested, duplicate-heading, and explicit anchors', () => {
     const root = makeFrontendRoot();
@@ -244,5 +254,150 @@ describe('shipped docs links audit', () => {
     const result = runAudit(root);
     expect(result.status).toBe(0);
     expect(result.stdout).toContain('1 docs, 2 internal links checked');
+  });
+
+  it('validates UI Help links, exported constants, aliases, namespaces, and anchors across src', () => {
+    const root = makeFrontendRoot();
+    writeDoc(root, 'GUIDE.md', '# Guide\n\n## First Section\n\n## Second Section\n');
+    writeDoc(root, 'SECURITY.md', '# Security\n\n## Hardening\n');
+    writeSrc(
+      root,
+      'utils/docsLinks.ts',
+      [
+        "import { docRouteForPath } from '@/features/docs/docMarkdown';",
+        "export const SHIPPED_DOCS_ROOT = '/docs';",
+        'export function getShippedDocUrl(filename: string) { return docRouteForPath(filename); }',
+        "export const GUIDE_DOC_URL = getShippedDocUrl('GUIDE.md');",
+        'export const ALIAS_GUIDE_DOC_URL = GUIDE_DOC_URL;',
+      ].join('\n'),
+    );
+    writeSrc(
+      root,
+      'components/HelpPanel.tsx',
+      [
+        "import { getShippedDocUrl as docUrl, ALIAS_GUIDE_DOC_URL as ALIAS, SHIPPED_DOCS_ROOT } from '@/utils/docsLinks';",
+        "import * as docsLinks from '@/utils/docsLinks';",
+        "import { docRouteForPath } from '@/features/docs/docMarkdown';",
+        '// Comment mentioning /docs/NONEXISTENT should be ignored.',
+        'export function HelpPanel(props: { slug: string; id: string }) {',
+        '  const localRef = ALIAS;',
+        '  const dynamic = `${docRouteForPath(props.slug)}#${props.id}`;',
+        "  const prefix = '/docs/';",
+        "  const routePattern = '/docs/*docPath';",
+        "  const placeholder = '/docs/<name>.md';",
+        "  const external = 'https://example.com/docs/missing';",
+        '  return [',
+        "    docUrl('SECURITY.md'),",
+        "    `${docsLinks.getShippedDocUrl('GUIDE.md')}#first-section`,",
+        '    `${localRef}#second-section`,',
+        "    docsLinks.GUIDE_DOC_URL + '#first-section',",
+        '    `${SHIPPED_DOCS_ROOT}/SECURITY#hardening`,',
+        "    '/docs/SECURITY#hardening',",
+        '    dynamic, prefix, routePattern, placeholder, external,',
+        '  ];',
+        '}',
+      ].join('\n'),
+    );
+    writeSrc(
+      root,
+      'components/__tests__/HelpPanel.test.tsx',
+      [
+        "import { getShippedDocUrl } from '@/utils/docsLinks';",
+        "export const ignoredInTests = [getShippedDocUrl('MISSING.md'), '/docs/NOT_REAL'];",
+      ].join('\n'),
+    );
+
+    const summary = auditShippedDocsLinks(path.join(root, 'public', 'docs'));
+    expect(summary).toEqual({
+      docCount: 2,
+      internalLinkCount: 0,
+      uiLinkCount: 7,
+      findings: [],
+    });
+
+    const result = runAudit(root);
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain('2 docs, 0 internal links, 7 UI links checked');
+  });
+
+  it('rejects broken UI Help doc targets, broken heading anchors, .md#fragment helper args, and GitHub tree links in src', () => {
+    const root = makeFrontendRoot();
+    const forbiddenMixedCase = 'HTTPS://GITHUB.COM/rcourtman/pulse/' + 'BLOB/MAIN/docs/GUIDE.md';
+    const forbiddenTemplateHead = 'https://github.com/rcourtman/Pulse/' + 'blob/main/docs/';
+    writeDoc(root, 'GUIDE.md', '# Guide\n\n## Real Heading\n');
+    writeSrc(
+      root,
+      'utils/docsLinks.ts',
+      [
+        "import { docRouteForPath } from '@/features/docs/docMarkdown';",
+        "export const SHIPPED_DOCS_ROOT = '/docs';",
+        'export function getShippedDocUrl(filename: string) { return docRouteForPath(filename); }',
+        "export const GUIDE_DOC_URL = getShippedDocUrl('GUIDE.md');",
+        'export const ALIAS_GUIDE_DOC_URL = GUIDE_DOC_URL;',
+      ].join('\n'),
+    );
+    writeSrc(
+      root,
+      'components/BrokenHelpLinks.tsx',
+      [
+        "import { getShippedDocUrl, ALIAS_GUIDE_DOC_URL, SHIPPED_DOCS_ROOT } from '@/utils/docsLinks';",
+        "import { docRouteForPath } from '@/features/docs/docMarkdown';",
+        'export function BrokenHelpLinks(name: string) {',
+        '  return [',
+        "    getShippedDocUrl('DOES_NOT_EXIST.md'),",
+        "    getShippedDocUrl('GUIDE.md#real-heading'),",
+        "    docRouteForPath('MISSING_ROUTE.md'),",
+        '    `${ALIAS_GUIDE_DOC_URL}#renamed-heading`,',
+        "    `${getShippedDocUrl('GUIDE.md')}#missing-helper-anchor`,",
+        "    ALIAS_GUIDE_DOC_URL + '#missing-plus-anchor',",
+        '    `${SHIPPED_DOCS_ROOT}/MISSING_ROOT_DOC`,',
+        "    '/docs/NO_SUCH_DOC',",
+        "    '/docs/GUIDE#missing-literal-anchor',",
+        '    `${ALIAS_GUIDE_DOC_URL}#%E0%A4%A`,',
+        `    '${forbiddenMixedCase}',`,
+        `    \`${forbiddenTemplateHead}\${name}.md\`,`,
+        '  ];',
+        '}',
+      ].join('\n'),
+    );
+
+    const result = runAudit(root);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain(
+      'src/components/BrokenHelpLinks.tsx:5: broken UI Help link "/docs/DOES_NOT_EXIST"',
+    );
+    expect(result.stderr).toContain(
+      'src/components/BrokenHelpLinks.tsx:6: getShippedDocUrl("GUIDE.md#real-heading") keeps ".md" before "#real-heading"',
+    );
+    expect(result.stderr).toContain(
+      'src/components/BrokenHelpLinks.tsx:7: broken UI Help link "/docs/MISSING_ROUTE"',
+    );
+    expect(result.stderr).toContain(
+      'src/components/BrokenHelpLinks.tsx:8: broken UI Help anchor "/docs/GUIDE#renamed-heading" (no heading id "renamed-heading" in GUIDE.md)',
+    );
+    expect(result.stderr).toContain(
+      'src/components/BrokenHelpLinks.tsx:9: broken UI Help anchor "/docs/GUIDE#missing-helper-anchor"',
+    );
+    expect(result.stderr).toContain(
+      'src/components/BrokenHelpLinks.tsx:10: broken UI Help anchor "/docs/GUIDE#missing-plus-anchor"',
+    );
+    expect(result.stderr).toContain(
+      'src/components/BrokenHelpLinks.tsx:11: broken UI Help link "/docs/MISSING_ROOT_DOC"',
+    );
+    expect(result.stderr).toContain(
+      'src/components/BrokenHelpLinks.tsx:12: broken UI Help link "/docs/NO_SUCH_DOC"',
+    );
+    expect(result.stderr).toContain(
+      'src/components/BrokenHelpLinks.tsx:13: broken UI Help anchor "/docs/GUIDE#missing-literal-anchor"',
+    );
+    expect(result.stderr).toContain(
+      'src/components/BrokenHelpLinks.tsx:14: malformed fragment in UI Help link "/docs/GUIDE#%E0%A4%A"',
+    );
+    expect(result.stderr).toContain(
+      `src/components/BrokenHelpLinks.tsx:15: forbidden GitHub tree link "${forbiddenMixedCase}"`,
+    );
+    expect(result.stderr).toContain(
+      `src/components/BrokenHelpLinks.tsx:16: forbidden GitHub tree link "${forbiddenTemplateHead}"`,
+    );
   });
 });
