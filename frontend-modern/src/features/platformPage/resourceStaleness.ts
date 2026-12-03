@@ -22,12 +22,17 @@ const DOCKER_ERROR_SOURCE_STATUSES = new Set(['error', 'failed', 'unauthorized']
 const CONNECTED_PROVIDER_STATUSES = new Set(['online', 'running', 'healthy', 'connected', 'ok']);
 const QUIET_VMWARE_PROVIDER_STATUSES = new Set(['pending', 'unknown']);
 
-const hasUnrelatedImpairedSourceFor = (resource: Resource, targetSource: string): boolean => {
+export const hasUnrelatedImpairedSourceFor = (
+  resource: Resource,
+  targetSource: string,
+): boolean => {
+  const normalizedTarget =
+    normalizeSourcePlatformKey(targetSource) || targetSource.trim().toLowerCase();
   const checkMap = (sourceStatus: Record<string, unknown> | undefined): boolean => {
     if (!sourceStatus) return false;
     for (const [key, value] of Object.entries(sourceStatus)) {
       const normalizedKey = normalizeSourcePlatformKey(key) || key.trim().toLowerCase();
-      if (normalizedKey === targetSource) continue;
+      if (normalizedKey === normalizedTarget) continue;
       if (!value || typeof value !== 'object') continue;
       const status =
         typeof (value as { status?: unknown }).status === 'string'
