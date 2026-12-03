@@ -249,10 +249,11 @@ class PatrolRuleHelpTests(unittest.TestCase):
 
         for phrase in (
             "**Nothing needs you right now**",
-            "completed a fresh healthy check with current coverage",
-            "needs setup, is off, has not finished its first check, is currently checking, failed its last check, or has stale coverage",
+            "completed a fresh healthy check with current coverage (at least one resource checked)",
+            "needs setup, is off, has not finished its first check, is currently checking, failed its last check, has stale coverage, or recorded no resource coverage",
             "**No items in your Inbox**",
             "instead of treating the empty view as proof of health",
+            "The last Patrol check recorded no resource coverage. Check your monitored resources.",
             "Patrol setup card stays interactive while Patrol is off",
             "without turning scheduled scans on first",
             "Alert-backed items still appear in **Inbox** independently",
@@ -268,6 +269,9 @@ class PatrolRuleHelpTests(unittest.TestCase):
         for token in (
             "resolvePatrolCheckReadinessState",
             "getPatrolInboxEmptyStatePresentation",
+            "return normalizeCount(checked) > 0 ? 'ready' : 'uncovered';",
+            "case 'uncovered':",
+            "The last Patrol check recorded no resource coverage. Check your monitored resources.",
             "heading: 'No items in your Inbox'",
             "heading: 'Nothing needs you right now'",
             "Pulse is not treating an empty Inbox as proof of health.",
@@ -284,6 +288,40 @@ class PatrolRuleHelpTests(unittest.TestCase):
             ROOT / "frontend-modern/src/features/patrol/PatrolIntelligenceSurface.tsx"
         ).read_text(encoding="utf-8")
         self.assertNotIn("pointer-events-none opacity-50", surface_ts)
+
+    def test_patrol_empty_coverage_verdict_docs_match_runtime(self):
+        section = GUIDE.read_text(encoding="utf-8").split(
+            "### The Patrol attention queue\n", 1
+        )[1].split("\n### ", 1)[0]
+        prose = " ".join(section.replace("**", "").replace("`", "").split())
+
+        patrol_run_go = (ROOT / "internal/ai/patrol_run.go").read_text(encoding="utf-8")
+        history_go = (ROOT / "internal/ai/patrol_history_persistence.go").read_text(encoding="utf-8")
+        run_pres_ts = (ROOT / "frontend-modern/src/utils/patrolRunPresentation.ts").read_text(encoding="utf-8")
+
+        self.assertIn('const patrolRunErrorNoResources = "no_resources"', patrol_run_go)
+        self.assertIn('const patrolNoResourcesSummary = "No resources checked"', patrol_run_go)
+        self.assertIn(
+            'const patrolNoResourcesDetail = "Patrol could not assess infrastructure health because the check covered no resources."',
+            patrol_run_go,
+        )
+        self.assertIn("p.resourcesChecked > 0", patrol_run_go)
+        self.assertIn("func correctEmptyPatrolVerdict(run *PatrolRunRecord)", history_go)
+        self.assertIn("correctEmptyPatrolVerdict(&runs[i])", history_go)
+        self.assertIn("run.error_code === 'no_resources'", run_pres_ts)
+
+        for phrase in (
+            "covers zero resources",
+            "skips provider analysis",
+            "error_code no_resources",
+            "No resources checked",
+            "Patrol could not assess infrastructure health because the check covered no resources.",
+            "Patrol status reports unhealthy",
+            "Older persisted healthy full runs with zero resources checked are corrected to error (no_resources) on history load",
+            "suppresses the provider-retry primary action for no_resources runs",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, prose)
 
 
 if __name__ == "__main__":
