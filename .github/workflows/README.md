@@ -536,9 +536,9 @@ binding, source tests or a joined node is not native update/recovery acceptance.
 
 **File**: `helm-ci.yml`
 
-Runs `helm lint --strict` and renders the chart with common configuration combinations on every pull request that touches Helm content (and on pushes to `main`). This prevents regressions before they land.
+Runs `helm lint --strict` and renders the chart with common configuration combinations on every pull request that touches Helm content (and on pushes to `main` that change the chart or this workflow). This prevents regressions before they land.
 
-- Triggered by PRs/pushes touching `deploy/helm/**`, docs, or the workflow itself
+- Triggered by PRs touching `deploy/helm/**`, `docs/KUBERNETES.md`, `README.md`, or the workflow itself; by pushes to `main` touching `deploy/helm/**` or the workflow; and by manual dispatch
 - Uses Helm v3.15.2
 - Renders both the default deployment and an agent-enabled configuration to catch template issues
 
