@@ -30,7 +30,9 @@ them locally and keep credentials and private details out.
   differences between supported deployment paths.
 - [Troubleshooting](TROUBLESHOOTING.md) and [FAQ](FAQ.md) — common failures,
   diagnostics, and operator questions.
-  Go straight to [Saved settings access](TROUBLESHOOTING.md#signed-in-but-saved-infrastructure-settings-are-unavailable),
+  Go straight to [Stalled dashboard or stale readings](TROUBLESHOOTING.md#health-is-green-but-the-dashboard-is-stalled),
+  [Platform stale-reading banners](UNIFIED_RESOURCES.md#platform-stale-reading-banners),
+  [Saved settings access](TROUBLESHOOTING.md#signed-in-but-saved-infrastructure-settings-are-unavailable),
   [Backup and guest safety](VM_DISK_MONITORING.md#backup-safety),
   [Missing TrueNAS readings](TRUENAS.md#stale-truenas-data), or
   [Missing alert notifications](TROUBLESHOOTING.md#test-succeeds-but-real-alerts-are-missing).
