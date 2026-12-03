@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "base_sha": "de9e483c2dec46884b9388c04718e7a2d70c2f43",
+  "verified_at": "2026-12-03T09:09:14Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/docker/DockerApplications.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/docker/DockerApplications.tsx": "4eb48da4bcd9ffe4e3e4995e1247892e2f8b985fbf06b532238f2dc5d5375f48"
+  },
+  "routes": [
+    "/docker/applications?runtime=host-prod-01&project=document-ingest",
+    "/docker/applications"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 900
+    }
+  ],
+  "states": [
+    "Paired before/after production build of /docker/applications?runtime=host-prod-01&project=document-ingest captured via pulse-worker-browser Chromium at 1440x900 light and 390x900 dark with identical deterministic fixtures and frozen clock (2026-12-03T12:00:00Z).",
+    "Stale passing check (API health, 18m old) switches from green dot and muted Stale reading to amber dot, amber preserved latency (/health: 24 ms - checked 18 mins ago), and amber Stale reading cue.",
+    "Freshness-unknown prior check (Worker metrics, 8m old) switches from green dot and emerald latency with no cue to amber dot, amber preserved latency (/metrics: 11 ms - checked 8 mins ago), and amber Freshness unknown cue.",
+    "Indeterminate UDP probe (Syslog ingest, open or filtered) switches from green dot to amber dot and amber warning pill while keeping 514: open or filtered - checked 25s ago.",
+    "Stale failing check (Queue gateway, HTTP 503, 20m old) keeps its red dot and red 503 pill ahead of staleness with amber Stale reading cue; fresh healthy control (Webhook listener) keeps green dot and emerald 18 ms latency; disabled control (Admin endpoint) keeps muted dot and Disabled.",
+    "Zero horizontal overflow (overflowX=0) and zero page or console errors across both desktop light and phone dark captures; all 6 Service checks rows remain visible in the initial 390x900 dark phone viewport."
+  ],
+  "interactions": [
+    "Clicked All applications link from Compose application detail back to /docker/applications list view.",
+    "Clicked document-ingest link in Compose applications table to reopen detail view and verified Service checks rows rendered.",
+    "Visually inspected all 4 paired before/after PNG screenshots (before-desktop.png, after-desktop.png, before-phone.png, after-phone.png)."
+  ]
+}
