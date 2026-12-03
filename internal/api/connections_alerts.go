@@ -81,8 +81,10 @@ func buildAggregatorInputsWithRuntimeSources(
 			inputs.agentDesiredConfigs = connectionAgentDesiredConfigFingerprints(monitor, inputs.hosts, inputs.apiTokens)
 			inputs.pbsReportedNodeNames = pbsReportedNodeNamesByInstance(monitor.PBSInstancesSnapshot())
 		}
-		inputs.instanceHealth = instanceHealthByKey(monitor.SchedulerHealth())
-		if !runtime.platformRowsOnly {
+		if runtime.platformRowsOnly {
+			inputs.instanceHealth = monitor.ConnectionPollEvidence(platformPollKeys(inputs))
+		} else {
+			inputs.instanceHealth = instanceHealthByKey(monitor.SchedulerHealth())
 			inputs.availabilityStatuses = monitor.AvailabilityStatusSnapshot()
 		}
 		// A non-default org's cfg is its monitor's detached config copy
@@ -113,6 +115,28 @@ func buildAggregatorInputsWithRuntimeSources(
 	inputs.expectedAgentVersion = currentAgentTargetVersion()
 	_ = ctx
 	return inputs
+}
+
+// These are the same exact keys the platform row builders look up. The
+// configured roster already identifies the connections the evaluator needs.
+func platformPollKeys(in aggregatorInputs) []string {
+	keys := make([]string, 0, len(in.pveInstances)+len(in.pbsInstances)+len(in.pmgInstances)+len(in.vmwareInstances)+len(in.truenasInstances))
+	for _, inst := range in.pveInstances {
+		keys = append(keys, "pve::"+inst.Name)
+	}
+	for _, inst := range in.pbsInstances {
+		keys = append(keys, "pbs::"+inst.Name)
+	}
+	for _, inst := range in.pmgInstances {
+		keys = append(keys, "pmg::"+inst.Name)
+	}
+	for _, inst := range in.vmwareInstances {
+		keys = append(keys, "vmware::"+inst.ID)
+	}
+	for _, inst := range in.truenasInstances {
+		keys = append(keys, "truenas::"+inst.ID)
+	}
+	return keys
 }
 
 // connectionTypeForAlerts maps the wire ConnectionType to the alerts package's
