@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "base_sha": "1890439ea9c500f2c698a4fc26f49917186b042a",
+  "verified_at": "2026-12-03T02:03:39Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/kubernetes/KubernetesPageSurface.tsx",
+    "frontend-modern/src/features/kubernetes/kubernetesPageModel.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/kubernetes/KubernetesPageSurface.tsx": "9fd8592e4570525c29b509a1e68bf2cf1a6d8b360ac87c28cdd3da1f64d4770d",
+    "frontend-modern/src/features/kubernetes/kubernetesPageModel.ts": "fab1fb2dd59f8c752166305b21bfb776a1bbf8dee5f5caf77484fab50ca0c1af"
+  },
+  "routes": [
+    "/kubernetes/overview",
+    "/kubernetes/workloads"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Compared production-mode bundles with the same synthetic scoped REST and WebSocket inventory: pending, failed, succeeded and running pods, plus search-, namespace-, kind- and cluster-excluded records.",
+    "On Overview, Review counts two pending or failed pods without classifying the succeeded pod as a problem. Workloads shows the matching two pods, with the active Needs attention, search, Kind and scope controls. The separate Offline view still includes the succeeded pod and the offline Deployment."
+  ],
+  "interactions": [
+    "Selected Kind: Pods, keyboard-focused and activated Review on desktop and narrow viewports. Checked all retained controls, paired pixels and document width.",
+    "Opened the ordinary Offline deep link and cleared filters to restore the full inventory. Chromium 141.0.7390.37, Playwright 1.56.1."
+  ]
+}

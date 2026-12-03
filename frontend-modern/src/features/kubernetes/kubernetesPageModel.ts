@@ -541,7 +541,8 @@ export function filterKubernetesIncidents(
   });
 }
 
-export type KubernetesResourceStatusFilter = 'all' | 'online' | 'degraded' | 'offline';
+type KubernetesResourceHealth = 'online' | 'degraded' | 'offline';
+export type KubernetesResourceStatusFilter = 'all' | KubernetesResourceHealth | 'attention';
 
 const ONLINE_RESOURCE_STATUSES = new Set<string>(['online', 'running']);
 // The canonical Kubernetes adapter reports every unhealthy-but-alive state
@@ -553,7 +554,7 @@ const OFFLINE_RESOURCE_STATUSES = new Set<string>(['offline', 'stopped']);
 
 const mapResourceStatusToTriad = (
   status: string | undefined,
-): Exclude<KubernetesResourceStatusFilter, 'all'> | 'unknown' => {
+): KubernetesResourceHealth | 'unknown' => {
   if (!status) return 'unknown';
   if (ONLINE_RESOURCE_STATUSES.has(status)) return 'online';
   if (DEGRADED_RESOURCE_STATUSES.has(status)) return 'degraded';
@@ -734,7 +735,7 @@ export function matchesKubernetesConfigCategory(
 
 const effectiveKubernetesFilterStatus = (
   resource: Resource,
-): Exclude<KubernetesResourceStatusFilter, 'all'> | 'unknown' => {
+): KubernetesResourceHealth | 'unknown' => {
   const triad = mapResourceStatusToTriad(resource.status);
   if (triad === 'offline') return 'offline';
   if (hasStaleKubernetesReadings(resource) || hasImpairedKubernetesSource(resource)) {
@@ -744,16 +745,19 @@ const effectiveKubernetesFilterStatus = (
 };
 
 export function isKubernetesWorkloadAttention(resource: Resource): boolean {
+  const podStatus = resource.type === 'pod' ? mapKubernetesPodStatus(resource) : null;
+  // The adapter calls both Failed and Succeeded pods offline. A fresh,
+  // successfully completed pod isn't an incident that needs review.
+  if (podStatus?.variant === 'success' && podStatus.label === 'Succeeded') return false;
   const triad = effectiveKubernetesFilterStatus(resource);
   if (triad === 'degraded' || triad === 'offline') return true;
   const indicator =
-    resource.type === 'pod'
-      ? mapKubernetesPodStatus(resource)
-      : resource.type === 'k8s-deployment'
-        ? mapKubernetesDeploymentStatus(resource)
-        : KUBERNETES_CONTROLLER_TYPES.has(resource.type)
-          ? mapKubernetesControllerStatus(resource)
-          : null;
+    podStatus ??
+    (resource.type === 'k8s-deployment'
+      ? mapKubernetesDeploymentStatus(resource)
+      : KUBERNETES_CONTROLLER_TYPES.has(resource.type)
+        ? mapKubernetesControllerStatus(resource)
+        : null);
   return indicator?.variant === 'warning' || indicator?.variant === 'danger';
 }
 
@@ -766,7 +770,9 @@ export function filterKubernetesResources(
   const hasSearch = split.needle.length > 0 || split.excludes.length > 0;
   const result: Resource[] = [];
   for (const resource of resources) {
-    if (status !== 'all') {
+    if (status === 'attention') {
+      if (!isKubernetesWorkloadAttention(resource)) continue;
+    } else if (status !== 'all') {
       const triad = effectiveKubernetesFilterStatus(resource);
       if (triad !== status) continue;
     }

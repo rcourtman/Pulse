@@ -112,7 +112,7 @@ describe('Kubernetes URL-backed shared toolbar filters', () => {
     ).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Review' })).toHaveAttribute(
       'href',
-      '/kubernetes/workloads?status=degraded',
+      '/kubernetes/workloads?status=attention',
     );
   });
 
@@ -385,31 +385,86 @@ describe('Kubernetes URL-backed shared toolbar filters', () => {
     expect(screen.getByRole('button', { name: 'Reset filters' })).toBeInTheDocument();
   });
 
-  it('preserves active cluster and namespace scope in the Overview Review degraded link', () => {
+  it('reviews the counted workloads with the same search, cluster, namespace and kind', async () => {
+    const pod = (
+      id: string,
+      phase: string,
+      status: Resource['status'],
+      namespace = 'apps',
+      clusterId = 'cluster-1',
+    ) =>
+      makeResource({
+        id,
+        type: 'pod',
+        status,
+        kubernetes: { clusterId, namespace, podPhase: phase },
+      });
     setResources([
       makeResource({ id: 'cluster-1', type: 'k8s-cluster' }),
+      pod('checkout-pending', 'Pending', 'warning'),
+      pod('checkout-failed', 'Failed', 'offline'),
+      pod('checkout-completed', 'Succeeded', 'offline'),
+      pod('checkout-ready', 'Running', 'online'),
+      pod('checkout-ignore-failed', 'Failed', 'offline'),
+      pod('checkout-other-namespace', 'Failed', 'offline', 'other'),
+      pod('checkout-other-cluster', 'Failed', 'offline', 'apps', 'cluster-2'),
       makeResource({
-        id: 'pending-pod',
-        type: 'pod',
-        status: 'degraded',
+        id: 'checkout-deployment',
+        type: 'k8s-deployment',
+        status: 'offline',
         kubernetes: {
           clusterId: 'cluster-1',
-          clusterName: 'Cluster 1',
           namespace: 'apps',
-          podPhase: 'Pending',
+          desiredReplicas: 2,
+          readyReplicas: 0,
         },
       }),
     ]);
 
-    renderSurfaceAt('/kubernetes/overview?cluster=cluster-1&namespace=apps');
+    renderSurfaceAt('/kubernetes/overview?cluster=cluster-1&namespace=apps&q=checkout+-ignore');
+    const addFilter = screen.getByRole('combobox', { name: 'Filter' });
+    const podsOption = screen.getByRole('option', { name: 'Kind: Pods' }) as HTMLOptionElement;
+    fireEvent.change(addFilter, { target: { value: podsOption.value } });
 
-    expect(screen.getByRole('link', { name: 'Review' })).toHaveAttribute(
+    await waitFor(() => expect(screen.getByText('2 workloads need attention')).toBeVisible());
+    const review = screen.getByRole('link', { name: 'Review' });
+    expect(review).toHaveAttribute(
       'href',
-      '/kubernetes/workloads?cluster=cluster-1&namespace=apps&status=degraded',
+      '/kubernetes/workloads?cluster=cluster-1&namespace=apps&q=checkout+-ignore&kind=pods&status=attention',
     );
+    fireEvent.click(review);
+    await waitFor(() => expect(window.location.pathname).toBe('/kubernetes/workloads'));
+    expect(screen.getByRole('button', { name: 'Needs attention, 2' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    expect(screen.getByText(kubernetesName('checkout-pending'))).toBeVisible();
+    expect(screen.getByText(kubernetesName('checkout-failed'))).toBeVisible();
+    for (const name of [
+      'checkout-completed',
+      'checkout-ready',
+      'checkout-ignore-failed',
+      'checkout-other-namespace',
+      'checkout-other-cluster',
+    ]) {
+      expect(screen.queryByText(kubernetesName(name))).toBeNull();
+    }
+    expect(screen.queryByText('checkout-deployment')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Offline, 2' }));
+    await waitFor(() =>
+      expect(screen.getByText(kubernetesName('checkout-completed'))).toBeVisible(),
+    );
+    expect(screen.getByText(kubernetesName('checkout-failed'))).toBeVisible();
+    expect(screen.queryByText(kubernetesName('checkout-pending'))).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+    await waitFor(() => expect(window.location.search).toBe(''));
+    expect(screen.getByText('checkout-deployment')).toBeVisible();
+    expect(screen.getByText(kubernetesName('checkout-other-cluster'))).toBeVisible();
   });
 
-  it('offers a Kind scope filter on Workloads when multiple workload kinds exist', () => {
+  it('offers a Kind scope filter on Workloads when multiple workload kinds exist', async () => {
     setResources([
       makeResource({ id: 'cluster-1', type: 'k8s-cluster' }),
       makeResource({
@@ -431,6 +486,6 @@ describe('Kubernetes URL-backed shared toolbar filters', () => {
     fireEvent.change(addFilter, { target: { value: podsOption.value } });
 
     expect(screen.getByText(kubernetesName('worker-pod'))).toBeInTheDocument();
-    expect(screen.queryByText('web-frontend')).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText('web-frontend')).not.toBeInTheDocument());
   });
 });

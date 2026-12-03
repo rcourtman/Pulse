@@ -48,7 +48,6 @@ import {
   filterKubernetesResources,
   getKubernetesPageTabSpecs,
   hasStaleKubernetesReadings,
-  isKubernetesWorkloadAttention,
   matchesKubernetesConfigCategory,
   matchesKubernetesServiceCategory,
   resolveKubernetesPageTabId,
@@ -317,7 +316,7 @@ type SharedToolbarState = {
 // exclusions portable: search `-name`, bookmark the resulting URL, and the
 // noisy rows stay hidden every time you open it. URL writes replace the
 // history entry so typing does not pile up back-button states.
-function createKubernetesSharedToolbar(): SharedToolbarState {
+function createKubernetesSharedToolbar(includeAttention = false): SharedToolbarState {
   const [searchParams, setSearchParams] = useSearchParams();
   const search = () => {
     const value = searchParams[KUBERNETES_QUERY_PARAMS.query];
@@ -327,6 +326,7 @@ function createKubernetesSharedToolbar(): SharedToolbarState {
     setSearchParams({ [KUBERNETES_QUERY_PARAMS.query]: value || null }, { replace: true });
   const status = (): KubernetesResourceStatusFilter => {
     const value = searchParams[KUBERNETES_QUERY_PARAMS.status];
+    if (includeAttention && value === 'attention') return value;
     return value === 'online' || value === 'degraded' || value === 'offline' ? value : 'all';
   };
   const setStatus = (value: KubernetesResourceStatusFilter) =>
@@ -471,18 +471,31 @@ function createKubernetesInventoryScope(
 }
 
 type KubernetesWorkloadKindFilter = '' | 'deployments' | 'pods' | 'controllers' | 'autoscaling';
+const WORKLOAD_KIND_PARAM = 'kind';
+const WORKLOAD_KINDS = [
+  { value: 'deployments', label: 'Deployments' },
+  { value: 'pods', label: 'Pods' },
+  { value: 'controllers', label: 'Controllers' },
+  { value: 'autoscaling', label: 'Autoscaling' },
+] as const satisfies ReadonlyArray<{ value: KubernetesWorkloadKindFilter; label: string }>;
+const WORKLOAD_HEALTH_OPTIONS: readonly PlatformTableFilterOption<KubernetesResourceStatusFilter>[] =
+  [
+    ...PLATFORM_HEALTH_FILTER_OPTIONS,
+    { value: 'attention', label: 'Needs attention', compactLabel: 'Attention' },
+  ];
 
 function KubernetesWorkloads(props: {
   model: KubernetesPageModel;
   controllers: Resource[];
-  attentionCount?: number;
+  showAttentionReview?: boolean;
 }) {
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const hasWorkloadInventory = createMemo(
     () => props.model.workloads.length > 0 || props.model.autoscaling.length > 0,
   );
-  const toolbar = createKubernetesSharedToolbar();
-  const [kindFilter, setKindFilter] = createSignal<KubernetesWorkloadKindFilter>('');
+  const toolbar = createKubernetesSharedToolbar(true);
+  const activeKindFilter = (): KubernetesWorkloadKindFilter =>
+    WORKLOAD_KINDS.find((kind) => kind.value === searchParams[WORKLOAD_KIND_PARAM])?.value ?? '';
   const sections = createMemo<Resource[][]>(() => [
     props.model.deployments,
     props.model.pods,
@@ -502,40 +515,27 @@ function KubernetesWorkloads(props: {
   const scopedControllers = () => scope.scopedSections()[2];
   const scopedAutoscaling = () => scope.scopedSections()[3];
 
-  const kindOptions = createMemo(() => {
-    const options: Array<{ value: KubernetesWorkloadKindFilter; label: string }> = [
+  const kindOptions = createMemo<Array<{ value: KubernetesWorkloadKindFilter; label: string }>>(
+    () => [
       { value: '', label: 'All kinds' },
-    ];
-    if (scopedDeployments().length > 0) {
-      options.push({ value: 'deployments', label: 'Deployments' });
-    }
-    if (scopedPods().length > 0) {
-      options.push({ value: 'pods', label: 'Pods' });
-    }
-    if (scopedControllers().length > 0) {
-      options.push({ value: 'controllers', label: 'Controllers' });
-    }
-    if (scopedAutoscaling().length > 0) {
-      options.push({ value: 'autoscaling', label: 'Autoscaling' });
-    }
-    return options;
-  });
-
-  const activeKindFilter = createMemo<KubernetesWorkloadKindFilter>(() => {
-    const current = kindFilter();
-    return kindOptions().some((opt) => opt.value === current) ? current : '';
-  });
+      ...WORKLOAD_KINDS.filter(
+        (kind, index) =>
+          kind.value === activeKindFilter() || scope.scopedSections()[index].length > 0,
+      ),
+    ],
+  );
 
   const toolbarFilters = createMemo<FilterDef[]>(() => {
     const filters = [...scope.scopeFilters()];
-    if (kindOptions().length > 2) {
+    if (kindOptions().length > 2 || activeKindFilter() !== '') {
       filters.push({
         id: 'kind',
         label: 'Kind',
         group: 'scope',
         options: kindOptions,
         value: activeKindFilter,
-        setValue: (value: string) => setKindFilter(value as KubernetesWorkloadKindFilter),
+        setValue: (value: string) =>
+          setSearchParams({ [WORKLOAD_KIND_PARAM]: value || null }, { replace: true }),
         defaultValue: '',
       });
     }
@@ -578,20 +578,7 @@ function KubernetesWorkloads(props: {
   const countForStatus = (value: KubernetesResourceStatusFilter): number =>
     countKubernetesVisible(kindScopedSections(), toolbar.search(), value);
 
-  const attentionCount = createMemo(() => {
-    if (props.attentionCount === undefined) return 0;
-    if (!toolbar.search().trim() && !scope.hasActiveScope() && activeKindFilter() === '') {
-      return props.attentionCount;
-    }
-    return kindScopedSections().reduce(
-      (sum, rows) =>
-        sum +
-        filterKubernetesResources(rows, toolbar.search(), 'all').filter(
-          isKubernetesWorkloadAttention,
-        ).length,
-      0,
-    );
-  });
+  const attentionCount = createMemo(() => countForStatus('attention'));
 
   const reviewWorkloadsHref = createMemo(() => {
     const params = new URLSearchParams();
@@ -603,7 +590,9 @@ function KubernetesWorkloads(props: {
     if (typeof namespace === 'string' && namespace.trim()) {
       params.set(KUBERNETES_QUERY_PARAMS.namespace, namespace.trim());
     }
-    params.set(KUBERNETES_QUERY_PARAMS.status, 'degraded');
+    if (toolbar.search().trim()) params.set(KUBERNETES_QUERY_PARAMS.query, toolbar.search());
+    if (activeKindFilter()) params.set(WORKLOAD_KIND_PARAM, activeKindFilter());
+    params.set(KUBERNETES_QUERY_PARAMS.status, 'attention');
     return `${buildKubernetesPath('workloads')}?${params.toString()}`;
   });
 
@@ -617,10 +606,10 @@ function KubernetesWorkloads(props: {
   const hasActiveFilters = () =>
     toolbar.hasActiveFilters() || scope.hasActiveScope() || activeKindFilter() !== '';
   const resetFilters = () => {
-    setKindFilter('');
     toolbar.resetFilters({
       [KUBERNETES_QUERY_PARAMS.cluster]: null,
       [KUBERNETES_QUERY_PARAMS.namespace]: null,
+      [WORKLOAD_KIND_PARAM]: null,
     });
   };
 
@@ -643,10 +632,14 @@ function KubernetesWorkloads(props: {
           searchSuggestions={searchSuggestions}
           status={toolbar.status()}
           onStatusChange={toolbar.setStatus}
-          statusOptions={withPlatformStatusCounts(PLATFORM_HEALTH_FILTER_OPTIONS, countForStatus)}
+          statusOptions={withPlatformStatusCounts<KubernetesResourceStatusFilter>(
+            WORKLOAD_HEALTH_OPTIONS,
+            (status) => (status === 'attention' ? attentionCount() : countForStatus(status)),
+            { value: 'attention', tone: 'warning' },
+          )}
           filters={toolbarFilters()}
           leadingControls={
-            <Show when={attentionCount() > 0}>
+            <Show when={props.showAttentionReview && attentionCount() > 0}>
               <div
                 class="inline-flex min-w-0 items-center gap-1.5 text-xs font-medium text-amber-700 dark:text-amber-300"
                 role="status"
@@ -977,15 +970,6 @@ function KubernetesOverview(props: KubernetesOverviewProps) {
     return typeof value === 'string' ? value : '';
   };
 
-  const workloadAttention = createMemo(
-    () =>
-      [
-        ...props.model().deployments,
-        ...props.model().pods,
-        ...getKubernetesControllerResources(props.model()),
-        ...props.model().autoscaling,
-      ].filter(isKubernetesWorkloadAttention).length,
-  );
   const { activeAlerts } = useWebSocket();
   const alertsActivation = useAlertsActivation();
   const nodesNeedingAttention = createMemo(() =>
@@ -1048,7 +1032,7 @@ function KubernetesOverview(props: KubernetesOverviewProps) {
       <KubernetesWorkloads
         model={props.model()}
         controllers={getKubernetesControllerResources(props.model())}
-        attentionCount={workloadAttention()}
+        showAttentionReview
       />
     </div>
   );
