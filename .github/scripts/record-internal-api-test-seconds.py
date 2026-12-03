@@ -61,6 +61,17 @@ TIMESTAMP_FRACTION = re.compile(r"(\.\d+)(?=[+-]\d\d:\d\d$)")
 HELD_OUTPUT_MEMORY_BYTES = 64 * 1024
 
 
+LIFECYCLE_PACKAGE = "github.com/rcourtman/pulse-go-rewrite/scripts/installtests"
+LIFECYCLE_TEST = "TestPulseAgentStateDirLifecycleIntegration"
+LIFECYCLE_ARMS = frozenset({"default_state_commands_disabled", "custom_state_commands_enabled"})
+FIRST_REPORT_PHASES = re.compile(
+    r"[ \t]+agent_state_dir_lifecycle_test\.go:[0-9]{1,5}: "
+    r"(FIRST_REPORT_PHASES start_unix_ms=[0-9]{1,16} "
+    r"enrollment_ms=(?:missing|[0-9]{1,9}) config_200_ms=(?:missing|[0-9]{1,9}) "
+    r"attempt_ms=(?:missing|[0-9]{1,9}) observed_ms=[0-9]{1,9} predicate=(?:true|false))\n"
+)
+
+
 def parse_event_time(value: object) -> float | None:
     """Parse Go's RFC3339Nano test event timestamp, ignoring absent/invalid values."""
     if not isinstance(value, str) or not value:
@@ -174,6 +185,7 @@ def main() -> int:
     invalid_events = 0
     unexpected_package_events = 0
     out = sys.stdout
+    observed_lifecycle_arms: set[str] = set()
 
     def advance_active_slots(timestamp: float | None) -> None:
         nonlocal last_event_time, slot_weights
@@ -298,6 +310,15 @@ def main() -> int:
                     active_children.pop(top, None)
                 if not live_children[top]:
                     live_children.pop(top, None)
+        if (action == "output" and package == expected_package == LIFECYCLE_PACKAGE
+                and top == LIFECYCLE_TEST and top in running and top in expected):
+            arm = test.removeprefix(top + "/")
+            if arm in LIFECYCLE_ARMS and arm not in observed_lifecycle_arms:
+                match = FIRST_REPORT_PHASES.fullmatch(text)
+                if match:
+                    observed_lifecycle_arms.add(arm)
+                    out.write(f"{arm}: {match[1]}\n")
+                    out.flush()
         if text:
             held[top].write(text)
         if test != top or action not in ("pass", "fail", "skip"):
