@@ -2199,8 +2199,10 @@ describe('layoutServiceDiagram', () => {
       // Bottom layer renders backups and standalone checks with probe summary + latency
       expect(drawn).toContain('BACKUPS');
       expect(drawn).toContain('CHECKS');
-      expect(drawn).toContain('backups');
-      expect(drawn).toContain('checks');
+      // The estate is backed up and checked as a whole, so no line and no
+      // connector label claims a path from the hosts into that row.
+      expect(drawn).not.toContain('backups');
+      expect(drawn).not.toContain('checks');
       expect(drawn.some((text) => text.includes('HTTPS 200') && text.includes('24 ms'))).toBe(true);
 
       // Host header hit carries enriched metadata and wired links to guests and pools
@@ -3919,6 +3921,237 @@ describe('layoutServiceDiagram', () => {
       const roleSvg = renderMapSceneBody(roleScene, MAP_PAGE_PALETTES.dark, () => null);
       expect(roleSvg).not.toContain('pulse-map-packet');
       expect(roleSvg).not.toContain('pulse-map-flow ');
+    });
+
+    describe('hosts on one bus', () => {
+      const pveHost = (guestCount: number): Resource[] => [
+        resource({
+          id: 'pve-tall',
+          type: 'agent',
+          name: 'pve-tall',
+          platformType: 'proxmox-pve',
+          status: 'online',
+          network: { rxBytes: 40_000_000, txBytes: 10_000_000 },
+          proxmox: { cpus: 16, pveVersion: '8.3.2' },
+          agent: {
+            networkInterfaces: [
+              { name: 'vmbr0', addresses: ['10.30.0.10/24'], speedMbps: 10000, linkUp: true },
+            ],
+          },
+        }),
+        ...Array.from({ length: guestCount }, (_, index) =>
+          guest(`svc-${index}`, {
+            id: `ct-svc-${index}`,
+            parentId: 'pve-tall',
+            identity: { ips: [`10.30.0.${50 + index}`] },
+          }),
+        ),
+      ];
+      const dockerHost = (index: number): Resource[] => [
+        resource({
+          id: `dock-${index}`,
+          type: 'docker-host',
+          name: `dock-${index}`,
+          platformType: 'docker',
+          status: 'online',
+          network: { rxBytes: 9_000_000, txBytes: 1_000_000 },
+          docker: {
+            cpus: 4,
+            networkInterfaces: [
+              {
+                name: 'eth0',
+                addresses: [`10.30.0.${20 + index}/24`],
+                speedMbps: 1000,
+                linkUp: true,
+              },
+            ],
+          },
+        }),
+        resource({
+          id: `dock-${index}-app`,
+          type: 'app-container',
+          name: `app-${index}`,
+          platformType: 'docker',
+          parentId: `dock-${index}`,
+          status: 'running',
+          docker: { image: 'example/app:latest' },
+        }),
+      ];
+      const check = (index: number): Resource =>
+        resource({
+          id: `chk-${index}`,
+          type: 'network-endpoint',
+          name: `Probe ${index}`,
+          status: 'online',
+          availability: { protocol: 'tcp', available: true, latencyMillis: 5 },
+        });
+      const tallEstate = (): Resource[] => [
+        ...pveHost(60),
+        ...[1, 2, 3].flatMap((index) => dockerHost(index)),
+      ];
+      const hostsScene = (resources: Resource[], width: number, density: MapDensity = 'names') =>
+        layoutHostDiagram(buildServiceDiagram(buildInfrastructureMapModel(resources)), {
+          width,
+          density,
+          liveTraffic: true,
+        });
+      const hostHit = (scene: MapScene, id: string) => {
+        const node = ofKind(scene, 'hit').find((entry) => entry.hit.id === id);
+        expect(node, id).toBeDefined();
+        return node!;
+      };
+      const isHorizontal = (points: Array<[number, number]>) =>
+        points.length === 2 && points[0][1] === points[1][1] && points[0][0] !== points[1][0];
+      const isVertical = (points: Array<[number, number]>) =>
+        points.length === 2 && points[0][0] === points[1][0] && points[0][1] !== points[1][1];
+      /** The step from a column's rail into one of its cards. */
+      const entrySteps = (scene: MapScene) =>
+        ofKind(scene, 'line').filter(
+          (node) =>
+            isHorizontal(node.points) && Math.abs(node.points[1][0] - node.points[0][0]) === 13,
+        );
+
+      it('stacks short host cards beside a tall one and hangs every host off one bus', () => {
+        const scene = hostsScene(tallEstate(), 1200);
+        const tall = hostHit(scene, 'pve-tall');
+        const short = [1, 2, 3].map((index) => hostHit(scene, `dock-${index}`));
+        const lastGuestY = Math.max(
+          ...ofKind(scene, 'hit')
+            .filter((node) => node.hit.id.startsWith('ct-svc-'))
+            .map((node) => node.y),
+        );
+
+        // One column, top to bottom, beside the tall card and not under it.
+        expect(new Set(short.map((node) => node.x)).size).toBe(1);
+        expect(short[0].x).toBeGreaterThan(tall.x);
+        expect(short[0].y).toBeCloseTo(tall.y, 0);
+        expect(short[1].y).toBeGreaterThan(short[0].y);
+        expect(short[2].y).toBeGreaterThan(short[1].y);
+        expect(short[2].y).toBeLessThan(lastGuestY);
+
+        // Each stacked card steps in from one shared rail.
+        const steps = entrySteps(scene);
+        expect(steps).toHaveLength(3);
+        expect(new Set(steps.map((node) => node.points[0][0])).size).toBe(1);
+        const railX = steps[0].points[0][0];
+        const rails = ofKind(scene, 'line').filter(
+          (node) => isVertical(node.points) && node.points[0][0] === railX,
+        );
+        expect(rails).toHaveLength(1);
+        expect(Math.max(...rails[0].points.map(([, y]) => y))).toBe(
+          Math.max(...steps.map((node) => node.points[0][1])),
+        );
+
+        // The rail starts on the same bus the tall card drops from.
+        const busY = Math.min(...rails[0].points.map(([, y]) => y));
+        const bus = ofKind(scene, 'line').filter(
+          (node) => isHorizontal(node.points) && node.points[0][1] === busY,
+        );
+        expect(bus).toHaveLength(1);
+        expect(Math.max(...bus[0].points.map(([x]) => x))).toBe(railX);
+        expect(
+          ofKind(scene, 'line').some(
+            (node) =>
+              isVertical(node.points) &&
+              Math.min(...node.points.map(([, y]) => y)) === busY &&
+              Math.max(...node.points.map(([, y]) => y)) < short[0].y + 1 &&
+              node.points[0][0] < short[0].x,
+          ),
+        ).toBe(true);
+      });
+
+      it('keeps live flow on the line into each host and off the structure lines', () => {
+        const scene = hostsScene(tallEstate(), 1200);
+        const steps = entrySteps(scene);
+        expect(steps.every((node) => node.activity !== undefined)).toBe(true);
+        const railX = steps[0].points[0][0];
+        const structure = ofKind(scene, 'line').filter(
+          (node) =>
+            (isVertical(node.points) && node.points[0][0] === railX) ||
+            (isHorizontal(node.points) &&
+              Math.abs(node.points[1][0] - node.points[0][0]) > 100 &&
+              node.points[0][1] < hostHit(scene, 'pve-tall').y),
+        );
+        expect(structure.length).toBeGreaterThanOrEqual(2);
+        for (const node of structure) {
+          expect(node.activity).toBeUndefined();
+          expect(node.arrow).toBeUndefined();
+          expect(node.strokeWidth).toBeUndefined();
+        }
+      });
+
+      it('leaves hosts side by side when they already fit one row', () => {
+        const scene = hostsScene([...pveHost(4), ...dockerHost(1), ...dockerHost(2)], 1900);
+        expect(entrySteps(scene)).toEqual([]);
+        const tall = hostHit(scene, 'pve-tall');
+        expect(hostHit(scene, 'dock-1').y).toBeCloseTo(tall.y, 0);
+        expect(hostHit(scene, 'dock-2').y).toBeCloseTo(tall.y, 0);
+        expect(hostHit(scene, 'dock-2').x).toBeGreaterThan(hostHit(scene, 'dock-1').x);
+      });
+
+      it('feeds wrapped rows from one trunk down the left edge', () => {
+        const scene = hostsScene(tallEstate(), 375);
+        expect(entrySteps(scene)).toEqual([]);
+        const ys = ['pve-tall', 'dock-1', 'dock-2', 'dock-3'].map((id) => hostHit(scene, id).y);
+        expect(new Set(ys).size).toBe(4);
+        const trunkX = Math.min(
+          ...ofKind(scene, 'line')
+            .filter((node) => isVertical(node.points))
+            .map((node) => node.points[0][0]),
+        );
+        const trunk = ofKind(scene, 'line').filter(
+          (node) => isVertical(node.points) && node.points[0][0] === trunkX,
+        );
+        expect(trunk).toHaveLength(1);
+        expect(trunk[0].activity).toBeUndefined();
+        expect(trunkX).toBeLessThan(hostHit(scene, 'pve-tall').x + 1);
+        // Every row but the first branches off the trunk.
+        const branches = ofKind(scene, 'line').filter(
+          (node) =>
+            isHorizontal(node.points) && Math.min(...node.points.map(([x]) => x)) === trunkX,
+        );
+        expect(branches.length).toBeGreaterThanOrEqual(3);
+        expect(branches.every((node) => node.activity === undefined)).toBe(true);
+      });
+
+      it('stays inside the page at every width with stacked hosts', () => {
+        const diagram = buildServiceDiagram(buildInfrastructureMapModel(tallEstate()));
+        for (const width of [320, 375, 768, 1000, 1200, 1900]) {
+          for (const density of ['names', 'marks'] as const) {
+            const scene = layoutHostDiagram(diagram, { width, density, liveTraffic: true });
+            const label = `${width} ${density}`;
+            expect(scene.width, label).toBeLessThanOrEqual(Math.max(width, 300));
+            for (const node of scene.nodes) {
+              if (node.kind === 'rect' || node.kind === 'hit') {
+                expect(node.x, label).toBeGreaterThanOrEqual(0);
+                expect(node.x + node.w, label).toBeLessThanOrEqual(scene.width + 0.5);
+                expect(node.y + node.h, label).toBeLessThanOrEqual(scene.height + 0.5);
+              } else if (node.kind === 'line') {
+                for (const [x, y] of node.points) {
+                  expect(x, label).toBeGreaterThanOrEqual(0);
+                  expect(x, label).toBeLessThanOrEqual(scene.width);
+                  expect(y, label).toBeLessThanOrEqual(scene.height + 0.5);
+                }
+              }
+            }
+          }
+        }
+      });
+
+      it('writes a handful of checks out by name in Compact and falls back to marks past eight', () => {
+        const few = hostsScene([...pveHost(4), ...[1, 2, 3, 4, 5, 6].map(check)], 1400, 'marks');
+        expect(texts(few)).toContain('CHECKS');
+        expect(texts(few)).toContain('Probe 1');
+        expect(texts(few)).toContain('Probe 6');
+
+        const many = hostsScene(
+          [...pveHost(4), ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map(check)],
+          1400,
+          'marks',
+        );
+        expect(texts(many)).toContain('CHECKS');
+        expect(texts(many)).not.toContain('Probe 1');
+      });
     });
   });
 });

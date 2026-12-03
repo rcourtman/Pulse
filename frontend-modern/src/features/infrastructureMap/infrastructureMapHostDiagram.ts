@@ -82,11 +82,27 @@ const COMPACT_GAP = 4;
 
 const GROUP_GAP = 16;
 const LAYER_GAP = 44;
-const FRAME_ROW_GAP = 44;
+// A wrapped row's branch sits clear of the row above it, so it reads as a
+// line feeding the row below and never as the upper row's bottom edge.
+const FRAME_ROW_GAP = 60;
 const BUS_DROP = 32;
+const LOWER_ROW_GAP = 32;
+const CHECK_NAMES_LIMIT = 8;
 const GUTTER = 16;
 const PILL_HEIGHT = 24;
 const MIN_WIDTH = 300;
+
+/**
+ * Structure lines (the bus, a trunk, a collector) are thin and carry no live
+ * flow. Flow shows on the drop into each host, which is the only place it says
+ * something about one machine.
+ */
+const TRUNK_TONE: MapTone = 'accent';
+// Short host cards stack into a column beside a tall one instead of each
+// taking a full-height slot on the row. The rail down the column's left edge
+// feeds every card in it.
+const COLUMN_GAP = 10;
+const COLUMN_RAIL_W = 18;
 
 const NETWORK_TONES: readonly MapNetworkTone[] = ['net0', 'net1', 'net2', 'net3', 'net4', 'net5'];
 
@@ -2593,7 +2609,76 @@ interface HostDropTarget {
   flowBytes?: number;
   direction?: FlowDirection;
   clusterLeftRailX?: number;
+  /** The card sits in a column and is fed from a rail down its left edge. */
+  sideRailX?: number;
 }
+
+interface SizedColumnUnit {
+  kind: 'column';
+  children: SizedHostFrame[];
+  w: number;
+  h: number;
+}
+
+type PackedUnit = SizedLayoutUnit | SizedColumnUnit;
+
+/**
+ * Stacks short host cards into columns when the row would otherwise wrap.
+ *
+ * A host with one container is a quarter the height of a Proxmox node. Given
+ * a slot each, a handful of them push the row past the width, the hosts wrap
+ * to a second row, and the whole map is scaled down to fit the screen. Stacked
+ * to the height of the tallest card they take the room that was empty anyway,
+ * the hosts stay on one bus, and the drawing stays larger. Order is kept, and
+ * nothing is stacked while everything fits on one row as it is.
+ */
+const stackShortUnits = (units: SizedLayoutUnit[], inner: number): PackedUnit[] => {
+  const totalW = units.reduce((sum, unit) => sum + unit.w, 0) + GROUP_GAP * (units.length - 1);
+  if (units.length < 3 || totalW <= inner) return units;
+  const tallest = Math.max(...units.map((unit) => unit.h));
+  const packed: PackedUnit[] = [];
+  let column: Array<Extract<SizedLayoutUnit, { kind: 'host' }>> = [];
+  let columnH = 0;
+  const flush = () => {
+    if (column.length === 1) {
+      packed.push(column[0]);
+    } else if (column.length > 1) {
+      const cardW = Math.max(...column.map((unit) => unit.w));
+      packed.push({
+        kind: 'column',
+        children: column.map((unit) => ({ ...unit.sized, w: cardW })),
+        w: cardW + COLUMN_RAIL_W,
+        h: columnH,
+      });
+    }
+    column = [];
+    columnH = 0;
+  };
+  for (const unit of units) {
+    if (unit.kind !== 'host' || unit.h * 2 + COLUMN_GAP > tallest) {
+      flush();
+      packed.push(unit);
+      continue;
+    }
+    const next = column.length === 0 ? unit.h : columnH + COLUMN_GAP + unit.h;
+    if (column.length > 0 && next > tallest) {
+      flush();
+      column = [unit];
+      columnH = unit.h;
+    } else {
+      column.push(unit);
+      columnH = next;
+    }
+  }
+  flush();
+  // A column only earns its rail where it can sit beside the tall card it was
+  // measured against. On a narrow window every card has the row to itself.
+  const tallestW = Math.max(...units.filter((unit) => unit.h === tallest).map((unit) => unit.w));
+  const fits = packed.every(
+    (unit) => unit.kind !== 'column' || tallestW + GROUP_GAP + unit.w <= inner,
+  );
+  return fits ? packed : units;
+};
 
 const partitionHostUnits = (hostFrames: DiagramHostFrame[]): LayoutUnit[] => {
   const counts = new Map<string, number>();
@@ -3303,12 +3388,6 @@ const drawNetworksStrip = (
   return top - 6;
 };
 
-const lowerConnectorLabel = (group: DiagramGroup): string => {
-  if (group.key === 'backups') return 'backups';
-  if (group.key === 'checks') return 'checks';
-  return 'disks and volumes';
-};
-
 /** Lays out the service diagram inside architectural host frames. */
 export function layoutHostDiagram(diagram: ServiceDiagram, options: MapLayoutOptions): MapScene {
   const margin = options.header ? 28 : 0;
@@ -3532,44 +3611,68 @@ export function layoutHostDiagram(diagram: ServiceDiagram, options: MapLayoutOpt
   // Layer 3: Architectural Host Frames & Automatic Cluster Containers
   const hostFrames = diagram.hostFrames ?? [];
   const units = partitionHostUnits(hostFrames);
-  const sizedUnits = units.map((unit) => sizeLayoutUnit(unit, options.density, inner, liveTraffic));
-  const unitRows = packIntoRows(sizedUnits, inner, GROUP_GAP);
+  const plainUnits = units.map((unit) => sizeLayoutUnit(unit, options.density, inner, liveTraffic));
+  const plainRows: PackedUnit[][] = packIntoRows(plainUnits, inner, GROUP_GAP);
+  const stackedUnits = stackShortUnits(plainUnits, inner);
+  const stackedRows =
+    stackedUnits === plainUnits ? plainRows : packIntoRows(stackedUnits, inner, GROUP_GAP);
+  const rowsHeight = (rows: PackedUnit[][]): number =>
+    rows.reduce((sum, row) => sum + Math.max(...row.map((unit) => unit.h)), 0) +
+    FRAME_ROW_GAP * Math.max(0, rows.length - 1);
+  // Columns are kept only where they make the hosts shorter on the page.
+  const unitRows = rowsHeight(stackedRows) < rowsHeight(plainRows) ? stackedRows : plainRows;
   const placedUnits: Box[][] = [];
-  const placedUnitTiers: Array<Array<MapTrafficTier | undefined>> = [];
   const placedDrops: HostDropTarget[][] = [];
   let rowTop = y;
+
+  const hostDrop = (
+    box: Box,
+    frame: DiagramHostFrame,
+    extra: Pick<HostDropTarget, 'sideRailX'> = {},
+  ): HostDropTarget => {
+    const tier = activeTier(hostUplinkTier(frame));
+    const flowBytes = tier ? hostUplinkBytes(frame) : undefined;
+    const direction = tier ? hostUplinkDirection(frame) : undefined;
+    return {
+      box,
+      frame,
+      tier,
+      ...(flowBytes !== undefined ? { flowBytes } : {}),
+      ...(direction !== undefined ? { direction } : {}),
+      ...extra,
+    };
+  };
 
   for (const row of unitRows) {
     const totalW = row.reduce((sum, entry) => sum + entry.w, 0) + GROUP_GAP * (row.length - 1);
     let x = left + Math.max(0, (inner - totalW) / 2);
     const boxes: Box[] = [];
-    const tiers: Array<MapTrafficTier | undefined> = [];
     const drops: HostDropTarget[] = [];
     for (const entry of row) {
       if (entry.kind === 'cluster') {
         const result = drawClusterUnit(painter, entry, x, rowTop, activeTier);
         boxes.push(result.box);
-        tiers.push(result.tier);
         drops.push(...result.drops);
+      } else if (entry.kind === 'column') {
+        const railX = x + 5;
+        const cardX = x + COLUMN_RAIL_W;
+        let cardTop = rowTop;
+        const columnDrops = entry.children.map((child) => {
+          const box = drawHostFrame(painter, child, cardX, cardTop, false);
+          cardTop += child.h + COLUMN_GAP;
+          return hostDrop(box, child.frame, { sideRailX: railX });
+        });
+        boxes.push({ x: cardX, y: rowTop, w: entry.w - COLUMN_RAIL_W, h: entry.h });
+        drops.push(...columnDrops);
       } else {
         const box = drawHostFrame(painter, entry.sized, x, rowTop, false);
-        const tier = activeTier(hostUplinkTier(entry.sized.frame));
-        const flowBytes = tier ? hostUplinkBytes(entry.sized.frame) : undefined;
-        const direction = tier ? hostUplinkDirection(entry.sized.frame) : undefined;
+        const drop = hostDrop(box, entry.sized.frame);
         boxes.push(box);
-        tiers.push(tier);
-        drops.push({
-          box,
-          frame: entry.sized.frame,
-          tier,
-          ...(flowBytes !== undefined ? { flowBytes } : {}),
-          ...(direction !== undefined ? { direction } : {}),
-        });
+        drops.push(drop);
       }
       x += entry.w + GROUP_GAP;
     }
     placedUnits.push(boxes);
-    placedUnitTiers.push(tiers);
     placedDrops.push(drops);
     const rowBottom = Math.max(...boxes.map(bottomOf));
     lastBottom = Math.max(lastBottom, rowBottom);
@@ -3578,20 +3681,11 @@ export function layoutHostDiagram(diagram: ServiceDiagram, options: MapLayoutOpt
 
   const singleHostRow = placedUnits.length === 1;
   const leftRail = margin + GUTTER / 2;
-  const rightRail = width - margin - GUTTER / 2;
-  const rowMaxTiers = placedUnitTiers.map((tiers) => maxTrafficTier(...tiers));
-  const rowMaxBytes = placedDrops.map((drops) => {
-    const peak = drops.reduce((maxB, drop) => Math.max(maxB, drop.flowBytes ?? 0), 0);
-    return peak > 0 ? peak : undefined;
-  });
-  const allHostsTier = maxTrafficTier(...rowMaxTiers);
-  const allHostsBytes = (() => {
-    const peak = rowMaxBytes.reduce<number>((maxB, b) => Math.max(maxB, b ?? 0), 0);
-    return peak > 0 ? peak : undefined;
-  })();
+
+  const columnEntryY = (box: Box): number => box.y + hostHeaderH(options.density) / 2;
 
   const drawHostDrop = (drop: HostDropTarget, busY: number) => {
-    const { box, frame, tier, flowBytes, direction, clusterLeftRailX } = drop;
+    const { box, frame, tier, flowBytes, direction, clusterLeftRailX, sideRailX } = drop;
     const speed = frame.linkSpeedMbps ?? frame.host.linkSpeedMbps;
     const strokeWidth = strokeWidthForLinkSpeed(speed);
     const utilPct = frame.host.linkUtilizationPercent;
@@ -3609,15 +3703,7 @@ export function layoutHostDiagram(diagram: ServiceDiagram, options: MapLayoutOpt
     const pillFill: MapTone | MapHealth = saturated ? 'attention' : 'muted';
     const outbound = Boolean(tier && direction === 'out');
     const balanced = Boolean(tier && direction === 'both');
-
-    if (clusterLeftRailX !== undefined) {
-      const turnY = box.y - 12;
-      const points: Array<[number, number]> = [
-        [clusterLeftRailX, busY],
-        [clusterLeftRailX, turnY],
-        [centreX(box), turnY],
-        [centreX(box), box.y],
-      ];
+    const draw = (points: Array<[number, number]>) =>
       addLine(lines, outbound ? [...points].reverse() : points, {
         tone,
         arrow: !balanced,
@@ -3626,140 +3712,108 @@ export function layoutHostDiagram(diagram: ServiceDiagram, options: MapLayoutOpt
         bidirectional: balanced,
         strokeWidth,
       });
+
+    if (sideRailX !== undefined) {
+      // The column's rail is drawn once, as structure. Each card takes only
+      // the short step across from it, beside its name.
+      const entryY = columnEntryY(box);
+      draw([
+        [sideRailX, entryY],
+        [box.x, entryY],
+      ]);
+      return;
+    }
+
+    if (clusterLeftRailX !== undefined) {
+      const turnY = box.y - 12;
+      draw([
+        [clusterLeftRailX, busY],
+        [clusterLeftRailX, turnY],
+        [centreX(box), turnY],
+        [centreX(box), box.y],
+      ]);
       if (pillText) {
         connectorLabel(labels, pillText, centreX(box), turnY, 10, pillFill);
       }
       return;
     }
 
-    const points: Array<[number, number]> = [
+    draw([
       [centreX(box), busY],
       [centreX(box), box.y],
-    ];
-    addLine(lines, outbound ? [...points].reverse() : points, {
-      tone,
-      arrow: !balanced,
-      activity: tier,
-      flowBytes,
-      bidirectional: balanced,
-      strokeWidth,
-    });
+    ]);
     if (pillText) {
       connectorLabel(labels, pillText, centreX(box), busY + 13, 10, pillFill);
     }
   };
 
   const dropBusXs = (drops: HostDropTarget[]): number[] =>
-    drops.map((drop) => drop.clusterLeftRailX ?? centreX(drop.box));
-
-  const activeDropBusXs = (drops: HostDropTarget[]): number[] =>
-    drops.filter((drop) => drop.tier).map((drop) => drop.clusterLeftRailX ?? centreX(drop.box));
+    drops.map((drop) => drop.sideRailX ?? drop.clusterLeftRailX ?? centreX(drop.box));
 
   if (source && placedUnits.length > 0) {
-    if (singleHostRow) {
-      const unitsRow = placedUnits[0];
-      const drops = placedDrops[0];
+    // One row hangs off one bus. Rows that wrap hang off a trunk down the
+    // left edge, each from its own branch.
+    const firstBus = placedUnits[0][0].y - BUS_DROP;
+    const lastBus = placedUnits[placedUnits.length - 1][0].y - BUS_DROP;
+    addLine(
+      lines,
+      [
+        [source.x, source.y],
+        [source.x, firstBus],
+      ],
+      { tone: TRUNK_TONE },
+    );
+    placedUnits.forEach((unitsRow, rowIndex) => {
+      const drops = placedDrops[rowIndex];
       const busY = unitsRow[0].y - BUS_DROP;
-      addLine(
-        lines,
-        [
-          [source.x, source.y],
-          [source.x, busY],
-        ],
-        { activity: allHostsTier, flowBytes: allHostsBytes, bidirectional: true },
-      );
-      const xs = [...dropBusXs(drops), source.x];
-      const activeXs = activeDropBusXs(drops);
-      drawHorizontalBus(
-        lines,
-        Math.min(...xs),
-        Math.max(...xs),
-        busY,
-        source.x,
-        activeXs,
-        allHostsTier,
-        allHostsBytes,
-      );
-      drops.forEach((drop) => drawHostDrop(drop, busY));
-    } else {
-      const firstBus = placedUnits[0][0].y - BUS_DROP;
-      const lastBus = placedUnits[placedUnits.length - 1][0].y - BUS_DROP;
-      const lowerRowsTier = maxTrafficTier(...rowMaxTiers.slice(1));
-      const lowerRowsBytes = (() => {
-        const peak = rowMaxBytes.slice(1).reduce<number>((maxB, b) => Math.max(maxB, b ?? 0), 0);
-        return peak > 0 ? peak : undefined;
-      })();
-      let lastActiveRow = -1;
-      for (let rowIndex = 1; rowIndex < rowMaxTiers.length; rowIndex += 1) {
-        if (rowMaxTiers[rowIndex]) lastActiveRow = rowIndex;
-      }
-      addLine(
-        lines,
-        [
-          [source.x, source.y],
-          [source.x, firstBus],
-        ],
-        { activity: allHostsTier, flowBytes: allHostsBytes, bidirectional: true },
-      );
-      if (lastActiveRow > 0 && lowerRowsTier) {
-        const activeRailBottom = placedUnits[lastActiveRow][0].y - BUS_DROP;
+      const xs = dropBusXs(drops);
+      const feedX = rowIndex === 0 ? source!.x : leftRail;
+      const busLeft = singleHostRow ? Math.min(feedX, ...xs) : leftRail;
+      const busRight = Math.max(feedX, ...xs);
+      if (busLeft < busRight) {
         addLine(
           lines,
           [
-            [leftRail, firstBus],
-            [leftRail, activeRailBottom],
+            [busLeft, busY],
+            [busRight, busY],
           ],
-          { activity: lowerRowsTier, flowBytes: lowerRowsBytes, bidirectional: true },
+          { tone: TRUNK_TONE },
         );
-        if (activeRailBottom < lastBus) {
-          addLine(lines, [
-            [leftRail, activeRailBottom],
-            [leftRail, lastBus],
-          ]);
-        }
-      } else {
-        addLine(lines, [
+      }
+      const railEnds = new Map<number, number>();
+      for (const drop of drops) {
+        if (drop.sideRailX === undefined) continue;
+        railEnds.set(
+          drop.sideRailX,
+          Math.max(railEnds.get(drop.sideRailX) ?? busY, columnEntryY(drop.box)),
+        );
+      }
+      railEnds.forEach((endY, railX) =>
+        addLine(
+          lines,
+          [
+            [railX, busY],
+            [railX, endY],
+          ],
+          { tone: TRUNK_TONE },
+        ),
+      );
+      drops.forEach((drop) => drawHostDrop(drop, busY));
+    });
+    if (!singleHostRow) {
+      addLine(
+        lines,
+        [
           [leftRail, firstBus],
           [leftRail, lastBus],
-        ]);
-      }
-      placedUnits.forEach((unitsRow, rowIndex) => {
-        const drops = placedDrops[rowIndex];
-        const busY = unitsRow[0].y - BUS_DROP;
-        const reach = busY === firstBus ? source!.x : 0;
-        const busRight = Math.max(reach, ...dropBusXs(drops));
-        const activeXs = activeDropBusXs(drops);
-        if (rowIndex === 0) {
-          const row0Targets = lastActiveRow > 0 ? [leftRail, ...activeXs] : activeXs;
-          drawHorizontalBus(
-            lines,
-            leftRail,
-            busRight,
-            busY,
-            source!.x,
-            row0Targets,
-            maxTrafficTier(rowMaxTiers[0], lowerRowsTier),
-            allHostsBytes,
-          );
-        } else {
-          drawHorizontalBus(
-            lines,
-            leftRail,
-            busRight,
-            busY,
-            leftRail,
-            activeXs,
-            rowMaxTiers[rowIndex],
-            rowMaxBytes[rowIndex],
-          );
-        }
-        drops.forEach((drop) => drawHostDrop(drop, busY));
-      });
+        ],
+        { tone: TRUNK_TONE },
+      );
     }
   }
 
   const hostsBottom = placedUnits.length > 0 ? rowTop - FRAME_ROW_GAP : y - LAYER_GAP;
-  y = placedUnits.length > 0 ? hostsBottom + LAYER_GAP + 10 : y;
+  y = placedUnits.length > 0 ? hostsBottom + LOWER_ROW_GAP : y;
 
   // Layer 4: Bottom shared row (Shared Storage, Backups, Checks)
   const lowerGroups = [diagram.sharedStorage, diagram.backups, diagram.checks].filter(
@@ -3770,7 +3824,10 @@ export function layoutHostDiagram(diagram: ServiceDiagram, options: MapLayoutOpt
 
   if (lowerGroups.length > 0) {
     const sizedLower = lowerGroups.map((group) => {
-      const mode = group.key === 'checks' ? (isCompact ? 'compact' : 'horizontal') : 'storage';
+      // A handful of checks are written out even in Compact: a row of
+      // identical marks says only how many there are.
+      const marksOnly = isCompact && group.tiles.length > CHECK_NAMES_LIMIT;
+      const mode = group.key === 'checks' ? (marksOnly ? 'compact' : 'horizontal') : 'storage';
       return sizeGroupCard(group, mode, inner, 2);
     });
     const lowerRows = packIntoRows(sizedLower, inner, GROUP_GAP);
@@ -3791,196 +3848,12 @@ export function layoutHostDiagram(diagram: ServiceDiagram, options: MapLayoutOpt
     lastBottom = Math.max(lastBottom, lowerBottom);
     const targets = lowerBoxes.filter((box) => box.y === y);
 
-    if (placedUnits.length > 0 && targets.length > 0) {
-      const collectY = hostsBottom + 18;
-      const wrapped = lowerBoxes.slice(targets.length);
-      const targetTiers = targets.map((_, index) => lowerTiers[index]);
-      const wrappedTiers = wrapped.map((_, index) => lowerTiers[targets.length + index]);
-      const wrappedMaxTier = maxTrafficTier(...wrappedTiers);
-      const bridgeTier =
-        allHostsTier && anyLowerTier ? maxTrafficTier(allHostsTier, anyLowerTier) : undefined;
-
-      if (singleHostRow) {
-        const boxes = placedUnits[0];
-        const tiers = placedUnitTiers[0];
-        boxes.forEach((box, index) =>
-          addLine(
-            lines,
-            [
-              [centreX(box), bottomOf(box)],
-              [centreX(box), collectY],
-            ],
-            { activity: anyLowerTier ? tiers[index] : undefined, bidirectional: true },
-          ),
-        );
-        const xs = [...boxes.map(centreX), ...targets.map(centreX)];
-        const minX = Math.min(...xs);
-        const maxX = Math.max(...xs);
-        if (bridgeTier) {
-          const activeSourceXs = boxes
-            .map((box, index) => (tiers[index] ? centreX(box) : undefined))
-            .filter((value): value is number => value !== undefined);
-          const activeTargetXs = [
-            ...targets
-              .map((box, index) => (targetTiers[index] ? centreX(box) : undefined))
-              .filter((value): value is number => value !== undefined),
-            ...(wrappedMaxTier ? [maxX] : []),
-          ];
-          const minAct = Math.min(...activeSourceXs, ...activeTargetXs);
-          const maxAct = Math.max(...activeSourceXs, ...activeTargetXs);
-          if (minX < minAct) {
-            addLine(lines, [
-              [minX, collectY],
-              [minAct, collectY],
-            ]);
-          }
-          if (minAct < maxAct) {
-            addLine(
-              lines,
-              [
-                [minAct, collectY],
-                [maxAct, collectY],
-              ],
-              { activity: bridgeTier, bidirectional: true },
-            );
-          }
-          if (maxAct < maxX) {
-            addLine(lines, [
-              [maxAct, collectY],
-              [maxX, collectY],
-            ]);
-          }
-        } else {
-          addLine(lines, [
-            [minX, collectY],
-            [maxX, collectY],
-          ]);
-        }
-      } else {
-        let railTop = collectY;
-        let firstActiveTickY: number | undefined;
-        placedUnits.forEach((boxes, rowIndex) => {
-          const last = boxes[boxes.length - 1];
-          const tickY = last.y + last.h / 2;
-          const rowActivity = anyLowerTier ? rowMaxTiers[rowIndex] : undefined;
-          if (rowActivity && (firstActiveTickY === undefined || tickY < firstActiveTickY)) {
-            firstActiveTickY = tickY;
-          }
-          addLine(
-            lines,
-            [
-              [last.x + last.w, tickY],
-              [rightRail, tickY],
-            ],
-            { activity: rowActivity, bidirectional: true },
-          );
-          railTop = Math.min(railTop, tickY);
-        });
-        if (bridgeTier && firstActiveTickY !== undefined) {
-          if (railTop < firstActiveTickY) {
-            addLine(lines, [
-              [rightRail, railTop],
-              [rightRail, firstActiveTickY],
-            ]);
-          }
-          addLine(
-            lines,
-            [
-              [rightRail, firstActiveTickY],
-              [rightRail, collectY],
-            ],
-            { activity: bridgeTier, bidirectional: true },
-          );
-        } else {
-          addLine(lines, [
-            [rightRail, railTop],
-            [rightRail, collectY],
-          ]);
-        }
-        const activeTargetXs = targets
-          .map((box, index) => (targetTiers[index] ? centreX(box) : undefined))
-          .filter((value): value is number => value !== undefined);
-        drawHorizontalBus(
-          lines,
-          Math.min(...targets.map(centreX)),
-          rightRail,
-          collectY,
-          rightRail,
-          activeTargetXs,
-          bridgeTier ? maxTrafficTier(...targetTiers) : undefined,
-        );
-      }
-
-      targets.forEach((box, index) => {
-        const group = lowerGroups[index];
-        addLine(
-          lines,
-          [
-            [centreX(box), collectY],
-            [centreX(box), box.y],
-          ],
-          { arrow: !targetTiers[index], activity: targetTiers[index], bidirectional: true },
-        );
-        connectorLabel(
-          labels,
-          lowerConnectorLabel(group),
-          centreX(box),
-          (collectY + box.y) / 2 + 2,
-        );
-      });
-
-      if (wrapped.length > 0) {
-        const reach = Math.max(...wrapped.map((box) => box.y)) - 18;
-        const maxTargetX = Math.max(...targets.map(centreX));
-        let lastActiveWrapped = -1;
-        for (let index = 0; index < wrappedTiers.length; index += 1) {
-          if (wrappedTiers[index]) lastActiveWrapped = index;
-        }
-        if (lastActiveWrapped >= 0 && wrappedMaxTier && allHostsTier) {
-          const activeReach = wrapped[lastActiveWrapped].y - 18;
-          addLine(
-            lines,
-            [
-              [maxTargetX, collectY],
-              [rightRail, collectY],
-              [rightRail, activeReach],
-            ],
-            { activity: maxTrafficTier(allHostsTier, wrappedMaxTier), bidirectional: true },
-          );
-          if (activeReach < reach) {
-            addLine(lines, [
-              [rightRail, activeReach],
-              [rightRail, reach],
-            ]);
-          }
-        } else {
-          addLine(lines, [
-            [maxTargetX, collectY],
-            [rightRail, collectY],
-            [rightRail, reach],
-          ]);
-        }
-        wrapped.forEach((box, index) => {
-          const busY = box.y - 18;
-          addLine(
-            lines,
-            [
-              [rightRail, busY],
-              [centreX(box), busY],
-              [centreX(box), box.y],
-            ],
-            { arrow: !wrappedTiers[index], activity: wrappedTiers[index], bidirectional: true },
-          );
-          connectorLabel(
-            labels,
-            lowerConnectorLabel(lowerGroups[targets.length + index]),
-            centreX(box),
-            busY,
-          );
-        });
-      }
-    } else if (source && targets.length > 0) {
-      // Fallback when there are no monitored host frames (for example checks-only estates)
+    // Backups and Checks are not wired to the hosts. A line from every host
+    // to both said nothing about any one of them, and with the bus above it
+    // boxed the row in. Their card headers say what they are.
+    if (placedUnits.length === 0 && source && targets.length > 0) {
+      // Checks-only and similar estates: no host frames, so the lower row
+      // hangs straight off the network.
       const busY = targets[0].y - 18;
       addLine(
         lines,
