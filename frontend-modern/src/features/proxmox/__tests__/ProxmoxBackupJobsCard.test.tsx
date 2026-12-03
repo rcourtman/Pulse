@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, within } from '@solidjs/testing-library';
 import { describe, expect, it, vi } from 'vitest';
 import { ProxmoxBackupJobsCard } from '../ProxmoxBackupJobsCard';
+import { parseBackupJobsPayload } from '../proxmoxBackupJobs';
 import type { BackupJobsDay, BackupJobsPayload } from '../proxmoxBackupJobs';
 
 const hoverCapable = vi.hoisted(() => ({ value: true }));
@@ -105,13 +106,32 @@ describe('ProxmoxBackupJobsCard', () => {
     );
   });
 
-  it('says so when no backup ran in the last 24 hours', () => {
-    const { container } = render(() => (
-      <ProxmoxBackupJobsCard
-        jobs={payload({ last24h: { historyState: 'complete', counts: counts(), failures: [] } })}
-      />
-    ));
-    expect(container.querySelector('[data-backup-jobs-pill]')).toHaveTextContent('0 ok');
+  it('reports recorded history, not job activity up to the request, for a complete zero', () => {
+    const { container } = render(() => {
+      const jobs = parseBackupJobsPayload({
+        data: {
+          ...payload({
+            days: days().map((day, i) => ({ ...day, date: `2026-10-${18 + i}` })),
+          }),
+          last24h: {
+            start: '2026-10-30T12:00:00Z',
+            // A healthy poll can mark history complete even though the
+            // request at 12:00 UTC is one minute newer than this cutoff.
+            end: '2026-10-31T11:59:00Z',
+            historyState: 'complete',
+            counts: counts(),
+            failures: [],
+          },
+        },
+      });
+      if (!jobs) throw new Error('Expected valid backup jobs history');
+      return <ProxmoxBackupJobsCard jobs={jobs} />;
+    });
+    const summary = container.querySelector('[data-backup-jobs-last24h]');
+    expect(summary).toHaveTextContent('No jobs recorded');
+    expect(summary).not.toHaveTextContent('incomplete data');
+    expect(summary?.querySelector('[data-backup-jobs-pill]')).toBeNull();
+    expect(container.querySelector('[data-backup-jobs-day="observed"]')).toHaveTextContent('10 ok');
   });
 
   it('does not infer zero jobs from an incomplete 24-hour window without observations', () => {

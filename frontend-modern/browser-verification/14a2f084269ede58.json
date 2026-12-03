@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "base_sha": "7f98279cca2c83eb6293471530dda6bd4aa2bb7d",
+  "verified_at": "2026-12-03T04:26:48Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/proxmox/ProxmoxBackupJobsCard.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/proxmox/ProxmoxBackupJobsCard.tsx": "a6c411bffdf99d96b31c34d86ebbebb63e1879602d65031ee38bc0abc6fcb987"
+  },
+  "routes": [
+    "/proxmox/backups/date"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Compared the production-mode Backups inspection components with identical synthetic GET responses at both widths. For complete zero, the wire window ended at 11:59 UTC and the request clock was 12:00 UTC.",
+    "Complete zero displays neutral No jobs recorded instead of the green 0 ok. Partial zero still shows No outcomes observed and incomplete data; unavailable history and nonzero successes and failures remain distinct."
+  ],
+  "interactions": [
+    "Selected the older failed-job day by keyboard on desktop and touch on phone. Its counts, named guest, selected date, restore point and controls remain visible; Clear day resets the selection.",
+    "Opened and inspected all eight before/after captures: light desktop and dark phone, each paired at the same fixture and selected day. Chromium 141.0.7390.37, Playwright 1.56.1."
+  ]
+}
