@@ -256,13 +256,12 @@ class PublicDocsAdmissionTest(unittest.TestCase):
             "cancel-in-progress: ${{ github.event_name == 'pull_request' }}",
         ])
 
-    def test_shards_discover_current_suites_without_dependency_setup(self):
+    def test_shards_discover_current_suites_and_static_checks_need_no_setup(self):
         self.assertTrue(set(REQUIRED_SUITES).issubset(documentation_suites()))
         self.assertEqual(shlex.split(safety_command(self.source)),
                          ["python3", "scripts/run-docs-shards.py"])
         check = job_body(self.source, DOCS_JOB)
         before_help = check.split(f"      - name: {HELP_DIFF_STEP}\n", 1)[0]
-        self.assertIn(f"      - name: {SAFETY_STEP}\n", before_help)
         self.assertNotIn("actions/setup-", before_help)
         self.assertNotRegex(before_help, r"\b(?:npm|pip|go) (?:ci|install|build|test)\b")
 
@@ -279,7 +278,7 @@ class PublicDocsAdmissionTest(unittest.TestCase):
                 step = step_body(validation, name)
                 self.assertIn(f"        run: {command}\n", step)
                 self.assertNotRegex(step, r"(?m)^        if:")
-                self.assertLess(validation.index(name), validation.index(SAFETY_STEP))
+                self.assertLess(validation.index(name), validation.index(HELP_DIFF_STEP))
 
     def test_single_required_check_job_is_mandatory_and_bounded(self):
         jobs = self.source.split("\njobs:\n", 1)[1]
@@ -390,7 +389,7 @@ class PublicDocsWorkflowTest(unittest.TestCase):
                 self.assertIn("        working-directory: frontend-modern\n", step)
                 self.assertEqual(re.findall(r"^        run: (.+)$", step, re.MULTILINE), [command])
                 self.assertNotRegex(step, r"(?m)^        if:")
-                self.assertLess(validation.index(name), validation.index(SAFETY_STEP))
+                self.assertLess(validation.index(name), validation.index(HELP_DIFF_STEP))
                 live = subprocess.run(
                     shlex.split(command),
                     cwd=frontend_root,
@@ -501,7 +500,8 @@ class PublicDocsWorkflowTest(unittest.TestCase):
         )
         self.assertTrue((ROOT / "frontend-modern/scripts/shipped-docs-links-audit.mjs").is_file())
         order = [validation.index(name) for name in (
-            "Check shipped docs mirror sync", HELP_DIFF_STEP, setup, install, link_audit, test
+            "Check shipped docs mirror sync", HELP_DIFF_STEP, setup, install, link_audit, test,
+            SAFETY_STEP,
         )]
         self.assertEqual(order, sorted(order))
 
