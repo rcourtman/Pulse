@@ -92,6 +92,32 @@ class InventoryTests(unittest.TestCase):
             with self.subTest(manifest=manifest), self.assertRaises(ValueError):
                 packaging.layers(io.BytesIO(archive([('manifest.json', json.dumps(manifest).encode(), 'file')])))
 
+    def test_pair_reuses_only_equal_blob_bytes_without_skipping_manifest_checks(self):
+        shared = gzip.compress(archive([('app/pulse', b'shared', 'file')]), mtime=0)
+        before = archive([('opt/pulse/bin/agent', b'old', 'file')])
+        after = archive([('opt/pulse/bin/agent', b'new', 'file')])
+
+        def image(layers, names):
+            manifest = json.dumps([{'Layers': names}]).encode()
+            files = [(name, blob, 'file') for name, blob in layers]
+            return io.BytesIO(archive(files + [('manifest.json', manifest, 'file')]))
+
+        base = [('same/path', before), ('different/base', shared)]
+        candidate = [('different/candidate', shared), ('same/path', after)]
+        expected = packaging.layers(image(candidate, [n for n, _ in candidate]))
+        measured = {}
+        with patch.object(packaging.zlib, 'compressobj', wraps=packaging.zlib.compressobj) as compress:
+            packaging.layers(image(base, [n for n, _ in base]), measured)
+            actual = packaging.layers(image(candidate, [n for n, _ in candidate]), measured)
+            with self.assertRaisesRegex(ValueError, 'blob is missing'):
+                packaging.layers(image([], ['different/base']), measured)
+            duplicate = packaging.layers(image([('one', shared), ('two', shared)], ['one', 'two']),
+                                         measured)
+        self.assertEqual(compress.call_count, 3)
+        self.assertEqual(actual, expected)
+        with self.assertRaisesRegex(ValueError, 'more than one layer'):
+            packaging.no_payload_copyups(duplicate)
+
     def test_every_compatibility_dimension_is_checked(self):
         baseline = packaging.inventory(io.BytesIO(archive([('app/pulse', b'server', 'file')])))
         for key, value in [('sha256', 'different'), ('mode', 0o644), ('uid', 0),
