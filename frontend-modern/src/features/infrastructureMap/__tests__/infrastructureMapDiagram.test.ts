@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Resource } from '@/types/resource';
 import {
   fitServiceDiagram,
+  fitServiceDiagramToWidth,
   flowServiceDiagram,
   layoutServiceDiagram,
 } from '../infrastructureMapDiagram';
@@ -1174,6 +1175,33 @@ describe('layoutServiceDiagram', () => {
 
     it('stops shrinking at a floor, below which the page scrolls instead', () => {
       expect(fitServiceDiagram(diagram, { width: 320, height: 60 }, 'names').scale).toBe(0.3);
+    });
+
+    describe('fitServiceDiagramToWidth, the map on a page that scrolls', () => {
+      it('keeps the map readable where one screen would shrink it past reading', () => {
+        const width = 1000;
+        const oneScreen = fitServiceDiagram(diagram, { width, height: 200 }, 'names');
+        const long = fitServiceDiagramToWidth(diagram, width, 'names', 0.8);
+        expect(oneScreen.scale).toBeLessThan(0.8);
+        expect(long.scale).toBeGreaterThanOrEqual(0.8);
+        expect(long.scene.width * long.scale).toBeLessThanOrEqual(width + 0.5);
+        expect(long.scene.height * long.scale).toBeGreaterThan(200);
+      });
+
+      it('makes the shortest page that stays readable, not the largest drawing', () => {
+        const width = 1000;
+        const long = fitServiceDiagramToWidth(diagram, width, 'names', 0.8);
+        const plain = layoutServiceDiagram(diagram, { width, density: 'names' });
+        // Laid out at the window's own width the map is drawn at full size and
+        // runs longest. A wider layout, drawn a little smaller, is the shorter page.
+        expect(long.scene.height * long.scale).toBeLessThanOrEqual(plain.height + 1);
+      });
+
+      it('keeps the largest drawing where no layout is readable', () => {
+        const long = fitServiceDiagramToWidth(diagram, 200, 'names', 0.8);
+        expect(long.scale).toBeLessThan(0.8);
+        expect(long.scene.width * long.scale).toBeLessThanOrEqual(200.5);
+      });
     });
 
     describe('names too long for one line of the usual tile', () => {

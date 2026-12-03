@@ -1,0 +1,67 @@
+{
+  "version": 1,
+  "base_sha": "53f369b70f35e97a3abcab9197bc4caa040b8174",
+  "verified_at": "2026-12-03T21:03:29Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/infrastructureMap/InfrastructureMapSurface.tsx",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapDiagram.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/infrastructureMap/InfrastructureMapSurface.tsx": "0d497a28dcf1274c3b0911b8c91abbe691e5ff37bb37e0d1a709cc2f2975e308",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapDiagram.ts": "87a15d4f8684f7b89ad3a5a1833b2cb2639be7ccb11f86f5c9c1ca22c6e928cd"
+  },
+  "routes": [
+    "/map"
+  ],
+  "viewports": [
+    {
+      "width": 1908,
+      "height": 1137
+    },
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 1440,
+      "height": 780
+    },
+    {
+      "width": 1280,
+      "height": 680
+    },
+    {
+      "width": 1024,
+      "height": 768
+    },
+    {
+      "width": 900,
+      "height": 768
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Vite dev server from this change's checkout, proxied to a live Pulse backend monitoring a real homelab estate: a three-node Proxmox cluster, two standalone machines, and six Docker hosts. Every size was read from the SVG after the page had finished re-measuring its room.",
+    "By host at 1440x780, a new user: Compact at 0.808 of full size (1246x724, text about 9px) where one screen drew it at 0.54. The page scrolls 369px, and Backups and Checks are below the first screen.",
+    "By host at 1440x780 with Detailed chosen: 0.80 (1234x1584, text 8px, about three screens) where one screen drew it at 0.34.",
+    "By role at 1440x780: Detailed 0.703 and Compact 0.75.",
+    "By host at 1280x680: Compact at 0.631 (988x565) where one screen drew it at 0.49. The page scrolls 314px.",
+    "By host at 1024x768: Compact at 0.80 (940x988), the page scrolls 676px. At 900x768: 0.822 (733x1163), and at the foot of the page the legend ends 163px above the navigation bar.",
+    "Unchanged where one screen is readable: 1440x900 By host Compact at 0.673 (1037x603) and 1908x1137 Detailed at 0.622. A 390x844 phone still draws one column 374px wide at full size.",
+    "1440x780 in both details, 1280x680, 1440x900 and 900x768 were measured again on the final code, after the four-screen limit and the size check for very large estates went in, and read the same. 1908x1137, 1024x768 and the phone were measured before those two went in and not again.",
+    "No horizontal overflow at any desktop size, no '+N more' overflow, no console errors from the map."
+  ],
+  "interactions": [
+    "At 1440x780 scrolled the page to its foot: Backups, Checks and the legend come into view above the footer.",
+    "On the scrolled page hovered a Checks tile: the inspector reads its name, state, address and response time, and stays inside the window.",
+    "Switched By host and By role, Detailed and Compact, at 1440x780 and read the fitted size each time.",
+    "Reloaded with no stored density at each window size, to see what a new user gets.",
+    "Captured before and after images of the same estate from the page's own SVG at 1440x780, in the opening view and with Detailed chosen, and inspected them at full resolution.",
+    "The map's end-to-end spec was run on the suite's estate of about a thousand resources at 1280x720, on this change and on main. That estate stays the one-screen overview it is on main, with the legend at the same place to the pixel.",
+    "Not exercised in a browser: a real laptop screen (these are emulated window sizes), Firefox and Safari, an estate much larger than this one, keyboard movement between tiles on the scrolled page, Save image."
+  ]
+}

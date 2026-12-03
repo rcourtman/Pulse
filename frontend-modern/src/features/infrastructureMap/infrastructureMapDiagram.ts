@@ -1507,6 +1507,40 @@ const cutLabels = (scene: MapScene): { names: number; others: number } => {
 };
 
 /**
+ * The diagram for a window too short to hold it on one screen at a size that
+ * can be read: fitted to the width, with the page left to scroll. Of the
+ * layouts that stay at `minScale` or larger, the one that makes the shortest
+ * page is kept, so the map stays as close to one view as it can. Where no
+ * layout reaches `minScale`, the largest is kept.
+ */
+export function fitServiceDiagramToWidth(
+  diagram: ServiceDiagram,
+  width: number,
+  density: MapLayoutOptions['density'],
+  minScale: number,
+  options?: { liveTraffic?: boolean; layoutMode?: MapLayoutMode },
+): FittedDiagram {
+  let shortest: number | undefined;
+  let largest: { scale: number; height: number } | undefined;
+  for (let step = 0; step <= FIT_STEPS; step += 1) {
+    const scene = layoutServiceDiagram(diagram, {
+      width: width * (1 + (step / FIT_STEPS) * (FIT_MAX_STRETCH - 1)),
+      density,
+      ...(options?.liveTraffic ? { liveTraffic: true } : {}),
+      ...(options?.layoutMode ? { layoutMode: options.layoutMode } : {}),
+    });
+    const scale = scene.width > 0 ? Math.min(1, width / scene.width) : 1;
+    const height = scene.height * scale;
+    if (!largest || scale > largest.scale + 0.001) largest = { scale, height };
+    if (scale >= minScale && (shortest === undefined || height < shortest)) shortest = height;
+  }
+  // The page length is settled here. Drawing it is the one-screen fit's job,
+  // names and all, with that length as its screen.
+  const height = Math.ceil(shortest ?? largest?.height ?? 0) + 1;
+  return fitServiceDiagram(diagram, { width, height }, density, options);
+}
+
+/**
  * The diagram for a phone: laid out at the width given, at full size, and left
  * to run as long as it needs. A phone cannot hold the whole map on one screen
  * at a size that can be read or tapped, and every page on a phone scrolls.

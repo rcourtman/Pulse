@@ -3078,7 +3078,9 @@ The whole map is on screen at once. `fitServiceDiagram` lays it out for the
 space left under the toolbar, wider than that space when a wider layout is
 shorter, and scales it down to fit, so the page does not scroll to show it.
 When names would be scaled too small to read the page draws icons alone. Do
-not add anything to the map that can only be reached by scrolling it. The
+not add anything to the map that can only be reached by scrolling it. Two
+windows are the exception and scroll, a phone and a window too short to hold
+the map at a size that can be read, both set out below. The
 saved image is not fitted. It is seen without the page, so it carries what
 the page keeps beside the drawing: every name written out, on a second line
 when it needs one, because nobody can hover an image, and the key to the
@@ -4605,6 +4607,41 @@ What the diagram does with them:
   phone saves icons until Names is chosen. No pinch-to-zoom canvas
   and no separate phone page: one drawing, one layout engine. Design, options and
   renders are in the map's demand-ledger entry (19 November 2026).
+- On a window too short to hold the map at a size that can be read, the
+  map is not held to one screen either (3 December 2026). Where the
+  one-screen fit of the detail being drawn comes out below
+  `MAP_READABLE_SCALE`, the page first offers the fit a screen and a half
+  (`MAP_SCROLL_FIRST_SCREENS`). Where that is still too small it calls
+  `fitServiceDiagramToWidth`, which fits the width alone and keeps the
+  shortest page drawn at `MAP_SCROLL_SCALE` (0.8) or more, or the largest
+  drawing where no layout reaches it, and the page scrolls. Scrolling has
+  to buy a map that can be read within `MAP_SCROLL_MAX_SCREENS` (four): a
+  width fit that runs longer gives way to the largest drawing four screens
+  hold, and where that is below `MAP_READABLE_SCALE` too the map stays on
+  one screen, the overview it was, with the zoom control to read it. The
+  end-to-end suite's estate of about a thousand resources set that limit:
+  without it the width fit drew it over some twenty screens at 1280 by 720,
+  which is a list and not a map. That estate is not laid out again to
+  learn this, because each layout of it is a long wait and the fit runs on
+  every refresh: the area the one-screen layout would cover at
+  `MAP_READABLE_SCALE` is compared with the four screens first, with half
+  as much again allowed (`MAP_SCROLL_AREA_SLACK`), and an estate past that
+  costs no more than it did. The order of
+  the choice is unchanged: names that do not fit one screen still give way
+  to icons first, and only icons that do not fit it either scroll, because
+  they are the shorter page. A detail the user chose scrolls as it is.
+  Richard's one-screen rule stands wherever one screen can be read, so a
+  window that clears `MAP_READABLE_SCALE` draws exactly as before. The
+  reason is measured on a real estate of five Proxmox machines and six
+  Docker hosts at 1440 by 780, a laptop with the browser's own bars: one
+  screen drew Compact at 0.54 of full size with 6px text and a chosen
+  Detailed at 0.34 with 3px text. It now draws Compact at 0.81 with 9px
+  text and its last 170px a scroll down, and Detailed at 0.80 over about
+  three screens. At 1280 by 680 Compact goes from 0.49 to 0.63. At 1440 by
+  900 (0.67) and 1908 by 1137 nothing changes. One wart is accepted: a
+  780px window draws the map larger than a 900px one, because the taller
+  one just clears the readable line on one screen and so never scrolls.
+  Richard chose this from a before and after of his own estate.
 - On the page a name too long for one line of the usual 92px tile is
   written out, at a cost of up to a tenth of the map's size. Before 20
   November 2026 the page always cut names to that one line and left the
