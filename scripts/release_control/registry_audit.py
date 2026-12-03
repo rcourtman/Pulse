@@ -268,6 +268,7 @@ def audit_registry_payload(
     seen_contracts: set[str] = set()
     subsystem_summaries: list[dict[str, Any]] = []
     subsystem_order: list[str] = []
+    overlap_index: dict[str, list[str]] = {}
 
     for index, raw_subsystem in enumerate(raw_subsystems):
         context = f"subsystems[{index}]"
@@ -350,6 +351,12 @@ def audit_registry_payload(
                 tracked_files=tracked_files,
                 **path_validation_scope,
             )
+
+        # Reuse the same ownership scan for overlap and proof coverage. An
+        # invalid verification block must not make an owner disappear.
+        owned_runtime = owned_runtime_files(raw_subsystem, tracked_files)
+        for path in owned_runtime:
+            overlap_index.setdefault(path, []).append(subsystem_id)
 
         verification = raw_subsystem.get("verification")
         if not isinstance(verification, dict):
@@ -506,7 +513,6 @@ def audit_registry_payload(
 
             valid_policies.append((policy_context, raw_policy))
 
-        owned_runtime = owned_runtime_files(raw_subsystem, tracked_files)
         previous_policies: list[dict[str, Any]] = []
         for policy_context, policy in valid_policies:
             policy_match_paths = list(policy.get("match_prefixes", [])) + list(
@@ -557,15 +563,6 @@ def audit_registry_payload(
     if subsystem_order != sorted_casefold(subsystem_order):
         errors.append("registry.json subsystems must be sorted by subsystem id")
 
-    overlap_index: dict[str, list[str]] = {}
-    for raw_subsystem in raw_subsystems:
-        if not isinstance(raw_subsystem, dict):
-            continue
-        subsystem_id = raw_subsystem.get("id")
-        if not isinstance(subsystem_id, str) or not subsystem_id.strip():
-            continue
-        for path in owned_runtime_files(raw_subsystem, tracked_files):
-            overlap_index.setdefault(path, []).append(subsystem_id)
     actual_shared_ownership = {
         path: sorted_casefold(subsystems)
         for path, subsystems in overlap_index.items()
