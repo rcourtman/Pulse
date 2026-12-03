@@ -479,21 +479,51 @@ class SchedulerPollingDocsTest(unittest.TestCase):
         self.assertEqual(rows["pve::failed"]["retry"], {
             "before": {
                 "breaker": {"state": "open", "retryAt": "2026-10-03T12:01:00Z"},
-                "deadLetter": {"present": True, "nextRetry": None},
+                "deadLetter": {"present": True, "lastAttempt": None, "nextRetry": None},
             },
             "after": {
                 "breaker": {"state": "open", "retryAt": "2026-10-03T12:01:00Z"},
-                "deadLetter": {"present": True, "nextRetry": "2026-10-03T12:02:00Z"},
+                "deadLetter": {"present": True, "lastAttempt": None, "nextRetry": "2026-10-03T12:02:00Z"},
             },
+            "terminalAttemptMovement": "not_recorded",
         })
         self.assertEqual(rows["pve::retrying"]["retry"]["after"], {
             "breaker": {"state": "half_open", "retryAt": "2026-10-03T12:01:40Z"},
-            "deadLetter": {"present": False, "nextRetry": None},
+            "deadLetter": {"present": False, "lastAttempt": None, "nextRetry": None},
         })
         self.assertEqual(rows["pve::healthy"]["retry"]["after"], {
             "breaker": {"state": "closed", "retryAt": None},
-            "deadLetter": {"present": False, "nextRetry": None},
+            "deadLetter": {"present": False, "lastAttempt": None, "nextRetry": None},
         })
+
+    def test_comparison_distinguishes_retained_dead_letter_from_new_terminal_failure(self):
+        old = "2026-10-03T11:59:50Z"
+        fresh = "2026-10-03T12:00:12.001Z"
+        cases = {
+            "retained": (old, "2026-10-03T12:59:50.0+01:00", "unchanged"),
+            "recorded_again": (old, fresh, "advanced"),
+            "newly_visible": (None, old, "appeared"),
+            "unreadable": (old, "unknown", "unreadable"),
+            "removed": (old, None, None),
+        }
+
+        def rows(index):
+            return [
+                {"key": key, "pollStatus": {},
+                 "deadLetter": {"present": not (key == "removed" and index == 1),
+                                "lastAttempt": entry[index]}}
+                for key, entry in cases.items()
+            ]
+
+        result = self.compare(dict(snapshot(), instances=rows(0)),
+                              dict(snapshot(), updatedAt="2026-10-03T12:02:00Z", instances=rows(1)))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        for row in json.loads(result.stdout)["polls"]:
+            with self.subTest(key=row["key"]):
+                self.assertEqual(row["retry"]["terminalAttemptMovement"], cases[row["key"]][2])
+                self.assertEqual(row["resultMovement"], {"lastSuccess": "not_recorded",
+                                                         "lastErrorAt": "not_recorded"})
+                self.assertEqual(row["changes"], [])
 
     def test_comparison_refuses_ambiguous_or_incomplete_captures(self):
         good = snapshot()
