@@ -198,7 +198,7 @@ func preserveVMOptionalEnrichment(current models.VM, previous *models.VM) models
 	}
 	// A row built without guest detail can still carry devices known from
 	// configuration; those alone do not replace what the guest last reported.
-	if len(guestReportedInterfaces(current.NetworkInterfaces)) == 0 && len(previous.NetworkInterfaces) > 0 {
+	if len(previous.NetworkInterfaces) > 0 && !hasGuestReportedInterface(current.NetworkInterfaces) {
 		current.NetworkInterfaces = cloneGuestNetworkInterfaces(previous.NetworkInterfaces)
 	}
 	if current.OSName == "" {
