@@ -2,6 +2,8 @@ package monitoring
 
 import (
 	"context"
+	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -9,9 +11,97 @@ import (
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/alerts"
 	"github.com/rcourtman/pulse-go-rewrite/internal/models"
+	"github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
 	"github.com/rcourtman/pulse-go-rewrite/pkg/proxmox"
 	"github.com/rs/zerolog"
 )
+
+type dockerInventoryReadCounter struct {
+	*unifiedresources.MonitorAdapter
+	reads int
+}
+
+func (s *dockerInventoryReadCounter) DockerHosts() []*unifiedresources.DockerHostView {
+	s.reads++
+	return s.MonitorAdapter.DockerHosts()
+}
+
+func TestPeriodicPollReadsDockerInventoryOnlyForDockerAlertCleanup(t *testing.T) {
+	manager := alerts.NewManagerWithDataDir(t.TempDir())
+	defer manager.Stop()
+	active, resolved := seedPollAlertProjection(t, manager)
+	m := newScheduleFixture(t.Context(), false, nil)
+	m.alertManager = manager
+	known := models.DockerHost{ID: "present", DisplayName: "Present fixture", Status: "online"}
+	orphan := models.DockerHost{ID: "missing", DisplayName: "Missing fixture"}
+	registry := unifiedresources.NewRegistry(nil)
+	registry.IngestSnapshot(models.StateSnapshot{DockerHosts: []models.DockerHost{known}})
+	store := &dockerInventoryReadCounter{MonitorAdapter: unifiedresources.NewMonitorAdapter(registry)}
+	m.resourceStore = store
+
+	m.poll(t.Context(), nil)
+	if store.reads != 0 {
+		t.Errorf("non-Docker alert projection read Docker inventory %d time(s)", store.reads)
+	}
+	got := m.state.GetSnapshot()
+	if len(got.ActiveAlerts) != 1 || got.ActiveAlerts[0].ID != active || !got.ActiveAlerts[0].Acknowledged {
+		t.Errorf("expected acknowledged non-Docker alert, got %+v", got.ActiveAlerts)
+	}
+	assertPollAlertResolution(t, got, resolved)
+
+	for i := 0; i < 3; i++ {
+		manager.HandleDockerHostOffline(known)
+		manager.HandleDockerHostOffline(orphan)
+	}
+	before := store.reads
+	m.poll(t.Context(), nil)
+	if store.reads != before+1 {
+		t.Errorf("Docker alert cleanup made %d inventory reads, want 1", store.reads-before)
+	}
+	got = m.state.GetSnapshot()
+	wantKnown := alerts.DockerHostResourceID(known.ID)
+	wantOrphan := alerts.DockerHostResourceID(orphan.ID)
+	if len(got.ActiveAlerts) != 2 || !slices.ContainsFunc(got.ActiveAlerts, func(a models.Alert) bool {
+		return a.ResourceID == wantKnown
+	}) {
+		t.Errorf("expected only the non-Docker and known Docker alerts, got %+v", got.ActiveAlerts)
+	}
+	if !slices.ContainsFunc(got.RecentlyResolved, func(r models.ResolvedAlert) bool {
+		return r.Alert.ResourceID == wantOrphan && !r.ResolvedTime.IsZero()
+	}) {
+		t.Errorf("expected the orphan's resolution, got %+v", got.RecentlyResolved)
+	}
+}
+
+func BenchmarkPeriodicDockerAlertInventory(b *testing.B) {
+	for _, hasDockerAlert := range []bool{false, true} {
+		b.Run(fmt.Sprintf("DockerAlert=%t", hasDockerAlert), func(b *testing.B) {
+			hosts := make([]models.DockerHost, 256)
+			for i := range hosts {
+				id := fmt.Sprintf("fixture-%03d", i)
+				hosts[i] = models.DockerHost{ID: id, DisplayName: id, Status: "online"}
+			}
+			registry := unifiedresources.NewRegistry(nil)
+			registry.IngestSnapshot(models.StateSnapshot{DockerHosts: hosts})
+			manager := alerts.NewManagerWithDataDir(b.TempDir())
+			defer manager.Stop()
+			m := &Monitor{state: models.NewState(), alertManager: manager, resourceStore: unifiedresources.NewMonitorAdapter(registry)}
+			if !manager.RaiseSystemAlert(alerts.SystemAlertInput{Type: "fixture-non-docker", Level: alerts.AlertLevelWarning, Message: "Fixture warning"}) {
+				b.Fatal("could not seed warning")
+			}
+			if hasDockerAlert {
+				for i := 0; i < 3; i++ {
+					manager.HandleDockerHostOffline(hosts[0])
+				}
+			}
+			m.projectAlertState(false)
+			b.ReportAllocs()
+			for b.Loop() {
+				m.projectAlertState(false)
+			}
+		})
+	}
+}
 
 func seedPollAlertProjection(t *testing.T, m *alerts.Manager) (string, string) {
 	t.Helper()
