@@ -1,4 +1,5 @@
-import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
+import { cleanup, fireEvent, render, screen, within } from '@solidjs/testing-library';
+import { createSignal } from 'solid-js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { Resource } from '@/types/resource';
@@ -139,6 +140,60 @@ describe('KubernetesClustersTable', () => {
     expect(row?.textContent).toContain('1/2');
     expect(row?.querySelector('.text-amber-700')?.textContent).toBe('1');
     expect(row?.querySelectorAll('.tabular-nums').length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('does not count unknown or scaled-down children as healthy or in need of attention', () => {
+    const cluster = makeClusterResource();
+    const node = makeClusterResource({
+      id: 'unreported-node',
+      type: 'k8s-node',
+      status: 'unknown',
+    });
+    const stalePod = makeClusterResource({
+      id: 'stale-pod',
+      type: 'pod',
+      sourceStatus: { kubernetes: { status: 'stale' } },
+      kubernetes: { clusterId: 'prod-west', podPhase: 'Running' },
+    });
+    const scaledDown = makeClusterResource({
+      id: 'scaled-deployment',
+      type: 'k8s-deployment',
+      kubernetes: { clusterId: 'prod-west', desiredReplicas: 0 },
+    });
+    const unreportedDeployment = makeClusterResource({
+      id: 'unreported-deployment',
+      type: 'k8s-deployment',
+      kubernetes: { clusterId: 'prod-west' },
+    });
+    const [scope, setScope] = createSignal([
+      cluster,
+      node,
+      stalePod,
+      scaledDown,
+      unreportedDeployment,
+    ]);
+    render(() => (
+      <KubernetesClustersTable
+        clusters={[cluster]}
+        scope={scope()}
+        emptyIcon={<span />}
+        emptyTitle="No clusters"
+        emptyDescription="No clusters"
+        showToolbar={false}
+      />
+    ));
+    const [nodes, pods, deployments] = within(screen.getByRole('row', { name: /prod-west/ }))
+      .getAllByRole('cell')
+      .slice(-3);
+    expect(nodes).toHaveTextContent(/0\/1\s*healthy\s*1 unknown/);
+    expect(nodes).not.toHaveTextContent('to check');
+    expect(pods).toHaveTextContent(/0\/1\s*healthy\s*1 to check/);
+    expect(deployments).toHaveTextContent(/0\/2\s*healthy\s*2 unknown or scaled down/);
+    expect(deployments).not.toHaveTextContent('to check');
+
+    setScope([cluster, node, { ...stalePod, sourceStatus: {} }, scaledDown, unreportedDeployment]);
+    expect(pods).toHaveTextContent(/1\/1\s*healthy/);
+    expect(pods).not.toHaveTextContent('to check');
   });
 
   it('badges clusters whose agent is pending uninstall', () => {
