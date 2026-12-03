@@ -121,12 +121,25 @@ else:
 '''
 
 
-def run_owned(copied: str, env: dict[str, str]):
+# Admit only the exact documented timeout invocation. Exercise GNU timeout's
+# real group signalling with a short fixture duration, not a fake exit code.
+DEADLINE_TIMEOUT = """#!/bin/sh
+set -eu
+if [ "$#" -lt 3 ] || [ "$1" != '--signal=KILL' ] || [ "$2" != '80s' ] || [ "$3" != 'bash' ]; then
+    exit 98
+fi
+shift 2
+printf '%s\n' admitted > "$RECIPE_FIXTURE/deadline-admission"
+exec "$REAL_TIMEOUT" --signal=KILL 3s "$@"
+"""
+
+
+def run_owned(copied: str, env: dict[str, str], *, deadline: int = 83):
     with subprocess.Popen(["bash", "-c", copied], env=env, text=True,
                           stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                           start_new_session=True) as process:
         try:
-            stdout, stderr = process.communicate(timeout=83)
+            stdout, stderr = process.communicate(timeout=deadline)
         except subprocess.TimeoutExpired:
             # This is an adverse test error, never an empty/passing sample.
             try:
@@ -162,7 +175,7 @@ def observe_owned_reader_exit(pid: int):
 
 class PerformanceRecipeFixture:
     def exercise(self, deployment: str, *, counters: tuple[str, str] = DEFAULT_IO,
-                 copied: str | None = None, **settings: str):
+                 copied: str | None = None, short_deadline: bool = False, **settings: str):
         with tempfile.TemporaryDirectory() as temporary:
             directory = Path(temporary)
             for name in ("date", "sleep", "systemctl", "ps", "awk", "sudo", "docker"):
@@ -174,8 +187,22 @@ class PerformanceRecipeFixture:
             env = dict(os.environ, PATH=f"{directory}:{os.environ['PATH']}",
                        RECIPE_FIXTURE=str(directory), REAL_AWK=shutil.which("awk"),
                        DOCKER_IDENTITY=DOCKER_IDENTITY, **settings)
-            result = run_owned(copied if copied is not None else recipes()[deployment], env)
+            command = copied if copied is not None else recipes()[deployment]
+            if short_deadline:
+                real_timeout = shutil.which("timeout")
+                self.assertIsNotNone(real_timeout, "GNU timeout is required for deadline proof")
+                shim = directory / "timeout"
+                shim.write_text(DEADLINE_TIMEOUT, encoding="utf-8")
+                shim.chmod(0o700)
+                env["REAL_TIMEOUT"] = real_timeout
+                result = run_owned(command, env, deadline=10)
+            else:
+                result = run_owned(command, env)
             hung_reader = directory / "hung-reader.json"
+            if short_deadline:
+                self.assertTrue((directory / "deadline-admission").is_file(),
+                                "recipe did not use its exact documented timeout")
+                self.assertTrue(hung_reader.is_file(), "deadline did not exercise a live reader")
             if hung_reader.exists():
                 pid = json.loads(hung_reader.read_text())["pid"]
                 remaining = observe_owned_reader_exit(pid)
