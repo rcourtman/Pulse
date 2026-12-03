@@ -25,7 +25,7 @@ import type { Resource } from '@/types/resource';
 import {
   compareKubernetesDeployments,
   filterKubernetesResources,
-  hasStaleKubernetesReadings,
+  getKubernetesSourceFreshnessNotice,
   kubernetesClusterLabel,
   mapKubernetesDeploymentStatus,
   type KubernetesResourceStatusFilter,
@@ -231,7 +231,7 @@ export const KubernetesDeploymentsTable: Component<{
                 const ns = () => formatPlatformTableTextValue(deployment.kubernetes?.namespace);
                 const cluster = () => kubernetesClusterLabel(deployment) || '—';
                 const indicator = () => mapKubernetesDeploymentStatus(deployment);
-                const readingsStale = () => hasStaleKubernetesReadings(deployment);
+                const freshness = () => getKubernetesSourceFreshnessNotice(deployment);
                 const isExpanded = () => drawer.isExpanded(deployment);
                 return (
                   <>
@@ -254,7 +254,12 @@ export const KubernetesDeploymentsTable: Component<{
                               class="min-w-0"
                               nameClass="truncate font-semibold text-base-content"
                             />
-                            <KubernetesStaleDataCue when={readingsStale()} scope="deployment" />
+                            <KubernetesStaleDataCue
+                              when={Boolean(freshness())}
+                              scope="deployment"
+                              label={freshness()?.label}
+                              title={freshness()?.detail}
+                            />
                           </div>
                         </KubernetesRowLead>
                       </TableCell>

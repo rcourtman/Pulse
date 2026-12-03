@@ -333,6 +333,29 @@ describe('KubernetesPageSurface contract', () => {
     expect(screen.queryByText('Some Kubernetes readings are stale')).toBeNull();
   });
 
+  it('shows and clears the degraded collection banner when Kubernetes sources report collection errors', () => {
+    mockPathname.mockReturnValue('/kubernetes/nodes');
+    const [sourceStatus, setSourceStatus] = createStore<NonNullable<Resource['sourceStatus']>>({
+      kubernetes: {
+        status: 'error',
+        lastSeen: '2026-12-01T18:00:00Z',
+        error: 'dial tcp 10.0.0.10:6443: i/o timeout',
+      },
+    });
+    setResources([
+      makeResource({ id: 'cluster-1', type: 'k8s-cluster', sourceStatus }),
+      makeResource({ id: 'node-1', type: 'k8s-node', sourceStatus }),
+    ]);
+    renderSurface();
+
+    const banner = screen.getByTestId('kubernetes-stale-readings-banner');
+    expect(banner).toHaveTextContent('Some Kubernetes collection sources are degraded');
+    expect(banner).toHaveTextContent('Pulse could not refresh Kubernetes data');
+
+    setSourceStatus('kubernetes', 'status', 'online');
+    expect(screen.queryByTestId('kubernetes-stale-readings-banner')).toBeNull();
+  });
+
   it('names a Ready node with an open alert among the nodes needing attention', () => {
     setResources([
       makeResource({ id: 'cluster-1', type: 'k8s-cluster' }),

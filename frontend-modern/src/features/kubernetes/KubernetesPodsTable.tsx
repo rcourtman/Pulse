@@ -26,6 +26,7 @@ import type { Resource, ResourceKubernetesPodContainerStatus } from '@/types/res
 import {
   compareKubernetesPods,
   filterKubernetesResources,
+  getKubernetesSourceFreshnessNotice,
   kubernetesScopeLabel,
   mapKubernetesPodStatus,
   type KubernetesResourceStatusFilter,
@@ -36,6 +37,7 @@ import { KubernetesNameText } from './KubernetesNameText';
 import {
   KubernetesDetailRow,
   KubernetesRowLead,
+  KubernetesStaleDataCue,
   KubernetesTableFrame,
   createKubernetesDetailState,
 } from './KubernetesRecordDetail';
@@ -271,6 +273,11 @@ export const KubernetesPodsTable: Component<{
             <PlatformWindowedRows items={sortedRows} estimatedRowHeight={32}>
               {(resource) => {
                 const indicator = () => mapKubernetesPodStatus(resource);
+                const freshness = () => getKubernetesSourceFreshnessNotice(resource);
+                const showInlineFreshnessCue = () => {
+                  const notice = freshness();
+                  return Boolean(notice) && indicator().label !== notice?.label;
+                };
                 const name = () => podName(resource);
                 const node = () => formatPlatformTableTextValue(resource.kubernetes?.nodeName);
                 const owner = () => ownerValue(resource);
@@ -312,6 +319,12 @@ export const KubernetesPodsTable: Component<{
                             >
                               {indicator().label}
                             </span>
+                            <KubernetesStaleDataCue
+                              when={showInlineFreshnessCue()}
+                              scope="pod"
+                              label={freshness()?.label}
+                              title={freshness()?.detail}
+                            />
                           </div>
                         </KubernetesRowLead>
                       </TableCell>

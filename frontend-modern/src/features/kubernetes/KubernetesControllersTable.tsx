@@ -27,7 +27,7 @@ import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 import {
   compareKubernetesControllers,
   filterKubernetesResources,
-  hasStaleKubernetesReadings,
+  getKubernetesSourceFreshnessNotice,
   kubernetesScopeLabel,
   mapKubernetesControllerStatus,
   type KubernetesResourceStatusFilter,
@@ -347,7 +347,7 @@ export const KubernetesControllersTable: Component<{
             <PlatformWindowedRows items={sortedRows} estimatedRowHeight={32}>
               {(resource) => {
                 const indicator = () => mapKubernetesControllerStatus(resource);
-                const readingsStale = () => hasStaleKubernetesReadings(resource);
+                const freshness = () => getKubernetesSourceFreshnessNotice(resource);
                 const name = () => controllerName(resource);
                 const kind = () => controllerKind(resource);
                 const target = () => targetValue(resource);
@@ -374,7 +374,12 @@ export const KubernetesControllersTable: Component<{
                               name={name()}
                               class="font-semibold text-base-content"
                             />
-                            <KubernetesStaleDataCue when={readingsStale()} scope="controller" />
+                            <KubernetesStaleDataCue
+                              when={Boolean(freshness())}
+                              scope="controller"
+                              label={freshness()?.label}
+                              title={freshness()?.detail}
+                            />
                           </div>
                         </KubernetesRowLead>
                       </TableCell>

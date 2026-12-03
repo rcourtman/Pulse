@@ -47,6 +47,7 @@ import {
   getKubernetesNodesNeedingAttention,
   filterKubernetesResources,
   getKubernetesPageTabSpecs,
+  getKubernetesSourceFreshnessNotice,
   hasStaleKubernetesReadings,
   isKubernetesWorkloadAttention,
   matchesKubernetesConfigCategory,
@@ -271,20 +272,39 @@ function KubernetesStaleReadingsBanner(props: { model: Accessor<KubernetesPageMo
   const hasStaleReadings = createMemo(() =>
     props.model().resources.some(hasStaleKubernetesReadings),
   );
+  const hasImpairedReadings = createMemo(() =>
+    props
+      .model()
+      .resources.some((resource) => Boolean(getKubernetesSourceFreshnessNotice(resource))),
+  );
 
   return (
-    <Show when={hasStaleReadings()}>
+    <Show when={hasStaleReadings() || hasImpairedReadings()}>
       <div
         role="status"
+        data-testid="kubernetes-stale-readings-banner"
         class="flex items-start gap-2 rounded-xs border border-amber-300 bg-amber-50/70 px-3 py-2.5 text-amber-950 dark:border-amber-900/70 dark:bg-amber-950/20 dark:text-amber-100"
       >
         <AlertTriangle class="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
         <div>
-          <p class="text-sm font-semibold">Some Kubernetes readings are stale</p>
-          <p class="text-xs leading-5">
-            Readiness and alerts may reflect an older report. Check that the Pulse agent is still
-            reporting Kubernetes data.
-          </p>
+          <Show
+            when={hasStaleReadings()}
+            fallback={
+              <>
+                <p class="text-sm font-semibold">Some Kubernetes collection sources are degraded</p>
+                <p class="text-xs leading-5">
+                  Readiness and alerts may reflect an older report because Pulse could not refresh
+                  Kubernetes data. Check the Pulse agent and cluster API connection.
+                </p>
+              </>
+            }
+          >
+            <p class="text-sm font-semibold">Some Kubernetes readings are stale</p>
+            <p class="text-xs leading-5">
+              Readiness and alerts may reflect an older report. Check that the Pulse agent is still
+              reporting Kubernetes data.
+            </p>
+          </Show>
         </div>
       </div>
     </Show>

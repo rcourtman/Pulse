@@ -37,8 +37,7 @@ import {
 } from '@/features/platformPage/sharedPlatformPage';
 import {
   KUBERNETES_STALE_READINGS_LABEL,
-  describeKubernetesStaleReadings,
-  hasStaleKubernetesReadings,
+  getKubernetesSourceFreshnessNotice,
   kubernetesClusterLabel,
   mapKubernetesEventSeverity,
   type KubernetesResourceStatusFilter,
@@ -103,13 +102,19 @@ export const KubernetesCpuMemoryCells: Component<{
   );
 };
 
-export const KubernetesStaleDataCue: Component<{ when: boolean; scope: string }> = (props) => (
+export const KubernetesStaleDataCue: Component<{
+  when: boolean;
+  scope: string;
+  label?: string;
+  title?: string;
+}> = (props) => (
   <Show when={props.when}>
     <span
-      class="block truncate text-[11px] font-medium text-amber-700 dark:text-amber-300"
+      class="block whitespace-normal leading-tight text-[11px] font-medium text-amber-700 sm:truncate dark:text-amber-300"
+      title={props.title || undefined}
       data-kubernetes-stale={props.scope}
     >
-      {KUBERNETES_STALE_READINGS_LABEL}
+      {props.label ?? KUBERNETES_STALE_READINGS_LABEL}
     </span>
   </Show>
 );
@@ -118,14 +123,16 @@ export const KubernetesStaleReadingsNotice: Component<{
   resource: Resource;
   class?: string;
 }> = (props) => {
-  const staleMessage = () => describeKubernetesStaleReadings(props.resource);
+  const freshness = () => getKubernetesSourceFreshnessNotice(props.resource);
   return (
-    <Show when={staleMessage()}>
-      <div class={props.class} data-testid="kubernetes-stale-readings-notice">
-        <InlineNotice tone="warning" role="status">
-          <span class="font-medium">{KUBERNETES_STALE_READINGS_LABEL}.</span> {staleMessage()}
-        </InlineNotice>
-      </div>
+    <Show when={freshness()}>
+      {(notice) => (
+        <div class={props.class} data-testid="kubernetes-stale-readings-notice">
+          <InlineNotice tone="warning" role="status">
+            <span class="font-medium">{notice().label}.</span> {notice().detail}
+          </InlineNotice>
+        </div>
+      )}
     </Show>
   );
 };
@@ -139,43 +146,49 @@ export const KubernetesRowLead: Component<{
   statusDot?: JSX.Element;
   staleScope?: string;
   children?: JSX.Element;
-}> = (props) => (
-  <div class="flex min-w-0 items-center gap-2">
-    <PlatformResourceDetailToggleButton
-      expanded={props.drawer.isExpanded(props.resource)}
-      resourceLabel={props.label}
-      controlsId={props.drawer.detailRowId(props.resource)}
-      onToggle={() => props.drawer.toggle(props.resource)}
-    />
-    {props.statusDot ?? (
-      <StatusDot
-        size="sm"
-        variant={props.status.variant}
-        title={props.dotTitle ?? props.status.label}
-        ariaHidden
+}> = (props) => {
+  const freshness = () =>
+    props.staleScope ? getKubernetesSourceFreshnessNotice(props.resource) : null;
+  return (
+    <div class="flex min-w-0 items-center gap-2">
+      <PlatformResourceDetailToggleButton
+        expanded={props.drawer.isExpanded(props.resource)}
+        resourceLabel={props.label}
+        controlsId={props.drawer.detailRowId(props.resource)}
+        onToggle={() => props.drawer.toggle(props.resource)}
       />
-    )}
-    {props.staleScope ? (
-      <div class="min-w-0">
-        {props.children ?? (
-          <span class="block truncate font-semibold text-base-content" title={props.label}>
+      {props.statusDot ?? (
+        <StatusDot
+          size="sm"
+          variant={props.status.variant}
+          title={props.dotTitle ?? props.status.label}
+          ariaHidden
+        />
+      )}
+      {props.staleScope ? (
+        <div class="min-w-0">
+          {props.children ?? (
+            <span class="block truncate font-semibold text-base-content" title={props.label}>
+              {props.label}
+            </span>
+          )}
+          <KubernetesStaleDataCue
+            when={Boolean(freshness())}
+            scope={props.staleScope}
+            label={freshness()?.label}
+            title={freshness()?.detail}
+          />
+        </div>
+      ) : (
+        (props.children ?? (
+          <span class="truncate font-semibold text-base-content" title={props.label}>
             {props.label}
           </span>
-        )}
-        <KubernetesStaleDataCue
-          when={hasStaleKubernetesReadings(props.resource)}
-          scope={props.staleScope}
-        />
-      </div>
-    ) : (
-      (props.children ?? (
-        <span class="truncate font-semibold text-base-content" title={props.label}>
-          {props.label}
-        </span>
-      ))
-    )}
-  </div>
-);
+        ))
+      )}
+    </div>
+  );
+};
 
 export const KubernetesDetailRow: Component<{
   resource: Resource;

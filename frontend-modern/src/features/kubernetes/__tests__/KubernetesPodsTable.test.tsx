@@ -346,5 +346,66 @@ describe('KubernetesPodsTable', () => {
     expect(
       crashRow?.querySelector('[data-kubernetes-pod-status-phone="danger"]'),
     ).toHaveTextContent('CrashLoopBackOff');
+    expect(crashRow?.querySelector('[data-kubernetes-stale="pod"]')).toHaveTextContent(
+      'Stale data',
+    );
+    // Avoid duplicating "Stale data" when the status label already says Stale data.
+    expect(runningRow?.querySelector('[data-kubernetes-stale="pod"]')).toBeNull();
+  });
+
+  it('qualifies health-stale Running pods and shows Collection error cue on collection-errored pods', () => {
+    const healthStalePod = makeResource({
+      id: 'edge-web-1',
+      status: 'online',
+      health: { verdict: 'stale', reasons: [{ code: 'telemetry_stale', detail: '14m' }] },
+      kubernetes: {
+        clusterName: 'edge-us',
+        namespace: 'default',
+        podName: 'edge-web-1',
+        podPhase: 'Running',
+        podContainers: [{ name: 'web', ready: true, state: 'running' }],
+      },
+    });
+    const erroredPod = makeResource({
+      id: 'api-err-1',
+      status: 'online',
+      sourceStatus: {
+        kubernetes: {
+          status: 'error',
+          lastSeen: '2026-12-01T18:00:00Z',
+          error: '403 Forbidden: pods is forbidden',
+        },
+      },
+      kubernetes: {
+        clusterName: 'prod-eu',
+        namespace: 'services',
+        podName: 'api-err-1',
+        podPhase: 'Running',
+        podContainers: [{ name: 'api', ready: true, state: 'running' }],
+      },
+    });
+
+    const { container } = render(() => (
+      <KubernetesPodsTable
+        resources={[healthStalePod, erroredPod]}
+        emptyIcon={<span />}
+        emptyTitle="No pods"
+        emptyDescription="No pods"
+        showToolbar={false}
+      />
+    ));
+
+    const edgeRow = container.querySelector('[data-kubernetes-pod-row="edge-web-1"]');
+    expect(edgeRow?.querySelector('[data-kubernetes-pod-status="warning"]')).toHaveTextContent(
+      'Stale data',
+    );
+
+    const errRow = container.querySelector('[data-kubernetes-pod-row="api-err-1"]');
+    expect(errRow?.querySelector('[data-kubernetes-pod-status="warning"]')).toHaveTextContent(
+      'Degraded',
+    );
+    expect(errRow?.querySelector('[data-kubernetes-stale="pod"]')).toHaveTextContent(
+      'Collection error',
+    );
   });
 });

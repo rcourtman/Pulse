@@ -26,7 +26,7 @@ import {
   buildKubernetesClusterChildCounts,
   emptyKubernetesClusterChildCounts,
   filterKubernetesResources,
-  hasStaleKubernetesReadings,
+  getKubernetesSourceFreshnessNotice,
   mapKubernetesClusterStatus,
   type KubernetesClusterChildCount,
   type KubernetesResourceStatusFilter,
@@ -257,7 +257,7 @@ export const KubernetesClustersTable: Component<{
                 const counts = () =>
                   countsByCluster().get(cluster.id) ?? emptyKubernetesClusterChildCounts();
                 const indicator = () => mapKubernetesClusterStatus(cluster);
-                const readingsStale = () => hasStaleKubernetesReadings(cluster);
+                const freshness = () => getKubernetesSourceFreshnessNotice(cluster);
                 const canRenderMetrics = () => indicator().variant !== 'muted';
                 const isExpanded = () => drawer.isExpanded(cluster);
                 return (
@@ -312,7 +312,12 @@ export const KubernetesClustersTable: Component<{
                                 </span>
                               </Show>
                             </div>
-                            <KubernetesStaleDataCue when={readingsStale()} scope="cluster" />
+                            <KubernetesStaleDataCue
+                              when={Boolean(freshness())}
+                              scope="cluster"
+                              label={freshness()?.label}
+                              title={freshness()?.detail}
+                            />
                           </div>
                         </KubernetesRowLead>
                       </TableCell>
