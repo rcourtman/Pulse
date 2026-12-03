@@ -4,8 +4,11 @@ Pulse uses an adaptive scheduler to optimize polling based on instance health an
 
 ## 🧠 Architecture
 - **Planning**: The monitor puts scheduled polls in a queue ordered by when
-  they are due. The limit of two concurrent planning passes per monitor does
-  not limit the number of polls workers can run.
+  they are due. There are two slots for ordinary polling cycles per monitor.
+  The periodic plan for Availability checks has its own slot for reading
+  saved checks and queuing them. If that read is still running, the next
+  tick skips that plan rather than waiting for it. This does not cancel
+  checks that are already queued or add another poll worker.
 - **Workers**: By default each monitor sizes its worker pool from the targets
   it can poll at startup, with at least one and at most ten workers. Workers
   take due tasks from the queue. A worker is not reserved for each connection.
@@ -44,7 +47,11 @@ stopping at the first positive result.
 These are [server-wide signals](PROMETHEUS_METRICS.md#-scheduler-health), not
 the result of one connection or a trace of one poll through all the stages.
 Planning and post-planning ages can rise together for different cycles.
-Neither identifies the operation holding a cycle. Zero means no wait of
+A slow read of the saved Availability checks can also keep planning age
+rising while Proxmox VE and Backup Server polls still complete. Compare the
+affected connection's last successful poll before treating the gauge as a
+Proxmox polling stall. Neither age identifies the operation holding a cycle.
+Zero means no wait of
 that kind was measured. An absent series on an older build or a missed
 scrape is not zero. Use the connection's recorded poll results to check
 whether it recovered. Check agent reporting and alert evaluation separately.
