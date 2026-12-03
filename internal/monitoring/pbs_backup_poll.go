@@ -52,7 +52,11 @@ func (m *Monitor) finishPBSBackupPoll(instance string, owner *pbsBackupPoll) {
 	if m.pbsBackupPollers[instance] == owner {
 		delete(m.pbsBackupPollers, instance)
 		if owner.ctx.Err() == nil && m.pbsClients[instance] == owner.client {
-			m.lastPBSBackupPoll[instance] = time.Now()
+			// A settings save can remove the cadence timestamp to request a
+			// catch-up scan. The old claim must not postpone that scan.
+			if _, scheduled := m.lastPBSBackupPoll[instance]; scheduled {
+				m.lastPBSBackupPoll[instance] = time.Now()
+			}
 		} else {
 			delete(m.lastPBSBackupPoll, instance)
 		}

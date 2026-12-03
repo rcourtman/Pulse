@@ -54,7 +54,9 @@ func (m *Monitor) finishPVEBackupPoll(instance string, owner *pveBackupPoll) {
 	m.mu.Lock()
 	if m.pveBackupPolls[instance] == owner {
 		delete(m.pveBackupPolls, instance)
-		if owner.ctx.Err() == nil && m.pveClients[instance] == owner.client {
+		// A settings save can clear cadence while this scan still owns the
+		// connection. Do not overwrite its request for a catch-up scan.
+		if _, scheduled := m.lastPVEBackupPoll[instance]; scheduled && owner.ctx.Err() == nil && m.pveClients[instance] == owner.client {
 			m.lastPVEBackupPoll[instance] = time.Now()
 		}
 	}
