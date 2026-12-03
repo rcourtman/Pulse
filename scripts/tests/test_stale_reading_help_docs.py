@@ -1610,6 +1610,46 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
             with self.subTest(source="internal/unifiedresources/metrics.go", marker=marker):
                 self.assertIn(marker, metrics_src)
 
+    def test_help_documents_unreported_kubernetes_resource_quota_values(self):
+        k8s_doc = doc_text("docs/KUBERNETES.md")
+        quota_section = norm(
+            k8s_doc.split("### Unreported ResourceQuota usage and limits\n", 1)[1].split(
+                "\n### ", 1
+            )[0]
+        )
+        for phrase in (
+            "**Kubernetes → Configuration** (`/kubernetes/configuration`)",
+            "**ResourceQuota** rows in the **Policy** table",
+            "separate missing observations from an observed `0` or an absent limit",
+            "`Limits not reported`",
+            "`<resource> unknown/<limit>`",
+            "`<resource> <usage>/—`",
+            "`No quota values`",
+            "**Quota (used of hard limit)**",
+            "`Usage not reported · limit <limit>`",
+            "`<usage> used · limit not reported`",
+            "`Usage not reported · limit not reported`",
+        ):
+            with self.subTest(doc="KUBERNETES.md", phrase=phrase):
+                self.assertIn(phrase, quota_section)
+
+        policy_table = doc_text(
+            "frontend-modern/src/features/kubernetes/KubernetesPolicyTable.tsx"
+        )
+        for marker in (
+            "usage || 'unknown'",
+            "limit || '—'",
+            "'Limits not reported'",
+            "label: 'Quota (used of hard limit)'",
+            "'Usage not reported'",
+            "'limit not reported'",
+        ):
+            with self.subTest(
+                source="frontend-modern/src/features/kubernetes/KubernetesPolicyTable.tsx",
+                marker=marker,
+            ):
+                self.assertIn(marker, policy_table)
+
     def test_shipped_public_docs_mirrors_match_byte_for_byte(self):
         for name in (
             "AGENT_SECURITY.md",
