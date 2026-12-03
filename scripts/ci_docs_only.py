@@ -51,6 +51,7 @@ DOC_SUITES = frozenset({
     b"scripts/tests/test_guest_network_troubleshooting_docs.py",
     b"scripts/tests/test_http_fixture_docs.py",
     b"scripts/tests/test_icmp_privilege_docs.py",
+    b"scripts/tests/test_kubernetes_cluster_health_help_docs.py",
     b"scripts/tests/test_license_recovery_docs.py",
     b"scripts/tests/test_localized_public_docs.py",
     b"scripts/tests/test_login_troubleshooting_docs.py",

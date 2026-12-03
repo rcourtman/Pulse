@@ -30,7 +30,8 @@ SPEC.loader.exec_module(SCOPE)
 SUITE = "scripts/tests/test_oidc_session_docs.py"
 GUIDES = ("docs/OIDC.md", "frontend-modern/public/docs/OIDC.md")
 HELP_TEST = "frontend-modern/src/features/docs/__tests__/oidcSetupDocs.test.ts"
-STALE_HELP_CASES = {
+STATIC_HELP_CASES = {
+    "KUBERNETES": "scripts/tests/test_kubernetes_cluster_health_help_docs.py",
     "RECOVERY": "scripts/tests/test_recovery_stale_help_docs.py",
     "UNIFIED_RESOURCES": "scripts/tests/test_unified_resources_stale_help_docs.py",
 }
@@ -193,16 +194,16 @@ class OwningChecksTest(unittest.TestCase):
                         "scripts/tests/test_public_docs_workflow.py PublicDocsAdmissionTest"):
             self.assertIn(f"        run: python3 {command}\n", check)
 
-    def test_stale_help_suites_stay_in_the_required_pr_audit(self):
+    def test_static_help_suites_stay_in_the_required_pr_audit(self):
         path = ROOT / ".github/workflows/repo-boundary-audit.yml"
         source = path.read_text()
-        step = source.split("      - name: Verify static stale Help witnesses\n", 1)[1]
+        step = source.split("      - name: Verify static Help witnesses\n", 1)[1]
         step = step.split("\n      - name:", 1)[0]
         self.assertIn("pull_request:", source.split("\npermissions:", 1)[0])
         self.assertIn("        if: github.event_name == 'pull_request'\n", step)
         self.assertNotIn("continue-on-error:", source)
         commands = step.split("        run: |\n", 1)[1].splitlines()
-        for suite in STALE_HELP_CASES.values():
+        for suite in STATIC_HELP_CASES.values():
             self.assertIn(suite.encode(), SCOPE.DOC_SUITES)
             self.assertIn(f"          python3 {suite}", commands)
 
@@ -341,13 +342,13 @@ class GitClassifierTest(unittest.TestCase):
         self.assertEqual(fields["code"], "false")
         self.assertIn("Summary: 2/2 passed", result.stdout)
 
-    def test_stale_help_witnesses_route_without_hiding_mixed_source(self):
-        for guide, suite in STALE_HELP_CASES.items():
+    def test_static_help_witnesses_route_without_hiding_mixed_source(self):
+        for guide, suite in STATIC_HELP_CASES.items():
             with self.subTest(guide=guide):
                 base = self.git("rev-parse", "HEAD")
                 self.write(suite, "# Static documentation witness\n")
-                self.write(f"docs/{guide}.md", "# Stale reading\n")
-                self.write(f"frontend-modern/public/docs/{guide}.md", "# Stale reading\n")
+                self.write(f"docs/{guide}.md", "# Documented status\n")
+                self.write(f"frontend-modern/public/docs/{guide}.md", "# Documented status\n")
                 docs = self.commit()
                 self.assertEqual(self.classify(base, docs)["code"], "false")
                 self.assertEqual(self.classify(base, docs, event="push")["code"], "false")
