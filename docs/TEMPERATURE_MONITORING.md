@@ -43,10 +43,19 @@ Notes:
 On a Linux Proxmox VE cluster host running with `--enable-proxmox`, the unified
 agent also discovers online sibling cluster nodes with
 `pvesh get /cluster/status --output-format json` and runs `sensors -j` on each
-online peer over Proxmox's inter-node root SSH key (`/root/.ssh/id_ed25519` or
-`/root/.ssh/id_rsa`). That collection runs in parallel with an 8-second per-peer
+online peer over Proxmox's inter-node root SSH keys. Each of
+`/root/.ssh/id_ed25519` and `/root/.ssh/id_rsa` that exists is offered, in that
+order, so a peer that trusts only the RSA key used by `pvecm` still accepts the
+connection. That collection runs in parallel with an 8-second per-peer
 timeout and a 15-second total budget, using `BatchMode=yes`, `ConnectTimeout=5`,
 `StrictHostKeyChecking=no`, and `UserKnownHostsFile=/dev/null`.
+
+When a peer read fails, the agent log records a warning naming the peer, its
+address, the keys offered, and the reason (`authentication refused`,
+`timed out`, or `connection failed`). Repeated failures for the same peer and
+reason are logged at debug level for the next hour, and the first successful
+read afterwards is logged once as recovered. Output returned by the peer is not
+written to the log.
 
 To keep temperature collection strictly local to each host and stop inter-node
 SSH peer reads, pass `--disable-cluster-peer-sensors` or set

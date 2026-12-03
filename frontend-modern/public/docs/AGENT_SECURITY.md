@@ -54,10 +54,11 @@ contents. Local `--disk-exclude` rules still take precedence.
 
 On a Linux Proxmox VE cluster host with `--enable-proxmox`, the root agent also
 discovers online sibling cluster nodes through `pvesh get /cluster/status` and
-runs `sensors -j` on those peers using Proxmox's inter-node root SSH key
-(`/root/.ssh/id_ed25519` or `/root/.ssh/id_rsa`, with `StrictHostKeyChecking=no`
-and `UserKnownHostsFile=/dev/null`, bounded to 8 seconds per peer and 15 seconds
-total). Set `--disable-cluster-peer-sensors` or
+runs `sensors -j` on those peers using Proxmox's inter-node root SSH keys
+(each of `/root/.ssh/id_ed25519` and `/root/.ssh/id_rsa` that exists, with
+`StrictHostKeyChecking=no` and `UserKnownHostsFile=/dev/null`, bounded to 8
+seconds per peer and 15 seconds total). Peer failure warnings name the peer,
+key paths, and failure reason but never log the peer's output. Set `--disable-cluster-peer-sensors` or
 `PULSE_DISABLE_CLUSTER_PEER_SENSORS=true` locally on the agent to disable peer
 discovery and inter-node SSH while keeping local host, SMART, Ceph, and Proxmox
 reporting active. Centralized agent profiles cannot override that local opt-out,

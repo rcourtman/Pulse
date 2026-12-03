@@ -436,6 +436,11 @@ PY
             '"StrictHostKeyChecking=no"',
             '"UserKnownHostsFile=/dev/null"',
             "result.Native = nil",
+            "clusterPeerFailureWarnInterval = time.Hour",
+            'clusterPeerFailureAuth    = "authentication refused"',
+            'clusterPeerFailureTimeout = "timed out"',
+            'clusterPeerFailureConnect = "connection failed"',
+            'args = append(args, "-i", keyPath)',
         ):
             self.assertIn(marker, cluster_src)
         for marker in (
@@ -461,7 +466,11 @@ PY
             "pvesh get /cluster/status --output-format json",
             "/root/.ssh/id_ed25519",
             "/root/.ssh/id_rsa",
+            "Each of `/root/.ssh/id_ed25519` and `/root/.ssh/id_rsa` that exists is offered",
             "8-second per-peer timeout and a 15-second total budget",
+            "`authentication refused`, `timed out`, or `connection failed`",
+            "logged at debug level for the next hour",
+            "Output returned by the peer is not written to the log",
             "StrictHostKeyChecking=no",
             "UserKnownHostsFile=/dev/null",
             "`--disable-cluster-peer-sensors`",
@@ -483,7 +492,8 @@ PY
         )
         for phrase in (
             "discovers online sibling cluster nodes through `pvesh get /cluster/status`",
-            "`/root/.ssh/id_ed25519` or `/root/.ssh/id_rsa`",
+            "each of `/root/.ssh/id_ed25519` and `/root/.ssh/id_rsa` that exists",
+            "never log the peer's output",
             "`StrictHostKeyChecking=no` and `UserKnownHostsFile=/dev/null`",
             "8 seconds per peer and 15 seconds total",
             "`--disable-cluster-peer-sensors`",
