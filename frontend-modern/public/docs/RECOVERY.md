@@ -525,9 +525,11 @@ look like current protection:
   `Backup telemetry is stale for <sources>. Protection status, job counts, and restore points show the last values received before polling stopped.`
 - **Backup health and Backup jobs:** **Backup health** switches a green
   protected verdict indicator to amber and adds `· Stale data` in the header
-  without hiding protected counts, exception groups, or share bars. **Backup
-  jobs** adds `· Stale data` in its header while keeping **Last 24h** pills and
-  14-day bars intact.
+  without hiding protected counts, exception groups, or share bars. Its
+  **Protected** row also relabels to **Protected at last read** with an amber
+  indicator and neutral count pill and bar so cached totals are not coloured as
+  current success. **Backup jobs** adds `· Stale data` in its header while
+  keeping **Last 24h** pills and 14-day bars intact.
 - **Coverage rows and drawers:** Only workloads affected by a stale PVE node,
   PVE connection, or PBS scope show a stale cue beneath their posture
   (`Stale · <age>` or `Stale data`, or `Stale` on compact phone layouts) and switch
@@ -583,12 +585,20 @@ fixed browser timer:
   **Stale** cue beside it so existing failures are never masked by staleness.
 - **Finding affected jobs:** Select the **Stale** filter chip (shown whenever
   at least one job is stale) or search for `stale` to list stale jobs.
+- **Stale schedule times:** When a job's readings are stale, **Next sync** does
+  not raise a red overdue warning after the last reported schedule passes or an
+  amber imminent highlight before it. A past schedule displays a neutral
+  elapsed time (for example, `5m ago`) in the table and **Last scheduled sync**
+  in expanded details, while a future schedule displays `in <time> (last read)`
+  in expanded details. Valid overdue and imminent warnings stay active for
+  fresh sibling jobs and return automatically when live polling recovers.
 - **Inspecting an affected job:** Expand the row to read the amber **Stale
   data.** warning banner, **Last reported** (**Healthy** for stale jobs whose
   last sync succeeded), **Failures**, **Route**, **Last sync**, **Next sync**
-  and **Last polled** (when supplied by `/api/replication/jobs`). A changing
-  relative **Last sync** or overdue **Next sync** countdown follows the
-  browser clock and is not proof of a new poll.
+  (or **Last scheduled sync** once a stale schedule has passed) and **Last
+  polled** (when supplied by `/api/replication/jobs`). A changing relative
+  **Last sync** or elapsed schedule time follows the browser clock and is not
+  proof of a new poll.
 
 When live Proxmox polling resumes, incoming node updates clear the stale
 banner, inline cues and **Stale** filter count automatically without

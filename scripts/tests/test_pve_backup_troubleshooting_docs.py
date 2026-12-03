@@ -719,6 +719,8 @@ class ProxmoxReplicationFreshnessHelpDocsTest(unittest.TestCase):
         self.assertIn("data-testid=\"replication-job-stale-notice\"", table)
         self.assertIn("makeDetailRow('Last reported', 'Healthy'", table)
         self.assertIn("makeDetailRow('Last polled', polledText", table)
+        self.assertIn("unconfirmed && next.temporal === 'past' ? 'Last scheduled sync' : 'Next sync'", table)
+        self.assertIn("`${next.text} (last read)`", table)
         for phrase in (
             "/api/replication/jobs",
             "not PBS backups",
@@ -726,11 +728,33 @@ class ProxmoxReplicationFreshnessHelpDocsTest(unittest.TestCase):
             "rather than a fixed browser timer",
             "inline amber **Stale** cue",
             "search for `stale`",
+            "**Last scheduled sync**",
+            "`in <time> (last read)`",
+            "Valid overdue and imminent warnings stay active for fresh sibling jobs",
             "clear the stale banner, inline cues and **Stale** filter count automatically",
             "VM_DISK_MONITORING.md#backup-safety",
         ):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, text)
+
+    def test_stale_backup_health_documents_protected_at_last_read(self):
+        recovery = RECOVERY_DOC.read_text(encoding="utf-8")
+        section = " ".join(
+            recovery.split("## Stale Proxmox backup telemetry\n", 1)[1]
+            .split("\n## ", 1)[0]
+            .split()
+        )
+        strip = (
+            ROOT / "frontend-modern/src/features/proxmox/ProxmoxBackupsCoverageStrip.tsx"
+        ).read_text(encoding="utf-8")
+        self.assertIn("props.staleNotice ? 'Protected at last read' : 'Protected'", strip)
+        self.assertIn("tone={props.staleNotice ? 'retained' : 'protected'}", strip)
+        self.assertIn("**Protected at last read**", section)
+        self.assertIn("so cached totals are not coloured as current success", section)
+        self.assertEqual(
+            RECOVERY_DOC.read_bytes(),
+            (ROOT / "frontend-modern/public/docs/RECOVERY.md").read_bytes(),
+        )
 
     def test_api_reference_documents_replication_jobs_contract(self):
         api_doc = (ROOT / "docs/API.md").read_text(encoding="utf-8")
