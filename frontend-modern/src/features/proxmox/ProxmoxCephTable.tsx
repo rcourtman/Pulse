@@ -372,6 +372,7 @@ export const ProxmoxCephTable: Component<{
         cluster.ceph?.fsid,
         cluster.ceph?.healthMessage,
         cluster.platformId,
+        staleNotice ? 'stale data' : undefined,
         staleNotice?.badge,
         staleNotice?.detail,
         ...(cluster.ceph?.pools?.map((p) => p.name) ?? []),

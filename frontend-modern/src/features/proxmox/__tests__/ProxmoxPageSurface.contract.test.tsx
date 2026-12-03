@@ -351,6 +351,74 @@ describe('ProxmoxPageSurface contract', () => {
     },
   );
 
+  it('shows the Overview stale notice on Proxmox collection errors and backend health staleness without false positives on pending or linked-agent-only stalls', () => {
+    const node = makeResource({
+      id: 'pve-node-1',
+      type: 'agent',
+      proxmox: { nodeName: 'pve1', instance: 'lab' },
+    });
+    const [resources, setSnapshot] = createSignal<Resource[]>([node]);
+    mockUseUnifiedResources.mockReturnValue({
+      resources,
+      loading: () => false,
+      error: () => null,
+      refetch: vi.fn(),
+    });
+    renderSurface();
+
+    const notice = () => screen.queryByTestId('pve-overview-stale-notice');
+    expect(notice()).not.toBeInTheDocument();
+
+    // Proxmox collection error triggers the banner even while linked agent is online.
+    setSnapshot([
+      {
+        ...node,
+        sourceStatus: {
+          proxmox: { status: 'error', error: 'Proxmox API timed out' },
+          agent: { status: 'online' },
+        },
+      },
+    ]);
+    expect(notice()).toHaveTextContent('Some Proxmox VE readings are stale.');
+
+    // Backend health staleness triggers the banner when no connected proxmox source refutes it.
+    setSnapshot([
+      {
+        ...node,
+        health: {
+          verdict: 'stale',
+          reasons: [{ code: 'telemetry_stale', detail: '14m' }],
+        },
+      },
+    ]);
+    expect(notice()).toHaveTextContent('Some Proxmox VE readings are stale.');
+
+    // Unrelated linked-agent staleness with connected Proxmox stays quiet even with health.verdict='stale'.
+    setSnapshot([
+      {
+        ...node,
+        sourceStatus: {
+          proxmox: { status: 'online' },
+          agent: { status: 'stale' },
+        },
+        health: {
+          verdict: 'stale',
+          reasons: [{ code: 'telemetry_stale', detail: '14m' }],
+        },
+      },
+    ]);
+    expect(notice()).not.toBeInTheDocument();
+
+    // Pending initial discovery stays quiet.
+    setSnapshot([
+      {
+        ...node,
+        sourceStatus: { proxmox: { status: 'pending' } },
+      },
+    ]);
+    expect(notice()).not.toBeInTheDocument();
+  });
+
   it('toggles only the node scope when the selected node is activated again', () => {
     const node = makeResource({
       id: 'agent:pve1',

@@ -40,6 +40,7 @@ import {
   getPhysicalDiskRoleFilterValue,
   getPhysicalDiskSourceKey,
   getPhysicalDiskSourceBadgePresentation,
+  getPhysicalDiskStaleDetail,
   getPhysicalDiskTableLayoutModeForContainer,
   getPhysicalDiskTemperaturePresentation,
   getPhysicalDiskTemperatureThresholds,
@@ -1220,5 +1221,40 @@ describe('physical disk source freshness', () => {
       true,
     );
     expect(matchesPhysicalDiskSearch(freshResource, byId.get('disk-fresh')!, 'stale')).toBe(false);
+  });
+
+  it('qualifies backend health-stale physical disks and ignores availability-only staleness when primary source is online', () => {
+    const healthStaleDisk = makeResource({
+      id: 'disk-health-stale',
+      health: {
+        verdict: 'stale',
+        reasons: [{ code: 'telemetry_stale', detail: '14m' }],
+      },
+    });
+    expect(extractPhysicalDiskFreshness(healthStaleDisk)).toMatchObject({
+      freshness: 'stale',
+      freshnessError: 'No report for 14m',
+    });
+
+    const presentation = extractPhysicalDiskPresentationData(healthStaleDisk);
+    expect(getPhysicalDiskHealthStatus(presentation)).toMatchObject({
+      label: 'Stale',
+      tone: 'text-amber-700 dark:text-amber-300',
+    });
+    expect(getPhysicalDiskStaleDetail(presentation)).toContain('No report for 14m');
+    expect(getPhysicalDiskNormalizedHealth(healthStaleDisk, presentation)).toBe('warning');
+
+    const availabilityOnly = makeResource({
+      id: 'disk-avail-only',
+      sourceStatus: {
+        availability: { status: 'stale' },
+        proxmox: { status: 'online', lastSeen: isoAgo(0) },
+      },
+      health: {
+        verdict: 'stale',
+        reasons: [{ code: 'telemetry_stale', detail: '14m' }],
+      },
+    });
+    expect(extractPhysicalDiskFreshness(availabilityOnly).freshness).toBe('fresh');
   });
 });

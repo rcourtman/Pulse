@@ -24,6 +24,9 @@ import {
   PlatformResponsiveTableLabel,
   PlatformTableNumberValue,
 } from '@/features/platformPage/sharedPlatformPage';
+import { getResourceStaleness } from '@/features/platformPage/resourceStaleness';
+import { getResourceSourceStatus } from '@/utils/resourceSourceHealth';
+import { normalizeSourcePlatformKey } from '@/utils/sourcePlatforms';
 import type { StatusIndicatorVariant } from '@/utils/status';
 import { formatBytes } from '@/utils/format';
 import { asTrimmedString } from '@/utils/stringUtils';
@@ -59,9 +62,16 @@ async function fetchPMGInstance(id: string, signal?: AbortSignal): Promise<PMGIn
   return payload?.data?.[0] ?? null;
 }
 
-function classifyNode(node: PMGNodeStatus): { variant: StatusIndicatorVariant; label: string } {
+function classifyNode(
+  node: PMGNodeStatus,
+  isStale = false,
+): { variant: StatusIndicatorVariant; label: string } {
   const raw = (node.status ?? '').toLowerCase();
-  if (raw === 'online' || raw === 'ok') return { variant: 'success', label: 'Online' };
+  if (raw === 'online' || raw === 'ok') {
+    return isStale
+      ? { variant: 'muted', label: 'Last reported online' }
+      : { variant: 'success', label: 'Online' };
+  }
   if (raw === 'degraded' || raw === 'warning') return { variant: 'warning', label: 'Degraded' };
   if (raw === 'offline' || raw === 'down') return { variant: 'danger', label: 'Offline' };
   return { variant: 'muted', label: raw || '—' };
@@ -357,10 +367,87 @@ const readPmgExtendedMeta = (resource: Resource): PMGExtendedMeta | undefined =>
   return platformPmg;
 };
 
+const CONNECTED_PMG_SOURCE_STATUSES = new Set(['online', 'running', 'healthy', 'connected', 'ok']);
+const ERROR_PMG_SOURCE_STATUS = /^(error|failed|unauthorized)$/;
+
+export interface MailGatewayStaleNotice {
+  badge: string;
+  age: string | null;
+  detail: string;
+  error?: string;
+}
+
+const hasUnrelatedImpairedPMGSource = (resource: Resource): boolean => {
+  const checkMap = (sourceStatus: Record<string, unknown> | undefined): boolean => {
+    if (!sourceStatus) return false;
+    for (const [key, value] of Object.entries(sourceStatus)) {
+      const normalizedKey = normalizeSourcePlatformKey(key) || key.trim().toLowerCase();
+      if (normalizedKey === 'pmg') continue;
+      if (!value || typeof value !== 'object') continue;
+      const status =
+        typeof (value as { status?: unknown }).status === 'string'
+          ? (value as { status: string }).status.trim().toLowerCase()
+          : '';
+      if (
+        status &&
+        !CONNECTED_PMG_SOURCE_STATUSES.has(status) &&
+        status !== 'pending' &&
+        status !== 'unknown'
+      ) {
+        return true;
+      }
+    }
+    return false;
+  };
+  return (
+    checkMap(resource.sourceStatus as Record<string, unknown> | undefined) ||
+    checkMap(
+      (resource.platformData?.sourceStatus as Record<string, unknown> | undefined) ?? undefined,
+    )
+  );
+};
+
 // A passing availability check can keep the gateway online without updating
-// its mail readings. Use the PMG poll's own delivery state.
+// its mail readings. Use the PMG poll's own delivery state and backend health
+// staleness so collection errors and silent PMG polls never read as current,
+// while keeping initial pending discovery quiet.
+export const getMailGatewayStaleNotice = (resource: Resource): MailGatewayStaleNotice | null => {
+  const explicitTopLevelStale = resource.sourceStatus?.pmg?.status === 'stale';
+  const entry = getResourceSourceStatus(resource, 'pmg');
+  const status = typeof entry?.status === 'string' ? entry.status.trim().toLowerCase() : '';
+  if (!explicitTopLevelStale && CONNECTED_PMG_SOURCE_STATUSES.has(status)) return null;
+
+  const error = asTrimmedString(entry?.error);
+  if (!explicitTopLevelStale && status === 'pending' && !error) return null;
+
+  const healthStale = getResourceStaleness(resource);
+  const impairedSource =
+    explicitTopLevelStale ||
+    (Boolean(entry) && status !== 'pending' && status !== 'unknown' && status !== '');
+  const staleFromHealth = Boolean(healthStale) && !hasUnrelatedImpairedPMGSource(resource);
+  if (!impairedSource && !error && !staleFromHealth) return null;
+
+  const age = healthStale?.age ?? null;
+  const ageSuffix = age ? ` (last report ${age} ago)` : '';
+  const prefix =
+    error && ERROR_PMG_SOURCE_STATUS.test(status)
+      ? 'PMG collection error'
+      : 'PMG has not updated this gateway recently';
+  const detail = error
+    ? `${prefix}: ${error}${ageSuffix}`
+    : age
+      ? `No PMG report for ${age}`
+      : prefix;
+  return {
+    badge: age ? `Readings stale · ${age}` : 'Readings stale',
+    age,
+    detail,
+    ...(error ? { error } : {}),
+  };
+};
+
 export const hasStaleMailGatewayReadings = (resource: Resource): boolean =>
-  resource.sourceStatus?.pmg?.status === 'stale';
+  Boolean(getMailGatewayStaleNotice(resource));
 
 const isBadMailGatewayConnection = (status: string): boolean =>
   status === 'degraded' || status === 'warning' || status === 'offline' || status === 'error';
@@ -458,6 +545,7 @@ export const ProxmoxMailGatewayMailFlow: Component<{ resource: Resource }> = (pr
   const degradationReasons = createMemo(() =>
     describeMailGatewayDegradation(props.resource, loaded() ?? null),
   );
+  const staleReadings = createMemo(() => hasStaleMailGatewayReadings(props.resource));
   const name = () =>
     asTrimmedString(props.resource.displayName) ||
     asTrimmedString(props.resource.name) ||
@@ -573,7 +661,7 @@ export const ProxmoxMailGatewayMailFlow: Component<{ resource: Resource }> = (pr
                   <PlatformDetailTableBody>
                     <For each={nodes()}>
                       {(node) => {
-                        const cls = classifyNode(node);
+                        const cls = classifyNode(node, staleReadings());
                         const queue = queueCell(node.queueStatus);
                         return (
                           <TableRow>

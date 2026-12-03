@@ -190,4 +190,48 @@ describe('proxmoxCephClusterDrawerModel', () => {
       detail: 'Proxmox has not updated this cluster recently',
     });
   });
+
+  it('qualifies backend health staleness with report age, keeps pending quiet, and demotes positive service tones when stale', () => {
+    const healthStaleCluster: Resource = {
+      ...cluster({
+        services: [
+          { type: 'mon', running: 3, total: 3 },
+          { type: 'mgr', running: 1, total: 2 },
+        ],
+      }),
+      health: {
+        verdict: 'stale',
+        reasons: [{ code: 'telemetry_stale', detail: '14m' }],
+      },
+    };
+    expect(getCephClusterStaleNotice(healthStaleCluster)).toEqual({
+      badge: 'Stale · 14m',
+      detail: 'No Proxmox report for 14m',
+    });
+
+    const serviceRows = buildCephClusterContentSections(healthStaleCluster).find(
+      ({ label }) => label === 'Services',
+    )?.rows;
+    expect(serviceRows).toEqual([
+      expect.objectContaining({ label: 'MON', value: '3 of 3 running', tone: 'default' }),
+      expect.objectContaining({ label: 'MGR', value: '1 of 2 running', tone: 'warning' }),
+    ]);
+
+    const erroredWithAge: Resource = {
+      ...healthStaleCluster,
+      sourceStatus: {
+        proxmox: { status: 'error', error: 'Proxmox API request timed out' },
+      },
+    };
+    expect(getCephClusterStaleNotice(erroredWithAge)).toEqual({
+      badge: 'Stale · 14m',
+      detail: 'Proxmox collection error: Proxmox API request timed out (last report 14m ago)',
+    });
+
+    const pendingCluster: Resource = {
+      ...cluster({ services: [] }),
+      sourceStatus: { proxmox: { status: 'pending' } },
+    };
+    expect(getCephClusterStaleNotice(pendingCluster)).toBeNull();
+  });
 });
