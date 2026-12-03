@@ -1,0 +1,42 @@
+{
+  "version": 1,
+  "base_sha": "db57b223602770093dec834826106a586c4cb3d2",
+  "verified_at": "2026-12-03T15:34:49Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/platformPage/resourceStaleness.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/platformPage/resourceStaleness.ts": "1ce2f4465c49ef178445e0048d2a9e2517baa0914cf818dce161e77687f4d1eb"
+  },
+  "routes": [
+    "/truenas/overview",
+    "/vmware/health"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900,
+      "theme": "light"
+    },
+    {
+      "width": 390,
+      "height": 900,
+      "theme": "dark"
+    }
+  ],
+  "states": [
+    "Verified paired before (db57b22360 / d7b9973567) vs after on /truenas/overview at 1440x900 light and 390x900 dark: TrueNAS disk sdc with sourceStatus.truenas online, agent stale, and health telemetry_stale (19m) restores amber Stale data badge in Health Alerts (0 -> 1) while fresh disk sdd stays clean.",
+    "Verified paired before vs after on /truenas/overview with sdc alert drawer expanded: restores amber stale-readings notice banner ('Stale data. No TrueNAS report for 19m — showing the last values received. This alert reflects the last report received and may no longer be current.') at both desktop-light and 390px dark mobile with zero horizontal overflow.",
+    "Verified paired before vs after on /vmware/health at 1440x900 light and 390x900 dark: VMware rendering is unchanged — 'Some vSphere health readings are stale' banner stays visible, pure health-stale esxi-health-stale.lab.local retains Stale data, and hybrid esxi-hybrid.lab.local (sourceStatus.vmware online + agent stale) stays quiet. All 12 paired captures visually inspected."
+  ],
+  "console_errors": 0,
+  "page_errors": 0,
+  "interactions": [
+    "Served matching before (db57b22360) and after production Vite builds in offline Chromium via pulse-worker-browser with synthetic /api/resources fixtures.",
+    "Filtered TrueNAS Health Alerts by searching 'stale data' and clearing search, confirming 0 -> 1 match restoration on after build.",
+    "Clicked sdc alert row on /truenas/overview to expand the TrueNAS alert detail drawer and confirmed the restored stale-readings notice at desktop and mobile viewports.",
+    "Navigated to /vmware/health on both builds to confirm VMware health banner and row stale cues remain identical."
+  ],
+  "browser": "Playwright / Chromium via pulse-worker-browser"
+}

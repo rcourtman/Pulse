@@ -268,4 +268,44 @@ describe('TrueNASAlertsTable', () => {
       expect(screen.queryByTestId('truenas-alert-stale-readings-notice')).not.toBeInTheDocument();
     });
   });
+
+  it('keeps Stale data badge, incident search match, and drawer notice when TrueNAS sourceStatus is online and health is telemetry_stale', async () => {
+    const onlineHealthStaleDisk = makeDisk({
+      sourceStatus: {
+        truenas: { status: 'online' },
+        agent: { status: 'stale' },
+      },
+      health: {
+        verdict: 'stale',
+        reasons: [{ code: 'telemetry_stale', detail: '19m' }],
+      },
+    });
+    const rows = buildTrueNASIncidentRows([onlineHealthStaleDisk]);
+    expect(filterTrueNASIncidents(rows, 'stale data', 'all')).toHaveLength(1);
+    expect(filterTrueNASIncidents(rows, 'no truenas report for 19m', 'all')).toHaveLength(1);
+
+    renderInRouter(() => (
+      <TrueNASAlertsTable
+        incidents={rows}
+        scope={[onlineHealthStaleDisk]}
+        emptyIcon={<span />}
+        emptyTitle="No alerts"
+        emptyDescription="No alerts"
+        showToolbar={false}
+      />
+    ));
+
+    const staleRow = screen.getByText('Device /dev/sdc has SMART test failures.').closest('tr')!;
+    expect(within(staleRow).getByText('Stale data')).toHaveAttribute(
+      'data-platform-alert-stale',
+      'truenas',
+    );
+
+    await fireEvent.click(staleRow);
+    const notice = screen.getByTestId('truenas-alert-stale-readings-notice');
+    expect(notice).toHaveTextContent('Stale data.');
+    expect(notice).toHaveTextContent(
+      'No TrueNAS report for 19m — showing the last values received.',
+    );
+  });
 });

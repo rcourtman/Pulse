@@ -127,22 +127,19 @@ export const getPlatformResourceStaleNotice = (
   }
 
   const providerLabel = platform === 'truenas' ? 'TrueNAS' : 'vCenter';
-  const targetSource = platform === 'truenas' ? 'truenas' : 'vmware-vsphere';
   const sourceEntry =
     platform === 'truenas'
       ? (resource.sourceStatus?.truenas ?? getResourceSourceStatus(resource, 'truenas'))
       : (resource.sourceStatus?.vmware ??
         resource.sourceStatus?.['vmware-vsphere'] ??
         getResourceSourceStatus(resource, 'vmware-vsphere'));
-  const entryStatus =
-    typeof sourceEntry?.status === 'string' ? sourceEntry.status.trim().toLowerCase() : '';
-  if (CONNECTED_PROVIDER_STATUSES.has(entryStatus)) return null;
-  if (
-    platform === 'vmware' &&
-    QUIET_VMWARE_PROVIDER_STATUSES.has(entryStatus) &&
-    !asTrimmedString(sourceEntry?.error)
-  ) {
-    return null;
+  if (platform === 'vmware') {
+    const entryStatus =
+      typeof sourceEntry?.status === 'string' ? sourceEntry.status.trim().toLowerCase() : '';
+    if (CONNECTED_PROVIDER_STATUSES.has(entryStatus)) return null;
+    if (QUIET_VMWARE_PROVIDER_STATUSES.has(entryStatus) && !asTrimmedString(sourceEntry?.error)) {
+      return null;
+    }
   }
   const providerNotice = buildProviderStaleNotice(sourceEntry, providerLabel);
   if (providerNotice) {
@@ -152,7 +149,12 @@ export const getPlatformResourceStaleNotice = (
         : providerNotice.detail;
     return { label: providerNotice.badge, detail };
   }
-  if (!healthStale || hasUnrelatedImpairedSourceFor(resource, targetSource)) return null;
+  if (
+    !healthStale ||
+    (platform === 'vmware' && hasUnrelatedImpairedSourceFor(resource, 'vmware-vsphere'))
+  ) {
+    return null;
+  }
   return {
     label: 'Stale data',
     detail: age
