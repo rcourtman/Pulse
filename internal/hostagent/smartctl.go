@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"os/exec"
 	"path"
@@ -87,13 +88,37 @@ type SMARTAttributes struct {
 }
 
 type nvmeSmartHealthInformationLogJSON struct {
-	Temperature     int    `json:"temperature"`
-	AvailableSpare  *int   `json:"available_spare"`
-	PercentageUsed  *int   `json:"percentage_used"`
-	PowerOnHours    *int64 `json:"power_on_hours"`
-	UnsafeShutdowns *int64 `json:"unsafe_shutdowns"`
-	MediaErrors     *int64 `json:"media_errors"`
-	PowerCycles     *int64 `json:"power_cycles"`
+	Temperature     int             `json:"temperature"`
+	AvailableSpare  *int            `json:"available_spare"`
+	PercentageUsed  *int            `json:"percentage_used"`
+	PowerOnHours    json.RawMessage `json:"power_on_hours"`
+	UnsafeShutdowns json.RawMessage `json:"unsafe_shutdowns"`
+	MediaErrors     json.RawMessage `json:"media_errors"`
+	PowerCycles     json.RawMessage `json:"power_cycles"`
+}
+
+// smartctl emits these unsigned 128-bit NVMe counters as decimal JSON
+// integers. Keep the existing int64 report format, using its upper limit as a
+// lower bound for larger values. An absent or invalid counter is not a zero
+// reading and must not invalidate the other SMART observations.
+func normalizeNVMeSMARTCounter(raw json.RawMessage) *int64 {
+	if len(raw) == 0 {
+		return nil
+	}
+	for _, digit := range raw {
+		if digit < '0' || digit > '9' {
+			return nil
+		}
+	}
+	value, err := strconv.ParseUint(string(raw), 10, 63)
+	if err != nil {
+		// A nonempty all-decimal value can only fail here by exceeding
+		// the range; do not turn a positive media-error count into zero.
+		limit := int64(math.MaxInt64)
+		return &limit
+	}
+	result := int64(value)
+	return &result
 }
 
 type lsblkJSON struct {
@@ -2146,16 +2171,12 @@ func parseSMARTAttributes(data *smartctlJSON, diskType string) *SMARTAttributes 
 	if diskType == "nvme" {
 		if data.NVMeSmartHealthInformationLog != nil {
 			nvmeLog := data.NVMeSmartHealthInformationLog
-			if nvmeLog.PowerOnHours != nil {
-				hasData = true
-				value := *nvmeLog.PowerOnHours
-				attrs.PowerOnHours = &value
-			}
-			if nvmeLog.PowerCycles != nil {
-				hasData = true
-				value := *nvmeLog.PowerCycles
-				attrs.PowerCycles = &value
-			}
+			attrs.PowerOnHours = normalizeNVMeSMARTCounter(nvmeLog.PowerOnHours)
+			attrs.PowerCycles = normalizeNVMeSMARTCounter(nvmeLog.PowerCycles)
+			attrs.MediaErrors = normalizeNVMeSMARTCounter(nvmeLog.MediaErrors)
+			attrs.UnsafeShutdowns = normalizeNVMeSMARTCounter(nvmeLog.UnsafeShutdowns)
+			hasData = attrs.PowerOnHours != nil || attrs.PowerCycles != nil ||
+				attrs.MediaErrors != nil || attrs.UnsafeShutdowns != nil
 			if nvmeLog.PercentageUsed != nil {
 				hasData = true
 				value := *nvmeLog.PercentageUsed
@@ -2165,16 +2186,6 @@ func parseSMARTAttributes(data *smartctlJSON, diskType string) *SMARTAttributes 
 				hasData = true
 				value := *nvmeLog.AvailableSpare
 				attrs.AvailableSpare = &value
-			}
-			if nvmeLog.MediaErrors != nil {
-				hasData = true
-				value := *nvmeLog.MediaErrors
-				attrs.MediaErrors = &value
-			}
-			if nvmeLog.UnsafeShutdowns != nil {
-				hasData = true
-				value := *nvmeLog.UnsafeShutdowns
-				attrs.UnsafeShutdowns = &value
 			}
 		}
 	} else if diskType == "sas" || diskType == "scsi" {

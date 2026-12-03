@@ -1,11 +1,28 @@
 package storagehealth
 
 import (
+	"math"
 	"testing"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/models"
 	"github.com/rcourtman/pulse-go-rewrite/pkg/diskinventory"
 )
+
+func TestAssessSampleQualifiesMediaErrorsAtReportingLimit(t *testing.T) {
+	for _, tc := range []struct {
+		count int64
+		want  string
+	}{
+		{54, "Media errors detected (54)"},
+		{math.MaxInt64, "Media errors detected (count at or above reporting limit)"},
+	} {
+		got := AssessSample(Sample{Health: "PASSED", MediaErrors: tc.count})
+		want := Reason{Code: "media_errors", Severity: RiskCritical, Summary: tc.want}
+		if got.Level != RiskCritical || len(got.Reasons) != 1 || got.Reasons[0] != want {
+			t.Errorf("media errors %d: got %+v, want critical reason %+v", tc.count, got, want)
+		}
+	}
+}
 
 // --- AssessSample: comprehensive branch coverage ---
 
