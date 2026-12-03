@@ -2421,6 +2421,7 @@ func (p *PatrolService) VerifyFixResolved(ctx context.Context, resourceID, resou
 	p.mu.Lock()
 	p.lastActivity = endTime
 	p.lastDuration = duration
+	p.lastRunStatus = verifyRecord.Status
 	p.resourcesChecked = verifyRecord.ResourcesChecked
 	p.errorCount = verifyRecord.ErrorCount
 	p.mu.Unlock()

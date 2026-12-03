@@ -597,6 +597,7 @@ type PatrolService struct {
 	lastActivity      time.Time
 	lastDuration      time.Duration
 	resourcesChecked  int
+	lastRunStatus     string
 	errorCount        int
 	lastBlockedReason string
 	lastBlockedCause  PatrolFailureCause

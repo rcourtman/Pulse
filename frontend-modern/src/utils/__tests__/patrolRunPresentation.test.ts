@@ -439,3 +439,22 @@ describe('patrolRunPresentation', () => {
     );
   });
 });
+
+it('shows measured filesystem usage even when the run filed no finding', () => {
+  const run = {
+    status: 'observations' as const,
+    findings_summary: '/fixture-disk on lab-host is 99% full.',
+    duration_ms: 42_000,
+    resources_checked: 1,
+    finding_ids: [],
+    error_count: 0,
+    new_findings: 0,
+    existing_findings: 0,
+    resolved_findings: 0,
+    auto_fix_count: 0,
+  };
+  expect(getPatrolRunOperatorRecordPresentation(run).detail).toBe(run.findings_summary);
+  expect(getPatrolRunRecordSummaryPresentation(run).outcome).toBe(run.findings_summary);
+  expect(getPatrolRunStatusPresentation(run.status).variant).toBe('warning');
+  expect(getPatrolRunPrimaryActionPresentation(run)).toBeUndefined();
+});

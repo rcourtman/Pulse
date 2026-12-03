@@ -34,13 +34,14 @@ import (
 
 // AIAnalysisResult contains the results of an AI analysis
 type AIAnalysisResult struct {
-	Response         string     // The AI's raw response text
-	Findings         []*Finding // Parsed findings from the response
-	RejectedFindings int        // Findings rejected by threshold validation
-	TriageFlags      int        // Number of deterministic triage flags
-	TriageSkippedLLM bool       // Legacy: true for older records where quiet triage skipped LLM
-	InputTokens      int
-	OutputTokens     int
+	filesystemObservation string
+	Response              string     // The AI's raw response text
+	Findings              []*Finding // Parsed findings from the response
+	RejectedFindings      int        // Findings rejected by threshold validation
+	TriageFlags           int        // Number of deterministic triage flags
+	TriageSkippedLLM      bool       // Legacy: true for older records where quiet triage skipped LLM
+	InputTokens           int
+	OutputTokens          int
 	// Prompt-cache buckets, disjoint from InputTokens (providers.ChatResponse).
 	CacheCreationInputTokens int
 	CacheReadInputTokens     int
@@ -248,7 +249,11 @@ func patrolRunAIAnalysisForRecord(result *AIAnalysisResult, ctx patrolRunAnalysi
 		return ""
 	}
 
-	response = replacePatrolSummarySection(response, "Infrastructure Status", renderPatrolRecordStatusLine(ctx))
+	statusLine := renderPatrolRecordStatusLine(ctx)
+	if result.filesystemObservation != "" {
+		statusLine += " " + result.filesystemObservation
+	}
+	response = replacePatrolSummarySection(response, "Infrastructure Status", statusLine)
 	response = replacePatrolSummarySection(response, "Actions Taken", renderPatrolAcceptedActions(result, ctx))
 	return response
 }
@@ -305,6 +310,8 @@ func renderPatrolAcceptedActions(result *AIAnalysisResult, ctx patrolRunAnalysis
 			return alertLine
 		case ctx.FiringAlert != "":
 			return fmt.Sprintf("- No findings reported. The %s is still active.", ctx.FiringAlert)
+		case result != nil && result.filesystemObservation != "":
+			return "- No finding recorded for the high filesystem usage."
 		}
 		return "- No findings reported — all clear."
 	}
@@ -852,6 +859,7 @@ func (p *PatrolService) runAIAnalysisState(ctx context.Context, snap patrolRunti
 			SeededFindingIDs:         seededFindingIDs,
 			QueriedFindingIDs:        adapter.getQueriedFindingIDs(),
 			Forecasts:                triageResult.Intel.forecasts,
+			filesystemObservation:    patrolFilesystemObservation(triageResult.hostFilesystems),
 		}
 	}
 
@@ -1200,10 +1208,12 @@ func (p *PatrolService) buildTriageSeedSectionsState(
 	sections := []seedSection{
 		// P0 — always include.
 		{priority: 0, name: "triage_overview", content: formatTriageOverviewSection(triage)},
+		{priority: 0, name: "filesystem_observation", content: patrolFilesystemObservationBriefing(triage.hostFilesystems)},
 		{priority: 0, name: "operator_objectives", content: p.seedPatrolObjectives(sortedScopedIDs(seedSet), scope != nil, now)},
 		{priority: 0, name: "findings", content: findingsCtx},
 		{priority: 0, name: "health_alerts", content: p.seedHealthAndAlertsState(snap, seedSet, cfg, now)},
 		{priority: 0, name: "scope", content: buildScopeSection(scope, sortedScopedIDs(seedSet))},
+		{priority: 2, name: "host_filesystems", content: patrolFilesystemSeed(triage.hostFilesystems)},
 		{priority: 1, name: "guest_memory_evidence", content: patrolGuestMemoryEvidenceSection(snap, p.buildScopedSetForRuntime(scope, snap), cfg)},
 
 		// P2 — triage already preserves the flagged set, so these sections can

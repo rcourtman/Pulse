@@ -814,3 +814,24 @@ describe('resolvePatrolCheckReadinessState and getPatrolInboxEmptyStatePresentat
     });
   });
 });
+
+it('keeps the last observed filesystem visible in an empty Inbox', () => {
+  const observation = '/fixture-disk on lab-host is 99% full.';
+  const latestRun = {
+    status: 'observations' as const,
+    resources_checked: 1,
+    error_count: 0,
+    findings_summary: observation,
+    completed_at: '2026-12-03T09:00:00Z',
+  };
+  const state = resolvePatrolCheckReadinessState({
+    latestRun,
+    patrolEnabled: true,
+    setupRequired: false,
+    nowMs: Date.parse('2026-12-03T09:01:00Z'),
+  });
+  expect(getPatrolInboxEmptyStatePresentation(state)).toMatchObject({
+    trustworthyCalm: false,
+    detail: observation,
+  });
+});

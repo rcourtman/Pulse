@@ -304,6 +304,9 @@ export function RunHistoryEntry(props: RunHistoryEntryProps) {
               </span>
             </div>
             <div class="flex flex-wrap gap-1.5">
+              <Show when={run.status === 'observations'}>
+                <MetadataBadge tone="warning">High filesystem usage</MetadataBadge>
+              </Show>
               <Show when={run.new_findings > 0}>
                 <MetadataBadge tone="warning">
                   <AlertTriangleIcon class="w-3 h-3" /> {run.new_findings} new

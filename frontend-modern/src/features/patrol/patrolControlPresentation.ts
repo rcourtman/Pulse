@@ -678,6 +678,7 @@ export type PatrolCheckReadinessState =
   | 'failed'
   | 'stale'
   | 'uncovered'
+  | { observation: string }
   | 'ready';
 
 export interface PatrolCheckReadinessInput {
@@ -686,7 +687,7 @@ export interface PatrolCheckReadinessInput {
   checking?: boolean;
   latestRun?:
     | (Pick<PatrolRunRecord, 'error_count' | 'status'> &
-        Partial<Pick<PatrolRunRecord, 'completed_at' | 'resources_checked'>>)
+        Partial<Pick<PatrolRunRecord, 'completed_at' | 'resources_checked' | 'findings_summary'>>)
     | null;
   patrolStatus?:
     | (Pick<PatrolStatus, 'running'> &
@@ -744,12 +745,21 @@ export function resolvePatrolCheckReadinessState(
   const checked = input.latestRun
     ? input.latestRun.resources_checked
     : input.patrolStatus?.resources_checked;
+  if (input.latestRun?.status === 'observations') {
+    return {
+      observation:
+        input.latestRun.findings_summary || 'The last check observed high filesystem usage.',
+    };
+  }
   return normalizeCount(checked) > 0 ? 'ready' : 'uncovered';
 }
 
 export function getPatrolInboxEmptyStatePresentation(
   state: PatrolCheckReadinessState,
 ): PatrolInboxEmptyStatePresentation {
+  if (typeof state === 'object') {
+    return { trustworthyCalm: false, heading: 'High filesystem usage', detail: state.observation };
+  }
   switch (state) {
     case 'setup_required':
       return {

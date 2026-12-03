@@ -765,7 +765,7 @@ func TestFormatTriageBriefing(t *testing.T) {
 	if !strings.Contains(out, "## Resources without triage flags") {
 		t.Fatalf("expected healthy summary section, got:\n%s", out)
 	}
-	if !strings.Contains(out, "Scanned 7 resources: 1 nodes, 2 guests, 1 storage resources (1 pools, 0 physical disks), 1 docker hosts, 1 TrueNAS systems, 1 PBS, 0 PMG.") {
+	if !strings.Contains(out, "Scanned 7 resources: 0 hosts, 1 nodes, 2 guests, 1 storage resources (1 pools, 0 physical disks), 1 docker hosts, 1 TrueNAS systems, 1 PBS, 0 PMG.") {
 		t.Fatalf("expected explicit storage breakdown in scanned summary, got:\n%s", out)
 	}
 	if !strings.Contains(out, "Storage: 1 resources monitored (1 pools, 0 physical disks)") {

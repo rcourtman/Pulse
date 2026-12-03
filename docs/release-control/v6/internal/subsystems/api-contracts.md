@@ -21,6 +21,10 @@
 
 ## Purpose
 
+### Patrol run observations
+
+A completed run can return `status: "observations"` and the measured filesystem usage in `findings_summary` with zero errors and zero findings. History preserves this status and summary on reload. The service reports `healthy: false` when this is the latest run.
+
 ### Patrol run coverage errors
 
 The run history API returns `error_code: "no_resources"` for a full check

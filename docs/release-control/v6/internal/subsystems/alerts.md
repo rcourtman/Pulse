@@ -15,6 +15,10 @@
 
 ## Purpose
 
+### Host filesystem fill policy
+
+Patrol reads the same filesystem identity and usage threshold as the host alert evaluator. The read honors per-mount and inherited settings, hardware defaults, and disabled monitoring. Reading the policy leaves the alert activation and recovery timers untouched.
+
 A runtime-scoped container mute uses the raw Docker host ID. Saving it closes
 open child detector occurrences with a policy reason and clears pending
 confirmations, restart counts and image-update delays. New containers inherit

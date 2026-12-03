@@ -30,12 +30,13 @@ type TriageFlag struct {
 
 // TriageResult is the output of deterministic triage.
 type TriageResult struct {
-	Flags      []TriageFlag
-	Summary    TriageSummary
-	IsQuiet    bool                          // True when no flags AND no active findings
-	Intel      seedIntelligence              // Pre-computed intelligence (anomalies, forecasts, etc.)
-	GuestIntel map[string]*GuestIntelligence // Guest reachability data
-	FlaggedIDs map[string]bool               // Set of flagged resource IDs for scoped seed building
+	hostFilesystems []patrolFilesystemReading
+	Flags           []TriageFlag
+	Summary         TriageSummary
+	IsQuiet         bool                          // True when no flags AND no active findings
+	Intel           seedIntelligence              // Pre-computed intelligence (anomalies, forecasts, etc.)
+	GuestIntel      map[string]*GuestIntelligence // Guest reachability data
+	FlaggedIDs      map[string]bool               // Set of flagged resource IDs for scoped seed building
 	// unalertedStopKeys are the container exits this run was asked to judge
 	// as job or service. A run that completes remembers them.
 	unalertedStopKeys []string
@@ -43,6 +44,7 @@ type TriageResult struct {
 
 // TriageSummary provides top-level infrastructure counts.
 type TriageSummary struct {
+	TotalHosts         int
 	TotalNodes         int
 	TotalGuests        int
 	RunningGuests      int
@@ -73,7 +75,21 @@ func (p *PatrolService) runDeterministicTriageState(
 		thresholds = DefaultPatrolThresholds()
 	}
 
+	var filesystems []patrolFilesystemReading
 	flags := make([]TriageFlag, 0)
+	analyzeHosts := p.GetConfig().AnalyzeHosts
+	if analyzeHosts {
+		filesystems = patrolHostFilesystemReadings(snap, scopedSet, scope)
+		for _, r := range filesystems {
+			if r.high() {
+				flags = append(flags, TriageFlag{
+					ResourceID: r.hostID, ResourceName: r.hostName, ResourceType: "agent",
+					Category: "capacity", Severity: "warning", Reason: r.description(),
+					Metric: "filesystem:" + r.mount, Value: r.percent, Threshold: r.threshold,
+				})
+			}
+		}
+	}
 	flags = append(flags, triageThresholdChecksState(snap, scopedSet, thresholds)...)
 	flags = append(flags, triageAnomalyChecks(intel)...)
 	flags = append(flags, triageBackupChecksState(snap, scopedSet)...)
@@ -99,6 +115,9 @@ func (p *PatrolService) runDeterministicTriageState(
 	}
 
 	summary := triageBuildSummaryState(snap, flaggedIDs)
+	if !analyzeHosts {
+		summary.TotalHosts = 0
+	}
 
 	activeFindings := 0
 	if p != nil && p.findings != nil {
@@ -106,12 +125,13 @@ func (p *PatrolService) runDeterministicTriageState(
 	}
 
 	return &TriageResult{
-		Flags:      flags,
-		Summary:    summary,
-		IsQuiet:    len(flags) == 0 && activeFindings == 0,
-		Intel:      intel,
-		GuestIntel: guestIntel,
-		FlaggedIDs: flaggedIDs,
+		Flags:           flags,
+		hostFilesystems: filesystems,
+		Summary:         summary,
+		IsQuiet:         len(flags) == 0 && activeFindings == 0,
+		Intel:           intel,
+		GuestIntel:      guestIntel,
+		FlaggedIDs:      flaggedIDs,
 
 		unalertedStopKeys: unalertedStopKeys,
 	}
@@ -642,12 +662,13 @@ func formatTriageOverviewSection(triage *TriageResult) string {
 		return "# Deterministic Triage Results\nNo triage data available.\n"
 	}
 
-	scanned := triage.Summary.TotalNodes + triage.Summary.TotalGuests + triage.Summary.TotalStorage +
+	scanned := triage.Summary.TotalHosts + triage.Summary.TotalNodes + triage.Summary.TotalGuests + triage.Summary.TotalStorage +
 		triage.Summary.TotalDocker + triage.Summary.TotalTrueNAS + triage.Summary.TotalPBS + triage.Summary.TotalPMG
 
 	return fmt.Sprintf(
-		"# Deterministic Triage Results\nScanned %d resources: %d nodes, %d guests, %d storage resources (%d pools, %d physical disks), %d docker hosts, %d TrueNAS systems, %d PBS, %d PMG.\n\n",
-		scanned,
+		"# Deterministic Triage Results\nScanned %d %s: %d %s, %d nodes, %d guests, %d storage resources (%d pools, %d physical disks), %d docker hosts, %d TrueNAS systems, %d PBS, %d PMG.\n\n",
+		scanned, seedCountLabel(scanned, "resource", "resources"),
+		triage.Summary.TotalHosts, seedCountLabel(triage.Summary.TotalHosts, "host", "hosts"),
 		triage.Summary.TotalNodes,
 		triage.Summary.TotalGuests,
 		triage.Summary.TotalStorage,
@@ -760,11 +781,13 @@ func formatTriageHealthySummarySection(triage *TriageResult) string {
 		healthyPMG = 0
 	}
 
-	totalHealthy := healthyNodes + healthyGuests + healthyStorage + healthyDocker + healthyTrueNAS + healthyPBS + healthyPMG
+	healthyHosts := max(0, triage.Summary.TotalHosts-triageUniqueFlaggedByType(triage.Flags, "agent"))
+	totalHealthy := healthyHosts + healthyNodes + healthyGuests + healthyStorage + healthyDocker + healthyTrueNAS + healthyPBS + healthyPMG
 
 	var sb strings.Builder
 	sb.WriteString(fmt.Sprintf("## Resources without triage flags (%d)\n", totalHealthy))
 	sb.WriteString("No flag is not proof of health; missing or uncertain readings remain unknown.\n")
+	sb.WriteString(fmt.Sprintf("Hosts: %d unflagged\n", healthyHosts))
 	sb.WriteString(fmt.Sprintf("Nodes: %d unflagged\n", healthyNodes))
 	sb.WriteString(fmt.Sprintf("Guests: %d running, %d stopped\n", triage.Summary.RunningGuests, triage.Summary.StoppedGuests))
 	sb.WriteString(fmt.Sprintf("Storage: %d resources monitored (%d pools, %d physical disks)\n",
@@ -812,6 +835,7 @@ func triageBuildSummaryState(snap patrolRuntimeState, flaggedIDs map[string]bool
 	guests := patrolGuestInventoryRows(snap, nil, nil)
 
 	summary := TriageSummary{
+		TotalHosts:         counts.hosts,
 		TotalNodes:         len(patrolNodeInventoryRows(snap, nil)),
 		TotalStoragePools:  len(storagePools),
 		TotalPhysicalDisks: len(physicalDisks),
@@ -1084,6 +1108,8 @@ func triageThresholdsUnset(thresholds PatrolThresholds) bool {
 
 func triageFlagLabel(flag TriageFlag) string {
 	switch {
+	case flag.Category == "capacity" && strings.HasPrefix(flag.Metric, "filesystem:"):
+		return "High filesystem usage"
 	case flag.Category == "performance" && flag.Metric == "cpu":
 		return "High CPU"
 	case flag.Category == "performance" && flag.Metric == "memory":

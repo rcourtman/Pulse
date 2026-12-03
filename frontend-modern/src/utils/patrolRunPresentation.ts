@@ -142,7 +142,8 @@ export function getPatrolRunOperatorRecordPresentation(
     | 'resolved_findings'
     | 'scope_resource_ids'
     | 'status'
-  >,
+  > &
+    Partial<Pick<PatrolRunRecord, 'findings_summary'>>,
 ): PatrolRunOperatorRecordPresentation {
   const context = formatRunActionContext(run);
   const runtimeFailure = formatPatrolRuntimeFailureSummary({
@@ -160,6 +161,13 @@ export function getPatrolRunOperatorRecordPresentation(
       detail: runtimeFailure
         ? punctuateSentence(`${context}. Runtime issue: ${runtimeFailure}`)
         : `${context}. It ended with issues that need review.`,
+    };
+  }
+
+  if (run.status === 'observations') {
+    return {
+      headline: 'High filesystem usage',
+      detail: run.findings_summary || 'The check observed high filesystem usage.',
     };
   }
 
@@ -251,7 +259,8 @@ export function getPatrolRunRecordSummaryPresentation(
     | 'resources_checked'
     | 'scope_resource_ids'
     | 'status'
-  >,
+  > &
+    Partial<Pick<PatrolRunRecord, 'findings_summary'>>,
 ): PatrolRunRecordSummaryPresentation {
   const coverageSummary = getPatrolRunCoverageSummary(run);
   const duration = formatDurationMs(run.duration_ms);
@@ -263,6 +272,13 @@ export function getPatrolRunRecordSummaryPresentation(
     errorCount: run.error_count,
   });
   const action = getPatrolRunPrimaryActionPresentation(run);
+
+  if (run.status === 'observations' && !run.error_count) {
+    return {
+      summary,
+      outcome: run.findings_summary || 'The check observed high filesystem usage.',
+    };
+  }
 
   if (!isPatrolRunHealthy(run.status, run.error_count)) {
     return {
@@ -322,11 +338,12 @@ export function getPatrolRunStatusPresentation(
         variant: 'danger',
         label: formatIdentifierLabel(normalized),
       };
+    case 'observations':
     case 'issues_found':
       return {
         badgeClass: 'bg-amber-100 text-amber-700 dark:bg-amber-900/25 dark:text-amber-300',
         variant: 'warning',
-        label: 'issues found',
+        label: normalized === 'observations' ? 'observation' : 'issues found',
       };
     case 'healthy':
       if (!findingsSnapshotAvailable) {
