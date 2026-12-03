@@ -1,10 +1,9 @@
 #!/usr/bin/env python3
-"""Run the real copied-recipe deadline controls separately from fast fixtures.
+"""Exercise the copied recipe's group deadline with real GNU timeout.
 
-Both suites are discovered by the existing docs and smoke runners. Keeping the
-three fixed timeout cases in this suite lets the runners overlap the 80-second
-wait with fast checks in another shard, without changing the copied commands,
-timeout, or per-case assertions.
+The fixture first requires the exact documented invocation, then uses a
+shorter timer with the same signal and command. No user-facing timeout,
+collection or assertion is skipped; a synthetic reader must actually start.
 """
 from __future__ import annotations
 
@@ -31,7 +30,7 @@ class PerformanceDeadlineDocsTest(recipe_fixture.PerformanceRecipeFixture, unitt
             if ignore_term:
                 settings["IGNORE_TERM"] = "1"
             started = time.monotonic()
-            result, _ = self.exercise(deployment, **settings)
+            result, _ = self.exercise(deployment, short_deadline=True, **settings)
             return result, time.monotonic() - started
 
         # These three wait-bound controls share no fixture, environment or
@@ -47,7 +46,16 @@ class PerformanceDeadlineDocsTest(recipe_fixture.PerformanceRecipeFixture, unitt
                     result, elapsed = future.result()
                     self.assert_unavailable(result)
                     self.assertEqual(result.returncode, 137)
-                    self.assertLess(elapsed, 83)
+                    self.assertLess(elapsed, 10)
+
+    def test_fixture_refuses_a_different_published_duration(self):
+        copied = recipe_fixture.recipes()["systemd"].replace("KILL 80s", "KILL 81s", 1)
+        with self.assertRaisesRegex(AssertionError, "exact documented timeout"):
+            self.exercise("systemd", copied=copied, short_deadline=True, HANG_TOOL="systemctl")
+
+    def test_fixture_requires_a_hung_reader(self):
+        with self.assertRaisesRegex(AssertionError, "did not exercise a live reader"):
+            self.exercise("docker", short_deadline=True, HANG_TOOL="not-a-tool")
 
     def test_deadline_controls_overlap_and_keep_every_case_gating(self):
         # A barrier is causal proof of three live workers, not a fragile
