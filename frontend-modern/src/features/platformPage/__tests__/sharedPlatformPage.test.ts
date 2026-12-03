@@ -283,6 +283,47 @@ describe('filterPlatformResources', () => {
     );
   });
 
+  it('matches agent/identity hostnames alongside caller-supplied extra search terms and exclusions', () => {
+    const rows: Resource[] = [
+      makeResource({
+        id: 'pmg-agent-host',
+        type: 'pmg',
+        status: 'online',
+        agent: { hostname: 'mx-agent-01.internal' },
+      }),
+      makeResource({
+        id: 'pmg-identity-host',
+        type: 'pmg',
+        status: 'online',
+        identity: { hostname: 'mx-identity-02.internal' },
+      }),
+    ];
+    const extraTerms = (resource: Resource) =>
+      resource.id === 'pmg-agent-host' ? ['readings stale', 'PMG API 503 Service Unavailable'] : [];
+
+    expect(
+      filterPlatformResources(rows, 'mx-agent-01.internal', 'all', undefined, extraTerms).map(
+        (r) => r.id,
+      ),
+    ).toEqual(['pmg-agent-host']);
+    expect(
+      filterPlatformResources(rows, 'mx-identity-02.internal', 'all', undefined, extraTerms).map(
+        (r) => r.id,
+      ),
+    ).toEqual(['pmg-identity-host']);
+    expect(
+      filterPlatformResources(rows, '503', 'all', undefined, extraTerms).map((r) => r.id),
+    ).toEqual(['pmg-agent-host']);
+    expect(
+      filterPlatformResources(rows, '-503', 'all', undefined, extraTerms).map((r) => r.id),
+    ).toEqual(['pmg-identity-host']);
+    expect(
+      filterPlatformResources(rows, '-mx-identity-02', 'all', undefined, extraTerms).map(
+        (r) => r.id,
+      ),
+    ).toEqual(['pmg-agent-host']);
+  });
+
   it('centralizes provider table filter state and row counts', () => {
     createRoot((dispose) => {
       try {

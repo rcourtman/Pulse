@@ -1190,7 +1190,11 @@ const mapResourceStatusToTriad = (
 // platform-agnostic and only knows about the generic Resource surface plus
 // the small number of provider blocks that still consume it directly
 // (Proxmox Mail Gateway, vSphere hosts table).
-const matchesPlatformSearch = (resource: Resource, split: SearchTermSplit): boolean => {
+export const matchesPlatformSearch = (
+  resource: Resource,
+  split: SearchTermSplit,
+  extraTerms?: readonly (string | undefined | null)[],
+): boolean => {
   if (!split.needle && split.excludes.length === 0) return true;
   const haystack = [
     resource.name,
@@ -1217,6 +1221,7 @@ const matchesPlatformSearch = (resource: Resource, split: SearchTermSplit): bool
     resource.vmware?.networkHostNames?.join(' '),
     resource.vmware?.networkVmNames?.join(' '),
     ...(resource.tags ?? []),
+    ...(extraTerms ?? []),
   ]
     .filter((value): value is string => typeof value === 'string')
     .join(' ')
@@ -1229,11 +1234,12 @@ export const filterPlatformResources = (
   search: string,
   status: PlatformResourceStatusFilter,
   resolveStatus: (resource: Resource) => string | undefined = (resource) => resource.status,
+  resolveExtraSearchTerms?: (resource: Resource) => readonly (string | undefined | null)[],
 ): Resource[] => {
   const split = splitSearchExclusions(search);
   const result: Resource[] = [];
   for (const resource of resources) {
-    if (!matchesPlatformSearch(resource, split)) continue;
+    if (!matchesPlatformSearch(resource, split, resolveExtraSearchTerms?.(resource))) continue;
     if (status !== 'all') {
       const mapped = mapResourceStatusToTriad(resolveStatus(resource));
       if (mapped !== status) continue;
