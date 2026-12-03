@@ -530,12 +530,6 @@ func (m *Monitor) acknowledgeDockerCommand(commandID, hostID, status, message st
 
 	m.state.SetDockerHostCommand(resolvedHostID, &cmd.status)
 
-	log.Info().
-		Str("dockerHostID", resolvedHostID).
-		Str("commandID", cmd.status.ID).
-		Str("status", cmd.status.Status).
-		Msg("Docker host acknowledged command")
-
 	// Completed/failed commands should not be sent to agents again. Keep the last status
 	// in state for UI visibility, but clear the active command from memory.
 	if status == DockerCommandStatusFailed || status == DockerCommandStatusCompleted || shouldRemove {

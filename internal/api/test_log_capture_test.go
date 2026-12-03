@@ -2,6 +2,7 @@ package api
 
 import (
 	"bytes"
+	"io"
 	"sync"
 	"testing"
 )
@@ -30,16 +31,17 @@ func (b *lockedLogBuffer) String() string {
 // process-global logger, so background monitor goroutines can log safely.
 type synchronizedTestLogSink struct {
 	mu     sync.Mutex
-	target *lockedLogBuffer
+	target io.Writer
 }
 
 func (s *synchronizedTestLogSink) Write(p []byte) (int, error) {
 	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.target == nil {
+	target := s.target
+	s.mu.Unlock()
+	if target == nil {
 		return len(p), nil
 	}
-	return s.target.Write(p)
+	return target.Write(p)
 }
 
 var (
@@ -55,20 +57,24 @@ var (
 // assertions, while all other test logging continues through the stable sink.
 func captureTestLogs(t testing.TB) *lockedLogBuffer {
 	t.Helper()
-	<-testLogCaptureGate
-
 	buf := &lockedLogBuffer{}
+	setTestLogTarget(t, buf)
+	return buf
+}
+
+// The target must be safe for concurrent writes. It may hold one matching
+// write without preventing unrelated callers from reaching the sink.
+func setTestLogTarget(t testing.TB, target io.Writer) {
+	t.Helper()
+	<-testLogCaptureGate
 	testLogSink.mu.Lock()
-	testLogSink.target = buf
+	testLogSink.target = target
 	testLogSink.mu.Unlock()
 
 	t.Cleanup(func() {
 		testLogSink.mu.Lock()
-		if testLogSink.target == buf {
-			testLogSink.target = nil
-		}
+		testLogSink.target = nil
 		testLogSink.mu.Unlock()
 		testLogCaptureGate <- struct{}{}
 	})
-	return buf
 }
