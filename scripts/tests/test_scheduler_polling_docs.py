@@ -625,8 +625,12 @@ class SchedulerPollingDocsTest(unittest.TestCase):
             "unfinished planning pass remains visible in `pulse_scheduler_poll_planning_age_seconds` until it completes",
             "report zero for up to five minutes, then expire from the scrape",
             "without moving the latest completion timestamp or staleness age backwards",
+            "prefer `pulse_monitor_poll_staleness_seconds` on current builds",
+            "without comparing clocks with Prometheus",
+            "only when both hosts' clocks agree closely enough for your threshold",
         ):
             self.assertIn(expected, adaptive)
+        self.assertNotIn("to check age on either type of exporter", adaptive)
 
         for expected in (
             "`pulse_scheduler_poll_planning_age_seconds`",

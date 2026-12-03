@@ -193,10 +193,16 @@ The separate Prometheus metrics listener binds to `127.0.0.1:9091` by default. `
 
 Stopped or replaced schedulers drop out of the live queue and dead-letter gauges, while any unfinished planning pass remains visible in `pulse_scheduler_poll_planning_age_seconds` until it completes and any worker still holding a claimed poll (or blocked in panic recovery logging) remains visible in `pulse_scheduler_claimed_poll_overdue_seconds` until it returns. Under `POLL_TASK_WORKERS`, a confirmed target removal releases a claim still waiting in `waiting_for_slot` without starting provider setup so another due target can take its turn. Delayed older poll results still increment `pulse_monitor_poll_total` without moving the latest completion timestamp or staleness age backwards.
 
-If a scrape still works but polling stops producing results, use the
+If a scrape still works but polling stops producing results, prefer
+`pulse_monitor_poll_staleness_seconds` on current builds so Pulse measures the
+age on its own clock without comparing clocks with Prometheus (`-1` means a
+failure before any success, and an absent series is not zero). On an older
+exporter whose staleness gauge updates only when a result is recorded, a gauge
+that stays at zero does not rule out a stall: use the
 [last-success timestamp](PROMETHEUS_METRICS.md#check-whether-polling-is-still-running)
-to check age on either type of exporter. A staleness gauge that stays at zero
-on an older build does not rule out a stall. If a circuit breaker is open,
+only when both hosts' clocks agree closely enough for your threshold, or compare
+consecutive `pulse_monitor_poll_total` success counts without a restart. If a
+circuit breaker is open,
 [check the scrape-time retry countdown](PROMETHEUS_METRICS.md#check-whether-backoff-still-explains-the-wait)
 or, on an older exporter, compare the recorded retry time in Scheduler
 Health before attributing the gap to backoff.
