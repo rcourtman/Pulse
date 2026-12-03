@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "base_sha": "e14abbcc359eac5656754872dcd3c982d4cfdb1e",
+  "verified_at": "2026-12-03T01:36:12Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/standalone/StandaloneVirtualMachinesTable.tsx",
+    "frontend-modern/src/features/standalone/standaloneVmTableModel.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/standalone/StandaloneVirtualMachinesTable.tsx": "c5a9dfb506c560b47da9b960eb0d744e09cccc62c3c783bfaad78e1f0d5ed64d",
+    "frontend-modern/src/features/standalone/standaloneVmTableModel.ts": "e8920c875ef7403c8168fc22c844e72c90359f87cef8bc56cfaeb091b8a80173"
+  },
+  "routes": [
+    "/standalone/vms"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900,
+      "theme": "light"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "theme": "dark"
+    }
+  ],
+  "states": [
+    "Identical mixed inventory: stale shutdown, current shutdown, and running VM. Row state, stale cue, vCPU, configured RAM, metrics and facet counts visible.",
+    "Stopped selected during stale telemetry and after a fresh scoped REST snapshot verifies both shutdowns."
+  ],
+  "interactions": [
+    "Open narrow Filters, select Stopped with Enter, and verify row membership and count.",
+    "On the candidate, keyboard-select Attention to find the stale shutdown, return to Stopped, then apply a fresh resource read using the existing metadata refresh event with selection intact."
+  ],
+  "browser": "Playwright 1.56.1 / Chromium 141.0.7390.37"
+}
