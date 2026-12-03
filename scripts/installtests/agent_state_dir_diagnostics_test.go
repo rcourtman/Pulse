@@ -42,7 +42,7 @@ func TestLifecycleAgentFailureEvidence(t *testing.T) {
 		case "exit-seven":
 			script += "exit 7"
 		case "timeout":
-			script += "printf 'PULSE_TEST_FIRST_REPORT assembly_enter=1796288400042\\n'; exec sleep 60"
+			script += "printf 'PULSE_TEST_FIRST_REPORT assembly_enter=1796288400042\\nPULSE_TEST_FIRST_REPORT_ASSEMBLY metrics=3\\n'; exec sleep 60"
 		default:
 			t.Fatalf("unknown diagnostic control %q", mode)
 		}
@@ -50,7 +50,7 @@ func TestLifecycleAgentFailureEvidence(t *testing.T) {
 		proc.traceFirstReport = mode == "timeout"
 		waitForLifecycleOutput(t, proc, "fixture stderr")
 		if proc.traceFirstReport {
-			waitForLifecycleOutput(t, proc, "PULSE_TEST_FIRST_REPORT assembly_enter=1796288400042\n")
+			waitForLifecycleOutput(t, proc, "PULSE_TEST_FIRST_REPORT_ASSEMBLY metrics=3\n")
 		}
 		if mode != "timeout" {
 			select {
@@ -104,6 +104,10 @@ func TestLifecycleAgentFailureEvidence(t *testing.T) {
 				"FIRST_REPORT_CHILD_PHASES assembly_enter_unix_ms=1796288400042 assembly_return_unix_ms=missing transport_enter_unix_ms=missing") {
 				t.Errorf("timeout cleanup lost the partial first-report child witness:\n%s", text)
 			}
+			if tc.mode == "timeout" && !strings.Contains(text,
+				"FIRST_REPORT_ASSEMBLY_PHASES metrics_ms=3 local_sensors_ms=missing topology_ms=missing smart_ms=missing peer_sensors_ms=missing packages_ms=missing cleanup_ms=missing finalize_ms=missing") {
+				t.Errorf("timeout lost the last assembly step reached before cleanup:\n%s", text)
+			}
 			if strings.Contains(text, "WARNING: DATA RACE") {
 				t.Fatalf("control raced while retaining its output:\n%s", text)
 			}
@@ -123,6 +127,21 @@ func TestLifecycleFirstReportChildPhasesAreFixedAndBounded(t *testing.T) {
 	want := "FIRST_REPORT_CHILD_PHASES assembly_enter_unix_ms=42 assembly_return_unix_ms=missing transport_enter_unix_ms=missing"
 	if got := firstReportChildPhases(output); got != want {
 		t.Fatalf("first report summary = %q, want %q", got, want)
+	}
+}
+
+func TestLifecycleFirstReportAssemblyPhasesAreFixedAndBounded(t *testing.T) {
+	t.Parallel()
+	output := "PULSE_TEST_FIRST_REPORT_ASSEMBLY metrics=2\n" +
+		"PULSE_TEST_FIRST_REPORT_ASSEMBLY metrics=3\n" +
+		"PULSE_TEST_FIRST_REPORT_ASSEMBLY local_sensors=5\n" +
+		"PULSE_TEST_FIRST_REPORT_ASSEMBLY topology=6 private-value\n" +
+		"PULSE_TEST_FIRST_REPORT_ASSEMBLY unknown=12\n" +
+		"PULSE_TEST_FIRST_REPORT_ASSEMBLY smart=12345678901234567\n" +
+		"PULSE_TEST_FIRST_REPORT_ASSEMBLY packages=18" // Incomplete final line.
+	want := "FIRST_REPORT_ASSEMBLY_PHASES metrics_ms=2 local_sensors_ms=5 topology_ms=missing smart_ms=missing peer_sensors_ms=missing packages_ms=missing cleanup_ms=missing finalize_ms=missing"
+	if got := firstReportAssemblyPhases(output); got != want {
+		t.Fatalf("assembly phase summary = %q, want %q", got, want)
 	}
 }
 

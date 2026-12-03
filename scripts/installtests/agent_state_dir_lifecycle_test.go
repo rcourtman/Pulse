@@ -275,11 +275,14 @@ func waitForLifecycleState(t *testing.T, timeout time.Duration, describe string,
 			return
 		}
 		if result, exited := proc.result(); exited {
+			proc.logFirstReportAssembly(t)
 			t.Fatalf("pulse-agent exited before %s: %s; %s", describe, result, snapshot.diagnostic())
 		}
 		time.Sleep(100 * time.Millisecond)
 	}
 	final := state.snapshot()
+	// Observe the last available phase before cleanup can stop the child.
+	proc.logFirstReportAssembly(t)
 	t.Fatalf("timed out waiting for %s; %s", describe, final.diagnostic())
 }
 
@@ -431,16 +434,34 @@ func (p *runningLifecycleAgent) diagnostics() string {
 }
 
 func firstReportChildPhases(output string) string {
+	return summarizeFirstReportPhases(output, "PULSE_TEST_FIRST_REPORT ", "FIRST_REPORT_CHILD_PHASES",
+		"_unix_ms", "assembly_enter", "assembly_return", "transport_enter")
+}
+
+func firstReportAssemblyPhases(output string) string {
+	return summarizeFirstReportPhases(output, "PULSE_TEST_FIRST_REPORT_ASSEMBLY ", "FIRST_REPORT_ASSEMBLY_PHASES",
+		"_ms", "metrics", "local_sensors", "topology", "smart", "peer_sensors", "packages", "cleanup", "finalize")
+}
+
+func (p *runningLifecycleAgent) logFirstReportAssembly(t *testing.T) {
+	// Leave the source location in this file for the CI allowlist.
+	if p.traceFirstReport {
+		t.Log(firstReportAssemblyPhases(p.logs.String()))
+	}
+}
+
+func summarizeFirstReportPhases(output, prefix, summary, suffix string, names ...string) string {
 	// Expose only the first exact, numeric marker for each known phase.
-	phases := map[string]string{
-		"assembly_enter": "missing", "assembly_return": "missing", "transport_enter": "missing",
+	phases := make(map[string]string, len(names))
+	for _, name := range names {
+		phases[name] = "missing"
 	}
 	for line := range strings.SplitAfterSeq(output, "\n") {
 		line, complete := strings.CutSuffix(line, "\n")
 		if !complete {
 			continue
 		}
-		payload, ok := strings.CutPrefix(line, "PULSE_TEST_FIRST_REPORT ")
+		payload, ok := strings.CutPrefix(line, prefix)
 		if !ok {
 			continue
 		}
@@ -452,8 +473,12 @@ func firstReportChildPhases(output string) string {
 			phases[phase] = strconv.FormatUint(stamp, 10)
 		}
 	}
-	return fmt.Sprintf("FIRST_REPORT_CHILD_PHASES assembly_enter_unix_ms=%s assembly_return_unix_ms=%s transport_enter_unix_ms=%s",
-		phases["assembly_enter"], phases["assembly_return"], phases["transport_enter"])
+	var line strings.Builder
+	line.WriteString(summary)
+	for _, name := range names {
+		fmt.Fprintf(&line, " %s%s=%s", name, suffix, phases[name])
+	}
+	return line.String()
 }
 
 // Only these synthetic credentials are supplied by this fixture. Keep the raw
@@ -645,6 +670,10 @@ func TestPulseAgentStateDirLifecycleIntegration(t *testing.T) {
 			// all three markers, without changing the report predicate.
 			if phases := firstReportChildPhases(logOutput); strings.Contains(phases, "=missing") {
 				t.Fatalf("initial report passed without complete child phase evidence: %s", phases)
+			}
+			proc.logFirstReportAssembly(t)
+			if phases := firstReportAssemblyPhases(logOutput); strings.Contains(phases, "=missing") {
+				t.Fatalf("initial report passed without complete assembly phase evidence: %s", phases)
 			}
 
 			for path, mode := range map[string]os.FileMode{
