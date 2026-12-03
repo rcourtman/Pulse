@@ -102,8 +102,14 @@ counts answer different questions:
   bar for outcomes and failed guests. Select a bar to show that day's restore
   points in **By date**. Use **Clear day** above the list or select the same
   bar again to remove the day filter. **Running** can mean a fresh read with
-  [no guest result](#backup-task-results-and-backup-age).
-  Stale reads count as **Unknown**.
+  [no guest result](#backup-task-results-and-backup-age). Stale reads count as
+  **Unknown**. In the **Last 24h** header summary, a complete window with zero
+  recorded tasks shows neutral **No jobs recorded** rather than a green zero or
+  success badge, because a complete summary can end before the request and does
+  not assert that no backup ran. An incomplete window with no recorded outcomes
+  shows **No outcomes observed** alongside **incomplete data**, while unreadable
+  counts show **Last 24h unavailable** or **History unavailable** with a
+  **Retry backup jobs** action rather than implying zero jobs.
 - Guest **snapshots** can contribute to completed-point totals. They are not
   independent backups and do not fill Coverage's **Last backup**. If a
   completed backup's date is unavailable or in the future, the latest backup
