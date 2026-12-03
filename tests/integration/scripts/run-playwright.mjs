@@ -82,6 +82,33 @@ function reportFailure(phase, err) {
   if (exitCode === 0) exitCode = 1;
 }
 
+async function resolvePlaywrightArgs(args, env) {
+  const tier = String(env.PULSE_E2E_TIER || '').trim().toLowerCase();
+  const hasShard = args.some((arg) => arg === '--shard' || arg.startsWith('--shard='));
+  if (tier !== 'stable' || !hasShard) {
+    return args;
+  }
+
+  let helper;
+  try {
+    helper = await import(new URL('./e2e-stable-shards.mjs', import.meta.url));
+  } catch (err) {
+    if (err?.code === 'ERR_MODULE_NOT_FOUND' || err?.code === 'ENOENT') {
+      return args;
+    }
+    throw err;
+  }
+
+  const resolved = await helper.resolveWeightedStableShardArgs(args, env);
+  if (resolved.weighted) {
+    console.log(
+      `[integration] stable shard ${resolved.shardIndex}/${resolved.totalShards}: ${resolved.specCount} weighted specs (est ${resolved.estimatedSeconds.toFixed(1)}s)`,
+    );
+    return resolved.args;
+  }
+  return args;
+}
+
 try {
   verifyLock = await writeManagedVerifyLock(childEnv);
   setupStarted = true;
@@ -89,7 +116,8 @@ try {
   // A failed setup may already have started a managed runtime. Keep its
   // failure, skip Playwright, and still reach the existing teardown below.
   if (exitCode === 0) {
-    exitCode = await run(npxCmd, ['playwright', 'test', ...playwrightArgs], { env: childEnv });
+    const effectivePlaywrightArgs = await resolvePlaywrightArgs(playwrightArgs, childEnv);
+    exitCode = await run(npxCmd, ['playwright', 'test', ...effectivePlaywrightArgs], { env: childEnv });
   }
 } catch (err) {
   reportFailure('setup or test launch', err);

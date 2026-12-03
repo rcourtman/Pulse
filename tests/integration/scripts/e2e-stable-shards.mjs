@@ -1,0 +1,220 @@
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const defaultIntegrationRoot = path.resolve(__dirname, '..');
+
+const TRUTHY_VALUES = new Set(['1', 'true', 'yes', 'on']);
+
+const DISQUALIFYING_FLAGS = new Set([
+  '--config',
+  '-c',
+  '--debug',
+  '--grep',
+  '-g',
+  '--grep-invert',
+  '--headed',
+  '--last-failed',
+  '--list',
+  '--only-changed',
+  '--project',
+  '--test-list',
+  '--ui',
+]);
+
+const VALUE_TAKING_PASSTHROUGH_FLAGS = new Set([
+  '--global-timeout',
+  '--max-failures',
+  '--output',
+  '--repeat-each',
+  '--reporter',
+  '--retries',
+  '--timeout',
+  '--trace',
+  '--workers',
+  '-j',
+  '-x',
+]);
+
+function isTruthy(value) {
+  return TRUTHY_VALUES.has(String(value || '').trim().toLowerCase());
+}
+
+export function parseShardArg(args) {
+  let parsed = null;
+  const remainingArgs = [];
+
+  for (let i = 0; i < args.length; i += 1) {
+    const arg = args[i];
+    let rawSpec = null;
+
+    if (arg === '--shard') {
+      if (i + 1 >= args.length) return null;
+      rawSpec = args[i + 1];
+      i += 1;
+    } else if (arg.startsWith('--shard=')) {
+      rawSpec = arg.slice('--shard='.length);
+    } else {
+      remainingArgs.push(arg);
+      continue;
+    }
+
+    if (parsed !== null) return null;
+    const match = /^(\d+)\/(\d+)$/.exec(String(rawSpec).trim());
+    if (!match) return null;
+    const index = Number(match[1]);
+    const total = Number(match[2]);
+    if (!Number.isInteger(index) || !Number.isInteger(total) || total < 2 || index < 1 || index > total) {
+      return null;
+    }
+    parsed = { index, total };
+  }
+
+  if (!parsed) return null;
+  return { ...parsed, remainingArgs };
+}
+
+export function hasDisqualifyingArg(args) {
+  for (let i = 0; i < args.length; i += 1) {
+    const arg = args[i];
+    if (arg === '--') return true;
+    if (!arg.startsWith('-')) return true;
+
+    const eqIdx = arg.indexOf('=');
+    const flag = eqIdx === -1 ? arg : arg.slice(0, eqIdx);
+    if (DISQUALIFYING_FLAGS.has(flag)) return true;
+
+    if (eqIdx === -1 && VALUE_TAKING_PASSTHROUGH_FLAGS.has(flag)) {
+      i += 1;
+    }
+  }
+  return false;
+}
+
+export async function listStableSpecFiles({ testsRoot, probationSpecs, quarantinedSpecs }) {
+  const excluded = new Set(
+    [...probationSpecs, ...quarantinedSpecs].map((entry) => String(entry).replace(/^\*\*\//, '')),
+  );
+  const specs = [];
+
+  async function walk(directory, relativeDirectory = '') {
+    const entries = await fs.readdir(directory, { withFileTypes: true });
+    for (const entry of entries) {
+      if (entry.isDirectory()) {
+        await walk(path.join(directory, entry.name), `${relativeDirectory}${entry.name}/`);
+      } else if (entry.name.endsWith('.spec.ts')) {
+        const rel = `${relativeDirectory}${entry.name}`;
+        if (!excluded.has(rel)) {
+          specs.push(rel);
+        }
+      }
+    }
+  }
+
+  await walk(testsRoot);
+  return specs.sort();
+}
+
+export function partitionStableSpecs(specs, weightsData, totalShards) {
+  const rawDefault = Number(weightsData?.defaultSeconds);
+  const defaultSeconds = Number.isFinite(rawDefault) && rawDefault > 0 ? rawDefault : 10.0;
+  const specWeights = weightsData?.specs && typeof weightsData.specs === 'object' ? weightsData.specs : {};
+
+  const weighted = specs.map((spec) => {
+    const raw = Number(specWeights[spec]);
+    const weight = Number.isFinite(raw) && raw > 0 ? raw : defaultSeconds;
+    return { spec, weight };
+  });
+
+  weighted.sort((a, b) => (b.weight !== a.weight ? b.weight - a.weight : a.spec.localeCompare(b.spec)));
+
+  const buckets = Array.from({ length: totalShards }, () => []);
+  const loads = Array.from({ length: totalShards }, () => 0);
+  let totalWeight = 0;
+  let maxWeight = 0;
+
+  for (const item of weighted) {
+    totalWeight += item.weight;
+    if (item.weight > maxWeight) maxWeight = item.weight;
+
+    let bestIndex = 0;
+    for (let i = 1; i < totalShards; i += 1) {
+      if (
+        loads[i] < loads[bestIndex] ||
+        (loads[i] === loads[bestIndex] && buckets[i].length < buckets[bestIndex].length)
+      ) {
+        bestIndex = i;
+      }
+    }
+    buckets[bestIndex].push(item.spec);
+    loads[bestIndex] += item.weight;
+  }
+
+  for (const bucket of buckets) {
+    bucket.sort();
+  }
+
+  return { buckets, loads, totalWeight, maxWeight };
+}
+
+export async function resolveWeightedStableShardArgs(args, env = process.env, options = {}) {
+  const tier = String(env.PULSE_E2E_TIER || '').trim().toLowerCase();
+  if (tier !== 'stable' || isTruthy(env.PULSE_E2E_DISABLE_WEIGHTED_SHARDS)) {
+    return { weighted: false, args };
+  }
+
+  const shard = parseShardArg(args);
+  if (!shard || hasDisqualifyingArg(shard.remainingArgs)) {
+    return { weighted: false, args };
+  }
+
+  const integrationRoot = options.integrationRoot || defaultIntegrationRoot;
+  const testsRoot = options.testsRoot || path.join(integrationRoot, 'tests');
+  const weightsPath = options.weightsPath || path.join(integrationRoot, 'e2e-stable-seconds.json');
+
+  let probationSpecs = options.probationSpecs;
+  let quarantinedSpecs = options.quarantinedSpecs;
+  if (!probationSpecs || !quarantinedSpecs) {
+    const tiering = await import(new URL('../e2e-tiering.mjs', import.meta.url));
+    probationSpecs = tiering.PROBATION_SPECS;
+    quarantinedSpecs = tiering.QUARANTINED_SPECS;
+  }
+
+  let weightsData = options.weightsData;
+  if (!weightsData) {
+    weightsData = JSON.parse(await fs.readFile(weightsPath, 'utf8'));
+  }
+
+  const specs = await listStableSpecFiles({ testsRoot, probationSpecs, quarantinedSpecs });
+  if (specs.length < shard.total) {
+    return { weighted: false, args };
+  }
+
+  const { buckets, loads, totalWeight, maxWeight } = partitionStableSpecs(
+    specs,
+    weightsData,
+    shard.total,
+  );
+
+  // If a single spec outweighs an ideal shard (for example, 8-shard main runs
+  // where Playwright's native sharding splits one multi-project spec across
+  // shards), fall back to native --shard=i/N so we never worsen peak load.
+  if (maxWeight > totalWeight / shard.total) {
+    return { weighted: false, args };
+  }
+
+  const selected = buckets[shard.index - 1];
+  if (!selected || selected.length === 0) {
+    return { weighted: false, args };
+  }
+
+  return {
+    weighted: true,
+    args: [...shard.remainingArgs, ...selected.map((spec) => `tests/${spec}`)],
+    shardIndex: shard.index,
+    totalShards: shard.total,
+    specCount: selected.length,
+    estimatedSeconds: loads[shard.index - 1],
+  };
+}
