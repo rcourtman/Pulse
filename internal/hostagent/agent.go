@@ -1306,6 +1306,7 @@ func (a *Agent) buildReport(ctx context.Context) (agentshost.Report, error) {
 	unraidData := a.collectUnraidStorage(unraidCtx)
 	cancelUnraid()
 
+	markFirstReportAssemblyStep(ctx, firstReportMetrics)
 	collectCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 
@@ -1320,6 +1321,7 @@ func (a *Agent) buildReport(ctx context.Context) (agentshost.Report, error) {
 	}
 
 	// Collect temperature data (best effort - don't fail if unavailable)
+	markFirstReportAssemblyStep(ctx, firstReportLocalSensors)
 	sensorData := a.collectTemperatures(collectCtx)
 	sensorData.Custom = a.customSensors.collect(collectCtx)
 
@@ -1332,6 +1334,7 @@ func (a *Agent) buildReport(ctx context.Context) (agentshost.Report, error) {
 	// Collect local libvirt domain inventory on KVM-capable Linux hosts.
 	// The collector uses a read-only connection and its own bounded deadline so
 	// an unavailable hypervisor cannot delay the rest of the host report.
+	markFirstReportAssemblyStep(ctx, firstReportTopology)
 	libvirtData := a.collectLibvirtInventory(ctx)
 
 	// XCP-ng exposes pool inventory through the local, read-only xe CLI. It has
@@ -1346,6 +1349,7 @@ func (a *Agent) buildReport(ctx context.Context) (agentshost.Report, error) {
 	// Collect S.M.A.R.T. disk data after topology owners. Enumeration and each
 	// device probe have their own deadlines; a single shared 10-second budget
 	// caused later disks on larger arrays to be cancelled before their probe.
+	markFirstReportAssemblyStep(ctx, firstReportSMART)
 	smartData := a.collectSMARTData(ctx, runtimeConfig.diskExclude, unraidData)
 	if len(smartData) > 0 {
 		annotateSMARTWithDiskIO(smartData, snapshot.DiskIO)
@@ -1355,17 +1359,21 @@ func (a *Agent) buildReport(ctx context.Context) (agentshost.Report, error) {
 	// Collect temperature data from Proxmox cluster peers via SSH (best effort).
 	// Uses parent ctx, not collectCtx — cluster SSH has its own 15s budget that
 	// would be capped by collectCtx's 10s timeout.
+	markFirstReportAssemblyStep(ctx, firstReportPeerSensors)
 	clusterSensors := a.collectClusterSensors(ctx)
 
+	markFirstReportAssemblyStep(ctx, firstReportPackages)
 	packageUpdateCtx, cancelPackageUpdates := context.WithTimeout(ctx, 20*time.Second)
 	packageUpdates := a.currentPackageUpdateStatus(packageUpdateCtx)
 	cancelPackageUpdates()
+	markFirstReportAssemblyStep(ctx, firstReportCleanup)
 	storageCleanupCtx, cancelStorageCleanup := context.WithTimeout(ctx, 20*time.Second)
 	storageCleanup := a.currentStorageCleanupStatus(storageCleanupCtx)
 	cancelStorageCleanup()
 
 	// Carry updated_from on the first freshly built v6 report only. If that
 	// report is buffered, the buffered copy still retains the field for retry.
+	markFirstReportAssemblyStep(ctx, firstReportFinalize)
 	updatedFrom := a.updatedFrom
 	if updatedFrom != "" {
 		a.updatedFrom = ""

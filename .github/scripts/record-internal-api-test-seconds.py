@@ -64,6 +64,8 @@ HELD_OUTPUT_MEMORY_BYTES = 64 * 1024
 LIFECYCLE_PACKAGE = "github.com/rcourtman/pulse-go-rewrite/scripts/installtests"
 LIFECYCLE_TEST = "TestPulseAgentStateDirLifecycleIntegration"
 LIFECYCLE_ARMS = frozenset({"default_state_commands_disabled", "custom_state_commands_enabled"})
+ASSEMBLY_PHASES = ("metrics", "local_sensors", "topology", "smart",
+                   "peer_sensors", "packages", "cleanup", "finalize")
 FIRST_REPORT_PHASES = re.compile(
     r"[ \t]+agent_state_dir_lifecycle_test\.go:[0-9]{1,5}: "
     r"(FIRST_REPORT_PHASES start_unix_ms=[0-9]{1,16} "
@@ -71,7 +73,10 @@ FIRST_REPORT_PHASES = re.compile(
     r"attempt_ms=(?:missing|[0-9]{1,9}) observed_ms=[0-9]{1,9} predicate=(?:true|false)"
     r"|FIRST_REPORT_CHILD_PHASES assembly_enter_unix_ms=(?:missing|[0-9]{1,16}) "
     r"assembly_return_unix_ms=(?:missing|[0-9]{1,16}) "
-    r"transport_enter_unix_ms=(?:missing|[0-9]{1,16}))\n"
+    r"transport_enter_unix_ms=(?:missing|[0-9]{1,16})"
+    r"|FIRST_REPORT_ASSEMBLY_PHASES "
+    + " ".join(rf"{phase}_ms=(?:missing|[0-9]{{1,16}})" for phase in ASSEMBLY_PHASES)
+    + r")\n"
 )
 
 

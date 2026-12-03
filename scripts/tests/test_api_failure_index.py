@@ -63,6 +63,12 @@ class APIFailureIndexTest(unittest.TestCase):
                       'assembly_return_unix_ms=1796288403999 transport_enter_unix_ms=1796288404010')
         child_partial = ('FIRST_REPORT_CHILD_PHASES assembly_enter_unix_ms=1796288400101 '
                          'assembly_return_unix_ms=missing transport_enter_unix_ms=missing')
+        assembly_good = ('FIRST_REPORT_ASSEMBLY_PHASES metrics_ms=0 local_sensors_ms=90 '
+                         'topology_ms=105 smart_ms=142 peer_sensors_ms=150 packages_ms=180 '
+                         'cleanup_ms=3800 finalize_ms=3880')
+        assembly_partial = ('FIRST_REPORT_ASSEMBLY_PHASES metrics_ms=0 local_sensors_ms=90 '
+                            'topology_ms=105 smart_ms=142 peer_sensors_ms=150 packages_ms=180 '
+                            'cleanup_ms=missing finalize_ms=missing')
         default = 'default_state_commands_disabled'
         custom = 'custom_state_commands_enabled'
         for verdict in ('pass', 'fail'):
@@ -72,23 +78,28 @@ class APIFailureIndexTest(unittest.TestCase):
 
                 stream = row('run', root)
                 expected = []
-                for arm, phases, child in ((default, good, child_good),
-                                           (custom, good, child_good) if verdict == 'pass'
-                                           else (custom, timeout, child_partial)):
+                for arm, phases, child, assembly in (
+                    (default, good, child_good, assembly_good),
+                    (custom, good, child_good, assembly_good) if verdict == 'pass'
+                    else (custom, timeout, child_partial, assembly_partial),
+                ):
                     test = f'{root}/{arm}'
                     stream += row('run', test)
-                    for marker in (phases, child):
+                    for marker in (phases, child, assembly):
                         stream += row('output', test, prefix + marker + '\n') * 2
                         expected.append(f'{arm}: {marker}')
                     stream += row(verdict, test)
                 stream += (row('output', f'{root}/foreign-arm', prefix + child_good + '\n') +
                            row('output', root + '/' + default, prefix + good + ' trailing-text\n') +
+                           row('output', root + '/' + default,
+                               prefix + assembly_good.replace('packages_ms=180', 'packages_ms=secret') + '\n') +
                            row(verdict, root) + row(verdict))
                 result, _, index, raw = self.record(stream, [root], package)
                 self.assertEqual(result.returncode, int(verdict == 'fail'), result.stderr)
                 self.assertEqual(index['package_terminal_action'], verdict)
                 self.assertNotIn('start_unix_ms', raw)
                 self.assertNotIn('assembly_enter_unix_ms', raw)
+                self.assertNotIn('metrics_ms', raw)
                 promoted = [line for line in result.stdout.splitlines() if line.startswith((default, custom))]
                 self.assertEqual(promoted, expected)
                 if verdict == 'pass':
