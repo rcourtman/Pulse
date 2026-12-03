@@ -505,10 +505,16 @@ export async function acknowledgeFinding(
  */
 export async function resolveFinding(
   findingId: string,
+  resolutionNote?: string,
 ): Promise<{ success: boolean; message: string }> {
+  const trimmedNote = resolutionNote?.trim();
+  const payload: { finding_id: string; resolution_note?: string } = { finding_id: findingId };
+  if (trimmedNote) {
+    payload.resolution_note = trimmedNote;
+  }
   return apiFetchJSON('/api/ai/patrol/resolve', {
     method: 'POST',
-    body: JSON.stringify({ finding_id: findingId }),
+    body: JSON.stringify(payload),
   });
 }
 

@@ -286,3 +286,43 @@ describe('getPatrolFindingsOnSubject', () => {
     ]);
   });
 });
+
+describe('direct patrol_finding attention matching', () => {
+  const makeFinding = (overrides: Partial<UnifiedFinding> = {}): UnifiedFinding => ({
+    id: 'finding-direct-1',
+    source: 'ai-patrol',
+    resourceId: 'node:pve-main',
+    resourceName: 'pve-main',
+    resourceType: 'node',
+    category: 'reliability',
+    severity: 'warning',
+    title: 'Sustained CPU load on pve-main',
+    description: 'CPU stayed above 85% for 25 minutes.',
+    detectedAt: '2026-10-24T07:00:00Z',
+    status: 'active',
+    ...overrides,
+  });
+
+  it('matches a direct patrol_finding attention item by finding id without requiring mirrorsAlertId', () => {
+    const directItem = attentionItem({
+      id: 'finding-direct-1',
+      operationalRecordId: 'finding-direct-1',
+      kind: 'patrol_finding',
+      subjectResourceId: 'node:pve-main',
+    });
+    const ownFinding = makeFinding({
+      id: 'finding-direct-1',
+      resourceId: 'node:pve-main',
+      title: 'Sustained CPU load on pve-main',
+    });
+    const siblingFinding = makeFinding({
+      id: 'finding-sibling-2',
+      resourceId: 'node:pve-main',
+      title: 'Backup overdue on pve-main',
+    });
+
+    expect(
+      getLinkedPatrolFindings(directItem, [ownFinding, siblingFinding]).map((f) => f.id),
+    ).toEqual(['finding-direct-1']);
+  });
+});

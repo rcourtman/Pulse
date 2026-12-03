@@ -15,6 +15,11 @@
 
 ## Purpose
 
+### Patrol Inbox owns direct finding resolution and lasting decisions without self-referential duplication (2 December 2026)
+
+A direct `patrol_finding` Inbox item matches its own Patrol finding record by ID in addition to alert-mirrored matching, so operators can mark it resolved, remember it as expected, dismiss it, or create a suppression rule directly in the Inbox detail pane while keeping `Mark reviewed` distinct from resolving the underlying issue. Direct findings omit duplicate plain-summary callouts when no investigation answer or waiting action adds context, exclude themselves from same-resource sibling lists so they never refer to themselves as a separate alert, and expand vertically without desktop nested-box clipping.
+
+
 ### Patrol setup stays interactive while off and empty Inbox never claims unverified health (2 December 2026)
 
 When Patrol requires setup, the setup card on the Inbox tab stays interactive even while Patrol is turned off, so operators can connect a provider and run the model check without implicitly enabling scheduled background scans. The independent operational Inbox remains available alongside setup for alert-backed items, and its empty state distinguishes Patrol readiness (`setup_required`, `off`, `pending_first_check`, `checking`, `failed`, `stale`, `uncovered`, and `ready`): it only shows the green calm reassurance after Patrol is ready and has completed a fresh healthy check with positive resource coverage. Protection posture metadata appears in the Inbox detail strip only when the item carries a protection posture.

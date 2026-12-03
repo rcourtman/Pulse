@@ -448,6 +448,23 @@ describe('aiIntelligenceStore', () => {
     expect(getPatrolFindings).toHaveBeenCalledTimes(1);
   });
 
+  it('forwards optional resolution notes when resolving a finding', async () => {
+    vi.mocked(resolveFinding).mockResolvedValueOnce({ success: true, message: 'ok' } as never);
+    vi.mocked(AIAPI.getUnifiedFindings).mockResolvedValueOnce({ findings: [] } as never);
+    vi.mocked(getPatrolFindings).mockResolvedValueOnce([]);
+
+    const ok = await aiIntelligenceStore.resolveFinding(
+      'finding-resolve-note',
+      'Restarted stalled backup worker',
+    );
+
+    expect(ok).toBe(true);
+    expect(resolveFinding).toHaveBeenCalledWith(
+      'finding-resolve-note',
+      'Restarted stalled backup worker',
+    );
+  });
+
   it('reopens a dismissed finding and refreshes full Patrol history', async () => {
     vi.mocked(reopenFinding).mockResolvedValueOnce({ success: true, message: 'ok' } as never);
     vi.mocked(AIAPI.getUnifiedFindings).mockResolvedValueOnce({ findings: [] } as never);

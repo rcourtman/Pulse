@@ -617,9 +617,13 @@ export const aiIntelligenceStore = {
   // out-of-band. Mirrors the existing acknowledge/snooze/dismiss store
   // pattern: call the server, refresh both finding sources, swallow errors
   // into a boolean for the caller's UX feedback.
-  async resolveFinding(findingId: string) {
+  async resolveFinding(findingId: string, resolutionNote?: string) {
     try {
-      await resolveFinding(findingId);
+      if (resolutionNote !== undefined) {
+        await resolveFinding(findingId, resolutionNote);
+      } else {
+        await resolveFinding(findingId);
+      }
       await Promise.all([this.loadFindings(), this.loadPatrolFindings()]);
       return true;
     } catch (e) {

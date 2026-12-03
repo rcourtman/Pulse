@@ -152,7 +152,7 @@ describe('PatrolIntelligenceSurface finding handoff', () => {
     renderSurface();
     fireEvent.click(screen.getByRole('button', { name: /^Finding options and history/ }));
     expect(
-      screen.getByText(/Resolve or dismiss findings, remember expected behavior/),
+      screen.getByText(/Inspect past Patrol checks and full finding history/),
     ).toBeInTheDocument();
     expect(
       screen.queryByText(/Choose Finding options on an active finding/),
