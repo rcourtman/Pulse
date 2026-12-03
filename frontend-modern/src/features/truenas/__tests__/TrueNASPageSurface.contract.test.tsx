@@ -220,6 +220,54 @@ describe('TrueNASPageSurface contract', () => {
     expect(screen.getByTestId('alerts-table')).toHaveAttribute('data-rows', '1');
   });
 
+  it('warns on TrueNAS collection errors and backend health staleness on Overview and clears on recovery', () => {
+    const system = makeResource({ id: 'nas', type: 'agent' });
+    const [resources, setRows] = createSignal([system]);
+    mockUseUnifiedResources.mockReturnValue({
+      resources,
+      loading: () => false,
+      error: () => null,
+      refetch: vi.fn(),
+    });
+    render(() => <TrueNASPageSurface />);
+
+    const notice = () => screen.queryByTestId('truenas-overview-stale-notice');
+    expect(notice()).not.toBeInTheDocument();
+
+    setRows([
+      {
+        ...system,
+        sourceStatus: {
+          agent: { status: 'online' },
+          truenas: { status: 'error', error: 'API key unauthorized' },
+        },
+      },
+    ]);
+    expect(notice()).toBeInTheDocument();
+    expect(notice()).toHaveTextContent('Some TrueNAS readings are stale');
+
+    setRows([
+      {
+        ...system,
+        sourceStatus: { truenas: { status: 'online' } },
+        health: {
+          verdict: 'stale',
+          reasons: [{ code: 'telemetry_stale', detail: '19m' }],
+        },
+      },
+    ]);
+    expect(notice()).toBeInTheDocument();
+
+    setRows([
+      {
+        ...system,
+        sourceStatus: { truenas: { status: 'online' } },
+        health: { verdict: 'ok', reasons: [] },
+      },
+    ]);
+    expect(notice()).not.toBeInTheDocument();
+  });
+
   it('surfaces stale agent-backed TrueNAS systems', () => {
     mockVersionInfo.mockReturnValue({
       version: 'v6.0.0-rc.6',

@@ -52,14 +52,48 @@ export const buildProviderStaleNotice = (
   };
 };
 
+const getHealthStaleness = (
+  resource: Pick<Resource, 'health'> | undefined | null,
+): { age: string | null } | null => {
+  const health = resource?.health;
+  if (!health) return null;
+  const reason = health.reasons?.find((entry) => entry.code === 'telemetry_stale');
+  if (!reason && health.verdict !== 'stale') return null;
+  const age = asTrimmedString(reason?.detail) || null;
+  return { age };
+};
+
 // Prefer top-level sourceStatus written by live WebSocket and REST adaptation,
 // falling back to platformData.sourceStatus for older fixtures so live recovery
 // clears a stale REST copy without waiting for a reload.
-export const getTrueNASStaleNotice = (resource: Resource): TrueNASStaleNotice | null =>
+export const getTrueNASProviderSourceNotice = (resource: Resource): TrueNASStaleNotice | null =>
   buildProviderStaleNotice(
     resource.sourceStatus?.truenas ?? getResourceSourceStatus(resource, 'truenas'),
     'TrueNAS',
   );
+
+export const getTrueNASStaleNotice = (resource: Resource): TrueNASStaleNotice | null => {
+  const providerNotice = getTrueNASProviderSourceNotice(resource);
+  const healthStale = getHealthStaleness(resource);
+  const age = healthStale?.age ?? null;
+  if (providerNotice) {
+    const detail =
+      age && !providerNotice.detail.includes(age)
+        ? `${providerNotice.detail} (last report ${age} ago)`
+        : providerNotice.detail;
+    return {
+      ...providerNotice,
+      detail,
+    };
+  }
+  if (!healthStale) return null;
+  return {
+    badge: 'Stale data',
+    detail: age
+      ? `No TrueNAS report for ${age} — showing the last values received.`
+      : 'TrueNAS has not updated this recently',
+  };
+};
 
 export const isTrueNASSourceImpaired = (resource: Resource): boolean =>
   getTrueNASStaleNotice(resource) !== null;

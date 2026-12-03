@@ -25,6 +25,12 @@ import {
   getAgentFirstReportStatusIndicator,
   isTrueNASSystemResource,
 } from '@/utils/agentResources';
+import {
+  ensureStaleNoticeSentence,
+  getResourceStaleness,
+} from '@/features/platformPage/resourceStaleness';
+import { getResourceSourceHealth, getResourceSourceStatus } from '@/utils/resourceSourceHealth';
+import { getTrueNASStaleNotice } from '@/utils/truenasDatasetState';
 import { getVmwareStaleNotice } from '@/utils/vmwareDisplay';
 
 const finiteMetric = (value: number | undefined): number | undefined =>
@@ -227,11 +233,56 @@ const resourceTemperature = (resource: Resource): number | undefined =>
 const isResourceTemperatureCurrent = (resource: Resource): boolean =>
   isPhysicalDiskTemperatureCurrent(resource.physicalDisk?.collection);
 
+const isTrueNASScopedResource = (resource: Resource): boolean =>
+  resource.platformType === 'truenas' ||
+  resource.platformScopes?.includes('truenas') === true ||
+  resource.sources?.includes('truenas') === true ||
+  resource.storage?.platform === 'truenas' ||
+  isTrueNASSystemResource(resource);
+
+const getRetainedTrueNASReading = (
+  resource: Resource,
+): { kind: 'system' | 'storage' | 'disk'; message: string } | null => {
+  if (!isTrueNASScopedResource(resource)) return null;
+  const stale = getTrueNASStaleNotice(resource);
+  if (!stale) return null;
+  const message = ensureStaleNoticeSentence(stale.detail);
+  if (isTrueNASSystemResource(resource)) {
+    // Keep live Pulse-agent host metrics flowing when only the TrueNAS API
+    // stalled, unless backend health itself marked the system stale.
+    if (
+      getResourceSourceHealth(resource, 'agent') === 'connected' &&
+      !getResourceStaleness(resource)
+    ) {
+      return null;
+    }
+    return { kind: 'system', message };
+  }
+  if (resource.type === 'storage' || resource.type === 'pool' || resource.type === 'dataset') {
+    return { kind: 'storage', message };
+  }
+  if (resource.type === 'physical_disk') {
+    return { kind: 'disk', message };
+  }
+  return null;
+};
+
+const isVmwareScopedStorage = (resource: Resource): boolean =>
+  resource.type === 'storage' &&
+  (resource.platformType === 'vmware-vsphere' ||
+    resource.platformScopes?.includes('vmware-vsphere') === true ||
+    resource.sources?.includes('vmware-vsphere') === true ||
+    resource.sources?.includes('vmware') === true ||
+    Boolean(resource.vmware) ||
+    Boolean(resource.sourceStatus?.vmware) ||
+    Boolean(resource.sourceStatus?.['vmware-vsphere']) ||
+    Boolean(getResourceSourceStatus(resource, 'vmware-vsphere')));
+
 const getRetainedVcenterReading = (resource: Resource) => {
   const isHost =
     resource.type === 'agent' &&
     (resource.platformType === 'vmware-vsphere' || Boolean(resource.vmware));
-  if (!isHost && resource.type !== 'storage') return null;
+  if (!isHost && !isVmwareScopedStorage(resource)) return null;
   const stale = getVmwareStaleNotice(resource);
   return stale
     ? {
@@ -286,6 +337,37 @@ export const getResourceMetricsHistoryDeferredMetrics = (
       metrics.usage = { lastKnownValue: finiteMetric(getDiskPercent(resource)), message };
     }
   }
+  const retainedTrueNAS = getRetainedTrueNASReading(resource);
+  if (retainedTrueNAS) {
+    const { kind, message } = retainedTrueNAS;
+    if (kind === 'system') {
+      for (const [metric, lastKnownValue] of Object.entries({
+        cpu: finiteMetric(resource.cpu?.current),
+        memory: resource.memory ? finiteMetric(getMemoryPercent(resource)) : undefined,
+        disk: resource.disk ? finiteMetric(getDiskPercent(resource)) : undefined,
+        netin: finiteMetric(resource.network?.rxBytes),
+        netout: finiteMetric(resource.network?.txBytes),
+        diskread: finiteMetric(resource.diskIO?.readRate),
+        diskwrite: finiteMetric(resource.diskIO?.writeRate),
+        temperature: finiteMetric(resourceTemperature(resource)),
+      })) {
+        if (metric === 'cpu' || metric === 'memory' || lastKnownValue !== undefined) {
+          metrics[metric] = { lastKnownValue, message };
+        }
+      }
+    } else if (kind === 'storage') {
+      metrics.usage = { lastKnownValue: finiteMetric(getDiskPercent(resource)), message };
+    } else if (kind === 'disk') {
+      const diskTemp = finiteMetric(resourceTemperature(resource));
+      if (diskTemp !== undefined) {
+        metrics.smart_temp = { lastKnownValue: diskTemp, message };
+      }
+      const readRate = finiteMetric(resource.diskIO?.readRate);
+      const writeRate = finiteMetric(resource.diskIO?.writeRate);
+      if (readRate !== undefined) metrics.diskread = { lastKnownValue: readRate, message };
+      if (writeRate !== undefined) metrics.diskwrite = { lastKnownValue: writeRate, message };
+    }
+  }
   if (!isResourceTemperatureCurrent(resource)) {
     const temperature = resourceTemperature(resource);
     const retained = getPhysicalDiskTemperaturePresentation({
@@ -307,15 +389,20 @@ export const getResourceMetricsHistoryCurrentMetrics = (
 ): Record<string, number | undefined> => {
   if (getAgentFirstReportStatusIndicator(resource)) return {};
   const retainedVcenter = getRetainedVcenterReading(resource);
-  const hideHost = retainedVcenter?.isHost === true;
+  const retainedTrueNAS = getRetainedTrueNASReading(resource);
+  const hideHost = retainedVcenter?.isHost === true || retainedTrueNAS?.kind === 'system';
+  const hideStorage =
+    (retainedVcenter !== null && !retainedVcenter.isHost) || retainedTrueNAS?.kind === 'storage';
+  const hideDisk = retainedTrueNAS?.kind === 'disk';
   const disk = guestDiskReading(resource);
   const diskPercent =
-    resource.disk && (!disk || disk.state === 'current')
+    !hideHost && resource.disk && (!disk || disk.state === 'current')
       ? finiteMetric(getDiskPercent(resource))
       : undefined;
-  const temperature = isResourceTemperatureCurrent(resource)
-    ? finiteMetric(resourceTemperature(resource))
-    : undefined;
+  const temperature =
+    !hideHost && !hideDisk && isResourceTemperatureCurrent(resource)
+      ? finiteMetric(resourceTemperature(resource))
+      : undefined;
   const memory = memoryReading(resource);
   return {
     cpu: hideHost ? undefined : finiteMetric(resource.cpu?.current),
@@ -323,16 +410,16 @@ export const getResourceMetricsHistoryCurrentMetrics = (
       !hideHost && resource.memory && (!memory || memory.state === 'current')
         ? finiteMetric(getMemoryPercent(resource))
         : undefined,
-    disk: diskPercent,
-    usage: retainedVcenter && !hideHost ? undefined : diskPercent,
+    disk: hideStorage || hideDisk ? undefined : diskPercent,
+    usage: hideStorage ? undefined : diskPercent,
     netin: hideHost ? undefined : finiteMetric(resource.network?.rxBytes),
     netout: hideHost ? undefined : finiteMetric(resource.network?.txBytes),
-    diskread: hideHost ? undefined : finiteMetric(resource.diskIO?.readRate),
-    diskwrite: hideHost ? undefined : finiteMetric(resource.diskIO?.writeRate),
+    diskread: hideHost || hideDisk ? undefined : finiteMetric(resource.diskIO?.readRate),
+    diskwrite: hideHost || hideDisk ? undefined : finiteMetric(resource.diskIO?.writeRate),
     temperature,
     smart_temp: temperature,
-    gpu: getResourceGPUUtilizationPercent(resource),
-    gpu_memory: getResourceGPUMemoryPercent(resource),
-    gpu_temperature: getResourceGPUTemperatureCelsius(resource),
+    gpu: hideHost ? undefined : getResourceGPUUtilizationPercent(resource),
+    gpu_memory: hideHost ? undefined : getResourceGPUMemoryPercent(resource),
+    gpu_temperature: hideHost ? undefined : getResourceGPUTemperatureCelsius(resource),
   };
 };

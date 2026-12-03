@@ -13,6 +13,7 @@ import { TRUENAS_QUERY_PARAMS } from '@/routing/resourceLinks';
 import { useUnifiedResources, type UnifiedResourceFacets } from '@/hooks/useUnifiedResources';
 import { updateStore } from '@/stores/updates';
 import type { Resource } from '@/types/resource';
+import { getResourceStaleness } from '@/features/platformPage/resourceStaleness';
 import { getResourceSourceStatus } from '@/utils/resourceSourceHealth';
 import {
   PlatformErrorState,
@@ -32,6 +33,7 @@ import {
   TRUENAS_TAB_SPECS,
   buildTrueNASPageModel,
   getTrueNASPageTabSpecs,
+  getTrueNASStaleNotice,
   type TrueNASPageModel,
   type TrueNASPageTabId,
   type TrueNASStorageKindFilter,
@@ -59,8 +61,18 @@ const VALID_TABS = new Set<TrueNASPageTabId>(TRUENAS_TAB_SPECS.map((tab) => tab.
 const TrueNASIcon = getPlatformIcon('truenas');
 const truenasIcon = () => <TrueNASIcon class="h-6 w-6 text-slate-400" />;
 
-const hasStaleTrueNASReading = (resource: Resource) =>
-  getResourceSourceStatus(resource, TRUENAS_PLATFORM_FILTER)?.status === 'stale';
+const isPendingTrueNASSource = (resource: Resource): boolean => {
+  const status = getResourceSourceStatus(resource, TRUENAS_PLATFORM_FILTER)?.status;
+  return typeof status === 'string' && status.trim().toLowerCase() === 'pending';
+};
+
+const hasStaleTrueNASReading = (resource: Resource): boolean => {
+  if (!getTrueNASStaleNotice(resource)) return false;
+  // Initial discovery ("pending") is not stale polling unless backend health
+  // explicitly marked the resource stale.
+  if (isPendingTrueNASSource(resource) && !getResourceStaleness(resource)) return false;
+  return true;
+};
 
 export function TrueNASPageSurface() {
   const location = useLocation();
@@ -199,6 +211,7 @@ export function TrueNASPageSurface() {
                 <Show when={hasStaleOverviewReadings()}>
                   <div
                     role="status"
+                    data-testid="truenas-overview-stale-notice"
                     class="flex items-start gap-2 rounded-xs border border-amber-300 bg-amber-50/70 px-3 py-2.5 text-amber-950 dark:border-amber-900/70 dark:bg-amber-950/20 dark:text-amber-100"
                   >
                     <AlertTriangle class="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />

@@ -497,4 +497,122 @@ describe('resourceDetailDrawerTrueNASModel', () => {
       'WWN',
     ]);
   });
+
+  it('drops false-green success tones and surfaces Readings on stale or collection-errored TrueNAS drawers', () => {
+    const staleHealth = {
+      verdict: 'stale' as const,
+      reasons: [{ code: 'telemetry_stale', detail: '19m' }],
+    };
+    const errorSource = { truenas: { status: 'error', error: 'API key unauthorized' } };
+
+    const staleSystem = baseResource({
+      type: 'agent',
+      platformScopes: ['truenas'],
+      health: staleHealth,
+      truenas: {
+        hostname: 'nas-archive',
+        protectionReduced: false,
+        rebuildInProgress: false,
+        services: [{ id: '1', service: 'smb', enabled: true, state: 'RUNNING' }],
+      },
+    });
+    const systemSections = buildTrueNASDetailSections(staleSystem);
+    expect(systemSections.flatMap((s) => s.rows).some((r) => r.tone === 'success')).toBe(false);
+    expect(systemSections[0]?.rows[0]).toMatchObject({
+      label: 'Readings',
+      value: 'No TrueNAS report for 19m — showing the last values received.',
+      tone: 'warning',
+    });
+
+    const stalePool = baseResource({
+      type: 'storage',
+      platformScopes: ['truenas'],
+      health: staleHealth,
+      storage: {
+        type: 'zfs-pool',
+        topology: 'pool',
+        platform: 'truenas',
+        zfsPoolState: 'ONLINE',
+        protectionReduced: false,
+      },
+    });
+    const poolSections = buildTrueNASDetailSections(stalePool);
+    const poolHealthRows = poolSections.find((s) => s.label === 'Health')?.rows ?? [];
+    expect(poolHealthRows).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ label: 'State', value: 'ONLINE', tone: 'default' }),
+        expect.objectContaining({ label: 'Protection reduced', value: 'No', tone: 'default' }),
+      ]),
+    );
+    expect(poolSections.flatMap((s) => s.rows).some((r) => r.tone === 'success')).toBe(false);
+
+    const erroredDisk = baseResource({
+      type: 'physical_disk',
+      platformScopes: ['truenas'],
+      sourceStatus: errorSource,
+      physicalDisk: { devPath: '/dev/nvme0n1', health: 'PASSED', temperature: 38 },
+    });
+    const diskSections = buildTrueNASDetailSections(erroredDisk);
+    expect(diskSections.find((s) => s.label === 'Health')?.rows).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ label: 'Health', value: 'Passed', tone: 'default' }),
+      ]),
+    );
+    expect(diskSections[0]?.rows[0]).toMatchObject({
+      label: 'Readings',
+      value: 'TrueNAS collection error: API key unauthorized',
+      tone: 'warning',
+    });
+
+    const staleApp = baseResource({
+      type: 'app-container',
+      sourceStatus: errorSource,
+      truenas: {
+        app: {
+          name: 'nextcloud',
+          state: 'RUNNING',
+          upgradeAvailable: false,
+          imageUpdatesAvailable: false,
+        },
+      },
+    });
+    const staleVm = baseResource({
+      type: 'vm',
+      health: staleHealth,
+      truenas: { vm: { name: 'debian', state: 'RUNNING' } },
+    });
+    const staleShare = baseResource({
+      type: 'network-share',
+      sourceStatus: errorSource,
+      truenas: { share: { name: 'media', protocol: 'SMB', enabled: true } },
+    });
+    for (const resource of [staleApp, staleVm, staleShare]) {
+      const rows = buildTrueNASDetailSections(resource).flatMap((s) => s.rows);
+      expect(rows.some((r) => r.label === 'Readings' && r.tone === 'warning')).toBe(true);
+      expect(rows.some((r) => r.tone === 'success')).toBe(false);
+    }
+
+    // Degraded/warning tones remain preserved on stale pools.
+    const staleDegradedPool = baseResource({
+      type: 'storage',
+      platformScopes: ['truenas'],
+      sourceStatus: errorSource,
+      storage: {
+        type: 'zfs-pool',
+        topology: 'pool',
+        platform: 'truenas',
+        zfsPoolState: 'DEGRADED',
+        protectionReduced: true,
+      },
+    });
+    const degradedRows = buildTrueNASDetailSections(staleDegradedPool).find(
+      (s) => s.label === 'Health',
+    )?.rows;
+    expect(degradedRows).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ label: 'State', value: 'DEGRADED', tone: 'warning' }),
+        expect.objectContaining({ label: 'Protection reduced', value: 'Yes', tone: 'warning' }),
+      ]),
+    );
+  });
 });

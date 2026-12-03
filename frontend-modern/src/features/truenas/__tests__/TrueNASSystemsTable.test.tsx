@@ -256,4 +256,52 @@ describe('TrueNASSystemsTable', () => {
     expect(recoveredRow?.querySelector('[title="online"]')).not.toBeNull();
     expect(recoveredRow?.querySelector('[data-truenas-system-stale="true"]')).toBeNull();
   });
+
+  it('qualifies backend health-stale TrueNAS systems as degraded with report age even when sourceStatus is absent or online', async () => {
+    const healthStale = makeSystem({
+      id: 'truenas-health-stale',
+      name: 'truenas-health-stale',
+      status: 'online',
+      sourceStatus: { truenas: { status: 'online' } },
+      health: {
+        verdict: 'stale',
+        reasons: [{ code: 'telemetry_stale', detail: '19m' }],
+      },
+    });
+    const fresh = makeSystem({
+      id: 'truenas-fresh',
+      name: 'truenas-fresh',
+      status: 'online',
+      sourceStatus: { truenas: { status: 'online' } },
+    });
+
+    const { container } = render(() => (
+      <TrueNASSystemsTable
+        systems={[healthStale, fresh]}
+        scope={[healthStale, fresh]}
+        emptyIcon={<span />}
+        emptyTitle="No systems"
+        emptyDescription="No systems"
+      />
+    ));
+
+    const staleRow = container.querySelector('[data-truenas-system-row="truenas-health-stale"]');
+    expect(staleRow?.querySelector('[title="degraded"]')).not.toBeNull();
+    const staleCue = staleRow?.querySelector('[data-truenas-system-stale="true"]');
+    expect(staleCue).toHaveTextContent('Stale data');
+    expect(staleCue).toHaveAttribute(
+      'title',
+      'No TrueNAS report for 19m — showing the last values received.',
+    );
+
+    await fireEvent.click(
+      within(screen.getByRole('group', { name: 'Status' })).getByRole('button', {
+        name: /^Degraded, 1$/,
+      }),
+    );
+    expect(
+      container.querySelector('[data-truenas-system-row="truenas-health-stale"]'),
+    ).not.toBeNull();
+    expect(container.querySelector('[data-truenas-system-row="truenas-fresh"]')).toBeNull();
+  });
 });

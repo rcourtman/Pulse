@@ -154,4 +154,102 @@ describe('canonical History filesystem source ownership', () => {
     expect(current(value)).toMatchObject({ disk: 62, usage: 62 });
     expect(deferred(value).disk).toBeUndefined();
   });
+
+  it('defers stale TrueNAS system, pool, and disk drawer history while keeping live hybrid agent metrics', () => {
+    const staleApiSystem = {
+      id: 'truenas:nas-archive',
+      type: 'agent',
+      name: 'nas-archive',
+      status: 'online',
+      platformType: 'truenas',
+      platformScopes: ['truenas'],
+      sources: ['truenas'],
+      cpu: { current: 18 },
+      memory: { current: 50, used: 16, total: 32 },
+      disk: { current: 50, used: 10, total: 20 },
+      temperature: 39,
+      truenas: { hostname: 'nas-archive' },
+      health: { verdict: 'stale', reasons: [{ code: 'telemetry_stale', detail: '19m' }] },
+    } as Resource;
+    expect(current(staleApiSystem)).toMatchObject({
+      cpu: undefined,
+      memory: undefined,
+      disk: undefined,
+      temperature: undefined,
+    });
+    expect(deferred(staleApiSystem)).toMatchObject({
+      cpu: {
+        lastKnownValue: 18,
+        message: 'No TrueNAS report for 19m — showing the last values received.',
+      },
+      memory: { lastKnownValue: 50 },
+      disk: { lastKnownValue: 50 },
+      temperature: { lastKnownValue: 39 },
+    });
+
+    const hybridWithLiveAgent = {
+      ...staleApiSystem,
+      id: 'truenas:nas-hybrid',
+      sources: ['agent', 'truenas'],
+      health: undefined,
+      sourceStatus: {
+        agent: { status: 'online' },
+        truenas: { status: 'error', error: 'API key unauthorized' },
+      },
+    } as Resource;
+    expect(current(hybridWithLiveAgent)).toMatchObject({ cpu: 18, memory: 50 });
+    expect(deferred(hybridWithLiveAgent).cpu).toBeUndefined();
+
+    const stalePool = {
+      id: 'truenas:pool:tank',
+      type: 'storage',
+      name: 'tank',
+      status: 'online',
+      platformType: 'truenas',
+      platformScopes: ['truenas'],
+      sources: ['truenas'],
+      disk: { current: 50, used: 12, total: 24 },
+      storage: { topology: 'pool', platform: 'truenas', zfsPoolState: 'ONLINE' },
+      health: { verdict: 'stale', reasons: [{ code: 'telemetry_stale', detail: '19m' }] },
+    } as Resource;
+    expect(current(stalePool)).toMatchObject({ usage: undefined, disk: undefined });
+    expect(deferred(stalePool).usage).toEqual({
+      lastKnownValue: 50,
+      message: 'No TrueNAS report for 19m — showing the last values received.',
+    });
+
+    const erroredDisk = {
+      id: 'truenas:disk:nvme0n1',
+      type: 'physical_disk',
+      name: 'nvme0n1',
+      displayName: 'nvme0n1',
+      status: 'online',
+      platformId: 'truenas-1',
+      platformType: 'truenas',
+      platformScopes: ['truenas'],
+      sourceType: 'api',
+      sources: ['truenas'],
+      lastSeen: 1_700_000_000_000,
+      sourceStatus: { truenas: { status: 'error', error: 'API key unauthorized' } },
+      physicalDisk: { devPath: '/dev/nvme0n1', temperature: 38, health: 'PASSED' },
+    } as Resource;
+    expect(current(erroredDisk)).toMatchObject({ smart_temp: undefined, temperature: undefined });
+    expect(deferred(erroredDisk).smart_temp).toEqual({
+      lastKnownValue: 38,
+      message: 'TrueNAS collection error: API key unauthorized.',
+    });
+
+    const staleProxmoxStorage = {
+      id: 'pve:storage:local-zfs',
+      type: 'storage',
+      name: 'local-zfs',
+      status: 'online',
+      platformType: 'proxmox-pve',
+      platformScopes: ['proxmox-pve'],
+      sources: ['proxmox-pve'],
+      disk: { current: 61, used: 61, total: 100 },
+      health: { verdict: 'stale', reasons: [{ code: 'telemetry_stale', detail: '19m' }] },
+    } as Resource;
+    expect(deferred(staleProxmoxStorage).usage).toBeUndefined();
+  });
 });

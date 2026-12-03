@@ -1169,7 +1169,8 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
             "frontend-modern/src/features/truenas/TrueNASPageSurface.tsx"
         )
         for marker in (
-            "getResourceSourceStatus(resource, TRUENAS_PLATFORM_FILTER)?.status === 'stale'",
+            "getTrueNASStaleNotice(resource)",
+            "isPendingTrueNASSource(resource) && !getResourceStaleness(resource)",
             "Some TrueNAS readings are stale",
             "An online Pulse agent does not confirm that TrueNAS is still updating.",
             "Health alerts may be missing or still reflect an earlier poll.",
