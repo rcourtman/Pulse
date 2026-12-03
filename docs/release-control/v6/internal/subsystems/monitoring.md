@@ -1006,6 +1006,15 @@ returned, even after cancellation. Completion, not launch, starts the next
 ordinary interval. The owner captures the runtime before dispatch and copies
 node origins/statuses; a later core cycle cannot mutate its read inputs.
 
+Shortening the live backup polling interval or re-enabling backup polling
+clears the PVE and PBS cadence timestamps without releasing active owners.
+Completion advances the ordinary interval only while the admission timestamp
+still exists. An older scan therefore cannot undo the save: the first
+ordinary eligible provider poll after that scan finishes may start one catch-up
+scan. A longer interval does not request a catch-up.
+`TestBackupPollCompletionRespectsSavedCadence` covers both providers with an
+active scan during the save, a tick before it finishes, and ticks afterwards.
+
 Client replacement (including fallback), runtime replacement and connection
 retirement cancel/invalidate that owner. Each local acceptance boundary checks
 the owner and registered client under the same publication fence used by those
