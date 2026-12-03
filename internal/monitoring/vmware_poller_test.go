@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -17,6 +18,97 @@ import (
 	"github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
 	"github.com/rcourtman/pulse-go-rewrite/internal/vmware"
 )
+
+func TestVMwarePollerCachedReadCopiesInConnectionOrder(t *testing.T) {
+	poller := NewVMwarePoller(nil, time.Minute)
+	at := time.Unix(100, 0).UTC()
+	cachedAt := at
+	poller.cachedRecordsByOrg["default"] = map[string][]unifiedresources.IngestRecord{
+		"c": {{SourceID: "c:vm"}},
+		"b": nil,
+		"a": {{SourceID: "a:host"}, {SourceID: "a:vm"}},
+	}
+	poller.cachedChangesByOrg["default"] = map[string][]unifiedresources.ResourceChange{
+		"c": {{ID: "c:event"}},
+		"b": {},
+		"a": {{ID: "a:event", OccurredAt: &cachedAt, RelatedResources: []string{"a:vm"}, Metadata: map[string]any{"state": "complete"}}},
+	}
+	poller.cachedRecordsByOrg["other"] = map[string][]unifiedresources.IngestRecord{
+		"a": {{SourceID: "other:vm"}},
+	}
+	poller.cachedChangesByOrg["other"] = map[string][]unifiedresources.ResourceChange{
+		"a": {{ID: "other:event"}},
+	}
+	if poller.SupplementalRecords(nil, "missing") != nil || poller.SupplementalChanges(nil, "missing") != nil {
+		t.Fatal("an unknown org returned cached data")
+	}
+	records := poller.SupplementalRecords(nil, " ")
+	recordIDs := make([]string, 0, len(records))
+	for _, item := range records {
+		recordIDs = append(recordIDs, item.SourceID)
+	}
+	if !slices.Equal(recordIDs, []string{"a:host", "a:vm", "c:vm"}) {
+		t.Fatalf("record order or scope changed: %v", recordIDs)
+	}
+	changes := poller.SupplementalChanges(nil, " ")
+	if len(changes) != 2 || changes[0].ID != "a:event" || changes[1].ID != "c:event" {
+		t.Fatalf("activity order or scope changed: %+v", changes)
+	}
+	records[0].SourceID = "mutated"
+	changes[0].ID = "mutated"
+	*changes[0].OccurredAt = time.Time{}
+	changes[0].RelatedResources[0] = "mutated"
+	changes[0].Metadata["state"] = "mutated"
+
+	if got := poller.SupplementalRecords(nil, "default")[0].SourceID; got != "a:host" {
+		t.Fatalf("record write changed the cache: %q", got)
+	}
+	original := poller.SupplementalChanges(nil, "default")[0]
+	if original.ID != "a:event" || !original.OccurredAt.Equal(at) ||
+		original.RelatedResources[0] != "a:vm" || original.Metadata["state"] != "complete" {
+		t.Fatalf("activity write changed the cache: %+v", original)
+	}
+}
+
+func TestVMwarePollerCachedReadsDuringReplacementAndRemoval(t *testing.T) {
+	poller := NewVMwarePoller(nil, time.Minute)
+	records := make(map[string][]unifiedresources.IngestRecord)
+	changes := make(map[string][]unifiedresources.ResourceChange)
+	poller.cachedRecordsByOrg["default"] = records
+	poller.cachedChangesByOrg["default"] = changes
+
+	start := make(chan struct{})
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		<-start
+		for i := range 256 {
+			generation := fmt.Sprint(i)
+			poller.mu.Lock()
+			records["conn"] = []unifiedresources.IngestRecord{{SourceID: generation}, {SourceID: generation}}
+			changes["conn"] = []unifiedresources.ResourceChange{{ID: generation}, {ID: generation}}
+			poller.mu.Unlock()
+			poller.mu.Lock()
+			delete(records, "conn")
+			delete(changes, "conn")
+			poller.mu.Unlock()
+		}
+	}()
+	close(start)
+	t.Cleanup(func() { <-done })
+	for range 256 {
+		if got := poller.SupplementalRecords(nil, "default"); got != nil && (len(got) != 2 || got[0].SourceID != got[1].SourceID) {
+			t.Fatalf("inventory read mixed batches: %+v", got)
+		}
+		if got := poller.SupplementalChanges(nil, "default"); got != nil && (len(got) != 2 || got[0].ID != got[1].ID) {
+			t.Fatalf("activity read mixed batches: %+v", got)
+		}
+	}
+	<-done
+	if poller.SupplementalRecords(nil, "default") != nil || poller.SupplementalChanges(nil, "default") != nil {
+		t.Fatal("a new read after retirement returned discarded data")
+	}
+}
 
 func TestVMwarePollerPollsConfiguredConnections(t *testing.T) {
 	previous := vmware.IsFeatureEnabled()

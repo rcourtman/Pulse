@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -116,6 +117,8 @@ type VMwarePoller struct {
 	configsByOrg map[string]map[string]config.VMwareVCenterInstance
 	// statusByOrg is keyed by orgID, then connection ID.
 	statusByOrg map[string]map[string]*vmwareConnectionRuntimeStatus
+	// Published cache batches are replaced or removed under mu, never edited
+	// in place. Readers can hold an old batch while copying it outside mu.
 	// cachedRecordsByOrg is keyed by orgID, then connection ID.
 	cachedRecordsByOrg map[string]map[string][]unifiedresources.IngestRecord
 	// cachedChangesByOrg is keyed by orgID, then connection ID.
@@ -681,30 +684,16 @@ func (p *VMwarePoller) GetCurrentRecordsForOrg(orgID string) []unifiedresources.
 	}
 
 	p.mu.Lock()
-	defer p.mu.Unlock()
-
-	recordsByConnection := p.cachedRecordsByOrg[orgID]
-	if len(recordsByConnection) == 0 {
-		return nil
-	}
-
-	connectionIDs := make([]string, 0, len(recordsByConnection))
-	for connectionID := range recordsByConnection {
-		connectionIDs = append(connectionIDs, connectionID)
-	}
-	sort.Strings(connectionIDs)
-
-	total := 0
-	for _, connectionID := range connectionIDs {
-		total += len(recordsByConnection[connectionID])
-	}
+	batches, total := captureVMwareBatches(p.cachedRecordsByOrg[orgID])
+	p.mu.Unlock()
 	if total == 0 {
 		return nil
 	}
 
 	records := make([]unifiedresources.IngestRecord, 0, total)
-	for _, connectionID := range connectionIDs {
-		records = append(records, cloneIngestRecords(recordsByConnection[connectionID])...)
+	sortVMwareBatches(batches)
+	for _, batch := range batches {
+		records = append(records, batch.items...)
 	}
 	return records
 }
@@ -754,56 +743,71 @@ func (p *VMwarePoller) GetCurrentChangesForOrg(orgID string) []unifiedresources.
 	}
 
 	p.mu.Lock()
-	defer p.mu.Unlock()
-
-	changesByConnection := p.cachedChangesByOrg[orgID]
-	if len(changesByConnection) == 0 {
-		return nil
-	}
-
-	connectionIDs := make([]string, 0, len(changesByConnection))
-	for connectionID := range changesByConnection {
-		connectionIDs = append(connectionIDs, connectionID)
-	}
-	sort.Strings(connectionIDs)
-
-	total := 0
-	for _, connectionID := range connectionIDs {
-		total += len(changesByConnection[connectionID])
-	}
+	batches, total := captureVMwareBatches(p.cachedChangesByOrg[orgID])
+	p.mu.Unlock()
 	if total == 0 {
 		return nil
 	}
 
 	changes := make([]unifiedresources.ResourceChange, 0, total)
-	for _, connectionID := range connectionIDs {
-		changes = append(changes, cloneResourceChanges(changesByConnection[connectionID])...)
+	sortVMwareBatches(batches)
+	for _, batch := range batches {
+		changes = appendClonedResourceChanges(changes, batch.items)
 	}
 	return changes
+}
+
+type vmwareCacheBatch[T any] struct {
+	connectionID string
+	items        []T
+}
+
+// captureVMwareBatches takes a point-in-time view of one org under the
+// caller's lock. Sorting and copying individual items are reader work.
+func captureVMwareBatches[T any](byConnection map[string][]T) ([]vmwareCacheBatch[T], int) {
+	batches := make([]vmwareCacheBatch[T], 0, len(byConnection))
+	total := 0
+	for id, items := range byConnection {
+		if len(items) != 0 {
+			batches = append(batches, vmwareCacheBatch[T]{connectionID: id, items: items})
+			total += len(items)
+		}
+	}
+	return batches, total
+}
+
+func sortVMwareBatches[T any](batches []vmwareCacheBatch[T]) {
+	slices.SortFunc(batches, func(a, b vmwareCacheBatch[T]) int {
+		return strings.Compare(a.connectionID, b.connectionID)
+	})
 }
 
 func cloneResourceChanges(in []unifiedresources.ResourceChange) []unifiedresources.ResourceChange {
 	if in == nil {
 		return nil
 	}
-	out := make([]unifiedresources.ResourceChange, len(in))
-	for i := range in {
-		out[i] = in[i]
-		if in[i].OccurredAt != nil {
-			occurredAt := in[i].OccurredAt.UTC()
-			out[i].OccurredAt = &occurredAt
+	return appendClonedResourceChanges(make([]unifiedresources.ResourceChange, 0, len(in)), in)
+}
+
+func appendClonedResourceChanges(dst, in []unifiedresources.ResourceChange) []unifiedresources.ResourceChange {
+	for _, change := range in {
+		if change.OccurredAt != nil {
+			occurredAt := change.OccurredAt.UTC()
+			change.OccurredAt = &occurredAt
 		}
-		if in[i].RelatedResources != nil {
-			out[i].RelatedResources = append([]string(nil), in[i].RelatedResources...)
+		if change.RelatedResources != nil {
+			change.RelatedResources = append([]string(nil), change.RelatedResources...)
 		}
-		if in[i].Metadata != nil {
-			out[i].Metadata = make(map[string]any, len(in[i].Metadata))
-			for key, value := range in[i].Metadata {
-				out[i].Metadata[key] = value
+		if change.Metadata != nil {
+			metadata := make(map[string]any, len(change.Metadata))
+			for key, value := range change.Metadata {
+				metadata[key] = value
 			}
+			change.Metadata = metadata
 		}
+		dst = append(dst, change)
 	}
-	return out
+	return dst
 }
 
 func (p *VMwarePoller) cloneRuntimeStatusLocked(orgID string, connID string) *vmwareConnectionRuntimeSnapshot {
