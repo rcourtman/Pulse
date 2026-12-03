@@ -171,7 +171,34 @@ def read_proxmox_stats(out: Path, label: str) -> dict | None:
         stats = json.loads((out / f"proxmox-{label}.json").read_text())
     except (OSError, ValueError):
         return None
-    return stats if isinstance(stats, dict) and stats else None
+    if not isinstance(stats, dict) or not stats:
+        return None
+    try:
+        readback = json.loads((out / f"proxmox-backups-{label}.json").read_text())
+    except (OSError, ValueError):
+        return stats
+    if isinstance(readback, dict):
+        stats["backups_readback"] = readback
+    return stats
+
+
+def backup_rows(stats: dict, source: str) -> str:
+    observations = stats.get("backups_readback")
+    readback = observations.get(source) if isinstance(observations, dict) else None
+    if not isinstance(readback, dict):
+        return "n/a"
+    status = readback.get("status")
+    rows = readback.get("rows")
+    if status == "observed" and type(rows) is int and rows >= 0:
+        return str(rows)
+    code = readback.get("http_status")
+    if status == "http-unavailable" and type(code) is int and 100 <= code <= 599:
+        return f"unavailable (HTTP {code})"
+    if status == "transport-unavailable":
+        return "unavailable (transport)"
+    if status == "invalid-inventory":
+        return "unavailable (invalid inventory)"
+    return "n/a"
 
 
 def sampling_end_reached(stats: dict) -> str:
@@ -385,6 +412,8 @@ def proxmox_lines(baseline: dict | None, candidate: dict | None, window_s: int) 
         "They are reported only; a gap does not identify where observation stopped.",
         "The PVE archive counts completed, unfiltered responses from the shared fixture, "
         "not proof that Pulse accepted or retained those archive rows. Steady counts use the RSS window.",
+        "Backups API row counts are separate, one-time post-sample readbacks. "
+        "They do not establish backup freshness, restore success, or browser rendering.",
         "",
         "| | Baseline | Candidate |",
         "|---|---:|---:|",
@@ -402,6 +431,8 @@ def proxmox_lines(baseline: dict | None, candidate: dict | None, window_s: int) 
         ("PBS API requests", lambda d: d["pbs_requests"]),
         ("PBS snapshot groups served/configured (whole run)", pbs_snapshot_coverage),
         ("PBS datastore status responses during steady RSS sampling", lambda d: pbs_steady_datastore_status(d, window_s)),
+        ("Pulse Backups API: PVE storage backup rows", lambda d: backup_rows(d, "pve")),
+        ("Pulse Backups API: PBS snapshot rows", lambda d: backup_rows(d, "pbs")),
         ("Dashboard connections", lambda d: d["dashboard"]["connects"]),
         ("Dashboard application messages", lambda d: d["dashboard"]["messages"]),
         ("Dashboard state messages", lambda d: d["dashboard"].get("state_messages", "n/a")),

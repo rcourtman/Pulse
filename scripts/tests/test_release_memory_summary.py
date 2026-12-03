@@ -2,6 +2,7 @@
 """Check launch parity and the release memory summary's observations."""
 
 import importlib.util
+from http.server import BaseHTTPRequestHandler, HTTPServer
 import io
 import json
 import os
@@ -9,6 +10,7 @@ import subprocess
 from contextlib import redirect_stdout
 from pathlib import Path
 import tempfile
+import threading
 import unittest
 
 
@@ -73,7 +75,7 @@ def archive_stats(window_s=300):
 
 class ReleaseMemorySummaryTests(unittest.TestCase):
     def run_summary(self, baseline, candidate, estate=None, agents=None, env=None, duration=900, interval=15,
-                    wait_statuses=(), child_wait_statuses=None, proxmox=None):
+                    wait_statuses=(), child_wait_statuses=None, proxmox=None, backups=None):
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp)
             (out / "samples-baseline.tsv").write_text(baseline)
@@ -85,6 +87,8 @@ class ReleaseMemorySummaryTests(unittest.TestCase):
                 (out / f"agents-{label}.json").write_text(json.dumps(stats))
             for label, stats in (proxmox or {}).items():
                 (out / f"proxmox-{label}.json").write_text(json.dumps(stats))
+            for label, inventory in (backups or {}).items():
+                (out / f"proxmox-backups-{label}.json").write_text(json.dumps(inventory))
             for label, status in (child_wait_statuses or {}).items():
                 (out / f"run-{label}-wait.json").write_text(json.dumps(status))
             saved = {key: os.environ.get(key) for key in (env or {})}
@@ -196,6 +200,65 @@ class ReleaseMemorySummaryTests(unittest.TestCase):
         self.assertIn("No same-window snapshot-listing evidence is available.", lines)
         self.assertIn("| PBS datastore status responses during steady RSS sampling | n/a | n/a |", lines)
         self.assertIn("not snapshots Pulse retained or displayed", lines)
+        self.assertIn("| Pulse Backups API: PBS snapshot rows | n/a | n/a |", lines)
+
+    def test_proxmox_backup_readback_distinguishes_empty_rows_from_failed_reads(self):
+        responses = {
+            "/api/backups/pve": (200, {"data": {"storageBackups": [{}]}, "meta": {"totalStorageBackups": 1}}),
+            "/api/backups/pbs": (200, {"data": {"backups": []}, "meta": {"totalBackups": 0}}),
+        }
+        requests = []
+
+        class Handler(BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+
+            def do_GET(self):
+                requests.append(self.path)
+                status, payload = responses[self.path]
+                self.send_response(status)
+                if status == 302:
+                    self.send_header("Location", "/api/backups/pbs")
+                self.end_headers()
+                self.wfile.write(json.dumps(payload).encode())
+
+        with HTTPServer(("127.0.0.1", 0), Handler) as server:
+            worker = threading.Thread(target=server.serve_forever, daemon=True)
+            worker.start()
+
+            def collect():
+                return json.loads(subprocess.check_output([
+                    "python3", ROOT / "scripts/memory/read_backups_inventory.py", str(server.server_port),
+                ], timeout=15))
+
+            try:
+                baseline = collect()
+                responses["/api/backups/pve"] = (302, {})
+                responses["/api/backups/pbs"][1]["meta"]["totalBackups"] = 8
+                candidate = collect()
+            finally:
+                server.shutdown()
+                worker.join(timeout=5)
+        self.assertEqual(requests, ["/api/backups/pve", "/api/backups/pbs"] * 2)
+        self.assertEqual(baseline, {"pve": {"status": "observed", "rows": 1},
+                                    "pbs": {"status": "observed", "rows": 0}})
+        self.assertEqual(candidate, {"pve": {"status": "http-unavailable", "http_status": 302},
+                                     "pbs": {"status": "invalid-inventory"}})
+        traffic = {
+            "pve_nodes": 3, "guests": 35, "pbs_instances": 2, "total_pbs_snapshots": 5200,
+            "snapshots_per_group": 50, "pve_requests": 914, "pbs_requests": 210,
+            "dashboard": {"connects": 1, "messages": 60, "bytes": 1024},
+        }
+        files = {"baseline": baseline, "candidate": candidate}
+        exit_code, result, report = self.run_summary(
+            samples(100000, 10, 0), samples(130000, 10, 0), estate="proxmox",
+            proxmox=dict.fromkeys(files, traffic), backups=files, env={"PULSE_MEMORY_GATE": "0"},
+        )
+        self.assertEqual(exit_code, 0)
+        self.assertTrue(result["exceeded"])  # Readback must not erase adverse RSS.
+        self.assertEqual(result["candidate_proxmox"]["backups_readback"], candidate)
+        self.assertIn("| Pulse Backups API: PVE storage backup rows | 1 | unavailable (HTTP 302) |", report)
+        self.assertIn("| Pulse Backups API: PBS snapshot rows | 0 | unavailable (invalid inventory) |", report)
 
     def test_incomplete_proxmox_measurement_keeps_traffic_without_an_rss_verdict(self):
         baseline = {
