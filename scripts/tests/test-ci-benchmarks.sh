@@ -552,6 +552,26 @@ UnsignedRegression-4  100.0n ± 1%  111.0n ± 1%  11.00% (p=0.001 n=10)
 UnsignedRoundTen-4  100.0n ± 1%  110.0n ± 1%  10% (p=0.001 n=10)
 UnsignedFraction-4  100.0n ± 1%  100.5n ± 1%  0.50% (p=0.001 n=10)
 EOF
+
+# Benchstat prints only the measured column for a one-sided series. It is
+# missing evidence, not a measured regression or malformed comparison.
+cat > "${WORK_DIR}/incomplete.txt" <<'EOF'
+                          │ bench-baseline.txt │ bench-results.txt │
+                          │ sec/op            │ sec/op vs base   │
+GuestNICReportRead-4                             267.0n ± 26%
+OldName-4                   100.0n ± ∞ ¹
+Broken-4                    100.0n ± 1%  105.0n ± 1%  ~ (p=unknown n=10)
+EOF
+status=0
+output="$(bash "${ROOT_DIR}/scripts/check-bench-regression.sh" "${WORK_DIR}/incomplete.txt" 2>&1)" || status=$?
+[[ "${status}" == 1 ]]
+grep -qF 'BENCHMARK EVIDENCE INSUFFICIENT' <<<"${output}"
+grep -qF 'Missing paired measurement: GuestNICReportRead-4' <<<"${output}"
+grep -qF 'Missing paired measurement: OldName-4' <<<"${output}"
+grep -qF 'Unpaired or malformed benchmark: Broken-4' <<<"${output}"
+[[ "$(grep -cF 'Check bench-baseline.txt and bench-results.txt' <<<"${output}")" == 1 ]]
+! grep -qF 'BENCHMARK REGRESSION DETECTED' <<<"${output}"
+
 cat > "${WORK_DIR}/complete.txt" <<'EOF'
 goos: linux
 goarch: amd64
