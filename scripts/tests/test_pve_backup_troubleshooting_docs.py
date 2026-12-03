@@ -756,6 +756,34 @@ class ProxmoxReplicationFreshnessHelpDocsTest(unittest.TestCase):
             (ROOT / "frontend-modern/public/docs/RECOVERY.md").read_bytes(),
         )
 
+    def test_backup_jobs_help_distinguishes_empty_incomplete_and_unavailable_24h_history(self):
+        recovery = RECOVERY_DOC.read_text(encoding="utf-8")
+        section = " ".join(
+            recovery.split("## Why Proxmox backup counts differ\n", 1)[1]
+            .split("\n### ", 1)[0]
+            .split()
+        )
+        card = (
+            ROOT / "frontend-modern/src/features/proxmox/ProxmoxBackupJobsCard.tsx"
+        ).read_text(encoding="utf-8")
+        for label in (
+            "No jobs recorded",
+            "No outcomes observed",
+            "incomplete data",
+            "Last 24h unavailable",
+            "History unavailable",
+            "Retry backup jobs",
+        ):
+            with self.subTest(label=label):
+                self.assertIn(label, card)
+                self.assertIn(f"**{label}**", section)
+        self.assertIn("rather than a green zero or success badge", section)
+        self.assertIn("does not assert that no backup ran", section)
+        self.assertEqual(
+            RECOVERY_DOC.read_bytes(),
+            (ROOT / "frontend-modern/public/docs/RECOVERY.md").read_bytes(),
+        )
+
     def test_api_reference_documents_replication_jobs_contract(self):
         api_doc = (ROOT / "docs/API.md").read_text(encoding="utf-8")
         self.assertEqual(
