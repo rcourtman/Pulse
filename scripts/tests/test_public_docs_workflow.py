@@ -49,6 +49,7 @@ REQUIRED_SUITES = (
     "test_notification_troubleshooting_docs.py", "test_webhook_verification_docs.py",
     "test_pve_backup_troubleshooting_docs.py", "test_vm_disk_diagnostics.py",
     "test_memory_troubleshooting_docs.py", "test_performance_troubleshooting_docs.py",
+    "test_performance_deadline_docs.py",
     "test_troubleshooting_logs.py", "test_admin_docs.py", "test_api_auth_docs.py",
     "test_authentication_diagnostic_docs.py", "test_update_recovery_docs.py",
     "test_guest_disk_reading_docs.py", "test_guest_network_troubleshooting_docs.py",
