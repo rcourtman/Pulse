@@ -36,6 +36,7 @@ type agentLifecycleControlPlane struct {
 	lastCommands    bool
 	requests        map[string]int
 	enrolledAt      time.Time
+	configOKAt      time.Time
 	firstReportAt   time.Time
 }
 
@@ -144,9 +145,30 @@ func (s *agentLifecycleControlPlane) serveHTTP(w http.ResponseWriter, r *http.Re
 		}
 		s.mu.Lock()
 		s.requests[fmt.Sprintf("%s/%d", kind, code)]++
+		if kind == "config" && code == http.StatusOK && s.configOKAt.IsZero() {
+			s.configOKAt = time.Now()
+		}
 		s.mu.Unlock()
 	}()
 	s.serveRequest(status, r)
+}
+
+// Log only fixture-side events, with offsets from launch on the monotonic
+// clock. The wall-clock anchor permits correlation with other shard jobs.
+func (s *agentLifecycleControlPlane) logFirstReportTiming(t *testing.T, start time.Time, accepted bool) {
+	t.Helper()
+	s.mu.Lock()
+	enrolled, configOK, attempt := s.enrolledAt, s.configOKAt, s.firstReportAt
+	s.mu.Unlock()
+	offset := func(phase time.Time) string {
+		if phase.IsZero() {
+			return "missing"
+		}
+		return fmt.Sprint(phase.Sub(start).Milliseconds())
+	}
+	t.Logf("FIRST_REPORT_PHASES start_unix_ms=%d enrollment_ms=%s config_200_ms=%s attempt_ms=%s observed_ms=%d predicate=%t",
+		start.UnixMilli(), offset(enrolled), offset(configOK), offset(attempt),
+		time.Since(start).Milliseconds(), accepted)
 }
 
 type lifecycleStatusWriter struct {
@@ -567,12 +589,18 @@ func TestPulseAgentStateDirLifecycleIntegration(t *testing.T) {
 				t.Fatalf("generated service command mode mismatch:\n%s", unit)
 			}
 
+			start := time.Now()
 			proc := startLifecycleAgent(t, binaryPath, server.URL, stateDir, tc.commandsEnabled)
-			waitForLifecycleState(t, 20*time.Second, "initial enrollment and report", func(state agentLifecycleSnapshot) bool {
-				return state.enrollmentCount == 1 && state.reportCount >= 1 &&
-					state.lastReportToken == "runtime-one" && state.lastReportID == "agent-one" &&
-					state.lastCommands == tc.commandsEnabled
-			}, controlPlane, proc)
+			func() {
+				accepted := false
+				defer func() { controlPlane.logFirstReportTiming(t, start, accepted) }()
+				waitForLifecycleState(t, 20*time.Second, "initial enrollment and report", func(state agentLifecycleSnapshot) bool {
+					return state.enrollmentCount == 1 && state.reportCount >= 1 &&
+						state.lastReportToken == "runtime-one" && state.lastReportID == "agent-one" &&
+						state.lastCommands == tc.commandsEnabled
+				}, controlPlane, proc)
+				accepted = true
+			}()
 			logOutput := proc.stop(t)
 
 			for path, mode := range map[string]os.FileMode{
