@@ -241,10 +241,17 @@ repeatedly requesting it. Put the earlier capture first. The query works even
 if the row order changes. It leaves out addresses and error messages. Keep its
 output private too: the connection keys can include names.
 
+If a particular connection stopped updating, set `PULSE_EXPECTED_POLL_KEY`
+to its exact key from an earlier known-good snapshot, for example
+`pbs::backup`. The comparison will include that key even if it is absent from
+both captures, without filtering out any other connection. Leave it unset
+for a comparison of just the rows returned by the two captures.
+
 ```bash
 earlier='/absolute/path/to/earlier/health.json'
 later='/absolute/path/to/later/health.json'
-jq -ne --slurpfile earlier "$earlier" --slurpfile later "$later" '
+jq -ne --slurpfile earlier "$earlier" --slurpfile later "$later" \
+  --arg expected "${PULSE_EXPECTED_POLL_KEY:-}" '
   def snapshot:
     if length == 1 and (.[0] | type == "object" and
       (.updatedAt | type == "string" and length > 0) and
@@ -303,7 +310,8 @@ jq -ne --slurpfile earlier "$earlier" --slurpfile later "$later" '
   ($a | by_key) as $old | ($b | by_key) as $new |
   {earlier: ($a | {updatedAt, enabled}), later: ($b | {updatedAt, enabled}),
    oldestQueuedOverdueSeconds: {earlier: $a.queue.oldestOverdueSeconds, later: $b.queue.oldestOverdueSeconds},
-   polls: [($old + $new | keys[]) as $key |
+   polls: [((($old + $new | keys) + (if $expected == "" then [] else [$expected] end))
+     | unique[]) as $key |
      ($old[$key] | poll) as $before | ($new[$key] | poll) as $after |
      (if $before == null or $after == null then null else
        {lastSuccess: movement($before.lastSuccess; $after.lastSuccess),
@@ -329,8 +337,11 @@ whether the recorded success or error time advanced. The query compares
 instants: a different UTC offset or fractional representation of the same time
 is `unchanged`. `appeared` only means a timestamp is now visible. `changes`
 still lists which raw fields differ, even when only a timestamp's spelling
-changed. If a connection was absent from one capture, both `resultMovement`
-and `resultTiming` are null for that row.
+changed. If a connection was absent from a capture, its `before` or `after`
+field is null, and there is no movement or timing comparison. If both are null,
+neither capture returned the expected row. Confirm the key and workspace and
+check whether the connection is still configured. Do not record a missing row
+as an unchanged poll, a poll failure, or recovery.
 
 For each `appeared` or `advanced` result, check `resultTiming`:
 
@@ -338,7 +349,8 @@ For each `appeared` or `advanced` result, check `resultTiming`:
   count it as work done after the first capture started.
 - `between_starts`: The recorded result falls after the first capture started
   and no later than the start of the second.
-- `after_second_start`: The timestamp is later than the second request's start.
+- `after_second_start`: The timestamp is later than Pulse began assembling the
+  second snapshot, not necessarily later than the client sent its request.
   Pulse can record a result while that request is still assembling its response.
   Use the later capture's **Received (UTC)** time as an outer bound only if
   the client and server clocks agree. It is recorded to the second. If the

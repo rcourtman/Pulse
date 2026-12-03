@@ -287,7 +287,7 @@ class SchedulerPollingDocsTest(unittest.TestCase):
             self.assertEqual(results[3], [{"key": "pve::retrying", "state": "half_open"},
                                           {"key": "pve::failed", "state": "open"}])
 
-    def compare(self, before, after):
+    def compare(self, before, after, *, expected_key=""):
         query = next(block for block in blocks() if "--slurpfile earlier" in block)
         self.assertNotIn("curl", query)
         with tempfile.TemporaryDirectory(prefix="scheduler comparison ") as temporary:
@@ -297,7 +297,20 @@ class SchedulerPollingDocsTest(unittest.TestCase):
                 path.write_bytes(body if isinstance(body, bytes) else json.dumps(body).encode())
                 code = code.replace(f"/absolute/path/to/{name}/health.json", str(path))
             return subprocess.run(["bash", "-eu", "-c", code], capture_output=True,
+                                  env=dict(os.environ, PULSE_EXPECTED_POLL_KEY=expected_key),
                                   text=True, timeout=5)
+
+    def test_expected_connection_missing_from_both_snapshots_is_not_a_poll_result(self):
+        key = 'pbs::lab "backup"'
+        before = snapshot(False)
+        after = dict(before, updatedAt="2026-10-03T12:03:00Z")
+        result = self.compare(before, after, expected_key=key)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        rows = {row["key"]: row for row in json.loads(result.stdout)["polls"]}
+        self.assertEqual(set(rows), {row["key"] for row in before["instances"]} | {key})
+        missing = rows[key]
+        for field in ("before", "after", "resultMovement", "resultTiming", "changes"):
+            self.assertIsNone(missing[field])
 
     def test_fixed_timing_comparison_joins_reordered_keys_and_keeps_partial_results(self):
         first = "2026-10-03T12:00:00.123456789+01:00"
