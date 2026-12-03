@@ -215,6 +215,12 @@ export const buildCephClusterContentSections = (resource: Resource): DetailSecti
   ]);
 };
 
+/** Zero is the provider's fallback when no topology count was available. */
+export const getCephMonitorCount = (resource: Resource): number | null => {
+  const count = resource.ceph?.numMons;
+  return typeof count === 'number' && Number.isInteger(count) && count > 0 ? count : null;
+};
+
 /** One short line of what the row does not say in full. */
 export const getCephClusterFacts = (resource: Resource): string[] => {
   const ceph = resource.ceph;
@@ -222,7 +228,9 @@ export const getCephClusterFacts = (resource: Resource): string[] => {
   return [
     capacitySummary(resource) ?? '',
     osds ? `OSDs ${osds}` : '',
-    ceph ? `MON ${ceph.numMons} · MGR ${ceph.numMgrs}` : '',
+    ceph
+      ? `MON ${getCephMonitorCount(resource) ?? 'topology not reported'} · MGR ${ceph.numMgrs}`
+      : '',
     ceph && ceph.numPGs > 0
       ? `${formatPlatformTableIntegerValue(ceph.numPGs)} placement groups`
       : '',
@@ -268,7 +276,10 @@ export const buildCephClusterDetailSections = (resource: Resource): DetailSectio
       label: 'Topology',
       testId: 'ceph-cluster-topology',
       rows: compactDetailRows([
-        makeDetailRow('Monitors', ceph ? String(ceph.numMons) : null),
+        makeDetailRow(
+          'Monitors',
+          ceph ? String(getCephMonitorCount(resource) ?? 'Not reported') : null,
+        ),
         makeDetailRow('Managers', ceph ? String(ceph.numMgrs) : null),
         makeDetailRow('OSDs', osdSummary(resource)),
         makeDetailRow(

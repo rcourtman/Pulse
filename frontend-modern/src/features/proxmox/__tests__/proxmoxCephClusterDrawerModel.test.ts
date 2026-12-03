@@ -128,13 +128,24 @@ describe('proxmoxCephClusterDrawerModel', () => {
     expect(sections[2].rows.find((row) => row.label === 'Placement groups')?.value).toBe('128');
   });
 
-  it('states capacity, OSDs, quorum and placement groups in one facts line', () => {
+  it('states capacity, OSDs, reported topology and placement groups in one facts line', () => {
     expect(getCephClusterFacts(cluster())).toEqual([
       '40.0% used · 4.00 TB of 10.0 TB',
       'OSDs 4 of 4 up, 4 in',
       'MON 3 · MGR 2',
       '128 placement groups',
     ]);
+  });
+
+  it('qualifies an unreported topology count without hiding monitor runtime evidence', () => {
+    const resource = cluster({ numMons: 0 });
+    expect(getCephClusterFacts(resource)).toContain('MON topology not reported · MGR 2');
+    expect(
+      buildCephClusterDetailSections(resource).find(({ label }) => label === 'Topology')?.rows,
+    ).toContainEqual(expect.objectContaining({ label: 'Monitors', value: 'Not reported' }));
+    expect(
+      buildCephClusterContentSections(resource).find(({ label }) => label === 'Services')?.rows,
+    ).toContainEqual(expect.objectContaining({ label: 'MON', value: '3 of 3 running' }));
   });
 
   it('returns stale notices from top-level sourceStatus ahead of platformData and lifts Readings into Worth checking', () => {

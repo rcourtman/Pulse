@@ -36,7 +36,11 @@ import {
 import { useObservedElementWidth } from '@/hooks/useObservedElementWidth';
 import type { Resource, ResourceCephServiceMeta } from '@/types/resource';
 import { ProxmoxCephClusterDrawer } from './ProxmoxCephClusterDrawer';
-import { getCephClusterStaleNotice, type CephStaleNotice } from './proxmoxCephClusterDrawerModel';
+import {
+  getCephClusterStaleNotice,
+  getCephMonitorCount,
+  type CephStaleNotice,
+} from './proxmoxCephClusterDrawerModel';
 import { buildPlatformResourceSearchSuggestions } from '@/features/platformPage/platformSearchSuggestions';
 import { matchesSearchTermSplit, splitSearchExclusions } from '@/utils/searchQuery';
 
@@ -48,7 +52,7 @@ import { matchesSearchTermSplit, splitSearchExclusions } from '@/utils/searchQue
 // sub-tabs that get reset on every click by the forcedView effect and
 // (b) collapsed Ceph's topology back into generic storage rows. This
 // bespoke table renders one row per cluster with the operational facts
-// a Proxmox operator looks at: health, MON/MGR quorum, OSD up/in,
+// a Proxmox operator looks at: health, monitor counts, OSD up/in,
 // placement groups, pool count and capacity utilisation.
 
 type CephHealth = 'healthy' | 'warning' | 'critical' | 'unknown';
@@ -56,6 +60,8 @@ type CephStatusFilter = 'all' | CephHealth;
 
 export type CephPhoneColumn = 'cluster' | 'health' | 'osds' | 'pools' | 'capacity';
 
+// Keep the existing responsive column key; its cell now describes the
+// monitor evidence that Pulse actually receives.
 export type CephColumn = CephPhoneColumn | 'quorum' | 'pgs' | 'services' | 'detail';
 
 // One phone projection for every compact width: five values that each fit
@@ -258,50 +264,35 @@ function osdLabel(resource: Resource): JSX.Element {
   );
 }
 
-function quorumLabel(
-  meta:
-    | {
-        numMons?: number;
-        numMgrs?: number;
-        services?: ResourceCephServiceMeta[];
-      }
-    | undefined,
-): JSX.Element {
-  if (!meta) return <span class="text-muted">—</span>;
-  const monSvc = meta.services?.find((svc) => svc.type.toLowerCase() === 'mon' && svc.total > 0);
-  if (monSvc) {
-    const majority = Math.floor(monSvc.total / 2) + 1;
-    const detail = `${monSvc.running} of ${monSvc.total} monitors running (quorum requires ${majority})`;
-    if (monSvc.running < majority) {
-      return (
-        <span class="font-semibold text-red-600 dark:text-red-300" title={detail}>
-          No quorum
-        </span>
-      );
-    }
-    if (monSvc.running < monSvc.total) {
-      return (
-        <span class="font-semibold text-amber-600 dark:text-amber-300" title={detail}>
-          Degraded
-        </span>
-      );
-    }
-    return <span title={detail}>In quorum</span>;
-  }
-  const mons = meta.numMons ?? 0;
-  if (mons <= 0) {
+function monitorLabel(resource: Resource): JSX.Element {
+  // The reported daemon state and topology count do not establish membership
+  // in quorum. The native health message still carries explicit Ceph checks.
+  const service = resource.ceph?.services?.find(
+    ({ type, total, running }) =>
+      type.toLowerCase() === 'mon' &&
+      Number.isInteger(total) &&
+      total > 0 &&
+      Number.isInteger(running) &&
+      running >= 0 &&
+      running <= total,
+  );
+  if (service) {
+    const { running, total } = service;
+    const tone =
+      running === 0 ? 'text-red-600 dark:text-red-300' : running < total ? WARNING_TONE : '';
     return (
-      <span class="font-semibold text-red-600 dark:text-red-300" title="No Ceph monitors reported">
-        No quorum
+      <span
+        class={`tabular-nums ${tone ? `font-semibold ${tone}` : ''}`}
+        title={`${running} of ${total} reported monitors running`}
+      >
+        {running}/{total} running
       </span>
     );
   }
-  const mgrs = meta.numMgrs ?? 0;
+  const count = getCephMonitorCount(resource);
   return (
-    <span
-      title={`${mons} ${mons === 1 ? 'monitor' : 'monitors'} · ${mgrs} ${mgrs === 1 ? 'manager' : 'managers'}`}
-    >
-      In quorum
+    <span class={count === null ? 'text-muted' : 'tabular-nums'}>
+      {count === null ? 'Not reported' : `${count} reported`}
     </span>
   );
 }
@@ -406,9 +397,9 @@ export const ProxmoxCephTable: Component<{
   const layout = createMemo(() =>
     getPlatformTableContainerLayout(observedWidth.width() ?? 1920, [520, 720, 960, 1200]),
   );
-  // Below the operational width the row cannot hold quorum beside the OSD,
+  // Below the operational width the row cannot hold monitors beside the OSD,
   // pool, and capacity figures without clipping all four.
-  const showQuorum = createMemo(() => ['operational', 'expanded', 'full'].includes(layout()));
+  const showMonitors = createMemo(() => ['operational', 'expanded', 'full'].includes(layout()));
   // The health message says what is wrong, so it outranks the daemon tally,
   // which needs the widest layout to fit and is itemised in the expansion.
   // The FSID is forensic detail: searchable, and shown whole in the expansion.
@@ -417,7 +408,7 @@ export const ProxmoxCephTable: Component<{
   const visibleColumns = createMemo<readonly CephColumn[]>(() => {
     if (layout() === 'compact') return CEPH_PHONE_COLUMNS;
     const columns: CephColumn[] = ['cluster', 'health'];
-    if (showQuorum()) columns.push('quorum');
+    if (showMonitors()) columns.push('quorum');
     columns.push('osds');
     if (showExpanded()) columns.push('pgs');
     columns.push('pools', 'capacity');
@@ -479,7 +470,7 @@ export const ProxmoxCephTable: Component<{
         >
           <Show when={hasStaleDisplayedClusters()}>
             <InlineNotice tone="warning" role="status" data-testid="proxmox-ceph-stale-notice">
-              <strong>Some Ceph cluster readings are stale.</strong> Affected health, quorum, OSD,
+              <strong>Some Ceph cluster readings are stale.</strong> Affected health, monitor, OSD,
               pool, and capacity figures reflect the last successful Proxmox poll, not current
               conditions.
             </InlineNotice>
@@ -503,8 +494,13 @@ export const ProxmoxCephTable: Component<{
                 <TableHead class={`${TEXT_HEAD_CLASS} platform-table-mobile-w-15`}>
                   Health
                 </TableHead>
-                <Show when={showQuorum()}>
-                  <TableHead class={TEXT_HEAD_CLASS}>Quorum</TableHead>
+                <Show when={showMonitors()}>
+                  <TableHead
+                    class={TEXT_HEAD_CLASS}
+                    title="Monitor counts do not establish quorum membership"
+                  >
+                    Monitors
+                  </TableHead>
                 </Show>
                 <TableHead class={`${NUMERIC_HEAD_CLASS} platform-table-mobile-w-15`}>
                   OSDs
@@ -608,9 +604,9 @@ export const ProxmoxCephTable: Component<{
                               </span>
                             </div>
                           </TableCell>
-                          <Show when={showQuorum()}>
+                          <Show when={showMonitors()}>
                             <TableCell class={TEXT_BODY_CELL_CLASS}>
-                              {quorumLabel(cluster.ceph)}
+                              {monitorLabel(cluster)}
                             </TableCell>
                           </Show>
                           <TableCell class={NUMERIC_BODY_CELL_CLASS}>{osdLabel(cluster)}</TableCell>
