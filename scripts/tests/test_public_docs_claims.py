@@ -310,34 +310,66 @@ class PublicDocsProsePunctuationTest(unittest.TestCase):
                 ).stdout.strip()
 
             git("init", "-q")
-            readme = root / "README.md"
-            readme.write_text("Legacy line; untouched.\n", encoding="utf-8")
-            git("add", "README.md")
+            paths = [root / name for name in ("README.md", "Space name.md", "Café.md")]
+            for path in paths:
+                path.write_text("Legacy line; untouched.\n", encoding="utf-8")
+            git("add", "--", *(path.name for path in paths))
             git("commit", "-qm", "initial")
             base_sha = git("rev-parse", "HEAD")
 
-            readme.write_text(
-                "Legacy line; untouched.\nAdded line with an em dash \u2014 here.\n",
-                encoding="utf-8",
-            )
-            git("add", "README.md")
+            for path in paths:
+                path.write_text(
+                    "Legacy line; untouched.\nAdded line with an em dash \u2014 here.\n",
+                    encoding="utf-8",
+                )
+            git("add", "--", *(path.name for path in paths))
+            expected = [
+                f"{path.name}:2: avoid em dashes in public docs prose"
+                for path in sorted(paths)
+            ]
 
             with mock.patch.object(public_docs, "ROOT", root):
-                staged_errors = public_docs.check_changed_prose_punctuation([readme], staged=True)
-            self.assertEqual(
-                staged_errors,
-                ["README.md:2: avoid em dashes in public docs prose"],
-            )
+                self.assertEqual(public_docs.check_changed_prose_punctuation(paths, staged=True), expected)
+                self.assertEqual(public_docs.check_changed_prose_punctuation(paths), expected)
 
             git("commit", "-qm", "add doc line")
             with mock.patch.object(public_docs, "ROOT", root):
                 pr_errors = public_docs.check_changed_prose_punctuation(
-                    [readme], base_ref=base_sha
+                    paths, base_ref=base_sha, require_exact_base=True
                 )
-            self.assertEqual(
-                pr_errors,
-                ["README.md:2: avoid em dashes in public docs prose"],
-            )
+            self.assertEqual(pr_errors, expected)
+
+    def test_added_text_that_looks_like_a_patch_header_keeps_later_hunks_on_the_same_file(self) -> None:
+        patch = (
+            "diff --git a/README.md b/README.md\n"
+            "--- a/README.md\n"
+            "+++ b/README.md\n"
+            "@@ -1,0 +2 @@\n"
+            "+++ b/not-a-filename.md\n"
+            "@@ -9,0 +11 @@\n"
+            "+New prose; still in README.\n"
+        )
+        self.assertEqual(public_docs._parse_added_diff_lines(patch), {"README.md": {2, 11}})
+
+    def test_decodes_gits_destination_header_and_skips_deletions(self) -> None:
+        patch = (
+            'diff --git "a/docs/caf\\303\\251.md" "b/docs/caf\\303\\251.md"\n'
+            '+++ "b/docs/caf\\303\\251.md"\n'
+            "@@ -0,0 +1 @@\n"
+            "+New prose.\n"
+            "diff --git a/docs/Space name.md b/docs/Space name.md\n"
+            "+++ b/docs/Space name.md\t\n"
+            "@@ -0,0 +1 @@\n"
+            "+New prose.\n"
+            "diff --git a/docs/Removed.md b/docs/Removed.md\n"
+            "+++ /dev/null\n"
+            "@@ -1 +0,0 @@\n"
+            "-Old prose.\n"
+        )
+        self.assertEqual(
+            public_docs._parse_added_diff_lines(patch),
+            {"docs/café.md": {1}, "docs/Space name.md": {1}},
+        )
 
 
 class AIAutonomyHelpDocsTest(unittest.TestCase):

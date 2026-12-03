@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import codecs
 import os
 import re
 import subprocess
@@ -41,6 +42,9 @@ HTML_ENTITY = re.compile(r"&(?:#\d+|#x[0-9a-fA-F]+|[A-Za-z][A-Za-z0-9]+);")
 BARE_URL = re.compile(r"https?://\S+")
 MARKDOWN_LINK_WITH_TEXT = re.compile(r"(!?\[[^\]]*\])\([^)]*\)")
 DIFF_HUNK = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@")
+PROSE_DIFF_OPTIONS = (
+    "-U0", "--no-ext-diff", "--no-color", "--src-prefix=a/", "--dst-prefix=b/",
+)
 
 MISLEADING_PUBLIC_CLAIMS = {
     r"dead-man checks can notify when an expected external signal stops arriving": (
@@ -307,18 +311,27 @@ def _git_output(*args: str) -> str | None:
 def _parse_added_diff_lines(diff_text: str) -> dict[str, set[int]]:
     added: dict[str, set[int]] = {}
     current_path: str | None = None
-    for line in diff_text.splitlines():
-        if line.startswith("+++ b/"):
-            current_path = line[6:]
-            continue
-        if line.startswith("+++ /dev/null"):
+    in_hunks = False
+    for line in diff_text.split("\n"):
+        if line.startswith("diff --git "):
             current_path = None
+            in_hunks = False
+            continue
+        if not in_hunks and line.startswith("+++ "):
+            # Git appends a tab to unquoted paths with spaces and C-quotes
+            # paths containing special bytes. Decode the destination header,
+            # not the similarly prefixed content inside a hunk.
+            destination = line[4:].removesuffix("\t")
+            if destination.startswith('"') and destination.endswith('"'):
+                destination = os.fsdecode(codecs.escape_decode(os.fsencode(destination[1:-1]))[0])
+            current_path = destination[2:] if destination.startswith("b/") else None
             continue
         if current_path is None:
             continue
         match = DIFF_HUNK.match(line)
         if match is None:
             continue
+        in_hunks = True
         start = int(match.group(1))
         count = 1 if match.group(2) is None else int(match.group(2))
         if count == 0:
@@ -358,7 +371,7 @@ def check_changed_prose_punctuation(
 
     if staged:
         diff_text = _git_output(
-            "diff", "--cached", "-U0", "--no-ext-diff", "--no-color", "--", *sorted(public_by_rel)
+            "diff", "--cached", *PROSE_DIFF_OPTIONS, "--", *sorted(public_by_rel)
         )
         added_lines = _parse_added_diff_lines(diff_text or "")
         errors: list[str] = []
@@ -376,7 +389,7 @@ def check_changed_prose_punctuation(
         if resolved is None:
             return []
         diff_text = _git_output(
-            "diff", "-U0", "--no-ext-diff", "--no-color", resolved, "HEAD", "--", *sorted(public_by_rel)
+            "diff", *PROSE_DIFF_OPTIONS, resolved, "HEAD", "--", *sorted(public_by_rel)
         )
         if diff_text is None and require_exact_base:
             return ["Cannot read the required public documentation diff against the exact base"]
@@ -392,7 +405,7 @@ def check_changed_prose_punctuation(
 
     # Plain local invocation: inspect working tree + staged changes and untracked public docs.
     diff_text = _git_output(
-        "diff", "-U0", "--no-ext-diff", "--no-color", "HEAD", "--", *sorted(public_by_rel)
+        "diff", *PROSE_DIFF_OPTIONS, "HEAD", "--", *sorted(public_by_rel)
     )
     added_lines = _parse_added_diff_lines(diff_text or "")
     untracked = _git_output("ls-files", "--others", "--exclude-standard", "--", *sorted(public_by_rel))
