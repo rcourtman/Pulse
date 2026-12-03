@@ -29,6 +29,7 @@ ROOT = Path(__file__).resolve().parents[2]
 DOC = ROOT / "docs/TROUBLESHOOTING.md"
 COUNTERS = "VmRSS: 8192 kB\nRssAnon: 6144 kB\nRssFile: 1536 kB\nRssShmem: 512 kB\nVmSwap: 1024 kB\n"
 IDENTITY = "4321 Tue Oct 6 00:00:00 2026"
+SHIPPED_DEADLINE = "timeout --signal=KILL 8s bash <<'PULSE_MEMORY_SAMPLE'"
 
 
 def section() -> str:
@@ -89,8 +90,16 @@ else:
 '''
 
 
+def shortened_cleanup_recipe(timeout_command: str) -> str:
+    """Vary only the deadline invocation in synthetic cleanup controls."""
+    copied = recipe()
+    if copied.count(SHIPPED_DEADLINE) != 1:
+        raise AssertionError("expected one shipped GNU timeout invocation with the eight-second KILL deadline")
+    return copied.replace(SHIPPED_DEADLINE, f"{timeout_command} bash <<'PULSE_MEMORY_SAMPLE'", 1)
+
+
 def run_owned_recipe(copied: str, env: dict[str, str]) -> subprocess.CompletedProcess:
-    """Keep the ten-second budget and observe actual owned-reader termination.
+    """Bound the fixture and observe actual owned-reader termination.
 
     A pidfd binds observation and emergency cleanup to the fixture process,
     even if its pipes close or its PID disappears. No service is signalled.
@@ -171,6 +180,7 @@ class MemoryTroubleshootingDocsTest(unittest.TestCase):
                          (ROOT / "frontend-modern/public/docs/TROUBLESHOOTING.md").read_bytes())
         result = subprocess.run(["bash", "-n"], input=recipe(), text=True, capture_output=True)
         self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(recipe().count(SHIPPED_DEADLINE), 1)
 
     def test_fixture_readers_use_selected_isolated_no_site_python(self):
         # Exercise the actual reader body and copied recipe with hostile startup
@@ -294,8 +304,12 @@ class MemoryTroubleshootingDocsTest(unittest.TestCase):
         self.assertEqual(calls, [])
 
     def test_term_resistant_readers_are_stopped_even_when_their_pipes_close(self):
+        # The hung-reader pair above still exercises the exact shipped deadline.
+        # Here the property is KILL reaching the owned reader despite closed
+        # pipes and ignored TERM. Keep real GNU timeout and the pidfd oracle.
+        copied = shortened_cleanup_recipe("timeout --signal=KILL 3s")
         with ThreadPoolExecutor(max_workers=2) as pool:
-            pending = [(tool, pool.submit(self.timed_exercise, HANG_TOOL=tool,
+            pending = [(tool, pool.submit(self.timed_exercise, copied=copied, HANG_TOOL=tool,
                                          IGNORE_TERM="1", CLOSE_PIPES="1"))
                        for tool in ("systemctl", "awk")]
             for tool, future in pending:
@@ -307,8 +321,7 @@ class MemoryTroubleshootingDocsTest(unittest.TestCase):
                     self.assertEqual(calls[-1]["name"], tool)
 
     def test_shell_exit_alone_does_not_pass_the_reader_termination_oracle(self):
-        copied = recipe().replace("--signal=KILL 8s", "--kill-after=1s 8s")
-        self.assertNotEqual(copied, recipe())
+        copied = shortened_cleanup_recipe("timeout --kill-after=1s 3s")
         with self.assertRaisesRegex(AssertionError, "reader survived the collection deadline"):
             self.exercise(copied=copied, HANG_TOOL="systemctl", IGNORE_TERM="1", CLOSE_PIPES="1")
 
@@ -397,6 +410,11 @@ class MemoryDeadlineSchedulingTest(unittest.TestCase):
         def exercise(**actual):
             tool = actual.pop("HANG_TOOL")
             self.assertIn(tool, ("systemctl", "awk"))
+            copied = actual.pop("copied", None)
+            if settings.get("CLOSE_PIPES"):
+                self.assertEqual(copied, shortened_cleanup_recipe("timeout --signal=KILL 3s"))
+            else:
+                self.assertIsNone(copied)
             self.assertEqual(actual, settings)
             readers.append(tool)
             # Serial work cannot reach this rendezvous. This never shortens
