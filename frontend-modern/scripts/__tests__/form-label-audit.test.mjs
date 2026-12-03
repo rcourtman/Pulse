@@ -183,4 +183,127 @@ describe('form label audit', () => {
     expect(result.status).toBe(1);
     expect(result.stderr).toContain('native <input> must have an accessible name');
   });
+
+  it('rejects icon-only or aria-hidden-only buttons and links without a name', () => {
+    const result = runAudit(`
+      import { RefreshCw, ExternalLink } from 'lucide-solid';
+      export const Controls = (props) => <>
+        <button type="button"><RefreshCw /></button>
+        <button type="button"><svg><path d="M0 0h10v10z" /></svg></button>
+        <button type="button"><span aria-hidden="true">×</span></button>
+        <button type="button">{props.busy ? <RefreshCw /> : <ExternalLink />}</button>
+        <button type="button"><Show when={props.busy} fallback={<RefreshCw />}><ExternalLink /></Show></button>
+        <button type="button"><img src="/icon.png" alt="" /></button>
+        <a href="/docs"><ExternalLink /></a>
+      </>;
+    `);
+
+    expect(result.status).toBe(1);
+    expect(
+      result.stderr.match(/native <button> must have visible text or an accessible name/g),
+    ).toHaveLength(6);
+    expect(
+      result.stderr.match(/native <a> must have visible link text or an accessible name/g),
+    ).toHaveLength(1);
+  });
+
+  it('accepts buttons and links named via text, sr-only, SVG title, img alt, or ARIA', () => {
+    const result = runAudit(`
+      import { RefreshCw, ExternalLink } from 'lucide-solid';
+      export const Controls = (props) => <>
+        <button type="button" aria-label="Refresh status"><RefreshCw /></button>
+        <button type="button" title="Close dialog"><svg><path d="M0 0h10v10z" /></svg></button>
+        <button type="button"><span class="sr-only">Close</span><span aria-hidden="true">×</span></button>
+        <button type="button"><svg><title>Reload</title><path d="M0 0h10v10z" /></svg></button>
+        <button type="button"><img src="/logo.png" alt="Pulse home" /></button>
+        <button type="button">{props.busy ? 'Saving...' : <RefreshCw />}</button>
+        <button type="button" {...props}><RefreshCw /></button>
+        <a href="/docs" aria-label="Open documentation"><ExternalLink /></a>
+        <a href="/docs"><ExternalLink /> Docs</a>
+        <a id="section-anchor" />
+      </>;
+    `);
+
+    expect(result.status).toBe(0);
+    expect(result.stderr).toBe('');
+  });
+
+  it('rejects a native button inside a form without a valid explicit type', () => {
+    // Confirm HTML default behavior: omitting or using an invalid type submits the form.
+    document.body.innerHTML =
+      '<form><button>Cancel</button><button type="bogus">Reset</button></form>';
+    const [untypedButton, invalidTypeButton] = document.querySelectorAll('button');
+    expect(untypedButton.type).toBe('submit');
+    expect(invalidTypeButton.type).toBe('submit');
+
+    const result = runAudit(`export const Form = () => (
+      <form>
+        <button>Cancel</button>
+        <button type="bogus">Reset</button>
+        <button type="button">Close</button>
+        <button type="submit">Save</button>
+        <button type="reset">Clear</button>
+      </form>
+    );`);
+
+    expect(result.status).toBe(1);
+    expect(
+      result.stderr.match(/native <button> inside <form> must specify an explicit type/g),
+    ).toHaveLength(2);
+  });
+
+  it('accepts standalone buttons and form buttons with valid or dynamic type', () => {
+    const result = runAudit(`export const Form = (props) => <>
+      <button>Standalone action</button>
+      <form>
+        <button type="button">Cancel</button>
+        <button type={props.buttonType}>Dynamic</button>
+        <button {...props}>Spread</button>
+      </form>
+    </>;`);
+
+    expect(result.status).toBe(0);
+    expect(result.stderr).toBe('');
+  });
+
+  it('rejects nested native button and anchor elements', () => {
+    const result = runAudit(`export const Nested = () => <>
+      <button type="button">Outer <a href="/details">Inner link</a></button>
+      <a href="/outer">Outer <button type="button">Inner button</button></a>
+      <button type="button">Outer <button type="button">Inner button</button></button>
+    </>;`);
+
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('native <a> must not be nested inside <button>');
+    expect(result.stderr).toContain('native <button> must not be nested inside <a>');
+    expect(result.stderr).toContain('native <button> must not be nested inside <button>');
+  });
+
+  it('rejects native img elements missing alt unless aria-hidden or spread', () => {
+    const result = runAudit(`export const Images = (props) => <>
+      <img src="/broken.png" />
+      <img src="/boolean-alt.png" alt />
+      <img src="/decorative.png" alt="" />
+      <img src="/meaningful.png" alt="Node topology" />
+      <img src="/hidden.png" aria-hidden="true" />
+      <img src="/spread.png" {...props} />
+    </>;`);
+
+    expect(result.status).toBe(1);
+    expect(result.stderr.match(/native <img> must specify an alt attribute/g)).toHaveLength(2);
+  });
+
+  it('rejects target=_blank links without rel noopener while allowing safe rel', () => {
+    const result = runAudit(`export const Links = (props) => <>
+      <a href="https://example.com" target="_blank">Missing rel</a>
+      <a href="https://example.com" target="_blank" rel="external">Missing noopener</a>
+      <a href="https://example.com" {...props} target="_blank" rel="external">Overrides spread</a>
+      <a href="https://example.com" target="_blank" rel="noopener noreferrer">Safe static</a>
+      <a href="https://example.com" target="_blank" rel={props.rel}>Dynamic rel</a>
+      <a href="https://example.com" {...props} target="_blank">Spread may provide rel</a>
+    </>;`);
+
+    expect(result.status).toBe(1);
+    expect(result.stderr.match(/native <a target="_blank"> must include rel=/g)).toHaveLength(3);
+  });
 });
