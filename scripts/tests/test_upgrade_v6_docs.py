@@ -263,6 +263,44 @@ class UpgradeV6DocsTest(unittest.TestCase):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, post)
 
+    def test_sso_outbound_network_boundaries_match_runtime(self):
+        before = prose(section('Before You Upgrade'))
+        self.assertIn('#sso-outbound-network-and-redirect-boundaries', before)
+        self.assertIn('169.254.1.1', before)
+
+        migration = prose(section('SSO Outbound Network and Redirect Boundaries', '###'))
+        for phrase in (
+            'public and private LAN/VLAN addresses',
+            'loopback (`127.0.0.0/8`, `::1`)',
+            'link-local (`169.254.0.0/16`, `fe80::/10`',
+            'rootless Podman `pasta` host gateways such as `169.254.1.1`',
+            '`169.254.169.254`',
+            '`metadata.google.internal`',
+            '`metadata.goog`',
+            'redirects must stay on the same origin',
+            'OIDC.md#outbound-network-boundaries-for-idp-fetches',
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, migration)
+
+        sso_outbound = (ROOT / 'internal/api/sso_outbound.go').read_text(encoding='utf-8')
+        for marker in (
+            'AllowedSchemes:  []string{"http", "https"}',
+            'AllowPrivateIPs: true',
+            'AllowLoopback:   allowLoopbackSSOFetch',
+        ):
+            self.assertIn(marker, sso_outbound)
+
+        outbound_http = (ROOT / 'pkg/securityutil/outbound_http.go').read_text(encoding='utf-8')
+        for marker in (
+            '"loopback addresses are not allowed"',
+            '"169.254.169.254"',
+            '"link-local addresses are not allowed"',
+            '"metadata.google.internal", "metadata.goog"',
+            '"redirects must stay on the same origin"',
+        ):
+            self.assertIn(marker, outbound_http)
+
 
 if __name__ == '__main__':
     unittest.main()

@@ -200,6 +200,12 @@ historical choice is not a safe downgrade procedure for a current installation.
   authentication alone does not grant instance-administrator access; an unmapped,
   `operator` or `viewer` SSO session cannot manage settings or transfer configuration.
   Do not remove role gating to repair a denial.
+- If the instance uses OIDC or SAML with an identity provider on the same host
+  or behind an `http://` to `https://` redirect, review
+  [SSO outbound network and redirect boundaries](#sso-outbound-network-and-redirect-boundaries)
+  before upgrading: v6 blocks loopback and link-local addresses (including
+  rootless Podman `pasta` host gateways such as `169.254.1.1`) and cross-origin
+  redirects on server-side IdP fetches by default.
 - Review [API changes](#api-changes) for existing integrations and
   [paid licensing connectivity](#breaking-change-paid-licensing-requires-connectivity)
   before changing a paid installation. Preserve the private Pro runtime.
@@ -471,6 +477,31 @@ Pulse v6 honors the legacy `PORT` environment variable as a deprecated fallback
 only when `FRONTEND_PORT` is unset, so existing installs keep their listener
 port after upgrade. Move deployments to `FRONTEND_PORT`; when both variables
 are set, `FRONTEND_PORT` wins.
+
+### SSO Outbound Network and Redirect Boundaries
+
+Starting in v6.0.0, server-side OIDC discovery, JWKS, token, and userinfo
+fetches, SAML metadata downloads, and SSO connection tests validate both the
+configured URL and its resolved IP addresses:
+
+- **Allowed by default:** public and private LAN/VLAN addresses over `http://`
+  or `https://`.
+- **Blocked by default:** loopback (`127.0.0.0/8`, `::1`), link-local
+  (`169.254.0.0/16`, `fe80::/10`, including rootless Podman `pasta` host
+  gateways such as `169.254.1.1`), cloud metadata endpoints
+  (`169.254.169.254`, `metadata.google.internal`, `metadata.goog`), multicast,
+  unspecified addresses (`0.0.0.0`, `::`), and IPv6 transition addresses
+  embedding any blocked IPv4 destination.
+- **Same-origin redirects only:** every redirect hop is re-checked against the
+  same IP policy and must keep the same scheme, host, and effective port
+  (`redirects must stay on the same origin`).
+
+If an existing v5 setup reached a same-host identity provider through loopback
+or a link-local gateway, or relied on an `http://` to `https://` or cross-host
+redirect, configure the final `https://` issuer or metadata URL directly and
+reach the provider over a routable private LAN/VLAN or shared container-network
+address while keeping TLS verification enabled. See
+[Outbound network boundaries for IdP fetches](OIDC.md#outbound-network-boundaries-for-idp-fetches).
 
 ### API Changes
 
