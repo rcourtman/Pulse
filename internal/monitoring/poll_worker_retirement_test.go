@@ -8,6 +8,118 @@ import (
 	"time"
 )
 
+func TestCanceledUnstartedPollRetainsQueueIntent(t *testing.T) {
+	for _, boundary := range []string{"waiting for process slot", "dequeued before provider"} {
+		for _, edit := range []string{"periodic", "explicit", "retry", "removed", "replaced"} {
+			t.Run(boundary+"/"+edit, func(t *testing.T) {
+				synctest.Test(t, func(t *testing.T) {
+					ctx := t.Context()
+					oldCtx, cancel := context.WithCancel(ctx)
+					defer cancel()
+					limiter := newPollTaskWorkerLimiter(1)
+					start := time.Now()
+					builds, reads := 0, 0
+					m := &Monitor{
+						taskQueue: NewTaskQueue(),
+						pollProviders: map[InstanceType]PollProvider{
+							InstanceTypePVE: pollProviderAdapter{
+								instanceType: InstanceTypePVE,
+								buildPollTask: func(*Monitor, string) (PollTask, error) {
+									builds++
+									return PollTask{Run: func(context.Context) { reads++ }}, nil
+								},
+							},
+						},
+					}
+					m.SetExecutor(newRealExecutor(m))
+					task := ScheduledTask{InstanceType: InstanceTypePVE, InstanceName: "fixture", NextRun: start.Add(-time.Second), Interval: time.Minute}
+					switch edit {
+					case "explicit":
+						m.taskQueue.Upsert(task)
+					case "retry":
+						m.taskQueue.upsertPlan(task, 0)
+						claim, ok := m.taskQueue.WaitNext(ctx)
+						if !ok {
+							t.Fatal("could not set up retry")
+						}
+						m.taskQueue.completeClaim(claim, task, pollAfterBackoff)
+					default:
+						m.taskQueue.upsertPlan(task, 0)
+					}
+
+					var settle func()
+					if boundary == "waiting for process slot" {
+						if !limiter.acquire(ctx) {
+							t.Fatal("could not hold process slot")
+						}
+						defer limiter.release()
+						done := make(chan struct{})
+						go func() {
+							defer close(done)
+							m.dispatchTaskWorkers(oldCtx, limiter)
+						}()
+						synctest.Wait()
+						settle = func() { <-done }
+					} else {
+						claim, ok := m.taskQueue.WaitNext(oldCtx)
+						if !ok {
+							t.Fatal("could not claim task before canceling")
+						}
+						settle = func() { m.executeAndRescheduleTask(oldCtx, claim, nil, 0) }
+					}
+					if m.taskQueue.Size() != 0 || builds != 0 {
+						t.Fatal("task was not held in the unstarted claim")
+					}
+					want := task
+					switch edit {
+					case "removed":
+						m.taskQueue.Remove(task.InstanceType, task.InstanceName)
+					case "replaced":
+						m.taskQueue.Remove(task.InstanceType, task.InstanceName)
+						want.NextRun = start.Add(10 * time.Second)
+						m.taskQueue.Upsert(want)
+					}
+					cancel()
+					settle()
+					if builds != 0 || reads != 0 {
+						t.Fatalf("canceled work reached provider: builds=%d reads=%d", builds, reads)
+					}
+
+					got, queued := m.taskQueue.Get(task.InstanceType, task.InstanceName)
+					if edit == "removed" {
+						if queued {
+							t.Fatalf("removed work returned to queue: %+v", got)
+						}
+						return
+					}
+					if !queued || got != want {
+						t.Fatalf("queue after cancellation: %+v (queued=%v), want %+v", got, queued, want)
+					}
+					// Replanning must still allow a periodic update, but must
+					// not replace an explicit slot or an admitted retry.
+					plan := want
+					plan.Metadata.ChangeHash = "new plan"
+					m.taskQueue.upsertPlan(plan, 0)
+					if edit == "periodic" {
+						want.Metadata = plan.Metadata
+					}
+					if edit == "replaced" {
+						time.Sleep(time.Until(want.NextRun))
+					}
+					got, ok := m.taskQueue.WaitNext(ctx)
+					if !ok || got != want {
+						t.Fatalf("live worker got %+v (claimed=%v), want %+v", got, ok, want)
+					}
+					m.executeAndRescheduleTask(ctx, got, nil, 0)
+					if builds != 1 || reads != 1 {
+						t.Fatalf("live work should run once: builds=%d reads=%d", builds, reads)
+					}
+				})
+			})
+		}
+	}
+}
+
 func TestProcessPollDispatcherReleasesRetiredClaim(t *testing.T) {
 	for _, tc := range []struct {
 		name  string

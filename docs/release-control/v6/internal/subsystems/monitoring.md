@@ -187,6 +187,17 @@ replacement or cancels the successor on removal, without starting an
 overlapping read. Other keys, including the same name on another provider,
 remain independently eligible.
 
+Cancellation before a claimed poll reaches provider admission returns the
+original eligible slot to its queue. Periodic, explicit, and backoff intent
+are preserved unless a concurrent edit or removal supersedes the claim.
+Cancellation after admission does not replay the read.
+`TestCanceledUnstartedPollRetainsQueueIntent` checks both waiting for a
+process slot and cancellation before provider setup, including replacement,
+removal, and collection by a live worker.
+`TestSchedulerQueueScrapeWhileWorkerWaits` and
+`TestSchedulerQueuedPollOverdueFollowsActiveQueues` verify that returned work
+in a stopped queue stays out of the process-wide live gauges.
+
 Refreshing the saved availability catalog reconciles its local queue entries,
 including checks deleted before their first observation. A returning worker
 does not reschedule a retired check, and a planner that read the old catalog

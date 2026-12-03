@@ -20,6 +20,7 @@ type pollReschedule uint8
 
 const (
 	noPollReschedule pollReschedule = iota
+	pollNotStarted
 	pollOnCadence
 	pollAfterBackoff
 )
@@ -267,12 +268,17 @@ func (q *TaskQueue) completeClaim(task, next ScheduledTask, reschedule pollResch
 		// Upsert has already stored the replacement in the claimed entry.
 		entry.keepSchedule = true
 	case followWorkerSchedule:
-		if reschedule == noPollReschedule {
+		switch reschedule {
+		case noPollReschedule:
 			q.forgetEntryLocked(key)
 			return
+		case pollNotStarted:
+			// No provider work was admitted. Keep the original task and
+			// its explicit/backoff protection rather than planning a new slot.
+		default:
+			entry.task = next
+			entry.keepSchedule = reschedule == pollAfterBackoff
 		}
-		entry.task = next
-		entry.keepSchedule = reschedule == pollAfterBackoff
 	case dropWorkerSchedule:
 		q.forgetEntryLocked(key)
 		return

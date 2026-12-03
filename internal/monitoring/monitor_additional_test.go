@@ -2374,10 +2374,11 @@ func TestSchedulerQueuedPollOverdueFollowsActiveQueues(t *testing.T) {
 			t.Fatal("could not reserve the only worker slot")
 		}
 		defer limiter.release()
+		held := ScheduledTask{InstanceType: InstanceTypePVE, InstanceName: "held", NextRun: origin.Add(-time.Minute)}
 		start := func(m *Monitor) func() {
 			// The dispatcher takes this claim, then blocks on the only slot.
 			// Its other work will stay in the heap without any result writes.
-			m.taskQueue.Upsert(ScheduledTask{InstanceType: InstanceTypePVE, InstanceName: "held", NextRun: origin.Add(-time.Minute)})
+			m.taskQueue.Upsert(held)
 			ctx, cancel := context.WithCancel(context.Background())
 			done := make(chan struct{})
 			go func() {
@@ -2401,10 +2402,18 @@ func TestSchedulerQueuedPollOverdueFollowsActiveQueues(t *testing.T) {
 		time.Sleep(7500 * time.Millisecond)
 		scrape("same count, use the oldest across both queues", "7.5", "3")
 
-		stopLeft()
-		if got := left.taskQueue.Snapshot().OldestOverdueSeconds; got != 7.5 {
-			t.Fatalf("retired queue should still retain the older work, got age %v", got)
+		checkStoppedQueue := func(q *TaskQueue, depth int) {
+			t.Helper()
+			if got, ok := q.Get(held.InstanceType, held.InstanceName); !ok || got != held {
+				t.Fatalf("stopped queue lost the unstarted claim: %+v (queued=%v)", got, ok)
+			}
+			snapshot := q.Snapshot()
+			if snapshot.Depth != depth || snapshot.OldestOverdueSeconds != time.Since(held.NextRun).Seconds() {
+				t.Fatalf("stopped queue should retain older work and the returned claim: %+v", snapshot)
+			}
 		}
+		stopLeft()
+		checkStoppedQueue(left.taskQueue, 3)
 		scrape("older queue stopped", "5.5", "1")
 		claimCtx, cancelClaim := context.WithTimeout(context.Background(), time.Second)
 		claimed, ok := right.taskQueue.WaitNext(claimCtx)
@@ -2421,8 +2430,9 @@ func TestSchedulerQueuedPollOverdueFollowsActiveQueues(t *testing.T) {
 		scrape("retry overdue, still unclaimed", "0.5", "1")
 
 		stopRight()
-		if got := right.taskQueue.Snapshot().OldestOverdueSeconds; got != 0.5 {
-			t.Fatalf("last queue should still retain the retry, got age %v", got)
+		checkStoppedQueue(right.taskQueue, 2)
+		if got, ok := right.taskQueue.Get(retry.InstanceType, retry.InstanceName); !ok || got != retry {
+			t.Fatalf("last queue should still retain the retry: %+v (queued=%v)", got, ok)
 		}
 		scrape("last queue stopped", "0", "0")
 	})
