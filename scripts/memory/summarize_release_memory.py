@@ -182,15 +182,27 @@ def read_proxmox_stats(out: Path, label: str) -> dict | None:
     return stats
 
 
-def backup_rows(stats: dict, source: str) -> str:
+def backup_readback(stats: dict | None, source: str) -> dict:
+    if stats is None:
+        return {}
     observations = stats.get("backups_readback")
     readback = observations.get(source) if isinstance(observations, dict) else None
-    if not isinstance(readback, dict):
-        return "n/a"
-    status = readback.get("status")
+    return readback if isinstance(readback, dict) else {}
+
+
+def observed_backup_count(readback: dict) -> int | None:
     rows = readback.get("rows")
-    if status == "observed" and type(rows) is int and rows >= 0:
+    if readback.get("status") == "observed" and type(rows) is int and rows >= 0:
+        return rows
+    return None
+
+
+def backup_rows(stats: dict | None, source: str) -> str:
+    readback = backup_readback(stats, source)
+    rows = observed_backup_count(readback)
+    if rows is not None:
         return str(rows)
+    status = readback.get("status")
     code = readback.get("http_status")
     if status == "http-unavailable" and type(code) is int and 100 <= code <= 599:
         return f"unavailable (HTTP {code})"
@@ -199,6 +211,21 @@ def backup_rows(stats: dict, source: str) -> str:
     if status == "invalid-inventory":
         return "unavailable (invalid inventory)"
     return "n/a"
+
+
+def backup_inventory_limits(baseline: dict | None, candidate: dict | None) -> list[str]:
+    notes = []
+    for source, label in (("pve", "PVE storage backups"), ("pbs", "PBS snapshots")):
+        base = observed_backup_count(backup_readback(baseline, source))
+        cand = observed_backup_count(backup_readback(candidate, source))
+        if base is None or cand is None:
+            notes.append(f"- {label}: no comparable readback "
+                         f"(baseline: {backup_rows(baseline, source)}; candidate: {backup_rows(candidate, source)}).")
+        elif base != cand:
+            notes.append(f"- {label}: served row counts differ (baseline: {base}; candidate: {cand}).")
+        elif base == 0:
+            notes.append(f"- {label}: both reads succeeded but served zero rows from the populated fixture.")
+    return notes
 
 
 def sampling_end_reached(stats: dict) -> str:
@@ -686,6 +713,11 @@ def main(argv: list[str]) -> int:
         if limits:
             lines += ["", "**Polling evidence limits the comparison.** "
                       "This RSS change does not establish memory use under equivalent polling.", "", *limits]
+        inventory_limits = backup_inventory_limits(baseline_proxmox, candidate_proxmox)
+        if inventory_limits:
+            lines += ["", "**Backups inventory limits the comparison.** "
+                      "The RSS observation does not establish memory use with comparable populated Backups inventories.",
+                      "", *inventory_limits]
 
     baseline_peak_mib = baseline_high_water / 1024 if baseline_high_water is not None else None
     candidate_peak_mib = candidate_high_water / 1024 if candidate_high_water is not None else None
