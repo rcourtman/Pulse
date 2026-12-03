@@ -902,12 +902,36 @@ class AlertingOutageHelpDocsTest(unittest.TestCase):
         for phrase in (
             'or (time() - timestamp(up{job="pulse", instance="pulse-a.example:9091"}) >= 90)',
             'and on (job, instance) (time() - timestamp(up{job="pulse", instance="pulse-a.example:9091"}) < 90)',
-            "Without that fresh-scrape check, a scrape gap lets the poll age grow against a cached sample until Prometheus's lookback expires",
+            "Without that fresh-scrape check, a scrape gap lets Prometheus reuse a cached sample until lookback expires",
             "If the poll alert disappears during a scrape gap, that does not mean polling recovered.",
             "(`honor_labels: false`)",
             "`pulse_scheduler_poll_post_plan_age_seconds`",
             "still holding a slot after planning returned (counting WebSocket clients, updating poll statistics, or synchronizing alert state)",
             "Cancellation does not clear it until the cycle returns, and zero means no measurable post-planning wait at scrape time, not that polling recovered or that alert rules ran.",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, section)
+
+    def test_no_recent_successful_poll_rule_uses_scrape_time_age_and_covers_clock_skew_and_workspaces(
+        self,
+    ) -> None:
+        section = " ".join(outage_section().split())
+        monitoring_metrics = (ROOT / "internal/monitoring/metrics.go").read_text(
+            encoding="utf-8"
+        )
+
+        self.assertEqual(DOC.read_bytes(), SHIPPED.read_bytes())
+        self.assertIn('"pulse_monitor_poll_staleness_seconds"', monitoring_metrics)
+        self.assertIn("return -1", monitoring_metrics)
+        self.assertIn("max(now.Sub(last).Seconds(), 0)", monitoring_metrics)
+
+        for phrase in (
+            'pulse_monitor_poll_staleness_seconds{ job="pulse", instance="pulse-a.example:9091", instance_type="pve", exported_instance="home-pve" } > 300',
+            'or pulse_monitor_poll_staleness_seconds{ job="pulse", instance="pulse-a.example:9091", instance_type="pve", exported_instance="home-pve" } == -1',
+            'or absent(pulse_monitor_poll_staleness_seconds{ job="pulse", instance="pulse-a.example:9091", instance_type="pve", exported_instance="home-pve" })',
+            "avoiding false alerts or missed overdue polls when the Pulse and Prometheus clocks disagree",
+            "Older Pulse builds that only updated the age gauge when a result was recorded need `time() - pulse_monitor_poll_last_success_timestamp > 300` (plus `absent(...)`) with aligned clocks instead.",
+            "Because these series have no workspace label, if two workspaces on the same Pulse server share a connection type and name, a fresh poll in one can keep this alert quiet for both.",
         ):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, section)
