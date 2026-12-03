@@ -133,6 +133,64 @@ func TestGuestMetadataWriterOrderedReplacementsAndReadsDuringIO(t *testing.T) {
 		t.Fatalf("100 replacements during one blocked write caused %d writes", fs.writes)
 	}
 }
+
+func TestGuestMetadataMigrationMissDoesNotWaitForBackgroundWrite(t *testing.T) {
+	store, _ := guestWriterTestStore(t)
+	type result struct {
+		missing, current *GuestMetadata
+	}
+	read := make(chan result, 1)
+	go func() {
+		read <- result{
+			missing: store.GetWithLegacyMigration("pve:new-node:100", "pve", "new-node", 100),
+			current: store.GetWithLegacyMigration("first", "pve", "new-node", 101),
+		}
+	}()
+	// Keep the real asynchronous writer in its filesystem call until both
+	// lookups finish. Cleanup releases it even when the assertion fails.
+	select {
+	case got := <-read:
+		if got.missing != nil || got.current == nil || got.current.LastKnownName != "first" {
+			t.Fatalf("wrong metadata observations while a write was held: %+v", got)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("read-only guest lookup waited for unrelated metadata persistence")
+	}
+}
+
+func TestGuestMetadataMigrationKeepsLegacySourcePrecedence(t *testing.T) {
+	candidates := []string{"pve-new-node-100", "pve-100", "new-node-100", "pve:old-node:100"}
+	for i, want := range candidates {
+		t.Run(want, func(t *testing.T) {
+			path := t.TempDir()
+			store := NewGuestMetadataStore(path, nil)
+			t.Cleanup(func() { _ = store.Close(time.Second) })
+			metadata := make(map[string]*GuestMetadata)
+			for _, id := range candidates[i:] {
+				metadata[id] = &GuestMetadata{Notes: []string{id}}
+			}
+			if err := store.ReplaceAll(metadata); err != nil {
+				t.Fatal(err)
+			}
+			const newID = "pve:new-node:100"
+			got := store.GetWithLegacyMigration(newID, "pve", "new-node", 100)
+			if got == nil || got.ID != newID || !reflect.DeepEqual(got.Notes, []string{want}) {
+				t.Fatalf("wrong source migrated: got %+v, want %s", got, want)
+			}
+			reopened := NewGuestMetadataStore(path, nil)
+			t.Cleanup(func() { _ = reopened.Close(time.Second) })
+			if saved := reopened.Get(newID); !reflect.DeepEqual(saved, got) || reopened.Get(want) != nil {
+				t.Fatalf("migration did not survive reopening: reopened=%+v, expected=%+v", saved, got)
+			}
+			for _, untouched := range candidates[i+1:] {
+				if reopened.Get(untouched) == nil {
+					t.Errorf("lower-priority metadata %s was removed", untouched)
+				}
+			}
+		})
+	}
+}
+
 func TestGuestMetadataWriterSynchronousMutationsCannotBeOverwritten(t *testing.T) {
 	for _, operation := range []string{"set", "delete", "replace", "update", "migration"} {
 		t.Run(operation, func(t *testing.T) {

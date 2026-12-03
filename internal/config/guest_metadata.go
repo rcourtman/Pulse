@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -382,96 +383,79 @@ func (s *GuestMetadataStore) Get(guestID string) *GuestMetadata {
 // 3. node-vmid (e.g., "minipc-201") - standalone format
 func (s *GuestMetadataStore) GetWithLegacyMigration(guestID, instance, node string, vmID int) *GuestMetadata {
 	s.mu.RLock()
-	meta, exists := s.metadata[guestID]
-	s.mu.RUnlock()
-
-	if exists {
-		return cloneGuestMetadata(meta)
-	}
-
-	// Helper to migrate a legacy ID to the new format
-	migrate := func(legacyID string) *GuestMetadata {
-		s.writeMu.Lock()
-		defer s.writeMu.Unlock()
-		s.mu.Lock()
-		defer s.mu.Unlock()
-		if s.closed.Load() {
-			return nil
-		}
-
-		if current := s.metadata[guestID]; current != nil {
-			return cloneGuestMetadata(current)
-		}
-		legacyMeta := s.metadata[legacyID]
-		if legacyMeta == nil {
-			return cloneGuestMetadata(s.metadata[guestID])
-		}
-
-		log.Info().
-			Str("legacyID", legacyID).
-			Str("newID", guestID).
-			Msg("Migrating guest metadata from legacy ID format")
-
-		migrated := cloneGuestMetadata(legacyMeta)
-		migrated.ID = guestID
-		s.metadata[guestID] = migrated
-		delete(s.metadata, legacyID)
-		// Persist while holding the store lock. save() assumes locked access.
-		if err := s.save(); err != nil {
-			log.Error().Err(err).Msg("Failed to save guest metadata after migration")
-			// The admitted guest now uses the new node coordinates. Keep its
-			// operator fields available in memory while atomic persistence
-			// retains the last good disk snapshot. save records the failure;
-			// ordinary identity updates retry through the existing writer.
-		}
-
-		return cloneGuestMetadata(migrated)
-	}
-
-	// Try legacy format 1: instance-node-vmid (most specific)
-	if instance != node {
-		if result := migrate(fmt.Sprintf("%s-%s-%d", instance, node, vmID)); result != nil {
-			return result
-		}
-	}
-
-	// Try legacy format 2: instance-vmid (old cluster format)
-	// This was used when cluster name was used without node differentiation
-	if result := migrate(fmt.Sprintf("%s-%d", instance, vmID)); result != nil {
+	if meta, exists := s.metadata[guestID]; exists {
+		result := cloneGuestMetadata(meta)
+		s.mu.RUnlock()
 		return result
 	}
-
-	// Try legacy format 3: node-vmid (standalone format or node-only reference)
-	// Only try if instance != node to avoid duplicate check
-	if instance != node {
-		if result := migrate(fmt.Sprintf("%s-%d", node, vmID)); result != nil {
-			return result
-		}
+	// Poll publication does this lookup for each guest. A miss must not
+	// queue behind an unrelated background snapshot's disk write.
+	vmIDText := strconv.Itoa(vmID)
+	hasSource := !s.closed.Load() && s.guestMigrationSourceLocked(guestID, instance, node, vmIDText) != ""
+	s.mu.RUnlock()
+	if !hasSource {
+		return nil
 	}
 
-	// A guest that migrated to another cluster node keeps its VMID but shows
-	// up under a new node-scoped ID, orphaning its metadata (#1669). VMIDs
-	// are unique within a Proxmox cluster, so an entry for the same instance
-	// and VMID on a different node belongs to this guest.
-	if movedID := s.findGuestIDOnOtherNode(guestID, instance, vmID); movedID != "" {
-		if result := migrate(movedID); result != nil {
-			return result
-		}
+	s.writeMu.Lock()
+	defer s.writeMu.Unlock()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed.Load() {
+		return nil
+	}
+	if current, exists := s.metadata[guestID]; exists {
+		return cloneGuestMetadata(current)
+	}
+	// A concurrent mutation could have changed either key while we waited.
+	// Select again in the same order under both locks.
+	legacyID := s.guestMigrationSourceLocked(guestID, instance, node, vmIDText)
+	if legacyID == "" {
+		return nil
 	}
 
-	return nil
+	log.Info().
+		Str("legacyID", legacyID).
+		Str("newID", guestID).
+		Msg("Migrating guest metadata from legacy ID format")
+
+	migrated := cloneGuestMetadata(s.metadata[legacyID])
+	migrated.ID = guestID
+	s.metadata[guestID] = migrated
+	delete(s.metadata, legacyID)
+	// Persist while holding the store lock. save() assumes locked access.
+	if err := s.save(); err != nil {
+		log.Error().Err(err).Msg("Failed to save guest metadata after migration")
+		// The admitted guest now uses the new node coordinates. Keep its
+		// operator fields available in memory while atomic persistence
+		// retains the last good disk snapshot. save records the failure;
+		// ordinary identity updates retry through the existing writer.
+	}
+	return cloneGuestMetadata(migrated)
 }
 
-// findGuestIDOnOtherNode returns a stored metadata ID for the same instance
-// and VMID under a different node, or "" when none exists.
-func (s *GuestMetadataStore) findGuestIDOnOtherNode(guestID, instance string, vmID int) string {
-	prefix := instance + ":"
-	suffix := fmt.Sprintf(":%d", vmID)
+// guestMigrationSourceLocked requires s.mu held for reading or writing.
+func (s *GuestMetadataStore) guestMigrationSourceLocked(guestID, instance, node, vmID string) string {
+	if instance != node {
+		if id := instance + "-" + node + "-" + vmID; s.metadata[id] != nil {
+			return id
+		}
+	}
+	if id := instance + "-" + vmID; s.metadata[id] != nil {
+		return id
+	}
+	if instance != node {
+		if id := node + "-" + vmID; s.metadata[id] != nil {
+			return id
+		}
+	}
 
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	for id := range s.metadata {
-		if id == guestID || len(id) <= len(prefix)+len(suffix) {
+	// A cluster VMID also survives a move to another node (#1669). Only
+	// consider node-scoped keys for this exact instance and VMID.
+	prefix := instance + ":"
+	suffix := ":" + vmID
+	for id, meta := range s.metadata {
+		if meta == nil || id == guestID || len(id) <= len(prefix)+len(suffix) {
 			continue
 		}
 		if !strings.HasPrefix(id, prefix) || !strings.HasSuffix(id, suffix) {
