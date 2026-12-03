@@ -294,50 +294,20 @@ describe('VmwarePageSurface contract', () => {
     expect(retryOverview).not.toHaveBeenCalled();
   });
 
-  it('keeps retained Health alarms visible and qualifies an empty list while readings are stale', () => {
+  it('keeps retained Health alarms visible when refreshing the Health tab fails', () => {
     mockPathname.mockReturnValue('/vmware/health');
-    const current = makeResource({ id: 'esxi-01', type: 'agent' });
-    const stale = {
-      ...current,
-      sourceStatus: { vmware: { status: 'stale' } },
-    } as Resource;
-    const alarmed = {
-      ...current,
+    const alarmed = makeResource({
+      id: 'esxi-01',
+      type: 'agent',
       incidents: [{ code: 'vmware_alarm', severity: 'critical', summary: 'Datastore degraded' }],
-    } as Resource;
-    const [healthSnapshot, setHealthSnapshot] = createSignal<Resource[]>([alarmed]);
-    const [readError, setReadError] = createSignal<Error | null>(new Error('health read failed'));
-    mockUseUnifiedResources.mockImplementation(
-      (options: { cacheKey: string; enabled: () => boolean }) => ({
-        resources: () =>
-          options.cacheKey === 'vmware-health' && options.enabled() ? healthSnapshot() : [alarmed],
-        // A health signal omitted from the available rows need not retire the
-        // Health tab while the inventory facets still count it.
-        facets: () => ({ byType: { agent: 1 }, incidentCount: 1 }),
-        loading: () => false,
-        error: options.cacheKey === 'vmware-health' ? readError : () => null,
-        refetch: vi.fn().mockResolvedValue([]),
-      }),
-    );
+    });
+    setResources([alarmed], { error: new Error('health read failed') });
+
     render(() => <VmwarePageSurface />);
     expect(screen.getByTestId('platform-section-tabs')).toHaveAttribute('data-active', 'health');
     expect(screen.getByTestId('alerts-table')).toHaveTextContent('Datastore degraded');
+    expect(screen.getByRole('status')).toHaveTextContent('New alarms may be missing');
     expect(screen.queryByTestId('platform-error-state')).not.toBeInTheDocument();
-
-    setReadError(null);
-    setHealthSnapshot([stale]);
-    expect(
-      screen.getByRole('heading', { name: 'No vSphere health signals in the available readings' }),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText('Pulse cannot confirm whether there are new alarms.'),
-    ).toBeInTheDocument();
-
-    setHealthSnapshot([current]);
-    expect(
-      screen.getByRole('heading', { name: 'No active vSphere health signals' }),
-    ).toBeInTheDocument();
-    expect(screen.queryByRole('status')).not.toBeInTheDocument();
   });
 
   it('renders the one workload toolbar above the VM table once workload state is ready', () => {

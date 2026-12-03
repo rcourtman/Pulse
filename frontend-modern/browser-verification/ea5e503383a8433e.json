@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "base_sha": "c7c447b52d17c0dc4114efd331ef498b839dd33e",
+  "verified_at": "2026-12-03T00:03:55Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/vmware/VmwarePageSurface.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/vmware/VmwarePageSurface.tsx": "ec7b8be8b85157e2ad0c8b98af66e60e019a7c56597de002a8eeb2aa5f841efc"
+  },
+  "routes": [
+    "/vmware/overview",
+    "/vmware/health"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 320,
+      "height": 800
+    }
+  ],
+  "states": [
+    "Paired images show readable health-read failure and targeted retry while the host and VM inventory remains visible.",
+    "The failed background Health read preserves the last critical alarm and its severity, counts, age, and filter controls.",
+    "A stale empty Health view no longer asserts there are no active alarms. The original empty view returns when readings are current."
+  ],
+  "interactions": [
+    "Keyboard-activated Retry health read against another failed response and then a successful response without reloading.",
+    "Opened Health via the existing tab and verified that failed, stale, and fresh REST reads render distinctly in that tab."
+  ]
+}
