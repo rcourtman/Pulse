@@ -28,6 +28,11 @@ const roots = [];
 // empty for this suite and remove it after all children have settled.
 const compileCache = mkdtempSync(path.join(os.tmpdir(), 'pulse-embed-bytecode-'));
 const childEnv = { ...process.env, NODE_COMPILE_CACHE: compileCache };
+// Each case runs one or two real CLI/helper children, each bounded at 15
+// seconds. Vitest's 5-second default timed out healthy children under parallel
+// load before that bound applied, so give each case the children's own budget
+// plus margin.
+const cliCaseTimeout = 35_000;
 const oldFiles = completeBuild({
   'assets/previous.js': 'console.log("previous frontend");\n',
   'docs/retained.md': 'Previously usable help.\n',
@@ -374,7 +379,7 @@ const invalidBuilds = [
   })),
 ];
 
-describe.each(['CLI', 'builder'])('%s embed publication preserves usable output', (mode) => {
+describe.each(['CLI', 'builder'])('%s embed publication preserves usable output', { timeout: cliCaseTimeout }, (mode) => {
   it.each(invalidBuilds)(
     'rejects $name without replacing or leaving staging files',
     ({ files, reason }) => {
@@ -436,7 +441,7 @@ describe.each(['CLI', 'builder'])('%s embed publication preserves usable output'
   });
 });
 
-describe.each(['CLI', 'builder'])('%s publication failure recovery', (mode) => {
+describe.each(['CLI', 'builder'])('%s publication failure recovery', { timeout: cliCaseTimeout }, (mode) => {
   function expectFailed(result, f) {
     expect(result.error).toBeUndefined();
     expect(result.signal).toBeNull();
@@ -553,7 +558,7 @@ describe.each(['CLI', 'builder'])('%s publication failure recovery', (mode) => {
   });
 });
 
-describe('copy failures and irregular staged output', () => {
+describe('copy failures and irregular staged output', { timeout: cliCaseTimeout }, () => {
   it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
     'cleans its own partial copy without changing the previous target',
     () => {
@@ -612,7 +617,7 @@ describe('copy failures and irregular staged output', () => {
   );
 });
 
-describe('standalone sync waits for its actual build producer', () => {
+describe('standalone sync waits for its actual build producer', { timeout: cliCaseTimeout }, () => {
   it.each(['present', 'absent'])(
     'does not inspect or publish %s intermediate output while Vite owns the build lock',
     async (initial) => {
