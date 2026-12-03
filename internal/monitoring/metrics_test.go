@@ -1371,8 +1371,10 @@ func TestSchedulerQueueScrapeWhileWorkerWaits(t *testing.T) {
 		defer limiter.release()
 
 		now := time.Now()
-		m.taskQueue.Upsert(ScheduledTask{InstanceType: InstanceTypePVE, InstanceName: "held", NextRun: now})
-		m.taskQueue.Upsert(ScheduledTask{InstanceType: InstanceTypePBS, InstanceName: "next", NextRun: now.Add(20 * time.Second)})
+		held := ScheduledTask{InstanceType: InstanceTypePVE, InstanceName: "held", NextRun: now}
+		next := ScheduledTask{InstanceType: InstanceTypePBS, InstanceName: "next", NextRun: now.Add(20 * time.Second)}
+		m.taskQueue.Upsert(held)
+		m.taskQueue.Upsert(next)
 		m.deadLetterQueue.Upsert(ScheduledTask{InstanceType: InstanceTypePMG, InstanceName: "parked", NextRun: now})
 		// Keep the worker slot occupied until the dispatcher exits. The
 		// PVE claim is waiting for that slot and no provider can run.
@@ -1432,9 +1434,13 @@ func TestSchedulerQueueScrapeWhileWorkerWaits(t *testing.T) {
 
 		cancel()
 		<-exited
-		if m.taskQueue.Size() != 1 {
-			t.Fatal("fixture lost the undispatched PBS poll")
+		for _, want := range []ScheduledTask{held, next} {
+			if queued, ok := m.taskQueue.Get(want.InstanceType, want.InstanceName); !ok || queued != want {
+				t.Fatalf("stopped queue lost %s poll: %+v (queued=%v)", want.InstanceType, queued, ok)
+			}
 		}
+		// Both tasks remain queued locally, but the stopped worker no
+		// longer contributes either task to the process-wide scrape.
 		scrape("dispatcher stopped", dueNone, "pulse_monitor_poll_queue_depth 0", `pulse_scheduler_queue_depth{instance_type="pbs"} 0`)
 	})
 }

@@ -36,7 +36,9 @@ func (m *Monitor) dispatchTaskWorkers(ctx context.Context, limiter *pollTaskWork
 		}
 		work := progress.begin(pollWorkWaitingForSlot, due.Add(budget))
 		if !limiter.acquireClaim(ctx, m.taskQueue, task) {
-			m.taskQueue.completeClaim(task, ScheduledTask{}, noPollReschedule)
+			// No slot was admitted. Keep eligible work queued unless a
+			// concurrent edit or removal superseded it.
+			m.taskQueue.completeClaim(task, ScheduledTask{}, pollNotStarted)
 			progress.finish(work)
 			if ctx.Err() != nil {
 				return
@@ -126,21 +128,27 @@ func (m *Monitor) executeAndRescheduleTask(ctx context.Context, task ScheduledTa
 	defer func() { m.taskQueue.completeClaim(task, next, reschedule) }()
 
 	if ctx.Err() != nil {
+		reschedule = pollNotStarted
 		return
 	}
-	if retryAt := m.scheduledBreakerRetryAt(task); retryAt.After(time.Now()) {
+	retryAt := m.scheduledBreakerRetryAt(task)
+	// The claim can retire after dequeue (or after a process slot was
+	// granted). Check at the shared execution boundary before asking the
+	// provider to build a task for an old claim. A saved successor still
+	// belongs to completeClaim, and a running poll keeps its slot.
+	if !m.taskQueue.canStartClaim(task) {
+		return
+	}
+	if ctx.Err() != nil {
+		reschedule = pollNotStarted
+		return
+	}
+	if retryAt.After(time.Now()) {
 		// A plan or explicit request can be due before the breaker permits a
 		// probe. Nothing ran: don't reschedule from the previous result or
 		// record a second dead letter for the same failed read.
 		next, reschedule = task, pollAfterBackoff
 		next.NextRun = retryAt
-		return
-	}
-	// The claim can retire after dequeue (or after a process slot was
-	// granted). Check at the shared execution boundary before asking the
-	// provider to build a task for an old claim. A saved successor still
-	// belongs to completeClaim, and a running poll keeps its slot.
-	if ctx.Err() != nil || !m.taskQueue.canStartClaim(task) {
 		return
 	}
 	m.executeScheduledTask(ctx, task)
