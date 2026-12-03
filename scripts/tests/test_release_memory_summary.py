@@ -259,6 +259,38 @@ class ReleaseMemorySummaryTests(unittest.TestCase):
         self.assertEqual(result["candidate_proxmox"]["backups_readback"], candidate)
         self.assertIn("| Pulse Backups API: PVE storage backup rows | 1 | unavailable (HTTP 302) |", report)
         self.assertIn("| Pulse Backups API: PBS snapshot rows | 0 | unavailable (invalid inventory) |", report)
+        self.assertIn("PBS snapshots: no comparable readback (baseline: 0; candidate: unavailable (invalid inventory)).", report)
+
+    def test_proxmox_rss_summary_flags_unequal_or_unpopulated_backup_inventory(self):
+        traffic = {
+            "pve_nodes": 3, "guests": 35, "pbs_instances": 2, "total_pbs_snapshots": 5200,
+            "snapshots_per_group": 50, "pve_requests": 914, "pbs_requests": 210,
+            "dashboard": {"connects": 1, "messages": 60, "bytes": 1024},
+        }
+
+        def counts(pve, pbs):
+            return {source: {"status": "observed", "rows": rows} for source, rows in (("pve", pve), ("pbs", pbs))}
+
+        for base, cand, expected in (
+            (counts(840, 0), counts(420, 0), (
+                "PVE storage backups: served row counts differ (baseline: 840; candidate: 420).",
+                "PBS snapshots: both reads succeeded but served zero rows",
+            )),
+            (counts(840, 5200), counts(840, 5200), ()),
+            (counts(840, 5200), {}, ("PBS snapshots: no comparable readback (baseline: 5200; candidate: n/a).",)),
+        ):
+            with self.subTest(expected=expected):
+                exit_code, result, report = self.run_summary(
+                    samples(130000, 10, 0), samples(100000, 10, 0), estate="proxmox",
+                    proxmox=dict.fromkeys(("baseline", "candidate"), traffic),
+                    backups={"baseline": base, "candidate": cand}, env={"PULSE_MEMORY_GATE": "0"},
+                )
+                self.assertEqual(exit_code, 0)
+                self.assertEqual(result["rss_growth_kib"], -30000)
+                self.assertEqual("Backups inventory limits the comparison" in report, bool(expected))
+                for note in expected:
+                    self.assertIn(note, report)
+                self.assertIn("They do not establish backup freshness", report)
 
     def test_incomplete_proxmox_measurement_keeps_traffic_without_an_rss_verdict(self):
         baseline = {
