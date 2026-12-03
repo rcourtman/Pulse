@@ -94,18 +94,70 @@ function attachedChecks(container: Resource) {
   return checks.filter((check) => check.correlationState === 'attached');
 }
 
-function endpointVariant(
+type EndpointCheckAttentionCue = {
+  kind: 'stale' | 'freshness-unknown';
+  label: string;
+  title: string;
+};
+
+function endpointOutcomeVariant(
   check: ResourceAvailabilityMeta,
 ): 'success' | 'warning' | 'danger' | 'muted' {
   if (check.enabled === false) return 'muted';
-  if (check.available === false || check.applicationOutcome === 'failed') return 'danger';
+  if (
+    check.available === false ||
+    check.applicationOutcome === 'failed' ||
+    check.aggregateState === 'unavailable'
+  ) {
+    return 'danger';
+  }
   const code = check.applicationStatusCode;
   if (typeof code === 'number') {
     if (code >= 500) return 'danger';
     if (code >= 400) return 'warning';
   }
+  if (
+    check.probeOutcome === 'indeterminate' ||
+    check.aggregateState === 'degraded' ||
+    check.disagreement === true
+  ) {
+    return 'warning';
+  }
   if (check.available === true) return 'success';
   return 'muted';
+}
+
+function endpointAttentionCue(
+  check: ResourceAvailabilityMeta,
+  presentation: ReturnType<typeof getAvailabilityProbePresentation>,
+): EndpointCheckAttentionCue | null {
+  if (check.enabled === false || !presentation) return null;
+  if (presentation.freshnessLabel === 'stale') {
+    return {
+      kind: 'stale',
+      label: 'Stale reading',
+      title: presentation.detailLabel,
+    };
+  }
+  if (presentation.freshnessLabel === 'freshness unknown' && Boolean(check.lastChecked)) {
+    return {
+      kind: 'freshness-unknown',
+      label: 'Freshness unknown',
+      title: presentation.detailLabel,
+    };
+  }
+  return null;
+}
+
+function endpointVariant(
+  check: ResourceAvailabilityMeta,
+  attentionCue: EndpointCheckAttentionCue | null,
+): 'success' | 'warning' | 'danger' | 'muted' {
+  const outcome = endpointOutcomeVariant(check);
+  if (check.enabled === false) return 'muted';
+  if (outcome === 'danger' || outcome === 'warning') return outcome;
+  if (attentionCue) return 'warning';
+  return outcome;
 }
 
 function EndpointResult(props: { check: ResourceAvailabilityMeta; container: Resource }) {
@@ -121,36 +173,56 @@ function EndpointResult(props: { check: ResourceAvailabilityMeta; container: Res
       new Date(now()),
     ),
   );
-  const variant = () => endpointVariant(props.check);
-  const isFailing = () => variant() === 'danger' || variant() === 'warning';
+  const outcome = () => endpointOutcomeVariant(props.check);
+  const attentionCue = () => endpointAttentionCue(props.check, presentation());
+  const variant = () => endpointVariant(props.check, attentionCue());
+  const isOutcomeAttention = () => outcome() === 'danger' || outcome() === 'warning';
+  const dotTitle = () =>
+    props.check.enabled === false
+      ? 'Disabled'
+      : attentionCue()?.title || presentation()?.detailLabel || undefined;
   return (
-    <li class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-border py-2 last:border-0">
+    <li
+      class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-border py-2 last:border-0"
+      data-endpoint-check-row={props.check.targetId || props.check.name || props.container.id}
+    >
       <div class="flex min-w-0 items-center gap-2">
-        <StatusDot size="sm" variant={variant()} ariaHidden />
+        <StatusDot size="sm" variant={variant()} title={dotTitle()} ariaHidden />
         <span class="font-medium text-base-content">
           {props.check.name || props.container.name}
         </span>
         <span class="break-all text-muted">{getAvailabilityProbeEndpointLabel(props.check)}</span>
       </div>
-      <div class="flex items-center gap-2">
+      <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
         <span
           class={
             props.check.enabled === false
               ? 'text-xs text-muted'
-              : isFailing()
+              : isOutcomeAttention()
                 ? `inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${
-                    variant() === 'danger'
+                    outcome() === 'danger'
                       ? 'bg-red-100 text-red-700 dark:bg-red-950/50 dark:text-red-300'
                       : 'bg-amber-100 text-amber-800 dark:bg-amber-950/50 dark:text-amber-300'
                   }`
-                : `text-xs font-medium ${presentation()?.toneClassName ?? 'text-base-content'}`
+                : attentionCue()
+                  ? 'text-xs font-medium text-amber-700 dark:text-amber-300'
+                  : `text-xs font-medium ${presentation()?.toneClassName ?? 'text-base-content'}`
           }
+          title={props.check.enabled === false ? 'Disabled' : presentation()?.detailLabel}
           data-endpoint-check-result
         >
           {props.check.enabled === false ? 'Disabled' : presentation()?.rowLabel}
         </span>
-        <Show when={props.check.enabled !== false && presentation()?.freshnessLabel === 'stale'}>
-          <span class="text-xs text-muted">Stale reading</span>
+        <Show when={attentionCue()}>
+          {(cue) => (
+            <span
+              class="text-xs font-medium text-amber-700 dark:text-amber-300"
+              title={cue().title}
+              data-endpoint-check-attention-cue={cue().kind}
+            >
+              {cue().label}
+            </span>
+          )}
         </Show>
       </div>
     </li>

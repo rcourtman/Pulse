@@ -453,4 +453,212 @@ describe('DockerApplications', () => {
     setHosts([freshHost]);
     expect(screen.queryByTestId('docker-applications-stale-notice')).toBeNull();
   });
+
+  it('qualifies stale, freshness-unknown, and indeterminate service checks without false green and clears on recovery', () => {
+    const fixedNowMs = Date.parse('2026-12-03T12:00:00Z');
+    vi.useFakeTimers();
+    vi.setSystemTime(fixedNowMs);
+    try {
+      window.history.replaceState(
+        {},
+        '',
+        '/docker/applications?runtime=host-1&project=document-ingest',
+      );
+      const hosts = [makeHost('host-1', 'ops-services-01')];
+      const [containers, setContainers] = createSignal<Resource[]>([
+        makeContainer({
+          id: 'c-1',
+          name: 'ingest-api',
+          status: 'online',
+          availabilityChecks: [
+            {
+              targetId: 'chk-stale-pass',
+              name: 'API health',
+              protocol: 'http',
+              address: 'http://ingest-api.local:8080',
+              path: '/health',
+              enabled: true,
+              available: true,
+              latencyMillis: 24,
+              pollIntervalSeconds: 60,
+              correlationState: 'attached',
+              lastChecked: '2026-12-03T11:42:00Z',
+            },
+            {
+              targetId: 'chk-unknown-freshness',
+              name: 'Worker metrics',
+              protocol: 'http',
+              address: 'http://ingest-worker.local:9090',
+              path: '/metrics',
+              enabled: true,
+              available: true,
+              latencyMillis: 11,
+              correlationState: 'attached',
+              lastChecked: '2026-12-03T11:52:00Z',
+            },
+            {
+              targetId: 'chk-indeterminate',
+              name: 'Syslog ingest',
+              protocol: 'udp',
+              address: 'syslog.local',
+              port: 514,
+              enabled: true,
+              available: true,
+              probeOutcome: 'indeterminate',
+              pollIntervalSeconds: 60,
+              correlationState: 'attached',
+              lastChecked: '2026-12-03T11:59:35Z',
+            },
+            {
+              targetId: 'chk-disagreed',
+              name: 'Multi-region edge',
+              protocol: 'http',
+              address: 'http://edge.local',
+              path: '/ready',
+              enabled: true,
+              available: true,
+              aggregateState: 'degraded',
+              disagreement: true,
+              latencyMillis: 31,
+              pollIntervalSeconds: 60,
+              correlationState: 'attached',
+              lastChecked: '2026-12-03T11:59:40Z',
+            },
+            {
+              targetId: 'chk-stale-fail',
+              name: 'Queue gateway',
+              protocol: 'http',
+              address: 'http://ingest-queue.local',
+              path: '/ready',
+              enabled: true,
+              available: false,
+              applicationOutcome: 'failed',
+              applicationStatusCode: 503,
+              lastError: 'HTTP 503 Service Unavailable',
+              pollIntervalSeconds: 60,
+              correlationState: 'attached',
+              lastChecked: '2026-12-03T11:40:00Z',
+            },
+            {
+              targetId: 'chk-fresh-pass',
+              name: 'Webhook listener',
+              protocol: 'http',
+              address: 'http://ingest-hook.local',
+              path: '/ping',
+              enabled: true,
+              available: true,
+              latencyMillis: 18,
+              pollIntervalSeconds: 60,
+              correlationState: 'attached',
+              lastChecked: '2026-12-03T11:59:38Z',
+            },
+            {
+              targetId: 'chk-unchecked',
+              name: 'Pending endpoint',
+              protocol: 'http',
+              address: 'http://ingest-pending.local',
+              path: '/status',
+              enabled: true,
+              correlationState: 'attached',
+            },
+            {
+              targetId: 'chk-disabled',
+              name: 'Admin endpoint',
+              protocol: 'http',
+              address: 'http://ingest-admin.local',
+              path: '/status',
+              enabled: false,
+              available: true,
+              pollIntervalSeconds: 60,
+              correlationState: 'attached',
+              lastChecked: '2026-12-03T11:30:00Z',
+            },
+          ],
+        }),
+      ]);
+
+      render(() => (
+        <DockerHostIdentitiesProvider value={() => buildDockerHostIdentities(hosts)}>
+          <Router>
+            <Route
+              path="*"
+              component={() => (
+                <DockerApplications hosts={hosts} containers={containers()} refresh={vi.fn()} />
+              )}
+            />
+          </Router>
+        </DockerHostIdentitiesProvider>
+      ));
+
+      const row = (id: string) => document.querySelector(`[data-endpoint-check-row="${id}"]`)!;
+      const dot = (id: string) => row(id).querySelector('span[aria-hidden="true"]')!;
+      const result = (id: string) => row(id).querySelector('[data-endpoint-check-result]')!;
+      const cue = (id: string) => row(id).querySelector('[data-endpoint-check-attention-cue]');
+
+      // Stale passing check: amber dot + amber latency (not green) + amber Stale reading cue.
+      expect(dot('chk-stale-pass').className).toContain('bg-amber-500');
+      expect(dot('chk-stale-pass').className).not.toContain('bg-emerald-500');
+      expect(result('chk-stale-pass')).toHaveTextContent('/health: 24 ms');
+      expect(result('chk-stale-pass').className).toContain('text-amber-700');
+      expect(cue('chk-stale-pass')).toHaveAttribute('data-endpoint-check-attention-cue', 'stale');
+      expect(cue('chk-stale-pass')).toHaveTextContent('Stale reading');
+      expect(cue('chk-stale-pass')?.className).toContain('text-amber-700');
+
+      // Freshness-unknown prior check: amber dot + amber latency (not emerald) + Freshness unknown cue.
+      expect(dot('chk-unknown-freshness').className).toContain('bg-amber-500');
+      expect(result('chk-unknown-freshness')).toHaveTextContent('/metrics: 11 ms');
+      expect(result('chk-unknown-freshness').className).toContain('text-amber-700');
+      expect(result('chk-unknown-freshness').className).not.toContain('text-emerald-600');
+      expect(cue('chk-unknown-freshness')).toHaveAttribute(
+        'data-endpoint-check-attention-cue',
+        'freshness-unknown',
+      );
+      expect(cue('chk-unknown-freshness')).toHaveTextContent('Freshness unknown');
+
+      // Indeterminate UDP probe and degraded multi-location check: amber dot + amber pill.
+      expect(dot('chk-indeterminate').className).toContain('bg-amber-500');
+      expect(result('chk-indeterminate')).toHaveTextContent('open or filtered');
+      expect(result('chk-indeterminate').className).toContain('bg-amber-100');
+      expect(cue('chk-indeterminate')).toBeNull();
+
+      expect(dot('chk-disagreed').className).toContain('bg-amber-500');
+      expect(result('chk-disagreed').className).toContain('bg-amber-100');
+
+      // Stale failing check: danger stays ahead of staleness while keeping the Stale reading cue.
+      expect(dot('chk-stale-fail').className).toContain('bg-red-500');
+      expect(result('chk-stale-fail').className).toContain('bg-red-100');
+      expect(cue('chk-stale-fail')).toHaveTextContent('Stale reading');
+
+      // Fresh passing control: stays green with no cue.
+      expect(dot('chk-fresh-pass').className).toContain('bg-emerald-500');
+      expect(result('chk-fresh-pass').className).toContain('text-emerald-600');
+      expect(cue('chk-fresh-pass')).toBeNull();
+
+      // Unchecked and disabled controls: stay muted with no cue.
+      expect(dot('chk-unchecked').className).toContain('bg-slate-400');
+      expect(result('chk-unchecked')).toHaveTextContent('not checked');
+      expect(cue('chk-unchecked')).toBeNull();
+
+      expect(dot('chk-disabled').className).toContain('bg-slate-400');
+      expect(result('chk-disabled')).toHaveTextContent('Disabled');
+      expect(cue('chk-disabled')).toBeNull();
+
+      // Live recovery: updating lastChecked clears the stale cue and restores green.
+      setContainers((current) =>
+        current.map((container) => ({
+          ...container,
+          availabilityChecks: container.availabilityChecks?.map((check) =>
+            check.targetId === 'chk-stale-pass'
+              ? { ...check, lastChecked: '2026-12-03T11:59:45Z' }
+              : check,
+          ),
+        })),
+      );
+      expect(dot('chk-stale-pass').className).toContain('bg-emerald-500');
+      expect(result('chk-stale-pass').className).toContain('text-emerald-600');
+      expect(cue('chk-stale-pass')).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
