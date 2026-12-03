@@ -32,7 +32,6 @@ import { getAlertsForUnifiedResource, getOwnAlertsForUnifiedResource } from '@/u
 import {
   formatBytes,
   formatRelativeTime,
-  formatSpeed,
   formatObservedSpeed,
   normalizeDiskArray,
 } from '@/utils/format';
@@ -51,6 +50,8 @@ import {
   type GuestDrawerHistoryGroupConfig,
   type GuestDrawerHistoryTarget,
 } from '@/components/Workloads/guestDrawerModel';
+import { DockerStaleReadingsNotice } from './DockerNativeTableShared';
+import { getDockerStaleNotice } from './dockerPageModel';
 
 // Loaded once a host drawer opens, so the Docker table chunk does not carry it.
 const GuestDrawerHistory = lazy(() =>
@@ -340,7 +341,7 @@ export function DockerHostDrawerOverview(props: DockerHostDrawerOverviewProps) {
     ) {
       rows.push({
         label: 'Network I/O',
-        value: `${formatSpeed(props.host.network?.rxBytes ?? 0)} / ${formatSpeed(props.host.network?.txBytes ?? 0)}`,
+        value: `${formatObservedSpeed(props.host.network?.rxBytes)} / ${formatObservedSpeed(props.host.network?.txBytes)}`,
       });
     }
     if (
@@ -383,19 +384,23 @@ export function DockerHostDrawerOverview(props: DockerHostDrawerOverviewProps) {
       { label: 'Telemetry', rows: toDetailRows(telemetryRows()) },
     ]);
 
+  const hostStatus = createMemo(() => getSimpleStatusIndicator(props.host.status));
+  const staleNotice = createMemo(() => getDockerStaleNotice(props.host));
+
   const overviewSections = () => {
     const swarm = cleanText(docker()?.swarm?.localState);
+    const status = hostStatus();
     return compactDetailSections([
       {
         label: 'Operator context',
         rows: compactDetailRows([
           // A host that is not reporting says so in front of the charts.
-          props.host.status === 'offline'
+          status.variant === 'danger'
             ? makeDetailRow(
                 'Observed state',
                 props.host.lastSeen
-                  ? `Offline · last seen ${formatRelativeTime(props.host.lastSeen, { now: now() })}`
-                  : 'Offline',
+                  ? `${status.label} · last seen ${formatRelativeTime(props.host.lastSeen, { now: now() })}`
+                  : status.label,
                 { tone: 'danger' },
               )
             : null,
@@ -438,11 +443,18 @@ export function DockerHostDrawerOverview(props: DockerHostDrawerOverviewProps) {
   // The table withholds readings from an offline host and dims a stale one;
   // the charts do the same instead of presenting the last numbers as live.
   const liveReadingsWithheld = (): string | null => {
-    if (getSimpleStatusIndicator(props.host.status).variant === 'danger') {
-      return 'Docker host is offline. Showing its history only.';
+    const status = hostStatus();
+    if (status.variant === 'danger') {
+      return `Docker host is ${status.label.toLowerCase()}. Showing its history only.`;
     }
     const stale = getResourceStaleness(props.host);
     if (stale) return `${stale.label}. Showing its history only.`;
+    const notice = staleNotice();
+    if (notice) {
+      return notice.detail.startsWith('Docker collection error')
+        ? 'Docker collection error. Showing its history only.'
+        : 'No recent report. Showing its history only.';
+    }
     return null;
   };
   const liveMetrics = () => (liveReadingsWithheld() ? undefined : props.currentMetrics);
@@ -512,6 +524,7 @@ export function DockerHostDrawerOverview(props: DockerHostDrawerOverviewProps) {
 
   return (
     <div class="space-y-3">
+      <DockerStaleReadingsNotice notice={staleNotice()} />
       <DrawerAttentionSection items={attentionItems()} />
       <DrawerExceptionList testId="docker-host-drawer-exceptions" rows={exceptionRows()} />
       <Show when={props.historyTarget}>
@@ -528,6 +541,7 @@ export function DockerHostDrawerOverview(props: DockerHostDrawerOverviewProps) {
             range={props.historyRange ?? GUEST_DRAWER_HISTORY_DEFAULT_RANGE}
             onRangeChange={props.onHistoryRangeChange}
             enabled={props.historyEnabled ?? true}
+            liveReadingsAvailable={!liveReadingsWithheld()}
             groups={props.historyGroups}
             currentMetrics={liveMetrics()}
             alerts={chartAlerts()}
