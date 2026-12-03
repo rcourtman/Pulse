@@ -150,9 +150,13 @@ a new private directory:
       exit 1 ;;
   esac
   if ! jq -es 'length == 1 and (.[0] | type == "object" and
-    (.updatedAt | type == "string") and (.enabled | type == "boolean") and
+    (.updatedAt | type == "string" and length > 0) and
+    (.enabled | type == "boolean") and
     (.deadLetter.count | type == "number") and (.queue.depth | type == "number") and
-    (.instances | type == "array"))' "$snapshot" >/dev/null 2>&1; then
+    (.instances | type == "array" and all(.[];
+      (.key | type == "string" and length > 0) and
+      (.pollStatus | type == "object")) and
+      (map(.key) | length == (unique | length))))' "$snapshot" >/dev/null 2>&1; then
     printf 'Scheduler snapshot unavailable. The response was not a scheduler snapshot.\n' >&2
     exit 1
   fi
@@ -169,8 +173,11 @@ Keep `--disable` first to ignore curl configuration that could enable trace
 output. A 401 or 403 is an access failure on this request, not a poll failure.
 A redirect, other non-200 status, curl error or unexpected response leaves no
 snapshot to compare. Do not use a partial file or treat it as an empty queue.
-Only continue if the recipe prints **Saved scheduler snapshot**. Do not enable
-verbose or trace output or share the header file.
+Only continue if the recipe prints **Saved scheduler snapshot**. A response
+with missing or duplicate connection keys or missing poll status objects
+is not usable. An empty instance list can be valid, but does not show that
+an expected connection is polling. Do not enable verbose or trace output or
+share the header file.
 
 Use the printed filename in the following local queries. They make no further
 requests. Keep the raw response private: it includes infrastructure names,

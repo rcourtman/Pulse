@@ -234,6 +234,23 @@ class SchedulerPollingDocsTest(unittest.TestCase):
         self.assertFalse(json.loads(files[0][0])["enabled"])
         self.assertNotIn("healthy", result.stdout.lower())
 
+    def test_capture_rejects_rows_that_cannot_be_compared(self):
+        good = snapshot()
+        cases = {
+            "empty capture time": dict(good, updatedAt=""),
+            "empty key": dict(good, instances=[{"key": "", "pollStatus": {}}]),
+            "missing poll status": dict(good, instances=[{"key": "pbs::backup"}]),
+            "duplicate key": dict(good, instances=[good["instances"][0]] * 2),
+        }
+        for condition, payload in cases.items():
+            with self.subTest(condition=condition):
+                result, calls, _, _ = self.exercise(payload)
+                self.assertEqual(len(calls), 1)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertEqual(result.stdout, "")
+                self.assertEqual(result.stderr,
+                                 "Scheduler snapshot unavailable. The response was not a scheduler snapshot.\n")
+
     def test_local_queries_reuse_one_snapshot_and_preserve_failing_instances(self):
         queries = [block for block in blocks()
                    if "jq " in block and ENDPOINT not in block and "--slurpfile" not in block]
