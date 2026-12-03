@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "base_sha": "d81b0770449ee65606742ff50a0a202ef210218f",
+  "verified_at": "2026-12-03T06:52:00Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/standalone/AvailabilityChecksTable.tsx",
+    "frontend-modern/src/features/standalone/AvailabilityFleetView.tsx",
+    "frontend-modern/src/features/standalone/availabilityViewPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/standalone/AvailabilityChecksTable.tsx": "e82e18325821a7f5e4e87bad1206781552890363cb52f593d18bab29d97908ec",
+    "frontend-modern/src/features/standalone/AvailabilityFleetView.tsx": "ab4c34440395682d5f0a45bc7b533d5a550cf97d8e8495b0b1ed3e7c6da9465b",
+    "frontend-modern/src/features/standalone/availabilityViewPresentation.ts": "616a96b8c1f39833fecd4e3828ac08791058ea6fa43907378250b87f6abbaebf"
+  },
+  "routes": [
+    "/availability?view=table",
+    "/availability?view=fleet"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 900
+    }
+  ],
+  "states": [
+    "Paired before/after production build of /availability?view=table and /availability?view=fleet captured via pulse-worker-browser Chromium at 1440x900 light and 390x900 dark with identical deterministic fixtures and clock (2026-12-03T12:00:00Z).",
+    "Stale healthy multi-location check (Edge API gateway, 15m old) displays visible Stale cue while keeping 12 ms latency and 1/2 locations reporting in both Table and Fleet (replacing Fleet Local Pulse fallback).",
+    "Stale offline check (Primary DNS resolver, 20m old) displays visible Stale cue while keeping red timed out result and probe source badge.",
+    "Freshness-unknown check with prior reading (MQTT power meter, 8m old) displays visible Freshness unknown cue and switches 7 ms from contradictory emerald green to amber.",
+    "Identity-unresolved check (NAS web console) displays visible Identity unresolved cue while keeping 19 ms latency; fresh healthy control (Core PostgreSQL) keeps green 4 ms with no spurious cue.",
+    "Zero horizontal overflow (overflowX=0) and zero page errors across all 4 captures; phone table rows (height=32, top 531..659) and Fleet tiles (height=175, top 503/686 desktop, 572..1302 phone) retain identical vertical coordinates."
+  ],
+  "interactions": [
+    "Expanded stale check detail row in Table view (/availability?view=table) and confirmed inline drawer opened.",
+    "Switched from Table to Fleet via toolbar segmented control and expanded stale Fleet tile detail drawer.",
+    "Visually inspected all 8 paired before/after PNG screenshots (4 before, 4 after) via image view."
+  ]
+}

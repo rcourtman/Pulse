@@ -43,9 +43,13 @@ describe('availability views share the mounted freshness clock', () => {
       />
     ));
     expect(container.querySelector('[title="Stale"]')).toBeNull();
+    expect(container.querySelector('[data-availability-attention-cue="stale"]')).toBeNull();
     expect(screen.getByText('Checked 1m ago')).toBeInTheDocument();
     vi.advanceTimersByTime(60_000);
     expect(container.querySelector('[title="Stale"]')).not.toBeNull();
+    expect(container.querySelector('[data-availability-attention-cue="stale"]')).toHaveTextContent(
+      'Stale',
+    );
     expect(screen.getByText('Checked 2m ago')).toBeInTheDocument();
   });
 

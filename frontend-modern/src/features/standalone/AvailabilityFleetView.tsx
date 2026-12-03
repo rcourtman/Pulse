@@ -46,7 +46,12 @@ import {
   getAvailabilityProbeEndpointLabel,
   getAvailabilityProbePresentation,
 } from '@/utils/availabilityProbePresentation';
-import { getProbeSourceChipLabel, type ProbeAgentOption } from '@/utils/availabilityProbeAgents';
+import { type ProbeAgentOption } from '@/utils/availabilityProbeAgents';
+import {
+  getAvailabilityCheckAttentionCue,
+  getAvailabilityCheckResultToneClassName,
+  getAvailabilityProbeSourceLabel,
+} from './availabilityViewPresentation';
 import { getStandaloneResourceStatusIndicator } from './standalonePageModel';
 
 const AVAILABILITY_FLEET_DETAIL_ID = 'availability-fleet-detail';
@@ -322,14 +327,20 @@ export const AvailabilityFleetView: Component<{
             const availability = () => availabilityFor(resource);
             const probe = () => getAvailabilityProbePresentation(resource, new Date(now()));
             const indicator = () => getStandaloneResourceStatusIndicator(resource, now());
+            const attentionCue = () => getAvailabilityCheckAttentionCue(resource, probe());
+            const resultToneClass = () =>
+              getAvailabilityCheckResultToneClassName(
+                probe(),
+                indicator(),
+                availability(),
+                'text-muted',
+              );
             const targetID = () => availability()?.targetId ?? resource.platformId ?? resource.id;
             const history = () => props.historyByTarget.get(targetID());
             const buckets = () => history()?.buckets ?? [];
             const source = () =>
-              getProbeSourceChipLabel(
-                props.probeAgentOptions ?? [],
-                availability()?.probeAgentId,
-              ) ?? 'Local Pulse';
+              getAvailabilityProbeSourceLabel(availability(), props.probeAgentOptions ?? []) ??
+              'Local Pulse';
             const endpoint = () => {
               const current = availability();
               return current
@@ -386,9 +397,22 @@ export const AvailabilityFleetView: Component<{
                         {endpoint()}
                       </div>
                     </div>
-                    <span class={probe()?.toneClassName ?? 'text-muted'}>
-                      {probe()?.resultLabel ?? indicator().label}
-                    </span>
+                    <div class="flex shrink-0 flex-col items-end text-right">
+                      <span class={resultToneClass()} title={probe()?.detailLabel}>
+                        {probe()?.resultLabel ?? indicator().label}
+                      </span>
+                      <Show when={attentionCue()}>
+                        {(cue) => (
+                          <span
+                            class="text-[10px] font-medium leading-tight text-amber-700 dark:text-amber-300"
+                            title={cue().title}
+                            data-availability-attention-cue={cue().kind}
+                          >
+                            {cue().label}
+                          </span>
+                        )}
+                      </Show>
+                    </div>
                   </div>
 
                   <div class="mt-2 flex flex-wrap items-center gap-1.5 text-[10px] text-muted">

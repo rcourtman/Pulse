@@ -77,11 +77,19 @@ describe('mounted availability check freshness', () => {
     const { container } = mount();
     expect(names(container)[0]).toContain('A-fresh');
     expect(container.querySelector('[title="Stale"]')).not.toBeInTheDocument();
+    expect(
+      container.querySelector('[data-availability-attention-cue="stale"]'),
+    ).not.toBeInTheDocument();
     vi.advanceTimersByTime(RELATIVE_TIME_TICK_MS);
     expect(container.querySelector('[title="Stale"]')).toBeInTheDocument();
     expect(names(container)[0]).toContain('Z-stalling');
     const stale = container.querySelector('[data-availability-check-row="Z-stalling"]');
     expect(stale?.querySelector('[title*="stale"]')).not.toBeNull();
+    expect(stale?.querySelector('[data-availability-attention-cue="stale"]')).toHaveTextContent(
+      'Stale',
+    );
+    const fresh = container.querySelector('[data-availability-check-row="A-fresh"]');
+    expect(fresh?.querySelector('[data-availability-attention-cue]')).toBeNull();
   });
   it('moves a stalled check from healthy to degraded filters on the shared tick', () => {
     const { setFilter } = mount('online');
