@@ -4,7 +4,10 @@ import { StatusIndicatorBadge } from '@/components/shared/StatusIndicatorBadge';
 import { TableCell, TableRow } from '@/components/shared/Table';
 import { ResourceNameWithWebInterfaceLink } from '@/components/shared/WebInterfaceLink';
 import { asTrimmedString } from '@/utils/stringUtils';
-import { getUnifiedResourceAlertStyles } from '@/utils/alerts';
+import { getAlertsForUnifiedResource } from '@/utils/alerts';
+import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
+import { getCompactAlertReason } from '@/features/alerts/metricAlertPresentation';
+import { getResourceHealthIssuePresentation } from '@/components/Infrastructure/resourceHealthPresentation';
 import { useWebSocket } from '@/contexts/appRuntime';
 import { useAlertsActivation } from '@/stores/alertsActivation';
 import {
@@ -129,9 +132,11 @@ export const KubernetesNodesTable: Component<{
   emptyDescription: string;
   title?: string;
   showToolbar?: boolean;
+  showAttentionReason?: boolean;
   /** Persisted sort slot; a second instance (the Overview attention list) needs its own. */
   sortStorageKey?: string;
 }> = (props) => {
+  const now = useRelativeTimeNow();
   const { activeAlerts } = useWebSocket();
   const alertsActivation = useAlertsActivation();
   const alertsEnabled = alertsActivation.detectionEnabled;
@@ -326,13 +331,22 @@ export const KubernetesNodesTable: Component<{
                 // runs a Pulse agent has its alerts keyed on the agent and
                 // labelled with its hostname, so matching the row's id or
                 // display name finds none of them.
-                const nodeAlertStyles = createMemo(() =>
-                  getUnifiedResourceAlertStyles(node, activeAlerts, alertsEnabled()),
+                const openAlerts = createMemo(() =>
+                  getAlertsForUnifiedResource(node, activeAlerts, alertsEnabled()).filter(
+                    (alert) => !alert.acknowledged,
+                  ),
                 );
+                const attentionReason = createMemo(() => {
+                  if (!props.showAttentionReason) return '';
+                  const [first, ...others] = openAlerts();
+                  if (!first) return getResourceHealthIssuePresentation(node)?.primary ?? '';
+                  const reason = getCompactAlertReason(first, now);
+                  return others.length ? `${reason} · +${others.length} more` : reason;
+                });
                 const nodeAlertBg = () => {
-                  const s = nodeAlertStyles();
-                  if (!s.hasUnacknowledgedAlert) return '';
-                  return s.severity === 'critical'
+                  const first = openAlerts()[0];
+                  if (!first) return '';
+                  return first.level === 'critical'
                     ? 'bg-red-50 dark:bg-red-950/25'
                     : 'bg-yellow-50 dark:bg-yellow-950/25';
                 };
@@ -365,11 +379,17 @@ export const KubernetesNodesTable: Component<{
                               name={name()}
                               url={node.customUrl}
                               class="min-w-0"
-                              nameClass="truncate font-semibold text-base-content"
+                              nameClass={`font-semibold text-base-content ${props.showAttentionReason ? 'min-w-0 whitespace-normal break-words' : 'truncate'}`}
                             />
-                            {/* Phones demote the Status column; stack attention states below the name so node suffixes stay readable, and keep healthy/unknown for screen readers. */}
+                            <Show when={attentionReason()}>
+                              {(reason) => (
+                                <span class="whitespace-normal break-words text-[11px] leading-tight text-base-content">
+                                  {reason()}
+                                </span>
+                              )}
+                            </Show>
                             <span
-                              class={`platform-table-phone-only-inline text-[11px] leading-tight ${getPlatformInlineStateClass(isPlatformAttentionVariant(indicator().variant))} ${getPlatformStatusTextToneClass(indicator().variant)}`}
+                              class={`platform-table-phone-only-inline text-[11px] leading-tight ${props.showAttentionReason ? 'whitespace-normal break-words' : getPlatformInlineStateClass(isPlatformAttentionVariant(indicator().variant))} ${getPlatformStatusTextToneClass(indicator().variant)}`}
                               data-kubernetes-node-status-phone={indicator().variant}
                             >
                               {indicator().label}

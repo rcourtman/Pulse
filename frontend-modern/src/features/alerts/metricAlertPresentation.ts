@@ -89,6 +89,36 @@ const isUsableStatus = (status: MetricAlertStatus | undefined): status is Metric
   Number.isFinite(status.recovery) &&
   (status.phase === 'breaching' || status.phase === 'latched' || status.phase === 'recovering');
 
+const isReadingStale = (observedAt: number, now: number): boolean =>
+  !Number.isFinite(observedAt) || now - observedAt > METRIC_ALERT_STATUS_STALE_MS;
+
+/** The open alert and its evaluated reading, short enough for a resource name cell. */
+export function getCompactAlertReason(
+  alert: Pick<Alert, 'type' | 'level' | 'metadata' | 'metricStatus' | 'message'>,
+  now: () => number,
+): string {
+  const isDisk = alert.type === 'disk' || alert.type === 'disk-usage';
+  const mount = isDisk ? alert.metadata?.mountpoint || alert.metadata?.label : undefined;
+  const subject =
+    mount === '/'
+      ? 'Root disk'
+      : typeof mount === 'string' && mount.trim()
+        ? `Disk (${mount.trim()})`
+        : alertTypeDisplayLabel(alert.type);
+  const level = alert.level === 'info' ? 'alert' : alert.level;
+  const label = `${subject} ${level}`;
+  const status = alert.metricStatus;
+  if (!isUsableStatus(status)) return alert.message.trim() || label;
+  if (isReadingStale(Date.parse(status.observedAt), now())) return `${label} · No recent reading`;
+  const value = formatMetricValue(status.value, status.unit);
+  const qualifier = status.evaluationWindowSeconds
+    ? ' average'
+    : isDisk && status.unit === '%'
+      ? ' used'
+      : '';
+  return `${label} · ${value}${qualifier}`;
+}
+
 /**
  * The date of Alert.value, shared by visible copy and Assistant evidence.
  * New servers expose it in the live status; legacy clients may carry lastSeen.
@@ -134,7 +164,7 @@ export function getMetricAlertPresentation(
   const trigger = formatMetricValue(status.trigger, status.unit);
   const recovery = formatMetricValue(status.recovery, status.unit);
   const observedAt = Date.parse(status.observedAt);
-  const stale = !Number.isFinite(observedAt) || now - observedAt > METRIC_ALERT_STATUS_STALE_MS;
+  const stale = isReadingStale(observedAt, now);
 
   let summary: string;
   let detail: string;

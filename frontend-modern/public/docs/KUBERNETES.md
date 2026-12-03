@@ -543,6 +543,11 @@ and pod names. Do not publish `kubectl get secret -o yaml`, full pod description
 or a broad label-selected log dump. Existing observations or unknowns are
 valid evidence; see [safe evidence collection](TROUBLESHOOTING.md#collect-diagnostics-safely).
 
+On **Kubernetes → Overview**, **Nodes needing attention** shows the highest-severity
+unacknowledged alert beneath the node name. A node can still report **Ready** while
+its root disk has a warning. Expand the row to see all open alerts and, for metric
+alerts with a current evaluation, the levels that trigger and clear them.
+
 ### Stale Kubernetes readings
 
 A merged host agent or an attached availability check can keep a node or cluster
