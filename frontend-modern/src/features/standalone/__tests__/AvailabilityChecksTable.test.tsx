@@ -519,4 +519,191 @@ describe('AvailabilityChecksTable', () => {
     // + Add check remains visible in Fleet view
     expect(screen.getByRole('link', { name: /Add check/i })).toBeInTheDocument();
   });
+
+  it('qualifies stale, freshness-unknown, and unresolved checks visibly without dropping latency or location outcomes', () => {
+    const now = Date.parse('2026-12-03T12:00:00Z');
+    vi.spyOn(Date, 'now').mockReturnValue(now);
+
+    const { container } = renderTable(
+      [
+        availabilityResource({
+          id: 'availability:stale-multi',
+          name: 'Edge API gateway',
+          displayName: 'Edge API gateway',
+          availability: {
+            targetId: 'stale-multi',
+            protocol: 'https',
+            address: 'api.edge.lab.local',
+            path: '/health',
+            enabled: true,
+            available: true,
+            latencyMillis: 12,
+            lastChecked: new Date(now - 15 * 60_000).toISOString(),
+            pollIntervalSeconds: 60,
+            reportingLocations: 1,
+            expectedLocations: 2,
+            locations: [
+              { locationId: 'pulse', kind: 'pulse' },
+              { locationId: 'agent:host-edge-01', kind: 'agent', probeAgentId: 'host-edge-01' },
+            ],
+          } as unknown as Resource['availability'],
+        }),
+        availabilityResource({
+          id: 'availability:stale-offline',
+          name: 'Primary DNS resolver',
+          displayName: 'Primary DNS resolver',
+          status: 'offline',
+          availability: {
+            targetId: 'stale-offline',
+            protocol: 'dns',
+            address: '10.0.0.53',
+            port: 53,
+            enabled: true,
+            available: false,
+            lastError: 'i/o timeout',
+            lastChecked: new Date(now - 20 * 60_000).toISOString(),
+            pollIntervalSeconds: 60,
+            probeAgentId: 'host-edge-01',
+          },
+        }),
+        availabilityResource({
+          id: 'availability:unknown-freshness',
+          name: 'MQTT power meter',
+          displayName: 'MQTT power meter',
+          availability: {
+            targetId: 'unknown-freshness',
+            protocol: 'tcp',
+            address: 'power-meter-01.lab.local',
+            port: 1883,
+            enabled: true,
+            available: true,
+            latencyMillis: 7,
+            lastChecked: new Date(now - 8 * 60_000).toISOString(),
+          },
+        }),
+        availabilityResource({
+          id: 'availability:never-checked',
+          name: 'Pending check',
+          displayName: 'Pending check',
+          status: 'unknown',
+          availability: {
+            targetId: 'never-checked',
+            protocol: 'https',
+            address: 'pending.lab.local',
+            enabled: true,
+          },
+        }),
+        availabilityResource({
+          id: 'availability:unresolved',
+          name: 'NAS web console',
+          displayName: 'NAS web console',
+          availability: {
+            targetId: 'unresolved',
+            protocol: 'https',
+            address: 'nas.lab.local',
+            enabled: true,
+            available: true,
+            latencyMillis: 19,
+            lastChecked: new Date(now - 30_000).toISOString(),
+            pollIntervalSeconds: 60,
+            correlationState: 'unresolved',
+          },
+        }),
+        availabilityResource({
+          id: 'availability:ambiguous',
+          name: 'Shared proxy',
+          displayName: 'Shared proxy',
+          availability: {
+            targetId: 'ambiguous',
+            protocol: 'https',
+            address: 'proxy.lab.local',
+            enabled: true,
+            available: true,
+            latencyMillis: 21,
+            lastChecked: new Date(now - 30_000).toISOString(),
+            pollIntervalSeconds: 60,
+            correlationState: 'ambiguous',
+          },
+        }),
+        availabilityResource({
+          id: 'availability:fresh-ok',
+          name: 'Core PostgreSQL',
+          displayName: 'Core PostgreSQL',
+          availability: {
+            targetId: 'fresh-ok',
+            protocol: 'tcp',
+            address: 'pg.lab.local',
+            port: 5432,
+            enabled: true,
+            available: true,
+            latencyMillis: 4,
+            lastChecked: new Date(now - 20_000).toISOString(),
+            pollIntervalSeconds: 60,
+          },
+        }),
+      ],
+      [{ id: 'host-edge-01', label: 'Edge 01' }],
+    );
+
+    const staleMulti = container.querySelector(
+      '[data-availability-check-row="availability:stale-multi"]',
+    )!;
+    expect(staleMulti.querySelector('[data-availability-attention-cue="stale"]')).toHaveTextContent(
+      'Stale',
+    );
+    expect(staleMulti.textContent).toContain('1/2 locations reporting');
+    expect(staleMulti.textContent).toContain('12 ms');
+
+    const staleOffline = container.querySelector(
+      '[data-availability-check-row="availability:stale-offline"]',
+    )!;
+    expect(
+      staleOffline.querySelector('[data-availability-attention-cue="stale"]'),
+    ).toHaveTextContent('Stale');
+    expect(staleOffline.textContent).toContain('via Edge 01');
+    expect(staleOffline.textContent).toContain('timed out');
+
+    const unknownFreshness = container.querySelector(
+      '[data-availability-check-row="availability:unknown-freshness"]',
+    )!;
+    expect(
+      unknownFreshness.querySelector('[data-availability-attention-cue="freshness-unknown"]'),
+    ).toHaveTextContent('Freshness unknown');
+    const unknownResult = unknownFreshness
+      .querySelectorAll('td')[3]
+      ?.querySelector('span.shrink-0');
+    expect(unknownResult).toHaveTextContent('7 ms');
+    expect(unknownResult?.className).toContain('text-amber-');
+    expect(unknownResult?.className).not.toContain('emerald');
+
+    const neverChecked = container.querySelector(
+      '[data-availability-check-row="availability:never-checked"]',
+    )!;
+    expect(neverChecked.querySelector('[data-availability-attention-cue]')).toBeNull();
+    expect(neverChecked.textContent).toContain('not checked');
+
+    const unresolved = container.querySelector(
+      '[data-availability-check-row="availability:unresolved"]',
+    )!;
+    expect(
+      unresolved.querySelector('[data-availability-attention-cue="identity-unresolved"]'),
+    ).toHaveTextContent('Identity unresolved');
+    expect(unresolved.textContent).toContain('19 ms');
+
+    const ambiguous = container.querySelector(
+      '[data-availability-check-row="availability:ambiguous"]',
+    )!;
+    expect(
+      ambiguous.querySelector('[data-availability-attention-cue="identity-unresolved"]'),
+    ).toHaveTextContent('Ambiguous match');
+    expect(ambiguous.textContent).toContain('21 ms');
+
+    const freshOk = container.querySelector(
+      '[data-availability-check-row="availability:fresh-ok"]',
+    )!;
+    expect(freshOk.querySelector('[data-availability-attention-cue]')).toBeNull();
+    const freshResult = freshOk.querySelectorAll('td')[3]?.querySelector('span.shrink-0');
+    expect(freshResult).toHaveTextContent('4 ms');
+    expect(freshResult?.className).toContain('emerald');
+  });
 });

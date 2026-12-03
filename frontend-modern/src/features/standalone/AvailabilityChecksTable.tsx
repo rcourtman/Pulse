@@ -45,8 +45,13 @@ import {
   getAvailabilityProbeEndpointLabel,
   getAvailabilityProbePresentation,
 } from '@/utils/availabilityProbePresentation';
-import { getProbeSourceChipLabel, type ProbeAgentOption } from '@/utils/availabilityProbeAgents';
+import { type ProbeAgentOption } from '@/utils/availabilityProbeAgents';
 import { buildAvailabilityTargetAddPath } from '@/components/Settings/availabilitySettingsModel';
+import {
+  getAvailabilityCheckAttentionCue,
+  getAvailabilityCheckResultToneClassName,
+  getAvailabilityProbeSourceLabel,
+} from './availabilityViewPresentation';
 import {
   getStandaloneResourceStatusIndicator,
   sortStandaloneResourcesByAttention,
@@ -458,14 +463,15 @@ export const AvailabilityChecksTable: Component<{
                     const method = () =>
                       probe()?.methodLabel ?? availability()?.protocol ?? 'Probe';
                     const result = () => probe()?.resultLabel ?? indicator().label;
+                    const attentionCue = () => getAvailabilityCheckAttentionCue(check, probe());
+                    const resultToneClass = () =>
+                      getAvailabilityCheckResultToneClassName(probe(), indicator(), availability());
                     const target = () => formatTarget(check);
                     const probeSource = () =>
-                      (availability()?.locations?.length ?? 0) > 1
-                        ? `${availability()?.reportingLocations ?? 0}/${availability()?.expectedLocations ?? availability()?.locations?.length ?? 0} locations reporting`
-                        : getProbeSourceChipLabel(
-                            props.probeAgentOptions ?? [],
-                            availability()?.probeAgentId,
-                          );
+                      getAvailabilityProbeSourceLabel(
+                        availability(),
+                        props.probeAgentOptions ?? [],
+                      );
                     const detailRowId = () => drawer.detailRowId(check);
                     const isExpanded = () => drawer.isExpanded(check);
 
@@ -490,12 +496,25 @@ export const AvailabilityChecksTable: Component<{
                                 title={indicator().label}
                                 ariaHidden
                               />
-                              <span
-                                class="truncate font-semibold text-base-content"
-                                title={check.name}
-                              >
-                                {check.name}
-                              </span>
+                              <div class="min-w-0 flex-1">
+                                <span
+                                  class="block truncate font-semibold text-base-content"
+                                  title={check.name}
+                                >
+                                  {check.name}
+                                </span>
+                                <Show when={attentionCue()}>
+                                  {(cue) => (
+                                    <span
+                                      class="block truncate text-[10px] font-medium leading-tight text-amber-700 dark:text-amber-300"
+                                      title={cue().title}
+                                      data-availability-attention-cue={cue().kind}
+                                    >
+                                      {cue().label}
+                                    </span>
+                                  )}
+                                </Show>
+                              </div>
                             </div>
                           </TableCell>
                           {/* On a phone the check name needs the room; the method
@@ -537,7 +556,7 @@ export const AvailabilityChecksTable: Component<{
                                 )}
                               </Show>
                               <span
-                                class={`shrink-0 ${probe()?.toneClassName ?? ''}`}
+                                class={`shrink-0 ${resultToneClass()}`}
                                 title={probe()?.detailLabel}
                               >
                                 {result()}
