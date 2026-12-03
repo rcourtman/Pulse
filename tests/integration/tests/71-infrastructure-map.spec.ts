@@ -259,9 +259,10 @@ test.describe("Infrastructure map", () => {
   }, testInfo) => {
     test.skip(
       isPhoneProject(testInfo.project.name),
-      "A phone project cannot be resized to a 1024px window",
+      "A phone project cannot be resized to a 900px window",
     );
-    await page.setViewportSize({ width: 1024, height: 768 });
+    // The navigation bar is at the foot of a window narrower than 1024px.
+    await page.setViewportSize({ width: 900, height: 768 });
     await asDevelopmentBuild(page);
     await openMap(page);
 
@@ -271,6 +272,10 @@ test.describe("Infrastructure map", () => {
       .poll(
         async () =>
           page.evaluate(() => {
+            // Where one screen would draw the map too small to read, the
+            // page scrolls and the legend is at its foot.
+            const shell = document.querySelector(".app-scroll-shell");
+            if (shell) shell.scrollTop = shell.scrollHeight;
             const legend = document
               .querySelector('ul[aria-label="Legend"]')
               ?.getBoundingClientRect();

@@ -89,6 +89,11 @@ not, the name is cut short, and hovering the tile reads it whole. When there
 is too much to name, the map switches to icons alone. **Detailed** and
 **Compact** let you choose for yourself.
 
+On a window too short to show the map at a size you can read, such as a
+laptop's, the map is drawn larger and the page scrolls. The page is kept
+as short as a readable map allows. An estate too large to read within a
+few screens stays on one, as an overview to zoom into.
+
 On a phone the map is drawn at full size in one column and the page
 scrolls, so every tile is big enough to tap and every label to read. It
 opens with icons alone. **Detailed** writes every name out.

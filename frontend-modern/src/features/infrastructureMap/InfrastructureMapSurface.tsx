@@ -56,6 +56,7 @@ import {
 } from './InfrastructureMapDrawer';
 import {
   fitServiceDiagram,
+  fitServiceDiagramToWidth,
   flowServiceDiagram,
   MAP_READABLE_SCALE,
 } from './infrastructureMapDiagram';
@@ -156,6 +157,15 @@ const MIN_MAP_HEIGHT = 240;
 // column and the page scrolls, as every page on a phone does: fitted to one
 // screen, a large estate's tiles are 13px and its text 4px.
 const PHONE_WINDOW = 768;
+// On a window too short to hold the map at a readable size on one screen, the
+// page scrolls. Half a screen more is tried first. Past that the map is
+// fitted to the width at a size comfortable to read, on a page of a few
+// screens at most. An estate that would need more stays on one screen, an
+// overview to zoom into: twenty screens of tiles is a list, not a map.
+const MAP_SCROLL_FIRST_SCREENS = 1.5;
+const MAP_SCROLL_SCALE = 0.8;
+const MAP_SCROLL_MAX_SCREENS = 4;
+const MAP_SCROLL_AREA_SLACK = 1.5;
 
 const MIN_ZOOM = 1;
 const MAX_ZOOM = 4;
@@ -866,6 +876,7 @@ export function InfrastructureMapSurface() {
     const filter = activeFilter();
     const traffic = liveTraffic() && !model().liveSamplesExpired;
     const mode = layoutMode();
+    const drawing = { liveTraffic: traffic, layoutMode: mode };
     const fit = (chosen: MapDensity) => {
       const diagram = buildServiceDiagram(model(), {
         maxTilesPerGroup: resolveDiagramTileLimit(chosen),
@@ -875,18 +886,58 @@ export function InfrastructureMapSurface() {
         density: chosen,
         diagram,
         ...(room.phone
-          ? flowServiceDiagram(diagram, room.width, chosen, {
-              liveTraffic: traffic,
-              layoutMode: mode,
-            })
-          : fitServiceDiagram(diagram, { width: room.width, height: room.height }, chosen, {
-              liveTraffic: traffic,
-              layoutMode: mode,
-            })),
+          ? flowServiceDiagram(diagram, room.width, chosen, drawing)
+          : fitServiceDiagram(
+              diagram,
+              { width: room.width, height: room.height },
+              chosen,
+              drawing,
+            )),
       };
     };
+    // A window too short to hold the map at a size worth reading lets the
+    // page scroll, as it does on a phone: one screen of 6px text answers
+    // nothing. Half a screen more is tried first, so the map stays close to
+    // one view, and only when that is not enough is it fitted to the width
+    // alone. Scrolling has to buy a map that can be read within a few
+    // screens. Where it cannot, the map stays the one-screen overview it was.
+    const readable = (one: ReturnType<typeof fit>): ReturnType<typeof fit> => {
+      if (room.phone || one.scale >= MAP_READABLE_SCALE) return one;
+      // An estate far too large for a few screens is not laid out again to
+      // find that out: on a thousand resources each layout is a long wait,
+      // and this runs on every refresh. At the readable size the map covers
+      // about this much. Half as much again is allowed for a layout that
+      // packs better, and past that no page of a few screens can hold it.
+      const longest = room.height * MAP_SCROLL_MAX_SCREENS;
+      const covers = one.scene.width * one.scene.height * MAP_READABLE_SCALE ** 2;
+      if (covers > room.width * longest * MAP_SCROLL_AREA_SLACK) return one;
+      const longer = fitServiceDiagram(
+        one.diagram,
+        { width: room.width, height: room.height * MAP_SCROLL_FIRST_SCREENS },
+        one.density,
+        drawing,
+      );
+      if (longer.scale >= MAP_READABLE_SCALE) return { ...one, ...longer };
+      const long = fitServiceDiagramToWidth(
+        one.diagram,
+        room.width,
+        one.density,
+        MAP_SCROLL_SCALE,
+        drawing,
+      );
+      if (long.scale >= MAP_READABLE_SCALE && long.scene.height * long.scale <= longest) {
+        return { ...one, ...long };
+      }
+      const capped = fitServiceDiagram(
+        one.diagram,
+        { width: room.width, height: longest },
+        one.density,
+        drawing,
+      );
+      return capped.scale >= MAP_READABLE_SCALE ? { ...one, ...capped } : one;
+    };
     const chosen = densityChoice();
-    if (chosen) return fit(chosen);
+    if (chosen) return readable(fit(chosen));
     // On a phone the map scrolls, and icons alone make the shortest page. A
     // tap reads a tile. Names are there to be chosen.
     if (room.phone) return fit('marks');
@@ -895,12 +946,14 @@ export function InfrastructureMapSurface() {
     const defaultDensity: MapDensity = filter ? 'names' : resolveDefaultMapDensity(liveModel());
     const preferred = fit(defaultDensity);
     if (filter && countDiagramResources(preferred.diagram) > MAP_NAMES_ITEM_LIMIT) {
-      return fit('marks');
+      return readable(fit('marks'));
     }
-    if (preferred.density === 'marks' || preferred.scale >= MAP_READABLE_SCALE) return preferred;
+    if (preferred.density === 'marks') return readable(preferred);
+    if (preferred.scale >= MAP_READABLE_SCALE) return preferred;
     const compact = fit('marks');
-    // On a very narrow window both reach the smallest size the map is drawn
-    // at. Icons alone are then the shorter map, so they win a tie.
+    // Names that do not fit one screen give way to icons, and icons that do
+    // not fit it either make the page scroll: they are the shorter page.
+    if (compact.scale < MAP_READABLE_SCALE) return readable(compact);
     return compact.scale >= preferred.scale ? compact : preferred;
   });
   const density = createMemo<MapDensity>(

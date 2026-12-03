@@ -12,7 +12,11 @@ import { syncSessionSettingsCapabilities } from '@/stores/sessionSettingsCapabil
 import type { SecurityStatusSettingsCapabilities } from '@/types/config';
 import type { Resource } from '@/types/resource';
 import { showError, showSuccess } from '@/utils/toast';
-import { fitServiceDiagram, flowServiceDiagram } from '../infrastructureMapDiagram';
+import {
+  fitServiceDiagram,
+  fitServiceDiagramToWidth,
+  flowServiceDiagram,
+} from '../infrastructureMapDiagram';
 import { buildMapExportSvg, downloadMapImage } from '../infrastructureMapExport';
 import {
   INFRASTRUCTURE_MAP_PREFS_KEY,
@@ -59,6 +63,7 @@ vi.mock('../infrastructureMapDiagram', async (importOriginal) => {
   return {
     ...real,
     fitServiceDiagram: vi.fn(real.fitServiceDiagram),
+    fitServiceDiagramToWidth: vi.fn(real.fitServiceDiagramToWidth),
     flowServiceDiagram: vi.fn(real.flowServiceDiagram),
   };
 });
@@ -999,6 +1004,7 @@ describe('InfrastructureMapSurface on a phone', () => {
     render(() => <InfrastructureMapSurface />);
 
     expect(fitServiceDiagram).not.toHaveBeenCalled();
+    expect(fitServiceDiagramToWidth).not.toHaveBeenCalled();
     // At the width the page has, with no height to fit to.
     expect(lastFlow()?.[1]).toBe(1200);
     const svg = screen.getByRole('group', { name: 'Infrastructure map' });
@@ -1044,6 +1050,136 @@ describe('InfrastructureMapSurface on a phone', () => {
     asWindow(1440);
     window.dispatchEvent(new Event('resize'));
     await waitFor(() => expect(fitServiceDiagram).toHaveBeenCalled());
+  });
+});
+
+describe('InfrastructureMapSurface on a window too short for a readable map', () => {
+  type Fit = typeof fitServiceDiagram;
+  let realFit: Fit;
+  // The fit, made to say how large the map is drawn on a page of so many
+  // screens. The first room asked about is the one screen the window has.
+  const fitsAt = (scaleOn: (screens: number) => number) => {
+    let screenHeight: number | undefined;
+    vi.mocked(fitServiceDiagram).mockImplementation((diagram, space, ...rest) => {
+      screenHeight ??= space.height;
+      return {
+        ...realFit(diagram, space, ...rest),
+        scale: scaleOn(space.height / screenHeight),
+      };
+    });
+  };
+  // The width fit, made to say its page runs to so many of those screens.
+  const widthFitRunsTo = (screens: number) => {
+    const real = vi.mocked(fitServiceDiagramToWidth).getMockImplementation()!;
+    vi.mocked(fitServiceDiagramToWidth).mockImplementation((...args) => {
+      const fitted = real(...args);
+      const oneScreen = vi.mocked(fitServiceDiagram).mock.calls[0][1].height;
+      return {
+        scale: 0.8,
+        scene: { ...fitted.scene, height: (oneScreen * screens) / 0.8 },
+      };
+    });
+    return () => vi.mocked(fitServiceDiagramToWidth).mockImplementation(real);
+  };
+  const drawnAt = () => {
+    const svg = screen.getByRole('group', { name: 'Infrastructure map' });
+    return Number(svg.getAttribute('width')) / Number(svg.getAttribute('viewBox')?.split(' ')[2]);
+  };
+  const heightsOffered = () =>
+    vi.mocked(fitServiceDiagram).mock.calls.map(([, space]) => space.height);
+  const pressed = () =>
+    screen
+      .getByRole('group', { name: 'Map detail' })
+      .querySelector('[aria-pressed="true"]')
+      ?.getAttribute('aria-label');
+
+  beforeEach(async () => {
+    realFit = (
+      await vi.importActual<typeof import('../infrastructureMapDiagram')>(
+        '../infrastructureMapDiagram',
+      )
+    ).fitServiceDiagram;
+    vi.clearAllMocks();
+    localStorage.removeItem(INFRASTRUCTURE_MAP_PREFS_KEY);
+    resourcesMock.read = undefined;
+    resourcesMock.value = lab();
+  });
+  afterEach(() => {
+    cleanup();
+    vi.mocked(fitServiceDiagram).mockImplementation(realFit);
+  });
+
+  it('keeps a map that reads on one screen to one screen', () => {
+    render(() => <InfrastructureMapSurface />);
+
+    expect(new Set(heightsOffered()).size).toBe(1);
+    expect(fitServiceDiagramToWidth).not.toHaveBeenCalled();
+  });
+
+  it('offers half a screen more before anything longer, and keeps it when the map reads there', () => {
+    fitsAt((screens) => (screens > 1 ? 0.7 : 0.5));
+    render(() => <InfrastructureMapSurface />);
+
+    const heights = heightsOffered();
+    expect(heights.at(-1)).toBe(heights[0] * 1.5);
+    expect(fitServiceDiagramToWidth).not.toHaveBeenCalled();
+    // Icons alone make the shorter page, so they are what scrolls.
+    expect(pressed()).toBe('Compact');
+  });
+
+  it('fits the width and lets the page scroll when half a screen more is still too small', () => {
+    fitsAt(() => 0.5);
+    render(() => <InfrastructureMapSurface />);
+
+    const [, width, density, minScale] = vi.mocked(fitServiceDiagramToWidth).mock.calls.at(-1)!;
+    expect([width, density, minScale]).toEqual([1200, 'marks', 0.8]);
+    // The drawing on the page is that one, larger than one screen made it.
+    expect(drawnAt()).toBeGreaterThan(0.5);
+    expect(pressed()).toBe('Compact');
+  });
+
+  it('keeps an estate that would run past four screens on one, where no page that long reads either', () => {
+    fitsAt(() => 0.5);
+    const restore = widthFitRunsTo(11);
+    render(() => <InfrastructureMapSurface />);
+
+    // Four screens were tried, and the one-screen overview is what is drawn.
+    const heights = heightsOffered();
+    expect(heights.at(-1)).toBe(heights[0] * 4);
+    expect(drawnAt()).toBeCloseTo(0.5, 2);
+    restore();
+  });
+
+  it('draws that estate on four screens when it reads there', () => {
+    fitsAt((screens) => (screens === 4 ? 0.65 : 0.5));
+    const restore = widthFitRunsTo(11);
+    render(() => <InfrastructureMapSurface />);
+
+    expect(drawnAt()).toBeCloseTo(0.65, 2);
+    restore();
+  });
+
+  it('does not lay out again an estate far too large for four screens', () => {
+    // A thousand resources: each layout is a long wait, and this runs on
+    // every refresh.
+    vi.mocked(fitServiceDiagram).mockImplementation((diagram, space, ...rest) => {
+      const fitted = realFit(diagram, space, ...rest);
+      return { scale: 0.3, scene: { ...fitted.scene, width: 4000, height: 6000 } };
+    });
+    render(() => <InfrastructureMapSurface />);
+
+    expect(new Set(heightsOffered()).size).toBe(1);
+    expect(fitServiceDiagramToWidth).not.toHaveBeenCalled();
+    expect(drawnAt()).toBeCloseTo(0.3, 2);
+  });
+
+  it('does the same for the detail a user chose', () => {
+    fitsAt(() => 0.5);
+    render(() => <InfrastructureMapSurface />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Detailed' }));
+    expect(pressed()).toBe('Detailed');
+    expect(vi.mocked(fitServiceDiagramToWidth).mock.calls.at(-1)?.[2]).toBe('names');
   });
 });
 
