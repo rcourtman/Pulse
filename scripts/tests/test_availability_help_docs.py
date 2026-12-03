@@ -142,6 +142,45 @@ class AvailabilityHelpDocsTest(unittest.TestCase):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, self.guide)
 
+    def test_attention_cues_and_multi_location_source_labels_match_source(self) -> None:
+        presentation = (
+            ROOT / "frontend-modern/src/features/standalone/availabilityViewPresentation.ts"
+        ).read_text(encoding="utf-8")
+        table = (
+            ROOT / "frontend-modern/src/features/standalone/AvailabilityChecksTable.tsx"
+        ).read_text(encoding="utf-8")
+        fleet = (
+            ROOT / "frontend-modern/src/features/standalone/AvailabilityFleetView.tsx"
+        ).read_text(encoding="utf-8")
+
+        for cue in ("Stale", "Freshness unknown", "Identity unresolved", "Ambiguous match"):
+            with self.subTest(cue=cue):
+                self.assertIn(f"label: '{cue}'", presentation)
+                self.assertIn(cue, self.guide)
+
+        target_slot = (
+            ROOT
+            / "frontend-modern/src/components/Settings/ConnectionEditor/CredentialSlots/AvailabilityTargetSlot.tsx"
+        ).read_text(encoding="utf-8")
+        self.assertIn('label="Link to resource (optional)"', target_slot)
+        self.assertIn("(not currently discovered)", target_slot)
+        self.assertIn("Link to resource setting names a resource Pulse does not currently discover", self.guide)
+        self.assertIn("full hostname exactly matches more than one resource", self.guide)
+
+        self.assertIn("locations reporting", presentation)
+        self.assertIn("locations reporting", self.guide)
+        self.assertIn("Local Pulse", fleet)
+        self.assertIn("Local Pulse", self.guide)
+
+        for helper in (
+            "getAvailabilityCheckAttentionCue",
+            "getAvailabilityCheckResultToneClassName",
+            "getAvailabilityProbeSourceLabel",
+        ):
+            with self.subTest(helper=helper):
+                self.assertIn(helper, table)
+                self.assertIn(helper, fleet)
+
     def test_build_stage_push_checks_not_mentioned(self) -> None:
         self.assertNotIn("push check", self.guide.lower())
         self.assertNotIn("push checks", self.guide.lower())
