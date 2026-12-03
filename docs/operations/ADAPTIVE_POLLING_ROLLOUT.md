@@ -9,12 +9,16 @@ A Pulse restart interrupts monitoring and notifications until it is running agai
 1. Record the running version, fleet size, current polling settings and whether
    Pulse dashboards are open. Save the existing environment overrides and
    `adaptivePollingEnabled` value so rollback restores the same configuration.
-2. Take one [scheduler health snapshot](../api/SCHEDULER_HEALTH.md#-common-queries-jq).
+2. Take a [scheduler health snapshot](../api/SCHEDULER_HEALTH.md#-common-queries-jq)
+   in the workspace you intend to check.
    Use a signed-in browser or the private header-file recipe there. Keep the
    response local: instance names, addresses and error text can be sensitive.
-3. Establish each instance's last successful poll and current errors before
-   changing settings. A small or empty queue alone does not prove healthy polls;
-   scheduled tasks may be waiting for their next run, and polling may be disabled.
+3. Before changing settings, [compare two snapshots](../api/SCHEDULER_HEALTH.md#compare-two-poll-snapshots)
+   from that workspace over its normal polling cadence. Record which expected
+   connections produce a new success and which still have errors or missing
+   readings. One snapshot gives you a timestamp, not evidence that it advances.
+   If readings are already stalled, diagnose that first rather than using
+   a timing change as the test.
 
 ## 🟢 Enable
 
@@ -74,11 +78,14 @@ before interpreting a flat result or changing the cadence again. An open
 breaker is a backoff state, not proof of a new regression.
 
 If using an already configured Prometheus scrape, compare queue and error
-metrics and the [age of the last recorded success](../monitoring/PROMETHEUS_METRICS.md#check-whether-polling-is-still-running)
-for the same expected connections and nodes. A quiet error counter or a flat
-staleness gauge can also mean no poll finished. Missing metrics or a failed
-read are unavailable evidence, not zero errors. Do not prolong a failure
-merely to finish the 15-minute observation.
+metrics and the [age of the last recorded success](../monitoring/PROMETHEUS_METRICS.md#check-whether-polling-is-still-running).
+Treat these as supporting signals. Two workspaces on the same Pulse server
+can share a poll series when their connections have the same type and name.
+Check each affected workspace's own Scheduler Health results rather than
+count a fresh shared series as a successful rollout. A quiet error counter
+or a flat staleness gauge can also mean no poll finished. Missing metrics or a
+failed read are unavailable evidence, not zero errors. Do not prolong a
+failure merely to finish the 15-minute observation.
 
 ## ↩️ Rollback
 
@@ -88,9 +95,12 @@ If freshness deteriorates or failures rise after the change:
    disabled install, an explicit `ADAPTIVE_POLLING_ENABLED=false` override disables
    the flag; merely removing `true` can uncover a persisted `true` value.
 2. Restart or redeploy through the same procedure. This pauses monitoring again.
-3. Take a fresh snapshot to confirm the effective flag, then verify successful
-   polls and dashboard freshness against the baseline. An empty queue or
-   `enabled: false` alone is not recovery evidence.
+3. Confirm the effective flag in a fresh snapshot. Within the restored run,
+   compare it with a later snapshot from the same workspace after allowing
+   for the restored polling cadence. Check for a new success without an
+   outstanding error and fresh dashboard readings for each expected connection
+   from the pre-change baseline. An unread connection, a partial result,
+   an empty queue or `enabled: false` alone does not establish recovery.
 
 Keep the versions, times, changed settings and relevant redacted observations
 when reporting a problem. Do not share the header file, raw health response,
