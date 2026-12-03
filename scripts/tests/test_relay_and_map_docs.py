@@ -66,6 +66,16 @@ class RelayAndMapDocsTest(unittest.TestCase):
         self.assertIn("MAP.md", docs_readme)
         self.assertIn("MAP.md#add-your-router-switch-or-access-point", availability_doc)
 
+    def test_docs_index_links_stalled_dashboard_and_stale_reading_banners(self) -> None:
+        docs_readme = (ROOT / "docs/README.md").read_text(encoding="utf-8")
+        troubleshooting = (ROOT / "docs/TROUBLESHOOTING.md").read_text(encoding="utf-8")
+        unified = (ROOT / "docs/UNIFIED_RESOURCES.md").read_text(encoding="utf-8")
+
+        self.assertIn("TROUBLESHOOTING.md#health-is-green-but-the-dashboard-is-stalled", docs_readme)
+        self.assertIn("UNIFIED_RESOURCES.md#platform-stale-reading-banners", docs_readme)
+        self.assertIn("### Health is green but the dashboard is stalled", troubleshooting)
+        self.assertIn("### Platform stale-reading banners", unified)
+
 
 if __name__ == "__main__":
     unittest.main()
