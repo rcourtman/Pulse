@@ -101,6 +101,24 @@ answering. An absent result is not zero age. Treat that part of the window as
 unobserved rather than judging the flat poll counters there. Fresh successful
 scrapes on either side of a gap do not establish what happened inside it.
 
+A dashboard with a coarse graph step can skip a brief scrape failure or gap
+entirely. Before calling the interval continuously observed, use a **Table**
+(instant) query in Prometheus to inspect the actual samples for that target.
+Set the evaluation time to the end of the interval and replace `15m` with
+the interval you want to inspect:
+
+```promql
+up{job="pulse", instance="pulse-a.example:9091"}[15m]
+```
+
+Check the sample times as well as the values. A recorded `0` is a failed
+scrape. For a 30-second scrape interval, two `1` samples two minutes apart
+with nothing between them are not evidence that Pulse answered throughout
+those two minutes. Allow for ordinary timing variation and check gaps at the
+start and end of the window too. If no samples are returned, that window has
+no scrape evidence for this target. Mark gaps as unobserved when comparing
+poll and agent progress.
+
 The staleness gauges above measure age on every scrape, including when polls
 stop finishing. They show `-1` after an observed failure before the first
 success; the corresponding last-success timestamp is absent until a success.
