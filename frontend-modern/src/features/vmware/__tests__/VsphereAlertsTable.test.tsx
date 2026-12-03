@@ -292,4 +292,33 @@ describe('VsphereAlertsTable', () => {
       expect(screen.queryByTestId('vsphere-alert-stale-readings-notice')).not.toBeInTheDocument();
     });
   });
+
+  it('does not mark vSphere alerts stale when vCenter is online or pending despite unrelated agent staleness', () => {
+    const hybridFreshVcenter = makeHost({
+      id: 'host-hybrid',
+      name: 'esxi-hybrid.lab.local',
+      displayName: 'esxi-hybrid.lab.local',
+      sourceStatus: { vmware: { status: 'online' }, agent: { status: 'stale' } },
+      health: { verdict: 'stale', reasons: [{ code: 'telemetry_stale', detail: '14m' }] },
+    });
+    const pendingVcenter = makeHost({
+      id: 'host-pending',
+      name: 'esxi-pending.lab.local',
+      displayName: 'esxi-pending.lab.local',
+      sourceStatus: { vmware: { status: 'pending' } },
+    });
+    const rows = buildVmwareIncidentRows([hybridFreshVcenter, pendingVcenter]);
+
+    renderInRouter(() => (
+      <VsphereAlertsTable
+        incidents={rows}
+        emptyIcon={<span />}
+        emptyTitle="No signals"
+        emptyDescription="No signals"
+        showToolbar={false}
+      />
+    ));
+
+    expect(screen.queryByText('Stale data')).not.toBeInTheDocument();
+  });
 });

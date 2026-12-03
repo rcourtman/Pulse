@@ -344,4 +344,55 @@ describe('VsphereDatastoresTable', () => {
 
     expect(screen.queryByTestId('vsphere-datastores-stale-banner')).not.toBeInTheDocument();
   });
+
+  it('qualifies backend health-stale datastores, keeps pending sightings quiet, and indexes stale/error text in search', async () => {
+    const healthStale = makeDatastore({
+      id: 'nvme-health-stale',
+      health: { verdict: 'stale', reasons: [{ code: 'telemetry_stale', detail: '12m' }] },
+    });
+    const errored = makeDatastore({
+      id: 'nfs-errored',
+      sourceStatus: {
+        vmware: { status: 'error', error: 'vCenter session expired' },
+      },
+    });
+    const pending = makeDatastore({
+      id: 'nvme-pending',
+      sourceStatus: { vmware: { status: 'pending' } },
+    });
+    const hybrid = makeDatastore({
+      id: 'nvme-hybrid',
+      sourceStatus: { vmware: { status: 'online' }, agent: { status: 'stale' } },
+      health: { verdict: 'stale', reasons: [{ code: 'telemetry_stale', detail: '12m' }] },
+    });
+    const rows = [healthStale, errored, pending, hybrid];
+
+    render(() => (
+      <VsphereDatastoresTable
+        datastores={rows}
+        scope={rows}
+        emptyIcon={<span />}
+        emptyTitle="No datastores"
+        emptyDescription="No datastores"
+      />
+    ));
+
+    const row = (name: string) => within(screen.getByText(name, { exact: true }).closest('tr')!);
+    expect(screen.getByTestId('vsphere-datastores-stale-banner')).toBeInTheDocument();
+    expect(row('nvme-health-stale').getByText('Stale data')).toBeInTheDocument();
+    expect(row('nvme-pending').queryByText('Stale data')).not.toBeInTheDocument();
+    expect(row('nvme-pending').getByTitle('Online')).toBeInTheDocument();
+    expect(row('nvme-hybrid').queryByText('Stale data')).not.toBeInTheDocument();
+
+    const search = screen.getByPlaceholderText('Search vSphere datastores');
+    await fireEvent.input(search, { target: { value: 'session expired' } });
+    expect(screen.getByText('nfs-errored', { exact: true })).toBeInTheDocument();
+    expect(screen.queryByText('nvme-health-stale', { exact: true })).not.toBeInTheDocument();
+    expect(screen.queryByText('nvme-pending', { exact: true })).not.toBeInTheDocument();
+
+    await fireEvent.input(search, { target: { value: 'stale data' } });
+    expect(screen.getByText('nvme-health-stale', { exact: true })).toBeInTheDocument();
+    expect(screen.getByText('nfs-errored', { exact: true })).toBeInTheDocument();
+    expect(screen.queryByText('nvme-pending', { exact: true })).not.toBeInTheDocument();
+  });
 });

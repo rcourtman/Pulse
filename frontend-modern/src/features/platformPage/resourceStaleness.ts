@@ -1,5 +1,6 @@
 import type { Resource } from '@/types/resource';
 import { getResourceSourceStatus, hasImpairedResourceSource } from '@/utils/resourceSourceHealth';
+import { normalizeSourcePlatformKey } from '@/utils/sourcePlatforms';
 import { asTrimmedString } from '@/utils/stringUtils';
 import { buildProviderStaleNotice } from '@/utils/truenasDatasetState';
 
@@ -18,6 +19,37 @@ export interface PlatformResourceStaleNotice {
 }
 
 const DOCKER_ERROR_SOURCE_STATUSES = new Set(['error', 'failed', 'unauthorized']);
+const CONNECTED_PROVIDER_STATUSES = new Set(['online', 'running', 'healthy', 'connected', 'ok']);
+const QUIET_VMWARE_PROVIDER_STATUSES = new Set(['pending', 'unknown']);
+
+const hasUnrelatedImpairedSourceFor = (resource: Resource, targetSource: string): boolean => {
+  const checkMap = (sourceStatus: Record<string, unknown> | undefined): boolean => {
+    if (!sourceStatus) return false;
+    for (const [key, value] of Object.entries(sourceStatus)) {
+      const normalizedKey = normalizeSourcePlatformKey(key) || key.trim().toLowerCase();
+      if (normalizedKey === targetSource) continue;
+      if (!value || typeof value !== 'object') continue;
+      const status =
+        typeof (value as { status?: unknown }).status === 'string'
+          ? (value as { status: string }).status.trim().toLowerCase()
+          : '';
+      if (
+        status &&
+        !CONNECTED_PROVIDER_STATUSES.has(status) &&
+        !QUIET_VMWARE_PROVIDER_STATUSES.has(status)
+      ) {
+        return true;
+      }
+    }
+    return false;
+  };
+  return (
+    checkMap(resource.sourceStatus as Record<string, unknown> | undefined) ||
+    checkMap(
+      (resource.platformData?.sourceStatus as Record<string, unknown> | undefined) ?? undefined,
+    )
+  );
+};
 
 const normalizeToken = (value: unknown): string =>
   typeof value === 'string'
@@ -101,6 +133,14 @@ export const getPlatformResourceStaleNotice = (
       : (resource.sourceStatus?.vmware ??
         resource.sourceStatus?.['vmware-vsphere'] ??
         getResourceSourceStatus(resource, 'vmware-vsphere'));
+  if (platform === 'vmware') {
+    const entryStatus =
+      typeof sourceEntry?.status === 'string' ? sourceEntry.status.trim().toLowerCase() : '';
+    if (CONNECTED_PROVIDER_STATUSES.has(entryStatus)) return null;
+    if (QUIET_VMWARE_PROVIDER_STATUSES.has(entryStatus) && !asTrimmedString(sourceEntry?.error)) {
+      return null;
+    }
+  }
   const providerNotice = buildProviderStaleNotice(sourceEntry, providerLabel);
   if (providerNotice) {
     const detail =
@@ -109,7 +149,12 @@ export const getPlatformResourceStaleNotice = (
         : providerNotice.detail;
     return { label: providerNotice.badge, detail };
   }
-  if (!healthStale) return null;
+  if (
+    !healthStale ||
+    (platform === 'vmware' && hasUnrelatedImpairedSourceFor(resource, 'vmware-vsphere'))
+  ) {
+    return null;
+  }
   return {
     label: 'Stale data',
     detail: age
