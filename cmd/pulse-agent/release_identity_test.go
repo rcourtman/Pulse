@@ -6,10 +6,16 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/agentidentity"
 )
+
+// Serialize the two non-trimpath CGO_ENABLED=0 builds so the first populates
+// GOCACHE and the second reuses those compiled packages instead of compiling
+// the same dependency graph twice concurrently on contended CI runners.
+var nonTrimpathAgentBuildMu sync.Mutex
 
 func TestPublishedAgentReleaseIdentity(t *testing.T) {
 	t.Parallel()
@@ -64,9 +70,12 @@ func TestUnstampedAgentReleaseIdentityCannotUseLinkerLiteral(t *testing.T) {
 	// when the actual shared ReleaseIdentity variable remains unset. This is a
 	// static-contract control, not a canonical release or source authentication.
 	flags := "-s -w -X main.Version=v6.2.1 -X main.UnusedReleaseLiteral=[[pulse-agent-release:v1:v6.2.1]]"
+	nonTrimpathAgentBuildMu.Lock()
 	cmd := exec.Command("go", "build", "-buildvcs=false", "-ldflags="+flags, "-o", binary, ".")
 	cmd.Env = append(os.Environ(), "CGO_ENABLED=0", "GOFLAGS=")
-	if out, err := cmd.CombinedOutput(); err != nil {
+	out, err := cmd.CombinedOutput()
+	nonTrimpathAgentBuildMu.Unlock()
+	if err != nil {
 		t.Fatalf("unstamped main build: %v %s", err, out)
 	}
 	target, err := agentidentity.CurrentTarget()
@@ -100,9 +109,12 @@ func TestPublishedAgentReleaseIdentityNonTrimpath(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		path += ".exe"
 	}
+	nonTrimpathAgentBuildMu.Lock()
 	cmd := exec.Command("go", "build", "-buildvcs=false", "-ldflags="+strings.TrimSpace(string(output)), "-o", path, ".")
 	cmd.Env = append(os.Environ(), "CGO_ENABLED=0", "GOFLAGS=")
-	if out, err := cmd.CombinedOutput(); err != nil {
+	out, err := cmd.CombinedOutput()
+	nonTrimpathAgentBuildMu.Unlock()
+	if err != nil {
 		t.Fatalf("non-trimpath release build: %v %s", err, out)
 	}
 	target, err := agentidentity.CurrentTarget()
