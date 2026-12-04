@@ -629,62 +629,26 @@ steps:
         )
         self.assertTrue(any("must not opt out" in finding for finding in findings))
 
-    def test_only_allows_hardened_closed_pr_target_cancellation(self) -> None:
+    def test_closed_pr_cleanup_has_no_pull_request_target_exception(self) -> None:
         workflow = (
             REPO_ROOT
             / ".github"
             / "workflows"
             / "reclaim-closed-pr-capacity.yml"
         ).read_text()
-        findings = self.audit(
-            workflow,
-            workflow_trust.SAFE_PULL_REQUEST_TARGET_WORKFLOW,
-        )
-        self.assertEqual(findings, [])
-
-        unsafe = workflow.replace(
-            "            await cleanup.cancelClosedPullRequestRuns({ github, context, core });",
-            "            require('child_process').exec('git fetch origin pull/1/head');\n"
-            "            await cleanup.cancelClosedPullRequestRuns({ github, context, core });",
-        )
-        findings = self.audit(
-            unsafe,
-            workflow_trust.SAFE_PULL_REQUEST_TARGET_WORKFLOW,
-        )
-        self.assertTrue(
-            any("pull_request_target is prohibited" in finding for finding in findings)
+        self.assertIn("  pull_request:\n    types: [closed]", workflow)
+        self.assertNotIn("\n  pull_request_target:", workflow)
+        self.assertEqual(
+            self.audit(workflow, "reclaim-closed-pr-capacity.yml"), []
         )
 
-        unsafe_checkout = workflow.replace(
-            "          persist-credentials: false",
-            "          persist-credentials: false\n"
-            "          repository: ${{ github.event.pull_request.head.repo.full_name }}",
+        # The former reviewed privileged shape is no longer an exception,
+        # even under the cleanup's own file name.
+        privileged = workflow.replace(
+            "  pull_request:\n    types: [closed]",
+            "  pull_request_target:\n    types: [closed]",
         )
-        findings = self.audit(
-            unsafe_checkout,
-            workflow_trust.SAFE_PULL_REQUEST_TARGET_WORKFLOW,
-        )
-        self.assertTrue(
-            any("pull_request_target is prohibited" in finding for finding in findings)
-        )
-
-        excess_permissions = workflow.replace(
-            "    timeout-minutes: 5",
-            "    timeout-minutes: 5\n"
-            "    permissions:\n"
-            "      actions: write\n"
-            "      contents: write\n"
-            "      pull-requests: read",
-        )
-        findings = self.audit(
-            excess_permissions,
-            workflow_trust.SAFE_PULL_REQUEST_TARGET_WORKFLOW,
-        )
-        self.assertTrue(
-            any("pull_request_target is prohibited" in finding for finding in findings)
-        )
-
-        findings = self.audit(workflow)
+        findings = self.audit(privileged, "reclaim-closed-pr-capacity.yml")
         self.assertTrue(
             any("pull_request_target is prohibited" in finding for finding in findings)
         )

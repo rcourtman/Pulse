@@ -8863,7 +8863,10 @@ so a routine pin change cannot silently remove this release-automation trust
 boundary. `scripts/check_workflow_trust.py`,
 `scripts/tests/test_workflow_trust.py`, and
 `scripts/installtests/build_release_assets_test.go` pin the policy and the
-release-workflow integration.
+release-workflow integration. The prohibition has no exception: the
+closed-PR capacity cleanup runs on `pull_request` closed events, acts only for
+unmerged same-repository PRs, loads its helper from the default branch, and
+never cancels its own run or a merged PR's post-merge verdict runs.
 
 ### Stable promotion ships the soaked candidate, not the branch tip
 

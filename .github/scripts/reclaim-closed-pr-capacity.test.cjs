@@ -53,10 +53,12 @@ function fixture({ state = 'closed', openForHead = [], runs = {}, cancelError, r
     },
   };
   const context = {
+    runId: 999,
     repo: { owner: 'rcourtman', repo: 'Pulse' },
     payload: {
       pull_request: {
         number: 1858,
+        merged: false,
         head: {
           ref: 'topic/old',
           repo: { full_name: 'rcourtman/Pulse', owner: { login: 'rcourtman' } },
@@ -361,15 +363,35 @@ for (const status of [403, 429]) {
   }
 }
 
-test('identity: still reclaims every exclusively associated run, including a fork', async () => {
+test('scope: a fork close cannot cancel and reads nothing', async () => {
   const run = { ...matchingRun(), head_repository: { full_name: 'contributor/Pulse' } };
-  const subject = fixture({ runs: { in_progress: [run, { ...run, id: 11 }] } });
+  const subject = fixture({ runs: { in_progress: [run] } });
   subject.context.payload.pull_request.head.repo = {
     full_name: 'contributor/Pulse', owner: { login: 'contributor' },
   };
   await cancelClosedPullRequestRuns(subject);
-  assert.deepEqual(subject.cancelled, [10, 11]);
-  assert.deepEqual(subject.readbacks, [10, 11]);
-  assert.deepEqual(subject.headReads, Array(3).fill('contributor:topic/old'));
-  assert.match(subject.messages.at(-1), /Requested cancellation for 2 of 2/);
+  assert.deepEqual(subject.cancellationAttempts, []);
+  assert.deepEqual(subject.lifecycleReads, []);
+  assert.deepEqual(subject.runLists, []);
+  assert.match(subject.messages[0], /not from this repository/);
+});
+
+for (const [label, merged] of [['merged', true], ['missing merge state', undefined]]) {
+  test(`scope: a ${label} close leaves post-merge verdict runs alone`, async () => {
+    const subject = fixture({ runs: { in_progress: [matchingRun()] } });
+    subject.context.payload.pull_request.merged = merged;
+    await cancelClosedPullRequestRuns(subject);
+    assert.deepEqual(subject.cancellationAttempts, []);
+    assert.deepEqual(subject.lifecycleReads, []);
+    assert.match(subject.messages[0], /leaving its runs alone/);
+  });
+}
+
+test('scope: the cleanup never cancels its own run', async () => {
+  const self = { ...matchingRun(999), name: 'Reclaim closed PR CI capacity' };
+  const subject = fixture({ runs: { in_progress: [self, matchingRun()] } });
+  await cancelClosedPullRequestRuns(subject);
+  assert.deepEqual(subject.cancelled, [10]);
+  assert.deepEqual(subject.readbacks, [10]);
+  assert.match(subject.messages.at(-1), /Requested cancellation for 1 of 1/);
 });
