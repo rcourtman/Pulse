@@ -30,7 +30,7 @@ describe('shipped monitored-container update guide', () => {
       'not an installation result or an application health check',
       'a difference alone does not establish which image is newer',
       'Successful registry lookups are cached for up to six hours',
-      'checked timestamp can advance',
+      'keeps the timestamp of that registry lookup',
       'not proof that every container was checked',
       "Reloading the page does not refresh the agent's registry cache",
       'unknown, not evidence that the image is up to date',
@@ -52,13 +52,14 @@ describe('shipped monitored-container update guide', () => {
     );
     expect(registry).toMatch(/defaultCacheTTL\s*=\s*6\s*\*\s*time.Hour/);
     // Cache admission records the ForceCheck generation alongside the shared
-    // refresh decision. Cache hits still reuse the digest with a current clock.
+    // refresh decision. Cache hits reuse the digest and preserve the original lookup time.
     const cacheHit = registry.match(
       /cached, refresh, generation := r\.cachedForLocalImage\(cacheKey, currentDigest\)\s+if cached != nil && !refresh \{([\s\S]*?)\n\t\}/,
     )?.[1];
     expect(cacheHit, 'missing reusable registry-cache branch').toBeDefined();
     expect(cacheHit).toMatch(/LatestDigest:\s+cached.latestDigest/);
-    expect(cacheHit).toMatch(/CheckedAt:\s+time.Now\(\)/);
+    expect(cacheHit).toMatch(/checkedAt\s*:=\s*cached\.checkedAt/);
+    expect(cacheHit).toMatch(/CheckedAt:\s+checkedAt/);
     expect(collector).toMatch(/LastChecked:\s+result.CheckedAt/);
     expect(adapter).toContain('container.UpdateStatus.LastChecked.After(updatesLastCheckedAt)');
   });
