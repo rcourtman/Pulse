@@ -1350,8 +1350,9 @@ it, use the snooze and unsnooze endpoints below.
 - `PUT /api/alerts/deadman/config` — body `{ "pingUrl": "..." }`; accepts a
   healthchecks-compatible base success URL, `***REDACTED***` to preserve the
   saved value, or an empty string to remove it
-- `GET /api/alerts/deadman/status` — live watchdog health, monitor-loop
-  progress, sanitized delivery failure state, and the most recent restart
+- `GET /api/alerts/deadman/status` — live watchdog health, monitoring
+  progress (monitor loop, or last poll progress while polls are stalled),
+  sanitized delivery failure state, and the most recent restart
   interruption; never includes the URL or endpoint fingerprint
   When monitoring progress recovers after a stall, `monitor_stalled` clears
   immediately and reports `starting` or `delivery_failed` if the recovery
