@@ -196,8 +196,8 @@ gets the same answer. Fix the cause, then use **Retry retained deliveries**.
   configured, for example a missing field, a malformed URL or a missing Apprise
   CLI. A webhook or Apprise HTTP server on your own network also lands here,
   because Pulse blocks private addresses by default. To allow one, add its
-  range under **Settings → System → Network → Webhook Security**. Localhost and
-  cloud metadata addresses stay blocked.
+  range under **Settings → System → Network → Webhook Security**. Cloud metadata
+  addresses stay blocked.
 - **Rejected by destination:** the server answered but refused the message,
   such as an HTTP 400 or 404, or a mail server refusing a recipient. Check the
   URL path, recipient and any custom payload template.
