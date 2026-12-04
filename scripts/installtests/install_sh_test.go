@@ -4546,6 +4546,8 @@ func extractLifecycleTrustShellFunctions(t *testing.T) string {
 		"portable_path_mode",
 		"trusted_lifecycle_regular_file",
 		"trusted_connection_state_file",
+		"collector_binary_supports_lifecycle_command",
+		"run_collector_lifecycle_read",
 	}
 	var functions strings.Builder
 	for _, name := range names {
@@ -8879,6 +8881,7 @@ stat() {
 ` + extractInstallShellFunction(t, "write_action_runner_env_value") + `
 ` + extractInstallShellFunction(t, "action_runner_url_uses_loopback_http") + `
 ` + extractInstallShellFunction(t, "action_runner_url_transport_allowed") + `
+` + extractInstallShellFunction(t, "run_collector_lifecycle_read") + `
 ` + extractInstallShellFunction(t, "resolve_action_runner_agent_id") + `
 ` + extractInstallShellFunction(t, "persist_action_runner_replacement_token") + `
 ` + extractInstallShellFunction(t, "write_action_runner_config") + `
@@ -8987,6 +8990,7 @@ sync() {
 ` + extractInstallShellFunction(t, "write_action_runner_env_value") + `
 ` + extractInstallShellFunction(t, "action_runner_url_uses_loopback_http") + `
 ` + extractInstallShellFunction(t, "action_runner_url_transport_allowed") + `
+` + extractInstallShellFunction(t, "run_collector_lifecycle_read") + `
 ` + extractInstallShellFunction(t, "resolve_action_runner_agent_id") + `
 ` + extractInstallShellFunction(t, "persist_action_runner_replacement_token") + `
 ` + extractInstallShellFunction(t, "write_action_runner_config") + `
@@ -9094,6 +9098,7 @@ stat() {
 ` + extractInstallShellFunction(t, "write_action_runner_env_value") + `
 ` + extractInstallShellFunction(t, "action_runner_url_uses_loopback_http") + `
 ` + extractInstallShellFunction(t, "action_runner_url_transport_allowed") + `
+` + extractInstallShellFunction(t, "run_collector_lifecycle_read") + `
 ` + extractInstallShellFunction(t, "resolve_action_runner_agent_id") + `
 ` + extractInstallShellFunction(t, "persist_action_runner_replacement_token") + `
 ` + extractInstallShellFunction(t, "write_action_runner_config") + `
@@ -9151,6 +9156,7 @@ func TestInstallSHActionRunnerDirectIdentityOverridesStaleCollectorFile(t *testi
 set -euo pipefail
 STATE_DIR="` + stateDir + `"
 AGENT_ID="current-agent-id"
+` + extractInstallShellFunction(t, "run_collector_lifecycle_read") + `
 ` + extractInstallShellFunction(t, "resolve_action_runner_agent_id") + `
 resolve_action_runner_agent_id
 `
@@ -9211,6 +9217,7 @@ stat() {
 }
 ` + extractInstallShellFunction(t, "collector_lifecycle_binary") + `
 ` + extractInstallShellFunction(t, "read_action_runner_env_value") + `
+` + extractInstallShellFunction(t, "run_collector_lifecycle_read") + `
 ` + extractInstallShellFunction(t, "resolve_action_runner_agent_id") + `
 ` + extractInstallShellFunction(t, "write_action_runner_env_value") + `
 ` + extractInstallShellFunction(t, "action_runner_url_uses_loopback_http") + `
@@ -9706,6 +9713,7 @@ stat() {
 ` + extractInstallShellFunction(t, "read_action_runner_env_value") + `
 ` + extractInstallShellFunction(t, "action_runner_url_uses_loopback_http") + `
 ` + extractInstallShellFunction(t, "action_runner_url_transport_allowed") + `
+` + extractInstallShellFunction(t, "run_collector_lifecycle_read") + `
 ` + extractInstallShellFunction(t, "revoke_action_runner_credential") + `
 revoke_action_runner_credential
 printf 'revoked\n'

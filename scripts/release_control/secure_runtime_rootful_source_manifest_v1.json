@@ -26,6 +26,7 @@
     "scripts/installtests/agent_installed_profile_readback_test.go",
     "scripts/installtests/agent_installed_profile_systemd_test.go",
     "scripts/installtests/agent_installed_removal_transport_test.go",
+    "scripts/installtests/agent_legacy_lifecycle_binary_test.go",
     "scripts/installtests/agent_portable_tr_test.go",
     "scripts/installtests/agent_preflight_health_deadline_test.go",
     "scripts/installtests/agent_state_dir_diagnostics_test.go",
