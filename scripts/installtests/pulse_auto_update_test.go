@@ -1339,6 +1339,8 @@ cleanup_fixture() {
  fi
 }
 trap cleanup_fixture EXIT
+# A runner inside a systemd unit must not select the unit-exit notice.
+unset INVOCATION_ID
 result=failure
 if perform_update v6.5.0; then result=success; fi
 [[ "$result" == "$EXPECTED_RESULT" ]] || { echo "unexpected result: $result"; exit 1; }
@@ -1432,6 +1434,16 @@ printf 'TRANSACTION_ASSERTIONS_PASSED\n'
 		if !strings.Contains(string(out), observed) {
 			t.Fatalf("missing observed pipeline exits %q after signed installer execution:\n%s", observed, out)
 		}
+	}
+	// A retained /tmp copy does not outlive a PrivateTmp unit; the log must
+	// say how long it lasts and name the release to recover, and only then.
+	notice := "Retained backup "
+	if retained {
+		if !strings.Contains(string(out), notice) || !strings.Contains(string(out), "Previous release: Pulse v6.4.5.") {
+			t.Fatalf("retained backup lacks its lifetime and previous-release notice:\n%s", out)
+		}
+	} else if strings.Contains(string(out), notice) {
+		t.Fatalf("lifetime notice without a retained backup:\n%s", out)
 	}
 }
 
