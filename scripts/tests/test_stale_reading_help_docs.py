@@ -1100,6 +1100,52 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
             alerting_outage,
         )
 
+        bootstrap = doc_text(
+            "frontend-modern/src/components/AppBootstrapStatus.tsx"
+        )
+        for marker in (
+            "export const APP_BOOTSTRAP_SLOW_DELAY_MS = 10_000;",
+            "export const APP_BOOTSTRAP_HEALTH_RECHECK_MS = 30_000;",
+            "export const APP_BOOTSTRAP_HEALTH_TIMEOUT_MS = 8_000;",
+            "const SLOW_START_TROUBLESHOOTING_URL = `${SHIPPED_DOCS_ROOT}/TROUBLESHOOTING.md`;",
+            "apiFetch('/api/health', { cache: 'no-store', signal })",
+            "The Pulse server is responding, but preparing dashboard data has been stalled for at least 30 seconds.",
+            "Pulse did not answer its health check. The server may be stopped, still starting or unreachable from this browser.",
+            "Open troubleshooting guide",
+        ):
+            with self.subTest(source="AppBootstrapStatus.tsx", marker=marker):
+                self.assertIn(marker, bootstrap)
+
+        for phrase in (
+            "if the **Connecting to Pulse** screen stays open for more than 10 seconds, the browser checks `GET /api/health` (`cache: 'no-store'`, 8-second timeout, rechecked every 30 seconds while still waiting)",
+            "When `websocketStateStalled: true`, the screen says `The Pulse server is responding, but preparing dashboard data has been stalled for at least 30 seconds.`",
+            "When `/api/health` returns an error status or does not answer, it says `Pulse did not answer its health check. The server may be stopped, still starting or unreachable from this browser.`",
+            "**Open troubleshooting guide** links the static `/docs/TROUBLESHOOTING.md` file",
+        ):
+            with self.subTest(doc="API.md", phrase=phrase):
+                self.assertIn(phrase, api_health)
+
+        for phrase in (
+            "If the **Connecting to Pulse** screen waits longer than 10 seconds, it checks `GET /api/health` directly: `The Pulse server is responding, but preparing dashboard data has been stalled for at least 30 seconds.` means `websocketStateStalled: true` rather than a proxy-header fault",
+            "`Pulse did not answer its health check. The server may be stopped, still starting or unreachable from this browser.` points to an upstream or proxy reachability error",
+        ):
+            with self.subTest(doc="REVERSE_PROXY.md", phrase=phrase):
+                self.assertIn(phrase, proxy)
+
+        for phrase in (
+            "If the **Connecting to Pulse** screen waits longer than 10 seconds before the workspace opens, it checks `GET /api/health` itself and distinguishes a stalled state build (`The Pulse server is responding, but preparing dashboard data has been stalled for at least 30 seconds.`) from an unanswered health check (`Pulse did not answer its health check. The server may be stopped, still starting or unreachable from this browser.`)",
+            "with **Open troubleshooting guide** linked to the static `/docs/TROUBLESHOOTING.md` file",
+        ):
+            with self.subTest(doc="UPGRADE_v6.md", phrase=phrase):
+                self.assertIn(phrase, upgrade_post)
+
+        for rel in ("API.md", "REVERSE_PROXY.md", "UPGRADE_v6.md"):
+            with self.subTest(mirror=rel):
+                self.assertEqual(
+                    doc_text(f"docs/{rel}"),
+                    doc_text(f"frontend-modern/public/docs/{rel}"),
+                )
+
     def test_help_docs_bind_overview_and_storage_stale_reading_banners(self):
         faq = norm(
             doc_text("docs/FAQ.md")

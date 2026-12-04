@@ -291,8 +291,15 @@ command, URL or report.
   An amber **Updates stalled** badge in the header means `GET /api/health`
   reported `websocketStateStalled: true` on a standalone server (the backend is
   reachable, but live dashboard state updates are stalled), and **Waiting for
-  data** means the WebSocket connected before the first snapshot arrived. A
-  green connection badge or response from `/api/health` does not prove every
+  data** means the WebSocket connected before the first snapshot arrived. If
+  the **Connecting to Pulse** screen waits longer than 10 seconds before the
+  workspace opens, it checks `GET /api/health` itself and distinguishes a
+  stalled state build (`The Pulse server is responding, but preparing dashboard
+  data has been stalled for at least 30 seconds.`) from an unanswered health
+  check (`Pulse did not answer its health check. The server may be stopped,
+  still starting or unreachable from this browser.`), with **Open
+  troubleshooting guide** linked to the static `/docs/TROUBLESHOOTING.md` file.
+  A green connection badge or response from `/api/health` does not prove every
   collector recovered. Read-only `GET /api/monitoring/scheduler/health` and
   `GET /api/resources` can supplement, not replace, those observations.
 - Check ordinary notification delivery already observed and its destination/

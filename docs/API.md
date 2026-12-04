@@ -315,6 +315,17 @@ absent flag or green **Connected** badge (`Live updates are connected. Source
 readings may be older.`) still does not prove fresh polling, applied agent
 reports, or alert evaluation.
 
+Before the workspace loads, if the **Connecting to Pulse** screen stays open
+for more than 10 seconds, the browser checks `GET /api/health`
+(`cache: 'no-store'`, 8-second timeout, rechecked every 30 seconds while still
+waiting). When `websocketStateStalled: true`, the screen says `The Pulse server
+is responding, but preparing dashboard data has been stalled for at least 30
+seconds.` When `/api/health` returns an error status or does not answer, it
+says `Pulse did not answer its health check. The server may be stopped, still
+starting or unreachable from this browser.` In each slow-start state, **Open
+troubleshooting guide** links the static `/docs/TROUBLESHOOTING.md` file so it
+opens even while the in-app Help viewer is still waiting to load.
+
 ### System State
 `GET /api/state`
 Returns the complete state of your infrastructure (Nodes, VMs, Containers, Storage, Alerts). This is the main endpoint used by the dashboard.
