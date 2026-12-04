@@ -755,12 +755,11 @@ export function UpdateProgressModal(props: UpdateProgressModalProps) {
                           <>No update step reported since {formatClockTime(lastMovementAt())}.</>
                         }
                       >
-                        Last step: {stepLabel(status()!.message)} ({status()!.progress}%),
-                        unchanged since {formatClockTime(lastMovementAt())}.
+                        Last step: {stepLabel(status()!.message)} ({status()!.progress}%), unchanged
+                        since {formatClockTime(lastMovementAt())}.
                       </Show>{' '}
-                      The update may still be working, may have finished, or may be stuck.
-                      Reloading this page does not stop it, so reload to see which version is
-                      running.
+                      The update may still be working, may have finished, or may be stuck. Reloading
+                      this page does not stop it, so reload to see which version is running.
                     </p>
                     <Show when={status()?.status === 'extracting'}>
                       <p class="mt-2">

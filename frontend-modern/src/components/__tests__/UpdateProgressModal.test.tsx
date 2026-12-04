@@ -243,13 +243,14 @@ describe('UpdateProgressModal progress feed', () => {
   });
 
   it('points a stalled extraction at the low-memory update steps (#5422)', async () => {
-    getUpdateStatusMock.mockResolvedValue(statusOf('extracting', 40, 'Extracting update...'));
+    // Fallback polls echo whichever step the stream last reported.
+    getUpdateStatusMock.mockResolvedValue(statusOf('verifying', 30, 'Verifying download...'));
+    // Match the testing-library text normalizer, which folds the narrow
+    // no-break space some locales put before AM/PM into a plain space.
     const clock = (timestamp: number) =>
-      new Date(timestamp).toLocaleTimeString(undefined, {
-        hour: 'numeric',
-        minute: '2-digit',
-        second: '2-digit',
-      });
+      new Date(timestamp)
+        .toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit', second: '2-digit' })
+        .replace(/\s+/g, ' ');
 
     renderModal();
     const stream = MockEventSource.instances[0];
@@ -258,6 +259,7 @@ describe('UpdateProgressModal progress feed', () => {
     await vi.advanceTimersByTimeAsync(45_000);
     // Moving to a new step restarts both the stall timer and its "since" time.
     const extractionStartedAt = Date.now();
+    getUpdateStatusMock.mockResolvedValue(statusOf('extracting', 40, 'Extracting update...'));
     stream.emitStatus({ status: 'extracting', progress: 40, message: 'Extracting update...' });
     await vi.advanceTimersByTimeAsync(UPDATE_PROGRESS_STALL_TIMEOUT_MS);
 
