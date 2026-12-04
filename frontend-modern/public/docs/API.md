@@ -315,6 +315,19 @@ absent flag or green **Connected** badge (`Live updates are connected. Source
 readings may be older.`) still does not prove fresh polling, applied agent
 reports, or alert evaluation.
 
+The page also shows a warning notice under the header, in a status live region,
+whenever the dashboard is not live. A server-reported stall shows at once:
+`Live updates have stalled. The Pulse server is responding, but preparing new
+dashboard data has been stuck for at least 30 seconds.` Other states show only
+after 30 seconds without recovery. **Backend healthy** or **Sync reconnecting**
+shows `Live updates are disconnected. The Pulse server answers its health
+check, but this page is not receiving new data.` **Reconnecting...** or
+**Disconnected** shows `Pulse is not answering. The server may be stopped,
+restarting or unreachable from this browser.` Each adds the time of the last
+refresh. The first two link **What to check** to the stalled-dashboard section
+of Troubleshooting. The notice also shows in kiosk mode, where the header is
+hidden.
+
 Before the workspace loads, if the **Connecting to Pulse** screen stays open
 for more than 10 seconds, the browser checks `GET /api/health`
 (`cache: 'no-store'`, 8-second timeout, rechecked every 30 seconds while still
