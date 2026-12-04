@@ -1100,6 +1100,12 @@ prove thaw; a frozen or unresponsive guest needs the separate
 - Use the [bounded local reading check](TEMPERATURE_MONITORING.md#check-existing-linux-readings-safely)
   on the monitored host, not the Pulse container. Linux agents can use existing
   recognised CPU/SoC sysfs readings without `lm-sensors`; unavailable is not zero.
+- A Proxmox cluster node without its own fresh agent reading can take node
+  temperatures from another member's agent, which reads the peer over the
+  cluster's existing root SSH keys. Check that reporting agent's log for a
+  warning naming the peer and the reason (`authentication refused`, `timed out`
+  or `connection failed`), then use
+  [cluster peer sensor collection](TEMPERATURE_MONITORING.md#proxmox-cluster-peer-sensor-collection).
 - Do not run automatic hardware detection, load drivers, reboot or loosen SSH
   restrictions merely to fill a temperature row. Retain output privately and
   follow the [platform-specific guide](TEMPERATURE_MONITORING.md) for any needed
