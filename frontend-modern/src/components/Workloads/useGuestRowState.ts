@@ -35,6 +35,7 @@ import {
   getOutlierEmphasis,
   getWorkloadDisplayId,
   getWorkloadInfoValue,
+  getWorkloadQemuAgentVersion,
   type GuestRowProps,
 } from './guestRowModel';
 
@@ -102,6 +103,7 @@ export function useGuestRowState(props: GuestRowProps) {
   });
 
   const infoValue = createMemo(() => getWorkloadInfoValue(props.guest));
+  const qemuAgentVersion = createMemo(() => getWorkloadQemuAgentVersion(props.guest));
 
   const infoTooltip = createMemo(() => {
     if (workloadType() === 'app-container') return dockerImage();
@@ -328,6 +330,7 @@ export function useGuestRowState(props: GuestRowProps) {
     isMobile,
     isOCIContainer,
     isPveWorkload,
+    qemuAgentVersion,
     isRunning,
     lockLabel,
     memoryAnomaly,

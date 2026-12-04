@@ -101,6 +101,7 @@ export function GuestRow(props: GuestRowProps) {
     isColVisible,
     isMobile,
     isPveWorkload,
+    qemuAgentVersion,
     isRunning,
     lockLabel,
     memoryAnomaly,
@@ -1069,6 +1070,33 @@ export function GuestRow(props: GuestRowProps) {
                   osVersion={osVersion()}
                   agentVersion={agentVersion()}
                 />
+              </Show>
+            </div>
+          </td>
+        </Show>
+
+        {/* QEMU guest-agent version */}
+        <Show when={isColVisible('qemuAgentVersion')}>
+          <td class="px-1.5 sm:px-2 py-0.5 align-middle" data-workload-col="qemuAgentVersion">
+            <div class="text-xs text-muted tabular-nums whitespace-nowrap">
+              <Show
+                when={qemuAgentVersion()}
+                fallback={
+                  <span
+                    aria-hidden="true"
+                    title={
+                      workloadType() === 'vm'
+                        ? 'Proxmox reports no QEMU guest-agent version for this VM'
+                        : undefined
+                    }
+                  >
+                    —
+                  </span>
+                }
+              >
+                <span class="block truncate" title={`QEMU guest agent ${qemuAgentVersion()}`}>
+                  {qemuAgentVersion()}
+                </span>
               </Show>
             </div>
           </td>

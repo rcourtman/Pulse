@@ -1,6 +1,7 @@
 import type { WorkloadGuest, ViewMode, WorkloadType } from '@/types/workloads';
 import {
   getWorkloadInfoValue,
+  getWorkloadQemuAgentVersion,
   type IODistributionStats,
   type WorkloadIOEmphasis,
 } from './guestRowModel';
@@ -130,6 +131,7 @@ export const getWorkloadSearchCandidates = (
   guest.platformScopes?.join(' '),
   guest.workloadType,
   guest.containerRuntime,
+  getWorkloadQemuAgentVersion(guest),
   guest.containerId,
   guest.dockerHostId,
   guest.dockerHostName,
@@ -342,6 +344,9 @@ export const createWorkloadSortComparator = (
     if (sortKey === 'info') {
       aVal = getWorkloadInfoValue(a);
       bVal = getWorkloadInfoValue(b);
+    } else if (sortKey === 'qemuAgentVersion') {
+      aVal = getWorkloadQemuAgentVersion(a);
+      bVal = getWorkloadQemuAgentVersion(b);
     } else if (sortKey === 'cpu') {
       aVal = getWorkloadCPUPercent(a.cpu) ?? 0;
       bVal = getWorkloadCPUPercent(b.cpu) ?? 0;
@@ -380,7 +385,11 @@ export const createWorkloadSortComparator = (
 
     if (aStr === bStr) return tiebreak(a, b);
     const comparison =
-      sortKey === 'info' ? naturalTextCollator.compare(aStr, bStr) : aStr < bStr ? -1 : 1;
+      sortKey === 'info' || sortKey === 'qemuAgentVersion'
+        ? naturalTextCollator.compare(aStr, bStr)
+        : aStr < bStr
+          ? -1
+          : 1;
     if (comparison === 0) return tiebreak(a, b);
     return sortDirection === 'asc' ? comparison : -comparison;
   };

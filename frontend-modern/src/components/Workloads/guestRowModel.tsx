@@ -69,6 +69,7 @@ const WORKLOAD_COLUMN_MIN_LAYOUT: Record<string, WorkloadTableLayoutMode> = {
   node: 'wide',
   tags: 'wide',
   os: 'wide',
+  qemuAgentVersion: 'wide',
   netIo: 'wide',
   diskIo: 'wide',
 };
@@ -207,6 +208,11 @@ export const getWorkloadInfoValue = (guest: WorkloadGuest): string => {
   if (type === 'pod') return guest.namespace?.trim() ?? '';
   return '';
 };
+
+// Only a VM runs a QEMU guest agent. Another workload kind has no value to
+// report, so the cell and the sort both treat it as absent, not unknown.
+export const getWorkloadQemuAgentVersion = (guest: WorkloadGuest): string =>
+  resolveWorkloadType(guest) === 'vm' ? (guest.qemuAgentVersion?.trim() ?? '') : '';
 
 export const GUEST_COLUMNS: ColumnDef[] = [
   {
@@ -401,6 +407,16 @@ export const GUEST_COLUMNS: ColumnDef[] = [
     kind: 'badge',
   },
   { id: 'os', label: 'OS', width: '45px', toggleable: true, kind: 'badge' },
+  {
+    id: 'qemuAgentVersion',
+    label: 'QEMU agent',
+    width: '110px',
+    minWidth: '100px',
+    toggleable: true,
+    defaultHidden: true,
+    sortKey: 'qemuAgentVersion',
+    kind: 'text',
+  },
   {
     id: 'netIo',
     label: 'Net I/O',
@@ -665,6 +681,7 @@ export const VIEW_MODE_COLUMNS: Record<ViewMode, Set<string> | null> = {
     'backup',
     'tags',
     'os',
+    'qemuAgentVersion',
     'diskIo',
     'netIo',
   ]),
@@ -681,6 +698,7 @@ export const VIEW_MODE_COLUMNS: Record<ViewMode, Set<string> | null> = {
     'backup',
     'tags',
     'os',
+    'qemuAgentVersion',
     'diskIo',
     'netIo',
   ]),
