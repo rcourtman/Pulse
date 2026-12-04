@@ -22,7 +22,9 @@ import {
 } from '@/utils/discoveryTarget';
 import {
   buildFastResourceStorePatchOps,
-  getFastResourceMergePatchKeys,
+  carryDeltaMergedResourceMark,
+  getAppliedFastResourcePatchKeys,
+  isFastPatchedResource,
   mergeCanonicalResourceDeltaSnapshot,
   mergeCanonicalResourceSnapshot,
   unionResourceChangedKeys,
@@ -865,11 +867,7 @@ export function createWebSocketStore(url: string) {
     if (alignedPatchIndices) {
       for (const index of alignedPatchIndices) {
         const row = nextResources[index];
-        const fastKeys = getFastResourceMergePatchKeys(
-          changedResourceKeys,
-          row.id,
-          currentResources[index],
-        );
+        const fastKeys = getAppliedFastResourcePatchKeys(row, currentResources[index]);
         if (fastKeys) {
           for (const op of buildFastResourceStorePatchOps(row, fastKeys)) {
             if (op.leaf !== undefined) {
@@ -892,9 +890,17 @@ export function createWebSocketStore(url: string) {
         } else {
           setState('resources', index, reconcile(row, { key: 'id' }));
         }
+        carryDeltaMergedResourceMark(row, currentResources[index]);
       }
     } else {
       setState('resources', reconcile(nextResources, { key: 'id' }));
+      // The store keeps its own row object for an id it already held, so each
+      // one takes over whether its new content came out of the delta merge.
+      const storedResources = state.resources;
+      for (let index = 0; index < nextResources.length; index += 1) {
+        const stored = storedResources[index];
+        if (stored) carryDeltaMergedResourceMark(nextResources[index], stored);
+      }
     }
     const committedChangedIds = changedResourceIds ? new Set(changedResourceIds) : null;
     const committedChangedKeys = changedResourceKeys ?? null;
@@ -919,6 +925,30 @@ export function createWebSocketStore(url: string) {
       resourceChangeHistory = [];
     }
     syncContainerCommands(nextResources, changedResourceIds);
+  };
+
+  // Merges the changed raw rows into display rows. A patch's keys describe a
+  // row's whole change only when the merge built it by patching the row the
+  // store holds. Any other changed row has no usable per-key shape, for this
+  // tick or for a catch-up window that spans it, so its keys become unknown
+  // before anything is committed or published.
+  const mergeResourceDelta = (
+    baseline: Resource[],
+    changedResourceIds: ReadonlySet<string>,
+    changedResourceKeys: Map<string, readonly string[] | null>,
+  ): Resource[] => {
+    const nextResources = mergeCanonicalResourceDeltaSnapshot(
+      baseline,
+      state.resources,
+      changedResourceIds,
+      changedResourceKeys,
+    );
+    for (const row of nextResources) {
+      if (changedResourceKeys.get(row.id) && !isFastPatchedResource(row)) {
+        changedResourceKeys.set(row.id, null);
+      }
+    }
+    return nextResources;
   };
 
   const isOperatorInputActive = () =>
@@ -989,12 +1019,7 @@ export function createWebSocketStore(url: string) {
       const changedResourceKeys = new Map(deferredResourceKeys);
       deferredResourceIds.clear();
       deferredResourceKeys.clear();
-      const nextResources = mergeCanonicalResourceDeltaSnapshot(
-        baseline,
-        state.resources,
-        changedResourceIds,
-        changedResourceKeys,
-      );
+      const nextResources = mergeResourceDelta(baseline, changedResourceIds, changedResourceKeys);
       commitDeferredMerge = () =>
         commitResources(nextResources, changedResourceIds, changedResourceKeys);
     }
@@ -1393,11 +1418,10 @@ export function createWebSocketStore(url: string) {
                     deferredResourceIds.clear();
                     deferredResourceKeys.clear();
                     changedResourceKeys = combinedKeys;
-                    nextResources = mergeCanonicalResourceDeltaSnapshot(
+                    nextResources = mergeResourceDelta(
                       rawServerResources,
-                      state.resources,
                       changedResourceIds,
-                      changedResourceKeys,
+                      combinedKeys,
                     );
                   }
                 }

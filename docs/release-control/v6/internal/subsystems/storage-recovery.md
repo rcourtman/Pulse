@@ -3895,6 +3895,20 @@ recovery scope, or a storage/recovery-owned secret source.
    touching any of them forces the full merge path, and no
    storage/recovery-visible field may change value, presence, or merge
    semantics because of the fast path.
+   Since 4 December 2026 the allow-list also holds `sourceStatus`, `health`,
+   `relationships` and the `kubernetes` and `docker` facets with their
+   `platformData` mirrors, so a polled storage or disk row, whose delta always
+   carries its sources' last-seen times, now takes the fast path where it
+   used to take the full merge on every refresh. The bound above is
+   unchanged, and two rules hold it for these rows: a row is patched only
+   when the delta merge itself built its previous display row (a storage row
+   seen for the first time, or after a full snapshot, still owes the merge
+   work no patch names, such as dropping the agent mirror canonicalization
+   synthesized, and takes the full merge once more), and a store commits key
+   by key only onto the row the patch was applied to. Each hook instance
+   reconciles the rows whose cache object differs from the one its own store
+   last took in, so a storage/recovery projection is never left behind the
+   cache by another instance on the same cache key having run first.
    Shared chart transports in `internal/api/chartapi/service.go` must follow the same
    rule in mock mode: `/api/storage-charts` and adjacent infrastructure chart
    payloads must read through `GetUnifiedReadStateOrSnapshot()` so storage and

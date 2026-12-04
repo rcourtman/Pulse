@@ -1590,6 +1590,14 @@ that fast path entirely: active-alert and resolved-alert stores keep their
 own commit path, resource `alerts` facets are not in the fast-path
 allow-list, and a row whose patch touches alert-relevant structure always
 takes the full canonical merge.
+Since 4 December 2026 that allow-list also holds a row's `sourceStatus`,
+`health` and `relationships` and its `kubernetes` and `docker` facets, which
+the full merge passes through or merges the same way (see the
+unified-resources contract). `alerts`, `incidents` and every alert store stay
+outside it, and alert payloads still commit on the message that carries them.
+The Alerts page mounts the all-resources hook twice; each instance now
+reconciles only the rows a refresh changed, where the second used to reconcile
+the whole estate on every refresh because both shared one realtime revision.
 That commit path replaces each stored alert with the server's payload for its
 id instead of merging into it. A field the server omits is removed from the
 store, whether the payload came from a socket snapshot, a keyed delta, or REST

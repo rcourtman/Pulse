@@ -3519,7 +3519,37 @@ content-equivalent to the full path (facet keeps, deletion semantics, and
 default-policy synthesis included), must never adopt raw-baseline subtrees
 by reference, and any row outside the allow-list must take the full path.
 Agent rows still take it: the fast path has not been shown equivalent for
-their facet keeps since the browser stopped coalescing host rows. Route-prefetch and route-realtime
+their facet keeps since the browser stopped coalescing host rows.
+Since 4 December 2026 the allow-list also holds `sourceStatus`, `health`,
+`relationships`, and the `kubernetes` and `docker` facets with their
+`platformData` mirrors. Every polled row's delta carries `sourceStatus` (each
+source's last-seen time moves on every poll), so until then no changed row
+took the fast path on a live estate and every refresh cloned, canonicalized,
+merged and reconciled each one, in the connection store and again in the
+hook's cache. The fast path prunes source status to the row's own source list
+as the full merge does; a pod must carry a cluster id of its own (without one
+it takes its cluster from the facet) and a Docker facet must carry evidence.
+A row whose agent waits for its first report merges whole, because that state
+withdraws every metric and no patch names them. Three rules hold the fast
+path equal to the full one. A row takes it only when the delta merge itself
+built its previous display row: one that was only canonicalized (first sight,
+a full snapshot) or that REST enrichment rebuilt takes the full merge once
+more, because the merge can still owe it work no patch names (a storage row's
+synthesized agent mirror goes on its first merge), and the first refresh
+after a snapshot therefore costs what every refresh used to. The connection
+store publishes per-key shapes only for rows it patched; every other changed
+row's shape is unknown, for that revision and any window that spans it. And a
+store commits a row key by key only onto the row it was patched from, which
+`getAppliedFastResourcePatchKeys` answers; any other row is reconciled whole.
+Each hook instance reconciles the rows whose cache object differs from the
+one its own store last took in. The cache entry's realtime revision cannot
+say how far behind a store is: instances on one cache key share it, so the
+first to run a refresh moved it and every other instance then reconciled the
+whole estate, on every refresh (Alerts mounts the all-resources hook twice).
+On the end-to-end suite's mock estate of 1,799 resources, 90 to 97 percent of
+the rows a refresh changes now take the fast path (agent rows and a few
+facets do not), and captured refreshes replayed through both paths left
+identical rows in the store and in a downstream cache. Route-prefetch and route-realtime
 activation are separate:
 a prefetched hidden surface may retain REST data without subscribing its full
 projection to every realtime tick, and activation catches up from the shared
@@ -4771,6 +4801,17 @@ What the diagram does with them:
   0.6 to 2.7s at a time on the same estate (at a load average of 13 to
   28), so the rest is the store update every page pays, and that is the
   next cost to take out.
+- The store update was taken out the same day (see the fast merge path
+  under realtime delta reconciliation above). On that estate on
+  `pulse-dev`, in headless Chromium at 1280 by 720 with the production
+  bundle, the longest task of an ordinary refresh at rest fell from 0.37
+  to 0.99s to 0.12 to 0.31s on Settings, from 1.09 to 2.68s to 0.25 to
+  0.55s on Alerts and from 0.83 to 1.90s to 0.51 to 1.20s on the Map
+  (load average 5.6 to 10.8 before and 2.3 to 7.5 after, two runs each
+  way, on eight cores). What a refresh still costs the Map is the map's
+  own: `buildInfrastructureMapModel`, the fit and render effects and the
+  browser's style, layout and paint of the replaced marks. The first
+  refresh after a full snapshot still merges every changed row whole.
 - A refresh keeps the targets it can (3 December 2026). The page puts the
   drawing in again on every refresh, and it used to do that by replacing
   everything inside the SVG, the target of every tile, header and pill

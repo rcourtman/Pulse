@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 
 import {
   buildFastResourceStorePatchOps,
+  getAppliedFastResourcePatchKeys,
   getFastResourceMergePatchKeys,
+  isFastPatchedResource,
   mergeCanonicalResourceDeltaSnapshot,
   mergeCanonicalResourceSnapshot,
   nodeFromResource,
@@ -2114,10 +2116,18 @@ describe('fast merge path for metrics-only delta patches', () => {
     return next as unknown as Resource;
   };
 
-  const seedDisplayRows = (raw: Resource[]): Resource[] =>
+  // A row takes the fast path only once the delta merge has built it from a
+  // previous display row, so the seed runs that first full merge as well.
+  const seedFirstSightRows = (raw: Resource[]): Resource[] =>
     mergeCanonicalResourceDeltaSnapshot(
       raw.map((row) => structuredClone(row)),
       [],
+      new Set(raw.map((row) => row.id)),
+    );
+  const seedDisplayRows = (raw: Resource[]): Resource[] =>
+    mergeCanonicalResourceDeltaSnapshot(
+      raw.map((row) => structuredClone(row)),
+      seedFirstSightRows(raw),
       new Set(raw.map((row) => row.id)),
     );
 
@@ -2371,8 +2381,12 @@ describe('fast merge path for metrics-only delta patches', () => {
     expect(fast[0]?.disk).toBe(display[0]?.disk);
     expect(fast[0]?.tags).toBe(display[0]?.tags);
     // platformData is rebuilt for the patched leaves but its untouched nested
-    // records keep identity so downstream reconciles short-circuit on them.
-    expect((fast[0]?.platformData as Record<string, unknown>)?.proxmox).toBe(
+    // values keep identity so downstream reconciles short-circuit on them.
+    expect((fast[0]?.platformData as Record<string, unknown>)?.sources).toBe(
+      (display[0]?.platformData as Record<string, unknown>)?.sources,
+    );
+    // The facet's mirror there moves with the facet, as in the full merge.
+    expect((fast[0]?.platformData as Record<string, unknown>)?.proxmox).toEqual(
       (display[0]?.platformData as Record<string, unknown>)?.proxmox,
     );
     // The fast row must not adopt the raw row's subtrees: reconcile mutates
@@ -2483,6 +2497,396 @@ describe('fast merge path for metrics-only delta patches', () => {
     // No op may reference platformData wholesale; only leaf writes are allowed
     // so unpatched platformData subtrees never get touched in the store.
     expect(ops.every((op) => op.key !== 'platformData' || op.leaf !== undefined)).toBe(true);
+  });
+
+  // The wire shape of a polled Proxmox guest: its sources and their status at
+  // the top level, the facet at the top level only, and flattened provider
+  // facts in platformData with no facet record there.
+  const createWireGuestRaw = (): Resource =>
+    ({
+      id: 'vm-wire-1',
+      type: 'vm',
+      name: 'vm-wire-1',
+      displayName: 'VM Wire 1',
+      platformId: 'pve-node-1',
+      platformType: 'proxmox-pve',
+      sourceType: 'api',
+      sources: ['proxmox'],
+      sourceStatus: { proxmox: { status: 'online', lastSeen: '2026-12-04T11:10:07Z' } },
+      status: 'running',
+      lastSeen: 1700000000000,
+      uptime: 1000,
+      cpu: { current: 10 },
+      memory: { current: 20, total: 1024, used: 256, free: 768 },
+      proxmox: { vmid: 100, nodeName: 'pve-node-1', runtimeStatus: 'running', uptime: 1000 },
+      platformData: { instance: 'pve-node-1', node: 'pve-node-1', vmid: 100, cpus: 2, diskRead: 5 },
+    }) as unknown as Resource;
+
+  const WIRE_TICK_KEYS = [
+    'cpu',
+    'lastSeen',
+    'uptime',
+    'proxmox',
+    'sourceStatus',
+    'platformData.diskRead',
+  ] as const;
+
+  const applyWireTick = (raw: Resource): Resource => {
+    const next = structuredClone(raw) as unknown as Record<string, unknown>;
+    next.cpu = { current: 61 };
+    next.lastSeen = 1700000005000;
+    next.uptime = 1005;
+    next.proxmox = { ...(next.proxmox as Record<string, unknown>), uptime: 1005 };
+    next.sourceStatus = { proxmox: { status: 'online', lastSeen: '2026-12-04T11:10:12Z' } };
+    next.platformData = { ...(next.platformData as Record<string, unknown>), diskRead: 9 };
+    return next as unknown as Resource;
+  };
+
+  it('takes the full merge for a row it sees for the first time, then the fast path', () => {
+    const raw = createWireGuestRaw();
+    const keys = new Map([[raw.id, [...WIRE_TICK_KEYS]]]);
+    const changed = new Set([raw.id]);
+    const firstSight = seedFirstSightRows([raw]);
+    // A row that was only canonicalized has not been through the merge yet.
+    expect(getFastResourceMergePatchKeys(keys, raw.id, firstSight[0])).toBeNull();
+
+    const tick = applyWireTick(raw);
+    const merged = mergeCanonicalResourceDeltaSnapshot([tick], firstSight, changed, keys);
+    expect(isFastPatchedResource(merged[0])).toBe(false);
+    expect(getAppliedFastResourcePatchKeys(merged[0], firstSight[0])).toBeNull();
+    expect(getFastResourceMergePatchKeys(keys, raw.id, merged[0])).toEqual([...WIRE_TICK_KEYS]);
+
+    const nextTick = applyWireTick(tick);
+    const fast = mergeCanonicalResourceDeltaSnapshot([nextTick], merged, changed, keys);
+    expect(isFastPatchedResource(fast[0])).toBe(true);
+    // A store may commit the row key by key only onto the row it came from.
+    expect(getAppliedFastResourcePatchKeys(fast[0], merged[0])).toEqual([...WIRE_TICK_KEYS]);
+    expect(getAppliedFastResourcePatchKeys(fast[0], firstSight[0])).toBeNull();
+    // A full snapshot rebuilds the row, which then owes the merge once more.
+    const [snapshot] = mergeCanonicalResourceSnapshot([nextTick], fast);
+    expect(getFastResourceMergePatchKeys(keys, raw.id, snapshot)).toBeNull();
+  });
+
+  it('produces the same merged row as the full path for a polled wire-shaped tick', () => {
+    const raw = createWireGuestRaw();
+    const display = seedDisplayRows([raw]);
+    const tick = applyWireTick(raw);
+    const changed = new Set([raw.id]);
+    const keys = new Map([[raw.id, [...WIRE_TICK_KEYS]]]);
+
+    const fast = mergeCanonicalResourceDeltaSnapshot([tick], display, changed, keys);
+    const slow = mergeCanonicalResourceDeltaSnapshot([structuredClone(tick)], display, changed);
+
+    expect(isFastPatchedResource(fast[0])).toBe(true);
+    expect(fast[0]).toEqual(slow[0]);
+    expect(fast[0]?.sourceStatus).toEqual({
+      proxmox: { status: 'online', lastSeen: '2026-12-04T11:10:12Z' },
+    });
+    // The facet's mirror in platformData moved with the facet.
+    expect((fast[0]?.platformData as { proxmox?: { uptime?: number } })?.proxmox?.uptime).toBe(
+      1005,
+    );
+    // The fast row must not adopt the raw row's source status.
+    expect(fast[0]?.sourceStatus).not.toBe(tick.sourceStatus);
+
+    const ops = buildFastResourceStorePatchOps(fast[0]!, [...WIRE_TICK_KEYS]);
+    expect(ops).toContainEqual({
+      key: 'sourceStatus',
+      value: fast[0]?.sourceStatus,
+      mode: 'reconcile',
+    });
+    expect(ops).toContainEqual({
+      key: 'platformData',
+      leaf: 'proxmox',
+      value: (fast[0]?.platformData as Record<string, unknown>)?.proxmox,
+      mode: 'reconcile',
+    });
+  });
+
+  it('prunes source status to the sources the row lists, as the full merge does', () => {
+    const raw = createWireGuestRaw();
+    const display = seedDisplayRows([raw]);
+    const changed = new Set([raw.id]);
+    const keys = new Map([[raw.id, ['sourceStatus']]]);
+
+    const stray = structuredClone(raw) as unknown as Record<string, unknown>;
+    stray.sourceStatus = {
+      proxmox: { status: 'online', lastSeen: '2026-12-04T11:10:12Z' },
+      agent: { status: 'online', lastSeen: '2026-12-04T11:10:12Z' },
+    };
+    const fast = mergeCanonicalResourceDeltaSnapshot(
+      [stray as unknown as Resource],
+      display,
+      changed,
+      keys,
+    );
+    const slow = mergeCanonicalResourceDeltaSnapshot(
+      [structuredClone(stray) as unknown as Resource],
+      display,
+      changed,
+    );
+    expect(isFastPatchedResource(fast[0])).toBe(true);
+    expect(fast[0]).toEqual(slow[0]);
+    expect(Object.keys(fast[0]?.sourceStatus ?? {})).toEqual(['proxmox']);
+
+    // Nothing left after pruning: the status goes, and the store is told so.
+    const none = structuredClone(raw) as unknown as Record<string, unknown>;
+    none.sourceStatus = { agent: { status: 'online', lastSeen: '2026-12-04T11:10:12Z' } };
+    const fastNone = mergeCanonicalResourceDeltaSnapshot(
+      [none as unknown as Resource],
+      display,
+      changed,
+      keys,
+    );
+    const slowNone = mergeCanonicalResourceDeltaSnapshot(
+      [structuredClone(none) as unknown as Resource],
+      display,
+      changed,
+    );
+    expect(fastNone[0]).toEqual(slowNone[0]);
+    expect(fastNone[0]?.sourceStatus).toBeUndefined();
+    expect(buildFastResourceStorePatchOps(fastNone[0]!, ['sourceStatus'])).toEqual([
+      { key: 'sourceStatus', value: undefined, mode: 'set' },
+    ]);
+  });
+
+  it('settles a storage row on its first merge before patching it', () => {
+    // Canonicalization reads a storage row's flattened `platform` as an agent
+    // mirror; the merge drops it, because the row does not list the agent.
+    const raw = {
+      id: 'storage-1',
+      type: 'storage',
+      name: 'local',
+      platformType: 'proxmox-pve',
+      sourceType: 'api',
+      sources: ['proxmox'],
+      sourceStatus: { proxmox: { status: 'online', lastSeen: '2026-12-04T11:10:07Z' } },
+      status: 'online',
+      lastSeen: 1700000000000,
+      disk: { current: 30, total: 2048, used: 512, free: 1536 },
+      platformData: { instance: 'pve', node: 'pve-node-1', platform: '', content: 'iso' },
+    } as unknown as Resource;
+    const tick = (from: Resource, used: number): Resource =>
+      ({
+        ...structuredClone(from),
+        lastSeen: 1700000000000 + used,
+        disk: { current: 31, total: 2048, used, free: 2048 - used },
+      }) as unknown as Resource;
+    const changed = new Set([raw.id]);
+    const keys = new Map([[raw.id, ['disk', 'lastSeen', 'sourceStatus']]]);
+
+    const firstSight = seedFirstSightRows([raw]);
+    const first = tick(raw, 600);
+    const merged = mergeCanonicalResourceDeltaSnapshot([first], firstSight, changed, keys);
+    const mergedWhole = mergeCanonicalResourceDeltaSnapshot(
+      [structuredClone(first)],
+      firstSight,
+      changed,
+    );
+    expect(merged[0]).toEqual(mergedWhole[0]);
+    expect(isFastPatchedResource(merged[0])).toBe(false);
+    // The first merge did more than the patch names.
+    expect(merged[0]?.platformData).not.toEqual(firstSight[0]?.platformData);
+
+    const second = tick(first, 700);
+    const fast = mergeCanonicalResourceDeltaSnapshot([second], merged, changed, keys);
+    const slow = mergeCanonicalResourceDeltaSnapshot([structuredClone(second)], merged, changed);
+    expect(isFastPatchedResource(fast[0])).toBe(true);
+    expect(fast[0]).toEqual(slow[0]);
+    expect(fast[0]?.disk?.used).toBe(700);
+  });
+
+  // The wire shape of a Kubernetes pod and of a Docker container: the facet at
+  // the top level, flattened facts in platformData, a cluster id on the pod.
+  const createWirePodRaw = (): Resource =>
+    ({
+      id: 'pod-wire-1',
+      type: 'pod',
+      name: 'api-7d9f',
+      platformType: 'kubernetes',
+      sourceType: 'api',
+      sources: ['kubernetes'],
+      sourceStatus: { kubernetes: { status: 'online', lastSeen: '2026-12-04T11:10:07Z' } },
+      clusterId: 'Production EU',
+      status: 'running',
+      lastSeen: 1700000000000,
+      uptime: 6466,
+      cpu: { current: 10 },
+      health: { state: 'healthy' },
+      kubernetes: {
+        clusterName: 'Production EU',
+        namespace: 'default',
+        nodeName: 'node-1',
+        podPhase: 'Running',
+        uptimeSeconds: 6466,
+      },
+      platformData: { clusterId: 'Production EU', namespace: 'default', nodeName: 'node-1' },
+    }) as unknown as Resource;
+
+  const createWireContainerRaw = (): Resource =>
+    ({
+      id: 'app-container-wire-1',
+      type: 'app-container',
+      name: 'web',
+      platformType: 'docker',
+      sourceType: 'agent',
+      sources: ['docker'],
+      sourceStatus: { docker: { status: 'online', lastSeen: '2026-12-04T11:10:07Z' } },
+      status: 'running',
+      lastSeen: 1700000000000,
+      uptime: 656700,
+      cpu: { current: 9 },
+      relationships: [{ type: 'runs-on', targetId: 'docker-host-1' }],
+      docker: {
+        containerId: 'abc123',
+        image: 'nginx:1',
+        hostSourceId: 'host-1',
+        uptimeSeconds: 656700,
+      },
+      platformData: {
+        hostId: 'docker-host-1',
+        hostName: 'dock-1',
+        image: 'nginx:1',
+        state: 'running',
+      },
+    }) as unknown as Resource;
+
+  it('produces the same merged row as the full path for a pod and a container tick', () => {
+    const cases: Array<{ raw: Resource; keys: string[]; tick: (raw: Resource) => Resource }> = [
+      {
+        raw: createWirePodRaw(),
+        keys: ['cpu', 'kubernetes', 'lastSeen', 'sourceStatus', 'uptime', 'health'],
+        tick: (raw) =>
+          ({
+            ...structuredClone(raw),
+            cpu: { current: 19 },
+            lastSeen: 1700000005000,
+            uptime: 6471,
+            health: { state: 'degraded', reason: 'restarts' },
+            kubernetes: { ...structuredClone(raw.kubernetes), uptimeSeconds: 6471 },
+            sourceStatus: { kubernetes: { status: 'online', lastSeen: '2026-12-04T11:10:12Z' } },
+          }) as unknown as Resource,
+      },
+      {
+        raw: createWireContainerRaw(),
+        keys: ['cpu', 'docker', 'lastSeen', 'sourceStatus', 'uptime', 'relationships'],
+        tick: (raw) =>
+          ({
+            ...structuredClone(raw),
+            cpu: { current: 12 },
+            lastSeen: 1700000005000,
+            uptime: 656709,
+            relationships: [
+              { type: 'runs-on', targetId: 'docker-host-1' },
+              { type: 'uses', targetId: 'docker-volume-1' },
+            ],
+            docker: {
+              ...structuredClone(raw.docker),
+              uptimeSeconds: 656709,
+              cpuRawPercent: 37.7,
+            },
+            sourceStatus: { docker: { status: 'online', lastSeen: '2026-12-04T11:10:12Z' } },
+          }) as unknown as Resource,
+      },
+    ];
+    for (const { raw, keys: patchKeys, tick } of cases) {
+      const display = seedDisplayRows([raw]);
+      const patched = tick(raw);
+      const changed = new Set([raw.id]);
+      const keys = new Map([[raw.id, patchKeys]]);
+      const facetKey = patchKeys.includes('kubernetes') ? 'kubernetes' : 'docker';
+
+      const fast = mergeCanonicalResourceDeltaSnapshot([patched], display, changed, keys);
+      const slow = mergeCanonicalResourceDeltaSnapshot(
+        [structuredClone(patched)],
+        display,
+        changed,
+      );
+      expect(isFastPatchedResource(fast[0])).toBe(true);
+      expect(fast[0]).toEqual(slow[0]);
+      const facet = (fast[0] as unknown as Record<string, { uptimeSeconds?: number }>)[facetKey];
+      expect(facet?.uptimeSeconds).toBe(patched.uptime);
+      // The facet's mirror in platformData moved with it, and the store hears.
+      const mirror = (fast[0]?.platformData as Record<string, unknown>)?.[facetKey];
+      expect(mirror).toEqual(facet);
+      expect(buildFastResourceStorePatchOps(fast[0]!, patchKeys)).toContainEqual({
+        key: 'platformData',
+        leaf: facetKey,
+        value: mirror,
+        mode: 'reconcile',
+      });
+      // Neither facet is taken without the incoming row to look at.
+      expect(getFastResourceMergePatchKeys(keys, raw.id, display[0])).toBeNull();
+      expect(getFastResourceMergePatchKeys(keys, raw.id, display[0], patched)).toEqual(patchKeys);
+    }
+  });
+
+  it('merges whole a pod without a cluster id of its own and a container facet with nothing in it', () => {
+    // The pod then takes its cluster from the facet, which a patch may change.
+    const pod = createWirePodRaw();
+    delete (pod as unknown as Record<string, unknown>).clusterId;
+    const podDisplay = seedDisplayRows([pod]);
+    const renamed = {
+      ...structuredClone(pod),
+      kubernetes: { ...structuredClone(pod.kubernetes), clusterName: 'Production US' },
+    } as unknown as Resource;
+    const podKeys = new Map([[pod.id, ['kubernetes']]]);
+    expect(getFastResourceMergePatchKeys(podKeys, pod.id, podDisplay[0], renamed)).toBeNull();
+    const [mergedPod] = mergeCanonicalResourceDeltaSnapshot(
+      [renamed],
+      podDisplay,
+      new Set([pod.id]),
+      podKeys,
+    );
+    expect(isFastPatchedResource(mergedPod)).toBe(false);
+    expect(mergedPod.clusterId).toBe('Production US');
+
+    const container = createWireContainerRaw();
+    const containerDisplay = seedDisplayRows([container]);
+    const emptied = { ...structuredClone(container), docker: {} } as unknown as Resource;
+    expect(
+      getFastResourceMergePatchKeys(
+        new Map([[container.id, ['docker']]]),
+        container.id,
+        containerDisplay[0],
+        emptied,
+      ),
+    ).toBeNull();
+  });
+
+  it('merges whole a row whose agent is waiting for its first report', () => {
+    // That state withdraws every metric the row showed, which no patch names.
+    const raw = {
+      ...createWireGuestRaw(),
+      type: 'pbs',
+      sources: ['pbs', 'agent'],
+      sourceStatus: {
+        pbs: { status: 'online', lastSeen: '2026-12-04T11:10:07Z' },
+        agent: { status: 'online', lastSeen: '2026-12-04T11:10:07Z' },
+      },
+    } as unknown as Resource;
+    const display = seedDisplayRows([raw]);
+    const waiting = {
+      ...structuredClone(raw),
+      status: 'unknown',
+      sourceStatus: {
+        pbs: { status: 'online', lastSeen: '2026-12-04T11:10:12Z' },
+        agent: { status: 'pending', lastSeen: '2026-12-04T11:10:12Z' },
+      },
+    } as unknown as Resource;
+    const changed = new Set([raw.id]);
+    const keys = new Map([[raw.id, ['status', 'sourceStatus']]]);
+
+    expect(getFastResourceMergePatchKeys(keys, raw.id, display[0])).toEqual([
+      'status',
+      'sourceStatus',
+    ]);
+    expect(getFastResourceMergePatchKeys(keys, raw.id, display[0], waiting)).toBeNull();
+    const merged = mergeCanonicalResourceDeltaSnapshot([waiting], display, changed, keys);
+    const whole = mergeCanonicalResourceDeltaSnapshot([structuredClone(waiting)], display, changed);
+    expect(isFastPatchedResource(merged[0])).toBe(false);
+    expect(merged[0]).toEqual(whole[0]);
+    expect(merged[0]?.cpu).toBeUndefined();
   });
 });
 

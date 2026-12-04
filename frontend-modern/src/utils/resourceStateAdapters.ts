@@ -1021,7 +1021,7 @@ export const unionResourceChangedKeys = (
 // merged display row is the previous display row with just these subtrees
 // replaced. `diskIO` is special-cased in the merge (`incoming ?? existing`)
 // but a merge-patch either sets it (incoming wins) or deletes it (existing
-// survives both paths), so it stays equivalent.
+// survives both paths), so it stays equivalent, and so does `relationships`.
 const FAST_MERGE_TOP_KEYS = new Set([
   'cpu',
   'memory',
@@ -1032,7 +1032,57 @@ const FAST_MERGE_TOP_KEYS = new Set([
   'uptime',
   'lastSeen',
   'status',
+  'health',
+  'relationships',
 ]);
+// Every polled row's delta carries `sourceStatus`: each source's last-seen
+// time moves on every poll. The merge takes it from the incoming row and then
+// prunes it to the row's own source list, which no fast key can change, so the
+// fast path repeats exactly that instead of sending every row down the full
+// merge. The one state that reaches further, an agent's pending first report,
+// is refused in getFastResourceMergePatchKeys.
+const FAST_MERGE_SOURCE_STATUS_KEY = 'sourceStatus';
+
+// Source facets whose counters move on every poll (a guest's memory detail, a
+// pod's or a container's uptime). The merge treats each the same way in two
+// places: the top-level facet merges with the previous one while the row's
+// sources keep it, and its mirror in platformData does likewise. `accepts`
+// refuses a row on which the facet decides more than that.
+type FastMergeFacet = {
+  source: string;
+  read: (value: unknown) => JsonRecord | undefined;
+  merge: (incoming?: JsonRecord, existing?: JsonRecord) => JsonRecord | undefined;
+  accepts: (incoming: JsonRecord) => boolean;
+};
+const readDockerFacet = (value: unknown): JsonRecord | undefined =>
+  hasDockerFacetEvidence(value) ? asRecord(value) : undefined;
+const FAST_MERGE_FACETS: Readonly<Record<string, FastMergeFacet>> = {
+  proxmox: {
+    source: 'proxmox-pve',
+    read: asRecord,
+    merge: mergeProxmoxFacet,
+    accepts: () => true,
+  },
+  kubernetes: {
+    source: 'kubernetes',
+    read: asRecord,
+    merge: mergeRecord,
+    // Without a cluster id of its own a row takes its cluster from the facet.
+    accepts: (incoming) =>
+      asRecord(incoming.kubernetes) !== undefined &&
+      typeof incoming.clusterId === 'string' &&
+      incoming.clusterId.trim() !== '',
+  },
+  docker: {
+    source: 'docker',
+    read: readDockerFacet,
+    merge: mergeRecord,
+    // A facet with nothing in it is no facet to either side of the merge.
+    accepts: (incoming) => readDockerFacet(incoming.docker) !== undefined,
+  },
+};
+const getFastMergeFacet = (key: string): FastMergeFacet | undefined =>
+  Object.prototype.hasOwnProperty.call(FAST_MERGE_FACETS, key) ? FAST_MERGE_FACETS[key] : undefined;
 const FAST_MERGE_PLATFORM_DATA_PREFIX = 'platformData.';
 // platformData leaves the metric mirror writes touch every tick. None of them
 // are read by canonicalizeLegacyPlatformData or the source-list derivation, so
@@ -1045,17 +1095,75 @@ const FAST_MERGE_PLATFORM_DATA_KEYS = new Set(['diskRead', 'diskWrite', 'network
 const rawStoreValue = <T>(value: T): T =>
   (value != null && ((value as { [$RAW]?: T })[$RAW] as T)) || value;
 
+// Display rows the delta merge itself built from a previous display row. Only
+// such a row is known to be what the full merge leaves behind for its raw row,
+// which is what lets a later patch land on it key by key. A row that was only
+// canonicalized (first sight, a full snapshot) or that REST enrichment rebuilt
+// still owes the merge its own work: a storage row's synthesized agent mirror,
+// for one, goes on its first merge. Those take the full path once more.
+const deltaMergedRows = new WeakSet<object>();
+
+// The row and keys a fast-patched row was built from. A store may commit such
+// a row key by key only onto the row it was patched from. The row it came from
+// is named by a serial number, never held: a reference would keep every past
+// version of a row alive behind the current one.
+let nextRowSerial = 1;
+const rowSerials = new WeakMap<object, number>();
+const getRowSerial = (row: object): number => {
+  let serial = rowSerials.get(row);
+  if (serial === undefined) {
+    serial = nextRowSerial;
+    nextRowSerial += 1;
+    rowSerials.set(row, serial);
+  }
+  return serial;
+};
+const fastPatchOrigins = new WeakMap<object, { from: number; keys: readonly string[] }>();
+
+// Whether the delta merge built this row by patching its previous display row.
+export const isFastPatchedResource = (row: Resource): boolean =>
+  fastPatchOrigins.has(rawStoreValue(row as object));
+
+// A store that takes a merged row into a row object of its own carries the
+// mark across, so that its row stands for the merged one at the next merge.
+export const carryDeltaMergedResourceMark = (merged: Resource, stored: Resource): void => {
+  const source = rawStoreValue(merged as object);
+  const target = rawStoreValue(stored as object);
+  if (source === target) return;
+  if (deltaMergedRows.has(source)) {
+    deltaMergedRows.add(target);
+  } else {
+    deltaMergedRows.delete(target);
+  }
+};
+
+// The patched keys of `row` when the fast path built it from `previous`, the
+// row a store currently holds; null when the row has to be committed whole.
+export const getAppliedFastResourcePatchKeys = (
+  row: Resource,
+  previous: Resource | undefined,
+): readonly string[] | null => {
+  if (!previous) return null;
+  const origin = fastPatchOrigins.get(rawStoreValue(row as object));
+  return origin && origin.from === rowSerials.get(rawStoreValue(previous as object))
+    ? origin.keys
+    : null;
+};
+
 // Returns the validated changed-key list when `id`'s row can skip the full
-// clone+canonicalize+merge, or null when it must take the full path. The same
-// predicate gates the per-key store commits, so it must stay conservative:
-// anything it accepts is asserted to leave every other field of the merged
-// display row untouched.
+// clone+canonicalize+merge, or null when it must take the full path. It must
+// stay conservative: anything it accepts is asserted to leave every other
+// field of the merged display row untouched. Pass the incoming row wherever it
+// is at hand, so that a caller choosing how to read it agrees with the merge.
 export const getFastResourceMergePatchKeys = (
   changedKeys: ResourceChangedKeys | undefined,
   id: string,
   existing: Resource | undefined,
+  incoming?: Resource,
 ): readonly string[] | null => {
   if (!changedKeys || !existing) return null;
+  if (!deltaMergedRows.has(rawStoreValue(existing as object))) return null;
+  if (incoming && hasUnpatchedMergeEffects(incoming)) return null;
   // Agent rows keep the full merge. The exclusion dates from browser host
   // coalescing, which made an agent's output depend on its group; equivalence
   // with the full path has not been proven for agent rows since.
@@ -1064,7 +1172,20 @@ export const getFastResourceMergePatchKeys = (
   if (!keys || keys.length === 0) return null;
   let touchesPlatformData = false;
   for (const key of keys) {
-    if (FAST_MERGE_TOP_KEYS.has(key) || key === 'proxmox') continue;
+    if (FAST_MERGE_TOP_KEYS.has(key) || key === FAST_MERGE_SOURCE_STATUS_KEY) continue;
+    const facet = getFastMergeFacet(key);
+    if (facet) {
+      // Only the Proxmox facet is taken without the incoming row to look at.
+      if (key !== 'proxmox' || incoming) {
+        const rawIncoming = incoming && rawStoreValue(incoming as unknown as JsonRecord);
+        if (!rawIncoming || !asRecord(rawIncoming.platformData) || !facet.accepts(rawIncoming)) {
+          return null;
+        }
+      }
+      // The facet is mirrored into platformData, so the row needs one to patch.
+      touchesPlatformData = true;
+      continue;
+    }
     if (key.startsWith(FAST_MERGE_PLATFORM_DATA_PREFIX)) {
       if (!FAST_MERGE_PLATFORM_DATA_KEYS.has(key.slice(FAST_MERGE_PLATFORM_DATA_PREFIX.length))) {
         return null;
@@ -1098,6 +1219,14 @@ const clonePlainValue = <T>(value: T): T => {
 
 const cloneFastPatchValue = (value: unknown): unknown => clonePlainValue(value);
 
+// The source list a row carries itself once canonicalized, which is what the
+// full merge prunes source status against and keeps platformData facets by:
+// getOwnSourceList of canonicalizeRealtimeResource(row), without building it.
+const canonicalOwnSourceList = (row: JsonRecord): string[] | undefined => {
+  const resource = row as unknown as Resource;
+  return readStringArray(getCanonicalSourceList(resource, resource.platformData));
+};
+
 // Fast-path counterpart of mergeCanonicalResource for rows whose patch passed
 // getFastResourceMergePatchKeys: the previous display row with the patched
 // subtrees cloned in. Content-equivalent to the full path; unpatched subtrees
@@ -1111,46 +1240,103 @@ const applyFastResourceMergePatch = (
   const rawExisting = rawStoreValue(existing as unknown as JsonRecord);
   const next: JsonRecord = { ...rawExisting };
   let platformDataLeaves: string[] | null = null;
+  let patchedFacets: string[] | null = null;
+  let patchesSourceStatus = false;
+  // The source list the full merge keeps facets and prunes source status by.
+  let incomingSources: string[] | undefined | null = null;
+  const readIncomingSources = (): string[] | undefined =>
+    incomingSources === null
+      ? (incomingSources = canonicalOwnSourceList(rawIncoming))
+      : incomingSources;
   for (const key of keys) {
     if (key.startsWith(FAST_MERGE_PLATFORM_DATA_PREFIX)) {
       (platformDataLeaves ??= []).push(key.slice(FAST_MERGE_PLATFORM_DATA_PREFIX.length));
+      continue;
+    }
+    if (key === FAST_MERGE_SOURCE_STATUS_KEY) {
+      patchesSourceStatus = true;
       continue;
     }
     // A merge-patch deletion normally preserves the richer display value.
     // Explicitly withdrawn Proxmox memory is cleared below, as in the full merge.
     if (!(key in rawIncoming)) continue;
     const value = rawIncoming[key];
-    if (key === 'proxmox') {
-      const incomingFacet = asRecord(value);
+    const facet = getFastMergeFacet(key);
+    if (facet) {
+      const incomingFacet = facet.read(value);
       if (!incomingFacet) continue;
+      (patchedFacets ??= []).push(key);
       const cloned = clonePlainValue(incomingFacet);
-      const existingFacet = asRecord(next.proxmox);
+      const existingFacet = facet.read(next[key]);
       // Mirror mergeCanonicalSourceFacet: the facet merges with the existing
       // one only while the (unchanged) source list keeps it authoritative.
-      next.proxmox =
-        existingFacet &&
-        shouldKeepSourceFacet(
-          getCanonicalSourceList(existing, existing.platformData),
-          'proxmox-pve',
-        )
-          ? mergeProxmoxFacet(cloned, existingFacet)
+      next[key] =
+        existingFacet && shouldKeepSourceFacet(readIncomingSources(), facet.source)
+          ? facet.merge(cloned, existingFacet)
           : cloned;
       continue;
     }
     next[key] = cloneFastPatchValue(value);
   }
-  if (platformDataLeaves) {
+  if (platformDataLeaves || patchedFacets) {
     const incomingPlatformData = asRecord(rawIncoming.platformData);
-    const nextPlatformData: JsonRecord = { ...(asRecord(next.platformData) ?? {}) };
-    for (const leaf of platformDataLeaves) {
+    const existingPlatformData = asRecord(next.platformData);
+    const nextPlatformData: JsonRecord = { ...(existingPlatformData ?? {}) };
+    for (const leaf of platformDataLeaves ?? []) {
       if (!incomingPlatformData || !(leaf in incomingPlatformData)) continue;
       nextPlatformData[leaf] = cloneFastPatchValue(incomingPlatformData[leaf]);
     }
+    for (const key of patchedFacets ?? []) {
+      // Canonicalization mirrors the facet into platformData wherever the row
+      // carries none there of its own (the wire's guest, node, pod and
+      // container payloads do not), and mergePlatformData then merges that
+      // mirror like the facet. A display row read from the websocket store
+      // carries that mirror itself, and it moved with the facet.
+      const facet = FAST_MERGE_FACETS[key];
+      const incomingMirror =
+        facet.read(incomingPlatformData?.[key]) ?? facet.read(rawIncoming[key]);
+      if (!incomingMirror) continue;
+      const mirror = shouldKeepSourceFacet(readIncomingSources(), facet.source)
+        ? facet.read(
+            facet.merge(
+              clonePlainValue(incomingMirror),
+              asRecord(existingPlatformData?.[key]) ??
+                asRecord(asRecord(canonicalizeLegacyPlatformData(existing))?.[key]),
+            ),
+          )
+        : undefined;
+      if (mirror) {
+        nextPlatformData[key] = mirror;
+      } else {
+        delete nextPlatformData[key];
+      }
+    }
     next.platformData = nextPlatformData;
   }
+  if (patchesSourceStatus) {
+    const status = pruneSourceStatus(
+      FAST_MERGE_SOURCE_STATUS_KEY in rawIncoming
+        ? clonePlainValue(rawIncoming.sourceStatus)
+        : next.sourceStatus,
+      readIncomingSources() ?? canonicalOwnSourceList(rawExisting),
+    );
+    if (status) {
+      next.sourceStatus = status;
+    } else {
+      delete next.sourceStatus;
+    }
+  }
   if (hasWithdrawnProxmoxMemory(incoming)) next.memory = undefined;
+  deltaMergedRows.add(next);
+  fastPatchOrigins.set(next, { from: getRowSerial(rawExisting), keys });
   return next as unknown as Resource;
 };
+
+// A row in this state changes fields its patch never names: an agent waiting
+// for its first report withdraws every metric it showed before.
+function hasUnpatchedMergeEffects(incoming: Resource): boolean {
+  return getAgentFirstReportStatusIndicator(incoming) !== undefined;
+}
 
 export type FastResourceStorePatchOp = {
   key: string;
@@ -1188,6 +1374,21 @@ export const buildFastResourceStorePatchOps = (
         value,
         mode: value !== null && typeof value === 'object' ? 'reconcile' : 'set',
       });
+      continue;
+    }
+    if (getFastMergeFacet(key) && platformData) {
+      // The facet's mirror in platformData moved with it.
+      const mirror = asRecord(platformData[key]);
+      ops.push({
+        key: 'platformData',
+        leaf: key,
+        value: mirror,
+        mode: mirror ? 'reconcile' : 'set',
+      });
+    }
+    if (key === FAST_MERGE_SOURCE_STATUS_KEY && !(key in record)) {
+      // Pruned to nothing: unlike a deleted metric, nothing richer survives.
+      ops.push({ key, value: undefined, mode: 'set' });
       continue;
     }
     if (!(key in record)) continue;
@@ -1233,16 +1434,23 @@ export const mergeCanonicalResourceDeltaSnapshot = (
     if (!changedIds.has(resource.id)) {
       return existingResource;
     }
-    const fastKeys = getFastResourceMergePatchKeys(changedKeys, resource.id, existingResource);
+    const fastKeys = getFastResourceMergePatchKeys(
+      changedKeys,
+      resource.id,
+      existingResource,
+      resource,
+    );
     if (fastKeys) {
       return applyFastResourceMergePatch(resource, existingResource, fastKeys);
     }
-    return mergeCanonicalResource(
+    const merged = mergeCanonicalResource(
       canonicalizeRealtimeResource(structuredClone(resource), {
         synthesizePlatformScopes: false,
       }),
       existingResource,
     );
+    deltaMergedRows.add(merged);
+    return merged;
   });
 };
 
