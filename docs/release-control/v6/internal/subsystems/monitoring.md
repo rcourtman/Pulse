@@ -173,6 +173,14 @@ cancellation during real loopback password and token requests, and
 `TestPVEClusterDiscoveryRetryStopsAtPollDeadline` and
 `TestPVEClusterDiscoveryKeepsRetryAndAttemptBudgets` check the timer boundaries.
 
+Optional legacy SSH temperature collection uses the remaining Proxmox poll
+budget, capped at ten seconds. An expired poll does not start SSH collection,
+and cancellation reaches an SSH attempt already in progress. Agent readings
+and the carry-forward policy (including the original reading timestamp) are
+unchanged. `TestPVEOptionalTemperatureUsesPollBudget` checks the admitted
+SSH context, skipped and in-flight canceled attempts, and live and carried
+readings.
+
 Removing a due poll from the heap claims its provider type and connection
 within that monitor. Only one worker can own that key, including while waiting
 for a process slot. Periodic replanning cannot queue another attempt for a
