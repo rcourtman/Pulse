@@ -373,7 +373,7 @@ class UnifiedResourcesStaleHelpDocsTest(unittest.TestCase):
         )
         for marker in (
             "export const hasStaleProxmoxVeReadings = (resource: Resource): boolean =>",
-            "hasUnrelatedImpairedProxmoxSource(resource)",
+            "!hasUnrelatedImpairedSourceFor(resource, 'proxmox')",
             "IMPAIRED_PROXMOX_SOURCE_STATUSES.has(connHealth)",
         ):
             with self.subTest(pve_marker=marker):

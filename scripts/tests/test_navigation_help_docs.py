@@ -391,7 +391,7 @@ class NavigationHelpDocsTest(unittest.TestCase):
         staleness_source = source("features/standalone/standaloneStaleness.ts")
         self.assertIn("const QUIET_AGENT_STATUSES = new Set(['pending', 'unknown']);", staleness_source)
         self.assertIn("!isAgentSourceConnected(resource) &&", staleness_source)
-        self.assertIn("!hasUnrelatedImpairedAgentSource(resource)", staleness_source)
+        self.assertIn("!hasUnrelatedImpairedSourceFor(resource, 'agent', { countSourceErrors: true })", staleness_source)
 
         unified_norm = " ".join(unified.split())
         for phrase in (
