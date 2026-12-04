@@ -304,9 +304,10 @@ export function AlertDeadManDestinationSection(props: AlertDeadManDestinationSec
             </Show>
           </div>
           <p id={`${inputId}-help`} class="mt-2 text-xs leading-5 text-muted">
-            Pulse sends a success signal every minute and a <code>/fail</code> signal if its
-            monitoring loop stalls. Configure a three-minute grace period at the watchdog. Use a
-            service on another machine or network. A watchdog on this Pulse host cannot detect host
+            Pulse sends a success signal every minute. It sends a <code>/fail</code> signal if its
+            monitoring loop stalls, or if polls are running but none has finished for more than two
+            minutes past the poll time limit. Configure a three-minute grace period at the
+            watchdog. Use a service on another machine or network. A watchdog on this Pulse host cannot detect host
             failure. Clearing this field does not pause the remote check.
           </p>
         </div>
