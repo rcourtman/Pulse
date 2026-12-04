@@ -394,11 +394,15 @@ does not prove that every reading is fresh. Missing or unavailable is not zero.
   (`<total> disk`) in the facts strip instead of stale used bytes until live
   telemetry recovers.
 - **Machines** (`/standalone/machines`) keep last-known metrics visible when a
-  Pulse Agent stops reporting (when backend `health.verdict` is `stale`,
-  `telemetry_stale` is recorded, `sourceStatus.agent` is impaired,
-  `agent.stale` is true, or `lastSeen` is older than 5 minutes), moving the host
+  Pulse Agent stops reporting (when `agent.stale` is true, `lastSeen` is older
+  than 5 minutes, the agent source records an error or an impaired status, or
+  backend `health.verdict` is `stale` for the agent itself), moving the host
   out of **Healthy** into **Degraded** with an amber **Stale** status indicator
   while keeping explicit **Offline** and awaiting-first-report states distinct.
+  A host whose agent is still reporting is not marked **Stale** when only
+  another source on it, such as an availability check or Docker, stalls. The
+  **Temp** column shows a stale host's reading as last known without
+  threshold colour.
   A table banner lists affected hosts and ages (`Telemetry is stale for <host>
   (<age>). CPU, memory, disk, and sensor readings shown are last known values
   until their agents report again.`), each affected row shows an always-visible

@@ -388,6 +388,11 @@ class NavigationHelpDocsTest(unittest.TestCase):
         self.assertIn('"standaloneVms"', feature_releases)
         self.assertIn("Some TrueNAS protection readings are stale.", source("features/truenas/TrueNASProtectionTable.tsx"))
 
+        staleness_source = source("features/standalone/standaloneStaleness.ts")
+        self.assertIn("const QUIET_AGENT_STATUSES = new Set(['pending', 'unknown']);", staleness_source)
+        self.assertIn("!isAgentSourceConnected(resource) &&", staleness_source)
+        self.assertIn("!hasUnrelatedImpairedAgentSource(resource)", staleness_source)
+
         unified_norm = " ".join(unified.split())
         for phrase in (
             "| **Map** | Interactive infrastructure map across monitored networks, hosts, workloads, storage, and checks (`/map`) |",
@@ -396,7 +401,8 @@ class NavigationHelpDocsTest(unittest.TestCase):
             "| `health` | Backend-owned canonical health envelope with a `verdict` (including `stale` and `critical`) and stable `reasons` (`code` such as `telemetry_stale` plus optional detail) |",
             "### Stale Pulse Agent telemetry on Machines",
             "**Machines** (`/standalone/machines`)",
-            "`health.verdict` is `stale`, `telemetry_stale` is recorded, `sourceStatus.agent` is impaired, `agent.stale` is true, or `lastSeen` is older than 5 minutes",
+            "`sourceStatus.agent` records an error or a status other than connected, pending, unknown or offline, or backend `health.verdict` is `stale` (or `telemetry_stale` is recorded) for the agent itself",
+            "A backend stale verdict counts for the agent only while the agent source is not reporting as connected and no other source on that host, such as an availability check or Docker, is impaired.",
             "leaves **Healthy**, joins **Degraded**, and shows an amber **Stale** status indicator",
             "Explicit **Offline** and awaiting-first-report states remain distinct.",
             "`Telemetry is stale for <host> (<age>). CPU, memory, disk, and sensor readings shown are last known values until their agents report again.`",
