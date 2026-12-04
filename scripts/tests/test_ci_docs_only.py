@@ -31,9 +31,22 @@ SUITE = "scripts/tests/test_oidc_session_docs.py"
 GUIDES = ("docs/OIDC.md", "frontend-modern/public/docs/OIDC.md")
 HELP_TEST = "frontend-modern/src/features/docs/__tests__/oidcSetupDocs.test.ts"
 STATIC_HELP_CASES = {
+    "ACTIONS": "scripts/tests/test_actions_patrol_and_resources_auth_docs.py",
+    "AI_PATROL": "scripts/tests/test_patrol_filesystem_verdict_help_docs.py",
+    "AI_PATROL_QUALIFICATION": "scripts/tests/test_patrol_qualification_and_metrics_docs.py",
+    "API": "scripts/tests/test_api_business_branding_docs.py",
+    "AUTO_UPDATE": "scripts/tests/test_agent_update_and_availability_auth_docs.py",
+    "CENTRALIZED_MANAGEMENT": "scripts/tests/test_workplace_help_docs.py",
+    "FAQ": "scripts/tests/test_faq_degraded_collection_and_sso_docs.py",
     "KUBERNETES": "scripts/tests/test_kubernetes_cluster_health_help_docs.py",
+    "MAP": "scripts/tests/test_map_stale_help_docs.py",
+    "MSP": "scripts/tests/test_reporting_schedule_docs.py",
+    "MULTI_TENANT": "scripts/tests/test_alerting_and_org_auth_docs.py",
+    "RBAC": "scripts/tests/test_rbac_seat_limit_docs.py",
     "RECOVERY": "scripts/tests/test_recovery_stale_help_docs.py",
+    "RELAY": "scripts/tests/test_relay_and_map_docs.py",
     "UNIFIED_RESOURCES": "scripts/tests/test_unified_resources_stale_help_docs.py",
+    "ZFS_MONITORING": "scripts/tests/test_physical_disk_stale_help_docs.py",
 }
 DIAGNOSTICS = (
     "scripts/tests/test_troubleshooting_logs.py",
@@ -100,6 +113,7 @@ class DocsScopeTest(unittest.TestCase):
         for path in (
             "scripts/tests/test_future_docs.py", "scripts/tests/test_ci_docs_only.py",
             "scripts/tests/test_public_docs_workflow.py", "scripts/tests/run.sh",
+            "scripts/tests/test_performance_deadline_docs.py",
             "scripts/run-script-tests.py", "scripts/run-docs-shards.py",
             "scripts/check_docs_mirror.py", "scripts/ci_docs_only.py",
             "scripts/select-smoke-test-shard.py", ".github/scripts/docs-test-seconds.txt",
