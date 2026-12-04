@@ -362,5 +362,18 @@ describe('storagePoolDetailPresentation', () => {
     const [linked] = getStoragePoolLinkedDisks(record, [staleDisk]);
     expect(linked.temperatureLastKnownTitle).toContain('Last known reading, not current:');
     expect(linked.temperatureLastKnownTitle).toContain('TrueNAS API unreachable');
+    expect(linked.staleDetail).toContain('Retained last-known disk readings.');
+    expect(linked.staleDetail).toContain('TrueNAS API unreachable');
+  });
+
+  it('leaves a linked disk with a current source without a stale detail', () => {
+    const record = buildRecord();
+    const freshDisk = {
+      ...buildDisk(),
+      sourceStatus: { truenas: { status: 'online' } },
+    } as Resource;
+
+    const [linked] = getStoragePoolLinkedDisks(record, [freshDisk]);
+    expect(linked.staleDetail).toBeUndefined();
   });
 });

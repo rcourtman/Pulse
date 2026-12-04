@@ -6,6 +6,9 @@ import {
   buildStoragePoolsTableRowModel,
 } from '@/features/storageBackups/storagePoolsTablePresentation';
 import type { StorageGroupedRecords } from '@/components/Storage/useStorageModel';
+import type { Resource } from '@/types/resource';
+import { getStoragePoolLinkedDisks } from '@/features/storageBackups/storagePoolDetailPresentation';
+import { buildStoragePoolDrawerExceptionRows } from '@/features/storageBackups/storagePoolDrawerPresentation';
 
 const baseRecord = (overrides: Partial<StorageRecord> = {}): StorageRecord =>
   ({
@@ -93,5 +96,64 @@ describe('storage pools table presentation', () => {
     });
     expect(row.rowClass).toContain('bg-surface-alt');
     expect(Object.prototype.hasOwnProperty.call(row, 'rowStyle')).toBe(false);
+  });
+
+  it('lifts linked disks with a stale source into the expanded pool drawer', () => {
+    const record = baseRecord({
+      details: {
+        node: 'pve1',
+        parentId: 'node-pve1',
+        type: 'zfspool',
+        zfsPool: {
+          state: 'ONLINE',
+          readErrors: 0,
+          writeErrors: 0,
+          checksumErrors: 0,
+          devices: [
+            { name: 'sda', type: 'disk', state: 'ONLINE' },
+            { name: 'sdb', type: 'disk', state: 'ONLINE' },
+          ],
+        },
+      } as StorageRecord['details'],
+    });
+    const disk = (dev: string, stale: boolean): Resource =>
+      ({
+        id: `disk-${dev}`,
+        parentId: 'node-pve1',
+        type: 'physical_disk',
+        name: `/dev/${dev}`,
+        displayName: `/dev/${dev}`,
+        platformId: 'pve1',
+        platformType: 'proxmox-pve',
+        sourceType: 'agent',
+        status: 'online',
+        lastSeen: Date.now(),
+        sourceStatus: stale
+          ? {
+              agent: {
+                status: 'stale',
+                lastSeen: new Date(Date.now() - 25 * 60_000).toISOString(),
+                error: 'agent heartbeat timed out',
+              },
+            }
+          : { agent: { status: 'online' } },
+        platformData: {
+          physicalDisk: { devPath: `/dev/${dev}`, model: 'Disk', storageState: 'ONLINE' },
+        },
+      }) as Resource;
+
+    const linkedDisks = getStoragePoolLinkedDisks(record, [disk('sda', true), disk('sdb', false)]);
+    expect(linkedDisks.map((linked) => linked.devPath)).toEqual(['/dev/sda', '/dev/sdb']);
+
+    const rows = buildStoragePoolDrawerExceptionRows({
+      record,
+      zfsSummary: null,
+      linkedDisks,
+      getDiskHeat: () => null,
+    });
+    const diskData = rows.find((row) => row.label === 'Disk data');
+    expect(diskData?.value).toContain('/dev/sda: Retained last-known disk readings.');
+    expect(diskData?.value).toContain('agent heartbeat timed out');
+    expect(diskData?.value).not.toContain('/dev/sdb');
   });
 });

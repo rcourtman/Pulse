@@ -9,6 +9,7 @@ import {
   buildStoragePoolDrawerExceptionRows,
   buildStoragePoolDrawerZfsSections,
   getStoragePoolDrawerFacts,
+  getStoragePoolLinkedDiskSummary,
 } from '@/features/storageBackups/storagePoolDrawerPresentation';
 
 const record = (overrides: Partial<StorageRecord> = {}): StorageRecord => ({
@@ -76,6 +77,74 @@ describe('storage pool drawer presentation', () => {
       ['Disk', '/dev/sdb: reallocated sectors', 'warning'],
       ['Disk temperature', '/dev/sdc: 66°C', 'danger'],
     ]);
+  });
+
+  it('names linked disks whose readings stopped refreshing while the pool is current', () => {
+    const detail = 'Retained last-known disk readings. Last successful refresh 2 hours ago.';
+    const rows = buildStoragePoolDrawerExceptionRows({
+      record: record({ freshness: 'fresh' }),
+      zfsSummary: null,
+      linkedDisks: [
+        linkedDisk({ devPath: '/dev/sda', staleDetail: detail }),
+        linkedDisk({ devPath: '/dev/sdb' }),
+      ],
+      getDiskHeat: () => null,
+    });
+    expect(rows.map((row) => [row.label, row.value, row.tone])).toEqual([
+      ['Disk data', `/dev/sda: ${detail}`, 'warning'],
+    ]);
+  });
+
+  it('groups several stale linked disks into one row and keeps a shared reason', () => {
+    const detail = 'Retained last-known disk readings. Agent stopped reporting';
+    const rows = buildStoragePoolDrawerExceptionRows({
+      record: record(),
+      zfsSummary: null,
+      linkedDisks: [
+        linkedDisk({ devPath: '/dev/sda', staleDetail: detail }),
+        linkedDisk({ devPath: '/dev/sdb', staleDetail: detail }),
+        linkedDisk({ devPath: '/dev/sdc' }),
+      ],
+      getDiskHeat: () => null,
+    });
+    expect(rows.map((row) => row.value)).toEqual([`2 of 3 disks (/dev/sda, /dev/sdb): ${detail}`]);
+  });
+
+  it('falls back to a plain reason when stale linked disks disagree on why', () => {
+    const rows = buildStoragePoolDrawerExceptionRows({
+      record: record(),
+      zfsSummary: null,
+      linkedDisks: [
+        linkedDisk({ devPath: '/dev/sda', staleDetail: 'Retained last-known disk readings. A' }),
+        linkedDisk({ devPath: '/dev/sdb', staleDetail: 'Retained last-known disk readings. B' }),
+      ],
+      getDiskHeat: () => null,
+    });
+    expect(rows.map((row) => row.value)).toEqual([
+      '2 of 2 disks (/dev/sda, /dev/sdb): Retained last-known disk readings.',
+    ]);
+  });
+
+  it('carries a stale disk reason into the row hover text', () => {
+    expect(
+      getStoragePoolLinkedDiskSummary(
+        linkedDisk({ state: 'ONLINE', staleDetail: 'Retained last-known disk readings.' }),
+      ),
+    ).toBe('Disk A · ONLINE · Stale data: Retained last-known disk readings.');
+    expect(getStoragePoolLinkedDiskSummary(linkedDisk({ state: 'ONLINE' }))).toBe(
+      'Disk A · ONLINE',
+    );
+  });
+
+  it('does not repeat disk staleness for a pool that is itself stale', () => {
+    expect(
+      buildStoragePoolDrawerExceptionRows({
+        record: record({ freshness: 'stale', health: 'warning' }),
+        zfsSummary: null,
+        linkedDisks: [linkedDisk({ staleDetail: 'Retained last-known disk readings.' })],
+        getDiskHeat: () => null,
+      }).some((row) => row.label === 'Disk data'),
+    ).toBe(false);
   });
 
   it('keeps the whole device tree in front and moves pool counters into Worth checking', () => {
