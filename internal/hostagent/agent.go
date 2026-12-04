@@ -191,6 +191,7 @@ type Agent struct {
 	observerReporters      []*observerReporter
 	commandClient          *CommandClient
 	commandClientMu        sync.Mutex
+	clusterPeerFailures    clusterPeerFailureLog
 	commandClientRunCancel context.CancelFunc
 	commandClientParentCtx context.Context
 	// commandClientRunCtx holds Run's context until the first acknowledged
