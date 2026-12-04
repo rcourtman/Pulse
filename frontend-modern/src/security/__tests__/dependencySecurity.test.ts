@@ -326,7 +326,10 @@ describe('frontend dependency security floors', () => {
       // GHSA-p98j-92pf-mc4p (IN_PLACE afterSanitize hook XSS) affects 3.4.13-3.4.15.
       // GHSA-cg2g-xh64-v4q7, GHSA-mrv2-3pqr-j5jr and GHSA-c6gr-qvv4-5v3f
       // (SAFE_FOR_TEMPLATES, IN_PLACE detached handlers, SMIL href) need 3.4.17.
-      ['dompurify', [3, 4, 17]],
+      // GHSA-qm7q-q8h9-jg8q and GHSA-hrxw-jjj6-2g2j are cleared by 3.5.0, which
+      // also fixes further SAFE_FOR_TEMPLATES and IN_PLACE bypasses; upstream
+      // publishes no further 3.4.x release.
+      ['dompurify', [3, 5, 0]],
       ['solid-js', [1, 9, 15]],
       ['@types/node', [26, 6, 3]],
       ['lucide-solid', [0, 577, 0]],
