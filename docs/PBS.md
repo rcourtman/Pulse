@@ -389,6 +389,40 @@ enabled, do not save threshold edits on that version: its editor can re-enable
 critical alerts at the warning age. Cancel rather than changing alert policy
 just to remove an amber badge.
 
+#### Different backup cycles for different guests
+
+When most guests are backed up daily and a few only weekly, one global pair of
+hours cannot fit both. A guest's own backup override can carry its own
+`freshHours` and `staleHours`. The shield, the Workloads **Backup** column, the
+backup status dialog and the guest drawer then judge that guest by its own
+hours. Any hour the override leaves unset falls back to **Global Defaults**,
+and Stale Hours is never treated as lower than Fresh Hours. When the guest's own
+value applied, the hover text and the dialog say "this guest's Fresh Hours
+override" (or Stale Hours). Backup-age alerts still use the day values.
+
+There is no control in the app for these hours per guest yet, so set them in
+`alerts.json` (in `/etc/pulse/` for systemd and LXC installs, `/data/` for
+Docker and Kubernetes):
+
+1. Open **Alerts → Thresholds → Proxmox** and find the guest. If its row has
+   never had its own backup setting, click its **Backup** badge twice so it
+   ends where it started, then **Save Changes**. This stores a backup entry for
+   that guest with its current alert setting and the global day values.
+2. Stop Pulse and keep a copy of `alerts.json`. Under `"overrides"`, find that
+   guest's entry and add the hours inside its existing `"backup"` object. Leave
+   `"enabled"` and the day values as they are. A `"backup"` object without
+   `"enabled": true` switches that guest's backup-age alerts off.
+3. Start Pulse, reload Workloads and hover the guest's backup shield to check
+   which hours applied.
+
+For a guest backed up weekly, for example:
+
+```json
+"backup": { "enabled": true, "warningDays": 0, "criticalDays": 0, "freshHours": 192, "staleHours": 216 }
+```
+
+Later edits to that guest's row in **Alerts → Thresholds** keep these hours.
+
 If the problem is missing backups or conflicting protection evidence rather
 than an expected longer cycle, use the [backup health checks](#backups-are-visible-but-coverage-says-unprotected)
 instead. Do not run another backup, change retention, disable alerts or clear
