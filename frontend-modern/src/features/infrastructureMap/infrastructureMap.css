@@ -7,33 +7,37 @@
   }
 }
 
+/*
+ * A busy tile pulses by its fill and its outline, not by `opacity`. Opacity
+ * makes the browser draw the element as a see-through group of its own, and
+ * with the flow lines repainting the drawing on every frame, sixty-six such
+ * groups on a thousand-tile map doubled what a frame cost (45ms of the page's
+ * thread against 22ms, the same as with no pulse at all). The start and end
+ * of each pulse are the opacities the tile is drawn with, so only the middle
+ * is written here: 0.65 of a busy tile's, 0.56 of a spiking tile's, and a
+ * halo that goes from 0.42 of its drawn outline to 0.1 of it.
+ */
 @keyframes pulse-map-active-pulse {
-  0%,
-  100% {
-    opacity: 1;
-  }
   50% {
-    opacity: 0.65;
+    fill-opacity: 0.091;
+    stroke-opacity: 0.52;
   }
 }
 
 @keyframes pulse-map-spike-pulse {
-  0%,
-  100% {
-    opacity: 1;
-  }
   50% {
-    opacity: 0.56;
+    fill-opacity: 0.1232;
+    stroke-opacity: 0.5376;
   }
 }
 
 @keyframes pulse-map-spike-halo-pulse {
   0%,
   100% {
-    opacity: 0.42;
+    stroke-opacity: 0.1428;
   }
   50% {
-    opacity: 0.1;
+    stroke-opacity: 0.034;
   }
 }
 

@@ -1,0 +1,50 @@
+{
+  "version": 1,
+  "base_sha": "803c63b9464babe82e401a8215e5483e47a1eda4",
+  "verified_at": "2026-12-04T01:01:57Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/infrastructureMap/InfrastructureMapSurface.tsx",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMap.css",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapDiagram.ts",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapHostDiagram.ts",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapRender.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/infrastructureMap/InfrastructureMapSurface.tsx": "90caae9a7ede68e02e5d553735c1a58e2489fb0d09f397df231099cf48f3cf0e",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMap.css": "83597be48ab18a3e9182fb907d9cf1936f919094ab0b176f77fb1986a4316da7",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapDiagram.ts": "756b4701823e0c85f11bfd03b702af34843645a2f529970a77f589fa643c4d59",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapHostDiagram.ts": "7ff9119c96858124af47bb1fb218e8effa5aca718e0648776ba5c34a2b1f9fd2",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapRender.ts": "6b0d8e5ce11882cab7b403f16e9c1404d2da2191a905b71212081e73a531a51b"
+  },
+  "routes": [
+    "/map",
+    "/settings/monitoring/availability"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 720
+    },
+    {
+      "width": 900,
+      "height": 768
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "/map on the mock estate of about a thousand resources in headless Chromium on pulse-dev, built from this change: at 1280x720 the legend and inspector footer measured at 692 to 720 of a 720px window with the page scrolled to the top and to the middle, and in the flow at the foot. Light and dark screenshots inspected, footer on the card's own surface with no map showing beneath it",
+    "/map at 900x768 with the navigation bar at the foot: footer 687 to 723, flush with the bar's top at 723, scrolled to top and to foot",
+    "/map at 390x844: footer in the flow at the foot of the page (position relative), as before this change",
+    "/map with Live traffic on: twelve spiking tiles and their halos, flow lines and busy-tile pulses moving, 22 to 28ms of the page's thread per frame against 45 to 49ms before the pulse change. The first tile reads branch-vpn, Not reporting from the first drawing",
+    "Not exercised: a browser with a graphics card, Firefox or Safari, a real estate, and the mobile projects of the end-to-end suite. The whole map spec passed 8 of its last 10 whole runs on this change (the two failures were 10s press timeouts while the machine's load average was above 12)"
+  ],
+  "interactions": [
+    "hovered the first tile at the top of a map taller than the window and read its inspector bar at the window's foot (screenshot inspected)",
+    "ran tests/integration/tests/71-infrastructure-map.spec.ts on the chromium project ten times: navigation to the map, legend reach at 1280, 1024 and 900 wide, Detailed and Compact, Hide names, hover and click through to a resource page, the unmonitored gateway to the add-check form and Cancel back, keyboard Tab, arrows, End, Home and Enter, Save image, search, attention and active-traffic filters, Clear filters, group drawer and zoom",
+    "timed Detailed, Compact, Hide names, search and Clear filters presses on the final code, and watched the tile order for four minutes across refreshes with the pointer targets kept"
+  ]
+}

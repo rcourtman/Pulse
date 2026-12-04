@@ -4642,6 +4642,107 @@ What the diagram does with them:
   780px window draws the map larger than a 900px one, because the taller
   one just clears the readable line on one screen and so never scrolls.
   Richard chose this from a before and after of his own estate.
+- A map taller than the window keeps its footer on screen (3 December
+  2026). The footer is the legend and, in its place while a tile is
+  pointed at or focused, the inspector bar. It was in the flow under the
+  drawing, so on a map that scrolls (a short window, or an estate that
+  runs past one screen even at `FIT_MIN_SCALE`) pointing at a tile near
+  the top wrote what it is screens below: at 1280 by 720 on the
+  end-to-end suite's estate of about a thousand resources, 1,365px under
+  the window's foot. From `md` up, which is where `PHONE_WINDOW` ends,
+  the footer is `position: sticky` at the foot of the app's scrolling
+  area, above the navigation bar by `--pulse-mobile-nav-height`, on the
+  page's own `bg-surface`. Its offset takes back the scrolling area's
+  bottom padding (`sm:py-6` in `App.tsx`), which a sticky box is held
+  inside of, so no strip of map shows beneath it: change the two
+  together. A phone keeps the legend at the foot of the page, because a
+  tap reads a tile in a tooltip there and the height is the map's. Do not
+  put the footer back in the flow on a window that scrolls, and do not
+  let the inspector take a different box from the legend: hover must not
+  move the map.
+- The map marks at most `MAP_MAX_SPIKING_TILES` (twelve) tiles as
+  spiking (3 December 2026). `isSpikingServiceTile` calls a tile a spike
+  at 2 MB/s of network or disk whatever the rest of the estate is doing,
+  so on a busy estate nearly every active tile was one: the suite's
+  estate marked 858 of its 966 active tiles. A mark on nine tiles in ten
+  says nothing about which stand out, and each mark is two CSS animations
+  (`pulse-map-spike` and its halo) that the browser repaints on every
+  frame. With 1,716 of them, in the suite's headless browser on a virtual
+  machine, tasks longer than 50ms took 86% of an idle half minute on the
+  page's main thread, each frame about 90ms, against 21% with Live
+  traffic off, and clicks on the toolbar ran past ten seconds. Where more tiles
+  are over the line than the limit, `busiestSpikingTileIds` keeps the
+  busiest by share of the estate's peak (network and disk each against
+  their own peak, ties by id so a redraw marks the same ones), and
+  `layoutHostDiagram` marks only those. An estate with twelve or fewer
+  marks every one, as before, and the rule for what counts as a spike is
+  unchanged. With the limit the same measure read 39%, a frame took
+  about 50ms, and the map's end-to-end spec, which had failed every run,
+  passed. Half of what a frame still cost then was how the remaining
+  pulses were animated (next entry). None of it was measured in a
+  browser with a graphics card. Do not raise the limit to cover an
+  estate, and do not add a per-tile animation to the map without
+  bounding how many tiles can carry it.
+- A busy tile pulses by its fill and outline opacity, never by `opacity`
+  (4 December 2026). The pulse keyframes in `infrastructureMap.css`
+  animated `opacity`, which makes the browser draw each pulsing element
+  as a see-through group of its own. The flow lines repaint the drawing
+  on every frame, and with sixty-six such groups on the suite's estate
+  each frame cost 45 to 49ms of the page's own thread outside script,
+  against 21 to 25ms with the pulses stopped (processor time, three
+  rounds each, so other work on the machine does not skew it). Pulsing
+  `fill-opacity` and `stroke-opacity` reads 22 to 28ms, the same as no
+  pulse, and the checks a press goes through before it lands fell from
+  about half a second to about 0.3s. The keyframes write only the
+  middle of each pulse, as a share of the opacities `nodeToSvg` draws
+  the tile with (0.65 of a busy tile's, 0.56 of a spiking one's, a halo
+  between 0.42 and 0.1 of its outline), and a unit test reads the
+  stylesheet against the drawn values. Change the two together, and do
+  not animate `opacity` on a mark inside the map's SVG.
+- The fit keeps the layout it last settled on (4 December 2026).
+  `fitServiceDiagram` searches up to 25 layouts, and five more for each
+  way of giving names room, and the page fits on every refresh: on the
+  suite's estate about 35 layouts and 300ms of every refresh, to arrive
+  where it was the time before. With a `FitMemory` it makes the layout
+  it last chose for that space, detail level and filter first, and keeps
+  it where `placesOf` reads the same (the same tiles in the same places
+  under the same names, in a scene of the same size), because what the
+  search weighs is box sizes and those have not moved. Anything else is
+  searched as before, and the answer is the one a search gives: the unit
+  test compares the two. A refresh's fit fell to one layout and about
+  50ms, the block a refresh puts on the page from about 1.6s to 1.0 to
+  1.3s (most of what is left is the app-wide store update, which other
+  pages pay too), and going back to a detail level already drawn from
+  476ms of fitting to 42ms. The page keeps its choices outside the
+  component (`fitChoices` in `InfrastructureMapSurface.tsx`), at most
+  twelve. `fitServiceDiagramToWidth` still searches its page length
+  every time. A press that changes what is drawn (a first change of
+  detail, hiding names, clearing a filter) still searches and redraws
+  the estate inside its own handler: 0.9 to 1.5s on a thousand
+  resources on that machine when it is quiet, more than 2.5s when it is
+  not. Do not add anything to a remembered choice that a refresh
+  changes, or the memory never answers.
+- A refresh keeps the targets it can (3 December 2026). The page puts the
+  drawing in again on every refresh, and it used to do that by replacing
+  everything inside the SVG, the target of every tile, header and pill
+  included. On an estate whose readings change on every refresh that
+  took the element out from under the pointer every few seconds: a press
+  that a refresh landed in the middle of was dropped, and a hover that
+  had not finished had nothing left to finish on, which is how the
+  end-to-end spec's pointer journey failed one run in seven after the
+  spike limit. `drawMapSceneBody` now replaces the marks whole and keeps
+  each target where the new drawing has the same one in the same place
+  in the order (the same tile by `data-map-tile`, or the same header or
+  pill by its index), making it read exactly as the fresh one does. A
+  target whose resource changed is replaced by itself, and a drawing with
+  a different number of targets is replaced whole, as before. The targets
+  have to stay the last things drawn for this to hold, which is the order
+  `layoutHostDiagram` and `layoutServiceDiagram` already build. The page
+  still hands focus back to the same resource after each drawing, for the
+  cases where its element is a new one. Do not go back to
+  `svg.innerHTML`, and do not store anything on a target element that a
+  fresh one would not carry: what the page adds (the tab stop, the
+  spotlight class, `aria-describedby`) is put back after every drawing.
 - On the page a name too long for one line of the usual 92px tile is
   written out, at a cost of up to a tenth of the map's size. Before 20
   November 2026 the page always cut names to that one line and left the

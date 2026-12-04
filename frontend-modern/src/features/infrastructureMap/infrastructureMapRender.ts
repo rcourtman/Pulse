@@ -526,6 +526,87 @@ export function renderMapSceneBody(
     .join('');
 }
 
+const SVG_NAMESPACE = 'http://www.w3.org/2000/svg';
+
+// What the pointer and the keyboard land on: a tile's target, a header's or a
+// pill's, and the layer the page draws rings in. They are drawn last.
+const isMapTarget = (element: Element): boolean =>
+  element.hasAttribute(MAP_HIT_ATTRIBUTE) ||
+  element.hasAttribute(MAP_INSPECT_ATTRIBUTE) ||
+  element.hasAttribute(MAP_RINGS_ATTRIBUTE);
+
+// The same target in the same place in the order: the same tile's, or the
+// same header's or pill's.
+const isSameMapTarget = (kept: Element, fresh: Element): boolean =>
+  kept.tagName === fresh.tagName &&
+  kept.getAttribute(MAP_HIT_ATTRIBUTE) === fresh.getAttribute(MAP_HIT_ATTRIBUTE) &&
+  kept.getAttribute(MAP_TILE_NODE_ATTRIBUTE) === fresh.getAttribute(MAP_TILE_NODE_ATTRIBUTE) &&
+  kept.getAttribute(MAP_INSPECT_ATTRIBUTE) === fresh.getAttribute(MAP_INSPECT_ATTRIBUTE) &&
+  kept.hasAttribute(MAP_RINGS_ATTRIBUTE) === fresh.hasAttribute(MAP_RINGS_ATTRIBUTE);
+
+// Makes the element on the page read exactly as the fresh one does, without
+// replacing it. False where the two are not the same shape.
+const adoptMapTarget = (kept: Element, fresh: Element): boolean => {
+  if (kept.tagName !== fresh.tagName || kept.childElementCount !== fresh.childElementCount) {
+    return false;
+  }
+  for (const name of kept.getAttributeNames()) {
+    if (!fresh.hasAttribute(name)) kept.removeAttribute(name);
+  }
+  for (const name of fresh.getAttributeNames()) {
+    const value = fresh.getAttribute(name) ?? '';
+    if (kept.getAttribute(name) !== value) kept.setAttribute(name, value);
+  }
+  for (let index = 0; index < kept.children.length; index += 1) {
+    if (!adoptMapTarget(kept.children[index], fresh.children[index])) return false;
+  }
+  return true;
+};
+
+/**
+ * Puts a drawing from `renderMapSceneBody` into the page's SVG.
+ *
+ * The marks are replaced whole. The targets on top of them are kept where the
+ * new drawing has the same target in the same place, and take its position,
+ * label and link: a refresh that changes readings, which is most of them,
+ * then leaves the element under the pointer or the keyboard where it is.
+ * Replacing every target on every refresh dropped a press that a refresh
+ * landed in the middle of, and a hover that had not finished had nothing left
+ * to finish on. A target whose resource has changed is replaced, and a
+ * drawing with a different number of targets is replaced whole.
+ */
+export function drawMapSceneBody(svg: SVGSVGElement, markup: string): void {
+  const current = [...svg.children];
+  const keptFrom = current.findIndex(isMapTarget);
+  const kept = keptFrom < 0 ? [] : current.slice(keptFrom);
+  if (kept.length === 0 || !kept.every(isMapTarget)) {
+    svg.innerHTML = markup;
+    return;
+  }
+  const drawn = svg.ownerDocument.createElementNS(SVG_NAMESPACE, 'svg');
+  drawn.innerHTML = markup;
+  const fresh = [...drawn.children];
+  const freshFrom = fresh.findIndex(isMapTarget);
+  const freshTargets = freshFrom < 0 ? [] : fresh.slice(freshFrom);
+  if (freshTargets.length !== kept.length || !freshTargets.every(isMapTarget)) {
+    svg.innerHTML = markup;
+    return;
+  }
+  const marks = svg.ownerDocument.createRange();
+  marks.setStart(svg, 0);
+  marks.setEndBefore(kept[0]);
+  marks.deleteContents();
+  const freshMarks = svg.ownerDocument.createRange();
+  freshMarks.setStart(drawn, 0);
+  freshMarks.setEndBefore(freshTargets[0]);
+  svg.insertBefore(freshMarks.extractContents(), kept[0]);
+  kept.forEach((element, index) => {
+    const next = freshTargets[index];
+    if (isSameMapTarget(element, next) && adoptMapTarget(element, next)) return;
+    element.replaceWith(next);
+  });
+}
+
 /**
  * Toggles spotlight dimming on an interactive map SVG without re-rendering markup.
  * Passing `null` or an empty set restores every tile to full brightness.
