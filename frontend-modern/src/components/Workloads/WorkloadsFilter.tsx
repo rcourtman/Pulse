@@ -30,6 +30,7 @@ import {
   MetricHistoryRangeSegmentedControl,
   MetricHoverModeSegmentedControl,
 } from './MetricDisplayModeSegmentedControl';
+import { WORKLOAD_IO_RATE_BAND_CLASS } from './WorkloadIORateValue';
 import type {
   WorkloadsFilterProps,
   WorkloadsMemoryDisplayBasis,
@@ -373,6 +374,50 @@ export const WorkloadsFilter: Component<WorkloadsFilterProps> = (props) => {
                 value={props.metricHoverMode!()}
                 onChange={props.setMetricHoverMode!}
               />
+            </div>
+          </Show>
+
+          <Show
+            when={
+              props.metricDisplayMode?.() !== 'sparklines' &&
+              props.ioColorByRate &&
+              props.setIOColorByRate
+            }
+          >
+            <div>
+              <div class="mb-1.5 text-[10px] font-semibold uppercase tracking-wide text-muted">
+                I/O values
+              </div>
+              <FilterSegmentedControl
+                aria-label="I/O value colouring"
+                value={props.ioColorByRate!() ? 'rate' : 'outliers'}
+                onChange={(value) => props.setIOColorByRate!(value === 'rate')}
+                options={[
+                  {
+                    value: 'outliers',
+                    label: 'Outliers',
+                    ariaLabel: 'Outliers',
+                    title: 'Only rates far above the other workloads stand out',
+                  },
+                  {
+                    value: 'rate',
+                    label: 'By rate',
+                    ariaLabel: 'By rate',
+                    title: 'Colour each Net I/O and Disk I/O rate by its size',
+                  },
+                ]}
+              />
+              <Show when={props.ioColorByRate!()}>
+                <p
+                  class="mt-1.5 max-w-72 text-[11px] leading-4 text-muted"
+                  data-testid="io-rate-legend"
+                >
+                  Each rate on its own:{' '}
+                  <span class={WORKLOAD_IO_RATE_BAND_CLASS['from-1m']}>1 MB/s</span> and up,{' '}
+                  <span class={WORKLOAD_IO_RATE_BAND_CLASS['from-10m']}>10 MB/s</span> and up. Under
+                  1 KB/s stays faint. Shows activity, not a problem.
+                </p>
+              </Show>
             </div>
           </Show>
 

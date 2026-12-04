@@ -64,6 +64,7 @@ type WorkloadsTableProps = Pick<
   | 'cancelWorkloadColumnResize'
   | 'clearWorkloadColumnWidth'
 > & {
+  workloadIOColorByRate?: () => boolean;
   title?: JSX.Element;
   actions?: JSX.Element;
 };
@@ -147,6 +148,7 @@ export function WorkloadsTable(props: WorkloadsTableProps) {
             totalColumns={props.totalColumns}
             visibleGroupKeys={props.visibleGroupKeys}
             windowedGroupedGuests={props.windowedGroupedGuests}
+            workloadIOColorByRate={props.workloadIOColorByRate}
             workloadIOEmphasis={props.workloadIOEmphasis}
             workloadMetricDisplayMode={props.workloadMetricDisplayMode}
             workloadMetricHoverMode={props.workloadMetricHoverMode}

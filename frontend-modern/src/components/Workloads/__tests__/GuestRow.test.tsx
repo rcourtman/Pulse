@@ -3912,4 +3912,131 @@ describe('backup disclosures keep completion separate from guest safety', () => 
     expect(cue).toHaveTextContent('Stale data');
     expect(screen.getByTestId('status-dot')).toHaveAttribute('data-variant', 'danger');
   });
+
+  describe('I/O value colouring by rate', () => {
+    const MIB = 1024 ** 2;
+    const KIB = 1024;
+
+    it('keeps default outlier presentation when ioColorByRate is off', () => {
+      const { container } = renderGuestRow({
+        guest: makeGuest({
+          networkIn: 14 * MIB,
+          networkOut: 500,
+          diskRead: 2 * MIB,
+          diskWrite: 40 * KIB,
+        }),
+        visibleColumnIds: ['name', 'netIo', 'diskIo'],
+        ioColorByRate: false,
+      });
+
+      expect(container.querySelector('[data-io-band]')).toBeNull();
+      expect(screen.getByText('14.0 MB/s')).toHaveClass('text-muted');
+      expect(screen.getByText('2.00 MB/s')).toHaveClass('text-muted');
+    });
+
+    it('colours each direction on its own rate band and keeps 0 B/s muted beside a hot outlier', () => {
+      const { container } = renderGuestRow({
+        guest: makeGuest({
+          networkIn: 0,
+          networkOut: 24 * MIB,
+          diskRead: 2 * MIB,
+          diskWrite: 40 * KIB,
+        }),
+        visibleColumnIds: ['name', 'netIo', 'diskIo'],
+        ioColorByRate: true,
+        ioEmphasis: {
+          network: {
+            median: 1000,
+            mad: 200,
+            max: 24 * MIB,
+            p97: 10 * MIB,
+            p99: 20 * MIB,
+            count: 10,
+          },
+          diskIO: {
+            median: 1000,
+            mad: 200,
+            max: 24 * MIB,
+            p97: 10 * MIB,
+            p99: 20 * MIB,
+            count: 10,
+          },
+        },
+      });
+
+      const netIn = screen.getByText('0 B/s');
+      expect(netIn).toHaveAttribute('data-io-band', 'below-1k');
+      expect(netIn).toHaveClass('text-muted');
+      expect(netIn).not.toHaveClass('font-semibold');
+      expect(netIn.getAttribute('title')).toBe('0 B/s');
+
+      const netOut = screen.getByText('24.0 MB/s');
+      expect(netOut).toHaveAttribute('data-io-band', 'from-10m');
+      expect(netOut).toHaveClass('text-fuchsia-700', 'font-bold');
+      expect(netOut.getAttribute('title')).toContain('(Top outlier)');
+
+      const diskRead = screen.getByText('2.00 MB/s');
+      expect(diskRead).toHaveAttribute('data-io-band', 'from-1m');
+      expect(diskRead).toHaveClass('text-teal-700', 'font-semibold');
+
+      const diskWrite = screen.getByText('40.0 KB/s');
+      expect(diskWrite).toHaveAttribute('data-io-band', 'from-1k');
+      expect(diskWrite).toHaveClass('text-base-content');
+
+      expect(container.querySelectorAll('[data-io-band]').length).toBe(4);
+    });
+
+    it('preserves outlier weight on the dominant direction in a quiet cluster under 1 MB/s', () => {
+      renderGuestRow({
+        guest: makeGuest({
+          networkIn: 450 * KIB,
+          networkOut: 120,
+        }),
+        visibleColumnIds: ['name', 'netIo'],
+        ioColorByRate: true,
+        ioEmphasis: {
+          network: {
+            median: 500,
+            mad: 100,
+            max: 450 * KIB + 120,
+            p97: 400 * KIB,
+            p99: 440 * KIB,
+            count: 10,
+          },
+          diskIO: { median: 0, mad: 0, max: 0, p97: 0, p99: 0, count: 0 },
+        },
+      });
+
+      const quietDominant = screen.getByText('450 KB/s');
+      expect(quietDominant).toHaveAttribute('data-io-band', 'from-1k');
+      expect(quietDominant).toHaveClass('font-semibold');
+      expect(quietDominant.getAttribute('title')).toContain('(Top outlier)');
+
+      const quietIdle = screen.getByText('120 B/s');
+      expect(quietIdle).toHaveAttribute('data-io-band', 'below-1k');
+      expect(quietIdle).toHaveClass('text-muted');
+      expect(quietIdle.getAttribute('title')).toBe('120 B/s');
+    });
+
+    it('does not colour stale readings by rate and notes the reason in the title', () => {
+      renderGuestRow({
+        guest: makeGuest({
+          networkIn: 14 * MIB,
+          networkOut: 2 * MIB,
+          telemetryStale: {
+            label: 'Stale data',
+            age: '9m',
+            detail: 'Proxmox has not updated this recently.',
+          },
+        }),
+        visibleColumnIds: ['name', 'netIo'],
+        ioColorByRate: true,
+      });
+
+      const staleHigh = screen.getByText('14.0 MB/s');
+      expect(staleHigh).not.toHaveAttribute('data-io-band');
+      expect(staleHigh).toHaveClass('text-muted');
+      expect(staleHigh.getAttribute('title')).toContain('Stale reading, not coloured by rate');
+    });
+  });
 });
