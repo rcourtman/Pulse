@@ -1,6 +1,9 @@
 package truenas
 
-import "time"
+import (
+	"slices"
+	"time"
+)
 
 // FixtureSnapshot represents a deterministic TrueNAS API snapshot used for contract testing.
 type FixtureSnapshot struct {
@@ -68,6 +71,22 @@ type SystemTelemetryAvailability struct {
 	DiskWrite     bool   `json:"diskWrite"`
 	ErrorCategory string `json:"errorCategory,omitempty"`
 	HTTPStatus    int    `json:"httpStatus,omitempty"`
+	// DiskTotalGap says why a host disk total is absent while the catalogue
+	// listed disk graphs: "member_without_reading" or
+	// "readings_not_simultaneous". DiskTotalMissingDevices names, sorted and
+	// bounded, the catalogue devices with no live reading in an absent
+	// direction. Totals never skip a member; this only explains the gap.
+	DiskTotalGap            string   `json:"diskTotalGap,omitempty"`
+	DiskTotalMissingDevices []string `json:"diskTotalMissingDevices,omitempty"`
+	// DiskTotalMissingCount includes members that were too many or whose
+	// identifier was not safe to name.
+	DiskTotalMissingCount int `json:"diskTotalMissingCount,omitempty"`
+}
+
+// Clone returns a copy that shares no mutable state with the receiver.
+func (a SystemTelemetryAvailability) Clone() SystemTelemetryAvailability {
+	a.DiskTotalMissingDevices = slices.Clone(a.DiskTotalMissingDevices)
+	return a
 }
 
 // Pool mirrors the subset of TrueNAS pool fields needed for unified mapping.
@@ -226,6 +245,8 @@ type SystemMetricHistory struct {
 	DiskWriteRate        []TimeSeriesPoint
 	DiskReadRates        map[string][]TimeSeriesPoint
 	DiskWriteRates       map[string][]TimeSeriesPoint
+	// diskMembers is live-diagnostic input only; History never renders it.
+	diskMembers []reportingDiskMember
 }
 
 // Alert mirrors a TrueNAS alert listing entry.

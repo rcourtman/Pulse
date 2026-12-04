@@ -24,6 +24,63 @@ func reportingDiskRates(devices map[string][]TimeSeriesPoint) map[string][]TimeS
 	return rates
 }
 
+// reportingDiskMember records whether one catalogue disk graph contributed any
+// reading to the parsed window, per direction. Unscoped graphs have no name.
+type reportingDiskMember struct {
+	identifier        string
+	hasRead, hasWrite bool
+}
+
+func reportingDiskMembers(read, write map[string][]TimeSeriesPoint) []reportingDiskMember {
+	members := make([]reportingDiskMember, 0, len(read))
+	for key, points := range read {
+		members = append(members, reportingDiskMember{
+			identifier: strings.TrimPrefix(key, "disk\x00"),
+			hasRead:    len(points) > 0, hasWrite: len(write[key]) > 0,
+		})
+	}
+	slices.SortFunc(members, func(a, b reportingDiskMember) int { return strings.Compare(a.identifier, b.identifier) })
+	return members
+}
+
+const diskTotalMissingDeviceLimit = 16
+
+// diskTotalGap explains an absent host disk total without relaxing it: the
+// total still needs every catalogue member at one instant. Only short,
+// device-name-shaped identifiers are named; other members are only counted.
+func diskTotalGap(members []reportingDiskMember, readTotal, writeTotal bool) (string, []string, int) {
+	if len(members) == 0 || (readTotal && writeTotal) {
+		return "", nil, 0
+	}
+	var named []string
+	missing := 0
+	for _, member := range members {
+		if (readTotal || member.hasRead) && (writeTotal || member.hasWrite) {
+			continue
+		}
+		missing++
+		if len(named) < diskTotalMissingDeviceLimit && diagnosticDeviceName(member.identifier) {
+			named = append(named, member.identifier)
+		}
+	}
+	if missing == 0 {
+		return "readings_not_simultaneous", nil, 0
+	}
+	return "member_without_reading", named, missing
+}
+
+func diagnosticDeviceName(identifier string) bool {
+	if identifier == "" || len(identifier) > 64 {
+		return false
+	}
+	for _, r := range identifier {
+		if !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '.' || r == '_' || r == '-' || r == ':') {
+			return false
+		}
+	}
+	return true
+}
+
 func latestDeviceRates(series map[string][]TimeSeriesPoint) map[string]TimeSeriesPoint {
 	rates := make(map[string]TimeSeriesPoint, len(series))
 	for device, points := range series {

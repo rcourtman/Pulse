@@ -1029,7 +1029,7 @@ func cloneTrueNASTelemetryAvailability(value *truenas.SystemTelemetryAvailabilit
 	if value == nil {
 		return nil
 	}
-	cloned := *value
+	cloned := value.Clone()
 	return &cloned
 }
 

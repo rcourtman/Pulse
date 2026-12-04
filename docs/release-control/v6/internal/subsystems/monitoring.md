@@ -3817,6 +3817,20 @@ clears obsolete failures; snapshot and connection-summary copies cannot mutate
 shared state. This is an additive diagnostic field on the existing read surface,
 not a separate resource, route, telemetry store or alert policy.
 
+When the reporting catalogue listed disk graphs but the live host `diskRead` or
+`diskWrite` total is absent, `observed.telemetry` also says why, without
+relaxing the total: `diskTotalGap` is `member_without_reading` (a failed, empty,
+null-only or stale member in an absent direction) or `readings_not_simultaneous`
+(every member read, but never at one instant). For the first reason,
+`diskTotalMissingDevices` lists at most 16 sorted catalogue device names, and
+`diskTotalMissingCount` counts every blocking member. Unscoped graphs, or
+identifiers longer than 64 characters or outside `[A-Za-z0-9._:-]`, are
+counted but never named. All three fields are omitted when both totals exist or
+no disk graph was listed, and copies deep-copy the device list.
+`TestCOREHostDiskTotalGapDiagnostic` and `TestCOREHostDiskTotalGapThroughSnapshot`
+in `internal/truenas/core_disk_total_gap_test.go` pin the reasons, bounds,
+unchanged totals, the per-graph failure journey and the sanitized JSON shape.
+
 `TestRESTReportingObservationPresence`,
 `TestRESTSnapshotRetainsSanitizedTelemetryFailure`, `TestRealtimeObservationPresence`
 and `TestSystemTelemetryFailureCategoriesAreBounded` in
