@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"reflect"
 	"strconv"
 	"strings"
 	"testing"
@@ -2709,7 +2710,7 @@ func TestRealtimeObservationPresence(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			telemetry := parseSystemTelemetry(tc.fields, 2, time.Now().UTC())
-			if telemetry.Telemetry == nil || *telemetry.Telemetry != tc.want {
+			if telemetry.Telemetry == nil || !reflect.DeepEqual(*telemetry.Telemetry, tc.want) {
 				t.Fatalf("presence=%+v, want %+v", telemetry.Telemetry, tc.want)
 			}
 			system := systemInfoFromResponse(systemInfoResponse{Physmem: 16})
