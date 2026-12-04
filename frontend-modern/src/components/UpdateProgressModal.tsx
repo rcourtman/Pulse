@@ -747,7 +747,7 @@ export function UpdateProgressModal(props: UpdateProgressModalProps) {
                 icon={<AlertTriangleIcon class="h-5 w-5" aria-hidden="true" />}
                 title="No progress reported for a while"
                 description={
-                  <>
+                  <div class="text-sm">
                     <p>
                       <Show
                         when={status()?.message}
@@ -776,7 +776,7 @@ export function UpdateProgressModal(props: UpdateProgressModalProps) {
                         before trying again.
                       </p>
                     </Show>
-                  </>
+                  </div>
                 }
               >
                 <Button
