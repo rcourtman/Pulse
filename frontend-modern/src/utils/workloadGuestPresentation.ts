@@ -78,13 +78,21 @@ export function getWorkloadsGuestBackupAgeRule(
   thresholds?: BackupThresholds,
 ): string | null {
   const { freshHours, staleHours } = resolveBackupThresholds(thresholds);
+  // Name the guest's own override where it set the limit, so a guest on a
+  // weekly cycle (#5915) shows why it is green when the global says amber.
+  const freshField = thresholds?.freshHoursFromOverride
+    ? "this guest's Fresh Hours override"
+    : 'Fresh Hours';
+  const staleField = thresholds?.staleHoursFromOverride
+    ? "this guest's Stale Hours override"
+    : 'Stale Hours';
   switch (status) {
     case 'fresh':
-      return `Fresh: no more than ${formatBackupAgeLimit(freshHours)} old (Fresh Hours).`;
+      return `Fresh: no more than ${formatBackupAgeLimit(freshHours)} old (${freshField}).`;
     case 'stale':
-      return `Shown amber: more than ${formatBackupAgeLimit(freshHours)} old (Fresh Hours).`;
+      return `Shown amber: more than ${formatBackupAgeLimit(freshHours)} old (${freshField}).`;
     case 'overdue':
-      return `Shown amber: more than ${formatBackupAgeLimit(freshHours)} old (Fresh Hours). Also past Stale Hours (${formatBackupAgeLimit(staleHours)}).`;
+      return `Shown amber: more than ${formatBackupAgeLimit(freshHours)} old (${freshField}). Also past ${staleField} (${formatBackupAgeLimit(staleHours)}).`;
     default:
       return null;
   }

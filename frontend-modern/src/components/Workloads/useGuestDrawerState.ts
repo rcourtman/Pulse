@@ -101,7 +101,7 @@ export function useGuestDrawerState(props: GuestDrawerProps) {
   const backupPresentation = createMemo(() =>
     getGuestDrawerBackupPresentation(
       props.guest.lastBackup,
-      alertsActivation.getBackupThresholds(),
+      alertsActivation.getBackupThresholds(alertResourceIdCandidates()),
       now(),
     ),
   );

@@ -42,6 +42,7 @@ import {
 import { ResourceNameWithWebInterfaceLink } from '@/components/shared/WebInterfaceLink';
 import type { GuestRowProps } from './guestRowModel';
 import { useGuestRowState } from './useGuestRowState';
+import { getWorkloadAlertResourceIdCandidates } from './workloadTopology';
 import { WorkloadIORateValue } from './WorkloadIORateValue';
 import type {
   WorkloadMetricHistoryReader,
@@ -500,6 +501,7 @@ export function GuestRow(props: GuestRowProps) {
                       isTemplate={props.guest.template}
                       backupRunning={props.guest.backupInProgress}
                       guestReadEvidence={props.guest}
+                      alertResourceIds={getWorkloadAlertResourceIdCandidates(props.guest)}
                     />
                   </Show>
                   <Show when={nestedWorkloadCueLabel()}>
@@ -1021,6 +1023,7 @@ export function GuestRow(props: GuestRowProps) {
                     lastBackup={props.guest.lastBackup}
                     backupRunning={props.guest.backupInProgress}
                     guestReadEvidence={props.guest}
+                    alertResourceIds={getWorkloadAlertResourceIdCandidates(props.guest)}
                   />
                 </Show>
                 <Show when={props.guest.template}>

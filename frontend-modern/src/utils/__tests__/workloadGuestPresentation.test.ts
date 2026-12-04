@@ -265,4 +265,28 @@ describe('workloadGuestPresentation', () => {
     expect(getWorkloadsGuestBackupAgeRule('never', defaults)).toBeNull();
     expect(getWorkloadsGuestBackupAgeRule('unknown', defaults)).toBeNull();
   });
+  it("names the guest's own override when it set the backup age limit (#5915)", () => {
+    const weekly = {
+      freshHours: 192,
+      staleHours: 216,
+      freshHoursFromOverride: true,
+      staleHoursFromOverride: true,
+    };
+    expect(getWorkloadsGuestBackupAgeRule('fresh', weekly)).toBe(
+      "Fresh: no more than 8 days old (this guest's Fresh Hours override).",
+    );
+    expect(getWorkloadsGuestBackupAgeRule('overdue', weekly)).toBe(
+      "Shown amber: more than 8 days old (this guest's Fresh Hours override). Also past this guest's Stale Hours override (9 days).",
+    );
+    // Only the limit the override set is attributed to it.
+    expect(
+      getWorkloadsGuestBackupAgeRule('overdue', {
+        freshHours: 168,
+        staleHours: 168,
+        freshHoursFromOverride: true,
+      }),
+    ).toBe(
+      "Shown amber: more than 7 days old (this guest's Fresh Hours override). Also past Stale Hours (7 days).",
+    );
+  });
 });

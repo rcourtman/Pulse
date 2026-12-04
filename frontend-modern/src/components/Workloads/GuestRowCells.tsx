@@ -75,6 +75,7 @@ function BackupIndicator(props: {
   guestName?: string;
   backupRunning?: boolean;
   guestReadEvidence?: GuestDrawerGuestReadEvidence;
+  alertResourceIds?: string[];
 }) {
   if (props.isTemplate) return null;
 
@@ -84,6 +85,7 @@ function BackupIndicator(props: {
       backupRunning={props.backupRunning}
       guestName={props.guestName}
       guestReadEvidence={props.guestReadEvidence}
+      alertResourceIds={props.alertResourceIds}
       indicator
     />
   );
@@ -337,6 +339,8 @@ function BackupStatusCell(props: {
   indicator?: boolean;
   guestName?: string;
   guestReadEvidence?: GuestDrawerGuestReadEvidence;
+  /** The guest's alert override keys, so its own backup age limits apply. */
+  alertResourceIds?: string[];
 }) {
   const now = useRelativeTimeNow();
   const tip = useTooltip();
@@ -345,9 +349,8 @@ function BackupStatusCell(props: {
   let closeButton: HTMLButtonElement | undefined;
 
   const alertsActivation = useAlertsActivation();
-  const info = createMemo(() =>
-    getBackupInfo(props.lastBackup, alertsActivation.getBackupThresholds(), now()),
-  );
+  const thresholds = createMemo(() => alertsActivation.getBackupThresholds(props.alertResourceIds));
+  const info = createMemo(() => getBackupInfo(props.lastBackup, thresholds(), now()));
   // The badge shows "running" while a backup is underway: green would claim
   // a completed backup that does not exist yet, and the age states would
   // hide that the situation is being remediated. The age itself still
@@ -366,9 +369,7 @@ function BackupStatusCell(props: {
   // table row on each shared-clock tick. Unknown/future evidence has no time.
   const completionTime = () =>
     hasCompletedBackup() ? formatBackupCompletionTime(props.lastBackup!) : null;
-  const ageRule = createMemo(() =>
-    getWorkloadsGuestBackupAgeRule(info().status, alertsActivation.getBackupThresholds()),
-  );
+  const ageRule = createMemo(() => getWorkloadsGuestBackupAgeRule(info().status, thresholds()));
   const ariaLabel = createMemo(() => {
     const currentInfo = info();
     if (props.indicator) {

@@ -1,0 +1,50 @@
+{
+  "version": 1,
+  "base_sha": "a7a4136d0149f82304620d3fea44f2cb6bbb370a",
+  "verified_at": "2026-12-04T16:52:00Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Workloads/GuestRow.tsx",
+    "frontend-modern/src/components/Workloads/GuestRowCells.tsx",
+    "frontend-modern/src/components/Workloads/useGuestDrawerState.ts",
+    "frontend-modern/src/stores/alertsActivation.ts",
+    "frontend-modern/src/utils/format.ts",
+    "frontend-modern/src/utils/metricThresholds.ts",
+    "frontend-modern/src/utils/workloadGuestPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Workloads/GuestRow.tsx": "a9def0305d4b0c9d4a88f978ef1ba06a35a45cf298576bcfdd40a6a61343838a",
+    "frontend-modern/src/components/Workloads/GuestRowCells.tsx": "1eebf6e99daaa4f9320320147f9eb435b5aa2d1761663eed2a7b3b0b6146e176",
+    "frontend-modern/src/components/Workloads/useGuestDrawerState.ts": "af519636bbdab1ab405d74e5fc985c1148b69b9e87c4a3487921c86b67bd280b",
+    "frontend-modern/src/stores/alertsActivation.ts": "2f30a1adfead105b235fbd999c3dc11a5b6302611b5ea186de5f4b10a46708ba",
+    "frontend-modern/src/utils/format.ts": "92c3355708deb6e0f3f2f568a2ddbb0bf065f789ebde92686d99159612e4a069",
+    "frontend-modern/src/utils/metricThresholds.ts": "e5782784207a7c77cfcbc796873b0efda5de15252d8ce63f4ef19a3646f52f75",
+    "frontend-modern/src/utils/workloadGuestPresentation.ts": "44fbcd788956bc79583e6f1c205078c8233b70e8869d0d781638773a106b8ccf"
+  },
+  "routes": [
+    "/browser-tests/backup-override-proof.html (production GuestRow Backup column and name-cell shield, and GuestDrawer, as rendered on /proxmox/workloads)"
+  ],
+  "viewports": [
+    {
+      "width": 1920,
+      "height": 1000
+    },
+    {
+      "width": 390,
+      "height": 900
+    }
+  ],
+  "states": [
+    "Production components built from exactly these files (Vite, Tailwind, Solid; the before side from 7408077afd), in headless Chromium via Playwright 1.56.1 and pulse-worker-browser, page clock fixed at 2026-12-04T12:00:00Z, the real alertsActivation store reading a mocked /api/alerts/config: global Fresh 24h / Stale 72h, guest:fixture-cluster:101 backup override Fresh 192h / Stale 216h, guest:fixture-cluster:103 Fresh 168h only",
+    "Three guests drawn twice, once in a Backup column and once name-only with the shield: weekly-vm (override 192/216h, backup 5 days old), daily-vm (no override, 5 days old), fresh-only-vm (override Fresh 168h, 8 days old)",
+    "1920x1000 light, 1920x1000 dark and 390x900 light (phone layout), the same fixture, before and after, 18 screenshots reviewed by eye",
+    "Before: all three badges and shields amber 'overdue'; every dialog says 'more than 1 day old (Fresh Hours). Also past Stale Hours (3 days)'; the weekly-vm drawer lists the backup under WORTH CHECKING",
+    "After: weekly-vm badge and shield green 'fresh', dialog 'Fresh: no more than 8 days old (this guest's Fresh Hours override).', drawer moves the backup out of WORTH CHECKING to its summary line 'Last completed backup 5d ago'; daily-vm unchanged amber with the global wording; fresh-only-vm amber 'more than 7 days old (this guest's Fresh Hours override). Also past Stale Hours (7 days)', its inherited 72h stale raised to its own 168h fresh",
+    "No uncaught page error, no console error, no request outside the fixture origin, no horizontal overflow at any size. 'Failed to load history data' in the drawer is the fixture's unmocked history API and shows on both sides",
+    "Not exercised: Firefox or Safari, a real estate or the full /proxmox/workloads page, the Alerts thresholds page (unchanged here), the 768-1279 widths, and a live config change while the page is open"
+  ],
+  "interactions": [
+    "clicked every Backup column badge in turn, read and closed its Backup status dialog with Escape, at each size and theme on both sides",
+    "read the accessible label of every badge and name-cell shield, and the drawer text of guest 101"
+  ]
+}
