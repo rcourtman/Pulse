@@ -351,6 +351,28 @@ def _resolve_base_commit(base_ref: str | None) -> str | None:
     return None
 
 
+# Branches a plain local run measures against, nearest the canonical line first.
+LOCAL_BASE_REFS = ("origin/main", "upstream/main", "main")
+
+
+def local_branch_base() -> tuple[str, str] | None:
+    """Return (ref, merge-base SHA) for a plain local run, if one is available.
+
+    A plain run once compared only the working tree with HEAD, so prose in
+    already committed branch work passed locally and then failed the pull
+    request's check. Measuring from the merge base with the main line covers
+    committed, staged and unstaged edits together.
+    """
+
+    for ref in LOCAL_BASE_REFS:
+        if _git_output("rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}") is None:
+            continue
+        merge_base = _git_output("merge-base", "HEAD", ref)
+        if merge_base and re.fullmatch(r"[0-9a-f]{40}", merge_base.strip()):
+            return ref, merge_base.strip()
+    return None
+
+
 def check_changed_prose_punctuation(
     files: list[Path],
     *,
@@ -403,9 +425,12 @@ def check_changed_prose_punctuation(
             errors.extend(check_prose_punctuation_in_text(rel_path, text, line_numbers))
         return errors
 
-    # Plain local invocation: inspect working tree + staged changes and untracked public docs.
+    # Plain local invocation: inspect committed branch work since the main
+    # line, staged and unstaged edits, and untracked public docs.
+    local_base = local_branch_base()
     diff_text = _git_output(
-        "diff", *PROSE_DIFF_OPTIONS, "HEAD", "--", *sorted(public_by_rel)
+        "diff", *PROSE_DIFF_OPTIONS, local_base[1] if local_base else "HEAD",
+        "--", *sorted(public_by_rel),
     )
     added_lines = _parse_added_diff_lines(diff_text or "")
     untracked = _git_output("ls-files", "--others", "--exclude-standard", "--", *sorted(public_by_rel))
@@ -469,7 +494,15 @@ def main(argv: list[str] | None = None) -> int:
             print(f"- {error}", file=sys.stderr)
         return 1
 
-    print(f"Public documentation check passed ({len(files)} Markdown files).")
+    scope = ""
+    if not args.staged and not args.base_ref:
+        local_base = local_branch_base()
+        scope = (
+            f" New prose checked since {local_base[0]} ({local_base[1][:12]})."
+            if local_base
+            else " New prose checked against HEAD only: no main branch ref found."
+        )
+    print(f"Public documentation check passed ({len(files)} Markdown files).{scope}")
     return 0
 
 

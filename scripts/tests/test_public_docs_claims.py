@@ -339,6 +339,63 @@ class PublicDocsProsePunctuationTest(unittest.TestCase):
                 )
             self.assertEqual(pr_errors, expected)
 
+    def test_plain_run_checks_committed_branch_work_since_main(self) -> None:
+        import os
+        import subprocess
+
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            env = dict(
+                os.environ,
+                GIT_AUTHOR_NAME="Fixture",
+                GIT_AUTHOR_EMAIL="fixture@example.invalid",
+                GIT_COMMITTER_NAME="Fixture",
+                GIT_COMMITTER_EMAIL="fixture@example.invalid",
+            )
+
+            def git(*args: str) -> str:
+                return subprocess.run(
+                    ["git", *args],
+                    cwd=root,
+                    env=env,
+                    text=True,
+                    check=True,
+                    capture_output=True,
+                    timeout=5,
+                ).stdout.strip()
+
+            doc = root / "README.md"
+            git("init", "-q", "-b", "main")
+            doc.write_text("Legacy line; untouched.\n", encoding="utf-8")
+            git("add", "README.md")
+            git("commit", "-qm", "initial")
+            git("switch", "-qc", "work")
+            doc.write_text(
+                "Legacy line; untouched.\nCommitted line with an em dash \u2014 here.\n",
+                encoding="utf-8",
+            )
+            git("commit", "-qam", "branch work")
+            doc.write_text(
+                doc.read_text(encoding="utf-8") + "Unstaged line; here.\n",
+                encoding="utf-8",
+            )
+            expected = [
+                "README.md:2: avoid em dashes in public docs prose",
+                "README.md:3: avoid semicolons in public docs prose",
+            ]
+
+            with mock.patch.object(public_docs, "ROOT", root):
+                self.assertEqual(public_docs.local_branch_base()[0], "main")
+                self.assertEqual(public_docs.check_changed_prose_punctuation([doc]), expected)
+                # Staged mode keeps checking only what is staged.
+                self.assertEqual(public_docs.check_changed_prose_punctuation([doc], staged=True), [])
+
+            # Without a main line ref the plain run still checks uncommitted edits.
+            git("branch", "-qm", "main", "trunk")
+            with mock.patch.object(public_docs, "ROOT", root):
+                self.assertIsNone(public_docs.local_branch_base())
+                self.assertEqual(public_docs.check_changed_prose_punctuation([doc]), expected[1:])
+
     def test_added_text_that_looks_like_a_patch_header_keeps_later_hunks_on_the_same_file(self) -> None:
         patch = (
             "diff --git a/README.md b/README.md\n"
