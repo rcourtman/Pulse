@@ -126,12 +126,12 @@ describe('frontend dependency security floors', () => {
     }
   });
 
-  it('keeps every cross-spawn copy above the GHSA-ghv9-86vm-4v8m floor', () => {
+  it('keeps every cross-spawn copy above the GHSA-ghv9-86vm-4v8m and GHSA-w3gc-668g-rf8f floor', () => {
     const versions = lockedVersions('cross-spawn');
     expect(versions, 'cross-spawn must be locked').not.toHaveLength(0);
     for (const version of versions) {
       expect(version).toMatch(/^7\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)$/);
-      expect(atLeast(version, [7, 1, 0]), `cross-spawn ${version} is below 7.1.0`).toBe(true);
+      expect(atLeast(version, [7, 1, 1]), `cross-spawn ${version} is below 7.1.1`).toBe(true);
     }
   });
 
