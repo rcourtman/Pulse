@@ -1146,6 +1146,84 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
                     doc_text(f"frontend-modern/public/docs/{rel}"),
                 )
 
+    def test_help_describes_in_page_live_updates_notice_from_its_source(self):
+        notice = doc_text("frontend-modern/src/components/ConnectionStatusNotice.tsx")
+        stalled = (
+            "Live updates have stalled. The Pulse server is responding, but "
+            "preparing new dashboard data has been stuck for at least 30 seconds."
+        )
+        stream_lost = (
+            "Live updates are disconnected. The Pulse server answers its health "
+            "check, but this page is not receiving new data."
+        )
+        unreachable = (
+            "Pulse is not answering. The server may be stopped, restarting or "
+            "unreachable from this browser."
+        )
+        for marker in (
+            "export const CONNECTION_NOTICE_GRACE_MS = 30_000;",
+            "#health-is-green-but-the-dashboard-is-stalled",
+            "case 'state-stalled':\n      return 'stalled';",
+            "case 'backend-healthy':\n    case 'sync-reconnecting':\n      return 'stream-lost';",
+            "case 'reconnecting':\n    case 'disconnected':\n      return 'unreachable';",
+            "return current === 'stalled' || graceElapsed() ? current : null;",
+            "`Readings on this page are from the last refresh at ${lastUpdate}.`",
+            "actionLabel={current() === 'unreachable' ? undefined : 'What to check'}",
+            '<div role="status"',
+        ):
+            with self.subTest(source="ConnectionStatusNotice.tsx", marker=marker):
+                self.assertIn(marker, notice)
+        notice_text = norm(notice)
+        for message in (stalled, stream_lost, unreachable):
+            with self.subTest(source="ConnectionStatusNotice.tsx", message=message):
+                self.assertIn(message, notice_text)
+
+        api_health = norm(
+            doc_text("docs/API.md")
+            .split("### System Health\n", 1)[1]
+            .split("\n### ", 1)[0]
+        )
+        for phrase in (
+            f"A server-reported stall shows at once: `{stalled}`",
+            "Other states show only after 30 seconds without recovery.",
+            f"**Backend healthy** or **Sync reconnecting** shows `{stream_lost}`",
+            f"**Reconnecting...** or **Disconnected** shows `{unreachable}`",
+            "Each adds the time of the last refresh.",
+            "The first two link **What to check** to the stalled-dashboard section of Troubleshooting.",
+        ):
+            with self.subTest(doc="API.md", phrase=phrase):
+                self.assertIn(phrase, api_health)
+
+        alerting_outage = norm(
+            doc_text("docs/ALERTING.md").split("## Detect an outage of Pulse itself\n", 1)[1]
+        )
+        for phrase in (
+            "An open dashboard also says in the page, under the header, when it stops receiving live updates, including in kiosk mode where the header is hidden.",
+            "A server-reported stall shows at once.",
+            "shows after 30 seconds so an ordinary reconnect does not flash a warning.",
+            "it cannot alert you when nobody is looking, which is what the external watchdog is for.",
+        ):
+            with self.subTest(doc="ALERTING.md", phrase=phrase):
+                self.assertIn(phrase, alerting_outage)
+
+        proxy = norm(
+            doc_text("docs/REVERSE_PROXY.md").split("### Other Issues\n", 1)[1]
+        )
+        for phrase in (
+            "Once the dashboard is open, a notice under the header makes the same distinction after 30 seconds.",
+            f"`{stream_lost}` means the server answers but this page's live connection has not recovered.",
+            "`Live updates have stalled.` is a server-side state stall that proxy changes do not fix.",
+        ):
+            with self.subTest(doc="REVERSE_PROXY.md", phrase=phrase):
+                self.assertIn(phrase, proxy)
+
+        for rel in ("ALERTING.md", "API.md", "REVERSE_PROXY.md"):
+            with self.subTest(mirror=rel):
+                self.assertEqual(
+                    doc_text(f"docs/{rel}"),
+                    doc_text(f"frontend-modern/public/docs/{rel}"),
+                )
+
     def test_help_docs_bind_overview_and_storage_stale_reading_banners(self):
         faq = norm(
             doc_text("docs/FAQ.md")
