@@ -225,8 +225,8 @@ development override to repair a missing reading.
 Only for an already configured SSH fallback, use its existing restricted key
 and separately verified host-key trust from the Pulse server's account. Do not
 accept a new or changed host key merely to obtain a temperature. This Bash
-check requests the sensor wrapper once, with a fifteen-second overall bound
-and two-second forced-stop grace, and keeps output private:
+check requests the sensor wrapper once, with the same ten-second overall bound
+Pulse uses, a two-second forced-stop grace, and keeps output private:
 
 ```bash
 (
@@ -235,7 +235,7 @@ umask 077
 command -v timeout >/dev/null || { printf 'GNU timeout is required for this bounded check.\n'; exit 1; }
 result_dir=$(mktemp -d "${TMPDIR:-/tmp}/pulse-temperature-ssh.XXXXXX") || exit $?
 check_exit=0
-timeout --signal=TERM --kill-after=2s 15s \
+timeout --signal=TERM --kill-after=2s 10s \
   ssh -T -i /path/to/pulse-key -o BatchMode=yes -o IdentitiesOnly=yes \
     -o StrictHostKeyChecking=yes -o ConnectTimeout=5 -o ConnectionAttempts=1 \
     -o ServerAliveInterval=5 -o ServerAliveCountMax=1 \
@@ -259,7 +259,7 @@ the exit, relevant redacted error and affected sensor if help is needed.
 - If temperatures are unavailable, use the [local reading check](#check-existing-linux-readings-safely) before considering setup changes. An empty reading is not a reason for automatic hardware detection.
 - If the unified agent is already reporting temperatures for a Proxmox host, SSH collection is not required for that host.
 - Ensure the SSH key entry is present and restricted to `/usr/local/sbin/pulse-sensors`.
-- SSH temperature commands enforce a 15-second timeout, a 1 MiB output limit, and strict host-key checks against `~/.ssh/known_hosts_sensors`.
+- SSH temperature reads stop after 10 seconds, or sooner when the Proxmox poll's own time limit is nearer, and are skipped when that poll has already run out of time. A read that ends early leaves the last reading in place for a short while, so one slow read does not blank the temperature. SSH temperature commands also enforce a 1 MiB output limit and strict host-key checks against `~/.ssh/known_hosts_sensors`.
 - Repeated hard SSH failures (authentication failure, refusal, or unusable output) back off per host starting at 30 seconds up to 15 minutes. Transient timeouts hold at the 30-second floor, and host-key-scan backoff does not double it.
 - Replacing the configured SSH key file on disk clears per-host SSH and host-key backoff automatically on the next poll cycle, so you do not need to restart Pulse or wait out a 15-minute backoff after repairing a key.
 

@@ -383,7 +383,10 @@ PY
             "only right before `ssh` actually runs, and only once per target host",
             "No warning is logged when no SSH key is configured",
             "`PULSE_DEV_ALLOW_CONTAINER_SSH=true`",
-            "15-second timeout",
+            "SSH temperature reads stop after 10 seconds, or sooner when the Proxmox poll's own time limit is nearer",
+            "skipped when that poll has already run out of time",
+            "the same ten-second overall bound Pulse uses",
+            "--kill-after=2s 10s",
             "1 MiB output limit",
             "`~/.ssh/known_hosts_sensors`",
             "starting at 30 seconds up to 15 minutes",
@@ -421,6 +424,17 @@ PY
             "PULSE_DEV_ALLOW_CONTAINER_SSH",
         ):
             self.assertIn(marker, temp_go)
+
+        # Both server callers bound the read by their own context, so the
+        # collector's 15-second default never applies; Help names the real cap.
+        node_helpers = (ROOT / "internal/monitoring/monitor_polling_node_helpers.go").read_text(encoding="utf-8")
+        for marker in (
+            "const nodeTemperatureSSHTimeout = 10 * time.Second",
+            "if !skipSSHCollection && ctx.Err() == nil {",
+            "context.WithTimeout(ctx, nodeTemperatureSSHTimeout)",
+        ):
+            self.assertIn(marker, node_helpers)
+        self.assertIn("if _, hasDeadline := ctx.Deadline(); hasDeadline {", temp_go)
 
     def test_temperature_and_agent_security_docs_match_cluster_peer_ssh_runtime(self):
         cluster_src = (ROOT / "internal/hostagent/cluster_sensors.go").read_text(encoding="utf-8")
