@@ -56,6 +56,9 @@ network, a coloured mark beside a tile matches the dot on its network's pill.
   dimming unrelated tiles) and show its details in the **bottom inspector bar**.
   The inspector bar swaps into the footer legend's exact footprint so the map
   never shifts or covers neighbouring tiles, host headers or connection arcs.
+  Where the map is taller than the window, the legend and the inspector bar
+  stay at the foot of the window as you scroll, so what a tile is reads beside
+  it and not screens below. On a phone the legend is at the foot of the page.
   It places high-priority anomalies (`DEGRADED`, ZFS errors, unhealthy disks,
   link down or busy, and certificate warnings) ahead of telemetry so warnings
   stay visible on narrower desktop screens, alongside what the tile is, its
@@ -146,6 +149,8 @@ Pulse surfaces real network telemetry it already collects across your estate:
   connectors scale their flow speed smoothly with real throughput (with a soft
   glow above 5 MB/s), spiking services pulse gently so bursts stand out without
   hovering, and hover connection arcs carry a subtle animated flow overlay.
+  On an estate where many services are busy at once, only the twelve busiest
+  pulse: marking them all would point at nothing.
   Click **Live traffic** to turn highlights and motion off at any time.
 - **Elevated load cues and proportional storage bars** stay quiet when
   resources are calm and add a thin top heat strip only when a host or workload

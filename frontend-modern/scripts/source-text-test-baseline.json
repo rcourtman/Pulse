@@ -95,6 +95,7 @@
     "frontend-modern/src/features/docs/__tests__/unifiedAgentBootstrapGuide.test.ts": 8,
     "frontend-modern/src/features/docs/__tests__/webhookExampleGuide.test.ts": 2,
     "frontend-modern/src/features/docs/__tests__/windowsUninstallGuide.test.ts": 2,
+    "frontend-modern/src/features/infrastructureMap/__tests__/infrastructureMapDiagram.test.ts": 1,
     "frontend-modern/src/features/patrol/__tests__/patrolCommercialBoundary.test.ts": 1,
     "frontend-modern/src/features/patrol/__tests__/PatrolIntelligenceHeader.test.ts": 1,
     "frontend-modern/src/features/patrol/__tests__/PatrolIntelligenceWorkspace.test.ts": 1,

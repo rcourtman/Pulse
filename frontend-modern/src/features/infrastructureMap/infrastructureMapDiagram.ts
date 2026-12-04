@@ -1378,7 +1378,49 @@ export interface FittedDiagram {
   scene: MapScene;
   /** How much the scene is shrunk to be drawn, from 1 (not at all) down. */
   scale: number;
+  /** How many layouts were made to settle on this one. */
+  layouts?: number;
 }
+
+/**
+ * The layouts `fitServiceDiagram` last settled on, so that a refresh which
+ * changes readings and nothing else is laid out once, not searched for again.
+ * `key` tells apart the drawings one page asks for (a filter, say), and each
+ * entry is checked against the drawing it is used for.
+ */
+export interface FitMemory {
+  key: string;
+  choices: Map<string, FitChoice>;
+}
+interface FitChoice {
+  step: number;
+  names: NameRoom;
+  places: string;
+}
+// How many choices one page keeps: a few windows and filters, not a history.
+const FIT_MEMORY_LIMIT = 12;
+
+// Which tiles a scene draws, where, and under what names, as one short text:
+// two scenes that agree on it were laid out from the same things.
+const placesOf = (scene: MapScene): string => {
+  let hash = 2166136261;
+  const mix = (text: string) => {
+    for (let index = 0; index < text.length; index += 1) {
+      hash ^= text.charCodeAt(index);
+      hash = Math.imul(hash, 16777619);
+    }
+  };
+  let tiles = 0;
+  for (const node of scene.nodes) {
+    if (node.kind === 'hit') {
+      tiles += 1;
+      mix(`${node.hit.id}:${node.x},${node.y},${node.w},${node.h}|`);
+    } else if (node.kind === 'text' && node.size === 12 && node.weight === 500) {
+      mix(`${node.text}|`);
+    }
+  }
+  return `${scene.width}x${scene.height}/${tiles}/${hash >>> 0}`;
+};
 
 /**
  * The diagram laid out to be seen whole in the space given, with nothing
@@ -1397,18 +1439,32 @@ export interface FittedDiagram {
  * below the size at which names are worth drawing at all
  * (`MAP_READABLE_SCALE`). It is still one screen, and still nearly as large
  * as it can be.
+ *
+ * The search is up to 25 layouts and then five more for each way of giving
+ * names room, and the page fits on every refresh. On an estate of a thousand
+ * resources that was 300 to 660ms of every refresh, to arrive at the layout it
+ * had the time before. Given a `memory`, the layout last settled on is made
+ * first, and where it draws the same tiles in the same places under the same
+ * names it is the answer: what the search weighs is the sizes of the boxes,
+ * and those have not changed. Anything else is searched for as before.
  */
 export function fitServiceDiagram(
   diagram: ServiceDiagram,
   space: { width: number; height: number },
   density: MapLayoutOptions['density'],
-  options?: { liveTraffic?: boolean; layoutMode?: MapLayoutMode },
+  options?: { liveTraffic?: boolean; layoutMode?: MapLayoutMode; memory?: FitMemory },
 ): FittedDiagram {
   const liveTraffic = options?.liveTraffic;
   const layoutMode = options?.layoutMode;
+  const memory = options?.memory;
+  const remembered = memory
+    ? `${memory.key}|${space.width}x${space.height}|${density}|${liveTraffic ? 1 : 0}|${layoutMode ?? ''}`
+    : '';
+  let layouts = 0;
   const widthAt = (step: number): number =>
     space.width * (1 + (step / FIT_STEPS) * (FIT_MAX_STRETCH - 1));
   const drawnAt = (step: number, names: NameRoom): FittedDiagram => {
+    layouts += 1;
     const scene = layoutServiceDiagram(diagram, {
       width: widthAt(step),
       density,
@@ -1421,6 +1477,14 @@ export function fitServiceDiagram(
     return { scene, scale };
   };
 
+  const last = memory?.choices.get(remembered);
+  if (last) {
+    const again = drawnAt(last.step, last.names);
+    if (placesOf(again.scene) === last.places) {
+      return { scene: again.scene, scale: Math.max(FIT_MIN_SCALE, again.scale), layouts };
+    }
+  }
+
   let plain: FittedDiagram | null = null;
   let plainStep = 0;
   for (let step = 0; step <= FIT_STEPS; step += 1) {
@@ -1432,6 +1496,8 @@ export function fitServiceDiagram(
     if (tried.scale >= 1) break;
   }
   let best = plain as FittedDiagram;
+  let bestStep = plainStep;
+  let bestNames: NameRoom = {};
   let fewest = cutLabels(best.scene);
   // Only cut names start the search: a caption or a pill too long for any
   // tile would otherwise run it on every refresh for nothing. A map already
@@ -1455,14 +1521,16 @@ export function fitServiceDiagram(
     // settled and a few steps wider, not across every width again: a wider
     // tile needs a wider layout to keep its rows, and that is all the search
     // it needs. Fitting runs on every refresh, so it has to stay cheap.
-    const last = Math.min(FIT_STEPS, plainStep + NAME_ROOM_REACH);
+    const widest = Math.min(FIT_STEPS, plainStep + NAME_ROOM_REACH);
     for (const names of NAME_ROOM) {
       if (fewest.names === 0) break;
       let largest: FittedDiagram | null = null;
-      for (let step = plainStep; step <= last; step += 1) {
+      let largestStep = plainStep;
+      for (let step = plainStep; step <= widest; step += 1) {
         const tried = drawnAt(step, names);
         if (tried.scale >= smallest && (!largest || tried.scale > largest.scale + 0.001)) {
           largest = tried;
+          largestStep = step;
         }
       }
       if (!largest) continue;
@@ -1470,11 +1538,27 @@ export function fitServiceDiagram(
       const cut = cutLabels(largest.scene);
       if (cut.names < fewest.names || (cut.names === fewest.names && cut.others < fewest.others)) {
         best = largest;
+        bestStep = largestStep;
+        bestNames = names;
         fewest = cut;
       }
     }
   }
-  return { scene: best.scene, scale: Math.max(FIT_MIN_SCALE, best.scale) };
+  if (memory) {
+    // The newest choice goes last, and the oldest makes way for it.
+    memory.choices.delete(remembered);
+    memory.choices.set(remembered, {
+      step: bestStep,
+      names: bestNames,
+      places: placesOf(best.scene),
+    });
+    while (memory.choices.size > FIT_MEMORY_LIMIT) {
+      const oldest = memory.choices.keys().next();
+      if (oldest.done) break;
+      memory.choices.delete(oldest.value);
+    }
+  }
+  return { scene: best.scene, scale: Math.max(FIT_MIN_SCALE, best.scale), layouts };
 }
 
 type NameRoom = Pick<MapLayoutOptions, 'nameWidth' | 'wrapNames'>;
@@ -1518,7 +1602,7 @@ export function fitServiceDiagramToWidth(
   width: number,
   density: MapLayoutOptions['density'],
   minScale: number,
-  options?: { liveTraffic?: boolean; layoutMode?: MapLayoutMode },
+  options?: { liveTraffic?: boolean; layoutMode?: MapLayoutMode; memory?: FitMemory },
 ): FittedDiagram {
   let shortest: number | undefined;
   let largest: { scale: number; height: number } | undefined;

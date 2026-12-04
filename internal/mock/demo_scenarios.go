@@ -636,6 +636,15 @@ func applyDemoDockerScenario(state *models.StateSnapshot, now time.Time) {
 			host.Hostname = "field-office-edge-01"
 			host.DisplayName = "Field Office Edge 01"
 			host.Status = "offline"
+			// A disconnected host stopped reporting some time ago. It was
+			// generated as an online host seen within the last minute, and
+			// nothing refreshes an offline host, so without this its Docker
+			// source crossed the two-minute staleness threshold a minute or
+			// two after start and every container on it changed from stopped
+			// to not reporting under whoever was looking.
+			if !now.IsZero() {
+				host.LastSeen = now.Add(-10 * time.Minute)
+			}
 			host.Containers = applyDemoOfflineDockerContainers(host.Containers, now)
 			ensureMockDockerNativeInventory(host, i, now)
 			continue
