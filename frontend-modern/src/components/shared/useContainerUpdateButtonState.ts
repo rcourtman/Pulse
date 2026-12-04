@@ -245,14 +245,33 @@ export function useContainerUpdateButtonState(props: UpdateButtonProps) {
     }
     if (!ACTION_TERMINAL_STATES.includes(state)) return;
     if (state === 'completed') {
+      const verification = detail.audit.result?.actionResultV2?.verification;
+      if (verification?.status === 'inconclusive') {
+        markContainerUpdateInconclusive(props.agentId, props.containerId, detail.audit.id);
+        props.onUpdateTriggered?.();
+        return;
+      }
+      if (verification?.status === 'contradicted') {
+        const message =
+          verification.summary?.trim() ||
+          'The update ran, but verification failed. Open Actions for details.';
+        setErrorMessage(message);
+        markContainerUpdateError(props.agentId, props.containerId, message);
+        props.onUpdateTriggered?.();
+        return;
+      }
       markContainerUpdateSuccess(props.agentId, props.containerId);
       props.onUpdateTriggered?.();
     } else if (state === 'failed') {
-      if (detail.audit.result?.actionResultV2?.execution.reasonCode === 'operator_force_failed') {
+      const truth = detail.audit.result?.actionResultV2;
+      if (truth?.execution.reasonCode === 'operator_force_failed') {
         markContainerUpdateInconclusive(props.agentId, props.containerId, detail.audit.id);
         return;
       }
-      const message = 'The update action failed. Open Actions for the audit trail.';
+      const message =
+        truth?.execution.summary?.trim() ||
+        truth?.compensation.summary?.trim() ||
+        'The update action failed. Open Actions for the audit trail.';
       setErrorMessage(message);
       markContainerUpdateError(props.agentId, props.containerId, message);
     }

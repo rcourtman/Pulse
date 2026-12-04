@@ -24,6 +24,7 @@ import { getAPTActionPresentation } from './aptActionPresentation';
 // The server's bounded reconciliation window is one hour. This is only a
 // presentation threshold: the server remains the authority for every write.
 const RECEIPT_WAIT_RECOVERY_AGE_MS = 60 * 60 * 1000;
+const RECEIPT_POLL_INTERVAL_MS = 4000;
 
 const agedReceiptPending = (detail: ActionDetailResponse | null, now: number): boolean => {
   if (detail?.audit.state !== 'executing' || detail.attempt?.state !== 'receipt_pending') {
@@ -52,6 +53,7 @@ export const ActionReviewDialog: Component<{
 }> = (props) => {
   const [busy, setBusy] = createSignal(false);
   const [error, setError] = createSignal('');
+  const [receiptWaitingNote, setReceiptWaitingNote] = createSignal('');
   const [receiptRefreshError, setReceiptRefreshError] = createSignal('');
   const [clock, setClock] = createSignal(Date.now());
   const [canForceFail, setCanForceFail] = createSignal(false);
@@ -96,6 +98,15 @@ export const ActionReviewDialog: Component<{
   const canOfferRecovery = createMemo(
     () => !readOnly() && canForceFail() && agedReceiptPending(props.detail, clock()),
   );
+  let activeAuditId: string | undefined;
+  createEffect(() => {
+    const nextAuditId = props.detail?.audit.id;
+    if (nextAuditId !== activeAuditId) {
+      activeAuditId = nextAuditId;
+      setError('');
+      setReceiptWaitingNote('');
+    }
+  });
   createEffect(() => {
     const detail = props.detail;
     setReceiptRefreshError('');
@@ -108,6 +119,9 @@ export const ActionReviewDialog: Component<{
       detail.attempt?.state !== 'receipt_pending' ||
       readOnly()
     ) {
+      if (detail?.audit.state !== 'executing' || detail.attempt?.state !== 'receipt_pending') {
+        setReceiptWaitingNote('');
+      }
       return;
     }
     let current = true;
@@ -129,6 +143,41 @@ export const ActionReviewDialog: Component<{
     setClock(Date.now());
     const timer = window.setInterval(() => setClock(Date.now()), 1000);
     onCleanup(() => window.clearInterval(timer));
+  });
+  // Poll automatically while waiting for an agent receipt so long-running
+  // updates or dropped HTTP responses settle in the open dialog without manual
+  // retries. Re-reading the action record never re-dispatches execution.
+  createEffect(() => {
+    const actionId = audit()?.id;
+    if (!actionId || !receiptWaiting()) return;
+    let active = true;
+    let polling = false;
+    const poll = async () => {
+      if (!active || polling || busy()) return;
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      polling = true;
+      try {
+        const latest = await ResourceActionsAPI.getAction(actionId);
+        if (!active) return;
+        setReceiptRefreshError('');
+        if (latest.audit.state !== 'executing') {
+          setError('');
+          setReceiptWaitingNote('');
+        }
+        await props.onChanged?.(latest);
+      } catch {
+        /* keep waiting quietly until the next automatic poll or manual check */
+      } finally {
+        polling = false;
+      }
+    };
+    const timer = window.setInterval(() => {
+      void poll();
+    }, RECEIPT_POLL_INTERVAL_MS);
+    onCleanup(() => {
+      active = false;
+      window.clearInterval(timer);
+    });
   });
   const hasCurrentPolicyProvenance = createMemo(
     () => audit()?.plan.policyDecision?.status === 'resolved',
@@ -205,11 +254,12 @@ export const ActionReviewDialog: Component<{
     return reason || cause.message || fallback;
   };
 
-  const refresh = async () => {
+  const refresh = async (): Promise<ActionDetailResponse | undefined> => {
     const actionId = audit()?.id;
-    if (!actionId) return;
+    if (!actionId) return undefined;
     const detail = await ResourceActionsAPI.getAction(actionId);
     await props.onChanged?.(detail);
+    return detail;
   };
 
   const refreshReceipt = async () => {
@@ -279,6 +329,7 @@ export const ActionReviewDialog: Component<{
     if (!action || busy()) return;
     setBusy(true);
     setError('');
+    setReceiptWaitingNote('');
     try {
       await ResourceActionsAPI.decideAction(
         action.id,
@@ -296,11 +347,25 @@ export const ActionReviewDialog: Component<{
         'Action approved and dispatched. Review the recorded outcome below.',
       );
     } catch (cause) {
-      setError(actionableErrorMessage(cause, 'The action could not be approved and run.'));
+      let latest: ActionDetailResponse | undefined;
       try {
-        await refresh();
+        latest = await ResourceActionsAPI.getAction(action.id);
       } catch {
         /* keep the actionable error; a refresh failure must not mask it */
+      }
+      if (latest?.audit.state === 'executing' && latest.attempt?.state === 'receipt_pending') {
+        setError('');
+        setReceiptWaitingNote(
+          'The request lost its connection before finishing, but Pulse already sent this action once. Checking automatically for the agent receipt.',
+        );
+      } else if (latest?.audit.result?.actionResultV2) {
+        setError('');
+        setReceiptWaitingNote('');
+      } else {
+        setError(actionableErrorMessage(cause, 'The action could not be approved and run.'));
+      }
+      if (latest) {
+        await props.onChanged?.(latest);
       }
     } finally {
       setBusy(false);
@@ -312,6 +377,7 @@ export const ActionReviewDialog: Component<{
     if (!action || busy()) return;
     setBusy(true);
     setError('');
+    setReceiptWaitingNote('');
     try {
       await ResourceActionsAPI.executeAction(
         action.id,
@@ -321,11 +387,25 @@ export const ActionReviewDialog: Component<{
       await refresh();
       notificationStore.success('Action sent. Its recorded outcome is below.');
     } catch (cause) {
-      setError(actionableErrorMessage(cause, 'The action could not be run.'));
+      let latest: ActionDetailResponse | undefined;
       try {
-        await refresh();
+        latest = await ResourceActionsAPI.getAction(action.id);
       } catch {
         /* keep the actionable execution error */
+      }
+      if (latest?.audit.state === 'executing' && latest.attempt?.state === 'receipt_pending') {
+        setError('');
+        setReceiptWaitingNote(
+          'The request lost its connection before finishing, but Pulse already sent this action once. Checking automatically for the agent receipt.',
+        );
+      } else if (latest?.audit.result?.actionResultV2) {
+        setError('');
+        setReceiptWaitingNote('');
+      } else {
+        setError(actionableErrorMessage(cause, 'The action could not be run.'));
+      }
+      if (latest) {
+        await props.onChanged?.(latest);
       }
     } finally {
       setBusy(false);
@@ -486,15 +566,27 @@ export const ActionReviewDialog: Component<{
                     still be working or may have finished. Do not start the action again from a new
                     plan. Check the actual resource if the wait persists.
                   </p>
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    class="mt-3"
-                    isLoading={busy()}
-                    onClick={() => void refreshReceipt()}
-                  >
-                    Check for receipt
-                  </Button>
+                  <Show when={receiptWaitingNote()}>
+                    <p
+                      data-testid="action-receipt-waiting-note"
+                      class="mt-2 font-medium text-amber-950 dark:text-amber-100"
+                    >
+                      {receiptWaitingNote()}
+                    </p>
+                  </Show>
+                  <div class="mt-3 flex flex-wrap items-center gap-3">
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      isLoading={busy()}
+                      onClick={() => void refreshReceipt()}
+                    >
+                      Check for receipt
+                    </Button>
+                    <span class="text-xs text-muted">
+                      Checking automatically every few seconds while this dialog is open.
+                    </span>
+                  </div>
                   <Show when={receiptRefreshError()}>
                     <p role="alert" class="mt-2 text-red-800 dark:text-red-200">
                       {receiptRefreshError()}

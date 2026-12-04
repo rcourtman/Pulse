@@ -528,6 +528,90 @@ describe('ContainerUpdateBadge', () => {
     );
     expect(pill).not.toHaveClass('focus-visible:outline-primary');
   });
+
+  it('marks completed updates with inconclusive verification as inconclusive instead of success', async () => {
+    vi.mocked(getContainerUpdateState).mockReturnValue({
+      state: 'queued',
+      startedAt: Date.now() - 10_000,
+      actionId: 'action-inconclusive-1',
+    });
+    vi.mocked(ResourceActionsAPI.getAction).mockResolvedValueOnce({
+      audit: {
+        id: 'action-inconclusive-1',
+        state: 'completed',
+        result: {
+          actionResultV2: {
+            execution: { status: 'succeeded' },
+            verification: {
+              status: 'inconclusive',
+              reasonCode: 'container_health_starting',
+              summary: 'Health check is still starting.',
+            },
+          },
+        },
+      },
+    } as never);
+    render(() => (
+      <UpdateButton
+        agentId="agent-1"
+        containerId="container-1"
+        containerName="web"
+        resourceId="resource-1"
+        updateStatus={{ updateAvailable: true, lastChecked: 1 }}
+      />
+    ));
+
+    fireEvent.click(screen.getByRole('button', { name: /outcome not yet known/i }));
+    await waitFor(() =>
+      expect(markContainerUpdateInconclusive).toHaveBeenCalledWith(
+        'agent-1',
+        'container-1',
+        'action-inconclusive-1',
+      ),
+    );
+    expect(markContainerUpdateSuccess).not.toHaveBeenCalled();
+  });
+
+  it('surfaces the recorded execution failure summary on the row error state', async () => {
+    vi.mocked(getContainerUpdateState).mockReturnValue({
+      state: 'queued',
+      startedAt: Date.now() - 10_000,
+      actionId: 'action-failed-1',
+    });
+    vi.mocked(ResourceActionsAPI.getAction).mockResolvedValueOnce({
+      audit: {
+        id: 'action-failed-1',
+        state: 'failed',
+        result: {
+          actionResultV2: {
+            execution: {
+              status: 'failed',
+              reasonCode: 'update_failed_rolled_back',
+              summary: 'The update failed and the agent rolled back to the original container.',
+            },
+          },
+        },
+      },
+    } as never);
+    render(() => (
+      <UpdateButton
+        agentId="agent-1"
+        containerId="container-1"
+        containerName="gluetun"
+        resourceId="resource-1"
+        updateStatus={{ updateAvailable: true, lastChecked: 1 }}
+      />
+    ));
+
+    fireEvent.click(screen.getByRole('button', { name: /outcome not yet known/i }));
+    await waitFor(() =>
+      expect(markContainerUpdateError).toHaveBeenCalledWith(
+        'agent-1',
+        'container-1',
+        'The update failed and the agent rolled back to the original container.',
+      ),
+    );
+  });
 });
 
 describe('getUpdatePlanErrorMessage', () => {

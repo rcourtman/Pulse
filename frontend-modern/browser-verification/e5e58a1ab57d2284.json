@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "base_sha": "d170f39583dcc934b1d7cc03abaaf3e1581ec5c1",
+  "verified_at": "2026-12-04T22:08:24Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/shared/useContainerUpdateButtonState.ts",
+    "frontend-modern/src/features/actions/ActionDecisionPacket.tsx",
+    "frontend-modern/src/features/actions/ActionReviewDialog.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/shared/useContainerUpdateButtonState.ts": "c6e7658563c21ba221138842cac01308c8fe8562c62de8442da9846e085dfd87",
+    "frontend-modern/src/features/actions/ActionDecisionPacket.tsx": "c242b645af5db7168a570852b73aab24b20b35ad8ed08a2f39bf5261951e24e0",
+    "frontend-modern/src/features/actions/ActionReviewDialog.tsx": "2d6e0940b880f8f9c91ad33f3100f458e32bed2fbc20eabb22802c033ecd86cb"
+  },
+  "routes": [
+    "/actions?action=action-gluetun-rollback",
+    "/actions?action=action-gluetun-live",
+    "/docker"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Terminal rolled-back Docker update dialog with outcome-first headline above Action plan in dark and light themes at 1440x900 and 390x844 with zero horizontal overflow",
+    "Receipt-pending waiting banner with calm connection-loss note and zero contradictory red alert after execute HTTP 504",
+    "Automatic transition from receipt_pending to terminal rolled-back outcome headline after 4000ms auto-poll without manual click",
+    "Docker workloads page rendering container update badges cleanly with zero console or page errors"
+  ],
+  "interactions": [
+    "Opened rolled-back action review dialog via deep link and verified Recorded outcome and action-outcome-headline render above Action plan",
+    "Toggled dark and light themes and resized between 1440x900 desktop and 390x844 mobile viewports",
+    "Clicked Run action on an approved update action whose execute request returned HTTP 504, verified calm waiting note inside the waiting banner and zero red alerts, then waited for automatic 4000ms receipt poll to settle into the recorded rollback outcome",
+    "Navigated to /docker and verified container update badges and table layout"
+  ]
+}
