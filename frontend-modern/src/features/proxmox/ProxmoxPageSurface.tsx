@@ -78,6 +78,11 @@ import {
 } from '@/features/platformPage/resourceStaleness';
 import { getResourceSourceStatus } from '@/utils/resourceSourceHealth';
 import { asTrimmedString } from '@/utils/stringUtils';
+import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
+import {
+  describeStaleProxmoxVeReadings,
+  summarizeStaleProxmoxVeReadings,
+} from './proxmoxVeStaleSummary';
 import {
   PROXMOX_TAB_SPECS,
   buildProxmoxPageModel,
@@ -636,10 +641,17 @@ export const hasStaleProxmoxVeReadings = (resource: Resource): boolean => {
 
 function ProxmoxOverview(props: ProxmoxOverviewProps) {
   const currentModel = createMemo(() => props.model?.() ?? EMPTY_PROXMOX_PAGE_MODEL);
-  const hasStalePveReadings = createMemo(() => {
+  const stalePveSummary = createMemo(() => {
     const { pveNodes, guests } = currentModel();
-    return pveNodes.some(hasStaleProxmoxVeReadings) || guests.some(hasStaleProxmoxVeReadings);
+    return summarizeStaleProxmoxVeReadings(pveNodes, guests, hasStaleProxmoxVeReadings);
   });
+  const hasStalePveReadings = createMemo(
+    () => stalePveSummary().nodes.length > 0 || stalePveSummary().guestCount > 0,
+  );
+  const relativeTimeNow = useRelativeTimeNow();
+  const stalePveDetail = createMemo(() =>
+    describeStaleProxmoxVeReadings(stalePveSummary(), relativeTimeNow()),
+  );
   const overviewWidth = useObservedElementWidth();
   const workloadsState = useWorkloadsState({
     layoutWidth: overviewWidth.width,
@@ -720,6 +732,13 @@ function ProxmoxOverview(props: ProxmoxOverviewProps) {
         <InlineNotice tone="warning" role="status" data-testid="pve-overview-stale-notice">
           <strong>Some Proxmox VE readings are stale.</strong> Affected node and guest information
           from Proxmox shows the last successful poll, not current conditions.
+          <Show when={stalePveDetail()}>
+            {(detail) => (
+              <span class="block mt-1" data-testid="pve-overview-stale-detail">
+                {detail()}
+              </span>
+            )}
+          </Show>
         </InlineNotice>
       </Show>
       <section>

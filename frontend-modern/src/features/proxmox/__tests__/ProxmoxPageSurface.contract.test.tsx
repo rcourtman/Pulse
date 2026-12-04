@@ -344,12 +344,68 @@ describe('ProxmoxPageSurface contract', () => {
       expect(notice()).not.toBeInTheDocument();
       applySourceStates('stale', 'online');
       expect(notice()).toHaveTextContent('Some Proxmox VE readings are stale.');
+      expect(screen.getByTestId('pve-overview-stale-detail')).toHaveTextContent(
+        type === 'agent'
+          ? /^Last Proxmox VE reading: ve-row \d+ (days?|hours?|mins?) ago\.$/
+          : 'Affected: 1 guest.',
+      );
       expect(screen.getByTestId('workloads-surface')).toBeVisible();
       expect(screen.getByTestId('nodes-table')).toBeVisible();
       applySourceStates('online', 'stale');
       expect(notice()).not.toBeInTheDocument();
     },
   );
+
+  it('names stale nodes in the Overview notice with the age of each last Proxmox VE reading', () => {
+    const hoursAgo = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString();
+    const staleNode = (name: string, lastSeen?: string) =>
+      makeResource({
+        id: `agent:${name}`,
+        name,
+        type: 'agent',
+        proxmox: { nodeName: name, instance: 'lab' },
+        sourceStatus: {
+          proxmox: { status: 'stale', ...(lastSeen ? { lastSeen } : {}) },
+          agent: { status: 'online', lastSeen: new Date().toISOString() },
+        },
+      });
+    const [resources, setSnapshot] = createSignal<Resource[]>([
+      staleNode('pve2', hoursAgo(2)),
+      staleNode('pve1', hoursAgo(10)),
+      makeResource({
+        id: 'agent:pve3',
+        name: 'pve3',
+        type: 'agent',
+        proxmox: { nodeName: 'pve3', instance: 'lab' },
+        sourceStatus: { proxmox: { status: 'online' } },
+      }),
+    ]);
+    mockUseUnifiedResources.mockReturnValue({
+      resources,
+      loading: () => false,
+      error: () => null,
+      refetch: vi.fn(),
+    });
+    renderSurface();
+
+    const detail = () => screen.getByTestId('pve-overview-stale-detail');
+    // Longest silence first; the healthy node is not named; the linked
+    // agent's current lastSeen does not hide how long Proxmox has been quiet.
+    expect(detail()).toHaveTextContent(
+      'Last Proxmox VE reading: pve1 10 hours ago and pve2 2 hours ago.',
+    );
+
+    setSnapshot([
+      staleNode('pve1', hoursAgo(10)),
+      staleNode('pve2', hoursAgo(9)),
+      staleNode('pve3', hoursAgo(8)),
+      staleNode('pve4', hoursAgo(7)),
+      staleNode('pve5'),
+    ]);
+    expect(detail()).toHaveTextContent(
+      'Last Proxmox VE reading: pve1 10 hours ago, pve2 9 hours ago, pve3 8 hours ago and 2 more nodes.',
+    );
+  });
 
   it('shows the Overview stale notice on Proxmox collection errors and backend health staleness without false positives on pending or linked-agent-only stalls', () => {
     const node = makeResource({
