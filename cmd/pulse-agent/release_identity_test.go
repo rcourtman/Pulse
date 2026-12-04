@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/agentidentity"
@@ -51,6 +52,23 @@ func TestPublishedAgentReleaseIdentity(t *testing.T) {
 	}
 }
 
+// nonTrimpathBuildMu serializes the two CGO_ENABLED=0 non-trimpath builds of
+// this package. Their compile actions are identical, so running them at the
+// same time makes the Go build cache compile the whole dependency graph twice.
+// Holding the lock lets the second build reuse the first one's objects and only
+// relink, while both tests still run in parallel with the trimpath build and
+// the rest of the package.
+var nonTrimpathBuildMu sync.Mutex
+
+func buildNonTrimpathAgent(t *testing.T, ldflags, output string) ([]byte, error) {
+	t.Helper()
+	nonTrimpathBuildMu.Lock()
+	defer nonTrimpathBuildMu.Unlock()
+	cmd := exec.Command("go", "build", "-buildvcs=false", "-ldflags="+ldflags, "-o", output, ".")
+	cmd.Env = append(os.Environ(), "CGO_ENABLED=0", "GOFLAGS=")
+	return cmd.CombinedOutput()
+}
+
 func TestUnstampedAgentReleaseIdentityCannotUseLinkerLiteral(t *testing.T) {
 	t.Parallel()
 	if testing.Short() {
@@ -64,9 +82,7 @@ func TestUnstampedAgentReleaseIdentityCannotUseLinkerLiteral(t *testing.T) {
 	// when the actual shared ReleaseIdentity variable remains unset. This is a
 	// static-contract control, not a canonical release or source authentication.
 	flags := "-s -w -X main.Version=v6.2.1 -X main.UnusedReleaseLiteral=[[pulse-agent-release:v1:v6.2.1]]"
-	cmd := exec.Command("go", "build", "-buildvcs=false", "-ldflags="+flags, "-o", binary, ".")
-	cmd.Env = append(os.Environ(), "CGO_ENABLED=0", "GOFLAGS=")
-	if out, err := cmd.CombinedOutput(); err != nil {
+	if out, err := buildNonTrimpathAgent(t, flags, binary); err != nil {
 		t.Fatalf("unstamped main build: %v %s", err, out)
 	}
 	target, err := agentidentity.CurrentTarget()
@@ -100,9 +116,7 @@ func TestPublishedAgentReleaseIdentityNonTrimpath(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		path += ".exe"
 	}
-	cmd := exec.Command("go", "build", "-buildvcs=false", "-ldflags="+strings.TrimSpace(string(output)), "-o", path, ".")
-	cmd.Env = append(os.Environ(), "CGO_ENABLED=0", "GOFLAGS=")
-	if out, err := cmd.CombinedOutput(); err != nil {
+	if out, err := buildNonTrimpathAgent(t, strings.TrimSpace(string(output)), path); err != nil {
 		t.Fatalf("non-trimpath release build: %v %s", err, out)
 	}
 	target, err := agentidentity.CurrentTarget()
