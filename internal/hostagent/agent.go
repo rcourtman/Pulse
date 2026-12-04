@@ -24,6 +24,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/rcourtman/pulse-go-rewrite/internal/agentexec"
 	"github.com/rcourtman/pulse-go-rewrite/internal/agenttarget"
 	"github.com/rcourtman/pulse-go-rewrite/internal/agenttls"
 	"github.com/rcourtman/pulse-go-rewrite/internal/agentupdate"
@@ -215,6 +216,9 @@ type Agent struct {
 	runCommandClient            func(*CommandClient, context.Context) error
 	packageUpdates              packageUpdateReporter
 	storageCleanup              *storageCleanupManager
+	packageUpdateReport         reportInspection[agentexec.HostPackageUpdateSnapshot]
+	storageCleanupReport        reportInspection[agentexec.HostStorageCleanupSnapshot]
+	reportInspectionWait        time.Duration // test override for the report's inspection wait
 	customSensors               *customSensorRuntime
 	availability                *availabilityProbeModule
 	reportStreamID              string
@@ -1362,14 +1366,19 @@ func (a *Agent) buildReport(ctx context.Context) (agentshost.Report, error) {
 	markFirstReportAssemblyStep(ctx, firstReportPeerSensors)
 	clusterSensors := a.collectClusterSensors(ctx)
 
+	// Package-manager inspection runs in the background on the agent's
+	// lifetime context (see report_inspection.go). Both refreshes start before
+	// either wait so they share one short budget, and the report carries the
+	// latest completed observations instead of waiting up to 20s for APT.
 	markFirstReportAssemblyStep(ctx, firstReportPackages)
-	packageUpdateCtx, cancelPackageUpdates := context.WithTimeout(ctx, 20*time.Second)
-	packageUpdates := a.currentPackageUpdateStatus(packageUpdateCtx)
-	cancelPackageUpdates()
+	inspectionDeadline := time.Now().Add(a.reportInspectionBudget())
+	packageUpdatesDone := a.beginPackageUpdateInspection(ctx)
+	storageCleanupDone := a.beginStorageCleanupInspection(ctx)
+	waitForReportInspection(ctx, inspectionDeadline, packageUpdatesDone)
+	packageUpdates := a.reportedPackageUpdateStatus()
 	markFirstReportAssemblyStep(ctx, firstReportCleanup)
-	storageCleanupCtx, cancelStorageCleanup := context.WithTimeout(ctx, 20*time.Second)
-	storageCleanup := a.currentStorageCleanupStatus(storageCleanupCtx)
-	cancelStorageCleanup()
+	waitForReportInspection(ctx, inspectionDeadline, storageCleanupDone)
+	storageCleanup := a.reportedStorageCleanupStatus()
 
 	// Carry updated_from on the first freshly built v6 report only. If that
 	// report is buffered, the buffered copy still retains the field for retry.
@@ -1473,7 +1482,10 @@ func (a *Agent) currentPackageUpdateStatus(ctx context.Context) *agentshost.Pack
 	if a == nil || a.packageUpdates == nil {
 		return nil
 	}
-	snapshot := a.packageUpdates.Snapshot(ctx, false)
+	return packageUpdateStatusFromSnapshot(a.packageUpdates.Snapshot(ctx, false))
+}
+
+func packageUpdateStatusFromSnapshot(snapshot agentexec.HostPackageUpdateSnapshot) *agentshost.PackageUpdateStatus {
 	packages := make([]agentshost.PackageUpdate, len(snapshot.Packages))
 	for i, pkg := range snapshot.Packages {
 		packages[i] = agentshost.PackageUpdate{
@@ -1498,7 +1510,10 @@ func (a *Agent) currentStorageCleanupStatus(ctx context.Context) *agentshost.Sto
 	if a == nil || a.storageCleanup == nil {
 		return nil
 	}
-	snapshot := a.storageCleanup.Snapshot(ctx, false)
+	return storageCleanupStatusFromSnapshot(a.storageCleanup.Snapshot(ctx, false))
+}
+
+func storageCleanupStatusFromSnapshot(snapshot agentexec.HostStorageCleanupSnapshot) *agentshost.StorageCleanupStatus {
 	return &agentshost.StorageCleanupStatus{
 		Supported:        snapshot.Supported,
 		Provider:         snapshot.Provider,
