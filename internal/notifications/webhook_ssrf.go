@@ -83,6 +83,11 @@ func (n *NotificationManager) validateWebhookURLWithContext(ctx context.Context,
 					Str("ip", ip.String()).
 					Str("url", diagnosticURL(webhookURL)).
 					Msg("webhook URL resolves to private IP in allowlist")
+			} else if n.isUnusedLocalhostIPv6Answer(host, ip, ips) {
+				log.Debug().
+					Str("ip", ip.String()).
+					Str("url", diagnosticURL(webhookURL)).
+					Msg("localhost IPv6 answer is not allowlisted; delivery will use the allowlisted IPv4 loopback answer")
 			} else {
 				return FailfWithClass(NotificationFailureConfiguration, "webhook URL resolves to private IP %s - private networks are not allowed for security (configure allowlist in System Settings)", ip.String())
 			}
@@ -276,6 +281,28 @@ func (n *NotificationManager) lookupWebhookHostIPs(ctx context.Context, host str
 		return nil, &net.DNSError{Err: "no addresses", Name: host, IsNotFound: true}
 	}
 	return ips, nil
+}
+
+// isUnusedLocalhostIPv6Answer reports whether an unlisted answer can be passed
+// over during validation because delivery will never use it. Resolvers commonly
+// answer the exact name "localhost" with ::1 as well as 127.0.0.1, and the
+// localhost check asks operators to allowlist 127.0.0.1. Rejecting the whole
+// URL for the extra ::1 answer made that advice fail. The pinned dialer only
+// connects to allowlisted answers, so it drops ::1 and uses the allowlisted
+// IPv4 loopback answer. ::1 can be a different service from 127.0.0.1, so it is
+// never dialled without its own allowlist entry. This applies only to the exact
+// ::1 address, for the exact name, when the same lookup has an allowlisted
+// IPv4 loopback answer to deliver to instead.
+func (n *NotificationManager) isUnusedLocalhostIPv6Answer(host string, ip net.IP, ips []net.IP) bool {
+	if host != "localhost" || !ip.Equal(net.IPv6loopback) {
+		return false
+	}
+	for _, candidate := range ips {
+		if candidate.To4() != nil && candidate.IsLoopback() && n.isIPInAllowlist(candidate) {
+			return true
+		}
+	}
+	return false
 }
 
 // isIPInAllowlist checks if an IP is in the configured allowlist
