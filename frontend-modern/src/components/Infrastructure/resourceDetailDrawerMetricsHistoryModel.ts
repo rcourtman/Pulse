@@ -29,6 +29,10 @@ import {
   ensureStaleNoticeSentence,
   getResourceStaleness,
 } from '@/features/platformPage/resourceStaleness';
+import {
+  getStandaloneMachineStaleness,
+  getStandaloneVMStaleness,
+} from '@/features/standalone/standaloneStaleness';
 import { getResourceSourceHealth, getResourceSourceStatus } from '@/utils/resourceSourceHealth';
 import { getTrueNASStaleNotice } from '@/utils/truenasDatasetState';
 import { getVmwareStaleNotice } from '@/utils/vmwareDisplay';
@@ -294,6 +298,42 @@ const getRetainedVcenterReading = (resource: Resource) => {
     : null;
 };
 
+const isStandaloneAgentVM = (resource: Resource): boolean =>
+  resource.type === 'vm' &&
+  !resource.proxmox &&
+  !resource.vmware &&
+  !resource.docker &&
+  !resource.kubernetes &&
+  resource.platformType !== 'proxmox-pve' &&
+  resource.platformType !== 'vmware-vsphere' &&
+  resource.platformType !== 'docker' &&
+  resource.platformType !== 'kubernetes' &&
+  (resource.sourceType === 'agent' ||
+    resource.sources?.includes('agent') === true ||
+    Boolean(resource.sourceStatus?.agent) ||
+    Boolean(getResourceSourceStatus(resource, 'agent')));
+
+const getRetainedStandaloneAgentReading = (
+  resource: Resource,
+): { kind: 'machine' | 'vm'; message: string } | null => {
+  if (
+    resource.type === 'agent' &&
+    resource.platformType !== 'vmware-vsphere' &&
+    !resource.vmware &&
+    !isTrueNASScopedResource(resource)
+  ) {
+    const stale = getStandaloneMachineStaleness(resource, undefined, {
+      includeClockStale: false,
+    });
+    return stale ? { kind: 'machine', message: ensureStaleNoticeSentence(stale.detail) } : null;
+  }
+  if (isStandaloneAgentVM(resource)) {
+    const stale = getStandaloneVMStaleness(resource);
+    return stale ? { kind: 'vm', message: ensureStaleNoticeSentence(stale.detail) } : null;
+  }
+  return null;
+};
+
 export const getResourceMetricsHistoryDeferredMetrics = (
   resource: Resource,
 ): Record<string, GuestDrawerHistoryDeferredMetric> => {
@@ -368,6 +408,33 @@ export const getResourceMetricsHistoryDeferredMetrics = (
       if (writeRate !== undefined) metrics.diskwrite = { lastKnownValue: writeRate, message };
     }
   }
+  const retainedStandaloneAgent = getRetainedStandaloneAgentReading(resource);
+  if (retainedStandaloneAgent) {
+    const { kind, message } = retainedStandaloneAgent;
+    const entries: Record<string, number | undefined> = {
+      cpu: finiteMetric(resource.cpu?.current),
+      memory: resource.memory ? finiteMetric(getMemoryPercent(resource)) : undefined,
+      disk: resource.disk ? finiteMetric(getDiskPercent(resource)) : undefined,
+      netin: finiteMetric(resource.network?.rxBytes),
+      netout: finiteMetric(resource.network?.txBytes),
+      diskread: finiteMetric(resource.diskIO?.readRate),
+      diskwrite: finiteMetric(resource.diskIO?.writeRate),
+      ...(kind === 'machine'
+        ? {
+            temperature: finiteMetric(resourceTemperature(resource)),
+            gpu: getResourceGPUUtilizationPercent(resource),
+            gpu_memory: getResourceGPUMemoryPercent(resource),
+            gpu_temperature: getResourceGPUTemperatureCelsius(resource),
+          }
+        : {}),
+    };
+    for (const [metric, lastKnownValue] of Object.entries(entries)) {
+      if (metrics[metric]) continue;
+      if (metric === 'cpu' || metric === 'memory' || lastKnownValue !== undefined) {
+        metrics[metric] = { lastKnownValue, message };
+      }
+    }
+  }
   if (!isResourceTemperatureCurrent(resource)) {
     const temperature = resourceTemperature(resource);
     const retained = getPhysicalDiskTemperaturePresentation({
@@ -390,7 +457,11 @@ export const getResourceMetricsHistoryCurrentMetrics = (
   if (getAgentFirstReportStatusIndicator(resource)) return {};
   const retainedVcenter = getRetainedVcenterReading(resource);
   const retainedTrueNAS = getRetainedTrueNASReading(resource);
-  const hideHost = retainedVcenter?.isHost === true || retainedTrueNAS?.kind === 'system';
+  const retainedStandaloneAgent = getRetainedStandaloneAgentReading(resource);
+  const hideHost =
+    retainedVcenter?.isHost === true ||
+    retainedTrueNAS?.kind === 'system' ||
+    Boolean(retainedStandaloneAgent);
   const hideStorage =
     (retainedVcenter !== null && !retainedVcenter.isHost) || retainedTrueNAS?.kind === 'storage';
   const hideDisk = retainedTrueNAS?.kind === 'disk';

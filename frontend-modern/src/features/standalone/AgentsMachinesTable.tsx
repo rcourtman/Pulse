@@ -2021,7 +2021,11 @@ export const AgentsMachinesTable: Component<{
                               >
                                 <AgentMachineTemperatureCell
                                   celsius={temperature()}
-                                  lastKnown={temperatureLastKnown()}
+                                  lastKnown={
+                                    temperatureLastKnown() ||
+                                    (!isAgentlessMachine(machine) &&
+                                      hasExplicitBackendAgentStaleness(machine))
+                                  }
                                   metric={temperatureMetric()}
                                   sections={temperatureSections()}
                                   thresholds={temperatureThresholds()}

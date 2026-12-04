@@ -2,13 +2,15 @@ import type { Resource } from '@/types/resource';
 import { getResourceStaleness } from '@/features/platformPage/resourceStaleness';
 import { getAgentFirstReportStatusIndicator } from '@/utils/agentResources';
 import { formatRelativeTime } from '@/utils/format';
-import { getResourceSourceStatus, hasImpairedResourceSource } from '@/utils/resourceSourceHealth';
+import { getResourceSourceStatus } from '@/utils/resourceSourceHealth';
+import { normalizeSourcePlatformKey } from '@/utils/sourcePlatforms';
 import { getSimpleStatusIndicator, type StatusIndicator } from '@/utils/status';
 import { asTrimmedString } from '@/utils/stringUtils';
 import { getStandaloneResourceStatusIndicator } from './standalonePageModel';
 
 const AGENT_REPORT_STALE_AFTER_MS = 5 * 60 * 1000;
 const HEALTHY_AGENT_STATUSES = new Set(['online', 'running', 'healthy', 'connected', 'ok']);
+const QUIET_AGENT_STATUSES = new Set(['pending', 'unknown']);
 
 export interface StandaloneStaleNotice {
   badge: string;
@@ -31,12 +33,58 @@ const relativeAge = (value: unknown, nowMs: number): string => {
     : formatRelativeTime(input, { compact: true, emptyText: '', now: nowMs });
 };
 
-const isAgentSourceImpaired = (resource: Resource, ignorePendingAndOffline = true): boolean => {
-  if (hasImpairedResourceSource(resource, 'agent')) return true;
-  const status = (asTrimmedString(resource.sourceStatus?.agent?.status) ?? '').toLowerCase();
-  if (!status || HEALTHY_AGENT_STATUSES.has(status)) return false;
-  return !ignorePendingAndOffline || (status !== 'pending' && status !== 'offline');
+const getAgentSourceEntry = (resource: Resource) =>
+  getResourceSourceStatus(resource, 'agent') ?? resource.sourceStatus?.agent;
+
+const isAgentSourceConnected = (resource: Resource): boolean => {
+  const entry = getAgentSourceEntry(resource);
+  if (!entry || asTrimmedString(entry.error)) return false;
+  const status = (asTrimmedString(entry.status) ?? '').toLowerCase();
+  return HEALTHY_AGENT_STATUSES.has(status);
 };
+
+const hasUnrelatedImpairedAgentSource = (resource: Resource): boolean => {
+  const checkMap = (sourceStatus: Record<string, unknown> | undefined): boolean => {
+    if (!sourceStatus) return false;
+    for (const [key, value] of Object.entries(sourceStatus)) {
+      const normalizedKey = normalizeSourcePlatformKey(key) || key.trim().toLowerCase();
+      if (normalizedKey === 'agent') continue;
+      if (!value || typeof value !== 'object') continue;
+      const entry = value as { status?: unknown; error?: unknown };
+      if (asTrimmedString(entry.error)) return true;
+      const status = (asTrimmedString(entry.status) ?? '').toLowerCase();
+      if (status && !HEALTHY_AGENT_STATUSES.has(status) && !QUIET_AGENT_STATUSES.has(status)) {
+        return true;
+      }
+    }
+    return false;
+  };
+  return (
+    checkMap(resource.sourceStatus as Record<string, unknown> | undefined) ||
+    checkMap(
+      (resource.platformData?.sourceStatus as Record<string, unknown> | undefined) ?? undefined,
+    )
+  );
+};
+
+const isAgentSourceImpaired = (resource: Resource, ignorePendingAndOffline = true): boolean => {
+  const entry = getAgentSourceEntry(resource);
+  if (!entry) return false;
+  if (asTrimmedString(entry.error)) return true;
+  const status = (asTrimmedString(entry.status) ?? '').toLowerCase();
+  if (!status || HEALTHY_AGENT_STATUSES.has(status) || QUIET_AGENT_STATUSES.has(status)) {
+    return false;
+  }
+  return !ignorePendingAndOffline || status !== 'offline';
+};
+
+const isBackendHealthStaleForAgent = (
+  resource: Resource,
+  healthStale: ReturnType<typeof getResourceStaleness>,
+): boolean =>
+  Boolean(healthStale) &&
+  !isAgentSourceConnected(resource) &&
+  !hasUnrelatedImpairedAgentSource(resource);
 
 export const hasExplicitBackendAgentStaleness = (machine: Resource | undefined | null): boolean =>
   Boolean(
@@ -44,7 +92,7 @@ export const hasExplicitBackendAgentStaleness = (machine: Resource | undefined |
     machine.type === 'agent' &&
     !getAgentFirstReportStatusIndicator(machine) &&
     (machine.agent?.stale === true ||
-      getResourceStaleness(machine) ||
+      isBackendHealthStaleForAgent(machine, getResourceStaleness(machine)) ||
       isAgentSourceImpaired(machine)),
   );
 
@@ -59,6 +107,7 @@ export const getStandaloneMachineStaleness = (
   if (getSimpleStatusIndicator(machine.status).variant === 'danger') return null;
 
   const healthStale = getResourceStaleness(machine);
+  const agentHealthStale = isBackendHealthStaleForAgent(machine, healthStale);
   const lastSeenStale =
     options?.includeClockStale !== false &&
     Number.isFinite(machine.lastSeen) &&
@@ -66,7 +115,7 @@ export const getStandaloneMachineStaleness = (
     nowMs - machine.lastSeen > AGENT_REPORT_STALE_AFTER_MS;
 
   if (
-    !healthStale &&
+    !agentHealthStale &&
     !isAgentSourceImpaired(machine) &&
     machine.agent?.stale !== true &&
     !lastSeenStale
@@ -74,13 +123,13 @@ export const getStandaloneMachineStaleness = (
     return null;
   }
 
-  const agentSource = getResourceSourceStatus(machine, 'agent') ?? machine.sourceStatus?.agent;
+  const agentSource = getAgentSourceEntry(machine);
   const rel =
     relativeAge(machine.agent?.lastReportAt, nowMs) ||
     relativeAge(agentSource?.lastSeen, nowMs) ||
     relativeAge(machine.lastSeen, nowMs);
   const age =
-    healthStale?.age ??
+    (agentHealthStale ? healthStale?.age : null) ??
     (rel && rel !== 'just now' && rel !== '—' ? rel.replace(/\s+ago$/i, '').trim() || null : null);
   const error = asTrimmedString(agentSource?.error);
   const lastReportText = rel ? ` Last report ${rel}.` : age ? ` Last report ${age} ago.` : '';
@@ -116,13 +165,14 @@ export const getStandaloneVMStaleness = (
   nowMs = Date.now(),
 ): StandaloneStaleNotice | null => {
   const healthStale = getResourceStaleness(vm);
+  const agentHealthStale = isBackendHealthStaleForAgent(vm, healthStale);
   const parentStale = parentHost
     ? getStandaloneMachineStaleness(parentHost, nowMs, { includeClockStale: false })
     : null;
-  if (!healthStale && !isAgentSourceImpaired(vm, false) && !parentStale) return null;
+  if (!agentHealthStale && !isAgentSourceImpaired(vm, false) && !parentStale) return null;
 
-  const agentSource = getResourceSourceStatus(vm, 'agent') ?? vm.sourceStatus?.agent;
-  const age = healthStale?.age ?? parentStale?.age ?? null;
+  const agentSource = getAgentSourceEntry(vm);
+  const age = (agentHealthStale ? healthStale?.age : null) ?? parentStale?.age ?? null;
   const error = asTrimmedString(agentSource?.error) || parentStale?.error;
   const detail =
     !age && !error
