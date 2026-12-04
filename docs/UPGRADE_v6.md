@@ -358,16 +358,23 @@ No. Upgrade the existing Pulse server installation in place.
 
 No. Use the unified installer to upgrade existing agent deployments in place. Generate the current command from **Settings → Infrastructure → Install on a host**, then run it on the host that already has the v5 agent service. You do not need to remove the old service first.
 
-There is one known problem on this path. On a host that still has the v5 agent
-binary at `/usr/local/bin/pulse-agent`, the agent installer from Pulse v6.4.5
-to v6.10.0, and from v6.11.0-beta.1, can stop with no output just after its
+Your Pulse server supplies the agent installer, so whether this path can stall
+depends on the server's version. On a host that still has the v5 agent binary at
+`/usr/local/bin/pulse-agent`, the agent installer served by Pulse v6.4.5 to
+v6.10.0, v6.11.0-beta.1 or v6.11.0-beta.2 can stop with no output just after its
 preflight checks. It is waiting on the old v5 binary, which does not know the
 newer `collector-read-token` and `collector-read-agent-id` commands and starts
 running as an ordinary agent instead. If you interrupt that process, the
 installer then fails with `Invalid token format. Token should be a hexadecimal
 string.` Both the update command and the install command can hit this.
 
-If the installer stalls like that, run these steps on that host as root:
+Installers served by Pulse versions after v6.11.0-beta.2 check whether the
+installed agent knows those commands before running it. A v5 agent does not, so
+the installer reads the saved token and agent ID files directly instead of
+waiting on the old binary, and the steps below are not needed.
+
+If your server serves an affected installer and it stalls like that, run these
+steps on that host as root:
 
 1. Press Ctrl+C to stop the installer. If `pgrep -af 'pulse-agent collector-read'`
    still lists a process, end it with `pkill -f 'pulse-agent collector-read'`.
