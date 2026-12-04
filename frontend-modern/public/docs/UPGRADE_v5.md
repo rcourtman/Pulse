@@ -1,6 +1,10 @@
 # Upgrade to Pulse v5
 
-This historical guide covers the v4-to-v5 transition. For an upgrade to a
+This historical guide covers the v4-to-v5 transition. If you still run
+Pulse v5, use [Upgrade to Pulse v6](UPGRADE_v6.md) instead. Its
+[v5 to v6 Operator FAQ](UPGRADE_v6.md#v5-to-v6-operator-faq) covers v5
+agents and server installs that stall or are refused during the move to v6.
+For an upgrade to a
 current release, follow [Updating Pulse](AUTO_UPDATE.md) and the
 [current installation and recovery guidance](INSTALL.md); do not downgrade
 to v5 to follow this page.
