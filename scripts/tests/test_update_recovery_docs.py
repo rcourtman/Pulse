@@ -629,6 +629,37 @@ class UpdateRecoveryDocsTest(unittest.TestCase):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, text)
 
+    def test_low_memory_stall_help_names_the_warning_the_update_window_shows(self):
+        # The update window links here once a step stops changing (#5912).
+        # Whoever follows that link must recognise the same warning, step and
+        # delay in the Help, so a renamed warning or a new delay fails here.
+        heading = "In-app update stalls during extraction on a low-memory LXC or small host"
+        text = " ".join(section("AUTO_UPDATE", heading, "###").split())
+        frontend = ROOT / "frontend-modern/src/components"
+        modal = (frontend / "UpdateProgressModal.tsx").read_text(encoding="utf-8")
+        readiness = (frontend / "updateReadinessModel.ts").read_text(encoding="utf-8")
+
+        for marker in (
+            'title="No progress reported for a while"',
+            "Last step: {stepLabel(status()!.message)}",
+            "Reloading",
+            "this page does not stop it",
+            "#in-app-update-stalls-during-extraction-on-a-low-memory-lxc-or-small-host",
+        ):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, modal)
+        self.assertIn("export const UPDATE_PROGRESS_STALL_TIMEOUT_MS = 120_000;", readiness)
+
+        for phrase in (
+            "**No progress reported for a while**",
+            "**Last step: Extracting update**",
+            "no new step has been reported for two minutes",
+            "cannot tell a slow extraction from a stuck one",
+            "reloading the page does not stop the update",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, text)
+
     def test_upgrade_v6_links_low_memory_lxc_extraction_stall_recovery(self):
         anchor = "AUTO_UPDATE.md#in-app-update-stalls-during-extraction-on-a-low-memory-lxc-or-small-host"
         shipped_upgrade = (ROOT / "frontend-modern/public/docs/UPGRADE_v6.md").read_text(encoding="utf-8")
