@@ -444,6 +444,8 @@ func systemInfoFromMetricHistory(history *SystemMetricHistory) *SystemInfo {
 		system.DiskWriteObservedAt = point.Timestamp
 		system.Telemetry.DiskWrite = true
 	}
+	system.Telemetry.DiskTotalGap, system.Telemetry.DiskTotalMissingDevices, system.Telemetry.DiskTotalMissingCount =
+		diskTotalGap(history.diskMembers, system.Telemetry.DiskRead, system.Telemetry.DiskWrite)
 	return system
 }
 
@@ -2337,7 +2339,7 @@ func mergeSystemTelemetry(system *SystemInfo, telemetry *SystemInfo) {
 		system.CollectedAt = telemetry.CollectedAt
 	}
 	if telemetry.Telemetry != nil {
-		availability := *telemetry.Telemetry
+		availability := telemetry.Telemetry.Clone()
 		system.Telemetry = &availability
 	}
 }
@@ -3649,6 +3651,7 @@ func parseSystemMetricHistory(responses []trueNASReportingGetDataResponse) *Syst
 	history.DiskWriteRate = sumReportingDevices(io["diskwrite"])
 	history.DiskReadRates = reportingDiskRates(io["diskread"])
 	history.DiskWriteRates = reportingDiskRates(io["diskwrite"])
+	history.diskMembers = reportingDiskMembers(io["diskread"], io["diskwrite"])
 	if len(history.CPUPercent)+len(history.MemoryPercent)+len(history.MemoryUsedBytes)+len(history.MemoryAvailableBytes)+len(history.MemoryTotalBytes)+len(history.ARCSizeBytes)+len(history.NetInRate)+len(history.NetOutRate)+len(history.DiskReadRate)+len(history.DiskWriteRate)+len(history.TemperatureCelsius)+len(history.DiskReadRates)+len(history.DiskWriteRates) == 0 {
 		return nil
 	}
