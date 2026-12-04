@@ -450,6 +450,55 @@ func TestFixtureGraphUpdateMetricsPreservesCuratedDemoScenario(t *testing.T) {
 	}
 }
 
+// The disconnected Docker host has to read as not reporting from the first
+// snapshot. It used to be generated as seen within the last minute and never
+// refreshed, so its source crossed the Docker staleness threshold a minute or
+// two after start and its containers changed state, and their place on the
+// map, under a page that was open.
+func TestDemoOfflineDockerHostIsPastTheStalenessThresholdFromTheStart(t *testing.T) {
+	cfg := DefaultConfig
+	cfg.RandomMetrics = false
+	// The registry's default for a Docker source.
+	const dockerStaleAfter = 2 * time.Minute
+
+	start := time.Date(2026, time.April, 1, 12, 0, 0, 0, time.UTC)
+	graph := buildFixtureGraph(cfg, start)
+
+	offline := func() models.DockerHost {
+		t.Helper()
+		for _, host := range graph.State.DockerHosts {
+			if host.Hostname == "field-office-edge-01" {
+				return host
+			}
+		}
+		t.Fatal("expected the curated disconnected docker host")
+		return models.DockerHost{}
+	}
+
+	if host := offline(); host.Status != "offline" || start.Sub(host.LastSeen) <= dockerStaleAfter {
+		t.Fatalf("disconnected host was last seen %s before the first snapshot (status %q), want more than %s",
+			start.Sub(host.LastSeen), host.Status, dockerStaleAfter)
+	}
+
+	// The sampler's ticks leave it there.
+	now := start
+	for tick := 0; tick < 12; tick++ {
+		now = now.Add(2 * time.Second)
+		graph.UpdateMetricCohort(cfg, now, tick, 6)
+	}
+	if host := offline(); now.Sub(host.LastSeen) <= dockerStaleAfter {
+		t.Fatalf("sampler ticks refreshed the disconnected host: last seen %s ago", now.Sub(host.LastSeen))
+	}
+
+	// So does a full refresh.
+	later := start.Add(45 * time.Minute)
+	graph.UpdateMetrics(cfg, later)
+	if host := offline(); host.Status != "offline" || later.Sub(host.LastSeen) <= dockerStaleAfter {
+		t.Fatalf("full refresh made the disconnected host look recently seen: %s ago (status %q)",
+			later.Sub(host.LastSeen), host.Status)
+	}
+}
+
 func TestFixtureGraphUpdateMetricsRestoresStableDemoInfrastructurePosture(t *testing.T) {
 	cfg := DefaultConfig
 	cfg.RandomMetrics = true

@@ -1,19 +1,25 @@
-import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { describe, expect, it, vi } from 'vitest';
 import type { Resource } from '@/types/resource';
 import {
+  type FitMemory,
   fitServiceDiagram,
   fitServiceDiagramToWidth,
   flowServiceDiagram,
   layoutServiceDiagram,
+  measureServiceDiagram,
 } from '../infrastructureMapDiagram';
 import { buildMapExportSvg } from '../infrastructureMapExport';
 import {
+  busiestSpikingTileIds,
   elevatedLoadTone,
   fitCardTitle,
   formatLiveActivitySubtitle,
   hostCountLabel,
   isSpikingServiceTile,
   layoutHostDiagram,
+  MAP_MAX_SPIKING_TILES,
+  measureHostDiagram,
   proportionalStorageTrackWidth,
   strokeWidthForLinkSpeed,
   tileActivityTier,
@@ -32,6 +38,7 @@ import {
 } from '../infrastructureMapModel';
 import {
   applyMapSpotlight,
+  drawMapSceneBody,
   flowDurationForBytes,
   MAP_FLOW_GLOW_MIN_BYTES,
   MAP_MAX_LINK_ARCS,
@@ -1175,6 +1182,89 @@ describe('layoutServiceDiagram', () => {
 
     it('stops shrinking at a floor, below which the page scrolls instead', () => {
       expect(fitServiceDiagram(diagram, { width: 320, height: 60 }, 'names').scale).toBe(0.3);
+    });
+
+    it('lays the map out once where a refresh draws the same things in the same places', () => {
+      const space = { width: 1000, height: 380 };
+      const memory: FitMemory = { key: '', choices: new Map() };
+      const fitted = (resources: Resource[], remembered?: FitMemory) =>
+        fitServiceDiagram(
+          buildServiceDiagram(buildInfrastructureMapModel(resources)),
+          space,
+          'names',
+          remembered ? { memory: remembered } : undefined,
+        );
+
+      // The first drawing is searched for, across many layouts.
+      const first = fitted(estate(), memory);
+      expect(first.layouts).toBeGreaterThan(1);
+      expect(first.scene).toEqual(fitted(estate()).scene);
+
+      // The same estate with other readings is laid out once, and is the
+      // drawing a search from nothing arrives at.
+      const busier = estate().map((item) => ({
+        ...item,
+        network: { rxBytes: 5_000, txBytes: 1_000 },
+      }));
+      const again = fitted(busier, memory);
+      expect(again.layouts).toBe(1);
+      expect(again.scale).toBe(first.scale);
+      expect(again.scene).toEqual(fitted(busier).scene);
+
+      // One more thing on the map is searched for again, and remembered.
+      const grown = estate([guest('new-arrival')]);
+      const wider = fitted(grown, memory);
+      expect(wider.layouts).toBeGreaterThan(1);
+      expect(wider.scene).toEqual(fitted(grown).scene);
+      expect(fitted(grown, memory).layouts).toBe(1);
+
+      // Another space or another key is a drawing of its own.
+      const other = fitServiceDiagram(diagram, { width: 700, height: 500 }, 'names', { memory });
+      expect(other.layouts).toBeGreaterThan(1);
+      const filtered = fitServiceDiagram(diagram, space, 'names', {
+        memory: { key: 'filtered', choices: memory.choices },
+      });
+      expect(filtered.layouts).toBeGreaterThan(1);
+    });
+
+    it('reads the size of a layout without drawing it', () => {
+      const crowded = buildServiceDiagram(
+        buildInfrastructureMapModel(
+          estate(Array.from({ length: 60 }, (_, index) => guest(`paperless-ngx-archive-${index}`))),
+        ),
+        { maxTilesPerGroup: 80 },
+      );
+      for (const of of [diagram, crowded]) {
+        for (const density of ['names', 'marks'] as const) {
+          for (const width of [200, 320, 700, 1000, 1322, 1900, 2644, 3966]) {
+            for (const names of [{}, { nameWidth: 124 }, { wrapNames: true }]) {
+              for (const liveTraffic of [false, true]) {
+                const options = { width, density, liveTraffic, ...names };
+                const scene = layoutServiceDiagram(of, options);
+                expect(measureServiceDiagram(of, options), JSON.stringify(options)).toEqual({
+                  width: scene.width,
+                  height: scene.height,
+                });
+              }
+            }
+          }
+        }
+      }
+    });
+
+    it('draws only the layouts whose drawing it needs', () => {
+      // Every width is tried by its size. One layout is drawn for the answer,
+      // and one more for each way of giving names room, to count what it cuts.
+      for (const space of [
+        { width: 1322, height: 420 },
+        { width: 1000, height: 380 },
+        { width: 700, height: 500 },
+      ]) {
+        const named = fitServiceDiagram(diagram, space, 'names');
+        expect(named.layouts).toBeGreaterThan(1);
+        expect(named.drawn).toBeLessThanOrEqual(6);
+        expect(fitServiceDiagram(diagram, space, 'marks').drawn).toBe(1);
+      }
     });
 
     describe('fitServiceDiagramToWidth, the map on a page that scrolls', () => {
@@ -3620,6 +3710,141 @@ describe('layoutServiceDiagram', () => {
       expect(staticSvg).not.toContain('animation-duration:');
     });
 
+    it('marks only the busiest tiles as spiking once most of the estate is over the line', () => {
+      const megabyte = 1024 * 1024;
+      // Every guest is over the 2 MB/s line. `vm-20` is the busiest.
+      const estate = (guests: number): Resource[] => [
+        resource({
+          id: 'pve-busy',
+          type: 'agent',
+          name: 'pve-busy',
+          platformType: 'proxmox-pve',
+          status: 'online',
+        }),
+        ...Array.from({ length: guests }, (_, index) =>
+          resource({
+            id: `vm-${String(index + 1).padStart(2, '0')}`,
+            type: 'vm',
+            name: `guest-${String(index + 1).padStart(2, '0')}`,
+            platformType: 'proxmox-pve',
+            parentId: 'pve-busy',
+            status: 'running',
+            network: { rxBytes: (index + 3) * megabyte, txBytes: 0 },
+          }),
+        ),
+      ];
+      const spikesDrawn = (resources: Resource[]) => {
+        const diagram = buildServiceDiagram(buildInfrastructureMapModel(resources), {
+          maxTilesPerGroup: 100,
+        });
+        const scene = layoutHostDiagram(diagram, {
+          width: 1440,
+          density: 'names',
+          liveTraffic: true,
+        });
+        const drawn = new Set(
+          ofKind(scene, 'rect')
+            .filter((node) => node.spike === true)
+            .map((node) => node.tileId),
+        );
+        return { diagram, scene, drawn };
+      };
+
+      // A dozen bursts are all marked, as they always were.
+      const few = spikesDrawn(estate(MAP_MAX_SPIKING_TILES));
+      expect(busiestSpikingTileIds(few.diagram, 14 * megabyte, 0)).toBeNull();
+      expect(few.drawn.size).toBe(MAP_MAX_SPIKING_TILES);
+
+      // Forty are not: the mark goes to the busiest dozen.
+      const many = spikesDrawn(estate(40));
+      const busiest = Array.from(
+        { length: MAP_MAX_SPIKING_TILES },
+        (_, index) => `vm-${40 - index}`,
+      ).sort();
+      expect([...(busiestSpikingTileIds(many.diagram, 42 * megabyte, 0) ?? [])].sort()).toEqual(
+        busiest,
+      );
+      expect([...many.drawn].sort()).toEqual(busiest);
+
+      // Each mark is two animations the page repaints on every frame, so the
+      // live drawing carries no more of them than that.
+      const liveSvg = renderMapSceneBody(many.scene, MAP_PAGE_PALETTES.dark, () => null);
+      expect(liveSvg.match(/pulse-map-spike-halo/g)).toHaveLength(MAP_MAX_SPIKING_TILES);
+
+      // Live traffic off marks none.
+      const still = layoutHostDiagram(many.diagram, { width: 1440, density: 'names' });
+      expect(ofKind(still, 'rect').some((node) => node.spike === true)).toBe(false);
+    });
+
+    it('pulses a busy tile by its fill and outline, from the opacities it is drawn with', () => {
+      const megabyte = 1024 * 1024;
+      const model = buildInfrastructureMapModel([
+        resource({
+          id: 'pve-busy',
+          type: 'agent',
+          name: 'pve-busy',
+          platformType: 'proxmox-pve',
+          status: 'online',
+        }),
+        ...Array.from({ length: 40 }, (_, index) =>
+          resource({
+            id: `vm-${String(index + 1).padStart(2, '0')}`,
+            type: 'vm',
+            name: `guest-${String(index + 1).padStart(2, '0')}`,
+            platformType: 'proxmox-pve',
+            parentId: 'pve-busy',
+            status: 'running',
+            network: { rxBytes: (index + 3) * megabyte, txBytes: 0 },
+          }),
+        ),
+      ]);
+      const scene = layoutHostDiagram(buildServiceDiagram(model, { maxTilesPerGroup: 100 }), {
+        width: 1440,
+        density: 'names',
+        liveTraffic: true,
+      });
+      const svg = renderMapSceneBody(scene, MAP_PAGE_PALETTES.dark, () => null);
+      // The opacities one drawn element of a class carries.
+      const drawn = (classes: string) => {
+        const tag = svg.match(new RegExp(`<rect[^>]* class="${classes}"[^>]*>`))?.[0] ?? '';
+        const read = (name: string) => Number(tag.match(new RegExp(` ${name}="([^"]+)"`))?.[1]);
+        return { fill: read('fill-opacity'), stroke: read('stroke-opacity') };
+      };
+      const css = readFileSync('src/features/infrastructureMap/infrastructureMap.css', 'utf8');
+      // What a pulse's keyframes set, by the point in the pulse.
+      const pulse = (name: string) => {
+        const from = css.indexOf(`@keyframes ${name} {`);
+        expect(from).toBeGreaterThanOrEqual(0);
+        const block = css.slice(from, css.indexOf('\n}\n', from));
+        const at = (stop: string, property: string) =>
+          Number(
+            block
+              .slice(block.indexOf(`${stop} {`))
+              .match(new RegExp(`[^-]${property}: ([0-9.]+);`))?.[1],
+          );
+        return { block, at };
+      };
+
+      const busy = pulse('pulse-map-active-pulse');
+      const spike = pulse('pulse-map-spike-pulse');
+      const halo = pulse('pulse-map-spike-halo-pulse');
+      // `opacity` draws each pulsing tile as a see-through group of its own,
+      // which doubled the cost of a frame on a large map.
+      for (const { block } of [busy, spike, halo]) {
+        expect(block).not.toMatch(/[^-]opacity:/);
+      }
+
+      const busyTile = drawn('pulse-map-active pulse-map-active-high');
+      expect(busy.at('50%', 'fill-opacity')).toBeCloseTo(busyTile.fill * 0.65, 4);
+      expect(busy.at('50%', 'stroke-opacity')).toBeCloseTo(busyTile.stroke * 0.65, 4);
+      const spikeTile = drawn('pulse-map-active pulse-map-active-high pulse-map-spike');
+      expect(spike.at('50%', 'fill-opacity')).toBeCloseTo(spikeTile.fill * 0.56, 4);
+      expect(spike.at('50%', 'stroke-opacity')).toBeCloseTo(spikeTile.stroke * 0.56, 4);
+      const haloRing = drawn('pulse-map-spike-halo');
+      expect(halo.at('100%', 'stroke-opacity')).toBeCloseTo(haloRing.stroke * 0.42, 4);
+      expect(halo.at('50%', 'stroke-opacity')).toBeCloseTo(haloRing.stroke * 0.1, 4);
+    });
+
     it('renders host GPU badges and workload hardware accelerator pills on cards and hits', () => {
       const model = buildInfrastructureMapModel([
         resource({
@@ -3949,6 +4174,106 @@ describe('layoutServiceDiagram', () => {
       const roleSvg = renderMapSceneBody(roleScene, MAP_PAGE_PALETTES.dark, () => null);
       expect(roleSvg).not.toContain('pulse-map-packet');
       expect(roleSvg).not.toContain('pulse-map-flow ');
+    });
+
+    it('puts a drawing of another shape in whole, reading its markup once', () => {
+      const body = (resources: Resource[]) =>
+        renderMapSceneBody(
+          layoutHostDiagram(buildServiceDiagram(buildInfrastructureMapModel(resources)), {
+            width: 1440,
+            density: 'names',
+          }),
+          MAP_PAGE_PALETTES.dark,
+          () => '/somewhere',
+        );
+      const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      drawMapSceneBody(svg, body(richEstate()));
+      // One resource fewer is one target fewer: a drawing of another shape.
+      const fewer = body(richEstate().slice(0, -1));
+      const fresh = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      fresh.innerHTML = fewer;
+      expect(fresh.querySelectorAll('[data-map-hit]').length).toBeLessThan(
+        svg.querySelectorAll('[data-map-hit]').length,
+      );
+
+      const read = vi.spyOn(Element.prototype, 'innerHTML', 'set');
+      try {
+        drawMapSceneBody(svg, fewer);
+        expect(read).toHaveBeenCalledTimes(1);
+      } finally {
+        read.mockRestore();
+      }
+      expect(svg.innerHTML).toBe(fresh.innerHTML);
+    });
+
+    it('reads the size of a host layout without drawing it', () => {
+      const few = buildServiceDiagram(buildInfrastructureMapModel(richEstate()));
+      // Hosts of every height, so some stack in columns and the rows wrap.
+      const many = buildServiceDiagram(
+        buildInfrastructureMapModel([
+          ...richEstate(),
+          ...[1, 2, 3, 5, 9, 16, 30, 1, 2].flatMap((guests, host) => [
+            resource({
+              id: `sized-${host}`,
+              type: 'agent',
+              name: `sized-host-${host}`,
+              platformType: 'proxmox-pve',
+              status: 'online',
+            }),
+            ...Array.from({ length: guests }, (_, index) =>
+              resource({
+                id: `sized-${host}-${index}`,
+                type: 'system-container',
+                name: `sized-guest-${host}-${index}`,
+                parentId: `sized-${host}`,
+                status: 'running',
+              }),
+            ),
+          ]),
+        ]),
+        { maxTilesPerGroup: 100 },
+      );
+      for (const of of [few, many]) {
+        for (const density of ['names', 'marks'] as const) {
+          for (const width of [200, 320, 700, 1000, 1322, 1900, 2644, 3966]) {
+            for (const liveTraffic of [false, true]) {
+              const options = { width, density, liveTraffic, layoutMode: 'hosts' as const };
+              const scene = layoutHostDiagram(of, options);
+              const size = { width: scene.width, height: scene.height };
+              expect(measureHostDiagram(of, options), JSON.stringify(options)).toEqual(size);
+              expect(measureServiceDiagram(of, options)).toEqual(size);
+            }
+          }
+        }
+      }
+    });
+
+    it('fits hosts to a window by drawing one layout, and it is the one a full search draws', () => {
+      const diagram = buildServiceDiagram(buildInfrastructureMapModel(richEstate()));
+      for (const density of ['names', 'marks'] as const) {
+        for (const space of [
+          { width: 1322, height: 420 },
+          { width: 1000, height: 380 },
+          { width: 700, height: 500 },
+        ]) {
+          // The search as it was: every width drawn, the largest drawing kept.
+          let best: { scene: MapScene; scale: number } | null = null;
+          for (let step = 0; step <= 24; step += 1) {
+            const scene = layoutHostDiagram(diagram, {
+              width: space.width * (1 + (step / 24) * 2),
+              density,
+              layoutMode: 'hosts',
+            });
+            const scale = Math.min(1, space.width / scene.width, space.height / scene.height);
+            if (!best || scale > best.scale + 0.001) best = { scene, scale };
+            if (scale >= 1) break;
+          }
+          const fitted = fitServiceDiagram(diagram, space, density, { layoutMode: 'hosts' });
+          expect(fitted.drawn).toBe(1);
+          expect(fitted.scale).toBe(Math.max(0.3, best!.scale));
+          expect(fitted.scene).toEqual(best!.scene);
+        }
+      }
     });
 
     describe('hosts on one bus', () => {

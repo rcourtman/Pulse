@@ -429,15 +429,79 @@ describe('InfrastructureMapSurface connections', () => {
       expect(document.activeElement).toBe(tile(container, 'qbittorrent'));
       expect(stops(container)).toEqual([tile(container, 'qbittorrent')]);
 
-      // The drawing is replaced whole: a new element for the same resource.
+      // The drawing is put in again. The same resource in the same place
+      // keeps its element, so the focus never left it.
       const before = tile(container, 'qbittorrent');
       fireEvent.click(screen.getByRole('button', { name: 'Compact' }));
-      expect(tile(container, 'qbittorrent')).not.toBe(before);
+      expect(tile(container, 'qbittorrent')).toBe(before);
       expect(document.activeElement).toBe(tile(container, 'qbittorrent'));
       expect(stops(container)).toEqual([tile(container, 'qbittorrent')]);
       expect(tiles(container).filter((element) => element.hasAttribute('tabindex'))).toHaveLength(
         tiles(container).length,
       );
+    });
+
+    it('keeps the element a pointer or a key is on when a refresh only changes what tiles read', () => {
+      const [resources, setResources] = createSignal<Resource[]>(behindVpn());
+      resourcesMock.read = resources;
+      const { container } = draw();
+      const before = tiles(container);
+      const sonarr = tile(container, 'sonarr');
+      const read = sonarr.getAttribute('aria-label');
+      const marks = container.querySelector('svg[aria-label="Infrastructure map"] > rect');
+      (tile(container, 'qbittorrent') as SVGElement).focus();
+
+      // The same estate with one container stopped: a refresh like most.
+      setResources(
+        behindVpn().map((resource) =>
+          resource.name === 'sonarr'
+            ? {
+                ...resource,
+                status: 'stopped',
+                docker: { ...resource.docker, containerState: 'exited' },
+              }
+            : resource,
+        ),
+      );
+
+      // Every target is the element it was, in the same order, and the one
+      // whose reading changed says the new one.
+      expect(tiles(container)).toEqual(before);
+      expect(tiles(container).every((element, index) => element === before[index])).toBe(true);
+      expect(tile(container, 'sonarr')).toBe(sonarr);
+      expect(sonarr.getAttribute('aria-label')).not.toBe(read);
+      expect(document.activeElement).toBe(tile(container, 'qbittorrent'));
+      expect(stops(container)).toEqual([tile(container, 'qbittorrent')]);
+      // What is drawn under the targets is new.
+      expect(marks?.isConnected).toBe(false);
+    });
+
+    it('gives a place on the map a new element when a different resource is drawn there', () => {
+      const [resources, setResources] = createSignal<Resource[]>(behindVpn());
+      resourcesMock.read = resources;
+      const { container } = draw();
+      const before = tiles(container);
+      const sonarr = tile(container, 'sonarr');
+      const at = before.indexOf(sonarr as SVGElement);
+
+      setResources(
+        behindVpn().map((resource) =>
+          resource.name === 'sonarr'
+            ? { ...resource, id: 'c-zeta-box', name: 'zeta-box', displayName: 'zeta-box' }
+            : resource,
+        ),
+      );
+
+      const now = tiles(container);
+      expect(now).toHaveLength(before.length);
+      expect(sonarr.isConnected).toBe(false);
+      expect(now[at]).toBe(tile(container, 'zeta-box'));
+      expect(now[at]).not.toBe(sonarr);
+      // The tiles on either side are the same resources, and the same elements.
+      expect(tile(container, 'qbittorrent')).toBe(
+        before[before.indexOf(tile(container, 'qbittorrent') as SVGElement)],
+      );
+      expect(now.filter((element, index) => element !== before[index])).toEqual([now[at]]);
     });
 
     it('keeps the focus on the map, on the tile now in its place, when the focused thing is gone', () => {
@@ -1256,7 +1320,7 @@ describe('InfrastructureMapSurface live traffic and network telemetry', () => {
     expect(screen.getByTestId('infrastructure-map-legend-traffic')).toHaveTextContent(
       'Live flow: light → heavy',
     );
-    expect(vi.mocked(fitServiceDiagram).mock.calls.at(-1)?.[3]).toEqual({
+    expect(vi.mocked(fitServiceDiagram).mock.calls.at(-1)?.[3]).toMatchObject({
       liveTraffic: true,
       layoutMode: 'hosts',
     });
@@ -1264,7 +1328,7 @@ describe('InfrastructureMapSurface live traffic and network telemetry', () => {
     fireEvent.click(toggle);
     expect(toggle).toHaveAttribute('aria-pressed', 'false');
     expect(screen.queryByTestId('infrastructure-map-legend-traffic')).not.toBeInTheDocument();
-    expect(vi.mocked(fitServiceDiagram).mock.calls.at(-1)?.[3]).toEqual({
+    expect(vi.mocked(fitServiceDiagram).mock.calls.at(-1)?.[3]).toMatchObject({
       liveTraffic: false,
       layoutMode: 'hosts',
     });
@@ -1274,7 +1338,7 @@ describe('InfrastructureMapSurface live traffic and network telemetry', () => {
     expect(screen.getByTestId('infrastructure-map-legend-traffic')).toHaveTextContent(
       'Live flow: light → heavy',
     );
-    expect(vi.mocked(fitServiceDiagram).mock.calls.at(-1)?.[3]).toEqual({
+    expect(vi.mocked(fitServiceDiagram).mock.calls.at(-1)?.[3]).toMatchObject({
       liveTraffic: true,
       layoutMode: 'hosts',
     });
@@ -1691,7 +1755,7 @@ describe('InfrastructureMapSurface layout toggle, exposed drawer, and enriched t
     expect(layoutGroup).toContainElement(byHostButton);
     expect(byHostButton).toHaveAttribute('aria-pressed', 'true');
     expect(byRoleButton).toHaveAttribute('aria-pressed', 'false');
-    expect(vi.mocked(fitServiceDiagram).mock.calls.at(-1)?.[3]).toEqual({
+    expect(vi.mocked(fitServiceDiagram).mock.calls.at(-1)?.[3]).toMatchObject({
       liveTraffic: true,
       layoutMode: 'hosts',
     });
@@ -1699,7 +1763,7 @@ describe('InfrastructureMapSurface layout toggle, exposed drawer, and enriched t
     fireEvent.click(byRoleButton);
     expect(byHostButton).toHaveAttribute('aria-pressed', 'false');
     expect(byRoleButton).toHaveAttribute('aria-pressed', 'true');
-    expect(vi.mocked(fitServiceDiagram).mock.calls.at(-1)?.[3]).toEqual({
+    expect(vi.mocked(fitServiceDiagram).mock.calls.at(-1)?.[3]).toMatchObject({
       liveTraffic: true,
       layoutMode: 'roles',
     });
@@ -1710,7 +1774,7 @@ describe('InfrastructureMapSurface layout toggle, exposed drawer, and enriched t
 
     fireEvent.click(byHostButton);
     expect(byHostButton).toHaveAttribute('aria-pressed', 'true');
-    expect(vi.mocked(fitServiceDiagram).mock.calls.at(-1)?.[3]).toEqual({
+    expect(vi.mocked(fitServiceDiagram).mock.calls.at(-1)?.[3]).toMatchObject({
       liveTraffic: true,
       layoutMode: 'hosts',
     });
@@ -2523,12 +2587,38 @@ describe('InfrastructureMapSurface persisted preferences, networks summary, keyb
     );
 
     // Enabling Hide names clears both search text and the active folded bridge filter without leaking raw IDs.
+    const fitsBeforeHiding = vi.mocked(fitServiceDiagram).mock.calls.length;
     fireEvent.click(screen.getByRole('button', { name: 'Hide names' }));
     expect(searchInput.value).toBe('');
     expect(screen.queryByTestId('infrastructure-map-filter-bar')).not.toBeInTheDocument();
     expect(container.textContent).not.toContain('private-cluster');
     expect(container.textContent).not.toContain('private-bridge');
     expect(container.textContent).not.toContain('secret-pve-host');
+    // One press is one change: the map is never fitted with names hidden and
+    // the search or the network filter still applied.
+    const filtersFitted = (from: number) =>
+      vi
+        .mocked(fitServiceDiagram)
+        .mock.calls.slice(from)
+        .map((call) => call[3]?.memory?.key);
+    expect(filtersFitted(fitsBeforeHiding).length).toBeGreaterThan(0);
+    expect(new Set(filtersFitted(fitsBeforeHiding))).toEqual(new Set(['null']));
+
+    // Clearing several filters is one change too, not one drawing for each.
+    fireEvent.click(screen.getByRole('button', { name: 'Hide names' }));
+    fireEvent.input(searchInput, { target: { value: 'secret-pve-host' } });
+    fireEvent.click(
+      container.querySelector('[data-map-inspect][aria-label="Inspect network private-bridge"]')!,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Filter map' }));
+    expect(screen.getByTestId('infrastructure-map-filter-bar')).toHaveTextContent(
+      'Network: private-bridge',
+    );
+    const fitsBeforeClearing = vi.mocked(fitServiceDiagram).mock.calls.length;
+    fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+    expect(screen.queryByTestId('infrastructure-map-filter-bar')).not.toBeInTheDocument();
+    expect(filtersFitted(fitsBeforeClearing).length).toBeGreaterThan(0);
+    expect(new Set(filtersFitted(fitsBeforeClearing))).toEqual(new Set(['null']));
   });
 
   it('expires mixed-age guests while host keeps reporting, and updates stale age and open hover tooltips during outages', async () => {

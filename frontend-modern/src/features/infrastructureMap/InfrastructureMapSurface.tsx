@@ -1,6 +1,7 @@
 import {
   For,
   Show,
+  batch,
   createEffect,
   createMemo,
   createSignal,
@@ -55,6 +56,7 @@ import {
   InfrastructureMapDrawer,
 } from './InfrastructureMapDrawer';
 import {
+  type FitMemory,
   fitServiceDiagram,
   fitServiceDiagramToWidth,
   flowServiceDiagram,
@@ -88,6 +90,7 @@ import {
 } from './infrastructureMapModel';
 import {
   applyMapSpotlight,
+  drawMapSceneBody,
   MAP_HIT_ATTRIBUTE,
   MAP_INSPECT_ATTRIBUTE,
   MAP_PAGE_PALETTES,
@@ -607,6 +610,10 @@ const formatSampleAge = (sampleAtMs: number, nowMs: number): string => {
   return `${Math.floor(diffSeconds / 86400)}d ago`;
 };
 
+// The layouts the page last settled on (`FitMemory`). Kept outside the
+// component so coming back to the map does not search for its layout again.
+const fitChoices: FitMemory['choices'] = new Map();
+
 export function InfrastructureMapSurface() {
   const { resources, loading, error, refetch } = useResources();
   const loadError = () => error?.();
@@ -760,20 +767,23 @@ export function InfrastructureMapSurface() {
   });
   const toggleNamesHidden = () => {
     const next = !namesHidden();
-    setNamesHidden(next);
-    if (next) {
-      // Clear search terms and active network filters so hostnames or folded
-      // bridge IDs cannot remain visible after redaction.
-      setSearchQuery('');
-      setNetworkFilter(null);
-      setHoveredNetwork(null);
-      setHoveredInspectLabel(null);
-      setHover(null);
-      setArmed(null);
-      if (drawerTarget()?.kind === 'network') {
-        setDrawerTarget(null);
+    // As one change: each of these alone fits and draws the whole map again.
+    batch(() => {
+      setNamesHidden(next);
+      if (next) {
+        // Clear search terms and active network filters so hostnames or folded
+        // bridge IDs cannot remain visible after redaction.
+        setSearchQuery('');
+        setNetworkFilter(null);
+        setHoveredNetwork(null);
+        setHoveredInspectLabel(null);
+        setHover(null);
+        setArmed(null);
+        if (drawerTarget()?.kind === 'network') {
+          setDrawerTarget(null);
+        }
       }
-    }
+    });
   };
   // On the page every colour is a reference to the theme's own variable.
   const palette = createMemo(() => (darkMode() ? MAP_PAGE_PALETTES.dark : MAP_PAGE_PALETTES.light));
@@ -876,7 +886,13 @@ export function InfrastructureMapSurface() {
     const filter = activeFilter();
     const traffic = liveTraffic() && !model().liveSamplesExpired;
     const mode = layoutMode();
-    const drawing = { liveTraffic: traffic, layoutMode: mode };
+    // The layout each drawing last settled on is kept, by filter, so a
+    // refresh of the same things in the same places is laid out once.
+    const drawing = {
+      liveTraffic: traffic,
+      layoutMode: mode,
+      memory: { key: JSON.stringify(filter ?? null), choices: fitChoices },
+    };
     const fit = (chosen: MapDensity) => {
       const diagram = buildServiceDiagram(model(), {
         maxTilesPerGroup: resolveDiagramTileLimit(chosen),
@@ -1149,11 +1165,15 @@ export function InfrastructureMapSurface() {
     setPan({ x: 0, y: 0 });
   };
   const clearFilters = () => {
-    setAttentionOnly(false);
-    setActiveTrafficOnly(false);
-    setSearchQuery('');
-    setNetworkFilter(null);
-    resetZoom();
+    // As one change. Cleared one after another, each filter that was on
+    // fitted and drew the whole map again with the rest still applied.
+    batch(() => {
+      setAttentionOnly(false);
+      setActiveTrafficOnly(false);
+      setSearchQuery('');
+      setNetworkFilter(null);
+      resetZoom();
+    });
   };
 
   // Drag-to-pan state when zoomed in.
@@ -1235,10 +1255,13 @@ export function InfrastructureMapSurface() {
       );
     }
   };
-  // The drawing is replaced whole on every refresh. Keep a keyboard user's
-  // place by handing focus back to the same resource afterwards. Watch the
-  // element as well as the markup: the drawing can be ready before Show
-  // mounts the SVG on entry or when the first inventory arrives.
+  // The drawing is put in again on every refresh. A tile's target stays the
+  // element it was where the same resource is still drawn in the same place
+  // (`drawMapSceneBody`), and is a new one where the map has changed shape.
+  // Either way a keyboard user's place is kept by handing focus back to the
+  // same resource afterwards. Watch the element as well as the markup: the
+  // drawing can be ready before Show mounts the SVG on entry or when the
+  // first inventory arrives.
   createEffect(
     on([body, svgElement], ([markup, svg], _previous, previousHits: MapHit[] | undefined) => {
       if (!svg) return;
@@ -1251,7 +1274,7 @@ export function InfrastructureMapSurface() {
         focusInspectorDismissed() && Boolean(focusedId) ? focusedId : null;
       redrawingSvg = true;
       try {
-        svg.innerHTML = markup;
+        drawMapSceneBody(svg, markup);
         if (focused && hits().length > 0) {
           // The same resource where it is still drawn. Where it has gone, the
           // tile now in its place: replacing the drawing would otherwise drop
@@ -2239,7 +2262,19 @@ export function InfrastructureMapSurface() {
         </div>
 
         <Show when={scene()}>
-          <div class="relative min-w-0" data-testid="infrastructure-map-footer">
+          {/* A map taller than the window (a large estate, or a short window
+              drawn at a readable size) scrolls, and what a pointed-at or
+              focused tile is gets said here. So past a phone this stays at
+              the foot of the window, above the navigation bar, with the
+              legend: left in the flow it was screens below the tile it was
+              describing. A phone reads a tile by tapping it, and keeps the
+              height. The offset takes back the padding at the foot of the
+              app's scrolling area (`sm:py-6`), which a sticky box is held
+              inside of, so no strip of map shows under it. */}
+          <div
+            class="relative min-w-0 md:sticky md:bottom-[calc(var(--pulse-mobile-nav-height,0px)-1.5rem)] md:z-10 md:bg-surface"
+            data-testid="infrastructure-map-footer"
+          >
             <ul
               ref={(element) => {
                 legendRef = element;

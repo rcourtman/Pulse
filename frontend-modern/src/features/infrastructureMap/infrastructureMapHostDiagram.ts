@@ -131,6 +131,15 @@ const SPIKE_ABSOLUTE_BYTES = 2 * 1024 * 1024;
 const SPIKE_RELATIVE_MIN_BYTES = 512 * 1024;
 const SPIKE_DISK_ABSOLUTE_BYTES = 2 * 1024 * 1024;
 const SPIKE_DISK_RELATIVE_MIN_BYTES = 1024 * 1024;
+/**
+ * How many tiles the map marks as spiking at once. A spike says which tiles
+ * stand out, and on a busy estate nearly every active tile is over the line:
+ * a thousand-resource estate marked 858 of its 966 active tiles. That many
+ * marks point at nothing, and each one is two animations repainted on every
+ * frame, which left the page too busy to answer a click. Past this many,
+ * only the busiest are marked.
+ */
+export const MAP_MAX_SPIKING_TILES = 12;
 const POOL_LOG_MIN = Math.log10(10 * 1024 ** 3); // 10 GiB
 const POOL_LOG_MAX = Math.log10(100 * 1024 ** 4); // 100 TiB
 
@@ -172,14 +181,17 @@ export const proportionalStorageTrackWidth = (
 export const tileActivityTier = (tile: DiagramTile): MapTrafficTier | undefined =>
   maxTrafficTier(tile.trafficTier, tile.diskTier);
 
-/** True when a workload tile is driving a clear live network or disk burst relative to the estate. */
-export const isSpikingServiceTile = (
+/**
+ * How far over the line a tile's burst is, as its share of the estate's
+ * busiest tile, or 0 when it is not a burst at all. Network and disk are each
+ * measured against their own peak, and the larger share counts.
+ */
+const spikeStrength = (
   tile: DiagramTile,
   peakServiceBytes: number,
-  liveTraffic: boolean,
-  peakDiskBytes = 0,
-): boolean => {
-  if (!liveTraffic) return false;
+  peakDiskBytes: number,
+): number => {
+  let strength = 0;
   if (tile.trafficTier) {
     const netBytes = tile.netTotalBytes ?? 0;
     if (
@@ -187,7 +199,7 @@ export const isSpikingServiceTile = (
       (netBytes >= SPIKE_ABSOLUTE_BYTES ||
         (peakServiceBytes > 0 && netBytes >= peakServiceBytes * 0.7))
     ) {
-      return true;
+      strength = peakServiceBytes > 0 ? Math.min(1, netBytes / peakServiceBytes) : 1;
     }
   }
   if (tile.diskTier) {
@@ -197,11 +209,19 @@ export const isSpikingServiceTile = (
       (diskBytes >= SPIKE_DISK_ABSOLUTE_BYTES ||
         (peakDiskBytes > 0 && diskBytes >= peakDiskBytes * 0.7))
     ) {
-      return true;
+      strength = Math.max(strength, peakDiskBytes > 0 ? Math.min(1, diskBytes / peakDiskBytes) : 1);
     }
   }
-  return false;
+  return strength;
 };
+
+/** True when a workload tile is driving a clear live network or disk burst relative to the estate. */
+export const isSpikingServiceTile = (
+  tile: DiagramTile,
+  peakServiceBytes: number,
+  liveTraffic: boolean,
+  peakDiskBytes = 0,
+): boolean => liveTraffic && spikeStrength(tile, peakServiceBytes, peakDiskBytes) > 0;
 
 const formatDirectionalNetPart = (tile: DiagramTile, compact = false): string | undefined => {
   if (!tile.trafficTier || tile.netTotalBytes === undefined || tile.netTotalBytes <= 0) {
@@ -475,6 +495,33 @@ const peakServiceDiskBytes = (diagram: ServiceDiagram): number => {
   return peak;
 };
 
+/**
+ * The tiles to mark as spiking when more of the estate is over the line than
+ * the map marks at once: the busiest few, by their share of the estate's
+ * peak. Null when every tile over the line can be marked.
+ */
+export const busiestSpikingTileIds = (
+  diagram: ServiceDiagram,
+  peakServiceBytes: number,
+  peakDiskBytes: number,
+): ReadonlySet<string> | null => {
+  const strengths = new Map<string, number>();
+  const consider = (tile: DiagramTile) => {
+    const strength = spikeStrength(tile, peakServiceBytes, peakDiskBytes);
+    if (strength > (strengths.get(tile.id) ?? 0)) strengths.set(tile.id, strength);
+  };
+  for (const frame of diagram.hostFrames ?? []) frame.allTiles.forEach(consider);
+  (diagram.access?.allTiles ?? []).forEach(consider);
+  if (strengths.size <= MAP_MAX_SPIKING_TILES) return null;
+  return new Set(
+    [...strengths]
+      // By id where two are as busy, so a redraw marks the same ones.
+      .sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))
+      .slice(0, MAP_MAX_SPIKING_TILES)
+      .map(([id]) => id),
+  );
+};
+
 interface Box {
   x: number;
   y: number;
@@ -493,6 +540,16 @@ interface HostPainter {
   networkCount: number;
   peakServiceBytes: number;
   peakDiskBytes: number;
+  /** Whether this tile is drawn as a spike. */
+  spiking: (tile: DiagramTile) => boolean;
+  /**
+   * Only the size of the drawing is wanted (`measureHostDiagram`): every box
+   * is placed where it would be drawn and nothing is drawn in it. A box's
+   * place and size are settled before it is drawn (`sizeHostFrame`,
+   * `sizeLayoutUnit`, `sizeGroupCard`), so nothing a draw function puts in
+   * may move or resize the box it is given.
+   */
+  sizeOnly: boolean;
 }
 
 const buildHit = (
@@ -589,6 +646,7 @@ const drawHorizontalTile = (
   w: number,
   options: { dashed?: boolean; inStack?: boolean; groupKey?: string } = {},
 ) => {
+  if (painter.sizeOnly) return;
   const { out } = painter;
   const startIndex = out.nodes.length;
   const off = tile.health === 'off';
@@ -621,12 +679,7 @@ const drawHorizontalTile = (
     });
     const activity = tileActivityTier(tile);
     if (painter.liveTraffic && activity) {
-      const spiking = isSpikingServiceTile(
-        tile,
-        painter.peakServiceBytes,
-        painter.liveTraffic,
-        painter.peakDiskBytes,
-      );
+      const spiking = painter.spiking(tile);
       out.nodes.push({
         kind: 'rect',
         x,
@@ -930,6 +983,7 @@ const drawCompactTile = (
   y: number,
   options: { dashed?: boolean; groupKey?: string } = {},
 ) => {
+  if (painter.sizeOnly) return;
   const { out } = painter;
   const startIndex = out.nodes.length;
   const off = tile.health === 'off';
@@ -951,12 +1005,7 @@ const drawCompactTile = (
     });
   } else if (painter.liveTraffic && tileActivityTier(tile)) {
     const activity = tileActivityTier(tile)!;
-    const spiking = isSpikingServiceTile(
-      tile,
-      painter.peakServiceBytes,
-      painter.liveTraffic,
-      painter.peakDiskBytes,
-    );
+    const spiking = painter.spiking(tile);
     out.nodes.push({
       kind: 'rect',
       x,
@@ -1770,6 +1819,7 @@ const drawHostFrame = (
   const { out } = painter;
   const { frame, w } = sized;
   const h = forcedH !== undefined ? Math.max(sized.h, forcedH) : sized.h;
+  if (painter.sizeOnly) return { x, y, w, h };
   const headerH = hostHeaderH(painter.density);
   const isNamed = painter.density === 'names';
   const hasBody = h > headerH;
@@ -2814,6 +2864,7 @@ const drawClusterUnit = (
 ): { box: Box; drops: HostDropTarget[]; tier?: MapTrafficTier } => {
   const { out } = painter;
   const { w, h, bodyW, childRows, clusterPools, poolColumns } = sized;
+  if (painter.sizeOnly) return { box: { x, y, w, h }, drops: [] };
 
   // Subtle architectural dashed cluster container
   out.nodes.push({
@@ -3008,6 +3059,7 @@ const sizeGroupCard = (
 const drawGroupCard = (painter: HostPainter, sized: SizedGroupCard, x: number, y: number): Box => {
   const { out } = painter;
   const { group, w, h } = sized;
+  if (painter.sizeOnly) return { x, y, w, h };
   out.nodes.push({
     kind: 'rect',
     x,
@@ -3419,6 +3471,29 @@ const drawNetworksStrip = (
 
 /** Lays out the service diagram inside architectural host frames. */
 export function layoutHostDiagram(diagram: ServiceDiagram, options: MapLayoutOptions): MapScene {
+  return placeHostDiagram(diagram, options, false);
+}
+
+/**
+ * How large `layoutHostDiagram` would draw the diagram, without drawing it.
+ * Fitting the map to a window tries dozens of widths and reads only the size
+ * of each, and on an estate of a thousand resources drawing every tile for
+ * each try was most of what a press cost. The boxes are placed by the same
+ * code either way, so the two cannot disagree.
+ */
+export function measureHostDiagram(
+  diagram: ServiceDiagram,
+  options: MapLayoutOptions,
+): { width: number; height: number } {
+  const { width, height } = placeHostDiagram(diagram, options, true);
+  return { width, height };
+}
+
+function placeHostDiagram(
+  diagram: ServiceDiagram,
+  options: MapLayoutOptions,
+  sizeOnly: boolean,
+): MapScene {
   const margin = options.header ? 28 : 0;
   const width = Math.max(MIN_WIDTH + margin * 2, Math.floor(options.width));
   const left = margin + GUTTER;
@@ -3442,8 +3517,13 @@ export function layoutHostDiagram(diagram: ServiceDiagram, options: MapLayoutOpt
   const activeTier = (tier: MapTrafficTier | undefined): MapTrafficTier | undefined =>
     liveTraffic ? tier : undefined;
 
-  const peakServiceBytes = liveTraffic ? peakServiceTrafficBytes(diagram) : 0;
-  const peakDiskBytes = liveTraffic ? peakServiceDiskBytes(diagram) : 0;
+  // Which tiles are busy changes how they are drawn, never where or how large.
+  const marksTraffic = liveTraffic && !sizeOnly;
+  const peakServiceBytes = marksTraffic ? peakServiceTrafficBytes(diagram) : 0;
+  const peakDiskBytes = marksTraffic ? peakServiceDiskBytes(diagram) : 0;
+  const busiest = marksTraffic
+    ? busiestSpikingTileIds(diagram, peakServiceBytes, peakDiskBytes)
+    : null;
 
   const painter: HostPainter = {
     out,
@@ -3454,6 +3534,11 @@ export function layoutHostDiagram(diagram: ServiceDiagram, options: MapLayoutOpt
     networkCount: diagram.networks.length,
     peakServiceBytes,
     peakDiskBytes,
+    spiking: (tile) =>
+      busiest
+        ? busiest.has(tile.id)
+        : isSpikingServiceTile(tile, peakServiceBytes, liveTraffic, peakDiskBytes),
+    sizeOnly,
   };
 
   let y = drawPosterHeader(out, options.header, margin, width - margin * 2);

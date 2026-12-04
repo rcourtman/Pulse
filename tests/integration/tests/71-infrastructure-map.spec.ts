@@ -40,6 +40,9 @@ const MAP_STAGE = featureReleases.infrastructureMap?.stage;
 
 const MAP = 'svg[aria-label="Infrastructure map"]';
 const TILE = `${MAP} [data-map-hit]`;
+// Which resource a tile is. Its label also carries live readings, a latency
+// or a state, which a refresh changes while the tile stays the same tile.
+const TILE_ID = "data-map-tile";
 const NAV_TAB = "infrastructure-map-nav-tab";
 const HEADER_BUTTON = "infrastructure-map-header-button";
 const DESKTOP_NAV_BREAKPOINT = 1024;
@@ -130,6 +133,13 @@ const isPhoneProject = (name: string) => name.startsWith("mobile-");
 
 test.describe("Infrastructure map", () => {
   test.setTimeout(120_000);
+
+  // The page asks for `/api/version` again whenever it likes. A request still
+  // being answered by `asDevelopmentBuild` when a journey ends found its page
+  // closed, and failed a test whose every step had passed.
+  test.afterEach(async ({ page }) => {
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+  });
 
   test("the build under test shows the map exactly when the release list says a build of its kind does", async ({
     page,
@@ -268,29 +278,31 @@ test.describe("Infrastructure map", () => {
 
     const nav = page.locator("nav.fixed.bottom-0");
     await expect(nav).toBeVisible();
-    await expect
-      .poll(
-        async () =>
-          page.evaluate(() => {
-            // Where one screen would draw the map too small to read, the
-            // page scrolls and the legend is at its foot.
-            const shell = document.querySelector(".app-scroll-shell");
-            if (shell) shell.scrollTop = shell.scrollHeight;
-            const legend = document
-              .querySelector('ul[aria-label="Legend"]')
-              ?.getBoundingClientRect();
-            const bar = document
-              .querySelector("nav.fixed.bottom-0")
-              ?.getBoundingClientRect();
-            return legend && bar ? Math.round(bar.top - legend.bottom) : -1;
-          }),
-        {
-          message:
-            "the legend should end above the navigation bar once the map has fitted",
-          timeout: 15_000,
-        },
-      )
-      .toBeGreaterThanOrEqual(0);
+    // Where one screen would draw the map too small to read, the page
+    // scrolls. The legend, and with it what a pointed-at tile is, stays above
+    // the bar wherever the page is scrolled to: at the top, and at the foot.
+    for (const scrolledTo of ["top", "foot"] as const) {
+      await expect
+        .poll(
+          async () =>
+            page.evaluate((to) => {
+              const shell = document.querySelector(".app-scroll-shell");
+              if (shell) shell.scrollTop = to === "foot" ? shell.scrollHeight : 0;
+              const legend = document
+                .querySelector('ul[aria-label="Legend"]')
+                ?.getBoundingClientRect();
+              const bar = document
+                .querySelector("nav.fixed.bottom-0")
+                ?.getBoundingClientRect();
+              return legend && bar ? Math.round(bar.top - legend.bottom) : -1;
+            }, scrolledTo),
+          {
+            message: `with the page at its ${scrolledTo}, the legend should end above the navigation bar`,
+            timeout: 15_000,
+          },
+        )
+        .toBeGreaterThanOrEqual(0);
+    }
   });
 
   test("names can be hidden, and a tile says what it is and opens its own page", async ({
@@ -420,34 +432,36 @@ test.describe("Infrastructure map", () => {
 
     // The map is one stop: the next Tab lands on the legend documentation link,
     // and Shift+Tab comes straight back to the same tile.
-    const first = await focused.getAttribute("aria-label");
+    const first = await focused.getAttribute(TILE_ID);
+    expect(first).toBeTruthy();
     const docsLink = page.getByRole("link", { name: "How the map works" });
     await page.keyboard.press("Tab");
     await expect(focused).toHaveCount(0);
     await expect(docsLink).toBeFocused();
     await page.keyboard.press("Shift+Tab");
-    await expect(focused).toHaveAttribute("aria-label", first ?? "");
+    await expect(focused).toHaveAttribute(TILE_ID, first ?? "");
 
     // An arrow moves to another tile, whose details it then shows, and the map
     // stops saying so once that has been done.
     await page.keyboard.press("ArrowRight");
-    await expect(focused).not.toHaveAttribute("aria-label", first ?? "");
+    await expect(focused).not.toHaveAttribute(TILE_ID, first ?? "");
     await expect(inspector).toBeVisible();
     await expect(inspector).not.toContainText("Arrow keys move between tiles");
     // Escape dismisses the inspector bar while keeping focus on the same tile.
-    const afterArrow = await focused.getAttribute("aria-label");
+    const afterArrow = await focused.getAttribute(TILE_ID);
     await page.keyboard.press("Escape");
     await expect(inspector).toHaveCount(0);
-    await expect(focused).toHaveAttribute("aria-label", afterArrow ?? "");
+    await expect(focused).toHaveAttribute(TILE_ID, afterArrow ?? "");
     await page.keyboard.press("End");
-    const last = await focused.getAttribute("aria-label");
+    await expect(focused).not.toHaveAttribute(TILE_ID, afterArrow ?? "");
+    const last = await focused.getAttribute(TILE_ID);
     expect(last).not.toBe(first);
     await page.keyboard.press("Home");
-    await expect(focused).toHaveAttribute("aria-label", first ?? "");
+    await expect(focused).toHaveAttribute(TILE_ID, first ?? "");
     await page.keyboard.press("Tab");
     await expect(focused).toHaveCount(0);
     await page.keyboard.press("Shift+Tab");
-    await expect(focused).toHaveAttribute("aria-label", first ?? "");
+    await expect(focused).toHaveAttribute(TILE_ID, first ?? "");
 
     // Walk on to a tile that is a link, and open it: Enter goes where that
     // tile points.
