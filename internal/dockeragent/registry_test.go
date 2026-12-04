@@ -1,8 +1,10 @@
 package dockeragent
 
 import (
+	"context"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestParseImageReference(t *testing.T) {
@@ -275,5 +277,44 @@ func TestIsValidDigest(t *testing.T) {
 				t.Errorf("isValidDigest(%q) = %v, want %v", tt.digest, got, tt.valid)
 			}
 		})
+	}
+}
+
+func TestCheckImageUpdateCacheHitPreservesOriginalCheckedAt(t *testing.T) {
+	originalCheckedAt := time.Now().Add(-2 * time.Hour).Truncate(time.Second)
+	checker := &RegistryChecker{
+		enabled: true,
+		cache: &digestCache{
+			entries: map[string]cacheEntry{
+				"registry-1.docker.io/library/nginx:latest|amd64/linux/": {
+					latestDigest:         "sha256:newdigest",
+					comparisonDigests:    "sha256:newdigest",
+					checkedAt:            originalCheckedAt,
+					expiresAt:            time.Now().Add(4 * time.Hour),
+					observedLocalDigests: "sha256:olddigest",
+				},
+				"registry-1.docker.io/library/broken:latest|amd64/linux/": {
+					err:       "rate limit exceeded",
+					checkedAt: originalCheckedAt,
+					expiresAt: time.Now().Add(30 * time.Minute),
+				},
+			},
+		},
+	}
+
+	okRes := checker.CheckImageUpdate(context.Background(), "nginx:latest", "sha256:olddigest", "amd64", "linux", "")
+	if okRes == nil || !okRes.UpdateAvailable {
+		t.Fatalf("cached update result = %+v, want UpdateAvailable=true", okRes)
+	}
+	if !okRes.CheckedAt.Equal(originalCheckedAt) {
+		t.Fatalf("cached hit CheckedAt = %s, want original %s", okRes.CheckedAt, originalCheckedAt)
+	}
+
+	errRes := checker.CheckImageUpdate(context.Background(), "broken:latest", "sha256:olddigest", "amd64", "linux", "")
+	if errRes == nil || errRes.Error != "rate limit exceeded" {
+		t.Fatalf("cached error result = %+v, want cached rate limit error", errRes)
+	}
+	if !errRes.CheckedAt.Equal(originalCheckedAt) {
+		t.Fatalf("cached error CheckedAt = %s, want original %s", errRes.CheckedAt, originalCheckedAt)
 	}
 }

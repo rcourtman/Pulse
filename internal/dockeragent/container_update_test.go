@@ -14,9 +14,12 @@ import (
 	"testing"
 	"time"
 
+	dockerspec "github.com/moby/docker-image-spec/specs-go/v1"
 	containertypes "github.com/moby/moby/api/types/container"
+	"github.com/moby/moby/api/types/image"
 	"github.com/moby/moby/api/types/mount"
 	"github.com/moby/moby/api/types/network"
+	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
 	v1 "github.com/opencontainers/image-spec/specs-go/v1"
 	"github.com/rcourtman/pulse-go-rewrite/internal/agentexec"
 	agentsdocker "github.com/rcourtman/pulse-go-rewrite/pkg/agents/docker"
@@ -1193,4 +1196,123 @@ func TestUpdateContainer_RefusesUnsafeDirectReplacements(t *testing.T) {
 			t.Fatalf("result = %+v, want fail-closed inspection refusal", result)
 		}
 	})
+}
+func TestBuildContainerRecreatePlanStripsOldImageDefaults(t *testing.T) {
+	inspect := baseInspect()
+	inspect.Config.Image = "qmcgaw/gluetun:latest"
+	inspect.Config.Env = []string{
+		"OPENVPN_VERSION=2.6",
+		"PRIVATE_INTERNET_ACCESS_OPENVPN_ENCRYPTION_PRESET=",
+		"TZ=Europe/London",
+		"VPN_SERVICE_PROVIDER=custom",
+	}
+	inspect.Config.Labels = map[string]string{
+		"org.opencontainers.image.revision": "d980da14bd57a85188f7d2ae3c031180b09673fe",
+		"org.opencontainers.image.version":  "latest",
+		"net.unraid.docker.managed":         "dockerman",
+		"custom.label":                      "override-value",
+	}
+	inspect.Config.Entrypoint = []string{"/gluetun-entrypoint"}
+	inspect.Config.Cmd = []string{"--default"}
+	inspect.Config.WorkingDir = "/"
+	inspect.Config.User = "1000:1000"
+	inspect.Config.StopSignal = "SIGTERM"
+	inspect.Config.Healthcheck = &containertypes.HealthConfig{
+		Test:     []string{"CMD", "/gluetun-entrypoint", "healthcheck"},
+		Interval: 5 * time.Second,
+		Timeout:  5 * time.Second,
+		Retries:  3,
+	}
+	portBound := network.MustParsePort("8081/tcp")
+	portDefaultOnly := network.MustParsePort("8888/tcp")
+	portCustom := network.MustParsePort("9999/tcp")
+	inspect.Config.ExposedPorts = network.PortSet{
+		portBound:       {},
+		portDefaultOnly: {},
+		portCustom:      {},
+	}
+	inspect.HostConfig.PortBindings = network.PortMap{
+		portBound: {{HostPort: "8081"}},
+	}
+	inspect.Config.Volumes = map[string]struct{}{
+		"/gluetun": {},
+		"/custom":  {},
+	}
+
+	oldImage := &image.InspectResponse{
+		ID: inspect.Image,
+		Config: &dockerspec.DockerOCIImageConfig{
+			ImageConfig: ocispec.ImageConfig{
+				Env: []string{
+					"OPENVPN_VERSION=2.6",
+					"PRIVATE_INTERNET_ACCESS_OPENVPN_ENCRYPTION_PRESET=",
+					"TZ=UTC",
+				},
+				Labels: map[string]string{
+					"org.opencontainers.image.revision": "d980da14bd57a85188f7d2ae3c031180b09673fe",
+					"org.opencontainers.image.version":  "latest",
+					"custom.label":                      "image-default",
+				},
+				Entrypoint: []string{"/gluetun-entrypoint"},
+				Cmd:        []string{"--default"},
+				WorkingDir: "/",
+				User:       "1000:1000",
+				StopSignal: "SIGTERM",
+				ExposedPorts: map[string]struct{}{
+					"8081/tcp": {},
+					"8888/tcp": {},
+				},
+				Volumes: map[string]struct{}{
+					"/gluetun": {},
+				},
+			},
+			DockerOCIImageConfigExt: dockerspec.DockerOCIImageConfigExt{
+				Healthcheck: &dockerspec.HealthcheckConfig{
+					Test:     []string{"CMD", "/gluetun-entrypoint", "healthcheck"},
+					Interval: 5 * time.Second,
+					Timeout:  5 * time.Second,
+					Retries:  3,
+				},
+			},
+		},
+	}
+
+	plan, err := buildContainerRecreatePlanWithOldImage(inspect, oldImage)
+	if err != nil {
+		t.Fatalf("buildContainerRecreatePlanWithOldImage failed: %v", err)
+	}
+
+	wantEnv := []string{"TZ=Europe/London", "VPN_SERVICE_PROVIDER=custom"}
+	if len(plan.config.Env) != len(wantEnv) || plan.config.Env[0] != wantEnv[0] || plan.config.Env[1] != wantEnv[1] {
+		t.Fatalf("Env = %v, want %v", plan.config.Env, wantEnv)
+	}
+	if _, exists := plan.config.Labels["org.opencontainers.image.revision"]; exists {
+		t.Fatalf("old image revision label leaked into recreate config: %v", plan.config.Labels)
+	}
+	if plan.config.Labels["net.unraid.docker.managed"] != "dockerman" || plan.config.Labels["custom.label"] != "override-value" {
+		t.Fatalf("operator labels not preserved: %v", plan.config.Labels)
+	}
+	if plan.config.Entrypoint != nil || plan.config.Cmd != nil || plan.config.WorkingDir != "" || plan.config.User != "" || plan.config.StopSignal != "" || plan.config.Healthcheck != nil {
+		t.Fatalf("old image execution defaults were not cleared: entrypoint=%v cmd=%v workdir=%q user=%q signal=%q health=%+v",
+			plan.config.Entrypoint, plan.config.Cmd, plan.config.WorkingDir, plan.config.User, plan.config.StopSignal, plan.config.Healthcheck)
+	}
+	if _, exists := plan.config.ExposedPorts[portDefaultOnly]; exists {
+		t.Fatalf("unbound image-default ExposedPort leaked: %v", plan.config.ExposedPorts)
+	}
+	if _, exists := plan.config.ExposedPorts[portBound]; !exists {
+		t.Fatalf("bound ExposedPort dropped: %v", plan.config.ExposedPorts)
+	}
+	if _, exists := plan.config.ExposedPorts[portCustom]; !exists {
+		t.Fatalf("custom ExposedPort dropped: %v", plan.config.ExposedPorts)
+	}
+	if _, exists := plan.config.Volumes["/gluetun"]; exists {
+		t.Fatalf("old image Volume declaration leaked: %v", plan.config.Volumes)
+	}
+	if _, exists := plan.config.Volumes["/custom"]; !exists {
+		t.Fatalf("custom Volume dropped: %v", plan.config.Volumes)
+	}
+	// Verify original inspect maps were not mutated.
+	if inspect.Config.Labels["org.opencontainers.image.revision"] == "" {
+		t.Fatal("stripOldImageDefaults mutated original inspect labels")
+	}
 }

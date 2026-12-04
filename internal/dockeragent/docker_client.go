@@ -71,7 +71,9 @@ type dockerStatsResponseReader struct {
 	Body io.ReadCloser
 }
 
-type dockerImagePullOptions struct{}
+type dockerImagePullOptions struct {
+	RegistryAuth string
+}
 
 type dockerContainerStopOptions struct {
 	Signal  string
@@ -234,8 +236,10 @@ func (m *mobyDockerClient) ContainerInspect(ctx context.Context, containerID str
 	return result.Container, nil
 }
 
-func (m *mobyDockerClient) ImagePull(ctx context.Context, ref string, _ dockerImagePullOptions) (io.ReadCloser, error) {
-	return m.Client.ImagePull(ctx, ref, client.ImagePullOptions{})
+func (m *mobyDockerClient) ImagePull(ctx context.Context, ref string, options dockerImagePullOptions) (io.ReadCloser, error) {
+	return m.Client.ImagePull(ctx, ref, client.ImagePullOptions{
+		RegistryAuth: options.RegistryAuth,
+	})
 }
 
 func (m *mobyDockerClient) ContainerStop(ctx context.Context, containerID string, options dockerContainerStopOptions) error {

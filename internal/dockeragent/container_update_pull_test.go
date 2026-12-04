@@ -2,6 +2,8 @@ package dockeragent
 
 import (
 	"context"
+	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"io"
 	"strings"
@@ -198,5 +200,84 @@ func TestUpdateRestoresTheNameWhenAFailedRenameHappenedAnyway(t *testing.T) {
 	}
 	if result.ReasonCode != "" || !result.RollbackAttempted || !result.RolledBack {
 		t.Fatalf("result = %+v, want a reported, successful rollback", result)
+	}
+}
+
+type staticCredentialSource struct {
+	byHost map[string]*registryCredential
+}
+
+func (s staticCredentialSource) Lookup(_ context.Context, registry string) *registryCredential {
+	return s.byHost[registry]
+}
+
+func TestPullUpdateImageForwardsConfiguredRegistryAuth(t *testing.T) {
+	cases := []struct {
+		name      string
+		image     string
+		registry  string
+		cred      *registryCredential
+		wantUser  string
+		wantPass  string
+		wantToken string
+	}{
+		{
+			name:     "username and password",
+			image:    "ghcr.io/acme/private:latest",
+			registry: "ghcr.io",
+			cred:     &registryCredential{Username: "octocat", Secret: "ghp_secret"},
+			wantUser: "octocat",
+			wantPass: "ghp_secret",
+		},
+		{
+			name:      "identity token",
+			image:     "myacr.azurecr.io/app:v2",
+			registry:  "myacr.azurecr.io",
+			cred:      &registryCredential{Username: "00000000-0000-0000-0000-000000000000", Secret: "oauth-refresh-token", IdentityToken: true},
+			wantUser:  "00000000-0000-0000-0000-000000000000",
+			wantToken: "oauth-refresh-token",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var gotAuth string
+			checker := &RegistryChecker{
+				credentials: staticCredentialSource{byHost: map[string]*registryCredential{tc.registry: tc.cred}},
+				logger:      zerolog.Nop(),
+			}
+			agent := &Agent{
+				registryChecker: checker,
+				docker: &fakeDockerClient{
+					imagePullFn: func(_ context.Context, _ string, opts dockerImagePullOptions) (io.ReadCloser, error) {
+						gotAuth = opts.RegistryAuth
+						return io.NopCloser(strings.NewReader(`{"status":"Pull complete"}`)), nil
+					},
+				},
+				logger: zerolog.Nop(),
+			}
+
+			if err := agent.pullUpdateImage(context.Background(), tc.image); err != nil {
+				t.Fatalf("pullUpdateImage failed: %v", err)
+			}
+			if gotAuth == "" {
+				t.Fatal("expected RegistryAuth header on ImagePull")
+			}
+			decoded, err := base64.URLEncoding.DecodeString(gotAuth)
+			if err != nil {
+				t.Fatalf("decode RegistryAuth: %v", err)
+			}
+			var payload struct {
+				Username      string `json:"username"`
+				Password      string `json:"password"`
+				IdentityToken string `json:"identitytoken"`
+			}
+			if err := json.Unmarshal(decoded, &payload); err != nil {
+				t.Fatalf("unmarshal RegistryAuth JSON: %v", err)
+			}
+			if payload.Username != tc.wantUser || payload.Password != tc.wantPass || payload.IdentityToken != tc.wantToken {
+				t.Fatalf("decoded auth = %+v, want user=%q pass=%q token=%q", payload, tc.wantUser, tc.wantPass, tc.wantToken)
+			}
+		})
 	}
 }

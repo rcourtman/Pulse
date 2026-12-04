@@ -6,11 +6,14 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"sort"
 	"strings"
 	"time"
 
+	dockerspec "github.com/moby/docker-image-spec/specs-go/v1"
 	containertypes "github.com/moby/moby/api/types/container"
+	"github.com/moby/moby/api/types/image"
 	"github.com/moby/moby/api/types/jsonstream"
 	"github.com/moby/moby/api/types/mount"
 	"github.com/moby/moby/api/types/network"
@@ -108,6 +111,14 @@ type containerRecreatePlan struct {
 // mixes desired configuration with daemon-generated runtime observations, so
 // it must not be passed back to ContainerCreate unchanged.
 func buildContainerRecreatePlan(inspect containertypes.InspectResponse) (containerRecreatePlan, error) {
+	return buildContainerRecreatePlanWithOldImage(inspect, nil)
+}
+
+// buildContainerRecreatePlanWithOldImage builds create input while subtracting
+// defaults inherited verbatim from the previous image so updates adopt the new
+// image's ENV, Labels, Entrypoint, Cmd, WorkingDir, User, StopSignal,
+// Healthcheck, ExposedPorts, and Volumes instead of pinning stale values.
+func buildContainerRecreatePlanWithOldImage(inspect containertypes.InspectResponse, oldImage *image.InspectResponse) (containerRecreatePlan, error) {
 	if inspect.Config == nil {
 		return containerRecreatePlan{}, errors.New("inspect response is missing container configuration")
 	}
@@ -117,6 +128,9 @@ func buildContainerRecreatePlan(inspect containertypes.InspectResponse) (contain
 
 	config := *inspect.Config
 	hostConfig := *inspect.HostConfig
+	if oldImage != nil && oldImage.Config != nil {
+		stripOldImageDefaults(&config, &hostConfig, oldImage.Config)
+	}
 	if daemonGeneratedHostname(config.Hostname, inspect.ID) {
 		config.Hostname = ""
 	}
@@ -192,6 +206,109 @@ func daemonGeneratedHostname(hostname, containerID string) bool {
 		return false
 	}
 	return hostname == containerID || (len(hostname) == 12 && strings.HasPrefix(containerID, hostname))
+}
+
+func stripOldImageDefaults(config *containertypes.Config, hostConfig *containertypes.HostConfig, oldImg *dockerspec.DockerOCIImageConfig) {
+	if config == nil || oldImg == nil {
+		return
+	}
+
+	if len(config.Env) > 0 && len(oldImg.Env) > 0 {
+		oldEnv := make(map[string]struct{}, len(oldImg.Env))
+		for _, entry := range oldImg.Env {
+			oldEnv[entry] = struct{}{}
+		}
+		filtered := make([]string, 0, len(config.Env))
+		for _, entry := range config.Env {
+			if _, inherited := oldEnv[entry]; inherited {
+				continue
+			}
+			filtered = append(filtered, entry)
+		}
+		if len(filtered) == 0 {
+			config.Env = nil
+		} else {
+			config.Env = filtered
+		}
+	}
+
+	if len(config.Labels) > 0 && len(oldImg.Labels) > 0 {
+		cloned := make(map[string]string, len(config.Labels))
+		for k, v := range config.Labels {
+			if oldVal, inherited := oldImg.Labels[k]; inherited && oldVal == v {
+				continue
+			}
+			cloned[k] = v
+		}
+		if len(cloned) == 0 {
+			config.Labels = nil
+		} else {
+			config.Labels = cloned
+		}
+	}
+
+	if len(oldImg.Entrypoint) > 0 && slices.Equal(config.Entrypoint, oldImg.Entrypoint) {
+		config.Entrypoint = nil
+	}
+	if len(oldImg.Cmd) > 0 && slices.Equal(config.Cmd, oldImg.Cmd) {
+		config.Cmd = nil
+	}
+	if oldImg.WorkingDir != "" && config.WorkingDir == oldImg.WorkingDir {
+		config.WorkingDir = ""
+	}
+	if oldImg.User != "" && config.User == oldImg.User {
+		config.User = ""
+	}
+	if oldImg.StopSignal != "" && config.StopSignal == oldImg.StopSignal {
+		config.StopSignal = ""
+	}
+	if oldImg.Healthcheck != nil && healthchecksEqual(config.Healthcheck, oldImg.Healthcheck) {
+		config.Healthcheck = nil
+	}
+
+	if len(config.ExposedPorts) > 0 && len(oldImg.ExposedPorts) > 0 {
+		cloned := make(network.PortSet, len(config.ExposedPorts))
+		for port, marker := range config.ExposedPorts {
+			if _, inherited := oldImg.ExposedPorts[port.String()]; inherited {
+				if hostConfig == nil || len(hostConfig.PortBindings[port]) == 0 {
+					continue
+				}
+			}
+			cloned[port] = marker
+		}
+		if len(cloned) == 0 {
+			config.ExposedPorts = nil
+		} else {
+			config.ExposedPorts = cloned
+		}
+	}
+
+	if len(config.Volumes) > 0 && len(oldImg.Volumes) > 0 {
+		cloned := make(map[string]struct{}, len(config.Volumes))
+		for path, marker := range config.Volumes {
+			if _, inherited := oldImg.Volumes[path]; inherited {
+				continue
+			}
+			cloned[path] = marker
+		}
+		if len(cloned) == 0 {
+			config.Volumes = nil
+		} else {
+			config.Volumes = cloned
+		}
+	}
+}
+
+func healthchecksEqual(a, b *containertypes.HealthConfig) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	return slices.Equal(a.Test, b.Test) &&
+		a.Interval == b.Interval &&
+		a.Timeout == b.Timeout &&
+		a.StartPeriod == b.StartPeriod &&
+		a.StartInterval == b.StartInterval &&
+		a.Retries == b.Retries
 }
 
 // handleUpdateContainerCommand handles the update_container command from Pulse.
@@ -334,7 +451,8 @@ func (a *Agent) updateContainerWithProgress(ctx context.Context, containerID str
 		return result
 	}
 
-	recreatePlan, err := buildContainerRecreatePlan(inspect)
+	oldImage := a.inspectOldContainerImage(ctx, inspect.Image)
+	recreatePlan, err := buildContainerRecreatePlanWithOldImage(inspect, oldImage)
 	if err != nil {
 		result.Error = fmt.Sprintf("Failed to prepare container recreation: %v", err)
 		result.ReasonCode = agentexec.ActionRefusalTargetPreconditionFailed
@@ -648,7 +766,11 @@ func (a *Agent) startOriginalContainer(ctx context.Context, containerID string) 
 func (a *Agent) pullUpdateImage(ctx context.Context, imageName string) error {
 	pullCtx, cancel := context.WithTimeout(ctx, dockerImagePullTimeout)
 	defer cancel()
-	body, err := a.docker.ImagePull(pullCtx, imageName, dockerImagePullOptions{})
+	registryAuth := ""
+	if a.registryChecker != nil {
+		registryAuth = a.registryChecker.PullRegistryAuth(pullCtx, imageName)
+	}
+	body, err := a.docker.ImagePull(pullCtx, imageName, dockerImagePullOptions{RegistryAuth: registryAuth})
 	if err != nil {
 		return err
 	}
@@ -683,6 +805,22 @@ func (a *Agent) pullUpdateImage(ctx context.Context, imageName string) error {
 			return errors.New(text)
 		}
 	}
+}
+
+func (a *Agent) inspectOldContainerImage(ctx context.Context, imageID string) *image.InspectResponse {
+	imageID = strings.TrimSpace(imageID)
+	if a == nil || a.docker == nil || imageID == "" {
+		return nil
+	}
+	inspected, err := dockerCallWithRetry(ctx, dockerUpdateCallTimeout, func(callCtx context.Context) (image.InspectResponse, error) {
+		resp, _, err := a.docker.ImageInspectWithRaw(callCtx, imageID)
+		return resp, err
+	})
+	if err != nil {
+		a.logger.Debug().Err(err).Str("imageId", imageID).Msg("Could not inspect previous image defaults before container recreate")
+		return nil
+	}
+	return &inspected
 }
 
 // pulledImageID resolves the image the tag points at after a pull. It returns

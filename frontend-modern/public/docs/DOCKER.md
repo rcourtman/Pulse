@@ -451,8 +451,8 @@ application health check. Digests identify content; a difference alone does
 not establish which image is newer.
 
 **A recent check need not be a fresh registry lookup.** Successful registry
-lookups are cached for up to six hours. A container's checked timestamp can
-advance when the agent compares its current local image with a cached result.
+lookups are cached for up to six hours. A cached comparison keeps the timestamp
+of that registry lookup instead of advancing to the current time.
 The host's **Last checked** is the newest container-check time, not proof that
 every container was checked. Reloading the page does not refresh the agent's
 registry cache. A missing result or a check error is unknown, not evidence
