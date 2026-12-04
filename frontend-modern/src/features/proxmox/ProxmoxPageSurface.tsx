@@ -734,7 +734,9 @@ function ProxmoxOverview(props: ProxmoxOverviewProps) {
           from Proxmox shows the last successful poll, not current conditions.
           <Show when={stalePveDetail()}>
             {(detail) => (
-              <span class="block mt-1" data-testid="pve-overview-stale-detail">
+              // The age advances with the shared clock. Keep its minute-by-minute
+              // change from re-announcing the whole status notice.
+              <span class="block mt-1" aria-live="off" data-testid="pve-overview-stale-detail">
                 {detail()}
               </span>
             )}

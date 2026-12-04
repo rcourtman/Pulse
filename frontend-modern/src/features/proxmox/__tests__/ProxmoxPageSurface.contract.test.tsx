@@ -394,6 +394,9 @@ describe('ProxmoxPageSurface contract', () => {
     expect(detail()).toHaveTextContent(
       'Last Proxmox VE reading: pve1 10 hours ago and pve2 2 hours ago.',
     );
+    // The notice is a polite status region; the ticking age must not re-announce it.
+    expect(screen.getByTestId('pve-overview-stale-notice')).toHaveAttribute('role', 'status');
+    expect(detail()).toHaveAttribute('aria-live', 'off');
 
     setSnapshot([
       staleNode('pve1', hoursAgo(10)),
