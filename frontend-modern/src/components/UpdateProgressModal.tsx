@@ -10,6 +10,7 @@ import { LoadingSpinner } from '@/components/shared/LoadingSpinner';
 import { ProgressBar } from '@/components/shared/ProgressBar';
 import { apiFetch } from '@/utils/apiClient';
 import { logger } from '@/utils/logger';
+import { getShippedDocUrl } from '@/utils/docsLinks';
 import { updateStore } from '@/stores/updates';
 import {
   RESTART_SUSPECT_POLL_FAILURES,
@@ -22,6 +23,21 @@ import {
   shouldApplyUpdateStatus,
 } from '@/components/updateReadinessModel';
 import XIcon from 'lucide-solid/icons/x';
+
+// Help for the extraction stall seen on memory-constrained LXCs and hosts (#5422).
+const LOW_MEMORY_UPDATE_DOC_URL = `${getShippedDocUrl('AUTO_UPDATE.md')}#in-app-update-stalls-during-extraction-on-a-low-memory-lxc-or-small-host`;
+
+const formatClockTime = (timestamp: number): string =>
+  // Keep the viewer's locale, including their 12/24-hour clock.
+  new Date(timestamp).toLocaleTimeString(undefined, {
+    hour: 'numeric',
+    minute: '2-digit',
+    second: '2-digit',
+  });
+
+// Status messages end with an ellipsis ("Extracting update..."), which reads
+// oddly once the step has stopped moving.
+const stepLabel = (message: string): string => message.replace(/(?:\.{3}|\u2026)\s*$/, '');
 
 interface UpdateProgressModalProps {
   isOpen: boolean;
@@ -39,6 +55,9 @@ export function UpdateProgressModal(props: UpdateProgressModalProps) {
   const [wsDisconnected, setWsDisconnected] = createSignal(false);
   const [healthCheckAttempts, setHealthCheckAttempts] = createSignal(0);
   const [progressStalled, setProgressStalled] = createSignal(false);
+  // When the update last moved (opened, new stage, new progress or restart),
+  // so a stalled update says how long it has been sitting at its last step.
+  const [lastMovementAt, setLastMovementAt] = createSignal(Date.now());
   let pollInterval: number | undefined;
   let healthCheckTimer: number | undefined;
   let streamSilenceTimer: number | undefined;
@@ -237,6 +256,7 @@ export function UpdateProgressModal(props: UpdateProgressModalProps) {
   const armProgressStallTimer = () => {
     clearProgressStallTimer();
     setProgressStalled(false);
+    setLastMovementAt(Date.now());
     progressStallTimer = window.setTimeout(() => {
       progressStallTimer = undefined;
       if (!isComplete()) {
@@ -727,10 +747,36 @@ export function UpdateProgressModal(props: UpdateProgressModalProps) {
                 icon={<AlertTriangleIcon class="h-5 w-5" aria-hidden="true" />}
                 title="No progress reported for a while"
                 description={
-                  <span class="text-sm">
-                    The update may have finished already. Reload the page to check. Pulse keeps
-                    updating on the server either way.
-                  </span>
+                  <div class="text-sm">
+                    <p>
+                      <Show
+                        when={status()?.message}
+                        fallback={
+                          <>No update step reported since {formatClockTime(lastMovementAt())}.</>
+                        }
+                      >
+                        Last step: {stepLabel(status()!.message)} ({status()!.progress}%), unchanged
+                        since {formatClockTime(lastMovementAt())}.
+                      </Show>{' '}
+                      The update may still be working, may have finished, or may be stuck. Reloading
+                      this page does not stop it, so reload to see which version is running.
+                    </p>
+                    <Show when={status()?.status === 'extracting'}>
+                      <p class="mt-2">
+                        Extraction can stall on a host or LXC with little memory, such as 1 GiB. If
+                        it stays here, follow the{' '}
+                        <a
+                          class="font-medium underline underline-offset-2"
+                          href={LOW_MEMORY_UPDATE_DOC_URL}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                        >
+                          low-memory update steps
+                        </a>{' '}
+                        before trying again.
+                      </p>
+                    </Show>
+                  </div>
                 }
               >
                 <Button
