@@ -680,6 +680,27 @@ describe('AppLayout Issue1650 kiosk scope containment', () => {
     expect(screen.getByRole('navigation', { name: 'Primary navigation' })).toBeTruthy();
   });
 
+  it('keeps a stalled-updates notice on screen in kiosk mode, outside the hiding header', () => {
+    setKioskMode(true);
+    const { container } = renderLayout(
+      [],
+      '/docker/overview',
+      DOCKER_ONLY_VISIBILITY,
+      KIOSK_TOKEN_SCOPES,
+      () => ({
+        kind: 'state-stalled',
+        label: 'Updates stalled',
+        detail: 'Backend is reachable, but live dashboard state updates are stalled.',
+        tone: 'warning',
+      }),
+    );
+
+    const notice = screen.getByTestId('connection-status-notice');
+    expect(notice).toHaveTextContent('Live updates have stalled.');
+    expect(header(container).contains(notice)).toBe(false);
+    expect(container.querySelector('main')?.contains(notice)).toBe(false);
+  });
+
   it('redirects a scope-limited session away from settings even when kiosk is off', async () => {
     setKioskMode(false);
     renderLayout([], '/settings/infrastructure', DOCKER_ONLY_VISIBILITY, KIOSK_TOKEN_SCOPES);
