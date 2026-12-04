@@ -316,4 +316,7 @@ describe('form label audit', () => {
     expect(result.status).toBe(1);
     expect(result.stderr.match(/native <a target="_blank"> must include rel=/g)).toHaveLength(3);
   });
-});
+  // Every case runs the real audit CLI, which compiles fixtures with
+  // TypeScript, in one or more fresh Node children. Vitest's 5-second default
+  // timed out a healthy child under parallel load.
+}, 30_000);

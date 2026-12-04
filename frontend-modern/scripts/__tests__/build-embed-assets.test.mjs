@@ -174,6 +174,12 @@ syncBuiltinESMExports();
   };
 }
 
+// Each case spawns one or two real CLI children, each bounded at 15 seconds
+// by spawnSync. Vitest's 5-second default timed out healthy first children
+// under parallel load before that bound applied, so give each case the
+// children's own budget plus margin.
+const cliCaseTimeout = 35_000;
+
 function expectNoDebris(f) {
   expect(readdirSync(path.join(f.root, 'tmp')).sort()).toEqual(['locks']);
   expect(readdirSync(path.join(f.root, 'tmp', 'locks'))).toEqual([]);
@@ -205,7 +211,7 @@ describe.each([true, false])('frontend producer with previous output: %s', (prev
       files: { ...completedFiles, 'index.html': completedFiles['index.html'].replace(/<script type="importmap">.*?<\/script>/, '') },
       reason: /importmap script block missing/,
     },
-  ])('does not admit $name to canonical dist or the embed', (compiler) => {
+  ])('does not admit $name to canonical dist or the embed', { timeout: cliCaseTimeout }, (compiler) => {
     const f = fixture({ previous, ...compiler });
     const sourceBefore = tree(f.source);
     const embedBefore = tree(f.target);
@@ -226,7 +232,7 @@ describe.each([true, false])('frontend producer with previous output: %s', (prev
     expectNoDebris(f);
   });
 
-  it('publishes successful output byte-exactly and removes obsolete files', () => {
+  it('publishes successful output byte-exactly and removes obsolete files', { timeout: cliCaseTimeout }, () => {
     const f = fixture({ previous });
     const result = f.run();
     expect(result.status, result.stderr).toBe(0);
@@ -247,7 +253,7 @@ describe.each([true, false])('frontend producer with previous output: %s', (prev
   });
 });
 
-describe('producer promotion error custody', () => {
+describe('producer promotion error custody', { timeout: cliCaseTimeout }, () => {
   it.each(['backup', 'promote'])('preserves the old build after an injected %s error', (failure) => {
     const f = fixture({ failure });
     const previous = tree(f.source);
@@ -294,7 +300,7 @@ describe('producer promotion error custody', () => {
 });
 
 
-describe('producer cleanup error custody', () => {
+describe('producer cleanup error custody', { timeout: cliCaseTimeout }, () => {
   function retainedScratch(f) {
     const { file } = JSON.parse(readFileSync(path.join(f.root, 'observed-cleanup.json'), 'utf8'));
     expect(path.dirname(file)).toBe(path.dirname(f.source));
