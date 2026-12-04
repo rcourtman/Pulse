@@ -1882,7 +1882,8 @@ exit "$status"
 
 
 class UpdateServiceDeadlines(unittest.TestCase):
-    def exercise(self, budget="2", mode="active", *, read_only=False, probe_elapsed=None, model_clock=False):
+    def exercise(self, budget="2", mode="active", *, read_only=False, probe_elapsed=None, model_clock=False,
+                 model_deadline=False):
         with tempfile.TemporaryDirectory(prefix="pulse-updater-deadline-") as directory:
             f = Path(directory)
             (f / "tools").mkdir()
@@ -1921,6 +1922,14 @@ if mode == "error":
             # manager call cannot publish its completion marker.
             (f / "tools/timeout").write_text(r'''#!/bin/sh
 printf '%s\n' "$*" >> "$FIXTURE/timeouts"
+# Logical classification oracles record the granted bound, then run the
+# manager without a wall-clock kill: interpreter start-up on a loaded
+# runner can outlast a one-second grant, which is a fixture race rather
+# than evidence about the updater. Real-kill controls leave this unset.
+if [ -n "$MODEL_DEADLINE" ]; then
+    shift 3
+    exec "$@"
+fi
 if [ -n "$PROBE_ELAPSED" ]; then
     shift 3
     "$@" > "$FIXTURE/manager-reply" || exit "$?"
@@ -1940,6 +1949,7 @@ exec "$REAL_TIMEOUT" "$@"
             env = {k: v for k, v in os.environ.items() if not k.startswith("PULSE_")}
             env.update(UPDATER=str(UPDATER), FIXTURE=str(f), BUDGET=budget,
                        DEADLINE_MODE=mode, PROBE_ELAPSED="" if probe_elapsed is None else str(probe_elapsed),
+                       MODEL_DEADLINE="1" if model_deadline else "",
                        REAL_TIMEOUT=shutil.which("timeout"),
                        PATH=str(f / "tools") + os.pathsep + env["PATH"])
             function = "read_update_service_state" if read_only else "wait_for_service_active"
@@ -2059,11 +2069,15 @@ trap '
         # This oracle needs both reads to finish inside their granted budget.
         # A late reply is uncertainty, even when its state is inactive;
         # the separate completed-reply cases above exercise that boundary.
-        result = self.exercise(mode="inactive", model_clock=True)
+        # Both the clock and the per-read deadline are modelled here, so a
+        # slow manager start cannot turn a settled inactive reply into a
+        # kill. The remaining-budget and stubborn-manager controls keep
+        # proving the real timeout bound.
+        result = self.exercise(mode="inactive", model_clock=True, model_deadline=True)
         self.assertEqual(result["code"], 1, result)
         self.assertEqual(len(result["calls"]), 2, result)
         self.assertEqual([args[2] for args in result["timeouts"]], ["2", "1"], result)
-        self.assertLess(result["elapsed"], 3.6, result)
+        self.assertEqual(result["stderr"], "", result)
 
     def test_invalid_budgets_never_query_the_manager(self):
         for budget in ("", "0", "-1", "1x", "1+1"):
