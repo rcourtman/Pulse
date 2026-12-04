@@ -1,0 +1,58 @@
+{
+  "version": 1,
+  "base_sha": "d39ce0bd86f6778f098dfc3d50fddf495b4eb605",
+  "verified_at": "2026-12-04T04:12:48Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/shared/EmptyState.tsx",
+    "frontend-modern/src/features/platformPage/sharedPlatformPage.tsx",
+    "frontend-modern/src/pages/Availability.tsx",
+    "frontend-modern/src/pages/Docker.tsx",
+    "frontend-modern/src/pages/Kubernetes.tsx",
+    "frontend-modern/src/pages/Proxmox.tsx",
+    "frontend-modern/src/pages/Standalone.tsx",
+    "frontend-modern/src/pages/TrueNAS.tsx",
+    "frontend-modern/src/pages/Vmware.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/shared/EmptyState.tsx": "db365b40e9a775407ecfb7fbecfcdb690cad8da233c9a98af32019fa02b1cebd",
+    "frontend-modern/src/features/platformPage/sharedPlatformPage.tsx": "f738f0bfa848c174d9f851944a1a6b5a1b22b8ac59f72f0e0168f1e5fbcec347",
+    "frontend-modern/src/pages/Availability.tsx": "7c7aece4ef739717d4543d10ca596e408ea3e50c0e7281df5ecfc1d027e9841c",
+    "frontend-modern/src/pages/Docker.tsx": "7dccfa087b5f6e01b1b6c3fa593d672cecb07e66db3cb83ef9262ba55f59ce4e",
+    "frontend-modern/src/pages/Kubernetes.tsx": "938c92e9bf03154b4c13415d7bf7671e93e8e36ae0731155045db373888e2776",
+    "frontend-modern/src/pages/Proxmox.tsx": "baf59f9483f05a9c5addb90da721e99fd36ee3fd9d0d75af959d502681638e9f",
+    "frontend-modern/src/pages/Standalone.tsx": "f77b7a36a1e2239895e28ec2a3c239ad43c4e3af076b15a0bf747de09b68b2e2",
+    "frontend-modern/src/pages/TrueNAS.tsx": "4101a6bb2ef0f2d8da5a497428796aaf479e779445720b574d578df6f71c72e0",
+    "frontend-modern/src/pages/Vmware.tsx": "8d02a87335384bebbb3c4c752aaeafb84dc58ee56454a714e1d6d3e40bf0596a"
+  },
+  "routes": [
+    "/proxmox",
+    "/docker",
+    "/kubernetes",
+    "/truenas",
+    "/vmware",
+    "/standalone/machines",
+    "/availability"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 900
+    }
+  ],
+  "states": [
+    "Vite production builds of base d39ce0bd86 and of this change served against the same mock API and WebSocket initialState (one Proxmox node and VM, one agent machine, one Docker host and container; no Kubernetes, TrueNAS, vSphere or availability data), Chromium 141.0.7390.37",
+    "Desktop 1440x900 light and narrow 390x900 dark on every route",
+    "Populated Proxmox, Docker and Machines views: each now exposes one h1 named after its nav tab (Proxmox, Docker, Machines) ahead of the existing h2 table headings; axe page-has-heading-one cleared",
+    "Empty Kubernetes, TrueNAS, vSphere and Availability views: h1 plus the platform empty state now titled at h2, so axe reports neither page-has-heading-one nor heading-order",
+    "Hidden h1 measures 1x1 px, position absolute, inside main; screenshots pixel-identical except the animated Pulse logo and the relative Seen time, which moved because the runs were a minute apart",
+    "No page errors on any route in either build"
+  ],
+  "interactions": [
+    "Loaded each route fresh, ran axe-core over the document, enumerated headings and h1 geometry, and pixel-diffed base and after screenshots per route and viewport"
+  ]
+}

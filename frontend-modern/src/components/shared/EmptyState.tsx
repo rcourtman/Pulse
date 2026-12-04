@@ -1,4 +1,5 @@
 import { JSX, Show, mergeProps, splitProps } from 'solid-js';
+import { Dynamic } from 'solid-js/web';
 import { getEmptyStatePresentation, type EmptyStateTone } from '@/utils/emptyStatePresentation';
 
 type EmptyStateProps = {
@@ -9,6 +10,10 @@ type EmptyStateProps = {
   tone?: EmptyStateTone;
   align?: 'center' | 'left';
   variant?: 'framed' | 'panel';
+  // Defaults to h3 for empty states nested under a section heading. A state
+  // that stands in for a page's main content sits directly under the page h1
+  // and passes 2 so heading navigation does not skip a level.
+  headingLevel?: 2 | 3;
 } & JSX.HTMLAttributes<HTMLDivElement>;
 
 export function EmptyState(props: EmptyStateProps) {
@@ -24,6 +29,7 @@ export function EmptyState(props: EmptyStateProps) {
     'tone',
     'align',
     'variant',
+    'headingLevel',
     'class',
   ]);
 
@@ -63,7 +69,9 @@ export function EmptyState(props: EmptyStateProps) {
         </div>
       </Show>
 
-      <h3 class={titleClass}>{local.title}</h3>
+      <Dynamic component={local.headingLevel === 2 ? 'h2' : 'h3'} class={titleClass}>
+        {local.title}
+      </Dynamic>
 
       <Show when={local.description}>
         <p class={descriptionClass}>{local.description}</p>

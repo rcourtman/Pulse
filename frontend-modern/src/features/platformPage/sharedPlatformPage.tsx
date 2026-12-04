@@ -86,6 +86,15 @@ export function withPlatformStatusCounts<T extends string | number>(
   });
 }
 
+// Platform pages carry no visible page header on purpose: the primary platform
+// tab and the section rail frame them. Screen-reader users still need one
+// page-level heading to land on, so each platform route names itself with a
+// visually hidden h1 that matches its navigation tab label. The platform empty
+// and error states below replace a view's table, so their titles are h2.
+export function PlatformPageHeading(props: { title: string }) {
+  return <h1 class="sr-only">{props.title}</h1>;
+}
+
 export type PlatformTabSpec<TabId extends string> = {
   id: TabId;
   label: string;
@@ -244,6 +253,7 @@ export function PlatformTableEmptyState(props: {
           title={props.title}
           description={props.description}
           actions={props.actions}
+          headingLevel={2}
         />
       </div>
     </TableCard>
@@ -1123,6 +1133,7 @@ export function PlatformErrorState(props: {
       <div class="p-6">
         <EmptyState
           icon={<TriangleAlertIcon class="h-6 w-6 text-slate-400" />}
+          headingLevel={2}
           title={props.title}
           description={props.description}
           actions={
