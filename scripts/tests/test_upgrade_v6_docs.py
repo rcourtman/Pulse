@@ -308,7 +308,7 @@ class UpgradeV6DocsTest(unittest.TestCase):
     def test_v5_agent_stall_recovery_matches_installer(self):
         faq = prose(section('Do I need to uninstall my existing Pulse Unified Agents first?', '###'))
         for phrase in (
-            'from Pulse v6.4.5 to v6.10.0, and from v6.11.0-beta.1',
+            'from Pulse v6.4.5 to v6.10.0, and in v6.11.0-beta.1 and v6.11.0-beta.2',
             '`/usr/local/bin/pulse-agent`',
             '`collector-read-token` and `collector-read-agent-id`',
             '`Invalid token format. Token should be a hexadecimal string.`',
@@ -326,13 +326,37 @@ class UpgradeV6DocsTest(unittest.TestCase):
 
         # The entry names the installer commands and the error text a stalled
         # upgrade shows. Keep them in step with the installer. The affected
-        # range is fixed history (v6.4.5 to v6.10.0 and v6.11.0-beta.1), so it
+        # range is fixed history (v6.4.5 to v6.10.0, v6.11.0-beta.1 and beta.2), so it
         # stays true when the installer stops running a legacy binary.
         installer = (ROOT / 'scripts/install.sh').read_text(encoding='utf-8')
         for marker in (
             'token_args=(collector-read-token --token-file "$token_path")',
             'identity_args=(collector-read-agent-id --agent-id-file "$aid_path")',
             'fail "Invalid token format. Token should be a hexadecimal string."',
+        ):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, installer)
+
+    def test_v5_server_installer_refusal_matches_installer(self):
+        faq = prose(section('Do I need to uninstall Pulse v5 first?', '###'))
+        for phrase in (
+            'from Pulse v6.9.0, v6.10.0, v6.11.0-beta.1 and v6.11.0-beta.2',
+            '`pulse version v5.x.y`',
+            '`Cannot verify the installed Pulse edition; refusing a public build. Existing installation is unchanged.`',
+            'Releases after v6.11.0-beta.2 recognise the v5 line.',
+            '(INSTALL.md#manual-update)',
+            '`/bin/update` helper ignores `--version`',
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, faq)
+
+        # The entry quotes the refusal and says later releases accept a v5
+        # server. Keep both in step with the server installer. The affected
+        # range is fixed history, so it stays true after the next release.
+        installer = (ROOT / 'install.sh').read_text(encoding='utf-8')
+        for marker in (
+            'print_error "Cannot verify the installed Pulse edition; refusing a public build. Existing installation is unchanged."',
+            '"pulse version v5."*)',
         ):
             with self.subTest(marker=marker):
                 self.assertIn(marker, installer)

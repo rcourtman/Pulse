@@ -354,13 +354,26 @@ backups, full logs or deployment configuration.
 
 No. Upgrade the existing Pulse server installation in place.
 
+On a v5 systemd or LXC install, the signed server installer (`install.sh`)
+from Pulse v6.9.0, v6.10.0, v6.11.0-beta.1 and v6.11.0-beta.2 does not
+recognise the version line v5 prints (`pulse version v5.x.y`). It stops with
+this message:
+`Cannot verify the installed Pulse edition; refusing a public build. Existing installation is unchanged.`
+Nothing on your server has changed. Releases
+after v6.11.0-beta.2 recognise the v5 line. Download `install.sh` from the
+release you are installing, as described in
+[the manual update procedure](INSTALL.md#manual-update), not from an older
+release. If no newer release is published yet, wait for one. The v5
+`/bin/update` helper ignores `--version`, so it can offer a prerelease rather
+than the version you asked for.
+
 ### Do I need to uninstall my existing Pulse Unified Agents first?
 
 No. Use the unified installer to upgrade existing agent deployments in place. Generate the current command from **Settings → Infrastructure → Install on a host**, then run it on the host that already has the v5 agent service. You do not need to remove the old service first.
 
 There is one known problem on this path. On a host that still has the v5 agent
 binary at `/usr/local/bin/pulse-agent`, the agent installer from Pulse v6.4.5
-to v6.10.0, and from v6.11.0-beta.1, can stop with no output just after its
+to v6.10.0, and in v6.11.0-beta.1 and v6.11.0-beta.2, can stop with no output just after its
 preflight checks. It is waiting on the old v5 binary, which does not know the
 newer `collector-read-token` and `collector-read-agent-id` commands and starts
 running as an ordinary agent instead. If you interrupt that process, the
