@@ -338,6 +338,7 @@ func (q *TaskQueue) removeLocked(key taskQueueKey, entry *scheduledTaskEntry) {
 
 func (q *TaskQueue) forgetEntryLocked(key taskQueueKey) {
 	delete(q.entries, key)
+	q.claimProgress.forget(key)
 	if key.kind == InstanceTypeAvailability {
 		delete(q.availabilityEntries, key.name)
 	}

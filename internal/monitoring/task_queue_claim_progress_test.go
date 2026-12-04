@@ -79,6 +79,73 @@ func TestPollClaimProgressStall(t *testing.T) {
 		}
 	})
 
+	t.Run("one hung target does not flap while a slower target keeps returning", func(t *testing.T) {
+		// pbs polls every five minutes, longer than the stall threshold, so
+		// it sits idle past the threshold between returns. The pve hang is
+		// one slow target, not a stopped scheduler, at every point.
+		var p pollClaimProgress
+		start := now.Add(-time.Hour)
+		p.claim(pbs, start.Add(-time.Second))
+		p.release(pbs, start, true)
+		p.claim(pve, start.Add(time.Second))
+		const cadence = 5 * time.Minute
+		nextPBS := start.Add(cadence)
+		for at := start.Add(cadence + 2*time.Second); at.Before(now); at = at.Add(10 * time.Second) {
+			if !at.Before(nextPBS) {
+				p.claim(pbs, nextPBS)
+				p.release(pbs, nextPBS.Add(time.Second), true)
+				nextPBS = nextPBS.Add(cadence)
+			}
+			if _, stalled := p.stall(at, after); stalled {
+				t.Fatalf("one hung target reported a stall at %s, %s after the last pbs return", at, at.Sub(nextPBS.Add(-cadence+time.Second)))
+			}
+		}
+	})
+
+	t.Run("a target that left the queue no longer shows progress", func(t *testing.T) {
+		var p pollClaimProgress
+		p.claim(pve, now.Add(-time.Hour))
+		p.claim(pbs, now.Add(-10*time.Minute))
+		p.release(pbs, now.Add(-10*time.Minute+time.Second), true)
+		if _, stalled := p.stall(now, after); stalled {
+			t.Fatal("a target that returned after the hang began did not count")
+		}
+		p.forget(pbs)
+		progress, stalled := p.stall(now, after)
+		if !stalled {
+			t.Fatal("a removed target kept vouching for the only remaining, hung target")
+		}
+		if want := now.Add(-time.Hour); !progress.Equal(want) {
+			t.Fatalf("progress = %s, want hung claim %s", progress, want)
+		}
+	})
+
+	t.Run("a new claim neither causes nor clears a wedge", func(t *testing.T) {
+		var p pollClaimProgress
+		p.claim(pve, now.Add(-10*time.Minute))
+		p.claim(pbs, now.Add(-5*time.Minute))
+		if _, stalled := p.stall(now, after); !stalled {
+			t.Fatal("two wedged claims were not a stall")
+		}
+		p.claim(taskQueueKey{InstanceTypePMG, "pmg-a"}, now.Add(-time.Second))
+		if _, stalled := p.stall(now, after); !stalled {
+			t.Fatal("a claim still inside its budget hid the wedged workers")
+		}
+	})
+
+	t.Run("a target that wedges later restarts the comparison", func(t *testing.T) {
+		// pbs returned after pve hung, then hung itself: nothing has
+		// returned since the most recent wedge, so polling has stopped.
+		var p pollClaimProgress
+		p.claim(pve, now.Add(-time.Hour))
+		p.claim(pbs, now.Add(-30*time.Minute))
+		p.release(pbs, now.Add(-30*time.Minute+time.Second), true)
+		p.claim(pbs, now.Add(-20*time.Minute))
+		if _, stalled := p.stall(now, after); !stalled {
+			t.Fatal("every scheduled target wedged without a later return was not a stall")
+		}
+	})
+
 	t.Run("a claim handed back unstarted is not a return", func(t *testing.T) {
 		var p pollClaimProgress
 		p.claim(pve, now.Add(-10*time.Minute))
@@ -121,6 +188,31 @@ func TestTaskQueueTracksClaimsForPollStall(t *testing.T) {
 	if _, stalled := q.pollClaimStall(time.Now().Add(time.Hour), after); stalled {
 		t.Fatal("a returned claim kept the stall alive")
 	}
+
+	// A target that returned after a hang began shows the scheduler is
+	// serving others, until it is removed from the queue.
+	hung := task
+	hung.NextRun = time.Now().Add(-time.Second)
+	q.Upsert(hung)
+	if claimed, ok := q.WaitNext(ctx); !ok || claimed.InstanceName != hung.InstanceName {
+		t.Fatalf("hung pve task was not claimed: %+v ok=%t", claimed, ok)
+	}
+	q.Upsert(ScheduledTask{InstanceType: InstanceTypePBS, InstanceName: "pbs-a", NextRun: time.Now().Add(-time.Second), Interval: 10 * time.Second})
+	pbsTask, ok := q.WaitNext(ctx)
+	if !ok || pbsTask.InstanceName != "pbs-a" {
+		t.Fatalf("due pbs task was not claimed: %+v ok=%t", pbsTask, ok)
+	}
+	pbsNext := pbsTask
+	pbsNext.NextRun = time.Now().Add(time.Hour)
+	q.completeClaim(pbsTask, pbsNext, pollOnCadence)
+	if _, stalled := q.pollClaimStall(time.Now().Add(after), after); stalled {
+		t.Fatal("an idle target that returned after the hang began did not count")
+	}
+	q.Remove(InstanceTypePBS, "pbs-a")
+	if _, stalled := q.pollClaimStall(time.Now().Add(after), after); !stalled {
+		t.Fatal("a removed target kept vouching for the hung one")
+	}
+	q.completeClaim(hung, ScheduledTask{}, noPollReschedule)
 
 	var nilQueue *TaskQueue
 	if _, stalled := nilQueue.pollClaimStall(time.Now(), after); stalled {
