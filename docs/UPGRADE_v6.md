@@ -490,8 +490,8 @@ configured URL and its resolved IP addresses:
   (`169.254.0.0/16`, `fe80::/10`, including rootless Podman `pasta` host
   gateways such as `169.254.1.1`), cloud metadata endpoints
   (`169.254.169.254`, `metadata.google.internal`, `metadata.goog`), multicast,
-  unspecified addresses (`0.0.0.0`, `::`), and IPv6 transition addresses
-  embedding any blocked IPv4 destination.
+  and unspecified addresses (`0.0.0.0`, `::`). From v6.2.0, IPv6 transition
+  addresses embedding any blocked IPv4 destination are blocked too.
 - **Same-origin redirects only:** every redirect hop is re-checked against the
   same IP policy and must keep the same scheme, host, and effective port
   (`redirects must stay on the same origin`).
