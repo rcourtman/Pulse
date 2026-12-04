@@ -304,7 +304,9 @@ When Pulse fetches OIDC discovery, JWKS, token, or userinfo endpoints, downloads
 - **Blocked by default:** loopback (`127.0.0.0/8`, `::1`), link-local (`169.254.0.0/16`, `fe80::/10`), cloud metadata endpoints (`169.254.169.254`, `metadata.google.internal`, `metadata.goog`), multicast, unspecified addresses (`0.0.0.0`, `::`), and IPv6 transition addresses embedding any blocked IPv4 destination.
 - **Same-origin redirects only:** every redirect hop is re-checked against the same IP policy and must keep the same scheme, host, and effective port (`redirects must stay on the same origin`). Configure the final `https://` issuer or metadata URL directly rather than relying on an `http://` to `https://` or cross-host redirect.
 
-If your identity provider runs on the same machine as Pulse (for example in Docker or rootless Podman), a hostname resolving only to loopback or a link-local host gateway (such as `169.254.1.1`) is rejected by default. Reach the provider over a routable private LAN/VLAN or shared container-network address instead, and keep TLS verification enabled.
+If your identity provider runs on the same machine as Pulse (for example in Docker or rootless Podman), a hostname resolving only to loopback or a link-local host gateway (such as `169.254.1.1`) is rejected. Pulse has no setting to allow these addresses for SSO. Reach the provider over a routable private LAN/VLAN or shared container-network address instead, and keep TLS verification enabled.
+
+That address only works if the provider, or the reverse proxy in front of it, is listening on it and Pulse can reach it from inside its container. With rootless Podman's default `pasta` networking, a request from the container to the host's own LAN address can be refused. A proxy started by host socket activation may not listen on a container-network address at all. Use **Test** in the provider editor to check an address before you save it.
 
 ### Safe diagnosis
 
