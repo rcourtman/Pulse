@@ -877,7 +877,9 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
 
         for phrase in (
             "**Machines** (`/standalone/machines`) keep last-known metrics visible when a Pulse Agent stops reporting",
-            "`health.verdict` is `stale`, `telemetry_stale` is recorded, `sourceStatus.agent` is impaired, `agent.stale` is true, or `lastSeen` is older than 5 minutes",
+            "when `agent.stale` is true, `lastSeen` is older than 5 minutes, the agent source records an error or an impaired status, or backend `health.verdict` is `stale` for the agent itself",
+            "A host whose agent is still reporting is not marked **Stale** when only another source on it, such as an availability check or Docker, stalls.",
+            "**Temp** column shows a stale host's reading as last known without threshold colour",
             "moving the host out of **Healthy** into **Degraded** with an amber **Stale** status indicator",
             "keeping explicit **Offline** and awaiting-first-report states distinct",
             "`Telemetry is stale for <host> (<age>). CPU, memory, disk, and sensor readings shown are last known values until their agents report again.`",
