@@ -32,6 +32,7 @@ import {
   type PrimaryPlatformNavId,
 } from '@/features/platformNavigation/platformNavigationModel';
 import { OrgSwitcher } from '@/components/OrgSwitcher';
+import { ConnectionStatusNotice } from '@/components/ConnectionStatusNotice';
 import { openWhatsNewDialog } from '@/components/WhatsNewCard';
 import { normalizeReleaseVersion } from '@/components/updateVersion';
 import { isReleaseVersion } from '@/components/whatsNewModel';
@@ -952,6 +953,12 @@ export function AppLayout(props: AppLayoutProps) {
           />
         </div>
       </header>
+
+      <ConnectionStatusNotice
+        connectionStatus={props.connectionStatus}
+        lastUpdateText={props.lastUpdateText}
+        class="mb-1 sm:mb-2"
+      />
 
       <Show when={!kioskMode()}>
         <nav
