@@ -60,3 +60,16 @@ jobs:
           python3 scripts/tests/test_recovery_stale_help_docs.py
           python3 scripts/tests/test_unified_resources_stale_help_docs.py
           python3 scripts/tests/test_kubernetes_cluster_health_help_docs.py
+          python3 scripts/tests/test_actions_patrol_and_resources_auth_docs.py
+          python3 scripts/tests/test_agent_update_and_availability_auth_docs.py
+          python3 scripts/tests/test_alerting_and_org_auth_docs.py
+          python3 scripts/tests/test_api_business_branding_docs.py
+          python3 scripts/tests/test_faq_degraded_collection_and_sso_docs.py
+          python3 scripts/tests/test_map_stale_help_docs.py
+          python3 scripts/tests/test_patrol_filesystem_verdict_help_docs.py
+          python3 scripts/tests/test_patrol_qualification_and_metrics_docs.py
+          python3 scripts/tests/test_physical_disk_stale_help_docs.py
+          python3 scripts/tests/test_rbac_seat_limit_docs.py
+          python3 scripts/tests/test_relay_and_map_docs.py
+          python3 scripts/tests/test_reporting_schedule_docs.py
+          python3 scripts/tests/test_workplace_help_docs.py
