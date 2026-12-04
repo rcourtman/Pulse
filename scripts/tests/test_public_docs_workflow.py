@@ -320,7 +320,10 @@ class PublicDocsWorkflowTest(unittest.TestCase):
         self.assertIn("          fetch-depth: 2\n", step_body(audit, "Checkout"))
         step = step_body(audit, PUBLIC_DOCS_MERGE_STEP)
         self.assertIn("if: github.event_name == 'pull_request'", step)
-        self.assertIn("${{ github.event.pull_request.base.sha }}", step)
+        # Bind to the checked-out merge commit, not the event's base.sha,
+        # which can predate the merge when the base moves as the PR opens.
+        self.assertIn("${{ github.event.pull_request.head.sha }}", step)
+        self.assertNotIn("github.event.pull_request.base.sha", step)
         self.assertNotIn("continue-on-error:", audit)
         command = step_script(source, "audit", PUBLIC_DOCS_MERGE_STEP)
 
@@ -338,9 +341,9 @@ class PublicDocsWorkflowTest(unittest.TestCase):
                 file.parent.mkdir(parents=True, exist_ok=True)
                 file.write_text(content, encoding="utf-8")
 
-            def validate(base, **overrides):
+            def validate(head, **overrides):
                 return subprocess.run(["bash", "-e", "-o", "pipefail", "-c", command],
-                                      cwd=repo, env=dict(env, PUBLIC_DOCS_BASE_SHA=base, **overrides),
+                                      cwd=repo, env=dict(env, PULL_REQUEST_HEAD_SHA=head, **overrides),
                                       capture_output=True, text=True, timeout=10)
 
             git("init", "-q", "-b", "main")
@@ -363,24 +366,33 @@ class PublicDocsWorkflowTest(unittest.TestCase):
                     git("switch", "-qc", branch, old_base)
                     write("docs/MAP.md", "# Map\n\nExisting prose — not in this PR.\n\n" + sentence + "\n")
                     git("commit", "-qam", branch)
+                    head = git("rev-parse", "HEAD")
                     git("switch", "-qc", f"merge-{branch}", base)
                     git("merge", "-q", "--no-ff", "-m", "PR merge tree", branch)
-                    result = validate(base)
+                    # The PR branched from old_base and the event may still
+                    # name it, but the merge commit's own parent is base.
+                    result = validate(head, PUBLIC_DOCS_BASE_SHA=old_base)
                     self.assertEqual(result.returncode, expected, result.stdout + result.stderr)
                     if expected:
                         self.assertIn("docs/MAP.md:5: avoid em dashes", result.stderr)
-            for wrong_base in ("", "0" * 40, old_base, git("rev-parse", "HEAD")):
-                with self.subTest(wrong_base=wrong_base):
-                    result = validate(wrong_base)
+            for wrong_head in ("", "0" * 40, old_base, base, git("rev-parse", "HEAD")):
+                with self.subTest(wrong_head=wrong_head):
+                    result = validate(wrong_head)
                     self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
                     self.assertIn("exact PR merge base", result.stdout)
+            # A checkout that is not a PR merge commit has no exact merge base.
+            git("switch", "-q", "good")
+            result = validate(git("rev-parse", "HEAD"))
+            self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+            self.assertIn("exact PR merge base", result.stdout)
 
             # A real empty diff succeeds. Failure to produce one does not.
             git("switch", "-qc", "no-doc-edits", base)
             git("commit", "--allow-empty", "-qm", "unrelated change")
+            no_doc_head = git("rev-parse", "HEAD")
             git("switch", "-qc", "merge-no-doc-edits", base)
             git("merge", "-q", "--no-ff", "-m", "PR merge tree", "no-doc-edits")
-            result = validate(base)
+            result = validate(no_doc_head)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
             git_path = shutil.which("git")
@@ -389,7 +401,7 @@ class PublicDocsWorkflowTest(unittest.TestCase):
                   'if [ "$1" = diff ]; then exit 128; fi\n'
                   f'exec {shlex.quote(git_path)} "$@"\n')
             (repo / "fixture-bin/git").chmod(0o700)
-            result = validate(base, PATH=f"{repo / 'fixture-bin'}{os.pathsep}{env['PATH']}")
+            result = validate(no_doc_head, PATH=f"{repo / 'fixture-bin'}{os.pathsep}{env['PATH']}")
             self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
             self.assertIn("Cannot read the required public documentation diff", result.stderr)
 
