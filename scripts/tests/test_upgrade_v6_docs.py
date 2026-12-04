@@ -325,6 +325,17 @@ class UpgradeV6DocsTest(unittest.TestCase):
         manual = prose(section('Does upgrading the Pulse server prove that all agents have upgraded?', '###'))
         self.assertIn('(#do-i-need-to-uninstall-my-existing-pulse-unified-agents-first)', manual)
         self.assertIn('do-i-need-to-uninstall-my-existing-pulse-unified-agents-first', anchors_for(GUIDE))
+        # The agent guide's manual-update advice for v5 agents sends readers
+        # to these steps instead of a rerun of a stalled command.
+        agent_guide = ' '.join((ROOT / 'docs/UNIFIED_AGENT.md').read_text(encoding='utf-8').split())
+        self.assertIn(
+            'served by Pulse v6.4.5 to v6.10.0, v6.11.0-beta.1 or v6.11.0-beta.2 can stop with no output',
+            agent_guide,
+        )
+        self.assertIn(
+            '(UPGRADE_v6.md#do-i-need-to-uninstall-my-existing-pulse-unified-agents-first)',
+            agent_guide,
+        )
 
         # The entry names the installer commands and the error text a stalled
         # upgrade shows, and says later installers skip an installed agent that
