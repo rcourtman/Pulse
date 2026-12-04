@@ -6112,7 +6112,11 @@ func TestRootInstallReleaseSelectionRejectsChartAndUnknownMetadata(t *testing.T)
 // In particular, a mistaken remove choice exits before any real removal code.
 func TestRootInstallExistingMenuRequiresExactAutomaticIntent(t *testing.T) {
 	t.Parallel()
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	// Hang guard for the whole suite only: every case already bounds its own
+	// installer run at 15s. The suite takes about 9s on an idle ARM64 runner,
+	// but a starved runner has run sibling suites ten times slower, and 30s
+	// then killed passing controls mid-run.
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "python3", repoFile("scripts", "tests", "test_server_update_menu.py"), "-v")
 	cmd.Env = append(os.Environ(), "PULSE_INSTALLER_UNDER_TEST="+repoFile("install.sh"))
