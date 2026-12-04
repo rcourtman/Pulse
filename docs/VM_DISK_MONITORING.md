@@ -343,6 +343,16 @@ guest agent is stopped. Keep memory-file access separate from filesystem access;
 see [Windows readings after a Pulse restart](#windows-readings-after-a-pulse-restart)
 before changing permissions or services.
 
+If Pulse sends the `/proc/meminfo` read but can't confirm that it finished,
+for example because the guest agent timed out or sent an incomplete reply,
+Pulse pauses every guest-agent read for that VM for about a minute. Disk
+readings can show as paused during that minute. When the VM has never returned
+a memory reading, Pulse now waits five minutes before sending that memory read
+again, so a read that never completes no longer pauses disk readings on every
+poll. A VM with an earlier successful memory reading keeps it, with its
+original time, and Pulse tries again after the pause. Fewer repeated commands
+do not change [Backup safety](#backup-safety).
+
 Do not grant Administrator or guest execution/write permissions to diagnose a
 missing disk value. The built-in `PVEAuditor` role cannot be modified; use a
 custom monitoring role if the required read privileges are absent.
