@@ -9576,6 +9576,16 @@ never through the threshold colour classes, so a retained reading cannot look
 hot or healthy. Table, drawer and pool surfaces share that one decision in
 `frontend-modern/src/features/storageBackups/diskPresentation.ts` rather than
 each re-reading `collection.temperature`.
+
+Disk source staleness reaches the pool drawer the same way. The linked-disk
+model in
+`frontend-modern/src/features/storageBackups/storagePoolDetailPresentation.ts`
+carries the shared `getPhysicalDiskStaleDetail` text, and
+`storagePoolDrawerPresentation.ts` renders it as one wrapping warning
+`makeDetailRow` in the existing Worth checking block and as a "Stale data:"
+suffix on the linked-disk hover summary. It adds no new primitive, tone or
+layout, and does not re-read `sourceStatus` outside the shared freshness
+helper.
 That decision and its class now live in the small
 `frontend-modern/src/features/storageBackups/diskTemperaturePresentation.ts`
 module, which `diskPresentation.ts` re-exports, so the Machines table and the
