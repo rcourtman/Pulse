@@ -5470,6 +5470,25 @@ rollback boundary unchanged.
 Vitest floor to 4.1.12 and the reviewed `dompurify` floor to 3.4.17, so a later
 downgrade is rejected.
 
+### Reviewed DOMPurify 3.5.0 advisory floor (4 Dec 2026)
+
+`frontend-modern/package.json` moves `dompurify` to `^3.5.0` and
+`frontend-modern/package-lock.json` locks 3.5.0 with its unchanged optional
+`@types/trusted-types` edge. `GHSA-qm7q-q8h9-jg8q` and `GHSA-hrxw-jjj6-2g2j`,
+published on 4 December 2026, affect the locked 3.4.17 and are cleared by
+3.5.0, which fixes further `SAFE_FOR_TEMPLATES` reparse bypasses and
+`IN_PLACE` fail-closed gaps; upstream publishes no further 3.4.x release.
+DOMPurify ships in the frontend bundle. Its 3.5.0 behaviour changes affect DOM
+node and `IN_PLACE` input, custom elements inside SVG or MathML, and
+`sanitize()` calls made from hooks. Pulse sanitizes rendered Markdown and chat
+HTML as strings, without `IN_PLACE`, DOM input or custom-element handling, and
+its one `afterSanitizeAttributes` hook only sets link `target` and `rel`, so
+those changes do not apply. The installer, artifact, signing, promotion and rollback boundary is
+unchanged. The Dependabot proposal for the same version (#5877) cannot carry
+this contract update and is superseded by this change.
+`frontend-modern/src/security/__tests__/dependencySecurity.test.ts` raises the
+reviewed `dompurify` floor to 3.5.0, so a later downgrade is rejected.
+
 ### Reviewed @types/node 26.6.2 refresh
 
 The 2026-09-23 `npm-minor-patch` group (Dependabot #2189) advances the
