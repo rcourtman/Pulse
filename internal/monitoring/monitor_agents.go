@@ -2631,6 +2631,15 @@ func (m *Monitor) supersedeStaleDockerHostDuplicates(current models.DockerHost, 
 
 // ApplyDockerReport ingests a Docker / Podman module report into the shared state.
 func (m *Monitor) ApplyDockerReport(report agentsdocker.Report, tokenRecord *config.APITokenRecord) (models.DockerHost, error) {
+	finish := m.trackAgentReportApply()
+	completed := false
+	defer func() { finish(completed) }()
+	host, err := m.applyDockerReport(report, tokenRecord)
+	completed = err == nil
+	return host, err
+}
+
+func (m *Monitor) applyDockerReport(report agentsdocker.Report, tokenRecord *config.APITokenRecord) (models.DockerHost, error) {
 	if mock.IsMockEnabled() {
 		// See ApplyHostReport: mock mode drops real push-based reports rather
 		// than mixing real containers into the fixture fabric.
@@ -3701,6 +3710,15 @@ func (m *Monitor) ApplyHostReport(report agentshost.Report, tokenRecord *config.
 // accepted=true ONLY when the live report was accepted and applied (false for
 // mock-mode discards and stale/duplicate ordering rejections).
 func (m *Monitor) ApplyHostReportWithStatus(report agentshost.Report, tokenRecord *config.APITokenRecord) (models.Host, bool, error) {
+	finish := m.trackAgentReportApply()
+	completed := false
+	defer func() { finish(completed) }()
+	host, accepted, err := m.applyHostReportWithStatus(report, tokenRecord)
+	completed = err == nil
+	return host, accepted, err
+}
+
+func (m *Monitor) applyHostReportWithStatus(report agentshost.Report, tokenRecord *config.APITokenRecord) (models.Host, bool, error) {
 	if mock.IsMockEnabled() {
 		// Mock mode suspends real pull-based collection outright (PVE/PBS/PMG
 		// clients are never built), and push-based agent reports get the same

@@ -127,22 +127,26 @@ const deadManPollStallGrace = 2 * time.Minute
 
 // deadManMonitoringProgress is the progress the external watchdog checks. The
 // monitor loop's own ticker proves the loop is scheduling, but not that polls
-// return: when every claimed poll has been out past its timeout and none has
-// come back, report the last poll progress instead so the watchdog signals a
-// stall rather than a healthy heartbeat.
+// return or that agent reports are applied: when every claimed poll has been
+// out past its timeout and none has come back, or agent report applies are
+// wedged and none has completed since, report the earliest such progress
+// instead so the watchdog signals a stall rather than a healthy heartbeat.
 func (m *Monitor) deadManMonitoringProgress() time.Time {
 	if m == nil {
 		return time.Time{}
 	}
-	var loop time.Time
+	var progress time.Time
 	if value := m.deadManProgressUnixNano.Load(); value > 0 {
-		loop = time.Unix(0, value).UTC()
+		progress = time.Unix(0, value).UTC()
 	}
-	stalledAt, stalled := m.taskQueue.pollClaimStall(time.Now(), m.taskExecutionTimeout("")+deadManPollStallGrace)
-	if stalled && (loop.IsZero() || stalledAt.Before(loop)) {
-		return stalledAt.UTC()
+	now := time.Now()
+	if stalledAt, stalled := m.taskQueue.pollClaimStall(now, m.taskExecutionTimeout("")+deadManPollStallGrace); stalled && (progress.IsZero() || stalledAt.Before(progress)) {
+		progress = stalledAt.UTC()
 	}
-	return loop
+	if stalledAt, stalled := m.agentReportApplies.stall(now, agentReportApplyStallAfter); stalled && (progress.IsZero() || stalledAt.Before(progress)) {
+		progress = stalledAt.UTC()
+	}
+	return progress
 }
 
 // SetAlertTriggeredAICallback sets an additional callback for AI analysis when alerts fire

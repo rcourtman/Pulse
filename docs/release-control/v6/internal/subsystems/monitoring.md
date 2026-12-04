@@ -9923,8 +9923,8 @@ watchdog. A separate worker emits one success signal per minute, while a
 proves that the polling scheduler itself is still progressing. A stale marker
 causes the worker to send the provider's `/fail` signal and raise a critical
 system alert; the worker's own timer can never count as monitoring progress.
-The marker measures the canonical loop, not agent intake or per-provider
-success. Poll completion is checked separately: `TaskQueue` records when each
+The marker measures the canonical loop, not per-provider success. Poll
+completion is checked separately: `TaskQueue` records when each
 claim leaves the heap and when each target last returned an admitted claim,
 under a lock the watchdog read takes without the queue mutex. A claim out
 longer than the poll task timeout plus `deadManPollStallGrace` is wedged. When
@@ -9940,6 +9940,20 @@ dispatcher handing back a claim it never admitted is not a return, and a
 target removed from the queue stops counting as progress.
 `TestPollClaimProgressStall`, `TestTaskQueueTracksClaimsForPollStall`, and
 `TestDeadManMonitoringProgressReportsWedgedPolls` pin these boundaries.
+Agent intake is checked the same way, because host, Docker and Kubernetes
+reports are applied on request goroutines rather than through the poll
+scheduler, and an agent-only install has an empty queue.
+`ApplyHostReportWithStatus`, `ApplyDockerReport` and `ApplyKubernetesReport`
+record each apply's start and, on an error-free return, its completion in
+`agentReportApplyProgress`, under a lock never held during the apply. An apply
+running for `agentReportApplyStallAfter` (three minutes) is wedged; when no
+apply has completed since the most recently wedged one started,
+`deadManMonitoringProgress` reports the earliest of the loop marker, the poll
+stall time and the intake stall time. A rejected report is not progress, an
+apply that panics still leaves the in-flight set, and no apply in flight is
+never a stall. `TestAgentReportApplyProgressStall`,
+`TestDeadManMonitoringProgressReportsWedgedAgentReports` and
+`TestApplyHostReportTracksBlockedApplyForWatchdog` pin these boundaries.
 Ordinary idle time and provider backoff
 do not stop the loop's marker. HTTP liveness remains independent.
 The external sender never waits for the alert manager to raise, refresh, or

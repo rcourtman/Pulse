@@ -98,6 +98,15 @@ func resolveKubernetesClusterIdentifierWithActiveTokens(identifier string, token
 
 // ApplyKubernetesReport ingests a Kubernetes agent report into state.
 func (m *Monitor) ApplyKubernetesReport(report agentsk8s.Report, tokenRecord *config.APITokenRecord) (models.KubernetesCluster, error) {
+	finish := m.trackAgentReportApply()
+	completed := false
+	defer func() { finish(completed) }()
+	cluster, err := m.applyKubernetesReport(report, tokenRecord)
+	completed = err == nil
+	return cluster, err
+}
+
+func (m *Monitor) applyKubernetesReport(report agentsk8s.Report, tokenRecord *config.APITokenRecord) (models.KubernetesCluster, error) {
 	if mock.IsMockEnabled() {
 		// See ApplyHostReport: mock mode drops real push-based reports rather
 		// than mixing a real cluster into the fixture fabric.

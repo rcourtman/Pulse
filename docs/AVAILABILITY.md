@@ -138,7 +138,7 @@ sender or a stale browser status read:
 | **Status read overdue** | The browser has not received a fresh watchdog status read for two 30-second poll intervals (60 seconds). Displayed figures are the last known snapshot until a new read succeeds. |
 | **Status unavailable** | The latest watchdog status request failed or returned an incomplete snapshot (including a `healthy` response without a recorded successful heartbeat). Use **Refresh** to retry. Any figures shown below remain the last known snapshot rather than claiming recovery. |
 | **Delivery failing** | Pulse could not deliver a heartbeat to the configured watchdog URL. Check **Consecutive failures** and any recorded error message. |
-| **Monitoring stalled** | Pulse's monitoring loop or its in-progress polls stalled, and Pulse sent a `/fail` signal to the watchdog. |
+| **Monitoring stalled** | Pulse's monitoring loop, its in-progress polls or its agent report processing stalled, and Pulse sent a `/fail` signal to the watchdog. |
 | **Starting** / **Not configured** / **Configuration invalid** / **Configuration unavailable** | Startup or watchdog configuration states before ordinary heartbeats can run. |
 
 After a restart, **Last interruption** records any monitoring gap of two minutes
