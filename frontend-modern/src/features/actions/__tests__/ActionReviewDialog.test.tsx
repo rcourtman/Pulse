@@ -689,4 +689,86 @@ describe('ActionReviewDialog trust gates', () => {
     expect(screen.queryByRole('button', { name: 'Approve' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Run action' })).toBeNull();
   });
+
+  it('auto-polls pending receipts and updates to the settled outcome without manual clicks', async () => {
+    vi.useFakeTimers();
+    const pending = waitingDetail(new Date().toISOString());
+    const settled: ActionDetailResponse = {
+      ...pending,
+      audit: {
+        ...pending.audit,
+        state: 'failed',
+        result: {
+          success: false,
+          actionResultV2: {
+            version: 2,
+            execution: {
+              status: 'failed',
+              reasonCode: 'update_failed_rolled_back',
+              summary: 'The update failed and the agent rolled back to the original container.',
+            },
+            verification: { status: 'inconclusive', evidenceClass: 'none' },
+            compensation: {
+              support: 'declared',
+              status: 'succeeded',
+              summary:
+                'The update failed and Pulse confirmed the original container was restored and is running.',
+            },
+          },
+        },
+      },
+      attempt: { ...pending.attempt!, state: 'receipt_recorded' },
+      receipt: {
+        attemptId: 'attempt-1',
+        actionId: 'action-1',
+        transportRequestId: 'attempt-1',
+        receivedAt: new Date().toISOString(),
+      },
+    };
+    vi.mocked(ResourceActionsAPI.getAction).mockResolvedValueOnce(settled);
+
+    const [selected, setSelected] = createSignal(pending);
+    render(() => (
+      <ActionReviewDialog detail={selected()} onClose={vi.fn()} onChanged={setSelected} />
+    ));
+
+    expect(screen.getByTestId('action-receipt-waiting')).toBeVisible();
+    expect(screen.getByText(/Checking automatically every few seconds/)).toBeVisible();
+
+    await vi.advanceTimersByTimeAsync(4000);
+
+    await waitFor(() => {
+      expect(ResourceActionsAPI.getAction).toHaveBeenCalledWith('action-1');
+      expect(screen.queryByTestId('action-receipt-waiting')).toBeNull();
+    });
+    expect(screen.getByTestId('action-outcome-headline')).toHaveTextContent(
+      'Action failed, and Pulse confirmed the previous state was restored.',
+    );
+  });
+
+  it('explains connection loss calmly inside the waiting banner when execute fails into receipt_pending', async () => {
+    const audit = makeAudit('resolved', '2099-01-01T00:00:00Z');
+    audit.state = 'approved';
+    const pending = waitingDetail(new Date().toISOString());
+    vi.mocked(ResourceActionsAPI.executeAction).mockRejectedValueOnce(
+      new Error('504 Gateway Timeout'),
+    );
+    vi.mocked(ResourceActionsAPI.getAction).mockResolvedValueOnce(pending);
+
+    const [selected, setSelected] = createSignal(detail(audit));
+    render(() => (
+      <ActionReviewDialog detail={selected()} onClose={vi.fn()} onChanged={setSelected} />
+    ));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Run action' }));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('action-receipt-waiting')).toBeVisible();
+    });
+    expect(screen.getByTestId('action-receipt-waiting-note')).toHaveTextContent(
+      /Pulse already sent this action once\. Checking automatically/,
+    );
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.queryByText('504 Gateway Timeout')).toBeNull();
+  });
 });

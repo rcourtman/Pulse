@@ -1,6 +1,6 @@
 import { For, Show, createMemo, type Component } from 'solid-js';
 import ChevronDownIcon from 'lucide-solid/icons/chevron-down';
-import type { ActionAuditRecord, ActionDetailResponse } from '@/types/actionAudit';
+import type { ActionAuditRecord, ActionDetailResponse, ActionResultV2 } from '@/types/actionAudit';
 import {
   formatActionName,
   formatEvidenceClass,
@@ -11,6 +11,90 @@ import {
   verificationTruthLabel,
 } from './actionPresentation';
 import { getAPTActionPresentation } from './aptActionPresentation';
+
+type OutcomeHeadline = {
+  tone: 'success' | 'warning' | 'danger';
+  title: string;
+  detail?: string;
+};
+
+const getOutcomeHeadline = (truth: ActionResultV2): OutcomeHeadline => {
+  const execSummary = truth.execution.summary?.trim();
+  const compSummary = truth.compensation.summary?.trim();
+  const verifySummary = truth.verification.summary?.trim();
+
+  if (truth.execution.status === 'failed' || truth.execution.status === 'inconclusive') {
+    if (truth.compensation.status === 'succeeded') {
+      return {
+        tone: 'warning',
+        title: 'Action failed, and Pulse confirmed the previous state was restored.',
+        detail: execSummary || compSummary,
+      };
+    }
+    if (truth.compensation.status === 'inconclusive') {
+      return {
+        tone: 'warning',
+        title: 'Action failed. The agent reported rolling back, but restoration was not verified.',
+        detail: execSummary || compSummary,
+      };
+    }
+    if (truth.compensation.status === 'failed') {
+      return {
+        tone: 'danger',
+        title: 'Action failed and automatic recovery did not complete.',
+        detail: compSummary || execSummary,
+      };
+    }
+    if (truth.execution.status === 'failed') {
+      return {
+        tone: 'danger',
+        title: 'Action failed.',
+        detail: execSummary || verifySummary,
+      };
+    }
+  }
+
+  if (truth.execution.status === 'not_run') {
+    return {
+      tone: 'warning',
+      title: 'Action stopped before making changes.',
+      detail: execSummary,
+    };
+  }
+
+  if (truth.verification.status === 'contradicted') {
+    return {
+      tone: 'danger',
+      title: 'Action ran, but the resource is not in the expected state.',
+      detail: verifySummary || execSummary,
+    };
+  }
+
+  if (truth.execution.status === 'succeeded' && truth.verification.status === 'confirmed') {
+    return {
+      tone: 'success',
+      title: 'Action completed and was verified.',
+      detail: verifySummary || execSummary,
+    };
+  }
+
+  return {
+    tone: 'warning',
+    title: 'Action finished, but the outcome could not be fully verified.',
+    detail: verifySummary || execSummary,
+  };
+};
+
+const outcomeHeadlineClass = (tone: OutcomeHeadline['tone']): string => {
+  switch (tone) {
+    case 'success':
+      return 'border-emerald-300 bg-emerald-50 text-emerald-950 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-100';
+    case 'danger':
+      return 'border-red-300 bg-red-50 text-red-950 dark:border-red-800 dark:bg-red-950/40 dark:text-red-100';
+    default:
+      return 'border-amber-300 bg-amber-50 text-amber-950 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100';
+  }
+};
 
 export const ActionDecisionPacket: Component<{
   audit: ActionAuditRecord;
@@ -42,8 +126,163 @@ export const ActionDecisionPacket: Component<{
     return ids.map((id) => ({ id, name: named.get(id)?.trim() || '' }));
   });
 
+  const outcomeHeadline = createMemo(() => {
+    const truth = result();
+    return truth ? getOutcomeHeadline(truth) : null;
+  });
+
   return (
     <div class="space-y-4 wrap-anywhere" data-testid="action-decision-packet">
+      <Show when={result()}>
+        {(truth) => (
+          <section aria-labelledby="action-result-heading" class="space-y-3">
+            <h3 id="action-result-heading" class="text-sm font-semibold text-base-content">
+              Recorded outcome
+            </h3>
+            <Show when={outcomeHeadline()}>
+              {(headline) => (
+                <div
+                  data-testid="action-outcome-headline"
+                  class={`rounded-lg border p-4 text-sm ${outcomeHeadlineClass(headline().tone)}`}
+                >
+                  <div class="font-semibold">{headline().title}</div>
+                  <Show when={headline().detail}>
+                    {(detail) => <p class="mt-1 break-words">{detail()}</p>}
+                  </Show>
+                </div>
+              )}
+            </Show>
+            <Show when={apt()?.facts.length}>
+              <div
+                data-testid="apt-action-facts"
+                class="rounded-lg border border-border bg-surface p-4"
+              >
+                <div class="text-xs font-semibold uppercase tracking-wide text-muted">
+                  Agent-reported facts
+                </div>
+                <dl class="mt-3 grid gap-3 text-sm sm:grid-cols-2">
+                  <For each={apt()?.facts ?? []}>
+                    {(fact) => (
+                      <div>
+                        <dt class="text-muted">{fact.label}</dt>
+                        <dd class="font-medium">{fact.value}</dd>
+                      </div>
+                    )}
+                  </For>
+                </dl>
+              </div>
+            </Show>
+            <div
+              data-testid="action-execution-truth"
+              class="rounded-lg border border-border bg-surface p-4"
+            >
+              <div class="text-xs font-semibold uppercase tracking-wide text-muted">Execution</div>
+              <div class="mt-1 font-semibold">
+                {truth().execution.status === 'not_run'
+                  ? 'Skipped before execution'
+                  : formatActionName(truth().execution.status)}
+              </div>
+              <Show when={truth().execution.reasonCode}>
+                <div class="mt-1 text-xs text-muted">
+                  Reason: {formatActionName(truth().execution.reasonCode!)}
+                </div>
+              </Show>
+              <Show when={truth().execution.summary && !apt()}>
+                <p class="mt-2 text-sm">{truth().execution.summary}</p>
+              </Show>
+              <Show when={agentDetails()}>
+                <details class="mt-3 rounded-sm border border-border-subtle p-3 text-xs">
+                  <summary class="cursor-pointer font-medium">Agent details</summary>
+                  <p class="mt-2 break-words font-mono text-muted">{agentDetails()}</p>
+                </details>
+              </Show>
+            </div>
+            <div
+              data-testid="action-verification-truth"
+              class="rounded-lg border border-border bg-surface p-4"
+            >
+              <div class="text-xs font-semibold uppercase tracking-wide text-muted">
+                Verification
+              </div>
+              <div class="mt-1 font-semibold">
+                {verificationTruthLabel(
+                  truth().verification.status,
+                  truth().verification.evidenceClass,
+                )}
+              </div>
+              <div class="mt-1 text-sm text-muted">
+                Source: {formatEvidenceClass(truth().verification.evidenceClass)}
+              </div>
+              <Show when={truth().verification.reasonCode}>
+                <div class="mt-1 text-xs text-muted">
+                  Reason: {formatActionName(truth().verification.reasonCode!)}
+                </div>
+              </Show>
+              <Show
+                when={
+                  truth().verification.summary &&
+                  (!apt() || truth().verification.summary !== truth().execution.summary)
+                }
+              >
+                <p class="mt-2 text-sm">{truth().verification.summary}</p>
+              </Show>
+              <Show when={(truth().verification.evidence ?? []).length > 0}>
+                <details class="mt-3 rounded-sm border border-border-subtle p-3 text-xs">
+                  <summary class="cursor-pointer font-medium">Evidence details</summary>
+                  <ul class="mt-2 space-y-2">
+                    <For each={truth().verification.evidence}>
+                      {(evidence) => (
+                        <li>
+                          <div>
+                            {apt()
+                              ? 'Typed read-after-write observation'
+                              : evidence.summary || evidence.method}
+                          </div>
+                          <div class="text-muted">
+                            Observed by {evidence.observerId} · {evidence.observerTrustDomain}
+                          </div>
+                          <div class="text-muted">
+                            Observed {new Date(evidence.observedAt).toLocaleString()} · Pulse
+                            received {new Date(evidence.receivedAt).toLocaleString()}
+                          </div>
+                        </li>
+                      )}
+                    </For>
+                  </ul>
+                </details>
+              </Show>
+            </div>
+            <div
+              data-testid="action-compensation-truth"
+              class="rounded-lg border border-border bg-surface p-4"
+            >
+              <div class="text-xs font-semibold uppercase tracking-wide text-muted">Recovery</div>
+              <div class="mt-1 font-semibold">{formatActionName(truth().compensation.status)}</div>
+              <div class="mt-1 text-sm text-muted">
+                Support: {formatActionName(truth().compensation.support)}
+              </div>
+              <Show when={truth().compensation.strategy}>
+                <div class="mt-1 text-sm">Strategy: {truth().compensation.strategy}</div>
+              </Show>
+              <Show when={truth().compensation.summary}>
+                <p class="mt-2 text-sm">{truth().compensation.summary}</p>
+              </Show>
+            </div>
+            <Show when={apt()}>
+              {(presentation) => (
+                <div
+                  data-testid="apt-action-next-step"
+                  class="rounded-lg border border-blue-200 bg-blue-50 p-4 text-sm text-blue-900 dark:border-blue-800 dark:bg-blue-950/40 dark:text-blue-200"
+                >
+                  <div class="font-semibold">What to do next</div>
+                  <p class="mt-1">{presentation().nextStep}</p>
+                </div>
+              )}
+            </Show>
+          </section>
+        )}
+      </Show>
+
       <section
         aria-labelledby="action-intent-heading"
         class="rounded-lg border border-border bg-surface p-4"
@@ -217,143 +456,6 @@ export const ActionDecisionPacket: Component<{
             </p>
           </div>
         </details>
-      </Show>
-
-      <Show when={result()}>
-        {(truth) => (
-          <section aria-labelledby="action-result-heading" class="space-y-3">
-            <h3 id="action-result-heading" class="text-sm font-semibold text-base-content">
-              Recorded outcome
-            </h3>
-            <Show when={apt()?.facts.length}>
-              <div
-                data-testid="apt-action-facts"
-                class="rounded-lg border border-border bg-surface p-4"
-              >
-                <div class="text-xs font-semibold uppercase tracking-wide text-muted">
-                  Agent-reported facts
-                </div>
-                <dl class="mt-3 grid gap-3 text-sm sm:grid-cols-2">
-                  <For each={apt()?.facts ?? []}>
-                    {(fact) => (
-                      <div>
-                        <dt class="text-muted">{fact.label}</dt>
-                        <dd class="font-medium">{fact.value}</dd>
-                      </div>
-                    )}
-                  </For>
-                </dl>
-              </div>
-            </Show>
-            <div
-              data-testid="action-execution-truth"
-              class="rounded-lg border border-border bg-surface p-4"
-            >
-              <div class="text-xs font-semibold uppercase tracking-wide text-muted">Execution</div>
-              <div class="mt-1 font-semibold">
-                {truth().execution.status === 'not_run'
-                  ? 'Skipped before execution'
-                  : formatActionName(truth().execution.status)}
-              </div>
-              <Show when={truth().execution.reasonCode}>
-                <div class="mt-1 text-xs text-muted">
-                  Reason: {formatActionName(truth().execution.reasonCode!)}
-                </div>
-              </Show>
-              <Show when={truth().execution.summary && !apt()}>
-                <p class="mt-2 text-sm">{truth().execution.summary}</p>
-              </Show>
-              <Show when={agentDetails()}>
-                <details class="mt-3 rounded-sm border border-border-subtle p-3 text-xs">
-                  <summary class="cursor-pointer font-medium">Agent details</summary>
-                  <p class="mt-2 break-words font-mono text-muted">{agentDetails()}</p>
-                </details>
-              </Show>
-            </div>
-            <div
-              data-testid="action-verification-truth"
-              class="rounded-lg border border-border bg-surface p-4"
-            >
-              <div class="text-xs font-semibold uppercase tracking-wide text-muted">
-                Verification
-              </div>
-              <div class="mt-1 font-semibold">
-                {verificationTruthLabel(
-                  truth().verification.status,
-                  truth().verification.evidenceClass,
-                )}
-              </div>
-              <div class="mt-1 text-sm text-muted">
-                Source: {formatEvidenceClass(truth().verification.evidenceClass)}
-              </div>
-              <Show when={truth().verification.reasonCode}>
-                <div class="mt-1 text-xs text-muted">
-                  Reason: {formatActionName(truth().verification.reasonCode!)}
-                </div>
-              </Show>
-              <Show
-                when={
-                  truth().verification.summary &&
-                  (!apt() || truth().verification.summary !== truth().execution.summary)
-                }
-              >
-                <p class="mt-2 text-sm">{truth().verification.summary}</p>
-              </Show>
-              <Show when={(truth().verification.evidence ?? []).length > 0}>
-                <details class="mt-3 rounded-sm border border-border-subtle p-3 text-xs">
-                  <summary class="cursor-pointer font-medium">Evidence details</summary>
-                  <ul class="mt-2 space-y-2">
-                    <For each={truth().verification.evidence}>
-                      {(evidence) => (
-                        <li>
-                          <div>
-                            {apt()
-                              ? 'Typed read-after-write observation'
-                              : evidence.summary || evidence.method}
-                          </div>
-                          <div class="text-muted">
-                            Observed by {evidence.observerId} · {evidence.observerTrustDomain}
-                          </div>
-                          <div class="text-muted">
-                            Observed {new Date(evidence.observedAt).toLocaleString()} · Pulse
-                            received {new Date(evidence.receivedAt).toLocaleString()}
-                          </div>
-                        </li>
-                      )}
-                    </For>
-                  </ul>
-                </details>
-              </Show>
-            </div>
-            <div
-              data-testid="action-compensation-truth"
-              class="rounded-lg border border-border bg-surface p-4"
-            >
-              <div class="text-xs font-semibold uppercase tracking-wide text-muted">Recovery</div>
-              <div class="mt-1 font-semibold">{formatActionName(truth().compensation.status)}</div>
-              <div class="mt-1 text-sm text-muted">
-                Support: {formatActionName(truth().compensation.support)}
-              </div>
-              <Show when={truth().compensation.strategy}>
-                <div class="mt-1 text-sm">Strategy: {truth().compensation.strategy}</div>
-              </Show>
-              <Show when={truth().compensation.summary}>
-                <p class="mt-2 text-sm">{truth().compensation.summary}</p>
-              </Show>
-            </div>
-            <Show when={apt()}>
-              {(presentation) => (
-                <div
-                  data-testid="apt-action-next-step"
-                  class="rounded-lg border border-blue-200 bg-blue-50 p-4 text-sm text-blue-900 dark:border-blue-800 dark:bg-blue-950/40 dark:text-blue-200"
-                >
-                  <div class="font-semibold">What to do next</div>
-                  <p class="mt-1">{presentation().nextStep}</p>
-                </div>
-              )}
-            </Show>
-          </section>
-        )}
       </Show>
 
       <Show when={props.detail?.attempt || props.detail?.receipt}>
