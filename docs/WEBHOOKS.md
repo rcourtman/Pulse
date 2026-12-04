@@ -54,13 +54,13 @@ For generic webhooks, use Go templates to format the JSON payload.
 - `{{.NotRecovered}}` (a resolved batch includes a known non-recovery close;
   inspect each member's `.Resolution` for its reason and successor)
 
-**Template helpers:** `title`, `upper`, `lower`, `printf`, `urlquery`/`urlencode`, `urlpath`/`pathescape`, `jsonString`
+**Template helpers:** `title`, `upper`, `lower`, `printf`, `urlquery`/`urlencode`, `urlpath`/`pathescape`, `jsonString`, `html` (escapes `<`, `>`, `&` and quotes for receivers that parse HTML)
 
 `jsonString` is the safe way to embed string values inside a JSON payload — it escapes quotes, backslashes, and control characters without wrapping the value in surrounding quotes, so you can write `"text": "{{.Message | jsonString}}"` and stay valid JSON even when the message contains `"` or newlines. Pulse's shipped templates use it extensively; prefer it over manual escaping in custom templates.
 
 **Service-specific notes:**
 - **Telegram**: include `chat_id` in the URL query string.
-- **Telegram templates**: `{{.ChatID}}` is populated from the URL query string.
+- **Telegram templates**: `{{.ChatID}}` is populated from the URL query string for the built-in Telegram service only. See [Telegram formatting and long messages](#telegram-formatting-and-long-messages).
 - **PagerDuty**: set `routing_key` as a custom field (or header) in the webhook config.
 - **Pushover**: add `token` and `user` custom fields (required). Legacy `app_token` and `user_token` inputs are migrated automatically. Optional `priority` (`-2` to `2`), `sound`, and `device` custom fields override the level-based defaults.
 - **ntfy**: choose **ntfy** in the service picker before entering the topic URL. Leave the service as Generic only when you want to send a custom JSON payload. Built-in ntfy sends a plain-text body with automatic `Title`, `Priority`, and `Tags` headers. For protected or self-hosted topics, add an `Authorization` custom header (`Bearer ...` or `Basic ...`).
@@ -82,6 +82,50 @@ This minimal payload is a text summary, not a structured record of every
 group member or its firing/recovery identity. Use the [full PSA payload](#sample-psa-payloads)
 when a receiver needs those fields; do not use the summary alone to deduplicate
 incidents or close tickets.
+
+### Telegram formatting and long messages
+
+Telegram rejects a message with HTTP 400 when its formatting does not parse or
+its text is longer than 4,096 characters. From v6.9.0, the built-in Telegram
+webhook (service **Telegram** with no custom template) handles both for you:
+
+- It sends HTML and escapes the alert text, resource, node and other values it
+  inserts. Characters such as `_`, `*`, `<` and `&` arrive as ordinary text, so
+  a message like `poll_nodes failed` can no longer break the formatting.
+- A grouped notification that would be too long is sent as several messages,
+  in the original order, before the first send attempt. Each part is a separate
+  delivery, so Telegram rejecting one part does not take the alerts in the
+  other parts with it.
+- A single alert whose message is too long is shortened with `…` in Telegram.
+  The alert itself is unchanged in Pulse.
+
+These protections do not apply in three cases:
+
+- **A custom template.** Pulse sends exactly what your template renders. It does
+  not escape, split or shorten the text.
+- **A URL containing template placeholders (`{{`).** The URL can choose a
+  different chat for each group, so the group is not split.
+- **A delivery that was already attempted.** Retrying an old failed or parked
+  group sends it with its original membership. It is not split afterwards.
+
+To send your own Telegram format, add a **Generic** webhook with the same
+`sendMessage?chat_id=...` URL, because only Generic shows the custom template
+field. `{{.ChatID}}` is filled in only for the built-in Telegram service, so put
+your numeric chat ID in the template itself. With `"parse_mode": "HTML"`, pass
+every inserted text value through `html` and then `jsonString`, in that order:
+
+```json
+{
+  "chat_id": "123456789",
+  "text": "<b>{{.Level | title | html | jsonString}}: {{.ResourceName | html | jsonString}}</b>\n{{.Message | html | jsonString}}",
+  "parse_mode": "HTML"
+}
+```
+
+Pulse has no escaping helper for Telegram Markdown. For plain text, leave
+`parse_mode` out. A custom template must also stay under 4,096 characters,
+including for a grouped notification, so keep what it renders for `{{.Alerts}}`
+short.
 
 ## 📦 Delivery Contract
 
