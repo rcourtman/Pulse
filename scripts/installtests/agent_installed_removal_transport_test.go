@@ -60,6 +60,7 @@ func TestAgentInstalledRemovalSavedTransport(t *testing.T) {
 	for _, name := range []string{"portable_path_uid", "portable_path_mode", "trusted_lifecycle_regular_file",
 		"trusted_connection_state_file", "trusted_private_lifecycle_regular_file", "read_connection_state_value",
 		"recover_connection_state", "recover_token_from_default_agent_token_file", "read_collector_token_file_safely",
+		"collector_binary_supports_lifecycle_command", "run_collector_lifecycle_read",
 		"collector_lifecycle_binary", "prepare_collector_lifecycle_token_file", "run_collector_lifecycle_command",
 		"collector_credential_state_present", "uninstall_collector_registration", "remove_authorized_runtime_dir",
 		"remove_agent_state_dir", "remove_privileged_helper_state_dir", "remove_safe_profile_state_dir", "fail"} {
