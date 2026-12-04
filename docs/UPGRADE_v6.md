@@ -358,6 +358,28 @@ No. Upgrade the existing Pulse server installation in place.
 
 No. Use the unified installer to upgrade existing agent deployments in place. Generate the current command from **Settings → Infrastructure → Install on a host**, then run it on the host that already has the v5 agent service. You do not need to remove the old service first.
 
+There is one known problem on this path. On a host that still has the v5 agent
+binary at `/usr/local/bin/pulse-agent`, the agent installer from Pulse v6.4.5
+to v6.10.0, and from v6.11.0-beta.1, can stop with no output just after its
+preflight checks. It is waiting on the old v5 binary, which does not know the
+newer `collector-read-token` and `collector-read-agent-id` commands and starts
+running as an ordinary agent instead. If you interrupt that process, the
+installer then fails with `Invalid token format. Token should be a hexadecimal
+string.` Both the update command and the install command can hit this.
+
+If the installer stalls like that, run these steps on that host as root:
+
+1. Press Ctrl+C to stop the installer. If `pgrep -af 'pulse-agent collector-read'`
+   still lists a process, end it with `pkill -f 'pulse-agent collector-read'`.
+2. Stop the old agent with `systemctl stop pulse-agent`.
+3. Move the v5 binary aside rather than deleting it, for example
+   `mv /usr/local/bin/pulse-agent /root/pulse-agent.v5.bak`.
+4. In **Settings → Infrastructure → Install on a host**, generate a fresh
+   install command with a new agent token, and run it on that host.
+
+Keep the moved v5 binary until the host reports to v6. Hosts that upgrade
+without stalling need none of these steps.
+
 ### Does upgrading the Pulse server prove that all agents have upgraded?
 
 No. The server and Unified Agent have separate update lifecycles. After the
@@ -377,7 +399,10 @@ Use the manual path for v5 agents, PVE host agents, agents with auto-update
 disabled, and agents blocked by authentication, missing connection state,
 download, trust, or self-test failures. For v5-to-v6 upgrades, generate the
 current command from **Settings → Infrastructure → Install on a host** and run it
-on the host with the existing agent service. A v5 agent can be missing from v6
+on the host with the existing agent service. If that installer stalls on the old
+v5 binary, follow
+[the v5 agent recovery steps](#do-i-need-to-uninstall-my-existing-pulse-unified-agents-first).
+A v5 agent can be missing from v6
 Reporting until it has upgraded, authenticated, and sent its first v6 report.
 
 For agents already visible to v6, open an outdated-agent notice or **Agent

@@ -305,5 +305,37 @@ class UpgradeV6DocsTest(unittest.TestCase):
             self.assertIn(marker, outbound_http)
 
 
+    def test_v5_agent_stall_recovery_matches_installer(self):
+        faq = prose(section('Do I need to uninstall my existing Pulse Unified Agents first?', '###'))
+        for phrase in (
+            'from Pulse v6.4.5 to v6.10.0, and from v6.11.0-beta.1',
+            '`/usr/local/bin/pulse-agent`',
+            '`collector-read-token` and `collector-read-agent-id`',
+            '`Invalid token format. Token should be a hexadecimal string.`',
+            "`pkill -f 'pulse-agent collector-read'`",
+            '`systemctl stop pulse-agent`',
+            '`mv /usr/local/bin/pulse-agent /root/pulse-agent.v5.bak`',
+            'Settings → Infrastructure → Install on a host',
+            'new agent token',
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, faq)
+        manual = prose(section('Does upgrading the Pulse server prove that all agents have upgraded?', '###'))
+        self.assertIn('(#do-i-need-to-uninstall-my-existing-pulse-unified-agents-first)', manual)
+        self.assertIn('do-i-need-to-uninstall-my-existing-pulse-unified-agents-first', anchors_for(GUIDE))
+
+        # The entry names the installer commands and the error text a stalled
+        # upgrade shows. Keep them in step with the installer. The affected
+        # range is fixed history (v6.4.5 to v6.10.0 and v6.11.0-beta.1), so it
+        # stays true when the installer stops running a legacy binary.
+        installer = (ROOT / 'scripts/install.sh').read_text(encoding='utf-8')
+        for marker in (
+            'token_args=(collector-read-token --token-file "$token_path")',
+            'identity_args=(collector-read-agent-id --agent-id-file "$aid_path")',
+            'fail "Invalid token format. Token should be a hexadecimal string."',
+        ):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, installer)
+
 if __name__ == '__main__':
     unittest.main()
