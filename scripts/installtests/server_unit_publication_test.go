@@ -1,26 +1,37 @@
 package installtests
 
 import (
-	"context"
-	"os"
-	"os/exec"
 	"runtime"
 	"testing"
 	"time"
 )
 
+// Each publication and caller-admission control keeps the former 45-second
+// bound on its own. The whole suite needed 15-27s on hosted macOS Intel and
+// was killed at 45s under native-phase parallel load (job 144551100236),
+// although no single control was slow.
 func TestRootInstallSystemdUnitPublication(t *testing.T) {
 	t.Parallel()
 	if runtime.GOOS == "windows" {
 		t.Skip("Unix installer and confined filesystem controls")
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, "python3", repoFile("scripts", "tests", "test_server_unit_publication.py"), "-v")
-	cmd.Env = append(os.Environ(), "PULSE_INSTALLER_UNDER_TEST="+repoFile("install.sh"))
-	out, err := cmd.CombinedOutput()
-	if err != nil {
-		t.Fatalf("complete server-unit publication and preservation controls: %v\n%s", err, out)
-	}
-	t.Logf("confined unit publication controls:\n%s", out)
+	script := repoFile("scripts", "tests", "test_server_unit_publication.py")
+	env := "PULSE_INSTALLER_UNDER_TEST=" + repoFile("install.sh")
+	t.Run("ServerUnitPublication", func(t *testing.T) {
+		runPythonFixtureControls(t, script, "ServerUnitPublication", []string{
+			"test_complete_publication_preserves_rendering_and_service_selection",
+			"test_failures_never_publish_partial_units_or_reload",
+			"test_new_units_are_complete_before_becoming_visible",
+			"test_redirects_masks_and_nonregular_destinations_are_not_replaced",
+			"test_redirect_appearing_during_render_is_not_overwritten",
+		}, 45*time.Second, env)
+	})
+	t.Run("ServerUnitCallerAdmission", func(t *testing.T) {
+		runPythonFixtureControls(t, script, "ServerUnitCallerAdmission", []string{
+			"test_reinstall_and_source_rewrite_refusals_preserve_running_install",
+			"test_masks_and_nonregular_destinations_refuse_all_rewriting_main_paths",
+			"test_ensure_only_updates_keep_sound_linked_units_and_restore_activity",
+			"test_explicit_names_do_not_admit_or_rewrite_the_decoy_backend",
+		}, 45*time.Second, env)
+	})
 }
