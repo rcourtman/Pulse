@@ -38,6 +38,8 @@ export type StoragePoolDetailLinkedDisk = {
   temperature: number;
   /** Set only when the temperature is a retained, not current, reading. */
   temperatureLastKnownTitle?: string;
+  /** Set only when the disk's source has stopped refreshing: why its facts are last known. */
+  staleDetail?: string;
   hasIssue: boolean;
   spunDown: boolean;
   errorCount: number;
@@ -330,6 +332,11 @@ const readDiskTemperatureLastKnownTitle = (disk: Resource): string | undefined =
   })?.title;
 };
 
+const readDiskStaleDetail = (disk: Resource): string | undefined => {
+  const freshness = extractPhysicalDiskFreshness(disk);
+  return freshness.freshness === 'stale' ? getPhysicalDiskStaleDetail(freshness) : undefined;
+};
+
 const readDiskType = (disk: Resource): string => {
   const physicalDisk = readPhysicalDisk(disk);
   return typeof physicalDisk.diskType === 'string' ? physicalDisk.diskType.trim() : '';
@@ -452,6 +459,7 @@ export function getStoragePoolLinkedDisks(
       alertResourceIds: getAlertResourceIds?.(disk) ?? [],
       temperature: readDiskTemperature(disk),
       temperatureLastKnownTitle: readDiskTemperatureLastKnownTitle(disk),
+      staleDetail: readDiskStaleDetail(disk),
       hasIssue: readDiskHasIssue(disk),
       spunDown: readDiskSpunDown(disk),
       errorCount: readDiskErrorCount(disk),
