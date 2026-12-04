@@ -9557,6 +9557,7 @@ matching the disk's unified keys, its Proxmox disk alias and its agent's disk
 temperature key, never a sibling, machine or node alert), then "Worth
 checking" for a bad state, reduced protection, ZFS pool and scrub errors,
 devices that are not online, linked disks with errors or reallocated sectors,
+linked disks whose own source stopped refreshing while the pool is current,
 out-of-range SMART attributes and low SSD life. Charts use the shared drawer
 history at 24 hours with the range picker in their toolbar (pool usage; disk
 temperature, I/O and wear), then a facts line, content cards (ZFS pool and
@@ -9566,6 +9567,25 @@ pool chart, the disk drawer's own History and Live I/O sections and the
 pool-local range picker are retired; no field was dropped. The guest drawer's
 embedded physical-disk detail (`GuestPhysicalDisks` -> `DiskDetail`) keeps its
 existing layout for now.
+
+A current pool's linked disks can still be stale: the pool's platform source
+is refreshing while the source that reports the disks, such as a host agent
+past its lease, is not. `getStoragePoolLinkedDisks` gives each such disk a
+`staleDetail` from the same `extractPhysicalDiskFreshness` and
+`getPhysicalDiskStaleDetail` decision the Physical Disks table and disk drawer
+use, and `buildStoragePoolDrawerExceptionRows` lifts one warning "Disk data"
+row into Worth checking that names every stale disk ("2 of 3 disks (/dev/sda,
+/dev/sdb): Retained last-known disk readings. Last successful refresh 25 mins
+ago. <source error>"), falling back to the generic reason when the stale disks
+disagree. The row is omitted when the pool record is itself stale, because the
+pool-level freshness cue already covers every reading. Each stale linked-disk
+row's hover summary appends the same "Stale data:" reason. This is
+presentation only: disk values, history, alert evaluation and the pool's own
+health judgement are unchanged. Verification:
+`storagePoolDetailPresentation.test.ts`,
+`storagePoolDrawerPresentation.test.ts` and the storage product surface proof
+`storagePoolsTablePresentation.test.ts`, which carries disk resources through
+both presenters.
 
 The Backups record drawers follow the shared record panel. Replication jobs
 lead with a failure, then Job, Route and Schedule, keyed by job id and linking

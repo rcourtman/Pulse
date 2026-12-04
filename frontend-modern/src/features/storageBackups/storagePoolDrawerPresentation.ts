@@ -158,6 +158,7 @@ export function getStoragePoolLinkedDiskSummary(disk: StoragePoolDetailLinkedDis
     disk.spunDown ? 'spun down' : '',
     disk.errorCount > 0 ? `${disk.errorCount.toLocaleString()} errors` : '',
     disk.temperature > 0 ? formatTemperature(disk.temperature) : '',
+    disk.staleDetail ? `Stale data: ${disk.staleDetail}` : '',
   ]
     .filter(Boolean)
     .join(' · ');
@@ -170,10 +171,38 @@ export interface StoragePoolDrawerExceptionInput {
   getDiskHeat: (disk: StoragePoolDetailLinkedDisk) => StoragePoolLinkedDiskHeat;
 }
 
+const GENERIC_STALE_DISK_DETAIL = 'Retained last-known disk readings.';
+
+/**
+ * Linked disks whose source stopped refreshing while the pool itself is still
+ * current. One row names them all, so a host agent that stopped reporting for
+ * a twelve-disk pool reads as one fact rather than twelve.
+ */
+const buildStaleLinkedDiskRow = (
+  record: StorageRecord,
+  linkedDisks: StoragePoolDetailLinkedDisk[],
+): DetailRow | null => {
+  // A stale pool already says so in its State row; every disk under it is too.
+  if (record.freshness === 'stale') return null;
+  const stale = linkedDisks.filter((disk) => Boolean(disk.staleDetail));
+  if (stale.length === 0) return null;
+  const details = new Set(stale.map((disk) => disk.staleDetail?.trim() || ''));
+  const detail =
+    details.size === 1 ? [...details][0] || GENERIC_STALE_DISK_DETAIL : GENERIC_STALE_DISK_DETAIL;
+  const who =
+    stale.length === 1
+      ? stale[0].devPath
+      : `${stale.length} of ${plural(linkedDisks.length, 'disk')} (${stale
+          .map((disk) => disk.devPath)
+          .join(', ')})`;
+  return makeDetailRow('Disk data', `${who}: ${detail}`, { tone: 'warning', wrap: true });
+};
+
 /**
  * "Worth checking" for a pool: a state that is not healthy, reduced
- * protection, ZFS pool and scrub errors, devices that are not online, and
- * linked disks with errors or running hot under the disk heat policy.
+ * protection, ZFS pool and scrub errors, devices that are not online, linked
+ * disks with errors or running hot under the disk heat policy, and linked
+ * disks whose readings are no longer current while the pool's are.
  */
 export function buildStoragePoolDrawerExceptionRows(
   input: StoragePoolDrawerExceptionInput,
@@ -255,6 +284,8 @@ export function buildStoragePoolDrawerExceptionRows(
       );
     }
   }
+
+  rows.push(buildStaleLinkedDiskRow(record, input.linkedDisks));
 
   return compactDetailRows(rows);
 }
