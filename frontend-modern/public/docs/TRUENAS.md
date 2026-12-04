@@ -505,6 +505,28 @@ time window. Boot and data-pool rates are not interchangeable. Keep any
 reported boot-pool name. Do not rename `freenas-boot` or `boot-pool`,
 recreate the connection or install an agent just to make readings appear.
 
+**Why the host total can be blank while each disk shows activity.** Pulse
+shows a host **Disk I/O** reading only when every disk graph that TrueNAS
+reporting lists has a reading at the same moment. It does not add up the
+disks that answered, because a total that silently left one out would
+understate the appliance's activity. One failed, empty or out-of-step disk
+graph is therefore enough to blank the host total, while the other disks keep
+showing activity in **TrueNAS → Storage**.
+
+To see which case you have, open `/api/truenas/connections` in your signed-in
+Pulse admin browser session, as in the [stale data checks](#stale-truenas-data),
+and look at `observed.telemetry` for the affected connection:
+
+| `diskTotalGap` | What it means |
+|---|---|
+| `member_without_reading` | At least one listed disk graph had no reading in the direction that is blank (read, write or both). `diskTotalMissingDevices` names up to 16 of those disks by their TrueNAS device name. `diskTotalMissingCount` counts all of them, including any Pulse could not safely name. Check those disks' graphs in TrueNAS **Reporting** for the same time window. |
+| `readings_not_simultaneous` | Every listed disk graph had readings, but never at one shared time. No single disk is missing, so compare the disks' graph timestamps in TrueNAS **Reporting** rather than looking for a failed disk. |
+
+These fields appear only while a host total is blank and TrueNAS listed disk
+graphs. They are absent when both totals exist, and on Pulse versions that do
+not report them, so their absence does not mean every disk was read. Device
+names identify your disks. Replace them with consistent aliases before sharing.
+
 **A populated chart is not proof of correct disk attribution.** Similar curves
 can be real during shared work, such as a scrub. If TrueNAS Reporting shows
 different curves for those same disks while Pulse repeats one, use TrueNAS's
