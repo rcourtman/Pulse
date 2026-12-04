@@ -268,6 +268,55 @@ describe('TrueNASPageSurface contract', () => {
     expect(notice()).not.toBeInTheDocument();
   });
 
+  it('names stale systems with the age of their last TrueNAS reading and keeps it ticking', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(Date.UTC(2026, 11, 4, 12, 0, 0));
+    try {
+      const at = (msAgo: number) => new Date(Date.now() - msAgo).toISOString();
+      setResources([
+        makeResource({
+          id: 'nas01',
+          type: 'agent',
+          sourceStatus: {
+            agent: { status: 'online', lastSeen: at(0) },
+            truenas: { status: 'stale', lastSeen: at(2 * 3_600_000) },
+          },
+        }),
+        makeResource({ id: 'nas02', type: 'agent' }),
+      ]);
+      render(() => <TrueNASPageSurface />);
+
+      const notice = screen.getByTestId('truenas-overview-stale-notice');
+      const detail = screen.getByTestId('truenas-overview-stale-detail');
+      expect(notice).toContainElement(detail);
+      expect(detail).toHaveAttribute('aria-live', 'off');
+      expect(detail).toHaveTextContent('Last TrueNAS reading: nas01 2 hours ago.');
+      expect(detail).not.toHaveTextContent('nas02');
+
+      vi.advanceTimersByTime(3_600_000);
+      expect(detail).toHaveTextContent('Last TrueNAS reading: nas01 3 hours ago.');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('counts stale alerts when no system is stale', () => {
+    setResources([
+      makeResource({ id: 'nas', type: 'agent', sourceStatus: { truenas: { status: 'pending' } } }),
+      makeResource({
+        id: 'disk',
+        type: 'physical_disk',
+        sourceStatus: { truenas: { status: 'stale' } },
+        incidents: [{ code: 'disk_fault', summary: 'Disk fault', severity: 'critical' }],
+      }),
+    ]);
+    render(() => <TrueNASPageSurface />);
+
+    expect(screen.getByTestId('truenas-overview-stale-detail')).toHaveTextContent(
+      'Affected: 1 alert.',
+    );
+  });
+
   it('surfaces stale agent-backed TrueNAS systems', () => {
     mockVersionInfo.mockReturnValue({
       version: 'v6.0.0-rc.6',
