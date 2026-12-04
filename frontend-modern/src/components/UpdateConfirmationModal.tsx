@@ -4,11 +4,13 @@ import AlertTriangleIcon from 'lucide-solid/icons/alert-triangle';
 import ArrowRightIcon from 'lucide-solid/icons/arrow-right';
 import CheckCircleIcon from 'lucide-solid/icons/check-circle';
 import ClockIcon from 'lucide-solid/icons/clock';
+import InfoIcon from 'lucide-solid/icons/info';
 import LockIcon from 'lucide-solid/icons/lock';
 import XIcon from 'lucide-solid/icons/x';
 import { ActionIconButton, Button } from '@/components/shared/Button';
 import { CalloutCard } from '@/components/shared/CalloutCard';
 import { Dialog } from '@/components/shared/Dialog';
+import { LOW_MEMORY_UPDATE_DOC_URL } from '@/utils/docsLinks';
 import { UpdateReadinessChecksPanel, getUpdateReadinessCounts } from './UpdateReadinessChecksPanel';
 
 interface UpdateConfirmationModalProps {
@@ -135,6 +137,31 @@ export function UpdateConfirmationModal(props: UpdateConfirmationModalProps) {
                 </For>
               </ul>
             </div>
+          </Show>
+
+          {/* Low-memory hosts: the in-app update extracts while Pulse keeps
+              running, which can stall a 1 GiB LXC (#5422). Say so before the
+              update starts, not only once the progress window has stalled. */}
+          <Show when={props.plan.canAutoUpdate}>
+            <p
+              data-testid="update-low-memory-note"
+              class="flex items-start gap-2 text-sm text-muted"
+            >
+              <InfoIcon class="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>
+                Pulse keeps running while the update is extracted, so on a host or LXC with about 1
+                GiB of memory the update can stall. If yours is that small, use the{' '}
+                <a
+                  class="font-medium text-base-content underline underline-offset-2"
+                  href={LOW_MEMORY_UPDATE_DOC_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  low-memory update steps
+                </a>
+                , which stop Pulse first.
+              </span>
+            </p>
           </Show>
 
           {/* Root Required Warning */}

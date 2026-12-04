@@ -638,16 +638,22 @@ class UpdateRecoveryDocsTest(unittest.TestCase):
         frontend = ROOT / "frontend-modern/src/components"
         modal = (frontend / "UpdateProgressModal.tsx").read_text(encoding="utf-8")
         readiness = (frontend / "updateReadinessModel.ts").read_text(encoding="utf-8")
+        links = (ROOT / "frontend-modern/src/utils/docsLinks.ts").read_text(encoding="utf-8")
 
         for marker in (
             'title="No progress reported for a while"',
             "Last step: {stepLabel(status()!.message)}",
             "Reloading",
             "this page does not stop it",
-            "#in-app-update-stalls-during-extraction-on-a-low-memory-lxc-or-small-host",
+            "href={LOW_MEMORY_UPDATE_DOC_URL}",
         ):
             with self.subTest(marker=marker):
                 self.assertIn(marker, modal)
+        self.assertIn(
+            "export const LOW_MEMORY_UPDATE_DOC_URL = `${getShippedDocUrl('AUTO_UPDATE.md')}"
+            "#in-app-update-stalls-during-extraction-on-a-low-memory-lxc-or-small-host`;",
+            links,
+        )
         self.assertIn("export const UPDATE_PROGRESS_STALL_TIMEOUT_MS = 120_000;", readiness)
 
         for phrase in (
@@ -656,6 +662,34 @@ class UpdateRecoveryDocsTest(unittest.TestCase):
             "no new step has been reported for two minutes",
             "cannot tell a slow extraction from a stuck one",
             "reloading the page does not stop the update",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, text)
+
+    def test_update_confirmation_points_low_memory_hosts_at_the_same_help(self):
+        # The confirmation window names the stall before an in-app update
+        # starts. Its memory size and the reason must match the Help it links.
+        heading = "In-app update stalls during extraction on a low-memory LXC or small host"
+        text = " ".join(section("AUTO_UPDATE", heading, "###").split())
+        confirmation = " ".join(
+            (ROOT / "frontend-modern/src/components/UpdateConfirmationModal.tsx")
+            .read_text(encoding="utf-8")
+            .split()
+        )
+
+        for marker in (
+            "href={LOW_MEMORY_UPDATE_DOC_URL}",
+            "Pulse keeps running while the update is extracted",
+            "about 1 GiB of memory",
+            "which stop Pulse first",
+        ):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, confirmation)
+
+        for phrase in (
+            "1 GiB RAM",
+            "extracts the release archive while the Pulse server is still running",
+            "sudo systemctl stop pulse",
         ):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, text)
