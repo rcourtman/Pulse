@@ -986,7 +986,11 @@ new version is available:
 6. Restarts with the same configuration
 
 Use the manual update path for v5 agents, PVE host agents and agents with
-auto-update disabled. For a failed or uncertain update, first follow
+auto-update disabled. On a host that still runs a v5 agent, the manual command
+served by Pulse v6.4.5 to v6.10.0, v6.11.0-beta.1 or v6.11.0-beta.2 can stop
+with no output just after its preflight checks. Follow the
+[v5 agent upgrade steps](UPGRADE_v6.md#do-i-need-to-uninstall-my-existing-pulse-unified-agents-first)
+instead of running it again. For a failed or uncertain update, first follow
 [Agent Not Updating](#agent-not-updating); a manual command is not a diagnostic
 retry or a repair for every automatic-update failure. For a planned manual
 update, open an outdated-agent notice or **Agent Doctor** at
