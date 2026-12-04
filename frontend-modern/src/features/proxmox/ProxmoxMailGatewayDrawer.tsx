@@ -24,9 +24,11 @@ import {
   PlatformResponsiveTableLabel,
   PlatformTableNumberValue,
 } from '@/features/platformPage/sharedPlatformPage';
-import { getResourceStaleness } from '@/features/platformPage/resourceStaleness';
+import {
+  getResourceStaleness,
+  hasUnrelatedImpairedSourceFor,
+} from '@/features/platformPage/resourceStaleness';
 import { getResourceSourceStatus } from '@/utils/resourceSourceHealth';
-import { normalizeSourcePlatformKey } from '@/utils/sourcePlatforms';
 import type { StatusIndicatorVariant } from '@/utils/status';
 import { formatBytes } from '@/utils/format';
 import { asTrimmedString } from '@/utils/stringUtils';
@@ -377,36 +379,6 @@ export interface MailGatewayStaleNotice {
   error?: string;
 }
 
-const hasUnrelatedImpairedPMGSource = (resource: Resource): boolean => {
-  const checkMap = (sourceStatus: Record<string, unknown> | undefined): boolean => {
-    if (!sourceStatus) return false;
-    for (const [key, value] of Object.entries(sourceStatus)) {
-      const normalizedKey = normalizeSourcePlatformKey(key) || key.trim().toLowerCase();
-      if (normalizedKey === 'pmg') continue;
-      if (!value || typeof value !== 'object') continue;
-      const status =
-        typeof (value as { status?: unknown }).status === 'string'
-          ? (value as { status: string }).status.trim().toLowerCase()
-          : '';
-      if (
-        status &&
-        !CONNECTED_PMG_SOURCE_STATUSES.has(status) &&
-        status !== 'pending' &&
-        status !== 'unknown'
-      ) {
-        return true;
-      }
-    }
-    return false;
-  };
-  return (
-    checkMap(resource.sourceStatus as Record<string, unknown> | undefined) ||
-    checkMap(
-      (resource.platformData?.sourceStatus as Record<string, unknown> | undefined) ?? undefined,
-    )
-  );
-};
-
 // A passing availability check can keep the gateway online without updating
 // its mail readings. Use the PMG poll's own delivery state and backend health
 // staleness so collection errors and silent PMG polls never read as current,
@@ -424,7 +396,7 @@ export const getMailGatewayStaleNotice = (resource: Resource): MailGatewayStaleN
   const impairedSource =
     explicitTopLevelStale ||
     (Boolean(entry) && status !== 'pending' && status !== 'unknown' && status !== '');
-  const staleFromHealth = Boolean(healthStale) && !hasUnrelatedImpairedPMGSource(resource);
+  const staleFromHealth = Boolean(healthStale) && !hasUnrelatedImpairedSourceFor(resource, 'pmg');
   if (!impairedSource && !error && !staleFromHealth) return null;
 
   const age = healthStale?.age ?? null;

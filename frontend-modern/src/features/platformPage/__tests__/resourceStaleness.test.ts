@@ -129,4 +129,64 @@ describe('getPlatformResourceStaleNotice', () => {
     expect(hasUnrelatedImpairedSourceFor(agentImpairedOnly, 'agent')).toBe(false);
     expect(hasUnrelatedImpairedSourceFor(targetOnlyImpaired, 'pbs')).toBe(false);
   });
+
+  it('treats every alias of the target as its own source, not an unrelated one', () => {
+    // Raw keys normalize to canonical platforms (pmg -> proxmox-pmg,
+    // proxmox/pve -> proxmox-pve). The target must be compared the same way,
+    // or a page asking about `pmg` would count its own stalled PMG poll as
+    // an unrelated source and suppress its own stale notice.
+    const pmgOwnSourceOnly = makeResource({
+      sourceStatus: { pmg: { status: 'paused' } },
+      platformData: { sourceStatus: { 'proxmox-pmg': { status: 'paused' } } },
+    } as Partial<Resource>);
+    const proxmoxOwnAliases = makeResource({
+      sourceStatus: { proxmox: { status: 'paused' } },
+      platformData: { sourceStatus: { pve: { status: 'paused' } } },
+    } as Partial<Resource>);
+
+    expect(hasUnrelatedImpairedSourceFor(pmgOwnSourceOnly, 'pmg')).toBe(false);
+    expect(hasUnrelatedImpairedSourceFor(pmgOwnSourceOnly, 'proxmox-pmg')).toBe(false);
+    expect(hasUnrelatedImpairedSourceFor(proxmoxOwnAliases, 'proxmox')).toBe(false);
+    expect(hasUnrelatedImpairedSourceFor(proxmoxOwnAliases, 'proxmox-pve')).toBe(false);
+    // The same entries are unrelated to a different target.
+    expect(hasUnrelatedImpairedSourceFor(pmgOwnSourceOnly, 'agent')).toBe(true);
+    expect(hasUnrelatedImpairedSourceFor(proxmoxOwnAliases, 'pmg')).toBe(true);
+  });
+
+  it('reads the platformData source map and keeps connected entries quiet', () => {
+    const legacyMapAgentStale = makeResource({
+      sourceStatus: { proxmox: { status: 'online' } },
+      platformData: { sourceStatus: { agent: { status: 'stale' } } },
+    } as Partial<Resource>);
+    const allConnected = makeResource({
+      sourceStatus: {
+        proxmox: { status: 'online' },
+        agent: { status: 'connected' },
+        availability: { status: 'unknown' },
+      },
+    });
+
+    expect(hasUnrelatedImpairedSourceFor(legacyMapAgentStale, 'proxmox')).toBe(true);
+    expect(hasUnrelatedImpairedSourceFor(allConnected, 'proxmox')).toBe(false);
+  });
+
+  it('counts an unrelated source error only when asked to', () => {
+    const onlineDockerWithError = makeResource({
+      sourceStatus: {
+        agent: { status: 'pending' },
+        docker: { status: 'online', error: 'socket permission denied' },
+      },
+    });
+    const ownAgentError = makeResource({
+      sourceStatus: { agent: { status: 'online', error: 'heartbeat timed out' } },
+    });
+
+    expect(hasUnrelatedImpairedSourceFor(onlineDockerWithError, 'agent')).toBe(false);
+    expect(
+      hasUnrelatedImpairedSourceFor(onlineDockerWithError, 'agent', { countSourceErrors: true }),
+    ).toBe(true);
+    expect(hasUnrelatedImpairedSourceFor(ownAgentError, 'agent', { countSourceErrors: true })).toBe(
+      false,
+    );
+  });
 });
