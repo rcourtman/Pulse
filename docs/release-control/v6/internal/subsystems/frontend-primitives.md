@@ -2853,6 +2853,22 @@ hover and as the accessible name. Grouped platform tables that already name
 the group in a shared grouped-table header row drop columns that would repeat
 the group's own value on every row.
 
+### Platform stale notices name what went quiet
+
+`features/platformPage/staleSourceSummary.ts` turns the resources a page's
+stale notice is about into one sentence: at most three names, longest silence
+first, each with the age of that provider source's own last delivery
+(`sourceStatus[source].lastSeen`, never the resource's agent-refreshed
+`lastSeen`; a Go zero time is unset), then a count of the rest. Without a
+delivery time it falls back to the backend `telemetry_stale` age, and without
+either it says no reading time was reported. When only non-named rows are
+stale it counts them instead. The TrueNAS Overview notice renders this line
+under its heading with the shared relative-time clock, marked
+`aria-live="off"` so the `role="status"` notice is not re-announced on each
+tick; the per-row badge tooltip is no longer the only place the age appears.
+`staleSourceSummary.test.ts` and `TrueNASPageSurface.contract.test.tsx` pin
+the ordering, naming limit, fallbacks, counted alerts and ticking age.
+
 ### Ceph health projections
 
 `ProxmoxCephTable` uses one health classification for the row, status-filter
