@@ -5,10 +5,10 @@ import (
 	"time"
 )
 
-// pollClaimProgress records when each claimed poll left the queue and when a
-// worker last returned a claim it had admitted. The external watchdog uses it
-// to tell an idle or partly slow scheduler from one where every in-flight poll
-// has stopped returning.
+// pollClaimProgress records when each claimed poll left the queue and when
+// each target last returned a claim it had admitted. The external watchdog
+// uses it to tell an idle or partly slow scheduler from one where every
+// in-flight poll has stopped returning.
 //
 // The queue holds at most one claim per target: a claimed entry stays indexed
 // until completeClaim, and edits or removals made meanwhile are stored on it.
@@ -17,7 +17,7 @@ import (
 type pollClaimProgress struct {
 	mu         sync.Mutex
 	claimedAt  map[taskQueueKey]time.Time
-	lastReturn time.Time
+	returnedAt map[taskQueueKey]time.Time
 }
 
 func (p *pollClaimProgress) claim(key taskQueueKey, at time.Time) {
@@ -35,36 +35,64 @@ func (p *pollClaimProgress) claim(key taskQueueKey, at time.Time) {
 func (p *pollClaimProgress) release(key taskQueueKey, at time.Time, admitted bool) {
 	p.mu.Lock()
 	delete(p.claimedAt, key)
-	if admitted && at.After(p.lastReturn) {
-		p.lastReturn = at
+	if admitted {
+		if p.returnedAt == nil {
+			p.returnedAt = make(map[taskQueueKey]time.Time)
+		}
+		if at.After(p.returnedAt[key]) {
+			p.returnedAt[key] = at
+		}
 	}
 	p.mu.Unlock()
 }
 
-// stall reports whether polling has stopped: some claim has been out for at
-// least after, and no admitted claim has returned within that window. One
-// slow target among others that keep returning is not a stall, and neither is
-// an empty queue. The returned time is the latest evidence of poll progress.
+// forget drops a target that has left the queue. Its earlier returns no
+// longer show that the scheduler is serving the targets that remain.
+func (p *pollClaimProgress) forget(key taskQueueKey) {
+	p.mu.Lock()
+	delete(p.returnedAt, key)
+	p.mu.Unlock()
+}
+
+// stall reports whether polling has stopped. A claim out for at least after
+// is wedged. The scheduler is stalled when some claim is wedged and no target
+// still in the queue has returned an admitted claim since the most recently
+// wedged claim left the heap.
+//
+// Comparing returns with that claim, rather than with a fixed window, keeps
+// one hung target from flapping the watchdog: another target polled every
+// few minutes may sit idle for longer than after between its returns, but it
+// has still returned since the hang began. A later claim that is not yet
+// wedged neither causes nor clears a stall, and an empty queue is never
+// stalled. The returned time is the latest evidence of poll progress.
 func (p *pollClaimProgress) stall(now time.Time, after time.Duration) (time.Time, bool) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if len(p.claimedAt) == 0 {
-		return time.Time{}, false
-	}
-	var oldest time.Time
+	var oldest, newestWedged time.Time
+	wedged := false
 	for _, at := range p.claimedAt {
 		if oldest.IsZero() || at.Before(oldest) {
 			oldest = at
 		}
+		if now.Sub(at) >= after && (!wedged || at.After(newestWedged)) {
+			newestWedged = at
+			wedged = true
+		}
 	}
-	if now.Sub(oldest) < after {
+	if !wedged {
 		return time.Time{}, false
 	}
-	if !p.lastReturn.IsZero() && now.Sub(p.lastReturn) < after {
+	var lastReturn time.Time
+	for _, at := range p.returnedAt {
+		if at.After(lastReturn) {
+			lastReturn = at
+		}
+	}
+	if !lastReturn.IsZero() && !lastReturn.Before(newestWedged) {
 		return time.Time{}, false
 	}
-	if p.lastReturn.After(oldest) {
-		return p.lastReturn, true
+	if lastReturn.After(oldest) {
+		return lastReturn, true
 	}
 	return oldest, true
 }

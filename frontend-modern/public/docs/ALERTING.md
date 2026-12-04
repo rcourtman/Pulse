@@ -308,8 +308,10 @@ watchdog or deliver notifications while Pulse is down.
 
 A successful watchdog heartbeat means the receiver heard from Pulse. Pulse
 sends it based on recent activity in the monitoring loop. It sends `/fail`
-instead when polls are running but none has returned for longer than the poll
-time limit plus two minutes. A heartbeat does not show that every poll
+instead when a poll has been running for longer than the poll time limit plus
+two minutes and no other poll has returned since it started. One stuck system
+does not trigger `/fail` while Pulse keeps polling the others, even if they are
+polled only every few minutes. A heartbeat does not show that every poll
 succeeded, agent reports were accepted or alert rules ran. A `200` from
 `/api/health` only means the web server answered. On standalone servers,
 `/api/health` can also report `websocketStateStalled: true` (which surfaces an

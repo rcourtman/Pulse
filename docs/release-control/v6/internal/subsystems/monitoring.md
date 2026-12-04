@@ -9890,14 +9890,19 @@ causes the worker to send the provider's `/fail` signal and raise a critical
 system alert; the worker's own timer can never count as monitoring progress.
 The marker measures the canonical loop, not agent intake or per-provider
 success. Poll completion is checked separately: `TaskQueue` records when each
-claim leaves the heap and when a worker returns an admitted claim, under a lock
-the watchdog read takes without the queue mutex. When every outstanding claim
-is older than the poll task timeout plus `deadManPollStallGrace` and no
-admitted claim has returned in that window, `deadManMonitoringProgress`
-reports the last poll progress instead of the loop marker, so the worker sends
-`/fail` and raises the same stall alert. One slow target while others keep
-returning is not a stall, and neither is an empty queue. A dispatcher handing
-back a claim it never admitted is not a return.
+claim leaves the heap and when each target last returned an admitted claim,
+under a lock the watchdog read takes without the queue mutex. A claim out
+longer than the poll task timeout plus `deadManPollStallGrace` is wedged. When
+some claim is wedged and no target still in the queue has returned an admitted
+claim since the most recently wedged claim left the heap,
+`deadManMonitoringProgress` reports the last poll progress instead of the loop
+marker, so the worker sends `/fail` and raises the same stall alert. Returns
+are compared with that claim, not with a fixed window, so one hung target does
+not flap the watchdog while another target polled less often than the
+threshold sits idle between returns. A newer claim still inside its budget
+neither causes nor clears a stall, an empty queue is never stalled, a
+dispatcher handing back a claim it never admitted is not a return, and a
+target removed from the queue stops counting as progress.
 `TestPollClaimProgressStall`, `TestTaskQueueTracksClaimsForPollStall`, and
 `TestDeadManMonitoringProgressReportsWedgedPolls` pin these boundaries.
 Ordinary idle time and provider backoff
