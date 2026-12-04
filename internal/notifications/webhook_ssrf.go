@@ -78,7 +78,7 @@ func (n *NotificationManager) validateWebhookURLWithContext(ctx context.Context,
 	for _, ip := range ips {
 		if isPrivateIP(ip) {
 			// Check if this private IP is in the allowlist
-			if n.isIPInAllowlist(ip) {
+			if n.isWebhookIPAdmitted(host, ip) {
 				log.Debug().
 					Str("ip", ip.String()).
 					Str("url", diagnosticURL(webhookURL)).
@@ -276,6 +276,21 @@ func (n *NotificationManager) lookupWebhookHostIPs(ctx context.Context, host str
 		return nil, &net.DNSError{Err: "no addresses", Name: host, IsNotFound: true}
 	}
 	return ips, nil
+}
+
+// isWebhookIPAdmitted reports whether a resolved webhook address may be used.
+// Public addresses are admitted; private and special-use ones need the
+// operator's Webhook Security allowlist. The name "localhost" is this server's
+// own loopback interface, and resolvers commonly answer it with ::1 before
+// 127.0.0.1. Once the operator has allowlisted 127.0.0.1, which is what the
+// localhost check requires, its IPv6 loopback answer is the same machine, so
+// it is admitted too. Only the exact IPv6 loopback address for that exact name
+// gains this; every other private answer still needs its own allowlist entry.
+func (n *NotificationManager) isWebhookIPAdmitted(host string, ip net.IP) bool {
+	if !isPrivateIP(ip) || n.isIPInAllowlist(ip) {
+		return true
+	}
+	return host == "localhost" && ip.Equal(net.IPv6loopback) && n.isIPInAllowlist(net.IPv4(127, 0, 0, 1))
 }
 
 // isIPInAllowlist checks if an IP is in the configured allowlist

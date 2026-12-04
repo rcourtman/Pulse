@@ -66,7 +66,7 @@ func (n *NotificationManager) createSecureWebhookClientWithURLDiagnostics(timeou
 			// Collect every permitted IP in resolution order
 			var permittedIPs []net.IP
 			for _, ip := range ips {
-				if !isPrivateIP(ip) || n.isIPInAllowlist(ip) {
+				if n.isWebhookIPAdmitted(host, ip) {
 					permittedIPs = append(permittedIPs, ip)
 				}
 			}
