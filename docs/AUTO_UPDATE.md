@@ -514,6 +514,13 @@ with limited swap), an in-app update can stall immediately after
 pre-install self-test), pinning a CPU core and making console filesystem
 commands unresponsive until the process or container is stopped.
 
+The update window shows this as **No progress reported for a while**, with
+**Last step: Extracting update** and the time that step last changed. The
+warning appears once no new step has been reported for two minutes. It cannot
+tell a slow extraction from a stuck one, and reloading the page does not stop
+the update. If that time keeps getting older and console commands on the host
+or LXC hang, treat it as this stall and use the steps below.
+
 The in-app updater sizes and extracts the release archive while the Pulse server
 is still running, so live server memory plus extraction can exhaust container
 memory and swap, especially if staging or extraction lands on a RAM-backed
