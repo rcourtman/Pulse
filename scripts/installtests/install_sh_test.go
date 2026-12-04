@@ -6110,16 +6110,24 @@ func TestRootInstallReleaseSelectionRejectsChartAndUnknownMetadata(t *testing.T)
 
 // Exercise installer main only with confined transport and mutation doubles.
 // In particular, a mistaken remove choice exits before any real removal code.
+//
+// Each control keeps the former 30-second bound on its own. The whole suite
+// needed 8-22s on hosted runners and was killed at 30s when a Linux ARM64
+// runner stalled during the native installer phase (job 145178819670),
+// although no single control was slow. Every control owns its temporary
+// fixture and confined doubles, so controls run as separate processes.
 func TestRootInstallExistingMenuRequiresExactAutomaticIntent(t *testing.T) {
 	t.Parallel()
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, "python3", repoFile("scripts", "tests", "test_server_update_menu.py"), "-v")
-	cmd.Env = append(os.Environ(), "PULSE_INSTALLER_UNDER_TEST="+repoFile("install.sh"))
-	out, err := cmd.CombinedOutput()
-	if err != nil {
-		t.Fatalf("existing installer menu consent/target controls: %v\n%s", err, out)
-	}
+	runParallelPythonFixtureControls(t, repoFile("scripts", "tests", "test_server_update_menu.py"), "ServerUpdateMenuTest", []string{
+		"test_current_preview_without_stable_never_autoselects_removal",
+		"test_unavailable_or_malformed_metadata_never_falls_into_another_action",
+		"test_automatic_downgrade_is_refused_but_deliberate_menu_choice_is_retained",
+		"test_unknown_edition_stops_before_discovery_or_a_pinned_public_update",
+		"test_v5_release_is_community_for_public_v6_updates",
+		"test_explicit_reinstall_pins_current_version_not_latest",
+		"test_deliberate_update_rows_remove_and_cancel_have_exact_meaning",
+		"test_invalid_or_empty_manual_choice_never_mutates",
+	}, 30*time.Second, "PULSE_INSTALLER_UNDER_TEST="+repoFile("install.sh"))
 }
 
 // Execute the real staging and container-bootstrap functions with confined
