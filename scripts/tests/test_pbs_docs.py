@@ -435,7 +435,8 @@ class PBSDocsTest(unittest.TestCase):
         for source_token in (
             "const PBS_DATA_STALE = 'PBS data stale'",
             "const UNREAD_CAPACITY_NOTE = 'This does not mean the datastore is empty.'",
-            "pollStale: isPBSServerPollStale(server)",
+            "const pollStaleness = getPBSServerPollStaleness(server);",
+            "pollStale: Boolean(pollStaleness),",
             "Stale. Capacity, forecasts and jobs are last reported values.",
             "Last reading & forecast",
             "Last reading",
@@ -444,21 +445,31 @@ class PBSDocsTest(unittest.TestCase):
             with self.subTest(source_token=source_token):
                 self.assertIn(source_token, table)
         for staleness_token in (
-            "export const isPBSServerPollStale = (server: Resource): boolean => {",
-            "getResourceSourceStatus(server, 'pbs')?.status",
-            "srcStatus === 'stale'",
+            "export const getPBSServerPollStaleness = (server: Resource): PBSServerPollStaleness | null => {",
+            "export const isPBSServerPollStale = (server: Resource): boolean =>",
+            "const source = getResourceSourceStatus(server, 'pbs');",
+            "const connStale = connHealth === 'stale';",
+            "srcStatus !== 'pending' &&",
+            "srcStatus !== 'unknown' &&",
+            "const badge = age ? `PBS data stale · ${age}` : 'PBS data stale';",
+            "Last error: ${ensureStaleNoticeSentence(error)}",
         ):
             with self.subTest(staleness_token=staleness_token):
                 self.assertIn(staleness_token, staleness)
         for phrase in (
             "Backup servers",
             "PBS data stale",
+            "records a collection error",
             "linked host agent still updates the host's last-seen time",
+            "never-polled pending or unknown PBS sources without an error stay quiet",
+            "PBS data stale · <age>",
             "PBS data stale · Last status: ...",
+            "without repeating Last status: Stale",
             "Last reading",
             "Last reading & forecast",
             "Last forecast",
             "Stale. Capacity, forecasts and jobs are last reported values.",
+            "Last error: ...",
             "Unavailable or Unknown capacity",
             "This does not mean the datastore is empty.",
             "suppresses fill forecasts until a valid capacity read returns",

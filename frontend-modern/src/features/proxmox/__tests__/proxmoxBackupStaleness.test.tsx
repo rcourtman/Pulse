@@ -18,6 +18,7 @@ import {
   describeStaleBackupSources,
   getArtifactStaleNotice,
   getCoverageRowStaleNotice,
+  getPBSServerPollStaleness,
   isPBSServerPollStale,
 } from '../proxmoxBackupStaleness';
 import { buildBackupVerdict } from '../proxmoxBackupVerdict';
@@ -161,6 +162,81 @@ describe('proxmoxBackupStaleness pure model', () => {
     expect(summary).toContain('pbs-stale (22m)');
     expect(summary).toContain('pve-stale (18m)');
     expect(summary).toContain('last values received before polling stopped');
+  });
+
+  it('qualifies collection-errored PBS sources with age and error while ignoring pending or agent-only stalls', () => {
+    const erroredPBS: Resource = {
+      ...makePBSServer('pbs-error'),
+      health: { verdict: 'stale', reasons: [{ code: 'telemetry_stale', detail: '14m' }] },
+      sourceStatus: {
+        pbs: { status: 'error', error: 'HTTP 503 Service Unavailable' },
+      },
+      pbs: {
+        connectionHealth: 'healthy',
+        datastores: [{ name: 'main', used: 100, total: 1000, status: 'available' }],
+      },
+    };
+    const pendingPBS: Resource = {
+      ...makePBSServer('pbs-pending'),
+      health: { verdict: 'ok', reasons: [] },
+      sourceStatus: {
+        pbs: { status: 'pending' },
+      },
+    };
+    const unknownUnpolledPBS: Resource = {
+      ...makePBSServer('pbs-unknown'),
+      health: { verdict: 'ok', reasons: [] },
+      sourceStatus: {
+        pbs: { status: 'unknown' },
+      },
+    };
+    const unknownWithErrorPBS: Resource = {
+      ...makePBSServer('pbs-unknown-err'),
+      health: { verdict: 'ok', reasons: [] },
+      sourceStatus: {
+        pbs: { status: 'unknown', error: 'TLS handshake timeout' },
+      },
+    };
+    const agentOnlyStaleWithoutPBSSource: Resource = {
+      ...makePBSServer('pbs-hybrid'),
+      health: { verdict: 'stale', reasons: [{ code: 'telemetry_stale', detail: '9m' }] },
+      sourceStatus: {
+        agent: { status: 'stale', error: 'agent stopped' },
+      },
+      pbs: {
+        connectionHealth: 'healthy',
+        datastores: [{ name: 'main', used: 100, total: 1000, status: 'available' }],
+      },
+    };
+
+    expect(getPBSServerPollStaleness(erroredPBS)).toEqual({
+      age: '14m',
+      error: 'HTTP 503 Service Unavailable',
+      badge: 'PBS data stale · 14m',
+      detail:
+        'Stale (14m). Capacity, forecasts and jobs are last reported values. Last error: HTTP 503 Service Unavailable.',
+    });
+    expect(isPBSServerPollStale(erroredPBS)).toBe(true);
+    expect(getPBSServerPollStaleness(pendingPBS)).toBeNull();
+    expect(getPBSServerPollStaleness(unknownUnpolledPBS)).toBeNull();
+    expect(isPBSServerPollStale(unknownUnpolledPBS)).toBe(false);
+    expect(collectStaleBackupSources([unknownUnpolledPBS])).toEqual([]);
+    expect(getPBSServerPollStaleness(unknownWithErrorPBS)).toEqual({
+      age: null,
+      error: 'TLS handshake timeout',
+      badge: 'PBS data stale',
+      detail:
+        'Stale. Capacity, forecasts and jobs are last reported values. Last error: TLS handshake timeout.',
+    });
+    expect(collectStaleBackupSources([unknownWithErrorPBS])).toMatchObject([
+      {
+        provider: 'proxmox-pbs',
+        name: 'pbs-unknown-err',
+        error: 'TLS handshake timeout',
+      },
+    ]);
+    expect(getPBSServerPollStaleness(agentOnlyStaleWithoutPBSSource)).toBeNull();
+    expect(collectStaleBackupSources([agentOnlyStaleWithoutPBSSource])).toEqual([]);
   });
 
   it('matches coverage rows and restore points only to affected stale sources', () => {

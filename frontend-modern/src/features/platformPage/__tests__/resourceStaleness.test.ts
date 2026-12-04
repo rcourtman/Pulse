@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { Resource } from '@/types/resource';
-import { getPlatformResourceStaleNotice } from '@/features/platformPage/resourceStaleness';
+import {
+  getPlatformResourceStaleNotice,
+  hasUnrelatedImpairedSourceFor,
+} from '@/features/platformPage/resourceStaleness';
 
 const makeResource = (overrides: Partial<Resource> = {}): Resource => ({
   id: 'res-1',
@@ -107,5 +110,23 @@ describe('getPlatformResourceStaleNotice', () => {
       label: 'Stale data',
       detail: 'No vCenter report for 14m — showing the last values received.',
     });
+  });
+
+  it('detects unrelated impaired sources while ignoring the target source and quiet pending entries', () => {
+    const agentImpairedOnly = makeResource({
+      sourceStatus: {
+        agent: { status: 'stale' },
+      },
+    });
+    const targetOnlyImpaired = makeResource({
+      sourceStatus: {
+        'proxmox-pbs': { status: 'error' },
+        agent: { status: 'pending' },
+      },
+    });
+
+    expect(hasUnrelatedImpairedSourceFor(agentImpairedOnly, 'pbs')).toBe(true);
+    expect(hasUnrelatedImpairedSourceFor(agentImpairedOnly, 'agent')).toBe(false);
+    expect(hasUnrelatedImpairedSourceFor(targetOnlyImpaired, 'pbs')).toBe(false);
   });
 });

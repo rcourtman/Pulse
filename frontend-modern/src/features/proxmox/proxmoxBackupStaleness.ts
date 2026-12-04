@@ -1,4 +1,8 @@
-import { getResourceStaleness } from '@/features/platformPage/resourceStaleness';
+import {
+  ensureStaleNoticeSentence,
+  getResourceStaleness,
+  hasUnrelatedImpairedSourceFor,
+} from '@/features/platformPage/resourceStaleness';
 import type { Resource } from '@/types/resource';
 import { getResourceSourceStatus } from '@/utils/resourceSourceHealth';
 import { asTrimmedString } from '@/utils/stringUtils';
@@ -21,6 +25,13 @@ export interface BackupStaleNotice {
   detail: string;
   error?: string;
   sources: string[];
+}
+
+export interface PBSServerPollStaleness {
+  age: string | null;
+  error?: string;
+  badge: string;
+  detail: string;
 }
 
 const CONNECTED = new Set(['online', 'running', 'healthy', 'connected', 'ok']);
@@ -47,13 +58,20 @@ export const resolveProxmoxSourceStaleness = (
     kind === 'pbs' ? resource.pbs?.connectionHealth : resource.proxmox?.connectionHealth,
   );
   if (CONNECTED.has(srcStatus) && !IMPAIRED_HEALTH.has(connHealth)) return null;
+  if (!srcStatus && CONNECTED.has(connHealth) && hasUnrelatedImpairedSourceFor(resource, kind)) {
+    return null;
+  }
 
   const staleness = getResourceStaleness(resource);
   const error = asTrimmedString(source?.error);
   const resStatus = norm(resource.status);
   const impaired =
     Boolean(staleness) ||
-    (srcStatus !== '' && srcStatus !== 'pending' && !CONNECTED.has(srcStatus)) ||
+    Boolean(error) ||
+    (srcStatus !== '' &&
+      srcStatus !== 'pending' &&
+      srcStatus !== 'unknown' &&
+      !CONNECTED.has(srcStatus)) ||
     IMPAIRED_HEALTH.has(connHealth) ||
     ((resStatus === 'offline' || resStatus === 'unknown' || resStatus === 'unreachable') &&
       !CONNECTED.has(srcStatus));
@@ -95,12 +113,44 @@ export const resolveProxmoxSourceStaleness = (
   return { name, age, ...(error ? { error } : {}), reason };
 };
 
-export const isPBSServerPollStale = (server: Resource): boolean => {
-  const srcStatus = norm(getResourceSourceStatus(server, 'pbs')?.status);
+export const getPBSServerPollStaleness = (server: Resource): PBSServerPollStaleness | null => {
+  const source = getResourceSourceStatus(server, 'pbs');
+  const srcStatus = norm(source?.status);
   const connHealth = norm(server.pbs?.connectionHealth);
-  if (CONNECTED.has(srcStatus) && !IMPAIRED_HEALTH.has(connHealth)) return false;
-  return srcStatus === 'stale' || connHealth === 'stale' || Boolean(getResourceStaleness(server));
+  if (CONNECTED.has(srcStatus) && !IMPAIRED_HEALTH.has(connHealth)) return null;
+  if (!srcStatus && CONNECTED.has(connHealth) && hasUnrelatedImpairedSourceFor(server, 'pbs')) {
+    return null;
+  }
+
+  const staleness = getResourceStaleness(server);
+  const error = asTrimmedString(source?.error);
+  const srcImpaired =
+    Boolean(error) ||
+    (srcStatus !== '' &&
+      srcStatus !== 'pending' &&
+      srcStatus !== 'unknown' &&
+      !CONNECTED.has(srcStatus));
+  const connStale = connHealth === 'stale';
+  if (!srcImpaired && !connStale && !staleness) return null;
+
+  const age = staleness?.age ?? null;
+  const badge = age ? `PBS data stale · ${age}` : 'PBS data stale';
+  const prefix = age ? `Stale (${age}).` : 'Stale.';
+  const baseDetail = `${prefix} Capacity, forecasts and jobs are last reported values.`;
+  const detail = error
+    ? `${baseDetail} Last error: ${ensureStaleNoticeSentence(error)}`
+    : baseDetail;
+
+  return {
+    age,
+    ...(error ? { error } : {}),
+    badge,
+    detail,
+  };
 };
+
+export const isPBSServerPollStale = (server: Resource): boolean =>
+  Boolean(getPBSServerPollStaleness(server));
 
 const toStaleSource = (
   resource: Resource,
