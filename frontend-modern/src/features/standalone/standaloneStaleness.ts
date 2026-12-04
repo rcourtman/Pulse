@@ -1,9 +1,11 @@
 import type { Resource } from '@/types/resource';
-import { getResourceStaleness } from '@/features/platformPage/resourceStaleness';
+import {
+  getResourceStaleness,
+  hasUnrelatedImpairedSourceFor,
+} from '@/features/platformPage/resourceStaleness';
 import { getAgentFirstReportStatusIndicator } from '@/utils/agentResources';
 import { formatRelativeTime } from '@/utils/format';
 import { getResourceSourceStatus } from '@/utils/resourceSourceHealth';
-import { normalizeSourcePlatformKey } from '@/utils/sourcePlatforms';
 import { getSimpleStatusIndicator, type StatusIndicator } from '@/utils/status';
 import { asTrimmedString } from '@/utils/stringUtils';
 import { getStandaloneResourceStatusIndicator } from './standalonePageModel';
@@ -43,30 +45,6 @@ const isAgentSourceConnected = (resource: Resource): boolean => {
   return HEALTHY_AGENT_STATUSES.has(status);
 };
 
-const hasUnrelatedImpairedAgentSource = (resource: Resource): boolean => {
-  const checkMap = (sourceStatus: Record<string, unknown> | undefined): boolean => {
-    if (!sourceStatus) return false;
-    for (const [key, value] of Object.entries(sourceStatus)) {
-      const normalizedKey = normalizeSourcePlatformKey(key) || key.trim().toLowerCase();
-      if (normalizedKey === 'agent') continue;
-      if (!value || typeof value !== 'object') continue;
-      const entry = value as { status?: unknown; error?: unknown };
-      if (asTrimmedString(entry.error)) return true;
-      const status = (asTrimmedString(entry.status) ?? '').toLowerCase();
-      if (status && !HEALTHY_AGENT_STATUSES.has(status) && !QUIET_AGENT_STATUSES.has(status)) {
-        return true;
-      }
-    }
-    return false;
-  };
-  return (
-    checkMap(resource.sourceStatus as Record<string, unknown> | undefined) ||
-    checkMap(
-      (resource.platformData?.sourceStatus as Record<string, unknown> | undefined) ?? undefined,
-    )
-  );
-};
-
 const isAgentSourceImpaired = (resource: Resource, ignorePendingAndOffline = true): boolean => {
   const entry = getAgentSourceEntry(resource);
   if (!entry) return false;
@@ -84,7 +62,7 @@ const isBackendHealthStaleForAgent = (
 ): boolean =>
   Boolean(healthStale) &&
   !isAgentSourceConnected(resource) &&
-  !hasUnrelatedImpairedAgentSource(resource);
+  !hasUnrelatedImpairedSourceFor(resource, 'agent', { countSourceErrors: true });
 
 export const hasExplicitBackendAgentStaleness = (machine: Resource | undefined | null): boolean =>
   Boolean(

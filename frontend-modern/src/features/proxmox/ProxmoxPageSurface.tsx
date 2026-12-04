@@ -72,9 +72,11 @@ import { getAlertsForResource } from '@/utils/alerts';
 import type { ReplicationJob } from '@/types/api';
 import type { Resource } from '@/types/resource';
 import { updateStore } from '@/stores/updates';
-import { getResourceStaleness } from '@/features/platformPage/resourceStaleness';
+import {
+  getResourceStaleness,
+  hasUnrelatedImpairedSourceFor,
+} from '@/features/platformPage/resourceStaleness';
 import { getResourceSourceStatus } from '@/utils/resourceSourceHealth';
-import { normalizeSourcePlatformKey } from '@/utils/sourcePlatforms';
 import { asTrimmedString } from '@/utils/stringUtils';
 import {
   PROXMOX_TAB_SPECS,
@@ -595,36 +597,6 @@ const IMPAIRED_PROXMOX_SOURCE_STATUSES = new Set([
   'unhealthy',
 ]);
 
-const hasUnrelatedImpairedProxmoxSource = (resource: Resource): boolean => {
-  const checkMap = (sourceStatus: Record<string, unknown> | undefined): boolean => {
-    if (!sourceStatus) return false;
-    for (const [key, value] of Object.entries(sourceStatus)) {
-      const normalizedKey = normalizeSourcePlatformKey(key) || key.trim().toLowerCase();
-      if (normalizedKey === 'proxmox') continue;
-      if (!value || typeof value !== 'object') continue;
-      const status =
-        typeof (value as { status?: unknown }).status === 'string'
-          ? (value as { status: string }).status.trim().toLowerCase()
-          : '';
-      if (
-        status &&
-        !CONNECTED_PROXMOX_SOURCE_STATUSES.has(status) &&
-        status !== 'pending' &&
-        status !== 'unknown'
-      ) {
-        return true;
-      }
-    }
-    return false;
-  };
-  return (
-    checkMap(resource.sourceStatus as Record<string, unknown> | undefined) ||
-    checkMap(
-      (resource.platformData?.sourceStatus as Record<string, unknown> | undefined) ?? undefined,
-    )
-  );
-};
-
 // An online linked agent can keep the unified row online while the VE poll
 // is stale or errored. Qualify stale, errored, or backend health-stale Proxmox
 // VE observations without letting an unrelated linked-agent stall trigger the
@@ -657,7 +629,9 @@ export const hasStaleProxmoxVeReadings = (resource: Resource): boolean => {
   ) {
     return true;
   }
-  return Boolean(getResourceStaleness(resource)) && !hasUnrelatedImpairedProxmoxSource(resource);
+  return (
+    Boolean(getResourceStaleness(resource)) && !hasUnrelatedImpairedSourceFor(resource, 'proxmox')
+  );
 };
 
 function ProxmoxOverview(props: ProxmoxOverviewProps) {

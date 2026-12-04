@@ -1,0 +1,47 @@
+{
+  "version": 1,
+  "base_sha": "57c26e2b631b4c167efbdecb4b3301d2d2594570",
+  "verified_at": "2026-12-04T02:54:25Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/platformPage/resourceStaleness.ts",
+    "frontend-modern/src/features/proxmox/ProxmoxMailGatewayDrawer.tsx",
+    "frontend-modern/src/features/proxmox/ProxmoxPageSurface.tsx",
+    "frontend-modern/src/features/standalone/standaloneStaleness.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/platformPage/resourceStaleness.ts": "f752613293feac182c10a4beb7b71d6b46c29bb1a6e9dbd69b1ae10badd46d4c",
+    "frontend-modern/src/features/proxmox/ProxmoxMailGatewayDrawer.tsx": "4d29c3221fb1178fbd6df068a5ef9fbc8bf50445fe13fda9dc55e7e2def2fdca",
+    "frontend-modern/src/features/proxmox/ProxmoxPageSurface.tsx": "6ae2ec86e9ac997b4a7d5bf247834e9d5cfda63355d6e1ca64556e352d2a60ec",
+    "frontend-modern/src/features/standalone/standaloneStaleness.ts": "5801458433d5128f398dc9ac784d971b6325d7b1f64b884a2f0e66f025dfb9f7"
+  },
+  "routes": [
+    "/proxmox",
+    "/proxmox/mail",
+    "/standalone/machines"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 900
+    }
+  ],
+  "states": [
+    "Production bundles of base 57c26e2b63 and of this change, same mock API and WebSocket fixtures, Chromium 141, light at 1440x900 and dark at 390x900",
+    "/proxmox: node with backend health stale (14m) and no other source shows 'Some Proxmox VE readings are stale.' before and after",
+    "/proxmox: same node with an unrelated agent source stalled shows no stale banner before and after",
+    "/proxmox/mail: gateway with health stale (11m) shows the table stale banner, 'Readings stale \u00b7 11m' and, opened, 'No PMG report for 11m' before and after",
+    "/proxmox/mail: same gateway with an unrelated availability source stalled shows no stale banner, a green dot and no drawer notice before and after",
+    "/standalone/machines: agent machine with health stale (16m) shows 'Telemetry is stale for edge-nas (16m)' and 'Stale \u00b7 16m' before and after",
+    "/standalone/machines: same machine with an online docker source carrying an error shows no stale banner before and after",
+    "Before and after captures are pixel-identical except the animated header logo (at most 21x21 px); notice text, tab row and drawer text match; no page errors, no console errors, no horizontal overflow"
+  ],
+  "interactions": [
+    "Loaded each route for each fixture at both viewports on both builds",
+    "Expanded the mail-gateway row on /proxmox/mail at 1440 and 390 for both gateway fixtures on both builds"
+  ]
+}
