@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "base_sha": "e5a655ace96a8f7da84cd1cb8d90c58f936e2816",
+  "verified_at": "2026-12-04T05:39:36Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/AppBootstrapStatus.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/AppBootstrapStatus.tsx": "50bfed88c564959740dd35b244f8143282017d9021c84ffd8e2c4440b2376478"
+  },
+  "routes": [
+    "/ (app bootstrap status while the session check is still loading)",
+    "/docs/TROUBLESHOOTING.md (slow-start help link target)",
+    "/proxmox/overview (healthy bootstrap regression check)"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 900
+    }
+  ],
+  "states": [
+    "stalled state build: /api/health 200 with websocketStateStalled true, /ws welcome only, /api/resources unanswered; at 16s shows \"The Pulse server is responding, but preparing dashboard data has been stalled for at least 30 seconds.\" with Retry connection and Open troubleshooting guide (before: generic \"taking longer than expected\" text, no guide link)",
+    "health check failing: /api/health 503 unhealthy, /api/resources unanswered; at 16s shows \"Pulse did not answer its health check. The server may be stopped, still starting or unreachable from this browser.\" with Retry and guide link",
+    "slow but healthy: /api/health 200 without stall flag, /api/resources unanswered; at 16s keeps \"Pulse is taking longer than expected to respond.\" and adds the guide link",
+    "first 4s of the stalled and health-failing scenarios unchanged: \"Checking your session and preparing the workspace.\" without Retry or link",
+    "healthy bootstrap with initial state lands on /proxmox/overview, Connected, identical before and after",
+    "1440 light and 390 dark colour schemes for every state"
+  ],
+  "interactions": [
+    "waited 4s and 16s after load on identical mocked fixtures for the base e5a655ace9 build and this change",
+    "clicked Open troubleshooting guide from the stalled, health-failing and slow-healthy states at both widths: navigates to /docs/TROUBLESHOOTING.md served as text/plain (matching frontend_embed.go), whose opening list shows the \"Dashboard is stuck on Connecting to Pulse\" entry; the in-app /docs viewer route was first tried and rejected because it renders behind the same unfinished bootstrap"
+  ]
+}
