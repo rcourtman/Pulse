@@ -679,8 +679,8 @@ class UpdateRecoveryDocsTest(unittest.TestCase):
 
         for marker in (
             "href={LOW_MEMORY_UPDATE_DOC_URL}",
-            "Pulse keeps running while the update is extracted",
-            "about 1 GiB of memory",
+            "Pulse keeps running while it is extracted",
+            "about 1&nbsp;GiB of memory",
             "which stop Pulse first",
         ):
             with self.subTest(marker=marker):

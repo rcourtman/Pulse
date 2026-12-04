@@ -157,6 +157,7 @@ describe('UpdateConfirmationModal', () => {
 
     const note = await screen.findByTestId('update-low-memory-note');
     expect(note).toHaveTextContent('about 1 GiB of memory the update can stall');
+    expect(note).toHaveTextContent('Pulse keeps running while it is extracted');
     const link = within(note).getByRole('link', { name: 'low-memory update steps' });
     expect(link).toHaveAttribute('href', LOW_MEMORY_UPDATE_DOC_URL);
     expect(link.getAttribute('href')).toContain(

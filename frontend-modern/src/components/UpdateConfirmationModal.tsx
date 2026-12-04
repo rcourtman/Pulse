@@ -149,8 +149,8 @@ export function UpdateConfirmationModal(props: UpdateConfirmationModalProps) {
             >
               <InfoIcon class="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
               <span>
-                Pulse keeps running while the update is extracted, so on a host or LXC with about 1
-                GiB of memory the update can stall. If yours is that small, use the{' '}
+                On a host or LXC with about 1&nbsp;GiB of memory the update can stall, because Pulse
+                keeps running while it is extracted. There, use the{' '}
                 <a
                   class="font-medium text-base-content underline underline-offset-2"
                   href={LOW_MEMORY_UPDATE_DOC_URL}
