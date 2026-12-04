@@ -1,13 +1,13 @@
 name: Pulse v6 pre-release feedback
-description: Report v6 pre-release bugs, regressions, upgrade issues, or actionable UX feedback
+description: Report bugs, regressions, upgrade issues, or actionable UX feedback in a Pulse v6 beta or release candidate
 title: "[v6 pre-release]: "
 body:
   - type: markdown
     attributes:
       value: |
-        Use this form for actionable Pulse v6 pre-release feedback.
+        Use this form for actionable feedback on a Pulse v6 pre-release: a beta (for example v6.11.0-beta.1) or a release candidate (for example v6.11.0-rc.1).
 
-        For general impressions or smaller notes, use the pinned v6 pre-release feedback hub.
+        For general impressions, questions or smaller notes, start a thread in [Discussions](https://github.com/rcourtman/Pulse/discussions) instead.
         Give the version on the affected running instance, or the version or release asset attempted if installation never completed. For a running container (Docker, Compose, or Kubernetes), include the Pulse image tag or digest; non-container installs do not need an image reference. Do not repeat an action just to fill in this form if it could cause data loss, an outage, duplicate changes, or excessive notifications; describe the original sequence instead.
 
         For connection or data failures, only collect diagnostics if Pulse is running and collection is safe. **Run Diagnostics** can make live API and guest-agent requests; do not run it during backups, freeze/thaw or an unresponsive-host incident just to file a report. Prefer existing observations; if a result is already displayed, its GitHub export downloads that result without running checks again.
@@ -35,7 +35,7 @@ body:
     attributes:
       label: Pulse version
       description: Version running when the problem occurred, or "unknown" if unavailable. For a failed install, give the exact version or release asset attempted. Keep an interrupted upgrade's target and later recovered version separate in Upgrade attempt and recovery below.
-      placeholder: v6.x.y-rc.N, release asset name, or unknown
+      placeholder: v6.x.y-beta.N, v6.x.y-rc.N, release asset name, or unknown
     validations:
       required: true
 
@@ -196,7 +196,7 @@ body:
       label: Steps or original sequence / usage context
       description: For a bug, describe what happened before it. If repeating it is unsafe or impossible, say so; a second reproduction is not required. For workflow feedback, describe what you were trying to do.
       placeholder: |
-        1. I upgraded to the current v6 RC build
+        1. I upgraded to the current v6 beta or RC build
         2. I opened ...
         3. I saw ...
         4. I have not repeated it because ...
@@ -300,5 +300,5 @@ body:
       options:
         - label: I gave the Pulse version at the failure or "unknown" if unavailable; for an install that never started, the attempted version or "unknown"; for a running container I also gave its Pulse image tag or digest.
           required: true
-        - label: I searched existing issues and the pinned v6 pre-release feedback hub first.
+        - label: I searched existing issues for duplicates.
           required: true

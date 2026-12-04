@@ -2833,10 +2833,13 @@ sleep() {
 
     def test_prerelease_feedback_template_uses_generic_current_rc_wording(self) -> None:
         template = read(".github/ISSUE_TEMPLATE/v6_rc_feedback.yml")
-        self.assertIn("placeholder: v6.x.y-rc.N", template)
+        self.assertIn("placeholder: v6.x.y-beta.N, v6.x.y-rc.N", template)
         self.assertIn("placeholder: rcourtman/pulse:v6.x.y-rc.N or rcourtman/pulse@sha256:...", template)
-        self.assertIn("I upgraded to the current v6 RC build", template)
+        self.assertIn("I upgraded to the current v6 beta or RC build", template)
         self.assertNotIn("v6.0.0-rc.1", template)
+        # No pinned pre-release feedback hub exists; general notes go to Discussions.
+        self.assertNotIn("feedback hub", template)
+        self.assertIn("[Discussions](https://github.com/rcourtman/Pulse/discussions)", template)
 
     def test_prerelease_intake_covers_stable_upgrades_and_separate_agent_versions(self) -> None:
         form = yaml.load(read(".github/ISSUE_TEMPLATE/v6_rc_feedback.yml"), Loader=UniqueKeyLoader)
