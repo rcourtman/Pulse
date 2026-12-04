@@ -9,6 +9,7 @@ import {
   getDefaultMetricDisplayThresholds,
   getPulseRelaxedGuestTrigger,
   hasPulseRelaxedGuestTag,
+  resolveBackupDisplayThresholds,
   resolveDiskTemperatureDisplayThresholds,
   resolveMetricDisplayThresholds,
   resolveTrueNASDiskTemperatureDisplayThresholds,
@@ -812,6 +813,62 @@ describe('metricThresholds', () => {
         smartLifeCritical: 5,
         smartSpareWarning: 20,
         smartSpareCritical: 10,
+      });
+    });
+  });
+
+  describe('resolveBackupDisplayThresholds', () => {
+    const config = {
+      backupDefaults: { enabled: true, warningDays: 7, criticalDays: 14, freshHours: 24, staleHours: 72 },
+      overrides: {
+        'pve1:node1:101': {
+          backup: { enabled: true, warningDays: 0, criticalDays: 0, freshHours: 192, staleHours: 216 },
+        },
+        'pve1:node1:102': {
+          backup: { enabled: true, warningDays: 0, criticalDays: 0, freshHours: 168 },
+        },
+        'pve1:node1:103': { backup: { enabled: false, warningDays: 0, criticalDays: 0 } },
+      },
+    } as unknown as AlertConfig;
+
+    it('uses the global Fresh and Stale Hours when the guest has no backup limits', () => {
+      for (const ids of [undefined, ['pve1:node1:999'], ['pve1:node1:103']]) {
+        expect(resolveBackupDisplayThresholds(config, ids)).toEqual({
+          freshHours: 24,
+          staleHours: 72,
+          freshHoursFromOverride: false,
+          staleHoursFromOverride: false,
+        });
+      }
+    });
+
+    it("uses the guest's own backup override, found by any of its override keys", () => {
+      expect(
+        resolveBackupDisplayThresholds(config, ['pve1-node1-101', 'pve1:node1:101']),
+      ).toEqual({
+        freshHours: 192,
+        staleHours: 216,
+        freshHoursFromOverride: true,
+        staleHoursFromOverride: true,
+      });
+    });
+
+    it('inherits an unset limit and never leaves Stale Hours below Fresh Hours', () => {
+      // Fresh Hours from the override is past the global Stale Hours (72).
+      expect(resolveBackupDisplayThresholds(config, 'pve1:node1:102')).toEqual({
+        freshHours: 168,
+        staleHours: 168,
+        freshHoursFromOverride: true,
+        staleHoursFromOverride: false,
+      });
+    });
+
+    it('falls back to 24 and 72 hours without a usable config', () => {
+      expect(resolveBackupDisplayThresholds(null)).toEqual({
+        freshHours: 24,
+        staleHours: 72,
+        freshHoursFromOverride: false,
+        staleHoursFromOverride: false,
       });
     });
   });

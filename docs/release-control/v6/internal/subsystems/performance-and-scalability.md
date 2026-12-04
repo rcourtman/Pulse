@@ -1567,6 +1567,19 @@ change may globally weaken the Task 03 lifecycle-state idempotency invariant.
     and overdue alike; overdue also names Stale Hours), read from the same
     configured thresholds the row already holds, so the row adds no request. The
     dialog links to the Recovery thresholds (`ALERT_BACKUP_THRESHOLDS_PATH`).
+    Those thresholds are per guest (#5915): the row, its name-cell shield and
+    the drawer pass `getWorkloadAlertResourceIdCandidates` to
+    `alertsActivation.getBackupThresholds`, and `resolveBackupDisplayThresholds`
+    in `frontend-modern/src/utils/metricThresholds.ts` takes a positive
+    `freshHours`/`staleHours` from the guest's own backup override, else the
+    global default, with Stale Hours never below Fresh Hours. That is the
+    precedence the alert engine's `mergeBackupOverride` applies, so the colour
+    cannot contradict the guest's backup alerts. The wording names "this
+    guest's Fresh Hours override" (or Stale Hours) only for a limit the
+    override set. Resolution reads the already-loaded alert config; it adds no
+    request, poll or per-row subscription. `metricThresholds.test.ts`,
+    `workloadGuestPresentation.test.ts` and `GuestRow.test.tsx` pin the
+    precedence, wording and row wiring.
 11. Extend workload drawer derivations and runtime wiring through `frontend-modern/src/components/Workloads/guestDrawerModel.ts` and `frontend-modern/src/components/Workloads/useGuestDrawerState.ts`, and extend drawer overview rendering through `frontend-modern/src/components/Workloads/GuestDrawerOverview.tsx`, rather than rebuilding canonical guest identity, discovery routing, or drawer-local normalization inside `frontend-modern/src/components/Workloads/GuestDrawer.tsx`
     The selected resource owns its drawer tab and History range. Regrouping the
     same resource under a new parent or node retains both even if its drawer

@@ -8,9 +8,15 @@ import { GUEST_DRAWER_BACKUP_PRECAUTION } from '../guestDrawerModel';
 
 // ── Hoisted mocks ──────────────────────────────────────────────────────
 
-const { isMobileMock } = vi.hoisted(() => {
+const { isMobileMock, getBackupThresholdsMock } = vi.hoisted(() => {
   const isMobileMock = vi.fn(() => false);
-  return { isMobileMock };
+  const getBackupThresholdsMock = vi.fn(
+    (_resourceIds?: string | string[]): Record<string, unknown> => ({
+      staleHours: 48,
+      criticalHours: 168,
+    }),
+  );
+  return { isMobileMock, getBackupThresholdsMock };
 });
 
 // ── Module mocks ───────────────────────────────────────────────────────
@@ -53,7 +59,7 @@ vi.mock('@/stores/alertsActivation', () => ({
     activeAlerts: () => ({}),
     lastError: () => null,
     isPastObservationWindow: () => true,
-    getBackupThresholds: () => ({ staleHours: 48, criticalHours: 168 }),
+    getBackupThresholds: (resourceIds?: string | string[]) => getBackupThresholdsMock(resourceIds),
     getTemperatureThreshold: () => null,
     getMetricThresholds: () => ({ warning: 70, critical: 85 }),
     refreshConfig: vi.fn(),
@@ -2607,6 +2613,35 @@ describe('GuestRow', () => {
       expect(
         screen.getByRole('link', { name: 'Change when backups count as old' }),
       ).toHaveAttribute('href', '/alerts/thresholds/proxmox#backups');
+    });
+
+    // #5915: a guest's own backup override decides its colour and the
+    // wording says so, matching the alert engine's per-guest precedence.
+    it("judges a backup by the guest's own Fresh Hours override and names it", () => {
+      const guest = makeGuest({
+        type: 'qemu',
+        workloadType: 'vm',
+        lastBackup: Date.now() - 5 * 24 * 3_600_000,
+      });
+      getBackupThresholdsMock.mockImplementation((resourceIds) =>
+        Array.isArray(resourceIds) && resourceIds.includes('inst1:node1:100')
+          ? { freshHours: 192, staleHours: 216, freshHoursFromOverride: true, staleHoursFromOverride: true }
+          : { freshHours: 24, staleHours: 72 },
+      );
+      try {
+        renderGuestRow({ guest, visibleColumnIds: ['name', 'backup'] });
+
+        fireEvent.click(screen.getByRole('button', { name: /^Backup status: fresh/ }));
+        expect(
+          screen.getByRole('dialog', { name: `Backup status details for ${guest.name}` }),
+        ).toHaveTextContent("Fresh: no more than 8 days old (this guest's Fresh Hours override).");
+        expect(getBackupThresholdsMock).toHaveBeenCalledWith(
+          expect.arrayContaining(['inst1:node1:100']),
+        );
+      } finally {
+        getBackupThresholdsMock.mockReset();
+        getBackupThresholdsMock.mockImplementation(() => ({ staleHours: 48, criticalHours: 168 }));
+      }
     });
 
     it('keeps the 44px touch target on the Backup column badge', () => {

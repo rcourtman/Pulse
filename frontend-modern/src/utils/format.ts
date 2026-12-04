@@ -315,6 +315,10 @@ const DEFAULT_STALE_HOURS = 72;
 export interface BackupThresholds {
   freshHours?: number;
   staleHours?: number;
+  /** The guest's own backup override set Fresh Hours, not the global default. */
+  freshHoursFromOverride?: boolean;
+  /** The guest's own backup override set Stale Hours, not the global default. */
+  staleHoursFromOverride?: boolean;
 }
 
 /** The fresh and stale limits a backup is judged by, defaults filled in. */

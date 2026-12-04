@@ -183,6 +183,8 @@ describe('useAlertsConfigurationState', () => {
       expect(useAlertsActivation().getBackupThresholds()).toEqual({
         freshHours: 72,
         staleHours: 96,
+        freshHoursFromOverride: false,
+        staleHoursFromOverride: false,
       }),
     );
   });
