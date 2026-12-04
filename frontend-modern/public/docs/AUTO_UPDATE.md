@@ -611,7 +611,7 @@ When the unattended updater logs `backup retained at /tmp/pulse-backup.…`, tha
 copy of the previous executable and `VERSION` is in the update unit's private
 `/tmp` (`PrivateTmp=yes`), which systemd deletes when the run ends. Newer
 updaters add a warning saying so and naming the previous release. Do not search
-for that directory later or treat it as a rollback source; verify the installed
+for that directory later or treat it as a rollback source. Verify the installed
 and running release and service health first, then use
 [Manual Rollback](#manual-rollback) with the recorded previous release if
 recovery is needed.
