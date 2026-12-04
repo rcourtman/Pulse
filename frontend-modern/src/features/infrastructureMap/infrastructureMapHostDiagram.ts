@@ -542,6 +542,14 @@ interface HostPainter {
   peakDiskBytes: number;
   /** Whether this tile is drawn as a spike. */
   spiking: (tile: DiagramTile) => boolean;
+  /**
+   * Only the size of the drawing is wanted (`measureHostDiagram`): every box
+   * is placed where it would be drawn and nothing is drawn in it. A box's
+   * place and size are settled before it is drawn (`sizeHostFrame`,
+   * `sizeLayoutUnit`, `sizeGroupCard`), so nothing a draw function puts in
+   * may move or resize the box it is given.
+   */
+  sizeOnly: boolean;
 }
 
 const buildHit = (
@@ -638,6 +646,7 @@ const drawHorizontalTile = (
   w: number,
   options: { dashed?: boolean; inStack?: boolean; groupKey?: string } = {},
 ) => {
+  if (painter.sizeOnly) return;
   const { out } = painter;
   const startIndex = out.nodes.length;
   const off = tile.health === 'off';
@@ -974,6 +983,7 @@ const drawCompactTile = (
   y: number,
   options: { dashed?: boolean; groupKey?: string } = {},
 ) => {
+  if (painter.sizeOnly) return;
   const { out } = painter;
   const startIndex = out.nodes.length;
   const off = tile.health === 'off';
@@ -1809,6 +1819,7 @@ const drawHostFrame = (
   const { out } = painter;
   const { frame, w } = sized;
   const h = forcedH !== undefined ? Math.max(sized.h, forcedH) : sized.h;
+  if (painter.sizeOnly) return { x, y, w, h };
   const headerH = hostHeaderH(painter.density);
   const isNamed = painter.density === 'names';
   const hasBody = h > headerH;
@@ -2853,6 +2864,7 @@ const drawClusterUnit = (
 ): { box: Box; drops: HostDropTarget[]; tier?: MapTrafficTier } => {
   const { out } = painter;
   const { w, h, bodyW, childRows, clusterPools, poolColumns } = sized;
+  if (painter.sizeOnly) return { box: { x, y, w, h }, drops: [] };
 
   // Subtle architectural dashed cluster container
   out.nodes.push({
@@ -3047,6 +3059,7 @@ const sizeGroupCard = (
 const drawGroupCard = (painter: HostPainter, sized: SizedGroupCard, x: number, y: number): Box => {
   const { out } = painter;
   const { group, w, h } = sized;
+  if (painter.sizeOnly) return { x, y, w, h };
   out.nodes.push({
     kind: 'rect',
     x,
@@ -3458,6 +3471,29 @@ const drawNetworksStrip = (
 
 /** Lays out the service diagram inside architectural host frames. */
 export function layoutHostDiagram(diagram: ServiceDiagram, options: MapLayoutOptions): MapScene {
+  return placeHostDiagram(diagram, options, false);
+}
+
+/**
+ * How large `layoutHostDiagram` would draw the diagram, without drawing it.
+ * Fitting the map to a window tries dozens of widths and reads only the size
+ * of each, and on an estate of a thousand resources drawing every tile for
+ * each try was most of what a press cost. The boxes are placed by the same
+ * code either way, so the two cannot disagree.
+ */
+export function measureHostDiagram(
+  diagram: ServiceDiagram,
+  options: MapLayoutOptions,
+): { width: number; height: number } {
+  const { width, height } = placeHostDiagram(diagram, options, true);
+  return { width, height };
+}
+
+function placeHostDiagram(
+  diagram: ServiceDiagram,
+  options: MapLayoutOptions,
+  sizeOnly: boolean,
+): MapScene {
   const margin = options.header ? 28 : 0;
   const width = Math.max(MIN_WIDTH + margin * 2, Math.floor(options.width));
   const left = margin + GUTTER;
@@ -3481,9 +3517,11 @@ export function layoutHostDiagram(diagram: ServiceDiagram, options: MapLayoutOpt
   const activeTier = (tier: MapTrafficTier | undefined): MapTrafficTier | undefined =>
     liveTraffic ? tier : undefined;
 
-  const peakServiceBytes = liveTraffic ? peakServiceTrafficBytes(diagram) : 0;
-  const peakDiskBytes = liveTraffic ? peakServiceDiskBytes(diagram) : 0;
-  const busiest = liveTraffic
+  // Which tiles are busy changes how they are drawn, never where or how large.
+  const marksTraffic = liveTraffic && !sizeOnly;
+  const peakServiceBytes = marksTraffic ? peakServiceTrafficBytes(diagram) : 0;
+  const peakDiskBytes = marksTraffic ? peakServiceDiskBytes(diagram) : 0;
+  const busiest = marksTraffic
     ? busiestSpikingTileIds(diagram, peakServiceBytes, peakDiskBytes)
     : null;
 
@@ -3500,6 +3538,7 @@ export function layoutHostDiagram(diagram: ServiceDiagram, options: MapLayoutOpt
       busiest
         ? busiest.has(tile.id)
         : isSpikingServiceTile(tile, peakServiceBytes, liveTraffic, peakDiskBytes),
+    sizeOnly,
   };
 
   let y = drawPosterHeader(out, options.header, margin, width - margin * 2);

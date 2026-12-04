@@ -1,6 +1,7 @@
 import {
   For,
   Show,
+  batch,
   createEffect,
   createMemo,
   createSignal,
@@ -766,20 +767,23 @@ export function InfrastructureMapSurface() {
   });
   const toggleNamesHidden = () => {
     const next = !namesHidden();
-    setNamesHidden(next);
-    if (next) {
-      // Clear search terms and active network filters so hostnames or folded
-      // bridge IDs cannot remain visible after redaction.
-      setSearchQuery('');
-      setNetworkFilter(null);
-      setHoveredNetwork(null);
-      setHoveredInspectLabel(null);
-      setHover(null);
-      setArmed(null);
-      if (drawerTarget()?.kind === 'network') {
-        setDrawerTarget(null);
+    // As one change: each of these alone fits and draws the whole map again.
+    batch(() => {
+      setNamesHidden(next);
+      if (next) {
+        // Clear search terms and active network filters so hostnames or folded
+        // bridge IDs cannot remain visible after redaction.
+        setSearchQuery('');
+        setNetworkFilter(null);
+        setHoveredNetwork(null);
+        setHoveredInspectLabel(null);
+        setHover(null);
+        setArmed(null);
+        if (drawerTarget()?.kind === 'network') {
+          setDrawerTarget(null);
+        }
       }
-    }
+    });
   };
   // On the page every colour is a reference to the theme's own variable.
   const palette = createMemo(() => (darkMode() ? MAP_PAGE_PALETTES.dark : MAP_PAGE_PALETTES.light));
@@ -1161,11 +1165,15 @@ export function InfrastructureMapSurface() {
     setPan({ x: 0, y: 0 });
   };
   const clearFilters = () => {
-    setAttentionOnly(false);
-    setActiveTrafficOnly(false);
-    setSearchQuery('');
-    setNetworkFilter(null);
-    resetZoom();
+    // As one change. Cleared one after another, each filter that was on
+    // fitted and drew the whole map again with the rest still applied.
+    batch(() => {
+      setAttentionOnly(false);
+      setActiveTrafficOnly(false);
+      setSearchQuery('');
+      setNetworkFilter(null);
+      resetZoom();
+    });
   };
 
   // Drag-to-pan state when zoomed in.

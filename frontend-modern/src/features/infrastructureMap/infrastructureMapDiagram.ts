@@ -2,6 +2,7 @@ import { estimateTextWidth, formatCompactSpeed } from '@/utils/format';
 import {
   formatLiveActivitySubtitle,
   layoutHostDiagram,
+  measureHostDiagram,
   strokeWidthForLinkSpeed,
   tileActivityTier,
 } from './infrastructureMapHostDiagram';
@@ -178,6 +179,13 @@ interface Painter {
   metrics: Metrics;
   toneFor: (segmentId: string | undefined) => MapNetworkTone | undefined;
   liveTraffic: boolean;
+  /**
+   * Only the size of the drawing is wanted (`measureServiceDiagram`): every
+   * box is placed where it would be drawn and nothing is drawn in it. A box's
+   * size is settled before it is drawn (`sizeGroup`), so nothing drawn in a
+   * box may move or resize it.
+   */
+  sizeOnly: boolean;
 }
 
 const TRAFFIC_TIER_RANK: Record<MapTrafficTier, number> = {
@@ -218,6 +226,7 @@ const drawTile = (
   dashed = false,
   groupKey?: string,
 ) => {
+  if (painter.sizeOnly) return;
   const { out, metrics } = painter;
   const startIndex = out.nodes.length;
   const off = tile.health === 'off';
@@ -421,6 +430,7 @@ const drawTile = (
 // A section card: border, header strip, uppercase label and count, as a
 // table section is drawn elsewhere in the product.
 const drawGroup = (painter: Painter, sized: Sized, x: number, y: number): Box => {
+  if (painter.sizeOnly) return { x, y, w: sized.w, h: sized.h };
   const { out, metrics } = painter;
   out.nodes.push({
     kind: 'rect',
@@ -804,6 +814,31 @@ export function layoutServiceDiagram(diagram: ServiceDiagram, options: MapLayout
   if (options.layoutMode === 'hosts') {
     return layoutHostDiagram(diagram, options);
   }
+  return placeServiceDiagram(diagram, options, false);
+}
+
+/**
+ * How large `layoutServiceDiagram` would draw the diagram, without drawing it.
+ * Fitting the map to a window tries dozens of widths and reads only the size
+ * of each (`fitServiceDiagram`). The boxes are placed by the same code either
+ * way, so the two cannot disagree.
+ */
+export function measureServiceDiagram(
+  diagram: ServiceDiagram,
+  options: MapLayoutOptions,
+): { width: number; height: number } {
+  if (options.layoutMode === 'hosts') {
+    return measureHostDiagram(diagram, options);
+  }
+  const { width, height } = placeServiceDiagram(diagram, options, true);
+  return { width, height };
+}
+
+function placeServiceDiagram(
+  diagram: ServiceDiagram,
+  options: MapLayoutOptions,
+  sizeOnly: boolean,
+): MapScene {
   const named = options.wrapNames ? NAMED_WRAPPED : NAMED;
   const metrics =
     options.density === 'marks'
@@ -839,6 +874,7 @@ export function layoutServiceDiagram(diagram: ServiceDiagram, options: MapLayout
     toneFor: (segmentId) =>
       diagram.networks.length > 1 && segmentId ? toneByNetwork.get(segmentId) : undefined,
     liveTraffic,
+    sizeOnly,
   };
 
   let y = drawPosterHeader(out, options.header, margin, width - margin * 2);
@@ -1378,8 +1414,10 @@ export interface FittedDiagram {
   scene: MapScene;
   /** How much the scene is shrunk to be drawn, from 1 (not at all) down. */
   scale: number;
-  /** How many layouts were made to settle on this one. */
+  /** How many layouts were tried to settle on this one. */
   layouts?: number;
+  /** How many of those were drawn. The rest were tried by their size alone. */
+  drawn?: number;
 }
 
 /**
@@ -1447,6 +1485,12 @@ const placesOf = (scene: MapScene): string => {
  * first, and where it draws the same tiles in the same places under the same
  * names it is the answer: what the search weighs is the sizes of the boxes,
  * and those have not changed. Anything else is searched for as before.
+ *
+ * The search reads only how large each layout comes out, so it asks for that
+ * and nothing else (`measureServiceDiagram`). A layout is drawn where the
+ * drawing itself is wanted: the one settled on, and each of the few whose cut
+ * names have to be counted. Drawing every tile for every width tried was most
+ * of what a first change of detail or filter cost on a large estate.
  */
 export function fitServiceDiagram(
   diagram: ServiceDiagram,
@@ -1461,53 +1505,56 @@ export function fitServiceDiagram(
     ? `${memory.key}|${space.width}x${space.height}|${density}|${liveTraffic ? 1 : 0}|${layoutMode ?? ''}`
     : '';
   let layouts = 0;
+  let drawn = 0;
   const widthAt = (step: number): number =>
     space.width * (1 + (step / FIT_STEPS) * (FIT_MAX_STRETCH - 1));
-  const drawnAt = (step: number, names: NameRoom): FittedDiagram => {
+  const layoutAt = (step: number, names: NameRoom): MapLayoutOptions => ({
+    width: widthAt(step),
+    density,
+    ...(liveTraffic ? { liveTraffic: true } : {}),
+    ...(layoutMode ? { layoutMode } : {}),
+    ...names,
+  });
+  const scaleOf = (size: { width: number; height: number }): number =>
+    size.height > 0 ? Math.min(1, space.width / size.width, space.height / size.height) : 1;
+  // How large a layout would be drawn, from its size alone.
+  const scaleAt = (step: number, names: NameRoom): number => {
     layouts += 1;
-    const scene = layoutServiceDiagram(diagram, {
-      width: widthAt(step),
-      density,
-      ...(liveTraffic ? { liveTraffic: true } : {}),
-      ...(layoutMode ? { layoutMode } : {}),
-      ...names,
-    });
-    const scale =
-      scene.height > 0 ? Math.min(1, space.width / scene.width, space.height / scene.height) : 1;
-    return { scene, scale };
+    return scaleOf(measureServiceDiagram(diagram, layoutAt(step, names)));
+  };
+  const drawnAt = (step: number, names: NameRoom): FittedDiagram => {
+    drawn += 1;
+    const scene = layoutServiceDiagram(diagram, layoutAt(step, names));
+    return { scene, scale: scaleOf(scene) };
   };
 
   const last = memory?.choices.get(remembered);
   if (last) {
+    layouts += 1;
     const again = drawnAt(last.step, last.names);
     if (placesOf(again.scene) === last.places) {
-      return { scene: again.scene, scale: Math.max(FIT_MIN_SCALE, again.scale), layouts };
+      return { scene: again.scene, scale: Math.max(FIT_MIN_SCALE, again.scale), layouts, drawn };
     }
   }
 
-  let plain: FittedDiagram | null = null;
+  let plainScale = 0;
   let plainStep = 0;
   for (let step = 0; step <= FIT_STEPS; step += 1) {
-    const tried = drawnAt(step, {});
-    if (!plain || tried.scale > plain.scale + 0.001) {
-      plain = tried;
+    const tried = scaleAt(step, {});
+    if (step === 0 || tried > plainScale + 0.001) {
+      plainScale = tried;
       plainStep = step;
     }
-    if (tried.scale >= 1) break;
+    if (tried >= 1) break;
   }
-  let best = plain as FittedDiagram;
+  let best = drawnAt(plainStep, {});
   let bestStep = plainStep;
   let bestNames: NameRoom = {};
-  let fewest = cutLabels(best.scene);
   // Only cut names start the search: a caption or a pill too long for any
   // tile would otherwise run it on every refresh for nothing. A map already
   // at the smallest it is drawn runs past the screen as it is.
-  if (
-    layoutMode !== 'hosts' &&
-    density === 'names' &&
-    fewest.names > 0 &&
-    best.scale >= FIT_MIN_SCALE
-  ) {
+  if (layoutMode !== 'hosts' && density === 'names' && best.scale >= FIT_MIN_SCALE) {
+    let fewest = cutLabels(best.scene);
     // The smallest the drawing may get for its names: a tenth off, but not
     // across the line below which the page stops choosing names. A map
     // already below that line gives up nothing.
@@ -1524,17 +1571,19 @@ export function fitServiceDiagram(
     const widest = Math.min(FIT_STEPS, plainStep + NAME_ROOM_REACH);
     for (const names of NAME_ROOM) {
       if (fewest.names === 0) break;
-      let largest: FittedDiagram | null = null;
+      let largestScale: number | null = null;
       let largestStep = plainStep;
       for (let step = plainStep; step <= widest; step += 1) {
-        const tried = drawnAt(step, names);
-        if (tried.scale >= smallest && (!largest || tried.scale > largest.scale + 0.001)) {
-          largest = tried;
+        const tried = scaleAt(step, names);
+        if (tried >= smallest && (largestScale === null || tried > largestScale + 0.001)) {
+          largestScale = tried;
           largestStep = step;
         }
       }
-      if (!largest) continue;
-      // Names first, then everything else that is cut.
+      if (largestScale === null) continue;
+      // Names first, then everything else that is cut. What is cut is read
+      // off the drawing, so the largest of each kind is drawn to count it.
+      const largest = drawnAt(largestStep, names);
       const cut = cutLabels(largest.scene);
       if (cut.names < fewest.names || (cut.names === fewest.names && cut.others < fewest.others)) {
         best = largest;
@@ -1558,7 +1607,7 @@ export function fitServiceDiagram(
       memory.choices.delete(oldest.value);
     }
   }
-  return { scene: best.scene, scale: Math.max(FIT_MIN_SCALE, best.scale), layouts };
+  return { scene: best.scene, scale: Math.max(FIT_MIN_SCALE, best.scale), layouts, drawn };
 }
 
 type NameRoom = Pick<MapLayoutOptions, 'nameWidth' | 'wrapNames'>;
@@ -1607,14 +1656,15 @@ export function fitServiceDiagramToWidth(
   let shortest: number | undefined;
   let largest: { scale: number; height: number } | undefined;
   for (let step = 0; step <= FIT_STEPS; step += 1) {
-    const scene = layoutServiceDiagram(diagram, {
+    // Only the size of each is read, so none is drawn here.
+    const size = measureServiceDiagram(diagram, {
       width: width * (1 + (step / FIT_STEPS) * (FIT_MAX_STRETCH - 1)),
       density,
       ...(options?.liveTraffic ? { liveTraffic: true } : {}),
       ...(options?.layoutMode ? { layoutMode: options.layoutMode } : {}),
     });
-    const scale = scene.width > 0 ? Math.min(1, width / scene.width) : 1;
-    const height = scene.height * scale;
+    const scale = size.width > 0 ? Math.min(1, width / size.width) : 1;
+    const height = size.height * scale;
     if (!largest || scale > largest.scale + 0.001) largest = { scale, height };
     if (scale >= minScale && (shortest === undefined || height < shortest)) shortest = height;
   }

@@ -4720,8 +4720,57 @@ What the diagram does with them:
   detail, hiding names, clearing a filter) still searches and redraws
   the estate inside its own handler: 0.9 to 1.5s on a thousand
   resources on that machine when it is quiet, more than 2.5s when it is
-  not. Do not add anything to a remembered choice that a refresh
-  changes, or the memory never answers.
+  not. (The next entry is what that press costs since.) Do not add
+  anything to a remembered choice that a refresh changes, or the memory
+  never answers.
+- A search reads sizes and draws only the layout it picks (4 December
+  2026). The search weighs nothing but how big a layout comes out, and
+  both layouts size every box before they draw one, so
+  `measureServiceDiagram` and `measureHostDiagram` run the same placing
+  with `sizeOnly` set on the painter and stop short of the scene nodes,
+  the links and the traffic peaks. `fitServiceDiagram` and
+  `fitServiceDiagramToWidth` try their widths by size and draw the one
+  they choose. The names search still draws one layout for each way of
+  giving names room, because the cut labels it counts exist only in a
+  drawing. The answer is the one a search that draws everything gives,
+  and the unit tests compare them: a size against the drawn scene's, and
+  a fit against a search that draws every layout. On the suite's estate
+  all 275 sizes read across a first draw and ten presses matched the
+  layout drawn in full. `FittedDiagram.layouts`
+  still counts the layouts tried and `drawn` how many of them were built.
+  Nothing drawn may move or resize a box, or the two stop agreeing: new
+  sizing goes in a `size*` function, never in a `draw*` one. Two more
+  things went with it. `clearFilters` and `toggleNamesHidden` set several
+  signals, and Solid does not batch an event handler, so each setter
+  fitted and rendered the estate before the next one ran; each is now one
+  `batch`. And a drawing with a different number of targets was read
+  twice, once to compare and once by `svg.innerHTML`; `drawMapSceneBody`
+  now moves in the nodes it already read. On the suite's thousand-resource
+  estate on `pulse-dev`, in headless Chromium at 1280 by 720 with the load
+  average between 8 and 16, the work inside a press fell from 0.96 to
+  1.12s to 0.31 to 0.38s for Detailed, from 0.88 to 1.21s to 0.35s for
+  hiding names, from 0.85 to 0.93s to 0.34 to 0.40s for showing them
+  again, from 0.32 to 0.47s to 0.23 to 0.28s for Compact and from 0.54 to
+  0.66s to 0.21 to 0.24s for Clear filters; a press reached the screen in
+  0.5 to 0.9s where it took 0.6 to 1.8s; and the fitting in a first draw
+  fell from 1.9s across 102 layouts to 0.4s with five drawn. What is left
+  of a press is mostly the browser's: putting 13 to 19 thousand SVG
+  elements in, then styling, laying out and painting them. Clear filters
+  still fits a second time, when the bars above the map change height
+  after the press: that fit is one remembered layout of about 50ms and
+  writes nothing to the page, because the drawing comes out the same.
+  Every refresh still renders and replaces every mark (about 45ms to
+  render and 0.1 to 0.35s in the page). What a press waits behind now
+  is a refresh, not its own work. A press on a tile's link costs the map
+  a millisecond, and it is the one the end-to-end spec still lost to its
+  ten second limit: a real pointer press waits for the page's thread,
+  and one refresh holds that thread for 1.2 to 1.6s on this estate at a
+  load average of 6 to 12 on eight cores, and held it for 4.5s under one
+  measured press. The map's fit, render and page work are 0.25 to 0.65s
+  of such a task. Settings and Alerts, which draw no map, were held for
+  0.6 to 2.7s at a time on the same estate (at a load average of 13 to
+  28), so the rest is the store update every page pays, and that is the
+  next cost to take out.
 - A refresh keeps the targets it can (3 December 2026). The page puts the
   drawing in again on every refresh, and it used to do that by replacing
   everything inside the SVG, the target of every tile, header and pill

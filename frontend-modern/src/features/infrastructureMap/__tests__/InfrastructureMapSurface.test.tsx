@@ -2587,12 +2587,38 @@ describe('InfrastructureMapSurface persisted preferences, networks summary, keyb
     );
 
     // Enabling Hide names clears both search text and the active folded bridge filter without leaking raw IDs.
+    const fitsBeforeHiding = vi.mocked(fitServiceDiagram).mock.calls.length;
     fireEvent.click(screen.getByRole('button', { name: 'Hide names' }));
     expect(searchInput.value).toBe('');
     expect(screen.queryByTestId('infrastructure-map-filter-bar')).not.toBeInTheDocument();
     expect(container.textContent).not.toContain('private-cluster');
     expect(container.textContent).not.toContain('private-bridge');
     expect(container.textContent).not.toContain('secret-pve-host');
+    // One press is one change: the map is never fitted with names hidden and
+    // the search or the network filter still applied.
+    const filtersFitted = (from: number) =>
+      vi
+        .mocked(fitServiceDiagram)
+        .mock.calls.slice(from)
+        .map((call) => call[3]?.memory?.key);
+    expect(filtersFitted(fitsBeforeHiding).length).toBeGreaterThan(0);
+    expect(new Set(filtersFitted(fitsBeforeHiding))).toEqual(new Set(['null']));
+
+    // Clearing several filters is one change too, not one drawing for each.
+    fireEvent.click(screen.getByRole('button', { name: 'Hide names' }));
+    fireEvent.input(searchInput, { target: { value: 'secret-pve-host' } });
+    fireEvent.click(
+      container.querySelector('[data-map-inspect][aria-label="Inspect network private-bridge"]')!,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Filter map' }));
+    expect(screen.getByTestId('infrastructure-map-filter-bar')).toHaveTextContent(
+      'Network: private-bridge',
+    );
+    const fitsBeforeClearing = vi.mocked(fitServiceDiagram).mock.calls.length;
+    fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+    expect(screen.queryByTestId('infrastructure-map-filter-bar')).not.toBeInTheDocument();
+    expect(filtersFitted(fitsBeforeClearing).length).toBeGreaterThan(0);
+    expect(new Set(filtersFitted(fitsBeforeClearing))).toEqual(new Set(['null']));
   });
 
   it('expires mixed-age guests while host keeps reporting, and updates stale age and open hover tooltips during outages', async () => {

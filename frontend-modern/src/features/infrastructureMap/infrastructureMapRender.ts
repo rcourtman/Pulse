@@ -574,6 +574,11 @@ const adoptMapTarget = (kept: Element, fresh: Element): boolean => {
  * landed in the middle of, and a hover that had not finished had nothing left
  * to finish on. A target whose resource has changed is replaced, and a
  * drawing with a different number of targets is replaced whole.
+ *
+ * The markup is read once. A drawing of a different shape (another level of
+ * detail, a filter cleared) used to be read a second time to replace the old
+ * one, and on a large estate that is megabytes of markup: what was already
+ * read is moved in instead.
  */
 export function drawMapSceneBody(svg: SVGSVGElement, markup: string): void {
   const current = [...svg.children];
@@ -589,7 +594,10 @@ export function drawMapSceneBody(svg: SVGSVGElement, markup: string): void {
   const freshFrom = fresh.findIndex(isMapTarget);
   const freshTargets = freshFrom < 0 ? [] : fresh.slice(freshFrom);
   if (freshTargets.length !== kept.length || !freshTargets.every(isMapTarget)) {
-    svg.innerHTML = markup;
+    const all = svg.ownerDocument.createRange();
+    all.selectNodeContents(drawn);
+    svg.textContent = '';
+    svg.appendChild(all.extractContents());
     return;
   }
   const marks = svg.ownerDocument.createRange();
