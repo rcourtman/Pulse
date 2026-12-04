@@ -178,6 +178,10 @@ func (m *Monitor) pveNodeUsesProviderScopedIdentity(instanceName string, instanc
 // SSH collector's early failure backoff steps (30s, 1m, 2m).
 const nodeTemperatureCarryFloor = 5 * time.Minute
 
+// Legacy SSH is optional enrichment. It shares the poll's remaining budget
+// and has its own shorter cap when the poll still has time to spare.
+const nodeTemperatureSSHTimeout = 10 * time.Second
+
 // nodeTemperatureCarryWindow bounds how old a carried-over node temperature may
 // be. Beyond it the reading no longer describes the node, so it stops being
 // presented as available. It follows the PVE cadence the resource freshness
@@ -226,12 +230,6 @@ func (m *Monitor) collectNodeTemperatureData(
 		var sshTemp *models.Temperature
 		var err error
 		if m.tempCollector != nil {
-			// Temperature collection is best-effort - use a short timeout to avoid blocking node polling
-			// Use context.Background() so the timeout is truly independent of the parent polling context
-			// If SSH is slow or unresponsive, we'll preserve previous temperature data
-			tempCtx, tempCancel := context.WithTimeout(context.Background(), 10*time.Second)
-			defer tempCancel()
-
 			// Determine SSH hostname to use (most robust approach):
 			// Prefer the resolved host for this node, with cluster overrides when available.
 			sshHost := modelNode.Host
@@ -271,8 +269,10 @@ func (m *Monitor) collectNodeTemperatureData(
 			// temperature reading has arrived from the linked agent.
 			skipSSHCollection := shouldSkipTemperatureSSHCollection(hostAgentTemp)
 
-			if !skipSSHCollection {
+			if !skipSSHCollection && ctx.Err() == nil {
+				tempCtx, cancel := context.WithTimeout(ctx, nodeTemperatureSSHTimeout)
 				sshTemp, err = m.tempCollector.CollectTemperature(tempCtx, sshHost, node.Node)
+				cancel()
 				if err != nil && hostAgentTemp == nil {
 					log.Debug().
 						Str("node", node.Node).
