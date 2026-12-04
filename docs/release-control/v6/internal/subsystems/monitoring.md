@@ -2260,6 +2260,33 @@ evidence, Linux recovery and cache/source compatibility. These are synthetic
 source controls, not native QEMU-only Windows recovery, thaw, cross-process or
 restart containment, reporter resolution or release acceptance.
 
+### An uncertain meminfo read with no prior sample backs off
+
+When the optional `/proc/meminfo` read is dispatched and the guard then pauses
+the guest's agent channel (`agent-timeout`, `agent-completion-unverified`,
+`agent-response-incomplete` or `agent-redirect`), and that instance/node/VM has
+no earlier successful sample, the read is not sent again for five minutes
+(`vmAgentMemUncertainCompletionTTL`). Before this, a guest whose meminfo never
+completes, such as a non-Linux guest with no OS reply or a broken agent,
+repeated the one-minute shared pause on every eligible poll. That kept its
+filesystem and metadata reads deferred and sent a command that could meet a
+backup freeze (#2439) each time. The backoff is not a memory observation:
+independent status/balloon/linked-agent memory is selected as for any other
+failed read, and the guard's own pause and reason are unchanged for the poll
+that caused it. Admission refusals that sent nothing (busy, cooldown, locks,
+replication, local transport) and cancelled or invalidated reads do not start
+or renew it. A guest with a retained successful sample keeps that sample, its
+original timestamp and the ordinary retry after the pause, so deferral
+retention is unchanged. The five minutes are shorter than routine ten-minute
+cleanup, which therefore never shortens them.
+
+`TestGuestMeminfoUncertainCompletionBacksOffWithoutPriorSample` drives a
+synthetic unrecognised HTTP 500 through the real direct and cluster clients:
+one dispatched read, a cache answer without a command inside the backoff
+despite known non-Windows metadata, no renewal by an admission refusal after
+it, and an unchanged prior sample. These are synthetic controls, not a captured
+qemu-ga reply, native BSD guest, thaw or backup proof.
+
 `TestGuestWindowsRestartPollingContract` starts empty monitors through both real
 clients and both collectors, ages actual OS receipts for the expiry control,
 and runs two distinct fresh test processes against the same loopback endpoint.
