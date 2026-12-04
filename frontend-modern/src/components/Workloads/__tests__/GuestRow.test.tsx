@@ -2623,9 +2623,15 @@ describe('GuestRow', () => {
         workloadType: 'vm',
         lastBackup: Date.now() - 5 * 24 * 3_600_000,
       });
+      // This file mocks the workload's override ID candidates as [guest.id].
       getBackupThresholdsMock.mockImplementation((resourceIds) =>
-        Array.isArray(resourceIds) && resourceIds.includes('inst1:node1:100')
-          ? { freshHours: 192, staleHours: 216, freshHoursFromOverride: true, staleHoursFromOverride: true }
+        Array.isArray(resourceIds) && resourceIds.includes(guest.id)
+          ? {
+              freshHours: 192,
+              staleHours: 216,
+              freshHoursFromOverride: true,
+              staleHoursFromOverride: true,
+            }
           : { freshHours: 24, staleHours: 72 },
       );
       try {
@@ -2636,7 +2642,7 @@ describe('GuestRow', () => {
           screen.getByRole('dialog', { name: `Backup status details for ${guest.name}` }),
         ).toHaveTextContent("Fresh: no more than 8 days old (this guest's Fresh Hours override).");
         expect(getBackupThresholdsMock).toHaveBeenCalledWith(
-          expect.arrayContaining(['inst1:node1:100']),
+          expect.arrayContaining([guest.id]),
         );
       } finally {
         getBackupThresholdsMock.mockReset();

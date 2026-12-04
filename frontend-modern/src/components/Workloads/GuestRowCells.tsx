@@ -369,9 +369,7 @@ function BackupStatusCell(props: {
   // table row on each shared-clock tick. Unknown/future evidence has no time.
   const completionTime = () =>
     hasCompletedBackup() ? formatBackupCompletionTime(props.lastBackup!) : null;
-  const ageRule = createMemo(() =>
-    getWorkloadsGuestBackupAgeRule(info().status, thresholds()),
-  );
+  const ageRule = createMemo(() => getWorkloadsGuestBackupAgeRule(info().status, thresholds()));
   const ariaLabel = createMemo(() => {
     const currentInfo = info();
     if (props.indicator) {

@@ -819,10 +819,22 @@ describe('metricThresholds', () => {
 
   describe('resolveBackupDisplayThresholds', () => {
     const config = {
-      backupDefaults: { enabled: true, warningDays: 7, criticalDays: 14, freshHours: 24, staleHours: 72 },
+      backupDefaults: {
+        enabled: true,
+        warningDays: 7,
+        criticalDays: 14,
+        freshHours: 24,
+        staleHours: 72,
+      },
       overrides: {
         'pve1:node1:101': {
-          backup: { enabled: true, warningDays: 0, criticalDays: 0, freshHours: 192, staleHours: 216 },
+          backup: {
+            enabled: true,
+            warningDays: 0,
+            criticalDays: 0,
+            freshHours: 192,
+            staleHours: 216,
+          },
         },
         'pve1:node1:102': {
           backup: { enabled: true, warningDays: 0, criticalDays: 0, freshHours: 168 },
@@ -843,9 +855,7 @@ describe('metricThresholds', () => {
     });
 
     it("uses the guest's own backup override, found by any of its override keys", () => {
-      expect(
-        resolveBackupDisplayThresholds(config, ['pve1-node1-101', 'pve1:node1:101']),
-      ).toEqual({
+      expect(resolveBackupDisplayThresholds(config, ['pve1-node1-101', 'pve1:node1:101'])).toEqual({
         freshHours: 192,
         staleHours: 216,
         freshHoursFromOverride: true,
