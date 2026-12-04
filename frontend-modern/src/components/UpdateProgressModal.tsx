@@ -10,7 +10,7 @@ import { LoadingSpinner } from '@/components/shared/LoadingSpinner';
 import { ProgressBar } from '@/components/shared/ProgressBar';
 import { apiFetch } from '@/utils/apiClient';
 import { logger } from '@/utils/logger';
-import { getShippedDocUrl } from '@/utils/docsLinks';
+import { LOW_MEMORY_UPDATE_DOC_URL } from '@/utils/docsLinks';
 import { updateStore } from '@/stores/updates';
 import {
   RESTART_SUSPECT_POLL_FAILURES,
@@ -23,9 +23,6 @@ import {
   shouldApplyUpdateStatus,
 } from '@/components/updateReadinessModel';
 import XIcon from 'lucide-solid/icons/x';
-
-// Help for the extraction stall seen on memory-constrained LXCs and hosts (#5422).
-const LOW_MEMORY_UPDATE_DOC_URL = `${getShippedDocUrl('AUTO_UPDATE.md')}#in-app-update-stalls-during-extraction-on-a-low-memory-lxc-or-small-host`;
 
 const formatClockTime = (timestamp: number): string =>
   // Keep the viewer's locale, including their 12/24-hour clock.

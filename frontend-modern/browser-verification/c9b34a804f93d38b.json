@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "base_sha": "f5ca52fe7ccbfb5c82e746c038cb95c5fc722910",
+  "verified_at": "2026-12-04T19:42:06Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/UpdateConfirmationModal.tsx",
+    "frontend-modern/src/components/UpdateProgressModal.tsx",
+    "frontend-modern/src/utils/docsLinks.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/UpdateConfirmationModal.tsx": "a188bfeb5c383639d33e4142900f29cfa754c5d681c18258b89bcada061036e9",
+    "frontend-modern/src/components/UpdateProgressModal.tsx": "a91fed9e0c3b646ef71a59fed4e9fc7abec0003f4ccdbf4363734a6a2b4458c2",
+    "frontend-modern/src/utils/docsLinks.ts": "368d86010376c78c92966712cd941b04f9be7e2dcc00f8f689e2d7cdc2affd8d"
+  },
+  "routes": [
+    "fixture index.html?scenario=inapp (UpdateConfirmationModal, as opened from Settings > Updates and the update banner)",
+    "fixture index.html?scenario=docker (UpdateConfirmationModal with a manual-update plan)",
+    "fixture index.html?scenario=progress (UpdateProgressModal stalled during extraction)"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 1000
+    },
+    {
+      "width": 390,
+      "height": 900
+    }
+  ],
+  "states": [
+    "Paired Vite production builds of the real components, base d4cc891e51536dc305421255d3e13acdc8776a1f vs this candidate, built in the offline source-proof VM (receipt source-ey4gkxoc) and loaded in pulse-worker-browser Chromium at 1440x1000 light and dark and 390x900 light; 18 captures, 0px horizontal overflow in all; the only console errors are the fixture's deliberate 404 for /api/updates/stream (forces the polling fallback) and one 404 on the session's first page load",
+    "In-app plan (canAutoUpdate true, requiresRoot, rollbackSupport, the InstallShAdapter prerequisites, 2 passing readiness checks): candidate adds one muted info line after Prerequisites: 'On a host or LXC with about 1 GiB of memory the update can stall, because Pulse keeps running while it is extracted. There, use the low-memory update steps, which stop Pulse first.' Two lines at 1440, five at 390 with '1 GiB' kept together; link href /docs/AUTO_UPDATE#in-app-update-stalls-during-extraction-on-a-low-memory-lxc-or-small-host, target _blank, rel noopener noreferrer; text slate-600 light / slate-300 dark",
+    "Cost: dialog body grows 41px at 1440 (861 -> 902, scroll overflow 0 -> 15px; Start Update stays fully visible without scrolling) and 116px at 390 (overflow 178 -> 294px; base already needed a scroll to reach Start Update there). A first wording took three lines and hid the footer at 1440x1000, and was shortened in f5ca52fe7c",
+    "Manual-update plan (canAutoUpdate false, Docker prerequisites): no note in either build; pixel-identical at 1440 light and 390 light, and at 1440 dark differs only in the disabled Start Update label (mid-transition colour), with no layout change",
+    "Progress window stalled at 'Extracting update (40%)' for the 120s stall timeout: base and candidate render the same 'No progress reported for a while' callout and the same low-memory update steps link href; pixel differences are confined to the spinner frame and the wall-clock 'unchanged since' time"
+  ],
+  "interactions": [
+    "Loaded each scenario, waited for the dialog, measured dialog/page overflow and Start Update visibility, captured the dialog and the full page",
+    "Candidate in-app plan: pressed Tab from the initially focused close button; focus moved to the 'low-memory update steps' link with a visible focus ring at all three viewports, before the acknowledgement checkbox",
+    "Progress scenario: installed a fake clock, served extracting status from /api/updates/status and 404 from /api/updates/stream, advanced the clock in 5s steps until the stall callout appeared, then read the link"
+  ]
+}
