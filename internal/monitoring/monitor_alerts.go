@@ -120,15 +120,29 @@ func (m *Monitor) markDeadManMonitoringProgress(at time.Time) {
 	m.deadManProgressUnixNano.Store(at.UTC().UnixNano())
 }
 
+// deadManPollStallGrace is added to the poll task timeout before in-flight
+// claims count as stopped. A poll that respects its context returns within the
+// timeout; the grace covers reschedule work and claims waiting for a slot.
+const deadManPollStallGrace = 2 * time.Minute
+
+// deadManMonitoringProgress is the progress the external watchdog checks. The
+// monitor loop's own ticker proves the loop is scheduling, but not that polls
+// return: when every claimed poll has been out past its timeout and none has
+// come back, report the last poll progress instead so the watchdog signals a
+// stall rather than a healthy heartbeat.
 func (m *Monitor) deadManMonitoringProgress() time.Time {
 	if m == nil {
 		return time.Time{}
 	}
-	value := m.deadManProgressUnixNano.Load()
-	if value <= 0 {
-		return time.Time{}
+	var loop time.Time
+	if value := m.deadManProgressUnixNano.Load(); value > 0 {
+		loop = time.Unix(0, value).UTC()
 	}
-	return time.Unix(0, value).UTC()
+	stalledAt, stalled := m.taskQueue.pollClaimStall(time.Now(), m.taskExecutionTimeout("")+deadManPollStallGrace)
+	if stalled && (loop.IsZero() || stalledAt.Before(loop)) {
+		return stalledAt.UTC()
+	}
+	return loop
 }
 
 // SetAlertTriggeredAICallback sets an additional callback for AI analysis when alerts fire

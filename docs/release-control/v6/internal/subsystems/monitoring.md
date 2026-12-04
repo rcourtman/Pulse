@@ -9888,8 +9888,19 @@ watchdog. A separate worker emits one success signal per minute, while a
 proves that the polling scheduler itself is still progressing. A stale marker
 causes the worker to send the provider's `/fail` signal and raise a critical
 system alert; the worker's own timer can never count as monitoring progress.
-The marker measures the canonical loop, not completion of dequeued polls,
-agent intake, or per-provider success. Ordinary idle time and provider backoff
+The marker measures the canonical loop, not agent intake or per-provider
+success. Poll completion is checked separately: `TaskQueue` records when each
+claim leaves the heap and when a worker returns an admitted claim, under a lock
+the watchdog read takes without the queue mutex. When every outstanding claim
+is older than the poll task timeout plus `deadManPollStallGrace` and no
+admitted claim has returned in that window, `deadManMonitoringProgress`
+reports the last poll progress instead of the loop marker, so the worker sends
+`/fail` and raises the same stall alert. One slow target while others keep
+returning is not a stall, and neither is an empty queue. A dispatcher handing
+back a claim it never admitted is not a return.
+`TestPollClaimProgressStall`, `TestTaskQueueTracksClaimsForPollStall`, and
+`TestDeadManMonitoringProgressReportsWedgedPolls` pin these boundaries.
+Ordinary idle time and provider backoff
 do not stop the loop's marker. HTTP liveness remains independent.
 The external sender never waits for the alert manager to raise, refresh, or
 clear a local watchdog alert. A single, bounded projection worker reconciles
