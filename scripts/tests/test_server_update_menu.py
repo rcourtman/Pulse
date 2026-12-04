@@ -102,7 +102,7 @@ class ServerUpdateMenuTest(unittest.TestCase):
     def exercise(self, releases, installed="v6.5.0", channel="stable", *,
                  choice="eof", docker=False, configured="stable", api_exit=0,
                  redirect="", no_jq=False, pinned="", compact=False,
-                 version_exit=0, version_delay=0):
+                 version_exit=0, version_delay=0, version_prefix="Pulse "):
         payload = (releases if isinstance(releases, str) else
                    json.dumps(releases, indent=None if compact else 2))
         with tempfile.TemporaryDirectory() as temporary:
@@ -117,7 +117,7 @@ class ServerUpdateMenuTest(unittest.TestCase):
                 binary.write_text(
                     '#!/bin/sh\n'
                     '[ "$#" = 1 ] && [ "$1" = --version ] || exit 97\n'
-                    'printf "Pulse %s\\nBuilt: fixture\\n" "$INSTALLED"\n'
+                    'printf "%s%s\\nBuilt: fixture\\n" "$VERSION_PREFIX" "$INSTALLED"\n'
                     'if [ "$VERSION_DELAY" -ne 0 ]; then sleep "$VERSION_DELAY"; fi\n'
                     'exit "$VERSION_EXIT"\n'
                 )
@@ -125,7 +125,8 @@ class ServerUpdateMenuTest(unittest.TestCase):
             env = {**os.environ, "INSTALLER": str(INSTALLER), "FIXTURE": str(fixture),
                    "PULSE_CONFIG_DIR": str(config), "PULSE_INSTALL_DIR": str(install),
                    "PULSE_SERVICE_NAME": "pulse", "RELEASES_JSON": payload,
-                   "INSTALLED": installed or "", "VERSION_EXIT": str(version_exit),
+                   "INSTALLED": installed or "", "VERSION_PREFIX": version_prefix,
+                   "VERSION_EXIT": str(version_exit),
                    "VERSION_DELAY": str(version_delay), "CHANNEL": channel, "MENU_CHOICE": choice,
                    "DOCKER": str(docker).lower(), "API_EXIT": str(api_exit),
                    "REDIRECT_TAG": redirect, "NO_JQ": str(no_jq).lower(), "PIN": pinned}
@@ -241,6 +242,35 @@ class ServerUpdateMenuTest(unittest.TestCase):
                     self.assertEqual(transport, [])
                     self.assertIn("Cannot verify the installed Pulse edition", r.stderr)
                     self.assertIn("Existing installation is unchanged", r.stderr)
+
+    def test_v5_release_is_community_for_public_v6_updates(self):
+        # Pulse v5 answered --version with "pulse version vX.Y.Z" and shipped
+        # one public build. The documented v5-to-v6 server path must not be
+        # refused as an unknown edition (#5901).
+        data = [release("v6.10.0"), release("v6.11.0-beta.1", prerelease=True)]
+        r, mutations, transport = self.exercise(
+            [], "v5.1.35", pinned="v6.10.0", version_prefix="pulse version ")
+        self.assert_download(r, mutations, "v6.10.0", "")
+        self.assertEqual(transport, [])
+        r, mutations, _ = self.exercise(
+            data, "v5.1.35", choice="1", version_prefix="pulse version ")
+        self.assert_download(r, mutations, "v6.10.0", "stable")
+
+    def test_unrecognised_v5_style_replies_stay_unknown(self):
+        # Only an exact v5 release line is Community. Other majors, development
+        # builds and look-alike prefixes keep the unknown-edition refusal.
+        for prefix, installed in (("pulse version ", "dev"), ("pulse version ", "v6.10.0"),
+                                  ("pulse version ", "5.1.35"), ("pulse version ", "v5.1"),
+                                  ("pulse version ", "v4.36.2"), ("pulse version ", "v5.1.35 extra"),
+                                  ("Pulse version ", "v5.1.35"), ("pulse  version ", "v5.1.35")):
+            for pinned in ("", "v6.10.0"):
+                with self.subTest(prefix=prefix, installed=installed, pinned=pinned):
+                    r, mutations, transport = self.exercise(
+                        [release("v6.10.0")], installed, choice="1", pinned=pinned,
+                        version_prefix=prefix)
+                    self.assert_unchanged(r, mutations, refused=True)
+                    self.assertEqual(transport, [])
+                    self.assertIn("Cannot verify the installed Pulse edition", r.stderr)
 
     def test_version_reader_deadline_does_not_admit_partial_stdout(self):
         # The reader prints a valid version, but cannot exit before the
