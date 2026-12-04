@@ -72,4 +72,41 @@ func TestCleanupOrphanedBackups(t *testing.T) {
 			t.Fatal("expected stale backup removals to use Force=true")
 		}
 	})
+
+	t.Run("retains stale backup when replacement is missing, unhealthy, or backup is running", func(t *testing.T) {
+		oldTimestamp := time.Now().Add(-30 * time.Minute).Format("20060102_150405")
+		oldCreated := time.Now().Add(-30 * time.Minute).Unix()
+
+		var removed []string
+		agent := &Agent{
+			logger: zerolog.Nop(),
+			docker: &fakeDockerClient{
+				containerListFunc: func(_ context.Context, _ dockerContainerListOptions) ([]containertypes.Summary, error) {
+					return []containertypes.Summary{
+						// Failed restore left only the backup name; no /orphan exists.
+						{ID: "orphan-backup", Names: []string{"/orphan_pulse_backup_" + oldTimestamp}, State: "exited", Created: oldCreated},
+						// Replacement exists but is unhealthy.
+						{ID: "unhealthy-repl", Names: []string{"/web"}, State: "running", Status: "Up 20 minutes (unhealthy)", Created: oldCreated},
+						{ID: "unhealthy-backup", Names: []string{"/web_pulse_backup_" + oldTimestamp}, State: "exited", Created: oldCreated},
+						// Replacement exists but is restarting.
+						{ID: "restarting-repl", Names: []string{"/worker"}, State: "restarting", Status: "Restarting (1) 5 seconds ago", Created: oldCreated},
+						{ID: "restarting-backup", Names: []string{"/worker_pulse_backup_" + oldTimestamp}, State: "exited", Created: oldCreated},
+						// Backup container itself is running.
+						{ID: "running-repl", Names: []string{"/db"}, State: "running", Status: "Up 20 minutes (healthy)", Created: oldCreated},
+						{ID: "running-backup", Names: []string{"/db_pulse_backup_" + oldTimestamp}, State: "running", Created: oldCreated},
+					}, nil
+				},
+				containerRemoveFn: func(_ context.Context, id string, _ dockerContainerRemoveOptions) error {
+					removed = append(removed, id)
+					return nil
+				},
+			},
+		}
+
+		agent.cleanupOrphanedBackups(context.Background())
+
+		if len(removed) != 0 {
+			t.Fatalf("expected all unsafe backups to be retained, but removed %v", removed)
+		}
+	})
 }

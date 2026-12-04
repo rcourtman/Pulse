@@ -268,9 +268,15 @@ func (e dockerContainerActionExecutor) executeDockerContainerUpdate(ctx context.
 		return nil, fmt.Errorf("invalid docker container update agent result: %w", err)
 	}
 	var independent *dockerContainerPostconditionObservation
-	if e.observer != nil && result.NewContainerID != "" {
-		if observation, observeErr := e.observer.ObserveDockerContainer(ctx, record.ID, agentID, runtime, result.NewContainerID); observeErr == nil {
-			independent = &observation
+	if e.observer != nil {
+		if result.MutationCompleted && result.NewContainerID != "" {
+			if observation, observeErr := e.observer.ObserveDockerContainer(ctx, record.ID, agentID, runtime, result.NewContainerID); observeErr == nil {
+				independent = &observation
+			}
+		} else if !result.MutationCompleted && result.RollbackAttempted && result.ContainerID != "" {
+			if observation, observeErr := e.observer.ObserveDockerContainer(ctx, record.ID, agentID, runtime, result.ContainerID); observeErr == nil {
+				independent = &observation
+			}
 		}
 	}
 	return dockerContainerUpdateExecutionResult(record.Request.ResourceID, agentID, *result, independent, receivedAt)
@@ -333,9 +339,15 @@ func (e dockerContainerActionExecutor) ReconcileActionDispatch(ctx context.Conte
 			return nil, unified.ActionDispatchReceipt{}, false, err
 		}
 		var independent *dockerContainerPostconditionObservation
-		if e.observer != nil && result.NewContainerID != "" {
-			if observation, observeErr := e.observer.ObserveDockerContainer(ctx, record.ID, attempt.AgentID, e.dockerObservationRuntime(ctx, record), result.NewContainerID); observeErr == nil {
-				independent = &observation
+		if e.observer != nil {
+			if result.MutationCompleted && result.NewContainerID != "" {
+				if observation, observeErr := e.observer.ObserveDockerContainer(ctx, record.ID, attempt.AgentID, e.dockerObservationRuntime(ctx, record), result.NewContainerID); observeErr == nil {
+					independent = &observation
+				}
+			} else if !result.MutationCompleted && result.RollbackAttempted && result.ContainerID != "" {
+				if observation, observeErr := e.observer.ObserveDockerContainer(ctx, record.ID, attempt.AgentID, e.dockerObservationRuntime(ctx, record), result.ContainerID); observeErr == nil {
+					independent = &observation
+				}
 			}
 		}
 		execution, err := dockerContainerUpdateExecutionResult(record.Request.ResourceID, attempt.AgentID, result, independent, receivedAt)

@@ -88,6 +88,10 @@ func dockerContainerUpdateExecutionResult(resourceID, agentID string, facts agen
 	execution := unified.ActionExecutionTruth{Status: unified.ActionExecutionNotRun, ReasonCode: actionPreflightReasonCode(facts.ReasonCode), Summary: dockerUpdateExecutionSummary(facts)}
 	if facts.MutationCompleted {
 		execution = unified.ActionExecutionTruth{Status: unified.ActionExecutionSucceeded, Summary: dockerUpdateExecutionSummary(facts)}
+	} else if facts.RolledBack {
+		execution = unified.ActionExecutionTruth{Status: unified.ActionExecutionFailed, ReasonCode: "update_failed_rolled_back", Summary: dockerUpdateExecutionSummary(facts)}
+	} else if facts.RollbackAttempted {
+		execution = unified.ActionExecutionTruth{Status: unified.ActionExecutionFailed, ReasonCode: "update_failed_rollback_failed", Summary: dockerUpdateExecutionSummary(facts)}
 	} else if facts.MutationStarted {
 		execution = unified.ActionExecutionTruth{Status: unified.ActionExecutionInconclusive, ReasonCode: "possible_partial_effect", Summary: dockerUpdateExecutionSummary(facts)}
 	}
@@ -128,7 +132,7 @@ func dockerContainerUpdateExecutionResult(resourceID, agentID string, facts agen
 			verification = unified.ActionVerificationTruth{Status: status, EvidenceClass: unified.ActionEvidenceAgentAttested, ReasonCode: reason, Summary: dockerUpdateOutcomeSummary(status, reason, facts.After.State, facts.After.Running, facts.After.Health), Evidence: []unified.ActionEvidence{evidence}}
 		}
 	}
-	if independent != nil && facts.NewContainerID != "" && freshDockerUpdateObservation(independent.Snapshot.ObservedAt, independent.ReceivedAt) && strings.TrimSpace(independent.TrustDomain) != "" && strings.TrimSpace(independent.TrustDomain) != "agent:"+agentID {
+	if independent != nil && facts.MutationCompleted && facts.NewContainerID != "" && freshDockerUpdateObservation(independent.Snapshot.ObservedAt, independent.ReceivedAt) && strings.TrimSpace(independent.TrustDomain) != "" && strings.TrimSpace(independent.TrustDomain) != "agent:"+agentID {
 		observationDigest, err := operationreceipt.DigestCanonicalJSON(struct {
 			ActionID       string                                       `json:"action_id"`
 			SubjectID      string                                       `json:"subject_id"`
@@ -178,9 +182,13 @@ func dockerContainerUpdateExecutionResult(resourceID, agentID string, facts agen
 		verification = unified.ActionVerificationTruth{Status: status, EvidenceClass: unified.ActionEvidenceIndependent, ReasonCode: reason, Summary: outcome, Evidence: []unified.ActionEvidence{evidence}}
 	}
 
+	var restoredObservation *dockerContainerPostconditionObservation
+	if !facts.MutationCompleted && facts.RollbackAttempted {
+		restoredObservation = independent
+	}
 	canonical := unified.ActionResultV2{
 		Version: unified.ActionResultV2Version, Execution: execution, Verification: verification,
-		Compensation: dockerUpdateCompensationTruth(facts),
+		Compensation: dockerUpdateCompensationTruth(resourceID, agentID, facts, restoredObservation, receivedAt),
 	}
 	legacy := &unified.ExecutionResult{Output: summary}
 	projected, _, err := unified.ApplyActionResultV2(legacy, canonical)
@@ -194,7 +202,9 @@ func dockerContainerUpdateExecutionResult(resourceID, agentID string, facts agen
 // dockerUpdateCompensationTruth reports real compensation state: the agent
 // creates a backup rename before recreating and restores it when the
 // replacement fails, so unlike restarts this operation declares support.
-func dockerUpdateCompensationTruth(facts agentexec.DockerContainerUpdateResultPayload) unified.ActionCompensationTruth {
+// Terminal compensation statuses carry the runtime identity and verification
+// fields required by ActionResultV2 so rollback receipts never fail projection.
+func dockerUpdateCompensationTruth(resourceID, agentID string, facts agentexec.DockerContainerUpdateResultPayload, restored *dockerContainerPostconditionObservation, receivedAt time.Time) unified.ActionCompensationTruth {
 	truth := unified.ActionCompensationTruth{
 		Support:  unified.ActionCompensationDeclared,
 		Strategy: "backup_rename_restore",
@@ -203,19 +213,157 @@ func dockerUpdateCompensationTruth(facts agentexec.DockerContainerUpdateResultPa
 	switch {
 	case facts.MutationCompleted:
 		truth.Status = unified.ActionCompensationNotNeeded
-		truth.Summary = "Update succeeded; the renamed backup container is removed automatically after a stability window."
+		truth.Summary = "Update succeeded. The renamed backup container is removed automatically after a stability window."
+		return truth
 	case !facts.MutationStarted:
 		truth.Status = unified.ActionCompensationNotNeeded
 		truth.Summary = "The update failed before mutating the container, so there was nothing to roll back."
-	case facts.RolledBack:
-		truth.Status = unified.ActionCompensationSucceeded
-		truth.Summary = "The update failed and the original container was restored from its backup."
-	case facts.RollbackAttempted:
-		truth.Status = unified.ActionCompensationFailed
-		truth.Summary = "The update failed and the automatic restore did not complete; the original container may still carry its backup name (" + strings.TrimSpace(facts.BackupContainer) + ")."
-	default:
+		return truth
+	case !facts.RollbackAttempted:
 		truth.Status = unified.ActionCompensationNotAttempted
 		truth.Summary = "The update failed after mutation started and no automatic restore ran."
+		return truth
+	}
+
+	attemptBase := firstNonEmpty(strings.TrimSpace(facts.RequestID), strings.TrimSpace(facts.ActionID), "docker-update")
+	truth.AttemptID = attemptBase + ":rollback"
+	truth.StepID = "restore_backup"
+	completedAt := receivedAt.UTC()
+	if completedAt.IsZero() {
+		completedAt = time.Now().UTC()
+	}
+	startedAt := completedAt
+	if facts.Duration > 0 {
+		startedAt = completedAt.Add(-time.Duration(facts.Duration) * time.Millisecond)
+	}
+	truth.StartedAt = &startedAt
+	truth.CompletedAt = &completedAt
+
+	if !facts.RolledBack {
+		truth.Status = unified.ActionCompensationFailed
+		truth.ReasonCode = "rollback_failed"
+		truth.Execution = &unified.ActionExecutionTruth{
+			Status:     unified.ActionExecutionFailed,
+			ReasonCode: "rollback_failed",
+			Summary:    "The agent attempted to restore the original container from its backup, but the restore failed.",
+		}
+		if backup := strings.TrimSpace(facts.BackupContainer); backup != "" {
+			truth.Summary = "The update failed and the automatic restore did not complete. The original container may still carry its backup name (" + backup + ")."
+		} else {
+			truth.Summary = "The update failed and the automatic restore did not complete. Check the container state on the host before retrying."
+		}
+		return truth
+	}
+
+	truth.Execution = &unified.ActionExecutionTruth{
+		Status:  unified.ActionExecutionSucceeded,
+		Summary: "The agent restored the original container from its backup.",
+	}
+
+	validRestored := restored != nil &&
+		strings.TrimSpace(facts.ContainerID) != "" &&
+		strings.EqualFold(strings.TrimSpace(restored.Snapshot.ContainerID), strings.TrimSpace(facts.ContainerID)) &&
+		freshDockerUpdateObservation(restored.Snapshot.ObservedAt, restored.ReceivedAt) &&
+		strings.TrimSpace(restored.TrustDomain) != "" &&
+		strings.TrimSpace(restored.TrustDomain) != "agent:"+agentID
+
+	if validRestored {
+		stateDigest, digestErr := operationreceipt.DigestCanonicalJSON(struct {
+			ContainerID    string `json:"container_id"`
+			OldImageDigest string `json:"old_image_digest,omitempty"`
+		}{
+			ContainerID:    strings.ToLower(strings.TrimSpace(facts.ContainerID)),
+			OldImageDigest: strings.TrimSpace(facts.OldImageDigest),
+		})
+		actionRefID := firstNonEmpty(strings.TrimSpace(facts.ActionID), "docker-update")
+		evidenceSummary := fmt.Sprintf("Direct daemon observation of restored original container: state=%s, running=%t, health=%s",
+			strings.TrimSpace(restored.Snapshot.State), restored.Snapshot.Running, dockerLifecycleHealthSummary(restored.Snapshot.Health))
+		evidence, evErr := unified.NormalizeActionEvidence(unified.ActionEvidence{
+			Version:             unified.ActionEvidenceVersion,
+			ID:                  actionRefID + "-restored-daemon-observation",
+			ObserverID:          restored.ObserverID,
+			ObserverKind:        "docker_daemon_observer",
+			ObserverTrustDomain: restored.TrustDomain,
+			ExecutorTrustDomain: "agent:" + agentID,
+			Method:              restored.Method,
+			SubjectID:           resourceID,
+			ObservedAt:          restored.Snapshot.ObservedAt.UTC(),
+			ReceivedAt:          restored.ReceivedAt.UTC(),
+			Summary:             evidenceSummary,
+			Refs:                []unified.ActionEvidenceRef{{ID: actionRefID, Kind: "docker_update_rollback", Digest: stateDigest}},
+		})
+		if digestErr == nil && evErr == nil {
+			state := strings.ToLower(strings.TrimSpace(restored.Snapshot.State))
+			health := strings.ToLower(strings.TrimSpace(restored.Snapshot.Health))
+			switch {
+			case restored.Snapshot.Running && state == "running" && agentexec.DockerContainerHealthAllowsVerifiedRunningState(health):
+				truth.Status = unified.ActionCompensationSucceeded
+				if health == agentexec.DockerContainerHealthHealthy {
+					truth.Summary = "The update failed and Pulse confirmed the original container was restored and is running and healthy."
+				} else {
+					truth.Summary = "The update failed and Pulse confirmed the original container was restored and is running."
+				}
+				truth.Verification = &unified.ActionVerificationTruth{
+					Status:        unified.ActionVerificationConfirmed,
+					EvidenceClass: unified.ActionEvidenceIndependent,
+					Summary:       truth.Summary,
+					Evidence:      []unified.ActionEvidence{evidence},
+				}
+				truth.RestoredState = &unified.ActionRestoredStateTruth{
+					SubjectID:      resourceID,
+					ExpectedDigest: stateDigest,
+					ObservedDigest: stateDigest,
+					ObservedAt:     restored.Snapshot.ObservedAt.UTC(),
+				}
+				return truth
+			case dockerUpdateHealthStarting(restored.Snapshot.State, restored.Snapshot.Running, health):
+				truth.Status = unified.ActionCompensationInconclusive
+				truth.ReasonCode = "restored_container_health_starting"
+				truth.Summary = "The update failed and the original container was restored, but its health check was still starting when Pulse checked."
+				truth.Verification = &unified.ActionVerificationTruth{
+					Status:        unified.ActionVerificationInconclusive,
+					EvidenceClass: unified.ActionEvidenceIndependent,
+					ReasonCode:    "restored_container_health_starting",
+					Summary:       "The restored original container is running." + dockerHealthStartingAdvice,
+					Evidence:      []unified.ActionEvidence{evidence},
+				}
+				return truth
+			case state == "restarting" || health == agentexec.DockerContainerHealthUnhealthy:
+				truth.Status = unified.ActionCompensationFailed
+				truth.ReasonCode = "restored_container_unhealthy"
+				truth.Summary = "The update failed and the original container was restored, but it is not healthy. Check its logs on the host."
+				truth.Verification = &unified.ActionVerificationTruth{
+					Status:        unified.ActionVerificationContradicted,
+					EvidenceClass: unified.ActionEvidenceIndependent,
+					ReasonCode:    "restored_container_unhealthy",
+					Summary:       "The original container was restored, but Docker reports it as " + dockerContainerStateWords(restored.Snapshot.State, restored.Snapshot.Running) + " with failing health.",
+					Evidence:      []unified.ActionEvidence{evidence},
+				}
+				return truth
+			default:
+				truth.Status = unified.ActionCompensationInconclusive
+				truth.ReasonCode = "restored_container_not_verified_running"
+				truth.Summary = "The update failed and the original container was restored, but Pulse could not confirm it is running and healthy."
+				truth.Verification = &unified.ActionVerificationTruth{
+					Status:        unified.ActionVerificationInconclusive,
+					EvidenceClass: unified.ActionEvidenceIndependent,
+					ReasonCode:    "restored_container_not_verified_running",
+					Summary:       "Docker reports the restored original container as " + dockerContainerStateWords(restored.Snapshot.State, restored.Snapshot.Running) + ".",
+					Evidence:      []unified.ActionEvidence{evidence},
+				}
+				return truth
+			}
+		}
+	}
+
+	truth.Status = unified.ActionCompensationInconclusive
+	truth.ReasonCode = "rollback_verification_unavailable"
+	truth.Summary = "The update failed and the agent reported restoring the original container from its backup, though Pulse could not independently verify its state."
+	truth.Verification = &unified.ActionVerificationTruth{
+		Status:        unified.ActionVerificationInconclusive,
+		EvidenceClass: unified.ActionEvidenceNone,
+		ReasonCode:    "rollback_verification_unavailable",
+		Summary:       "The agent reported restoring the original container, but Pulse did not receive an independent post-rollback check.",
 	}
 	return truth
 }
@@ -481,6 +629,10 @@ func dockerUpdateExecutionSummary(facts agentexec.DockerContainerUpdateResultPay
 	switch {
 	case facts.MutationCompleted:
 		return "Docker replaced the container with one using the new image."
+	case facts.RolledBack:
+		summary = "The update failed and the agent rolled back to the original container."
+	case facts.RollbackAttempted:
+		summary = "The update failed and automatic rollback did not complete."
 	case facts.MutationStarted:
 		summary = "The update started, but Pulse could not confirm it completed."
 	default:

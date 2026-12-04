@@ -21,6 +21,7 @@ import (
 	"github.com/rcourtman/pulse-go-rewrite/internal/operationaltrust"
 	unified "github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
 	"github.com/rcourtman/pulse-go-rewrite/pkg/aicontracts"
+	"github.com/rs/zerolog/log"
 )
 
 // Executor runs a previously planned and approved action through the
@@ -1837,6 +1838,7 @@ func (s *Service) RecoverExecutingActions(ctx context.Context, orgID, actor stri
 	for _, record := range records {
 		current, _, recoverErr := s.dispatchCommitted(ctx, orgID, store, record, actor)
 		if recoverErr != nil {
+			log.Warn().Err(recoverErr).Str("org_id", orgID).Str("action_id", record.ID).Str("actor", actor).Msg("Executing-action recovery could not reconcile action")
 			continue
 		}
 		recovered = append(recovered, current)
