@@ -305,10 +305,11 @@ export function AlertDeadManDestinationSection(props: AlertDeadManDestinationSec
           </div>
           <p id={`${inputId}-help`} class="mt-2 text-xs leading-5 text-muted">
             Pulse sends a success signal every minute. It sends a <code>/fail</code> signal if its
-            monitoring loop stalls, or if polls are running but none has finished for more than two
-            minutes past the poll time limit. Configure a three-minute grace period at the watchdog.
-            Use a service on another machine or network. A watchdog on this Pulse host cannot detect
-            host failure. Clearing this field does not pause the remote check.
+            monitoring loop stalls, or if a poll has run more than two minutes past the poll time
+            limit and no other poll has finished since it started. One stuck system does not trigger
+            it while Pulse keeps polling the others. Configure a three-minute grace period at the
+            watchdog. Use a service on another machine or network. A watchdog on this Pulse host
+            cannot detect host failure. Clearing this field does not pause the remote check.
           </p>
         </div>
 

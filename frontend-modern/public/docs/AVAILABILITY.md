@@ -123,9 +123,10 @@ using an independent Healthchecks-compatible service. Follow the
 [external-watchdog recipe](TROUBLESHOOTING.md#no-alert-when-pulse-power-or-internet-goes-down)
 to place it outside the relevant failure boundary and verify actual recipient
 delivery in an authorised test environment. A healthy heartbeat indicates
-monitoring-loop progress and that polls are still completing. It does not
-show successful delivery of every alert or external availability of every
-service.
+monitoring-loop progress and that polls are still completing. One stuck
+system does not turn it to `/fail` while Pulse keeps polling the others, so it
+does not show that every system is being polled, that every alert was
+delivered or that every service is available externally.
 
 The status badge in **External watchdog** separates live heartbeats from a quiet
 sender or a stale browser status read:
