@@ -4,6 +4,7 @@ import (
 	"compress/flate"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"math"
@@ -950,12 +951,11 @@ func (h *Hub) sendInitialState(client *Client) {
 		log.Error().Err(err).Str("client", client.id).Msg("Failed to marshal welcome message")
 		return
 	}
-	log.Info().Str("client", client.id).Msg("sending welcome message")
 	if !client.safeSend(data) {
 		log.Warn().Str("client", client.id).Msg("failed to send welcome message - client closed or buffer full")
 		return
 	}
-	log.Info().Str("client", client.id).Msg("welcome message sent")
+	log.Debug().Str("client", client.id).Msg("welcome message sent")
 
 	if !h.waitForActiveClient(client, initialStateMessageDelay) {
 		log.Debug().Str("client", client.id).Msg("client disconnected before initial state")
@@ -986,11 +986,12 @@ func (h *Hub) sendInitialState(client *Client) {
 		return
 	}
 
-	log.Info().Str("client", client.id).Int("dataLen", dataLen).Int("dataKB", dataLen/1024).Msg("sending initial state to client")
+	// One Info line per connection: it confirms the state build finished and
+	// records the payload size that slow links have to carry.
 	if sent {
-		log.Info().Str("client", client.id).Msg("initial state sent successfully")
+		log.Info().Str("client", client.id).Int("dataLen", dataLen).Int("dataKB", dataLen/1024).Msg("initial state sent")
 	} else {
-		log.Warn().Str("client", client.id).Msg("client closed or buffer full, skipping initial state")
+		log.Warn().Str("client", client.id).Int("dataLen", dataLen).Int("dataKB", dataLen/1024).Msg("client closed or buffer full, skipping initial state")
 	}
 }
 
@@ -1093,7 +1094,9 @@ func (h *Hub) HandleWebSocketWithAuthorization(w http.ResponseWriter, r *http.Re
 // HandleWebSocketWithOrganizationAuthorization separates lost membership from
 // expired credentials. Both callbacks are immutable and run only on the writer.
 func (h *Hub) HandleWebSocketWithOrganizationAuthorization(w http.ResponseWriter, r *http.Request, authorize, authorizeOrganization func() bool) {
-	log.Info().
+	// Every dashboard page load upgrades, so the request itself is Debug. A
+	// refused upgrade repeats these fields in its own Error line below.
+	log.Debug().
 		Str("origin", r.Header.Get("Origin")).
 		Str("host", r.Host).
 		Str("userAgent", r.Header.Get("User-Agent")).
@@ -1205,7 +1208,11 @@ func (h *Hub) HandleWebSocketWithOrganizationAuthorization(w http.ResponseWriter
 
 	conn, err := upgrader.Upgrade(w, r, nil)
 	if err != nil {
-		log.Error().Err(err).Msg("failed to upgrade WebSocket connection")
+		log.Error().Err(err).
+			Str("origin", r.Header.Get("Origin")).
+			Str("host", r.Host).
+			Str("userAgent", r.Header.Get("User-Agent")).
+			Msg("failed to upgrade WebSocket connection")
 		return
 	}
 	conn.EnableWriteCompression(true)
@@ -1229,7 +1236,7 @@ func (h *Hub) HandleWebSocketWithOrganizationAuthorization(w http.ResponseWriter
 	// state construction begins as soon as the hub accepts the client.
 	client.applyAdvertisedInboundLimit(r.URL.Query().Get(inboundLimitQueryParam))
 
-	log.Info().Str("client", clientID).Str("org_id", orgID).Msg("webSocket client created")
+	log.Debug().Str("client", clientID).Str("org_id", orgID).Msg("webSocket client created")
 
 	if !client.hub.tryRegisterClient(client) {
 		log.Info().Str("client", clientID).Str("org_id", orgID).Msg("WebSocket hub stopping; rejecting new client")
@@ -1942,7 +1949,7 @@ func (c *Client) readInboundMessage() ([]byte, error) {
 // readPump handles incoming messages from the client
 func (c *Client) readPump() {
 	defer func() {
-		log.Info().Str("client", c.id).Msg("readPump exiting")
+		log.Debug().Str("client", c.id).Msg("readPump exiting")
 		c.hub.unregister <- c
 		if err := c.conn.Close(); err != nil {
 			log.Debug().Err(err).Str("client", c.id).Msg("Failed to close WebSocket connection in readPump")
@@ -1961,7 +1968,7 @@ func (c *Client) readPump() {
 		return nil
 	})
 
-	log.Info().Str("client", c.id).Msg("readPump started")
+	log.Debug().Str("client", c.id).Msg("readPump started")
 
 	for {
 		message, err := c.readInboundMessage()
@@ -2030,6 +2037,18 @@ func (c *Client) allowWrite() bool {
 	return false
 }
 
+// logCloseMessageFailure keeps the normal end of a connection out of the
+// warnings. When the browser closes first, gorilla has already answered its
+// close frame (ErrCloseSent) or readPump has closed the socket (net.ErrClosed),
+// so writePump's own close frame has nowhere to go.
+func logCloseMessageFailure(clientID string, err error) {
+	if errors.Is(err, websocket.ErrCloseSent) || errors.Is(err, net.ErrClosed) {
+		log.Debug().Err(err).Str("client", clientID).Msg("close message not sent; connection already closing")
+		return
+	}
+	log.Warn().Err(err).Str("client", clientID).Msg("failed to send close message")
+}
+
 // writePump handles outgoing messages to the client.
 func (c *Client) writePump() {
 	// Maximum consecutive write failures before disconnecting.
@@ -2043,14 +2062,14 @@ func (c *Client) writePump() {
 
 	ticker := time.NewTicker(clientPingPeriod)
 	defer func() {
-		log.Info().Str("client", c.id).Msg("writePump exiting")
+		log.Debug().Str("client", c.id).Msg("writePump exiting")
 		ticker.Stop()
 		if err := c.conn.Close(); err != nil {
 			log.Debug().Err(err).Str("client", c.id).Msg("Failed to close WebSocket connection in writePump")
 		}
 	}()
 
-	log.Info().Str("client", c.id).Msg("writePump started")
+	log.Debug().Str("client", c.id).Msg("writePump started")
 
 	for {
 		select {
@@ -2061,7 +2080,7 @@ func (c *Client) writePump() {
 			if !ok {
 				log.Debug().Str("client", c.id).Msg("send channel closed")
 				if err := c.conn.WriteMessage(websocket.CloseMessage, []byte{}); err != nil {
-					log.Warn().Err(err).Str("client", c.id).Msg("failed to send close message")
+					logCloseMessageFailure(c.id, err)
 				}
 				return
 			}
