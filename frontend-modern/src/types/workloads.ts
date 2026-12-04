@@ -69,6 +69,11 @@ export type WorkloadGuest = (VM | Container) & {
   // For app-container workloads, this is underlying runtime telemetry
   // ("docker", "podman", etc.), not the owning platform.
   containerRuntime?: string;
+  /**
+   * QEMU guest-agent version Proxmox reports for a VM. Independent of
+   * agentVersion, which a linked Pulse agent supplies.
+   */
+  qemuAgentVersion?: string;
   /** Identifies the producer of agentVersion instead of inferring it from VM type. */
   agentKind?: 'pulse' | 'qemu-guest';
   /** ID of the Pulse agent running in this guest, the key of its alert overrides. */

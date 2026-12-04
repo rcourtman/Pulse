@@ -132,6 +132,8 @@ type APIResource = {
     osTemplate?: string;
     osName?: string;
     osVersion?: string;
+    /** QEMU guest-agent version reported by Proxmox, not a Pulse agent. */
+    agentVersion?: string;
   };
   virtualMachine?: {
     runtimeState?: string;
@@ -713,6 +715,10 @@ const mapResourceToWorkload = (resource: APIResource): WorkloadGuest | null => {
     osVersion: resource.agent?.osVersion ?? resource.proxmox?.osVersion,
     agentVersion: resource.agent?.agentVersion,
     agentKind: resource.agent?.agentVersion ? 'pulse' : undefined,
+    // Kept apart from agentVersion, which means an in-guest Pulse agent and
+    // drives the install cue. Only VMs run a QEMU guest agent.
+    qemuAgentVersion:
+      workloadType === 'vm' ? resource.proxmox?.agentVersion?.trim() || undefined : undefined,
     agentId: resource.agent?.agentId,
     agentRaid: resource.agent?.raid,
     // Agent reports retain precedence, including an explicitly empty list.

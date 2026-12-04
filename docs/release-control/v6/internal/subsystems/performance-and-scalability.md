@@ -1763,6 +1763,18 @@ change may globally weaken the Task 03 lifecycle-state idempotency invariant.
     appears; the column returns by itself when data arrives. The accessor
     reads the unfiltered guest set so narrowing the table by search or status
     never removes the column.
+    `qemuAgentVersion` is the second data-gated column. `useWorkloadsState`
+    passes `hasQemuAgentVersionData`, true while any VM in the unfiltered set
+    reports a QEMU guest-agent version, so vSphere, Docker and Kubernetes
+    surfaces never offer a column they cannot fill. It is also opt-in:
+    `defaultHidden` on the column plus an entry in `defaultHiddenMigrationIds`,
+    so a saved preference that predates it keeps it hidden once. Its minimum
+    layout is `wide`. `useWorkloads.ts` maps `WorkloadGuest.qemuAgentVersion`
+    from `resource.proxmox.agentVersion` for VMs only and must never feed it
+    into `agentVersion`, which means an in-guest Pulse agent and drives the
+    install cue. The cell, natural-order sort and search all read
+    `getWorkloadQemuAgentVersion` in `guestRowModel.tsx`, so a header sort
+    never orders rows by a value the cell does not show.
 18. Extend workload filter active-count, reset semantics, and mobile toolbar state through `frontend-modern/src/components/Workloads/workloadsFilterModel.ts` (defaults, `countActiveWorkloadsFilters`, `hasActiveWorkloadsFilters`) rather than rebuilding filter-local state inside `frontend-modern/src/components/Workloads/WorkloadsFilter.tsx`. Workloads filter presentation now composes the shared `FilterBar` (`frontend-modern/src/components/shared/FilterBar/FilterBar.tsx`) with a per-page `FilterDef[]` catalog rather than the legacy `PageControls` structured control deck. High-frequency Type and Status filters stay in that catalog but render as inline compact segmented controls (`inline: true`), while longer or dynamic scope filters continue through the "+ Filter" menu and chip popovers. The Add filter control inherits FilterBar's compact accessible-only label by default instead of paying for a page-local labelled-field shell. Durable presentation controls pass only their panel content through `FilterBar.viewOptions`; the shared FilterBar owns the single View trigger and popover. Contextual actions use `leadingControls`, while frequently changed analytical orientation such as the active trend range uses `trailingControls`. In kiosk mode the shared `FilterBar` keeps that toolbar unmounted, so a wall display mounts none of the bar's search field, suggestion list, View popover or type-to-search listener; overview pages must not add their own kiosk check around it.
     Workload autocomplete must project from the same unfiltered guest inventory
     and the same search-candidate helper used by the workload predicate. The

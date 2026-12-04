@@ -2797,9 +2797,10 @@ describe('GuestRow', () => {
 
 describe('GUEST_COLUMNS', () => {
   it('has the expected number of columns', () => {
-    // name, runtime, type, info, vmid, cpu, memory, disk, ip, uptime, node,
-    // image, namespace, context, backup, tags, os, netIo, diskIo, update
-    expect(GUEST_COLUMNS.length).toBe(21);
+    // name, availability, runtime, type, info, vmid, cpu, memory, disk, ip,
+    // uptime, node, image, namespace, context, backup, tags, os,
+    // qemuAgentVersion, netIo, diskIo, update
+    expect(GUEST_COLUMNS.length).toBe(22);
   });
 
   it('has name as the first column', () => {
@@ -4038,5 +4039,39 @@ describe('backup disclosures keep completion separate from guest safety', () => 
       expect(staleHigh).toHaveClass('text-muted');
       expect(staleHigh.getAttribute('title')).toContain('Stale reading, not coloured by rate');
     });
+  });
+});
+
+describe('QEMU agent column', () => {
+  it('shows the QEMU guest-agent version, not the Pulse agent version', () => {
+    const { container } = renderGuestRow({
+      guest: makeGuest({ qemuAgentVersion: '9.2.0', agentVersion: '6.9.0', agentKind: 'pulse' }),
+      visibleColumnIds: ['name', 'qemuAgentVersion'],
+    });
+    const cell = container.querySelector('[data-workload-col="qemuAgentVersion"]');
+    expect(cell).toHaveTextContent('9.2.0');
+    expect(cell).not.toHaveTextContent('6.9.0');
+    expect(cell?.querySelector('[title="QEMU guest agent 9.2.0"]')).not.toBeNull();
+  });
+
+  it('marks a VM with no reported version and never borrows the Pulse version', () => {
+    const { container } = renderGuestRow({
+      guest: makeGuest({ qemuAgentVersion: undefined, agentVersion: '6.9.0', agentKind: 'pulse' }),
+      visibleColumnIds: ['name', 'qemuAgentVersion'],
+    });
+    const cell = container.querySelector('[data-workload-col="qemuAgentVersion"]');
+    expect(cell).toHaveTextContent('—');
+    expect(cell).not.toHaveTextContent('6.9.0');
+    expect(
+      cell?.querySelector('[title="Proxmox reports no QEMU guest-agent version for this VM"]'),
+    ).not.toBeNull();
+  });
+
+  it('renders no cell while the column is hidden', () => {
+    const { container } = renderGuestRow({
+      guest: makeGuest({ qemuAgentVersion: '9.2.0' }),
+      visibleColumnIds: ['name'],
+    });
+    expect(container.querySelector('[data-workload-col="qemuAgentVersion"]')).toBeNull();
   });
 });

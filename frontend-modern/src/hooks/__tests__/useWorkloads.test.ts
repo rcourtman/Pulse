@@ -1542,6 +1542,56 @@ describe('useWorkloads', () => {
     dispose();
   });
 
+  // #5267: Proxmox carries the VM's QEMU guest-agent version on the platform
+  // facet. It must reach the row without posing as an in-guest Pulse agent.
+  it('maps the QEMU guest-agent version apart from the Pulse agent version', async () => {
+    apiFetchJSONMock.mockResolvedValueOnce({
+      data: [
+        { ...sampleResource, proxmox: { agentVersion: ' 9.2.0 ' } },
+        {
+          ...sampleResource,
+          id: 'cluster-a-pve1-102',
+          name: 'vm-102',
+          vmid: 102,
+          proxmox: { agentVersion: '10.1.0' },
+          agent: { agentId: 'agent-102', agentVersion: '6.9.0' },
+        },
+        {
+          ...sampleResource,
+          id: 'cluster-a-pve1-201',
+          type: 'system-container',
+          name: 'ct-201',
+          vmid: 201,
+          proxmox: { agentVersion: '9.2.0' },
+        },
+      ],
+      meta: { totalPages: 1 },
+    });
+
+    let dispose = () => {};
+    let result: ReturnType<UseWorkloadsModule['useWorkloads']> | undefined;
+    createRoot((d) => {
+      dispose = d;
+      const [enabled] = createSignal(true);
+      result = useWorkloads(enabled);
+    });
+
+    await waitForWorkloadCount(() => result!.workloads().length, 3);
+    const byName = new Map(result!.workloads().map((workload) => [workload.name, workload]));
+
+    expect(byName.get('vm-101')?.qemuAgentVersion).toBe('9.2.0');
+    expect(byName.get('vm-101')?.agentVersion).toBeUndefined();
+    expect(byName.get('vm-101')?.agentKind).toBeUndefined();
+    expect(byName.get('vm-102')).toMatchObject({
+      qemuAgentVersion: '10.1.0',
+      agentVersion: '6.9.0',
+      agentKind: 'pulse',
+    });
+    expect(byName.get('ct-201')?.qemuAgentVersion).toBeUndefined();
+
+    dispose();
+  });
+
   it('renders vSphere row tags from the vCenter facet, never the provenance keyword set', async () => {
     // `Resource.Tags` on vSphere is a mixed keyword set: adapter provenance
     // strings (kept so resource search and the `?tags=` filter keep matching)

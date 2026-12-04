@@ -38,6 +38,7 @@ import {
   type WorkloadsMetricHoverMode,
   type WorkloadsSortKey,
 } from './workloadsFilterModel';
+import { getWorkloadQemuAgentVersion } from './guestRowModel';
 import { type WorkloadTableMetricHistoryRange } from './workloadMetricHistoryModel';
 import { useWorkloadsControlsState } from './useWorkloadsControlsState';
 import { useWorkloadGuestMetadataState } from './useWorkloadGuestMetadataState';
@@ -230,6 +231,11 @@ export function useWorkloadsState(props: WorkloadsStateOptions) {
     ),
   );
 
+  // Offers the optional QEMU agent column only where a VM reports a version.
+  const hasQemuAgentVersionData = createMemo(() =>
+    allGuests().some((guest) => getWorkloadQemuAgentVersion(guest) !== ''),
+  );
+
   // One node per canonical Proxmox agent resource. Snapshot producers keep
   // resource IDs unique (the registry lists each ID once and the REST fetch
   // dedupes by ID), and each node keeps its resource's instance/node tuple, so
@@ -340,6 +346,7 @@ export function useWorkloadsState(props: WorkloadsStateOptions) {
     additionalDefaultHiddenColumnIds: props.additionalDefaultHiddenColumnIds,
     excludedWorkloadTypes: props.excludedWorkloadTypes,
     hasAvailabilityData,
+    hasQemuAgentVersionData,
     columnLabelOverrides: props.columnLabelOverrides,
     layoutWidth: props.layoutWidth,
     setShowFilters,
