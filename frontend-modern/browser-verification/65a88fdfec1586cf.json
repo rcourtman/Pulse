@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "base_sha": "036473addf9adcb8b74b7510d0ca2a492749b73c",
+  "verified_at": "2026-12-04T11:20:18Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/UpdateProgressModal.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/UpdateProgressModal.tsx": "61df2d1a8aae2c0016a94af27e8f28593c392e5c1cb392db8c92500144e57fa3"
+  },
+  "routes": [
+    "/proxmox/overview (update progress modal auto-opened by an in-progress /api/updates/status)",
+    "/docs/AUTO_UPDATE#in-app-update-stalls-during-extraction-on-a-low-memory-lxc-or-small-host"
+  ],
+  "viewports": [
+    {
+      "width": 1600,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 900
+    }
+  ],
+  "states": [
+    "headless Chromium (Playwright 1.56.1) against production Vite builds of this tree and of base a3504b466077, same mock server for both: /api/updates/status and the /api/updates/stream SSE answer one in-progress status and never move again, Playwright clock installed at 2026-12-04 10:14:05 UTC with Europe/London time zone and fast-forwarded past the 120 s stall timeout",
+    "stalled at extracting 40% (1600x900 light en-US, 1600x900 dark en-GB, 390x900 light en-US): before showed 'The update may have finished already. Reload the page to check. Pulse keeps updating on the server either way.' After shows 'Last step: Extracting update (40%), unchanged since 10:14:15 AM' (10:14:15 in en-GB), says the update may still be working, may have finished, or may be stuck and that reloading does not stop it, then the low-memory paragraph and link",
+    "stalled at downloading 10% (1600x900 light): after names the download step and time with no low-memory paragraph or link",
+    "copy renders at the modal's text-sm size like the copy it replaces (the first after build rendered it at the compact callout's text-xs, which the final commit fixes)",
+    "no horizontal overflow and the callout stays inside the viewport at 390 and 1600 wide, light and dark readable, 0 page errors and 0 console errors in all 8 runs, 0 calls to the update apply or rollback endpoints"
+  ],
+  "interactions": [
+    "waited for the 5 s update-status poll to auto-open the modal, then let the stall timer fire",
+    "clicked 'low-memory update steps': a new tab opened /docs/AUTO_UPDATE with the shipped docs/AUTO_UPDATE.md, the heading 'In-app update stalls during extraction on a low-memory LXC or small host' was found by its anchor id, and the stalled modal stayed open in the original tab",
+    "read the link target (_blank) and rel (noopener noreferrer) and confirmed the Reload to check button is still present"
+  ]
+}
