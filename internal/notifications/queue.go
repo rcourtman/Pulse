@@ -1470,9 +1470,11 @@ func (nq *NotificationQueue) DismissTerminalFailures() (int, error) {
 //   - Scoped to the exact same base notification channel (alert + resolved)
 //     and identical snapshotted config JSON, so edited/sibling destinations
 //     never cross-replay.
-//   - Only replays rows whose latest audit failure class is retryable
-//     (connectivity, server_error, rate_limited, tls, unknown); deterministic
-//     failures (authentication, configuration, rejected) remain in DLQ.
+//   - Only replays rows whose latest audit failure class is
+//     NotificationFailureClass.Retryable() (connectivity, server_error,
+//     rate_limited, unknown); deterministic failures (authentication,
+//     configuration, rejected, tls) remain in DLQ until the operator fixes
+//     the destination and uses RetryTerminalFailures.
 //   - Bounded to autoReplayDLQWindow (24h), autoReplayDLQBatchLimit (25), and
 //     autoReplayDLQCooldown (5m per destination once a batch replays) to
 //     prevent ancient alert storms and cascading batch drain.

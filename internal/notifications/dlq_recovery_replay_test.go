@@ -78,7 +78,7 @@ func TestAutoReplayDLQOnDestinationRecovery_ReplaysRetryableSameDestinationOnly(
 	destB, _ := json.Marshal(WebhookConfig{ID: "wh-other", Name: "Other", URL: "https://other.local/hook", Enabled: true})
 	destAEdited, _ := json.Marshal(WebhookConfig{ID: "wh-ha", Name: "Home Assistant", URL: "https://ha-new.local/api/webhook/pulse", Enabled: true})
 
-	var failMode atomic.Int32 // 0=ok, 1=503 retryable, 2=401 auth non-retryable, 3=400 rejected non-retryable
+	var failMode atomic.Int32 // 0=ok, 1=503 retryable, 2=401 auth non-retryable, 3=400 rejected non-retryable, 4=TLS non-retryable
 	q.SetProcessor(func(n *QueuedNotification) error {
 		switch failMode.Load() {
 		case 1:
@@ -87,6 +87,8 @@ func TestAutoReplayDLQOnDestinationRecovery_ReplaysRetryableSameDestinationOnly(
 			return errors.New("webhook returned status 401 unauthorized")
 		case 3:
 			return errors.New("webhook returned status 400 bad request")
+		case 4:
+			return errors.New("Post \"https://ha.local/api/webhook/pulse\": tls: failed to verify certificate: x509: certificate signed by unknown authority")
 		default:
 			return nil
 		}
@@ -126,7 +128,9 @@ func TestAutoReplayDLQOnDestinationRecovery_ReplaysRetryableSameDestinationOnly(
 		t.Fatalf("backdate stale row: %v", err)
 	}
 
-	// 2. Seed non-retryable auth (401) and rejected (400) DLQ alerts on destA.
+	// 2. Seed non-retryable auth (401), rejected (400) and TLS certificate DLQ
+	// alerts on destA. A TLS verdict repeats on every send until the operator
+	// fixes the certificate, so a recovered sibling delivery must not replay it.
 	failMode.Store(2)
 	enqueue("dlq-auth-401", "webhook", destA, base.Add(-10*time.Minute))
 	waitForNotificationStatus(t, q, "dlq-auth-401", QueueStatusDLQ, 1)
@@ -134,6 +138,17 @@ func TestAutoReplayDLQOnDestinationRecovery_ReplaysRetryableSameDestinationOnly(
 	failMode.Store(3)
 	enqueue("dlq-rejected-400", "webhook", destA, base.Add(-10*time.Minute))
 	waitForNotificationStatus(t, q, "dlq-rejected-400", QueueStatusDLQ, 1)
+
+	failMode.Store(4)
+	enqueue("dlq-tls-cert", "webhook", destA, base.Add(-10*time.Minute))
+	waitForNotificationStatus(t, q, "dlq-tls-cert", QueueStatusDLQ, 1)
+	var tlsClass string
+	if err := q.db.QueryRow(`SELECT failure_class FROM notification_audit WHERE notification_id = 'dlq-tls-cert'`).Scan(&tlsClass); err != nil {
+		t.Fatalf("read TLS failure class: %v", err)
+	}
+	if NotificationFailureClass(tlsClass) != NotificationFailureTLS {
+		t.Fatalf("dlq-tls-cert failure_class = %q, want %q", tlsClass, NotificationFailureTLS)
+	}
 
 	// 3. Destination A recovers and a live alert succeeds.
 	failMode.Store(0)
@@ -145,7 +160,7 @@ func TestAutoReplayDLQOnDestinationRecovery_ReplaysRetryableSameDestinationOnly(
 	waitForNotificationStatus(t, q, "dlq-retryable-resolved", QueueStatusSent, 2)
 
 	// Non-retryable, sibling, edited-config, and >24h stale DLQ rows must stay untouched in DLQ.
-	for _, untouched := range []string{"dlq-other-dest", "dlq-edited-config", "dlq-stale-25h", "dlq-auth-401", "dlq-rejected-400"} {
+	for _, untouched := range []string{"dlq-other-dest", "dlq-edited-config", "dlq-stale-25h", "dlq-auth-401", "dlq-rejected-400", "dlq-tls-cert"} {
 		waitForNotificationStatus(t, q, untouched, QueueStatusDLQ, 1)
 	}
 }
