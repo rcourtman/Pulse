@@ -2,6 +2,13 @@ package monitoring
 
 import (
 	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"strconv"
+	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -296,5 +303,109 @@ func TestGuestMemoryRetainedOriginSurvivesRepeatedLowTrustPolls(t *testing.T) {
 		if !prev.Memory.Observation.ObservedAt.Equal(original) {
 			t.Fatal("retained poll renewed the original observation time")
 		}
+	}
+}
+
+// A /proc/meminfo read that never completes (a non-Linux guest or a broken
+// agent) pauses the guest's whole agent channel through the guard. With no
+// earlier success to retain, Pulse must not resend it every minute. These are
+// synthetic HTTP outcomes through the real direct and cluster clients, not a
+// captured qemu-ga reply, thaw or native backup proof.
+func TestGuestMeminfoUncertainCompletionBacksOffWithoutPriorSample(t *testing.T) {
+	for _, clientKind := range []string{"client", "cluster"} {
+		t.Run(clientKind, func(t *testing.T) {
+			var mu sync.Mutex
+			reads := map[int]int{}
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				parts := strings.Split(r.URL.Path, "/")
+				switch {
+				case strings.HasSuffix(r.URL.Path, "/nodes"):
+					fmt.Fprint(w, `{"data":[]}`)
+				case strings.HasSuffix(r.URL.Path, "/config"):
+					fmt.Fprint(w, `{"data":{}}`)
+				case strings.HasSuffix(r.URL.Path, "/agent/file-read"):
+					vmid, _ := strconv.Atoi(parts[len(parts)-3])
+					mu.Lock()
+					reads[vmid]++
+					mu.Unlock()
+					// A complete but unrecognised 500 does not prove the QGA
+					// command finished, so the guard pauses the channel.
+					w.WriteHeader(http.StatusInternalServerError)
+					fmt.Fprintf(w, `{"data":null,"message":"VM %d qmp command 'guest-file-open' failed - synthetic missing meminfo\n"}`, vmid)
+				default:
+					http.NotFound(w, r)
+				}
+			}))
+			defer server.Close()
+			cfg := proxmox.ClientConfig{Host: server.URL, TokenName: "fixture@pve!pulse", TokenValue: "fixture", Timeout: 5 * time.Second}
+			var client PVEClientInterface
+			if clientKind == "cluster" {
+				client = proxmox.NewClusterClient("uncertain", cfg, []string{server.URL}, nil)
+			} else {
+				direct, err := proxmox.NewClient(cfg)
+				if err != nil {
+					t.Fatal(err)
+				}
+				client = direct
+			}
+			readCount := func(vmid int) int {
+				mu.Lock()
+				defer mu.Unlock()
+				return reads[vmid]
+			}
+			m := &Monitor{
+				// Known non-Windows metadata would otherwise retry a failure after 30s.
+				guestMetadataCache: map[string]guestMetadataCacheEntry{
+					guestMetadataCacheKey("pve", "node", 105): {osName: "FreeBSD", osVersion: "14.1", fetchedAt: time.Now()},
+				},
+			}
+			key := guestMemoryCacheKey("pve", "node", 105)
+
+			_, err := m.getVMAgentMemoryAvailability(context.Background(), client, "pve", "node", 105)
+			if !errors.Is(err, proxmox.ErrGuestAgentDeferred) || proxmox.GuestAgentDeferredReason(err) != "agent-completion-unverified" {
+				t.Fatalf("first read err = %v, want the guard's completion-unverified pause", err)
+			}
+			entry := m.vmAgentMemCache[key]
+			if !entry.negative || !entry.uncertainCompletion || entry.fetchedAt.IsZero() || entry.info.Source != "" || readCount(105) != 1 {
+				t.Fatalf("uncertain read without a prior sample was not backed off: %+v reads=%d", entry, readCount(105))
+			}
+
+			// Past the 30s known-guest and the guard's 1-minute pause, but
+			// inside the backoff: a cache answer, not a deferral, and no command.
+			entry.fetchedAt = time.Now().Add(-2 * time.Minute)
+			m.vmAgentMemCache[key] = entry
+			_, err = m.getVMAgentMemoryAvailability(context.Background(), client, "pve", "node", 105)
+			if err == nil || errors.Is(err, proxmox.ErrGuestAgentDeferred) || readCount(105) != 1 {
+				t.Fatalf("backoff read err = %v reads=%d, want an unavailable cache answer without a command", err, readCount(105))
+			}
+			if m.vmAgentMemCache[key] != entry {
+				t.Fatal("a cache answer renewed the backoff")
+			}
+
+			// After the backoff the ordinary path resumes. The guard's own pause
+			// (process-local, real time) still refuses dispatch here, and a
+			// refusal that sent nothing must not renew the backoff either.
+			entry.fetchedAt = time.Now().Add(-vmAgentMemUncertainCompletionTTL - time.Second)
+			m.vmAgentMemCache[key] = entry
+			_, err = m.getVMAgentMemoryAvailability(context.Background(), client, "pve", "node", 105)
+			if proxmox.GuestAgentDeferredReason(err) != "agent-cooldown" || readCount(105) != 1 || m.vmAgentMemCache[key] != entry {
+				t.Fatalf("expired backoff err = %v reads=%d entry=%+v, want an unrenewed admission refusal", err, readCount(105), m.vmAgentMemCache[key])
+			}
+
+			// A guest with an earlier successful sample keeps it and its original
+			// timestamp, so deferral retention and the ordinary retry are unchanged.
+			const mib = uint64(1024 * 1024)
+			prior := agentMemCacheEntry{
+				available: 5 * mib,
+				info:      proxmox.LinuxMemoryAvailability{Total: 8 * mib, Available: 5 * mib, Free: 1 * mib, EffectiveAvailable: 5 * mib, Source: "meminfo-available"},
+				fetchedAt: time.Now().Add(-2 * vmAgentMemCacheTTL),
+			}
+			priorKey := guestMemoryCacheKey("pve", "node", 106)
+			m.vmAgentMemCache[priorKey] = prior
+			_, err = m.getVMAgentMemoryAvailability(context.Background(), client, "pve", "node", 106)
+			if proxmox.GuestAgentDeferredReason(err) != "agent-completion-unverified" || readCount(106) != 1 || m.vmAgentMemCache[priorKey] != prior {
+				t.Fatalf("prior sample err = %v reads=%d entry=%+v, want the retained success unchanged", err, readCount(106), m.vmAgentMemCache[priorKey])
+			}
+		})
 	}
 }
