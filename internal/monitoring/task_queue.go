@@ -108,6 +108,10 @@ type TaskQueue struct {
 	// At most one periodic Availability roster read may be in flight.
 	// It holds neither the queue mutex nor a general poll cycle slot.
 	availabilityPlanSlot sync.Mutex
+
+	// Claim ages and returns for the external watchdog. Updated under mu;
+	// read without it.
+	claimProgress pollClaimProgress
 }
 
 // NewTaskQueue constructs an empty queue.
@@ -263,6 +267,7 @@ func (q *TaskQueue) completeClaim(task, next ScheduledTask, reschedule pollResch
 	if !ok || entry.index >= 0 {
 		return
 	}
+	q.claimProgress.release(key, time.Now(), reschedule != pollNotStarted)
 	switch entry.followup {
 	case followExplicitSchedule:
 		// Upsert has already stored the replacement in the claimed entry.
@@ -419,6 +424,7 @@ func (q *TaskQueue) waitNext(ctx context.Context, waiter *taskQueueWaiter) (Sche
 		if hasHead && time.Until(next) <= 0 {
 			task := heap.Pop(&q.heap).(*scheduledTaskEntry).task
 			q.uncountLocked(task.InstanceType)
+			q.claimProgress.claim(taskQueueKey{task.InstanceType, task.InstanceName}, time.Now())
 			q.mu.Unlock()
 			return task, true
 		}
