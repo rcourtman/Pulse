@@ -183,6 +183,37 @@ enabled destinations:
   controls stay hidden until **Retry** succeeds so saved settings cannot be
   overwritten blind.
 
+#### What each failure cause means
+
+Pulse retries **Connectivity failure**, **Rate limited**, **Destination server
+error** and **Unclassified failure** on its own. The other four causes stop
+retrying as soon as they are recognised, because sending the same thing again
+gets the same answer. Fix the cause, then use **Retry retained deliveries**.
+
+- **Authentication failure:** the destination refused the credentials, token or
+  SMTP login. Check them in the destination form.
+- **Configuration problem:** Pulse could not build or send the request as
+  configured, for example a missing field, a malformed URL or a missing Apprise
+  CLI. A webhook or Apprise HTTP server on your own network also lands here,
+  because Pulse blocks private addresses by default. To allow one, add its
+  range under **Settings → System → Network → Webhook Security**. Localhost and
+  cloud metadata addresses stay blocked.
+- **Rejected by destination:** the server answered but refused the message,
+  such as an HTTP 400 or 404, or a mail server refusing a recipient. Check the
+  URL path, recipient and any custom payload template.
+- **TLS failure:** certificate trust, expiry or hostname did not match, or an
+  `https://` URL reached a plain HTTP server.
+- **Connectivity failure:** DNS, a firewall, a refused connection or a timeout
+  between the Pulse server and the destination. Test reachability from the
+  Pulse server or container, not from your browser.
+- **Rate limited:** the provider asked Pulse to slow down. Repeated tests and
+  retries make this worse.
+- **Destination server error:** the destination reported its own fault, such
+  as an HTTP 5xx or a temporary SMTP 4xx reply.
+- **Unclassified failure:** read the error in **Recent delivery activity**. This
+  includes an email whose final acceptance reply was lost, which may still have
+  arrived. Check the inbox before retrying so you do not send it twice.
+
 ### Rehearse the saved delivery path
 
 In **Alerts → Notifications**, expand **Delivery rehearsal**. Save or discard
