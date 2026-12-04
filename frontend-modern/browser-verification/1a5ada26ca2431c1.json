@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "base_sha": "52a78714bd2477fed6b6676eaf052f847e98c7a6",
+  "verified_at": "2026-12-04T04:52:00Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/alerts/AlertDeadManDestinationSection.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/alerts/AlertDeadManDestinationSection.tsx": "88f89e976baf62153fa3eae5ead655d9acd1680ddfb1e88e650d70ddf41c4256"
+  },
+  "routes": [
+    "Alerts > Notifications > External watchdog (AlertDeadManDestinationSection mounted in a production vite build fixture)"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 700
+    },
+    {
+      "width": 390,
+      "height": 900
+    }
+  ],
+  "states": [
+    "Configured ping URL (redacted) with Monitoring stalled status, light and dark, desktop 1440 and narrow 390, before (003d6d10e7) and after",
+    "After: hint reads that Pulse sends /fail if its monitoring loop stalls, or if polls are running but none has finished for more than two minutes past the poll time limit. Text wraps cleanly, inline /fail code renders, no horizontal overflow, no page errors"
+  ],
+  "interactions": [
+    "Panel load issued the watchdog status read against a stubbed /api/alerts/deadman/status (monitor_stalled) and rendered the Monitoring stalled badge, Last success, Monitor progress and Remove control in both builds"
+  ]
+}
