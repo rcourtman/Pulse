@@ -105,7 +105,13 @@ describe('backup-cycle help matches the existing controls', () => {
     const backup = JSON.parse(example![1]);
     expect(backup.enabled).toBe(true);
     const config = {
-      backupDefaults: { enabled: true, warningDays: 7, criticalDays: 14, freshHours: 24, staleHours: 72 },
+      backupDefaults: {
+        enabled: true,
+        warningDays: 7,
+        criticalDays: 14,
+        freshHours: 24,
+        staleHours: 72,
+      },
       overrides: { 'pve1:node1:100': { backup } },
     } as unknown as AlertConfig;
     expect(resolveBackupDisplayThresholds(config, 'pve1:node1:100')).toEqual({
@@ -134,6 +140,8 @@ describe('backup-cycle help matches the existing controls', () => {
     expect(words).toContain('falls back to **Global Defaults**');
     expect(words).toContain('Stale Hours is never treated as lower than Fresh Hours');
     expect(words).toContain('"this guest\'s Fresh Hours override"');
-    expect(words).toContain('without `"enabled": true` switches that guest\'s backup-age alerts off');
+    expect(words).toContain(
+      'without `"enabled": true` switches that guest\'s backup-age alerts off',
+    );
   });
 });
