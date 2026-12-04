@@ -134,5 +134,26 @@ class GuestDiskReadingDocsTest(unittest.TestCase):
         )
 
 
+    def test_uncertain_meminfo_backoff_help_matches_runtime(self):
+        guide = (ROOT / "docs/VM_DISK_MONITORING.md").read_text(encoding="utf-8")
+        permissions = " ".join(
+            guide.split("## ⚙️ Permissions\n", 1)[1].split("\n## ", 1)[0].split()
+        )
+        mem_agent = (ROOT / "internal/monitoring/guest_memory_agent.go").read_text(encoding="utf-8")
+        # The Help names five minutes and a retained earlier sample; keep both
+        # bound to the runtime that applies them.
+        self.assertRegex(mem_agent, r"vmAgentMemUncertainCompletionTTL\s*=\s*5 \* time\.Minute")
+        self.assertIn("guestAgentReadLeftCompletionUncertain(err)", mem_agent)
+        self.assertIn("!ok || entry.negative || entry.fetchedAt.IsZero()", mem_agent)
+        for phrase in (
+            "can't confirm that it finished",
+            "pauses every guest-agent read for that VM for about a minute",
+            "waits five minutes before sending that memory read again",
+            "keeps it, with its original time",
+            "do not change [Backup safety](#backup-safety)",
+        ):
+            self.assertIn(phrase, permissions)
+
+
 if __name__ == "__main__":
     unittest.main()
