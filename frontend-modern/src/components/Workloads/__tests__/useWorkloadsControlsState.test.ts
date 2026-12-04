@@ -71,6 +71,41 @@ describe('useWorkloadsControlsState', () => {
     }
   });
 
+  it('defaults workloadIOColorByRate to false, persists true, and ignores invalid stored values', async () => {
+    localStorage.setItem('workloadsIOColorByRate', 'unexpected');
+    const dispose = createRoot((dispose) => {
+      const [showFilters, setShowFilters] = createSignal(false);
+      const state = useWorkloadsControlsState({
+        viewMode: () => 'all' as ViewMode,
+        showFilters,
+        setShowFilters,
+      });
+
+      expect(state.workloadIOColorByRate()).toBe(false);
+      state.setWorkloadIOColorByRate(true);
+      expect(state.workloadIOColorByRate()).toBe(true);
+      return dispose;
+    });
+
+    try {
+      await Promise.resolve();
+      expect(localStorage.getItem('workloadsIOColorByRate')).toBe('true');
+    } finally {
+      dispose();
+    }
+
+    createRoot((dispose) => {
+      const [showFilters, setShowFilters] = createSignal(false);
+      const restored = useWorkloadsControlsState({
+        viewMode: () => 'all' as ViewMode,
+        showFilters,
+        setShowFilters,
+      });
+      expect(restored.workloadIOColorByRate()).toBe(true);
+      dispose();
+    });
+  });
+
   // Platform pages show several workload tables under one toggle, so the page owns
   // the choice: the table follows it and reports changes instead of saving its own.
   it('follows the page-owned display mode and history range and reports changes to the page', () => {

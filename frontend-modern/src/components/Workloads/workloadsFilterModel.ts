@@ -74,6 +74,8 @@ export interface WorkloadsFilterProps {
   namespaceFilter?: WorkloadsToolbarFilterConfig;
   clusterFilter?: WorkloadsToolbarFilterConfig;
   containerRuntimeFilter?: WorkloadsToolbarFilterConfig;
+  ioColorByRate?: () => boolean;
+  setIOColorByRate?: (value: boolean) => void;
   metricDisplayMode?: () => WorkloadsMetricDisplayMode;
   setMetricDisplayMode?: (value: WorkloadsMetricDisplayMode) => void;
   metricHoverMode?: () => WorkloadsMetricHoverMode;
@@ -94,6 +96,8 @@ export interface WorkloadsFilterProps {
 
 export type WorkloadsMetricFilterProps = Pick<
   WorkloadsFilterProps,
+  | 'ioColorByRate'
+  | 'setIOColorByRate'
   | 'metricDisplayMode'
   | 'setMetricDisplayMode'
   | 'metricHoverMode'
@@ -104,6 +108,8 @@ export type WorkloadsMetricFilterProps = Pick<
 >;
 
 export interface WorkloadsMetricFilterState {
+  workloadIOColorByRate?: () => boolean;
+  setWorkloadIOColorByRate?: (value: boolean) => void;
   workloadMetricDisplayMode: NonNullable<WorkloadsFilterProps['metricDisplayMode']>;
   setWorkloadMetricDisplayMode: NonNullable<WorkloadsFilterProps['setMetricDisplayMode']>;
   workloadMetricHoverMode: NonNullable<WorkloadsFilterProps['metricHoverMode']>;
@@ -124,6 +130,12 @@ export interface WorkloadsMetricFilterState {
 export const getWorkloadsMetricFilterProps = (
   state: WorkloadsMetricFilterState,
 ): WorkloadsMetricFilterProps => ({
+  ...(state.workloadIOColorByRate && state.setWorkloadIOColorByRate
+    ? {
+        ioColorByRate: state.workloadIOColorByRate,
+        setIOColorByRate: state.setWorkloadIOColorByRate,
+      }
+    : {}),
   metricDisplayMode: state.workloadMetricDisplayMode,
   setMetricDisplayMode: state.setWorkloadMetricDisplayMode,
   metricHoverMode: state.workloadMetricHoverMode,

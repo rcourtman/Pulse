@@ -197,6 +197,15 @@ export function useWorkloadsControlsState(options: WorkloadsControlsStateOptions
     () => options.forcedGroupingMode ?? groupingMode(),
   );
 
+  // Presentation preference only: does not change telemetry or alert thresholds.
+  const [workloadIOColorByRate, setWorkloadIOColorByRate] = usePersistentSignal(
+    'workloadsIOColorByRate',
+    false,
+    {
+      deserialize: (raw) => raw === 'true',
+    },
+  );
+
   const [internalMetricDisplayMode, setInternalMetricDisplayMode] =
     usePersistentSignal<WorkloadsMetricDisplayMode>(
       STORAGE_KEYS.WORKLOADS_METRIC_DISPLAY_MODE,
@@ -584,6 +593,8 @@ export function useWorkloadsControlsState(options: WorkloadsControlsStateOptions
     visibleColumns,
     workloadMetricHistoryRange,
     workloadMetricDisplayMode,
+    workloadIOColorByRate,
+    setWorkloadIOColorByRate,
     workloadMetricHoverMode,
     workloadTableVisibleColumnIds,
     workloadTableVisibleColumns,

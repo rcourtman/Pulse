@@ -27,6 +27,8 @@ const inactiveOptions = (): CountActiveWorkloadsFiltersOptions => ({
 describe('getWorkloadsMetricFilterProps', () => {
   it('binds display, hover, range, and discovery controls as one atomic contract', () => {
     const state = {
+      workloadIOColorByRate: () => true,
+      setWorkloadIOColorByRate: () => undefined,
       workloadMetricDisplayMode: () => 'bars' as const,
       setWorkloadMetricDisplayMode: () => undefined,
       workloadMetricHoverMode: () => 'history' as const,
@@ -37,6 +39,8 @@ describe('getWorkloadsMetricFilterProps', () => {
     };
 
     expect(getWorkloadsMetricFilterProps(state)).toEqual({
+      ioColorByRate: state.workloadIOColorByRate,
+      setIOColorByRate: state.setWorkloadIOColorByRate,
       metricDisplayMode: state.workloadMetricDisplayMode,
       setMetricDisplayMode: state.setWorkloadMetricDisplayMode,
       metricHoverMode: state.workloadMetricHoverMode,

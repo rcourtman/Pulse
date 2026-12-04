@@ -42,6 +42,7 @@ import {
 import { ResourceNameWithWebInterfaceLink } from '@/components/shared/WebInterfaceLink';
 import type { GuestRowProps } from './guestRowModel';
 import { useGuestRowState } from './useGuestRowState';
+import { WorkloadIORateValue } from './WorkloadIORateValue';
 import type {
   WorkloadMetricHistoryReader,
   WorkloadRateMetric,
@@ -1095,29 +1096,23 @@ export function GuestRow(props: GuestRowProps) {
                       <span class="inline-flex w-3 justify-center text-emerald-700 dark:text-emerald-400">
                         ↓
                       </span>
-                      <span
-                        class={`block min-w-0 overflow-hidden text-ellipsis whitespace-nowrap ${networkEmphasis().className}`}
-                        title={
-                          networkEmphasis().showOutlierHint
-                            ? `${formatSpeed(networkIn())} (Top outlier)`
-                            : formatSpeed(networkIn())
-                        }
-                      >
-                        {formatSpeed(networkIn())}
-                      </span>
+                      <WorkloadIORateValue
+                        value={networkIn()}
+                        peerValue={networkOut()}
+                        relativeEmphasis={networkEmphasis()}
+                        colorByRate={props.ioColorByRate}
+                        stale={!!props.guest.telemetryStale}
+                      />
                       <span class="inline-flex w-3 justify-center text-orange-700 dark:text-orange-400">
                         ↑
                       </span>
-                      <span
-                        class={`block min-w-0 overflow-hidden text-ellipsis whitespace-nowrap ${networkEmphasis().className}`}
-                        title={
-                          networkEmphasis().showOutlierHint
-                            ? `${formatSpeed(networkOut())} (Top outlier)`
-                            : formatSpeed(networkOut())
-                        }
-                      >
-                        {formatSpeed(networkOut())}
-                      </span>
+                      <WorkloadIORateValue
+                        value={networkOut()}
+                        peerValue={networkIn()}
+                        relativeEmphasis={networkEmphasis()}
+                        colorByRate={props.ioColorByRate}
+                        stale={!!props.guest.telemetryStale}
+                      />
                     </div>
                   }
                 >
@@ -1152,29 +1147,23 @@ export function GuestRow(props: GuestRowProps) {
                       <span class="inline-flex w-3 justify-center font-mono text-blue-700 dark:text-blue-400">
                         R
                       </span>
-                      <span
-                        class={`block min-w-0 overflow-hidden text-ellipsis whitespace-nowrap ${diskIOEmphasis().className}`}
-                        title={
-                          diskIOEmphasis().showOutlierHint
-                            ? `${formatSpeed(diskRead())} (Top outlier)`
-                            : formatSpeed(diskRead())
-                        }
-                      >
-                        {formatSpeed(diskRead())}
-                      </span>
+                      <WorkloadIORateValue
+                        value={diskRead()}
+                        peerValue={diskWrite()}
+                        relativeEmphasis={diskIOEmphasis()}
+                        colorByRate={props.ioColorByRate}
+                        stale={!!props.guest.telemetryStale}
+                      />
                       <span class="inline-flex w-3 justify-center font-mono text-amber-700 dark:text-amber-400">
                         W
                       </span>
-                      <span
-                        class={`block min-w-0 overflow-hidden text-ellipsis whitespace-nowrap ${diskIOEmphasis().className}`}
-                        title={
-                          diskIOEmphasis().showOutlierHint
-                            ? `${formatSpeed(diskWrite())} (Top outlier)`
-                            : formatSpeed(diskWrite())
-                        }
-                      >
-                        {formatSpeed(diskWrite())}
-                      </span>
+                      <WorkloadIORateValue
+                        value={diskWrite()}
+                        peerValue={diskRead()}
+                        relativeEmphasis={diskIOEmphasis()}
+                        colorByRate={props.ioColorByRate}
+                        stale={!!props.guest.telemetryStale}
+                      />
                     </div>
                   }
                 >

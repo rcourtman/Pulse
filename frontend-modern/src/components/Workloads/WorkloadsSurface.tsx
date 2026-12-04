@@ -208,6 +208,7 @@ export function WorkloadsSurface(props: WorkloadsSurfaceProps) {
             visibleColumns={state.visibleColumns}
             visibleGroupKeys={state.visibleGroupKeys}
             windowedGroupedGuests={state.windowedGroupedGuests}
+            workloadIOColorByRate={state.workloadIOColorByRate}
             workloadIOEmphasis={state.workloadIOEmphasis}
             workloadMetricDisplayMode={state.workloadMetricDisplayMode}
             workloadMetricHoverMode={state.workloadMetricHoverMode}

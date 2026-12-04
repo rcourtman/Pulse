@@ -117,6 +117,7 @@ export interface GuestRowProps {
   isExpanded?: boolean;
   isSummaryHighlighted?: boolean;
   ioEmphasis?: WorkloadIOEmphasis;
+  ioColorByRate?: boolean;
   metricDisplayMode?: 'bars' | 'sparklines';
   metricHoverMode?: WorkloadsMetricHoverMode;
   memoryDisplayBasis?: WorkloadsMemoryDisplayBasis;
