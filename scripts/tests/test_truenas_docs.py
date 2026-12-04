@@ -289,6 +289,37 @@ class TrueNASDocsTest(unittest.TestCase):
         self.assertIn("choose the affected **History range**", prose)
         self.assertNotIn("select **History**", prose)
 
+    def test_host_disk_total_gap_help_matches_the_reported_fields(self):
+        text = DOC.read_text()
+        host = text.split("#### Host totals and individual disk activity", 1)[1]
+        host = " ".join(host.split("#### Memory usage and ARC cache", 1)[0].split())
+        types_go = (ROOT / "internal/truenas/types.go").read_text()
+        rates_go = (ROOT / "internal/truenas/disk_rates.go").read_text()
+        observed_go = (ROOT / "internal/monitoring/truenas_poller.go").read_text()
+        # The recipe reads the existing connection summary's observed.telemetry.
+        self.assertIn('Telemetry *truenas.SystemTelemetryAvailability `json:"telemetry,omitempty"`', observed_go)
+        self.assertIn("(#stale-truenas-data)", host)
+        self.assertIn("### Stale TrueNAS data\n", text)
+        self.assertIn("`/api/truenas/connections`", host)
+        self.assertIn("`observed.telemetry`", host)
+        for field in ("diskTotalGap", "diskTotalMissingDevices", "diskTotalMissingCount"):
+            with self.subTest(field=field):
+                self.assertIn(f'json:"{field},omitempty"', types_go)
+                self.assertIn(f"`{field}`", host)
+        for reason in ("member_without_reading", "readings_not_simultaneous"):
+            with self.subTest(reason=reason):
+                self.assertIn(f'"{reason}"', rates_go)
+                self.assertIn(f"| `{reason}` |", host)
+        limit = re.search(r"const diskTotalMissingDeviceLimit = (\d+)", rates_go)
+        self.assertIsNotNone(limit)
+        self.assertIn(f"names up to {limit.group(1)} of those disks", host)
+        # The total is never relaxed to a partial sum, so Help must not
+        # suggest one, and absence of the fields must not read as success.
+        self.assertIn("Host totals still require every selected member at the same instant", rates_go)
+        self.assertIn("It does not add up the disks that answered", host)
+        self.assertIn("their absence does not mean every disk was read", host)
+        self.assertIn("Replace them with consistent aliases before sharing", host)
+
     def test_stale_and_button_labels_match_current_truenas_ui(self):
         text = DOC.read_text()
         slot = (
