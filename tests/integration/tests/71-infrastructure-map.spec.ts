@@ -133,6 +133,13 @@ const isPhoneProject = (name: string) => name.startsWith("mobile-");
 
 test.describe("Infrastructure map", () => {
   test.setTimeout(120_000);
+  // A press here waits for the page's thread, not for the map. On the
+  // suite's estate of about a thousand resources one refresh holds that
+  // thread for 1.2 to 1.6s, and for 4.5s once under a loaded machine, on
+  // every page, so the suite's ten seconds ran out on a press whose own
+  // handler takes a millisecond. Go back to the suite's limit once a refresh
+  // no longer holds the thread that long.
+  test.use({ actionTimeout: 30_000 });
 
   // The page asks for `/api/version` again whenever it likes. A request still
   // being answered by `asDevelopmentBuild` when a journey ends found its page
