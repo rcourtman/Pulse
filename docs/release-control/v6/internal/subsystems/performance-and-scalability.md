@@ -4856,3 +4856,38 @@ so provenance checks add minimal overhead on the steady live path while
 preserving registry cache reuse during both settled live and settled mock
 generations. Verified by
 `TestBuildRegistryWithProvenanceTracksTransitionsAndCache`.
+
+
+### A state refresh patches the rows it changed (4 December 2026)
+
+One realtime refresh on a large estate held the page's thread for one to two
+and a half seconds, on every page. A profile of the end-to-end suite's mock
+estate (1,799 resources) put nearly all of it in script: the connection store
+cloned, canonicalized, merged and reconciled every changed row, because each
+polled row's delta carries `sourceStatus` and that key was outside the fast
+merge allow-list in `frontend-modern/src/utils/resourceStateAdapters.ts`, and
+`useUnifiedResources` then did the same again for its cache, twice over on
+Alerts, where a second hook instance on the same cache key reconciled the
+whole estate each time. Parsing the message was under 10ms. The allow-list
+now holds what a poll moves (`sourceStatus`, `health`, `relationships`, the
+`kubernetes` and `docker` facets), and each hook instance reconciles only the
+rows whose cache object changed; the unified-resources contract carries the
+rules that keep the patched row equal to the fully merged one.
+
+Measured on `pulse-dev` (eight cores shared with CI), headless Chromium at
+1280 by 720, production bundle, each page at rest for 45 seconds after 20 to
+settle, two runs each way. Longest task of an ordinary refresh: Settings 0.37
+to 0.99s before and 0.12 to 0.31s after; Alerts 1.09 to 2.68s and 0.25 to
+0.55s; Map 0.83 to 1.90s and 0.51 to 1.20s. Share of the window spent in long
+tasks: Settings 7 to 11 percent and 3.6 to 6.2; Alerts 11 to 22 and 3.5 to
+5.5; Map 13 to 33 and 7 to 17. Load average was 5.6 to 10.8 during the before
+runs and 2.3 to 7.5 during the after runs, so part of the spread is the
+machine. Not measured: a real estate, a browser with a graphics card, Firefox
+or Safari, a phone.
+
+What is left: the first refresh after a full snapshot merges every changed
+row whole (0.65 to 1.0s on Settings); agent rows and rows whose delta moves
+`availability`, `ceph`, `pbs`, `pmg`, `truenas`, `incidents` or another
+`platformData` leaf still take the full merge (about 8 percent of the rows a
+refresh changes on this estate); and the Map's own model, fit and draw run on
+every refresh that changes a row it reads.
