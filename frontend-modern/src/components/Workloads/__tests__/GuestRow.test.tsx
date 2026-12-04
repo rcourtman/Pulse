@@ -2641,9 +2641,7 @@ describe('GuestRow', () => {
         expect(
           screen.getByRole('dialog', { name: `Backup status details for ${guest.name}` }),
         ).toHaveTextContent("Fresh: no more than 8 days old (this guest's Fresh Hours override).");
-        expect(getBackupThresholdsMock).toHaveBeenCalledWith(
-          expect.arrayContaining([guest.id]),
-        );
+        expect(getBackupThresholdsMock).toHaveBeenCalledWith(expect.arrayContaining([guest.id]));
       } finally {
         getBackupThresholdsMock.mockReset();
         getBackupThresholdsMock.mockImplementation(() => ({ staleHours: 48, criticalHours: 168 }));
