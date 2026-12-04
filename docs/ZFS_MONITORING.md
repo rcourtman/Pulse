@@ -121,7 +121,13 @@ match.
   reporting recovers. When a linked physical disk's host agent or Proxmox source
   goes stale, pool member details keep its retained temperature muted as a
   last-known reading without triggering live **Running Hot**, and clear the
-  stale cue automatically once live reporting resumes. The same stale
+  stale cue automatically once live reporting resumes. While the pool itself is
+  still current, its drawer also names those disks in one **Disk data** row
+  under **Worth checking** (for example
+  `2 of 3 disks (/dev/sda, /dev/sdb): Retained last-known disk readings. Last successful refresh 25 mins ago.`),
+  and hovering a stale member disk adds the same **Stale data:** reason. A
+  stale pool leaves that row out, because its **State** reason already covers
+  every disk. The same stale
   qualification applies when backend health reports stale disk telemetry, while
   an availability-only probe stall does not mark a linked physical disk stale as
   long as its primary agent or Proxmox telemetry source remains online. Keep
