@@ -227,8 +227,55 @@ describe('UpdateProgressModal progress feed', () => {
       screen.queryByText('Please do not close this window or refresh the page during the update.'),
     ).not.toBeInTheDocument();
 
+    // It names the step it stopped at, without claiming the update is still
+    // running or pointing at the low-memory extraction guidance.
+    expect(
+      screen.getByText(/Last step: Downloading update \(10%\), unchanged since/),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/may still be working, may have finished, or may be stuck/),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/keeps updating on the server/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'low-memory update steps' })).toBeNull();
+
     fireEvent.click(screen.getByRole('button', { name: 'Reload to check' }));
     expect(reloadMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('points a stalled extraction at the low-memory update steps (#5422)', async () => {
+    getUpdateStatusMock.mockResolvedValue(statusOf('extracting', 40, 'Extracting update...'));
+    const clock = (timestamp: number) =>
+      new Date(timestamp).toLocaleTimeString(undefined, {
+        hour: 'numeric',
+        minute: '2-digit',
+        second: '2-digit',
+      });
+
+    renderModal();
+    const stream = MockEventSource.instances[0];
+    stream.emitOpen();
+    stream.emitStatus({ status: 'verifying', progress: 30, message: 'Verifying download...' });
+    await vi.advanceTimersByTimeAsync(45_000);
+    // Moving to a new step restarts both the stall timer and its "since" time.
+    const extractionStartedAt = Date.now();
+    stream.emitStatus({ status: 'extracting', progress: 40, message: 'Extracting update...' });
+    await vi.advanceTimersByTimeAsync(UPDATE_PROGRESS_STALL_TIMEOUT_MS);
+
+    expect(screen.getByText('No progress reported for a while')).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        new RegExp(
+          `Last step: Extracting update \\(40%\\), unchanged since ${clock(extractionStartedAt)}\\.`,
+        ),
+      ),
+    ).toBeInTheDocument();
+    const link = screen.getByRole('link', { name: 'low-memory update steps' });
+    expect(link.getAttribute('href')).toBe(
+      '/docs/AUTO_UPDATE#in-app-update-stalls-during-extraction-on-a-low-memory-lxc-or-small-host',
+    );
+    // Opening Help must not take the user away from the update they are watching.
+    expect(link.getAttribute('target')).toBe('_blank');
+    expect(link.getAttribute('rel')).toContain('noopener');
   });
 
   it('ignores stale polled stages that would move progress backwards', async () => {
