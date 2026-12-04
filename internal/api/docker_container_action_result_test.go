@@ -536,3 +536,115 @@ func TestDockerLifecycleCompensationSummaryNamesTheOperation(t *testing.T) {
 		}
 	}
 }
+
+func TestDockerContainerUpdateRollbackCompensationTruth(t *testing.T) {
+	now := time.Now().UTC()
+	origID := "fb4696d367bb97cd7911dbd1f935fb5fc53919781f571a0e921df8af538bfbc8"
+	newID := "f67335481b919dd6ec25ecf033db40d359c78854d8a2a8a841df8abf2c640c6d"
+
+	baseRollbackFacts := func(rolledBack bool) agentexec.DockerContainerUpdateResultPayload {
+		return agentexec.DockerContainerUpdateResultPayload{
+			RequestID:         "act_test.dispatch.1",
+			ActionID:          "act_test",
+			Operation:         agentexec.DockerContainerOperationUpdate,
+			OperationVersion:  agentexec.DockerContainerUpdateOperationVersion,
+			ContainerID:       origID,
+			NewContainerID:    newID,
+			ContainerName:     "gluetun",
+			OldImageDigest:    "sha256:195cff2d7fa75904802e21834e3fe79a04d7d87a52e6faca8c25c04b735f3a91",
+			ExecutionPhase:    agentexec.DockerContainerPhaseMutate,
+			MutationStarted:   true,
+			MutationCompleted: false,
+			BackupCreated:     true,
+			BackupContainer:   "gluetun_pulse_backup_20261204_155622",
+			RollbackAttempted: true,
+			RolledBack:        rolledBack,
+			Error:             "New container crashed immediately (exit code 1): OPENVPN_VERSION=2.6 is not valid",
+			Duration:          13000,
+		}
+	}
+
+	t.Run("rollback succeeded with independent healthy confirmation", func(t *testing.T) {
+		obs := &dockerContainerPostconditionObservation{
+			ObserverID:  "docker-daemon:agent-tower",
+			TrustDomain: "docker-daemon:agent-tower",
+			Method:      "typed_docker_daemon_observation",
+			ReceivedAt:  now,
+			Snapshot: agentexec.DockerContainerObservationSnapshot{
+				ContainerID: origID,
+				State:       "running",
+				Running:     true,
+				Health:      agentexec.DockerContainerHealthHealthy,
+				ObservedAt:  now,
+			},
+		}
+		res, err := dockerContainerUpdateExecutionResult("app-container:gluetun", "agent-tower", baseRollbackFacts(true), obs, now)
+		if err != nil {
+			t.Fatalf("unexpected error building rollback truth: %v", err)
+		}
+		truth := res.ActionResultV2
+		if truth.Execution.Status != unified.ActionExecutionFailed || truth.Execution.ReasonCode != "update_failed_rolled_back" {
+			t.Fatalf("execution = %+v, want failed/update_failed_rolled_back", truth.Execution)
+		}
+		if !strings.Contains(truth.Execution.Summary, "OPENVPN_VERSION=2.6 is not valid") {
+			t.Fatalf("execution summary missing crash log: %q", truth.Execution.Summary)
+		}
+		if truth.Compensation.Status != unified.ActionCompensationSucceeded || truth.Compensation.RestoredState == nil {
+			t.Fatalf("compensation = %+v, want succeeded with RestoredState", truth.Compensation)
+		}
+		if truth.Compensation.Verification == nil || truth.Compensation.Verification.Status != unified.ActionVerificationConfirmed || truth.Compensation.Verification.EvidenceClass != unified.ActionEvidenceIndependent {
+			t.Fatalf("compensation verification = %+v, want confirmed independent", truth.Compensation.Verification)
+		}
+	})
+
+	t.Run("rollback succeeded without independent observation stays valid inconclusive", func(t *testing.T) {
+		res, err := dockerContainerUpdateExecutionResult("app-container:gluetun", "agent-tower", baseRollbackFacts(true), nil, now)
+		if err != nil {
+			t.Fatalf("unexpected error building unverified rollback truth: %v", err)
+		}
+		truth := res.ActionResultV2
+		if truth.Compensation.Status != unified.ActionCompensationInconclusive || truth.Compensation.ReasonCode != "rollback_verification_unavailable" {
+			t.Fatalf("compensation = %+v, want inconclusive/rollback_verification_unavailable", truth.Compensation)
+		}
+	})
+
+	t.Run("rollback succeeded with unhealthy restored container reports failed compensation", func(t *testing.T) {
+		obs := &dockerContainerPostconditionObservation{
+			ObserverID:  "docker-daemon:agent-tower",
+			TrustDomain: "docker-daemon:agent-tower",
+			Method:      "typed_docker_daemon_observation",
+			ReceivedAt:  now,
+			Snapshot: agentexec.DockerContainerObservationSnapshot{
+				ContainerID: origID,
+				State:       "running",
+				Running:     true,
+				Health:      agentexec.DockerContainerHealthUnhealthy,
+				ObservedAt:  now,
+			},
+		}
+		res, err := dockerContainerUpdateExecutionResult("app-container:gluetun", "agent-tower", baseRollbackFacts(true), obs, now)
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if got := res.ActionResultV2.Compensation; got.Status != unified.ActionCompensationFailed || got.ReasonCode != "restored_container_unhealthy" {
+			t.Fatalf("compensation = %+v, want failed/restored_container_unhealthy", got)
+		}
+	})
+
+	t.Run("rollback attempted and failed reports valid failed compensation", func(t *testing.T) {
+		res, err := dockerContainerUpdateExecutionResult("app-container:gluetun", "agent-tower", baseRollbackFacts(false), nil, now)
+		if err != nil {
+			t.Fatalf("unexpected error building failed rollback truth: %v", err)
+		}
+		truth := res.ActionResultV2
+		if truth.Execution.Status != unified.ActionExecutionFailed || truth.Execution.ReasonCode != "update_failed_rollback_failed" {
+			t.Fatalf("execution = %+v, want failed/update_failed_rollback_failed", truth.Execution)
+		}
+		if truth.Compensation.Status != unified.ActionCompensationFailed || truth.Compensation.ReasonCode != "rollback_failed" {
+			t.Fatalf("compensation = %+v, want failed/rollback_failed", truth.Compensation)
+		}
+		if !strings.Contains(truth.Compensation.Summary, "gluetun_pulse_backup_20261204_155622") {
+			t.Fatalf("compensation summary missing backup name: %q", truth.Compensation.Summary)
+		}
+	})
+}

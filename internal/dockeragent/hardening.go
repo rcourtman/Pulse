@@ -37,8 +37,9 @@ const (
 	// a cut-off pull must fail the update rather than recreate the container
 	// on the old image. It stays well inside dockerUpdateOverallTimeout so the
 	// stop, recreate and health wait still fit.
-	dockerImagePullTimeout     = 8 * time.Minute
-	dockerUpdateOverallTimeout = 15 * time.Minute
+	dockerImagePullTimeout      = 8 * time.Minute
+	dockerUpdateOverallTimeout  = 15 * time.Minute
+	dockerUpdateRollbackTimeout = 60 * time.Second
 
 	// dockerCollectCycleTimeout bounds one whole collection cycle
 	// (buildReport). Every docker call inside the cycle already carries its

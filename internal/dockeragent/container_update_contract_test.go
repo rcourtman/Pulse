@@ -222,6 +222,7 @@ func TestUpdateContainerRollsBackWhenAdditionalNetworkCannotBeRestored(t *testin
 	)
 	agent := &Agent{
 		docker: &fakeDockerClient{
+			containerListFunc: emptyContainerList,
 			containerInspectFn: func(context.Context, string) (containertypes.InspectResponse, error) {
 				return inspect, nil
 			},

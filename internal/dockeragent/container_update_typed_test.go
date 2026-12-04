@@ -66,6 +66,7 @@ func TestTypedContainerUpdateDelegatesToProductionRecreatePath(t *testing.T) {
 	agent := &Agent{
 		runtime: RuntimeDocker,
 		docker: &fakeDockerClient{
+			containerListFunc: emptyContainerList,
 			containerInspectFn: func(_ context.Context, id string) (containertypes.InspectResponse, error) {
 				inspect := baseInspect()
 				if id == "replacement-id" {
@@ -130,6 +131,7 @@ func TestTypedContainerUpdatePreflightAcceptsAnyLocalRepoDigest(t *testing.T) {
 	agent := &Agent{
 		runtime: RuntimeDocker,
 		docker: &fakeDockerClient{
+			containerListFunc: emptyContainerList,
 			containerInspectFn: func(context.Context, string) (containertypes.InspectResponse, error) {
 				return baseInspect(), nil
 			},
@@ -149,5 +151,56 @@ func TestTypedContainerUpdatePreflightAcceptsAnyLocalRepoDigest(t *testing.T) {
 	// still admit the update rather than refuse on a first-entry mismatch.
 	if err := agent.TypedContainerUpdatePreflight(context.Background(), string(RuntimeDocker), "container-id", "sha256:registry-new"); err != nil {
 		t.Fatalf("preflight refused a planned digest that matches a local RepoDigest: %v", err)
+	}
+}
+
+func TestTypedContainerUpdatePreflightRefusesSharedNetworkDependents(t *testing.T) {
+	pullCalled := false
+	gluetunID := "fb4696d367bb97cd7911dbd1f935fb5fc53919781f571a0e921df8af538bfbc8"
+	agent := &Agent{
+		runtime: RuntimeDocker,
+		docker: &fakeDockerClient{
+			containerInspectFn: func(context.Context, string) (containertypes.InspectResponse, error) {
+				inspect := baseInspect()
+				inspect.ID = gluetunID
+				inspect.Name = "/gluetun"
+				return inspect, nil
+			},
+			containerListFunc: func(context.Context, dockerContainerListOptions) ([]containertypes.Summary, error) {
+				return []containertypes.Summary{
+					{ID: gluetunID, Names: []string{"/gluetun"}},
+					{ID: "dep-1", Names: []string{"/prowlarr"}, HostConfig: struct {
+						NetworkMode string            `json:",omitempty"`
+						Annotations map[string]string `json:",omitempty"`
+					}{NetworkMode: "container:" + gluetunID}},
+					{ID: "dep-2", Names: []string{"/qbittorrent"}, HostConfig: struct {
+						NetworkMode string            `json:",omitempty"`
+						Annotations map[string]string `json:",omitempty"`
+					}{NetworkMode: "container:gluetun"}},
+					{ID: "dep-3", Names: []string{"/byparr"}, HostConfig: struct {
+						NetworkMode string            `json:",omitempty"`
+						Annotations map[string]string `json:",omitempty"`
+					}{NetworkMode: "container:" + gluetunID[:12]}},
+				}, nil
+			},
+			imagePullFn: func(context.Context, string, dockerImagePullOptions) (io.ReadCloser, error) {
+				pullCalled = true
+				return io.NopCloser(strings.NewReader("{}")), nil
+			},
+		},
+		logger: zerolog.Nop(),
+	}
+
+	err := agent.TypedContainerUpdatePreflight(context.Background(), string(RuntimeDocker), gluetunID, baseInspect().Image)
+	if err == nil {
+		t.Fatal("expected preflight refusal for container with shared-network dependents")
+	}
+	for _, want := range []string{"byparr", "prowlarr", "qbittorrent"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Fatalf("preflight error %q missing dependent %q", err.Error(), want)
+		}
+	}
+	if pullCalled {
+		t.Fatal("preflight refusal must not pull an image")
 	}
 }

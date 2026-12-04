@@ -37,6 +37,19 @@ func (a *Agent) cleanupOrphanedBackupsTask(ctx context.Context) {
 		return
 	}
 
+	activeByName := make(map[string]containertypes.Summary, len(list))
+	for _, c := range list {
+		if isBackupContainer(c.Names) {
+			continue
+		}
+		for _, rawName := range c.Names {
+			name := strings.TrimPrefix(strings.TrimSpace(rawName), "/")
+			if name != "" {
+				activeByName[name] = c
+			}
+		}
+	}
+
 	for _, c := range list {
 		if !isBackupContainer(c.Names) {
 			continue
@@ -64,6 +77,31 @@ func (a *Agent) cleanupOrphanedBackupsTask(ctx context.Context) {
 		}
 
 		if time.Since(backupTime) > 15*time.Minute {
+			if strings.EqualFold(strings.TrimSpace(string(c.State)), "running") {
+				a.logger.Warn().
+					Str("container", c.Names[0]).
+					Msg("Retaining backup container because it is currently running")
+				continue
+			}
+			origName := strings.TrimPrefix(strings.TrimSpace(parts[0]), "/")
+			replacement, exists := activeByName[origName]
+			if !exists || replacement.ID == c.ID {
+				a.logger.Warn().
+					Str("container", c.Names[0]).
+					Str("originalName", origName).
+					Msg("Retaining backup container because no replacement container holds the original name")
+				continue
+			}
+			if replacementUnsafeForBackupCleanup(replacement) {
+				a.logger.Warn().
+					Str("container", c.Names[0]).
+					Str("replacement", replacement.ID).
+					Str("state", string(replacement.State)).
+					Str("status", replacement.Status).
+					Msg("Retaining backup container because replacement container is not healthy")
+				continue
+			}
+
 			a.logger.Info().
 				Str("container", c.Names[0]).
 				Time("backupTime", backupTime).
@@ -78,4 +116,14 @@ func (a *Agent) cleanupOrphanedBackupsTask(ctx context.Context) {
 			}
 		}
 	}
+}
+
+func replacementUnsafeForBackupCleanup(replacement containertypes.Summary) bool {
+	state := strings.ToLower(strings.TrimSpace(string(replacement.State)))
+	switch state {
+	case "restarting", "dead", "removing":
+		return true
+	}
+	status := strings.ToLower(strings.TrimSpace(replacement.Status))
+	return strings.Contains(status, "(unhealthy)") || strings.Contains(status, "(health: starting)")
 }

@@ -13,12 +13,17 @@ import (
 	"github.com/rs/zerolog"
 )
 
+func emptyContainerList(context.Context, dockerContainerListOptions) ([]containertypes.Summary, error) {
+	return nil, nil
+}
+
 // pullTestAgent runs an update whose pull returns body and whose pulled tag
 // resolves to pulledID. Any stop call is counted: a failed or pointless pull
 // must leave the running container alone.
 func pullTestAgent(body string, pulledID string, stops *int) *Agent {
 	return &Agent{
 		docker: &fakeDockerClient{
+			containerListFunc: emptyContainerList,
 			containerInspectFn: func(context.Context, string) (containertypes.InspectResponse, error) {
 				return baseInspect(), nil
 			},
@@ -90,6 +95,7 @@ func TestUpdateNamesEachStepThatStopsBeforeAChange(t *testing.T) {
 	})
 	t.Run("stopped container rename", func(t *testing.T) {
 		agent := &Agent{docker: &fakeDockerClient{
+			containerListFunc: emptyContainerList,
 			containerInspectFn: func(context.Context, string) (containertypes.InspectResponse, error) {
 				inspect := baseInspect()
 				inspect.State = &containertypes.State{Running: false}
@@ -111,6 +117,7 @@ func TestUpdateReportsTheRestartAfterARenameFailureAsARollback(t *testing.T) {
 	for name, startErr := range map[string]error{"restored": nil, "not restored": errors.New("start failed")} {
 		t.Run(name, func(t *testing.T) {
 			agent := &Agent{docker: &fakeDockerClient{
+				containerListFunc: emptyContainerList,
 				containerInspectFn: func(context.Context, string) (containertypes.InspectResponse, error) {
 					return baseInspect(), nil
 				},
@@ -132,6 +139,7 @@ func TestUpdateReportsTheRestartAfterARenameFailureAsARollback(t *testing.T) {
 func TestUpdateTreatsAStopThatLeftTheContainerDownAsARollback(t *testing.T) {
 	inspects, starts := 0, 0
 	agent := &Agent{docker: &fakeDockerClient{
+		containerListFunc: emptyContainerList,
 		containerInspectFn: func(context.Context, string) (containertypes.InspectResponse, error) {
 			inspects++
 			inspect := baseInspect()
@@ -162,6 +170,7 @@ func TestUpdateRestoresTheNameWhenAFailedRenameHappenedAnyway(t *testing.T) {
 	inspects := 0
 	var renames []string
 	agent := &Agent{docker: &fakeDockerClient{
+		containerListFunc: emptyContainerList,
 		containerInspectFn: func(context.Context, string) (containertypes.InspectResponse, error) {
 			inspects++
 			inspect := baseInspect()
