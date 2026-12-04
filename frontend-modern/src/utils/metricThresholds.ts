@@ -350,6 +350,51 @@ export const resolveMetricDisplayThresholds = (
   return resolveThreshold(value, getFallbackCritical(scope, metric), margin);
 };
 
+const DEFAULT_BACKUP_FRESH_HOURS = 24;
+const DEFAULT_BACKUP_STALE_HOURS = 72;
+
+const positiveHours = (value: unknown): number | null => {
+  const numeric = toFiniteNumber(value);
+  return numeric !== null && numeric > 0 ? numeric : null;
+};
+
+export interface BackupDisplayThresholds {
+  freshHours: number;
+  staleHours: number;
+  freshHoursFromOverride: boolean;
+  staleHoursFromOverride: boolean;
+}
+
+/**
+ * Resolve the age limits that colour a guest's backup the way the alert
+ * engine resolves the guest's backup config (`mergeBackupOverride` in
+ * `internal/alerts/backup_snapshot.go`): a positive Fresh or Stale Hours on
+ * the guest's own override wins, and anything unset there inherits the
+ * global Recovery default. Like the backend's normalisation of the global
+ * pair, Stale Hours never ends below Fresh Hours, so a guest given a weekly
+ * Fresh Hours is not reported past Stale Hours on its third day (#5915).
+ * `resourceIds` are the guest's alert override keys, in lookup order.
+ */
+export const resolveBackupDisplayThresholds = (
+  config: AlertConfig | null,
+  resourceIds?: string | string[],
+): BackupDisplayThresholds => {
+  const defaultFresh =
+    positiveHours(config?.backupDefaults?.freshHours) ?? DEFAULT_BACKUP_FRESH_HOURS;
+  const defaultStale =
+    positiveHours(config?.backupDefaults?.staleHours) ?? DEFAULT_BACKUP_STALE_HOURS;
+  const backupOverride = findOverride(config?.overrides, resourceIds)?.backup;
+  const overrideFresh = positiveHours(backupOverride?.freshHours);
+  const overrideStale = positiveHours(backupOverride?.staleHours);
+  const freshHours = overrideFresh ?? defaultFresh;
+  return {
+    freshHours,
+    staleHours: Math.max(overrideStale ?? defaultStale, freshHours),
+    freshHoursFromOverride: overrideFresh !== null,
+    staleHoursFromOverride: overrideStale !== null,
+  };
+};
+
 // The disk temperature policy for a disk type, with no host override: the
 // type's diskTempByType entry, else the agent Disk Temp default. A switched-off
 // Disk Temp default switches every type off.
