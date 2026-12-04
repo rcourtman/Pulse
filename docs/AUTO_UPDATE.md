@@ -607,6 +607,15 @@ use only an already available, relevant Proxmox task or host event to distinguis
 that from a Pulse-service failure; keep unknowns unknown. Do not repeat the
 update, reboot, run Diagnostics or delete rollback backups to fill these gaps.
 
+When the unattended updater logs `backup retained at /tmp/pulse-backup.…`, that
+copy of the previous executable and `VERSION` is in the update unit's private
+`/tmp` (`PrivateTmp=yes`), which systemd deletes when the run ends. Newer
+updaters add a warning saying so and naming the previous release. Do not search
+for that directory later or treat it as a rollback source. Verify the installed
+and running release and service health first, then use
+[Manual Rollback](#manual-rollback) with the recorded previous release if
+recovery is needed.
+
 After the incident is understood and recovery is verified, restore the
 separately recorded enabled and active states through the existing deployment:
 enable only if previously enabled, and start only if previously active. Do not

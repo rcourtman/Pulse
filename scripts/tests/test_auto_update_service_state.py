@@ -337,7 +337,8 @@ class UpdaterFixture(unittest.TestCase):
     def run_fixture(self, *, mode="normal", state="active", load="loaded", success=False, flow="update",
                     installer_exit=None, collector_exit=0, installer_output=None, collector_failures=None,
                     collector_stall_from=0, real_log=False, runtime_exit=0, installer_state=None, download_fault="",
-                    observation_fault="", observation_phase="initial", clock_probe=False):
+                    observation_fault="", observation_phase="initial", clock_probe=False,
+                    invocation_id=None):
         with tempfile.TemporaryDirectory(prefix="pulse-updater-state-") as directory:
             f = Path(directory)
             for name in ("tools", "tmp", "install/bin", "config"):
@@ -389,6 +390,10 @@ class UpdaterFixture(unittest.TestCase):
                        PATH=str(f / "tools") + os.pathsep + os.environ["PATH"])
             for line, status in (collector_failures or {}).items():
                 env[f"COLLECTOR_EXIT_{line}"] = str(status)
+            # A test runner inside a systemd unit must not choose the notice.
+            env.pop("INVOCATION_ID", None)
+            if invocation_id is not None:
+                env["INVOCATION_ID"] = invocation_id
             start = time.monotonic()
             result, execution = capture_fixture_command(["bash", "-c", HARNESS], env)
             protocol = read_fixture_protocol(f)
@@ -921,6 +926,31 @@ class UpdateServiceState(UpdaterFixture):
         self.assertIn("Update service state is uncertain; backup retained", result["output"])
         self.assertNotIn("Restoring from backup", result["output"])
         self.assertNotIn("Update successfully installed and verified", result["output"])
+        self.assertIn("is in /tmp and may be removed by tmp cleanup or reboot", result["output"])
+        self.assertIn("Previous release: Pulse v6.5.0.", result["output"])
+
+    def test_retained_backup_under_unit_says_private_tmp_is_deleted_on_exit(self):
+        # The installed oneshot has PrivateTmp=yes; systemd deletes the copy
+        # when the unit stops, so the log must not leave it as the recovery.
+        for kwargs in (dict(mode="post-install-hang", success=True),
+                       dict(state="active", success=False, runtime_exit=2)):
+            with self.subTest(**kwargs):
+                r = self.run_fixture(invocation_id="0123456789abcdef0123456789abcdef", **kwargs)
+                self.assertEqual(r["exit"], 1, r)
+                self.assertEqual(len(r["backups"]), 1, r)
+                self.assertIn("backup retained", r["output"])
+                self.assertIn("deleted when the unit exits", r["output"])
+                self.assertIn("reinstalling Pulse v6.5.0 from its signed release archive", r["output"])
+                self.assertNotIn("may be removed by tmp cleanup", r["output"])
+                self.assertLess(r["output"].index("backup retained"),
+                                r["output"].index("deleted when the unit exits"), r)
+
+    def test_discarded_backup_has_no_retention_notice(self):
+        for kwargs in (dict(success=True), dict(state="active", success=False)):
+            with self.subTest(**kwargs):
+                r = self.run_fixture(invocation_id="0123456789abcdef0123456789abcdef", **kwargs)
+                self.assertEqual(r["backups"], [], r)
+                self.assertNotIn("Retained backup", r["output"])
 
     def test_manager_diagnostics_refuse_initial_update_and_restart(self):
         for fault in ("stderr-warning", "stderr-blank", "stdout-blank", "stdout-unterminated"):
