@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
+import { cleanup, fireEvent, render, screen, within } from '@solidjs/testing-library';
 import { createStore } from 'solid-js/store';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Alert } from '@/types/api';
@@ -11,6 +11,7 @@ import {
   getStandaloneMachineStaleness,
   getStandaloneMachineStatusIndicator,
   getStandaloneVMStaleness,
+  hasExplicitBackendAgentStaleness,
 } from '../standaloneStaleness';
 import { filterStandaloneVMs, mapStandaloneVMStatus } from '../standaloneVmTableModel';
 
@@ -147,6 +148,86 @@ describe('standaloneStaleness helpers', () => {
     expect(getStandaloneMachineStatusIndicator(offline, NOW).variant).toBe('danger');
   });
 
+  it('keeps never-polled unknown or pending agent sources quiet without an error while surfacing explicit errors', () => {
+    const unknownMachine = makeMachine({
+      status: 'online',
+      sourceStatus: { agent: { status: 'unknown' } },
+    });
+    const pendingOnlineMachine = makeMachine({
+      status: 'online',
+      sourceStatus: { agent: { status: 'pending' } },
+    });
+    const erroredUnknownMachine = makeMachine({
+      status: 'online',
+      sourceStatus: { agent: { status: 'unknown', error: 'TLS handshake failed' } },
+    });
+    const unknownVm = makeVm({
+      sourceStatus: { agent: { status: 'unknown' } },
+    });
+    const pendingVm = makeVm({
+      sourceStatus: { agent: { status: 'pending' } },
+    });
+    const erroredVm = makeVm({
+      sourceStatus: { agent: { status: 'unknown', error: 'libvirt socket timeout' } },
+    });
+
+    expect(getStandaloneMachineStaleness(unknownMachine, NOW)).toBeNull();
+    expect(getStandaloneMachineStaleness(pendingOnlineMachine, NOW)).toBeNull();
+    expect(hasExplicitBackendAgentStaleness(unknownMachine)).toBe(false);
+    expect(hasExplicitBackendAgentStaleness(pendingOnlineMachine)).toBe(false);
+    expect(getStandaloneMachineStaleness(erroredUnknownMachine, NOW)).toMatchObject({
+      badge: 'Stale data',
+      error: 'TLS handshake failed',
+    });
+    expect(hasExplicitBackendAgentStaleness(erroredUnknownMachine)).toBe(true);
+
+    expect(getStandaloneVMStaleness(unknownVm, undefined, NOW)).toBeNull();
+    expect(getStandaloneVMStaleness(pendingVm, undefined, NOW)).toBeNull();
+    expect(getStandaloneVMStaleness(erroredVm, undefined, NOW)).toMatchObject({
+      badge: 'stale',
+      error: 'libvirt socket timeout',
+    });
+  });
+
+  it('ignores unrelated stale availability or docker sources when the Pulse Agent source is online', () => {
+    const healthyAgentWithStaleAvailability = makeMachine({
+      id: 'agent:edge-live',
+      name: 'edge-live',
+      health: { verdict: 'stale', reasons: [{ code: 'telemetry_stale', detail: '12m' }] },
+      sourceStatus: {
+        agent: { status: 'online', lastSeen: new Date(NOW).toISOString() },
+        availability: { status: 'stale', lastSeen: new Date(NOW - 12 * 60_000).toISOString() },
+      },
+    });
+    const noAgentSourceWithStaleDocker = makeMachine({
+      id: 'agent:docker-only-stale',
+      name: 'docker-only-stale',
+      health: { verdict: 'stale', reasons: [{ code: 'telemetry_stale', detail: '9m' }] },
+      sourceStatus: {
+        docker: { status: 'stale', lastSeen: new Date(NOW - 9 * 60_000).toISOString() },
+      },
+    });
+    const vmWithStaleAvailability = makeVm({
+      health: { verdict: 'stale', reasons: [{ code: 'telemetry_stale', detail: '12m' }] },
+      sourceStatus: {
+        agent: { status: 'online', lastSeen: new Date(NOW).toISOString() },
+        availability: { status: 'stale', lastSeen: new Date(NOW - 12 * 60_000).toISOString() },
+      },
+    });
+
+    expect(getStandaloneMachineStaleness(healthyAgentWithStaleAvailability, NOW)).toBeNull();
+    expect(hasExplicitBackendAgentStaleness(healthyAgentWithStaleAvailability)).toBe(false);
+    expect(getStandaloneMachineStatusIndicator(healthyAgentWithStaleAvailability, NOW)).toEqual({
+      variant: 'success',
+      label: 'Online',
+    });
+    expect(getStandaloneMachineStaleness(noAgentSourceWithStaleDocker, NOW)).toBeNull();
+    expect(hasExplicitBackendAgentStaleness(noAgentSourceWithStaleDocker)).toBe(false);
+    expect(
+      getStandaloneVMStaleness(vmWithStaleAvailability, healthyAgentWithStaleAvailability, NOW),
+    ).toBeNull();
+  });
+
   it('propagates parent host staleness and VM telemetry_stale to standalone VMs', () => {
     const staleHost = makeMachine({
       id: 'agent:lab-unraid',
@@ -257,6 +338,74 @@ describe('AgentsMachinesTable stale telemetry presentation', () => {
     expect(screen.queryByTestId('agent-machines-stale-banner')).not.toBeInTheDocument();
     expect(screen.queryByTestId('agent-machine-stale-notice')).not.toBeInTheDocument();
     expect(document.querySelectorAll('[data-agent-machine-stale-cue]')).toHaveLength(0);
+    expect(screen.getByRole('button', { name: 'Healthy, 2' })).toBeInTheDocument();
+  });
+
+  it('qualifies stale machine temperatures as last-known and keeps live agents with stale availability healthy', async () => {
+    const [machines, setMachines] = createStore<Resource[]>([
+      makeMachine({
+        id: 'agent:stale-temp',
+        name: 'stale-temp',
+        temperature: 76,
+        health: { verdict: 'stale', reasons: [{ code: 'telemetry_stale', detail: '16m' }] },
+        sourceStatus: {
+          agent: { status: 'stale', lastSeen: new Date(NOW - 16 * 60_000).toISOString() },
+        },
+        agent: {
+          agentVersion: '6.10.0',
+          stale: true,
+          lastReportAt: new Date(NOW - 16 * 60_000).toISOString(),
+        },
+      }),
+      makeMachine({
+        id: 'agent:live-with-stale-probe',
+        name: 'live-with-stale-probe',
+        temperature: 48,
+        health: { verdict: 'stale', reasons: [{ code: 'telemetry_stale', detail: '11m' }] },
+        sourceStatus: {
+          agent: { status: 'online', lastSeen: new Date(NOW).toISOString() },
+          availability: { status: 'stale', lastSeen: new Date(NOW - 11 * 60_000).toISOString() },
+        },
+      }),
+    ]);
+
+    render(() => (
+      <AgentsMachinesTable
+        resources={machines}
+        emptyIcon={<span />}
+        emptyTitle="No machines"
+        emptyDescription="Empty"
+      />
+    ));
+
+    await fireEvent.click(screen.getByRole('button', { name: 'View' }));
+    const viewDialog = screen.getByRole('region', { name: 'View preferences' });
+    await fireEvent.click(within(viewDialog).getByTitle('Choose which columns to display'));
+    await fireEvent.click(screen.getByLabelText('Temp'));
+
+    expect(screen.getByRole('button', { name: 'Healthy, 1' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Degraded, 1' })).toBeInTheDocument();
+    expect(screen.getByTestId('agent-machines-stale-banner')).toHaveTextContent(/stale-temp/);
+    expect(screen.getByTestId('agent-machines-stale-banner')).not.toHaveTextContent(
+      /live-with-stale-probe/,
+    );
+
+    const staleRow = document.querySelector('[data-agents-machine-row="agent:stale-temp"]')!;
+    const liveRow = document.querySelector(
+      '[data-agents-machine-row="agent:live-with-stale-probe"]',
+    )!;
+    expect(staleRow.querySelector('[data-temperature-reading="last-known"]')).toHaveTextContent(
+      /76°C/,
+    );
+    expect(liveRow.querySelector('[data-temperature-reading="last-known"]')).toBeNull();
+
+    setMachines(0, {
+      health: { verdict: 'ok', reasons: [] },
+      sourceStatus: { agent: { status: 'online', lastSeen: new Date(NOW).toISOString() } },
+      lastSeen: NOW,
+      agent: { agentVersion: '6.10.0', stale: false, lastReportAt: new Date(NOW).toISOString() },
+    });
+    expect(staleRow.querySelector('[data-temperature-reading="last-known"]')).toBeNull();
     expect(screen.getByRole('button', { name: 'Healthy, 2' })).toBeInTheDocument();
   });
 });

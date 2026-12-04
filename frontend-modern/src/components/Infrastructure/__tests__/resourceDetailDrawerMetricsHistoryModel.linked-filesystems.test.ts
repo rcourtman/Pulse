@@ -252,4 +252,154 @@ describe('canonical History filesystem source ownership', () => {
     } as Resource;
     expect(deferred(staleProxmoxStorage).usage).toBeUndefined();
   });
+
+  it('defers stale standalone Pulse Agent machine and VM drawer metrics without affecting live agents', () => {
+    const staleMachine = {
+      id: 'agent:edge-nas',
+      type: 'agent',
+      name: 'edge-nas',
+      displayName: 'edge-nas',
+      platformId: 'agent-1',
+      platformType: 'agent',
+      sourceType: 'agent',
+      sources: ['agent'],
+      status: 'online',
+      lastSeen: Date.parse('2026-11-28T04:44:00Z'),
+      cpu: { current: 42 },
+      memory: { current: 68, used: 68, total: 100 },
+      disk: { current: 50, used: 50, total: 100 },
+      network: { rxBytes: 1200, txBytes: 3400 },
+      diskIO: { readRate: 512, writeRate: 1024 },
+      temperature: 63,
+      health: { verdict: 'stale', reasons: [{ code: 'telemetry_stale', detail: '16m' }] },
+      sourceStatus: {
+        agent: {
+          status: 'stale',
+          lastSeen: '2026-11-28T04:44:00Z',
+          error: 'heartbeat timed out',
+        },
+      },
+      agent: {
+        agentId: 'edge-nas',
+        stale: true,
+        sensors: {
+          gpu: [
+            {
+              name: 'RTX 4000',
+              utilizationPercent: 31,
+              memoryUsedBytes: 45,
+              memoryTotalBytes: 100,
+              temperatureCelsius: 58,
+            },
+          ],
+        },
+      },
+    } as Resource;
+
+    expect(current(staleMachine)).toMatchObject({
+      cpu: undefined,
+      memory: undefined,
+      disk: undefined,
+      usage: undefined,
+      netin: undefined,
+      netout: undefined,
+      diskread: undefined,
+      diskwrite: undefined,
+      temperature: undefined,
+      gpu: undefined,
+      gpu_memory: undefined,
+      gpu_temperature: undefined,
+    });
+    expect(deferred(staleMachine)).toMatchObject({
+      cpu: {
+        lastKnownValue: 42,
+        message: expect.stringContaining('Last error: heartbeat timed out.'),
+      },
+      memory: { lastKnownValue: 68 },
+      disk: { lastKnownValue: 50 },
+      netin: { lastKnownValue: 1200 },
+      netout: { lastKnownValue: 3400 },
+      diskread: { lastKnownValue: 512 },
+      diskwrite: { lastKnownValue: 1024 },
+      temperature: { lastKnownValue: 63 },
+      gpu: { lastKnownValue: 31 },
+      gpu_memory: { lastKnownValue: 45 },
+      gpu_temperature: { lastKnownValue: 58 },
+    });
+
+    // Live agent with an unrelated stale availability check keeps live metrics flowing
+    const liveAgentWithStaleProbe = {
+      ...staleMachine,
+      agent: { ...staleMachine.agent, stale: false },
+      sourceStatus: {
+        agent: { status: 'online' },
+        availability: { status: 'stale' },
+      },
+    } as Resource;
+    expect(current(liveAgentWithStaleProbe)).toMatchObject({
+      cpu: 42,
+      memory: 68,
+      disk: 50,
+      temperature: 63,
+      gpu: 31,
+    });
+    expect(deferred(liveAgentWithStaleProbe).cpu).toBeUndefined();
+
+    // Never-polled unknown agent status (no error) stays live/un-deferred
+    const unknownAgent = {
+      ...staleMachine,
+      health: undefined,
+      agent: { ...staleMachine.agent, stale: false },
+      sourceStatus: { agent: { status: 'unknown' } },
+    } as Resource;
+    expect(current(unknownAgent)).toMatchObject({ cpu: 42, memory: 68 });
+    expect(deferred(unknownAgent).cpu).toBeUndefined();
+
+    // Stale standalone agent VM defers live metrics and recovers cleanly
+    const staleVm = {
+      id: 'agent:lab-unraid:libvirt:kvm-billing',
+      type: 'vm',
+      name: 'kvm-billing',
+      displayName: 'kvm-billing',
+      platformId: 'agent-1',
+      platformType: 'agent',
+      sourceType: 'agent',
+      sources: ['agent'],
+      status: 'running',
+      lastSeen: Date.parse('2026-11-28T04:46:00Z'),
+      cpu: { current: 24 },
+      memory: { current: 51, used: 51, total: 100 },
+      network: { rxBytes: 800, txBytes: 900 },
+      diskIO: { readRate: 200, writeRate: 400 },
+      health: { verdict: 'stale', reasons: [{ code: 'telemetry_stale', detail: '14m' }] },
+      sourceStatus: { agent: { status: 'stale' } },
+    } as Resource;
+    expect(current(staleVm)).toMatchObject({
+      cpu: undefined,
+      memory: undefined,
+      netin: undefined,
+      netout: undefined,
+      diskread: undefined,
+      diskwrite: undefined,
+    });
+    expect(deferred(staleVm)).toMatchObject({
+      cpu: {
+        lastKnownValue: 24,
+        message: expect.stringContaining('Host agent has not reported recently (14m ago).'),
+      },
+      memory: { lastKnownValue: 51 },
+      netin: { lastKnownValue: 800 },
+      netout: { lastKnownValue: 900 },
+      diskread: { lastKnownValue: 200 },
+      diskwrite: { lastKnownValue: 400 },
+    });
+
+    const recoveredVm = {
+      ...staleVm,
+      health: { verdict: 'ok', reasons: [] },
+      sourceStatus: { agent: { status: 'online' } },
+    } as Resource;
+    expect(current(recoveredVm)).toMatchObject({ cpu: 24, memory: 51 });
+    expect(deferred(recoveredVm).cpu).toBeUndefined();
+  });
 });

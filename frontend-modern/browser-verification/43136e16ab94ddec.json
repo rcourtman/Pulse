@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "base_sha": "2d65682b42e55712099aecef28985a499cb21737",
+  "verified_at": "2026-12-04T00:02:47Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Infrastructure/resourceDetailDrawerMetricsHistoryModel.ts",
+    "frontend-modern/src/features/standalone/AgentsMachinesTable.tsx",
+    "frontend-modern/src/features/standalone/standaloneStaleness.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Infrastructure/resourceDetailDrawerMetricsHistoryModel.ts": "7856f4edce3c705c01988671ddf906b276ac17e92e0b0581aa98a9119995d289",
+    "frontend-modern/src/features/standalone/AgentsMachinesTable.tsx": "463fa7bc00074f5f91661eb59c716f3573cbc2fd01d1376cff9613d18216dde9",
+    "frontend-modern/src/features/standalone/standaloneStaleness.ts": "60195a5012f6a2190401f8caf3e1c53d9c33db8111ca0df5e32e608b8c549a8e"
+  },
+  "routes": [
+    "/standalone/machines",
+    "/standalone/vms"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 900
+    }
+  ],
+  "states": [
+    "/standalone/machines with stale edge-nas-stale (16m, agent heartbeat timed out, 76C), live-with-stale-probe (online agent + stale availability 11m), unpolled-edge (unknown agent status without error), and healthy prod-worker: unpatched falsely named live-with-stale-probe and unpolled-edge in the stale banner, showed Healthy 1 / Degraded 3, and rendered 76C in live orange threshold color; patched names only edge-nas-stale (16m), shows Healthy 3 / Degraded 1, and renders 76C in muted dotted-underline last-known style at 1440x900 light and 390x900 dark with 0 console/page errors and 0 horizontal overflow",
+    "/standalone/machines expanded edge-nas-stale drawer: unpatched rendered CPU 42.0%, Memory 68.0%, Disk 50.0%, In/Out, Read/Write, and CPU 76C as current directly beneath the Agent has stopped reporting notice; patched defers every reading in LATEST READINGS to last known with the stale agent error explanation underneath",
+    "/standalone/vms with stale kvm-billing (edge-nas-stale, 16m), kvm-web (live-with-stale-probe, online agent + stale availability), and kvm-pending (unpolled-edge, unknown agent): unpatched falsely showed Running 0 / Attention 3 and blamed all three hosts in the banner; patched shows Running 2 / Attention 1, names only edge-nas-stale (16m) in the banner, and keeps kvm-billing stale row cue and drawer notice intact"
+  ],
+  "interactions": [
+    "opened View preferences and toggled Temp column visibility on /standalone/machines at desktop viewport",
+    "expanded edge-nas-stale machine detail drawer across 1440x900 light and 390x900 dark and verified deferred LATEST READINGS",
+    "navigated to /standalone/vms, verified banner and status bucket counts, and expanded kvm-billing detail drawer",
+    "visually inspected all 12 paired before/after PNG captures across 1440x900 light and 390x900 dark"
+  ]
+}
