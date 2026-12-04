@@ -308,7 +308,9 @@ class UpgradeV6DocsTest(unittest.TestCase):
     def test_v5_agent_stall_recovery_matches_installer(self):
         faq = prose(section('Do I need to uninstall my existing Pulse Unified Agents first?', '###'))
         for phrase in (
-            'from Pulse v6.4.5 to v6.10.0, and from v6.11.0-beta.1',
+            'served by Pulse v6.4.5 to v6.10.0, v6.11.0-beta.1 or v6.11.0-beta.2',
+            'Installers served by Pulse versions after v6.11.0-beta.2 check whether the installed agent knows those commands before running it',
+            'reads the saved token and agent ID files directly',
             '`/usr/local/bin/pulse-agent`',
             '`collector-read-token` and `collector-read-agent-id`',
             '`Invalid token format. Token should be a hexadecimal string.`',
@@ -325,14 +327,18 @@ class UpgradeV6DocsTest(unittest.TestCase):
         self.assertIn('do-i-need-to-uninstall-my-existing-pulse-unified-agents-first', anchors_for(GUIDE))
 
         # The entry names the installer commands and the error text a stalled
-        # upgrade shows. Keep them in step with the installer. The affected
-        # range is fixed history (v6.4.5 to v6.10.0 and v6.11.0-beta.1), so it
-        # stays true when the installer stops running a legacy binary.
+        # upgrade shows, and says later installers skip an installed agent that
+        # lacks those commands (#5901). Keep them in step with the installer.
+        # The affected range is published history: v6.11.0-beta.2 was the last
+        # release cut before the installer stopped running a legacy binary.
         installer = (ROOT / 'scripts/install.sh').read_text(encoding='utf-8')
         for marker in (
             'token_args=(collector-read-token --token-file "$token_path")',
             'identity_args=(collector-read-agent-id --agent-id-file "$aid_path")',
             'fail "Invalid token format. Token should be a hexadecimal string."',
+            'collector_binary_supports_lifecycle_command "$installed_binary" "$command_name"',
+            'lifecycle_binary=$(collector_lifecycle_binary collector-read-token 2>/dev/null || true)',
+            'lifecycle_binary=$(collector_lifecycle_binary collector-read-agent-id 2>/dev/null || true)',
         ):
             with self.subTest(marker=marker):
                 self.assertIn(marker, installer)
