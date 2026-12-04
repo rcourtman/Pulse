@@ -803,6 +803,36 @@ class OIDCSessionDocsTest(unittest.TestCase):
         ):
             self.assertIn(marker, outbound_http)
 
+    def test_same_host_provider_guidance_matches_runtime_opt_in(self):
+        section = guide_section(
+            "### Outbound network boundaries for IdP fetches", "### Safe diagnosis"
+        )
+        for phrase in (
+            "Pulse has no setting to allow these addresses for SSO.",
+            "is listening on it and Pulse can reach it from inside its container",
+            "rootless Podman's default `pasta` networking",
+            "Use **Test** in the provider editor to check an address before you save it.",
+        ):
+            self.assertIn(phrase, section)
+        self.assertNotIn("is rejected by default", section)
+
+        # "No setting" stays true only while nothing outside tests can enable
+        # the loopback exception or relax the link-local block for SSO.
+        self.assertIn(
+            "var allowLoopbackSSOFetch bool",
+            (ROOT / "internal/api/sso_outbound.go").read_text(encoding="utf-8"),
+        )
+        assignment = re.compile(r"allowLoopbackSSOFetch\s*=[^=]")
+        for path in sorted((ROOT / "internal").rglob("*.go")) + sorted((ROOT / "pkg").rglob("*.go")):
+            if path.name.endswith("_test.go"):
+                continue
+            with self.subTest(path=str(path.relative_to(ROOT))):
+                self.assertIsNone(assignment.search(path.read_text(encoding="utf-8")))
+        self.assertNotIn(
+            "AllowLinkLocal",
+            (ROOT / "pkg/securityutil/outbound_http.go").read_text(encoding="utf-8"),
+        )
+
     def test_served_guide_matches_source(self):
         self.assertEqual(GUIDE.read_bytes(), (ROOT / "frontend-modern/public/docs/OIDC.md").read_bytes())
         self.assertEqual(
