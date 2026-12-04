@@ -29,6 +29,19 @@ done
 if [[ "$selection" == ./... ]]; then
     echo 'Compiling all Go race-test binaries; no test binary will execute.'
     go test -race -vet=off -count=1 -exec /bin/true -n=false ./...
+    # Warm the plain (non-race) build objects that scripts/installtests compiles
+    # inside every backend rest-* shard via lifecycle_binary_fixture_test.go.
+    # Only runs when the current module contains both entrypoints, keeping
+    # synthetic test modules unaffected and never executing any compiled binary.
+    if [[ -f ./cmd/pulse-agent/main.go && -f ./cmd/pulse-agent-runner/main.go ]]; then
+        echo 'Precompiling lifecycle fixture binaries into the Go build cache (no execution).'
+        fixture_out="$(mktemp -d)"
+        trap 'rm -rf "$fixture_out"' EXIT
+        go build -n=false -tags=pulse_lifecycle_fixture -o "$fixture_out/pulse-agent" ./cmd/pulse-agent
+        go build -n=false -o "$fixture_out/pulse-agent-runner" ./cmd/pulse-agent-runner
+        rm -rf "$fixture_out"
+        trap - EXIT
+    fi
 else
     printf 'Compiling %s changed-test package(s) and their imports; no test binary will execute.\n' "${#packages[@]}"
     printf '  %s\n' "${packages[@]}"

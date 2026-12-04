@@ -1,0 +1,206 @@
+#!/usr/bin/env python3
+"""Verify scripts/compile-go-tests.sh warms lifecycle fixture build objects safely."""
+
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+import unittest
+
+
+ROOT = Path(__file__).resolve().parents[2]
+COMPILER = ROOT / "scripts/compile-go-tests.sh"
+SELECTOR = ROOT / "scripts/select-go-test-compile-packages.py"
+
+
+class LifecycleFixtureCacheWarmupTest(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name) / "repo"
+        self.gocache = Path(self.temp.name) / "gocache"
+        self.gocache.mkdir(parents=True)
+        self.root.mkdir(parents=True)
+        self.git("init", "-q", "--initial-branch=main")
+        self.write("go.mod", "module example.invalid/fixturecache\n\ngo 1.24\n")
+        for script in (COMPILER, SELECTOR):
+            target = self.root / "scripts" / script.name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(script, target)
+        self.write(
+            "internal/shared/shared.go",
+            'package shared\nfunc Label() string { return "ok" }\n',
+        )
+        self.write(
+            "cmd/pulse-agent/main.go",
+            """package main
+import (
+\t"os"
+\t"example.invalid/fixturecache/internal/shared"
+)
+func init() { os.WriteFile(os.Getenv("CI_COMPILE_SENTINEL"), []byte("init"), 0600) }
+func main() {
+\tos.WriteFile(os.Getenv("CI_COMPILE_SENTINEL"), []byte("main"), 0600)
+\t_ = shared.Label()
+}
+""",
+        )
+        self.write(
+            "cmd/pulse-agent/fixture_hook.go",
+            """//go:build pulse_lifecycle_fixture
+
+package main
+
+const lifecycleFixtureTagActive = true
+""",
+        )
+        self.write(
+            "cmd/pulse-agent-runner/main.go",
+            """package main
+import (
+\t"os"
+\t"example.invalid/fixturecache/internal/shared"
+)
+func init() { os.WriteFile(os.Getenv("CI_COMPILE_SENTINEL"), []byte("runner-init"), 0600) }
+func main() {
+\tos.WriteFile(os.Getenv("CI_COMPILE_SENTINEL"), []byte("runner-main"), 0600)
+\t_ = shared.Label()
+}
+""",
+        )
+        self.write(
+            "cmd/pulse-agent/main_test.go",
+            """package main
+import "testing"
+func TestPlaceholder(t *testing.T) {}
+""",
+        )
+        self.base = self.commit()
+
+    def write(self, relpath, text):
+        path = self.root / relpath
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+
+    def git(self, *args):
+        return subprocess.check_output(
+            [
+                "git",
+                "-c",
+                "user.name=CI fixture",
+                "-c",
+                "user.email=ci@example.invalid",
+                "-c",
+                "core.hooksPath=/dev/null",
+                *args,
+            ],
+            cwd=self.root,
+            stderr=subprocess.PIPE,
+            text=True,
+        ).strip()
+
+    def commit(self):
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "fixture change")
+        return self.git("rev-parse", "HEAD")
+
+    def base_env(self, sentinel, **extra):
+        return {
+            **os.environ,
+            "GOCACHE": str(self.gocache),
+            "GOWORK": "off",
+            "GOPROXY": "off",
+            "CI_COMPILE_SENTINEL": str(sentinel),
+            **extra,
+        }
+
+    def test_full_compile_warms_lifecycle_fixture_objects_without_execution(self):
+        sentinel = Path(self.temp.name) / "sentinel"
+        result = subprocess.run(
+            ["bash", str(self.root / "scripts/compile-go-tests.sh")],
+            cwd=self.root,
+            env=self.base_env(sentinel),
+            capture_output=True,
+            text=True,
+            timeout=120,
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertFalse(sentinel.exists(), "fixture warmup executed compiled code")
+        self.assertIn("Precompiling lifecycle fixture binaries", result.stdout)
+        self.assertEqual(self.git("status", "--porcelain"), "")
+
+        # Subsequent plain builds with the same flags must reuse cached compiled
+        # package objects rather than recompiling internal/shared or main.
+        out_dir = Path(self.temp.name) / "out"
+        out_dir.mkdir()
+        for args in (
+            ["go", "build", "-x", "-tags=pulse_lifecycle_fixture", "-o", str(out_dir / "pulse-agent"), "./cmd/pulse-agent"],
+            ["go", "build", "-x", "-o", str(out_dir / "pulse-agent-runner"), "./cmd/pulse-agent-runner"],
+        ):
+            with self.subTest(args=args):
+                rebuild = subprocess.run(
+                    args,
+                    cwd=self.root,
+                    env=self.base_env(sentinel),
+                    capture_output=True,
+                    text=True,
+                    timeout=60,
+                )
+                self.assertEqual(rebuild.returncode, 0, rebuild.stdout + rebuild.stderr)
+                self.assertNotIn("compile -o", rebuild.stderr)
+
+    def test_broken_lifecycle_fixture_tag_file_is_rejected_even_under_dry_run_goflags(self):
+        self.write(
+            "cmd/pulse-agent/fixture_hook.go",
+            """//go:build pulse_lifecycle_fixture
+
+package main
+
+var _ = undefinedLifecycleSymbol
+""",
+        )
+        self.commit()
+        sentinel = Path(self.temp.name) / "sentinel"
+        result = subprocess.run(
+            ["bash", str(self.root / "scripts/compile-go-tests.sh")],
+            cwd=self.root,
+            env=self.base_env(sentinel, GOFLAGS="-n"),
+            capture_output=True,
+            text=True,
+            timeout=120,
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("undefinedLifecycleSymbol", result.stderr)
+        self.assertFalse(sentinel.exists())
+
+    def test_focused_test_only_compile_skips_fixture_warmup(self):
+        self.write(
+            "cmd/pulse-agent/main_test.go",
+            """package main
+import "testing"
+func TestPlaceholder(t *testing.T) {}
+func TestAdded(t *testing.T) {}
+""",
+        )
+        head = self.commit()
+        sentinel = Path(self.temp.name) / "sentinel"
+        result = subprocess.run(
+            ["bash", str(self.root / "scripts/compile-go-tests.sh")],
+            cwd=self.root,
+            env=self.base_env(
+                sentinel,
+                PULSE_GO_COMPILE_BASE=self.base,
+                PULSE_GO_COMPILE_HEAD=head,
+            ),
+            capture_output=True,
+            text=True,
+            timeout=120,
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertNotIn("Precompiling lifecycle fixture binaries", result.stdout)
+        self.assertFalse(sentinel.exists())
+
+
+if __name__ == "__main__":
+    unittest.main()
