@@ -3,6 +3,8 @@ import { resolve } from 'node:path';
 import { createRoot } from 'solid-js';
 import { describe, expect, it } from 'vitest';
 import { getBackupInfo } from '@/utils/format';
+import { resolveBackupDisplayThresholds } from '@/utils/metricThresholds';
+import type { AlertConfig } from '@/types/alerts';
 import { ALERT_THRESHOLDS_SECTION_TITLE_BACKUPS } from '@/utils/alertThresholdsPresentation';
 import { useThresholdsRecoveryDefaultsState } from '@/features/alerts/thresholds/hooks/useThresholdsRecoveryDefaultsState';
 import type { ThresholdsTableProps } from '@/features/alerts/thresholds/types';
@@ -93,5 +95,53 @@ describe('backup-cycle help matches the existing controls', () => {
     expect(guide).toContain('v6.5.0 caution:');
     expect(guide).toContain('do not save threshold edits on that version');
     expect(guide).toContain('Cancel rather than changing alert policy');
+  });
+
+  it('describes per-guest hours the way the shield resolves them', () => {
+    const raw = read('PBS');
+    const section = raw.slice(raw.indexOf('#### Different backup cycles for different guests'));
+    const example = section.match(/```json\n"backup": (.*)\n```/);
+    expect(example).not.toBeNull();
+    const backup = JSON.parse(example![1]);
+    expect(backup.enabled).toBe(true);
+    const config = {
+      backupDefaults: {
+        enabled: true,
+        warningDays: 7,
+        criticalDays: 14,
+        freshHours: 24,
+        staleHours: 72,
+      },
+      overrides: { 'pve1:node1:100': { backup } },
+    } as unknown as AlertConfig;
+    expect(resolveBackupDisplayThresholds(config, 'pve1:node1:100')).toEqual({
+      freshHours: 192,
+      staleHours: 216,
+      freshHoursFromOverride: true,
+      staleHoursFromOverride: true,
+    });
+    // An unset hour falls back to Global Defaults; Stale never drops below Fresh.
+    const partial = {
+      ...config,
+      overrides: { g: { backup: { enabled: true, freshHours: 96 } } },
+    } as unknown as AlertConfig;
+    expect(resolveBackupDisplayThresholds(partial, 'g')).toEqual({
+      freshHours: 96,
+      staleHours: 96,
+      freshHoursFromOverride: true,
+      staleHoursFromOverride: false,
+    });
+    expect(resolveBackupDisplayThresholds(config, 'other')).toMatchObject({
+      freshHours: 24,
+      staleHours: 72,
+      freshHoursFromOverride: false,
+    });
+    const words = section.replace(/\s+/g, ' ');
+    expect(words).toContain('falls back to **Global Defaults**');
+    expect(words).toContain('Stale Hours is never treated as lower than Fresh Hours');
+    expect(words).toContain('"this guest\'s Fresh Hours override"');
+    expect(words).toContain(
+      'without `"enabled": true` switches that guest\'s backup-age alerts off',
+    );
   });
 });
