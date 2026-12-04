@@ -343,5 +343,30 @@ class UpgradeV6DocsTest(unittest.TestCase):
             with self.subTest(marker=marker):
                 self.assertIn(marker, installer)
 
+    def test_v5_server_installer_refusal_matches_installer(self):
+        faq = prose(section('Do I need to uninstall Pulse v5 first?', '###'))
+        for phrase in (
+            'from Pulse v6.9.0, v6.10.0, v6.11.0-beta.1 and v6.11.0-beta.2',
+            '`pulse version v5.x.y`',
+            '`Cannot verify the installed Pulse edition; refusing a public build. Existing installation is unchanged.`',
+            'Releases after v6.11.0-beta.2 recognise the v5 line.',
+            '(INSTALL.md#manual-update)',
+            '`/bin/update` helper ignores `--version`',
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, faq)
+
+        # The entry quotes the refusal and says later releases accept a v5
+        # server (#5917). Keep both in step with the server installer. The
+        # affected range is published history, so it stays true after the
+        # next release.
+        installer = (ROOT / 'install.sh').read_text(encoding='utf-8')
+        for marker in (
+            'print_error "Cannot verify the installed Pulse edition; refusing a public build. Existing installation is unchanged."',
+            '"pulse version v5."*)',
+        ):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, installer)
+
 if __name__ == '__main__':
     unittest.main()
