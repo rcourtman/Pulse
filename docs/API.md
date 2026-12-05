@@ -2003,6 +2003,7 @@ Test/preview request contract:
 
 ### License Status (Admin)
 `GET /api/license/status`
+Returns the current tenant's licence state, including `in_grace_period`, `grace_period_end`, and `payment_failed` (set only when the licence server declares a failed-payment grace period, `SubStateGrace`, distinct from local grace after an expired key or grant).
 
 ### License Features (Authenticated)
 `GET /api/license/features`
@@ -2016,8 +2017,8 @@ Returns active `capabilities`, quantitative `limits`, `hosted_mode`, `runtime` b
 Returns the narrow presentation-only application brand (`enabled`, `displayName`, `logoDataUrl`) so authenticated viewers can render the header without reading full system settings. Requires the `white_label` entitlement (included in Pulse Business, Enterprise, and explicitly entitled MSP runtimes); returns `{"enabled":false,"displayName":"","logoDataUrl":""}` when the runtime lacks `white_label` or no custom brand is configured. Non-`GET` methods return `405` (`method_not_allowed`).
 
 ### Entitlements and Commercial Posture (Authenticated)
-- `GET /api/license/entitlements`: returns the normalized entitlement payload, plan version, usage limits, and runtime identity for the current tenant.
-- `GET /api/license/commercial-posture`: returns the non-billing commercial posture derived from the current tenant's entitlement state.
+- `GET /api/license/entitlements`: returns the normalized entitlement payload, plan version, usage limits, runtime identity, and `payment_failed` flag for the current tenant.
+- `GET /api/license/commercial-posture`: returns the non-billing commercial posture derived from the current tenant's entitlement state, including `payment_failed` and `payment_grace_end` (RFC 3339 timestamp when paid features stop if payment does not recover, with no payment amount, card, or invoice details).
 
 ### Activate License (Admin, `settings:write`)
 `POST /api/license/activate`
@@ -2711,7 +2712,7 @@ Errors: `400` with `invalid_request` (malformed JSON, unknown fields, or body ov
 TrueNAS connection management endpoints for adding, testing, and removing TrueNAS SCALE/CORE instances.
 
 ### Connection Management (Admin)
-- `GET /api/truenas/connections` (admin, `settings:read`) — List configured TrueNAS connections.
+- `GET /api/truenas/connections` (admin, `settings:read`): list configured TrueNAS connections with secrets redacted plus `poll`, `observed`, and `transport` runtime status summaries. When host Disk I/O totals are absent while individual disks report, `observed.telemetry` includes `diskTotalGap` (`member_without_reading` or `readings_not_simultaneous`), `diskTotalMissingCount`, and `diskTotalMissingDevices` (up to 16 disk names) without relaxing the host total to a partial sum.
 - `POST /api/truenas/connections` (admin, `settings:write`) — Add a new TrueNAS connection.
 - `POST /api/truenas/connections/test` (admin, `settings:write`) — Test a TrueNAS connection before saving.
 - `POST /api/truenas/connections/{id}/test` (admin, `settings:write`) — Live-test a saved connection with its stored credentials. An optional JSON body overrides fields for this test only and is not saved. Returns `404` (`truenas_not_found`) for an unknown ID and `400` (`truenas_invalid_config` or `truenas_connection_failed`) on failure. The probe does not clear poll errors or advance poll freshness, so check the `poll` field from `GET /api/truenas/connections` to see whether ordinary polling has recovered.
