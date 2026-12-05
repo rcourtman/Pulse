@@ -32,6 +32,7 @@ import {
   DockerNativeDetailPanel,
   DockerResourceNameCell,
   DockerStaleDataCue,
+  DockerSwarmStaleSourcesBanner,
   dockerDetailTimestampRow,
   dockerLabelsSection,
   dockerReportedBySection,
@@ -123,6 +124,11 @@ export const DockerConfigsTable: Component<DockerNativeTableProps> = (props) => 
       }
     >
       <div class="space-y-3">
+        <DockerSwarmStaleSourcesBanner
+          section="configs"
+          resources={tableState.filtered}
+          active={() => props.resources.length > 0}
+        />
         <Show when={props.showToolbar !== false}>
           <PlatformTableToolbar
             search={tableState.search}
