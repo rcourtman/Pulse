@@ -42,17 +42,21 @@ import {
   ensureStaleNoticeSentence,
   getPlatformResourceStaleNotice,
 } from '@/features/platformPage/resourceStaleness';
+import { describeStaleSourceItems } from '@/features/platformPage/staleSourceSummary';
 import {
   formatPlatformAlertDetailDateTime,
   formatPlatformAlertEntityType,
   formatPlatformAlertResourceType,
 } from '@/utils/alertDetailPresentation';
+import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 import {
   filterVmwareActivity,
   formatVmwareIdentifierLabel,
+  summarizeStaleVmwareSources,
   type VmwareActivityRow,
   type VmwareActivityStateBucket,
   type VmwareActivityStatusFilter,
+  type VmwareStaleSourceSummary,
 } from './vmwarePageModel';
 
 const VSPHERE_ACTIVITY_STATUS_OPTIONS: PlatformTableFilterOption<VmwareActivityStatusFilter>[] = [
@@ -233,6 +237,36 @@ const getVsphereActivitySortValue = (
   }
 };
 
+// Names the affected vCenter connections and the age of each one's last vCenter
+// reading so operators can tell which connection stopped polling without
+// expanding rows (and on narrow screens where the vCenter column is hidden).
+// Ticks on the shared relative clock; aria-live="off" prevents the outer
+// role="status" notice from re-announcing on every tick.
+const VsphereActivityStaleDetail = (props: { summary: VmwareStaleSourceSummary }) => {
+  const now = useRelativeTimeNow();
+  const detail = () =>
+    describeStaleSourceItems(props.summary.items, now(), {
+      sourceLabel: 'vCenter',
+      moreNoun: props.summary.hasResourceFallback
+        ? ['more source', 'more sources']
+        : ['more vCenter', 'more vCenters'],
+    });
+
+  return (
+    <Show when={detail()}>
+      {(text) => (
+        <p
+          class="mt-1 text-xs font-medium leading-5"
+          aria-live="off"
+          data-testid="vsphere-activity-stale-banner-detail"
+        >
+          {text()}
+        </p>
+      )}
+    </Show>
+  );
+};
+
 export const VsphereActivityTable: Component<{
   activity: VmwareActivityRow[];
   emptyIcon: JSX.Element;
@@ -257,10 +291,15 @@ export const VsphereActivityTable: Component<{
   const sortedRows = createMemo(() =>
     sort.sortRows(tableState.filtered(), getVsphereActivitySortValue),
   );
-  const hasStaleDisplayedRows = createMemo(() =>
+  const staleDisplayedResources = createMemo(() =>
     tableState
       .filtered()
-      .some((row) => getPlatformResourceStaleNotice('vmware', row.resource) !== null),
+      .filter((row) => getPlatformResourceStaleNotice('vmware', row.resource) !== null)
+      .map((row) => row.resource),
+  );
+  const hasStaleDisplayedRows = () => staleDisplayedResources().length > 0;
+  const staleSourceSummary = createMemo(() =>
+    summarizeStaleVmwareSources(staleDisplayedResources()),
   );
 
   return (
@@ -279,6 +318,7 @@ export const VsphereActivityTable: Component<{
           <InlineNotice tone="warning" role="status" data-testid="vsphere-activity-stale-banner">
             <strong>Some vSphere activity readings are stale.</strong> Affected tasks and events
             reflect the last successful vCenter poll. Newer vCenter activity may be missing.
+            <VsphereActivityStaleDetail summary={staleSourceSummary()} />
           </InlineNotice>
         </Show>
         <Show when={props.showToolbar !== false}>
