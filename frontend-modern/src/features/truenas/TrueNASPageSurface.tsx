@@ -16,6 +16,12 @@ import type { Resource } from '@/types/resource';
 import { getResourceStaleness } from '@/features/platformPage/resourceStaleness';
 import { getResourceSourceStatus } from '@/utils/resourceSourceHealth';
 import {
+  describeStaleSourceItems,
+  summarizeStaleSourceItems,
+  type StaleSourceItem,
+} from '@/features/platformPage/staleSourceSummary';
+import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
+import {
   PlatformErrorState,
   PlatformSectionTabs,
   PlatformTableEmptyState,
@@ -64,6 +70,37 @@ const truenasIcon = () => <TrueNASIcon class="h-6 w-6 text-slate-400" />;
 const isPendingTrueNASSource = (resource: Resource): boolean => {
   const status = getResourceSourceStatus(resource, TRUENAS_PLATFORM_FILTER)?.status;
   return typeof status === 'string' && status.trim().toLowerCase() === 'pending';
+};
+
+// Names the stale systems and the age of each one's last TrueNAS reading, so
+// the notice says which appliance went quiet and for how long without
+// hovering each row's badge. The age ticks with the shared clock; the line is
+// not re-announced on each tick.
+const TrueNASStaleReadingDetail = (props: {
+  systems: readonly StaleSourceItem[];
+  alertCount: number;
+}) => {
+  const now = useRelativeTimeNow();
+  const detail = () =>
+    describeStaleSourceItems(props.systems, now(), {
+      sourceLabel: 'TrueNAS',
+      moreNoun: ['more system', 'more systems'],
+      affectedCount: props.alertCount,
+      affectedNoun: ['alert', 'alerts'],
+    });
+  return (
+    <Show when={detail()}>
+      {(text) => (
+        <p
+          class="text-xs font-medium leading-5"
+          aria-live="off"
+          data-testid="truenas-overview-stale-detail"
+        >
+          {text()}
+        </p>
+      )}
+    </Show>
+  );
 };
 
 const hasStaleTrueNASReading = (resource: Resource): boolean => {
@@ -127,6 +164,12 @@ export function TrueNASPageSurface() {
       activeTab() === 'overview' &&
       (model().systems.some(hasStaleTrueNASReading) ||
         model().incidents.some(({ resource }) => hasStaleTrueNASReading(resource))),
+  );
+  const staleSystems = createMemo(() =>
+    summarizeStaleSourceItems(model().systems, 'truenas', hasStaleTrueNASReading),
+  );
+  const staleAlertCount = createMemo(
+    () => model().incidents.filter(({ resource }) => hasStaleTrueNASReading(resource)).length,
   );
   const protection = useRecoveryPoints(() =>
     requestedTab() === 'protection' && model().systems.length > 0
@@ -221,6 +264,10 @@ export function TrueNASPageSurface() {
                         An online Pulse agent does not confirm that TrueNAS is still updating.
                         Health alerts may be missing or still reflect an earlier poll.
                       </p>
+                      <TrueNASStaleReadingDetail
+                        systems={staleSystems()}
+                        alertCount={staleAlertCount()}
+                      />
                     </div>
                   </div>
                 </Show>

@@ -3586,6 +3586,12 @@ for the `/api/connections` fleet command-policy truth described above.
 Resource consumers must also use the API-owned agent update target when
 comparing resource-carried agent versions; the running app build version is
 not a resource freshness contract.
+Platform stale notices that state when a provider last reported read that
+provider's own `sourceStatus` entry through
+`features/platformPage/staleSourceSummary.ts`, because a linked agent keeps
+the merged resource's `lastSeen` current while the provider poll is silent.
+Which resources are stale still comes from the page's existing source-status
+and `telemetry_stale` rules; the summary only names them and dates them.
 Kubernetes node rows are cluster-agent-backed for this purpose: even when a
 canonical `k8s-node` row is a pure Kubernetes API projection with no merged
 `agent` facet, `internal/unifiedresources/adapters.go` must carry the
