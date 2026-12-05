@@ -1035,6 +1035,51 @@ class AlertingOutageHelpDocsTest(unittest.TestCase):
             prom_doc,
         )
 
+    def test_prometheus_alert_check_age_alerting_examples_match_runtime(self):
+        work_progress = (
+            ROOT / "internal/monitoring/poll_work_progress.go"
+        ).read_text(encoding="utf-8")
+        system_alerts = (
+            ROOT / "internal/monitoring/system_alerts.go"
+        ).read_text(encoding="utf-8")
+        prom_doc = (
+            ROOT / "docs/monitoring/PROMETHEUS_METRICS.md"
+        ).read_text(encoding="utf-8")
+        examples_section = prom_doc.split("## 🚨 Alerting Examples\n", 1)[1]
+
+        self.assertIn('"pulse_monitor_connection_alert_check_age_seconds"', work_progress)
+        self.assertIn(
+            '"pulse_monitor_notification_delivery_health_check_age_seconds"',
+            work_progress,
+        )
+        self.assertIn("const notificationDeliveryCheckInterval = 5 * time.Minute", system_alerts)
+
+        for table_row in (
+            "| `pulse_monitor_connection_alert_check_age_seconds` | Gauge |",
+            "| `pulse_monitor_notification_delivery_health_check_age_seconds` | Gauge |",
+        ):
+            with self.subTest(table_row=table_row):
+                self.assertIn(table_row, prom_doc)
+
+        for snippet in (
+            'pulse_monitor_connection_alert_check_age_seconds{job="pulse"} > 120',
+            'pulse_monitor_notification_delivery_health_check_age_seconds{job="pulse"} > 120',
+            "Periodic checks are throttled to every 5\nminutes",
+            "(#check-whether-connection-alert-checks-are-waiting)",
+            "(#check-whether-the-notification-delivery-warning-can-update)",
+        ):
+            with self.subTest(snippet=snippet):
+                self.assertIn(snippet, examples_section)
+
+        headings = re.findall(r"^#{1,6}\s+(.+)$", prom_doc, re.M)
+        slugs = {heading_slug(h) for h in headings}
+        for anchor in (
+            "check-whether-connection-alert-checks-are-waiting",
+            "check-whether-the-notification-delivery-warning-can-update",
+        ):
+            with self.subTest(anchor=anchor):
+                self.assertIn(anchor, slugs)
+
 
 if __name__ == "__main__":
     unittest.main()
