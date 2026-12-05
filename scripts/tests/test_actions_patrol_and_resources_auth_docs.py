@@ -198,6 +198,58 @@ class ActionsPatrolAndResourcesAuthDocsTest(unittest.TestCase):
         self.assertNotIn("/api/agent/recent-changes", doc)
         self.assertNotIn("/api/agent/patrol-control-status", doc)
 
+    def test_operational_trust_action_outcomes_and_receipt_polling_match_ui(self):
+        doc = normalized(TRUST_DOC)
+        packet_tsx = (
+            ROOT / "frontend-modern/src/features/actions/ActionDecisionPacket.tsx"
+        ).read_text(encoding="utf-8")
+        dialog_tsx = (
+            ROOT / "frontend-modern/src/features/actions/ActionReviewDialog.tsx"
+        ).read_text(encoding="utf-8")
+
+        for source_token in (
+            "Recorded outcome",
+            "Action completed and was verified.",
+            "Action stopped before making changes.",
+            "Action failed, and Pulse confirmed the previous state was restored.",
+            "Action failed. The agent reported rolling back, but restoration was not verified.",
+            "Action failed and automatic recovery did not complete.",
+            "Action ran, but the resource is not in the expected state.",
+            "Action finished, but the outcome could not be fully verified.",
+            "Agent details",
+        ):
+            with self.subTest(source="ActionDecisionPacket.tsx", token=source_token):
+                self.assertIn(source_token, packet_tsx)
+
+        for dialog_token in (
+            "const RECEIPT_POLL_INTERVAL_MS = 4000;",
+            "document.visibilityState === 'hidden'",
+            "detail.attempt?.state !== 'receipt_pending'",
+            "ResourceActionsAPI.getAction(actionId)",
+            "Pulse already sent this action once",
+        ):
+            with self.subTest(source="ActionReviewDialog.tsx", token=dialog_token):
+                self.assertIn(dialog_token, dialog_tsx)
+
+        for doc_token in (
+            "### Reading action outcomes and pending receipts",
+            "**Recorded outcome** and a plain-spoken summary banner above **Action plan**",
+            "Action completed and was verified.",
+            "Action stopped before making changes.",
+            "Action failed, and Pulse confirmed the previous state was restored.",
+            "Action failed. The agent reported rolling back, but restoration was not verified.",
+            "Action failed and automatic recovery did not complete.",
+            "Action ran, but the resource is not in the expected state.",
+            "Action finished, but the outcome could not be fully verified.",
+            "**Agent details**",
+            "`receipt_pending`",
+            "polls `GET /api/actions/{id}` every 4 seconds",
+            "never dispatches the action a second time",
+            "waiting note inside the pending banner rather than a contradictory red execution error",
+        ):
+            with self.subTest(doc="OPERATIONAL_TRUST.md", token=doc_token):
+                self.assertIn(doc_token, doc)
+
 
 if __name__ == "__main__":
     unittest.main()

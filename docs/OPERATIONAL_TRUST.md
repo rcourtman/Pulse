@@ -118,6 +118,32 @@ approval for 24 hours before expiring. Direct API and interactive action plans
 keep the 5-minute default expiry. Live freshness, policy, and emergency-stop
 checks still run when an approved plan executes.
 
+### Reading action outcomes and pending receipts
+
+Once an action records a result, the action review dialog shows **Recorded
+outcome** and a plain-spoken summary banner above **Action plan** so the final
+state is visible without scrolling. The banner distinguishes five cases from the
+recorded execution, compensation, and verification fields:
+
+- completed and verified (`Action completed and was verified.`)
+- stopped before making changes (`Action stopped before making changes.`)
+- failed, with rollback verified (`Action failed, and Pulse confirmed the previous state was restored.`), rollback reported but unverified (`Action failed. The agent reported rolling back, but restoration was not verified.`), or automatic recovery incomplete (`Action failed and automatic recovery did not complete.`)
+- ran, but post-action verification contradicted the expected state (`Action ran, but the resource is not in the expected state.`)
+- finished, but the outcome could not be fully verified (`Action finished, but the outcome could not be fully verified.`)
+
+Execution, compensation, and verification details remain separate below the
+banner, with any raw agent report kept inside **Agent details**.
+
+While an executed action is waiting for its durable agent receipt
+(`receipt_pending`), the open dialog polls `GET /api/actions/{id}` every 4
+seconds (pausing while busy or while the browser tab is hidden, and stopping
+once the action reaches a terminal state). Polling only re-reads the recorded
+action state and never dispatches the action a second time. If the execute HTTP
+request loses its connection after Pulse has already dispatched the action once,
+the dialog shows a waiting note inside the pending banner rather than a
+contradictory red execution error, and clears stale request errors once a
+terminal recorded outcome arrives.
+
 ## API and authorization
 
 Read routes require `monitoring:read` (or legacy `ai:execute`):
