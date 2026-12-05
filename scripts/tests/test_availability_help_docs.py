@@ -211,6 +211,7 @@ class AvailabilityHelpDocsTest(unittest.TestCase):
             "Affected checks show the",
             "last result received before polling stopped. Newer outages or recoveries may be missing.",
             "summarizeStaleAvailabilityChecks(tableState.filtered(), now(), props.probeAgentOptions ?? [])",
+            "moreNoun: ['more check', 'more checks']",
         ):
             with self.subTest(table_marker=marker):
                 self.assertIn(marker, table)
@@ -220,6 +221,7 @@ class AvailabilityHelpDocsTest(unittest.TestCase):
             "last result received before polling stopped",
             "newer outages or recoveries may be missing",
             "names up to three stale checks, longest silence first",
+            "and 2 more checks when additional checks are stale",
             "ignoring linked host-agent heartbeats",
             "via <host>",
             "X/Y locations",
