@@ -635,13 +635,19 @@ backup-collection gates before changing PBS permissions or recreating tokens:
 3. **Per-connection backup scope (`scope.backups`):** Pulse also stores a
    per-connection backup-collection flag (`monitorBackups`). If a saved PBS
    connection has it set to `false`, Pulse skips PBS backup collection. The
-   PBS edit dialog currently has no **Backups** toggle to show or change it. In a signed-in administrator browser tab, open
+   PBS edit dialog currently has no **Backups** toggle to show or change it.
+   In a signed-in administrator browser tab, open
    `/api/connections` on your Pulse server and find the matching PBS entry
    (`"type": "pbs"`). Inspect `scope.backups` and `scope.datastores` locally.
    Do not paste the full response, cookies, or headers into a report.
-   - If `scope.backups` is `false`, removing and re-adding the PBS connection
-     creates it with backup collection enabled by default. Record any
-     **Excluded datastores** entries first so you can re-enter them.
+   - If `scope.backups` is `false` and you intend to collect backups, find the
+     saved PBS connection ID in [List Nodes](API.md#list-nodes). As an
+     administrator, use [Update Node](API.md#update-node) with
+     `{"monitorBackups": true}` to enable collection on that connection.
+     Leave the address, saved credential, and other settings unchanged. Do
+     not delete the connection to change this flag: Pulse does not show the
+     saved token secret. On the next eligible scan, look for `PBS backups
+     fetched` for that connection and check that its inventory appears.
    - If `scope.backups`, `scope.datastores`, and global **Enable backup
      polling** are all enabled and the datastore is not excluded, report the
      Pulse version, whether the datastore appears under **Backup servers**, and

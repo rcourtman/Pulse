@@ -543,12 +543,16 @@ class PBSDocsTest(unittest.TestCase):
             "scope.backups",
             "scope.datastores",
             "Do not paste the full response, cookies, or headers into a report",
-            "removing and re-adding the PBS connection",
+            "[List Nodes](API.md#list-nodes)",
+            '[Update Node](API.md#update-node) with {"monitorBackups": true}',
+            "Do not delete the connection to change this flag",
+            "PBS backups fetched",
             "Settings → Support → System Logs",
             "Skipping PBS backup polling this cycle",
         ):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, section)
+        self.assertNotIn("removing and re-adding", section)
 
         monitor = (ROOT / "internal/monitoring/monitor_pbs_pmg.go").read_text(encoding="utf-8")
         for gate in ("!instanceCfg.MonitorBackups", "!instanceCfg.MonitorDatastores",
