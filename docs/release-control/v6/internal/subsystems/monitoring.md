@@ -163,6 +163,18 @@ and node gauges against quiet, failure and recovery scrapes.
 `TestPollFreshnessScrapeKeepsLatestCompletion` checks both freshness views
 and result counters through out-of-order observation and subsequent recovery.
 
+### Returned poll deadlines and cancellations are distinct on scrapes
+
+The existing connection and node poll error counters classify an error chain
+containing `context.DeadlineExceeded` as `timeout`, or otherwise a chain
+containing `context.Canceled` as `canceled`, ahead of the outer monitoring
+error type. This uses error identity, not error text. No result is fabricated
+for unfinished work, and poll result counts, freshness, breaker/backoff and
+alerting policy are unchanged. `TestPBSPollContextErrorsOnPrometheusScrape`
+exercises the real PBS poll recorder and handler; ordinary connection failures
+remain separate. `TestNodePollContextErrorsPreserveCause` checks wrapped and
+joined errors in node counters.
+
 ### Overdue claimed polls are visible while the work is still pending
 
 The existing Prometheus listener exports

@@ -3,8 +3,10 @@ package monitoring
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -14,7 +16,9 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 	dto "github.com/prometheus/client_model/go"
+	"github.com/rcourtman/pulse-go-rewrite/internal/config"
 	internalerrors "github.com/rcourtman/pulse-go-rewrite/internal/monitoring/errors"
+	"github.com/rcourtman/pulse-go-rewrite/pkg/pbs"
 )
 
 func TestSchedulerQueueScrapeCountsEachActiveQueueOnce(t *testing.T) {
@@ -729,6 +733,91 @@ func TestRecordResult_FailureWithNilErrorClassifiesAsNone(t *testing.T) {
 	gotErrorCount := getCounterVecValue(pm.pollErrors, "pmg", "pmg1", "none")
 	if gotErrorCount != 1 {
 		t.Errorf("poll_errors_total{error_type=none} = %v, want 1", gotErrorCount)
+	}
+}
+
+func TestPBSPollContextErrorsOnPrometheusScrape(t *testing.T) {
+	server := newPBSHealthTestServer(t)
+	m := newPBSHealthAuthorityMonitor([]config.PBSInstance{{Name: "archive", Host: server.server.URL}})
+	client, err := pbs.NewClient(pbs.ClientConfig{
+		Host: server.server.URL, TokenName: "fixture@pbs!reader", TokenValue: "fixture-only",
+		Timeout: 5 * time.Second,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	reg := prometheus.NewPedanticRegistry()
+	m.pollMetrics = newPollMetrics(reg)
+
+	// This is the real PBS poll's early context check, which returns the raw
+	// context error to the result recorder rather than a MonitorError.
+	expired, stopDeadline := context.WithDeadline(t.Context(), time.Now().Add(-time.Second))
+	defer stopDeadline()
+	m.pollPBSInstance(expired, "archive", client)
+	canceled, cancel := context.WithCancel(t.Context())
+	cancel()
+	m.pollPBSInstance(canceled, "archive", client)
+
+	// Exercise the wrapped context error from the HTTP client as well. Both
+	// the version read and its fallback see the deadline before returning.
+	server.setMode(pbsHealthTestTimeout)
+	timed, stop := context.WithTimeout(t.Context(), 300*time.Millisecond)
+	defer stop()
+	m.pollPBSInstance(timed, "archive", client)
+
+	// A non-context provider failure keeps its connection classification.
+	server.setMode(pbsHealthTestUnavailable)
+	m.pollPBSInstance(t.Context(), "archive", client)
+
+	response := httptest.NewRecorder()
+	promhttp.HandlerFor(reg, promhttp.HandlerOpts{}).ServeHTTP(response, httptest.NewRequest("GET", "/metrics", nil))
+	if response.Code != http.StatusOK {
+		t.Fatalf("scrape returned %d: %s", response.Code, response.Body)
+	}
+	var got []string
+	for line := range strings.SplitSeq(response.Body.String(), "\n") {
+		if strings.HasPrefix(line, "pulse_monitor_poll_errors_total{") {
+			got = append(got, line)
+		}
+		if strings.HasPrefix(line, "pulse_monitor_poll_last_success_timestamp{") {
+			t.Errorf("failed polls published a successful poll timestamp: %s", line)
+		}
+	}
+	want := []string{
+		`pulse_monitor_poll_errors_total{error_type="canceled",instance="archive",instance_type="pbs"} 1`,
+		`pulse_monitor_poll_errors_total{error_type="connection",instance="archive",instance_type="pbs"} 1`,
+		`pulse_monitor_poll_errors_total{error_type="timeout",instance="archive",instance_type="pbs"} 2`,
+	}
+	if !slices.Equal(got, want) {
+		t.Fatalf("PBS error samples =\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+	if !strings.Contains(response.Body.String(), `pulse_monitor_poll_total{instance="archive",instance_type="pbs",result="error"} 4`) {
+		t.Fatal("all four results must still count as failed polls")
+	}
+	t.Logf("PBS /metrics: %q; four failed poll results and no success timestamp", got)
+}
+
+func TestNodePollContextErrorsPreserveCause(t *testing.T) {
+	pm := newFullTestPollMetrics(t)
+	providerFailure := internalerrors.WrapConnectionError("node_status", "pve", errors.New("provider did not answer"))
+	for _, tc := range []struct {
+		name, category string
+		err            error
+	}{
+		{"deadline", "timeout", errors.Join(providerFailure, context.DeadlineExceeded)},
+		{"canceled", "canceled", internalerrors.WrapAPIError("node_status", "pve", fmt.Errorf("read: %w", context.Canceled), 0)},
+		{"untyped", "unknown", errors.New("context deadline exceeded")},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			at := time.Now()
+			pm.RecordNodeResult(NodePollResult{
+				InstanceType: "pve", InstanceName: "fixture", NodeName: tc.name,
+				Error: tc.err, StartTime: at, EndTime: at,
+			})
+			if got := getCounterVecValue(pm.nodePollErrors, "pve", "fixture", tc.name, tc.category); got != 1 {
+				t.Errorf("node poll errors labeled %q = %v, want 1", tc.category, got)
+			}
+		})
 	}
 }
 
