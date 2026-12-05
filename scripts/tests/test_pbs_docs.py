@@ -543,6 +543,10 @@ class PBSDocsTest(unittest.TestCase):
             "scope.backups",
             "scope.datastores",
             "Do not paste the full response, cookies, or headers into a report",
+            "PUT /api/config/nodes/<id>",
+            "GET /api/config/nodes",
+            "keeps the saved PBS token secret intact",
+            "Pulse does not reveal saved token secrets",
             "removing and re-adding the PBS connection",
         ):
             with self.subTest(phrase=phrase):
@@ -553,6 +557,11 @@ class PBSDocsTest(unittest.TestCase):
             "if !instanceCfg.MonitorBackups || !instanceCfg.MonitorDatastores || !m.backupPollingEnabledSetting() {",
             monitor,
         )
+        node_handlers = (
+            ROOT / "internal/api/configapi/config_node_handlers.go"
+        ).read_text(encoding="utf-8")
+        self.assertIn("nodeUpdateKeepsStoredSecret(req, updated.Password, updated.TokenValue)", node_handlers)
+        self.assertIn("updated.MonitorBackups = *req.MonitorBackups", node_handlers)
         connections = (ROOT / "internal/api/connections_aggregator.go").read_text(encoding="utf-8")
         pbs_conn = connections.split("func buildPBSConnection(", 1)[1].split("func ", 1)[0]
         self.assertIn('"backups":     inst.MonitorBackups,', pbs_conn)
