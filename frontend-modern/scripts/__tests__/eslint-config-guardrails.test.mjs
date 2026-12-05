@@ -577,13 +577,14 @@ describe('eslint UI safety and dark-mode contrast guardrails', () => {
           el.setAttribute('onclick', 'alert(1)');
           el.setAttribute('href', 'vbscript:msgbox(1)');
           el.setAttribute('src', \`data:text/html,\${suffix}\`);
+          el.setAttribute('href', 'data:text/plain,hello');
           document.domain = 'example.com';
           target.postMessage({ ok: true }, '*');
           target.postMessage({ ok: true }, { targetOrigin: '*' });
           window.location.href = 'data:text/html,<script>alert(1)</script>';
           window.location.assign('data:image/svg+xml,<svg/>');
           location.replace('vbscript:msgbox(1)');
-          window.open('data:text/html,<svg/>', '_blank', 'noopener,noreferrer');
+          window.open('data:text/plain,hello', '_blank', 'noopener,noreferrer');
         }
       `,
     );
@@ -601,24 +602,25 @@ describe('eslint UI safety and dark-mode contrast guardrails', () => {
     expect(messages).toContainEqual(
       expect.stringContaining('Avoid setAttribute("href", "vbscript:...'),
     );
+    expect(messages).toContainEqual(expect.stringContaining('Avoid setAttribute("src", "data:...'));
     expect(messages).toContainEqual(
-      expect.stringContaining('Avoid setAttribute("src", "data:text/html...'),
+      expect.stringContaining('Avoid setAttribute("href", "data:...'),
     );
     expect(messages).toContainEqual(expect.stringContaining('Avoid assigning to document.domain'));
     expect(
       messages.filter((message) => message.includes('Avoid postMessage(..., "*")')),
     ).toHaveLength(2);
     expect(messages).toContainEqual(
-      expect.stringContaining('Avoid navigating location.href to a data:text/html URL'),
+      expect.stringContaining('Avoid navigating location.href to a data: URL'),
     );
     expect(messages).toContainEqual(
-      expect.stringContaining('Avoid location.assign() with a data:image/svg+xml URL'),
+      expect.stringContaining('Avoid location.assign() with a data: URL'),
     );
     expect(messages).toContainEqual(
       expect.stringContaining('Avoid location.replace() with a vbscript: URL'),
     );
     expect(messages).toContainEqual(
-      expect.stringContaining('Avoid window.open() with a data:text/html URL'),
+      expect.stringContaining('Avoid window.open() with a data: URL'),
     );
 
     const safeErrors = await lintSnippet(
@@ -628,10 +630,12 @@ describe('eslint UI safety and dark-mode contrast guardrails', () => {
           const div = document.createElement('div');
           div.setAttribute('aria-label', 'Summary');
           el.setAttribute('href', 'https://pulserelay.pro/docs');
+          el.setAttribute('src', '/assets/logo.svg');
           target.postMessage({ ok: true }, window.location.origin);
           target.postMessage({ ok: true }, { targetOrigin: window.location.origin });
           window.location.assign(destination);
           window.location.href = '/';
+          window.open('https://pulserelay.pro/docs', '_blank', 'noopener,noreferrer');
         }
       `,
     );

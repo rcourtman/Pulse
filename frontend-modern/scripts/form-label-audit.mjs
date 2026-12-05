@@ -519,8 +519,7 @@ const getDangerousUrlScheme = (initializer) => {
     const normalized = rawText.replace(/[\u0000-\u0020]+/g, '').toLowerCase();
     if (normalized.startsWith('javascript:')) return 'javascript:';
     if (normalized.startsWith('vbscript:')) return 'vbscript:';
-    if (normalized.startsWith('data:text/html')) return 'data:text/html';
-    if (normalized.startsWith('data:image/svg+xml')) return 'data:image/svg+xml';
+    if (normalized.startsWith('data:')) return 'data:';
     return null;
   };
   const staticValue = getStaticString(initializer);

@@ -353,33 +353,38 @@ describe('form label audit', () => {
     expect(result.stderr.match(/native <iframe> must specify a non-empty title/g)).toHaveLength(2);
   });
 
-  it('rejects javascript:, vbscript:, data:text/html, and data:image/svg+xml URLs and iframe srcDoc in JSX', () => {
+  it('rejects javascript:, vbscript:, and data: URLs and iframe srcDoc in JSX while allowing relative and https URLs', () => {
     const result = runAudit(`export const Links = (props) => <>
       <a href="javascript:alert(1)">Bad link</a>
       <a href="  JaVaScRiPt:void(0)">Whitespace obfuscated</a>
       <a href={\`javascript:\${props.code}\`}>Template scheme</a>
       <a href="vbscript:msgbox(1)">VBScript link</a>
       <a href="data:text/html,<script>alert(1)</script>">Data HTML link</a>
+      <a href="data:text/plain,hello">Data plain text link</a>
       <iframe title="Data SVG frame" src="data:image/svg+xml,<svg onload=alert(1)>" />
+      <img src="data:image/png;base64,AAAA" alt="Inline PNG data URI" />
       <iframe title="Raw srcDoc" srcDoc="<p>raw</p>" />
       <iframe title="Lowercase srcdoc" srcdoc="<p>raw</p>" />
       <form action="javascript:submit()"><button type="submit" formAction="javascript:go()">Go</button></form>
       <iframe title="Bad frame" src="javascript:alert(1)" />
       <a href="https://example.com/docs">Safe https</a>
-      <img src="data:image/png;base64,AAAA" alt="Safe PNG data URI" />
+      <a href="/settings/security">Safe relative</a>
       <a href={props.href}>Dynamic</a>
     </>;`);
 
     expect(result.status).toBe(1);
     expect(result.stderr.match(/must not use a javascript: URL/g)).toHaveLength(6);
+    expect(result.stderr.match(/must not use a data: URL/g)).toHaveLength(4);
     expect(result.stderr).toContain('JSX href must not use a javascript: URL');
     expect(result.stderr).toContain('JSX href must not use a vbscript: URL');
-    expect(result.stderr).toContain('JSX href must not use a data:text/html URL');
-    expect(result.stderr).toContain('JSX src must not use a data:image/svg+xml URL');
+    expect(result.stderr).toContain('JSX href must not use a data: URL');
+    expect(result.stderr).toContain('JSX src must not use a data: URL');
     expect(result.stderr).toContain('JSX action must not use a javascript: URL');
     expect(result.stderr).toContain('JSX formAction must not use a javascript: URL');
     expect(result.stderr).toContain('JSX src must not use a javascript: URL');
     expect(result.stderr.match(/native <iframe> must not use srcDoc\/srcdoc/g)).toHaveLength(2);
+    expect(result.stderr).not.toContain('https://example.com/docs');
+    expect(result.stderr).not.toContain('/settings/security');
   });
 
   it('rejects target=_blank forms and areas missing rel noopener while allowing safe rel', () => {
@@ -459,7 +464,7 @@ describe('form label audit', () => {
     expect(result.stderr).toContain('JSX outerHTML must not be used');
     expect(result.stderr).toContain('JSX dangerouslySetInnerHTML must not be used');
     expect(result.stderr).toContain('JSX xlink:href must not use a javascript: URL');
-    expect(result.stderr).toContain('JSX xlinkHref must not use a data:image/svg+xml URL');
+    expect(result.stderr).toContain('JSX xlinkHref must not use a data: URL');
     expect(result.stderr).not.toContain('description');
   });
 
