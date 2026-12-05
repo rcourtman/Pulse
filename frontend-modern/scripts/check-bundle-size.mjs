@@ -293,7 +293,9 @@ function check() {
   console.log('index.html preload posture');
   console.log('==========================');
   if (postureErrors.length === 0) {
-    console.log('ok: modulepreload limited to entry static imports; importmap, entry and preload integrity match JS asset bytes.');
+    console.log(
+      'ok: modulepreload limited to entry static imports; importmap, entry, preload and stylesheet integrity match JS and CSS asset bytes.',
+    );
   } else {
     for (const message of postureErrors) {
       console.log(`  ${message}`);

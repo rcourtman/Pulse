@@ -133,7 +133,7 @@ describe('complete asset budget inventory', { timeout: cliCaseTimeout }, () => {
     expect(result.status).toBe(1);
     expect(result.stdout).toContain(`total-${extension}:`);
     expect(result.stdout).toContain('exceeds max');
-    expect(result.stdout).toContain('integrity match JS asset bytes.');
+    expect(result.stdout).toContain('integrity match JS and CSS asset bytes.');
   });
 
   it('tracks nested chunks by their relative path, including matching basenames', () => {
@@ -554,3 +554,145 @@ describe('built JavaScript integrity checks', { timeout: cliCaseTimeout }, () =>
     expect(result.stdout).not.toContain('preload posture violation');
   });
 });
+
+describe(
+  'stylesheet, importmap inventory, and external script integrity checks',
+  { timeout: cliCaseTimeout },
+  () => {
+    it.each(['sha256', 'sha384', 'sha512'])(
+      'accepts built CSS stylesheets with valid %s integrity alongside unlinked lazy CSS chunks',
+      (algorithm) => {
+        const f = fixture(algorithm);
+        const cssBytes = Buffer.from('body { color: #111827; }\n');
+        const lazyCssBytes = Buffer.from('.lazy-route { display: grid; }\n');
+        writeFileSync(path.join(f.root, 'dist/assets/index-eeeeeeee.css'), cssBytes);
+        writeFileSync(path.join(f.root, 'dist/assets/lazy-ffffffff.css'), lazyCssBytes);
+        f.transformHTML = (html) =>
+          html +
+          `<link rel="stylesheet" crossorigin="" href="/assets/index-eeeeeeee.css" integrity="${digest(cssBytes, algorithm)}">\n`;
+        const result = f.run();
+        expect(result.status).toBe(0);
+        expect(result.stdout).toContain('integrity match JS and CSS asset bytes.');
+      },
+    );
+
+    it('accepts nested CSS stylesheets and hashes raw stylesheet bytes', () => {
+      const f = fixture();
+      const cssBytes = Buffer.concat([Buffer.from('body { color: #000; }\n'), Buffer.from([0xff])]);
+      mkdirSync(path.join(f.root, 'dist/assets/nested'), { recursive: true });
+      writeFileSync(path.join(f.root, 'dist/assets/nested/theme-eeeeeeee.css'), cssBytes);
+      f.transformHTML = (html) =>
+        html +
+        `<link rel="alternate STYLESHEET" href="/assets/nested/theme-eeeeeeee.css" integrity="${digest(cssBytes)}">\n`;
+      expect(f.run().status).toBe(0);
+      f.transformHTML = (html) =>
+        html +
+        `<link rel="alternate STYLESHEET" href="/assets/nested/theme-eeeeeeee.css" integrity="${digest(cssBytes.toString('utf8'))}">\n`;
+      const result = f.run();
+      expect(result.status).toBe(1);
+      expect(result.stdout).toContain('integrity mismatch against built asset bytes');
+    });
+
+    it.each([
+      ['missing integrity attribute', () => '<link rel="stylesheet" href="/assets/index-eeeeeeee.css">'],
+      [
+        'data-integrity spoof',
+        (hash) => `<link rel="stylesheet" href="/assets/index-eeeeeeee.css" data-integrity="${hash}">`,
+      ],
+      ['empty integrity', () => '<link rel="stylesheet" href="/assets/index-eeeeeeee.css" integrity="">'],
+      [
+        'unsupported sha1 algorithm',
+        () => '<link rel="stylesheet" href="/assets/index-eeeeeeee.css" integrity="sha1-deadbeef">',
+      ],
+      [
+        'stale stylesheet digest',
+        () =>
+          `<link rel="stylesheet" href="/assets/index-eeeeeeee.css" integrity="${digest('stale css')}">`,
+      ],
+      [
+        'mixed-case multi-token rel without integrity',
+        () => '<link rel="alternate STYLESHEET" href="/assets/index-eeeeeeee.css">',
+      ],
+    ])('rejects built stylesheet link with %s', (_name, makeTag) => {
+      const f = fixture();
+      const cssBytes = 'body { margin: 0; }\n';
+      writeFileSync(path.join(f.root, 'dist/assets/index-eeeeeeee.css'), cssBytes);
+      f.transformHTML = (html) => `${html}${makeTag(digest(cssBytes))}\n`;
+      const result = f.run();
+      expect(result.status).toBe(1);
+      expect(result.stdout).toMatch(
+        /stylesheet \/assets\/index-eeeeeeee\.css (?:has invalid or unsupported integrity|integrity mismatch)/,
+      );
+    });
+
+    it.each([
+      [
+        'missing CSS asset',
+        '<link rel="stylesheet" href="/assets/missing-eeeeeeee.css" integrity="sha384-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA">',
+        /stylesheet link references a missing or invalid CSS asset/,
+        'missing-eeeeeeee.css',
+      ],
+      [
+        'path traversal CSS asset',
+        '<link rel="stylesheet" href="/assets/../outside-secret.css" integrity="sha384-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA">',
+        /stylesheet link references a missing or invalid CSS asset/,
+        'outside-secret.css',
+      ],
+      [
+        'external CDN stylesheet',
+        '<link rel="stylesheet" href="https://cdn.example.invalid/secret-theme.css" integrity="sha384-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA">',
+        /stylesheet link with unrecognized href/,
+        'secret-theme.css',
+      ],
+      [
+        'stylesheet without href',
+        '<link rel="stylesheet" integrity="sha384-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA">',
+        /stylesheet link with unrecognized href/,
+        null,
+      ],
+    ])('rejects %s without echoing untrusted HTML href text', (_name, tag, pattern, secretText) => {
+      const f = fixture();
+      writeFileSync(path.join(f.root, 'dist/outside-secret.css'), 'body {}\n');
+      f.transformHTML = (html) => `${html}${tag}\n`;
+      const result = f.run();
+      expect(result.status).toBe(1);
+      expect(result.stdout).toMatch(pattern);
+      if (secretText) expect(result.stdout).not.toContain(secretText);
+    });
+
+    it.each([
+      ['stale JS chunk key', '/assets/removed-chunk-eeeeeeee.js', 'removed-chunk-eeeeeeee.js'],
+      ['off-origin URL key', 'https://cdn.example.invalid/injected-secret.js', 'injected-secret.js'],
+      ['traversal key', '/assets/../outside-secret.js', 'outside-secret.js'],
+      ['non-JS CSS key', '/assets/index-eeeeeeee.css', 'index-eeeeeeee.css'],
+    ])(
+      'rejects phantom importmap integrity entry (%s) without echoing untrusted keys',
+      (_name, key, secretText) => {
+        const f = fixture();
+        writeFileSync(path.join(f.root, 'dist/assets/index-eeeeeeee.css'), 'body {}\n');
+        f.map.integrity[key] = digest('phantom');
+        const result = f.run();
+        expect(result.status).toBe(1);
+        expect(result.stdout).toContain(
+          'importmap integrity references a missing or invalid JS asset',
+        );
+        expect(result.stdout).not.toContain(secretText);
+      },
+    );
+
+    it.each([
+      ['classic asset script', '<script src="/assets/index-aaaaaaaa.js"></script>'],
+      [
+        'external text/javascript script',
+        '<script type="text/javascript" src="https://cdn.example.invalid/analytics.js"></script>',
+      ],
+    ])('rejects unexpected %s tag in built index.html', (_name, tag) => {
+      const f = fixture();
+      f.transformHTML = (html) => `${html}${tag}\n`;
+      const result = f.run();
+      expect(result.status).toBe(1);
+      expect(result.stdout).toContain('must not contain non-module external script tags');
+      expect(result.stdout).not.toContain('analytics.js');
+    });
+  },
+);
