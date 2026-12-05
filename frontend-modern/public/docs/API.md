@@ -826,6 +826,12 @@ retained configuration for paused Proxmox VE connections without running
 passive cluster discovery probes, while explicit tests and active discovery
 stay unchanged.
 
+PBS entries report their saved `monitorBackups`, `monitorDatastores`,
+`monitorSyncJobs`, `monitorVerifyJobs`, `monitorPruneJobs`, and
+`monitorGarbageJobs` booleans explicitly (including `false`), so inspecting or
+editing a PBS connection preserves disabled collectors and reflects its real
+backup-collection setting.
+
 ### Add Node
 `POST /api/config/nodes` (admin, `settings:write`)
 
@@ -1375,16 +1381,20 @@ it, use the snooze and unsnooze endpoints below.
   healthchecks-compatible base success URL, `***REDACTED***` to preserve the
   saved value, or an empty string to remove it
 - `GET /api/alerts/deadman/status` — live watchdog health, monitor-loop
-  progress (or the last poll progress while polls are stalled), sanitized
-  delivery failure state, and the most recent restart
-  interruption; never includes the URL or endpoint fingerprint
-  When monitoring progress recovers after a stall, `monitor_stalled` clears
-  immediately and reports `starting` or `delivery_failed` if the recovery
-  heartbeat fails. Replacing, removing, or saving an invalid watchdog URL
-  clears stale `lastSuccessAt` and `lastAttemptAt` timestamps immediately while
-  re-saving the same configured URL preserves `lastSuccessAt`, and shutdown or
-  configuration changes fence superseded cycles from overwriting clean shutdown
-  records or the new destination's status.
+  progress (or the last poll or agent-intake progress while stalled), sanitized
+  delivery failure state, and the most recent restart interruption, never
+  including the URL or endpoint fingerprint. `monitor_stalled` also triggers
+  (and Pulse sends `/fail`) when a Host, Docker, or Kubernetes agent report
+  apply has been running for three minutes with no other apply completing since
+  it started, while one stuck agent does not trip it if other agent reports keep
+  completing. When monitoring progress recovers after a stall,
+  `monitor_stalled` clears immediately and reports `starting` or
+  `delivery_failed` if the recovery heartbeat fails. Replacing, removing, or
+  saving an invalid watchdog URL clears stale `lastSuccessAt` and
+  `lastAttemptAt` timestamps immediately while re-saving the same configured URL
+  preserves `lastSuccessAt`, and shutdown or configuration changes fence
+  superseded cycles from overwriting clean shutdown records or the new
+  destination's status.
 - `POST /api/alerts/activate` enables notification delivery and can notify about existing unacknowledged critical alerts. It is not a maintenance toggle, and there is no matching `/api/alerts/deactivate` endpoint.
 - `GET /api/alerts/active` (see [Active alerts](#active-alerts) for live `metricStatus` evaluation fields)
 - `GET /api/alerts/delivery-diagnosis?alertIdentifier=<alert-id>` (omit `alertIdentifier` to get the diagnosis array for every active alert)

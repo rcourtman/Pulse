@@ -416,6 +416,31 @@ class WatchdogHelpDocsTest(unittest.TestCase):
                 with self.subTest(avail_plan_doc=rel_path, phrase=phrase):
                     self.assertIn(phrase, text)
 
+    def test_deadman_api_docs_cover_agent_report_intake_stall(self) -> None:
+        api_doc = ROOT / "docs/API.md"
+        api_mirror = ROOT / "frontend-modern/public/docs/API.md"
+        self.assertEqual(api_doc.read_bytes(), api_mirror.read_bytes())
+
+        intake_src = (
+            ROOT / "internal/monitoring/agent_report_apply_progress.go"
+        ).read_text(encoding="utf-8")
+        for token in (
+            "const agentReportApplyStallAfter = 3 * time.Minute",
+            "func (p *agentReportApplyProgress) stall(",
+        ):
+            with self.subTest(intake_token=token):
+                self.assertIn(token, intake_src)
+
+        api_text = plain(api_doc.read_text(encoding="utf-8"))
+        for phrase in (
+            "GET /api/alerts/deadman/status",
+            "last poll or agent-intake progress while stalled",
+            "monitor_stalled also triggers (and Pulse sends /fail) when a Host, Docker, or Kubernetes agent report apply has been running for three minutes with no other apply completing since it started",
+            "one stuck agent does not trip it if other agent reports keep completing",
+        ):
+            with self.subTest(api_phrase=phrase):
+                self.assertIn(phrase, api_text)
+
 
 if __name__ == "__main__":
     unittest.main()
