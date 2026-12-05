@@ -391,7 +391,9 @@ taken by a worker or an unfinished poll planning pass blocked before tasks reach
 the queue. If your build exposes the series and you already scrape Pulse,
 compare the [claimed-poll stages and poll planning age](../monitoring/PROMETHEUS_METRICS.md#-scheduler-health)
 (`pulse_scheduler_claimed_poll_overdue_seconds` and
-`pulse_scheduler_poll_planning_age_seconds`) on successive scrapes.
+`pulse_scheduler_poll_planning_age_seconds`) on successive scrapes, alongside
+`pulse_scheduler_claimed_poll_count` split by `budget="within"` and
+`budget="overdue"` to separate a few late polls from exhausted worker slots.
 
 An empty queue does not rule out a cycle holding its slot after planning,
 either. If `pulse_scheduler_poll_post_plan_age_seconds` rises
