@@ -65,6 +65,10 @@ or credit before mutation.
 3. Involuntary payment failure receives a separate seven-day functional grace
    period. Existing paid capabilities remain available during that grace, then
    fail closed if payment has not recovered.
+   Amended 2026-12-05 by the project owner: this grace is 14 days, the length
+   of Stripe's retry window on the account. Seven days switched paid
+   capabilities off while a later retry could still collect the payment. The
+   seven-day recovery-only window in point 2 is unchanged.
 4. Reversing scheduled cancellation before the paid-through timestamp
    preserves subscription continuity.
 5. Grandfathered recurring price continuity survives only while the original

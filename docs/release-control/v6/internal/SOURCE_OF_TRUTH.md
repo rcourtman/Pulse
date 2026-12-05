@@ -641,7 +641,9 @@ Assertion design rules:
     annual-to-monthly changes occur at renewal without proration; voluntary
     cancellation ends paid capability at the paid-through timestamp; a
     separate seven-day recovery-only window grants no paid capability; and
-    involuntary payment failure receives seven days of functional grace.
+    involuntary payment failure receives 14 days of functional grace, the
+    length of Stripe's retry window (the record's seven days was extended by
+    the project owner on 2026-12-05).
     Configuration, report definitions, and audit records survive downgrade;
     out-of-tier history and generated artifacts soft-hide for 30 days and
     become purge-eligible after 60 days. Completed cancellation or a completed
