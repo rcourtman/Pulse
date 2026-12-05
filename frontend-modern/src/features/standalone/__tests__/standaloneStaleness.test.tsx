@@ -275,6 +275,68 @@ describe('standaloneStaleness helpers', () => {
       ]),
     ).toContain('lab-unraid (14m)');
   });
+
+  it('ranks never-reported and longest-silent hosts first and keeps longest duplicate VM host staleness', () => {
+    const machineBanner = describeStaleStandaloneMachines(
+      [
+        { name: 'alpha-edge', age: '8m', lastReadingMs: NOW - 8 * 60_000 },
+        { name: 'bravo-nas', age: '12m', lastReadingMs: NOW - 12 * 60_000 },
+        { name: 'charlie-lab', age: '25m', lastReadingMs: null },
+        { name: 'delta-vault', age: '42m', lastReadingMs: NOW - 42 * 60_000 },
+        { name: 'zulu-never', age: null, lastReadingMs: null },
+      ],
+      NOW,
+    );
+    expect(machineBanner).toContain(
+      'Telemetry is stale for zulu-never (no reading time reported), delta-vault (42m), charlie-lab (25m), +2 more.',
+    );
+
+    const vmBanner = describeStaleStandaloneVMs(
+      [
+        { name: 'alpha-edge', age: '8m', lastReadingMs: NOW - 8 * 60_000 },
+        { name: 'bravo-nas', age: '12m', lastReadingMs: NOW - 12 * 60_000 },
+        { name: 'charlie-lab', age: '15m', lastReadingMs: NOW - 15 * 60_000 },
+        { name: 'charlie-lab', age: '25m', lastReadingMs: null },
+        { name: 'delta-vault', age: '42m', lastReadingMs: NOW - 42 * 60_000 },
+        { name: 'zulu-never', age: null, lastReadingMs: null },
+      ],
+      NOW,
+    );
+    expect(vmBanner).toContain(
+      'Host agent telemetry is stale for zulu-never (no reading time reported), delta-vault (42m), charlie-lab (25m), +2 more.',
+    );
+  });
+
+  it('treats Go zero timestamps as unset and falls back to VM sourceStatus.agent.lastSeen', () => {
+    const zeroTime = '0001-01-01T00:00:00Z';
+    const neverReportedMachine = makeMachine({
+      id: 'agent:zulu-never',
+      name: 'zulu-never',
+      lastSeen: Date.parse(zeroTime),
+      health: { verdict: 'stale', reasons: [{ code: 'telemetry_stale', detail: '' }] },
+      sourceStatus: { agent: { status: 'unknown', lastSeen: zeroTime, error: 'TLS failed' } },
+      agent: { agentVersion: '6.10.0', stale: true },
+    });
+    const machineNotice = getStandaloneMachineStaleness(neverReportedMachine, NOW);
+    expect(machineNotice?.age).toBeNull();
+    expect(machineNotice?.lastReadingMs).toBeNull();
+    expect(machineNotice?.badge).toBe('Stale data');
+
+    const vmWithAgentLastSeenOnly = makeVm({
+      id: 'agent:edge-nas:libvirt:kvm-solo',
+      name: 'kvm-solo',
+      sourceStatus: {
+        agent: {
+          status: 'stale',
+          lastSeen: new Date(NOW - 19 * 60_000).toISOString(),
+        },
+      },
+    });
+    const vmNotice = getStandaloneVMStaleness(vmWithAgentLastSeenOnly, undefined, NOW);
+    expect(vmNotice?.age).toBe('19m');
+    expect(vmNotice?.lastReadingMs).toBe(NOW - 19 * 60_000);
+    expect(vmNotice?.badge).toBe('stale · 19m');
+  });
 });
 
 describe('AgentsMachinesTable stale telemetry presentation', () => {
@@ -408,6 +470,82 @@ describe('AgentsMachinesTable stale telemetry presentation', () => {
     expect(staleRow.querySelector('[data-temperature-reading="last-known"]')).toBeNull();
     expect(screen.getByRole('button', { name: 'Healthy, 2' })).toBeInTheDocument();
   });
+
+  it('orders never-reported and longest-silent machines first, suppresses Go zero lastSeen, and ticks live', () => {
+    const zeroTime = '0001-01-01T00:00:00Z';
+    const machines: Resource[] = [
+      makeMachine({
+        id: 'agent:alpha-edge',
+        name: 'alpha-edge',
+        lastSeen: NOW - 8 * 60_000,
+        health: { verdict: 'stale', reasons: [{ code: 'telemetry_stale', detail: '8m' }] },
+        sourceStatus: {
+          agent: { status: 'stale', lastSeen: new Date(NOW - 8 * 60_000).toISOString() },
+        },
+        agent: { stale: true, lastReportAt: new Date(NOW - 8 * 60_000).toISOString() },
+      }),
+      makeMachine({
+        id: 'agent:bravo-nas',
+        name: 'bravo-nas',
+        lastSeen: NOW - 12 * 60_000,
+        health: { verdict: 'stale', reasons: [{ code: 'telemetry_stale', detail: '12m' }] },
+        sourceStatus: {
+          agent: { status: 'stale', lastSeen: new Date(NOW - 12 * 60_000).toISOString() },
+        },
+        agent: { stale: true, lastReportAt: new Date(NOW - 12 * 60_000).toISOString() },
+      }),
+      makeMachine({
+        id: 'agent:charlie-lab',
+        name: 'charlie-lab',
+        lastSeen: NOW - 15 * 60_000,
+        health: { verdict: 'stale', reasons: [{ code: 'telemetry_stale', detail: '15m' }] },
+        sourceStatus: {
+          agent: { status: 'stale', lastSeen: new Date(NOW - 15 * 60_000).toISOString() },
+        },
+        agent: { stale: true, lastReportAt: new Date(NOW - 15 * 60_000).toISOString() },
+      }),
+      makeMachine({
+        id: 'agent:delta-vault',
+        name: 'delta-vault',
+        lastSeen: NOW - 42 * 60_000,
+        health: { verdict: 'stale', reasons: [{ code: 'telemetry_stale', detail: '42m' }] },
+        sourceStatus: {
+          agent: { status: 'stale', lastSeen: new Date(NOW - 42 * 60_000).toISOString() },
+        },
+        agent: { stale: true, lastReportAt: new Date(NOW - 42 * 60_000).toISOString() },
+      }),
+      makeMachine({
+        id: 'agent:zulu-never',
+        name: 'zulu-never',
+        lastSeen: Date.parse(zeroTime),
+        health: { verdict: 'stale', reasons: [{ code: 'telemetry_stale', detail: '' }] },
+        sourceStatus: {
+          agent: { status: 'unknown', lastSeen: zeroTime, error: 'TLS handshake failed' },
+        },
+        agent: { stale: true },
+      }),
+    ];
+
+    render(() => (
+      <AgentsMachinesTable
+        resources={machines}
+        emptyIcon={<span />}
+        emptyTitle="No machines"
+        emptyDescription="Empty"
+      />
+    ));
+
+    expect(screen.getByTestId('agent-machines-stale-banner')).toHaveTextContent(
+      /Telemetry is stale for zulu-never \(no reading time reported\), delta-vault \(42m\), charlie-lab \(15m\), \+2 more\./,
+    );
+    const zuluRow = document.querySelector('[data-agents-machine-row="agent:zulu-never"]')!;
+    expect(zuluRow).not.toHaveTextContent(/739954d/);
+
+    vi.advanceTimersByTime(60_000);
+    expect(screen.getByTestId('agent-machines-stale-banner')).toHaveTextContent(
+      /Telemetry is stale for zulu-never \(no reading time reported\), delta-vault \(43m\), charlie-lab \(16m\), \+2 more\./,
+    );
+  });
 });
 
 describe('StandaloneVirtualMachinesTable stale telemetry presentation', () => {
@@ -470,5 +608,105 @@ describe('StandaloneVirtualMachinesTable stale telemetry presentation', () => {
     expect(screen.queryByTestId('standalone-vm-stale-notice')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Running, 2' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Attention, 0' })).toBeInTheDocument();
+  });
+
+  it('orders never-reported and longest-silent VM hosts first, keeps longest per-host staleness, and ticks live', () => {
+    const zeroTime = '0001-01-01T00:00:00Z';
+    const machines: Resource[] = [
+      makeMachine({
+        id: 'agent:alpha-edge',
+        name: 'alpha-edge',
+        lastSeen: NOW - 8 * 60_000,
+        agent: { stale: true, lastReportAt: new Date(NOW - 8 * 60_000).toISOString() },
+      }),
+      makeMachine({
+        id: 'agent:bravo-nas',
+        name: 'bravo-nas',
+        lastSeen: NOW - 12 * 60_000,
+        agent: { stale: true, lastReportAt: new Date(NOW - 12 * 60_000).toISOString() },
+      }),
+      makeMachine({
+        id: 'agent:charlie-lab',
+        name: 'charlie-lab',
+        lastSeen: NOW - 15 * 60_000,
+        agent: { stale: true, lastReportAt: new Date(NOW - 15 * 60_000).toISOString() },
+      }),
+      makeMachine({
+        id: 'agent:delta-vault',
+        name: 'delta-vault',
+        lastSeen: NOW - 42 * 60_000,
+        agent: { stale: true, lastReportAt: new Date(NOW - 42 * 60_000).toISOString() },
+      }),
+      makeMachine({
+        id: 'agent:zulu-never',
+        name: 'zulu-never',
+        lastSeen: Date.parse(zeroTime),
+        sourceStatus: { agent: { status: 'unknown', lastSeen: zeroTime, error: 'TLS failed' } },
+        agent: { stale: true },
+      }),
+    ];
+    const vms: Resource[] = [
+      makeVm({
+        id: 'vm:alpha',
+        name: 'kvm-alpha',
+        parentId: 'agent:alpha-edge',
+        parentName: 'alpha-edge',
+      }),
+      makeVm({
+        id: 'vm:bravo',
+        name: 'kvm-bravo',
+        parentId: 'agent:bravo-nas',
+        parentName: 'bravo-nas',
+      }),
+      makeVm({
+        id: 'vm:charlie-1',
+        name: 'kvm-charlie-1',
+        parentId: 'agent:charlie-lab',
+        parentName: 'charlie-lab',
+        health: { verdict: 'stale', reasons: [{ code: 'telemetry_stale', detail: '15m' }] },
+      }),
+      makeVm({
+        id: 'vm:charlie-2',
+        name: 'kvm-charlie-2',
+        parentId: 'agent:charlie-lab',
+        parentName: 'charlie-lab',
+        health: { verdict: 'stale', reasons: [{ code: 'telemetry_stale', detail: '25m' }] },
+      }),
+      makeVm({
+        id: 'vm:delta',
+        name: 'kvm-delta',
+        parentId: 'agent:delta-vault',
+        parentName: 'delta-vault',
+      }),
+      makeVm({
+        id: 'vm:zulu',
+        name: 'kvm-zulu',
+        parentId: 'agent:zulu-never',
+        parentName: 'zulu-never',
+        sourceStatus: { agent: { status: 'unknown', error: 'libvirt socket timeout' } },
+      }),
+    ];
+
+    render(() => (
+      <StandaloneVirtualMachinesTable
+        vms={vms}
+        machines={machines}
+        emptyIcon={<span />}
+        emptyTitle="No VMs"
+        emptyDescription="Empty"
+      />
+    ));
+
+    expect(screen.getByTestId('standalone-vms-stale-banner')).toHaveTextContent(
+      /Host agent telemetry is stale for zulu-never \(no reading time reported\), delta-vault \(42m\), charlie-lab \(25m\), \+2 more\./,
+    );
+    expect(document.querySelector('[data-standalone-vm-row="vm:zulu"]')).not.toHaveTextContent(
+      /739954d/,
+    );
+
+    vi.advanceTimersByTime(60_000);
+    expect(screen.getByTestId('standalone-vms-stale-banner')).toHaveTextContent(
+      /Host agent telemetry is stale for zulu-never \(no reading time reported\), delta-vault \(43m\), charlie-lab \(25m\), \+2 more\./,
+    );
   });
 });
