@@ -1403,9 +1403,9 @@ it, use the snooze and unsnooze endpoints below.
   `monitor_stalled` clears immediately and reports `starting` or
   `delivery_failed` if the recovery heartbeat fails. Restart-state checkpoints
   (`alerts/deadman-state.json`) write off the heartbeat sender path so a slow or
-  blocked data volume can delay restart-gap bookkeeping (raising a local
-  persistence warning alert) without blocking external heartbeats or `/fail`
-  signals, while shutdown drains any pending checkpoint before releasing alert
+  blocked data volume can delay restart-gap bookkeeping (a failed write raises
+  a local persistence warning alert) without blocking external heartbeats or
+  `/fail` signals, while shutdown drains any pending checkpoint before releasing alert
   projection. Replacing, removing, or
   saving an invalid watchdog URL clears stale `lastSuccessAt` and
   `lastAttemptAt` timestamps immediately while re-saving the same configured URL

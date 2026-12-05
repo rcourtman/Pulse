@@ -233,7 +233,7 @@ class SchedulerHealthAPIHelpDocsTest(unittest.TestCase):
         for phrase in (
             "It also triggers when both ordinary poll cycle slots stay continuously occupied past the poll timeout plus the two-minute grace period (even before either cycle claims a target or while held in post-planning work), whereas one slow cycle or a detached Availability plan alone does not trip it.",
             "When monitoring progress recovers after a stall, `monitor_stalled` clears immediately and reports `starting` or `delivery_failed` if the recovery heartbeat fails.",
-            "Restart-state checkpoints (`alerts/deadman-state.json`) write off the heartbeat sender path so a slow or blocked data volume can delay restart-gap bookkeeping (raising a local persistence warning alert) without blocking external heartbeats or `/fail` signals, while shutdown drains any pending checkpoint before releasing alert projection.",
+            "Restart-state checkpoints (`alerts/deadman-state.json`) write off the heartbeat sender path so a slow or blocked data volume can delay restart-gap bookkeeping (a failed write raises a local persistence warning alert) without blocking external heartbeats or `/fail` signals, while shutdown drains any pending checkpoint before releasing alert projection.",
             "Replacing, removing, or saving an invalid watchdog URL clears stale `lastSuccessAt` and `lastAttemptAt` timestamps immediately while re-saving the same configured URL preserves `lastSuccessAt`",
             "shutdown or configuration changes fence superseded cycles from overwriting clean shutdown records or the new destination's status.",
         ):
