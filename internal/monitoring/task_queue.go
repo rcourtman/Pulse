@@ -23,6 +23,7 @@ const (
 	pollNotStarted
 	pollOnCadence
 	pollAfterBackoff
+	pollDeferredByBreaker // protect a retry deadline without recording poll progress
 )
 
 type scheduledTaskEntry struct {
@@ -267,7 +268,7 @@ func (q *TaskQueue) completeClaim(task, next ScheduledTask, reschedule pollResch
 	if !ok || entry.index >= 0 {
 		return
 	}
-	q.claimProgress.release(key, time.Now(), reschedule != pollNotStarted)
+	q.claimProgress.release(key, time.Now(), reschedule != pollNotStarted && reschedule != pollDeferredByBreaker)
 	switch entry.followup {
 	case followExplicitSchedule:
 		// Upsert has already stored the replacement in the claimed entry.
@@ -282,7 +283,7 @@ func (q *TaskQueue) completeClaim(task, next ScheduledTask, reschedule pollResch
 			// its explicit/backoff protection rather than planning a new slot.
 		default:
 			entry.task = next
-			entry.keepSchedule = reschedule == pollAfterBackoff
+			entry.keepSchedule = reschedule == pollAfterBackoff || reschedule == pollDeferredByBreaker
 		}
 	case dropWorkerSchedule:
 		q.forgetEntryLocked(key)

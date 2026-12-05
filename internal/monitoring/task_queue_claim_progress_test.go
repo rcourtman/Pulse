@@ -2,8 +2,12 @@ package monitoring
 
 import (
 	"context"
+	"net/http"
 	"testing"
+	"testing/synctest"
 	"time"
+
+	"github.com/rcourtman/pulse-go-rewrite/internal/alerts"
 )
 
 func TestPollClaimProgressStall(t *testing.T) {
@@ -251,4 +255,94 @@ func TestDeadManMonitoringProgressReportsWedgedPolls(t *testing.T) {
 	if got := bare.deadManMonitoringProgress(); got.IsZero() {
 		t.Fatal("wedged poll progress was lost without a loop mark")
 	}
+}
+
+func TestWatchdogDoesNotCountBreakerDeferralAsPollProgress(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx := context.Background()
+		q := NewTaskQueue()
+		// A VE claim entered the scheduler earlier and has never returned.
+		hung := ScheduledTask{InstanceType: InstanceTypePVE, InstanceName: "fixture-ve", NextRun: time.Now()}
+		q.Upsert(hung)
+		if _, ok := q.WaitNext(ctx); !ok {
+			t.Fatal("could not claim fixture VE poll")
+		}
+		time.Sleep(time.Minute + deadManPollStallGrace + time.Second)
+
+		task := ScheduledTask{InstanceType: InstanceTypePBS, InstanceName: "fixture-pbs", Interval: time.Minute, NextRun: time.Now()}
+		breaker := newCircuitBreaker(1, time.Minute, 5*time.Minute, time.Minute)
+		breaker.recordFailure(time.Now())
+		_, _, retryAt := breaker.State()
+		m := &Monitor{
+			taskQueue: q, pollTimeout: time.Minute,
+			circuitBreakers: map[string]*circuitBreaker{schedulerKey(task.InstanceType, task.InstanceName): breaker},
+		}
+		m.executor = newRealExecutor(m)
+		built, ran := 0, 0
+		if err := m.RegisterPollProvider(testPollProvider{
+			providerType: task.InstanceType,
+			buildPollTask: func(string) (PollTask, error) {
+				built++
+				return PollTask{Run: func(context.Context) { ran++ }}, nil
+			},
+		}); err != nil {
+			t.Fatal(err)
+		}
+
+		manager := alerts.NewManagerWithDataDir(t.TempDir(), alerts.WithoutPersistedAlertRestore())
+		defer manager.Stop()
+		var path string
+		d := newDeadManTestRuntime(t, time.Now(), deadManRoundTripFunc(func(r *http.Request) (*http.Response, error) {
+			path = r.URL.Path
+			return deadManResponse(http.StatusOK, "OK"), nil
+		}))
+		d.now = time.Now
+		checkCycle := func(wantPath string, wantAlert bool) {
+			t.Helper()
+			m.markDeadManMonitoringProgress(time.Now())
+			d.runCycle(ctx, func() string { return "https://watchdog.example.com/ping/fixture" }, m.deadManMonitoringProgress)
+			d.alertProjection.drain(manager)
+			if path != wantPath {
+				t.Errorf("watchdog path = %q, want %q", path, wantPath)
+			}
+			found := false
+			for _, alert := range manager.GetActiveAlerts() {
+				found = found || alert.Type == alerts.DeadManMonitoringStalledAlertType
+			}
+			if found != wantAlert {
+				t.Errorf("active monitoring stall alert = %t, want %t", found, wantAlert)
+			}
+		}
+
+		q.Upsert(task)
+		runNext := func() {
+			t.Helper()
+			claimed, ok := q.WaitNext(ctx)
+			if !ok || claimed.InstanceName != task.InstanceName {
+				t.Fatalf("could not claim fixture PBS poll: %+v", claimed)
+			}
+			m.executeAndRescheduleTask(ctx, claimed, nil, 0)
+		}
+		runNext()
+		if built != 0 || ran != 0 {
+			t.Fatalf("breaker deferral built %d and ran %d provider tasks; want neither", built, ran)
+		}
+		if retry, ok := q.Get(task.InstanceType, task.InstanceName); !ok || !retry.NextRun.Equal(retryAt) || retry.Interval != task.Interval {
+			t.Fatalf("deferred retry = %+v, present=%t, want existing interval and retry at %v", retry, ok, retryAt)
+		}
+		// A routine plan refresh cannot erase the retry deadline.
+		q.upsertPlan(task, 0)
+		if retry, ok := q.Get(task.InstanceType, task.InstanceName); !ok || !retry.NextRun.Equal(retryAt) {
+			t.Fatalf("plan refresh lost deferred retry: %+v, present=%t", retry, ok)
+		}
+		checkCycle("/ping/fixture/fail", true)
+
+		// The next claim waits for the half-open probe and actually runs.
+		// A returning sibling still suppresses a false whole-scheduler alarm.
+		runNext()
+		if built != 1 || ran != 1 || !time.Now().Equal(retryAt) {
+			t.Fatalf("probe built=%d ran=%d at %v, want one probe at %v", built, ran, time.Now(), retryAt)
+		}
+		checkCycle("/ping/fixture", false)
+	})
 }
