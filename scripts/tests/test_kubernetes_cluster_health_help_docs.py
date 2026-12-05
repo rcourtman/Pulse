@@ -61,6 +61,38 @@ class KubernetesClusterHealthHelpDocsTest(unittest.TestCase):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, normalized)
 
+    def test_kubernetes_doc_covers_named_stale_cluster_banner_detail(self) -> None:
+        surface = (
+            ROOT / "frontend-modern/src/features/kubernetes/KubernetesPageSurface.tsx"
+        ).read_text(encoding="utf-8")
+        helper = (
+            ROOT / "frontend-modern/src/features/platformPage/staleSourceSummary.ts"
+        ).read_text(encoding="utf-8")
+        doc = (ROOT / "docs/KUBERNETES.md").read_text(encoding="utf-8")
+        normalized = " ".join(doc.split())
+
+        for marker in (
+            "sourceLabel: 'Kubernetes'",
+            "moreNoun: ['more cluster', 'more clusters']",
+            "affectedNoun: ['resource', 'resources']",
+            "kubernetes-stale-readings-detail",
+        ):
+            with self.subTest(surface_marker=marker):
+                self.assertIn(marker, surface)
+
+        self.assertIn("Last ${options.sourceLabel} reading: ${list}.", helper)
+        self.assertIn("Affected: ${pluralize(affected, options.affectedNoun)}.", helper)
+
+        for phrase in (
+            "naming up to three stale or degraded clusters, longest silence first",
+            "`Last Kubernetes reading: ...`",
+            "`more cluster` / `more clusters`",
+            "from the Kubernetes source rather than a linked host agent's refresh time",
+            "`Affected: ... resource` / `resources`",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, normalized)
+
 
 if __name__ == "__main__":
     unittest.main()
