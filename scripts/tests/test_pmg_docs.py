@@ -87,12 +87,22 @@ class PMGDocsTest(unittest.TestCase):
         self.assertIn(". Showing the last poll. ", table)
         self.assertIn("hasStaleMailGatewayReadings(resource)", table)
         self.assertIn("readings stale stale data", table)
+        self.assertIn("sourceLabel: 'Mail Gateway'", table)
+        self.assertIn("moreNoun: ['more gateway', 'more gateways']", table)
+        self.assertIn('aria-live="off"', table)
         section = self.guide.split("When readings are stale", 1)[1].split("Alerts", 1)[0]
         for phrase in (
             "independent availability check",
             "does not make mail, queue or quarantine counts current",
             "collection error",
             "backend health staleness",
+            "names up to three affected gateways, longest silence first",
+            "Last Mail Gateway reading: ...",
+            "(no report for <age>)",
+            "more gateway",
+            "more gateways",
+            "ignoring linked-agent timestamps",
+            "ticking live without re-announcing the status region",
             "Initial pending discovery with no error and unrelated non-PMG source stalls stay quiet",
             "keeps the retained mail, quarantine and node queue counts visible",
             "labels the row Readings stale",
