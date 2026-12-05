@@ -15,13 +15,40 @@ class RecoveryStaleHelpDocsTest(unittest.TestCase):
     def test_recovery_doc_covers_truenas_protection_and_k8s_stale_banners(self) -> None:
         doc = (ROOT / "docs/RECOVERY.md").read_text(encoding="utf-8")
         normalized = " ".join(doc.split())
-        self.assertIn("Some TrueNAS protection readings are stale.", normalized)
-        self.assertIn(
+        truenas_table = (
+            ROOT / "frontend-modern/src/features/truenas/TrueNASProtectionTable.tsx"
+        ).read_text(encoding="utf-8")
+        k8s_surface = (
+            ROOT / "frontend-modern/src/features/kubernetes/KubernetesPageSurface.tsx"
+        ).read_text(encoding="utf-8")
+
+        self.assertIn("sourceLabel: 'TrueNAS'", truenas_table)
+        self.assertIn("moreNoun: ['more system', 'more systems']", truenas_table)
+        self.assertIn('aria-live="off"', truenas_table)
+        self.assertIn("sourceLabel: 'Kubernetes'", k8s_surface)
+        self.assertIn("moreNoun: ['more cluster', 'more clusters']", k8s_surface)
+        self.assertIn("affectedNoun: ['resource', 'resources']", k8s_surface)
+        self.assertIn('aria-live="off"', k8s_surface)
+
+        for phrase in (
+            "Some TrueNAS protection readings are stale.",
             "Affected snapshot and replication outcomes reflect the last successful TrueNAS poll. Newer runs or failures may be missing.",
-            normalized,
-        )
-        self.assertIn("coexists with refresh-failure alerts", normalized)
-        self.assertIn("Some Kubernetes readings are stale", normalized)
+            "Last TrueNAS reading: ...",
+            "naming up to three affected TrueNAS systems, longest silence first",
+            "more system",
+            "more systems",
+            "coexists with refresh-failure alerts",
+            "Some Kubernetes readings are stale",
+            "Some Kubernetes collection sources are degraded",
+            "Last Kubernetes reading: ...",
+            "naming up to three stale or degraded clusters, longest silence first",
+            "more cluster",
+            "more clusters",
+            "Affected: ... resource",
+            "resources",
+            "without re-announcing the status region",
+        ):
+            self.assertIn(phrase, normalized)
         self.assertIn("KUBERNETES.md#stale-kubernetes-readings", doc)
 
     def test_recovery_doc_covers_named_proxmox_replication_stale_banner(self) -> None:

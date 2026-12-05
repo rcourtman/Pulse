@@ -53,8 +53,13 @@ There is no top-level Recovery page. Open the existing platform view:
   **Snapshots & Replication** shows a filter-aware amber warning banner above
   the table (**Some TrueNAS protection readings are stale.** `Affected snapshot
   and replication outcomes reflect the last successful TrueNAS poll. Newer runs
-  or failures may be missing.`). The banner hides when status or search filters
-  narrow to current-only rows or when live polling recovers, and coexists with
+  or failures may be missing.`). The banner appends a live-ticking detail line
+  (`Last TrueNAS reading: ...`) naming up to three affected TrueNAS systems,
+  longest silence first, with each system's last TrueNAS reading age (ignoring
+  online linked agent refreshes) and counting any remaining systems
+  (`more system` / `more systems`), without re-announcing the status region. It
+  updates with active status or search filters, hides when filters narrow to
+  current-only rows or when live polling recovers, and coexists with
   refresh-failure alerts. Cached events surface amber **Stale data** indicators
   (**Stale** on phones for stale **Healthy** rows), move out of **Healthy** and
   **Running** into **Attention** and the dynamic **Stale** filter chip, and show
@@ -66,7 +71,15 @@ There is no top-level Recovery page. Open the existing platform view:
   establish that either is available. When Kubernetes reporting stops updating,
   an amber **Some Kubernetes readings are stale** banner appears across
   Kubernetes tabs alongside row and drawer **Stale data** cues until live
-  reporting recovers. See
+  reporting recovers (or **Some Kubernetes collection sources are degraded**
+  when collection reports an error or degraded state without a stale reading).
+  Both banners append a live-ticking detail line (`Last Kubernetes reading: ...`)
+  naming up to three stale or degraded clusters, longest silence first, with
+  each cluster's last Kubernetes reading age (ignoring linked host agent
+  refreshes) and counting additional clusters (`more cluster` /
+  `more clusters`), or counting affected non-cluster resources (`Affected: ...
+  resource` / `resources`) when no cluster row itself is affected, without
+  re-announcing the status region. See
   [Stale Kubernetes readings](KUBERNETES.md#stale-kubernetes-readings).
 
 Provider collection is separate from presentation. Not every platform displays
