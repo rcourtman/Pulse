@@ -21357,11 +21357,23 @@ func TestDiagnoseAlertDeliverySuppressesFlappingWithoutMutatingRateLimit(t *test
 	}
 }
 
+func TestDeliveryDiagnosisFixtureIgnoresSharedAlertState(t *testing.T) {
+	// CI gives multiple packages the same PULSE_DATA_DIR. Simulate a sibling
+	// package having already checkpointed an alert there.
+	sharedDir := t.TempDir()
+	t.Setenv("PULSE_DATA_DIR", sharedDir)
+	writeActiveAlertsFixture(t, sharedDir)
+
+	manager, _ := newDeliveryDiagnosisManager(t)
+	if got := manager.DiagnoseActiveAlertDeliveries(); len(got) != 0 {
+		t.Fatalf("delivery diagnosis fixture restored shared alerts: got %d, want 0", len(got))
+	}
+}
+
 func newDeliveryDiagnosisManager(t *testing.T) (*Manager, time.Time) {
 	t.Helper()
 
-	manager := NewManager()
-	t.Cleanup(manager.Stop)
+	manager := newTestManager(t)
 
 	now := time.Date(2026, 6, 29, 12, 0, 0, 0, time.UTC)
 	manager.now = func() time.Time { return now }
