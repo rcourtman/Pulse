@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, within } from '@solidjs/testing-library';
 import { Route, Router } from '@solidjs/router';
 import { createSignal, type JSX } from 'solid-js';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { TrueNASProtectionTable } from '@/features/truenas/TrueNASProtectionTable';
 import {
@@ -632,5 +632,149 @@ describe('TrueNASProtectionTable stale-reading UI', () => {
 
     expect(screen.getByRole('alert', { name: 'Protection refresh failed' })).toBeInTheDocument();
     expect(screen.getByTestId('truenas-protection-stale-banner')).toBeInTheDocument();
+  });
+
+  it('names up to three stale TrueNAS systems longest silence first, ignores online agent lastSeen and zero-time, deduplicates rows per system, and reacts to filters', async () => {
+    const fixedNowMs = Date.parse('2026-12-05T08:00:00Z');
+    vi.useFakeTimers();
+    vi.setSystemTime(fixedNowMs);
+    try {
+      const nasEast = makeSystem({
+        id: 'truenas:agent:system:conn-east',
+        name: 'nas-east',
+        displayName: 'nas-east',
+        agent: { agentId: 'conn-east', hostname: 'nas-east' },
+        truenas: { hostname: 'nas-east' },
+        lastSeen: fixedNowMs - 10_000,
+        sourceStatus: {
+          truenas: { status: 'stale', lastSeen: '2026-12-05T06:00:00Z' },
+          agent: { status: 'online', lastSeen: '2026-12-05T07:59:50Z' },
+        },
+      });
+      const nasCore = makeSystem({
+        id: 'truenas:agent:system:conn-core',
+        name: 'nas-core',
+        displayName: 'nas-core',
+        agent: { agentId: 'conn-core', hostname: 'nas-core' },
+        truenas: { hostname: 'nas-core' },
+        sourceStatus: {
+          truenas: { status: 'error', error: 'dial timeout', lastSeen: '2026-12-05T07:15:00Z' },
+        },
+      });
+      const nasLab = makeSystem({
+        id: 'truenas:agent:system:conn-lab',
+        name: 'nas-lab',
+        displayName: 'nas-lab',
+        agent: { agentId: 'conn-lab', hostname: 'nas-lab' },
+        truenas: { hostname: 'nas-lab' },
+        sourceStatus: {
+          truenas: { status: 'stale', lastSeen: '2026-12-05T07:42:00Z' },
+        },
+      });
+      const nasVault = makeSystem({
+        id: 'truenas:agent:system:conn-vault',
+        name: 'nas-vault',
+        displayName: 'nas-vault',
+        agent: { agentId: 'conn-vault', hostname: 'nas-vault' },
+        truenas: { hostname: 'nas-vault' },
+        sourceStatus: {
+          truenas: { status: 'stale', lastSeen: '0001-01-01T00:00:00Z' },
+        },
+        health: {
+          verdict: 'stale',
+          reasons: [{ code: 'telemetry_stale', detail: '31m' }],
+        },
+      });
+      const nasFresh = makeSystem({
+        id: 'truenas:agent:system:conn-fresh',
+        name: 'nas-fresh',
+        displayName: 'nas-fresh',
+        agent: { agentId: 'conn-fresh', hostname: 'nas-fresh' },
+        truenas: { hostname: 'nas-fresh' },
+        sourceStatus: {
+          truenas: { status: 'online', lastSeen: '2026-12-05T07:59:50Z' },
+        },
+      });
+
+      const points: RecoveryPoint[] = [
+        makePoint({
+          id: 'snap-east-1',
+          kind: 'snapshot',
+          mode: 'snapshot',
+          outcome: 'success',
+          display: { itemLabel: 'tank/billing', nodeHostLabel: 'nas-east' },
+          details: { connectionId: 'conn-east', hostname: 'nas-east', dataset: 'tank/billing' },
+        }),
+        makePoint({
+          id: 'rep-east-2',
+          kind: 'backup',
+          mode: 'remote',
+          outcome: 'failed',
+          display: { itemLabel: 'tank/archive', nodeHostLabel: 'nas-east' },
+          details: { connectionId: 'conn-east', hostname: 'nas-east', taskName: 'rep-east' },
+        }),
+        makePoint({
+          id: 'snap-core-1',
+          kind: 'snapshot',
+          mode: 'snapshot',
+          outcome: 'success',
+          display: { itemLabel: 'core/apps', nodeHostLabel: 'nas-core' },
+          details: { connectionId: 'conn-core', hostname: 'nas-core', dataset: 'core/apps' },
+        }),
+        makePoint({
+          id: 'snap-lab-1',
+          kind: 'snapshot',
+          mode: 'snapshot',
+          outcome: 'success',
+          display: { itemLabel: 'lab/vms', nodeHostLabel: 'nas-lab' },
+          details: { connectionId: 'conn-lab', hostname: 'nas-lab', dataset: 'lab/vms' },
+        }),
+        makePoint({
+          id: 'snap-vault-1',
+          kind: 'snapshot',
+          mode: 'snapshot',
+          outcome: 'success',
+          display: { itemLabel: 'vault/cold', nodeHostLabel: 'nas-vault' },
+          details: { connectionId: 'conn-vault', hostname: 'nas-vault', dataset: 'vault/cold' },
+        }),
+        makePoint({
+          id: 'snap-fresh-1',
+          kind: 'snapshot',
+          mode: 'snapshot',
+          outcome: 'success',
+          display: { itemLabel: 'fresh/docs', nodeHostLabel: 'nas-fresh' },
+          details: { connectionId: 'conn-fresh', hostname: 'nas-fresh', dataset: 'fresh/docs' },
+        }),
+      ];
+
+      renderInRouter(() => (
+        <TrueNASProtectionTable
+          points={points}
+          systems={[nasEast, nasCore, nasLab, nasVault, nasFresh]}
+          emptyIcon={<span />}
+          emptyTitle="No protection"
+          emptyDescription="No protection"
+        />
+      ));
+
+      const detail = screen.getByTestId('truenas-protection-stale-banner-detail');
+      expect(detail).toHaveAttribute('aria-live', 'off');
+      expect(detail).toHaveTextContent(
+        'Last TrueNAS reading: nas-east 2 hours ago, nas-core 45 mins ago, nas-lab 18 mins ago and 1 more system.',
+      );
+
+      // Searching for vault/cold narrows the detail line and exercises Go zero-time fallback.
+      const searchInput = screen.getByPlaceholderText('Search snapshots or replication');
+      await fireEvent.input(searchInput, { target: { value: 'vault/cold' } });
+      expect(screen.getByTestId('truenas-protection-stale-banner-detail')).toHaveTextContent(
+        'Last TrueNAS reading: nas-vault (no report for 31m).',
+      );
+
+      // Narrowing to fresh/docs hides the banner.
+      await fireEvent.input(searchInput, { target: { value: 'fresh/docs' } });
+      expect(screen.queryByTestId('truenas-protection-stale-banner')).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

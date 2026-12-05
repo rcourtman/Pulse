@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "base_sha": "4b22fba94f0acb298cc0e246bc799214c286d68b",
+  "verified_at": "2026-12-05T09:33:00Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/docker/DockerApplications.tsx",
+    "frontend-modern/src/features/docker/dockerPageModel.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/docker/DockerApplications.tsx": "83309d4215e249bb213f7cf7a8ffda15ee06eaedbec0e04c19b3e97ca3ac862a",
+    "frontend-modern/src/features/docker/dockerPageModel.ts": "4685e7973f8816c737335c5206f87c3c497d760211edf3eabfd9bfb4da2b6fe9"
+  },
+  "routes": [
+    "/docker/applications",
+    "/truenas/storage",
+    "/truenas/protection"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 1000
+    },
+    {
+      "width": 390,
+      "height": 900
+    }
+  ],
+  "states": [
+    "/docker/applications with four stale Docker hosts (hybrid host with online linked agent 5s ago, two Compose stacks deduplicated onto docker-us-01, and Go zero-time host with 22m telemetry_stale fallback) beside fresh docker-live: banner appends 'Last Docker reading: docker-eu-01 4 hours ago, docker-us-01 2 hours ago, docker-ap-01 45 mins ago and 1 more host.' with aria-live=off and excludes docker-live",
+    "/truenas/storage with four stale TrueNAS systems across pools, datasets, and disks beside fresh nas-live: banner appends 'Last TrueNAS reading: nas-eu 5 hours ago, nas-us 2 hours ago, nas-ap 40 mins ago and 1 more system.' with aria-live=off",
+    "/truenas/protection with four stale TrueNAS systems across snapshots and failed replication rows beside fresh nas-live: banner appends 'Last TrueNAS reading: nas-eu 5 hours ago, nas-us 2 hours ago, nas-ap 40 mins ago and 1 more system.' with aria-live=off",
+    "paired base (f1767b8141) and candidate production builds verified via pulse-worker-browser and visually reviewed via native image read across 1440x1000 and 390x900 in light and dark themes (24 captures total); 0px horizontal overflow, 0 page errors, 0 console errors"
+  ],
+  "interactions": [
+    "loaded /docker/applications, /truenas/storage, and /truenas/protection on paired base and candidate production builds at 1440x1000 and 390x900 in light and dark themes, verified aria-live=off and exact banner detail copy, fast-forwarded the fake clock by 61 minutes on all three routes to confirm live relative-time ticks, and filtered /docker/applications search to 'dr-stack' (telemetry_stale fallback) and 'live-stack' (banner hidden)"
+  ]
+}

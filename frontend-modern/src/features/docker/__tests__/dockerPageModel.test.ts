@@ -21,6 +21,7 @@ import {
   filterDockerResources,
   getDockerHostSystemBadge,
   getDockerPageTabSpecs,
+  getDockerResourceLastReadingMs,
   getDockerStaleNotice,
   hasDockerEngineStorageUsage,
   hasDockerSwarmEvidence,
@@ -32,6 +33,7 @@ import {
   mapDockerTaskReportedStatus,
   mapDockerTaskStatus,
   resolveDockerPageTabId,
+  summarizeStaleDockerApplicationHosts,
 } from '../dockerPageModel';
 
 const makeResource = (resource: Partial<Resource> & Pick<Resource, 'id' | 'type'>): Resource => ({
@@ -1555,5 +1557,85 @@ describe('Docker stale-reading detection and Swarm / Compose freshness', () => {
     expect(byId.get('c-stale-ok')?.searchText).toContain('stale data');
     expect(byId.get('c-stale-ok')?.searchText).toContain('15m');
     expect(byId.get('c-stale-bad')?.status).toEqual({ variant: 'danger', label: 'Unhealthy' });
+  });
+
+  it('reads only the impaired Docker/agent source timestamp and deduplicates stale Compose hosts longest silence first', () => {
+    const hybridHost = makeResource({
+      id: 'host-eu',
+      type: 'agent',
+      name: 'docker-eu-01',
+      sourceStatus: {
+        docker: { status: 'stale', lastSeen: '2026-12-05T08:00:00Z' },
+        agent: { status: 'online', lastSeen: '2026-12-05T11:59:55Z' },
+      },
+    });
+    expect(getDockerResourceLastReadingMs(hybridHost)).toBe(Date.parse('2026-12-05T08:00:00Z'));
+
+    const agentImpairedHost = makeResource({
+      id: 'host-us',
+      type: 'agent',
+      name: 'docker-us-01',
+      sourceStatus: {
+        docker: { status: 'online', lastSeen: '2026-12-05T11:59:50Z' },
+        agent: { status: 'stale', lastSeen: '2026-12-05T10:00:00Z' },
+      },
+    });
+    expect(getDockerResourceLastReadingMs(agentImpairedHost)).toBe(
+      Date.parse('2026-12-05T10:00:00Z'),
+    );
+
+    const zeroTimeHost = makeResource({
+      id: 'host-dr',
+      type: 'agent',
+      name: 'docker-dr-01',
+      displayName: 'docker-dr-01',
+      sourceStatus: { docker: { status: 'stale', lastSeen: '0001-01-01T00:00:00Z' } },
+      health: { verdict: 'stale', reasons: [{ code: 'telemetry_stale', detail: '22m' }] },
+    });
+    expect(getDockerResourceLastReadingMs(zeroTimeHost)).toBeNull();
+
+    const summary = summarizeStaleDockerApplicationHosts([
+      {
+        app: { hostId: 'host-us', host: agentImpairedHost, containers: [] },
+        hostLabel: 'docker-us-01',
+        staleness: getDockerStaleNotice(agentImpairedHost),
+      },
+      {
+        app: { hostId: 'host-us', host: agentImpairedHost, containers: [] },
+        hostLabel: 'docker-us-01',
+        staleness: getDockerStaleNotice(agentImpairedHost),
+      },
+      {
+        app: { hostId: 'host-dr', host: zeroTimeHost, containers: [] },
+        hostLabel: '—',
+        staleness: getDockerStaleNotice(zeroTimeHost),
+      },
+      {
+        app: { hostId: 'host-eu', host: hybridHost, containers: [] },
+        hostLabel: 'docker-eu-01',
+        staleness: getDockerStaleNotice(hybridHost),
+      },
+    ]);
+
+    expect(summary).toEqual([
+      {
+        id: 'host-eu',
+        name: 'docker-eu-01',
+        lastReadingMs: Date.parse('2026-12-05T08:00:00Z'),
+        reportedAge: null,
+      },
+      {
+        id: 'host-us',
+        name: 'docker-us-01',
+        lastReadingMs: Date.parse('2026-12-05T10:00:00Z'),
+        reportedAge: null,
+      },
+      {
+        id: 'host-dr',
+        name: 'docker-dr-01',
+        lastReadingMs: null,
+        reportedAge: '22m',
+      },
+    ]);
   });
 });

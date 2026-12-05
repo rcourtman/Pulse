@@ -809,4 +809,227 @@ describe('TrueNASStorageTopologyTable', () => {
       ).toBeNull();
     });
   });
+
+  it('names up to three stale TrueNAS systems longest silence first across pools, datasets, and disks, ignores online agent lastSeen, and reacts to filters', async () => {
+    const fixedNowMs = Date.parse('2026-12-05T08:00:00Z');
+    vi.useFakeTimers();
+    vi.setSystemTime(fixedNowMs);
+    try {
+      const nasEast: Resource = {
+        id: 'truenas:agent:system:east',
+        type: 'agent',
+        name: 'nas-east',
+        displayName: 'nas-east',
+        status: 'online',
+        platformId: 'truenas-east',
+        platformType: 'truenas',
+        platformScopes: ['truenas'],
+        sourceType: 'agent',
+        lastSeen: fixedNowMs - 10_000,
+        sourceStatus: {
+          truenas: { status: 'stale', lastSeen: '2026-12-05T06:00:00Z' },
+          agent: { status: 'online', lastSeen: '2026-12-05T07:59:50Z' },
+        },
+      };
+      const nasCore: Resource = {
+        id: 'truenas:agent:system:core',
+        type: 'agent',
+        name: 'nas-core',
+        displayName: 'nas-core',
+        status: 'online',
+        platformId: 'truenas-core',
+        platformType: 'truenas',
+        platformScopes: ['truenas'],
+        sourceType: 'api',
+        lastSeen: fixedNowMs - 45 * 60_000,
+        sourceStatus: {
+          truenas: { status: 'error', error: 'timeout', lastSeen: '2026-12-05T07:15:00Z' },
+        },
+      };
+      const nasLab: Resource = {
+        id: 'truenas:agent:system:lab',
+        type: 'agent',
+        name: 'nas-lab',
+        displayName: 'nas-lab',
+        status: 'online',
+        platformId: 'truenas-lab',
+        platformType: 'truenas',
+        platformScopes: ['truenas'],
+        sourceType: 'api',
+        lastSeen: fixedNowMs - 18 * 60_000,
+        sourceStatus: {
+          truenas: { status: 'stale', lastSeen: '2026-12-05T07:42:00Z' },
+        },
+      };
+      const nasVault: Resource = {
+        id: 'truenas:agent:system:vault',
+        type: 'agent',
+        name: 'nas-vault',
+        displayName: 'nas-vault',
+        status: 'online',
+        platformId: 'truenas-vault',
+        platformType: 'truenas',
+        platformScopes: ['truenas'],
+        sourceType: 'api',
+        lastSeen: fixedNowMs - 27 * 60_000,
+        sourceStatus: {
+          truenas: { status: 'stale', lastSeen: '0001-01-01T00:00:00Z' },
+        },
+        health: {
+          verdict: 'stale',
+          reasons: [{ code: 'telemetry_stale', detail: '27m' }],
+        },
+      };
+      const nasFresh: Resource = {
+        id: 'truenas:agent:system:fresh',
+        type: 'agent',
+        name: 'nas-fresh',
+        displayName: 'nas-fresh',
+        status: 'online',
+        platformId: 'truenas-fresh',
+        platformType: 'truenas',
+        platformScopes: ['truenas'],
+        sourceType: 'api',
+        lastSeen: fixedNowMs - 10_000,
+        sourceStatus: {
+          truenas: { status: 'online', lastSeen: '2026-12-05T07:59:50Z' },
+        },
+      };
+
+      const eastPool = makeStorageResource({
+        id: 'pool-east',
+        name: 'tank-east',
+        parentId: nasEast.id,
+        parentName: 'nas-east',
+        lastSeen: fixedNowMs - 10_000,
+        sourceStatus: {
+          truenas: { status: 'stale', lastSeen: '2026-12-05T06:00:00Z' },
+          agent: { status: 'online', lastSeen: '2026-12-05T07:59:50Z' },
+        },
+        storage: { topology: 'pool', platform: 'truenas', zfsPoolState: 'ONLINE' },
+      });
+      const eastDataset = makeStorageResource({
+        id: 'ds-east',
+        name: 'tank-east/media',
+        parentId: eastPool.id,
+        parentName: 'tank-east',
+        sourceStatus: {
+          truenas: { status: 'stale', lastSeen: '2026-12-05T06:00:00Z' },
+        },
+        storage: { topology: 'dataset', platform: 'truenas', pool: 'tank-east' },
+      });
+      const eastDisk = makeStorageResource({
+        id: 'disk-east',
+        name: 'nvme0n1',
+        type: 'physical_disk',
+        parentId: eastPool.id,
+        parentName: 'tank-east',
+        sourceStatus: {
+          truenas: { status: 'stale', lastSeen: '2026-12-05T06:00:00Z' },
+        },
+        storage: undefined,
+        physicalDisk: {
+          devPath: '/dev/nvme0n1',
+          diskType: 'nvme',
+          health: 'PASSED',
+          temperature: 39,
+        },
+      });
+      const corePool = makeStorageResource({
+        id: 'pool-core',
+        name: 'tank-core',
+        parentId: nasCore.id,
+        parentName: 'nas-core',
+        sourceStatus: {
+          truenas: { status: 'error', error: 'timeout', lastSeen: '2026-12-05T07:15:00Z' },
+        },
+        storage: { topology: 'pool', platform: 'truenas', zfsPoolState: 'ONLINE' },
+      });
+      const labPool = makeStorageResource({
+        id: 'pool-lab',
+        name: 'tank-lab',
+        parentId: nasLab.id,
+        parentName: 'nas-lab',
+        sourceStatus: {
+          truenas: { status: 'stale', lastSeen: '2026-12-05T07:42:00Z' },
+        },
+        storage: { topology: 'pool', platform: 'truenas', zfsPoolState: 'ONLINE' },
+      });
+      const vaultPool = makeStorageResource({
+        id: 'pool-vault',
+        name: 'tank-vault',
+        parentId: nasVault.id,
+        parentName: 'nas-vault',
+        sourceStatus: {
+          truenas: { status: 'stale', lastSeen: '0001-01-01T00:00:00Z' },
+        },
+        health: {
+          verdict: 'stale',
+          reasons: [{ code: 'telemetry_stale', detail: '27m' }],
+        },
+        storage: { topology: 'pool', platform: 'truenas', zfsPoolState: 'ONLINE' },
+      });
+      const freshPool = makeStorageResource({
+        id: 'pool-fresh',
+        name: 'tank-fresh',
+        parentId: nasFresh.id,
+        parentName: 'nas-fresh',
+        sourceStatus: {
+          truenas: { status: 'online', lastSeen: '2026-12-05T07:59:50Z' },
+        },
+        storage: { topology: 'pool', platform: 'truenas', zfsPoolState: 'ONLINE' },
+      });
+
+      const allResources = [
+        nasEast,
+        nasCore,
+        nasLab,
+        nasVault,
+        nasFresh,
+        eastPool,
+        eastDataset,
+        eastDisk,
+        corePool,
+        labPool,
+        vaultPool,
+        freshPool,
+      ];
+
+      render(() => (
+        <TrueNASStorageTopologyTable
+          resources={allResources}
+          scope={allResources}
+          emptyIcon={<span />}
+          emptyTitle="No storage"
+          emptyDescription="No storage"
+        />
+      ));
+
+      const detail = screen.getByTestId('truenas-storage-stale-notice-detail');
+      expect(detail).toHaveAttribute('aria-live', 'off');
+      expect(detail).toHaveTextContent(
+        'Last TrueNAS reading: nas-east 2 hours ago, nas-core 45 mins ago, nas-lab 18 mins ago and 1 more system.',
+      );
+
+      // Switching to Physical disks narrows the named stale sources to nas-east only.
+      fireEvent.click(screen.getByRole('button', { name: /Physical disks/i }));
+      expect(screen.getByTestId('truenas-storage-stale-notice-detail')).toHaveTextContent(
+        'Last TrueNAS reading: nas-east 2 hours ago.',
+      );
+
+      // Returning to All and searching for tank-vault verifies Go zero-time fallback to reportedAge.
+      fireEvent.click(screen.getByRole('button', { name: /^All, 7$/i }));
+      const searchInput = screen.getByPlaceholderText('Search TrueNAS pools, datasets, or disks');
+      fireEvent.input(searchInput, { target: { value: 'tank-vault' } });
+      expect(screen.getByTestId('truenas-storage-stale-notice-detail')).toHaveTextContent(
+        'Last TrueNAS reading: nas-vault (no report for 27m).',
+      );
+
+      // Searching for the fresh pool hides the banner completely.
+      fireEvent.input(searchInput, { target: { value: 'tank-fresh' } });
+      expect(screen.queryByTestId('truenas-storage-stale-notice')).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
