@@ -446,7 +446,9 @@ inputs until the governed reopening gate passes.
 Relay is retired and is neither a target offer nor a downgrade option from Pro.
 Combined transitions use the most restrictive timing rule. Voluntary
 cancellation has a seven-day recovery-only window after paid entitlement ends.
-Payment failure has a separate seven-day functional grace period. Downgrades
+Payment failure has a separate 14-day functional grace period, the length of
+Stripe's retry window, so paid capabilities stay on while a retry can still
+collect the payment. Downgrades
 preserve configuration, report definitions, audit records, metric history, and
 generated reports. Nothing is purged because a plan ended.
 
