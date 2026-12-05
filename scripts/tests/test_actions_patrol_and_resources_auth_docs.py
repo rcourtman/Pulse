@@ -250,6 +250,58 @@ class ActionsPatrolAndResourcesAuthDocsTest(unittest.TestCase):
             with self.subTest(doc="OPERATIONAL_TRUST.md", token=doc_token):
                 self.assertIn(doc_token, doc)
 
+    def test_operational_trust_docker_update_safety_and_check_age_match_runtime(self):
+        doc = normalized(TRUST_DOC)
+        container_update_go = (
+            ROOT / "internal/dockeragent/container_update.go"
+        ).read_text(encoding="utf-8")
+        hardening_go = (
+            ROOT / "internal/dockeragent/hardening.go"
+        ).read_text(encoding="utf-8")
+        registry_go = (
+            ROOT / "internal/dockeragent/registry.go"
+        ).read_text(encoding="utf-8")
+        result_go = (
+            ROOT / "internal/api/docker_container_action_result.go"
+        ).read_text(encoding="utf-8")
+        badge_model_ts = (
+            ROOT / "frontend-modern/src/components/shared/containerUpdateBadgeModel.ts"
+        ).read_text(encoding="utf-8")
+
+        for source_name, source_text, token in (
+            ("container_update.go", container_update_go, "func (a *Agent) checkDirectUpdateSafety("),
+            ("container_update.go", container_update_go, "AutoRemove is enabled"),
+            ("container_update.go", container_update_go, "anonymous volume data"),
+            ("container_update.go", container_update_go, "share its network"),
+            ("container_update.go", container_update_go, "func (a *Agent) replacementReadyForBackupCleanup("),
+            ("container_update.go", container_update_go, "a.waitForAsyncDelay(5 * time.Minute)"),
+            ("container_update.go", container_update_go, "context.WithoutCancel(ctx), dockerUpdateRollbackTimeout"),
+            ("hardening.go", hardening_go, "dockerUpdateRollbackTimeout = 60 * time.Second"),
+            ("registry.go", registry_go, "defaultCheckInterval = 6 * time.Hour"),
+            ("docker_container_action_result.go", result_go, '"update_failed_rolled_back"'),
+            ("docker_container_action_result.go", result_go, '"update_failed_rollback_failed"'),
+            ("containerUpdateBadgeModel.ts", badge_model_ts, "return `Checked ${formatRelativeTime(checkedAt, { now })}`;"),
+            ("containerUpdateBadgeModel.ts", badge_model_ts, "return isContainerUpdateLocalImage(updateStatus) ? 'Local' : 'Pinned';"),
+        ):
+            with self.subTest(source=source_name, token=token):
+                self.assertIn(token, source_text)
+
+        for doc_token in (
+            "### Governed Docker container updates",
+            "`AutoRemove` (`--rm`) is enabled",
+            "The container uses anonymous volumes",
+            "Sibling containers share its network namespace",
+            "isolated 60-second context",
+            "`update_failed_rolled_back`",
+            "`update_failed_rollback_failed`",
+            "delayed backup cleanup waits 5 minutes",
+            "checks image registries every 6 hours by default",
+            "`Checked <age> ago`",
+            "Digest-pinned (**Pinned**) and host-built (**Local**)",
+        ):
+            with self.subTest(doc="OPERATIONAL_TRUST.md", token=doc_token):
+                self.assertIn(doc_token, doc)
+
 
 if __name__ == "__main__":
     unittest.main()
