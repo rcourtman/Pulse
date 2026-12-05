@@ -163,7 +163,14 @@ After a restart, **Last interruption** records any monitoring gap of two minutes
 or longer, distinguishes a `clean restart` from an `unexpected stop`, and shows
 the interruption window in UTC (**Stopped** for a clean restart or **Last known
 progress** for an unexpected stop, plus **Restarted**) regardless of browser
-time zone so you can match the gap against external logs.
+time zone so you can match the gap against external logs. Restart-state
+checkpoints (`alerts/deadman-state.json`) write off the heartbeat sender path,
+so a slow or blocked data volume can delay restart-gap evidence without blocking
+external heartbeats or `/fail` signals. If Pulse cannot read or write that
+restart record, it raises a warning alert noting that future outage reporting
+restarted from a clean baseline or that a later restart may not report the full
+monitoring gap, and clears the warning automatically once a later write
+succeeds.
 
 When monitoring progress recovers after a stall, **Monitoring stalled** clears
 immediately and moves to **Starting** or **Delivery failing** if the recovery

@@ -256,6 +256,30 @@ class AvailabilityHelpDocsTest(unittest.TestCase):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, self.guide)
 
+    def test_watchdog_restart_record_persistence_matches_source(self) -> None:
+        deadman_go = (ROOT / "internal/monitoring/deadman.go").read_text(encoding="utf-8")
+
+        for marker in (
+            'filepath.Join(dataDir, "alerts", "deadman-state.json")',
+            'Fingerprint: "state-load-failed"',
+            'Fingerprint: "state-write-failed"',
+            "Future outage reporting has restarted from a clean baseline.",
+            "Pulse cannot persist its dead-man restart record, so a later restart may not report the full monitoring gap.",
+            "d.alertProjection.clear(alerts.DeadManStateAlertType)",
+        ):
+            with self.subTest(deadman_marker=marker):
+                self.assertIn(marker, deadman_go)
+
+        for phrase in (
+            "alerts/deadman-state.json",
+            "without blocking external heartbeats or /fail signals",
+            "future outage reporting restarted from a clean baseline",
+            "later restart may not report the full monitoring gap",
+            "clears the warning automatically once a later write succeeds",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, self.guide)
+
     def test_build_stage_push_checks_not_mentioned(self) -> None:
         self.assertNotIn("push check", self.guide.lower())
         self.assertNotIn("push checks", self.guide.lower())
