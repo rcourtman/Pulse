@@ -53,6 +53,7 @@ func (c *dirStorageNamedPBSClient) GetStorageContent(ctx context.Context, node, 
 }
 
 func TestPollStorageBackups_KeepsDirStorageNamedLikePBS(t *testing.T) {
+	t.Parallel()
 	m := &Monitor{
 		state: models.NewState(),
 		config: &config.Config{
@@ -117,6 +118,7 @@ func (c *pbsPartialFailureClient) GetStorageContent(ctx context.Context, node, s
 // guest confirmations instead of having them evicted by the partial set.
 // Losing them flips collision-VMID attribution from cycle to cycle.
 func TestPollStorageBackups_Issue1639PreservesConfirmationsOnPartialFailure(t *testing.T) {
+	t.Parallel()
 	snapshotTime := time.Date(2026, 7, 27, 1, 0, 0, 0, time.UTC)
 
 	m := &Monitor{
@@ -188,6 +190,7 @@ func (c *pbsCollisionStorageClient) GetStorageContent(ctx context.Context, node,
 // snapshot gets it as LastBackup even though the VMID exists on another
 // cluster too, and the other cluster's unconfirmed snapshot is not guessed.
 func TestPollStorageBackups_Issue1639HarvestsPBSGuestConfirmations(t *testing.T) {
+	t.Parallel()
 	timeA := time.Date(2026, 7, 27, 1, 0, 0, 0, time.UTC)
 	timeB := time.Date(2026, 7, 27, 2, 0, 0, 0, time.UTC)
 
@@ -232,6 +235,7 @@ func TestPollStorageBackups_Issue1639HarvestsPBSGuestConfirmations(t *testing.T)
 }
 
 func TestPollPVEBackupsAsyncRejectsStoppedRuntime(t *testing.T) {
+	t.Parallel()
 	runtimeCtx, cancelRuntime := context.WithCancel(context.Background())
 	cancelRuntime()
 	m := &Monitor{
@@ -264,6 +268,7 @@ func TestPollPVEBackupsAsyncRejectsStoppedRuntime(t *testing.T) {
 // local disk, even when both paths and VMIDs are identical. Shared views and
 // missing task origins remain conservative: a peer may be writing that file.
 func TestPVEStorageRunningArchiveOrigin(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name, storageType, taskNode string
 		shared, otherInstance       bool
@@ -343,6 +348,7 @@ func TestPVEStorageRunningArchiveOrigin(t *testing.T) {
 // and canonical posture through a running task, read failure and ordinary
 // completion. No guest, backup operation, schema or data repair is involved.
 func TestPVEStorageRunningArchiveOriginLifecycle(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []string{"qemu", "lxc"} {
 		t.Run(kind, func(t *testing.T) {
 			f, client := localArchiveIdentityFixture(t, kind)

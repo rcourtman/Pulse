@@ -8,6 +8,7 @@ import (
 )
 
 func TestStorageInvestigationHistoryKeepsRequestedWindowAndStoreErrors(t *testing.T) {
+	t.Parallel()
 	monitor := newChartFallbackTestMonitor(t)
 	now := time.Now().UTC().Truncate(time.Second)
 	writeRawMetricBatch(t, monitor.metricsStore, "storage", "pool", "usage", []MetricPoint{

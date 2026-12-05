@@ -26,6 +26,7 @@ import (
 // Actual HTTP client -> history collector -> monitor -> owning snapshot.
 // Fixtures perform reads only and never start a task or contact a real PVE node.
 func TestBackupHistoryUnreadNodeRetainsAcceptedTasksWithoutRenewal(t *testing.T) {
+	t.Parallel()
 	var phase atomic.Int32
 	start := time.Now().UTC().Add(-10 * time.Minute).Truncate(time.Second)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -107,6 +108,7 @@ func TestBackupHistoryUnreadNodeRetainsAcceptedTasksWithoutRenewal(t *testing.T)
 }
 
 func TestBackupHistoryRetentionIsNodeScopedAndFreshEvidenceWins(t *testing.T) {
+	t.Parallel()
 	old := time.Now().UTC().Add(-time.Hour)
 	m := &Monitor{state: models.NewState()}
 	m.state.UpdateBackupTasksForInstance("site", []models.BackupTask{
@@ -133,6 +135,7 @@ func TestBackupHistoryRetentionIsNodeScopedAndFreshEvidenceWins(t *testing.T) {
 }
 
 func TestBackupHistoryUnreadTaskCannotCompleteRunningArchive(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []string{"qemu", "lxc"} {
 		for _, adverse := range []string{"unread", "ok-without-end", "warning-without-end", "error-without-end", "running-with-end", "active-with-end"} {
 			t.Run(kind+"/"+adverse, func(t *testing.T) {
@@ -221,6 +224,7 @@ func TestBackupHistoryUnreadTaskCannotCompleteRunningArchive(t *testing.T) {
 }
 
 func TestBackupHistoryCarryForwardCannotAccumulateLiveWindows(t *testing.T) {
+	t.Parallel()
 	for _, previousCount := range []int{200, 215} {
 		t.Run(fmt.Sprint(previousCount), func(t *testing.T) {
 			m := &Monitor{state: models.NewState()}
@@ -248,6 +252,7 @@ func TestBackupHistoryCarryForwardCannotAccumulateLiveWindows(t *testing.T) {
 // A new failure beyond a full overlapped page is evidence, but the window
 // still has a gap.
 func TestBackupHistoryOverlapKeepsFailuresAndCheckpoint(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	now := time.Now().UTC().Truncate(time.Second)
 	prior := now.Add(-2 * 24 * time.Hour)

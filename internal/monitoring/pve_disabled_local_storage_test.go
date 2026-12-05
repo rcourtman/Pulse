@@ -90,6 +90,7 @@ func newDisabledLocalBackupFixture(t *testing.T, kind string) (*pveReconciliatio
 }
 
 func TestPVEDisabledLocalStorageDoesNotLoseKnownHistory(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []string{"qemu", "lxc"} {
 		for _, reverse := range []bool{false, true} {
 			for _, cold := range []bool{false, true} {
@@ -182,6 +183,7 @@ func TestPVEDisabledLocalStorageDoesNotLoseKnownHistory(t *testing.T) {
 }
 
 func TestPVEDisabledLocalStorageUnknownAssignmentIsNotAbsence(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name   string
 		config []proxmox.Storage
@@ -217,6 +219,7 @@ func TestPVEDisabledLocalStorageUnknownAssignmentIsNotAbsence(t *testing.T) {
 }
 
 func TestPVEDisabledLocalStorageRespectsConfirmedRestriction(t *testing.T) {
+	t.Parallel()
 	for _, reverse := range []bool{false, true} {
 		t.Run(fmt.Sprintf("reverse=%t", reverse), func(t *testing.T) {
 			f, c := newDisabledLocalBackupFixture(t, "qemu")
@@ -240,6 +243,7 @@ func TestPVEDisabledLocalStorageRespectsConfirmedRestriction(t *testing.T) {
 }
 
 func TestPVEDisabledLocalStorageSharedReadStillCoversPeer(t *testing.T) {
+	t.Parallel()
 	for _, storageType := range []string{"dir", "nfs"} {
 		t.Run(storageType, func(t *testing.T) {
 			f, c := newDisabledLocalBackupFixture(t, "qemu")
@@ -262,6 +266,7 @@ func TestPVEDisabledLocalStorageSharedReadStillCoversPeer(t *testing.T) {
 }
 
 func TestPVEDisabledLocalStorageConfigCancellationDoesNotPublish(t *testing.T) {
+	t.Parallel()
 	f, c := newDisabledLocalBackupFixture(t, "qemu")
 	f.m.pollStorageBackupsWithNodes(context.Background(), "cluster", c, f.nodes, f.online)
 	f.wait(t)
@@ -288,6 +293,7 @@ func TestPVEDisabledLocalStorageConfigCancellationDoesNotPublish(t *testing.T) {
 // The standard Go suite checks this producer's lifecycle. Its optional export
 // feeds the real Backups consumer as evidence, not a separate application.
 func TestPVEDisabledLocalStorageAcceptedReadLifecycle(t *testing.T) {
+	t.Parallel()
 	f, c := newDisabledLocalBackupFixture(t, "lxc")
 	frames := map[string]any{}
 	for _, phase := range []string{"observed", "disabled", "assignment-unavailable", "recovered", "confirmed-empty"} {
@@ -333,6 +339,7 @@ func TestPVEDisabledLocalStorageAcceptedReadLifecycle(t *testing.T) {
 }
 
 func TestPVEDisabledLocalStorageAllSkippedRemainsUnavailable(t *testing.T) {
+	t.Parallel()
 	f, c := newDisabledLocalBackupFixture(t, "lxc")
 	f.m.pollStorageBackupsWithNodes(context.Background(), "cluster", c, f.nodes, f.online)
 	f.wait(t)
@@ -353,6 +360,7 @@ func TestPVEDisabledLocalStorageAllSkippedRemainsUnavailable(t *testing.T) {
 }
 
 func TestPVEDisabledLocalStorageDoesNotChangeAnotherConnection(t *testing.T) {
+	t.Parallel()
 	f, c := newDisabledLocalBackupFixture(t, "qemu")
 	otherRaw := []models.StorageBackup{{ID: "other-cluster-local-file", Instance: "other-cluster", Node: "node-b", StorageNode: "node-b", Storage: "local", VMID: 102, Time: f.client.at, CTime: f.client.at.Unix()}}
 	otherPoint := recoveryIngestTestPoint("pve-backup:other-cluster-file", "other-cluster", f.client.at)

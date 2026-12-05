@@ -70,6 +70,7 @@ func localArchiveIdentityFixture(t *testing.T, kind string) (*pveReconciliationF
 }
 
 func TestPVELocalArchiveIdentityLifecycle(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []string{"qemu", "lxc"} {
 		for _, reverse := range []bool{false, true} {
 			for _, cold := range []bool{false, true} {
@@ -171,6 +172,7 @@ func TestPVELocalArchiveIdentityLifecycle(t *testing.T) {
 }
 
 func TestPVELocalArchiveSharedIdentityControls(t *testing.T) {
+	t.Parallel()
 	for _, scope := range []string{"flag", "nfs", "cifs", "pbs"} {
 		for _, reverse := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/reverse=%t", scope, reverse), func(t *testing.T) {
@@ -195,6 +197,7 @@ func TestPVELocalArchiveSharedIdentityControls(t *testing.T) {
 }
 
 func TestPVELocalArchiveLegacyTransition(t *testing.T) {
+	t.Parallel()
 	for _, cold := range []bool{false, true} {
 		t.Run(fmt.Sprintf("cold=%t", cold), func(t *testing.T) {
 			f, c := localArchiveIdentityFixture(t, "qemu")
@@ -241,6 +244,7 @@ func TestPVELocalArchiveLegacyTransition(t *testing.T) {
 
 // Run by the ordinary Go suite; only the export is optional evidence transport.
 func TestPVELocalArchiveIdentityConsumerFrames(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []string{"qemu", "lxc"} {
 		f, c := localArchiveIdentityFixture(t, kind)
 		frames := map[string]any{}
@@ -298,6 +302,7 @@ func TestPVELocalArchiveIdentityConsumerFrames(t *testing.T) {
 }
 
 func TestPVELocalArchiveIdentityTuple(t *testing.T) {
+	t.Parallel()
 	// A black-box identity check: labels are not normalised, reordered or joined
 	// ambiguously. Timestamp, size and the guest's placement do not name a disk.
 	inputs := [][4]string{

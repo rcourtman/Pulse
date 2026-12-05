@@ -42,6 +42,7 @@ func (m *mockPVEClientForStorage) GetStorageContent(ctx context.Context, node, s
 }
 
 func TestMonitor_PollStorageBackupsWithNodes_Coverage(t *testing.T) {
+	t.Parallel()
 	// Setup
 	m := &Monitor{
 		state: models.NewState(),

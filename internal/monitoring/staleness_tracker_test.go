@@ -12,6 +12,7 @@ import (
 )
 
 func TestStalenessTracker_UpdateSuccess(t *testing.T) {
+	t.Parallel()
 	tracker := NewStalenessTracker(nil)
 	now := time.Now()
 
@@ -40,6 +41,7 @@ func TestStalenessTracker_UpdateSuccess(t *testing.T) {
 }
 
 func TestStalenessTracker_UpdateError(t *testing.T) {
+	t.Parallel()
 	tracker := NewStalenessTracker(nil)
 	now := time.Now()
 
@@ -59,6 +61,7 @@ func TestStalenessTracker_UpdateError(t *testing.T) {
 }
 
 func TestStalenessTracker_StalenessScore_Fresh(t *testing.T) {
+	t.Parallel()
 	tracker := NewStalenessTracker(nil)
 	tracker.SetBounds(10*time.Second, 5*time.Minute)
 
@@ -77,6 +80,7 @@ func TestStalenessTracker_StalenessScore_Fresh(t *testing.T) {
 }
 
 func TestStalenessTracker_StalenessScore_Stale(t *testing.T) {
+	t.Parallel()
 	tracker := NewStalenessTracker(nil)
 	tracker.SetBounds(10*time.Second, 60*time.Second) // max stale is 60s
 
@@ -102,6 +106,7 @@ func TestStalenessTracker_StalenessScore_Stale(t *testing.T) {
 }
 
 func TestStalenessTracker_StalenessScore_MaxStale(t *testing.T) {
+	t.Parallel()
 	tracker := NewStalenessTracker(nil)
 	tracker.SetBounds(10*time.Second, 60*time.Second)
 
@@ -125,6 +130,7 @@ func TestStalenessTracker_StalenessScore_MaxStale(t *testing.T) {
 }
 
 func TestStalenessTracker_StalenessScore_NoData(t *testing.T) {
+	t.Parallel()
 	tracker := NewStalenessTracker(nil)
 
 	score, ok := tracker.StalenessScore(InstanceTypePVE, "nonexistent")
@@ -137,6 +143,7 @@ func TestStalenessTracker_StalenessScore_NoData(t *testing.T) {
 }
 
 func TestStalenessTracker_StalenessScore_NeverSucceeded(t *testing.T) {
+	t.Parallel()
 	tracker := NewStalenessTracker(nil)
 
 	// Create entry with error but no success
@@ -154,6 +161,7 @@ func TestStalenessTracker_StalenessScore_NeverSucceeded(t *testing.T) {
 }
 
 func TestStalenessTracker_SetChangeHash(t *testing.T) {
+	t.Parallel()
 	tracker := NewStalenessTracker(nil)
 
 	payload1 := []byte("data v1")
@@ -177,6 +185,7 @@ func TestStalenessTracker_SetChangeHash(t *testing.T) {
 }
 
 func TestStalenessTracker_SetBounds(t *testing.T) {
+	t.Parallel()
 	tracker := NewStalenessTracker(nil)
 
 	// Set custom bounds
@@ -200,6 +209,7 @@ func TestStalenessTracker_SetBounds(t *testing.T) {
 }
 
 func TestStalenessTracker_SetBounds_ZeroValues(t *testing.T) {
+	t.Parallel()
 	tracker := NewStalenessTracker(nil)
 
 	// Try to set zero bounds (should be ignored)
@@ -221,6 +231,7 @@ func TestStalenessTracker_SetBounds_ZeroValues(t *testing.T) {
 }
 
 func TestStalenessTracker_MergeSnapshot(t *testing.T) {
+	t.Parallel()
 	tracker := NewStalenessTracker(nil)
 	t1 := time.Now().Add(-10 * time.Second)
 	t2 := time.Now().Add(-5 * time.Second)
@@ -263,6 +274,7 @@ func TestStalenessTracker_MergeSnapshot(t *testing.T) {
 }
 
 func TestStalenessTracker_Snapshot(t *testing.T) {
+	t.Parallel()
 	tracker := NewStalenessTracker(nil)
 	tracker.SetBounds(10*time.Second, 60*time.Second)
 
@@ -310,6 +322,7 @@ func TestStalenessTracker_Snapshot(t *testing.T) {
 }
 
 func TestStalenessTracker_Snapshot_Empty(t *testing.T) {
+	t.Parallel()
 	tracker := NewStalenessTracker(nil)
 
 	snapshots := tracker.Snapshot()
@@ -319,6 +332,7 @@ func TestStalenessTracker_Snapshot_Empty(t *testing.T) {
 }
 
 func TestStalenessTracker_SnapshotTypedPosture(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		tracker := NewStalenessTracker(nil)
 		tracker.SetBounds(0, time.Minute)
@@ -369,6 +383,7 @@ func BenchmarkStalenessTrackerSnapshot(b *testing.B) {
 }
 
 func TestStalenessTracker_Snapshot_Nil(t *testing.T) {
+	t.Parallel()
 	var tracker *StalenessTracker
 	snapshots := tracker.Snapshot()
 	if snapshots == nil {
@@ -380,6 +395,7 @@ func TestStalenessTracker_Snapshot_Nil(t *testing.T) {
 }
 
 func TestStalenessTracker_NilSafety(t *testing.T) {
+	t.Parallel()
 	var tracker *StalenessTracker
 
 	// All methods should handle nil gracefully
@@ -397,6 +413,7 @@ func TestStalenessTracker_NilSafety(t *testing.T) {
 }
 
 func TestStalenessTracker_ConcurrentAccess(t *testing.T) {
+	t.Parallel()
 	tracker := NewStalenessTracker(nil)
 
 	// Test concurrent access doesn't panic
@@ -418,6 +435,7 @@ func TestStalenessTracker_ConcurrentAccess(t *testing.T) {
 }
 
 func TestStalenessTracker_StalenessScore_ZeroMaxStaleUsesDefault(t *testing.T) {
+	t.Parallel()
 	// Create tracker and directly set maxStale to 0 to test the defensive fallback
 	tracker := &StalenessTracker{
 		entries:  make(map[freshnessTarget]FreshnessSnapshot),
@@ -446,6 +464,7 @@ func TestStalenessTracker_StalenessScore_ZeroMaxStaleUsesDefault(t *testing.T) {
 }
 
 func TestStalenessTracker_StalenessScore_FutureLastSuccess(t *testing.T) {
+	t.Parallel()
 	tracker := NewStalenessTracker(nil)
 
 	// Set LastSuccess in the future (clock skew scenario)
@@ -468,6 +487,7 @@ func TestStalenessTracker_StalenessScore_FutureLastSuccess(t *testing.T) {
 }
 
 func TestStalenessTracker_PeerMetricsCannotSupplyFirstSuccess(t *testing.T) {
+	t.Parallel()
 	// Create a minimal PollMetrics with lastSuccessByKey support
 	pm := &PollMetrics{
 		lastSuccessByKey: make(map[metricKey]time.Time),
@@ -498,6 +518,7 @@ func TestStalenessTracker_PeerMetricsCannotSupplyFirstSuccess(t *testing.T) {
 }
 
 func TestStalenessTracker_StalenessScore_NegativeMaxStaleUsesDefault(t *testing.T) {
+	t.Parallel()
 	// Create tracker and directly set maxStale to negative to test the defensive fallback
 	tracker := &StalenessTracker{
 		entries:  make(map[freshnessTarget]FreshnessSnapshot),
@@ -526,6 +547,7 @@ func TestStalenessTracker_StalenessScore_NegativeMaxStaleUsesDefault(t *testing.
 }
 
 func TestStalenessTracker_StalenessScore_ScoreClampedBetweenZeroAndOne(t *testing.T) {
+	t.Parallel()
 	// Test that score is always in [0, 1] range
 	tests := []struct {
 		name       string
@@ -601,6 +623,7 @@ func TestStalenessTracker_StalenessScore_ScoreClampedBetweenZeroAndOne(t *testin
 // This is defensive code that guards against future refactoring mistakes.
 
 func TestStalenessTracker_StoresExactTargetIdentity(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		tracker := NewStalenessTracker(nil)
 		const pveName = "lab::main"
@@ -638,6 +661,7 @@ func TestStalenessTracker_StoresExactTargetIdentity(t *testing.T) {
 }
 
 func TestStalenessTracker_MergeSnapshot_TableDriven(t *testing.T) {
+	t.Parallel()
 	baseTime := time.Date(2024, 1, 1, 12, 0, 0, 0, time.UTC)
 	olderTime := baseTime.Add(-10 * time.Second)
 	newerTime := baseTime.Add(10 * time.Second)
@@ -825,6 +849,7 @@ func TestStalenessTracker_MergeSnapshot_TableDriven(t *testing.T) {
 }
 
 func TestAdaptivePollFreshnessStaysWithOwningMonitor(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		// Both monitors publish into the same process-wide metrics collector.
 		// They are separately scheduled and happen to have one connection with

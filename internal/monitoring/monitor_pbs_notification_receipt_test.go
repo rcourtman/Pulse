@@ -17,6 +17,7 @@ import (
 // delivering to a person's device. Use real monitor callbacks and notification
 // rendering rather than invoking the transport directly.
 func TestPBSMetricObservationGapNotificationReceipts(t *testing.T) {
+	t.Parallel()
 	for _, restart := range []bool{false, true} {
 		name := "uninterrupted"
 		if restart {

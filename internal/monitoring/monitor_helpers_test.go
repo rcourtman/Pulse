@@ -13,30 +13,35 @@ import (
 // --- firstNonEmptyString ---
 
 func TestFirstNonEmptyString_ReturnsFirst(t *testing.T) {
+	t.Parallel()
 	if got := firstNonEmptyString("a", "b"); got != "a" {
 		t.Errorf("expected 'a', got %q", got)
 	}
 }
 
 func TestFirstNonEmptyString_SkipsEmpty(t *testing.T) {
+	t.Parallel()
 	if got := firstNonEmptyString("", "  ", "c"); got != "c" {
 		t.Errorf("expected 'c', got %q", got)
 	}
 }
 
 func TestFirstNonEmptyString_AllEmpty(t *testing.T) {
+	t.Parallel()
 	if got := firstNonEmptyString("", "  "); got != "" {
 		t.Errorf("expected empty, got %q", got)
 	}
 }
 
 func TestFirstNonEmptyString_NoArgs(t *testing.T) {
+	t.Parallel()
 	if got := firstNonEmptyString(); got != "" {
 		t.Errorf("expected empty, got %q", got)
 	}
 }
 
 func TestFirstNonEmptyString_Trims(t *testing.T) {
+	t.Parallel()
 	if got := firstNonEmptyString("  hello  "); got != "hello" {
 		t.Errorf("expected trimmed 'hello', got %q", got)
 	}
@@ -45,6 +50,7 @@ func TestFirstNonEmptyString_Trims(t *testing.T) {
 // --- proxmoxmapperKey ---
 
 func TestProxmoxmapperKey(t *testing.T) {
+	t.Parallel()
 	got := proxmoxmapperKey("pve1", "node1", 100)
 	if got != "pve1|node1|100" {
 		t.Errorf("expected 'pve1|node1|100', got %q", got)
@@ -52,6 +58,7 @@ func TestProxmoxmapperKey(t *testing.T) {
 }
 
 func TestProxmoxmapperKey_Trimmed(t *testing.T) {
+	t.Parallel()
 	got := proxmoxmapperKey("  pve1 ", " node1 ", 200)
 	if got != "pve1|node1|200" {
 		t.Errorf("expected trimmed key, got %q", got)
@@ -61,6 +68,7 @@ func TestProxmoxmapperKey_Trimmed(t *testing.T) {
 // --- timePtr ---
 
 func TestTimePtr_NonZero(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 	p := timePtr(now)
 	if p == nil || !p.Equal(now) {
@@ -69,6 +77,7 @@ func TestTimePtr_NonZero(t *testing.T) {
 }
 
 func TestTimePtr_Zero(t *testing.T) {
+	t.Parallel()
 	p := timePtr(time.Time{})
 	if p != nil {
 		t.Error("zero time should produce nil pointer")
@@ -76,6 +85,7 @@ func TestTimePtr_Zero(t *testing.T) {
 }
 
 func TestTimePtr_Independence(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 	p := timePtr(now)
 	// Mutating the original should not affect the pointer
@@ -90,24 +100,28 @@ func TestTimePtr_Independence(t *testing.T) {
 // --- clampUint64ToInt64 ---
 
 func TestClampUint64ToInt64_Normal(t *testing.T) {
+	t.Parallel()
 	if got := clampUint64ToInt64(42); got != 42 {
 		t.Errorf("expected 42, got %d", got)
 	}
 }
 
 func TestClampUint64ToInt64_MaxInt64(t *testing.T) {
+	t.Parallel()
 	if got := clampUint64ToInt64(uint64(math.MaxInt64)); got != math.MaxInt64 {
 		t.Errorf("expected MaxInt64, got %d", got)
 	}
 }
 
 func TestClampUint64ToInt64_Overflow(t *testing.T) {
+	t.Parallel()
 	if got := clampUint64ToInt64(uint64(math.MaxInt64) + 1); got != math.MaxInt64 {
 		t.Errorf("overflow should clamp to MaxInt64, got %d", got)
 	}
 }
 
 func TestClampUint64ToInt64_MaxUint64(t *testing.T) {
+	t.Parallel()
 	if got := clampUint64ToInt64(math.MaxUint64); got != math.MaxInt64 {
 		t.Errorf("MaxUint64 should clamp to MaxInt64, got %d", got)
 	}
@@ -116,18 +130,21 @@ func TestClampUint64ToInt64_MaxUint64(t *testing.T) {
 // --- isLegacyAgent ---
 
 func TestIsLegacyAgent_Unified(t *testing.T) {
+	t.Parallel()
 	if isLegacyAgent("unified") {
 		t.Error("unified agent should not be legacy")
 	}
 }
 
 func TestIsLegacyAgent_Empty(t *testing.T) {
+	t.Parallel()
 	if !isLegacyAgent("") {
 		t.Error("empty type should be legacy")
 	}
 }
 
 func TestIsLegacyAgent_Other(t *testing.T) {
+	t.Parallel()
 	if !isLegacyAgent("standalone") {
 		t.Error("non-unified type should be legacy")
 	}
@@ -136,6 +153,7 @@ func TestIsLegacyAgent_Other(t *testing.T) {
 // --- safePercentage ---
 
 func TestSafePercentage_Normal(t *testing.T) {
+	t.Parallel()
 	got := safePercentage(50, 200)
 	if got != 25.0 {
 		t.Errorf("expected 25.0, got %f", got)
@@ -143,12 +161,14 @@ func TestSafePercentage_Normal(t *testing.T) {
 }
 
 func TestSafePercentage_ZeroDivisor(t *testing.T) {
+	t.Parallel()
 	if safePercentage(100, 0) != 0 {
 		t.Error("zero divisor should return 0")
 	}
 }
 
 func TestSafePercentage_NaN(t *testing.T) {
+	t.Parallel()
 	if safePercentage(0, math.NaN()) != 0 {
 		t.Error("NaN result should return 0")
 	}
@@ -157,24 +177,28 @@ func TestSafePercentage_NaN(t *testing.T) {
 // --- safeFloat ---
 
 func TestSafeFloat_Normal(t *testing.T) {
+	t.Parallel()
 	if safeFloat(3.14) != 3.14 {
 		t.Error("normal float should pass through")
 	}
 }
 
 func TestSafeFloat_NaN(t *testing.T) {
+	t.Parallel()
 	if safeFloat(math.NaN()) != 0 {
 		t.Error("NaN should return 0")
 	}
 }
 
 func TestSafeFloat_Inf(t *testing.T) {
+	t.Parallel()
 	if safeFloat(math.Inf(1)) != 0 {
 		t.Error("Inf should return 0")
 	}
 }
 
 func TestSafeFloat_NegInf(t *testing.T) {
+	t.Parallel()
 	if safeFloat(math.Inf(-1)) != 0 {
 		t.Error("-Inf should return 0")
 	}
@@ -183,12 +207,14 @@ func TestSafeFloat_NegInf(t *testing.T) {
 // --- convertAgentSMARTAttributes ---
 
 func TestConvertAgentSMARTAttributes_Nil(t *testing.T) {
+	t.Parallel()
 	if convertAgentSMARTAttributes(nil) != nil {
 		t.Error("nil input should return nil")
 	}
 }
 
 func TestConvertAgentSMARTAttributes_CopiesPointers(t *testing.T) {
+	t.Parallel()
 	poh := int64(5000)
 	pc := int64(100)
 	pu := 15
@@ -215,18 +241,21 @@ func TestConvertAgentSMARTAttributes_CopiesPointers(t *testing.T) {
 // --- convertAgentSMARTToModels ---
 
 func TestConvertAgentSMARTToModels_Nil(t *testing.T) {
+	t.Parallel()
 	if convertAgentSMARTToModels(nil) != nil {
 		t.Error("nil input should return nil")
 	}
 }
 
 func TestConvertAgentSMARTToModels_Empty(t *testing.T) {
+	t.Parallel()
 	if convertAgentSMARTToModels([]agentshost.DiskSMART{}) != nil {
 		t.Error("empty input should return nil")
 	}
 }
 
 func TestConvertAgentSMARTToModels_FullConversion(t *testing.T) {
+	t.Parallel()
 	poh := int64(10000)
 	src := []agentshost.DiskSMART{
 		{
@@ -257,6 +286,7 @@ func TestConvertAgentSMARTToModels_FullConversion(t *testing.T) {
 }
 
 func TestConvertAgentThermalStateToModels_CopiesValues(t *testing.T) {
+	t.Parallel()
 	thermalWarningLevel := 0
 	performanceWarningLevel := 1
 	cpuPowerStatus := 2
@@ -292,12 +322,14 @@ func TestConvertAgentThermalStateToModels_CopiesValues(t *testing.T) {
 // --- convertDockerSwarmInfo ---
 
 func TestConvertDockerSwarmInfo_Nil(t *testing.T) {
+	t.Parallel()
 	if convertDockerSwarmInfo(nil) != nil {
 		t.Error("nil input should return nil")
 	}
 }
 
 func TestConvertDockerSwarmInfo_StandaloneInactive(t *testing.T) {
+	t.Parallel()
 	result := convertDockerSwarmInfo(&agentsdocker.SwarmInfo{
 		NodeRole:   "worker",
 		LocalState: "inactive",
@@ -309,6 +341,7 @@ func TestConvertDockerSwarmInfo_StandaloneInactive(t *testing.T) {
 }
 
 func TestConvertDockerSwarmInfo_Conversion(t *testing.T) {
+	t.Parallel()
 	src := &agentsdocker.SwarmInfo{
 		NodeID:           "node-1",
 		NodeRole:         "manager",
@@ -334,18 +367,21 @@ func TestConvertDockerSwarmInfo_Conversion(t *testing.T) {
 // --- convertDockerTasks ---
 
 func TestConvertDockerTasks_Nil(t *testing.T) {
+	t.Parallel()
 	if convertDockerTasks(nil) != nil {
 		t.Error("nil input should return nil")
 	}
 }
 
 func TestConvertDockerTasks_Empty(t *testing.T) {
+	t.Parallel()
 	if convertDockerTasks([]agentsdocker.Task{}) != nil {
 		t.Error("empty input should return nil")
 	}
 }
 
 func TestConvertDockerTasks_WithTimestamps(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 	src := []agentsdocker.Task{
 		{
@@ -372,12 +408,14 @@ func TestConvertDockerTasks_WithTimestamps(t *testing.T) {
 // --- convertDockerServices ---
 
 func TestConvertDockerServices_Nil(t *testing.T) {
+	t.Parallel()
 	if convertDockerServices(nil) != nil {
 		t.Error("nil input should return nil")
 	}
 }
 
 func TestConvertDockerServices_WithLabelsAndPorts(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 	src := []agentsdocker.Service{
 		{
@@ -423,6 +461,7 @@ func TestConvertDockerServices_WithLabelsAndPorts(t *testing.T) {
 // --- convertDockerServices label independence ---
 
 func TestConvertDockerServices_LabelIsolation(t *testing.T) {
+	t.Parallel()
 	src := []agentsdocker.Service{
 		{
 			ID:     "svc-1",
@@ -440,6 +479,7 @@ func TestConvertDockerServices_LabelIsolation(t *testing.T) {
 // --- convertDockerNodes ---
 
 func TestConvertDockerNodes_WithManagerFields(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	updated := now.Add(5 * time.Minute)
 	src := []agentsdocker.Node{
@@ -486,6 +526,7 @@ func TestConvertDockerNodes_WithManagerFields(t *testing.T) {
 // --- extractSnapshotName ---
 
 func TestExtractSnapshotName_WithAt(t *testing.T) {
+	t.Parallel()
 	got := extractSnapshotName("local:vm-100-disk-0@snap1")
 	if got != "snap1" {
 		t.Errorf("expected 'snap1', got %q", got)
@@ -493,6 +534,7 @@ func TestExtractSnapshotName_WithAt(t *testing.T) {
 }
 
 func TestExtractSnapshotName_NoAt(t *testing.T) {
+	t.Parallel()
 	got := extractSnapshotName("local:vm-100-disk-0")
 	if got != "" {
 		t.Errorf("expected empty, got %q", got)
@@ -500,12 +542,14 @@ func TestExtractSnapshotName_NoAt(t *testing.T) {
 }
 
 func TestExtractSnapshotName_Empty(t *testing.T) {
+	t.Parallel()
 	if extractSnapshotName("") != "" {
 		t.Error("empty input should return empty")
 	}
 }
 
 func TestExtractSnapshotName_NoColon(t *testing.T) {
+	t.Parallel()
 	got := extractSnapshotName("vm-100@snap2")
 	if got != "snap2" {
 		t.Errorf("expected 'snap2' even without storage prefix, got %q", got)
@@ -515,6 +559,7 @@ func TestExtractSnapshotName_NoColon(t *testing.T) {
 // --- convertAgentCephToGlobalCluster ---
 
 func TestConvertAgentCephToGlobalCluster_BasicFields(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 	ceph := &agentshost.CephCluster{
 		FSID: "abc-123",
@@ -550,6 +595,7 @@ func TestConvertAgentCephToGlobalCluster_BasicFields(t *testing.T) {
 }
 
 func TestConvertAgentCephToGlobalCluster_EmptyFSID(t *testing.T) {
+	t.Parallel()
 	ceph := &agentshost.CephCluster{
 		Health: agentshost.CephHealth{Status: "HEALTH_WARN"},
 	}
@@ -560,6 +606,7 @@ func TestConvertAgentCephToGlobalCluster_EmptyFSID(t *testing.T) {
 }
 
 func TestConvertAgentCephToGlobalCluster_HealthMessages(t *testing.T) {
+	t.Parallel()
 	ceph := &agentshost.CephCluster{
 		Health: agentshost.CephHealth{
 			Status: "HEALTH_WARN",

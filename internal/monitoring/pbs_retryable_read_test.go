@@ -17,6 +17,7 @@ import (
 // retry/replay experiment, native backup or guest operation. A rate/timeout
 // response must retain only already observed files, never refresh their proof.
 func TestPBSRetryableReadLifecycle(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []string{"vm", "ct"} {
 		for _, stage := range []string{"namespace", "groups", "snapshots"} {
 			for _, status := range []int{http.StatusRequestTimeout, http.StatusTooManyRequests} {
@@ -115,6 +116,7 @@ func (f *pbsNamespaceContinuityFixture) collectRetryable(t *testing.T, stage str
 }
 
 func TestPBSRetryableReadWithoutCacheDoesNotInventFiles(t *testing.T) {
+	t.Parallel()
 	for _, stage := range []string{"namespace", "groups", "snapshots"} {
 		for _, status := range []int{http.StatusRequestTimeout, http.StatusTooManyRequests} {
 			t.Run(fmt.Sprintf("%s/%d", stage, status), func(t *testing.T) {
@@ -132,5 +134,6 @@ func TestPBSRetryableReadWithoutCacheDoesNotInventFiles(t *testing.T) {
 // A canceled prior read cannot release a replacement's current claim or
 // erase the binding which survives an exhausted child collection budget.
 func TestPBSBudgetOldCompletionCannotReleaseNewClaim(t *testing.T) {
+	t.Parallel()
 	exercisePBSBudgetOldCompletion(t)
 }
