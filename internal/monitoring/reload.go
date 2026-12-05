@@ -159,8 +159,8 @@ func (rm *ReloadableMonitor) Reload() error {
 		return err
 	}
 
-	// A reload takes about a second and replaces every monitor, and not every
-	// caller is an administrator: an agent's re-registration asks for one too.
+	// A reload replaces every monitor, and not every caller is an
+	// administrator: an agent's re-registration asks for one too.
 	// Join the reload that is waiting to begin rather than adding another;
 	// only a reload that has begun may have missed this caller's change and
 	// needs a successor. Callers that arrive during a reload wait for mu
@@ -252,8 +252,8 @@ func (rm *ReloadableMonitor) doReload() error {
 		rm.cancel()
 	}
 
-	// Stop the underlying multi-tenant monitor to ensure its global context is canceled
-	// and all child monitors are stopped.
+	// A successful stop is the handover boundary: admission is closed, tenant
+	// lifetimes have returned, and their stores have been stopped.
 	if rm.mtMonitor != nil {
 		if err := rm.mtMonitor.stop(); err != nil {
 			// Keep the retired manager as the owner of its incomplete loops and
@@ -263,9 +263,6 @@ func (rm *ReloadableMonitor) doReload() error {
 			return fmt.Errorf("reloadable monitor stop previous runtime: %w", err)
 		}
 	}
-
-	// Wait a moment for cleanup
-	time.Sleep(1 * time.Second)
 
 	// Authentication middleware and API handlers retain the original runtime
 	// configuration. Refresh that object so the replacement default monitor also

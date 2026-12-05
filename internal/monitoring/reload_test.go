@@ -5,6 +5,7 @@ import (
 	"errors"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/alerts"
@@ -92,7 +93,7 @@ func TestReloadableMonitor_Lifecycle_Coverage(t *testing.T) {
 		errChan <- rm.Reload()
 	}()
 
-	// Wait for reload (it sleeps for 1s in doReload)
+	// Wait for the reload handshake to return the replacement result.
 	select {
 	case err := <-errChan:
 		require.NoError(t, err)
@@ -172,6 +173,8 @@ func TestReloadKeepsTokenChangesCommittedWhileItRuns(t *testing.T) {
 	t.Cleanup(rm.Stop)
 
 	retired := rm.GetMultiTenantMonitor()
+	release := holdReloadTenantLifetime(retired)
+	defer release()
 	reloaded := make(chan error, 1)
 	go func() { reloaded <- rm.Reload() }()
 	// The reload reads its replacement configuration, then stops the previous
@@ -193,6 +196,7 @@ func TestReloadKeepsTokenChangesCommittedWhileItRuns(t *testing.T) {
 	config.Mu.Unlock()
 	require.NotNil(t, removed)
 	require.NoError(t, saveErr)
+	release()
 	require.NoError(t, <-reloaded)
 
 	config.Mu.RLock()
@@ -437,39 +441,44 @@ func TestReloadHandshakeResult(t *testing.T) {
 // waiting behind a running reload share one successor instead of one each.
 func TestReloadCallersWaitingBehindARunningReloadShareOne(t *testing.T) {
 	t.Setenv("PULSE_DATA_DIR", t.TempDir())
-	cfg, err := config.LoadWithoutLoggingInit()
-	require.NoError(t, err)
-	rm, err := NewReloadableMonitor(cfg, config.NewMultiTenantPersistence(cfg.DataPath), nil)
-	require.NoError(t, err)
-	ctx, cancel := context.WithCancel(context.Background())
-	t.Cleanup(cancel)
-	rm.Start(ctx)
-	t.Cleanup(rm.Stop)
+	synctest.Test(t, func(t *testing.T) {
+		cfg, err := config.LoadWithoutLoggingInit()
+		require.NoError(t, err)
+		rm, err := NewReloadableMonitor(cfg, nil, nil)
+		require.NoError(t, err)
+		ctx, cancel := context.WithCancel(t.Context())
+		rm.parentCtx = ctx
+		defer rm.Stop()
+		defer cancel()
 
-	const callers = 12
-	results := make(chan error, callers+1)
-	go func() { results <- rm.Reload() }()
-	// doReload holds the write lock from start to finish, including its
-	// one-second wait for the previous runtime.
-	require.Eventually(t, func() bool {
-		if rm.mu.TryRLock() {
-			rm.mu.RUnlock()
-			return false
-		}
-		return true
-	}, 5*time.Second, time.Millisecond, "first reload did not begin")
-	started := time.Now()
-	for i := 0; i < callers; i++ {
+		retired := rm.GetMultiTenantMonitor()
+		release := holdReloadTenantLifetime(retired)
+		defer release()
+
+		const callers = 12
+		results := make(chan error, callers+1)
 		go func() { results <- rm.Reload() }()
-	}
-	for i := 0; i < callers+1; i++ {
+		// Drive the watcher's request channel so the second reload cannot
+		// start until all callers behind the write lock have been admitted.
+		firstReply := <-rm.reloadChan
+		go func() { firstReply <- rm.doReload() }()
+		<-retired.globalCtx.Done()
+		for range callers {
+			go func() { results <- rm.Reload() }()
+		}
+		release()
+		secondReply := <-rm.reloadChan
+		synctest.Wait()
+		require.Len(t, results, 1, "callers behind the write lock need a successor")
 		require.NoError(t, <-results)
-	}
-	elapsed := time.Since(started)
-	// The running reload may have missed what these callers saved, so they
-	// get a reload that begins after it; one each would take twelve seconds.
-	require.Greater(t, elapsed, time.Second, "callers were answered by the reload that was already running")
-	require.Less(t, elapsed, 6*time.Second, "callers waiting for a reload did not share one")
+		secondReply <- rm.doReload()
+		synctest.Wait()
+		require.Len(t, results, callers, "all callers must share the same successor")
+		for range callers {
+			require.NoError(t, <-results)
+		}
+		require.Empty(t, rm.reloadChan, "no redundant reload should be queued")
+	})
 }
 
 func TestReloadBeforeStart(t *testing.T) {
