@@ -192,13 +192,18 @@ func (m *Monitor) poll(ctx context.Context, wsHub *websocket.Hub) {
 	// events here: a blocked debug sink must not occupy these slots or
 	// accumulate a waiting goroutine on each skipped tick.
 	currentCount := atomic.AddInt32(&m.activePollCount, 1)
-	if currentCount > 2 {
+	if currentCount > maxConcurrentPollCycles {
 		atomic.AddInt32(&m.activePollCount, -1)
 		return
 	}
 	defer atomic.AddInt32(&m.activePollCount, -1)
 
 	startTime := time.Now()
+	if m.taskQueue != nil {
+		cycles := &m.taskQueue.cycleProgress
+		slot := cycles.begin(startTime)
+		defer cycles.finish(slot)
+	}
 	progress := m.pollWorkProgress()
 	id := progress.beginPhase(pollWorkPlanning, startTime)
 	defer progress.finishPhase(id)

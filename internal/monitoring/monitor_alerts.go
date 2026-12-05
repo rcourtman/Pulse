@@ -126,11 +126,9 @@ func (m *Monitor) markDeadManMonitoringProgress(at time.Time) {
 const deadManPollStallGrace = 2 * time.Minute
 
 // deadManMonitoringProgress is the progress the external watchdog checks. The
-// monitor loop's own ticker proves the loop is scheduling, but not that polls
-// return or that agent reports are applied: when every claimed poll has been
-// out past its timeout and none has come back, or agent report applies are
-// wedged without a recent completion, report the earliest such progress
-// instead so the watchdog signals a stall rather than a healthy heartbeat.
+// monitor loop's own ticker does not prove that ordinary poll cycles can run,
+// claims return, or agent reports are applied. Report the earliest progress
+// from any stalled path instead of sending a healthy heartbeat.
 func (m *Monitor) deadManMonitoringProgress() time.Time {
 	if m == nil {
 		return time.Time{}
@@ -140,7 +138,13 @@ func (m *Monitor) deadManMonitoringProgress() time.Time {
 		progress = time.Unix(0, value).UTC()
 	}
 	now := time.Now()
-	if stalledAt, stalled := m.taskQueue.pollClaimStall(now, m.taskExecutionTimeout("")+deadManPollStallGrace); stalled && (progress.IsZero() || stalledAt.Before(progress)) {
+	pollBudget := m.taskExecutionTimeout("") + deadManPollStallGrace
+	if m.taskQueue != nil {
+		if stalledAt := m.taskQueue.cycleProgress.stalledSince(now, pollBudget); !stalledAt.IsZero() && (progress.IsZero() || stalledAt.Before(progress)) {
+			progress = stalledAt.UTC()
+		}
+	}
+	if stalledAt, stalled := m.taskQueue.pollClaimStall(now, pollBudget); stalled && (progress.IsZero() || stalledAt.Before(progress)) {
 		progress = stalledAt.UTC()
 	}
 	if stalledAt, stalled := m.agentReportApplies.stall(now, agentReportApplyStallAfter); stalled && (progress.IsZero() || stalledAt.Before(progress)) {

@@ -10036,6 +10036,17 @@ back still counts.
 replacement with a wedged sibling through the remote signal, status and local
 stall alert. `TestWatchdogDoesNotCountBreakerDeferralAsPollProgress` exercises the worker
 deferral and retry through the external signal and local stall alert.
+The watchdog also checks both ordinary poll cycle slots, including planning
+before claims exist and post-plan alert-state projection. If both cycles are
+still in flight after the poll timeout plus grace, the newer cycle's start
+marks when all ordinary capacity became occupied. One old cycle, a recent
+sibling, or a detached Availability plan is not enough to trigger this rule.
+The ages are local to the scheduler and independent of Prometheus and the
+queue's work lock. When one slot returns, this rule stops reporting a stall;
+the loop, claim and agent checks still apply.
+`TestWatchdogReportsBothOrdinaryPollCyclesStalled` holds both provider roster
+reads before any work reaches the queue, exercises the remote heartbeat and
+`/fail`, checks the standing alert, and verifies that planning resumes.
 Agent intake is checked the same way, because host, Docker and Kubernetes
 reports are applied on request goroutines rather than through the poll
 scheduler, and an agent-only install has an empty queue.
@@ -10048,8 +10059,8 @@ that completion is less than three minutes old. This is where the rules differ:
 unlike a scheduled poll,
 report intake has no next scheduled run to wait for, so one older completion
 must not hide an apply that is still stuck. When there is an intake stall,
-`deadManMonitoringProgress` reports the earliest of the loop marker, the poll
-stall time and the intake stall time. A rejected report is not progress, an
+`deadManMonitoringProgress` reports the earliest of the loop marker, the
+ordinary cycle, claimed poll and intake stall times. A rejected report is not progress, an
 apply that panics still leaves the in-flight set, and no apply in flight is
 never a stall. `TestAgentReportApplyProgressStall`,
 `TestDeadManMonitoringProgressReportsWedgedAgentReports` and
