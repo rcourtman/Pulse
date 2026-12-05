@@ -237,6 +237,10 @@ type Agent struct {
 	// rejected token does not spam the log every report interval. Only touched
 	// from the single-threaded report loop (process/flushBuffer).
 	lastAuthFailureLog time.Time
+
+	// nvidiaSMIWedgedWarned logs once when nvidia-smi hangs in the kernel and
+	// resets once GPU collection succeeds again.
+	nvidiaSMIWedgedWarned atomic.Bool
 }
 
 const defaultInterval = 30 * time.Second
