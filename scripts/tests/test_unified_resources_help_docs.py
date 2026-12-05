@@ -122,6 +122,40 @@ class UnifiedResourcesHelpDocsTest(unittest.TestCase):
             with self.subTest(banner_phrase=phrase):
                 self.assertIn(phrase, banner_text)
 
+    def test_proxmox_tab_stale_banner_help_matches_runtime(self):
+        banner_text = " ".join(
+            doc("docs/UNIFIED_RESOURCES.md")
+            .split("### Platform stale-reading banners\n", 1)[1]
+            .split("\n## ", 1)[0]
+            .split()
+        )
+        ceph_table = doc("frontend-modern/src/features/proxmox/ProxmoxCephTable.tsx")
+        repl_table = doc(
+            "frontend-modern/src/features/proxmox/ProxmoxReplicationTable.tsx"
+        )
+        pmg_table = doc(
+            "frontend-modern/src/features/proxmox/ProxmoxMailGatewayTable.tsx"
+        )
+        helper = doc("frontend-modern/src/features/platformPage/staleSourceSummary.ts")
+
+        self.assertIn("sourceLabel: 'Proxmox'", ceph_table)
+        self.assertIn("moreNoun: ['more cluster', 'more clusters']", ceph_table)
+        self.assertIn("sourceLabel: 'Proxmox'", repl_table)
+        self.assertIn("['more source', 'more sources']", repl_table)
+        self.assertIn("['more node', 'more nodes']", repl_table)
+        self.assertIn("sourceLabel: 'Mail Gateway'", pmg_table)
+        self.assertIn("moreNoun: ['more gateway', 'more gateways']", pmg_table)
+        self.assertIn("Last ${options.sourceLabel} reading: ${list}.", helper)
+
+        for phrase in (
+            "names up to three stale sources, longest silence first",
+            "lists affected Ceph clusters (`Last Proxmox reading: ...`, counting additional clusters as `more cluster` / `more clusters`)",
+            "lists affected replication nodes or sources (`Last Proxmox reading: ...`, counting additional entries as `more node` / `more nodes` or `more source` / `more sources` when falling back to an instance name)",
+            "lists affected Mail Gateways (`Last Mail Gateway reading: ...`, counting additional gateways as `more gateway` / `more gateways`)",
+        ):
+            with self.subTest(proxmox_banner_phrase=phrase):
+                self.assertIn(phrase, banner_text)
+
 
 if __name__ == "__main__":
     unittest.main()

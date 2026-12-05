@@ -315,8 +315,12 @@ protected retry slot without counting as a returned poll, so breaker deferrals
 do not hide a polling stall from the watchdog or its standing stall alert. A
 later admitted poll that runs and returns still counts. It also sends
 `/fail` when an agent report has been processing for three minutes and no other
-agent report has been applied since it started, which covers installs that
-only use agents. One stuck system or agent does not trigger `/fail` while
+agent report has been applied within the last three minutes since it started,
+which covers installs that only use agents. Unlike scheduled polling, agent
+intake has no next scheduled run to wait for, so an older sibling completion
+expires after three minutes and does not hide a still-wedged report
+indefinitely (with no applies in flight, an idle agent intake is never
+stalled). One stuck system or agent does not trigger `/fail` while
 Pulse keeps polling the others or applying their reports, even if they are
 polled only every few minutes. A heartbeat does not show that every poll
 succeeded, every agent report was accepted or alert rules ran. A `200` from

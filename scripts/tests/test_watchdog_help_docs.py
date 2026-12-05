@@ -423,12 +423,17 @@ class WatchdogHelpDocsTest(unittest.TestCase):
         api_mirror = ROOT / "frontend-modern/public/docs/API.md"
         self.assertEqual(api_doc.read_bytes(), api_mirror.read_bytes())
 
+        alerting_doc = ROOT / "docs/ALERTING.md"
+        alerting_mirror = ROOT / "frontend-modern/public/docs/ALERTING.md"
+        self.assertEqual(alerting_doc.read_bytes(), alerting_mirror.read_bytes())
+
         intake_src = (
             ROOT / "internal/monitoring/agent_report_apply_progress.go"
         ).read_text(encoding="utf-8")
         for token in (
             "const agentReportApplyStallAfter = 3 * time.Minute",
             "func (p *agentReportApplyProgress) stall(",
+            "!p.returnedAt.Before(newestWedged) && now.Sub(p.returnedAt) < after",
         ):
             with self.subTest(intake_token=token):
                 self.assertIn(token, intake_src)
@@ -437,11 +442,19 @@ class WatchdogHelpDocsTest(unittest.TestCase):
         for phrase in (
             "GET /api/alerts/deadman/status",
             "last poll or agent-intake progress while stalled",
-            "monitor_stalled also triggers (and Pulse sends /fail) when a Host, Docker, or Kubernetes agent report apply has been running for three minutes with no other apply completing since it started",
+            "monitor_stalled also triggers (and Pulse sends /fail) when a Host, Docker, or Kubernetes agent report apply has been running for three minutes with no other apply completing within the last three minutes since it started (an older sibling completion expires after three minutes so it cannot hide a still-wedged apply indefinitely, while an idle intake with no applies in flight is never stalled)",
             "one stuck agent does not trip it if other agent reports keep completing",
         ):
             with self.subTest(api_phrase=phrase):
                 self.assertIn(phrase, api_text)
+
+        alerting_text = plain(alerting_doc.read_text(encoding="utf-8"))
+        for phrase in (
+            "when an agent report has been processing for three minutes and no other agent report has been applied within the last three minutes since it started",
+            "an older sibling completion expires after three minutes and does not hide a still-wedged report indefinitely (with no applies in flight, an idle agent intake is never stalled)",
+        ):
+            with self.subTest(alerting_phrase=phrase):
+                self.assertIn(phrase, alerting_text)
 
     def test_breaker_deferral_watchdog_and_poll_phase_help_match_runtime(self) -> None:
         task_queue_src = (ROOT / "internal/monitoring/task_queue.go").read_text(encoding="utf-8")

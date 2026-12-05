@@ -1385,9 +1385,11 @@ it, use the snooze and unsnooze endpoints below.
   delivery failure state, and the most recent restart interruption, never
   including the URL or endpoint fingerprint. `monitor_stalled` also triggers
   (and Pulse sends `/fail`) when a Host, Docker, or Kubernetes agent report
-  apply has been running for three minutes with no other apply completing since
-  it started, while one stuck agent does not trip it if other agent reports keep
-  completing. A scheduled poll deferred before execution by a circuit breaker's
+  apply has been running for three minutes with no other apply completing within
+  the last three minutes since it started (an older sibling completion expires
+  after three minutes so it cannot hide a still-wedged apply indefinitely, while
+  an idle intake with no applies in flight is never stalled), whereas one stuck
+  agent does not trip it if other agent reports keep completing. A scheduled poll deferred before execution by a circuit breaker's
   retry deadline keeps its protected retry slot without counting as poll
   progress toward clearing or preventing `monitor_stalled`, while a later
   admitted poll that runs and returns still counts. When monitoring progress recovers after a stall,
