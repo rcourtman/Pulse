@@ -12,6 +12,7 @@ import (
 )
 
 func TestResolvedNtfyTruncatedResponseRetainsVerdict(t *testing.T) {
+	t.Parallel()
 	for _, code := range []int{200, 401, 403, 421, 422, 423, 425, 429, 503} {
 		t.Run(strconv.Itoa(code), func(t *testing.T) {
 			server := newIPv4HTTPServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -40,6 +41,7 @@ func TestResolvedNtfyTruncatedResponseRetainsVerdict(t *testing.T) {
 }
 
 func TestResolvedNtfyRejectionAuditAndOperatorRetry(t *testing.T) {
+	t.Parallel()
 	var repaired atomic.Bool
 	var requests atomic.Int32
 	server := newIPv4HTTPServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

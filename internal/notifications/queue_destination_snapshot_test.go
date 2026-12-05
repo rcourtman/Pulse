@@ -17,6 +17,7 @@ import (
 // edit/Test, persistent restart, operator retry and a new normal alert together.
 // This records existing snapshot semantics, not a new replay policy.
 func TestQueuedWebhookDestinationEditDoesNotRewriteRetainedDelivery(t *testing.T) {
+	t.Parallel()
 	for _, policy := range []string{"enabled", "destination-disabled", "removed", "globally-paused"} {
 		t.Run(policy, func(t *testing.T) {
 			type request struct {

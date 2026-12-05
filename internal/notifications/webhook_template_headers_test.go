@@ -56,6 +56,7 @@ var damagedContentTypeHeaders = map[string]map[string]string{
 }
 
 func TestRealTelegramAlertWithDamagedContentTypeStillSendsText(t *testing.T) {
+	t.Parallel()
 	for name, headers := range damagedContentTypeHeaders {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -117,6 +118,7 @@ func TestRealTelegramAlertWithDamagedContentTypeStillSendsText(t *testing.T) {
 // Test and real deliveries must agree on headers for every built-in service,
 // so a passing Test predicts real delivery.
 func TestBuiltInServiceDeliveriesSendTemplateHeadersLikeTest(t *testing.T) {
+	t.Parallel()
 	for _, tmpl := range GetWebhookTemplates() {
 		if tmpl.Service == "generic" {
 			continue
@@ -181,6 +183,7 @@ func TestBuiltInServiceDeliveriesSendTemplateHeadersLikeTest(t *testing.T) {
 
 // A custom template means the user owns the body, so their headers stand.
 func TestCustomTemplateDeliveryKeepsStoredContentType(t *testing.T) {
+	t.Parallel()
 	url, captured := newWebhookCaptureServer(t)
 	m := NewNotificationManager("")
 	t.Cleanup(m.Stop)
@@ -212,6 +215,7 @@ func TestCustomTemplateDeliveryKeepsStoredContentType(t *testing.T) {
 // template headers to fall back on, so an empty stored Content-Type must not
 // replace the default and leave the receiver unable to parse the JSON body.
 func TestGenericWebhookBlankStoredHeaderKeepsDefaultContentType(t *testing.T) {
+	t.Parallel()
 	url, captured := newWebhookCaptureServer(t)
 	m := NewNotificationManager("")
 	t.Cleanup(m.Stop)

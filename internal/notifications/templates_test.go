@@ -9,6 +9,7 @@ import (
 const legacyPagerDutyAlertIdentifierField = `"alert_id": "{{.ID}}"`
 
 func TestGetEmailProviders(t *testing.T) {
+	t.Parallel()
 	providers := GetEmailProviders()
 
 	if len(providers) == 0 {
@@ -50,6 +51,7 @@ func TestGetEmailProviders(t *testing.T) {
 }
 
 func TestGetEmailProviders_KnownProviders(t *testing.T) {
+	t.Parallel()
 	providers := GetEmailProviders()
 
 	// Expected providers that should exist
@@ -75,6 +77,7 @@ func TestGetEmailProviders_KnownProviders(t *testing.T) {
 }
 
 func TestGetEmailProviders_GmailSettings(t *testing.T) {
+	t.Parallel()
 	providers := GetEmailProviders()
 
 	var gmail *EmailProvider
@@ -104,6 +107,7 @@ func TestGetEmailProviders_GmailSettings(t *testing.T) {
 }
 
 func TestGetEmailProviders_SendGridSettings(t *testing.T) {
+	t.Parallel()
 	providers := GetEmailProviders()
 
 	var sendgrid *EmailProvider
@@ -131,6 +135,7 @@ func TestGetEmailProviders_SendGridSettings(t *testing.T) {
 }
 
 func TestGetEmailProviders_CustomServerSettings(t *testing.T) {
+	t.Parallel()
 	providers := GetEmailProviders()
 
 	var custom *EmailProvider
@@ -152,6 +157,7 @@ func TestGetEmailProviders_CustomServerSettings(t *testing.T) {
 }
 
 func TestGetWebhookTemplates(t *testing.T) {
+	t.Parallel()
 	templates := GetWebhookTemplates()
 
 	if len(templates) == 0 {
@@ -230,6 +236,7 @@ func TestGetWebhookTemplates(t *testing.T) {
 }
 
 func TestGetWebhookTemplates_KnownServices(t *testing.T) {
+	t.Parallel()
 	templates := GetWebhookTemplates()
 
 	// Expected services that should exist
@@ -256,6 +263,7 @@ func TestGetWebhookTemplates_KnownServices(t *testing.T) {
 }
 
 func TestGetWebhookTemplates_Descriptions(t *testing.T) {
+	t.Parallel()
 	templates := GetWebhookTemplates()
 	for _, tmpl := range templates {
 		if tmpl.Description == "" {
@@ -265,6 +273,7 @@ func TestGetWebhookTemplates_Descriptions(t *testing.T) {
 }
 
 func TestGetWebhookTemplates_DiscordSettings(t *testing.T) {
+	t.Parallel()
 	templates := GetWebhookTemplates()
 
 	var discord *WebhookTemplate
@@ -301,6 +310,7 @@ func TestGetWebhookTemplates_DiscordSettings(t *testing.T) {
 }
 
 func TestGetWebhookTemplates_SlackSettings(t *testing.T) {
+	t.Parallel()
 	templates := GetWebhookTemplates()
 
 	var slack *WebhookTemplate
@@ -334,6 +344,7 @@ func TestGetWebhookTemplates_SlackSettings(t *testing.T) {
 }
 
 func TestGetWebhookTemplates_TelegramSettings(t *testing.T) {
+	t.Parallel()
 	templates := GetWebhookTemplates()
 
 	var telegram *WebhookTemplate
@@ -367,6 +378,7 @@ func TestGetWebhookTemplates_TelegramSettings(t *testing.T) {
 }
 
 func TestGetWebhookTemplates_PagerDutySettings(t *testing.T) {
+	t.Parallel()
 	templates := GetWebhookTemplates()
 
 	var pagerduty *WebhookTemplate
@@ -411,6 +423,7 @@ func TestGetWebhookTemplates_PagerDutySettings(t *testing.T) {
 }
 
 func TestGetWebhookTemplates_GenericSettings(t *testing.T) {
+	t.Parallel()
 	templates := GetWebhookTemplates()
 
 	var generic *WebhookTemplate
@@ -456,6 +469,7 @@ func TestGetWebhookTemplates_GenericSettings(t *testing.T) {
 }
 
 func TestGetWebhookTemplates_PayloadTemplatesHaveRequiredFields(t *testing.T) {
+	t.Parallel()
 	templates := GetWebhookTemplates()
 
 	// All templates should include these alert fields in their payload
@@ -480,6 +494,7 @@ func TestGetWebhookTemplates_PayloadTemplatesHaveRequiredFields(t *testing.T) {
 }
 
 func TestEmailProviderConfig_Fields(t *testing.T) {
+	t.Parallel()
 	cfg := EmailProviderConfig{
 		Provider:      "gmail",
 		ReplyTo:       "reply@example.com",
@@ -518,6 +533,7 @@ func TestEmailProviderConfig_Fields(t *testing.T) {
 }
 
 func TestWebhookTemplate_Fields(t *testing.T) {
+	t.Parallel()
 	tmpl := WebhookTemplate{
 		Service:         "test",
 		Label:           "Test",
@@ -556,6 +572,7 @@ func TestWebhookTemplate_Fields(t *testing.T) {
 }
 
 func TestEmailProvider_Fields(t *testing.T) {
+	t.Parallel()
 	provider := EmailProvider{
 		Name:         "Test Provider",
 		SMTPHost:     "smtp.test.com",
@@ -587,6 +604,7 @@ func TestEmailProvider_Fields(t *testing.T) {
 }
 
 func TestGetWebhookTemplates_TemplatesAreValid(t *testing.T) {
+	t.Parallel()
 	templates := GetWebhookTemplates()
 
 	for _, tmpl := range templates {

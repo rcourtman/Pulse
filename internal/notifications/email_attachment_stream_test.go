@@ -66,6 +66,7 @@ func TestBase64LineWriterStreamingParity(t *testing.T) {
 }
 
 func TestBase64LineWriterDefersLineBreakUntilNextByte(t *testing.T) {
+	t.Parallel()
 	var output bytes.Buffer
 	writer := newBase64LineWriter(&output)
 	first := bytes.Repeat([]byte{'A'}, 76)

@@ -7,6 +7,7 @@ import (
 )
 
 func TestFormatWebhookDuration(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name     string
 		duration time.Duration
@@ -119,6 +120,7 @@ func TestFormatWebhookDuration(t *testing.T) {
 }
 
 func TestIsNumeric(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name     string
 		input    string
@@ -224,6 +226,7 @@ func TestIsNumeric(t *testing.T) {
 }
 
 func TestExtractTelegramChatID(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name        string
 		webhookURL  string
@@ -431,6 +434,7 @@ func TestExtractTelegramChatID(t *testing.T) {
 }
 
 func TestIsPrivateIP(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name     string
 		ip       string
@@ -653,6 +657,7 @@ func TestIsPrivateIP(t *testing.T) {
 }
 
 func TestIsNumericIP(t *testing.T) {
+	t.Parallel()
 	// NOTE: isNumericIP uses a simple heuristic that only checks for digits, dots, and colons.
 	// It intentionally doesn't validate full IPv6 with hex digits (a-f).
 	// This is acceptable because its purpose is to warn about HTTPS with IP addresses,
@@ -770,6 +775,7 @@ func TestIsNumericIP(t *testing.T) {
 }
 
 func TestIsEmptyInterface(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name     string
 		value    interface{}
@@ -881,6 +887,7 @@ type contentStringer struct{}
 func (contentStringer) String() string { return "content" }
 
 func TestNormalizePushoverWebhookCustomFields(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name     string
 		input    map[string]string

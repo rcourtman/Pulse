@@ -10,6 +10,7 @@ import (
 )
 
 func TestWebhookResponseMetadataBoundAndSummary(t *testing.T) {
+	t.Parallel()
 	for _, size := range []int{0, 1, WebhookMaxResponseSize - 1, WebhookMaxResponseSize, WebhookMaxResponseSize + 1000} {
 		for _, code := range []int{200, 403} {
 			t.Run(fmt.Sprintf("%d/%d", code, size), func(t *testing.T) {
@@ -39,6 +40,7 @@ func TestWebhookResponseMetadataBoundAndSummary(t *testing.T) {
 }
 
 func TestWebhookResponseMetadataIncompleteSummary(t *testing.T) {
+	t.Parallel()
 	for _, text := range []string{"", webhookResponsePrivateText} {
 		body := &trackedWebhookResponse{reader: strings.NewReader(text), cause: io.ErrUnexpectedEOF}
 		result, err := readWebhookResponse(&http.Response{StatusCode: 200, Header: make(http.Header), Body: body})

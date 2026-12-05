@@ -9,6 +9,7 @@ import (
 )
 
 func TestGetDeliveryLogReturnsWindowedAttemptsNewestFirst(t *testing.T) {
+	t.Parallel()
 	nq, err := NewNotificationQueue(t.TempDir())
 	if err != nil {
 		t.Fatalf("NewNotificationQueue: %v", err)
@@ -117,6 +118,7 @@ func TestGetDeliveryLogReturnsWindowedAttemptsNewestFirst(t *testing.T) {
 }
 
 func TestGetDeliveryLogHonorsLimitAndCap(t *testing.T) {
+	t.Parallel()
 	nq, err := NewNotificationQueue(t.TempDir())
 	if err != nil {
 		t.Fatalf("NewNotificationQueue: %v", err)
@@ -161,6 +163,7 @@ func TestGetDeliveryLogHonorsLimitAndCap(t *testing.T) {
 }
 
 func TestGetDeliveryLogCanReadRetainedDeadLetterWindow(t *testing.T) {
+	t.Parallel()
 	nq, err := NewNotificationQueue(t.TempDir())
 	if err != nil {
 		t.Fatalf("NewNotificationQueue: %v", err)
@@ -211,6 +214,7 @@ func TestGetDeliveryLogCanReadRetainedDeadLetterWindow(t *testing.T) {
 }
 
 func TestGetDeliveryLogFallsBackToOperationalLinksForLegacyRows(t *testing.T) {
+	t.Parallel()
 	nq, err := NewNotificationQueue(t.TempDir())
 	if err != nil {
 		t.Fatalf("NewNotificationQueue: %v", err)
@@ -252,6 +256,7 @@ func TestGetDeliveryLogFallsBackToOperationalLinksForLegacyRows(t *testing.T) {
 }
 
 func TestGetDeliveryLogFailsClosedWithoutQueue(t *testing.T) {
+	t.Parallel()
 	var nq *NotificationQueue
 	if _, err := nq.GetDeliveryLog(time.Now().Add(-time.Hour), 0); err == nil {
 		t.Fatal("nil queue returned a delivery log instead of an error")

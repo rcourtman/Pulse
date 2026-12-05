@@ -13,6 +13,7 @@ import (
 )
 
 func TestTelegramHeldRecoveryReplansWithoutReusingSibling(t *testing.T) {
+	t.Parallel()
 	url, received := telegramSizeReceiver(t, "")
 	m, hook := telegramSizeManager(t, t.TempDir(), url)
 	q := m.GetQueue()

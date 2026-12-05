@@ -11,6 +11,7 @@ import (
 // Notifications link into Pulse with the address the frontend opens one alert
 // at (buildAlertHistoryAlertPath in frontend-modern/src/routing/resourceLinks.ts).
 func TestAlertHistoryURLMatchesTheFrontendAddress(t *testing.T) {
+	t.Parallel()
 	got := alertHistoryURL("https://pulse.example/ ", "docker:host/web app::health")
 	want := "https://pulse.example/alerts/history?alert=docker%3Ahost%2Fweb+app%3A%3Ahealth"
 	if got != want {
@@ -22,6 +23,7 @@ func TestAlertHistoryURLMatchesTheFrontendAddress(t *testing.T) {
 }
 
 func TestDeliveryRehearsalLinksItsReportInsteadOfAnIncident(t *testing.T) {
+	t.Parallel()
 	const id = "6ba7b810-9dad-41d1-80b4-00c04fd430c8"
 	alert := &alerts.Alert{ID: "delivery-rehearsal:" + id, Metadata: map[string]interface{}{rehearsalMetadataKey: id}}
 	want := "https://pulse.example/alerts/notifications?rehearsal=" + id
@@ -36,6 +38,7 @@ func TestDeliveryRehearsalLinksItsReportInsteadOfAnIncident(t *testing.T) {
 }
 
 func TestAlertsPageURLLinksOneAlertOrTheListingPage(t *testing.T) {
+	t.Parallel()
 	one := []*alerts.Alert{{ID: "a-1"}}
 	two := []*alerts.Alert{{ID: "a-1"}, nil, {ID: "a-2"}}
 	base := "https://pulse.example"
@@ -69,6 +72,7 @@ func linkTestAlert(id, resource string) *alerts.Alert {
 }
 
 func TestAlertEmailsLinkEachAlertIntoPulse(t *testing.T) {
+	t.Parallel()
 	base := "https://pulse.example"
 	alert := linkTestAlert("vm-101-cpu", "web-01")
 	link := base + "/alerts/history?alert=vm-101-cpu"
@@ -106,6 +110,7 @@ func TestAlertEmailsLinkEachAlertIntoPulse(t *testing.T) {
 }
 
 func TestWebhookPayloadsCarryTheAlertLink(t *testing.T) {
+	t.Parallel()
 	n := NewNotificationManager("https://pulse.example")
 	defer n.Stop()
 	alert := linkTestAlert("vm-101-cpu", "web-01")
@@ -148,6 +153,7 @@ func TestWebhookPayloadsCarryTheAlertLink(t *testing.T) {
 }
 
 func TestTextNotificationsLinkEachAlert(t *testing.T) {
+	t.Parallel()
 	base := "https://pulse.example"
 	alert := linkTestAlert("vm-101-cpu", "web-01")
 	link := "View in Pulse: " + base + "/alerts/history?alert=vm-101-cpu"
@@ -165,6 +171,7 @@ func TestTextNotificationsLinkEachAlert(t *testing.T) {
 // Patrol findings reach notifications as synthetic alerts Alert History never
 // stores; a link to History would open its "no longer in history" state.
 func TestPatrolFindingNotificationsLinkToPatrol(t *testing.T) {
+	t.Parallel()
 	base := "https://pulse.example"
 	finding := linkTestAlert("patrol-finding-f-1", "db-01")
 	finding.Type = "patrol_finding"

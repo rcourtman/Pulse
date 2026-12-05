@@ -139,6 +139,7 @@ func newSMTPClientWithEHLO(t *testing.T, ehloLines []string) *smtp.Client {
 }
 
 func TestLoginAuth_StartAndNext(t *testing.T) {
+	t.Parallel()
 	auth := LoginAuth("user-a", "pass-a")
 	login, ok := auth.(*loginAuth)
 	if !ok {
@@ -187,6 +188,7 @@ func TestLoginAuth_StartAndNext(t *testing.T) {
 }
 
 func TestPlainAuth_StartAndNext(t *testing.T) {
+	t.Parallel()
 	auth := &plainAuth{
 		identity: "",
 		username: "plain-user",
@@ -219,6 +221,7 @@ func TestPlainAuth_StartAndNext(t *testing.T) {
 }
 
 func TestNegotiateAuth_NoAuthConfigured(t *testing.T) {
+	t.Parallel()
 	manager := NewEnhancedEmailManager(EmailProviderConfig{
 		EmailConfig: EmailConfig{
 			Username: "",
@@ -237,6 +240,7 @@ func TestNegotiateAuth_NoAuthConfigured(t *testing.T) {
 }
 
 func TestNegotiateAuth_ServerMechanisms(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name      string
 		ehloLines []string

@@ -154,6 +154,7 @@ func setQuietReplaySchedule(m *alerts.Manager, quiet alerts.QuietHours) {
 }
 
 func TestQueuedQuietHoursRevalidatesCurrentSchedule(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name, now, start, end, zone string
 	}{
@@ -219,6 +220,7 @@ func TestQueuedQuietHoursRevalidatesCurrentSchedule(t *testing.T) {
 }
 
 func TestQueuedQuietHoursMixedBatchPreservesDeliveryAndBudget(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 10, 2, 1, 0, 0, 0, time.UTC)
 	owner := alerts.NewManagerWithDataDir(t.TempDir())
 	defer owner.Stop()
@@ -304,6 +306,7 @@ func TestQueuedQuietHoursMixedBatchPreservesDeliveryAndBudget(t *testing.T) {
 }
 
 func TestQueuedQuietHoursPartitionRollbackAndRestart(t *testing.T) {
+	t.Parallel()
 	for _, failure := range []string{"ready_insert", "held_rewrite"} {
 		t.Run(failure, func(t *testing.T) {
 			now := time.Date(2026, 10, 2, 1, 0, 0, 0, time.UTC)
@@ -364,6 +367,7 @@ func TestQueuedQuietHoursPartitionRollbackAndRestart(t *testing.T) {
 }
 
 func TestQueuedQuietHoursConcurrentSnapshotsAndCancellation(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 10, 2, 1, 0, 0, 0, time.UTC)
 	owner := alerts.NewManagerWithDataDir(t.TempDir())
 	defer owner.Stop()
@@ -419,6 +423,7 @@ func TestQueuedQuietHoursConcurrentSnapshotsAndCancellation(t *testing.T) {
 }
 
 func TestQueuedQuietHoursResolvedKeepsUndeliveredReceipt(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 10, 2, 1, 0, 0, 0, time.UTC)
 	owner := alerts.NewManagerWithDataDir(t.TempDir())
 	defer owner.Stop()
@@ -464,6 +469,7 @@ func TestQueuedQuietHoursResolvedKeepsUndeliveredReceipt(t *testing.T) {
 }
 
 func TestQueuedQuietHoursProviderFamiliesAndLegacyRows(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []string{"email", "webhook", "apprise", "email_resolved", "webhook_resolved", "apprise_resolved"} {
 		t.Run(kind, func(t *testing.T) {
 			now := time.Date(2026, 10, 2, 0, 0, 0, 0, time.UTC)
@@ -493,6 +499,7 @@ func TestQueuedQuietHoursProviderFamiliesAndLegacyRows(t *testing.T) {
 }
 
 func TestQueuedQuietHoursRejectsAmbiguousLinks(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 10, 2, 1, 0, 0, 0, time.UTC)
 	owner := alerts.NewManagerWithDataDir(t.TempDir())
 	defer owner.Stop()

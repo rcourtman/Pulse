@@ -19,6 +19,7 @@ import (
 const legacySnakeAlertIdentifierField = "alert_id"
 
 func TestAlertListThreadID(t *testing.T) {
+	t.Parallel()
 	start := time.Unix(1711711711, 0).UTC()
 	alert := &alerts.Alert{ID: "alert-1", StartTime: start}
 
@@ -57,6 +58,7 @@ func flushPending(n *NotificationManager) {
 }
 
 func TestNotificationDestinationIDIgnoresCredentialsAndTracksRouting(t *testing.T) {
+	t.Parallel()
 	base := notificationDeliveryJob{
 		Type: "email",
 		EmailConfig: &EmailConfig{
@@ -98,6 +100,7 @@ func TestNotificationDestinationIDIgnoresCredentialsAndTracksRouting(t *testing.
 }
 
 func TestNormalizeAppriseConfig(t *testing.T) {
+	t.Parallel()
 	original := AppriseConfig{
 		Enabled:        true,
 		Targets:        []string{"  discord://token  ", "", "DISCORD://TOKEN"},
@@ -187,6 +190,7 @@ func TestNormalizeAppriseConfig(t *testing.T) {
 }
 
 func TestNormalizeAppriseConfig_ForcesCLIPath(t *testing.T) {
+	t.Parallel()
 	normalized := NormalizeAppriseConfig(AppriseConfig{
 		Enabled: true,
 		Targets: []string{"discord://token"},
@@ -199,6 +203,7 @@ func TestNormalizeAppriseConfig_ForcesCLIPath(t *testing.T) {
 }
 
 func TestSetCooldownClampsNegativeValues(t *testing.T) {
+	t.Parallel()
 	nm := NewNotificationManager("")
 	nm.SetCooldown(-10)
 
@@ -219,6 +224,7 @@ func TestSetCooldownClampsNegativeValues(t *testing.T) {
 }
 
 func TestSetGroupingWindowClampsNegativeValues(t *testing.T) {
+	t.Parallel()
 	nm := NewNotificationManager("")
 	nm.SetGroupingWindow(-60)
 
@@ -504,6 +510,7 @@ func TestSendGroupedAppriseHTTP(t *testing.T) {
 }
 
 func TestNotificationCooldownAllowsNewAlertInstance(t *testing.T) {
+	t.Parallel()
 	var mu sync.Mutex
 	deliveries := 0
 	server := newIPv4HTTPServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -536,6 +543,7 @@ func TestNotificationCooldownAllowsNewAlertInstance(t *testing.T) {
 }
 
 func TestNotificationCooldownDisabledSuppressesDuplicateActiveAlert(t *testing.T) {
+	t.Parallel()
 	var mu sync.Mutex
 	deliveries := 0
 	server := newIPv4HTTPServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -560,6 +568,7 @@ func TestNotificationCooldownDisabledSuppressesDuplicateActiveAlert(t *testing.T
 }
 
 func TestSendEscalatedAlertBypassesCooldownAndTargetsWebhook(t *testing.T) {
+	t.Parallel()
 	queue, err := NewNotificationQueue(t.TempDir())
 	if err != nil {
 		t.Fatalf("failed to create queue: %v", err)
@@ -646,6 +655,7 @@ func TestSendEscalatedAlertBypassesCooldownAndTargetsWebhook(t *testing.T) {
 }
 
 func TestCancelAlertClearsCooldownAndQueueWithoutPendingGroup(t *testing.T) {
+	t.Parallel()
 	queue, err := NewNotificationQueue(t.TempDir())
 	if err != nil {
 		t.Fatalf("failed to create queue: %v", err)
@@ -700,6 +710,7 @@ func TestCancelAlertClearsCooldownAndQueueWithoutPendingGroup(t *testing.T) {
 }
 
 func TestCancelAlertReportsUndeliveredQueuedFiring(t *testing.T) {
+	t.Parallel()
 	queue, err := NewNotificationQueue(t.TempDir())
 	if err != nil {
 		t.Fatalf("failed to create queue: %v", err)
@@ -745,6 +756,7 @@ func TestCancelAlertReportsUndeliveredQueuedFiring(t *testing.T) {
 }
 
 func TestCancelAlertNothingPendingReportsDelivered(t *testing.T) {
+	t.Parallel()
 	queue, err := NewNotificationQueue(t.TempDir())
 	if err != nil {
 		t.Fatalf("failed to create queue: %v", err)
@@ -819,6 +831,7 @@ func TestCancelAlertRemovesPending(t *testing.T) {
 }
 
 func TestConvertWebhookCustomFields(t *testing.T) {
+	t.Parallel()
 	if result := convertWebhookCustomFields(nil); result != nil {
 		t.Fatalf("expected nil for empty input, got %#v", result)
 	}
@@ -847,6 +860,7 @@ func TestConvertWebhookCustomFields(t *testing.T) {
 }
 
 func TestRenderWebhookURL_PathEncoding(t *testing.T) {
+	t.Parallel()
 	data := WebhookPayloadData{
 		Message: "CPU spike detected",
 	}
@@ -863,6 +877,7 @@ func TestRenderWebhookURL_PathEncoding(t *testing.T) {
 }
 
 func TestRenderWebhookURL_QueryEncoding(t *testing.T) {
+	t.Parallel()
 	data := WebhookPayloadData{
 		Message: "CPU & Memory > 90%",
 	}
@@ -879,6 +894,7 @@ func TestRenderWebhookURL_QueryEncoding(t *testing.T) {
 }
 
 func TestRenderWebhookURL_InvalidTemplate(t *testing.T) {
+	t.Parallel()
 	_, err := renderWebhookURL("https://example.com/{{.Missing", WebhookPayloadData{})
 	if err == nil {
 		t.Fatalf("expected error for invalid URL template, got nil")
@@ -886,6 +902,7 @@ func TestRenderWebhookURL_InvalidTemplate(t *testing.T) {
 }
 
 func TestRenderWebhookURL_ErrorPaths(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name        string
 		urlTemplate string
@@ -962,6 +979,7 @@ func TestRenderWebhookURL_ErrorPaths(t *testing.T) {
 }
 
 func TestRenderWebhookURL_SuccessCases(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name        string
 		urlTemplate string
@@ -1191,6 +1209,7 @@ func TestSendTestNotificationAppriseHTTP(t *testing.T) {
 }
 
 func TestSendAppriseViaHTTPRejectsUnsafeServerURL(t *testing.T) {
+	t.Parallel()
 	nm := NewNotificationManager("")
 	defer nm.Stop()
 
@@ -1209,6 +1228,7 @@ func TestSendAppriseViaHTTPRejectsUnsafeServerURL(t *testing.T) {
 }
 
 func TestPublicURL(t *testing.T) {
+	t.Parallel()
 	t.Run("set and get URL", func(t *testing.T) {
 		nm := NewNotificationManager("")
 		nm.SetPublicURL("https://pulse.example.com")
@@ -1282,6 +1302,7 @@ func TestPublicURL(t *testing.T) {
 }
 
 func TestGetAppriseConfigReturnsCopy(t *testing.T) {
+	t.Parallel()
 	nm := NewNotificationManager("")
 	nm.SetAppriseConfig(AppriseConfig{
 		Enabled:        true,
@@ -1315,6 +1336,7 @@ func TestGetAppriseConfigReturnsCopy(t *testing.T) {
 }
 
 func TestNotifyOnResolve(t *testing.T) {
+	t.Parallel()
 	t.Run("default value is true", func(t *testing.T) {
 		nm := NewNotificationManager("")
 
@@ -1343,6 +1365,7 @@ func TestNotifyOnResolve(t *testing.T) {
 }
 
 func TestGroupingOptions(t *testing.T) {
+	t.Parallel()
 	t.Run("byNode=true, byGuest=false", func(t *testing.T) {
 		nm := NewNotificationManager("")
 		nm.SetGroupingOptions(true, false)
@@ -1413,6 +1436,7 @@ func TestGroupingOptions(t *testing.T) {
 }
 
 func TestWebhookAddAndGet(t *testing.T) {
+	t.Parallel()
 	t.Run("add webhook and retrieve", func(t *testing.T) {
 		nm := NewNotificationManager("")
 
@@ -1473,6 +1497,7 @@ func TestWebhookAddAndGet(t *testing.T) {
 }
 
 func TestWebhookUpdate(t *testing.T) {
+	t.Parallel()
 	t.Run("update existing webhook", func(t *testing.T) {
 		nm := NewNotificationManager("")
 
@@ -1525,6 +1550,7 @@ func TestWebhookUpdate(t *testing.T) {
 }
 
 func TestWebhookDelete(t *testing.T) {
+	t.Parallel()
 	t.Run("delete existing webhook", func(t *testing.T) {
 		nm := NewNotificationManager("")
 
@@ -1588,6 +1614,7 @@ func TestWebhookDelete(t *testing.T) {
 }
 
 func TestTemplateFuncMap(t *testing.T) {
+	t.Parallel()
 	funcs := templateFuncMap()
 
 	t.Run("title function", func(t *testing.T) {
@@ -1737,6 +1764,7 @@ func TestTemplateFuncMap(t *testing.T) {
 }
 
 func TestGetEmailConfig(t *testing.T) {
+	t.Parallel()
 	nm := NewNotificationManager("")
 
 	config := EmailConfig{
@@ -1832,6 +1860,7 @@ func TestSetEmailConfig_NormalizesInvalidValues(t *testing.T) {
 }
 
 func TestBuildApprisePayload(t *testing.T) {
+	t.Parallel()
 	t.Run("nil alerts filtered out", func(t *testing.T) {
 		alertList := []*alerts.Alert{
 			nil,
@@ -1871,6 +1900,7 @@ func TestBuildApprisePayload(t *testing.T) {
 }
 
 func TestBuildResolvedNotificationContent(t *testing.T) {
+	t.Parallel()
 	t.Run("nil alert list returns empty strings", func(t *testing.T) {
 		title, htmlBody, textBody := buildResolvedNotificationContent(nil, time.Now(), "")
 		if title != "" || htmlBody != "" || textBody != "" {
@@ -2174,6 +2204,7 @@ func TestBuildResolvedNotificationContent(t *testing.T) {
 }
 
 func TestPrepareWebhookData(t *testing.T) {
+	t.Parallel()
 	t.Run("uses publicURL as instance when set", func(t *testing.T) {
 		nm := &NotificationManager{publicURL: "http://example.com"}
 		alert := &alerts.Alert{
@@ -2596,6 +2627,7 @@ func TestPrepareWebhookData(t *testing.T) {
 }
 
 func TestCheckWebhookRateLimit(t *testing.T) {
+	t.Parallel()
 	t.Run("first request to new URL returns true and creates entry", func(t *testing.T) {
 		nm := NewNotificationManager("")
 
@@ -2770,6 +2802,7 @@ func TestCheckWebhookRateLimit(t *testing.T) {
 }
 
 func TestGeneratePayloadFromTemplateWithService(t *testing.T) {
+	t.Parallel()
 	t.Run("valid JSON template", func(t *testing.T) {
 		nm := &NotificationManager{}
 		data := WebhookPayloadData{
@@ -3115,6 +3148,7 @@ func TestGeneratePayloadFromTemplateWithService(t *testing.T) {
 }
 
 func TestSendGroupedApprise_NoAlerts(t *testing.T) {
+	t.Parallel()
 	nm := &NotificationManager{}
 	config := AppriseConfig{Enabled: true}
 
@@ -3133,6 +3167,7 @@ func TestSendGroupedApprise_NoAlerts(t *testing.T) {
 }
 
 func TestSendGroupedApprise_NotEnabled(t *testing.T) {
+	t.Parallel()
 	nm := &NotificationManager{}
 	config := AppriseConfig{Enabled: false}
 	alertList := []*alerts.Alert{
@@ -3149,6 +3184,7 @@ func TestSendGroupedApprise_NotEnabled(t *testing.T) {
 }
 
 func TestSendGroupedApprise_EmptyPayload(t *testing.T) {
+	t.Parallel()
 	nm := &NotificationManager{}
 	// Provide targets so config stays enabled after normalization
 	config := AppriseConfig{
@@ -3175,6 +3211,7 @@ func withZeroEmailRetryDelay(nm *NotificationManager) *NotificationManager {
 }
 
 func TestEmailDeliveryManagerProductionDefaultRetryDelay(t *testing.T) {
+	t.Parallel()
 	nm := &NotificationManager{}
 	delivery, _ := nm.emailDeliveryManager(EmailConfig{
 		From:     "sender@example.com",
@@ -3189,6 +3226,7 @@ func TestEmailDeliveryManagerProductionDefaultRetryDelay(t *testing.T) {
 }
 
 func TestSendHTMLEmailWithError_EmptyToUsesFrom(t *testing.T) {
+	t.Parallel()
 	nm := withZeroEmailRetryDelay(&NotificationManager{})
 	config := EmailConfig{
 		From:     "sender@example.com",
@@ -3209,6 +3247,7 @@ func TestSendHTMLEmailWithError_EmptyToUsesFrom(t *testing.T) {
 }
 
 func TestSendHTMLEmailWithError_NilEmailManager(t *testing.T) {
+	t.Parallel()
 	nm := withZeroEmailRetryDelay(&NotificationManager{
 		emailManager: nil, // Explicitly nil
 	})
@@ -3269,6 +3308,7 @@ func TestSendHTMLEmailWithError_ExistingEmailManager(t *testing.T) {
 }
 
 func TestSendHTMLEmailWithError_DifferingConfigDoesNotMutateManager(t *testing.T) {
+	t.Parallel()
 	existingManager := NewEnhancedEmailManager(EmailProviderConfig{
 		EmailConfig: EmailConfig{
 			From:     "saved@example.com",
@@ -3332,6 +3372,7 @@ func TestSendNotificationsDirect_MultipleWebhooks(t *testing.T) {
 }
 
 func TestProcessQueuedNotification_InvalidEmailConfig(t *testing.T) {
+	t.Parallel()
 	nm := &NotificationManager{}
 	notif := &QueuedNotification{
 		ID:     "test-1",
@@ -3350,6 +3391,7 @@ func TestProcessQueuedNotification_InvalidEmailConfig(t *testing.T) {
 }
 
 func TestProcessQueuedNotification_SkipsDisabledEmailDelivery(t *testing.T) {
+	t.Parallel()
 	nm := NewNotificationManagerWithDataDir("", t.TempDir())
 	defer nm.Stop()
 
@@ -3379,6 +3421,7 @@ func TestProcessQueuedNotification_SkipsDisabledEmailDelivery(t *testing.T) {
 }
 
 func TestProcessQueuedNotification_InvalidWebhookConfig(t *testing.T) {
+	t.Parallel()
 	nm := &NotificationManager{}
 	notif := &QueuedNotification{
 		ID:     "test-2",
@@ -3397,6 +3440,7 @@ func TestProcessQueuedNotification_InvalidWebhookConfig(t *testing.T) {
 }
 
 func TestProcessQueuedNotification_SkipsWhenNotificationsDisabled(t *testing.T) {
+	t.Parallel()
 	nm := NewNotificationManagerWithDataDir("", t.TempDir())
 	defer nm.Stop()
 
@@ -3426,6 +3470,7 @@ func TestProcessQueuedNotification_SkipsWhenNotificationsDisabled(t *testing.T) 
 }
 
 func TestProcessQueuedNotification_InvalidAppriseConfig(t *testing.T) {
+	t.Parallel()
 	nm := &NotificationManager{}
 	notif := &QueuedNotification{
 		ID:     "test-3",
@@ -3444,6 +3489,7 @@ func TestProcessQueuedNotification_InvalidAppriseConfig(t *testing.T) {
 }
 
 func TestProcessQueuedNotification_UnknownType(t *testing.T) {
+	t.Parallel()
 	nm := &NotificationManager{}
 	notif := &QueuedNotification{
 		ID:     "test-4",
@@ -3462,6 +3508,7 @@ func TestProcessQueuedNotification_UnknownType(t *testing.T) {
 }
 
 func TestProcessQueuedNotification_QuietHoursReplayUsesQueueRetryTime(t *testing.T) {
+	t.Parallel()
 	queue, err := NewNotificationQueue(t.TempDir())
 	if err != nil {
 		t.Fatalf("failed to create queue: %v", err)
@@ -3527,6 +3574,7 @@ func TestProcessQueuedNotification_QuietHoursReplayUsesQueueRetryTime(t *testing
 }
 
 func TestEnqueueNotificationJobs_MixedQuietHoursGroupKeepsImmediateAlertsReady(t *testing.T) {
+	t.Parallel()
 	queue, err := NewNotificationQueue(t.TempDir())
 	if err != nil {
 		t.Fatalf("failed to create queue: %v", err)
@@ -3626,6 +3674,7 @@ func TestEnqueueNotificationJobs_MixedQuietHoursGroupKeepsImmediateAlertsReady(t
 }
 
 func TestGetQueue_NilQueue(t *testing.T) {
+	t.Parallel()
 	nm := &NotificationManager{}
 
 	queue := nm.GetQueue()
@@ -3635,6 +3684,7 @@ func TestGetQueue_NilQueue(t *testing.T) {
 }
 
 func TestGetQueue_WithQueue(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 	queue, err := NewNotificationQueue(tempDir)
 	if err != nil {
@@ -3651,6 +3701,7 @@ func TestGetQueue_WithQueue(t *testing.T) {
 }
 
 func TestSetEnabled_CancelsQueuedNotifications(t *testing.T) {
+	t.Parallel()
 	nm := NewNotificationManagerWithDataDir("", t.TempDir())
 	defer nm.Stop()
 
@@ -3690,6 +3741,7 @@ func TestSetEnabled_CancelsQueuedNotifications(t *testing.T) {
 }
 
 func TestSetEmailConfig_CancelsQueuedEmailNotifications(t *testing.T) {
+	t.Parallel()
 	nm := NewNotificationManagerWithDataDir("", t.TempDir())
 	defer nm.Stop()
 
@@ -3737,6 +3789,7 @@ func TestSetEmailConfig_CancelsQueuedEmailNotifications(t *testing.T) {
 }
 
 func TestAddWebhookDelivery(t *testing.T) {
+	t.Parallel()
 	nm := &NotificationManager{
 		webhookHistory: make([]WebhookDelivery, 0),
 	}
@@ -3760,6 +3813,7 @@ func TestAddWebhookDelivery(t *testing.T) {
 }
 
 func TestAddWebhookDelivery_PreservesCanonicalAlertIdentifier(t *testing.T) {
+	t.Parallel()
 	nm := &NotificationManager{
 		webhookHistory: make([]WebhookDelivery, 0),
 	}
@@ -3787,6 +3841,7 @@ func TestAddWebhookDelivery_PreservesCanonicalAlertIdentifier(t *testing.T) {
 }
 
 func TestAddWebhookDelivery_TrimsToMax100(t *testing.T) {
+	t.Parallel()
 	nm := &NotificationManager{
 		webhookHistory: make([]WebhookDelivery, 0),
 	}
@@ -3813,6 +3868,7 @@ func TestAddWebhookDelivery_TrimsToMax100(t *testing.T) {
 }
 
 func TestGetWebhookHistory_EmptyHistory(t *testing.T) {
+	t.Parallel()
 	nm := &NotificationManager{
 		webhookHistory: make([]WebhookDelivery, 0),
 	}
@@ -3825,6 +3881,7 @@ func TestGetWebhookHistory_EmptyHistory(t *testing.T) {
 }
 
 func TestGetWebhookHistory_ReturnsCopy(t *testing.T) {
+	t.Parallel()
 	nm := &NotificationManager{
 		webhookHistory: []WebhookDelivery{
 			{WebhookName: "webhook1", Success: true},
@@ -3848,6 +3905,7 @@ func TestGetWebhookHistory_ReturnsCopy(t *testing.T) {
 }
 
 func TestSendResolvedEmail_EmptyAlertList(t *testing.T) {
+	t.Parallel()
 	nm := &NotificationManager{}
 	config := EmailConfig{
 		From:     "sender@example.com",
@@ -3866,6 +3924,7 @@ func TestSendResolvedEmail_EmptyAlertList(t *testing.T) {
 }
 
 func TestSendResolvedEmail_NilAlertList(t *testing.T) {
+	t.Parallel()
 	nm := &NotificationManager{}
 	config := EmailConfig{
 		From:     "sender@example.com",
@@ -3884,6 +3943,7 @@ func TestSendResolvedEmail_NilAlertList(t *testing.T) {
 }
 
 func TestSendResolvedEmail_AllNilAlerts(t *testing.T) {
+	t.Parallel()
 	nm := &NotificationManager{}
 	config := EmailConfig{
 		From:     "sender@example.com",
@@ -3903,6 +3963,7 @@ func TestSendResolvedEmail_AllNilAlerts(t *testing.T) {
 }
 
 func TestSendResolvedEmail_SingleAlert(t *testing.T) {
+	t.Parallel()
 	nm := withZeroEmailRetryDelay(&NotificationManager{})
 	config := EmailConfig{
 		From:     "sender@example.com",
@@ -3930,6 +3991,7 @@ func TestSendResolvedEmail_SingleAlert(t *testing.T) {
 }
 
 func TestSendResolvedEmail_MultipleAlerts(t *testing.T) {
+	t.Parallel()
 	nm := withZeroEmailRetryDelay(&NotificationManager{})
 	config := EmailConfig{
 		From:     "sender@example.com",
@@ -3965,6 +4027,7 @@ func TestSendResolvedEmail_MultipleAlerts(t *testing.T) {
 }
 
 func TestSendResolvedEmail_WithNilInMixedAlerts(t *testing.T) {
+	t.Parallel()
 	nm := withZeroEmailRetryDelay(&NotificationManager{})
 	config := EmailConfig{
 		From:     "sender@example.com",
@@ -3996,6 +4059,7 @@ func TestSendResolvedEmail_WithNilInMixedAlerts(t *testing.T) {
 }
 
 func TestSendResolvedEmail_ZeroResolvedTime(t *testing.T) {
+	t.Parallel()
 	nm := withZeroEmailRetryDelay(&NotificationManager{})
 	config := EmailConfig{
 		From:     "sender@example.com",
@@ -4085,6 +4149,7 @@ func TestSendResolvedAlert(t *testing.T) {
 }
 
 func TestSendResolvedWebhook(t *testing.T) {
+	t.Parallel()
 	nm := NewNotificationManager("https://pulse.local")
 	_ = nm.UpdateAllowedPrivateCIDRs("127.0.0.1")
 
@@ -4110,6 +4175,7 @@ func TestSendResolvedWebhook(t *testing.T) {
 }
 
 func TestSendResolvedWebhookServiceTemplates(t *testing.T) {
+	t.Parallel()
 	// Regression test for #1259: recovery webhook notifications must use
 	// service-specific templates that each platform accepts.
 	testAlert := &alerts.Alert{
@@ -4426,6 +4492,7 @@ func TestSendResolvedWebhookServiceTemplates(t *testing.T) {
 }
 
 func TestSendResolvedWebhookSkipsNilLeadingAlerts(t *testing.T) {
+	t.Parallel()
 	// Regression: sendResolvedWebhook should find the first non-nil alert
 	// even if leading entries are nil.
 	var gotBody []byte
@@ -4475,6 +4542,7 @@ func TestSendResolvedWebhookSkipsNilLeadingAlerts(t *testing.T) {
 }
 
 func TestPrepareWebhookDataSetsEventField(t *testing.T) {
+	t.Parallel()
 	nm := &NotificationManager{publicURL: "http://example.com"}
 	alert := &alerts.Alert{
 		ID:        "test-1",
@@ -4488,6 +4556,7 @@ func TestPrepareWebhookDataSetsEventField(t *testing.T) {
 }
 
 func TestPrepareWebhookDeliveryContext_ServiceEnrichment(t *testing.T) {
+	t.Parallel()
 	nm := &NotificationManager{}
 
 	t.Run("pagerduty copies routing key into custom fields", func(t *testing.T) {
@@ -4535,6 +4604,7 @@ func TestPrepareWebhookDeliveryContext_ServiceEnrichment(t *testing.T) {
 }
 
 func TestRenderWebhookPayloadJSON_UsesResolvedServiceTemplate(t *testing.T) {
+	t.Parallel()
 	nm := &NotificationManager{}
 	webhook := WebhookConfig{
 		Name:    "slack",
@@ -4584,6 +4654,7 @@ func TestGetQueueStatsNotifications(t *testing.T) {
 }
 
 func TestNewNotificationManagerWithDataDir_FallsBackToInMemoryQueue(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 	blockingFile := tempDir + "/blocked"
 	if err := os.WriteFile(blockingFile, []byte("blocking"), 0644); err != nil {
@@ -4611,6 +4682,7 @@ func TestNewNotificationManagerWithDataDir_FallsBackToInMemoryQueue(t *testing.T
 }
 
 func TestSendTestWebhook(t *testing.T) {
+	t.Parallel()
 	nm := NewNotificationManager("https://pulse.local")
 	_ = nm.UpdateAllowedPrivateCIDRs("127.0.0.1")
 
@@ -4632,6 +4704,7 @@ func TestSendTestWebhook(t *testing.T) {
 }
 
 func TestSendTestWebhook_UsesEnhancedWebhookTestOwnership(t *testing.T) {
+	t.Parallel()
 	nm := NewNotificationManager("https://pulse.local")
 	_ = nm.UpdateAllowedPrivateCIDRs("127.0.0.1")
 
@@ -4670,6 +4743,7 @@ func TestSendTestWebhook_UsesEnhancedWebhookTestOwnership(t *testing.T) {
 }
 
 func TestSendTestWebhook_ReturnsDeliveryError(t *testing.T) {
+	t.Parallel()
 	nm := NewNotificationManager("https://pulse.local")
 
 	webhook := WebhookConfig{
@@ -4688,6 +4762,7 @@ func TestSendTestWebhook_ReturnsDeliveryError(t *testing.T) {
 }
 
 func TestSendTestNotificationWithConfig(t *testing.T) {
+	t.Parallel()
 	nm := NewNotificationManager("")
 
 	// Test email config
@@ -4698,6 +4773,7 @@ func TestSendTestNotificationWithConfig(t *testing.T) {
 }
 
 func TestSendTestNotification_EmailReturnsDeliveryError(t *testing.T) {
+	t.Parallel()
 	nm := withZeroEmailRetryDelay(&NotificationManager{
 		emailConfig: EmailConfig{
 			Enabled:  true,
@@ -4718,6 +4794,7 @@ func TestSendTestNotification_EmailReturnsDeliveryError(t *testing.T) {
 }
 
 func TestSendTestNotification_WebhookReturnsDeliveryError(t *testing.T) {
+	t.Parallel()
 	nm := NewNotificationManager("https://pulse.local")
 	nm.webhooks = []WebhookConfig{
 		{
@@ -4737,6 +4814,7 @@ func TestSendTestNotification_WebhookReturnsDeliveryError(t *testing.T) {
 }
 
 func TestSendTestNotification_WebhookUsesCanonicalTestExecutor(t *testing.T) {
+	t.Parallel()
 	nm := NewNotificationManager("https://pulse.local")
 	_ = nm.UpdateAllowedPrivateCIDRs("127.0.0.1")
 
@@ -4777,6 +4855,7 @@ func TestSendTestNotification_WebhookUsesCanonicalTestExecutor(t *testing.T) {
 }
 
 func TestGetEmailConfigReturnsDefensiveCopy(t *testing.T) {
+	t.Parallel()
 	nm := NewNotificationManager("")
 	defer nm.Stop()
 
@@ -4804,6 +4883,7 @@ func TestGetEmailConfigReturnsDefensiveCopy(t *testing.T) {
 }
 
 func TestGetWebhooksReturnsDeepCopies(t *testing.T) {
+	t.Parallel()
 	nm := NewNotificationManager("")
 	defer nm.Stop()
 
@@ -4915,6 +4995,7 @@ func TestSendGroupedAlertsQueueEnqueueFailureDoesNotDeadlock(t *testing.T) {
 }
 
 func TestNormalizeWebhookConfig_CanonicalizesPushoverCustomFields(t *testing.T) {
+	t.Parallel()
 	webhook := NormalizeWebhookConfig(WebhookConfig{
 		ID:      "hook-pushover",
 		Name:    "Pushover",
@@ -5011,6 +5092,7 @@ func TestSendResolvedAlertQueueEnqueueFailureFallsBackToSharedDeliveryExecutor(t
 }
 
 func TestNotificationManagerStopIdempotentConcurrent(t *testing.T) {
+	t.Parallel()
 	nm := NewNotificationManager("")
 
 	const callers = 16

@@ -207,6 +207,7 @@ func TestNotificationRedirectOriginSendPaths(t *testing.T) {
 }
 
 func TestNotificationRedirectOriginTLSDowngrade(t *testing.T) {
+	t.Parallel()
 	for _, skipTLS := range []bool{false, true} {
 		t.Run(fmt.Sprintf("skip-tls=%t", skipTLS), func(t *testing.T) {
 			initial, final := &notificationRedirectCapture{}, &notificationRedirectCapture{}
@@ -238,6 +239,7 @@ func TestNotificationRedirectOriginTLSDowngrade(t *testing.T) {
 }
 
 func TestNotificationSameOriginSignedReplay(t *testing.T) {
+	t.Parallel()
 	for _, status := range []int{http.StatusTemporaryRedirect, http.StatusPermanentRedirect} {
 		t.Run(fmt.Sprint(status), func(t *testing.T) {
 			requests := &notificationRedirectCapture{}

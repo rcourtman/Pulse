@@ -69,6 +69,7 @@ func TestNormalizeDeadManConfig(t *testing.T) {
 }
 
 func TestIsDeadManSameHostIPIncludesNonLoopbackInterfaces(t *testing.T) {
+	t.Parallel()
 	local := net.ParseIP("192.168.50.20")
 	addresses := []net.Addr{
 		&net.IPNet{IP: net.ParseIP("127.0.0.1"), Mask: net.CIDRMask(8, 32)},
@@ -83,6 +84,7 @@ func TestIsDeadManSameHostIPIncludesNonLoopbackInterfaces(t *testing.T) {
 }
 
 func TestValidateDeadManPingURLRejectsPulseInterfaceAddress(t *testing.T) {
+	t.Parallel()
 	addresses, err := net.InterfaceAddrs()
 	if err != nil {
 		t.Fatalf("enumerate local interfaces: %v", err)

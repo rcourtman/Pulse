@@ -11,6 +11,7 @@ import (
 )
 
 func TestNotificationDiagnosticAliasesPreserveDestinationAndQueueLinkage(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	q, err := NewNotificationQueue(dir)
 	require.NoError(t, err)
@@ -108,6 +109,7 @@ func TestNotificationDiagnosticAliasesPreserveDestinationAndQueueLinkage(t *test
 }
 
 func TestNotificationDiagnosticAliasesFallbackLeavesQueueAvailable(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	q, err := NewNotificationQueue(dir)
 	require.NoError(t, err)

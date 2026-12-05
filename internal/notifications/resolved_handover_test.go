@@ -41,6 +41,7 @@ func movedNodeMemoryAlert() *alerts.Alert {
 // close, and the close is persisted in the delivery queue and read back before
 // it is rendered.
 func TestMovedAlertCloseIsDeliveredAsMovedNotRecovered(t *testing.T) {
+	t.Parallel()
 	type message struct{ title, body, tags string }
 	received := make(chan message, 4)
 	server := newIPv4HTTPServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -143,6 +144,7 @@ func decodeResolvedPayload(t *testing.T, service string, body []byte) map[string
 }
 
 func TestMovedAlertCloseRendersHonestlyOnEveryChannel(t *testing.T) {
+	t.Parallel()
 	recovered := &alerts.Alert{ID: "vm-cpu", Type: "cpu", ResourceName: "web-vm-01", Node: "pve1", StartTime: time.Now().Add(-time.Minute)}
 
 	t.Run("discord says moved without the recovery colour", func(t *testing.T) {

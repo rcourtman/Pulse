@@ -69,6 +69,7 @@ func waitForStatusCounts(t *testing.T, q *NotificationQueue, wantSent, wantDLQ i
 }
 
 func TestAutoReplayDLQOnDestinationRecovery_ReplaysRetryableSameDestinationOnly(t *testing.T) {
+	t.Parallel()
 	base := time.Now().UTC().Truncate(time.Second)
 	var clock atomic.Int64
 	clock.Store(base.UnixNano())
@@ -166,6 +167,7 @@ func TestAutoReplayDLQOnDestinationRecovery_ReplaysRetryableSameDestinationOnly(
 }
 
 func TestAutoReplayDLQOnDestinationRecovery_SingleReplayCapPreventsFlapLoop(t *testing.T) {
+	t.Parallel()
 	base := time.Now().UTC().Truncate(time.Second)
 	var clock atomic.Int64
 	clock.Store(base.UnixNano())
@@ -229,6 +231,7 @@ func TestAutoReplayDLQOnDestinationRecovery_SingleReplayCapPreventsFlapLoop(t *t
 }
 
 func TestAutoReplayDLQOnDestinationRecovery_RespectsBatchLimitAndCooldown(t *testing.T) {
+	t.Parallel()
 	base := time.Now().UTC().Truncate(time.Second)
 	var clock atomic.Int64
 	clock.Store(base.UnixNano())

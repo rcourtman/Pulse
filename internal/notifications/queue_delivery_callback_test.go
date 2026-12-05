@@ -13,6 +13,7 @@ import (
 // Every send-failure transition must release that gate and finish its audit
 // before calling the owner, just like policy cancellation already does.
 func TestQueuedFailureCallbackSeesCommittedAuditAndReleasedDeliveryGate(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name     string
 		err      error

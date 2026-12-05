@@ -17,6 +17,7 @@ func taggedRoutingAlert(id string, tags interface{}) *alerts.Alert {
 }
 
 func TestBuildNotificationDeliveryJobsRoutesAlertsByDestinationTags(t *testing.T) {
+	t.Parallel()
 	alpha := taggedRoutingAlert("alpha", []string{"customer:alpha", "critical"})
 	beta := taggedRoutingAlert("beta", []interface{}{"customer:beta", "critical"})
 	untagged := &alerts.Alert{ID: "untagged", StartTime: time.Unix(1_700_000_000, 0)}
@@ -57,6 +58,7 @@ func TestBuildNotificationDeliveryJobsRoutesAlertsByDestinationTags(t *testing.T
 }
 
 func TestTagRoutingNormalizesCaseSourcesAndModes(t *testing.T) {
+	t.Parallel()
 	alert := &alerts.Alert{
 		ID: "mixed",
 		Metadata: map[string]interface{}{
@@ -83,6 +85,7 @@ func TestTagRoutingNormalizesCaseSourcesAndModes(t *testing.T) {
 // Exercise the documented combinations through ordinary grouped job creation,
 // not a settings Test or a synthetic reimplementation of the routing predicates.
 func TestDestinationRoutingHelpExamples(t *testing.T) {
+	t.Parallel()
 	makeAlert := func(id string, level alerts.AlertLevel, tags []string) *alerts.Alert {
 		alert := taggedRoutingAlert(id, tags)
 		alert.Level = level
@@ -138,6 +141,7 @@ func TestDestinationRoutingHelpExamples(t *testing.T) {
 }
 
 func TestResolvedTagRoutingDefersToDeliveryReceipts(t *testing.T) {
+	t.Parallel()
 	alert := taggedRoutingAlert("changed-tags", []string{"customer:beta"})
 	routed := routeNotificationAlerts(
 		[]*alerts.Alert{alert},
@@ -152,6 +156,7 @@ func TestResolvedTagRoutingDefersToDeliveryReceipts(t *testing.T) {
 }
 
 func TestBuildNotificationDeliveryJobsRoutesGroupedAlertsByDestinationSeverity(t *testing.T) {
+	t.Parallel()
 	info := &alerts.Alert{ID: "info", Level: alerts.AlertLevelInfo, StartTime: time.Unix(1_699_999_999, 0)}
 	warning := &alerts.Alert{ID: "warning", Level: alerts.AlertLevelWarning, StartTime: time.Unix(1_700_000_000, 0)}
 	critical := &alerts.Alert{ID: "critical", Level: alerts.AlertLevelCritical, StartTime: time.Unix(1_700_000_001, 0)}
@@ -181,6 +186,7 @@ func TestBuildNotificationDeliveryJobsRoutesGroupedAlertsByDestinationSeverity(t
 }
 
 func TestBuildNotificationDeliveryJobsTargetsExactEscalationDestinations(t *testing.T) {
+	t.Parallel()
 	alert := &alerts.Alert{ID: "critical", Level: alerts.AlertLevelCritical, StartTime: time.Unix(1_700_000_000, 0)}
 	jobs := buildNotificationDeliveryJobsForSelection(
 		EmailConfig{Enabled: true},
@@ -216,6 +222,7 @@ func TestBuildNotificationDeliveryJobsTargetsExactEscalationDestinations(t *test
 }
 
 func TestResolvedSeverityRoutingDefersToOccurrenceReceipts(t *testing.T) {
+	t.Parallel()
 	warning := &alerts.Alert{ID: "warning", Level: alerts.AlertLevelWarning}
 	routed := routeNotificationAlerts(
 		[]*alerts.Alert{warning},
@@ -230,6 +237,7 @@ func TestResolvedSeverityRoutingDefersToOccurrenceReceipts(t *testing.T) {
 }
 
 func TestNotificationMinimumSeverityNormalizationAndMatching(t *testing.T) {
+	t.Parallel()
 	if got := normalizeNotificationMinimumSeverity(" WARNING "); got != notificationMinimumSeverityWarning {
 		t.Fatalf("normalized severity = %q, want warning", got)
 	}
@@ -266,6 +274,7 @@ func TestNotificationMinimumSeverityNormalizationAndMatching(t *testing.T) {
 }
 
 func TestNotificationTagConfigNormalizationAndCopies(t *testing.T) {
+	t.Parallel()
 	email := normalizeEmailConfig(EmailConfig{
 		TagFilter: []string{" Customer:Alpha ", "customer:alpha", "", "Critical"},
 		TagMode:   "unexpected",
@@ -307,6 +316,7 @@ func TestNotificationTagConfigNormalizationAndCopies(t *testing.T) {
 }
 
 func TestNtfyHeadersPreserveInformationalSeverity(t *testing.T) {
+	t.Parallel()
 	webhook := withNtfyAlertHeaders(WebhookConfig{}, []*alerts.Alert{{
 		ID:           "info",
 		Level:        alerts.AlertLevelInfo,

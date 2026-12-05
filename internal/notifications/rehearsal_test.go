@@ -79,6 +79,7 @@ func TestDeliveryRehearsalRealQueueAndRecoverySurviveRestart(t *testing.T) {
 }
 
 func TestDeliveryRehearsalUsesStableDiagnosticAliasForSavedEmail(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	m := openRehearsalManager(t, dir, "")
 	// No provider send: the configured address is on a disabled destination.
@@ -294,6 +295,7 @@ func TestDeliveryRehearsalRetryUsesOrdinaryQueueAndKeepsAttemptEvidence(t *testi
 }
 
 func TestDeliveryRehearsalExpirationCancelsOwnedPendingWork(t *testing.T) {
+	t.Parallel()
 	m := openRehearsalManager(t, t.TempDir(), "https://example.invalid/hook")
 	m.SetQuietHoursPolicyProvider(func() func(*alerts.Alert, time.Time) *time.Time {
 		return func(*alerts.Alert, time.Time) *time.Time { at := time.Now().Add(time.Hour); return &at }
@@ -313,6 +315,7 @@ func TestDeliveryRehearsalExpirationCancelsOwnedPendingWork(t *testing.T) {
 }
 
 func TestDeliveryRehearsalNeverUsesDirectQueueFailureFallback(t *testing.T) {
+	t.Parallel()
 	var requests atomic.Int32
 	server := newIPv4HTTPServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { requests.Add(1); w.WriteHeader(http.StatusAccepted) }))
 	defer server.Close()
@@ -327,6 +330,7 @@ func TestDeliveryRehearsalNeverUsesDirectQueueFailureFallback(t *testing.T) {
 }
 
 func TestDeliveryRehearsalEvidenceFailureFencesAdmission(t *testing.T) {
+	t.Parallel()
 	var requests atomic.Int32
 	server := newIPv4HTTPServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { requests.Add(1); w.WriteHeader(http.StatusAccepted) }))
 	defer server.Close()
@@ -345,6 +349,7 @@ func TestDeliveryRehearsalEvidenceFailureFencesAdmission(t *testing.T) {
 }
 
 func TestDeliveryRehearsalInterruptedPartialAdmissionIsPerDestination(t *testing.T) {
+	t.Parallel()
 	m := openRehearsalManager(t, t.TempDir(), "https://example.invalid/one")
 	m.AddWebhook(WebhookConfig{ID: "second", Name: "Second", URL: "https://example.invalid/two", Enabled: true, Service: "generic"})
 	m.SetQuietHoursPolicyProvider(func() func(*alerts.Alert, time.Time) *time.Time {
@@ -380,6 +385,7 @@ func TestDeliveryRehearsalInterruptedPartialAdmissionIsPerDestination(t *testing
 }
 
 func TestDeliveryRehearsalRetainsDestinationsAfterCheckpointEvidenceFailure(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	m := openRehearsalManager(t, dir, "https://example.invalid/one")
 	m.SetGroupingConfig(true, 600, false, false)
@@ -403,6 +409,7 @@ func TestDeliveryRehearsalRetainsDestinationsAfterCheckpointEvidenceFailure(t *t
 }
 
 func TestDeliveryRehearsalCheckpointAndMessageIsolation(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	m := openRehearsalManager(t, dir, "https://example.invalid/hook")
 	m.SetGroupingConfig(true, 600, false, false)

@@ -15,6 +15,7 @@ import (
 // Exercise the shared destination across transitions: generated firing headers
 // must not leak into the stored configuration and override recovery metadata.
 func TestNtfySeverityRecoveryTransition(t *testing.T) {
+	t.Parallel()
 	for _, queued := range []bool{false, true} {
 		name := "direct"
 		if queued {

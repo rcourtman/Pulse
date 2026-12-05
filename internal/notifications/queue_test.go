@@ -17,6 +17,7 @@ import (
 )
 
 func TestCalculateBackoff(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name     string
 		attempt  int
@@ -90,6 +91,7 @@ func TestCalculateBackoff(t *testing.T) {
 }
 
 func TestCalculateBackoffForClass_RateLimitedFloor(t *testing.T) {
+	t.Parallel()
 	if got := calculateBackoffForClass(2, NotificationFailureRateLimited); got != 4*time.Second {
 		t.Fatalf("rate-limited attempt 2 = %v, want 4s", got)
 	}
@@ -121,6 +123,7 @@ func TestNewNotificationQueue_WhitespaceDataDirUsesDefault(t *testing.T) {
 }
 
 func TestResolveNotificationQueuePathCanonicalizesExplicitDataDir(t *testing.T) {
+	t.Parallel()
 	rawDataDir := filepath.Join(t.TempDir(), "queue", "..", "queue", ".")
 
 	resolvedDir, dbPath, err := resolveNotificationQueuePath(rawDataDir)
@@ -160,6 +163,7 @@ func TestResolveNotificationQueuePathWhitespaceUsesDefaultNotificationsDir(t *te
 }
 
 func TestEnqueue_ValidatesAndNormalizesInput(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 	nq, err := NewNotificationQueue(tempDir)
 	if err != nil {
@@ -230,6 +234,7 @@ func TestEnqueue_ValidatesAndNormalizesInput(t *testing.T) {
 }
 
 func TestCalculateBackoff_ExponentialGrowth(t *testing.T) {
+	t.Parallel()
 	// Verify backoff grows strictly monotonically until cap
 	prev := calculateBackoff(0)
 	for attempt := 1; attempt <= 6; attempt++ {
@@ -242,6 +247,7 @@ func TestCalculateBackoff_ExponentialGrowth(t *testing.T) {
 }
 
 func TestCalculateBackoff_NeverExceedsCap(t *testing.T) {
+	t.Parallel()
 	cap := 15 * time.Minute
 	// Test a range of practical attempt values (0-20 is realistic range)
 	for attempt := 0; attempt <= 20; attempt++ {
@@ -253,6 +259,7 @@ func TestCalculateBackoff_NeverExceedsCap(t *testing.T) {
 }
 
 func TestCalculateBackoff_LargeAttemptStillCapped(t *testing.T) {
+	t.Parallel()
 	for _, attempt := range []int{60, 1000} {
 		if got := calculateBackoff(attempt); got != 15*time.Minute {
 			t.Errorf("calculateBackoff(%d) = %v, want %v", attempt, got, 15*time.Minute)
@@ -261,6 +268,7 @@ func TestCalculateBackoff_LargeAttemptStillCapped(t *testing.T) {
 }
 
 func TestNotificationQueueStatus_Values(t *testing.T) {
+	t.Parallel()
 	// Verify status constants have expected string values
 	tests := []struct {
 		status   NotificationQueueStatus
@@ -284,6 +292,7 @@ func TestNotificationQueueStatus_Values(t *testing.T) {
 }
 
 func TestQueuedNotification_Fields(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 	lastAttempt := now.Add(-1 * time.Minute)
 	nextRetry := now.Add(5 * time.Minute)
@@ -334,6 +343,7 @@ func TestQueuedNotification_Fields(t *testing.T) {
 }
 
 func TestQueuedNotification_ZeroValues(t *testing.T) {
+	t.Parallel()
 	notif := QueuedNotification{}
 
 	if notif.ID != "" {
@@ -369,6 +379,7 @@ func TestQueuedNotification_ZeroValues(t *testing.T) {
 }
 
 func TestCancelByAlertIdentifiers_EmptyInput(t *testing.T) {
+	t.Parallel()
 	// Create a temporary queue for testing
 	tempDir := t.TempDir()
 	nq, err := NewNotificationQueue(tempDir)
@@ -396,6 +407,7 @@ func TestCancelByAlertIdentifiers_EmptyInput(t *testing.T) {
 }
 
 func TestCancelByAlertIdentifiers_NoMatchingNotifications(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 	nq, err := NewNotificationQueue(tempDir)
 	if err != nil {
@@ -441,6 +453,7 @@ func TestCancelByAlertIdentifiers_NoMatchingNotifications(t *testing.T) {
 }
 
 func TestNewNotificationQueueCreatesSecureDirectory(t *testing.T) {
+	t.Parallel()
 	if runtime.GOOS == "windows" {
 		t.Skip("directory permission bits are not reliably enforced on windows")
 	}
@@ -465,6 +478,7 @@ func TestNewNotificationQueueCreatesSecureDirectory(t *testing.T) {
 }
 
 func TestNewNotificationQueue_MigratesAuditAlertIdentifiersColumn(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 	dbPath := filepath.Join(tempDir, "notification_queue.db")
 
@@ -550,6 +564,7 @@ func TestNewNotificationQueue_MigratesAuditAlertIdentifiersColumn(t *testing.T) 
 }
 
 func TestCancelByAlertIdentifiers_MatchingNotificationCancelled(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 	nq, err := NewNotificationQueue(tempDir)
 	if err != nil {
@@ -604,6 +619,7 @@ func TestCancelByAlertIdentifiers_MatchingNotificationCancelled(t *testing.T) {
 }
 
 func TestCancelByAlertIdentifiers_PreservesResolvedNotifications(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 	nq, err := NewNotificationQueue(tempDir)
 	if err != nil {
@@ -663,6 +679,7 @@ func TestCancelByAlertIdentifiers_PreservesResolvedNotifications(t *testing.T) {
 }
 
 func TestCancelByAlertIdentifiers_MultipleAlertsPartialMatch(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 	nq, err := NewNotificationQueue(tempDir)
 	if err != nil {
@@ -767,6 +784,7 @@ func TestCancelByAlertIdentifiers_MultipleAlertsPartialMatch(t *testing.T) {
 }
 
 func TestProcessNotificationReloadsAlertsAfterCancellationRewrite(t *testing.T) {
+	t.Parallel()
 	nq, err := NewNotificationQueue(t.TempDir())
 	if err != nil {
 		t.Fatalf("NewNotificationQueue: %v", err)
@@ -810,6 +828,7 @@ func TestProcessNotificationReloadsAlertsAfterCancellationRewrite(t *testing.T) 
 }
 
 func TestCancelByAlertIdentifiersWaitsForInFlightDelivery(t *testing.T) {
+	t.Parallel()
 	nq, err := NewNotificationQueue(t.TempDir())
 	if err != nil {
 		t.Fatalf("NewNotificationQueue: %v", err)
@@ -887,6 +906,7 @@ func TestCancelByAlertIdentifiersWaitsForInFlightDelivery(t *testing.T) {
 }
 
 func TestCancelByAlertIdentifiers_SendingRowsCancelledButNotCounted(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 	nq, err := NewNotificationQueue(tempDir)
 	if err != nil {
@@ -931,6 +951,7 @@ func TestCancelByAlertIdentifiers_SendingRowsCancelledButNotCounted(t *testing.T
 }
 
 func TestCancelByAlertIdentifiers_SetsCompletedAtAndClearsNextRetry(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 	nq, err := NewNotificationQueue(tempDir)
 	if err != nil {
@@ -978,6 +999,7 @@ func TestCancelByAlertIdentifiers_SetsCompletedAtAndClearsNextRetry(t *testing.T
 }
 
 func TestCancelByTypes_CancelsOnlyMatchingNotificationTypes(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 	nq, err := NewNotificationQueue(tempDir)
 	if err != nil {
@@ -1037,6 +1059,7 @@ func TestCancelByTypes_CancelsOnlyMatchingNotificationTypes(t *testing.T) {
 }
 
 func TestProcessNotification_CancelledNotification(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 	nq, err := NewNotificationQueue(tempDir)
 	if err != nil {
@@ -1060,6 +1083,7 @@ func TestProcessNotification_CancelledNotification(t *testing.T) {
 }
 
 func TestProcessNotification_NoProcessor(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 	nq, err := NewNotificationQueue(tempDir)
 	if err != nil {
@@ -1091,6 +1115,7 @@ func TestProcessNotification_NoProcessor(t *testing.T) {
 }
 
 func TestProcessNotification_ProcessorSuccess(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 	nq, err := NewNotificationQueue(tempDir)
 	if err != nil {
@@ -1134,6 +1159,7 @@ func TestProcessNotification_ProcessorSuccess(t *testing.T) {
 }
 
 func TestProcessNotification_ProcessorFailure(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 	nq, err := NewNotificationQueue(tempDir)
 	if err != nil {
@@ -1168,6 +1194,7 @@ func TestProcessNotification_ProcessorFailure(t *testing.T) {
 }
 
 func TestScanNotification_DLQWithTimestamps(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 	nq, err := NewNotificationQueue(tempDir)
 	if err != nil {
@@ -1220,6 +1247,7 @@ func TestScanNotification_DLQWithTimestamps(t *testing.T) {
 }
 
 func TestIncrementAttempt(t *testing.T) {
+	t.Parallel()
 	t.Run("increments attempt counter", func(t *testing.T) {
 		tempDir := t.TempDir()
 		nq, err := NewNotificationQueue(tempDir)
@@ -1288,6 +1316,7 @@ func TestIncrementAttempt(t *testing.T) {
 }
 
 func TestGetQueueStats(t *testing.T) {
+	t.Parallel()
 	t.Run("empty queue", func(t *testing.T) {
 		tempDir := t.TempDir()
 		nq, err := NewNotificationQueue(tempDir)
@@ -1493,6 +1522,7 @@ func TestGetQueueStats(t *testing.T) {
 }
 
 func TestGetTelemetryStatsReturnsOnlyWindowedOutcomeCounts(t *testing.T) {
+	t.Parallel()
 	nq, err := NewNotificationQueue(t.TempDir())
 	if err != nil {
 		t.Fatalf("NewNotificationQueue: %v", err)
@@ -1555,6 +1585,7 @@ func TestGetTelemetryStatsReturnsOnlyWindowedOutcomeCounts(t *testing.T) {
 }
 
 func TestClassifyNotificationFailureUsesBoundedPrivacySafeBuckets(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		errorMessage string
 		want         NotificationFailureClass
@@ -1579,6 +1610,7 @@ func TestClassifyNotificationFailureUsesBoundedPrivacySafeBuckets(t *testing.T) 
 }
 
 func TestGetTelemetryStatsClassifiesTerminalFailuresOnly(t *testing.T) {
+	t.Parallel()
 	nq, err := NewNotificationQueue(t.TempDir())
 	if err != nil {
 		t.Fatalf("NewNotificationQueue: %v", err)
@@ -1630,6 +1662,7 @@ func TestGetTelemetryStatsClassifiesTerminalFailuresOnly(t *testing.T) {
 }
 
 func TestPerformCleanup(t *testing.T) {
+	t.Parallel()
 	t.Run("cleanup removes old completed entries", func(t *testing.T) {
 		tempDir := t.TempDir()
 		nq, err := NewNotificationQueue(tempDir)
@@ -1870,6 +1903,7 @@ func TestPerformCleanup(t *testing.T) {
 }
 
 func TestNewNotificationQueue_InvalidPath(t *testing.T) {
+	t.Parallel()
 	// Test with a path that cannot be created (file exists where directory expected)
 	tempDir := t.TempDir()
 
@@ -1888,6 +1922,7 @@ func TestNewNotificationQueue_InvalidPath(t *testing.T) {
 }
 
 func TestNotificationQueueStopIsIdempotent(t *testing.T) {
+	t.Parallel()
 	nq, err := NewNotificationQueue(t.TempDir())
 	if err != nil {
 		t.Fatalf("Failed to create notification queue: %v", err)
@@ -1928,6 +1963,7 @@ func TestNotificationQueueStopIsIdempotent(t *testing.T) {
 }
 
 func TestProcessBatchWithoutProcessorLeavesNotificationPending(t *testing.T) {
+	t.Parallel()
 	nq, err := NewNotificationQueue(t.TempDir())
 	if err != nil {
 		t.Fatalf("Failed to create notification queue: %v", err)
@@ -1962,6 +1998,7 @@ func TestProcessBatchWithoutProcessorLeavesNotificationPending(t *testing.T) {
 }
 
 func TestSetProcessorTriggersPendingDelivery(t *testing.T) {
+	t.Parallel()
 	nq, err := NewNotificationQueue(t.TempDir())
 	if err != nil {
 		t.Fatalf("Failed to create notification queue: %v", err)
@@ -2016,6 +2053,7 @@ func TestSetProcessorTriggersPendingDelivery(t *testing.T) {
 }
 
 func TestNotificationQueuePersistsGroupedOperationalLinksAcrossDeliveryStates(t *testing.T) {
+	t.Parallel()
 	dataDir := t.TempDir()
 	nq, err := NewNotificationQueue(dataDir)
 	if err != nil {
@@ -2174,6 +2212,7 @@ func TestNotificationQueuePersistsGroupedOperationalLinksAcrossDeliveryStates(t 
 }
 
 func TestCalculateBackoffForRetryHonorsServerHintAndBounds(t *testing.T) {
+	t.Parallel()
 	if got := calculateBackoffForRetry(1, NotificationFailureRateLimited, 45*time.Second); got != 45*time.Second {
 		t.Fatalf("attempt 1 with 45s Retry-After = %v, want 45s", got)
 	}
@@ -2186,6 +2225,7 @@ func TestCalculateBackoffForRetryHonorsServerHintAndBounds(t *testing.T) {
 }
 
 func TestNotificationQueueHonorsRetryAfterHintOnRateLimitedFailure(t *testing.T) {
+	t.Parallel()
 	nq, err := NewNotificationQueue(t.TempDir())
 	if err != nil {
 		t.Fatalf("NewNotificationQueue: %v", err)

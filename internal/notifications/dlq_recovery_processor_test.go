@@ -83,6 +83,7 @@ func waitRecoveryCompletion(t *testing.T, changed <-chan struct{}) {
 }
 
 func TestAutoReplayDLQOnDestinationRecovery_RealProcessorOnlyAfterFreshSuccess(t *testing.T) {
+	t.Parallel()
 	hook, down, recipient := newRecoveryWebhook(t)
 	dir := t.TempDir()
 	n := continuityManager(t, dir, hook)
@@ -140,6 +141,7 @@ func TestAutoReplayDLQOnDestinationRecovery_RealProcessorOnlyAfterFreshSuccess(t
 }
 
 func TestAutoReplayDLQOnDestinationRecovery_IsolatesQueuedRehearsals(t *testing.T) {
+	t.Parallel()
 	for _, rehearsalFails := range []bool{false, true} {
 		name := "rehearsal_acceptance_does_not_trigger"
 		if rehearsalFails {

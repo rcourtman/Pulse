@@ -15,6 +15,7 @@ import (
 const legacyCamelAlertIdentifierField = "alertId"
 
 func TestSendResolvedAppriseCLI(t *testing.T) {
+	t.Parallel()
 	manager := NewNotificationManager("")
 	defer manager.Stop()
 
@@ -61,6 +62,7 @@ func TestSendResolvedAppriseCLI(t *testing.T) {
 }
 
 func TestSendGroupedWebhookGeneric(t *testing.T) {
+	t.Parallel()
 	var gotMethod string
 	var gotBody []byte
 
@@ -130,6 +132,7 @@ func TestSendGroupedWebhookGeneric(t *testing.T) {
 }
 
 func TestSendGroupedWebhookNtfyIncludesLiveMetadataAndEveryAlert(t *testing.T) {
+	t.Parallel()
 	var gotTitle string
 	var gotPriority string
 	var gotTags string
@@ -216,6 +219,7 @@ func TestSendGroupedWebhookNtfyIncludesLiveMetadataAndEveryAlert(t *testing.T) {
 }
 
 func TestSendGroupedWebhookDiscordEscapesSpecialCharacters(t *testing.T) {
+	t.Parallel()
 	var gotBody []byte
 
 	server := newIPv4HTTPServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -291,6 +295,7 @@ func TestSendGroupedWebhookDiscordEscapesSpecialCharacters(t *testing.T) {
 }
 
 func TestSendResolvedWebhookHTTP(t *testing.T) {
+	t.Parallel()
 	var gotBody []byte
 	server := newIPv4HTTPServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
@@ -350,6 +355,7 @@ func TestSendResolvedWebhookHTTP(t *testing.T) {
 }
 
 func TestSendResolvedWebhookIncludesMention(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		service  string
 		assertFn func(t *testing.T, payload map[string]any)
@@ -434,6 +440,7 @@ func TestSendResolvedWebhookIncludesMention(t *testing.T) {
 }
 
 func TestSendResolvedWebhookNtfySingleAlert(t *testing.T) {
+	t.Parallel()
 	var gotMethod string
 	var gotBody string
 	var gotHeaders http.Header
@@ -506,6 +513,7 @@ func TestSendResolvedWebhookNtfySingleAlert(t *testing.T) {
 }
 
 func TestSendResolvedWebhookNtfyMultipleAlertsHTTPError(t *testing.T) {
+	t.Parallel()
 	var gotMethod string
 	var gotTitle string
 	var gotBody string
@@ -563,6 +571,7 @@ func TestSendResolvedWebhookNtfyMultipleAlertsHTTPError(t *testing.T) {
 }
 
 func TestSendResolvedWebhookNtfyValidationAndRateLimit(t *testing.T) {
+	t.Parallel()
 	manager := NewNotificationManager("")
 	defer manager.Stop()
 
@@ -717,6 +726,7 @@ func containsArg(args []string, value string) bool {
 }
 
 func TestNotificationManagerStop_Idempotent(t *testing.T) {
+	t.Parallel()
 	manager := NewNotificationManager("")
 
 	manager.Stop()
@@ -729,6 +739,7 @@ func TestNotificationManagerStop_Idempotent(t *testing.T) {
 // carry that username through as the JSON chat_id instead of dead-lettering
 // the destination as a configuration failure.
 func TestTelegramPublicChannelUsernameDelivers(t *testing.T) {
+	t.Parallel()
 	var bodies [][]byte
 	server := newIPv4HTTPServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)

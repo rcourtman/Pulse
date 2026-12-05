@@ -73,6 +73,7 @@ func TestSecureWebhookDNSResolutionHonorsCancellation(t *testing.T) {
 }
 
 func TestWebhookDNSAdmissionBudgetAndCancellation(t *testing.T) {
+	t.Parallel()
 	t.Run("public validation has a bounded lookup", func(t *testing.T) {
 		manager := &NotificationManager{}
 		calls := 0
