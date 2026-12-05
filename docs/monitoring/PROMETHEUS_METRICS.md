@@ -293,6 +293,7 @@ in the same window without changing a rule or sending a test notification.
 | `pulse_scheduler_queue_depth` | Gauge | Tasks still queued at scrape time, by `instance_type`. |
 | `pulse_scheduler_queue_wait_seconds` | Histogram | Wait time between task readiness and execution. |
 | `pulse_scheduler_claimed_poll_overdue_seconds` | Gauge | Seconds past one poll task timeout for the most overdue claimed poll, by stage. Zero if no claimed poll is over that budget. |
+| `pulse_scheduler_claimed_poll_count` | Gauge | Outstanding claimed polls in each `stage`, split by `budget="within"` or `budget="overdue"`. Zero for combinations with no matching work. |
 | `pulse_scheduler_poll_planning_age_seconds` | Gauge | Seconds the oldest active poll planning pass has spent reading rosters, building the plan or putting work on the queue. Process-wide, without labels. Zero means no measurable planning wait, not healthy monitoring. |
 | `pulse_scheduler_poll_post_plan_age_seconds` | Gauge | Seconds since the oldest unfinished cycle entered post-planning work. Process-wide, without labels. Zero means no measurable post-planning work, not healthy monitoring. |
 | `pulse_scheduler_poll_phase_age_seconds` | Gauge | Seconds the oldest unfinished poll cycle or detached Availability plan has spent in each `phase`; zero if none. |
@@ -326,7 +327,9 @@ reads zero for up to five minutes after its last positive scrape, then Pulse
 omits the series. Neither zero nor an absent series proves collection is running;
 compare with the poll result counters and freshness in the same window.
 
-When expected results stop, check the two claimed-poll stages on successive scrapes:
+When expected results stop, check both claimed-poll gauges on successive scrapes.
+The seconds gauge gives the longest overdue time; the count tells you whether
+that time belongs to one slow poll or many. Both use the same two stages:
 
 - `waiting_for_slot`: a due poll left the scheduler queue but is still waiting
   for a process-wide worker slot (`POLL_TASK_WORKERS`). The budget starts at
@@ -349,8 +352,17 @@ When expected results stop, check the two claimed-poll stages on successive scra
   starts at worker admission. An execution deadline can expire before the work
   actually returns.
 
-If `pulse_scheduler_queued_poll_overdue_seconds` and both claimed-poll stages
-stay at zero while expected poll counters stop moving, check
+For example, if `POLL_TASK_WORKERS` is 8 and the process-limited dispatcher is
+in use, eight `running` claims (sum of both budget values) and a nonzero
+`waiting_for_slot` count show that tracked workers occupy all eight slots
+and at least one claim is waiting at that scrape. If only one running claim is
+overdue, don't read the longest overdue duration as applying to all eight.
+Waiting claims have their own budgets; when admitted they get a fresh running
+budget. Without the process-wide limit, the running count spans all local
+worker pools and should not be compared with a process slot limit.
+
+If queued and claimed-poll overdue times stay at zero while expected poll
+counters stop moving, check
 `pulse_scheduler_poll_phase_age_seconds` and `pulse_scheduler_poll_phase_active`
 on successive scrapes:
 
@@ -396,7 +408,7 @@ returns, and the poll-cycle count can advance before this work finishes.
 
 Compare these gauges with the [result counters](#check-whether-polling-is-still-running).
 A returned error waiting for its next retry is not overdue work. The gauges
-are process-wide, not per connection, and the claimed-poll gauge does not
+are process-wide, not per connection, and the claimed-poll gauges do not
 include tasks still in the queue. Zero does not prove polling is healthy,
 and a missing series is not zero. These gauges do not measure agent reports
 or rule evaluation, decide that a target is down, or send an alert.

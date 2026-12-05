@@ -6477,6 +6477,18 @@ named and default organizations. The custom event envelope stays unchanged.
 
 ## Current State
 
+`pulse_scheduler_claimed_poll_count` reports outstanding scheduler claims
+in the `waiting_for_slot` and `running` stages, split by `budget="within"`
+(including the exact deadline) and `budget="overdue"`. The same active
+claims and clock sample produce these counts and the existing maximum
+overdue age, with an explicit zero for each empty combination. A waiting
+claim gets a fresh running deadline on admission and cannot appear in both
+stages in one scrape. Removed or canceled running work counts until it
+returns; queued work does not count. There are no identity labels, new locks,
+poll decisions or watchdog decisions. `TestSchedulerScrapeShowsClaimOccupancy`
+exercises the Prometheus handler with two dispatchers sharing a limited worker
+pool, a blocked waiter, retirement and return, and a future queued poll.
+
 Mock nodes are now shaped like real ones in the two facts Pulse uses to tell
 which agent runs on which node (`internal/mock/generator.go`). Each mock node
 has its own bridge addresses (`mockNodeBridgeAddresses`), where every node

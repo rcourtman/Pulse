@@ -17,6 +17,16 @@ const (
 
 var pollWorkStageNames = [pollWorkStageCount]string{"waiting_for_slot", "running"}
 
+type pollWorkBudget uint8
+
+const (
+	pollWorkWithinBudget pollWorkBudget = iota
+	pollWorkOverdue
+	pollWorkBudgetCount
+)
+
+var pollWorkBudgetNames = [pollWorkBudgetCount]string{"within", "overdue"}
+
 type pollWorkDeadline struct {
 	stage    pollWorkStage
 	deadline time.Time
@@ -44,6 +54,7 @@ type pollWorkPhaseEntry struct {
 // work even when it never returns.
 type pollWorkProgress struct {
 	overdue                 *prometheus.Desc
+	claimedPollCount        *prometheus.Desc
 	planningAge             *prometheus.Desc
 	postPlanAge             *prometheus.Desc
 	phaseAge                *prometheus.Desc
@@ -64,6 +75,11 @@ func newPollWorkProgress() *pollWorkProgress {
 			"pulse_scheduler_claimed_poll_overdue_seconds",
 			"Seconds past one poll task timeout for the most overdue claimed poll in each stage; zero if none.",
 			[]string{"stage"}, nil,
+		),
+		claimedPollCount: prometheus.NewDesc(
+			"pulse_scheduler_claimed_poll_count",
+			"Number of outstanding claimed polls in each stage, split by whether one task timeout has been exceeded.",
+			[]string{"stage", "budget"}, nil,
 		),
 		planningAge: prometheus.NewDesc(
 			"pulse_scheduler_poll_planning_age_seconds",
@@ -204,6 +220,7 @@ func (p *pollWorkProgress) finish(id uint64) {
 
 func (p *pollWorkProgress) Describe(ch chan<- *prometheus.Desc) {
 	ch <- p.overdue
+	ch <- p.claimedPollCount
 	ch <- p.planningAge
 	ch <- p.postPlanAge
 	ch <- p.phaseAge
@@ -214,12 +231,19 @@ func (p *pollWorkProgress) Describe(ch chan<- *prometheus.Desc) {
 
 func (p *pollWorkProgress) Collect(ch chan<- prometheus.Metric) {
 	var overdue [pollWorkStageCount]time.Duration
+	var claimedCount [pollWorkStageCount][pollWorkBudgetCount]int
 	var phaseAge [pollWorkPhaseCount]time.Duration
 	var phaseActive [pollWorkPhaseCount]int
 	p.mu.Lock()
 	now := time.Now()
 	for _, work := range p.active {
-		overdue[work.stage] = max(overdue[work.stage], now.Sub(work.deadline))
+		pastDeadline := now.Sub(work.deadline)
+		if pastDeadline > 0 {
+			overdue[work.stage] = max(overdue[work.stage], pastDeadline)
+			claimedCount[work.stage][pollWorkOverdue]++
+		} else {
+			claimedCount[work.stage][pollWorkWithinBudget]++
+		}
 	}
 	for _, entry := range p.phases {
 		phaseAge[entry.phase] = max(phaseAge[entry.phase], now.Sub(entry.startedAt))
@@ -231,6 +255,9 @@ func (p *pollWorkProgress) Collect(ch chan<- prometheus.Metric) {
 
 	for stage, wait := range overdue {
 		ch <- prometheus.MustNewConstMetric(p.overdue, prometheus.GaugeValue, wait.Seconds(), pollWorkStageNames[stage])
+		for budget, count := range claimedCount[stage] {
+			ch <- prometheus.MustNewConstMetric(p.claimedPollCount, prometheus.GaugeValue, float64(count), pollWorkStageNames[stage], pollWorkBudgetNames[budget])
+		}
 	}
 	planningAge := max(phaseAge[pollWorkPlanning], phaseAge[pollWorkAvailabilityPlanning])
 	ch <- prometheus.MustNewConstMetric(p.planningAge, prometheus.GaugeValue, planningAge.Seconds())
