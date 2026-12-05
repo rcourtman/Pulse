@@ -817,4 +817,184 @@ describe('VmwarePageSurface contract', () => {
       'Production vCenter: the last successful collection reported 3 optional read issues.',
     );
   });
+
+  it('names stale ESXi hosts longest silence first using vCenter lastSeen and ticks live with aria-live="off"', () => {
+    vi.useFakeTimers();
+    try {
+      const now = Date.UTC(2026, 11, 5, 12, 0, 0);
+      vi.setSystemTime(now);
+      const agoIso = (ms: number) => new Date(now - ms).toISOString();
+      const MIN = 60_000;
+      const HOUR = 3_600_000;
+
+      const resources: Resource[] = [
+        makeResource({
+          id: 'esxi-fresh',
+          name: 'esxi-fresh',
+          type: 'agent',
+          sourceStatus: { vmware: { status: 'online', lastSeen: agoIso(5_000) } },
+        }),
+        makeResource({
+          id: 'esxi-02',
+          name: 'esxi-02',
+          type: 'agent',
+          lastSeen: now - 5_000,
+          sourceStatus: {
+            vmware: { status: 'stale', lastSeen: agoIso(2 * HOUR) },
+            agent: { status: 'online', lastSeen: agoIso(5_000) },
+          },
+        }),
+        makeResource({
+          id: 'esxi-01',
+          name: 'esxi-01',
+          type: 'agent',
+          lastSeen: now - 5_000,
+          sourceStatus: {
+            vmware: { status: 'stale', lastSeen: agoIso(6 * HOUR) },
+            agent: { status: 'online', lastSeen: agoIso(5_000) },
+          },
+        }),
+        makeResource({
+          id: 'esxi-03',
+          name: 'esxi-03',
+          type: 'agent',
+          sourceStatus: { vmware: { status: 'stale', lastSeen: agoIso(45 * MIN) } },
+        }),
+        makeResource({
+          id: 'esxi-04',
+          name: 'esxi-04',
+          type: 'agent',
+          sourceStatus: { vmware: { status: 'stale', lastSeen: agoIso(15 * MIN) } },
+        }),
+      ];
+      setResources(resources);
+
+      render(() => <VmwarePageSurface />);
+
+      const detail = screen.getByTestId('vmware-health-freshness-detail');
+      expect(detail).toHaveAttribute('aria-live', 'off');
+      expect(detail).toHaveTextContent(
+        'Last vCenter reading: esxi-01 6 hours ago, esxi-02 2 hours ago, esxi-03 45 mins ago and 1 more host.',
+      );
+      expect(detail).not.toHaveTextContent('esxi-fresh');
+
+      vi.advanceTimersByTime(61 * MIN);
+      expect(detail).toHaveTextContent(
+        'Last vCenter reading: esxi-01 7 hours ago, esxi-02 3 hours ago, esxi-03 1 hour ago and 1 more host.',
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('names degraded hosts on the Health tab and falls back cleanly on missing or zero timestamps', async () => {
+    vi.useFakeTimers();
+    try {
+      const now = Date.UTC(2026, 11, 5, 12, 0, 0);
+      vi.setSystemTime(now);
+      mockPathname.mockReturnValue('/vmware/health');
+
+      const initialHosts: Resource[] = [
+        makeResource({
+          id: 'esxi-err',
+          name: 'esxi-err',
+          type: 'agent',
+          sourceStatus: {
+            vmware: {
+              status: 'error',
+              error: 'dial tcp 10.0.0.5:443: i/o timeout',
+              lastSeen: new Date(now - 25 * 60_000).toISOString(),
+            },
+          },
+        }),
+        makeResource({
+          id: 'esxi-zero',
+          name: 'esxi-zero',
+          type: 'agent',
+          sourceStatus: {
+            vmware: {
+              status: 'degraded',
+              lastSeen: '0001-01-01T00:00:00Z',
+            },
+          },
+          health: { verdict: 'stale', reasons: [{ code: 'telemetry_stale', detail: '14m' }] },
+        }),
+      ];
+      const [healthSnapshot, setHealthSnapshot] = createSignal<Resource[]>(initialHosts);
+      const facets = { byType: { agent: 2 }, incidentCount: 1 };
+      setResources(initialHosts);
+      const defaults = mockUseUnifiedResources.getMockImplementation()!;
+      mockUseUnifiedResources.mockImplementation((options: { cacheKey: string }) => ({
+        ...defaults(),
+        facets: () => facets,
+        ...(options.cacheKey === 'vmware-health' ? { resources: healthSnapshot } : {}),
+      }));
+
+      render(() => <VmwarePageSurface />);
+      await Promise.resolve();
+
+      expect(screen.getByTestId('vmware-health-freshness-banner')).toHaveTextContent(
+        'Some vSphere collection sources are degraded',
+      );
+      expect(screen.getByTestId('vmware-health-freshness-detail')).toHaveTextContent(
+        'Last vCenter reading: esxi-err 25 mins ago and esxi-zero (no report for 14m).',
+      );
+
+      setHealthSnapshot([
+        makeResource({
+          id: 'esxi-no-time',
+          name: 'esxi-no-time',
+          type: 'agent',
+          sourceStatus: { vmware: { status: 'stale' } },
+        }),
+      ]);
+      expect(screen.getByTestId('vmware-health-freshness-detail')).toHaveTextContent(
+        'Last vCenter reading: esxi-no-time (no reading time reported).',
+      );
+    } finally {
+      cleanup();
+      vi.useRealTimers();
+    }
+  });
+
+  it('counts affected non-host vSphere resources when all ESXi hosts are fresh', () => {
+    const host = makeResource({
+      id: 'esxi-01',
+      name: 'esxi-01',
+      type: 'agent',
+      sourceStatus: { vmware: { status: 'online' } },
+    });
+    const staleDatastore = makeResource({
+      id: 'store-01',
+      name: 'store-01',
+      type: 'storage',
+      vmware: { entityType: 'datastore' },
+      sourceStatus: { vmware: { status: 'stale' } },
+    });
+    const staleVm = makeResource({
+      id: 'vm-app-01',
+      name: 'vm-app-01',
+      type: 'vm',
+      vmware: { entityType: 'vm' },
+      sourceStatus: { vmware: { status: 'stale' } },
+    });
+    const [healthSnapshot, setHealthSnapshot] = createSignal<Resource[]>([host, staleDatastore]);
+    setResources([host]);
+    const defaults = mockUseUnifiedResources.getMockImplementation()!;
+    mockUseUnifiedResources.mockImplementation((options: { cacheKey: string }) => ({
+      ...defaults(),
+      ...(options.cacheKey === 'vmware-health' ? { resources: healthSnapshot } : {}),
+    }));
+
+    render(() => <VmwarePageSurface />);
+
+    expect(screen.getByTestId('vmware-health-freshness-detail')).toHaveTextContent(
+      'Affected: 1 resource.',
+    );
+
+    setHealthSnapshot([host, staleDatastore, staleVm]);
+    expect(screen.getByTestId('vmware-health-freshness-detail')).toHaveTextContent(
+      'Affected: 2 resources.',
+    );
+  });
 });
