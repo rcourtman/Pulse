@@ -3,6 +3,7 @@ package monitoring
 import (
 	"context"
 	stdErrors "errors"
+	"net"
 	"strings"
 	"sync"
 	"time"
@@ -686,6 +687,13 @@ func (pm *PollMetrics) classifyError(err error) string {
 		return string(internalerrors.ErrorTypeTimeout)
 	case stdErrors.Is(err, context.Canceled):
 		return "canceled"
+	}
+
+	// Socket and DNS deadlines can expire while the poll's context is still
+	// live. Keep this transport evidence instead of the outer provider label.
+	var netErr net.Error
+	if stdErrors.As(err, &netErr) && netErr.Timeout() {
+		return string(internalerrors.ErrorTypeTimeout)
 	}
 
 	var monitorErr *internalerrors.MonitorError
