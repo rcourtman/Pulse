@@ -10321,3 +10321,9 @@ backup, and recovery persistence paths are unchanged.
 ### Additive system settings persistence compatibility (30 November 2026)
 
 `SystemSettings.AutoUpdatePreviewConsent` (`json:"autoUpdatePreviewConsent,omitempty"`) in `internal/config/persistence.go` is additive and defaults to `false` when absent in existing `system.json` files or recovery backups, preserving backward compatibility across restores and rollbacks.
+
+### Failed-payment banner mounted in the app shell (5 December 2026)
+
+`frontend-modern/src/App.tsx` mounts `PaymentFailedBanner` with the other
+admin-only global banners. It adds no route and reads commercial posture only.
+Storage, backup, and recovery paths are unchanged.
