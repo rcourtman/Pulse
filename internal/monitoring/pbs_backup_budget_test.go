@@ -265,6 +265,7 @@ func exercisePBSBudgetAcceptedListings(t *testing.T) {
 }
 
 func TestPBSBudgetAcceptedEmptyDoesNotProveUnreadAbsence(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []string{"vm", "ct"} {
 		t.Run(kind, func(t *testing.T) {
 			f := newPBSBudgetFixture(t, kind, "datastore")

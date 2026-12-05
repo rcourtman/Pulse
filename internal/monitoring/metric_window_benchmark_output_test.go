@@ -13,6 +13,7 @@ import (
 // Exercise Go's real benchmark reporter, not testing.Benchmark (which does not
 // print the name before fixture setup). This checks sample visibility, not speed.
 func TestMetricWindowNodeAlertBenchmarkOutput(t *testing.T) {
+	t.Parallel()
 	executable, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)

@@ -8,6 +8,7 @@ import (
 )
 
 func TestNewMetricsHistory(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name          string
 		maxDataPoints int
@@ -64,6 +65,7 @@ func TestNewMetricsHistory(t *testing.T) {
 // MemoryUsed must participate in both retention and resource-entry ownership;
 // testing cleanupMetrics alone cannot detect an omitted field in Cleanup.
 func TestMetricsHistoryCleanupEverySeries(t *testing.T) {
+	t.Parallel()
 	for _, scope := range []string{"guest", "node", "storage", "disk"} {
 		metricTypes := map[string][]string{
 			"guest":   {"cpu", "memory", "memoryused", "disk", "gpu", "gpu_memory", "gpu_temperature", "diskread", "diskwrite", "netin", "netout", "temperature"},
@@ -138,6 +140,7 @@ func TestMetricsHistoryCleanupEverySeries(t *testing.T) {
 }
 
 func TestAppendMetric(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 
 	tests := []struct {
@@ -250,6 +253,7 @@ func TestAppendMetric(t *testing.T) {
 }
 
 func TestAppendMetricSeriesMatchesPointAppendSemantics(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC().Truncate(time.Second)
 	timestamps := []time.Time{
 		now.Add(-2 * time.Hour),
@@ -292,6 +296,7 @@ func TestAppendMetricSeriesMatchesPointAppendSemantics(t *testing.T) {
 }
 
 func TestMetricsHistoryStoresGuestAndNodeTemperature(t *testing.T) {
+	t.Parallel()
 	mh := NewMetricsHistory(10, time.Hour)
 	now := time.Now()
 
@@ -319,6 +324,7 @@ func TestMetricsHistoryStoresGuestAndNodeTemperature(t *testing.T) {
 }
 
 func TestCleanupMetrics(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 
 	tests := []struct {
@@ -396,6 +402,7 @@ func TestCleanupMetrics(t *testing.T) {
 }
 
 func TestAddGuestMetric(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 
 	tests := []struct {
@@ -475,6 +482,7 @@ func TestAddGuestMetric(t *testing.T) {
 }
 
 func TestAddNodeMetric(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 
 	tests := []struct {
@@ -536,6 +544,7 @@ func TestAddNodeMetric(t *testing.T) {
 }
 
 func TestAddStorageMetric(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 
 	tests := []struct {
@@ -594,6 +603,7 @@ func TestAddStorageMetric(t *testing.T) {
 }
 
 func TestGetGuestMetrics(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 	mh := NewMetricsHistory(100, time.Hour)
 
@@ -677,6 +687,7 @@ func TestGetGuestMetrics(t *testing.T) {
 }
 
 func TestGetGuestMetrics_AllMetricTypes(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 
 	tests := []struct {
@@ -714,6 +725,7 @@ func TestGetGuestMetrics_AllMetricTypes(t *testing.T) {
 }
 
 func TestGetGuestMetrics_GuestNotFound(t *testing.T) {
+	t.Parallel()
 	mh := NewMetricsHistory(100, time.Hour)
 
 	// Add data for one guest
@@ -731,6 +743,7 @@ func TestGetGuestMetrics_GuestNotFound(t *testing.T) {
 }
 
 func TestGetGuestMetrics_UnknownMetricType(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 	mh := NewMetricsHistory(100, time.Hour)
 
@@ -755,6 +768,7 @@ func TestGetGuestMetrics_UnknownMetricType(t *testing.T) {
 }
 
 func TestGetGuestMetrics_DurationFiltering(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 	mh := NewMetricsHistory(100, 2*time.Hour)
 
@@ -832,6 +846,7 @@ func TestGetGuestMetrics_DurationFiltering(t *testing.T) {
 }
 
 func TestGetGuestMetrics_EmptyMetricsData(t *testing.T) {
+	t.Parallel()
 	mh := NewMetricsHistory(100, time.Hour)
 
 	// Directly populate an empty guest metrics entry
@@ -878,6 +893,7 @@ func TestGetGuestMetrics_EmptyMetricsData(t *testing.T) {
 }
 
 func TestGetNodeMetrics(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 	mh := NewMetricsHistory(100, time.Hour)
 
@@ -964,6 +980,7 @@ func TestGetNodeMetrics(t *testing.T) {
 }
 
 func TestGetNodeMetrics_UnknownMetricTypes(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 	mh := NewMetricsHistory(100, time.Hour)
 
@@ -991,6 +1008,7 @@ func TestGetNodeMetrics_UnknownMetricTypes(t *testing.T) {
 }
 
 func TestGetNodeMetrics_EmptyMetricsData(t *testing.T) {
+	t.Parallel()
 	mh := NewMetricsHistory(100, time.Hour)
 
 	// Directly populate an empty node metrics entry (nodes use GuestMetrics type)
@@ -1019,6 +1037,7 @@ func TestGetNodeMetrics_EmptyMetricsData(t *testing.T) {
 }
 
 func TestGetNodeMetrics_DurationFiltering(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 	mh := NewMetricsHistory(100, 2*time.Hour)
 
@@ -1096,6 +1115,7 @@ func TestGetNodeMetrics_DurationFiltering(t *testing.T) {
 }
 
 func TestGetAllGuestMetrics(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 	mh := NewMetricsHistory(100, time.Hour)
 
@@ -1181,6 +1201,7 @@ func TestGetAllGuestMetrics(t *testing.T) {
 }
 
 func TestGuestMetricCoverageSpan(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC().Truncate(time.Second)
 	mh := NewMetricsHistory(100, 24*time.Hour)
 
@@ -1202,6 +1223,7 @@ func TestGuestMetricCoverageSpan(t *testing.T) {
 }
 
 func TestNodeMetricCoverageSpan(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC().Truncate(time.Second)
 	mh := NewMetricsHistory(100, 24*time.Hour)
 
@@ -1223,6 +1245,7 @@ func TestNodeMetricCoverageSpan(t *testing.T) {
 }
 
 func TestGetAllStorageMetrics(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 	mh := NewMetricsHistory(100, time.Hour)
 
@@ -1273,6 +1296,7 @@ func TestGetAllStorageMetrics(t *testing.T) {
 }
 
 func TestCleanup(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 	retentionTime := 30 * time.Minute
 	mh := NewMetricsHistory(100, retentionTime)
@@ -1320,6 +1344,7 @@ func TestCleanup(t *testing.T) {
 }
 
 func TestMultipleGuestsIsolation(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 	mh := NewMetricsHistory(100, time.Hour)
 
@@ -1345,6 +1370,7 @@ func TestMultipleGuestsIsolation(t *testing.T) {
 }
 
 func TestMaxDataPointsEnforced(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 	maxPoints := 5
 	mh := NewMetricsHistory(maxPoints, time.Hour)
@@ -1369,6 +1395,7 @@ func TestMaxDataPointsEnforced(t *testing.T) {
 }
 
 func TestRetentionTimeEnforced(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 	retentionTime := 30 * time.Minute
 	mh := NewMetricsHistory(100, retentionTime)
@@ -1391,6 +1418,7 @@ func TestRetentionTimeEnforced(t *testing.T) {
 }
 
 func TestCleanupRemovesStaleEntries(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 	retentionTime := 30 * time.Minute
 	mh := NewMetricsHistory(100, retentionTime)
@@ -1456,6 +1484,7 @@ func TestCleanupRemovesStaleEntries(t *testing.T) {
 }
 
 func TestCleanupMetricsReturnsNilForExpiredData(t *testing.T) {
+	t.Parallel()
 	retentionTime := 30 * time.Minute
 	mh := NewMetricsHistory(100, retentionTime)
 	now := time.Now()
@@ -1476,6 +1505,7 @@ func TestCleanupMetricsReturnsNilForExpiredData(t *testing.T) {
 }
 
 func TestMetricsHistorySuppliesAlertGradeStorageCapacityTrend(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC().Truncate(time.Hour)
 	history := NewMetricsHistory(1000, 7*24*time.Hour)
 	for hour := 72; hour >= 0; hour-- {

@@ -23,6 +23,7 @@ import (
 )
 
 func TestPollPBSInstanceDoesNotQueryExcludedDatastoreDetails(t *testing.T) {
+	t.Parallel()
 	var mu sync.Mutex
 	var requestedPaths []string
 
@@ -121,6 +122,7 @@ func TestPollPBSInstanceDoesNotQueryExcludedDatastoreDetails(t *testing.T) {
 // must not offer a permanently empty CPU/memory history when node status is
 // available. Keep failed node-status polls from writing fabricated zeroes.
 func TestPollPBSNodeStatusRecordsServiceHistory(t *testing.T) {
+	t.Parallel()
 	fixture := newPBSHealthTestServer(t)
 	instance := config.PBSInstance{Name: "pbs-history", Host: fixture.server.URL, MonitorDatastores: true}
 	monitor := newPBSHealthAuthorityMonitor([]config.PBSInstance{instance})
@@ -189,6 +191,7 @@ func TestPollPBSNodeStatusRecordsServiceHistory(t *testing.T) {
 }
 
 func TestRecordPBSNodeHistoryRejectsInvalidMeasurements(t *testing.T) {
+	t.Parallel()
 	monitor := &Monitor{metricsHistory: NewMetricsHistory(16, time.Hour)}
 	stamp := time.Now()
 	for _, status := range []*pbs.NodeStatus{
@@ -213,6 +216,7 @@ func TestRecordPBSNodeHistoryRejectsInvalidMeasurements(t *testing.T) {
 // the connection was configured by IP or DNS alias. The fetch is optional
 // collection — capture it when available, never fail the poll on it.
 func TestPollPBSInstanceCapturesReportedNodeName(t *testing.T) {
+	t.Parallel()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/api2/json/version":
@@ -266,6 +270,7 @@ func TestPollPBSInstanceCapturesReportedNodeName(t *testing.T) {
 }
 
 func TestMonitor_PollPBSInstance_AuthFailure(t *testing.T) {
+	t.Parallel()
 	// Setup mock server that returns 401
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusUnauthorized)
@@ -339,6 +344,7 @@ func TestMonitor_PollPBSInstance_AuthFailure(t *testing.T) {
 }
 
 func TestMonitor_PollPBSInstance_DatastoreDetails(t *testing.T) {
+	t.Parallel()
 	// Setup mock server
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.Contains(r.URL.Path, "/version") {
@@ -493,6 +499,7 @@ func TestMonitor_PollPBSInstance_DatastoreDetails(t *testing.T) {
 }
 
 func TestPBSJobHealthEvidenceKeepsFreshnessSeparateFromConfidence(t *testing.T) {
+	t.Parallel()
 	observedAt := time.Unix(1700007200, 0).UTC()
 	facts := []pbs.JobHealthEvidence{
 		{
@@ -534,6 +541,7 @@ func TestPBSJobHealthEvidenceKeepsFreshnessSeparateFromConfidence(t *testing.T) 
 }
 
 func TestPBSJobHealthEvidenceLabelsBackupTasksAsObservedOnly(t *testing.T) {
+	t.Parallel()
 	observedAt := time.Unix(1700007200, 0).UTC()
 	facts := []pbs.JobHealthEvidence{
 		{
@@ -575,6 +583,7 @@ func TestPBSJobHealthEvidenceLabelsBackupTasksAsObservedOnly(t *testing.T) {
 // `paused`, and the PBS/PMG pollers must not drive live API calls or
 // surface ingest while that flag is set, across restarts or reloads.
 func TestPBSAndPMGPollSkipDisabledInstances(t *testing.T) {
+	t.Parallel()
 	data, err := os.ReadFile("monitor_pbs_pmg.go")
 	if err != nil {
 		t.Fatalf("failed to read monitor_pbs_pmg.go: %v", err)
@@ -600,6 +609,7 @@ func TestPBSAndPMGPollSkipDisabledInstances(t *testing.T) {
 
 // Exercise real HTTP polling and one manager through missing metrics and recovery.
 func TestPBSMetricAvailabilityAlertLifecycle(t *testing.T) {
+	t.Parallel()
 	fixture := newPBSHealthTestServer(t)
 	instance := config.PBSInstance{Name: "pbs-lifecycle", Host: fixture.server.URL, MonitorDatastores: true}
 	monitor := newPBSHealthAuthorityMonitor([]config.PBSInstance{instance})
@@ -668,6 +678,7 @@ func TestPBSMetricAvailabilityAlertLifecycle(t *testing.T) {
 // Exercise HTTP decoding, poll evaluation and subsequent unified alert sync together.
 // This is synthetic integration evidence, not installed notification receipt.
 func TestPBSPolledCapacityRequiresObservedRecovery(t *testing.T) {
+	t.Parallel()
 	var listing atomic.Value
 	listing.Store(`{"data":[{"store":"backups"}]}`)
 	var listingStatus atomic.Int64
@@ -823,6 +834,7 @@ func TestPBSPolledCapacityRequiresObservedRecovery(t *testing.T) {
 }
 
 func TestPBSNamespaceDiscoveryFirstPollDoesNotInventScope(t *testing.T) {
+	t.Parallel()
 	for _, status := range []int{http.StatusServiceUnavailable, http.StatusForbidden} {
 		t.Run(fmt.Sprintf("status-%d", status), func(t *testing.T) {
 			f := newPBSNamespacePollFixture(t)
@@ -851,6 +863,7 @@ func TestPBSNamespaceDiscoveryFirstPollDoesNotInventScope(t *testing.T) {
 }
 
 func TestPBSNamespaceDiscoveryLegacyRootOnlyRemainsComplete(t *testing.T) {
+	t.Parallel()
 	f := newPBSNamespacePollFixture(t)
 	// The existing PBS client treats an absent namespace endpoint on legacy
 	// versions as a successful root-only inventory. Preserve that support.
@@ -870,6 +883,7 @@ func TestPBSNamespaceDiscoveryLegacyRootOnlyRemainsComplete(t *testing.T) {
 // Exercise the real detached-discovery admission and its current binding,
 // rather than inferring lifecycle safety from a component observation.
 func TestPBSBudgetOwnerWithdrawsLatePublication(t *testing.T) {
+	t.Parallel()
 	exercisePBSBudgetOwnerWithdrawal(t)
 }
 
@@ -897,6 +911,7 @@ func postureOf(evidence []models.PBSJobHealthEvidence, family, id string) string
 // A failed sync stays failed through the polls that cannot report a newer
 // outcome (#1815): otherwise its alert would clear and fire again each time.
 func TestCarryPBSJobFailuresHoldsAFailureUntilAnOutcomeIsObserved(t *testing.T) {
+	t.Parallel()
 	failed := []models.PBSJobHealthEvidence{carriedJob("s-1", "sync", "connection error", "critical", "last-run-failed")}
 
 	cases := []struct {
@@ -937,6 +952,7 @@ func TestCarryPBSJobFailuresHoldsAFailureUntilAnOutcomeIsObserved(t *testing.T) 
 }
 
 func TestCarryPBSJobFailuresKeysJobsByFamily(t *testing.T) {
+	t.Parallel()
 	previous := []models.PBSJobHealthEvidence{carriedJob("daily", "sync", "connection error", "critical", "last-run-failed")}
 	current := []models.PBSJobHealthEvidence{
 		carriedJob("daily", "verify", "OK", "healthy", "last-run-success"),
@@ -952,6 +968,7 @@ func TestCarryPBSJobFailuresKeysJobsByFamily(t *testing.T) {
 }
 
 func TestPBSJobHealthPostureRanksAFailedRunAboveOverdue(t *testing.T) {
+	t.Parallel()
 	observedAt := time.Unix(1700010000, 0)
 	evidence := pbsJobHealthEvidenceFromFacts([]pbs.JobHealthEvidence{{
 		ID:             "s-1",
@@ -970,6 +987,7 @@ func TestPBSJobHealthPostureRanksAFailedRunAboveOverdue(t *testing.T) {
 // PBS reports a failed run as the bare error message. Every message that is
 // not OK, a WARNINGS count or unknown is a failure, whatever words it holds.
 func TestPBSJobHealthPostureReadsStatusLikeProxmox(t *testing.T) {
+	t.Parallel()
 	observedAt := time.Unix(1700010000, 0)
 	cases := []struct {
 		status, posture, reason string
@@ -999,6 +1017,7 @@ func TestPBSJobHealthPostureReadsStatusLikeProxmox(t *testing.T) {
 // failure, so the first poll that meets the job's next run in progress does
 // not read as recovery and clear the job's alert.
 func TestCarryPBSJobFailuresSurvivesARestart(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	before := &Monitor{state: models.NewState(), pbsJobFailureStore: config.NewPBSJobFailureStore(dir, nil)}
 	before.carryPBSJobFailuresForInstance("pbs-main", "https://pbs-a:8007", []models.PBSJobHealthEvidence{
@@ -1025,6 +1044,7 @@ func TestCarryPBSJobFailuresSurvivesARestart(t *testing.T) {
 // connection: a different server under a reused name, or a removed
 // connection, carries nothing.
 func TestCarryPBSJobFailuresIgnoresAnotherServerAndPrunesRemovedConnections(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	store := config.NewPBSJobFailureStore(dir, nil)
 	failed := []models.PBSJobHealthEvidence{carriedJob("s-1", "sync", "connection error", "critical", "last-run-failed")}

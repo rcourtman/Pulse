@@ -14,6 +14,7 @@ import (
 )
 
 func TestPBSDatastoreDiscoveryFailureQualifiesRetainedHistory(t *testing.T) {
+	t.Parallel()
 	for _, scenario := range []struct {
 		name   string
 		status int
@@ -95,6 +96,7 @@ func TestPBSDatastoreDiscoveryFailureQualifiesRetainedHistory(t *testing.T) {
 }
 
 func TestPBSDatastoreDiscoveryEmptyReconcilesOnlyAcceptedScope(t *testing.T) {
+	t.Parallel()
 	for _, excluded := range []bool{false, true} {
 		t.Run(fmt.Sprintf("excluded-%t", excluded), func(t *testing.T) {
 			f := newPBSNamespacePollFixture(t)
@@ -139,6 +141,7 @@ func TestPBSDatastoreDiscoveryEmptyReconcilesOnlyAcceptedScope(t *testing.T) {
 }
 
 func TestPBSDatastoreDiscoverySkippedScopeIsNotEmpty(t *testing.T) {
+	t.Parallel()
 	for _, skip := range []string{"backups disabled", "datastores disabled", "global disabled", "not due", "in flight", "cancelled cycle", "cancelled runtime"} {
 		t.Run(skip, func(t *testing.T) {
 			f := newPBSNamespacePollFixture(t)
@@ -182,6 +185,7 @@ func TestPBSDatastoreDiscoverySkippedScopeIsNotEmpty(t *testing.T) {
 }
 
 func TestPBSDatastoreDiscoveryFailedConnectivityFallback(t *testing.T) {
+	t.Parallel()
 	f := newPBSNamespacePollFixture(t)
 	f.poll(t, "pbs-main")
 	before := f.points(t, "pbs-main")

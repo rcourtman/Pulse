@@ -18,6 +18,7 @@ import (
 // This is local integration proof, not installed-artifact or off-host delivery
 // qualification. Both the synthetic PBS and receiver live in this test process.
 func TestPBSPartialMetricsWebhookLifecycle(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name string
 		mode pbsHealthTestMode

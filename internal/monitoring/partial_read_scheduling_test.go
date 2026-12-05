@@ -52,6 +52,7 @@ func newPartialReadPMGMonitor(t *testing.T) (*Monitor, ScheduledTask) {
 // the connection. The failed reading stays missing and the error stays on the
 // connection, while every other reading keeps its normal cadence.
 func TestPMGOptionalReadFailureKeepsNormalSchedule(t *testing.T) {
+	t.Parallel()
 	for _, op := range []string{"cluster", "backup/one", "queue/one", "mail", "count", "scores", "quarantine/spam", "quarantine/virus", "domains", "domain-stats"} {
 		t.Run(op, func(t *testing.T) {
 			m, task := newPartialReadPMGMonitor(t)
@@ -124,6 +125,7 @@ func TestPMGOptionalReadFailureKeepsNormalSchedule(t *testing.T) {
 
 // Connection failures keep the scheduler's backoff and dead-letter handling.
 func TestPMGVersionFailureStillBacksOffAndDeadLetters(t *testing.T) {
+	t.Parallel()
 	m, task := newPartialReadPMGMonitor(t)
 	f := &pmgScopeFixture{calls: map[string]int{}, fail: "version"}
 
@@ -145,6 +147,7 @@ func TestPMGVersionFailureStillBacksOffAndDeadLetters(t *testing.T) {
 // Reads cut short by the poll's own cancellation are a whole-poll failure,
 // not one broken endpoint, and keep their transient backoff.
 func TestPMGCancelledPollWithFailedReadsBacksOff(t *testing.T) {
+	t.Parallel()
 	m, task := newPartialReadPMGMonitor(t)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -163,6 +166,7 @@ func TestPMGCancelledPollWithFailedReadsBacksOff(t *testing.T) {
 // scheduler outcome already; pin that so a future change cannot reintroduce
 // the PMG coupling behind #2960.
 func TestPBSOptionalReadFailureKeepsNormalSchedule(t *testing.T) {
+	t.Parallel()
 	for _, failing := range []string{"/api2/json/admin/datastore", "/api2/json/nodes/localhost/status"} {
 		t.Run(strings.TrimPrefix(failing, "/api2/json/"), func(t *testing.T) {
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
