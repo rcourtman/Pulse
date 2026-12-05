@@ -3,6 +3,7 @@ import { createSignal } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GuestDrawer } from '../GuestDrawer';
 import { NodeGroupHeader } from '@/components/shared/NodeGroupHeader';
+import { RELATIVE_TIME_TICK_MS } from '@/utils/relativeTimeClock';
 import { resetCreateNonSuspendingQueryCacheForTest } from '@/hooks/createNonSuspendingQuery';
 import type { Node } from '@/types/api';
 import type { WorkloadGuest } from '@/types/workloads';
@@ -186,5 +187,43 @@ describe('GuestDrawer and NodeGroupHeader stale telemetry presentation', () => {
 
     setNode(makeNode({ status: 'online', connectionHealth: 'online' }));
     expect(container.querySelector('[data-node-group-stale]')).toBeNull();
+  });
+
+  it('ticks open drawer stale notice and deferred metric ages live from lastReadingMs', async () => {
+    vi.useFakeTimers();
+    const start = Date.parse('2026-12-05T12:00:00.000Z');
+    vi.setSystemTime(start);
+    try {
+      const stale = {
+        label: 'Stale data',
+        detail:
+          'Proxmox has not updated this recently: dial tcp 10.0.0.10:8006: i/o timeout. Showing the last values received.',
+        lastReadingMs: start - 25 * 60_000,
+      };
+      const guest = makeGuest({ telemetryStale: stale });
+      render(() => <GuestDrawer guest={guest} onClose={() => {}} />);
+
+      expect(screen.getByTestId('guest-telemetry-stale-notice')).toHaveTextContent(
+        '(last report 25m ago)',
+      );
+      expect(
+        screen.getByRole('img', {
+          name: 'Proxmox has not updated this recently: dial tcp 10.0.0.10:8006: i/o timeout (last report 25m ago). Showing the last values received.',
+        }),
+      ).toBeVisible();
+
+      await vi.advanceTimersByTimeAsync(RELATIVE_TIME_TICK_MS * 2);
+
+      expect(screen.getByTestId('guest-telemetry-stale-notice')).toHaveTextContent(
+        '(last report 26m ago)',
+      );
+      expect(
+        screen.getByRole('img', {
+          name: 'Proxmox has not updated this recently: dial tcp 10.0.0.10:8006: i/o timeout (last report 26m ago). Showing the last values received.',
+        }),
+      ).toBeVisible();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

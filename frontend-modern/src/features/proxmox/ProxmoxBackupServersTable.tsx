@@ -39,6 +39,7 @@ import {
   type StatusIndicatorVariant,
 } from '@/utils/status';
 import { useObservedElementWidth } from '@/hooks/useObservedElementWidth';
+import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 
 import {
   getBackupServerColumns,
@@ -58,7 +59,10 @@ import {
   isBackupServerDatastoreAlert,
   type DatastoreFillForecast,
 } from './proxmoxBackupServerForecast';
-import { getPBSServerPollStaleness } from './proxmoxBackupStaleness';
+import {
+  getPBSServerPollStaleness,
+  resolvePBSServerPollStalenessAt,
+} from './proxmoxBackupStaleness';
 
 // "Backup servers" answers the two questions the coverage table can't: is my
 // PBS reachable, and is its datastore about to fill? Datastore fill is the
@@ -85,6 +89,9 @@ interface BackupServerRow {
   pollStale: boolean;
   pollStaleBadge?: string;
   pollStaleDetail?: string;
+  pollStaleLastReadingMs?: number;
+  pollStaleReportedAge?: string | null;
+  pollStaleError?: string;
   connectionLabel: string;
   connectionVariant: StatusIndicatorVariant;
   datastore?: ResourcePBSDatastore;
@@ -104,8 +111,13 @@ interface BackupServerGroup {
   pollStale: boolean;
   pollStaleBadge?: string;
   pollStaleDetail?: string;
+  pollStaleLastReadingMs?: number;
+  pollStaleReportedAge?: string | null;
+  pollStaleError?: string;
   connectionLabel: string;
   connectionVariant: StatusIndicatorVariant;
+  baseStatusLabel: string;
+  baseStatusVariant: StatusIndicatorVariant;
   statusLabel: string;
   statusVariant: StatusIndicatorVariant;
   datastoreCount: number;
@@ -170,11 +182,14 @@ export function groupBackupServerRows(rows: readonly BackupServerRow[]): BackupS
   let currentJobs: DatastoreJobSummary[] = [];
   const finalizeCurrent = () => {
     if (!current) return;
-    const status = withPBSPollFreshness(
-      effectiveBackupServerStatus(current.connectionVariant, current.connectionLabel, currentJobs),
-      current.pollStale,
-      current.pollStaleBadge,
+    const baseStatus = effectiveBackupServerStatus(
+      current.connectionVariant,
+      current.connectionLabel,
+      currentJobs,
     );
+    current.baseStatusVariant = baseStatus.variant;
+    current.baseStatusLabel = baseStatus.label;
+    const status = withPBSPollFreshness(baseStatus, current.pollStale, current.pollStaleBadge);
     current.statusVariant = status.variant;
     current.statusLabel = status.label;
   };
@@ -191,8 +206,13 @@ export function groupBackupServerRows(rows: readonly BackupServerRow[]): BackupS
         pollStale: row.pollStale,
         pollStaleBadge: row.pollStaleBadge,
         pollStaleDetail: row.pollStaleDetail,
+        pollStaleLastReadingMs: row.pollStaleLastReadingMs,
+        pollStaleReportedAge: row.pollStaleReportedAge,
+        pollStaleError: row.pollStaleError,
         connectionLabel: row.connectionLabel,
         connectionVariant: row.connectionVariant,
+        baseStatusLabel: row.connectionLabel,
+        baseStatusVariant: row.connectionVariant,
         statusLabel: row.connectionLabel,
         statusVariant: row.connectionVariant,
         datastoreCount: 0,
@@ -346,6 +366,26 @@ function BackupServerDatastoreContext(props: {
 }) {
   const id = createUniqueId();
   const headingId = () => `backup-datastore-drawer-${id}`;
+  const now = useRelativeTimeNow();
+  const livePollStaleness = createMemo(() => {
+    if (!props.row.pollStale) return null;
+    if (props.row.pollStaleLastReadingMs === undefined) {
+      return {
+        badge: props.row.pollStaleBadge ?? PBS_DATA_STALE,
+        detail: props.row.pollStaleDetail ?? PBS_DATA_STALE_DETAIL,
+      };
+    }
+    return resolvePBSServerPollStalenessAt(
+      {
+        lastReadingMs: props.row.pollStaleLastReadingMs,
+        reportedAge: props.row.pollStaleReportedAge,
+        error: props.row.pollStaleError,
+        badge: props.row.pollStaleBadge,
+        detail: props.row.pollStaleDetail,
+      },
+      now(),
+    );
+  });
   const capacity = createMemo(() =>
     datastoreCapacity(props.row.datastore, props.row.connectionVariant, props.row.connectionStale),
   );
@@ -362,7 +402,11 @@ function BackupServerDatastoreContext(props: {
       status.variant === 'success' && (state === 'unavailable' || state === 'unknown')
         ? { variant: 'warning' as const, label: `Datastore capacity ${state}` }
         : status;
-    return withPBSPollFreshness(displayStatus, props.row.pollStale, props.row.pollStaleBadge);
+    return withPBSPollFreshness(
+      displayStatus,
+      props.row.pollStale,
+      livePollStaleness()?.badge ?? props.row.pollStaleBadge,
+    );
   });
   const capacityText = () => {
     const datastore = props.row.datastore;
@@ -422,7 +466,10 @@ function BackupServerDatastoreContext(props: {
                 ? [
                     {
                       label: 'PBS data',
-                      value: props.row.pollStaleDetail ?? PBS_DATA_STALE_DETAIL,
+                      value:
+                        livePollStaleness()?.detail ??
+                        props.row.pollStaleDetail ??
+                        PBS_DATA_STALE_DETAIL,
                       tone: 'warning' as const,
                     },
                   ]
@@ -669,6 +716,9 @@ export function buildBackupServerRows(
       pollStale: Boolean(pollStaleness),
       pollStaleBadge: pollStaleness?.badge,
       pollStaleDetail: pollStaleness?.detail,
+      pollStaleLastReadingMs: pollStaleness?.lastReadingMs,
+      pollStaleReportedAge: pollStaleness?.age,
+      pollStaleError: pollStaleness?.error,
       ...serverConnection(server),
     };
     // Each keyed row has a reconciled Solid store. Give it its own JSON DTO
@@ -705,16 +755,23 @@ export function buildBackupServerRows(
 
 // The server's header row: reachability, web link and how many datastores it
 // reports, so one server with two datastores never reads as two servers.
-function BackupServerGroupRow(props: { group: BackupServerGroup; colSpan: number }) {
+function BackupServerGroupRowView(props: {
+  group: BackupServerGroup;
+  colSpan: number;
+  statusVariant: StatusIndicatorVariant;
+  statusLabel: string;
+  pollStaleBadge?: string;
+  pollStaleDetail?: string;
+}) {
   const count = () => props.group.datastoreCount;
   return (
     <tr class={getGroupedTableRowClass()} data-backup-server-group={props.group.serverName}>
       <td colspan={props.colSpan} class={getGroupedTableRowCellClass()}>
-        <div class="flex min-w-0 items-center gap-2" title={props.group.statusLabel}>
+        <div class="flex min-w-0 items-center gap-2" title={props.statusLabel}>
           <StatusDot
-            variant={props.group.statusVariant}
-            title={props.group.statusLabel}
-            ariaLabel={props.group.statusLabel}
+            variant={props.statusVariant}
+            title={props.statusLabel}
+            ariaLabel={props.statusLabel}
             size="xs"
           />
           <ResourceNameWithWebInterfaceLink
@@ -745,14 +802,69 @@ function BackupServerGroupRow(props: { group: BackupServerGroup; colSpan: number
         <Show when={props.group.pollStale}>
           <span
             class={`pl-3.5 ${STALE_NOTE_CLASS}`}
-            title={props.group.pollStaleDetail}
+            title={props.pollStaleDetail}
             data-backup-server-stale
           >
-            {props.group.pollStaleBadge ?? PBS_DATA_STALE}
+            {props.pollStaleBadge ?? PBS_DATA_STALE}
           </span>
         </Show>
       </td>
     </tr>
+  );
+}
+
+// Mounted only for stale PBS servers with a valid provider lastSeen timestamp
+// so healthy servers never subscribe to the shared relative-time clock.
+function LiveStaleBackupServerGroupRow(props: { group: BackupServerGroup; colSpan: number }) {
+  const now = useRelativeTimeNow();
+  const liveStaleness = createMemo(() =>
+    resolvePBSServerPollStalenessAt(
+      {
+        lastReadingMs: props.group.pollStaleLastReadingMs,
+        reportedAge: props.group.pollStaleReportedAge,
+        error: props.group.pollStaleError,
+        badge: props.group.pollStaleBadge,
+        detail: props.group.pollStaleDetail,
+      },
+      now(),
+    ),
+  );
+  const liveStatus = createMemo(() =>
+    withPBSPollFreshness(
+      { variant: props.group.baseStatusVariant, label: props.group.baseStatusLabel },
+      true,
+      liveStaleness().badge,
+    ),
+  );
+  return (
+    <BackupServerGroupRowView
+      group={props.group}
+      colSpan={props.colSpan}
+      statusVariant={liveStatus().variant}
+      statusLabel={liveStatus().label}
+      pollStaleBadge={liveStaleness().badge}
+      pollStaleDetail={liveStaleness().detail}
+    />
+  );
+}
+
+function BackupServerGroupRow(props: { group: BackupServerGroup; colSpan: number }) {
+  return (
+    <Show
+      when={props.group.pollStale && props.group.pollStaleLastReadingMs !== undefined}
+      fallback={
+        <BackupServerGroupRowView
+          group={props.group}
+          colSpan={props.colSpan}
+          statusVariant={props.group.statusVariant}
+          statusLabel={props.group.statusLabel}
+          pollStaleBadge={props.group.pollStaleBadge}
+          pollStaleDetail={props.group.pollStaleDetail}
+        />
+      }
+    >
+      <LiveStaleBackupServerGroupRow group={props.group} colSpan={props.colSpan} />
+    </Show>
   );
 }
 
