@@ -440,7 +440,7 @@ describe('StandalonePageSurface', () => {
 
   it('does not treat a held VM as a reason to hide ordinary first-run actions', () => {
     vi.stubEnv('DEV', false);
-    mocks.versionInfo.mockReturnValue({ channel: 'rc' });
+    mocks.versionInfo.mockReturnValue({ channel: 'rc', previewStage: 'rc' });
     mocks.useUnifiedResources.mockReturnValue({
       resources: () => [resource({ type: 'vm', platformType: 'agent', sources: ['agent'] })],
       loading: () => false,

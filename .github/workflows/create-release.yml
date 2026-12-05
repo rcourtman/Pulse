@@ -2031,6 +2031,12 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Download validated release snapshot
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: validated-release-snapshot-${{ needs.prepare.outputs.tag }}
+          path: validated-release-snapshot
+
       - name: Publish the fully staged release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -2055,6 +2061,7 @@ jobs:
           activated=false
           committed=false
           marker_staged=false
+          expected_marker_digest=""
 
           validate_existing_activation_commit() {
             local marker_convergence_run_id recovery_run_id recovery_run expected_title
@@ -2161,11 +2168,12 @@ jobs:
               gh api "repos/${{ github.repository }}/releases/${RELEASE_ID}" \
                 -X PATCH --input "$quarantine_payload" >/dev/null || true
             fi
-            if [ "$marker_staged" = "true" ] && [ "$committed" != "true" ]; then
+            if [ "$marker_staged" = "true" ] && [ "$committed" != "true" ] && [ -n "${expected_marker_digest}" ]; then
               marker_asset_id="$(
-                gh api --paginate \
+                gh api --paginate --slurp \
                   "repos/${{ github.repository }}/releases/${RELEASE_ID}/assets?per_page=100" \
-                  --jq '.[] | select(.name == "release-activation.json") | .id' \
+                  2>/dev/null \
+                  | jq -r --arg d "${expected_marker_digest}" '[.[][] | select(.name == "release-activation.json" and .digest == $d) | .id] | first // empty' \
                   2>/dev/null || true
               )"
               if [[ "$marker_asset_id" =~ ^[0-9]+$ ]]; then
@@ -2175,7 +2183,7 @@ jobs:
               fi
             fi
           }
-          trap compensate_uncommitted_activation ERR
+          trap 'rc=$?; compensate_uncommitted_activation; exit $rc' EXIT
 
           gh api "repos/${{ github.repository }}/releases/${RELEASE_ID}" > "$release_json"
           actual_tag=$(jq -r '.tag_name // ""' "$release_json")
@@ -2252,15 +2260,15 @@ jobs:
               control_plane_image_digest: $control_plane_image_digest,
               helm_chart_digest: $helm_chart_digest
             }' > "${activation_marker}"
-          gh release upload "${TAG}" \
-            "${activation_marker}" --clobber \
-            --repo "${GITHUB_REPOSITORY}"
+          expected_marker_digest="sha256:$(sha256sum "${activation_marker}" | awk '{print $1}')"
           marker_staged=true
+          gh release upload "${TAG}" \
+            "${activation_marker}" \
+            --repo "${GITHUB_REPOSITORY}"
 
           # GitHub exposes a SHA-256 digest for draft assets. Verify the exact
           # marker bytes before publication makes the asset set unchangeable.
           gh api "repos/${{ github.repository }}/releases/${RELEASE_ID}" > "$release_json"
-          expected_marker_digest="sha256:$(sha256sum "${activation_marker}" | awk '{print $1}')"
           actual_marker_digest="$(
             jq -er \
               '[.assets[] | select(.name == "release-activation.json" and .state == "uploaded")] |
@@ -2290,6 +2298,37 @@ jobs:
           # Re-read both immediately before the irreversible publication call.
           python3 scripts/release_control/stable_patch.py activation-check \
             --version "${TAG}" --source-sha "${EXPECTED_COMMIT}"
+          if [ ! -f "validated-release-snapshot/release-body.md" ] || [ ! -s "validated-release-snapshot/release-assets.json" ]; then
+            echo "::error::Missing validated release snapshot before publication."
+            exit 1
+          fi
+          gh api "repos/${{ github.repository }}/releases/${RELEASE_ID}" > "$release_json"
+          jq -e \
+            --argjson release_id "${RELEASE_ID}" \
+            --arg tag "${TAG}" \
+            --arg commit "${EXPECTED_COMMIT}" \
+            --argjson prerelease "${IS_PRERELEASE}" \
+            '.id == $release_id and .tag_name == $tag and .target_commitish == $commit and .draft == true and .prerelease == $prerelease' \
+            "$release_json" >/dev/null || {
+              echo "::error::Draft release identity or prerelease flag changed immediately before publication."
+              exit 1
+            }
+          live_publish_body=$(mktemp)
+          live_publish_assets=$(mktemp)
+          jq -r '.body // ""' "$release_json" > "$live_publish_body"
+          if ! cmp -s "$live_publish_body" "validated-release-snapshot/release-body.md"; then
+            rm -f "$live_publish_body" "$live_publish_assets"
+            echo "::error::Draft release body changed after asset validation; refusing publication."
+            exit 1
+          fi
+          gh api --paginate --slurp \
+            "repos/${{ github.repository }}/releases/${RELEASE_ID}/assets?per_page=100" \
+            > "$live_publish_assets"
+          python3 scripts/release_candidate_manifest.py compare-inventories \
+            --expected "validated-release-snapshot/release-assets.json" \
+            --actual "$live_publish_assets" \
+            --allow-added-asset "release-activation.json=${expected_marker_digest}"
+          rm -f "$live_publish_body" "$live_publish_assets"
           gh api "repos/${{ github.repository }}/releases/${RELEASE_ID}" \
             -X PATCH --input "$publish_payload" > "$release_json"
           activated=true

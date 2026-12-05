@@ -5789,3 +5789,6 @@ resource snapshots, and rotatable via admin-only
 
 - Dormant persisted `{"updateChannel":"rc","autoUpdateEnabled":true}` records without `autoUpdatePreviewConsent: true` remain disabled on load, API reads, and saves.
 - Switching channels to `stable` clears `autoUpdatePreviewConsent` so returning to `rc` later always requires explicit re-consent.
+### Fail-closed previewStage feature gating on GET /api/version (2 December 2026)
+
+`GET /api/version` (`internal/api/router.go`, `internal/api/types.go`) exposes only the non-sensitive prerelease stage (`alpha`, `beta`, or `rc`) derived from the build version string (`Version.PreviewStage()`). Authentication, authorization, CSRF, and public-path boundaries are unchanged, and clients fail closed (hiding preview-stage features and guides) whenever `previewStage` is absent or set to `rc`. Verified by `TestHandleVersionBuildIdentityContract` and `frontend-modern/src/utils/__tests__/featureReleases.preview.test.ts`.

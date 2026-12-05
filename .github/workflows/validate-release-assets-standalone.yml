@@ -1,0 +1,50 @@
+name: Validate Release Assets (Standalone)
+
+on:
+  release:
+    types: [edited]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (e.g., v4.29.0)'
+        required: true
+        type: string
+      version:
+        description: 'Version number without v prefix (e.g., 4.29.0)'
+        required: true
+        type: string
+      release_id:
+        description: 'GitHub release ID'
+        required: true
+        type: string
+      draft:
+        description: 'Set to true to run against a draft release'
+        required: true
+        type: boolean
+      target_commitish:
+        description: 'Commit SHA associated with the release'
+        required: true
+        type: string
+
+concurrency:
+  group: release-${{ inputs.tag || github.event.release.tag_name || github.run_id }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    permissions:
+      contents: write
+      issues: write
+      statuses: write
+    uses: ./.github/workflows/validate-release-assets.yml
+    secrets: inherit
+    with:
+      tag: ${{ github.event_name == 'release' && github.event.release.tag_name || inputs.tag }}
+      version: ${{ inputs.version || '' }}
+      release_id: ${{ github.event_name == 'release' && format('{0}', github.event.release.id) || inputs.release_id }}
+      draft: ${{ github.event.release.draft == true || inputs.draft == true }}
+      target_commitish: ${{ github.event_name == 'release' && github.event.release.target_commitish || inputs.target_commitish }}
+      candidate_manifest_artifact: ''

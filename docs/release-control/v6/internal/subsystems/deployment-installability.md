@@ -16,6 +16,12 @@
 
 ## Purpose
 
+### Release candidate preview parity and hardened release validation (2 December 2026)
+
+`internal/updates/version.go` (`Version.PreviewStage()`) and `GET /api/version` (`internal/api/router.go`, `internal/api/types.go`, `frontend-modern/src/api/updates.ts`) expose an additive optional `previewStage` (`alpha`, `beta`, or `rc`) while preserving `channel: "rc"` for update-channel compatibility. Preview-stage features in `frontend-modern/src/utils/featureReleases.ts` enable only for `alpha` and `beta` builds (plus dev/test builds) and remain off for `rc`, `stable`, and legacy servers omitting `previewStage`, keeping every release candidate 1:1 with the stable release it validates.
+
+Release workflows (`.github/workflows/validate-release-assets.yml`, `.github/workflows/validate-release-assets-standalone.yml`, `.github/workflows/create-release.yml`, `.github/workflows/recover-release-activation.yml`), `scripts/release_candidate_manifest.py`, and `scripts/release_control/render_release_body.py` enforce target-aware held-feature checks, rendered-visual verification against uploaded release assets, same-run validated snapshot comparison before publication and recovery, version-derived prerelease validation, and non-clobbering activation marker staging with digest-matched cleanup on failure. Verified by `internal/updates/version_additional_test.go`, `internal/api/contract_test.go`, `scripts/installtests`, `scripts/release_control/*_test.py`, and Playwright verification against a built `v6.11.0-rc.1` binary.
+
 ### Published releases awaiting runtime delivery
 
 `UpdateInfo.availability` distinguishes `available`, `up_to_date`, `preparing`

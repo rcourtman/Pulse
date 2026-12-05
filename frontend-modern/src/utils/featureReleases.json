@@ -3,23 +3,76 @@
     "name": "Map",
     "stage": "released",
     "approval": "Richard, 2026-12-02: \"Promote infrastructureMap and standaloneVms to Stage 5 released on main (so they enter v6.11.0-beta.1 ready for v6.11.0 stable, keeping cloudCompanion in Preview)\"",
-    "guides": ["MAP.md"]
+    "guides": ["MAP.md"],
+    "releaseNoteNames": [
+      "Infrastructure Map",
+      "Preview Map",
+      "Open Map",
+      "Open the Map",
+      "Go to Map",
+      "the Map page",
+      "Map page",
+      "Map view",
+      "Map tab",
+      "Map sidebar",
+      "Map from the sidebar",
+      "Map in the sidebar",
+      "/map"
+    ],
+    "ownedPaths": [
+      "frontend-modern/src/features/infrastructureMap/",
+      "frontend-modern/src/pages/InfrastructureMap.tsx",
+      "frontend-modern/src/api/infrastructureMapActivity.ts",
+      "tests/integration/tests/71-infrastructure-map.spec.ts"
+    ]
   },
   "standaloneVms": {
     "name": "Machines VMs",
     "stage": "released",
     "approval": "Richard, 2026-12-02: \"Promote infrastructureMap and standaloneVms to Stage 5 released on main (so they enter v6.11.0-beta.1 ready for v6.11.0 stable, keeping cloudCompanion in Preview)\"",
-    "guides": []
+    "guides": [],
+    "releaseNoteNames": [
+      "Machines VMs",
+      "Standalone VMs",
+      "Machines -> VMs",
+      "Machines \u2192 VMs",
+      "Machines > VMs",
+      "Machines \u203a VMs",
+      "Machines / VMs",
+      "/standalone/vms"
+    ],
+    "ownedPaths": [
+      "frontend-modern/src/features/standalone/StandaloneVirtualMachinesTable.tsx",
+      "frontend-modern/src/features/standalone/__tests__/StandaloneVirtualMachinesTable.test.tsx",
+      "frontend-modern/src/features/standalone/standaloneVmTableModel.ts",
+      "frontend-modern/src/features/standalone/__tests__/standaloneVmTableModel.test.ts",
+      "tests/integration/tests/72-standalone-vms.spec.ts"
+    ]
   },
   "availabilityPushChecks": {
     "name": "Push checks",
     "stage": "build",
-    "guides": []
+    "guides": [],
+    "releaseNoteNames": ["Push checks", "Push check"],
+    "ownedPaths": [
+      "frontend-modern/src/components/Settings/ConnectionEditor/CredentialSlots/AvailabilityPushConfigSection.tsx",
+      "internal/api/availability_push_handlers.go",
+      "internal/api/availability_push_handlers_test.go",
+      "internal/monitoring/availability_push.go",
+      "internal/monitoring/availability_push_test.go"
+    ]
   },
   "cloudCompanion": {
     "name": "Cloud Companion",
     "stage": "preview",
     "approval": "Richard, 2026-12-02: \"you decide\"",
-    "guides": ["CLOUD_COMPANION.md"]
+    "guides": ["CLOUD_COMPANION.md"],
+    "releaseNoteNames": ["Cloud Companion", "/settings/system-cloud-companion"],
+    "ownedPaths": [
+      "frontend-modern/src/components/Settings/CloudCompanionPanel.tsx",
+      "frontend-modern/src/components/Settings/__tests__/CloudCompanionPanel.test.tsx",
+      "frontend-modern/src/components/Settings/useCloudCompanionPanelState.ts",
+      "tests/integration/tests/73-cloud-companion.spec.ts"
+    ]
   }
 }

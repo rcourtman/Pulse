@@ -1249,5 +1249,1703 @@ class SourceComparisonTests(unittest.TestCase):
         render_release_body.validate_release_body_shape(legacy, "6.5.0")
 
 
+
+    def test_unavailable_feature_mentions_blocked_with_fixture_registry(self) -> None:
+        import json as _json
+        import tempfile as _tempfile
+
+        fixture = {
+            "infrastructureMap": {
+                "name": "Map",
+                "stage": "preview",
+                "approval": "Richard, 2026-11-24: ok",
+                "guides": ["MAP.md"],
+                "releaseNoteNames": [
+                    "Infrastructure Map",
+                    "Preview Map",
+                    "Open Map",
+                    "the Map page",
+                    "Map tab",
+                    "/map",
+                ],
+            },
+            "standaloneVms": {
+                "name": "Machines VMs",
+                "stage": "preview",
+                "approval": "Richard, 2026-11-24: ok",
+                "guides": [],
+                "releaseNoteNames": ["Machines VMs", "Machines -> VMs", "Machines → VMs", "/standalone/vms"],
+            },
+            "availabilityPushChecks": {
+                "name": "Push checks",
+                "stage": "build",
+                "guides": [],
+                "releaseNoteNames": ["Push checks"],
+            },
+            "cloudCompanion": {
+                "name": "Cloud Companion",
+                "stage": "preview",
+                "approval": "Richard, 2026-12-02: ok",
+                "guides": [],
+                "releaseNoteNames": ["Cloud Companion", "/settings/system-cloud-companion"],
+            },
+        }
+        with _tempfile.TemporaryDirectory() as tmp:
+            reg_path = Path(tmp) / "featureReleases.json"
+            reg_path.write_text(_json.dumps(fixture), encoding="utf-8")
+
+            base_header = (
+                "# Pulse v{version} Release Notes\n\n"
+                "`v{version}` updates Pulse with monitoring and topology improvements.\n\n"
+                "## What's improved\n\n"
+            )
+            preview_ui_bullets = [
+                "- **Infrastructure Map has more ways to explore in Preview builds.** Open the first desktop tab.",
+                "- **The Preview Map shows live traffic and resource usage.** See top talkers and disk I/O.",
+                "- **The Preview Map shows how services connect.** Published & routed lists exposed ports.",
+                "- **The Preview Map remembers your view.** Layout and density settings persist.",
+                "- **Machines → VMs is available in Preview builds.** Browse reported Libvirt/KVM and XCP-ng guests.",
+                "- **Machines -> VMs shows guest memory.** Filter by host or state.",
+                "- **Cloud Companion adds remote watchdog links.**",
+                "- **New layout.** Open Map from the navigation to inspect links.",
+                "- **Wrapped phrase.** Infrastructure\n  Map stays responsive on large estates.",
+                "- **URL link.** View [the diagram](https://pulse.example/map) directly.",
+            ]
+            for bullet in preview_ui_bullets:
+                for target in ("6.11.0-rc.1", "6.11.0"):
+                    with self.subTest(bullet=bullet[:40], target=target):
+                        notes = base_header.format(version=target) + bullet + "\n"
+                        with self.assertRaises(render_release_body.ReleaseBodyIntegrityError):
+                            render_release_body.validate_release_notes_shape(
+                                notes, target, feature_releases_path=reg_path
+                            )
+                with self.subTest(bullet=bullet[:40], target="6.11.0-beta.1"):
+                    notes = base_header.format(version="6.11.0-beta.1") + bullet + "\n"
+                    render_release_body.validate_release_notes_shape(
+                        notes, "6.11.0-beta.1", feature_releases_path=reg_path
+                    )
+
+            # Finding #3 & #8: held guides are forbidden in EVERY release (including beta),
+            # including sentence-terminated `/docs/MAP.` and Markdown links.
+            held_guide_bullets = [
+                "- **Read docs/MAP for topology details.**",
+                "- **See /docs/MAP.**",
+                "- **Read [the guide](docs/MAP.md) for details.**",
+            ]
+            for bullet in held_guide_bullets:
+                for target in ("6.11.0-beta.1", "6.11.0-rc.1", "6.11.0"):
+                    with self.subTest(guide_bullet=bullet[:30], target=target):
+                        notes = base_header.format(version=target) + bullet + "\n"
+                        with self.assertRaises(render_release_body.ReleaseBodyIntegrityError):
+                            render_release_body.validate_release_notes_shape(
+                                notes, target, feature_releases_path=reg_path
+                            )
+
+            # Build-stage features are rejected even in beta builds.
+            build_bullet = "- **Push checks accept inbound heartbeats.** Configure push monitors."
+            for target in ("6.11.0-beta.1", "6.11.0-rc.1", "6.11.0"):
+                with self.subTest(build_target=target):
+                    notes = base_header.format(version=target) + build_bullet + "\n"
+                    with self.assertRaises(render_release_body.ReleaseBodyIntegrityError):
+                        render_release_body.validate_release_notes_shape(
+                            notes, target, feature_releases_path=reg_path
+                        )
+
+            # Allowed bullets: independently shipped topology API/CLI/MCP, generic words,
+            # and non-route assets like `/map.svg`.
+            allowed_bullets = (
+                "- **Live topology is available to scripts and tools.** Use `pulse topology`, the read-only API or MCP to filter relationships by resource, platform or network. Results label observed, configured and inferred links and offer anonymized output.\n"
+                "- **SSO group mappings stay in sync.** Changes to group mappings remove old role grants.\n"
+                "- **Proxmox VMs keep chart history.** Live migration preserves guest metrics.\n"
+                "- **Community installations can opt into automatic Preview updates.** Use Settings to switch channels.\n"
+                "- **ROADMAP.md stays separate from shipped docs.**\n"
+                "- **Static icon updated.** Replaced `/map.svg` with a smaller SVG asset.\n"
+            )
+            for target in ("6.11.0-beta.1", "6.11.0-rc.1", "6.11.0"):
+                with self.subTest(allowed_target=target):
+                    notes = base_header.format(version=target) + allowed_bullets
+                    render_release_body.validate_release_notes_shape(
+                        notes, target, feature_releases_path=reg_path
+                    )
+
+            # Finding #5: validate_release_body_shape forwards explicit feature_releases_path
+            # to validate_release_notes_shape (so released features in the target revision pass).
+            released_fixture = _json.loads(_json.dumps(fixture))
+            released_fixture["infrastructureMap"]["stage"] = "released"
+            released_reg = Path(tmp) / "released.json"
+            released_reg.write_text(_json.dumps(released_fixture), encoding="utf-8")
+            released_body = (
+                base_header.format(version="6.11.0")
+                + preview_ui_bullets[0]
+                + "\n\n## Install\n\nRun the installer.\n\n## Roll back\n\nRun rollback.\n"
+            )
+            render_release_body.validate_release_body_shape(
+                released_body, "6.11.0", feature_releases_path=released_reg
+            )
+
+            # Finding #9: stored-body validation checks the complete body, including after ## Roll back.
+            tail_injected_body = (
+                base_header.format(version="6.11.0")
+                + "- **Live topology works.** Use `pulse topology`.\n"
+                + "\n## Install\n\nRun the installer.\n\n## Roll back\n\nRun rollback.\n\n"
+                + "## Source comparison\n\n- Infrastructure Map added.\n"
+            )
+            with self.assertRaises(render_release_body.ReleaseBodyIntegrityError):
+                render_release_body.validate_release_body_shape(
+                    tail_injected_body, "6.11.0", feature_releases_path=reg_path
+                )
+
+            # Finding #6: missing or malformed registry fails closed on governed targets > 6.10.0.
+            clean_notes = base_header.format(version="6.11.0") + "- **Live topology works.** Use `pulse topology`.\n"
+            missing_reg = Path(tmp) / "does-not-exist.json"
+            with self.assertRaises(render_release_body.ReleaseBodyIntegrityError):
+                render_release_body.validate_release_notes_shape(
+                    clean_notes, "6.11.0", feature_releases_path=missing_reg
+                )
+            bad_reg = Path(tmp) / "bad.json"
+            bad_reg.write_text(_json.dumps({"x": {"stage": "preview", "guides": None}}), encoding="utf-8")
+            with self.assertRaises(render_release_body.ReleaseBodyIntegrityError):
+                render_release_body.validate_release_notes_shape(
+                    clean_notes, "6.11.0", feature_releases_path=bad_reg
+                )
+
+    def _sample_notes(self, version: str, bullet: str) -> str:
+        return (
+            f"# Pulse v{version} Release Notes\n\n"
+            f"`v{version}` updates monitoring and API tooling.\n\n"
+            "## What's improved\n\n"
+            + bullet
+        )
+
+    def _sample_registry_dict(self) -> dict:
+        return {
+            "infrastructureMap": {
+                "name": "Map",
+                "stage": "preview",
+                "approval": "Richard, 2026-11-24: fixture go",
+                "guides": ["MAP.md"],
+                "releaseNoteNames": [
+                    "Infrastructure Map",
+                    "Preview Map",
+                    "Open Map",
+                    "Open the Map",
+                    "the Map page",
+                    "Map tab",
+                    "/map",
+                ],
+            },
+            "cloudCompanion": {
+                "name": "Cloud Companion",
+                "stage": "preview",
+                "approval": "Richard, 2026-12-02: fixture go",
+                "guides": [],
+                "releaseNoteNames": ["/settings/system-cloud-companion"],
+            },
+        }
+
+    def test_production_feature_release_registry_loads_cleanly_for_renderer(self) -> None:
+        registry = render_release_body._load_validated_feature_registry(
+            render_release_body._DEFAULT_FEATURE_RELEASES_PATH
+        )
+        self.assertIsInstance(registry, dict)
+        clean_notes = self._sample_notes(
+            "6.11.0",
+            "- **Live topology works in scripts.** Use `pulse topology`.\n",
+        )
+        render_release_body.validate_release_notes_shape(clean_notes, "6.11.0")
+
+    def test_empty_registry_is_valid_after_stage_five_cleanup(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            empty_reg = Path(tmp) / "featureReleases.json"
+            empty_reg.write_text("{}\n", encoding="utf-8")
+            registry = render_release_body._load_validated_feature_registry(empty_reg)
+            self.assertEqual(registry, {})
+            render_release_body.validate_release_notes_shape(
+                self._sample_notes("6.11.0-rc.1", "- **Network checks.** Faster polling.\n"),
+                "6.11.0-rc.1",
+                feature_releases_path=empty_reg,
+            )
+
+    def test_markdown_url_forms_and_external_link_distinction(self) -> None:
+        import json as _json
+
+        with tempfile.TemporaryDirectory() as tmp:
+            reg = Path(tmp) / "featureReleases.json"
+            reg.write_text(_json.dumps(self._sample_registry_dict()), encoding="utf-8")
+            for label, bullet in [
+                ("bare URL", "- **Topology view.** Open https://pulse.example/map for links.\n"),
+                ("autolink", "- **Topology view.** Open <https://pulse.example/map> for links.\n"),
+                ("scheme-relative link", "- **Topology view.** Click [Open](//pulse.example/map) for links.\n"),
+                ("dot-segment URL", "- **Topology view.** Visit https://pulse.example/docs/../map for links.\n"),
+                ("encoded dot-segment URL", "- **Topology view.** Visit https://pulse.example/docs/%2e%2e/map for links.\n"),
+                ("relative parent guide link", "- **Topology view.** Read [Guide](../MAP.md) for links.\n"),
+                ("reference link", "- **Topology view.** Open [the diagram][m] for links.\n\n[m]: https://pulse.example/map\n"),
+                ("github repo held guide", "- **Topology view.** See [docs](https://github.com/rcourtman/Pulse/blob/main/docs/MAP.md).\n"),
+                ("github public docs held guide", "- **Topology view.** See [docs](https://github.com/rcourtman/Pulse/blob/main/frontend-modern/public/docs/MAP.md).\n"),
+                ("github raw ref held guide", "- **Topology view.** See [docs](https://github.com/rcourtman/Pulse/raw/refs/heads/main/docs/MAP.md).\n"),
+                ("github raw slash-branch held guide", "- **Topology view.** See [docs](https://raw.githubusercontent.com/rcourtman/Pulse/refs/heads/feat/topology-telemetry/docs/MAP.md).\n"),
+                ("github blob slash-branch held guide", "- **Topology view.** See [docs](https://github.com/rcourtman/Pulse/blob/feat/topology-telemetry/docs/MAP.md).\n"),
+                ("bolded held guide in beta", "- **Topology view.** Read docs/**MAP**.\n"),
+            ]:
+                ver = "6.11.0-beta.1" if "beta" in label else "6.11.0-rc.1"
+                with self.subTest(label=label):
+                    with self.assertRaises(render_release_body.ReleaseBodyIntegrityError):
+                        render_release_body.validate_release_notes_shape(
+                            self._sample_notes(ver, bullet),
+                            ver,
+                            feature_releases_path=reg,
+                        )
+
+            external = self._sample_notes(
+                "6.11.0-rc.1",
+                "- **Geo links.** View regional sites on [OpenStreetMap](https://openstreetmap.org/map), "
+                "external docs at https://example.org/docs/MAP, and static /map.svg assets.\n",
+            )
+            render_release_body.validate_release_notes_shape(
+                external,
+                "6.11.0-rc.1",
+                feature_releases_path=reg,
+            )
+
+    def test_direct_customer_instructions_caught_with_explicit_fixture_without_false_positives(self) -> None:
+        import json as _json
+
+        with tempfile.TemporaryDirectory() as tmp:
+            held_reg = Path(tmp) / "held-featureReleases.json"
+            held_reg.write_text(
+                _json.dumps(
+                    {
+                        "infrastructureMap": {
+                            "name": "Map",
+                            "stage": "preview",
+                            "guides": ["MAP.md"],
+                            "releaseNoteNames": [
+                                "Infrastructure Map",
+                                "Open Map",
+                                "Open the Map",
+                                "Map from the sidebar",
+                                "/map",
+                            ],
+                        },
+                        "standaloneVms": {
+                            "name": "Machines VMs",
+                            "stage": "preview",
+                            "guides": [],
+                            "releaseNoteNames": [
+                                "Machines VMs",
+                                "Standalone VMs",
+                                "Machines -> VMs",
+                                "Machines > VMs",
+                                "/standalone/vms",
+                            ],
+                        },
+                        "availabilityPushChecks": {
+                            "name": "Push checks",
+                            "stage": "build",
+                            "guides": [],
+                            "releaseNoteNames": ["Push checks", "Push check"],
+                        },
+                    }
+                ),
+                encoding="utf-8",
+            )
+            for bullet in [
+                "- **Sidebar.** Open the Map from the sidebar to see links.\n",
+                "- **Traffic.** Map now shows traffic.\n",
+                "- **Traffic.** Map can now show traffic between guests.\n",
+                "- **Topology.** Map connects guests to their hosts.\n",
+                "- **Search.** Map search now finds guests across clusters.\n",
+                "- **Filters.** Map's new filters let you find a guest by name.\n",
+                "- **Filters.** Map’s new filters let you find a guest by name.\n",
+                "- **Navigation.** Select **Map** from the navigation to see traffic.\n",
+                "- **Map.** Shows live connections across nodes.\n",
+                "- **Hosts.** Navigate to Machines > VMs to filter guests.\n",
+                "- **Hosts.** Open Standalone VMs to see your Libvirt guests.\n",
+                "- **Monitoring.** Add a Push check for cron jobs.\n",
+            ]:
+                with self.subTest(bullet=bullet):
+                    with self.assertRaises(render_release_body.ReleaseBodyIntegrityError):
+                        render_release_body.validate_release_notes_shape(
+                            self._sample_notes("6.11.0-rc.1", bullet),
+                            "6.11.0-rc.1",
+                            feature_releases_path=held_reg,
+                        )
+
+            for target_ver in ("6.11.0-rc.1", "6.11.0"):
+                safe = self._sample_notes(
+                    target_ver,
+                    "- **CLI topology.** Export connections with `pulse topology` over the API and map port bindings for ordinary VMs.\n"
+                    "- **Networking.** Map port bindings by service to simplify reverse proxies.\n",
+                )
+                render_release_body.validate_release_notes_shape(
+                    safe, target_ver, feature_releases_path=held_reg
+                )
+                for leak in [
+                    "- **Search.** Map search now finds guests across clusters.\n",
+                    "- **Filters.** Map's new filters let you find a guest by name.\n",
+                    "- **Overview.** New in this release: Map search covers guests.\n",
+                ]:
+                    with self.assertRaises(render_release_body.ReleaseBodyIntegrityError):
+                        render_release_body.validate_release_notes_shape(
+                            self._sample_notes(target_ver, leak),
+                            target_ver,
+                            feature_releases_path=held_reg,
+                        )
+                colon_summary = (
+                    f"# Pulse v{target_ver}\n\n"
+                    "New in this release: Map search covers guests.\n\n"
+                    "## What's New\n\n"
+                    "- **Updates.** Improved polling efficiency.\n"
+                )
+                with self.assertRaises(render_release_body.ReleaseBodyIntegrityError):
+                    render_release_body.validate_release_notes_shape(
+                        colon_summary,
+                        target_ver,
+                        feature_releases_path=held_reg,
+                    )
+
+    def test_validation_status_block_cannot_hide_unavailable_feature_or_sit_after_rollback(self) -> None:
+        import json as _json
+
+        with tempfile.TemporaryDirectory() as tmp:
+            reg = Path(tmp) / "featureReleases.json"
+            reg.write_text(_json.dumps(self._sample_registry_dict()), encoding="utf-8")
+            base_body = (
+                "# Pulse v6.11.0-rc.1 Release Notes\n\n"
+                "`v6.11.0-rc.1` improves alert delivery.\n\n"
+                "## Highlights\n\n"
+                "- Alerts: Faster notifications.\n\n"
+                "## What's improved\n\n"
+                "- **Alert delivery.** Faster webhook retries.\n\n"
+                "## Install\n\nInstall text.\n\n"
+                "## Roll back\n\nRollback text.\n"
+            )
+            injected_top = (
+                "<!-- VALIDATION_STATUS_START -->\n"
+                "## ✅ Release Asset Validation: PASSED\n\n"
+                "Infrastructure Map is ready.\n"
+                "<!-- VALIDATION_STATUS_END -->\n\n"
+                + base_body
+            )
+            with self.assertRaises(render_release_body.ReleaseBodyIntegrityError):
+                render_release_body.validate_release_body_shape(
+                    injected_top,
+                    "6.11.0-rc.1",
+                    expected_body=base_body,
+                    feature_releases_path=reg,
+                )
+
+            injected_bottom = (
+                base_body
+                + "\n<!-- VALIDATION_STATUS_START -->\n"
+                "## ✅ Release Asset Validation: PASSED\n"
+                "<!-- VALIDATION_STATUS_END -->\n"
+            )
+            with self.assertRaises(render_release_body.ReleaseBodyIntegrityError):
+                render_release_body.validate_release_body_shape(
+                    injected_bottom,
+                    "6.11.0-rc.1",
+                    expected_body=base_body,
+                    feature_releases_path=reg,
+                )
+
+    def test_malformed_release_note_names_and_display_name_retention(self) -> None:
+        import json as _json
+        import sys
+
+        with tempfile.TemporaryDirectory() as tmp:
+            for label, payload in [
+                ("null releaseNoteNames", {"f": {"name": "Cloud Companion", "stage": "preview", "guides": [], "releaseNoteNames": None}}),
+                ("empty releaseNoteNames", {"f": {"name": "Cloud Companion", "stage": "preview", "guides": [], "releaseNoteNames": []}}),
+                ("bad guide path", {"f": {"name": "Cloud Companion", "stage": "preview", "guides": ["../MAP.md"]}}),
+                ("leading underscore guide", {"f": {"name": "Cloud Companion", "stage": "preview", "guides": ["_MAP.md"]}}),
+                ("whitespace guide", {"f": {"name": "Cloud Companion", "stage": "preview", "guides": [" MAP.md "]}}),
+                ("double dot guide", {"f": {"name": "Cloud Companion", "stage": "preview", "guides": ["MAP..md"]}}),
+                ("empty name", {"f": {"name": "   ", "stage": "preview", "guides": []}}),
+            ]:
+                reg = Path(tmp) / f"{label.replace(' ', '_')}.json"
+                reg.write_text(_json.dumps(payload), encoding="utf-8")
+                with self.subTest(label=label):
+                    with self.assertRaises(render_release_body.FeatureRegistryError):
+                        render_release_body.validate_release_notes_shape(
+                            self._sample_notes("6.11.0-rc.1", "- **Alerts.** Faster delivery.\n"),
+                            "6.11.0-rc.1",
+                            feature_releases_path=reg,
+                        )
+
+            # MAP.v2.md is valid under the shared filename rule; CLI exits 3 on registry errors vs 1 on notes errors.
+            valid_v2 = Path(tmp) / "valid_v2.json"
+            valid_v2.write_text(
+                _json.dumps({"f": {"name": "Cloud Companion", "stage": "preview", "guides": ["MAP.v2.md"]}}),
+                encoding="utf-8",
+            )
+            render_release_body.validate_release_notes_shape(
+                self._sample_notes("6.11.0-rc.1", "- **Alerts.** Faster delivery.\n"),
+                "6.11.0-rc.1",
+                feature_releases_path=valid_v2,
+            )
+            notes_file = Path(tmp) / "notes.md"
+            notes_file.write_text(self._sample_notes("6.11.0-rc.1", "- **Alerts.** Faster delivery.\n"), encoding="utf-8")
+            bad_reg = Path(tmp) / "bad_cli.json"
+            bad_reg.write_text(_json.dumps({"f": {"name": "X", "stage": "preview", "guides": ["_MAP.md"]}}), encoding="utf-8")
+            proc = subprocess.run(
+                [sys.executable, str(Path(__file__).resolve().with_name("render_release_body.py")),
+                 "--version", "6.11.0-rc.1", "--validate-notes-file", str(notes_file),
+                 "--feature-releases-file", str(bad_reg)],
+                text=True, capture_output=True, check=False,
+            )
+            self.assertEqual(proc.returncode, 3)
+
+            route_only = Path(tmp) / "route_only.json"
+            route_only.write_text(_json.dumps(self._sample_registry_dict()), encoding="utf-8")
+            with self.assertRaises(render_release_body.ReleaseBodyIntegrityError):
+                render_release_body.validate_release_notes_shape(
+                    self._sample_notes("6.11.0-rc.1", "- **Settings.** Configure Cloud Companion easily.\n"),
+                    "6.11.0-rc.1",
+                    feature_releases_path=route_only,
+                )
+
+    def test_workflows_split_identity_verification_forward_registry_and_guard_asset_deletion(self) -> None:
+        import json as _json
+        import os
+        import sys
+
+        validate_yml = (Path(__file__).resolve().parents[2] / ".github/workflows/validate-release-assets.yml").read_text(encoding="utf-8")
+        recover_yml = (Path(__file__).resolve().parents[2] / ".github/workflows/recover-release-activation.yml").read_text(encoding="utf-8")
+        self.assertIn("--requires-feature-registry", validate_yml)
+        self.assertIn("--requires-feature-registry", recover_yml)
+        self.assertNotIn("2>/dev/null | base64 -d", validate_yml)
+        self.assertNotIn("2>/dev/null | base64 -d", recover_yml)
+        self.assertEqual(validate_yml.count("--validate-body-file"), 6)
+        self.assertEqual(validate_yml.count('"${FEATURE_REGISTRY_ARGS[@]}"'), 6)
+        create_yml = (Path(__file__).resolve().parents[2] / ".github/workflows/create-release.yml").read_text(encoding="utf-8")
+        standalone_yml = (Path(__file__).resolve().parents[2] / ".github/workflows/validate-release-assets-standalone.yml").read_text(encoding="utf-8")
+        # Finding #1: Reusable validator acquires NO concurrency lock (preventing caller/callee deadlock
+        # with create-release.yml), while standalone entry points acquire the per-tag release lock.
+        self.assertNotIn("\nconcurrency:", validate_yml)
+        self.assertIn("group: release-v${{ github.event.inputs.version || github.ref || github.run_id }}", create_yml)
+        self.assertIn("group: release-${{ inputs.tag || github.event.release.tag_name || github.run_id }}", standalone_yml)
+        self.assertIn("uses: ./.github/workflows/validate-release-assets.yml", standalone_yml)
+        # Identity verification runs in its own step (without continue-on-error) and gates quarantine & mutations.
+        self.assertIn("id: release_identity", validate_yml)
+        # Quarantine runs ONLY on failure_category == 'notes' (never on registry error exit 3 or operational crash).
+        self.assertIn("steps.body_integrity.outputs.failure_category == 'notes'", validate_yml)
+        # Finding #3: Fetch release feature registry runs AFTER release_identity outputs verified=true,
+        # and Set commit status - Failure is AFTER both Fail the workflow and Fail malformed release body
+        # so continue-on-error body failures (published release or draft registry/error) supersede green.
+        self.assertLess(
+            validate_yml.index("name: Verify release identity"),
+            validate_yml.index("name: Fetch release feature registry"),
+        )
+        self.assertLess(
+            validate_yml.index("name: Fail malformed release body"),
+            validate_yml.index("name: Set commit status - Failure"),
+        )
+        self.assertIn(
+            "name: Set commit status - Failure\n        if: failure() && steps.context.outputs.should_run == 'true' && steps.release_identity.outputs.verified == 'true'",
+            validate_yml,
+        )
+        self.assertIn("failure() && steps.body_integrity.outcome == 'success' && steps.release_identity.outputs.verified == 'true' && steps.validate.outputs.validation_passed == 'false' && steps.validate.outputs.asset_mismatch == 'true'", validate_yml)
+        # Finding #7: standalone manual dispatch does not offer an undownloadable cross-run manifest input.
+        self.assertNotIn("candidate_manifest_artifact:\n        description:", standalone_yml)
+        self.assertIn("candidate_manifest_artifact: ''", standalone_yml)
+        self.assertNotIn("failure() || steps.validate.outputs.validation_passed == 'false'", validate_yml)
+        # Asset cleanup binds to validated inventory, paginates, and reports cleanup_complete.
+        self.assertIn("gh api --paginate --slurp", validate_yml)
+        self.assertIn("gh api -X DELETE", validate_yml)
+        self.assertIn("cleanup_complete=true", validate_yml)
+
+        # Exercise the release_identity shell logic with a mocked gh binary for mismatched ID and stale draft flag.
+        marker = "      - name: Verify release identity\n"
+        start = validate_yml.index(marker)
+        run_idx = validate_yml.index("        run: |\n", start) + len("        run: |\n")
+        next_step = validate_yml.index("\n      - name: Fetch release feature registry", run_idx)
+        raw_script = "\n".join(line[10:] for line in validate_yml[run_idx:next_step].splitlines())
+        raw_script = raw_script.replace("${{ github.repository }}", "rcourtman/Pulse")
+
+        for case, payload in [
+            ("mismatched_id", {"id": 999, "tag_name": "v6.11.0-rc.1", "target_commitish": "a" * 40, "draft": True, "body": ""}),
+            ("stale_draft_flag", {"id": 123, "tag_name": "v6.11.0-rc.1", "target_commitish": "a" * 40, "draft": False, "body": ""}),
+        ]:
+            with self.subTest(case=case), tempfile.TemporaryDirectory() as tmp:
+                tdir = Path(tmp)
+                gh_log = tdir / "gh.log"
+                fake_gh = tdir / "gh"
+                fake_gh.write_text(
+                    f"#!/usr/bin/env bash\necho \"$*\" >> {gh_log}\n"
+                    f"printf '%s\n' '{_json.dumps(payload)}'\n",
+                    encoding="utf-8",
+                )
+                fake_gh.chmod(0o755)
+                gh_out = tdir / "github_output"
+                gh_out.write_text("", encoding="utf-8")
+                env = {
+                    **os.environ,
+                    "PATH": f"{tdir}:{os.environ.get('PATH', '')}",
+                    "RUNNER_TEMP": str(tdir),
+                    "GITHUB_OUTPUT": str(gh_out),
+                    "WORKFLOW_OUTPUT_1": "123",
+                    "WORKFLOW_OUTPUT_2": "6.11.0-rc.1",
+                    "WORKFLOW_OUTPUT_3": "v6.11.0-rc.1",
+                    "WORKFLOW_OUTPUT_4": "a" * 40,
+                    "WORKFLOW_OUTPUT_5": "true",
+                }
+                proc = subprocess.run(
+                    ["bash", "-c", raw_script],
+                    cwd=Path(__file__).resolve().parents[2],
+                    env=env, text=True, capture_output=True, check=False,
+                )
+                self.assertNotEqual(proc.returncode, 0)
+                self.assertNotIn("verified=true", gh_out.read_text(encoding="utf-8"))
+                calls = gh_log.read_text(encoding="utf-8")
+                self.assertNotIn("PATCH", calls)
+                self.assertNotIn("DELETE", calls)
+
+        # Exercise exit codes 1 (notes -> failure_category=notes) and 3 (registry -> failure_category=registry)
+        # through the body_integrity step script.
+        bi_marker = "      - name: Validate release body integrity\n"
+        bi_start = validate_yml.index(bi_marker)
+        bi_run = validate_yml.index("        run: |\n", bi_start) + len("        run: |\n")
+        bi_next = validate_yml.index("\n      - name: Quarantine malformed release body", bi_run)
+        bi_script = "\n".join(line[10:] for line in validate_yml[bi_run:bi_next].splitlines())
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tdir = Path(tmp)
+            bad_notes = tdir / "bad_notes.md"
+            bad_notes.write_text(
+                "# Pulse v6.11.0-rc.1 Release Notes\n\n`v6.11.0-rc.1`\n\n## What's improved\n\n"
+                "- **Traffic.** Map now shows traffic.\n\n## Install\n\nInstall.\n\n## Roll back\n\nRoll back.\n",
+                encoding="utf-8",
+            )
+            good_reg = tdir / "good.json"
+            good_reg.write_text(
+                _json.dumps({"infrastructureMap": {"name": "Map", "stage": "preview", "guides": ["MAP.md"]}}),
+                encoding="utf-8",
+            )
+            bad_reg = tdir / "bad.json"
+            bad_reg.write_text("{invalid json", encoding="utf-8")
+
+            for label, body_path, reg_file, expected_rc, expected_cat in [
+                ("notes_rejection", bad_notes, good_reg, 1, "failure_category=notes"),
+                ("registry_error", bad_notes, bad_reg, 3, "failure_category=registry"),
+                ("unreadable_body_crash", tdir, good_reg, 4, "failure_category=error"),
+            ]:
+                with self.subTest(body_integrity=label):
+                    gh_out = tdir / f"out_{label}"
+                    gh_out.write_text("", encoding="utf-8")
+                    proc = subprocess.run(
+                        ["bash", "-c", bi_script],
+                        cwd=Path(__file__).resolve().parents[2],
+                        env={
+                            **os.environ,
+                            "RUNNER_TEMP": str(tdir),
+                            "GITHUB_OUTPUT": str(gh_out),
+                            "WORKFLOW_OUTPUT_2": "6.11.0-rc.1",
+                            "RELEASE_BODY_FILE": str(body_path),
+                            "FEATURE_RELEASES_FILE": str(reg_file),
+                        },
+                        text=True, capture_output=True, check=False,
+                    )
+                    self.assertEqual(proc.returncode, expected_rc)
+                    self.assertIn(expected_cat, gh_out.read_text(encoding="utf-8"))
+
+        # Finding #3: existing tag resolving to SHA A while release target_commitish says SHA B must fail release_identity.
+        with tempfile.TemporaryDirectory() as tmp:
+            tdir = Path(tmp)
+            sha_a = "a" * 40
+            sha_b = "b" * 40
+            fake_gh = tdir / "gh"
+            fake_gh.write_text(
+                "#!/usr/bin/env bash\n"
+                "case \"$*\" in\n"
+                "  */releases/123*) printf '%s\n' '"
+                + _json.dumps({"id": 123, "tag_name": "v6.11.0-rc.1", "target_commitish": sha_b, "draft": True, "body": ""})
+                + "' ;;\n"
+                "  */commits/v6.11.0-rc.1*) printf '%s\n' '"
+                + _json.dumps({"sha": sha_a})
+                + "' ;;\n"
+                "  *) exit 1 ;;\n"
+                "esac\n",
+                encoding="utf-8",
+            )
+            fake_gh.chmod(0o755)
+            gh_out = tdir / "out"
+            gh_out.write_text("", encoding="utf-8")
+            proc = subprocess.run(
+                ["bash", "-c", raw_script],
+                cwd=Path(__file__).resolve().parents[2],
+                env={
+                    **os.environ,
+                    "PATH": f"{tdir}:{os.environ.get('PATH', '')}",
+                    "RUNNER_TEMP": str(tdir),
+                    "GITHUB_OUTPUT": str(gh_out),
+                    "WORKFLOW_OUTPUT_1": "123",
+                    "WORKFLOW_OUTPUT_2": "6.11.0-rc.1",
+                    "WORKFLOW_OUTPUT_3": "v6.11.0-rc.1",
+                    "WORKFLOW_OUTPUT_4": sha_b,
+                    "WORKFLOW_OUTPUT_5": "true",
+                },
+                text=True, capture_output=True, check=False,
+            )
+            self.assertNotEqual(proc.returncode, 0)
+            self.assertIn("disagrees with release target_commitish", proc.stderr)
+            self.assertNotIn("verified=true", gh_out.read_text(encoding="utf-8"))
+
+        # Exercise mutation-boundary TOCTOU guard: draft on initial GET, published on second GET -> zero PATCH/DELETE.
+        for step_name, next_step_name, extra_env in [
+            (
+                "Quarantine malformed release body",
+                "Download immutable candidate manifest",
+                {"WORKFLOW_OUTPUT_1": "v6.11.0-rc.1", "WORKFLOW_OUTPUT_2": "a" * 40, "WORKFLOW_OUTPUT_3": "123"},
+            ),
+            (
+                "Delete all release assets on failure",
+                "Update release body - Failure",
+                {"WORKFLOW_OUTPUT_1": "123", "WORKFLOW_OUTPUT_2": "v6.11.0-rc.1", "WORKFLOW_OUTPUT_3": "a" * 40},
+            ),
+        ]:
+            with self.subTest(toctou_step=step_name), tempfile.TemporaryDirectory() as tmp:
+                s_idx = validate_yml.index(f"      - name: {step_name}\n")
+                r_idx = validate_yml.index("        run: |\n", s_idx) + len("        run: |\n")
+                n_idx = validate_yml.index(f"\n      - name: {next_step_name}", r_idx)
+                step_script = "\n".join(line[10:] for line in validate_yml[r_idx:n_idx].splitlines())
+                step_script = step_script.replace("${{ github.repository }}", "rcourtman/Pulse")
+                tdir = Path(tmp)
+                gh_log = tdir / "gh.log"
+                published_payload = _json.dumps(
+                    {"id": 123, "tag_name": "v6.11.0-rc.1", "target_commitish": "a" * 40, "draft": False, "body": ""}
+                )
+                fake_gh = tdir / "gh"
+                fake_gh.write_text(
+                    f"#!/usr/bin/env bash\necho \"$*\" >> {gh_log}\n"
+                    f"printf '%s\n' '{published_payload}'\n",
+                    encoding="utf-8",
+                )
+                fake_gh.chmod(0o755)
+                gh_out = tdir / "gh_out"
+                gh_out.write_text("", encoding="utf-8")
+                (tdir / "release-assets.json").write_text(
+                    _json.dumps([[{"id": 10, "name": "a.tar.gz", "size": 5, "updated_at": "2026-12-01T00:00:00Z", "digest": "sha256:11"}]]),
+                    encoding="utf-8",
+                )
+                proc = subprocess.run(
+                    ["bash", "-c", step_script],
+                    cwd=Path(__file__).resolve().parents[2],
+                    env={
+                        **os.environ,
+                        "PATH": f"{tdir}:{os.environ.get('PATH', '')}",
+                        "RUNNER_TEMP": str(tdir),
+                        "GITHUB_OUTPUT": str(gh_out),
+                        "GH_TOKEN": "tok",
+                        **extra_env,
+                    },
+                    text=True, capture_output=True, check=False,
+                )
+                self.assertNotEqual(proc.returncode, 0)
+                calls = gh_log.read_text(encoding="utf-8")
+                self.assertNotIn("PATCH", calls)
+                self.assertNotIn("DELETE", calls)
+
+        # Findings #2 & #5: replacement asset uploaded after validation aborts with zero DELETEs,
+        # and second DELETE failure leaves cleanup_complete=false (not reporting all assets deleted).
+        del_idx = validate_yml.index("      - name: Delete all release assets on failure\n")
+        del_run = validate_yml.index("        run: |\n", del_idx) + len("        run: |\n")
+        del_next = validate_yml.index("\n      - name: Update release body - Failure", del_run)
+        del_script = "\n".join(line[10:] for line in validate_yml[del_run:del_next].splitlines())
+        del_script = del_script.replace("${{ github.repository }}", "rcourtman/Pulse")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tdir = Path(tmp)
+            gh_log = tdir / "gh.log"
+            gh_out = tdir / "gh_out"
+            gh_out.write_text("", encoding="utf-8")
+            validated_assets = [[{"id": 10, "name": "pulse.tar.gz", "size": 5, "updated_at": "2026-12-01T00:00:00Z", "digest": "sha256:old"}]]
+            replaced_assets = [[{"id": 11, "name": "pulse.tar.gz", "size": 6, "updated_at": "2026-12-01T00:05:00Z", "digest": "sha256:new"}]]
+            (tdir / "release-assets.json").write_text(_json.dumps(validated_assets), encoding="utf-8")
+            draft_rel = _json.dumps({"id": 123, "tag_name": "v6.11.0-rc.1", "target_commitish": "a" * 40, "draft": True})
+            fake_gh = tdir / "gh"
+            fake_gh.write_text(
+                f"#!/usr/bin/env bash\necho \"$*\" >> {gh_log}\n"
+                "case \"$*\" in\n"
+                f"  */releases/123/assets*) printf '%s\n' '{_json.dumps(replaced_assets)}' ;;\n"
+                f"  */releases/123*) printf '%s\n' '{draft_rel}' ;;\n"
+                "esac\n",
+                encoding="utf-8",
+            )
+            fake_gh.chmod(0o755)
+            proc = subprocess.run(
+                ["bash", "-c", del_script],
+                cwd=Path(__file__).resolve().parents[2],
+                env={
+                    **os.environ,
+                    "PATH": f"{tdir}:{os.environ.get('PATH', '')}",
+                    "RUNNER_TEMP": str(tdir),
+                    "GITHUB_OUTPUT": str(gh_out),
+                    "GH_TOKEN": "tok",
+                    "WORKFLOW_OUTPUT_1": "123",
+                    "WORKFLOW_OUTPUT_2": "v6.11.0-rc.1",
+                    "WORKFLOW_OUTPUT_3": "a" * 40,
+                },
+                text=True, capture_output=True, check=False,
+            )
+            self.assertNotEqual(proc.returncode, 0)
+            self.assertNotIn("DELETE", gh_log.read_text(encoding="utf-8"))
+            self.assertNotIn("cleanup_complete=true", gh_out.read_text(encoding="utf-8"))
+
+        # Two assets where second DELETE fails -> cleanup_complete stays false.
+        with tempfile.TemporaryDirectory() as tmp:
+            tdir = Path(tmp)
+            gh_log = tdir / "gh.log"
+            gh_out = tdir / "gh_out"
+            gh_out.write_text("", encoding="utf-8")
+            two_assets = [[
+                {"id": 10, "name": "a.tar.gz", "size": 5, "updated_at": "2026-12-01T00:00:00Z", "digest": "sha256:1"},
+                {"id": 11, "name": "b.tar.gz", "size": 5, "updated_at": "2026-12-01T00:00:00Z", "digest": "sha256:2"},
+            ]]
+            (tdir / "release-assets.json").write_text(_json.dumps(two_assets), encoding="utf-8")
+            draft_rel = _json.dumps({"id": 123, "tag_name": "v6.11.0-rc.1", "target_commitish": "a" * 40, "draft": True})
+            fake_gh = tdir / "gh"
+            fake_gh.write_text(
+                f"#!/usr/bin/env bash\necho \"$*\" >> {gh_log}\n"
+                "case \"$*\" in\n"
+                f"  */releases/123/assets*) printf '%s\n' '{_json.dumps(two_assets)}' ;;\n"
+                f"  */releases/123*) printf '%s\n' '{draft_rel}' ;;\n"
+                "  *DELETE*/assets/10*) exit 0 ;;\n"
+                "  *DELETE*/assets/11*) exit 1 ;;\n"
+                "esac\n",
+                encoding="utf-8",
+            )
+            fake_gh.chmod(0o755)
+            proc = subprocess.run(
+                ["bash", "-c", del_script],
+                cwd=Path(__file__).resolve().parents[2],
+                env={
+                    **os.environ,
+                    "PATH": f"{tdir}:{os.environ.get('PATH', '')}",
+                    "RUNNER_TEMP": str(tdir),
+                    "GITHUB_OUTPUT": str(gh_out),
+                    "GH_TOKEN": "tok",
+                    "WORKFLOW_OUTPUT_1": "123",
+                    "WORKFLOW_OUTPUT_2": "v6.11.0-rc.1",
+                    "WORKFLOW_OUTPUT_3": "a" * 40,
+                },
+                text=True, capture_output=True, check=False,
+            )
+            self.assertNotEqual(proc.returncode, 0)
+            self.assertNotIn("cleanup_complete=true", gh_out.read_text(encoding="utf-8"))
+            self.assertIn("Automated asset cleanup did not complete.", validate_yml)
+        # Finding #7: final Fail the workflow step also reflects cleanup_complete accurately.
+        fail_idx = validate_yml.index("      - name: Fail the workflow\n")
+        fail_run = validate_yml.index("        run: |\n", fail_idx) + len("        run: |\n")
+        fail_next = validate_yml.index("\n      - name: Fail malformed release body", fail_run)
+        fail_script = "\n".join(line[10:] for line in validate_yml[fail_run:fail_next].splitlines())
+        partial_diag = subprocess.run(
+            ["bash", "-c", fail_script],
+            env={**os.environ, "IS_DRAFT": "true", "ASSET_MISMATCH": "true", "CLEANUP_COMPLETE": "false"},
+            text=True, capture_output=True, check=False,
+        )
+        self.assertNotEqual(partial_diag.returncode, 0)
+        self.assertIn("did not complete", partial_diag.stdout)
+        self.assertNotIn("All validated draft assets were deleted", partial_diag.stdout)
+
+        # Finding #6: Update release body - Success runs BEFORE Set commit status - Success.
+        self.assertLess(
+            validate_yml.index("      - name: Update release body - Success\n"),
+            validate_yml.index("      - name: Set commit status - Success\n"),
+        )
+        # Finding #3: standalone wrapper passes an explicit Boolean for draft and optional version.
+        self.assertIn("draft: ${{ github.event.release.draft == true || inputs.draft == true }}", standalone_yml)
+        self.assertIn("version: ${{ inputs.version || '' }}", standalone_yml)
+        # Simulate GitHub Actions expression evaluation for published edit and manual draft=true/false.
+        for release_draft, input_draft, expected_bool in [
+            (False, None, False),
+            (True, None, True),
+            (None, True, True),
+            (None, False, False),
+        ]:
+            evaluated = (release_draft is True) or (input_draft is True)
+            self.assertIs(evaluated, expected_bool)
+
+        # Finding #2: unreadable manifest writes operational_error (asset_mismatch=false -> zero DELETEs)
+        # and legacy curl uses --fail-with-body so HTTP errors fail download before validation.
+        self.assertIn("curl --fail-with-body --silent --show-error -L", validate_yml)
+        self.assertIn("steps.validate.outputs.asset_mismatch == 'true'", validate_yml)
+        with tempfile.TemporaryDirectory() as tmp:
+            tdir = Path(tmp)
+            assets_file = tdir / "assets.json"
+            assets_file.write_text("[]", encoding="utf-8")
+            res_file = tdir / "res.json"
+            proc = subprocess.run(
+                [
+                    sys.executable,
+                    str(Path(__file__).resolve().parents[1] / "release_candidate_manifest.py"),
+                    "verify-release",
+                    "--manifest", str(tdir / "missing-manifest.json"),
+                    "--assets-json", str(assets_file),
+                    "--version", "6.11.0-rc.1",
+                    "--source-sha", "a" * 40,
+                    "--result-file", str(res_file),
+                ],
+                text=True, capture_output=True, check=False,
+            )
+            self.assertNotEqual(proc.returncode, 0)
+            self.assertEqual(_json.loads(res_file.read_text(encoding="utf-8"))["category"], "operational_error")
+
+            # Finding #1: malformed checksum inside manifest is operational_error (NEVER asset_mismatch -> zero DELETEs).
+            bad_manifest = tdir / "bad_manifest.json"
+            bad_manifest.write_text(
+                _json.dumps({
+                    "schema_version": 1,
+                    "version": "6.11.0-rc.1",
+                    "tag": "v6.11.0-rc.1",
+                    "source_sha": "a" * 40,
+                    "assets": [{"name": "pulse.tar.gz", "size": 5, "sha256": "invalid"}],
+                }),
+                encoding="utf-8",
+            )
+            good_assets = tdir / "good_assets.json"
+            good_assets.write_text(
+                _json.dumps([{"id": 10, "name": "pulse.tar.gz", "size": 5, "updated_at": "2026-12-02T00:00:00Z", "digest": "sha256:" + "0" * 64}]),
+                encoding="utf-8",
+            )
+            bad_res = tdir / "bad_res.json"
+            proc_bad = subprocess.run(
+                [
+                    sys.executable,
+                    str(Path(__file__).resolve().parents[1] / "release_candidate_manifest.py"),
+                    "verify-release",
+                    "--manifest", str(bad_manifest),
+                    "--assets-json", str(good_assets),
+                    "--version", "6.11.0-rc.1",
+                    "--source-sha", "a" * 40,
+                    "--result-file", str(bad_res),
+                ],
+                text=True, capture_output=True, check=False,
+            )
+            self.assertNotEqual(proc_bad.returncode, 0)
+            self.assertEqual(_json.loads(bad_res.read_text(encoding="utf-8"))["category"], "operational_error")
+
+            # Confirmed digest mismatch against a valid manifest DOES emit asset_mismatch.
+            valid_manifest = tdir / "valid_manifest.json"
+            valid_manifest.write_text(
+                _json.dumps({
+                    "schema_version": 1,
+                    "version": "6.11.0-rc.1",
+                    "tag": "v6.11.0-rc.1",
+                    "source_sha": "a" * 40,
+                    "assets": [{"name": "pulse.tar.gz", "size": 5, "sha256": "f" * 64}],
+                }),
+                encoding="utf-8",
+            )
+            mismatch_res = tdir / "mismatch_res.json"
+            proc_mm = subprocess.run(
+                [
+                    sys.executable,
+                    str(Path(__file__).resolve().parents[1] / "release_candidate_manifest.py"),
+                    "verify-release",
+                    "--manifest", str(valid_manifest),
+                    "--assets-json", str(good_assets),
+                    "--version", "6.11.0-rc.1",
+                    "--source-sha", "a" * 40,
+                    "--result-file", str(mismatch_res),
+                ],
+                text=True, capture_output=True, check=False,
+            )
+            self.assertNotEqual(proc_mm.returncode, 0)
+            self.assertEqual(_json.loads(mismatch_res.read_text(encoding="utf-8"))["category"], "asset_mismatch")
+
+            # Finding #1: incomplete GitHub asset metadata (null digest, missing size) and boolean
+            # manifest size emit operational_error (NEVER asset_mismatch -> zero DELETEs).
+            good_manifest = tdir / "good_manifest.json"
+            good_manifest.write_text(
+                _json.dumps({
+                    "schema_version": 1,
+                    "version": "6.11.0-rc.1",
+                    "tag": "v6.11.0-rc.1",
+                    "source_sha": "a" * 40,
+                    "assets": [{"name": "pulse.tar.gz", "size": 5, "sha256": "0" * 64}],
+                }),
+                encoding="utf-8",
+            )
+            bool_manifest = tdir / "bool_manifest.json"
+            bool_manifest.write_text(
+                _json.dumps({
+                    "schema_version": 1,
+                    "version": "6.11.0-rc.1",
+                    "tag": "v6.11.0-rc.1",
+                    "source_sha": "a" * 40,
+                    "assets": [{"name": "pulse.tar.gz", "size": True, "sha256": "0" * 64}],
+                }),
+                encoding="utf-8",
+            )
+            for label, mf_path, assets_payload in [
+                ("null_digest", good_manifest, [{"name": "pulse.tar.gz", "size": 5, "digest": None}]),
+                ("missing_size", good_manifest, [{"name": "pulse.tar.gz", "digest": "sha256:" + "0" * 64}]),
+                ("bool_manifest_size", bool_manifest, [{"name": "pulse.tar.gz", "size": 1, "digest": "sha256:" + "0" * 64}]),
+            ]:
+                a_file = tdir / f"assets_{label}.json"
+                r_file = tdir / f"res_{label}.json"
+                a_file.write_text(_json.dumps(assets_payload), encoding="utf-8")
+                p = subprocess.run(
+                    [
+                        sys.executable,
+                        str(Path(__file__).resolve().parents[1] / "release_candidate_manifest.py"),
+                        "verify-release",
+                        "--manifest", str(mf_path),
+                        "--assets-json", str(a_file),
+                        "--version", "6.11.0-rc.1",
+                        "--source-sha", "a" * 40,
+                        "--result-file", str(r_file),
+                    ],
+                    text=True, capture_output=True, check=False,
+                )
+                self.assertNotEqual(p.returncode, 0, label)
+                self.assertEqual(_json.loads(r_file.read_text(encoding="utf-8"))["category"], "operational_error", label)
+
+            # Finding #2: editing a release-body visual screenshot link (removing or adding a URL)
+            # emits body_visual_mismatch (NEVER asset_mismatch -> zero binary DELETEs).
+            visual_name = "release-note-dashboard-now.png"
+            assets_with_visual = tdir / "assets_with_visual.json"
+            assets_with_visual.write_text(
+                _json.dumps([
+                    {"id": 10, "name": "pulse.tar.gz", "size": 5, "updated_at": "2026-12-02T00:00:00Z", "digest": "sha256:" + "0" * 64},
+                    {"id": 11, "name": visual_name, "size": 128, "updated_at": "2026-12-02T00:00:00Z", "digest": "sha256:" + "1" * 64},
+                ]),
+                encoding="utf-8",
+            )
+            body_without_visual = tdir / "body_no_vis.md"
+            body_without_visual.write_text("# Pulse v6.11.0-rc.1\n\nNo screenshots.\n", encoding="utf-8")
+            body_with_visual = tdir / "body_with_vis.md"
+            body_with_visual.write_text(
+                f"# Pulse v6.11.0-rc.1\n\n![Shot](https://github.com/rcourtman/Pulse/releases/download/v6.11.0-rc.1/{visual_name})\n",
+                encoding="utf-8",
+            )
+            for label, a_file, b_file in [
+                ("removed_visual_url", assets_with_visual, body_without_visual),
+                ("added_missing_visual_url", good_assets, body_with_visual),
+            ]:
+                r_file = tdir / f"res_{label}.json"
+                p = subprocess.run(
+                    [
+                        sys.executable,
+                        str(Path(__file__).resolve().parents[1] / "release_candidate_manifest.py"),
+                        "verify-release",
+                        "--manifest", str(good_manifest),
+                        "--assets-json", str(a_file),
+                        "--release-body-file", str(b_file),
+                        "--repo", "rcourtman/Pulse",
+                        "--version", "6.11.0-rc.1",
+                        "--source-sha", "a" * 40,
+                        "--result-file", str(r_file),
+                    ],
+                    text=True, capture_output=True, check=False,
+                )
+                self.assertNotEqual(p.returncode, 0, label)
+                self.assertEqual(_json.loads(r_file.read_text(encoding="utf-8"))["category"], "body_visual_mismatch", label)
+
+            # Mixed-inventory incomplete metadata cases (Round 9 Finding #1):
+            two_manifest = tdir / "two_manifest.json"
+            two_manifest.write_text(
+                _json.dumps({
+                    "schema_version": 1,
+                    "version": "6.11.0-rc.1",
+                    "tag": "v6.11.0-rc.1",
+                    "source_sha": "a" * 40,
+                    "assets": [
+                        {"name": "pulse.tar.gz", "size": 5, "sha256": "0" * 64},
+                        {"name": "checksums.txt", "size": 7, "sha256": "2" * 64},
+                    ],
+                }),
+                encoding="utf-8",
+            )
+            extra_null_assets = tdir / "assets_extra_null.json"
+            extra_null_assets.write_text(
+                _json.dumps([
+                    {"name": "pulse.tar.gz", "size": 5, "digest": "sha256:" + "0" * 64},
+                    {"name": "unexpected.bin", "digest": None},
+                ]),
+                encoding="utf-8",
+            )
+            missing_and_null_assets = tdir / "assets_missing_and_null.json"
+            missing_and_null_assets.write_text(
+                _json.dumps([
+                    {"name": "pulse.tar.gz", "size": 5, "digest": None},
+                ]),
+                encoding="utf-8",
+            )
+
+            # Workflow-level fixtures (Round 9 Findings #1, #3, #4):
+            val_idx_w = validate_yml.index("      - name: Run validation script\n")
+            val_run_w = validate_yml.index("        run: |\n", val_idx_w) + len("        run: |\n")
+            val_next_w = validate_yml.index("\n      - name: Update release body - Success", val_run_w)
+            val_script_w = "\n".join(line[10:] for line in validate_yml[val_run_w:val_next_w].splitlines())
+            manifest_dir = tdir / "release-candidate-manifest"
+            manifest_dir.mkdir(exist_ok=True)
+            scripts_link = tdir / "scripts"
+            if not scripts_link.exists():
+                scripts_link.symlink_to(Path(__file__).resolve().parents[1])
+
+            for label, mf_src, assets_src, body_src, exp_rc, exp_cat, exp_passed, exp_mismatch in [
+                ("positive_control_ok", good_manifest, good_assets, body_without_visual, 0, "ok", "true", "false"),
+                ("genuine_digest_mismatch", valid_manifest, good_assets, body_without_visual, 1, "asset_mismatch", "false", "true"),
+                ("null_digest", good_manifest, tdir / "assets_null_digest.json", body_without_visual, 1, "operational_error", "false", "false"),
+                ("missing_size", good_manifest, tdir / "assets_missing_size.json", body_without_visual, 1, "operational_error", "false", "false"),
+                ("extra_null_metadata", good_manifest, extra_null_assets, body_without_visual, 1, "operational_error", "false", "false"),
+                ("missing_binary_with_null_digest", two_manifest, missing_and_null_assets, body_without_visual, 1, "operational_error", "false", "false"),
+                ("removed_visual_url", good_manifest, assets_with_visual, body_without_visual, 1, "body_visual_mismatch", "false", "false"),
+                ("added_missing_visual_url", good_manifest, good_assets, body_with_visual, 1, "body_visual_mismatch", "false", "false"),
+            ]:
+                (manifest_dir / "release-candidate.json").write_text(
+                    mf_src.read_text(encoding="utf-8"), encoding="utf-8"
+                )
+                (tdir / "release-assets.json").write_text(
+                    assets_src.read_text(encoding="utf-8"), encoding="utf-8"
+                )
+                verified_body = tdir / "release-body.md"
+                verified_body.write_text(
+                    body_src.read_text(encoding="utf-8"), encoding="utf-8"
+                )
+                gh_out_w = tdir / f"gh_out_{label}"
+                gh_out_w.write_text("", encoding="utf-8")
+                pw = subprocess.run(
+                    ["bash", "-c", val_script_w],
+                    cwd=tdir,
+                    env={
+                        **os.environ,
+                        "RUNNER_TEMP": str(tdir),
+                        "GITHUB_OUTPUT": str(gh_out_w),
+                        "CANDIDATE_MANIFEST_ARTIFACT": "release-candidate-manifest",
+                        "WORKFLOW_OUTPUT_1": "6.11.0-rc.1",
+                        "WORKFLOW_OUTPUT_2": "a" * 40,
+                        "WORKFLOW_OUTPUT_3": "true",
+                        "WORKFLOW_OUTPUT_4": "",
+                        "RELEASE_BODY_FILE": str(verified_body),
+                        "RELEASE_REPOSITORY": "rcourtman/Pulse",
+                    },
+                    text=True, capture_output=True, check=False,
+                )
+                self.assertEqual(pw.returncode, exp_rc, f"{label}: {pw.stdout}\n{pw.stderr}")
+                res_payload = _json.loads((tdir / "asset-validation-result.json").read_text(encoding="utf-8"))
+                self.assertEqual(res_payload["category"], exp_cat, label)
+                out_text = gh_out_w.read_text(encoding="utf-8")
+                self.assertIn(f"validation_passed={exp_passed}", out_text, label)
+                self.assertIn(f"asset_mismatch={exp_mismatch}", out_text, label)
+
+            # Finding #4: Legacy/standalone path (no manifest) ALSO validates visual sidecars!
+            legacy_dir = tdir / "legacy_run"
+            legacy_dir.mkdir(exist_ok=True)
+            (legacy_dir / "scripts").mkdir(exist_ok=True)
+            (legacy_dir / "scripts" / "release_candidate_manifest.py").symlink_to(
+                Path(__file__).resolve().parents[1] / "release_candidate_manifest.py"
+            )
+            fake_val_sh = legacy_dir / "scripts" / "validate-release.sh"
+            fake_val_sh.write_text("#!/usr/bin/env bash\nexit 0\n", encoding="utf-8")
+            fake_val_sh.chmod(0o755)
+            # Finding #4: wrong-repo URL, wrong-tag URL, and missing visual URL ALL emit
+            # body_visual_mismatch (asset_mismatch=false) on BOTH manifest and legacy paths!
+            body_wrong_repo = tdir / "body_wrong_repo.md"
+            body_wrong_repo.write_text(
+                f"# Pulse v6.11.0-rc.1\n\n![Shot](https://github.com/other/repo/releases/download/v6.11.0-rc.1/{visual_name})\n",
+                encoding="utf-8",
+            )
+            body_wrong_tag = tdir / "body_wrong_tag.md"
+            body_wrong_tag.write_text(
+                f"# Pulse v6.11.0-rc.1\n\n![Shot](https://github.com/rcourtman/Pulse/releases/download/v6.10.0/{visual_name})\n",
+                encoding="utf-8",
+            )
+            for label, assets_src, body_src in [
+                ("manifest_wrong_repo", assets_with_visual, body_wrong_repo),
+                ("manifest_wrong_tag", good_assets, body_wrong_tag),
+            ]:
+                (manifest_dir / "release-candidate.json").write_text(good_manifest.read_text(encoding="utf-8"), encoding="utf-8")
+                (tdir / "release-assets.json").write_text(assets_src.read_text(encoding="utf-8"), encoding="utf-8")
+                vb = tdir / "release-body.md"
+                vb.write_text(body_src.read_text(encoding="utf-8"), encoding="utf-8")
+                gh_out_wr = tdir / f"gh_out_{label}"
+                gh_out_wr.write_text("", encoding="utf-8")
+                pwr = subprocess.run(
+                    ["bash", "-c", val_script_w],
+                    cwd=tdir,
+                    env={
+                        **os.environ,
+                        "RUNNER_TEMP": str(tdir),
+                        "GITHUB_OUTPUT": str(gh_out_wr),
+                        "CANDIDATE_MANIFEST_ARTIFACT": "release-candidate-manifest",
+                        "WORKFLOW_OUTPUT_1": "6.11.0-rc.1",
+                        "WORKFLOW_OUTPUT_2": "a" * 40,
+                        "WORKFLOW_OUTPUT_3": "true",
+                        "WORKFLOW_OUTPUT_4": "",
+                        "RELEASE_BODY_FILE": str(vb),
+                        "RELEASE_REPOSITORY": "rcourtman/Pulse",
+                    },
+                    text=True, capture_output=True, check=False,
+                )
+                self.assertNotEqual(pwr.returncode, 0, label)
+                self.assertEqual(
+                    _json.loads((tdir / "asset-validation-result.json").read_text(encoding="utf-8"))["category"],
+                    "body_visual_mismatch",
+                    label,
+                )
+                self.assertIn("asset_mismatch=false", gh_out_wr.read_text(encoding="utf-8"), label)
+
+            for label, assets_src, body_src in [
+                ("legacy_missing_visual", good_assets, body_with_visual),
+                ("legacy_wrong_repo", assets_with_visual, body_wrong_repo),
+                ("legacy_wrong_tag", good_assets, body_wrong_tag),
+            ]:
+                (tdir / "release-assets.json").write_text(assets_src.read_text(encoding="utf-8"), encoding="utf-8")
+                vb = tdir / "release-body.md"
+                vb.write_text(body_src.read_text(encoding="utf-8"), encoding="utf-8")
+                gh_out_legacy_vis = tdir / f"gh_out_{label}"
+                gh_out_legacy_vis.write_text("", encoding="utf-8")
+                p_lv = subprocess.run(
+                    ["bash", "-c", val_script_w],
+                    cwd=legacy_dir,
+                    env={
+                        **os.environ,
+                        "RUNNER_TEMP": str(tdir),
+                        "GITHUB_OUTPUT": str(gh_out_legacy_vis),
+                        "CANDIDATE_MANIFEST_ARTIFACT": "",
+                        "WORKFLOW_OUTPUT_1": "6.11.0-rc.1",
+                        "WORKFLOW_OUTPUT_2": "a" * 40,
+                        "WORKFLOW_OUTPUT_3": "false",
+                        "WORKFLOW_OUTPUT_4": "",
+                        "RELEASE_BODY_FILE": str(vb),
+                        "RELEASE_REPOSITORY": "rcourtman/Pulse",
+                    },
+                    text=True, capture_output=True, check=False,
+                )
+                self.assertNotEqual(p_lv.returncode, 0, label)
+                self.assertEqual(
+                    _json.loads((tdir / "asset-validation-result.json").read_text(encoding="utf-8"))["category"],
+                    "body_visual_mismatch",
+                    label,
+                )
+                self.assertIn("validation_passed=false", gh_out_legacy_vis.read_text(encoding="utf-8"), label)
+                self.assertIn("asset_mismatch=false", gh_out_legacy_vis.read_text(encoding="utf-8"), label)
+
+            # Round 11 Findings #3, #4, #5:
+            # - compare-inventories rejects missing/duplicate/bool IDs, malformed paginated envelopes ([[asset], null]),
+            #   and disappeared/replaced assets even when the body stayed identical!
+            # - mixed-case GitHub.com host on wrong-repo or wrong-tag screenshot URL emits body_visual_mismatch.
+            # - verify-release requires --repo when --release-body-file is provided; recover-release-activation passes --repo.
+            manifest_cli = str(Path(__file__).resolve().parents[1] / "release_candidate_manifest.py")
+            asset_10 = {"id": 10, "name": "healthy.tar.gz", "size": 5, "updated_at": "2026-12-02T00:00:00Z", "digest": "sha256:" + "0" * 64}
+            asset_11 = {"id": 11, "name": "b.tar.gz", "size": 7, "updated_at": "2026-12-02T00:00:00Z", "digest": "sha256:" + "1" * 64}
+            for label, exp_inv, act_inv in [
+                ("missing_id_on_mismatched_binary", [asset_10, {"name": "mismatched.tar.gz", "size": 5, "updated_at": "2026-12-02T00:00:00Z", "digest": "sha256:" + "f" * 64}], [asset_10, {"name": "mismatched.tar.gz", "size": 5, "updated_at": "2026-12-02T00:00:00Z", "digest": "sha256:" + "f" * 64}]),
+                ("duplicate_id", [asset_10, {**asset_11, "id": 10}], [asset_10, {**asset_11, "id": 10}]),
+                ("bool_id", [{**asset_10, "id": True}], [{**asset_10, "id": True}]),
+                ("malformed_null_page", [[asset_10]], [[asset_10], None]),
+                ("disappeared_asset_same_body", [[asset_10, asset_11]], [[asset_10]]),
+                ("missing_updated_at", [{**asset_10, "updated_at": None}], [{**asset_10, "updated_at": None}]),
+                ("invalid_updated_at", [{**asset_10, "updated_at": "not-a-timestamp"}], [{**asset_10, "updated_at": "not-a-timestamp"}]),
+                ("impossible_calendar_date", [{**asset_10, "updated_at": "2026-02-31T25:99:99Z"}], [{**asset_10, "updated_at": "2026-02-31T25:99:99Z"}]),
+                ("invalid_tz_offset_60_min", [{**asset_10, "updated_at": "2026-11-30T12:00:00+00:60"}], [{**asset_10, "updated_at": "2026-11-30T12:00:00+00:60"}]),
+                ("missing_digest", [{**asset_10, "digest": None}], [{**asset_10, "digest": None}]),
+                ("invalid_digest", [{**asset_10, "digest": "sha256:bad"}], [{**asset_10, "digest": "sha256:bad"}]),
+                ("malformed_dict_page", [[asset_10], {}], [[asset_10], {}]),
+            ]:
+                ef = tdir / f"inv_exp_{label}.json"
+                af = tdir / f"inv_act_{label}.json"
+                ef.write_text(_json.dumps(exp_inv), encoding="utf-8")
+                af.write_text(_json.dumps(act_inv), encoding="utf-8")
+                psel = subprocess.run(
+                    [sys.executable, manifest_cli, "compare-inventories", "--expected", str(ef), "--actual", str(af), "--print-ids"],
+                    text=True, capture_output=True, check=False,
+                )
+                self.assertNotEqual(psel.returncode, 0, label)
+                self.assertEqual(psel.stdout.strip(), "", f"{label} must emit 0 IDs, got {psel.stdout!r}")
+
+            ok_inv_file = tdir / "inv_ok.json"
+            ok_inv_file.write_text(_json.dumps([[asset_10], [asset_11]]), encoding="utf-8")
+            psel_ok = subprocess.run(
+                [sys.executable, manifest_cli, "compare-inventories", "--expected", str(ok_inv_file), "--actual", str(ok_inv_file), "--print-ids"],
+                text=True, capture_output=True, check=False,
+            )
+            self.assertEqual(psel_ok.returncode, 0, psel_ok.stderr)
+            self.assertEqual(psel_ok.stdout.splitlines(), ["10", "11"])
+
+            # Finding #5: GitHub.com mixed-case hostname + missing --repo check + recovery workflow passes --repo.
+            body_upper_host_wrong_repo = tdir / "body_upper_host.md"
+            body_upper_host_wrong_repo.write_text(
+                f"# Pulse v6.11.0-rc.1\n\n![Shot](https://GitHub.com/other/repo/releases/download/v6.11.0-rc.1/{visual_name})\n",
+                encoding="utf-8",
+            )
+            res_uh = tdir / "res_upper_host.json"
+            p_uh = subprocess.run(
+                [
+                    sys.executable, manifest_cli, "verify-visuals",
+                    "--assets-json", str(good_assets),
+                    "--release-body-file", str(body_upper_host_wrong_repo),
+                    "--version", "6.11.0-rc.1",
+                    "--repo", "rcourtman/Pulse",
+                    "--result-file", str(res_uh),
+                ],
+                text=True, capture_output=True, check=False,
+            )
+            self.assertNotEqual(p_uh.returncode, 0)
+            self.assertEqual(_json.loads(res_uh.read_text(encoding="utf-8"))["category"], "body_visual_mismatch")
+
+            res_norepo = tdir / "res_norepo.json"
+            p_norepo = subprocess.run(
+                [
+                    sys.executable, manifest_cli, "verify-release",
+                    "--manifest", str(good_manifest),
+                    "--assets-json", str(good_assets),
+                    "--release-body-file", str(body_without_visual),
+                    "--version", "6.11.0-rc.1",
+                    "--source-sha", "a" * 40,
+                    "--result-file", str(res_norepo),
+                ],
+                text=True, capture_output=True, check=False,
+            )
+            self.assertNotEqual(p_norepo.returncode, 0)
+            self.assertEqual(_json.loads(res_norepo.read_text(encoding="utf-8"))["category"], "operational_error")
+
+            # Round 12 Finding #4: explicit :443 port (positive & wrong-repo controls) and root-relative URL
+            body_port_ok = tdir / "body_port_ok.md"
+            body_port_ok.write_text(
+                f"# Pulse v6.11.0-rc.1\n\n![Shot](https://github.com:443/rcourtman/Pulse/releases/download/v6.11.0-rc.1/{visual_name})\n",
+                encoding="utf-8",
+            )
+            res_pok = tdir / "res_port_ok.json"
+            p_pok = subprocess.run(
+                [
+                    sys.executable, manifest_cli, "verify-visuals",
+                    "--assets-json", str(assets_with_visual),
+                    "--release-body-file", str(body_port_ok),
+                    "--version", "6.11.0-rc.1",
+                    "--repo", "rcourtman/Pulse",
+                    "--result-file", str(res_pok),
+                ],
+                text=True, capture_output=True, check=False,
+            )
+            self.assertEqual(p_pok.returncode, 0, p_pok.stderr)
+
+            for label, bad_url in [
+                ("explicit_port_wrong_repo", f"https://github.com:443/other/project/releases/download/v6.11.0-rc.1/{visual_name}"),
+                ("root_relative_url", f"/other/project/releases/download/v6.11.0-rc.1/{visual_name}"),
+                ("trailing_dot_inside_markdown_dest", f"https://github.com/rcourtman/Pulse/releases/download/v6.11.0-rc.1/{visual_name}."),
+                ("overflow_port_65536", f"https://github.com:65536/rcourtman/Pulse/releases/download/v6.11.0-rc.1/{visual_name}"),
+            ]:
+                bf = tdir / f"body_{label}.md"
+                bf.write_text(f"# Pulse v6.11.0-rc.1\n\n![Shot]({bad_url})\n", encoding="utf-8")
+                rf = tdir / f"res_{label}.json"
+                p_bad_url = subprocess.run(
+                    [
+                        sys.executable, manifest_cli, "verify-visuals",
+                        "--assets-json", str(good_assets),
+                        "--release-body-file", str(bf),
+                        "--version", "6.11.0-rc.1",
+                        "--repo", "rcourtman/Pulse",
+                        "--result-file", str(rf),
+                    ],
+                    text=True, capture_output=True, check=False,
+                )
+                self.assertNotEqual(p_bad_url.returncode, 0, label)
+                self.assertEqual(_json.loads(rf.read_text(encoding="utf-8"))["category"], "body_visual_mismatch", label)
+
+            # Round 12 Finding #3: recover-release-activation passes unflattened paginated response to strict loader
+            recover_yml = (Path(__file__).resolve().parents[2] / ".github/workflows/recover-release-activation.yml").read_text(encoding="utf-8")
+            self.assertIn('--repo "${GITHUB_REPOSITORY}"', recover_yml)
+            self.assertIn("--require-row-metadata", recover_yml)
+            self.assertNotIn("| jq '[.[][]]' > \"${release_assets}\"", recover_yml)
+
+            missing_meta_assets = tdir / "missing_meta_assets.json"
+            missing_meta_assets.write_text(
+                _json.dumps([{"name": "pulse.tar.gz", "size": 5, "digest": "sha256:" + "0" * 64}]),
+                encoding="utf-8",
+            )
+            res_mm_meta = tdir / "res_missing_meta.json"
+            p_mm_meta = subprocess.run(
+                [
+                    sys.executable, manifest_cli, "verify-release",
+                    "--manifest", str(good_manifest),
+                    "--assets-json", str(missing_meta_assets),
+                    "--version", "6.11.0-rc.1",
+                    "--source-sha", "a" * 40,
+                    "--require-row-metadata",
+                    "--result-file", str(res_mm_meta),
+                ],
+                text=True, capture_output=True, check=False,
+            )
+            self.assertNotEqual(p_mm_meta.returncode, 0)
+            self.assertEqual(_json.loads(res_mm_meta.read_text(encoding="utf-8"))["category"], "operational_error")
+
+            upd_sec = validate_yml[validate_yml.index("name: Update release body - Success"):validate_yml.index("name: Set commit status - Success")]
+            self.assertIn('--release-body-file "$NEW_BODY_FILE"', upd_sec)
+            self.assertLess(
+                upd_sec.index('--release-body-file "$NEW_BODY_FILE"'),
+                upd_sec.index("-X PATCH"),
+            )
+            self.assertIn('--release-body-file "$ANNOTATED_BODY_FILE"', upd_sec)
+
+            self.assertIn("recovered-release-assets.json", recover_yml)
+            self.assertIn("recovered-release-body.md", recover_yml)
+            self.assertIn('--allow-added-asset "release-activation.json=${expected_marker_digest}"', recover_yml)
+            marker_asset = {
+                "id": 99,
+                "name": "release-activation.json",
+                "size": 42,
+                "updated_at": "2026-12-02T00:00:01Z",
+                "digest": "sha256:" + "9" * 64,
+            }
+            exp_rec = tdir / "rec_exp.json"
+            act_rec_ok = tdir / "rec_act_ok.json"
+            act_rec_bad_marker = tdir / "rec_act_bad.json"
+            exp_rec.write_text(_json.dumps([[asset_10]]), encoding="utf-8")
+            act_rec_ok.write_text(_json.dumps([[asset_10, marker_asset]]), encoding="utf-8")
+            act_rec_bad_marker.write_text(_json.dumps([[asset_10, {**marker_asset, "digest": "sha256:" + "8" * 64}]]), encoding="utf-8")
+            p_rec_ok = subprocess.run(
+                [
+                    sys.executable, manifest_cli, "compare-inventories",
+                    "--expected", str(exp_rec), "--actual", str(act_rec_ok),
+                    "--allow-added-asset", f"release-activation.json={'sha256:' + '9' * 64}",
+                ],
+                text=True, capture_output=True, check=False,
+            )
+            self.assertEqual(p_rec_ok.returncode, 0, p_rec_ok.stderr)
+            p_rec_bad = subprocess.run(
+                [
+                    sys.executable, manifest_cli, "compare-inventories",
+                    "--expected", str(exp_rec), "--actual", str(act_rec_bad_marker),
+                    "--allow-added-asset", f"release-activation.json={'sha256:' + '9' * 64}",
+                ],
+                text=True, capture_output=True, check=False,
+            )
+            self.assertNotEqual(p_rec_bad.returncode, 0)
+
+            vis_url = f"https://github.com/rcourtman/Pulse/releases/download/v6.11.0-rc.1/{visual_name}"
+            for label, hidden_body in [
+                ("html_comment", f"# Pulse v6.11.0-rc.1\n\n<!-- ![Shot]({vis_url}) -->\n"),
+                ("fenced_code", f"# Pulse v6.11.0-rc.1\n\n```md\n![Shot]({vis_url})\n```\n"),
+                ("unused_ref_def", f"# Pulse v6.11.0-rc.1\n\nNo image here.\n\n[shot]: {vis_url}\n"),
+                ("indented_code_block", f"# Pulse v6.11.0-rc.1\n\n    ![Shot]({vis_url})\n"),
+                ("indented_after_heading", f"# Pulse v6.11.0-rc.1\n    ![Shot]({vis_url})\n"),
+            ]:
+                hb = tdir / f"body_{label}.md"
+                hb.write_text(hidden_body, encoding="utf-8")
+                hr = tdir / f"res_{label}.json"
+                ph = subprocess.run(
+                    [
+                        sys.executable, manifest_cli, "verify-visuals",
+                        "--assets-json", str(assets_with_visual),
+                        "--release-body-file", str(hb),
+                        "--version", "6.11.0-rc.1",
+                        "--repo", "rcourtman/Pulse",
+                        "--result-file", str(hr),
+                    ],
+                    text=True, capture_output=True, check=False,
+                )
+                self.assertNotEqual(ph.returncode, 0, label)
+                self.assertEqual(_json.loads(hr.read_text(encoding="utf-8"))["category"], "body_visual_mismatch", label)
+
+            used_ref_body = tdir / "body_used_ref.md"
+            used_ref_body.write_text(
+                f"# Pulse v6.11.0-rc.1\n\n![Dashboard][shot]\n\n[shot]: {vis_url}\n",
+                encoding="utf-8",
+            )
+            p_used = subprocess.run(
+                [
+                    sys.executable, manifest_cli, "verify-visuals",
+                    "--assets-json", str(assets_with_visual),
+                    "--release-body-file", str(used_ref_body),
+                    "--version", "6.11.0-rc.1",
+                    "--repo", "rcourtman/Pulse",
+                ],
+                text=True, capture_output=True, check=False,
+            )
+            self.assertEqual(p_used.returncode, 0, p_used.stderr)
+
+            # Round 16 Finding #4 positive control: 4-space-indented image after blank line INSIDE a list item PASSES!
+            list_img_body = tdir / "body_list_img.md"
+            list_img_body.write_text(
+                f"# Pulse v6.11.0-rc.1\n\n- Screenshot\n\n    ![Dashboard]({vis_url})\n",
+                encoding="utf-8",
+            )
+            p_list_img = subprocess.run(
+                [
+                    sys.executable, manifest_cli, "verify-visuals",
+                    "--assets-json", str(assets_with_visual),
+                    "--release-body-file", str(list_img_body),
+                    "--version", "6.11.0-rc.1",
+                    "--repo", "rcourtman/Pulse",
+                ],
+                text=True, capture_output=True, check=False,
+            )
+            self.assertEqual(p_list_img.returncode, 0, p_list_img.stderr)
+
+            # Round 16 Findings #5 & #6: use fixture registry (NEVER production featureReleases.json!)
+            # so approved Stage 5 promotions never break tests; test all link variants (nested brackets,
+            # raw HTML <a href>, parenthesized titles, multi-line ref def in a valid body) with exact
+            # held-feature error assertion AND released-stage positive control!
+            fixture_preview_reg = tdir / "fixture_preview_reg.json"
+            fixture_released_reg = tdir / "fixture_released_reg.json"
+            base_fixture = {
+                "infrastructureMap": {
+                    "name": "Map",
+                    "stage": "preview",
+                    "approval": "Richard, 2026-11-24: ok",
+                    "guides": ["MAP.md"],
+                    "releaseNoteNames": ["Infrastructure Map", "/map"],
+                }
+            }
+            fixture_preview_reg.write_text(_json.dumps(base_fixture), encoding="utf-8")
+            fixture_released_reg.write_text(
+                _json.dumps({"infrastructureMap": {**base_fixture["infrastructureMap"], "stage": "released"}}),
+                encoding="utf-8",
+            )
+            link_cases = [
+                ("relative_route", self._sample_notes("6.11.0-rc.1", "- **Navigation.** [open](../../map) from settings.\n"), "unavailable route"),
+                ("encoded_guide", self._sample_notes("6.11.0-rc.1", "- **Docs.** [reference](../%4dAP) for setup.\n"), "MAP.md"),
+                ("paren_title", self._sample_notes("6.11.0-rc.1", "- **Docs.** [guide](../MAP (Guide)) for setup.\n"), "MAP.md"),
+                ("nested_brackets", self._sample_notes("6.11.0-rc.1", "- **Docs.** [read [guide]](../MAP) for setup.\n"), "MAP.md"),
+                ("html_anchor", self._sample_notes("6.11.0-rc.1", '- **Docs.** <a href="../MAP">guide</a> for setup.\n'), "MAP.md"),
+                (
+                    "multiline_ref_def",
+                    "# Pulse v6.11.0-rc.1 Release Notes\n\nSee [docs][shot].\n\n[shot]:\n  ../MAP\n\n## What's improved\n\n- **API.** Improved polling efficiency.\n",
+                    "MAP.md",
+                ),
+            ]
+            for label, body_text, expected_err in link_cases:
+                with self.assertRaisesRegex(render_release_body.ReleaseBodyIntegrityError, expected_err, msg=label):
+                    render_release_body.validate_release_notes_shape(
+                        body_text, "6.11.0-rc.1", feature_releases_path=fixture_preview_reg
+                    )
+                # Released-stage positive control: every single case MUST pass once stage == 'released'!
+                render_release_body.validate_release_notes_shape(
+                    body_text, "6.11.0-rc.1", feature_releases_path=fixture_released_reg
+                )
+
+            # Round 16 Findings #1, #2, #3:
+            # - Recovery downloads source run's validated-release-snapshot artifact & derives expected_prerelease from VERSION.
+            # - Both create-release & recover-release-activation compute expected_marker_digest BEFORE upload and pipe
+            #   `gh api --paginate --slurp` to standalone `jq -r --arg d` (never `gh api --jq --arg`!).
+            self.assertIn("name: validated-release-snapshot-${{ steps.context.outputs.tag }}", validate_yml)
+            self.assertIn("name: validated-release-snapshot-${{ needs.prepare.outputs.tag }}", create_yml)
+            self.assertIn('snapshot_artifact="validated-release-snapshot-${TAG}"', recover_yml)
+            self.assertIn('expected_prerelease="true"', recover_yml)
+            self.assertNotIn("--jq --arg", create_yml)
+            self.assertNotIn("--jq --arg", recover_yml)
+            self.assertLess(
+                create_yml.index('expected_marker_digest="sha256:'),
+                create_yml.index('gh release upload "${TAG}"'),
+            )
+            self.assertLess(
+                recover_yml.index('expected_marker_digest="sha256:'),
+                recover_yml.index('gh release upload "${TAG}"'),
+            )
+            self.assertIn('trap \'rc=$?; compensate_uncommitted_activation; exit $rc\' EXIT', create_yml)
+            self.assertIn('trap \'rc=$?; compensate_uncommitted_activation; exit $rc\' EXIT', recover_yml)
+            self.assertLess(
+                recover_yml.index("stable_patch.py activation-check"),
+                recover_yml.index("Draft release body changed after recovery verification"),
+            )
+            self.assertLess(
+                recover_yml.index("Draft release body changed after recovery verification"),
+                recover_yml.index('-X PATCH --input "${publish_payload}"'),
+            )
+            self.assertLess(
+                create_yml.index("stable_patch.py activation-check"),
+                create_yml.index("Draft release body changed after asset validation"),
+            )
+            self.assertLess(
+                create_yml.index("Draft release body changed after asset validation"),
+                create_yml.index('-X PATCH --input "$publish_payload"'),
+            )
+
+            # Extract and run the ACTUAL compensate_uncommitted_activation function from recover-release-activation.yml
+            # with a realistic stub `gh` that rejects `--jq` + `--arg` and returns paginated JSON containing both
+            # a matching digest (id=42) and a non-matching digest (id=99)!
+            c_start = recover_yml.index("          compensate_uncommitted_activation() {\n")
+            c_end = recover_yml.index("          trap 'rc=$?; compensate_uncommitted_activation; exit $rc' EXIT\n", c_start)
+            actual_comp_fn = "\n".join(line[10:] for line in recover_yml[c_start:c_end].splitlines())
+            comp_test_dir = tdir / "comp_test"
+            comp_test_dir.mkdir(exist_ok=True)
+            del_log = comp_test_dir / "deleted.log"
+            matching_digest = "sha256:" + "9" * 64
+            other_digest = "sha256:" + "8" * 64
+            assets_pages = _json.dumps([
+                [
+                    {"id": 99, "name": "release-activation.json", "digest": other_digest},
+                    {"id": 42, "name": "release-activation.json", "digest": matching_digest},
+                ]
+            ])
+            fake_gh_comp = comp_test_dir / "gh"
+            fake_gh_comp.write_text(
+                f"""#!/usr/bin/env bash
+for arg in "$@"; do
+  if [[ "$arg" == "--arg" ]]; then
+    echo "gh api does not accept --arg" >&2
+    exit 2
+  fi
+done
+if [[ "$1" == "api" && "$2" == "--paginate" && "$3" == "--slurp" ]]; then
+  printf '%s\n' '{assets_pages}'
+  exit 0
+fi
+if [[ "$1" == "api" && "$2" == "-X" && "$3" == "DELETE" ]]; then
+  echo "$4" >> "{del_log}"
+  exit 0
+fi
+exit 0
+""",
+                encoding="utf-8",
+            )
+            fake_gh_comp.chmod(0o755)
+            comp_script = f"""
+set -euo pipefail
+export PATH="{comp_test_dir}:$PATH"
+GITHUB_REPOSITORY="rcourtman/Pulse"
+RELEASE_ID="123"
+TAG="v6.11.0-rc.1"
+quarantine_payload="/dev/null"
+activated=false
+committed=false
+marker_staged=true
+expected_marker_digest="{matching_digest}"
+{actual_comp_fn}
+trap 'rc=$?; compensate_uncommitted_activation; exit $rc' EXIT
+exit 1
+"""
+            p_comp = subprocess.run(["bash", "-c", comp_script], text=True, capture_output=True, check=False)
+            self.assertEqual(p_comp.returncode, 1)
+            deleted = del_log.read_text(encoding="utf-8").splitlines()
+            self.assertEqual(deleted, ["repos/rcourtman/Pulse/releases/assets/42"])
+            self.assertIn("compare-inventories", validate_yml)
+            download_sec = validate_yml[validate_yml.index("name: Download all release assets"):validate_yml.index("name: Install Docker")]
+            self.assertIn('$RUNNER_TEMP/release-assets.json', download_sec)
+            self.assertNotIn("gh api --paginate", download_sec)
+
+            # Round 12 Finding #2: Set commit status - Success verifies live release identity & body
+            # for BOTH drafts (against ANNOTATED_BODY_FILE) and published releases (against RELEASE_BODY_FILE).
+            fetch_sec = validate_yml[validate_yml.index("name: Fetch release asset metadata"):validate_yml.index("name: Download all release assets")]
+            self.assertNotIn("release-body.md", fetch_sec)
+            self.assertIn('VERIFIED_BODY_FILE="${RUNNER_TEMP}/release-body.md"', validate_yml)
+            self.assertIn('cmp -s "$CURRENT_BODY_FILE" "${RELEASE_BODY_FILE}"', validate_yml)
+            self.assertIn('ANNOTATED_BODY_FILE="${RUNNER_TEMP}/annotated-release-body.md"', validate_yml)
+            self.assertIn('cmp -s "$LIVE_BODY" "${EXPECTED_BODY_FILE}"', validate_yml)
+            self.assertIn("Release body changed after structural and visual validation", validate_yml)
+
+            # Finding #3: verify step-ordering & status-superseding semantics for same-SHA reruns:
+            # (a) published release with malformed body (body_integrity continue-on-error fails ->
+            #     Quarantine skipped -> Fail malformed release body fails -> failure() is true ->
+            #     Set commit status - Failure runs and posts failure with "Release body integrity failed"),
+            # (b) draft release with registry error (Quarantine skipped -> Fail malformed release body fails ->
+            #     Set commit status - Failure runs),
+            # (c) Fetch release feature registry fails after release_identity outputs verified=true ->
+            #     Set commit status - Failure runs.
+            step_names = [
+                line.split("name:", 1)[1].strip()
+                for line in validate_yml.splitlines()
+                if line.startswith("      - name:")
+            ]
+            idx_ident = step_names.index("Verify release identity")
+            idx_reg = step_names.index("Fetch release feature registry")
+            idx_body = step_names.index("Validate release body integrity")
+            idx_fail_wf = step_names.index("Fail the workflow")
+            idx_fail_body = step_names.index("Fail malformed release body")
+            idx_status_fail = step_names.index("Set commit status - Failure")
+            self.assertLess(idx_ident, idx_reg)
+            self.assertLess(idx_reg, idx_body)
+            self.assertLess(idx_fail_wf, idx_status_fail)
+            self.assertLess(idx_fail_body, idx_status_fail)
+            self.assertEqual(idx_status_fail, len(step_names) - 1)
+            self.assertIn('"description": "Release body integrity failed"', validate_yml[validate_yml.index("name: Set commit status - Failure"):])
+
+            # Finding #2: legacy path (no manifest) with unavailable validator (exit 127) sets asset_mismatch=false.
+            val_idx = validate_yml.index("      - name: Run validation script\n")
+            val_run = validate_yml.index("        run: |\n", val_idx) + len("        run: |\n")
+            val_next = validate_yml.index("\n      - name: Update release body - Success", val_run)
+            val_script = "\n".join(line[10:] for line in validate_yml[val_run:val_next].splitlines())
+            gh_out_leg = tdir / "gh_out_leg"
+            gh_out_leg.write_text("", encoding="utf-8")
+            proc_leg = subprocess.run(
+                ["bash", "-c", val_script],
+                cwd=tdir,
+                env={
+                    **os.environ,
+                    "RUNNER_TEMP": str(tdir),
+                    "GITHUB_OUTPUT": str(gh_out_leg),
+                    "CANDIDATE_MANIFEST_ARTIFACT": "",
+                    "WORKFLOW_OUTPUT_1": "6.11.0-rc.1",
+                    "WORKFLOW_OUTPUT_2": "a" * 40,
+                    "WORKFLOW_OUTPUT_3": "false",
+                    "WORKFLOW_OUTPUT_4": "",
+                },
+                text=True, capture_output=True, check=False,
+            )
+            self.assertNotEqual(proc_leg.returncode, 0)
+            self.assertIn("asset_mismatch=false", gh_out_leg.read_text(encoding="utf-8"))
+
+    def test_conflicting_checkout_and_release_registries_through_annotation_step(self) -> None:
+        import json as _json
+
+        with tempfile.TemporaryDirectory() as tmp:
+            checkout_reg = Path(tmp) / "checkout-featureReleases.json"
+            checkout_reg.write_text(
+                _json.dumps(
+                    {
+                        "infrastructureMap": {
+                            "name": "Map",
+                            "stage": "preview",
+                            "approval": "Richard, 2026-11-24: fixture go",
+                            "guides": ["MAP.md"],
+                            "releaseNoteNames": ["Infrastructure Map", "/map"],
+                        }
+                    }
+                ),
+                encoding="utf-8",
+            )
+            release_reg = Path(tmp) / "release-featureReleases.json"
+            release_reg.write_text(
+                _json.dumps(
+                    {
+                        "infrastructureMap": {
+                            "name": "Map",
+                            "stage": "released",
+                            "approval": "Richard, 2026-12-10: fixture go",
+                            "guides": ["MAP.md"],
+                            "releaseNoteNames": ["Infrastructure Map", "/map"],
+                        }
+                    }
+                ),
+                encoding="utf-8",
+            )
+            clean_body = (
+                "# Pulse v6.11.0-rc.1 Release Notes\n\n"
+                "`v6.11.0-rc.1` enables Infrastructure Map in release candidates.\n\n"
+                "## Highlights\n\n"
+                "- Infrastructure Map: Now available in release candidates.\n\n"
+                "## What's improved\n\n"
+                "- **Infrastructure Map.** Open /map to view your topology.\n\n"
+                "## Install\n\nInstall text.\n\n"
+                "## Roll back\n\nRollback text.\n"
+            )
+            annotated = (
+                "<!-- VALIDATION_STATUS_START -->\n"
+                "## ✅ Release Asset Validation: PASSED\n\n"
+                "All required assets present ✓\n"
+                "<!-- VALIDATION_STATUS_END -->\n\n"
+                + clean_body
+            )
+            # Checkout registry still holding Map in preview rejects the notes.
+            with self.assertRaises(render_release_body.ReleaseBodyIntegrityError):
+                render_release_body.validate_release_body_shape(
+                    annotated, "6.11.0-rc.1", feature_releases_path=checkout_reg
+                )
+            # Release commit's persisted registry where Map is released passes both clean and annotated checks.
+            cleaned = render_release_body.validate_release_body_shape(
+                clean_body, "6.11.0-rc.1", feature_releases_path=release_reg
+            )
+            render_release_body.validate_release_body_shape(
+                annotated,
+                "6.11.0-rc.1",
+                expected_body=cleaned,
+                feature_releases_path=release_reg,
+            )
+
+
 if __name__ == "__main__":
     unittest.main()

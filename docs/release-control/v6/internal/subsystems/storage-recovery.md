@@ -10321,3 +10321,6 @@ backup, and recovery persistence paths are unchanged.
 ### Additive system settings persistence compatibility (30 November 2026)
 
 `SystemSettings.AutoUpdatePreviewConsent` (`json:"autoUpdatePreviewConsent,omitempty"`) in `internal/config/persistence.go` is additive and defaults to `false` when absent in existing `system.json` files or recovery backups, preserving backward compatibility across restores and rollbacks.
+### Version metadata previewStage boundary unchanged for storage and recovery (2 December 2026)
+
+The additive optional `previewStage` field on `GET /api/version` (`internal/api/router.go`, `internal/api/types.go`) is derived purely from the compiled build version in memory and does not alter config persistence, backup, or recovery formats. Verified by `TestHandleVersionBuildIdentityContract` in `internal/api/contract_test.go`.

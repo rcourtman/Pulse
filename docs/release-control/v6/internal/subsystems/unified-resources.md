@@ -4572,10 +4572,11 @@ What the diagram does with them:
   bundle; no server can make a production bundle one, and the server's own
   `isDevelopment` is deliberately not read, because an install made from
   unreleased source with the installer reports it too), `preview` also in
-  Preview builds (a beta or release candidate, which the server reports as
-  version channel `rc`) with the Preview tag beside its page title, and
-  `released` in every build. A stable build never shows a feature in
-  preview. There is no setting, no per-user toggle and no server switch.
+  alpha and beta Preview builds (which the server reports as version channel
+  `rc` with `previewStage` set to `alpha` or `beta`) with the Preview tag
+  beside its page title, and `released` in every build. Release candidates
+  (`previewStage` set to `rc`) and stable builds never show a feature in
+  preview so every RC matches the stable release it is a candidate for. There is no setting, no per-user toggle and no server switch.
   Where `isFeatureAvailable('infrastructureMap')` is false the `/map`
   address answers like any unknown one and the map's code is not loaded
   (`featureReleaseRoute`), the browser tab does not say Map, the header has

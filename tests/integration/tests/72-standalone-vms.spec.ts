@@ -100,7 +100,9 @@ test.describe("Standalone VMs", () => {
 
     const shown =
       STANDALONE_VMS_STAGE === "released" ||
-      (STANDALONE_VMS_STAGE === "preview" && version.channel === "rc");
+      (STANDALONE_VMS_STAGE === "preview" &&
+        version.channel === "rc" &&
+        (version.previewStage === "alpha" || version.previewStage === "beta"));
 
     if (shown) {
       await page.goto("/standalone/vms", { waitUntil: "domcontentloaded" });

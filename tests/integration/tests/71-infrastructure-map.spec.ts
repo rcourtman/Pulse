@@ -163,7 +163,9 @@ test.describe("Infrastructure map", () => {
     expect(version[TEST_BUILD_FIELD]).toBeUndefined();
     const shown =
       MAP_STAGE === "released" ||
-      (MAP_STAGE === "preview" && version.channel === "rc");
+      (MAP_STAGE === "preview" &&
+        version.channel === "rc" &&
+        (version.previewStage === "alpha" || version.previewStage === "beta"));
 
     if (shown) {
       await openMap(page);
@@ -217,6 +219,63 @@ test.describe("Infrastructure map", () => {
     await page.goto("/docs/README", { waitUntil: "domcontentloaded" });
     await expect(page.locator("h2").first()).toBeVisible({ timeout: 30_000 });
     await expect(page.locator('a[href*="/docs/MAP"]')).toHaveCount(0);
+  });
+
+  test("preview-stage map shows in beta builds and stays hidden in RC and stable builds", async ({
+    page,
+  }) => {
+    test.skip(MAP_STAGE !== "preview", "Only applies while map is in preview stage");
+
+    let spoofed: Record<string, unknown> = {
+      channel: "rc",
+      previewStage: "beta",
+    };
+    await page.route("**/api/version", async (route) => {
+      const response = await route.fetch();
+      const body = (await response.json()) as Record<string, unknown>;
+      const next: Record<string, unknown> = { ...body, ...spoofed };
+      delete next[TEST_BUILD_FIELD];
+      if (!("previewStage" in spoofed)) {
+        delete next.previewStage;
+      }
+      await route.fulfill({ response, json: next });
+    });
+
+    // Beta: map route, nav entry, Preview tag, and /docs/MAP are available.
+    await openMap(page);
+    await expect(
+      page.locator('[data-testid="infrastructure-map"] [data-page-header]').getByText("Preview", { exact: true }),
+    ).toHaveCount(1);
+    const { visibleEntry } = mapEntryForViewport(page);
+    await expect(visibleEntry).toBeVisible();
+    await page.goto("/docs/MAP", { waitUntil: "domcontentloaded" });
+    await expect(page.getByRole("heading", { level: 1, name: "See everything on one map" })).toBeVisible({ timeout: 30_000 });
+
+    // Release candidate: matches stable, so preview-stage map and guide stay hidden.
+    spoofed = { channel: "rc", previewStage: "rc" };
+    await page.goto("/map", { waitUntil: "domcontentloaded" });
+    await expect(page.getByRole("heading", { level: 1, name: "Page Not Found" })).toBeVisible({ timeout: 60_000 });
+    await expect(page.getByTestId(NAV_TAB)).toHaveCount(0);
+    await expect(page.getByTestId(HEADER_BUTTON)).toHaveCount(0);
+    await page.goto("/docs/MAP", { waitUntil: "domcontentloaded" });
+    await expect(
+      page.getByText(
+        "That document is not part of this installation's shipped documentation set.",
+      ),
+    ).toBeVisible({ timeout: 30_000 });
+
+    // Stable: preview-stage map and guide stay hidden.
+    spoofed = { channel: "stable" };
+    await page.goto("/map", { waitUntil: "domcontentloaded" });
+    await expect(page.getByRole("heading", { level: 1, name: "Page Not Found" })).toBeVisible({ timeout: 60_000 });
+    await expect(page.getByTestId(NAV_TAB)).toHaveCount(0);
+    await expect(page.getByTestId(HEADER_BUTTON)).toHaveCount(0);
+    await page.goto("/docs/MAP", { waitUntil: "domcontentloaded" });
+    await expect(
+      page.getByText(
+        "That document is not part of this installation's shipped documentation set.",
+      ),
+    ).toBeVisible({ timeout: 30_000 });
   });
 
   test("a development build reaches the map from the navigation and draws the estate", async ({

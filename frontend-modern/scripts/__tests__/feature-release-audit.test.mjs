@@ -155,4 +155,95 @@ describe('feature release audit', () => {
     expect(result.status).toBe(1);
     expect(result.stderr).toContain('guide docs/MAPS.md is not a tracked file');
   });
+
+  it('validates optional releaseNoteNames when present', () => {
+    const valid = makeRepo(
+      map({ releaseNoteNames: ['Infrastructure Map', '/map'] }),
+      cleanDocuments,
+    );
+    expect(valid.run().status).toBe(0);
+
+    for (const badAliases of [null, [], ['Infrastructure Map', '']]) {
+      const invalid = makeRepo(map({ releaseNoteNames: badAliases }), cleanDocuments);
+      const result = invalid.run();
+      expect(result.status).toBe(1);
+      expect(result.stderr).toContain(
+        '"releaseNoteNames" must be a non-empty array of non-empty strings',
+      );
+    }
+  });
+
+  it('enforces the canonical guide filename rule without trimming whitespace', () => {
+    const valid = makeRepo(map({ guides: ['MAP.v2.md'] }), {
+      ...cleanDocuments,
+      'docs/MAP.v2.md': '# Map v2\n',
+    });
+    expect(valid.run().status).toBe(0);
+
+    for (const badGuide of ['_MAP.md', ' MAP.md ', '../MAP.md', 'MAP..md', 'docs/MAP.md']) {
+      const invalid = makeRepo(map({ guides: [badGuide] }), cleanDocuments);
+      const result = invalid.run();
+      expect(result.status).toBe(1);
+      expect(result.stderr).toContain('"guides" must list file names under docs/');
+    }
+  });
+
+  it('allows external links in generated changelogs while blocking relative held-guide links', () => {
+    const okRepo = makeRepo(map({ stage: 'preview', approval: 'Richard, 2026-11-24: ok' }), {
+      ...cleanDocuments,
+      'docs/releases/V6_CHANGELOG_v6.11.0.md':
+        '# Changelog\n\n- Repair [reference](https://example.org/docs/MAP.md)\n',
+    });
+    expect(okRepo.run().status).toBe(0);
+
+    const badRepo = makeRepo(map({ stage: 'preview', approval: 'Richard, 2026-11-24: ok' }), {
+      ...cleanDocuments,
+      'docs/releases/V6_CHANGELOG_v6.11.0.md': '# Changelog\n\n- Repair [reference](../MAP)\n',
+    });
+    const badResult = badRepo.run();
+    expect(badResult.status).toBe(1);
+    expect(badResult.stderr).toContain('docs/releases/V6_CHANGELOG_v6.11.0.md:3');
+
+    const encodedRepo = makeRepo(map({ stage: 'preview', approval: 'Richard, 2026-11-24: ok' }), {
+      ...cleanDocuments,
+      'docs/releases/V6_CHANGELOG_v6.11.0.md': '# Changelog\n\n- Repair [reference](../%4dAP)\n',
+    });
+    const encodedResult = encodedRepo.run();
+    expect(encodedResult.status).toBe(1);
+    expect(encodedResult.stderr).toContain('docs/releases/V6_CHANGELOG_v6.11.0.md:3');
+
+    const multilineRefRepo = makeRepo(
+      map({ stage: 'preview', approval: 'Richard, 2026-11-24: ok' }),
+      {
+        ...cleanDocuments,
+        'docs/releases/V6_CHANGELOG_v6.11.0.md':
+          '# Changelog\n\n- See [reference][shot]\n\n[shot]:\n  ../MAP\n',
+      },
+    );
+    expect(multilineRefRepo.run().status).toBe(1);
+
+    const parenTitleRepo = makeRepo(
+      map({ stage: 'preview', approval: 'Richard, 2026-11-24: ok' }),
+      {
+        ...cleanDocuments,
+        'docs/releases/V6_CHANGELOG_v6.11.0.md': '# Changelog\n\n- See [guide](../MAP (Guide))\n',
+      },
+    );
+    expect(parenTitleRepo.run().status).toBe(1);
+
+    const nestedBracketRepo = makeRepo(
+      map({ stage: 'preview', approval: 'Richard, 2026-11-24: ok' }),
+      {
+        ...cleanDocuments,
+        'docs/releases/V6_CHANGELOG_v6.11.0.md': '# Changelog\n\n- See [read [guide]](../MAP)\n',
+      },
+    );
+    expect(nestedBracketRepo.run().status).toBe(1);
+
+    const htmlLinkRepo = makeRepo(map({ stage: 'preview', approval: 'Richard, 2026-11-24: ok' }), {
+      ...cleanDocuments,
+      'docs/releases/V6_CHANGELOG_v6.11.0.md': '# Changelog\n\n- See <a href="../MAP">guide</a>\n',
+    });
+    expect(htmlLinkRepo.run().status).toBe(1);
+  });
 });
