@@ -484,6 +484,22 @@ cycle slots and scrapes through the Prometheus handler. Age grows with no
 unfinished planner, survives cancellation while the slots are still held and
 returns to zero when they unwind. An excess tick cannot consume a third slot.
 
+The process-wide `pulse_scheduler_poll_phase_active` and
+`pulse_scheduler_poll_phase_age_seconds` gauges publish the active count and
+oldest elapsed time for `planning`, `post_plan` and the separate
+`availability_planning` phase. An admitted ordinary cycle moves between its two
+phases atomically for scrapes; a skipped tick records no work. A detached
+Availability plan counts only in its own phase. Canceled, still-running work
+keeps its phase until return or unwind. The existing unlabeled planning gauge
+remains the maximum of ordinary and Availability planning, and the post-plan
+gauge keeps its original meaning. Phase samples use the existing bookkeeping
+lock with no monitor, queue or provider lock, identify no tenant or target
+and do not change watchdog or poll decisions.
+`TestSchedulerScrapeSeparatesOrdinaryCycleSlotsFromAvailabilityPlanning`
+checks the real exporter with both ordinary slots held in different phases and
+an older detached Availability read, covering an excess tick, cancellation,
+and each phase clearing without hiding the still-busy phase.
+
 Periodic cycles still prune alerts for removed Docker hosts and publish
 acknowledgements and recent resolutions. They do not log a Debug line on
 every unchanged acknowledgement or nonempty recent-resolution snapshot.

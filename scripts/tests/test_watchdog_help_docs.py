@@ -150,8 +150,9 @@ class WatchdogHelpDocsTest(unittest.TestCase):
 
         for token in (
             "func (m *Monitor) planScheduledPolls(ctx context.Context, now time.Time)",
-            "id := progress.beginPlanning(time.Now())",
-            "defer progress.finishPlanning(id)",
+            "id := progress.beginPhase(pollWorkPlanning, startTime)",
+            "defer progress.finishPhase(id)",
+            "progress.startPostPlan(id, time.Now())",
             "m.taskQueue.upsertPlan(task, revision)",
             "m.state.UpdatePollStats(",
         ):
@@ -371,10 +372,11 @@ class WatchdogHelpDocsTest(unittest.TestCase):
             "func (m *Monitor) startAvailabilityPollPlan(", 1
         )[1].split("\nfunc ", 1)[0]
         self.assertIn("!q.availabilityPlanSlot.TryLock()", avail_plan_fn)
-        self.assertIn("defer progress.finishPlanning(id)", avail_plan_fn)
+        self.assertIn("id := progress.beginPhase(pollWorkAvailabilityPlanning, time.Now())", avail_plan_fn)
+        self.assertIn("defer progress.finishPhase(id)", avail_plan_fn)
         self.assertIn('defer recoverFromPanic("availabilityPollPlan")', avail_plan_fn)
         self.assertLess(
-            avail_plan_fn.index("defer progress.finishPlanning(id)"),
+            avail_plan_fn.index("defer progress.finishPhase(id)"),
             avail_plan_fn.index('defer recoverFromPanic("availabilityPollPlan")'),
         )
         avail_plan_docs = (
@@ -382,7 +384,7 @@ class WatchdogHelpDocsTest(unittest.TestCase):
                 "docs/monitoring/PROMETHEUS_METRICS.md",
                 (
                     "Availability check planning runs in its own single-slot detached pass, so a slow Availability catalog read or blocked synchronous panic recovery log write also keeps pulse_scheduler_poll_planning_age_seconds rising until that pass returns and releases its slot, even while ordinary provider poll cycles continue advancing",
-                    "Because the gauge is process-wide without labels, compare pulse_monitor_poll_total and pulse_monitor_poll_staleness_seconds by instance_type to tell whether only Availability planning is blocked or ordinary provider polling has also stalled",
+                    "Use the phase gauges to separate the two plans, then compare pulse_monitor_poll_total and pulse_monitor_poll_staleness_seconds by instance_type to see what is still returning results",
                 ),
             ),
             (
