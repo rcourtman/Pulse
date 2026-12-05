@@ -607,7 +607,14 @@ presenting retained healthy states as current.
   an error or degraded state without a stale reading, the banner instead reads
   **Some Kubernetes collection sources are degraded** (`Readiness and alerts may
   reflect an older report because Pulse could not refresh Kubernetes data. Check
-  the Pulse agent and cluster API connection.`). Each banner keeps retained
+  the Pulse agent and cluster API connection.`). Both banners also include a
+  detail line naming up to three stale or degraded clusters, longest silence
+  first, with each cluster's last Kubernetes reading age
+  (`Last Kubernetes reading: ...`, counting additional clusters as
+  `more cluster` / `more clusters`) from the Kubernetes source rather than a
+  linked host agent's refresh time, or counting affected non-cluster resources
+  (`Affected: ... resource` / `resources`) when no cluster row itself is
+  affected. Each banner keeps retained
   incidents, tab rows, and workload controls visible, without labelling a pending
   or unrelated (agent-only) source stale, and clears automatically when live
   reporting recovers.

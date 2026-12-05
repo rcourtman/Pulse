@@ -86,6 +86,42 @@ class UnifiedResourcesHelpDocsTest(unittest.TestCase):
             with self.subTest(banner_phrase=phrase):
                 self.assertIn(phrase, banner_text)
 
+    def test_kubernetes_and_vsphere_stale_banner_help_matches_runtime(self):
+        banner_text = " ".join(
+            doc("docs/UNIFIED_RESOURCES.md")
+            .split("### Platform stale-reading banners\n", 1)[1]
+            .split("\n## ", 1)[0]
+            .split()
+        )
+        k8s_surface = doc(
+            "frontend-modern/src/features/kubernetes/KubernetesPageSurface.tsx"
+        )
+        vmware_surface = doc(
+            "frontend-modern/src/features/vmware/VmwarePageSurface.tsx"
+        )
+        helper = doc("frontend-modern/src/features/platformPage/staleSourceSummary.ts")
+
+        self.assertIn("sourceLabel: 'Kubernetes'", k8s_surface)
+        self.assertIn("moreNoun: ['more cluster', 'more clusters']", k8s_surface)
+        self.assertIn("affectedNoun: ['resource', 'resources']", k8s_surface)
+        self.assertIn("sourceLabel: 'vCenter'", vmware_surface)
+        self.assertIn("moreNoun: ['more host', 'more hosts']", vmware_surface)
+        self.assertIn("affectedNoun: ['resource', 'resources']", vmware_surface)
+        self.assertIn("Last ${options.sourceLabel} reading: ${list}.", helper)
+        self.assertIn("Affected: ${pluralize(affected, options.affectedNoun)}.", helper)
+
+        for phrase in (
+            "names up to three stale or degraded clusters, longest silence first",
+            "`Last Kubernetes reading: ...`",
+            "`more cluster` / `more clusters`",
+            "name up to three stale or degraded ESXi hosts, longest silence first",
+            "`Last vCenter reading: ...`",
+            "`more host` / `more hosts`",
+            "`Affected: ... resource` / `resources`",
+        ):
+            with self.subTest(banner_phrase=phrase):
+                self.assertIn(phrase, banner_text)
+
 
 if __name__ == "__main__":
     unittest.main()
