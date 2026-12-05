@@ -1018,13 +1018,16 @@ describe('docsLinks', () => {
       path.join(frontendRoot, 'public', 'docs', 'API.md'),
       'utf8',
     );
+    const normalizedAPIReference = apiReference.replace(/\s+/g, ' ');
 
     expect(shippedAPIReference).toBe(apiReference);
     expect(apiReference).toContain('`GET /api/alerts/deadman/config`');
     expect(apiReference).toContain('`PUT /api/alerts/deadman/config`');
     expect(apiReference).toContain('`GET /api/alerts/deadman/status`');
     expect(apiReference).toContain('`pingUrl` is `***REDACTED***` when present');
-    expect(apiReference).toContain('never includes the URL or endpoint fingerprint');
+    expect(normalizedAPIReference).toMatch(
+      /never (?:includes|including) the URL or endpoint fingerprint/,
+    );
   });
 
   it('ships the truthful Patrol objective API contract', () => {
