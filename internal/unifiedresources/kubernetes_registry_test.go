@@ -8,7 +8,6 @@ import (
 )
 
 func TestIngestSnapshotIncludesKubernetesHierarchy(t *testing.T) {
-	t.Parallel()
 	enableMockMode(t)
 
 	now := time.Now().UTC()

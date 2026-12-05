@@ -375,7 +375,6 @@ func TestMetricsFromKubernetesClusterAggregatesLinkedHostReportedPercents(t *tes
 }
 
 func TestMetricsFromKubernetesPod_MockModeIncludesLiveLikeValues(t *testing.T) {
-	t.Parallel()
 	enableMockMode(t)
 
 	cluster := models.KubernetesCluster{
@@ -415,7 +414,6 @@ func TestMetricsFromKubernetesPod_MockModeIncludesLiveLikeValues(t *testing.T) {
 }
 
 func TestMetricsFromKubernetesNode_DoesNotSynthesizeUnsupportedUsageMetrics(t *testing.T) {
-	t.Parallel()
 	enableMockMode(t)
 
 	cluster := models.KubernetesCluster{
@@ -444,7 +442,6 @@ func TestMetricsFromKubernetesNode_DoesNotSynthesizeUnsupportedUsageMetrics(t *t
 }
 
 func TestMetricsFromKubernetesCluster_DoesNotSynthesizeUnsupportedUsageMetrics(t *testing.T) {
-	t.Parallel()
 	enableMockMode(t)
 
 	cluster := models.KubernetesCluster{
@@ -602,7 +599,6 @@ func TestMetricsFromDockerContainerUsesHostCapacityNormalizedCPU(t *testing.T) {
 }
 
 func TestMetricsFromDockerContainerMockFallbackSynthesizesIO(t *testing.T) {
-	t.Parallel()
 	enableMockMode(t)
 
 	container := models.DockerContainer{
