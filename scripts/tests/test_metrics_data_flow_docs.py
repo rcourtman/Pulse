@@ -116,6 +116,45 @@ class MetricsDataFlowDocsTests(unittest.TestCase):
                 text = (ROOT / doc_name).read_text(encoding="utf-8")
                 self.assertIn(expected_phrase, text)
 
+    def test_standalone_stale_banners_bind_never_read_first_and_zero_timestamp_handling(self) -> None:
+        guide = METRICS_DATA_FLOW_DOC.read_text(encoding="utf-8")
+        vm_disk_doc = (ROOT / "docs/VM_DISK_MONITORING.md").read_text(encoding="utf-8")
+        standalone_src = (
+            ROOT / "frontend-modern/src/features/standalone/standaloneStaleness.ts"
+        ).read_text(encoding="utf-8")
+
+        for token in (
+            "const MIN_VALID_TIMESTAMP_MS = Date.UTC(2000, 0, 1);",
+            "compareStaleSourceItems(left, right, nowMs)",
+            "(no reading time reported)",
+            "Telemetry is stale for ${list}. CPU, memory, disk, and sensor readings shown are last known values until their agents report again.",
+            "Host agent telemetry is stale for ${list}. VM states and metrics shown for affected guests are last known values.",
+            "+${ordered.length - STALE_SOURCE_ITEMS_NAMED} more",
+        ):
+            with self.subTest(source_token=token):
+                self.assertIn(token, standalone_src)
+
+        for phrase in (
+            "Machines → VMs",
+            "/standalone/vms",
+            "Telemetry is stale for ... CPU, memory, disk, and sensor readings shown are last known values until their agents report again.",
+            "Host agent telemetry is stale for ... VM states and metrics shown for affected guests are last known values.",
+            "(no reading time reported)",
+            "+N more",
+            "sourceStatus.agent.lastSeen",
+            "pre-2000 zero timestamps",
+        ):
+            with self.subTest(metrics_phrase=phrase):
+                self.assertIn(phrase, guide)
+
+        for phrase in (
+            "(no reading time reported)",
+            "+N more",
+            "pre-2000 zero timestamps",
+        ):
+            with self.subTest(vm_disk_phrase=phrase):
+                self.assertIn(phrase, vm_disk_doc)
+
 
 if __name__ == "__main__":
     unittest.main()
