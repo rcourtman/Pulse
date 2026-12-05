@@ -398,6 +398,57 @@ const invalidBuilds = [
     reason: /must not contain non-module external script tags/,
   },
   {
+    name: 'import map with imports remapping',
+    files: {
+      ...validFiles,
+      'index.html': validFiles['index.html'].replace(
+        '"integrity":{',
+        '"imports":{"solid-js":"https://cdn.example.invalid/hijack.js"},"integrity":{',
+      ),
+    },
+    reason: /importmap in index\.html must only contain an integrity block/,
+  },
+  {
+    name: 'inline module script',
+    files: {
+      ...validFiles,
+      'index.html': validFiles['index.html'] + '<script type="module">import("/assets/lazy.js");</script>',
+    },
+    reason: /must not contain inline module script tags/,
+  },
+  {
+    name: 'base element violating CSP base-uri none',
+    files: {
+      ...validFiles,
+      'index.html': '<base href="https://evil.invalid/">\n' + validFiles['index.html'],
+    },
+    reason: /must not contain a <base> element/,
+  },
+  {
+    name: 'inline event handler attribute',
+    files: {
+      ...validFiles,
+      'index.html': validFiles['index.html'] + '<img src="/logo.svg" onerror="alert(1)">',
+    },
+    reason: /must not contain inline event handler attributes/,
+  },
+  {
+    name: 'off-origin icon link',
+    files: {
+      ...validFiles,
+      'index.html': validFiles['index.html'] + '<link rel="icon" href="https://cdn.example.invalid/icon.svg">',
+    },
+    reason: /link elements must use same-origin root-relative href paths/,
+  },
+  {
+    name: 'leaked source map file in dist',
+    files: {
+      ...validFiles,
+      'assets/app.js.map': '{"version":3,"sources":["src/index.tsx"]}\n',
+    },
+    reason: /must not contain source map \(\.map\) files/,
+  },
+  {
     name: 'missing import map',
     files: { ...validFiles, 'index.html': validFiles['index.html'].replace(/<script type="importmap">.*?<\/script>/, '') },
     reason: /importmap script block missing/,
@@ -620,13 +671,21 @@ describe('copy failures and irregular staged output', { timeout: cliCaseTimeout 
     },
   );
 
-  it.skipIf(process.platform === 'win32').each(['index', 'asset', 'asset directory'])(
+  it.skipIf(process.platform === 'win32').each([
+    'index',
+    'asset',
+    'asset directory',
+    'non-code asset',
+    'doc',
+  ])(
     'rejects a symbolic %s rather than following it out of its stage',
     (kind) => {
       const f = fixture(
         kind === 'index'
           ? { 'assets/app.js': validFiles['assets/app.js'] }
-          : { 'index.html': '<script src="/assets/app.js"></script>' },
+          : kind === 'non-code asset' || kind === 'doc'
+            ? validFiles
+            : { 'index.html': '<script src="/assets/app.js"></script>' },
       );
       const previous = tree(f.target);
       const outside = path.join(f.root, 'fixture-outside-stage');
@@ -637,12 +696,22 @@ describe('copy failures and irregular staged output', { timeout: cliCaseTimeout 
       } else {
         writeFileSync(
           outside,
-          kind === 'index' ? validFiles['index.html'] : validFiles['assets/app.js'],
+          kind === 'index'
+            ? validFiles['index.html']
+            : kind === 'doc'
+              ? '# Outside secret doc\n'
+              : kind === 'non-code asset'
+                ? '<svg></svg>\n'
+                : validFiles['assets/app.js'],
         );
         const link =
           kind === 'index'
             ? path.join(f.source, 'index.html')
-            : path.join(f.source, 'assets', 'app.js');
+            : kind === 'doc'
+              ? path.join(f.source, 'docs', 'escaped.md')
+              : kind === 'non-code asset'
+                ? path.join(f.source, 'assets', 'icon.svg')
+                : path.join(f.source, 'assets', 'app.js');
         mkdirSync(path.dirname(link), { recursive: true });
         symlinkSync(outside, link);
       }
