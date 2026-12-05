@@ -26,6 +26,7 @@ import (
 // release URLs and signing key are synthetic. No installer is executed and no
 // guest, service, production endpoint or installed state is touched.
 func TestRootInstallerDownloadCurlConfigIsolation(t *testing.T) {
+	t.Parallel()
 	assets := t.TempDir()
 	key := filepath.Join(assets, "key")
 	if out, err := exec.Command("ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", key).CombinedOutput(); err != nil {
@@ -56,6 +57,7 @@ func TestRootInstallerDownloadCurlConfigIsolation(t *testing.T) {
 		for _, noTimeout := range []bool{false, true} {
 			for _, mode := range []string{"trusted", "untrusted-ca", "http-error", "redirect", "bad-signature", "other-signed-asset", "environment-proxy"} {
 				t.Run(fmt.Sprintf("%s/no-timeout-%t/%s", phase, noTimeout, mode), func(t *testing.T) {
+					t.Parallel()
 					served := phase
 					if mode == "other-signed-asset" {
 						served = map[string]string{"installer": "helper", "helper": "installer"}[phase]
@@ -200,6 +202,7 @@ fi
 // token through stdin. Disabling curlrc must preserve both explicit choices,
 // while preventing implicit tracing, headers and extra destinations.
 func TestRootInstallerTokenSmokeCurlConfigIsolation(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	var mu sync.Mutex
 	var requests []string
@@ -302,6 +305,7 @@ func TestRootInstallerRegistrationCurlConfigIsolation(t *testing.T) {
 }
 
 func TestRootInstallerEveryCurlCallDisablesDefaultConfigFirst(t *testing.T) {
+	t.Parallel()
 	content, err := os.ReadFile(rootCurlFixtureSource(t))
 	if err != nil {
 		t.Fatal(err)
