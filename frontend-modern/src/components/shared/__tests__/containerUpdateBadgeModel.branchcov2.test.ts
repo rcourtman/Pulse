@@ -27,7 +27,9 @@ function makeUpdateStatus(
 ): DockerContainerUpdateStatus {
   return {
     updateAvailable: true,
-    lastChecked: 1_000,
+    // No check time, so these exact-string cases pin the digest lines alone;
+    // the "Checked … ago" line is covered in containerUpdateBadgeModel.checkedAge.
+    lastChecked: 0,
     ...overrides,
   };
 }

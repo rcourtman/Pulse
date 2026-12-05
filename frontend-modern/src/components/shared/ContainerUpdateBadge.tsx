@@ -20,6 +20,7 @@ import {
   type UpdateIconProps,
 } from './containerUpdateBadgeModel';
 import { useContainerUpdateButtonState } from './useContainerUpdateButtonState';
+import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 
 export type {
   ContainerUpdateBadgeProps,
@@ -76,6 +77,9 @@ const XIcon: Component<{ class?: string }> = (props) => (
  * Update-available states use a blue color scheme to differentiate from health/status badges.
  */
 export const ContainerUpdateBadge: Component<ContainerUpdateBadgeProps> = (props) => {
+  // The tooltips say how old the registry check is, so the accessible labels
+  // keep that age moving on the shared clock.
+  const now = useRelativeTimeNow();
   return (
     <Show
       when={
@@ -92,7 +96,7 @@ export const ContainerUpdateBadge: Component<ContainerUpdateBadgeProps> = (props
             onMouseEnter={(e) => {
               const rect = e.currentTarget.getBoundingClientRect();
               showTooltip(
-                getContainerUpdateBadgeTooltip(props.updateStatus),
+                getContainerUpdateBadgeTooltip(props.updateStatus, now()),
                 rect.left + rect.width / 2,
                 rect.top,
                 {
@@ -133,11 +137,11 @@ export const ContainerUpdateBadge: Component<ContainerUpdateBadgeProps> = (props
         <Match when={hasContainerUpdateError(props.updateStatus)}>
           <span
             class="inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-xs font-medium bg-surface-alt text-muted cursor-help"
-            aria-label={getContainerUpdateErrorTooltip(props.updateStatus)}
+            aria-label={getContainerUpdateErrorTooltip(props.updateStatus, now())}
             onMouseEnter={(e) => {
               const rect = e.currentTarget.getBoundingClientRect();
               showTooltip(
-                getContainerUpdateErrorTooltip(props.updateStatus),
+                getContainerUpdateErrorTooltip(props.updateStatus, now()),
                 rect.left + rect.width / 2,
                 rect.top,
                 {
@@ -155,11 +159,11 @@ export const ContainerUpdateBadge: Component<ContainerUpdateBadgeProps> = (props
         <Match when={props.showCurrent && hasContainerUpdateCurrent(props.updateStatus)}>
           <span
             class="inline-flex items-center justify-center gap-1 rounded-full bg-surface-alt px-1.5 py-0.5 text-[11px] font-medium text-muted cursor-help"
-            aria-label={getContainerUpdateCurrentTooltip(props.updateStatus)}
+            aria-label={getContainerUpdateCurrentTooltip(props.updateStatus, now())}
             onMouseEnter={(e) => {
               const rect = e.currentTarget.getBoundingClientRect();
               showTooltip(
-                getContainerUpdateCurrentTooltip(props.updateStatus),
+                getContainerUpdateCurrentTooltip(props.updateStatus, now()),
                 rect.left + rect.width / 2,
                 rect.top,
                 {
@@ -186,6 +190,7 @@ export const ContainerUpdateBadge: Component<ContainerUpdateBadgeProps> = (props
  * Use this in table cells where space is limited.
  */
 export const UpdateIcon: Component<UpdateIconProps> = (props) => {
+  const now = useRelativeTimeNow();
   return (
     <Show when={hasContainerUpdate(props.updateStatus)}>
       <span
@@ -193,7 +198,7 @@ export const UpdateIcon: Component<UpdateIconProps> = (props) => {
         onMouseEnter={(e) => {
           const rect = e.currentTarget.getBoundingClientRect();
           showTooltip(
-            getUpdateIconTooltip(props.updateStatus),
+            getUpdateIconTooltip(props.updateStatus, now()),
             rect.left + rect.width / 2,
             rect.top,
             {

@@ -396,6 +396,34 @@ describe('ContainerUpdateBadge', () => {
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
   });
 
+  it('names how old the registry check is on the current and failed-check badges', () => {
+    const checkedAt = Date.now() - 3 * 3_600_000 - 60_000;
+    render(() => (
+      <>
+        <ContainerUpdateBadge
+          showCurrent={true}
+          updateStatus={{
+            updateAvailable: false,
+            currentDigest: 'sha256:current',
+            lastChecked: checkedAt,
+          }}
+        />
+        <ContainerUpdateBadge
+          updateStatus={{ updateAvailable: false, lastChecked: checkedAt, error: 'registry 429' }}
+        />
+      </>
+    ));
+
+    expect(screen.getByText('Current').parentElement).toHaveAttribute(
+      'aria-label',
+      'Image is current\nDigest: sha256:curre...\nChecked 3 hours ago',
+    );
+    expect(screen.getByText('Check failed').parentElement).toHaveAttribute(
+      'aria-label',
+      'Update check failed: registry 429\nChecked 3 hours ago',
+    );
+  });
+
   it('keeps an audited update pending when the registry check no longer shows an update', async () => {
     vi.mocked(getContainerUpdateState).mockReturnValue({
       state: 'queued',

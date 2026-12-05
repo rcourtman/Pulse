@@ -120,4 +120,14 @@ describe('docker container update action', () => {
       ),
     ).toMatchObject({ updateAvailable: false, error: 'registry 401' });
   });
+
+  it('reads a zero or unparseable check time as no check time', () => {
+    for (const lastChecked of ['0001-01-01T00:00:00Z', 'not a time', '']) {
+      expect(
+        getDockerContainerUpdateStatus(
+          container({ updateStatus: { updateAvailable: false, lastChecked } }),
+        ),
+      ).toMatchObject({ updateAvailable: false, lastChecked: 0 });
+    }
+  });
 });
