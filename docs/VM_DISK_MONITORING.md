@@ -296,6 +296,27 @@ procedure; a reboot interrupts its workloads.
    sending `qm agent` commands from the hypervisor. A configured agent is not
    proof it responded, and a retained disk value is not proof of a fresh poll.
 
+### Check QEMU guest-agent versions in Workloads
+
+On a wide screen, **Workloads** offers an optional **QEMU agent** column so you
+can compare guest-agent versions across Proxmox VMs without opening each VM's
+details drawer.
+
+- **How to show it:** open **View** in the Workloads toolbar and enable **QEMU
+  agent** under **Table**. The column is hidden by default, including for saved
+  column layouts, and is only offered when at least one VM in the current view
+  reports a QEMU guest-agent version. It does not appear on narrow or phone
+  layouts, or on views without QEMU data such as Docker, Kubernetes or vSphere.
+- **Sorting and search:** sorting orders versions naturally (for example
+  `9.2.0` before `9.10.0` before `10.1.0`) with unreported versions last, and
+  Workloads search matches the reported version string.
+- **What it shows and does not show:** the column reports only the Proxmox QEMU
+  guest-agent version for VMs. It is separate from an in-guest **Pulse Agent**,
+  so a version here does not mean a Pulse Agent is installed. Non-VM rows and
+  VMs where Proxmox reports no version show `—`, which is not proof that the
+  guest agent is absent or stopped. Checking or sorting this column uses already
+  collected data and sends no guest-agent probes.
+
 ## ⚙️ Permissions
 
 Use the dedicated account and token actually configured for that Pulse
