@@ -12,6 +12,7 @@ import (
 // Cover every documented TrueNAS severity through native projection and the
 // manager's callback boundary. This does not claim external transport receipt.
 func TestTrueNASNativeSeverityDispatch(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		native string
 		level  AlertLevel

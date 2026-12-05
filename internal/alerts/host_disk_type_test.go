@@ -105,6 +105,7 @@ func hostDiskTempAlertID(host models.Host) string {
 }
 
 func TestHostDiskFillUsesPerTypeThresholdForNVMe(t *testing.T) {
+	t.Parallel()
 	m := configureDiskTypeHostManager(t)
 
 	hostBase := models.Host{
@@ -155,6 +156,7 @@ func TestHostDiskFillUsesPerTypeThresholdForNVMe(t *testing.T) {
 }
 
 func TestHostDiskFillFallsBackToGlobalForUnknownDevice(t *testing.T) {
+	t.Parallel()
 	m := configureDiskTypeHostManager(t)
 
 	host := models.Host{
@@ -181,6 +183,7 @@ func TestHostDiskFillFallsBackToGlobalForUnknownDevice(t *testing.T) {
 }
 
 func TestHostDiskFillPerTypeThresholdDoesNotOverrideDisabledGlobalDefault(t *testing.T) {
+	t.Parallel()
 	m := configureDiskTypeHostManager(t)
 
 	m.mu.Lock()
@@ -217,6 +220,7 @@ func TestHostDiskFillPerTypeThresholdDoesNotOverrideDisabledGlobalDefault(t *tes
 }
 
 func TestStorageTypeBranchNotRegressed(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	configureUnifiedEvalManager(t, m, unifiedEvalBaseConfig())
 
@@ -231,6 +235,7 @@ func TestStorageTypeBranchNotRegressed(t *testing.T) {
 }
 
 func TestHostDiskTempUsesNVMeThreshold(t *testing.T) {
+	t.Parallel()
 	m := configureDiskTempTypeHostManager(t)
 
 	hostBelow := hostWithSMARTDiskTemp("host-temp-nvme", "nvme", 62)
@@ -256,6 +261,7 @@ func TestHostDiskTempUsesNVMeThreshold(t *testing.T) {
 }
 
 func TestHostDiskTempUsesSASThreshold(t *testing.T) {
+	t.Parallel()
 	m := configureDiskTempTypeHostManager(t)
 
 	hostBelow := hostWithSMARTDiskTemp("host-temp-sas", "sas", 64)
@@ -275,6 +281,7 @@ func TestHostDiskTempUsesSASThreshold(t *testing.T) {
 }
 
 func TestHostDiskTempUsesSATAThreshold(t *testing.T) {
+	t.Parallel()
 	m := configureDiskTempTypeHostManager(t)
 
 	hostBelow := hostWithSMARTDiskTemp("host-temp-sata", "sata", 54)
@@ -294,6 +301,7 @@ func TestHostDiskTempUsesSATAThreshold(t *testing.T) {
 }
 
 func TestHostDiskTempPerTypeThresholdDoesNotOverrideDisabledGlobalDefault(t *testing.T) {
+	t.Parallel()
 	m := configureDiskTempTypeHostManager(t)
 
 	m.mu.Lock()
@@ -316,6 +324,7 @@ func TestHostDiskTempPerTypeThresholdDoesNotOverrideDisabledGlobalDefault(t *tes
 }
 
 func TestHostDiskTempExplicitOverrideBeatsPerTypeThreshold(t *testing.T) {
+	t.Parallel()
 	m := configureDiskTempTypeHostManager(t)
 
 	hostID := "host-temp-override-nvme"

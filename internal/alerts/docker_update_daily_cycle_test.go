@@ -49,6 +49,7 @@ func ageDockerUpdateStateForTest(m *Manager, d time.Duration) {
 //     restarted delay stops refreshing the alert and the stale-alert sweep
 //     resolves it before the delay re-opens it.
 func TestDockerUpdateAlertDoesNotCycleDailyWhileAsserted(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name          string
 		delayHours    int
@@ -144,6 +145,7 @@ func TestDockerUpdateAlertDoesNotCycleDailyWhileAsserted(t *testing.T) {
 
 // Removing the container still resolves an open update alert.
 func TestDockerUpdateAlertResolvesWhenContainerRemoved(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	m.mu.Lock()
 	m.config.DockerDefaults.UpdateAlertDelayHours = 24

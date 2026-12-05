@@ -8,6 +8,7 @@ import (
 )
 
 func TestCheckPMGAnomalies_QuietSite(t *testing.T) {
+	t.Parallel()
 	// t.Parallel()
 	m := newTestManager(t)
 
@@ -94,6 +95,7 @@ func TestCheckPMGAnomalies_QuietSite(t *testing.T) {
 }
 
 func TestCheckPMGAnomalies_NormalSite(t *testing.T) {
+	t.Parallel()
 	// t.Parallel()
 	m := newTestManager(t)
 
@@ -156,6 +158,7 @@ func TestCheckPMGAnomalies_NormalSite(t *testing.T) {
 }
 
 func TestCheckPMGAnomalies_NormalSite_Critical(t *testing.T) {
+	t.Parallel()
 	// t.Parallel()
 	m := newTestManager(t)
 
@@ -205,6 +208,7 @@ func TestCheckPMGAnomalies_NormalSite_Critical(t *testing.T) {
 }
 
 func TestCheckPMGAnomalies_QuietSite_Critical(t *testing.T) {
+	t.Parallel()
 	// t.Parallel()
 	m := newTestManager(t)
 

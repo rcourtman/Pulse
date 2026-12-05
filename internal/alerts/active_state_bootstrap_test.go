@@ -45,6 +45,7 @@ func durableRestoreAlert(startedAt time.Time) *Alert {
 }
 
 func TestSQLiteAuthorityRestoresLongRunningAlertOverStaleMirror(t *testing.T) {
+	t.Parallel()
 	dataDir := t.TempDir()
 	alert := durableRestoreAlert(time.Now().Add(-72 * time.Hour).UTC())
 	writeActiveRecoveryFixture(t, dataDir, []*Alert{alert})
@@ -75,6 +76,7 @@ func TestSQLiteAuthorityRestoresLongRunningAlertOverStaleMirror(t *testing.T) {
 }
 
 func TestAtomicResolutionBeatsStaleRecoveryMirror(t *testing.T) {
+	t.Parallel()
 	dataDir := t.TempDir()
 	alert := durableRestoreAlert(time.Now().Add(-2 * time.Hour).UTC())
 	staleMirror := writeActiveRecoveryFixture(t, dataDir, []*Alert{alert})
@@ -106,6 +108,7 @@ func TestAtomicResolutionBeatsStaleRecoveryMirror(t *testing.T) {
 }
 
 func TestDurableLifecycleFailureSynchronouslyCheckpointsRecoveryMirror(t *testing.T) {
+	t.Parallel()
 	t.Run("fired while manager lock is held", func(t *testing.T) {
 		dataDir := t.TempDir()
 		m := NewManagerWithDataDir(dataDir)
@@ -234,6 +237,7 @@ func TestDurableLifecycleFailureSynchronouslyCheckpointsRecoveryMirror(t *testin
 }
 
 func TestDurableLifecycleFailureSurfacesRecoveryMarkerFailure(t *testing.T) {
+	t.Parallel()
 	dataDir := t.TempDir()
 	m := NewManagerWithDataDir(dataDir)
 	t.Cleanup(m.Stop)
@@ -324,6 +328,7 @@ func TestOversizedAlertIsLeftOutOfReadableRecoveryFiles(t *testing.T) {
 }
 
 func TestPreexistingOversizedRecoveryMarkerRecoversFromSQLite(t *testing.T) {
+	t.Parallel()
 	dataDir := t.TempDir()
 	m := NewManagerWithDataDir(dataDir)
 	m.EnableEventLog()
@@ -359,6 +364,7 @@ func TestPreexistingOversizedRecoveryMarkerRecoversFromSQLite(t *testing.T) {
 }
 
 func TestDegradedMarkerRepairsSQLiteFromRecoveryMirror(t *testing.T) {
+	t.Parallel()
 	dataDir := t.TempDir()
 	original := durableRestoreAlert(time.Now().Add(-2 * time.Hour).UTC())
 	writeActiveRecoveryFixture(t, dataDir, []*Alert{original})
@@ -399,6 +405,7 @@ func TestDegradedMarkerRepairsSQLiteFromRecoveryMirror(t *testing.T) {
 }
 
 func TestRecreatedEventDatabaseImportsRecoveryMirror(t *testing.T) {
+	t.Parallel()
 	dataDir := t.TempDir()
 	alert := durableRestoreAlert(time.Now().Add(-3 * time.Hour).UTC())
 	writeActiveRecoveryFixture(t, dataDir, []*Alert{alert})
@@ -426,6 +433,7 @@ func TestRecreatedEventDatabaseImportsRecoveryMirror(t *testing.T) {
 }
 
 func TestHealthySQLiteRecoversUnreadableMirrorDuringConstruction(t *testing.T) {
+	t.Parallel()
 	dataDir := t.TempDir()
 	alert := durableRestoreAlert(time.Now().Add(-4 * time.Hour).UTC())
 	writeActiveRecoveryFixture(t, dataDir, []*Alert{alert})

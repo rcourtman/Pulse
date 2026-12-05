@@ -15,6 +15,7 @@ import (
 )
 
 func TestCalculateMetricWindowUsesTimeWeightedAverage(t *testing.T) {
+	t.Parallel()
 	end := time.Date(2026, 8, 27, 12, 0, 0, 0, time.UTC)
 	start := end.Add(-5 * time.Minute)
 	points := []MetricWindowPoint{
@@ -37,6 +38,7 @@ func TestCalculateMetricWindowUsesTimeWeightedAverage(t *testing.T) {
 }
 
 func TestCalculateMetricWindowRejectsIncompleteAndGappedEvidence(t *testing.T) {
+	t.Parallel()
 	end := time.Date(2026, 8, 27, 12, 0, 0, 0, time.UTC)
 	start := end.Add(-5 * time.Minute)
 
@@ -65,6 +67,7 @@ func TestCalculateMetricWindowRejectsIncompleteAndGappedEvidence(t *testing.T) {
 }
 
 func TestWindowedMetricSpikeDoesNotFireAndMetadataExplainsAverage(t *testing.T) {
+	t.Parallel()
 	m := NewManagerWithDataDir(t.TempDir())
 	defer m.Stop()
 	now := time.Date(2026, 8, 27, 12, 0, 0, 0, time.UTC)
@@ -111,6 +114,7 @@ func TestWindowedMetricSpikeDoesNotFireAndMetadataExplainsAverage(t *testing.T) 
 }
 
 func TestWindowedMetricUnknownHistoryPreservesActiveIncident(t *testing.T) {
+	t.Parallel()
 	m := NewManagerWithDataDir(t.TempDir())
 	defer m.Stop()
 	now := time.Date(2026, 8, 27, 12, 0, 0, 0, time.UTC)
@@ -147,6 +151,7 @@ func nonFiniteMetricSamples() map[string]float64 {
 }
 
 func TestMetricEvaluationRejectsNonFiniteCurrent(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []string{"instant", "window without provider", "window with provider"} {
 		for name, value := range nonFiniteMetricSamples() {
 			t.Run(mode+"/"+name, func(t *testing.T) {
@@ -176,6 +181,7 @@ func TestMetricEvaluationRejectsNonFiniteCurrent(t *testing.T) {
 }
 
 func TestMetricWindowRejectsNonFiniteEvidence(t *testing.T) {
+	t.Parallel()
 	end := time.Date(2026, 10, 4, 8, 0, 0, 0, time.UTC)
 	start := end.Add(-4 * time.Minute)
 	for name, value := range nonFiniteMetricSamples() {
@@ -210,6 +216,7 @@ func TestMetricWindowRejectsNonFiniteEvidence(t *testing.T) {
 }
 
 func TestMetricWindowFiniteAuthorityAndInputIsolation(t *testing.T) {
+	t.Parallel()
 	end := time.Date(2026, 10, 4, 8, 0, 0, 0, time.UTC)
 	start := end.Add(-4 * time.Minute)
 	for name, invalid := range nonFiniteMetricSamples() {
@@ -242,6 +249,7 @@ func TestMetricWindowFiniteAuthorityAndInputIsolation(t *testing.T) {
 }
 
 func TestNonFiniteMetricPreservesIncidentAndDeliveryEvidence(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []string{"legacy instant", "canonical instant", "legacy history", "canonical history"} {
 		for name, invalid := range nonFiniteMetricSamples() {
 			t.Run(mode+"/"+name, func(t *testing.T) {
@@ -324,6 +332,7 @@ func TestNonFiniteMetricPreservesIncidentAndDeliveryEvidence(t *testing.T) {
 }
 
 func TestNonFiniteMetricCannotActivateIncident(t *testing.T) {
+	t.Parallel()
 	for _, window := range []int{0, 300} {
 		for name, invalid := range nonFiniteMetricSamples() {
 			t.Run((time.Duration(window)*time.Second).String()+"/"+name, func(t *testing.T) {
@@ -351,6 +360,7 @@ func TestNonFiniteMetricCannotActivateIncident(t *testing.T) {
 }
 
 func TestNonFiniteMetricDoesNotPreventExplicitDisable(t *testing.T) {
+	t.Parallel()
 	for _, canonical := range []bool{false, true} {
 		m := newEventLogManager(t)
 		m.mu.Lock()
@@ -378,6 +388,7 @@ func TestNonFiniteMetricDoesNotPreventExplicitDisable(t *testing.T) {
 
 // A skipped window must not leave grace on disk for a restart to resume.
 func TestUnknownMetricObservationDropsDurableIntentCheckpoint(t *testing.T) {
+	t.Parallel()
 	for _, route := range []string{"legacy", "canonical", "unified", "host", "guest-memory", "guest-filesystem-expired"} {
 		t.Run(route, func(t *testing.T) {
 			m, elapsed := continuityManager(t, true)
@@ -433,6 +444,7 @@ func TestUnknownMetricObservationDropsDurableIntentCheckpoint(t *testing.T) {
 // deduplication hands a node metric to an agent only on that evidence (or an
 // incident the agent still holds), never on configuration alone.
 func TestCheckMetricReportsWhetherObservationWasUsable(t *testing.T) {
+	t.Parallel()
 	live := &HysteresisThreshold{Trigger: 80, Clear: 75}
 	cases := []struct {
 		name      string

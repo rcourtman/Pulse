@@ -31,6 +31,7 @@ func retainedHistoryEntry(id string, at time.Time) HistoryEntry {
 }
 
 func TestHistoryCleanupReleasesRemovedRowStorage(t *testing.T) {
+	t.Parallel()
 	for _, survivors := range []int{0, 3} {
 		t.Run(fmt.Sprint(survivors), func(t *testing.T) {
 			hm := newTestHistoryManager(t)
@@ -67,6 +68,7 @@ func TestHistoryCleanupReleasesRemovedRowStorage(t *testing.T) {
 }
 
 func TestHistoryDedupReleasesRemovedRowStorage(t *testing.T) {
+	t.Parallel()
 	hm := newTestHistoryManager(t)
 	base := time.Now().Add(-time.Hour)
 	const rows = 8192
@@ -96,6 +98,7 @@ func TestHistoryDedupReleasesRemovedRowStorage(t *testing.T) {
 }
 
 func TestHistoryRemovalReleasesRemovedRowStorage(t *testing.T) {
+	t.Parallel()
 	for _, survivors := range []int{0, 2} {
 		t.Run(fmt.Sprint(survivors), func(t *testing.T) {
 			hm := newTestHistoryManager(t)
@@ -118,6 +121,7 @@ func TestHistoryRemovalReleasesRemovedRowStorage(t *testing.T) {
 }
 
 func TestHistoryCompactionNoOpKeepsStorage(t *testing.T) {
+	t.Parallel()
 	hm := newTestHistoryManager(t)
 	hm.history = []HistoryEntry{
 		retainedHistoryEntry("current", time.Now()),
@@ -137,6 +141,7 @@ func TestHistoryCompactionNoOpKeepsStorage(t *testing.T) {
 }
 
 func TestHistoryLoadCompactsRecoverySourcesWithoutWriting(t *testing.T) {
+	t.Parallel()
 	for _, leaf := range []string{"primary", "backup", "retired"} {
 		t.Run(leaf, func(t *testing.T) {
 			hm := newTestHistoryManager(t)
@@ -186,6 +191,7 @@ func TestHistoryLoadCompactsRecoverySourcesWithoutWriting(t *testing.T) {
 }
 
 func TestHistoryCompactionConcurrentReadersAndWriters(t *testing.T) {
+	t.Parallel()
 	hm := newTestHistoryManager(t)
 	hm.history = []HistoryEntry{retainedHistoryEntry("survivor", time.Now())}
 	var wg sync.WaitGroup
@@ -262,6 +268,7 @@ func TestHistoryLookupAvoidsCloningNonMatchingEntries(t *testing.T) {
 }
 
 func TestHistoryCleanupTrimsAgedResolvedEvidenceOnly(t *testing.T) {
+	t.Parallel()
 	hm := newTestHistoryManager(t)
 	now := time.Now()
 	agedResolvedAt := now.Add(-recentlyResolvedRetention - time.Minute)

@@ -8,6 +8,7 @@ import (
 )
 
 func TestDisableAllNodesOfflinePreventsOfflineAlert(t *testing.T) {
+	t.Parallel()
 	manager := NewManager()
 
 	// Reset state to avoid interference from persisted alerts.

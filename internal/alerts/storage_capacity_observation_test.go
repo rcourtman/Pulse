@@ -67,6 +67,7 @@ func storageObservationJSON(t *testing.T, v any) []byte {
 }
 
 func TestStorageCapacityUnknownPreservesOccurrence(t *testing.T) {
+	t.Parallel()
 	for _, gap := range []string{"missing", "no-capacity", "negative-capacity", "negative-used", "over-capacity", "negative-percent", "over-100", "NaN", "+Inf", "unconfirmed-zero"} {
 		t.Run(gap, func(t *testing.T) {
 			m, clock := storageObservationManager(t, false)
@@ -98,6 +99,7 @@ func TestStorageCapacityUnknownPreservesOccurrence(t *testing.T) {
 }
 
 func TestStorageCapacityUnknownCannotActivateStaticOrForecast(t *testing.T) {
+	t.Parallel()
 	for _, forecast := range []bool{false, true} {
 		for _, gap := range []string{"missing", "no-capacity", "negative-capacity", "negative-used", "over-capacity", "negative-percent", "over-100", "NaN", "+Inf", "unconfirmed-zero"} {
 			t.Run(fmt.Sprintf("forecast=%v/%s", forecast, gap), func(t *testing.T) {
@@ -128,6 +130,7 @@ func storageObservationTrend() CapacityTrendObservation {
 }
 
 func TestStorageCapacityGapRestartsActivation(t *testing.T) {
+	t.Parallel()
 	for _, intent := range []bool{false, true} {
 		for _, forecast := range []bool{false, true} {
 			for _, gap := range []string{"missing", "no-capacity", "negative-used"} {
@@ -184,6 +187,7 @@ func TestStorageCapacityGapRestartsActivation(t *testing.T) {
 }
 
 func TestStorageCapacityUnknownHonoursPolicyAndConnectivity(t *testing.T) {
+	t.Parallel()
 	for _, policy := range []string{"usage-off", "alias-off", "resource-off", "all-storage-off", "pause"} {
 		for _, gap := range []string{"missing", "NaN"} {
 			t.Run(policy+"/"+gap, func(t *testing.T) {
@@ -225,6 +229,7 @@ func TestStorageCapacityUnknownHonoursPolicyAndConnectivity(t *testing.T) {
 }
 
 func TestStorageCapacityUnknownHoldsForecastAndIndependentHealth(t *testing.T) {
+	t.Parallel()
 	m, clock := storageObservationManager(t, false)
 	s := storageObservationSample("site-pve-backups", 72)
 	trend := storageObservationTrend()
@@ -263,6 +268,7 @@ func TestStorageCapacityUnknownHoldsForecastAndIndependentHealth(t *testing.T) {
 
 // Only synthetic manager payloads; no transport or installed recovery claim.
 func TestStorageCapacityBrowserProducer(t *testing.T) {
+	t.Parallel()
 	m, clock := storageObservationManager(t, false)
 	s := storageObservationSample("site-browser-backups", 95)
 	frames := map[string]json.RawMessage{}

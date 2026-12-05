@@ -11,6 +11,7 @@ import (
 )
 
 func TestLoadHistory_BackupReadErrorReturnsError(t *testing.T) {
+	t.Parallel()
 	hm := newTestHistoryManager(t)
 
 	// Force backup read to fail with a non-permission, non-not-exist error.
@@ -28,6 +29,7 @@ func TestLoadHistory_BackupReadErrorReturnsError(t *testing.T) {
 }
 
 func TestLoadHistory_MainReadErrorWithoutBackupReturnsError(t *testing.T) {
+	t.Parallel()
 	hm := newTestHistoryManager(t)
 
 	// A present but unreadable primary is not equivalent to a clean first run
@@ -46,6 +48,7 @@ func TestLoadHistory_MainReadErrorWithoutBackupReturnsError(t *testing.T) {
 }
 
 func TestClearAllHistory_ReturnsJoinedErrorsWhenFilesAreDirectories(t *testing.T) {
+	t.Parallel()
 	hm := newTestHistoryManager(t)
 	hm.history = []HistoryEntry{
 		{Alert: Alert{ID: "alert-1"}, Timestamp: time.Now()},
@@ -82,6 +85,7 @@ func TestClearAllHistory_ReturnsJoinedErrorsWhenFilesAreDirectories(t *testing.T
 }
 
 func TestCleanupRoutine_ReturnsImmediatelyWhenStopped(t *testing.T) {
+	t.Parallel()
 	hm := newTestHistoryManager(t)
 	close(hm.stopChan)
 

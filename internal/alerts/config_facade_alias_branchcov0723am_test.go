@@ -22,6 +22,7 @@ import (
 // concrete post-call map contents (and that the function never renames keys,
 // only deletes).
 func TestBranchcov0723Am(t *testing.T) {
+	t.Parallel()
 	t.Run("nil_config_does_not_panic", func(t *testing.T) {
 		// Drives the `config == nil` early-return guard.
 		defer func() {

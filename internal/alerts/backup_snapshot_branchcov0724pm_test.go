@@ -20,6 +20,7 @@ import (
 // backup_snapshot.go:92 is provably unreachable (see report) and is therefore
 // not exercised here.
 func TestBranchcov0724pmBackupAlertStillTriggered(t *testing.T) {
+	t.Parallel()
 	orphanedOff := false
 	cases := []struct {
 		name  string
@@ -140,6 +141,7 @@ func TestBranchcov0724pmBackupAlertStillTriggered(t *testing.T) {
 // type arm (with a typed guest, to prove it matches anything), the guest-
 // unknown arm, and both sides of the equality comparison.
 func TestBranchcov0724pmGuestMatchesBackupType(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name       string
 		guest      GuestLookup
@@ -207,6 +209,7 @@ func TestBranchcov0724pmGuestMatchesBackupType(t *testing.T) {
 // "blank-instance/guestType -> not ready (false)" arm, and re-assert the map
 // lookup for both a ready and not-ready inventory entry.
 func TestBranchcov0724pmBackupOrphanInventoryReady(t *testing.T) {
+	t.Parallel()
 	readyScope := &BackupInventoryScope{
 		PVEOrphanInventoryReady: map[string]map[string]bool{
 			"pve1": {"qemu": true, "lxc": false},
@@ -286,6 +289,7 @@ func TestBranchcov0724pmBackupOrphanInventoryReady(t *testing.T) {
 // "built subject key is empty -> false" arm, and re-assert a positive and a
 // negative exists lookup against a real key.
 func TestBranchcov0724pmBackupMatchesKnownPVETemplate(t *testing.T) {
+	t.Parallel()
 	// Construct the exact key the implementation builds for a qemu template.
 	qemuKey := BuildBackupPVETemplateSubjectKey("pve1", "qemu", "node1", 100)
 	if qemuKey == "" {
@@ -378,6 +382,7 @@ func TestBranchcov0724pmBackupMatchesKnownPVETemplate(t *testing.T) {
 // -> VM" fall-through. These cases drive every arm with distinct expected
 // ResourceType values.
 func TestBranchcov0724pmCanonicalBackupSubjectResourceType(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name   string
 		record backupRecord

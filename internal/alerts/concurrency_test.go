@@ -112,6 +112,7 @@ func TestManagerCallbacksConcurrentSetAndUse(t *testing.T) {
 }
 
 func TestManagerStopIdempotent(t *testing.T) {
+	t.Parallel()
 	manager := NewManagerWithDataDir(t.TempDir())
 
 	var wg sync.WaitGroup

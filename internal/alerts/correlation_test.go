@@ -7,6 +7,7 @@ import (
 )
 
 func TestNewSharedSystemAlertCorrelationFailsOpenOnIncompleteIdentity(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name   string
 		key    string
@@ -26,6 +27,7 @@ func TestNewSharedSystemAlertCorrelationFailsOpenOnIncompleteIdentity(t *testing
 }
 
 func TestAlertCloneDoesNotShareCorrelation(t *testing.T) {
+	t.Parallel()
 	original := &Alert{
 		ID: "connection-alert",
 		Correlation: NewSharedSystemAlertCorrelation(
@@ -45,6 +47,7 @@ func TestAlertCloneDoesNotShareCorrelation(t *testing.T) {
 }
 
 func TestAlertCloneDropsMalformedPersistedCorrelation(t *testing.T) {
+	t.Parallel()
 	for _, correlation := range []*AlertCorrelation{
 		{Key: "pve:delly", Kind: AlertCorrelationKind("causal"), Role: AlertCorrelationRolePrimary, Reason: "legacy"},
 		{Key: "pve:delly", Kind: AlertCorrelationKindSharedSystem, Role: AlertCorrelationRole("peer"), Reason: "legacy"},
@@ -58,6 +61,7 @@ func TestAlertCloneDropsMalformedPersistedCorrelation(t *testing.T) {
 }
 
 func TestConnectivityAlertsRetainIndependentLifecyclesWithSharedSystemCorrelation(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	node := models.Node{ID: "node/delly/pve-1", Name: "pve-1", Instance: "delly"}
 	host := models.Host{ID: "agent-1", Hostname: "pve-1", DisplayName: "PVE Agent"}
@@ -96,6 +100,7 @@ func TestConnectivityAlertsRetainIndependentLifecyclesWithSharedSystemCorrelatio
 }
 
 func TestPVEConnectionAlertIsSharedSystemPrimary(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	snap := platformConnectionSnapshot("pve:delly", "Delly", ConnectionStateUnreachable)
 	for range 3 {

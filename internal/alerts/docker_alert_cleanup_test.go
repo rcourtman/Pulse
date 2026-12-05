@@ -8,6 +8,7 @@ import (
 )
 
 func TestHasDockerAlertCleanupCandidatesMatchesCleanupWithoutInventory(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name  string
 		alert Alert
@@ -30,6 +31,7 @@ func TestHasDockerAlertCleanupCandidatesMatchesCleanupWithoutInventory(t *testin
 }
 
 func TestOrphanedDockerAlertHostsKeepsActiveAlertCleanupOrder(t *testing.T) {
+	t.Parallel()
 	started := time.Unix(1800000000, 0)
 	m := &Manager{activeAlerts: map[string]*Alert{
 		"pve": {

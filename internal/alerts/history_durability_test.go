@@ -30,6 +30,7 @@ func durabilityManager(t *testing.T, dir string, calls *atomic.Int64) *Manager {
 // trigger rejects the event writer regardless of its pooled connection. It
 // makes no claim about actual notification-provider delivery.
 func TestHistoryJournalRecoversRetiredProducerOccurrenceAcrossRestart(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	var calls atomic.Int64
 	seed := durabilityManager(t, dir, &calls)
@@ -122,6 +123,7 @@ func TestHistoryJournalRecoversRetiredProducerOccurrenceAcrossRestart(t *testing
 }
 
 func TestHistoryJournalResolutionCannotBeUndoneByOlderRecoveryMarker(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	m := durabilityManager(t, dir, nil)
 	if !m.RaiseSystemAlert(SystemAlertInput{Type: "journal-stale-marker", Level: AlertLevelWarning, Message: "active before crash"}) {
@@ -190,6 +192,7 @@ func TestHistoryJournalResolutionCannotBeUndoneByOlderRecoveryMarker(t *testing.
 }
 
 func TestHistoryJournalPendingResolutionSurvivesContinuingFaultAtRestart(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	m := durabilityManager(t, dir, nil)
 	if !m.RaiseSystemAlert(SystemAlertInput{Type: "journal-continuing-fault", Level: AlertLevelWarning, Message: "before fault"}) {
@@ -253,6 +256,7 @@ func TestHistoryJournalPendingResolutionSurvivesContinuingFaultAtRestart(t *test
 }
 
 func TestHistoryJournalUnreadableSQLiteStillFoldsPendingResolution(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	m := durabilityManager(t, dir, nil)
 	if !m.RaiseSystemAlert(SystemAlertInput{Type: "unreadable-target", Level: AlertLevelWarning, Message: "active"}) {
@@ -334,6 +338,7 @@ func TestHistoryJournalUnreadableSQLiteStillFoldsPendingResolution(t *testing.T)
 }
 
 func TestHistoryJournalReplayPreservesNewerObservationAndAppliesControlTransition(t *testing.T) {
+	t.Parallel()
 	store, err := eventlog.Open(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -373,6 +378,7 @@ func TestHistoryJournalReplayPreservesNewerObservationAndAppliesControlTransitio
 }
 
 func TestHistoryJournalReplaceAndClearResetFailureCheckpointMirror(t *testing.T) {
+	t.Parallel()
 	m := durabilityManager(t, t.TempDir(), nil)
 	defer m.Stop()
 	m.RaiseSystemAlert(SystemAlertInput{Type: "stale-recovery-map", Level: AlertLevelWarning, Message: "active"})
@@ -401,6 +407,7 @@ func TestHistoryJournalReplaceAndClearResetFailureCheckpointMirror(t *testing.T)
 }
 
 func TestHistoryJournalCaptureBoundaryKeepsCleanupAbsenceAcrossUnreadableRestart(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	m := durabilityManager(t, dir, nil)
 	m.RaiseSystemAlert(SystemAlertInput{Type: "retired-without-resolution", Level: AlertLevelWarning, Message: "active before clear"})
@@ -438,6 +445,7 @@ func TestHistoryJournalCaptureBoundaryKeepsCleanupAbsenceAcrossUnreadableRestart
 }
 
 func TestHistoryJournalCaptureNeverBindsDifferentMirrorBytes(t *testing.T) {
+	t.Parallel()
 	m := durabilityManager(t, t.TempDir(), nil)
 	defer m.Stop()
 	m.RaiseSystemAlert(SystemAlertInput{Type: "capture-hash", Level: AlertLevelWarning, Message: "active"})
@@ -491,6 +499,7 @@ func TestHistoryJournalCaptureNeverBindsDifferentMirrorBytes(t *testing.T) {
 }
 
 func TestHistoryJournalPartialSnapshotCannotConcealCompactedActiveFacts(t *testing.T) {
+	t.Parallel()
 	for _, pruneHistory := range []bool{false, true} {
 		name := "retained-history"
 		if pruneHistory {
@@ -572,6 +581,7 @@ func TestHistoryJournalPartialSnapshotCannotConcealCompactedActiveFacts(t *testi
 }
 
 func TestHistoryJournalDelayedControlCannotRepopulateFailureMirror(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	m := durabilityManager(t, dir, nil)
 	m.RaiseSystemAlert(SystemAlertInput{Type: "delayed-control", Level: AlertLevelWarning, Message: "active"})
@@ -598,6 +608,7 @@ func TestHistoryJournalDelayedControlCannotRepopulateFailureMirror(t *testing.T)
 }
 
 func TestHistoryJournalGuestIdentityMoveSurvivesPartialRecovery(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	m := durabilityManager(t, dir, nil)
 	t.Cleanup(func() { m.Stop() })
@@ -663,6 +674,7 @@ func TestHistoryJournalGuestIdentityMoveSurvivesPartialRecovery(t *testing.T) {
 }
 
 func TestHistoryJournalPartialRepairPreservesCanonicalControlsAndNewObservations(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	m := durabilityManager(t, dir, nil)
 	t.Cleanup(func() { m.Stop() })
@@ -718,6 +730,7 @@ func TestHistoryJournalPartialRepairPreservesCanonicalControlsAndNewObservations
 }
 
 func TestHistoryJournalPartialFirstBaselineRecoversAllReadableFacts(t *testing.T) {
+	t.Parallel()
 	for _, scenario := range []struct {
 		name                     string
 		canonical, newOccurrence bool
@@ -839,6 +852,7 @@ func TestHistoryJournalPartialFirstBaselineRecoversAllReadableFacts(t *testing.T
 }
 
 func TestHistoryJournalFirstCheckpointFailureRecoversCompleteFallback(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	alertsDir := filepath.Join(dir, "alerts")
 	if err := os.MkdirAll(alertsDir, 0700); err != nil {
@@ -892,6 +906,7 @@ func TestHistoryJournalFirstCheckpointFailureRecoversCompleteFallback(t *testing
 }
 
 func TestHistoryJournalInitializedOnlyImportsTrustedMirrorAndRetainedFacts(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	alertsDir := filepath.Join(dir, "alerts")
 	if err := os.MkdirAll(alertsDir, 0700); err != nil {

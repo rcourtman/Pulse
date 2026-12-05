@@ -23,6 +23,7 @@ import (
 // Each case is constructed so exactly one arm is the deciding one (e.g. to
 // isolate the size arms the age is held below every age threshold).
 func TestBranchcov0725amSnapshotAlertStillTriggered(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name  string
 		alert *Alert
@@ -165,6 +166,7 @@ func TestBranchcov0725amSnapshotAlertStillTriggered(t *testing.T) {
 //   - happy path: "guest:inst:100" -> {inst, inst, 100}, true (node is mirrored
 //     from instance), including leading/trailing whitespace trimming
 func TestBranchcov0725amParseStableGuestOverrideKey(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name      string
 		key       string
@@ -282,6 +284,7 @@ func TestBranchcov0725amParseStableGuestOverrideKey(t *testing.T) {
 // The already-covered default arm (struct{} -> false) is intentionally not
 // duplicated here.
 func TestBranchcov0725amExtractGuestSnapshot(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name     string
 		guest    any
@@ -420,6 +423,7 @@ func TestBranchcov0725amExtractGuestSnapshot(t *testing.T) {
 //     prefix, stable parse succeeds) -> parsed with node mirrored from instance
 //   - default + unparseable id -> both parses fail -> false
 func TestBranchcov0725amGuestOverrideIdentityFromGuestOrID(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name      string
 		guest     any
@@ -536,6 +540,7 @@ func TestBranchcov0725amGuestOverrideIdentityFromGuestOrID(t *testing.T) {
 // A minimal Manager literal is used because the method reads m.activeAlerts
 // only; no goroutines or persistence are required.
 func TestBranchcov0725amHasActiveAlertTrackingKeyNoLock(t *testing.T) {
+	t.Parallel()
 	// Build alerts that exercise both the direct-key and the canonical-scan
 	// arms. The "legacy" alert is stored under its legacy ID but carries a
 	// CanonicalState that canonicalTrackingKeyForAlert will derive.

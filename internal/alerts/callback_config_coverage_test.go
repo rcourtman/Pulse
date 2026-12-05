@@ -6,6 +6,7 @@ import (
 )
 
 func TestSetLicenseCheckerStoresChecker(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 
 	m.SetLicenseChecker(func(feature string) bool {
@@ -28,6 +29,7 @@ func TestSetLicenseCheckerStoresChecker(t *testing.T) {
 }
 
 func TestAcknowledgeAlertInvokesCallback(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	alertID := "ack-callback-alert"
 
@@ -73,6 +75,7 @@ func TestAcknowledgeAlertInvokesCallback(t *testing.T) {
 }
 
 func TestUnacknowledgeAlertInvokesCallback(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	alertID := "unack-callback-alert"
 	now := time.Now().Add(-time.Minute)
@@ -127,6 +130,7 @@ func TestUnacknowledgeAlertInvokesCallback(t *testing.T) {
 }
 
 func TestSafeCallAcknowledgedCallbackRecoversPanic(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 
 	done := make(chan struct{})
@@ -145,6 +149,7 @@ func TestSafeCallAcknowledgedCallbackRecoversPanic(t *testing.T) {
 }
 
 func TestSafeCallUnacknowledgedCallbackRecoversPanic(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 
 	done := make(chan struct{})
@@ -163,6 +168,7 @@ func TestSafeCallUnacknowledgedCallbackRecoversPanic(t *testing.T) {
 }
 
 func TestCheckMetricInvokesAICallbackWhenNotificationsSuppressed(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 
 	aiDone := make(chan *Alert, 1)
@@ -214,6 +220,7 @@ func TestCheckMetricInvokesAICallbackWhenNotificationsSuppressed(t *testing.T) {
 }
 
 func TestDispatchAlertInvokesSubscribedAlertCallbacks(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 
 	alert := &Alert{
@@ -264,6 +271,7 @@ func TestDispatchAlertInvokesSubscribedAlertCallbacks(t *testing.T) {
 }
 
 func TestSubscribeAlertCallbackUnsubscribeKeepsOtherSubscribers(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 
 	alert := &Alert{
@@ -312,6 +320,7 @@ func TestSubscribeAlertCallbackUnsubscribeKeepsOtherSubscribers(t *testing.T) {
 }
 
 func TestDispatchAlertSuppressesMonitorOnlyAlert(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 
 	alert := &Alert{
@@ -349,6 +358,7 @@ func TestDispatchAlertSuppressesMonitorOnlyAlert(t *testing.T) {
 }
 
 func TestOnAlertHistoryRegistersCallback(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 
 	done := make(chan string, 1)
@@ -369,6 +379,7 @@ func TestOnAlertHistoryRegistersCallback(t *testing.T) {
 }
 
 func TestMigrateActivationState(t *testing.T) {
+	t.Parallel()
 	t.Run("existing install with active alerts migrates to active", func(t *testing.T) {
 		m := &Manager{
 			activeAlerts: map[string]*Alert{
@@ -443,6 +454,7 @@ func TestMigrateActivationState(t *testing.T) {
 }
 
 func TestUpdateConfigPreservesExistingActivationStateWhenOmitted(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	activatedAt := time.Now().Add(-time.Hour)
 
@@ -470,6 +482,7 @@ func TestUpdateConfigPreservesExistingActivationStateWhenOmitted(t *testing.T) {
 }
 
 func TestValidateQuietHoursTimezone(t *testing.T) {
+	t.Parallel()
 	t.Run("invalid timezone disables quiet hours", func(t *testing.T) {
 		cfg := AlertConfig{
 			Schedule: ScheduleConfig{
@@ -539,6 +552,7 @@ func TestValidateQuietHoursTimezone(t *testing.T) {
 	})
 }
 func TestMonitorOnlyAlertNeverEscalates(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	now := time.Now().UTC()
 	m.mu.Lock()
@@ -584,6 +598,7 @@ func TestMonitorOnlyAlertNeverEscalates(t *testing.T) {
 }
 
 func TestMonitorOnlyPolicyChangeRejectsPendingEscalation(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	now := time.Now().UTC()
 	m.mu.Lock()
@@ -605,6 +620,7 @@ func TestMonitorOnlyPolicyChangeRejectsPendingEscalation(t *testing.T) {
 }
 
 func TestMonitorOnlyAlertCannotAcquireQuietHoursReplay(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	now := time.Date(2026, time.April, 12, 12, 0, 0, 0, time.UTC)
 	m.now = func() time.Time { return now }

@@ -8,6 +8,7 @@ import (
 )
 
 func TestCheckHostHonoursCanonicalResourceIntentGrace(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	start := time.Date(2026, 8, 6, 0, 0, 0, 0, time.UTC)
 	now := start

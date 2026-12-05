@@ -13,6 +13,7 @@ import (
 // Exercise the detector entrypoints, not just the active map: rejecting an
 // alert must also reject its history, firing event and notification intent.
 func TestOperatorSuppressionPreventsFiringSideEffects(t *testing.T) {
+	t.Parallel()
 	const resourceID = "storage:tank"
 	evaluators := map[string]func(*testing.T, *Manager){
 		"provider-incident": func(t *testing.T, m *Manager) {
@@ -128,6 +129,7 @@ func TestOperatorSuppressionPreventsFiringSideEffects(t *testing.T) {
 }
 
 func TestSuppressedAlertRestoreCannotReviveAcknowledgementOrEscalation(t *testing.T) {
+	t.Parallel()
 	m := newEventLogManager(t)
 	configureUnifiedEvalManager(t, m, unifiedEvalBaseConfig())
 	m.SetAlertCallback(func(*Alert) {})

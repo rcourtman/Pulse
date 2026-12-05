@@ -14,6 +14,7 @@ func intPointer(value int) *int    { return &value }
 func boolPointer(value bool) *bool { return &value }
 
 func TestConnectionDegradedCanonicalLifecycleHonorsOwningOfflinePolicy(t *testing.T) {
+	t.Parallel()
 	pbs, adapter, canonicalID := newPBSOfflinePolicyFixture(t)
 	m := newTestManager(t)
 	m.SetResourceIntentIdentityResolver(adapter.ResolveCanonicalResourceID)
@@ -44,6 +45,7 @@ func TestConnectionDegradedCanonicalLifecycleHonorsOwningOfflinePolicy(t *testin
 }
 
 func TestAlertIntentPolicyResolutionPrecedenceIsFieldByField(t *testing.T) {
+	t.Parallel()
 	m := NewManagerWithDataDir(t.TempDir())
 	t.Cleanup(m.Stop)
 	document := NewAlertIntentPolicyDocument()
@@ -77,6 +79,7 @@ func TestAlertIntentPolicyResolutionPrecedenceIsFieldByField(t *testing.T) {
 }
 
 func TestAlertIntentPolicyResourceTypeInheritanceIsGeneralThenSpecific(t *testing.T) {
+	t.Parallel()
 	m := NewManagerWithDataDir(t.TempDir())
 	t.Cleanup(m.Stop)
 	document := NewAlertIntentPolicyDocument()
@@ -109,6 +112,7 @@ func TestAlertIntentPolicyResourceTypeInheritanceIsGeneralThenSpecific(t *testin
 }
 
 func TestAlertIntentPolicyResolvesCanonicalResourceFromSourceID(t *testing.T) {
+	t.Parallel()
 	m := NewManagerWithDataDir(t.TempDir())
 	t.Cleanup(m.Stop)
 	document := NewAlertIntentPolicyDocument()
@@ -132,6 +136,7 @@ func TestAlertIntentPolicyResolvesCanonicalResourceFromSourceID(t *testing.T) {
 }
 
 func TestAlertIntentPolicyValidationRejectsAmbiguousNormalizedKeys(t *testing.T) {
+	t.Parallel()
 	document := NewAlertIntentPolicyDocument()
 	document.ResourceTypes["VM"] = map[string]AlertIntentRule{"default": {GraceSeconds: intPointer(10)}}
 	document.ResourceTypes[" vm "] = map[string]AlertIntentRule{"*": {GraceSeconds: intPointer(20)}}
@@ -148,6 +153,7 @@ func TestAlertIntentPolicyValidationRejectsAmbiguousNormalizedKeys(t *testing.T)
 }
 
 func TestAlertIntentBackupDeferralEndsWithPostGraceAndHardCap(t *testing.T) {
+	t.Parallel()
 	m := NewManagerWithDataDir(t.TempDir())
 	t.Cleanup(m.Stop)
 	start := time.Date(2026, 7, 13, 9, 0, 0, 0, time.UTC)
@@ -193,6 +199,7 @@ func TestAlertIntentBackupDeferralEndsWithPostGraceAndHardCap(t *testing.T) {
 }
 
 func TestAlertIntentPreviewHonorsOperatorStateWithoutMutatingRuntime(t *testing.T) {
+	t.Parallel()
 	m := NewManagerWithDataDir(t.TempDir())
 	t.Cleanup(m.Stop)
 	document := NewAlertIntentPolicyDocument()
@@ -227,6 +234,7 @@ func TestAlertIntentPreviewHonorsOperatorStateWithoutMutatingRuntime(t *testing.
 }
 
 func TestAlertIntentHonorsCanonicalResourcePolicyWithoutExplicitRules(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	m.SetOperatorIntentContextResolver(func(resourceID string, observedAt time.Time) (OperatorIntentContext, bool) {
 		return OperatorIntentContext{MonitoringMode: "expected_offline", LifecycleState: "active"}, true
@@ -250,6 +258,7 @@ func TestAlertIntentHonorsCanonicalResourcePolicyWithoutExplicitRules(t *testing
 }
 
 func TestCanonicalResourcePolicyGatesAllAlertWritersAndReconcilesExisting(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	modes := map[string]string{"vm:101": "normal", "vm:202": "normal"}
 	m.SetOperatorIntentContextResolver(func(resourceID string, observedAt time.Time) (OperatorIntentContext, bool) {
@@ -284,6 +293,7 @@ func TestCanonicalResourcePolicyGatesAllAlertWritersAndReconcilesExisting(t *tes
 }
 
 func TestCanonicalResourcePolicyCannotEnterQuietHoursReplay(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	m.SetOperatorIntentContextResolver(func(resourceID string, observedAt time.Time) (OperatorIntentContext, bool) {
 		return OperatorIntentContext{MonitoringMode: "muted", LifecycleState: "active"}, true
@@ -316,6 +326,7 @@ func TestCanonicalResourcePolicyCannotEnterQuietHoursReplay(t *testing.T) {
 }
 
 func TestOperatorPolicySuppressesDirectAlertDispatchWithoutQueueReplay(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	end := now.Add(time.Hour)
 	cases := []struct {
@@ -389,6 +400,7 @@ func TestOperatorPolicySuppressesDirectAlertDispatchWithoutQueueReplay(t *testin
 }
 
 func TestLifecycleAlertStartsAtFirstIntentMatch(t *testing.T) {
+	t.Parallel()
 	m := NewManagerWithDataDir(t.TempDir())
 	t.Cleanup(m.Stop)
 	start := time.Date(2026, 7, 13, 11, 0, 0, 0, time.UTC)
@@ -440,6 +452,7 @@ func TestLifecycleAlertStartsAtFirstIntentMatch(t *testing.T) {
 }
 
 func TestMetricIntentCoreRecordsFiringOnlyAtActivation(t *testing.T) {
+	t.Parallel()
 	m := newEventLogManager(t)
 	var tick time.Duration
 	m.intentClock = func() time.Duration { return tick }
@@ -484,6 +497,7 @@ func TestMetricIntentCoreRecordsFiringOnlyAtActivation(t *testing.T) {
 }
 
 func TestIntentPendingStatePersistsAcrossRestart(t *testing.T) {
+	t.Parallel()
 	dataDir := t.TempDir()
 	first := NewManagerWithDataDir(dataDir)
 	t.Cleanup(first.Stop)
@@ -515,6 +529,7 @@ func TestIntentPendingStatePersistsAcrossRestart(t *testing.T) {
 }
 
 func TestIntentPendingElapsedProgressSurvivesRestartConservatively(t *testing.T) {
+	t.Parallel()
 	dataDir := t.TempDir()
 	now := time.Now().UTC().Truncate(time.Second)
 	first := NewManagerWithDataDir(dataDir)

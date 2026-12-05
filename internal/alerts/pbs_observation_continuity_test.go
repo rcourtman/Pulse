@@ -45,6 +45,7 @@ func pbsContinuityAlerts(t *testing.T, m *Manager) []byte {
 }
 
 func TestPBSMetricGapRestartsActivation(t *testing.T) {
+	t.Parallel()
 	for _, explicit := range []bool{false, true} {
 		for _, metric := range []string{"cpu", "memory"} {
 			for _, retained := range []float64{0, 85, 99} {
@@ -102,6 +103,7 @@ func TestPBSMetricGapRestartsActivation(t *testing.T) {
 }
 
 func TestPBSMetricGapRestartsRecovery(t *testing.T) {
+	t.Parallel()
 	for _, retained := range []float64{0, 85, 99} {
 		t.Run(fmt.Sprintf("retained=%.0f", retained), func(t *testing.T) {
 			m, clock := pbsContinuityManager(t, false)
@@ -153,6 +155,7 @@ func TestPBSMetricGapRestartsRecovery(t *testing.T) {
 }
 
 func TestPBSMetricGapKeepsImmediateCPURecoveryAndGlobalPause(t *testing.T) {
+	t.Parallel()
 	m, _ := pbsContinuityManager(t, false)
 	m.mu.Lock()
 	m.config.MetricTimeThresholds["all"]["cpu"] = 0
@@ -185,6 +188,7 @@ func TestPBSMetricGapKeepsImmediateCPURecoveryAndGlobalPause(t *testing.T) {
 }
 
 func TestPBSCPUThresholdUsesPercentagePoints(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name        string
 		raw         float64

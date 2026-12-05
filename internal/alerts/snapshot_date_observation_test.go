@@ -173,6 +173,7 @@ func TestSnapshotDateObservations(t *testing.T) {
 
 // Actual manager output is the only alert payload used by the browser fixture.
 func TestSnapshotDateBrowserProducer(t *testing.T) {
+	t.Parallel()
 	m := snapshotDateManager(t)
 	s, guests := snapshotDateFixture("qemu")
 	frames := map[string]json.RawMessage{}

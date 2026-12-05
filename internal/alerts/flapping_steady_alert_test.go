@@ -181,6 +181,7 @@ func TestSteadyAlertIsNotDeclaredFlapping(t *testing.T) {
 // An alert that keeps firing and clearing is still caught: every new firing is
 // a state change, and the configured number of them pauses notifications.
 func TestAlertThatKeepsFiringAndClearingIsStillFlapping(t *testing.T) {
+	t.Parallel()
 	for _, activation := range []ActivationState{ActivationActive, ActivationPending} {
 		t.Run(string(activation), func(t *testing.T) {
 			rig := newSteadyAlertRig(t, activation, 5)

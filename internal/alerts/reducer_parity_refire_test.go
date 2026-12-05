@@ -121,6 +121,7 @@ func refireParityScenarios() []refireParityScenario {
 }
 
 func TestReducerParityWithManagerRefire(t *testing.T) {
+	t.Parallel()
 	for _, scenario := range refireParityScenarios() {
 		scenario := scenario
 		t.Run(scenario.name, func(t *testing.T) {

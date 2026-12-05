@@ -35,6 +35,7 @@ func pmgNodeQueueSample(id string, queue *models.PMGQueueStatus) models.PMGInsta
 }
 
 func TestPMGNodeQueueChecksAreIndependent(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name  string
 		queue models.PMGQueueStatus
@@ -83,6 +84,7 @@ func TestPMGNodeQueueChecksAreIndependent(t *testing.T) {
 }
 
 func TestPMGNodeQueueRecoveryRequiresAnObservation(t *testing.T) {
+	t.Parallel()
 	m := newPMGNodeQueueManager(t)
 	high := &models.PMGQueueStatus{Total: 75, Active: 43, Deferred: 24, Hold: 8, OldestAge: 20 * 60}
 	m.CheckPMG(pmgNodeQueueSample("gateway-a", high))

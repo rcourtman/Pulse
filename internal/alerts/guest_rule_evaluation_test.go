@@ -127,6 +127,7 @@ func guestRuleConditions() []FilterCondition {
 }
 
 func TestGuestRuleStackMatchesLegacy(t *testing.T) {
+	t.Parallel()
 	m := &Manager{}
 	conditions := guestRuleConditions()
 	for _, input := range guestRuleInputs() {
@@ -156,6 +157,7 @@ func (v guestRuleCountedText) String() string {
 }
 
 func TestGuestRuleStackStillEvaluatesEveryCondition(t *testing.T) {
+	t.Parallel()
 	for _, operator := range []string{"AND", "OR", ""} {
 		t.Run(operator, func(t *testing.T) {
 			calls := 0
@@ -177,6 +179,7 @@ func TestGuestRuleStackStillEvaluatesEveryCondition(t *testing.T) {
 }
 
 func TestGuestRulePolicyMatchesLegacy(t *testing.T) {
+	t.Parallel()
 	rng := rand.New(rand.NewSource(4101))
 	conditions := guestRuleConditions()
 	for _, input := range guestRuleInputs() {
@@ -213,6 +216,7 @@ func TestGuestRulePolicyMatchesLegacy(t *testing.T) {
 }
 
 func TestGuestRulePolicyPriorityAndEmptyInputs(t *testing.T) {
+	t.Parallel()
 	rule := func(priority int, enabled bool, trigger float64, filters ...FilterCondition) CustomAlertRule {
 		return CustomAlertRule{Enabled: enabled, Priority: priority, FilterConditions: FilterStack{LogicalOperator: "AND", Filters: filters},
 			Thresholds: ThresholdConfig{CPU: &HysteresisThreshold{Trigger: trigger, Clear: trigger - 5}}}
@@ -247,6 +251,7 @@ func TestGuestRulePolicyPriorityAndEmptyInputs(t *testing.T) {
 }
 
 func TestGuestRulePolicyDoesNotCacheLiveReadings(t *testing.T) {
+	t.Parallel()
 	vm := guestRuleVM(1)
 	m := &Manager{config: AlertConfig{CustomRules: []CustomAlertRule{{Enabled: true, Priority: 1,
 		FilterConditions: FilterStack{LogicalOperator: "AND", Filters: []FilterCondition{{Type: "metric", Field: "memory", Operator: ">", Value: 80.0}}},
@@ -267,6 +272,7 @@ func TestGuestRulePolicyDoesNotCacheLiveReadings(t *testing.T) {
 }
 
 func TestGuestRulePolicyConcurrentReaders(t *testing.T) {
+	t.Parallel()
 	m := &Manager{config: AlertConfig{GuestDefaults: ThresholdConfig{CPU: &HysteresisThreshold{Trigger: 90, Clear: 85}},
 		CustomRules: []CustomAlertRule{{Enabled: true, Priority: 1,
 			FilterConditions: FilterStack{LogicalOperator: "AND", Filters: []FilterCondition{{Type: "metric", Field: "cpu", Operator: ">", Value: 50.0}}},

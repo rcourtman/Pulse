@@ -6,6 +6,7 @@ import (
 )
 
 func TestDeduplicateHistory(t *testing.T) {
+	t.Parallel()
 	t.Run("collapses consecutive same-alert entries within dedup window", func(t *testing.T) {
 		hm := &HistoryManager{
 			history:  make([]HistoryEntry, 0),

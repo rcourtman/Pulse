@@ -20,6 +20,7 @@ import (
 // storage capacity evaluation. Lookup must not repair the shared alias index
 // under that lock, even for old storage keys or a dangling restored alias.
 func TestActiveAlertLookupsAreReadOnly(t *testing.T) {
+	t.Parallel()
 	resourceID := "agent:lookup-fixture"
 	stateID := canonicalMetricStateID(resourceID, "cpu")
 	for _, scenario := range []string{
@@ -111,6 +112,7 @@ func TestActiveAlertLookupsAreReadOnly(t *testing.T) {
 // test isolates alias ownership instead of depending on a timing-sensitive
 // alert fire or a database failure.
 func TestActiveAlertReadLockConsumersConcurrent(t *testing.T) {
+	t.Parallel()
 	resourceID := "agent:read-lock"
 	metricID := canonicalMetricStateID(resourceID, "cpu")
 	capacityID := canonicalMetricStateID(resourceID, "usage")
@@ -184,6 +186,7 @@ func TestActiveAlertReadLockConsumersConcurrent(t *testing.T) {
 }
 
 func TestActiveAlertAliasWriterLifecycle(t *testing.T) {
+	t.Parallel()
 	m := NewManagerWithDataDir(t.TempDir())
 	t.Cleanup(m.Stop)
 	resourceID := "agent:restored-alias"

@@ -11,6 +11,7 @@ import (
 // A recovery-file failure must be reported without discarding a successful
 // SQLite checkpoint, including an empty checkpoint after resolution.
 func TestSQLiteCheckpointSurvivesRecoveryMirrorRenameFailure(t *testing.T) {
+	t.Parallel()
 	for _, resolved := range []bool{false, true} {
 		name := "fired"
 		if resolved {

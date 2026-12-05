@@ -8,6 +8,7 @@ import (
 )
 
 func TestDockerRuntimeContainerMute(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	a := models.DockerHost{ID: "lab", Hostname: "docker", AgentID: "source-a"}
 	b := models.DockerHost{ID: "lab::2", Hostname: "docker", AgentID: "source-b"}

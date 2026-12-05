@@ -9,6 +9,7 @@ import (
 // Exercise real storage evaluation across manager restarts, rather than seeding
 // a generic active-alert fixture. This is not installed receiver qualification.
 func TestStorageRecoveryAcrossRestart(t *testing.T) {
+	t.Parallel()
 	for _, sqlite := range []bool{false, true} {
 		name := "recovery mirror"
 		if sqlite {
@@ -129,6 +130,7 @@ func TestStorageRecoveryAcrossRestart(t *testing.T) {
 // A restored incident must still require observed recovery, even when capacity
 // telemetry is healthy and connectivity is absent.
 func TestStorageConnectivityRecoveryAcrossRestart(t *testing.T) {
+	t.Parallel()
 	for _, sqlite := range []bool{false, true} {
 		name := "recovery mirror"
 		if sqlite {

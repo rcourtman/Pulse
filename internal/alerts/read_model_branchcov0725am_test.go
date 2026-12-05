@@ -24,6 +24,7 @@ import (
 // Each case carries a distinct key/value so the assertion pins exactly which
 // arm produced the result.
 func TestBranchcov0725amMetadataBoolValue(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name     string
 		metadata map[string]interface{}
@@ -97,6 +98,7 @@ func TestBranchcov0725amMetadataBoolValue(t *testing.T) {
 // to 0. Each numeric value is distinct so the assertion pins exactly which
 // arm produced it.
 func TestBranchcov0725amMetadataIntValue(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name  string
 		value interface{}
@@ -153,6 +155,7 @@ func TestBranchcov0725amMetadataIntValue(t *testing.T) {
 // the sort comparator orders by descending rank, the exact rank fully
 // determines ordering.
 func TestBranchcov0725amAlertTypeSortRank(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name     string
 		alertTpe string
@@ -194,6 +197,7 @@ func TestBranchcov0725amAlertTypeSortRank(t *testing.T) {
 // function must return 2 even if rebuildInProgress is also set (first-match
 // precedence), which the precedence case pins.
 func TestBranchcov0725amAlertProtectionSortRank(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name string
 		meta map[string]interface{}
@@ -237,6 +241,7 @@ func TestBranchcov0725amAlertProtectionSortRank(t *testing.T) {
 // plus the nil-metadata and boundary (count == 0) cases that prove the
 // `> 0` thresholds are exclusive at zero.
 func TestBranchcov0725amAlertRecoverabilitySortRank(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name string
 		meta map[string]interface{}
@@ -309,6 +314,7 @@ func TestBranchcov0725amAlertRecoverabilitySortRank(t *testing.T) {
 // case asserts BOTH the converted value and the ok flag, using distinct
 // magnitudes so the assertion pins the producing arm.
 func TestBranchcov0725amNumericConditionValue(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name    string
 		raw     any
