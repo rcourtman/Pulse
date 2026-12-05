@@ -156,6 +156,33 @@ class UnifiedResourcesHelpDocsTest(unittest.TestCase):
             with self.subTest(proxmox_banner_phrase=phrase):
                 self.assertIn(phrase, banner_text)
 
+    def test_vsphere_tab_stale_banner_help_matches_runtime(self):
+        banner_text = " ".join(
+            doc("docs/UNIFIED_RESOURCES.md")
+            .split("### Platform stale-reading banners\n", 1)[1]
+            .split("\n## ", 1)[0]
+            .split()
+        )
+        helper = doc("frontend-modern/src/features/platformPage/staleSourceSummary.ts")
+        self.assertIn("Last ${options.sourceLabel} reading: ${list}.", helper)
+
+        for rel_path in (
+            "frontend-modern/src/features/vmware/VsphereDatastoresTable.tsx",
+            "frontend-modern/src/features/vmware/VsphereNetworksTable.tsx",
+            "frontend-modern/src/features/vmware/VsphereActivityTable.tsx",
+        ):
+            table = doc(rel_path)
+            with self.subTest(vsphere_table=rel_path):
+                self.assertIn("sourceLabel: 'vCenter'", table)
+                self.assertIn("['more vCenter', 'more vCenters']", table)
+                self.assertIn("['more source', 'more sources']", table)
+
+        for phrase in (
+            "Each of those three banners also names up to three stale vCenter connections, longest silence first, with each connection's last vCenter reading age (`Last vCenter reading: ...`, counting additional connections as `more vCenter` / `more vCenters`, or `more source` / `more sources` when a record falls back to a resource name without a vCenter identity).",
+        ):
+            with self.subTest(vsphere_tab_banner_phrase=phrase):
+                self.assertIn(phrase, banner_text)
+
 
 if __name__ == "__main__":
     unittest.main()

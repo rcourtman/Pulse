@@ -459,7 +459,13 @@ or intentionally pause the target.
 
 A poll warning means Pulse has not recorded a fresh success for that
 connection. An increasing `pulse_monitor_poll_total` series with
-`result="error"` means polls are still returning failures. Each scrape emits
+`result="error"` means polls are still returning failures. Inspect `error_type`
+on `pulse_monitor_poll_errors_total` or `pulse_monitor_node_poll_errors_total`
+to separate returned deadlines (`timeout`, including when a provider wraps the
+deadline in a connection error) and context cancellations (`canceled`, not
+evidence that the provider was unreachable) from connection outages. These
+counters record returned failures only, so an unfinished poll does not
+increment them. Each scrape emits
 `pulse_monitor_poll_last_success_timestamp` and
 `pulse_monitor_poll_staleness_seconds` from one snapshot of the latest
 successful completion, so a delayed older result still counts in
@@ -533,6 +539,15 @@ is not zero):
   Neither zero nor an absent series proves polling is running. Compare with
   `pulse_monitor_poll_total` and `pulse_monitor_poll_last_success_timestamp`
   in the same window.
+- **Unfinished connection-alert checks:** compare
+  `pulse_monitor_connection_alert_check_age_seconds` across fresh scrapes.
+  Provider polls can keep succeeding while Pulse waits for the connection
+  ledger or a periodic connection-alert check to finish. A rising age shows an
+  unfinished check and stays visible during shutdown until the accepted check
+  returns. This process-wide, label-free gauge covers periodic
+  connection-health alert checks only (not all threshold rules or notification
+  delivery). Zero means no unfinished check was measured, not that an eligible
+  connection was evaluated.
 - **Agent reports:** inspect `pulse_http_requests_total` with `method="POST"`
   separately for `/api/agents/agent/report` (or legacy
   `/api/agents/host/report`), `/api/agents/docker/report`, and

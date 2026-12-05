@@ -557,6 +557,31 @@ class WatchdogHelpDocsTest(unittest.TestCase):
                 with self.subTest(phase_doc=rel_path, phrase=phrase):
                     self.assertIn(phrase, text)
 
+    def test_connection_alert_check_age_and_poll_error_type_help_match_runtime(self) -> None:
+        progress_src = (ROOT / "internal/monitoring/poll_work_progress.go").read_text(encoding="utf-8")
+        alerts_src = (ROOT / "internal/monitoring/monitor_alerts.go").read_text(encoding="utf-8")
+        metrics_src = (ROOT / "internal/monitoring/metrics.go").read_text(encoding="utf-8")
+
+        self.assertIn('"pulse_monitor_connection_alert_check_age_seconds"', progress_src)
+        self.assertIn("progress.beginConnectionAlertCheck(time.Now())", alerts_src)
+        self.assertIn("defer progress.finishConnectionAlertCheck(work)", alerts_src)
+        self.assertIn("stdErrors.Is(err, context.DeadlineExceeded)", metrics_src)
+        self.assertIn("return string(internalerrors.ErrorTypeTimeout)", metrics_src)
+        self.assertIn("stdErrors.Is(err, context.Canceled)", metrics_src)
+        self.assertIn('return "canceled"', metrics_src)
+
+        for rel_path in ("docs/ALERTING.md", "frontend-modern/public/docs/ALERTING.md"):
+            text = plain((ROOT / rel_path).read_text(encoding="utf-8"))
+            for phrase in (
+                "Inspect error_type on pulse_monitor_poll_errors_total or pulse_monitor_node_poll_errors_total to separate returned deadlines (timeout, including when a provider wraps the deadline in a connection error) and context cancellations (canceled, not evidence that the provider was unreachable) from connection outages.",
+                "These counters record returned failures only, so an unfinished poll does not increment them.",
+                "Unfinished connection-alert checks: compare pulse_monitor_connection_alert_check_age_seconds across fresh scrapes.",
+                "stays visible during shutdown until the accepted check returns.",
+                "Zero means no unfinished check was measured, not that an eligible connection was evaluated.",
+            ):
+                with self.subTest(alerting_doc=rel_path, phrase=phrase):
+                    self.assertIn(phrase, text)
+
 
 if __name__ == "__main__":
     unittest.main()
