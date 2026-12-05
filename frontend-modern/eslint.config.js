@@ -301,6 +301,22 @@ function isWindowReceiver(node) {
   return target.type === 'Identifier' && (target.name === 'window' || target.name === 'globalThis');
 }
 
+const UNSAFE_DOM_PARSER_MIME_TYPES = new Set([
+  'text/html',
+  'image/svg+xml',
+  'application/xhtml+xml',
+]);
+
+// Audited files permitted to assign imperative element.innerHTML directly
+// (post-DOMPurify markdown rewriters and internal SVG map layer renderers).
+const IMPERATIVE_INNERHTML_ALLOWED_FILES = [
+  'src/features/docs/docMarkdown.ts',
+  'src/pages/Docs.tsx',
+  'src/components/AI/aiChatUtils.ts',
+  'src/features/infrastructureMap/infrastructureMapRender.ts',
+  'src/features/infrastructureMap/InfrastructureMapSurface.tsx',
+];
+
 const pulseCssGuardPlugin = {
   rules: {
     'no-dead-bg-base': createTokenGuardRule(
@@ -348,10 +364,49 @@ const pulseCssGuardPlugin = {
               });
               return;
             }
+            if (prop === 'createContextualFragment') {
+              context.report({
+                node,
+                message:
+                  'Avoid Range.createContextualFragment() in production UI source; render through Solid JSX or sanitize with DOMPurify.',
+              });
+              return;
+            }
+            if (prop === 'parseFromString') {
+              const mimeType = getStaticStringLiteral(node.arguments[1]);
+              if (
+                mimeType === null ||
+                UNSAFE_DOM_PARSER_MIME_TYPES.has(mimeType.trim().toLowerCase())
+              ) {
+                context.report({
+                  node,
+                  message:
+                    'Avoid DOMParser.parseFromString() for HTML/SVG markup in production UI source; render through Solid JSX or sanitize with DOMPurify.',
+                });
+              }
+              return;
+            }
             if ((prop === 'write' || prop === 'writeln') && isDocumentReceiver(callee.object)) {
               context.report({
                 node,
                 message: `Avoid document.${prop}() in production UI source; it injects raw HTML and can overwrite the document.`,
+              });
+            }
+          },
+        };
+      },
+    },
+    'no-imperative-innerhtml': {
+      meta: { type: 'problem', schema: [] },
+      create(context) {
+        return {
+          AssignmentExpression(node) {
+            const target = unwrapChainExpression(node.left);
+            if (getMemberPropertyName(target) === 'innerHTML') {
+              context.report({
+                node,
+                message:
+                  'Avoid assigning to innerHTML imperatively in production UI source; render through Solid JSX or use a centralized DOMPurify-sanitized renderer.',
               });
             }
           },
@@ -367,9 +422,23 @@ const pulseCssGuardPlugin = {
             if (getMemberPropertyName(callee) !== 'open' || !isWindowReceiver(callee.object)) {
               return;
             }
-            if (node.arguments.length < 2) return;
-            const target = getStaticStringLiteral(node.arguments[1]);
-            if (target?.trim().toLowerCase() !== '_blank') return;
+            if (node.arguments.length === 0) return;
+            if (node.arguments.length === 1) {
+              context.report({
+                node,
+                message:
+                  'window.open(url) defaults target to "_blank" without noopener; pass "_blank" and "noopener,noreferrer" (or an explicit same-tab target) to prevent reverse tabnabbing.',
+              });
+              return;
+            }
+            const targetArg = node.arguments[1];
+            const isUndefinedTarget =
+              targetArg?.type === 'Identifier' && targetArg.name === 'undefined';
+            const target = getStaticStringLiteral(targetArg);
+            const normalizedTarget = target?.trim().toLowerCase();
+            if (!isUndefinedTarget && normalizedTarget !== '_blank' && normalizedTarget !== '') {
+              return;
+            }
             if (node.arguments.length < 3) {
               context.report({
                 node,
@@ -470,6 +539,22 @@ const API_COLLECTION_RULES = [
 // Pre-existing API modules that still call raw response.json(); remove each
 // entry once migrated to responseUtils so the ratchet tightens to zero.
 const API_RAW_PARSING_PREEXISTING_FILES = ['src/api/onboarding.ts'];
+
+// Pre-existing API modules that still fall back to [] on missing collection
+// fields; remove each entry once migrated to responseUtils collection helpers
+// so the ratchet tightens to zero.
+const API_COLLECTION_FALLBACK_PREEXISTING_FILES = [
+  'src/api/agentCapabilities.ts',
+  'src/api/agentDiagnostics.ts',
+  'src/api/availabilityTargets.ts',
+  'src/api/connections.ts',
+  'src/api/license.ts',
+  'src/api/monitoredSystemLedger.ts',
+  'src/api/onboarding.ts',
+  'src/api/runtimeInventorySources.ts',
+  'src/api/truenas.ts',
+  'src/api/vmware.ts',
+];
 
 // Pre-existing files containing undefined DaisyUI classes; remove each entry as
 // its visual fix lands (with browser verification) so the ratchet tightens to zero.
@@ -655,6 +740,21 @@ export default tseslint.config(
       'pulse/no-unsafe-dom-html': 'error',
     },
   },
+  // Block imperative element.innerHTML assignments outside explicitly audited
+  // DOMPurify markdown post-processors and internal SVG map layer renderers.
+  {
+    files: PRODUCTION_SOURCE_FILES,
+    ignores: [
+      '**/__tests__/**',
+      '**/*.test.{ts,tsx}',
+      'src/api/generated/**',
+      ...IMPERATIVE_INNERHTML_ALLOWED_FILES,
+    ],
+    plugins: { pulse: pulseCssGuardPlugin },
+    rules: {
+      'pulse/no-imperative-innerhtml': 'error',
+    },
+  },
   // Block window.open(..., "_blank") without "noopener" across production source
   // to prevent reverse tabnabbing.
   {
@@ -693,19 +793,16 @@ export default tseslint.config(
       ],
     },
   },
-  // Components, features, pages, hooks, and stores reach the API through
-  // @/utils/apiClient so org scoping, auth and retry stay in one place.
+  // Production frontend source reaches the API through @/utils/apiClient so
+  // org scoping, auth, CSRF, and retry stay in one place.
   {
-    files: [
-      'src/components/**/*.{ts,tsx}',
-      'src/features/**/*.{ts,tsx}',
-      'src/pages/**/*.{ts,tsx}',
-      'src/hooks/**/*.{ts,tsx}',
-      'src/stores/**/*.{ts,tsx}',
-    ],
+    files: PRODUCTION_SOURCE_FILES,
     ignores: [
       '**/__tests__/**',
       '**/*.test.{ts,tsx}',
+      'src/api/generated/**',
+      // Canonical API transport owner.
+      'src/utils/apiClient.ts',
       // Docs.tsx fetches static shipped /docs/*.md assets rather than org-scoped API routes.
       'src/pages/Docs.tsx',
     ],
@@ -772,16 +869,17 @@ export default tseslint.config(
       'no-restricted-syntax': ['error', ...API_STATUS_RULES, ...API_PARSING_RULES],
     },
   },
-  // Governed collection modules do not invent empty collections (and retain status + parsing guards).
+  // All API modules (except tracked pre-existing files) do not invent empty
+  // collections on unreadable payloads (and retain status + parsing guards).
   {
-    files: [
-      'src/api/alerts.ts',
-      'src/api/nodes.ts',
-      'src/api/notifications.ts',
-      'src/api/patrol.ts',
-      'src/api/security.ts',
-      'src/api/ai.ts',
-      'src/api/agentProfiles.ts',
+    files: ['src/api/*.ts'],
+    ignores: [
+      'src/api/responseUtils.ts',
+      'src/api/__tests__/**',
+      'src/api/**/*.test.ts',
+      'src/api/generated/**',
+      ...API_RAW_PARSING_PREEXISTING_FILES,
+      ...API_COLLECTION_FALLBACK_PREEXISTING_FILES,
     ],
     rules: {
       'no-restricted-syntax': [
