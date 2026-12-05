@@ -36,6 +36,7 @@ installer in **Settings → Infrastructure → Install on a host**. See
    - Major-version or pre-release warning, when the update carries one
    - **Upgrade checks** (`Blocked`, `Warning`, and `Pass`), when readiness data is loaded
    - Estimated time and prerequisites, when listed
+   - Low-memory host notice, when Pulse can apply the update itself: warns that on a host or LXC with about 1 GiB of memory the update can stall because Pulse keeps running while it is extracted, and links directly to the [low-memory update steps](#in-app-update-stalls-during-extraction-on-a-low-memory-lxc-or-small-host)
    - Root-access notice, when the update requires root
    - Automatic backup notice, when rollback is supported
 5. Acknowledge the temporary unavailability notice and click **"Start Update"** to begin. When any readiness check is blocked, acknowledgement is disabled and the button shows **"Install blocked"** until the blocked check is resolved.
@@ -93,6 +94,7 @@ A real-time progress modal shows:
 - Current step
 - Download progress
 - Any warnings or errors
+- A **No progress reported for a while** warning after two minutes without a new step or percentage, showing the last reported step, percentage, and local time it last changed, with a **Reload to check** button (reloading the page does not stop the update) and, when stuck on extraction, a link to the [low-memory update steps](#in-app-update-stalls-during-extraction-on-a-low-memory-lxc-or-small-host)
 - Automatic page reload when the update completes
 
 ### Check that monitoring resumed
