@@ -1393,7 +1393,10 @@ it, use the snooze and unsnooze endpoints below.
   triggers when both ordinary poll cycle slots stay continuously occupied past
   the poll timeout plus the two-minute grace period (even before either cycle
   claims a target or while held in post-planning work), whereas one slow cycle
-  or a detached Availability plan alone does not trip it. A scheduled poll deferred before execution by a circuit breaker's
+  or a detached Availability plan alone does not trip it. If an ordinary poll
+  cycle panics, it keeps its slot and progress markers occupied until
+  synchronous panic-recovery logging returns, so excess ticks skip once both
+  slots are full and the same dual-cycle rule still applies. A scheduled poll deferred before execution by a circuit breaker's
   retry deadline keeps its protected retry slot without counting as poll
   progress toward clearing or preventing `monitor_stalled`, while a later
   admitted poll that runs and returns still counts. Removing a claimed target
@@ -1822,7 +1825,10 @@ notification delivery-health checks (periodic or immediate after a queue-health
 change), and `pulse_monitor_poll_errors_total` /
 `pulse_monitor_node_poll_errors_total` (`error_type="timeout"` versus
 `error_type="canceled"`) to separate genuine poll deadlines from explicit
-shutdown or replacement cancellations. Under `POLL_TASK_WORKERS`, a confirmed removal releases a claim still
+shutdown or replacement cancellations. If an ordinary poll cycle panics, it
+retains its cycle slot and both progress markers until synchronous
+panic-recovery logging returns, so excess ticks skip once both ordinary slots
+are occupied and the phase gauges stay active until recovery finishes. Under `POLL_TASK_WORKERS`, a confirmed removal releases a claim still
 waiting in `waiting_for_slot` without starting provider setup or changing the
 concurrency limit so another due target can proceed, preserving any explicit
 replacement's due time while an already-admitted `running` poll keeps its claim

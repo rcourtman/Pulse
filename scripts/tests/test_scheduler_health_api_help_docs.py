@@ -333,6 +333,50 @@ class SchedulerHealthAPIHelpDocsTest(unittest.TestCase):
             with self.subTest(sched_doc_phrase=phrase):
                 self.assertIn(phrase, sched_doc)
 
+    def test_ordinary_poll_cycle_panic_recovery_visibility_matches_runtime_source(
+        self,
+    ) -> None:
+        schedule_src = (
+            ROOT / "internal/monitoring/monitor_polling_schedule.go"
+        ).read_text(encoding="utf-8")
+        poll_body = schedule_src.split(
+            "func (m *Monitor) poll(ctx context.Context, wsHub *websocket.Hub) {", 1
+        )[1].split("\nfunc ", 1)[0]
+
+        slot_defer = poll_body.index("defer atomic.AddInt32(&m.activePollCount, -1)")
+        cycle_defer = poll_body.index("defer cycles.finish(slot)")
+        phase_defer = poll_body.index("defer progress.finishPhase(id)")
+        recover_defer = poll_body.index('defer recoverFromPanic("poll")')
+        self.assertLess(slot_defer, recover_defer)
+        self.assertLess(cycle_defer, recover_defer)
+        self.assertLess(phase_defer, recover_defer)
+
+        availability_doc = ROOT / "docs/AVAILABILITY.md"
+        availability_mirror = ROOT / "frontend-modern/public/docs/AVAILABILITY.md"
+        self.assertEqual(availability_doc.read_bytes(), availability_mirror.read_bytes())
+
+        availability_text = " ".join(availability_doc.read_text(encoding="utf-8").split())
+        api_text = " ".join(API_DOC.read_text(encoding="utf-8").split())
+        section = " ".join(scheduler_section().split())
+        sched_doc = " ".join(SCHEDULER_DOC.read_text(encoding="utf-8").split())
+
+        self.assertIn(
+            "If an ordinary cycle panics, it keeps its slot and progress markers occupied until synchronous panic-recovery logging returns, so excess ticks skip once both slots are full and the same dual-cycle stall check still applies.",
+            availability_text,
+        )
+        self.assertIn(
+            "If an ordinary poll cycle panics, it keeps its slot and progress markers occupied until synchronous panic-recovery logging returns, so excess ticks skip once both slots are full and the same dual-cycle rule still applies.",
+            api_text,
+        )
+        self.assertIn(
+            "If an ordinary poll cycle panics, it retains its cycle slot and both progress markers until synchronous panic-recovery logging returns, so excess ticks skip once both ordinary slots are occupied and the phase gauges stay active until recovery finishes.",
+            section,
+        )
+        self.assertIn(
+            "Similarly, if an ordinary poll cycle panics, it retains its cycle slot and both progress markers until synchronous panic-recovery logging returns, so excess ticks skip once both ordinary slots are occupied and the watchdog's dual-cycle stall check still applies.",
+            sched_doc,
+        )
+
     def test_in_app_links_target_real_shipped_docs_and_headings(self) -> None:
         section = scheduler_section()
         links = re.findall(r"\[[^\]]+\]\(([^)]+)\)", section)

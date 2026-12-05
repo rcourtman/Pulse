@@ -140,7 +140,10 @@ Four safeguards prevent stale or skipped work from masking a stall:
   grace (including before either cycle claims work or during post-plan
   alert-state projection), Pulse treats the newer cycle's start as when
   ordinary capacity became blocked and sends `/fail`. One slow cycle or a
-  detached Availability planning pass does not trigger this rule.
+  detached Availability planning pass does not trigger this rule. If an
+  ordinary cycle panics, it keeps its slot and progress markers occupied until
+  synchronous panic-recovery logging returns, so excess ticks skip once both
+  slots are full and the same dual-cycle stall check still applies.
 - For agent report intake, a successful sibling report apply keeps heartbeats
   healthy while another apply stays wedged only for the three-minute stall
   window. Once three minutes pass without another completed apply while that
