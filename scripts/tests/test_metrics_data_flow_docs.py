@@ -85,6 +85,37 @@ class MetricsDataFlowDocsTests(unittest.TestCase):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, guide)
 
+    def test_stale_banner_ordering_binds_never_read_first_ranking(self) -> None:
+        guide = METRICS_DATA_FLOW_DOC.read_text(encoding="utf-8")
+        summary_src = (
+            ROOT / "frontend-modern/src/features/platformPage/staleSourceSummary.ts"
+        ).read_text(encoding="utf-8")
+        backup_src = (
+            ROOT / "frontend-modern/src/features/proxmox/proxmoxBackupStaleness.ts"
+        ).read_text(encoding="utf-8")
+
+        self.assertIn("export const compareStaleSourceItems", summary_src)
+        self.assertIn("export const parseStaleReportedAgeMs", summary_src)
+        self.assertIn("if (silenceA === null) return -1;", summary_src)
+        self.assertIn("compareStaleSourceItems(", backup_src)
+
+        self.assertIn(
+            "ranking sources that have never delivered a reading since startup first, then longest silence first across provider timestamps and backend staleness ages",
+            guide,
+        )
+        for doc_name, expected_phrase in (
+            ("docs/AVAILABILITY.md", "ranking checks that have never delivered a reading since startup first"),
+            ("docs/KUBERNETES.md", "ranking clusters that have never delivered a reading since startup first"),
+            ("docs/MAIL_GATEWAY.md", "ranking gateways that have never delivered a reading since startup first"),
+            ("docs/PBS.md", "ranking sources that have never delivered a reading since startup first"),
+            ("docs/RECOVERY.md", "ranking systems that have never delivered a reading since startup first"),
+            ("docs/TRUENAS.md", "ranking systems that have never delivered a reading since startup first"),
+            ("docs/ZFS_MONITORING.md", "ranking sources that have never delivered a reading since startup first"),
+        ):
+            with self.subTest(doc=doc_name):
+                text = (ROOT / doc_name).read_text(encoding="utf-8")
+                self.assertIn(expected_phrase, text)
+
 
 if __name__ == "__main__":
     unittest.main()

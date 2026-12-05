@@ -715,7 +715,7 @@ polls from retained snapshots and unread datastores:
   stopped.`) above the page, including while **Backup servers** stay mounted
   during inventory loading or failure. Beneath that summary, a live-ticking
   `Last backup reading:` line names up to three stale PVE nodes or PBS servers
-  longest silence first (disambiguating namesakes with their instance name or
+  longest silence first (ranking sources that have never delivered a reading since startup first, disambiguating namesakes with their instance name or
   `(PBS)`/`(PVE)`, falling back to `(no report for <age>)` or `(no reading time
   reported)` when a source has no delivery timestamp, and summarising any
   remainder as `and <N> more source` / `and <N> more sources`). The page also

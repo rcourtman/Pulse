@@ -59,7 +59,7 @@ TrueNAS resources are mapped into the unified resource model:
 - **TrueNAS VMs** → appear as canonical `vm` workloads under **TrueNAS → VMs** (`/truenas/vms`).
 - **Network shares** → appear as canonical `network-share` resources under **TrueNAS → Shares** (`/truenas/shares`).
 - **ZFS snapshots and replication** → appear under **TrueNAS → Protection** (`/truenas/protection`) as recovery points.
-- **TrueNAS alerts** → surfaced in **Health Alerts** on **TrueNAS → Overview** (`/truenas/overview`) and on the **Alerts** page alongside Proxmox and other platform alerts. When TrueNAS hits a collection error (`error`, `failed`, `unauthorized`, `offline`, or `degraded`) or stops updating readings used by the visible **Systems** or **Health Alerts** tables on **TrueNAS → Overview** (including backend health staleness), a page-level amber banner (**Some TrueNAS readings are stale**: `An online Pulse agent does not confirm that TrueNAS is still updating. Health alerts may be missing or still reflect an earlier poll.`) appears without treating a stale linked agent as stale TrueNAS collection, while initial `pending` discovery stays quiet unless backend health explicitly marks the resource stale. The banner also names up to three stale systems, longest silence first, with the age of each system's last TrueNAS reading (`Last TrueNAS reading: ...`, counting any remaining systems as `more system` / `more systems`), using the TrueNAS source's own last reading time rather than a linked agent's refresh time so operators on desktop and touch screens can see which appliance went quiet without hovering row badges. When no system is stale and only **Health Alerts** rows are stale, the banner counts them instead (`Affected: ... alert` / `alerts`). When TrueNAS reporting goes stale or hits a collection error, **Health Alerts** rows keep their **Critical**, **Warning**, and **Info** severity indicators, show an amber **Stale data** cue beneath the affected resource name, match stale labels and collection-error text in search, and display an amber drawer notice (`This alert reflects the last report received and may no longer be current.`) that clears automatically when live polling recovers.
+- **TrueNAS alerts** → surfaced in **Health Alerts** on **TrueNAS → Overview** (`/truenas/overview`) and on the **Alerts** page alongside Proxmox and other platform alerts. When TrueNAS hits a collection error (`error`, `failed`, `unauthorized`, `offline`, or `degraded`) or stops updating readings used by the visible **Systems** or **Health Alerts** tables on **TrueNAS → Overview** (including backend health staleness), a page-level amber banner (**Some TrueNAS readings are stale**: `An online Pulse agent does not confirm that TrueNAS is still updating. Health alerts may be missing or still reflect an earlier poll.`) appears without treating a stale linked agent as stale TrueNAS collection, while initial `pending` discovery stays quiet unless backend health explicitly marks the resource stale. The banner also names up to three stale systems, longest silence first (ranking systems that have never delivered a reading since startup first), with the age of each system's last TrueNAS reading (`Last TrueNAS reading: ...`, counting any remaining systems as `more system` / `more systems`), using the TrueNAS source's own last reading time rather than a linked agent's refresh time so operators on desktop and touch screens can see which appliance went quiet without hovering row badges. When no system is stale and only **Health Alerts** rows are stale, the banner counts them instead (`Affected: ... alert` / `alerts`). When TrueNAS reporting goes stale or hits a collection error, **Health Alerts** rows keep their **Critical**, **Warning**, and **Info** severity indicators, show an amber **Stale data** cue beneath the affected resource name, match stale labels and collection-error text in search, and display an amber drawer notice (`This alert reflects the last report received and may no longer be current.`) that clears automatically when live polling recovers.
 
 TrueNAS drive-health alerts that identify a specific disk remain disk-health
 evidence after they are dismissed in TrueNAS. Dismissal acknowledges the
@@ -96,8 +96,8 @@ snapshots and replication tasks as stale instead of leaving them green
   successful TrueNAS poll. Newer runs or failures may be missing.`) appears
   above the table (alongside the refresh-error notice if a protection refresh
   also failed). The banner also appends a detail line (`Last TrueNAS reading:
-  ...`) naming up to three affected TrueNAS systems, longest silence first,
-  with each system's last TrueNAS reading age (ignoring online linked agent
+  ...`) naming up to three affected TrueNAS systems, longest silence first
+  (ranking systems that have never delivered a reading since startup first), with each system's last TrueNAS reading age (ignoring online linked agent
   refreshes) and counting any remaining systems (`more system` / `more
   systems`), updating with active filters and search.
 - **Owning-system matching:** Pulse matches each event to its TrueNAS system by
@@ -205,7 +205,7 @@ health, temperature, and wear for affected disks show the last successful poll,
 not current conditions.`), hiding automatically when filters narrow to
 current-only disks or live polling recovers. The banner also shows a
 live-ticking detail line (`Last disk reading: ...`) naming up to three affected
-hosts longest silence first with each host's own last reading age and counting
+hosts longest silence first (ranking hosts that have never delivered a reading since startup first) with each host's own last reading age and counting
 any additional stale hosts (`more host` / `more hosts`). Clear physical
 disks switch from **Healthy** to amber **Stale** (leaving the **Healthy** filter
 and joining **Attention** and **Warning**), while **Replace Now** and **Needs
@@ -663,8 +663,8 @@ any displayed pool, dataset, or physical disk has stale TrueNAS readings
 (**Some TrueNAS storage readings are stale.** `Affected pool, dataset, and disk
 capacity, health, and temperature figures reflect the last successful TrueNAS
 poll, not current conditions.`), appending a detail line (`Last TrueNAS reading:
-...`) that names up to three affected TrueNAS systems, longest silence first,
-with each system's last TrueNAS reading age (ignoring online linked agent
+...`) that names up to three affected TrueNAS systems, longest silence first
+(ranking systems that have never delivered a reading since startup first), with each system's last TrueNAS reading age (ignoring online linked agent
 refreshes) and counts any remaining systems (`more system` / `more systems`),
 and hiding automatically when active status, storage type, or search filters
 narrow to current-only items or when live readings recover. Clear ZFS pools in

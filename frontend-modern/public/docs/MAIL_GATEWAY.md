@@ -122,7 +122,7 @@ Mail Gateway readings are stale.** `Affected uptime, mail-flow, quarantine, and
 queue figures reflect the last successful Mail Gateway poll, not current
 conditions.`), hiding automatically when active status or search filters narrow
 to current-only gateways or when live readings recover. The banner also names up
-to three affected gateways, longest silence first, with the age of each
+to three affected gateways, longest silence first (ranking gateways that have never delivered a reading since startup first), with the age of each
 gateway's own last Mail Gateway reading (`Last Mail Gateway reading: ...`,
 falling back to `(no report for <age>)` when only backend health staleness age
 is available, counting any remaining gateways as `more gateway` /
