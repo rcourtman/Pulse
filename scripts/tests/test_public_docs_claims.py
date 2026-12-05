@@ -984,6 +984,7 @@ class AIAutonomyHelpDocsTest(unittest.TestCase):
         ).read_text(encoding="utf-8")
 
         self.assertIn('"pulse_scheduler_claimed_poll_overdue_seconds"', progress_go)
+        self.assertIn('"pulse_scheduler_claimed_poll_count"', progress_go)
         self.assertIn('"pulse_scheduler_poll_planning_age_seconds"', progress_go)
         self.assertIn('"pulse_scheduler_poll_phase_age_seconds"', progress_go)
         self.assertIn('"pulse_scheduler_poll_phase_active"', progress_go)
@@ -996,7 +997,12 @@ class AIAutonomyHelpDocsTest(unittest.TestCase):
         )
         for phrase in (
             "task preparation, provider calls, rescheduling and recovery logging.",
-            "If `pulse_scheduler_queued_poll_overdue_seconds` and both claimed-poll stages stay at zero while expected poll counters stop moving, check `pulse_scheduler_poll_phase_age_seconds` and `pulse_scheduler_poll_phase_active` on successive scrapes:",
+            "`pulse_scheduler_claimed_poll_count` shows how many claims are still within budget and how many are overdue.",
+            "If `pulse_scheduler_queued_poll_overdue_seconds` and "
+            "`pulse_scheduler_claimed_poll_overdue_seconds` for both stages stay at zero "
+            "while expected poll counters stop moving, check "
+            "`pulse_scheduler_poll_phase_age_seconds` and `pulse_scheduler_poll_phase_active` "
+            "on successive scrapes:",
             "`availability_planning`: separate saved Availability catalog planning; this does not occupy an ordinary slot.",
             "On a multi-monitor server the counts are aggregated, so they cannot show which monitor has both slots occupied.",
             "For existing queries, `pulse_scheduler_poll_planning_age_seconds` still reports the oldest planning pass of either kind.",
