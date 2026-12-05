@@ -60,7 +60,7 @@ func TestDockerSupervisorAliasClearsOnlyItsOldImageUpdateAlert(t *testing.T) {
 
 func TestCheckDockerContainerImageUpdate(t *testing.T) {
 	// Create a manager for testing
-	m := NewManager()
+	m := newTestManager(t)
 
 	// Set the default delay hours - NewManager doesn't set this,
 	// it's normally set during config loading
@@ -448,7 +448,7 @@ func TestCheckDockerContainerImageUpdate(t *testing.T) {
 
 	t.Run("disabled by negative delay hours", func(t *testing.T) {
 		// Create manager with disabled update alerts
-		m2 := NewManager()
+		m2 := newTestManager(t)
 		m2.mu.Lock()
 		m2.config.DockerDefaults.UpdateAlertDelayHours = -1 // Disable
 		m2.mu.Unlock()
@@ -481,7 +481,7 @@ func TestCheckDockerContainerImageUpdate(t *testing.T) {
 
 func TestCheckDockerContainerImageUpdatePreservesDelayAcrossHostIDChange(t *testing.T) {
 	t.Parallel()
-	m := NewManager()
+	m := newTestManager(t)
 	m.mu.Lock()
 	m.config.DockerDefaults.UpdateAlertDelayHours = 24
 	m.mu.Unlock()
@@ -555,7 +555,7 @@ func TestCheckDockerContainerImageUpdatePreservesDelayAcrossHostIDChange(t *test
 
 func TestDockerUpdateTrackingCleanup(t *testing.T) {
 	t.Parallel()
-	m := NewManager()
+	m := newTestManager(t)
 
 	hostID := "docker-host-1"
 	prefix := "docker:" + hostID + "/"
@@ -668,7 +668,7 @@ func seedDockerUpdateAlert(t *testing.T, m *Manager, host models.DockerHost, con
 
 func TestUpdateConfigClearsDockerContainerUpdateAlertsWhenDisabled(t *testing.T) {
 	t.Parallel()
-	m := NewManager()
+	m := newTestManager(t)
 
 	host := models.DockerHost{
 		ID:          "docker-host-1",
@@ -707,7 +707,7 @@ func TestUpdateConfigClearsDockerContainerUpdateAlertsWhenDisabled(t *testing.T)
 
 func TestUpdateConfigKeepsDockerContainerUpdateAlertsWhenStillEnabled(t *testing.T) {
 	t.Parallel()
-	m := NewManager()
+	m := newTestManager(t)
 
 	host := models.DockerHost{
 		ID:          "docker-host-2",
@@ -754,7 +754,7 @@ func TestUpdateConfigKeepsDockerContainerUpdateAlertsWhenStillEnabled(t *testing
 
 func TestEvaluateDockerContainerClearsUpdateAlertWhenOverrideDisabled(t *testing.T) {
 	t.Parallel()
-	m := NewManager()
+	m := newTestManager(t)
 
 	host := models.DockerHost{
 		ID:          "docker-host-3",

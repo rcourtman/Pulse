@@ -16,7 +16,7 @@ func TestClearAlertNoLockConcurrentRecentlyResolved(t *testing.T) {
 		zerolog.SetGlobalLevel(origLevel)
 	})
 
-	manager := NewManager()
+	manager := newTestManager(t)
 	t.Cleanup(func() {
 		manager.Stop()
 	})

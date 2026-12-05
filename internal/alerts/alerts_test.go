@@ -518,6 +518,7 @@ func TestQuietHoursCategoryForResourceIncidentUsesIncidentCategoryMetadata(t *te
 func TestShouldSuppressNotificationTreatsQuietHoursEndMinuteAsInclusive(t *testing.T) {
 	t.Parallel()
 	m := fixedQuietHoursTestManager(
+		t,
 		time.Date(2026, time.April, 12, 23, 59, 31, 0, time.UTC),
 		QuietHours{
 			Enabled:  true,
@@ -21077,8 +21078,7 @@ func TestDefaultAlertConfigLeavesQuietHoursTimezoneUnset(t *testing.T) {
 
 func TestUpdateConfigNormalizesNotificationDeliveryTargets(t *testing.T) {
 	t.Parallel()
-	manager := NewManager()
-	t.Cleanup(manager.Stop)
+	manager := newTestManager(t)
 
 	config := manager.GetConfig()
 	config.Schedule.InitialNotify = " APPRISE "
@@ -21402,8 +21402,7 @@ func addDeliveryDiagnosisAlert(manager *Manager, alert *Alert) *Alert {
 
 func TestRecentlyResolvedPrunesExpiredEntriesOnInsert(t *testing.T) {
 	t.Parallel()
-	manager := NewManager()
-	t.Cleanup(manager.Stop)
+	manager := newTestManager(t)
 
 	manager.addRecentlyResolvedUnlocked(&ResolvedAlert{
 		Alert:        &Alert{ID: "expired-alert"},
@@ -21417,8 +21416,7 @@ func TestRecentlyResolvedPrunesExpiredEntriesOnInsert(t *testing.T) {
 
 func TestRecentlyResolvedCapsNewestEntries(t *testing.T) {
 	t.Parallel()
-	manager := NewManager()
-	t.Cleanup(manager.Stop)
+	manager := newTestManager(t)
 
 	start := time.Now().Add(-time.Minute)
 	for i := 0; i < maxRecentlyResolvedAlerts+3; i++ {
