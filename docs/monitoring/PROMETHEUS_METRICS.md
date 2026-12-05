@@ -304,6 +304,7 @@ in the same window without changing a rule or sending a test notification.
 | `pulse_scheduler_queue_wait_seconds` | Histogram | Wait time between task readiness and execution. |
 | `pulse_scheduler_claimed_poll_overdue_seconds` | Gauge | Seconds past one poll task timeout for the most overdue claimed poll, by stage. Zero if no claimed poll is over that budget. |
 | `pulse_scheduler_claimed_poll_count` | Gauge | Outstanding claimed polls in each `stage`, split by `budget="within"` or `budget="overdue"`. Zero for combinations with no matching work. |
+| `pulse_scheduler_claimed_poll_count_by_type` | Gauge | The same claim counts split by `instance_type` as well as `stage` and `budget`. Zero for combinations with no matching work. |
 | `pulse_scheduler_poll_planning_age_seconds` | Gauge | Seconds the oldest active poll planning pass has spent reading rosters, building the plan or putting work on the queue. Process-wide, without labels. Zero means no measurable planning wait, not healthy monitoring. |
 | `pulse_scheduler_poll_post_plan_age_seconds` | Gauge | Seconds since the oldest unfinished cycle entered post-planning work. Process-wide, without labels. Zero means no measurable post-planning work, not healthy monitoring. |
 | `pulse_scheduler_poll_phase_age_seconds` | Gauge | Seconds the oldest unfinished poll cycle or detached Availability plan has spent in each `phase`; zero if none. |
@@ -371,6 +372,14 @@ overdue, don't read the longest overdue duration as applying to all eight.
 Waiting claims have their own budgets; when admitted they get a fresh running
 budget. Without the process-wide limit, the running count spans all local
 worker pools and should not be compared with a process slot limit.
+
+Use `pulse_scheduler_claimed_poll_count_by_type{budget="overdue"} > 0` to see
+which scheduler task types are over budget. Keep `stage` visible: a PBS claim
+waiting for a slot does not mean a PBS request has started. The fixed type
+labels are `pve`, `pbs`, `pmg`, `availability`, and `unknown`. There are no
+connection or workspace labels. These counts describe worker activity, not
+provider success. Poll freshness and result counters still depend on a
+returned result.
 
 If `pulse_scheduler_queued_poll_overdue_seconds` and
 `pulse_scheduler_claimed_poll_overdue_seconds` for both stages stay at zero

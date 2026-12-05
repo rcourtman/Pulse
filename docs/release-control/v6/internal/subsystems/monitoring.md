@@ -6512,10 +6512,17 @@ claims and clock sample produce these counts and the existing maximum
 overdue age, with an explicit zero for each empty combination. A waiting
 claim gets a fresh running deadline on admission and cannot appear in both
 stages in one scrape. Removed or canceled running work counts until it
-returns; queued work does not count. There are no identity labels, new locks,
-poll decisions or watchdog decisions. `TestSchedulerScrapeShowsClaimOccupancy`
-exercises the Prometheus handler with two dispatchers sharing a limited worker
-pool, a blocked waiter, retirement and return, and a future queued poll.
+returns; queued work does not count. The companion
+`pulse_scheduler_claimed_poll_count_by_type` splits the same counts into
+fixed `instance_type` buckets (`pve`, `pbs`, `pmg`, `availability`, `unknown`),
+also emitting zero for empty combinations. Its counts sum to the unchanged
+stage and budget totals. There are no identity labels, new locks, poll
+decisions or watchdog decisions. `TestSchedulerScrapeShowsClaimOccupancy`
+exercises the Prometheus handler with mixed provider claims, two dispatchers
+sharing a limited worker pool, a blocked waiter, retirement and return, and a
+future queued poll. `TestSchedulerScrapeBoundsClaimProviderLabels` exercises
+a local worker and verifies that a noncanonical type goes into `unknown`
+without exposing a connection name or introducing a label value.
 
 Mock nodes are now shaped like real ones in the two facts Pulse uses to tell
 which agent runs on which node (`internal/mock/generator.go`). Each mock node
