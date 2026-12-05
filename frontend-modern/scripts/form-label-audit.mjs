@@ -31,6 +31,7 @@ const formControlElements = new Set(['input', 'select', 'textarea']);
 const nonTextInputTypes = new Set(['hidden', 'submit', 'button', 'reset']);
 const interactiveNestingTags = new Set(['button', 'a']);
 const dialogRoles = new Set(['dialog', 'alertdialog']);
+const targetBlankGuardedTags = new Set(['a', 'area', 'form']);
 const jsxUrlAttributes = new Set(['href', 'src', 'action', 'formAction', 'formaction']);
 const nonTextVoidElements = new Set([
   'br',
@@ -326,7 +327,7 @@ const hasAltAttribute = (attributes, sourceFile) =>
         attribute.initializer !== undefined),
   );
 
-const isUnsafeTargetBlankAnchor = (element, sourceFile) => {
+const isUnsafeTargetBlankElement = (element, sourceFile) => {
   const attributes = element.attributes.properties;
   const { attribute: targetAttr, overriddenBySpread: targetOverridden } = getLastAttribute(
     attributes,
@@ -360,20 +361,99 @@ const getStaticRole = (attributes, sourceFile) => {
   return getStaticString(attribute.initializer)?.trim().toLowerCase();
 };
 
-const hasJavascriptUrlScheme = (initializer) => {
+const getStaticTabIndexNumber = (attributes, sourceFile) => {
+  let index = -1;
+  for (let i = attributes.length - 1; i >= 0; i -= 1) {
+    const attribute = attributes[i];
+    if (
+      ts.isJsxAttribute(attribute) &&
+      ['tabIndex', 'tabindex'].includes(attribute.name.getText(sourceFile))
+    ) {
+      index = i;
+      break;
+    }
+  }
+  if (index < 0) return { value: undefined, overriddenBySpread: false };
+  const overriddenBySpread = attributes.slice(index + 1).some(ts.isJsxSpreadAttribute);
+  const attribute = attributes[index];
+  if (overriddenBySpread || !attribute.initializer) {
+    return { value: undefined, overriddenBySpread };
+  }
+  const staticString = getStaticString(attribute.initializer);
+  if (staticString !== undefined) {
+    const trimmed = staticString.trim();
+    if (/^[+-]?\d+$/.test(trimmed)) {
+      return { value: Number.parseInt(trimmed, 10), overriddenBySpread: false };
+    }
+    return { value: undefined, overriddenBySpread: false };
+  }
+  if (!ts.isJsxExpression(attribute.initializer) || !attribute.initializer.expression) {
+    return { value: undefined, overriddenBySpread: false };
+  }
+  let expr = attribute.initializer.expression;
+  while (ts.isParenthesizedExpression(expr)) expr = expr.expression;
+  if (ts.isNumericLiteral(expr)) {
+    return { value: Number.parseInt(expr.text, 10), overriddenBySpread: false };
+  }
+  if (ts.isPrefixUnaryExpression(expr) && ts.isNumericLiteral(expr.operand)) {
+    const num = Number.parseInt(expr.operand.text, 10);
+    if (expr.operator === ts.SyntaxKind.MinusToken) {
+      return { value: -num, overriddenBySpread: false };
+    }
+    if (expr.operator === ts.SyntaxKind.PlusToken) {
+      return { value: num, overriddenBySpread: false };
+    }
+  }
+  return { value: undefined, overriddenBySpread: false };
+};
+
+const hasDisabledAttribute = (attributes, sourceFile) => {
+  const { attribute, overriddenBySpread } = getLastAttribute(attributes, 'disabled', sourceFile);
+  if (overriddenBySpread) return true;
+  if (!attribute) return false;
+  if (!attribute.initializer) return true;
+  if (ts.isJsxExpression(attribute.initializer) && attribute.initializer.expression) {
+    let expr = attribute.initializer.expression;
+    while (ts.isParenthesizedExpression(expr)) expr = expr.expression;
+    if (expr.kind === ts.SyntaxKind.FalseKeyword) return false;
+  }
+  return true;
+};
+
+const isNativelyFocusableElement = (element, sourceFile) => {
+  const tag = getTagName(element, sourceFile);
+  if (tag === 'button' || tag === 'select' || tag === 'textarea') return true;
+  if (tag === 'input') return getInputType(element, sourceFile) !== 'hidden';
+  if (tag === 'a') {
+    return element.attributes.properties.some(
+      (attribute) => ts.isJsxAttribute(attribute) && attribute.name.getText(sourceFile) === 'href',
+    );
+  }
+  return false;
+};
+
+const getDangerousUrlScheme = (initializer) => {
+  const inspectText = (rawText) => {
+    // Browsers strip ASCII control chars and whitespace before parsing URL schemes.
+    const normalized = rawText.replace(/[\u0000-\u0020]+/g, '').toLowerCase();
+    if (normalized.startsWith('javascript:')) return 'javascript:';
+    if (normalized.startsWith('vbscript:')) return 'vbscript:';
+    if (normalized.startsWith('data:text/html')) return 'data:text/html';
+    if (normalized.startsWith('data:image/svg+xml')) return 'data:image/svg+xml';
+    return null;
+  };
   const staticValue = getStaticString(initializer);
   if (staticValue !== undefined) {
-    // Browsers strip ASCII control chars and whitespace before parsing URL schemes.
-    return /^javascript:/i.test(staticValue.replace(/[\u0000-\u0020]+/g, ''));
+    return inspectText(staticValue);
   }
   if (ts.isJsxExpression(initializer) && initializer.expression) {
     let expr = initializer.expression;
     while (ts.isParenthesizedExpression(expr)) expr = expr.expression;
     if (ts.isTemplateExpression(expr)) {
-      return /^javascript:/i.test(expr.head.text.replace(/[\u0000-\u0020]+/g, ''));
+      return inspectText(expr.head.text);
     }
   }
-  return false;
+  return null;
 };
 
 const hasExplicitAccessibleName = (element, sourceFile, labelForTargets, ancestorLabelFor) => {
@@ -484,10 +564,11 @@ for (const sourcePath of sourceFiles.sort()) {
   const iconNames = checkControlNames ? collectImportedIconNames(sourceFile) : new Set();
   const unlabelledControls = [];
 
-  const visit = (node, ancestorLabelFor, inForm, interactiveAncestor) => {
+  const visit = (node, ancestorLabelFor, inForm, interactiveAncestor, hiddenAncestor) => {
     let nextAncestorLabelFor = ancestorLabelFor;
     let nextInForm = inForm;
     let nextInteractiveAncestor = interactiveAncestor;
+    let nextHiddenAncestor = hiddenAncestor;
 
     if (ts.isJsxElement(node)) {
       const openingTag = getTagName(node.openingElement, sourceFile);
@@ -513,6 +594,9 @@ for (const sourcePath of sourceFiles.sort()) {
       if (interactiveNestingTags.has(openingTag)) {
         nextInteractiveAncestor = openingTag;
       }
+      if (isAriaHiddenTrue(node.openingElement.attributes.properties, sourceFile)) {
+        nextHiddenAncestor = true;
+      }
     }
 
     if (checkControlNames) {
@@ -523,6 +607,7 @@ for (const sourcePath of sourceFiles.sort()) {
           : undefined;
       if (element) {
         const tag = getTagName(element, sourceFile);
+        const attributes = element.attributes.properties;
         const position = sourceFile.getLineAndCharacterOfPosition(element.getStart(sourceFile));
         const location = `${relativePath}:${position.line + 1}:${position.character + 1}`;
 
@@ -544,7 +629,7 @@ for (const sourcePath of sourceFiles.sort()) {
         }
 
         if (tag === 'button') {
-          if (inForm && !hasExplicitTypeAttribute(element.attributes.properties, sourceFile)) {
+          if (inForm && !hasExplicitTypeAttribute(attributes, sourceFile)) {
             diagnostics.push(
               `${location} ` +
                 'native <button> inside <form> must specify an explicit type ("button", "submit", or "reset") to avoid unintended form submission',
@@ -567,40 +652,36 @@ for (const sourcePath of sourceFiles.sort()) {
           }
         }
 
-        if (tag === 'a') {
-          if (isInteractiveAnchor(element, sourceFile)) {
-            const attributes = element.attributes.properties;
-            const hasLabel =
-              attributes.some(ts.isJsxSpreadAttribute) ||
-              hasNonEmptyAttribute(
-                attributes,
-                ['aria-label', 'aria-labelledby', 'title'],
-                sourceFile,
-              );
-            const hasChildName =
-              ts.isJsxElement(node) &&
-              node.children.some((child) =>
-                nodeProvidesAccessibleName(child, sourceFile, iconNames),
-              );
-            if (!hasLabel && !hasChildName) {
-              diagnostics.push(
-                `${location} ` +
-                  'native <a> must have visible link text or an accessible name via aria-label, aria-labelledby, or title',
-              );
-            }
-          }
-          if (isUnsafeTargetBlankAnchor(element, sourceFile)) {
+        if (tag === 'a' && isInteractiveAnchor(element, sourceFile)) {
+          const hasLabel =
+            attributes.some(ts.isJsxSpreadAttribute) ||
+            hasNonEmptyAttribute(
+              attributes,
+              ['aria-label', 'aria-labelledby', 'title'],
+              sourceFile,
+            );
+          const hasChildName =
+            ts.isJsxElement(node) &&
+            node.children.some((child) => nodeProvidesAccessibleName(child, sourceFile, iconNames));
+          if (!hasLabel && !hasChildName) {
             diagnostics.push(
               `${location} ` +
-                'native <a target="_blank"> must include rel="noopener noreferrer" (or rel containing "noopener") to prevent reverse tabnabbing',
+                'native <a> must have visible link text or an accessible name via aria-label, aria-labelledby, or title',
             );
           }
         }
 
+        if (targetBlankGuardedTags.has(tag) && isUnsafeTargetBlankElement(element, sourceFile)) {
+          diagnostics.push(
+            `${location} ` +
+              `native <${tag} target="_blank"> must include rel="noopener noreferrer" (or rel containing "noopener") to prevent reverse tabnabbing`,
+          );
+        }
+
         if (
           tag === 'img' &&
-          !isAriaHiddenTrue(element.attributes.properties, sourceFile) &&
-          !hasAltAttribute(element.attributes.properties, sourceFile)
+          !isAriaHiddenTrue(attributes, sourceFile) &&
+          !hasAltAttribute(attributes, sourceFile)
         ) {
           diagnostics.push(
             `${location} ` +
@@ -608,33 +689,65 @@ for (const sourcePath of sourceFiles.sort()) {
           );
         }
 
-        if (
-          tag === 'iframe' &&
-          !isAriaHiddenTrue(element.attributes.properties, sourceFile) &&
-          !element.attributes.properties.some(ts.isJsxSpreadAttribute) &&
-          !hasNonEmptyAttribute(
-            element.attributes.properties,
-            ['title', 'aria-label', 'aria-labelledby'],
-            sourceFile,
-          )
-        ) {
-          diagnostics.push(
-            `${location} ` +
-              'native <iframe> must specify a non-empty title (or aria-label, aria-labelledby, or aria-hidden="true")',
-          );
+        if (tag === 'iframe') {
+          if (
+            !isAriaHiddenTrue(attributes, sourceFile) &&
+            !attributes.some(ts.isJsxSpreadAttribute) &&
+            !hasNonEmptyAttribute(
+              attributes,
+              ['title', 'aria-label', 'aria-labelledby'],
+              sourceFile,
+            )
+          ) {
+            diagnostics.push(
+              `${location} ` +
+                'native <iframe> must specify a non-empty title (or aria-label, aria-labelledby, or aria-hidden="true")',
+            );
+          }
+          for (const attribute of attributes) {
+            if (
+              ts.isJsxAttribute(attribute) &&
+              attribute.name.getText(sourceFile).toLowerCase() === 'srcdoc'
+            ) {
+              const attrPos = sourceFile.getLineAndCharacterOfPosition(
+                attribute.getStart(sourceFile),
+              );
+              diagnostics.push(
+                `${relativePath}:${attrPos.line + 1}:${attrPos.character + 1} ` +
+                  'native <iframe> must not use srcDoc/srcdoc (injects raw HTML); render sanitized content or a dedicated route instead',
+              );
+            }
+          }
         }
 
-        const roleValue = getStaticRole(element.attributes.properties, sourceFile);
+        const roleValue = getStaticRole(attributes, sourceFile);
+        if (
+          tag === 'svg' &&
+          roleValue === 'img' &&
+          !isAriaHiddenTrue(attributes, sourceFile) &&
+          !attributes.some(ts.isJsxSpreadAttribute)
+        ) {
+          const hasName =
+            hasNonEmptyAttribute(
+              attributes,
+              ['aria-label', 'aria-labelledby', 'title'],
+              sourceFile,
+            ) ||
+            (ts.isJsxElement(node) && hasSvgTitleChild(node, sourceFile));
+          if (!hasName) {
+            diagnostics.push(
+              `${location} ` +
+                'native <svg role="img"> must have an accessible name via aria-label, aria-labelledby, title, or a <title> child (or use aria-hidden="true" for decorative icons)',
+            );
+          }
+        }
+
         if (
           roleValue &&
           dialogRoles.has(roleValue) &&
-          !isAriaHiddenTrue(element.attributes.properties, sourceFile) &&
-          !element.attributes.properties.some(ts.isJsxSpreadAttribute) &&
-          !hasNonEmptyAttribute(
-            element.attributes.properties,
-            ['aria-label', 'aria-labelledby', 'title'],
-            sourceFile,
-          )
+          !isAriaHiddenTrue(attributes, sourceFile) &&
+          !attributes.some(ts.isJsxSpreadAttribute) &&
+          !hasNonEmptyAttribute(attributes, ['aria-label', 'aria-labelledby', 'title'], sourceFile)
         ) {
           diagnostics.push(
             `${location} ` +
@@ -642,27 +755,49 @@ for (const sourcePath of sourceFiles.sort()) {
           );
         }
 
-        for (const attribute of element.attributes.properties) {
+        const effectiveHidden = hiddenAncestor || isAriaHiddenTrue(attributes, sourceFile);
+        if (effectiveHidden) {
+          const hasSpread = attributes.some(ts.isJsxSpreadAttribute);
+          const tabIndex = getStaticTabIndexNumber(attributes, sourceFile);
+          const focusableByTabIndex =
+            !tabIndex.overriddenBySpread && tabIndex.value !== undefined && tabIndex.value >= 0;
+          const nativelyFocusable =
+            !hasSpread &&
+            isNativelyFocusableElement(element, sourceFile) &&
+            !hasDisabledAttribute(attributes, sourceFile) &&
+            tabIndex.value !== -1;
+          if (focusableByTabIndex || nativelyFocusable) {
+            diagnostics.push(
+              `${location} ` +
+                `focusable <${tag}> must not be aria-hidden="true" or nested inside an aria-hidden="true" ancestor (WCAG 4.1.2); remove aria-hidden, disable the control, or set tabIndex={-1}`,
+            );
+          }
+        }
+
+        for (const attribute of attributes) {
           if (!ts.isJsxAttribute(attribute) || !attribute.initializer) continue;
           const attrName = attribute.name.getText(sourceFile);
-          if (jsxUrlAttributes.has(attrName) && hasJavascriptUrlScheme(attribute.initializer)) {
-            const attrPos = sourceFile.getLineAndCharacterOfPosition(
-              attribute.getStart(sourceFile),
-            );
-            diagnostics.push(
-              `${relativePath}:${attrPos.line + 1}:${attrPos.character + 1} ` +
-                `JSX ${attrName} must not use a javascript: URL`,
-            );
+          if (jsxUrlAttributes.has(attrName)) {
+            const dangerousScheme = getDangerousUrlScheme(attribute.initializer);
+            if (dangerousScheme) {
+              const attrPos = sourceFile.getLineAndCharacterOfPosition(
+                attribute.getStart(sourceFile),
+              );
+              diagnostics.push(
+                `${relativePath}:${attrPos.line + 1}:${attrPos.character + 1} ` +
+                  `JSX ${attrName} must not use a ${dangerousScheme} URL`,
+              );
+            }
           }
         }
       }
     }
 
     ts.forEachChild(node, (child) =>
-      visit(child, nextAncestorLabelFor, nextInForm, nextInteractiveAncestor),
+      visit(child, nextAncestorLabelFor, nextInForm, nextInteractiveAncestor, nextHiddenAncestor),
     );
   };
-  visit(sourceFile, undefined, false, undefined);
+  visit(sourceFile, undefined, false, undefined, false);
 
   const allowedUnlabelled = PREEXISTING_UNLABELLED_CONTROL_LIMITS.get(relativePath) ?? 0;
   if (unlabelledControls.length > allowedUnlabelled) {

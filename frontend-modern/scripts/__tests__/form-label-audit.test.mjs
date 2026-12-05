@@ -353,23 +353,83 @@ describe('form label audit', () => {
     expect(result.stderr.match(/native <iframe> must specify a non-empty title/g)).toHaveLength(2);
   });
 
-  it('rejects javascript: URLs in JSX href, src, action, and formAction attributes', () => {
+  it('rejects javascript:, vbscript:, data:text/html, and data:image/svg+xml URLs and iframe srcDoc in JSX', () => {
     const result = runAudit(`export const Links = (props) => <>
       <a href="javascript:alert(1)">Bad link</a>
       <a href="  JaVaScRiPt:void(0)">Whitespace obfuscated</a>
       <a href={\`javascript:\${props.code}\`}>Template scheme</a>
+      <a href="vbscript:msgbox(1)">VBScript link</a>
+      <a href="data:text/html,<script>alert(1)</script>">Data HTML link</a>
+      <iframe title="Data SVG frame" src="data:image/svg+xml,<svg onload=alert(1)>" />
+      <iframe title="Raw srcDoc" srcDoc="<p>raw</p>" />
+      <iframe title="Lowercase srcdoc" srcdoc="<p>raw</p>" />
       <form action="javascript:submit()"><button type="submit" formAction="javascript:go()">Go</button></form>
       <iframe title="Bad frame" src="javascript:alert(1)" />
       <a href="https://example.com/docs">Safe https</a>
+      <img src="data:image/png;base64,AAAA" alt="Safe PNG data URI" />
       <a href={props.href}>Dynamic</a>
     </>;`);
 
     expect(result.status).toBe(1);
     expect(result.stderr.match(/must not use a javascript: URL/g)).toHaveLength(6);
     expect(result.stderr).toContain('JSX href must not use a javascript: URL');
+    expect(result.stderr).toContain('JSX href must not use a vbscript: URL');
+    expect(result.stderr).toContain('JSX href must not use a data:text/html URL');
+    expect(result.stderr).toContain('JSX src must not use a data:image/svg+xml URL');
     expect(result.stderr).toContain('JSX action must not use a javascript: URL');
     expect(result.stderr).toContain('JSX formAction must not use a javascript: URL');
     expect(result.stderr).toContain('JSX src must not use a javascript: URL');
+    expect(result.stderr.match(/native <iframe> must not use srcDoc\/srcdoc/g)).toHaveLength(2);
+  });
+
+  it('rejects target=_blank forms and areas missing rel noopener while allowing safe rel', () => {
+    const result = runAudit(`export const Targets = () => <>
+      <form action="/export" target="_blank"><button type="submit">Export</button></form>
+      <form action="/export" target="_blank" rel="external"><button type="submit">Export</button></form>
+      <form action="/export" target="_blank" rel="noopener noreferrer"><button type="submit">Safe</button></form>
+      <area href="https://example.com" alt="Zone" target="_blank" />
+      <area href="https://example.com" alt="Safe zone" target="_blank" rel="noopener noreferrer" />
+    </>;`);
+
+    expect(result.status).toBe(1);
+    expect(result.stderr.match(/native <form target="_blank"> must include rel=/g)).toHaveLength(2);
+    expect(result.stderr.match(/native <area target="_blank"> must include rel=/g)).toHaveLength(1);
+  });
+
+  it('rejects focusable elements that are aria-hidden or nested inside aria-hidden ancestors (WCAG 4.1.2)', () => {
+    const result = runAudit(`export const HiddenFocus = () => <>
+      <button type="button" aria-hidden="true">Hidden button</button>
+      <div aria-hidden="true"><a href="/nodes">Hidden link</a></div>
+      <div aria-hidden="true"><span tabIndex={0}>Hidden focusable span</span></div>
+      <button type="button" aria-hidden="true" tabIndex={-1}>Removed from tab order</button>
+      <button type="button" aria-hidden="true" disabled>Disabled hidden button</button>
+      <div aria-hidden="true"><input type="hidden" value="1" /><span>Decorative text</span></div>
+    </>;`);
+
+    expect(result.status).toBe(1);
+    expect(
+      result.stderr.match(/must not be aria-hidden="true" or nested inside an aria-hidden="true"/g),
+    ).toHaveLength(3);
+    expect(result.stderr).toContain('focusable <button>');
+    expect(result.stderr).toContain('focusable <a>');
+    expect(result.stderr).toContain('focusable <span>');
+  });
+
+  it('requires accessible names on native svg elements with role=img', () => {
+    const result = runAudit(`export const Icons = (props) => <>
+      <svg role="img"><path d="M0 0" /></svg>
+      <svg role="img" aria-label="   " />
+      <svg role="img" aria-label="Healthy status"><path d="M0 0" /></svg>
+      <svg role="img"><title>Healthy status</title><path d="M0 0" /></svg>
+      <svg role="img" aria-hidden="true" />
+      <svg role="img" {...props} />
+      <svg aria-hidden="true"><path d="M0 0" /></svg>
+    </>;`);
+
+    expect(result.status).toBe(1);
+    expect(
+      result.stderr.match(/native <svg role="img"> must have an accessible name/g),
+    ).toHaveLength(2);
   });
   // Every case runs the real audit CLI, which compiles fixtures with
   // TypeScript, in one or more fresh Node children. Vitest's 5-second default

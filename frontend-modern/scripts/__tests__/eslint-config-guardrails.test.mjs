@@ -466,15 +466,23 @@ describe('eslint UI safety and dark-mode contrast guardrails', () => {
     const errors = await lintSnippet(
       'src/features/alerts/UnsafePanel.tsx',
       `
-        export function run(el: HTMLElement, code: string, url: string) {
+        export function run(el: HTMLElement, range: Range, parser: DOMParser, code: string, url: string, mime: DOMParserSupportedType) {
           eval(code);
           setTimeout('console.log(1)', 10);
           const fn = new Function('return 1');
           location.href = 'javascript:void(0)';
+          el.innerHTML = '<span>raw</span>';
           el.outerHTML = '<div>x</div>';
           el.insertAdjacentHTML('beforeend', '<span>y</span>');
+          range.createContextualFragment('<span>frag</span>');
+          parser.parseFromString('<svg></svg>', 'image/svg+xml');
+          parser.parseFromString('<p>x</p>', 'text/html');
+          parser.parseFromString('<p>dyn</p>', mime);
           document.write('<p>z</p>');
           window.document.writeln('<p>w</p>');
+          window.open(url);
+          window.open(url, '');
+          window.open(url, undefined);
           window.open(url, '_blank');
           globalThis.open(url, '_blank', 'width=800');
           return fn();
@@ -488,26 +496,50 @@ describe('eslint UI safety and dark-mode contrast guardrails', () => {
     expect(ruleIds).toContain('no-implied-eval');
     expect(ruleIds).toContain('no-new-func');
     expect(ruleIds).toContain('no-script-url');
+    expect(messages).toContainEqual(expect.stringContaining('Avoid assigning to innerHTML'));
     expect(messages).toContainEqual(expect.stringContaining('Avoid assigning to outerHTML'));
     expect(messages).toContainEqual(expect.stringContaining('Avoid insertAdjacentHTML()'));
+    expect(messages).toContainEqual(
+      expect.stringContaining('Avoid Range.createContextualFragment()'),
+    );
+    expect(
+      messages.filter((message) => message.includes('Avoid DOMParser.parseFromString()')),
+    ).toHaveLength(3);
     expect(messages).toContainEqual(expect.stringContaining('Avoid document.write()'));
     expect(messages).toContainEqual(expect.stringContaining('Avoid document.writeln()'));
+    expect(messages).toContainEqual(
+      expect.stringContaining('window.open(url) defaults target to "_blank" without noopener'),
+    );
     expect(
       messages.filter((message) => message.includes('window.open(..., "_blank") must pass')),
-    ).toHaveLength(2);
+    ).toHaveLength(4);
 
     const safeErrors = await lintSnippet(
       'src/features/alerts/SafePanel.tsx',
       `
-        export function openSafe(url: string, features: string) {
+        export function openSafe(url: string, features: string, parser: DOMParser) {
           window.open(url, '_blank', 'noopener,noreferrer');
           window.open(url, '_blank', features);
           window.open(url, '_self');
+          parser.parseFromString('<root />', 'application/xml');
           setTimeout(() => undefined, 10);
         }
       `,
     );
     expect(safeErrors).toEqual([]);
+
+    // Audited post-DOMPurify markdown/SVG renderers retain imperative innerHTML access
+    // while still enforcing outerHTML/insertAdjacentHTML/DOMParser blocks.
+    const auditedInnerHtmlErrors = await lintSnippet(
+      'src/features/docs/docMarkdown.ts',
+      `
+        export function rewrite(el: HTMLElement, html: string) {
+          el.innerHTML = html;
+          return el.innerHTML;
+        }
+      `,
+    );
+    expect(auditedInnerHtmlErrors).toEqual([]);
 
     // Explicit opt-in upgradeNavigation helper remains exempt for preserveOpener.
     const upgradeNavErrors = await lintSnippet(
@@ -528,11 +560,16 @@ describe('eslint UI safety and dark-mode contrast guardrails', () => {
     expect(testErrors).toEqual([]);
   });
 
-  it('enforces apiClient fetch boundaries across pages, hooks, and stores while allowing static Docs asset fetch', async () => {
+  it('enforces apiClient fetch boundaries across all production source while allowing apiClient and static Docs fetches', async () => {
     for (const filePath of [
+      'src/App.tsx',
       'src/pages/ExamplePage.tsx',
       'src/hooks/useExampleData.ts',
       'src/stores/exampleStore.ts',
+      'src/utils/exampleHelper.ts',
+      'src/contexts/exampleContext.ts',
+      'src/routing/exampleRoute.ts',
+      'src/api/exampleModule.ts',
     ]) {
       const errors = await lintSnippet(
         filePath,
@@ -548,31 +585,52 @@ describe('eslint UI safety and dark-mode contrast guardrails', () => {
       `export async function loadDoc() { return fetch('/docs/README.md'); }`,
     );
     expect(docsErrors).toEqual([]);
+
+    const apiClientErrors = await lintSnippet(
+      'src/utils/apiClient.ts',
+      `export async function probe() { return fetch('/api/health'); }`,
+    );
+    expect(apiClientErrors).toEqual([]);
   });
 
-  it('enforces governed responseUtils JSON parsing across API modules while preserving collection and onboarding boundaries', async () => {
+  it('enforces governed responseUtils JSON parsing and collection guards across API modules with tracked ratchets', async () => {
     const resourceErrors = await lintSnippet(
       'src/api/resources.ts',
       `
-        export async function load(res: Response, text: string) {
-          if (res.status === 404) return null;
-          const a = await res.json();
+        export async function load(response: Response, text: string, items?: string[]) {
+          if (response.status === 404) return items ?? [];
+          const a = await response.json();
           const b = JSON.parse(text);
           return { a, b };
         }
       `,
     );
     const resourceMessages = resourceErrors.map((entry) => entry.message);
+    expect(resourceMessages).toContainEqual(expect.stringContaining('isAPIResponseStatus'));
     expect(resourceMessages).toContainEqual(
       expect.stringContaining('Parse through parseRequiredAPIResponse'),
     );
     expect(resourceMessages).toContainEqual(
       expect.stringContaining('Parse through the shared responseUtils parsers'),
     );
+    expect(resourceMessages).toContainEqual(expect.stringContaining('Do not fall back to []'));
 
-    // Collection-governed modules enforce status, parsing, and collection rules together.
-    const alertsErrors = await lintSnippet(
-      'src/api/alerts.ts',
+    // New API modules also enforce status, parsing, and collection rules by default.
+    const newApiErrors = await lintSnippet(
+      'src/api/newEndpoint.ts',
+      `
+        export function normalize(items?: string[]) {
+          return Array.isArray(items) ? items : [];
+        }
+      `,
+    );
+    expect(newApiErrors.map((entry) => entry.message)).toContainEqual(
+      expect.stringContaining('Do not normalize with Array.isArray(x) ? x : []'),
+    );
+
+    // Pre-existing collection-ratchet files still enforce status and parsing rules.
+    const truenasErrors = await lintSnippet(
+      'src/api/truenas.ts',
       `
         export async function load(response: Response, items?: string[]) {
           if (response.status === 404) return items ?? [];
@@ -580,19 +638,19 @@ describe('eslint UI safety and dark-mode contrast guardrails', () => {
         }
       `,
     );
-    const alertsMessages = alertsErrors.map((entry) => entry.message);
-    expect(alertsMessages).toContainEqual(expect.stringContaining('isAPIResponseStatus'));
-    expect(alertsMessages).toContainEqual(
+    const truenasMessages = truenasErrors.map((entry) => entry.message);
+    expect(truenasMessages).toContainEqual(expect.stringContaining('isAPIResponseStatus'));
+    expect(truenasMessages).toContainEqual(
       expect.stringContaining('Parse through parseRequiredAPIResponse'),
     );
-    expect(alertsMessages).toContainEqual(expect.stringContaining('Do not fall back to []'));
+    expect(truenasMessages).not.toContainEqual(expect.stringContaining('Do not fall back to []'));
 
-    // Pre-existing onboarding.ts remains exempt from raw parsing while keeping status checks.
+    // Pre-existing onboarding.ts remains exempt from raw parsing and collection fallback while keeping status checks.
     const onboardingErrors = await lintSnippet(
       'src/api/onboarding.ts',
       `
-        export async function load(response: Response) {
-          if (response.status === 404) return null;
+        export async function load(response: Response, items?: string[]) {
+          if (response.status === 404) return items ?? [];
           return response.json();
         }
       `,
@@ -601,6 +659,9 @@ describe('eslint UI safety and dark-mode contrast guardrails', () => {
     expect(onboardingMessages).toContainEqual(expect.stringContaining('isAPIResponseStatus'));
     expect(onboardingMessages).not.toContainEqual(
       expect.stringContaining('Parse through parseRequiredAPIResponse'),
+    );
+    expect(onboardingMessages).not.toContainEqual(
+      expect.stringContaining('Do not fall back to []'),
     );
   });
 });
