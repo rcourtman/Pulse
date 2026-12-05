@@ -5,6 +5,7 @@ import {
   getPlatformResourceStaleNotice,
   getResourceStaleness,
 } from '@/features/platformPage/resourceStaleness';
+import { getSourceLastReadingMs } from '@/features/platformPage/staleSourceSummary';
 import {
   getTrueNASDatasetStateSummary,
   getTrueNASProviderSourceNotice,
@@ -907,6 +908,8 @@ export function getTrueNASStorageIssue(
 
 export type TrueNASProtectionStaleNotice = TrueNASStaleNotice & {
   systemName: string;
+  systemId?: string;
+  lastReadingMs?: number | null;
   age?: string;
 };
 
@@ -931,6 +934,7 @@ const buildTrueNASSystemStaleNotice = (system: Resource): TrueNASProtectionStale
     asTrimmedString(system.name) ||
     asTrimmedString(system.truenas?.hostname) ||
     system.id;
+  const lastReadingMs = getSourceLastReadingMs(system, 'truenas');
   const baseNotice = getTrueNASProviderSourceNotice(system);
   const staleness = getResourceStaleness(system);
   const age = staleness?.age ?? undefined;
@@ -944,6 +948,8 @@ const buildTrueNASSystemStaleNotice = (system: Resource): TrueNASProtectionStale
       ...baseNotice,
       detail,
       systemName,
+      systemId: system.id,
+      lastReadingMs,
       ...(age ? { age } : {}),
     };
   }
@@ -954,6 +960,8 @@ const buildTrueNASSystemStaleNotice = (system: Resource): TrueNASProtectionStale
         ? `No TrueNAS report from ${systemName} for ${age}`
         : `TrueNAS has not updated ${systemName} recently`,
       systemName,
+      systemId: system.id,
+      lastReadingMs,
       ...(age ? { age } : {}),
     };
   }
@@ -962,6 +970,8 @@ const buildTrueNASSystemStaleNotice = (system: Resource): TrueNASProtectionStale
       badge: 'Stale data',
       detail: `TrueNAS system ${systemName} is offline in Pulse`,
       systemName,
+      systemId: system.id,
+      lastReadingMs,
     };
   }
   return null;

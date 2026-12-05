@@ -16,6 +16,10 @@ import {
   type PlatformTableFilterOption,
   withPlatformStatusCounts,
 } from '@/features/platformPage/sharedPlatformPage';
+import {
+  describeStaleSourceItems,
+  type StaleSourceItem,
+} from '@/features/platformPage/staleSourceSummary';
 import type { Resource, ResourceAvailabilityMeta } from '@/types/resource';
 import { buildDockerPath } from '@/routing/resourceLinks';
 import { formatAbsoluteTime } from '@/utils/format';
@@ -34,7 +38,7 @@ import {
   type DockerComposeApplication,
 } from './dockerComposeApplication';
 import { useDockerHostIdentities } from './dockerHostIdentity';
-import { dockerComposeMembership } from './dockerPageModel';
+import { dockerComposeMembership, summarizeStaleDockerApplicationHosts } from './dockerPageModel';
 import { DockerComposeDeployments } from './DockerComposeDeployments';
 import { DockerLiveLogs } from './DockerLiveLogs';
 import { DockerStaleDataCue } from './DockerNativeTableShared';
@@ -343,6 +347,28 @@ function ApplicationDetail(props: { app: DockerComposeApplication; refresh: () =
   );
 }
 
+const DockerApplicationsStaleDetail = (props: { items: readonly StaleSourceItem[] }) => {
+  const now = useRelativeTimeNow();
+  const detail = () =>
+    describeStaleSourceItems(props.items, now(), {
+      sourceLabel: 'Docker',
+      moreNoun: ['more host', 'more hosts'],
+    });
+  return (
+    <Show when={detail()}>
+      {(text) => (
+        <p
+          class="mt-1 text-xs font-medium leading-5"
+          aria-live="off"
+          data-testid="docker-applications-stale-notice-detail"
+        >
+          {text()}
+        </p>
+      )}
+    </Show>
+  );
+};
+
 export function DockerApplications(props: {
   hosts: Resource[];
   containers: Resource[];
@@ -443,6 +469,9 @@ export function DockerApplications(props: {
   const hasStaleDisplayedApplications = createMemo(() =>
     filteredEntries().some((entry) => Boolean(entry.staleness)),
   );
+  const staleDisplayedHosts = createMemo<StaleSourceItem[]>(() =>
+    hasStaleDisplayedApplications() ? summarizeStaleDockerApplicationHosts(filteredEntries()) : [],
+  );
   const countForStatus = (value: DockerApplicationStatusFilter) => filterEntries(value).length;
   const hasActiveFilters = () => search().trim().length > 0 || statusFilter() !== 'all';
   const resetFilters = () => {
@@ -501,6 +530,7 @@ export function DockerApplications(props: {
                   <strong>Some Compose application readings are stale.</strong> Affected service,
                   container, and status figures reflect the last successful Docker report, not
                   current conditions.
+                  <DockerApplicationsStaleDetail items={staleDisplayedHosts()} />
                 </InlineNotice>
               </Show>
               <PlatformTableShell

@@ -1,4 +1,8 @@
 import { getResourceStaleness } from '@/features/platformPage/resourceStaleness';
+import {
+  getSourceLastReadingMs,
+  type StaleSourceItem,
+} from '@/features/platformPage/staleSourceSummary';
 import { getResourceSourceStatus } from '@/utils/resourceSourceHealth';
 import { resolveResourcePlatformType } from '@/utils/sourcePlatforms';
 import { matchesSearchTermSplit, splitSearchExclusions } from '@/utils/searchQuery';
@@ -265,6 +269,94 @@ export const getDockerStaleNotice = (
     age,
     detail: sourceError ? `${base} Last error: ${sourceError}` : base,
   };
+};
+
+const isImpairedDockerSourceStatus = (status: unknown): boolean => {
+  const normalized = normalizeDockerToken(status);
+  return normalized === 'stale' || DOCKER_ERROR_SOURCE_STATUSES.has(normalized);
+};
+
+// Read only the impaired source's own lastSeen timestamp so a connected host
+// agent cannot mask a silent Docker collector on the same host.
+export const getDockerResourceLastReadingMs = (resource: Resource | undefined): number | null => {
+  if (!resource) return null;
+  const dockerSource = getResourceSourceStatus(resource, 'docker');
+  const agentSource = getResourceSourceStatus(resource, 'agent');
+  if (isImpairedDockerSourceStatus(dockerSource?.status)) {
+    return getSourceLastReadingMs(resource, 'docker');
+  }
+  if (isImpairedDockerSourceStatus(agentSource?.status)) {
+    return getSourceLastReadingMs(resource, 'agent');
+  }
+  return getSourceLastReadingMs(resource, 'docker') ?? getSourceLastReadingMs(resource, 'agent');
+};
+
+export interface DockerStaleApplicationHostEntry {
+  app: {
+    hostId: string;
+    host?: Resource;
+    containers: Resource[];
+  };
+  hostLabel: string;
+  staleness: DockerStaleNotice | null;
+}
+
+export const summarizeStaleDockerApplicationHosts = (
+  entries: readonly DockerStaleApplicationHostEntry[],
+): StaleSourceItem[] => {
+  const byHost = new Map<string, StaleSourceItem>();
+  for (const entry of entries) {
+    if (!entry.staleness) continue;
+    const staleResources: Resource[] = [];
+    if (entry.app.host && getDockerStaleNotice(entry.app.host)) {
+      staleResources.push(entry.app.host);
+    }
+    for (const container of entry.app.containers) {
+      if (getDockerStaleNotice(container)) staleResources.push(container);
+    }
+    let lastReadingMs: number | null = null;
+    let reportedAge: string | null = entry.staleness.age ?? null;
+    for (const resource of staleResources) {
+      const ms = getDockerResourceLastReadingMs(resource);
+      if (ms !== null && (lastReadingMs === null || ms < lastReadingMs)) {
+        lastReadingMs = ms;
+      }
+      if (!reportedAge) {
+        reportedAge = getResourceStaleness(resource)?.age ?? null;
+      }
+    }
+    const name =
+      entry.hostLabel !== '—'
+        ? entry.hostLabel
+        : asTrimmedString(entry.app.host?.displayName) ||
+          asTrimmedString(entry.app.host?.name) ||
+          entry.app.hostId;
+    const existing = byHost.get(entry.app.hostId);
+    if (!existing) {
+      byHost.set(entry.app.hostId, {
+        id: entry.app.hostId,
+        name,
+        lastReadingMs,
+        reportedAge,
+      });
+    } else {
+      if (
+        lastReadingMs !== null &&
+        (existing.lastReadingMs === null || lastReadingMs < existing.lastReadingMs)
+      ) {
+        existing.lastReadingMs = lastReadingMs;
+      }
+      if (!existing.reportedAge && reportedAge) {
+        existing.reportedAge = reportedAge;
+      }
+    }
+  }
+  return [...byHost.values()].sort((a, b) => {
+    if (a.lastReadingMs === b.lastReadingMs) return a.name.localeCompare(b.name);
+    if (a.lastReadingMs === null) return 1;
+    if (b.lastReadingMs === null) return -1;
+    return a.lastReadingMs - b.lastReadingMs;
+  });
 };
 
 // Keep failure/attention verdicts ahead of staleness so operators still see
