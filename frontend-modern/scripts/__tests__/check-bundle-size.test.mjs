@@ -696,3 +696,151 @@ describe(
     });
   },
 );
+
+describe(
+  'CSP, link origin, importmap keys, and dist tree admission checks',
+  { timeout: cliCaseTimeout },
+  () => {
+    it('accepts same-origin root-relative icon links alongside nonced inline bootstrap tags', () => {
+      const f = fixture();
+      writeFileSync(path.join(f.root, 'dist/logo.svg'), '<svg></svg>\n');
+      f.transformHTML = (html) =>
+        `<link rel="icon" type="image/svg+xml" href="/logo.svg">\n` +
+        `<style nonce="__CSP_NONCE__">html { background: #fff; }</style>\n` +
+        `<script nonce="__CSP_NONCE__">window.__themeBoot = true;</script>\n` +
+        html;
+      const result = f.run();
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain('All chunks within budget.');
+    });
+
+    it.each([
+      ['imports', { 'solid-js': 'https://cdn.example.invalid/hijack-secret.js' }, 'hijack-secret.js'],
+      ['scopes', { '/': { app: '/assets/evil-secret.js' } }, 'evil-secret.js'],
+      ['extra', { token: 'leaked-secret' }, 'leaked-secret'],
+    ])(
+      'rejects importmap containing %s remapping or extra keys without echoing untrusted values',
+      (key, value, secretText) => {
+        const f = fixture();
+        f.map[key] = value;
+        const result = f.run();
+        expect(result.status).toBe(1);
+        expect(result.stdout).toContain('importmap in index.html must only contain an integrity block');
+        expect(result.stdout).not.toContain(secretText);
+      },
+    );
+
+    it.each([
+      ['plain inline module', '<script type="module">import("/assets/lazy-dddddddd.js");</script>'],
+      ['whitespace-padded uppercase module', '<script type=" MODULE ">console.log(1);</script>'],
+    ])('rejects %s scripts in built index.html', (_name, tag) => {
+      const f = fixture();
+      f.transformHTML = (html) => `${html}${tag}\n`;
+      const result = f.run();
+      expect(result.status).toBe(1);
+      expect(result.stdout).toContain('index.html must not contain inline module script tags');
+    });
+
+    it.each([
+      ['body onload', '<body onload="alert(\'xss-secret\')"></body>'],
+      ['link onerror', '<link rel="icon" href="/logo.svg" onerror="alert(\'xss-secret\')">'],
+      ['svg onload', '<svg onload="alert(\'xss-secret\')"></svg>'],
+    ])('rejects inline event handler (%s) without echoing handler text', (_name, tag) => {
+      const f = fixture();
+      f.transformHTML = (html) => `${html}${tag}\n`;
+      const result = f.run();
+      expect(result.status).toBe(1);
+      expect(result.stdout).toContain('index.html must not contain inline event handler attributes');
+      expect(result.stdout).not.toContain('xss-secret');
+    });
+
+    it('rejects <base> elements that violate CSP base-uri none without echoing href', () => {
+      const f = fixture();
+      f.transformHTML = (html) => `<base href="https://evil.invalid/base-secret/">\n${html}`;
+      const result = f.run();
+      expect(result.status).toBe(1);
+      expect(result.stdout).toContain('index.html must not contain a <base> element');
+      expect(result.stdout).not.toContain('base-secret');
+    });
+
+    it.each([
+      ['refresh', '<meta http-equiv="refresh" content="0;url=https://evil.invalid/redir-secret">'],
+      [
+        'Content-Security-Policy',
+        '<meta http-equiv=" Content-Security-Policy " content="default-src *">',
+      ],
+      [
+        'Content-Security-Policy-Report-Only',
+        '<meta http-equiv="Content-Security-Policy-Report-Only" content="default-src *">',
+      ],
+    ])('rejects http-equiv %s meta tags without echoing content', (_name, tag) => {
+      const f = fixture();
+      f.transformHTML = (html) => `${tag}\n${html}`;
+      const result = f.run();
+      expect(result.status).toBe(1);
+      expect(result.stdout).toContain(
+        'index.html must not contain http-equiv refresh or content-security-policy meta tags',
+      );
+      expect(result.stdout).not.toContain('redir-secret');
+    });
+
+    it.each([
+      ['preload', '<link rel="preload" as="script" href="/assets/lazy-dddddddd.js">'],
+      ['prefetch', '<link rel="prefetch" href="/assets/lazy-dddddddd.js">'],
+      ['preconnect', '<link rel="preconnect" href="https://cdn.example.invalid">'],
+      ['dns-prefetch', '<link rel="DNS-PREFETCH" href="//cdn.example.invalid">'],
+      ['prerender', '<link rel="prerender" href="/dashboard">'],
+    ])('rejects unverified %s link tags', (_name, tag) => {
+      const f = fixture();
+      f.transformHTML = (html) => `${tag}\n${html}`;
+      const result = f.run();
+      expect(result.status).toBe(1);
+      expect(result.stdout).toContain(
+        'index.html must not contain unverified preload, prefetch, preconnect, dns-prefetch, or prerender links',
+      );
+    });
+
+    it.each([
+      ['external https icon', '<link rel="icon" href="https://cdn.example.invalid/tracker-secret.svg">'],
+      ['protocol-relative icon', '<link rel="icon" href="//cdn.example.invalid/tracker-secret.svg">'],
+      ['javascript scheme icon', '<link rel="icon" href="javascript:alert(\'tracker-secret\')">'],
+      ['traversal icon path', '<link rel="icon" href="/../tracker-secret.svg">'],
+      ['relative non-root manifest', '<link rel="manifest" href="tracker-secret.webmanifest">'],
+      ['empty icon href', '<link rel="icon" href="">'],
+    ])('rejects %s without echoing untrusted href text', (_name, tag) => {
+      const f = fixture();
+      f.transformHTML = (html) => `${tag}\n${html}`;
+      const result = f.run();
+      expect(result.status).toBe(1);
+      expect(result.stdout).toContain(
+        'index.html link elements must use same-origin root-relative href paths',
+      );
+      expect(result.stdout).not.toContain('tracker-secret');
+    });
+
+    it.each(['assets/index-aaaaaaaa.js.map', 'assets/index-eeeeeeee.css.map', 'app.js.MAP'])(
+      'rejects leaked source map file %s in dist/',
+      (mapPath) => {
+        const f = fixture();
+        writeFileSync(path.join(f.root, 'dist', mapPath), '{"version":3}\n');
+        const result = f.run();
+        expect(result.status).toBe(1);
+        expect(result.stdout).toContain('dist/ must not contain source map (.map) files');
+      },
+    );
+
+    it.skipIf(process.platform === 'win32')(
+      'rejects symlinked files outside dist/assets/ inside dist/',
+      () => {
+        const f = fixture();
+        const outside = path.join(f.root, 'outside-secret.md');
+        writeFileSync(outside, 'secret outside dist\n');
+        mkdirSync(path.join(f.root, 'dist/docs'), { recursive: true });
+        symlinkSync(outside, path.join(f.root, 'dist/docs/secret.md'));
+        const result = f.run();
+        expect(result.status).toBe(1);
+        expect(result.stdout).toContain('dist/ contains an unreadable or irregular entry');
+      },
+    );
+  },
+);

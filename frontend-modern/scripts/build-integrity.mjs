@@ -8,12 +8,19 @@ import { join, posix } from 'node:path';
 import { JSDOM, VirtualConsole } from 'jsdom';
 
 /**
- * Verify the deployment-installability preload and SRI invariants against the
- * built index.html (see the subsystem contract clause on modulepreload posture):
- *   - the import map integrity block covers every JS asset in dist/assets
- *     (with no stale or off-inventory entries), and its values plus entry,
- *     modulepreload, and stylesheet integrity attributes match the actual bytes;
- *   - no unexpected non-module external script tags are present;
+ * Verify the deployment-installability preload, CSP, and SRI invariants against
+ * the built dist/ tree and index.html (see the subsystem contract clause on
+ * modulepreload posture):
+ *   - dist/ contains only regular directories/files (no symlinks or irregular
+ *     entries) and no leaked source map (.map) files;
+ *   - the import map contains only an integrity block covering every JS asset
+ *     in dist/assets (no imports/scopes remapping, no stale or off-inventory
+ *     entries), and its values plus entry, modulepreload, and stylesheet
+ *     integrity attributes match the actual bytes;
+ *   - no unexpected non-module external scripts, inline module scripts,
+ *     inline event handlers, <base> tags, meta refresh/CSP overrides,
+ *     unverified preload/prefetch/preconnect/dns-prefetch links, or off-origin
+ *     <link> hrefs are present;
  *   - modulepreload links reference only the entry chunk's static imports —
  *     preloading lazy route chunks (preloadDynamicChunks: true) would fetch
  *     the whole app at cold start and defeat route-level code splitting.
@@ -40,13 +47,9 @@ export function checkPreloadPosture(distDir) {
       const relative = `${prefix}${entry.name}`;
       const file = join(directory, entry.name);
       if (entry.isDirectory()) readAssets(file, `${relative}/`);
-      else if (entry.name.endsWith('.js')) {
-        if (!entry.isFile()) throw new Error('irregular JavaScript asset');
-        assets.set(relative, readFileSync(file));
-      } else if (entry.name.endsWith('.css')) {
-        if (!entry.isFile()) throw new Error('irregular CSS asset');
-        cssAssets.set(relative, readFileSync(file));
-      }
+      else if (!entry.isFile()) throw new Error('irregular asset entry');
+      else if (entry.name.endsWith('.js')) assets.set(relative, readFileSync(file));
+      else if (entry.name.endsWith('.css')) cssAssets.set(relative, readFileSync(file));
     }
   }
   try {
@@ -54,6 +57,27 @@ export function checkPreloadPosture(distDir) {
   } catch {
     errors.push('dist/assets/ JavaScript/CSS inventory is missing, unreadable or irregular');
     return errors;
+  }
+  // Go embeds all of dist/ and serves it unauthenticated. Reject irregular
+  // entries (such as symlinks) and leaked source maps anywhere in dist/.
+  let hasSourceMaps = false;
+  function auditDistTree(directory) {
+    if (!lstatSync(directory).isDirectory()) throw new Error('irregular dist directory');
+    for (const entry of readdirSync(directory, { withFileTypes: true })) {
+      const fullPath = join(directory, entry.name);
+      if (entry.isDirectory()) auditDistTree(fullPath);
+      else if (!entry.isFile()) throw new Error('irregular dist entry');
+      else if (entry.name.toLowerCase().endsWith('.map')) hasSourceMaps = true;
+    }
+  }
+  try {
+    auditDistTree(distDir);
+  } catch {
+    errors.push('dist/ contains an unreadable or irregular entry');
+    return errors;
+  }
+  if (hasSourceMaps) {
+    errors.push('dist/ must not contain source map (.map) files');
   }
   const hashes = new Map();
   function checkAssetIntegrity(inventory, kind, file, value, context) {
@@ -114,9 +138,15 @@ export function checkPreloadPosture(distDir) {
   const dom = new JSDOM(html, parserOptions);
   let importmaps;
   let entries;
+  let inlineModuleScripts;
   let unexpectedExternalScripts;
   let preloads;
   let stylesheets;
+  let hasBaseElement = false;
+  let hasForbiddenMeta = false;
+  let hasInlineEventHandler = false;
+  let hasForbiddenLinkRel = false;
+  let hasInvalidLinkHref = false;
   try {
     const document = dom.window.document;
     const htmlElements = (tag) =>
@@ -133,44 +163,110 @@ export function checkPreloadPosture(distDir) {
     const links = htmlElements('link');
     const asciiLower = (value) =>
       (value ?? '').replace(/[A-Z]/g, (character) => character.toLowerCase());
+    const trimAscii = (value) =>
+      (value ?? '').replace(/^[\t\n\f\r ]+|[\t\n\f\r ]+$/g, '');
+    const scriptType = (element) => trimAscii(asciiLower(element.getAttribute('type')));
+    hasBaseElement = htmlElements('base').length > 0;
+    hasForbiddenMeta = htmlElements('meta').some((element) => {
+      const equiv = trimAscii(asciiLower(element.getAttribute('http-equiv')));
+      return (
+        equiv === 'refresh' ||
+        equiv === 'content-security-policy' ||
+        equiv === 'content-security-policy-report-only'
+      );
+    });
+    hasInlineEventHandler = [...document.querySelectorAll('*')].some((element) =>
+      [...element.attributes].some((attribute) => /^on[a-z]/i.test(attribute.name)),
+    );
     importmaps = scripts
-      .filter((element) => asciiLower(element.getAttribute('type')) === 'importmap')
+      .filter((element) => scriptType(element) === 'importmap')
       .map((element) => ({ text: element.textContent, external: element.hasAttribute('src') }));
     entries = scripts
-      .filter(
-        (element) =>
-          asciiLower(element.getAttribute('type')) === 'module' && element.hasAttribute('src'),
-      )
+      .filter((element) => scriptType(element) === 'module' && element.hasAttribute('src'))
       .map((element) => ({
         src: element.getAttribute('src'),
         integrity: element.getAttribute('integrity'),
       }));
+    inlineModuleScripts = scripts.filter(
+      (element) => scriptType(element) === 'module' && !element.hasAttribute('src'),
+    );
     unexpectedExternalScripts = scripts.filter((element) => {
       if (!element.hasAttribute('src')) return false;
-      const type = asciiLower(element.getAttribute('type'));
+      const type = scriptType(element);
       return type !== 'module' && type !== 'importmap';
     });
-    const hasLinkRel = (element, token) =>
+    const relTokens = (element) =>
       asciiLower(element.getAttribute('rel'))
         .split(/[\t\n\f\r ]+/)
-        .includes(token);
-    preloads = links
-      .filter((element) => hasLinkRel(element, 'modulepreload'))
-      .map((element) => ({
-        href: element.getAttribute('href'),
-        integrity: element.getAttribute('integrity'),
-      }));
-    stylesheets = links
-      .filter((element) => hasLinkRel(element, 'stylesheet'))
-      .map((element) => ({
-        href: element.getAttribute('href'),
-        integrity: element.getAttribute('integrity'),
-      }));
+        .filter(Boolean);
+    const forbiddenLinkRels = new Set([
+      'preload',
+      'prefetch',
+      'preconnect',
+      'dns-prefetch',
+      'prerender',
+    ]);
+    const isSafeSameOriginHref = (rawHref) => {
+      const trimmed = trimAscii(rawHref);
+      if (!/^\/(?!\/)/.test(trimmed)) return false;
+      if (/[\x00-\x1f\\]/.test(trimmed)) return false;
+      const pathPart = trimmed.split(/[?#]/, 1)[0];
+      return !pathPart.split('/').some((segment) => segment === '.' || segment === '..');
+    };
+    preloads = [];
+    stylesheets = [];
+    for (const link of links) {
+      const tokens = relTokens(link);
+      if (tokens.some((token) => forbiddenLinkRels.has(token))) {
+        hasForbiddenLinkRel = true;
+      }
+      const isModulePreload = tokens.includes('modulepreload');
+      const isStylesheet = tokens.includes('stylesheet');
+      if (isModulePreload) {
+        preloads.push({
+          href: link.getAttribute('href'),
+          integrity: link.getAttribute('integrity'),
+        });
+      }
+      if (isStylesheet) {
+        stylesheets.push({
+          href: link.getAttribute('href'),
+          integrity: link.getAttribute('integrity'),
+        });
+      }
+      if (!isModulePreload && !isStylesheet && link.hasAttribute('href')) {
+        if (!isSafeSameOriginHref(link.getAttribute('href'))) {
+          hasInvalidLinkHref = true;
+        }
+      }
+    }
   } finally {
     dom.window.close();
   }
+  if (hasBaseElement) {
+    errors.push("index.html must not contain a <base> element (violates CSP base-uri 'none')");
+  }
+  if (hasForbiddenMeta) {
+    errors.push(
+      'index.html must not contain http-equiv refresh or content-security-policy meta tags',
+    );
+  }
+  if (hasInlineEventHandler) {
+    errors.push('index.html must not contain inline event handler attributes');
+  }
+  if (inlineModuleScripts.length > 0) {
+    errors.push('index.html must not contain inline module script tags');
+  }
   if (unexpectedExternalScripts.length > 0) {
     errors.push('index.html must not contain non-module external script tags');
+  }
+  if (hasForbiddenLinkRel) {
+    errors.push(
+      'index.html must not contain unverified preload, prefetch, preconnect, dns-prefetch, or prerender links',
+    );
+  }
+  if (hasInvalidLinkHref) {
+    errors.push('index.html link elements must use same-origin root-relative href paths');
   }
   for (const stylesheet of stylesheets) {
     const href = stylesheet.href?.match(/^\/assets\/(.+\.css)$/);
@@ -218,6 +314,9 @@ export function checkPreloadPosture(distDir) {
           'importmap in index.html has no integrity block (dynamic-import SRI unenforced)',
         );
       } else {
+        if (Object.keys(parsed).some((key) => key !== 'integrity')) {
+          errors.push('importmap in index.html must only contain an integrity block');
+        }
         integrity = parsed.integrity;
       }
     }
