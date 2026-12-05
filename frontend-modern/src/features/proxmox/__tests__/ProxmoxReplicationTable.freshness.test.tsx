@@ -574,4 +574,191 @@ describe('ProxmoxReplicationTable stale-reading presentation', () => {
       /^Next sync\s*in 3m$/,
     );
   });
+
+  it('deduplicates stale replication sources per Proxmox node, caps at three longest silence first, and ticks live', async () => {
+    vi.useFakeTimers();
+    const now = Date.parse('2026-12-05T12:00:00Z');
+    vi.setSystemTime(now);
+    try {
+      const nodeEu = makeNode({
+        id: 'pve:pve-eu-01',
+        name: 'pve-eu-01',
+        lastSeen: now - 10_000,
+        sources: ['agent', 'proxmox'],
+        proxmox: { instance: 'site-eu', nodeName: 'pve-eu-01', connectionHealth: 'stale' },
+        sourceStatus: {
+          agent: { status: 'online', lastSeen: new Date(now - 5_000).toISOString() },
+          proxmox: { status: 'stale', lastSeen: new Date(now - 5 * 3_600_000).toISOString() },
+        },
+      });
+      const nodeUs = makeNode({
+        id: 'pve:pve-us-01',
+        name: 'pve-us-01',
+        proxmox: { instance: 'site-us', nodeName: 'pve-us-01', connectionHealth: 'error' },
+        sourceStatus: {
+          proxmox: {
+            status: 'error',
+            error: 'API timeout',
+            lastSeen: new Date(now - 2 * 3_600_000).toISOString(),
+          },
+        },
+      });
+      const nodeAp = makeNode({
+        id: 'pve:pve-ap-01',
+        name: 'pve-ap-01',
+        proxmox: { instance: 'site-ap', nodeName: 'pve-ap-01', connectionHealth: 'stale' },
+        sourceStatus: {
+          proxmox: { status: 'stale', lastSeen: new Date(now - 40 * 60_000).toISOString() },
+        },
+      });
+      const nodeDr = makeNode({
+        id: 'pve:pve-dr-01',
+        name: 'pve-dr-01',
+        proxmox: { instance: 'site-dr', nodeName: 'pve-dr-01', connectionHealth: 'stale' },
+        sourceStatus: {
+          proxmox: { status: 'stale', lastSeen: '0001-01-01T00:00:00Z' },
+        },
+        health: {
+          verdict: 'stale',
+          reasons: [{ code: 'telemetry_stale', detail: '25m' }],
+        },
+      });
+      const nodeLive = makeNode({
+        id: 'pve:pve-live',
+        name: 'pve-live',
+        proxmox: { instance: 'site-live', nodeName: 'pve-live', connectionHealth: 'healthy' },
+        sourceStatus: {
+          proxmox: { status: 'online', lastSeen: new Date(now - 10_000).toISOString() },
+        },
+      });
+
+      // Two jobs share pve-eu-01 and must deduplicate into one named node entry.
+      const jobs: ReplicationJobWithPoll[] = [
+        makeJob({
+          id: 'eu-100-0',
+          instance: 'site-eu',
+          jobId: '100-0',
+          guestId: 100,
+          guestName: 'eu-db',
+          sourceNode: 'pve-eu-01',
+        }),
+        makeJob({
+          id: 'eu-101-0',
+          instance: 'site-eu',
+          jobId: '101-0',
+          guestId: 101,
+          guestName: 'eu-api',
+          sourceNode: 'pve-eu-01',
+        }),
+        makeJob({
+          id: 'us-200-0',
+          instance: 'site-us',
+          jobId: '200-0',
+          guestId: 200,
+          guestName: 'us-app',
+          sourceNode: 'pve-us-01',
+        }),
+        makeJob({
+          id: 'ap-300-0',
+          instance: 'site-ap',
+          jobId: '300-0',
+          guestId: 300,
+          guestName: 'ap-web',
+          sourceNode: 'pve-ap-01',
+        }),
+        makeJob({
+          id: 'dr-400-0',
+          instance: 'site-dr',
+          jobId: '400-0',
+          guestId: 400,
+          guestName: 'dr-vault',
+          sourceNode: 'pve-dr-01',
+        }),
+        makeJob({
+          id: 'live-500-0',
+          instance: 'site-live',
+          jobId: '500-0',
+          guestId: 500,
+          guestName: 'live-proxy',
+          sourceNode: 'pve-live',
+        }),
+      ];
+
+      mount(
+        () => jobs,
+        () => [nodeLive, nodeDr, nodeAp, nodeUs, nodeEu],
+      );
+
+      const detail = screen.getByTestId('proxmox-replication-stale-notice-detail');
+      expect(detail).toHaveAttribute('aria-live', 'off');
+      expect(detail).toHaveTextContent(
+        'Last Proxmox reading: pve-eu-01 5 hours ago, pve-us-01 2 hours ago, pve-ap-01 40 mins ago and 1 more node.',
+      );
+
+      // Search narrowing to dr-vault displays only pve-dr-01 with its reportedAge fallback.
+      const search = screen.getByPlaceholderText('Search jobs, guests, nodes');
+      await fireEvent.input(search, { target: { value: 'dr-vault' } });
+      expect(screen.getByTestId('proxmox-replication-stale-notice-detail')).toHaveTextContent(
+        'Last Proxmox reading: pve-dr-01 (no report for 25m).',
+      );
+
+      // Clear search and advance the shared clock by 61 minutes.
+      await fireEvent.input(search, { target: { value: '' } });
+      vi.advanceTimersByTime(61 * 60_000);
+      expect(screen.getByTestId('proxmox-replication-stale-notice-detail')).toHaveTextContent(
+        'Last Proxmox reading: pve-eu-01 6 hours ago, pve-us-01 3 hours ago, pve-ap-01 1 hour ago and 1 more node.',
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('uses the oldest Proxmox reading across an all-stale instance when a job falls back to instance scope', () => {
+    vi.useFakeTimers();
+    const now = Date.parse('2026-12-05T12:00:00Z');
+    vi.setSystemTime(now);
+    try {
+      const nodeA = makeNode({
+        id: 'pve:site-dr-a',
+        name: 'dr-a',
+        proxmox: { instance: 'site-dr', nodeName: 'dr-a', connectionHealth: 'stale' },
+        sourceStatus: {
+          proxmox: { status: 'stale', lastSeen: new Date(now - 3 * 3_600_000).toISOString() },
+        },
+      });
+      const nodeB = makeNode({
+        id: 'pve:site-dr-b',
+        name: 'dr-b',
+        proxmox: { instance: 'site-dr', nodeName: 'dr-b', connectionHealth: 'error' },
+        sourceStatus: {
+          proxmox: {
+            status: 'error',
+            error: '502 Bad Gateway',
+            lastSeen: new Date(now - 30 * 60_000).toISOString(),
+          },
+        },
+      });
+      const jobs: ReplicationJobWithPoll[] = [
+        makeJob({
+          id: 'dr-900-0',
+          instance: 'site-dr',
+          jobId: '900-0',
+          guestId: 900,
+          guestName: 'dr-core',
+          sourceNode: 'missing-node',
+        }),
+      ];
+
+      mount(
+        () => jobs,
+        () => [nodeA, nodeB],
+      );
+
+      expect(screen.getByTestId('proxmox-replication-stale-notice-detail')).toHaveTextContent(
+        'Last Proxmox reading: site-dr 3 hours ago.',
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

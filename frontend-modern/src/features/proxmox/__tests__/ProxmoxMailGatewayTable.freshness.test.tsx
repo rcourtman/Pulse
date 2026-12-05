@@ -292,4 +292,114 @@ describe('ProxmoxMailGatewayTable stale readings notice', () => {
     expect(screen.getByText('mail-gateway-edge')).toBeInTheDocument();
     expect(screen.queryByText('mail-gateway-core')).toBeNull();
   });
+
+  it('names up to three stale Mail Gateways longest silence first, ignores linked agent timestamps, and ticks live', () => {
+    vi.useFakeTimers();
+    const now = Date.parse('2026-12-05T12:00:00Z');
+    vi.setSystemTime(now);
+    try {
+      const oldestWithOnlineAgent: Resource = {
+        ...makeGateway({
+          id: 'pmg-eu',
+          name: 'mail-gateway-eu',
+          instanceId: 'pmg-eu',
+          pmgSourceStatus: 'stale',
+        }),
+        lastSeen: now - 10_000,
+        sourceStatus: {
+          agent: { status: 'online', lastSeen: new Date(now - 5_000).toISOString() },
+          pmg: { status: 'stale', lastSeen: new Date(now - 3 * 3_600_000).toISOString() },
+        },
+      };
+      const secondOldest: Resource = {
+        ...makeGateway({
+          id: 'pmg-us',
+          name: 'mail-gateway-us',
+          instanceId: 'pmg-us',
+          pmgSourceStatus: 'error',
+          pmgSourceError: '503 Service Unavailable',
+        }),
+        sourceStatus: {
+          pmg: {
+            status: 'error',
+            error: '503 Service Unavailable',
+            lastSeen: new Date(now - 50 * 60_000).toISOString(),
+          },
+        },
+      };
+      const thirdOldest: Resource = {
+        ...makeGateway({
+          id: 'pmg-ap',
+          name: 'mail-gateway-ap',
+          instanceId: 'pmg-ap',
+          pmgSourceStatus: 'stale',
+        }),
+        sourceStatus: {
+          pmg: { status: 'stale', lastSeen: new Date(now - 20 * 60_000).toISOString() },
+        },
+      };
+      const fourthReportedAgeOnly: Resource = {
+        ...makeGateway({
+          id: 'pmg-dr',
+          name: 'mail-gateway-dr',
+          instanceId: 'pmg-dr',
+          pmgSourceStatus: 'stale',
+          health: {
+            verdict: 'stale',
+            reasons: [{ code: 'telemetry_stale', detail: '16m' }],
+          },
+        }),
+        sourceStatus: {
+          pmg: { status: 'stale', lastSeen: '0001-01-01T00:00:00Z' },
+        },
+      };
+      const fresh: Resource = {
+        ...makeGateway({
+          id: 'pmg-live',
+          name: 'mail-gateway-live',
+          instanceId: 'pmg-live',
+          pmgSourceStatus: 'online',
+        }),
+        sourceStatus: {
+          pmg: { status: 'online', lastSeen: new Date(now - 10_000).toISOString() },
+        },
+      };
+
+      render(() => (
+        <ProxmoxMailGatewayTable
+          resources={[
+            fresh,
+            fourthReportedAgeOnly,
+            thirdOldest,
+            oldestWithOnlineAgent,
+            secondOldest,
+          ]}
+          emptyTitle="No gateways"
+          emptyDescription="No gateways"
+        />
+      ));
+
+      const detail = screen.getByTestId('proxmox-mail-gateway-stale-notice-detail');
+      expect(detail).toHaveAttribute('aria-live', 'off');
+      expect(detail).toHaveTextContent(
+        'Last Mail Gateway reading: mail-gateway-eu 3 hours ago, mail-gateway-us 50 mins ago, mail-gateway-ap 20 mins ago and 1 more gateway.',
+      );
+
+      // Search narrowing to mail-gateway-dr shows its reportedAge fallback and ignores Go zero-time.
+      const search = screen.getByPlaceholderText('Search Mail Gateways');
+      fireEvent.input(search, { target: { value: 'mail-gateway-dr' } });
+      expect(screen.getByTestId('proxmox-mail-gateway-stale-notice-detail')).toHaveTextContent(
+        'Last Mail Gateway reading: mail-gateway-dr (no report for 16m).',
+      );
+
+      // Clear search and advance the shared relative-time clock by 61 minutes.
+      fireEvent.input(search, { target: { value: '' } });
+      vi.advanceTimersByTime(61 * 60_000);
+      expect(screen.getByTestId('proxmox-mail-gateway-stale-notice-detail')).toHaveTextContent(
+        'Last Mail Gateway reading: mail-gateway-eu 4 hours ago, mail-gateway-us 1 hour ago, mail-gateway-ap 1 hour ago and 1 more gateway.',
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
