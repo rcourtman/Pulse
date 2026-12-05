@@ -661,4 +661,176 @@ describe('DockerApplications', () => {
       vi.useRealTimers();
     }
   });
+
+  it('names up to three stale Docker hosts longest silence first, ignores online linked agent lastSeen and zero-time, deduplicates apps per host, and updates with filters', async () => {
+    const fixedNowMs = Date.parse('2026-12-05T08:00:00Z');
+    vi.useFakeTimers();
+    vi.setSystemTime(fixedNowMs);
+    try {
+      window.history.replaceState({}, '', '/docker/applications');
+
+      const hosts: Resource[] = [
+        // Longest silence: 2h ago on docker source; linked agent is still online 10s ago and must be ignored.
+        {
+          ...makeHost('host-edge', 'docker-edge'),
+          lastSeen: fixedNowMs - 10_000,
+          sourceStatus: {
+            docker: { status: 'stale', lastSeen: '2026-12-05T06:00:00Z' },
+            agent: { status: 'online', lastSeen: '2026-12-05T07:59:50Z' },
+          },
+        },
+        // Second silence: 45m ago, running two Compose apps (must deduplicate to one host entry).
+        {
+          ...makeHost('host-prod', 'docker-prod'),
+          sourceStatus: {
+            docker: { status: 'error', error: 'daemon timeout', lastSeen: '2026-12-05T07:15:00Z' },
+          },
+        },
+        // Third silence: 18m ago.
+        {
+          ...makeHost('host-lab', 'docker-lab'),
+          sourceStatus: {
+            docker: { status: 'stale', lastSeen: '2026-12-05T07:42:00Z' },
+          },
+        },
+        // Fourth stale host: Go zero-time with backend telemetry_stale age fallback (counts as "+1 more host").
+        {
+          ...makeHost('host-backup', 'docker-backup'),
+          sourceStatus: {
+            docker: { status: 'stale', lastSeen: '0001-01-01T00:00:00Z' },
+          },
+          health: {
+            verdict: 'stale',
+            reasons: [{ code: 'telemetry_stale', detail: '22m' }],
+          },
+        },
+        // Fresh host must never appear in the stale host detail line.
+        {
+          ...makeHost('host-fresh', 'docker-fresh'),
+          sourceStatus: {
+            docker: { status: 'online', lastSeen: '2026-12-05T07:59:45Z' },
+          },
+        },
+      ];
+
+      const containers: Resource[] = [
+        makeContainer({
+          id: 'c-edge-1',
+          name: 'edge-proxy',
+          docker: {
+            hostSourceId: 'host-edge',
+            hostname: 'docker-edge',
+            containerId: 'c-edge-1',
+            containerState: 'running',
+            labels: {
+              'com.docker.compose.project': 'edge-ingress',
+              'com.docker.compose.service': 'proxy',
+            },
+          },
+        }),
+        makeContainer({
+          id: 'c-prod-1',
+          name: 'prod-media',
+          docker: {
+            hostSourceId: 'host-prod',
+            hostname: 'docker-prod',
+            containerId: 'c-prod-1',
+            containerState: 'running',
+            labels: {
+              'com.docker.compose.project': 'media-stack',
+              'com.docker.compose.service': 'app',
+            },
+          },
+        }),
+        makeContainer({
+          id: 'c-prod-2',
+          name: 'prod-metrics',
+          docker: {
+            hostSourceId: 'host-prod',
+            hostname: 'docker-prod',
+            containerId: 'c-prod-2',
+            containerState: 'running',
+            labels: {
+              'com.docker.compose.project': 'metrics-stack',
+              'com.docker.compose.service': 'prom',
+            },
+          },
+        }),
+        makeContainer({
+          id: 'c-lab-1',
+          name: 'lab-app',
+          docker: {
+            hostSourceId: 'host-lab',
+            hostname: 'docker-lab',
+            containerId: 'c-lab-1',
+            containerState: 'running',
+            labels: {
+              'com.docker.compose.project': 'lab-stack',
+              'com.docker.compose.service': 'web',
+            },
+          },
+        }),
+        makeContainer({
+          id: 'c-backup-1',
+          name: 'backup-worker',
+          docker: {
+            hostSourceId: 'host-backup',
+            hostname: 'docker-backup',
+            containerId: 'c-backup-1',
+            containerState: 'running',
+            labels: {
+              'com.docker.compose.project': 'backup-stack',
+              'com.docker.compose.service': 'worker',
+            },
+          },
+        }),
+        makeContainer({
+          id: 'c-fresh-1',
+          name: 'fresh-web',
+          docker: {
+            hostSourceId: 'host-fresh',
+            hostname: 'docker-fresh',
+            containerId: 'c-fresh-1',
+            containerState: 'running',
+            labels: {
+              'com.docker.compose.project': 'fresh-stack',
+              'com.docker.compose.service': 'web',
+            },
+          },
+        }),
+      ];
+
+      render(() => (
+        <DockerHostIdentitiesProvider value={() => buildDockerHostIdentities(hosts)}>
+          <Router>
+            <Route
+              path="*"
+              component={() => (
+                <DockerApplications hosts={hosts} containers={containers} refresh={vi.fn()} />
+              )}
+            />
+          </Router>
+        </DockerHostIdentitiesProvider>
+      ));
+
+      const detail = screen.getByTestId('docker-applications-stale-notice-detail');
+      expect(detail).toHaveAttribute('aria-live', 'off');
+      expect(detail).toHaveTextContent(
+        'Last Docker reading: docker-edge 2 hours ago, docker-prod 45 mins ago, docker-lab 18 mins ago and 1 more host.',
+      );
+
+      // Narrowing search to the Go-zero-time host shows its telemetry_stale age fallback.
+      const searchInput = screen.getByPlaceholderText('Search Compose applications or hosts');
+      fireEvent.input(searchInput, { target: { value: 'backup-stack' } });
+      expect(screen.getByTestId('docker-applications-stale-notice-detail')).toHaveTextContent(
+        'Last Docker reading: docker-backup (no report for 22m).',
+      );
+
+      // Narrowing to the fresh stack hides the stale banner completely.
+      fireEvent.input(searchInput, { target: { value: 'fresh-stack' } });
+      expect(screen.queryByTestId('docker-applications-stale-notice')).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

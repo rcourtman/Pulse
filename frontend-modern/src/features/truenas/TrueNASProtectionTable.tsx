@@ -33,6 +33,11 @@ import {
   createTrueNASDetailState,
 } from './TrueNASTableFrame';
 import { getPlatformResourceDetailRowClass } from '@/features/platformPage/PlatformResourceDetailTableRow';
+import {
+  describeStaleSourceItems,
+  type StaleSourceItem,
+} from '@/features/platformPage/staleSourceSummary';
+import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 import type { RecoveryPoint } from '@/types/recovery';
 import type { Resource } from '@/types/resource';
 import {
@@ -331,6 +336,35 @@ const buildProtectionDetailSections = (
   ]);
 };
 
+const compareStaleSourceItems = (a: StaleSourceItem, b: StaleSourceItem): number => {
+  if (a.lastReadingMs === b.lastReadingMs) return a.name.localeCompare(b.name);
+  if (a.lastReadingMs === null) return 1;
+  if (b.lastReadingMs === null) return -1;
+  return a.lastReadingMs - b.lastReadingMs;
+};
+
+const TrueNASProtectionStaleDetail = (props: { items: readonly StaleSourceItem[] }) => {
+  const now = useRelativeTimeNow();
+  const detail = () =>
+    describeStaleSourceItems(props.items, now(), {
+      sourceLabel: 'TrueNAS',
+      moreNoun: ['more system', 'more systems'],
+    });
+  return (
+    <Show when={detail()}>
+      {(text) => (
+        <p
+          class="mt-1 text-xs font-medium leading-5"
+          aria-live="off"
+          data-testid="truenas-protection-stale-banner-detail"
+        >
+          {text()}
+        </p>
+      )}
+    </Show>
+  );
+};
+
 export const TrueNASProtectionTable: Component<{
   points: RecoveryPoint[];
   systems?: Resource[];
@@ -386,6 +420,37 @@ export const TrueNASProtectionTable: Component<{
   const hasStaleDisplayedRows = createMemo(() =>
     sortedRows().some((point) => staleNoticeByPointId().has(point.id)),
   );
+  const staleDisplayedSystems = createMemo<StaleSourceItem[]>(() => {
+    if (!hasStaleDisplayedRows()) return [];
+    const bySystem = new Map<string, StaleSourceItem>();
+    for (const point of sortedRows()) {
+      const notice = staleNoticeByPointId().get(point.id);
+      if (!notice) continue;
+      const id = notice.systemId || notice.systemName;
+      const lastReadingMs = notice.lastReadingMs ?? null;
+      const reportedAge = notice.age ?? null;
+      const existing = bySystem.get(id);
+      if (!existing) {
+        bySystem.set(id, {
+          id,
+          name: notice.systemName,
+          lastReadingMs,
+          reportedAge,
+        });
+      } else {
+        if (
+          lastReadingMs !== null &&
+          (existing.lastReadingMs === null || lastReadingMs < existing.lastReadingMs)
+        ) {
+          existing.lastReadingMs = lastReadingMs;
+        }
+        if (!existing.reportedAge && reportedAge) {
+          existing.reportedAge = reportedAge;
+        }
+      }
+    }
+    return [...bySystem.values()].sort(compareStaleSourceItems);
+  });
 
   return (
     <Show
@@ -448,6 +513,7 @@ export const TrueNASProtectionTable: Component<{
                   <strong>Some TrueNAS protection readings are stale.</strong> Affected snapshot and
                   replication outcomes reflect the last successful TrueNAS poll. Newer runs or
                   failures may be missing.
+                  <TrueNASProtectionStaleDetail items={staleDisplayedSystems()} />
                 </InlineNotice>
               </Show>
             </>
