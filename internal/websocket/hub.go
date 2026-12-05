@@ -965,22 +965,24 @@ func (h *Hub) sendInitialState(client *Client) {
 		log.Debug().Str("client", client.id).Msg("client disconnected while waiting to build initial state")
 		return
 	}
-	defer h.releaseStateBuildSlot()
-
-	log.Debug().Str("client", client.id).Msg("about to get state")
-	stateData := h.getStateForClient(client)
-	log.Debug().Str("client", client.id).Interface("stateType", fmt.Sprintf("%T", stateData)).Msg("got state for initial message")
-	stateData = h.prepareStateForBroadcast(stateData)
-
-	h.mu.RLock()
-	_, stillRegistered := h.clients[client]
-	h.mu.RUnlock()
+	var stillRegistered bool
+	dataLen, sent, err := func() (int, bool, error) {
+		defer h.releaseStateBuildSlot()
+		stateData := h.prepareStateForBroadcast(h.getStateForClient(client))
+		h.mu.RLock()
+		_, stillRegistered = h.clients[client]
+		h.mu.RUnlock()
+		if !stillRegistered {
+			return 0, false, nil
+		}
+		return client.queueFullState("initialState", stateData)
+	}()
+	// The frame and delta baseline are settled. A slow log sink must not
+	// hold the shared build slot away from other dashboards.
 	if !stillRegistered {
 		log.Debug().Str("client", client.id).Msg("client disconnected before initial state")
 		return
 	}
-
-	dataLen, sent, err := client.queueFullState("initialState", stateData)
 	if err != nil {
 		log.Error().Err(err).Str("client", client.id).Msg("failed to marshal initial state")
 		return
@@ -1011,12 +1013,10 @@ func (h *Hub) sendRequestedState(client *Client) {
 		log.Debug().Str("client", client.id).Msg("client disconnected while waiting to build requested state")
 		return
 	}
-	defer h.releaseStateBuildSlot()
-
-	_, sent, err := client.queueFullState(
-		"rawData",
-		h.prepareStateForBroadcast(h.getStateForClient(client)),
-	)
+	_, sent, err := func() (int, bool, error) {
+		defer h.releaseStateBuildSlot()
+		return client.queueFullState("rawData", h.prepareStateForBroadcast(h.getStateForClient(client)))
+	}()
 	if err != nil {
 		log.Error().Err(err).Str("client", client.id).Msg("failed to marshal state for requestData")
 		return
