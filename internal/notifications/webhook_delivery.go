@@ -1138,17 +1138,45 @@ func extractTelegramChatID(webhookURL string) (string, error) {
 		return "", FailfWithClass(NotificationFailureConfiguration, "chat_id parameter is empty")
 	}
 
-	// Validate that chat_id is numeric (Telegram chat IDs are always numeric)
-	// Handle negative IDs (group chats) and positive IDs (private chats)
+	// The Bot API accepts either a numeric chat identifier (negative for
+	// groups and channels, positive for private chats) or the public username
+	// of a channel or supergroup in the form @channelusername. Anything else
+	// would only be rejected by Telegram on every alert.
+	if strings.HasPrefix(chatID, "@") {
+		if !isTelegramPublicUsername(chatID[1:]) {
+			return "", FailfWithClass(NotificationFailureConfiguration, "chat_id must be a numeric chat ID or a public @username (letters, digits and underscores, starting with a letter), got: %s", chatID)
+		}
+		return chatID, nil
+	}
 	if strings.HasPrefix(chatID, "-") {
 		if !isNumeric(chatID[1:]) {
-			return "", FailfWithClass(NotificationFailureConfiguration, "chat_id must be numeric, got: %s", chatID)
+			return "", FailfWithClass(NotificationFailureConfiguration, "chat_id must be a numeric chat ID or a public @username, got: %s", chatID)
 		}
 	} else if !isNumeric(chatID) {
-		return "", FailfWithClass(NotificationFailureConfiguration, "chat_id must be numeric, got: %s", chatID)
+		return "", FailfWithClass(NotificationFailureConfiguration, "chat_id must be a numeric chat ID or a public @username, got: %s", chatID)
 	}
 
 	return chatID, nil
+}
+
+// isTelegramPublicUsername reports whether name (without the leading @) has
+// the shape of a Telegram public username: it starts with a letter and holds
+// only ASCII letters, digits and underscores. Ordinary usernames are at least
+// five characters; four-character collectible usernames also exist, so four
+// is the floor. Telegram caps usernames at 32 characters.
+func isTelegramPublicUsername(name string) bool {
+	if len(name) < 4 || len(name) > 32 {
+		return false
+	}
+	for i, char := range name {
+		switch {
+		case char >= 'a' && char <= 'z', char >= 'A' && char <= 'Z':
+		case i > 0 && (char >= '0' && char <= '9' || char == '_'):
+		default:
+			return false
+		}
+	}
+	return true
 }
 
 // isNumeric checks if a string contains only digits

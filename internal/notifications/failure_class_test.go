@@ -475,7 +475,7 @@ func TestDeterministicWebhookAndLocalConfigurationErrorsClassifyAsConfiguration(
 		chatCases := []string{
 			"https://api.telegram.org/bot123/sendMessage",
 			"https://api.telegram.org/bot123/sendMessage?chat_id=",
-			"https://api.telegram.org/bot123/sendMessage?chat_id=@mychannel",
+			"https://api.telegram.org/bot123/sendMessage?chat_id=@my-channel",
 			"https://api.telegram.org/bot123/sendMessage?chat_id=-abc",
 		}
 		for _, raw := range chatCases {

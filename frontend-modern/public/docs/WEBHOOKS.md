@@ -59,7 +59,9 @@ For generic webhooks, use Go templates to format the JSON payload.
 `jsonString` is the safe way to embed string values inside a JSON payload — it escapes quotes, backslashes, and control characters without wrapping the value in surrounding quotes, so you can write `"text": "{{.Message | jsonString}}"` and stay valid JSON even when the message contains `"` or newlines. Pulse's shipped templates use it extensively; prefer it over manual escaping in custom templates.
 
 **Service-specific notes:**
-- **Telegram**: include `chat_id` in the URL query string.
+- **Telegram**: include `chat_id` in the URL query string. Use the numeric chat ID (negative for groups and channels),
+  or a public channel's or supergroup's username with its `@`, for example `?chat_id=@my_alerts_channel`. Add the bot to
+  that channel as an administrator so it can post. Private channels have no username, so use their numeric ID.
 - **Telegram templates**: `{{.ChatID}}` is populated from the URL query string for the built-in Telegram service only. See [Telegram formatting and long messages](#telegram-formatting-and-long-messages).
 - **PagerDuty**: set `routing_key` as a custom field (or header) in the webhook config.
 - **Pushover**: add `token` and `user` custom fields (required). Legacy `app_token` and `user_token` inputs are migrated automatically. Optional `priority` (`-2` to `2`), `sound`, and `device` custom fields override the level-based defaults.
