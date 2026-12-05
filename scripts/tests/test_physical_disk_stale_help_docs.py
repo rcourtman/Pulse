@@ -37,6 +37,38 @@ class PhysicalDiskStaleHelpDocsTest(unittest.TestCase):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, text)
 
+    def test_zfs_monitoring_documents_named_stale_storage_banner_detail_line(self) -> None:
+        storage_tsx = (ROOT / "frontend-modern/src/components/Storage/Storage.tsx").read_text(
+            encoding="utf-8"
+        )
+        storage_model = (
+            ROOT / "frontend-modern/src/components/Storage/useStoragePageModel.ts"
+        ).read_text(encoding="utf-8")
+
+        for marker in (
+            "const StorageStaleReadingDetail",
+            'data-testid="storage-stale-notice-detail"',
+            "moreNoun: ['more source', 'more sources']",
+        ):
+            with self.subTest(storage_tsx_marker=marker):
+                self.assertIn(marker, storage_tsx)
+
+        for marker in (
+            "const GENERIC_STORAGE_HOST_PATTERN",
+            "const groupStaleSourceItems",
+        ):
+            with self.subTest(storage_model_marker=marker):
+                self.assertIn(marker, storage_model)
+
+        text = normalized_text("docs/ZFS_MONITORING.md")
+        for phrase in (
+            "live-ticking detail line naming up to three affected storage sources longest silence first",
+            "naming shared cluster pools by pool name instead of `Shared`",
+            "showing each source's last reading age, and counting any additional stale sources",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, text)
+
 
 if __name__ == "__main__":
     unittest.main()

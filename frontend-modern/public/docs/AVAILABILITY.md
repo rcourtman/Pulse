@@ -128,6 +128,19 @@ system does not turn it to `/fail` while Pulse keeps polling the others, so it
 does not show that every system is being polled, that every alert was
 delivered or that every service is available externally.
 
+Three safeguards prevent stale or skipped work from masking a stall:
+
+- A scheduled poll deferred by an open circuit breaker keeps its retry slot
+  without counting as poll progress, so repeated breaker deferrals cannot hide
+  a stalled poll loop.
+- Removing a claimed target forgets its earlier poll returns immediately, and
+  its retired worker cannot vouch for a replacement under the same scheduler
+  key when it eventually returns.
+- For agent report intake, a successful sibling report apply keeps heartbeats
+  healthy while another apply stays wedged only for the three-minute stall
+  window. Once three minutes pass without another completed apply while that
+  report remains blocked, Pulse sends `/fail`.
+
 The status badge in **External watchdog** separates live heartbeats from a quiet
 sender or a stale browser status read:
 
