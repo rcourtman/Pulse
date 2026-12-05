@@ -319,6 +319,28 @@ class SchedulerHealthAPIHelpDocsTest(unittest.TestCase):
             eval_body.index("beginDeliveryHealthCheck("),
             eval_body.index("m.mu.Lock()"),
         )
+        self.assertIn('Name:      "poll_inflight"', metrics)
+        pbs_pmg = (ROOT / "internal/monitoring/monitor_pbs_pmg.go").read_text(
+            encoding="utf-8"
+        )
+        pbs_body = pbs_pmg.split(
+            "func (m *Monitor) pollPBSInstance(", 1
+        )[1].split("\nfunc ", 1)[0]
+        pmg_body = pbs_pmg.split(
+            "func (m *Monitor) pollPMGInstance(", 1
+        )[1].split("\nfunc ", 1)[0]
+        self.assertLess(
+            pbs_body.index('defer m.pollMetrics.DecInFlight("pbs")'),
+            pbs_body.index("m.recordTaskResult(InstanceTypePBS"),
+        )
+        self.assertLess(
+            pbs_body.index('defer m.pollMetrics.DecInFlight("pbs")'),
+            pbs_body.index("m.publishPBSConnectionOutcome(pbsInst, pollErr)"),
+        )
+        self.assertLess(
+            pmg_body.index('defer m.pollMetrics.DecInFlight("pmg")'),
+            pmg_body.index("m.recordTaskOutcome(InstanceTypePMG"),
+        )
         self.assertIn('Name:      "poll_errors_total"', metrics)
         self.assertIn('Name:      "node_poll_errors_total"', metrics)
         self.assertIn("stdErrors.Is(err, context.DeadlineExceeded)", metrics)
@@ -341,6 +363,7 @@ class SchedulerHealthAPIHelpDocsTest(unittest.TestCase):
         )
 
         for phrase in (
+            "`pulse_monitor_poll_inflight` (`instance_type`, keeping `pbs` and `pmg` polls visible until scheduler accounting, freshness accounting, and PBS publication return rather than reporting a contended finalizer idle)",
             "`pulse_monitor_agent_report_apply_age_seconds` for unfinished Host, Docker, or Kubernetes agent report applies",
             "`pulse_monitor_connection_alert_check_age_seconds` for unfinished periodic connection-alert checks",
             "`pulse_monitor_notification_delivery_health_check_age_seconds` for unfinished notification delivery-health checks (periodic or immediate after a queue-health change, measured from before monitor-lock admission so a check waiting to read monitor state before its cadence check also raises the age, while a check that skips the queue read on cadence stops being measured when it returns)",

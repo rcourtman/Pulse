@@ -419,7 +419,10 @@ stall check still applies.
 On current builds, check `pulse_scheduler_poll_phase_age_seconds` and
 `pulse_scheduler_poll_phase_active` (`planning`, `post_plan`,
 `availability_planning`) to separate occupied ordinary poll cycle slots from a
-detached Availability plan, `pulse_monitor_agent_report_apply_age_seconds` for
+detached Availability plan, `pulse_monitor_poll_inflight` (`instance_type`,
+keeping `pbs` and `pmg` polls visible until scheduler accounting, freshness
+accounting, and PBS publication return rather than reporting a contended
+finalizer idle), `pulse_monitor_agent_report_apply_age_seconds` for
 unfinished Host, Docker, or Kubernetes agent report applies,
 `pulse_monitor_connection_alert_check_age_seconds` for unfinished periodic
 connection-alert checks,
