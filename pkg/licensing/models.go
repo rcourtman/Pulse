@@ -220,18 +220,22 @@ const (
 
 // LicenseStatus is the JSON response for license status API.
 type LicenseStatus struct {
-	Valid           bool                          `json:"valid"`
-	Tier            Tier                          `json:"tier"`
-	PlanVersion     string                        `json:"plan_version,omitempty"`
-	Email           string                        `json:"email,omitempty"`
-	ExpiresAt       *string                       `json:"expires_at,omitempty"`
-	IsLifetime      bool                          `json:"is_lifetime"`
-	DaysRemaining   int                           `json:"days_remaining"`
-	Features        []string                      `json:"features"`
-	MaxGuests       int                           `json:"max_guests,omitempty"`
-	MaxUsers        int                           `json:"max_users,omitempty"`
-	InGracePeriod   bool                          `json:"in_grace_period,omitempty"`
-	GracePeriodEnd  *string                       `json:"grace_period_end,omitempty"`
+	Valid          bool     `json:"valid"`
+	Tier           Tier     `json:"tier"`
+	PlanVersion    string   `json:"plan_version,omitempty"`
+	Email          string   `json:"email,omitempty"`
+	ExpiresAt      *string  `json:"expires_at,omitempty"`
+	IsLifetime     bool     `json:"is_lifetime"`
+	DaysRemaining  int      `json:"days_remaining"`
+	Features       []string `json:"features"`
+	MaxGuests      int      `json:"max_guests,omitempty"`
+	MaxUsers       int      `json:"max_users,omitempty"`
+	InGracePeriod  bool     `json:"in_grace_period,omitempty"`
+	GracePeriodEnd *string  `json:"grace_period_end,omitempty"`
+	// PaymentFailed is true when the grace period was declared by the licence
+	// server because a subscription payment failed, as opposed to the local
+	// grace that follows an expired key or grant.
+	PaymentFailed   bool                          `json:"payment_failed,omitempty"`
 	Synchronization *LicenseSynchronizationStatus `json:"synchronization,omitempty"`
 }
 

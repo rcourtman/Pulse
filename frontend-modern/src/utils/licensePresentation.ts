@@ -1042,6 +1042,53 @@ export const getCommercialMigrationActionText = (action?: string): string => {
   }
 };
 
+// Where a customer updates the card on a subscription. The page emails a
+// one-time code to the licence address, then opens Stripe.
+export const PULSE_PRO_MANAGE_BILLING_URL = 'https://pulserelay.pro/manage';
+
+export interface PaymentFailedNotice {
+  title: string;
+  // What happens to Pro and when. The action follows it as a link.
+  body: string;
+  actionLabel: string;
+  actionUrl: string;
+}
+
+/**
+ * The day paid features stop, written out in full so 11/12 cannot be read as
+ * either November or December. Null when the time is missing, unreadable or
+ * already past, so callers never promise a date they do not have.
+ */
+export const formatPaymentGraceEnd = (
+  value?: string | null,
+  now: Date = new Date(),
+): string | null => {
+  if (!value) return null;
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime()) || date.getTime() <= now.getTime()) return null;
+  return date.toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' });
+};
+
+/**
+ * Notice for a subscription whose last payment failed. The licence keeps
+ * paid features on for a grace period, so say when that ends and where the
+ * card is updated, before the customer finds Pro switched off.
+ */
+export const getPaymentFailedNotice = (
+  posture?: { payment_failed?: boolean; payment_grace_end?: string | null } | null,
+  now: Date = new Date(),
+): PaymentFailedNotice | null => {
+  if (!posture?.payment_failed) return null;
+
+  const until = formatPaymentGraceEnd(posture.payment_grace_end, now);
+  return {
+    title: 'Your last Pulse Pro payment failed',
+    body: until ? `Pro features stay on until ${until}.` : 'Pro features switch off soon.',
+    actionLabel: 'Update your card',
+    actionUrl: PULSE_PRO_MANAGE_BILLING_URL,
+  };
+};
+
 export const getCommercialMigrationNotice = (
   migration?: CommercialMigrationStatus,
 ): LicenseInlineNotice | null => {

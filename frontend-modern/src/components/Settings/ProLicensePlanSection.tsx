@@ -9,8 +9,10 @@ import { CopyCommandBlock } from '@/components/Settings/CopyCommandBlock';
 import { getBrokerRegistryLoginPrompt } from '@/components/Settings/updatesSettingsModel';
 import { licenseEntitlementsLoadError } from '@/stores/licenseEntitlements';
 import {
+  formatPaymentGraceEnd,
   getLicenseStatusLoadingState,
   getNoActiveSelfHostedActivationState,
+  PULSE_PRO_MANAGE_BILLING_URL,
   type SelfHostedPatrolControlActionIntent,
   type SelfHostedPlanComparisonCardPresentation,
 } from '@/utils/licensePresentation';
@@ -80,6 +82,7 @@ interface ProLicensePlanSectionProps {
   entitlements: {
     in_grace_period?: boolean;
     grace_period_end?: string | null;
+    payment_failed?: boolean;
   } | null;
   grandfatheredPriceNotice: Notice | null;
   hasLicenseDetails: boolean;
@@ -294,7 +297,26 @@ export const ProLicensePlanSection: Component<ProLicensePlanSectionProps> = (pro
           </For>
           <Show when={props.entitlements?.in_grace_period}>
             <span class="text-xs text-amber-700 dark:text-amber-300">
-              Grace until {formatDate(props.entitlements?.grace_period_end)}
+              <Show
+                when={props.entitlements?.payment_failed}
+                fallback={<>Grace until {formatDate(props.entitlements?.grace_period_end)}</>}
+              >
+                Last payment failed.{' '}
+                <Show
+                  when={formatPaymentGraceEnd(props.entitlements?.grace_period_end)}
+                  fallback="Pro switches off soon."
+                >
+                  {(until) => <>Pro stays on until {until()}.</>}
+                </Show>{' '}
+                <a
+                  href={PULSE_PRO_MANAGE_BILLING_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="font-semibold underline underline-offset-2"
+                >
+                  Update your card
+                </a>
+              </Show>
             </span>
           </Show>
         </div>

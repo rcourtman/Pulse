@@ -778,6 +778,10 @@ func (s *Service) Status() *LicenseStatus {
 			graceEnd := s.license.GracePeriodEnd.Format(time.RFC3339)
 			status.GracePeriodEnd = &graceEnd
 		}
+		// The licence server only declares grace for a subscription whose
+		// payment has not recovered. An expired key or grant reaches this
+		// branch with a different claim state and is not a payment problem.
+		status.PaymentFailed = s.license.Claims.SubState == SubStateGrace
 	default:
 		status.Valid = false
 		status.Features = append([]string(nil), TierFeatures[TierFree]...)
