@@ -137,8 +137,10 @@ const DYNAMIC_MOCK_ESCAPE_RE = /\b(?:importOriginal|importActual|doUnmock|unmock
 const STATIC_ASSET_QUERY_RE = /\?(?:raw|url)$/;
 const SHARED_NODE_UNSAFE_RE =
   /\b(?:vi\.(?:mock|doMock|unmock|doUnmock|resetModules|stubEnv|stubGlobal|spyOn|useFakeTimers|setSystemTime|hoisted|importActual|importMock|restoreAllMocks|clearAllMocks|resetAllMocks)|process\.env|localStorage|sessionStorage|globalThis|global|Object\.defineProperty|console\.|setActiveLocale|loadLocaleCatalog|createSignal|createRoot|createStore|mkdtempSync)\b|['"]node:child_process['"]|@vitest-environment/;
+const SHARED_JSDOM_UNSAFE_RE =
+  /\b(?:vi\.(?:mock|doMock|unmock|doUnmock|resetModules|stubEnv|stubGlobal|spyOn|useFakeTimers|setSystemTime|hoisted|importActual|importMock|restoreAllMocks|clearAllMocks|resetAllMocks)|localStorage|sessionStorage|globalThis|global|Object\.defineProperty|console\.|setActiveLocale|loadLocaleCatalog|createSignal|createRoot|createStore|mkdtempSync|fetch|WebSocket|EventSource|XMLHttpRequest|ResizeObserver|IntersectionObserver|MutationObserver|matchMedia|requestAnimationFrame|cancelAnimationFrame|history\.|location\.|navigator\.|window\.|document\.(?:cookie|title|documentElement|head|body)|addEventListener|removeEventListener|dispatchEvent|customElements|DOMPurify\.(?:addHook|removeHook|removeAllHooks|setConfig)|marked\.(?:setOptions|use))\b|process\.env\s*(?:\.[A-Za-z_$][\w$]*|\[[^\]]+\])\s*=|\bdelete\s+process\.env\b|['"](?:node:child_process|@solidjs\/testing-library|@solidjs\/router|solid-js\/web)['"]|@vitest-environment/;
 const SHARED_NODE_DEP_STATE_RE =
-  /\b(?:createSignal|createStore|localStorage|sessionStorage|setActiveLocale|loadLocaleCatalog|process\.env)\b/;
+  /\b(?:createSignal|createStore|localStorage|sessionStorage|setActiveLocale|loadLocaleCatalog|process\.env|DOMPurify\.(?:addHook|removeHook|removeAllHooks|setConfig)|marked\.(?:setOptions|use))\b/;
 
 const SKIP_DIRS = new Set(['node_modules', 'dist', 'coverage', '.git']);
 const NON_RUNTIME_LOCAL_EXTS = new Set(['.json', '.md', '.txt']);
@@ -444,13 +446,17 @@ export function partitionVitestFiles(frontendRoot: string): {
   nodeFiles: string[];
   nodeSharedFiles: string[];
   nodeIsolatedFiles: string[];
+  jsdomSharedFiles: string[];
 } {
   const srcRoot = path.join(frontendRoot, 'src');
   const testFiles = walkTestTsFiles(srcRoot).sort();
 
   const sourceCache = new Map<string, string>();
   const directDomCache = new Map<string, boolean>();
-  const depsCache = new Map<string, { unresolvedOrDom: boolean; localDeps: string[] }>();
+  const depsCache = new Map<
+    string,
+    { unresolvedOrDom: boolean; hasUnresolvedLocal: boolean; localDeps: string[] }
+  >();
   const astModuleCache = new Map<string, ModuleAnalysis>();
 
   const readSource = (filePath: string): string => {
@@ -471,13 +477,16 @@ export function partitionVitestFiles(frontendRoot: string): {
     return cached;
   };
 
-  const getRuntimeDeps = (filePath: string): { unresolvedOrDom: boolean; localDeps: string[] } => {
+  const getRuntimeDeps = (
+    filePath: string,
+  ): { unresolvedOrDom: boolean; hasUnresolvedLocal: boolean; localDeps: string[] } => {
     let cached = depsCache.get(filePath);
     if (cached !== undefined) return cached;
 
     const stripped = stripTypeOnlyModuleEdges(readSource(filePath));
     const localDeps: string[] = [];
     let unresolvedOrDom = false;
+    let hasUnresolvedLocal = false;
 
     IMPORT_SPECIFIER_RE.lastIndex = 0;
     let match: RegExpExecArray | null;
@@ -485,13 +494,14 @@ export function partitionVitestFiles(frontendRoot: string): {
       const specifier = match[1];
       if (isDomPackage(specifier)) {
         unresolvedOrDom = true;
-        break;
+        continue;
       }
       if (specifier.startsWith('@/') || specifier.startsWith('.')) {
         const resolved = resolveLocalModule(srcRoot, filePath, specifier);
         if (resolved === null) {
           unresolvedOrDom = true;
-          break;
+          hasUnresolvedLocal = true;
+          continue;
         }
         if (resolved !== '') {
           localDeps.push(resolved);
@@ -499,7 +509,7 @@ export function partitionVitestFiles(frontendRoot: string): {
       }
     }
 
-    cached = { unresolvedOrDom, localDeps };
+    cached = { unresolvedOrDom, hasUnresolvedLocal, localDeps };
     depsCache.set(filePath, cached);
     return cached;
   };
@@ -985,11 +995,14 @@ export function partitionVitestFiles(frontendRoot: string): {
   let tsModule: TsModule | null | undefined;
   const nodeSharedFiles: string[] = [];
   const nodeIsolatedFiles: string[] = [];
+  const jsdomSharedFiles: string[] = [];
   const statefulDepCache = new Map<string, boolean>();
 
   const hasStatefulSharedDep = (entryFile: string): boolean => {
+    const entryDeps = getRuntimeDeps(entryFile);
+    if (entryDeps.hasUnresolvedLocal) return true;
     const visited = new Set<string>();
-    const queue = [...getRuntimeDeps(entryFile).localDeps];
+    const queue = [...entryDeps.localDeps];
     while (queue.length > 0) {
       const current = queue.pop()!;
       if (visited.has(current)) continue;
@@ -1006,7 +1019,9 @@ export function partitionVitestFiles(frontendRoot: string): {
       }
       if (cached) return true;
 
-      for (const next of getRuntimeDeps(current).localDeps) {
+      const nextDeps = getRuntimeDeps(current);
+      if (nextDeps.hasUnresolvedLocal) return true;
+      for (const next of nextDeps.localDeps) {
         if (!visited.has(next)) {
           queue.push(next);
         }
@@ -1018,6 +1033,18 @@ export function partitionVitestFiles(frontendRoot: string): {
   const canShareNodeIsolate = (filePath: string): boolean => {
     const source = readSource(filePath);
     if (SHARED_NODE_UNSAFE_RE.test(source) || needsNonEnglishLocalesForSource(source)) {
+      return false;
+    }
+    return !hasStatefulSharedDep(filePath);
+  };
+
+  const canShareJsdomIsolate = (filePath: string): boolean => {
+    const source = readSource(filePath);
+    if (
+      SHARED_JSDOM_UNSAFE_RE.test(source) ||
+      needsJestDomForSource(filePath, source) ||
+      needsNonEnglishLocalesForSource(source)
+    ) {
       return false;
     }
     return !hasStatefulSharedDep(filePath);
@@ -1039,9 +1066,14 @@ export function partitionVitestFiles(frontendRoot: string): {
       }
     }
 
-    if (!isNode) continue;
-
     const relPath = path.relative(frontendRoot, filePath).split(path.sep).join('/');
+    if (!isNode) {
+      if (canShareJsdomIsolate(filePath)) {
+        jsdomSharedFiles.push(relPath);
+      }
+      continue;
+    }
+
     if (canShareNodeIsolate(filePath)) {
       nodeSharedFiles.push(relPath);
     } else {
@@ -1060,7 +1092,8 @@ export function partitionVitestFiles(frontendRoot: string): {
 
   nodeSharedFiles.sort();
   nodeIsolatedFiles.sort();
+  jsdomSharedFiles.sort();
   const nodeFiles = [...nodeSharedFiles, ...nodeIsolatedFiles].sort();
 
-  return { nodeFiles, nodeSharedFiles, nodeIsolatedFiles };
+  return { nodeFiles, nodeSharedFiles, nodeIsolatedFiles, jsdomSharedFiles };
 }

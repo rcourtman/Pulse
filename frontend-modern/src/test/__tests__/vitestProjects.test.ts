@@ -247,4 +247,39 @@ describe('vitest project partitioning and conditional setup helpers', () => {
     ]);
     expect(nodeFiles).toEqual([...nodeSharedFiles, ...nodeIsolatedFiles].sort());
   });
+
+  it('splits stateless detached-DOM tests into jsdomSharedFiles while isolating global DOM mutation, mocks, env writes, and Solid UI tests', () => {
+    const root = createFixtureRoot({
+      'src/utils/docRender.ts': 'export const render = (s: string) => `<p>${s}</p>`;\n',
+      'src/stores/app.ts': 'export let active = false;\n',
+      'src/utils/__tests__/detachedDom.test.ts': [
+        "import { render } from '@/utils/docRender';",
+        'const envInput = process.env.PULSE_GUIDE_INPUT;',
+        'const el = document.createElement("article");',
+        'el.innerHTML = render(envInput ?? "ok");',
+        'export const text = el.textContent;',
+      ].join('\n'),
+      'src/utils/__tests__/mutatesBody.test.ts':
+        'document.body.innerHTML = "<div />";\nexport const ok = true;\n',
+      'src/utils/__tests__/mutatesWindow.test.ts': 'export const href = window.location.href;\n',
+      'src/utils/__tests__/writesEnv.test.ts':
+        'process.env.PULSE_GUIDE_INPUT = "/tmp/x";\nconst el = document.createElement("div");\nexport const tag = el.tagName;\n',
+      'src/utils/__tests__/usesJestDom.test.ts':
+        'const el = document.createElement("div");\nexpect(el).toBeInTheDocument();\n',
+      'src/utils/__tests__/usesSolid.test.ts':
+        'import { render } from "@solidjs/testing-library";\nexport const r = render;\n',
+      'src/utils/__tests__/usesStore.test.ts':
+        'import { active } from "@/stores/app";\nconst el = document.createElement("div");\nexport const out = [active, el.tagName];\n',
+      'src/utils/globalSanitizer.ts':
+        'import DOMPurify from "dompurify";\nDOMPurify.addHook("afterSanitizeAttributes", () => {});\nexport const clean = (s: string) => DOMPurify.sanitize(s);\n',
+      'src/utils/__tests__/usesGlobalSanitizer.test.ts':
+        'import { clean } from "@/utils/globalSanitizer";\nconst el = document.createElement("div");\nel.innerHTML = clean("<p>hi</p>");\nexport const out = el.textContent;\n',
+      'src/utils/__tests__/unresolvedDep.test.ts':
+        'import { missing } from "@/utils/nope";\nconst el = document.createElement("div");\nexport const out = [missing, el.tagName];\n',
+    });
+
+    const { nodeFiles, jsdomSharedFiles } = partitionVitestFiles(root);
+    expect(nodeFiles).toEqual([]);
+    expect(jsdomSharedFiles).toEqual(['src/utils/__tests__/detachedDom.test.ts']);
+  });
 });
