@@ -316,6 +316,61 @@ describe('form label audit', () => {
     expect(result.status).toBe(1);
     expect(result.stderr.match(/native <a target="_blank"> must include rel=/g)).toHaveLength(3);
   });
+
+  it('requires accessible names on role=dialog and role=alertdialog elements', () => {
+    const result = runAudit(`export const Dialogs = (props) => <>
+      <div role="dialog">Unnamed dialog</div>
+      <div role="alertdialog" aria-label="   ">Blank label</div>
+      <div role="dialog" aria-label="Edit node">Named via aria-label</div>
+      <div role="alertdialog" aria-labelledby="confirm-title">Named via aria-labelledby</div>
+      <div role="dialog" title="Help popover">Named via title</div>
+      <div role="dialog" aria-hidden="true">Hidden</div>
+      <div role="dialog" {...props}>Spread</div>
+    </>;`);
+
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('element with role="dialog" must have an accessible name');
+    expect(result.stderr).toContain('element with role="alertdialog" must have an accessible name');
+    expect(
+      result.stderr.match(/element with role="(?:dialog|alertdialog)" must have an accessible name/g),
+    ).toHaveLength(2);
+  });
+
+  it('requires native iframe elements to specify a non-empty title or ARIA name', () => {
+    const result = runAudit(`export const Frames = (props) => <>
+      <iframe src="/embed" />
+      <iframe src="/embed" title="   " />
+      <iframe src="/embed" title="Console view" />
+      <iframe src="/embed" aria-label="Metrics frame" />
+      <iframe src="/embed" aria-labelledby="frame-heading" />
+      <iframe src="/embed" aria-hidden="true" />
+      <iframe src="/embed" {...props} />
+    </>;`);
+
+    expect(result.status).toBe(1);
+    expect(
+      result.stderr.match(/native <iframe> must specify a non-empty title/g),
+    ).toHaveLength(2);
+  });
+
+  it('rejects javascript: URLs in JSX href, src, action, and formAction attributes', () => {
+    const result = runAudit(`export const Links = (props) => <>
+      <a href="javascript:alert(1)">Bad link</a>
+      <a href="  JaVaScRiPt:void(0)">Whitespace obfuscated</a>
+      <a href={\`javascript:\${props.code}\`}>Template scheme</a>
+      <form action="javascript:submit()"><button type="submit" formAction="javascript:go()">Go</button></form>
+      <iframe title="Bad frame" src="javascript:alert(1)" />
+      <a href="https://example.com/docs">Safe https</a>
+      <a href={props.href}>Dynamic</a>
+    </>;`);
+
+    expect(result.status).toBe(1);
+    expect(result.stderr.match(/must not use a javascript: URL/g)).toHaveLength(6);
+    expect(result.stderr).toContain('JSX href must not use a javascript: URL');
+    expect(result.stderr).toContain('JSX action must not use a javascript: URL');
+    expect(result.stderr).toContain('JSX formAction must not use a javascript: URL');
+    expect(result.stderr).toContain('JSX src must not use a javascript: URL');
+  });
   // Every case runs the real audit CLI, which compiles fixtures with
   // TypeScript, in one or more fresh Node children. Vitest's 5-second default
   // timed out a healthy child under parallel load.

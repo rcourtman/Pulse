@@ -30,6 +30,8 @@ const labelableElements = new Set([
 const formControlElements = new Set(['input', 'select', 'textarea']);
 const nonTextInputTypes = new Set(['hidden', 'submit', 'button', 'reset']);
 const interactiveNestingTags = new Set(['button', 'a']);
+const dialogRoles = new Set(['dialog', 'alertdialog']);
+const jsxUrlAttributes = new Set(['href', 'src', 'action', 'formAction', 'formaction']);
 const nonTextVoidElements = new Set([
   'br',
   'circle',
@@ -352,6 +354,28 @@ const isUnsafeTargetBlankAnchor = (element, sourceFile) => {
   return !/\bnoopener\b/i.test(relValue);
 };
 
+const getStaticRole = (attributes, sourceFile) => {
+  const { attribute, overriddenBySpread } = getLastAttribute(attributes, 'role', sourceFile);
+  if (!attribute || overriddenBySpread || !attribute.initializer) return undefined;
+  return getStaticString(attribute.initializer)?.trim().toLowerCase();
+};
+
+const hasJavascriptUrlScheme = (initializer) => {
+  const staticValue = getStaticString(initializer);
+  if (staticValue !== undefined) {
+    // Browsers strip ASCII control chars and whitespace before parsing URL schemes.
+    return /^javascript:/i.test(staticValue.replace(/[\u0000-\u0020]+/g, ''));
+  }
+  if (ts.isJsxExpression(initializer) && initializer.expression) {
+    let expr = initializer.expression;
+    while (ts.isParenthesizedExpression(expr)) expr = expr.expression;
+    if (ts.isTemplateExpression(expr)) {
+      return /^javascript:/i.test(expr.head.text.replace(/[\u0000-\u0020]+/g, ''));
+    }
+  }
+  return false;
+};
+
 const hasExplicitAccessibleName = (element, sourceFile, labelForTargets, ancestorLabelFor) => {
   const attributes = element.attributes.properties;
   if (attributes.some(ts.isJsxSpreadAttribute)) return true;
@@ -582,6 +606,52 @@ for (const sourcePath of sourceFiles.sort()) {
             `${location} ` +
               'native <img> must specify an alt attribute (use alt="" for decorative images) or aria-hidden="true"',
           );
+        }
+
+        if (
+          tag === 'iframe' &&
+          !isAriaHiddenTrue(element.attributes.properties, sourceFile) &&
+          !element.attributes.properties.some(ts.isJsxSpreadAttribute) &&
+          !hasNonEmptyAttribute(
+            element.attributes.properties,
+            ['title', 'aria-label', 'aria-labelledby'],
+            sourceFile,
+          )
+        ) {
+          diagnostics.push(
+            `${location} ` +
+              'native <iframe> must specify a non-empty title (or aria-label, aria-labelledby, or aria-hidden="true")',
+          );
+        }
+
+        const roleValue = getStaticRole(element.attributes.properties, sourceFile);
+        if (
+          roleValue &&
+          dialogRoles.has(roleValue) &&
+          !isAriaHiddenTrue(element.attributes.properties, sourceFile) &&
+          !element.attributes.properties.some(ts.isJsxSpreadAttribute) &&
+          !hasNonEmptyAttribute(
+            element.attributes.properties,
+            ['aria-label', 'aria-labelledby', 'title'],
+            sourceFile,
+          )
+        ) {
+          diagnostics.push(
+            `${location} ` +
+              `element with role="${roleValue}" must have an accessible name via aria-label, aria-labelledby, or title`,
+          );
+        }
+
+        for (const attribute of element.attributes.properties) {
+          if (!ts.isJsxAttribute(attribute) || !attribute.initializer) continue;
+          const attrName = attribute.name.getText(sourceFile);
+          if (jsxUrlAttributes.has(attrName) && hasJavascriptUrlScheme(attribute.initializer)) {
+            const attrPos = sourceFile.getLineAndCharacterOfPosition(attribute.getStart(sourceFile));
+            diagnostics.push(
+              `${relativePath}:${attrPos.line + 1}:${attrPos.character + 1} ` +
+                `JSX ${attrName} must not use a javascript: URL`,
+            );
+          }
         }
       }
     }

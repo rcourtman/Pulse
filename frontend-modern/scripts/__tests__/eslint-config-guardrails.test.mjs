@@ -461,4 +461,146 @@ describe('eslint UI safety and dark-mode contrast guardrails', () => {
     );
     expect(collapsibleMessages).toContainEqual(expect.stringContaining('Light hover background'));
   });
+
+  it('blocks dynamic evaluation, script URLs, raw DOM HTML sinks, and unsafe window.open in production source', async () => {
+    const errors = await lintSnippet(
+      'src/features/alerts/UnsafePanel.tsx',
+      `
+        export function run(el: HTMLElement, code: string, url: string) {
+          eval(code);
+          setTimeout('console.log(1)', 10);
+          const fn = new Function('return 1');
+          location.href = 'javascript:void(0)';
+          el.outerHTML = '<div>x</div>';
+          el.insertAdjacentHTML('beforeend', '<span>y</span>');
+          document.write('<p>z</p>');
+          window.document.writeln('<p>w</p>');
+          window.open(url, '_blank');
+          globalThis.open(url, '_blank', 'width=800');
+          return fn();
+        }
+      `,
+    );
+
+    const ruleIds = errors.map((entry) => entry.ruleId);
+    const messages = errors.map((entry) => entry.message);
+    expect(ruleIds).toContain('no-eval');
+    expect(ruleIds).toContain('no-implied-eval');
+    expect(ruleIds).toContain('no-new-func');
+    expect(ruleIds).toContain('no-script-url');
+    expect(messages).toContainEqual(expect.stringContaining('Avoid assigning to outerHTML'));
+    expect(messages).toContainEqual(expect.stringContaining('Avoid insertAdjacentHTML()'));
+    expect(messages).toContainEqual(expect.stringContaining('Avoid document.write()'));
+    expect(messages).toContainEqual(expect.stringContaining('Avoid document.writeln()'));
+    expect(
+      messages.filter((message) => message.includes('window.open(..., "_blank") must pass')),
+    ).toHaveLength(2);
+
+    const safeErrors = await lintSnippet(
+      'src/features/alerts/SafePanel.tsx',
+      `
+        export function openSafe(url: string, features: string) {
+          window.open(url, '_blank', 'noopener,noreferrer');
+          window.open(url, '_blank', features);
+          window.open(url, '_self');
+          setTimeout(() => undefined, 10);
+        }
+      `,
+    );
+    expect(safeErrors).toEqual([]);
+
+    // Explicit opt-in upgradeNavigation helper remains exempt for preserveOpener.
+    const upgradeNavErrors = await lintSnippet(
+      'src/utils/upgradeNavigation.ts',
+      `
+        export function openUpgrade(url: string) {
+          window.open(url, '_blank');
+        }
+      `,
+    );
+    expect(upgradeNavErrors).toEqual([]);
+
+    // Sanitizer unit tests may still embed javascript: literals.
+    const testErrors = await lintSnippet(
+      'src/features/docs/__tests__/sanitizer.test.ts',
+      `export const payload = 'javascript:alert(1)';`,
+    );
+    expect(testErrors).toEqual([]);
+  });
+
+  it('enforces apiClient fetch boundaries across pages, hooks, and stores while allowing static Docs asset fetch', async () => {
+    for (const filePath of [
+      'src/pages/ExamplePage.tsx',
+      'src/hooks/useExampleData.ts',
+      'src/stores/exampleStore.ts',
+    ]) {
+      const errors = await lintSnippet(
+        filePath,
+        `export async function load() { return fetch('/api/state'); }`,
+      );
+      expect(errors.map((entry) => entry.message)).toContainEqual(
+        expect.stringContaining('Use apiFetch or apiFetchJSON from @/utils/apiClient'),
+      );
+    }
+
+    const docsErrors = await lintSnippet(
+      'src/pages/Docs.tsx',
+      `export async function loadDoc() { return fetch('/docs/README.md'); }`,
+    );
+    expect(docsErrors).toEqual([]);
+  });
+
+  it('enforces governed responseUtils JSON parsing across API modules while preserving collection and onboarding boundaries', async () => {
+    const resourceErrors = await lintSnippet(
+      'src/api/resources.ts',
+      `
+        export async function load(res: Response, text: string) {
+          if (res.status === 404) return null;
+          const a = await res.json();
+          const b = JSON.parse(text);
+          return { a, b };
+        }
+      `,
+    );
+    const resourceMessages = resourceErrors.map((entry) => entry.message);
+    expect(resourceMessages).toContainEqual(
+      expect.stringContaining('Parse through parseRequiredAPIResponse'),
+    );
+    expect(resourceMessages).toContainEqual(
+      expect.stringContaining('Parse through the shared responseUtils parsers'),
+    );
+
+    // Collection-governed modules enforce status, parsing, and collection rules together.
+    const alertsErrors = await lintSnippet(
+      'src/api/alerts.ts',
+      `
+        export async function load(response: Response, items?: string[]) {
+          if (response.status === 404) return items ?? [];
+          return response.json();
+        }
+      `,
+    );
+    const alertsMessages = alertsErrors.map((entry) => entry.message);
+    expect(alertsMessages).toContainEqual(expect.stringContaining('isAPIResponseStatus'));
+    expect(alertsMessages).toContainEqual(
+      expect.stringContaining('Parse through parseRequiredAPIResponse'),
+    );
+    expect(alertsMessages).toContainEqual(expect.stringContaining('Do not fall back to []'));
+
+    // Pre-existing onboarding.ts remains exempt from raw parsing while keeping status checks.
+    const onboardingErrors = await lintSnippet(
+      'src/api/onboarding.ts',
+      `
+        export async function load(response: Response) {
+          if (response.status === 404) return null;
+          return response.json();
+        }
+      `,
+    );
+    const onboardingMessages = onboardingErrors.map((entry) => entry.message);
+    expect(onboardingMessages).toContainEqual(expect.stringContaining('isAPIResponseStatus'));
+    expect(onboardingMessages).not.toContainEqual(
+      expect.stringContaining('Parse through parseRequiredAPIResponse'),
+    );
+  });
 });
