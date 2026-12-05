@@ -1361,6 +1361,7 @@ type Monitor struct {
 	notificationProducers      notificationProducers
 	deadMan                    *deadManRuntime
 	deadManProgressUnixNano    atomic.Int64
+	agentReportApplies         agentReportApplyProgress // agent intake progress for the external watchdog
 	deadManConfigMu            sync.RWMutex
 	deadManConfig              notifications.DeadManConfig
 	deadManConfigLoadErr       error
