@@ -55,7 +55,7 @@ There is no top-level Recovery page. Open the existing platform view:
   and replication outcomes reflect the last successful TrueNAS poll. Newer runs
   or failures may be missing.`). The banner appends a live-ticking detail line
   (`Last TrueNAS reading: ...`) naming up to three affected TrueNAS systems,
-  longest silence first, with each system's last TrueNAS reading age (ignoring
+  longest silence first (ranking systems that have never delivered a reading since startup first), with each system's last TrueNAS reading age (ignoring
   online linked agent refreshes) and counting any remaining systems
   (`more system` / `more systems`), without re-announcing the status region. It
   updates with active status or search filters, hides when filters narrow to
@@ -74,8 +74,8 @@ There is no top-level Recovery page. Open the existing platform view:
   reporting recovers (or **Some Kubernetes collection sources are degraded**
   when collection reports an error or degraded state without a stale reading).
   Both banners append a live-ticking detail line (`Last Kubernetes reading: ...`)
-  naming up to three stale or degraded clusters, longest silence first, with
-  each cluster's last Kubernetes reading age (ignoring linked host agent
+  naming up to three stale or degraded clusters, longest silence first (ranking
+  clusters that have never delivered a reading since startup first), with each cluster's last Kubernetes reading age (ignoring linked host agent
   refreshes) and counting additional clusters (`more cluster` /
   `more clusters`), or counting affected non-cluster resources (`Affected: ...
   resource` / `resources`) when no cluster row itself is affected, without
@@ -543,8 +543,8 @@ look like current protection:
   reads **Some Proxmox backup readings are stale.** `Protection status, job
   counts, and restore points show the last values received before polling
   stopped.` and appends a live-ticking detail line (`Last backup reading: ...`)
-  naming up to three quiet PVE nodes or PBS servers, longest silence first,
-  with each source's last backup reading age (using provider `lastSeen` even
+  naming up to three quiet PVE nodes or PBS servers, longest silence first
+  (ranking sources that have never delivered a reading since startup first), with each source's last backup reading age (using provider `lastSeen` even
   without a separate backend stale detail string, disambiguating namesake
   sources with `(<instance>)` or `(PBS)` / `(PVE)`, and counting any remaining
   sources as `more source` / `more sources`) without re-announcing the status
@@ -603,8 +603,8 @@ fixed browser timer:
   duration, and failure counts reflect the last successful Proxmox poll, not
   current conditions.`), hiding automatically when active filters narrow to
   current-only jobs or when live polling recovers. The banner also names up to
-  three affected Proxmox nodes or all-stale connections, longest silence first,
-  with the age of each source's own last Proxmox reading (`Last Proxmox
+  three affected Proxmox nodes or all-stale connections, longest silence first
+  (ranking sources that have never delivered a reading since startup first), with the age of each source's own last Proxmox reading (`Last Proxmox
   reading: ...`, deduplicating multiple jobs on the same node or connection,
   falling back to `(no report for <age>)` when only backend health staleness
   age is available, counting any remaining entries as `more node` /

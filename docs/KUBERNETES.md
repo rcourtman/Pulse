@@ -609,7 +609,7 @@ presenting retained healthy states as current.
   reflect an older report because Pulse could not refresh Kubernetes data. Check
   the Pulse agent and cluster API connection.`). Both banners also include a
   detail line naming up to three stale or degraded clusters, longest silence
-  first, with each cluster's last Kubernetes reading age
+  first (ranking clusters that have never delivered a reading since startup first), with each cluster's last Kubernetes reading age
   (`Last Kubernetes reading: ...`, counting additional clusters as
   `more cluster` / `more clusters`) from the Kubernetes source rather than a
   linked host agent's refresh time, or counting affected non-cluster resources
