@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "base_sha": "fc0e850552f91961925ac7f335cceff70fff54d6",
+  "verified_at": "2026-12-05T13:04:57Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/standalone/AvailabilityChecksTable.tsx",
+    "frontend-modern/src/features/standalone/availabilityViewPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/standalone/AvailabilityChecksTable.tsx": "7299bed0d6cc0fbf3654df2dcd8fe6ff203bb7526f1558a6c55628158ab3c628",
+    "frontend-modern/src/features/standalone/availabilityViewPresentation.ts": "dedef04edb174349b2d54ac3c1ca41f37ee0baa05f410f45f7c2fde546c1b637"
+  },
+  "routes": [
+    "/availability?view=table",
+    "/availability?view=fleet"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 1000
+    },
+    {
+      "width": 390,
+      "height": 900
+    }
+  ],
+  "states": [
+    "Availability Table view (/availability?view=table) across six checks (Checkout API remote probe-agent stale 4h via Edge London, Branch Router stale offline 2h via Edge NYC, Edge Gateway stale multi-location 45m with 1/2 locations reporting, DNS Resolver stale local 12m, Payments Webhook fresh offline 10s, Core PostgreSQL fresh online 15s): base shows no stale banner and labels Checkout API only 'Stale', while candidate renders one role=status warning banner above the table with aria-live=off detail ('Last availability check reading: Checkout API (via Edge London) 4 hours ago, Branch Router (via Edge NYC) 2 hours ago, Edge Gateway (1/2 locations) 45 mins ago and 1 more check.'), upgrades Checkout API's cue to 'No recent probe report', keeps all 6 rows visible above the bottom nav on 390x900 mobile, and preserves all columns, latencies, uptime figures, and per-row cues",
+    "Availability Fleet view (/availability?view=fleet) across the same six checks: base shows no stale banner while candidate renders the same single role=status warning banner above the Fleet legend and tile grid, upgrades Checkout API's tile cue to 'No recent probe report', keeps all 6 tiles above the fold on 1440x1000 desktop, and preserves all state strips, latency lines, and tile metadata",
+    "paired unmodified base (fc0e850552) and candidate production builds captured in light and dark themes across 1440x1000 and 390x900 (16 captures total; desktop and mobile before/after captures visually reviewed via native image reads across light and dark themes); 0px horizontal overflow, 0 page errors, 0 console errors"
+  ],
+  "interactions": [
+    "loaded /availability?view=table and /availability?view=fleet on paired base and candidate production builds at 1440x1000 and 390x900 in light and dark themes, verifying exact banner count (0 base vs 1 candidate), heading, role=status, aria-live=off, 'No recent probe report' cue, and 0px horizontal overflow",
+    "exercised search and status filter controls on both Table and Fleet views: searching 'DNS Resolver' narrowed the banner to 'Last availability check reading: DNS Resolver 12 mins ago.', searching 'Core PostgreSQL' hid the banner, selecting 'Healthy' hid the banner, and selecting 'Degraded' restored the banner",
+    "fast-forwarded the fake clock by 61 minutes on both Table and Fleet views with no network refresh, verifying both live relative-time progression ('5 hours ago, 3 hours ago, 1 hour ago') and automatic stale transition of the two previously fresh checks ('and 3 more checks.')"
+  ]
+}
