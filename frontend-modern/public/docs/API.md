@@ -1387,7 +1387,10 @@ it, use the snooze and unsnooze endpoints below.
   (and Pulse sends `/fail`) when a Host, Docker, or Kubernetes agent report
   apply has been running for three minutes with no other apply completing since
   it started, while one stuck agent does not trip it if other agent reports keep
-  completing. When monitoring progress recovers after a stall,
+  completing. A scheduled poll deferred before execution by a circuit breaker's
+  retry deadline keeps its protected retry slot without counting as poll
+  progress toward clearing or preventing `monitor_stalled`, while a later
+  admitted poll that runs and returns still counts. When monitoring progress recovers after a stall,
   `monitor_stalled` clears immediately and reports `starting` or
   `delivery_failed` if the recovery heartbeat fails. Replacing, removing, or
   saving an invalid watchdog URL clears stale `lastSuccessAt` and
@@ -1788,7 +1791,10 @@ arrived, that WebSocket state reached the browser or that alert rules ran. When
 Prometheus scraping is enabled, check `pulse_scheduler_poll_planning_age_seconds`
 for unfinished planning passes, `pulse_scheduler_poll_post_plan_age_seconds`
 across fresh scrapes for cycles still held in post-planning work after planning
-returns to zero, and `pulse_scheduler_claimed_poll_overdue_seconds`
+returns to zero, `pulse_scheduler_poll_phase_age_seconds` and
+`pulse_scheduler_poll_phase_active` (`planning`, `post_plan`,
+`availability_planning`) to separate occupied ordinary poll cycle slots from a
+detached Availability plan, and `pulse_scheduler_claimed_poll_overdue_seconds`
 (`waiting_for_slot` and `running`, which stays active while a worker is
 occupied in panic recovery logging after releasing its queue claim) for held
 workers. Under `POLL_TASK_WORKERS`, a confirmed removal releases a claim still

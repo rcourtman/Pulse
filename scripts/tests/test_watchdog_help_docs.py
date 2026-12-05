@@ -443,6 +443,107 @@ class WatchdogHelpDocsTest(unittest.TestCase):
             with self.subTest(api_phrase=phrase):
                 self.assertIn(phrase, api_text)
 
+    def test_breaker_deferral_watchdog_and_poll_phase_help_match_runtime(self) -> None:
+        task_queue_src = (ROOT / "internal/monitoring/task_queue.go").read_text(encoding="utf-8")
+        workers_src = (ROOT / "internal/monitoring/poll_task_workers.go").read_text(encoding="utf-8")
+        progress_src = (ROOT / "internal/monitoring/poll_work_progress.go").read_text(encoding="utf-8")
+
+        self.assertIn("pollDeferredByBreaker", task_queue_src)
+        self.assertIn(
+            "reschedule != pollNotStarted && reschedule != pollDeferredByBreaker",
+            task_queue_src,
+        )
+        self.assertIn("next, reschedule = task, pollDeferredByBreaker", workers_src)
+
+        for token in (
+            '"pulse_scheduler_poll_phase_age_seconds"',
+            '"pulse_scheduler_poll_phase_active"',
+            '"planning"',
+            '"post_plan"',
+            '"availability_planning"',
+        ):
+            with self.subTest(phase_token=token):
+                self.assertIn(token, progress_src)
+
+        breaker_docs = (
+            (
+                "docs/ALERTING.md",
+                (
+                    "A scheduled poll deferred before execution to wait for a circuit-breaker retry deadline keeps its protected retry slot without counting as a returned poll, so breaker deferrals do not hide a polling stall from the watchdog or its standing stall alert",
+                    "A later admitted poll that runs and returns still counts",
+                ),
+            ),
+            (
+                "frontend-modern/public/docs/ALERTING.md",
+                (
+                    "A scheduled poll deferred before execution to wait for a circuit-breaker retry deadline keeps its protected retry slot without counting as a returned poll, so breaker deferrals do not hide a polling stall from the watchdog or its standing stall alert",
+                ),
+            ),
+            (
+                "docs/API.md",
+                (
+                    "A scheduled poll deferred before execution by a circuit breaker's retry deadline keeps its protected retry slot without counting as poll progress toward clearing or preventing monitor_stalled, while a later admitted poll that runs and returns still counts",
+                ),
+            ),
+            (
+                "frontend-modern/public/docs/API.md",
+                (
+                    "A scheduled poll deferred before execution by a circuit breaker's retry deadline keeps its protected retry slot without counting as poll progress toward clearing or preventing monitor_stalled, while a later admitted poll that runs and returns still counts",
+                ),
+            ),
+        )
+        for rel_path, phrases in breaker_docs:
+            text = plain((ROOT / rel_path).read_text(encoding="utf-8"))
+            for phrase in phrases:
+                with self.subTest(breaker_doc=rel_path, phrase=phrase):
+                    self.assertIn(phrase, text)
+
+        phase_docs = (
+            (
+                "docs/ALERTING.md",
+                (
+                    'Use pulse_scheduler_poll_phase_age_seconds and pulse_scheduler_poll_phase_active (phase="planning", "post_plan", "availability_planning") on current builds to separate occupied ordinary poll cycle slots from a detached Availability plan',
+                ),
+            ),
+            (
+                "frontend-modern/public/docs/ALERTING.md",
+                (
+                    'Use pulse_scheduler_poll_phase_age_seconds and pulse_scheduler_poll_phase_active (phase="planning", "post_plan", "availability_planning") on current builds to separate occupied ordinary poll cycle slots from a detached Availability plan',
+                ),
+            ),
+            (
+                "docs/API.md",
+                (
+                    "pulse_scheduler_poll_phase_age_seconds and pulse_scheduler_poll_phase_active (planning, post_plan, availability_planning) to separate occupied ordinary poll cycle slots from a detached Availability plan",
+                ),
+            ),
+            (
+                "frontend-modern/public/docs/API.md",
+                (
+                    "pulse_scheduler_poll_phase_age_seconds and pulse_scheduler_poll_phase_active (planning, post_plan, availability_planning) to separate occupied ordinary poll cycle slots from a detached Availability plan",
+                ),
+            ),
+            (
+                "docs/api/SCHEDULER_HEALTH.md",
+                (
+                    "On current builds, check pulse_scheduler_poll_phase_age_seconds and pulse_scheduler_poll_phase_active (planning, post_plan, availability_planning) to separate occupied ordinary poll cycle slots from a detached Availability plan",
+                ),
+            ),
+            (
+                "docs/monitoring/ADAPTIVE_POLLING.md",
+                (
+                    "pulse_scheduler_poll_phase_age_seconds",
+                    "pulse_scheduler_poll_phase_active",
+                    "Use pulse_scheduler_poll_phase_age_seconds and pulse_scheduler_poll_phase_active to separate occupied ordinary poll cycle slots (planning and post_plan) from a detached availability_planning pass",
+                ),
+            ),
+        )
+        for rel_path, phrases in phase_docs:
+            text = plain((ROOT / rel_path).read_text(encoding="utf-8"))
+            for phrase in phrases:
+                with self.subTest(phase_doc=rel_path, phrase=phrase):
+                    self.assertIn(phrase, text)
+
 
 if __name__ == "__main__":
     unittest.main()
