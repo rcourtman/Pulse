@@ -130,10 +130,6 @@ func (m *Monitor) planScheduledPolls(ctx context.Context, now time.Time) {
 	if ctx.Err() != nil {
 		return
 	}
-	progress := m.pollWorkProgress()
-	id := progress.beginPlanning(time.Now())
-	defer progress.finishPlanning(id)
-
 	providers := m.pollProviderSnapshotWithBuiltins()
 	for i, provider := range providers {
 		if provider.Type() == InstanceTypeAvailability {
@@ -158,8 +154,8 @@ func (m *Monitor) startAvailabilityPollPlan(ctx context.Context, now time.Time, 
 	go func() {
 		defer q.availabilityPlanSlot.Unlock()
 		progress := m.pollWorkProgress()
-		id := progress.beginPlanning(time.Now())
-		defer progress.finishPlanning(id)
+		id := progress.beginPhase(pollWorkAvailabilityPlanning, time.Now())
+		defer progress.finishPhase(id)
 		// Recovery logs synchronously while this planner still owns the
 		// slot. Keep the pass visible until that write returns.
 		defer recoverFromPanic("availabilityPollPlan")
@@ -203,14 +199,15 @@ func (m *Monitor) poll(ctx context.Context, wsHub *websocket.Hub) {
 	defer atomic.AddInt32(&m.activePollCount, -1)
 
 	startTime := time.Now()
+	progress := m.pollWorkProgress()
+	id := progress.beginPhase(pollWorkPlanning, startTime)
+	defer progress.finishPhase(id)
 	m.planScheduledPolls(ctx, startTime)
 	if ctx.Err() != nil {
 		return
 	}
 
-	progress := m.pollWorkProgress()
-	id := progress.beginPostPlan(time.Now())
-	defer progress.finishPostPlan(id)
+	progress.startPostPlan(id, time.Now())
 
 	// Update performance metrics atomically to prevent data races when
 	// multiple poll() goroutines run concurrently (e.g. mock mode transitions).

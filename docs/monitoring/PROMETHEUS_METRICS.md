@@ -293,6 +293,8 @@ in the same window without changing a rule or sending a test notification.
 | `pulse_scheduler_claimed_poll_overdue_seconds` | Gauge | Seconds past one poll task timeout for the most overdue claimed poll, by stage. Zero if no claimed poll is over that budget. |
 | `pulse_scheduler_poll_planning_age_seconds` | Gauge | Seconds the oldest active poll planning pass has spent reading rosters, building the plan or putting work on the queue. Process-wide, without labels. Zero means no measurable planning wait, not healthy monitoring. |
 | `pulse_scheduler_poll_post_plan_age_seconds` | Gauge | Seconds since the oldest unfinished cycle entered post-planning work. Process-wide, without labels. Zero means no measurable post-planning work, not healthy monitoring. |
+| `pulse_scheduler_poll_phase_age_seconds` | Gauge | Seconds the oldest unfinished poll cycle or detached Availability plan has spent in each `phase`; zero if none. |
+| `pulse_scheduler_poll_phase_active` | Gauge | Number of unfinished poll cycles or detached Availability plans in each `phase`; zero if none. |
 | `pulse_scheduler_dead_letter_depth` | Gauge | Terminal poll entries still parked in running schedulers at scrape time, by `instance_type` and `instance`. |
 | `pulse_scheduler_breaker_state` | Gauge | `0`=Closed, `1`=Half-Open, `2`=Open, `-1`=Unknown. |
 | `pulse_scheduler_breaker_failure_count` | Gauge | Consecutive failure count. |
@@ -347,9 +349,25 @@ When expected results stop, check the two claimed-poll stages on successive scra
 
 If `pulse_scheduler_queued_poll_overdue_seconds` and both claimed-poll stages
 stay at zero while expected poll counters stop moving, check
-`pulse_scheduler_poll_planning_age_seconds` on successive scrapes. A rising age
-means an unfinished poll planning pass is still blocked reading provider
-rosters, building the plan, or queuing tasks before any work reaches the queue.
+`pulse_scheduler_poll_phase_age_seconds` and `pulse_scheduler_poll_phase_active`
+on successive scrapes:
+
+- `planning`: ordinary cycles reading provider rosters, building a plan or
+  queuing tasks.
+- `post_plan`: ordinary cycles counting WebSocket clients, recording
+  statistics or synchronizing alert state.
+- `availability_planning`: separate saved Availability catalog planning; this
+  does not occupy an ordinary slot.
+
+On a single-monitor server, `planning` and `post_plan` counts adding up to two
+on successive scrapes, with a rising age, show both slots occupied at those
+samples. An old Availability plan with both ordinary counts at zero is not
+ordinary slot saturation. On a multi-monitor server the counts are aggregated,
+so they cannot show which monitor has both slots occupied.
+
+For existing queries, `pulse_scheduler_poll_planning_age_seconds` still
+reports the oldest planning pass of either kind. A rising age does not by
+itself identify which plan is slow.
 When a monitor is retired while a planning pass is reading rosters, Pulse
 abandons the returned plan once cancellation is observed instead of queuing
 tasks or running post-plan statistics and alert reconciliation, while keeping
@@ -358,10 +376,10 @@ until it returns. Availability check planning runs in its own single-slot
 detached pass, so a slow Availability catalog read or blocked synchronous panic
 recovery log write also keeps `pulse_scheduler_poll_planning_age_seconds`
 rising until that pass returns and releases its slot, even while ordinary
-provider poll cycles continue advancing. Because the gauge is process-wide
-without labels, compare `pulse_monitor_poll_total` and
-`pulse_monitor_poll_staleness_seconds` by `instance_type` to tell whether only
-Availability planning is blocked or ordinary provider polling has also stalled.
+provider poll cycles continue advancing. Use the phase gauges to separate
+the two plans, then compare `pulse_monitor_poll_total` and
+`pulse_monitor_poll_staleness_seconds` by `instance_type` to see what is still
+returning results.
 Zero means no active planning wait is measured at scrape time,
 not that polling is healthy or that the watchdog heartbeat or alert rules ran.
 
