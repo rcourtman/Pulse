@@ -20,6 +20,7 @@ import {
   withPlatformStatusCounts,
 } from '@/features/platformPage/sharedPlatformPage';
 import { PlatformIssueReason } from '@/features/platformPage/PlatformIssueReason';
+import { describeStaleSourceItems } from '@/features/platformPage/staleSourceSummary';
 import {
   PlatformResourceDetailToggleButton,
   PlatformResourceDetailTableRow,
@@ -28,13 +29,16 @@ import {
   getPlatformResourceDetailRowClass,
 } from '@/features/platformPage/PlatformResourceDetailTableRow';
 import type { Resource } from '@/types/resource';
+import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 import { getVmwareStaleNotice } from '@/utils/vmwareDisplay';
 import {
   filterVmwareNetworks,
   getVmwareNetworkIssue,
+  summarizeStaleVmwareSources,
   vmwareIssueSortRank,
   getVmwareRowIndicator,
   type VmwareNetworkStatusFilter,
+  type VmwareStaleSourceSummary,
 } from './vmwarePageModel';
 
 const VSPHERE_NETWORK_STATUS_OPTIONS: PlatformTableFilterOption<VmwareNetworkStatusFilter>[] = [
@@ -115,6 +119,35 @@ const getVsphereNetworkSortValue = (
   }
 };
 
+// Names the affected vCenter connections and the age of each one's last vCenter
+// reading so operators can tell which connection stopped polling without
+// expanding rows. Ticks on the shared relative clock; aria-live="off" prevents
+// the outer role="status" notice from re-announcing on every tick.
+const VsphereNetworksStaleDetail = (props: { summary: VmwareStaleSourceSummary }) => {
+  const now = useRelativeTimeNow();
+  const detail = () =>
+    describeStaleSourceItems(props.summary.items, now(), {
+      sourceLabel: 'vCenter',
+      moreNoun: props.summary.hasResourceFallback
+        ? ['more source', 'more sources']
+        : ['more vCenter', 'more vCenters'],
+    });
+
+  return (
+    <Show when={detail()}>
+      {(text) => (
+        <p
+          class="mt-1 text-xs font-medium leading-5"
+          aria-live="off"
+          data-testid="vsphere-networks-stale-banner-detail"
+        >
+          {text()}
+        </p>
+      )}
+    </Show>
+  );
+};
+
 export const VsphereNetworksTable: Component<{
   networks: Resource[];
   scope: Resource[];
@@ -138,9 +171,11 @@ export const VsphereNetworksTable: Component<{
   const sortedRows = createMemo(() =>
     sort.sortRows(tableState.filtered(), getVsphereNetworkSortValue),
   );
-  const hasStaleDisplayedRows = createMemo(() =>
-    tableState.filtered().some((network) => getVmwareStaleNotice(network) !== null),
+  const staleDisplayedRows = createMemo(() =>
+    tableState.filtered().filter((network) => getVmwareStaleNotice(network) !== null),
   );
+  const hasStaleDisplayedRows = () => staleDisplayedRows().length > 0;
+  const staleSourceSummary = createMemo(() => summarizeStaleVmwareSources(staleDisplayedRows()));
 
   return (
     <Show
@@ -159,6 +194,7 @@ export const VsphereNetworksTable: Component<{
             <strong>Some vSphere network readings are stale.</strong> Affected host attachments, VM
             counts, and health reflect the last successful vCenter poll. Newer changes may be
             missing.
+            <VsphereNetworksStaleDetail summary={staleSourceSummary()} />
           </InlineNotice>
         </Show>
         <Show when={props.showToolbar !== false}>
