@@ -253,6 +253,54 @@ function createTokenGuardRule(tokenPattern, formatMessage) {
   };
 }
 
+function unwrapChainExpression(node) {
+  return node?.type === 'ChainExpression' ? node.expression : node;
+}
+
+function getMemberPropertyName(memberNode) {
+  if (!memberNode || memberNode.type !== 'MemberExpression') return null;
+  if (!memberNode.computed && memberNode.property.type === 'Identifier') {
+    return memberNode.property.name;
+  }
+  if (
+    memberNode.computed &&
+    memberNode.property.type === 'Literal' &&
+    typeof memberNode.property.value === 'string'
+  ) {
+    return memberNode.property.value;
+  }
+  return null;
+}
+
+function getStaticStringLiteral(node) {
+  if (!node) return null;
+  if (node.type === 'Literal' && typeof node.value === 'string') {
+    return node.value;
+  }
+  if (
+    node.type === 'TemplateLiteral' &&
+    node.expressions.length === 0 &&
+    node.quasis.length === 1
+  ) {
+    return node.quasis[0].value.cooked ?? node.quasis[0].value.raw;
+  }
+  return null;
+}
+
+function isDocumentReceiver(node) {
+  const target = unwrapChainExpression(node);
+  if (!target) return false;
+  if (target.type === 'Identifier') return target.name === 'document';
+  if (target.type === 'MemberExpression') return getMemberPropertyName(target) === 'document';
+  return false;
+}
+
+function isWindowReceiver(node) {
+  const target = unwrapChainExpression(node);
+  if (!target) return false;
+  return target.type === 'Identifier' && (target.name === 'window' || target.name === 'globalThis');
+}
+
 const pulseCssGuardPlugin = {
   rules: {
     'no-dead-bg-base': createTokenGuardRule(
@@ -275,6 +323,73 @@ const pulseCssGuardPlugin = {
       (token) =>
         `Tailwind v4 "${token}" sets outline-style: none and removes focus rings in forced-colors / Windows High Contrast mode. Use outline-hidden with a visible focus-visible ring or keep the native outline.`,
     ),
+    'no-unsafe-dom-html': {
+      meta: { type: 'problem', schema: [] },
+      create(context) {
+        return {
+          AssignmentExpression(node) {
+            const target = unwrapChainExpression(node.left);
+            if (getMemberPropertyName(target) === 'outerHTML') {
+              context.report({
+                node,
+                message:
+                  'Avoid assigning to outerHTML in production UI source; render through Solid JSX or sanitize with DOMPurify.',
+              });
+            }
+          },
+          CallExpression(node) {
+            const callee = unwrapChainExpression(node.callee);
+            const prop = getMemberPropertyName(callee);
+            if (prop === 'insertAdjacentHTML') {
+              context.report({
+                node,
+                message:
+                  'Avoid insertAdjacentHTML() in production UI source; render through Solid JSX or sanitize with DOMPurify.',
+              });
+              return;
+            }
+            if ((prop === 'write' || prop === 'writeln') && isDocumentReceiver(callee.object)) {
+              context.report({
+                node,
+                message: `Avoid document.${prop}() in production UI source; it injects raw HTML and can overwrite the document.`,
+              });
+            }
+          },
+        };
+      },
+    },
+    'no-unsafe-window-open': {
+      meta: { type: 'problem', schema: [] },
+      create(context) {
+        return {
+          CallExpression(node) {
+            const callee = unwrapChainExpression(node.callee);
+            if (getMemberPropertyName(callee) !== 'open' || !isWindowReceiver(callee.object)) {
+              return;
+            }
+            if (node.arguments.length < 2) return;
+            const target = getStaticStringLiteral(node.arguments[1]);
+            if (target?.trim().toLowerCase() !== '_blank') return;
+            if (node.arguments.length < 3) {
+              context.report({
+                node,
+                message:
+                  'window.open(..., "_blank") must pass a features string containing "noopener" (e.g. "noopener,noreferrer") to prevent reverse tabnabbing.',
+              });
+              return;
+            }
+            const features = getStaticStringLiteral(node.arguments[2]);
+            if (features !== null && !/\bnoopener\b/i.test(features)) {
+              context.report({
+                node,
+                message:
+                  'window.open(..., "_blank") must pass a features string containing "noopener" (e.g. "noopener,noreferrer") to prevent reverse tabnabbing.',
+              });
+            }
+          },
+        };
+      },
+    },
   },
 };
 
@@ -298,6 +413,63 @@ const PRODUCTION_UI_SOURCE_FILES = [
   'src/contexts/**/*.{ts,tsx}',
   'src/routing/**/*.{ts,tsx}',
 ];
+
+const PRODUCTION_SOURCE_FILES = [...PRODUCTION_UI_SOURCE_FILES, 'src/api/**/*.{ts,tsx}'];
+
+const API_STATUS_RULES = [
+  {
+    selector:
+      "CallExpression[callee.type='MemberExpression'][callee.property.name='includes'][arguments.0.value=/^40[24]$/]",
+    message:
+      "Do not infer 402/404 from error text. Use isAPIErrorStatus(error, status) from '@/api/responseUtils'.",
+  },
+  {
+    selector:
+      "BinaryExpression[operator=/^[!=]==$/][left.type='MemberExpression'][left.object.name='response'][left.property.name='status'][right.raw=/^(204|404|503)$/]",
+    message:
+      "Do not branch on response.status 204/404/503. Use isAPIResponseStatus(response, status) from '@/api/responseUtils'.",
+  },
+  {
+    selector:
+      "BinaryExpression[operator=/^[!=]==$/][right.type='MemberExpression'][right.object.name='response'][right.property.name='status'][left.raw=/^(204|404|503)$/]",
+    message:
+      "Do not branch on response.status 204/404/503. Use isAPIResponseStatus(response, status) from '@/api/responseUtils'.",
+  },
+];
+
+const API_PARSING_RULES = [
+  {
+    selector:
+      "CallExpression[callee.type='MemberExpression'][callee.property.name='json'][arguments.length=0]",
+    message:
+      "Parse through parseRequiredAPIResponse / parseOptionalAPIResponse / parseRequiredJSON from '@/api/responseUtils', not response.json().",
+  },
+  {
+    selector:
+      "CallExpression[callee.type='MemberExpression'][callee.object.name='JSON'][callee.property.name='parse']",
+    message:
+      'Parse through the shared responseUtils parsers (or consumeJSONEventStream for SSE), not JSON.parse().',
+  },
+];
+
+const API_COLLECTION_RULES = [
+  {
+    selector:
+      "LogicalExpression[operator=/^(\\|\\||\\?\\?)$/][right.type='ArrayExpression'][right.elements.length=0]",
+    message:
+      "Do not fall back to [] in a governed API module; it invents absence. Use the shared collection normalizers in '@/api/responseUtils' or fail on an unreadable payload.",
+  },
+  {
+    selector:
+      "ConditionalExpression[test.type='CallExpression'][test.callee.object.name='Array'][test.callee.property.name='isArray'][alternate.type='ArrayExpression'][alternate.elements.length=0]",
+    message:
+      "Do not normalize with Array.isArray(x) ? x : []. Use the shared collection normalizers in '@/api/responseUtils'.",
+  },
+];
+
+// Pre-existing API modules that still call raw response.json(); remove each
+// entry once migrated to responseUtils so the ratchet tightens to zero.
+const API_RAW_PARSING_PREEXISTING_FILES = ['src/api/onboarding.ts'];
 
 // Pre-existing files containing undefined DaisyUI classes; remove each entry as
 // its visual fix lands (with browser verification) so the ratchet tightens to zero.
@@ -469,6 +641,37 @@ export default tseslint.config(
       'pulse/no-outline-none': 'error',
     },
   },
+  // Block dynamic code evaluation, script URLs, and raw DOM HTML injection sinks
+  // across all production frontend source.
+  {
+    files: PRODUCTION_SOURCE_FILES,
+    ignores: ['**/__tests__/**', '**/*.test.{ts,tsx}', 'src/api/generated/**'],
+    plugins: { pulse: pulseCssGuardPlugin },
+    rules: {
+      'no-eval': 'error',
+      'no-implied-eval': 'error',
+      'no-new-func': 'error',
+      'no-script-url': 'error',
+      'pulse/no-unsafe-dom-html': 'error',
+    },
+  },
+  // Block window.open(..., "_blank") without "noopener" across production source
+  // to prevent reverse tabnabbing.
+  {
+    files: PRODUCTION_SOURCE_FILES,
+    ignores: [
+      '**/__tests__/**',
+      '**/*.test.{ts,tsx}',
+      'src/api/generated/**',
+      // Explicit opt-in preserveOpener branch for controlled same-session upgrade flows;
+      // default branch passes 'noopener,noreferrer'.
+      'src/utils/upgradeNavigation.ts',
+    ],
+    plugins: { pulse: pulseCssGuardPlugin },
+    rules: {
+      'pulse/no-unsafe-window-open': 'error',
+    },
+  },
   {
     files: [
       'src/components/Settings/DiagnosticsPanel.tsx',
@@ -490,11 +693,22 @@ export default tseslint.config(
       ],
     },
   },
-  // Components and features reach the API through @/utils/apiClient so org
-  // scoping, auth and retry stay in one place.
+  // Components, features, pages, hooks, and stores reach the API through
+  // @/utils/apiClient so org scoping, auth and retry stay in one place.
   {
-    files: ['src/components/**/*.{ts,tsx}', 'src/features/**/*.{ts,tsx}'],
-    ignores: ['**/__tests__/**', '**/*.test.{ts,tsx}'],
+    files: [
+      'src/components/**/*.{ts,tsx}',
+      'src/features/**/*.{ts,tsx}',
+      'src/pages/**/*.{ts,tsx}',
+      'src/hooks/**/*.{ts,tsx}',
+      'src/stores/**/*.{ts,tsx}',
+    ],
+    ignores: [
+      '**/__tests__/**',
+      '**/*.test.{ts,tsx}',
+      // Docs.tsx fetches static shipped /docs/*.md assets rather than org-scoped API routes.
+      'src/pages/Docs.tsx',
+    ],
     rules: {
       'no-restricted-globals': [
         'error',
@@ -533,71 +747,32 @@ export default tseslint.config(
   // API modules read statuses through the responseUtils helpers.
   {
     files: ['src/api/*.ts'],
-    ignores: ['src/api/responseUtils.ts', 'src/api/__tests__/**', 'src/api/generated/**'],
+    ignores: [
+      'src/api/responseUtils.ts',
+      'src/api/__tests__/**',
+      'src/api/**/*.test.ts',
+      'src/api/generated/**',
+    ],
     rules: {
-      'no-restricted-syntax': [
-        'error',
-        {
-          selector:
-            "CallExpression[callee.type='MemberExpression'][callee.property.name='includes'][arguments.0.value=/^40[24]$/]",
-          message:
-            "Do not infer 402/404 from error text. Use isAPIErrorStatus(error, status) from '@/api/responseUtils'.",
-        },
-        {
-          selector:
-            "BinaryExpression[operator=/^[!=]==$/][left.type='MemberExpression'][left.object.name='response'][left.property.name='status'][right.raw=/^(204|404|503)$/]",
-          message:
-            "Do not branch on response.status 204/404/503. Use isAPIResponseStatus(response, status) from '@/api/responseUtils'.",
-        },
-        {
-          selector:
-            "BinaryExpression[operator=/^[!=]==$/][right.type='MemberExpression'][right.object.name='response'][right.property.name='status'][left.raw=/^(204|404|503)$/]",
-          message:
-            "Do not branch on response.status 204/404/503. Use isAPIResponseStatus(response, status) from '@/api/responseUtils'.",
-        },
-      ],
+      'no-restricted-syntax': ['error', ...API_STATUS_RULES],
     },
   },
-  // Governed parsing modules parse through responseUtils.
+  // All API modules (except tracked pre-existing files) parse through responseUtils
+  // instead of calling raw response.json() or JSON.parse().
   {
-    files: ['src/api/aiChat.ts', 'src/api/monitoring.ts'],
+    files: ['src/api/*.ts'],
+    ignores: [
+      'src/api/responseUtils.ts',
+      'src/api/__tests__/**',
+      'src/api/**/*.test.ts',
+      'src/api/generated/**',
+      ...API_RAW_PARSING_PREEXISTING_FILES,
+    ],
     rules: {
-      'no-restricted-syntax': [
-        'error',
-        {
-          selector:
-            "CallExpression[callee.type='MemberExpression'][callee.property.name='includes'][arguments.0.value=/^40[24]$/]",
-          message:
-            "Do not infer 402/404 from error text. Use isAPIErrorStatus(error, status) from '@/api/responseUtils'.",
-        },
-        {
-          selector:
-            "BinaryExpression[operator=/^[!=]==$/][left.type='MemberExpression'][left.object.name='response'][left.property.name='status'][right.raw=/^(204|404|503)$/]",
-          message:
-            "Do not branch on response.status 204/404/503. Use isAPIResponseStatus(response, status) from '@/api/responseUtils'.",
-        },
-        {
-          selector:
-            "BinaryExpression[operator=/^[!=]==$/][right.type='MemberExpression'][right.object.name='response'][right.property.name='status'][left.raw=/^(204|404|503)$/]",
-          message:
-            "Do not branch on response.status 204/404/503. Use isAPIResponseStatus(response, status) from '@/api/responseUtils'.",
-        },
-        {
-          selector:
-            "CallExpression[callee.type='MemberExpression'][callee.object.name='response'][callee.property.name='json']",
-          message:
-            "Parse through parseRequiredAPIResponse / parseOptionalAPIResponse / parseRequiredJSON from '@/api/responseUtils', not response.json().",
-        },
-        {
-          selector:
-            "CallExpression[callee.type='MemberExpression'][callee.object.name='JSON'][callee.property.name='parse']",
-          message:
-            'Parse through the shared responseUtils parsers (or consumeJSONEventStream for SSE), not JSON.parse().',
-        },
-      ],
+      'no-restricted-syntax': ['error', ...API_STATUS_RULES, ...API_PARSING_RULES],
     },
   },
-  // Governed collection modules do not invent empty collections.
+  // Governed collection modules do not invent empty collections (and retain status + parsing guards).
   {
     files: [
       'src/api/alerts.ts',
@@ -605,91 +780,15 @@ export default tseslint.config(
       'src/api/notifications.ts',
       'src/api/patrol.ts',
       'src/api/security.ts',
+      'src/api/ai.ts',
+      'src/api/agentProfiles.ts',
     ],
     rules: {
       'no-restricted-syntax': [
         'error',
-        {
-          selector:
-            "CallExpression[callee.type='MemberExpression'][callee.property.name='includes'][arguments.0.value=/^40[24]$/]",
-          message:
-            "Do not infer 402/404 from error text. Use isAPIErrorStatus(error, status) from '@/api/responseUtils'.",
-        },
-        {
-          selector:
-            "BinaryExpression[operator=/^[!=]==$/][left.type='MemberExpression'][left.object.name='response'][left.property.name='status'][right.raw=/^(204|404|503)$/]",
-          message:
-            "Do not branch on response.status 204/404/503. Use isAPIResponseStatus(response, status) from '@/api/responseUtils'.",
-        },
-        {
-          selector:
-            "BinaryExpression[operator=/^[!=]==$/][right.type='MemberExpression'][right.object.name='response'][right.property.name='status'][left.raw=/^(204|404|503)$/]",
-          message:
-            "Do not branch on response.status 204/404/503. Use isAPIResponseStatus(response, status) from '@/api/responseUtils'.",
-        },
-        {
-          selector:
-            "LogicalExpression[operator=/^(\\|\\||\\?\\?)$/][right.type='ArrayExpression'][right.elements.length=0]",
-          message:
-            "Do not fall back to [] in a governed API module; it invents absence. Use the shared collection normalizers in '@/api/responseUtils' or fail on an unreadable payload.",
-        },
-        {
-          selector:
-            "ConditionalExpression[test.type='CallExpression'][test.callee.object.name='Array'][test.callee.property.name='isArray'][alternate.type='ArrayExpression'][alternate.elements.length=0]",
-          message:
-            "Do not normalize with Array.isArray(x) ? x : []. Use the shared collection normalizers in '@/api/responseUtils'.",
-        },
-      ],
-    },
-  },
-  // Modules governed for both parsing and collections.
-  {
-    files: ['src/api/ai.ts', 'src/api/agentProfiles.ts'],
-    rules: {
-      'no-restricted-syntax': [
-        'error',
-        {
-          selector:
-            "CallExpression[callee.type='MemberExpression'][callee.property.name='includes'][arguments.0.value=/^40[24]$/]",
-          message:
-            "Do not infer 402/404 from error text. Use isAPIErrorStatus(error, status) from '@/api/responseUtils'.",
-        },
-        {
-          selector:
-            "BinaryExpression[operator=/^[!=]==$/][left.type='MemberExpression'][left.object.name='response'][left.property.name='status'][right.raw=/^(204|404|503)$/]",
-          message:
-            "Do not branch on response.status 204/404/503. Use isAPIResponseStatus(response, status) from '@/api/responseUtils'.",
-        },
-        {
-          selector:
-            "BinaryExpression[operator=/^[!=]==$/][right.type='MemberExpression'][right.object.name='response'][right.property.name='status'][left.raw=/^(204|404|503)$/]",
-          message:
-            "Do not branch on response.status 204/404/503. Use isAPIResponseStatus(response, status) from '@/api/responseUtils'.",
-        },
-        {
-          selector:
-            "CallExpression[callee.type='MemberExpression'][callee.object.name='response'][callee.property.name='json']",
-          message:
-            "Parse through parseRequiredAPIResponse / parseOptionalAPIResponse / parseRequiredJSON from '@/api/responseUtils', not response.json().",
-        },
-        {
-          selector:
-            "CallExpression[callee.type='MemberExpression'][callee.object.name='JSON'][callee.property.name='parse']",
-          message:
-            'Parse through the shared responseUtils parsers (or consumeJSONEventStream for SSE), not JSON.parse().',
-        },
-        {
-          selector:
-            "LogicalExpression[operator=/^(\\|\\||\\?\\?)$/][right.type='ArrayExpression'][right.elements.length=0]",
-          message:
-            "Do not fall back to [] in a governed API module; it invents absence. Use the shared collection normalizers in '@/api/responseUtils' or fail on an unreadable payload.",
-        },
-        {
-          selector:
-            "ConditionalExpression[test.type='CallExpression'][test.callee.object.name='Array'][test.callee.property.name='isArray'][alternate.type='ArrayExpression'][alternate.elements.length=0]",
-          message:
-            "Do not normalize with Array.isArray(x) ? x : []. Use the shared collection normalizers in '@/api/responseUtils'.",
-        },
+        ...API_STATUS_RULES,
+        ...API_PARSING_RULES,
+        ...API_COLLECTION_RULES,
       ],
     },
   },
