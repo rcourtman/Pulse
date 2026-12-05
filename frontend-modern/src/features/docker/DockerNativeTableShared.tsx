@@ -1,4 +1,4 @@
-import { Show, createMemo, type Component, type JSX } from 'solid-js';
+import { Show, createMemo, onCleanup, type Accessor, type Component, type JSX } from 'solid-js';
 import {
   InlineDetailPanel,
   compactDetailRows,
@@ -32,7 +32,12 @@ import { RecordOwnerLink } from '@/features/platformPage/RecordOwnerLink';
 import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 import type { Resource } from '@/types/resource';
 import { getPlatformStatusTextToneClass } from '@/features/platformPage/platformStatusTone';
-import { useDockerHostIdentities, type DockerHostIdentities } from './dockerHostIdentity';
+import {
+  useDockerHostIdentities,
+  useDockerSwarmStaleBannerScope,
+  type DockerHostIdentities,
+  type DockerSwarmBannerSection,
+} from './dockerHostIdentity';
 import {
   applyDockerSourceFreshness,
   getDockerResourceLastReadingMs,
@@ -137,7 +142,9 @@ export const summarizeStaleDockerSources = (
         : dockerResourceName(resource)
       : scopedLabel !== '—'
         ? scopedLabel
-        : asTrimmedString(resource.parentName) || '';
+        : asTrimmedString(resource.parentName) ||
+          asTrimmedString(resource.docker?.swarm?.clusterName) ||
+          '';
     if (!name) continue;
 
     const scopedKey = hostIdentities.scopeFor(resource);
@@ -238,6 +245,40 @@ export const DockerStorageStaleSourcesBanner: Component<{
     testId="docker-storage-stale-banner"
   />
 );
+
+export const DockerSwarmStaleSourcesBanner: Component<{
+  section: DockerSwarmBannerSection;
+  resources: Accessor<readonly Resource[]>;
+  active: Accessor<boolean>;
+}> = (props) => {
+  const swarmBannerScope = useDockerSwarmStaleBannerScope();
+  const registration = swarmBannerScope
+    ? swarmBannerScope.registerSection(
+        () => props.section,
+        () => props.resources(),
+        () => props.active(),
+      )
+    : null;
+  if (registration) {
+    onCleanup(registration.unregister);
+  }
+  const showBanner = () => (registration ? registration.isOwner() : true);
+  const bannerResources = createMemo(() =>
+    swarmBannerScope ? swarmBannerScope.combinedResources() : props.resources(),
+  );
+
+  return (
+    <Show when={showBanner()}>
+      <DockerStaleSourcesBanner
+        resources={bannerResources()}
+        heading="Some Docker Swarm readings are stale."
+        body="Service replicas, task states, Swarm nodes, and secret or config metadata reflect the last successful Docker report, not current conditions."
+        affectedNoun={['Swarm row', 'Swarm rows']}
+        testId="docker-swarm-stale-banner"
+      />
+    </Show>
+  );
+};
 
 // Compact single-line stale-data cue placed beside names on Docker native
 // rows so phone tables stay 32px tall while flagging retained values.
