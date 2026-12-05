@@ -144,6 +144,37 @@ the dialog shows a waiting note inside the pending banner rather than a
 contradictory red execution error, and clears stale request errors once a
 terminal recorded outcome arrives.
 
+### Governed Docker container updates
+
+Direct in-place container updates run safety checks before pulling a new image
+or stopping the container, and stop with **Action stopped before making
+changes.** when:
+
+- `AutoRemove` (`--rm`) is enabled, because stopping the container would remove
+  it before Pulse can keep a backup.
+- The container uses anonymous volumes, because recreating it would orphan that
+  data in a new volume.
+- Sibling containers share its network namespace
+  (`network_mode: container:<id|name>`), because recreating it would disconnect
+  them, or sibling containers cannot be inspected.
+
+If a replacement container crashes or fails startup health checks, the agent
+captures bounded, secret-redacted crash logs or health-check failure details
+before deleting the failed replacement and runs rollback under an isolated
+60-second context so an expired update deadline cannot cancel recovery. Pulse
+records the outcome as `update_failed_rolled_back` (or
+`update_failed_rollback_failed` when automatic recovery did not complete). After
+a successful update, delayed backup cleanup waits 5 minutes and removes the
+renamed backup container only if the replacement is verified running and
+healthy. Otherwise the backup container stays on the host.
+
+The Docker agent checks image registries every 6 hours by default and serves the
+cached verdict in between. Container **Update**, **Current**, and **Check
+failed** tooltips and accessible labels end with `Checked <age> ago` from the
+reported check time so you can tell whether a cached verdict is fresh or hours
+old. Digest-pinned (**Pinned**) and host-built (**Local**) images have no
+registry tag to check and appear as neutral states rather than **Check failed**.
+
 ## API and authorization
 
 Read routes require `monitoring:read` (or legacy `ai:execute`):
