@@ -183,6 +183,7 @@ The separate Prometheus metrics listener binds to `127.0.0.1:9091` by default. `
 | `pulse_monitor_poll_last_success_timestamp` | Gauge | Unix timestamp of the latest successful completion, paired with staleness on the same scrape snapshot. |
 | `pulse_monitor_poll_staleness_seconds` | Gauge | Age since the latest successful completion at scrape time (`-1` after a failure before the first success). Older builds update it only when a result is recorded. |
 | `pulse_monitor_poll_queue_depth` | Gauge | Total number of tasks still queued across running schedulers at scrape time. |
+| `pulse_monitor_poll_inflight` | Gauge | In-flight polls by `instance_type`. `pbs` and `pmg` polls stay incremented until scheduler accounting, freshness accounting, and PBS publication return, so a contended finalizer is not reported idle. |
 | `pulse_monitor_poll_errors_total` | Counter | Error counts by `error_type`. `error_type="timeout"` covers both poll context deadlines and typed socket or DNS transport timeouts even when wrapped as connection or API errors, while `error_type="canceled"` stays reserved for explicit cancellations. |
 | `pulse_scheduler_queue_due_soon` | Gauge | Tasks still queued across running schedulers that are due now or within 12 seconds at scrape time. Older builds report the last recorded queue sample. |
 | `pulse_scheduler_queued_poll_overdue_seconds` | Gauge | Seconds past scheduled time for the most overdue timestamped poll still queued across running schedulers. |

@@ -698,7 +698,10 @@ polls from retained snapshots and unread datastores:
   failure. If a poll times out or is cancelled after version discovery succeeds,
   Pulse stops remaining reads, records the poll failure without publishing a
   truncated datastore list and keeps the last accepted unified storage entries
-  until a complete poll succeeds.
+  until a complete poll succeeds. While a PBS poll is running, Prometheus keeps
+  `pulse_monitor_poll_inflight{instance_type="pbs"}` incremented until scheduler
+  accounting, freshness accounting, and PBS publication return, so a poll
+  waiting in finalization does not appear idle.
 - **Removed or excluded datastores:** When datastore discovery completes
   normally with no matching datastores (for example after all datastores are
   removed or excluded), Pulse clears the removed entries from unified storage
