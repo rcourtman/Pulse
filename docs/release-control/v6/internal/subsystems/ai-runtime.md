@@ -9106,3 +9106,9 @@ body while the request context remains active, passing the validated
 Patrol, and governed action boundaries are unchanged. Verified by
 `pkg/pulsecli/topology_test.go`, `internal/api/agent_topology_test.go`, and
 `internal/api/telemetry_infrastructure_map_test.go`.
+
+### Failed-payment banner mounted in the app shell (5 December 2026)
+
+`frontend-modern/src/App.tsx` mounts `PaymentFailedBanner` with the other
+admin-only global banners. It reads commercial posture only. AI runtime
+patrol, action catalog, and sidecar extension boundaries are unchanged.

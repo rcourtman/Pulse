@@ -77,6 +77,11 @@ export interface LicenseCommercialPosture {
   legacy_connections?: EntitlementLegacyConnections;
   has_migration_gap?: boolean;
   commercial_migration?: CommercialMigrationStatus;
+  // True when paid features are running on a grace period because a
+  // subscription payment failed.
+  payment_failed?: boolean;
+  // RFC3339 time paid features stop unless the payment recovers.
+  payment_grace_end?: string;
 }
 
 // Mirrors internal/api/subscription_entitlements.go:EntitlementPayload

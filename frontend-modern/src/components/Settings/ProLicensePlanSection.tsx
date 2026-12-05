@@ -7,10 +7,13 @@ import { InlineNotice, type InlineNoticeTone } from '@/components/shared/InlineN
 import { UpgradeButtonLink } from '@/components/shared/UpgradeLink';
 import { CopyCommandBlock } from '@/components/Settings/CopyCommandBlock';
 import { getBrokerRegistryLoginPrompt } from '@/components/Settings/updatesSettingsModel';
+import { ExternalTextLink } from '@/components/shared/ExternalTextLink';
 import { licenseEntitlementsLoadError } from '@/stores/licenseEntitlements';
 import {
+  formatPaymentGraceEnd,
   getLicenseStatusLoadingState,
   getNoActiveSelfHostedActivationState,
+  PULSE_PRO_MANAGE_BILLING_URL,
   type SelfHostedPatrolControlActionIntent,
   type SelfHostedPlanComparisonCardPresentation,
 } from '@/utils/licensePresentation';
@@ -80,6 +83,7 @@ interface ProLicensePlanSectionProps {
   entitlements: {
     in_grace_period?: boolean;
     grace_period_end?: string | null;
+    payment_failed?: boolean;
   } | null;
   grandfatheredPriceNotice: Notice | null;
   hasLicenseDetails: boolean;
@@ -294,7 +298,25 @@ export const ProLicensePlanSection: Component<ProLicensePlanSectionProps> = (pro
           </For>
           <Show when={props.entitlements?.in_grace_period}>
             <span class="text-xs text-amber-700 dark:text-amber-300">
-              Grace until {formatDate(props.entitlements?.grace_period_end)}
+              <Show
+                when={props.entitlements?.payment_failed}
+                fallback={<>Grace until {formatDate(props.entitlements?.grace_period_end)}</>}
+              >
+                Last payment failed.{' '}
+                <Show
+                  when={formatPaymentGraceEnd(props.entitlements?.grace_period_end)}
+                  fallback="Pro switches off soon."
+                >
+                  {(until) => <>Pro stays on until {until()}.</>}
+                </Show>{' '}
+                <ExternalTextLink
+                  href={PULSE_PRO_MANAGE_BILLING_URL}
+                  variant="inlineInherit"
+                  class="font-semibold"
+                >
+                  Update your payment method
+                </ExternalTextLink>
+              </Show>
             </span>
           </Show>
         </div>

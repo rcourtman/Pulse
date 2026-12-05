@@ -633,6 +633,55 @@ describe('ProLicensePanel', () => {
     ).toBeInTheDocument();
   });
 
+  it('says a failed payment is why the plan is in grace and where to fix it', async () => {
+    mockEntitlements = {
+      capabilities: ['relay'],
+      limits: [],
+      subscription_state: 'grace',
+      upgrade_reasons: [],
+      tier: 'pro',
+      trial_eligible: false,
+      valid: true,
+      in_grace_period: true,
+      grace_period_end: '2099-12-12T09:00:00Z',
+      payment_failed: true,
+    };
+
+    renderPanel();
+
+    await waitFor(() => {
+      expect(
+        screen.getByText(/Last payment failed\. Pro stays on until .*2099\./),
+      ).toBeInTheDocument();
+    });
+    const link = screen.getByRole('link', { name: 'Update your payment method' });
+    expect(link).toHaveAttribute('href', 'https://pulserelay.pro/manage');
+    expect(link).toHaveAttribute('target', '_blank');
+    expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+  });
+
+  it('keeps the plain grace line for a grace period that is not a failed payment', async () => {
+    mockEntitlements = {
+      capabilities: ['relay'],
+      limits: [],
+      subscription_state: 'grace',
+      upgrade_reasons: [],
+      tier: 'pro',
+      trial_eligible: false,
+      valid: true,
+      in_grace_period: true,
+      grace_period_end: '2099-12-12T09:00:00Z',
+    };
+
+    renderPanel();
+
+    await waitFor(() => {
+      expect(screen.getByText(/Grace until/)).toBeInTheDocument();
+    });
+    expect(screen.queryByText(/payment failed/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Update your payment method' })).toBeNull();
+  });
+
   it('keeps the Patrol mode entry point visible for existing active Pro plans', async () => {
     mockEntitlements = {
       capabilities: ['relay', 'mobile_app', 'push_notifications', 'ai_autofix'],
