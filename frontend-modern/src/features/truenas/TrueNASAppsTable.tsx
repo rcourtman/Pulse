@@ -1,4 +1,5 @@
 import { Show, createMemo, type Component, type JSX } from 'solid-js';
+import { InlineNotice } from '@/components/shared/InlineNotice';
 import { ResponsiveMetricCell } from '@/components/shared/responsive';
 import { StackedMemoryBar } from '@/components/Workloads/StackedMemoryBar';
 import { TableCell, TableRow } from '@/components/shared/Table';
@@ -239,6 +240,9 @@ export const TrueNASAppsTable: Component<{
     descendingFirst: ['cpu', 'memory', 'containers', 'updates'],
   });
   const sortedRows = createMemo(() => sort.sortRows(tableState.filtered(), getTrueNASAppSortValue));
+  const hasStaleDisplayedRows = createMemo(() =>
+    sortedRows().some((resource) => Boolean(getTrueNASStaleNotice(resource))),
+  );
 
   return (
     <TrueNASTableFrame
@@ -248,6 +252,15 @@ export const TrueNASAppsTable: Component<{
       searchPlaceholder="Search TrueNAS apps"
       statusOptions={TRUENAS_APP_STATUS_OPTIONS}
       rowNoun="apps"
+      notice={
+        <Show when={hasStaleDisplayedRows()}>
+          <InlineNotice tone="warning" role="status" data-testid="truenas-apps-stale-notice">
+            <strong>Some TrueNAS app readings are stale.</strong> Affected app states, resource
+            usage, container counts, and update indicators reflect the last successful TrueNAS poll,
+            not current conditions.
+          </InlineNotice>
+        </Show>
+      }
       title="Apps"
       tableClass="min-w-full table-fixed text-xs md:min-w-[960px]"
       header={

@@ -1,4 +1,6 @@
-import { cleanup, render, screen, within } from '@solidjs/testing-library';
+import { cleanup, fireEvent, render, screen, within } from '@solidjs/testing-library';
+import { batch } from 'solid-js';
+import { createStore, reconcile } from 'solid-js/store';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { TrueNASAppsTable } from '@/features/truenas/TrueNASAppsTable';
@@ -102,5 +104,77 @@ describe('TrueNASAppsTable', () => {
     expect(jellyfinState).toHaveAttribute('data-truenas-app-state', 'success');
     expect(jellyfinState).toHaveClass('sr-only');
     expect(screen.queryByText('Stale data')).toBeInTheDocument();
+  });
+
+  it('shows a filter-aware stale-readings banner for stale apps and clears on live recovery', async () => {
+    const staleApp = makeApp('nextcloud', 'RUNNING', {
+      sourceStatus: { truenas: { status: 'stale' } },
+    });
+    const freshApp = makeApp('jellyfin', 'RUNNING', {
+      sourceStatus: { truenas: { status: 'online' } },
+    });
+    const [store, setStore] = createStore<{ apps: Resource[] }>({
+      apps: [staleApp, freshApp],
+    });
+
+    render(() => (
+      <TrueNASAppsTable
+        apps={store.apps}
+        scope={store.apps}
+        emptyIcon={<span />}
+        emptyTitle="No apps"
+        emptyDescription="No apps"
+      />
+    ));
+
+    const notice = screen.getByTestId('truenas-apps-stale-notice');
+    expect(notice).toHaveAttribute('role', 'status');
+    expect(notice).toHaveTextContent(
+      'Some TrueNAS app readings are stale. Affected app states, resource usage, container counts, and update indicators reflect the last successful TrueNAS poll, not current conditions.',
+    );
+
+    await fireEvent.click(screen.getByRole('button', { name: /^Running/i }));
+    expect(screen.queryByTestId('truenas-apps-stale-notice')).not.toBeInTheDocument();
+
+    await fireEvent.click(screen.getByRole('button', { name: /^Attention/i }));
+    expect(screen.getByTestId('truenas-apps-stale-notice')).toBeInTheDocument();
+
+    await fireEvent.click(screen.getByRole('button', { name: /^All/i }));
+    const searchInput = screen.getByPlaceholderText('Search TrueNAS apps');
+    await fireEvent.input(searchInput, { target: { value: 'jellyfin' } });
+    expect(screen.queryByTestId('truenas-apps-stale-notice')).not.toBeInTheDocument();
+    await fireEvent.input(searchInput, { target: { value: 'nonexistent-app' } });
+    expect(screen.queryByTestId('truenas-apps-stale-notice')).not.toBeInTheDocument();
+    await fireEvent.input(searchInput, { target: { value: '' } });
+    expect(screen.getByTestId('truenas-apps-stale-notice')).toBeInTheDocument();
+
+    batch(() => {
+      setStore(
+        'apps',
+        reconcile([
+          makeApp('nextcloud', 'RUNNING', { sourceStatus: { truenas: { status: 'online' } } }),
+          freshApp,
+        ]),
+      );
+    });
+    expect(screen.queryByTestId('truenas-apps-stale-notice')).not.toBeInTheDocument();
+  });
+
+  it('omits the stale-readings banner when all TrueNAS apps are current', () => {
+    const apps = [
+      makeApp('jellyfin', 'RUNNING', { sourceStatus: { truenas: { status: 'online' } } }),
+    ];
+
+    render(() => (
+      <TrueNASAppsTable
+        apps={apps}
+        scope={apps}
+        emptyIcon={<span />}
+        emptyTitle="No apps"
+        emptyDescription="No apps"
+      />
+    ));
+
+    expect(screen.queryByTestId('truenas-apps-stale-notice')).not.toBeInTheDocument();
   });
 });
