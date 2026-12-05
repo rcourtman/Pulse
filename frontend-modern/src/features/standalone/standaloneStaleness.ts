@@ -3,6 +3,13 @@ import {
   getResourceStaleness,
   hasUnrelatedImpairedSourceFor,
 } from '@/features/platformPage/resourceStaleness';
+import {
+  STALE_SOURCE_ITEMS_NAMED,
+  compareStaleSourceItems,
+  parseStaleReportedAgeMs,
+  pickLongerReportedAge,
+  type StaleSourceItem,
+} from '@/features/platformPage/staleSourceSummary';
 import { getAgentFirstReportStatusIndicator } from '@/utils/agentResources';
 import { formatRelativeTime } from '@/utils/format';
 import { getResourceSourceStatus } from '@/utils/resourceSourceHealth';
@@ -11,6 +18,7 @@ import { asTrimmedString } from '@/utils/stringUtils';
 import { getStandaloneResourceStatusIndicator } from './standalonePageModel';
 
 const AGENT_REPORT_STALE_AFTER_MS = 5 * 60 * 1000;
+const MIN_VALID_TIMESTAMP_MS = Date.UTC(2000, 0, 1);
 const HEALTHY_AGENT_STATUSES = new Set(['online', 'running', 'healthy', 'connected', 'ok']);
 const QUIET_AGENT_STATUSES = new Set(['pending', 'unknown']);
 
@@ -18,21 +26,61 @@ export interface StandaloneStaleNotice {
   badge: string;
   compactBadge: string;
   age: string | null;
+  lastReadingMs?: number | null;
   detail: string;
   cueTitle: string;
   error?: string;
 }
 
-const relativeAge = (value: unknown, nowMs: number): string => {
-  const input =
-    typeof value === 'number'
-      ? Number.isFinite(value) && value > 0
-        ? value
-        : undefined
-      : asTrimmedString(value);
-  return input === undefined
-    ? ''
-    : formatRelativeTime(input, { compact: true, emptyText: '', now: nowMs });
+export interface StandaloneStaleSourceEntry {
+  name: string;
+  age: string | null;
+  lastReadingMs?: number | null;
+}
+
+// Go encodes an unset time.Time as year 1 ("0001-01-01T00:00:00Z"); treat
+// anything before 2000 as unset so never-reported hosts never display ~740000d.
+export const parseStandaloneTimestampMs = (value: unknown): number | null => {
+  if (typeof value === 'number') {
+    return Number.isFinite(value) && value >= MIN_VALID_TIMESTAMP_MS ? value : null;
+  }
+  const trimmed = asTrimmedString(value);
+  if (!trimmed) return null;
+  const ms = Date.parse(trimmed);
+  return Number.isFinite(ms) && ms >= MIN_VALID_TIMESTAMP_MS ? ms : null;
+};
+
+const formatCompactRelative = (ms: number | null, nowMs: number): string =>
+  ms === null ? '' : formatRelativeTime(ms, { compact: true, emptyText: '', now: nowMs });
+
+const formatCompactAgeFromMs = (ms: number | null, nowMs: number): string | null => {
+  const rel = formatCompactRelative(ms, nowMs);
+  if (!rel || rel === 'just now' || rel === '—') return null;
+  return rel.replace(/\s+ago$/i, '').trim() || null;
+};
+
+const resolveStaleAgeAndTimestamp = (
+  candidateMs: number | null,
+  reportedAge: string | null,
+  nowMs: number,
+): { age: string | null; lastReadingMs: number | null; rel: string } => {
+  const rel = formatCompactRelative(candidateMs, nowMs);
+  const relAge = formatCompactAgeFromMs(candidateMs, nowMs);
+  const reportedMs = parseStaleReportedAgeMs(reportedAge);
+  const elapsedMs = candidateMs !== null ? nowMs - candidateMs : null;
+
+  if (
+    candidateMs !== null &&
+    relAge !== null &&
+    elapsedMs !== null &&
+    (reportedMs === null || elapsedMs >= reportedMs)
+  ) {
+    return { age: relAge, lastReadingMs: candidateMs, rel };
+  }
+  if (reportedAge) {
+    return { age: reportedAge, lastReadingMs: null, rel: '' };
+  }
+  return { age: null, lastReadingMs: null, rel };
 };
 
 const getAgentSourceEntry = (resource: Resource) =>
@@ -86,11 +134,11 @@ export const getStandaloneMachineStaleness = (
 
   const healthStale = getResourceStaleness(machine);
   const agentHealthStale = isBackendHealthStaleForAgent(machine, healthStale);
+  const lastSeenMs = parseStandaloneTimestampMs(machine.lastSeen);
   const lastSeenStale =
     options?.includeClockStale !== false &&
-    Number.isFinite(machine.lastSeen) &&
-    machine.lastSeen > 0 &&
-    nowMs - machine.lastSeen > AGENT_REPORT_STALE_AFTER_MS;
+    lastSeenMs !== null &&
+    nowMs - lastSeenMs > AGENT_REPORT_STALE_AFTER_MS;
 
   if (
     !agentHealthStale &&
@@ -102,13 +150,12 @@ export const getStandaloneMachineStaleness = (
   }
 
   const agentSource = getAgentSourceEntry(machine);
-  const rel =
-    relativeAge(machine.agent?.lastReportAt, nowMs) ||
-    relativeAge(agentSource?.lastSeen, nowMs) ||
-    relativeAge(machine.lastSeen, nowMs);
-  const age =
-    (agentHealthStale ? healthStale?.age : null) ??
-    (rel && rel !== 'just now' && rel !== '—' ? rel.replace(/\s+ago$/i, '').trim() || null : null);
+  const candidateMs =
+    parseStandaloneTimestampMs(machine.agent?.lastReportAt) ??
+    parseStandaloneTimestampMs(agentSource?.lastSeen) ??
+    lastSeenMs;
+  const reportedAge = agentHealthStale ? (healthStale?.age ?? null) : null;
+  const { age, lastReadingMs, rel } = resolveStaleAgeAndTimestamp(candidateMs, reportedAge, nowMs);
   const error = asTrimmedString(agentSource?.error);
   const lastReportText = rel ? ` Last report ${rel}.` : age ? ` Last report ${age} ago.` : '';
   const errorText = error ? ` Last error: ${error}.` : '';
@@ -120,6 +167,7 @@ export const getStandaloneMachineStaleness = (
     badge: age ? `Stale · ${age}` : 'Stale data',
     compactBadge: 'Stale',
     age,
+    lastReadingMs,
     detail: `Agent has stopped reporting.${lastReportText} Showing last known readings.${errorText}`,
     cueTitle: `${cueBase}${errorText}`,
     ...(error ? { error } : {}),
@@ -150,7 +198,17 @@ export const getStandaloneVMStaleness = (
   if (!agentHealthStale && !isAgentSourceImpaired(vm, false) && !parentStale) return null;
 
   const agentSource = getAgentSourceEntry(vm);
-  const age = (agentHealthStale ? healthStale?.age : null) ?? parentStale?.age ?? null;
+  const vmSourceMs = parseStandaloneTimestampMs(agentSource?.lastSeen);
+  const parentMs = parseStandaloneTimestampMs(parentStale?.lastReadingMs);
+  const candidateMs =
+    vmSourceMs !== null && parentMs !== null
+      ? Math.min(vmSourceMs, parentMs)
+      : (parentMs ?? vmSourceMs);
+  const reportedAge = pickLongerReportedAge(
+    agentHealthStale ? (healthStale?.age ?? null) : null,
+    parentStale?.age ?? null,
+  );
+  const { age, lastReadingMs } = resolveStaleAgeAndTimestamp(candidateMs, reportedAge, nowMs);
   const error = asTrimmedString(agentSource?.error) || parentStale?.error;
   const detail =
     !age && !error
@@ -161,42 +219,90 @@ export const getStandaloneVMStaleness = (
     badge: age ? `stale · ${age}` : 'stale',
     compactBadge: 'stale',
     age,
+    lastReadingMs,
     detail,
     cueTitle: detail,
     ...(error ? { error } : {}),
   };
 };
 
-const formatStaleSourceList = (
-  entries: readonly { name: string; age: string | null }[],
-): string => {
-  const seen = new Set<string>();
-  const labels: string[] = [];
-  for (const entry of entries) {
-    const key = entry.name.trim().toLowerCase();
-    if (!key || seen.has(key)) continue;
-    seen.add(key);
-    labels.push(entry.age ? `${entry.name} (${entry.age})` : entry.name);
+const getItemSilenceMs = (item: StaleSourceItem, nowMs: number): number | null => {
+  if (item.lastReadingMs !== null) {
+    return nowMs - item.lastReadingMs;
   }
-  if (labels.length <= 1) return labels[0] ?? '';
-  if (labels.length === 2) return `${labels[0]} and ${labels[1]}`;
-  if (labels.length === 3) return `${labels[0]}, ${labels[1]}, and ${labels[2]}`;
-  return `${labels[0]}, ${labels[1]}, ${labels[2]}, +${labels.length - 3} more`;
+  return parseStaleReportedAgeMs(item.reportedAge);
+};
+
+const formatStaleSourceList = (
+  entries: readonly StandaloneStaleSourceEntry[],
+  nowMs = Date.now(),
+): string => {
+  const byKey = new Map<string, StaleSourceItem>();
+  for (const entry of entries) {
+    const name = entry.name.trim();
+    const key = name.toLowerCase();
+    if (!key) continue;
+
+    const lastReadingMs = parseStandaloneTimestampMs(entry.lastReadingMs);
+    const reportedAge = asTrimmedString(entry.age) ?? null;
+    const candidate: StaleSourceItem = { id: key, name, lastReadingMs, reportedAge };
+    const existing = byKey.get(key);
+    if (!existing) {
+      byKey.set(key, candidate);
+      continue;
+    }
+
+    const existingSilence = getItemSilenceMs(existing, nowMs);
+    const candidateSilence = getItemSilenceMs(candidate, nowMs);
+    if (
+      candidateSilence !== null &&
+      (existingSilence === null || candidateSilence > existingSilence)
+    ) {
+      existing.lastReadingMs = candidate.lastReadingMs;
+      existing.reportedAge = candidate.reportedAge;
+    } else if (
+      candidateSilence !== null &&
+      candidateSilence === existingSilence &&
+      candidate.lastReadingMs !== null &&
+      existing.lastReadingMs === null
+    ) {
+      existing.lastReadingMs = candidate.lastReadingMs;
+      existing.reportedAge = pickLongerReportedAge(existing.reportedAge, candidate.reportedAge);
+    } else {
+      existing.reportedAge = pickLongerReportedAge(existing.reportedAge, candidate.reportedAge);
+    }
+  }
+
+  const ordered = [...byKey.values()].sort((left, right) =>
+    compareStaleSourceItems(left, right, nowMs),
+  );
+  if (ordered.length === 0) return '';
+
+  const labels = ordered.slice(0, STALE_SOURCE_ITEMS_NAMED).map((item) => {
+    const displayAge = formatCompactAgeFromMs(item.lastReadingMs, nowMs) ?? item.reportedAge;
+    return displayAge ? `${item.name} (${displayAge})` : `${item.name} (no reading time reported)`;
+  });
+  if (ordered.length === 1) return labels[0] ?? '';
+  if (ordered.length === 2) return `${labels[0]} and ${labels[1]}`;
+  if (ordered.length === 3) return `${labels[0]}, ${labels[1]}, and ${labels[2]}`;
+  return `${labels[0]}, ${labels[1]}, ${labels[2]}, +${ordered.length - STALE_SOURCE_ITEMS_NAMED} more`;
 };
 
 export const describeStaleStandaloneMachines = (
-  entries: readonly { name: string; age: string | null }[],
+  entries: readonly StandaloneStaleSourceEntry[],
+  nowMs = Date.now(),
 ): string | null => {
-  const list = formatStaleSourceList(entries);
+  const list = formatStaleSourceList(entries, nowMs);
   return list
     ? `Telemetry is stale for ${list}. CPU, memory, disk, and sensor readings shown are last known values until their agents report again.`
     : null;
 };
 
 export const describeStaleStandaloneVMs = (
-  entries: readonly { name: string; age: string | null }[],
+  entries: readonly StandaloneStaleSourceEntry[],
+  nowMs = Date.now(),
 ): string | null => {
-  const list = formatStaleSourceList(entries);
+  const list = formatStaleSourceList(entries, nowMs);
   return list
     ? `Host agent telemetry is stale for ${list}. VM states and metrics shown for affected guests are last known values.`
     : null;

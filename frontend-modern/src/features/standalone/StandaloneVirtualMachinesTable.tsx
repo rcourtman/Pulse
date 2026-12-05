@@ -44,6 +44,7 @@ import {
   describeStaleStandaloneVMs,
   getStandaloneVMStaleness,
   type StandaloneStaleNotice,
+  type StandaloneStaleSourceEntry,
 } from './standaloneStaleness';
 import {
   STANDALONE_VM_SORT_KEYS,
@@ -158,7 +159,7 @@ export const StandaloneVirtualMachinesTable: Component<{
   });
   const staleVmsBanner = createMemo(() => {
     const nowMs = now();
-    const entries: { name: string; age: string | null }[] = [];
+    const entries: StandaloneStaleSourceEntry[] = [];
     for (const vm of hostScopedVms()) {
       const parentHost = resolveStandaloneVMHostResource(vm, machinesById(), machinesByName());
       const stale = getStandaloneVMStaleness(vm, parentHost, nowMs);
@@ -167,10 +168,11 @@ export const StandaloneVirtualMachinesTable: Component<{
         entries.push({
           name: hostLabel !== '—' ? hostLabel : getStandaloneVMName(vm),
           age: stale.age,
+          lastReadingMs: stale.lastReadingMs,
         });
       }
     }
-    return describeStaleStandaloneVMs(entries);
+    return describeStaleStandaloneVMs(entries, nowMs);
   });
   const tableState = createPlatformTableFilterState({
     resources: hostScopedVms,

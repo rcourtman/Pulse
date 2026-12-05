@@ -129,6 +129,8 @@ import {
   getStandaloneMachineStaleness,
   getStandaloneMachineStatusIndicator,
   hasExplicitBackendAgentStaleness,
+  parseStandaloneTimestampMs,
+  type StandaloneStaleSourceEntry,
 } from './standaloneStaleness';
 
 type MetricFallbackReason = {
@@ -1275,7 +1277,7 @@ export const AgentsMachinesTable: Component<{
   );
   const staleMachinesBanner = createMemo(() => {
     const nowMs = now();
-    const staleEntries: { name: string; age: string | null }[] = [];
+    const staleEntries: StandaloneStaleSourceEntry[] = [];
     for (const machine of visibleMachineResources()) {
       if (isAgentlessMachine(machine)) continue;
       const stale = getStandaloneMachineStaleness(machine, nowMs);
@@ -1283,10 +1285,11 @@ export const AgentsMachinesTable: Component<{
         staleEntries.push({
           name: asTrimmedString(machine.name) || machine.id,
           age: stale.age,
+          lastReadingMs: stale.lastReadingMs,
         });
       }
     }
-    return describeStaleStandaloneMachines(staleEntries);
+    return describeStaleStandaloneMachines(staleEntries, nowMs);
   });
   const tableState = createPlatformTableFilterState({
     resources: visibleMachineResources,
@@ -1651,10 +1654,12 @@ export const AgentsMachinesTable: Component<{
                     const diskIODetails = () => getAgentMachineDiskIODetails(machine);
                     const primaryIp = () =>
                       getPreferredResourceIP(machine) ?? getAgentMachinePrimaryIp(machine);
-                    const lastSeenValue = () =>
-                      isAgentlessMachine(machine)
+                    const lastSeenValue = () => {
+                      const raw = isAgentlessMachine(machine)
                         ? availabilityFor(machine)?.lastChecked
                         : machine.lastSeen;
+                      return parseStandaloneTimestampMs(raw) ?? undefined;
+                    };
                     const lastSeenLabel = () =>
                       formatPlatformTableRelativeTimeValue(lastSeenValue(), { now: now() });
                     const machineSubtitle = () =>
