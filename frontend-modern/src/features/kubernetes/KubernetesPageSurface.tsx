@@ -10,11 +10,18 @@ import {
   collectOutdatedAgentHosts,
   formatAgentVersionDisplay,
 } from '@/features/platformPage/agentVersion';
+import {
+  describeStaleSourceItems,
+  summarizeStaleSourceItems,
+  type StaleSourceItem,
+} from '@/features/platformPage/staleSourceSummary';
 import { useWebSocket } from '@/contexts/appRuntime';
 import { useUnifiedResources, type UnifiedResourceFacets } from '@/hooks/useUnifiedResources';
 import { buildKubernetesPath, KUBERNETES_QUERY_PARAMS } from '@/routing/resourceLinks';
 import { useAlertsActivation } from '@/stores/alertsActivation';
 import { updateStore } from '@/stores/updates';
+import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
+import { asTrimmedString } from '@/utils/stringUtils';
 import {
   PLATFORM_HEALTH_FILTER_OPTIONS,
   PlatformErrorState,
@@ -268,6 +275,40 @@ export function KubernetesPageSurface() {
   );
 }
 
+const resolveKubernetesClusterName = (cluster: Resource): string =>
+  asTrimmedString(cluster.kubernetes?.clusterName) || asTrimmedString(cluster.name) || cluster.id;
+
+// Names the stale or degraded clusters and the age of each one's last
+// Kubernetes reading, so the page-level notice says which cluster went quiet
+// and for how long across every tab without hovering row badges. The age ticks
+// with the shared clock; the line is not re-announced on each tick.
+const KubernetesStaleReadingDetail = (props: {
+  clusters: readonly StaleSourceItem[];
+  affectedCount: number;
+}) => {
+  const now = useRelativeTimeNow();
+  const detail = () =>
+    describeStaleSourceItems(props.clusters, now(), {
+      sourceLabel: 'Kubernetes',
+      moreNoun: ['more cluster', 'more clusters'],
+      affectedCount: props.affectedCount,
+      affectedNoun: ['resource', 'resources'],
+    });
+  return (
+    <Show when={detail()}>
+      {(text) => (
+        <p
+          class="text-xs font-medium leading-5"
+          aria-live="off"
+          data-testid="kubernetes-stale-readings-detail"
+        >
+          {text()}
+        </p>
+      )}
+    </Show>
+  );
+};
+
 function KubernetesStaleReadingsBanner(props: { model: Accessor<KubernetesPageModel> }) {
   const hasStaleReadings = createMemo(() =>
     props.model().resources.some(hasStaleKubernetesReadings),
@@ -276,6 +317,28 @@ function KubernetesStaleReadingsBanner(props: { model: Accessor<KubernetesPageMo
     props
       .model()
       .resources.some((resource) => Boolean(getKubernetesSourceFreshnessNotice(resource))),
+  );
+  const affectedPredicate = (resource: Resource): boolean =>
+    hasStaleReadings()
+      ? hasStaleKubernetesReadings(resource)
+      : Boolean(getKubernetesSourceFreshnessNotice(resource));
+  const affectedClusters = createMemo(() =>
+    summarizeStaleSourceItems(
+      props.model().clusters.map((cluster) => ({
+        ...cluster,
+        name: resolveKubernetesClusterName(cluster),
+      })),
+      'kubernetes',
+      affectedPredicate,
+    ),
+  );
+  const affectedNonClusterCount = createMemo(
+    () =>
+      props
+        .model()
+        .resources.filter(
+          (resource) => resource.type !== 'k8s-cluster' && affectedPredicate(resource),
+        ).length,
   );
 
   return (
@@ -305,6 +368,10 @@ function KubernetesStaleReadingsBanner(props: { model: Accessor<KubernetesPageMo
               reporting Kubernetes data.
             </p>
           </Show>
+          <KubernetesStaleReadingDetail
+            clusters={affectedClusters()}
+            affectedCount={affectedNonClusterCount()}
+          />
         </div>
       </div>
     </Show>

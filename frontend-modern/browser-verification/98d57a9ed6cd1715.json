@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "base_sha": "1b2442a2f7ce492e36f0c34842758a6a45ef1f56",
+  "verified_at": "2026-12-05T04:31:00Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/kubernetes/KubernetesPageSurface.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/kubernetes/KubernetesPageSurface.tsx": "98c41e87b7c3d0d7b3591a209e50ebd23df30f0b6890e37e9534061cf9d92fa4"
+  },
+  "routes": [
+    "/kubernetes/overview",
+    "/kubernetes/nodes"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 1000
+    },
+    {
+      "width": 390,
+      "height": 900
+    }
+  ],
+  "states": [
+    "single stale cluster (prod-eu, 4 hours ago with fresh linked agent) beside fresh prod-us on /kubernetes/overview: banner adds 'Last Kubernetes reading: prod-eu 4 hours ago.' and excludes prod-us; fast-forwarding fake clock by 61 minutes advances live to '5 hours ago'",
+    "four stale clusters of five on /kubernetes/overview: names three longest silence first ('prod-eu 6 hours ago, prod-us 2 hours ago, staging 45 mins ago and 1 more cluster.') and excludes dev-fresh",
+    "degraded collection error on /kubernetes/nodes: banner adds 'Last Kubernetes reading: prod-eu 25 mins ago.' while preserving all node rows",
+    "stale pods with fresh cluster row on /kubernetes/overview: banner adds 'Affected: 2 resources.'",
+    "paired base (1b2442a2f7) and candidate production builds captured in light and dark themes across 1440x1000 and 390x900; detail line inside role=status banner has aria-live=off; 0px horizontal overflow, 0 page errors, 0 console errors"
+  ],
+  "interactions": [
+    "loaded /kubernetes/overview and /kubernetes/nodes on paired base and candidate production builds at 1440x1000 and 390x900 in light and dark themes, inspected banner text and aria-live attributes, and advanced the fake clock by 61 minutes to verify live relative-time updates"
+  ]
+}
