@@ -431,6 +431,73 @@ describe('form label audit', () => {
       result.stderr.match(/native <svg role="img"> must have an accessible name/g),
     ).toHaveLength(2);
   });
+
+  it('rejects plugin/CSP-hostile JSX tags, raw outerHTML/dangerouslySetInnerHTML props, and xlink:href dangerous URLs', () => {
+    const result = runAudit(`export const UnsafeMarkup = () => <>
+      <object data="https://example.com/plugin.swf" />
+      <embed src="https://example.com/movie.swf" />
+      <applet code="Legacy.class" />
+      <base href="https://evil.example/" />
+      <meta http-equiv="refresh" content="0;url=https://evil.example/" />
+      <meta httpEquiv="Content-Security-Policy" content="default-src *" />
+      <div outerHTML="<p>raw</p>" />
+      <div dangerouslySetInnerHTML={{ __html: '<p>raw</p>' }} />
+      <svg aria-hidden="true"><a xlink:href="javascript:alert(1)"><rect /></a></svg>
+      <svg aria-hidden="true"><a xlinkHref="data:image/svg+xml,<svg/>"><rect /></a></svg>
+      <meta name="description" content="Safe metadata" />
+    </>;`);
+
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('native <object> is forbidden');
+    expect(result.stderr).toContain('native <embed> is forbidden');
+    expect(result.stderr).toContain('native <applet> is forbidden');
+    expect(result.stderr).toContain('native <base> is forbidden');
+    expect(result.stderr).toContain('native <meta http-equiv="refresh"> is forbidden');
+    expect(result.stderr).toContain(
+      'native <meta http-equiv="content-security-policy"> is forbidden',
+    );
+    expect(result.stderr).toContain('JSX outerHTML must not be used');
+    expect(result.stderr).toContain('JSX dangerouslySetInnerHTML must not be used');
+    expect(result.stderr).toContain('JSX xlink:href must not use a javascript: URL');
+    expect(result.stderr).toContain('JSX xlinkHref must not use a data:image/svg+xml URL');
+    expect(result.stderr).not.toContain('description');
+  });
+
+  it('requires keyboard support and accessible names on non-native role=button/link elements and required ARIA states on tab/option/switch/checkbox roles', () => {
+    const result = runAudit(`export const Widgets = (props) => <>
+      <div role="button" onClick={props.onClick}>Clickable div missing keyboard</div>
+      <span role="link" tabIndex={0} onClick={props.onClick}>Link missing key handler</span>
+      <div role="button" tabIndex={0} onKeyDown={props.onKeyDown}><svg aria-hidden="true" /></div>
+      <div role="button" tabIndex={0} onKeyDown={props.onKeyDown} aria-label="Expand details" />
+      <button type="button" role="tab">Unselected tab</button>
+      <button type="button" role="tab" aria-selected="true">Selected tab</button>
+      <button type="button" role="option">Unselected option</button>
+      <button type="button" role="option" aria-selected={props.selected}>Selected option</button>
+      <button type="button" role="switch">Unchecked switch</button>
+      <button type="button" role="switch" aria-checked={props.enabled}>Checked switch</button>
+      <div role="checkbox">Unchecked box</div>
+      <div role="checkbox" aria-checked="false">Checked box</div>
+      <button type="button" role="tab" {...props}>Spread tab</button>
+      <div aria-hidden="true"><details><summary>Hidden summary</summary></details></div>
+      <div aria-hidden="true"><iframe title="Hidden frame" src="/embed" /></div>
+      <div aria-hidden="true"><area href="/zone" alt="Hidden zone" /></div>
+    </>;`);
+
+    expect(result.status).toBe(1);
+    expect(result.stderr.match(/must include tabIndex and a keyboard handler/g)).toHaveLength(2);
+    expect(
+      result.stderr.match(
+        /non-native <div role="button"> must have visible text or an accessible name/g,
+      ),
+    ).toHaveLength(1);
+    expect(result.stderr).toContain('element with role="tab" must specify aria-selected');
+    expect(result.stderr).toContain('element with role="option" must specify aria-selected');
+    expect(result.stderr).toContain('element with role="switch" must specify aria-checked');
+    expect(result.stderr).toContain('element with role="checkbox" must specify aria-checked');
+    expect(result.stderr).toContain('focusable <summary> must not be aria-hidden="true"');
+    expect(result.stderr).toContain('focusable <iframe> must not be aria-hidden="true"');
+    expect(result.stderr).toContain('focusable <area> must not be aria-hidden="true"');
+  });
   // Every case runs the real audit CLI, which compiles fixtures with
   // TypeScript, in one or more fresh Node children. Vitest's 5-second default
   // timed out a healthy child under parallel load.

@@ -298,7 +298,74 @@ function isDocumentReceiver(node) {
 function isWindowReceiver(node) {
   const target = unwrapChainExpression(node);
   if (!target) return false;
-  return target.type === 'Identifier' && (target.name === 'window' || target.name === 'globalThis');
+  return (
+    target.type === 'Identifier' &&
+    (target.name === 'window' || target.name === 'globalThis' || target.name === 'self')
+  );
+}
+
+function isNavigatorReceiver(node) {
+  const target = unwrapChainExpression(node);
+  if (!target) return false;
+  if (target.type === 'Identifier') return target.name === 'navigator';
+  if (target.type === 'MemberExpression') {
+    return getMemberPropertyName(target) === 'navigator' && isWindowReceiver(target.object);
+  }
+  return false;
+}
+
+function isLocationTarget(node) {
+  const target = unwrapChainExpression(node);
+  if (!target) return false;
+  if (target.type === 'Identifier') return target.name === 'location';
+  if (target.type === 'MemberExpression') {
+    return (
+      getMemberPropertyName(target) === 'location' &&
+      (isWindowReceiver(target.object) || isDocumentReceiver(target.object))
+    );
+  }
+  return false;
+}
+
+function getStaticUrlLead(node) {
+  const staticValue = getStaticStringLiteral(node);
+  if (staticValue !== null) return staticValue;
+  if (node?.type === 'TemplateLiteral' && node.quasis.length > 0) {
+    return node.quasis[0].value.cooked ?? node.quasis[0].value.raw;
+  }
+  return null;
+}
+
+function getDangerousUrlScheme(node) {
+  const raw = getStaticUrlLead(node);
+  if (raw === null) return null;
+  // Browsers strip ASCII control chars and whitespace before parsing URL schemes.
+  const normalized = raw.replace(/[\u0000-\u0020]+/g, '').toLowerCase();
+  if (normalized.startsWith('javascript:')) return 'javascript:';
+  if (normalized.startsWith('vbscript:')) return 'vbscript:';
+  if (normalized.startsWith('data:text/html')) return 'data:text/html';
+  if (normalized.startsWith('data:image/svg+xml')) return 'data:image/svg+xml';
+  return null;
+}
+
+function isWildcardTargetOrigin(node) {
+  if (!node) return false;
+  if (getStaticStringLiteral(node) === '*') return true;
+  if (node.type === 'ObjectExpression') {
+    for (const prop of node.properties) {
+      if (prop.type !== 'Property' || prop.computed) continue;
+      const keyName =
+        prop.key.type === 'Identifier'
+          ? prop.key.name
+          : prop.key.type === 'Literal' && typeof prop.key.value === 'string'
+            ? prop.key.value
+            : null;
+      if (keyName === 'targetOrigin' && getStaticStringLiteral(prop.value) === '*') {
+        return true;
+      }
+    }
+  }
+  return false;
 }
 
 const UNSAFE_DOM_PARSER_MIME_TYPES = new Set([
@@ -306,6 +373,17 @@ const UNSAFE_DOM_PARSER_MIME_TYPES = new Set([
   'image/svg+xml',
   'application/xhtml+xml',
 ]);
+
+const UNSAFE_DYNAMIC_ELEMENT_TAGS = new Set([
+  'script',
+  'iframe',
+  'object',
+  'embed',
+  'applet',
+  'base',
+]);
+
+const URL_ATTRIBUTE_NAMES = new Set(['href', 'src', 'action', 'formaction', 'data', 'xlink:href']);
 
 // Audited files permitted to assign imperative element.innerHTML directly
 // (post-DOMPurify markdown rewriters and internal SVG map layer renderers).
@@ -364,6 +442,13 @@ const pulseCssGuardPlugin = {
               });
               return;
             }
+            if (prop === 'setHTMLUnsafe' || prop === 'parseHTMLUnsafe') {
+              context.report({
+                node,
+                message: `Avoid ${prop}() in production UI source; render through Solid JSX or sanitize with DOMPurify.`,
+              });
+              return;
+            }
             if (prop === 'createContextualFragment') {
               context.report({
                 node,
@@ -391,6 +476,45 @@ const pulseCssGuardPlugin = {
                 node,
                 message: `Avoid document.${prop}() in production UI source; it injects raw HTML and can overwrite the document.`,
               });
+              return;
+            }
+            if (prop === 'createElement' && isDocumentReceiver(callee.object)) {
+              const tag = getStaticStringLiteral(node.arguments[0])?.trim().toLowerCase();
+              if (tag && UNSAFE_DYNAMIC_ELEMENT_TAGS.has(tag)) {
+                context.report({
+                  node,
+                  message: `Avoid document.createElement("${tag}") in production UI source; dynamic script, plugin, iframe, and base tags bypass CSP and static HTML audits.`,
+                });
+              }
+              return;
+            }
+            if (prop === 'setAttribute' && node.arguments.length >= 2) {
+              const attrName = getStaticStringLiteral(node.arguments[0])?.trim().toLowerCase();
+              if (!attrName) return;
+              if (attrName === 'srcdoc') {
+                context.report({
+                  node,
+                  message:
+                    'Avoid setAttribute("srcdoc", ...) in production UI source; it injects raw HTML into frames.',
+                });
+                return;
+              }
+              if (/^on[a-z]+$/.test(attrName)) {
+                context.report({
+                  node,
+                  message: `Avoid setAttribute("${attrName}", ...) in production UI source; inline event-handler attributes violate nonce CSP and create XSS sinks.`,
+                });
+                return;
+              }
+              if (URL_ATTRIBUTE_NAMES.has(attrName)) {
+                const dangerousScheme = getDangerousUrlScheme(node.arguments[1]);
+                if (dangerousScheme) {
+                  context.report({
+                    node,
+                    message: `Avoid setAttribute("${attrName}", "${dangerousScheme}...") in production UI source; dangerous URL schemes can execute script.`,
+                  });
+                }
+              }
             }
           },
         };
@@ -407,6 +531,128 @@ const pulseCssGuardPlugin = {
                 node,
                 message:
                   'Avoid assigning to innerHTML imperatively in production UI source; render through Solid JSX or use a centralized DOMPurify-sanitized renderer.',
+              });
+            }
+          },
+        };
+      },
+    },
+    'no-unsafe-browser-apis': {
+      meta: { type: 'problem', schema: [] },
+      create(context) {
+        return {
+          AssignmentExpression(node) {
+            const target = unwrapChainExpression(node.left);
+            if (!target || target.type !== 'MemberExpression') {
+              if (isLocationTarget(target)) {
+                const dangerousScheme = getDangerousUrlScheme(node.right);
+                if (dangerousScheme) {
+                  context.report({
+                    node,
+                    message: `Avoid navigating location to a ${dangerousScheme} URL in production UI source.`,
+                  });
+                }
+              }
+              return;
+            }
+            const prop = getMemberPropertyName(target);
+            if (prop === 'domain' && isDocumentReceiver(target.object)) {
+              context.report({
+                node,
+                message:
+                  'Avoid assigning to document.domain in production UI source; it weakens same-origin isolation and is deprecated.',
+              });
+              return;
+            }
+            if (prop === 'href' && isLocationTarget(target.object)) {
+              const dangerousScheme = getDangerousUrlScheme(node.right);
+              if (dangerousScheme) {
+                context.report({
+                  node,
+                  message: `Avoid navigating location.href to a ${dangerousScheme} URL in production UI source.`,
+                });
+              }
+              return;
+            }
+            if (isLocationTarget(target)) {
+              const dangerousScheme = getDangerousUrlScheme(node.right);
+              if (dangerousScheme) {
+                context.report({
+                  node,
+                  message: `Avoid navigating location to a ${dangerousScheme} URL in production UI source.`,
+                });
+              }
+            }
+          },
+          CallExpression(node) {
+            const callee = unwrapChainExpression(node.callee);
+            const prop = getMemberPropertyName(callee);
+            if (prop === 'postMessage' && isWildcardTargetOrigin(node.arguments[1])) {
+              context.report({
+                node,
+                message:
+                  'Avoid postMessage(..., "*") with a wildcard targetOrigin; specify an explicit origin (e.g. window.location.origin) to prevent cross-origin leaks.',
+              });
+              return;
+            }
+            if ((prop === 'assign' || prop === 'replace') && isLocationTarget(callee.object)) {
+              const dangerousScheme = getDangerousUrlScheme(node.arguments[0]);
+              if (dangerousScheme) {
+                context.report({
+                  node,
+                  message: `Avoid location.${prop}() with a ${dangerousScheme} URL in production UI source.`,
+                });
+              }
+              return;
+            }
+            if (prop === 'open' && isWindowReceiver(callee.object)) {
+              const dangerousScheme = getDangerousUrlScheme(node.arguments[0]);
+              if (dangerousScheme) {
+                context.report({
+                  node,
+                  message: `Avoid window.open() with a ${dangerousScheme} URL in production UI source.`,
+                });
+              }
+            }
+          },
+        };
+      },
+    },
+    'no-direct-browser-transport': {
+      meta: { type: 'problem', schema: [] },
+      create(context) {
+        return {
+          CallExpression(node) {
+            const callee = unwrapChainExpression(node.callee);
+            const prop = getMemberPropertyName(callee);
+            if (prop === 'fetch' && isWindowReceiver(callee.object)) {
+              context.report({
+                node,
+                message:
+                  'Use apiFetch or apiFetchJSON from @/utils/apiClient instead of window/globalThis/self.fetch so org scoping, auth, CSRF, and retry stay in one place.',
+              });
+              return;
+            }
+            if (prop === 'sendBeacon' && isNavigatorReceiver(callee.object)) {
+              context.report({
+                node,
+                message:
+                  'Avoid navigator.sendBeacon() in production UI source; route requests through @/utils/apiClient so org scoping, auth, and CSRF stay enforced.',
+              });
+            }
+          },
+          NewExpression(node) {
+            const callee = unwrapChainExpression(node.callee);
+            const isDirectXhr = callee?.type === 'Identifier' && callee.name === 'XMLHttpRequest';
+            const isGlobalXhr =
+              callee?.type === 'MemberExpression' &&
+              getMemberPropertyName(callee) === 'XMLHttpRequest' &&
+              isWindowReceiver(callee.object);
+            if (isDirectXhr || isGlobalXhr) {
+              context.report({
+                node,
+                message:
+                  'Avoid XMLHttpRequest in production UI source; use apiFetch or apiFetchJSON from @/utils/apiClient so org scoping, auth, CSRF, and retry stay in one place.',
               });
             }
           },
@@ -726,8 +972,8 @@ export default tseslint.config(
       'pulse/no-outline-none': 'error',
     },
   },
-  // Block dynamic code evaluation, script URLs, and raw DOM HTML injection sinks
-  // across all production frontend source.
+  // Block dynamic code evaluation, script URLs, raw DOM HTML injection sinks,
+  // and unsafe browser navigation/origin APIs across all production frontend source.
   {
     files: PRODUCTION_SOURCE_FILES,
     ignores: ['**/__tests__/**', '**/*.test.{ts,tsx}', 'src/api/generated/**'],
@@ -738,6 +984,7 @@ export default tseslint.config(
       'no-new-func': 'error',
       'no-script-url': 'error',
       'pulse/no-unsafe-dom-html': 'error',
+      'pulse/no-unsafe-browser-apis': 'error',
     },
   },
   // Block imperative element.innerHTML assignments outside explicitly audited
@@ -815,6 +1062,22 @@ export default tseslint.config(
             'Use apiFetch or apiFetchJSON from @/utils/apiClient so org scoping, auth and retry stay in one place.',
         },
       ],
+    },
+  },
+  // Block member-call fetch bypasses (window/globalThis/self.fetch),
+  // XMLHttpRequest, and navigator.sendBeacon outside the canonical apiClient owner.
+  {
+    files: PRODUCTION_SOURCE_FILES,
+    ignores: [
+      '**/__tests__/**',
+      '**/*.test.{ts,tsx}',
+      'src/api/generated/**',
+      // Canonical API transport owner.
+      'src/utils/apiClient.ts',
+    ],
+    plugins: { pulse: pulseCssGuardPlugin },
+    rules: {
+      'pulse/no-direct-browser-transport': 'error',
     },
   },
   // Presentational Settings sections receive data and actions from their

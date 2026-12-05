@@ -32,7 +32,27 @@ const nonTextInputTypes = new Set(['hidden', 'submit', 'button', 'reset']);
 const interactiveNestingTags = new Set(['button', 'a']);
 const dialogRoles = new Set(['dialog', 'alertdialog']);
 const targetBlankGuardedTags = new Set(['a', 'area', 'form']);
-const jsxUrlAttributes = new Set(['href', 'src', 'action', 'formAction', 'formaction']);
+const jsxUrlAttributes = new Set([
+  'href',
+  'src',
+  'action',
+  'formAction',
+  'formaction',
+  'data',
+  'xlink:href',
+  'xlinkHref',
+]);
+const forbiddenSecurityTags = new Set(['object', 'embed', 'applet', 'base']);
+const forbiddenMetaHttpEquiv = new Set([
+  'refresh',
+  'content-security-policy',
+  'content-security-policy-report-only',
+]);
+const forbiddenRawHtmlAttributes = new Set(['outerhtml', 'dangerouslysetinnerhtml']);
+const nativeInteractiveButtonLinkTags = new Set(['button', 'a', 'input', 'summary']);
+const keyboardHandlerAttributes = new Set(['onkeydown', 'onkeyup', 'onkeypress']);
+const ariaSelectedRequiredRoles = new Set(['tab', 'option']);
+const ariaCheckedRequiredRoles = new Set(['switch', 'checkbox']);
 const nonTextVoidElements = new Set([
   'br',
   'circle',
@@ -422,14 +442,75 @@ const hasDisabledAttribute = (attributes, sourceFile) => {
 
 const isNativelyFocusableElement = (element, sourceFile) => {
   const tag = getTagName(element, sourceFile);
-  if (tag === 'button' || tag === 'select' || tag === 'textarea') return true;
+  if (
+    tag === 'button' ||
+    tag === 'select' ||
+    tag === 'textarea' ||
+    tag === 'summary' ||
+    tag === 'iframe'
+  ) {
+    return true;
+  }
   if (tag === 'input') return getInputType(element, sourceFile) !== 'hidden';
-  if (tag === 'a') {
+  if (tag === 'a' || tag === 'area') {
     return element.attributes.properties.some(
       (attribute) => ts.isJsxAttribute(attribute) && attribute.name.getText(sourceFile) === 'href',
     );
   }
   return false;
+};
+
+const hasExplicitTabIndex = (attributes, sourceFile) => {
+  let index = -1;
+  for (let i = attributes.length - 1; i >= 0; i -= 1) {
+    const attribute = attributes[i];
+    if (
+      ts.isJsxAttribute(attribute) &&
+      ['tabIndex', 'tabindex'].includes(attribute.name.getText(sourceFile))
+    ) {
+      index = i;
+      break;
+    }
+  }
+  if (index < 0) return false;
+  const attribute = attributes[index];
+  if (!attribute.initializer) return false;
+  const staticValue = getStaticString(attribute.initializer);
+  if (staticValue !== undefined) {
+    return /^[+-]?\d+$/.test(staticValue.trim());
+  }
+  if (ts.isJsxExpression(attribute.initializer) && attribute.initializer.expression) {
+    let expr = attribute.initializer.expression;
+    while (ts.isParenthesizedExpression(expr)) expr = expr.expression;
+    return expr.kind !== ts.SyntaxKind.UndefinedKeyword && expr.kind !== ts.SyntaxKind.NullKeyword;
+  }
+  return false;
+};
+
+const hasKeyboardHandler = (attributes, sourceFile) =>
+  attributes.some(
+    (attribute) =>
+      ts.isJsxAttribute(attribute) &&
+      keyboardHandlerAttributes.has(attribute.name.getText(sourceFile).toLowerCase()) &&
+      Boolean(attribute.initializer),
+  );
+
+const getMetaHttpEquiv = (attributes, sourceFile) => {
+  let index = -1;
+  for (let i = attributes.length - 1; i >= 0; i -= 1) {
+    const attribute = attributes[i];
+    if (
+      ts.isJsxAttribute(attribute) &&
+      ['http-equiv', 'httpequiv'].includes(attribute.name.getText(sourceFile).toLowerCase())
+    ) {
+      index = i;
+      break;
+    }
+  }
+  if (index < 0) return undefined;
+  const attribute = attributes[index];
+  if (!attribute.initializer) return undefined;
+  return getStaticString(attribute.initializer)?.trim().toLowerCase();
 };
 
 const getDangerousUrlScheme = (initializer) => {
@@ -720,6 +801,23 @@ for (const sourcePath of sourceFiles.sort()) {
           }
         }
 
+        if (forbiddenSecurityTags.has(tag)) {
+          diagnostics.push(
+            `${location} ` +
+              `native <${tag}> is forbidden in production UI source (plugin or CSP base-uri risk)`,
+          );
+        }
+
+        if (tag === 'meta') {
+          const httpEquiv = getMetaHttpEquiv(attributes, sourceFile);
+          if (httpEquiv && forbiddenMetaHttpEquiv.has(httpEquiv)) {
+            diagnostics.push(
+              `${location} ` +
+                `native <meta http-equiv="${httpEquiv}"> is forbidden in production UI source (CSP/redirect risk)`,
+            );
+          }
+        }
+
         const roleValue = getStaticRole(attributes, sourceFile);
         if (
           tag === 'svg' &&
@@ -755,6 +853,64 @@ for (const sourcePath of sourceFiles.sort()) {
           );
         }
 
+        if (
+          (roleValue === 'button' || roleValue === 'link') &&
+          /^[a-z]/.test(tag) &&
+          !nativeInteractiveButtonLinkTags.has(tag) &&
+          !isAriaHiddenTrue(attributes, sourceFile) &&
+          !attributes.some(ts.isJsxSpreadAttribute)
+        ) {
+          if (
+            !hasExplicitTabIndex(attributes, sourceFile) ||
+            !hasKeyboardHandler(attributes, sourceFile)
+          ) {
+            diagnostics.push(
+              `${location} ` +
+                `non-native <${tag} role="${roleValue}"> must include tabIndex and a keyboard handler (onKeyDown/onKeyUp) for keyboard accessibility (WCAG 2.1.1); prefer a native <button> or <a>`,
+            );
+          }
+          const hasRoleLabel = hasNonEmptyAttribute(
+            attributes,
+            ['aria-label', 'aria-labelledby', 'title'],
+            sourceFile,
+          );
+          const hasRoleChildName =
+            ts.isJsxElement(node) &&
+            node.children.some((child) => nodeProvidesAccessibleName(child, sourceFile, iconNames));
+          if (!hasRoleLabel && !hasRoleChildName) {
+            diagnostics.push(
+              `${location} ` +
+                `non-native <${tag} role="${roleValue}"> must have visible text or an accessible name via aria-label, aria-labelledby, or title`,
+            );
+          }
+        }
+
+        if (
+          roleValue &&
+          ariaSelectedRequiredRoles.has(roleValue) &&
+          !isAriaHiddenTrue(attributes, sourceFile) &&
+          !attributes.some(ts.isJsxSpreadAttribute) &&
+          !hasNonEmptyAttribute(attributes, ['aria-selected'], sourceFile)
+        ) {
+          diagnostics.push(
+            `${location} ` +
+              `element with role="${roleValue}" must specify aria-selected (WCAG 4.1.2)`,
+          );
+        }
+
+        if (
+          roleValue &&
+          ariaCheckedRequiredRoles.has(roleValue) &&
+          !isAriaHiddenTrue(attributes, sourceFile) &&
+          !attributes.some(ts.isJsxSpreadAttribute) &&
+          !hasNonEmptyAttribute(attributes, ['aria-checked'], sourceFile)
+        ) {
+          diagnostics.push(
+            `${location} ` +
+              `element with role="${roleValue}" must specify aria-checked (WCAG 4.1.2)`,
+          );
+        }
+
         const effectiveHidden = hiddenAncestor || isAriaHiddenTrue(attributes, sourceFile);
         if (effectiveHidden) {
           const hasSpread = attributes.some(ts.isJsxSpreadAttribute);
@@ -775,8 +931,19 @@ for (const sourcePath of sourceFiles.sort()) {
         }
 
         for (const attribute of attributes) {
-          if (!ts.isJsxAttribute(attribute) || !attribute.initializer) continue;
+          if (!ts.isJsxAttribute(attribute)) continue;
           const attrName = attribute.name.getText(sourceFile);
+          if (forbiddenRawHtmlAttributes.has(attrName.toLowerCase())) {
+            const attrPos = sourceFile.getLineAndCharacterOfPosition(
+              attribute.getStart(sourceFile),
+            );
+            diagnostics.push(
+              `${relativePath}:${attrPos.line + 1}:${attrPos.character + 1} ` +
+                `JSX ${attrName} must not be used in production UI source (raw HTML injection sink)`,
+            );
+            continue;
+          }
+          if (!attribute.initializer) continue;
           if (jsxUrlAttributes.has(attrName)) {
             const dangerousScheme = getDangerousUrlScheme(attribute.initializer);
             if (dangerousScheme) {
