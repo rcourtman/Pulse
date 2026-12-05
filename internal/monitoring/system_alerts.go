@@ -83,6 +83,12 @@ func (m *Monitor) evaluateNotificationDeliveryAt(now time.Time, force bool) {
 // newer reconciliation (either resurrecting a dismissed warning or hiding a
 // new failure). Queue callbacks enter here after releasing the queue lock.
 func (m *Monitor) projectNotificationDeliveryHealth(alertManager *alerts.Manager, readHealth func() notifications.DeliveryHealth) {
+	// Track checks waiting to read as well as the check holding the projection
+	// lock. A scrape must not wait on either queue health or alert application.
+	progress := m.pollWorkProgress()
+	work := progress.beginDeliveryHealthCheck(time.Now())
+	defer progress.finishDeliveryHealthCheck(work)
+
 	m.deliveryHealthProjectionMu.Lock()
 	defer m.deliveryHealthProjectionMu.Unlock()
 

@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/prometheus/client_golang/prometheus"
 	"github.com/rcourtman/pulse-go-rewrite/internal/ai/memory"
 	"github.com/rcourtman/pulse-go-rewrite/internal/alerts"
 	"github.com/rcourtman/pulse-go-rewrite/internal/alerts/eventlog"
@@ -2055,6 +2056,7 @@ func TestMonitorPollsWhileDeliveryHealthWaits(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	origin := time.Now()
+	reg := prometheus.NewPedanticRegistry()
 	manager := alerts.NewManagerWithDataDir(t.TempDir())
 	defer manager.Stop()
 	alertConfig := manager.GetConfig()
@@ -2076,6 +2078,7 @@ func TestMonitorPollsWhileDeliveryHealthWaits(t *testing.T) {
 		state:            models.NewState(),
 		alertManager:     manager,
 		notificationMgr:  &notifications.NotificationManager{}, // No delivery queue or destinations.
+		pollMetrics:      newPollMetrics(reg),
 		startTime:        origin,
 		metricsHistory:   NewMetricsHistory(16, time.Hour),
 		taskQueue:        NewTaskQueue(),
@@ -2144,12 +2147,16 @@ func TestMonitorPollsWhileDeliveryHealthWaits(t *testing.T) {
 		c.Errorf("new node %q missing from the live snapshot", newNode)
 	}, cadence+2*time.Second, 10*time.Millisecond, "new connection must publish while delivery health is blocked")
 
+	ageWhilePolling := scrapeDeliveryHealthCheckAge(t, reg)
+	require.Positive(t, ageWhilePolling, "the unfinished health check is visible while the new node publishes")
 	cancel()
 	select {
 	case <-done:
 		t.Fatal("monitor returned before its admitted health check finished")
 	case <-time.After(100 * time.Millisecond):
 	}
+	require.Greater(t, scrapeDeliveryHealthCheckAge(t, reg), ageWhilePolling,
+		"the check keeps aging on shutdown until it returns")
 	m.deliveryHealthProjectionMu.Unlock()
 	held = false
 	select {
@@ -2157,6 +2164,7 @@ func TestMonitorPollsWhileDeliveryHealthWaits(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("monitor did not return after the projection completed")
 	}
+	require.Zero(t, scrapeDeliveryHealthCheckAge(t, reg))
 	for _, alert := range manager.GetActiveAlerts() {
 		if alert.Type == alerts.NotificationDeliveryAlertType {
 			return

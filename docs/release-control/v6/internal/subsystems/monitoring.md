@@ -141,6 +141,22 @@ The metric does not change the check cadence, ordering, or alert policy.
 `TestMonitorConnectionAlertChecksDrainWithoutStartingPendingWork` exercise
 scrapes during a blocked pass, independent provider progress, and cleanup.
 
+### Unfinished notification delivery-health checks remain visible
+
+`pulse_monitor_notification_delivery_health_check_age_seconds` measures the
+oldest check that entered the serialized delivery-health projection, from
+before lock admission through the queue read and alert application until
+return. Both periodic evaluations and explicit queue-health reconciliations
+use that projection. Pending ticks, throttled evaluations and queue message
+sends are not measured. The gauge is process-wide and unlabelled, and its
+collector does not wait on the projection lock, notification queue or alert
+store. Zero does not prove recent evaluation or successful delivery. Alert
+behavior and check cadence are unchanged.
+`TestNotificationDeliveryHealthCheckAgeAcrossMonitors` verifies
+scrape-time ages and cleanup across overlapping checks;
+`TestMonitorPollsWhileDeliveryHealthWaits` covers the periodic path during
+live PVE collection and monitor shutdown.
+
 ### Poll staleness grows even when results stop
 
 The existing connection and node `pulse_monitor_*poll_staleness_seconds`
