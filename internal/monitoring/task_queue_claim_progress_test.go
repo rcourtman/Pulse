@@ -2,12 +2,14 @@ package monitoring
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"testing"
 	"testing/synctest"
 	"time"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/alerts"
+	"github.com/rcourtman/pulse-go-rewrite/internal/notifications"
 )
 
 func TestPollClaimProgressStall(t *testing.T) {
@@ -344,5 +346,117 @@ func TestWatchdogDoesNotCountBreakerDeferralAsPollProgress(t *testing.T) {
 			t.Fatalf("probe built=%d ran=%d at %v, want one probe at %v", built, ran, time.Now(), retryAt)
 		}
 		checkCycle("/ping/fixture", false)
+	})
+}
+
+func TestWatchdogDoesNotCountRetiredClaimAsPollProgress(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx := t.Context()
+		q := NewTaskQueue()
+		hung := ScheduledTask{InstanceType: InstanceTypePVE, InstanceName: "fixture-ve", NextRun: time.Now()}
+		q.Upsert(hung)
+		if _, ok := q.WaitNext(ctx); !ok {
+			t.Fatal("could not claim the VE poll")
+		}
+		time.Sleep(time.Minute + deadManPollStallGrace + time.Second)
+
+		m := &Monitor{taskQueue: q, pollTimeout: time.Minute}
+		m.executor = newRealExecutor(m)
+		peer := ScheduledTask{InstanceType: InstanceTypePBS, InstanceName: "fixture-pbs", NextRun: time.Now(), Interval: time.Minute}
+		release := make(chan struct{})
+		runs := 0
+		if err := m.RegisterPollProvider(testPollProvider{
+			providerType: peer.InstanceType,
+			buildPollTask: func(string) (PollTask, error) {
+				return PollTask{Run: func(context.Context) {
+					runs++
+					if runs == 2 {
+						<-release
+					}
+				}}, nil
+			},
+		}); err != nil {
+			t.Fatal(err)
+		}
+		claimDue := func(task ScheduledTask) ScheduledTask {
+			t.Helper()
+			claim, ok := q.WaitNext(ctx)
+			if !ok || claim != task {
+				t.Fatalf("claim = %+v, present=%t, want %+v", claim, ok, task)
+			}
+			return claim
+		}
+
+		manager := alerts.NewManagerWithDataDir(t.TempDir(), alerts.WithoutPersistedAlertRestore())
+		defer manager.Stop()
+		var path string
+		m.deadMan = newDeadManTestRuntime(t, time.Now(), deadManRoundTripFunc(func(r *http.Request) (*http.Response, error) {
+			path = r.URL.Path
+			return deadManResponse(http.StatusOK, "OK"), nil
+		}))
+		m.deadMan.now = time.Now
+		m.deadManConfig = notifications.DeadManConfig{PingURL: "https://watchdog.example.com/ping/fixture"}
+		check := func(phase string, stalled bool) {
+			t.Helper()
+			m.markDeadManMonitoringProgress(time.Now())
+			m.deadMan.runCycle(ctx, func() string { return m.DeadManConfig().PingURL }, m.deadManMonitoringProgress)
+			m.deadMan.alertProjection.drain(manager)
+			wantPath, wantState := "/ping/fixture", "healthy"
+			if stalled {
+				wantPath, wantState = "/ping/fixture/fail", "monitor_stalled"
+			}
+			active := false
+			for _, alert := range manager.GetActiveAlerts() {
+				active = active || alert.Type == alerts.DeadManMonitoringStalledAlertType
+			}
+			status := m.DeadManStatus()
+			if path != wantPath || status.State != wantState || active != stalled {
+				t.Errorf("%s: got signal=%q state=%q alert=%t; want %q %q %t",
+					phase, path, status.State, active, wantPath, wantState, stalled)
+			}
+			payload, err := json.Marshal(status)
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Logf("WATCHDOG_STATUS %s %s", phase, payload)
+		}
+		q.Upsert(peer)
+		m.executeAndRescheduleTask(ctx, claimDue(peer), nil, 0)
+		check("original-healthy", false)
+
+		peer.NextRun = time.Now()
+		q.Upsert(peer)
+		old := claimDue(peer)
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			m.executeAndRescheduleTask(ctx, old, nil, 0)
+		}()
+		defer func() {
+			close(release)
+			<-done
+		}()
+		synctest.Wait()
+		if runs != 2 {
+			t.Fatalf("old provider wasn't admitted: runs=%d", runs)
+		}
+		q.Remove(peer.InstanceType, peer.InstanceName)
+		peer.NextRun = time.Now().Add(time.Minute)
+		q.Upsert(peer)
+		check("retired-held", true)
+
+		// A pre-retirement claim still holds the queue slot until it returns,
+		// then hands it over without vouching for its replacement.
+		if _, queued := q.Get(peer.InstanceType, peer.InstanceName); queued {
+			t.Fatal("replacement was queued before the old worker returned")
+		}
+		release <- struct{}{}
+		<-done
+		check("retired-returned", true)
+		m.executeAndRescheduleTask(ctx, claimDue(peer), nil, 0)
+		if runs != 3 {
+			t.Fatalf("replacement did not run: runs=%d", runs)
+		}
+		check("replacement-returned", false)
 	})
 }
