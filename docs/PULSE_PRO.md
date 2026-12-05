@@ -255,6 +255,15 @@ Monthly and annual plans bought with a Pulse 5 style license key renew with a ne
 
 The renewal email is not a duplicate purchase, and you do not need to buy again. If the email is missing, use the self-serve key retrieval linked from the purchase email rather than starting a new checkout.
 
+### If a subscription payment fails
+
+When a Pro subscription payment fails, the licence server places the subscription in a grace period so paid features stay on while you update your payment method (card, Link, or PayPal).
+
+- **Banner on every page:** Pulse shows a warning banner (**Your last Pulse Pro payment failed**) with the full date paid features stay on until and an **Update your payment method** link to <https://pulserelay.pro/manage>. You can dismiss the banner for the current browser session. It returns if a later failed payment starts a new grace window, and re-checks every minute so it clears automatically once the payment recovers.
+- **Plans & Billing:** in **Settings → System → Plans & Billing** (**Plan** tab), the status line replaces the bare `Grace until` note with **Last payment failed. Pro stays on until \<date\>. Update your payment method**.
+- **Updating your payment method:** open <https://pulserelay.pro/manage>, request a one-time code to the licence email address, and update your payment method in Stripe. You do not need to re-apply or clear your licence key in Pulse.
+- **Distinct from key-expiry grace:** `payment_failed` is set only when the licence server declares a failed-payment grace period (`SubStateGrace`), not for local grace after an expired key or grant. Commercial posture exposes `payment_failed` and `payment_grace_end` with no payment amount, card, or invoice details.
+
 ### Activation succeeds but Pro features are unavailable
 
 **An accepted key and an installed Pro runtime are separate requirements.**

@@ -345,6 +345,57 @@ class PricingTieringDocsTest(unittest.TestCase):
             entitlement_test_go,
         )
 
+    def test_failed_payment_notice_help_matches_source(self) -> None:
+        pro_doc = (ROOT / "docs/PULSE_PRO.md").read_text(encoding="utf-8")
+        pro_mirror = (ROOT / "frontend-modern/public/docs/PULSE_PRO.md").read_text(
+            encoding="utf-8"
+        )
+        self.assertEqual(pro_doc, pro_mirror)
+        pro_norm = " ".join(pro_doc.split())
+        for phrase in (
+            "### If a subscription payment fails",
+            "Your last Pulse Pro payment failed",
+            "Update your payment method",
+            "https://pulserelay.pro/manage",
+            "dismiss the banner for the current browser session",
+            "re-checks every minute",
+            "Last payment failed. Pro stays on until",
+            "`payment_failed` is set only when the licence server declares a failed-payment grace period (`SubStateGrace`)",
+            "`payment_grace_end`",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, pro_norm)
+
+        service_go = (ROOT / "pkg/licensing/service.go").read_text(encoding="utf-8")
+        self.assertIn("status.PaymentFailed = s.license.Claims.SubState == SubStateGrace", service_go)
+
+        entitlement_go = (ROOT / "pkg/licensing/entitlement_payload.go").read_text(encoding="utf-8")
+        self.assertIn('PaymentFailed bool `json:"payment_failed,omitempty"`', entitlement_go)
+        self.assertIn('PaymentGraceEnd *string `json:"payment_grace_end,omitempty"`', entitlement_go)
+
+        presentation_ts = (
+            ROOT / "frontend-modern/src/utils/licensePresentation.ts"
+        ).read_text(encoding="utf-8")
+        for snippet in (
+            "export const PULSE_PRO_MANAGE_BILLING_URL = 'https://pulserelay.pro/manage';",
+            "title: 'Your last Pulse Pro payment failed'",
+            "actionLabel: 'Update your payment method'",
+        ):
+            with self.subTest(presentation_snippet=snippet):
+                self.assertIn(snippet, presentation_ts)
+
+        banner_tsx = (
+            ROOT / "frontend-modern/src/components/PaymentFailedBanner.tsx"
+        ).read_text(encoding="utf-8")
+        self.assertIn("const RECHECK_INTERVAL_MS = 60_000;", banner_tsx)
+        self.assertIn("sessionStorage.setItem(key, 'true')", banner_tsx)
+
+        plan_section_tsx = (
+            ROOT / "frontend-modern/src/components/Settings/ProLicensePlanSection.tsx"
+        ).read_text(encoding="utf-8")
+        self.assertIn("Last payment failed.", plan_section_tsx)
+        self.assertIn("Pro stays on until", plan_section_tsx)
+
 
 if __name__ == "__main__":
     unittest.main()
