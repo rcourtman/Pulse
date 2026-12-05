@@ -634,9 +634,8 @@ backup-collection gates before changing PBS permissions or recreating tokens:
    and the affected datastore is not listed in **Excluded datastores**.
 3. **Per-connection backup scope (`scope.backups`):** Pulse also stores a
    per-connection backup-collection flag (`monitorBackups`). If a saved PBS
-   connection has it set to `false`, Pulse skips PBS backup collection silently
-   with no log line, and the PBS edit dialog currently has no **Backups**
-   toggle to show or change it. In a signed-in administrator browser tab, open
+   connection has it set to `false`, Pulse skips PBS backup collection. The
+   PBS edit dialog currently has no **Backups** toggle to show or change it. In a signed-in administrator browser tab, open
    `/api/connections` on your Pulse server and find the matching PBS entry
    (`"type": "pbs"`). Inspect `scope.backups` and `scope.datastores` locally.
    Do not paste the full response, cookies, or headers into a report.
@@ -647,6 +646,12 @@ backup-collection gates before changing PBS permissions or recreating tokens:
      polling** are all enabled and the datastore is not excluded, report the
      Pulse version, whether the datastore appears under **Backup servers**, and
      whether PBS access logs show any group or snapshot requests.
+
+To see why Pulse did not start a scan, temporarily select **Debug** in
+**Settings → Support → System Logs** and filter for `Skipping PBS backup polling
+this cycle`. Match the `instance` and read the `reason`. A scheduled next run
+or a scan already in progress is not a collection failure. Return the log
+level to its previous setting once you have the reason.
 
 ### Stale PBS readings and unread datastore capacity
 

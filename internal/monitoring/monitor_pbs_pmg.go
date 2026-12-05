@@ -760,7 +760,18 @@ func (m *Monitor) pollPBSBackupsAsync(instanceName string, client *pbs.Client, i
 }
 
 func (m *Monitor) pollPBSBackupsAsyncWithLogger(instanceName string, client *pbs.Client, instanceCfg *config.PBSInstance, datastores []models.PBSDatastore, namespaceErrors map[string]error, discoveryErr error, logger *zerolog.Logger) {
-	if !instanceCfg.MonitorBackups || !instanceCfg.MonitorDatastores || !m.backupPollingEnabledSetting() {
+	logSkip := func(reason string) {
+		logger.Debug().Str("instance", instanceName).Str("reason", reason).Msg("Skipping PBS backup polling this cycle")
+	}
+	switch {
+	case !instanceCfg.MonitorBackups:
+		logSkip("backup collection disabled for this connection")
+		return
+	case !instanceCfg.MonitorDatastores:
+		logSkip("datastore monitoring disabled for this connection")
+		return
+	case !m.backupPollingEnabledSetting():
+		logSkip("backup polling globally disabled")
 		return
 	}
 	now := time.Now()
@@ -769,7 +780,7 @@ func (m *Monitor) pollPBSBackupsAsyncWithLogger(instanceName string, client *pbs
 	m.mu.RUnlock()
 	shouldPoll, reason, newLast := m.shouldRunBackupPoll(lastPoll, now)
 	if !shouldPoll {
-		logger.Debug().Str("instance", instanceName).Str("reason", reason).Msg("Skipping PBS backup polling this cycle")
+		logSkip(reason)
 		return
 	}
 
@@ -781,9 +792,9 @@ func (m *Monitor) pollPBSBackupsAsyncWithLogger(instanceName string, client *pbs
 	for name, err := range namespaceErrors {
 		namespaceErrorSnapshot[name] = err
 	}
-	owner := m.beginPBSBackupPoll(instanceName, client, lastPoll, newLast)
+	owner, reason := m.beginPBSBackupPoll(instanceName, client, lastPoll, newLast)
 	if owner == nil {
-		logger.Debug().Str("instance", instanceName).Msg("PBS backup polling already in progress")
+		logSkip(reason)
 		return
 	}
 
