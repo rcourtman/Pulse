@@ -586,7 +586,7 @@ class AlertingOutageHelpDocsTest(unittest.TestCase):
             .split()
         )
         for phrase in (
-            "**Proxmox Backups** (`/proxmox/backups`) adds a page-level stale telemetry banner naming stale PVE or PBS sources",
+            "**Proxmox Backups** (`/proxmox/backups`) shows a structured warning banner (**Some Proxmox backup readings are stale.**",
             "amber **Stale data** header cues on **Backup health** and **Backup jobs**",
             "scoped stale cues and drawer notices on affected **Coverage** rows, **By date** restore points, and **Backup servers**",
             "**Machines** (`/standalone/machines`) surfaces amber **Stale data** (or `Stale · <age>`) cues and drawer notices",
@@ -1122,6 +1122,90 @@ class AlertingOutageHelpDocsTest(unittest.TestCase):
         ):
             with self.subTest(anchor=anchor):
                 self.assertIn(anchor, slugs)
+
+    def test_metrics_data_flow_proxmox_backups_and_availability_banners_match_source(self):
+        flow_doc = " ".join(
+            (ROOT / "docs/monitoring/METRICS_DATA_FLOW.md")
+            .read_text(encoding="utf-8")
+            .split()
+        )
+        backups_table = (
+            ROOT / "frontend-modern/src/features/proxmox/ProxmoxBackupsTable.tsx"
+        ).read_text(encoding="utf-8")
+        availability_table = (
+            ROOT / "frontend-modern/src/features/standalone/AvailabilityChecksTable.tsx"
+        ).read_text(encoding="utf-8")
+        availability_presentation = (
+            ROOT / "frontend-modern/src/features/standalone/availabilityViewPresentation.ts"
+        ).read_text(encoding="utf-8")
+
+        for token in (
+            "Some Proxmox backup readings are stale.",
+            "Protection status, job counts,",
+            "sourceLabel: 'backup'",
+            "moreNoun: ['more source', 'more sources']",
+            'aria-live="off"',
+            "data-testid=\"proxmox-backups-stale-banner\"",
+        ):
+            with self.subTest(backups_token=token):
+                self.assertIn(token, backups_table)
+
+        for token in (
+            "Some availability check readings are stale.",
+            "Affected checks show the",
+            "sourceLabel: 'availability check'",
+            "moreNoun: ['more check', 'more checks']",
+            'aria-live="off"',
+            'data-testid="availability-checks-stale-banner"',
+        ):
+            with self.subTest(availability_token=token):
+                self.assertIn(token, availability_table)
+
+        self.assertIn("locations`", availability_presentation)
+
+        for phrase in (
+            "**Some Proxmox backup readings are stale.**",
+            "`Protection status, job counts, and restore points show the last values received before polling stopped.`",
+            "`Last backup reading: ...`",
+            "`more source` / `more sources`",
+            "staying visible while **Backup servers** remain mounted during inventory loading or failure",
+            "**Availability** (`/availability`)",
+            "**Some availability check readings are stale.**",
+            "`Affected checks show the last result received before polling stopped. Newer outages or recoveries may be missing.`",
+            "`Last availability check reading: ...`",
+            "`via <host>`",
+            "`<reporting>/<expected> locations`",
+            "`more check` / `more checks`",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, flow_doc)
+
+    def test_adaptive_polling_poll_error_timeout_classification_matches_source(self):
+        adaptive_doc = " ".join(
+            (ROOT / "docs/monitoring/ADAPTIVE_POLLING.md")
+            .read_text(encoding="utf-8")
+            .split()
+        )
+        metrics_go = (ROOT / "internal/monitoring/metrics.go").read_text(encoding="utf-8")
+        classify_body = metrics_go.split(
+            "func (pm *PollMetrics) classifyError(err error) string {", 1
+        )[1].split("\n}\n", 1)[0]
+
+        deadline_idx = classify_body.index("context.DeadlineExceeded")
+        canceled_idx = classify_body.index("context.Canceled")
+        net_timeout_idx = classify_body.index("netErr.Timeout()")
+        monitor_err_idx = classify_body.index("var monitorErr *internalerrors.MonitorError")
+        self.assertLess(deadline_idx, net_timeout_idx)
+        self.assertLess(canceled_idx, net_timeout_idx)
+        self.assertLess(net_timeout_idx, monitor_err_idx)
+
+        for phrase in (
+            "`pulse_monitor_poll_errors_total`",
+            '`error_type="timeout"` covers both poll context deadlines and typed socket or DNS transport timeouts even when wrapped as connection or API errors',
+            '`error_type="canceled"` stays reserved for explicit cancellations',
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, adaptive_doc)
 
 
 if __name__ == "__main__":
