@@ -14,6 +14,7 @@ import { areSystemSettingsLoaded, shouldHideDockerUpdateActions } from '@/stores
 import { getActionReadinessRefusal } from '@/utils/actionReadiness';
 import type { ActionDetailResponse } from '@/types/actionAudit';
 import type { EnableRemoteCommandsTarget } from './hostCommandAccessContext';
+import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 import {
   getUpdateButtonLabel,
   getUpdateButtonTooltip,
@@ -40,6 +41,9 @@ export function useContainerUpdateButtonState(props: UpdateButtonProps) {
   const [errorMessage, setErrorMessage] = createSignal('');
   const [reviewDetail, setReviewDetail] = createSignal<ActionDetailResponse | null>(null);
   const [enableCommandsOpen, setEnableCommandsOpen] = createSignal(false);
+  // The idle tooltip names the age of the registry check; the shared clock
+  // keeps that age, and the button's accessible name, current.
+  const now = useRelativeTimeNow();
 
   const settingsLoaded = () => areSystemSettingsLoaded();
   const shouldHideButton = () => shouldHideDockerUpdateActions();
@@ -152,6 +156,7 @@ export function useContainerUpdateButtonState(props: UpdateButtonProps) {
       updateStatus: props.updateStatus,
       storeState: storeState(),
       errorMessage: errorMessage(),
+      now: now(),
     });
     return (state === 'queued' || state === 'inconclusive') && errorMessage()
       ? `${errorMessage()} ${tooltip}`
