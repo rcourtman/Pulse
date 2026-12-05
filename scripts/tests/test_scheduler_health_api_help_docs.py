@@ -274,6 +274,9 @@ class SchedulerHealthAPIHelpDocsTest(unittest.TestCase):
         work_progress = (
             ROOT / "internal/monitoring/poll_work_progress.go"
         ).read_text(encoding="utf-8")
+        system_alerts = (
+            ROOT / "internal/monitoring/system_alerts.go"
+        ).read_text(encoding="utf-8")
         metrics = (ROOT / "internal/monitoring/metrics.go").read_text(encoding="utf-8")
 
         self.assertIn("func (p *pollClaimProgress) forget(", claim_progress)
@@ -282,6 +285,11 @@ class SchedulerHealthAPIHelpDocsTest(unittest.TestCase):
         self.assertIn(
             '"pulse_monitor_connection_alert_check_age_seconds"', work_progress
         )
+        self.assertIn(
+            '"pulse_monitor_notification_delivery_health_check_age_seconds"',
+            work_progress,
+        )
+        self.assertIn("beginDeliveryHealthCheck(", system_alerts)
         self.assertIn('Name:      "poll_errors_total"', metrics)
         self.assertIn('Name:      "node_poll_errors_total"', metrics)
         self.assertIn("stdErrors.Is(err, context.DeadlineExceeded)", metrics)
@@ -295,6 +303,7 @@ class SchedulerHealthAPIHelpDocsTest(unittest.TestCase):
         for phrase in (
             "`pulse_monitor_agent_report_apply_age_seconds` for unfinished Host, Docker, or Kubernetes agent report applies",
             "`pulse_monitor_connection_alert_check_age_seconds` for unfinished periodic connection-alert checks",
+            "`pulse_monitor_notification_delivery_health_check_age_seconds` for unfinished notification delivery-health checks (periodic or immediate after a queue-health change)",
             "`pulse_monitor_poll_errors_total` / `pulse_monitor_node_poll_errors_total` (`error_type=\"timeout\"` versus `error_type=\"canceled\"`) to separate genuine poll deadlines from explicit shutdown or replacement cancellations",
         ):
             with self.subTest(api_scheduler_phrase=phrase):
