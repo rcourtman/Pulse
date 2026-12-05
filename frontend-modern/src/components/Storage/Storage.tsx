@@ -2,9 +2,53 @@ import { Component, Show, createEffect } from 'solid-js';
 import { InlineNotice } from '@/components/shared/InlineNotice';
 import StorageContentCard from '@/components/Storage/StorageContentCard';
 import StoragePageControls from '@/components/Storage/StoragePageControls';
+import {
+  describeStaleSourceItems,
+  type StaleSourceItem,
+} from '@/features/platformPage/staleSourceSummary';
+import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 import { DEFAULT_STORAGE_SELECTED_NODE_ID } from './storagePageState';
 import { useStoragePageModel } from './useStoragePageModel';
 import type { StoragePageResourceSource } from './useStoragePageResources';
+
+// Names the affected storage sources or disk hosts and the age of each one's
+// last reading, so operators see at a glance which host or shared pool went
+// quiet without hovering individual rows. Ticks on the shared relative clock;
+// aria-live="off" prevents the outer role="status" notice from re-announcing.
+const StorageStaleReadingDetail = (props: {
+  kind: 'pools' | 'disks';
+  items: readonly StaleSourceItem[];
+}) => {
+  const now = useRelativeTimeNow();
+  const detail = () =>
+    describeStaleSourceItems(
+      props.items,
+      now(),
+      props.kind === 'disks'
+        ? {
+            sourceLabel: 'disk',
+            moreNoun: ['more host', 'more hosts'],
+          }
+        : {
+            sourceLabel: 'storage',
+            moreNoun: ['more source', 'more sources'],
+          },
+    );
+
+  return (
+    <Show when={detail()}>
+      {(text) => (
+        <p
+          class="mt-1 text-xs font-medium leading-5"
+          aria-live="off"
+          data-testid="storage-stale-notice-detail"
+        >
+          {text()}
+        </p>
+      )}
+    </Show>
+  );
+};
 
 type StorageProps = {
   forcedView?: 'pools' | 'disks';
@@ -74,7 +118,7 @@ const Storage: Component<StorageProps> = (props) => {
     hoveredStorageResourceId,
     isLoadingPools,
     selectedDiskId,
-    staleReadingsNoticeKind,
+    staleReadingsNotice,
     setClearSurfaceRootRef,
     setHoveredStorageResourceId,
     setSelectedDiskId,
@@ -139,11 +183,11 @@ const Storage: Component<StorageProps> = (props) => {
           />
         </div>
 
-        <Show when={staleReadingsNoticeKind()}>
-          {(kind) => (
+        <Show when={staleReadingsNotice()}>
+          {(notice) => (
             <InlineNotice tone="warning" role="status" data-testid="storage-stale-notice">
               <Show
-                when={kind() === 'disks'}
+                when={notice().kind === 'disks'}
                 fallback={
                   <>
                     <strong>Some storage pool readings are stale.</strong> Capacity, usage, and
@@ -156,6 +200,7 @@ const Storage: Component<StorageProps> = (props) => {
                   and wear for affected disks show the last successful poll, not current conditions.
                 </>
               </Show>
+              <StorageStaleReadingDetail kind={notice().kind} items={notice().items} />
             </InlineNotice>
           )}
         </Show>

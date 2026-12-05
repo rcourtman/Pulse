@@ -48,6 +48,31 @@ const CONNECTED_STORAGE_SOURCE_STATUSES = new Set([
   'ok',
 ]);
 
+const MIN_VALID_OBSERVED_AT_MS = Date.UTC(2000, 0, 1);
+
+const parseValidObservedAtMs = (value: unknown): number | null => {
+  if (typeof value === 'number' && Number.isFinite(value) && value >= MIN_VALID_OBSERVED_AT_MS) {
+    return value;
+  }
+  if (typeof value === 'string' && value.trim()) {
+    const parsed = Date.parse(value);
+    if (Number.isFinite(parsed) && parsed >= MIN_VALID_OBSERVED_AT_MS) {
+      return parsed;
+    }
+  }
+  return null;
+};
+
+const pickOldestObservedAt = (
+  left: number | null | undefined,
+  right: number | null | undefined,
+): number | null => {
+  const validLeft = typeof left === 'number' && Number.isFinite(left) ? left : null;
+  const validRight = typeof right === 'number' && Number.isFinite(right) ? right : null;
+  if (validLeft !== null && validRight !== null) return Math.min(validLeft, validRight);
+  return validLeft ?? validRight;
+};
+
 const promoteStaleHealth = (
   health: StorageRecord['health'],
   freshness: StorageRecord['freshness'],
@@ -196,16 +221,23 @@ const mapResourceStorageRecord = (resource: Resource, adapterId: string): Storag
   const degradedSource = sourceEntries.find(([, source]) =>
     STALE_STORAGE_SOURCE_STATUSES.has((source?.status || '').trim().toLowerCase()),
   )?.[1];
+  const hasConnectedSource = sourceEntries.some(([, source]) =>
+    CONNECTED_STORAGE_SOURCE_STATUSES.has((source?.status || '').trim().toLowerCase()),
+  );
   const healthStale = getResourceStaleness(resource);
   const freshness: StorageRecord['freshness'] =
-    degradedSource || healthStale
-      ? 'stale'
-      : sourceEntries.some(([, source]) =>
-            CONNECTED_STORAGE_SOURCE_STATUSES.has((source?.status || '').trim().toLowerCase()),
-          )
-        ? 'fresh'
-        : 'unknown';
+    degradedSource || healthStale ? 'stale' : hasConnectedSource ? 'fresh' : 'unknown';
   const freshnessError = degradedSource?.error?.trim() || healthStale?.label || undefined;
+  // Prefer the silent source's own lastSeen; do not fall back to resource.lastSeen
+  // when another source is still online and updating the shared resource timestamp.
+  const freshnessObservedAt: number | null | undefined =
+    freshness === 'stale'
+      ? degradedSource
+        ? (parseValidObservedAtMs(degradedSource.lastSeen) ??
+          (hasConnectedSource ? null : parseValidObservedAtMs(resource.lastSeen)))
+        : parseValidObservedAtMs(resource.lastSeen)
+      : undefined;
+  const freshnessReportedAge = freshness === 'stale' ? (healthStale?.age ?? undefined) : undefined;
   const health = promoteStaleHealth(baseHealth, freshness);
 
   return {
@@ -252,6 +284,8 @@ const mapResourceStorageRecord = (resource: Resource, adapterId: string): Storag
         : Date.now(),
     freshness,
     freshnessError,
+    freshnessObservedAt,
+    freshnessReportedAge,
     metricsTarget,
     refs: {
       resourceId: metricsTarget?.resourceId || resource.id,
@@ -325,6 +359,18 @@ const mergeStorageRecords = (current: StorageRecord, incoming: StorageRecord): S
         : (preferred.freshness ?? secondary.freshness);
   const mergedFreshnessError =
     mergedFreshness === 'stale' ? preferred.freshnessError || secondary.freshnessError : undefined;
+  const mergedFreshnessObservedAt =
+    mergedFreshness === 'stale'
+      ? pickOldestObservedAt(
+          preferred.freshness === 'stale' ? preferred.freshnessObservedAt : null,
+          secondary.freshness === 'stale' ? secondary.freshnessObservedAt : null,
+        )
+      : undefined;
+  const mergedFreshnessReportedAge =
+    mergedFreshness === 'stale'
+      ? (preferred.freshness === 'stale' ? preferred.freshnessReportedAge : undefined) ||
+        (secondary.freshness === 'stale' ? secondary.freshnessReportedAge : undefined)
+      : undefined;
   const baseMergedHealth =
     preferred.health === 'unknown' && secondary.health !== 'unknown'
       ? secondary.health
@@ -338,6 +384,8 @@ const mergeStorageRecords = (current: StorageRecord, incoming: StorageRecord): S
     health: mergedHealth,
     freshness: mergedFreshness,
     freshnessError: mergedFreshnessError,
+    freshnessObservedAt: mergedFreshnessObservedAt,
+    freshnessReportedAge: mergedFreshnessReportedAge,
     statusLabel: preferred.statusLabel || secondary.statusLabel,
     hostLabel: preferred.hostLabel || secondary.hostLabel,
     platformLabel: preferred.platformLabel || secondary.platformLabel,

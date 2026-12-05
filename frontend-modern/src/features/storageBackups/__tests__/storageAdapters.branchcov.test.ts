@@ -274,6 +274,7 @@ describe('storageAdapters.branchcov - mapResourceStorageRecord (via resource ada
   it('preserves stale source delivery state and its collection error', () => {
     const resource = makeResource({
       id: 'stale-storage',
+      lastSeen: Date.parse('2026-08-25T22:00:00Z'),
       sourceStatus: {
         proxmox: {
           status: 'stale',
@@ -286,6 +287,34 @@ describe('storageAdapters.branchcov - mapResourceStorageRecord (via resource ada
 
     expect(records[0].freshness).toBe('stale');
     expect(records[0].freshnessError).toBe('Datastore.Audit permission denied');
+    expect(records[0].freshnessObservedAt).toBe(Date.parse('2026-08-25T18:00:00Z'));
+  });
+
+  it('does not let an online sibling source mask a silent storage source timestamp', () => {
+    const resource = makeResource({
+      id: 'masked-stale-storage',
+      lastSeen: Date.parse('2026-08-25T22:00:00Z'),
+      sourceStatus: {
+        proxmox: {
+          status: 'stale',
+          lastSeen: '0001-01-01T00:00:00Z',
+          error: 'PVE poll timed out',
+        },
+        agent: {
+          status: 'online',
+          lastSeen: '2026-08-25T22:00:00Z',
+        },
+      },
+      health: {
+        verdict: 'stale',
+        reasons: [{ code: 'telemetry_stale', detail: '19m' }],
+      },
+    });
+    const records = resourceAdapter.build(ctx([resource]));
+
+    expect(records[0].freshness).toBe('stale');
+    expect(records[0].freshnessObservedAt).toBeNull();
+    expect(records[0].freshnessReportedAge).toBe('19m');
   });
 
   it('distinguishes fresh and unknown source delivery state', () => {

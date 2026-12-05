@@ -145,11 +145,11 @@ export function getStoragePoolStateLabel(record: StorageRecord): string {
 
 export function getStoragePoolStaleDetail(record: StorageRecord): string {
   if (record.freshness !== 'stale') return '';
+  const rawObservedAt =
+    record.freshnessObservedAt !== undefined ? record.freshnessObservedAt : record.observedAt;
   const observed =
-    typeof record.observedAt === 'number' &&
-    Number.isFinite(record.observedAt) &&
-    record.observedAt > 0
-      ? formatRelativeTime(record.observedAt)
+    typeof rawObservedAt === 'number' && Number.isFinite(rawObservedAt) && rawObservedAt > 0
+      ? formatRelativeTime(rawObservedAt)
       : '';
   const age = observed ? ` Last successful refresh ${observed}.` : '';
   const error = record.freshnessError?.trim() ? ` ${record.freshnessError.trim()}` : '';
