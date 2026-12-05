@@ -416,7 +416,10 @@ On current builds, check `pulse_scheduler_poll_phase_age_seconds` and
 detached Availability plan, `pulse_monitor_agent_report_apply_age_seconds` for
 unfinished Host, Docker, or Kubernetes agent report applies,
 `pulse_monitor_connection_alert_check_age_seconds` for unfinished periodic
-connection-alert checks, and `pulse_monitor_poll_errors_total` /
+connection-alert checks,
+`pulse_monitor_notification_delivery_health_check_age_seconds` for unfinished
+notification delivery-health checks (periodic or immediate after a queue-health
+change), and `pulse_monitor_poll_errors_total` /
 `pulse_monitor_node_poll_errors_total` (`error_type="timeout"` versus
 `error_type="canceled"`) to separate genuine poll deadlines from explicit
 shutdown or replacement cancellations.
