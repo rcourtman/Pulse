@@ -246,6 +246,15 @@ Pulse plan upgrades are activated locally with a license key.
 - If you are activating manually in v6, paste the v6 activation key shown on the hosted checkout success page. A backup copy is also sent by email. You can also paste a valid v5 Pro or Lifetime license key and Pulse will try to exchange it automatically.
 - If activation or migration fails, use the [recovery distinctions below](#activation-succeeds-but-pro-features-are-unavailable) before applying the key again. Self-serve retrieval is for recovering a key, not installing the Pro runtime.
 
+### Renewing a plan bought before Pulse 6
+
+Monthly and annual plans bought with a Pulse 5 style license key renew with a new key. Pulse emails the new key when the renewal is paid. The old key has reached its end date by then, and Pulse keeps Pro features on for 7 days after that date. Add the new key within those 7 days to avoid an interruption.
+
+- **Pulse 6:** open **Settings → System → Plans & Billing** (**Plan** tab), expand **License recovery → Manual key recovery**, paste the new key and click **Apply key**. Pulse exchanges it into the v6 activation model, which renews by itself, so you only do this once.
+- **Pulse 5:** open **Settings → Pulse Pro**, paste the new key into **License Key** and click **Activate License**. Pulse 5 keys do not renew themselves, so repeat this at each renewal, or upgrade to Pulse 6.
+
+The renewal email is not a duplicate purchase, and you do not need to buy again. If the email is missing, use the self-serve key retrieval linked from the purchase email rather than starting a new checkout.
+
 ### Activation succeeds but Pro features are unavailable
 
 **An accepted key and an installed Pro runtime are separate requirements.**
