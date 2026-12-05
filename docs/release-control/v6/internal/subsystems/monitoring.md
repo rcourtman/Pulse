@@ -9969,14 +9969,17 @@ dispatcher handing back a claim it never admitted is not a return, and a
 target removed from the queue stops counting as progress.
 `TestPollClaimProgressStall`, `TestTaskQueueTracksClaimsForPollStall`, and
 `TestDeadManMonitoringProgressReportsWedgedPolls` pin these boundaries.
-Agent intake is checked the same way, because host, Docker and Kubernetes
+Agent intake has separate progress tracking because host, Docker and Kubernetes
 reports are applied on request goroutines rather than through the poll
 scheduler, and an agent-only install has an empty queue.
 `ApplyHostReportWithStatus`, `ApplyDockerReport` and `ApplyKubernetesReport`
 record each apply's start and, on an error-free return, its completion in
 `agentReportApplyProgress`, under a lock never held during the apply. An apply
-running for `agentReportApplyStallAfter` (three minutes) is wedged; when no
-apply has completed since the most recently wedged one started,
+running for `agentReportApplyStallAfter` (three minutes) is wedged. An apply
+completion at or after the newest wedged start suppresses the stall only if
+that completion is less than three minutes old. Unlike a scheduled poll,
+report intake has no next scheduled run to wait for, so one older completion
+must not hide an apply that is still stuck. When there is an intake stall,
 `deadManMonitoringProgress` reports the earliest of the loop marker, the poll
 stall time and the intake stall time. A rejected report is not progress, an
 apply that panics still leaves the in-flight set, and no apply in flight is

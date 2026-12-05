@@ -129,7 +129,7 @@ const deadManPollStallGrace = 2 * time.Minute
 // monitor loop's own ticker proves the loop is scheduling, but not that polls
 // return or that agent reports are applied: when every claimed poll has been
 // out past its timeout and none has come back, or agent report applies are
-// wedged and none has completed since, report the earliest such progress
+// wedged without a recent completion, report the earliest such progress
 // instead so the watchdog signals a stall rather than a healthy heartbeat.
 func (m *Monitor) deadManMonitoringProgress() time.Time {
 	if m == nil {
