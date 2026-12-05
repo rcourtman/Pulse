@@ -987,7 +987,13 @@ func (u *Updater) performUpdateWithExecPathForVersion(ctx context.Context, execP
 	// Create temporary file in the same directory as the target binary
 	// to ensure atomic rename works (os.Rename fails across filesystems)
 	targetDir := filepath.Dir(realExecPath)
-	tmpFile, err := createTempFn(targetDir, agentName+"-*.tmp")
+	stagingPattern := agentName + "-*.tmp"
+	if runtimeGOOS == goOSWindows {
+		// Match the Windows installer: the staged binary is launched for
+		// identity and self-tests, after verification and before replacement.
+		stagingPattern = agentName + "-*.exe"
+	}
+	tmpFile, err := createTempFn(targetDir, stagingPattern)
 	if err != nil {
 		return fmt.Errorf("failed to create temp file: %w", err)
 	}
