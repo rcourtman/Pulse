@@ -10,6 +10,7 @@ import (
 // 169.254.169.254. The webhook guard must judge the embedded destination, not
 // just the outer address.
 func TestIsPrivateIPCatchesTransitionAddresses(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name string
 		ip   string
@@ -39,6 +40,7 @@ func TestIsPrivateIPCatchesTransitionAddresses(t *testing.T) {
 }
 
 func TestValidateWebhookURLRejectsNAT64MetadataAddress(t *testing.T) {
+	t.Parallel()
 	nm := NewNotificationManager("")
 	if err := nm.ValidateWebhookURL("http://[64:ff9b::a9fe:a9fe]/latest/meta-data/"); err == nil {
 		t.Fatal("a NAT64-encoded metadata address passed webhook validation")

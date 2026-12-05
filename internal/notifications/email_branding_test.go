@@ -9,6 +9,7 @@ import (
 )
 
 func TestEmailBrandingDefaultMatchesExistingTemplate(t *testing.T) {
+	t.Parallel()
 	alert := &alerts.Alert{
 		ID:           "a1",
 		Type:         "cpu",
@@ -68,6 +69,7 @@ func TestEmailBrandingDefaultMatchesExistingTemplate(t *testing.T) {
 }
 
 func TestEmailBrandingAppliesCustomSubjectBrandAndFooter(t *testing.T) {
+	t.Parallel()
 	branding := EmailBranding{
 		SubjectPrefix: "[Acme Ops]",
 		BrandName:     "Acme Infrastructure",
@@ -133,6 +135,7 @@ func TestEmailBrandingAppliesCustomSubjectBrandAndFooter(t *testing.T) {
 }
 
 func TestEmailBrandingSanitizesAndEscapesInput(t *testing.T) {
+	t.Parallel()
 	branding := NormalizeEmailBranding(EmailBranding{
 		SubjectPrefix: "  [Acme]\r\nBcc: evil@example.com  ",
 		BrandName:     "Acme <script>alert(1)</script> & Co\n\tOps",
@@ -196,6 +199,7 @@ func TestEmailBrandingSanitizesAndEscapesInput(t *testing.T) {
 }
 
 func TestResolvedEmailSubjectWithBranding(t *testing.T) {
+	t.Parallel()
 	single := []*alerts.Alert{{
 		ID:           "a1",
 		ResourceName: "web-01",
@@ -227,6 +231,7 @@ func TestResolvedEmailSubjectWithBranding(t *testing.T) {
 }
 
 func TestEmailBrandingDoesNotChangeDestinationContinuityIdentity(t *testing.T) {
+	t.Parallel()
 	base := EmailConfig{
 		Enabled:  true,
 		SMTPHost: "smtp.example.com",

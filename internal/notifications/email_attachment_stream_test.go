@@ -66,6 +66,7 @@ func TestBase64LineWriterStreamingParity(t *testing.T) {
 }
 
 func TestBase64LineWriterDefersLineBreakUntilNextByte(t *testing.T) {
+	t.Parallel()
 	var output bytes.Buffer
 	writer := newBase64LineWriter(&output)
 	first := bytes.Repeat([]byte{'A'}, 76)
@@ -97,6 +98,7 @@ func (w *attachmentCountingWriter) Write(p []byte) (int, error) {
 var emailAttachmentAllocationProbe = flag.Bool("test.emailAttachmentAllocationProbe", false, "measure attachment encoding in a dedicated test process")
 
 func TestEmailAttachmentEncodingHasBoundedWriteOverhead(t *testing.T) {
+	t.Parallel()
 	// AllocsPerRun reads process-wide counters, even when GOMAXPROCS is one.
 	// Run just this measurement in the same binary so unrelated notification
 	// workers cannot affect the budget, and race CI still measures race code.

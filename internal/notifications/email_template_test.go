@@ -9,6 +9,7 @@ import (
 )
 
 func TestTitleCase(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name     string
 		input    string
@@ -117,6 +118,7 @@ func TestTitleCase(t *testing.T) {
 }
 
 func TestFormatDuration(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name     string
 		duration time.Duration
@@ -220,6 +222,7 @@ func TestFormatDuration(t *testing.T) {
 }
 
 func TestPluralize(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name     string
 		count    int
@@ -268,6 +271,7 @@ func TestPluralize(t *testing.T) {
 }
 
 func TestFormatMetricValue(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name       string
 		metricType string
@@ -403,6 +407,7 @@ func TestFormatMetricValue(t *testing.T) {
 }
 
 func TestFormatMetricThreshold(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name       string
 		metricType string

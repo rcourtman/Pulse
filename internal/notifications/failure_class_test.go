@@ -17,6 +17,7 @@ import (
 )
 
 func TestClassFromHTTPStatus(t *testing.T) {
+	t.Parallel()
 	cases := map[int]NotificationFailureClass{
 		401: NotificationFailureAuthentication,
 		403: NotificationFailureAuthentication,
@@ -43,6 +44,7 @@ func TestClassFromHTTPStatus(t *testing.T) {
 }
 
 func TestClassFromSMTPCode(t *testing.T) {
+	t.Parallel()
 	// SMTP 5xx is a refusal, not a server fault: only the transient 4xx range
 	// means the destination broke.
 	cases := map[int]NotificationFailureClass{
@@ -71,6 +73,7 @@ func TestClassFromSMTPCode(t *testing.T) {
 // A destination controls its own response body. It must not be able to choose
 // the reason code Pulse records and shows the operator.
 func TestClassifyNotificationFailureError_ResponseBodyCannotSteerClass(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name   string
 		status int
@@ -101,6 +104,7 @@ func TestClassifyNotificationFailureError_ResponseBodyCannotSteerClass(t *testin
 }
 
 func TestClassifyNotificationFailureError_DeclaredClassSurvivesWrapping(t *testing.T) {
+	t.Parallel()
 	base := FailWithClass(NotificationFailureConfiguration, errors.New("no Apprise targets configured for CLI delivery"))
 	wrapped := fmt.Errorf("apprise CLI send failed: %w", base)
 	if got := ClassifyNotificationFailureError(wrapped); got != NotificationFailureConfiguration {
@@ -109,6 +113,7 @@ func TestClassifyNotificationFailureError_DeclaredClassSurvivesWrapping(t *testi
 }
 
 func TestClassifyNotificationFailureError_SMTPReplyCode(t *testing.T) {
+	t.Parallel()
 	// net/smtp surfaces the server's reply as *textproto.Error. Before this
 	// path existed every one of these landed in the unknown bucket.
 	cases := []struct {
@@ -130,6 +135,7 @@ func TestClassifyNotificationFailureError_SMTPReplyCode(t *testing.T) {
 }
 
 func TestClassifyNotificationFailureError_StructuralNetworkErrors(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name string
 		err  error
@@ -166,6 +172,7 @@ func TestClassifyNotificationFailureError_StructuralNetworkErrors(t *testing.T) 
 }
 
 func TestClassifyNotificationFailureError_FallsBackToProse(t *testing.T) {
+	t.Parallel()
 	err := errors.New("webhook returned HTTP 429 Too Many Requests")
 	if got := ClassifyNotificationFailureError(err); got != NotificationFailureRateLimited {
 		t.Fatalf("class = %q, want %q", got, NotificationFailureRateLimited)
@@ -173,12 +180,14 @@ func TestClassifyNotificationFailureError_FallsBackToProse(t *testing.T) {
 }
 
 func TestClassifyNotificationFailureError_NilIsUnknown(t *testing.T) {
+	t.Parallel()
 	if got := ClassifyNotificationFailureError(nil); got != NotificationFailureUnknown {
 		t.Fatalf("class = %q, want %q", got, NotificationFailureUnknown)
 	}
 }
 
 func TestFailWithClassPreservesMessageAndUnwrap(t *testing.T) {
+	t.Parallel()
 	cause := errors.New("dial tcp 10.0.0.1:465: connect: connection refused")
 	err := FailWithClass(NotificationFailureConnectivity, cause)
 	if err.Error() != cause.Error() {
@@ -195,6 +204,7 @@ func TestFailWithClassPreservesMessageAndUnwrap(t *testing.T) {
 // The declared class has to survive all the way into the audit row that feeds
 // both the operator's delivery health card and the telemetry counters.
 func TestRecordAuditErrorPersistsDeclaredClass(t *testing.T) {
+	t.Parallel()
 	nq, err := NewNotificationQueue(t.TempDir())
 	if err != nil {
 		t.Fatalf("NewNotificationQueue: %v", err)
@@ -250,6 +260,7 @@ func TestRecordAuditErrorPersistsDeclaredClass(t *testing.T) {
 }
 
 func TestFailureClassRetryable(t *testing.T) {
+	t.Parallel()
 	cases := map[NotificationFailureClass]bool{
 		NotificationFailureAuthentication: false,
 		NotificationFailureConfiguration:  false,
@@ -271,6 +282,7 @@ func TestFailureClassRetryable(t *testing.T) {
 // A deterministic failure must dead-letter on the first attempt rather than
 // spend the whole ladder re-asking a question that already has an answer.
 func TestProcessNotificationDeadLettersDeterministicFailureImmediately(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name          string
 		sendErr       error
@@ -367,6 +379,7 @@ func TestProcessNotificationDeadLettersDeterministicFailureImmediately(t *testin
 }
 
 func TestDeterministicWebhookAndLocalConfigurationErrorsClassifyAsConfiguration(t *testing.T) {
+	t.Parallel()
 	n := &NotificationManager{}
 
 	t.Run("validateWebhookURL policy blocks are non-retryable configuration", func(t *testing.T) {
@@ -537,6 +550,7 @@ func TestDeterministicWebhookAndLocalConfigurationErrorsClassifyAsConfiguration(
 }
 
 func TestClassifyNotificationFailure_StdlibHTTPAndTransportErrors(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name string
 		msg  string

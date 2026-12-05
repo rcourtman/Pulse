@@ -8,6 +8,7 @@ import (
 )
 
 func TestQueueOccurrenceCancellationPreservesRecurrenceAcrossRestart(t *testing.T) {
+	t.Parallel()
 	for _, status := range []NotificationQueueStatus{QueueStatusPending, QueueStatusSending, QueueStatusFailed, QueueStatusDLQ} {
 		t.Run(string(status), func(t *testing.T) {
 			dir := t.TempDir()
@@ -100,6 +101,7 @@ func TestQueueOccurrenceCancellationPreservesRecurrenceAcrossRestart(t *testing.
 }
 
 func TestCancelResolvedAlertPreservesNewGroupingAndCooldown(t *testing.T) {
+	t.Parallel()
 	start := time.Now().Add(-time.Minute)
 	old := &alerts.Alert{ID: "reusable", StartTime: start}
 	current := &alerts.Alert{ID: old.ID, StartTime: start.Add(time.Nanosecond)}

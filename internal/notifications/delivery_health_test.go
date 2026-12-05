@@ -3,6 +3,7 @@ package notifications
 import "testing"
 
 func TestClassifyQueueHealthCountsOnlyTerminalOutcomes(t *testing.T) {
+	t.Parallel()
 	// Pending and sending entries are work in progress, and retries are
 	// expected. Treating them as unhealthy would fire on every transient blip.
 	health := ClassifyQueueHealth(map[string]int{
@@ -26,6 +27,7 @@ func TestClassifyQueueHealthCountsOnlyTerminalOutcomes(t *testing.T) {
 }
 
 func TestClassifyQueueHealthFlagsRetainedFailures(t *testing.T) {
+	t.Parallel()
 	health := ClassifyQueueHealth(map[string]int{
 		string(QueueStatusFailed): 7,
 		string(QueueStatusDLQ):    2,
@@ -50,6 +52,7 @@ func TestClassifyQueueHealthFlagsRetainedFailures(t *testing.T) {
 }
 
 func TestUnavailableDeliveryHealthIsNotHealthy(t *testing.T) {
+	t.Parallel()
 	// A queue that cannot be read must not read as success. The entire point of
 	// this signal is that silence is the failure mode being guarded against.
 	health := UnavailableDeliveryHealth()
@@ -66,6 +69,7 @@ func TestUnavailableDeliveryHealthIsNotHealthy(t *testing.T) {
 }
 
 func TestDeliveryHealthOnNilManagerIsUnavailable(t *testing.T) {
+	t.Parallel()
 	var manager *NotificationManager
 
 	if health := manager.DeliveryHealth(); health.Status != DeliveryUnavailable {

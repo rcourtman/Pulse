@@ -177,6 +177,7 @@ func smtpAuthenticationReceiver(t *testing.T, mode, mechanisms string, prompts [
 }
 
 func TestSMTPAuthenticationAcceptsLoginChallengeVariants(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []string{"plain", "TLS", "STARTTLS"} {
 		for _, test := range []struct {
 			name, mechanisms string
@@ -208,6 +209,7 @@ func TestSMTPAuthenticationAcceptsLoginChallengeVariants(t *testing.T) {
 }
 
 func TestSMTPAuthenticationRejectsUnsupportedMechanismsBeforeAUTH(t *testing.T) {
+	t.Parallel()
 	for _, mechanisms := range []string{"CRAM-MD5", "XPLAIN", "XLOGIN"} {
 		t.Run(mechanisms, func(t *testing.T) {
 			config, counts := smtpAuthenticationReceiver(t, "plain", mechanisms, nil, 235)
@@ -222,6 +224,7 @@ func TestSMTPAuthenticationRejectsUnsupportedMechanismsBeforeAUTH(t *testing.T) 
 }
 
 func TestSMTPAuthenticationKeepsPlainPreferenceAndLegacyProbe(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []string{"plain", "TLS", "STARTTLS"} {
 		for _, mechanisms := range []string{"LOGIN PLAIN", ""} {
 			t.Run(mode+"/"+mechanisms, func(t *testing.T) {
@@ -236,6 +239,7 @@ func TestSMTPAuthenticationKeepsPlainPreferenceAndLegacyProbe(t *testing.T) {
 }
 
 func TestSMTPAuthenticationRetainsServerVerdicts(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []string{"plain", "TLS", "STARTTLS"} {
 		for _, verdict := range []int{535, 454} {
 			t.Run(mode+"/"+strconv.Itoa(verdict), func(t *testing.T) {
@@ -259,6 +263,7 @@ func TestSMTPAuthenticationRetainsServerVerdicts(t *testing.T) {
 }
 
 func TestSMTPAuthenticationRejectsMalformedLoginExchange(t *testing.T) {
+	t.Parallel()
 	for _, prompts := range [][]string{nil, {"Username:"}, {"Username:", "Password:", "receiver-controlled-private-prompt"}} {
 		t.Run(strconv.Itoa(len(prompts)), func(t *testing.T) {
 			config, counts := smtpAuthenticationReceiver(t, "plain", "LOGIN", prompts, 235)
@@ -274,6 +279,7 @@ func TestSMTPAuthenticationRejectsMalformedLoginExchange(t *testing.T) {
 }
 
 func TestSMTPAuthenticationThreadedAndAttachmentDelivery(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []string{"plain", "TLS", "STARTTLS"} {
 		t.Run(mode, func(t *testing.T) {
 			config, counts := smtpAuthenticationReceiver(t, mode, "LOGIN", []string{"User Name", "Password"}, 235)
@@ -289,6 +295,7 @@ func TestSMTPAuthenticationThreadedAndAttachmentDelivery(t *testing.T) {
 }
 
 func TestSMTPAuthenticationKeepsCertificateVerification(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []string{"TLS", "STARTTLS"} {
 		t.Run(mode, func(t *testing.T) {
 			config, counts := smtpAuthenticationReceiver(t, mode, "LOGIN", []string{"User Name", "Password"}, 235)
@@ -322,6 +329,7 @@ func TestSMTPConnectionTestUsesImplicitTLSForPort465(t *testing.T) {
 }
 
 func TestQueuedSMTPLoginAuthenticationVerdictSurvivesRestart(t *testing.T) {
+	t.Parallel()
 	for _, valid := range []bool{true, false} {
 		t.Run(strconv.FormatBool(valid), func(t *testing.T) {
 			config, counts := smtpAuthenticationReceiver(t, "plain", "LOGIN", []string{"User Name", "Password"}, 235)

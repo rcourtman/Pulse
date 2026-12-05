@@ -50,6 +50,7 @@ func branchcovAddressesWithReplyTo() resolvedEmailAddresses {
 // --- writeMultipartBodyPart (email_enhanced.go:171) ---
 
 func TestBranchcov0724pmWriteMultipartBodyPart(t *testing.T) {
+	t.Parallel()
 	t.Run("CreatePartError", func(t *testing.T) {
 		// A writer that fails on the very first Write so multipart.Writer.CreatePart
 		// cannot even emit the part boundary/headers.
@@ -141,6 +142,7 @@ func TestBranchcov0724pmWriteMultipartBodyPart(t *testing.T) {
 // WriteString never return an error. These subtests cover every reachable arm.
 
 func TestBranchcov0724pmWriteEmailThreadingHeaders(t *testing.T) {
+	t.Parallel()
 	t.Run("EmptyThreadIDWritesNothing", func(t *testing.T) {
 		var buf bytes.Buffer
 		if err := writeEmailThreadingHeaders(&buf, ""); err != nil {
@@ -202,6 +204,7 @@ func TestBranchcov0724pmWriteEmailThreadingHeaders(t *testing.T) {
 // for the scenarios requested (empty alternatives, header escaping, threading).
 
 func TestBranchcov0724pmBuildMultipartEmailMessage(t *testing.T) {
+	t.Parallel()
 	now := time.Unix(1711711711, 1234).UTC()
 
 	t.Run("EmptyTextBody", func(t *testing.T) {
@@ -349,6 +352,7 @@ func TestBranchcov0724pmBuildMultipartEmailMessage(t *testing.T) {
 // --- buildMultipartEmailMessageWithAttachments (email_enhanced.go:274) ---
 
 func TestBranchcov0724pmBuildMultipartEmailMessageWithAttachments(t *testing.T) {
+	t.Parallel()
 	now := time.Unix(1711711711, 1234).UTC()
 
 	t.Run("ZeroAttachmentsDelegatesToAlternative", func(t *testing.T) {
@@ -490,6 +494,7 @@ func TestBranchcov0724pmBuildMultipartEmailMessageWithAttachments(t *testing.T) 
 // --- alertNodeDisplay (email_template.go:33) ---
 
 func TestBranchcov0724pmAlertNodeDisplay(t *testing.T) {
+	t.Parallel()
 	t.Run("DisplayNameTakesPrecedence", func(t *testing.T) {
 		alert := &alerts.Alert{Node: "node-raw", NodeDisplayName: "Pretty Name"}
 		got := alertNodeDisplay(alert)
@@ -522,6 +527,7 @@ func TestBranchcov0724pmAlertNodeDisplay(t *testing.T) {
 // which always returns a one-element slice for non-empty input.
 
 func TestBranchcov0724pmCopyWebhookConfig(t *testing.T) {
+	t.Parallel()
 	t.Run("HeadersAndCustomFieldsIndependent", func(t *testing.T) {
 		src := WebhookConfig{
 			ID:            "wh-1",

@@ -47,6 +47,7 @@ func webhookRenderingFixture(marker string) WebhookPayloadData {
 }
 
 func TestWebhookPayloadRenderingMatchesFreshParse(t *testing.T) {
+	t.Parallel()
 	manager := &NotificationManager{}
 	for _, provider := range GetWebhookTemplates() {
 		for _, event := range []struct{ name, source string }{
@@ -86,6 +87,7 @@ func TestWebhookPayloadRenderingMatchesFreshParse(t *testing.T) {
 }
 
 func TestWebhookPayloadRenderingCustomAndErrors(t *testing.T) {
+	t.Parallel()
 	manager := &NotificationManager{}
 	data := webhookRenderingFixture("custom")
 	for _, tc := range []struct{ name, source, service string }{

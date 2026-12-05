@@ -11,6 +11,7 @@ import (
 // A repaired destination must not replay obsolete firing alerts. Exercise the
 // operator retry after reopening the database, not just the cancellation query.
 func TestResolvedTerminalFiringIsNotReplayedAfterRestart(t *testing.T) {
+	t.Parallel()
 	for _, terminal := range []NotificationQueueStatus{QueueStatusFailed, QueueStatusDLQ} {
 		t.Run(string(terminal), func(t *testing.T) {
 			dir := t.TempDir()
@@ -134,6 +135,7 @@ func TestResolvedTerminalFiringIsNotReplayedAfterRestart(t *testing.T) {
 // A stale per-item retry request must not bypass resolution or resend a
 // successful notification. The same scheduler handles transient send failures.
 func TestScheduleRetryRejectsCancelledAndSent(t *testing.T) {
+	t.Parallel()
 	q, err := NewNotificationQueue(t.TempDir())
 	if err != nil {
 		t.Fatal(err)

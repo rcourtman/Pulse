@@ -26,6 +26,7 @@ func createTestNotificationManager(t *testing.T) *NotificationManager {
 // TestSecureWebhookClientRedirectLimit verifies that the client stops following
 // redirects after exceeding WebhookMaxRedirects.
 func TestSecureWebhookClientRedirectLimit(t *testing.T) {
+	t.Parallel()
 	redirectCount := 0
 	// Create a server that always redirects to itself
 	server := newIPv4HTTPServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -61,6 +62,7 @@ func TestSecureWebhookClientRedirectLimit(t *testing.T) {
 // TestSecureWebhookClientBlocksUnsafeRedirect verifies that redirects to
 // localhost/private networks are blocked when not in allowlist.
 func TestSecureWebhookClientBlocksUnsafeRedirect(t *testing.T) {
+	t.Parallel()
 	// Create a server that redirects to localhost (allowlist 127.0.0.1 only, not 127.0.0.2)
 	server := newIPv4HTTPServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// Redirect to a different localhost IP that's not in our allowlist
@@ -92,6 +94,7 @@ func TestSecureWebhookClientBlocksUnsafeRedirect(t *testing.T) {
 // TestSecureWebhookClientBlocksPrivateNetworkRedirect verifies that redirects to
 // private network IPs (10.x, 192.168.x, 172.16-31.x) are blocked.
 func TestSecureWebhookClientBlocksPrivateNetworkRedirect(t *testing.T) {
+	t.Parallel()
 	privateIPs := []string{
 		"http://10.0.0.1/webhook",
 		"http://192.168.1.1/webhook",
@@ -130,6 +133,7 @@ func TestSecureWebhookClientBlocksPrivateNetworkRedirect(t *testing.T) {
 // TestSecureWebhookClientAllowsValidRedirects verifies that valid redirects
 // within the configured origin are followed successfully.
 func TestSecureWebhookClientAllowsValidRedirects(t *testing.T) {
+	t.Parallel()
 	server := newIPv4HTTPServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/first":
@@ -161,6 +165,7 @@ func TestSecureWebhookClientAllowsValidRedirects(t *testing.T) {
 // TestSecureWebhookClientBlocksLinkLocalRedirect verifies that redirects to
 // link-local addresses (169.254.x.x) are blocked.
 func TestSecureWebhookClientBlocksLinkLocalRedirect(t *testing.T) {
+	t.Parallel()
 	server := newIPv4HTTPServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "http://169.254.169.254/latest/meta-data/", http.StatusFound)
 	}))
@@ -180,6 +185,7 @@ func TestSecureWebhookClientBlocksLinkLocalRedirect(t *testing.T) {
 }
 
 func TestSecureWebhookClientDialContextBlocksPrivateIP(t *testing.T) {
+	t.Parallel()
 	server := newIPv4HTTPServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 	}))
@@ -201,6 +207,7 @@ func TestSecureWebhookClientDialContextBlocksPrivateIP(t *testing.T) {
 }
 
 func TestSecureWebhookClientDialContextBlocksHostnameWithoutAllowlist(t *testing.T) {
+	t.Parallel()
 	server := newIPv4HTTPServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 	}))
@@ -225,6 +232,7 @@ func TestSecureWebhookClientDialContextBlocksHostnameWithoutAllowlist(t *testing
 }
 
 func TestSecureWebhookClientDialContextAllowsHostnameWithAllowlist(t *testing.T) {
+	t.Parallel()
 	server := newIPv4HTTPServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 	}))
@@ -255,6 +263,7 @@ func TestSecureWebhookClientDialContextAllowsHostnameWithAllowlist(t *testing.T)
 // IP instead of failing on the first (regression for the first-permitted-IP
 // pin, same defect class fixed in pkg/securityutil).
 func TestSecureWebhookClientDialContextTriesAllPermittedResolvedIPs(t *testing.T) {
+	t.Parallel()
 	server := newIPv4HTTPServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 	}))
@@ -289,6 +298,7 @@ func TestSecureWebhookClientDialContextTriesAllPermittedResolvedIPs(t *testing.T
 }
 
 func TestSecureWebhookClientDialContextAllowsPublicIP(t *testing.T) {
+	t.Parallel()
 	nm := &NotificationManager{
 		lastNotified:      make(map[string]notificationRecord),
 		webhookRateLimits: make(map[string]*webhookRateLimit),
@@ -310,6 +320,7 @@ func TestSecureWebhookClientDialContextAllowsPublicIP(t *testing.T) {
 }
 
 func TestSecureWebhookClientDialContextRejectsBadAddress(t *testing.T) {
+	t.Parallel()
 	nm := &NotificationManager{
 		lastNotified:      make(map[string]notificationRecord),
 		webhookRateLimits: make(map[string]*webhookRateLimit),
@@ -327,6 +338,7 @@ func TestSecureWebhookClientDialContextRejectsBadAddress(t *testing.T) {
 }
 
 func TestSecureWebhookClientDialContextLookupFailure(t *testing.T) {
+	t.Parallel()
 	nm := &NotificationManager{
 		lastNotified:      make(map[string]notificationRecord),
 		webhookRateLimits: make(map[string]*webhookRateLimit),

@@ -50,6 +50,7 @@ func awaitNotificationHTTPConnectionClose(t *testing.T, closed <-chan struct{}) 
 }
 
 func TestRequestOwnedNotificationHTTPClientsReleaseConnections(t *testing.T) {
+	t.Parallel()
 	for _, path := range []string{"apprise", "webhook-no-shared-client", "webhook-timeout-override"} {
 		for _, status := range []int{http.StatusAccepted, http.StatusServiceUnavailable} {
 			t.Run(fmt.Sprintf("%s/%d", path, status), func(t *testing.T) {
@@ -98,6 +99,7 @@ func TestRequestOwnedNotificationHTTPClientsReleaseConnections(t *testing.T) {
 // A timeout override owns its own transport, not the manager's reusable pool.
 // Releasing that override must leave the ordinary delivery socket reusable.
 func TestRequestOwnedNotificationHTTPClientPreservesSharedPool(t *testing.T) {
+	t.Parallel()
 	server, connections, requests, closed := notificationHTTPConnectionFixture(t, http.StatusAccepted)
 	manager := createTestNotificationManager(t)
 	manager.webhookClient = manager.createSecureWebhookClient(WebhookTimeout)

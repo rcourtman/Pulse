@@ -12,6 +12,7 @@ import (
 // A receiver may have accepted that interrupted send already: recovery is
 // at-least-once, and this test deliberately makes no exactly-once claim.
 func TestNotificationQueueRestartResumesOnlyEligibleJobs(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	open := func() *NotificationQueue {
 		t.Helper()

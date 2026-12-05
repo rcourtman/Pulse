@@ -60,6 +60,7 @@ func TestNotificationTagCollectionAllocations(t *testing.T) {
 }
 
 func TestNotificationTagCollectionConcurrentDestinations(t *testing.T) {
+	t.Parallel()
 	alert := taggedRoutingAlert("shared", []interface{}{" alpha ", "Σ", "a,b", 7})
 	filters := [][]string{{"alpha"}, {"σ"}, {"ς"}, {"a,b"}, {"a"}, {"absent"}}
 	var workers sync.WaitGroup

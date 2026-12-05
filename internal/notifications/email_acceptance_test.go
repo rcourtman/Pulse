@@ -180,6 +180,7 @@ func TestSMTPDeliveryAcceptanceSurvivesCleanup(t *testing.T) {
 }
 
 func TestSMTPAcceptedThreadedAndAttachmentDelivery(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []string{"plain", "TLS", "STARTTLS"} {
 		for _, variant := range []string{"threaded", "attachment"} {
 			t.Run(mode+"/"+variant, func(t *testing.T) {
@@ -200,6 +201,7 @@ func TestSMTPAcceptedThreadedAndAttachmentDelivery(t *testing.T) {
 }
 
 func TestSMTPConnectionCheckAndCertificateFailureRemainFailures(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []string{"plain", "TLS", "STARTTLS"} {
 		t.Run(mode, func(t *testing.T) {
 			manager, connections, accepted := acceptanceSMTPServer(t, mode, 250, "500 cleanup rejected")
@@ -222,6 +224,7 @@ func TestSMTPConnectionCheckAndCertificateFailureRemainFailures(t *testing.T) {
 }
 
 func TestSMTPAcceptedMessageQueueAuditAcrossRestart(t *testing.T) {
+	t.Parallel()
 	manager, connections, accepted := acceptanceSMTPServer(t, "plain", 250, "")
 	dir := t.TempDir()
 	q, err := NewNotificationQueue(dir)

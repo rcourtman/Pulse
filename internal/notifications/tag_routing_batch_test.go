@@ -77,6 +77,7 @@ func notificationBatchFixture(size int) []*alerts.Alert {
 }
 
 func TestNotificationBatchRoutingCompatibility(t *testing.T) {
+	t.Parallel()
 	list := append(notificationBatchFixture(3),
 		nil,
 		&alerts.Alert{ID: "untagged", Level: alerts.AlertLevelCritical},
@@ -121,6 +122,7 @@ func TestNotificationBatchRoutingCompatibility(t *testing.T) {
 }
 
 func TestNotificationBatchRoutingSharedInputs(t *testing.T) {
+	t.Parallel()
 	list := notificationBatchFixture(64)
 	filter := []string{" CUSTOMER:ALPHA ", "CRITICAL", "critical"}
 	want := append([]string(nil), filter...)

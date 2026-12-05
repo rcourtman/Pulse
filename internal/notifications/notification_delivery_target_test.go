@@ -9,6 +9,7 @@ import (
 )
 
 func TestInitialNotifyTargetNormalization(t *testing.T) {
+	t.Parallel()
 	manager := NewNotificationManagerWithDataDir("", t.TempDir())
 	defer manager.Stop()
 
@@ -31,6 +32,7 @@ func TestInitialNotifyTargetNormalization(t *testing.T) {
 }
 
 func TestNotificationDeliveryJobsRespectTarget(t *testing.T) {
+	t.Parallel()
 	email := EmailConfig{
 		Enabled:  true,
 		SMTPHost: "smtp.example.test",
@@ -90,6 +92,7 @@ func TestNotificationDeliveryJobsRespectTarget(t *testing.T) {
 }
 
 func TestGroupedAlertsUseInitialNotifyTarget(t *testing.T) {
+	t.Parallel()
 	queue, err := NewNotificationQueue(t.TempDir())
 	if err != nil {
 		t.Fatalf("create queue: %v", err)

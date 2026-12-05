@@ -12,6 +12,7 @@ import (
 )
 
 func TestRedactWebhookURLSecrets(t *testing.T) {
+	t.Parallel()
 	tests := map[string]struct {
 		input string
 		want  string
@@ -84,6 +85,7 @@ func TestRedactWebhookURLSecrets(t *testing.T) {
 // Diagnostic masking is deliberately conservative even though a destination
 // may treat query names as case-sensitive. It must not change the request URL.
 func TestRedactWebhookMixedCaseQuerySecrets(t *testing.T) {
+	t.Parallel()
 	for _, key := range []string{"TOKEN", "ApiKey", "Api_Key", "KEY", "Secret", "PassWord", "%54oKeN"} {
 		t.Run(key, func(t *testing.T) {
 			raw := "https://example.test/hook?" + key + "=synthetic-secret&token=second-secret&extra_TOKEN=visible&channel=ops"
@@ -108,6 +110,7 @@ func TestRedactWebhookMixedCaseQuerySecrets(t *testing.T) {
 }
 
 func TestRedactWebhookDiagnosticSecrets(t *testing.T) {
+	t.Parallel()
 	tests := map[string]struct {
 		input string
 		want  string
@@ -160,6 +163,7 @@ func TestRedactWebhookDiagnosticSecrets(t *testing.T) {
 }
 
 func TestRedactWebhookTransportErrorPreservesBehaviorWithoutToken(t *testing.T) {
+	t.Parallel()
 	cause := errors.New("connection refused")
 	original := &url.Error{
 		Op:  "Post",

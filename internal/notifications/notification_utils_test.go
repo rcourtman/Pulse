@@ -8,6 +8,7 @@ import (
 )
 
 func TestAnnotateResolvedMetadata(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name       string
 		alert      *alerts.Alert
@@ -111,6 +112,7 @@ func TestAnnotateResolvedMetadata(t *testing.T) {
 }
 
 func TestResolveAppriseNotificationType(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name     string
 		alerts   []*alerts.Alert
@@ -220,6 +222,7 @@ func TestResolveAppriseNotificationType(t *testing.T) {
 }
 
 func TestNormalizeQueueType(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name          string
 		notifType     string
@@ -308,6 +311,7 @@ func TestNormalizeQueueType(t *testing.T) {
 }
 
 func TestResolvedTimeFromAlerts(t *testing.T) {
+	t.Parallel()
 	fixedTime := time.Date(2025, 6, 15, 12, 0, 0, 0, time.UTC)
 	fixedTimeStr := fixedTime.Format(time.RFC3339)
 
@@ -517,6 +521,7 @@ func TestResolvedTimeFromAlerts(t *testing.T) {
 
 // Test the event constants
 func TestNotificationEventConstants(t *testing.T) {
+	t.Parallel()
 	if eventAlert != "alert" {
 		t.Errorf("eventAlert = %q, want %q", eventAlert, "alert")
 	}
@@ -527,6 +532,7 @@ func TestNotificationEventConstants(t *testing.T) {
 
 // Test the queue type suffix constant
 func TestQueueTypeSuffixConstant(t *testing.T) {
+	t.Parallel()
 	if queueTypeSuffixResolved != "_resolved" {
 		t.Errorf("queueTypeSuffixResolved = %q, want %q", queueTypeSuffixResolved, "_resolved")
 	}
@@ -534,6 +540,7 @@ func TestQueueTypeSuffixConstant(t *testing.T) {
 
 // Test the metadata key constant
 func TestMetadataKeyConstant(t *testing.T) {
+	t.Parallel()
 	if metadataResolvedAt != "resolvedAt" {
 		t.Errorf("metadataResolvedAt = %q, want %q", metadataResolvedAt, "resolvedAt")
 	}

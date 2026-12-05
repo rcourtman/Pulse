@@ -15,6 +15,7 @@ import (
 )
 
 func TestQueuedWebhookEligibilityUsesSavedIDBeforeURL(t *testing.T) {
+	t.Parallel()
 	original := WebhookConfig{ID: "removed", URL: "https://notify.example.test/topic", Enabled: true}
 	sibling := original
 	sibling.ID = "replacement"
@@ -57,6 +58,7 @@ func TestQueuedWebhookEligibilityUsesSavedIDBeforeURL(t *testing.T) {
 // destination must revoke its pending and operator-retried work even when a
 // different destination uses that same URL, before or after reopening the queue.
 func TestQueuedWebhookDeletionDoesNotTransferWorkToSameURL(t *testing.T) {
+	t.Parallel()
 	for _, service := range []string{"generic", "ntfy"} {
 		for _, suffix := range []string{"", "_resolved"} {
 			t.Run(service+suffix, func(t *testing.T) {

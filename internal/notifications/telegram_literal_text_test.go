@@ -80,6 +80,7 @@ func parseTelegramLiteralContent(payload telegramLiteralPayload) (telegramLitera
 }
 
 func TestTelegramTemplatesKeepDynamicFieldsLiteral(t *testing.T) {
+	t.Parallel()
 	fixture := `host_*[disk](path)` + "`" + ` <b>not markup</b> <img src="x"> & 'quoted' "double" \` + "\nsecond line 🖥"
 	base := WebhookPayloadData{Level: "warning", ChatID: "-1001234", Type: "cpu", Value: 91.2, Threshold: 80,
 		Message: "ordinary message", ResourceName: "ordinary host", Node: "pve1", Duration: "1m",
@@ -157,6 +158,7 @@ func telegramReportedAlerts() []*alerts.Alert {
 }
 
 func TestTelegramDeliveryPathsKeepReportedTextLiteral(t *testing.T) {
+	t.Parallel()
 	for _, path := range []string{"single", "grouped", "resolved", "grouped-resolved", "enhanced", "test-button"} {
 		t.Run(path, func(t *testing.T) {
 			url, captured := newWebhookCaptureServer(t)
@@ -218,6 +220,7 @@ func TestTelegramDeliveryPathsKeepReportedTextLiteral(t *testing.T) {
 }
 
 func TestTelegramGroupedLiteralTextSettlesWithoutDeadLetter(t *testing.T) {
+	t.Parallel()
 	for _, status := range []int{http.StatusOK, http.StatusBadRequest} {
 		t.Run(http.StatusText(status), func(t *testing.T) {
 			requests := make(chan telegramLiteralPayload, 2)
@@ -285,6 +288,7 @@ func TestTelegramGroupedLiteralTextSettlesWithoutDeadLetter(t *testing.T) {
 }
 
 func TestTelegramCustomTemplateStillOwnsParseMode(t *testing.T) {
+	t.Parallel()
 	url, captured := newWebhookCaptureServer(t)
 	m := NewNotificationManagerWithDeferredQueue("", t.TempDir())
 	t.Cleanup(m.Stop)
@@ -304,6 +308,7 @@ func TestTelegramCustomTemplateStillOwnsParseMode(t *testing.T) {
 // An unset public URL is supported. HTML must not turn the existing dashboard
 // pointer into a malformed empty link; a full instance URL still supplies it.
 func TestTelegramFiringWithoutPublicURLKeepsDashboardPointer(t *testing.T) {
+	t.Parallel()
 	for _, instance := range []string{"", "https://pve.example.test:8006"} {
 		name := "unset"
 		if instance != "" {
@@ -336,6 +341,7 @@ func TestTelegramFiringWithoutPublicURLKeepsDashboardPointer(t *testing.T) {
 }
 
 func TestTelegramResolvedLinkLeavesRoutingAndOverridesAlone(t *testing.T) {
+	t.Parallel()
 	const instanceURL = "https://pve.example.test:8006"
 	for _, tc := range []struct{ name, base, template string }{
 		{name: "instance only"},
@@ -373,6 +379,7 @@ func TestTelegramResolvedLinkLeavesRoutingAndOverridesAlone(t *testing.T) {
 }
 
 func TestTelegramResolvedLinkUsesOneBaseSnapshot(t *testing.T) {
+	t.Parallel()
 	const initial = "https://pulse.example.test/path"
 	endpoint, captured := newWebhookCaptureServer(t)
 	m := NewNotificationManagerWithDeferredQueue(initial, t.TempDir())

@@ -9,6 +9,7 @@ import (
 )
 
 func TestSendAppriseViaHTTPEmptyServerURL(t *testing.T) {
+	t.Parallel()
 	nm := NewNotificationManager("")
 	defer nm.Stop()
 
@@ -19,6 +20,7 @@ func TestSendAppriseViaHTTPEmptyServerURL(t *testing.T) {
 }
 
 func TestSendAppriseViaHTTPInvalidScheme(t *testing.T) {
+	t.Parallel()
 	nm := NewNotificationManager("")
 	defer nm.Stop()
 
@@ -29,6 +31,7 @@ func TestSendAppriseViaHTTPInvalidScheme(t *testing.T) {
 }
 
 func TestSendAppriseViaHTTPRejectsUserinfoServerURL(t *testing.T) {
+	t.Parallel()
 	nm := NewNotificationManager("")
 	defer nm.Stop()
 
@@ -69,6 +72,7 @@ func TestSendAppriseViaHTTPRejectsUserinfoServerURL(t *testing.T) {
 }
 
 func TestSendAppriseViaHTTPRejectsQueryOrFragmentInServerURL(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name      string
 		serverURL func(string) string
@@ -127,6 +131,7 @@ func TestSendAppriseViaHTTPRejectsQueryOrFragmentInServerURL(t *testing.T) {
 }
 
 func TestSendTestWebhookRejectsUserinfoURLBeforeOutboundDelivery(t *testing.T) {
+	t.Parallel()
 	nm := NewNotificationManager("https://pulse.local")
 	defer nm.Stop()
 
@@ -167,6 +172,7 @@ func TestSendTestWebhookRejectsUserinfoURLBeforeOutboundDelivery(t *testing.T) {
 }
 
 func TestSendAppriseViaHTTPBlocksRedirectToLinkLocal(t *testing.T) {
+	t.Parallel()
 	nm := NewNotificationManager("")
 	defer nm.Stop()
 
@@ -192,6 +198,7 @@ func TestSendAppriseViaHTTPBlocksRedirectToLinkLocal(t *testing.T) {
 }
 
 func TestSendAppriseViaHTTPSkipTLSVerifyAndDefaultHeader(t *testing.T) {
+	t.Parallel()
 	nm := NewNotificationManager("")
 	defer nm.Stop()
 
@@ -220,6 +227,7 @@ func TestSendAppriseViaHTTPSkipTLSVerifyAndDefaultHeader(t *testing.T) {
 }
 
 func TestSendAppriseViaHTTPIncludesTargetsAndCustomHeader(t *testing.T) {
+	t.Parallel()
 	nm := NewNotificationManager("")
 	defer nm.Stop()
 
@@ -270,6 +278,7 @@ func TestSendAppriseViaHTTPIncludesTargetsAndCustomHeader(t *testing.T) {
 }
 
 func TestSendAppriseViaHTTPStatusErrorWithBody(t *testing.T) {
+	t.Parallel()
 	nm := NewNotificationManager("")
 	defer nm.Stop()
 
@@ -293,6 +302,7 @@ func TestSendAppriseViaHTTPStatusErrorWithBody(t *testing.T) {
 }
 
 func TestSendAppriseViaHTTPStatusErrorWithoutBody(t *testing.T) {
+	t.Parallel()
 	nm := NewNotificationManager("")
 	defer nm.Stop()
 

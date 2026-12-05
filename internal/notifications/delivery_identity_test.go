@@ -9,6 +9,7 @@ import (
 )
 
 func TestDeliveryDestinationIdentityNormalization(t *testing.T) {
+	t.Parallel()
 	email := func(to ...string) notificationDeliveryJob {
 		return notificationDeliveryJob{Type: "email", EmailConfig: &EmailConfig{To: to}}
 	}
@@ -51,6 +52,7 @@ func TestDeliveryDestinationIdentityNormalization(t *testing.T) {
 }
 
 func TestDeliveryReceiptIdentityRequiresOccurrence(t *testing.T) {
+	t.Parallel()
 	start := time.Date(2026, 9, 8, 7, 0, 0, 123, time.UTC)
 	original := &alerts.Alert{ID: "cpu-1", StartTime: start}
 	key := notificationDeliveryReceiptKey(original, "destination")
