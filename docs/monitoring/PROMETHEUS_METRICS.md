@@ -338,8 +338,9 @@ omits the series. Neither zero nor an absent series proves collection is running
 compare with the poll result counters and freshness in the same window.
 
 When expected results stop, check both claimed-poll gauges on successive scrapes.
-The seconds gauge gives the longest overdue time; the count tells you whether
-that time belongs to one slow poll or many. Both use the same two stages:
+`pulse_scheduler_claimed_poll_overdue_seconds` shows the longest overrun in
+each stage. `pulse_scheduler_claimed_poll_count` shows how many claims are
+still within budget and how many are overdue. Both use the same two stages:
 
 - `waiting_for_slot`: a due poll left the scheduler queue but is still waiting
   for a process-wide worker slot (`POLL_TASK_WORKERS`). The budget starts at
@@ -371,8 +372,9 @@ Waiting claims have their own budgets; when admitted they get a fresh running
 budget. Without the process-wide limit, the running count spans all local
 worker pools and should not be compared with a process slot limit.
 
-If queued and claimed-poll overdue times stay at zero while expected poll
-counters stop moving, check
+If `pulse_scheduler_queued_poll_overdue_seconds` and
+`pulse_scheduler_claimed_poll_overdue_seconds` for both stages stay at zero
+while expected poll counters stop moving, check
 `pulse_scheduler_poll_phase_age_seconds` and `pulse_scheduler_poll_phase_active`
 on successive scrapes:
 
