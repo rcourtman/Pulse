@@ -539,9 +539,17 @@ look like current protection:
   (`pbs`) source status, connection health, and resource staleness. An optional
   stale host agent on a Proxmox host does not mark backup telemetry stale while
   the underlying PVE or PBS API poll itself is healthy.
-- **Page-level banner:** A warning banner names up to three stale PVE or PBS
-  sources with their last-report age (plus any remaining count):
-  `Backup telemetry is stale for <sources>. Protection status, job counts, and restore points show the last values received before polling stopped.`
+- **Page-level banner:** A warning banner at the top of **Proxmox → Backups**
+  reads **Some Proxmox backup readings are stale.** `Protection status, job
+  counts, and restore points show the last values received before polling
+  stopped.` and appends a live-ticking detail line (`Last backup reading: ...`)
+  naming up to three quiet PVE nodes or PBS servers, longest silence first,
+  with each source's last backup reading age (using provider `lastSeen` even
+  without a separate backend stale detail string, disambiguating namesake
+  sources with `(<instance>)` or `(PBS)` / `(PVE)`, and counting any remaining
+  sources as `more source` / `more sources`) without re-announcing the status
+  region. The banner stays visible while **Backup servers** remain mounted
+  during inventory failures or loading.
 - **Backup health and Backup jobs:** **Backup health** switches a green
   protected verdict indicator to amber and adds `· Stale data` in the header
   without hiding protected counts, exception groups, or share bars. Its
