@@ -34,7 +34,7 @@ func (m *Monitor) dispatchTaskWorkers(ctx context.Context, limiter *pollTaskWork
 		if due.IsZero() {
 			due = time.Now()
 		}
-		work := progress.begin(pollWorkWaitingForSlot, due.Add(budget))
+		work := progress.begin(task.InstanceType, pollWorkWaitingForSlot, due.Add(budget))
 		if !limiter.acquireClaim(ctx, m.taskQueue, task) {
 			// No slot was admitted. Keep eligible work queued unless a
 			// concurrent edit or removal superseded it.
@@ -101,7 +101,7 @@ func (m *Monitor) taskWorker(ctx context.Context, id int) {
 			return
 		}
 
-		work := progress.begin(pollWorkRunning, time.Now().Add(m.taskExecutionTimeout(task.InstanceType)))
+		work := progress.begin(task.InstanceType, pollWorkRunning, time.Now().Add(m.taskExecutionTimeout(task.InstanceType)))
 		m.executeAndRescheduleTask(ctx, task, progress, work)
 	}
 }
