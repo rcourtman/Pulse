@@ -412,6 +412,10 @@ detached pass, so a blocked Availability catalog read or synchronous panic
 recovery log write also stays visible in
 `pulse_scheduler_poll_planning_age_seconds` until that pass returns and
 releases its slot, even while ordinary provider poll cycles continue advancing.
+Similarly, if an ordinary poll cycle panics, it retains its cycle slot and both
+progress markers until synchronous panic-recovery logging returns, so excess
+ticks skip once both ordinary slots are occupied and the watchdog's dual-cycle
+stall check still applies.
 On current builds, check `pulse_scheduler_poll_phase_age_seconds` and
 `pulse_scheduler_poll_phase_active` (`planning`, `post_plan`,
 `availability_planning`) to separate occupied ordinary poll cycle slots from a
