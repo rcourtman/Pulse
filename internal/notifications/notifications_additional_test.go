@@ -722,3 +722,79 @@ func TestNotificationManagerStop_Idempotent(t *testing.T) {
 	manager.Stop()
 	manager.Stop()
 }
+
+// Telegram's Bot API addresses a public channel or supergroup by its
+// @username as well as by numeric ID. Every built-in Telegram delivery path
+// (the Settings Test button, grouped firing alerts and recovery messages) must
+// carry that username through as the JSON chat_id instead of dead-lettering
+// the destination as a configuration failure.
+func TestTelegramPublicChannelUsernameDelivers(t *testing.T) {
+	var bodies [][]byte
+	server := newIPv4HTTPServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		bodies = append(bodies, body)
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"ok":true,"result":{}}`))
+	}))
+	defer server.Close()
+
+	manager := NewNotificationManager("https://pulse.local")
+	if err := manager.UpdateAllowedPrivateCIDRs("127.0.0.1"); err != nil {
+		t.Fatalf("allow loopback: %v", err)
+	}
+
+	webhook := WebhookConfig{
+		ID:      "tg-channel",
+		Name:    "tg-channel",
+		URL:     server.URL + "/bot123:ABC/sendMessage?chat_id=%40pulse_alerts",
+		Enabled: true,
+		Service: "telegram",
+	}
+	alert := &alerts.Alert{
+		ID:           "a1",
+		Type:         "cpu",
+		Level:        alerts.AlertLevelCritical,
+		ResourceID:   "100",
+		ResourceName: "web-vm-01",
+		Node:         "pve1",
+		Message:      "CPU high on web-vm-01",
+		Value:        95,
+		Threshold:    90,
+		StartTime:    time.Now().Add(-5 * time.Minute),
+	}
+
+	assertChatIDs := func(t *testing.T, path string) {
+		t.Helper()
+		if len(bodies) == 0 {
+			t.Fatalf("%s: no request reached the Telegram endpoint", path)
+		}
+		for i, body := range bodies {
+			var payload map[string]any
+			if err := json.Unmarshal(body, &payload); err != nil {
+				t.Fatalf("%s: request %d is not JSON: %v (%s)", path, i, err, body)
+			}
+			if payload["chat_id"] != "@pulse_alerts" {
+				t.Fatalf("%s: request %d chat_id = %#v, want \"@pulse_alerts\"", path, i, payload["chat_id"])
+			}
+			if text, _ := payload["text"].(string); strings.TrimSpace(text) == "" {
+				t.Fatalf("%s: request %d has empty text", path, i)
+			}
+		}
+		bodies = nil
+	}
+
+	if err := manager.SendTestWebhook(webhook); err != nil {
+		t.Fatalf("SendTestWebhook: %v", err)
+	}
+	assertChatIDs(t, "test")
+
+	if err := manager.sendGroupedWebhook(webhook, []*alerts.Alert{alert}); err != nil {
+		t.Fatalf("sendGroupedWebhook: %v", err)
+	}
+	assertChatIDs(t, "firing")
+
+	if err := manager.sendResolvedWebhook(webhook, []*alerts.Alert{alert}, time.Now()); err != nil {
+		t.Fatalf("sendResolvedWebhook: %v", err)
+	}
+	assertChatIDs(t, "resolved")
+}
