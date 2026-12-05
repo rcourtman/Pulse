@@ -264,6 +264,20 @@ status counts separate: they can cover different requests even in the same
 time window.
 If scrapes failed or are missing, do not infer a stall from a flat graph.
 
+On the Pulse **server**, graph `pulse_monitor_agent_report_apply_age_seconds`
+alongside those request counters. It shows how long the oldest Host, Docker
+(including Podman), or Kubernetes report still being applied has been in
+that work. If it keeps rising during fresh scrapes, at least one apply is
+still running or waiting, even if other requests keep finishing. If the
+request counter has gone flat and the gauge is zero, it does not establish
+that requests are reaching the apply step. Earlier builds omit the series.
+
+The gauge has no labels and spans all workspaces served by that process. It
+does not identify a stuck agent, indicate that *all* applies are stuck, or
+prove that an apply succeeded when its age clears. Use readings from the
+affected agent to verify recovery. Proxmox registration checks are not
+included.
+
 Neither this graph nor a fresh reading proves that alert rules ran. If a
 threshold alert is already open, you can [check its evaluation time](#check-whether-an-open-threshold-alert-was-reevaluated)
 in the same window without changing a rule or sending a test notification.
