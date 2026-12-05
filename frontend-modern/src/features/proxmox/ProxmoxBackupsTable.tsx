@@ -36,6 +36,11 @@ import {
   PlatformSectionTabs,
   PlatformTableLoadingState,
 } from '@/features/platformPage/sharedPlatformPage';
+import {
+  describeStaleSourceItems,
+  type StaleSourceItem,
+} from '@/features/platformPage/staleSourceSummary';
+import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 import type {
   Alert,
   BackupTask,
@@ -89,6 +94,7 @@ import {
   getArtifactStaleNotice,
   getCoverageRowStaleNotice,
   hasStaleTextMatch,
+  toStaleBackupSourceItems,
 } from './proxmoxBackupStaleness';
 import { ProxmoxBackupServersTable } from './ProxmoxBackupServersTable';
 import { collectDatastoreJobFailures } from './proxmoxBackupServerJobs';
@@ -127,6 +133,34 @@ const BACKUP_RETRY_BUTTON_CLASS =
   'min-h-10 shrink-0 rounded-md border border-current px-3 font-medium hover:underline focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 aria-disabled:opacity-50';
 const PROVIDER_HISTORY_GAP_DESCRIPTION =
   'Check the backup list in Proxmox. Some backups may not appear here.';
+
+// Names the affected Proxmox VE nodes and PBS servers and the age of each
+// one's last backup reading, longest silence first, so operators see at a
+// glance which source went quiet without hovering header cues or rows. Ticks
+// on the shared relative clock; aria-live="off" prevents the outer
+// role="status" notice from re-announcing on every tick.
+const BackupStaleReadingDetail = (props: { items: readonly StaleSourceItem[] }) => {
+  const now = useRelativeTimeNow();
+  const detail = () =>
+    describeStaleSourceItems(props.items, now(), {
+      sourceLabel: 'backup',
+      moreNoun: ['more source', 'more sources'],
+    });
+
+  return (
+    <Show when={detail()}>
+      {(text) => (
+        <p
+          class="mt-1 text-xs font-medium leading-5"
+          aria-live="off"
+          data-testid="proxmox-backups-stale-banner-detail"
+        >
+          {text()}
+        </p>
+      )}
+    </Show>
+  );
+};
 
 async function fetchPVEBackups(signal: AbortSignal): Promise<PVEBackupsPayload> {
   const response = await apiFetch('/api/backups/pve', { signal });
@@ -328,6 +362,7 @@ export const ProxmoxBackupsTable: Component<{
   const staleBackupSources = createMemo(() =>
     collectStaleBackupSources(props.servers, props.workloads),
   );
+  const staleBackupSourceItems = createMemo(() => toStaleBackupSourceItems(staleBackupSources()));
   const staleWorkloadNotices = createMemo(() => collectStaleWorkloadNotices(props.workloads));
   const staleBackupSourcesNotice = createMemo(() =>
     describeStaleBackupSources(staleBackupSources()),
@@ -1058,6 +1093,22 @@ export const ProxmoxBackupsTable: Component<{
         )}
       </For>
       <Show
+        when={
+          staleBackupSources().length > 0 && (inventoryShown() || (props.servers?.length ?? 0) > 0)
+        }
+      >
+        <InlineNotice
+          tone="warning"
+          role="status"
+          data-stale-backup-sources
+          data-testid="proxmox-backups-stale-banner"
+        >
+          <strong>Some Proxmox backup readings are stale.</strong> Protection status, job counts,
+          and restore points show the last values received before polling stopped.
+          <BackupStaleReadingDetail items={staleBackupSourceItems()} />
+        </InlineNotice>
+      </Show>
+      <Show
         when={!allInventoriesFailed()}
         fallback={
           <div ref={retainRecoveryFocus}>
@@ -1164,13 +1215,6 @@ export const ProxmoxBackupsTable: Component<{
               })}
             </div>
 
-            <Show when={staleBackupSourcesNotice()}>
-              {(notice) => (
-                <div role="status" class={BACKUP_READ_NOTICE_CLASS} data-stale-backup-sources>
-                  {notice()}
-                </div>
-              )}
-            </Show>
             <Show when={unreadBackupSourcesNotice()}>
               {(notice) => (
                 <div role="status" class={BACKUP_READ_NOTICE_CLASS} data-unread-backup-sources>
