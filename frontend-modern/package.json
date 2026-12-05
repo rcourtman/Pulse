@@ -71,7 +71,7 @@
     "js-yaml": "^4.3.2",
     "postcss-selector-parser": "^7.1.6",
     "source-map-js": "^1.2.2",
-    "minimatch@^10.0.0": "11.0.8"
+    "minimatch@^10.0.0": "11.0.10"
   },
   "devDependencies": {
     "@eslint/js": "10.0.0",

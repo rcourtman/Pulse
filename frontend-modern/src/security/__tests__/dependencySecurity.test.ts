@@ -215,16 +215,16 @@ describe('frontend dependency security floors', () => {
   });
 
   it('keeps modern glob consumers above the minimatch amplification floor', () => {
-    // The 11.x line must include the fixes for GHSA-c859-jr93-m5j4 and GHSA-cf2h-pxjq-68xw.
+    // The 11.x line must include the fixes for GHSA-c859-jr93-m5j4, GHSA-cf2h-pxjq-68xw, and GHSA-3924-r96c-gp9w.
     // Scope the override to modern v10 edges, not callable/default v3 consumers.
-    expect(manifest.overrides['minimatch@^10.0.0']).toBe('11.0.8');
+    expect(manifest.overrides['minimatch@^10.0.0']).toBe('11.0.10');
     expect(manifest.overrides.minimatch).toBeUndefined();
     expect(lockedVersions('@eslint/eslintrc')).toEqual([]);
     const versions = lockedVersions('minimatch');
     expect(versions).not.toHaveLength(0);
     for (const version of versions) {
       expect(version).toMatch(/^11\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)$/);
-      expect(atLeast(version, [11, 0, 8]), `minimatch ${version} is vulnerable`).toBe(true);
+      expect(atLeast(version, [11, 0, 10]), `minimatch ${version} is vulnerable`).toBe(true);
     }
   });
 
