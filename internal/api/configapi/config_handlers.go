@@ -1169,11 +1169,11 @@ type NodeResponse struct {
 	MonitorPhysicalDisks         *bool                     `json:"monitorPhysicalDisks,omitempty"`
 	PhysicalDiskPollingMinutes   int                       `json:"physicalDiskPollingMinutes,omitempty"`
 	TemperatureMonitoringEnabled *bool                     `json:"temperatureMonitoringEnabled,omitempty"`
-	MonitorDatastores            bool                      `json:"monitorDatastores,omitempty"`
-	MonitorSyncJobs              bool                      `json:"monitorSyncJobs,omitempty"`
-	MonitorVerifyJobs            bool                      `json:"monitorVerifyJobs,omitempty"`
-	MonitorPruneJobs             bool                      `json:"monitorPruneJobs,omitempty"`
-	MonitorGarbageJobs           bool                      `json:"monitorGarbageJobs,omitempty"`
+	MonitorDatastores            bool                      `json:"monitorDatastores"`
+	MonitorSyncJobs              bool                      `json:"monitorSyncJobs"`
+	MonitorVerifyJobs            bool                      `json:"monitorVerifyJobs"`
+	MonitorPruneJobs             bool                      `json:"monitorPruneJobs"`
+	MonitorGarbageJobs           bool                      `json:"monitorGarbageJobs"`
 	ExcludeDatastores            []string                  `json:"excludeDatastores"` // PBS only
 	MonitorMailStats             bool                      `json:"monitorMailStats"`
 	MonitorQueues                bool                      `json:"monitorQueues"`
@@ -2078,6 +2078,7 @@ func (h *ConfigHandlers) GetAllNodesForAPI(ctx context.Context) []NodeResponse {
 			Fingerprint:                  pbs.Fingerprint,
 			VerifySSL:                    pbs.VerifySSL,
 			TemperatureMonitoringEnabled: pbs.TemperatureMonitoringEnabled,
+			MonitorBackups:               pbs.MonitorBackups,
 			MonitorDatastores:            pbs.MonitorDatastores,
 			MonitorSyncJobs:              pbs.MonitorSyncJobs,
 			MonitorVerifyJobs:            pbs.MonitorVerifyJobs,
