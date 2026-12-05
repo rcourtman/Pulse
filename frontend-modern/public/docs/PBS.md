@@ -631,7 +631,7 @@ backup-collection gates before changing PBS permissions or recreating tokens:
    PVE and PBS connection without logging an error.
 2. **Datastore scope and exclusions:** Open **Settings → Infrastructure →
    Manage**, edit the PBS connection, and check that **Datastores** is enabled
-   and the affected datastore is not listed in **Exclude Datastores**.
+   and the affected datastore is not listed in **Excluded datastores**.
 3. **Per-connection backup scope (`scope.backups`):** Pulse also stores a
    per-connection backup-collection flag (`monitorBackups`). If a saved PBS
    connection has it set to `false`, Pulse skips PBS backup collection silently
@@ -642,7 +642,7 @@ backup-collection gates before changing PBS permissions or recreating tokens:
    do not paste the full response, cookies, or headers into a report.
    - If `scope.backups` is `false`, removing and re-adding the PBS connection
      creates it with backup collection enabled by default. Record any
-     **Exclude Datastores** entries first so you can re-enter them.
+     **Excluded datastores** entries first so you can re-enter them.
    - If `scope.backups`, `scope.datastores`, and global **Enable backup
      polling** are all enabled and the datastore is not excluded, report the
      Pulse version, whether the datastore appears under **Backup servers**, and

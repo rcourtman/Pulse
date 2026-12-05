@@ -537,7 +537,7 @@ class PBSDocsTest(unittest.TestCase):
             "Enable backup polling",
             "ENABLE_BACKUP_POLLING",
             "Settings → Infrastructure → Manage",
-            "Exclude Datastores",
+            "Excluded datastores",
             "monitorBackups",
             "/api/connections",
             "scope.backups",
@@ -561,6 +561,10 @@ class PBSDocsTest(unittest.TestCase):
             ROOT / "frontend-modern/src/components/Settings/RecoverySettingsPanel.tsx"
         ).read_text(encoding="utf-8")
         self.assertIn("Enable backup polling", recovery_panel)
+        node_modal = (
+            ROOT / "frontend-modern/src/components/Settings/NodeModalMonitoringSection.tsx"
+        ).read_text(encoding="utf-8")
+        self.assertIn("Excluded datastores (optional)", node_modal)
 
 
 if __name__ == "__main__":
