@@ -243,4 +243,80 @@ describe('Ceph reported health', () => {
     expect(screen.getByText('HealthStaleCluster')).toBeInTheDocument();
     expect(screen.queryByText('PendingCluster')).toBeNull();
   });
+
+  it('names up to three stale clusters longest silence first, ignores linked agent timestamps, and ticks live', async () => {
+    vi.useFakeTimers();
+    const now = Date.parse('2026-12-05T12:00:00Z');
+    vi.setSystemTime(now);
+    try {
+      const oldestWithOnlineAgent: Resource = {
+        ...cluster('ceph-eu', 'warning', 'HEALTH_OK'),
+        lastSeen: now - 10_000,
+        sourceStatus: {
+          agent: { status: 'online', lastSeen: new Date(now - 5_000).toISOString() },
+          proxmox: { status: 'stale', lastSeen: new Date(now - 4 * 3_600_000).toISOString() },
+        },
+      };
+      const secondOldest: Resource = {
+        ...cluster('ceph-us', 'warning', 'HEALTH_WARN'),
+        sourceStatus: {
+          proxmox: { status: 'error', lastSeen: new Date(now - 2 * 3_600_000).toISOString() },
+        },
+      };
+      const thirdOldest: Resource = {
+        ...cluster('ceph-ap', 'warning', 'HEALTH_OK'),
+        sourceStatus: {
+          proxmox: { status: 'stale', lastSeen: new Date(now - 45 * 60_000).toISOString() },
+        },
+      };
+      const fourthReportedAgeOnly: Resource = {
+        ...cluster('ceph-dr', 'warning', 'HEALTH_OK'),
+        sourceStatus: {
+          proxmox: { status: 'stale', lastSeen: '0001-01-01T00:00:00Z' },
+        },
+        health: {
+          verdict: 'stale',
+          reasons: [{ code: 'telemetry_stale', detail: '22m' }],
+        },
+      };
+      const fresh: Resource = {
+        ...cluster('ceph-live', 'online', 'HEALTH_OK'),
+        sourceStatus: {
+          proxmox: { status: 'online', lastSeen: new Date(now - 10_000).toISOString() },
+        },
+      };
+
+      render(() =>
+        table(() => [
+          fresh,
+          fourthReportedAgeOnly,
+          thirdOldest,
+          oldestWithOnlineAgent,
+          secondOldest,
+        ]),
+      );
+
+      const detail = screen.getByTestId('proxmox-ceph-stale-notice-detail');
+      expect(detail).toHaveAttribute('aria-live', 'off');
+      expect(detail).toHaveTextContent(
+        'Last Proxmox reading: ceph-eu 4 hours ago, ceph-us 2 hours ago, ceph-ap 45 mins ago and 1 more cluster.',
+      );
+
+      // Search narrowing to ceph-dr shows its reportedAge fallback and ignores the Go zero-time.
+      const search = screen.getByPlaceholderText('Search clusters, pools, FSID');
+      await fireEvent.input(search, { target: { value: 'ceph-dr' } });
+      expect(screen.getByTestId('proxmox-ceph-stale-notice-detail')).toHaveTextContent(
+        'Last Proxmox reading: ceph-dr (no report for 22m).',
+      );
+
+      // Clear search and advance the shared relative-time clock by 61 minutes.
+      await fireEvent.input(search, { target: { value: '' } });
+      vi.advanceTimersByTime(61 * 60_000);
+      expect(screen.getByTestId('proxmox-ceph-stale-notice-detail')).toHaveTextContent(
+        'Last Proxmox reading: ceph-eu 5 hours ago, ceph-us 3 hours ago, ceph-ap 1 hour ago and 1 more cluster.',
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

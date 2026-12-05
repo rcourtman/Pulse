@@ -41,7 +41,13 @@ import {
   getCephMonitorCount,
   type CephStaleNotice,
 } from './proxmoxCephClusterDrawerModel';
+import {
+  describeStaleSourceItems,
+  summarizeStaleSourceItems,
+  type StaleSourceItem,
+} from '@/features/platformPage/staleSourceSummary';
 import { buildPlatformResourceSearchSuggestions } from '@/features/platformPage/platformSearchSuggestions';
+import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 import { matchesSearchTermSplit, splitSearchExclusions } from '@/utils/searchQuery';
 
 // Ceph clusters are first-class Resources (type='ceph') with structured
@@ -334,6 +340,33 @@ function healthMessageCell(resource: Resource, staleNotice: CephStaleNotice | nu
   return <span class="text-muted">—</span>;
 }
 
+// Names the affected Ceph clusters and the age of each one's last Proxmox
+// reading, so operators see at a glance which cluster went quiet without
+// scanning or hovering rows. Ticks on the shared relative clock;
+// aria-live="off" prevents the outer role="status" notice from re-announcing.
+const CephStaleReadingDetail = (props: { items: readonly StaleSourceItem[] }) => {
+  const now = useRelativeTimeNow();
+  const detail = () =>
+    describeStaleSourceItems(props.items, now(), {
+      sourceLabel: 'Proxmox',
+      moreNoun: ['more cluster', 'more clusters'],
+    });
+
+  return (
+    <Show when={detail()}>
+      {(text) => (
+        <p
+          class="mt-1 text-xs font-medium leading-5"
+          aria-live="off"
+          data-testid="proxmox-ceph-stale-notice-detail"
+        >
+          {text()}
+        </p>
+      )}
+    </Show>
+  );
+};
+
 export const ProxmoxCephTable: Component<{
   resources: Resource[];
   emptyIcon: JSX.Element;
@@ -386,6 +419,13 @@ export const ProxmoxCephTable: Component<{
   const filtered = createMemo(() => filterByStatus(status()));
   const hasStaleDisplayedClusters = createMemo(() =>
     filtered().some((cluster) => Boolean(getCephClusterStaleNotice(cluster))),
+  );
+  const staleDisplayedClusters = createMemo(() =>
+    hasStaleDisplayedClusters()
+      ? summarizeStaleSourceItems(filtered(), 'proxmox', (cluster) =>
+          Boolean(getCephClusterStaleNotice(cluster)),
+        )
+      : [],
   );
   const countForStatus = (value: CephStatusFilter): number => filterByStatus(value).length;
 
@@ -474,6 +514,7 @@ export const ProxmoxCephTable: Component<{
               <strong>Some Ceph cluster readings are stale.</strong> Affected health, monitor, OSD,
               pool, and capacity figures reflect the last successful Proxmox poll, not current
               conditions.
+              <CephStaleReadingDetail items={staleDisplayedClusters()} />
             </InlineNotice>
           </Show>
           <PlatformTableShell

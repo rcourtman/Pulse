@@ -52,6 +52,13 @@ import {
   buildPlatformSearchSuggestions,
   type PlatformSearchSuggestionCandidate,
 } from '@/features/platformPage/platformSearchSuggestions';
+import { getResourceStaleness } from '@/features/platformPage/resourceStaleness';
+import {
+  describeStaleSourceItems,
+  getSourceLastReadingMs,
+  type StaleSourceItem,
+} from '@/features/platformPage/staleSourceSummary';
+import { asTrimmedString } from '@/utils/stringUtils';
 import { splitSearchExclusions } from '@/utils/searchQuery';
 import { buildProxmoxGuestNativeId } from '@/utils/workloads';
 import { parseBackupTimestampMs } from '@/utils/backupTimestamp';
@@ -88,17 +95,53 @@ const RETAINED_REPLICATION_NOTICE: ReplicationStaleNotice = {
 const normalizeReplicationToken = (value: unknown): string =>
   typeof value === 'string' ? value.trim().toLowerCase() : '';
 
-const buildProxmoxNodeStaleNotice = (
+interface ResolvedReplicationStaleSource {
+  notice: ReplicationStaleNotice;
+  source: StaleSourceItem;
+  kind: 'node' | 'instance';
+}
+
+const buildProxmoxNodeStaleSource = (
   node: Resource,
   subjectOverride?: string,
-): ReplicationStaleNotice | null => {
+  instanceNodes?: readonly Resource[],
+): ResolvedReplicationStaleSource | null => {
   const stale = resolveProxmoxSourceStaleness(node, 'proxmox', subjectOverride);
   if (!stale) return null;
-  return {
+  const notice: ReplicationStaleNotice = {
     badge: 'Stale data',
     compactBadge: 'Stale',
     detail: `${stale.reason} — showing the last values received.`,
     ...(stale.error ? { error: stale.error } : {}),
+  };
+  const isInstanceFallback = Boolean(subjectOverride && instanceNodes && instanceNodes.length > 1);
+  let lastReadingMs = getSourceLastReadingMs(node, 'proxmox');
+  let reportedAge = stale.age;
+  if (isInstanceFallback && instanceNodes) {
+    lastReadingMs = null;
+    for (const candidate of instanceNodes) {
+      const candidateMs = getSourceLastReadingMs(candidate, 'proxmox');
+      if (candidateMs !== null && (lastReadingMs === null || candidateMs < lastReadingMs)) {
+        lastReadingMs = candidateMs;
+      }
+      if (!reportedAge) {
+        reportedAge = getResourceStaleness(candidate)?.age ?? null;
+      }
+    }
+  }
+  const name = isInstanceFallback ? asTrimmedString(subjectOverride) || stale.name : stale.name;
+  const id = isInstanceFallback
+    ? `instance:${normalizeReplicationToken(subjectOverride) || node.id}`
+    : `node:${node.id}`;
+  return {
+    notice,
+    source: {
+      id,
+      name,
+      lastReadingMs,
+      reportedAge,
+    },
+    kind: isInstanceFallback ? 'instance' : 'node',
   };
 };
 
@@ -107,10 +150,10 @@ const buildProxmoxNodeStaleNotice = (
 // PVE connection when no specific source node matches) already loaded by the
 // page. This avoids inventing a client-side timeout that would disagree with
 // adaptive PVE polling intervals.
-export const getReplicationJobStaleNotice = (
+const resolveReplicationJobStaleSource = (
   job: ReplicationJob,
   nodes: readonly Resource[] | undefined,
-): ReplicationStaleNotice | null => {
+): ResolvedReplicationStaleSource | null => {
   if (!nodes || nodes.length === 0) return null;
   const instance = normalizeReplicationToken(job.instance);
   const sourceNode =
@@ -129,7 +172,7 @@ export const getReplicationJobStaleNotice = (
         normalizeReplicationToken(node.name) === sourceNode,
     );
     if (matched) {
-      return buildProxmoxNodeStaleNotice(matched);
+      return buildProxmoxNodeStaleSource(matched);
     }
     if (instanceNodes.length === 0) {
       const uninstancedMatches = pveNodes.filter(
@@ -139,23 +182,28 @@ export const getReplicationJobStaleNotice = (
             normalizeReplicationToken(node.name) === sourceNode),
       );
       if (uninstancedMatches.length === 1) {
-        return buildProxmoxNodeStaleNotice(uninstancedMatches[0]);
+        return buildProxmoxNodeStaleSource(uninstancedMatches[0]);
       }
     }
   }
 
   if (instanceNodes.length > 0) {
-    const notices = instanceNodes.map((node) => buildProxmoxNodeStaleNotice(node));
-    if (notices.every((notice): notice is ReplicationStaleNotice => notice !== null)) {
-      if (instanceNodes.length === 1) return notices[0];
-      const preferredIndex = notices.findIndex((notice) => Boolean(notice.error));
+    const resolved = instanceNodes.map((node) => buildProxmoxNodeStaleSource(node));
+    if (resolved.every((entry): entry is ResolvedReplicationStaleSource => entry !== null)) {
+      if (instanceNodes.length === 1) return resolved[0];
+      const preferredIndex = resolved.findIndex((entry) => Boolean(entry.notice.error));
       const representative = instanceNodes[preferredIndex >= 0 ? preferredIndex : 0];
-      return buildProxmoxNodeStaleNotice(representative, job.instance);
+      return buildProxmoxNodeStaleSource(representative, job.instance, instanceNodes);
     }
   }
 
   return null;
 };
+
+export const getReplicationJobStaleNotice = (
+  job: ReplicationJob,
+  nodes: readonly Resource[] | undefined,
+): ReplicationStaleNotice | null => resolveReplicationJobStaleSource(job, nodes)?.notice ?? null;
 
 type ReplicationColumn =
   | 'status'
@@ -762,6 +810,38 @@ export async function fetchReplicationJobs(signal?: AbortSignal): Promise<Replic
   return parseReplicationInventory(await readReplicationInventoryJSON(response));
 }
 
+// Names the affected Proxmox nodes or connections and the age of each one's
+// last Proxmox reading, so operators see at a glance which source went quiet
+// without expanding individual jobs. Ticks on the shared relative clock;
+// aria-live="off" prevents the outer role="status" notice from re-announcing.
+const ReplicationStaleReadingDetail = (props: {
+  items: readonly StaleSourceItem[];
+  hasInstanceFallback: boolean;
+}) => {
+  const now = useRelativeTimeNow();
+  const detail = () =>
+    describeStaleSourceItems(props.items, now(), {
+      sourceLabel: 'Proxmox',
+      moreNoun: props.hasInstanceFallback
+        ? ['more source', 'more sources']
+        : ['more node', 'more nodes'],
+    });
+
+  return (
+    <Show when={detail()}>
+      {(text) => (
+        <p
+          class="mt-1 text-xs font-medium leading-5"
+          aria-live="off"
+          data-testid="proxmox-replication-stale-notice-detail"
+        >
+          {text()}
+        </p>
+      )}
+    </Show>
+  );
+};
+
 // The jobs resource lives in ProxmoxPageSurface (it also gates the
 // Replication tab's visibility), so this table is purely presentational.
 export const ProxmoxReplicationTable: Component<{
@@ -787,10 +867,17 @@ export const ProxmoxReplicationTable: Component<{
     !getAPIReadAccessErrorMessage(props.error) &&
     (props.jobs?.length ?? 0) > 0;
 
+  const staleResolutionByJobId = createMemo(() => {
+    const resolutions = new Map<string, ResolvedReplicationStaleSource | null>();
+    for (const job of props.jobs ?? []) {
+      resolutions.set(job.id, resolveReplicationJobStaleSource(job, props.nodes));
+    }
+    return resolutions;
+  });
   const staleNoticeByJobId = createMemo(() => {
     const notices = new Map<string, ReplicationStaleNotice | null>();
-    for (const job of props.jobs ?? []) {
-      notices.set(job.id, getReplicationJobStaleNotice(job, props.nodes));
+    for (const [id, resolved] of staleResolutionByJobId()) {
+      notices.set(id, resolved?.notice ?? null);
     }
     return notices;
   });
@@ -846,6 +933,39 @@ export const ProxmoxReplicationTable: Component<{
   const hasStaleDisplayedJobs = createMemo(() =>
     filtered().some((job) => Boolean(staleNoticeByJobId().get(job.id))),
   );
+  const staleDisplayedSources = createMemo(() => {
+    if (!hasStaleDisplayedJobs()) {
+      return { items: [] as StaleSourceItem[], hasInstanceFallback: false };
+    }
+    const byId = new Map<string, StaleSourceItem>();
+    let hasInstanceFallback = false;
+    for (const job of filtered()) {
+      const resolved = staleResolutionByJobId().get(job.id);
+      if (!resolved) continue;
+      if (resolved.kind === 'instance') hasInstanceFallback = true;
+      const existing = byId.get(resolved.source.id);
+      if (!existing) {
+        byId.set(resolved.source.id, { ...resolved.source });
+        continue;
+      }
+      if (
+        resolved.source.lastReadingMs !== null &&
+        (existing.lastReadingMs === null || resolved.source.lastReadingMs < existing.lastReadingMs)
+      ) {
+        existing.lastReadingMs = resolved.source.lastReadingMs;
+      }
+      if (!existing.reportedAge && resolved.source.reportedAge) {
+        existing.reportedAge = resolved.source.reportedAge;
+      }
+    }
+    const items = Array.from(byId.values()).sort((a, b) => {
+      if (a.lastReadingMs === b.lastReadingMs) return a.name.localeCompare(b.name);
+      if (a.lastReadingMs === null) return 1;
+      if (b.lastReadingMs === null) return -1;
+      return a.lastReadingMs - b.lastReadingMs;
+    });
+    return { items, hasInstanceFallback };
+  });
   const countForStatus = (value: ReplicationStatusFilter): number => filterByStatus(value).length;
   const statusFilterOptions = createMemo(() => {
     const showStaleChip = countForStatus('stale') > 0 || status() === 'stale';
@@ -977,6 +1097,10 @@ export const ProxmoxReplicationTable: Component<{
                   <strong>Some replication job readings are stale.</strong> Affected status, sync
                   times, duration, and failure counts reflect the last successful Proxmox poll, not
                   current conditions.
+                  <ReplicationStaleReadingDetail
+                    items={staleDisplayedSources().items}
+                    hasInstanceFallback={staleDisplayedSources().hasInstanceFallback}
+                  />
                 </InlineNotice>
               </Show>
               <PlatformTableShell

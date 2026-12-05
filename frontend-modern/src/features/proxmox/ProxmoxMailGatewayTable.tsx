@@ -37,6 +37,12 @@ import {
   PlatformResourceDetailToggleButton,
 } from '@/features/platformPage/PlatformResourceDetailTableRow';
 import { ensureStaleNoticeSentence } from '@/features/platformPage/resourceStaleness';
+import {
+  describeStaleSourceItems,
+  summarizeStaleSourceItems,
+  type StaleSourceItem,
+} from '@/features/platformPage/staleSourceSummary';
+import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 import type { Resource } from '@/types/resource';
 import {
   describeMailGatewayDegradation,
@@ -208,6 +214,33 @@ export const MAIL_GATEWAY_COLUMN_WEIGHTS: Readonly<Record<MailGatewayColumn, num
 // operator columns. This bespoke table reuses canonical shared
 // primitives and surfaces those PMG-native columns.
 
+// Names the affected Mail Gateways and the age of each one's last PMG reading,
+// so operators see at a glance which gateway went quiet without scanning or
+// hovering rows. Ticks on the shared relative clock; aria-live="off" prevents
+// the outer role="status" notice from re-announcing.
+const MailGatewayStaleReadingDetail = (props: { items: readonly StaleSourceItem[] }) => {
+  const now = useRelativeTimeNow();
+  const detail = () =>
+    describeStaleSourceItems(props.items, now(), {
+      sourceLabel: 'Mail Gateway',
+      moreNoun: ['more gateway', 'more gateways'],
+    });
+
+  return (
+    <Show when={detail()}>
+      {(text) => (
+        <p
+          class="mt-1 text-xs font-medium leading-5"
+          aria-live="off"
+          data-testid="proxmox-mail-gateway-stale-notice-detail"
+        >
+          {text()}
+        </p>
+      )}
+    </Show>
+  );
+};
+
 export const ProxmoxMailGatewayTable: Component<{
   resources: Resource[];
   emptyTitle: string;
@@ -276,6 +309,11 @@ export const ProxmoxMailGatewayTable: Component<{
   });
   const hasStaleDisplayedInstances = createMemo(() =>
     tableState.filtered().some(hasStaleMailGatewayReadings),
+  );
+  const staleDisplayedInstances = createMemo(() =>
+    hasStaleDisplayedInstances()
+      ? summarizeStaleSourceItems(tableState.filtered(), 'pmg', hasStaleMailGatewayReadings)
+      : [],
   );
   const detail = createPlatformResourceDetailState({ idPrefix: 'proxmox-mail-gateway-detail' });
   const observedWidth = useObservedElementWidth();
@@ -356,6 +394,7 @@ export const ProxmoxMailGatewayTable: Component<{
               <strong>Some Mail Gateway readings are stale.</strong> Affected uptime, mail-flow,
               quarantine, and queue figures reflect the last successful Mail Gateway poll, not
               current conditions.
+              <MailGatewayStaleReadingDetail items={staleDisplayedInstances()} />
             </InlineNotice>
           </Show>
           <PlatformTableShell
