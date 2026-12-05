@@ -262,6 +262,46 @@ class SchedulerHealthAPIHelpDocsTest(unittest.TestCase):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, section)
 
+    def test_watchdog_retirement_and_monitor_prometheus_gauges_match_runtime_source(
+        self,
+    ) -> None:
+        api_text = " ".join(API_DOC.read_text(encoding="utf-8").split())
+        section = " ".join(scheduler_section().split())
+        sched_doc = " ".join(SCHEDULER_DOC.read_text(encoding="utf-8").split())
+        claim_progress = (
+            ROOT / "internal/monitoring/task_queue_claim_progress.go"
+        ).read_text(encoding="utf-8")
+        work_progress = (
+            ROOT / "internal/monitoring/poll_work_progress.go"
+        ).read_text(encoding="utf-8")
+        metrics = (ROOT / "internal/monitoring/metrics.go").read_text(encoding="utf-8")
+
+        self.assertIn("func (p *pollClaimProgress) forget(", claim_progress)
+        self.assertIn("func (p *pollClaimProgress) release(", claim_progress)
+        self.assertIn('"pulse_monitor_agent_report_apply_age_seconds"', work_progress)
+        self.assertIn(
+            '"pulse_monitor_connection_alert_check_age_seconds"', work_progress
+        )
+        self.assertIn('Name:      "poll_errors_total"', metrics)
+        self.assertIn('Name:      "node_poll_errors_total"', metrics)
+        self.assertIn("stdErrors.Is(err, context.DeadlineExceeded)", metrics)
+        self.assertIn('return "canceled"', metrics)
+
+        self.assertIn(
+            "Removing a claimed target also forgets its earlier poll returns immediately, and its retired worker cannot vouch for remaining targets or a replacement under the same scheduler key when it eventually returns.",
+            api_text,
+        )
+
+        for phrase in (
+            "`pulse_monitor_agent_report_apply_age_seconds` for unfinished Host, Docker, or Kubernetes agent report applies",
+            "`pulse_monitor_connection_alert_check_age_seconds` for unfinished periodic connection-alert checks",
+            "`pulse_monitor_poll_errors_total` / `pulse_monitor_node_poll_errors_total` (`error_type=\"timeout\"` versus `error_type=\"canceled\"`) to separate genuine poll deadlines from explicit shutdown or replacement cancellations",
+        ):
+            with self.subTest(api_scheduler_phrase=phrase):
+                self.assertIn(phrase, section)
+            with self.subTest(sched_doc_phrase=phrase):
+                self.assertIn(phrase, sched_doc)
+
     def test_in_app_links_target_real_shipped_docs_and_headings(self) -> None:
         section = scheduler_section()
         links = re.findall(r"\[[^\]]+\]\(([^)]+)\)", section)
