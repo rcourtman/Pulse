@@ -309,7 +309,11 @@ watchdog or deliver notifications while Pulse is down.
 A successful watchdog heartbeat means the receiver heard from Pulse. Pulse
 sends it based on recent activity in the monitoring loop. It sends `/fail`
 instead when a poll has been running for longer than the poll time limit plus
-two minutes and no other poll has returned since it started. It also sends
+two minutes and no other poll has returned since it started. A scheduled poll
+deferred before execution to wait for a circuit-breaker retry deadline keeps its
+protected retry slot without counting as a returned poll, so breaker deferrals
+do not hide a polling stall from the watchdog or its standing stall alert. A
+later admitted poll that runs and returns still counts. It also sends
 `/fail` when an agent report has been processing for three minutes and no other
 agent report has been applied since it started, which covers installs that
 only use agents. One stuck system or agent does not trigger `/fail` while
@@ -502,7 +506,10 @@ is not zero):
   Availability catalog read or synchronous panic recovery log write also keeps
   `pulse_scheduler_poll_planning_age_seconds` rising until that pass returns
   and releases its slot, even while ordinary provider poll cycles continue
-  advancing. Zero means no
+  advancing. Use `pulse_scheduler_poll_phase_age_seconds` and
+  `pulse_scheduler_poll_phase_active` (`phase="planning"`, `"post_plan"`,
+  `"availability_planning"`) on current builds to separate occupied ordinary
+  poll cycle slots from a detached Availability plan. Zero means no
   active planning wait is measured at scrape time, not that polling recovered
   or that alert rules ran.
 - **Unfinished post-planning work:** also check

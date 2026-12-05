@@ -410,6 +410,10 @@ detached pass, so a blocked Availability catalog read or synchronous panic
 recovery log write also stays visible in
 `pulse_scheduler_poll_planning_age_seconds` until that pass returns and
 releases its slot, even while ordinary provider poll cycles continue advancing.
+On current builds, check `pulse_scheduler_poll_phase_age_seconds` and
+`pulse_scheduler_poll_phase_active` (`planning`, `post_plan`,
+`availability_planning`) to separate occupied ordinary poll cycle slots from a
+detached Availability plan.
 Once cancellation is observed, the retired planner also stops
 starting further provider roster or cadence reads between providers without
 pretending to cancel a callback already in flight. Under `POLL_TASK_WORKERS`,
