@@ -26,6 +26,7 @@ import {
   DockerResourceNameCell,
   DockerStaleDataCue,
   DockerStaleReadingsNotice,
+  DockerStaleSourcesBanner,
   dockerByteValue,
   dockerHostName,
   dockerResourceName,
@@ -185,6 +186,13 @@ export const DockerImagesTable: Component<
             />
           }
         >
+          <DockerStaleSourcesBanner
+            resources={tableState.filtered()}
+            heading="Some Docker image readings are stale."
+            body="Image inventory, container usage, and update-check figures reflect the last successful Docker report, not current conditions."
+            affectedNoun={['image', 'images']}
+            testId="docker-images-stale-banner"
+          />
           <PlatformTableShell
             title={props.title ?? 'Images'}
             tableClass="min-w-full table-fixed text-xs md:min-w-[880px]"
