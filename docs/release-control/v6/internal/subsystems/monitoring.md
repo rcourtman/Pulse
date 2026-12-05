@@ -144,16 +144,19 @@ scrapes during a blocked pass, independent provider progress, and cleanup.
 ### Unfinished notification delivery-health checks remain visible
 
 `pulse_monitor_notification_delivery_health_check_age_seconds` measures the
-oldest check that entered the serialized delivery-health projection, from
-before lock admission through the queue read and alert application until
-return. Both periodic evaluations and explicit queue-health reconciliations
-use that projection. Pending ticks, throttled evaluations and queue message
-sends are not measured. The gauge is process-wide and unlabelled, and its
-collector does not wait on the projection lock, notification queue or alert
-store. Zero does not prove recent evaluation or successful delivery. Alert
-behavior and check cadence are unchanged.
+oldest unfinished evaluation from entry, including waiting to read monitor
+state before deciding whether it is due, waiting for the serialized projection,
+reading the queue and applying the alert. Both periodic evaluations and
+explicit queue-health reconciliations use the same tracker. A pending tick
+or queue message send is not an evaluation. An evaluation that skips the
+queue read stops being measured as soon as it returns. The gauge is
+process-wide and unlabelled, and its collector does not wait on the monitor
+or projection lock, notification queue or alert store. Zero does not prove
+recent evaluation or successful delivery. Alert behavior and cadence are unchanged.
 `TestNotificationDeliveryHealthCheckAgeAcrossMonitors` verifies
-scrape-time ages and cleanup across overlapping checks;
+visibility before lock admission and through overlapping checks;
+`TestNotificationDeliveryHealthCheckAgeClearsOnThrottle` verifies cleanup
+when an evaluation returns without reading the queue;
 `TestMonitorPollsWhileDeliveryHealthWaits` covers the periodic path during
 live PVE collection and monitor shutdown.
 
