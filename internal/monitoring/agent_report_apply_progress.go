@@ -51,13 +51,13 @@ func (p *agentReportApplyProgress) end(id uint64, at time.Time, completed bool) 
 	}
 }
 
-// stall reports whether agent intake has stopped, using the same rule as the
-// poll-claim check: an apply running for at least after is wedged, and intake
-// is stalled when some apply is wedged and none has completed since the most
-// recently wedged one started. Another agent's report completing since then
-// keeps intake healthy, so one stuck report does not flap the watchdog while
-// others still land. No applies in flight is never a stall. The returned time
-// is the latest evidence that intake was moving.
+// stall reports whether agent intake has stopped. An apply running for at
+// least after is wedged. A successful completion since the newest wedged
+// apply started shows that intake is still moving, but only for after.
+// Unlike scheduled polling, intake has no next scheduled run to wait for.
+// Without an expiry, a single completion can mask a wedge forever. No
+// applies in flight is never a stall. The returned time is the latest
+// evidence that intake was moving.
 func (p *agentReportApplyProgress) stall(now time.Time, after time.Duration) (time.Time, bool) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -75,7 +75,7 @@ func (p *agentReportApplyProgress) stall(now time.Time, after time.Duration) (ti
 	if !wedged {
 		return time.Time{}, false
 	}
-	if !p.returnedAt.IsZero() && !p.returnedAt.Before(newestWedged) {
+	if !p.returnedAt.IsZero() && !p.returnedAt.Before(newestWedged) && now.Sub(p.returnedAt) < after {
 		return time.Time{}, false
 	}
 	if p.returnedAt.After(oldest) {

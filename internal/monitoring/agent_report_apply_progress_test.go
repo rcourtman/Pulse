@@ -80,6 +80,33 @@ func TestAgentReportApplyProgressStall(t *testing.T) {
 		}
 	})
 
+	t.Run("a sibling completion expires while an apply is still stuck", func(t *testing.T) {
+		var p agentReportApplyProgress
+		hung := p.begin(now.Add(-2 * after))
+		other := p.begin(now.Add(-time.Second))
+		p.end(other, now, true)
+
+		if _, stalled := p.stall(now.Add(after-time.Nanosecond), after); stalled {
+			t.Fatal("a recent successful apply should keep intake healthy")
+		}
+		rejected := p.begin(now.Add(after - time.Second))
+		p.end(rejected, now.Add(after), false)
+		at, stalled := p.stall(now.Add(after), after)
+		if !stalled || !at.Equal(now) {
+			t.Fatalf("after successful completion expires: stall = %v at %v, want true at %v", stalled, at, now)
+		}
+
+		other = p.begin(now.Add(after))
+		p.end(other, now.Add(after+time.Second), true)
+		if _, stalled := p.stall(now.Add(after+time.Second), after); stalled {
+			t.Fatal("a new successful apply did not restore healthy intake")
+		}
+		p.end(hung, now.Add(2*after), false)
+		if _, stalled := p.stall(now.Add(3*after), after); stalled {
+			t.Fatal("an idle intake should not be reported as wedged")
+		}
+	})
+
 	t.Run("failed return does not clear a stall", func(t *testing.T) {
 		var p agentReportApplyProgress
 		p.begin(now.Add(-after - time.Hour))
