@@ -1801,8 +1801,10 @@ returns to zero, `pulse_scheduler_poll_phase_age_seconds` and
 `availability_planning`) to separate occupied ordinary poll cycle slots from a
 detached Availability plan, `pulse_scheduler_claimed_poll_overdue_seconds`
 (`waiting_for_slot` and `running`, which stays active while a worker is
-occupied in panic recovery logging after releasing its queue claim) for held
-workers, `pulse_monitor_agent_report_apply_age_seconds` for unfinished Host,
+occupied in panic recovery logging after releasing its queue claim) and
+`pulse_scheduler_claimed_poll_count` (`stage` × `budget="within"` /
+`budget="overdue"`) for held workers and worker-slot occupancy,
+`pulse_monitor_agent_report_apply_age_seconds` for unfinished Host,
 Docker, or Kubernetes agent report applies,
 `pulse_monitor_connection_alert_check_age_seconds` for unfinished periodic
 connection-alert checks,

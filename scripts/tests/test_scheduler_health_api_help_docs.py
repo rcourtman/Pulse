@@ -243,6 +243,8 @@ class SchedulerHealthAPIHelpDocsTest(unittest.TestCase):
         self.assertIn('"pulse_scheduler_poll_planning_age_seconds"', work_progress)
         self.assertIn('"pulse_scheduler_poll_post_plan_age_seconds"', work_progress)
         self.assertIn('"pulse_scheduler_claimed_poll_overdue_seconds"', work_progress)
+        self.assertIn('"pulse_scheduler_claimed_poll_count"', work_progress)
+        self.assertIn('pollWorkBudgetNames = [pollWorkBudgetCount]string{"within", "overdue"}', work_progress)
         self.assertIn("defer progress.finish(work)", task_workers)
         self.assertIn("Recovered from panic in scheduled poll task", task_workers)
         self.assertIn("func (l *pollTaskWorkerLimiter) acquireClaim(", task_workers)
@@ -255,12 +257,19 @@ class SchedulerHealthAPIHelpDocsTest(unittest.TestCase):
             "`pulse_scheduler_poll_planning_age_seconds`",
             "`pulse_scheduler_poll_post_plan_age_seconds`",
             "`pulse_scheduler_claimed_poll_overdue_seconds`",
+            "`pulse_scheduler_claimed_poll_count` (`stage` × `budget=\"within\"` / `budget=\"overdue\"`) for held workers and worker-slot occupancy",
             "occupied in panic recovery logging after releasing its queue claim",
             "Under `POLL_TASK_WORKERS`, a confirmed removal releases a claim still waiting in `waiting_for_slot` without starting provider setup or changing the concurrency limit so another due target can proceed",
             "preserving any explicit replacement's due time while an already-admitted `running` poll keeps its claim until it returns",
         ):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, section)
+
+        sched_doc = " ".join(SCHEDULER_DOC.read_text(encoding="utf-8").split())
+        self.assertIn(
+            "`pulse_scheduler_claimed_poll_count` split by `budget=\"within\"` and `budget=\"overdue\"` to separate a few late polls from exhausted worker slots",
+            sched_doc,
+        )
 
     def test_watchdog_retirement_and_monitor_prometheus_gauges_match_runtime_source(
         self,
