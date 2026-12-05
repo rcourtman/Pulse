@@ -581,7 +581,14 @@ fixed browser timer:
   (**Some replication job readings are stale.**: `Affected status, sync times,
   duration, and failure counts reflect the last successful Proxmox poll, not
   current conditions.`), hiding automatically when active filters narrow to
-  current-only jobs or when live polling recovers.
+  current-only jobs or when live polling recovers. The banner also names up to
+  three affected Proxmox nodes or all-stale connections, longest silence first,
+  with the age of each source's own last Proxmox reading (`Last Proxmox
+  reading: ...`, deduplicating multiple jobs on the same node or connection,
+  falling back to `(no report for <age>)` when only backend health staleness
+  age is available, counting any remaining entries as `more node` /
+  `more nodes` or `more source` / `more sources`, ignoring linked-agent
+  timestamps, and ticking live without re-announcing the status region).
 - **Healthy jobs when the source goes stale:** Jobs whose last reported sync
   succeeded move out of **Healthy** into the amber **Stale** filter chip and
   display **Stale data** (**Stale** on compact phone layouts), instead of

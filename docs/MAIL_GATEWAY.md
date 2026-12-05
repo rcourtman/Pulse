@@ -121,7 +121,13 @@ above the table whenever any displayed gateway has stale PMG readings (**Some
 Mail Gateway readings are stale.** `Affected uptime, mail-flow, quarantine, and
 queue figures reflect the last successful Mail Gateway poll, not current
 conditions.`), hiding automatically when active status or search filters narrow
-to current-only gateways or when live readings recover. Initial pending
+to current-only gateways or when live readings recover. The banner also names up
+to three affected gateways, longest silence first, with the age of each
+gateway's own last Mail Gateway reading (`Last Mail Gateway reading: ...`,
+falling back to `(no report for <age>)` when only backend health staleness age
+is available, counting any remaining gateways as `more gateway` /
+`more gateways`, ignoring linked-agent timestamps, and ticking live without
+re-announcing the status region). Initial pending
 discovery with no error and unrelated non-PMG source stalls stay quiet. The
 table keeps the retained mail, quarantine and node queue counts visible so you
 do not lose the last known figures, labels the row **Readings stale** (adding
