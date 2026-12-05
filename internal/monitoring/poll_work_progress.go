@@ -22,18 +22,21 @@ type pollWorkDeadline struct {
 	deadline time.Time
 }
 
-// pollWorkProgress tracks active cycle phases and claimed tasks, never
-// the scheduled inventory. Its lock is not held during queue, provider
-// or state work. A scrape can measure work even when it never returns.
+// pollWorkProgress tracks active cycle phases, claimed tasks and agent
+// report applies, never the scheduled inventory. Its lock is not held
+// during queue, provider or state work. A scrape can measure work even
+// when it never returns.
 type pollWorkProgress struct {
 	overdue     *prometheus.Desc
 	planningAge *prometheus.Desc
 	postPlanAge *prometheus.Desc
+	reportAge   *prometheus.Desc
 	mu          sync.Mutex
 	lastID      uint64
 	active      map[uint64]pollWorkDeadline
 	planning    map[uint64]time.Time
 	postPlan    map[uint64]time.Time
+	reports     map[uint64]time.Time
 }
 
 func newPollWorkProgress() *pollWorkProgress {
@@ -53,10 +56,36 @@ func newPollWorkProgress() *pollWorkProgress {
 			"Age in seconds of the oldest poll cycle still in post-plan work (client count, statistics or alert state sync); zero if none.",
 			nil, nil,
 		),
+		reportAge: prometheus.NewDesc(
+			"pulse_monitor_agent_report_apply_age_seconds",
+			"Age in seconds of the oldest active agent report apply; zero if none.",
+			nil, nil,
+		),
 		active:   make(map[uint64]pollWorkDeadline),
 		planning: make(map[uint64]time.Time),
 		postPlan: make(map[uint64]time.Time),
+		reports:  make(map[uint64]time.Time),
 	}
+}
+
+func (p *pollWorkProgress) beginReportApply(at time.Time) uint64 {
+	if p == nil {
+		return 0
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.lastID++
+	p.reports[p.lastID] = at
+	return p.lastID
+}
+
+func (p *pollWorkProgress) finishReportApply(id uint64) {
+	if p == nil {
+		return
+	}
+	p.mu.Lock()
+	delete(p.reports, id)
+	p.mu.Unlock()
 }
 
 func (p *pollWorkProgress) beginPlanning(at time.Time) uint64 {
@@ -132,6 +161,7 @@ func (p *pollWorkProgress) Describe(ch chan<- *prometheus.Desc) {
 	ch <- p.overdue
 	ch <- p.planningAge
 	ch <- p.postPlanAge
+	ch <- p.reportAge
 }
 
 func (p *pollWorkProgress) Collect(ch chan<- prometheus.Metric) {
@@ -143,6 +173,7 @@ func (p *pollWorkProgress) Collect(ch chan<- prometheus.Metric) {
 	}
 	planningAge := oldestPhaseAge(now, p.planning)
 	postPlanAge := oldestPhaseAge(now, p.postPlan)
+	reportAge := oldestPhaseAge(now, p.reports)
 	p.mu.Unlock()
 
 	for stage, wait := range overdue {
@@ -150,6 +181,7 @@ func (p *pollWorkProgress) Collect(ch chan<- prometheus.Metric) {
 	}
 	ch <- prometheus.MustNewConstMetric(p.planningAge, prometheus.GaugeValue, planningAge.Seconds())
 	ch <- prometheus.MustNewConstMetric(p.postPlanAge, prometheus.GaugeValue, postPlanAge.Seconds())
+	ch <- prometheus.MustNewConstMetric(p.reportAge, prometheus.GaugeValue, reportAge.Seconds())
 }
 
 func oldestPhaseAge(now time.Time, active map[uint64]time.Time) time.Duration {

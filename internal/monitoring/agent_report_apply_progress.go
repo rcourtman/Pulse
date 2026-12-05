@@ -84,11 +84,16 @@ func (p *agentReportApplyProgress) stall(now time.Time, after time.Duration) (ti
 	return oldest, true
 }
 
-// trackAgentReportApply records one report apply for the external watchdog.
-// Call the returned function when the apply returns.
+// trackAgentReportApply records one report apply for the external watchdog
+// and the process-wide Prometheus scrape. Both records end when the call
+// returns or unwinds; only the watchdog considers the return outcome.
 func (m *Monitor) trackAgentReportApply() func(completed bool) {
-	id := m.agentReportApplies.begin(time.Now())
+	at := time.Now()
+	id := m.agentReportApplies.begin(at)
+	progress := m.pollWorkProgress()
+	work := progress.beginReportApply(at)
 	return func(completed bool) {
 		m.agentReportApplies.end(id, time.Now(), completed)
+		progress.finishReportApply(work)
 	}
 }
