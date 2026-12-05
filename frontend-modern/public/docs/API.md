@@ -1389,7 +1389,11 @@ it, use the snooze and unsnooze endpoints below.
   the last three minutes since it started (an older sibling completion expires
   after three minutes so it cannot hide a still-wedged apply indefinitely, while
   an idle intake with no applies in flight is never stalled), whereas one stuck
-  agent does not trip it if other agent reports keep completing. A scheduled poll deferred before execution by a circuit breaker's
+  agent does not trip it if other agent reports keep completing. It also
+  triggers when both ordinary poll cycle slots stay continuously occupied past
+  the poll timeout plus the two-minute grace period (even before either cycle
+  claims a target or while held in post-planning work), whereas one slow cycle
+  or a detached Availability plan alone does not trip it. A scheduled poll deferred before execution by a circuit breaker's
   retry deadline keeps its protected retry slot without counting as poll
   progress toward clearing or preventing `monitor_stalled`, while a later
   admitted poll that runs and returns still counts. Removing a claimed target
@@ -1397,7 +1401,12 @@ it, use the snooze and unsnooze endpoints below.
   cannot vouch for remaining targets or a replacement under the same scheduler
   key when it eventually returns. When monitoring progress recovers after a stall,
   `monitor_stalled` clears immediately and reports `starting` or
-  `delivery_failed` if the recovery heartbeat fails. Replacing, removing, or
+  `delivery_failed` if the recovery heartbeat fails. Restart-state checkpoints
+  (`alerts/deadman-state.json`) write off the heartbeat sender path so a slow or
+  blocked data volume can delay restart-gap bookkeeping (raising a local
+  persistence warning alert) without blocking external heartbeats or `/fail`
+  signals, while shutdown drains any pending checkpoint before releasing alert
+  projection. Replacing, removing, or
   saving an invalid watchdog URL clears stale `lastSuccessAt` and
   `lastAttemptAt` timestamps immediately while re-saving the same configured URL
   preserves `lastSuccessAt`, and shutdown or configuration changes fence
