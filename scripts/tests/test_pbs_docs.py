@@ -523,6 +523,49 @@ class PBSDocsTest(unittest.TestCase):
         self.assertIn("if cpuPercent > 0 && cpuPercent <= 1", pbs_alerts)
         self.assertIn("m.clearPBSMetricAlerts(pbs.ID)", pbs_alerts)
 
+    def test_silent_pbs_backup_skip_gates_match_runtime(self):
+        section = " ".join(
+            DOC.read_text(encoding="utf-8")
+            .split("### PBS status and jobs work, but no backups are listed\n", 1)[1]
+            .split("\n### ", 1)[0]
+            .replace("**", "")
+            .replace("`", "")
+            .split()
+        )
+        for phrase in (
+            "Settings → System → Recovery",
+            "Enable backup polling",
+            "ENABLE_BACKUP_POLLING",
+            "Settings → Infrastructure → Manage",
+            "Excluded datastores",
+            "monitorBackups",
+            "/api/connections",
+            "scope.backups",
+            "scope.datastores",
+            "Do not paste the full response, cookies, or headers into a report",
+            "removing and re-adding the PBS connection",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, section)
+
+        monitor = (ROOT / "internal/monitoring/monitor_pbs_pmg.go").read_text(encoding="utf-8")
+        self.assertIn(
+            "if !instanceCfg.MonitorBackups || !instanceCfg.MonitorDatastores || !m.backupPollingEnabledSetting() {",
+            monitor,
+        )
+        connections = (ROOT / "internal/api/connections_aggregator.go").read_text(encoding="utf-8")
+        pbs_conn = connections.split("func buildPBSConnection(", 1)[1].split("func ", 1)[0]
+        self.assertIn('"backups":     inst.MonitorBackups,', pbs_conn)
+        self.assertIn('"datastores":  inst.MonitorDatastores,', pbs_conn)
+        recovery_panel = (
+            ROOT / "frontend-modern/src/components/Settings/RecoverySettingsPanel.tsx"
+        ).read_text(encoding="utf-8")
+        self.assertIn("Enable backup polling", recovery_panel)
+        node_modal = (
+            ROOT / "frontend-modern/src/components/Settings/NodeModalMonitoringSection.tsx"
+        ).read_text(encoding="utf-8")
+        self.assertIn("Excluded datastores (optional)", node_modal)
+
 
 if __name__ == "__main__":
     unittest.main()
