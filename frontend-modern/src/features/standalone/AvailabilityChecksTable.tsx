@@ -12,10 +12,15 @@ import {
   type JSX,
 } from 'solid-js';
 import PlusIcon from 'lucide-solid/icons/plus';
+import { InlineNotice } from '@/components/shared/InlineNotice';
 import { MetadataBadge } from '@/components/shared/MetadataBadge';
 import { FilterSegmentedControl } from '@/components/shared/FilterToolbar';
 import { StatusDot } from '@/components/shared/StatusDot';
 import { TableCell, TableHead, TableRow } from '@/components/shared/Table';
+import {
+  describeStaleSourceItems,
+  type StaleSourceItem,
+} from '@/features/platformPage/staleSourceSummary';
 import {
   PLATFORM_HEALTH_FILTER_OPTIONS,
   PlatformResponsiveTableLabel,
@@ -51,6 +56,7 @@ import {
   getAvailabilityCheckAttentionCue,
   getAvailabilityCheckResultToneClassName,
   getAvailabilityProbeSourceLabel,
+  summarizeStaleAvailabilityChecks,
 } from './availabilityViewPresentation';
 import {
   getStandaloneResourceStatusIndicator,
@@ -142,6 +148,31 @@ const UPTIME_TONE_CLASS = {
   muted: 'text-muted',
 } as const;
 
+const AvailabilityStaleChecksDetail: Component<{
+  items: readonly StaleSourceItem[];
+  now: () => number;
+}> = (props) => {
+  const detail = () =>
+    describeStaleSourceItems(props.items, props.now(), {
+      sourceLabel: 'availability check',
+      moreNoun: ['more check', 'more checks'],
+    });
+
+  return (
+    <Show when={detail()}>
+      {(text) => (
+        <p
+          class="mt-1 text-xs font-medium leading-5"
+          aria-live="off"
+          data-testid="availability-checks-stale-banner-detail"
+        >
+          {text()}
+        </p>
+      )}
+    </Show>
+  );
+};
+
 export const AvailabilityChecksTable: Component<{
   resources: Resource[];
   emptyIcon: JSX.Element;
@@ -214,6 +245,9 @@ export const AvailabilityChecksTable: Component<{
     if (index <= 0) return sorted;
     return [sorted[index], ...sorted.slice(0, index), ...sorted.slice(index + 1)];
   });
+  const staleChecks = createMemo(() =>
+    summarizeStaleAvailabilityChecks(tableState.filtered(), now(), props.probeAgentOptions ?? []),
+  );
   const [historyRange, setHistoryRange] = createSignal<AvailabilityHistoryRange>('24h');
   const historyRangeMeta = createMemo(() => getAvailabilityHistoryRangeMeta(historyRange()));
   const historyTargetIDs = createMemo(() =>
@@ -358,6 +392,14 @@ export const AvailabilityChecksTable: Component<{
             />
           }
         />
+
+        <Show when={staleChecks().length > 0}>
+          <InlineNotice tone="warning" role="status" data-testid="availability-checks-stale-banner">
+            <strong>Some availability check readings are stale.</strong> Affected checks show the
+            last result received before polling stopped. Newer outages or recoveries may be missing.
+            <AvailabilityStaleChecksDetail items={staleChecks()} now={now} />
+          </InlineNotice>
+        </Show>
 
         <Show
           when={tableState.filtered().length > 0}
