@@ -16,9 +16,17 @@ import {
   type PlatformTableFilterOption,
   withPlatformStatusCounts,
 } from '@/features/platformPage/sharedPlatformPage';
+import { getResourceStaleness } from '@/features/platformPage/resourceStaleness';
+import {
+  describeStaleSourceItems,
+  getSourceLastReadingMs,
+  type StaleSourceItem,
+} from '@/features/platformPage/staleSourceSummary';
 import type { Resource, ResourceAvailabilityMeta } from '@/types/resource';
 import { buildDockerPath } from '@/routing/resourceLinks';
 import { formatAbsoluteTime } from '@/utils/format';
+import { getResourceSourceStatus } from '@/utils/resourceSourceHealth';
+import { asTrimmedString } from '@/utils/stringUtils';
 import {
   getAvailabilityProbeEndpointLabel,
   getAvailabilityProbePresentation,
@@ -34,7 +42,7 @@ import {
   type DockerComposeApplication,
 } from './dockerComposeApplication';
 import { useDockerHostIdentities } from './dockerHostIdentity';
-import { dockerComposeMembership } from './dockerPageModel';
+import { dockerComposeMembership, getDockerStaleNotice } from './dockerPageModel';
 import { DockerComposeDeployments } from './DockerComposeDeployments';
 import { DockerLiveLogs } from './DockerLiveLogs';
 import { DockerStaleDataCue } from './DockerNativeTableShared';
@@ -343,6 +351,55 @@ function ApplicationDetail(props: { app: DockerComposeApplication; refresh: () =
   );
 }
 
+const DOCKER_IMPAIRED_SOURCE_STATUSES = new Set(['stale', 'error', 'failed', 'unauthorized']);
+
+const isImpairedDockerSourceStatus = (status: unknown): boolean =>
+  typeof status === 'string' && DOCKER_IMPAIRED_SOURCE_STATUSES.has(status.trim().toLowerCase());
+
+// Read only the impaired source's own lastSeen timestamp so a connected host
+// agent cannot mask a silent Docker collector on the same host.
+const getDockerResourceLastReadingMs = (resource: Resource | undefined): number | null => {
+  if (!resource) return null;
+  const dockerSource = getResourceSourceStatus(resource, 'docker');
+  const agentSource = getResourceSourceStatus(resource, 'agent');
+  if (isImpairedDockerSourceStatus(dockerSource?.status)) {
+    return getSourceLastReadingMs(resource, 'docker');
+  }
+  if (isImpairedDockerSourceStatus(agentSource?.status)) {
+    return getSourceLastReadingMs(resource, 'agent');
+  }
+  return getSourceLastReadingMs(resource, 'docker') ?? getSourceLastReadingMs(resource, 'agent');
+};
+
+const compareStaleSourceItems = (a: StaleSourceItem, b: StaleSourceItem): number => {
+  if (a.lastReadingMs === b.lastReadingMs) return a.name.localeCompare(b.name);
+  if (a.lastReadingMs === null) return 1;
+  if (b.lastReadingMs === null) return -1;
+  return a.lastReadingMs - b.lastReadingMs;
+};
+
+const DockerApplicationsStaleDetail = (props: { items: readonly StaleSourceItem[] }) => {
+  const now = useRelativeTimeNow();
+  const detail = () =>
+    describeStaleSourceItems(props.items, now(), {
+      sourceLabel: 'Docker',
+      moreNoun: ['more host', 'more hosts'],
+    });
+  return (
+    <Show when={detail()}>
+      {(text) => (
+        <p
+          class="mt-1 text-xs font-medium leading-5"
+          aria-live="off"
+          data-testid="docker-applications-stale-notice-detail"
+        >
+          {text()}
+        </p>
+      )}
+    </Show>
+  );
+};
+
 export function DockerApplications(props: {
   hosts: Resource[];
   containers: Resource[];
@@ -443,6 +500,57 @@ export function DockerApplications(props: {
   const hasStaleDisplayedApplications = createMemo(() =>
     filteredEntries().some((entry) => Boolean(entry.staleness)),
   );
+  const staleDisplayedHosts = createMemo<StaleSourceItem[]>(() => {
+    if (!hasStaleDisplayedApplications()) return [];
+    const byHost = new Map<string, StaleSourceItem>();
+    for (const entry of filteredEntries()) {
+      if (!entry.staleness) continue;
+      const staleResources: Resource[] = [];
+      if (entry.app.host && getDockerStaleNotice(entry.app.host)) {
+        staleResources.push(entry.app.host);
+      }
+      for (const container of entry.app.containers) {
+        if (getDockerStaleNotice(container)) staleResources.push(container);
+      }
+      let lastReadingMs: number | null = null;
+      let reportedAge: string | null = entry.staleness.age ?? null;
+      for (const resource of staleResources) {
+        const ms = getDockerResourceLastReadingMs(resource);
+        if (ms !== null && (lastReadingMs === null || ms < lastReadingMs)) {
+          lastReadingMs = ms;
+        }
+        if (!reportedAge) {
+          reportedAge = getResourceStaleness(resource)?.age ?? null;
+        }
+      }
+      const name =
+        entry.hostLabel !== '—'
+          ? entry.hostLabel
+          : asTrimmedString(entry.app.host?.displayName) ||
+            asTrimmedString(entry.app.host?.name) ||
+            entry.app.hostId;
+      const existing = byHost.get(entry.app.hostId);
+      if (!existing) {
+        byHost.set(entry.app.hostId, {
+          id: entry.app.hostId,
+          name,
+          lastReadingMs,
+          reportedAge,
+        });
+      } else {
+        if (
+          lastReadingMs !== null &&
+          (existing.lastReadingMs === null || lastReadingMs < existing.lastReadingMs)
+        ) {
+          existing.lastReadingMs = lastReadingMs;
+        }
+        if (!existing.reportedAge && reportedAge) {
+          existing.reportedAge = reportedAge;
+        }
+      }
+    }
+    return [...byHost.values()].sort(compareStaleSourceItems);
+  });
   const countForStatus = (value: DockerApplicationStatusFilter) => filterEntries(value).length;
   const hasActiveFilters = () => search().trim().length > 0 || statusFilter() !== 'all';
   const resetFilters = () => {
@@ -501,6 +609,7 @@ export function DockerApplications(props: {
                   <strong>Some Compose application readings are stale.</strong> Affected service,
                   container, and status figures reflect the last successful Docker report, not
                   current conditions.
+                  <DockerApplicationsStaleDetail items={staleDisplayedHosts()} />
                 </InlineNotice>
               </Show>
               <PlatformTableShell
