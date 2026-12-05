@@ -668,6 +668,46 @@ class TrueNASDocsTest(unittest.TestCase):
             with self.subTest(history_model_marker=marker):
                 self.assertIn(marker, history_model_ts)
 
+    def test_overview_stale_banner_names_stale_systems_and_alert_counts(self):
+        prose = " ".join(DOC.read_text(encoding="utf-8").split())
+        summary_ts = (
+            ROOT / "frontend-modern/src/features/platformPage/staleSourceSummary.ts"
+        ).read_text(encoding="utf-8")
+        surface_tsx = (
+            ROOT / "frontend-modern/src/features/truenas/TrueNASPageSurface.tsx"
+        ).read_text(encoding="utf-8")
+
+        limit = re.search(r"export const STALE_SOURCE_ITEMS_NAMED = (\d+);", summary_ts)
+        self.assertIsNotNone(limit)
+        self.assertEqual(limit.group(1), "3")
+        for phrase in (
+            "names up to three stale systems, longest silence first",
+            "Last TrueNAS reading: ...",
+            "more system",
+            "more systems",
+            "TrueNAS source's own last reading time rather than a linked agent's refresh time",
+            "Affected: ... alert",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, prose)
+
+        for marker in (
+            "getResourceSourceStatus(resource, source)?.lastSeen",
+            "return `Last ${options.sourceLabel} reading: ${list}.`;",
+            "return `Affected: ${pluralize(affected, options.affectedNoun)}.`;",
+        ):
+            with self.subTest(summary_marker=marker):
+                self.assertIn(marker, summary_ts)
+
+        for marker in (
+            'data-testid="truenas-overview-stale-detail"',
+            "sourceLabel: 'TrueNAS'",
+            "moreNoun: ['more system', 'more systems']",
+            "affectedNoun: ['alert', 'alerts']",
+        ):
+            with self.subTest(surface_marker=marker):
+                self.assertIn(marker, surface_tsx)
+
 
 if __name__ == "__main__":
     unittest.main()
