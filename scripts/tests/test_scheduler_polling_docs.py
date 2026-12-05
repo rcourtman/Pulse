@@ -693,6 +693,43 @@ class SchedulerPollingDocsTest(unittest.TestCase):
         ):
             self.assertIn(expected, api_doc)
 
+    def test_adaptive_polling_documents_claimed_poll_count_and_panic_recovery_visibility(
+        self,
+    ) -> None:
+        work_progress = (
+            ROOT / "internal/monitoring/poll_work_progress.go"
+        ).read_text(encoding="utf-8")
+        schedule_src = (
+            ROOT / "internal/monitoring/monitor_polling_schedule.go"
+        ).read_text(encoding="utf-8")
+        adaptive = (
+            ROOT / "docs/monitoring/ADAPTIVE_POLLING.md"
+        ).read_text(encoding="utf-8")
+
+        self.assertIn('"pulse_scheduler_claimed_poll_count"', work_progress)
+        self.assertIn(
+            'pollWorkBudgetNames = [pollWorkBudgetCount]string{"within", "overdue"}',
+            work_progress,
+        )
+
+        poll_body = schedule_src.split(
+            "func (m *Monitor) poll(ctx context.Context, wsHub *websocket.Hub) {", 1
+        )[1].split("\nfunc ", 1)[0]
+        slot_defer = poll_body.index("defer atomic.AddInt32(&m.activePollCount, -1)")
+        cycle_defer = poll_body.index("defer cycles.finish(slot)")
+        phase_defer = poll_body.index("defer progress.finishPhase(id)")
+        recover_defer = poll_body.index('defer recoverFromPanic("poll")')
+        self.assertLess(slot_defer, recover_defer)
+        self.assertLess(cycle_defer, recover_defer)
+        self.assertLess(phase_defer, recover_defer)
+
+        for expected in (
+            "| `pulse_scheduler_claimed_poll_count` | Gauge | Number of claimed polls held in each `stage` (`waiting_for_slot`, `running`) split by `budget` (`within`, `overdue`) to separate a few late polls from exhausted worker slots. |",
+            "`pulse_scheduler_claimed_poll_overdue_seconds` and `pulse_scheduler_claimed_poll_count` until it returns.",
+            "Similarly, if an ordinary poll cycle panics, it retains its cycle slot and both progress markers until synchronous panic-recovery logging returns, so excess ticks skip once both ordinary slots are occupied and the watchdog's dual-cycle stall check still applies.",
+        ):
+            self.assertIn(expected, adaptive)
+
 
 if __name__ == "__main__":
     unittest.main()

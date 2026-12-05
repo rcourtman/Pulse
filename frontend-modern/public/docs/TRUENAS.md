@@ -203,7 +203,10 @@ Physical Disks** shows a filter-aware warning banner above the table whenever
 visible disks are stale (**Some physical disk readings are stale.** `SMART
 health, temperature, and wear for affected disks show the last successful poll,
 not current conditions.`), hiding automatically when filters narrow to
-current-only disks or live polling recovers. Clear physical
+current-only disks or live polling recovers. The banner also shows a
+live-ticking detail line (`Last disk reading: ...`) naming up to three affected
+hosts longest silence first with each host's own last reading age and counting
+any additional stale hosts (`more host` / `more hosts`). Clear physical
 disks switch from **Healthy** to amber **Stale** (leaving the **Healthy** filter
 and joining **Attention** and **Warning**), while **Replace Now** and **Needs
 Attention** verdicts stay visible with an inline amber **Stale data** cue

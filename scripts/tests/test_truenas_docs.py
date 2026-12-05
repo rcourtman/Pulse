@@ -755,6 +755,39 @@ class TrueNASDocsTest(unittest.TestCase):
             with self.subTest(storage_marker=marker):
                 self.assertIn(marker, storage_tsx)
 
+    def test_physical_disks_stale_banner_names_stale_hosts(self):
+        text = DOC.read_text(encoding="utf-8")
+        disks_prose = " ".join(
+            text.split("## Disk temperature and health\n", 1)[1]
+            .split("## Multiple TrueNAS Systems\n", 1)[0]
+            .split()
+        )
+        storage_tsx = (
+            ROOT / "frontend-modern/src/components/Storage/Storage.tsx"
+        ).read_text(encoding="utf-8")
+        storage_model = (
+            ROOT / "frontend-modern/src/components/Storage/useStoragePageModel.ts"
+        ).read_text(encoding="utf-8")
+
+        for phrase in (
+            "live-ticking detail line (`Last disk reading: ...`) naming up to three affected hosts longest silence first",
+            "each host's own last reading age",
+            "`more host` / `more hosts`",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, disks_prose)
+
+        for marker in (
+            "const StorageStaleReadingDetail",
+            'data-testid="storage-stale-notice-detail"',
+            "sourceLabel: 'disk'",
+            "moreNoun: ['more host', 'more hosts']",
+        ):
+            with self.subTest(storage_marker=marker):
+                self.assertIn(marker, storage_tsx)
+
+        self.assertIn("const groupStaleSourceItems", storage_model)
+
 
 if __name__ == "__main__":
     unittest.main()
