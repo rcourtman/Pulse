@@ -28,7 +28,6 @@ const appriseOutputPrivateMarker = "synthetic-apprise-private-output"
 // The installed CLI is not needed: the real default executor starts an owned
 // process that writes to both OS pipes. It never contacts a provider.
 func TestAppriseOutputProcessHelper(t *testing.T) {
-	t.Parallel()
 	if os.Getenv("PULSE_APPRISE_OUTPUT_CHILD") != "1" {
 		return
 	}
@@ -344,7 +343,6 @@ func TestAppriseCLITitleIsOneBoundedArgument(t *testing.T) {
 }
 
 func TestAppriseOutputCounterDoesNotAllocate(t *testing.T) {
-	t.Parallel()
 	var counter appriseOutputCounter
 	block := make([]byte, appriseOutputBlockBytes)
 	allocs := testing.AllocsPerRun(100, func() {
