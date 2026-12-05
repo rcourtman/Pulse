@@ -749,6 +749,49 @@ class UpdateRecoveryDocsTest(unittest.TestCase):
             with self.subTest(section="deployment_models_lxc", phrase=phrase):
                 self.assertIn(phrase, lxc)
 
+    def test_auto_update_overview_matches_confirmation_and_progress_stall_ui(self):
+        anchor = "#in-app-update-stalls-during-extraction-on-a-low-memory-lxc-or-small-host"
+        available = " ".join(section("AUTO_UPDATE", "When an Update is Available", "###").split())
+        progress = " ".join(section("AUTO_UPDATE", "Progress Tracking", "###").split())
+        confirmation = " ".join(
+            (ROOT / "frontend-modern/src/components/UpdateConfirmationModal.tsx")
+            .read_text(encoding="utf-8")
+            .split()
+        )
+        modal = " ".join(
+            (ROOT / "frontend-modern/src/components/UpdateProgressModal.tsx")
+            .read_text(encoding="utf-8")
+            .split()
+        )
+
+        self.assertIn("props.plan.canAutoUpdate", confirmation)
+        self.assertIn("about 1&nbsp;GiB of memory", confirmation)
+        self.assertIn("Pulse keeps running while it is extracted", confirmation)
+        for phrase in (
+            "Low-memory host notice",
+            "about 1 GiB of memory",
+            "Pulse keeps running while it is extracted",
+            f"[low-memory update steps]({anchor})",
+        ):
+            with self.subTest(section="available", phrase=phrase):
+                self.assertIn(phrase, available)
+
+        self.assertIn('title="No progress reported for a while"', modal)
+        self.assertIn("Reload to check", modal)
+        self.assertIn("Reloading", modal)
+        self.assertIn("does not stop it", modal)
+        self.assertIn("status()?.status === 'extracting'", modal)
+        for phrase in (
+            "**No progress reported for a while**",
+            "two minutes",
+            "last reported step, percentage, and local time",
+            "**Reload to check**",
+            "reloading the page does not stop the update",
+            f"[low-memory update steps]({anchor})",
+        ):
+            with self.subTest(section="progress", phrase=phrase):
+                self.assertIn(phrase, progress)
+
 
 if __name__ == "__main__":
     unittest.main()
