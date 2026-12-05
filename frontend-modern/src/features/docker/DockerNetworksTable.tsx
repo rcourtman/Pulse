@@ -37,6 +37,7 @@ import {
   DockerNativeDetailPanel,
   DockerResourceNameCell,
   DockerStaleDataCue,
+  DockerStaleSourcesBanner,
   dockerLabelsSection,
   dockerReportedBySection,
   dockerJoinValues,
@@ -582,6 +583,18 @@ export const DockerNetworksTable: Component<DockerNetworksTableProps> = (props) 
     initialStatus: 'all' as DockerNetworkFilter,
     filter: filterNetworks,
   });
+  const staleBannerResources = createMemo(() => {
+    const displayed = tableState.filtered();
+    if (displayed.length === 0) return [];
+    const byId = new Map<string, Resource>();
+    for (const network of displayed) {
+      byId.set(network.id, network);
+      for (const row of networkAttachments(network)) {
+        if (!byId.has(row.resource.id)) byId.set(row.resource.id, row.resource);
+      }
+    }
+    return [...byId.values()];
+  });
   const drawer = createPlatformResourceDetailState({ idPrefix: 'docker-network-drawer' });
   const observedWidth = useObservedElementWidth();
   const layout = createMemo(() =>
@@ -636,6 +649,13 @@ export const DockerNetworksTable: Component<DockerNetworksTableProps> = (props) 
             />
           }
         >
+          <DockerStaleSourcesBanner
+            resources={staleBannerResources()}
+            heading="Some Docker network readings are stale."
+            body="Attached containers, subnets, and network state reflect the last successful Docker report, not current conditions."
+            affectedNoun={['network', 'networks']}
+            testId="docker-networks-stale-banner"
+          />
           <PlatformTableShell
             title={props.title ?? 'Networks'}
             tableClass="min-w-0 table-fixed text-xs"

@@ -1,4 +1,4 @@
-import { Show, type Component, type JSX } from 'solid-js';
+import { Show, createMemo, onCleanup, type Component, type JSX } from 'solid-js';
 import { StatusDot } from '@/components/shared/StatusDot';
 import { TableCell, TableHead, TableRow } from '@/components/shared/Table';
 import { InlineDetailTableRow } from '@/components/shared/InlineDetailTableRow';
@@ -59,9 +59,10 @@ const DOCKER_STORAGE_USAGE_FILTER_OPTIONS: PlatformTableFilterOption<DockerStora
 import {
   DockerStaleDataCue,
   DockerStaleReadingsNotice,
+  DockerStorageStaleSourcesBanner,
   dockerResourceName,
 } from './DockerNativeTableShared';
-import { useDockerHostIdentities } from './dockerHostIdentity';
+import { useDockerHostIdentities, useDockerStorageStaleBannerScope } from './dockerHostIdentity';
 
 const bucketValue = (bucket?: DockerStorageUsageMeta): JSX.Element => {
   if (!hasDockerStorageUsageBucket(bucket)) return <span class="text-muted">—</span>;
@@ -164,6 +165,15 @@ export const DockerStorageUsageTable: Component<{
   });
   const drawer = createPlatformResourceDetailState({ idPrefix: 'docker-storage-detail' });
   const hasFilteredSourceRows = () => (props.sourceCount ?? props.hosts.length) > 0;
+  const storageBannerScope = useDockerStorageStaleBannerScope();
+  if (storageBannerScope) {
+    onCleanup(
+      storageBannerScope.registerUsage(tableState.filtered, () => storageHosts().length > 0),
+    );
+  }
+  const staleBannerResources = createMemo(() =>
+    storageBannerScope ? storageBannerScope.combinedResources() : tableState.filtered(),
+  );
 
   return (
     <Show
@@ -200,6 +210,8 @@ export const DockerStorageUsageTable: Component<{
             onResetFilters={tableState.resetFilters}
           />
         </Show>
+
+        <DockerStorageStaleSourcesBanner resources={staleBannerResources()} />
 
         <Show
           when={tableState.filtered().length > 0}

@@ -1,4 +1,4 @@
-import { Show, type Component, type JSX } from 'solid-js';
+import { Show, createMemo, type Component, type JSX } from 'solid-js';
 import {
   InlineDetailPanel,
   compactDetailRows,
@@ -12,6 +12,11 @@ import { InlineNotice } from '@/components/shared/InlineNotice';
 import { StatusDot } from '@/components/shared/StatusDot';
 import { TableCell } from '@/components/shared/Table';
 import { ResourceNameWithWebInterfaceLink } from '@/components/shared/WebInterfaceLink';
+import { getResourceStaleness } from '@/features/platformPage/resourceStaleness';
+import {
+  describeStaleSourceItems,
+  type StaleSourceItem,
+} from '@/features/platformPage/staleSourceSummary';
 import {
   getSimpleStatusIndicator,
   type StatusIndicator,
@@ -27,8 +32,10 @@ import { RecordOwnerLink } from '@/features/platformPage/RecordOwnerLink';
 import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 import type { Resource } from '@/types/resource';
 import { getPlatformStatusTextToneClass } from '@/features/platformPage/platformStatusTone';
+import { useDockerHostIdentities, type DockerHostIdentities } from './dockerHostIdentity';
 import {
   applyDockerSourceFreshness,
+  getDockerResourceLastReadingMs,
   getDockerStaleNotice,
   type DockerResourceStatusFilter,
   type DockerStaleNotice,
@@ -103,6 +110,133 @@ export const DockerStaleReadingsNotice: Component<{
       </div>
     )}
   </Show>
+);
+
+export interface DockerStaleSourceSummary {
+  items: StaleSourceItem[];
+  staleCount: number;
+}
+
+export const summarizeStaleDockerSources = (
+  resources: readonly Resource[],
+  hostIdentities: DockerHostIdentities,
+): DockerStaleSourceSummary => {
+  const byHost = new Map<string, StaleSourceItem>();
+  let staleCount = 0;
+
+  for (const resource of resources) {
+    const notice = getDockerStaleNotice(resource);
+    if (!notice) continue;
+    staleCount += 1;
+
+    const isHostRow = resource.type === 'docker-host' || resource.type === 'agent';
+    const scopedLabel = hostIdentities.labelFor(resource);
+    const name = isHostRow
+      ? asTrimmedString(resource.docker?.hostname)
+        ? scopedLabel
+        : dockerResourceName(resource)
+      : scopedLabel !== '—'
+        ? scopedLabel
+        : asTrimmedString(resource.parentName) || '';
+    if (!name) continue;
+
+    const scopedKey = hostIdentities.scopeFor(resource);
+    const hostKey =
+      scopedKey !== '—'
+        ? scopedKey.toLowerCase()
+        : (
+            asTrimmedString(resource.docker?.hostSourceId) ||
+            (isHostRow ? resource.id : asTrimmedString(resource.parentId) || name)
+          ).toLowerCase();
+    const lastReadingMs = getDockerResourceLastReadingMs(resource);
+    const reportedAge = notice.age ?? getResourceStaleness(resource)?.age ?? null;
+
+    const existing = byHost.get(hostKey);
+    if (!existing) {
+      byHost.set(hostKey, { id: hostKey, name, lastReadingMs, reportedAge });
+      continue;
+    }
+    if (
+      lastReadingMs !== null &&
+      (existing.lastReadingMs === null || lastReadingMs < existing.lastReadingMs)
+    ) {
+      existing.lastReadingMs = lastReadingMs;
+    }
+    if (!existing.reportedAge && reportedAge) {
+      existing.reportedAge = reportedAge;
+    }
+  }
+
+  const items = [...byHost.values()].sort((a, b) => {
+    if (a.lastReadingMs === b.lastReadingMs) return a.name.localeCompare(b.name);
+    if (a.lastReadingMs === null) return 1;
+    if (b.lastReadingMs === null) return -1;
+    return a.lastReadingMs - b.lastReadingMs;
+  });
+
+  return { items, staleCount };
+};
+
+// Ticks on the shared relative-time clock; aria-live="off" prevents the outer
+// role="status" notice from re-announcing on every tick.
+const DockerStaleSourcesDetail: Component<{
+  summary: DockerStaleSourceSummary;
+  affectedNoun: readonly [singular: string, plural: string];
+  testId: string;
+}> = (props) => {
+  const now = useRelativeTimeNow();
+  const detail = () =>
+    describeStaleSourceItems(props.summary.items, now(), {
+      sourceLabel: 'Docker',
+      moreNoun: ['more host', 'more hosts'],
+      affectedCount: props.summary.staleCount,
+      affectedNoun: props.affectedNoun,
+    });
+  return (
+    <Show when={detail()}>
+      {(text) => (
+        <p class="mt-1 text-xs font-medium leading-5" aria-live="off" data-testid={props.testId}>
+          {text()}
+        </p>
+      )}
+    </Show>
+  );
+};
+
+export const DockerStaleSourcesBanner: Component<{
+  resources: readonly Resource[];
+  heading: string;
+  body: string;
+  affectedNoun: readonly [singular: string, plural: string];
+  testId: string;
+}> = (props) => {
+  const hostIdentities = useDockerHostIdentities();
+  const summary = createMemo(() => summarizeStaleDockerSources(props.resources, hostIdentities()));
+
+  return (
+    <Show when={summary().staleCount > 0}>
+      <InlineNotice tone="warning" role="status" data-testid={props.testId}>
+        <strong>{props.heading}</strong> {props.body}
+        <DockerStaleSourcesDetail
+          summary={summary()}
+          affectedNoun={props.affectedNoun}
+          testId={`${props.testId}-detail`}
+        />
+      </InlineNotice>
+    </Show>
+  );
+};
+
+export const DockerStorageStaleSourcesBanner: Component<{
+  resources: readonly Resource[];
+}> = (props) => (
+  <DockerStaleSourcesBanner
+    resources={props.resources}
+    heading="Some Docker storage readings are stale."
+    body="Disk usage, reclaimable space, and volume figures reflect the last successful Docker report, not current conditions."
+    affectedNoun={['storage row', 'storage rows']}
+    testId="docker-storage-stale-banner"
+  />
 );
 
 // Compact single-line stale-data cue placed beside names on Docker native

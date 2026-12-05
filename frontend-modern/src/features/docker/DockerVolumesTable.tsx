@@ -1,4 +1,4 @@
-import { Show, createMemo, type Component } from 'solid-js';
+import { Show, createMemo, onCleanup, type Component } from 'solid-js';
 import { TableCell, TableRow } from '@/components/shared/Table';
 import { asTrimmedString } from '@/utils/stringUtils';
 import { filterChipStatusDot } from '@/components/shared/FilterBar';
@@ -29,12 +29,14 @@ import {
   DockerResourceNameCell,
   DockerStaleDataCue,
   DockerStaleReadingsNotice,
+  DockerStorageStaleSourcesBanner,
   dockerByteValue,
   dockerNumberValue,
   dockerResourceName,
   dockerTextValue,
   type DockerNativeTableProps,
 } from './DockerNativeTableShared';
+import { useDockerStorageStaleBannerScope } from './dockerHostIdentity';
 import {
   applyDockerSourceFreshness,
   filterDockerStorageResources,
@@ -121,6 +123,16 @@ export const DockerVolumesTable: Component<
   const sortedRows = createMemo(() =>
     sort.sortRows(tableState.filtered(), getDockerVolumeSortValue),
   );
+  const storageBannerScope = useDockerStorageStaleBannerScope();
+  if (storageBannerScope) {
+    onCleanup(
+      storageBannerScope.registerVolumes(tableState.filtered, () => props.resources.length > 0),
+    );
+  }
+  const showStaleBanner = () => !storageBannerScope?.hasActiveUsageTable();
+  const staleBannerResources = createMemo(() =>
+    storageBannerScope ? storageBannerScope.combinedResources() : tableState.filtered(),
+  );
 
   return (
     <Show
@@ -152,6 +164,10 @@ export const DockerVolumesTable: Component<
             hasActiveFilters={tableState.hasActiveFilters()}
             onResetFilters={tableState.resetFilters}
           />
+        </Show>
+
+        <Show when={showStaleBanner()}>
+          <DockerStorageStaleSourcesBanner resources={staleBannerResources()} />
         </Show>
 
         <Show
