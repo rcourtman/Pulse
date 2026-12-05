@@ -75,6 +75,44 @@ class MetricsStorageDocsTest(unittest.TestCase):
         self.assertIn("TROUBLESHOOTING.md#excessive-cpu-writes-or-database-growth", history)
         self.assertIn("TROUBLESHOOTING.md#-getting-help", history)
 
+    def test_stale_reading_and_first_report_deferral_matches_drawer_model(self):
+        history = (ROOT / "docs/METRICS_HISTORY.md").read_text(encoding="utf-8")
+        section = " ".join(
+            history.split("### Stale readings and first-report deferral\n", 1)[1]
+            .split("\n### ", 1)[0]
+            .split()
+        )
+        for phrase in (
+            "**vCenter hosts and datastores**",
+            "host CPU, memory, network I/O and disk I/O (or datastore capacity usage)",
+            "**TrueNAS systems, pools, datasets and physical disks**",
+            "live connected Pulse Agent and is not itself marked stale",
+            "**Standalone machines and standalone agent VMs**",
+            "plus temperature and GPU metrics on standalone machines",
+            "Clock-only staleness alone does not withhold standalone machine metrics",
+            "**Non-current physical-disk SMART temperatures**",
+            "**Agents awaiting their first report**",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, section)
+
+        model = (
+            ROOT
+            / "frontend-modern/src/components/Infrastructure/resourceDetailDrawerMetricsHistoryModel.ts"
+        ).read_text(encoding="utf-8")
+        for marker in (
+            "getRetainedVcenterReading",
+            "getRetainedTrueNASReading",
+            "getResourceSourceHealth(resource, 'agent') === 'connected'",
+            "!getResourceStaleness(resource)",
+            "getRetainedStandaloneAgentReading",
+            "includeClockStale: false",
+            "!isResourceTemperatureCurrent(resource)",
+            "if (getAgentFirstReportStatusIndicator(resource)) return {};",
+        ):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, model)
+
 
 if __name__ == "__main__":
     unittest.main()

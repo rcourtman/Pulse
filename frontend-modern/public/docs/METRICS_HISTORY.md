@@ -103,6 +103,35 @@ inspection. When reporting a display disagreement, keep the panel, time,
 range, labels and relevant values with consistent private aliases; do not
 share raw responses, credentials or a full network export.
 
+### Stale readings and first-report deferral
+
+When a drawer History panel falls back to the latest snapshot instead of stored
+points, Pulse withholds live **current** fallback values whenever the owning
+source is stale or has not reported yet, showing any retained value as a
+qualified **last known** reading with the source's stale notice:
+
+- **vCenter hosts and datastores**: when vCenter has not updated a host or
+  datastore recently, host CPU, memory, network I/O and disk I/O (or datastore
+  capacity usage) are withheld from **current** fallback and shown as **last
+  known** with the vCenter stale notice.
+- **TrueNAS systems, pools, datasets and physical disks**: when TrueNAS polling
+  is stale, TrueNAS system metrics, pool or dataset capacity usage, and
+  physical-disk SMART temperature and disk I/O are withheld from **current**
+  fallback and shown as **last known** with the TrueNAS stale notice. On a
+  TrueNAS system that also has a live connected Pulse Agent and is not itself
+  marked stale, live agent host metrics continue to appear.
+- **Standalone machines and standalone agent VMs**: when a standalone machine or
+  standalone agent VM is stale, CPU, memory, disk, network I/O and disk I/O
+  (plus temperature and GPU metrics on standalone machines) are withheld from
+  **current** fallback and shown as **last known** with the agent stale notice.
+  Clock-only staleness alone does not withhold standalone machine metrics.
+- **Non-current physical-disk SMART temperatures**: when a disk's SMART
+  temperature is not current, Pulse withholds it from **current** fallback and
+  shows the retained temperature as **last known** with its retention notice.
+- **Agents awaiting their first report**: before a newly connected agent sends
+  its first report, Pulse withholds live fallback values so placeholder zeros do
+  not appear as **current**.
+
 ### Zoom and custom time windows
 
 On desktop, click and drag horizontally across a drawer chart to highlight a
