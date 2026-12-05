@@ -39,9 +39,11 @@ import (
 // transport must stop at the existing admission check, before executable use.
 // This is transport proof, not signature, service or installed-profile proof.
 func TestAgentInstallerDownloadCurlConfigIsolation(t *testing.T) {
+	t.Parallel()
 	for _, phase := range []string{"version", "agent", "helper", "runner"} {
 		for _, mode := range []string{"trusted", "untrusted-ca", "http-error", "redirect", "explicit-insecure", "environment-ca", "environment-proxy", "pinned-public-key", "other-pinned-public-key"} {
 			t.Run(phase+"/"+mode, func(t *testing.T) {
+				t.Parallel()
 				// A verified --server-fingerprint leaves INSECURE=true, so the
 				// pin is all that identifies the peer of these transfers.
 				pinned := strings.HasSuffix(mode, "pinned-public-key")
@@ -264,6 +266,7 @@ DOWNLOAD_QUERY=arch=linux-amd64
 // server with another self-signed certificate. Preflight only: nothing is
 // downloaded, installed or run.
 func TestAgentInstallerServerFingerprintBindsEveryCurlConnection(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("openssl"); err != nil {
 		t.Fatal("installer fingerprint prerequisite openssl missing")
 	}
@@ -276,6 +279,7 @@ func TestAgentInstallerServerFingerprintBindsEveryCurlConnection(t *testing.T) {
 		{"only-fingerprint-probe-reaches-pinned-server", 1, 11},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			var mu sync.Mutex
 			var pinnedRequests, otherRequests []string
 			handler := func(requests *[]string) http.Handler {
@@ -423,6 +427,7 @@ func agentInstallerTransferStatements(t *testing.T, phase string) string {
 // This inventory prevents a modern-only spelling from breaking legacy hosts;
 // the real-curl tests establish transport behavior, not an old-binary install.
 func TestAgentInstallerEveryCurlCallDisablesDefaultConfigFirst(t *testing.T) {
+	t.Parallel()
 	source, err := os.ReadFile(repoFile("scripts", "install.sh"))
 	if err != nil {
 		t.Fatal(err)

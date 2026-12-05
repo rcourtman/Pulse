@@ -42,6 +42,33 @@ func TestAutoUpdateNativeSystemdHarnessContracts(t *testing.T) {
 	// Each harness control owns its files, signer and modelled manager. Only
 	// admission overlaps; all phase/cleanup oracles and deadlines stay intact.
 	t.Parallel()
+	portableRequired := []string{
+		"test_prepare_owns_generated_signer_mode_before_first_real_signature",
+		"test_signer_creation_refuses_adoption_wrong_type_owner_or_failed_mode",
+		"test_transport_accepts_emitted_manual_helper_and_rejects_option_drift",
+		"test_real_verifier_accepts_fixture_and_refuses_tampering",
+		"test_phase_cannot_accept_wrong_bytes_state_mask_persistence_or_backup",
+		"test_managed_process_identity_follows_served_readiness_and_rejects_residuals",
+		"test_runtime_readback_rejects_post_comparison_drift",
+		"test_primary_command_survives_successful_or_failed_cleanup",
+		"test_primary_timeout_is_not_replaced_by_cleanup_exit",
+		"test_assertion_and_cleanup_only_errors_do_not_invent_primary_command",
+		"test_successful_receipt_retains_no_failure_record",
+		"test_connected_linux_control_is_required_without_macho_or_validator_bypass",
+	}
+	const connected = "test_connected_signed_archive_and_recovery_controls_without_host_manager"
+	if runtime.GOOS == "linux" {
+		// On Linux every discovered NativeContracts control must pass with no
+		// skips, so run them concurrently within Go's existing worker budget.
+		runParallelPythonFixtureControls(
+			t,
+			repoFile("scripts", "tests", "test_auto_update_systemd.py"),
+			"NativeContracts",
+			append(portableRequired, connected),
+			2*time.Minute,
+		)
+		return
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "python3", repoFile("scripts", "tests", "test_auto_update_systemd.py"), "-v")
@@ -56,29 +83,12 @@ func TestAutoUpdateNativeSystemdHarnessContracts(t *testing.T) {
 	// The Linux server's ELF staging cannot execute on a macOS agent runner.
 	// Its connected check must pass on both Linux architectures; macOS skips
 	// only that check, never the portable signing/admission/recovery oracles.
-	for _, name := range []string{
-		"test_prepare_owns_generated_signer_mode_before_first_real_signature",
-		"test_signer_creation_refuses_adoption_wrong_type_owner_or_failed_mode",
-		"test_transport_accepts_emitted_manual_helper_and_rejects_option_drift",
-		"test_real_verifier_accepts_fixture_and_refuses_tampering",
-		"test_phase_cannot_accept_wrong_bytes_state_mask_persistence_or_backup",
-		"test_managed_process_identity_follows_served_readiness_and_rejects_residuals",
-		"test_runtime_readback_rejects_post_comparison_drift",
-		"test_primary_command_survives_successful_or_failed_cleanup",
-		"test_primary_timeout_is_not_replaced_by_cleanup_exit",
-		"test_assertion_and_cleanup_only_errors_do_not_invent_primary_command",
-		"test_successful_receipt_retains_no_failure_record",
-		"test_connected_linux_control_is_required_without_macho_or_validator_bypass",
-	} {
+	for _, name := range portableRequired {
 		if results[name] != "ok" {
 			t.Fatalf("required portable native-harness control %s did not pass:\n%s", name, out)
 		}
 	}
-	const connected = "test_connected_signed_archive_and_recovery_controls_without_host_manager"
-	verdict := "ok"
-	if runtime.GOOS != "linux" {
-		verdict = "skipped 'Linux server ELF execution; portable controls remain required on macOS'"
-	}
+	verdict := "skipped 'Linux server ELF execution; portable controls remain required on macOS'"
 	if results[connected] != verdict {
 		t.Fatalf("required Linux connected control has wrong platform verdict:\n%s", out)
 	}
