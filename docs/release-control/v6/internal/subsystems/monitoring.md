@@ -397,21 +397,6 @@ gauges do not measure provider success, applied reports or alert evaluation.
 that cancellation retires the stopped scheduler's queued depth and age
 without clearing the overdue claim or hiding a live peer.
 
-### Prometheus exposes agent report application that has not returned
-
-`pulse_monitor_agent_report_apply_age_seconds` measures the oldest active
-Host, Docker/Podman or Kubernetes report apply across the server process.
-It starts at the existing apply tracker boundary, before applying the report,
-and clears that apply on success, rejection or unwind. Finishing another
-report cannot hide an older active apply. The scrape reads timing bookkeeping
-only and does not take a monitor, agent lifecycle or provider lock. No tenant
-or agent labels are added. A zero indicates no measured apply time, not
-fresh readings or recovery; receipt, registration, and alert evaluation are
-separate. The signal does not change the external watchdog's decision rule.
-`TestAgentReportApplyAgeOnPrometheusScrape` checks the real Prometheus
-handler, age growth despite a held lifecycle lock, overlap across monitors,
-fallback to the remaining apply and clearing on return.
-
 ### Prometheus exposes planning that has not reached the queue
 
 `pulse_scheduler_poll_planning_age_seconds` reports the age of the oldest
@@ -507,6 +492,21 @@ still logs the cleanup. `TestPeriodicPollProjectsAlertsWithoutSnapshotDebugWrite
 holds each redundant line's sink and checks that cycle slots, provider reads,
 and alert snapshots still advance. `TestPeriodicPollKeepsDockerPruneEvidence`
 checks the prune, the retained resolution, and the explicit-sync diagnostics.
+
+### Prometheus exposes agent report application that has not returned
+
+`pulse_monitor_agent_report_apply_age_seconds` measures the oldest active
+Host, Docker/Podman or Kubernetes report apply across the server process.
+It starts at the existing apply tracker boundary, before applying the report,
+and clears that apply on success, rejection or unwind. Finishing another
+report cannot hide an older active apply. The scrape reads timing bookkeeping
+only and does not take a monitor, agent lifecycle or provider lock. No tenant
+or agent labels are added. A zero indicates no measured apply time, not
+fresh readings or recovery; receipt, registration, and alert evaluation are
+separate. The signal does not change the external watchdog's decision rule.
+`TestAgentReportApplyAgeOnPrometheusScrape` checks the real Prometheus
+handler, age growth despite a held lifecycle lock, overlap across monitors,
+fallback to the remaining apply and clearing on return.
 
 ### Notification delivery health does not hold the monitoring tick
 
