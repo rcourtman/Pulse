@@ -55,6 +55,7 @@ a standard HTTP method, or `other` on builds that report registered patterns.
 | `pulse_monitor_node_poll_staleness_seconds` | Gauge | Seconds since the last successful node poll, measured at scrape time. |
 | `pulse_monitor_agent_report_apply_age_seconds` | Gauge | Seconds the oldest active Host, Docker (including Podman), or Kubernetes agent report apply has been running, measured at scrape time. Process-wide, without labels, and zero if none. |
 | `pulse_monitor_connection_alert_check_age_seconds` | Gauge | Seconds since the oldest unfinished periodic connection-alert check started, measured at scrape time. Process-wide, without labels, and zero if none. |
+| `pulse_monitor_notification_delivery_health_check_age_seconds` | Gauge | Seconds since the oldest unfinished notification delivery-health check started, measured at scrape time. Process-wide, without labels, and zero if none. |
 
 ### Check whether polling is still running
 
@@ -466,6 +467,19 @@ threshold rules or notification delivery. It does not identify a connection
 or workspace, or say which part of the check is waiting. Zero means no
 unfinished check was measured; it does not prove an eligible connection was
 evaluated. A missing series is not zero.
+
+### Check whether the notification-delivery warning can update
+
+Compare `pulse_monitor_notification_delivery_health_check_age_seconds` on
+successive fresh scrapes. A rising age means a check has not returned: it can
+be waiting for an earlier check, reading queue health, or applying the
+notification-delivery warning. This includes periodic checks and immediate
+checks after a queue-health change, not pending timer ticks or throttled
+checks. Polls and connection-alert checks can still run while this age rises.
+
+Zero means there is no measurable unfinished check, not that messages were
+sent or that the warning reflects a recent check. A missing series is not
+zero. This metric does not identify a destination or test its delivery.
 
 ### Check whether an open threshold alert was reevaluated
 
