@@ -58,6 +58,11 @@ type EntitlementPayload struct {
 	// GracePeriodEnd is the RFC3339 grace period end timestamp when available.
 	GracePeriodEnd *string `json:"grace_period_end,omitempty"`
 
+	// PaymentFailed is true when the grace period exists because a
+	// subscription payment failed. Paid features end at GracePeriodEnd unless
+	// the payment recovers.
+	PaymentFailed bool `json:"payment_failed,omitempty"`
+
 	// TrialEligible is retained for compatibility with retired self-hosted trial clients.
 	// New self-hosted payloads leave it false; active trial state is exposed through
 	// SubscriptionState, TrialExpiresAt, and TrialDaysRemaining.
@@ -126,6 +131,15 @@ type CommercialPosturePayload struct {
 	// CommercialMigration reports unresolved paid-license migration work entering
 	// from v5-era commercial state.
 	CommercialMigration *CommercialMigrationStatus `json:"commercial_migration,omitempty"`
+
+	// PaymentFailed is true when paid features are running on a grace period
+	// because a subscription payment failed. It is service-continuity state,
+	// not billing identity: no amount, card, or invoice detail is exposed.
+	PaymentFailed bool `json:"payment_failed,omitempty"`
+
+	// PaymentGraceEnd is the RFC3339 time paid features stop if the failed
+	// payment does not recover. Set only alongside PaymentFailed.
+	PaymentGraceEnd *string `json:"payment_grace_end,omitempty"`
 }
 
 // RuntimeCapabilitiesPayload is the canonical non-commercial license contract
@@ -378,6 +392,13 @@ func CommercialPosturePayloadFromEntitlementPayload(
 	if payload.CommercialMigration != nil {
 		sanitized.CommercialMigration = CloneCommercialMigrationStatus(payload.CommercialMigration)
 	}
+	if payload.PaymentFailed {
+		sanitized.PaymentFailed = true
+		if payload.GracePeriodEnd != nil {
+			graceEnd := *payload.GracePeriodEnd
+			sanitized.PaymentGraceEnd = &graceEnd
+		}
+	}
 	if sanitized.UpgradeReasons == nil {
 		sanitized.UpgradeReasons = []UpgradeReason{}
 	}
@@ -414,6 +435,7 @@ func BuildEntitlementPayloadWithUsage(
 		DaysRemaining:     status.DaysRemaining,
 		InGracePeriod:     status.InGracePeriod,
 		GracePeriodEnd:    status.GracePeriodEnd,
+		PaymentFailed:     status.PaymentFailed,
 		LegacyConnections: usage.LegacyConnections,
 		HasMigrationGap:   false,
 	}

@@ -15316,3 +15316,18 @@ Verified by `internal/api/agent_topology_test.go`, `internal/api/route_inventory
 - `autoUpdatePreviewConsent` (boolean, optional): validated as boolean on write, persisted only when `updateChannel == "rc"` and `autoUpdateEnabled == true`, and cleared when switching back to `stable` or disabling auto-updates.
 - `autoUpdateCapability` (object on `GET /api/system/settings`): reports `{supported, previewSupported, reason?, previewReason?}` from `internal/updates/auto_update_capability.go`.
 - `GET /api/config` and `internal/api/configapi/config_system_handlers.go` resolve effective `autoUpdateEnabled` through `EffectiveAutoUpdateEnabledForChannel` so dormant `rc + true` without explicit consent continues to report `false`.
+
+### Failed-payment fields on licence entitlement and posture payloads (5 December 2026)
+
+Two additive, optional fields. Existing clients that ignore them are unaffected.
+
+- `GET /api/license/entitlements` gains `payment_failed` (boolean, omitted when
+  false): the grace period reported by `in_grace_period` and
+  `grace_period_end` exists because a subscription payment failed.
+- `GET /api/license/commercial-posture` gains `payment_failed` (boolean,
+  omitted when false) and `payment_grace_end` (RFC3339 string, present only
+  with `payment_failed`): the time paid features stop unless the payment
+  recovers.
+
+`frontend-modern/src/api/license.ts` mirrors both on
+`LicenseCommercialPosture`. Neither payload gains billing identity.

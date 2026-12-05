@@ -4532,3 +4532,26 @@ starts background refresh loops. Verified by
 `pkg/server/server_test.go` and
 `TestRound38_EnabledSnapshotCollectorNeverInitializesUnloadedLicenseService` in
 `pkg/server/telemetry_consent_test.go`.
+
+### Failed-payment grace is reported apart from expiry grace (5 December 2026)
+
+`pkg/licensing/service.go` sets `LicenseStatus.PaymentFailed` when the current
+grace period was declared by the licence server (grant state `grace` or
+`past_due`), which it does only for a subscription whose payment has not
+recovered. The local grace that follows an expired key or grant leaves it
+false. `pkg/licensing/entitlement_payload.go` carries the flag on the
+entitlement payload as `payment_failed`, and on the commercial posture payload
+as `payment_failed` with `payment_grace_end`, the time paid features stop.
+Posture still excludes billing identity: no amount, card, invoice or customer
+detail is added. Entitlement gating is unchanged; grace keeps paid features on
+exactly as before.
+
+`frontend-modern/src/components/PaymentFailedBanner.tsx`, mounted in
+`frontend-modern/src/App.tsx` beside the commercial migration banner, shows
+admins that the last payment failed, when Pro stops, and a link to
+`pulserelay.pro/manage`. `ProLicensePlanSection.tsx` says the same in place of
+the bare "Grace until" line, and `getPaymentFailedNotice` in
+`frontend-modern/src/utils/licensePresentation.ts` owns the wording. The copy
+says "payment method" because a large share of failed renewals are PayPal, not
+cards. Proof: `pkg/licensing/payment_failure_test.go`,
+`PaymentFailedBanner.test.tsx` and `ProLicensePanel.test.tsx`.
