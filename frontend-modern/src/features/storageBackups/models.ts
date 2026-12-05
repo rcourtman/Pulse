@@ -93,6 +93,12 @@ export interface StorageRecord {
   observedAt: number;
   freshness?: 'fresh' | 'stale' | 'unknown';
   freshnessError?: string;
+  // Last delivery timestamp (ms) for the stale source itself, or null when
+  // unset/masked by another live source. Kept separate from observedAt so
+  // non-stale callers continue to receive a numeric fallback timestamp.
+  freshnessObservedAt?: number | null;
+  // Backend-formatted staleness age (e.g. "14m") when no source timestamp exists.
+  freshnessReportedAge?: string;
   // Alert resource ids of rows folded into this one (a Ceph pool collapsed
   // into the PVE storage that mounts it), so their alerts still explain and
   // rank the surviving row.

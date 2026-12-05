@@ -462,11 +462,15 @@ const CONNECTED_PHYSICAL_DISK_SOURCE_STATUSES = new Set([
   'ok',
 ]);
 
+const MIN_VALID_OBSERVED_AT_MS = Date.UTC(2000, 0, 1);
+
 const parseObservedAt = (value: unknown): number | undefined => {
-  if (typeof value === 'number' && Number.isFinite(value) && value > 0) return value;
+  if (typeof value === 'number' && Number.isFinite(value) && value >= MIN_VALID_OBSERVED_AT_MS) {
+    return value;
+  }
   if (typeof value === 'string' && value.trim()) {
     const parsed = Date.parse(value);
-    if (Number.isFinite(parsed) && parsed > 0) return parsed;
+    if (Number.isFinite(parsed) && parsed >= MIN_VALID_OBSERVED_AT_MS) return parsed;
   }
   return undefined;
 };
@@ -475,6 +479,7 @@ export function extractPhysicalDiskFreshness(resource: Resource): {
   freshness: PhysicalDiskFreshness;
   freshnessError?: string;
   observedAt?: number;
+  reportedAge?: string;
 } {
   const sourceStatus =
     resource.sourceStatus ??
@@ -484,6 +489,9 @@ export function extractPhysicalDiskFreshness(resource: Resource): {
     ([source]) => source.trim().toLowerCase() !== 'availability',
   );
   const healthStale = getResourceStaleness(resource);
+  const connected = entries.some(([, entry]) =>
+    CONNECTED_PHYSICAL_DISK_SOURCE_STATUSES.has((entry?.status || '').trim().toLowerCase()),
+  );
   const degraded = entries.find(([, entry]) =>
     STALE_PHYSICAL_DISK_SOURCE_STATUSES.has((entry?.status || '').trim().toLowerCase()),
   )?.[1];
@@ -491,12 +499,12 @@ export function extractPhysicalDiskFreshness(resource: Resource): {
     return {
       freshness: 'stale',
       freshnessError: degraded.error?.trim() || healthStale?.label || undefined,
-      observedAt: parseObservedAt(degraded.lastSeen) ?? parseObservedAt(resource.lastSeen),
+      observedAt:
+        parseObservedAt(degraded.lastSeen) ??
+        (connected ? undefined : parseObservedAt(resource.lastSeen)),
+      reportedAge: healthStale?.age ?? undefined,
     };
   }
-  const connected = entries.some(([, entry]) =>
-    CONNECTED_PHYSICAL_DISK_SOURCE_STATUSES.has((entry?.status || '').trim().toLowerCase()),
-  );
   const availabilityStatus = (
     (sourceStatus?.availability as { status?: string } | undefined)?.status ?? ''
   )
@@ -511,6 +519,7 @@ export function extractPhysicalDiskFreshness(resource: Resource): {
       freshness: 'stale',
       freshnessError: healthStale.label,
       observedAt: parseObservedAt(resource.lastSeen),
+      reportedAge: healthStale.age ?? undefined,
     };
   }
   return {

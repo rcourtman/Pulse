@@ -1909,4 +1909,232 @@ describe('Storage', () => {
       expect(screen.queryByTestId('storage-stale-notice')).not.toBeInTheDocument();
     });
   });
+
+  it('names stale storage sources and disk hosts with last reading ages, deduplicates hosts, and ticks live', async () => {
+    vi.useFakeTimers();
+    const baseNow = Date.parse('2026-12-05T06:00:00Z');
+    vi.setSystemTime(baseNow);
+
+    try {
+      const hoursAgoIso = (hours: number) =>
+        new Date(baseNow - hours * 60 * 60 * 1000).toISOString();
+      const minsAgoIso = (mins: number) => new Date(baseNow - mins * 60 * 1000).toISOString();
+
+      const liveSource = {
+        proxmox: { status: 'online' as const, lastSeen: minsAgoIso(0) },
+      };
+
+      const makeNode = (id: string, name: string): Resource => ({
+        id,
+        type: 'agent',
+        name,
+        displayName: name,
+        platformId: 'cluster-main',
+        platformType: 'proxmox-pve',
+        sourceType: 'api',
+        status: 'online',
+        lastSeen: baseNow,
+        sourceStatus: liveSource,
+        platformData: { proxmox: { instance: 'cluster-main', nodeName: name } },
+      });
+
+      const poolEuOld: Resource = {
+        ...buildStorageResource('pool-eu-old', 'local-zfs', 'pve-eu-01', {
+          parentId: 'node-eu',
+          parentName: 'pve-eu-01',
+        }),
+        lastSeen: baseNow,
+        sourceStatus: {
+          proxmox: { status: 'stale', lastSeen: hoursAgoIso(6), error: 'poll stalled' },
+          agent: { status: 'online', lastSeen: minsAgoIso(0) },
+        },
+      };
+      const poolEuNewer: Resource = {
+        ...buildStorageResource('pool-eu-newer', 'local-lvm', 'pve-eu-01', {
+          parentId: 'node-eu',
+          parentName: 'pve-eu-01',
+        }),
+        lastSeen: baseNow,
+        sourceStatus: {
+          proxmox: { status: 'stale', lastSeen: hoursAgoIso(2), error: 'poll stalled' },
+        },
+      };
+      const poolUs: Resource = {
+        ...buildStorageResource('pool-us', 'nvme-store', 'pve-us-01', {
+          parentId: 'node-us',
+          parentName: 'pve-us-01',
+        }),
+        lastSeen: baseNow,
+        sourceStatus: {
+          proxmox: { status: 'stale', lastSeen: hoursAgoIso(3), error: 'poll stalled' },
+        },
+      };
+      const poolShared: Resource = {
+        ...buildStorageResource('pool-shared', 'ceph-vm', 'cluster', {
+          parentId: undefined,
+          parentName: undefined,
+          platformData: {
+            type: 'rbd',
+            node: 'cluster',
+            shared: true,
+            nodes: ['pve-eu-01', 'pve-us-01'],
+          },
+          storage: { type: 'rbd', shared: true },
+        }),
+        lastSeen: baseNow,
+        sourceStatus: {
+          proxmox: { status: 'stale', lastSeen: minsAgoIso(45), error: 'Ceph poll stalled' },
+        },
+      };
+      const poolFourth: Resource = {
+        ...buildStorageResource('pool-fourth', 'archive-store', 'pbs-offsite', {
+          parentId: 'node-pbs',
+          parentName: 'pbs-offsite',
+        }),
+        lastSeen: baseNow,
+        sourceStatus: {
+          proxmox: { status: 'stale', lastSeen: minsAgoIso(15), error: 'PBS poll stalled' },
+        },
+      };
+      const poolLive: Resource = {
+        ...buildStorageResource('pool-live', 'fast-nvme', 'pve-live', {
+          parentId: 'node-live',
+          parentName: 'pve-live',
+        }),
+        lastSeen: baseNow,
+        sourceStatus: liveSource,
+      };
+
+      const diskEuOld: Resource = {
+        ...buildPhysicalDiskResource('sda', 'node-eu', 'pve-eu-01'),
+        lastSeen: baseNow,
+        sourceStatus: {
+          proxmox: { status: 'stale', lastSeen: hoursAgoIso(5), error: 'SMART stalled' },
+          agent: { status: 'online', lastSeen: minsAgoIso(0) },
+        },
+      };
+      const diskEuNewer: Resource = {
+        ...buildPhysicalDiskResource('sdb', 'node-eu', 'pve-eu-01'),
+        lastSeen: baseNow,
+        sourceStatus: {
+          proxmox: { status: 'stale', lastSeen: hoursAgoIso(2), error: 'SMART stalled' },
+        },
+      };
+      const diskUs: Resource = {
+        ...buildPhysicalDiskResource('nvme0n1', 'node-us', 'pve-us-01'),
+        lastSeen: baseNow,
+        sourceStatus: {
+          proxmox: { status: 'stale', lastSeen: hoursAgoIso(3), error: 'SMART stalled' },
+        },
+      };
+      const diskNas: Resource = {
+        ...buildPhysicalDiskResource('sdc', 'node-nas', 'truenas-01'),
+        lastSeen: baseNow,
+        sourceStatus: {
+          proxmox: { status: 'stale', lastSeen: minsAgoIso(40), error: 'SMART stalled' },
+        },
+      };
+      const diskFourth: Resource = {
+        ...buildPhysicalDiskResource('sdd', 'node-pbs', 'pbs-offsite'),
+        lastSeen: baseNow,
+        sourceStatus: {
+          proxmox: { status: 'stale', lastSeen: minsAgoIso(20), error: 'SMART stalled' },
+        },
+      };
+      const diskLive: Resource = {
+        ...buildPhysicalDiskResource('nvme1n1', 'node-live', 'pve-live'),
+        lastSeen: baseNow,
+        sourceStatus: liveSource,
+      };
+
+      hookResources = [
+        makeNode('node-eu', 'pve-eu-01'),
+        makeNode('node-us', 'pve-us-01'),
+        makeNode('node-nas', 'truenas-01'),
+        makeNode('node-pbs', 'pbs-offsite'),
+        makeNode('node-live', 'pve-live'),
+        poolEuOld,
+        poolEuNewer,
+        poolUs,
+        poolShared,
+        poolFourth,
+        poolLive,
+        diskEuOld,
+        diskEuNewer,
+        diskUs,
+        diskNas,
+        diskFourth,
+        diskLive,
+      ];
+      setHookResourcesVersion((v) => v + 1);
+
+      render(() => <Storage forcedSourceFilter="proxmox-pve" />);
+
+      const poolDetail = screen.getByTestId('storage-stale-notice-detail');
+      expect(poolDetail).toHaveAttribute('aria-live', 'off');
+      expect(poolDetail).toHaveTextContent(
+        'Last storage reading: pve-eu-01 6 hours ago, pve-us-01 3 hours ago, ceph-vm 45 mins ago and 1 more source.',
+      );
+      expect(poolDetail).not.toHaveTextContent('pve-live');
+
+      // Filtering to pve-eu-01 scopes the banner detail to that host only.
+      const searchInput = screen.getByPlaceholderText(/Search storage/i);
+      fireEvent.input(searchInput, { target: { value: 'pve-eu-01' } });
+      expect(screen.getByTestId('storage-stale-notice-detail')).toHaveTextContent(
+        'Last storage reading: pve-eu-01 6 hours ago.',
+      );
+
+      // Live relative-time clock advances the reading age without remounting.
+      await vi.advanceTimersByTimeAsync(61 * 60 * 1000);
+      expect(screen.getByTestId('storage-stale-notice-detail')).toHaveTextContent(
+        'Last storage reading: pve-eu-01 7 hours ago.',
+      );
+
+      // Reset time and search, then check Physical Disks tab deduplication and cap.
+      vi.setSystemTime(baseNow);
+      await vi.advanceTimersByTimeAsync(30 * 1000);
+      fireEvent.input(searchInput, { target: { value: '' } });
+      fireEvent.click(screen.getByRole('tab', { name: /Physical Disks/i }));
+
+      const diskDetail = screen.getByTestId('storage-stale-notice-detail');
+      expect(diskDetail).toHaveAttribute('aria-live', 'off');
+      expect(diskDetail).toHaveTextContent(
+        'Last disk reading: pve-eu-01 5 hours ago, pve-us-01 3 hours ago, truenas-01 40 mins ago and 1 more host.',
+      );
+      expect(diskDetail).not.toHaveTextContent('pve-live');
+
+      // Missing/zero-time source timestamps fall back to backend staleness age or explicit no-time copy.
+      hookResources = [
+        makeNode('node-eu', 'pve-eu-01'),
+        makeNode('node-us', 'pve-us-01'),
+        {
+          ...buildPhysicalDiskResource('sda', 'node-eu', 'pve-eu-01'),
+          lastSeen: baseNow,
+          sourceStatus: {
+            proxmox: { status: 'stale', lastSeen: '0001-01-01T00:00:00Z', error: 'timeout' },
+            agent: { status: 'online', lastSeen: minsAgoIso(0) },
+          },
+          health: {
+            verdict: 'stale',
+            reasons: [{ code: 'telemetry_stale', detail: '14m' }],
+          },
+        },
+        {
+          ...buildPhysicalDiskResource('sdb', 'node-us', 'pve-us-01'),
+          lastSeen: baseNow,
+          sourceStatus: {
+            proxmox: { status: 'stale', lastSeen: '0001-01-01T00:00:00Z', error: 'timeout' },
+            agent: { status: 'online', lastSeen: minsAgoIso(0) },
+          },
+        },
+      ];
+      setHookResourcesVersion((v) => v + 1);
+
+      expect(screen.getByTestId('storage-stale-notice-detail')).toHaveTextContent(
+        'Last disk reading: pve-eu-01 (no report for 14m) and pve-us-01 (no reading time reported).',
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

@@ -1257,4 +1257,33 @@ describe('physical disk source freshness', () => {
     });
     expect(extractPhysicalDiskFreshness(availabilityOnly).freshness).toBe('fresh');
   });
+
+  it('keeps silent disk source timestamps separate from an online sibling source and ignores Go zero-time', () => {
+    const maskedDisk = makeResource({
+      id: 'disk-masked',
+      lastSeen: Date.parse('2026-12-05T05:00:00Z'),
+      sourceStatus: {
+        proxmox: {
+          status: 'stale',
+          lastSeen: '0001-01-01T00:00:00Z',
+          error: 'SMART poll stalled',
+        },
+        agent: {
+          status: 'online',
+          lastSeen: '2026-12-05T05:00:00Z',
+        },
+      },
+      health: {
+        verdict: 'stale',
+        reasons: [{ code: 'telemetry_stale', detail: '22m' }],
+      },
+    });
+
+    expect(extractPhysicalDiskFreshness(maskedDisk)).toEqual({
+      freshness: 'stale',
+      freshnessError: 'SMART poll stalled',
+      observedAt: undefined,
+      reportedAge: '22m',
+    });
+  });
 });
