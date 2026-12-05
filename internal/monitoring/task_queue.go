@@ -113,6 +113,9 @@ type TaskQueue struct {
 	// Claim ages and returns for the external watchdog. Updated under mu;
 	// read without it.
 	claimProgress pollClaimProgress
+
+	// Ordinary cycle ages use a separate lock, never held during a poll.
+	cycleProgress pollCycleProgress
 }
 
 // NewTaskQueue constructs an empty queue.
