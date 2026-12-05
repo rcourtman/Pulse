@@ -706,8 +706,17 @@ polls from retained snapshots and unread datastores:
   preserves the last known storage entries.
 - **Page-wide Proxmox Backups cues:** **Backup servers** shares its PBS
   poll-staleness check with the rest of **Proxmox → Backups** (`/proxmox/backups`),
-  so stale PBS polling also surfaces the page-level stale telemetry banner,
-  `· Stale data` header cues on **Backup health** and **Backup jobs**, and
+  so stale PBS or PVE backup polling surfaces the structured amber warning
+  banner (**Some Proxmox backup readings are stale.** `Protection status, job
+  counts, and restore points show the last values received before polling
+  stopped.`) above the page, including while **Backup servers** stay mounted
+  during inventory loading or failure. Beneath that summary, a live-ticking
+  `Last backup reading:` line names up to three stale PVE nodes or PBS servers
+  longest silence first (disambiguating namesakes with their instance name or
+  `(PBS)`/`(PVE)`, falling back to `(no report for <age>)` or `(no reading time
+  reported)` when a source has no delivery timestamp, and summarising any
+  remainder as `and <N> more source` / `and <N> more sources`). The page also
+  keeps `· Stale data` header cues on **Backup health** and **Backup jobs**, and
   scoped stale cues and drawer notices on affected **Coverage** and **By date**
   rows while leaving unaffected fresh sources intact. See
   [Stale Proxmox backup telemetry](RECOVERY.md#stale-proxmox-backup-telemetry).

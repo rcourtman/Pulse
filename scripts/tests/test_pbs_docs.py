@@ -581,6 +581,52 @@ class PBSDocsTest(unittest.TestCase):
         ).read_text(encoding="utf-8")
         self.assertIn("Excluded datastores (optional)", node_modal)
 
+    def test_pbs_guide_matches_proxmox_backups_stale_banner_and_detail_line(self):
+        section = " ".join(
+            DOC.read_text(encoding="utf-8")
+            .split("### Stale PBS readings and unread datastore capacity\n", 1)[1]
+            .split("\n### ", 1)[0]
+            .replace("**", "")
+            .replace("`", "")
+            .split()
+        )
+        for phrase in (
+            "Some Proxmox backup readings are stale.",
+            "Protection status, job counts, and restore points show the last values received before polling stopped.",
+            "while Backup servers stay mounted during inventory loading or failure",
+            "Last backup reading:",
+            "up to three stale PVE nodes or PBS servers longest silence first",
+            "(PBS)/(PVE)",
+            "(no report for <age>)",
+            "(no reading time reported)",
+            "and <N> more source / and <N> more sources",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, section)
+
+        backups_table = (
+            ROOT / "frontend-modern/src/features/proxmox/ProxmoxBackupsTable.tsx"
+        ).read_text(encoding="utf-8")
+        self.assertIn("Some Proxmox backup readings are stale.", backups_table)
+        self.assertIn("Protection status, job counts,", backups_table)
+        self.assertIn("and restore points show the last values received before polling stopped.", backups_table)
+        self.assertIn("sourceLabel: 'backup'", backups_table)
+        self.assertIn("moreNoun: ['more source', 'more sources']", backups_table)
+        self.assertIn("(inventoryShown() || (props.servers?.length ?? 0) > 0)", backups_table)
+
+        staleness = (
+            ROOT / "frontend-modern/src/features/proxmox/proxmoxBackupStaleness.ts"
+        ).read_text(encoding="utf-8")
+        self.assertIn("source.provider === 'proxmox-pbs' ? 'PBS' : 'PVE'", staleness)
+
+        summary = (
+            ROOT / "frontend-modern/src/features/platformPage/staleSourceSummary.ts"
+        ).read_text(encoding="utf-8")
+        self.assertIn("export const STALE_SOURCE_ITEMS_NAMED = 3;", summary)
+        self.assertIn("(no report for ${item.reportedAge})", summary)
+        self.assertIn("(no reading time reported)", summary)
+        self.assertIn("Last ${options.sourceLabel} reading: ${list}.", summary)
+
 
 if __name__ == "__main__":
     unittest.main()
