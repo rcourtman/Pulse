@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "base_sha": "de1b90ba7fd2120b1f58e9044554fa2e182972ae",
+  "verified_at": "2026-12-05T05:13:00Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/vmware/VmwarePageSurface.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/vmware/VmwarePageSurface.tsx": "eef0d78f2f161e115bb926cee7a728e343d2d43770f18cc650a1c61ea20f70fd"
+  },
+  "routes": [
+    "/vmware/overview",
+    "/vmware/health"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 1000
+    },
+    {
+      "width": 390,
+      "height": 900
+    }
+  ],
+  "states": [
+    "single stale ESXi host (esxi-prod-01 4 hours ago with online linked agent) beside fresh esxi-prod-02 on /vmware/overview: banner reads 'Last vCenter reading: esxi-prod-01 4 hours ago.'; fresh host omitted; 61-minute clock advance updates text to '5 hours ago.'",
+    "four stale ESXi hosts of five on /vmware/overview: three named longest silence first (esxi-eu-01 6 hours ago, esxi-us-01 2 hours ago, esxi-staging 45 mins ago) and '1 more host.'; fresh esxi-dev-fresh omitted; wraps cleanly on 390px mobile",
+    "degraded vCenter collection error (esxi-eu-01 25 mins ago) on /vmware/health (no hosts table rendered): degraded banner names 'Last vCenter reading: esxi-eu-01 25 mins ago.' while preserving the Health signals table",
+    "only non-host vSphere resources stale (2 stale datastores, fresh ESXi host) on /vmware/overview: banner reads 'Affected: 2 resources.'",
+    "paired base (de1b90ba7f) and candidate production Vite builds captured across 24 PNGs in light and dark themes; detail line carries aria-live=off; 0px horizontal overflow; 0 page errors; 0 console errors"
+  ],
+  "interactions": [
+    "loaded real /vmware/overview and /vmware/health routes at 1440x1000 and 390x900 in light and dark schemes with fixed clock 2026-12-05T12:00:00Z, fast-forwarded clock 61 minutes on /vmware/overview to verify live relative-time tick, and visually inspected all 24 before/after captures"
+  ]
+}

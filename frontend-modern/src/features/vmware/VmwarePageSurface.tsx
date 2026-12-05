@@ -51,8 +51,14 @@ import {
 } from '@/components/Workloads/workloadMetricHistoryModel';
 import { usePersistentSignal } from '@/hooks/usePersistentSignal';
 import { STORAGE_KEYS } from '@/utils/localStorage';
+import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 import { getResourceSourceStatus } from '@/utils/resourceSourceHealth';
 import { isVmwareHealthStale, isVmwareSourceImpaired } from '@/utils/vmwareDisplay';
+import {
+  describeStaleSourceItems,
+  summarizeStaleSourceItems,
+  type StaleSourceItem,
+} from '@/features/platformPage/staleSourceSummary';
 import type { Resource } from '@/types/resource';
 import { VsphereHostsTable } from './VsphereHostsTable';
 import {
@@ -176,7 +182,46 @@ function VmwareInventoryCompletenessNotice(props: {
   );
 }
 
-function VmwareHealthFreshnessBanner(props: { stale: boolean; impaired: boolean }) {
+const isVmwareHealthReadingStale = (resource: Resource): boolean =>
+  getResourceSourceStatus(resource, VMWARE_PLATFORM_FILTER)?.status === 'stale' ||
+  isVmwareHealthStale(resource);
+
+// Names the affected ESXi hosts and the age of each one's last vCenter reading,
+// so operators on multi-host estates, touch screens, or the Health tab (which
+// renders no hosts table) can see which host went quiet and for how long.
+const VmwareHealthFreshnessDetail = (props: {
+  hosts: readonly StaleSourceItem[];
+  otherCount: number;
+}) => {
+  const now = useRelativeTimeNow();
+  const detail = () =>
+    describeStaleSourceItems(props.hosts, now(), {
+      sourceLabel: 'vCenter',
+      moreNoun: ['more host', 'more hosts'],
+      affectedCount: props.otherCount,
+      affectedNoun: ['resource', 'resources'],
+    });
+  return (
+    <Show when={detail()}>
+      {(text) => (
+        <p
+          class="text-xs font-medium leading-5"
+          aria-live="off"
+          data-testid="vmware-health-freshness-detail"
+        >
+          {text()}
+        </p>
+      )}
+    </Show>
+  );
+};
+
+function VmwareHealthFreshnessBanner(props: {
+  stale: boolean;
+  impaired: boolean;
+  hosts: readonly StaleSourceItem[];
+  otherCount: number;
+}) {
   return (
     <Show when={props.stale || props.impaired}>
       <div
@@ -205,6 +250,7 @@ function VmwareHealthFreshnessBanner(props: { stale: boolean; impaired: boolean 
               status for your vCenter connections in Settings.
             </p>
           </Show>
+          <VmwareHealthFreshnessDetail hosts={props.hosts} otherCount={props.otherCount} />
         </div>
       </div>
     </Show>
@@ -333,17 +379,30 @@ export function VmwarePageSurface() {
   const hasStaleHealthReadings = createMemo(
     () =>
       (activeTab() === 'overview' || activeTab() === 'health') &&
-      healthFreshnessResources().some(
-        (resource) =>
-          getResourceSourceStatus(resource, VMWARE_PLATFORM_FILTER)?.status === 'stale' ||
-          isVmwareHealthStale(resource),
-      ),
+      healthFreshnessResources().some(isVmwareHealthReadingStale),
   );
   const hasImpairedHealthReadings = createMemo(
     () =>
       (activeTab() === 'overview' || activeTab() === 'health') &&
       healthFreshnessResources().some(isVmwareSourceImpaired),
   );
+  const affectedHealthHosts = createMemo(() => {
+    if (!hasStaleHealthReadings() && !hasImpairedHealthReadings()) return [];
+    const isAffected = hasStaleHealthReadings()
+      ? isVmwareHealthReadingStale
+      : isVmwareSourceImpaired;
+    const hosts = healthFreshnessResources().filter((resource) => resource.type === 'agent');
+    return summarizeStaleSourceItems(hosts, VMWARE_PLATFORM_FILTER, isAffected);
+  });
+  const affectedOtherHealthResourceCount = createMemo(() => {
+    if (!hasStaleHealthReadings() && !hasImpairedHealthReadings()) return 0;
+    const isAffected = hasStaleHealthReadings()
+      ? isVmwareHealthReadingStale
+      : isVmwareSourceImpaired;
+    return healthFreshnessResources().filter(
+      (resource) => resource.type !== 'agent' && isAffected(resource),
+    ).length;
+  });
   const agentUpdateTargetVersion = createMemo(
     () => updateStore.versionInfo()?.agentUpdateTargetVersion,
   );
@@ -422,6 +481,8 @@ export function VmwarePageSurface() {
           <VmwareHealthFreshnessBanner
             stale={hasStaleHealthReadings()}
             impaired={hasImpairedHealthReadings()}
+            hosts={affectedHealthHosts()}
+            otherCount={affectedOtherHealthResourceCount()}
           />
           <Show
             when={model().resources.length > 0}
