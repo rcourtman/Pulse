@@ -324,9 +324,11 @@ class TrueNASDocsTest(unittest.TestCase):
         api_mirror = (ROOT / "frontend-modern/public/docs/API.md").read_text(encoding="utf-8")
         self.assertEqual(api_doc, api_mirror)
         api_norm = " ".join(api_doc.split())
+        # The named-device bound in API Help is the collector's own limit.
+        self.assertIn("const diskTotalMissingDeviceLimit = 16", rates_go)
         for phrase in (
             "list configured TrueNAS connections with secrets redacted plus `poll`, `observed`, and `transport` runtime status summaries.",
-            "`observed.telemetry` includes `diskTotalGap` (`member_without_reading` or `readings_not_simultaneous`), `diskTotalMissingCount`, and `diskTotalMissingDevices` (up to 5 disk names) without relaxing the host total to a partial sum.",
+            "`observed.telemetry` includes `diskTotalGap` (`member_without_reading` or `readings_not_simultaneous`), `diskTotalMissingCount`, and `diskTotalMissingDevices` (up to 16 disk names) without relaxing the host total to a partial sum.",
         ):
             with self.subTest(api_phrase=phrase):
                 self.assertIn(phrase, api_norm)
