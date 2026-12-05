@@ -2131,7 +2131,7 @@ describe('Storage', () => {
       setHookResourcesVersion((v) => v + 1);
 
       expect(screen.getByTestId('storage-stale-notice-detail')).toHaveTextContent(
-        'Last disk reading: pve-eu-01 (no report for 14m) and pve-us-01 (no reading time reported).',
+        'Last disk reading: pve-us-01 (no reading time reported) and pve-eu-01 (no report for 14m).',
       );
     } finally {
       vi.useRealTimers();

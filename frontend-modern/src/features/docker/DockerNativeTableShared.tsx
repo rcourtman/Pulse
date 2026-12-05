@@ -14,7 +14,9 @@ import { TableCell } from '@/components/shared/Table';
 import { ResourceNameWithWebInterfaceLink } from '@/components/shared/WebInterfaceLink';
 import { getResourceStaleness } from '@/features/platformPage/resourceStaleness';
 import {
+  compareStaleSourceItems,
   describeStaleSourceItems,
+  pickLongerReportedAge,
   type StaleSourceItem,
 } from '@/features/platformPage/staleSourceSummary';
 import {
@@ -169,17 +171,10 @@ export const summarizeStaleDockerSources = (
     ) {
       existing.lastReadingMs = lastReadingMs;
     }
-    if (!existing.reportedAge && reportedAge) {
-      existing.reportedAge = reportedAge;
-    }
+    existing.reportedAge = pickLongerReportedAge(existing.reportedAge, reportedAge);
   }
 
-  const items = [...byHost.values()].sort((a, b) => {
-    if (a.lastReadingMs === b.lastReadingMs) return a.name.localeCompare(b.name);
-    if (a.lastReadingMs === null) return 1;
-    if (b.lastReadingMs === null) return -1;
-    return a.lastReadingMs - b.lastReadingMs;
-  });
+  const items = [...byHost.values()].sort((a, b) => compareStaleSourceItems(a, b));
 
   return { items, staleCount };
 };

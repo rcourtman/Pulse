@@ -4,7 +4,9 @@ import {
   hasUnrelatedImpairedSourceFor,
 } from '@/features/platformPage/resourceStaleness';
 import {
+  compareStaleSourceItems,
   getSourceLastReadingMs,
+  pickLongerReportedAge,
   type StaleSourceItem,
 } from '@/features/platformPage/staleSourceSummary';
 import type { Resource } from '@/types/resource';
@@ -208,6 +210,19 @@ const toStaleSource = (
   };
 };
 
+const compareStaleBackupSources = (
+  a: StaleBackupSource,
+  b: StaleBackupSource,
+  nowMs: number,
+): number =>
+  compareStaleSourceItems(
+    { id: a.name, name: a.name, lastReadingMs: a.lastReadingMs, reportedAge: a.age },
+    { id: b.name, name: b.name, lastReadingMs: b.lastReadingMs, reportedAge: b.age },
+    nowMs,
+  ) ||
+  a.provider.localeCompare(b.provider) ||
+  (a.instance ?? '').localeCompare(b.instance ?? '');
+
 export const collectStaleBackupSources = (
   servers: readonly Resource[] | undefined,
   workloads?: readonly Resource[] | undefined,
@@ -233,10 +248,15 @@ export const collectStaleBackupSources = (
       (existing.lastReadingMs === null || entry.lastReadingMs < existing.lastReadingMs);
     const mergedError =
       (preferEntry ? entry.error : existing.error) ?? (preferEntry ? existing.error : entry.error);
+    const mergedAge =
+      earliestLastReadingMs !== null
+        ? ((preferEntry ? entry.age : existing.age) ??
+          pickLongerReportedAge(existing.age, entry.age))
+        : pickLongerReportedAge(existing.age, entry.age);
     byKey.set(key, {
       ...(preferEntry ? entry : existing),
       lastReadingMs: earliestLastReadingMs,
-      age: (preferEntry ? entry.age : existing.age) ?? (preferEntry ? existing.age : entry.age),
+      age: mergedAge,
       ...(mergedError ? { error: mergedError } : {}),
     });
   };
@@ -247,19 +267,8 @@ export const collectStaleBackupSources = (
     }
   }
   for (const w of workloads ?? []) add(toStaleSource(w, 'proxmox-pve', nowMs));
-  // Longest silence first; sources with no recorded reading timestamp go last.
-  return [...byKey.values()].sort((a, b) => {
-    if (a.lastReadingMs !== b.lastReadingMs) {
-      if (a.lastReadingMs === null) return 1;
-      if (b.lastReadingMs === null) return -1;
-      return a.lastReadingMs - b.lastReadingMs;
-    }
-    return (
-      a.name.localeCompare(b.name) ||
-      a.provider.localeCompare(b.provider) ||
-      (a.instance ?? '').localeCompare(b.instance ?? '')
-    );
-  });
+  const effectiveNow = nowMs ?? Date.now();
+  return [...byKey.values()].sort((a, b) => compareStaleBackupSources(a, b, effectiveNow));
 };
 
 export const collectStaleWorkloadNotices = (
@@ -314,13 +323,15 @@ export const describeStaleBackupSources = (
   nowMs?: number,
 ): string | null => {
   if (sources.length === 0) return null;
-  const nameCounts = countBackupSourceNames(sources);
-  const labels = sources.slice(0, 3).map((s) => {
+  const effectiveNow = nowMs ?? Date.now();
+  const ordered = [...sources].sort((a, b) => compareStaleBackupSources(a, b, effectiveNow));
+  const nameCounts = countBackupSourceNames(ordered);
+  const labels = ordered.slice(0, 3).map((s) => {
     const displayName = disambiguatedBackupSourceName(s, nameCounts);
     const age = formatCompactLiveAge(s.lastReadingMs, nowMs) ?? s.age;
     return age ? `${displayName} (${age})` : displayName;
   });
-  if (sources.length > 3) labels.push(`${sources.length - 3} more`);
+  if (ordered.length > 3) labels.push(`${ordered.length - 3} more`);
   const list =
     labels.length === 1 ? labels[0] : `${labels.slice(0, -1).join(', ')} and ${labels.at(-1)}`;
   return `Backup telemetry is stale for ${list}. Protection status, job counts, and restore points show the last values received before polling stopped.`;

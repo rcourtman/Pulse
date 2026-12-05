@@ -816,7 +816,7 @@ describe('DockerApplications', () => {
       const detail = screen.getByTestId('docker-applications-stale-notice-detail');
       expect(detail).toHaveAttribute('aria-live', 'off');
       expect(detail).toHaveTextContent(
-        'Last Docker reading: docker-edge 2 hours ago, docker-prod 45 mins ago, docker-lab 18 mins ago and 1 more host.',
+        'Last Docker reading: docker-edge 2 hours ago, docker-prod 45 mins ago, docker-backup (no report for 22m) and 1 more host.',
       );
 
       // Narrowing search to the Go-zero-time host shows its telemetry_stale age fallback.

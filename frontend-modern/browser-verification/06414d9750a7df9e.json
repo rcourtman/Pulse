@@ -1,0 +1,54 @@
+{
+  "version": 1,
+  "base_sha": "f5a31bfaed6a1c8c206f60d8e8fe1121bfa82d4a",
+  "verified_at": "2026-12-05T20:14:31Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Storage/useStoragePageModel.ts",
+    "frontend-modern/src/features/docker/DockerNativeTableShared.tsx",
+    "frontend-modern/src/features/docker/dockerPageModel.ts",
+    "frontend-modern/src/features/platformPage/staleSourceSummary.ts",
+    "frontend-modern/src/features/proxmox/ProxmoxReplicationTable.tsx",
+    "frontend-modern/src/features/proxmox/proxmoxBackupStaleness.ts",
+    "frontend-modern/src/features/standalone/availabilityViewPresentation.ts",
+    "frontend-modern/src/features/truenas/TrueNASProtectionTable.tsx",
+    "frontend-modern/src/features/truenas/TrueNASStorageTopologyTable.tsx",
+    "frontend-modern/src/features/vmware/vmwarePageModel.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Storage/useStoragePageModel.ts": "079a6613ed66d9eafcd49792a467e0c49856b6aa07f6682a566f1442b1da166e",
+    "frontend-modern/src/features/docker/DockerNativeTableShared.tsx": "35fd677958fcdcf874a213ab8c25103559bc9e8230b424b76d9d620418390615",
+    "frontend-modern/src/features/docker/dockerPageModel.ts": "b8d77ffebeacf5f40e060a2e8e9e8d0a8405363a1fbf67c116723a1d321f92b0",
+    "frontend-modern/src/features/platformPage/staleSourceSummary.ts": "4123fa5d2864d004c04aee5ca2d4d8c25517338f2458ec17c4f0fb6e00904d99",
+    "frontend-modern/src/features/proxmox/ProxmoxReplicationTable.tsx": "b9c7017d727b64da187abc024f24bde84f87b02ad16076fe2b402e2333a9ac31",
+    "frontend-modern/src/features/proxmox/proxmoxBackupStaleness.ts": "4682a8a4863feae908e41da94a388b1ccf1b1a6999fc098a13508b0b8ad004ee",
+    "frontend-modern/src/features/standalone/availabilityViewPresentation.ts": "39dc39b79a36501e8cb679b7cc9b0ade5dfb029ff6ffc983f997bf4f6cb0edf7",
+    "frontend-modern/src/features/truenas/TrueNASProtectionTable.tsx": "23cfba47fb9b0ff511670efb203e568e03f8147cf6975e69c0a22e4fed5f737c",
+    "frontend-modern/src/features/truenas/TrueNASStorageTopologyTable.tsx": "56ba3326309de28800a92731346f2d3b00ab1afd26e9eece6309d3f532548721",
+    "frontend-modern/src/features/vmware/vmwarePageModel.ts": "2798d907f162593fbf3513e0a26294fda2cb294afb1e0411a2f99723d42bab98"
+  },
+  "routes": [
+    "/truenas",
+    "/proxmox/backups/coverage"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 900
+    }
+  ],
+  "states": [
+    "Paired production builds via pulse-worker-browser: unmodified base f5a31bfaed (before) vs candidate build (after) at fixed clock 2026-12-05T12:00:00.000Z in light and dark themes across 1440x900 desktop and 390x900 mobile (16 captures, 0px horizontal overflow, 0 page/console errors).",
+    "/truenas Overview with 5 stale systems (nas-auth-failed never delivered with Go zero lastSeen and no telemetry_stale detail, nas-vault 42m silent with fresh 5s agent, nas-archive Go zero lastSeen + 25m telemetry_stale detail, nas-edge 12m, nas-lab 8m) plus fresh nas-live: before showed 'Last TrueNAS reading: nas-vault 42 mins ago, nas-edge 12 mins ago, nas-lab 8 mins ago and 2 more systems.' hiding nas-auth-failed and nas-archive; after shows 'Last TrueNAS reading: nas-auth-failed (no reading time reported), nas-vault 42 mins ago, nas-archive (no report for 25m) and 2 more systems.' (role=status, aria-live=off).",
+    "/proxmox/backups/coverage with loaded PVE/PBS inventories and 5 stale backup sources (pbs-never never delivered, pbs-offsite 42m, pbs-archive Go zero lastSeen + 25m telemetry_stale detail, pve-z 18m with fresh 5s agent, pve-a 8m) plus fresh pve-ok and pbs-primary: before showed 'Last backup reading: pbs-offsite 42 mins ago, pve-z 18 mins ago, pve-a 8 mins ago and 2 more sources.' hiding pbs-never and pbs-archive; after shows 'Last backup reading: pbs-never (no reading time reported), pbs-offsite 42 mins ago, pbs-archive (no report for 25m) and 2 more sources.' (role=status, aria-live=off).",
+    "Pixel inspection of all 16 before/after screenshots via native image reads confirmed crisp light/dark contrast, clean 1-line desktop and 3-line 390px mobile wrapping, zero horizontal overflow, and preserved Systems table rows, Backup health strip, Backup jobs card, and Backup servers stale indicators with zero glance loss."
+  ],
+  "interactions": [
+    "Loaded /truenas and /proxmox/backups/coverage in light and dark themes at 1440x900 and 390x900 for both unmodified base and candidate production builds.",
+    "Fast-forwarded the Playwright clock by 60 seconds on both routes and verified timestamped ages ticked live while never-read and reportedAge items kept their positions: /truenas updated nas-vault from 42 mins ago to 43 mins ago, and /proxmox/backups/coverage updated pbs-offsite from 42 mins ago to 43 mins ago."
+  ]
+}

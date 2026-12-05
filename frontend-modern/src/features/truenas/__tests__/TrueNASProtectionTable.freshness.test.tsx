@@ -760,7 +760,7 @@ describe('TrueNASProtectionTable stale-reading UI', () => {
       const detail = screen.getByTestId('truenas-protection-stale-banner-detail');
       expect(detail).toHaveAttribute('aria-live', 'off');
       expect(detail).toHaveTextContent(
-        'Last TrueNAS reading: nas-east 2 hours ago, nas-core 45 mins ago, nas-lab 18 mins ago and 1 more system.',
+        'Last TrueNAS reading: nas-east 2 hours ago, nas-core 45 mins ago, nas-vault (no report for 31m) and 1 more system.',
       );
 
       // Searching for vault/cold narrows the detail line and exercises Go zero-time fallback.

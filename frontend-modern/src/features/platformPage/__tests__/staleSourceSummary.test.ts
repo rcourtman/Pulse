@@ -1,14 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import type { Resource } from '@/types/resource';
 import {
+  compareStaleSourceItems,
   describeStaleSourceItems,
   getSourceLastReadingMs,
+  parseStaleReportedAgeMs,
+  pickLongerReportedAge,
   summarizeStaleSourceItems,
 } from '../staleSourceSummary';
 
 const NOW = Date.UTC(2026, 11, 4, 12, 0, 0);
 const iso = (msAgo: number) => new Date(NOW - msAgo).toISOString();
+const MINUTE = 60_000;
 const HOUR = 3_600_000;
+const DAY = 86_400_000;
 
 const makeResource = (id: string, extra: Partial<Resource> = {}): Resource =>
   ({ id, name: id, type: 'agent', status: 'online', lastSeen: NOW, ...extra }) as Resource;
@@ -39,30 +44,93 @@ describe('staleSourceSummary', () => {
     }
   });
 
-  it('orders by longest silence and puts unknown times last', () => {
-    const resources = [
-      makeResource('fresh'),
-      makeResource('b-unknown', { sourceStatus: { truenas: { status: 'stale' } } }),
-      makeResource('recent', {
-        sourceStatus: { truenas: { status: 'stale', lastSeen: iso(HOUR) } },
-      }),
-      makeResource('oldest', {
-        sourceStatus: { truenas: { status: 'stale', lastSeen: iso(10 * HOUR) } },
-      }),
-      makeResource('a-unknown', { sourceStatus: { truenas: { status: 'stale' } } }),
-    ];
-    const items = summarizeStaleSourceItems(resources, 'truenas', (r) => r.id !== 'fresh');
-    expect(items.map((item) => item.id)).toEqual(['oldest', 'recent', 'a-unknown', 'b-unknown']);
+  it('parses backend reported staleness ages and picks the longer age when merging rows', () => {
+    expect(parseStaleReportedAgeMs('0m')).toBe(0);
+    expect(parseStaleReportedAgeMs('11m')).toBe(11 * MINUTE);
+    expect(parseStaleReportedAgeMs('2h')).toBe(2 * HOUR);
+    expect(parseStaleReportedAgeMs('3d')).toBe(3 * DAY);
+    expect(parseStaleReportedAgeMs('1h 30m')).toBe(90 * MINUTE);
+    expect(parseStaleReportedAgeMs('45s')).toBe(45_000);
+    expect(parseStaleReportedAgeMs('2w')).toBe(14 * DAY);
+    for (const invalid of [null, undefined, '', '   ', 'unknown', '-5m', '11x']) {
+      expect(parseStaleReportedAgeMs(invalid)).toBeNull();
+    }
+
+    expect(pickLongerReportedAge(null, '11m')).toBe('11m');
+    expect(pickLongerReportedAge('11m', null)).toBe('11m');
+    expect(pickLongerReportedAge('11m', '2h')).toBe('2h');
+    expect(pickLongerReportedAge('2h', '11m')).toBe('2h');
+    expect(pickLongerReportedAge('unknown', '15m')).toBe('15m');
   });
 
-  it('names one, two or three items with their ages', () => {
+  it('ranks never-read sources first and interleaves reported ages with timestamps longest silence first', () => {
+    const resources = [
+      makeResource('fresh'),
+      makeResource('pve-a', {
+        sourceStatus: { truenas: { status: 'stale', lastSeen: iso(8 * MINUTE) } },
+      }),
+      makeResource('b-never', {
+        sourceStatus: { truenas: { status: 'error', lastSeen: '0001-01-01T00:00:00Z' } },
+      }),
+      makeResource('pbs-archive', {
+        sourceStatus: { truenas: { status: 'stale', lastSeen: '0001-01-01T00:00:00Z' } },
+        health: { verdict: 'stale', reasons: [{ code: 'telemetry_stale', detail: '11m' }] },
+      }),
+      makeResource('pve-z', {
+        sourceStatus: { truenas: { status: 'stale', lastSeen: iso(18 * MINUTE) } },
+      }),
+      makeResource('pbs-offsite', {
+        sourceStatus: { truenas: { status: 'stale', lastSeen: iso(42 * MINUTE) } },
+      }),
+      makeResource('a-never', { sourceStatus: { truenas: { status: 'error' } } }),
+      makeResource('just-under-a-minute', {
+        sourceStatus: { truenas: { status: 'stale', lastSeen: '0001-01-01T00:00:00Z' } },
+        health: { verdict: 'stale', reasons: [{ code: 'telemetry_stale', detail: '0m' }] },
+      }),
+    ];
+    const items = summarizeStaleSourceItems(resources, 'truenas', (r) => r.id !== 'fresh', NOW);
+    expect(items.map((item) => item.id)).toEqual([
+      'a-never',
+      'b-never',
+      'pbs-offsite',
+      'pve-z',
+      'pbs-archive',
+      'pve-a',
+      'just-under-a-minute',
+    ]);
+  });
+
+  it('orders multiple reported-age-only items by longest silence rather than alphabetically', () => {
+    const items = summarizeStaleSourceItems(
+      [
+        makeResource('alpha', {
+          sourceStatus: { truenas: { status: 'stale' } },
+          health: { verdict: 'stale', reasons: [{ code: 'telemetry_stale', detail: '15m' }] },
+        }),
+        makeResource('zeta', {
+          sourceStatus: { truenas: { status: 'stale' } },
+          health: { verdict: 'stale', reasons: [{ code: 'telemetry_stale', detail: '2h' }] },
+        }),
+        makeResource('mid', {
+          sourceStatus: { truenas: { status: 'stale' } },
+          health: { verdict: 'stale', reasons: [{ code: 'telemetry_stale', detail: '45m' }] },
+        }),
+      ],
+      'truenas',
+      () => true,
+      NOW,
+    );
+    expect(items.map((item) => item.id)).toEqual(['zeta', 'mid', 'alpha']);
+  });
+
+  it('names one, two or three items with never-read first and reported ages in duration order', () => {
     const items = summarizeStaleSourceItems(
       [
         makeResource('nas01', {
           sourceStatus: { truenas: { status: 'stale', lastSeen: iso(2 * HOUR) } },
         }),
         makeResource('nas02', {
-          sourceStatus: { truenas: { status: 'stale', lastSeen: iso(HOUR) } },
+          sourceStatus: { truenas: { status: 'stale', lastSeen: iso(10 * MINUTE) } },
         }),
         makeResource('nas03', {
           sourceStatus: { truenas: { status: 'error' } },
@@ -72,22 +140,54 @@ describe('staleSourceSummary', () => {
       ] as Resource[],
       'truenas',
       () => true,
+      NOW,
     );
+    expect(items.map((item) => item.id)).toEqual(['nas04', 'nas01', 'nas03', 'nas02']);
     expect(describeStaleSourceItems(items.slice(0, 1), NOW, options)).toBe(
-      'Last TrueNAS reading: nas01 2 hours ago.',
-    );
-    expect(describeStaleSourceItems(items.slice(0, 2), NOW, options)).toBe(
-      'Last TrueNAS reading: nas01 2 hours ago and nas02 1 hour ago.',
-    );
-    expect(describeStaleSourceItems(items.slice(0, 3), NOW, options)).toBe(
-      'Last TrueNAS reading: nas01 2 hours ago, nas02 1 hour ago and nas03 (no report for 19m).',
-    );
-    expect(describeStaleSourceItems(items, NOW, options)).toBe(
-      'Last TrueNAS reading: nas01 2 hours ago, nas02 1 hour ago, nas03 (no report for 19m) and 1 more system.',
-    );
-    expect(describeStaleSourceItems(items.slice(3), NOW, options)).toBe(
       'Last TrueNAS reading: nas04 (no reading time reported).',
     );
+    expect(describeStaleSourceItems(items.slice(0, 2), NOW, options)).toBe(
+      'Last TrueNAS reading: nas04 (no reading time reported) and nas01 2 hours ago.',
+    );
+    expect(describeStaleSourceItems(items.slice(0, 3), NOW, options)).toBe(
+      'Last TrueNAS reading: nas04 (no reading time reported), nas01 2 hours ago and nas03 (no report for 19m).',
+    );
+    expect(describeStaleSourceItems(items, NOW, options)).toBe(
+      'Last TrueNAS reading: nas04 (no reading time reported), nas01 2 hours ago, nas03 (no report for 19m) and 1 more system.',
+    );
+  });
+
+  it('re-orders unsorted or tick-drifted items consistently with displayed ages at render time', () => {
+    const unsorted = [
+      { id: 'pve-a', name: 'pve-a', lastReadingMs: NOW - 8 * MINUTE, reportedAge: null },
+      { id: 'pbs-archive', name: 'pbs-archive', lastReadingMs: null, reportedAge: '11m' },
+      { id: 'pve-z', name: 'pve-z', lastReadingMs: NOW - 18 * MINUTE, reportedAge: null },
+      {
+        id: 'pbs-offsite',
+        name: 'pbs-offsite',
+        lastReadingMs: NOW - 42 * MINUTE,
+        reportedAge: null,
+      },
+    ];
+    expect(
+      describeStaleSourceItems(unsorted, NOW, {
+        sourceLabel: 'backup source',
+        moreNoun: ['more source', 'more sources'],
+      }),
+    ).toBe(
+      'Last backup source reading: pbs-offsite 42 mins ago, pve-z 18 mins ago, pbs-archive (no report for 11m) and 1 more source.',
+    );
+    // Five minutes later, pve-a has ticked to 13 mins ago while pbs-archive still reports 11m.
+    expect(
+      describeStaleSourceItems(unsorted, NOW + 5 * MINUTE, {
+        sourceLabel: 'backup source',
+        moreNoun: ['more source', 'more sources'],
+      }),
+    ).toBe(
+      'Last backup source reading: pbs-offsite 47 mins ago, pve-z 23 mins ago, pve-a 13 mins ago and 1 more source.',
+    );
+    expect(compareStaleSourceItems(unsorted[1], unsorted[0], NOW)).toBeLessThan(0);
+    expect(compareStaleSourceItems(unsorted[1], unsorted[0], NOW + 5 * MINUTE)).toBeGreaterThan(0);
   });
 
   it('counts other stale rows when no named item is stale, and is silent otherwise', () => {

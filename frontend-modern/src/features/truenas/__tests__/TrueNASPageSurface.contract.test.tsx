@@ -300,6 +300,60 @@ describe('TrueNASPageSurface contract', () => {
     }
   });
 
+  it('ranks never-read and longer reported-age systems ahead of shorter timestamped silence', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(Date.UTC(2026, 11, 5, 12, 0, 0));
+    try {
+      const at = (msAgo: number) => new Date(Date.now() - msAgo).toISOString();
+      setResources([
+        makeResource({
+          id: 'nas-lab',
+          name: 'nas-lab',
+          type: 'agent',
+          sourceStatus: { truenas: { status: 'stale', lastSeen: at(8 * 60_000) } },
+        }),
+        makeResource({
+          id: 'nas-edge',
+          name: 'nas-edge',
+          type: 'agent',
+          sourceStatus: { truenas: { status: 'stale', lastSeen: at(12 * 60_000) } },
+        }),
+        makeResource({
+          id: 'nas-archive',
+          name: 'nas-archive',
+          type: 'agent',
+          sourceStatus: { truenas: { status: 'stale', lastSeen: '0001-01-01T00:00:00Z' } },
+          health: { verdict: 'stale', reasons: [{ code: 'telemetry_stale', detail: '25m' }] },
+        }),
+        makeResource({
+          id: 'nas-vault',
+          name: 'nas-vault',
+          type: 'agent',
+          sourceStatus: { truenas: { status: 'stale', lastSeen: at(42 * 60_000) } },
+        }),
+        makeResource({
+          id: 'nas-auth-failed',
+          name: 'nas-auth-failed',
+          type: 'agent',
+          sourceStatus: {
+            truenas: {
+              status: 'error',
+              lastSeen: '0001-01-01T00:00:00Z',
+              error: 'API key unauthorized',
+            },
+          },
+        }),
+      ]);
+      render(() => <TrueNASPageSurface />);
+
+      expect(screen.getByTestId('truenas-overview-stale-detail')).toHaveTextContent(
+        'Last TrueNAS reading: nas-auth-failed (no reading time reported), nas-vault 42 mins ago, nas-archive (no report for 25m) and 2 more systems.',
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('counts stale alerts when no system is stale', () => {
     setResources([
       makeResource({ id: 'nas', type: 'agent', sourceStatus: { truenas: { status: 'pending' } } }),

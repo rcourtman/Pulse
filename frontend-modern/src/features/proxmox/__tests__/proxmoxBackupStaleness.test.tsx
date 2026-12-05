@@ -272,20 +272,35 @@ describe('proxmoxBackupStaleness pure model', () => {
         pbs: { status: 'error', lastSeen: '0001-01-01T00:00:00Z', error: 'refused' },
       },
     };
+    const neverReadPBS: Resource = {
+      ...makePBSServer('pbs-never', { stale: true }),
+      health: { verdict: 'critical', reasons: [{ code: 'offline' }] },
+      sourceStatus: {
+        pbs: { status: 'error', lastSeen: '0001-01-01T00:00:00Z', error: 'unauthorized' },
+      },
+    };
 
     const sources = collectStaleBackupSources(
-      [recentPVE, zeroTimestampPBS, midPBS, oldestPVE],
+      [recentPVE, zeroTimestampPBS, midPBS, neverReadPBS, oldestPVE],
       undefined,
       nowMs,
     );
-    expect(sources.map((s) => s.name)).toEqual(['pve-z', 'pbs-offsite', 'pve-a', 'pbs-zero']);
-    expect(sources[0]?.lastReadingMs).toBe(nowMs - 95 * 60_000);
-    expect(sources[0]?.age).toBe('1h');
+    expect(sources.map((s) => s.name)).toEqual([
+      'pbs-never',
+      'pve-z',
+      'pbs-offsite',
+      'pbs-zero',
+      'pve-a',
+    ]);
+    expect(sources[0]?.lastReadingMs).toBeNull();
+    expect(sources[0]?.age).toBeNull();
+    expect(sources[1]?.lastReadingMs).toBe(nowMs - 95 * 60_000);
+    expect(sources[1]?.age).toBe('1h');
     expect(sources[3]?.lastReadingMs).toBeNull();
     expect(sources[3]?.age).toBe('22m');
 
     expect(describeStaleBackupSources(sources, nowMs)).toBe(
-      'Backup telemetry is stale for pve-z (1h), pbs-offsite (32m), pve-a (7m) and 1 more. Protection status, job counts, and restore points show the last values received before polling stopped.',
+      'Backup telemetry is stale for pbs-never, pve-z (1h), pbs-offsite (32m) and 2 more. Protection status, job counts, and restore points show the last values received before polling stopped.',
     );
 
     // Duplicate names across clusters/providers are disambiguated.
@@ -802,13 +817,13 @@ describe('Proxmox Backups stale telemetry presentation', () => {
       const detail = screen.getByTestId('proxmox-backups-stale-banner-detail');
       expect(detail).toHaveAttribute('aria-live', 'off');
       expect(detail).toHaveTextContent(
-        'Last backup reading: pbs-offsite 42 mins ago, pve-z 18 mins ago, pve-a 8 mins ago and 1 more source.',
+        'Last backup reading: pbs-offsite 42 mins ago, pbs-archive (no report for 22m), pve-z 18 mins ago and 1 more source.',
       );
 
       // Advancing the clock ticks every timestamped source live.
       await vi.advanceTimersByTimeAsync(60_000);
       expect(detail).toHaveTextContent(
-        'Last backup reading: pbs-offsite 43 mins ago, pve-z 19 mins ago, pve-a 9 mins ago and 1 more source.',
+        'Last backup reading: pbs-offsite 43 mins ago, pbs-archive (no report for 22m), pve-z 19 mins ago and 1 more source.',
       );
 
       // Recovery clears the banner immediately.
