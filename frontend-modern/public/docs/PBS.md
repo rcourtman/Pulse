@@ -618,6 +618,36 @@ A count is not protection, verification, restore readiness or guest thaw. If a
 guest is unresponsive or freeze/thaw is uncertain, stop the display comparison
 and follow [Backup safety](VM_DISK_MONITORING.md#backup-safety).
 
+### PBS status and jobs work, but no backups are listed
+
+If a direct PBS connection shows server status, datastores, or jobs, yet lists
+**0** backups and PBS logs show no group or snapshot requests, check Pulse's
+backup-collection gates before changing PBS permissions or recreating tokens:
+
+1. **Global backup polling:** Open **Settings → System → Recovery** and check
+   that **Enable backup polling** is turned on (and that
+   `ENABLE_BACKUP_POLLING` is not set to `false` in the server environment).
+   When global backup polling is off, Pulse skips backup collection for every
+   PVE and PBS connection without logging an error.
+2. **Datastore scope and exclusions:** Open **Settings → Infrastructure →
+   Manage**, edit the PBS connection, and check that **Datastores** is enabled
+   and the affected datastore is not listed in **Exclude Datastores**.
+3. **Per-connection backup scope (`scope.backups`):** Pulse also stores a
+   per-connection backup-collection flag (`monitorBackups`). If a saved PBS
+   connection has it set to `false`, Pulse skips PBS backup collection silently
+   with no log line, and the PBS edit dialog currently has no **Backups**
+   toggle to show or change it. In a signed-in administrator browser tab, open
+   `/api/connections` on your Pulse server and find the matching PBS entry
+   (`"type": "pbs"`). Inspect `scope.backups` and `scope.datastores` locally;
+   do not paste the full response, cookies, or headers into a report.
+   - If `scope.backups` is `false`, removing and re-adding the PBS connection
+     creates it with backup collection enabled by default. Record any
+     **Exclude Datastores** entries first so you can re-enter them.
+   - If `scope.backups`, `scope.datastores`, and global **Enable backup
+     polling** are all enabled and the datastore is not excluded, report the
+     Pulse version, whether the datastore appears under **Backup servers**, and
+     whether PBS access logs show any group or snapshot requests.
+
 ### Stale PBS readings and unread datastore capacity
 
 In **Proxmox → Backups**, the **Backup servers** table separates fresh PBS
