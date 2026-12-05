@@ -1207,6 +1207,64 @@ class AlertingOutageHelpDocsTest(unittest.TestCase):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, adaptive_doc)
 
+    def test_pbs_pmg_inflight_finalization_docs_match_source(self):
+        adaptive_doc = " ".join(
+            (ROOT / "docs/monitoring/ADAPTIVE_POLLING.md")
+            .read_text(encoding="utf-8")
+            .split()
+        )
+        pbs_doc = (ROOT / "docs/PBS.md").read_text(encoding="utf-8")
+        pbs_mirror = (ROOT / "frontend-modern/public/docs/PBS.md").read_text(
+            encoding="utf-8"
+        )
+        self.assertEqual(pbs_doc, pbs_mirror)
+        pbs_norm = " ".join(pbs_doc.split())
+
+        pmg_doc = (ROOT / "docs/MAIL_GATEWAY.md").read_text(encoding="utf-8")
+        pmg_mirror = (ROOT / "frontend-modern/public/docs/MAIL_GATEWAY.md").read_text(
+            encoding="utf-8"
+        )
+        self.assertEqual(pmg_doc, pmg_mirror)
+        pmg_norm = " ".join(pmg_doc.split())
+
+        metrics_go = (ROOT / "internal/monitoring/metrics.go").read_text(encoding="utf-8")
+        self.assertIn('"poll_inflight"', metrics_go)
+        self.assertIn('"instance_type"', metrics_go)
+
+        pbs_pmg_go = (ROOT / "internal/monitoring/monitor_pbs_pmg.go").read_text(
+            encoding="utf-8"
+        )
+        pbs_body = pbs_pmg_go.split("func (m *Monitor) pollPBSInstance(", 1)[1].split(
+            "\nfunc (m *Monitor) ", 1
+        )[0]
+        pmg_body = pbs_pmg_go.split("func (m *Monitor) pollPMGInstance(", 1)[1].split(
+            "\nfunc (m *Monitor) ", 1
+        )[0]
+
+        for label, body in (("pbs", pbs_body), ("pmg", pmg_body)):
+            with self.subTest(instance_type=label):
+                inc_idx = body.index(f'm.pollMetrics.IncInFlight("{label}")')
+                dec_idx = body.index(f'defer m.pollMetrics.DecInFlight("{label}")')
+                finalizer_idx = body.index("defer func() {")
+                self.assertLess(inc_idx, dec_idx)
+                self.assertLess(dec_idx, finalizer_idx)
+
+        for phrase in (
+            "`pulse_monitor_poll_inflight`",
+            "`pbs` and `pmg` polls stay incremented until scheduler accounting, freshness accounting, and PBS publication return, so a contended finalizer is not reported idle.",
+        ):
+            with self.subTest(adaptive_phrase=phrase):
+                self.assertIn(phrase, adaptive_doc)
+
+        self.assertIn(
+            '`pulse_monitor_poll_inflight{instance_type="pbs"}` incremented until scheduler accounting, freshness accounting, and PBS publication return, so a poll waiting in finalization does not appear idle.',
+            pbs_norm,
+        )
+        self.assertIn(
+            '`pulse_monitor_poll_inflight{instance_type="pmg"}`, which stays incremented until scheduler and freshness accounting return so a contended finalizer does not appear idle',
+            pmg_norm,
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

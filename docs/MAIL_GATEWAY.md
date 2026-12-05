@@ -158,6 +158,9 @@ keeps the gateway online. On those builds, compare the reading time and PMG's
 own view directly. While PMG readings are stale, check whether the connection is
 paused in **Settings → Infrastructure**, check
 [poll-progress signals](ALERTING.md#warn-when-expected-polls-stop-succeeding)
+(including `pulse_monitor_poll_inflight{instance_type="pmg"}`, which stays
+incremented until scheduler and freshness accounting return so a contended
+finalizer does not appear idle)
 and the [bounded Pulse log readers](TROUBLESHOOTING.md#inspect-notification-logs),
 and rely on PMG's own queue view until fresh polls resume.
 
