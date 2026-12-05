@@ -3,7 +3,6 @@ package monitoring
 import (
 	"sync"
 	"testing"
-	"testing/synctest"
 	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
@@ -31,52 +30,122 @@ func scrapeDeliveryHealthCheckAge(t *testing.T, reg *prometheus.Registry) float6
 	return 0
 }
 
-func TestNotificationDeliveryHealthCheckAgeAcrossMonitors(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		reg := prometheus.NewPedanticRegistry()
-		metrics := newPollMetrics(reg)
-		first := &Monitor{pollMetrics: metrics}
-		second := &Monitor{pollMetrics: metrics}
-		scrape := func(wantSeconds float64) {
-			t.Helper()
-			// Scraping an unfinished check must not acquire Monitor.mu
-			// or the projection lock already held by the check itself.
-			first.mu.Lock()
-			defer first.mu.Unlock()
-			require.Equal(t, wantSeconds, scrapeDeliveryHealthCheckAge(t, reg))
+func waitForDeliveryHealthCheckAge(t *testing.T, reg *prometheus.Registry, minimum float64) float64 {
+	t.Helper()
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		age := scrapeDeliveryHealthCheckAge(t, reg)
+		if age >= minimum {
+			return age
 		}
-		startCheck := func(m *Monitor) func() {
-			manager := alerts.NewManagerWithDataDir(t.TempDir())
-			t.Cleanup(manager.Stop)
-			reading, release, done := make(chan struct{}), make(chan struct{}), make(chan struct{})
-			go func() {
-				defer close(done)
-				m.projectNotificationDeliveryHealth(manager, func() notifications.DeliveryHealth {
-					close(reading)
-					<-release
-					return notifications.ClassifyQueueHealth(nil)
-				})
-			}()
-			stop := sync.OnceFunc(func() {
-				close(release)
-				<-done
-			})
-			t.Cleanup(stop)
-			<-reading
-			return stop
+		if time.Now().After(deadline) {
+			t.Fatalf("evaluation waiting for Monitor.mu: scrape age = %gs, want at least %gs", age, minimum)
 		}
+		time.Sleep(5 * time.Millisecond)
+	}
+}
 
-		scrape(0)
-		stopFirst := startCheck(first)
-		time.Sleep(20 * time.Second)
-		scrape(20)
-		stopSecond := startCheck(second)
-		time.Sleep(10 * time.Second)
-		scrape(30)
-		stopFirst()
-		scrape(10)
-		stopSecond()
-		scrape(0)
-		t.Log("scrape ages: idle=0s, held=20s and 30s, younger check alone=10s, completed=0s")
+func TestNotificationDeliveryHealthCheckAgeAcrossMonitors(t *testing.T) {
+	reg := prometheus.NewPedanticRegistry()
+	metrics := newPollMetrics(reg)
+	require.Zero(t, scrapeDeliveryHealthCheckAge(t, reg))
+	newMonitor := func() *Monitor {
+		manager := alerts.NewManagerWithDataDir(t.TempDir())
+		t.Cleanup(manager.Stop)
+		return &Monitor{
+			pollMetrics:     metrics,
+			alertManager:    manager,
+			notificationMgr: &notifications.NotificationManager{},
+		}
+	}
+
+	// A periodic check can get stuck before it even checks the cadence.
+	first := newMonitor()
+	first.mu.Lock()
+	releaseMonitor := sync.OnceFunc(first.mu.Unlock)
+	first.deliveryHealthProjectionMu.Lock()
+	releaseFirstProjection := sync.OnceFunc(first.deliveryHealthProjectionMu.Unlock)
+	firstDone := make(chan struct{})
+	go func() {
+		defer close(firstDone)
+		first.evaluateNotificationDelivery(time.Now())
+	}()
+	t.Cleanup(func() {
+		releaseMonitor()
+		releaseFirstProjection()
+		<-firstDone
 	})
+
+	// Mutex waits use real time. The assertion depends on a rising gauge
+	// while that lock is held, not on a guessed goroutine startup delay.
+	firstAge := waitForDeliveryHealthCheckAge(t, reg, 0.02)
+	firstAgeObserved := time.Now()
+	releaseMonitor()
+	awaitHealthEvaluationAdmission(t, first)
+
+	// A concurrent queue-health reconciliation uses the same process-wide
+	// series, but its younger start cannot replace the first check's age.
+	second := newMonitor()
+	second.deliveryHealthProjectionMu.Lock()
+	releaseSecondProjection := sync.OnceFunc(second.deliveryHealthProjectionMu.Unlock)
+	secondStarted := time.Now()
+	secondDone := make(chan struct{})
+	go func() {
+		defer close(secondDone)
+		second.reconcileNotificationDelivery()
+	}()
+	t.Cleanup(func() {
+		releaseSecondProjection()
+		<-secondDone
+	})
+	awaitHealthEvaluationAdmission(t, second)
+
+	scrapeBegan := time.Now()
+	combinedAge := scrapeDeliveryHealthCheckAge(t, reg)
+	require.GreaterOrEqual(t, combinedAge, firstAge+scrapeBegan.Sub(firstAgeObserved).Seconds(),
+		"the first check retains its start time across the handoff to projection")
+	require.Greater(t, combinedAge, scrapeBegan.Sub(secondStarted).Seconds(),
+		"the oldest unfinished check determines the process-wide age")
+	releaseFirstProjection()
+	<-firstDone
+
+	secondAge := scrapeDeliveryHealthCheckAge(t, reg)
+	require.Positive(t, secondAge)
+	require.LessOrEqual(t, secondAge, time.Since(secondStarted).Seconds(),
+		"the second evaluation is the only one still unfinished")
+	releaseSecondProjection()
+	<-secondDone
+	require.Zero(t, scrapeDeliveryHealthCheckAge(t, reg))
+	t.Logf("scraped %.3fs before cadence admission, %.3fs for overlapping checks, %.3fs for the younger check alone, and 0s after both returned", firstAge, combinedAge, secondAge)
+}
+
+func TestNotificationDeliveryHealthCheckAgeClearsOnThrottle(t *testing.T) {
+	reg := prometheus.NewPedanticRegistry()
+	m := &Monitor{pollMetrics: newPollMetrics(reg), lastDeliveryHealthCheck: time.Now()}
+	last := m.lastDeliveryHealthCheck
+	m.mu.Lock()
+	releaseMonitor := sync.OnceFunc(m.mu.Unlock)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		m.evaluateNotificationDelivery(last.Add(time.Second))
+	}()
+	t.Cleanup(func() {
+		releaseMonitor()
+		<-done
+	})
+	waitForDeliveryHealthCheckAge(t, reg, 0.001)
+	releaseMonitor()
+	<-done
+	require.Equal(t, last, m.lastDeliveryHealthCheck, "the periodic evaluation must still be throttled")
+	require.Zero(t, scrapeDeliveryHealthCheckAge(t, reg), "an evaluation that returns without reading must not leave a sample aging")
+}
+
+func awaitHealthEvaluationAdmission(t *testing.T, m *Monitor) {
+	t.Helper()
+	require.Eventually(t, func() bool {
+		m.mu.RLock()
+		defer m.mu.RUnlock()
+		return !m.lastDeliveryHealthCheck.IsZero()
+	}, 2*time.Second, 5*time.Millisecond, "the check must pass cadence admission")
 }
