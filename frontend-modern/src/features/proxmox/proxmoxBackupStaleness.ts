@@ -3,7 +3,12 @@ import {
   getResourceStaleness,
   hasUnrelatedImpairedSourceFor,
 } from '@/features/platformPage/resourceStaleness';
+import {
+  getSourceLastReadingMs,
+  type StaleSourceItem,
+} from '@/features/platformPage/staleSourceSummary';
 import type { Resource } from '@/types/resource';
+import { formatRelativeTime } from '@/utils/format';
 import { getResourceSourceStatus } from '@/utils/resourceSourceHealth';
 import { asTrimmedString } from '@/utils/stringUtils';
 import type { RecoverableArtifact, WorkloadCoverageRow } from './proxmoxBackupRecoveryModel';
@@ -15,6 +20,7 @@ export interface StaleBackupSource {
   instance?: string;
   node?: string;
   age: string | null;
+  lastReadingMs: number | null;
   error?: string;
   detail: string;
 }
@@ -47,11 +53,25 @@ const IMPAIRED_HEALTH = new Set([
 const norm = (value: unknown): string =>
   typeof value === 'string' ? value.trim().toLowerCase() : '';
 
+const formatCompactLiveAge = (lastReadingMs: number | null, nowMs?: number): string | null => {
+  if (lastReadingMs === null || nowMs === undefined) return null;
+  const rel = formatRelativeTime(lastReadingMs, { compact: true, emptyText: '', now: nowMs });
+  if (!rel || rel === 'just now' || rel === '—') return null;
+  return rel.replace(/\s+ago$/i, '').trim() || null;
+};
+
 export const resolveProxmoxSourceStaleness = (
   resource: Resource,
   kind: 'proxmox' | 'pbs',
   subjectOverride?: string,
-): { name: string; age: string | null; error?: string; reason: string } | null => {
+  nowMs?: number,
+): {
+  name: string;
+  age: string | null;
+  lastReadingMs: number | null;
+  error?: string;
+  reason: string;
+} | null => {
   const source = getResourceSourceStatus(resource, kind);
   const srcStatus = norm(source?.status);
   const connHealth = norm(
@@ -90,7 +110,8 @@ export const resolveProxmoxSourceStaleness = (
         asTrimmedString(resource.platformId) ||
         asTrimmedString(resource.name) ||
         'Proxmox');
-  const age = staleness?.age ?? null;
+  const lastReadingMs = getSourceLastReadingMs(resource, kind);
+  const age = formatCompactLiveAge(lastReadingMs, nowMs) ?? staleness?.age ?? null;
   const ageSuffix = age ? ` (last report ${age} ago)` : '';
   const reason =
     error && age
@@ -110,7 +131,7 @@ export const resolveProxmoxSourceStaleness = (
                 ? `${label} connection for ${name} is degraded`
                 : `No recent ${label} report from ${name}`;
 
-  return { name, age, ...(error ? { error } : {}), reason };
+  return { name, age, lastReadingMs, ...(error ? { error } : {}), reason };
 };
 
 export const getPBSServerPollStaleness = (server: Resource): PBSServerPollStaleness | null => {
@@ -155,10 +176,13 @@ export const isPBSServerPollStale = (server: Resource): boolean =>
 const toStaleSource = (
   resource: Resource,
   provider: 'proxmox-pve' | 'proxmox-pbs',
+  nowMs?: number,
 ): StaleBackupSource | null => {
   const hit = resolveProxmoxSourceStaleness(
     resource,
     provider === 'proxmox-pbs' ? 'pbs' : 'proxmox',
+    undefined,
+    nowMs,
   );
   if (!hit) return null;
   const isPBS = provider === 'proxmox-pbs';
@@ -178,6 +202,7 @@ const toStaleSource = (
           : asTrimmedString(resource.parentName)) ||
         undefined,
     age: hit.age,
+    lastReadingMs: hit.lastReadingMs,
     ...(hit.error ? { error: hit.error } : {}),
     detail: hit.reason,
   };
@@ -186,21 +211,55 @@ const toStaleSource = (
 export const collectStaleBackupSources = (
   servers: readonly Resource[] | undefined,
   workloads?: readonly Resource[] | undefined,
+  nowMs?: number,
 ): StaleBackupSource[] => {
   const byKey = new Map<string, StaleBackupSource>();
   const add = (entry: StaleBackupSource | null) => {
     if (!entry) return;
     const key = `${entry.provider}\u0000${norm(entry.instance)}\u0000${norm(entry.node || entry.name)}`;
-    if (!byKey.has(key)) byKey.set(key, entry);
+    const existing = byKey.get(key);
+    if (!existing) {
+      byKey.set(key, entry);
+      return;
+    }
+    const earliestLastReadingMs =
+      existing.lastReadingMs === null
+        ? entry.lastReadingMs
+        : entry.lastReadingMs === null
+          ? existing.lastReadingMs
+          : Math.min(existing.lastReadingMs, entry.lastReadingMs);
+    const preferEntry =
+      entry.lastReadingMs !== null &&
+      (existing.lastReadingMs === null || entry.lastReadingMs < existing.lastReadingMs);
+    const mergedError =
+      (preferEntry ? entry.error : existing.error) ?? (preferEntry ? existing.error : entry.error);
+    byKey.set(key, {
+      ...(preferEntry ? entry : existing),
+      lastReadingMs: earliestLastReadingMs,
+      age: (preferEntry ? entry.age : existing.age) ?? (preferEntry ? existing.age : entry.age),
+      ...(mergedError ? { error: mergedError } : {}),
+    });
   };
   for (const r of servers ?? []) {
-    if (r.type === 'pbs') add(toStaleSource(r, 'proxmox-pbs'));
+    if (r.type === 'pbs') add(toStaleSource(r, 'proxmox-pbs', nowMs));
     else if (r.type === 'agent' && resolveProxmoxPlatformScope(r) === 'proxmox-pve') {
-      add(toStaleSource(r, 'proxmox-pve'));
+      add(toStaleSource(r, 'proxmox-pve', nowMs));
     }
   }
-  for (const w of workloads ?? []) add(toStaleSource(w, 'proxmox-pve'));
-  return [...byKey.values()].sort((a, b) => a.name.localeCompare(b.name));
+  for (const w of workloads ?? []) add(toStaleSource(w, 'proxmox-pve', nowMs));
+  // Longest silence first; sources with no recorded reading timestamp go last.
+  return [...byKey.values()].sort((a, b) => {
+    if (a.lastReadingMs !== b.lastReadingMs) {
+      if (a.lastReadingMs === null) return 1;
+      if (b.lastReadingMs === null) return -1;
+      return a.lastReadingMs - b.lastReadingMs;
+    }
+    return (
+      a.name.localeCompare(b.name) ||
+      a.provider.localeCompare(b.provider) ||
+      (a.instance ?? '').localeCompare(b.instance ?? '')
+    );
+  });
 };
 
 export const collectStaleWorkloadNotices = (
@@ -214,11 +273,53 @@ export const collectStaleWorkloadNotices = (
   return map;
 };
 
+const disambiguatedBackupSourceName = (
+  source: StaleBackupSource,
+  nameCounts: ReadonlyMap<string, number>,
+): string => {
+  if ((nameCounts.get(norm(source.name)) ?? 0) <= 1) return source.name;
+  if (
+    source.provider === 'proxmox-pve' &&
+    source.instance &&
+    norm(source.instance) !== norm(source.name)
+  ) {
+    return `${source.name} (${source.instance})`;
+  }
+  return `${source.name} (${source.provider === 'proxmox-pbs' ? 'PBS' : 'PVE'})`;
+};
+
+const countBackupSourceNames = (sources: readonly StaleBackupSource[]): Map<string, number> => {
+  const counts = new Map<string, number>();
+  for (const source of sources) {
+    const key = norm(source.name);
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  return counts;
+};
+
+export const toStaleBackupSourceItems = (
+  sources: readonly StaleBackupSource[],
+): StaleSourceItem[] => {
+  const nameCounts = countBackupSourceNames(sources);
+  return sources.map((source) => ({
+    id: `${source.provider}:${source.instance ?? ''}:${source.node ?? source.name}`,
+    name: disambiguatedBackupSourceName(source, nameCounts),
+    lastReadingMs: source.lastReadingMs,
+    reportedAge: source.age,
+  }));
+};
+
 export const describeStaleBackupSources = (
   sources: readonly StaleBackupSource[],
+  nowMs?: number,
 ): string | null => {
   if (sources.length === 0) return null;
-  const labels = sources.slice(0, 3).map((s) => (s.age ? `${s.name} (${s.age})` : s.name));
+  const nameCounts = countBackupSourceNames(sources);
+  const labels = sources.slice(0, 3).map((s) => {
+    const displayName = disambiguatedBackupSourceName(s, nameCounts);
+    const age = formatCompactLiveAge(s.lastReadingMs, nowMs) ?? s.age;
+    return age ? `${displayName} (${age})` : displayName;
+  });
   if (sources.length > 3) labels.push(`${sources.length - 3} more`);
   const list =
     labels.length === 1 ? labels[0] : `${labels.slice(0, -1).join(', ')} and ${labels.at(-1)}`;
