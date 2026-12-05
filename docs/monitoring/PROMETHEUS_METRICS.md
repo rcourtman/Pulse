@@ -54,6 +54,7 @@ a standard HTTP method, or `other` on builds that report registered patterns.
 | `pulse_monitor_node_poll_last_success_timestamp` | Gauge | Unix timestamp of last node success. |
 | `pulse_monitor_node_poll_staleness_seconds` | Gauge | Seconds since the last successful node poll, measured at scrape time. |
 | `pulse_monitor_agent_report_apply_age_seconds` | Gauge | Seconds the oldest active Host, Docker (including Podman), or Kubernetes agent report apply has been running, measured at scrape time. Process-wide, without labels, and zero if none. |
+| `pulse_monitor_connection_alert_check_age_seconds` | Gauge | Seconds since the oldest unfinished periodic connection-alert check started, measured at scrape time. Process-wide, without labels, and zero if none. |
 
 ### Check whether polling is still running
 
@@ -441,6 +442,21 @@ Do not reset the breaker, change settings or restart Pulse to make a result appe
 | `pulse_alerts_suppressed_total` | Counter | Alerts suppressed by `reason` (quiet_hours, rate_limit, duplicate, etc.). |
 | `pulse_alerts_rate_limited_total` | Counter | Alerts suppressed due to rate limiting. |
 | `pulse_alert_duration_seconds` | Histogram | Time from alert fire to resolve (by `type`). |
+
+### Check whether connection-alert checks are waiting
+
+Provider polls can keep succeeding while Pulse waits for the connection
+ledger or for a connection-alert check to finish. Compare
+`pulse_monitor_connection_alert_check_age_seconds` on successive fresh
+scrapes of the same Pulse server. A rising age shows an unfinished check,
+even if the provider polls are still returning. It stays visible during
+shutdown until the accepted check returns.
+
+The gauge covers the periodic check for connection health alerts, not all
+threshold rules or notification delivery. It does not identify a connection
+or workspace, or say which part of the check is waiting. Zero means no
+unfinished check was measured; it does not prove an eligible connection was
+evaluated. A missing series is not zero.
 
 ### Check whether an open threshold alert was reevaluated
 
