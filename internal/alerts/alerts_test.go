@@ -22885,7 +22885,8 @@ func TestIntentCheckpointRetriesFailedWrite(t *testing.T) {
 // A slow checkpoint must not turn an alert burst into one blocked worker per
 // mutation. Exercise the real asynchronous entry point and real JSON writer.
 func TestAsyncActiveCheckpointBurstIsBounded(t *testing.T) {
-	t.Parallel()
+	// The goroutine profile below includes workers from other managers.
+	// Keep this test serial so parallel checkpoint tests cannot inflate it.
 	dir := t.TempDir()
 	id, alert := testNewCanonicalAlert("checkpoint-host", "metric-threshold:cpu", "host", "cpu")
 	now := time.Now().UTC()
