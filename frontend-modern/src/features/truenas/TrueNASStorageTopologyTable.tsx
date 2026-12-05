@@ -39,8 +39,10 @@ import {
 } from '@/features/platformPage/PlatformResourceDetailTableRow';
 import { getResourceStaleness } from '@/features/platformPage/resourceStaleness';
 import {
+  compareStaleSourceItems,
   describeStaleSourceItems,
   getSourceLastReadingMs,
+  pickLongerReportedAge,
   type StaleSourceItem,
 } from '@/features/platformPage/staleSourceSummary';
 import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
@@ -367,13 +369,6 @@ const trueNASSystemDisplayName = (system: Resource): string =>
   asTrimmedString(system.truenas?.hostname) ||
   system.id;
 
-const compareStaleSourceItems = (a: StaleSourceItem, b: StaleSourceItem): number => {
-  if (a.lastReadingMs === b.lastReadingMs) return a.name.localeCompare(b.name);
-  if (a.lastReadingMs === null) return 1;
-  if (b.lastReadingMs === null) return -1;
-  return a.lastReadingMs - b.lastReadingMs;
-};
-
 const TrueNASStorageStaleDetail = (props: { items: readonly StaleSourceItem[] }) => {
   const now = useRelativeTimeNow();
   const detail = () =>
@@ -573,12 +568,10 @@ export const TrueNASStorageTopologyTable: Component<{
         ) {
           existing.lastReadingMs = lastReadingMs;
         }
-        if (!existing.reportedAge && reportedAge) {
-          existing.reportedAge = reportedAge;
-        }
+        existing.reportedAge = pickLongerReportedAge(existing.reportedAge, reportedAge);
       }
     }
-    return [...byOwner.values()].sort(compareStaleSourceItems);
+    return [...byOwner.values()].sort((a, b) => compareStaleSourceItems(a, b));
   });
 
   return (

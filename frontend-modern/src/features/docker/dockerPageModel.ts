@@ -1,6 +1,8 @@
 import { getResourceStaleness } from '@/features/platformPage/resourceStaleness';
 import {
+  compareStaleSourceItems,
   getSourceLastReadingMs,
+  pickLongerReportedAge,
   type StaleSourceItem,
 } from '@/features/platformPage/staleSourceSummary';
 import { getResourceSourceStatus } from '@/utils/resourceSourceHealth';
@@ -321,9 +323,7 @@ export const summarizeStaleDockerApplicationHosts = (
       if (ms !== null && (lastReadingMs === null || ms < lastReadingMs)) {
         lastReadingMs = ms;
       }
-      if (!reportedAge) {
-        reportedAge = getResourceStaleness(resource)?.age ?? null;
-      }
+      reportedAge = pickLongerReportedAge(reportedAge, getResourceStaleness(resource)?.age ?? null);
     }
     const name =
       entry.hostLabel !== '—'
@@ -346,17 +346,10 @@ export const summarizeStaleDockerApplicationHosts = (
       ) {
         existing.lastReadingMs = lastReadingMs;
       }
-      if (!existing.reportedAge && reportedAge) {
-        existing.reportedAge = reportedAge;
-      }
+      existing.reportedAge = pickLongerReportedAge(existing.reportedAge, reportedAge);
     }
   }
-  return [...byHost.values()].sort((a, b) => {
-    if (a.lastReadingMs === b.lastReadingMs) return a.name.localeCompare(b.name);
-    if (a.lastReadingMs === null) return 1;
-    if (b.lastReadingMs === null) return -1;
-    return a.lastReadingMs - b.lastReadingMs;
-  });
+  return [...byHost.values()].sort((a, b) => compareStaleSourceItems(a, b));
 };
 
 // Keep failure/attention verdicts ahead of staleness so operators still see

@@ -12,7 +12,9 @@ import {
   getResourceStaleness,
 } from '@/features/platformPage/resourceStaleness';
 import {
+  compareStaleSourceItems,
   getSourceLastReadingMs,
+  pickLongerReportedAge,
   type StaleSourceItem,
 } from '@/features/platformPage/staleSourceSummary';
 import { getSimpleStatusIndicator, type StatusIndicator } from '@/utils/status';
@@ -293,9 +295,7 @@ export const summarizeStaleVmwareSources = (
     ) {
       existing.lastReadingMs = lastReadingMs;
     }
-    if (existing.reportedAge === null && reportedAge !== null) {
-      existing.reportedAge = reportedAge;
-    }
+    existing.reportedAge = pickLongerReportedAge(existing.reportedAge, reportedAge);
   }
 
   const items: StaleSourceItem[] = Array.from(grouped.values())
@@ -305,12 +305,7 @@ export const summarizeStaleVmwareSources = (
       lastReadingMs,
       reportedAge,
     }))
-    .sort((a, b) => {
-      if (a.lastReadingMs === b.lastReadingMs) return a.name.localeCompare(b.name);
-      if (a.lastReadingMs === null) return 1;
-      if (b.lastReadingMs === null) return -1;
-      return a.lastReadingMs - b.lastReadingMs;
-    });
+    .sort((a, b) => compareStaleSourceItems(a, b));
 
   return { items, hasResourceFallback };
 };

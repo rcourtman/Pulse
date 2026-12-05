@@ -1008,7 +1008,7 @@ describe('TrueNASStorageTopologyTable', () => {
       const detail = screen.getByTestId('truenas-storage-stale-notice-detail');
       expect(detail).toHaveAttribute('aria-live', 'off');
       expect(detail).toHaveTextContent(
-        'Last TrueNAS reading: nas-east 2 hours ago, nas-core 45 mins ago, nas-lab 18 mins ago and 1 more system.',
+        'Last TrueNAS reading: nas-east 2 hours ago, nas-core 45 mins ago, nas-vault (no report for 27m) and 1 more system.',
       );
 
       // Switching to Physical disks narrows the named stale sources to nas-east only.

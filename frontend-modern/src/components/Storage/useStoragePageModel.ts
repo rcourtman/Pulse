@@ -12,7 +12,11 @@ import {
   getPhysicalDiskHostLabel,
 } from '@/features/storageBackups/diskPresentation';
 import { getStorageRecordHostLabel } from '@/features/storageBackups/recordPresentation';
-import type { StaleSourceItem } from '@/features/platformPage/staleSourceSummary';
+import {
+  compareStaleSourceItems,
+  pickLongerReportedAge,
+  type StaleSourceItem,
+} from '@/features/platformPage/staleSourceSummary';
 import {
   resolvePhysicalDiskMetricResourceId,
   resolveStorageRecordMetricResourceId,
@@ -77,16 +81,9 @@ const groupStaleSourceItems = (
     ) {
       existing.lastReadingMs = entry.lastReadingMs;
     }
-    if (!existing.reportedAge && entry.reportedAge) {
-      existing.reportedAge = entry.reportedAge;
-    }
+    existing.reportedAge = pickLongerReportedAge(existing.reportedAge, entry.reportedAge);
   }
-  return Array.from(grouped.values()).sort((a, b) => {
-    if (a.lastReadingMs === b.lastReadingMs) return a.name.localeCompare(b.name);
-    if (a.lastReadingMs === null) return 1;
-    if (b.lastReadingMs === null) return -1;
-    return a.lastReadingMs - b.lastReadingMs;
-  });
+  return Array.from(grouped.values()).sort((a, b) => compareStaleSourceItems(a, b));
 };
 
 type UseStoragePageModelOptions = {

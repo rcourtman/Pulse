@@ -4,6 +4,7 @@ import {
   hasUnrelatedImpairedSourceFor,
 } from '@/features/platformPage/resourceStaleness';
 import {
+  compareStaleSourceItems,
   getSourceLastReadingMs,
   type StaleSourceItem,
 } from '@/features/platformPage/staleSourceSummary';
@@ -161,12 +162,7 @@ export const summarizeStaleAvailabilityChecks = (
         reportedAge: getResourceStaleness(resource)?.age ?? null,
       };
     })
-    .sort((left, right) => {
-      if (left.lastReadingMs === right.lastReadingMs) return left.name.localeCompare(right.name);
-      if (left.lastReadingMs === null) return 1;
-      if (right.lastReadingMs === null) return -1;
-      return left.lastReadingMs - right.lastReadingMs;
-    });
+    .sort((left, right) => compareStaleSourceItems(left, right, nowMs));
 };
 
 /**

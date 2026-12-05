@@ -296,6 +296,38 @@ describe('AvailabilityChecksTable stale-readings banner', () => {
     expect(screen.getByTestId('availability-checks-stale-banner-detail')).toHaveTextContent(
       'Last availability check reading: Legacy Endpoint (no report for 19m).',
     );
+
+    const shortTimestamped = makeCheck('short-ts', 'Fast Check', {
+      lastChecked: new Date(BASE_NOW - 8 * 60_000).toISOString(),
+    });
+    const longerTimestamped = makeCheck('long-ts', 'Core Check', {
+      lastChecked: new Date(BASE_NOW - 40 * 60_000).toISOString(),
+    });
+    const neverRead = makeCheck(
+      'never-read',
+      'Broken Probe',
+      {
+        pollIntervalSeconds: undefined,
+        lastChecked: undefined,
+        probeOutcome: 'indeterminate',
+        lastError: PROBE_AGENT_STALE_ERROR,
+      },
+      {
+        sourceStatus: {
+          availability: { status: 'stale', lastSeen: '0001-01-01T00:00:00Z' },
+        },
+      } as Partial<Resource>,
+    );
+    const ordered = summarizeStaleAvailabilityChecks(
+      [shortTimestamped, backendStale, longerTimestamped, neverRead],
+      BASE_NOW,
+    );
+    expect(ordered.map((item) => item.id)).toEqual([
+      'never-read',
+      'long-ts',
+      'backend-stale',
+      'short-ts',
+    ]);
   });
 
   it('tracks active search and status filters and hides when filtered rows have no stale checks', () => {

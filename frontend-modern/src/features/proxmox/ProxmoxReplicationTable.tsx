@@ -54,8 +54,10 @@ import {
 } from '@/features/platformPage/platformSearchSuggestions';
 import { getResourceStaleness } from '@/features/platformPage/resourceStaleness';
 import {
+  compareStaleSourceItems,
   describeStaleSourceItems,
   getSourceLastReadingMs,
+  pickLongerReportedAge,
   type StaleSourceItem,
 } from '@/features/platformPage/staleSourceSummary';
 import { asTrimmedString } from '@/utils/stringUtils';
@@ -124,9 +126,10 @@ const buildProxmoxNodeStaleSource = (
       if (candidateMs !== null && (lastReadingMs === null || candidateMs < lastReadingMs)) {
         lastReadingMs = candidateMs;
       }
-      if (!reportedAge) {
-        reportedAge = getResourceStaleness(candidate)?.age ?? null;
-      }
+      reportedAge = pickLongerReportedAge(
+        reportedAge,
+        getResourceStaleness(candidate)?.age ?? null,
+      );
     }
   }
   const name = isInstanceFallback ? asTrimmedString(subjectOverride) || stale.name : stale.name;
@@ -954,16 +957,12 @@ export const ProxmoxReplicationTable: Component<{
       ) {
         existing.lastReadingMs = resolved.source.lastReadingMs;
       }
-      if (!existing.reportedAge && resolved.source.reportedAge) {
-        existing.reportedAge = resolved.source.reportedAge;
-      }
+      existing.reportedAge = pickLongerReportedAge(
+        existing.reportedAge,
+        resolved.source.reportedAge,
+      );
     }
-    const items = Array.from(byId.values()).sort((a, b) => {
-      if (a.lastReadingMs === b.lastReadingMs) return a.name.localeCompare(b.name);
-      if (a.lastReadingMs === null) return 1;
-      if (b.lastReadingMs === null) return -1;
-      return a.lastReadingMs - b.lastReadingMs;
-    });
+    const items = Array.from(byId.values()).sort((a, b) => compareStaleSourceItems(a, b));
     return { items, hasInstanceFallback };
   });
   const countForStatus = (value: ReplicationStatusFilter): number => filterByStatus(value).length;

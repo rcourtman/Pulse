@@ -36,10 +36,84 @@ export const getSourceLastReadingMs = (resource: Resource, source: string): numb
   return ms;
 };
 
+const REPORTED_AGE_UNIT_MS: Record<string, number> = {
+  s: 1_000,
+  m: 60_000,
+  h: 3_600_000,
+  d: 86_400_000,
+  w: 7 * 86_400_000,
+};
+const REPORTED_AGE_FULL_PATTERN = /^\s*(?:\d+\s*[smhdw]\s*)+$/i;
+const REPORTED_AGE_TOKEN_PATTERN = /(\d+)\s*([smhdw])/gi;
+
+// Parse backend health staleness durations emitted by formatHealthAge ("11m",
+// "2h", "3d", plus compound or seconds/weeks forms) into milliseconds so items
+// without a provider lastSeen timestamp sort on the same silence scale as
+// timestamped items.
+export const parseStaleReportedAgeMs = (age: string | null | undefined): number | null => {
+  if (typeof age !== 'string') return null;
+  const trimmed = age.trim();
+  if (!trimmed || !REPORTED_AGE_FULL_PATTERN.test(trimmed)) return null;
+  let totalMs = 0;
+  REPORTED_AGE_TOKEN_PATTERN.lastIndex = 0;
+  let match: RegExpExecArray | null;
+  while ((match = REPORTED_AGE_TOKEN_PATTERN.exec(trimmed)) !== null) {
+    const value = Number.parseInt(match[1], 10);
+    const unitMs = REPORTED_AGE_UNIT_MS[match[2].toLowerCase()];
+    if (!Number.isFinite(value) || !unitMs) return null;
+    totalMs += value * unitMs;
+  }
+  return Number.isFinite(totalMs) ? totalMs : null;
+};
+
+// Keep the longer backend-reported silence age when collapsing multiple stale
+// rows belonging to the same source.
+export const pickLongerReportedAge = (
+  existing: string | null,
+  candidate: string | null,
+): string | null => {
+  if (!candidate) return existing;
+  if (!existing) return candidate;
+  const existingMs = parseStaleReportedAgeMs(existing);
+  const candidateMs = parseStaleReportedAgeMs(candidate);
+  if (candidateMs !== null && (existingMs === null || candidateMs > existingMs)) {
+    return candidate;
+  }
+  return existing;
+};
+
+const getStaleSilenceMs = (item: StaleSourceItem, now: number): number | null => {
+  if (item.lastReadingMs !== null) {
+    return now - item.lastReadingMs;
+  }
+  return parseStaleReportedAgeMs(item.reportedAge);
+};
+
+// Never-read sources (no provider lastSeen and no parseable reportedAge) rank
+// first so a source that has never delivered since startup is never hidden
+// behind "N more". Sources with a known silence duration follow, longest
+// silence first across both provider timestamps and backend reported ages.
+export const compareStaleSourceItems = (
+  a: StaleSourceItem,
+  b: StaleSourceItem,
+  now = Date.now(),
+): number => {
+  const silenceA = getStaleSilenceMs(a, now);
+  const silenceB = getStaleSilenceMs(b, now);
+  if (silenceA === null && silenceB === null) {
+    return a.name.localeCompare(b.name);
+  }
+  if (silenceA === null) return -1;
+  if (silenceB === null) return 1;
+  if (silenceA !== silenceB) return silenceB - silenceA;
+  return a.name.localeCompare(b.name);
+};
+
 export const summarizeStaleSourceItems = (
   resources: readonly Resource[],
   source: string,
   isStale: (resource: Resource) => boolean,
+  now = Date.now(),
 ): StaleSourceItem[] =>
   resources
     .filter(isStale)
@@ -49,13 +123,7 @@ export const summarizeStaleSourceItems = (
       lastReadingMs: getSourceLastReadingMs(resource, source),
       reportedAge: getResourceStaleness(resource)?.age ?? null,
     }))
-    // Longest silence first; an item with no recorded reading goes last.
-    .sort((a, b) => {
-      if (a.lastReadingMs === b.lastReadingMs) return a.name.localeCompare(b.name);
-      if (a.lastReadingMs === null) return 1;
-      if (b.lastReadingMs === null) return -1;
-      return a.lastReadingMs - b.lastReadingMs;
-    });
+    .sort((a, b) => compareStaleSourceItems(a, b, now));
 
 type Noun = readonly [singular: string, plural: string];
 
@@ -93,8 +161,9 @@ export const describeStaleSourceItems = (
     if (affected === 0 || !options.affectedNoun) return null;
     return `Affected: ${pluralize(affected, options.affectedNoun)}.`;
   }
-  const named = items.slice(0, STALE_SOURCE_ITEMS_NAMED).map((item) => describeItem(item, now));
-  const remaining = items.length - named.length;
+  const ordered = [...items].sort((a, b) => compareStaleSourceItems(a, b, now));
+  const named = ordered.slice(0, STALE_SOURCE_ITEMS_NAMED).map((item) => describeItem(item, now));
+  const remaining = ordered.length - named.length;
   const list =
     remaining > 0
       ? `${named.join(', ')} and ${pluralize(remaining, options.moreNoun)}`

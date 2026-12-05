@@ -34,7 +34,9 @@ import {
 } from './TrueNASTableFrame';
 import { getPlatformResourceDetailRowClass } from '@/features/platformPage/PlatformResourceDetailTableRow';
 import {
+  compareStaleSourceItems,
   describeStaleSourceItems,
+  pickLongerReportedAge,
   type StaleSourceItem,
 } from '@/features/platformPage/staleSourceSummary';
 import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
@@ -336,13 +338,6 @@ const buildProtectionDetailSections = (
   ]);
 };
 
-const compareStaleSourceItems = (a: StaleSourceItem, b: StaleSourceItem): number => {
-  if (a.lastReadingMs === b.lastReadingMs) return a.name.localeCompare(b.name);
-  if (a.lastReadingMs === null) return 1;
-  if (b.lastReadingMs === null) return -1;
-  return a.lastReadingMs - b.lastReadingMs;
-};
-
 const TrueNASProtectionStaleDetail = (props: { items: readonly StaleSourceItem[] }) => {
   const now = useRelativeTimeNow();
   const detail = () =>
@@ -444,12 +439,10 @@ export const TrueNASProtectionTable: Component<{
         ) {
           existing.lastReadingMs = lastReadingMs;
         }
-        if (!existing.reportedAge && reportedAge) {
-          existing.reportedAge = reportedAge;
-        }
+        existing.reportedAge = pickLongerReportedAge(existing.reportedAge, reportedAge);
       }
     }
-    return [...bySystem.values()].sort(compareStaleSourceItems);
+    return [...bySystem.values()].sort((a, b) => compareStaleSourceItems(a, b));
   });
 
   return (

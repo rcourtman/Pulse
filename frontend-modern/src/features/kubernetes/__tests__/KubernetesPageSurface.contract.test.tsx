@@ -481,7 +481,7 @@ describe('KubernetesPageSurface contract', () => {
       renderSurface();
 
       expect(screen.getByTestId('kubernetes-stale-readings-detail')).toHaveTextContent(
-        'Last Kubernetes reading: alpha (no report for 19m) and beta (no reading time reported).',
+        'Last Kubernetes reading: beta (no reading time reported) and alpha (no report for 19m).',
       );
     } finally {
       vi.useRealTimers();
