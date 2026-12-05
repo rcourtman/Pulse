@@ -277,7 +277,11 @@ function getStaticStringLiteral(node) {
   if (node.type === 'Literal' && typeof node.value === 'string') {
     return node.value;
   }
-  if (node.type === 'TemplateLiteral' && node.expressions.length === 0 && node.quasis.length === 1) {
+  if (
+    node.type === 'TemplateLiteral' &&
+    node.expressions.length === 0 &&
+    node.quasis.length === 1
+  ) {
     return node.quasis[0].value.cooked ?? node.quasis[0].value.raw;
   }
   return null;
@@ -294,9 +298,7 @@ function isDocumentReceiver(node) {
 function isWindowReceiver(node) {
   const target = unwrapChainExpression(node);
   if (!target) return false;
-  return (
-    target.type === 'Identifier' && (target.name === 'window' || target.name === 'globalThis')
-  );
+  return target.type === 'Identifier' && (target.name === 'window' || target.name === 'globalThis');
 }
 
 const pulseCssGuardPlugin = {

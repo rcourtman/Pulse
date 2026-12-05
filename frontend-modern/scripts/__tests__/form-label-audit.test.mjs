@@ -332,7 +332,9 @@ describe('form label audit', () => {
     expect(result.stderr).toContain('element with role="dialog" must have an accessible name');
     expect(result.stderr).toContain('element with role="alertdialog" must have an accessible name');
     expect(
-      result.stderr.match(/element with role="(?:dialog|alertdialog)" must have an accessible name/g),
+      result.stderr.match(
+        /element with role="(?:dialog|alertdialog)" must have an accessible name/g,
+      ),
     ).toHaveLength(2);
   });
 
@@ -348,9 +350,7 @@ describe('form label audit', () => {
     </>;`);
 
     expect(result.status).toBe(1);
-    expect(
-      result.stderr.match(/native <iframe> must specify a non-empty title/g),
-    ).toHaveLength(2);
+    expect(result.stderr.match(/native <iframe> must specify a non-empty title/g)).toHaveLength(2);
   });
 
   it('rejects javascript: URLs in JSX href, src, action, and formAction attributes', () => {

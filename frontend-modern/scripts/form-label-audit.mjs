@@ -646,7 +646,9 @@ for (const sourcePath of sourceFiles.sort()) {
           if (!ts.isJsxAttribute(attribute) || !attribute.initializer) continue;
           const attrName = attribute.name.getText(sourceFile);
           if (jsxUrlAttributes.has(attrName) && hasJavascriptUrlScheme(attribute.initializer)) {
-            const attrPos = sourceFile.getLineAndCharacterOfPosition(attribute.getStart(sourceFile));
+            const attrPos = sourceFile.getLineAndCharacterOfPosition(
+              attribute.getStart(sourceFile),
+            );
             diagnostics.push(
               `${relativePath}:${attrPos.line + 1}:${attrPos.character + 1} ` +
                 `JSX ${attrName} must not use a javascript: URL`,
