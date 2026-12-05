@@ -3,7 +3,9 @@ package hostagent
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
+	"io"
 	"net"
 	"os"
 	"os/exec"
@@ -73,8 +75,18 @@ func NewDefaultCollector() SystemCollector {
 	return &defaultCollector{}
 }
 
+const defaultCommandCancelReapGrace = 2 * time.Second
+
+var (
+	errCommandWaitAbandoned = errors.New("command did not exit after cancellation")
+	errCommandWedged        = errors.New("command previously hung after cancellation and has not exited")
+)
+
 type defaultCollector struct {
-	metrics hostmetrics.Collector
+	metrics         hostmetrics.Collector
+	cancelReapGrace time.Duration
+	wedgedMu        sync.Mutex
+	wedgedCommands  map[string]int
 }
 
 // hostInfoWithContext and recoverHostInfo are seams so the Windows host-ID
@@ -214,9 +226,12 @@ func writePrivateAgentState(collector SystemCollector, filename string, data []b
 }
 
 func (c *defaultCollector) CommandCombinedOutput(ctx context.Context, name string, arg ...string) (string, error) {
-	cmd := exec.CommandContext(ctx, name, arg...)
-	out, err := cmd.CombinedOutput()
-	return string(out), err
+	output := &lockedCombinedBuffer{}
+	err := c.runCommandCombinedOutput(ctx, output, name, arg...)
+	if errors.Is(err, errCommandWaitAbandoned) || errors.Is(err, errCommandWedged) {
+		return "", err
+	}
+	return output.String(), err
 }
 
 func (c *defaultCollector) CommandCombinedOutputLimited(
@@ -229,14 +244,134 @@ func (c *defaultCollector) CommandCombinedOutputLimited(
 		return "", fmt.Errorf("command output limit must be positive")
 	}
 	output := &limitedCombinedBuffer{limit: maxBytes}
-	cmd := exec.CommandContext(ctx, name, arg...)
-	cmd.Stdout = output
-	cmd.Stderr = output
-	err := cmd.Run()
+	err := c.runCommandCombinedOutput(ctx, output, name, arg...)
+	if errors.Is(err, errCommandWaitAbandoned) || errors.Is(err, errCommandWedged) {
+		return "", err
+	}
 	if output.Exceeded() {
 		return output.String(), fmt.Errorf("command output exceeds %d bytes", maxBytes)
 	}
 	return output.String(), err
+}
+
+func (c *defaultCollector) commandCancelGrace() time.Duration {
+	if c.cancelReapGrace > 0 {
+		return c.cancelReapGrace
+	}
+	return defaultCommandCancelReapGrace
+}
+
+func (c *defaultCollector) isCommandWedged(name string) bool {
+	c.wedgedMu.Lock()
+	defer c.wedgedMu.Unlock()
+	return c.wedgedCommands[name] > 0
+}
+
+func (c *defaultCollector) incrementWedgedLocked(name string) {
+	if c.wedgedCommands == nil {
+		c.wedgedCommands = make(map[string]int)
+	}
+	c.wedgedCommands[name]++
+}
+
+func (c *defaultCollector) decrementWedgedLocked(name string) {
+	if c.wedgedCommands == nil {
+		return
+	}
+	if c.wedgedCommands[name] <= 1 {
+		delete(c.wedgedCommands, name)
+		return
+	}
+	c.wedgedCommands[name]--
+}
+
+func (c *defaultCollector) runCommandCombinedOutput(
+	ctx context.Context,
+	output io.Writer,
+	name string,
+	arg ...string,
+) error {
+	if c.isCommandWedged(name) {
+		return fmt.Errorf("%w: %s", errCommandWedged, name)
+	}
+
+	grace := c.commandCancelGrace()
+	cmd := exec.CommandContext(ctx, name, arg...)
+	cmd.Stdout = output
+	cmd.Stderr = output
+	cmd.WaitDelay = grace
+
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	return c.waitCommandWithGrace(ctx, name, grace, cmd.Wait)
+}
+
+// waitCommandWithGrace prevents an un-reapable child process (such as a process
+// stuck in kernel uninterruptible sleep or a recursive-fault zombie after a GPU
+// driver Oops) from blocking the host report loop forever in waitid after SIGKILL.
+func (c *defaultCollector) waitCommandWithGrace(
+	ctx context.Context,
+	name string,
+	grace time.Duration,
+	waitFn func() error,
+) error {
+	type waitState struct {
+		finished  bool
+		abandoned bool
+	}
+	state := &waitState{}
+	waitCh := make(chan error, 1)
+
+	go func() {
+		err := waitFn()
+		c.wedgedMu.Lock()
+		state.finished = true
+		if state.abandoned {
+			c.decrementWedgedLocked(name)
+		}
+		c.wedgedMu.Unlock()
+		waitCh <- err
+	}()
+
+	select {
+	case err := <-waitCh:
+		return err
+	case <-ctx.Done():
+		timer := time.NewTimer(grace)
+		defer timer.Stop()
+		select {
+		case err := <-waitCh:
+			return err
+		case <-timer.C:
+			c.wedgedMu.Lock()
+			if state.finished {
+				c.wedgedMu.Unlock()
+				return <-waitCh
+			}
+			state.abandoned = true
+			c.incrementWedgedLocked(name)
+			c.wedgedMu.Unlock()
+			return fmt.Errorf("%w: command %s did not exit within %v after cancellation: %w", errCommandWaitAbandoned, name, grace, ctx.Err())
+		}
+	}
+}
+
+type lockedCombinedBuffer struct {
+	mu     sync.Mutex
+	buffer bytes.Buffer
+}
+
+func (b *lockedCombinedBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buffer.Write(p)
+}
+
+func (b *lockedCombinedBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buffer.String()
 }
 
 func (c *defaultCollector) LookPath(file string) (string, error) {

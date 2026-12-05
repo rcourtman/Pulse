@@ -106,3 +106,59 @@ func TestEvaluateResourceHealthMatchesCanonicalAliases(t *testing.T) {
 		t.Fatalf("alias alert verdict = %q, want critical", got.Verdict)
 	}
 }
+
+func TestEvaluateResourceHealthUsesStaleSourceAgeOnMultiSourceResource(t *testing.T) {
+	now := time.Date(2026, 12, 5, 10, 50, 0, 0, time.UTC)
+	agentLast := now.Add(-7 * time.Hour)
+	dockerLast := now.Add(-5 * time.Second)
+
+	resource := Resource{
+		ID:       "host-tower",
+		Type:     ResourceTypeAgent,
+		Status:   StatusOnline,
+		LastSeen: dockerLast,
+		Agent: &AgentData{
+			Stale:        true,
+			LastReportAt: &agentLast,
+		},
+		SourceStatus: map[DataSource]SourceStatus{
+			SourceAgent:  {Status: "stale", LastSeen: agentLast},
+			SourceDocker: {Status: "online", LastSeen: dockerLast},
+		},
+	}
+
+	// Without alerts, the stale verdict must report the stale source age (7h), not 0m from Docker.
+	health := EvaluateResourceHealth(resource, nil, now)
+	if health.Verdict != HealthStale {
+		t.Fatalf("verdict = %q, want stale (%+v)", health.Verdict, health)
+	}
+	if len(health.Reasons) != 1 || health.Reasons[0] != (ResourceHealthReason{Code: "telemetry_stale", Detail: "7h"}) {
+		t.Fatalf("reasons = %+v, want [{telemetry_stale 7h}]", health.Reasons)
+	}
+
+	// Behind a critical alert, the trailing telemetry_stale reason must also report 7h.
+	health = EvaluateResourceHealth(resource, []ResourceHealthAlert{{ResourceID: "host-tower", Level: "critical", Type: "host-offline"}}, now)
+	if health.Verdict != HealthCritical || len(health.Reasons) != 2 {
+		t.Fatalf("critical health = %+v, want 2 reasons", health)
+	}
+	if health.Reasons[1] != (ResourceHealthReason{Code: "telemetry_stale", Detail: "7h"}) {
+		t.Fatalf("trailing reason = %+v, want {telemetry_stale 7h}", health.Reasons[1])
+	}
+
+	// When multiple sources are stale, pick the oldest stale timestamp deterministically.
+	resource.SourceStatus[SourceDocker] = SourceStatus{Status: "stale", LastSeen: now.Add(-20 * time.Minute)}
+	health = EvaluateResourceHealth(resource, nil, now)
+	if len(health.Reasons) != 1 || health.Reasons[0].Detail != "7h" {
+		t.Fatalf("multi-stale reasons = %+v, want 7h", health.Reasons)
+	}
+
+	// When stale SourceStatus lacks LastSeen, fall back to Agent.LastReportAt before resource.LastSeen.
+	resource.SourceStatus = map[DataSource]SourceStatus{
+		SourceAgent:  {Status: "stale"},
+		SourceDocker: {Status: "online", LastSeen: dockerLast},
+	}
+	health = EvaluateResourceHealth(resource, nil, now)
+	if len(health.Reasons) != 1 || health.Reasons[0].Detail != "7h" {
+		t.Fatalf("agent fallback reasons = %+v, want 7h", health.Reasons)
+	}
+}
