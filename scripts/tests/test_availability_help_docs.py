@@ -213,6 +213,35 @@ class AvailabilityHelpDocsTest(unittest.TestCase):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, self.guide)
 
+    def test_watchdog_progress_safeguards_match_source(self) -> None:
+        task_queue_go = (ROOT / "internal/monitoring/task_queue.go").read_text(encoding="utf-8")
+        intake_go = (
+            ROOT / "internal/monitoring/agent_report_apply_progress.go"
+        ).read_text(encoding="utf-8")
+
+        for marker in (
+            "!entry.claimRetired && reschedule != pollNotStarted && reschedule != pollDeferredByBreaker",
+            "q.claimProgress.forget(key)",
+        ):
+            with self.subTest(task_queue_marker=marker):
+                self.assertIn(marker, task_queue_go)
+
+        for marker in (
+            "const agentReportApplyStallAfter = 3 * time.Minute",
+            "now.Sub(p.returnedAt) < after",
+        ):
+            with self.subTest(intake_marker=marker):
+                self.assertIn(marker, intake_go)
+
+        for phrase in (
+            "deferred by an open circuit breaker keeps its retry slot without counting as poll progress",
+            "Removing a claimed target forgets its earlier poll returns immediately",
+            "retired worker cannot vouch for a replacement under the same scheduler key",
+            "only for the three-minute stall window",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, self.guide)
+
     def test_build_stage_push_checks_not_mentioned(self) -> None:
         self.assertNotIn("push check", self.guide.lower())
         self.assertNotIn("push checks", self.guide.lower())

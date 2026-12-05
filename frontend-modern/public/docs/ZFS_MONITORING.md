@@ -110,7 +110,10 @@ match.
   (**Some storage pool readings are stale.** `Capacity, usage, and health for
   affected pools show the last successful poll, not current conditions.`),
   hiding automatically when filters narrow to current-only pools or live
-  reporting recovers. Clear
+  reporting recovers. The banner also shows a live-ticking detail line naming
+  up to three affected storage sources longest silence first (naming shared
+  cluster pools by pool name instead of `Shared`), showing each source's last
+  reading age, and counting any additional stale sources. Clear
   ZFS storage pool rows switch to amber **Stale** (leaving **Status: Healthy**
   and joining **Status: Needs attention** and **Status: Warning**), while
   **Degraded**, **Faulted**, **Offline**, and open alert headlines stay visible
