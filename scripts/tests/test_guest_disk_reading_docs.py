@@ -154,6 +154,61 @@ class GuestDiskReadingDocsTest(unittest.TestCase):
         ):
             self.assertIn(phrase, permissions)
 
+    def test_qemu_agent_column_help_matches_workloads_source(self):
+        guide = (ROOT / "docs/VM_DISK_MONITORING.md").read_text(encoding="utf-8")
+        self.assertEqual(
+            guide.encode("utf-8"),
+            (ROOT / "frontend-modern/public/docs/VM_DISK_MONITORING.md").read_bytes(),
+        )
+        col_heading = "### Check QEMU guest-agent versions in Workloads\n"
+        self.assertEqual(guide.count(col_heading), 1)
+        section = " ".join(guide.split(col_heading, 1)[1].split("\n## ", 1)[0].split())
+
+        model = (
+            ROOT / "frontend-modern/src/components/Workloads/guestRowModel.tsx"
+        ).read_text(encoding="utf-8")
+        controls = (
+            ROOT / "frontend-modern/src/components/Workloads/useWorkloadsControlsState.ts"
+        ).read_text(encoding="utf-8")
+        selectors = (
+            ROOT / "frontend-modern/src/components/Workloads/workloadSelectors.ts"
+        ).read_text(encoding="utf-8")
+        row = (
+            ROOT / "frontend-modern/src/components/Workloads/GuestRow.tsx"
+        ).read_text(encoding="utf-8")
+        hook = (
+            ROOT / "frontend-modern/src/hooks/useWorkloads.ts"
+        ).read_text(encoding="utf-8")
+
+        self.assertIn("qemuAgentVersion: 'wide'", model)
+        self.assertIn("label: 'QEMU agent'", model)
+        self.assertIn("defaultHidden: true", model)
+        self.assertIn("resolveWorkloadType(guest) === 'vm'", model)
+        self.assertIn("hasQemuAgentVersionData", controls)
+        self.assertIn("['backup', 'qemuAgentVersion']", controls)
+        self.assertIn("getWorkloadQemuAgentVersion(guest)", selectors)
+        self.assertIn("sortKey === 'info' || sortKey === 'qemuAgentVersion'", selectors)
+        self.assertIn("naturalTextCollator.compare(aStr, bStr)", selectors)
+        self.assertIn("Proxmox reports no QEMU guest-agent version for this VM", row)
+        self.assertIn("qemuAgentVersion:", hook)
+        self.assertIn("agentVersion: resource.agent?.agentVersion", hook)
+
+        for phrase in (
+            "wide screen",
+            "**QEMU agent**",
+            "hidden by default",
+            "saved column layouts",
+            "at least one VM in the current view reports a QEMU guest-agent version",
+            "narrow or phone layouts",
+            "orders versions naturally",
+            "unreported versions last",
+            "search matches the reported version string",
+            "separate from an in-guest **Pulse Agent**",
+            "show `—`",
+            "sends no guest-agent probes",
+        ):
+            self.assertIn(phrase, section)
+
 
 if __name__ == "__main__":
     unittest.main()
