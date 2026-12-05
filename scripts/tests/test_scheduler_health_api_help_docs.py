@@ -312,6 +312,13 @@ class SchedulerHealthAPIHelpDocsTest(unittest.TestCase):
             work_progress,
         )
         self.assertIn("beginDeliveryHealthCheck(", system_alerts)
+        eval_body = system_alerts.split(
+            "func (m *Monitor) evaluateNotificationDeliveryAt(", 1
+        )[1].split("\nfunc ", 1)[0]
+        self.assertLess(
+            eval_body.index("beginDeliveryHealthCheck("),
+            eval_body.index("m.mu.Lock()"),
+        )
         self.assertIn('Name:      "poll_errors_total"', metrics)
         self.assertIn('Name:      "node_poll_errors_total"', metrics)
         self.assertIn("stdErrors.Is(err, context.DeadlineExceeded)", metrics)
@@ -325,7 +332,7 @@ class SchedulerHealthAPIHelpDocsTest(unittest.TestCase):
         for phrase in (
             "`pulse_monitor_agent_report_apply_age_seconds` for unfinished Host, Docker, or Kubernetes agent report applies",
             "`pulse_monitor_connection_alert_check_age_seconds` for unfinished periodic connection-alert checks",
-            "`pulse_monitor_notification_delivery_health_check_age_seconds` for unfinished notification delivery-health checks (periodic or immediate after a queue-health change)",
+            "`pulse_monitor_notification_delivery_health_check_age_seconds` for unfinished notification delivery-health checks (periodic or immediate after a queue-health change, measured from before monitor-lock admission so a check waiting to read monitor state before its cadence check also raises the age, while a check that skips the queue read on cadence stops being measured when it returns)",
             "`pulse_monitor_poll_errors_total` / `pulse_monitor_node_poll_errors_total` (`error_type=\"timeout\"` versus `error_type=\"canceled\"`) to separate genuine poll deadlines from explicit shutdown or replacement cancellations",
         ):
             with self.subTest(api_scheduler_phrase=phrase):

@@ -762,7 +762,12 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
         for phrase in (
             "**Proxmox → Backups** (`/proxmox/backups`)",
             "optional stale host agent on a Proxmox host does not mark backup telemetry stale",
-            "`Backup telemetry is stale for <sources>. Protection status, job counts, and restore points show the last values received before polling stopped.`",
+            "**Some Proxmox backup readings are stale.** `Protection status, job counts, and restore points show the last values received before polling stopped.`",
+            "live-ticking detail line (`Last backup reading: ...`) naming up to three quiet PVE nodes or PBS servers, longest silence first",
+            "disambiguating namesake sources with `(<instance>)` or `(PBS)` / `(PVE)`",
+            "`more source` / `more sources`",
+            "without re-announcing the status region",
+            "stays visible while **Backup servers** remain mounted during inventory failures or loading",
             "**Backup health** switches a green protected verdict indicator to amber and adds `· Stale data`",
             "**Backup jobs** adds `· Stale data` in its header while keeping **Last 24h** pills and 14-day bars intact",
             "`Stale · <age>` or `Stale data`, or `Stale` on compact phone layouts",
@@ -840,6 +845,11 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
         ):
             self.assertIn(marker, staleness)
         self.assertIn("data-stale-backup-sources", backups_table)
+        self.assertIn("Some Proxmox backup readings are stale.", backups_table)
+        self.assertIn("sourceLabel: 'backup'", backups_table)
+        self.assertIn("moreNoun: ['more source', 'more sources']", backups_table)
+        self.assertIn('aria-live="off"', backups_table)
+        self.assertIn("export const toStaleBackupSourceItems =", staleness)
         self.assertIn("hasStaleTextMatch(coverageRowStaleNotice(row), term)", backups_table)
         self.assertIn("hasStaleTextMatch(artifactStaleNotice(artifact), term)", backups_table)
         self.assertIn("props.staleNotice && props.verdict.tone === 'protected' ? 'attention' : props.verdict.tone", strip)
