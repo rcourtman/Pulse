@@ -53,6 +53,7 @@ a standard HTTP method, or `other` on builds that report registered patterns.
 | `pulse_monitor_node_poll_errors_total` | Counter | Node poll failures by `error_type`. |
 | `pulse_monitor_node_poll_last_success_timestamp` | Gauge | Unix timestamp of last node success. |
 | `pulse_monitor_node_poll_staleness_seconds` | Gauge | Seconds since the last successful node poll, measured at scrape time. |
+| `pulse_monitor_agent_report_apply_age_seconds` | Gauge | Seconds the oldest active Host, Docker (including Podman), or Kubernetes agent report apply has been running, measured at scrape time. Process-wide, without labels, and zero if none. |
 
 ### Check whether polling is still running
 
@@ -721,3 +722,28 @@ does not mean polling is running if the scheduler itself has stalled. Breaker
 series can also outlive paused or removed connections until Pulse restarts, so
 scope alerts to connections you still expect Pulse to poll. See
 [Check whether backoff still explains the wait](#check-whether-backoff-still-explains-the-wait).
+
+**Wedged agent report application.** On builds that expose
+`pulse_monitor_agent_report_apply_age_seconds`, this example fires when the
+oldest unfinished Host, Docker (including Podman), or Kubernetes agent report
+apply has been running for more than 180 seconds, matching the three-minute
+threshold used by Pulse's external watchdog. Replace `job="pulse"` with your
+scrape job and keep both fresh-scrape guards so a cached sample does not keep
+the alert firing while Pulse is unobserved.
+
+```promql
+(
+  pulse_monitor_agent_report_apply_age_seconds{job="pulse"} > 180
+)
+and on (job, instance) (up{job="pulse"} == 1)
+and on (job, instance) (time() - timestamp(up{job="pulse"}) < 90)
+```
+
+If this alert disappears during a scrape gap, check the **Expected Pulse scrape
+unavailable** alert above before treating it as recovery. A value of `0` means
+no agent report apply is currently in flight, not that agents are reporting or
+that an earlier apply succeeded. Because the gauge has no labels and spans all
+workspaces served by that process, it cannot identify which agent is stuck, and
+it does not cover Proxmox registration checks. Compare it with
+[server-side agent request counters](#check-whether-agent-requests-finished)
+and readings from the affected agent to verify recovery.
