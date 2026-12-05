@@ -560,6 +560,135 @@ describe('eslint UI safety and dark-mode contrast guardrails', () => {
     expect(testErrors).toEqual([]);
   });
 
+  it('blocks modern raw-HTML sinks, dynamic script/plugin elements, unsafe setAttribute, document.domain, wildcard postMessage, and dangerous navigation URLs', async () => {
+    const errors = await lintSnippet(
+      'src/features/alerts/UnsafeBrowserApiPanel.tsx',
+      `
+        export function run(el: HTMLElement, target: Window, suffix: string) {
+          (el as unknown as { setHTMLUnsafe(html: string): void }).setHTMLUnsafe('<img src=x>');
+          (Document as unknown as { parseHTMLUnsafe(html: string): Document }).parseHTMLUnsafe('<p>raw</p>');
+          document.createElement('script');
+          document.createElement('iframe');
+          document.createElement('object');
+          document.createElement('embed');
+          document.createElement('applet');
+          document.createElement('base');
+          el.setAttribute('srcdoc', '<p>raw</p>');
+          el.setAttribute('onclick', 'alert(1)');
+          el.setAttribute('href', 'vbscript:msgbox(1)');
+          el.setAttribute('src', \`data:text/html,\${suffix}\`);
+          document.domain = 'example.com';
+          target.postMessage({ ok: true }, '*');
+          target.postMessage({ ok: true }, { targetOrigin: '*' });
+          window.location.href = 'data:text/html,<script>alert(1)</script>';
+          window.location.assign('data:image/svg+xml,<svg/>');
+          location.replace('vbscript:msgbox(1)');
+          window.open('data:text/html,<svg/>', '_blank', 'noopener,noreferrer');
+        }
+      `,
+    );
+
+    const messages = errors.map((entry) => entry.message);
+    expect(messages).toContainEqual(expect.stringContaining('Avoid setHTMLUnsafe()'));
+    expect(messages).toContainEqual(expect.stringContaining('Avoid parseHTMLUnsafe()'));
+    for (const tag of ['script', 'iframe', 'object', 'embed', 'applet', 'base']) {
+      expect(messages).toContainEqual(
+        expect.stringContaining(`Avoid document.createElement("${tag}")`),
+      );
+    }
+    expect(messages).toContainEqual(expect.stringContaining('Avoid setAttribute("srcdoc"'));
+    expect(messages).toContainEqual(expect.stringContaining('Avoid setAttribute("onclick"'));
+    expect(messages).toContainEqual(
+      expect.stringContaining('Avoid setAttribute("href", "vbscript:...'),
+    );
+    expect(messages).toContainEqual(
+      expect.stringContaining('Avoid setAttribute("src", "data:text/html...'),
+    );
+    expect(messages).toContainEqual(expect.stringContaining('Avoid assigning to document.domain'));
+    expect(
+      messages.filter((message) => message.includes('Avoid postMessage(..., "*")')),
+    ).toHaveLength(2);
+    expect(messages).toContainEqual(
+      expect.stringContaining('Avoid navigating location.href to a data:text/html URL'),
+    );
+    expect(messages).toContainEqual(
+      expect.stringContaining('Avoid location.assign() with a data:image/svg+xml URL'),
+    );
+    expect(messages).toContainEqual(
+      expect.stringContaining('Avoid location.replace() with a vbscript: URL'),
+    );
+    expect(messages).toContainEqual(
+      expect.stringContaining('Avoid window.open() with a data:text/html URL'),
+    );
+
+    const safeErrors = await lintSnippet(
+      'src/features/alerts/SafeBrowserApiPanel.tsx',
+      `
+        export function runSafe(el: HTMLElement, target: Window, destination: string) {
+          const div = document.createElement('div');
+          div.setAttribute('aria-label', 'Summary');
+          el.setAttribute('href', 'https://pulserelay.pro/docs');
+          target.postMessage({ ok: true }, window.location.origin);
+          target.postMessage({ ok: true }, { targetOrigin: window.location.origin });
+          window.location.assign(destination);
+          window.location.href = '/';
+        }
+      `,
+    );
+    expect(safeErrors).toEqual([]);
+  });
+
+  it('blocks window/globalThis/self.fetch, XMLHttpRequest, and navigator.sendBeacon outside apiClient', async () => {
+    const errors = await lintSnippet(
+      'src/features/alerts/DirectTransportPanel.tsx',
+      `
+        export function bypassTransport() {
+          void window.fetch('/api/state');
+          void globalThis.fetch('/api/state');
+          void self.fetch('/api/state');
+          const xhr1 = new XMLHttpRequest();
+          const xhr2 = new window.XMLHttpRequest();
+          navigator.sendBeacon('/api/telemetry', 'ok');
+          window.navigator.sendBeacon('/api/telemetry', 'ok');
+          return [xhr1, xhr2];
+        }
+      `,
+    );
+
+    const messages = errors.map((entry) => entry.message);
+    expect(
+      messages.filter((message) => message.includes('window/globalThis/self.fetch')),
+    ).toHaveLength(3);
+    expect(messages.filter((message) => message.includes('Avoid XMLHttpRequest'))).toHaveLength(2);
+    expect(
+      messages.filter((message) => message.includes('Avoid navigator.sendBeacon()')),
+    ).toHaveLength(2);
+
+    // Docs.tsx stays allowed bare fetch('/docs/...') but still blocks XHR/sendBeacon/window.fetch.
+    const docsBypassErrors = await lintSnippet(
+      'src/pages/Docs.tsx',
+      `
+        export function badDocsTransport() {
+          void window.fetch('/api/state');
+          return new XMLHttpRequest();
+        }
+      `,
+    );
+    expect(docsBypassErrors).toHaveLength(2);
+
+    // apiClient.ts remains the sole canonical transport owner.
+    const apiClientTransportErrors = await lintSnippet(
+      'src/utils/apiClient.ts',
+      `
+        export function canonicalTransport() {
+          void window.fetch('/api/health');
+          return new XMLHttpRequest();
+        }
+      `,
+    );
+    expect(apiClientTransportErrors).toEqual([]);
+  });
+
   it('enforces apiClient fetch boundaries across all production source while allowing apiClient and static Docs fetches', async () => {
     for (const filePath of [
       'src/App.tsx',
