@@ -1825,9 +1825,11 @@ notification delivery-health checks (periodic or immediate after a queue-health
 change, measured from before monitor-lock admission so a check waiting to read
 monitor state before its cadence check also raises the age, while a check that
 skips the queue read on cadence stops being measured when it returns), and `pulse_monitor_poll_errors_total` /
-`pulse_monitor_node_poll_errors_total` (`error_type="timeout"` versus
-`error_type="canceled"`) to separate genuine poll deadlines from explicit
-shutdown or replacement cancellations. If an ordinary poll cycle panics, it
+`pulse_monitor_node_poll_errors_total` (`error_type="timeout"`, covering poll
+context deadlines as well as typed socket or DNS transport timeouts even when
+wrapped as connection or API errors, versus `error_type="canceled"`) to
+separate genuine poll deadlines from explicit shutdown or replacement
+cancellations. If an ordinary poll cycle panics, it
 retains its cycle slot and both progress markers until synchronous
 panic-recovery logging returns, so excess ticks skip once both ordinary slots
 are occupied and the phase gauges stay active until recovery finishes. Under `POLL_TASK_WORKERS`, a confirmed removal releases a claim still
