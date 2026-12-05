@@ -1,6 +1,7 @@
 package monitoring
 
 import (
+	"context"
 	stdErrors "errors"
 	"strings"
 	"sync"
@@ -676,6 +677,15 @@ func normalizeNodeLabel(value string) string {
 func (pm *PollMetrics) classifyError(err error) string {
 	if err == nil {
 		return "none"
+	}
+
+	// A provider can wrap a stopped request as a connection or API error.
+	// Keep the known context outcome instead of treating it as an outage.
+	switch {
+	case stdErrors.Is(err, context.DeadlineExceeded):
+		return string(internalerrors.ErrorTypeTimeout)
+	case stdErrors.Is(err, context.Canceled):
+		return "canceled"
 	}
 
 	var monitorErr *internalerrors.MonitorError

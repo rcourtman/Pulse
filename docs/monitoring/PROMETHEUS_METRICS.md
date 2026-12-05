@@ -136,6 +136,15 @@ start and end of the window too. If no samples are returned, that window has
 no scrape evidence for this target. Mark gaps as unobserved when comparing
 poll and agent progress.
 
+When errors are increasing, inspect `error_type` on
+`pulse_monitor_poll_errors_total` or `pulse_monitor_node_poll_errors_total`.
+A returned deadline is classified as `timeout`, including when a provider
+wraps it in a connection error. `canceled` means the context was canceled;
+it is not evidence that the provider was unreachable. These values count
+returned failures only. An unfinished poll does not increment either counter,
+and older exporters may group these failures under `unknown` or the outer
+provider error type.
+
 The staleness gauges above measure age on every scrape, including when polls
 stop finishing. They show `-1` after an observed failure before the first
 success; the corresponding last-success timestamp is absent until a success.
