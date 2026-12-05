@@ -127,6 +127,20 @@ authentication without publishing a client or altering prior state.
 `TestPMGStartupRecoveryKeepsTrustAndFirstPollBoundary`, and
 `TestPMGStartupCancellationHonoursContext` verify these boundaries.
 
+### Unfinished periodic connection-alert checks remain visible
+
+`pulse_monitor_connection_alert_check_age_seconds` measures the oldest
+active periodic connection-alert pass from its entry through its return,
+including snapshot lookup and alert application. A pending tick is not an
+accepted check, and cancellation does not hide a pass that still owns alert
+work. The collector reads only its own progress tracker; it does not acquire
+monitor or alert-store locks. The gauge is process-wide and unlabelled; zero
+does not establish that any connection or threshold rule was evaluated.
+The metric does not change the check cadence, ordering, or alert policy.
+`TestMonitorConnectionAlertChecksKeepObservationOrder` and
+`TestMonitorConnectionAlertChecksDrainWithoutStartingPendingWork` exercise
+scrapes during a blocked pass, independent provider progress, and cleanup.
+
 ### Poll staleness grows even when results stop
 
 The existing connection and node `pulse_monitor_*poll_staleness_seconds`

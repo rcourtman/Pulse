@@ -214,6 +214,9 @@ func (m *Monitor) runPeriodicConnectionAlertChecks(ctx context.Context, ticks <-
 // platform observations. The periodic worker owns both halves of the pass so
 // an older observation cannot apply after a later one.
 func (m *Monitor) checkConnectionAlerts() {
+	progress := m.pollWorkProgress()
+	work := progress.beginConnectionAlertCheck(time.Now())
+	defer progress.finishConnectionAlertCheck(work)
 	defer recoverFromPanic("checkConnectionAlerts")
 
 	m.mu.RLock()

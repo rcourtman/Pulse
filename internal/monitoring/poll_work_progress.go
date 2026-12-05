@@ -38,22 +38,24 @@ type pollWorkPhaseEntry struct {
 	startedAt time.Time
 }
 
-// pollWorkProgress tracks active cycle phases, claimed tasks and agent
-// report applies, never the scheduled inventory. Its lock is not held
-// during queue, provider or state work. A scrape can measure work even
-// when it never returns.
+// pollWorkProgress tracks active cycle phases, claimed tasks, agent report
+// applies and connection alert checks, never the scheduled inventory. Its
+// lock is not held during queue, provider or state work. A scrape can measure
+// work even when it never returns.
 type pollWorkProgress struct {
-	overdue     *prometheus.Desc
-	planningAge *prometheus.Desc
-	postPlanAge *prometheus.Desc
-	phaseAge    *prometheus.Desc
-	phaseActive *prometheus.Desc
-	reportAge   *prometheus.Desc
-	mu          sync.Mutex
-	lastID      uint64
-	active      map[uint64]pollWorkDeadline
-	phases      map[uint64]pollWorkPhaseEntry
-	reports     map[uint64]time.Time
+	overdue                 *prometheus.Desc
+	planningAge             *prometheus.Desc
+	postPlanAge             *prometheus.Desc
+	phaseAge                *prometheus.Desc
+	phaseActive             *prometheus.Desc
+	reportAge               *prometheus.Desc
+	connectionAlertCheckAge *prometheus.Desc
+	mu                      sync.Mutex
+	lastID                  uint64
+	active                  map[uint64]pollWorkDeadline
+	phases                  map[uint64]pollWorkPhaseEntry
+	reports                 map[uint64]time.Time
+	connectionAlertChecks   map[uint64]time.Time
 }
 
 func newPollWorkProgress() *pollWorkProgress {
@@ -88,10 +90,36 @@ func newPollWorkProgress() *pollWorkProgress {
 			"Age in seconds of the oldest active agent report apply; zero if none.",
 			nil, nil,
 		),
-		active:  make(map[uint64]pollWorkDeadline),
-		phases:  make(map[uint64]pollWorkPhaseEntry),
-		reports: make(map[uint64]time.Time),
+		connectionAlertCheckAge: prometheus.NewDesc(
+			"pulse_monitor_connection_alert_check_age_seconds",
+			"Age in seconds of the oldest unfinished periodic connection alert check; zero if none.",
+			nil, nil,
+		),
+		active:                make(map[uint64]pollWorkDeadline),
+		phases:                make(map[uint64]pollWorkPhaseEntry),
+		reports:               make(map[uint64]time.Time),
+		connectionAlertChecks: make(map[uint64]time.Time),
 	}
+}
+
+func (p *pollWorkProgress) beginConnectionAlertCheck(at time.Time) uint64 {
+	if p == nil {
+		return 0
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.lastID++
+	p.connectionAlertChecks[p.lastID] = at
+	return p.lastID
+}
+
+func (p *pollWorkProgress) finishConnectionAlertCheck(id uint64) {
+	if p == nil {
+		return
+	}
+	p.mu.Lock()
+	delete(p.connectionAlertChecks, id)
+	p.mu.Unlock()
 }
 
 func (p *pollWorkProgress) beginReportApply(at time.Time) uint64 {
@@ -181,6 +209,7 @@ func (p *pollWorkProgress) Describe(ch chan<- *prometheus.Desc) {
 	ch <- p.phaseAge
 	ch <- p.phaseActive
 	ch <- p.reportAge
+	ch <- p.connectionAlertCheckAge
 }
 
 func (p *pollWorkProgress) Collect(ch chan<- prometheus.Metric) {
@@ -196,7 +225,8 @@ func (p *pollWorkProgress) Collect(ch chan<- prometheus.Metric) {
 		phaseAge[entry.phase] = max(phaseAge[entry.phase], now.Sub(entry.startedAt))
 		phaseActive[entry.phase]++
 	}
-	reportAge := oldestPhaseAge(now, p.reports)
+	reportAge := oldestWorkAge(now, p.reports)
+	connectionAlertCheckAge := oldestWorkAge(now, p.connectionAlertChecks)
 	p.mu.Unlock()
 
 	for stage, wait := range overdue {
@@ -210,9 +240,10 @@ func (p *pollWorkProgress) Collect(ch chan<- prometheus.Metric) {
 		ch <- prometheus.MustNewConstMetric(p.phaseActive, prometheus.GaugeValue, float64(phaseActive[phase]), pollWorkPhaseNames[phase])
 	}
 	ch <- prometheus.MustNewConstMetric(p.reportAge, prometheus.GaugeValue, reportAge.Seconds())
+	ch <- prometheus.MustNewConstMetric(p.connectionAlertCheckAge, prometheus.GaugeValue, connectionAlertCheckAge.Seconds())
 }
 
-func oldestPhaseAge(now time.Time, active map[uint64]time.Time) time.Duration {
+func oldestWorkAge(now time.Time, active map[uint64]time.Time) time.Duration {
 	var age time.Duration
 	for _, started := range active {
 		age = max(age, now.Sub(started))
