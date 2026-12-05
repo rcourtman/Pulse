@@ -413,7 +413,13 @@ releases its slot, even while ordinary provider poll cycles continue advancing.
 On current builds, check `pulse_scheduler_poll_phase_age_seconds` and
 `pulse_scheduler_poll_phase_active` (`planning`, `post_plan`,
 `availability_planning`) to separate occupied ordinary poll cycle slots from a
-detached Availability plan.
+detached Availability plan, `pulse_monitor_agent_report_apply_age_seconds` for
+unfinished Host, Docker, or Kubernetes agent report applies,
+`pulse_monitor_connection_alert_check_age_seconds` for unfinished periodic
+connection-alert checks, and `pulse_monitor_poll_errors_total` /
+`pulse_monitor_node_poll_errors_total` (`error_type="timeout"` versus
+`error_type="canceled"`) to separate genuine poll deadlines from explicit
+shutdown or replacement cancellations.
 Once cancellation is observed, the retired planner also stops
 starting further provider roster or cadence reads between providers without
 pretending to cancel a callback already in flight. Under `POLL_TASK_WORKERS`,

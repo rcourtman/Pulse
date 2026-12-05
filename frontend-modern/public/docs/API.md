@@ -1392,7 +1392,10 @@ it, use the snooze and unsnooze endpoints below.
   agent does not trip it if other agent reports keep completing. A scheduled poll deferred before execution by a circuit breaker's
   retry deadline keeps its protected retry slot without counting as poll
   progress toward clearing or preventing `monitor_stalled`, while a later
-  admitted poll that runs and returns still counts. When monitoring progress recovers after a stall,
+  admitted poll that runs and returns still counts. Removing a claimed target
+  also forgets its earlier poll returns immediately, and its retired worker
+  cannot vouch for remaining targets or a replacement under the same scheduler
+  key when it eventually returns. When monitoring progress recovers after a stall,
   `monitor_stalled` clears immediately and reports `starting` or
   `delivery_failed` if the recovery heartbeat fails. Replacing, removing, or
   saving an invalid watchdog URL clears stale `lastSuccessAt` and
@@ -1796,10 +1799,16 @@ across fresh scrapes for cycles still held in post-planning work after planning
 returns to zero, `pulse_scheduler_poll_phase_age_seconds` and
 `pulse_scheduler_poll_phase_active` (`planning`, `post_plan`,
 `availability_planning`) to separate occupied ordinary poll cycle slots from a
-detached Availability plan, and `pulse_scheduler_claimed_poll_overdue_seconds`
+detached Availability plan, `pulse_scheduler_claimed_poll_overdue_seconds`
 (`waiting_for_slot` and `running`, which stays active while a worker is
 occupied in panic recovery logging after releasing its queue claim) for held
-workers. Under `POLL_TASK_WORKERS`, a confirmed removal releases a claim still
+workers, `pulse_monitor_agent_report_apply_age_seconds` for unfinished Host,
+Docker, or Kubernetes agent report applies,
+`pulse_monitor_connection_alert_check_age_seconds` for unfinished periodic
+connection-alert checks, and `pulse_monitor_poll_errors_total` /
+`pulse_monitor_node_poll_errors_total` (`error_type="timeout"` versus
+`error_type="canceled"`) to separate genuine poll deadlines from explicit
+shutdown or replacement cancellations. Under `POLL_TASK_WORKERS`, a confirmed removal releases a claim still
 waiting in `waiting_for_slot` without starting provider setup or changing the
 concurrency limit so another due target can proceed, preserving any explicit
 replacement's due time while an already-admitted `running` poll keeps its claim
