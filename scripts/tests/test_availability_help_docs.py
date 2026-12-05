@@ -218,6 +218,9 @@ class AvailabilityHelpDocsTest(unittest.TestCase):
         intake_go = (
             ROOT / "internal/monitoring/agent_report_apply_progress.go"
         ).read_text(encoding="utf-8")
+        cycle_stall_go = (
+            ROOT / "internal/monitoring/poll_cycle_stall.go"
+        ).read_text(encoding="utf-8")
 
         for marker in (
             "!entry.claimRetired && reschedule != pollNotStarted && reschedule != pollDeferredByBreaker",
@@ -233,10 +236,21 @@ class AvailabilityHelpDocsTest(unittest.TestCase):
             with self.subTest(intake_marker=marker):
                 self.assertIn(marker, intake_go)
 
+        for marker in (
+            "const maxConcurrentPollCycles = 2",
+            "func (p *pollCycleProgress) stalledSince(now time.Time, budget time.Duration) time.Time",
+            "return newest",
+        ):
+            with self.subTest(cycle_stall_marker=marker):
+                self.assertIn(marker, cycle_stall_go)
+
         for phrase in (
             "deferred by an open circuit breaker keeps its retry slot without counting as poll progress",
             "Removing a claimed target forgets its earlier poll returns immediately",
             "retired worker cannot vouch for a replacement under the same scheduler key",
+            "both ordinary poll-cycle slots remain occupied past the poll timeout plus grace",
+            "newer cycle's start",
+            "detached Availability planning pass does not trigger this rule",
             "only for the three-minute stall window",
         ):
             with self.subTest(phrase=phrase):

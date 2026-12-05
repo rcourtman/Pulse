@@ -128,7 +128,7 @@ system does not turn it to `/fail` while Pulse keeps polling the others, so it
 does not show that every system is being polled, that every alert was
 delivered or that every service is available externally.
 
-Three safeguards prevent stale or skipped work from masking a stall:
+Four safeguards prevent stale or skipped work from masking a stall:
 
 - A scheduled poll deferred by an open circuit breaker keeps its retry slot
   without counting as poll progress, so repeated breaker deferrals cannot hide
@@ -136,6 +136,11 @@ Three safeguards prevent stale or skipped work from masking a stall:
 - Removing a claimed target forgets its earlier poll returns immediately, and
   its retired worker cannot vouch for a replacement under the same scheduler
   key when it eventually returns.
+- When both ordinary poll-cycle slots remain occupied past the poll timeout plus
+  grace (including before either cycle claims work or during post-plan
+  alert-state projection), Pulse treats the newer cycle's start as when
+  ordinary capacity became blocked and sends `/fail`. One slow cycle or a
+  detached Availability planning pass does not trigger this rule.
 - For agent report intake, a successful sibling report apply keeps heartbeats
   healthy while another apply stays wedged only for the three-minute stall
   window. Once three minutes pass without another completed apply while that

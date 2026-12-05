@@ -708,6 +708,53 @@ class TrueNASDocsTest(unittest.TestCase):
             with self.subTest(surface_marker=marker):
                 self.assertIn(marker, surface_tsx)
 
+    def test_storage_and_protection_stale_banners_name_stale_systems(self):
+        text = DOC.read_text(encoding="utf-8")
+        protection_prose = " ".join(
+            text.split("## Read TrueNAS protection evidence\n", 1)[1]
+            .split("## Disk temperature and health\n", 1)[0]
+            .split()
+        )
+        storage_prose = " ".join(
+            text.split("### Stale TrueNAS data\n", 1)[1]
+            .split("### Disabling TrueNAS integration\n", 1)[0]
+            .split()
+        )
+        protection_tsx = (
+            ROOT / "frontend-modern/src/features/truenas/TrueNASProtectionTable.tsx"
+        ).read_text(encoding="utf-8")
+        storage_tsx = (
+            ROOT / "frontend-modern/src/features/truenas/TrueNASStorageTopologyTable.tsx"
+        ).read_text(encoding="utf-8")
+
+        for section_name, prose in (("protection", protection_prose), ("storage", storage_prose)):
+            for phrase in (
+                "Last TrueNAS reading: ...",
+                "naming up to three affected TrueNAS systems, longest silence first"
+                if section_name == "protection"
+                else "names up to three affected TrueNAS systems, longest silence first",
+                "ignoring online linked agent refreshes",
+                "`more system` / `more systems`",
+            ):
+                with self.subTest(section=section_name, phrase=phrase):
+                    self.assertIn(phrase, prose)
+
+        for marker in (
+            'data-testid="truenas-protection-stale-banner-detail"',
+            "sourceLabel: 'TrueNAS'",
+            "moreNoun: ['more system', 'more systems']",
+        ):
+            with self.subTest(protection_marker=marker):
+                self.assertIn(marker, protection_tsx)
+
+        for marker in (
+            'data-testid="truenas-storage-stale-notice-detail"',
+            "sourceLabel: 'TrueNAS'",
+            "moreNoun: ['more system', 'more systems']",
+        ):
+            with self.subTest(storage_marker=marker):
+                self.assertIn(marker, storage_tsx)
+
 
 if __name__ == "__main__":
     unittest.main()
