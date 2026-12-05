@@ -95,7 +95,11 @@ snapshots and replication tasks as stale instead of leaving them green
   stale.** `Affected snapshot and replication outcomes reflect the last
   successful TrueNAS poll. Newer runs or failures may be missing.`) appears
   above the table (alongside the refresh-error notice if a protection refresh
-  also failed).
+  also failed). The banner also appends a detail line (`Last TrueNAS reading:
+  ...`) naming up to three affected TrueNAS systems, longest silence first,
+  with each system's last TrueNAS reading age (ignoring online linked agent
+  refreshes) and counting any remaining systems (`more system` / `more
+  systems`), updating with active filters and search.
 - **Owning-system matching:** Pulse matches each event to its TrueNAS system by
   connection ID or provider scope first (keeping appliances that share a
   hostname isolated), then by unambiguous hostname, falling back only when host
@@ -655,9 +659,12 @@ When TrueNAS polling goes quiet or hits a collection error, **TrueNAS → Storag
 any displayed pool, dataset, or physical disk has stale TrueNAS readings
 (**Some TrueNAS storage readings are stale.** `Affected pool, dataset, and disk
 capacity, health, and temperature figures reflect the last successful TrueNAS
-poll, not current conditions.`), hiding automatically when active status,
-storage type, or search filters narrow to current-only items or when live
-readings recover. Clear ZFS pools in
+poll, not current conditions.`), appending a detail line (`Last TrueNAS reading:
+...`) that names up to three affected TrueNAS systems, longest silence first,
+with each system's last TrueNAS reading age (ignoring online linked agent
+refreshes) and counts any remaining systems (`more system` / `more systems`),
+and hiding automatically when active status, storage type, or search filters
+narrow to current-only items or when live readings recover. Clear ZFS pools in
 **TrueNAS → Storage** switch to amber **Stale** (leaving **Status: Healthy**,
 joining **Status: Needs attention** and **Status: Warning**, and sorting ahead
 of fresh healthy pools), while **Degraded**, **Faulted**, **Offline**, and open
