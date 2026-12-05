@@ -9982,9 +9982,14 @@ not flap the watchdog while another target polled less often than the
 threshold sits idle between returns. A newer claim still inside its budget
 neither causes nor clears a stall, an empty queue is never stalled, a
 dispatcher handing back a claim it never admitted is not a return, and a
-target removed from the queue stops counting as progress.
+target removed from the queue stops counting as progress. A claim deferred
+before execution by a circuit breaker's retry deadline keeps its protected
+retry slot without counting as a return; a subsequent admitted poll coming
+back still counts.
 `TestPollClaimProgressStall`, `TestTaskQueueTracksClaimsForPollStall`, and
 `TestDeadManMonitoringProgressReportsWedgedPolls` pin these boundaries.
+`TestWatchdogDoesNotCountBreakerDeferralAsPollProgress` exercises the worker
+deferral and retry through the external signal and local stall alert.
 Agent intake is checked the same way, because host, Docker and Kubernetes
 reports are applied on request goroutines rather than through the poll
 scheduler, and an agent-only install has an empty queue.
