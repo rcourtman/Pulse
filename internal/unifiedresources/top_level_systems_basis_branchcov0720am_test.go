@@ -21,6 +21,7 @@ import (
 //     default arm is genuinely a third branch, not a silent alias);
 //   - the function is deterministic for identical input.
 func TestBranchcov0720am_TopLevelSystemIdentityMatchBasis(t *testing.T) {
+	t.Parallel()
 	recognized := []string{"dmi_uuid", "hostname+mac"}
 	unknown := []string{
 		"",

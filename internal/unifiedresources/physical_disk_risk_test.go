@@ -9,6 +9,7 @@ import (
 // --- PhysicalDiskRiskFromAssessment ---
 
 func TestPhysicalDiskRiskFromAssessment_HealthyNoReasons(t *testing.T) {
+	t.Parallel()
 	assessment := storagehealth.Assessment{Level: storagehealth.RiskHealthy}
 	result := PhysicalDiskRiskFromAssessment(assessment)
 	if result != nil {
@@ -17,6 +18,7 @@ func TestPhysicalDiskRiskFromAssessment_HealthyNoReasons(t *testing.T) {
 }
 
 func TestPhysicalDiskRiskFromAssessment_HealthyWithReasons(t *testing.T) {
+	t.Parallel()
 	// Edge case: healthy level but with reasons should still return a risk.
 	assessment := storagehealth.Assessment{
 		Level: storagehealth.RiskHealthy,
@@ -37,6 +39,7 @@ func TestPhysicalDiskRiskFromAssessment_HealthyWithReasons(t *testing.T) {
 }
 
 func TestPhysicalDiskRiskFromAssessment_ConvertsReasons(t *testing.T) {
+	t.Parallel()
 	assessment := storagehealth.Assessment{
 		Level: storagehealth.RiskCritical,
 		Reasons: []storagehealth.Reason{
@@ -63,6 +66,7 @@ func TestPhysicalDiskRiskFromAssessment_ConvertsReasons(t *testing.T) {
 }
 
 func TestPhysicalDiskRiskFromAssessmentAndIncidents_IncludesDiskHealthIncidents(t *testing.T) {
+	t.Parallel()
 	assessment := storagehealth.Assessment{
 		Level: storagehealth.RiskWarning,
 		Reasons: []storagehealth.Reason{
@@ -92,6 +96,7 @@ func TestPhysicalDiskRiskFromAssessmentAndIncidents_IncludesDiskHealthIncidents(
 // --- physicalDiskAssessmentFromMeta ---
 
 func TestPhysicalDiskAssessmentFromMeta_Nil(t *testing.T) {
+	t.Parallel()
 	assessment := physicalDiskAssessmentFromMeta(nil)
 	if assessment.Level != storagehealth.RiskHealthy {
 		t.Errorf("nil meta should produce healthy assessment, got %s", assessment.Level)
@@ -102,6 +107,7 @@ func TestPhysicalDiskAssessmentFromMeta_Nil(t *testing.T) {
 }
 
 func TestPhysicalDiskAssessmentFromMeta_HealthyDisk(t *testing.T) {
+	t.Parallel()
 	meta := &PhysicalDiskMeta{
 		Health:      "PASSED",
 		Temperature: 35,
@@ -114,6 +120,7 @@ func TestPhysicalDiskAssessmentFromMeta_HealthyDisk(t *testing.T) {
 }
 
 func TestPhysicalDiskAssessmentFromMeta_PendingSectors(t *testing.T) {
+	t.Parallel()
 	meta := &PhysicalDiskMeta{
 		Health: "PASSED",
 		SMART: &SMARTMeta{
@@ -139,6 +146,7 @@ func TestPhysicalDiskAssessmentFromMeta_PendingSectors(t *testing.T) {
 
 // Heat is the alert disk temperature policy's to judge, never disk risk's.
 func TestPhysicalDiskAssessmentFromMeta_HighTemperatureIsNotRisk(t *testing.T) {
+	t.Parallel()
 	meta := &PhysicalDiskMeta{
 		Health:      "PASSED",
 		Temperature: 72,
@@ -150,6 +158,7 @@ func TestPhysicalDiskAssessmentFromMeta_HighTemperatureIsNotRisk(t *testing.T) {
 }
 
 func TestPhysicalDiskAssessmentFromMeta_LowWearout(t *testing.T) {
+	t.Parallel()
 	meta := &PhysicalDiskMeta{
 		Health:  "PASSED",
 		Wearout: 3,
@@ -161,6 +170,7 @@ func TestPhysicalDiskAssessmentFromMeta_LowWearout(t *testing.T) {
 }
 
 func TestPhysicalDiskAssessmentFromMeta_PercentageUsedProvesZeroLifeOnSATASSD(t *testing.T) {
+	t.Parallel()
 	percentageUsed := 100
 	meta := &PhysicalDiskMeta{
 		DiskType: "sata",
@@ -177,6 +187,7 @@ func TestPhysicalDiskAssessmentFromMeta_PercentageUsedProvesZeroLifeOnSATASSD(t 
 }
 
 func TestPhysicalDiskAssessmentFromMeta_ReportedZeroWearoutUsesMediaType(t *testing.T) {
+	t.Parallel()
 	if assessment := physicalDiskAssessmentFromMeta(&PhysicalDiskMeta{
 		DiskType: "ssd",
 		Health:   "PASSED",
@@ -194,6 +205,7 @@ func TestPhysicalDiskAssessmentFromMeta_ReportedZeroWearoutUsesMediaType(t *test
 }
 
 func TestPhysicalDiskAssessmentFromMeta_InvalidPercentageUsedRemainsUnknown(t *testing.T) {
+	t.Parallel()
 	percentageUsed := -4
 	meta := &PhysicalDiskMeta{
 		DiskType: "nvme",
@@ -210,6 +222,7 @@ func TestPhysicalDiskAssessmentFromMeta_InvalidPercentageUsedRemainsUnknown(t *t
 // --- physicalDiskStatus ---
 
 func TestPhysicalDiskStatus_CriticalAssessment(t *testing.T) {
+	t.Parallel()
 	assessment := storagehealth.Assessment{Level: storagehealth.RiskCritical}
 	got := physicalDiskStatus("SSD-Model", "PASSED", assessment)
 	if got != StatusWarning {
@@ -218,6 +231,7 @@ func TestPhysicalDiskStatus_CriticalAssessment(t *testing.T) {
 }
 
 func TestPhysicalDiskStatus_WarningAssessment(t *testing.T) {
+	t.Parallel()
 	assessment := storagehealth.Assessment{Level: storagehealth.RiskWarning}
 	got := physicalDiskStatus("SSD-Model", "PASSED", assessment)
 	if got != StatusWarning {
@@ -226,6 +240,7 @@ func TestPhysicalDiskStatus_WarningAssessment(t *testing.T) {
 }
 
 func TestPhysicalDiskStatus_PassedHealth(t *testing.T) {
+	t.Parallel()
 	assessment := storagehealth.Assessment{Level: storagehealth.RiskHealthy}
 	got := physicalDiskStatus("SSD-Model", "PASSED", assessment)
 	if got != StatusOnline {
@@ -234,6 +249,7 @@ func TestPhysicalDiskStatus_PassedHealth(t *testing.T) {
 }
 
 func TestPhysicalDiskStatus_OKHealth(t *testing.T) {
+	t.Parallel()
 	assessment := storagehealth.Assessment{Level: storagehealth.RiskHealthy}
 	got := physicalDiskStatus("SSD-Model", "OK", assessment)
 	if got != StatusOnline {
@@ -242,6 +258,7 @@ func TestPhysicalDiskStatus_OKHealth(t *testing.T) {
 }
 
 func TestPhysicalDiskStatus_FailedHealth(t *testing.T) {
+	t.Parallel()
 	assessment := storagehealth.Assessment{Level: storagehealth.RiskHealthy}
 	got := physicalDiskStatus("Generic-SSD", "FAILED", assessment)
 	if got != StatusOffline {
@@ -250,6 +267,7 @@ func TestPhysicalDiskStatus_FailedHealth(t *testing.T) {
 }
 
 func TestPhysicalDiskStatus_FailedHealthWithFirmwareBug(t *testing.T) {
+	t.Parallel()
 	assessment := storagehealth.Assessment{Level: storagehealth.RiskHealthy}
 	got := physicalDiskStatus("Samsung SSD 980 Pro", "FAILED", assessment)
 	if got != StatusUnknown {
@@ -258,6 +276,7 @@ func TestPhysicalDiskStatus_FailedHealthWithFirmwareBug(t *testing.T) {
 }
 
 func TestPhysicalDiskStatus_UnknownHealth(t *testing.T) {
+	t.Parallel()
 	assessment := storagehealth.Assessment{Level: storagehealth.RiskHealthy}
 	got := physicalDiskStatus("SSD-Model", "UNKNOWN", assessment)
 	if got != StatusUnknown {
@@ -266,6 +285,7 @@ func TestPhysicalDiskStatus_UnknownHealth(t *testing.T) {
 }
 
 func TestPhysicalDiskStatus_EmptyHealth(t *testing.T) {
+	t.Parallel()
 	assessment := storagehealth.Assessment{Level: storagehealth.RiskHealthy}
 	got := physicalDiskStatus("SSD-Model", "", assessment)
 	if got != StatusUnknown {
@@ -274,6 +294,7 @@ func TestPhysicalDiskStatus_EmptyHealth(t *testing.T) {
 }
 
 func TestPhysicalDiskStatus_CaseInsensitiveHealth(t *testing.T) {
+	t.Parallel()
 	assessment := storagehealth.Assessment{Level: storagehealth.RiskHealthy}
 	got := physicalDiskStatus("SSD-Model", " passed ", assessment)
 	if got != StatusOnline {
@@ -282,6 +303,7 @@ func TestPhysicalDiskStatus_CaseInsensitiveHealth(t *testing.T) {
 }
 
 func TestPhysicalDiskStatus_AssessmentPrioritized(t *testing.T) {
+	t.Parallel()
 	// Even if health says "PASSED", a critical assessment should still produce warning.
 	assessment := storagehealth.Assessment{
 		Level: storagehealth.RiskCritical,

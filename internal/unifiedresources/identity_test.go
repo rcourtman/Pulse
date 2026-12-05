@@ -7,6 +7,7 @@ import (
 )
 
 func TestNormalizeHostname(t *testing.T) {
+	t.Parallel()
 	cases := map[string]string{
 		"PVE1.Homelab.LAN": "pve1",
 		"pve1.local":       "pve1",
@@ -21,6 +22,7 @@ func TestNormalizeHostname(t *testing.T) {
 }
 
 func TestNormalizeFullHostnamePreservesDottedNames(t *testing.T) {
+	t.Parallel()
 	cases := map[string]string{
 		"PVE1.Homelab.LAN": "pve1.homelab.lan",
 		"pve1.local":       "pve1.local",
@@ -36,6 +38,7 @@ func TestNormalizeFullHostnamePreservesDottedNames(t *testing.T) {
 }
 
 func TestMachineIDMatchMerges(t *testing.T) {
+	t.Parallel()
 	store := NewMemoryStore()
 	registry := NewRegistry(store)
 
@@ -54,6 +57,7 @@ func TestMachineIDMatchMerges(t *testing.T) {
 }
 
 func TestDMIUUIDMatchMerges(t *testing.T) {
+	t.Parallel()
 	store := NewMemoryStore()
 	registry := NewRegistry(store)
 
@@ -72,6 +76,7 @@ func TestDMIUUIDMatchMerges(t *testing.T) {
 }
 
 func TestVMInsideHostNoMerge(t *testing.T) {
+	t.Parallel()
 	store := NewMemoryStore()
 	registry := NewRegistry(store)
 
@@ -90,6 +95,7 @@ func TestVMInsideHostNoMerge(t *testing.T) {
 }
 
 func TestExclusionPreventsMatch(t *testing.T) {
+	t.Parallel()
 	store := NewMemoryStore()
 	primaryID := buildHashID(ResourceTypeAgent, "machine:machine-1")
 	candidateID := buildHashID(ResourceTypeAgent, fmt.Sprintf("%s:%s", SourceDocker, "docker-1"))
@@ -112,6 +118,7 @@ func TestExclusionPreventsMatch(t *testing.T) {
 }
 
 func TestHostnameIPMatchRequiresReview(t *testing.T) {
+	t.Parallel()
 	matcher := NewIdentityMatcher()
 	matcher.Add("host-1", ResourceIdentity{
 		Hostnames:   []string{"pve1"},
@@ -135,6 +142,7 @@ func TestHostnameIPMatchRequiresReview(t *testing.T) {
 }
 
 func TestIdentityMatcherRejectsUnspecifiedIPIdentity(t *testing.T) {
+	t.Parallel()
 	matcher := NewIdentityMatcher()
 	matcher.Add("host-1", ResourceIdentity{
 		IPAddresses: []string{"0.0.0.0", "::"},
@@ -146,6 +154,7 @@ func TestIdentityMatcherRejectsUnspecifiedIPIdentity(t *testing.T) {
 }
 
 func TestHostnameMACMatch(t *testing.T) {
+	t.Parallel()
 	matcher := NewIdentityMatcher()
 	matcher.Add("host-1", ResourceIdentity{
 		Hostnames:    []string{"pve1"},
@@ -166,6 +175,7 @@ func TestHostnameMACMatch(t *testing.T) {
 }
 
 func TestHostnameOnlyMatchRequiresReview(t *testing.T) {
+	t.Parallel()
 	matcher := NewIdentityMatcher()
 	matcher.Add("host-1", ResourceIdentity{Hostnames: []string{"pve1"}})
 
@@ -179,6 +189,7 @@ func TestHostnameOnlyMatchRequiresReview(t *testing.T) {
 }
 
 func TestIPOnlyMatchRequiresReview(t *testing.T) {
+	t.Parallel()
 	matcher := NewIdentityMatcher()
 	matcher.Add("host-1", ResourceIdentity{IPAddresses: []string{"192.168.1.10"}})
 
@@ -211,6 +222,7 @@ func assertCandidateFloorMatchesReference(t testing.TB, matcher *IdentityMatcher
 }
 
 func TestBroadcastIdentityFloorMatchesGeneralMatching(t *testing.T) {
+	t.Parallel()
 	matcher := NewIdentityMatcher()
 	identities := []ResourceIdentity{
 		{MachineID: "machine", DMIUUID: "uuid", Hostnames: []string{"tower.local"}, IPAddresses: []string{"192.0.2.10"}, MACAddresses: []string{"00:11:22:33:44:55"}},

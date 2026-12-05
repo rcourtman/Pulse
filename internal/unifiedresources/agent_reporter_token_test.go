@@ -27,6 +27,7 @@ func agentRowsByAgentID(t *testing.T, registry *ResourceRegistry) map[string]Res
 // agent enrolled under a different token: host actions are dispatched to the
 // agent the row names.
 func TestResourceRegistry_AgentUnderAnotherTokenDoesNotJoinHostRow(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 11, 18, 9, 0, 0, 0, time.UTC)
 	nic := []models.HostNetworkInterface{{Name: "eth0", MAC: "52:54:00:00:00:0b"}}
 	web01 := models.Host{
@@ -73,6 +74,7 @@ func TestResourceRegistry_AgentUnderAnotherTokenDoesNotJoinHostRow(t *testing.T)
 // machine ID neither holds that ID, whichever is ingested first: hosts arrive
 // ordered by the hostname each reports.
 func TestResourceRegistry_MachineIDUnderSeveralTokensKeysNoHostRow(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 11, 18, 9, 0, 0, 0, time.UTC)
 	web01 := models.Host{
 		ID: "agent-web01", Hostname: "web01", DisplayName: "web01", MachineID: "machine-web01",
@@ -154,6 +156,7 @@ func TestResourceRegistry_MachineIDUnderSeveralTokensKeysNoHostRow(t *testing.T)
 // holds a machine identity keeps it and a later one under another token takes
 // its source-specific ID without the key.
 func TestResourceRegistry_RecordUnderAnotherTokenDoesNotTakeHeldMachineIdentity(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 11, 18, 9, 0, 0, 0, time.UTC)
 	web01 := models.Host{
 		ID: "agent-web01", Hostname: "web01", MachineID: "machine-web01",
@@ -184,6 +187,7 @@ func TestResourceRegistry_RecordUnderAnotherTokenDoesNotTakeHeldMachineIdentity(
 // and a Docker report joins the host agent's row whatever token it uses: the
 // legacy Docker agent had a token of its own.
 func TestResourceRegistry_ReporterTokenSplitLeavesOtherMergesAlone(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 11, 18, 9, 0, 0, 0, time.UTC)
 	nic := []models.HostNetworkInterface{{Name: "eth0", MAC: "52:54:00:00:00:0b"}}
 	first := models.Host{
@@ -218,6 +222,7 @@ func TestResourceRegistry_ReporterTokenSplitLeavesOtherMergesAlone(t *testing.T)
 }
 
 func TestResourceRegistry_DockerHostUnderAnotherTokenDoesNotJoinHostRow(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 11, 18, 9, 0, 0, 0, time.UTC)
 	nic := []models.HostNetworkInterface{{Name: "eth0", MAC: "52:54:00:00:00:0b"}}
 	registry := NewRegistry(nil)
@@ -244,6 +249,7 @@ func TestResourceRegistry_DockerHostUnderAnotherTokenDoesNotJoinHostRow(t *testi
 // retired record of a host that re-enrolled under a new token is still
 // recognised as that host and withheld.
 func TestResourceRegistry_SavedEnrollmentUnderRetiredTokenStaysWithheld(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 11, 18, 9, 0, 0, 0, time.UTC)
 	live := models.Host{
 		ID: "current-enrollment", Hostname: "web01", MachineID: "machine-web01",

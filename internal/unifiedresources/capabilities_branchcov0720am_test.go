@@ -26,6 +26,7 @@ import "testing"
 // a permissive-sounding-but-unknown value, a wrong-case near-miss, and an
 // untrimmed variant of a valid value).
 func TestBranchcov0720am_IsValidActionAutoAuthorizationClass(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name string
 		in   ActionAutoAuthorizationClass
@@ -63,6 +64,7 @@ func TestBranchcov0720am_IsValidActionAutoAuthorizationClass(t *testing.T) {
 //     returned (pass-through / identity), which is the discriminative proof
 //     that the function does not blindly collapse everything to "never".
 func TestBranchcov0720am_NormalizeActionAutoAuthorizationClass(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name       string
 		in         ActionAutoAuthorizationClass
@@ -117,6 +119,7 @@ func TestBranchcov0720am_NormalizeActionAutoAuthorizationClass(t *testing.T) {
 // comparing outputs of the function under test against each other rather than
 // by re-stating a literal.
 func TestBranchcov0720am_NormalizeActionAutoAuthorizationClass_FallbackConsistency(t *testing.T) {
+	t.Parallel()
 	neverResult := NormalizeActionAutoAuthorizationClass(AutoAuthorizeNever)
 	if neverResult == "" {
 		t.Fatalf("baseline: Normalize(never) is empty, want the never canonical")
@@ -150,6 +153,7 @@ func TestBranchcov0720am_NormalizeActionAutoAuthorizationClass_FallbackConsisten
 // normalizer were buggy and collapsed everything to "never", low_risk and
 // elevated would compare equal — this test would fail.
 func TestBranchcov0720am_NormalizeActionAutoAuthorizationClass_PassThroughPreservesDistinct(t *testing.T) {
+	t.Parallel()
 	low := NormalizeActionAutoAuthorizationClass(AutoAuthorizeLowRisk)
 	elev := NormalizeActionAutoAuthorizationClass(AutoAuthorizeElevated)
 	never := NormalizeActionAutoAuthorizationClass(AutoAuthorizeNever)

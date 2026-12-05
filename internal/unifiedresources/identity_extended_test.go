@@ -9,6 +9,7 @@ import (
 // --- NormalizeMAC ---
 
 func TestNormalizeMAC(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		input    string
 		expected string
@@ -31,6 +32,7 @@ func TestNormalizeMAC(t *testing.T) {
 // --- NormalizeIP ---
 
 func TestNormalizeIP(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		input    string
 		expected string
@@ -54,6 +56,7 @@ func TestNormalizeIP(t *testing.T) {
 // --- isNonUniqueIP ---
 
 func TestIsNonUniqueIP(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		ip       string
 		expected bool
@@ -85,6 +88,7 @@ func TestIsNonUniqueIP(t *testing.T) {
 // --- intersectIDs ---
 
 func TestIntersectIDs_BothEmpty(t *testing.T) {
+	t.Parallel()
 	result := intersectIDs(map[string]struct{}{}, map[string]struct{}{})
 	if len(result) != 0 {
 		t.Error("intersection of empty sets should be empty")
@@ -92,6 +96,7 @@ func TestIntersectIDs_BothEmpty(t *testing.T) {
 }
 
 func TestIntersectIDs_NoOverlap(t *testing.T) {
+	t.Parallel()
 	a := map[string]struct{}{"x": {}}
 	b := map[string]struct{}{"y": {}}
 	result := intersectIDs(a, b)
@@ -101,6 +106,7 @@ func TestIntersectIDs_NoOverlap(t *testing.T) {
 }
 
 func TestIntersectIDs_WithOverlap(t *testing.T) {
+	t.Parallel()
 	a := map[string]struct{}{"x": {}, "y": {}}
 	b := map[string]struct{}{"y": {}, "z": {}}
 	result := intersectIDs(a, b)
@@ -113,6 +119,7 @@ func TestIntersectIDs_WithOverlap(t *testing.T) {
 }
 
 func TestIntersectIDs_OneEmpty(t *testing.T) {
+	t.Parallel()
 	a := map[string]struct{}{"x": {}}
 	b := map[string]struct{}{}
 	result := intersectIDs(a, b)
@@ -124,6 +131,7 @@ func TestIntersectIDs_OneEmpty(t *testing.T) {
 // --- promoteCandidate ---
 
 func TestPromoteCandidate_EmptyExisting(t *testing.T) {
+	t.Parallel()
 	incoming := MatchCandidate{ID: "h-1", Confidence: 0.8, Reason: "test"}
 	got := promoteCandidate(MatchCandidate{}, incoming)
 	if got.ID != "h-1" {
@@ -132,6 +140,7 @@ func TestPromoteCandidate_EmptyExisting(t *testing.T) {
 }
 
 func TestPromoteCandidate_HigherIncoming(t *testing.T) {
+	t.Parallel()
 	existing := MatchCandidate{ID: "h-1", Confidence: 0.5, Reason: "hostname"}
 	incoming := MatchCandidate{ID: "h-1", Confidence: 0.9, Reason: "hostname+mac"}
 	got := promoteCandidate(existing, incoming)
@@ -141,6 +150,7 @@ func TestPromoteCandidate_HigherIncoming(t *testing.T) {
 }
 
 func TestPromoteCandidate_LowerIncoming(t *testing.T) {
+	t.Parallel()
 	existing := MatchCandidate{ID: "h-1", Confidence: 0.9, Reason: "hostname+mac"}
 	incoming := MatchCandidate{ID: "h-1", Confidence: 0.5, Reason: "hostname"}
 	got := promoteCandidate(existing, incoming)
@@ -152,6 +162,7 @@ func TestPromoteCandidate_LowerIncoming(t *testing.T) {
 // --- FindCandidates: confidence ordering ---
 
 func TestFindCandidates_SortedByConfidence(t *testing.T) {
+	t.Parallel()
 	matcher := NewIdentityMatcher()
 	matcher.Add("host-a", ResourceIdentity{
 		Hostnames:    []string{"server1"},
@@ -181,6 +192,7 @@ func TestFindCandidates_SortedByConfidence(t *testing.T) {
 }
 
 func TestFindCandidates_EmptyIdentity(t *testing.T) {
+	t.Parallel()
 	matcher := NewIdentityMatcher()
 	matcher.Add("host-a", ResourceIdentity{Hostnames: []string{"pve1"}})
 	candidates := matcher.FindCandidates(ResourceIdentity{})
@@ -190,6 +202,7 @@ func TestFindCandidates_EmptyIdentity(t *testing.T) {
 }
 
 func TestFindCandidates_SkipsNonUniqueIPs(t *testing.T) {
+	t.Parallel()
 	matcher := NewIdentityMatcher()
 	matcher.Add("host-a", ResourceIdentity{IPAddresses: []string{"172.17.0.1"}})
 	candidates := matcher.FindCandidates(ResourceIdentity{IPAddresses: []string{"172.17.0.1"}})
@@ -201,6 +214,7 @@ func TestFindCandidates_SkipsNonUniqueIPs(t *testing.T) {
 // --- proxmoxNodeCorroboratesHost ---
 
 func TestProxmoxNodeCorroboratesHost_HostnameMatch(t *testing.T) {
+	t.Parallel()
 	node := models.Node{Name: "pve1.homelab.lan"}
 	host := models.Host{Hostname: "PVE1.local"}
 	if !proxmoxNodeCorroboratesHost(node, host) {
@@ -209,6 +223,7 @@ func TestProxmoxNodeCorroboratesHost_HostnameMatch(t *testing.T) {
 }
 
 func TestProxmoxNodeCorroboratesHost_IPMatch(t *testing.T) {
+	t.Parallel()
 	node := models.Node{Name: "pve1", Host: "https://192.168.1.10:8006"}
 	host := models.Host{Hostname: "different", ReportIP: "192.168.1.10"}
 	if !proxmoxNodeCorroboratesHost(node, host) {
@@ -217,6 +232,7 @@ func TestProxmoxNodeCorroboratesHost_IPMatch(t *testing.T) {
 }
 
 func TestProxmoxNodeCorroboratesHost_InterfaceIPMatch(t *testing.T) {
+	t.Parallel()
 	node := models.Node{Name: "pve1", Host: "https://192.168.1.10:8006"}
 	host := models.Host{
 		Hostname: "different",
@@ -231,6 +247,7 @@ func TestProxmoxNodeCorroboratesHost_InterfaceIPMatch(t *testing.T) {
 }
 
 func TestProxmoxNodeCorroboratesHost_NoMatch(t *testing.T) {
+	t.Parallel()
 	node := models.Node{Name: "pve1", Host: "https://192.168.1.10:8006"}
 	host := models.Host{Hostname: "pve2", ReportIP: "192.168.1.20"}
 	if proxmoxNodeCorroboratesHost(node, host) {
@@ -239,6 +256,7 @@ func TestProxmoxNodeCorroboratesHost_NoMatch(t *testing.T) {
 }
 
 func TestProxmoxNodeCorroboratesHost_HostnameEndpointMatch(t *testing.T) {
+	t.Parallel()
 	node := models.Node{Name: "pve1", Host: "https://pve1.local:8006"}
 	host := models.Host{Hostname: "pve1.homelab.lan"}
 	if !proxmoxNodeCorroboratesHost(node, host) {
@@ -249,6 +267,7 @@ func TestProxmoxNodeCorroboratesHost_HostnameEndpointMatch(t *testing.T) {
 // --- trustedProxmoxNodeHostLink ---
 
 func TestTrustedProxmoxNodeHostLink_MutualLinkedIDs(t *testing.T) {
+	t.Parallel()
 	node := models.Node{ID: "node-1", Name: "pve1"}
 	host := models.Host{ID: "host-1", LinkedNodeID: "node-1"}
 	if !trustedProxmoxNodeHostLink(node, host) {
@@ -257,6 +276,7 @@ func TestTrustedProxmoxNodeHostLink_MutualLinkedIDs(t *testing.T) {
 }
 
 func TestTrustedProxmoxNodeHostLink_NoLink(t *testing.T) {
+	t.Parallel()
 	node := models.Node{ID: "node-1", Name: "pve1", Host: "https://192.168.1.10:8006"}
 	host := models.Host{ID: "host-1", Hostname: "different-host", ReportIP: "10.0.0.1"}
 	if trustedProxmoxNodeHostLink(node, host) {
@@ -267,6 +287,7 @@ func TestTrustedProxmoxNodeHostLink_NoLink(t *testing.T) {
 // --- proxmoxNodeLinkKeys ---
 
 func TestProxmoxNodeLinkKeys_EmptyName(t *testing.T) {
+	t.Parallel()
 	node := models.Node{Name: ""}
 	keys := proxmoxNodeLinkKeys(node)
 	if keys != nil {
@@ -275,6 +296,7 @@ func TestProxmoxNodeLinkKeys_EmptyName(t *testing.T) {
 }
 
 func TestProxmoxNodeLinkKeys_WithCluster(t *testing.T) {
+	t.Parallel()
 	node := models.Node{Name: "pve1", ClusterName: "mycluster"}
 	keys := proxmoxNodeLinkKeys(node)
 	found := false
@@ -289,6 +311,7 @@ func TestProxmoxNodeLinkKeys_WithCluster(t *testing.T) {
 }
 
 func TestProxmoxNodeLinkKeys_WithEndpointHost(t *testing.T) {
+	t.Parallel()
 	node := models.Node{Name: "pve1", Host: "https://pve1.homelab.lan:8006"}
 	keys := proxmoxNodeLinkKeys(node)
 	if len(keys) == 0 {
@@ -297,6 +320,7 @@ func TestProxmoxNodeLinkKeys_WithEndpointHost(t *testing.T) {
 }
 
 func TestProxmoxNodeLinkKeys_WithIPEndpoint(t *testing.T) {
+	t.Parallel()
 	node := models.Node{Name: "pve1", Host: "https://192.168.1.10:8006"}
 	keys := proxmoxNodeLinkKeys(node)
 	found := false

@@ -12,6 +12,7 @@ import (
 )
 
 func TestGuestDiskObservationDoesNotChangeWireOrIdentity(t *testing.T) {
+	t.Parallel()
 	vm := models.VM{ID: "pve:node:105", VMID: 105, Name: "guest", Instance: "pve", Node: "node", Type: "qemu", Status: "running", LastSeen: time.Now(),
 		Disk:            models.Disk{Total: 1000, Used: 400, Usage: 40},
 		DiskObservation: models.GuestDiskObservation{Source: "guest-agent", ObservedAt: time.Now().Add(-time.Minute)}}
@@ -29,6 +30,7 @@ func TestGuestDiskObservationDoesNotChangeWireOrIdentity(t *testing.T) {
 }
 
 func TestGuestAgentEvidenceDoesNotChangeWireOrIdentity(t *testing.T) {
+	t.Parallel()
 	vm := models.VM{ID: "pve:node:105", VMID: 105, Name: "guest", Instance: "pve", Node: "node", Type: "qemu", Status: "running", LastSeen: time.Now(),
 		GuestAgentEvidence: models.GuestAgentEvidence{Explicit: true, ObservedAt: time.Now().Add(-time.Minute)}}
 	resource, identity := resourceFromVM(vm)
@@ -48,6 +50,7 @@ func TestGuestAgentEvidenceDoesNotChangeWireOrIdentity(t *testing.T) {
 }
 
 func TestRefreshCanonicalIdentityPrefersTargetsAndCanonicalHostData(t *testing.T) {
+	t.Parallel()
 	resource := Resource{
 		ID:   "agent-1",
 		Type: ResourceTypeAgent,
@@ -117,6 +120,7 @@ func TestRefreshCanonicalIdentityPrefersTargetsAndCanonicalHostData(t *testing.T
 }
 
 func TestDockerChildIdentityDoesNotClaimItsCommandHost(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []ResourceType{
 		ResourceTypeAppContainer, ResourceTypeDockerService, ResourceTypeDockerImage,
 		ResourceTypeDockerVolume, ResourceTypeDockerNetwork, ResourceTypeDockerTask,
@@ -162,6 +166,7 @@ func TestDockerChildIdentityDoesNotClaimItsCommandHost(t *testing.T) {
 // A container's history is keyed per Docker host, so its metrics target
 // carries the host. The container is still identified by its own ID.
 func TestDockerContainerIdentityKeepsContainerIDUnderHostScopedMetricsTarget(t *testing.T) {
+	t.Parallel()
 	resource := Resource{
 		ID: "app-container-1", Type: ResourceTypeAppContainer, Name: "web",
 		Docker:          &DockerData{HostSourceID: "native-host", ContainerID: "abc123"},
@@ -180,6 +185,7 @@ func TestDockerContainerIdentityKeepsContainerIDUnderHostScopedMetricsTarget(t *
 }
 
 func TestDockerCollectionModeDoesNotChangeCanonicalIdentity(t *testing.T) {
+	t.Parallel()
 	resource := Resource{
 		ID:   "docker-host-1",
 		Type: ResourceTypeAgent,
@@ -208,6 +214,7 @@ func TestDockerCollectionModeDoesNotChangeCanonicalIdentity(t *testing.T) {
 }
 
 func TestPBSLinkedAgentDoesNotChangeServiceCanonicalIdentityOrTarget(t *testing.T) {
+	t.Parallel()
 	resource := Resource{
 		ID:            "pbs-service",
 		Type:          ResourceTypePBS,
@@ -240,6 +247,7 @@ func TestPBSLinkedAgentDoesNotChangeServiceCanonicalIdentityOrTarget(t *testing.
 }
 
 func TestRefreshCanonicalIdentityKeepsProxmoxPresentationSeparateFromNativeAliases(t *testing.T) {
+	t.Parallel()
 	resource := Resource{
 		ID:   "production-pve1",
 		Type: ResourceTypeAgent,
@@ -278,6 +286,7 @@ func TestRefreshCanonicalIdentityKeepsProxmoxPresentationSeparateFromNativeAlias
 }
 
 func TestRefreshCanonicalIdentityKeepsParentNodeIdentityOffProxmoxChildren(t *testing.T) {
+	t.Parallel()
 	parentNode := &ProxmoxData{
 		Instance:     "homelab",
 		NodeIdentity: "homelab-minipc",
@@ -314,6 +323,7 @@ func TestRefreshCanonicalIdentityKeepsParentNodeIdentityOffProxmoxChildren(t *te
 }
 
 func TestProxmoxDiskAlertAliasIsScopedAndNotPrimaryIdentity(t *testing.T) {
+	t.Parallel()
 	resource := Resource{
 		ID: "physical-disk-1", Type: ResourceTypePhysicalDisk,
 		Proxmox:      &ProxmoxData{Instance: "pve-a", NodeName: "node-1"},
@@ -347,6 +357,7 @@ func TestProxmoxDiskAlertAliasIsScopedAndNotPrimaryIdentity(t *testing.T) {
 }
 
 func TestProxmoxPhysicalDiskAlertResourceIDPreservesEmptyDevicePath(t *testing.T) {
+	t.Parallel()
 	if got, want := ProxmoxPhysicalDiskAlertResourceID("pve-a", "node-1", ""), "pve-a:node-1:disk:"; got != want {
 		t.Fatalf("empty device path reference = %q, want %q", got, want)
 	}
@@ -356,6 +367,7 @@ func TestProxmoxPhysicalDiskAlertResourceIDPreservesEmptyDevicePath(t *testing.T
 }
 
 func TestUnavailableMemoryFacetsDoNotChangeCanonicalIdentity(t *testing.T) {
+	t.Parallel()
 	total := int64(8 << 30)
 	resource := Resource{
 		ID:   "vm:proxmox-a:1501",
@@ -410,6 +422,7 @@ func TestUnavailableMemoryFacetsDoNotChangeCanonicalIdentity(t *testing.T) {
 }
 
 func TestVMGuestAgentIncidentUsesCanonicalSourceID(t *testing.T) {
+	t.Parallel()
 	vm := models.VM{
 		ID:                 "cluster-a:pve-a:101",
 		Name:               "win-app",
@@ -431,6 +444,7 @@ func TestVMGuestAgentIncidentUsesCanonicalSourceID(t *testing.T) {
 }
 
 func TestRefreshCanonicalIdentityFallsBackWithoutTargets(t *testing.T) {
+	t.Parallel()
 	resource := Resource{
 		ID:   "pbs-1",
 		Type: ResourceTypePBS,
@@ -461,6 +475,7 @@ func TestRefreshCanonicalIdentityFallsBackWithoutTargets(t *testing.T) {
 }
 
 func TestRefreshCanonicalIdentityUsesPMGInstanceIdentity(t *testing.T) {
+	t.Parallel()
 	resource := Resource{
 		ID:   "pmg-resource-1",
 		Type: ResourceTypePMG,
@@ -488,6 +503,7 @@ func TestRefreshCanonicalIdentityUsesPMGInstanceIdentity(t *testing.T) {
 }
 
 func TestRefreshCanonicalIdentityUsesAvailabilityTargetIdentity(t *testing.T) {
+	t.Parallel()
 	resource := Resource{
 		ID:   "availability:energy-meter",
 		Type: ResourceTypeNetworkEndpoint,
@@ -533,6 +549,7 @@ func TestRefreshCanonicalIdentityUsesAvailabilityTargetIdentity(t *testing.T) {
 }
 
 func TestRefreshCanonicalIdentityUsesDockerSwarmNodeIdentity(t *testing.T) {
+	t.Parallel()
 	resource := Resource{
 		ID:   "docker-swarm-node-resource-1",
 		Type: ResourceTypeDockerSwarmNode,
@@ -582,6 +599,7 @@ func TestRefreshCanonicalIdentityUsesDockerSwarmNodeIdentity(t *testing.T) {
 }
 
 func TestRefreshCanonicalIdentityPrefersProxmoxNodePrimaryIDForAgentResources(t *testing.T) {
+	t.Parallel()
 	resource := Resource{
 		ID:   "agent-1",
 		Type: ResourceTypeAgent,
@@ -612,6 +630,7 @@ func TestRefreshCanonicalIdentityPrefersProxmoxNodePrimaryIDForAgentResources(t 
 }
 
 func TestRefreshCanonicalIdentityKeepsAgentHostProfileOutOfCanonicalIDs(t *testing.T) {
+	t.Parallel()
 	resource := Resource{
 		ID:   "agent:tower",
 		Type: ResourceTypeAgent,
@@ -644,6 +663,7 @@ func TestRefreshCanonicalIdentityKeepsAgentHostProfileOutOfCanonicalIDs(t *testi
 }
 
 func TestRefreshCanonicalIdentityCanonicalizesTargetResourceTypeAliases(t *testing.T) {
+	t.Parallel()
 	resource := Resource{
 		ID:   "agent-1",
 		Type: ResourceTypeAgent,
@@ -687,6 +707,7 @@ func TestRefreshCanonicalIdentityCanonicalizesTargetResourceTypeAliases(t *testi
 }
 
 func TestRefreshCanonicalIdentityFeedsPolicyMetadata(t *testing.T) {
+	t.Parallel()
 	resource := Resource{
 		ID:   "pbs-1",
 		Type: ResourceTypePBS,
@@ -729,6 +750,7 @@ func TestRefreshCanonicalIdentityFeedsPolicyMetadata(t *testing.T) {
 }
 
 func TestRefreshCanonicalMetadataDerivesRuntimePlatformScopes(t *testing.T) {
+	t.Parallel()
 	resource := Resource{
 		ID:      "docker-container-frigate-141",
 		Type:    ResourceTypeAppContainer,
@@ -752,6 +774,7 @@ func TestRefreshCanonicalMetadataDerivesRuntimePlatformScopes(t *testing.T) {
 }
 
 func TestRefreshCanonicalIdentityIgnoresProxmoxPoolAsPlatformIdentity(t *testing.T) {
+	t.Parallel()
 	resource := Resource{
 		ID:   "vm-101",
 		Type: ResourceTypeVM,
@@ -779,6 +802,7 @@ func TestRefreshCanonicalIdentityIgnoresProxmoxPoolAsPlatformIdentity(t *testing
 }
 
 func TestRefreshCanonicalIdentityScopesVMwarePrimaryIDToConnection(t *testing.T) {
+	t.Parallel()
 	resource := Resource{
 		ID:   "vm-1",
 		Type: ResourceTypeVM,
@@ -821,6 +845,7 @@ func TestRefreshCanonicalIdentityScopesVMwarePrimaryIDToConnection(t *testing.T)
 }
 
 func TestRefreshCanonicalIdentityScopesVMwareManagedObjectsByConnection(t *testing.T) {
+	t.Parallel()
 	resource := Resource{
 		ID:   "vmware-host-1",
 		Type: ResourceTypeAgent,
@@ -874,6 +899,7 @@ func TestRefreshCanonicalIdentityScopesVMwareManagedObjectsByConnection(t *testi
 }
 
 func TestRefreshCanonicalIdentityIgnoresVMwarePlacementDetailAliases(t *testing.T) {
+	t.Parallel()
 	scsiBus := int64(0)
 	scsiUnit := int64(1)
 	capacityBytes := int64(107374182400)
@@ -1060,6 +1086,7 @@ func TestRefreshCanonicalIdentityIgnoresVMwarePlacementDetailAliases(t *testing.
 }
 
 func TestRefreshCanonicalIdentityPreservesTrueNASAppContainerIdentity(t *testing.T) {
+	t.Parallel()
 	resource := Resource{
 		ID:   "truenas-app-nextcloud",
 		Type: ResourceTypeAppContainer,
@@ -1116,6 +1143,7 @@ func TestRefreshCanonicalIdentityPreservesTrueNASAppContainerIdentity(t *testing
 }
 
 func TestRefreshCanonicalIdentityPreservesTrueNASVMIdentity(t *testing.T) {
+	t.Parallel()
 	resource := Resource{
 		ID:   "truenas-vm-windows-lab",
 		Type: ResourceTypeVM,
@@ -1164,6 +1192,7 @@ func TestRefreshCanonicalIdentityPreservesTrueNASVMIdentity(t *testing.T) {
 // Collapsing the two, or dropping either through a clone, silently changes
 // resource identity for every storage consumer.
 func TestStorageTopologyAndVDevLayoutAreDistinctIdentityFields(t *testing.T) {
+	t.Parallel()
 	meta := &StorageMeta{
 		Type:       "zfs-pool",
 		Platform:   "truenas",

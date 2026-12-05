@@ -54,6 +54,7 @@ func branchcov0723amFullReport(id, scope string, windowStart, windowEnd time.Tim
 // ---------------------------------------------------------------------------
 
 func TestBranchcov0723Am_MemListResourceOperatorStates(t *testing.T) {
+	t.Parallel()
 	// emptyStore: the method must return a non-nil empty slice and no error.
 	t.Run("empty_store_returns_empty_slice", func(t *testing.T) {
 		store := NewMemoryStore()
@@ -162,6 +163,7 @@ func TestBranchcov0723Am_MemListResourceOperatorStates(t *testing.T) {
 // ---------------------------------------------------------------------------
 
 func TestBranchcov0723Am_MemGetLoopReport(t *testing.T) {
+	t.Parallel()
 	// missingID: a non-empty id that was never recorded -> zero value,
 	// found=false, no error.
 	t.Run("missing_id_returns_zero_value", func(t *testing.T) {
@@ -319,6 +321,7 @@ func TestBranchcov0723Am_MemGetLoopReport(t *testing.T) {
 // ---------------------------------------------------------------------------
 
 func TestBranchcov0723Am_MemFindLoopReportByWindow(t *testing.T) {
+	t.Parallel()
 	windowEnd := time.Date(2026, 5, 12, 12, 0, 0, 0, time.UTC)
 
 	// noMatch: store holds reports but none match the triple -> not found.
@@ -480,6 +483,7 @@ func TestBranchcov0723Am_MemFindLoopReportByWindow(t *testing.T) {
 // ---------------------------------------------------------------------------
 
 func TestBranchcov0723Am_MemUpdateLoopReportUserOutcome(t *testing.T) {
+	t.Parallel()
 	// emptyReportID: empty / whitespace id is rejected with ErrLoopReportInvalid
 	// before any lookup.
 	t.Run("empty_report_id_invalid", func(t *testing.T) {

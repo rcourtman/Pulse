@@ -3,6 +3,7 @@ package unifiedresources
 import "testing"
 
 func TestHostStorageCleanupTargetDiskUsesLongestContainingMount(t *testing.T) {
+	t.Parallel()
 	disks := []DiskInfo{
 		{Mountpoint: "/", Usage: 96},
 		{Mountpoint: "/var", Usage: 55},

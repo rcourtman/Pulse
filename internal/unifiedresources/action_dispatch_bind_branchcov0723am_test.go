@@ -41,6 +41,7 @@ func validDispatchBase(t *testing.T, actionID string, now time.Time) ActionDispa
 // short-circuited conditional in HasOperationBinding (four conditions, eight
 // arms) plus the strings.TrimSpace behaviour on the three string fields.
 func TestBranchcov0723Am_HasOperationBinding(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name string
 		a    ActionDispatchAttempt
@@ -141,6 +142,7 @@ func TestBranchcov0723Am_HasOperationBinding(t *testing.T) {
 // binding writes, value-semantics (input is not mutated), rebinding
 // (overwrite vs error), and empty/whitespace identifiers in the binding.
 func TestBranchcov0723Am_BindActionDispatchAttempt(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 7, 23, 9, 0, 0, 0, time.UTC)
 
 	fullBinding := ActionDispatchBinding{
@@ -389,6 +391,7 @@ func TestBranchcov0723Am_BindActionDispatchAttempt(t *testing.T) {
 // (NormalizeCollections replaces nil maps with allocated empty ones), and two
 // calls return independent pointers whose internal maps do not alias.
 func TestBranchcov0723Am_EmptyResourcePolicyPostureSummary(t *testing.T) {
+	t.Parallel()
 	t.Run("ReturnsZeroTotalWithNonNullEmptyMaps", func(t *testing.T) {
 		got := EmptyResourcePolicyPostureSummary()
 		if got == nil {

@@ -85,6 +85,7 @@ func k8sMatchResource() Resource {
 // ---------------------------------------------------------------------------
 
 func TestBranchcov0720am_AgentMatcher(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name     string
 		selector MonitoredSystemReplacementSelector
@@ -202,6 +203,7 @@ func TestBranchcov0720am_AgentMatcher(t *testing.T) {
 // ---------------------------------------------------------------------------
 
 func TestBranchcov0720am_ProxmoxMatcher(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name     string
 		selector MonitoredSystemReplacementSelector
@@ -326,6 +328,7 @@ func TestBranchcov0720am_ProxmoxMatcher(t *testing.T) {
 // ---------------------------------------------------------------------------
 
 func TestBranchcov0720am_PMGMatcher(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name     string
 		selector MonitoredSystemReplacementSelector
@@ -415,6 +418,7 @@ func TestBranchcov0720am_PMGMatcher(t *testing.T) {
 // ---------------------------------------------------------------------------
 
 func TestBranchcov0720am_K8sMatcher(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name     string
 		selector MonitoredSystemReplacementSelector

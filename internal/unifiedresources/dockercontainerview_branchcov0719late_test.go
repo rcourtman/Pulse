@@ -15,6 +15,7 @@ import (
 // The empty-nested arm additionally exercises the slice/map/ptr fields when
 // the *DockerData payload exists but the nested collections are unset/empty.
 func TestDockerContainerViewBranchcov0719late(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 7, 19, 12, 0, 0, 0, time.UTC)
 	parentID := "docker-host-1"
 

@@ -6,6 +6,7 @@ import (
 )
 
 func TestProviderRenameKeepsCanonicalIdentityAndRefreshesName(t *testing.T) {
+	t.Parallel()
 	rr := NewRegistry(nil)
 	rr.IngestSnapshot(models.StateSnapshot{VMs: []models.VM{{ID: "cluster-a:old-node:101", Instance: "cluster-a", Node: "old-node", VMID: 101, Name: "before", Type: "qemu"}}})
 	id := rr.VMs()[0].ID()
@@ -20,6 +21,7 @@ func TestProviderRenameKeepsCanonicalIdentityAndRefreshesName(t *testing.T) {
 }
 
 func TestProviderRenamePreservesPresentAgentNameAuthority(t *testing.T) {
+	t.Parallel()
 	store := NewMemoryStore()
 	rr := NewRegistry(nil)
 	snapshot := models.StateSnapshot{

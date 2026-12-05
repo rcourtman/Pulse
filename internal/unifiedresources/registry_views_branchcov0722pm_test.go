@@ -20,6 +20,7 @@ import (
 // conditional (empty vs populated, hit vs miss, nil vs non-nil, kind match vs
 // kind mismatch). No source file or pre-existing test is modified.
 func TestBranchcov0722PM(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 7, 22, 14, 0, 0, 0, time.UTC)
 
 	// ---------------------------------------------------------------------------

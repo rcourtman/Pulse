@@ -21,6 +21,7 @@ func testBoundActionApproval(record ActionAuditRecord, subject string, method Ap
 }
 
 func TestNormalizeActionAuditRecordPopulatesGovernedPlanPreflight(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 4, 25, 22, 30, 0, 0, time.UTC)
 	record, err := NormalizeActionAuditRecord(ActionAuditRecord{
 		ID:        " action-1 ",
@@ -109,6 +110,7 @@ func TestNormalizeActionAuditRecordPopulatesGovernedPlanPreflight(t *testing.T) 
 }
 
 func TestNormalizeActionAuditRecordRejectsUngovernedRecords(t *testing.T) {
+	t.Parallel()
 	_, err := NormalizeActionAuditRecord(ActionAuditRecord{
 		ID:    "action-1",
 		State: ActionStateCompleted,
@@ -136,6 +138,7 @@ func TestNormalizeActionAuditRecordRejectsUngovernedRecords(t *testing.T) {
 }
 
 func TestNormalizeActionLifecycleEventRejectsInvalidEvents(t *testing.T) {
+	t.Parallel()
 	if _, err := NormalizeActionLifecycleEvent(ActionLifecycleEvent{State: ActionStatePlanned}); err == nil {
 		t.Fatal("expected missing action id to be rejected")
 	}
@@ -145,6 +148,7 @@ func TestNormalizeActionLifecycleEventRejectsInvalidEvents(t *testing.T) {
 }
 
 func TestApplyActionDecisionApprovesPendingActionWithoutExecution(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 5, 4, 12, 0, 0, 0, time.UTC)
 	record := ActionAuditRecord{
 		ID:        "act_test",
@@ -190,6 +194,7 @@ func TestApplyActionDecisionApprovesPendingActionWithoutExecution(t *testing.T) 
 }
 
 func TestApplyActionDecisionRejectsUnsafeTransitions(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 5, 4, 12, 0, 0, 0, time.UTC)
 	base := ActionAuditRecord{
 		ID:        "act_test",
@@ -228,6 +233,7 @@ func TestApplyActionDecisionRejectsUnsafeTransitions(t *testing.T) {
 }
 
 func TestBeginActionExecutionStartsApprovedAction(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 5, 4, 12, 30, 0, 0, time.UTC)
 	record := ActionAuditRecord{
 		ID:        "act_execute",
@@ -271,6 +277,7 @@ func TestBeginActionExecutionStartsApprovedAction(t *testing.T) {
 }
 
 func TestBeginActionExecutionRejectsUnsafeStates(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 5, 4, 12, 30, 0, 0, time.UTC)
 	base := ActionAuditRecord{
 		ID:        "act_execute",
@@ -332,6 +339,7 @@ func TestBeginActionExecutionRejectsUnsafeStates(t *testing.T) {
 }
 
 func TestRefuseActionExecutionRecordsPermanentRefusal(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 5, 4, 13, 0, 0, 0, time.UTC)
 	record := ActionAuditRecord{
 		ID:        "act_refused",
@@ -398,6 +406,7 @@ func TestRefuseActionExecutionRecordsPermanentRefusal(t *testing.T) {
 }
 
 func TestCompleteActionExecutionRecordsResult(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 5, 4, 12, 45, 0, 0, time.UTC)
 	record := ActionAuditRecord{
 		ID:        "act_execute",

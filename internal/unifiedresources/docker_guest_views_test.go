@@ -9,6 +9,7 @@ import (
 // An explicit agent/guest link changes the canonical row's shape, not whether
 // the linked machine runs Docker. The runtime source key remains its own.
 func TestDockerGuestLinkKeepsRuntimeReadState(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []string{"vm", "lxc"} {
 		for _, agentPrimary := range []bool{false, true} {
 			direction := "guest-primary"

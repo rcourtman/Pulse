@@ -11,6 +11,7 @@ import (
 // guards so the branch coverage of these helpers goes to 100%. This file does
 // not modify any source or pre-existing test.
 func TestBranchcov0721amRegistryK8sSeed(t *testing.T) {
+	t.Parallel()
 	t.Run("seededKubernetesClusterSourceID", func(t *testing.T) {
 		cases := []struct {
 			name string

@@ -9,6 +9,7 @@ import (
 )
 
 func TestChangeKindLabel(t *testing.T) {
+	t.Parallel()
 	cases := map[ChangeKind]string{
 		ChangeStateTransition:     "State transition",
 		ChangeActivity:            "Activity",
@@ -35,6 +36,7 @@ func TestChangeKindLabel(t *testing.T) {
 }
 
 func TestDescribeChange(t *testing.T) {
+	t.Parallel()
 	change := ResourceChange{
 		Kind:             ChangeRelationship,
 		From:             "  node-a  ",
@@ -74,6 +76,7 @@ func TestDescribeChange(t *testing.T) {
 }
 
 func TestResourceChangeSummaries(t *testing.T) {
+	t.Parallel()
 	if got := resourceStateSummary(Resource{}); got != "unknown" {
 		t.Fatalf("resourceStateSummary(empty) = %q, want unknown", got)
 	}
@@ -195,6 +198,7 @@ func TestFormatResourceChangeSummary(t *testing.T) {
 }
 
 func TestBuildPlatformActivityChange(t *testing.T) {
+	t.Parallel()
 	occurredAt := time.Date(2026, 3, 30, 18, 12, 0, 0, time.UTC)
 	change := BuildPlatformActivityChange(" vc-1:vm:vm-201 ", PlatformActivityChange{
 		SourceAdapter: AdapterVMware,
@@ -269,6 +273,7 @@ func TestBuildPlatformActivityChange(t *testing.T) {
 }
 
 func TestBuildIncidentTimelineChanges(t *testing.T) {
+	t.Parallel()
 	alertChange := BuildAlertTimelineChange("vm-1", ChangeAlertResolved, time.Date(2026, 3, 20, 12, 0, 0, 0, time.UTC), "ops-user", AlertTimelineChange{
 		AlertIdentifier: "alert-1",
 		AlertType:       "cpu",
@@ -332,6 +337,7 @@ func TestBuildIncidentTimelineChanges(t *testing.T) {
 }
 
 func TestFormatResourceRecentChangesContext(t *testing.T) {
+	t.Parallel()
 	changes := []ResourceChange{
 		{
 			Kind:          ChangeRestart,

@@ -42,6 +42,7 @@ func TestSourceSpecificIDCanonicalizesSourceIDWhitespace(t *testing.T) {
 }
 
 func TestResourceIdentityPinEraIDs(t *testing.T) {
+	t.Parallel()
 	pin := ResourceIdentityPin{
 		CanonicalID:  buildHashID(ResourceTypeAgent, "machine:machine-1"),
 		ResourceType: ResourceTypeAgent,
@@ -80,6 +81,7 @@ func TestResourceIdentityPinEraIDs(t *testing.T) {
 }
 
 func TestResourceIdentityPinPreservesDottedPrimaryHostname(t *testing.T) {
+	t.Parallel()
 	pin := ResourceIdentityPin{
 		CanonicalID:  "agent-custom",
 		ResourceType: ResourceTypeAgent,
@@ -93,6 +95,7 @@ func TestResourceIdentityPinPreservesDottedPrimaryHostname(t *testing.T) {
 }
 
 func TestResourceIdentityPinEraIDsSkipsWeakOnlyKeys(t *testing.T) {
+	t.Parallel()
 	pin := ResourceIdentityPin{
 		CanonicalID:  "agent-custom",
 		ResourceType: ResourceTypeAgent,
@@ -106,6 +109,7 @@ func TestResourceIdentityPinEraIDsSkipsWeakOnlyKeys(t *testing.T) {
 }
 
 func TestMachineIdentityCanonicalIDMatchesRegistryMachineArm(t *testing.T) {
+	t.Parallel()
 	registry := NewRegistry(NewMemoryStore())
 	want := registry.canonicalIDFromIdentity(ResourceTypeAgent, ResourceIdentity{MachineID: "machine-123"})
 	if got := MachineIdentityCanonicalID(ResourceTypeAgent, " machine-123 "); got != want {
@@ -114,6 +118,7 @@ func TestMachineIdentityCanonicalIDMatchesRegistryMachineArm(t *testing.T) {
 }
 
 func TestParseProxmoxGuestSourceID(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		in       string
 		instance string
@@ -148,6 +153,7 @@ func TestParseProxmoxGuestSourceID(t *testing.T) {
 // identity arm mints, so external consumers (recovery subjects, migrations)
 // derive the same node-independent ID as live ingest.
 func TestProxmoxGuestCanonicalIDMatchesRegistryDerivation(t *testing.T) {
+	t.Parallel()
 	registry := NewRegistry(nil)
 	want := registry.canonicalIDFromIdentity(ResourceTypeVM, ResourceIdentity{ProxmoxGuestKey: ProxmoxGuestIdentityKey("delly", 100)})
 	if got := ProxmoxGuestCanonicalID(ResourceTypeVM, "delly", 100); got != want {
@@ -159,6 +165,7 @@ func TestProxmoxGuestCanonicalIDMatchesRegistryDerivation(t *testing.T) {
 // be destroyed and recreated as the other guest type; the type prefix keeps
 // those identities distinct.
 func TestProxmoxGuestCanonicalIDSeparatesTypes(t *testing.T) {
+	t.Parallel()
 	vmID := ProxmoxGuestCanonicalID(ResourceTypeVM, "delly", 200)
 	ctID := ProxmoxGuestCanonicalID(ResourceTypeSystemContainer, "delly", 200)
 	if vmID == ctID {

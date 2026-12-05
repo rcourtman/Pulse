@@ -23,6 +23,7 @@ import (
 // --- monitoredSystemHasReasonStatus ---
 
 func TestBranchcov0720am_HasReasonStatus(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name    string
 		reasons []MonitoredSystemStatusReason
@@ -113,6 +114,7 @@ func TestBranchcov0720am_HasReasonStatus(t *testing.T) {
 // The no-match path scans every element; assert it leaves the input slice
 // untouched (the predicate must be side-effect free).
 func TestBranchcov0720am_HasReasonStatus_NoMatchPathLeavesInputUntouched(t *testing.T) {
+	t.Parallel()
 	reasons := []MonitoredSystemStatusReason{
 		{Status: "online"},
 		{Status: "warning"},
@@ -137,6 +139,7 @@ func TestBranchcov0720am_HasReasonStatus_NoMatchPathLeavesInputUntouched(t *test
 // --- monitoredSystemStatusReportedAtSuffix ---
 
 func TestBranchcov0720am_StatusReportedAtSuffix(t *testing.T) {
+	t.Parallel()
 	// Two representations of the SAME instant, in different time zones.
 	// The formatter is documented to emit UTC, so equivalent instants must
 	// yield byte-identical suffixes regardless of input zone offset.

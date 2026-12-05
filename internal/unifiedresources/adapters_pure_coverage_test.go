@@ -10,6 +10,7 @@ import (
 // resolves a disk's mount path via unraidDiskMountPath (driven by disk role and
 // name) and then selects the matching host disk's reported Total bytes.
 func TestUnraidDiskMountTotal(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name string
 		host models.Host
@@ -98,6 +99,7 @@ func TestUnraidDiskMountTotal(t *testing.T) {
 // which returns nil for an all-zero bucket and otherwise constructs a
 // DockerStorageUsageMeta copying all four bucket fields.
 func TestDockerStorageUsageMeta(t *testing.T) {
+	t.Parallel()
 	t.Run("zero-value bucket returns nil", func(t *testing.T) {
 		got := dockerStorageUsageMeta(models.DockerStorageUsageBucket{})
 		if got != nil {

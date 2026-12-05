@@ -13,6 +13,7 @@ import (
 // replacement, uncached/cached target lookup, and API-style unified reseeding.
 // Display labels, datastore order and source freshness are not metric IDs.
 func TestPBSTargetContinuityAcrossSnapshotGenerations(t *testing.T) {
+	t.Parallel()
 	for _, shape := range []string{"pbs-only", "pbs-agent", "side-by-side"} {
 		t.Run(shape, func(t *testing.T) {
 			adapter := NewMonitorAdapter(NewRegistry(nil))
@@ -61,6 +62,7 @@ func TestPBSTargetContinuityAcrossSnapshotGenerations(t *testing.T) {
 // A missing or replaced agent must not keep advertising its old target. The
 // independently observed PBS service retains its own history coordinates.
 func TestPBSTargetContinuityAgentRemovalAndReplacement(t *testing.T) {
+	t.Parallel()
 	adapter := NewMonitorAdapter(NewRegistry(nil))
 	for _, agentID := range []string{"agent-uuid-a", "", "agent-uuid-b", "agent-uuid-a"} {
 		snapshot := pbsTargetSnapshot("pbs-agent")

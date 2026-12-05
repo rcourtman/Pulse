@@ -8,6 +8,7 @@ import (
 )
 
 func TestRecordRegistryChangesBetweenGenerationsMatchesListComparison(t *testing.T) {
+	t.Parallel()
 	newStore := NewMemoryStore()
 	referenceStore := NewMemoryStore()
 	before := NewRegistry(newStore)
@@ -45,6 +46,7 @@ func TestRecordRegistryChangesBetweenGenerationsMatchesListComparison(t *testing
 }
 
 func TestBuildResourceChange_ReturnsNilWhenUnchanged(t *testing.T) {
+	t.Parallel()
 	before := Resource{
 		ID:     "vm:1",
 		Type:   ResourceTypeVM,
@@ -58,6 +60,7 @@ func TestBuildResourceChange_ReturnsNilWhenUnchanged(t *testing.T) {
 }
 
 func TestBuildResourceChange_IgnoresVolatileRelationshipFields(t *testing.T) {
+	t.Parallel()
 	baseTime := time.Date(2026, 7, 1, 0, 0, 0, 0, time.UTC)
 	before := Resource{
 		ID:     "app-container:1",
@@ -102,6 +105,7 @@ func TestBuildResourceChange_IgnoresVolatileRelationshipFields(t *testing.T) {
 }
 
 func TestBuildResourceChange_DetectsRealRelationshipChanges(t *testing.T) {
+	t.Parallel()
 	edge := ResourceRelationship{
 		SourceID: "app-container:1", TargetID: "docker-network:1", Type: RelAttachedTo,
 		Confidence: 1, Active: true, Discoverer: "docker_adapter",
@@ -142,6 +146,7 @@ func TestBuildResourceChange_DetectsRealRelationshipChanges(t *testing.T) {
 }
 
 func TestBuildResourceChange_ClassifiesStateTransition(t *testing.T) {
+	t.Parallel()
 	before := Resource{
 		ID:     "vm:1",
 		Type:   ResourceTypeVM,
@@ -167,6 +172,7 @@ func TestBuildResourceChange_ClassifiesStateTransition(t *testing.T) {
 }
 
 func TestBuildResourceChange_IncludesRelatedResourcesOnCreation(t *testing.T) {
+	t.Parallel()
 	parentID := "node:1"
 	after := Resource{
 		ID:       "vm:1",
@@ -192,6 +198,7 @@ func TestBuildResourceChange_IncludesRelatedResourcesOnCreation(t *testing.T) {
 }
 
 func TestBuildResourceChange_IncludesRelatedResourcesOnRemoval(t *testing.T) {
+	t.Parallel()
 	parentID := "node:1"
 	before := Resource{
 		ID:       "vm:1",
@@ -217,6 +224,7 @@ func TestBuildResourceChange_IncludesRelatedResourcesOnRemoval(t *testing.T) {
 }
 
 func TestBuildResourceChange_ClassifiesRelationshipChangeAndIncludesEndpoints(t *testing.T) {
+	t.Parallel()
 	before := Resource{
 		ID:     "vm:1",
 		Type:   ResourceTypeVM,
@@ -255,6 +263,7 @@ func TestBuildResourceChange_ClassifiesRelationshipChangeAndIncludesEndpoints(t 
 }
 
 func TestBuildResourceChange_ClassifiesCapabilityChange(t *testing.T) {
+	t.Parallel()
 	before := Resource{
 		ID:     "vm:1",
 		Type:   ResourceTypeVM,
@@ -280,6 +289,7 @@ func TestBuildResourceChange_ClassifiesCapabilityChange(t *testing.T) {
 }
 
 func TestBuildResourceChange_ClassifiesDockerRestartChange(t *testing.T) {
+	t.Parallel()
 	before := Resource{
 		ID:     "container:1",
 		Type:   ResourceTypeAppContainer,
@@ -316,6 +326,7 @@ func TestBuildResourceChange_ClassifiesDockerRestartChange(t *testing.T) {
 }
 
 func TestBuildResourceChange_IgnoresUpdateStatusLastCheckedOnly(t *testing.T) {
+	t.Parallel()
 	before := Resource{
 		ID:     "container:1",
 		Type:   ResourceTypeAppContainer,
@@ -357,6 +368,7 @@ func TestBuildResourceChange_IgnoresUpdateStatusLastCheckedOnly(t *testing.T) {
 }
 
 func TestBuildResourceChange_TracksAvailabilityEditsWithoutRecordingPollChurn(t *testing.T) {
+	t.Parallel()
 	checkedAt := time.Date(2026, 7, 23, 20, 0, 0, 0, time.UTC)
 	before := Resource{
 		ID:      "availability:stats-pv",
@@ -402,6 +414,7 @@ func TestBuildResourceChange_TracksAvailabilityEditsWithoutRecordingPollChurn(t 
 }
 
 func TestBuildResourceChange_ClassifiesKubernetesRestartChange(t *testing.T) {
+	t.Parallel()
 	before := Resource{
 		ID:     "pod:1",
 		Type:   ResourceTypePod,
@@ -452,6 +465,7 @@ func TestBuildResourceChange_ClassifiesKubernetesRestartChange(t *testing.T) {
 // A reboot shorter than the offline threshold never flips status, so the
 // uptime reset is the only trace it leaves.
 func TestBuildResourceChange_ClassifiesProxmoxUptimeResetAsRestart(t *testing.T) {
+	t.Parallel()
 	before := Resource{
 		ID:      "vm:pve1:101",
 		Type:    ResourceTypeVM,
@@ -475,6 +489,7 @@ func TestBuildResourceChange_ClassifiesProxmoxUptimeResetAsRestart(t *testing.T)
 }
 
 func TestBuildResourceChange_ClassifiesAgentUptimeResetAsRestart(t *testing.T) {
+	t.Parallel()
 	before := Resource{
 		ID:     "agent:host-1",
 		Type:   ResourceTypeAgent,
@@ -498,6 +513,7 @@ func TestBuildResourceChange_ClassifiesAgentUptimeResetAsRestart(t *testing.T) {
 }
 
 func TestBuildResourceChange_UptimeDropsThatAreNotRestarts(t *testing.T) {
+	t.Parallel()
 	vm := Resource{ID: "vm:pve1:101", Type: ResourceTypeVM, Status: StatusOnline}
 	host := Resource{ID: "agent:host-1", Type: ResourceTypeAgent, Status: StatusOnline}
 	for _, tc := range []struct {
@@ -523,6 +539,7 @@ func TestBuildResourceChange_UptimeDropsThatAreNotRestarts(t *testing.T) {
 // uptime in one comparison. The recovery must stay a state transition, which
 // availability reporting and status events read.
 func TestBuildResourceChange_RebootWhileOfflineRecordsTheRecovery(t *testing.T) {
+	t.Parallel()
 	before := withAgent(Resource{ID: "agent:host-1", Type: ResourceTypeAgent, Status: StatusOffline}, "agent-1", 604800)
 	after := withAgent(Resource{ID: "agent:host-1", Type: ResourceTypeAgent, Status: StatusOnline}, "agent-1", 95)
 	before, after = seenAt(before, SourceAgent, 0), seenAt(after, SourceAgent, 600)
@@ -537,6 +554,7 @@ func TestBuildResourceChange_RebootWhileOfflineRecordsTheRecovery(t *testing.T) 
 }
 
 func TestBuildResourceChange_NewerUptimeResetIsARestart(t *testing.T) {
+	t.Parallel()
 	host := Resource{ID: "agent:host-1", Type: ResourceTypeAgent, Status: StatusOnline}
 	before := seenAt(withAgent(host, "agent-1", 604800), SourceAgent, 0)
 	after := seenAt(withAgent(host, "agent-1", 95), SourceAgent, 30)
@@ -562,6 +580,7 @@ func withAgent(resource Resource, agentID string, uptime int64) Resource {
 }
 
 func TestBuildResourceChange_ClassifiesIncidentAnomalyChange(t *testing.T) {
+	t.Parallel()
 	before := Resource{
 		ID:     "storage:1",
 		Type:   ResourceTypeStorage,
@@ -595,6 +614,7 @@ func TestBuildResourceChange_ClassifiesIncidentAnomalyChange(t *testing.T) {
 }
 
 func TestBuildResourceChange_ClassifiesConfigUpdate(t *testing.T) {
+	t.Parallel()
 	parentID := "node:1"
 	before := Resource{
 		ID:       "vm:1",
@@ -635,6 +655,7 @@ func TestBuildResourceChange_ClassifiesConfigUpdate(t *testing.T) {
 }
 
 func TestResourceChangeIdentityIgnoresSetOrderAndEmptySlices(t *testing.T) {
+	t.Parallel()
 	before := Resource{
 		ID: "disk-1", Type: ResourceTypePhysicalDisk, Status: StatusOnline,
 		Identity: ResourceIdentity{

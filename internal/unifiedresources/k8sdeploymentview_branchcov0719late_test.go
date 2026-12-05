@@ -10,6 +10,7 @@ import (
 // arm of every K8sDeploymentView accessor. A zero-value view (no backing
 // *Resource) must return zero values without panicking.
 func TestK8sDeploymentViewBranchcov0719late_NilReceiver(t *testing.T) {
+	t.Parallel()
 	var v K8sDeploymentView
 
 	if got := v.ID(); got != "" {
@@ -56,6 +57,7 @@ func TestK8sDeploymentViewBranchcov0719late_NilReceiver(t *testing.T) {
 // their zero values, while the resource-level accessors (ID/Status/Tags/LastSeen)
 // still project the underlying value.
 func TestK8sDeploymentViewBranchcov0719late_NilKubernetesNested(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 7, 19, 9, 30, 0, 0, time.UTC)
 	r := &Resource{
 		ID:       "k8sdep-no-k8s",
@@ -110,6 +112,7 @@ func TestK8sDeploymentViewBranchcov0719late_NilKubernetesNested(t *testing.T) {
 // clone-independence for Labels and Tags (mutating the returned value must not
 // affect the backing resource).
 func TestK8sDeploymentViewBranchcov0719late_Populated(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 7, 19, 10, 0, 0, 0, time.UTC)
 	r := &Resource{
 		ID:       "k8sdep-1",
@@ -191,6 +194,7 @@ func TestK8sDeploymentViewBranchcov0719late_Populated(t *testing.T) {
 // exercises the nil-receiver, nil-Kubernetes-nested, and populated arms of the
 // three K8sClusterView accessors delegated to the prompt.
 func TestK8sClusterViewBranchcov0719late_SourceStatusAgentVersionInterval(t *testing.T) {
+	t.Parallel()
 	t.Run("NilReceiver", func(t *testing.T) {
 		var v K8sClusterView
 		if got := v.SourceStatus(); got != "" {

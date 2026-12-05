@@ -10,6 +10,7 @@ import (
 // A cluster label is a projection of provider association, not subnet membership.
 // Keep the public discriminator covered: link hints themselves are not JSON fields.
 func TestNASClusterProjectionPublicEvidence(t *testing.T) {
+	t.Parallel()
 	for _, linked := range []bool{false, true} {
 		name := "unlinked-shared-bridge"
 		if linked {

@@ -8,6 +8,7 @@ import (
 )
 
 func TestIssue1516SeededControllerMembersKeepStableSourceIDsAcrossRestart(t *testing.T) {
+	t.Parallel()
 	parentID := "host-canonical"
 	seeded := []Resource{
 		{
@@ -87,6 +88,7 @@ func TestIssue1516SeededControllerMembersKeepStableSourceIDsAcrossRestart(t *tes
 }
 
 func TestIssue1516AgentSMARTAndPVEInventoryMergeWithoutContradictingEvidence(t *testing.T) {
+	t.Parallel()
 	registry := NewRegistry(nil)
 	now := time.Date(2026, 7, 23, 12, 0, 0, 0, time.UTC)
 	used := 95
@@ -176,6 +178,7 @@ func TestIssue1516AgentSMARTAndPVEInventoryMergeWithoutContradictingEvidence(t *
 }
 
 func TestIssue1516ProxmoxSourceIDsSeparateNodesAndControllerMembers(t *testing.T) {
+	t.Parallel()
 	nodeA := ProxmoxPhysicalDiskSourceID("cluster-a", "pve-a", "/dev/sda", "", "")
 	nodeB := ProxmoxPhysicalDiskSourceID("cluster-a", "pve-b", "/dev/sda", "", "")
 	member1 := ProxmoxPhysicalDiskSourceID("cluster-a", "pve-a", "/dev/sg2", "sssraid0", "sssraid,0,1")
@@ -192,6 +195,7 @@ func TestIssue1516ProxmoxSourceIDsSeparateNodesAndControllerMembers(t *testing.T
 }
 
 func TestIssue1516RepeatedSerialAcrossNodesDoesNotCrossAttachMetrics(t *testing.T) {
+	t.Parallel()
 	registry := NewRegistry(nil)
 	for _, node := range []string{"pve-a", "pve-b"} {
 		registry.ingest(

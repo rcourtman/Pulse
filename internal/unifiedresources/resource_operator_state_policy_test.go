@@ -8,6 +8,7 @@ import (
 )
 
 func TestAutoRemediationPolicyRequiresExplicitCapabilityAndValidWindow(t *testing.T) {
+	t.Parallel()
 	state := ResourceOperatorState{
 		CanonicalID:           "vm:42",
 		AutoRemediationPolicy: AutoRemediationPolicy{Enabled: true},
@@ -32,6 +33,7 @@ func TestAutoRemediationPolicyRequiresExplicitCapabilityAndValidWindow(t *testin
 }
 
 func TestResourceOperatorStateAllowsAutoRemediationInsideDailyWindow(t *testing.T) {
+	t.Parallel()
 	state := ResourceOperatorState{
 		AutoRemediationPolicy: AutoRemediationPolicy{
 			Enabled:         true,
@@ -57,6 +59,7 @@ func TestResourceOperatorStateAllowsAutoRemediationInsideDailyWindow(t *testing.
 }
 
 func TestResourceOperatorStateInheritsGlobalAutonomyWithoutOverrides(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 8, 13, 12, 0, 0, 0, time.UTC)
 	if !(ResourceOperatorState{}).AllowsAutoRemediationAt("restart", now) {
 		t.Fatal("an empty resource policy must inherit the tenant Patrol mode")
@@ -73,6 +76,7 @@ func TestResourceOperatorStateInheritsGlobalAutonomyWithoutOverrides(t *testing.
 }
 
 func TestAutoRemediationPolicySQLiteRoundTrip(t *testing.T) {
+	t.Parallel()
 	store, err := NewSQLiteResourceStore(t.TempDir(), "default")
 	if err != nil {
 		t.Fatalf("NewSQLiteResourceStore: %v", err)
@@ -109,6 +113,7 @@ func TestAutoRemediationPolicySQLiteRoundTrip(t *testing.T) {
 }
 
 func TestSQLiteOperatorStateNullPolicyColumnNormalizesOnRead(t *testing.T) {
+	t.Parallel()
 	store, err := NewSQLiteResourceStore(t.TempDir(), defaultOrgID)
 	if err != nil {
 		t.Fatalf("open store: %v", err)
@@ -147,6 +152,7 @@ func TestSQLiteOperatorStateNullPolicyColumnNormalizesOnRead(t *testing.T) {
 }
 
 func TestActiveMaintenanceCoverageAtInheritsOnlyDescendantScopedAncestors(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 10, 13, 12, 0, 0, 0, time.UTC)
 	window := func(endIn time.Duration, scope MaintenanceScope, reason string) ResourceOperatorState {
 		start, end := now.Add(-time.Hour), now.Add(endIn)

@@ -34,6 +34,7 @@ import (
 // exercises strings.TrimSpace on the input, and pins determinism plus input
 // sensitivity.
 func TestBranchcov0724pmActionDispatchAttemptID(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name     string
 		actionID string
@@ -87,6 +88,7 @@ func TestBranchcov0724pmActionDispatchAttemptID(t *testing.T) {
 // time.Now().UTC()) and the non-zero arm (now is converted to UTC). It also
 // pins the generated id and the action-id trim.
 func TestBranchcov0724pmNewActionDispatchAttempt(t *testing.T) {
+	t.Parallel()
 	t.Run("ZeroNowReplacedWithCurrentUTCTime", func(t *testing.T) {
 		// The zero-time arm: passing time.Time{} must NOT leave CreatedAt at
 		// the zero value; the constructor substitutes time.Now().UTC().
@@ -180,6 +182,7 @@ func TestBranchcov0724pmNewActionDispatchAttempt(t *testing.T) {
 // UTC conversion of a supplied non-zero ReceivedAt, whitespace trimming, and
 // idempotence of a second normalization.
 func TestBranchcov0724pmNormalizeActionDispatchReceipt(t *testing.T) {
+	t.Parallel()
 	t.Run("Error/EmptyActionIDIsInvalid", func(t *testing.T) {
 		// First clause of the identity guard: ActionID trims to empty.
 		_, err := NormalizeActionDispatchReceipt(ActionDispatchReceipt{

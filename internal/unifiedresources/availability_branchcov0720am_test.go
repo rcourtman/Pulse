@@ -16,6 +16,7 @@ import (
 // returning aliases into the resource's stored state.
 
 func TestBranchcov0720am_AvailabilityCheckByTargetID(t *testing.T) {
+	t.Parallel()
 	checkedAt := time.Date(2026, time.July, 20, 8, 0, 0, 0, time.UTC)
 
 	cases := []struct {
@@ -116,6 +117,7 @@ func TestBranchcov0720am_AvailabilityCheckByTargetID(t *testing.T) {
 }
 
 func TestBranchcov0720am_AvailabilityCheckByTargetID_CloneIsIndependent(t *testing.T) {
+	t.Parallel()
 	// The found arm must return a deep clone: mutating scalar fields, the
 	// time-pointer fields, and the Evidence envelope of the returned value
 	// must not propagate back into the resource's stored check. A future
@@ -172,6 +174,7 @@ func TestBranchcov0720am_AvailabilityCheckByTargetID_CloneIsIndependent(t *testi
 }
 
 func TestBranchcov0720am_AvailabilityCheckByTargetID_FirstMatchWins(t *testing.T) {
+	t.Parallel()
 	// When two distinct checks would normalize to the same TargetID, the
 	// canonical merge dedupes them; the lookup must therefore find exactly
 	// one entry and return it without panic. This pins the "first match"

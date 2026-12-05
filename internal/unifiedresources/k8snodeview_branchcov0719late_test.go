@@ -51,6 +51,7 @@ func k8sNodeBranchcov0719lateResource(now time.Time, parentID string) *Resource 
 // every accessor plus the String() formatter and the NewK8sNodeView ctor
 // (called with a nil *Resource).
 func TestK8sNodeViewBranchcov0719late_NilReceiver(t *testing.T) {
+	t.Parallel()
 	v := NewK8sNodeView(nil)
 
 	if got := v.ID(); got != "" {
@@ -141,6 +142,7 @@ func TestK8sNodeViewBranchcov0719late_NilReceiver(t *testing.T) {
 // MemoryPercent/ParentID) are also exercised to confirm they still project
 // from the outer Resource when Kubernetes is nil.
 func TestK8sNodeViewBranchcov0719late_NilKubernetesNested(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 7, 19, 9, 30, 0, 0, time.UTC)
 	parentID := "cluster-parent-1"
 	r := &Resource{
@@ -239,6 +241,7 @@ func TestK8sNodeViewBranchcov0719late_NilKubernetesNested(t *testing.T) {
 // every accessor and verifies that slice-returning accessors (Roles, Tags)
 // produce independent copies (defensive clone contract).
 func TestK8sNodeViewBranchcov0719late_Populated(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 7, 19, 10, 0, 0, 0, time.UTC)
 	parentID := "cluster-parent-1"
 	r := k8sNodeBranchcov0719lateResource(now, parentID)
@@ -351,6 +354,7 @@ func TestK8sNodeViewBranchcov0719late_Populated(t *testing.T) {
 // arm of ParentID() specifically (r is non-nil, Kubernetes is populated, but
 // ParentID is nil).
 func TestK8sNodeViewBranchcov0719late_NilParentID(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 7, 19, 11, 0, 0, 0, time.UTC)
 	r := &Resource{
 		ID:       "k8snode-no-parent",
@@ -376,6 +380,7 @@ func TestK8sNodeViewBranchcov0719late_NilParentID(t *testing.T) {
 // and the NewK8sNodeView constructor wrapping behavior on a populated
 // resource.
 func TestK8sNodeViewBranchcov0719late_StringAndCtor(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 7, 19, 12, 0, 0, 0, time.UTC)
 	parentID := "cluster-parent-1"
 	r := k8sNodeBranchcov0719lateResource(now, parentID)
@@ -398,6 +403,7 @@ func TestK8sNodeViewBranchcov0719late_StringAndCtor(t *testing.T) {
 // cloneStringSlice(nil) returns nil; cloneStringSlice([]string{}) returns an
 // empty (non-nil) slice — both must be handled without panic.
 func TestK8sNodeViewBranchcov0719late_EmptyRolesAndTags(t *testing.T) {
+	t.Parallel()
 	r := &Resource{
 		ID:       "k8snode-empty-slices",
 		Type:     ResourceTypeK8sNode,

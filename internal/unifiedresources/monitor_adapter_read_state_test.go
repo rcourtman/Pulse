@@ -12,6 +12,7 @@ import (
 var _ ReadState = (*MonitorAdapter)(nil)
 
 func TestMonitorAdapterReadStateForwardsToRegistry(t *testing.T) {
+	t.Parallel()
 	adapter := NewMonitorAdapter(NewRegistry(nil))
 	nodeID := "node-1"
 
@@ -102,6 +103,7 @@ func TestMonitorAdapterReadStateForwardsToRegistry(t *testing.T) {
 }
 
 func TestMonitorAdapterResolvesCanonicalOperatorIntentCapabilities(t *testing.T) {
+	t.Parallel()
 	registry := NewRegistry(NewMemoryStore())
 	adapter := NewMonitorAdapter(registry)
 	adapter.PopulateSupplementalRecords(SourceProxmox, []IngestRecord{{
@@ -135,6 +137,7 @@ func TestMonitorAdapterResolvesCanonicalOperatorIntentCapabilities(t *testing.T)
 }
 
 func TestMonitorAdapterCanonicalReferencePreservesAliasAmbiguity(t *testing.T) {
+	t.Parallel()
 	registry := NewRegistry(nil)
 	adapter := NewMonitorAdapter(registry)
 	registry.IngestResources([]Resource{
@@ -155,6 +158,7 @@ func TestMonitorAdapterCanonicalReferencePreservesAliasAmbiguity(t *testing.T) {
 }
 
 func TestMonitorAdapterResolvesCanonicalResourceAncestorsNearestFirst(t *testing.T) {
+	t.Parallel()
 	registry := NewRegistry(NewMemoryStore())
 	adapter := NewMonitorAdapter(registry)
 	clusterID := "cluster:analytics"
@@ -179,6 +183,7 @@ func TestMonitorAdapterResolvesCanonicalResourceAncestorsNearestFirst(t *testing
 }
 
 func TestMonitorAdapterPhysicalDiskReadStateRetainsProxmoxIdentityAfterSMARTMerge(t *testing.T) {
+	t.Parallel()
 	adapter := NewMonitorAdapter(NewRegistry(nil))
 	now := time.Date(2026, 7, 7, 10, 0, 0, 0, time.UTC)
 
@@ -237,6 +242,7 @@ func TestMonitorAdapterPhysicalDiskReadStateRetainsProxmoxIdentityAfterSMARTMerg
 }
 
 func TestMonitorAdapterReadStateReturnsClonedIncidents(t *testing.T) {
+	t.Parallel()
 	adapter := NewMonitorAdapter(NewRegistry(nil))
 	now := time.Date(2026, 3, 8, 12, 0, 0, 0, time.UTC)
 
@@ -290,6 +296,7 @@ func TestMonitorAdapterReadStateReturnsClonedIncidents(t *testing.T) {
 }
 
 func TestMonitorAdapterStoragePoolViewsAttachCanonicalMetricsTarget(t *testing.T) {
+	t.Parallel()
 	adapter := NewMonitorAdapter(NewRegistry(nil))
 	now := time.Date(2026, 4, 1, 0, 0, 0, 0, time.UTC)
 
@@ -327,6 +334,7 @@ func TestMonitorAdapterStoragePoolViewsAttachCanonicalMetricsTarget(t *testing.T
 }
 
 func TestReadStateWithRecordsClonesMonitorAdapterAndOverlaysRecords(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 4, 15, 12, 0, 0, 0, time.UTC)
 	registry := NewRegistry(nil)
 	registry.IngestRecords(SourceAgent, []IngestRecord{
@@ -357,6 +365,7 @@ func TestReadStateWithRecordsClonesMonitorAdapterAndOverlaysRecords(t *testing.T
 }
 
 func TestReadStateWithRecordsPreservesConfiguredStaleThresholds(t *testing.T) {
+	t.Parallel()
 	seen := time.Now().UTC().Add(-90 * time.Second).Truncate(time.Millisecond)
 	base := NewMonitorAdapterWithStaleThresholds(NewRegistry(nil), map[DataSource]time.Duration{
 		SourceProxmox: 10 * time.Minute,
@@ -405,6 +414,7 @@ func TestReadStateWithRecordsPreservesConfiguredStaleThresholds(t *testing.T) {
 // does. Under a five-minute vSphere threshold a VM polled three minutes ago
 // is current, and its own memory reading outranks its in-guest agent's.
 func TestMonitorAdapterJoinsLinkedRecordsWithConfiguredStaleThresholds(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	snapshot := models.StateSnapshot{
 		Hosts: []models.Host{{
@@ -492,6 +502,7 @@ func TestMonitorAdapterJoinsLinkedRecordsWithConfiguredStaleThresholds(t *testin
 // rebuild keeps its readings over those of its auto-linked agent, silent for
 // seventy-five seconds.
 func TestMonitorAdapterSourceMergesUseConfiguredStaleThresholds(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	thresholds := map[DataSource]time.Duration{SourceProxmox: 4 * time.Minute, SourceVMware: 5 * time.Minute}
 
@@ -636,6 +647,7 @@ func TestMonitorAdapterSourceMergesUseConfiguredStaleThresholds(t *testing.T) {
 // newer, shorter ones would mark polls stale that the generation calls
 // current.
 func TestMonitorAdapterReportsTheThresholdsItsGenerationWasJudgedBy(t *testing.T) {
+	t.Parallel()
 	snapshot := staleThresholdEstateSnapshot(time.Now().UTC())
 	configured := map[DataSource]time.Duration{SourceProxmox: 4 * time.Minute}
 	adapter := NewMonitorAdapterWithStaleThresholds(NewRegistry(nil), configured)
@@ -684,6 +696,7 @@ func TestMonitorAdapterReportsTheThresholdsItsGenerationWasJudgedBy(t *testing.T
 }
 
 func TestHostContinuityCannotOverwriteCurrentResource(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	for _, mode := range []string{"machine-identity", "source-identity", "future-timestamp", "provider-only"} {
 		t.Run(mode, func(t *testing.T) {
@@ -723,6 +736,7 @@ func TestHostContinuityCannotOverwriteCurrentResource(t *testing.T) {
 }
 
 func TestHostContinuityRetainsDistinctMachinesWithSameHostname(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	registry := NewRegistry(nil)
 	registry.IngestRecords(SourceAgent, []IngestRecord{HostIngestRecord(models.Host{
@@ -737,6 +751,7 @@ func TestHostContinuityRetainsDistinctMachinesWithSameHostname(t *testing.T) {
 }
 
 func TestMonitorAdapterRecordsSupplementalChangeTimeline(t *testing.T) {
+	t.Parallel()
 	store := NewMemoryStore()
 	adapter := NewMonitorAdapter(NewRegistry(store))
 
@@ -800,6 +815,7 @@ func TestMonitorAdapterRecordsSupplementalChangeTimeline(t *testing.T) {
 }
 
 func TestMonitorAdapterKeepsOfflineProxmoxMemberWithoutRemovalChurn(t *testing.T) {
+	t.Parallel()
 	store := NewMemoryStore()
 	adapter := NewMonitorAdapter(NewRegistry(store))
 	seen := time.Date(2026, 7, 24, 8, 0, 0, 0, time.UTC)
@@ -879,6 +895,7 @@ func TestMonitorAdapterKeepsOfflineProxmoxMemberWithoutRemovalChurn(t *testing.T
 }
 
 func TestMonitorAdapterAvailabilityChecksSurviveRebuildAndRecordDeletionByCheckID(t *testing.T) {
+	t.Parallel()
 	store := NewMemoryStore()
 	adapter := NewMonitorAdapter(NewRegistry(store))
 	now := time.Date(2026, 7, 23, 20, 0, 0, 0, time.UTC)
@@ -955,6 +972,7 @@ func TestMonitorAdapterAvailabilityChecksSurviveRebuildAndRecordDeletionByCheckI
 }
 
 func TestMonitorAdapterIngestsAvailabilityAfterCorrelatableSupplementalSources(t *testing.T) {
+	t.Parallel()
 	adapter := NewMonitorAdapter(NewRegistry(nil))
 	now := time.Date(2026, 7, 23, 21, 0, 0, 0, time.UTC)
 	host := models.Host{
@@ -990,6 +1008,7 @@ func TestMonitorAdapterIngestsAvailabilityAfterCorrelatableSupplementalSources(t
 }
 
 func TestMonitorAdapterStalenessDoesNotEmitRemovalButAuthoritativeOmissionDoes(t *testing.T) {
+	t.Parallel()
 	store := NewMemoryStore()
 	adapter := NewMonitorAdapter(NewRegistry(store))
 	now := time.Now().UTC()
@@ -1073,6 +1092,7 @@ func TestMonitorAdapterStalenessDoesNotEmitRemovalButAuthoritativeOmissionDoes(t
 }
 
 func TestMonitorAdapterRecordChangeForwardsToStore(t *testing.T) {
+	t.Parallel()
 	store := NewMemoryStore()
 	adapter := NewMonitorAdapter(NewRegistry(store))
 	observedAt := time.Date(2026, 3, 20, 12, 0, 0, 0, time.UTC)
@@ -1103,6 +1123,7 @@ func TestMonitorAdapterRecordChangeForwardsToStore(t *testing.T) {
 }
 
 func TestMonitorAdapterGetRecentChangesForwardsToStore(t *testing.T) {
+	t.Parallel()
 	store := NewMemoryStore()
 	adapter := NewMonitorAdapter(NewRegistry(store))
 	observedAt := time.Date(2026, 3, 20, 12, 5, 0, 0, time.UTC)
@@ -1135,6 +1156,7 @@ func TestMonitorAdapterGetRecentChangesForwardsToStore(t *testing.T) {
 // (agent not yet checked in) relies on them to derive the same canonical host
 // ID it used in steady state.
 func TestMonitorAdapterRebuildPersistsIdentityPins(t *testing.T) {
+	t.Parallel()
 	store := NewMemoryStore()
 	adapter := NewMonitorAdapter(NewRegistry(store))
 
@@ -1201,6 +1223,7 @@ func TestMonitorAdapterRebuildPersistsIdentityPins(t *testing.T) {
 // requested records, or overlayReadStateMaxAge changes, and never mutates the
 // live adapter.
 func TestHostContinuityOverlayReusedWithinRegistryGeneration(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	snapshot := models.StateSnapshot{
 		LastUpdate: now,
@@ -1256,6 +1279,7 @@ func TestHostContinuityOverlayReusedWithinRegistryGeneration(t *testing.T) {
 }
 
 func TestMonitorAdapterProjectionSnapshotKeepsReplacedGeneration(t *testing.T) {
+	t.Parallel()
 	var absent *MonitorAdapter
 	rows, targets := absent.GetAllWithMetricsTargets()
 	if rows != nil || targets != nil {
@@ -1299,6 +1323,7 @@ func TestMonitorAdapterProjectionSnapshotKeepsReplacedGeneration(t *testing.T) {
 // before vSphere) had already put the TrueNAS VM inside the storage when the
 // vSphere VM's link closed the cycle, and kept the storage or the vSphere VM.
 func TestMonitorRebuildJudgesLinkChainsOverTheAssembledEstate(t *testing.T) {
+	t.Parallel()
 	estate := newChainLinkEstate(t)
 	created := time.Date(2026, 10, 1, 9, 0, 0, 0, time.UTC)
 	nasVM, storage, guest := estate.ids["nas-vm"], estate.ids["pve-storage"], estate.ids["vsphere-vm"]
@@ -1330,6 +1355,7 @@ func TestMonitorRebuildJudgesLinkChainsOverTheAssembledEstate(t *testing.T) {
 }
 
 func TestMonitorAdapterReferenceTracksPublishedRegistry(t *testing.T) {
+	t.Parallel()
 	adapter := NewMonitorAdapter(NewRegistry(NewMemoryStore()))
 	adapter.PopulateFromSnapshot(models.StateSnapshot{VMs: []models.VM{
 		{ID: "site-a:node1:101", Instance: "site-a", Node: "node1", VMID: 101, Name: "before", Type: "qemu"},
@@ -1356,6 +1382,7 @@ func TestMonitorAdapterReferenceTracksPublishedRegistry(t *testing.T) {
 }
 
 func TestRefreshForReadRunsTheOwnersRefresher(t *testing.T) {
+	t.Parallel()
 	adapter := NewMonitorAdapter(NewRegistry(nil))
 	calls := 0
 	adapter.SetReadRefresher(func() { calls++ })
@@ -1378,6 +1405,7 @@ func TestRefreshForReadRunsTheOwnersRefresher(t *testing.T) {
 // The refresher publishes a new registry into the adapter, so it must run
 // without the adapter's locks held.
 func TestRefreshForReadRunsWithoutTheAdapterLocks(t *testing.T) {
+	t.Parallel()
 	adapter := NewMonitorAdapter(NewRegistry(nil))
 	adapter.SetReadRefresher(func() {
 		adapter.SetReadRefresher(nil)

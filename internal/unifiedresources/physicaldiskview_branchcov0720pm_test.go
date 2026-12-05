@@ -25,6 +25,7 @@ import (
 //	    pointer-returning accessors assert the clone is field-equal and
 //	    mutation-independent from the live source.
 func TestPhysicalDiskViewBranchcov0720pm(t *testing.T) {
+	t.Parallel()
 	t.Run("Controller", func(t *testing.T) {
 		// (a) nil receiver.
 		var zero PhysicalDiskView

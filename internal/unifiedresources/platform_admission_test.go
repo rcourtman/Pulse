@@ -7,6 +7,7 @@ func agentResource(id string, sources ...DataSource) Resource {
 }
 
 func TestBuildPlatformAdmission_ProviderOwnedAgentDoesNotAdmitStandalone(t *testing.T) {
+	t.Parallel()
 	// A TrueNAS host reports through the agent source and carries the "agent"
 	// platform scope, so any count-based derivation would admit the standalone
 	// page here. It is owned by TrueNAS and must not.
@@ -24,6 +25,7 @@ func TestBuildPlatformAdmission_ProviderOwnedAgentDoesNotAdmitStandalone(t *test
 }
 
 func TestBuildPlatformAdmission_GenuinePulseAgentAdmitsStandalone(t *testing.T) {
+	t.Parallel()
 	host := agentResource("pulse-host", SourceAgent)
 	RefreshPlatformScopes(&host)
 
@@ -34,6 +36,7 @@ func TestBuildPlatformAdmission_GenuinePulseAgentAdmitsStandalone(t *testing.T) 
 }
 
 func TestBuildPlatformAdmission_ProxmoxOwnedAgentDoesNotAdmitStandalone(t *testing.T) {
+	t.Parallel()
 	node := agentResource("pve-node", SourceAgent, SourceProxmox)
 	node.Proxmox = &ProxmoxData{}
 	RefreshPlatformScopes(&node)
@@ -48,6 +51,7 @@ func TestBuildPlatformAdmission_ProxmoxOwnedAgentDoesNotAdmitStandalone(t *testi
 }
 
 func TestBuildPlatformAdmission_SourceStatusEvidenceCountsAsProviderOwnership(t *testing.T) {
+	t.Parallel()
 	host := agentResource("vsphere-host", SourceAgent)
 	host.SourceStatus = map[DataSource]SourceStatus{SourceVMware: {}}
 	RefreshPlatformScopes(&host)
@@ -58,6 +62,7 @@ func TestBuildPlatformAdmission_SourceStatusEvidenceCountsAsProviderOwnership(t 
 }
 
 func TestBuildPlatformAdmission_AvailabilityEndpointAdmitsAvailabilityOnly(t *testing.T) {
+	t.Parallel()
 	endpoint := Resource{ID: "check-1", Type: ResourceTypeNetworkEndpoint, Sources: []DataSource{SourceAvailability}}
 	RefreshPlatformScopes(&endpoint)
 
@@ -71,12 +76,14 @@ func TestBuildPlatformAdmission_AvailabilityEndpointAdmitsAvailabilityOnly(t *te
 }
 
 func TestBuildPlatformAdmission_EmptyEstateAdmitsNothing(t *testing.T) {
+	t.Parallel()
 	if admission := BuildPlatformAdmission(nil); admission != (PlatformAdmission{}) {
 		t.Fatalf("empty estate must admit nothing, got %+v", admission)
 	}
 }
 
 func TestBuildPlatformAdmission_DerivesScopesWhenNotRefreshed(t *testing.T) {
+	t.Parallel()
 	// Admission must not depend on whether the caller refreshed scopes first.
 	unrefreshed := Resource{ID: "k8s-node", Type: ResourceTypeAgent, Sources: []DataSource{SourceK8s}}
 	admission := BuildPlatformAdmission([]Resource{unrefreshed})
@@ -89,6 +96,7 @@ func TestBuildPlatformAdmission_DerivesScopesWhenNotRefreshed(t *testing.T) {
 }
 
 func TestBuildPlatformAdmission_MixedEstate(t *testing.T) {
+	t.Parallel()
 	pulseHost := agentResource("pulse-host", SourceAgent)
 	truenasHost := agentResource("truenas-host", SourceAgent, SourceTrueNAS)
 	truenasHost.TrueNAS = &TrueNASData{}

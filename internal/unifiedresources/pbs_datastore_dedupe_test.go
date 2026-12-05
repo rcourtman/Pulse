@@ -13,6 +13,7 @@ import (
 // must resolve to ONE resource, or the thresholds page renders duplicate cards
 // and overrides split across two key formats (#1591).
 func TestIngestSnapshot_PBSDatastoreStorageConversionDoesNotDuplicate(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 	registry := NewRegistry(nil)
 

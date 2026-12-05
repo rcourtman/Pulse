@@ -9,6 +9,7 @@ import (
 )
 
 func TestIngestSnapshotIncludesPBSAndPMGInstances(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	snapshot := models.StateSnapshot{
 		PBSInstances: []models.PBSInstance{
@@ -194,6 +195,7 @@ func TestIngestSnapshotIncludesPBSAndPMGInstances(t *testing.T) {
 }
 
 func TestIngestSnapshotAssociatesPBSHostAgentPhysicalDisks(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	registry := NewRegistry(nil)
 	registry.IngestSnapshot(models.StateSnapshot{
@@ -268,6 +270,7 @@ func TestIngestSnapshotAssociatesPBSHostAgentPhysicalDisks(t *testing.T) {
 }
 
 func TestIngestSnapshotSkipsAmbiguousPBSHostAgentAssociation(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	hosts := []models.Host{
 		{
@@ -314,6 +317,7 @@ func TestIngestSnapshotSkipsAmbiguousPBSHostAgentAssociation(t *testing.T) {
 // reports. The node hostname PBS reports about itself is then the only machine
 // identity linking the host agent to the connection (#1723).
 func TestIngestSnapshotAssociatesPBSHostAgentByReportedNodeName(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	registry := NewRegistry(nil)
 	registry.IngestSnapshot(models.StateSnapshot{
@@ -378,6 +382,7 @@ func TestIngestSnapshotAssociatesPBSHostAgentByReportedNodeName(t *testing.T) {
 // unique endpoint/interface match still identifies the host, even after PVE
 // is added on that same machine and the agent folds into its PVE node view.
 func TestIngestSnapshotPBSHostLinkSurvivesSideBySidePVEWithToken(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	for _, withPVE := range []bool{false, true} {
 		snapshot := models.StateSnapshot{
@@ -434,6 +439,7 @@ func TestIngestSnapshotPBSHostLinkSurvivesSideBySidePVEWithToken(t *testing.T) {
 // the independently observed PVE guest IP plus the state-owned Agent/VM link
 // still identify the machine without guessing from connection labels.
 func TestIngestSnapshotAssociatesPBSGuestAgentByExactVMIP(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	snapshot := models.StateSnapshot{
 		Hosts: []models.Host{
@@ -475,6 +481,7 @@ func TestIngestSnapshotAssociatesPBSGuestAgentByExactVMIP(t *testing.T) {
 // machine identity. It must not steal a corroborated guest Agent link merely
 // because an unrelated Agent happens to have that hostname.
 func TestIngestSnapshotPBSGuestLinkIgnoresConnectionLabelCollision(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	registry := NewRegistry(nil)
 	registry.IngestSnapshot(models.StateSnapshot{
@@ -523,6 +530,7 @@ func TestIngestSnapshotPBSGuestLinkIgnoresConnectionLabelCollision(t *testing.T)
 }
 
 func TestIngestSnapshotPBSConnectionLabelAloneDoesNotLinkAgent(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	registry := NewRegistry(nil)
 	registry.IngestSnapshot(models.StateSnapshot{
@@ -542,6 +550,7 @@ func TestIngestSnapshotPBSConnectionLabelAloneDoesNotLinkAgent(t *testing.T) {
 }
 
 func TestIngestSnapshotPBSGuestIPAssociationFailsClosed(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	base := func() models.StateSnapshot {
 		return models.StateSnapshot{
@@ -606,6 +615,7 @@ func containsPlatformScope(values []string, expected string) bool {
 // Direct PBS/Agent correlation must use the same usable machine addresses as
 // provider-link inference, not host-local addresses repeated on every server.
 func TestPBSDirectHostLinkRejectsUnsafeObservations(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	for _, test := range []struct {
 		name     string
@@ -660,6 +670,7 @@ func TestPBSDirectHostLinkRejectsUnsafeObservations(t *testing.T) {
 // Corroboration stays possible for ordinary private management networks,
 // explicit multi-NIC report-IP hints, and PBS-reported machine hostnames.
 func TestPBSDirectHostLinkPreservesManagementEvidence(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	for _, test := range []struct {
 		name     string
@@ -691,6 +702,7 @@ func TestPBSDirectHostLinkPreservesManagementEvidence(t *testing.T) {
 // withdraw the old host link and PBS disk membership, then safely select a
 // fresh unique replacement without changing the service's History target.
 func TestPBSDirectHostLinkWithdrawsAndReplacesStaleAgent(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	host := models.Host{
 		ID: "old-agent", Hostname: "backup-host", ReportIP: "10.2.0.13", LastSeen: now,
@@ -751,6 +763,7 @@ func TestPBSDirectHostLinkWithdrawsAndReplacesStaleAgent(t *testing.T) {
 // nine Agents. The non-PVE case supplies observed interface-IP evidence: the
 // test is not a claim that the reporter's VirtualBox Agent supplies that IP.
 func TestPBSHostHistoryThreeServerTopology(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	snapshot := models.StateSnapshot{}
 	for index := 1; index <= 9; index++ {
@@ -845,6 +858,7 @@ func TestPBSHostHistoryThreeServerTopology(t *testing.T) {
 }
 
 func TestStatusFromStorageStateCoversPBSAndPVEVocabulary(t *testing.T) {
+	t.Parallel()
 	// PVE storage and PBS datastores both report "available"/"unavailable";
 	// the mapping has to be shared so neither surface falls back to unknown.
 	cases := []struct {
@@ -880,6 +894,7 @@ func pbsJobEvidence(id, family, store, posture string, endedAt time.Time) models
 }
 
 func TestPBSDatastoreJobIncidentsFollowTheNewestRunOfEachJob(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 11, 3, 6, 0, 0, 0, time.UTC)
 	recovered := models.PBSInstance{JobHealthEvidence: []models.PBSJobHealthEvidence{
 		pbsJobEvidence("v-1", "verify", "main", "critical", now.Add(-48*time.Hour)),
@@ -900,6 +915,7 @@ func TestPBSDatastoreJobIncidentsFollowTheNewestRunOfEachJob(t *testing.T) {
 }
 
 func TestPBSDatastoreJobIncidentsOnlyCountFailuresPinnedToTheStore(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 11, 3, 6, 0, 0, 0, time.UTC)
 	disabled := pbsJobEvidence("p-off", "prune", "main", "critical", now)
 	disabled.Enabled = false
@@ -920,6 +936,7 @@ func TestPBSDatastoreJobIncidentsOnlyCountFailuresPinnedToTheStore(t *testing.T)
 }
 
 func TestPBSDatastoreJobIncidentsNameGarbageCollectionByStore(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 11, 3, 6, 0, 0, 0, time.UTC)
 	instance := models.PBSInstance{JobHealthEvidence: []models.PBSJobHealthEvidence{
 		pbsJobEvidence("garbage:main", "garbage", "main", "critical", now),
@@ -942,6 +959,7 @@ func TestPBSDatastoreJobIncidentsNameGarbageCollectionByStore(t *testing.T) {
 // PBS job ids are unique only within a family; a later successful verify job
 // named like a failed sync must not hide the sync, in either input order.
 func TestPBSDatastoreJobIncidentsKeepFamiliesSharingAJobID(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 11, 3, 6, 0, 0, 0, time.UTC)
 	sync := pbsJobEvidence("daily", "sync", "main", "critical", now.Add(-2*time.Hour))
 	verify := pbsJobEvidence("daily", "verify", "main", "healthy", now.Add(-time.Hour))

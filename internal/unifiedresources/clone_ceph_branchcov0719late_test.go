@@ -23,6 +23,7 @@ import "testing"
 // --- cloneHostCephHealthMeta ---
 
 func TestCloneCephBranchcov0719late_HealthMeta_Empty(t *testing.T) {
+	t.Parallel()
 	in := HostCephHealthMeta{}
 	out := cloneHostCephHealthMeta(in)
 
@@ -46,6 +47,7 @@ func TestCloneCephBranchcov0719late_HealthMeta_Empty(t *testing.T) {
 }
 
 func TestCloneCephBranchcov0719late_HealthMeta_Isolation(t *testing.T) {
+	t.Parallel()
 	in := HostCephHealthMeta{
 		Status: "HEALTH_WARN",
 		Checks: map[string]HostCephCheckMeta{
@@ -119,6 +121,7 @@ func TestCloneCephBranchcov0719late_HealthMeta_Isolation(t *testing.T) {
 // --- cloneHostCephMonitorMapMeta ---
 
 func TestCloneCephBranchcov0719late_MonMap_Empty(t *testing.T) {
+	t.Parallel()
 	in := HostCephMonitorMapMeta{}
 	out := cloneHostCephMonitorMapMeta(in)
 
@@ -131,6 +134,7 @@ func TestCloneCephBranchcov0719late_MonMap_Empty(t *testing.T) {
 }
 
 func TestCloneCephBranchcov0719late_MonMap_Isolation(t *testing.T) {
+	t.Parallel()
 	in := HostCephMonitorMapMeta{
 		Epoch:   3,
 		NumMons: 1,
@@ -161,12 +165,14 @@ func TestCloneCephBranchcov0719late_MonMap_Isolation(t *testing.T) {
 // --- cloneHostCephMonitorMetaSlice ---
 
 func TestCloneCephBranchcov0719late_HostMonSlice_Nil(t *testing.T) {
+	t.Parallel()
 	if got := cloneHostCephMonitorMetaSlice(nil); got != nil {
 		t.Errorf("nil input: got %v, want nil", got)
 	}
 }
 
 func TestCloneCephBranchcov0719late_HostMonSlice_Empty(t *testing.T) {
+	t.Parallel()
 	in := []HostCephMonitorMeta{}
 	out := cloneHostCephMonitorMetaSlice(in)
 	if out == nil {
@@ -178,6 +184,7 @@ func TestCloneCephBranchcov0719late_HostMonSlice_Empty(t *testing.T) {
 }
 
 func TestCloneCephBranchcov0719late_HostMonSlice_Isolation(t *testing.T) {
+	t.Parallel()
 	in := []HostCephMonitorMeta{
 		{Name: "mon.a", Rank: 0, Addr: "10.0.0.1:6789", Status: "ok"},
 		{Name: "mon.b", Rank: 1, Addr: "10.0.0.2:6789", Status: "ok"},
@@ -204,12 +211,14 @@ func TestCloneCephBranchcov0719late_HostMonSlice_Isolation(t *testing.T) {
 // --- cloneHostCephPoolMetaSlice ---
 
 func TestCloneCephBranchcov0719late_HostPoolSlice_Nil(t *testing.T) {
+	t.Parallel()
 	if got := cloneHostCephPoolMetaSlice(nil); got != nil {
 		t.Errorf("nil input: got %v, want nil", got)
 	}
 }
 
 func TestCloneCephBranchcov0719late_HostPoolSlice_Empty(t *testing.T) {
+	t.Parallel()
 	in := []HostCephPoolMeta{}
 	out := cloneHostCephPoolMetaSlice(in)
 	if out == nil {
@@ -221,6 +230,7 @@ func TestCloneCephBranchcov0719late_HostPoolSlice_Empty(t *testing.T) {
 }
 
 func TestCloneCephBranchcov0719late_HostPoolSlice_Isolation(t *testing.T) {
+	t.Parallel()
 	in := []HostCephPoolMeta{
 		{ID: 1, Name: "pool-1", BytesUsed: 1024, BytesAvailable: 2048, Objects: 5, PercentUsed: 0.33},
 		{ID: 2, Name: "pool-2", BytesUsed: 4096, BytesAvailable: 8192, Objects: 7, PercentUsed: 0.5},
@@ -247,12 +257,14 @@ func TestCloneCephBranchcov0719late_HostPoolSlice_Isolation(t *testing.T) {
 // --- cloneHostCephServiceMetaSlice ---
 
 func TestCloneCephBranchcov0719late_HostSvcSlice_Nil(t *testing.T) {
+	t.Parallel()
 	if got := cloneHostCephServiceMetaSlice(nil); got != nil {
 		t.Errorf("nil input: got %v, want nil", got)
 	}
 }
 
 func TestCloneCephBranchcov0719late_HostSvcSlice_Empty(t *testing.T) {
+	t.Parallel()
 	in := []HostCephServiceMeta{}
 	out := cloneHostCephServiceMetaSlice(in)
 	if out == nil {
@@ -264,6 +276,7 @@ func TestCloneCephBranchcov0719late_HostSvcSlice_Empty(t *testing.T) {
 }
 
 func TestCloneCephBranchcov0719late_HostSvcSlice_Isolation(t *testing.T) {
+	t.Parallel()
 	in := []HostCephServiceMeta{
 		{Type: "mon", Running: 3, Total: 3, Daemons: []string{"mon.a", "mon.b", "mon.c"}},
 		{Type: "osd", Running: 5, Total: 6, Daemons: []string{"osd.0", "osd.1"}},
@@ -298,12 +311,14 @@ func TestCloneCephBranchcov0719late_HostSvcSlice_Isolation(t *testing.T) {
 // --- cloneCephPoolMetaSlice (non-Host variant) ---
 
 func TestCloneCephBranchcov0719late_PoolSlice_Nil(t *testing.T) {
+	t.Parallel()
 	if got := cloneCephPoolMetaSlice(nil); got != nil {
 		t.Errorf("nil input: got %v, want nil", got)
 	}
 }
 
 func TestCloneCephBranchcov0719late_PoolSlice_Empty(t *testing.T) {
+	t.Parallel()
 	in := []CephPoolMeta{}
 	out := cloneCephPoolMetaSlice(in)
 	if out == nil {
@@ -315,6 +330,7 @@ func TestCloneCephBranchcov0719late_PoolSlice_Empty(t *testing.T) {
 }
 
 func TestCloneCephBranchcov0719late_PoolSlice_Isolation(t *testing.T) {
+	t.Parallel()
 	in := []CephPoolMeta{
 		{Name: "pool-1", StoredBytes: 1024, AvailableBytes: 2048, Objects: 5, PercentUsed: 0.33},
 		{Name: "pool-2", StoredBytes: 4096, AvailableBytes: 8192, Objects: 7, PercentUsed: 0.5},
@@ -341,12 +357,14 @@ func TestCloneCephBranchcov0719late_PoolSlice_Isolation(t *testing.T) {
 // --- cloneCephServiceMetaSlice (non-Host variant) ---
 
 func TestCloneCephBranchcov0719late_SvcSlice_Nil(t *testing.T) {
+	t.Parallel()
 	if got := cloneCephServiceMetaSlice(nil); got != nil {
 		t.Errorf("nil input: got %v, want nil", got)
 	}
 }
 
 func TestCloneCephBranchcov0719late_SvcSlice_Empty(t *testing.T) {
+	t.Parallel()
 	in := []CephServiceMeta{}
 	out := cloneCephServiceMetaSlice(in)
 	if out == nil {
@@ -358,6 +376,7 @@ func TestCloneCephBranchcov0719late_SvcSlice_Empty(t *testing.T) {
 }
 
 func TestCloneCephBranchcov0719late_SvcSlice_Isolation(t *testing.T) {
+	t.Parallel()
 	in := []CephServiceMeta{
 		{Type: "mon", Running: 3, Total: 3},
 		{Type: "osd", Running: 5, Total: 6},

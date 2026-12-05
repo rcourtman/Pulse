@@ -15,6 +15,7 @@ import (
 )
 
 func TestPendingHostContinuityPreservesUnknownDeliveryAcrossSerializedReads(t *testing.T) {
+	t.Parallel()
 	seen := time.Now().Add(-time.Minute).UTC()
 	record := HostIngestRecord(models.Host{ID: "waiting-agent", Hostname: "waiting-host", Status: "pending", LastSeen: seen})
 	record.Resource.SourceStatus = map[DataSource]SourceStatus{SourceAgent: {Status: "pending", LastSeen: seen}}
@@ -49,6 +50,7 @@ func TestPendingHostContinuityPreservesUnknownDeliveryAcrossSerializedReads(t *t
 // The snapshot entry point shares the registry's journal ownership, without
 // mutating either the snapshot or the alert's recorded metadata.
 func TestProxmoxDiskAlertSnapshotOwnershipMatchesRegistry(t *testing.T) {
+	t.Parallel()
 	rr := NewRegistry(nil)
 	rr.resources = map[string]*Resource{
 		"disk-a": {ID: "disk-a", Type: ResourceTypePhysicalDisk,
@@ -82,6 +84,7 @@ func TestProxmoxDiskAlertSnapshotOwnershipMatchesRegistry(t *testing.T) {
 }
 
 func TestProxmoxGuestReadAdmissionReplacesPreviousFacet(t *testing.T) {
+	t.Parallel()
 	rr := NewRegistry(nil)
 	vm := models.VM{ID: "pve:node:105", Instance: "pve", Node: "node", VMID: 105, Type: "qemu", Status: "running", Name: "guest", LastSeen: time.Now(), Disk: models.Disk{Total: 100, Used: 30, Usage: 30}}
 	for _, tc := range []struct {
@@ -119,6 +122,7 @@ func TestProxmoxGuestReadAdmissionReplacesPreviousFacet(t *testing.T) {
 }
 
 func TestRegistry_CachedReadsUseSharedLock(t *testing.T) {
+	t.Parallel()
 	rr := NewRegistry(nil)
 	// A clean, empty registry already has a valid empty cache. Holding another
 	// read lock must not prevent a cached accessor from completing.
@@ -140,6 +144,7 @@ func TestRegistry_CachedReadsUseSharedLock(t *testing.T) {
 }
 
 func TestRegistryGenerationComparisonIgnoresUnchangedTelemetry(t *testing.T) {
+	t.Parallel()
 	store := NewMemoryStore()
 	before := NewRegistry(store)
 	after := NewRegistry(store)
@@ -165,6 +170,7 @@ func TestRegistryGenerationComparisonIgnoresUnchangedTelemetry(t *testing.T) {
 }
 
 func TestRegistryGenerationComparisonTreatsIdentityListsAsSets(t *testing.T) {
+	t.Parallel()
 	store := NewMemoryStore()
 	now := time.Date(2026, 9, 29, 17, 0, 0, 0, time.UTC)
 	entry := IngestRecord{
@@ -201,6 +207,7 @@ func TestRegistryGenerationComparisonTreatsIdentityListsAsSets(t *testing.T) {
 // uptime reset is the only trace. Ingest stamps the poll time per source, and
 // an older poll published late must not read as a reboot.
 func TestRegistryGenerationComparisonRecordsProxmoxUptimeResetOnce(t *testing.T) {
+	t.Parallel()
 	store := NewMemoryStore()
 	polled := time.Date(2026, 10, 29, 3, 0, 0, 0, time.UTC)
 	vm := models.VM{ID: "pve:node:105", Instance: "pve", Node: "node", VMID: 105, Type: "qemu", Status: "running", Name: "guest", Uptime: 86400, LastSeen: polled}
@@ -235,6 +242,7 @@ func TestRegistryGenerationComparisonRecordsProxmoxUptimeResetOnce(t *testing.T)
 // in-memory persistence so test fixtures cannot accidentally exercise an
 // unredacted path that production never sees.
 func TestMemoryStore_RecordActionAuditAppliesRedaction(t *testing.T) {
+	t.Parallel()
 	store := NewMemoryStore()
 	now := time.Now().UTC()
 	record := ActionAuditRecord{
@@ -285,6 +293,7 @@ func TestMemoryStore_RecordActionAuditAppliesRedaction(t *testing.T) {
 }
 
 func TestRegistryProjectsAndDeduplicatesXCPNGPoolVMs(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	poolUUID := "11111111-1111-1111-1111-111111111111"
 	hostOneUUID := "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"
@@ -364,6 +373,7 @@ func TestRegistryProjectsAndDeduplicatesXCPNGPoolVMs(t *testing.T) {
 }
 
 func TestXCPNGResourceStatusMapping(t *testing.T) {
+	t.Parallel()
 	for state, want := range map[string]ResourceStatus{
 		"running":   StatusOnline,
 		"halted":    StatusOffline,
@@ -378,6 +388,7 @@ func TestXCPNGResourceStatusMapping(t *testing.T) {
 }
 
 func TestResourceRegistry_GetByReferenceResolvesSourceIDAndCanonicalAlias(t *testing.T) {
+	t.Parallel()
 	rr := NewRegistry(nil)
 	rr.IngestRecords(SourceProxmox, []IngestRecord{{
 		SourceID: "delly:delly:101",
@@ -429,6 +440,7 @@ func TestResourceRegistry_GetByReferenceResolvesSourceIDAndCanonicalAlias(t *tes
 // canonical registry ID, so this reference must resolve or grace overrides
 // silently fall back to factory (#1497).
 func TestResourceRegistry_GetByReferenceResolvesAgentRefOnMergedProxmoxHost(t *testing.T) {
+	t.Parallel()
 	rr := NewRegistry(nil)
 	rr.IngestResources([]Resource{{
 		ID:   "agent-abcdef123456",
@@ -462,6 +474,7 @@ func TestResourceRegistry_GetByReferenceResolvesAgentRefOnMergedProxmoxHost(t *t
 }
 
 func TestResourceRegistry_CanonicalAliasIndexPreservesFoldAndAmbiguity(t *testing.T) {
+	t.Parallel()
 	rr := NewRegistry(nil)
 	rr.IngestResources([]Resource{
 		{ID: "kelvin-host", Type: ResourceTypeAgent, Agent: &AgentData{AgentID: "Kelvin"}},
@@ -511,6 +524,7 @@ func TestResourceRegistry_CanonicalAliasIndexPreservesFoldAndAmbiguity(t *testin
 }
 
 func TestResourceRegistry_CanonicalAliasIndexRefreshesAfterIngest(t *testing.T) {
+	t.Parallel()
 	rr := NewRegistry(nil)
 	rr.IngestResources([]Resource{{
 		ID: "renamed-host", Type: ResourceTypeAgent, Agent: &AgentData{AgentID: "old-machine"},
@@ -557,6 +571,7 @@ func BenchmarkResourceRegistry_GetByCanonicalAlias(b *testing.B) {
 }
 
 func TestMonitorAdapterKeepsSameNamedProxmoxProvidersDistinct(t *testing.T) {
+	t.Parallel()
 	adapter := NewMonitorAdapter(NewRegistry(NewMemoryStore()))
 	seen := time.Date(2026, 7, 24, 8, 0, 0, 0, time.UTC)
 	adapter.PopulateFromSnapshot(models.StateSnapshot{
@@ -619,6 +634,7 @@ func TestMonitorAdapterKeepsSameNamedProxmoxProvidersDistinct(t *testing.T) {
 }
 
 func TestResourceRegistryAvailabilityLinkedResourceResolvesSourceReference(t *testing.T) {
+	t.Parallel()
 	rr := NewRegistry(nil)
 	now := time.Now().UTC()
 	const serviceSourceID = "swarm-1:service:svc-api"
@@ -665,6 +681,7 @@ func TestResourceRegistryAvailabilityLinkedResourceResolvesSourceReference(t *te
 }
 
 func TestResourceRegistry_ListByType(t *testing.T) {
+	t.Parallel()
 	rr := NewRegistry(nil)
 
 	now := time.Date(2026, 2, 10, 0, 0, 0, 0, time.UTC)
@@ -749,6 +766,7 @@ func TestResourceRegistry_ListByType(t *testing.T) {
 }
 
 func TestResourceRegistry_ListByType_Empty(t *testing.T) {
+	t.Parallel()
 	rr := NewRegistry(nil)
 	if got := rr.ListByType(ResourceTypeVM); len(got) != 0 {
 		t.Fatalf("expected empty result, got %d", len(got))
@@ -756,6 +774,7 @@ func TestResourceRegistry_ListByType_Empty(t *testing.T) {
 }
 
 func TestResourceRegistry_IngestRecordsPreservesAvailabilityEndpoints(t *testing.T) {
+	t.Parallel()
 	rr := NewRegistry(nil)
 	now := time.Date(2026, 5, 6, 12, 0, 0, 0, time.UTC)
 
@@ -813,6 +832,7 @@ func TestResourceRegistry_IngestRecordsPreservesAvailabilityEndpoints(t *testing
 }
 
 func TestResourceRegistry_ListUsesDeterministicNameTieBreakers(t *testing.T) {
+	t.Parallel()
 	rr := NewRegistry(nil)
 	now := time.Date(2026, 4, 11, 0, 0, 0, 0, time.UTC)
 
@@ -833,6 +853,7 @@ func TestResourceRegistry_ListUsesDeterministicNameTieBreakers(t *testing.T) {
 }
 
 func TestResourceRegistry_IngestResourcesSeedsMatcherForOverlayRecords(t *testing.T) {
+	t.Parallel()
 	rr := NewRegistry(nil)
 	now := time.Date(2026, 4, 15, 12, 0, 0, 0, time.UTC)
 
@@ -887,6 +908,7 @@ func TestResourceRegistry_IngestResourcesSeedsMatcherForOverlayRecords(t *testin
 }
 
 func TestResourceRegistry_IngestResourcesRebuildsSourceMappingsForMetricsTargets(t *testing.T) {
+	t.Parallel()
 	rr := NewRegistry(nil)
 	now := time.Date(2026, 4, 21, 9, 0, 0, 0, time.UTC)
 
@@ -945,6 +967,7 @@ func TestResourceRegistry_IngestResourcesRebuildsSourceMappingsForMetricsTargets
 }
 
 func TestResourceRegistry_IngestResourcesSeedsHostScopedDockerContainerMappings(t *testing.T) {
+	t.Parallel()
 	rr := NewRegistry(nil)
 	now := time.Date(2026, 5, 19, 14, 0, 0, 0, time.UTC)
 	host105 := "proxmox-lxc-docker:pve-a:node-a:105"
@@ -1020,6 +1043,7 @@ func TestResourceRegistry_IngestResourcesSeedsHostScopedDockerContainerMappings(
 }
 
 func TestResourceRegistry_IngestResourcesDerivesClusterWorkloadParentFromSeededProxmoxNode(t *testing.T) {
+	t.Parallel()
 	rr := NewRegistry(nil)
 	now := time.Date(2026, 5, 14, 10, 0, 0, 0, time.UTC)
 
@@ -1085,6 +1109,7 @@ func TestResourceRegistry_IngestResourcesDerivesClusterWorkloadParentFromSeededP
 }
 
 func TestStorageRiskSemanticsPrefersUnraidParitySummaryOverGenericDiskCounts(t *testing.T) {
+	t.Parallel()
 	risk := &StorageRisk{
 		Reasons: []StorageRiskReason{
 			{Code: "unraid_disabled_disks", Severity: storagehealth.RiskCritical, Summary: "Unraid array reports 1 disabled disk(s)"},
@@ -1102,6 +1127,7 @@ func TestStorageRiskSemanticsPrefersUnraidParitySummaryOverGenericDiskCounts(t *
 }
 
 func TestResourceRegistry_MergesPhysicalDiskTemperatureAggregate(t *testing.T) {
+	t.Parallel()
 	rr := NewRegistry(nil)
 	now := time.Date(2026, 3, 29, 12, 0, 0, 0, time.UTC)
 
@@ -1157,6 +1183,7 @@ func TestResourceRegistry_MergesPhysicalDiskTemperatureAggregate(t *testing.T) {
 }
 
 func TestResourceRegistry_IngestsVMwareSourceAsCanonicalResources(t *testing.T) {
+	t.Parallel()
 	rr := NewRegistry(nil)
 	now := time.Date(2026, 3, 30, 18, 30, 0, 0, time.UTC)
 
@@ -1204,6 +1231,7 @@ func TestResourceRegistry_IngestsVMwareSourceAsCanonicalResources(t *testing.T) 
 }
 
 func TestResourceRegistry_PreservesVMwareSourceOwnedDatastoreConsumers(t *testing.T) {
+	t.Parallel()
 	rr := NewRegistry(nil)
 	now := time.Date(2026, 3, 30, 18, 45, 0, 0, time.UTC)
 
@@ -1258,6 +1286,7 @@ func TestResourceRegistry_PreservesVMwareSourceOwnedDatastoreConsumers(t *testin
 }
 
 func TestBuildMetricsTargetForRegistryFallsBackToStoredMetricsTarget(t *testing.T) {
+	t.Parallel()
 	rr := NewRegistry(nil)
 	now := time.Date(2026, 3, 31, 10, 0, 0, 0, time.UTC)
 	resourceID := CanonicalResourceID("app-demo")
@@ -1292,6 +1321,7 @@ func TestBuildMetricsTargetForRegistryFallsBackToStoredMetricsTarget(t *testing.
 }
 
 func TestResourceRegistryStoragePoolViewsCarryResolvedMetricsTarget(t *testing.T) {
+	t.Parallel()
 	rr := NewRegistry(nil)
 	now := time.Date(2026, 4, 1, 11, 0, 0, 0, time.UTC)
 
@@ -1340,6 +1370,7 @@ func TestResourceRegistryStoragePoolViewsCarryResolvedMetricsTarget(t *testing.T
 }
 
 func TestMergeVMwareDataMergesSignalFieldsWithoutDroppingExistingIdentity(t *testing.T) {
+	t.Parallel()
 	existing := &VMwareData{
 		ConnectionID:       "vc-1",
 		ConnectionName:     "Lab VC",
@@ -1476,6 +1507,7 @@ func TestMergeVMwareDataMergesSignalFieldsWithoutDroppingExistingIdentity(t *tes
 }
 
 func TestResourceRegistryClonesCarryPolicyMetadata(t *testing.T) {
+	t.Parallel()
 	rr := NewRegistry(nil)
 	now := time.Date(2026, 3, 17, 12, 0, 0, 0, time.UTC)
 
@@ -1524,6 +1556,7 @@ func TestResourceRegistryClonesCarryPolicyMetadata(t *testing.T) {
 }
 
 func TestResourceRegistry_MonitoredSystemsSummarizeCanonicalTopLevelViews(t *testing.T) {
+	t.Parallel()
 	rr := NewRegistry(nil)
 	now := time.Date(2026, 3, 17, 12, 0, 0, 0, time.UTC)
 
@@ -1638,6 +1671,7 @@ func TestResourceRegistry_MonitoredSystemsSummarizeCanonicalTopLevelViews(t *tes
 }
 
 func TestMonitoredSystemsExplainsStaleGroupedSourceWhileLastSeenStaysFresh(t *testing.T) {
+	t.Parallel()
 	rr := NewRegistry(nil)
 	now := time.Date(2026, 3, 23, 12, 0, 0, 0, time.UTC)
 
@@ -1717,6 +1751,7 @@ func TestMonitoredSystemsExplainsStaleGroupedSourceWhileLastSeenStaysFresh(t *te
 }
 
 func TestMonitoredSystemsMergeShortAndFQDNHostnamesForOneHost(t *testing.T) {
+	t.Parallel()
 	rr := NewRegistry(nil)
 	now := time.Date(2026, 4, 21, 21, 30, 0, 0, time.UTC)
 
@@ -1775,6 +1810,7 @@ func TestMonitoredSystemsMergeShortAndFQDNHostnamesForOneHost(t *testing.T) {
 }
 
 func TestMonitoredSystemsReportOnlineStatusWithoutUnknownBaselineBias(t *testing.T) {
+	t.Parallel()
 	rr := NewRegistry(nil)
 
 	proxmoxNode := topLevelTestProxmoxNode("proxmox-node", "tower", "proxmox-1", "https://tower.local:8006")
@@ -1800,6 +1836,7 @@ func TestMonitoredSystemsReportOnlineStatusWithoutUnknownBaselineBias(t *testing
 }
 
 func TestMonitoredSystemsGroupedOnlineSourcesStayOnline(t *testing.T) {
+	t.Parallel()
 	rr := NewRegistry(nil)
 	now := time.Date(2026, 3, 24, 10, 0, 0, 0, time.UTC)
 
@@ -1832,6 +1869,7 @@ func TestMonitoredSystemsGroupedOnlineSourcesStayOnline(t *testing.T) {
 }
 
 func TestMonitoredSystemsPreferOfflineOverWarning(t *testing.T) {
+	t.Parallel()
 	rr := NewRegistry(nil)
 	now := time.Date(2026, 3, 24, 10, 0, 0, 0, time.UTC)
 
@@ -1866,6 +1904,7 @@ func TestMonitoredSystemsPreferOfflineOverWarning(t *testing.T) {
 }
 
 func TestResourceRegistry_IngestRecords_UnknownSource(t *testing.T) {
+	t.Parallel()
 	rr := NewRegistry(nil)
 	now := time.Date(2026, 2, 20, 12, 0, 0, 0, time.UTC)
 
@@ -1903,6 +1942,7 @@ func TestResourceRegistry_IngestRecords_UnknownSource(t *testing.T) {
 }
 
 func TestResourceRegistry_IngestRecords_CanonicalizesSourceIDWhitespace(t *testing.T) {
+	t.Parallel()
 	rr := NewRegistry(nil)
 	now := time.Date(2026, 2, 20, 12, 0, 0, 0, time.UTC)
 
@@ -1942,6 +1982,7 @@ func TestResourceRegistry_IngestRecords_CanonicalizesSourceIDWhitespace(t *testi
 }
 
 func TestResourceRegistry_DockerContainerCarriesItsHostReportToken(t *testing.T) {
+	t.Parallel()
 	rr := NewRegistry(nil)
 	now := time.Now().UTC()
 
@@ -1974,6 +2015,7 @@ func TestResourceRegistry_DockerContainerCarriesItsHostReportToken(t *testing.T)
 }
 
 func TestResourceRegistry_IngestSnapshotUnifiesLinkedProxmoxNodeViewsByHostIdentity(t *testing.T) {
+	t.Parallel()
 	rr := NewRegistry(nil)
 	now := time.Date(2026, 3, 7, 12, 0, 0, 0, time.UTC)
 
@@ -2038,6 +2080,7 @@ func TestResourceRegistry_IngestSnapshotUnifiesLinkedProxmoxNodeViewsByHostIdent
 }
 
 func TestResourceRegistry_IngestSnapshotUnifiesAsymmetricLinkedProxmoxNodeViewsByHostIdentity(t *testing.T) {
+	t.Parallel()
 	rr := NewRegistry(nil)
 	now := time.Date(2026, 3, 7, 12, 0, 0, 0, time.UTC)
 
@@ -2102,6 +2145,7 @@ func TestResourceRegistry_IngestSnapshotUnifiesAsymmetricLinkedProxmoxNodeViewsB
 }
 
 func TestResourceRegistry_IngestSnapshotUnifiesHostLinkedProxmoxNodeViewsByHostIdentity(t *testing.T) {
+	t.Parallel()
 	rr := NewRegistry(nil)
 	now := time.Date(2026, 3, 7, 12, 0, 0, 0, time.UTC)
 
@@ -2165,6 +2209,7 @@ func TestResourceRegistry_IngestSnapshotUnifiesHostLinkedProxmoxNodeViewsByHostI
 }
 
 func TestResourceRegistry_IngestSnapshotParentsClusterNamedProxmoxGuestsToMergedNode(t *testing.T) {
+	t.Parallel()
 	rr := NewRegistry(nil)
 	now := time.Date(2026, 5, 14, 10, 0, 0, 0, time.UTC)
 
@@ -2261,6 +2306,7 @@ func TestResourceRegistry_IngestSnapshotParentsClusterNamedProxmoxGuestsToMerged
 }
 
 func TestResourceRegistry_MergedNodeAgentMetricsTargetMatchesAgentStoreWriteKey(t *testing.T) {
+	t.Parallel()
 	// Real-mode agent metrics land in the metrics store keyed by host.ID
 	// (monitor_agents.go: m.metricsStore.Write("agent", host.ID, ...), the
 	// write key is pinned by a canonical guardrail in internal/monitoring).
@@ -2325,6 +2371,7 @@ func TestResourceRegistry_MergedNodeAgentMetricsTargetMatchesAgentStoreWriteKey(
 }
 
 func TestResourceRegistry_ManualNodeMergeRewritesProxmoxGuestParentAndActionAgent(t *testing.T) {
+	t.Parallel()
 	store := NewMemoryStore()
 	if err := store.AddLink(ResourceLink{
 		ResourceA: "agent-old-proxmox-node",
@@ -2412,6 +2459,7 @@ func TestResourceRegistry_ManualNodeMergeRewritesProxmoxGuestParentAndActionAgen
 // registry backed by the link store does. The adapter reports the links of its
 // current generation and picks up a new one on its next rebuild.
 func TestRegistryWithManualLinksFoldsLikeTheStoreBackedRegistry(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 10, 7, 12, 0, 0, 0, time.UTC)
 	resources := []Resource{
 		{
@@ -2470,6 +2518,7 @@ func TestRegistryWithManualLinksFoldsLikeTheStoreBackedRegistry(t *testing.T) {
 }
 
 func TestResourceRegistry_ProxmoxGuestParentPrefersAgentBackedNodeDuplicate(t *testing.T) {
+	t.Parallel()
 	rr := NewRegistry(nil)
 	now := time.Date(2026, 5, 14, 10, 0, 0, 0, time.UTC)
 
@@ -2550,6 +2599,7 @@ func TestResourceRegistry_ProxmoxGuestParentPrefersAgentBackedNodeDuplicate(t *t
 }
 
 func TestResourceRegistry_IngestSnapshotDerivesProxmoxWorkloadParentWhenNodeSourceIDUsesPreviousClusterAlias(t *testing.T) {
+	t.Parallel()
 	rr := NewRegistry(nil)
 	now := time.Date(2026, 5, 14, 10, 0, 0, 0, time.UTC)
 
@@ -2635,6 +2685,7 @@ func TestResourceRegistry_IngestSnapshotDerivesProxmoxWorkloadParentWhenNodeSour
 // lifecycle actions for a guest run on its parent node's agent, and the same
 // VMID there is a different guest.
 func TestResourceRegistry_ProxmoxGuestParentStaysOnItsOwnConnection(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 11, 18, 10, 0, 0, 0, time.UTC)
 	cases := []struct {
 		name          string
@@ -2746,6 +2797,7 @@ func TestResourceRegistry_ProxmoxGuestParentStaysOnItsOwnConnection(t *testing.T
 }
 
 func TestResourceRegistry_IngestSnapshotUnifiesHostLinkedProxmoxNodeViewsAcrossEndpointForms(t *testing.T) {
+	t.Parallel()
 	rr := NewRegistry(nil)
 	now := time.Date(2026, 3, 7, 12, 0, 0, 0, time.UTC)
 
@@ -2802,6 +2854,7 @@ func TestResourceRegistry_IngestSnapshotUnifiesHostLinkedProxmoxNodeViewsAcrossE
 }
 
 func TestResourceRegistry_IngestSnapshotCreatesPhysicalDisksFromHostSMART(t *testing.T) {
+	t.Parallel()
 	rr := NewRegistry(nil)
 	now := time.Date(2026, 3, 7, 12, 0, 0, 0, time.UTC)
 
@@ -2858,6 +2911,7 @@ func TestResourceRegistry_IngestSnapshotCreatesPhysicalDisksFromHostSMART(t *tes
 }
 
 func TestResourceRegistry_IngestSnapshotSkipsVirtualBlockDevicesFromHostSMART(t *testing.T) {
+	t.Parallel()
 	rr := NewRegistry(nil)
 	now := time.Date(2026, 4, 23, 12, 0, 0, 0, time.UTC)
 
@@ -2892,6 +2946,7 @@ func TestResourceRegistry_IngestSnapshotSkipsVirtualBlockDevicesFromHostSMART(t 
 }
 
 func TestResourceRegistry_IngestSnapshotSkipsOpticalProxmoxDisks(t *testing.T) {
+	t.Parallel()
 	rr := NewRegistry(nil)
 
 	rr.IngestSnapshot(models.StateSnapshot{
@@ -2911,6 +2966,7 @@ func TestResourceRegistry_IngestSnapshotSkipsOpticalProxmoxDisks(t *testing.T) {
 }
 
 func TestResourceRegistry_IngestSnapshotMergesAgentAndProxmoxPhysicalDisksByIdentity(t *testing.T) {
+	t.Parallel()
 	rr := NewRegistry(nil)
 	now := time.Date(2026, 3, 7, 12, 0, 0, 0, time.UTC)
 
@@ -2973,6 +3029,7 @@ func TestResourceRegistry_IngestSnapshotMergesAgentAndProxmoxPhysicalDisksByIden
 // merge must keep the authoritative Proxmox devPath and size, and only enrich
 // with the agent's SMART temperature.
 func TestResourceRegistry_AgentDiskDoesNotClobberProxmoxDevPath(t *testing.T) {
+	t.Parallel()
 	rr := NewRegistry(nil)
 	now := time.Date(2026, 5, 29, 12, 0, 0, 0, time.UTC)
 	const nvmeSize = int64(2000398934016)
@@ -3034,6 +3091,7 @@ func TestResourceRegistry_AgentDiskDoesNotClobberProxmoxDevPath(t *testing.T) {
 }
 
 func TestShouldReplacePhysicalDiskDevPath(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name     string
 		existing string
@@ -3055,6 +3113,7 @@ func TestShouldReplacePhysicalDiskDevPath(t *testing.T) {
 }
 
 func TestResourceRegistry_IngestSnapshotPropagatesUnraidDiskRole(t *testing.T) {
+	t.Parallel()
 	rr := NewRegistry(nil)
 	now := time.Date(2026, 3, 7, 12, 0, 0, 0, time.UTC)
 
@@ -3103,6 +3162,7 @@ func TestResourceRegistry_IngestSnapshotPropagatesUnraidDiskRole(t *testing.T) {
 }
 
 func TestResourceRegistry_IngestSnapshotCreatesUnraidDisksWithoutSMART(t *testing.T) {
+	t.Parallel()
 	rr := NewRegistry(nil)
 	now := time.Date(2026, 3, 7, 12, 0, 0, 0, time.UTC)
 
@@ -3204,6 +3264,7 @@ func TestResourceRegistry_IngestSnapshotCreatesUnraidDisksWithoutSMART(t *testin
 }
 
 func TestHostDiskTemperatureReadingsMatchTheDisksTheRegistryShows(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 10, 7, 12, 0, 0, 0, time.UTC)
 	host := models.Host{
 		ID:       "host-tower",
@@ -3299,6 +3360,7 @@ func TestHostDiskTemperatureReadingsMatchTheDisksTheRegistryShows(t *testing.T) 
 }
 
 func TestResourceRegistry_IngestSnapshotCreatesUnraidStorageResource(t *testing.T) {
+	t.Parallel()
 	rr := NewRegistry(nil)
 	now := time.Date(2026, 3, 7, 12, 0, 0, 0, time.UTC)
 
@@ -3346,6 +3408,7 @@ func TestResourceRegistry_IngestSnapshotCreatesUnraidStorageResource(t *testing.
 }
 
 func TestResourceRegistry_IngestSnapshotParentsUnraidArrayDisksUnderStorage(t *testing.T) {
+	t.Parallel()
 	rr := NewRegistry(nil)
 	now := time.Date(2026, 3, 7, 12, 0, 0, 0, time.UTC)
 
@@ -3394,6 +3457,7 @@ func TestResourceRegistry_IngestSnapshotParentsUnraidArrayDisksUnderStorage(t *t
 }
 
 func TestResourceRegistry_IngestSnapshotParentsInferredUnraidArrayDisksUnderStorage(t *testing.T) {
+	t.Parallel()
 	rr := NewRegistry(nil)
 	now := time.Date(2026, 3, 7, 12, 0, 0, 0, time.UTC)
 
@@ -3442,6 +3506,7 @@ func TestResourceRegistry_IngestSnapshotParentsInferredUnraidArrayDisksUnderStor
 }
 
 func TestResourceRegistry_IngestSnapshotDerivesStorageConsumers(t *testing.T) {
+	t.Parallel()
 	rr := NewRegistry(nil)
 	now := time.Date(2026, 3, 8, 12, 0, 0, 0, time.UTC)
 
@@ -3572,6 +3637,7 @@ func TestResourceRegistry_IngestSnapshotDerivesStorageConsumers(t *testing.T) {
 }
 
 func TestResourceRegistry_IngestSnapshotProjectsCephPoolsAsStorage(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 3, 8, 12, 0, 0, 0, time.UTC)
 	rr := NewRegistry(nil)
 
@@ -3620,6 +3686,7 @@ func TestResourceRegistry_IngestSnapshotProjectsCephPoolsAsStorage(t *testing.T)
 }
 
 func TestResourceRegistry_IngestSnapshotDerivesPBSDatastoreConsumers(t *testing.T) {
+	t.Parallel()
 	rr := NewRegistry(nil)
 	now := time.Date(2026, 3, 8, 12, 0, 0, 0, time.UTC)
 
@@ -3733,6 +3800,7 @@ func TestResourceRegistry_IngestSnapshotDerivesPBSDatastoreConsumers(t *testing.
 }
 
 func TestResourceRegistry_IngestResourcesDerivesPrimaryIncidentRollups(t *testing.T) {
+	t.Parallel()
 	rr := NewRegistry(nil)
 	rr.IngestResources([]Resource{
 		{
@@ -3799,6 +3867,7 @@ func TestResourceRegistry_IngestResourcesDerivesPrimaryIncidentRollups(t *testin
 }
 
 func TestResourceRegistry_IngestSnapshotDerivesPhysicalDiskRisk(t *testing.T) {
+	t.Parallel()
 	rr := NewRegistry(nil)
 	now := time.Date(2026, 3, 7, 12, 0, 0, 0, time.UTC)
 	pending := int64(2)
@@ -3849,6 +3918,7 @@ func TestResourceRegistry_IngestSnapshotDerivesPhysicalDiskRisk(t *testing.T) {
 }
 
 func TestResourceRegistry_MergePhysicalDiskKeepsIncidentBackedRisk(t *testing.T) {
+	t.Parallel()
 	rr := NewRegistry(nil)
 	now := time.Date(2026, 3, 30, 12, 0, 0, 0, time.UTC)
 
@@ -3935,6 +4005,7 @@ func TestResourceRegistry_MergePhysicalDiskKeepsIncidentBackedRisk(t *testing.T)
 }
 
 func TestResourceRegistry_MergeTrueNASPayloadOnIdentityMatch(t *testing.T) {
+	t.Parallel()
 	rr := NewRegistry(nil)
 	now := time.Date(2026, 5, 8, 12, 0, 0, 0, time.UTC)
 
@@ -4043,6 +4114,7 @@ func findStorageResourceByPlatform(resources []Resource, name, platform, topolog
 }
 
 func TestResourceRegistry_BuildChildCounts_ReparentClearsOldParentCount(t *testing.T) {
+	t.Parallel()
 	rr := NewRegistry(nil)
 	now := time.Date(2026, 2, 12, 1, 0, 0, 0, time.UTC)
 
@@ -4158,6 +4230,7 @@ func TestResourceRegistry_BuildChildCounts_ReparentClearsOldParentCount(t *testi
 }
 
 func TestResourceRegistry_BuildChildCounts_SourceUpdateClearsRemovedParent(t *testing.T) {
+	t.Parallel()
 	rr := NewRegistry(nil)
 	now := time.Date(2026, 2, 12, 1, 0, 0, 0, time.UTC)
 
@@ -4246,6 +4319,7 @@ func TestResourceRegistry_BuildChildCounts_SourceUpdateClearsRemovedParent(t *te
 }
 
 func TestRegistryMonitoredSystemCountDedupesAcrossTopLevelViews(t *testing.T) {
+	t.Parallel()
 	rr := NewRegistry(nil)
 	rr.IngestRecords(SourceAgent, []IngestRecord{
 		{
@@ -4321,6 +4395,7 @@ func TestRegistryMonitoredSystemCountDedupesAcrossTopLevelViews(t *testing.T) {
 }
 
 func TestRegistryHasMatchingMonitoredSystemUsesCanonicalHostIdentity(t *testing.T) {
+	t.Parallel()
 	rr := NewRegistry(nil)
 	rr.IngestRecords(SourceTrueNAS, []IngestRecord{
 		{
@@ -4358,6 +4433,7 @@ func TestRegistryHasMatchingMonitoredSystemUsesCanonicalHostIdentity(t *testing.
 }
 
 func TestRegistryIngestSnapshotPublishesCanonicalKubernetesMetricsTargets(t *testing.T) {
+	t.Parallel()
 	rr := NewRegistry(nil)
 
 	rr.IngestSnapshot(models.StateSnapshot{
@@ -4414,6 +4490,7 @@ func TestRegistryIngestSnapshotPublishesCanonicalKubernetesMetricsTargets(t *tes
 }
 
 func TestRegistryIngestSnapshotMergesLinkedKubernetesNodeIntoAgentResource(t *testing.T) {
+	t.Parallel()
 	rr := NewRegistry(nil)
 
 	rr.IngestSnapshot(models.StateSnapshot{
@@ -4480,6 +4557,7 @@ func TestRegistryIngestSnapshotMergesLinkedKubernetesNodeIntoAgentResource(t *te
 }
 
 func TestRegistryHasMatchingMonitoredSystemRejectsInvalidCandidate(t *testing.T) {
+	t.Parallel()
 	rr := NewRegistry(nil)
 	rr.IngestRecords(SourceAgent, []IngestRecord{
 		{
@@ -4517,6 +4595,7 @@ func TestRegistryHasMatchingMonitoredSystemRejectsInvalidCandidate(t *testing.T)
 }
 
 func TestProjectMonitoredSystemRecords_DedupesVMwareHostAgainstExistingAgentCount(t *testing.T) {
+	t.Parallel()
 	rr := NewRegistry(nil)
 	now := time.Date(2026, 4, 7, 12, 0, 0, 0, time.UTC)
 
@@ -4573,6 +4652,7 @@ func TestProjectMonitoredSystemRecords_DedupesVMwareHostAgainstExistingAgentCoun
 }
 
 func TestPreviewMonitoredSystemRecords_ReturnsCurrentAndProjectedSystemsForVMwareAdmission(t *testing.T) {
+	t.Parallel()
 	rr := NewRegistry(nil)
 	now := time.Date(2026, 4, 7, 12, 0, 0, 0, time.UTC)
 
@@ -4658,6 +4738,7 @@ func TestPreviewMonitoredSystemRecords_ReturnsCurrentAndProjectedSystemsForVMwar
 }
 
 func TestPreviewMonitoredSystemRecordsReplacementOffsetsReplacedVMwareConnection(t *testing.T) {
+	t.Parallel()
 	rr := NewRegistry(nil)
 	now := time.Date(2026, 4, 7, 12, 0, 0, 0, time.UTC)
 
@@ -4793,6 +4874,7 @@ func TestPreviewMonitoredSystemRecordsReplacementOffsetsReplacedVMwareConnection
 }
 
 func TestPreviewMonitoredSystemRecordsReplacementScopesVMwareResourceIDToConnection(t *testing.T) {
+	t.Parallel()
 	rr := NewRegistry(nil)
 	now := time.Date(2026, 4, 7, 12, 0, 0, 0, time.UTC)
 
@@ -4893,6 +4975,7 @@ func TestPreviewMonitoredSystemRecordsReplacementScopesVMwareResourceIDToConnect
 }
 
 func TestPreviewMonitoredSystemCandidateInactiveKeepsRegistryCountUnchanged(t *testing.T) {
+	t.Parallel()
 	rr := NewRegistry(nil)
 	rr.IngestRecords(SourceAgent, []IngestRecord{
 		{
@@ -4933,6 +5016,7 @@ func TestPreviewMonitoredSystemCandidateInactiveKeepsRegistryCountUnchanged(t *t
 }
 
 func TestPreviewMonitoredSystemCandidateReplacementInactiveRemovesVMwareConnectionFromRegistry(t *testing.T) {
+	t.Parallel()
 	rr := NewRegistry(nil)
 	rr.IngestRecords(SourceVMware, []IngestRecord{
 		{
@@ -4984,6 +5068,7 @@ func TestPreviewMonitoredSystemCandidateReplacementInactiveRemovesVMwareConnecti
 }
 
 func TestResourceRegistry_WorkloadsIncludeCanonicalAppContainers(t *testing.T) {
+	t.Parallel()
 	rr := NewRegistry(nil)
 	now := time.Date(2026, 3, 29, 12, 0, 0, 0, time.UTC)
 
@@ -5062,6 +5147,7 @@ func TestResourceRegistry_WorkloadsIncludeCanonicalAppContainers(t *testing.T) {
 // HostSourceID and ParentID on every projection rebuild until the colliding
 // inputs diverged again.
 func TestRegistryIngestKeepsDockerContainersScopedToTheirHost(t *testing.T) {
+	t.Parallel()
 	rr := NewRegistry(nil)
 	// Two distinct docker hosts each reporting a container whose docker
 	// source ID happens to collide (here: both fell back to the "frigate"
@@ -5120,6 +5206,7 @@ func TestRegistryIngestKeepsDockerContainersScopedToTheirHost(t *testing.T) {
 }
 
 func TestRegistryIngestSnapshotPublishesDockerNativeInventory(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 5, 24, 8, 0, 0, 0, time.UTC)
 	rr := NewRegistry(NewMemoryStore())
 	rr.IngestSnapshot(models.StateSnapshot{
@@ -5172,6 +5259,7 @@ func TestRegistryIngestSnapshotPublishesDockerNativeInventory(t *testing.T) {
 }
 
 func TestRegistryIngestSnapshotLinksDockerContainersToNetworks(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 6, 3, 9, 0, 0, 0, time.UTC)
 	rr := NewRegistry(NewMemoryStore())
 	rr.IngestSnapshot(models.StateSnapshot{
@@ -5306,6 +5394,7 @@ func TestRegistryDockerNetworkAttachmentRefreshIsLinearInRepeatedEntries(t *test
 
 // A live source must override a metric held by a stale higher-priority source.
 func TestMergeMetric_LiveSourceOverridesStaleHigherPriority(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	status := map[DataSource]SourceStatus{
 		SourceAgent:   {Status: "stale", LastSeen: now.Add(-2 * time.Hour)},
@@ -5323,6 +5412,7 @@ func TestMergeMetric_LiveSourceOverridesStaleHigherPriority(t *testing.T) {
 // When both sources are fresh, static priority still decides: the agent wins
 // on a host-shaped resource (its own kernel, its own numbers).
 func TestMergeMetric_FreshHigherPriorityStillWins(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	status := map[DataSource]SourceStatus{
 		SourceAgent:   {Status: "online", LastSeen: now},
@@ -5338,6 +5428,7 @@ func TestMergeMetric_FreshHigherPriorityStillWins(t *testing.T) {
 }
 
 func TestMergeMetrics_TracksRateObservedAtAcrossHeartbeatsAndPresentationCoalesce(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC().Truncate(time.Second)
 	oldTime := now.Add(-10 * time.Minute)
 
@@ -5609,6 +5700,7 @@ func TestMergeMetrics_TracksRateObservedAtAcrossHeartbeatsAndPresentationCoalesc
 // the platform metric must survive an agent merge even though the agent
 // outranks Proxmox on host-shaped resources.
 func TestMergeCPUMetric_GuestKeepsPlatformCPUOverInGuestAgent(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	status := map[DataSource]SourceStatus{
 		SourceAgent:   {Status: "online", LastSeen: now},
@@ -5630,6 +5722,7 @@ func TestMergeCPUMetric_GuestKeepsPlatformCPUOverInGuestAgent(t *testing.T) {
 // Reverse ingest order for the same guest: the platform metric arrives while
 // the agent's value is already in place. The platform must take over.
 func TestMergeCPUMetric_GuestPlatformOverridesEarlierAgentValue(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	status := map[DataSource]SourceStatus{
 		SourceAgent:   {Status: "online", LastSeen: now},
@@ -5652,6 +5745,7 @@ func TestMergeCPUMetric_GuestPlatformOverridesEarlierAgentValue(t *testing.T) {
 // in-guest agent must not replace a stale platform CPU observation because the
 // two values use different accounting and history remains platform-keyed.
 func TestMergeCPUMetric_GuestRetainsStalePlatformObservation(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	status := map[DataSource]SourceStatus{
 		SourceAgent:   {Status: "online", LastSeen: now},
@@ -5672,6 +5766,7 @@ func TestMergeCPUMetric_GuestRetainsStalePlatformObservation(t *testing.T) {
 
 // A stale source must not clobber a metric currently held by a live source.
 func TestMergeMetric_StaleSourceDoesNotClobberLive(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	status := map[DataSource]SourceStatus{
 		SourceAgent:   {Status: "stale", LastSeen: now.Add(-2 * time.Hour)},
@@ -5687,6 +5782,7 @@ func TestMergeMetric_StaleSourceDoesNotClobberLive(t *testing.T) {
 }
 
 func TestResourceRegistry_ManualGuestAgentLinksPreserveMetricAuthority(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	type guestShape struct {
 		name           string
@@ -5863,6 +5959,7 @@ func TestResourceRegistry_ManualGuestAgentLinksPreserveMetricAuthority(t *testin
 }
 
 func TestResourceRegistry_ManualGuestAgentLinkUsesAgentCPUOnlyWhenPlatformHasNoCPU(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	const (
 		guestID = "vm-cluster-a-node-1-401"
@@ -5925,6 +6022,7 @@ func TestResourceRegistry_ManualGuestAgentLinkUsesAgentCPUOnlyWhenPlatformHasNoC
 // agent's disk metric while Proxmox has no guest disk usage, also once the
 // agent is silent, and Proxmox's own fresh reading otherwise.
 func TestResourceRegistry_ManualGuestAgentLinkDiskMetricFollowsProxmoxGuestFilesystems(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	agentDisks := []models.Disk{{Total: 1000, Used: 400, Free: 600, Usage: 40, Mountpoint: "/"}}
 	cases := []struct {
@@ -6032,6 +6130,7 @@ func TestResourceRegistry_ManualGuestAgentLinkDiskMetricFollowsProxmoxGuestFiles
 }
 
 func TestResourceRegistry_ManualGuestAgentLinkReconnectRestoresFreshPlatformCPU(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	const (
 		guestID       = "system-container-cluster-a-node-1-451"
@@ -6108,6 +6207,7 @@ func TestResourceRegistry_ManualGuestAgentLinkReconnectRestoresFreshPlatformCPU(
 }
 
 func TestResourceRegistry_LinkHintsKeepClusterGuestsDistinctAndPlatformAuthoritative(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	rr := NewRegistry(nil)
 	rr.IngestSnapshot(models.StateSnapshot{
@@ -6192,6 +6292,7 @@ func mergedHostAgentResource(machineID string) Resource {
 }
 
 func TestMergedHostCanonicalIDStableAcrossRestartsAndIngestOrders(t *testing.T) {
+	t.Parallel()
 	store := NewMemoryStore()
 
 	const machineID = "7d465a78-test-machine-id"
@@ -6247,6 +6348,7 @@ func TestMergedHostCanonicalIDStableAcrossRestartsAndIngestOrders(t *testing.T) 
 // records that only know the hostname must resolve to the right machine
 // instead of the first pinned one.
 func TestStandaloneDottedHostnameAgentsStayDistinct(t *testing.T) {
+	t.Parallel()
 	store := NewMemoryStore()
 
 	hosts := []struct {
@@ -6337,6 +6439,7 @@ func TestStandaloneDottedHostnameAgentsStayDistinct(t *testing.T) {
 // zero LastSeen is permanently exempt from stale-marking and masks the
 // source's real delivery state (the loop behind commit 8372a22c5).
 func TestIngestPreservesNeverSeenSightingAndStampsUnknownSourceStatus(t *testing.T) {
+	t.Parallel()
 	rr := NewRegistry(nil)
 
 	placeholder := topLevelTestProxmoxNode("proxmox-node", "tower", "proxmox-1", "https://tower.local:8006")
@@ -6377,6 +6480,7 @@ func TestIngestPreservesNeverSeenSightingAndStampsUnknownSourceStatus(t *testing
 // A real sighting keeps the online stamp and the genuine timestamp on both
 // the resource and the per-source delivery status.
 func TestIngestStampsOnlineSourceStatusForRealSighting(t *testing.T) {
+	t.Parallel()
 	rr := NewRegistry(nil)
 	seen := time.Now().UTC().Add(-5 * time.Second).Truncate(time.Millisecond)
 
@@ -6407,6 +6511,7 @@ func TestIngestStampsOnlineSourceStatusForRealSighting(t *testing.T) {
 // reports pbs-typed storage.cfg backends, and those stay SourceProxmox: they
 // really are delivered by the PVE storage poll.
 func TestIngestStorageRoutesPBSPollerEntriesToPBSSource(t *testing.T) {
+	t.Parallel()
 	seen := time.Now().UTC().Add(-30 * time.Second).Truncate(time.Millisecond)
 	snapshot := models.StateSnapshot{
 		PBSInstances: []models.PBSInstance{{
@@ -6481,6 +6586,7 @@ func TestIngestStorageRoutesPBSPollerEntriesToPBSSource(t *testing.T) {
 }
 
 func TestRegistryAvailabilityLinkAttachesFacetToKnownResource(t *testing.T) {
+	t.Parallel()
 	rr := NewRegistry(nil)
 	now := time.Now().UTC()
 	rr.IngestRecords(SourceAgent, []IngestRecord{{
@@ -6513,6 +6619,7 @@ func TestRegistryAvailabilityLinkAttachesFacetToKnownResource(t *testing.T) {
 }
 
 func TestChooseStatusAvailabilityDoesNotOverrideHigherPriority(t *testing.T) {
+	t.Parallel()
 	rr := NewRegistry(nil)
 	now := time.Now().UTC()
 
@@ -6556,6 +6663,7 @@ func TestChooseStatusAvailabilityDoesNotOverrideHigherPriority(t *testing.T) {
 }
 
 func TestMarkStaleRecomputesFromRemainingFreshSources(t *testing.T) {
+	t.Parallel()
 	rr := NewRegistry(nil)
 	oldNow := time.Now().UTC().Add(-5 * time.Minute)
 	recentNow := time.Now().UTC()
@@ -6611,6 +6719,7 @@ func TestMarkStaleRecomputesFromRemainingFreshSources(t *testing.T) {
 }
 
 func TestMarkStaleKeepsProxmoxRuntimeStateIndependentOfAvailabilityFacet(t *testing.T) {
+	t.Parallel()
 	rr := NewRegistry(nil)
 	staleSeen := time.Now().UTC().Add(-5 * time.Minute)
 	freshSeen := time.Now().UTC()
@@ -6727,6 +6836,7 @@ func ingestProxmoxGuestSeenAt(t *testing.T, rr *ResourceRegistry, sourceID strin
 // current evidence proves the target answers. The stale pass used to count
 // any current check as online, so a failing probe kept an expired node up.
 func TestStalePassReadsAvailabilityCheckVerdicts(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	quietSeen := now.Add(-5 * time.Minute)
 	lapsed := now.Add(-10 * time.Minute)
@@ -6779,6 +6889,7 @@ func TestStalePassReadsAvailabilityCheckVerdicts(t *testing.T) {
 // evidence instead, so a failing check that just ran cannot lend its
 // freshness to another check's old pass, in either projection order.
 func TestAvailabilityChecksAreJudgedByTheirOwnEvidence(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	lapsed := now.Add(-10 * time.Minute)
 	for _, tc := range []struct {
@@ -6823,6 +6934,7 @@ func TestAvailabilityChecksAreJudgedByTheirOwnEvidence(t *testing.T) {
 // keeping the old checks' verdict until the next pass; the resources API
 // replays checks after its stale pass and never runs another.
 func TestChangedAvailabilityChecksJudgeTheirTargetsAgain(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	quietSeen := now.Add(-5 * time.Minute)
 	rr := NewRegistry(nil)
@@ -6882,6 +6994,7 @@ func TestChangedAvailabilityChecksJudgeTheirTargetsAgain(t *testing.T) {
 // takes no ownership away, so a target whose own source has never delivered
 // keeps the status that source gave it whatever its checks say.
 func TestAvailabilitySightingNeverHandsTheStalePassItsTarget(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	quickChecks := map[DataSource]time.Duration{SourceAvailability: 30 * time.Second}
 	for _, tc := range []struct {
@@ -6932,6 +7045,7 @@ func TestAvailabilitySightingNeverHandsTheStalePassItsTarget(t *testing.T) {
 // merge as delivery bookkeeping; it must not become a verdict for checks the
 // merged resource does not show.
 func TestManualLinkJudgesOnlyTheChecksTheMergedResourceCarries(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	quietSeen := now.Add(-5 * time.Minute)
 	store := NewMemoryStore()
@@ -6976,6 +7090,7 @@ func TestManualLinkJudgesOnlyTheChecksTheMergedResourceCarries(t *testing.T) {
 }
 
 func TestResourceRegistryUsesConfiguredProxmoxStaleThresholds(t *testing.T) {
+	t.Parallel()
 	seen := time.Now().UTC().Add(-90 * time.Second).Truncate(time.Millisecond)
 	snapshot := models.StateSnapshot{
 		VMs: []models.VM{{
@@ -7033,6 +7148,7 @@ func TestResourceRegistryUsesConfiguredProxmoxStaleThresholds(t *testing.T) {
 // hostname, so cloud.a and cloud.b both derived cluster:<swarm>:cloud and
 // fully merged in the registry (sibling of #1559).
 func TestSwarmFQDNHostsWithoutMachineIDsStayDistinct(t *testing.T) {
+	t.Parallel()
 	store := NewMemoryStore()
 	registry := NewRegistry(store)
 
@@ -7099,6 +7215,7 @@ func TestSwarmFQDNHostsWithoutMachineIDsStayDistinct(t *testing.T) {
 // (never-auto-remediate) is re-keyed, and the new pin preserves the full
 // dotted hostname.
 func TestCanonicalIDSuccessionMovesOperatorState(t *testing.T) {
+	t.Parallel()
 	store := NewMemoryStore()
 	shortEraID := buildHashID(ResourceTypeAgent, "cluster:prod-swarm:cloud")
 	if err := store.UpsertResourceIdentityPins([]ResourceIdentityPin{{
@@ -7168,6 +7285,7 @@ func TestCanonicalIDSuccessionMovesOperatorState(t *testing.T) {
 // canonical ID; an FQDN sibling sharing the short name must not steal its
 // operator rows through succession.
 func TestCanonicalIDSuccessionSkipsLiveShortNamedHost(t *testing.T) {
+	t.Parallel()
 	store := NewMemoryStore()
 	registry := NewRegistry(store)
 
@@ -7212,6 +7330,7 @@ func TestCanonicalIDSuccessionSkipsLiveShortNamedHost(t *testing.T) {
 // the superseded ID still belongs to a live resource in the registry: a
 // distinct sibling's rows must not be stolen.
 func TestIngestRecordsRecordDeclaredSuccessions(t *testing.T) {
+	t.Parallel()
 	store := NewMemoryStore()
 	oldID := SourceSpecificID(ResourceTypeStorage, SourceTrueNAS, "system:legacy-host/pool:tank")
 	if err := store.SetResourceOperatorState(ResourceOperatorState{
@@ -7243,6 +7362,7 @@ func TestIngestRecordsRecordDeclaredSuccessions(t *testing.T) {
 }
 
 func TestIngestRecordsSkipRecordDeclaredSuccessionForLiveOldID(t *testing.T) {
+	t.Parallel()
 	store := NewMemoryStore()
 	oldID := SourceSpecificID(ResourceTypeStorage, SourceTrueNAS, "system:legacy-host/pool:tank")
 	if err := store.SetResourceOperatorState(ResourceOperatorState{
@@ -7281,6 +7401,7 @@ func TestIngestRecordsSkipRecordDeclaredSuccessionForLiveOldID(t *testing.T) {
 }
 
 func TestResourceRegistryClampsExhaustedSMARTWearout(t *testing.T) {
+	t.Parallel()
 	percentageUsed := 143
 	registry := NewRegistry(nil)
 	registry.IngestSnapshot(models.StateSnapshot{
@@ -7325,6 +7446,7 @@ func TestResourceRegistryClampsExhaustedSMARTWearout(t *testing.T) {
 // boundary, which is how a spent SSD came to read critical in the UI while the
 // alert path stayed silent.
 func TestPhysicalDiskRiskProjectionUsesSharedWearoutPredicate(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name         string
 		diskType     string
@@ -7358,6 +7480,7 @@ func TestPhysicalDiskRiskProjectionUsesSharedWearoutPredicate(t *testing.T) {
 }
 
 func TestRegistryIngestsAgentLibvirtDomainUnderReportingHost(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	registry := NewRegistry(nil)
 	registry.IngestSnapshot(models.StateSnapshot{Hosts: []models.Host{{
@@ -7429,6 +7552,7 @@ func proxmoxGuestMigrationSnapshot(now time.Time, node string) models.StateSnaps
 // rows (availability links, overrides, operator state) keep following the
 // guest (#1669).
 func TestProxmoxGuestCanonicalIDSurvivesNodeMigration(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 
 	before := NewRegistry(nil)
@@ -7461,6 +7585,7 @@ func TestProxmoxGuestCanonicalIDSurvivesNodeMigration(t *testing.T) {
 // node the instance knows, so rows orphaned by a migration that happened
 // before the upgrade still succeed into the new ID.
 func TestProxmoxGuestDeclaresNodeScopedSupersededEras(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	rr := NewRegistry(nil)
 	rr.IngestSnapshot(proxmoxGuestMigrationSnapshot(now, "pve2"))
@@ -7482,6 +7607,7 @@ func TestProxmoxGuestDeclaresNodeScopedSupersededEras(t *testing.T) {
 }
 
 func TestProxmoxGuestLegacyAliasOrderAndScope(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	snapshot := proxmoxGuestMigrationSnapshot(now, "moved-node")
 	// The provider ID need not contain the current node, and the current
@@ -7524,6 +7650,7 @@ func TestProxmoxGuestLegacyAliasOrderAndScope(t *testing.T) {
 // Operator-owned rows persisted under a retired node-scoped ID re-key to the
 // node-independent ID during snapshot ingest.
 func TestProxmoxGuestSuccessionRekeysOperatorState(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	store := NewMemoryStore()
 	legacyID := SourceSpecificID(ResourceTypeVM, SourceProxmox, "delly:pve1:100")
@@ -7556,6 +7683,7 @@ func TestProxmoxGuestSuccessionRekeysOperatorState(t *testing.T) {
 // Guests that cannot derive an instance+VMID identity keep the
 // source-specific derivation, as do VM resources from other providers.
 func TestProxmoxGuestKeylessFallsBackToSourceSpecificID(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	rr := NewRegistry(nil)
 	rr.IngestSnapshot(models.StateSnapshot{
@@ -7577,6 +7705,7 @@ func TestProxmoxGuestKeylessFallsBackToSourceSpecificID(t *testing.T) {
 }
 
 func TestRegistryResourcesReportPlatformAdmission(t *testing.T) {
+	t.Parallel()
 	// Admission is derived from the same registry resources the API serves, so
 	// it must hold for resources that reached the registry through ingest
 	// rather than being hand-built in a test.
@@ -7612,6 +7741,7 @@ func TestRegistryResourcesReportPlatformAdmission(t *testing.T) {
 }
 
 func TestIncidentActionFallbackKeepsNetworkAndStorageGuidanceDistinct(t *testing.T) {
+	t.Parallel()
 	warning := ResourceIncident{Code: "generic", Severity: storagehealth.RiskWarning}
 
 	_, networkAction := IncidentActionForResource(
@@ -7634,6 +7764,7 @@ func TestIncidentActionFallbackKeepsNetworkAndStorageGuidanceDistinct(t *testing
 }
 
 func TestIssue1720AgentControllerMembersInheritOwningProxmoxScope(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 8, 25, 12, 0, 0, 0, time.UTC)
 	registry := NewRegistry(nil)
 	registry.IngestSnapshot(models.StateSnapshot{
@@ -7721,6 +7852,7 @@ func TestIssue1720AgentControllerMembersInheritOwningProxmoxScope(t *testing.T) 
 // Sibling volumes on one controller share their truncated udev ID_WWN
 // (0x + leading 16 hex), so the join must never match on truncated forms.
 func TestIssue1720ArrayVolumeMergesBareSerialWithPrefixedWWN(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 8, 27, 10, 0, 0, 0, time.UTC)
 	registry := NewRegistry(nil)
 	registry.IngestSnapshot(models.StateSnapshot{
@@ -7827,6 +7959,7 @@ func TestIssue1720ArrayVolumeMergesBareSerialWithPrefixedWWN(t *testing.T) {
 }
 
 func TestPhysicalDiskFreshnessUsesCollectorCadenceAndRecovers(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	for _, cadence := range []time.Duration{5 * time.Minute, 15 * time.Minute} {
 		t.Run(cadence.String(), func(t *testing.T) {
@@ -7870,6 +8003,7 @@ func TestPhysicalDiskFreshnessUsesCollectorCadenceAndRecovers(t *testing.T) {
 }
 
 func TestPlatformOnlyResourceStatusRecoversWithoutOverridingAgent(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	rr := NewRegistry(nil)
 	identity := ResourceIdentity{MachineID: "0123456789abcdef0123456789abcdef", Hostnames: []string{"node-one"}}
@@ -7906,6 +8040,7 @@ func usbAliasSnapshot(agentSerial, pveSerial string) models.StateSnapshot {
 // Exercise ordinary host/PVE snapshot ingestion, canonical views and their JSON
 // projection repeatedly, not only a correlation helper or an invented identity.
 func TestIssue2076USBMixedSourceSnapshot(t *testing.T) {
+	t.Parallel()
 	for _, serials := range [][2]string{{"", "USB-SERIAL"}, {"USB-SERIAL", ""}, {"", ""}, {"UNKNOWN", "USB-SERIAL"}, {"USB-SERIAL", "UNKNOWN"}} {
 		t.Run(fmt.Sprintf("%s/%s", serials[0], serials[1]), func(t *testing.T) {
 			snapshot := usbAliasSnapshot(serials[0], serials[1])
@@ -7957,6 +8092,7 @@ func TestIssue2076USBMixedSourceSnapshot(t *testing.T) {
 }
 
 func TestIssue2076USBDoesNotMergeUnsafeAliases(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name   string
 		change func(*models.StateSnapshot)
@@ -7987,6 +8123,7 @@ func TestIssue2076USBDoesNotMergeUnsafeAliases(t *testing.T) {
 }
 
 func TestIssue2076USBLinkedDiskAmbiguity(t *testing.T) {
+	t.Parallel()
 	for _, source := range []DataSource{SourceAgent, SourceProxmox} {
 		t.Run(string(source), func(t *testing.T) {
 			other := SourceAgent
@@ -8083,6 +8220,7 @@ func agentNodeScanFixture(now time.Time) models.StateSnapshot {
 }
 
 func TestGuestIngestParentsMatchFullAgentScan(t *testing.T) {
+	t.Parallel()
 	snapshot := agentNodeScanFixture(time.Now().UTC())
 	rr := NewRegistry(nil)
 	rr.IngestSnapshot(snapshot)
@@ -8116,6 +8254,7 @@ func TestGuestIngestParentsMatchFullAgentScan(t *testing.T) {
 }
 
 func TestAgentNodeScanIndexTracksAgentsIngestedWhileLive(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	rr := NewRegistry(nil)
 	rr.IngestSnapshot(models.StateSnapshot{
@@ -8143,6 +8282,7 @@ func TestAgentNodeScanIndexTracksAgentsIngestedWhileLive(t *testing.T) {
 }
 
 func TestRegistryBulkMetadataInvalidatesAtRecordBoundary(t *testing.T) {
+	t.Parallel()
 	rr := NewRegistry(nil)
 	rr.IngestRecords(SourceAgent, []IngestRecord{{SourceID: "host", Resource: Resource{Type: ResourceTypeAgent, Name: "before", Status: StatusOnline, LastSeen: time.Now().UTC(), Agent: &AgentData{AgentID: "host", Hostname: "before.example.test"}}}})
 	rr.List()
@@ -8164,6 +8304,7 @@ func TestRegistryBulkMetadataInvalidatesAtRecordBoundary(t *testing.T) {
 }
 
 func TestEvaluateResourceHealthKeepsStaleTelemetryBehindAWinningAlert(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 10, 5, 1, 0, 0, 0, time.UTC)
 	silent := Resource{
 		ID:       "docker-host-1",
@@ -8206,6 +8347,7 @@ func TestEvaluateResourceHealthKeepsStaleTelemetryBehindAWinningAlert(t *testing
 // A List-only broadcast must capture history coordinates without constructing
 // every typed view, and without trusting freshness timestamps as mutation keys.
 func TestRegistryProjectionSnapshotDetachesAndTracksMappings(t *testing.T) {
+	t.Parallel()
 	rr := NewRegistry(nil)
 	rr.IngestSnapshot(benchmarkVMState(3))
 	resources, targets := rr.ListWithMetricsTargets()
@@ -8273,6 +8415,7 @@ func TestRegistryProjectionSnapshotDetachesAndTracksMappings(t *testing.T) {
 // which users tune per disk type and per host and which no registry can see.
 // The reading itself stays on the resource for that policy to judge.
 func TestPhysicalDiskRiskNeverJudgesTemperature(t *testing.T) {
+	t.Parallel()
 	// A fresh check time keeps the registry's source-staleness sweep out of
 	// the status this test reads.
 	now := time.Now()
@@ -8383,6 +8526,7 @@ func TestPhysicalDiskRiskNeverJudgesTemperature(t *testing.T) {
 // derives it from the node's legacy-format temperature payload and the disks
 // it parents, with the same reading rule every disk temperature consumer uses.
 func TestProxmoxNodeSensorSetupOutdatedFromItsDisks(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 	legacy := &models.Temperature{Available: true, LegacySensorsFormat: true}
 	inventoryOnly := &diskinventory.CollectionStatus{
@@ -8506,6 +8650,7 @@ func TestProxmoxNodeSensorSetupOutdatedFromItsDisks(t *testing.T) {
 // what the legacy SSH setup cannot, so the node is not flagged; the verdict is
 // derived on every ingest, so a later snapshot clears an earlier flag.
 func TestProxmoxNodeSensorSetupOutdatedFollowsWhereTheReadingArrives(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 	nodes := []models.Node{{
 		ID:            "homelab-pve",
@@ -8630,6 +8775,7 @@ func proxmoxNodeSensorSetupOutdated(t *testing.T, resources []Resource, nodeName
 // there. Lock state is judged the way the gates judge it: the stored row of
 // the ID the registry lists.
 func TestResourceRegistry_ManualLinkFoldKeepsRemediationLock(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	const (
 		guestID = "vm-cluster-a-node-1-501"
@@ -8722,6 +8868,7 @@ func TestResourceRegistry_ManualLinkFoldKeepsRemediationLock(t *testing.T) {
 // Carrying the lock must not rewrite anything else the survivor's operator
 // said: its note, priority and monitoring posture stay as they were.
 func TestResourceRegistry_ManualLinkFoldLockLeavesSurvivorSettings(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	store := NewMemoryStore()
 	const (
@@ -8779,6 +8926,7 @@ func TestResourceRegistry_ManualLinkFoldLockLeavesSurvivorSettings(t *testing.T)
 // not yet run the carry restores those once; an operator who then lifts the
 // survivor's lock is not overruled by the dormant row on every later start.
 func TestSQLiteStoreRestoresLocksEarlierIdentityChangesDropped(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	const (
 		lockedID     = "agent-legacy-locked"
@@ -8878,6 +9026,7 @@ func TestSQLiteStoreRestoresLocksEarlierIdentityChangesDropped(t *testing.T) {
 // has to be on every member of the linked component, not just the two IDs of
 // the newest link, and it has to stay on each member the unlink splits off.
 func TestLinkedComponentSharesRemediationLockThroughLinksAndUnlinks(t *testing.T) {
+	t.Parallel()
 	stores := map[string]func(t *testing.T) ResourceStore{
 		"memory": func(t *testing.T) ResourceStore { return NewMemoryStore() },
 		"sqlite": func(t *testing.T) ResourceStore {
@@ -8978,6 +9127,7 @@ func TestLinkedComponentSharesRemediationLockThroughLinksAndUnlinks(t *testing.T
 // stepping one succession at a time; a lock it restores then spreads over the
 // links of the ID it lands on.
 func TestSQLiteStoreRestoresLocksAcrossRecordedSuccessionChains(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	open := func() *SQLiteResourceStore {
 		t.Helper()
@@ -9061,6 +9211,7 @@ func TestSQLiteStoreRestoresLocksAcrossRecordedSuccessionChains(t *testing.T) {
 // registry on the durable store followed by the pin persist, as the monitor
 // runs it.
 func TestReporterGainingAStrongKeyKeepsItsRemediationLock(t *testing.T) {
+	t.Parallel()
 	stores := map[string]func(t *testing.T) ResourceStore{
 		"memory": func(t *testing.T) ResourceStore { return NewMemoryStore() },
 		"sqlite": func(t *testing.T) ResourceStore {
@@ -9167,6 +9318,7 @@ func TestReporterGainingAStrongKeyKeepsItsRemediationLock(t *testing.T) {
 // resources) moves no operator row, and a Proxmox node that borrows its linked
 // agent's key is not an era of the node's own source-specific ID.
 func TestReporterEraIsDeclaredOnlyForAKeyTheReporterGains(t *testing.T) {
+	t.Parallel()
 	stores := map[string]func(t *testing.T) ResourceStore{
 		"memory": func(t *testing.T) ResourceStore { return NewMemoryStore() },
 		"sqlite": func(t *testing.T) ResourceStore {
@@ -9434,6 +9586,7 @@ func (s successionForwardingStore) ApplyCanonicalIDSuccessions(successions []Can
 // successor. A split of an ID that is not paired with the succession's
 // successor still follows the succession.
 func TestPinSuccessionKeepsASplitSourceApart(t *testing.T) {
+	t.Parallel()
 	stores := map[string]func(t *testing.T) ResourceStore{
 		"memory": func(t *testing.T) ResourceStore { return NewMemoryStore() },
 		"sqlite": func(t *testing.T) ResourceStore {
@@ -9729,6 +9882,7 @@ func TestPinSuccessionKeepsASplitSourceApart(t *testing.T) {
 // unified-resources contract), or it lets Pulse act on a disk the operator
 // locked.
 func TestPhysicalDiskResourcesAdvertiseNoActionCapability(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 10, 7, 12, 0, 0, 0, time.UTC)
 	rr := NewRegistry(nil)
 	snapshot := sharedSerialDiskSnapshot(now, true, "pve1", "pve2")
@@ -9789,6 +9943,7 @@ func TestPhysicalDiskResourcesAdvertiseNoActionCapability(t *testing.T) {
 // carries disk rows has to reconsider the trade in the disk paragraph of the
 // unified-resources contract, not discover it here.
 func TestPhysicalDiskOperatorStateIsNotCarriedAcrossASerialSplit(t *testing.T) {
+	t.Parallel()
 	stores := map[string]func(t *testing.T) ResourceStore{
 		"memory": func(t *testing.T) ResourceStore { return NewMemoryStore() },
 		"sqlite": func(t *testing.T) ResourceStore {
@@ -9961,6 +10116,7 @@ func TestPhysicalDiskOperatorStateIsNotCarriedAcrossASerialSplit(t *testing.T) {
 // declared against its direction, and one that returns an ID to its start, both
 // leave the lock on the IDs that survive and give no row to an ID re-keyed away.
 func TestSuccessionBatchOrderKeepsLinkedRemediationLock(t *testing.T) {
+	t.Parallel()
 	stores := map[string]func(t *testing.T) ResourceStore{
 		"memory": func(t *testing.T) ResourceStore { return NewMemoryStore() },
 		"sqlite": func(t *testing.T) ResourceStore {
@@ -10145,6 +10301,7 @@ func linkOrders(n int) [][]int {
 // time, a link naming a member an earlier link had folded away found nothing,
 // so one order folded the chain and another left a member standing.
 func TestManualLinkChainsFoldTheSameWayInAnyLinkOrder(t *testing.T) {
+	t.Parallel()
 	estate := newChainLinkEstate(t)
 	created := time.Date(2026, 10, 1, 9, 0, 0, 0, time.UTC)
 	link := func(a, b, primary string, minute int) ResourceLink {
@@ -10349,6 +10506,7 @@ func TestManualLinkChainsFoldTheSameWayInAnyLinkOrder(t *testing.T) {
 // guest, so the storage that already holds the VM keeps the chain; the next
 // rebuild judges the whole chain and keeps the VM itself.
 func TestManualLinkChainRefreshNeverLeavesAnAgentHoldingAGuest(t *testing.T) {
+	t.Parallel()
 	estate := newChainLinkEstate(t)
 	now := time.Now().UTC()
 	host := IngestRecord{
@@ -10419,6 +10577,7 @@ func assertChainRoot(t *testing.T, step string, rr *ResourceRegistry, rootID str
 // skipped for good. The folded node keeps the agent shape it had, so a guest
 // linked to it still outranks storage as the chain's root.
 func TestManualLinkToAJoinedNodeFoldsTheSameWayInAnyLinkOrder(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	node := models.Node{ID: "lab-pve1", Name: "pve1", Instance: "lab", Host: "https://10.0.0.5:8006", Status: "online", LastSeen: now, LinkedAgentID: "host-pve1"}
 	host := models.Host{
@@ -10526,6 +10685,7 @@ func TestManualLinkToAJoinedNodeFoldsTheSameWayInAnyLinkOrder(t *testing.T) {
 // hanging the folded row's records from the linking member when the surviving
 // row's own ID lies between that member and the folded row.
 func TestManualLinkChangedAfterSeedingKeepsFoldedIDsResolving(t *testing.T) {
+	t.Parallel()
 	estate := newChainLinkEstate(t)
 	created := time.Date(2026, 10, 1, 9, 0, 0, 0, time.UTC)
 	vmR, vmT, pool, otherPool := estate.ids["vm-r"], estate.ids["vm-u"], estate.ids["tank"], estate.ids["vault"]
@@ -10644,6 +10804,7 @@ func TestManualLinkChangedAfterSeedingKeepsFoldedIDsResolving(t *testing.T) {
 // only the links that folded rows in left the reported member joined through
 // the link that closed the cycle.
 func TestManualLinkChainCycleLinksAreAllCutByAReportedMember(t *testing.T) {
+	t.Parallel()
 	estate := newChainLinkEstate(t)
 	created := time.Date(2026, 10, 1, 9, 0, 0, 0, time.UTC)
 	nasVM, storage, guest := estate.ids["nas-vm"], estate.ids["pve-storage"], estate.ids["vsphere-vm"]
@@ -10712,6 +10873,7 @@ func (s *successionHookStore) ApplyCanonicalIDSuccessions(successions []Canonica
 // set must still be found there: the old ID is the resource the previous
 // generation would act on.
 func TestRemediationLockHoldsOnTheRetiredIDWhileThePreviousGenerationServes(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	type scenario struct {
 		before, after models.StateSnapshot
@@ -10824,6 +10986,7 @@ func TestRemediationLockHoldsOnTheRetiredIDWhileThePreviousGenerationServes(t *t
 // The connection feed and PBS poller retain their historical alert subjects.
 // They must read the API row's intent without renaming that row or its history.
 func TestMaintenanceAlertSubjectsResolveToTheirOwningResource(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	snapshot := models.StateSnapshot{
 		Nodes: []models.Node{
@@ -10890,6 +11053,7 @@ func TestMaintenanceAlertSubjectsResolveToTheirOwningResource(t *testing.T) {
 }
 
 func TestMaintenanceAlertSubjectsRefuseAmbiguousOrUnownedReferences(t *testing.T) {
+	t.Parallel()
 	rr := NewRegistry(nil)
 	rr.IngestSnapshot(models.StateSnapshot{
 		Nodes: []models.Node{
@@ -10920,6 +11084,7 @@ func TestMaintenanceAlertSubjectsRefuseAmbiguousOrUnownedReferences(t *testing.T
 }
 
 func TestRegistryProjectsHostSocketPeersAndAccelerators(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	rr := NewRegistry(nil)
 	rr.IngestSnapshot(models.StateSnapshot{

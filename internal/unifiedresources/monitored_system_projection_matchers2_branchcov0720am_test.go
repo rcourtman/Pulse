@@ -104,6 +104,7 @@ func vmwareMatchResourceR2() Resource {
 // ---------------------------------------------------------------------------
 
 func TestBranchcov0720amR2_DockerMatcher(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name     string
 		selector MonitoredSystemReplacementSelector
@@ -222,6 +223,7 @@ func TestBranchcov0720amR2_DockerMatcher(t *testing.T) {
 // ---------------------------------------------------------------------------
 
 func TestBranchcov0720amR2_TrueNASMatcher(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name     string
 		selector MonitoredSystemReplacementSelector
@@ -323,6 +325,7 @@ func TestBranchcov0720amR2_TrueNASMatcher(t *testing.T) {
 // ---------------------------------------------------------------------------
 
 func TestBranchcov0720amR2_PBSMatcher(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name     string
 		selector MonitoredSystemReplacementSelector
@@ -436,6 +439,7 @@ func TestBranchcov0720amR2_PBSMatcher(t *testing.T) {
 // ---------------------------------------------------------------------------
 
 func TestBranchcov0720amR2_VMwareMatcher(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name     string
 		selector MonitoredSystemReplacementSelector
@@ -603,6 +607,7 @@ func dispatcherRouteResource(source DataSource) (Resource, MonitoredSystemReplac
 }
 
 func TestBranchcov0720amR2_Dispatcher(t *testing.T) {
+	t.Parallel()
 	// One sub-case per DataSource route: a correct dispatch must route into the
 	// matching per-source predicate, which (given a resource carrying only that
 	// source's data and a selector keyed on a source-specific field) returns

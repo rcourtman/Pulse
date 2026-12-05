@@ -3,6 +3,7 @@ package unifiedresources
 import "testing"
 
 func TestRefreshPlatformScopes_DerivesSourceMembership(t *testing.T) {
+	t.Parallel()
 	resource := Resource{
 		ID:      "node-1",
 		Type:    ResourceTypeAgent,
@@ -18,6 +19,7 @@ func TestRefreshPlatformScopes_DerivesSourceMembership(t *testing.T) {
 }
 
 func TestRefreshPlatformScopes_ProxmoxLXCDockerRuntimeBelongsToRuntimeAndOwningPlatform(t *testing.T) {
+	t.Parallel()
 	resource := Resource{
 		ID:      "docker-container-frigate-141",
 		Type:    ResourceTypeAppContainer,
@@ -36,6 +38,7 @@ func TestRefreshPlatformScopes_ProxmoxLXCDockerRuntimeBelongsToRuntimeAndOwningP
 }
 
 func TestRefreshPlatformScopes_TrueNASAppContainerKeepsOwningPlatform(t *testing.T) {
+	t.Parallel()
 	resource := Resource{
 		ID:      "app-container:truenas-main:nextcloud",
 		Type:    ResourceTypeAppContainer,
@@ -55,6 +58,7 @@ func TestRefreshPlatformScopes_TrueNASAppContainerKeepsOwningPlatform(t *testing
 }
 
 func TestRefreshPlatformScopesAllSourceCombinations(t *testing.T) {
+	t.Parallel()
 	// Include every membership combination, reverse input ordering, duplicates
 	// and unknown sources: changing the membership representation must not
 	// change page admission or canonical ordering.
