@@ -159,8 +159,8 @@ func TestOverrideDisabledSuppressesAlerts(t *testing.T) {
 // works for both typed Check* calls and CheckUnifiedResource.
 func TestOverrideKeyStabilityAcrossUnifiedPath(t *testing.T) {
 	t.Parallel()
-	typedMgr := NewManager()
-	unifiedMgr := NewManager()
+	typedMgr := newTestManager(t)
+	unifiedMgr := newTestManager(t)
 
 	cfg := AlertConfig{
 		Enabled:         true,

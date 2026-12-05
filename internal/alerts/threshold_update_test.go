@@ -8,7 +8,7 @@ import (
 // TestReevaluateActiveAlertsOnThresholdChange tests that active alerts are re-evaluated when thresholds change
 func TestReevaluateActiveAlertsOnThresholdChange(t *testing.T) {
 	// Create a new alert manager
-	manager := NewManager()
+	manager := newTestManager(t)
 
 	// Clear any alerts loaded from disk
 	manager.mu.Lock()
@@ -93,7 +93,7 @@ func TestReevaluateActiveAlertsOnThresholdChange(t *testing.T) {
 
 // TestReevaluateActiveAlertsWithOverride tests threshold changes with resource-specific overrides
 func TestReevaluateActiveAlertsWithOverride(t *testing.T) {
-	manager := NewManager()
+	manager := newTestManager(t)
 
 	// Clear any alerts loaded from disk
 	manager.mu.Lock()
@@ -157,7 +157,7 @@ func TestReevaluateActiveAlertsWithOverride(t *testing.T) {
 }
 
 func TestReevaluateActiveAlertsWithLinkedHostOverride(t *testing.T) {
-	manager := NewManager()
+	manager := newTestManager(t)
 
 	manager.mu.Lock()
 	manager.activeAlerts = make(map[string]*Alert)
@@ -216,7 +216,7 @@ func TestReevaluateActiveAlertsWithLinkedHostOverride(t *testing.T) {
 }
 
 func TestReevaluateActiveAlertsUsesStableClusterGuestOverrideAcrossNodeMove(t *testing.T) {
-	manager := NewManager()
+	manager := newTestManager(t)
 
 	manager.mu.Lock()
 	manager.activeAlerts = make(map[string]*Alert)
@@ -372,7 +372,7 @@ func TestCheckMetricMigratesGuestAlertAcrossNodeMove(t *testing.T) {
 
 // TestReevaluateActiveAlertsStillAboveThreshold tests that alerts stay active if still above threshold
 func TestReevaluateActiveAlertsStillAboveThreshold(t *testing.T) {
-	manager := NewManager()
+	manager := newTestManager(t)
 
 	// Clear any alerts loaded from disk
 	manager.mu.Lock()
@@ -437,7 +437,7 @@ func TestReevaluateActiveAlertsStillAboveThreshold(t *testing.T) {
 // are not misclassified as node alerts when Instance == Node (single-node setups).
 // This is the root cause of GitHub #1145.
 func TestReevaluateActiveAlertsGuestNotMisclassifiedAsNode(t *testing.T) {
-	manager := NewManager()
+	manager := newTestManager(t)
 
 	manager.mu.Lock()
 	manager.activeAlerts = make(map[string]*Alert)
