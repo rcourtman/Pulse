@@ -75,7 +75,7 @@ func (n *NotificationManager) checkpointPendingFiringGroupLocked(queue *Notifica
 			}
 			row := &QueuedNotification{Type: queueTypeForNotificationDeliveryJob(bucket.job),
 				DestinationID: notificationDestinationIDForJob(bucket.job), Alerts: bucket.job.Alerts,
-				Config: configJSON, MaxAttempts: 3, NextRetryAt: &due, ReceiptEpoch: deliveryJobEpoch(job)}
+				Config: configJSON, NextRetryAt: &due, ReceiptEpoch: deliveryJobEpoch(job)}
 			if err := queue.Enqueue(row); err != nil {
 				n.logNotificationJobError(bucket.job, err, "failed to preserve buffered notifications at shutdown; no early direct send")
 			}
