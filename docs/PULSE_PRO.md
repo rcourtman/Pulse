@@ -257,7 +257,7 @@ The renewal email is not a duplicate purchase, and you do not need to buy again.
 
 ### If a subscription payment fails
 
-When a Pro subscription payment fails, the licence server places the subscription in a grace period so paid features stay on while you update your payment method (card, Link, or PayPal).
+When a Pro subscription payment fails, the licence server places the subscription in a 14-day functional grace period (matching Stripe's retry window) so paid features stay on while you update your payment method (card, Link, or PayPal). That 14-day window is separate from the 7-day local grace after an expired Pulse 5 style key and the 7-day recovery-only window after a voluntary cancellation.
 
 - **Banner on every page:** Pulse shows a warning banner (**Your last Pulse Pro payment failed**) with the full date paid features stay on until and an **Update your payment method** link to <https://pulserelay.pro/manage>. You can dismiss the banner for the current browser session. It returns if a later failed payment starts a new grace window, and re-checks every minute so it clears automatically once the payment recovers.
 - **Plans & Billing:** in **Settings → System → Plans & Billing** (**Plan** tab), the status line replaces the bare `Grace until` note with **Last payment failed. Pro stays on until \<date\>. Update your payment method**.

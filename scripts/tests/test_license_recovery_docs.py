@@ -354,6 +354,8 @@ class PricingTieringDocsTest(unittest.TestCase):
         pro_norm = " ".join(pro_doc.split())
         for phrase in (
             "### If a subscription payment fails",
+            "14-day functional grace period (matching Stripe's retry window)",
+            "separate from the 7-day local grace after an expired Pulse 5 style key and the 7-day recovery-only window after a voluntary cancellation",
             "Your last Pulse Pro payment failed",
             "Update your payment method",
             "https://pulserelay.pro/manage",
@@ -365,6 +367,25 @@ class PricingTieringDocsTest(unittest.TestCase):
         ):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, pro_norm)
+
+        pricing_doc = (
+            ROOT / "docs/architecture/v6-pricing-and-tiering.md"
+        ).read_text(encoding="utf-8")
+        self.assertIn("14-day functional grace period", " ".join(pricing_doc.split()))
+
+        api_doc = (ROOT / "docs/API.md").read_text(encoding="utf-8")
+        api_mirror = (ROOT / "frontend-modern/public/docs/API.md").read_text(
+            encoding="utf-8"
+        )
+        self.assertEqual(api_doc, api_mirror)
+        api_norm = " ".join(api_doc.split())
+        for phrase in (
+            "including `in_grace_period`, `grace_period_end`, and `payment_failed`",
+            "runtime identity, and `payment_failed` flag for the current tenant",
+            "including `payment_failed` and `payment_grace_end`",
+        ):
+            with self.subTest(api_phrase=phrase):
+                self.assertIn(phrase, api_norm)
 
         service_go = (ROOT / "pkg/licensing/service.go").read_text(encoding="utf-8")
         self.assertIn("status.PaymentFailed = s.license.Claims.SubState == SubStateGrace", service_go)
