@@ -364,4 +364,114 @@ describe('VsphereNetworksTable', () => {
     expect(screen.queryByText('Core VLAN', { exact: true })).not.toBeInTheDocument();
     expect(screen.queryByText('Pending VLAN', { exact: true })).not.toBeInTheDocument();
   });
+
+  it('names stale vCenter connections longest silence first, deduplicates networks, ticks live, and reacts to filters', async () => {
+    vi.useFakeTimers();
+    try {
+      const now = Date.UTC(2026, 11, 5, 12, 0, 0);
+      vi.setSystemTime(now);
+      const agoIso = (ms: number) => new Date(now - ms).toISOString();
+      const MIN = 60_000;
+      const HOUR = 3_600_000;
+
+      const networks = [
+        makeNetwork({
+          id: 'VM Network',
+          vmware: {
+            entityType: 'network',
+            connectionId: 'vc-live',
+            connectionName: 'Live vCenter',
+            vcenterHost: 'vcsa-live.local',
+          },
+          sourceStatus: { vmware: { status: 'online', lastSeen: agoIso(5_000) } },
+        }),
+        makeNetwork({
+          id: 'Prod Trunk A',
+          lastSeen: now - 5_000,
+          vmware: {
+            entityType: 'network',
+            connectionId: 'vc-eu',
+            connectionName: 'EU vCenter',
+            vcenterHost: 'vcsa-eu.local',
+          },
+          sourceStatus: {
+            vmware: { status: 'stale', lastSeen: agoIso(4 * HOUR) },
+            agent: { status: 'online', lastSeen: agoIso(5_000) },
+          },
+        }),
+        makeNetwork({
+          id: 'Prod Trunk B',
+          vmware: {
+            entityType: 'network',
+            connectionId: 'vc-eu',
+            connectionName: 'EU vCenter',
+            vcenterHost: 'vcsa-eu.local',
+          },
+          sourceStatus: { vmware: { status: 'stale', lastSeen: agoIso(2 * HOUR) } },
+        }),
+        makeNetwork({
+          id: 'US vDS',
+          vmware: {
+            entityType: 'network',
+            connectionId: 'vc-us',
+            connectionName: 'US vCenter',
+            vcenterHost: 'vcsa-us.local',
+          },
+          sourceStatus: { vmware: { status: 'stale', lastSeen: agoIso(90 * MIN) } },
+        }),
+        makeNetwork({
+          id: 'AP Edge VLAN',
+          vmware: {
+            entityType: 'network',
+            connectionId: 'vc-ap',
+            connectionName: 'AP vCenter',
+            vcenterHost: 'vcsa-ap.local',
+          },
+          sourceStatus: { vmware: { status: 'error', lastSeen: agoIso(35 * MIN) } },
+        }),
+        makeNetwork({
+          id: 'DR Backup VLAN',
+          vmware: {
+            entityType: 'network',
+            connectionId: 'vc-dr',
+            connectionName: 'DR vCenter',
+            vcenterHost: 'vcsa-dr.local',
+          },
+          sourceStatus: { vmware: { status: 'stale', lastSeen: '0001-01-01T00:00:00Z' } },
+          health: { verdict: 'stale', reasons: [{ code: 'telemetry_stale', detail: '15m' }] },
+        }),
+      ];
+
+      render(() => (
+        <VsphereNetworksTable
+          networks={networks}
+          scope={networks}
+          emptyIcon={<span />}
+          emptyTitle="No networks"
+          emptyDescription="No networks"
+        />
+      ));
+
+      const detail = screen.getByTestId('vsphere-networks-stale-banner-detail');
+      expect(detail).toHaveAttribute('aria-live', 'off');
+      expect(detail).toHaveTextContent(
+        'Last vCenter reading: EU vCenter 4 hours ago, US vCenter 1 hour ago, AP vCenter 35 mins ago and 1 more vCenter.',
+      );
+      expect(detail).not.toHaveTextContent('Live vCenter');
+
+      vi.advanceTimersByTime(61 * MIN);
+      expect(detail).toHaveTextContent(
+        'Last vCenter reading: EU vCenter 5 hours ago, US vCenter 2 hours ago, AP vCenter 1 hour ago and 1 more vCenter.',
+      );
+
+      const search = screen.getByPlaceholderText('Search vSphere networks');
+      await fireEvent.input(search, { target: { value: 'DR Backup VLAN' } });
+      expect(screen.getByTestId('vsphere-networks-stale-banner-detail')).toHaveTextContent(
+        'Last vCenter reading: DR vCenter (no report for 15m).',
+      );
+    } finally {
+      cleanup();
+      vi.useRealTimers();
+    }
+  });
 });

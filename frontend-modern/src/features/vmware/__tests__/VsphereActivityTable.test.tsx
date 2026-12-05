@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@solidjs/te
 import { batch, createMemo, createSignal, type JSX } from 'solid-js';
 import { createStore, reconcile } from 'solid-js/store';
 import { Route, Router } from '@solidjs/router';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { VsphereActivityTable } from '@/features/vmware/VsphereActivityTable';
 import {
@@ -543,5 +543,105 @@ describe('VsphereActivityTable', () => {
     expect(model.activity.length).toBeGreaterThan(0);
     expect(document.querySelectorAll('[data-vsphere-activity-stale="true"]')).toHaveLength(0);
     expect(screen.queryByTestId('vsphere-activity-stale-banner')).not.toBeInTheDocument();
+  });
+
+  it('names stale vCenter connections longest silence first, deduplicates activity rows, ticks live, and reacts to filters', async () => {
+    vi.useFakeTimers();
+    try {
+      const now = Date.UTC(2026, 11, 5, 12, 0, 0);
+      vi.setSystemTime(now);
+      const agoIso = (ms: number) => new Date(now - ms).toISOString();
+      const MIN = 60_000;
+      const HOUR = 3_600_000;
+      const baseChanges = makeVm().recentChanges!;
+
+      const makeScopedVm = (
+        id: string,
+        connectionId: string,
+        connectionName: string,
+        sourceStatus: Resource['sourceStatus'],
+        extra: Partial<Resource> = {},
+      ) =>
+        makeVm({
+          id,
+          name: id,
+          displayName: id,
+          vmware: {
+            entityType: 'vm',
+            managedObjectId: id,
+            connectionId,
+            connectionName,
+            vcenterHost: `${connectionId}.local`,
+          },
+          sourceStatus,
+          recentChanges: [
+            { ...baseChanges[0], id: `${id}-task`, resourceId: id },
+            { ...baseChanges[1], id: `${id}-event`, resourceId: id },
+          ],
+          ...extra,
+        });
+
+      const resources = [
+        makeScopedVm('vm-live', 'vc-live', 'Live vCenter', {
+          vmware: { status: 'online', lastSeen: agoIso(5_000) },
+        }),
+        makeScopedVm(
+          'vm-eu-1',
+          'vc-eu',
+          'EU vCenter',
+          {
+            vmware: { status: 'stale', lastSeen: agoIso(6 * HOUR) },
+            agent: { status: 'online', lastSeen: agoIso(5_000) },
+          },
+          { lastSeen: now - 5_000 },
+        ),
+        makeScopedVm('vm-eu-2', 'vc-eu', 'EU vCenter', {
+          vmware: { status: 'stale', lastSeen: agoIso(3 * HOUR) },
+        }),
+        makeScopedVm('vm-us', 'vc-us', 'US vCenter', {
+          vmware: { status: 'stale', lastSeen: agoIso(2 * HOUR) },
+        }),
+        makeScopedVm('vm-ap', 'vc-ap', 'AP vCenter', {
+          vmware: { status: 'error', lastSeen: agoIso(40 * MIN) },
+        }),
+        makeScopedVm(
+          'vm-dr',
+          'vc-dr',
+          'DR vCenter',
+          { vmware: { status: 'stale', lastSeen: '0001-01-01T00:00:00Z' } },
+          { health: { verdict: 'stale', reasons: [{ code: 'telemetry_stale', detail: '21m' }] } },
+        ),
+      ];
+
+      renderInRouter(() => (
+        <VsphereActivityTable
+          activity={buildVmwareActivityRows(resources)}
+          emptyIcon={<span />}
+          emptyTitle="No activity"
+          emptyDescription="No activity"
+        />
+      ));
+
+      const detail = screen.getByTestId('vsphere-activity-stale-banner-detail');
+      expect(detail).toHaveAttribute('aria-live', 'off');
+      expect(detail).toHaveTextContent(
+        'Last vCenter reading: EU vCenter 6 hours ago, US vCenter 2 hours ago, AP vCenter 40 mins ago and 1 more vCenter.',
+      );
+      expect(detail).not.toHaveTextContent('Live vCenter');
+
+      vi.advanceTimersByTime(61 * MIN);
+      expect(detail).toHaveTextContent(
+        'Last vCenter reading: EU vCenter 7 hours ago, US vCenter 3 hours ago, AP vCenter 1 hour ago and 1 more vCenter.',
+      );
+
+      const search = screen.getByPlaceholderText('Search vSphere activity');
+      await fireEvent.input(search, { target: { value: 'vm-dr' } });
+      expect(screen.getByTestId('vsphere-activity-stale-banner-detail')).toHaveTextContent(
+        'Last vCenter reading: DR vCenter (no report for 21m).',
+      );
+    } finally {
+      cleanup();
+      vi.useRealTimers();
+    }
   });
 });

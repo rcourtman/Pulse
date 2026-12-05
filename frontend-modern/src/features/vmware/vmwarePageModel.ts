@@ -7,7 +7,14 @@ import {
 } from '@/utils/vmwareDisplay';
 import type { Resource, ResourceChange, ResourceIncident, ResourceType } from '@/types/resource';
 import type { PlatformIssue } from '@/features/platformPage/PlatformIssueReason';
-import { getPlatformResourceStaleNotice } from '@/features/platformPage/resourceStaleness';
+import {
+  getPlatformResourceStaleNotice,
+  getResourceStaleness,
+} from '@/features/platformPage/resourceStaleness';
+import {
+  getSourceLastReadingMs,
+  type StaleSourceItem,
+} from '@/features/platformPage/staleSourceSummary';
 import { getSimpleStatusIndicator, type StatusIndicator } from '@/utils/status';
 import { workloadNodeScopeId } from '@/components/Workloads/workloadTopology';
 
@@ -203,6 +210,110 @@ export const isSingleVmwareVcenter = (resources: readonly Resource[]): boolean =
 
 export const vmwareVcenterLabel = (resource: Resource): string =>
   resource.vmware?.connectionName?.trim() || resource.vmware?.vcenterHost?.trim() || '';
+
+export interface VmwareStaleSourceSummary {
+  items: StaleSourceItem[];
+  hasResourceFallback: boolean;
+}
+
+// Group stale vSphere resources by their owning vCenter connection (matching
+// connection aliases so one vCenter is never listed twice), keeping the oldest
+// valid vCenter reading timestamp per connection and falling back to the
+// resource name only when a record carries no vCenter identity.
+export const summarizeStaleVmwareSources = (
+  staleResources: readonly Resource[],
+): VmwareStaleSourceSummary => {
+  if (staleResources.length === 0) {
+    return { items: [], hasResourceFallback: false };
+  }
+
+  const fieldsByResource = staleResources.map(vmwareConnectionFields);
+  const keyByAlias = new Map<string, string>();
+  for (const { id, aliases } of fieldsByResource) {
+    if (id) {
+      for (const alias of aliases) {
+        if (!keyByAlias.has(alias)) keyByAlias.set(alias, id);
+      }
+    }
+  }
+  for (const { id, aliases } of fieldsByResource) {
+    if (id || aliases.length < 2) continue;
+    const canonical = aliases.map((alias) => keyByAlias.get(alias)).find(Boolean) || aliases[0];
+    for (const alias of aliases) {
+      if (!keyByAlias.has(alias)) keyByAlias.set(alias, canonical);
+    }
+  }
+
+  const grouped = new Map<string, StaleSourceItem & { hasPreferredName: boolean }>();
+  let hasResourceFallback = false;
+
+  for (let index = 0; index < staleResources.length; index += 1) {
+    const resource = staleResources[index];
+    const { id, aliases } = fieldsByResource[index];
+    const connectionKey =
+      id || aliases.map((alias) => keyByAlias.get(alias)).find(Boolean) || aliases[0] || '';
+    const lastReadingMs = getSourceLastReadingMs(resource, 'vmware-vsphere');
+    const reportedAge = getResourceStaleness(resource)?.age ?? null;
+
+    let groupKey: string;
+    let displayName: string;
+    let hasPreferredName = false;
+    if (connectionKey) {
+      const connectionName = resource.vmware?.connectionName?.trim() || '';
+      const vcenterHost = resource.vmware?.vcenterHost?.trim() || '';
+      groupKey = `vcenter:${connectionKey}`;
+      displayName =
+        connectionName || vcenterHost || resource.vmware?.connectionId?.trim() || connectionKey;
+      hasPreferredName = Boolean(connectionName);
+    } else {
+      hasResourceFallback = true;
+      groupKey = `resource:${resource.id}`;
+      displayName = resource.displayName?.trim() || resource.name?.trim() || resource.id;
+    }
+
+    const existing = grouped.get(groupKey);
+    if (!existing) {
+      grouped.set(groupKey, {
+        id: groupKey,
+        name: displayName,
+        lastReadingMs,
+        reportedAge,
+        hasPreferredName,
+      });
+      continue;
+    }
+
+    if (hasPreferredName && !existing.hasPreferredName) {
+      existing.name = displayName;
+      existing.hasPreferredName = true;
+    }
+    if (
+      lastReadingMs !== null &&
+      (existing.lastReadingMs === null || lastReadingMs < existing.lastReadingMs)
+    ) {
+      existing.lastReadingMs = lastReadingMs;
+    }
+    if (existing.reportedAge === null && reportedAge !== null) {
+      existing.reportedAge = reportedAge;
+    }
+  }
+
+  const items: StaleSourceItem[] = Array.from(grouped.values())
+    .map(({ id, name, lastReadingMs, reportedAge }) => ({
+      id,
+      name,
+      lastReadingMs,
+      reportedAge,
+    }))
+    .sort((a, b) => {
+      if (a.lastReadingMs === b.lastReadingMs) return a.name.localeCompare(b.name);
+      if (a.lastReadingMs === null) return 1;
+      if (b.lastReadingMs === null) return -1;
+      return a.lastReadingMs - b.lastReadingMs;
+    });
+
+  return { items, hasResourceFallback };
+};
 
 /**
  * The VM-table scope a vSphere host row narrows to: the scope the workload

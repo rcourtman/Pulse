@@ -19,6 +19,7 @@ import {
   mapVmwareIncidentSeverity,
   mapVmwareNetworkStatus,
   mapVmwareVirtualMachineStatus,
+  summarizeStaleVmwareSources,
 } from '../vmwarePageModel';
 
 const makeResource = (resource: Partial<Resource> & Pick<Resource, 'id' | 'type'>): Resource => ({
@@ -629,5 +630,78 @@ describe('vmwarePageModel', () => {
     expect(getVsphereHostWorkloadScope(labHost, resources, workloadScopes)).toBe(
       workloadNodeScopeId({ instance: 'Production', node: 'esxi-a.lab.local' }),
     );
+  });
+
+  it('deduplicates stale vSphere resources by vCenter connection, keeps oldest vCenter lastSeen, and handles aliases and fallbacks', () => {
+    const now = Date.UTC(2026, 11, 5, 12, 0, 0);
+    const agoIso = (minutes: number) => new Date(now - minutes * 60_000).toISOString();
+
+    expect(summarizeStaleVmwareSources([])).toEqual({ items: [], hasResourceFallback: false });
+
+    const summary = summarizeStaleVmwareSources([
+      makeResource({
+        id: 'ds-lab-host-only',
+        type: 'storage',
+        vmware: { vcenterHost: 'vcsa-lab.local' },
+        sourceStatus: {
+          vmware: { status: 'stale', lastSeen: agoIso(40) },
+          agent: { status: 'online', lastSeen: agoIso(1) },
+        },
+        lastSeen: now - 5_000,
+      }),
+      makeResource({
+        id: 'ds-lab-full',
+        type: 'storage',
+        vmware: {
+          connectionId: 'vc-lab',
+          connectionName: 'Lab vCenter',
+          vcenterHost: 'vcsa-lab.local',
+        },
+        sourceStatus: {
+          vmware: { status: 'stale', lastSeen: agoIso(180) },
+        },
+      }),
+      makeResource({
+        id: 'ds-edge-zero',
+        type: 'storage',
+        vmware: { connectionId: 'vc-edge', connectionName: 'Edge vCenter' },
+        sourceStatus: {
+          vmware: { status: 'stale', lastSeen: '0001-01-01T00:00:00Z' },
+        },
+        health: { verdict: 'stale', reasons: [{ code: 'telemetry_stale', detail: '22m' }] },
+      }),
+      makeResource({
+        id: 'ds-orphan',
+        type: 'storage',
+        name: 'standalone-ds',
+        displayName: 'standalone-ds',
+        vmware: { entityType: 'datastore' },
+        sourceStatus: {
+          vmware: { status: 'stale', lastSeen: agoIso(90) },
+        },
+      }),
+    ]);
+
+    expect(summary.hasResourceFallback).toBe(true);
+    expect(summary.items).toEqual([
+      {
+        id: 'vcenter:vc-lab',
+        name: 'Lab vCenter',
+        lastReadingMs: now - 180 * 60_000,
+        reportedAge: null,
+      },
+      {
+        id: 'resource:ds-orphan',
+        name: 'standalone-ds',
+        lastReadingMs: now - 90 * 60_000,
+        reportedAge: null,
+      },
+      {
+        id: 'vcenter:vc-edge',
+        name: 'Edge vCenter',
+        lastReadingMs: null,
+        reportedAge: '22m',
+      },
+    ]);
   });
 });
