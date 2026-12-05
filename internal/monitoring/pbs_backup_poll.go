@@ -19,20 +19,27 @@ type pbsBackupPoll struct {
 
 type pbsBackupPollContextKey struct{}
 
-func (m *Monitor) beginPBSBackupPoll(instance string, client *pbs.Client, last, next time.Time) *pbsBackupPoll {
+// Compute the rejection reason under the same locks as the claim so callers
+// can log the observed decision without holding either lock during log I/O.
+func (m *Monitor) beginPBSBackupPoll(instance string, client *pbs.Client, last, next time.Time) (*pbsBackupPoll, string) {
 	m.pbsBackupPublicationMu.RLock()
 	defer m.pbsBackupPublicationMu.RUnlock()
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if client == nil || m.pbsClients[instance] != client || !m.lastPBSBackupPoll[instance].Equal(last) || m.pbsBackupPollers[instance] != nil {
-		return nil
+	switch {
+	case client == nil || m.pbsClients[instance] != client:
+		return nil, "PBS client is no longer current"
+	case m.pbsBackupPollers[instance] != nil:
+		return nil, "a backup scan is already in progress"
+	case !m.lastPBSBackupPoll[instance].Equal(last):
+		return nil, "backup polling schedule changed"
 	}
 	parent := m.runtimeCtx
 	if parent == nil {
 		parent = context.Background()
 	}
 	if parent.Err() != nil {
-		return nil
+		return nil, "monitoring runtime has stopped"
 	}
 	ctx, cancel := context.WithCancel(parent)
 	owner := &pbsBackupPoll{ctx: ctx, cancel: cancel, client: client, done: make(chan struct{})}
@@ -44,7 +51,7 @@ func (m *Monitor) beginPBSBackupPoll(instance string, client *pbs.Client, last, 
 	}
 	m.pbsBackupPollers[instance] = owner
 	m.lastPBSBackupPoll[instance] = next
-	return owner
+	return owner, ""
 }
 
 func (m *Monitor) finishPBSBackupPoll(instance string, owner *pbsBackupPoll) {

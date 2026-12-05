@@ -523,7 +523,7 @@ class PBSDocsTest(unittest.TestCase):
         self.assertIn("if cpuPercent > 0 && cpuPercent <= 1", pbs_alerts)
         self.assertIn("m.clearPBSMetricAlerts(pbs.ID)", pbs_alerts)
 
-    def test_silent_pbs_backup_skip_gates_match_runtime(self):
+    def test_pbs_backup_skip_diagnostics_match_runtime(self):
         section = " ".join(
             DOC.read_text(encoding="utf-8")
             .split("### PBS status and jobs work, but no backups are listed\n", 1)[1]
@@ -548,15 +548,21 @@ class PBSDocsTest(unittest.TestCase):
             "keeps the saved PBS token secret intact",
             "Pulse does not reveal saved token secrets",
             "removing and re-adding the PBS connection",
+            "PBS backups fetched",
+            "Settings → Support → System Logs",
+            "Skipping PBS backup polling this cycle",
         ):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, section)
 
         monitor = (ROOT / "internal/monitoring/monitor_pbs_pmg.go").read_text(encoding="utf-8")
-        self.assertIn(
-            "if !instanceCfg.MonitorBackups || !instanceCfg.MonitorDatastores || !m.backupPollingEnabledSetting() {",
-            monitor,
-        )
+        for gate in ("!instanceCfg.MonitorBackups", "!instanceCfg.MonitorDatastores",
+                     "!m.backupPollingEnabledSetting()"):
+            self.assertIn(f"case {gate}:", monitor)
+        self.assertIn('Msg("Skipping PBS backup polling this cycle")', monitor)
+        settings_nav = (ROOT / "frontend-modern/src/components/Settings/settingsNavCatalog.ts").read_text()
+        self.assertIn("label: 'Support'", settings_nav)
+        self.assertIn("label: 'System Logs'", settings_nav)
         node_handlers = (
             ROOT / "internal/api/configapi/config_node_handlers.go"
         ).read_text(encoding="utf-8")

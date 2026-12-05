@@ -81,7 +81,7 @@ func TestPBSDiscoveryFailureCompletionLogDoesNotBlockReplacement(t *testing.T) {
 		t.Fatal("client replacement did not withdraw the old worker")
 	}
 	next := time.Now()
-	current := m.beginPBSBackupPoll(name, replacement, time.Time{}, next)
+	current, _ := m.beginPBSBackupPoll(name, replacement, time.Time{}, next)
 	if current == nil {
 		t.Fatal("replacement could not claim its first scan while the old log was blocked")
 	}
@@ -114,7 +114,7 @@ func exercisePBSBackupRuntimeContext(t *testing.T) {
 		client := &pbs.Client{}
 		m.replacePBSClient("reader", client)
 		m.setRuntimeContext(parent, nil)
-		owner := m.beginPBSBackupPoll("reader", client, time.Time{}, time.Now())
+		owner, _ := m.beginPBSBackupPoll("reader", client, time.Time{}, time.Now())
 		if owner == nil {
 			t.Fatal("live runtime did not admit its PBS worker")
 		}
@@ -142,7 +142,7 @@ func exercisePBSBackupRuntimeContext(t *testing.T) {
 		m.replacePBSClient("reader", client)
 		m.setRuntimeContext(parent, nil)
 		cancel()
-		if owner := m.beginPBSBackupPoll("reader", client, time.Time{}, time.Now()); owner != nil {
+		if owner, _ := m.beginPBSBackupPoll("reader", client, time.Time{}, time.Now()); owner != nil {
 			m.finishPBSBackupPoll("reader", owner)
 			t.Fatal("ended runtime admitted a PBS worker")
 		}
@@ -242,13 +242,13 @@ func exercisePBSBudgetOldCompletion(t *testing.T) {
 	first, second := &pbs.Client{}, &pbs.Client{}
 	m.replacePBSClient("reader", first)
 	m.setRuntimeContext(context.Background(), nil)
-	old := m.beginPBSBackupPoll("reader", first, time.Time{}, time.Now())
+	old, _ := m.beginPBSBackupPoll("reader", first, time.Time{}, time.Now())
 	if old == nil {
 		t.Fatal("first claim was not admitted")
 	}
 	m.replacePBSClient("reader", second)
 	next := time.Now()
-	current := m.beginPBSBackupPoll("reader", second, time.Time{}, next)
+	current, _ := m.beginPBSBackupPoll("reader", second, time.Time{}, next)
 	if current == nil {
 		t.Fatal("new binding did not get an independent first claim")
 	}
