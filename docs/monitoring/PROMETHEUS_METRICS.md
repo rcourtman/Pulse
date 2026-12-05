@@ -486,10 +486,12 @@ evaluated. A missing series is not zero.
 
 Compare `pulse_monitor_notification_delivery_health_check_age_seconds` on
 successive fresh scrapes. A rising age means a check has not returned: it can
-be waiting for an earlier check, reading queue health, or applying the
-notification-delivery warning. This includes periodic checks and immediate
-checks after a queue-health change, not pending timer ticks or throttled
-checks. Polls and connection-alert checks can still run while this age rises.
+be waiting to read monitor state, waiting for an earlier check, reading queue
+health, or applying the notification-delivery warning. This includes periodic
+checks and immediate checks after a queue-health change, not pending timer
+ticks. An evaluation that gets to the cadence check and skips the queue read
+stops being measured when it returns. Polls and connection-alert checks can
+still run while this age rises.
 
 Zero means there is no measurable unfinished check, not that messages were
 sent or that the warning reflects a recent check. A missing series is not
