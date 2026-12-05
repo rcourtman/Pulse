@@ -603,8 +603,10 @@ class SchedulerPollingDocsTest(unittest.TestCase):
         task_workers = (ROOT / "internal/monitoring/poll_task_workers.go").read_text()
 
         self.assertIn('"pulse_scheduler_poll_planning_age_seconds"', work_progress)
-        self.assertIn("func (p *pollWorkProgress) beginPlanning(", work_progress)
-        self.assertIn("func (p *pollWorkProgress) finishPlanning(", work_progress)
+        self.assertIn(
+            "planningAge := max(phaseAge[pollWorkPlanning], phaseAge[pollWorkAvailabilityPlanning])",
+            work_progress,
+        )
         self.assertIn("defer progress.finish(work)", task_workers)
         self.assertIn("Recovered from panic in scheduled poll task", task_workers)
 

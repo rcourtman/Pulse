@@ -22,6 +22,22 @@ type pollWorkDeadline struct {
 	deadline time.Time
 }
 
+type pollWorkPhase uint8
+
+const (
+	pollWorkPlanning pollWorkPhase = iota
+	pollWorkPostPlan
+	pollWorkAvailabilityPlanning
+	pollWorkPhaseCount
+)
+
+var pollWorkPhaseNames = [pollWorkPhaseCount]string{"planning", "post_plan", "availability_planning"}
+
+type pollWorkPhaseEntry struct {
+	phase     pollWorkPhase
+	startedAt time.Time
+}
+
 // pollWorkProgress tracks active cycle phases, claimed tasks and agent
 // report applies, never the scheduled inventory. Its lock is not held
 // during queue, provider or state work. A scrape can measure work even
@@ -30,12 +46,13 @@ type pollWorkProgress struct {
 	overdue     *prometheus.Desc
 	planningAge *prometheus.Desc
 	postPlanAge *prometheus.Desc
+	phaseAge    *prometheus.Desc
+	phaseActive *prometheus.Desc
 	reportAge   *prometheus.Desc
 	mu          sync.Mutex
 	lastID      uint64
 	active      map[uint64]pollWorkDeadline
-	planning    map[uint64]time.Time
-	postPlan    map[uint64]time.Time
+	phases      map[uint64]pollWorkPhaseEntry
 	reports     map[uint64]time.Time
 }
 
@@ -56,15 +73,24 @@ func newPollWorkProgress() *pollWorkProgress {
 			"Age in seconds of the oldest poll cycle still in post-plan work (client count, statistics or alert state sync); zero if none.",
 			nil, nil,
 		),
+		phaseAge: prometheus.NewDesc(
+			"pulse_scheduler_poll_phase_age_seconds",
+			"Age in seconds of the oldest active poll cycle or detached Availability plan in each phase; zero if none.",
+			[]string{"phase"}, nil,
+		),
+		phaseActive: prometheus.NewDesc(
+			"pulse_scheduler_poll_phase_active",
+			"Number of active poll cycles or detached Availability plans in each phase.",
+			[]string{"phase"}, nil,
+		),
 		reportAge: prometheus.NewDesc(
 			"pulse_monitor_agent_report_apply_age_seconds",
 			"Age in seconds of the oldest active agent report apply; zero if none.",
 			nil, nil,
 		),
-		active:   make(map[uint64]pollWorkDeadline),
-		planning: make(map[uint64]time.Time),
-		postPlan: make(map[uint64]time.Time),
-		reports:  make(map[uint64]time.Time),
+		active:  make(map[uint64]pollWorkDeadline),
+		phases:  make(map[uint64]pollWorkPhaseEntry),
+		reports: make(map[uint64]time.Time),
 	}
 }
 
@@ -88,43 +114,34 @@ func (p *pollWorkProgress) finishReportApply(id uint64) {
 	p.mu.Unlock()
 }
 
-func (p *pollWorkProgress) beginPlanning(at time.Time) uint64 {
+func (p *pollWorkProgress) beginPhase(phase pollWorkPhase, at time.Time) uint64 {
 	if p == nil {
 		return 0
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.lastID++
-	p.planning[p.lastID] = at
+	p.phases[p.lastID] = pollWorkPhaseEntry{phase: phase, startedAt: at}
 	return p.lastID
 }
 
-func (p *pollWorkProgress) finishPlanning(id uint64) {
+// startPostPlan moves the same cycle between phases in one step, so a scrape
+// cannot count it twice or report a vacant slot during the handoff.
+func (p *pollWorkProgress) startPostPlan(id uint64, at time.Time) {
 	if p == nil {
 		return
 	}
 	p.mu.Lock()
-	delete(p.planning, id)
+	p.phases[id] = pollWorkPhaseEntry{phase: pollWorkPostPlan, startedAt: at}
 	p.mu.Unlock()
 }
 
-func (p *pollWorkProgress) beginPostPlan(at time.Time) uint64 {
-	if p == nil {
-		return 0
-	}
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	p.lastID++
-	p.postPlan[p.lastID] = at
-	return p.lastID
-}
-
-func (p *pollWorkProgress) finishPostPlan(id uint64) {
+func (p *pollWorkProgress) finishPhase(id uint64) {
 	if p == nil {
 		return
 	}
 	p.mu.Lock()
-	delete(p.postPlan, id)
+	delete(p.phases, id)
 	p.mu.Unlock()
 }
 
@@ -161,26 +178,37 @@ func (p *pollWorkProgress) Describe(ch chan<- *prometheus.Desc) {
 	ch <- p.overdue
 	ch <- p.planningAge
 	ch <- p.postPlanAge
+	ch <- p.phaseAge
+	ch <- p.phaseActive
 	ch <- p.reportAge
 }
 
 func (p *pollWorkProgress) Collect(ch chan<- prometheus.Metric) {
 	var overdue [pollWorkStageCount]time.Duration
+	var phaseAge [pollWorkPhaseCount]time.Duration
+	var phaseActive [pollWorkPhaseCount]int
 	p.mu.Lock()
 	now := time.Now()
 	for _, work := range p.active {
 		overdue[work.stage] = max(overdue[work.stage], now.Sub(work.deadline))
 	}
-	planningAge := oldestPhaseAge(now, p.planning)
-	postPlanAge := oldestPhaseAge(now, p.postPlan)
+	for _, entry := range p.phases {
+		phaseAge[entry.phase] = max(phaseAge[entry.phase], now.Sub(entry.startedAt))
+		phaseActive[entry.phase]++
+	}
 	reportAge := oldestPhaseAge(now, p.reports)
 	p.mu.Unlock()
 
 	for stage, wait := range overdue {
 		ch <- prometheus.MustNewConstMetric(p.overdue, prometheus.GaugeValue, wait.Seconds(), pollWorkStageNames[stage])
 	}
+	planningAge := max(phaseAge[pollWorkPlanning], phaseAge[pollWorkAvailabilityPlanning])
 	ch <- prometheus.MustNewConstMetric(p.planningAge, prometheus.GaugeValue, planningAge.Seconds())
-	ch <- prometheus.MustNewConstMetric(p.postPlanAge, prometheus.GaugeValue, postPlanAge.Seconds())
+	ch <- prometheus.MustNewConstMetric(p.postPlanAge, prometheus.GaugeValue, phaseAge[pollWorkPostPlan].Seconds())
+	for phase, age := range phaseAge {
+		ch <- prometheus.MustNewConstMetric(p.phaseAge, prometheus.GaugeValue, age.Seconds(), pollWorkPhaseNames[phase])
+		ch <- prometheus.MustNewConstMetric(p.phaseActive, prometheus.GaugeValue, float64(phaseActive[phase]), pollWorkPhaseNames[phase])
+	}
 	ch <- prometheus.MustNewConstMetric(p.reportAge, prometheus.GaugeValue, reportAge.Seconds())
 }
 
