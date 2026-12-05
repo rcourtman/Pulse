@@ -268,7 +268,9 @@ func (q *TaskQueue) completeClaim(task, next ScheduledTask, reschedule pollResch
 	if !ok || entry.index >= 0 {
 		return
 	}
-	q.claimProgress.release(key, time.Now(), reschedule != pollNotStarted && reschedule != pollDeferredByBreaker)
+	// An old worker still owns the slot until it returns, but cannot vouch
+	// for a replacement that now happens to use the same key.
+	q.claimProgress.release(key, time.Now(), !entry.claimRetired && reschedule != pollNotStarted && reschedule != pollDeferredByBreaker)
 	switch entry.followup {
 	case followExplicitSchedule:
 		// Upsert has already stored the replacement in the claimed entry.
@@ -326,6 +328,9 @@ func (q *TaskQueue) removeLocked(key taskQueueKey, entry *scheduledTaskEntry) {
 		entry.followup = dropWorkerSchedule
 		if !entry.claimRetired {
 			entry.claimRetired = true
+			// Invalidate the removed target's past returns now, not when
+			// the outstanding worker eventually hands back the slot.
+			q.claimProgress.forget(key)
 			if entry.retirement != nil {
 				close(entry.retirement)
 			}
