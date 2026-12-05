@@ -1014,6 +1014,27 @@ class AlertingOutageHelpDocsTest(unittest.TestCase):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, section)
 
+        prom_doc = (
+            ROOT / "docs/monitoring/PROMETHEUS_METRICS.md"
+        ).read_text(encoding="utf-8")
+        self.assertIn("agentReportApplyStallAfter = 3 * time.Minute", apply_progress)
+        self.assertIn(
+            "| `pulse_monitor_agent_report_apply_age_seconds` | Gauge |",
+            prom_doc,
+        )
+        self.assertIn(
+            'pulse_monitor_agent_report_apply_age_seconds{job="pulse"} > 180',
+            prom_doc,
+        )
+        self.assertIn(
+            'and on (job, instance) (up{job="pulse"} == 1)',
+            prom_doc,
+        )
+        self.assertIn(
+            'and on (job, instance) (time() - timestamp(up{job="pulse"}) < 90)',
+            prom_doc,
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
