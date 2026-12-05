@@ -185,26 +185,50 @@ func (d *deadManRuntime) run(
 			<-projected
 		}()
 	}
-	d.runCycle(ctx, configURL, monitorProgress)
+	// Restart bookkeeping must not hold the independent sender behind a slow
+	// data volume. One writer and one pending wake are enough: each write
+	// takes the latest snapshot, not a queued copy of an older cycle.
+	checkpointWake := make(chan struct{}, 1)
+	checkpointDone := make(chan struct{})
+	go func() {
+		defer close(checkpointDone)
+		for range checkpointWake {
+			d.writeCheckpoint()
+		}
+	}()
+	// Registered after the projection cleanup so any final write error can
+	// still be reported before the alert store is released.
+	defer func() {
+		close(checkpointWake)
+		<-checkpointDone
+	}()
+	checkpoint := func() {
+		select {
+		case checkpointWake <- struct{}{}:
+		default:
+		}
+	}
+	d.runCycleWithCheckpoint(ctx, configURL, monitorProgress, checkpoint)
 
 	ticker := time.NewTicker(d.interval)
 	defer ticker.Stop()
 	for {
 		select {
 		case <-ticker.C:
-			d.runCycle(ctx, configURL, monitorProgress)
+			d.runCycleWithCheckpoint(ctx, configURL, monitorProgress, checkpoint)
 		case <-d.wake:
-			d.runCycle(ctx, configURL, monitorProgress)
+			d.runCycleWithCheckpoint(ctx, configURL, monitorProgress, checkpoint)
 		case <-ctx.Done():
 			return
 		}
 	}
 }
 
-func (d *deadManRuntime) runCycle(
+func (d *deadManRuntime) runCycleWithCheckpoint(
 	ctx context.Context,
 	configURL func() string,
 	monitorProgress func() time.Time,
+	checkpoint func(),
 ) {
 	// Register cancellation before taking the configuration snapshot. A
 	// save that supersedes that snapshot can then cancel even the part of
@@ -223,7 +247,7 @@ func (d *deadManRuntime) runCycle(
 		return
 	}
 	if endpoint == "" {
-		d.disable(ctx, now)
+		d.disable(ctx, now, checkpoint)
 		return
 	}
 
@@ -232,7 +256,7 @@ func (d *deadManRuntime) runCycle(
 		return
 	}
 	fingerprint := deadManEndpointFingerprint(endpoint)
-	if !d.ensureEndpoint(ctx, now, fingerprint) {
+	if !d.ensureEndpoint(ctx, fingerprint, checkpoint) {
 		return
 	}
 
@@ -245,7 +269,7 @@ func (d *deadManRuntime) runCycle(
 		return
 	}
 	if fresh {
-		if !d.recordHealthyProgress(ctx, progress) {
+		if !d.recordHealthyProgress(ctx, progress, checkpoint) {
 			return
 		}
 	} else {
@@ -271,10 +295,10 @@ func (d *deadManRuntime) runCycle(
 		d.recordSignalFailure(ctx, err.Error(), fresh)
 		return
 	}
-	d.recordSignalSuccess(ctx, d.now(), fresh)
+	d.recordSignalSuccess(ctx, d.now(), fresh, checkpoint)
 }
 
-func (d *deadManRuntime) ensureEndpoint(ctx context.Context, now time.Time, fingerprint string) bool {
+func (d *deadManRuntime) ensureEndpoint(ctx context.Context, fingerprint string, checkpoint func()) bool {
 	d.mu.Lock()
 	if d.stopping || ctx.Err() != nil {
 		d.mu.Unlock()
@@ -339,11 +363,7 @@ func (d *deadManRuntime) ensureEndpoint(ctx context.Context, now time.Time, fing
 			Fingerprint: "state-load-failed",
 		})
 	}
-	if err := d.persistCurrentState(); err != nil {
-		d.alertProjection.raise(deadManPersistenceAlert(err))
-	} else {
-		d.alertProjection.clear(alerts.DeadManStateAlertType)
-	}
+	checkpoint()
 	if gap != nil {
 		level := alerts.AlertLevelWarning
 		if !gap.CleanShutdown {
@@ -365,7 +385,7 @@ func (d *deadManRuntime) ensureEndpoint(ctx context.Context, now time.Time, fing
 	return true
 }
 
-func (d *deadManRuntime) disable(ctx context.Context, now time.Time) {
+func (d *deadManRuntime) disable(ctx context.Context, now time.Time, checkpoint func()) {
 	d.mu.Lock()
 	if d.stopping || ctx.Err() != nil {
 		d.mu.Unlock()
@@ -396,11 +416,7 @@ func (d *deadManRuntime) disable(ctx context.Context, now time.Time) {
 	d.mu.Unlock()
 
 	if wasEnabled {
-		if err := d.persistCurrentState(); err != nil {
-			d.alertProjection.raise(deadManPersistenceAlert(err))
-		} else {
-			d.alertProjection.clear(alerts.DeadManStateAlertType)
-		}
+		checkpoint()
 	}
 }
 
@@ -462,7 +478,7 @@ func (d *deadManRuntime) setMonitoringProgress(ctx context.Context, progress tim
 	return true
 }
 
-func (d *deadManRuntime) recordHealthyProgress(ctx context.Context, progress time.Time) bool {
+func (d *deadManRuntime) recordHealthyProgress(ctx context.Context, progress time.Time, checkpoint func()) bool {
 	d.mu.Lock()
 	if d.stopping || ctx.Err() != nil {
 		d.mu.Unlock()
@@ -483,11 +499,7 @@ func (d *deadManRuntime) recordHealthyProgress(ctx context.Context, progress tim
 	}
 	d.alertProjection.clear(alerts.DeadManMonitoringStalledAlertType)
 	d.mu.Unlock()
-	if err := d.persistCurrentState(); err != nil {
-		d.alertProjection.raise(deadManPersistenceAlert(err))
-	} else {
-		d.alertProjection.clear(alerts.DeadManStateAlertType)
-	}
+	checkpoint()
 	return true
 }
 
@@ -559,7 +571,7 @@ func (d *deadManRuntime) recordSignalFailure(ctx context.Context, message string
 	}
 }
 
-func (d *deadManRuntime) recordSignalSuccess(ctx context.Context, at time.Time, monitoringFresh bool) {
+func (d *deadManRuntime) recordSignalSuccess(ctx context.Context, at time.Time, monitoringFresh bool, checkpoint func()) {
 	d.mu.Lock()
 	if d.stopping || ctx.Err() != nil {
 		d.mu.Unlock()
@@ -584,11 +596,7 @@ func (d *deadManRuntime) recordSignalSuccess(ctx context.Context, at time.Time, 
 	}
 	d.mu.Unlock()
 
-	if err := d.persistCurrentState(); err != nil {
-		d.alertProjection.raise(deadManPersistenceAlert(err))
-	} else {
-		d.alertProjection.clear(alerts.DeadManStateAlertType)
-	}
+	checkpoint()
 }
 
 func (d *deadManRuntime) notifyConfigChanged() {
@@ -668,6 +676,14 @@ func (d *deadManRuntime) finishSignal(generation uint64) {
 	d.mu.Unlock()
 	if cancel != nil {
 		cancel()
+	}
+}
+
+func (d *deadManRuntime) writeCheckpoint() {
+	if err := d.persistCurrentState(); err != nil {
+		d.alertProjection.raise(deadManPersistenceAlert(err))
+	} else {
+		d.alertProjection.clear(alerts.DeadManStateAlertType)
 	}
 }
 

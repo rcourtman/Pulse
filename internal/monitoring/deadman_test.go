@@ -49,6 +49,13 @@ func newDeadManTestRuntime(t *testing.T, now time.Time, transport http.RoundTrip
 	return runtime
 }
 
+// Single-cycle tests run the same transitions with a synchronous checkpoint
+// so they can assert the persisted result immediately. Transport independence
+// and shutdown drain are exercised through run.
+func (d *deadManRuntime) runCycle(ctx context.Context, configURL func() string, progress func() time.Time) {
+	d.runCycleWithCheckpoint(ctx, configURL, progress, d.writeCheckpoint)
+}
+
 func TestDeadManRunCycleSendsHealthySignalAndPersistsProgress(t *testing.T) {
 	now := time.Date(2026, 8, 27, 12, 0, 0, 0, time.UTC)
 	var request *http.Request

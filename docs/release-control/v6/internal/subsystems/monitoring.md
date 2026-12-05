@@ -10093,8 +10093,13 @@ the different-host guarantee, so a hostname or LAN address that resolves back
 to Pulse cannot masquerade as an external watchdog.
 
 The runtime persists a privacy-minimized `alerts/deadman-state.json` record
-through fsync, atomic replacement, and directory sync. It stores endpoint
-fingerprint and timing only, never the ping URL. On startup, a gap of at least
+through fsync, atomic replacement, and directory sync. Checkpoint writes do
+not gate external signals. One writer with a single pending wake reads the
+latest state per write; a slow volume can delay restart evidence, not a
+heartbeat or `/fail`. On shutdown the worker drains accepted checkpoints
+before closing alert projection, and the clean-stop write uses the same
+serialization lock. The file stores endpoint fingerprint and timing only,
+never the ping URL. On startup, a gap of at least
 two minutes for the same configured endpoint is reported in the first healthy
 POST and recorded through the alerts-owned system lifecycle, distinguishing a
 clean stop from an unexpected one. Stop and configuration changes cancel an
@@ -10109,6 +10114,9 @@ signals and the recovery report. It verifies the durable restart gap, local
 history and final alert state after release. Configuration tests verify that a
 saved removal cancels an active request under the same lock pressure, and
 that a superseded snapshot cannot start a request or queue a new stall.
+`TestDeadManSignalsWhileCheckpointIsBlocked` exercises startup, a stall
+and recovery while checkpoint writes cannot proceed, then reads back the
+latest healthy and clean-stop times.
 `TestDeadManStandingAlertAdmission` waits for the stall raise to leave the
 queue while holding the real alert-manager lock. Recovery and saved removal
 each prevent obsolete history, firing and delivery callbacks, and a webhook
