@@ -804,3 +804,50 @@ workspaces served by that process, it cannot identify which agent is stuck, and
 it does not cover Proxmox registration checks. Compare it with
 [server-side agent request counters](#check-whether-agent-requests-finished)
 and readings from the affected agent to verify recovery.
+
+**Stalled connection-alert check.** On builds that expose
+`pulse_monitor_connection_alert_check_age_seconds`, this example fires when the
+oldest unfinished periodic connection-alert check has been running for more than
+120 seconds. Adjust the threshold to suit your scrape interval, replace
+`job="pulse"` with your scrape job, and keep both fresh-scrape guards so a
+cached sample does not keep the alert firing while Pulse is unobserved.
+
+```promql
+(
+  pulse_monitor_connection_alert_check_age_seconds{job="pulse"} > 120
+)
+and on (job, instance) (up{job="pulse"} == 1)
+and on (job, instance) (time() - timestamp(up{job="pulse"}) < 90)
+```
+
+If this alert disappears during a scrape gap, check the **Expected Pulse scrape
+unavailable** alert above before treating it as recovery. A value of `0` means
+no connection-alert check is currently in flight, not that an eligible
+connection was evaluated, and a missing series is not zero. Because the gauge
+has no labels and spans all workspaces served by that process, it cannot
+identify a connection or workspace. See
+[Check whether connection-alert checks are waiting](#check-whether-connection-alert-checks-are-waiting).
+
+**Stalled notification delivery-health check.** On builds that expose
+`pulse_monitor_notification_delivery_health_check_age_seconds`, this example
+fires when the oldest unfinished notification delivery-health check has been
+running for more than 120 seconds. Periodic checks are throttled to every 5
+minutes while queue-health transitions trigger immediate checks, so adjust the
+threshold to suit your scrape interval, replace `job="pulse"` with your scrape
+job, and keep both fresh-scrape guards.
+
+```promql
+(
+  pulse_monitor_notification_delivery_health_check_age_seconds{job="pulse"} > 120
+)
+and on (job, instance) (up{job="pulse"} == 1)
+and on (job, instance) (time() - timestamp(up{job="pulse"}) < 90)
+```
+
+If this alert disappears during a scrape gap, check the **Expected Pulse scrape
+unavailable** alert above before treating it as recovery. A value of `0` means
+no delivery-health check is currently in flight, not that notifications were
+sent or that the warning reflects a recent check, and a missing series is not
+zero. Because the gauge has no labels, it does not identify a destination or
+test its delivery. See
+[Check whether the notification-delivery warning can update](#check-whether-the-notification-delivery-warning-can-update).
