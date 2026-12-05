@@ -983,6 +983,37 @@ class AlertingOutageHelpDocsTest(unittest.TestCase):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, data_flow)
 
+    def test_prometheus_agent_report_apply_age_help_matches_runtime_source(
+        self,
+    ) -> None:
+        section = " ".join(outage_section().split())
+        work_progress = (
+            ROOT / "internal/monitoring/poll_work_progress.go"
+        ).read_text(encoding="utf-8")
+        apply_progress = (
+            ROOT / "internal/monitoring/agent_report_apply_progress.go"
+        ).read_text(encoding="utf-8")
+        routes = (
+            ROOT / "internal/api/router_routes_registration.go"
+        ).read_text(encoding="utf-8")
+
+        self.assertEqual(DOC.read_bytes(), SHIPPED.read_bytes())
+        self.assertIn('"pulse_monitor_agent_report_apply_age_seconds"', work_progress)
+        self.assertIn("progress.beginReportApply(at)", apply_progress)
+        self.assertIn("progress.finishReportApply(work)", apply_progress)
+        self.assertIn('"/api/agents/kubernetes/report"', routes)
+
+        for phrase in (
+            "`/api/agents/kubernetes/report`",
+            "`pulse_monitor_agent_report_apply_age_seconds`",
+            "HTTP request counters only advance when a request returns",
+            "oldest in-flight Host, Docker (including Podman), or Kubernetes report apply",
+            "has no labels, spans all workspaces, excludes Proxmox registration checks",
+            "returning to zero does not prove that an apply succeeded or that stopped requests reached the apply step",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, section)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -524,9 +524,19 @@ is not zero):
   in the same window.
 - **Agent reports:** inspect `pulse_http_requests_total` with `method="POST"`
   separately for `/api/agents/agent/report` (or legacy
-  `/api/agents/host/report`) and `/api/agents/docker/report`, split by
-  `status`. Do not add the routes together: machine reports can keep
-  succeeding while Docker reports stop.
+  `/api/agents/host/report`), `/api/agents/docker/report`, and
+  `/api/agents/kubernetes/report`, split by `status`. Do not add the routes
+  together: machine reports can keep succeeding while Docker or Kubernetes
+  reports stop. Also graph `pulse_monitor_agent_report_apply_age_seconds`
+  across fresh scrapes: HTTP request counters only advance when a request
+  returns, whereas this process-wide gauge measures how long the oldest
+  in-flight Host, Docker (including Podman), or Kubernetes report apply has
+  been running or waiting. A rising age shows at least one report apply is
+  still unfinished even if other requests keep completing. The gauge has no
+  labels, spans all workspaces, excludes Proxmox registration checks, and
+  returning to zero does not prove that an apply succeeded or that stopped
+  requests reached the apply step. Verify recovery from the affected agent's
+  own readings.
 
 Use the [missing-data checks](FAQ.md#no-data-showing) to narrow it down
 without restarting Pulse or sending test traffic. Neither alert above checks
