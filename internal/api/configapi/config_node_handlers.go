@@ -231,6 +231,7 @@ func (h *ConfigHandlers) handleGetNodes(w http.ResponseWriter, r *http.Request) 
 				HasToken:           true,
 				Fingerprint:        "",
 				VerifySSL:          false,
+				MonitorBackups:     true,
 				MonitorDatastores:  true,
 				MonitorSyncJobs:    true,
 				MonitorVerifyJobs:  true,

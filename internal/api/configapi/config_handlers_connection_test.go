@@ -688,6 +688,43 @@ func TestPVEEndpointTrustEditorPreservesDisabledCollectors(t *testing.T) {
 	}
 }
 
+// TestPBSEditorPreservesDisabledCollectors covers the PBS edit dialog's
+// round-trip: disabled collectors must reach the editor as false, otherwise it
+// substitutes its new-connection defaults and an unrelated save re-enables them.
+func TestPBSEditorPreservesDisabledCollectors(t *testing.T) {
+	cfg := &config.Config{DataPath: t.TempDir(), PBSInstances: []config.PBSInstance{
+		{Name: "off-site", Host: "https://pbs-off-site.test:8007", TokenName: "pulse@pbs!monitor", TokenValue: "synthetic-pbs-fixture", VerifySSL: true},
+		{Name: "local", Host: "https://pbs-local.test:8007", TokenName: "pulse@pbs!monitor", TokenValue: "synthetic-pbs-fixture", VerifySSL: true,
+			MonitorBackups: true, MonitorDatastores: true, MonitorSyncJobs: true, MonitorVerifyJobs: true, MonitorPruneJobs: true, MonitorGarbageJobs: true},
+	}}
+	h := &ConfigHandlers{defaultConfig: cfg, defaultPersistence: config.NewConfigPersistence(cfg.DataPath), runtime: defaultRuntimeDependencies()}
+	res := httptest.NewRecorder()
+	h.HandleGetNodes(res, httptest.NewRequest(http.MethodGet, "/api/config/nodes", nil))
+	var wire []map[string]any
+	if res.Code != http.StatusOK || json.Unmarshal(res.Body.Bytes(), &wire) != nil || len(wire) != 2 {
+		t.Fatalf("GET node response: %d %s", res.Code, res.Body.String())
+	}
+	flags := []string{"monitorBackups", "monitorDatastores", "monitorSyncJobs", "monitorVerifyJobs", "monitorPruneJobs", "monitorGarbageJobs"}
+	for i, want := range []bool{false, true} {
+		for _, flag := range flags {
+			if value, present := wire[i][flag]; !present || value != want {
+				t.Fatalf("%s %s = %v (present %v), want %v", wire[i]["name"], flag, value, present, want)
+			}
+		}
+	}
+	// Send the collection scope the PBS editor round-trips, plus a rename.
+	body, _ := json.Marshal(map[string]any{"name": "off-site renamed", "monitorDatastores": wire[0]["monitorDatastores"], "monitorSyncJobs": wire[0]["monitorSyncJobs"], "monitorVerifyJobs": wire[0]["monitorVerifyJobs"], "monitorPruneJobs": wire[0]["monitorPruneJobs"], "monitorGarbageJobs": wire[0]["monitorGarbageJobs"], "excludeDatastores": []string{}})
+	rec := httptest.NewRecorder()
+	h.HandleUpdateNode(rec, httptest.NewRequest(http.MethodPut, "/api/config/nodes/pbs-0", strings.NewReader(string(body))))
+	saved := cfg.PBSInstances[0]
+	if rec.Code != http.StatusOK || saved.Name != "off-site renamed" {
+		t.Fatalf("save: %d %s", rec.Code, rec.Body.String())
+	}
+	if saved.MonitorBackups || saved.MonitorDatastores || saved.MonitorSyncJobs || saved.MonitorVerifyJobs || saved.MonitorPruneJobs || saved.MonitorGarbageJobs {
+		t.Fatalf("PBS rename enabled an excluded collector: %+v", saved)
+	}
+}
+
 // TestPVEEndpointReachabilityAfterAddressEdit exercises the saved node API,
 // including reopening the persisted connection before polling the new target.
 func TestPVEEndpointReachabilityAfterAddressEdit(t *testing.T) {
