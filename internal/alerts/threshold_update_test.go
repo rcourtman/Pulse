@@ -274,6 +274,7 @@ func TestReevaluateActiveAlertsUsesStableClusterGuestOverrideAcrossNodeMove(t *t
 }
 
 func TestCheckMetricMigratesGuestAlertAcrossNodeMove(t *testing.T) {
+	t.Parallel()
 	manager := newTestManager(t)
 	manager.ClearActiveAlerts()
 

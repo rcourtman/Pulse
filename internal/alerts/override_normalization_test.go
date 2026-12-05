@@ -25,6 +25,7 @@ func configureOverrideNormalizationTestManager(t *testing.T, m *Manager, cfg Ale
 // TestOverrideResolutionByResourceType verifies that per-resource overrides
 // resolve correctly for each resource type when using CheckUnifiedResource.
 func TestOverrideResolutionByResourceType(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name         string
 		resourceID   string
@@ -126,6 +127,7 @@ func TestOverrideResolutionByResourceType(t *testing.T) {
 // TestOverrideDisabledSuppressesAlerts verifies that setting Disabled=true
 // in an override prevents alerts for that resource.
 func TestOverrideDisabledSuppressesAlerts(t *testing.T) {
+	t.Parallel()
 	mgr := newTestManager(t)
 	cfg := AlertConfig{
 		Enabled:         true,
@@ -156,6 +158,7 @@ func TestOverrideDisabledSuppressesAlerts(t *testing.T) {
 // TestOverrideKeyStabilityAcrossUnifiedPath verifies that the same override key
 // works for both typed Check* calls and CheckUnifiedResource.
 func TestOverrideKeyStabilityAcrossUnifiedPath(t *testing.T) {
+	t.Parallel()
 	typedMgr := NewManager()
 	unifiedMgr := NewManager()
 
@@ -202,6 +205,7 @@ func TestOverrideKeyStabilityAcrossUnifiedPath(t *testing.T) {
 }
 
 func TestNormalizeOverridesMigratesClusteredGuestKeyToStableIdentity(t *testing.T) {
+	t.Parallel()
 	mgr := newTestManager(t)
 
 	cfg := AlertConfig{
@@ -251,6 +255,7 @@ func TestNormalizeOverridesMigratesClusteredGuestKeyToStableIdentity(t *testing.
 // TestBackupSnapshotOverridesUntouched verifies that backup and snapshot
 // override configurations are not affected by override normalization.
 func TestBackupSnapshotOverridesUntouched(t *testing.T) {
+	t.Parallel()
 	mgr := newTestManager(t)
 	backupCfg := &BackupAlertConfig{
 		Enabled:      true,

@@ -158,6 +158,7 @@ func ackParityScenarios() []ackParityScenario {
 }
 
 func TestReducerParityWithManagerAckLifecycle(t *testing.T) {
+	t.Parallel()
 	for _, scenario := range ackParityScenarios() {
 		scenario := scenario
 		t.Run(scenario.name, func(t *testing.T) {
@@ -233,6 +234,7 @@ func TestReducerParityWithManagerAckLifecycle(t *testing.T) {
 }
 
 func TestAutoAcknowledgementSurvivesMetricEvaluation(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	m.mu.Lock()
 	m.config.TimeThresholds = map[string]int{}
@@ -269,6 +271,7 @@ func TestAutoAcknowledgementSurvivesMetricEvaluation(t *testing.T) {
 // The hourly sweep must not discard a long-running operator decision before a
 // real recovery can start the existing inactive-retention window.
 func TestTrackingCleanupPreservesAcknowledgedProviderRecurrence(t *testing.T) {
+	t.Parallel()
 	for _, durable := range []bool{false, true} {
 		for _, automatic := range []bool{false, true} {
 			name := "JSON"
@@ -381,6 +384,7 @@ func TestTrackingCleanupPreservesAcknowledgedProviderRecurrence(t *testing.T) {
 }
 
 func TestTrackingCleanupCanonicalAckRetentionBounds(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name       string
 		active     bool

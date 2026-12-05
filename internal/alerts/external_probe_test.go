@@ -23,6 +23,7 @@ func activeExternalProbeAlerts(manager *Manager) []Alert {
 }
 
 func TestSyncExternalProbesUsesStablePerAgentIdentity(t *testing.T) {
+	t.Parallel()
 	manager := newTestManager(t)
 	manager.SyncExternalProbes([]ExternalProbeSnapshot{
 		externalProbeSnapshot("agent-1", ExternalProbeStateUnavailable, "target-b", "target-a"),
@@ -68,6 +69,7 @@ func TestSyncExternalProbesUsesStablePerAgentIdentity(t *testing.T) {
 }
 
 func TestSyncExternalProbesAvoidsHostOfflineDuplicationAndRecovers(t *testing.T) {
+	t.Parallel()
 	manager := newTestManager(t)
 	unavailable := externalProbeSnapshot(
 		"agent-1",
@@ -100,6 +102,7 @@ func TestSyncExternalProbesAvoidsHostOfflineDuplicationAndRecovers(t *testing.T)
 }
 
 func TestSyncExternalProbesGracePreservesActiveAlertAndRemovalClearsIt(t *testing.T) {
+	t.Parallel()
 	manager := newTestManager(t)
 	unavailable := externalProbeSnapshot(
 		"agent-1",

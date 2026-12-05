@@ -10,6 +10,7 @@ import (
 // Exercise real threshold transitions across disk-backed manager lifetimes,
 // rather than restoring manually seeded active-alert fixtures.
 func TestPBSMissingMetricsAcrossRestart(t *testing.T) {
+	t.Parallel()
 	dataDir := t.TempDir()
 	start := func() *Manager {
 		m := NewManagerWithDataDir(dataDir)

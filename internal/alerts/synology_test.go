@@ -10,6 +10,7 @@ import (
 )
 
 func TestStorageHealthReasonCodesSortsAndDeduplicates(t *testing.T) {
+	t.Parallel()
 	got := storageHealthReasonCodes([]storagehealth.Reason{
 		{Code: " zfs_device_errors "},
 		{Code: "zfs_device_state"},
@@ -23,6 +24,7 @@ func TestStorageHealthReasonCodesSortsAndDeduplicates(t *testing.T) {
 }
 
 func TestSynologyRAIDSuppression(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	m.ClearActiveAlerts()
 	m.mu.Lock()
@@ -86,6 +88,7 @@ func TestSynologyRAIDSuppression(t *testing.T) {
 }
 
 func TestSynologyRAIDClearing(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	m.ClearActiveAlerts()
 	m.mu.Lock()
@@ -131,6 +134,7 @@ func TestSynologyRAIDClearing(t *testing.T) {
 }
 
 func TestQNAPRAIDSuppression(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	m.ClearActiveAlerts()
 	m.mu.Lock()
@@ -195,6 +199,7 @@ func TestQNAPRAIDSuppression(t *testing.T) {
 }
 
 func TestVendorManagedFilteredRAIDStateStillClearsAlerts(t *testing.T) {
+	t.Parallel()
 	testCases := []struct {
 		name        string
 		host        models.Host
@@ -263,6 +268,7 @@ func TestVendorManagedFilteredRAIDStateStillClearsAlerts(t *testing.T) {
 }
 
 func TestHostDisableClearsRAID(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	m.ClearActiveAlerts()
 	m.mu.Lock()

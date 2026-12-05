@@ -7,6 +7,7 @@ import (
 )
 
 func TestPMGCollectionMissingReadingsPreserveAlerts(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name  string
 		nodes []models.PMGNodeStatus
@@ -43,6 +44,7 @@ func TestPMGCollectionMissingReadingsPreserveAlerts(t *testing.T) {
 	}
 }
 func TestPMGCollectionObservedZeroRecoversOldest(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	key := buildCanonicalStateID("gateway", "gateway-oldest-message")
 	m.mu.Lock()
@@ -58,6 +60,7 @@ func TestPMGCollectionObservedZeroRecoversOldest(t *testing.T) {
 }
 
 func TestPMGCollectionPartialQueueLowerBound(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	v := models.PMGInstance{ID: "gateway", Name: "gateway", Nodes: []models.PMGNodeStatus{{Name: "one", QueueStatus: &models.PMGQueueStatus{Total: 200}}, {Name: "two"}}}
 	m.checkPMGQueueDepths(v, PMGThresholdConfig{QueueTotalWarning: 10, QueueTotalCritical: 50}, exactPMGNodeQueueObservation)

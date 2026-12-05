@@ -11,6 +11,7 @@ import (
 // "<instance-id>-<name>" storage model. The alias carried by the conversion
 // must bridge the two so a UI-written override actually applies (#1591).
 func TestResolveStorageThresholds_HonorsCanonicalPBSDatastoreAlias(t *testing.T) {
+	t.Parallel()
 	m := NewManagerWithDataDir(t.TempDir())
 	t.Cleanup(m.Stop)
 	m.UpdateConfig(AlertConfig{

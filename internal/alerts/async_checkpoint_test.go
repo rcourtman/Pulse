@@ -21,6 +21,7 @@ func awaitCheckpointSignal(t *testing.T, signal <-chan struct{}) {
 }
 
 func TestAsyncActiveCheckpointCoalescesInFlightRequests(t *testing.T) {
+	t.Parallel()
 	m := &Manager{}
 	started, release := make(chan struct{}), make(chan struct{})
 	var calls atomic.Int32
@@ -61,6 +62,7 @@ func TestAsyncActiveCheckpointCoalescesInFlightRequests(t *testing.T) {
 }
 
 func TestAsyncActiveCheckpointFailureDoesNotStrandRequests(t *testing.T) {
+	t.Parallel()
 	for _, failure := range []string{"error", "panic"} {
 		t.Run(failure, func(t *testing.T) {
 			m := &Manager{}
@@ -104,6 +106,7 @@ func TestAsyncActiveCheckpointFailureDoesNotStrandRequests(t *testing.T) {
 }
 
 func TestAsyncActiveCheckpointStopOwnsFinalState(t *testing.T) {
+	t.Parallel()
 	m := &Manager{
 		alertsDir: t.TempDir(), activeAlerts: make(map[string]*Alert),
 		escalationStop: make(chan struct{}), cleanupStop: make(chan struct{}),
@@ -153,6 +156,7 @@ func TestAsyncActiveCheckpointStopOwnsFinalState(t *testing.T) {
 }
 
 func TestAsyncActiveCheckpointConcurrentRequestsAndStop(t *testing.T) {
+	t.Parallel()
 	m := NewManagerWithDataDir(t.TempDir())
 	m.saveMu.Lock()
 	var unlockOnce sync.Once
@@ -191,6 +195,7 @@ func TestAsyncActiveCheckpointConcurrentRequestsAndStop(t *testing.T) {
 }
 
 func TestAsyncActiveCheckpointWriteFailureCanRetry(t *testing.T) {
+	t.Parallel()
 	dir := filepath.Join(t.TempDir(), "alerts")
 	if err := os.WriteFile(dir, []byte("block checkpoint directory creation"), 0600); err != nil {
 		t.Fatal(err)

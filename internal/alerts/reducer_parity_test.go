@@ -213,6 +213,7 @@ func parityScenarios() []parityScenario {
 }
 
 func TestReducerParityWithManagerMetricPath(t *testing.T) {
+	t.Parallel()
 	for _, scenario := range parityScenarios() {
 		scenario := scenario
 		t.Run(scenario.name, func(t *testing.T) {

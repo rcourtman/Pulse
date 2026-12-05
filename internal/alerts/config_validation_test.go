@@ -11,6 +11,7 @@ import (
 )
 
 func TestUpdateConfigNormalizesBackupIndicatorHours(t *testing.T) {
+	t.Parallel()
 	t.Run("non-positive values default", func(t *testing.T) {
 		m := newTestManager(t)
 
@@ -65,6 +66,7 @@ func TestUpdateConfigNormalizesBackupIndicatorHours(t *testing.T) {
 }
 
 func TestUpdateConfigNormalizesFlappingSettings(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 
 	cfg := AlertConfig{
@@ -97,6 +99,7 @@ func TestUpdateConfigNormalizesFlappingSettings(t *testing.T) {
 // that clear and cleared at the trigger, but firing alerts reported 75 as
 // their clear level.
 func TestUpdateConfigKeepsLowTriggerClearBelowTrigger(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	m.UpdateConfig(AlertConfig{
 		Enabled: true,
@@ -167,6 +170,7 @@ func TestUpdateConfigKeepsLowTriggerClearBelowTrigger(t *testing.T) {
 }
 
 func TestUpdateConfigNormalizesExactEscalationRoutingAndRepeatPolicy(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	cfg := m.GetConfig()
 	cfg.Schedule.Escalation = EscalationConfig{
@@ -213,6 +217,7 @@ func TestUpdateConfigNormalizesExactEscalationRoutingAndRepeatPolicy(t *testing.
 // through ApplyConfigUpdate must leave those settings as stored, also after
 // the merged config is normalized in place.
 func TestUpdateConfigKeepsSettingsAThresholdsSaveDidNotSend(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	stored := m.GetConfig()
 	stored.FlappingEnabled = true
@@ -255,6 +260,7 @@ func TestUpdateConfigKeepsSettingsAThresholdsSaveDidNotSend(t *testing.T) {
 // Each partial update reads, merges and applies under the manager lock, so
 // two saves that touch different settings cannot revert each other.
 func TestApplyConfigUpdateKeepsConcurrentPartialUpdates(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 
 	for round := 0; round < 50; round++ {
@@ -301,6 +307,7 @@ func inputOwnershipConfig(m *Manager) AlertConfig {
 }
 
 func TestUpdateConfigDoesNotNormalizeCallerInput(t *testing.T) {
+	t.Parallel()
 	m := NewManagerWithDataDir(t.TempDir())
 	t.Cleanup(m.Stop)
 	cfg := inputOwnershipConfig(m)
@@ -320,6 +327,7 @@ func TestUpdateConfigDoesNotNormalizeCallerInput(t *testing.T) {
 }
 
 func TestUpdateConfigCallerEditsDoNotChangeAppliedPolicy(t *testing.T) {
+	t.Parallel()
 	cases := map[string]func(*AlertConfig){
 		"threshold-pointer": func(c *AlertConfig) { c.GuestDefaults.CPU.Trigger = 0 },
 		"override-map":      func(c *AlertConfig) { c.Overrides["ownership-guest"] = ThresholdConfig{Disabled: true} },
@@ -364,6 +372,7 @@ func TestUpdateConfigCallerEditsDoNotChangeAppliedPolicy(t *testing.T) {
 }
 
 func TestUpdateConfigInputCanBeEncodedDuringLaterUpdates(t *testing.T) {
+	t.Parallel()
 	m := NewManagerWithDataDir(t.TempDir())
 	t.Cleanup(m.Stop)
 	cfg := inputOwnershipConfig(m)

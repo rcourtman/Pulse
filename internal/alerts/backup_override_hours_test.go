@@ -7,6 +7,7 @@ import "testing"
 // keep "enabled": true, because the override's enabled flag replaces the
 // global one. Pin both halves of that guidance.
 func TestBackupOverrideHoursKeepAlertDaysAndEnabledFlag(t *testing.T) {
+	t.Parallel()
 	defaults := BackupAlertConfig{Enabled: true, WarningDays: 7, CriticalDays: 14, FreshHours: 24, StaleHours: 72}
 
 	documented := mergeBackupOverride(defaults, BackupAlertConfig{

@@ -14,6 +14,7 @@ import (
 // Exercise the current CheckHost/CheckNode/config entry points, independently
 // of the proposal's new registry helpers, so the same controls run on its parent.
 func TestReportedAlertOwnershipComposition(t *testing.T) {
+	t.Parallel()
 	setup := func(t *testing.T) (*Manager, models.Node, models.Host) {
 		t.Helper()
 		m := newTestManager(t)

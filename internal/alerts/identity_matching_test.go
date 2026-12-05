@@ -6,6 +6,7 @@ import (
 )
 
 func TestGuestAlertIdentityParsing(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		id   string
 		want guestAlertIdentity
@@ -50,6 +51,7 @@ func TestGuestAlertIdentityParsing(t *testing.T) {
 }
 
 func TestGuestAlertIdentityMembership(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name, alert, guest string
 		belongs, disk      bool
@@ -85,6 +87,7 @@ func TestGuestAlertIdentityMembership(t *testing.T) {
 }
 
 func TestGuestSpecIdentityAcrossNodes(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name, existingSpec, existingResource, spec, resource string
 		want                                                 bool
@@ -112,6 +115,7 @@ func TestGuestSpecIdentityAcrossNodes(t *testing.T) {
 }
 
 func TestCanonicalStateIdentitySplitHints(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name, id, resourceHint, specHint, resource, spec string
 		ok                                               bool

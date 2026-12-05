@@ -7,6 +7,7 @@ import (
 )
 
 func TestGuestPoweredOffAlertIncludesTagsForNotificationRouting(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	tags := []string{"customer:alpha", "critical"}
 
@@ -43,6 +44,7 @@ func TestGuestPoweredOffAlertIncludesTagsForNotificationRouting(t *testing.T) {
 }
 
 func TestIgnoredGuestPrefixesSkipsAlerts(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	m.ClearActiveAlerts()
 
@@ -84,6 +86,7 @@ func TestIgnoredGuestPrefixesSkipsAlerts(t *testing.T) {
 }
 
 func TestGuestTagBlacklistSkipsAlerts(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	m.ClearActiveAlerts()
 
@@ -125,6 +128,7 @@ func TestGuestTagBlacklistSkipsAlerts(t *testing.T) {
 }
 
 func TestGuestTagWhitelistSkipsAlertsIfTagMissing(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	m.ClearActiveAlerts()
 
@@ -168,6 +172,7 @@ func TestGuestTagWhitelistSkipsAlertsIfTagMissing(t *testing.T) {
 }
 
 func TestGuestIgnoredPrefixClearsActiveAlerts(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	m.ClearActiveAlerts()
 

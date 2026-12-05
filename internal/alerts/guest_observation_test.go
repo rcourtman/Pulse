@@ -45,6 +45,7 @@ func guestObservationBytes(t *testing.T, m *Manager) []byte {
 }
 
 func TestGuestAlertRetainedObservationsCannotFire(t *testing.T) {
+	t.Parallel()
 	for _, state := range []string{"last-known", "unavailable", "unknown-version"} {
 		for _, kind := range []string{"vm", "vm-pointer", "lxc", "lxc-pointer"} {
 			t.Run(kind+"/"+state, func(t *testing.T) {
@@ -79,6 +80,7 @@ func TestGuestAlertRetainedObservationsCannotFire(t *testing.T) {
 }
 
 func TestGuestAlertUnavailableDiskInventoryIsNotRecovery(t *testing.T) {
+	t.Parallel()
 	for _, reason := range []string{"prev-vm-locked", "prev-lock-unverified", "agent-timeout", "agent-not-running", "permission-denied", "agent-error", "no-filesystems"} {
 		t.Run(reason, func(t *testing.T) {
 			m := guestObservationManager(t)
@@ -126,6 +128,7 @@ func TestGuestAlertUnavailableDiskInventoryIsNotRecovery(t *testing.T) {
 }
 
 func TestGuestAlertRetainedAggregateInterruptsPendingRun(t *testing.T) {
+	t.Parallel()
 	m := guestObservationManager(t)
 	vm := guestObservationVM()
 	vm.Disks = nil
@@ -162,6 +165,7 @@ func TestGuestAlertRetainedAggregateInterruptsPendingRun(t *testing.T) {
 }
 
 func TestGuestAlertFreshIndependentMetricsAndDisablement(t *testing.T) {
+	t.Parallel()
 	for _, state := range []string{"", "current"} {
 		t.Run("legacy-or-current/"+state, func(t *testing.T) {
 			m := guestObservationManager(t)
@@ -203,6 +207,7 @@ func TestGuestAlertFreshIndependentMetricsAndDisablement(t *testing.T) {
 }
 
 func TestGuestFiltersDoNotUseRetainedObservations(t *testing.T) {
+	t.Parallel()
 	m := guestObservationManager(t)
 	vm := guestObservationVM()
 	for _, field := range []string{"memory", "disk"} {

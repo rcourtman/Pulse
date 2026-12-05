@@ -10,6 +10,7 @@ import (
 )
 
 func TestQuietHoursDeliverySnapshotIsCurrentIndependentAndReadOnly(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 10, 25, 1, 45, 0, 0, time.UTC)
 	quiet := QuietHours{Enabled: true, Start: "01:30", End: "02:00", Timezone: "Europe/London",
 		Days: map[string]bool{"sunday": true}, Suppress: QuietHoursSuppression{Storage: true}}
@@ -53,6 +54,7 @@ func TestQuietHoursDeliverySnapshotIsCurrentIndependentAndReadOnly(t *testing.T)
 }
 
 func TestDeliveryRehearsalUsesPerformanceQuietHoursPolicy(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 11, 16, 18, 0, 0, 0, time.UTC)
 	for _, suppressCritical := range []bool{false, true} {
 		quiet := QuietHours{Enabled: true, Start: "17:00", End: "20:00", Timezone: "UTC",
@@ -70,6 +72,7 @@ func TestDeliveryRehearsalUsesPerformanceQuietHoursPolicy(t *testing.T) {
 }
 
 func TestQuietHoursDeliverySnapshotConcurrentConfigUpdates(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 10, 2, 0, 0, 0, 0, time.UTC)
 	m := newManagerWithQuietHoursSuppress(QuietHoursSuppression{})
 	defer m.Stop()
@@ -124,6 +127,7 @@ func newManagerWithQuietHoursSuppress(s QuietHoursSuppression) *Manager {
 }
 
 func TestShouldSuppressNotificationQuietHours(t *testing.T) {
+	t.Parallel()
 	t.Run("non-critical alerts suppressed by default", func(t *testing.T) {
 		m := newManagerWithQuietHoursSuppress(QuietHoursSuppression{})
 		alert := &Alert{ID: "warn", Type: "cpu", Level: AlertLevelWarning}
@@ -307,6 +311,7 @@ func TestShouldSuppressNotificationQuietHours(t *testing.T) {
 }
 
 func TestIsInQuietHours(t *testing.T) {
+	t.Parallel()
 	// t.Parallel()
 
 	t.Run("disabled returns false", func(t *testing.T) {
@@ -482,6 +487,7 @@ func TestIsInQuietHours(t *testing.T) {
 // Local-clock schedules apply to both copies of a repeated minute. Missing
 // minutes do not move a configured start or end into some other wall-clock hour.
 func TestQuietHoursDaylightSavingClockAndReplay(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name, zone, start, end, now, replay string
 		quiet                               bool
@@ -553,6 +559,7 @@ func TestQuietHoursDaylightSavingClockAndReplay(t *testing.T) {
 }
 
 func TestQuietHoursOvernightSelectedCalendarDays(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	now := time.Date(2026, 10, 2, 23, 30, 0, 0, time.UTC) // Friday
 	m.now = func() time.Time { return now }
@@ -579,6 +586,7 @@ func TestQuietHoursOvernightSelectedCalendarDays(t *testing.T) {
 }
 
 func TestQuietHoursReplaySkipsNonexistentGap(t *testing.T) {
+	t.Parallel()
 	// This overnight window has a one-minute daily gap, 01:29. London's
 	// spring jump skips that entire gap, so the next real exit is Monday.
 	now := time.Date(2026, 3, 28, 23, 0, 0, 0, time.UTC)
@@ -591,6 +599,7 @@ func TestQuietHoursReplaySkipsNonexistentGap(t *testing.T) {
 }
 
 func TestQuietHoursFullDayRetainsDailyReplayBoundary(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct{ start, end, now, replay string }{
 		{"00:00", "23:59", "2026-10-01T12:30:00Z", "2026-10-02T00:00:00Z"},
 		{"22:00", "21:59", "2026-10-01T23:30:00Z", "2026-10-02T22:00:00Z"},
@@ -608,6 +617,7 @@ func TestQuietHoursFullDayRetainsDailyReplayBoundary(t *testing.T) {
 }
 
 func TestQuietHoursClockDispatchAndDiagnosis(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name, now, start, end, replay string
 		quiet                         bool
@@ -682,6 +692,7 @@ func TestQuietHoursClockDispatchAndDiagnosis(t *testing.T) {
 }
 
 func TestQuietHoursConcurrentUncachedReaders(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 10, 25, 0, 30, 0, 0, time.UTC)
 	m := fixedQuietHoursTestManager(now, QuietHours{Enabled: true, Start: "01:00", End: "02:00", Timezone: "Europe/London", Days: map[string]bool{"sunday": true}})
 	start := make(chan struct{})

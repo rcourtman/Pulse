@@ -22,6 +22,7 @@ import (
 // no testify.
 
 func TestBranchcov0724pmIntentTimePointer(t *testing.T) {
+	t.Parallel()
 	t.Run("zero time yields non-nil pointer to zero time", func(t *testing.T) {
 		ptr := intentTimePointer(time.Time{})
 		if ptr == nil {

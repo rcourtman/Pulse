@@ -7,6 +7,7 @@ import (
 )
 
 func TestEvaluateVMCondition(t *testing.T) {
+	t.Parallel()
 	// t.Parallel()
 	m := NewManager()
 
@@ -375,6 +376,7 @@ func TestEvaluateVMCondition(t *testing.T) {
 }
 
 func TestEvaluateVMConditionTreatsUnknownIORateAsNonMatch(t *testing.T) {
+	t.Parallel()
 	manager := NewManager()
 	vm := models.VM{
 		DiskRead:       0,
@@ -397,6 +399,7 @@ func TestEvaluateVMConditionTreatsUnknownIORateAsNonMatch(t *testing.T) {
 }
 
 func TestEvaluateContainerCondition(t *testing.T) {
+	t.Parallel()
 	// t.Parallel()
 	m := NewManager()
 
@@ -652,6 +655,7 @@ func TestEvaluateContainerCondition(t *testing.T) {
 }
 
 func TestEvaluateFilterStack(t *testing.T) {
+	t.Parallel()
 	// t.Parallel()
 	m := NewManager()
 
@@ -870,6 +874,7 @@ func TestEvaluateFilterStack(t *testing.T) {
 }
 
 func TestEvaluateFilterCondition(t *testing.T) {
+	t.Parallel()
 	// t.Parallel()
 	m := NewManager()
 
@@ -971,6 +976,7 @@ func TestEvaluateFilterCondition(t *testing.T) {
 
 // TestMetricOperators tests all metric operators thoroughly
 func TestMetricOperators(t *testing.T) {
+	t.Parallel()
 	// t.Parallel()
 	m := NewManager()
 
@@ -1035,6 +1041,7 @@ func TestMetricOperators(t *testing.T) {
 
 // TestEdgeCases tests various edge cases
 func TestEdgeCases(t *testing.T) {
+	t.Parallel()
 	// t.Parallel()
 	m := NewManager()
 
@@ -1121,6 +1128,7 @@ func TestEdgeCases(t *testing.T) {
 }
 
 func TestGetGuestThresholds(t *testing.T) {
+	t.Parallel()
 	t.Run("returns defaults when no overrides or rules", func(t *testing.T) {
 		m := &Manager{
 			config: AlertConfig{
@@ -1697,6 +1705,7 @@ func TestGetGuestThresholds(t *testing.T) {
 }
 
 func TestExtractGuestMetrics_Default(t *testing.T) {
+	t.Parallel()
 	// t.Parallel()
 	_, ok := extractGuestMetrics("invalid-type")
 	if ok {
@@ -1705,6 +1714,7 @@ func TestExtractGuestMetrics_Default(t *testing.T) {
 }
 
 func TestGetGuestThresholds_AllFields(t *testing.T) {
+	t.Parallel()
 	// t.Parallel()
 	m := NewManager()
 
@@ -1777,6 +1787,7 @@ func TestGetGuestThresholds_AllFields(t *testing.T) {
 }
 
 func TestGetGuestThresholds_Override(t *testing.T) {
+	t.Parallel()
 	// t.Parallel()
 	m := NewManager()
 
@@ -1817,6 +1828,7 @@ func TestGetGuestThresholds_Override(t *testing.T) {
 }
 
 func TestGetGuestThresholds_InvalidGuest(t *testing.T) {
+	t.Parallel()
 	// t.Parallel()
 	m := NewManager()
 

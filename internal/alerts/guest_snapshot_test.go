@@ -9,6 +9,7 @@ import (
 )
 
 func TestGuestSnapshotResourceTypeUsesCanonicalSystemContainer(t *testing.T) {
+	t.Parallel()
 	containerSnapshot := guestSnapshotFromContainer(models.Container{})
 	if got := containerSnapshot.resourceType(); got != "system-container" {
 		t.Fatalf("expected container resourceType to be system-container, got %q", got)
@@ -21,6 +22,7 @@ func TestGuestSnapshotResourceTypeUsesCanonicalSystemContainer(t *testing.T) {
 }
 
 func TestGuestSnapshotObservationAvailability(t *testing.T) {
+	t.Parallel()
 	for _, test := range []struct {
 		name       string
 		memory     models.Memory
@@ -65,6 +67,7 @@ func TestGuestSnapshotObservationAvailability(t *testing.T) {
 }
 
 func TestGuestAlertRetainedDiskStillHonoursExplicitOverride(t *testing.T) {
+	t.Parallel()
 	for _, override := range []ThresholdConfig{{Disabled: true}, {Disk: &HysteresisThreshold{Trigger: -1}}} {
 		m := guestObservationManager(t)
 		vm := guestObservationVM()
@@ -87,6 +90,7 @@ func TestGuestAlertRetainedDiskStillHonoursExplicitOverride(t *testing.T) {
 }
 
 func TestGuestSnapshotUsesCanonicalProxmoxCPUPercent(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name string
 		cpu  float64
@@ -113,6 +117,7 @@ func TestGuestSnapshotUsesCanonicalProxmoxCPUPercent(t *testing.T) {
 }
 
 func TestParsePulseTagsRecognizesGuestRuntimeControls(t *testing.T) {
+	t.Parallel()
 	settings := parsePulseTags([]string{
 		" PULSE-NO-ALERTS ",
 		"pulse-monitor-only",
@@ -126,6 +131,7 @@ func TestParsePulseTagsRecognizesGuestRuntimeControls(t *testing.T) {
 }
 
 func TestEmptyGuestSnapshot_NormalizesCollections(t *testing.T) {
+	t.Parallel()
 	snapshot := emptyGuestSnapshot()
 	if snapshot.Disks == nil || snapshot.Tags == nil {
 		t.Fatalf("expected empty guest snapshot slices to be initialized, got %#v", snapshot)
@@ -153,6 +159,7 @@ func TestEmptyGuestSnapshot_NormalizesCollections(t *testing.T) {
 }
 
 func TestExtractGuestSnapshot_UnknownTypeReturnsCanonicalEmptySnapshot(t *testing.T) {
+	t.Parallel()
 	snapshot, ok := extractGuestSnapshot(struct{}{})
 	if ok {
 		t.Fatal("expected unknown guest type extraction to fail")
@@ -163,6 +170,7 @@ func TestExtractGuestSnapshot_UnknownTypeReturnsCanonicalEmptySnapshot(t *testin
 }
 
 func TestGuestIORateMetricsDistinguishValidZeroFromUnknown(t *testing.T) {
+	t.Parallel()
 	validZero := guestSnapshotFromVM(models.VM{
 		IORateValidity: models.IORateValidity{
 			Explicit:   true,
@@ -192,6 +200,7 @@ func TestGuestIORateMetricsDistinguishValidZeroFromUnknown(t *testing.T) {
 // canonical-spec path (VMs, containers) and the legacy checkMetric path (a
 // guest of unknown kind) stamp it.
 func TestGuestFilesystemAlertsNameOwningGuest(t *testing.T) {
+	t.Parallel()
 	vm := guestObservationVM()
 	legacy := guestSnapshotFromVM(vm)
 	legacy.Kind = guestKindUnknown

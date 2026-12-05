@@ -34,6 +34,7 @@ func newCleanupRetentionManager(t *testing.T, dir string, durable bool) *Manager
 // not just a hand-seeded active map. A cached registry observation is a current
 // report; missing/failed checks must not be invented as recovery either.
 func TestCleanupContinuingDockerUpdateKeepsOccurrence(t *testing.T) {
+	t.Parallel()
 	for _, durable := range []bool{false, true} {
 		name := "JSON recovery"
 		if durable {

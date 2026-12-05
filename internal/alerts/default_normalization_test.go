@@ -7,6 +7,7 @@ import (
 )
 
 func TestNormalizeSnapshotDefaults(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name string
 		in   SnapshotAlertConfig
@@ -67,6 +68,7 @@ func TestNormalizeSnapshotDefaults(t *testing.T) {
 }
 
 func TestNormalizeBackupDefaults(t *testing.T) {
+	t.Parallel()
 	falseValue := false
 	cfg := &AlertConfig{
 		BackupDefaults: BackupAlertConfig{
@@ -111,6 +113,7 @@ func TestNormalizeBackupDefaults(t *testing.T) {
 }
 
 func TestNormalizeBackupDefaultsSetsAlertOrphanedDefaultAndClampsNegativeDays(t *testing.T) {
+	t.Parallel()
 	cfg := &AlertConfig{
 		BackupDefaults: BackupAlertConfig{
 			WarningDays:  -2,
@@ -135,6 +138,7 @@ func TestNormalizeBackupDefaultsSetsAlertOrphanedDefaultAndClampsNegativeDays(t 
 }
 
 func TestBackupIgnoreVMID(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name       string
 		vmID       string
@@ -195,6 +199,7 @@ func TestBackupIgnoreVMID(t *testing.T) {
 }
 
 func TestNormalizeDiskFillByType(t *testing.T) {
+	t.Parallel()
 	t.Run("nil map seeds nvme/sata/hdd defaults", func(t *testing.T) {
 		cfg := &AlertConfig{}
 		alertconfig.NormalizeDiskFillByType(cfg)
@@ -288,6 +293,7 @@ func TestNormalizeDiskFillByType(t *testing.T) {
 }
 
 func TestDefaultAlertConfigSeedsDiskFillByType(t *testing.T) {
+	t.Parallel()
 	cfg := DefaultAlertConfig()
 	if cfg.DiskFillByType == nil {
 		t.Fatal("expected DefaultAlertConfig to seed DiskFillByType, got nil")
@@ -304,6 +310,7 @@ func TestDefaultAlertConfigSeedsDiskFillByType(t *testing.T) {
 }
 
 func TestNormalizeDiskTempByType(t *testing.T) {
+	t.Parallel()
 	t.Run("nil map seeds nvme/sas/sata defaults", func(t *testing.T) {
 		cfg := &AlertConfig{}
 		alertconfig.NormalizeDiskTempByType(cfg)
@@ -399,6 +406,7 @@ func TestNormalizeDiskTempByType(t *testing.T) {
 }
 
 func TestDefaultAlertConfigSeedsDiskTempByType(t *testing.T) {
+	t.Parallel()
 	cfg := DefaultAlertConfig()
 	if cfg.DiskTempByType == nil {
 		t.Fatal("expected DefaultAlertConfig to seed DiskTempByType, got nil")

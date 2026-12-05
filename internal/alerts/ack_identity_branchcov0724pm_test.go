@@ -10,6 +10,7 @@ import (
 // nil-alert early return. These cases drive the nil guard and re-assert the
 // other two arms with concrete, distinct expected values.
 func TestBranchcov0724pmCanonicalAckKey(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name     string
 		alert    *Alert
@@ -63,6 +64,7 @@ func TestBranchcov0724pmCanonicalAckKey(t *testing.T) {
 // `return ""` when the key is absent or holds a non-string value. These cases
 // drive that arm and re-assert the trim/lowercase behaviour of the string arm.
 func TestBranchcov0724pmAlertMetadataResourceType(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name  string
 		alert *Alert

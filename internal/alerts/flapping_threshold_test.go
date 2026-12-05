@@ -11,6 +11,7 @@ import (
 // A positive threshold survives the normal configuration update. Its history
 // bound must not silently make that accepted storm-control setting unreachable.
 func TestFlappingConfiguredThresholdGatesDispatch(t *testing.T) {
+	t.Parallel()
 	for _, threshold := range []int{1, 5, 10, 11, 25, 100} {
 		t.Run(fmt.Sprintf("threshold_%d", threshold), func(t *testing.T) {
 			m := NewManagerWithDataDir(t.TempDir())
@@ -81,6 +82,7 @@ func TestFlappingConfiguredThresholdGatesDispatch(t *testing.T) {
 }
 
 func TestFlappingHighThresholdPrunesExpiresAndRearms(t *testing.T) {
+	t.Parallel()
 	m := NewManagerWithDataDir(t.TempDir())
 	t.Cleanup(m.Stop)
 	cfg := m.GetConfig()
@@ -129,6 +131,7 @@ func TestFlappingHighThresholdPrunesExpiresAndRearms(t *testing.T) {
 }
 
 func TestFlappingLoweredThresholdBoundsRetainedHistory(t *testing.T) {
+	t.Parallel()
 	m := NewManagerWithDataDir(t.TempDir())
 	t.Cleanup(m.Stop)
 	cfg := m.GetConfig()
@@ -162,6 +165,7 @@ func TestFlappingLoweredThresholdBoundsRetainedHistory(t *testing.T) {
 // into an indefinitely latched episode, whether its observation window drained
 // or still contains the previous burst.
 func TestFlappingCleanupReleasesAndRearmsDelivery(t *testing.T) {
+	t.Parallel()
 	for _, sweep := range []struct {
 		name string
 		run  func(*Manager)
@@ -272,6 +276,7 @@ func TestFlappingCleanupReleasesAndRearmsDelivery(t *testing.T) {
 }
 
 func TestFlappingCleanupKeepsUnexpiredAndOtherKeys(t *testing.T) {
+	t.Parallel()
 	for _, sweep := range []struct {
 		name string
 		run  func(*Manager)

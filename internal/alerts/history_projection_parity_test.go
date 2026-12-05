@@ -27,6 +27,7 @@ import (
 )
 
 func TestHistoryProjectionIncrementalReadersPreserveChronologyAndIsolation(t *testing.T) {
+	t.Parallel()
 	m := newHistoryParityManager(t)
 	store := m.eventLogStore()
 	at := time.Now().UTC().Add(-time.Hour).Truncate(time.Second)
@@ -185,12 +186,14 @@ func summarizeHistory(entries []Alert) []string {
 }
 
 func TestHistoryProjectionParityActiveAlert(t *testing.T) {
+	t.Parallel()
 	m := newHistoryParityManager(t)
 	contractRaiseGuestCPUAlert(t, m, "hp-vm-1", 95)
 	assertHistoryParity(t, m)
 }
 
 func TestHistoryProjectionParityResolvedAlert(t *testing.T) {
+	t.Parallel()
 	m := newHistoryParityManager(t)
 	cfg := m.GetConfig()
 	contractRaiseGuestCPUAlert(t, m, "hp-vm-2", 95)
@@ -200,6 +203,7 @@ func TestHistoryProjectionParityResolvedAlert(t *testing.T) {
 }
 
 func TestHistoryProjectionParityAcknowledgedAlert(t *testing.T) {
+	t.Parallel()
 	m := newHistoryParityManager(t)
 	alert := contractRaiseGuestCPUAlert(t, m, "hp-vm-3", 95)
 	if err := m.AcknowledgeAlert(alert.ID, "parity-user"); err != nil {
@@ -209,6 +213,7 @@ func TestHistoryProjectionParityAcknowledgedAlert(t *testing.T) {
 }
 
 func TestHistoryProjectionParityMultipleResources(t *testing.T) {
+	t.Parallel()
 	m := newHistoryParityManager(t)
 	cfg := m.GetConfig()
 	contractRaiseGuestCPUAlert(t, m, "hp-vm-4", 92)
@@ -219,6 +224,7 @@ func TestHistoryProjectionParityMultipleResources(t *testing.T) {
 }
 
 func TestHistoryProjectionParitySecondOccurrence(t *testing.T) {
+	t.Parallel()
 	m := newHistoryParityManager(t)
 	cfg := m.GetConfig()
 
@@ -243,6 +249,7 @@ func TestHistoryProjectionParitySecondOccurrence(t *testing.T) {
 }
 
 func TestHistoryProjectionWalksEveryLifecycleEventBeyondQueryCap(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	store, err := eventlog.OpenInMemory()
 	if err != nil {
@@ -487,6 +494,7 @@ func TestWindowedHistoryMatchesAWalkOfOnlyTheWindow(t *testing.T) {
 }
 
 func TestWindowedHistoryReusesTheFullHistoryFold(t *testing.T) {
+	t.Parallel()
 	m := newHistoryParityManager(t)
 	times := writeRandomHistory(t, m, 7, recentHistoryParityBase())
 	if _, ok := m.AlertHistoryFromEvents(time.Time{}, 0); !ok {
@@ -512,6 +520,7 @@ func TestWindowedHistoryReusesTheFullHistoryFold(t *testing.T) {
 }
 
 func TestHistoryReadResultsDoNotAliasTheSharedFold(t *testing.T) {
+	t.Parallel()
 	m := newHistoryParityManager(t)
 	base := recentHistoryParityBase()
 	times := writeRandomHistory(t, m, 11, base)
@@ -625,6 +634,7 @@ func historyEvidence(base time.Time, n int, newestIndex int) []operationaltrust.
 }
 
 func TestNewestHistoryEvidenceChoosesByObservationTime(t *testing.T) {
+	t.Parallel()
 	base := time.Date(2026, 9, 1, 0, 0, 0, 0, time.UTC)
 	if got := newestHistoryEvidence(nil); got != nil {
 		t.Fatalf("no evidence must stay nil, got %+v", got)
@@ -642,6 +652,7 @@ func TestNewestHistoryEvidenceChoosesByObservationTime(t *testing.T) {
 // A history entry carries only its newest evidence envelope, in the shared
 // fold as well as the response; the event log and the record keep everything.
 func TestHistoryEntriesKeepOnlyTheNewestEvidence(t *testing.T) {
+	t.Parallel()
 	m := newHistoryParityManager(t)
 	store := m.eventLogStore()
 	start := recentHistoryParityBase()
@@ -700,6 +711,7 @@ func TestHistoryEntriesKeepOnlyTheNewestEvidence(t *testing.T) {
 }
 
 func TestHistoryOverlayKeepsOnlyTheNewestEvidence(t *testing.T) {
+	t.Parallel()
 	start := recentHistoryParityBase()
 	m := newHistoryParityManager(t)
 	m.mu.Lock()
@@ -723,6 +735,7 @@ func TestHistoryOverlayKeepsOnlyTheNewestEvidence(t *testing.T) {
 
 // A separate test: two newTestManager calls on one t deadlock.
 func TestHistoryFallbackKeepsOnlyTheNewestEvidence(t *testing.T) {
+	t.Parallel()
 	start := time.Date(2026, 9, 1, 0, 0, 0, 0, time.UTC)
 	fallback := newTestManager(t)
 	fallback.SetEventLog(nil) // read the JSON-backed history, not a projection

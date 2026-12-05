@@ -21,6 +21,7 @@ func hasAlertWithPrefix(alerts []Alert, prefix string) bool {
 }
 
 func TestDockerSupervisorAliasClearsOnlyItsOldImageUpdateAlert(t *testing.T) {
+	t.Parallel()
 	m := NewManagerWithDataDir(t.TempDir())
 	t.Cleanup(m.Stop)
 	host := models.DockerHost{ID: "home-lab", Runtime: "docker"}
@@ -479,6 +480,7 @@ func TestCheckDockerContainerImageUpdate(t *testing.T) {
 }
 
 func TestCheckDockerContainerImageUpdatePreservesDelayAcrossHostIDChange(t *testing.T) {
+	t.Parallel()
 	m := NewManager()
 	m.mu.Lock()
 	m.config.DockerDefaults.UpdateAlertDelayHours = 24
@@ -552,6 +554,7 @@ func TestCheckDockerContainerImageUpdatePreservesDelayAcrossHostIDChange(t *test
 // The Pro license gating tests were removed when update alerts became free.
 
 func TestDockerUpdateTrackingCleanup(t *testing.T) {
+	t.Parallel()
 	m := NewManager()
 
 	hostID := "docker-host-1"
@@ -664,6 +667,7 @@ func seedDockerUpdateAlert(t *testing.T, m *Manager, host models.DockerHost, con
 }
 
 func TestUpdateConfigClearsDockerContainerUpdateAlertsWhenDisabled(t *testing.T) {
+	t.Parallel()
 	m := NewManager()
 
 	host := models.DockerHost{
@@ -702,6 +706,7 @@ func TestUpdateConfigClearsDockerContainerUpdateAlertsWhenDisabled(t *testing.T)
 }
 
 func TestUpdateConfigKeepsDockerContainerUpdateAlertsWhenStillEnabled(t *testing.T) {
+	t.Parallel()
 	m := NewManager()
 
 	host := models.DockerHost{
@@ -748,6 +753,7 @@ func TestUpdateConfigKeepsDockerContainerUpdateAlertsWhenStillEnabled(t *testing
 }
 
 func TestEvaluateDockerContainerClearsUpdateAlertWhenOverrideDisabled(t *testing.T) {
+	t.Parallel()
 	m := NewManager()
 
 	host := models.DockerHost{
@@ -789,6 +795,7 @@ func TestEvaluateDockerContainerClearsUpdateAlertWhenOverrideDisabled(t *testing
 }
 
 func TestDockerUpdateTrackingHostKeyFallbackOrder(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name string
 		host models.DockerHost
@@ -855,6 +862,7 @@ func TestDockerUpdateTrackingHostKeyFallbackOrder(t *testing.T) {
 }
 
 func TestDockerUpdateTrackingContainerKeyFallbackOrder(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name      string
 		container models.DockerContainer
@@ -906,6 +914,7 @@ func TestDockerUpdateTrackingContainerKeyFallbackOrder(t *testing.T) {
 // not silently spend another entire delay window below threshold. Exercise the
 // public host checker, both checkpoints, real housekeeping and lifecycle events.
 func TestDockerUpdateRestartRestoresActivePendingAge(t *testing.T) {
+	t.Parallel()
 	for _, durable := range []bool{false, true} {
 		for _, delay := range []int{24, 48} {
 			for _, acknowledged := range []bool{false, true} {

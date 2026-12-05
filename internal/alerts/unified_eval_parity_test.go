@@ -28,6 +28,7 @@ func disableTestTimeThresholds(m *Manager) {
 // produces the same alerts as a direct evaluateUnifiedMetrics call for
 // standard metrics (CPU, memory, disk, I/O).
 func TestParityCheckGuestUsesEvaluateUnifiedMetrics(t *testing.T) {
+	t.Parallel()
 	// Create two managers with identical config
 	guestMgr := newUnifiedEvalParityManager(t)
 	unifiedMgr := newUnifiedEvalParityManager(t)
@@ -93,6 +94,7 @@ func TestParityCheckGuestUsesEvaluateUnifiedMetrics(t *testing.T) {
 // TestParityCheckNodeUsesEvaluateUnifiedMetrics verifies that CheckNode
 // produces the same metric alerts as evaluateUnifiedMetrics for CPU, memory, disk.
 func TestParityCheckNodeUsesEvaluateUnifiedMetrics(t *testing.T) {
+	t.Parallel()
 	nodeMgr := newUnifiedEvalParityManager(t)
 	unifiedMgr := newUnifiedEvalParityManager(t)
 
@@ -148,6 +150,7 @@ func TestParityCheckNodeUsesEvaluateUnifiedMetrics(t *testing.T) {
 // TestParityCheckPBSUsesEvaluateUnifiedMetrics verifies that CheckPBS
 // produces the same metric alerts as evaluateUnifiedMetrics for CPU, memory.
 func TestParityCheckPBSUsesEvaluateUnifiedMetrics(t *testing.T) {
+	t.Parallel()
 	pbsMgr := newUnifiedEvalParityManager(t)
 	unifiedMgr := newUnifiedEvalParityManager(t)
 
@@ -201,6 +204,7 @@ func TestParityCheckPBSUsesEvaluateUnifiedMetrics(t *testing.T) {
 }
 
 func TestSmokeUnifiedEvaluatorActiveEndToEnd(t *testing.T) {
+	t.Parallel()
 	m := newUnifiedEvalParityManager(t)
 
 	cfg := m.GetConfig()
@@ -238,6 +242,7 @@ func TestSmokeUnifiedEvaluatorActiveEndToEnd(t *testing.T) {
 }
 
 func TestSmokeAlertDisableGatesUnifiedEvaluation(t *testing.T) {
+	t.Parallel()
 	m := newUnifiedEvalParityManager(t)
 
 	cfg := m.GetConfig()
@@ -259,6 +264,7 @@ func TestSmokeAlertDisableGatesUnifiedEvaluation(t *testing.T) {
 }
 
 func TestSmokeReenableProducesCorrectAlerts(t *testing.T) {
+	t.Parallel()
 	m := newUnifiedEvalParityManager(t)
 
 	cfg := m.GetConfig()

@@ -7,6 +7,7 @@ import (
 )
 
 func TestNormalizePoweredOffSeverity(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name     string
 		input    AlertLevel
@@ -65,6 +66,7 @@ func TestNormalizePoweredOffSeverity(t *testing.T) {
 }
 
 func TestCloneMetadata_Nil(t *testing.T) {
+	t.Parallel()
 	result := cloneMetadata(nil)
 	if result != nil {
 		t.Errorf("cloneMetadata(nil) = %v, want nil", result)
@@ -72,6 +74,7 @@ func TestCloneMetadata_Nil(t *testing.T) {
 }
 
 func TestCloneMetadata_Empty(t *testing.T) {
+	t.Parallel()
 	src := map[string]interface{}{}
 	result := cloneMetadata(src)
 	if result == nil {
@@ -83,6 +86,7 @@ func TestCloneMetadata_Empty(t *testing.T) {
 }
 
 func TestCloneMetadata_SimpleValues(t *testing.T) {
+	t.Parallel()
 	src := map[string]interface{}{
 		"string":  "hello",
 		"int":     42,
@@ -111,6 +115,7 @@ func TestCloneMetadata_SimpleValues(t *testing.T) {
 }
 
 func TestCloneMetadata_NestedMap(t *testing.T) {
+	t.Parallel()
 	src := map[string]interface{}{
 		"outer": map[string]interface{}{
 			"inner": "value",
@@ -140,6 +145,7 @@ func TestCloneMetadata_NestedMap(t *testing.T) {
 }
 
 func TestCloneMetadataValue_StringSlice(t *testing.T) {
+	t.Parallel()
 	src := []string{"a", "b", "c"}
 	result := cloneMetadataValue(src)
 
@@ -160,6 +166,7 @@ func TestCloneMetadataValue_StringSlice(t *testing.T) {
 }
 
 func TestCloneMetadataValue_IntSlice(t *testing.T) {
+	t.Parallel()
 	src := []int{1, 2, 3}
 	result := cloneMetadataValue(src)
 
@@ -180,6 +187,7 @@ func TestCloneMetadataValue_IntSlice(t *testing.T) {
 }
 
 func TestCloneMetadataValue_FloatSlice(t *testing.T) {
+	t.Parallel()
 	src := []float64{1.1, 2.2, 3.3}
 	result := cloneMetadataValue(src)
 
@@ -200,6 +208,7 @@ func TestCloneMetadataValue_FloatSlice(t *testing.T) {
 }
 
 func TestCloneMetadataValue_InterfaceSlice(t *testing.T) {
+	t.Parallel()
 	src := []interface{}{"a", 1, 3.14}
 	result := cloneMetadataValue(src)
 
@@ -220,6 +229,7 @@ func TestCloneMetadataValue_InterfaceSlice(t *testing.T) {
 }
 
 func TestCloneMetadataValue_MapStringString(t *testing.T) {
+	t.Parallel()
 	src := map[string]string{"key": "value", "foo": "bar"}
 	result := cloneMetadataValue(src)
 
@@ -241,6 +251,7 @@ func TestCloneMetadataValue_MapStringString(t *testing.T) {
 }
 
 func TestCloneMetadataValue_Primitives(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name  string
 		input interface{}
@@ -263,6 +274,7 @@ func TestCloneMetadataValue_Primitives(t *testing.T) {
 }
 
 func TestAlert_Clone_Nil(t *testing.T) {
+	t.Parallel()
 	var a *Alert
 	result := a.Clone()
 	if result != nil {
@@ -271,6 +283,7 @@ func TestAlert_Clone_Nil(t *testing.T) {
 }
 
 func TestAlert_Clone_BasicFields(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 	original := &Alert{
 		ID:           "test-alert-1",
@@ -340,6 +353,7 @@ func TestAlert_Clone_BasicFields(t *testing.T) {
 }
 
 func TestAlert_Clone_AckTime(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 	ackTime := now.Add(-1 * time.Hour)
 	original := &Alert{
@@ -367,6 +381,7 @@ func TestAlert_Clone_AckTime(t *testing.T) {
 }
 
 func TestAlert_Clone_LastNotified(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 	notified := now.Add(-30 * time.Minute)
 	original := &Alert{
@@ -388,6 +403,7 @@ func TestAlert_Clone_LastNotified(t *testing.T) {
 }
 
 func TestAlert_Clone_EscalationTimes(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 	original := &Alert{
 		ID:              "test-1",
@@ -417,6 +433,7 @@ func TestAlert_Clone_EscalationTimes(t *testing.T) {
 }
 
 func TestAlert_Clone_Metadata(t *testing.T) {
+	t.Parallel()
 	original := &Alert{
 		ID: "test-1",
 		Metadata: map[string]interface{}{
@@ -451,6 +468,7 @@ func TestAlert_Clone_Metadata(t *testing.T) {
 }
 
 func TestAlert_Clone_NilOptionalFields(t *testing.T) {
+	t.Parallel()
 	original := &Alert{
 		ID:              "test-1",
 		AckTime:         nil,
@@ -476,6 +494,7 @@ func TestAlert_Clone_NilOptionalFields(t *testing.T) {
 }
 
 func TestAlert_Clone_EmptyEscalationTimes(t *testing.T) {
+	t.Parallel()
 	original := &Alert{
 		ID:              "test-1",
 		EscalationTimes: []time.Time{},

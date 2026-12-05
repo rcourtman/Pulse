@@ -10,6 +10,7 @@ import (
 )
 
 func TestEstimateCapacityTrendRequiresCoverageAndRecentAgreement(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, time.August, 27, 12, 0, 0, 0, time.UTC)
 
 	t.Run("trusts a clean multi-day fill trend", func(t *testing.T) {
@@ -65,6 +66,7 @@ func TestEstimateCapacityTrendRequiresCoverageAndRecentAgreement(t *testing.T) {
 }
 
 func TestStorageForecastSharesLifecycleWithStaticUsageAlert(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	m.ClearActiveAlerts()
 	m.mu.Lock()
@@ -158,6 +160,7 @@ func TestStorageForecastSharesLifecycleWithStaticUsageAlert(t *testing.T) {
 }
 
 func TestStorageForecastTreatsUncertainEvidenceAsUnknown(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	m.ClearActiveAlerts()
 	m.mu.Lock()
@@ -194,6 +197,7 @@ func TestStorageForecastTreatsUncertainEvidenceAsUnknown(t *testing.T) {
 }
 
 func TestUnifiedStorageForecastUsesPlatformPolicyAndCanonicalIdentity(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	m.ClearActiveAlerts()
 	usage := &HysteresisThreshold{Trigger: 85, Clear: 75}

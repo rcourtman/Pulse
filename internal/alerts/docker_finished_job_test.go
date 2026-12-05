@@ -34,6 +34,7 @@ func dockerStateAlertID(host models.DockerHost) string {
 // A migration or init container that exits 0 under a policy that leaves it
 // down has finished. It is not a stopped service and raises no state alert.
 func TestDockerContainerStateLeavesFinishedJobsAlone(t *testing.T) {
+	t.Parallel()
 	for _, policy := range []string{"no", "on-failure", " On-Failure "} {
 		t.Run(policy, func(t *testing.T) {
 			m := newTestManager(t)
@@ -59,6 +60,7 @@ func TestDockerContainerStateLeavesFinishedJobsAlone(t *testing.T) {
 // Every other exited container still alerts: a failure, an OOM kill, a
 // container Docker would have restarted, and one whose policy is unknown.
 func TestDockerContainerStateStillAlertsOnStoppedServices(t *testing.T) {
+	t.Parallel()
 	oomKilled := true
 	cases := []struct {
 		name      string
@@ -94,6 +96,7 @@ func TestDockerContainerStateStillAlertsOnStoppedServices(t *testing.T) {
 // Only "exited" can be a finished job. A container that was created and
 // never started, or is dead, still alerts whatever its exit code and policy.
 func TestDockerContainerStateFinishedRuleCoversExitedOnly(t *testing.T) {
+	t.Parallel()
 	for _, state := range []string{"created", "dead", "paused"} {
 		t.Run(state, func(t *testing.T) {
 			m := newTestManager(t)
@@ -120,6 +123,7 @@ func TestDockerContainerStateFinishedRuleCoversExitedOnly(t *testing.T) {
 // reports that the container is a finished job, which is what happens when
 // an agent is updated to one that sends the policy.
 func TestDockerContainerStateClearsWhenFinishedJobIsRecognised(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	container := ranFor(models.DockerContainer{
 		ID:       "job-2",
@@ -147,6 +151,7 @@ func TestDockerContainerStateClearsWhenFinishedJobIsRecognised(t *testing.T) {
 // A severity chosen on the container's own row is an explicit request to
 // hear whenever it is not running, finished or not.
 func TestDockerContainerStateOwnSeverityStillAlertsOnFinishedJobs(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	cfg := m.GetConfig()
 	cfg.Overrides = map[string]ThresholdConfig{
@@ -178,6 +183,7 @@ func TestDockerContainerStateOwnSeverityStillAlertsOnFinishedJobs(t *testing.T) 
 // A CPU-only override carries no severity of its own, so it does not turn
 // the alert back on for a finished job.
 func TestDockerContainerStateMetricOverrideLeavesFinishedJobsAlone(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	cfg := m.GetConfig()
 	cfg.Overrides = map[string]ThresholdConfig{
@@ -207,6 +213,7 @@ func TestDockerContainerStateMetricOverrideLeavesFinishedJobsAlone(t *testing.T)
 // is what tells it from a job: it still alerts. So does a container whose
 // run time is unknown.
 func TestDockerContainerStateStillAlertsOnLongRunningServiceStoppedCleanly(t *testing.T) {
+	t.Parallel()
 	base := models.DockerContainer{
 		ID:            "svc-2",
 		Name:          "jellyfin",

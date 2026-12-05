@@ -12,6 +12,7 @@ import (
 // Equal size and safe permissions do not establish checkpoint identity. A
 // valid but stale record must be repaired even when metadata looks unchanged.
 func TestActiveMirrorRepairsSameSizeStaleContent(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	m := &Manager{alertsDir: dir}
 	alerts := []*Alert{{ID: "a", Acknowledged: true, AckUser: "operator"}}
@@ -57,6 +58,7 @@ func TestActiveMirrorRepairsSameSizeStaleContent(t *testing.T) {
 }
 
 func TestActiveMirrorUnchangedRepairsUnsafeDestination(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []string{"permissions", "symlink"} {
 		t.Run(kind, func(t *testing.T) {
 			dir := t.TempDir()

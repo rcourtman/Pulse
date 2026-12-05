@@ -120,6 +120,7 @@ func TestHistoryManagerOnAlertConcurrentRegistrationAndDispatch(t *testing.T) {
 }
 
 func TestHistoryManagerStopIdempotent(t *testing.T) {
+	t.Parallel()
 	hm := newTestHistoryManager(t)
 	hm.saveTicker = time.NewTicker(time.Hour)
 

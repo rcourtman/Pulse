@@ -12,6 +12,7 @@ import (
 // cooldown must produce a second history row, not fold into the first.
 // Refs #1497 follow-up: history frozen at the v6.2.0 upgrade date.
 func TestHistoryNewOccurrenceAfterResolveAppendsRow(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 
 	fire := func() {
@@ -57,6 +58,7 @@ func TestHistoryNewOccurrenceAfterResolveAppendsRow(t *testing.T) {
 // the previous occurrence's resolved row and the history dedup then merged
 // every recurrence into that first row forever. Refs #1497.
 func TestHistoryMetricNewOccurrenceAfterResolveAppendsRow(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 
 	m.mu.Lock()

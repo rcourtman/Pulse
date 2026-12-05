@@ -12,6 +12,7 @@ import (
 // SetBackupIntentContextResolver. Each arm uses t.Run so the test name
 // prefix matches the -run filter requested by the task brief.
 func TestBranchcov0721amIntentPolicyManager(t *testing.T) {
+	t.Parallel()
 	const wantSchema = CurrentAlertIntentPolicySchemaVersion
 
 	// validBranchcov0721amDoc builds a document that is guaranteed to pass

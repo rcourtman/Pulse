@@ -20,6 +20,7 @@ import (
 // the three sources. Each threshold/spec source carries a distinct value so
 // the expected result pins exactly which arm produced it.
 func TestBranchcov0724pmMetricClearThreshold(t *testing.T) {
+	t.Parallel()
 	recoveryVal := 41.0
 	cases := []struct {
 		name      string
@@ -102,6 +103,7 @@ func TestBranchcov0724pmMetricClearThreshold(t *testing.T) {
 // assert that the default arm returns the ORIGINAL (un-trimmed) input, which
 // is an observable distinction from the trimmed cases.
 func TestBranchcov0724pmResourceTypeLabel(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name string
 		in   string
@@ -144,6 +146,7 @@ func TestBranchcov0724pmResourceTypeLabel(t *testing.T) {
 // drive: nil spec, the "above" boundary (>=), the "below" direction and its
 // boundary (<=), and the default/invalid-direction arm.
 func TestBranchcov0724pmAlertspecsMetricTriggered(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name     string
 		spec     *alertspecs.MetricThresholdSpec

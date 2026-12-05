@@ -12,6 +12,7 @@ import (
 // empty-input early-return arm and re-assert the happy path with a concrete,
 // distinct value.
 func TestBranchcov0724pmCanonicalPoweredStateSpecID(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name       string
 		resourceID string
@@ -42,6 +43,7 @@ func TestBranchcov0724pmCanonicalPoweredStateSpecID(t *testing.T) {
 // sub-condition is independently exercised, plus the happy path with distinct
 // values.
 func TestBranchcov0724pmCanonicalDiscreteStateSpecID(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name       string
 		resourceID string
@@ -86,6 +88,7 @@ func TestBranchcov0724pmCanonicalDiscreteStateSpecID(t *testing.T) {
 // reaches the happy path. These cases drive the empty-resourceID early-return
 // arm and re-assert the happy path.
 func TestBranchcov0724pmCanonicalServiceGapSpecID(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name       string
 		resourceID string
@@ -116,6 +119,7 @@ func TestBranchcov0724pmCanonicalServiceGapSpecID(t *testing.T) {
 // the canonical key is "" so the distinct fallback must be returned -- and
 // re-assert the happy path with a concrete expected canonical key.
 func TestBranchcov0724pmCanonicalTrackingKeyForSpec(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name     string
 		spec     alertspecs.ResourceAlertSpec
@@ -173,6 +177,7 @@ func TestBranchcov0724pmCanonicalTrackingKeyForSpec(t *testing.T) {
 // an ID whose post-"::" suffix lands in the target switch arm. Each case uses a
 // distinct resourceID/specID so the expected kind is unambiguous.
 func TestBranchcov0724pmInferCanonicalKindFromLegacyAlert(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name  string
 		alert *Alert

@@ -10,6 +10,7 @@ import (
 )
 
 func TestAlertSnoozeIsDurableAndEnforcedByDeliveryPolicy(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	store, err := eventlog.OpenInMemory()
 	if err != nil {
@@ -90,6 +91,7 @@ func TestAlertSnoozeIsDurableAndEnforcedByDeliveryPolicy(t *testing.T) {
 }
 
 func TestUnsnoozeRestoresAcknowledgedState(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	now := time.Now().UTC()
 	alert := &Alert{ID: "memory:vm/100", CanonicalState: "memory:vm/100", CanonicalSpecID: "memory", Type: "memory", Level: AlertLevelWarning, ResourceID: "vm/100", ResourceName: "vm-100", StartTime: now, LastSeen: now}
@@ -112,6 +114,7 @@ func TestUnsnoozeRestoresAcknowledgedState(t *testing.T) {
 }
 
 func TestSnoozeExpiryResumesEscalationWithoutReplayingMissedLevels(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	// Keep fixture timestamps inside the 90-day eventlog retention window.
 	now := time.Now().UTC().Truncate(time.Second).Add(-2 * time.Hour)

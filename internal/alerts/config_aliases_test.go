@@ -7,6 +7,7 @@ import (
 )
 
 func TestAlertConfigUnmarshal_LegacyHostAliasesIgnored(t *testing.T) {
+	t.Parallel()
 	payload := []byte(`{
 		"hostDefaults": {
 			"cpu": {"trigger": 91, "clear": 86}
@@ -62,6 +63,7 @@ func TestAlertConfigUnmarshal_LegacyHostAliasesIgnored(t *testing.T) {
 }
 
 func TestAlertConfigUnmarshal_CanonicalKeysTakePrecedence(t *testing.T) {
+	t.Parallel()
 	payload := []byte(`{
 		"agentDefaults": {
 			"cpu": {"trigger": 88, "clear": 83}
@@ -113,6 +115,7 @@ func TestAlertConfigUnmarshal_CanonicalKeysTakePrecedence(t *testing.T) {
 }
 
 func TestAlertConfigMarshal_UsesCanonicalAgentKeys(t *testing.T) {
+	t.Parallel()
 	cfg := AlertConfig{
 		AgentDefaults: ThresholdConfig{
 			CPU: &HysteresisThreshold{Trigger: 80, Clear: 75},

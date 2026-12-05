@@ -53,6 +53,7 @@ func snapshotEvent(t *testing.T, eventType string, alert Alert, at time.Time) ev
 }
 
 func TestReplayLifecycleEventsFollowsDurableIDsAndKeepsStoredFacts(t *testing.T) {
+	t.Parallel()
 	m, store, deliveries := replayOrderManager(t)
 	base := time.Now().UTC().Add(-6 * time.Hour).Truncate(time.Second)
 	ack := base.Add(time.Minute)
@@ -193,6 +194,7 @@ func TestReplayLifecycleEventsReturnsVisitorErrorAndBoundsConcurrentAppends(t *t
 }
 
 func TestLifecycleWatermarkIgnoresLegacyTimeOrderedCursor(t *testing.T) {
+	t.Parallel()
 	m, store, _ := replayOrderManager(t)
 	const consumer = "upgrade-consumer"
 
@@ -233,6 +235,7 @@ func TestLifecycleWatermarkIgnoresLegacyTimeOrderedCursor(t *testing.T) {
 }
 
 func TestLifecycleWatermarkPreservesEmptyNameValidation(t *testing.T) {
+	t.Parallel()
 	m, store, _ := replayOrderManager(t)
 	if err := store.SetProjectionWatermark("", 5); err == nil {
 		t.Fatal("generic store accepted an empty consumer name")

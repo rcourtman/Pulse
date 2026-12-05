@@ -76,6 +76,7 @@ func testPolicyConfigMatrix() AlertConfig {
 }
 
 func TestEffectiveAlertPolicyMatchesLegacyThresholdResolution(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	m.mu.Lock()
 	m.config = testPolicyConfigMatrix()
@@ -112,6 +113,7 @@ func TestEffectiveAlertPolicyMatchesLegacyThresholdResolution(t *testing.T) {
 }
 
 func TestEffectiveAlertPolicyMatchesGuestResolutionWithCustomRules(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	m.mu.Lock()
 	m.config = testPolicyConfigMatrix()
@@ -141,6 +143,7 @@ func TestEffectiveAlertPolicyMatchesGuestResolutionWithCustomRules(t *testing.T)
 }
 
 func TestEffectiveAlertPolicyMatchesStorageAliasResolution(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	m.mu.Lock()
 	m.config = testPolicyConfigMatrix()
@@ -156,6 +159,7 @@ func TestEffectiveAlertPolicyMatchesStorageAliasResolution(t *testing.T) {
 }
 
 func TestEffectiveAlertPolicySwitchesMatchLegacyBooleans(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	m.mu.Lock()
 	m.config = testPolicyConfigMatrix()

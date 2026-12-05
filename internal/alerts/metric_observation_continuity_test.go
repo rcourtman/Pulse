@@ -394,6 +394,7 @@ func TestUnifiedMetricObservationGapCoversRejectedAndAbsentValues(t *testing.T) 
 }
 
 func TestGuestFilesystemGapMatchesMigratedAndEmptyInventory(t *testing.T) {
+	t.Parallel()
 	m, elapsed := continuityManager(t, true)
 	threshold := &HysteresisThreshold{Trigger: 80, Clear: 70}
 	ids := []string{"site:oldnode:105-disk-root", "site:othernode:105-disk-data", "site:oldnode:1050-disk-root", "elsewhere:oldnode:105-disk-root"}

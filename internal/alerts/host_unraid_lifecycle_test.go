@@ -16,6 +16,7 @@ import (
 )
 
 func TestHostCustomSensorAlertLifecycle(t *testing.T) {
+	t.Parallel()
 	manager := newTestManager(t)
 	manager.ClearActiveAlerts()
 	value := 23.0
@@ -79,6 +80,7 @@ func TestHostCustomSensorAlertLifecycle(t *testing.T) {
 }
 
 func TestHostCustomSensorErrorCanBeReportOnly(t *testing.T) {
+	t.Parallel()
 	manager := newTestManager(t)
 	manager.ClearActiveAlerts()
 	host := models.Host{
@@ -102,6 +104,7 @@ func TestHostCustomSensorErrorCanBeReportOnly(t *testing.T) {
 }
 
 func TestHandleHostOfflineExpiresUnraidOperationAlertBeforeConnectivityConfirmation(t *testing.T) {
+	t.Parallel()
 	manager := newTestManager(t)
 	manager.ClearActiveAlerts()
 	host := models.Host{
@@ -137,6 +140,7 @@ func TestHandleHostOfflineExpiresUnraidOperationAlertBeforeConnectivityConfirmat
 }
 
 func TestHandleHostTelemetryExpiredPreservesStaticStorageRisk(t *testing.T) {
+	t.Parallel()
 	t.Run("Unraid no-parity risk survives transient check expiry", func(t *testing.T) {
 		manager := newTestManager(t)
 		manager.ClearActiveAlerts()
@@ -207,6 +211,7 @@ func TestHandleHostTelemetryExpiredPreservesStaticStorageRisk(t *testing.T) {
 }
 
 func TestCheckHostClearsDiskTemperatureAlertsWhenThresholdTurnsOff(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name    string
 		turnOff func(m *Manager, hostID string)
@@ -266,6 +271,7 @@ func TestCheckHostClearsDiskTemperatureAlertsWhenThresholdTurnsOff(t *testing.T)
 }
 
 func TestHostDiskTemperatureAlertsClearWhenAgentLeaves(t *testing.T) {
+	t.Parallel()
 	t.Run("agent removed", func(t *testing.T) {
 		m := configureDiskTempTypeHostManager(t)
 		host := hostWithSMARTDiskTemp("host-temp-removed", "sata", 60)
@@ -301,6 +307,7 @@ func TestHostDiskTemperatureAlertsClearWhenAgentLeaves(t *testing.T) {
 }
 
 func TestCheckHostClearsDiskTemperatureAlertWhenDiskLeavesSMARTReport(t *testing.T) {
+	t.Parallel()
 	const hostID = "host-temp-absent"
 	smartDisk := func(device string, temperature int) models.HostDiskSMART {
 		return models.HostDiskSMART{Device: device, Model: "test-disk", Type: "sata", Temperature: temperature}
@@ -454,6 +461,7 @@ func TestCheckHostClearsDiskTemperatureAlertWhenDiskLeavesSMARTReport(t *testing
 }
 
 func TestConfigSaveResolvesDiskTemperatureAlertAgainstItsDiskTypeThreshold(t *testing.T) {
+	t.Parallel()
 	m := configureDiskTempTypeHostManager(t)
 
 	m.mu.Lock()
@@ -486,6 +494,7 @@ func TestConfigSaveResolvesDiskTemperatureAlertAgainstItsDiskTypeThreshold(t *te
 }
 
 func TestConfigSaveKeepsDiskTemperatureAlertWithoutDiskType(t *testing.T) {
+	t.Parallel()
 	m := configureDiskTempTypeHostManager(t)
 
 	m.mu.Lock()
@@ -521,6 +530,7 @@ func TestConfigSaveKeepsDiskTemperatureAlertWithoutDiskType(t *testing.T) {
 }
 
 func TestConfigSaveKeepsAlertTheEvaluatorKeepsWithoutRecoveryBand(t *testing.T) {
+	t.Parallel()
 	// Normalization keeps a 70/75 entry, and the evaluator treats a clear
 	// level at or above the trigger as no recovery band, firing from 70C.
 	for _, reading := range []int{72, 70} {
@@ -568,6 +578,7 @@ func unraidTempAlertID(device string) string {
 }
 
 func TestCheckHostJudgesTheUnraidTemperatureADiskShows(t *testing.T) {
+	t.Parallel()
 	cool := models.HostDiskSMART{Device: "sda", Model: "cool-disk", Serial: "COOL-1", Type: "sata", Temperature: 40}
 	coolUnraid := models.HostUnraidDisk{Name: "disk1", Device: "/dev/sda", Serial: "COOL-1", Transport: "sata", Temperature: 40}
 	hot := models.HostUnraidDisk{Name: "disk2", Device: "/dev/sdc", Model: "hot-disk", Serial: "HOT-1", Transport: "sata", Temperature: 60}
@@ -716,6 +727,7 @@ func TestCheckHostJudgesTheUnraidTemperatureADiskShows(t *testing.T) {
 }
 
 func TestCheckHostHoldsUnraidDiskTemperatureAlertUntilAReadingOrDeparture(t *testing.T) {
+	t.Parallel()
 	cool := models.HostDiskSMART{Device: "sda", Model: "cool-disk", Serial: "COOL-1", Type: "sata", Temperature: 40}
 	hot := models.HostUnraidDisk{Name: "disk2", Device: "/dev/sdc", Model: "hot-disk", Serial: "HOT-1", Transport: "sata", Temperature: 60}
 	alertID := unraidTempAlertID("sdc")
@@ -817,6 +829,7 @@ func TestCheckHostHoldsUnraidDiskTemperatureAlertUntilAReadingOrDeparture(t *tes
 }
 
 func TestJudgedHostDiskTemperatureOutranks(t *testing.T) {
+	t.Parallel()
 	sata := &HysteresisThreshold{Trigger: 55, Clear: 50}
 	sas := &HysteresisThreshold{Trigger: 65, Clear: 60}
 	noBand := &HysteresisThreshold{Trigger: 55, Clear: 55}
@@ -859,6 +872,7 @@ func hasAlertType(alerts []Alert, alertType string) bool {
 }
 
 func TestHostCustomSensorEscalationDelivery(t *testing.T) {
+	t.Parallel()
 	for _, policy := range []string{"ready", "acknowledged", "snoozed", "rate-limited", "flapping", "inactive"} {
 		t.Run(policy, func(t *testing.T) {
 			m := newTestManager(t)
@@ -964,6 +978,7 @@ func TestHostCustomSensorEscalationDelivery(t *testing.T) {
 // policy that never touches the machine. platformType keeps every one of
 // them linked to the agent's page.
 func TestHostChildAlertsNameTheirOwnResourceType(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	m.ClearActiveAlerts()
 	m.mu.Lock()
@@ -1071,6 +1086,7 @@ func TestHostChildAlertsNameTheirOwnResourceType(t *testing.T) {
 // the agent switches, so resolving them here would re-raise and re-notify
 // on the next report.
 func TestHostChildAlertsIgnoreOtherPlatformSwitchesOnConfigSave(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	m.ClearActiveAlerts()
 	m.mu.Lock()
@@ -1145,6 +1161,7 @@ func TestHostChildAlertsIgnoreOtherPlatformSwitchesOnConfigSave(t *testing.T) {
 // agent type. Child alerts no longer carry the agent type, so they must keep
 // the agent: id their canonical spec gives them.
 func TestHostChildAlertsSurviveProxmoxNodeCleanup(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	m.ClearActiveAlerts()
 	pending := int64(2)
@@ -1198,6 +1215,7 @@ func TestHostChildAlertsSurviveProxmoxNodeCleanup(t *testing.T) {
 // Disabling between two reports is a real policy interval even when there is
 // no firing alert for UpdateConfig to visit. Linked overrides keep precedence.
 func TestDiskTemperaturePendingConfigDisablement(t *testing.T) {
+	t.Parallel()
 	for _, explicit := range []bool{false, true} {
 		for _, scope := range []string{"global", "agent-default", "all-agents", "host", "host-disabled", "node", "vm", "container", "type", "unrelated"} {
 			t.Run(fmt.Sprintf("%s/explicit=%v", scope, explicit), func(t *testing.T) {
@@ -1275,6 +1293,7 @@ func TestDiskTemperaturePendingConfigDisablement(t *testing.T) {
 }
 
 func TestDiskTemperaturePendingRestartContextIsNotInvented(t *testing.T) {
+	t.Parallel()
 	m, elapsed := continuityManager(t, true)
 	host := hostWithSMARTDiskTemp("restored-temp", "sata", 85)
 	id := hostDiskTemperatureResourceID(host.ID, host.Sensors.SMART[0].Device)
@@ -1305,6 +1324,7 @@ func TestDiskTemperaturePendingRestartContextIsNotInvented(t *testing.T) {
 }
 
 func TestDiskTemperatureCurrentCollectionAndOverrideControls(t *testing.T) {
+	t.Parallel()
 	for _, provenance := range []string{"legacy", "available", "other-field-only"} {
 		t.Run(provenance, func(t *testing.T) {
 			m, elapsed := continuityManager(t, false)
@@ -1341,6 +1361,7 @@ func TestDiskTemperatureCurrentCollectionAndOverrideControls(t *testing.T) {
 }
 
 func TestDiskTemperaturePendingContextCleanup(t *testing.T) {
+	t.Parallel()
 	for _, removal := range []bool{false, true} {
 		t.Run(fmt.Sprintf("removed=%v", removal), func(t *testing.T) {
 			m, _ := continuityManager(t, false)
@@ -1473,6 +1494,7 @@ func (f *smartLifecycleFixture) resolved(t *testing.T, ids ...string) {
 }
 
 func TestHostSMARTRiskMissingReportsPreserveOccurrenceAndCallbacks(t *testing.T) {
+	t.Parallel()
 	f := newSMARTLifecycleFixture(t)
 	if err := f.m.AcknowledgeAlert(f.healthID, "operator"); err != nil {
 		t.Fatal(err)
@@ -1505,6 +1527,7 @@ func TestHostSMARTRiskMissingReportsPreserveOccurrenceAndCallbacks(t *testing.T)
 }
 
 func TestHostSMARTRiskDepartureRequiresFreshConsecutiveReports(t *testing.T) {
+	t.Parallel()
 	for _, gap := range []string{"empty", "expiry", "present"} {
 		t.Run(gap, func(t *testing.T) {
 			f := newSMARTLifecycleFixture(t)
@@ -1541,6 +1564,7 @@ func TestHostSMARTRiskDepartureRequiresFreshConsecutiveReports(t *testing.T) {
 }
 
 func TestHostSMARTRiskRulesDisableBetweenReports(t *testing.T) {
+	t.Parallel()
 	f := newSMARTLifecycleFixture(t)
 	cfg := f.m.GetConfig()
 	off := 0
@@ -1580,6 +1604,7 @@ func TestHostSMARTRiskRulesDisableBetweenReports(t *testing.T) {
 }
 
 func TestHostSMARTRiskEmptyReportHonoursRuleOffAndLegacyUnknowns(t *testing.T) {
+	t.Parallel()
 	for _, metadata := range []string{"current", "legacy", "unknown"} {
 		t.Run(metadata, func(t *testing.T) {
 			f := newSMARTLifecycleFixture(t)
@@ -1611,6 +1636,7 @@ func TestHostSMARTRiskEmptyReportHonoursRuleOffAndLegacyUnknowns(t *testing.T) {
 }
 
 func TestHostSMARTRiskFilesystemAndHostLifecycleStayIndependent(t *testing.T) {
+	t.Parallel()
 	for _, action := range []string{"filesystem-absent", "node-link", "removed", "host-disabled", "agents-disabled", "host-isolation"} {
 		t.Run(action, func(t *testing.T) {
 			f := newSMARTLifecycleFixture(t)
@@ -1679,6 +1705,7 @@ func TestHostSMARTRiskFilesystemAndHostLifecycleStayIndependent(t *testing.T) {
 }
 
 func TestHostSMARTRiskFilesystemIdentityCannotSubstituteInventory(t *testing.T) {
+	t.Parallel()
 	for _, direction := range []string{"SMART-only", "filesystem-only"} {
 		t.Run(direction, func(t *testing.T) {
 			f := newSMARTLifecycleFixture(t)
@@ -1716,6 +1743,7 @@ func TestHostSMARTRiskFilesystemIdentityCannotSubstituteInventory(t *testing.T) 
 }
 
 func TestHostSMARTRiskRestartAndGlobalPauseRestartDeparture(t *testing.T) {
+	t.Parallel()
 	for _, gap := range []string{"restart", "global-pause"} {
 		t.Run(gap, func(t *testing.T) {
 			f := newSMARTLifecycleFixture(t)
@@ -1772,6 +1800,7 @@ func TestHostSMARTRiskRestartAndGlobalPauseRestartDeparture(t *testing.T) {
 // Upstream's shared Unraid readings must retain reviewed pending-grace
 // ownership even when no SMART row exists; genuine gaps still restart grace.
 func TestUnraidOnlyTemperatureRetainsPendingContinuity(t *testing.T) {
+	t.Parallel()
 	for _, explicit := range []bool{false, true} {
 		for _, gap := range []string{"continuous", "spun-down", "omitted", "type-off"} {
 			t.Run(fmt.Sprintf("%s/explicit=%v", gap, explicit), func(t *testing.T) {

@@ -101,6 +101,7 @@ func newHostNodeMembershipManager(t *testing.T) *Manager {
 }
 
 func TestHostAgentNodeMembershipTransitions(t *testing.T) {
+	t.Parallel()
 	m := newHostNodeMembershipManager(t)
 	nodes := []string{"site-a/pve", "site-b/pve", "missing", "", " site-a/pve "}
 	apply := func(link hostAgentNodeLink) {

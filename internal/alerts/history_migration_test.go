@@ -16,6 +16,7 @@ import (
 )
 
 func TestLegacyHistoryImportRetiresJSONAndServesEntries(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	m.UpdateConfig(contractTestConfig(m))
 
@@ -83,6 +84,7 @@ func TestLegacyHistoryImportRetiresJSONAndServesEntries(t *testing.T) {
 }
 
 func TestRetiredLegacyHistoryRecoversRecreatedEventDatabase(t *testing.T) {
+	t.Parallel()
 	dataDir := t.TempDir()
 	seed := NewManagerWithDataDir(dataDir)
 	past := time.Now().Add(-2 * time.Hour).UTC()
@@ -118,6 +120,7 @@ func TestRetiredLegacyHistoryRecoversRecreatedEventDatabase(t *testing.T) {
 }
 
 func TestLegacyHistoryImportRetryAfterRetirementFailureIsIdempotent(t *testing.T) {
+	t.Parallel()
 	dataDir := t.TempDir()
 	m := NewManagerWithDataDir(dataDir)
 	t.Cleanup(m.Stop)
@@ -179,6 +182,7 @@ func TestLegacyHistoryImportRetryAfterRetirementFailureIsIdempotent(t *testing.T
 }
 
 func TestLegacyHistoryImportUsesBackupAsRetryMarker(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 	past := time.Now().Add(-time.Hour)
 	m.historyManager.AddAlert(Alert{
@@ -227,6 +231,7 @@ func TestLegacyHistoryImportUsesBackupAsRetryMarker(t *testing.T) {
 }
 
 func TestLegacyHistoryImportKeepsMalformedSourceUntouched(t *testing.T) {
+	t.Parallel()
 	dataDir := t.TempDir()
 	alertsDir := filepath.Join(dataDir, "alerts")
 	if err := os.MkdirAll(alertsDir, 0o700); err != nil {
@@ -269,6 +274,7 @@ func TestLegacyHistoryImportKeepsMalformedSourceUntouched(t *testing.T) {
 }
 
 func TestLegacyHistoryImportKeepsUnidentifiableEntry(t *testing.T) {
+	t.Parallel()
 	dataDir := t.TempDir()
 	alertsDir := filepath.Join(dataDir, "alerts")
 	if err := os.MkdirAll(alertsDir, 0o700); err != nil {
@@ -322,6 +328,7 @@ func importedHistoryEventCount(t *testing.T, store *eventlog.Store) int {
 }
 
 func TestClearAlertHistoryTombstonesTheProjection(t *testing.T) {
+	t.Parallel()
 	m := newHistoryParityManager(t)
 	cfg := m.GetConfig()
 	contractRaiseGuestCPUAlert(t, m, "clear-vm-1", 95)
