@@ -983,6 +983,49 @@ class AlertingOutageHelpDocsTest(unittest.TestCase):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, data_flow)
 
+    def test_metrics_data_flow_covers_docker_tab_stale_source_banners(self) -> None:
+        data_flow = " ".join(
+            (ROOT / "docs/monitoring/METRICS_DATA_FLOW.md")
+            .read_text(encoding="utf-8")
+            .split()
+        )
+        apps = (
+            ROOT / "frontend-modern/src/features/docker/DockerApplications.tsx"
+        ).read_text(encoding="utf-8")
+        images = (
+            ROOT / "frontend-modern/src/features/docker/DockerImagesTable.tsx"
+        ).read_text(encoding="utf-8")
+        networks = (
+            ROOT / "frontend-modern/src/features/docker/DockerNetworksTable.tsx"
+        ).read_text(encoding="utf-8")
+        shared = (
+            ROOT / "frontend-modern/src/features/docker/DockerNativeTableShared.tsx"
+        ).read_text(encoding="utf-8")
+        identities = (
+            ROOT / "frontend-modern/src/features/docker/dockerHostIdentity.tsx"
+        ).read_text(encoding="utf-8")
+
+        self.assertIn("Some Compose application readings are stale.", apps)
+        self.assertIn("Some Docker image readings are stale.", images)
+        self.assertIn("Some Docker network readings are stale.", networks)
+        self.assertIn("Some Docker storage readings are stale.", shared)
+        self.assertIn("Some Docker Swarm readings are stale.", shared)
+        self.assertIn("sourceLabel: 'Docker'", shared)
+        self.assertIn("moreNoun: ['more host', 'more hosts']", shared)
+        self.assertIn('aria-live="off"', shared)
+        self.assertIn("createDockerSwarmStaleBannerScope", identities)
+
+        for phrase in (
+            "live-ticking `Last Docker reading: ...` detail line naming up to three quiet hosts or Swarm managers longest silence first and counting remaining hosts (`more host` / `more hosts`, without re-announcing the status region)",
+            "**Docker → Applications** (`/docker/applications`: **Some Compose application readings are stale.** `Affected service, container, and status figures reflect the last successful Docker report, not current conditions.`)",
+            "**Docker → Images** (`/docker/images`: **Some Docker image readings are stale.** `Image inventory, container usage, and update-check figures reflect the last successful Docker report, not current conditions.`)",
+            "**Docker → Networks** (`/docker/networks`: **Some Docker network readings are stale.** `Attached containers, subnets, and network state reflect the last successful Docker report, not current conditions.`)",
+            "**Docker → Storage** (`/docker/storage`, unified across engine disk usage and volumes: **Some Docker storage readings are stale.** `Disk usage, reclaimable space, and volume figures reflect the last successful Docker report, not current conditions.`)",
+            "**Docker → Swarm** (`/docker/swarm`, one unified banner across active Services, Tasks, Swarm Nodes, Secrets, and Configs sections: **Some Docker Swarm readings are stale.** `Service replicas, task states, Swarm nodes, and secret or config metadata reflect the last successful Docker report, not current conditions.`)",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, data_flow)
+
     def test_prometheus_agent_report_apply_age_help_matches_runtime_source(
         self,
     ) -> None:
