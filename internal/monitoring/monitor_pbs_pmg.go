@@ -310,6 +310,8 @@ func (m *Monitor) pollPBSInstance(ctx context.Context, instanceName string, clie
 	skipped := false
 	if m.pollMetrics != nil {
 		m.pollMetrics.IncInFlight("pbs")
+		// Keep the poll visible until outcome accounting and publication finish.
+		defer m.pollMetrics.DecInFlight("pbs")
 	}
 	defer func() {
 		if recovered := recover(); recovered != nil {
@@ -320,9 +322,6 @@ func (m *Monitor) pollPBSInstance(ctx context.Context, instanceName string, clie
 				Interface("panic", recovered).
 				Stack().
 				Msg("Recovered from panic in monitoring goroutine")
-		}
-		if m.pollMetrics != nil {
-			m.pollMetrics.DecInFlight("pbs")
 		}
 		if skipped {
 			return
@@ -1020,6 +1019,8 @@ func (m *Monitor) pollPMGInstance(ctx context.Context, instanceName string, clie
 	skipped := false
 	if m.pollMetrics != nil {
 		m.pollMetrics.IncInFlight("pmg")
+		// Keep the poll visible until scheduler and freshness accounting finish.
+		defer m.pollMetrics.DecInFlight("pmg")
 	}
 	defer func() {
 		if recovered := recover(); recovered != nil {
@@ -1030,9 +1031,6 @@ func (m *Monitor) pollPMGInstance(ctx context.Context, instanceName string, clie
 				Interface("panic", recovered).
 				Stack().
 				Msg("Recovered from panic in monitoring goroutine")
-		}
-		if m.pollMetrics != nil {
-			m.pollMetrics.DecInFlight("pmg")
 		}
 		if skipped {
 			return
