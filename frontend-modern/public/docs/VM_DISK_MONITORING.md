@@ -580,7 +580,11 @@ its observation time: a retained History sample or an agent's recent contact
 is not proof of a current disk reading. When a Pulse Agent stops reporting,
 **Machines** (`/standalone/machines`) moves that host out of **Healthy** into
 **Degraded** with an amber **Stale** status indicator, shows a table-level
-warning banner (`Telemetry is stale for ...`), places a compact amber
+warning banner (`Telemetry is stale for ...`, naming up to three quiet hosts
+with `+N more`, ranking hosts with no reported reading time first as
+`(no reading time reported)` and then longest silence first with live-ticking
+ages, while treating unset pre-2000 zero timestamps as missing so never-reported
+hosts show `Stale data` and `—` instead of a bogus age), places a compact amber
 `Stale · <age>` or `Stale data` cue beneath the machine name (**Stale** on
 phones), and shows an expanded warning notice (`Agent has stopped reporting.`
 with `Showing last known readings.` and any recorded `Last error:`). Explicit

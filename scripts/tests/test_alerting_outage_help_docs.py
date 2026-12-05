@@ -596,8 +596,7 @@ class AlertingOutageHelpDocsTest(unittest.TestCase):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, flow_doc)
         self.assertNotIn("`/workloads`", flow_doc)
-        self.assertNotIn("/standalone/vms", flow_doc)
-        self.assertNotIn("Standalone VMs", flow_doc)
+        self.assertIn("**Machines → VMs** (`/standalone/vms`)", flow_doc)
 
     def test_help_documents_dashboard_header_updates_stalled_warning(self) -> None:
         runtime_src = (
