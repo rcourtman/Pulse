@@ -49,6 +49,7 @@ func sourceTargetsFixtureRegistry() *ResourceRegistry {
 // The cached inverse index must resolve exactly the same metrics targets as
 // the legacy per-resource scan over every bySource mapping.
 func TestMetricsTargetIndexMatchesLegacyScan(t *testing.T) {
+	t.Parallel()
 	rr := sourceTargetsFixtureRegistry()
 
 	ids := make([]string, 0)
@@ -100,6 +101,7 @@ func TestMetricsTargetIndexMatchesLegacyScan(t *testing.T) {
 // their epilogue, so a reader interleaving mid-batch must fall back to the
 // live scan rather than being served pre-batch targets.
 func TestSourceTargetIndexInvalidatesOnIngest(t *testing.T) {
+	t.Parallel()
 	rr := sourceTargetsFixtureRegistry()
 
 	rr.VMs()
@@ -129,6 +131,7 @@ func TestSourceTargetIndexInvalidatesOnIngest(t *testing.T) {
 // View-embedded metrics targets must match what the public per-ID API
 // resolves for the same resource.
 func TestRebuiltViewMetricsTargetsMatchPublicAPI(t *testing.T) {
+	t.Parallel()
 	rr := sourceTargetsFixtureRegistry()
 
 	for _, vm := range rr.VMs() {

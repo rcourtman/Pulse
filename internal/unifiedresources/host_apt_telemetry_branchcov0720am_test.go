@@ -47,6 +47,7 @@ func hexUpper(n int) string {
 }
 
 func TestBranchcov0720am_ValidHostAPTDigest(t *testing.T) {
+	t.Parallel()
 	// Reference lowercase 64-char hex body.
 	lower64 := hexLower(64)
 	upper64 := hexUpper(64)
@@ -148,6 +149,7 @@ func TestBranchcov0720am_ValidHostAPTDigest(t *testing.T) {
 // the result must be deterministic for repeated calls, and TrimSpace
 // equivalence must hold for any token the caller passes.
 func TestBranchcov0720am_ValidHostAPTDigest_Invariants(t *testing.T) {
+	t.Parallel()
 	t.Run("deterministic across repeated calls for valid input", func(t *testing.T) {
 		v := "sha256:" + hexLower(64)
 		first := ValidHostAPTDigest(v)

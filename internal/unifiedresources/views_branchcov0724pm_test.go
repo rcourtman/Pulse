@@ -7,6 +7,7 @@ import "testing"
 // the populated arm (including whitespace trimming and an explicit empty
 // status).
 func TestBranchcov0724pmContainerViewRuntimeStatus(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name string
 		view ContainerView
@@ -39,6 +40,7 @@ func TestBranchcov0724pmContainerViewRuntimeStatus(t *testing.T) {
 // TestBranchcov0724pmHostViewString covers the nil-receiver and populated arms
 // of HostView.String, asserting the concrete formatted output.
 func TestBranchcov0724pmHostViewString(t *testing.T) {
+	t.Parallel()
 	t.Run("nil receiver", func(t *testing.T) {
 		if got, want := (HostView{}).String(), `HostView(, "")`; got != want {
 			t.Errorf("nil HostView.String() = %q want %q", got, want)
@@ -55,6 +57,7 @@ func TestBranchcov0724pmHostViewString(t *testing.T) {
 // TestBranchcov0724pmDockerHostViewString covers the nil-receiver and populated
 // arms of DockerHostView.String, asserting the concrete formatted output.
 func TestBranchcov0724pmDockerHostViewString(t *testing.T) {
+	t.Parallel()
 	t.Run("nil receiver", func(t *testing.T) {
 		if got, want := (DockerHostView{}).String(), `DockerHostView(, "")`; got != want {
 			t.Errorf("nil DockerHostView.String() = %q want %q", got, want)
@@ -71,6 +74,7 @@ func TestBranchcov0724pmDockerHostViewString(t *testing.T) {
 // TestBranchcov0724pmK8sClusterViewString covers the nil-receiver and populated
 // arms of K8sClusterView.String, asserting the concrete formatted output.
 func TestBranchcov0724pmK8sClusterViewString(t *testing.T) {
+	t.Parallel()
 	t.Run("nil receiver", func(t *testing.T) {
 		if got, want := (K8sClusterView{}).String(), `K8sClusterView(, "")`; got != want {
 			t.Errorf("nil K8sClusterView.String() = %q want %q", got, want)

@@ -8,6 +8,7 @@ import (
 )
 
 func TestIngestSnapshotIncludesKubernetesHierarchy(t *testing.T) {
+	t.Parallel()
 	enableMockMode(t)
 
 	now := time.Now().UTC()
@@ -279,6 +280,7 @@ func TestIngestSnapshotIncludesKubernetesHierarchy(t *testing.T) {
 }
 
 func TestIngestSnapshotLinksKubernetesNodesToHostAgentMetrics(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	snapshot := models.StateSnapshot{
 		Hosts: []models.Host{
@@ -380,6 +382,7 @@ func TestIngestSnapshotLinksKubernetesNodesToHostAgentMetrics(t *testing.T) {
 }
 
 func TestIngestSnapshotLinksKubernetesNodeByMachineIDNotDuplicateHostname(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	snapshot := models.StateSnapshot{
 		Hosts: []models.Host{
@@ -412,6 +415,7 @@ func TestIngestSnapshotLinksKubernetesNodeByMachineIDNotDuplicateHostname(t *tes
 }
 
 func TestResolveKubernetesNodeHostRejectsAmbiguousLegacyHostname(t *testing.T) {
+	t.Parallel()
 	hosts := []models.Host{
 		{ID: "one", Hostname: "worker-1", MachineID: "machine-1"},
 		{ID: "two", Hostname: "worker-1", MachineID: "machine-2"},
@@ -423,6 +427,7 @@ func TestResolveKubernetesNodeHostRejectsAmbiguousLegacyHostname(t *testing.T) {
 }
 
 func TestIngestSnapshotDoesNotLinkKubernetesNodeToHostFromAnotherToken(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	const nodeMemory = 8 * 1024 * 1024 * 1024
 	snapshot := models.StateSnapshot{
@@ -471,6 +476,7 @@ func TestIngestSnapshotDoesNotLinkKubernetesNodeToHostFromAnotherToken(t *testin
 }
 
 func TestResolveKubernetesNodeHostIgnoresClaimsFromAnotherToken(t *testing.T) {
+	t.Parallel()
 	hosts := []models.Host{
 		{ID: "right", Hostname: "worker-1", MachineID: "machine-worker-1", TokenID: "token-cluster"},
 		{ID: "claimant", Hostname: "worker-1", MachineID: "machine-worker-1", TokenID: "token-edge"},
@@ -497,6 +503,7 @@ func TestResolveKubernetesNodeHostIgnoresClaimsFromAnotherToken(t *testing.T) {
 }
 
 func TestIngestSnapshotKubernetesCapabilitiesFromK8sMetrics(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	snapshot := models.StateSnapshot{
 		KubernetesClusters: []models.KubernetesCluster{
@@ -580,6 +587,7 @@ func TestIngestSnapshotKubernetesCapabilitiesFromK8sMetrics(t *testing.T) {
 }
 
 func TestIngestSnapshotSkipsHiddenKubernetesClusters(t *testing.T) {
+	t.Parallel()
 	snapshot := models.StateSnapshot{
 		KubernetesClusters: []models.KubernetesCluster{
 			{

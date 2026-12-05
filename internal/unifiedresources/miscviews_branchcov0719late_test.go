@@ -11,6 +11,7 @@ import (
 // table-driven style, and they intentionally never mutate source under test.
 
 func TestContainerViewPool_MiscViewsBranchcov0719late(t *testing.T) {
+	t.Parallel()
 	// Arm: nil receiver must return "" (v.r == nil branch).
 	var zero ContainerView
 	if got := zero.Pool(); got != "" {
@@ -33,6 +34,7 @@ func TestContainerViewPool_MiscViewsBranchcov0719late(t *testing.T) {
 }
 
 func TestNodeViewIsClusterMember_MiscViewsBranchcov0719late(t *testing.T) {
+	t.Parallel()
 	// Arm: nil receiver must return false (v.r == nil branch).
 	var zero NodeView
 	if zero.IsClusterMember() {
@@ -62,6 +64,7 @@ func TestNodeViewIsClusterMember_MiscViewsBranchcov0719late(t *testing.T) {
 }
 
 func TestPhysicalDiskViewMetricResourceID_MiscViewsBranchcov0719late(t *testing.T) {
+	t.Parallel()
 	// Arm: nil receiver must return "" (v.r == nil branch).
 	var zero PhysicalDiskView
 	if got := zero.MetricResourceID(); got != "" {
@@ -93,6 +96,7 @@ func TestPhysicalDiskViewMetricResourceID_MiscViewsBranchcov0719late(t *testing.
 }
 
 func TestPBSInstanceViewDatastores_MiscViewsBranchcov0719late(t *testing.T) {
+	t.Parallel()
 	// Arm: nil receiver must return nil (v.r == nil branch).
 	var zero PBSInstanceView
 	if got := zero.Datastores(); got != nil {
@@ -136,6 +140,7 @@ func TestPBSInstanceViewDatastores_MiscViewsBranchcov0719late(t *testing.T) {
 }
 
 func TestPMGInstanceViewInstanceID_MiscViewsBranchcov0719late(t *testing.T) {
+	t.Parallel()
 	// Arm: nil receiver must return "" (v.r == nil branch).
 	var zero PMGInstanceView
 	if got := zero.InstanceID(); got != "" {
@@ -158,6 +163,7 @@ func TestPMGInstanceViewInstanceID_MiscViewsBranchcov0719late(t *testing.T) {
 }
 
 func TestViewsStringMethods_MiscViewsBranchcov0719late(t *testing.T) {
+	t.Parallel()
 	// Populated arm: each formatter must compose ID()/Name() as `<Type>(<id>, "<name>")`.
 	populatedCases := []struct {
 		label string

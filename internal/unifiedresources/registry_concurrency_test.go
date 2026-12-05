@@ -8,6 +8,7 @@ import (
 )
 
 func TestResourceRegistry_ReadAPIsReturnDefensiveCopies(t *testing.T) {
+	t.Parallel()
 	rr := NewRegistry(nil)
 
 	rr.IngestRecords(SourceAgent, []IngestRecord{
@@ -138,6 +139,7 @@ func TestResourceRegistry_ReadAPIsReturnDefensiveCopies(t *testing.T) {
 }
 
 func TestResourceRegistry_ConcurrentIngestAndRead(t *testing.T) {
+	t.Parallel()
 	rr := NewRegistry(nil)
 
 	const iterations = 200

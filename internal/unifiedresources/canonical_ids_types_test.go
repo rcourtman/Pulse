@@ -10,6 +10,7 @@ import (
 )
 
 func TestCanonicalResourceTypeDoesNotAliasHost(t *testing.T) {
+	t.Parallel()
 	if got := CanonicalResourceType(ResourceType("host")); got != ResourceType("host") {
 		t.Fatalf("CanonicalResourceType(host) = %q, want %q", got, ResourceType("host"))
 	}
@@ -24,6 +25,7 @@ func TestCanonicalResourceTypeDoesNotAliasHost(t *testing.T) {
 }
 
 func TestProxmoxRuntimeStatusJSONContract(t *testing.T) {
+	t.Parallel()
 	payload := ProxmoxData{
 		SourceID:      "lab:node-a:101",
 		RuntimeStatus: "running",
@@ -41,6 +43,7 @@ func TestProxmoxRuntimeStatusJSONContract(t *testing.T) {
 }
 
 func TestHostSMARTMetaCarriesSizeBytesJSONContract(t *testing.T) {
+	t.Parallel()
 	payload := HostSMARTMeta{
 		Device:    "/dev/sda",
 		Model:     "CT240BX500SSD1",
@@ -67,6 +70,7 @@ func TestHostSMARTMetaCarriesSizeBytesJSONContract(t *testing.T) {
 }
 
 func TestHostCustomSensorMetaJSONContract(t *testing.T) {
+	t.Parallel()
 	value := 12.5
 	observedAt := "2026-07-30T19:00:00Z"
 	eventAt := "2026-07-30T18:00:00Z"
@@ -107,6 +111,7 @@ func TestHostCustomSensorMetaJSONContract(t *testing.T) {
 }
 
 func TestSMARTMetaJSONPreservesReportedZeroAndOmitsAbsentFields(t *testing.T) {
+	t.Parallel()
 	zeroInt := 0
 	zeroInt64 := int64(0)
 	payload := SMARTMeta{
@@ -144,6 +149,7 @@ func TestSMARTMetaJSONPreservesReportedZeroAndOmitsAbsentFields(t *testing.T) {
 }
 
 func TestContractResourceType(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name     string
 		resource Resource
@@ -307,6 +313,7 @@ func TestContractResourceType(t *testing.T) {
 }
 
 func TestTrueNASServiceInventoryStaysOnSystemResource(t *testing.T) {
+	t.Parallel()
 	resource := Resource{
 		Type: ResourceTypeAgent,
 		TrueNAS: &TrueNASData{
@@ -339,6 +346,7 @@ func TestTrueNASServiceInventoryStaysOnSystemResource(t *testing.T) {
 }
 
 func TestCanonicalResourceIDDoesNotAliasLegacyHostPrefixes(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name string
 		in   string
@@ -381,6 +389,7 @@ func TestCanonicalResourceIDDoesNotAliasLegacyHostPrefixes(t *testing.T) {
 }
 
 func TestIsUnsupportedLegacyResourceTypeAlias(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name string
 		in   string
@@ -408,6 +417,7 @@ func TestIsUnsupportedLegacyResourceTypeAlias(t *testing.T) {
 }
 
 func TestCanonicalizeLegacyResourceTypeAlias(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name string
 		in   string
@@ -435,6 +445,7 @@ func TestCanonicalizeLegacyResourceTypeAlias(t *testing.T) {
 }
 
 func TestResourceRelationshipFieldsDefaultToNil(t *testing.T) {
+	t.Parallel()
 	r := Resource{}
 	if r.Capabilities != nil {
 		t.Error("Capabilities should default to nil")
@@ -448,6 +459,7 @@ func TestResourceRelationshipFieldsDefaultToNil(t *testing.T) {
 }
 
 func TestPhysicalDiskTemperatureAggregateDefaultsToNil(t *testing.T) {
+	t.Parallel()
 	meta := PhysicalDiskMeta{}
 	if meta.TemperatureAggregate != nil {
 		t.Fatalf("TemperatureAggregate should default to nil, got %+v", meta.TemperatureAggregate)
@@ -465,6 +477,7 @@ func TestPhysicalDiskTemperatureAggregateDefaultsToNil(t *testing.T) {
 }
 
 func TestHostUnraidDiskSourceIDNormalizesDeviceAndPrefersSerial(t *testing.T) {
+	t.Parallel()
 	host := models.Host{ID: "host-tower"}
 
 	tests := []struct {
@@ -508,6 +521,7 @@ func TestHostUnraidDiskSourceIDNormalizesDeviceAndPrefersSerial(t *testing.T) {
 // physical-disk history key, or else its host/device source ID. A row without
 // a device is not ingested as a disk and has no key.
 func TestHostUnraidDiskMetricIDMatchesItsDiskMetricsTarget(t *testing.T) {
+	t.Parallel()
 	host := models.Host{ID: "host-tower", Hostname: "tower"}
 	tests := []struct {
 		name string
@@ -553,6 +567,7 @@ func TestHostUnraidDiskMetricIDMatchesItsDiskMetricsTarget(t *testing.T) {
 // The source-specific ID an operator split derives from still hashes the bare
 // hardware ID it was derived from before the host joined the source ID.
 func TestHostSMARTDiskSourceIDScopesHardwareIdentityToItsHost(t *testing.T) {
+	t.Parallel()
 	host := models.Host{ID: "host-tower"}
 	tests := []struct {
 		name       string
@@ -618,6 +633,7 @@ func TestHostSMARTDiskSourceIDScopesHardwareIdentityToItsHost(t *testing.T) {
 // keep their own identity. A disk with no SMART row is keyed by its Unraid
 // serial alone, unless several Unraid rows name its device.
 func TestHostSMARTDiskMetricIDTakesTheSerialItsUnraidRowReports(t *testing.T) {
+	t.Parallel()
 	host := models.Host{ID: "host-tower", Hostname: "tower", MachineID: "machine-tower", Status: "online", LastSeen: time.Now().UTC()}
 	host.Unraid = &models.HostUnraidStorage{ArrayStarted: true, Disks: []models.HostUnraidDisk{
 		{Name: "disk1", Device: "sdb", Role: "data", Serial: "UNRAID-B"},
@@ -731,6 +747,7 @@ func TestHostSMARTDiskMetricIDTakesTheSerialItsUnraidRowReports(t *testing.T) {
 // pool, or merged with a linked node's Proxmox row, with or without hardware
 // identity, so a rehydrated disk keeps its agent source and metrics targets.
 func TestRehydratedAgentDisksKeepTheirLiveSourceIDs(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	tower := models.Host{
 		ID: "host-tower", Hostname: "tower", MachineID: "machine-tower", Status: "online", LastSeen: now,
@@ -823,6 +840,7 @@ func TestRehydratedAgentDisksKeepTheirLiveSourceIDs(t *testing.T) {
 // the bare serial. Another machine's split copy must then take that ID keyed
 // to its own machine, never overwrite the first machine's disk.
 func TestSplitAgentDisksOnTwoMachinesNeverOverwriteEachOther(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 10, 7, 12, 0, 0, 0, time.UTC)
 	host := func(id, machine string) models.Host {
 		return models.Host{
@@ -875,6 +893,7 @@ func TestSplitAgentDisksOnTwoMachinesNeverOverwriteEachOther(t *testing.T) {
 // member topology appended. A disk that is no controller member keeps its
 // fallback.
 func TestPhysicalDiskMetaMetricIDScopesAControllerMemberOnce(t *testing.T) {
+	t.Parallel()
 	agent := models.Host{ID: "host-pve"}
 	agentMember := models.HostDiskSMART{Device: "sdd", Controller: "ctrl0", Target: "megaraid,3"}
 	labelledMember := models.HostDiskSMART{Device: "sdc [megaraid,1]", Controller: "sdc", Target: "megaraid,1"}
@@ -947,6 +966,7 @@ func TestPhysicalDiskMetaMetricIDScopesAControllerMemberOnce(t *testing.T) {
 }
 
 func TestIsUnsupportedLegacyResourceIDAlias(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name string
 		in   string
@@ -968,6 +988,7 @@ func TestIsUnsupportedLegacyResourceIDAlias(t *testing.T) {
 }
 
 func TestAgentMemoryMetaSerializesReclaimableCache(t *testing.T) {
+	t.Parallel()
 	meta := AgentMemoryMeta{Total: 16, Used: 6, Free: 4, Cache: 6}
 	payload, err := json.Marshal(meta)
 	if err != nil {
@@ -990,6 +1011,7 @@ func TestAgentMemoryMetaSerializesReclaimableCache(t *testing.T) {
 // and PhysicalDiskMeta both document wearout as "0-100, -1 unavailable", so the
 // constant must stay pinned to -1 rather than drifting onto a real percentage.
 func TestWearoutUnreportedSentinelIsNegativeOne(t *testing.T) {
+	t.Parallel()
 	if WearoutUnreported != -1 {
 		t.Fatalf("WearoutUnreported = %d, want -1", WearoutUnreported)
 	}
@@ -999,6 +1021,7 @@ func TestWearoutUnreportedSentinelIsNegativeOne(t *testing.T) {
 }
 
 func TestUnraidDiskCountJSONAndIdentity(t *testing.T) {
+	t.Parallel()
 	host := models.Host{ID: "pool-only", Hostname: "pool-only", Unraid: &models.HostUnraidStorage{}}
 	_, unknownIdentity := resourceFromHostUnraidStorage(host)
 	zero := 0
@@ -1033,6 +1056,7 @@ func TestUnraidDiskCountJSONAndIdentity(t *testing.T) {
 }
 
 func TestResourceIncidentNativeSeverityJSONContract(t *testing.T) {
+	t.Parallel()
 	for _, native := range []string{"", "INFO", "NOTICE"} {
 		incident := ResourceIncident{Provider: "truenas", NativeID: "condition-1", Code: "provider_condition", NativeSeverity: native}
 		data, err := json.Marshal(incident)
@@ -1055,6 +1079,7 @@ func TestResourceIncidentNativeSeverityJSONContract(t *testing.T) {
 // Browsers merge agent facets field by field and keep an omitted field, so a
 // resumed agent must send stale=false or it stays marked as stopped reporting.
 func TestAgentDataAlwaysSendsStale(t *testing.T) {
+	t.Parallel()
 	for _, stale := range []bool{false, true} {
 		raw, err := json.Marshal(AgentData{AgentID: "agent-1", Stale: stale})
 		if err != nil {

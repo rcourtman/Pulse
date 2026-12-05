@@ -22,6 +22,7 @@ type branchcov0724pmBareStore struct {
 // arm (store implements the lifecycle interface) and the refusal arm
 // (store does not).
 func TestBranchcov0724pmSetOperatorStateLifecycleAdapter(t *testing.T) {
+	t.Parallel()
 	t.Run("delegates to store with atomic lifecycle support", func(t *testing.T) {
 		store := NewMemoryStore()
 		start := time.Date(2026, 7, 24, 12, 0, 0, 0, time.UTC)
@@ -92,6 +93,7 @@ func TestBranchcov0724pmSetOperatorStateLifecycleAdapter(t *testing.T) {
 // ClearResourceOperatorStateWithMaintenanceLifecycle adapter: the delegation
 // arm and the refusal arm.
 func TestBranchcov0724pmClearOperatorStateLifecycleAdapter(t *testing.T) {
+	t.Parallel()
 	t.Run("delegates to store with atomic lifecycle support", func(t *testing.T) {
 		store := NewMemoryStore()
 		start := time.Date(2026, 7, 24, 12, 0, 0, 0, time.UTC)
@@ -152,6 +154,7 @@ func TestBranchcov0724pmClearOperatorStateLifecycleAdapter(t *testing.T) {
 //   - existing entry updated to a different window -> updated lifecycle change
 //   - entry WITHOUT a maintenance window -> no lifecycle change projected
 func TestBranchcov0724pmMemorystoreSetOperatorStateLifecycle(t *testing.T) {
+	t.Parallel()
 	t.Run("rejects invalid state before persisting", func(t *testing.T) {
 		store := NewMemoryStore()
 		// Empty canonical id (after trim) is invalid.
@@ -316,6 +319,7 @@ func TestBranchcov0724pmMemorystoreSetOperatorStateLifecycle(t *testing.T) {
 //   - clear an entry WITHOUT a maintenance window -> no lifecycle change
 //   - clear a non-existent entry -> idempotent nil, no lifecycle change
 func TestBranchcov0724pmMemorystoreClearOperatorStateLifecycle(t *testing.T) {
+	t.Parallel()
 	t.Run("empty canonical id is a no-op", func(t *testing.T) {
 		store := NewMemoryStore()
 		if _, err := store.SetResourceOperatorStateWithMaintenanceLifecycle(ResourceOperatorState{
@@ -429,6 +433,7 @@ func TestBranchcov0724pmMemorystoreClearOperatorStateLifecycle(t *testing.T) {
 // TestBranchcov0724pmMemorystoreClose asserts the MemoryStore closer is a
 // safe no-op returning nil.
 func TestBranchcov0724pmMemorystoreClose(t *testing.T) {
+	t.Parallel()
 	store := NewMemoryStore()
 	if err := store.Close(); err != nil {
 		t.Errorf("Close must return nil; got %v", err)

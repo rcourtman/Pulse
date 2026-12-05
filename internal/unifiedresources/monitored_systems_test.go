@@ -3,6 +3,7 @@ package unifiedresources
 import "testing"
 
 func TestMonitoredSystemCountDedupesAcrossAgentAndAPIViews(t *testing.T) {
+	t.Parallel()
 	registry := NewRegistry(nil)
 	registry.IngestRecords(SourceAgent, []IngestRecord{
 		{
@@ -78,6 +79,7 @@ func TestMonitoredSystemCountDedupesAcrossAgentAndAPIViews(t *testing.T) {
 }
 
 func TestHasMatchingMonitoredSystemMatchesByCanonicalHostIdentity(t *testing.T) {
+	t.Parallel()
 	registry := NewRegistry(nil)
 	registry.IngestRecords(SourceTrueNAS, []IngestRecord{
 		{
@@ -115,6 +117,7 @@ func TestHasMatchingMonitoredSystemMatchesByCanonicalHostIdentity(t *testing.T) 
 }
 
 func TestMonitoredSystemCountDoesNotMergeFriendlyNameCollisions(t *testing.T) {
+	t.Parallel()
 	registry := NewRegistry(nil)
 	registry.IngestRecords(SourceAgent, []IngestRecord{
 		{
@@ -168,6 +171,7 @@ func TestMonitoredSystemCountDoesNotMergeFriendlyNameCollisions(t *testing.T) {
 }
 
 func TestMonitoredSystemCountExactHostnameFallbackDoesNotMergeEqualPriorityHosts(t *testing.T) {
+	t.Parallel()
 	registry := NewRegistry(nil)
 	registry.IngestRecords(SourceAgent, []IngestRecord{
 		{
@@ -214,6 +218,7 @@ func TestMonitoredSystemCountExactHostnameFallbackDoesNotMergeEqualPriorityHosts
 }
 
 func TestProjectMonitoredSystemCandidateUsesCanonicalPlatformProjection(t *testing.T) {
+	t.Parallel()
 	registry := NewRegistry(nil)
 	registry.IngestRecords(SourceAgent, []IngestRecord{
 		{
@@ -279,6 +284,7 @@ func TestProjectMonitoredSystemCandidateUsesCanonicalPlatformProjection(t *testi
 }
 
 func TestProjectMonitoredSystemCandidateReplacementPreservesOverlappingSources(t *testing.T) {
+	t.Parallel()
 	registry := NewRegistry(nil)
 	registry.IngestRecords(SourceAgent, []IngestRecord{
 		{
@@ -344,6 +350,7 @@ func TestProjectMonitoredSystemCandidateReplacementPreservesOverlappingSources(t
 }
 
 func TestProjectMonitoredSystemCandidateReplacementMatchesShortAndFQDNHostnames(t *testing.T) {
+	t.Parallel()
 	registry := NewRegistry(nil)
 	registry.IngestRecords(SourceDocker, []IngestRecord{
 		{
@@ -388,6 +395,7 @@ func TestProjectMonitoredSystemCandidateReplacementMatchesShortAndFQDNHostnames(
 }
 
 func TestProjectMonitoredSystemCandidateReplacementRemovesStandaloneSource(t *testing.T) {
+	t.Parallel()
 	registry := NewRegistry(nil)
 	registry.IngestRecords(SourcePBS, []IngestRecord{
 		{
@@ -431,6 +439,7 @@ func TestProjectMonitoredSystemCandidateReplacementRemovesStandaloneSource(t *te
 }
 
 func TestPreviewMonitoredSystemCandidateReturnsCurrentAndProjectedSystems(t *testing.T) {
+	t.Parallel()
 	registry := NewRegistry(nil)
 	registry.IngestRecords(SourceAgent, []IngestRecord{
 		{
@@ -494,6 +503,7 @@ func TestPreviewMonitoredSystemCandidateReturnsCurrentAndProjectedSystems(t *tes
 }
 
 func TestPreviewMonitoredSystemCandidateInactiveKeepsCountUnchanged(t *testing.T) {
+	t.Parallel()
 	registry := NewRegistry(nil)
 	registry.IngestRecords(SourceAgent, []IngestRecord{
 		{
@@ -549,6 +559,7 @@ func TestPreviewMonitoredSystemCandidateInactiveKeepsCountUnchanged(t *testing.T
 }
 
 func TestPreviewMonitoredSystemCandidateReplacementReturnsAffectedSystems(t *testing.T) {
+	t.Parallel()
 	registry := NewRegistry(nil)
 	registry.IngestRecords(SourceAgent, []IngestRecord{
 		{
@@ -635,6 +646,7 @@ func TestPreviewMonitoredSystemCandidateReplacementReturnsAffectedSystems(t *tes
 }
 
 func TestPreviewMonitoredSystemCandidateReplacementInactiveRemovesVMwareConnection(t *testing.T) {
+	t.Parallel()
 	registry := NewRegistry(nil)
 	registry.IngestRecords(SourceVMware, []IngestRecord{
 		{
@@ -701,6 +713,7 @@ func TestPreviewMonitoredSystemCandidateReplacementInactiveRemovesVMwareConnecti
 }
 
 func TestPreviewMonitoredSystemRecordsReturnsAffectedSystems(t *testing.T) {
+	t.Parallel()
 	registry := NewRegistry(nil)
 	registry.IngestRecords(SourceAgent, []IngestRecord{
 		{

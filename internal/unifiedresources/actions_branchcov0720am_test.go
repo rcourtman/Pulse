@@ -27,6 +27,7 @@ import (
 // classifier: each permanent sentinel (direct and wrapped), nil, an unrelated
 // error, and the non-permanent ErrActionExecutionRefusal wrapper.
 func TestBranchcov0720am_IsPermanentActionExecutionRefusal(t *testing.T) {
+	t.Parallel()
 	permanentSentinels := []struct {
 		name string
 		err  error
@@ -87,6 +88,7 @@ func TestBranchcov0720am_IsPermanentActionExecutionRefusal(t *testing.T) {
 // the binding validator (first-guard disjuncts, inner-block continue arms,
 // quorum-not-met) plus the happy paths that return nil.
 func TestBranchcov0720am_ValidateHumanActionBinding(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 7, 20, 9, 0, 0, 0, time.UTC)
 	const validOrg = "default"
 

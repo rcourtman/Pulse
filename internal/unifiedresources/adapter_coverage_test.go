@@ -42,6 +42,7 @@ func resourceIDs(resources []Resource) []string {
 }
 
 func TestMonitorAdapterGetPollingRecommendationsAndSkip(t *testing.T) {
+	t.Parallel()
 	adapter := NewMonitorAdapter(testRegistry(
 		Resource{
 			ID:      "agent-1",
@@ -98,6 +99,7 @@ func TestMonitorAdapterGetPollingRecommendationsAndSkip(t *testing.T) {
 }
 
 func TestMonitorSourceType(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name    string
 		sources []DataSource
@@ -124,6 +126,7 @@ func TestMonitorSourceType(t *testing.T) {
 // store still publishes the snapshot it was given, so resource data is never
 // held back to protect the decisions.
 func TestRebuildThatCannotReadDecisionsStillPublishesFreshResources(t *testing.T) {
+	t.Parallel()
 	f, flaky, apart, _ := splitMonitorFixture(t)
 	flaky.failAll(true)
 
@@ -167,6 +170,7 @@ func requirePairApart(t *testing.T, listed []Resource, apart nodeAgentRows) {
 // generation are already split, so the overlay's own decisions are what is
 // checked: its split decider and the presentation listing it coalesces.
 func TestHostContinuityOverlayKeepsDecisionsItsStoreCannotRead(t *testing.T) {
+	t.Parallel()
 	f, flaky, apart, _ := splitMonitorFixture(t)
 	flaky.failAll(true)
 
@@ -188,6 +192,7 @@ func TestHostContinuityOverlayKeepsDecisionsItsStoreCannotRead(t *testing.T) {
 }
 
 func TestResourceFromVMProjectsExpectedGuestAgentOutageIncident(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 	resource, _ := resourceFromVM(models.VM{
 		ID:                 "cluster-a:pve-a:101",
@@ -224,6 +229,7 @@ func TestResourceFromVMProjectsExpectedGuestAgentOutageIncident(t *testing.T) {
 }
 
 func TestResourceFromVMIgnoresNeverHealthyGuestAgent(t *testing.T) {
+	t.Parallel()
 	resource, _ := resourceFromVM(models.VM{
 		ID:                 "cluster-a:pve-a:102",
 		Name:               "new-vm",
@@ -246,6 +252,7 @@ func TestResourceFromVMIgnoresNeverHealthyGuestAgent(t *testing.T) {
 }
 
 func TestMonitorAdapterUsesConfiguredProxmoxStaleThreshold(t *testing.T) {
+	t.Parallel()
 	seen := time.Now().UTC().Add(-90 * time.Second).Truncate(time.Millisecond)
 	snapshot := models.StateSnapshot{
 		VMs: []models.VM{{
@@ -305,6 +312,7 @@ func TestMonitorAdapterUsesConfiguredProxmoxStaleThreshold(t *testing.T) {
 }
 
 func TestMonitorHostnamePriority(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name     string
 		resource Resource
@@ -364,6 +372,7 @@ func TestMonitorHostnamePriority(t *testing.T) {
 }
 
 func TestMonitorAdapterPopulateFromSnapshot(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 2, 12, 12, 0, 0, 0, time.UTC)
 	snapshot := models.StateSnapshot{
 		Hosts: []models.Host{
@@ -405,6 +414,7 @@ func TestMonitorAdapterPopulateFromSnapshot(t *testing.T) {
 }
 
 func TestMonitorAdapterPopulateFromSnapshotDoesNotRepeatChangeJournal(t *testing.T) {
+	t.Parallel()
 	store := NewMemoryStore()
 	adapter := NewMonitorAdapter(NewRegistry(store))
 	observedAt := time.Date(2026, 9, 24, 6, 0, 0, 0, time.UTC)
@@ -428,6 +438,7 @@ func TestMonitorAdapterPopulateFromSnapshotDoesNotRepeatChangeJournal(t *testing
 }
 
 func TestMonitorAdapterPopulateFromSnapshotReplacesPreviousRegistryState(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 3, 7, 12, 0, 0, 0, time.UTC)
 	adapter := NewMonitorAdapter(NewRegistry(nil))
 
@@ -470,6 +481,7 @@ func TestMonitorAdapterPopulateFromSnapshotReplacesPreviousRegistryState(t *test
 }
 
 func TestMonitorAdapterUnifiedResourceFreshnessTracksRegistryUpdates(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 3, 7, 12, 0, 0, 0, time.UTC)
 	adapter := NewMonitorAdapter(NewRegistry(nil))
 
@@ -503,6 +515,7 @@ func TestMonitorAdapterUnifiedResourceFreshnessTracksRegistryUpdates(t *testing.
 }
 
 func TestMonitorAdapterPopulateSupplementalRecords(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 2, 21, 10, 0, 0, 0, time.UTC)
 	adapter := NewMonitorAdapter(NewRegistry(nil))
 
@@ -539,6 +552,7 @@ func TestMonitorAdapterPopulateSupplementalRecords(t *testing.T) {
 }
 
 func TestUnifiedAIAdapterClassificationAndStats(t *testing.T) {
+	t.Parallel()
 	registry := testRegistry(
 		Resource{ID: "host-1", Type: ResourceTypeAgent, Status: StatusOnline, Sources: []DataSource{SourceAgent}},
 		Resource{ID: "cluster-1", Type: ResourceTypeK8sCluster, Status: StatusOnline, Sources: []DataSource{SourceK8s}},
@@ -584,6 +598,7 @@ func TestUnifiedAIAdapterClassificationAndStats(t *testing.T) {
 }
 
 func TestDockerNativeInventoryAdapters(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 5, 24, 8, 0, 0, 0, time.UTC)
 	host := models.DockerHost{ID: "docker-host-1", Hostname: "edge", Runtime: "podman", RuntimeVersion: "5.0.0", LastSeen: now}
 
@@ -686,6 +701,7 @@ func TestDockerNativeInventoryAdapters(t *testing.T) {
 }
 
 func TestKubernetesNativeInventoryAdapters(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 5, 24, 8, 0, 0, 0, time.UTC)
 	allowExpansion := true
 	automountToken := true
@@ -815,6 +831,7 @@ func TestKubernetesNativeInventoryAdapters(t *testing.T) {
 }
 
 func TestUnifiedAIAdapterGetTopByMetric(t *testing.T) {
+	t.Parallel()
 	registry := testRegistry(
 		Resource{
 			ID:   "vm-z",
@@ -895,6 +912,7 @@ func TestUnifiedAIAdapterGetTopByMetric(t *testing.T) {
 }
 
 func TestUnifiedAIAdapterIncludesVMwareCanonicalReadSurface(t *testing.T) {
+	t.Parallel()
 	registry := testRegistry(
 		Resource{
 			ID:      "vmware-host-1",
@@ -967,6 +985,7 @@ func TestUnifiedAIAdapterIncludesVMwareCanonicalReadSurface(t *testing.T) {
 }
 
 func TestUnifiedAIAdapterGetRelated(t *testing.T) {
+	t.Parallel()
 	registry := testRegistry(
 		Resource{ID: "parent", Type: ResourceTypeAgent, Name: "parent-host"},
 		Resource{ID: "child", Type: ResourceTypeAppContainer, Name: "child", ParentID: strPointer("parent")},
@@ -1005,6 +1024,7 @@ func TestUnifiedAIAdapterGetRelated(t *testing.T) {
 }
 
 func TestUnifiedAIAdapterFindContainerHost(t *testing.T) {
+	t.Parallel()
 	registry := testRegistry(
 		Resource{
 			ID:    "host-a",
@@ -1094,6 +1114,7 @@ func TestUnifiedAIAdapterFindContainerHost(t *testing.T) {
 }
 
 func TestMetricPercent(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name   string
 		metric *MetricValue
@@ -1122,6 +1143,7 @@ func TestMetricPercent(t *testing.T) {
 // Disk risk never judges heat in any state: the alert disk temperature policy
 // owns that.
 func TestUnraidDiskTemperatureFollowsTheHostLease(t *testing.T) {
+	t.Parallel()
 	smartWithout := models.HostDiskSMART{Device: "/dev/sdc", Serial: "UNRAID-1", Collection: &diskinventory.CollectionStatus{
 		Serial:      diskinventory.Available("smartctl"),
 		Temperature: diskinventory.Unsupported("smartctl", "no temperature attribute"),
@@ -1201,6 +1223,7 @@ func TestUnraidDiskTemperatureFollowsTheHostLease(t *testing.T) {
 // same disk. When they disagree, the inventory's "available" never lends
 // itself to the SMART row's uncollected reading.
 func TestUnraidInventoryRowDoesNotMaskTheSMARTRowState(t *testing.T) {
+	t.Parallel()
 	state := models.NewState()
 	state.UpsertHost(models.Host{
 		ID: "agent-tower", Hostname: "tower", Status: "online",

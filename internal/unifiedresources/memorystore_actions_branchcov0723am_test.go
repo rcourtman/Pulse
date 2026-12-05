@@ -96,6 +96,7 @@ func branchcov0723amAdmitToReceiptPending(t *testing.T, store *MemoryStore, id s
 // ---------------------------------------------------------------------------
 
 func TestBranchcov0723Am_RecordActionExpiry(t *testing.T) {
+	t.Parallel()
 	// happyPlannedToExpired: audit currently Planned -> Expired stored.
 	t.Run("happy_planned_to_expired", func(t *testing.T) {
 		store := NewMemoryStore()
@@ -260,6 +261,7 @@ func TestBranchcov0723Am_RecordActionExpiry(t *testing.T) {
 // ---------------------------------------------------------------------------
 
 func TestBranchcov0723Am_GetActionDispatchReceipt(t *testing.T) {
+	t.Parallel()
 	// emptyStoreReturnsNotFound: zero-value receipt, ok=false, err=nil.
 	t.Run("empty_store_returns_not_found", func(t *testing.T) {
 		store := NewMemoryStore()
@@ -326,6 +328,7 @@ func TestBranchcov0723Am_GetActionDispatchReceipt(t *testing.T) {
 // ---------------------------------------------------------------------------
 
 func TestBranchcov0723Am_RecordActionDispatchCompletion(t *testing.T) {
+	t.Parallel()
 	now := branchcov0723amNow
 
 	// happyPathNoExistingReceipt: attempt in ReceiptPending, no receipt yet,
@@ -644,6 +647,7 @@ func branchcov0723amExpirable(id string, state ActionState, expiresAt time.Time)
 }
 
 func TestBranchcov0723Am_ExpireActionAudits(t *testing.T) {
+	t.Parallel()
 	now := branchcov0723amNow
 	pastExpiry := now.Add(-time.Hour)
 	futureExpiry := now.Add(time.Hour)
@@ -826,6 +830,7 @@ func TestBranchcov0723Am_ExpireActionAudits(t *testing.T) {
 // ---------------------------------------------------------------------------
 
 func TestBranchcov0723Am_RecordActionExecutionRefusal(t *testing.T) {
+	t.Parallel()
 	now := branchcov0723amNow
 	refuse := func(t *testing.T, record ActionAuditRecord) (ActionAuditRecord, ActionLifecycleEvent) {
 		t.Helper()
@@ -1025,6 +1030,7 @@ func TestBranchcov0723Am_RecordActionExecutionRefusal(t *testing.T) {
 // ---------------------------------------------------------------------------
 
 func TestBranchcov0723Am_RecordActionLifecycleEvent(t *testing.T) {
+	t.Parallel()
 	now := branchcov0723amNow
 
 	t.Run("happy_appends_new_transition", func(t *testing.T) {
@@ -1149,6 +1155,7 @@ func TestBranchcov0723Am_RecordActionLifecycleEvent(t *testing.T) {
 // ---------------------------------------------------------------------------
 
 func TestBranchcov0723Am_RecordActionPolicyExecutionAdmission(t *testing.T) {
+	t.Parallel()
 	now := branchcov0723amNow
 
 	// happyFromPending: audit currently Pending -> Executing after admission.

@@ -8,6 +8,7 @@ import (
 )
 
 func TestIssue1753StandaloneProviderScopesSurvivePinnedBootWindow(t *testing.T) {
+	t.Parallel()
 	store := NewMemoryStore()
 	now := time.Date(2026, 8, 31, 9, 0, 0, 0, time.UTC)
 	adapter := NewMonitorAdapter(NewRegistry(store))
@@ -61,6 +62,7 @@ func TestIssue1753StandaloneProviderScopesSurvivePinnedBootWindow(t *testing.T) 
 }
 
 func TestIssue1753LegacyShortHostnamePinCannotClaimMultipleProviderScopes(t *testing.T) {
+	t.Parallel()
 	store := NewMemoryStore()
 	if err := store.UpsertResourceIdentityPins([]ResourceIdentityPin{{
 		CanonicalID:  MachineIdentityCanonicalID(ResourceTypeAgent, "machine-staging"),
@@ -95,6 +97,7 @@ func TestIssue1753LegacyShortHostnamePinCannotClaimMultipleProviderScopes(t *tes
 }
 
 func TestIssue1753RepeatedShortProviderEndpointCannotClaimLegacyPin(t *testing.T) {
+	t.Parallel()
 	store := NewMemoryStore()
 	if err := store.UpsertResourceIdentityPins([]ResourceIdentityPin{{
 		CanonicalID:  MachineIdentityCanonicalID(ResourceTypeAgent, "machine-staging"),
@@ -132,6 +135,7 @@ func TestIssue1753RepeatedShortProviderEndpointCannotClaimLegacyPin(t *testing.T
 // and has higher generic naming priority, so the provider display identity
 // must remain explicit on the Proxmox facet to survive that merge.
 func TestIssue1753TwoStandaloneSitesWithAgentsStayDistinctEndToEnd(t *testing.T) {
+	t.Parallel()
 	store := NewMemoryStore()
 	now := time.Date(2026, 9, 1, 9, 0, 0, 0, time.UTC)
 	adapter := NewMonitorAdapter(NewRegistry(store))

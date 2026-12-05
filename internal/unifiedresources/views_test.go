@@ -10,6 +10,7 @@ import (
 )
 
 func TestProxmoxPollInventoryReturnsDetachedEvidence(t *testing.T) {
+	t.Parallel()
 	type guestView interface {
 		ProxmoxPollInventory() ([]models.Disk, []models.GuestNetworkInterface)
 	}
@@ -69,6 +70,7 @@ func TestProxmoxPollInventoryReturnsDetachedEvidence(t *testing.T) {
 }
 
 func TestGuestDiskObservationViewUsesOnlyItsOwnSource(t *testing.T) {
+	t.Parallel()
 	origin := models.GuestDiskObservation{Source: "guest-agent", ObservedAt: time.Now().Add(-time.Minute)}
 	vm := models.VM{VMID: 105, Type: "qemu", Status: "running", LastSeen: time.Now(), DiskObservation: origin}
 	resource, _ := resourceFromVM(vm)
@@ -89,6 +91,7 @@ func TestGuestDiskObservationViewUsesOnlyItsOwnSource(t *testing.T) {
 }
 
 func TestGuestAgentEvidenceViewKeepsOnlyItsOriginalObservation(t *testing.T) {
+	t.Parallel()
 	origin := models.GuestAgentEvidence{Explicit: true, ObservedAt: time.Now().Add(-time.Minute)}
 	vm := models.VM{VMID: 105, Type: "qemu", Status: "running", LastSeen: time.Now(), AgentVersion: "retained", GuestAgentEvidence: origin}
 	resource, _ := resourceFromVM(vm)
@@ -112,6 +115,7 @@ func ptrInt64(v int64) *int64 { return &v }
 func ptrInt(v int) *int       { return &v }
 
 func TestLinkedAgentMemoryObservationUsesItsOwnSourceTime(t *testing.T) {
+	t.Parallel()
 	observedAt := time.Now().Add(-time.Minute)
 	resource := &Resource{
 		Type: ResourceTypeVM, LastSeen: time.Now(),
@@ -184,6 +188,7 @@ func testResource(typ ResourceType) *Resource {
 }
 
 func TestView_VMViewAccessors(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 2, 10, 12, 0, 0, 0, time.UTC)
 	lastBackup := time.Date(2026, 2, 9, 8, 30, 0, 0, time.UTC)
 
@@ -419,6 +424,7 @@ func TestView_VMViewAccessors(t *testing.T) {
 }
 
 func TestView_VMViewMetricsTargetAccessor(t *testing.T) {
+	t.Parallel()
 	r := &Resource{
 		ID:   "vm-metrics",
 		Type: ResourceTypeVM,
@@ -445,6 +451,7 @@ func TestView_VMViewMetricsTargetAccessor(t *testing.T) {
 }
 
 func TestView_ContainerViewAccessors(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 2, 10, 12, 1, 0, 0, time.UTC)
 	lastBackup := time.Date(2026, 2, 9, 9, 0, 0, 0, time.UTC)
 	parentID := "host-parent-2"
@@ -636,6 +643,7 @@ func TestView_ContainerViewAccessors(t *testing.T) {
 }
 
 func TestView_ContainerViewMetricsTargetAccessor(t *testing.T) {
+	t.Parallel()
 	r := &Resource{
 		ID:   "ct-metrics",
 		Type: ResourceTypeSystemContainer,
@@ -662,6 +670,7 @@ func TestView_ContainerViewMetricsTargetAccessor(t *testing.T) {
 }
 
 func TestView_NodeViewAccessors(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 2, 10, 12, 2, 0, 0, time.UTC)
 	temp := 66.6
 	tempEnabled := true
@@ -772,6 +781,7 @@ func TestView_NodeViewAccessors(t *testing.T) {
 }
 
 func TestView_HostViewAccessors(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 2, 10, 12, 3, 0, 0, time.UTC)
 	temp := 55.5
 	speed := int64(1000)
@@ -954,6 +964,7 @@ func TestView_HostViewAccessors(t *testing.T) {
 }
 
 func TestView_HostViewIdentityConflictAccessor(t *testing.T) {
+	t.Parallel()
 	r := &Resource{
 		ID:   "host-1",
 		Type: ResourceTypeAgent,
@@ -986,6 +997,7 @@ func TestView_HostViewIdentityConflictAccessor(t *testing.T) {
 }
 
 func TestView_HostViewIntegrationSource(t *testing.T) {
+	t.Parallel()
 	agentBacked := NewHostView(&Resource{
 		ID:      "host-agent",
 		Type:    ResourceTypeAgent,
@@ -1035,6 +1047,7 @@ func TestView_HostViewIntegrationSource(t *testing.T) {
 // follows the freshest source. Agent-owned samples (sensors) need the agent's
 // own sighting, which SourceStatus exposes.
 func TestView_HostViewSourceStatusSeparatesAgentFromMergedRow(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	agentLastReport := now.Add(-30 * time.Minute)
 	registry := NewRegistry(nil)
@@ -1075,6 +1088,7 @@ func TestView_HostViewSourceStatusSeparatesAgentFromMergedRow(t *testing.T) {
 // consumer judging whether the node's readings are current needs each
 // source's own sighting.
 func TestView_NodeViewSourceStatusSeparatesMergedSources(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	agentLastReport := now.Add(-30 * time.Minute)
 	registry := NewRegistry(nil)
@@ -1114,6 +1128,7 @@ func TestView_NodeViewSourceStatusSeparatesMergedSources(t *testing.T) {
 // sighting goes stale; a degraded host that still reports remains warning.
 // Preserve both the current row policy and each source's original receipt time.
 func TestView_DockerHostViewSourceStatusSeparatesSilentFromDegraded(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	registry := NewRegistry(nil)
 	registry.IngestSnapshot(models.StateSnapshot{
@@ -1157,6 +1172,7 @@ func TestView_DockerHostViewSourceStatusSeparatesSilentFromDegraded(t *testing.T
 }
 
 func TestView_HostViewMetricsTargetAccessor(t *testing.T) {
+	t.Parallel()
 	r := &Resource{
 		ID:   "host-metrics",
 		Type: ResourceTypeAgent,
@@ -1183,6 +1199,7 @@ func TestView_HostViewMetricsTargetAccessor(t *testing.T) {
 }
 
 func TestView_PhysicalDiskViewAccessors(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 2, 10, 12, 5, 0, 0, time.UTC)
 	parentID := "node-parent-1"
 	r := &Resource{
@@ -1237,6 +1254,7 @@ func TestView_PhysicalDiskViewAccessors(t *testing.T) {
 }
 
 func TestView_PhysicalDiskViewNodeFallsBackToIdentityHostnames(t *testing.T) {
+	t.Parallel()
 	r := &Resource{
 		ID:     "disk-truenas-1",
 		Type:   ResourceTypePhysicalDisk,
@@ -1261,6 +1279,7 @@ func TestView_PhysicalDiskViewNodeFallsBackToIdentityHostnames(t *testing.T) {
 }
 
 func TestView_DockerHostViewAccessors(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 2, 10, 12, 4, 0, 0, time.UTC)
 	temp := 44.4
 	speed := int64(2500)
@@ -1395,6 +1414,7 @@ func TestView_DockerHostViewAccessors(t *testing.T) {
 }
 
 func TestView_StoragePoolViewAccessors(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 2, 10, 12, 5, 0, 0, time.UTC)
 	parentID := "node-parent-1"
 	r := &Resource{
@@ -1507,6 +1527,7 @@ func TestView_StoragePoolViewAccessors(t *testing.T) {
 }
 
 func TestView_StoragePoolViewUsesCanonicalMetricsTargetAndGenericNodeHints(t *testing.T) {
+	t.Parallel()
 	r := &Resource{
 		ID:   "storage-vmware-1",
 		Type: ResourceTypeStorage,
@@ -1545,6 +1566,7 @@ func TestView_StoragePoolViewUsesCanonicalMetricsTargetAndGenericNodeHints(t *te
 }
 
 func TestView_DockerContainerViewMetricsTargetAccessor(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 3, 31, 12, 0, 0, 0, time.UTC)
 	parentID := "host-1"
 	oomKilled := false
@@ -1606,6 +1628,7 @@ func TestView_DockerContainerViewMetricsTargetAccessor(t *testing.T) {
 }
 
 func TestView_PBSAndPMGInstanceViewAccessors(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 2, 10, 12, 6, 0, 0, time.UTC)
 
 	t.Run("PBSInstanceView", func(t *testing.T) {
@@ -1902,6 +1925,7 @@ func TestView_PBSAndPMGInstanceViewAccessors(t *testing.T) {
 }
 
 func TestView_K8sClusterViewAccessors(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 2, 10, 12, 7, 0, 0, time.UTC)
 	caps := &K8sMetricCapabilities{NodeCPUMemory: true, PodCPUMemory: true}
 	r := &Resource{
@@ -1955,6 +1979,7 @@ func TestView_K8sClusterViewAccessors(t *testing.T) {
 }
 
 func TestView_WorkloadView(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 2, 10, 12, 8, 0, 0, time.UTC)
 
 	t.Run("VMWorkload", func(t *testing.T) {
@@ -2016,6 +2041,7 @@ func TestView_WorkloadView(t *testing.T) {
 }
 
 func TestView_InfrastructureView(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 2, 10, 12, 9, 0, 0, time.UTC)
 	r := &Resource{
 		ID:         "infra-1",
@@ -2058,6 +2084,7 @@ func TestView_InfrastructureView(t *testing.T) {
 }
 
 func TestView_RegistryCachedAccessors(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 2, 10, 12, 10, 0, 0, time.UTC)
 
 	snapshot := models.StateSnapshot{
@@ -2314,6 +2341,7 @@ func TestView_RegistryCachedAccessors(t *testing.T) {
 }
 
 func TestView_ReadStateInterfaceUsage(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 2, 10, 12, 11, 0, 0, time.UTC)
 
 	rr := NewRegistry(nil)
@@ -2409,6 +2437,7 @@ func TestView_ReadStateInterfaceUsage(t *testing.T) {
 }
 
 func TestViews_HostsIncludesVMwareInfrastructureResources(t *testing.T) {
+	t.Parallel()
 	rr := NewRegistry(nil)
 	now := time.Now().UTC()
 
@@ -2454,6 +2483,7 @@ func TestViews_HostsIncludesVMwareInfrastructureResources(t *testing.T) {
 // endurance remaining" for a disk that reported nothing, which the presentation
 // and alert layers then treated as a spent disk.
 func TestView_PhysicalDiskViewWearoutIsUnreportedWithoutFacet(t *testing.T) {
+	t.Parallel()
 	nilView := NewPhysicalDiskView(nil)
 	if got := nilView.Wearout(); got != WearoutUnreported {
 		t.Errorf("nil resource wearout = %d, want %d", got, WearoutUnreported)
@@ -2468,6 +2498,7 @@ func TestView_PhysicalDiskViewWearoutIsUnreportedWithoutFacet(t *testing.T) {
 // A real reading still passes through untouched, including a genuine 0 from a
 // device that does report endurance.
 func TestView_PhysicalDiskViewWearoutPassesThroughRealReadings(t *testing.T) {
+	t.Parallel()
 	for _, wearout := range []int{0, 1, 42, 100} {
 		v := NewPhysicalDiskView(&Resource{
 			Type:         ResourceTypePhysicalDisk,
@@ -2480,6 +2511,7 @@ func TestView_PhysicalDiskViewWearoutPassesThroughRealReadings(t *testing.T) {
 }
 
 func TestView_VMViewUsesProviderNeutralVirtualMachineFallback(t *testing.T) {
+	t.Parallel()
 	view := NewVMView(&Resource{
 		Type: ResourceTypeVM,
 		VirtualMachine: &VirtualMachineData{
@@ -2497,6 +2529,7 @@ func TestView_VMViewUsesProviderNeutralVirtualMachineFallback(t *testing.T) {
 }
 
 func TestHostViewAgentMemoryKeepsSourceSample(t *testing.T) {
+	t.Parallel()
 	seen := time.Now().UTC().Add(-time.Second)
 	used, total := int64(14), int64(16)
 	r := &Resource{
@@ -2520,6 +2553,7 @@ func TestHostViewAgentMemoryKeepsSourceSample(t *testing.T) {
 }
 
 func TestVMViewLinkedAgentMemory(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name        string
 		status      string
@@ -2556,6 +2590,7 @@ func TestVMViewLinkedAgentMemory(t *testing.T) {
 }
 
 func TestContainerViewLinkedAgentMemory(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name        string
 		status      string
@@ -2587,6 +2622,7 @@ func TestContainerViewLinkedAgentMemory(t *testing.T) {
 }
 
 func TestVMViewDiskFromLinkedAgentFollowsSelectedMetricSource(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		metrics *ResourceMetrics
 		want    bool
@@ -2603,6 +2639,7 @@ func TestVMViewDiskFromLinkedAgentFollowsSelectedMetricSource(t *testing.T) {
 }
 
 func TestGuestViewGovernanceIdentity(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []ResourceType{ResourceTypeVM, ResourceTypeSystemContainer} {
 		first := &Resource{ID: "first", Name: "duplicate", Type: kind, Tags: []string{"customer-data"}, Proxmox: &ProxmoxData{VMID: 105, Instance: "first", NodeName: "a"}}
 		second := &Resource{ID: "second", Name: "duplicate", Type: kind, Proxmox: &ProxmoxData{VMID: 105, Instance: "second", NodeName: "b"}}
@@ -2639,6 +2676,7 @@ func TestGuestViewGovernanceIdentity(t *testing.T) {
 }
 
 func TestGuestViewMemoryObservationKeepsSelectedOrigin(t *testing.T) {
+	t.Parallel()
 	at := time.Now().UTC().Add(-time.Minute)
 	selected := models.MemoryObservation{State: "current", Source: "agent", ObservedAt: at}
 	r := &Resource{
@@ -2675,6 +2713,7 @@ func TestGuestViewMemoryObservationKeepsSelectedOrigin(t *testing.T) {
 }
 
 func TestGuestMemoryEvidenceUsesSelectedMetricOnly(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 10, 10, 0, 0, 0, 0, time.UTC)
 	selected := models.MemoryObservation{State: "last-known", Source: "agent", ObservedAt: now.Add(-time.Hour)}
 	r := Resource{LastSeen: now, UpdatedAt: now,

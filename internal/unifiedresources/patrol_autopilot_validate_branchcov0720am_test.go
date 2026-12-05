@@ -51,6 +51,7 @@ func branchcov0720amValidRevocation(t *testing.T, ack PatrolAutopilotAcknowledge
 // each acknowledgement-loop rejection arm, each revocation-loop rejection arm,
 // and both activation rejection arms.
 func TestBranchcov0720am_ValidatePatrolAutopilotStoredEvidence(t *testing.T) {
+	t.Parallel()
 	ack := branchcov0720amValidAck(t, "ack-validate-0001")
 	ack2 := branchcov0720amValidAck(t, "ack-validate-0002")
 	act := branchcov0720amValidActivation(t, ack)
@@ -199,6 +200,7 @@ func TestBranchcov0720am_ValidatePatrolAutopilotStoredEvidence(t *testing.T) {
 // assertions exercise real formatting logic rather than re-stating source
 // constants.
 func TestBranchcov0720am_ContractErrorError(t *testing.T) {
+	t.Parallel()
 	t.Run("nil_receiver_returns_empty", func(t *testing.T) {
 		var nilErr *PatrolAutopilotContractError
 		if got := nilErr.Error(); got != "" {

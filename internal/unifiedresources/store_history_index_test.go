@@ -8,6 +8,7 @@ import (
 )
 
 func TestExistingStoreIndexesGlobalRecentHistory(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	store, err := NewSQLiteResourceStore(dir, "default")
 	if err != nil {

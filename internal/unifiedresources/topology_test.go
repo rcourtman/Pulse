@@ -333,6 +333,7 @@ func buildSampleTopologyResources() []Resource {
 }
 
 func TestBuildTopology_FullProjectionAndRelationships(t *testing.T) {
+	t.Parallel()
 	fixedNow := time.Date(2026, 11, 29, 18, 0, 0, 0, time.UTC)
 	snap, ok := BuildTopology(buildSampleTopologyResources(), TopologyOptions{Now: fixedNow})
 	if !ok {
@@ -453,6 +454,7 @@ func TestBuildTopology_FullProjectionAndRelationships(t *testing.T) {
 }
 
 func TestBuildTopology_AnonymizeRedactsFilteredProxyAndRehashesEdges(t *testing.T) {
+	t.Parallel()
 	res := buildSampleTopologyResources()
 	rawSnap, ok := BuildTopology(res, TopologyOptions{RelationshipType: "shares_volume"})
 	if !ok {
@@ -506,6 +508,7 @@ func TestBuildTopology_AnonymizeRedactsFilteredProxyAndRehashesEdges(t *testing.
 }
 
 func TestBuildTopology_CombinedFiltersLimitAndNonFiniteFloats(t *testing.T) {
+	t.Parallel()
 	res := buildSampleTopologyResources()
 
 	// Strict intersection: focusing on Proxmox VM with platform=docker excludes the VM.
@@ -566,6 +569,7 @@ func TestBuildTopology_CombinedFiltersLimitAndNonFiniteFloats(t *testing.T) {
 }
 
 func TestBuildTopology_AstraV2Regressions(t *testing.T) {
+	t.Parallel()
 	hostID := "pve:node:node1"
 	vmID := "z:pve:qemu:999"
 	mixedPoolID := "pve:storage:mixed-local"
@@ -740,6 +744,7 @@ func TestBuildTopology_AstraV2Regressions(t *testing.T) {
 }
 
 func TestBuildTopology_AstraV3Regressions(t *testing.T) {
+	t.Parallel()
 	hostID := "pve:node:dual-down"
 	vmWithCopiedCheckID := "pve:qemu:500"
 	chkA := "availability:chk-1"
@@ -823,6 +828,7 @@ func TestBuildTopology_AstraV3Regressions(t *testing.T) {
 }
 
 func TestBuildTopology_AstraV4Regressions(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 11, 29, 20, 0, 0, 0, time.UTC)
 
 	// Two-site overlapping RFC1918 fixture + unscoped hosts + registry-resolved availability check
@@ -1090,6 +1096,7 @@ func TestBuildTopology_AstraV4Regressions(t *testing.T) {
 }
 
 func TestBuildTopology_AstraV5Regressions(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 11, 29, 20, 30, 0, 0, time.UTC)
 	parentA := "pve:node:site-a-host"
 	parentB := "pve:node:site-b-host"
@@ -1239,6 +1246,7 @@ func TestBuildTopology_AstraV5Regressions(t *testing.T) {
 }
 
 func TestBuildTopology_AstraV6Regressions(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 11, 29, 20, 45, 0, 0, time.UTC)
 	parentA := "pve:node:pve-site-a"
 	parentB := "pve:node:pve-site-b"
@@ -1360,6 +1368,7 @@ func TestBuildTopology_AstraV6Regressions(t *testing.T) {
 }
 
 func TestBuildTopology_AstraV7Regressions(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 11, 29, 20, 50, 0, 0, time.UTC)
 	esxiVC1 := "vmware:host:esxi-1"
 	esxiVC2 := "vmware:host:esxi-2"
@@ -1535,6 +1544,7 @@ func TestBuildTopology_AstraV7Regressions(t *testing.T) {
 }
 
 func TestBuildTopology_AstraV8Regressions(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 11, 29, 20, 55, 0, 0, time.UTC)
 	hvID := "pve:node:docker-hv"
 
@@ -1714,6 +1724,7 @@ func TestBuildTopology_AstraV8Regressions(t *testing.T) {
 }
 
 func TestBuildTopology_AstraV9Regressions(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 11, 29, 21, 5, 0, 0, time.UTC)
 	esxiA := "vmware:host:esxi-a"
 	esxiB := "vmware:host:esxi-b"
@@ -1914,6 +1925,7 @@ func TestBuildTopology_AstraV9Regressions(t *testing.T) {
 }
 
 func TestBuildTopology_AstraV10Regressions(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 11, 29, 21, 15, 0, 0, time.UTC)
 	pveParent := "pve:node:pve-v10"
 
@@ -2145,6 +2157,7 @@ func TestBuildTopology_AstraV10Regressions(t *testing.T) {
 }
 
 func TestBuildTopology_AstraV11Regressions(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 11, 29, 21, 25, 0, 0, time.UTC)
 	pveID := "pve:node:pve-v11"
 
@@ -2379,6 +2392,7 @@ func TestBuildTopology_AstraV11Regressions(t *testing.T) {
 }
 
 func TestBuildTopology_AstraV12Regressions(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 11, 29, 21, 35, 0, 0, time.UTC)
 	pveID := "pve:node:pve-v12"
 
@@ -2569,6 +2583,7 @@ func TestBuildTopology_AstraV12Regressions(t *testing.T) {
 }
 
 func TestBuildTopology_AstraV13Regressions(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 11, 29, 21, 40, 0, 0, time.UTC)
 	pveID := "pve:node:pve-v13"
 
@@ -2696,6 +2711,7 @@ func TestBuildTopology_AstraV13Regressions(t *testing.T) {
 }
 
 func TestBuildTopology_AstraV14Regressions(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 11, 29, 21, 50, 0, 0, time.UTC)
 	pveID := "pve:node:pve-v14"
 
@@ -2833,6 +2849,7 @@ func TestBuildTopology_AstraV14Regressions(t *testing.T) {
 }
 
 func TestBuildTopology_AstraV15Regressions(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 11, 29, 21, 55, 0, 0, time.UTC)
 	pveID := "pve:node:pve-v15"
 
@@ -3001,6 +3018,7 @@ func TestBuildTopology_AstraV15Regressions(t *testing.T) {
 }
 
 func TestBuildTopology_AstraV16Regressions(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 11, 29, 22, 0, 0, 0, time.UTC)
 	pveID := "pve:node:pve-v16"
 
@@ -3201,6 +3219,7 @@ func TestBuildTopology_AstraV16Regressions(t *testing.T) {
 }
 
 func TestBuildTopology_AstraV17Regressions(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 11, 29, 22, 10, 0, 0, time.UTC)
 	pveID := "pve:node:pve-v17"
 
@@ -3432,6 +3451,7 @@ func TestBuildTopology_AstraV17Regressions(t *testing.T) {
 }
 
 func TestBuildTopology_AstraV18Regressions(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 11, 29, 22, 15, 0, 0, time.UTC)
 
 	resources := []Resource{
@@ -3529,6 +3549,7 @@ func TestBuildTopology_AstraV18Regressions(t *testing.T) {
 }
 
 func TestBuildTopology_AstraV19Regressions(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 11, 29, 22, 20, 0, 0, time.UTC)
 	pveID := "pve:node:pve-v19"
 
@@ -3640,6 +3661,7 @@ func TestBuildTopology_AstraV19Regressions(t *testing.T) {
 }
 
 func TestBuildTopology_AstraV20Regressions(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 11, 29, 22, 30, 0, 0, time.UTC)
 
 	// 1. Anonymization must map unexpected node.Status, node.Type, network.Kind,
@@ -3928,6 +3950,7 @@ func TestBuildTopology_AstraV20Regressions(t *testing.T) {
 }
 
 func TestBuildTopology_AstraV21Regressions(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 11, 29, 22, 40, 0, 0, time.UTC)
 
 	// 1. Traefik non-host matchers with malformed arguments (e.g. PathPrefix(,))
@@ -4149,6 +4172,7 @@ func TestBuildTopology_AstraV21Regressions(t *testing.T) {
 }
 
 func TestBuildTopology_AstraV22Regressions(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 11, 29, 22, 50, 0, 0, time.UTC)
 	dockerHostID := "docker:host:v22"
 
@@ -4325,6 +4349,7 @@ func TestBuildTopology_AstraV22Regressions(t *testing.T) {
 }
 
 func TestBuildTopology_AstraV23Regressions(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 11, 29, 22, 55, 0, 0, time.UTC)
 	dockerHostID := "docker:host:v23"
 
@@ -4476,6 +4501,7 @@ func TestBuildTopology_AstraV23Regressions(t *testing.T) {
 }
 
 func TestBuildTopology_AstraV24Regressions(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 11, 29, 23, 0, 0, 0, time.UTC)
 	dockerHostID := "docker:host:v24"
 
@@ -4615,6 +4641,7 @@ func TestBuildTopology_AstraV24Regressions(t *testing.T) {
 }
 
 func TestBuildTopology_AstraV25Regressions(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 11, 29, 23, 10, 0, 0, time.UTC)
 	dockerHostID := "docker:host:v25"
 
@@ -4739,6 +4766,7 @@ func TestBuildTopology_AstraV25Regressions(t *testing.T) {
 }
 
 func TestBuildTopology_AstraV26Regressions(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 11, 29, 23, 20, 0, 0, time.UTC)
 
 	// 1. Traefik v2.11 proxy defaults to v2 syntax (multi-arg Host and Headers allowed).
@@ -4874,6 +4902,7 @@ func TestBuildTopology_AstraV26Regressions(t *testing.T) {
 }
 
 func TestBuildTopology_AstraV27Regressions(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 11, 29, 23, 25, 0, 0, time.UTC)
 	hostV2 := "docker:host:v27-v2"
 	hostV3 := "docker:host:v27-v3"
@@ -5032,6 +5061,7 @@ func TestBuildTopology_AstraV27Regressions(t *testing.T) {
 }
 
 func TestBuildTopology_AstraV28Regressions(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 11, 29, 23, 30, 0, 0, time.UTC)
 	hostV2 := "docker:host:v28-v2"
 
@@ -5105,6 +5135,7 @@ func TestBuildTopology_AstraV28Regressions(t *testing.T) {
 }
 
 func TestBuildTopology_AstraV29Regressions(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 11, 29, 23, 35, 0, 0, time.UTC)
 	hostID := "docker:host:v29"
 
@@ -5221,6 +5252,7 @@ func TestBuildTopology_AstraV29Regressions(t *testing.T) {
 }
 
 func TestBuildTopology_AstraV30Regressions(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 11, 29, 23, 40, 0, 0, time.UTC)
 	hostID := "docker:host:v30"
 
@@ -5317,6 +5349,7 @@ func TestBuildTopology_AstraV30Regressions(t *testing.T) {
 }
 
 func TestBuildTopology_AstraV31Regressions(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 11, 29, 23, 45, 0, 0, time.UTC)
 	hostID := "docker:host:v31"
 
@@ -5446,6 +5479,7 @@ func TestBuildTopology_AstraV31Regressions(t *testing.T) {
 }
 
 func TestBuildTopology_AstraV32Regressions(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 11, 29, 23, 50, 0, 0, time.UTC)
 	hostID := "docker:host:v32"
 
@@ -5604,6 +5638,7 @@ func TestBuildTopology_AstraV32Regressions(t *testing.T) {
 }
 
 func TestBuildTopology_AstraV33Regressions(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 11, 29, 23, 55, 0, 0, time.UTC)
 	hostID := "docker:host:v33"
 

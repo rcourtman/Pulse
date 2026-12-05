@@ -10,6 +10,7 @@ func patrolAutopilotTestActor(subject, credential, orgID string) ActionActor {
 }
 
 func TestPatrolAutopilotContractRegistryOwnsSupportedVersionShapes(t *testing.T) {
+	t.Parallel()
 	v1, v1Supported := PatrolAutopilotContractForVersion(PatrolAutopilotAcknowledgementVersionV1)
 	v2, v2Supported := PatrolAutopilotContractForVersion(PatrolAutopilotAcknowledgementVersionV2)
 	if !v1Supported || !v2Supported {
@@ -40,6 +41,7 @@ func issuedPatrolAutopilotTestEvidence(t *testing.T, id string, actor ActionActo
 }
 
 func TestPatrolAutopilotAcknowledgementExactRetryAndConflict(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 7, 11, 20, 0, 0, 0, time.UTC)
 	policy := CurrentPatrolAutopilotServerPolicy(now)
 	actor := patrolAutopilotTestActor("admin-one", "session:one", "org-a")
@@ -62,6 +64,7 @@ func TestPatrolAutopilotAcknowledgementExactRetryAndConflict(t *testing.T) {
 }
 
 func TestPatrolAutopilotRevocationRetryIsExact(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 7, 11, 20, 0, 0, 0, time.UTC)
 	policy := CurrentPatrolAutopilotServerPolicy(now)
 	actor := patrolAutopilotTestActor("admin-one", "session:one", "org-a")
@@ -92,6 +95,7 @@ func TestPatrolAutopilotRevocationRetryIsExact(t *testing.T) {
 }
 
 func TestEvaluatePatrolAutopilotFailsClosedForIneligibleEvidence(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 7, 11, 20, 0, 0, 0, time.UTC)
 	policy := CurrentPatrolAutopilotServerPolicy(now)
 	actor := patrolAutopilotTestActor("admin-one", "session:one", "org-a")
@@ -168,6 +172,7 @@ func TestEvaluatePatrolAutopilotFailsClosedForIneligibleEvidence(t *testing.T) {
 }
 
 func TestEvaluatePatrolAutopilotRejectsForeignMalformedRevocationWithoutVictimAttribution(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 7, 11, 20, 0, 0, 0, time.UTC)
 	policy := CurrentPatrolAutopilotServerPolicy(now)
 	actor := patrolAutopilotTestActor("admin-one", "session:one", "org-a")
@@ -189,6 +194,7 @@ func TestEvaluatePatrolAutopilotRejectsForeignMalformedRevocationWithoutVictimAt
 }
 
 func TestPatrolAutopilotRequiresHumanActorAndHonestOutcomeLimits(t *testing.T) {
+	t.Parallel()
 	policy := CurrentPatrolAutopilotServerPolicy(time.Date(2026, 7, 11, 20, 0, 0, 0, time.UTC))
 	tokenActor := ActionActor{SubjectID: "admin-one", Kind: ActionActorAPIToken, CredentialID: "api-token:one", OrgID: "org-a"}
 	if _, _, err := IssuePatrolAutopilotAcknowledgement(nil, "ack-token-0001", tokenActor, policy); PatrolAutopilotErrorCode(err) != PatrolAutopilotStatusUserRequired {

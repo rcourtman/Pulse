@@ -9,6 +9,7 @@ import (
 // --- proxmoxStorageNameFromDevice ---
 
 func TestProxmoxStorageNameFromDevice(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		device   string
 		expected string
@@ -31,6 +32,7 @@ func TestProxmoxStorageNameFromDevice(t *testing.T) {
 // --- normalizeStorageLookupName ---
 
 func TestNormalizeStorageLookupName(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		input    string
 		expected string
@@ -52,6 +54,7 @@ func TestNormalizeStorageLookupName(t *testing.T) {
 // --- normalizeStoragePath ---
 
 func TestNormalizeStoragePath(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		input    string
 		expected string
@@ -74,6 +77,7 @@ func TestNormalizeStoragePath(t *testing.T) {
 // --- storagePathMatchesDevice ---
 
 func TestStoragePathMatchesDevice(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		storagePath string
 		devicePath  string
@@ -98,6 +102,7 @@ func TestStoragePathMatchesDevice(t *testing.T) {
 // --- normalizeStorageNodeName ---
 
 func TestNormalizeStorageNodeName(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		input    string
 		expected string
@@ -119,6 +124,7 @@ func TestNormalizeStorageNodeName(t *testing.T) {
 // --- storageSupportsNode ---
 
 func TestStorageSupportsNode_EmptyGuestNode(t *testing.T) {
+	t.Parallel()
 	resource := &Resource{
 		Storage: &StorageMeta{},
 		Proxmox: &ProxmoxData{},
@@ -130,6 +136,7 @@ func TestStorageSupportsNode_EmptyGuestNode(t *testing.T) {
 }
 
 func TestStorageSupportsNode_MatchByNodeName(t *testing.T) {
+	t.Parallel()
 	resource := &Resource{
 		Storage: &StorageMeta{},
 		Proxmox: &ProxmoxData{NodeName: "pve-node1"},
@@ -140,6 +147,7 @@ func TestStorageSupportsNode_MatchByNodeName(t *testing.T) {
 }
 
 func TestStorageSupportsNode_MatchByNodesList(t *testing.T) {
+	t.Parallel()
 	resource := &Resource{
 		Storage: &StorageMeta{Nodes: []string{"node1", "node2", "node3"}},
 		Proxmox: &ProxmoxData{NodeName: "other-node"},
@@ -150,6 +158,7 @@ func TestStorageSupportsNode_MatchByNodesList(t *testing.T) {
 }
 
 func TestStorageSupportsNode_SharedStorageMatchesAny(t *testing.T) {
+	t.Parallel()
 	resource := &Resource{
 		Storage: &StorageMeta{Shared: true},
 		Proxmox: &ProxmoxData{NodeName: "node-a"},
@@ -160,6 +169,7 @@ func TestStorageSupportsNode_SharedStorageMatchesAny(t *testing.T) {
 }
 
 func TestStorageSupportsNode_NoMatch(t *testing.T) {
+	t.Parallel()
 	resource := &Resource{
 		Storage: &StorageMeta{Nodes: []string{"node1"}},
 		Proxmox: &ProxmoxData{NodeName: "node-a"},
@@ -170,12 +180,14 @@ func TestStorageSupportsNode_NoMatch(t *testing.T) {
 }
 
 func TestStorageSupportsNode_NilResource(t *testing.T) {
+	t.Parallel()
 	if storageSupportsNode(nil, "node1") {
 		t.Error("nil resource should not support any node")
 	}
 }
 
 func TestStorageSupportsNode_DotLocalSuffix(t *testing.T) {
+	t.Parallel()
 	resource := &Resource{
 		Storage: &StorageMeta{},
 		Proxmox: &ProxmoxData{NodeName: "pve-host.local"},
@@ -188,6 +200,7 @@ func TestStorageSupportsNode_DotLocalSuffix(t *testing.T) {
 // --- isStorageConsumerResource ---
 
 func TestIsStorageConsumerResource_VM(t *testing.T) {
+	t.Parallel()
 	resource := &Resource{Type: ResourceTypeVM, Proxmox: &ProxmoxData{}}
 	if !isStorageConsumerResource(resource) {
 		t.Error("VM should be a storage consumer")
@@ -195,6 +208,7 @@ func TestIsStorageConsumerResource_VM(t *testing.T) {
 }
 
 func TestIsStorageConsumerResource_Container(t *testing.T) {
+	t.Parallel()
 	resource := &Resource{Type: ResourceTypeSystemContainer, Proxmox: &ProxmoxData{}}
 	if !isStorageConsumerResource(resource) {
 		t.Error("system container should be a storage consumer")
@@ -202,6 +216,7 @@ func TestIsStorageConsumerResource_Container(t *testing.T) {
 }
 
 func TestIsStorageConsumerResource_Storage(t *testing.T) {
+	t.Parallel()
 	resource := &Resource{Type: ResourceTypeStorage, Proxmox: &ProxmoxData{}}
 	if isStorageConsumerResource(resource) {
 		t.Error("storage resource should not be a storage consumer")
@@ -209,6 +224,7 @@ func TestIsStorageConsumerResource_Storage(t *testing.T) {
 }
 
 func TestIsStorageConsumerResource_NoProxmox(t *testing.T) {
+	t.Parallel()
 	resource := &Resource{Type: ResourceTypeVM}
 	if isStorageConsumerResource(resource) {
 		t.Error("VM without proxmox data should not be a storage consumer")
@@ -216,6 +232,7 @@ func TestIsStorageConsumerResource_NoProxmox(t *testing.T) {
 }
 
 func TestIsStorageConsumerResource_Nil(t *testing.T) {
+	t.Parallel()
 	if isStorageConsumerResource(nil) {
 		t.Error("nil should not be a storage consumer")
 	}

@@ -53,6 +53,7 @@ func branchcov0723amSeed(t *testing.T, store *MemoryStore, changes ...ResourceCh
 // ---------------------------------------------------------------------------
 
 func TestBranchcov0723Am_CountRecentChangesByKind(t *testing.T) {
+	t.Parallel()
 	now := branchcov0723amNow
 
 	// emptyStore: source returns a nil map (not a non-nil empty map) when
@@ -231,6 +232,7 @@ func TestBranchcov0723Am_CountRecentChangesByKind(t *testing.T) {
 // ---------------------------------------------------------------------------
 
 func TestBranchcov0723Am_CountRecentChangesBySourceType(t *testing.T) {
+	t.Parallel()
 	now := branchcov0723amNow
 
 	t.Run("empty_store_returns_nil_map", func(t *testing.T) {
@@ -364,6 +366,7 @@ func TestBranchcov0723Am_CountRecentChangesBySourceType(t *testing.T) {
 // ---------------------------------------------------------------------------
 
 func TestBranchcov0723Am_CountRecentChangesBySourceAdapter(t *testing.T) {
+	t.Parallel()
 	now := branchcov0723amNow
 
 	t.Run("empty_store_returns_nil_map", func(t *testing.T) {
@@ -498,6 +501,7 @@ func TestBranchcov0723Am_CountRecentChangesBySourceAdapter(t *testing.T) {
 // ---------------------------------------------------------------------------
 
 func TestBranchcov0723Am_ExportAudits(t *testing.T) {
+	t.Parallel()
 	mkRecord := func(id string, at time.Time) ExportAuditRecord {
 		return ExportAuditRecord{
 			ID:           id,

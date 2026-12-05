@@ -9,6 +9,7 @@ import (
 // A host trusted-linked into one cluster must not be inferred as the agent
 // view of a same-named node in a different cluster. Refs #1753.
 func TestInferLinkedHostsForProxmoxNodesKeepsClustersApart(t *testing.T) {
+	t.Parallel()
 	stagingNode := models.Node{
 		ID:            "staging-pve01",
 		Name:          "pve01",
@@ -58,6 +59,7 @@ func TestInferLinkedHostsForProxmoxNodesKeepsClustersApart(t *testing.T) {
 }
 
 func TestInferLinkedHostsForProxmoxNodesKeepsStandaloneProviderScopesApart(t *testing.T) {
+	t.Parallel()
 	staging := models.Node{
 		ID: "staging-pve", NodeIdentity: "staging-pve", Name: "pve",
 		Instance: "staging", Host: "https://pve.staging.example:8006",
@@ -84,6 +86,7 @@ func TestInferLinkedHostsForProxmoxNodesKeepsStandaloneProviderScopesApart(t *te
 }
 
 func TestInferLinkedHostsForProxmoxNodesDoesNotTrustRepeatedClusterLabel(t *testing.T) {
+	t.Parallel()
 	staging := models.Node{
 		ID: "staging-pve", NodeIdentity: "staging-pve", Name: "pve",
 		ClusterName: "homelab", Instance: "staging", Host: "https://pve.staging.example:8006",
@@ -110,6 +113,7 @@ func TestInferLinkedHostsForProxmoxNodesDoesNotTrustRepeatedClusterLabel(t *test
 }
 
 func TestProxmoxProviderNodesProveSameMachineAcrossDuplicateConnections(t *testing.T) {
+	t.Parallel()
 	base := models.Node{
 		ID: "site-a-pve", NodeIdentity: "node-pve", Name: "pve",
 		Instance: "site-a", Host: "https://pve.example:8006",

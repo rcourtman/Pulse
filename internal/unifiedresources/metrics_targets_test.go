@@ -8,6 +8,7 @@ import (
 )
 
 func TestBuildMetricsTarget_UsesWrittenStoreCoordinatesForInfrastructureFamilies(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name          string
 		resource      Resource
@@ -83,6 +84,7 @@ func TestBuildMetricsTarget_UsesWrittenStoreCoordinatesForInfrastructureFamilies
 }
 
 func TestBuildMetricsTarget_AgentSourceWinsForMergedHostResources(t *testing.T) {
+	t.Parallel()
 	// Real-mode agent metrics are stored under the host agent ID (the
 	// monitor_agents.go writer keys "agent" rows by host.ID, which is also
 	// the SourceAgent ingest key). A host that is simultaneously a Proxmox
@@ -108,6 +110,7 @@ func TestBuildMetricsTarget_AgentSourceWinsForMergedHostResources(t *testing.T) 
 }
 
 func TestMetricsFromUnraidDiskCapacityUsesNativeCapacityFields(t *testing.T) {
+	t.Parallel()
 	metrics := metricsFromUnraidDiskCapacity(1_000, 650, 65)
 	if metrics == nil || metrics.Disk == nil {
 		t.Fatal("expected disk metrics from native Unraid capacity")
@@ -124,6 +127,7 @@ func TestMetricsFromUnraidDiskCapacityUsesNativeCapacityFields(t *testing.T) {
 }
 
 func TestBuildMetricsTarget_CanonicalizesSourceIDWhitespace(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name          string
 		resource      Resource
@@ -189,6 +193,7 @@ func TestBuildMetricsTarget_CanonicalizesSourceIDWhitespace(t *testing.T) {
 // carry the host: the bare ID would hand every host reporting that ID the
 // same series. The writer records under the same key.
 func TestBuildMetricsTarget_DockerAppContainerIsScopedToItsHost(t *testing.T) {
+	t.Parallel()
 	const hostID = "proxmox-lxc-docker:pve-a:node-a:105"
 	target := BuildMetricsTarget(
 		Resource{
@@ -219,6 +224,7 @@ func TestBuildMetricsTarget_DockerAppContainerIsScopedToItsHost(t *testing.T) {
 }
 
 func TestBuildMetricsTarget_UsesCanonicalTargetsForVMwareWorkloadAndStorage(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name          string
 		resource      Resource
@@ -269,6 +275,7 @@ func TestBuildMetricsTarget_UsesCanonicalTargetsForVMwareWorkloadAndStorage(t *t
 }
 
 func TestBuildMetricsTarget_RejectsEmptyCanonicalSourceID(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name          string
 		resource      Resource
@@ -307,6 +314,7 @@ func TestBuildMetricsTarget_RejectsEmptyCanonicalSourceID(t *testing.T) {
 }
 
 func TestBuildMetricsTarget_UsesCanonicalKubernetesTargets(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name          string
 		resource      Resource
@@ -363,6 +371,7 @@ func TestBuildMetricsTarget_UsesCanonicalKubernetesTargets(t *testing.T) {
 }
 
 func TestBuildMetricsTarget_UsesCanonicalPhysicalDiskMetricIDForTrueNAS(t *testing.T) {
+	t.Parallel()
 	target := BuildMetricsTarget(
 		Resource{
 			Type: ResourceTypePhysicalDisk,
@@ -387,6 +396,7 @@ func TestBuildMetricsTarget_UsesCanonicalPhysicalDiskMetricIDForTrueNAS(t *testi
 }
 
 func TestBuildMetricsTarget_AgentSourceWinsForPhysicalDiskMetrics(t *testing.T) {
+	t.Parallel()
 	// When a Proxmox node has an agent, the agent writes SMART/temperature
 	// metrics under its own disk source ID. The metrics target must resolve
 	// to the agent source ID, not the Proxmox source ID, or store readers
@@ -421,6 +431,7 @@ func TestBuildMetricsTarget_AgentSourceWinsForPhysicalDiskMetrics(t *testing.T) 
 // writer's key from its host-scoped source target. Without hardware identity
 // the source ID is the writer's key.
 func TestBuildMetricsTarget_AgentOnlyPhysicalDiskReadsTheWritersKey(t *testing.T) {
+	t.Parallel()
 	host := models.Host{ID: "agent-uuid", Hostname: "tower"}
 	for _, disk := range []models.HostDiskSMART{
 		{Device: "sda", Serial: "WD-WCC4N0000001", WWN: "5000c500a1b2c3d4"},
@@ -440,6 +451,7 @@ func TestBuildMetricsTarget_AgentOnlyPhysicalDiskReadsTheWritersKey(t *testing.T
 }
 
 func TestBuildMetricsTarget_PhysicalDiskSerialWinsOverAllSources(t *testing.T) {
+	t.Parallel()
 	// When the disk has a serial number, it becomes the metric ID
 	// regardless of source, so the priority order doesn't matter.
 	target := BuildMetricsTarget(
@@ -463,6 +475,7 @@ func TestBuildMetricsTarget_PhysicalDiskSerialWinsOverAllSources(t *testing.T) {
 }
 
 func TestBuildMetricsTarget_UsesCanonicalAppMetricIDForTrueNAS(t *testing.T) {
+	t.Parallel()
 	target := BuildMetricsTarget(
 		Resource{
 			Type: ResourceTypeAppContainer,
@@ -484,6 +497,7 @@ func TestBuildMetricsTarget_UsesCanonicalAppMetricIDForTrueNAS(t *testing.T) {
 }
 
 func TestBuildMetricsTarget_UsesCanonicalAgentMetricIDForTrueNAS(t *testing.T) {
+	t.Parallel()
 	target := BuildMetricsTarget(
 		Resource{
 			Type: ResourceTypeAgent,
@@ -505,6 +519,7 @@ func TestBuildMetricsTarget_UsesCanonicalAgentMetricIDForTrueNAS(t *testing.T) {
 }
 
 func TestBuildMetricsTarget_UsesAgentSourceIDForLibvirtVM(t *testing.T) {
+	t.Parallel()
 	target := BuildMetricsTarget(
 		Resource{Type: ResourceTypeVM, Technology: "libvirt"},
 		[]SourceTarget{{
@@ -521,6 +536,7 @@ func TestBuildMetricsTarget_UsesAgentSourceIDForLibvirtVM(t *testing.T) {
 }
 
 func TestBuildMetricsTarget_UsesCanonicalVMMetricIDForTrueNAS(t *testing.T) {
+	t.Parallel()
 	target := BuildMetricsTarget(
 		Resource{
 			Type: ResourceTypeVM,

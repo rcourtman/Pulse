@@ -24,6 +24,7 @@ func (s *blockingChangeStore) RecordChange(change ResourceChange) error {
 }
 
 func TestMonitorAdapterSerializesSupplementalMutationAfterSnapshotPublication(t *testing.T) {
+	t.Parallel()
 	store := &blockingChangeStore{
 		MemoryStore: NewMemoryStore(),
 		entered:     make(chan struct{}),
@@ -115,6 +116,7 @@ func TestMonitorAdapterSerializesSupplementalMutationAfterSnapshotPublication(t 
 }
 
 func TestMonitorAdapterKeepsInMemoryManualLinksAcrossGenerations(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	snapshot := models.StateSnapshot{
 		Hosts: []models.Host{

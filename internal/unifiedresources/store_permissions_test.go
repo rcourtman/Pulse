@@ -7,6 +7,7 @@ import (
 )
 
 func TestNewSQLiteResourceStoreCreatesSecureDirectory(t *testing.T) {
+	t.Parallel()
 	dataDir := t.TempDir()
 
 	store, err := NewSQLiteResourceStore(dataDir, "org-1")

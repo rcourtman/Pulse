@@ -7,6 +7,7 @@ import (
 )
 
 func TestAvailabilityDataPreservesThreeStateUDPWireEvidence(t *testing.T) {
+	t.Parallel()
 	resource := Resource{
 		ID:   "availability:syslog",
 		Type: ResourceTypeNetworkEndpoint,

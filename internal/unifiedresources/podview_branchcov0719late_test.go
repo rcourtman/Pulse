@@ -47,6 +47,7 @@ func branchcov0719latePodResource(now time.Time) *Resource {
 // TestPodViewBranchcov0719late_StringIDStatus covers String, ID and Status
 // across the nil-receiver and populated arms.
 func TestPodViewBranchcov0719late_StringIDStatus(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 7, 19, 12, 0, 0, 0, time.UTC)
 
 	// Nil-receiver arm: every accessor must return its zero value without panic.
@@ -83,6 +84,7 @@ func TestPodViewBranchcov0719late_StringIDStatus(t *testing.T) {
 // OwnerKind, OwnerName, Image, PodReason, PodMessage. Each has both a
 // nil-receiver arm and a nil-Kubernetes-nested arm, plus the populated arm.
 func TestPodViewBranchcov0719late_KubernetesFields(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 7, 19, 12, 0, 0, 0, time.UTC)
 
 	t.Run("NilReceiver", func(t *testing.T) {
@@ -207,6 +209,7 @@ func TestPodViewBranchcov0719late_KubernetesFields(t *testing.T) {
 // returns 0; the nil-Metrics nested arm also routes through
 // viewMetricPercent/viewMetricValue and returns 0.
 func TestPodViewBranchcov0719late_Metrics(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 7, 19, 12, 0, 0, 0, time.UTC)
 
 	t.Run("NilReceiver", func(t *testing.T) {
@@ -272,6 +275,7 @@ func TestPodViewBranchcov0719late_Metrics(t *testing.T) {
 // TestPodViewBranchcov0719late_Tags covers Tags: nil-receiver, nil field, and
 // populated arms, plus clone independence.
 func TestPodViewBranchcov0719late_Tags(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 7, 19, 12, 0, 0, 0, time.UTC)
 
 	t.Run("NilReceiver", func(t *testing.T) {
@@ -309,6 +313,7 @@ func TestPodViewBranchcov0719late_Tags(t *testing.T) {
 // TestPodViewBranchcov0719late_LastSeen covers LastSeen nil-receiver and
 // populated arms.
 func TestPodViewBranchcov0719late_LastSeen(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 7, 19, 12, 0, 0, 0, time.UTC)
 
 	t.Run("NilReceiver", func(t *testing.T) {
@@ -330,6 +335,7 @@ func TestPodViewBranchcov0719late_LastSeen(t *testing.T) {
 // receiver, nil Kubernetes facet, empty backing slice, populated, and clone
 // independence.
 func TestPodViewBranchcov0719late_PodContainers(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 7, 19, 12, 0, 0, 0, time.UTC)
 
 	t.Run("NilReceiver", func(t *testing.T) {

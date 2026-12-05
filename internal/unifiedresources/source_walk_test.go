@@ -45,6 +45,7 @@ func writeSourceWalkFixture(t *testing.T, root string, files map[string]string) 
 }
 
 func TestProductionGoWalkIgnoresDisappearingNonSourceEntries(t *testing.T) {
+	t.Parallel()
 	for _, ignored := range []string{"10-runtime.sidecar", "10-fixture_test.go", "10-notes.md"} {
 		t.Run(ignored, func(t *testing.T) {
 			root := t.TempDir()
@@ -84,6 +85,7 @@ func TestProductionGoWalkIgnoresDisappearingNonSourceEntries(t *testing.T) {
 }
 
 func TestProductionGoWalkFailsOnDisappearingSourceOrDirectory(t *testing.T) {
+	t.Parallel()
 	for _, directory := range []bool{false, true} {
 		name := "10-source.go"
 		if directory {
@@ -116,6 +118,7 @@ func TestProductionGoWalkFailsOnDisappearingSourceOrDirectory(t *testing.T) {
 }
 
 func TestProductionGoWalkFailsOnSourceReadError(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	writeSourceWalkFixture(t, root, map[string]string{
 		"00-trigger.go": "package fixture\n",
@@ -140,6 +143,7 @@ func TestProductionGoWalkFailsOnSourceReadError(t *testing.T) {
 }
 
 func TestProductionGoWalkFailsOnMissingRoot(t *testing.T) {
+	t.Parallel()
 	called := false
 	err := walkProductionGoFiles(filepath.Join(t.TempDir(), "missing"), func(string, []byte) error {
 		called = true
@@ -151,6 +155,7 @@ func TestProductionGoWalkFailsOnMissingRoot(t *testing.T) {
 }
 
 func TestProductionGoWalkPropagatesVisitorError(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	writeSourceWalkFixture(t, root, map[string]string{
 		"00-source.go": "package fixture\n",

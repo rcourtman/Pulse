@@ -19,6 +19,7 @@ func ptrTime(v time.Time) *time.Time { return &v }
 // HostView.TokenLastUsedAt has a triple nil-guard and returns an independent
 // *time.Time when populated.
 func TestHostViewsBranchcov0719late_HostTokenLastUsedAt(t *testing.T) {
+	t.Parallel()
 	// (a) nil receiver.
 	var zero HostView
 	if got := zero.TokenLastUsedAt(); got != nil {
@@ -57,6 +58,7 @@ func TestHostViewsBranchcov0719late_HostTokenLastUsedAt(t *testing.T) {
 // HostView.PackageUpdates guards nil receiver / nil Agent / nil PackageUpdates
 // and returns a clone with an independent Packages slice when populated.
 func TestHostViewsBranchcov0719late_HostPackageUpdates(t *testing.T) {
+	t.Parallel()
 	// (a) nil receiver.
 	var zero HostView
 	if got := zero.PackageUpdates(); got != nil {
@@ -112,6 +114,7 @@ func TestHostViewsBranchcov0719late_HostPackageUpdates(t *testing.T) {
 
 // HostView.StorageCleanup guards nil receiver / nil Agent / nil StorageCleanup.
 func TestHostViewsBranchcov0719late_HostStorageCleanup(t *testing.T) {
+	t.Parallel()
 	// (a) nil receiver.
 	var zero HostView
 	if got := zero.StorageCleanup(); got != nil {
@@ -151,6 +154,7 @@ func TestHostViewsBranchcov0719late_HostStorageCleanup(t *testing.T) {
 
 // HostView.Capabilities appends into a fresh slice from r.Capabilities.
 func TestHostViewsBranchcov0719late_HostCapabilities(t *testing.T) {
+	t.Parallel()
 	// (a) nil receiver.
 	var zero HostView
 	if got := zero.Capabilities(); got != nil {
@@ -185,6 +189,7 @@ func TestHostViewsBranchcov0719late_HostCapabilities(t *testing.T) {
 
 // HostView.RAID clones a slice of HostRAIDMeta (with nested Devices + Risk).
 func TestHostViewsBranchcov0719late_HostRAID(t *testing.T) {
+	t.Parallel()
 	// (a) nil receiver.
 	var zero HostView
 	if got := zero.RAID(); got != nil {
@@ -246,6 +251,7 @@ func TestHostViewsBranchcov0719late_HostRAID(t *testing.T) {
 
 // HostView.DiskIO clones a slice of HostDiskIOMeta (flat struct).
 func TestHostViewsBranchcov0719late_HostDiskIO(t *testing.T) {
+	t.Parallel()
 	// (a) nil receiver.
 	var zero HostView
 	if got := zero.DiskIO(); got != nil {
@@ -285,6 +291,7 @@ func TestHostViewsBranchcov0719late_HostDiskIO(t *testing.T) {
 
 // HostView.Ceph clones *HostCephMeta (with nested maps/slices).
 func TestHostViewsBranchcov0719late_HostCeph(t *testing.T) {
+	t.Parallel()
 	// (a) nil receiver.
 	var zero HostView
 	if got := zero.Ceph(); got != nil {
@@ -380,6 +387,7 @@ func dockerHostFixture() *Resource {
 
 // DockerHostView.Services returns a fresh slice; nil-guards return nil.
 func TestHostViewsBranchcov0719late_DockerServices(t *testing.T) {
+	t.Parallel()
 	// (a) nil receiver.
 	var zero DockerHostView
 	if got := zero.Services(); got != nil {
@@ -416,6 +424,7 @@ func TestHostViewsBranchcov0719late_DockerServices(t *testing.T) {
 
 // DockerHostView.Tasks returns a fresh slice (not deep-cloned per source comment).
 func TestHostViewsBranchcov0719late_DockerTasks(t *testing.T) {
+	t.Parallel()
 	// (a) nil receiver.
 	var zero DockerHostView
 	if got := zero.Tasks(); got != nil {
@@ -446,6 +455,7 @@ func TestHostViewsBranchcov0719late_DockerTasks(t *testing.T) {
 
 // DockerHostView.Nodes returns a fresh slice.
 func TestHostViewsBranchcov0719late_DockerNodes(t *testing.T) {
+	t.Parallel()
 	// (a) nil receiver.
 	var zero DockerHostView
 	if got := zero.Nodes(); got != nil {
@@ -476,6 +486,7 @@ func TestHostViewsBranchcov0719late_DockerNodes(t *testing.T) {
 
 // DockerHostView.Secrets returns a fresh slice.
 func TestHostViewsBranchcov0719late_DockerSecrets(t *testing.T) {
+	t.Parallel()
 	// (a) nil receiver.
 	var zero DockerHostView
 	if got := zero.Secrets(); got != nil {
@@ -506,6 +517,7 @@ func TestHostViewsBranchcov0719late_DockerSecrets(t *testing.T) {
 
 // DockerHostView.Configs returns a fresh slice.
 func TestHostViewsBranchcov0719late_DockerConfigs(t *testing.T) {
+	t.Parallel()
 	// (a) nil receiver.
 	var zero DockerHostView
 	if got := zero.Configs(); got != nil {
@@ -536,6 +548,7 @@ func TestHostViewsBranchcov0719late_DockerConfigs(t *testing.T) {
 
 // DockerHostView.Hidden is a three-way short-circuit boolean.
 func TestHostViewsBranchcov0719late_DockerHidden(t *testing.T) {
+	t.Parallel()
 	// (a) nil receiver.
 	var zero DockerHostView
 	if zero.Hidden() {
@@ -561,6 +574,7 @@ func TestHostViewsBranchcov0719late_DockerHidden(t *testing.T) {
 // DockerHostView.Security guards nil receiver / nil Docker / nil Security and
 // returns a shallow copy with an independent AuthorizationPlugins slice.
 func TestHostViewsBranchcov0719late_DockerSecurity(t *testing.T) {
+	t.Parallel()
 	// (a) nil receiver.
 	var zero DockerHostView
 	if got := zero.Security(); got != nil {

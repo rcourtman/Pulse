@@ -8,6 +8,7 @@ import (
 )
 
 func TestRegistryProjectsAgentLibvirtDomainsAsVMResources(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	host := models.Host{
 		ID:       "host-1",
@@ -68,6 +69,7 @@ func TestRegistryProjectsAgentLibvirtDomainsAsVMResources(t *testing.T) {
 }
 
 func TestLibvirtResourceStatusMapping(t *testing.T) {
+	t.Parallel()
 	tests := map[string]ResourceStatus{
 		"running":       StatusOnline,
 		"blocked":       StatusOnline,
@@ -86,6 +88,7 @@ func TestLibvirtResourceStatusMapping(t *testing.T) {
 }
 
 func TestLibvirtMemoryPrefersBalloonUsableAndZerosShutoff(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	host := models.Host{
 		ID:       "host-tower",

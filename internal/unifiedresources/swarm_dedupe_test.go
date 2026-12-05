@@ -80,6 +80,7 @@ func swarmTwoManagerSnapshot(m1LastSeen, m2LastSeen time.Time, flipOrder bool) m
 // service status with the managers' slightly divergent views, writing
 // phantom resource_changes rows on every poll.
 func TestSwarmClusterScopedDedupe_NoChangeEmissionAcrossLastSeenJitter(t *testing.T) {
+	t.Parallel()
 	base := time.Date(2026, 7, 8, 10, 0, 0, 0, time.UTC)
 
 	build := func(m1LastSeen, m2LastSeen time.Time, flipOrder bool) []Resource {
@@ -135,6 +136,7 @@ func TestSwarmClusterScopedDedupe_NoChangeEmissionAcrossLastSeenJitter(t *testin
 }
 
 func TestPreferDockerSwarmHost(t *testing.T) {
+	t.Parallel()
 	base := time.Date(2026, 7, 8, 10, 0, 0, 0, time.UTC)
 	threshold := 120 * time.Second
 

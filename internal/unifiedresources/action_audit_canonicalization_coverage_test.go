@@ -89,6 +89,7 @@ func readCanonicalizationAuditJSON(t *testing.T, store *SQLiteResourceStore, id 
 // way to reach the skip branch without hand-authoring canonical JSON is to let
 // the first reopen produce it, then assert a second reopen changes nothing.
 func TestMigrateActionAuditCanonicalizationIsIdempotent(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 
 	store, err := NewSQLiteResourceStore(dir, "default")
@@ -137,6 +138,7 @@ func TestMigrateActionAuditCanonicalizationIsIdempotent(t *testing.T) {
 // excludes terminal states: an expired row with legacy-shape JSON is never
 // selected, so its bytes survive a reopen byte-identical.
 func TestMigrateActionAuditCanonicalizationSkipsTerminalStates(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	store, err := NewSQLiteResourceStore(dir, "default")
 	if err != nil {
@@ -176,6 +178,7 @@ func TestMigrateActionAuditCanonicalizationSkipsTerminalStates(t *testing.T) {
 // next reopen sees both: the canonical row is skipped and the legacy row is
 // rewritten in the same pass.
 func TestMigrateActionAuditCanonicalizationMixedBatchPartitionsRows(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 
 	store, err := NewSQLiteResourceStore(dir, "default")
@@ -236,6 +239,7 @@ func TestMigrateActionAuditCanonicalizationMixedBatchPartitionsRows(t *testing.T
 // with no resourceId). The migration logs a WARN, leaves the row as stored, and
 // must not return an error from store open.
 func TestMigrateActionAuditCanonicalizationLeavesUnnormalizableRowUntouched(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	store, err := NewSQLiteResourceStore(dir, "default")
 	if err != nil {

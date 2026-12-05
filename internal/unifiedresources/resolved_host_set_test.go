@@ -14,6 +14,7 @@ import (
 // ---------------------------------------------------------------------------
 
 func TestResolveHosts_Empty(t *testing.T) {
+	t.Parallel()
 	result := ResolveHosts(nil)
 	if len(result.Hosts) != 0 {
 		t.Fatalf("expected 0 hosts, got %d", len(result.Hosts))
@@ -21,6 +22,7 @@ func TestResolveHosts_Empty(t *testing.T) {
 }
 
 func TestResolveHosts_NoDuplicates(t *testing.T) {
+	t.Parallel()
 	candidates := []HostCandidate{
 		{ID: "pve:n1", Name: "pve1", Type: "proxmox-pve", Source: "proxmox", Status: "online",
 			Identity: ResourceIdentity{Hostnames: []string{"pve1"}}},
@@ -34,6 +36,7 @@ func TestResolveHosts_NoDuplicates(t *testing.T) {
 }
 
 func TestResolveHosts_MachineIDMerge(t *testing.T) {
+	t.Parallel()
 	candidates := []HostCandidate{
 		{ID: "pve:n1", Name: "pve1", Type: "proxmox-pve", Source: "proxmox", Status: "online",
 			Identity: ResourceIdentity{MachineID: "machine-1", Hostnames: []string{"pve1"}}},
@@ -60,6 +63,7 @@ func TestResolveHosts_MachineIDMerge(t *testing.T) {
 }
 
 func TestResolveHosts_DMIUUIDMerge(t *testing.T) {
+	t.Parallel()
 	candidates := []HostCandidate{
 		{ID: "pve:n1", Name: "pve1", Type: "proxmox-pve", Source: "proxmox", Status: "online",
 			Identity: ResourceIdentity{DMIUUID: "uuid-1", Hostnames: []string{"pve1"}}},
@@ -73,6 +77,7 @@ func TestResolveHosts_DMIUUIDMerge(t *testing.T) {
 }
 
 func TestResolveHosts_HostnameAndMACMerge(t *testing.T) {
+	t.Parallel()
 	candidates := []HostCandidate{
 		{ID: "pve:n1", Name: "pve1", Type: "proxmox-pve", Source: "proxmox", Status: "online",
 			Identity: ResourceIdentity{Hostnames: []string{"pve1"}, MACAddresses: []string{"00:11:22:33:44:55"}}},
@@ -86,6 +91,7 @@ func TestResolveHosts_HostnameAndMACMerge(t *testing.T) {
 }
 
 func TestResolveHosts_HostnameOnlyDoesNotMerge(t *testing.T) {
+	t.Parallel()
 	candidates := []HostCandidate{
 		{ID: "pve:n1", Name: "pve1", Type: "proxmox-pve", Source: "proxmox", Status: "online",
 			Identity: ResourceIdentity{Hostnames: []string{"pve1"}}},
@@ -99,6 +105,7 @@ func TestResolveHosts_HostnameOnlyDoesNotMerge(t *testing.T) {
 }
 
 func TestResolveHosts_IPOnlyDoesNotMerge(t *testing.T) {
+	t.Parallel()
 	candidates := []HostCandidate{
 		{ID: "pve:n1", Name: "pve1", Type: "proxmox-pve", Source: "proxmox", Status: "online",
 			Identity: ResourceIdentity{IPAddresses: []string{"192.168.1.10"}}},
@@ -112,6 +119,7 @@ func TestResolveHosts_IPOnlyDoesNotMerge(t *testing.T) {
 }
 
 func TestResolveHosts_ThreeWayMerge(t *testing.T) {
+	t.Parallel()
 	// PVE node + host agent + docker all on the same machine.
 	candidates := []HostCandidate{
 		{ID: "pve:n1", Name: "pve1", Type: "proxmox-pve", Source: "proxmox", Status: "online",
@@ -135,6 +143,7 @@ func TestResolveHosts_ThreeWayMerge(t *testing.T) {
 }
 
 func TestResolveHosts_StatusPromotion(t *testing.T) {
+	t.Parallel()
 	candidates := []HostCandidate{
 		{ID: "pve:n1", Name: "pve1", Type: "proxmox-pve", Source: "proxmox", Status: "unknown",
 			Identity: ResourceIdentity{MachineID: "machine-1"}},
@@ -148,6 +157,7 @@ func TestResolveHosts_StatusPromotion(t *testing.T) {
 }
 
 func TestResolveHosts_ProvisionalClearedByRuntime(t *testing.T) {
+	t.Parallel()
 	candidates := []HostCandidate{
 		{ID: "config-pve:p1", Name: "pve1", Type: "proxmox-pve", Source: "proxmox",
 			Status: "unknown", Provisional: true,
@@ -166,6 +176,7 @@ func TestResolveHosts_ProvisionalClearedByRuntime(t *testing.T) {
 }
 
 func TestResolveHosts_SortOrder(t *testing.T) {
+	t.Parallel()
 	candidates := []HostCandidate{
 		{ID: "agent:h1", Name: "zulu", Type: "agent", Source: "agent", Status: "online",
 			Identity: ResourceIdentity{MachineID: "m1"}},
@@ -188,6 +199,7 @@ func TestResolveHosts_SortOrder(t *testing.T) {
 }
 
 func TestResolveHosts_UnknownConnectorTypeDoesNotOverrideKnownPrimaryType(t *testing.T) {
+	t.Parallel()
 	candidates := []HostCandidate{
 		{
 			ID:        "agent:a1",
@@ -230,6 +242,7 @@ func TestResolveHosts_UnknownConnectorTypeDoesNotOverrideKnownPrimaryType(t *tes
 // ---------------------------------------------------------------------------
 
 func TestCollectHostCandidates_PVENodesFromRuntime(t *testing.T) {
+	t.Parallel()
 	state := models.StateSnapshot{
 		Nodes: []models.Node{
 			{ID: "n1", Name: "pve1", Host: "https://pve1.local:8006", Status: "online",
@@ -250,6 +263,7 @@ func TestCollectHostCandidates_PVENodesFromRuntime(t *testing.T) {
 }
 
 func TestCollectHostCandidates_PVENodeEndpointIPBecomesIdentityIP(t *testing.T) {
+	t.Parallel()
 	state := models.StateSnapshot{
 		Nodes: []models.Node{
 			{ID: "n1", Name: "minipc", Host: "https://10.0.0.5:8006", Status: "online"},
@@ -269,6 +283,7 @@ func TestCollectHostCandidates_PVENodeEndpointIPBecomesIdentityIP(t *testing.T) 
 }
 
 func TestCollectHostCandidates_PVEFallbackToConfig(t *testing.T) {
+	t.Parallel()
 	state := models.StateSnapshot{}
 	configPVE := []ConfigEntry{{ID: "p1", Name: "my-pve", Host: "https://pve.local:8006"}}
 	candidates := CollectHostCandidates(state, configPVE, nil, nil, nil)
@@ -281,6 +296,7 @@ func TestCollectHostCandidates_PVEFallbackToConfig(t *testing.T) {
 }
 
 func TestCollectHostCandidates_AllSourceTypes(t *testing.T) {
+	t.Parallel()
 	state := models.StateSnapshot{
 		Nodes:       []models.Node{{ID: "n1", Name: "pve1", Status: "online"}},
 		Hosts:       []models.Host{{ID: "h1", Hostname: "host1", Status: "online", MachineID: "m1"}},
@@ -321,6 +337,7 @@ func TestCollectHostCandidates_AllSourceTypes(t *testing.T) {
 }
 
 func TestCollectHostCandidates_K8sNoNodesCountsAsOne(t *testing.T) {
+	t.Parallel()
 	state := models.StateSnapshot{
 		KubernetesClusters: []models.KubernetesCluster{
 			{ID: "k1", Name: "k8s-prod", Status: "online", Nodes: nil},
@@ -336,6 +353,7 @@ func TestCollectHostCandidates_K8sNoNodesCountsAsOne(t *testing.T) {
 }
 
 func TestCollectHostCandidates_K8sMultipleNodes(t *testing.T) {
+	t.Parallel()
 	state := models.StateSnapshot{
 		KubernetesClusters: []models.KubernetesCluster{
 			{ID: "k1", Name: "k8s-prod", Status: "online", Nodes: []models.KubernetesNode{
@@ -352,6 +370,7 @@ func TestCollectHostCandidates_K8sMultipleNodes(t *testing.T) {
 }
 
 func TestCollectHostCandidates_K8sUsesReportedNodeIdentity(t *testing.T) {
+	t.Parallel()
 	state := models.StateSnapshot{
 		KubernetesClusters: []models.KubernetesCluster{{
 			ID: "k1", Name: "k8s-prod", Status: "online",
@@ -376,6 +395,7 @@ func TestCollectHostCandidates_K8sUsesReportedNodeIdentity(t *testing.T) {
 // ---------------------------------------------------------------------------
 
 func TestEnrichK8sNodeIdentity_MatchesHostAgent(t *testing.T) {
+	t.Parallel()
 	hosts := []models.Host{
 		{ID: "h1", Hostname: "k8s-node1", MachineID: "machine-abc",
 			NetworkInterfaces: []models.HostNetworkInterface{
@@ -394,6 +414,7 @@ func TestEnrichK8sNodeIdentity_MatchesHostAgent(t *testing.T) {
 }
 
 func TestEnrichK8sNodeIdentity_NoMatch(t *testing.T) {
+	t.Parallel()
 	hosts := []models.Host{
 		{ID: "h1", Hostname: "other-host", MachineID: "machine-abc"},
 	}
@@ -406,6 +427,7 @@ func TestEnrichK8sNodeIdentity_NoMatch(t *testing.T) {
 }
 
 func TestEnrichK8sNodeIdentity_NormalizesHostname(t *testing.T) {
+	t.Parallel()
 	hosts := []models.Host{
 		{ID: "h1", Hostname: "K8S-NODE1.local", MachineID: "machine-abc"},
 	}
@@ -418,6 +440,7 @@ func TestEnrichK8sNodeIdentity_NormalizesHostname(t *testing.T) {
 }
 
 func TestEnrichK8sNodeIdentity_ExactHostnameMatchWinsOverAmbiguity(t *testing.T) {
+	t.Parallel()
 	hosts := []models.Host{
 		{ID: "h1", Hostname: "k8s-node1.local", MachineID: "machine-abc"},
 		{ID: "h2", Hostname: "k8s-node1.other", MachineID: "machine-def"},
@@ -431,6 +454,7 @@ func TestEnrichK8sNodeIdentity_ExactHostnameMatchWinsOverAmbiguity(t *testing.T)
 }
 
 func TestEnrichK8sNodeIdentity_AmbiguousNormalizedHostnameSkipsEnrichment(t *testing.T) {
+	t.Parallel()
 	hosts := []models.Host{
 		{ID: "h1", Hostname: "k8s-node1.local", MachineID: "machine-abc"},
 		{ID: "h2", Hostname: "k8s-node1.other", MachineID: "machine-def"},
@@ -447,6 +471,7 @@ func TestEnrichK8sNodeIdentity_AmbiguousNormalizedHostnameSkipsEnrichment(t *tes
 }
 
 func TestEnrichK8sNodeIdentity_AmbiguousExactHostnameSkipsEnrichment(t *testing.T) {
+	t.Parallel()
 	hosts := []models.Host{
 		{ID: "h1", Hostname: "k8s-node1", MachineID: "machine-abc", NetworkInterfaces: []models.HostNetworkInterface{{MAC: "00:11:22:33:44:55"}}},
 		{ID: "h2", Hostname: "K8S-NODE1", MachineID: "machine-def", NetworkInterfaces: []models.HostNetworkInterface{{MAC: "00:11:22:33:44:66"}}},
@@ -460,6 +485,7 @@ func TestEnrichK8sNodeIdentity_AmbiguousExactHostnameSkipsEnrichment(t *testing.
 }
 
 func TestEnrichK8sNodeIdentity_MachineIDDoesNotTrustDuplicateHostname(t *testing.T) {
+	t.Parallel()
 	hosts := []models.Host{
 		{ID: "wrong", Hostname: "node1", MachineID: "machine-wrong", NetworkInterfaces: []models.HostNetworkInterface{{MAC: "00:11:22:33:44:55"}}},
 		{ID: "right", Hostname: "node1", MachineID: "machine-right", NetworkInterfaces: []models.HostNetworkInterface{{MAC: "00:11:22:33:44:66"}}},
@@ -473,6 +499,7 @@ func TestEnrichK8sNodeIdentity_MachineIDDoesNotTrustDuplicateHostname(t *testing
 }
 
 func TestEnrichK8sNodeIdentity_AmbiguousMachineIDSkipsMACEnrichment(t *testing.T) {
+	t.Parallel()
 	hosts := []models.Host{
 		{ID: "one", MachineID: "machine-cloned", NetworkInterfaces: []models.HostNetworkInterface{{MAC: "00:11:22:33:44:55"}}},
 		{ID: "two", MachineID: "machine-cloned", NetworkInterfaces: []models.HostNetworkInterface{{MAC: "00:11:22:33:44:66"}}},
@@ -486,6 +513,7 @@ func TestEnrichK8sNodeIdentity_AmbiguousMachineIDSkipsMACEnrichment(t *testing.T
 }
 
 func TestEnrichK8sNodeIdentity_SystemUUIDDoesNotTrustHostname(t *testing.T) {
+	t.Parallel()
 	hosts := []models.Host{{
 		ID: "same-name", Hostname: "node1", MachineID: "machine-other",
 		NetworkInterfaces: []models.HostNetworkInterface{{MAC: "00:11:22:33:44:55"}},
@@ -503,6 +531,7 @@ func TestEnrichK8sNodeIdentity_SystemUUIDDoesNotTrustHostname(t *testing.T) {
 // ---------------------------------------------------------------------------
 
 func TestResolveHosts_EndToEnd_PVEWithAgent(t *testing.T) {
+	t.Parallel()
 	// Simulates the common case: PVE node with a host agent on the same machine.
 	state := models.StateSnapshot{
 		Nodes: []models.Node{
@@ -544,6 +573,7 @@ func TestResolveHosts_EndToEnd_PVEWithAgent(t *testing.T) {
 }
 
 func TestResolveHosts_EndToEnd_PVEWithAsymmetricLinkedNodeViews(t *testing.T) {
+	t.Parallel()
 	state := models.StateSnapshot{
 		Nodes: []models.Node{
 			{ID: "n1", Name: "minipc", ClusterName: "homelab", Host: "https://10.0.0.5:8006", Status: "online",
@@ -576,6 +606,7 @@ func TestResolveHosts_EndToEnd_PVEWithAsymmetricLinkedNodeViews(t *testing.T) {
 }
 
 func TestResolveHosts_EndToEnd_PVEWithHostLinkedMixedEndpointForms(t *testing.T) {
+	t.Parallel()
 	state := models.StateSnapshot{
 		Nodes: []models.Node{
 			{ID: "n1", Name: "minipc", Host: "https://10.0.0.5:8006", Status: "online",
@@ -608,6 +639,7 @@ func TestResolveHosts_EndToEnd_PVEWithHostLinkedMixedEndpointForms(t *testing.T)
 }
 
 func TestResolveHosts_EndToEnd_MachineIDPropagation(t *testing.T) {
+	t.Parallel()
 	// When PVE node and host agent both report the same machine-id, they merge.
 	candidates := []HostCandidate{
 		{ID: "pve:n1", Name: "pve1", Type: "proxmox-pve", Source: "proxmox", Status: "online",
@@ -636,6 +668,7 @@ func TestResolveHosts_EndToEnd_MachineIDPropagation(t *testing.T) {
 // ---------------------------------------------------------------------------
 
 func TestBetterStatus(t *testing.T) {
+	t.Parallel()
 	cases := []struct{ a, b, want string }{
 		{"unknown", "offline", "offline"},
 		{"offline", "online", "online"},
@@ -655,6 +688,7 @@ func TestBetterStatus(t *testing.T) {
 // ---------------------------------------------------------------------------
 
 func TestResolvedFormatTime(t *testing.T) {
+	t.Parallel()
 	if got := resolvedFormatTime(time.Time{}); got != "" {
 		t.Fatalf("zero time should return empty, got %q", got)
 	}
@@ -666,6 +700,7 @@ func TestResolvedFormatTime(t *testing.T) {
 }
 
 func TestBroadcastGroupingMatchesPreviousAlgorithm(t *testing.T) {
+	t.Parallel()
 	for _, count := range []int{0, 1, 8, 100} {
 		resources := []Resource{
 			topLevelTestAgent("agent", "tower.local", "machine", "agent-id"),
@@ -693,6 +728,7 @@ func TestBroadcastGroupingMatchesPreviousAlgorithm(t *testing.T) {
 }
 
 func TestTopLevelOwnerIndexPreservesAmbiguityInMonitoredCountAndAdmission(t *testing.T) {
+	t.Parallel()
 	for _, targetCount := range []int{1, 2} {
 		t.Run(fmt.Sprintf("%d_targets", targetCount), func(t *testing.T) {
 			resources := []Resource{

@@ -3,6 +3,7 @@ package unifiedresources
 import "testing"
 
 func TestResolveTopLevelSystemsTopLevelSourceMatrix(t *testing.T) {
+	t.Parallel()
 	testCases := []struct {
 		name      string
 		resources []Resource
@@ -119,6 +120,7 @@ func TestResolveTopLevelSystemsTopLevelSourceMatrix(t *testing.T) {
 }
 
 func TestResolveTopLevelSystemsMixedEnvironmentCharacterization(t *testing.T) {
+	t.Parallel()
 	resolver := ResolveTopLevelSystems([]Resource{
 		topLevelTestAgent("agent-host", "tower.local", "machine-1", "agent-1"),
 		topLevelTestDockerHost("docker-host", "tower.local", "docker-runtime-1", "agent-1"),
@@ -148,6 +150,7 @@ func TestResolveTopLevelSystemsMixedEnvironmentCharacterization(t *testing.T) {
 }
 
 func TestResolveTopLevelSystemsExplainsStandaloneSystem(t *testing.T) {
+	t.Parallel()
 	resolver := ResolveTopLevelSystems([]Resource{
 		topLevelTestAgent("agent-host", "tower.local", "machine-1", "agent-1"),
 	})
@@ -170,6 +173,7 @@ func TestResolveTopLevelSystemsExplainsStandaloneSystem(t *testing.T) {
 }
 
 func TestResolveTopLevelSystemsExplainsStrongIdentityAndHostnameAttachment(t *testing.T) {
+	t.Parallel()
 	resolver := ResolveTopLevelSystems([]Resource{
 		topLevelTestAgent("agent-host", "tower.local", "machine-1", "agent-1"),
 		topLevelTestDockerHost("docker-host", "tower.local", "docker-runtime-1", "agent-1"),
@@ -198,6 +202,7 @@ func TestResolveTopLevelSystemsExplainsStrongIdentityAndHostnameAttachment(t *te
 }
 
 func TestHasMatchingMonitoredSystemDoesNotMergeKubernetesCandidateBySharedAgentID(t *testing.T) {
+	t.Parallel()
 	registry := NewRegistry(nil)
 	registry.IngestRecords(SourceAgent, []IngestRecord{
 		{
@@ -217,6 +222,7 @@ func TestHasMatchingMonitoredSystemDoesNotMergeKubernetesCandidateBySharedAgentI
 }
 
 func TestMonitoredSystemCandidateAllowsHostAttachment(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name      string
 		candidate MonitoredSystemCandidate
@@ -437,6 +443,7 @@ func topLevelTestK8sCluster(id, clusterID, agentID, server string) Resource {
 }
 
 func TestResolveTopLevelSystemsRebuildsOwnerIndexAtEveryPassAndCall(t *testing.T) {
+	t.Parallel()
 	platform := topLevelTestProxmoxNode("platform", "alpha.lab", "pve-source", "https://beta.lab:8006")
 	platform.Identity.IPAddresses = []string{"192.0.2.8"}
 	bridge := topLevelTestDockerHost("bridge", "beta.lab", "bridge-runtime", "")

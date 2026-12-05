@@ -7,6 +7,7 @@ import (
 )
 
 func TestLinkedAgentDiskInventorySourceBoundaries(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 	seen := now.Add(-5 * time.Second)
 	for _, tc := range []struct {
