@@ -488,6 +488,14 @@ are unchanged. `TestPollCycleProgressDoesNotDependOnDebugLifecycleLogging`
 checks queue admission and slot release, and that excess ticks return
 without queuing work while both planners are held.
 
+If an ordinary cycle panics, it retains its cycle slot and both progress
+markers until the synchronous recovery diagnostic returns. Further ticks
+cannot accumulate behind a blocked diagnostic once both slots are occupied.
+The watchdog's normal dual-cycle budget applies; one stalled slot is not
+enough for a failure signal. `TestPollCyclePanicRecoveryRemainsVisibleAndBounded`
+checks Prometheus phase counts and real watchdog signals with one and two
+blocked recovery writes, skipped ticks at capacity, and return to service.
+
 A periodic poll cycle and its independent Availability plan use the monitor's
 cancellation context. Once either observes cancellation, it abandons its roster
 without starting another provider read or an instance cadence lookup. If an

@@ -183,7 +183,6 @@ func (m *Monitor) planProviderPolls(ctx context.Context, now time.Time, provider
 
 // poll fetches data from all configured instances
 func (m *Monitor) poll(ctx context.Context, wsHub *websocket.Hub) {
-	defer recoverFromPanic("poll")
 	if ctx.Err() != nil {
 		return
 	}
@@ -207,6 +206,10 @@ func (m *Monitor) poll(ctx context.Context, wsHub *websocket.Hub) {
 	progress := m.pollWorkProgress()
 	id := progress.beginPhase(pollWorkPlanning, startTime)
 	defer progress.finishPhase(id)
+	// Keep the slot and both progress markers until synchronous panic
+	// logging returns. Otherwise a blocked sink hides occupied cycles and
+	// each tick can start another cycle behind the same sink.
+	defer recoverFromPanic("poll")
 	m.planScheduledPolls(ctx, startTime)
 	if ctx.Err() != nil {
 		return
