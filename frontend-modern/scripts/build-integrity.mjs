@@ -1,4 +1,4 @@
-// Read-only admission for the built JavaScript bytes and their browser controls.
+// Read-only admission for the built JavaScript/CSS bytes and their browser controls.
 // Shared by the bundle checker and BOTH pre-promotion build/embed boundaries.
 // Parsing never executes scripts or loads resources; only owned inventory files
 // are hashed. Valid output is read, not rewritten.
@@ -8,10 +8,12 @@ import { join, posix } from 'node:path';
 import { JSDOM, VirtualConsole } from 'jsdom';
 
 /**
- * Verify the deployment-installability preload invariant against the built
- * index.html (see the subsystem contract clause on modulepreload posture):
- *   - the import map integrity block covers every JS asset in dist/assets,
- *     and its values and entry/preload attributes match the actual bytes;
+ * Verify the deployment-installability preload and SRI invariants against the
+ * built index.html (see the subsystem contract clause on modulepreload posture):
+ *   - the import map integrity block covers every JS asset in dist/assets
+ *     (with no stale or off-inventory entries), and its values plus entry,
+ *     modulepreload, and stylesheet integrity attributes match the actual bytes;
+ *   - no unexpected non-module external script tags are present;
  *   - modulepreload links reference only the entry chunk's static imports —
  *     preloading lazy route chunks (preloadDynamicChunks: true) would fetch
  *     the whole app at cold start and defeat route-level code splitting.
@@ -31,6 +33,7 @@ export function checkPreloadPosture(distDir) {
   // Only inventory filenames may be read, never a path supplied by HTML.
   // Hash raw bytes: decoding a chunk as UTF-8 can replace invalid sequences.
   const assets = new Map();
+  const cssAssets = new Map();
   function readAssets(directory, prefix = '') {
     if (!lstatSync(directory).isDirectory()) throw new Error('irregular asset directory');
     for (const entry of readdirSync(directory, { withFileTypes: true })) {
@@ -40,19 +43,22 @@ export function checkPreloadPosture(distDir) {
       else if (entry.name.endsWith('.js')) {
         if (!entry.isFile()) throw new Error('irregular JavaScript asset');
         assets.set(relative, readFileSync(file));
+      } else if (entry.name.endsWith('.css')) {
+        if (!entry.isFile()) throw new Error('irregular CSS asset');
+        cssAssets.set(relative, readFileSync(file));
       }
     }
   }
   try {
     readAssets(distAssets);
   } catch {
-    errors.push('dist/assets/ JavaScript inventory is missing, unreadable or irregular');
+    errors.push('dist/assets/ JavaScript/CSS inventory is missing, unreadable or irregular');
     return errors;
   }
   const hashes = new Map();
-  function checkIntegrity(file, value, context) {
-    if (!assets.has(file)) {
-      errors.push(`${context} references a missing or invalid JS asset`);
+  function checkAssetIntegrity(inventory, kind, file, value, context) {
+    if (!inventory.has(file)) {
+      errors.push(`${context} references a missing or invalid ${kind} asset`);
       return;
     }
     const tokens = typeof value === 'string' && value.trim() ? value.trim().split(/\s+/) : [];
@@ -68,11 +74,11 @@ export function checkPreloadPosture(distDir) {
     // This deliberately validates a strict subset of browser SRI metadata.
     for (const token of tokens) {
       const algorithm = token.slice(0, token.indexOf('-'));
-      const key = `${file}:${algorithm}`;
+      const key = `${kind}:${file}:${algorithm}`;
       if (!hashes.has(key)) {
         hashes.set(
           key,
-          `${algorithm}-${createHash(algorithm).update(assets.get(file)).digest('base64')}`,
+          `${algorithm}-${createHash(algorithm).update(inventory.get(file)).digest('base64')}`,
         );
       }
       if (token !== hashes.get(key)) {
@@ -80,6 +86,9 @@ export function checkPreloadPosture(distDir) {
         return;
       }
     }
+  }
+  function checkIntegrity(file, value, context) {
+    checkAssetIntegrity(assets, 'JS', file, value, context);
   }
 
   // Parse elements, never rewritten HTML. Deleting or masking comments can
@@ -105,7 +114,9 @@ export function checkPreloadPosture(distDir) {
   const dom = new JSDOM(html, parserOptions);
   let importmaps;
   let entries;
+  let unexpectedExternalScripts;
   let preloads;
+  let stylesheets;
   try {
     const document = dom.window.document;
     const htmlElements = (tag) =>
@@ -119,6 +130,7 @@ export function checkPreloadPosture(distDir) {
       return errors;
     }
     const scripts = htmlElements('script');
+    const links = htmlElements('link');
     const asciiLower = (value) =>
       (value ?? '').replace(/[A-Z]/g, (character) => character.toLowerCase());
     importmaps = scripts
@@ -133,18 +145,50 @@ export function checkPreloadPosture(distDir) {
         src: element.getAttribute('src'),
         integrity: element.getAttribute('integrity'),
       }));
-    preloads = htmlElements('link')
-      .filter((element) =>
-        asciiLower(element.getAttribute('rel'))
-          .split(/[\t\n\f\r ]+/)
-          .includes('modulepreload'),
-      )
+    unexpectedExternalScripts = scripts.filter((element) => {
+      if (!element.hasAttribute('src')) return false;
+      const type = asciiLower(element.getAttribute('type'));
+      return type !== 'module' && type !== 'importmap';
+    });
+    const hasLinkRel = (element, token) =>
+      asciiLower(element.getAttribute('rel'))
+        .split(/[\t\n\f\r ]+/)
+        .includes(token);
+    preloads = links
+      .filter((element) => hasLinkRel(element, 'modulepreload'))
+      .map((element) => ({
+        href: element.getAttribute('href'),
+        integrity: element.getAttribute('integrity'),
+      }));
+    stylesheets = links
+      .filter((element) => hasLinkRel(element, 'stylesheet'))
       .map((element) => ({
         href: element.getAttribute('href'),
         integrity: element.getAttribute('integrity'),
       }));
   } finally {
     dom.window.close();
+  }
+  if (unexpectedExternalScripts.length > 0) {
+    errors.push('index.html must not contain non-module external script tags');
+  }
+  for (const stylesheet of stylesheets) {
+    const href = stylesheet.href?.match(/^\/assets\/(.+\.css)$/);
+    if (!href) {
+      errors.push('stylesheet link with unrecognized href in index.html');
+      continue;
+    }
+    if (!cssAssets.has(href[1])) {
+      errors.push('stylesheet link references a missing or invalid CSS asset');
+      continue;
+    }
+    checkAssetIntegrity(
+      cssAssets,
+      'CSS',
+      href[1],
+      stylesheet.integrity,
+      `stylesheet /assets/${href[1]}`,
+    );
   }
   let integrity = null;
   if (importmaps.length === 0) {
@@ -184,6 +228,12 @@ export function checkPreloadPosture(distDir) {
         errors.push(`importmap integrity missing entry for /assets/${file}`);
       } else {
         checkIntegrity(file, integrity[`/assets/${file}`], `importmap /assets/${file}`);
+      }
+    }
+    for (const key of Object.keys(integrity)) {
+      const match = key.match(/^\/assets\/(.+\.js)$/);
+      if (!match || !assets.has(match[1])) {
+        errors.push('importmap integrity references a missing or invalid JS asset');
       }
     }
   }

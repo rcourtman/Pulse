@@ -352,11 +352,51 @@ const invalidBuilds = [
     ),
     reason: new RegExp(asset.replace('.', '\\.')),
   })),
-  ...['app.js', 'vendor.js', 'lazy.js'].map((asset) => ({
+  ...['app.js', 'vendor.js', 'lazy.js', 'app.css'].map((asset) => ({
     name: `stale integrity for ${asset}`,
     files: { ...validFiles, [`assets/${asset}`]: 'export const changedBytes = true;\n' },
     reason: /integrity mismatch against built asset bytes/,
   })),
+  {
+    name: 'unhashed stylesheet link',
+    files: {
+      ...validFiles,
+      'index.html': validFiles['index.html'].replace(
+        /<link rel="stylesheet" href="\/assets\/app\.css" integrity="[^"]+">/,
+        '<link rel="stylesheet" href="/assets/app.css">',
+      ),
+    },
+    reason: /stylesheet \/assets\/app\.css has invalid or unsupported integrity/,
+  },
+  {
+    name: 'external stylesheet link',
+    files: {
+      ...validFiles,
+      'index.html':
+        validFiles['index.html'] +
+        '<link rel="stylesheet" href="https://cdn.example.invalid/app.css">',
+    },
+    reason: /stylesheet link with unrecognized href/,
+  },
+  {
+    name: 'non-JS import map integrity entry',
+    files: {
+      ...validFiles,
+      'index.html': validFiles['index.html'].replace(
+        '"integrity":{',
+        '"integrity":{"/assets/app.css":"sha384-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",',
+      ),
+    },
+    reason: /importmap integrity references a missing or invalid JS asset/,
+  },
+  {
+    name: 'non-module external script',
+    files: {
+      ...validFiles,
+      'index.html': validFiles['index.html'] + '<script src="/assets/app.js"></script>',
+    },
+    reason: /must not contain non-module external script tags/,
+  },
   {
     name: 'missing import map',
     files: { ...validFiles, 'index.html': validFiles['index.html'].replace(/<script type="importmap">.*?<\/script>/, '') },
