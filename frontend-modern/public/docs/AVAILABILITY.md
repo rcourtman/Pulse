@@ -74,10 +74,13 @@ See [Add your router, switch or access point](MAP.md#add-your-router-switch-or-a
 
 ## Read stale and non-fresh check states
 
+When any enabled check currently matching your search and status filters has stopped receiving fresh observations or has a silent remote probe agent, **Availability** shows a warning banner above both the **Table** and **Fleet** views: **Some availability check readings are stale.** It notes that affected checks show the last result received before polling stopped and that newer outages or recoveries may be missing. The banner names up to three stale checks, longest silence first, with each check's own last reading age (ignoring linked host-agent heartbeats), and ends with a count such as **and 2 more checks** when additional checks are stale. Where needed, each named check includes its remote probe host (`via <host>`), partial multi-location reporting (`X/Y locations`), or endpoint address when two stale checks share a name. Paused or disabled checks are excluded from the banner.
+
 In both the **Availability** Table and Fleet views, a check that needs attention shows an amber cue alongside its last recorded result instead of hiding the prior measurement or relying only on a hover tooltip:
 
 | Cue | What it means |
 | --- | --- |
+| **No recent probe report** | A remote probe agent assigned to the check has stopped reporting, so Pulse marks the check stale even if no local poll interval is set. |
 | **Stale** | The latest observation is older than its validity window. The last measured latency or failure stays visible, but it is not a current healthy reading. |
 | **Freshness unknown** | Pulse has a prior check result without a poll interval or validity window to confirm that it is current. The result uses warning styling instead of healthy green. |
 | **Identity unresolved** | The check's **Link to resource** setting names a resource Pulse does not currently discover, so its status cannot appear on that resource's row. Edit the check to pick a current resource or clear the link. The check stays visible as its own availability entry. |

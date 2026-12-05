@@ -181,6 +181,57 @@ class AvailabilityHelpDocsTest(unittest.TestCase):
                 self.assertIn(helper, table)
                 self.assertIn(helper, fleet)
 
+    def test_stale_checks_banner_and_silent_probe_agent_cue_match_source(self) -> None:
+        presentation = (
+            ROOT / "frontend-modern/src/features/standalone/availabilityViewPresentation.ts"
+        ).read_text(encoding="utf-8")
+        table = (
+            ROOT / "frontend-modern/src/features/standalone/AvailabilityChecksTable.tsx"
+        ).read_text(encoding="utf-8")
+        probe_agents = (
+            ROOT / "frontend-modern/src/utils/availabilityProbeAgents.ts"
+        ).read_text(encoding="utf-8")
+
+        self.assertIn("export const PROBE_AGENT_STALE_LABEL = 'No recent probe report'", probe_agents)
+        for marker in (
+            "export const isAvailabilityCheckStale =",
+            "export const summarizeStaleAvailabilityChecks =",
+            "if (!availability || availability.enabled === false) return false;",
+            "label: PROBE_AGENT_STALE_LABEL",
+            "getProbeSourceChipLabel(probeAgentOptions, availability?.probeAgentId)",
+            "${reporting}/${expected} locations",
+            "getAvailabilityProbeEndpointLabel(availability)",
+        ):
+            with self.subTest(presentation_marker=marker):
+                self.assertIn(marker, presentation)
+
+        for marker in (
+            'data-testid="availability-checks-stale-banner"',
+            "Some availability check readings are stale.",
+            "Affected checks show the",
+            "last result received before polling stopped. Newer outages or recoveries may be missing.",
+            "summarizeStaleAvailabilityChecks(tableState.filtered(), now(), props.probeAgentOptions ?? [])",
+            "moreNoun: ['more check', 'more checks']",
+        ):
+            with self.subTest(table_marker=marker):
+                self.assertIn(marker, table)
+
+        for phrase in (
+            "Some availability check readings are stale.",
+            "last result received before polling stopped",
+            "newer outages or recoveries may be missing",
+            "names up to three stale checks, longest silence first",
+            "and 2 more checks when additional checks are stale",
+            "ignoring linked host-agent heartbeats",
+            "via <host>",
+            "X/Y locations",
+            "Paused or disabled checks are excluded from the banner",
+            "No recent probe report",
+            "remote probe agent assigned to the check has stopped reporting",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, self.guide)
+
     def test_docker_application_service_check_freshness_matches_source(self) -> None:
         docker_apps = (
             ROOT / "frontend-modern/src/features/docker/DockerApplications.tsx"
