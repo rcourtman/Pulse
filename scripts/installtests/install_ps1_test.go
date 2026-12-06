@@ -176,6 +176,7 @@ func observePowerShellParser(cmd *exec.Cmd, scriptPath string, logf func(string,
 }
 
 func TestInstallPS1ParsesWithPowerShell(t *testing.T) {
+	t.Parallel()
 	pwsh := nativeInstallerPowerShell(t)
 
 	scriptPath := repoFile("scripts", "install.ps1")
@@ -185,6 +186,7 @@ func TestInstallPS1ParsesWithPowerShell(t *testing.T) {
 }
 
 func TestInstallPS1KeepsTLS13OptionalOnLegacyWindowsPowerShell(t *testing.T) {
+	t.Parallel()
 	content, err := os.ReadFile(repoFile("scripts", "install.ps1"))
 	if err != nil {
 		t.Fatalf("read install.ps1: %v", err)
@@ -215,6 +217,7 @@ func TestInstallPS1KeepsTLS13OptionalOnLegacyWindowsPowerShell(t *testing.T) {
 }
 
 func TestWindowsAgentLifecycleHarnessParsesWithPowerShell(t *testing.T) {
+	t.Parallel()
 	pwsh := nativeInstallerPowerShell(t)
 
 	scriptPath := repoFile("scripts", "installtests", "windows_agent_lifecycle.ps1")
@@ -224,6 +227,7 @@ func TestWindowsAgentLifecycleHarnessParsesWithPowerShell(t *testing.T) {
 }
 
 func TestWindowsAgentLifecycleHarnessPinsCompleteServiceProof(t *testing.T) {
+	t.Parallel()
 	content, err := os.ReadFile(repoFile("scripts", "installtests", "windows_agent_lifecycle.ps1"))
 	if err != nil {
 		t.Fatalf("read Windows lifecycle harness: %v", err)
@@ -249,6 +253,7 @@ func TestWindowsAgentLifecycleHarnessPinsCompleteServiceProof(t *testing.T) {
 }
 
 func TestNativeWindowsSelfTestDoesNotPreseedLifecycleState(t *testing.T) {
+	t.Parallel()
 	content, err := os.ReadFile(repoFile(".github", "workflows", "unified-agent-native.yml"))
 	if err != nil {
 		t.Fatalf("read native agent workflow: %v", err)
@@ -275,6 +280,7 @@ func TestNativeWindowsSelfTestDoesNotPreseedLifecycleState(t *testing.T) {
 }
 
 func TestNativeWindowsExecutesGeneratedInstallCommand(t *testing.T) {
+	t.Parallel()
 	content, err := os.ReadFile(repoFile(".github", "workflows", "unified-agent-native.yml"))
 	if err != nil {
 		t.Fatalf("read native agent workflow: %v", err)
@@ -296,6 +302,7 @@ func TestNativeWindowsExecutesGeneratedInstallCommand(t *testing.T) {
 }
 
 func TestInstallPS1OwnsWindowsServiceLoggingAndRecovery(t *testing.T) {
+	t.Parallel()
 	content, err := os.ReadFile(repoFile("scripts", "install.ps1"))
 	if err != nil {
 		t.Fatalf("read install.ps1: %v", err)
@@ -321,6 +328,7 @@ func TestInstallPS1OwnsWindowsServiceLoggingAndRecovery(t *testing.T) {
 }
 
 func TestInstallPS1DockerModeDefaultsHostOff(t *testing.T) {
+	t.Parallel()
 	content, err := os.ReadFile(repoFile("scripts", "install.ps1"))
 	if err != nil {
 		t.Fatalf("read install.ps1: %v", err)
@@ -340,6 +348,7 @@ func TestInstallPS1DockerModeDefaultsHostOff(t *testing.T) {
 }
 
 func TestInstallPS1PersistsAndVerifiesServerFingerprint(t *testing.T) {
+	t.Parallel()
 	content, err := os.ReadFile(repoFile("scripts", "install.ps1"))
 	if err != nil {
 		t.Fatalf("read install.ps1: %v", err)
@@ -361,6 +370,7 @@ func TestInstallPS1PersistsAndVerifiesServerFingerprint(t *testing.T) {
 }
 
 func TestInstallPS1PreservesObserverDestinationConfig(t *testing.T) {
+	t.Parallel()
 	content, err := os.ReadFile(repoFile("scripts", "install.ps1"))
 	if err != nil {
 		t.Fatalf("read install.ps1: %v", err)
@@ -382,6 +392,7 @@ func TestInstallPS1PreservesObserverDestinationConfig(t *testing.T) {
 }
 
 func TestInstallPS1AllowsMissingTokenForOptionalAuth(t *testing.T) {
+	t.Parallel()
 	content, err := os.ReadFile(repoFile("scripts", "install.ps1"))
 	if err != nil {
 		t.Fatalf("read install.ps1: %v", err)
@@ -404,6 +415,7 @@ func TestInstallPS1AllowsMissingTokenForOptionalAuth(t *testing.T) {
 }
 
 func TestInstallPS1AgentDownloadIsServerVersionAware(t *testing.T) {
+	t.Parallel()
 	content, err := os.ReadFile(repoFile("scripts", "install.ps1"))
 	if err != nil {
 		t.Fatalf("read install.ps1: %v", err)
@@ -426,6 +438,7 @@ func TestInstallPS1AgentDownloadIsServerVersionAware(t *testing.T) {
 }
 
 func TestInstallPS1AllowsOptionalAuthUninstallWithoutToken(t *testing.T) {
+	t.Parallel()
 	content, err := os.ReadFile(repoFile("scripts", "install.ps1"))
 	if err != nil {
 		t.Fatalf("read install.ps1: %v", err)
@@ -491,6 +504,7 @@ func windowsUninstallRegistrationContract(script string) error {
 }
 
 func TestInstallPS1UninstallRequiresExactServerConfirmationBeforeErasure(t *testing.T) {
+	t.Parallel()
 	content, err := os.ReadFile(repoFile("scripts", "install.ps1"))
 	if err != nil {
 		t.Fatal(err)
@@ -546,6 +560,7 @@ func TestInstallPS1UninstallRequiresExactServerConfirmationBeforeErasure(t *test
 }
 
 func TestInstallPS1PreservesProxmoxProfileParity(t *testing.T) {
+	t.Parallel()
 	content, err := os.ReadFile(repoFile("scripts", "install.ps1"))
 	if err != nil {
 		t.Fatalf("read install.ps1: %v", err)
@@ -570,6 +585,7 @@ func TestInstallPS1PreservesProxmoxProfileParity(t *testing.T) {
 }
 
 func TestInstallPS1PreservesCommandExecutionParity(t *testing.T) {
+	t.Parallel()
 	content, err := os.ReadFile(repoFile("scripts", "install.ps1"))
 	if err != nil {
 		t.Fatalf("read install.ps1: %v", err)
@@ -597,6 +613,7 @@ func TestInstallPS1PreservesCommandExecutionParity(t *testing.T) {
 // Failure logs are a local opt-in on Windows as on Unix: off unless asked for,
 // passed to the service, and kept by an update that does not name the choice.
 func TestInstallPS1CarriesFailureLogsOptIn(t *testing.T) {
+	t.Parallel()
 	content, err := os.ReadFile(repoFile("scripts", "install.ps1"))
 	if err != nil {
 		t.Fatalf("read install.ps1: %v", err)
@@ -617,6 +634,7 @@ func TestInstallPS1CarriesFailureLogsOptIn(t *testing.T) {
 }
 
 func TestInstallPS1UsesInsecureTlsForRuntimeTransport(t *testing.T) {
+	t.Parallel()
 	content, err := os.ReadFile(repoFile("scripts", "install.ps1"))
 	if err != nil {
 		t.Fatalf("read install.ps1: %v", err)
@@ -645,6 +663,7 @@ func TestInstallPS1UsesInsecureTlsForRuntimeTransport(t *testing.T) {
 }
 
 func TestInstallPS1SupportsDownloadPreflightBeforeAdministratorInstall(t *testing.T) {
+	t.Parallel()
 	content, err := os.ReadFile(repoFile("scripts", "install.ps1"))
 	if err != nil {
 		t.Fatalf("read install.ps1: %v", err)
@@ -681,6 +700,7 @@ func TestInstallPS1SupportsDownloadPreflightBeforeAdministratorInstall(t *testin
 }
 
 func TestInstallPS1ReadsAgentIdentityFromEnvironment(t *testing.T) {
+	t.Parallel()
 	content, err := os.ReadFile(repoFile("scripts", "install.ps1"))
 	if err != nil {
 		t.Fatalf("read install.ps1: %v", err)
@@ -699,6 +719,7 @@ func TestInstallPS1ReadsAgentIdentityFromEnvironment(t *testing.T) {
 }
 
 func TestInstallPS1RefusesHostnameOnlyUninstall(t *testing.T) {
+	t.Parallel()
 	content, err := os.ReadFile(repoFile("scripts", "install.ps1"))
 	if err != nil {
 		t.Fatal(err)
@@ -716,6 +737,7 @@ func TestInstallPS1RefusesHostnameOnlyUninstall(t *testing.T) {
 }
 
 func TestInstallPS1PersistsAndRecoversConnectionIdentity(t *testing.T) {
+	t.Parallel()
 	content, err := os.ReadFile(repoFile("scripts", "install.ps1"))
 	if err != nil {
 		t.Fatalf("read install.ps1: %v", err)
@@ -746,6 +768,7 @@ func TestInstallPS1PersistsAndRecoversConnectionIdentity(t *testing.T) {
 }
 
 func TestInstallPS1SupportsCustomCATransport(t *testing.T) {
+	t.Parallel()
 	content, err := os.ReadFile(repoFile("scripts", "install.ps1"))
 	if err != nil {
 		t.Fatalf("read install.ps1: %v", err)
@@ -771,6 +794,7 @@ func TestInstallPS1SupportsCustomCATransport(t *testing.T) {
 }
 
 func TestInstallPS1ClearsPersistedStateAfterUninstall(t *testing.T) {
+	t.Parallel()
 	content, err := os.ReadFile(repoFile("scripts", "install.ps1"))
 	if err != nil {
 		t.Fatalf("read install.ps1: %v", err)
@@ -790,6 +814,7 @@ func TestInstallPS1ClearsPersistedStateAfterUninstall(t *testing.T) {
 }
 
 func TestInstallPS1RequiresPinnedSignatureVerificationForReleaseDownloads(t *testing.T) {
+	t.Parallel()
 	content, err := os.ReadFile(repoFile("scripts", "install.ps1"))
 	if err != nil {
 		t.Fatalf("read install.ps1: %v", err)
@@ -818,6 +843,7 @@ func TestInstallPS1RequiresPinnedSignatureVerificationForReleaseDownloads(t *tes
 // completion proof. Their shared parsers and native execution controls remain
 // in native_windows_exit_test.go; no check or adverse control is removed.
 func TestWindowsAgentLifecycleWorkflowChecksEveryNativeExit(t *testing.T) {
+	t.Parallel()
 	steps := nativeWindowsExitSteps(t)
 	guards, err := nativeWindowsExitGuards(steps)
 	if err != nil {
@@ -851,6 +877,7 @@ func TestWindowsAgentLifecycleWorkflowChecksEveryNativeExit(t *testing.T) {
 }
 
 func TestWindowsAgentLifecycleKeepsLinuxRemovalProofIsolated(t *testing.T) {
+	t.Parallel()
 	steps := nativeWindowsExitSteps(t)
 	validate := func(steps []nativeWindowsExitStep) error {
 		wanted := map[string]string{
@@ -892,6 +919,7 @@ func TestWindowsAgentLifecycleKeepsLinuxRemovalProofIsolated(t *testing.T) {
 }
 
 func TestWindowsAgentLifecycleHarnessChecksEveryNativeExit(t *testing.T) {
+	t.Parallel()
 	content, err := os.ReadFile(repoFile("scripts", "installtests", "windows_agent_lifecycle.ps1"))
 	if err != nil {
 		t.Fatal(err)
@@ -914,6 +942,7 @@ func TestWindowsAgentLifecycleHarnessChecksEveryNativeExit(t *testing.T) {
 // model. The Linux proof's missing runtime remains an explicit skip; the
 // existing Windows native workflow selects these tests and uses PowerShell 5.1.
 func TestInstallPS1ServiceRemovalRuntime(t *testing.T) {
+	t.Parallel()
 	powerShell := nativeInstallerPowerShell(t)
 	cmd := nativeInstallerCommand(context.Background(), powerShell, "-NoLogo", "-NoProfile", "-NonInteractive", "-File",
 		repoFile("scripts", "installtests", "windows_service_removal_controls.ps1"),
@@ -936,6 +965,7 @@ func windowsRemovalFixtureContract(fixture string) error {
 }
 
 func TestInstallPS1ServiceRemovalFixtureLoadsRealControllerEnum(t *testing.T) {
+	t.Parallel()
 	content, err := os.ReadFile(repoFile("scripts", "installtests", "windows_service_removal_controls.ps1"))
 	if err != nil {
 		t.Fatal(err)
@@ -1012,6 +1042,7 @@ func windowsRemovalContract(script string) error {
 }
 
 func TestInstallPS1ServiceRemovalRefusesUnknownRuntimeBeforeMutation(t *testing.T) {
+	t.Parallel()
 	content, err := os.ReadFile(repoFile("scripts", "install.ps1"))
 	if err != nil {
 		t.Fatal(err)
@@ -1051,6 +1082,7 @@ func TestInstallPS1ServiceRemovalRefusesUnknownRuntimeBeforeMutation(t *testing.
 }
 
 func TestNativeLifecycleCollectorsUseCanonicalReleaseRecipe(t *testing.T) {
+	t.Parallel()
 	source, err := os.ReadFile(repoFile(".github", "workflows", "unified-agent-native.yml"))
 	if err != nil {
 		t.Fatal(err)

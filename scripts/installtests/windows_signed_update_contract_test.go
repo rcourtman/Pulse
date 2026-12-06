@@ -20,6 +20,7 @@ import (
 )
 
 func TestWindowsSignedUpdateTransportUsesActualUpdaterRoute(t *testing.T) {
+	t.Parallel()
 	for _, legacy := range []bool{false, true} {
 		name := "canonical"
 		if legacy {
@@ -68,6 +69,7 @@ func TestWindowsSignedUpdateTransportUsesActualUpdaterRoute(t *testing.T) {
 }
 
 func TestWindowsSignedUpdatePowerShellExitContract(t *testing.T) {
+	t.Parallel()
 	if runtime.GOOS != "windows" {
 		t.Skip("Windows PowerShell 5.1 exit semantics require Windows")
 	}
@@ -92,6 +94,7 @@ func TestWindowsSignedUpdatePowerShellExitContract(t *testing.T) {
 }
 
 func TestWindowsSignedUpdateRequiresActualConsumerResult(t *testing.T) {
+	t.Parallel()
 	for _, test := range []struct {
 		name, refusal string
 		report        host.AgentInfo
@@ -116,6 +119,7 @@ func TestWindowsSignedUpdateRequiresActualConsumerResult(t *testing.T) {
 }
 
 func TestWindowsSignedUpdateWorkflowBindsBothSourceStages(t *testing.T) {
+	t.Parallel()
 	content, err := os.ReadFile(repoFile(".github", "workflows", "unified-agent-native.yml"))
 	if err != nil {
 		t.Fatal(err)

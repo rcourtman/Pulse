@@ -60,6 +60,7 @@ func temperatureRecipes(t *testing.T) (local, ssh, download string) {
 }
 
 func TestTemperatureGuidanceKeepsExistingSafetyAndSourceMeaning(t *testing.T) {
+	t.Parallel()
 	local, ssh, download := temperatureRecipes(t)
 	for _, recipe := range []string{local, ssh, download} {
 		for _, required := range []string{"set -eu", "umask 077"} {
@@ -135,6 +136,7 @@ func temperatureCleanupRecipeScope(doc string) error {
 }
 
 func TestTemperatureCleanupRecipeScopeRejectsBroaderOrMissingActions(t *testing.T) {
+	t.Parallel()
 	const command = `bash "$HOME/.config/pulse/sensor-proxy-uninstall.sh" --uninstall --local-only`
 	wrap := func(command string) string {
 		return "```bash\n" + command + "\n```\n"

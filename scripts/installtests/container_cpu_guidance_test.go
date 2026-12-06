@@ -13,6 +13,7 @@ import (
 // Check the guide's actual worked examples against the normaliser used by
 // container ingestion, History and alert evaluation, not a second formula.
 func TestContainerCPUGuidanceExamplesMatchNormalisation(t *testing.T) {
+	t.Parallel()
 	guide, err := os.ReadFile(repoFile("docs", "DOCKER.md"))
 	if err != nil {
 		t.Fatal(err)

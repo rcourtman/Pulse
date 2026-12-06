@@ -51,6 +51,7 @@ func validateNativeImagePreflight(steps []nativeAgentFrontendStep) error {
 }
 
 func TestNativeAgentRejectsBrokenImagesBeforeFrontendPreparation(t *testing.T) {
+	t.Parallel()
 	content, err := os.ReadFile(repoFile(".github", "workflows", "unified-agent-native.yml"))
 	if err != nil {
 		t.Fatal(err)
@@ -137,6 +138,7 @@ func validateNativeAgentFrontendTriggers(content []byte) error {
 }
 
 func TestNativeAgentWorkflowAdmitsFrontendGraphChanges(t *testing.T) {
+	t.Parallel()
 	content, err := os.ReadFile(repoFile(".github", "workflows", "unified-agent-native.yml"))
 	if err != nil {
 		t.Fatal(err)
@@ -218,6 +220,7 @@ func validateNativeSerializationPreflight(steps []nativeAgentFrontendStep, setup
 }
 
 func TestNativeFrontendSerializationPreflight(t *testing.T) {
+	t.Parallel()
 	content, err := os.ReadFile(repoFile(".github", "workflows", "unified-agent-native.yml"))
 	if err != nil {
 		t.Fatal(err)
@@ -305,6 +308,7 @@ func validateNativeAgentFrontendPreparation(steps []nativeAgentFrontendStep) err
 }
 
 func TestNativeAgentWorkflowBuildsRealFrontendBeforeRuntime(t *testing.T) {
+	t.Parallel()
 	content, err := os.ReadFile(repoFile(".github", "workflows", "unified-agent-native.yml"))
 	if err != nil {
 		t.Fatal(err)

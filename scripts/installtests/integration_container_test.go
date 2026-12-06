@@ -8,6 +8,7 @@ import (
 )
 
 func TestIntegrationContainersUseGovernedImmutableBases(t *testing.T) {
+	t.Parallel()
 	dockerfileBytes, err := os.ReadFile(repoFile("tests", "integration", "mock-github-server", "Dockerfile"))
 	if err != nil {
 		t.Fatalf("read mock GitHub Dockerfile: %v", err)
@@ -39,6 +40,7 @@ func regexpDigestPinnedImage(image string, content string) bool {
 }
 
 func TestIntegrationContainerImagePinForms(t *testing.T) {
+	t.Parallel()
 	pin := "alpine:3.24@sha256:" + strings.Repeat("a", 64)
 	for _, tc := range []struct {
 		name  string

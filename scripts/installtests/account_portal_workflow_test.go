@@ -106,6 +106,7 @@ func accountPortalWorkflow(t *testing.T) ([]accountPortalStep, string) {
 }
 
 func TestAccountPortalDailyAdvisoryWatch(t *testing.T) {
+	t.Parallel()
 	workflow := readAccountPortalWorkflow(t)
 	schedule := workflow.On["schedule"]
 	var cron []map[string]string
@@ -234,6 +235,7 @@ esac
 }
 
 func TestAccountPortalWorkflowCoversCompleteModule(t *testing.T) {
+	t.Parallel()
 	steps, proof := accountPortalWorkflow(t)
 	// These are the actual workflow commands, without test filters, offline
 	// substitutions or a build that silently commits corrected served assets.
@@ -270,6 +272,7 @@ func writeAccountPortalFixture(t *testing.T, name, body string, mode os.FileMode
 }
 
 func TestAccountPortalWorkflowStopsOnFailureAndStaleEmbed(t *testing.T) {
+	t.Parallel()
 	_, proof := accountPortalWorkflow(t)
 	for _, fault := range []string{"none", "ci", "typecheck", "test", "build", "javascript", "css", "manifest", "missing-asset", "diff"} {
 		t.Run(fault, func(t *testing.T) {

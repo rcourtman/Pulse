@@ -51,6 +51,7 @@ func nativeGuidanceToolSteps(content []byte) (nativeGuidanceStep, nativeGuidance
 }
 
 func TestNativeGuidanceToolsSupplyAndVerifyRealGNUTimeout(t *testing.T) {
+	t.Parallel()
 	content, err := os.ReadFile(repoFile(".github", "workflows", "unified-agent-native.yml"))
 	if err != nil {
 		t.Fatal(err)

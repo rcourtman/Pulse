@@ -181,6 +181,7 @@ func signedWindowsResult(refusal string, report host.AgentInfo) bool {
 // service. Its actual auto-updater receives exact Linux production responses
 // through a TLS-only transport shim, then SCM must run the replacement itself.
 func TestWindowsSignedAutomaticUpdate(t *testing.T) {
+	t.Parallel()
 	if os.Getenv("PULSE_WINDOWS_SIGNED_UPDATE") != "1" {
 		t.Skip("dedicated native Windows hosted fixture required")
 	}

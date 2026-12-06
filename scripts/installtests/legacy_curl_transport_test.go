@@ -41,6 +41,7 @@ exec "$PULSE_TEST_REAL_CURL" "$@"
 // assignments. The executable cases above and their consumers exercise these
 // options; the inventory prevents a new call or merged -q option slipping by.
 func TestUnixBootstrapEveryCurlCallDisablesDefaultConfigFirst(t *testing.T) {
+	t.Parallel()
 	call := regexp.MustCompile(`(?:^[ \t]*(?:if[ \t]+(?:![ \t]+)?)?|\$\(|--[ \t]+)curl[ \t]+(.+)`)
 	for name, want := range map[string]int{
 		"install-container-agent.sh": 1,

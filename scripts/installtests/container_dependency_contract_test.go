@@ -13,6 +13,7 @@ import (
 var externalImageDigest = regexp.MustCompile(`@sha256:[0-9a-f]{64}$`)
 
 func TestEveryDockerfilePinsExternalBases(t *testing.T) {
+	t.Parallel()
 	err := filepath.WalkDir(repoFile("."), func(path string, entry fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
 			return walkErr
@@ -68,6 +69,7 @@ func TestEveryDockerfilePinsExternalBases(t *testing.T) {
 }
 
 func TestNodeToolchainParity(t *testing.T) {
+	t.Parallel()
 	workflowPaths, err := filepath.Glob(repoFile(".github", "workflows", "*.yml"))
 	if err != nil {
 		t.Fatalf("list workflows: %v", err)
@@ -120,6 +122,7 @@ func usesNodeToolchainLine(selector, line string) bool {
 }
 
 func TestNodeToolchainSelectors(t *testing.T) {
+	t.Parallel()
 	for _, selector := range []string{"24", "24.0.0", "24.20.0", "24.123.456"} {
 		if !usesNodeToolchainLine(selector, "24") {
 			t.Errorf("governed stable selector %q rejected", selector)
