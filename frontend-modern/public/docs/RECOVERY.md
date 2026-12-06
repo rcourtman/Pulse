@@ -573,7 +573,11 @@ look like current protection:
   prunes may not appear yet.`).
 - **Search and Backup servers:** Search in both **Coverage** and **By date**
   matches stale labels, stale details, and recorded source error text. The
-  **Backup servers** table uses the same PBS poll-staleness check. See
+  **Backup servers** table uses the same PBS poll-staleness check
+  (`sourceStatus.pbs.lastSeen`) and ticks server header badges
+  (`PBS data stale · <age>` or `PBS data stale`), status indicators, and
+  expanded datastore drawer **PBS data** notices live in lockstep with the top
+  banner. See
   [Stale PBS readings and unread datastore capacity](PBS.md#stale-pbs-readings-and-unread-datastore-capacity).
 
 When live PVE or PBS polling recovers, the banner, header cues, row cues, and

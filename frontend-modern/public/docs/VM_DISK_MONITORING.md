@@ -446,6 +446,19 @@ working Machines view does not prove that the QEMU-only path recovered. Use
 [existing Machines readings](#use-existing-machines-readings-without-changing-the-guest)
 only with those distinctions, without installing another agent.
 
+When a workload's primary provider stops reporting fresh readings, **Workloads**
+derives the silence age from that provider's own `lastSeen` timestamp (ignoring
+unset or pre-2000 zero timestamps, and falling back to any backend-reported
+`telemetry_stale` age or generic `Stale data` label when unset). Affected rows
+show a live-ticking `Stale · <age>` cue (or `Stale data` when no age is
+available) and update their tooltip and status-dot label as the outage lengthens,
+while healthy rows stay unsubscribed from the clock. Opening the guest drawer
+shows a **Readings are stale** warning notice whose silence age ticks live
+without re-announcing the status region (`aria-live="off"`), alongside
+live-ticking deferred-metric notices (`Last value received <age> ago.`, or
+`Last value received before polling stopped.` when unset) for provider-backed
+metrics while keeping active linked-agent disk readings separate.
+
 Linked physical disks shown in a guest drawer follow the same freshness rules
 when their host agent or Proxmox source stops updating. On **Storage → Physical
 Disks**, any visible stale disk triggers a filter-aware warning banner above the

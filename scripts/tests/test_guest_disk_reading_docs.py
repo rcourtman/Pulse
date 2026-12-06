@@ -209,6 +209,56 @@ class GuestDiskReadingDocsTest(unittest.TestCase):
         ):
             self.assertIn(phrase, section)
 
+    def test_workload_live_ticking_stale_ages_match_workloads_source(self):
+        text = self.section()
+        for phrase in (
+            "that provider's own `lastSeen` timestamp",
+            "ignoring unset or pre-2000 zero timestamps",
+            "live-ticking `Stale · <age>` cue",
+            "healthy rows stay unsubscribed from the clock",
+            "**Readings are stale** warning notice whose silence age ticks live without re-announcing the status region (`aria-live=\"off\"`)",
+            "`Last value received <age> ago.`",
+            "`Last value received before polling stopped.`",
+            "keeping active linked-agent disk readings separate",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, text)
+
+        hook = (ROOT / "frontend-modern/src/hooks/useWorkloads.ts").read_text(encoding="utf-8")
+        for marker in (
+            "const MIN_VALID_PROVIDER_LAST_SEEN_MS = Date.UTC(2000, 0, 1);",
+            "export const resolveWorkloadStalePresentation =",
+            "`Stale · ${age}`",
+            "`Last value received ${age} ago.`",
+            "'Last value received before polling stopped.'",
+        ):
+            with self.subTest(hook_marker=marker):
+                self.assertIn(marker, hook)
+
+        row = (ROOT / "frontend-modern/src/components/Workloads/GuestRow.tsx").read_text(
+            encoding="utf-8"
+        )
+        for marker in (
+            "function LiveStaleStatusDot(",
+            "function WorkloadStaleCue(",
+            "resolveWorkloadStalePresentation(stale, now())",
+        ):
+            with self.subTest(row_marker=marker):
+                self.assertIn(marker, row)
+
+        drawer = (ROOT / "frontend-modern/src/components/Workloads/GuestDrawer.tsx").read_text(
+            encoding="utf-8"
+        )
+        for marker in (
+            "const liveTelemetryStale = createMemo(",
+            "stale.deferredMetricMessage",
+            "if (metric === 'disk' && props.guest.disksFromAgent) continue;",
+            '<p class="font-medium">Readings are stale</p>',
+            '<p aria-live="off">{stale().detail}</p>',
+        ):
+            with self.subTest(drawer_marker=marker):
+                self.assertIn(marker, drawer)
+
 
 if __name__ == "__main__":
     unittest.main()
