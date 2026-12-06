@@ -981,6 +981,53 @@ class SchedulerPollingDocsTest(unittest.TestCase):
         ):
             self.assertIn(expected, api_norm)
 
+    def test_monitoring_docs_document_pbs_and_pmg_partial_poll_metrics(
+        self,
+    ) -> None:
+        metrics_src = (
+            ROOT / "internal/monitoring/metrics.go"
+        ).read_text(encoding="utf-8")
+        pbs_pmg_src = (
+            ROOT / "internal/monitoring/monitor_pbs_pmg.go"
+        ).read_text(encoding="utf-8")
+
+        self.assertIn("case result.Partial:", metrics_src)
+        self.assertIn('resultValue = "partial"', metrics_src)
+        self.assertIn("Partial:      partial,", pbs_pmg_src)
+        self.assertIn("Partial:      pollErr == nil && readErr != nil,", pbs_pmg_src)
+
+        adaptive = " ".join(
+            (ROOT / "docs/monitoring/ADAPTIVE_POLLING.md")
+            .read_text(encoding="utf-8")
+            .split()
+        )
+        rollout = " ".join(ROLLOUT.read_text(encoding="utf-8").split())
+        sched_doc = " ".join(DOC.read_text(encoding="utf-8").split())
+        api_doc = (ROOT / "docs/API.md").read_text(encoding="utf-8")
+        help_api_doc = (ROOT / "frontend-modern/public/docs/API.md").read_text(
+            encoding="utf-8"
+        )
+        self.assertEqual(api_doc, help_api_doc)
+        api_norm = " ".join(api_doc.split())
+
+        self.assertIn(
+            "| `pulse_monitor_poll_total` | Counter | Recorded poll outcomes, split by `result` (`success`, `error`, or `partial` for `pbs` and `pmg`). |",
+            adaptive,
+        )
+
+        for guide in (api_norm, sched_doc, adaptive, rollout):
+            for expected in (
+                'Proxmox Mail Gateway (`instance_type="pmg"`)',
+                'Proxmox Backup Server (`instance_type="pbs"`)',
+                'result="partial"',
+                "`pulse_monitor_poll_last_success_timestamp`",
+                "`pulse_monitor_poll_staleness_seconds`",
+                "`pulse_monitor_poll_errors_total`",
+                "background backup snapshot scans",
+                "do not treat an absent `partial` series",
+            ):
+                self.assertIn(expected, guide)
+
 
 if __name__ == "__main__":
     unittest.main()

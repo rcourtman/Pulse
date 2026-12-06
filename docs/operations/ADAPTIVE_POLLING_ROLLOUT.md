@@ -116,7 +116,20 @@ with `pulse_monitor_poll_inflight{instance_type="vmware"}`: `published` counts
 accepted cache publications even when optional reads are missing, `timeout`
 covers poll deadlines and transport timeouts, `error` covers other recorded
 failures, manual tests and canceled or replaced passes do not count, and
-per-vCenter freshness still requires checking each connection separately. In
+per-vCenter freshness still requires checking each connection separately. For
+Proxmox Mail Gateway (`instance_type="pmg"`) and Proxmox Backup Server
+(`instance_type="pbs"`), `pulse_monitor_poll_total{result="partial"}` counts a
+reachable poll that hit downstream read failures (for `pbs`, in node metrics,
+datastore discovery or status, namespace discovery, or enabled job health
+collection, not readable empty datastore lists, missing optional readings, or
+cleanly reported failed jobs): it advances
+`pulse_monitor_poll_last_success_timestamp` and
+`pulse_monitor_poll_staleness_seconds` without counting as `success` or
+`error` or incrementing `pulse_monitor_poll_errors_total`, so check Scheduler
+Health for the outstanding read error, count `success` and `partial` together
+for reachability (for `pbs`, neither measures background backup snapshot scans
+or whether a backup job passed), and do not treat an absent `partial` series
+on an older exporter as recovery evidence. In
 `pulse_monitor_poll_errors_total`, `error_type="timeout"` covers both poll
 context deadlines and typed socket or DNS transport timeouts even when wrapped
 as connection or API errors, while `error_type="canceled"` stays reserved for

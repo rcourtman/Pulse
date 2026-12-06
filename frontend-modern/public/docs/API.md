@@ -1886,7 +1886,20 @@ the last recorded retry deadline, or `0` when reached or unset, without
 advancing the breaker or admitting a retry). Completed poll totals are counted
 by `pulse_monitor_poll_total` (`instance_type`, `instance`, `result` =
 `success`, `partial`, or `error`) and `pulse_monitor_node_poll_total`
-(`instance_type`, `instance`, `node`, `result` = `success` or `error`).
+(`instance_type`, `instance`, `node`, `result` = `success` or `error`). For
+Proxmox Mail Gateway (`instance_type="pmg"`) and Proxmox Backup Server
+(`instance_type="pbs"`), `result="partial"` counts a reachable poll that hit
+downstream read failures (for `pbs`, failures in node metrics, datastore
+discovery or status, namespace discovery, or enabled job health collection,
+whereas a readable empty datastore list, missing optional readings, or a
+cleanly reported failed job does not make a poll partial): it advances
+`pulse_monitor_poll_last_success_timestamp` and
+`pulse_monitor_poll_staleness_seconds` without counting as `success` or
+`error` or incrementing `pulse_monitor_poll_errors_total`. Check Scheduler
+Health for the outstanding read error, count `success` and `partial` together
+when measuring reachability (for `pbs`, neither measures background backup
+snapshot scans or whether a backup job passed), and do not treat an absent
+`partial` series (including on older exporters) as recovery evidence.
 
 Check the other paths separately with
 [System Health](#system-health), [Active alerts](#active-alerts),
