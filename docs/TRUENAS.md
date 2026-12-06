@@ -520,6 +520,14 @@ understate the appliance's activity. One failed, empty or out-of-step disk
 graph is therefore enough to blank the host total, while the other disks keep
 showing activity in **TrueNAS → Storage**.
 
+On **TrueNAS CORE** (and FreeNAS) over the legacy REST reporting path, Pulse
+excludes FreeBSD GPT partition entries (such as `da0p1` or `ada1p2`) when
+their parent whole disk (`da0`, `ada1`) is also listed in the same reporting
+catalogue, so empty partition graphs do not blank the host **Disk I/O** total
+or its History series. A missing whole-disk reading still leaves the host
+total unknown, and unpaired partition entries and TrueNAS SCALE graphs are
+unchanged.
+
 To see which case you have, open `/api/truenas/connections` in your signed-in
 Pulse admin browser session, as in the [stale data checks](#stale-truenas-data),
 and look at `observed.telemetry` for the affected connection:
