@@ -115,10 +115,16 @@ match.
   cluster pools by pool name instead of `Shared`), showing each source's last
   reading age, and counting any additional stale sources. Clear
   ZFS storage pool rows switch to amber **Stale** (leaving **Status: Healthy**
-  and joining **Status: Needs attention** and **Status: Warning**), while
+  and joining **Status: Needs attention** and **Status: Warning**) with a
+  compact live-ticking silence age (`Stale · <age>`), while
   **Degraded**, **Faulted**, **Offline**, and open alert headlines stay visible
-  with an inline amber **Stale data** cue and retained usage bars. Expanding the
-  pool drawer lists the stale **State** reason under **Worth checking** and
+  with an inline amber **Stale data** cue (`Stale data · <age>` when an age is
+  known) and retained usage bars. Pool silence ages use validated provider
+  timestamps (rejecting pre-2000 zero timestamps and honouring backend
+  `telemetry_stale` age when no timestamp is present), while healthy pool rows
+  stay unsubscribed from the clock. Expanding the
+  pool drawer lists the stale **State** reason under **Worth checking** (with
+  its refresh age ticking live) and
   defers inline Capacity History as a last-known value
   (`Retained last-known storage values, not a current reading.`) until live
   reporting recovers. When a linked physical disk's host agent or Proxmox source
@@ -127,7 +133,8 @@ match.
   stale cue automatically once live reporting resumes. While the pool itself is
   still current, its drawer also names those disks in one **Disk data** row
   under **Worth checking** (for example
-  `2 of 3 disks (/dev/sda, /dev/sdb): Retained last-known disk readings. Last successful refresh 25 mins ago.`),
+  `2 of 3 disks (/dev/sda, /dev/sdb): Retained last-known disk readings. Last successful refresh 25 mins ago.`,
+  with the refresh age ticking live while the drawer is open),
   and hovering a stale member disk adds the same **Stale data:** reason. A
   stale pool leaves that row out, because its **State** reason already covers
   every disk. The same stale

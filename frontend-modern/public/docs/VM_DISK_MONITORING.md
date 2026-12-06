@@ -468,10 +468,16 @@ conditions.`), hiding automatically when filters narrow to current-only disks or
 live reporting recovers. Clear stale disks switch
 from **Healthy** to an amber **Stale** verdict, while **Replace Now** and
 **Needs Attention** disks keep their fault verdict beside an inline amber
-**Stale data** cue. Retained temperatures stay muted as last-known values
-without triggering live **Running Hot**, and opening the disk drawer displays an
-inline stale-readings warning and defers temperature and SMART history charts
-until live reporting recovers.
+**Stale data** cue. Both rows and linked guest physical disks append a
+live-ticking silence age (`Stale · <age>` on desktop, stacked `Stale` and
+`<age>` on mobile, or `Stale data · <age>` on faulted rows) derived from
+validated provider timestamps (rejecting pre-2000 zero timestamps and falling
+back to backend `telemetry_stale` age when unset), while healthy disk rows stay
+unsubscribed from the clock. Retained temperatures stay muted as last-known
+values without triggering live **Running Hot**, and opening the disk drawer
+displays an inline stale-readings warning and defers temperature and SMART
+history charts until live reporting recovers. Inside the open disk drawer, the
+stale refresh age ticks live inside `aria-live="off"` within the status notice.
 
 Use normally collected observations and the guest's established filesystem
 view for capacity decisions. Do not run Diagnostics, guest-agent probes,
@@ -600,7 +606,10 @@ ages, while treating unset pre-2000 zero timestamps as missing so never-reported
 hosts show `Stale data` and `—` instead of a bogus age), places a compact amber
 `Stale · <age>` or `Stale data` cue beneath the machine name (**Stale** on
 phones), and shows an expanded warning notice (`Agent has stopped reporting.`
-with `Showing last known readings.` and any recorded `Last error:`). Explicit
+with `Showing last known readings.` and any recorded `Last error:`). Both the
+table banner and the expanded drawer notice wrap their live-ticking silence ages
+in `aria-live="off"` so screen readers announce the status lead once without
+re-announcing every tick. Explicit
 **Offline** and awaiting-first-report states remain distinct. Use available,
 current readings there as an interim view. This does not repair the missing
 Proxmox reading or prove that the two entries are linked correctly. If the guest
