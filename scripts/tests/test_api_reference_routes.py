@@ -558,6 +558,61 @@ class APIReferenceRoutesTest(unittest.TestCase):
             self.assertIn(phrase, prose)
         self.assertEqual(read("frontend-modern/public/docs/API.md"), self.doc)
 
+    def test_unified_resources_storage_timeline_and_facets_routes_stay_aligned(self) -> None:
+        monitoring_routes = read("internal/api/router_routes_monitoring.go")
+        resources_src = read("internal/api/resourceapi/resources.go")
+        changes_src = read("internal/unifiedresources/changes.go")
+
+        for token in (
+            'r.mux.HandleFunc("/api/resources/storage-incidents", RequireAuth(r.config, RequireScope(config.ScopeMonitoringRead,',
+            'r.mux.HandleFunc("/api/resources/storage-summary", RequireAuth(r.config, RequireScope(config.ScopeMonitoringRead,',
+            'r.mux.HandleFunc("/api/resources/timeline", RequireAuth(r.config, RequireScope(config.ScopeMonitoringRead,',
+            'r.mux.HandleFunc("/api/resources/{id}/facets", RequireAuth(r.config, RequireScope(config.ScopeMonitoringRead,',
+            'r.mux.HandleFunc("/api/resources/{id}/timeline", RequireAuth(r.config, RequireScope(config.ScopeMonitoringRead,',
+        ):
+            self.assertIn(token, monitoring_routes)
+
+        for token in (
+            "parseResourceTimelineQuery(r, 100, false)",
+            "parseResourceTimelineQuery(r, 100, true)",
+            "parseResourceTimelineQuery(r, 25, true)",
+            "if !isStorageSummaryResource(resource) || resource.IncidentCount == 0",
+            'json:"protectionReducedCount"',
+            'json:"rebuildInProgressCount"',
+            'json:"topIncidents"',
+            'json:"sections"',
+        ):
+            self.assertIn(token, resources_src)
+
+        for token in (
+            'ChangeStateTransition     ChangeKind = "state_transition"',
+            'ChangeRunbookExecuted     ChangeKind = "runbook_executed"',
+            'SourcePlatformEvent ChangeSourceType = "platform_event"',
+            'SourceAgentAction   ChangeSourceType = "agent_action"',
+            'AdapterDocker   ChangeSourceAdapter = "docker_adapter"',
+            'AdapterOpsAgent ChangeSourceAdapter = "agent:ops-helper"',
+        ):
+            self.assertIn(token, changes_src)
+
+        prose = " ".join(self.doc.split())
+        for phrase in (
+            "`GET /api/resources/storage-summary` (`monitoring:read`)",
+            "`protectionReducedCount`, `rebuildInProgressCount`, `dependentResourceCount`, `protectedWorkloadCount`, `affectedDatastoreCount`, `byPlatform`, `byResourceType`, `byIncidentCategory`, and `topIncidents`",
+            "`GET /api/resources/storage-incidents` (`monitoring:read`)",
+            "`byCategory`, `byUrgency`, and grouped `sections` (`category`, `label`, `resourceCount`, `criticalResources`, `warningResources`, `primaryUrgency`, `resources`)",
+            "`GET /api/resources/timeline` (`monitoring:read`)",
+            "`limit` (positive integer, default `100`)",
+            "`state_transition`, `activity`, `restart`, `config_update`, `metric_anomaly`, `relationship_change`, `capability_change`, `alert_fired`, `alert_acknowledged`, `alert_unacknowledged`, `alert_snoozed`, `alert_unsnoozed`, `alert_resolved`, `command_executed`, `runbook_executed`",
+            "`platform_event`, `pulse_diff`, `heuristic`, `user_action`, `agent_action`",
+            "`docker_adapter`, `proxmox_adapter`, `truenas_adapter`, `vmware_adapter`, `agent:ops-helper`",
+            "`GET /api/resources/{id}/timeline` (`monitoring:read`)",
+            "`GET /api/resources/{id}/facets` (`monitoring:read`)",
+            "`limit` (default `25`)",
+            "`counts` with `recentChanges`, `recentChangeKinds`, `recentChangeSourceTypes`, and `recentChangeSourceAdapters`",
+        ):
+            self.assertIn(phrase, prose)
+        self.assertEqual(read("frontend-modern/public/docs/API.md"), self.doc)
+
     def test_negative_controls_fail_when_reference_or_code_drift(self) -> None:
         # An invented scope on a route line is reported.
         drifted = self.doc.replace("`POST /api/availability-history` (`monitoring:read`)",

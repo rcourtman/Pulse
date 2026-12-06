@@ -494,6 +494,15 @@ not appear as separate `network-endpoint` rows.
 `GET /api/resources/stats`
 Returns aggregations (counts + health rollups).
 
+`GET /api/resources/storage-summary` (`monitoring:read`)
+Returns storage health rollups across storage-bearing resources (`storage`, `physical-disk`, `pbs`, TrueNAS agents, Unraid agents, and agents with `storageRisk`). Accepts the same list query filters as `GET /api/resources`. Response fields include `generatedAt`, `totalResources`, `riskyResources`, `criticalResources`, `warningResources`, `protectionReducedCount`, `rebuildInProgressCount`, `dependentResourceCount`, `protectedWorkloadCount`, `affectedDatastoreCount`, `byPlatform`, `byResourceType`, `byIncidentCategory`, and `topIncidents`.
+
+`GET /api/resources/storage-incidents` (`monitoring:read`)
+Returns storage-bearing resources with `incidentCount > 0`, accepting the same list query filters as `GET /api/resources`. Response fields include `generatedAt`, `totalResources`, `criticalResources`, `warningResources`, `byCategory`, `byUrgency`, and grouped `sections` (`category`, `label`, `resourceCount`, `criticalResources`, `warningResources`, `primaryUrgency`, `resources`).
+
+`GET /api/resources/timeline` (`monitoring:read`)
+Returns fleet-wide resource timeline changes across the organisation as `{ "resourceId": "", "recentChanges": [...], "count": <n> }`. Optional query parameters: `since` (RFC 3339 timestamp), `limit` (positive integer, default `100`), plus repeated or comma-separated `kind` (`state_transition`, `activity`, `restart`, `config_update`, `metric_anomaly`, `relationship_change`, `capability_change`, `alert_fired`, `alert_acknowledged`, `alert_unacknowledged`, `alert_snoozed`, `alert_unsnoozed`, `alert_resolved`, `command_executed`, `runbook_executed`), `sourceType` (`platform_event`, `pulse_diff`, `heuristic`, `user_action`, `agent_action`), and `sourceAdapter` (`docker_adapter`, `proxmox_adapter`, `truenas_adapter`, `vmware_adapter`, `agent:ops-helper`). Invalid filter, `since`, or `limit` values return HTTP `400`.
+
 `GET /api/resources/k8s/namespaces?cluster=<clusterName>`
 Returns namespace-level rollups (pods + deployments) for a Kubernetes cluster. Requires `monitoring:read`.
 ```json
@@ -517,6 +526,12 @@ Returns child resources for the parent ID.
 
 `GET /api/resources/{id}/metrics`
 Returns the resource metrics payload.
+
+`GET /api/resources/{id}/timeline` (`monitoring:read`)
+Returns recent changes for one canonical resource ID (including related changes) as `{ "resourceId": "<id>", "recentChanges": [...], "count": <n> }`. Accepts the same `since`, `limit` (default `100`), `kind`, `sourceType`, and `sourceAdapter` query parameters as `GET /api/resources/timeline`.
+
+`GET /api/resources/{id}/facets` (`monitoring:read`)
+Returns the facet bundle for one canonical resource ID (`resourceId`, `capabilities`, `relationships`, `recentChanges`, and `counts` with `recentChanges`, `recentChangeKinds`, `recentChangeSourceTypes`, and `recentChangeSourceAdapters`), or HTTP `404` when the resource is not found. Accepts the same `since`, `limit` (default `25`), `kind`, `sourceType`, and `sourceAdapter` query parameters as `GET /api/resources/timeline`.
 
 `POST /api/resources/{id}/link` (`monitoring:write`)
 Manually link two resources.
