@@ -1,9 +1,10 @@
 package alerts
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
-	"sort"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -85,35 +86,80 @@ func (m *Manager) collectActiveAlertReadCopies(keep func(*Alert) bool) []Alert {
 	return alerts
 }
 
+// activeAlertOrderKey keeps the sort's working set compact: comparison never
+// reinterprets metadata, and sort swaps do not have to move whole alert rows.
+type activeAlertOrderKey struct {
+	index, impact                        int
+	severity, protection, recoverability int8
+	kind                                 int8
+}
+
 func sortActiveAlerts(alerts []Alert) []Alert {
 	if len(alerts) < 2 {
 		return alerts
 	}
-	sort.Slice(alerts, func(i, j int) bool {
-		if left, right := alertSeveritySortRank(alerts[i]), alertSeveritySortRank(alerts[j]); left != right {
-			return left > right
+
+	var small [32]activeAlertOrderKey
+	var order []activeAlertOrderKey
+	if len(alerts) <= len(small) {
+		order = small[:len(alerts)]
+	} else {
+		order = make([]activeAlertOrderKey, len(alerts))
+	}
+	for i, alert := range alerts {
+		order[i] = activeAlertOrderKey{
+			index:          i,
+			severity:       int8(alertSeveritySortRank(alert)),
+			protection:     int8(alertProtectionSortRank(alert)),
+			recoverability: int8(alertRecoverabilitySortRank(alert)),
+			impact:         alertImpactSortRank(alert),
+			kind:           int8(alertTypeSortRank(alert)),
 		}
-		if left, right := alertProtectionSortRank(alerts[i]), alertProtectionSortRank(alerts[j]); left != right {
-			return left > right
+	}
+	slices.SortFunc(order, func(left, right activeAlertOrderKey) int {
+		if rank := cmp.Compare(right.severity, left.severity); rank != 0 {
+			return rank
 		}
-		if left, right := alertRecoverabilitySortRank(alerts[i]), alertRecoverabilitySortRank(alerts[j]); left != right {
-			return left > right
+		if rank := cmp.Compare(right.protection, left.protection); rank != 0 {
+			return rank
 		}
-		if left, right := alertImpactSortRank(alerts[i]), alertImpactSortRank(alerts[j]); left != right {
-			return left > right
+		if rank := cmp.Compare(right.recoverability, left.recoverability); rank != 0 {
+			return rank
 		}
-		if left, right := alertTypeSortRank(alerts[i]), alertTypeSortRank(alerts[j]); left != right {
-			return left > right
+		if rank := cmp.Compare(right.impact, left.impact); rank != 0 {
+			return rank
 		}
-		if !alerts[i].StartTime.Equal(alerts[j].StartTime) {
-			return alerts[i].StartTime.Before(alerts[j].StartTime)
+		if rank := cmp.Compare(right.kind, left.kind); rank != 0 {
+			return rank
 		}
-		if alerts[i].Node != alerts[j].Node {
-			return alerts[i].Node < alerts[j].Node
+		a, b := &alerts[left.index], &alerts[right.index]
+		if byTime := a.StartTime.Compare(b.StartTime); byTime != 0 {
+			return byTime
 		}
-		return alerts[i].ID < alerts[j].ID
+		if byNode := cmp.Compare(a.Node, b.Node); byNode != 0 {
+			return byNode
+		}
+		return cmp.Compare(a.ID, b.ID)
 	})
 
+	// Each key now maps a destination to its original row. Follow each
+	// cycle in place, marking completed positions, so a row moves at most
+	// once and the caller still owns the same snapshot slice.
+	for i := range order {
+		if order[i].index == i {
+			continue
+		}
+		saved := alerts[i]
+		j := i
+		for order[j].index != i {
+			src := order[j].index
+			alerts[j] = alerts[src]
+			order[j].index = j
+			j = src
+		}
+		alerts[j] = saved
+		order[j].index = j
+	}
 	return alerts
 }
 
