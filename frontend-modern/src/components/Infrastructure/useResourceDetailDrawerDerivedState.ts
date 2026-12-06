@@ -85,6 +85,8 @@ import { buildVMwareDetailSections } from './resourceDetailDrawerVmwareModel';
 import { buildTrueNASDetailSections } from './resourceDetailDrawerTrueNASModel';
 import { buildKubernetesDetailSections } from './resourceDetailDrawerKubernetesModel';
 import { getResourceHealthIssuePresentation } from './resourceHealthPresentation';
+import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
+import { getVmwareStaleNotice } from '@/utils/vmwareDisplay';
 
 type DrawerTab = 'overview' | 'manage' | 'mail' | 'namespaces' | 'debug';
 
@@ -330,8 +332,14 @@ export const useResourceDetailDrawerDerivedState = (
       pbs: pbsData(),
       pmg: pmgData(),
     });
+  const hasLiveVmwareStaleAge = createMemo(
+    () => Boolean(vmwareData()) && getVmwareStaleNotice(resource())?.lastReadingMs !== undefined,
+  );
+  const readVmwareStaleNow = createMemo<() => number | undefined>(() =>
+    hasLiveVmwareStaleAge() ? useRelativeTimeNow() : () => undefined,
+  );
   const vmwareDetailSections = createMemo(() =>
-    buildVMwareDetailSections(resource().type, vmwareData(), resource()),
+    buildVMwareDetailSections(resource().type, vmwareData(), resource(), readVmwareStaleNow()()),
   );
   const { getTrueNASDiskTemperatureThresholds } = useAlertsActivation();
   const trueNASDetailSections = createMemo(() =>

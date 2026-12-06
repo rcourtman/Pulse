@@ -354,7 +354,7 @@ describe('VsphereNetworksTable', () => {
 
     const row = (name: string) => within(screen.getByText(name, { exact: true }).closest('tr')!);
     expect(screen.getByTestId('vsphere-networks-stale-banner')).toBeInTheDocument();
-    expect(row('Core VLAN').getByText('Stale data')).toBeInTheDocument();
+    expect(row('Core VLAN').getByText('Stale data · 11m')).toBeInTheDocument();
     expect(row('Pending VLAN').queryByText('Stale data')).not.toBeInTheDocument();
     expect(row('Pending VLAN').getByTitle('Online')).toBeInTheDocument();
 
@@ -458,11 +458,14 @@ describe('VsphereNetworksTable', () => {
         'Last vCenter reading: EU vCenter 4 hours ago, US vCenter 1 hour ago, AP vCenter 35 mins ago and 1 more vCenter.',
       );
       expect(detail).not.toHaveTextContent('Live vCenter');
+      const apRow = within(screen.getByText('AP Edge VLAN', { exact: true }).closest('tr')!);
+      expect(apRow.getByText('Stale data · 35m')).toBeInTheDocument();
 
       vi.advanceTimersByTime(61 * MIN);
       expect(detail).toHaveTextContent(
         'Last vCenter reading: EU vCenter 5 hours ago, US vCenter 2 hours ago, AP vCenter 1 hour ago and 1 more vCenter.',
       );
+      expect(apRow.getByText('Stale data · 1h')).toBeInTheDocument();
 
       const search = screen.getByPlaceholderText('Search vSphere networks');
       await fireEvent.input(search, { target: { value: 'DR Backup VLAN' } });

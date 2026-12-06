@@ -189,6 +189,14 @@ export const VsphereDatastoresTable: Component<{
     tableState.filtered().filter((datastore) => getVmwareStaleNotice(datastore) !== null),
   );
   const hasStaleDisplayedRows = () => staleDisplayedRows().length > 0;
+  const hasLiveStaleRows = createMemo(() =>
+    staleDisplayedRows().some(
+      (datastore) => getVmwareStaleNotice(datastore)?.lastReadingMs !== undefined,
+    ),
+  );
+  const readStaleNow = createMemo<() => number | undefined>(() =>
+    hasLiveStaleRows() ? useRelativeTimeNow() : () => undefined,
+  );
   const staleSourceSummary = createMemo(() => summarizeStaleVmwareSources(staleDisplayedRows()));
 
   return (
@@ -325,7 +333,11 @@ export const VsphereDatastoresTable: Component<{
                         datastore.storage?.topConsumers?.map((consumer) => consumer.name),
                       ),
                     );
-                    const issue = createMemo(() => getVmwareDatastoreIssue(datastore));
+                    const issue = createMemo(() => {
+                      const base = getVmwareDatastoreIssue(datastore);
+                      if (!base?.staleLastReadingMs) return base;
+                      return getVmwareDatastoreIssue(datastore, readStaleNow()());
+                    });
                     const indicator = () =>
                       getVmwareRowIndicator(datastore, issue(), datastore.status);
                     const name = () => datastoreName(datastore);
@@ -371,8 +383,12 @@ export const VsphereDatastoresTable: Component<{
                                   {name()}
                                 </span>
                                 <Show when={issue()?.stale}>
-                                  <span class="block text-[10px] font-medium text-amber-800 dark:text-amber-300">
+                                  <span
+                                    class="block text-[10px] font-medium text-amber-800 dark:text-amber-300"
+                                    title={issue()?.staleDetail}
+                                  >
                                     Stale data
+                                    <Show when={issue()?.staleAge}>{(age) => <> · {age()}</>}</Show>
                                   </span>
                                 </Show>
                               </div>

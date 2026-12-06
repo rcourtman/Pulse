@@ -11,6 +11,7 @@ import { useAlertsActivation } from '@/stores/alertsActivation';
 import { unifiedPlatformOverrideIdCandidates } from '@/features/alerts/alertOverridesModel';
 import { asTrimmedString } from '@/utils/stringUtils';
 import { matchesSearchTermSplit, splitSearchExclusions } from '@/utils/searchQuery';
+import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 import { formatVmwareClusterServices, getVmwareStaleNotice } from '@/utils/vmwareDisplay';
 import {
   formatVmwarePowerState,
@@ -244,6 +245,12 @@ export const VsphereHostsTable: Component<{
       getVsphereHostSortValue(host, vmCountByHost(), key),
     ),
   );
+  const hasLiveStaleHosts = createMemo(() =>
+    tableState.filtered().some((host) => getVmwareStaleNotice(host)?.lastReadingMs !== undefined),
+  );
+  const readStaleNow = createMemo<() => number | undefined>(() =>
+    hasLiveStaleHosts() ? useRelativeTimeNow() : () => undefined,
+  );
 
   return (
     <Show
@@ -418,7 +425,11 @@ export const VsphereHostsTable: Component<{
                     const vmCount = () =>
                       vmCountByHost().get(asTrimmedString(meta()?.managedObjectId) || '') ?? 0;
                     const mobilePowerException = () => getMobilePowerException(meta()?.powerState);
-                    const staleNotice = () => getVmwareStaleNotice(host);
+                    const staleNotice = () => {
+                      const base = getVmwareStaleNotice(host);
+                      if (!base?.lastReadingMs) return base;
+                      return getVmwareStaleNotice(host, readStaleNow()());
+                    };
                     const powerLabel = () => formatVmwarePowerState(meta()?.powerState);
                     const powerVariant = () => getVmwarePowerStateVariant(meta()?.powerState);
                     const powerLabelIsRetained = () =>
@@ -519,6 +530,7 @@ export const VsphereHostsTable: Component<{
                                       {notice().kind === 'error'
                                         ? 'Collection error'
                                         : notice().badge}
+                                      <Show when={notice().age}>{(age) => <> · {age()}</>}</Show>
                                     </span>
                                   )}
                                 </Show>

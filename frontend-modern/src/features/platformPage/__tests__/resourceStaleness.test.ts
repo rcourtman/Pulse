@@ -3,6 +3,7 @@ import type { Resource } from '@/types/resource';
 import {
   getPlatformResourceStaleNotice,
   hasUnrelatedImpairedSourceFor,
+  resolveResourceStaleAge,
 } from '@/features/platformPage/resourceStaleness';
 
 const makeResource = (overrides: Partial<Resource> = {}): Resource => ({
@@ -33,6 +34,7 @@ describe('getPlatformResourceStaleNotice', () => {
     expect(getPlatformResourceStaleNotice('truenas', onlineHealthStale)).toEqual({
       label: 'Stale data',
       detail: 'No TrueNAS report for 19m — showing the last values received.',
+      age: '19m',
     });
   });
 
@@ -60,10 +62,12 @@ describe('getPlatformResourceStaleNotice', () => {
     expect(getPlatformResourceStaleNotice('truenas', onlineWithStaleAgent)).toEqual({
       label: 'Stale data',
       detail: 'No TrueNAS report for 19m — showing the last values received.',
+      age: '19m',
     });
     expect(getPlatformResourceStaleNotice('truenas', absentWithStaleAgent)).toEqual({
       label: 'Stale data',
       detail: 'No TrueNAS report for 19m — showing the last values received.',
+      age: '19m',
     });
   });
 
@@ -109,6 +113,51 @@ describe('getPlatformResourceStaleNotice', () => {
     expect(getPlatformResourceStaleNotice('vmware', vmwarePureHealthStale)).toEqual({
       label: 'Stale data',
       detail: 'No vCenter report for 14m — showing the last values received.',
+      age: '14m',
+    });
+  });
+
+  it('derives live silence ages from provider sourceStatus lastSeen and rejects Go zero-time placeholders', () => {
+    const now = Date.UTC(2026, 11, 6, 12, 0, 0);
+    const twentyFiveMinsAgo = new Date(now - 25 * 60_000).toISOString();
+    const twelveMinsAgo = new Date(now - 12 * 60_000).toISOString();
+
+    expect(resolveResourceStaleAge(twentyFiveMinsAgo, null, now)).toEqual({
+      age: '25m',
+      lastReadingMs: now - 25 * 60_000,
+    });
+    expect(resolveResourceStaleAge('0001-01-01T00:00:00Z', null, now)).toEqual({
+      age: null,
+      lastReadingMs: null,
+    });
+    expect(resolveResourceStaleAge(twelveMinsAgo, '12m', now + 60_000)).toEqual({
+      age: '13m',
+      lastReadingMs: now - 12 * 60_000,
+    });
+
+    const staleK8s = makeResource({
+      platformType: 'kubernetes',
+      sourceStatus: {
+        kubernetes: { status: 'stale', lastSeen: twentyFiveMinsAgo },
+      },
+    });
+    expect(getPlatformResourceStaleNotice('kubernetes', staleK8s, now)).toEqual({
+      label: 'Stale data',
+      detail: 'No Kubernetes report for 25m — showing the last values received.',
+      age: '25m',
+      lastReadingMs: now - 25 * 60_000,
+    });
+    expect(getPlatformResourceStaleNotice('kubernetes', staleK8s, now + 60_000)?.age).toBe('26m');
+
+    const zeroTimeVmware = makeResource({
+      platformType: 'vmware-vsphere',
+      sourceStatus: {
+        vmware: { status: 'stale', lastSeen: '0001-01-01T00:00:00Z' },
+      },
+    });
+    expect(getPlatformResourceStaleNotice('vmware', zeroTimeVmware, now)).toEqual({
+      label: 'Stale data',
+      detail: 'vCenter has not updated this recently',
     });
   });
 

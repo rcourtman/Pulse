@@ -379,7 +379,7 @@ describe('VsphereDatastoresTable', () => {
 
     const row = (name: string) => within(screen.getByText(name, { exact: true }).closest('tr')!);
     expect(screen.getByTestId('vsphere-datastores-stale-banner')).toBeInTheDocument();
-    expect(row('nvme-health-stale').getByText('Stale data')).toBeInTheDocument();
+    expect(row('nvme-health-stale').getByText('Stale data · 12m')).toBeInTheDocument();
     expect(row('nvme-pending').queryByText('Stale data')).not.toBeInTheDocument();
     expect(row('nvme-pending').getByTitle('Online')).toBeInTheDocument();
     expect(row('nvme-hybrid').queryByText('Stale data')).not.toBeInTheDocument();
@@ -495,11 +495,14 @@ describe('VsphereDatastoresTable', () => {
         'Last vCenter reading: EU vCenter 5 hours ago, US vCenter 2 hours ago, AP vCenter 45 mins ago and 1 more vCenter.',
       );
       expect(detail).not.toHaveTextContent('Live vCenter');
+      const apRow = within(screen.getByText('ds-ap', { exact: true }).closest('tr')!);
+      expect(apRow.getByText('Stale data · 45m')).toBeInTheDocument();
 
       vi.advanceTimersByTime(61 * MIN);
       expect(detail).toHaveTextContent(
         'Last vCenter reading: EU vCenter 6 hours ago, US vCenter 3 hours ago, AP vCenter 1 hour ago and 1 more vCenter.',
       );
+      expect(apRow.getByText('Stale data · 1h')).toBeInTheDocument();
 
       const search = screen.getByPlaceholderText('Search vSphere datastores');
       await fireEvent.input(search, { target: { value: 'ds-dr' } });

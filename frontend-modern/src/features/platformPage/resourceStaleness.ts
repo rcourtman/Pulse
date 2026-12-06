@@ -1,4 +1,5 @@
 import type { Resource } from '@/types/resource';
+import { formatRelativeTime } from '@/utils/format';
 import { getResourceSourceStatus, hasImpairedResourceSource } from '@/utils/resourceSourceHealth';
 import { normalizeSourcePlatformKey } from '@/utils/sourcePlatforms';
 import { asTrimmedString } from '@/utils/stringUtils';
@@ -16,7 +17,80 @@ export type PlatformStaleNoticePlatform = 'docker' | 'kubernetes' | 'truenas' | 
 export interface PlatformResourceStaleNotice {
   label: string;
   detail: string;
+  age?: string;
+  lastReadingMs?: number;
 }
+
+export interface ResolvedResourceStaleAge {
+  age: string | null;
+  lastReadingMs: number | null;
+}
+
+const MIN_VALID_STALE_TIMESTAMP_MS = Date.UTC(2000, 0, 1);
+const REPORTED_STALE_AGE_UNIT_MS: Record<string, number> = {
+  s: 1_000,
+  m: 60_000,
+  h: 3_600_000,
+  d: 86_400_000,
+  w: 7 * 86_400_000,
+};
+const REPORTED_STALE_AGE_FULL_PATTERN = /^\s*(?:\d+\s*[smhdw]\s*)+$/i;
+const REPORTED_STALE_AGE_TOKEN_PATTERN = /(\d+)\s*([smhdw])/gi;
+
+// Go encodes an unset time.Time as year 0001; reject anything before 2000 so
+// zero-time placeholders never fabricate a 2025-year silence age.
+export const parseValidStaleTimestampMs = (lastSeen: unknown): number | null => {
+  if (typeof lastSeen !== 'string' || !lastSeen.trim()) return null;
+  const ms = Date.parse(lastSeen);
+  if (!Number.isFinite(ms) || ms < MIN_VALID_STALE_TIMESTAMP_MS) return null;
+  return ms;
+};
+
+const parseReportedStaleAgeMs = (age: string | null | undefined): number | null => {
+  if (typeof age !== 'string') return null;
+  const trimmed = age.trim();
+  if (!trimmed || !REPORTED_STALE_AGE_FULL_PATTERN.test(trimmed)) return null;
+  let totalMs = 0;
+  REPORTED_STALE_AGE_TOKEN_PATTERN.lastIndex = 0;
+  let match: RegExpExecArray | null;
+  while ((match = REPORTED_STALE_AGE_TOKEN_PATTERN.exec(trimmed)) !== null) {
+    const value = Number.parseInt(match[1], 10);
+    const unitMs = REPORTED_STALE_AGE_UNIT_MS[match[2].toLowerCase()];
+    if (!Number.isFinite(value) || !unitMs) return null;
+    totalMs += value * unitMs;
+  }
+  return Number.isFinite(totalMs) ? totalMs : null;
+};
+
+const formatCompactSilenceAge = (lastReadingMs: number, nowMs: number): string | null => {
+  const rel = formatRelativeTime(lastReadingMs, { compact: true, emptyText: '', now: nowMs });
+  if (!rel || rel === 'just now' || rel === '—') return null;
+  return rel.replace(/\s+ago$/i, '').trim() || null;
+};
+
+// Resolve a compact silence age ("25m", "3h") from a provider source's own
+// lastSeen timestamp and any backend-reported telemetry_stale age. Prefers the
+// live-ticking timestamp once it reaches or passes the backend age so row
+// badges and open drawers stay in lockstep with the top stale banner.
+export const resolveResourceStaleAge = (
+  lastSeen: unknown,
+  reportedAge: string | null | undefined,
+  nowMs = Date.now(),
+): ResolvedResourceStaleAge => {
+  const lastReadingMs = parseValidStaleTimestampMs(lastSeen);
+  if (lastReadingMs !== null) {
+    const liveAge = formatCompactSilenceAge(lastReadingMs, nowMs);
+    const reportedMs = parseReportedStaleAgeMs(reportedAge);
+    const elapsedMs = nowMs - lastReadingMs;
+    if (liveAge !== null && (reportedMs === null || elapsedMs >= reportedMs)) {
+      return { age: liveAge, lastReadingMs };
+    }
+  }
+  return {
+    age: reportedAge?.trim() || null,
+    lastReadingMs,
+  };
+};
 
 const DOCKER_ERROR_SOURCE_STATUSES = new Set(['error', 'failed', 'unauthorized']);
 const CONNECTED_PROVIDER_STATUSES = new Set(['online', 'running', 'healthy', 'connected', 'ok']);
@@ -101,10 +175,11 @@ export const getResourceStaleness = (
 export const getPlatformResourceStaleNotice = (
   platform: PlatformStaleNoticePlatform,
   resource: Resource | undefined | null,
+  nowMs = Date.now(),
 ): PlatformResourceStaleNotice | null => {
   if (!resource) return null;
   const healthStale = getResourceStaleness(resource);
-  const age = healthStale?.age ?? null;
+  const reportedAge = healthStale?.age ?? null;
 
   if (platform === 'docker') {
     const dockerSource = getResourceSourceStatus(resource, 'docker');
@@ -116,6 +191,13 @@ export const getPlatformResourceStaleNotice = (
       DOCKER_ERROR_SOURCE_STATUSES.has(dockerStatus) ||
       DOCKER_ERROR_SOURCE_STATUSES.has(agentStatus);
     if (!isStale && !isError) return null;
+    const sourceLastSeen =
+      dockerStatus === 'stale' || DOCKER_ERROR_SOURCE_STATUSES.has(dockerStatus)
+        ? dockerSource?.lastSeen
+        : agentStatus === 'stale' || DOCKER_ERROR_SOURCE_STATUSES.has(agentStatus)
+          ? agentSource?.lastSeen
+          : (dockerSource?.lastSeen ?? agentSource?.lastSeen);
+    const { age, lastReadingMs } = resolveResourceStaleAge(sourceLastSeen, reportedAge, nowMs);
     const sourceError = asTrimmedString(dockerSource?.error) || asTrimmedString(agentSource?.error);
     const base =
       isError && !isStale
@@ -126,19 +208,25 @@ export const getPlatformResourceStaleNotice = (
     return {
       label: 'Stale data',
       detail: sourceError ? `${base} Last error: ${sourceError}` : base,
+      ...(isStale && age ? { age } : {}),
+      ...(isStale && lastReadingMs !== null ? { lastReadingMs } : {}),
     };
   }
 
   if (platform === 'kubernetes') {
+    const k8sSource = getResourceSourceStatus(resource, 'kubernetes');
     const impaired = hasImpairedResourceSource(resource, 'kubernetes');
     if (!healthStale && !impaired) return null;
-    const sourceError = asTrimmedString(getResourceSourceStatus(resource, 'kubernetes')?.error);
+    const { age, lastReadingMs } = resolveResourceStaleAge(k8sSource?.lastSeen, reportedAge, nowMs);
+    const sourceError = asTrimmedString(k8sSource?.error);
     const base = age
       ? `No Kubernetes report for ${age} — showing the last values received.`
       : 'Showing the last Kubernetes report — no fresh update received recently.';
     return {
       label: 'Stale data',
       detail: sourceError ? `${base} Last error: ${sourceError}` : base,
+      ...(age ? { age } : {}),
+      ...(lastReadingMs !== null ? { lastReadingMs } : {}),
     };
   }
 
@@ -159,11 +247,21 @@ export const getPlatformResourceStaleNotice = (
   }
   const providerNotice = buildProviderStaleNotice(sourceEntry, providerLabel);
   if (providerNotice) {
+    const { age, lastReadingMs } = resolveResourceStaleAge(
+      sourceEntry?.lastSeen,
+      reportedAge,
+      nowMs,
+    );
     const detail =
       age && !providerNotice.detail.includes(age)
         ? `${providerNotice.detail} (last report ${age} ago)`
         : providerNotice.detail;
-    return { label: providerNotice.badge, detail };
+    return {
+      label: providerNotice.badge,
+      detail,
+      ...(age ? { age } : {}),
+      ...(lastReadingMs !== null ? { lastReadingMs } : {}),
+    };
   }
   if (
     !healthStale ||
@@ -171,10 +269,12 @@ export const getPlatformResourceStaleNotice = (
   ) {
     return null;
   }
+  const { age } = resolveResourceStaleAge(undefined, reportedAge, nowMs);
   return {
     label: 'Stale data',
     detail: age
       ? `No ${providerLabel} report for ${age} — showing the last values received.`
       : `${providerLabel} has not updated this recently.`,
+    ...(age ? { age } : {}),
   };
 };

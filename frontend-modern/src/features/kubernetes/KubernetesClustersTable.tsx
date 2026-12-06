@@ -315,7 +315,9 @@ export const KubernetesClustersTable: Component<{
                             <KubernetesStaleDataCue
                               when={Boolean(freshness())}
                               scope="cluster"
+                              resource={cluster}
                               label={freshness()?.label}
+                              age={freshness()?.age}
                               title={freshness()?.detail}
                             />
                           </div>

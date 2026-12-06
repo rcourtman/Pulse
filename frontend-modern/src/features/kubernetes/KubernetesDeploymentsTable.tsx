@@ -257,7 +257,9 @@ export const KubernetesDeploymentsTable: Component<{
                             <KubernetesStaleDataCue
                               when={Boolean(freshness())}
                               scope="deployment"
+                              resource={deployment}
                               label={freshness()?.label}
+                              age={freshness()?.age}
                               title={freshness()?.detail}
                             />
                           </div>

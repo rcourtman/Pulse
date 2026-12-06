@@ -398,12 +398,13 @@ export const buildVMwareDetailSections = (
   resourceType: ResourceType,
   vmware?: ResourceVMwareMeta,
   resource?: Resource,
+  nowMs = Date.now(),
 ): DetailSection[] => {
   if (!vmware) {
     return [];
   }
 
-  const staleNotice = resource ? getVmwareStaleNotice(resource) : null;
+  const staleNotice = resource ? getVmwareStaleNotice(resource, nowMs) : null;
   const poweredOff = isPoweredOff(vmware);
   const stateRows = compactRows([
     staleNotice ? wrapRow('Readings', staleNotice.detail, { tone: 'warning' }) : null,

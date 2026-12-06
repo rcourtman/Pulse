@@ -11,7 +11,10 @@ import {
   type StatusIndicatorVariant,
 } from '@/utils/status';
 import { getUnifiedResourceAlertStyles } from '@/utils/alerts';
-import { getResourceStaleness } from '@/features/platformPage/resourceStaleness';
+import {
+  getResourceStaleness,
+  resolveResourceStaleAge,
+} from '@/features/platformPage/resourceStaleness';
 import { getResourceSourceStatus, hasImpairedResourceSource } from '@/utils/resourceSourceHealth';
 import { resolveResourcePlatformType } from '@/utils/sourcePlatforms';
 import { matchesSearchTermSplit, splitSearchExclusions } from '@/utils/searchQuery';
@@ -174,6 +177,8 @@ export type KubernetesSourceFreshnessNotice = {
   kind: KubernetesSourceFreshnessKind;
   label: string;
   detail: string;
+  age?: string;
+  lastReadingMs?: number;
   error?: string;
 };
 
@@ -220,11 +225,17 @@ const getKubernetesSourceError = (resource: Resource): string =>
 
 export const getKubernetesSourceFreshnessNotice = (
   resource: Resource,
+  nowMs = Date.now(),
 ): KubernetesSourceFreshnessNotice | null => {
   const stale = hasStaleKubernetesReadings(resource);
   const sourceError = getKubernetesSourceError(resource);
   if (stale) {
-    const age = getResourceStaleness(resource)?.age ?? null;
+    const k8sLastSeen = getResourceSourceStatus(resource, 'kubernetes')?.lastSeen;
+    const { age, lastReadingMs } = resolveResourceStaleAge(
+      k8sLastSeen,
+      getResourceStaleness(resource)?.age ?? null,
+      nowMs,
+    );
     const base = age
       ? `No Kubernetes report for ${age} — showing the last values received.`
       : 'Showing the last Kubernetes report — no fresh update received recently.';
@@ -233,6 +244,8 @@ export const getKubernetesSourceFreshnessNotice = (
       kind: 'stale',
       label: KUBERNETES_STALE_READINGS_LABEL,
       detail,
+      ...(age ? { age } : {}),
+      ...(lastReadingMs !== null ? { lastReadingMs } : {}),
       ...(sourceError ? { error: sourceError } : {}),
     };
   }
