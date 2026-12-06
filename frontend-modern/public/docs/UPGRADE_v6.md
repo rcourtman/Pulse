@@ -224,9 +224,12 @@ Do not apply default installation paths over a custom deployment.
 
 On a memory-constrained Proxmox LXC or small systemd host (for example 1 GiB RAM
 with limited swap), the in-app updater can stall during extraction while Pulse is
-still running (especially if `/tmp` is `tmpfs`). Take a consistent backup first,
-stop Pulse (`sudo systemctl stop pulse`) to free memory, and complete a manual
-update instead. See
+still running (especially if `/tmp` is `tmpfs`). Before starting an in-app
+update, the confirmation window notes that hosts with about 1 GiB of memory can
+stall because Pulse keeps running while it is extracted and links the
+[low-memory update steps](AUTO_UPDATE.md#in-app-update-stalls-during-extraction-on-a-low-memory-lxc-or-small-host).
+Take a consistent backup first, stop Pulse (`sudo systemctl stop pulse`) to free
+memory, and complete a manual update instead. See
 [low-memory LXC extraction-stall recovery](AUTO_UPDATE.md#in-app-update-stalls-during-extraction-on-a-low-memory-lxc-or-small-host).
 
 If a community helper selects a Helm-chart asset, use
@@ -332,9 +335,15 @@ without stopping a working Pulse server. Do not start, cancel or repeat an
 uncertain in-progress updater. Do not repeat the update, reboot, restore, run
 Diagnostics or delete rollback backups merely to obtain evidence.
 
-If an in-app update on a low-memory LXC or small systemd host stalled immediately
-after `Checksum verification passed` (pinning CPU and leaving an `In progress`
-row in **Update History** after the process was stopped), follow
+If an in-app update reports no progress for two minutes, the progress window
+shows **No progress reported for a while** with the last reported step,
+percentage, and local time it last moved, offers **Reload to check** (reloading
+the page does not stop the update), and links the
+[low-memory update steps](AUTO_UPDATE.md#in-app-update-stalls-during-extraction-on-a-low-memory-lxc-or-small-host)
+when the last step is extraction. If an in-app update on a low-memory LXC or
+small systemd host stalled immediately after `Checksum verification passed`
+(pinning CPU and leaving an `In progress` row in **Update History** after the
+process was stopped), follow
 [low-memory LXC extraction-stall recovery](AUTO_UPDATE.md#in-app-update-stalls-during-extraction-on-a-low-memory-lxc-or-small-host):
 that left-over `In progress` row does not prove an updater is still running, so
 check `systemctl is-active pulse` and `df -hT / /tmp /var/lib/pulse`, then stop
@@ -359,13 +368,11 @@ from Pulse v6.9.0, v6.10.0, v6.11.0-beta.1 and v6.11.0-beta.2 does not
 recognise the version line v5 prints (`pulse version v5.x.y`). It stops with
 this message:
 `Cannot verify the installed Pulse edition; refusing a public build. Existing installation is unchanged.`
-Nothing on your server has changed. Releases
-after v6.11.0-beta.2 recognise the v5 line. Download `install.sh` from the
-release you are installing, as described in
-[the manual update procedure](INSTALL.md#manual-update), not from an older
-release. If no newer release is published yet, wait for one. The v5
-`/bin/update` helper ignores `--version`, so it can offer a prerelease rather
-than the version you asked for.
+Nothing on your server has changed. Pulse v6.11.0-beta.3 and later recognise
+the v5 line. Download `install.sh` from v6.11.0-beta.3 or a later release, as
+described in [the manual update procedure](INSTALL.md#manual-update), not from
+an older release. The v5 `/bin/update` helper ignores `--version`, so it can
+offer a prerelease rather than the version you asked for.
 
 ### Do I need to uninstall my existing Pulse Unified Agents first?
 
@@ -381,7 +388,7 @@ running as an ordinary agent instead. If you interrupt that process, the
 installer then fails with `Invalid token format. Token should be a hexadecimal
 string.` Both the update command and the install command can hit this.
 
-Installers served by Pulse versions after v6.11.0-beta.2 check whether the
+Installers served by Pulse v6.11.0-beta.3 and later check whether the
 installed agent knows those commands before running it. A v5 agent does not, so
 the installer reads the saved token and agent ID files directly instead of
 waiting on the old binary, and the steps below are not needed.

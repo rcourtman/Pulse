@@ -203,7 +203,7 @@ For a controlled production installation:
    replacing a binary or image does not reverse data migrations.
 2. Obtain the correct server edition. **Public GitHub release archives and the
    public Docker image are Community builds**, even with an activation key.
-   Paid Pro, continuing Relay and legacy customers must use their private Pro
+   Paid Pro, Business, continuing Relay and legacy customers must use their private Pro
    image or archive from the [existing download route](INSTALL.md). Eligible
    activated Community installs on systemd or Proxmox VE LXC can switch in
    place from **Settings → System → Plans & Billing** (**Switch this install to

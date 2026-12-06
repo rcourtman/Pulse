@@ -309,7 +309,7 @@ class UpgradeV6DocsTest(unittest.TestCase):
         faq = prose(section('Do I need to uninstall my existing Pulse Unified Agents first?', '###'))
         for phrase in (
             'served by Pulse v6.4.5 to v6.10.0, v6.11.0-beta.1 or v6.11.0-beta.2',
-            'Installers served by Pulse versions after v6.11.0-beta.2 check whether the installed agent knows those commands before running it',
+            'Installers served by Pulse v6.11.0-beta.3 and later check whether the installed agent knows those commands before running it',
             'reads the saved token and agent ID files directly',
             '`/usr/local/bin/pulse-agent`',
             '`collector-read-token` and `collector-read-agent-id`',
@@ -360,7 +360,7 @@ class UpgradeV6DocsTest(unittest.TestCase):
             'from Pulse v6.9.0, v6.10.0, v6.11.0-beta.1 and v6.11.0-beta.2',
             '`pulse version v5.x.y`',
             '`Cannot verify the installed Pulse edition; refusing a public build. Existing installation is unchanged.`',
-            'Releases after v6.11.0-beta.2 recognise the v5 line.',
+            'Pulse v6.11.0-beta.3 and later recognise the v5 line.',
             '(INSTALL.md#manual-update)',
             '`/bin/update` helper ignores `--version`',
         ):

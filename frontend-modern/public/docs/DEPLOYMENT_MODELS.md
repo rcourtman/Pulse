@@ -136,7 +136,15 @@ backup path alone does not establish that all active data was copied or that
 recovery succeeded.
 
 On a memory-constrained Proxmox LXC (for example, 1 GiB RAM), check
-`df -hT / /tmp /var/lib/pulse` before starting an in-app update. When `/tmp` is
+`df -hT / /tmp /var/lib/pulse` before starting an in-app update. Before an
+in-app update starts, the confirmation window notes that hosts with about 1 GiB
+of memory can stall because Pulse keeps running while it is extracted, and if
+no progress is reported for two minutes the progress window shows **No progress
+reported for a while** with the last reported step, percentage, and local time,
+**Reload to check** (reloading the page does not stop the update), and a link
+to the
+[low-memory update steps](AUTO_UPDATE.md#in-app-update-stalls-during-extraction-on-a-low-memory-lxc-or-small-host)
+when extraction stalls. When `/tmp` is
 a `tmpfs` backed by host RAM, the in-app updater can pick `/tmp` over a smaller
 on-disk filesystem and unpack the archive into container RAM alongside the
 running Pulse process. If an update stalls after checksum verification or leaves
@@ -155,7 +163,7 @@ before retrying a failed update.
 Follow [Docker server updates](DOCKER.md#-updates) from the original Compose
 project or saved container deployment. Persist the exact target in its `image:`
 line, or in `PULSE_IMAGE` when that line uses the variable; pulling a different
-tag alone does not change the configured image. Paid Pro installs must keep
+tag alone does not change the configured image. Paid Pro and Business installs must keep
 their private image, not replace it with the Community image.
 
 Pull and recreate only the Pulse service, stopping if the pull fails. Preserve
@@ -168,7 +176,7 @@ containers it monitors; there is no need to restart unrelated Compose services.
 Use the existing Helm release and namespace, the chosen chart version and your
 saved deployment values. Review changes to persistence, Secret references and
 image edition before rollout; keep the current PVC, keys and settings. Do not
-let a default Community image replace paid Pro.
+let a default Community image replace a paid Pro or Business runtime.
 
 See [Kubernetes deployment settings](KUBERNETES.md) and use your cluster's
 rollout and recovery procedure. A Helm rollback changes release resources; it
