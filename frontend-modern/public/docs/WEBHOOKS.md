@@ -440,14 +440,16 @@ licenses). On Community installs, **Settings → Security → Audit Webhooks**
 remains visible in Settings as a locked preview for discovery without adding
 prompts to monitoring pages. An active licence on the public Community runtime
 does not enable these hooks (`audit_logging` is blocked with
-`paid_runtime_required`). If the panel says **Pulse Pro runtime required**, open
-**Settings → System → Plans & Billing**
-(`/settings/pulse-intelligence/billing/plan`, **Plan** tab) to use **Switch
-this install to Pulse Pro** (systemd or Proxmox VE LXC) or **Switch this
-container to Pulse Pro** (Docker), or follow **Download Pulse Pro** for that
-deployment (see
+`paid_runtime_required`). If the panel says **Pulse Pro runtime required**, use
+its **Switch to Pulse Pro** button to open **Settings → System → Plans &
+Billing** (`/settings/pulse-intelligence/billing/plan`, **Plan** tab) to use
+**Switch this install to Pulse Pro** (systemd or Proxmox VE LXC), **Switch this
+container to Pulse Pro** (Docker), or **Download Pulse Pro**
+(`https://pulserelay.pro/download.html`) on deployments the Plan tab cannot
+switch (see
 [Switching from Community to the Pulse Pro Runtime](AUTO_UPDATE.md#switching-from-community-to-the-pulse-pro-runtime)).
-Do not buy another licence or reset data to clear the gate.
+Your data and settings stay as they are. Do not buy another licence or reset
+data to clear the gate.
 
 ### Setup
 1. Sign in as an instance administrator (not a non-instance organization owner or

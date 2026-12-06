@@ -275,7 +275,11 @@ Read the current plan, runtime notice and specific error before changing anythin
 - **The plan is active, but “Pro runtime missing” or “Pulse Pro runtime required”
   is shown:** public GitHub archives and the public `rcourtman/pulse` image are
   Community builds. They can accept a licence, but applying it again does not
-  install the private Pro runtime. On eligible systemd and Proxmox VE LXC
+  install the private Pro runtime. On Patrol (shown directly in the header
+  beside **Watch only**), Patrol's container update risk setting, **Audit Log**,
+  and **Audit Webhooks**, the **Pulse Pro runtime required** notice provides a
+  **Switch to Pulse Pro** button that opens this **Plan** tab directly. On
+  eligible systemd and Proxmox VE LXC
   installs, this same **Plan** tab shows a **Switch this install to Pulse Pro**
   card (`GET /api/updates/pro-runtime`, `POST /api/updates/pro-runtime/apply`)
   with **Switch to Pulse Pro**, which downloads the signed Pro binary, creates a
