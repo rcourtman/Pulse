@@ -1,4 +1,4 @@
-import { Show, createSignal, type Component, type JSX } from 'solid-js';
+import { Show, createEffect, createSignal, onCleanup, type Component, type JSX } from 'solid-js';
 import { ResourceDetailDrawer } from '@/components/Infrastructure/ResourceDetailDrawer';
 import { ResourceDetailDrawerSupportDisclosure } from '@/components/Infrastructure/ResourceDetailDrawerSupportDisclosure';
 import { InlineDetailTableRow } from '@/components/shared/InlineDetailTableRow';
@@ -110,6 +110,43 @@ export function createPlatformResourceLabelResolver(resources: () => readonly Re
     const resource = resources().find((candidate) => candidate.id === resourceId);
     return resource ? getPreferredInfrastructureDisplayName(resource) : undefined;
   };
+}
+
+export function useEscapeToClosePlatformResourceDetail(
+  drawer: Pick<PlatformResourceDetailState, 'expandedResourceId' | 'close'>,
+  options?: { disabled?: () => boolean },
+): void {
+  createEffect(() => {
+    if (typeof document === 'undefined' || !drawer.expandedResourceId()) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (
+        options?.disabled?.() ||
+        event.key !== 'Escape' ||
+        event.defaultPrevented ||
+        event.altKey ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.shiftKey
+      ) {
+        return;
+      }
+      const target = event.target;
+      if (target instanceof HTMLElement && target.closest('[role="dialog"], [aria-modal="true"]')) {
+        return;
+      }
+      if (
+        target instanceof HTMLElement &&
+        target.closest('input, textarea, select, [contenteditable="true"]') &&
+        !target.closest('[data-inline-detail-row]')
+      ) {
+        return;
+      }
+      event.preventDefault();
+      drawer.close();
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    onCleanup(() => document.removeEventListener('keydown', handleKeyDown));
+  });
 }
 
 type CollapseResourceOptions = {

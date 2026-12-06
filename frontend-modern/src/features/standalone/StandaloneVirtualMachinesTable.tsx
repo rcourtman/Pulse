@@ -1,4 +1,4 @@
-import { Show, createEffect, createMemo, onCleanup, type Component, type JSX } from 'solid-js';
+import { Show, createMemo, type Component, type JSX } from 'solid-js';
 import { EnhancedCPUBar } from '@/components/Workloads/EnhancedCPUBar';
 import { MetricBar } from '@/components/Workloads/MetricBar';
 import { InlineNotice } from '@/components/shared/InlineNotice';
@@ -14,6 +14,7 @@ import {
   createPlatformResourceDetailState,
   createPlatformResourceLabelResolver,
   getPlatformResourceDetailRowInteractionProps,
+  useEscapeToClosePlatformResourceDetail,
 } from '@/features/platformPage/PlatformResourceDetailTableRow';
 import {
   getPlatformInlineStateClass,
@@ -209,36 +210,7 @@ export const StandaloneVirtualMachinesTable: Component<{
   ]);
   const vmsFocus = createPlatformHostScopeFocus();
 
-  createEffect(() => {
-    if (typeof document === 'undefined' || !drawer.expandedResourceId()) return;
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (
-        event.key !== 'Escape' ||
-        event.defaultPrevented ||
-        event.altKey ||
-        event.ctrlKey ||
-        event.metaKey ||
-        event.shiftKey
-      ) {
-        return;
-      }
-      const target = event.target;
-      if (target instanceof HTMLElement && target.closest('[role="dialog"], [aria-modal="true"]')) {
-        return;
-      }
-      if (
-        target instanceof HTMLElement &&
-        target.closest('input, textarea, select, [contenteditable="true"]') &&
-        !target.closest('[data-inline-detail-row]')
-      ) {
-        return;
-      }
-      event.preventDefault();
-      drawer.close();
-    };
-    document.addEventListener('keydown', handleKeyDown);
-    onCleanup(() => document.removeEventListener('keydown', handleKeyDown));
-  });
+  useEscapeToClosePlatformResourceDetail(drawer);
 
   const clearHostScope = () => {
     props.onClearHostScope?.();
@@ -300,6 +272,8 @@ export const StandaloneVirtualMachinesTable: Component<{
           visible={tableState.visible()}
           total={tableState.total()}
           rowNoun="VMs"
+          hasActiveFilters={tableState.hasActiveFilters() || Boolean(selectedHostId())}
+          onResetFilters={resetFilters}
         />
 
         <Show

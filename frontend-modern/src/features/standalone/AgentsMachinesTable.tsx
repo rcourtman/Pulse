@@ -21,6 +21,7 @@ import { MetricBar } from '@/components/Workloads/MetricBar';
 import { StackedDiskBar } from '@/components/Workloads/StackedDiskBar';
 import { StackedMemoryBar } from '@/components/Workloads/StackedMemoryBar';
 import { ActionIconButton } from '@/components/shared/Button';
+import { getDrawerHeaderActionButtonClass } from '@/components/shared/buttonModel';
 import { ColumnPicker } from '@/components/shared/ColumnPicker';
 import { InlineNotice } from '@/components/shared/InlineNotice';
 import { StatusDot } from '@/components/shared/StatusDot';
@@ -28,6 +29,7 @@ import { TemperatureGauge } from '@/components/shared/TemperatureGauge';
 import { ResourceNameWithWebInterfaceLink } from '@/components/shared/WebInterfaceLink';
 import { TableCell, TableHead, TableRow } from '@/components/shared/Table';
 import { TooltipPortal } from '@/components/shared/TooltipPortal';
+import { useMenuButton } from '@/components/shared/useMenuButton';
 import { useWebSocket } from '@/contexts/appRuntime';
 import { hostOverrideIdCandidates } from '@/features/alerts/alertOverridesModel';
 import {
@@ -39,7 +41,8 @@ import {
   PlatformResourceDetailToggleButton,
   PlatformResourceDetailTableRow,
   createPlatformResourceDetailState,
-  getPlatformResourceDetailRowClass,
+  getPlatformResourceDetailRowInteractionProps,
+  useEscapeToClosePlatformResourceDetail,
 } from '@/features/platformPage/PlatformResourceDetailTableRow';
 import {
   PlatformWindowedRows,
@@ -76,6 +79,7 @@ import { formatBytes, formatSpeed, formatObservedSpeed, normalizeDiskArray } fro
 import { STORAGE_KEYS } from '@/utils/localStorage';
 import { useAlertsActivation } from '@/stores/alertsActivation';
 import { notificationStore } from '@/stores/notifications';
+import { presentationPolicyIsReadOnly } from '@/stores/sessionPresentationPolicy';
 import { buildMetricKeyForUnifiedResource } from '@/utils/metricsKeys';
 import {
   RAID_LAST_KNOWN_DEVICE_BADGE_CLASS,
@@ -187,6 +191,8 @@ const AgentMachineMetricTooltip: Component<{
 }> = (props) => {
   const [visible, setVisible] = createSignal(false);
   const [position, setPosition] = createSignal({ x: 0, y: 0 });
+  let triggerRef: HTMLSpanElement | undefined;
+  let tooltipRef: HTMLDivElement | undefined;
   const triggerDataAttributes = () => ({ [props.triggerDataAttribute]: 'true' });
   const tooltipDataAttributes = () => ({ [props.tooltipDataAttribute]: 'true' });
   const enabled = () => props.enabled;
@@ -199,16 +205,42 @@ const AgentMachineMetricTooltip: Component<{
   };
   const close = () => setVisible(false);
 
+  createEffect(() => {
+    if (!visible() || typeof document === 'undefined') return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.stopPropagation();
+        close();
+      }
+    };
+    const handlePointerDown = (event: PointerEvent) => {
+      const target = event.target;
+      if (
+        target instanceof Node &&
+        (triggerRef?.contains(target) || tooltipRef?.contains(target))
+      ) {
+        return;
+      }
+      close();
+    };
+    document.addEventListener('keydown', handleKeyDown, true);
+    document.addEventListener('pointerdown', handlePointerDown);
+    onCleanup(() => {
+      document.removeEventListener('keydown', handleKeyDown, true);
+      document.removeEventListener('pointerdown', handlePointerDown);
+    });
+  });
+
   return (
     <>
       <span
+        ref={triggerRef}
         {...triggerDataAttributes()}
         class={props.triggerClass}
         aria-label={label()}
         title={!enabled() ? props.title || undefined : undefined}
         tabIndex={enabled() ? 0 : undefined}
         onMouseEnter={open}
-        onMouseOver={open}
         onMouseLeave={close}
         onFocus={open}
         onBlur={close}
@@ -225,7 +257,7 @@ const AgentMachineMetricTooltip: Component<{
         y={position().y}
         maxWidth={props.maxWidth}
       >
-        <div {...tooltipDataAttributes()} class={props.tooltipClass}>
+        <div ref={tooltipRef} {...tooltipDataAttributes()} class={props.tooltipClass}>
           {props.children}
         </div>
       </TooltipPortal>
@@ -810,26 +842,40 @@ const AgentMachineActionsCell: Component<{
   menuOpen: boolean;
   confirmingRemoval: boolean;
   removing: boolean;
-  onToggleMenu: () => void;
+  onOpenChange: (open: boolean) => void;
   onRemove: () => void;
 }> = (props) => {
   const removeLabel = () => `Remove ${props.name} from Pulse`;
   const confirmLabel = () => `Confirm remove ${props.name} from Pulse`;
   const [menuPosition, setMenuPosition] = createSignal({ left: 0, top: 0 });
   let triggerRef: HTMLButtonElement | undefined;
+  let menuRef: HTMLDivElement | undefined;
+  const menuButton = useMenuButton({
+    isOpen: () => props.menuOpen,
+    setOpen: (open) => props.onOpenChange(open),
+    trigger: () => triggerRef,
+    menu: () => menuRef,
+  });
   const updateMenuPosition = () => {
     if (!triggerRef || typeof window === 'undefined') return;
     const rect = triggerRef.getBoundingClientRect();
     const menuWidth = 240;
+    const estimatedHeight = props.confirmingRemoval ? 104 : 44;
+    const menuHeight = menuRef?.offsetHeight || estimatedHeight;
+    const fitsBelow = rect.bottom + 4 + menuHeight + 8 <= window.innerHeight;
     setMenuPosition({
       left: Math.max(8, Math.min(window.innerWidth - menuWidth - 8, rect.right - menuWidth)),
-      top: rect.bottom + 4,
+      top: fitsBelow ? rect.bottom + 4 : Math.max(8, rect.top - menuHeight - 4),
     });
   };
 
   createEffect(() => {
     if (!props.menuOpen || typeof window === 'undefined') return;
+    // Track confirmingRemoval so the menu re-measures and flips upward if the
+    // confirmation warning pushes it past the bottom of the viewport.
+    props.confirmingRemoval;
     updateMenuPosition();
+    queueMicrotask(updateMenuPosition);
     window.addEventListener('resize', updateMenuPosition);
     window.addEventListener('scroll', updateMenuPosition, true);
     onCleanup(() => {
@@ -839,86 +885,103 @@ const AgentMachineActionsCell: Component<{
   });
 
   return (
-    <div
-      data-agent-machine-actions-root
-      class="relative flex justify-center"
-      onClick={(event) => event.stopPropagation()}
-      onKeyDown={(event) => {
-        event.stopPropagation();
-        if (event.key === 'Escape' && props.menuOpen) props.onToggleMenu();
-      }}
+    <Show
+      when={Boolean(props.agentId)}
+      fallback={
+        <span class="text-muted" aria-hidden="true">
+          —
+        </span>
+      }
     >
-      <ActionIconButton
-        ref={triggerRef}
-        label={`Machine actions for ${props.name}`}
-        tone="muted"
-        size="sm"
-        class="-my-2 min-h-11 min-w-11 sm:-my-0.5 sm:min-h-0 sm:min-w-0"
-        aria-haspopup="menu"
-        aria-expanded={props.menuOpen ? 'true' : 'false'}
-        onClick={(event) => {
-          event.stopPropagation();
-          updateMenuPosition();
-          props.onToggleMenu();
-        }}
+      <div
+        data-agent-machine-actions-root
+        class="relative flex justify-center"
+        onClick={(event) => event.stopPropagation()}
       >
-        <MoreHorizontalIcon class="h-3.5 w-3.5" />
-      </ActionIconButton>
+        <ActionIconButton
+          ref={triggerRef}
+          id={menuButton.triggerId}
+          label={`Machine actions for ${props.name}`}
+          tone="muted"
+          size="sm"
+          class="-my-2 min-h-11 min-w-11 sm:-my-0.5 sm:min-h-0 sm:min-w-0"
+          aria-haspopup="menu"
+          aria-expanded={props.menuOpen ? 'true' : 'false'}
+          aria-controls={menuButton.menuId}
+          onKeyDown={(event) => {
+            event.stopPropagation();
+            if (event.key === 'ArrowDown' || event.key === 'ArrowUp') updateMenuPosition();
+            menuButton.handleTriggerKeyDown(event);
+          }}
+          onClick={(event) => {
+            event.stopPropagation();
+            updateMenuPosition();
+            menuButton.toggleMenu();
+          }}
+        >
+          <MoreHorizontalIcon class="h-3.5 w-3.5" />
+        </ActionIconButton>
 
-      <Show when={props.menuOpen}>
-        <Portal mount={document.body}>
-          <div
-            data-agent-machine-actions-root
-            data-agent-machine-actions-menu
-            role="menu"
-            class="fixed z-9999 w-60 rounded-md border border-border bg-surface p-1 text-left shadow-lg"
-            style={{
-              left: `${menuPosition().left}px`,
-              top: `${menuPosition().top}px`,
-            }}
-            onMouseDown={(event) => event.stopPropagation()}
-            onClick={(event) => event.stopPropagation()}
-            onKeyDown={(event) => {
-              event.stopPropagation();
-              if (event.key === 'Escape' && props.menuOpen) props.onToggleMenu();
-            }}
-          >
-            <button
-              type="button"
-              role="menuitem"
-              class="flex min-h-11 w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-xs font-medium text-red-600 transition-colors hover:bg-red-50 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-red-500/60 disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-0 dark:text-red-400 dark:hover:bg-red-950/25"
-              aria-label={props.confirmingRemoval ? confirmLabel() : removeLabel()}
-              disabled={props.removing || !props.agentId}
-              onClick={(event) => {
+        <Show when={props.menuOpen}>
+          <Portal mount={document.body}>
+            <div
+              ref={menuRef}
+              id={menuButton.menuId}
+              data-agent-machine-actions-root
+              data-agent-machine-actions-menu
+              role="menu"
+              aria-labelledby={menuButton.triggerId}
+              class="fixed z-9999 w-60 rounded-md border border-border bg-surface p-1 text-left shadow-lg"
+              style={{
+                left: `${menuPosition().left}px`,
+                top: `${menuPosition().top}px`,
+              }}
+              onPointerDown={(event) => event.stopPropagation()}
+              onMouseDown={(event) => event.stopPropagation()}
+              onClick={(event) => event.stopPropagation()}
+              onKeyDown={(event) => {
                 event.stopPropagation();
-                props.onRemove();
+                menuButton.handleMenuKeyDown(event);
               }}
             >
-              <Show
-                when={props.removing}
-                fallback={<Trash2Icon class="h-3.5 w-3.5 shrink-0" aria-hidden="true" />}
+              <button
+                type="button"
+                role="menuitem"
+                tabindex="-1"
+                class="flex min-h-11 w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-xs font-medium text-red-600 transition-colors hover:bg-red-50 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-red-500/60 disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-0 dark:text-red-400 dark:hover:bg-red-950/25"
+                aria-label={props.confirmingRemoval ? confirmLabel() : removeLabel()}
+                disabled={props.removing}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  props.onRemove();
+                }}
               >
-                <Loader2Icon class="h-3.5 w-3.5 shrink-0 animate-spin" aria-hidden="true" />
-              </Show>
-              <span class="min-w-0 truncate">
-                {props.removing
-                  ? 'Removing...'
-                  : props.confirmingRemoval
-                    ? 'Click again to confirm'
-                    : 'Remove from Pulse'}
-              </span>
-            </button>
+                <Show
+                  when={props.removing}
+                  fallback={<Trash2Icon class="h-3.5 w-3.5 shrink-0" aria-hidden="true" />}
+                >
+                  <Loader2Icon class="h-3.5 w-3.5 shrink-0 animate-spin" aria-hidden="true" />
+                </Show>
+                <span class="min-w-0 truncate">
+                  {props.removing
+                    ? 'Removing...'
+                    : props.confirmingRemoval
+                      ? 'Click again to confirm'
+                      : 'Remove from Pulse'}
+                </span>
+              </button>
 
-            <Show when={props.confirmingRemoval}>
-              <p class="px-2 pb-1.5 pt-1 text-[10px] leading-snug text-muted">
-                Pulse will forget this machine. The agent stays installed until you run the
-                uninstall command.
-              </p>
-            </Show>
-          </div>
-        </Portal>
-      </Show>
-    </div>
+              <Show when={props.confirmingRemoval}>
+                <p class="px-2 pb-1.5 pt-1 text-[10px] leading-snug text-muted">
+                  Pulse will forget this machine. The agent stays installed until you run the
+                  uninstall command.
+                </p>
+              </Show>
+            </div>
+          </Portal>
+        </Show>
+      </div>
+    </Show>
   );
 };
 
@@ -1272,6 +1335,24 @@ export const AgentsMachinesTable: Component<{
   const [locallyRemovedResourceIds, setLocallyRemovedResourceIds] = createSignal<
     Record<string, boolean>
   >({});
+  // Once the server snapshot drops a removed machine, clear the local tombstone
+  // so a host re-enrolled with the same ID appears immediately instead of
+  // staying hidden until a full page reload.
+  createEffect(() => {
+    const presentIds = new Set(props.resources.map((machine) => machine.id));
+    setLocallyRemovedResourceIds((current) => {
+      const removedIds = Object.keys(current);
+      if (removedIds.length === 0 || removedIds.every((id) => presentIds.has(id))) {
+        return current;
+      }
+      const next: Record<string, boolean> = {};
+      for (const id of removedIds) {
+        if (presentIds.has(id)) next[id] = true;
+      }
+      return next;
+    });
+  });
+  const canManageMachines = () => !presentationPolicyIsReadOnly();
   const visibleMachineResources = createMemo(() =>
     props.resources.filter((machine) => !locallyRemovedResourceIds()[machine.id]),
   );
@@ -1334,10 +1415,23 @@ export const AgentsMachinesTable: Component<{
   const [confirmingRemovalResourceId, setConfirmingRemovalResourceId] = createSignal<string | null>(
     null,
   );
+  const [confirmingDrawerRemovalResourceId, setConfirmingDrawerRemovalResourceId] = createSignal<
+    string | null
+  >(null);
   const [removingResourceIds, setRemovingResourceIds] = createSignal<Record<string, boolean>>({});
-  const visibleColumns = createMemo(
-    () => columnVisibility.visibleColumns() as AgentMachineColumn[],
-  );
+  useEscapeToClosePlatformResourceDetail(drawer, {
+    disabled: () => Boolean(actionsMenuResourceId()),
+  });
+  createEffect(() => {
+    const expandedId = drawer.expandedResourceId();
+    if (confirmingDrawerRemovalResourceId() && confirmingDrawerRemovalResourceId() !== expandedId) {
+      setConfirmingDrawerRemovalResourceId(null);
+    }
+  });
+  const visibleColumns = createMemo(() => {
+    const columns = columnVisibility.visibleColumns() as AgentMachineColumn[];
+    return canManageMachines() ? columns : columns.filter((column) => column.id !== 'actions');
+  });
   const detailColspan = createMemo(() => visibleColumns().length);
   const agentMetadataTargetIds = createMemo(() => {
     const ids = new Set<string>();
@@ -1367,9 +1461,15 @@ export const AgentsMachinesTable: Component<{
     setActionsMenuResourceId(null);
     setConfirmingRemovalResourceId(null);
   };
-  const toggleActionsMenu = (resourceId: string) => {
-    setActionsMenuResourceId((current) => (current === resourceId ? null : resourceId));
-    setConfirmingRemovalResourceId(null);
+  const setActionsMenuOpen = (resourceId: string, open: boolean) => {
+    if (open) {
+      setActionsMenuResourceId(resourceId);
+      setConfirmingRemovalResourceId(null);
+      return;
+    }
+    if (actionsMenuResourceId() === resourceId) {
+      closeActionsMenu();
+    }
   };
   const isRemovingMachine = (resourceId: string): boolean =>
     Boolean(removingResourceIds()[resourceId]);
@@ -1398,17 +1498,13 @@ export const AgentsMachinesTable: Component<{
       return next;
     });
   };
-  const handleRemoveMachine = async (machine: Resource, agentId: string, name: string) => {
+  const executeRemoveMachine = async (machine: Resource, agentId: string, name: string) => {
+    if (!canManageMachines()) return;
     const resourceId = machine.id;
     if (!agentId) {
       notificationStore.error('Agent identifier unavailable.');
       closeActionsMenu();
-      return;
-    }
-
-    if (confirmingRemovalResourceId() !== resourceId) {
-      setActionsMenuResourceId(resourceId);
-      setConfirmingRemovalResourceId(resourceId);
+      setConfirmingDrawerRemovalResourceId(null);
       return;
     }
 
@@ -1425,7 +1521,25 @@ export const AgentsMachinesTable: Component<{
     } finally {
       setMachineRemoving(resourceId, false);
       closeActionsMenu();
+      setConfirmingDrawerRemovalResourceId(null);
     }
+  };
+  const handleRemoveMachine = async (machine: Resource, agentId: string, name: string) => {
+    if (!canManageMachines()) return;
+    const resourceId = machine.id;
+    if (!agentId) {
+      notificationStore.error('Agent identifier unavailable.');
+      closeActionsMenu();
+      return;
+    }
+
+    if (confirmingRemovalResourceId() !== resourceId) {
+      setActionsMenuResourceId(resourceId);
+      setConfirmingRemovalResourceId(resourceId);
+      return;
+    }
+
+    await executeRemoveMachine(machine, agentId, name);
   };
 
   createEffect(() => {
@@ -1482,7 +1596,7 @@ export const AgentsMachinesTable: Component<{
   createEffect(() => {
     if (typeof document === 'undefined' || !actionsMenuResourceId()) return;
 
-    const handleMouseDown = (event: MouseEvent) => {
+    const handleOutsidePointerDown = (event: Event) => {
       const target = event.target;
       if (target instanceof Element && target.closest('[data-agent-machine-actions-root]')) {
         return;
@@ -1493,10 +1607,12 @@ export const AgentsMachinesTable: Component<{
       if (event.key === 'Escape') closeActionsMenu();
     };
 
-    document.addEventListener('mousedown', handleMouseDown);
+    document.addEventListener('pointerdown', handleOutsidePointerDown);
+    document.addEventListener('mousedown', handleOutsidePointerDown);
     document.addEventListener('keydown', handleKeyDown);
     onCleanup(() => {
-      document.removeEventListener('mousedown', handleMouseDown);
+      document.removeEventListener('pointerdown', handleOutsidePointerDown);
+      document.removeEventListener('mousedown', handleOutsidePointerDown);
       document.removeEventListener('keydown', handleKeyDown);
     });
   });
@@ -1773,14 +1889,23 @@ export const AgentsMachinesTable: Component<{
                       drawer.toggle(machine);
                     };
 
+                    const vmCount = () => props.vmCountByMachineId?.().get(machine.id) ?? 0;
+                    const vmLabel = () => `${vmCount()} ${vmCount() === 1 ? 'VM' : 'VMs'}`;
+                    const drawerConfirmingRemoval = () =>
+                      confirmingDrawerRemovalResourceId() === machine.id;
+                    const hasDrawerHeaderActions = () =>
+                      (vmCount() > 0 && Boolean(props.onOpenHostVms)) ||
+                      (canManageMachines() && Boolean(agentRemovalId()));
+
                     return (
                       <>
                         <TableRow
-                          class={`${getPlatformResourceDetailRowClass(isExpanded())} text-[11px] sm:text-xs ${
-                            isExpanded() ? '' : machineAlertBg()
-                          }`}
+                          {...getPlatformResourceDetailRowInteractionProps({
+                            expanded: isExpanded(),
+                            onToggle: toggleDetails,
+                            class: `text-[11px] sm:text-xs ${isExpanded() ? '' : machineAlertBg()}`,
+                          })}
                           data-agents-machine-row={machine.id}
-                          onClick={toggleDetails}
                         >
                           <TableCell
                             class={`${getPlatformTableCellClassForKind('name')} ${machineColumnWidthClass('machine')}`}
@@ -1891,7 +2016,7 @@ export const AgentsMachinesTable: Component<{
                               <span
                                 class="truncate"
                                 classList={{
-                                  'text-amber-600 dark:text-amber-400': agentStale(),
+                                  'text-amber-800 dark:text-amber-300': agentStale(),
                                 }}
                                 title={agentStale() ? agentStaleTitle() : agentVersion()}
                               >
@@ -2095,21 +2220,23 @@ export const AgentsMachinesTable: Component<{
                               </span>
                             </TableCell>
                           </Show>
-                          <TableCell
-                            class={`${getPlatformTableCellClassForKind('badge')} ${machineColumnWidthClass('actions')} text-base-content`}
-                          >
-                            <AgentMachineActionsCell
-                              name={name()}
-                              agentId={agentRemovalId()}
-                              menuOpen={actionsMenuResourceId() === machine.id}
-                              confirmingRemoval={confirmingRemovalResourceId() === machine.id}
-                              removing={isRemovingMachine(machine.id)}
-                              onToggleMenu={() => toggleActionsMenu(machine.id)}
-                              onRemove={() =>
-                                void handleRemoveMachine(machine, agentRemovalId(), name())
-                              }
-                            />
-                          </TableCell>
+                          <Show when={canManageMachines()}>
+                            <TableCell
+                              class={`${getPlatformTableCellClassForKind('badge')} ${machineColumnWidthClass('actions')} text-base-content`}
+                            >
+                              <AgentMachineActionsCell
+                                name={name()}
+                                agentId={agentRemovalId()}
+                                menuOpen={actionsMenuResourceId() === machine.id}
+                                confirmingRemoval={confirmingRemovalResourceId() === machine.id}
+                                removing={isRemovingMachine(machine.id)}
+                                onOpenChange={(open) => setActionsMenuOpen(machine.id, open)}
+                                onRemove={() =>
+                                  void handleRemoveMachine(machine, agentRemovalId(), name())
+                                }
+                              />
+                            </TableCell>
+                          </Show>
                         </TableRow>
                         <PlatformResourceDetailTableRow
                           resource={machine}
@@ -2118,6 +2245,82 @@ export const AgentsMachinesTable: Component<{
                           detailRowId={detailRowId()}
                           colSpan={detailColspan()}
                           initialShowHostDetails={false}
+                          headerActions={
+                            <Show when={hasDrawerHeaderActions()}>
+                              <div class="flex flex-wrap items-center gap-1.5 sm:justify-end">
+                                <Show when={vmCount() > 0 && props.onOpenHostVms}>
+                                  <button
+                                    type="button"
+                                    class={getDrawerHeaderActionButtonClass()}
+                                    aria-label={`View ${vmLabel()} on ${name()}`}
+                                    onClick={() => props.onOpenHostVms?.(machine)}
+                                  >
+                                    View {vmLabel()}
+                                  </button>
+                                </Show>
+                                <Show when={canManageMachines() && agentRemovalId()}>
+                                  <Show
+                                    when={drawerConfirmingRemoval()}
+                                    fallback={
+                                      <button
+                                        type="button"
+                                        class="inline-flex h-8 min-h-11 min-w-11 items-center gap-1.5 rounded-sm border border-red-300 bg-surface px-2.5 text-xs font-medium text-red-700 transition-colors hover:bg-red-50 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-red-500 disabled:cursor-wait disabled:opacity-60 sm:min-h-0 sm:min-w-0 dark:border-red-800 dark:text-red-300 dark:hover:bg-red-950/35"
+                                        aria-label={`Remove ${name()} from Pulse`}
+                                        disabled={isRemovingMachine(machine.id)}
+                                        onClick={() =>
+                                          setConfirmingDrawerRemovalResourceId(machine.id)
+                                        }
+                                      >
+                                        <Trash2Icon
+                                          class="h-3.5 w-3.5 shrink-0"
+                                          aria-hidden="true"
+                                        />
+                                        <span>Remove from Pulse</span>
+                                      </button>
+                                    }
+                                  >
+                                    <button
+                                      type="button"
+                                      class="inline-flex h-8 min-h-11 min-w-11 items-center gap-1.5 rounded-sm border border-red-600 bg-red-600 px-2.5 text-xs font-medium text-white transition-colors hover:bg-red-700 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-red-500 disabled:cursor-wait disabled:opacity-60 sm:min-h-0 sm:min-w-0 dark:border-red-500 dark:bg-red-600 dark:hover:bg-red-500"
+                                      aria-label={`Confirm remove ${name()} from Pulse`}
+                                      disabled={isRemovingMachine(machine.id)}
+                                      onClick={() =>
+                                        void executeRemoveMachine(machine, agentRemovalId(), name())
+                                      }
+                                    >
+                                      <Show
+                                        when={isRemovingMachine(machine.id)}
+                                        fallback={
+                                          <Trash2Icon
+                                            class="h-3.5 w-3.5 shrink-0"
+                                            aria-hidden="true"
+                                          />
+                                        }
+                                      >
+                                        <Loader2Icon
+                                          class="h-3.5 w-3.5 shrink-0 animate-spin"
+                                          aria-hidden="true"
+                                        />
+                                      </Show>
+                                      <span>
+                                        {isRemovingMachine(machine.id)
+                                          ? 'Removing...'
+                                          : 'Confirm remove'}
+                                      </span>
+                                    </button>
+                                    <button
+                                      type="button"
+                                      class={getDrawerHeaderActionButtonClass()}
+                                      disabled={isRemovingMachine(machine.id)}
+                                      onClick={() => setConfirmingDrawerRemovalResourceId(null)}
+                                    >
+                                      Cancel
+                                    </button>
+                                  </Show>
+                                </Show>
+                              </div>
+                            </Show>
+                          }
                           context={
                             <Show when={staleNotice()}>
                               {(notice) => (

@@ -4,6 +4,7 @@ import { createStore, reconcile } from 'solid-js/store';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AgentMetadataAPI } from '@/api/agentMetadata';
 import { MonitoringAPI } from '@/api/monitoring';
+import { syncSessionPresentationPolicy } from '@/stores/sessionPresentationPolicy';
 import type { Alert } from '@/types/api';
 import type { Resource } from '@/types/resource';
 import { STORAGE_KEYS } from '@/utils/localStorage';
@@ -16,12 +17,15 @@ vi.mock('@/components/Infrastructure/ResourceDetailDrawer', () => ({
   ResourceDetailDrawer: (props: {
     initialShowAccessContext?: boolean;
     initialShowHostDetails?: boolean;
+    headerActions?: unknown;
   }) => (
     <div
       data-testid="resource-detail-drawer"
       data-initial-show-access-context={String(props.initialShowAccessContext ?? false)}
       data-initial-show-host-details={String(props.initialShowHostDetails ?? true)}
-    />
+    >
+      {props.headerActions as never}
+    </div>
   ),
 }));
 
@@ -178,6 +182,7 @@ beforeEach(() => {
 
 afterEach(() => {
   temperatureThresholds.value = undefined;
+  syncSessionPresentationPolicy(null);
   cleanup();
   setActiveAlerts(reconcile({}));
   window.localStorage.clear();
@@ -1995,5 +2000,267 @@ describe('AgentsMachinesTable', () => {
     expect(onOpenHostVms).toHaveBeenCalledTimes(1);
     expect(onOpenHostVms).toHaveBeenCalledWith(tower);
     expect(screen.queryByTestId('resource-detail-drawer')).not.toBeInTheDocument();
+  });
+
+  it('hides machine removal controls in read-only sessions and omits dead action buttons on agentless rows', async () => {
+    const agentHost = resource({
+      id: 'agent:readonly-host',
+      name: 'Readonly Host',
+      platformId: 'host-ro-1',
+    });
+    const agentlessHost = resource({
+      id: 'availability:ping-only',
+      name: 'Ping Host',
+      type: 'network-endpoint',
+      platformId: 'ping-only',
+      platformType: 'availability',
+      sourceType: 'api',
+      availability: { targetKind: 'machine' },
+    });
+
+    const { unmount } = render(() => (
+      <AgentsMachinesTable
+        resources={[agentHost, agentlessHost]}
+        emptyIcon={emptyIcon}
+        emptyTitle="No machines"
+        emptyDescription="Install Pulse Agent."
+      />
+    ));
+
+    expect(
+      screen.getByRole('button', { name: 'Machine actions for Readonly Host' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Machine actions for Ping Host' }),
+    ).not.toBeInTheDocument();
+    unmount();
+
+    syncSessionPresentationPolicy({
+      presentationPolicy: {
+        demoMode: false,
+        readOnly: true,
+        hideCommercial: false,
+        hideUpgrade: true,
+      },
+    });
+
+    render(() => (
+      <AgentsMachinesTable
+        resources={[agentHost]}
+        vmCountByMachineId={() => new Map([['agent:readonly-host', 2]])}
+        onOpenHostVms={vi.fn()}
+        emptyIcon={emptyIcon}
+        emptyTitle="No machines"
+        emptyDescription="Install Pulse Agent."
+      />
+    ));
+
+    expect(screen.queryByRole('columnheader', { name: 'Actions' })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Machine actions for Readonly Host' }),
+    ).not.toBeInTheDocument();
+
+    await fireEvent.click(screen.getByText('Readonly Host'));
+    const drawer = screen.getByTestId('resource-detail-drawer');
+    expect(drawer).toBeInTheDocument();
+    expect(
+      within(drawer).getByRole('button', { name: 'View 2 VMs on Readonly Host' }),
+    ).toBeInTheDocument();
+    expect(
+      within(drawer).queryByRole('button', { name: 'Remove Readonly Host from Pulse' }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('manages Actions menu focus with APG keyboard semantics and flips upward near the bottom of the viewport', async () => {
+    const originalInnerHeight = window.innerHeight;
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: 600 });
+
+    try {
+      render(() => (
+        <AgentsMachinesTable
+          resources={[
+            resource({
+              id: 'agent:bottom-host',
+              name: 'Bottom Host',
+              platformId: 'host-bottom-1',
+            }),
+          ]}
+          emptyIcon={emptyIcon}
+          emptyTitle="No machines"
+          emptyDescription="Install Pulse Agent."
+        />
+      ));
+
+      const trigger = screen.getByRole('button', { name: 'Machine actions for Bottom Host' });
+      vi.spyOn(trigger, 'getBoundingClientRect').mockReturnValue({
+        x: 900,
+        y: 560,
+        top: 560,
+        bottom: 588,
+        left: 900,
+        right: 928,
+        width: 28,
+        height: 28,
+        toJSON: () => ({}),
+      });
+
+      await fireEvent.click(trigger);
+
+      const menu = screen.getByRole('menu');
+      const menuItem = within(menu).getByRole('menuitem', {
+        name: 'Remove Bottom Host from Pulse',
+      });
+      expect(trigger).toHaveAttribute('aria-controls', menu.id);
+      expect(menu).toHaveAttribute('aria-labelledby', trigger.id);
+
+      await waitFor(() => {
+        expect(document.activeElement).toBe(menuItem);
+      });
+
+      const topPx = Number.parseFloat(menu.style.top);
+      expect(topPx).toBeLessThan(560);
+
+      fireEvent.keyDown(menu, { key: 'Escape' });
+      await waitFor(() => {
+        expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+        expect(document.activeElement).toBe(trigger);
+      });
+    } finally {
+      Object.defineProperty(window, 'innerHeight', {
+        configurable: true,
+        value: originalInnerHeight,
+      });
+    }
+  });
+
+  it('exposes VM navigation and two-step removal in the expanded drawer, collapses on Escape, and re-shows a re-enrolled host', async () => {
+    const tower = resource({
+      id: 'agent:tower-drawer',
+      name: 'Tower Drawer',
+      platformId: 'host-tower-drawer',
+    });
+    const onOpenHostVms = vi.fn();
+    const [resources, setResources] = createSignal<Resource[]>([tower]);
+
+    render(() => (
+      <AgentsMachinesTable
+        resources={resources()}
+        vmCountByMachineId={() => new Map([['agent:tower-drawer', 3]])}
+        onOpenHostVms={onOpenHostVms}
+        emptyIcon={emptyIcon}
+        emptyTitle="No machines"
+        emptyDescription="Install Pulse Agent."
+      />
+    ));
+
+    // Open row detail drawer, verify Escape stays suppressed while Actions menu is open.
+    await fireEvent.click(screen.getByText('Tower Drawer'));
+    expect(screen.getByTestId('resource-detail-drawer')).toBeInTheDocument();
+
+    const menuTrigger = screen.getByRole('button', { name: 'Machine actions for Tower Drawer' });
+    await fireEvent.click(menuTrigger);
+    expect(screen.getByRole('menu')).toBeInTheDocument();
+    // First Escape closes only the Actions menu and leaves the expanded drawer open.
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+    expect(screen.getByTestId('resource-detail-drawer')).toBeInTheDocument();
+
+    // Second Escape collapses the expanded machine drawer.
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByTestId('resource-detail-drawer')).not.toBeInTheDocument();
+
+    // Re-open drawer, test VM action and two-step inline remove with cancel and confirm.
+    await fireEvent.click(screen.getByText('Tower Drawer'));
+    const drawer = screen.getByTestId('resource-detail-drawer').closest('[data-inline-detail-row]');
+    expect(drawer).toBeTruthy();
+
+    await fireEvent.click(
+      within(drawer as HTMLElement).getByRole('button', { name: 'View 3 VMs on Tower Drawer' }),
+    );
+    expect(onOpenHostVms).toHaveBeenCalledWith(tower);
+
+    await fireEvent.click(
+      within(drawer as HTMLElement).getByRole('button', {
+        name: 'Remove Tower Drawer from Pulse',
+      }),
+    );
+    expect(
+      within(drawer as HTMLElement).getByRole('button', {
+        name: 'Confirm remove Tower Drawer from Pulse',
+      }),
+    ).toBeInTheDocument();
+    await fireEvent.click(within(drawer as HTMLElement).getByRole('button', { name: 'Cancel' }));
+    expect(
+      within(drawer as HTMLElement).queryByRole('button', {
+        name: 'Confirm remove Tower Drawer from Pulse',
+      }),
+    ).not.toBeInTheDocument();
+
+    await fireEvent.click(
+      within(drawer as HTMLElement).getByRole('button', {
+        name: 'Remove Tower Drawer from Pulse',
+      }),
+    );
+    await fireEvent.click(
+      within(drawer as HTMLElement).getByRole('button', {
+        name: 'Confirm remove Tower Drawer from Pulse',
+      }),
+    );
+
+    await waitFor(() => {
+      expect(deleteAgentMock).toHaveBeenCalledWith('agent:tower-drawer');
+      expect(screen.queryByText('Tower Drawer')).not.toBeInTheDocument();
+    });
+
+    // Backend confirms deletion, then host re-enrolls with the same resource ID.
+    setResources([]);
+    setResources([tower]);
+
+    await waitFor(() => {
+      expect(screen.getByText('Tower Drawer')).toBeInTheDocument();
+    });
+  });
+
+  it('uses WCAG AA amber styling for stale agent versions and dismisses metric tooltips on Escape', async () => {
+    render(() => (
+      <AgentsMachinesTable
+        resources={[
+          resource({
+            id: 'agent:stale-tooltip',
+            name: 'Stale Tooltip Host',
+            platformId: 'host-stale-tooltip',
+            agent: {
+              agentVersion: '6.0.2',
+              stale: true,
+              lastReportAt: '2026-07-08T09:00:00Z',
+            },
+            identity: {
+              ips: ['10.0.0.10', '10.0.0.11'],
+            },
+          }),
+        ]}
+        emptyIcon={emptyIcon}
+        emptyTitle="No machines"
+        emptyDescription="Install Pulse Agent."
+      />
+    ));
+
+    const versionSpan = screen.getByText(/6\.0\.2/);
+    expect(versionSpan).toHaveClass('text-amber-800', 'dark:text-amber-300');
+
+    await openMachineColumnPicker();
+    await fireEvent.click(screen.getByLabelText('IP'));
+
+    const ipTrigger = document.querySelector('[data-agent-machine-ip-trigger="true"]');
+    expect(ipTrigger).toBeTruthy();
+    await fireEvent.focus(ipTrigger!);
+    expect(document.querySelector('[data-agent-machine-ip-tooltip="true"]')).toBeInTheDocument();
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+    await waitFor(() => {
+      expect(
+        document.querySelector('[data-agent-machine-ip-tooltip="true"]'),
+      ).not.toBeInTheDocument();
+    });
   });
 });
