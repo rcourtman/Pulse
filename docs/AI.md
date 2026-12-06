@@ -405,6 +405,10 @@ Patrol supports four modes that decide how far Pulse can go after it finds an is
 
 Community and Relay installs can still run scheduled Patrol findings with BYOK. Watch only remains the free-first baseline, while investigation, proposed fixes, and fix execution are paid AI-operations capabilities rather than a core monitoring limit. Relay is no longer sold, and continuing Relay subscribers receive Pro capabilities, including investigation and governed fixes, at their current price.
 
+On the Pulse Pro runtime, an install that has never chosen a Patrol mode starts in **Ask first** so warning and critical findings are investigated without an extra step. Until you choose, the Patrol header explains this and offers **Keep Ask first** or **Switch to Watch only**. Either choice is saved and dismisses the notice, and any mode you have already saved is never changed.
+
+Activating a Pro or Business licence on the public Community build keeps Patrol in **Watch only** until the installation runs the private Pulse Pro runtime. The Patrol header displays **Pulse Pro runtime required** directly beside **Watch only** (and the container update risk notice in Patrol settings shows the same runtime notice) with a **Switch to Pulse Pro** button that opens **Settings → System → Plans & Billing** (`/settings/pulse-intelligence/billing/plan`, **Plan** tab). From that **Plan** tab, eligible systemd and Proxmox VE LXC installs can switch in place, Docker installs receive digest-pinned image commands, and other deployments can follow **Download Pulse Pro** at `https://pulserelay.pro/download.html` without buying another licence or resetting data. See [Patrol Modes and Autonomy](AI_AUTONOMY.md) and [Switching from Community to the Pulse Pro Runtime](AUTO_UPDATE.md#switching-from-community-to-the-pulse-pro-runtime).
+
 ### Investigation Flow
 
 When a finding is created in a Pro Patrol mode:
@@ -1016,6 +1020,7 @@ messages on both success and error exits.
 | Issue | Solution |
 |-------|----------|
 | Patrol not responding | Verify provider credentials in **Settings → Pulse Intelligence → Provider & Models** |
+| Patrol stays in Watch only after activating Pro | Confirm the server is running the private Pulse Pro runtime rather than the public Community build. Use **Switch to Pulse Pro** in the Patrol header (or **Settings → System → Plans & Billing**, **Plan** tab) to switch in place, copy Docker commands, or open **Download Pulse Pro** |
 | No execution capability | Confirm at least one agent is connected |
 | Findings not persisting | Check Pulse has write access to `ai_findings.json` in the config directory |
 | Too many findings | This shouldn't happen — please report if it does |
@@ -1033,4 +1038,4 @@ messages on both success and error exits.
 
 - [Architecture: Pulse Assistant (Safety Gates)](ASSISTANT_SAFETY.md): Shared tool kinds, enforced action authority, and `ActionResultV2` evidence and verification boundaries.
 - [API Reference](API.md): Complete API endpoint documentation.
-- [Plans and entitlements](PULSE_PRO.md): Community, Pro, continuing Relay, and Cloud features and licensing.
+- [Plans and entitlements](PULSE_PRO.md): Community, Pro, Business, continuing Relay, and Cloud features and licensing.
