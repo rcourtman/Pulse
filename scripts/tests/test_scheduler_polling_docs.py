@@ -739,6 +739,12 @@ class SchedulerPollingDocsTest(unittest.TestCase):
         metrics_src = (
             ROOT / "internal/monitoring/metrics.go"
         ).read_text(encoding="utf-8")
+        truenas_poller_src = (
+            ROOT / "internal/monitoring/truenas_poller.go"
+        ).read_text(encoding="utf-8")
+        vmware_poller_src = (
+            ROOT / "internal/monitoring/vmware_poller.go"
+        ).read_text(encoding="utf-8")
         rollout = " ".join(ROLLOUT.read_text(encoding="utf-8").split())
 
         for symbol in (
@@ -752,11 +758,16 @@ class SchedulerPollingDocsTest(unittest.TestCase):
             'Name:      "poll_inflight"',
         ):
             self.assertIn(symbol, metrics_src)
+        self.assertIn('pm.IncInFlight("truenas")', truenas_poller_src)
+        self.assertIn('defer pm.DecInFlight("truenas")', truenas_poller_src)
+        self.assertIn('pm.IncInFlight("vmware")', vmware_poller_src)
+        self.assertIn('defer pm.DecInFlight("vmware")', vmware_poller_src)
 
         for expected in (
             "`pulse_scheduler_poll_phase_age_seconds` and `pulse_scheduler_poll_phase_active` (`planning`, `post_plan`, `availability_planning`)",
             "`pulse_scheduler_claimed_poll_count` (`stage`, `budget`) to separate a single late poll from exhausted worker slots.",
             "`pulse_monitor_poll_inflight` (`instance_type`) also keeps `pbs` and `pmg` polls visible until scheduler accounting, freshness accounting, and PBS publication return",
+            "counts non-empty executing `truenas` and `vmware` passes through inventory publication (including TrueNAS recovery ingestion and org-level cache rebuild, without subtracting canceled work until it returns) so a stalled platform refresh does not appear idle.",
             '`pulse_monitor_poll_errors_total`, `error_type="timeout"` covers both poll context deadlines and typed socket or DNS transport timeouts even when wrapped as connection or API errors, while `error_type="canceled"` stays reserved for explicit shutdown or replacement cancellations',
         ):
             self.assertIn(expected, rollout)

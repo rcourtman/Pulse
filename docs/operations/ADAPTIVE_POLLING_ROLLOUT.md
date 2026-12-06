@@ -96,7 +96,11 @@ result), whereas an older exporter that updates it only when a result is
 recorded can leave the gauge flat at zero. On current builds,
 `pulse_monitor_poll_inflight` (`instance_type`) also keeps `pbs` and `pmg`
 polls visible until scheduler accounting, freshness accounting, and PBS
-publication return, so a contended finalizer is not reported idle. In
+publication return, so a contended finalizer is not reported idle, and counts
+non-empty executing `truenas` and `vmware` passes through inventory publication
+(including TrueNAS recovery ingestion and org-level cache rebuild, without
+subtracting canceled work until it returns) so a stalled platform refresh does
+not appear idle. In
 `pulse_monitor_poll_errors_total`, `error_type="timeout"` covers both poll
 context deadlines and typed socket or DNS transport timeouts even when wrapped
 as connection or API errors, while `error_type="canceled"` stays reserved for
