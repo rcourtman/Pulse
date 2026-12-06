@@ -1193,12 +1193,37 @@ Sends one test notification through a single channel per request, not all config
 
 ### Email, Apprise, and Webhooks
 - `GET /api/notifications/email` (admin, `settings:read`; `settings:write` also accepted)
+  - Returns the saved SMTP configuration with `password` blanked (`""`).
 - `PUT /api/notifications/email` (admin, `settings:write`)
+  - Accepts up to 32 KiB. Sending an empty `password` keeps the saved password
+    only when the SMTP host, effective port, and encrypted transport stay the
+    same. Changing `smtpHost`, `smtpPort`, or turning off `tls`/`startTLS`
+    encryption on an encrypted destination requires entering `password` again
+    (`400`). Manual SMTP on port `587` uses STARTTLS (`tls: false`,
+    `startTLS: true`) rather than direct TLS (`tls: true`, used on port `465`).
+    Omitted `rateLimit`, `tagFilter`, `tagFilterMode`, `minimumSeverity`,
+    `subjectPrefix`, `brandName`, and `footerNote` fields are preserved.
+    Organization administrators without instance authority receive `403` for
+    SMTP hosts excluded by tenant outbound policy.
 - `GET /api/notifications/apprise` (admin, `settings:read`; `settings:write` also accepted)
+  - Returns the saved Apprise configuration with `apiKey` blanked (`""`) and
+    `hasApiKey` showing whether a key is stored.
 - `PUT /api/notifications/apprise` (admin, `settings:write`)
+  - Accepts up to 64 KiB. Sending an empty `apiKey` keeps the saved key only
+    when `serverUrl` keeps the same HTTP origin and `skipTlsVerify` is not newly
+    enabled. Changing the server or turning off certificate verification
+    requires entering `apiKey` again (`400`). Omitted `minimumSeverity` is
+    preserved. Adding or changing Apprise command-line targets (`mode: "cli"`)
+    requires an instance administrator (`403` otherwise).
 - `GET /api/notifications/webhooks` (admin, `settings:read`; `settings:write` also accepted)
+  - Masks stored `headers`, `customFields`, and `signingSecret` values as
+    `***REDACTED***` in list, create, and update responses.
 - `POST /api/notifications/webhooks` (admin, `settings:write`)
 - `PUT /api/notifications/webhooks/<id>` (admin, `settings:write`)
+  - Sending `***REDACTED***` keeps a saved header, custom field, or signing
+    secret value. Keeping saved `headers` or `customFields` requires the webhook
+    URL to keep the same HTTP origin (`400` otherwise). `signingSecret` only
+    signs the payload and never leaves the server.
 - `DELETE /api/notifications/webhooks/<id>` (admin, `settings:write`)
 - `POST /api/notifications/webhooks/test` (admin, `settings:write`)
   - Tests the webhook configuration sent in the body (the same fields as
