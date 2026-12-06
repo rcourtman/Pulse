@@ -34,6 +34,16 @@ agent's displayed hostname is not its unique Agent ID.
   local flags/environment, except explicit local privacy opt-outs. A local
   `--enable-docker=false` or `PULSE_ENABLE_DOCKER=false` remains a hard opt-out;
   a profile cannot turn Docker/Podman collection back on.
+- **Host-local security opt-outs**: `--disable-cluster-peer-sensors` /
+  `PULSE_DISABLE_CLUSTER_PEER_SENSORS=true` (skip Proxmox inter-node SSH peer
+  temperature reads while keeping local host, SMART, Ceph, and Proxmox reporting
+  active) and `--disable-registry-credentials` /
+  `PULSE_DISABLE_REGISTRY_CREDENTIALS=true` (prevent the Docker module from
+  reading host Docker `config.json` or credential helpers for registry update
+  checks and local `X-Registry-Auth` pull forwarding) stay local to each host.
+  Neither is a supported profile key. Profile validation flags unknown keys as
+  warnings and the agent ignores them. Configure those opt-outs on the host
+  service itself.
 
 ## Supported Configuration Keys
 
@@ -60,7 +70,12 @@ below also support live refresh when the host module is running:
 
 `interval` must be a positive duration string such as `30s` or `1m`. Numeric
 values are rejected when a profile is validated or saved; an agent still reads a
-numeric interval in an older saved profile as seconds. Do not enable Debug, shorten intervals or change monitoring scope just
+numeric interval in an older saved profile as seconds. `disable_docker_update_checks`
+disables background Docker image update detection only. It does not revoke
+container-update command authority or change the host-local
+`--disable-registry-credentials` boundary. Assigned Availability checks
+(`availabilityTargets`) travel in the same desired-configuration response when
+configured on **Availability**, and are not edited as profile keys here. Do not enable Debug, shorten intervals or change monitoring scope just
 to collect a report. Use the [bounded agent log readers](UNIFIED_AGENT.md#collect-agent-logs-safely)
 and evidence already available.
 

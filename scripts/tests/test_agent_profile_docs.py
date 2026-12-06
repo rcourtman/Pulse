@@ -165,6 +165,44 @@ class AgentProfileDocsTest(unittest.TestCase):
         self.assertIn("http.MaxBytesReader(w, r.Body, 64*1024)", profile_api)
         self.assertIn("http.MaxBytesReader(w, r.Body, 64*1024)", suggestions_api)
 
+    def test_host_local_security_opt_outs_stay_outside_profile_schema(self):
+        for phrase in (
+            "Host-local security opt-outs",
+            "`--disable-cluster-peer-sensors`",
+            "`PULSE_DISABLE_CLUSTER_PEER_SENSORS=true`",
+            "`--disable-registry-credentials`",
+            "`PULSE_DISABLE_REGISTRY_CREDENTIALS=true`",
+            "local `X-Registry-Auth` pull forwarding",
+            "Neither is a supported profile key",
+            "Profile validation flags unknown keys as warnings",
+            "`disable_docker_update_checks` disables background Docker image update detection only",
+            "Assigned Availability checks (`availabilityTargets`)",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, self.guide)
+
+        schema = (ROOT / "internal/models/profile_validation.go").read_text(encoding="utf-8")
+        schema_keys = set(re.findall(r'Key:\s+"([^"]+)"', schema.split(
+            "var ValidConfigKeys = []ConfigKeyDefinition{", 1)[1].split(
+                "// ValidationError", 1)[0]))
+        self.assertNotIn("disable_cluster_peer_sensors", schema_keys)
+        self.assertNotIn("disable_registry_credentials", schema_keys)
+        self.assertNotIn("availabilityTargets", schema_keys)
+
+        agent_main = (ROOT / "cmd/pulse-agent/main.go").read_text(encoding="utf-8")
+        self.assertIn('PULSE_DISABLE_CLUSTER_PEER_SENSORS', agent_main)
+        self.assertIn('disable-cluster-peer-sensors', agent_main)
+        self.assertIn('PULSE_DISABLE_REGISTRY_CREDENTIALS', agent_main)
+        self.assertIn('disable-registry-credentials', agent_main)
+
+        docker_agent = (ROOT / "internal/dockeragent/agent.go").read_text(encoding="utf-8")
+        self.assertIn("if cfg.DisableRegistryCredentials", docker_agent)
+        docker_update = (ROOT / "internal/dockeragent/container_update.go").read_text(encoding="utf-8")
+        self.assertIn("PullRegistryAuth(pullCtx, imageName)", docker_update)
+
+        cluster_sensors = (ROOT / "internal/hostagent/cluster_sensors.go").read_text(encoding="utf-8")
+        self.assertIn("a.cfg.DisableClusterPeerSensors", cluster_sensors)
+
 
 if __name__ == "__main__":
     unittest.main()
