@@ -85,7 +85,6 @@ import { buildVMwareDetailSections } from './resourceDetailDrawerVmwareModel';
 import { buildTrueNASDetailSections } from './resourceDetailDrawerTrueNASModel';
 import { buildKubernetesDetailSections } from './resourceDetailDrawerKubernetesModel';
 import { getResourceHealthIssuePresentation } from './resourceHealthPresentation';
-import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 import { getVmwareStaleNotice } from '@/utils/vmwareDisplay';
 
 type DrawerTab = 'overview' | 'manage' | 'mail' | 'namespaces' | 'debug';

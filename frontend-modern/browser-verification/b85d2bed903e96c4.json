@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "base_sha": "7485e7c4ac37a3cb7fe4bfa71d7fb70be9f4c0ce",
+  "verified_at": "2026-12-06T02:12:19Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Infrastructure/useResourceDetailDrawerDerivedState.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Infrastructure/useResourceDetailDrawerDerivedState.ts": "ae79d3148bf98388ba5eb29f415228b223bd0c78474762143a4da2af95b02a1c"
+  },
+  "routes": [
+    "/vmware/overview",
+    "/truenas/overview",
+    "/docker/overview"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 900
+    }
+  ],
+  "states": [
+    "Comparable before (2f0a1db471) and after production builds in headless Chromium via pulse-worker-browser at 1440x900 desktop and 390x900 mobile in light and dark themes (16 paired captures visually inspected, 0 console/page errors, 0px horizontal overflow)",
+    "/vmware/overview: esxi-prod-01.lab.local (sourceStatus.vmware.lastSeen 25m ago without telemetry_stale detail, online linked agent) renders Stale data · 25m -> Stale data · 26m and open ResourceDetailDrawer Worth checking -> Readings row vCenter has not updated this recently (last report 25m ago) -> (last report 26m ago); esxi-edge-01.lab.local ticks Stale data · 12m -> Stale data · 13m; esxi-zero-01.lab.local (Go zero-time 0001-01-01T00:00:00Z) stays cleanly Stale data; esxi-live-01.lab.local stays healthy",
+    "/truenas/overview and /docker/overview: PlatformAlertsTable stale cues tick Stale data · 25m -> Stale data · 26m and open alert stale-readings notices tick live (TrueNAS last report 25m ago -> 26m ago; Docker No Docker report for 25m -> 26m) in lockstep with top stale banners"
+  ],
+  "interactions": [
+    "Expanded esxi-prod-01.lab.local host row via disclosure toggle on /vmware/overview at desktop and mobile (light and dark) to inspect open ResourceDetailDrawer Worth checking -> Readings row alongside the top stale banner and sibling host rows",
+    "Expanded stale TrueNAS disk alert row on /truenas/overview (desktop and mobile, light and dark) and stale Docker container alert row on /docker/overview (desktop and mobile, light) to inspect PlatformAlertsTable row stale-age suffixes and open stale-readings notices",
+    "Fast-forwarded Playwright virtual clock +60s from 2026-12-06T12:00:00Z on every viewport/theme pair and verified row cues and open drawers advance in exact lockstep with top stale banners"
+  ]
+}
