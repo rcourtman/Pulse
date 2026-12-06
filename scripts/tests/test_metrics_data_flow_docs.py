@@ -53,9 +53,24 @@ class MetricsDataFlowDocsTests(unittest.TestCase):
         pbs_pmg_src = (ROOT / "internal/monitoring/monitor_pbs_pmg.go").read_text(
             encoding="utf-8"
         )
+        truenas_poller_src = (ROOT / "internal/monitoring/truenas_poller.go").read_text(
+            encoding="utf-8"
+        )
+        vmware_poller_src = (ROOT / "internal/monitoring/vmware_poller.go").read_text(
+            encoding="utf-8"
+        )
         progress_src = (ROOT / "internal/monitoring/poll_work_progress.go").read_text(
             encoding="utf-8"
         )
+        adaptive_doc = (ROOT / "docs/monitoring/ADAPTIVE_POLLING.md").read_text(
+            encoding="utf-8"
+        )
+        truenas_doc = (ROOT / "docs/TRUENAS.md").read_text(encoding="utf-8")
+        truenas_mirror = (
+            ROOT / "frontend-modern/public/docs/TRUENAS.md"
+        ).read_text(encoding="utf-8")
+        self.assertEqual(truenas_doc, truenas_mirror)
+        truenas_norm = " ".join(truenas_doc.split())
 
         self.assertIn('Name:      "poll_inflight"', metrics_src)
         self.assertIn('Name:      "poll_errors_total"', metrics_src)
@@ -63,6 +78,10 @@ class MetricsDataFlowDocsTests(unittest.TestCase):
         self.assertIn("var netErr net.Error", metrics_src)
         self.assertIn('defer m.pollMetrics.DecInFlight("pbs")', pbs_pmg_src)
         self.assertIn('defer m.pollMetrics.DecInFlight("pmg")', pbs_pmg_src)
+        self.assertIn('pm.IncInFlight("truenas")', truenas_poller_src)
+        self.assertIn('defer pm.DecInFlight("truenas")', truenas_poller_src)
+        self.assertIn('pm.IncInFlight("vmware")', vmware_poller_src)
+        self.assertIn('defer pm.DecInFlight("vmware")', vmware_poller_src)
 
         for metric in (
             "pulse_monitor_agent_report_apply_age_seconds",
@@ -73,17 +92,28 @@ class MetricsDataFlowDocsTests(unittest.TestCase):
                 self.assertIn(f'"{metric}"', progress_src)
                 self.assertIn(metric, guide)
 
+        guide_norm = " ".join(guide.split())
         for phrase in (
             "pulse_monitor_poll_inflight",
             "keeping `pbs` and `pmg` polls visible until scheduler",
+            "counting non-empty executing sequential `truenas` and `vmware` platform passes from admission through inventory publication, including TrueNAS recovery ingestion and org-level cache rebuild, without subtracting canceled work until it returns",
             "pulse_monitor_poll_errors_total",
             "pulse_monitor_node_poll_errors_total",
             'error_type="timeout"',
             'error_type="canceled"',
-            "measured\n   before monitor lock admission",
+            "measured before monitor lock admission",
         ):
             with self.subTest(phrase=phrase):
-                self.assertIn(phrase, guide)
+                self.assertIn(phrase, guide_norm)
+
+        self.assertIn(
+            "Non-empty executing sequential `truenas` and `vmware` platform passes likewise stay incremented from admission through inventory publication (including TrueNAS recovery ingestion and org-level cache rebuild), while empty or pre-canceled passes do not count and cancellation does not subtract running work until it returns.",
+            adaptive_doc,
+        )
+        self.assertIn(
+            '`pulse_monitor_poll_inflight{instance_type="truenas"}` stays incremented for a non-empty executing TrueNAS pass from admission through recovery ingestion and org-level inventory publication (empty or pre-canceled passes do not count, and cancellation does not subtract running work until it returns).',
+            truenas_norm,
+        )
 
     def test_stale_banner_ordering_binds_never_read_first_ranking(self) -> None:
         guide = METRICS_DATA_FLOW_DOC.read_text(encoding="utf-8")
