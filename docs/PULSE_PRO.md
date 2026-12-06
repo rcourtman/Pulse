@@ -45,16 +45,21 @@ Self-hosted pricing is:
 | Plan | Price | Core monitoring | Metric history | Purpose |
 |---|---:|---|---:|---|
 | Community | Free | Included | 90 days | Full self-hosted monitoring for normal homelab use |
-| Pro | $79/yr or $8.99/mo | Included | 90 days | Small teams (3 named seats), AI operations, and advanced admin features |
+| Pro | $79/yr or $8.99/mo | Included | 90 days | Larger setups and small teams: Patrol investigation and fixes, centralized agent profiles, scheduled reporting, 3 named seats, RBAC, and signed audit logs |
 | Business | $399/yr | Included | 90 days | Company teams: unlimited seats, custom application & PDF report branding, and all Pro features |
 
 Metric history is free on every plan: charts go back as far as storage
 retention keeps (90 days by default). Continuing Relay subscribers receive Pro
 features at their existing price. On Community installs, **Settings → System →
-Plans & Billing** lists both **Pro** and **Business** under **Available plans**,
-and workplace Settings tabs (**Data & Reports**, **Roles**, **Users**, **Audit
-Log**, **Audit Webhooks**) remain visible in Settings for discovery without
-adding prompts to monitoring pages.
+Plans & Billing** lists both **Pro** and **Business** under **Available plans**:
+the **Pro** card leads with **Patrol acts on what it finds**, followed by **For
+larger setups** and **For your team**, and each paid card notes before purchase
+that Pro or Business features run on the Pulse Pro build and that the **Plan**
+tab switches the install in place, or provides the Docker commands or download,
+after purchase while keeping your data and settings intact (this note is omitted
+on the Pro build or when no build is reported). Workplace Settings tabs (**Data
+& Reports**, **Roles**, **Users**, **Audit Log**, **Audit Webhooks**) remain
+visible in Settings for discovery without adding prompts to monitoring pages.
 
 Counted examples:
 - Proxmox PVE node
@@ -208,12 +213,12 @@ Patrol mode decides how far Pulse can go after Patrol finds something that needs
 
 ### Pro
 - Everything in Community, plus:
-- 3 named team seats. Any user with at least one assigned RBAC role counts as seated. Editing an already-seated user's roles or clearing roles stays allowed at cap, and **Settings → Security → Users** shows `X of Y seats used` with an **Upgrade for unlimited seats** link when at cap.
-- Patrol investigates issues.
-- Patrol handles safe fixes through Patrol mode.
-- Centralized agent profiles.
-- RBAC, audit logging, and advanced reporting.
+- Patrol investigates issues and explains the root cause.
+- Patrol handles safe fixes through Patrol mode (**Ask first**, **Safe auto-fix**, or **Autopilot**) and verifies the result, using your own LLM key or a local model.
+- Centralized agent profiles, scheduled PDF and CSV reporting, and commercial support.
 - External availability-check probes from connected remote agents (`external_probe`). Local checks on the Pulse server stay free in Community.
+- 3 named team seats. Any user with at least one assigned RBAC role counts as seated. Editing an already-seated user's roles or clearing roles stays allowed at cap, and **Settings → Security → Users** shows `X of Y seats used` with an **Upgrade for unlimited seats** link when at cap.
+- RBAC and signed audit logging with SIEM webhooks.
 - Eligible for the in-app **Switch to Pulse Pro** private runtime switch on systemd/LXC and digest-pinned Docker commands in **Settings → System → Plans & Billing**.
 - Opt-in overnight automatic updates (`in_app` updater) on activated systemd and Proxmox VE LXC installs during a deterministic local `02:00`–`06:00` slot, with explicit `autoUpdateProConsent`, durable `pro-auto-update-state.json` state (suppressing failed versions and refusing major upgrades), Pro binary self-test verification, and host-level `PULSE_DISABLE_AUTO_UPDATE` veto. Docker and Kubernetes installs still update through their deployment manager. See [Pulse Server Automatic Updates](AUTO_UPDATE.md).
 - Existing Pulse Mobile pairing and push notifications until 31 March 2027.
