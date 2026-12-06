@@ -125,7 +125,11 @@ Review direct SSH temperature collection from Pulse containers (which logs a
 security warning while still using an existing mounted private key under strict
 host-key verification, rather than blocking key use), Proxmox host-agent
 cluster-peer SSH sensor reads (enabled under `--enable-proxmox` unless
-`--disable-cluster-peer-sensors` is set), Docker/Podman socket handling,
+`--disable-cluster-peer-sensors` is set), local Docker registry credential
+reads (`config.json` / credential helpers and local `X-Registry-Auth` pull
+forwarding, disabled locally with `--disable-registry-credentials` or
+`PULSE_DISABLE_REGISTRY_CREDENTIALS=true`, with neither host-local opt-out
+overridable by centralized agent profiles), Docker/Podman socket handling,
 Proxmox guest inventory opt-ins, and data-volume permissions. Confirm that
 API-only Proxmox monitoring does not require Pulse software on the hypervisor.
 
@@ -140,6 +144,8 @@ Starting points:
 - `internal/monitoring/docker_detection.go`
 - `internal/api/contract_test.go`
 - `internal/dockeragent/`
+- `internal/dockeragent/agent.go`
+- `internal/models/profile_validation.go`
 
 ### 7. Production-scale failure behavior
 

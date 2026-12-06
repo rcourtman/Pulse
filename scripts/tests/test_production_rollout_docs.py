@@ -359,6 +359,54 @@ class ProductionRolloutDocsTest(unittest.TestCase):
             with self.subTest(token=token):
                 self.assertIn(token, outbound_http)
 
+    def test_root_agent_host_local_opt_outs_match_runtime(self):
+        root_agent = section("## What trusting a root agent means")
+        for phrase in (
+            "`--enable-proxmox`",
+            "`/root/.ssh/id_ed25519` and `/root/.ssh/id_rsa`",
+            "`--disable-cluster-peer-sensors`",
+            "`PULSE_DISABLE_CLUSTER_PEER_SENSORS=true`",
+            "`config.json` / credential helpers",
+            "`X-Registry-Auth` only to the local Docker daemon (never to the Pulse server)",
+            "`--disable-registry-credentials`",
+            "`PULSE_DISABLE_REGISTRY_CREDENTIALS=true`",
+            "cannot be overridden by a centralized agent profile",
+        ):
+            with self.subTest(doc="PRODUCTION_SECURITY.md", phrase=phrase):
+                self.assertIn(phrase, root_agent)
+
+        review_doc = ROOT / "docs/SECURITY_REVIEW.md"
+        review_mirror = ROOT / "frontend-modern/public/docs/SECURITY_REVIEW.md"
+        self.assertEqual(review_doc.read_bytes(), review_mirror.read_bytes())
+        review_norm = " ".join(review_doc.read_text(encoding="utf-8").split())
+        for phrase in (
+            "Proxmox host-agent cluster-peer SSH sensor reads (enabled under `--enable-proxmox` unless `--disable-cluster-peer-sensors` is set)",
+            "local Docker registry credential reads (`config.json` / credential helpers and local `X-Registry-Auth` pull forwarding, disabled locally with `--disable-registry-credentials` or `PULSE_DISABLE_REGISTRY_CREDENTIALS=true`, with neither host-local opt-out overridable by centralized agent profiles)",
+            "`internal/dockeragent/agent.go`",
+            "`internal/models/profile_validation.go`",
+        ):
+            with self.subTest(doc="SECURITY_REVIEW.md", phrase=phrase):
+                self.assertIn(phrase, review_norm)
+
+        agent_main = (ROOT / "cmd/pulse-agent/main.go").read_text(encoding="utf-8")
+        for token in (
+            "PULSE_DISABLE_CLUSTER_PEER_SENSORS",
+            '"disable-cluster-peer-sensors"',
+            "PULSE_DISABLE_REGISTRY_CREDENTIALS",
+            '"disable-registry-credentials"',
+        ):
+            with self.subTest(source="cmd/pulse-agent/main.go", token=token):
+                self.assertIn(token, agent_main)
+
+        cluster_sensors = (ROOT / "internal/hostagent/cluster_sensors.go").read_text(encoding="utf-8")
+        self.assertIn("a.cfg.DisableClusterPeerSensors", cluster_sensors)
+        docker_agent = (ROOT / "internal/dockeragent/agent.go").read_text(encoding="utf-8")
+        self.assertIn("if cfg.DisableRegistryCredentials", docker_agent)
+        schema = (ROOT / "internal/models/profile_validation.go").read_text(encoding="utf-8")
+        schema_block = schema.split("var ValidConfigKeys = []ConfigKeyDefinition{", 1)[1].split("// ValidationError", 1)[0]
+        self.assertNotIn('"disable_cluster_peer_sensors"', schema_block)
+        self.assertNotIn('"disable_registry_credentials"', schema_block)
+
 
 if __name__ == "__main__":
     unittest.main()
