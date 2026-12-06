@@ -7,6 +7,7 @@ import { AlertsAPI } from '@/api/alerts';
 import {
   AlertDeadManDestinationSection,
   DEAD_MAN_STATUS_POLL_MS,
+  formatInterruptionDuration,
 } from '../AlertDeadManDestinationSection';
 
 vi.mock('@/api/alerts', () => ({
@@ -584,5 +585,57 @@ describe('AlertDeadManDestinationSection', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('formats multi-hour and multi-day interruptions readably, renders UTC time titles, sets aria-busy, and rejects Go zero-time', async () => {
+    expect(formatInterruptionDuration(45)).toBe('1 min');
+    expect(formatInterruptionDuration(300)).toBe('5 min');
+    expect(formatInterruptionDuration(7200)).toBe('2h');
+    expect(formatInterruptionDuration(36900)).toBe('10h 15m');
+    expect(formatInterruptionDuration(97200)).toBe('1d 3h');
+    expect(formatInterruptionDuration(172800)).toBe('2d');
+
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2026-12-06T12:30:00Z') });
+    vi.mocked(AlertsAPI.getDeadManStatus).mockResolvedValueOnce({
+      configured: true,
+      state: 'healthy',
+      heartbeatIntervalSeconds: 60,
+      recommendedGraceSeconds: 180,
+      lastSuccessAt: '2026-12-06T12:29:30Z',
+      lastMonitoringProgress: '2026-12-06T12:29:50Z',
+      consecutiveFailures: 0,
+      lastInterruption: {
+        from: '2026-12-06T02:00:00Z',
+        to: '2026-12-06T12:15:00Z',
+        durationSeconds: 36900,
+        cleanShutdown: false,
+      },
+    });
+
+    const { container } = render(() => (
+      <AlertDeadManDestinationSection
+        pingUrl={() => '***REDACTED***'}
+        setPingUrl={vi.fn()}
+        setHasUnsavedChanges={vi.fn()}
+      />
+    ));
+
+    expect(await screen.findByText('10h 15m (unexpected stop)')).toBeInTheDocument();
+    const times = Array.from(container.querySelectorAll('time'));
+    expect(times.some((el) => el.getAttribute('title') === '2026-12-06 12:29:30 UTC')).toBe(true);
+    expect(times.some((el) => el.getAttribute('title') === '2026-12-06 12:29:50 UTC')).toBe(true);
+    expect(screen.getByRole('button', { name: 'Refresh' })).toHaveAttribute('aria-busy', 'false');
+
+    // Go zero-time payload must be rejected as an invalid status read, not treated as a valid timestamp.
+    vi.mocked(AlertsAPI.getDeadManStatus).mockResolvedValueOnce({
+      configured: true,
+      state: 'healthy',
+      heartbeatIntervalSeconds: 60,
+      recommendedGraceSeconds: 180,
+      lastSuccessAt: '0001-01-01T00:00:00Z',
+      consecutiveFailures: 0,
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+    expect(await screen.findByText('Status unavailable')).toBeInTheDocument();
   });
 });

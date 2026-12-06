@@ -117,4 +117,39 @@ describe('AlertAppriseDestinationsSection', () => {
     const showSettings = screen.getByRole('button', { name: /show settings/i });
     expect(showSettings.className).toContain('focus-visible:ring-2');
   });
+
+  it('explains disabled test button when settings are revealed while off and sets aria-busy while testing', () => {
+    render(() => (
+      <AlertAppriseDestinationsSection
+        config={makeConfig({ enabled: false })}
+        updateApprise={vi.fn()}
+        setHasUnsavedChanges={vi.fn()}
+        onTest={vi.fn()}
+        testing={true}
+      />
+    ));
+
+    fireEvent.click(screen.getByRole('button', { name: /show settings/i }));
+    expect(screen.getByText('Enable Apprise notifications to send a test.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /testing/i })).toHaveAttribute('aria-busy', 'true');
+  });
+
+  it('shows inline requirement guidance when enabled CLI or HTTP settings are incomplete', () => {
+    renderSection(makeConfig({ enabled: true, mode: 'cli', targetsText: '   ' }));
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Add at least one delivery target URL to send Apprise notifications.',
+    );
+    cleanup();
+
+    renderSection(makeConfig({ enabled: true, mode: 'http', serverUrl: '   ' }));
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Enter an Apprise server URL to send HTTP notifications.',
+    );
+    cleanup();
+
+    renderSection(
+      makeConfig({ enabled: true, mode: 'cli', targetsText: 'mailto://user:pass@gmail.com' }),
+    );
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  });
 });

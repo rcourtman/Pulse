@@ -1,10 +1,14 @@
-import { For, Show } from 'solid-js';
+import { createEffect, createSignal, For, Show } from 'solid-js';
 import type { Accessor } from 'solid-js';
 
 import type { Webhook, WebhookTemplate } from '@/api/notifications';
 import {
+  ALERT_WEBHOOK_CANCEL_LABEL,
+  ALERT_WEBHOOK_DELETE_CONFIRM_LABEL,
   ALERT_WEBHOOK_DELETE_LABEL,
   ALERT_WEBHOOK_EDIT_LABEL,
+  ALERT_WEBHOOK_TEST_DISABLED_HINT,
+  getAlertWebhookDeleteConfirmPrompt,
   getAlertWebhookServiceLabelFromTemplates,
   getAlertWebhookSummaryLabel,
   getAlertWebhookTestLabel,
@@ -33,6 +37,16 @@ const WEBHOOK_GREEN_TONE =
   'border-green-500 text-green-700 hover:bg-green-50 dark:border-green-600 dark:text-green-400 dark:hover:bg-green-900/25';
 
 export function WebhookConfigList(props: WebhookConfigListProps) {
+  const [confirmDeleteId, setConfirmDeleteId] = createSignal<string | null>(null);
+
+  createEffect(() => {
+    const pendingId = confirmDeleteId();
+    if (!pendingId) return;
+    if (props.saving || !props.webhooks.some((webhook) => webhook.id === pendingId)) {
+      setConfirmDeleteId(null);
+    }
+  });
+
   return (
     <div class="space-y-3 w-full">
       <div class="flex flex-col gap-2 rounded-sm border border-border px-3 py-3 text-xs sm:flex-row sm:items-center sm:justify-between">
@@ -70,6 +84,7 @@ export function WebhookConfigList(props: WebhookConfigListProps) {
               <button
                 type="button"
                 aria-pressed={webhook.enabled}
+                aria-label={`${getAlertWebhookToggleLabel(webhook.enabled)}: ${webhook.name}`}
                 onClick={() => props.onToggleWebhook(webhook)}
                 disabled={props.saving}
                 class={`${WEBHOOK_LIST_BTN_BASE} font-medium ${webhook.enabled ? WEBHOOK_GREEN_TONE : 'border-border text-muted hover:bg-surface-hover'}`}
@@ -108,31 +123,81 @@ export function WebhookConfigList(props: WebhookConfigListProps) {
               </Show>
             </div>
             <p class="mt-2 break-all text-[11px] font-mono text-muted sm:text-xs">{webhook.url}</p>
-            <div class="mt-3 flex flex-wrap gap-2 border-t border-border-subtle pt-2 sm:justify-end w-full">
-              <button
-                type="button"
-                onClick={() => props.onTestWebhook(webhook)}
-                disabled={props.saving || props.testing === webhook.id || !webhook.enabled}
-                class={`${WEBHOOK_LIST_BTN_BASE} border-border text-base-content hover:bg-surface-hover disabled:opacity-50`}
+            <div class="mt-3 flex flex-wrap items-center gap-2 border-t border-border-subtle pt-2 sm:justify-end w-full">
+              <Show when={!webhook.enabled}>
+                <span class="w-full text-xs text-muted sm:mr-auto sm:w-auto">
+                  {ALERT_WEBHOOK_TEST_DISABLED_HINT}
+                </span>
+              </Show>
+              <Show
+                when={Boolean(webhook.id) && confirmDeleteId() === webhook.id}
+                fallback={
+                  <>
+                    <button
+                      type="button"
+                      aria-label={`${getAlertWebhookTestLabel(props.testing === webhook.id)} ${webhook.name}`}
+                      aria-busy={props.testing === webhook.id}
+                      onClick={() => props.onTestWebhook(webhook)}
+                      disabled={props.saving || props.testing === webhook.id || !webhook.enabled}
+                      class={`${WEBHOOK_LIST_BTN_BASE} border-border text-base-content hover:bg-surface-hover disabled:opacity-50`}
+                    >
+                      {getAlertWebhookTestLabel(props.testing === webhook.id)}
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={`${ALERT_WEBHOOK_EDIT_LABEL} ${webhook.name}`}
+                      onClick={() => props.onEditWebhook(webhook)}
+                      disabled={props.saving}
+                      class={`${WEBHOOK_LIST_BTN_BASE} border-blue-300 text-blue-600 hover:bg-blue-50 dark:border-blue-500 dark:text-blue-300 dark:hover:bg-blue-900/25`}
+                    >
+                      {ALERT_WEBHOOK_EDIT_LABEL}
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={`${ALERT_WEBHOOK_DELETE_LABEL} ${webhook.name}`}
+                      onClick={() => {
+                        if (!webhook.id) return;
+                        setConfirmDeleteId(webhook.id);
+                      }}
+                      disabled={props.saving}
+                      class={`${WEBHOOK_LIST_BTN_BASE} border-red-300 text-red-600 hover:bg-red-50 focus-visible:ring-red-500 dark:border-red-500 dark:text-red-300 dark:hover:bg-red-900/25`}
+                    >
+                      {ALERT_WEBHOOK_DELETE_LABEL}
+                    </button>
+                  </>
+                }
               >
-                {getAlertWebhookTestLabel(props.testing === webhook.id)}
-              </button>
-              <button
-                type="button"
-                onClick={() => props.onEditWebhook(webhook)}
-                disabled={props.saving}
-                class={`${WEBHOOK_LIST_BTN_BASE} border-blue-300 text-blue-600 hover:bg-blue-50 dark:border-blue-500 dark:text-blue-300 dark:hover:bg-blue-900/25`}
-              >
-                {ALERT_WEBHOOK_EDIT_LABEL}
-              </button>
-              <button
-                type="button"
-                onClick={() => props.onDeleteWebhook(webhook)}
-                disabled={props.saving}
-                class={`${WEBHOOK_LIST_BTN_BASE} border-red-300 text-red-600 hover:bg-red-50 focus-visible:ring-red-500 dark:border-red-500 dark:text-red-300 dark:hover:bg-red-900/25`}
-              >
-                {ALERT_WEBHOOK_DELETE_LABEL}
-              </button>
+                <div
+                  role="group"
+                  aria-label={getAlertWebhookDeleteConfirmPrompt(webhook.name)}
+                  class="flex flex-wrap items-center gap-2 sm:ml-auto"
+                >
+                  <span class="text-xs font-medium text-red-700 dark:text-red-300">
+                    {getAlertWebhookDeleteConfirmPrompt(webhook.name)}
+                  </span>
+                  <button
+                    type="button"
+                    aria-label={`Cancel delete ${webhook.name}`}
+                    onClick={() => setConfirmDeleteId(null)}
+                    disabled={props.saving}
+                    class={`${WEBHOOK_LIST_BTN_BASE} border-border text-base-content hover:bg-surface-hover`}
+                  >
+                    {ALERT_WEBHOOK_CANCEL_LABEL}
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={`Confirm delete ${webhook.name}`}
+                    onClick={() => {
+                      setConfirmDeleteId(null);
+                      props.onDeleteWebhook(webhook);
+                    }}
+                    disabled={props.saving}
+                    class={`${WEBHOOK_LIST_BTN_BASE} border-red-600 bg-red-600 font-medium text-white hover:bg-red-700 focus-visible:ring-red-500 dark:border-red-500 dark:bg-red-600 dark:hover:bg-red-500`}
+                  >
+                    {ALERT_WEBHOOK_DELETE_CONFIRM_LABEL}
+                  </button>
+                </div>
+              </Show>
             </div>
           </div>
         )}

@@ -903,5 +903,39 @@ describe('EmailProviderSelect', () => {
 
     const testButton = screen.getByRole('button', { name: /send test email/i });
     expect(testButton.className).toContain('focus-visible:ring-2');
+    expect(testButton).toHaveAttribute('aria-busy', 'false');
+  });
+
+  it('warns on port 587 with implicit TLS and offers one-click switch to STARTTLS even while advanced options stay collapsed', () => {
+    const [config, setConfig] = createSignal(
+      makeConfig({ enabled: false, port: 587, tls: true, startTLS: false }),
+    );
+    render(() => (
+      <EmailProviderSelect config={config()} onChange={setConfig} onTest={onTestMock} testing />
+    ));
+
+    const alert = screen.getByRole('alert');
+    expect(alert).toHaveTextContent(
+      'Port 587 usually uses STARTTLS. Implicit TLS/SSL often fails handshake on this port.',
+    );
+    expect(screen.getByText('Enable email notifications to send a test.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Sending test email…' })).toHaveAttribute(
+      'aria-busy',
+      'true',
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Switch to STARTTLS' }));
+    expect(config().tls).toBe(false);
+    expect(config().startTLS).toBe(true);
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+
+    fireEvent.input(screen.getByLabelText('SMTP port'), { target: { value: '465' } });
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Port 465 always uses implicit TLS/SSL in Pulse regardless of the Security option.',
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Set security to TLS/SSL' }));
+    expect(config().tls).toBe(true);
+    expect(config().startTLS).toBe(false);
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
   });
 });

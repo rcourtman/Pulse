@@ -75,6 +75,7 @@ export interface WebhookConfigState {
   saving: Accessor<boolean>;
   saveError: Accessor<string | null>;
   mutationError: Accessor<string | null>;
+  templateLoadError: Accessor<boolean>;
   editingId: Accessor<string | null>;
   formData: Accessor<WebhookConfigFormData>;
   templates: Accessor<WebhookTemplate[]>;
@@ -108,6 +109,7 @@ export function useWebhookConfigState(props: WebhookConfigProps): WebhookConfigS
   const [saving, setSaving] = createSignal(false);
   const [saveError, setSaveError] = createSignal<string | null>(null);
   const [mutationError, setMutationError] = createSignal<string | null>(null);
+  const [templateLoadError, setTemplateLoadError] = createSignal(false);
   const [editingId, setEditingId] = createSignal<string | null>(null);
   const [formData, setFormData] = createSignal<WebhookConfigFormData>(createDefaultFormData());
   const [templates, setTemplates] = createSignal<WebhookTemplate[]>([]);
@@ -151,9 +153,13 @@ export function useWebhookConfigState(props: WebhookConfigProps): WebhookConfigS
   createEffect(async () => {
     try {
       const data = await NotificationsAPI.getWebhookTemplates();
+      if (disposed) return;
       setTemplates(data);
+      setTemplateLoadError(false);
     } catch (err) {
+      if (disposed) return;
       logger.error('Failed to load webhook templates:', err);
+      setTemplateLoadError(true);
     }
   });
 
@@ -294,10 +300,15 @@ export function useWebhookConfigState(props: WebhookConfigProps): WebhookConfigS
     setShowServiceDropdown(false);
   };
 
+  const hasMissingRequiredCustomFields = () =>
+    customFieldInputs().some((field) => field.required && !field.value.trim());
+
   const saveWebhook = async () => {
     if (disposed || saving()) return;
     const data = formData();
-    if (!data.name || !data.url) return;
+    const trimmedName = data.name.trim();
+    const trimmedUrl = data.url.trim();
+    if (!trimmedName || !trimmedUrl || hasMissingRequiredCustomFields()) return;
 
     const headers = buildMapFromInputs(headerInputs());
     const customFields = buildMapFromInputs(customFieldInputs());
@@ -352,6 +363,7 @@ export function useWebhookConfigState(props: WebhookConfigProps): WebhookConfigS
 
   const testWebhookForm = () => {
     const data = formData();
+    if (!data.name.trim() || !data.url.trim() || hasMissingRequiredCustomFields()) return;
     const headers = buildMapFromInputs(headerInputs());
     const customFields = buildMapFromInputs(customFieldInputs());
     const { payloadTemplate, ...restFormData } = data;
@@ -405,6 +417,7 @@ export function useWebhookConfigState(props: WebhookConfigProps): WebhookConfigS
     saving,
     saveError,
     mutationError,
+    templateLoadError,
     editingId,
     formData,
     templates,

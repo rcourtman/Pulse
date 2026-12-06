@@ -171,10 +171,13 @@ describe('alerts helpers', () => {
   });
 
   describe('createDefaultEmailConfig', () => {
-    it('creates default email config', () => {
+    it('creates default email config with STARTTLS matching SMTP port 587', () => {
       const result = createDefaultEmailConfig();
 
       expect(result.enabled).toBe(false);
+      expect(result.port).toBe(587);
+      expect(result.tls).toBe(false);
+      expect(result.startTLS).toBe(true);
       expect(result.from).toBe('');
       expect(result.to).toEqual([]);
     });

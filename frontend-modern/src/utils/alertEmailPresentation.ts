@@ -44,6 +44,45 @@ export const ALERT_EMAIL_FOOTER_NOTE_PLACEHOLDER =
 export const ALERT_EMAIL_FOOTER_NOTE_MAX_LENGTH = 240;
 export const ALERT_EMAIL_TEST_LABEL = 'Send test email';
 export const ALERT_EMAIL_TESTING_LABEL = 'Sending test email…';
+export const ALERT_EMAIL_TEST_DISABLED_HINT = 'Enable email notifications to send a test.';
+
+export interface AlertEmailTransportNotice {
+  kind: 'port587-tls' | 'port465-non-tls';
+  tone: 'warning' | 'info';
+  message: string;
+  actionLabel: string;
+  patch: {
+    tls: boolean;
+    startTLS: boolean;
+  };
+}
+
+export function getAlertEmailTransportNotice(config: {
+  port: number;
+  tls: boolean;
+  startTLS: boolean;
+}): AlertEmailTransportNotice | null {
+  if (config.port === 587 && config.tls) {
+    return {
+      kind: 'port587-tls',
+      tone: 'warning',
+      message:
+        'Port 587 usually uses STARTTLS. Implicit TLS/SSL often fails handshake on this port.',
+      actionLabel: 'Switch to STARTTLS',
+      patch: { tls: false, startTLS: true },
+    };
+  }
+  if (config.port === 465 && !config.tls) {
+    return {
+      kind: 'port465-non-tls',
+      tone: 'info',
+      message: 'Port 465 always uses implicit TLS/SSL in Pulse regardless of the Security option.',
+      actionLabel: 'Set security to TLS/SSL',
+      patch: { tls: true, startTLS: false },
+    };
+  }
+  return null;
+}
 
 type EmailProviderOption = {
   name: string;

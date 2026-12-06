@@ -7,6 +7,7 @@ import { formControl, formField, formHelpText, labelClass } from '@/components/s
 import { FormSelect } from '@/components/shared/FormSelect';
 import { FormTextarea } from '@/components/shared/FormTextarea';
 import { DestinationSeveritySelect } from '@/components/Alerts/DestinationSeveritySelect';
+import { parseAppriseTargets } from './helpers';
 import type { UIAppriseConfig } from './types';
 import { AlertDestinationOffSummary } from './AlertDestinationOffSummary';
 import {
@@ -75,6 +76,16 @@ export function AlertAppriseDestinationsSection(props: AlertAppriseDestinationsS
     setShowSettings(true);
     settingsRegion?.querySelector<HTMLElement>('input, select, textarea, button')?.focus();
   };
+  const missingRequirementNotice = () => {
+    if (!props.config.enabled) return null;
+    if (props.config.mode === 'cli' && parseAppriseTargets(props.config.targetsText).length === 0) {
+      return 'Add at least one delivery target URL to send Apprise notifications.';
+    }
+    if (props.config.mode === 'http' && !props.config.serverUrl.trim()) {
+      return 'Enter an Apprise server URL to send HTTP notifications.';
+    }
+    return null;
+  };
 
   return (
     <SettingsPanel
@@ -101,6 +112,7 @@ export function AlertAppriseDestinationsSection(props: AlertAppriseDestinationsS
               type="button"
               class="min-h-11 rounded-sm border border-blue-500 px-3 py-1.5 text-xs font-medium text-blue-600 transition-colors hover:bg-blue-50 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-0 dark:border-blue-400 dark:text-blue-300 dark:hover:bg-blue-900/25 dark:focus-visible:ring-offset-surface"
               disabled={!props.config.enabled || props.testing}
+              aria-busy={props.testing}
               onClick={props.onTest}
             >
               {getAlertDestinationsAppriseTestLabel(props.testing)}
@@ -121,6 +133,19 @@ export function AlertAppriseDestinationsSection(props: AlertAppriseDestinationsS
         }
       >
         <div ref={settingsRegion} class="space-y-4">
+          <Show when={!props.config.enabled}>
+            <p class="text-xs text-muted">Enable Apprise notifications to send a test.</p>
+          </Show>
+          <Show when={missingRequirementNotice()}>
+            {(notice) => (
+              <p
+                role="status"
+                class="rounded-sm border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-700 dark:bg-amber-950/30 dark:text-amber-100"
+              >
+                {notice()}
+              </p>
+            )}
+          </Show>
           <FormSelect
             id="alert-apprise-delivery-mode"
             label={ALERT_DESTINATIONS_APPRISE_MODE_LABEL}
