@@ -823,6 +823,36 @@ class TrueNASDocsTest(unittest.TestCase):
             with self.subTest(alerts_marker=marker):
                 self.assertIn(marker, alerts_tsx)
 
+    def test_truenas_live_ticking_stale_ages_and_publish_before_success_bind_sources(self):
+        prose = " ".join(DOC.read_text(encoding="utf-8").split())
+        truenas_state = (
+            ROOT / "frontend-modern/src/utils/truenasDatasetState.ts"
+        ).read_text(encoding="utf-8")
+        drawer_truenas = (
+            ROOT / "frontend-modern/src/components/Infrastructure/resourceDetailDrawerTrueNASModel.ts"
+        ).read_text(encoding="utf-8")
+        drawer_history = (
+            ROOT / "frontend-modern/src/components/Infrastructure/resourceDetailDrawerMetricsHistoryModel.ts"
+        ).read_text(encoding="utf-8")
+        poller = (ROOT / "internal/monitoring/truenas_poller.go").read_text(encoding="utf-8")
+
+        self.assertIn("formatTrueNASStaleBadge", truenas_state)
+        self.assertIn("formatTrueNASStaleCompactBadge", truenas_state)
+        self.assertIn("staleReadingsRow(resource, nowMs)", drawer_truenas)
+        self.assertIn("hasLiveResourceMetricsHistoryStaleAge", drawer_history)
+        self.assertIn("published := p.rebuildCachedRecordsForOrg(orgID)", poller)
+        self.assertIn("if published[read.result.InstanceName] == read.provider", poller)
+
+        for phrase in (
+            "sourceStatus.truenas.lastSeen",
+            "compact `Stale · <age>` on phones",
+            "ignoring fresh linked-agent `lastSeen` and unset pre-2000 zero timestamps",
+            "drawer **Readings** rows and deferred-metrics **LATEST READINGS** notes advance live in lockstep with the top banners",
+            "publishing metrics only for accepted provider batches while preserving the original read timestamp and duration",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, prose)
+
 
 if __name__ == "__main__":
     unittest.main()

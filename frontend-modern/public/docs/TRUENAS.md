@@ -112,16 +112,24 @@ snapshots and replication tasks as stale instead of leaving them green
   and **Warning**), and search matches stale labels, detail text and system
   names.
 - **Row badges:** Stale **Healthy** rows display an amber **Stale data**
-  outcome badge (**Stale** on phones). Stale **Failed**, **Warning**, muted
-  non-pulsing **Running**, and **Unknown** rows keep their primary outcome
-  badge and add an amber **Stale data** cue beneath the dataset name.
+  outcome badge (**Stale** on phones), appending live-ticking silence ages
+  (`Stale data · <age>` at desktop widths, compact `Stale · <age>` on phones,
+  or plain `Stale data` when no timestamp is available, derived from validated
+  `sourceStatus.truenas.lastSeen` while ignoring fresh linked-agent `lastSeen`
+  and unset pre-2000 zero timestamps and keeping healthy tables unsubscribed
+  from the clock). Stale **Failed**, **Warning**, muted non-pulsing
+  **Running**, and **Unknown** rows keep their primary outcome badge and add an
+  amber **Stale data** cue beneath the dataset name that also ticks live when a
+  validated timestamp is available.
 - **Expanded detail and live recovery:** Expanding a stale row shows an amber
   warning notice (`Readings from <system> may be out of date.` / `Showing the
   last reported protection event. Newer snapshots, replication runs, or
-  failures may be missing.`) and replaces **Outcome** with **Status**
-  (`Stale data`) and **Last reported** (the last reported outcome). Live
-  WebSocket updates clear these stale indicators automatically once TrueNAS
-  polling recovers.
+  failures may be missing.`, ticking its silence age live with `aria-live="off"`
+  inside `role="status"`) and replaces **Outcome** with **Status** (`Stale
+  data`) and **Last reported** (the last reported outcome), ticking the Status
+  silence age live (`Stale data · <age>`) when available. Live WebSocket
+  updates clear these stale indicators automatically once TrueNAS polling
+  recovers.
 
 | Row kind | What it records | What to check separately |
 |---|---|---|
@@ -660,7 +668,10 @@ Each whole inventory refresh is bounded by `PULSE_TRUENAS_POLL_TIMEOUT`
 reads (services, apps, VMs, shares, snapshots or replication tasks), Pulse
 stops further reads instead of publishing a truncated snapshot as healthy
 and keeps the last accepted cached records and `poll.lastSuccessAt` until a
-full refresh succeeds. When an edited TrueNAS connection fails client
+full refresh succeeds. Existing Prometheus poll-success and freshness evidence
+likewise stays unchanged while a successful read is still waiting for the
+inventory cache, publishing metrics only for accepted provider batches while
+preserving the original read timestamp and duration. When an edited TrueNAS connection fails client
 initialization, Pulse closes the previous live connection and clears stale
 cached records rather than continuing to poll the old endpoint. A valid edit
 that builds a new client preserves the last accepted cached records until
@@ -691,18 +702,24 @@ under **Worth checking**, defers inline Capacity History as a last-known value
 pool capacity instead of a live used figure in the facts strip until live
 polling recovers.
 
-Across **TrueNAS → Storage** and TrueNAS resource detail drawers (systems,
-pools, datasets, physical disks, shares, VMs, and apps), backend health
-staleness (`verdict: stale` or `telemetry_stale`) is qualified with report-age
-detail (such as `No TrueNAS report for <age>` or `(last report <age> ago)`),
-and Storage search matches stale labels and collection-error text. Inside stale
-or collection-errored TrueNAS detail drawers, positive green status tones are
-demoted to neutral while every last-reported value and all warning or danger
-tones remain visible. Drawer metric History defers stale TrueNAS system, pool,
-dataset, and physical disk readings as last-known values, while hybrid
-appliances with a connected Pulse agent keep live agent host metrics flowing
-when only the TrueNAS API stalled unless backend health itself marked the
-system stale.
+Across **TrueNAS → Systems**, **TrueNAS → Storage**, **TrueNAS → Protection**,
+and TrueNAS resource detail drawers (systems, pools, datasets, physical disks,
+shares, VMs, and apps), backend health staleness (`verdict: stale` or
+`telemetry_stale`) is qualified with report-age detail that ticks live (such as
+`Stale data · <age>` at desktop widths, compact `Stale · <age>` on phones,
+`No TrueNAS report for <age>`, or `(last report <age> ago)`, derived from
+validated `sourceStatus.truenas.lastSeen` while ignoring fresh linked-agent
+timestamps and unset pre-2000 zero timestamps and keeping healthy tables and
+drawers unsubscribed from the clock), and Storage search matches stale labels
+and collection-error text. Inside stale or collection-errored TrueNAS detail
+drawers, positive green status tones are demoted to neutral while every
+last-reported value and all warning or danger tones remain visible, and both
+drawer **Readings** rows and deferred-metrics **LATEST READINGS** notes advance
+live in lockstep with the top banners. Drawer metric History defers stale
+TrueNAS system, pool, dataset, and physical disk readings as last-known values,
+while hybrid appliances with a connected Pulse agent keep live agent host
+metrics flowing when only the TrueNAS API stalled unless backend health itself
+marked the system stale.
 
 **Test connection** is not a complete poll. Some older builds, including Pulse
 6.4.1 and 6.4.5, also let a saved-connection test update `lastAttemptAt` and
