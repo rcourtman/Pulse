@@ -11,6 +11,7 @@ import (
 )
 
 func TestTargetUsesCompilerMetadata(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct{ os, arch, arm, want string }{
 		{"linux", "arm", "6", "linux-armv6"}, {"linux", "arm", "6,softfloat", "linux-armv6"},
 		{"linux", "arm", "7,hardfloat", "linux-armv7"}, {"linux", "arm", "", ""}, {"linux", "arm", "5", ""}, {"linux", "arm", "6,unknown", ""},
@@ -24,8 +25,10 @@ func TestTargetUsesCompilerMetadata(t *testing.T) {
 }
 
 func TestRealStrippedExecutableIdentity(t *testing.T) {
+	t.Parallel()
 	for _, target := range []string{"linux-amd64", "linux-armv6", "linux-armv7", "windows-amd64", "darwin-arm64"} {
 		t.Run(target, func(t *testing.T) {
+			t.Parallel()
 			file := identitytest.Build(t, identitytest.Options{Version: "v6.2.0-rc.8", Target: target})
 			if err := Validate(file, "6.2.0-rc.8+server.build", target); err != nil {
 				t.Fatal(err)
@@ -41,34 +44,42 @@ func TestRealStrippedExecutableIdentity(t *testing.T) {
 		})
 	}
 	for _, tc := range []struct {
+		name   string
 		o      identitytest.Options
 		reason string
 	}{
-		{identitytest.Options{Version: "v6.2.10"}, "stale build"},
-		{identitytest.Options{Version: "v6.2.0", Extra: "v6.2.1"}, "stale build"},
-		{identitytest.Options{Version: "v6.2.1", Package: "example.com/dependency/cmd/pulse-agent"}, "unexpected executable package"},
-		{identitytest.Options{Version: "v6.2.1", Stamp: "unstamped"}, "missing bounded executable release identity"},
-		{identitytest.Options{Version: "v6.2.1", Extra: "[[pulse-agent-release:v1:v6.2.0]]"}, "conflicting executable release identities"},
+		{"stale-version", identitytest.Options{Version: "v6.2.10"}, "stale build"},
+		{"extra-version-literal", identitytest.Options{Version: "v6.2.0", Extra: "v6.2.1"}, "stale build"},
+		{"unexpected-package", identitytest.Options{Version: "v6.2.1", Package: "example.com/dependency/cmd/pulse-agent"}, "unexpected executable package"},
+		{"unstamped", identitytest.Options{Version: "v6.2.1", Stamp: "unstamped"}, "missing bounded executable release identity"},
+		{"conflicting-stamp", identitytest.Options{Version: "v6.2.1", Extra: "[[pulse-agent-release:v1:v6.2.0]]"}, "conflicting executable release identities"},
 	} {
-		file := identitytest.Build(t, tc.o)
-		if err := Validate(file, "v6.2.1", ""); err == nil || !strings.Contains(err.Error(), tc.reason) {
-			t.Fatalf("%+v: expected %q, got %v", tc.o, tc.reason, err)
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			file := identitytest.Build(t, tc.o)
+			if err := Validate(file, "v6.2.1", ""); err == nil || !strings.Contains(err.Error(), tc.reason) {
+				t.Fatalf("%+v: expected %q, got %v", tc.o, tc.reason, err)
+			}
+		})
+	}
+	t.Run("no-trimpath", func(t *testing.T) {
+		t.Parallel()
+		file := identitytest.Build(t, identitytest.Options{Version: "v6.2.1", NoTrimpath: true})
+		content, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
 		}
-	}
-	file := identitytest.Build(t, identitytest.Options{Version: "v6.2.1", NoTrimpath: true})
-	content, err := os.ReadFile(file)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if bytes.Count(content, []byte("[[pulse-agent-release:v1:v6.2.1]]")) < 2 {
-		t.Fatal("non-trimpath fixture did not contain repeated stamp metadata")
-	}
-	if err := Validate(file, "v6.2.1", ""); err != nil {
-		t.Fatalf("legitimate repeated linker metadata: %v", err)
-	}
+		if bytes.Count(content, []byte("[[pulse-agent-release:v1:v6.2.1]]")) < 2 {
+			t.Fatal("non-trimpath fixture did not contain repeated stamp metadata")
+		}
+		if err := Validate(file, "v6.2.1", ""); err != nil {
+			t.Fatalf("legitimate repeated linker metadata: %v", err)
+		}
+	})
 }
 
 func TestReleaseStampBoundariesAndDuplicates(t *testing.T) {
+	t.Parallel()
 	stamp := "[[pulse-agent-release:v1:v6.2.1]]"
 	for _, body := range []string{stamp, stamp + stamp, strings.Repeat("x", 65530) + stamp} {
 		got, err := readIdentity(bytes.NewBufferString(body))
@@ -100,6 +111,7 @@ func TestRuntimeReleaseIdentityRequiresActualVariable(t *testing.T) {
 }
 
 func TestMalformedReleaseStampIsIndependentOfAlignment(t *testing.T) {
+	t.Parallel()
 	valid := "[[pulse-agent-release:v1:v6.2.1]]"
 	malformed := []string{
 		"[[pulse-agent-release:v1:v" + strings.Repeat("1", 300) + ".2.3]]",
@@ -117,6 +129,7 @@ func TestMalformedReleaseStampIsIndependentOfAlignment(t *testing.T) {
 }
 
 func TestRecordedStampCorroboratesCanonicalSymbol(t *testing.T) {
+	t.Parallel()
 	stamp := "[[pulse-agent-release:v1:v6.2.1]]"
 	symbol := "github.com/rcourtman/pulse-go-rewrite/internal/agentidentity.ReleaseIdentity="
 	for _, tc := range []struct {
