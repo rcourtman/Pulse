@@ -2,13 +2,18 @@ package monitoring
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
 
+	"github.com/prometheus/client_golang/prometheus"
+	"github.com/prometheus/client_golang/prometheus/promhttp"
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
 	"github.com/rcourtman/pulse-go-rewrite/internal/operationaltrust"
 	"github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
@@ -403,4 +408,78 @@ func TestAvailabilityPollerPushDeadlineProof(t *testing.T) {
 	if m.availabilityStatuses[target.ID].Available {
 		t.Fatalf("expected push target unavailable after interval plus grace elapsed")
 	}
+}
+
+func TestSchedulerScrapeDistinguishesAvailabilityRosterFailureFromEmpty(t *testing.T) {
+	const metric = "pulse_scheduler_availability_roster_reads_total"
+	target := probeAgentTarget("fixture-local", "")
+	target.Enabled = false
+	m, writer, reader := newAvailabilityPlanningFixture(t, []config.AvailabilityTarget{target})
+	reg := prometheus.NewPedanticRegistry()
+	m.pollMetrics = newPollMetrics(reg)
+	handler := promhttp.HandlerFor(reg, promhttp.HandlerOpts{})
+
+	synctest.Test(t, func(t *testing.T) {
+		provider := availabilityPollProvider{}
+		runPlan := func(expectedReads int, wantTask bool) {
+			t.Helper()
+			m.startAvailabilityPollPlan(t.Context(), time.Now(), provider)
+			synctest.Wait()
+			if reader.reads != expectedReads {
+				t.Errorf("catalog reads = %d; want %d", reader.reads, expectedReads)
+			}
+			if _, ok := m.taskQueue.Get(InstanceTypeAvailability, target.ID); ok != wantTask {
+				t.Errorf("task present = %t; want %t", ok, wantTask)
+			}
+		}
+		scrape := func(stage string, empty, failed, targets int) {
+			t.Helper()
+			res := httptest.NewRecorder()
+			handler.ServeHTTP(res, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+			if res.Code != http.StatusOK {
+				t.Fatalf("%s scrape HTTP status = %d", stage, res.Code)
+			}
+			var lines []string
+			for line := range strings.SplitSeq(res.Body.String(), "\n") {
+				if strings.HasPrefix(line, metric+"{") {
+					lines = append(lines, line)
+				}
+			}
+			want := []string{
+				fmt.Sprintf(`%s{result="empty"} %d`, metric, empty),
+				fmt.Sprintf(`%s{result="error"} %d`, metric, failed),
+				fmt.Sprintf(`%s{result="targets"} %d`, metric, targets),
+			}
+			if !slices.Equal(lines, want) {
+				t.Errorf("%s scrape = %v; want %v", stage, lines, want)
+			}
+			if !strings.Contains(res.Body.String(), "pulse_scheduler_poll_phase_active{phase=\"availability_planning\"} 0\n") {
+				t.Errorf("%s left a completed read in the active phase", stage)
+			}
+			t.Logf("%s: %v", stage, lines)
+		}
+
+		reader.err = errors.New("fixture catalog read failed")
+		runPlan(1, false)
+		scrape("failed read", 0, 1, 0)
+
+		reader.err = nil
+		runPlan(2, false)
+		scrape("read with no local targets", 1, 1, 0)
+
+		target.Enabled = true
+		if err := writer.SaveAvailabilityTargets([]config.AvailabilityTarget{target}); err != nil {
+			t.Fatal(err)
+		}
+		runPlan(3, true)
+		scrape("read with a local target", 1, 1, 1)
+
+		if _, err := provider.listInstancesForCleanup(m); err != nil {
+			t.Fatal(err)
+		}
+		if reader.reads != 4 {
+			t.Fatalf("expected the cleanup pass to read independently, got %d total reads", reader.reads)
+		}
+		scrape("separate cleanup read", 1, 1, 1)
+	})
 }

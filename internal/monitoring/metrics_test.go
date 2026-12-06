@@ -15,11 +15,27 @@ import (
 
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
+	"github.com/prometheus/client_golang/prometheus/testutil"
 	dto "github.com/prometheus/client_model/go"
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
 	internalerrors "github.com/rcourtman/pulse-go-rewrite/internal/monitoring/errors"
 	"github.com/rcourtman/pulse-go-rewrite/pkg/pbs"
 )
+
+func TestAvailabilityRosterReadMetricsStartAtZero(t *testing.T) {
+	const name = "pulse_scheduler_availability_roster_reads_total"
+	reg := prometheus.NewPedanticRegistry()
+	newPollMetrics(reg)
+	const want = `# HELP pulse_scheduler_availability_roster_reads_total Completed Availability planning roster reads by result: error, empty, or targets.
+# TYPE pulse_scheduler_availability_roster_reads_total counter
+pulse_scheduler_availability_roster_reads_total{result="empty"} 0
+pulse_scheduler_availability_roster_reads_total{result="error"} 0
+pulse_scheduler_availability_roster_reads_total{result="targets"} 0
+`
+	if err := testutil.GatherAndCompare(reg, strings.NewReader(want), name); err != nil {
+		t.Fatal(err)
+	}
+}
 
 func TestSchedulerQueueScrapeCountsEachActiveQueueOnce(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {

@@ -564,6 +564,18 @@ checks the real exporter with both ordinary slots held in different phases and
 an older detached Availability read, covering an excess tick, cancellation,
 and each phase clearing without hiding the still-busy phase.
 
+`pulse_scheduler_availability_roster_reads_total` counts the built-in
+Availability planner's returned catalog reads once by fixed `result`:
+`error` for a failed load, `empty` for a successful load with no enabled
+local targets, and `targets` otherwise. It aggregates across monitors
+without labels for workspaces, checks, or errors. Skipped planning ticks,
+cleanup reads, and worker lookups are not counted. This is evidence about
+the read, not proof of queue admission, check success, or recovery. It does
+not change how failed loads, configured check assignments, or retired
+plans are handled. `TestSchedulerScrapeDistinguishesAvailabilityRosterFailureFromEmpty`
+exercises the built-in detached planner, real persistence with a failed
+read, and the Prometheus handler through failure, empty roster and recovery.
+
 Periodic cycles still prune alerts for removed Docker hosts and publish
 acknowledgements and recent resolutions. They do not log a Debug line on
 every unchanged acknowledgement or nonempty recent-resolution snapshot.
