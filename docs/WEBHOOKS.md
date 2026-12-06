@@ -215,8 +215,12 @@ the outcome filters (**All**, **Failures & retries**, **Held & deferred**,
 reset an empty filter view. Failed rows show their plain-language failure
 category (matching **Delivery rehearsal**) and attempt count when more than one
 attempt was made, held and deferred rows show their reason and explanation
-inline without hover, and grouped multi-alert deliveries expand to list every
-alert ID in the batch. A pending or held delivery is not a terminal failure.
+inline without hover alongside readable alert-type labels, and grouped
+multi-alert deliveries expand to list every alert ID in the batch. When you use
+**Rehearse alert delivery**, an **In progress** badge stays visible on the
+collapsed disclosure while a rehearsal is active, runs show formatted severity
+badges, and **Send recovery and finish rehearsal** closes the active rehearsal.
+A pending or held delivery is not a terminal failure.
 Quiet hours and other delivery policies can postpone it. There is no fixed
 delivery deadline promised by the attempt count.
 
@@ -244,10 +248,13 @@ and screenshots private; follow the [delivery evidence precautions](TROUBLESHOOT
 before sharing a manually redacted excerpt. A `REDACTED` marker is not proof
 that the remaining text is safe to post.
 
-Before choosing **Retry retained deliveries**, follow
-[retained-failure recovery](TROUBLESHOOTING.md#recover-retained-delivery-failures).
-It acts on all retained terminal failures, not just one webhook, and keeps their
-original destination settings. A successful **Test** uses current settings and
+Before choosing **Retry retained deliveries** or **Dismiss retained failures**,
+follow [retained-failure recovery](TROUBLESHOOTING.md#recover-retained-delivery-failures).
+Both actions open an inline confirmation panel (**Confirm retry** / **Cancel**
+or **Confirm dismiss** / **Cancel**) showing the retained-failure count before
+running. **Retry retained deliveries** acts on all retained terminal failures,
+not just one webhook, and keeps their original destination settings. A
+successful **Test** uses current settings and
 does not validate or resend those saved deliveries. Do not repeat tests or
 batch retries to diagnose rate limiting. A receiver can see a duplicate if an
 earlier request was accepted but Pulse did not receive its response; preserve
