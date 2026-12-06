@@ -707,6 +707,8 @@ class UpdateRecoveryDocsTest(unittest.TestCase):
         lxc = " ".join(section("UPGRADE_v6", "systemd and Proxmox LXC installs", "###").split())
         for phrase in (
             "memory-constrained Proxmox LXC",
+            "about 1 GiB of memory",
+            "Pulse keeps running while it is extracted",
             "`tmpfs`",
             "sudo systemctl stop pulse",
             f"]({anchor})",
@@ -716,6 +718,11 @@ class UpdateRecoveryDocsTest(unittest.TestCase):
 
         failed = " ".join(section("UPGRADE_v6", "Failed or interrupted upgrade", "###").split())
         for phrase in (
+            "**No progress reported for a while**",
+            "two minutes",
+            "last reported step, percentage, and local time",
+            "**Reload to check**",
+            "reloading the page does not stop the update",
             "Checksum verification passed",
             "`In progress`",
             "does not prove an updater is still running",
@@ -739,6 +746,11 @@ class UpdateRecoveryDocsTest(unittest.TestCase):
         lxc = " ".join(section("DEPLOYMENT_MODELS", "systemd and Proxmox LXC", "###").split())
         for phrase in (
             "memory-constrained Proxmox LXC",
+            "about 1 GiB of memory",
+            "Pulse keeps running while it is extracted",
+            "**No progress reported for a while**",
+            "two minutes",
+            "**Reload to check**",
             "df -hT / /tmp /var/lib/pulse",
             "`tmpfs`",
             "`In progress`",
