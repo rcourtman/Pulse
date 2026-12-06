@@ -36,6 +36,7 @@ func TestPodmanCPUCollectorHistoryAndAlerts(t *testing.T) {
 	})
 	for _, cpus := range []int{8, 4} {
 		t.Run(fmt.Sprintf("%d-cpu", cpus), func(t *testing.T) {
+			t.Parallel()
 			const reportToken = "podman-cpu-report-fixture.12345678"
 			const readToken = "podman-cpu-read-fixture.12345678"
 			reporter, err := config.NewAPITokenRecord(reportToken, "CPU report fixture", []string{config.ScopeDockerReport})

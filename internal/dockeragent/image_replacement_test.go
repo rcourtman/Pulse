@@ -40,6 +40,7 @@ func TestCollectContainerImageReplacementRefreshesRegistry(t *testing.T) {
 	})
 	for _, ref := range []string{"binwiederhier/ntfy:latest", "ghcr.io/mollyim/mollysocket:1"} {
 		t.Run(ref, func(t *testing.T) {
+			t.Parallel()
 			const readerToken = "image-replacement-read-fixture.12345678"
 			reader, err := config.NewAPITokenRecord(readerToken, "Image replacement fixture", []string{config.ScopeMonitoringRead})
 			if err != nil {
