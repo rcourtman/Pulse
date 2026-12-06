@@ -13,6 +13,7 @@ import (
 )
 
 func TestSaveAndLoadSSOConfig_CloneAndNilHandling(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 	cp := NewConfigPersistence(tempDir)
 	cp.crypto = nil
@@ -55,6 +56,7 @@ func TestSaveAndLoadSSOConfig_CloneAndNilHandling(t *testing.T) {
 }
 
 func TestSaveSSOConfig_ErrorPaths(t *testing.T) {
+	t.Parallel()
 	t.Run("mkdir error", func(t *testing.T) {
 		cp := NewConfigPersistence(t.TempDir())
 		cp.SetFileSystem(&mockFSError{
@@ -115,6 +117,7 @@ func TestSaveSSOConfig_ErrorPaths(t *testing.T) {
 }
 
 func TestLoadSSOConfig_MigratesLegacyOIDC(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 	cp := NewConfigPersistence(tempDir)
 	cp.crypto = nil
@@ -157,6 +160,7 @@ func TestLoadSSOConfig_MigratesLegacyOIDC(t *testing.T) {
 }
 
 func TestLoadSSOConfig_FallbackAndErrors(t *testing.T) {
+	t.Parallel()
 	t.Run("missing sso returns nil config", func(t *testing.T) {
 		cp := NewConfigPersistence(t.TempDir())
 		cp.crypto = nil
@@ -203,6 +207,7 @@ func TestLoadSSOConfig_FallbackAndErrors(t *testing.T) {
 }
 
 func TestLoadSSOConfigRejectsNullWithoutMigration(t *testing.T) {
+	t.Parallel()
 	for _, source := range []string{"modern", "legacy"} {
 		t.Run(source, func(t *testing.T) {
 			for _, storage := range []string{"plaintext", "encrypted"} {
@@ -246,6 +251,7 @@ func TestLoadSSOConfigRejectsNullWithoutMigration(t *testing.T) {
 }
 
 func TestLoadSSOConfigAcceptsAnEmptyObject(t *testing.T) {
+	t.Parallel()
 	cp := NewConfigPersistence(t.TempDir())
 	require.NotNil(t, cp.crypto)
 	require.NoError(t, os.WriteFile(cp.ssoFile, []byte(`{}`), 0o600))

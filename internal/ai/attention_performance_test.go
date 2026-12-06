@@ -13,6 +13,7 @@ import (
 )
 
 func TestAttentionProjectionLargeCardinalityKeepsResponseBounded(t *testing.T) {
+	t.Parallel()
 	const cardinality = 10_000
 	const guests = 2_000
 	now := time.Date(2026, 7, 19, 9, 0, 0, 0, time.UTC)

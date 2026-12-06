@@ -29,6 +29,7 @@ func (m MockThresholdProvider) GetTrueNASDiskTemperatureThreshold(string, string
 }
 
 func TestCalculatePatrolThresholds_Default(t *testing.T) {
+	t.Parallel()
 	// Test default behavior (exact mode)
 	provider := MockThresholdProvider{
 		NodeCPU:   80,
@@ -54,6 +55,7 @@ func TestCalculatePatrolThresholds_Default(t *testing.T) {
 }
 
 func TestCalculatePatrolThresholds_Proactive(t *testing.T) {
+	t.Parallel()
 	// Test proactive mode (warn BEFORE alert)
 	provider := MockThresholdProvider{
 		NodeCPU:   80,
@@ -76,6 +78,7 @@ func TestCalculatePatrolThresholds_Proactive(t *testing.T) {
 }
 
 func TestDefaultPatrolThresholds(t *testing.T) {
+	t.Parallel()
 	defaults := DefaultPatrolThresholds()
 
 	assert.Greater(t, defaults.NodeCPUWarning, defaults.NodeCPUWatch)
@@ -84,6 +87,7 @@ func TestDefaultPatrolThresholds(t *testing.T) {
 }
 
 func TestClampThreshold(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		input    float64
 		expected float64

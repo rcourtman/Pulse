@@ -36,6 +36,7 @@ func newFinalizedRun(t *testing.T, outcome InvestigationOutcome) *finalizedRun {
 // its record replaces the projection made when the plan was recorded, the
 // unified finding is published and the queued fix asks for approval.
 func TestFinalizeInvestigationRunFinalizesAFailedRunThatPlannedAFix(t *testing.T) {
+	t.Parallel()
 	run := newFinalizedRun(t, InvestigationOutcomeFixQueued)
 
 	// Core projects the plan onto the record while the run is still going.
@@ -70,6 +71,7 @@ func TestFinalizeInvestigationRunFinalizesAFailedRunThatPlannedAFix(t *testing.T
 // this one's close landed, is not finalized: its action would otherwise be
 // offered for approval under the newer run's outcome.
 func TestFinalizeInvestigationRunSkipsARunTheFindingNoLongerNames(t *testing.T) {
+	t.Parallel()
 	run := newFinalizedRun(t, InvestigationOutcomeFixQueued)
 	closed := time.Now()
 	older := &InvestigationSession{ID: "investigation-0", FindingID: "finding-1", SessionID: "chat-0",
@@ -86,6 +88,7 @@ func TestFinalizeInvestigationRunSkipsARunTheFindingNoLongerNames(t *testing.T) 
 // A run finalized twice, as when a late close lands after the stuck-run sweep
 // recovered the run, asks for approval once.
 func TestFinalizeInvestigationRunAsksForApprovalOnce(t *testing.T) {
+	t.Parallel()
 	run := newFinalizedRun(t, InvestigationOutcomeFixQueued)
 	closed := time.Now()
 	session := &InvestigationSession{ID: "investigation-1", FindingID: "finding-1", SessionID: "chat-1",
@@ -105,6 +108,7 @@ func TestFinalizeInvestigationRunAsksForApprovalOnce(t *testing.T) {
 // rejection. A run starts with no outcome, so one present at its close came
 // from the action lifecycle.
 func TestCompleteInvestigationKeepsAnOutcomeTheActionReached(t *testing.T) {
+	t.Parallel()
 	findings := NewFindingsStore()
 	findings.Add(runningInvestigationFinding("rejected", "chat-rejected", nil))
 	findings.Add(runningInvestigationFinding("unplanned", "chat-unplanned", nil))
@@ -130,6 +134,7 @@ func TestCompleteInvestigationKeepsAnOutcomeTheActionReached(t *testing.T) {
 // closed, such as one the stuck-run sweep gave up on, records the action's new
 // state without reopening the record that run's finalization closed.
 func TestRefreshDoesNotReopenAFinalizedRecord(t *testing.T) {
+	t.Parallel()
 	run := newFinalizedRun(t, InvestigationOutcomeFixQueued)
 	closed := time.Now()
 	running := &InvestigationSession{ID: "investigation-1", FindingID: "finding-1", SessionID: "chat-1",
@@ -156,6 +161,7 @@ func TestRefreshDoesNotReopenAFinalizedRecord(t *testing.T) {
 // (PublishFindingLifecycleUpdate), so a run that closes on a verified fix is
 // published without a second push.
 func TestFinalizeInvestigationRunLeavesActionOutcomePushesToReconciliation(t *testing.T) {
+	t.Parallel()
 	run := newFinalizedRun(t, InvestigationOutcomeFixVerified)
 	closed := time.Now()
 	session := &InvestigationSession{ID: "investigation-1", FindingID: "finding-1", SessionID: "chat-1",
@@ -175,6 +181,7 @@ func TestFinalizeInvestigationRunLeavesActionOutcomePushesToReconciliation(t *te
 // limit. The orchestrator's own session for a run past its limit is left as it
 // is, so the run's real close can still land and finalize it again.
 func TestRecoverStuckInvestigationsFinalizesTheRunsItRecovers(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 	closedAt := now.Add(-time.Second)
 	findings := NewFindingsStore()

@@ -65,6 +65,7 @@ func TestPatrolHistorySchedulePersistenceAndRetry(t *testing.T) {
 }
 
 func TestPatrolHistoryScheduleSurvivesFileReconstruction(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	want := time.Now().Add(5 * time.Minute).UTC()
 	store := NewPatrolRunHistoryStore(10)
@@ -147,6 +148,7 @@ func (m *mockPatrolHistoryPersistence) LoadPatrolRunHistory() ([]PatrolRunRecord
 }
 
 func TestNewPatrolRunHistoryStore(t *testing.T) {
+	t.Parallel()
 	// Test with positive maxRuns
 	store := NewPatrolRunHistoryStore(50)
 	if store == nil {
@@ -170,6 +172,7 @@ func TestNewPatrolRunHistoryStore(t *testing.T) {
 }
 
 func TestPatrolRunHistoryStore_Add(t *testing.T) {
+	t.Parallel()
 	store := NewPatrolRunHistoryStore(3)
 
 	run1 := PatrolRunRecord{ID: "run-1", StartedAt: time.Now()}
@@ -202,6 +205,7 @@ func TestPatrolRunHistoryStore_Add(t *testing.T) {
 }
 
 func TestPatrolRunHistoryStore_GetAll(t *testing.T) {
+	t.Parallel()
 	store := NewPatrolRunHistoryStore(10)
 
 	// Empty store
@@ -228,6 +232,7 @@ func TestPatrolRunHistoryStore_GetAll(t *testing.T) {
 }
 
 func TestPatrolRunHistoryStore_GetRecent(t *testing.T) {
+	t.Parallel()
 	store := NewPatrolRunHistoryStore(10)
 
 	store.Add(PatrolRunRecord{ID: "run-1"})
@@ -262,6 +267,7 @@ func TestPatrolRunHistoryStore_GetRecent(t *testing.T) {
 }
 
 func TestPatrolRunHistoryStore_GetByID(t *testing.T) {
+	t.Parallel()
 	store := NewPatrolRunHistoryStore(10)
 	store.Add(PatrolRunRecord{ID: "run-1"})
 	store.Add(PatrolRunRecord{ID: "run-2"})
@@ -280,6 +286,7 @@ func TestPatrolRunHistoryStore_GetByID(t *testing.T) {
 }
 
 func TestPatrolRunHistoryStore_Count(t *testing.T) {
+	t.Parallel()
 	store := NewPatrolRunHistoryStore(10)
 
 	if store.Count() != 0 {
@@ -299,6 +306,7 @@ func TestPatrolRunHistoryStore_Count(t *testing.T) {
 }
 
 func TestPatrolRunHistoryStore_SetPersistence(t *testing.T) {
+	t.Parallel()
 	store := NewPatrolRunHistoryStore(10)
 
 	// Create mock with existing runs
@@ -326,6 +334,7 @@ func TestPatrolRunHistoryStore_SetPersistence(t *testing.T) {
 }
 
 func TestPatrolHistoryPersistenceAdapter_NormalizesAlertIdentity(t *testing.T) {
+	t.Parallel()
 	tmp := t.TempDir()
 	persistence := config.NewConfigPersistence(tmp)
 	adapter := NewPatrolHistoryPersistenceAdapter(persistence)
@@ -357,6 +366,7 @@ func TestPatrolHistoryPersistenceAdapter_NormalizesAlertIdentity(t *testing.T) {
 }
 
 func TestPatrolHistoryPersistenceAdapterRetainsObjectiveTriggeredAllClear(t *testing.T) {
+	t.Parallel()
 	tmp := t.TempDir()
 	adapter := NewPatrolHistoryPersistenceAdapter(config.NewConfigPersistence(tmp))
 	observedAt := time.Date(2026, 8, 14, 2, 0, 0, 0, time.UTC)
@@ -396,6 +406,7 @@ func TestPatrolHistoryPersistenceAdapterRetainsObjectiveTriggeredAllClear(t *tes
 }
 
 func TestPatrolHistoryPersistenceAdapter_DoesNotPersistDemoRuns(t *testing.T) {
+	t.Parallel()
 	tmp := t.TempDir()
 	persistence := config.NewConfigPersistence(tmp)
 	adapter := NewPatrolHistoryPersistenceAdapter(persistence)
@@ -452,6 +463,7 @@ func TestPatrolHistoryPersistenceAdapter_DoesNotPersistDemoRuns(t *testing.T) {
 }
 
 func TestPatrolHistoryPersistenceAdapter_PrunesDemoRunsOnLoadOutsideDemoMode(t *testing.T) {
+	t.Parallel()
 	original := mockruntime.IsEnabled()
 	t.Cleanup(func() { mockruntime.SetEnabled(original) })
 	mockruntime.SetEnabled(false)
@@ -509,6 +521,7 @@ func TestPatrolHistoryPersistenceAdapter_PrunesDemoRunsOnLoadOutsideDemoMode(t *
 }
 
 func TestPatrolHistoryPersistenceAdapter_LoadPatrolRunHistoryCapsRuns(t *testing.T) {
+	t.Parallel()
 	records := make([]config.PatrolRunRecord, MaxPatrolRunHistory+10)
 	for i := range records {
 		records[i] = config.PatrolRunRecord{ID: fmt.Sprintf("run-%d", i)}
@@ -530,6 +543,7 @@ func TestPatrolHistoryPersistenceAdapter_LoadPatrolRunHistoryCapsRuns(t *testing
 }
 
 func TestPatrolRunHistoryStore_PersistenceStatusAndErrors(t *testing.T) {
+	t.Parallel()
 	store := NewPatrolRunHistoryStore(5)
 	store.saveDebounce = 0
 
@@ -569,6 +583,7 @@ func TestPatrolRunHistoryStore_PersistenceStatusAndErrors(t *testing.T) {
 }
 
 func TestConvertPatrolToolCalls(t *testing.T) {
+	t.Parallel()
 	aiCalls := []ToolCallRecord{
 		{
 			ID:        "call-1",
@@ -600,6 +615,7 @@ func TestConvertPatrolToolCalls(t *testing.T) {
 }
 
 func TestPatrolRunHistoryStore_SetPersistence_Nil(t *testing.T) {
+	t.Parallel()
 	store := NewPatrolRunHistoryStore(10)
 
 	// Setting nil persistence should not error
@@ -610,6 +626,7 @@ func TestPatrolRunHistoryStore_SetPersistence_Nil(t *testing.T) {
 }
 
 func TestPatrolRunHistoryStore_SetPersistence_TrimToMax(t *testing.T) {
+	t.Parallel()
 	store := NewPatrolRunHistoryStore(2) // Only allow 2 runs
 
 	// Create mock with more runs than maxRuns
@@ -634,6 +651,7 @@ func TestPatrolRunHistoryStore_SetPersistence_TrimToMax(t *testing.T) {
 }
 
 func TestPatrolRunHistoryStore_SetPersistence_LoadError(t *testing.T) {
+	t.Parallel()
 	store := NewPatrolRunHistoryStore(10)
 	mockPersistence := &mockPatrolHistoryPersistence{
 		loadErr: errors.New("load failed"),
@@ -646,6 +664,7 @@ func TestPatrolRunHistoryStore_SetPersistence_LoadError(t *testing.T) {
 }
 
 func TestPatrolRunHistoryStore_FlushPersistence(t *testing.T) {
+	t.Parallel()
 	store := NewPatrolRunHistoryStore(10)
 
 	mockPersistence := &mockPatrolHistoryPersistence{}
@@ -666,6 +685,7 @@ func TestPatrolRunHistoryStore_FlushPersistence(t *testing.T) {
 }
 
 func TestPatrolRunHistoryStore_FlushPersistence_NoPersistence(t *testing.T) {
+	t.Parallel()
 	store := NewPatrolRunHistoryStore(10)
 
 	store.Add(PatrolRunRecord{ID: "run-1"})
@@ -753,6 +773,7 @@ func TestPatrolRunHistoryStore_ScheduleSave_Error(t *testing.T) {
 }
 
 func TestPatrolRunHistoryStore_ScheduleSave_NoPersistence(t *testing.T) {
+	t.Parallel()
 	store := NewPatrolRunHistoryStore(10)
 
 	// Add without persistence - should not panic
@@ -765,6 +786,7 @@ func TestPatrolRunHistoryStore_ScheduleSave_NoPersistence(t *testing.T) {
 }
 
 func TestPatrolHistoryPersistenceAdapter_SaveAndLoad(t *testing.T) {
+	t.Parallel()
 	tmp := t.TempDir()
 	persistence := config.NewConfigPersistence(tmp)
 
@@ -826,6 +848,7 @@ func TestPatrolHistoryPersistenceAdapter_SaveAndLoad(t *testing.T) {
 }
 
 func TestPatrolHistoryPersistenceAdapter_PreservesEmptySnapshotsAndParityFields(t *testing.T) {
+	t.Parallel()
 	tmp := t.TempDir()
 	persistence := config.NewConfigPersistence(tmp)
 	adapter := NewPatrolHistoryPersistenceAdapter(persistence)
@@ -910,6 +933,7 @@ func TestPatrolHistoryPersistenceAdapter_PreservesEmptySnapshotsAndParityFields(
 }
 
 func TestPatrolHistoryPersistenceAdapter_LoadError(t *testing.T) {
+	t.Parallel()
 	tmp := t.TempDir()
 	persistence := config.NewConfigPersistence(tmp)
 	adapter := NewPatrolHistoryPersistenceAdapter(persistence)

@@ -8,6 +8,7 @@ import (
 )
 
 func TestRecordUnifiedResourceExport_UsesCanonicalPrivacyHelpers(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name           string
 		counts         map[unifiedresources.ResourceSensitivity]int

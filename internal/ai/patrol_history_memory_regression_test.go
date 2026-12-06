@@ -9,6 +9,7 @@ import (
 )
 
 func TestPatrolRunHistoryMemoryStability(t *testing.T) {
+	t.Parallel()
 	if testing.Short() {
 		t.Skip("skipping memory regression in short mode")
 	}

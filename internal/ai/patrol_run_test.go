@@ -17,6 +17,7 @@ import (
 // --- filterStateByScope tests ---
 
 func TestFilterStateByScope_NoScope(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 	state := models.StateSnapshot{
 		Nodes: []models.Node{{ID: "n1", Name: "node-1"}},
@@ -35,6 +36,7 @@ func TestFilterStateByScope_NoScope(t *testing.T) {
 }
 
 func TestResolvePatrolScopeExpandsCanonicalUnifiedIDToSourceResource(t *testing.T) {
+	t.Parallel()
 	snapshot := models.StateSnapshot{VMs: []models.VM{{ID: "source-vm-401", Name: "web", VMID: 401}}}
 	registry := unifiedresources.NewRegistry(nil)
 	registry.IngestSnapshot(snapshot)
@@ -60,6 +62,7 @@ func TestResolvePatrolScopeExpandsCanonicalUnifiedIDToSourceResource(t *testing.
 }
 
 func TestResolvePatrolScopePreservesCanonicalAvailabilityEndpoint(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	endpoint := unifiedresources.Resource{
 		ID:       "network-endpoint-jellyfin",
@@ -119,6 +122,7 @@ func TestResolvePatrolScopePreservesCanonicalAvailabilityEndpoint(t *testing.T) 
 }
 
 func TestResolvePatrolScopeRejectsUnmatchedAndAmbiguousAliases(t *testing.T) {
+	t.Parallel()
 	state := newPatrolRuntimeState(models.StateSnapshot{VMs: []models.VM{
 		{ID: "vm-1", Name: "duplicate", VMID: 1},
 		{ID: "vm-2", Name: "duplicate", VMID: 2},
@@ -136,6 +140,7 @@ func TestResolvePatrolScopeRejectsUnmatchedAndAmbiguousAliases(t *testing.T) {
 }
 
 func TestResolvePatrolScopeCanonicalIDOutranksAliasCollision(t *testing.T) {
+	t.Parallel()
 	state := newPatrolRuntimeState(models.StateSnapshot{VMs: []models.VM{
 		{ID: "vm-canonical", Name: "primary", VMID: 1},
 		{ID: "vm-other", Name: "vm-canonical", VMID: 2},
@@ -151,6 +156,7 @@ func TestResolvePatrolScopeCanonicalIDOutranksAliasCollision(t *testing.T) {
 }
 
 func TestResolvePatrolScopeResolvesDockerAlertResourceIDs(t *testing.T) {
+	t.Parallel()
 	// A container reported without an ID alerts under its own name reference,
 	// so the host's reference stays unambiguous.
 	snapshot := models.StateSnapshot{DockerHosts: []models.DockerHost{{
@@ -194,6 +200,7 @@ func TestResolvePatrolScopeResolvesDockerAlertResourceIDs(t *testing.T) {
 }
 
 func TestFullPatrolWithoutCoverage(t *testing.T) {
+	t.Parallel()
 	for _, trigger := range []TriggerReason{TriggerReasonScheduled, TriggerReasonManual, TriggerReasonStartup} {
 		t.Run(string(trigger), func(t *testing.T) {
 			ps := NewPatrolService(nil, &mockStateProvider{})
@@ -215,6 +222,7 @@ func TestFullPatrolWithoutCoverage(t *testing.T) {
 }
 
 func TestNoResourceCoverageCodeSurvivesHistoryAndAPIEncoding(t *testing.T) {
+	t.Parallel()
 	adapter := NewPatrolHistoryPersistenceAdapter(config.NewConfigPersistence(t.TempDir()))
 	run := PatrolRunRecord{ID: "empty", Type: "patrol", Status: "error", CompletedAt: time.Now(), ErrorCount: 1, ErrorCode: patrolRunErrorNoResources}
 	if err := adapter.SavePatrolRunHistory([]PatrolRunRecord{run}); err != nil {
@@ -237,6 +245,7 @@ func TestNoResourceCoverageCodeSurvivesHistoryAndAPIEncoding(t *testing.T) {
 }
 
 func TestEmptyPatrolVerdictRestoredFromHistory(t *testing.T) {
+	t.Parallel()
 	old := PatrolRunRecord{ID: "empty", Type: "patrol", CompletedAt: time.Now(), Status: "healthy", FindingsSummary: "All healthy", InputTokens: 123,
 		AIAnalysis: "### Infrastructure Status\nPatrol scanned.\n### Actions Taken\n- No findings reported — all clear.\n### Observations\nNo metrics available."}
 	covered := old
@@ -257,6 +266,7 @@ func TestEmptyPatrolVerdictRestoredFromHistory(t *testing.T) {
 }
 
 func TestRunScopedPatrolPersistsZeroMatchFailure(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, &mockStateProvider{state: models.StateSnapshot{
 		Nodes: []models.Node{{ID: "node-1", Name: "pve-1"}},
 	}})
@@ -279,6 +289,7 @@ func TestRunScopedPatrolPersistsZeroMatchFailure(t *testing.T) {
 }
 
 func TestPatrolFindingSummaryForRunExcludesSupportingResourceFindings(t *testing.T) {
+	t.Parallel()
 	summary := patrolFindingSummaryForRun([]*Finding{
 		{ID: "run-owned", ResourceID: "container-target", Severity: FindingSeverityWarning},
 		{ID: "supporting-context", ResourceID: "agent-host", Severity: FindingSeverityCritical},
@@ -289,6 +300,7 @@ func TestPatrolFindingSummaryForRunExcludesSupportingResourceFindings(t *testing
 }
 
 func TestFilterStateByScope_ByResourceID(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 	state := models.StateSnapshot{
 		Nodes: []models.Node{
@@ -312,6 +324,7 @@ func TestFilterStateByScope_ByResourceID(t *testing.T) {
 }
 
 func TestFilterStateByScope_ByResourceName(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 	state := models.StateSnapshot{
 		Nodes: []models.Node{
@@ -335,6 +348,7 @@ func TestFilterStateByScope_ByResourceName(t *testing.T) {
 }
 
 func TestFilterStateByScope_ByType_VM(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 	state := models.StateSnapshot{
 		Nodes: []models.Node{{ID: "n1", Name: "node-1"}},
@@ -355,6 +369,7 @@ func TestFilterStateByScope_ByType_VM(t *testing.T) {
 }
 
 func TestFilterStateByScope_TypeAliasesRejected(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 	state := models.StateSnapshot{
 		VMs:        []models.VM{{ID: "vm1", Name: "vm-1"}},
@@ -463,6 +478,7 @@ func TestFilterStateByScope_TypeAliasesRejected(t *testing.T) {
 }
 
 func TestFilterStateByScope_AppContainerAlias(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 	state := models.StateSnapshot{
 		DockerHosts: []models.DockerHost{
@@ -492,6 +508,7 @@ func TestFilterStateByScope_AppContainerAlias(t *testing.T) {
 }
 
 func TestFilterStateByScope_DockerHost(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 	state := models.StateSnapshot{
 		DockerHosts: []models.DockerHost{
@@ -540,6 +557,7 @@ func TestFilterStateByScope_DockerHost(t *testing.T) {
 }
 
 func TestFilterStateByScope_DockerContainerOnly(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 	state := models.StateSnapshot{
 		DockerHosts: []models.DockerHost{
@@ -592,6 +610,7 @@ func TestFilterStateByScope_DockerContainerOnly(t *testing.T) {
 }
 
 func TestFilterStateByScope_Storage(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 	state := models.StateSnapshot{
 		Storage: []models.Storage{
@@ -614,6 +633,7 @@ func TestFilterStateByScope_Storage(t *testing.T) {
 }
 
 func TestFilterStateByScope_Hosts(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 	state := models.StateSnapshot{
 		Hosts: []models.Host{
@@ -636,6 +656,7 @@ func TestFilterStateByScope_Hosts(t *testing.T) {
 }
 
 func TestFilterStateByScope_PBS(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 	state := models.StateSnapshot{
 		PBSInstances: []models.PBSInstance{
@@ -667,6 +688,7 @@ func TestFilterStateByScope_PBS(t *testing.T) {
 }
 
 func TestFilterStateByScope_Kubernetes(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 	state := models.StateSnapshot{
 		KubernetesClusters: []models.KubernetesCluster{
@@ -689,6 +711,7 @@ func TestFilterStateByScope_Kubernetes(t *testing.T) {
 }
 
 func TestFilterStateByScope_PreservesScopedMetadataOnly(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 	now := time.Now()
 	state := models.StateSnapshot{
@@ -764,6 +787,7 @@ func TestFilterStateByScope_PreservesScopedMetadataOnly(t *testing.T) {
 // snapshot of one connection's VM 100 stays out of a run scoped to the other
 // connection's VM 100, and a snapshot the evidence leaves unsettled is nobody's.
 func TestFilterStateByScope_KeepsSnapshotsOfTheScopedGuestOnly(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 	now := time.Now()
 	state := models.StateSnapshot{
@@ -790,6 +814,7 @@ func TestFilterStateByScope_KeepsSnapshotsOfTheScopedGuestOnly(t *testing.T) {
 }
 
 func TestFilterStateByScope_RebuildsScopedProviders(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 
 	state := patrolRuntimeState{
@@ -886,6 +911,7 @@ func TestFilterStateByScope_RebuildsScopedProviders(t *testing.T) {
 }
 
 func TestPatrolRuntimeResourceHelpers_PrepareCanonicalInventory(t *testing.T) {
+	t.Parallel()
 	nodeView := unifiedresources.NewNodeView(&unifiedresources.Resource{
 		ID:   "node-1",
 		Name: "node-a",
@@ -1025,6 +1051,7 @@ func TestPatrolRuntimeResourceHelpers_PrepareCanonicalInventory(t *testing.T) {
 }
 
 func TestPatrolUpdateSafetyDockerHosts_UsesReadStateDockerHosts(t *testing.T) {
+	t.Parallel()
 	readStateForDigest := func(digest string) unifiedresources.ReadState {
 		registry := unifiedresources.NewRegistry(nil)
 		registry.IngestSnapshot(models.StateSnapshot{
@@ -1077,6 +1104,7 @@ func TestPatrolUpdateSafetyDockerHosts_UsesReadStateDockerHosts(t *testing.T) {
 }
 
 func TestPatrolRuntimeState_WithDerivedProviders_UsesResourceInventoryOnly(t *testing.T) {
+	t.Parallel()
 	state := patrolRuntimeState{
 		Nodes: []models.Node{
 			{ID: "node-1", Name: "node-a"},
@@ -1125,6 +1153,7 @@ func TestPatrolRuntimeState_WithDerivedProviders_UsesResourceInventoryOnly(t *te
 }
 
 func TestNewPatrolRuntimeState_NormalizesCollections(t *testing.T) {
+	t.Parallel()
 	state := newPatrolRuntimeState(models.StateSnapshot{})
 
 	if state.Nodes == nil {
@@ -1142,6 +1171,7 @@ func TestNewPatrolRuntimeState_NormalizesCollections(t *testing.T) {
 }
 
 func TestPatrolService_CurrentPatrolRuntimeState_UsesNormalizedEmptyState(t *testing.T) {
+	t.Parallel()
 	service := &PatrolService{}
 
 	state := service.currentPatrolRuntimeState()
@@ -1154,6 +1184,7 @@ func TestPatrolService_CurrentPatrolRuntimeState_UsesNormalizedEmptyState(t *tes
 }
 
 func TestFilterStateByScope_WhitespaceInIDs(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 	state := models.StateSnapshot{
 		Nodes: []models.Node{{ID: "n1", Name: "node-1"}},
@@ -1171,6 +1202,7 @@ func TestFilterStateByScope_WhitespaceInIDs(t *testing.T) {
 }
 
 func TestFilterStateByScope_EmptyIDsIgnored(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 	state := models.StateSnapshot{
 		Nodes: []models.Node{{ID: "n1", Name: "node-1"}},
@@ -1187,6 +1219,7 @@ func TestFilterStateByScope_EmptyIDsIgnored(t *testing.T) {
 }
 
 func TestFilterStateByScope_CaseInsensitiveTypes(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 	state := models.StateSnapshot{
 		Nodes: []models.Node{{ID: "n1", Name: "node-1"}},
@@ -1204,6 +1237,7 @@ func TestFilterStateByScope_CaseInsensitiveTypes(t *testing.T) {
 // --- tryStartRun / endRun tests ---
 
 func TestTryStartRun_Basic(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 
 	if !ps.tryStartRun("full") {
@@ -1222,6 +1256,7 @@ func TestTryStartRun_Basic(t *testing.T) {
 }
 
 func TestTryStartRun_Concurrent(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 
 	var wg sync.WaitGroup
@@ -1259,6 +1294,7 @@ func TestTryStartRun_Concurrent(t *testing.T) {
 // --- Subscribe / Unsubscribe ---
 
 func TestSubscribeUnsubscribe(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 
 	ch1 := ps.SubscribeToStream()
@@ -1294,6 +1330,7 @@ func TestSubscribeUnsubscribe(t *testing.T) {
 }
 
 func TestSubscribeToStream_ReceivesCurrentState(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 
 	// Set active streaming state
@@ -1325,6 +1362,7 @@ func TestSubscribeToStream_ReceivesCurrentState(t *testing.T) {
 // --- broadcast ---
 
 func TestBroadcast_MultipleSubscribers(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 
 	ch1 := ps.SubscribeToStream()
@@ -1351,6 +1389,7 @@ func TestBroadcast_MultipleSubscribers(t *testing.T) {
 }
 
 func TestBroadcast_StaleSubscriberRemoved(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 
 	// Create a subscriber with a full buffer
@@ -1380,6 +1419,7 @@ func TestBroadcast_StaleSubscriberRemoved(t *testing.T) {
 }
 
 func TestSubscribeToStreamFrom_ReplaysBufferedEvents(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 	ps.resetStreamForRun("run-1")
 
@@ -1433,6 +1473,7 @@ func TestSubscribeToStreamFrom_ReplaysBufferedEvents(t *testing.T) {
 }
 
 func TestSubscribeToStreamFrom_BufferRotatedSnapshot(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 	ps.resetStreamForRun("run-1")
 	ps.setStreamPhase("analyzing")
@@ -1470,6 +1511,7 @@ func TestSubscribeToStreamFrom_BufferRotatedSnapshot(t *testing.T) {
 }
 
 func TestSubscribeToStreamFrom_BufferRotatedSnapshotNotDuplicated(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 	ps.resetStreamForRun("run-1")
 	ps.setStreamPhase("analyzing")
@@ -1505,6 +1547,7 @@ func TestSubscribeToStreamFrom_BufferRotatedSnapshotNotDuplicated(t *testing.T) 
 }
 
 func TestSubscribeToStreamFrom_ChurnDoesNotLeakSubscribers(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 
 	const workers = 12
@@ -1633,6 +1676,7 @@ func TestBroadcast_RecordsBackpressureDropMetric(t *testing.T) {
 }
 
 func TestStreamOutput_TruncatesTailAndSnapshotMarksIt(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 	ps.resetStreamForRun("run-1")
 	ps.setStreamPhase("analyzing")
@@ -1671,6 +1715,7 @@ func TestStreamOutput_TruncatesTailAndSnapshotMarksIt(t *testing.T) {
 // --- generateFindingID ---
 
 func TestGenerateFindingID_Deterministic(t *testing.T) {
+	t.Parallel()
 	id1 := generateFindingID("res-1", "performance", "high-cpu")
 	id2 := generateFindingID("res-1", "performance", "high-cpu")
 
@@ -1680,6 +1725,7 @@ func TestGenerateFindingID_Deterministic(t *testing.T) {
 }
 
 func TestGenerateFindingID_Different(t *testing.T) {
+	t.Parallel()
 	id1 := generateFindingID("res-1", "performance", "high-cpu")
 	id2 := generateFindingID("res-2", "performance", "high-cpu")
 	id3 := generateFindingID("res-1", "reliability", "high-cpu")
@@ -1697,6 +1743,7 @@ func TestGenerateFindingID_Different(t *testing.T) {
 }
 
 func TestGenerateFindingID_Length(t *testing.T) {
+	t.Parallel()
 	id := generateFindingID("res-1", "performance", "high-cpu")
 	// sha256[:8] = 8 bytes = 16 hex chars
 	if len(id) != 16 {
@@ -1707,12 +1754,14 @@ func TestGenerateFindingID_Length(t *testing.T) {
 // --- joinParts (already tested in patrol_test.go, but verify here for completeness) ---
 
 func TestJoinParts_Zero(t *testing.T) {
+	t.Parallel()
 	if joinParts(nil) != "" {
 		t.Error("expected empty string for nil")
 	}
 }
 
 func TestJoinParts_Three(t *testing.T) {
+	t.Parallel()
 	result := joinParts([]string{"a", "b", "c"})
 	if result != "a, b, and c" {
 		t.Errorf("expected 'a, b, and c', got %q", result)
@@ -1722,6 +1771,7 @@ func TestJoinParts_Three(t *testing.T) {
 // --- GetStatus ---
 
 func TestGetStatus_Running(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 
 	// Simulate a run in progress
@@ -1745,6 +1795,7 @@ func TestGetStatus_Running(t *testing.T) {
 }
 
 func TestGetStatus_NextPatrolAt(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 
 	// Set nextScheduledAt so nextPatrolAt is returned
@@ -1764,6 +1815,7 @@ func TestGetStatus_NextPatrolAt(t *testing.T) {
 }
 
 func TestGetStatus_NextPatrolAt_IndependentOfLastPatrol(t *testing.T) {
+	t.Parallel()
 	// nextScheduledAt should drive NextPatrolAt, not lastFullPatrol + interval.
 	// This is the scenario that was previously broken: user changes interval
 	// mid-cycle, lastFullPatrol is old, so lastFullPatrol+newInterval could be in the past.
@@ -1792,6 +1844,7 @@ func TestGetStatus_NextPatrolAt_IndependentOfLastPatrol(t *testing.T) {
 }
 
 func TestGetStatus_NextPatrolAt_NilWhenNotScheduled(t *testing.T) {
+	t.Parallel()
 	// Before the patrol loop starts, nextScheduledAt is zero — no NextPatrolAt should be returned.
 	ps := NewPatrolService(nil, nil)
 
@@ -1802,6 +1855,7 @@ func TestGetStatus_NextPatrolAt_NilWhenNotScheduled(t *testing.T) {
 }
 
 func TestGetStatus_Disabled(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 
 	ps.SetConfig(PatrolConfig{Enabled: false})
@@ -1821,6 +1875,7 @@ func TestGetStatus_Disabled(t *testing.T) {
 }
 
 func TestGetStatus_BlockedReason(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 
 	ps.setBlockedReason("circuit breaker is open")
@@ -1841,6 +1896,7 @@ func TestGetStatus_BlockedReason(t *testing.T) {
 }
 
 func TestInitialPatrolSchedule_IgnoresRecentScopedErrorRun(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 	p := NewPatrolService(nil, nil)
 	p.runHistoryStore.Add(PatrolRunRecord{
@@ -1854,6 +1910,7 @@ func TestInitialPatrolSchedule_IgnoresRecentScopedErrorRun(t *testing.T) {
 }
 
 func TestInitialPatrolSchedule_ResumesAfterRecentSuccessfulFullRun(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 	p := NewPatrolService(nil, nil)
 	p.runHistoryStore.Add(PatrolRunRecord{
@@ -1869,6 +1926,7 @@ func TestInitialPatrolSchedule_ResumesAfterRecentSuccessfulFullRun(t *testing.T)
 // --- appendStreamContent ---
 
 func TestAppendStreamContent(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 	ch := ps.SubscribeToStream()
 	defer ps.UnsubscribeFromStream(ch)
@@ -1897,6 +1955,7 @@ func TestAppendStreamContent(t *testing.T) {
 // --- setStreamPhase ---
 
 func TestSetStreamPhase_ResetClearsOutput(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 
 	ps.setStreamPhase("analyzing")
@@ -1921,6 +1980,7 @@ func TestSetStreamPhase_ResetClearsOutput(t *testing.T) {
 // --- isResourceOnline (heuristic alert resolution) ---
 
 func TestIsResourceOnline_Node(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 	state := models.StateSnapshot{
 		Nodes: []models.Node{
@@ -1941,6 +2001,7 @@ func TestIsResourceOnline_Node(t *testing.T) {
 }
 
 func TestIsResourceOnline_VM(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 	state := models.StateSnapshot{
 		VMs: []models.VM{
@@ -1961,6 +2022,7 @@ func TestIsResourceOnline_VM(t *testing.T) {
 }
 
 func TestIsResourceOnline_SystemContainer(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 	state := models.StateSnapshot{
 		Containers: []models.Container{
@@ -1975,6 +2037,7 @@ func TestIsResourceOnline_SystemContainer(t *testing.T) {
 }
 
 func TestIsResourceOnline_AppContainer(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 	state := models.StateSnapshot{
 		DockerHosts: []models.DockerHost{
@@ -1999,6 +2062,7 @@ func TestIsResourceOnline_AppContainer(t *testing.T) {
 }
 
 func TestIsResourceOnline_Agent(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 	state := models.StateSnapshot{
 		Hosts: []models.Host{
@@ -2019,6 +2083,7 @@ func TestIsResourceOnline_Agent(t *testing.T) {
 }
 
 func TestIsResourceOnline_TrueNAS(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 	state := models.StateSnapshot{
 		Hosts: []models.Host{
@@ -2039,6 +2104,7 @@ func TestIsResourceOnline_TrueNAS(t *testing.T) {
 }
 
 func TestIsResourceOnline_UnknownType(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 	state := models.StateSnapshot{}
 
@@ -2051,6 +2117,7 @@ func TestIsResourceOnline_UnknownType(t *testing.T) {
 // --- getCurrentMetricValue ---
 
 func TestGetCurrentMetricValue_Node(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 	state := models.StateSnapshot{
 		Nodes: []models.Node{
@@ -2072,6 +2139,7 @@ func TestGetCurrentMetricValue_Node(t *testing.T) {
 }
 
 func TestGetCurrentMetricValue_NotFound(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 	state := models.StateSnapshot{}
 
@@ -2083,6 +2151,7 @@ func TestGetCurrentMetricValue_NotFound(t *testing.T) {
 }
 
 func TestGetCurrentMetricValue_AppContainer(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 	state := models.StateSnapshot{
 		DockerHosts: []models.DockerHost{
@@ -2108,6 +2177,7 @@ func TestGetCurrentMetricValue_AppContainer(t *testing.T) {
 }
 
 func TestGetCurrentMetricValue_Agent(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 	state := models.StateSnapshot{
 		Hosts: []models.Host{
@@ -2129,6 +2199,7 @@ func TestGetCurrentMetricValue_Agent(t *testing.T) {
 }
 
 func TestGetCurrentMetricValue_Storage(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 	state := models.StateSnapshot{
 		Storage: []models.Storage{
@@ -2144,6 +2215,7 @@ func TestGetCurrentMetricValue_Storage(t *testing.T) {
 }
 
 func TestGetCurrentMetricValue_UsesReadStateWhenLegacySlicesEmpty(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 	state := newPatrolRuntimeState(models.StateSnapshot{})
 	nodeView := unifiedresources.NewNodeView(&unifiedresources.Resource{
@@ -2173,6 +2245,7 @@ func TestGetCurrentMetricValue_UsesReadStateWhenLegacySlicesEmpty(t *testing.T) 
 }
 
 func TestIsResourceOnline_UsesReadStateWhenLegacySlicesEmpty(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 	state := newPatrolRuntimeState(models.StateSnapshot{})
 	hostView := unifiedresources.NewHostView(&unifiedresources.Resource{
@@ -2192,6 +2265,7 @@ func TestIsResourceOnline_UsesReadStateWhenLegacySlicesEmpty(t *testing.T) {
 }
 
 func TestIsResourceOnline_UsesReadStateForTrueNASWhenLegacySlicesEmpty(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 	state := newPatrolRuntimeState(models.StateSnapshot{})
 	hostView := unifiedresources.NewHostView(&unifiedresources.Resource{
@@ -2212,6 +2286,7 @@ func TestIsResourceOnline_UsesReadStateForTrueNASWhenLegacySlicesEmpty(t *testin
 }
 
 func TestGetResourceCurrentState_UsesReadStateWhenLegacySlicesEmpty(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 	state := newPatrolRuntimeState(models.StateSnapshot{})
 	storageView := unifiedresources.NewStoragePoolView(&unifiedresources.Resource{
@@ -2232,6 +2307,7 @@ func TestGetResourceCurrentState_UsesReadStateWhenLegacySlicesEmpty(t *testing.T
 }
 
 func TestAlertResolutionHelpers_UseReadStateForAppContainer(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 	state := newPatrolRuntimeState(models.StateSnapshot{})
 	parentID := "docker-1"
@@ -2269,6 +2345,7 @@ func TestAlertResolutionHelpers_UseReadStateForAppContainer(t *testing.T) {
 // Alerts whose trigger condition may have cleared go to model review; without
 // a model available, nothing resolves — local state never resolves an alert.
 func TestReviewAndResolveAlerts_ClearedConditionsDoNotResolveWithoutAI(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 	resolver := &mockAlertResolver{
 		alerts: []AlertInfo{
@@ -2327,6 +2404,7 @@ func TestReviewAndResolveAlerts_ClearedConditionsDoNotResolveWithoutAI(t *testin
 }
 
 func TestAlertStillFiring_StorageStillHigh(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 	state := models.StateSnapshot{
 		Storage: []models.Storage{
@@ -2355,6 +2433,7 @@ func TestAlertStillFiring_StorageStillHigh(t *testing.T) {
 // 90.0 percentage threshold — under the still-firing gate that would send every
 // high-CPU alert to a pointless model review on every run.
 func TestAlertStillFiring_CPUScaleRegression(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 	state := models.StateSnapshot{
 		Nodes: []models.Node{
@@ -2378,6 +2457,7 @@ func TestAlertStillFiring_CPUScaleRegression(t *testing.T) {
 }
 
 func TestGetCurrentMetricValue_CPUScalePercent(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 
 	// Node CPU
@@ -2411,6 +2491,7 @@ func TestGetCurrentMetricValue_CPUScalePercent(t *testing.T) {
 // --- reviewAndResolveAlerts ---
 
 func TestReviewAndResolveAlerts_NilResolver(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 	state := models.StateSnapshot{}
 
@@ -2421,6 +2502,7 @@ func TestReviewAndResolveAlerts_NilResolver(t *testing.T) {
 }
 
 func TestReviewAndResolveAlerts_NoActiveAlerts(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 	resolver := &mockAlertResolver{alerts: nil}
 	ps.mu.Lock()
@@ -2435,6 +2517,7 @@ func TestReviewAndResolveAlerts_NoActiveAlerts(t *testing.T) {
 }
 
 func TestReviewAndResolveAlerts_SkipsRecentAlerts(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 	resolver := &mockAlertResolver{
 		alerts: []AlertInfo{

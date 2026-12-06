@@ -63,6 +63,7 @@ func (m *patrolMockChatService) GetExecutor() *tools.PulseToolExecutor {
 }
 
 func TestPatrolService_DismissFinding(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 	f := &Finding{
 		ID:           "f1",
@@ -93,6 +94,7 @@ func TestPatrolService_DismissFinding(t *testing.T) {
 }
 
 func TestPatrolService_DismissFinding_RejectsPatrolRuntimeFinding(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 	f := &Finding{
 		ID:           "runtime-1",
@@ -127,6 +129,7 @@ func TestPatrolService_DismissFinding_RejectsPatrolRuntimeFinding(t *testing.T) 
 }
 
 func TestPatrolService_RejectManualActionForRuntimeFindingUsesProviderSettingsGuidance(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 	ps.findings.Add(&Finding{
 		ID:           "runtime-1",
@@ -153,6 +156,7 @@ func TestPatrolService_RejectManualActionForRuntimeFindingUsesProviderSettingsGu
 }
 
 func TestPatrolFindingCreatorAdapter_IsActionable(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 
 	lowState := models.StateSnapshot{
@@ -211,6 +215,7 @@ func TestPatrolFindingCreatorAdapter_IsActionable(t *testing.T) {
 }
 
 func TestPatrolService_ForcePatrol_RecordsRun(t *testing.T) {
+	t.Parallel()
 	persistence := config.NewConfigPersistence(t.TempDir())
 	svc := NewService(persistence, nil)
 	svc.cfg = &config.AIConfig{Enabled: true, PatrolModel: "mock:model"}
@@ -273,6 +278,7 @@ func TestPatrolService_ForcePatrol_RecordsRun(t *testing.T) {
 }
 
 func TestVerifyFixResolved_UsesReadStateWithoutSnapshotProvider(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 	ps.thresholds = PatrolThresholds{NodeCPUWarning: 90}
 
@@ -300,6 +306,7 @@ func TestVerifyFixResolved_UsesReadStateWithoutSnapshotProvider(t *testing.T) {
 }
 
 func TestVerifyFixResolved_RecordsVerificationAsActivityWithoutReplacingLastFullPatrol(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 	ps.thresholds = PatrolThresholds{NodeCPUWarning: 90}
 
@@ -360,6 +367,7 @@ func TestVerifyFixResolved_RecordsVerificationAsActivityWithoutReplacingLastFull
 }
 
 func TestVerifyFixResolved_WithoutRuntimeStateFailsClosed(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 
 	verified, err := ps.VerifyFixResolved(context.Background(), "node-1", "node", "cpu-high", "")
@@ -375,6 +383,7 @@ func TestVerifyFixResolved_WithoutRuntimeStateFailsClosed(t *testing.T) {
 }
 
 func TestExecuteToolCallTreatsSharedApprovalAndPolicyMarkersAsInconclusive(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name        string
 		resultText  string
@@ -423,6 +432,7 @@ func TestExecuteToolCallTreatsSharedApprovalAndPolicyMarkersAsInconclusive(t *te
 // --- Configurable threshold tests ---
 
 func TestActionabilityThreshold_DefaultFallback(t *testing.T) {
+	t.Parallel()
 	// Zero thresholds → should fall back to old defaults (50/60/70)
 	ps := NewPatrolService(nil, nil)
 	ps.thresholds = PatrolThresholds{} // all zero
@@ -447,6 +457,7 @@ func TestActionabilityThreshold_DefaultFallback(t *testing.T) {
 }
 
 func TestActionabilityThreshold_CustomThresholds(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 	ps.thresholds = PatrolThresholds{
 		NodeCPUWatch:   65,
@@ -479,6 +490,7 @@ func TestActionabilityThreshold_CustomThresholds(t *testing.T) {
 }
 
 func TestIsActionable_CustomThresholdsRespected(t *testing.T) {
+	t.Parallel()
 	// Set a high CPU watch threshold (85%) - value at 60% should be rejected
 	ps := NewPatrolService(nil, nil)
 	ps.thresholds = PatrolThresholds{NodeCPUWatch: 85}
@@ -513,6 +525,7 @@ func TestIsActionable_CustomThresholdsRespected(t *testing.T) {
 }
 
 func TestIsActionable_NodeMemoryUsesNodeThreshold(t *testing.T) {
+	t.Parallel()
 	// A node at 78% memory should pass with NodeMemWatch=75 but would fail
 	// with GuestMemWatch=80. This test verifies the correct threshold is selected.
 	ps := NewPatrolService(nil, nil)
@@ -566,6 +579,7 @@ func TestIsActionable_NodeMemoryUsesNodeThreshold(t *testing.T) {
 }
 
 func TestVerifyBackupFreshState_UsesReadStateWhenLegacySlicesEmpty(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 	state := newPatrolRuntimeState(models.StateSnapshot{})
 	vmResource := &unifiedresources.Resource{
@@ -594,6 +608,7 @@ func TestVerifyBackupFreshState_UsesReadStateWhenLegacySlicesEmpty(t *testing.T)
 }
 
 func TestVerifyMetricRecoveredState_UsesReadStateWhenLegacySlicesEmpty(t *testing.T) {
+	t.Parallel()
 	state := newPatrolRuntimeState(models.StateSnapshot{})
 	nodeView := unifiedresources.NewNodeView(&unifiedresources.Resource{
 		ID:     "n1",
@@ -619,6 +634,7 @@ func TestVerifyMetricRecoveredState_UsesReadStateWhenLegacySlicesEmpty(t *testin
 }
 
 func TestVerifyMetricRecoveredState_UsesTypedLookupWhenIDsCollide(t *testing.T) {
+	t.Parallel()
 	state := newPatrolRuntimeState(models.StateSnapshot{})
 	nodeView := unifiedresources.NewNodeView(&unifiedresources.Resource{
 		ID:     "shared-id",
@@ -653,6 +669,7 @@ func TestVerifyMetricRecoveredState_UsesTypedLookupWhenIDsCollide(t *testing.T) 
 }
 
 func TestVerifyMetricRecoveredState_UsesPhysicalDiskVerification(t *testing.T) {
+	t.Parallel()
 	state := newPatrolRuntimeState(models.StateSnapshot{})
 	state.unifiedResourceProvider = &mockUnifiedResourceProvider{
 		getByTypeFunc: func(t unifiedresources.ResourceType) []unifiedresources.Resource {
@@ -685,6 +702,7 @@ func TestVerifyMetricRecoveredState_UsesPhysicalDiskVerification(t *testing.T) {
 }
 
 func TestIsActionable_ReadStateWithPhysicalDiskInventoryDoesNotRejectDiskFinding(t *testing.T) {
+	t.Parallel()
 	patrol := NewPatrolService(nil, nil)
 	adapter := patrolFindingCreatorAdapter{
 		patrol: patrol,
@@ -735,6 +753,7 @@ func TestIsActionable_ReadStateWithPhysicalDiskInventoryDoesNotRejectDiskFinding
 }
 
 func TestVerifyGuestReachabilityState_UsesReadStateWhenLegacySlicesEmpty(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 	ps.SetGuestProber(&mockGuestProber{
 		agents: map[string]string{"pve1": "agent-1"},
@@ -762,6 +781,7 @@ func TestVerifyGuestReachabilityState_UsesReadStateWhenLegacySlicesEmpty(t *test
 }
 
 func TestIsActionable_UsesReadStateWhenLegacySlicesEmpty(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 	ps.thresholds = PatrolThresholds{NodeCPUWatch: 40}
 
@@ -793,6 +813,7 @@ func TestIsActionable_UsesReadStateWhenLegacySlicesEmpty(t *testing.T) {
 }
 
 func TestIsActionable_ReadStateRejectsMissingResource(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 
 	state := newPatrolRuntimeState(models.StateSnapshot{})
@@ -823,6 +844,7 @@ func TestIsActionable_ReadStateRejectsMissingResource(t *testing.T) {
 }
 
 func TestIsBaselineAnomaly_NoStore(t *testing.T) {
+	t.Parallel()
 	// No baseline store → always returns false (safe fallback)
 	ps := NewPatrolService(nil, nil)
 	adapter := newPatrolFindingCreatorAdapterState(ps, patrolRuntimeStateForTest(ps, models.StateSnapshot{}))
@@ -833,6 +855,7 @@ func TestIsBaselineAnomaly_NoStore(t *testing.T) {
 }
 
 func TestIsActionable_AnomalyBypass(t *testing.T) {
+	t.Parallel()
 	// Set up a baseline store with learned baselines.
 	// CPU at 45% is below the 50% default threshold, but is anomalous
 	// relative to a baseline of mean=20, stddev=5 (z-score = 5).
@@ -873,6 +896,7 @@ func TestIsActionable_AnomalyBypass(t *testing.T) {
 }
 
 func TestIsActionable_BelowThresholdNoAnomaly(t *testing.T) {
+	t.Parallel()
 	// CPU at 45% below 50% threshold, baseline mean is also ~45% → not anomalous → rejected.
 	ps := NewPatrolService(nil, nil)
 	ps.thresholds = PatrolThresholds{} // defaults
@@ -910,6 +934,7 @@ func TestIsActionable_BelowThresholdNoAnomaly(t *testing.T) {
 }
 
 func TestIsActionable_EscapeHatchesPreserved(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 	state := models.StateSnapshot{
 		Nodes: []models.Node{
@@ -956,6 +981,7 @@ func TestIsActionable_EscapeHatchesPreserved(t *testing.T) {
 }
 
 func TestPatrolService_RecordFindingDoesNotGenerateTemplateRemediationPlan(t *testing.T) {
+	t.Parallel()
 	engine := newTestRemediationEngine()
 	ps := NewPatrolService(nil, nil)
 	ps.SetRemediationEngine(engine)
@@ -984,6 +1010,7 @@ func TestPatrolService_RecordFindingDoesNotGenerateTemplateRemediationPlan(t *te
 }
 
 func TestPatrolFindingCreatorAdapter_ResolveFindingAndChecks(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 	finding := &Finding{
 		ID:           "resolve-1",
@@ -1036,6 +1063,7 @@ func TestPatrolFindingCreatorAdapter_ResolveFindingAndChecks(t *testing.T) {
 }
 
 func TestPatrolFindingCreatorAdapter_GetActiveFindings_UsesScopedRuntimeState(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 	inScope := &Finding{
 		ID:           "scope-in",
@@ -1086,6 +1114,7 @@ func TestPatrolFindingCreatorAdapter_GetActiveFindings_UsesScopedRuntimeState(t 
 }
 
 func TestPatrolFindingCreatorAdapter_ResolveFinding_RejectsOutOfScopeFinding(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 	inScope := &Finding{
 		ID:           "scope-in",
@@ -1139,6 +1168,7 @@ func TestPatrolFindingCreatorAdapter_ResolveFinding_RejectsOutOfScopeFinding(t *
 }
 
 func TestPatrolFindingCreatorAdapter_ResolveFinding_RejectsContradictoryContainerHealth(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 	finding := &Finding{
 		ID:           "container-health-active",
@@ -1190,6 +1220,7 @@ func TestPatrolFindingCreatorAdapter_ResolveFinding_RejectsContradictoryContaine
 }
 
 func TestPatrolService_GetAllFindingsIncludingResolved_IncludesResolvedAndDismissedSortsActiveFirst(t *testing.T) {
+	t.Parallel()
 	// GetAllFindingsIncludingResolved is the audit-trail accessor used by the
 	// Patrol UI's Resolved tab. Until it landed, the trust strip credited
 	// "N auto-resolved" but the operator could not click through to see
@@ -1285,6 +1316,7 @@ func TestPatrolService_GetAllFindingsIncludingResolved_IncludesResolvedAndDismis
 }
 
 func TestPatrolService_HasDeterministicVerifierForKey(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 
 	// Keys with deterministic verifiers (mirrors the FULL dispatch switch in
@@ -1310,6 +1342,7 @@ func TestPatrolService_HasDeterministicVerifierForKey(t *testing.T) {
 }
 
 func TestPatrolFindingCreatorAdapter_ResolveFinding_SkipsVerifierForCategoriesThatSupportStaleAutoResolve(t *testing.T) {
+	t.Parallel()
 	// Performance category supports stale-auto-resolve by contract, so
 	// the LLM can resolve it freely. The new gate must not engage for
 	// these categories — even if a deterministic verifier existed for
@@ -1339,6 +1372,7 @@ func TestPatrolFindingCreatorAdapter_ResolveFinding_SkipsVerifierForCategoriesTh
 }
 
 func TestPatrolFindingCreatorAdapter_ResolveFinding_RejectsWhenVerifierIsInconclusive(t *testing.T) {
+	t.Parallel()
 	// For event/persistent categories with a registered deterministic
 	// verifier (backup-failed in this case), an inconclusive verifier
 	// outcome must reject the LLM's resolve attempt. Earlier behaviour
@@ -1385,6 +1419,7 @@ func TestPatrolFindingCreatorAdapter_ResolveFinding_RejectsWhenVerifierIsInconcl
 }
 
 func TestPatrolFindingCreatorAdapter_ResolveFinding_FallsThroughWhenNoVerifierAvailable(t *testing.T) {
+	t.Parallel()
 	// Reliability category does NOT support stale-auto-resolve, but
 	// "node-offline" has no deterministic verifier. The gate must fall
 	// through to current trust-the-LLM behavior rather than blocking
@@ -1419,6 +1454,7 @@ func TestPatrolFindingCreatorAdapter_ResolveFinding_FallsThroughWhenNoVerifierAv
 // enterprise remediation plan must not return. Typed remediation flows
 // only through the action proposal channel.
 func TestGenerateRemediationPlanFromInvestigationIsDeleted(t *testing.T) {
+	t.Parallel()
 	source, err := os.ReadFile("patrol_findings.go")
 	if err != nil {
 		t.Fatalf("read patrol_findings.go: %v", err)
@@ -1435,6 +1471,7 @@ func TestGenerateRemediationPlanFromInvestigationIsDeleted(t *testing.T) {
 }
 
 func TestPatrolFindingAssessmentLifecycle(t *testing.T) {
+	t.Parallel()
 	state := newPatrolRuntimeState(models.StateSnapshot{
 		VMs: []models.VM{{ID: "vm-401", Name: "web", VMID: 401}},
 	})
@@ -1498,6 +1535,7 @@ func TestPatrolFindingAssessmentLifecycle(t *testing.T) {
 }
 
 func TestPatrolFindingAssessmentTolerantIDResolution(t *testing.T) {
+	t.Parallel()
 	state := newPatrolRuntimeState(models.StateSnapshot{
 		VMs: []models.VM{{ID: "vm-402", Name: "web2", VMID: 402}},
 	})
@@ -1535,6 +1573,7 @@ func TestPatrolFindingAssessmentTolerantIDResolution(t *testing.T) {
 }
 
 func TestPatrolFindingAssessmentUnknownIDListsActiveIDs(t *testing.T) {
+	t.Parallel()
 	state := newPatrolRuntimeState(models.StateSnapshot{
 		VMs: []models.VM{{ID: "vm-403", Name: "web3", VMID: 403}},
 	})
@@ -1561,6 +1600,7 @@ func TestPatrolFindingAssessmentUnknownIDListsActiveIDs(t *testing.T) {
 }
 
 func TestPatrolFindingAssessmentAmbiguousFragmentDoesNotResolve(t *testing.T) {
+	t.Parallel()
 	state := newPatrolRuntimeState(models.StateSnapshot{
 		VMs: []models.VM{{ID: "vm-404", Name: "web4", VMID: 404}},
 	})
@@ -1584,6 +1624,7 @@ func TestPatrolFindingAssessmentAmbiguousFragmentDoesNotResolve(t *testing.T) {
 }
 
 func TestPatrolFindingAdapterSeparatesRequestedLifecycleScopeFromEvidenceScope(t *testing.T) {
+	t.Parallel()
 	state := newPatrolRuntimeState(models.StateSnapshot{
 		VMs: []models.VM{
 			{ID: "vm-requested", Name: "requested", VMID: 501},
@@ -1615,6 +1656,7 @@ func TestPatrolFindingAdapterSeparatesRequestedLifecycleScopeFromEvidenceScope(t
 }
 
 func TestPatrolFindingAdapterRepairsOnlyUnknownIDsFromUniqueScopedIdentity(t *testing.T) {
+	t.Parallel()
 	state := newPatrolRuntimeState(models.StateSnapshot{
 		Nodes: []models.Node{
 			{ID: "node-requested", Name: "requested", Status: "online"},
@@ -1659,6 +1701,7 @@ func TestPatrolFindingAdapterRepairsOnlyUnknownIDsFromUniqueScopedIdentity(t *te
 }
 
 func TestPatrolFindingAdapterRejectsKnownSiblingIDAndNameMismatch(t *testing.T) {
+	t.Parallel()
 	state := newPatrolRuntimeState(models.StateSnapshot{
 		DockerHosts: []models.DockerHost{{
 			ID: "docker-host-1",
@@ -1693,6 +1736,7 @@ func TestPatrolFindingAdapterRejectsKnownSiblingIDAndNameMismatch(t *testing.T) 
 }
 
 func TestPatrolFindingAdapterCanAssessSeededRuntimeFindingDuringScopedRun(t *testing.T) {
+	t.Parallel()
 	state := newPatrolRuntimeState(models.StateSnapshot{
 		VMs: []models.VM{{ID: "vm-requested", Name: "requested", VMID: 501}},
 	})
@@ -1725,6 +1769,7 @@ func TestPatrolFindingAdapterCanAssessSeededRuntimeFindingDuringScopedRun(t *tes
 }
 
 func TestPatrolFindingAdapterDistinguishesSameRunCreationFromExistingRereport(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 	input := tools.PatrolFindingInput{
 		ResourceID: "camera-1", ResourceName: "Camera 1", ResourceType: "host",
@@ -1797,6 +1842,7 @@ func TestPatrolFindingAdapterDistinguishesSameRunCreationFromExistingRereport(t 
 }
 
 func TestPatrolFindingAdapterCanonicalizesContainerHealthKeyVariantsAcrossRuns(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 	firstInput := tools.PatrolFindingInput{
 		ResourceID: "app-container-1", ResourceName: "api", ResourceType: "app-container",
@@ -1829,6 +1875,7 @@ func TestPatrolFindingAdapterCanonicalizesContainerHealthKeyVariantsAcrossRuns(t
 }
 
 func TestPatrolFindingAdapterTreatsStoppedContainerStateAsAlertOwned(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 	state := newPatrolRuntimeState(models.StateSnapshot{
 		DockerHosts: []models.DockerHost{{

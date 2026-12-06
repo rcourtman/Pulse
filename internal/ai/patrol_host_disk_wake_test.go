@@ -76,6 +76,7 @@ func hostDiskSeedAndDecision(t *testing.T, catalog func(hostID string) aicontrac
 // the harness asked. The seed and the question now say Pulse can read on the
 // host, as they do for a Proxmox guest.
 func TestSustainedCheckOnAReadableHostMountSaysTheInvestigationCanRead(t *testing.T) {
+	t.Parallel()
 	readable := func(hostID string) aicontracts.ActionCapabilityCatalog {
 		return aicontracts.ActionCapabilityCatalog{Reads: &aicontracts.CommandReadHost{HostResourceID: hostID, HostName: "docker01"}}
 	}

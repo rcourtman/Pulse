@@ -12,6 +12,7 @@ import (
 )
 
 func TestTriageThresholdChecks(t *testing.T) {
+	t.Parallel()
 	state := patrolRuntimeState{
 		Nodes: []models.Node{
 			{
@@ -40,6 +41,7 @@ func TestTriageThresholdChecks(t *testing.T) {
 }
 
 func TestTriageThresholdChecksState_UsesReadStateWhenLegacySlicesEmpty(t *testing.T) {
+	t.Parallel()
 	state := patrolRuntimeState{
 		readState: &mockReadState{
 			nodes: []*unifiedresources.NodeView{
@@ -115,6 +117,7 @@ func TestTriageThresholdChecksState_UsesReadStateWhenLegacySlicesEmpty(t *testin
 }
 
 func TestTriageAnomalyChecks(t *testing.T) {
+	t.Parallel()
 	intel := seedIntelligence{
 		anomalies: []baseline.AnomalyReport{
 			{
@@ -175,6 +178,7 @@ func TestTriageAnomalyChecks(t *testing.T) {
 }
 
 func TestTriageBackupChecks(t *testing.T) {
+	t.Parallel()
 	oldBackup := time.Now().Add(-72 * time.Hour)
 	state := patrolRuntimeState{
 		VMs: []models.VM{
@@ -202,6 +206,7 @@ func TestTriageBackupChecks(t *testing.T) {
 }
 
 func TestTriageBackupChecksState_UsesReadStateWhenLegacySlicesEmpty(t *testing.T) {
+	t.Parallel()
 	oldBackup := time.Now().Add(-72 * time.Hour)
 	state := patrolRuntimeState{
 		readState: &mockReadState{
@@ -258,6 +263,7 @@ func TestTriageBackupChecksState_UsesReadStateWhenLegacySlicesEmpty(t *testing.T
 }
 
 func TestTriageDiskHealthChecks(t *testing.T) {
+	t.Parallel()
 	state := patrolRuntimeState{
 		PhysicalDisks: []models.PhysicalDisk{
 			{ID: "disk-1", DevPath: "/dev/sda", Health: "FAILED", Wearout: 50, Temperature: 40},
@@ -293,6 +299,7 @@ func TestTriageDiskHealthChecks(t *testing.T) {
 }
 
 func TestTriageDiskHealthChecksState_PrefersUnifiedProvider(t *testing.T) {
+	t.Parallel()
 	state := patrolRuntimeState{
 		unifiedResourceProvider: &mockUnifiedResourceProvider{
 			getByTypeFunc: func(t unifiedresources.ResourceType) []unifiedresources.Resource {
@@ -330,6 +337,7 @@ func TestTriageDiskHealthChecksState_PrefersUnifiedProvider(t *testing.T) {
 }
 
 func TestTriageDiskHealthChecksState_UsesPhysicalDiskFallback(t *testing.T) {
+	t.Parallel()
 	state := patrolRuntimeState{
 		PhysicalDisks: []models.PhysicalDisk{
 			{ID: "disk-1", DevPath: "/dev/sda", Health: "FAILED", Wearout: 50, Temperature: 40},
@@ -360,6 +368,7 @@ func TestTriageDiskHealthChecksState_UsesPhysicalDiskFallback(t *testing.T) {
 }
 
 func TestTriageContainerHealthChecksState_FlagsConfirmedFailureOnly(t *testing.T) {
+	t.Parallel()
 	state := patrolRuntimeState{
 		DockerHosts: []models.DockerHost{{
 			ID:       "docker-host-1",
@@ -387,6 +396,7 @@ func TestTriageContainerHealthChecksState_FlagsConfirmedFailureOnly(t *testing.T
 }
 
 func TestTriageContainerHealthChecksState_UsesReadState(t *testing.T) {
+	t.Parallel()
 	parentID := "docker-host-1"
 	unhealthy := unifiedresources.NewDockerContainerView(&unifiedresources.Resource{
 		ID:       "app-container:tower:faulty",
@@ -428,6 +438,7 @@ func TestTriageContainerHealthChecksState_UsesReadState(t *testing.T) {
 }
 
 func TestTriageContainerRestartChecksState_DistinguishesRepeatedRestartsFromActiveLoop(t *testing.T) {
+	t.Parallel()
 	state := patrolRuntimeState{
 		DockerHosts: []models.DockerHost{{
 			ID:       "docker-host-1",
@@ -456,6 +467,7 @@ func TestTriageContainerRestartChecksState_DistinguishesRepeatedRestartsFromActi
 }
 
 func TestTriageContainerRestartChecksState_UsesScopedReadState(t *testing.T) {
+	t.Parallel()
 	parentID := "docker-host-1"
 	repeated := unifiedresources.NewDockerContainerView(&unifiedresources.Resource{
 		ID:       "app-container:tower:worker",
@@ -491,6 +503,7 @@ func TestTriageContainerRestartChecksState_UsesScopedReadState(t *testing.T) {
 }
 
 func TestTriageAlertChecks(t *testing.T) {
+	t.Parallel()
 	state := patrolRuntimeState{
 		ActiveAlerts: []models.Alert{
 			{ResourceID: "qemu/100", ResourceName: "web-01", Type: "cpu", Level: "critical", Message: "CPU too high"},
@@ -521,6 +534,7 @@ func TestTriageAlertChecks(t *testing.T) {
 }
 
 func TestTriageConnectivityChecks(t *testing.T) {
+	t.Parallel()
 	reachable := false
 	state := patrolRuntimeState{
 		ConnectionHealth: map[string]bool{
@@ -551,6 +565,7 @@ func TestTriageConnectivityChecks(t *testing.T) {
 }
 
 func TestTriageResourceTypeRejectsLegacyKnownTypeAliases(t *testing.T) {
+	t.Parallel()
 	if got := triageResourceType("host", "qemu/100"); got != "vm" {
 		t.Fatalf("expected canonical vm type from resource ID when host alias is provided, got %q", got)
 	}
@@ -569,6 +584,7 @@ func TestTriageResourceTypeRejectsLegacyKnownTypeAliases(t *testing.T) {
 }
 
 func TestTriageResourceTypeCanonicalResourceIDs(t *testing.T) {
+	t.Parallel()
 	testCases := []struct {
 		name       string
 		resourceID string
@@ -591,6 +607,7 @@ func TestTriageResourceTypeCanonicalResourceIDs(t *testing.T) {
 }
 
 func TestTriageQuietInfra(t *testing.T) {
+	t.Parallel()
 	p := &PatrolService{
 		findings:   NewFindingsStore(),
 		thresholds: DefaultPatrolThresholds(),
@@ -609,6 +626,7 @@ func TestTriageQuietInfra(t *testing.T) {
 }
 
 func TestTriageNotQuietWithActiveFindings(t *testing.T) {
+	t.Parallel()
 	store := NewFindingsStore()
 	store.Add(&Finding{
 		ID:           "finding-1",
@@ -639,6 +657,7 @@ func TestTriageNotQuietWithActiveFindings(t *testing.T) {
 }
 
 func TestTriageDeduplication(t *testing.T) {
+	t.Parallel()
 	p := &PatrolService{
 		findings:   NewFindingsStore(),
 		thresholds: DefaultPatrolThresholds(),
@@ -683,6 +702,7 @@ func TestTriageDeduplication(t *testing.T) {
 }
 
 func TestTriageDeduplicationDistinctMetrics(t *testing.T) {
+	t.Parallel()
 	p := &PatrolService{
 		findings:   NewFindingsStore(),
 		thresholds: DefaultPatrolThresholds(),
@@ -723,6 +743,7 @@ func TestTriageDeduplicationDistinctMetrics(t *testing.T) {
 }
 
 func TestFormatTriageBriefing(t *testing.T) {
+	t.Parallel()
 	triage := &TriageResult{
 		Flags: []TriageFlag{
 			{
@@ -774,6 +795,7 @@ func TestFormatTriageBriefing(t *testing.T) {
 }
 
 func TestTriageBuildSummaryState_UsesReadStateWhenLegacySlicesEmpty(t *testing.T) {
+	t.Parallel()
 	state := patrolRuntimeState{
 		readState: &mockReadState{
 			nodes: []*unifiedresources.NodeView{
@@ -927,6 +949,7 @@ func TestTriageBuildSummaryState_UsesReadStateWhenLegacySlicesEmpty(t *testing.T
 }
 
 func TestTriageAlertChecksState_ResolvesTrueNASHostsToCanonicalResourceType(t *testing.T) {
+	t.Parallel()
 	state := patrolRuntimeState{
 		Hosts: []models.Host{
 			{
@@ -958,6 +981,7 @@ func TestTriageAlertChecksState_ResolvesTrueNASHostsToCanonicalResourceType(t *t
 }
 
 func TestTriageRuntimeResourceType_CanonicalizesTrueNASConnectionIDsToAgent(t *testing.T) {
+	t.Parallel()
 	if got := triageRuntimeResourceType(patrolRuntimeState{}, "", "truenas-main"); got != "agent" {
 		t.Fatalf("expected truenas connection IDs to canonicalize to agent, got %q", got)
 	}

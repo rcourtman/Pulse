@@ -12,6 +12,7 @@ import (
 )
 
 func TestSaveNodesConfig_Scenarios(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 	cp := NewConfigPersistence(tempDir)
 	nodesFile := filepath.Join(tempDir, "nodes.enc")

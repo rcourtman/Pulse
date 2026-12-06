@@ -17,6 +17,7 @@ import (
 // the price calculator. The chat-service fixture deliberately reports no
 // ordinary input, output, prose or tools to mask the cache-only partial case.
 func TestPatrolCacheOnlyUsageReachesBudget(t *testing.T) {
+	t.Parallel()
 	interrupted := errors.New("provider interrupted")
 	for _, tc := range []struct {
 		name        string
@@ -92,6 +93,7 @@ func TestPatrolCacheOnlyUsageReachesBudget(t *testing.T) {
 }
 
 func TestProjectPatrolCostIncludesFullyCachedRuns(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 10, 4, 2, 0, 0, 0, time.UTC)
 	runs := []PatrolRunRecord{
 		{StartedAt: now.Add(-6 * time.Hour), TriggerReason: string(TriggerReasonScheduled), CacheCreationInputTokens: 10_000, CacheReadInputTokens: 90_000, OutputTokens: 1_000},

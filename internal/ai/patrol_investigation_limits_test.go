@@ -57,6 +57,7 @@ func assertInvestigationState(t *testing.T, findings *FindingsStore, id string, 
 }
 
 func TestRecoverStuckInvestigationsMeasuresLiveRunsFromTheirOwnStart(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 	previousRun := now.Add(-2 * time.Hour)
 	findings := NewFindingsStore()
@@ -77,6 +78,7 @@ func TestRecoverStuckInvestigationsMeasuresLiveRunsFromTheirOwnStart(t *testing.
 }
 
 func TestRecoverStuckInvestigationsKeepsALiveRunToItsOwnDeadline(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 	findings := NewFindingsStore()
 	findings.Add(runningInvestigationFinding("long", "chat-long", nil))
@@ -99,6 +101,7 @@ func TestRecoverStuckInvestigationsKeepsALiveRunToItsOwnDeadline(t *testing.T) {
 }
 
 func TestRecoverStuckInvestigationsRecordsRestartsAsInterrupted(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 	previousRun := now.Add(-2 * time.Hour)
 	justClosed := now.Add(-time.Second)
@@ -141,6 +144,7 @@ func TestRecoverStuckInvestigationsRecordsRestartsAsInterrupted(t *testing.T) {
 }
 
 func TestRecoverStuckInvestigationsKeepsAnActionOutcome(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 	closedAWhileAgo := now.Add(-investigationRunGrace - time.Minute)
 	findings := NewFindingsStore()
@@ -175,6 +179,7 @@ func TestRecoverStuckInvestigationsKeepsAnActionOutcome(t *testing.T) {
 }
 
 func TestRecoverStuckInvestigationOnlyClosesTheRunItWasGiven(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 	findings := NewFindingsStore()
 	// A newer run started after the sweep read the finding.
@@ -199,6 +204,7 @@ func TestRecoverStuckInvestigationOnlyClosesTheRunItWasGiven(t *testing.T) {
 }
 
 func TestRecoverStuckInvestigationsKeepsALiveRunBehindANewerSession(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 	findings := NewFindingsStore()
 	findings.Add(runningInvestigationFinding("running", "chat-running", nil))
@@ -231,6 +237,7 @@ func TestRecoverStuckInvestigationsKeepsALiveRunBehindANewerSession(t *testing.T
 }
 
 func TestRecoverStuckInvestigationsKeepsAResultFromBeforeARegression(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 	closedAWhileAgo := now.Add(-investigationRunGrace - time.Minute)
 	regressedAt := now.Add(-10 * time.Minute)
@@ -253,6 +260,7 @@ func TestRecoverStuckInvestigationsKeepsAResultFromBeforeARegression(t *testing.
 }
 
 func TestRecoverStuckInvestigationsAppliesTheSessionResult(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 	closedAWhileAgo := now.Add(-investigationRunGrace - time.Minute)
 	findings := NewFindingsStore()
@@ -278,6 +286,7 @@ func TestRecoverStuckInvestigationsAppliesTheSessionResult(t *testing.T) {
 }
 
 func TestRecoverStuckInvestigationsWithoutOrchestratorUsesLastInvestigation(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 	previousRun := now.Add(-2 * time.Hour)
 	findings := NewFindingsStore()
@@ -291,6 +300,7 @@ func TestRecoverStuckInvestigationsWithoutOrchestratorUsesLastInvestigation(t *t
 }
 
 func TestInvestigationRunCeilingFollowsTheConfiguredTimeout(t *testing.T) {
+	t.Parallel()
 	if got, want := (&PatrolService{}).investigationRunCeiling(), 10*time.Minute+investigationRunGrace; got != want {
 		t.Fatalf("default ceiling = %s, want %s", got, want)
 	}
@@ -303,6 +313,7 @@ func TestInvestigationRunCeilingFollowsTheConfiguredTimeout(t *testing.T) {
 }
 
 func TestRecoverStuckInvestigationsRecordsTimedOutOnAbandonedSession(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 	findings := NewFindingsStore()
 	findings.Add(runningInvestigationFinding("stuck", "chat-stuck", nil))

@@ -12,6 +12,7 @@ import (
 )
 
 func TestAssembleSeedWithinBudget_AllFit(t *testing.T) {
+	t.Parallel()
 	ps := &PatrolService{}
 
 	sections := []seedSection{
@@ -34,6 +35,7 @@ func TestAssembleSeedWithinBudget_AllFit(t *testing.T) {
 }
 
 func TestAssembleSeedWithinBudget_P4DroppedFirst(t *testing.T) {
+	t.Parallel()
 	ps := &PatrolService{}
 
 	sections := []seedSection{
@@ -59,6 +61,7 @@ func TestAssembleSeedWithinBudget_P4DroppedFirst(t *testing.T) {
 }
 
 func TestAssembleSeedWithinBudget_P2Summarized(t *testing.T) {
+	t.Parallel()
 	ps := &PatrolService{}
 
 	sections := []seedSection{
@@ -86,6 +89,7 @@ func TestAssembleSeedWithinBudget_P2Summarized(t *testing.T) {
 }
 
 func TestAssembleSeedWithinBudget_P2SummaryExceedsBudget(t *testing.T) {
+	t.Parallel()
 	ps := &PatrolService{}
 	sections := []seedSection{
 		{priority: 0, name: "p0", content: strings.Repeat("A", 100)},                                    // 25 tokens
@@ -103,6 +107,7 @@ func TestAssembleSeedWithinBudget_P2SummaryExceedsBudget(t *testing.T) {
 }
 
 func TestAssembleSeedWithinBudget_P2NoSummaryOverBudget(t *testing.T) {
+	t.Parallel()
 	ps := &PatrolService{}
 	sections := []seedSection{
 		{priority: 0, name: "p0", content: strings.Repeat("A", 100)},            // 25 tokens
@@ -117,6 +122,7 @@ func TestAssembleSeedWithinBudget_P2NoSummaryOverBudget(t *testing.T) {
 }
 
 func TestAssembleSeedWithinBudget_P3Dropped(t *testing.T) {
+	t.Parallel()
 	ps := &PatrolService{}
 
 	sections := []seedSection{
@@ -144,6 +150,7 @@ func TestAssembleSeedWithinBudget_P3Dropped(t *testing.T) {
 }
 
 func TestCalculateSeedBudget(t *testing.T) {
+	t.Parallel()
 	t.Run("known patrol model", func(t *testing.T) {
 		ps := &PatrolService{
 			aiService: &Service{cfg: &config.AIConfig{PatrolModel: "openrouter:abab7"}},
@@ -187,6 +194,7 @@ func TestCalculateSeedBudget(t *testing.T) {
 }
 
 func TestSeedResourceInventorySummary(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 	cfg := PatrolConfig{
 		AnalyzeNodes:   true,

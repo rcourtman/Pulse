@@ -29,6 +29,7 @@ import (
 // callee named in the reason. Keeping it local makes false positives
 // loud rather than letting silent gaps creep in via indirection.
 func TestCostRecordingCoverage(t *testing.T) {
+	t.Parallel()
 	const exemptMarker = "cost-recording-exempt"
 
 	type offender struct {

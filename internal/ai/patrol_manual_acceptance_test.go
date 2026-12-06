@@ -107,6 +107,7 @@ func TestForcePatrolAcceptanceOwnsStatusAndProducesOneHistoryRecord(t *testing.T
 }
 
 func TestAcceptedManualPatrolRecordsRuntimeStateFailure(t *testing.T) {
+	t.Parallel()
 	patrol := NewPatrolService(nil, nil)
 	patrol.SetConfig(PatrolConfig{Enabled: true})
 
@@ -136,6 +137,7 @@ func TestAcceptedManualPatrolRecordsRuntimeStateFailure(t *testing.T) {
 }
 
 func TestAcceptedManualScopedPatrolOwnsIdentityAndRecordsScopedFailure(t *testing.T) {
+	t.Parallel()
 	patrol := NewPatrolService(nil, nil)
 	patrol.SetConfig(PatrolConfig{Enabled: true})
 	scope := PatrolScope{

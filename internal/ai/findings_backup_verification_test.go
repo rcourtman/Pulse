@@ -26,6 +26,7 @@ func staleRollup(t *testing.T, now time.Time) *recovery.ProtectionRollup {
 }
 
 func TestBuildBackupVerificationStaleFinding_EmitsFindingForStaleRollup(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 5, 12, 12, 0, 0, 0, time.UTC)
 	rollup := staleRollup(t, now)
 
@@ -66,6 +67,7 @@ func TestBuildBackupVerificationStaleFinding_EmitsFindingForStaleRollup(t *testi
 }
 
 func TestBuildBackupVerificationStaleFinding_NilForNonStaleRollup(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 5, 12, 12, 0, 0, 0, time.UTC)
 	verifiedAt := now.Add(-24 * time.Hour)
 	rollup := &recovery.ProtectionRollup{
@@ -92,6 +94,7 @@ func TestBuildBackupVerificationStaleFinding_NilForNonStaleRollup(t *testing.T) 
 }
 
 func TestBuildBackupVerificationStaleFinding_EscalatesAfterMultipleWindows(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 5, 12, 12, 0, 0, 0, time.UTC)
 	// Last successful backup is 21 days old → 3 staleness windows of 7d.
 	old := now.Add(-21 * 24 * time.Hour)
@@ -118,6 +121,7 @@ func TestBuildBackupVerificationStaleFinding_EscalatesAfterMultipleWindows(t *te
 }
 
 func TestBuildBackupVerificationStaleFinding_PatrolIntakeDedupes(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 5, 12, 12, 0, 0, 0, time.UTC)
 	store := NewFindingsStore()
 	rollup := staleRollup(t, now)
@@ -152,6 +156,7 @@ func TestBuildBackupVerificationStaleFinding_PatrolIntakeDedupes(t *testing.T) {
 }
 
 func TestBuildBackupVerificationStaleFinding_ResolutionPathFiresOnReverify(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 5, 12, 12, 0, 0, 0, time.UTC)
 	store := NewFindingsStore()
 

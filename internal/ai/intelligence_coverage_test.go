@@ -17,6 +17,7 @@ import (
 )
 
 func TestIntelligence_formatBaselinesForContext(t *testing.T) {
+	t.Parallel()
 	intel := NewIntelligence(IntelligenceConfig{})
 	store := baseline.NewStore(baseline.StoreConfig{MinSamples: 1})
 	if err := store.Learn("res-1", "vm", "cpu", []baseline.MetricPoint{{Value: 12.5}}); err != nil {
@@ -43,6 +44,7 @@ func TestIntelligence_formatBaselinesForContext(t *testing.T) {
 }
 
 func TestIntelligence_formatAnomaliesForContext(t *testing.T) {
+	t.Parallel()
 	intel := NewIntelligence(IntelligenceConfig{})
 	if got := intel.formatAnomaliesForContext(nil); got != "" {
 		t.Errorf("expected empty anomalies context, got %q", got)
@@ -59,6 +61,7 @@ func TestIntelligence_formatAnomaliesForContext(t *testing.T) {
 }
 
 func TestIntelligence_formatAnomalyDescription(t *testing.T) {
+	t.Parallel()
 	intel := NewIntelligence(IntelligenceConfig{})
 	bl := &baseline.MetricBaseline{Mean: 10}
 
@@ -74,6 +77,7 @@ func TestIntelligence_formatAnomalyDescription(t *testing.T) {
 }
 
 func TestIntelligence_FormatContext_Anomalies(t *testing.T) {
+	t.Parallel()
 	intel := NewIntelligence(IntelligenceConfig{})
 	intel.anomalyDetector = func(resourceID string) []AnomalyReport {
 		return []AnomalyReport{{Metric: "cpu", Description: "CPU high"}}
@@ -89,6 +93,7 @@ func TestIntelligence_FormatContext_Anomalies(t *testing.T) {
 }
 
 func TestIntelligence_getUpcomingRisks(t *testing.T) {
+	t.Parallel()
 	intel := NewIntelligence(IntelligenceConfig{})
 	predictions := []patterns.FailurePrediction{
 		{ResourceID: "r1", EventType: patterns.EventHighCPU, DaysUntil: 2, Confidence: 0.6},
@@ -108,6 +113,7 @@ func TestIntelligence_getUpcomingRisks(t *testing.T) {
 }
 
 func TestIntelligence_countFindings(t *testing.T) {
+	t.Parallel()
 	intel := NewIntelligence(IntelligenceConfig{})
 	findings := []*Finding{
 		nil,
@@ -126,6 +132,7 @@ func TestIntelligence_countFindings(t *testing.T) {
 }
 
 func TestIntelligence_getTopFindings(t *testing.T) {
+	t.Parallel()
 	intel := NewIntelligence(IntelligenceConfig{})
 	base := time.Now()
 	findings := []*Finding{
@@ -148,6 +155,7 @@ func TestIntelligence_getTopFindings(t *testing.T) {
 }
 
 func TestIntelligence_getTopFindings_Empty(t *testing.T) {
+	t.Parallel()
 	intel := NewIntelligence(IntelligenceConfig{})
 	if got := intel.getTopFindings(nil, 5); got != nil {
 		t.Errorf("expected nil for empty findings, got %v", got)
@@ -160,6 +168,7 @@ func TestIntelligence_getTopFindings_Empty(t *testing.T) {
 // "Coverage incomplete, recent runs errored" alongside an "A 95/100" chip.
 // Tiering by error ratio aligns the grade with the warning.
 func TestIntelligence_GetSummary_DominantRecentErrorsDropOutOfGradeA(t *testing.T) {
+	t.Parallel()
 	intel := NewIntelligence(IntelligenceConfig{})
 	runHistory := NewPatrolRunHistoryStore(20)
 	now := time.Now()
@@ -213,6 +222,7 @@ func TestIntelligence_GetSummary_DominantRecentErrorsDropOutOfGradeA(t *testing.
 // the grade out of A — the "occasional error" case stays at the lighter 10-pt
 // penalty so a transient single failure doesn't flip the headline.
 func TestIntelligence_GetSummary_OccasionalRecentErrorStaysInGradeA(t *testing.T) {
+	t.Parallel()
 	intel := NewIntelligence(IntelligenceConfig{})
 	runHistory := NewPatrolRunHistoryStore(20)
 	now := time.Now()
@@ -247,6 +257,7 @@ func TestIntelligence_GetSummary_OccasionalRecentErrorStaysInGradeA(t *testing.T
 }
 
 func TestIntelligence_GetSummary_DegradesWhenRecentPatrolCoverageIsScopedAndErroring(t *testing.T) {
+	t.Parallel()
 	intel := NewIntelligence(IntelligenceConfig{})
 	runHistory := NewPatrolRunHistoryStore(10)
 	now := time.Now()
@@ -293,6 +304,7 @@ func TestIntelligence_GetSummary_DegradesWhenRecentPatrolCoverageIsScopedAndErro
 }
 
 func TestIntelligence_GetSummary_DegradesWhenRecentPatrolCoverageIsVerificationOnly(t *testing.T) {
+	t.Parallel()
 	intel := NewIntelligence(IntelligenceConfig{})
 	runHistory := NewPatrolRunHistoryStore(10)
 	now := time.Now()
@@ -321,6 +333,7 @@ func TestIntelligence_GetSummary_DegradesWhenRecentPatrolCoverageIsVerificationO
 }
 
 func TestIntelligence_GetSummary_DegradesWhenRecentFullPatrolErrored(t *testing.T) {
+	t.Parallel()
 	intel := NewIntelligence(IntelligenceConfig{})
 	runHistory := NewPatrolRunHistoryStore(10)
 	now := time.Now()
@@ -371,6 +384,7 @@ func TestIntelligence_GetSummary_DegradesWhenRecentFullPatrolErrored(t *testing.
 }
 
 func TestIntelligence_getLearningStats(t *testing.T) {
+	t.Parallel()
 	intel := NewIntelligence(IntelligenceConfig{})
 	knowledgeStore, err := knowledge.NewStore(t.TempDir())
 	if err != nil {
@@ -426,6 +440,7 @@ func TestIntelligence_getLearningStats(t *testing.T) {
 }
 
 func TestIntelligence_SummarizePolicyPostureUsesSharedHelper(t *testing.T) {
+	t.Parallel()
 	resources := []ur.Resource{
 		{
 			ID:   "public-1",
@@ -503,6 +518,7 @@ func TestIntelligence_SummarizePolicyPostureUsesSharedHelper(t *testing.T) {
 }
 
 func TestIntelligence_getResourcesAtRisk(t *testing.T) {
+	t.Parallel()
 	intel := NewIntelligence(IntelligenceConfig{})
 	findings := NewFindingsStore()
 	findings.Add(&Finding{
@@ -572,6 +588,7 @@ func TestIntelligence_getResourcesAtRisk(t *testing.T) {
 }
 
 func TestIntelligence_calculateResourceHealth_ClampAndSeverities(t *testing.T) {
+	t.Parallel()
 	intel := NewIntelligence(IntelligenceConfig{})
 
 	resourceIntel := &ResourceIntelligence{
@@ -598,6 +615,7 @@ func TestIntelligence_calculateResourceHealth_ClampAndSeverities(t *testing.T) {
 }
 
 func TestIntelligence_calculateOverallHealth_Clamps(t *testing.T) {
+	t.Parallel()
 	intel := NewIntelligence(IntelligenceConfig{})
 	var predictions []patterns.FailurePrediction
 	for i := 0; i < 10; i++ {
@@ -623,6 +641,7 @@ func TestIntelligence_calculateOverallHealth_Clamps(t *testing.T) {
 }
 
 func TestIntelligence_generateHealthPrediction_Branches(t *testing.T) {
+	t.Parallel()
 	intel := NewIntelligence(IntelligenceConfig{})
 
 	gradeA := intel.generateHealthPrediction(HealthScore{Grade: HealthGradeA}, &IntelligenceSummary{})
@@ -651,6 +670,7 @@ func TestIntelligence_generateHealthPrediction_Branches(t *testing.T) {
 }
 
 func TestIntelligence_FormatContext_AllSubsystems(t *testing.T) {
+	t.Parallel()
 	intel := NewIntelligence(IntelligenceConfig{})
 	knowledgeStore, _ := knowledge.NewStore(t.TempDir())
 	_ = knowledgeStore.SaveNote("vm-ctx", "vm-ctx", "vm", "general", "Note", "Content")
@@ -688,6 +708,7 @@ func TestIntelligence_FormatContext_AllSubsystems(t *testing.T) {
 }
 
 func TestIntelligence_FormatGlobalContext_AllSubsystems(t *testing.T) {
+	t.Parallel()
 	intel := NewIntelligence(IntelligenceConfig{})
 	knowledgeStore, _ := knowledge.NewStore(t.TempDir())
 	_ = knowledgeStore.SaveNote("vm-global", "vm-global", "vm", "general", "Note", "Content")
@@ -719,6 +740,7 @@ func TestIntelligence_FormatGlobalContext_AllSubsystems(t *testing.T) {
 }
 
 func TestIntelligence_GetSummary_WithSubsystems(t *testing.T) {
+	t.Parallel()
 	intel := NewIntelligence(IntelligenceConfig{})
 	findings := NewFindingsStore()
 	findings.Add(&Finding{
@@ -775,6 +797,7 @@ func TestIntelligence_GetSummary_WithSubsystems(t *testing.T) {
 }
 
 func TestIntelligence_GetSummary_UsesCanonicalResourceTimeline(t *testing.T) {
+	t.Parallel()
 	intel := NewIntelligence(IntelligenceConfig{})
 	canonicalStore := ur.NewMemoryStore()
 	if err := canonicalStore.RecordChange(ur.ResourceChange{
@@ -804,6 +827,7 @@ func TestIntelligence_GetSummary_UsesCanonicalResourceTimeline(t *testing.T) {
 }
 
 func TestIntelligence_GetResourceIntelligence_WithAllSubsystems(t *testing.T) {
+	t.Parallel()
 	intel := NewIntelligence(IntelligenceConfig{})
 	findings := NewFindingsStore()
 	findings.Add(&Finding{
@@ -908,6 +932,7 @@ func TestIntelligence_GetResourceIntelligence_WithAllSubsystems(t *testing.T) {
 // this, fixing a bug kept the assessment depressed for ~9 hours while
 // the historical errors aged out of the trailing-10 ratio.
 func TestIntelligence_GetSummary_RecoversAfterTrailingSuccessfulFullRuns(t *testing.T) {
+	t.Parallel()
 	intel := NewIntelligence(IntelligenceConfig{})
 	runHistory := NewPatrolRunHistoryStore(20)
 	now := time.Now()
@@ -953,6 +978,7 @@ func TestIntelligence_GetSummary_RecoversAfterTrailingSuccessfulFullRuns(t *test
 // — the threshold is three. This prevents premature trust restoration
 // from a transient single-run recovery.
 func TestIntelligence_GetSummary_KeepsPenaltyWhenRecoveryIncomplete(t *testing.T) {
+	t.Parallel()
 	intel := NewIntelligence(IntelligenceConfig{})
 	runHistory := NewPatrolRunHistoryStore(20)
 	now := time.Now()
@@ -995,6 +1021,7 @@ func TestIntelligence_GetSummary_KeepsPenaltyWhenRecoveryIncomplete(t *testing.T
 }
 
 func TestIntelligence_GetResourceIntelligence_KnowledgeFallback(t *testing.T) {
+	t.Parallel()
 	intel := NewIntelligence(IntelligenceConfig{})
 	knowledgeStore, _ := knowledge.NewStore(t.TempDir())
 	_ = knowledgeStore.SaveNote("vm-know", "knowledge-vm", "vm", "general", "Note", "Content")

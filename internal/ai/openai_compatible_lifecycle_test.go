@@ -11,6 +11,7 @@ import (
 )
 
 func TestKeylessOpenAICompatibleModelCatalogAndProviderRemovalLifecycle(t *testing.T) {
+	t.Parallel()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if got := r.Header.Get("Authorization"); got != "" {
 			t.Fatalf("keyless endpoint received Authorization %q", got)

@@ -12,6 +12,7 @@ import (
 )
 
 func TestPatrolObserverGuestMemoryOrigin(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 10, 10, 0, 0, 0, 0, time.UTC)
 	for _, kind := range []unifiedresources.ResourceType{unifiedresources.ResourceTypeVM, unifiedresources.ResourceTypeSystemContainer} {
 		for _, tc := range []struct {

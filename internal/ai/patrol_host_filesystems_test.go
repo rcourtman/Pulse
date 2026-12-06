@@ -11,6 +11,7 @@ import (
 )
 
 func TestPatrolHostFilesystemCoverageAndVerdict(t *testing.T) {
+	t.Parallel()
 	host := unifiedresources.Resource{
 		ID: "host-01", Name: "lab-host", Type: unifiedresources.ResourceTypeAgent,
 		SourceStatus: map[unifiedresources.DataSource]unifiedresources.SourceStatus{unifiedresources.SourceAgent: {Status: "online", LastSeen: time.Now()}},
@@ -86,6 +87,7 @@ func TestPatrolHostFilesystemCoverageAndVerdict(t *testing.T) {
 }
 
 func TestPatrolHostFilesystemThresholdMatchesMountPolicy(t *testing.T) {
+	t.Parallel()
 	mgr := alerts.NewManager()
 	cfg := mgr.GetConfig()
 	cfg.Overrides = map[string]alerts.ThresholdConfig{}

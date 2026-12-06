@@ -16,6 +16,7 @@ import (
 // and the node/hostname/host_name context fallbacks (string vs non-string vs
 // empty). All three return values are asserted for every case.
 func TestBranchcov0722PMResolveRunCommandApprovalTarget(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name       string
 		req        ExecuteRequest
@@ -160,6 +161,7 @@ func withGlobalApprovalStore(t *testing.T, store *approval.Store) {
 // random UUID (see store.CreateApproval), so only shape/non-emptiness and
 // non-collision are asserted, not the literal value.
 func TestBranchcov0722PMCreateRunCommandApprovalRecord(t *testing.T) {
+	t.Parallel()
 	t.Run("nil store returns empty string", func(t *testing.T) {
 		withGlobalApprovalStore(t, nil)
 
@@ -279,6 +281,7 @@ func TestBranchcov0722PMCreateRunCommandApprovalRecord(t *testing.T) {
 // fallback, empty catalogs, empty-id skipping, and case-insensitive dedup.
 // Ordering and de-duplication are asserted explicitly.
 func TestBranchcov0722PMMergeProviderCatalogFallbackModels(t *testing.T) {
+	t.Parallel()
 	// deepseek is registered with four fallback models in this exact order.
 	deepseekFallbackOrder := []string{
 		config.DeepSeekModelV4Flash,

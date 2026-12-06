@@ -3,6 +3,7 @@ package config
 import "testing"
 
 func TestNormalizeHostPort(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name        string
 		host        string
@@ -45,6 +46,7 @@ func TestNormalizeHostPort(t *testing.T) {
 }
 
 func TestCreateConfigHelpersNormalizeHosts(t *testing.T) {
+	t.Parallel()
 	pveCfg := PVEInstance{
 		Host: "https://pve.local",
 		User: "root@pam",
@@ -179,6 +181,7 @@ func TestCreateProxmoxConfigFromFields(t *testing.T) {
 }
 
 func TestStripDefaultPort(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name        string
 		host        string
@@ -221,6 +224,7 @@ func TestStripDefaultPort(t *testing.T) {
 }
 
 func TestCreateProxmoxConfigWithHost(t *testing.T) {
+	t.Parallel()
 	node := &PVEInstance{
 		User:        "root@pam",
 		Password:    "secret",
@@ -244,6 +248,7 @@ func TestCreateProxmoxConfigWithHost(t *testing.T) {
 }
 
 func TestCreatePMGConfigFromFields(t *testing.T) {
+	t.Parallel()
 	cfg := CreatePMGConfigFromFields("pmg.local", "root@pam", "secret", "token", "value", "fingerprint", true)
 
 	if cfg.Host != "https://pmg.local:8006" {

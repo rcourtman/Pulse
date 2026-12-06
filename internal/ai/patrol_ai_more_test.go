@@ -23,6 +23,7 @@ import (
 type noExecutorChatService struct{}
 
 func TestServicePatrolAutopilotPolicyProviderControlsRuntimeVersion(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 7, 11, 20, 0, 0, 0, time.UTC)
 	actor := unifiedresources.ActionActor{SubjectID: "admin-one", Kind: unifiedresources.ActionActorUser, CredentialID: "session:one", OrgID: "org-a"}
 	v1Policy := unifiedresources.PatrolAutopilotServerPolicy{CurrentVersion: unifiedresources.PatrolAutopilotAcknowledgementVersionV1, Now: now}
@@ -187,6 +188,7 @@ func samplePatrolState() models.StateSnapshot {
 }
 
 func TestGetPatrolSystemPrompt_ModeSwitch(t *testing.T) {
+	t.Parallel()
 	fullModeConfig := func() *config.AIConfig {
 		now := time.Now().UTC()
 		policy := unifiedresources.CurrentPatrolAutopilotServerPolicy(now)
@@ -299,6 +301,7 @@ func TestGetPatrolSystemPrompt_ModeSwitch(t *testing.T) {
 }
 
 func TestRunAIAnalysis_EarlyErrors(t *testing.T) {
+	t.Parallel()
 	t.Run("nil service", func(t *testing.T) {
 		ps := NewPatrolService(nil, nil)
 		_, err := ps.runAIAnalysisState(context.Background(), patrolRuntimeStateForTest(ps, models.StateSnapshot{}), nil, "")
@@ -360,6 +363,7 @@ func TestRunAIAnalysis_EarlyErrors(t *testing.T) {
 }
 
 func TestPatrolSeedRetryBudgets_UsesProviderContextWindow(t *testing.T) {
+	t.Parallel()
 	err := fmt.Errorf("API error (400): {\"error\":{\"message\":\"request exceeds the available context size (8192 tokens)\",\"type\":\"exceed_context_size_error\",\"n_ctx\":8192}}")
 
 	got := patrolSeedRetryBudgets(err)
@@ -370,6 +374,7 @@ func TestPatrolSeedRetryBudgets_UsesProviderContextWindow(t *testing.T) {
 }
 
 func TestRunAIAnalysis_RetriesWithProviderDerivedSeedBudget(t *testing.T) {
+	t.Parallel()
 	persistence := config.NewConfigPersistence(t.TempDir())
 	svc := NewService(persistence, nil)
 	svc.cfg = &config.AIConfig{Enabled: true, PatrolModel: "mock:model"}
@@ -451,6 +456,7 @@ func TestRunAIAnalysis_RetriesWithProviderDerivedSeedBudget(t *testing.T) {
 }
 
 func TestRunAIAnalysis_PreservesPartialEvidenceOnProviderError(t *testing.T) {
+	t.Parallel()
 	persistence := config.NewConfigPersistence(t.TempDir())
 	svc := NewService(persistence, nil)
 	svc.cfg = &config.AIConfig{Enabled: true, PatrolModel: "mock:model"}
@@ -532,6 +538,7 @@ func TestRunAIAnalysis_PreservesPartialEvidenceOnProviderError(t *testing.T) {
 }
 
 func TestSeedResourceInventory_QuietSummary(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 	cfg := DefaultPatrolConfig()
 	state := models.StateSnapshot{
@@ -562,6 +569,7 @@ func TestSeedResourceInventory_QuietSummary(t *testing.T) {
 }
 
 func TestRunAIAnalysis_StreamEvents(t *testing.T) {
+	t.Parallel()
 	executor := tools.NewPulseToolExecutor(tools.ExecutorConfig{})
 	svc := &Service{
 		cfg: &config.AIConfig{
@@ -604,6 +612,7 @@ func TestRunAIAnalysis_StreamEvents(t *testing.T) {
 }
 
 func TestSeedResourceInventory_DetailedSections(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 	cfg := DefaultPatrolConfig()
 	now := time.Now()
@@ -767,6 +776,7 @@ func TestSeedResourceInventory_DetailedSections(t *testing.T) {
 }
 
 func TestSeedResourceInventoryState_UsesRuntimeReadStateForNodesAndGuests(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 	cfg := DefaultPatrolConfig()
 	now := time.Now()
@@ -881,6 +891,7 @@ func TestSeedResourceInventoryState_UsesRuntimeReadStateForNodesAndGuests(t *tes
 }
 
 func TestSeedHealthAndAlerts_NoIssues(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 	cfg := DefaultPatrolConfig()
 	now := time.Now()
@@ -926,6 +937,7 @@ func TestSeedHealthAndAlerts_NoIssues(t *testing.T) {
 // Patrol's seed must not tell the model a node recovered when its alert only
 // moved to the node's Pulse agent.
 func TestSeedHealthAndAlerts_HandoverIsNotARecovery(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 	cfg := DefaultPatrolConfig()
 	now := time.Now()
@@ -960,6 +972,7 @@ func TestSeedHealthAndAlerts_HandoverIsNotARecovery(t *testing.T) {
 }
 
 func TestSeedHealthAndAlerts_UnknownDiskHealthDoesNotClaimSMARTPassed(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 	cfg := DefaultPatrolConfig()
 	now := time.Now()
@@ -997,6 +1010,7 @@ func TestSeedHealthAndAlerts_UnknownDiskHealthDoesNotClaimSMARTPassed(t *testing
 }
 
 func TestSeedHealthAndAlerts_SMARTAttributeIssue(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 	cfg := DefaultPatrolConfig()
 	now := time.Now()
@@ -1039,6 +1053,7 @@ func TestSeedHealthAndAlerts_SMARTAttributeIssue(t *testing.T) {
 func patrolSMARTInt64Pointer(value int64) *int64 { return &value }
 
 func TestPatrolPhysicalDiskHealthIssueDistinguishesKnownZeroWearout(t *testing.T) {
+	t.Parallel()
 	if !patrolPhysicalDiskHealthIssue(patrolPhysicalDiskRow{
 		diskType: "nvme",
 		health:   "PASSED",
@@ -1060,6 +1075,7 @@ func TestPatrolPhysicalDiskHealthIssueDistinguishesKnownZeroWearout(t *testing.T
 // and finding verification judge only a collected reading, and both seed
 // tables label the retained value as last known.
 func TestPatrolPhysicalDiskRowsJudgeHeatOnCollectedTemperature(t *testing.T) {
+	t.Parallel()
 	standby := &diskinventory.CollectionStatus{Temperature: diskinventory.Unavailable("smartctl", "disk is in standby")}
 	collected := &diskinventory.CollectionStatus{Temperature: diskinventory.Available("smartctl")}
 	unified := newPatrolRuntimeState(models.StateSnapshot{})
@@ -1121,6 +1137,7 @@ func TestPatrolPhysicalDiskRowsJudgeHeatOnCollectedTemperature(t *testing.T) {
 }
 
 func TestSeedHealthAndAlerts_WithIssues(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 	cfg := DefaultPatrolConfig()
 	now := time.Now()
@@ -1195,6 +1212,7 @@ func TestSeedHealthAndAlerts_WithIssues(t *testing.T) {
 }
 
 func TestSeedHealthAndAlertsState_UsesRuntimeStateProviders(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 	cfg := DefaultPatrolConfig()
 	now := time.Now()
@@ -1263,6 +1281,7 @@ func TestSeedHealthAndAlertsState_UsesRuntimeStateProviders(t *testing.T) {
 }
 
 func TestSeedIntelligenceContext_EmptyAnomalies(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 	out := ps.seedIntelligenceContext(seedIntelligence{hasBaselineStore: true}, time.Now())
 	if !strings.Contains(out, "No anomalies detected") {
@@ -1271,6 +1290,7 @@ func TestSeedIntelligenceContext_EmptyAnomalies(t *testing.T) {
 }
 
 func TestSeedIntelligenceContext_WithData(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 	now := time.Now()
 
@@ -1316,6 +1336,7 @@ func TestSeedIntelligenceContext_WithData(t *testing.T) {
 }
 
 func TestSeedAlertSubjectNamesTheResourceOnce(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		alert models.Alert
 		want  string

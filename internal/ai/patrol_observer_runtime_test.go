@@ -35,6 +35,7 @@ func createInstallablePatrolObserver(t *testing.T, store *PatrolObjectiveStore, 
 }
 
 func TestPatrolObserverRuntimeInstallsEvaluatesAndLeasesWithoutObjectiveRevisionChurn(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 8, 14, 1, 0, 0, 0, time.UTC)
 	store := NewInMemoryPatrolObjectiveStore()
 	objective := createInstallablePatrolObserver(t, store, now, "node-1")
@@ -70,6 +71,7 @@ func TestPatrolObserverRuntimeInstallsEvaluatesAndLeasesWithoutObjectiveRevision
 }
 
 func TestPatrolObserverRuntimeRecordsExplicitUnsupportedValidationReason(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 8, 14, 1, 0, 0, 0, time.UTC)
 	store := NewInMemoryPatrolObjectiveStore()
 	objective, err := store.Create(CreatePatrolObjectiveInput{Brief: "Keep playback smooth", ResourceIDs: []string{"jellyfin"}}, now)
@@ -118,6 +120,7 @@ func TestPatrolObserverRuntimeRecordsExplicitUnsupportedValidationReason(t *test
 }
 
 func TestPatrolAvailabilityObserverUsesCanonicalScopedTargetAndWakesOnOutcomeBreach(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 8, 14, 3, 0, 0, 0, time.UTC)
 	store := NewInMemoryPatrolObjectiveStore()
 	objective, err := store.Create(CreatePatrolObjectiveInput{
@@ -183,6 +186,7 @@ func TestPatrolAvailabilityObserverUsesCanonicalScopedTargetAndWakesOnOutcomeBre
 }
 
 func TestPatrolAvailabilityObserverBindingFailsClosed(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 8, 14, 3, 0, 0, 0, time.UTC)
 	checkedAt := now
 	for _, test := range []struct {
@@ -234,6 +238,7 @@ func TestPatrolAvailabilityObserverBindingFailsClosed(t *testing.T) {
 }
 
 func TestPatrolResourceMetricObserverWakesOnFreshThresholdBreach(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 8, 14, 4, 0, 0, 0, time.UTC)
 	store := NewInMemoryPatrolObjectiveStore()
 	objective, err := store.Create(CreatePatrolObjectiveInput{
@@ -277,6 +282,7 @@ func TestPatrolResourceMetricObserverWakesOnFreshThresholdBreach(t *testing.T) {
 }
 
 func TestPatrolEstateWideObjectiveUsesCurrentCanonicalResourceSet(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 8, 14, 4, 30, 0, 0, time.UTC)
 	store := NewInMemoryPatrolObjectiveStore()
 	objective, err := store.Create(CreatePatrolObjectiveInput{Brief: "Keep disk use below 85 percent"}, now)
@@ -315,6 +321,7 @@ func TestPatrolEstateWideObjectiveUsesCurrentCanonicalResourceSet(t *testing.T) 
 }
 
 func TestPatrolResourceMetricObserverFailsClosedForStaleOrMissingEvidence(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 8, 14, 4, 0, 0, 0, time.UTC)
 	for _, test := range []struct {
 		name       string
@@ -353,6 +360,7 @@ func TestPatrolResourceMetricObserverFailsClosedForStaleOrMissingEvidence(t *tes
 }
 
 func TestValidatePatrolResourceMetricObserverRejectsUnsafeBounds(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	store := NewInMemoryPatrolObjectiveStore()
 	objective, err := store.Create(CreatePatrolObjectiveInput{Brief: "Keep node cool", ResourceIDs: []string{"node-1"}}, now)
@@ -376,6 +384,7 @@ func TestValidatePatrolResourceMetricObserverRejectsUnsafeBounds(t *testing.T) {
 }
 
 func TestPatrolObserverRuntimeWakesModelOnlyAfterLocalFailureWindow(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 8, 14, 1, 0, 0, 0, time.UTC)
 	store := NewInMemoryPatrolObjectiveStore()
 	objective := createInstallablePatrolObserver(t, store, now, "camera-1")
@@ -422,6 +431,7 @@ func TestPatrolObserverRuntimeWakesModelOnlyAfterLocalFailureWindow(t *testing.T
 }
 
 func TestPatrolObserverRuntimeRetriesOnlyUntilDurableObjectiveRunSucceeds(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 8, 14, 2, 0, 0, 0, time.UTC)
 	store := NewInMemoryPatrolObjectiveStore()
 	objective := createInstallablePatrolObserver(t, store, now, "camera-1")
@@ -476,6 +486,7 @@ func clearPendingPatrolTriggers(tm *TriggerManager) {
 }
 
 func TestValidatePatrolObserverArtifactRejectsUnknownExecutableFields(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	store := NewInMemoryPatrolObjectiveStore()
 	objective := createInstallablePatrolObserver(t, store, now, "node-1")
@@ -488,6 +499,7 @@ func TestValidatePatrolObserverArtifactRejectsUnknownExecutableFields(t *testing
 }
 
 func TestValidatePatrolAvailabilityObserverRejectsModelSuppliedNetworkAuthority(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	store := NewInMemoryPatrolObjectiveStore()
 	objective, err := store.Create(CreatePatrolObjectiveInput{Brief: "Keep camera reachable", ResourceIDs: []string{"camera-1"}}, now)
@@ -513,6 +525,7 @@ func TestValidatePatrolAvailabilityObserverRejectsModelSuppliedNetworkAuthority(
 }
 
 func TestPatrolObjectiveIntentEditInvalidatesInstalledObserver(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 8, 14, 1, 0, 0, 0, time.UTC)
 	store := NewInMemoryPatrolObjectiveStore()
 	objective := createInstallablePatrolObserver(t, store, now, "node-1")

@@ -15,6 +15,7 @@ import (
 // reports, so the seed has to carry it wherever it names the container: the
 // scoped table an alert-woken run reads, and the host line a full run reads.
 func TestPatrolSeedSaysWhyAHealthCheckFails(t *testing.T) {
+	t.Parallel()
 	probe := &models.DockerContainerHealthProbe{Reason: agentsdocker.HealthProbeReasonConnectionRefused, ExitCode: 1, FailingStreak: 14}
 	snapshot := models.StateSnapshot{
 		DockerHosts: []models.DockerHost{{
@@ -68,6 +69,7 @@ func TestPatrolSeedSaysWhyAHealthCheckFails(t *testing.T) {
 }
 
 func TestPatrolUnhealthyContainerLine(t *testing.T) {
+	t.Parallel()
 	if got := patrolUnhealthyContainerLine("docker01", "paperless", "unhealthy", "health check: HTTP 503, 3 in a row"); got != "docker01/paperless: health=unhealthy (health check: HTTP 503, 3 in a row)" {
 		t.Fatalf("line = %q", got)
 	}

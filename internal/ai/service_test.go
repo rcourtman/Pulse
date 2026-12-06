@@ -66,6 +66,7 @@ func TestBackgroundAutomationDisabledForDev(t *testing.T) {
 }
 
 func TestNewService(t *testing.T) {
+	t.Parallel()
 	svc := NewService(nil, nil)
 
 	if svc == nil {
@@ -84,6 +85,7 @@ func TestNewService(t *testing.T) {
 }
 
 func TestService_IsEnabled(t *testing.T) {
+	t.Parallel()
 	svc := NewService(nil, nil)
 
 	// Without config
@@ -95,6 +97,7 @@ func TestService_IsEnabled(t *testing.T) {
 }
 
 func TestService_GetConfig_Nil(t *testing.T) {
+	t.Parallel()
 	svc := NewService(nil, nil)
 
 	cfg := svc.GetConfig()
@@ -104,6 +107,7 @@ func TestService_GetConfig_Nil(t *testing.T) {
 }
 
 func TestService_GetAIConfig(t *testing.T) {
+	t.Parallel()
 	svc := NewService(nil, nil)
 
 	cfg := svc.GetAIConfig()
@@ -113,6 +117,7 @@ func TestService_GetAIConfig(t *testing.T) {
 }
 
 func TestService_GetPatrolService_Initial(t *testing.T) {
+	t.Parallel()
 	svc := NewService(nil, nil)
 
 	patrol := svc.GetPatrolService()
@@ -122,6 +127,7 @@ func TestService_GetPatrolService_Initial(t *testing.T) {
 }
 
 func TestService_GetAlertTriggeredAnalyzer_Initial(t *testing.T) {
+	t.Parallel()
 	svc := NewService(nil, nil)
 
 	analyzer := svc.GetAlertTriggeredAnalyzer()
@@ -131,6 +137,7 @@ func TestService_GetAlertTriggeredAnalyzer_Initial(t *testing.T) {
 }
 
 func TestExecuteResponse_UsesCanonicalEmptyCollections(t *testing.T) {
+	t.Parallel()
 	payload, err := json.Marshal(EmptyExecuteResponse())
 	if err != nil {
 		t.Fatalf("marshal empty execute response: %v", err)
@@ -144,6 +151,7 @@ func TestExecuteResponse_UsesCanonicalEmptyCollections(t *testing.T) {
 }
 
 func TestChatMessage_UsesCanonicalEmptyCollections(t *testing.T) {
+	t.Parallel()
 	payload, err := json.Marshal(EmptyChatMessage())
 	if err != nil {
 		t.Fatalf("marshal empty chat message: %v", err)
@@ -214,6 +222,7 @@ func TestChatMessage_UsesCanonicalEmptyCollections(t *testing.T) {
 }
 
 func TestService_SetStateProvider(t *testing.T) {
+	t.Parallel()
 	svc := NewService(nil, nil)
 	svc.SetAlertAnalyzerFactory(func(deps aicontracts.AlertAnalyzerDeps) aicontracts.AlertAnalyzer {
 		return &mockAlertAnalyzer{}
@@ -243,6 +252,7 @@ func TestService_SetStateProvider(t *testing.T) {
 }
 
 func TestService_GetCostSummary_NoStore(t *testing.T) {
+	t.Parallel()
 	svc := NewService(nil, nil)
 	svc.costStore = nil
 
@@ -255,6 +265,7 @@ func TestService_GetCostSummary_NoStore(t *testing.T) {
 }
 
 func TestService_GetCostSummary_WithStore(t *testing.T) {
+	t.Parallel()
 	svc := NewService(nil, nil)
 
 	summary := svc.GetCostSummary(7)
@@ -266,6 +277,7 @@ func TestService_GetCostSummary_WithStore(t *testing.T) {
 }
 
 func TestService_ListCostEvents_NoStore(t *testing.T) {
+	t.Parallel()
 	svc := NewService(nil, nil)
 	svc.costStore = nil
 
@@ -276,6 +288,7 @@ func TestService_ListCostEvents_NoStore(t *testing.T) {
 }
 
 func TestService_ClearCostHistory_NoStore(t *testing.T) {
+	t.Parallel()
 	svc := NewService(nil, nil)
 	svc.costStore = nil
 
@@ -286,6 +299,7 @@ func TestService_ClearCostHistory_NoStore(t *testing.T) {
 }
 
 func TestExtractAlertIdentifierPrefersCanonicalIdentifier(t *testing.T) {
+	t.Parallel()
 	ctx := map[string]interface{}{
 		"alertIdentifier": "instance:node:100::metric/cpu",
 	}
@@ -296,6 +310,7 @@ func TestExtractAlertIdentifierPrefersCanonicalIdentifier(t *testing.T) {
 }
 
 func TestExtractAlertIdentifierRequiresCanonicalIdentifier(t *testing.T) {
+	t.Parallel()
 	if got := extractAlertIdentifier(map[string]interface{}{"alertId": "legacy-alert-id"}); got != "" {
 		t.Fatalf("extractAlertIdentifier should ignore alertId, got %q", got)
 	}
@@ -308,6 +323,7 @@ func TestExtractAlertIdentifierRequiresCanonicalIdentifier(t *testing.T) {
 }
 
 func TestService_AcquireExecutionSlot(t *testing.T) {
+	t.Parallel()
 	svc := NewService(nil, nil)
 
 	ctx := context.Background()
@@ -341,6 +357,7 @@ func TestService_AcquireExecutionSlot(t *testing.T) {
 // doesn't immediately check context cancel in the select since slots are available
 
 func TestService_EnforceBudget_NoBudget(t *testing.T) {
+	t.Parallel()
 	svc := NewService(nil, nil)
 
 	// No budget set - should pass
@@ -351,6 +368,7 @@ func TestService_EnforceBudget_NoBudget(t *testing.T) {
 }
 
 func TestService_LookupGuestsByVMID(t *testing.T) {
+	t.Parallel()
 	svc := NewService(nil, nil)
 
 	snapshot := models.StateSnapshot{
@@ -395,6 +413,7 @@ func TestService_LookupGuestsByVMID(t *testing.T) {
 }
 
 func TestService_LookupGuestsByVMID_NoReadState(t *testing.T) {
+	t.Parallel()
 	svc := NewService(nil, nil)
 
 	guests := svc.lookupGuestsByVMID(100, "")
@@ -404,6 +423,7 @@ func TestService_LookupGuestsByVMID_NoReadState(t *testing.T) {
 }
 
 func TestService_LookupNodeForVMID(t *testing.T) {
+	t.Parallel()
 	svc := NewService(nil, nil)
 
 	snapshot := models.StateSnapshot{
@@ -432,6 +452,7 @@ func TestService_LookupNodeForVMID(t *testing.T) {
 }
 
 func TestService_SetReadState_InitializesPatrolWithoutStateProvider(t *testing.T) {
+	t.Parallel()
 	svc := NewService(nil, nil)
 
 	snapshot := models.StateSnapshot{
@@ -457,6 +478,7 @@ func TestService_SetReadState_InitializesPatrolWithoutStateProvider(t *testing.T
 }
 
 func TestExtractVMIDFromCommand(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name          string
 		command       string
@@ -532,6 +554,7 @@ func TestExtractVMIDFromCommand(t *testing.T) {
 }
 
 func TestFormatApprovalNeededToolResult(t *testing.T) {
+	t.Parallel()
 	result := formatApprovalNeededToolResult("rm -rf /", "tool-123", "Dangerous command", "approval-1")
 
 	if result == "" {
@@ -555,6 +578,7 @@ func TestFormatApprovalNeededToolResult(t *testing.T) {
 }
 
 func TestFormatPolicyBlockedToolResult(t *testing.T) {
+	t.Parallel()
 	result := formatPolicyBlockedToolResult("rm -rf /", "Command not allowed by policy")
 
 	if result == "" {
@@ -578,6 +602,7 @@ func TestFormatPolicyBlockedToolResult(t *testing.T) {
 }
 
 func TestServiceUsesSharedProviderToolResultConstruction(t *testing.T) {
+	t.Parallel()
 	src, err := os.ReadFile("service.go")
 	if err != nil {
 		t.Fatalf("read service.go: %v", err)
@@ -611,6 +636,7 @@ func TestServiceUsesSharedProviderToolResultConstruction(t *testing.T) {
 }
 
 func TestLegacyServiceProviderToolResultContextProjectionUsesSharedTruncation(t *testing.T) {
+	t.Parallel()
 	content := strings.Repeat("x", legacyServiceToolResultModelContextChars+12)
 	projection := newLegacyServiceProviderToolResultContextProjection("call-1", content, false)
 
@@ -632,6 +658,7 @@ func TestLegacyServiceProviderToolResultContextProjectionUsesSharedTruncation(t 
 // initialized and are better suited for integration tests
 
 func TestService_Execute(t *testing.T) {
+	t.Parallel()
 	tmpDir, err := os.MkdirTemp("", "pulse-ai-execute-test-*")
 	if err != nil {
 		t.Fatalf("Failed to create temp dir: %v", err)
@@ -673,6 +700,7 @@ func TestService_Execute(t *testing.T) {
 }
 
 func TestService_Execute_Error(t *testing.T) {
+	t.Parallel()
 	tmpDir, _ := os.MkdirTemp("", "pulse-ai-execute-error-test-*")
 	defer os.RemoveAll(tmpDir)
 	persistence := config.NewConfigPersistence(tmpDir)
@@ -696,6 +724,7 @@ func TestService_Execute_Error(t *testing.T) {
 }
 
 func TestService_ExecuteStream(t *testing.T) {
+	t.Parallel()
 	tmpDir, _ := os.MkdirTemp("", "pulse-ai-execute-stream-test-*")
 	defer os.RemoveAll(tmpDir)
 	persistence := config.NewConfigPersistence(tmpDir)
@@ -785,6 +814,7 @@ func TestService_ExecuteStream(t *testing.T) {
 }
 
 func TestService_Execute_WithTool(t *testing.T) {
+	t.Parallel()
 	tmpDir, _ := os.MkdirTemp("", "pulse-ai-execute-tool-test-*")
 	defer os.RemoveAll(tmpDir)
 	persistence := config.NewConfigPersistence(tmpDir)
@@ -835,6 +865,7 @@ func TestService_Execute_WithTool(t *testing.T) {
 }
 
 func TestService_Execute_SystemPrompt(t *testing.T) {
+	t.Parallel()
 	tmpDir, _ := os.MkdirTemp("", "pulse-ai-prompt-test-*")
 	defer os.RemoveAll(tmpDir)
 	persistence := config.NewConfigPersistence(tmpDir)
@@ -877,6 +908,7 @@ func TestService_Execute_SystemPrompt(t *testing.T) {
 }
 
 func TestService_KnowledgeMethods(t *testing.T) {
+	t.Parallel()
 	tmpDir, _ := os.MkdirTemp("", "pulse-ai-knowledge-test-*")
 	defer os.RemoveAll(tmpDir)
 	persistence := config.NewConfigPersistence(tmpDir)
@@ -913,6 +945,7 @@ func TestService_KnowledgeMethods(t *testing.T) {
 }
 
 func TestService_Reload(t *testing.T) {
+	t.Parallel()
 	tmpDir, _ := os.MkdirTemp("", "pulse-ai-reload-test-*")
 	defer os.RemoveAll(tmpDir)
 	persistence := config.NewConfigPersistence(tmpDir)
@@ -925,6 +958,7 @@ func TestService_Reload(t *testing.T) {
 }
 
 func TestService_Reload_NoPersistence(t *testing.T) {
+	t.Parallel()
 	svc := NewService(nil, nil)
 
 	err := svc.Reload()
@@ -937,6 +971,7 @@ func TestService_Reload_NoPersistence(t *testing.T) {
 }
 
 func TestService_ListModels(t *testing.T) {
+	t.Parallel()
 	tmpDir, _ := os.MkdirTemp("", "pulse-ai-list-models-test-*")
 	defer os.RemoveAll(tmpDir)
 	persistence := config.NewConfigPersistence(tmpDir)
@@ -956,6 +991,7 @@ func TestService_ListModels(t *testing.T) {
 }
 
 func TestService_TestConnection(t *testing.T) {
+	t.Parallel()
 	tmpDir, _ := os.MkdirTemp("", "pulse-ai-test-conn-*")
 	defer os.RemoveAll(tmpDir)
 	persistence := config.NewConfigPersistence(tmpDir)
@@ -969,6 +1005,7 @@ func TestService_TestConnection(t *testing.T) {
 }
 
 func TestService_TestConnection_NoPersistence(t *testing.T) {
+	t.Parallel()
 	svc := NewService(nil, nil)
 
 	err := svc.TestConnection(context.Background())
@@ -981,6 +1018,7 @@ func TestService_TestConnection_NoPersistence(t *testing.T) {
 }
 
 func TestService_ListModelsWithCache_NoPersistence(t *testing.T) {
+	t.Parallel()
 	svc := NewService(nil, nil)
 
 	models, cached, err := svc.ListModelsWithCache(context.Background())
@@ -999,6 +1037,7 @@ func TestService_ListModelsWithCache_NoPersistence(t *testing.T) {
 }
 
 func TestService_SetMetricsHistoryProvider(t *testing.T) {
+	t.Parallel()
 	svc := NewService(nil, nil)
 	svc.SetMetricsHistoryProvider(nil)
 	if svc.stateProvider != nil {
@@ -1007,6 +1046,7 @@ func TestService_SetMetricsHistoryProvider(t *testing.T) {
 }
 
 func TestService_LicenseGating(t *testing.T) {
+	t.Parallel()
 	svc := NewService(nil, nil)
 
 	// Default should be true when no checker is set (dev mode)
@@ -1028,6 +1068,7 @@ func TestService_LicenseGating(t *testing.T) {
 }
 
 func TestService_IsAutonomous(t *testing.T) {
+	t.Parallel()
 	svc := NewService(nil, nil)
 	svc.cfg = &config.AIConfig{ControlLevel: config.ControlLevelAutonomous}
 	if !svc.IsAutonomous() {
@@ -1050,6 +1091,7 @@ func (m *mockLicenseChecker) GetLicenseStateString() (string, bool) {
 }
 
 func TestService_RunCommand(t *testing.T) {
+	t.Parallel()
 	svc := NewService(nil, nil)
 	// Should fail with no agent server
 	resp, err := svc.RunCommand(context.Background(), RunCommandRequest{Command: "uptime"})
@@ -1062,6 +1104,7 @@ func TestService_RunCommand(t *testing.T) {
 }
 
 func TestService_ExecuteTool(t *testing.T) {
+	t.Parallel()
 	svc := NewService(nil, nil)
 	svc.cfg = &config.AIConfig{ControlLevel: config.ControlLevelControlled}
 	ctx := context.Background()

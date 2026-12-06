@@ -12,6 +12,7 @@ import (
 )
 
 func TestBuildUnifiedResourceContext_NilProvider(t *testing.T) {
+	t.Parallel()
 	s := &Service{}
 	if got := s.buildUnifiedResourceContext(); got != "" {
 		t.Errorf("expected empty context, got %q", got)
@@ -19,6 +20,7 @@ func TestBuildUnifiedResourceContext_NilProvider(t *testing.T) {
 }
 
 func TestBuildUnifiedResourceContext_FullContext(t *testing.T) {
+	t.Parallel()
 	nodeWithAgent := unifiedresources.Resource{
 		ID:     "node-1",
 		Name:   "pve-node",
@@ -280,6 +282,7 @@ func TestBuildUnifiedResourceContext_FullContext(t *testing.T) {
 }
 
 func TestBuildUnifiedResourceContextUsesAISafeSummaryForLocalOnlyResources(t *testing.T) {
+	t.Parallel()
 	restricted := unifiedresources.Resource{
 		ID:     "mail-1",
 		Name:   "customer-mail-gateway",
@@ -323,6 +326,7 @@ func TestBuildUnifiedResourceContextUsesAISafeSummaryForLocalOnlyResources(t *te
 }
 
 func TestBuildUnifiedResourceContextForExternalModelOmitsLocalOnlyResourceDetails(t *testing.T) {
+	t.Parallel()
 	restricted := unifiedresources.Resource{
 		ID:     "mail-1",
 		Name:   "customer-mail-gateway",
@@ -401,6 +405,7 @@ func TestBuildUnifiedResourceContextForExternalModelOmitsLocalOnlyResourceDetail
 }
 
 func TestBuildUnifiedResourceContextUsesAISafeSummaryForSensitiveResources(t *testing.T) {
+	t.Parallel()
 	sensitiveVM := unifiedresources.Resource{
 		ID:     "prod-west:101",
 		Name:   "finance-db",
@@ -463,6 +468,7 @@ func TestBuildUnifiedResourceContextUsesAISafeSummaryForSensitiveResources(t *te
 }
 
 func TestBuildUnifiedResourceContextRedactsSensitiveAlertMessageText(t *testing.T) {
+	t.Parallel()
 	sensitiveVM := unifiedresources.Resource{
 		ID:     "prod-west:101",
 		Name:   "finance-db",
@@ -526,6 +532,7 @@ func TestBuildUnifiedResourceContextRedactsSensitiveAlertMessageText(t *testing.
 }
 
 func TestBuildUnifiedResourceContextUsesAISafeSummaryForPathRedactedResources(t *testing.T) {
+	t.Parallel()
 	storage := unifiedresources.Resource{
 		ID:     "storage-1",
 		Name:   "backup-volume",
@@ -569,6 +576,7 @@ func TestBuildUnifiedResourceContextUsesAISafeSummaryForPathRedactedResources(t 
 }
 
 func TestResourcePolicyHelpersShareAISafeSummaryDecision(t *testing.T) {
+	t.Parallel()
 	policy := &unifiedresources.ResourcePolicy{
 		Sensitivity: unifiedresources.ResourceSensitivitySensitive,
 		Routing: unifiedresources.ResourceRoutingPolicy{
@@ -592,6 +600,7 @@ func TestResourcePolicyHelpersShareAISafeSummaryDecision(t *testing.T) {
 }
 
 func TestUnifiedResourceDisplayNameUsesSharedHelper(t *testing.T) {
+	t.Parallel()
 	if got := unifiedresources.ResourceDisplayName(unifiedresources.Resource{Name: "  node-a  ", ID: "id-a"}); got != "node-a" {
 		t.Fatalf("ResourceDisplayName() with name = %q, want node-a", got)
 	}
@@ -601,6 +610,7 @@ func TestUnifiedResourceDisplayNameUsesSharedHelper(t *testing.T) {
 }
 
 func TestBuildUnifiedResourceContext_UnifiedPath(t *testing.T) {
+	t.Parallel()
 	clusterID := "k8s-cluster-1"
 	k8sCluster := unifiedresources.Resource{
 		ID:     clusterID,
@@ -698,6 +708,7 @@ func TestBuildUnifiedResourceContext_UnifiedPath(t *testing.T) {
 }
 
 func TestBuildUnifiedResourceContextIncludesTrueNASResources(t *testing.T) {
+	t.Parallel()
 	previous := truenas.IsFeatureEnabled()
 	truenas.SetFeatureEnabled(true)
 	t.Cleanup(func() {
@@ -746,6 +757,7 @@ func TestBuildUnifiedResourceContextIncludesTrueNASResources(t *testing.T) {
 // reporting lease) is not current heat: it must not put a disk on the
 // attention list, and a disk listed for another reason shows it as last known.
 func TestBuildUnifiedResourceContextJudgesDiskHeatOnCollectedTemperature(t *testing.T) {
+	t.Parallel()
 	disk := func(id string, status unifiedresources.ResourceStatus, temperature int, collection diskinventory.FieldStatus) unifiedresources.Resource {
 		return unifiedresources.Resource{
 			ID: id, Name: id, Type: unifiedresources.ResourceTypePhysicalDisk, Status: status, ParentName: "tower",
@@ -793,6 +805,7 @@ func TestBuildUnifiedResourceContextJudgesDiskHeatOnCollectedTemperature(t *test
 }
 
 func TestBuildUnifiedResourceContext_TruncatesLargeContext(t *testing.T) {
+	t.Parallel()
 	largeName := strings.Repeat("a", 60000)
 
 	node := unifiedresources.Resource{
@@ -835,6 +848,7 @@ func TestBuildUnifiedResourceContext_TruncatesLargeContext(t *testing.T) {
 }
 
 func TestResourceContextUnifiedProvider_NilRegistry(t *testing.T) {
+	t.Parallel()
 	adapter := unifiedresources.NewUnifiedAIAdapter(nil)
 
 	if got := adapter.GetAll(); len(got) != 0 {
@@ -864,6 +878,7 @@ func TestResourceContextUnifiedProvider_NilRegistry(t *testing.T) {
 }
 
 func TestResourceContextUnifiedProvider_ResourceCounts(t *testing.T) {
+	t.Parallel()
 	registry := unifiedresources.NewRegistry(nil)
 	now := time.Now().UTC()
 
@@ -906,6 +921,7 @@ func TestResourceContextUnifiedProvider_ResourceCounts(t *testing.T) {
 }
 
 func TestResourceContextUnifiedProvider_InfrastructureWorkloadSplit(t *testing.T) {
+	t.Parallel()
 	registry := unifiedresources.NewRegistry(nil)
 	now := time.Now().UTC()
 
@@ -951,6 +967,7 @@ func TestResourceContextUnifiedProvider_InfrastructureWorkloadSplit(t *testing.T
 }
 
 func TestResourceContextUnifiedProvider_TopCPU(t *testing.T) {
+	t.Parallel()
 	registry := unifiedresources.NewRegistry(nil)
 	now := time.Now().UTC()
 	registry.IngestRecords(unifiedresources.SourceAgent, []unifiedresources.IngestRecord{
@@ -1011,6 +1028,7 @@ func TestResourceContextUnifiedProvider_TopCPU(t *testing.T) {
 }
 
 func TestResourceContextUnifiedProvider_FindContainerHost(t *testing.T) {
+	t.Parallel()
 	registry := unifiedresources.NewRegistry(nil)
 	now := time.Now().UTC()
 	registry.IngestRecords(unifiedresources.SourceDocker, []unifiedresources.IngestRecord{

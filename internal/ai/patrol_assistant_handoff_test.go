@@ -10,6 +10,7 @@ import (
 )
 
 func TestBuildPatrolRunAssistantHandoffUsesBackendSafeRunContext(t *testing.T) {
+	t.Parallel()
 	run := PatrolRunRecord{
 		ID:                        "run-runtime-error",
 		StartedAt:                 time.Date(2026, 5, 7, 12, 0, 0, 0, time.UTC),

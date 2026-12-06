@@ -15,6 +15,7 @@ import (
 )
 
 func TestPatrolRuntimeFailureFromError_PopulatesImpactForAllCauses(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name string
 		err  error
@@ -43,6 +44,7 @@ func TestPatrolRuntimeFailureFromError_PopulatesImpactForAllCauses(t *testing.T)
 }
 
 func TestPatrolRuntimeFailurePreservesProviderRefusal(t *testing.T) {
+	t.Parallel()
 	failure := patrolRuntimeFailureFromError(providers.ErrProviderRequestRefused)
 	if failure.Cause != PatrolFailureCauseProviderRefusal || failure.Summary != "Provider refused this request" {
 		t.Fatalf("refusal misclassified: %+v", failure)
@@ -62,6 +64,7 @@ func TestPatrolRuntimeFailurePreservesProviderRefusal(t *testing.T) {
 }
 
 func TestPatrolRuntimeFailureFromError_ClassifiesNoToolCapableEndpoint(t *testing.T) {
+	t.Parallel()
 	// OpenRouter surfaces this when account-level provider/data filters
 	// exclude every tool-capable route for the selected model.
 	err := errors.New(`agentic patrol failed: API error (404): {"error":{"message":"No endpoints found that support the provided 'tool_choice' value."}}`)
@@ -89,6 +92,7 @@ func TestPatrolRuntimeFailureFromError_ClassifiesNoToolCapableEndpoint(t *testin
 }
 
 func TestPatrolRuntimeFailureFromError_ClassifiesToolChoiceValueRejected(t *testing.T) {
+	t.Parallel()
 	// Direct DeepSeek path: provider accepts tools but rejects the
 	// tool_choice request shape. Keep this distinct from "model does not
 	// support tools" so operators see the right remediation.
@@ -117,6 +121,7 @@ func TestPatrolRuntimeFailureFromError_ClassifiesToolChoiceValueRejected(t *test
 }
 
 func TestPatrolRuntimeFailureFromError_ClassifiesMalformedToolHistory(t *testing.T) {
+	t.Parallel()
 	// Real failure mode that bit Patrol after the DeepSeek tool_choice fix
 	// landed and Patrol started actually executing tool calls: the
 	// patrol-main session was reused across runs, so when one run ended
@@ -147,6 +152,7 @@ func TestPatrolRuntimeFailureFromError_ClassifiesMalformedToolHistory(t *testing
 }
 
 func TestPatrolRuntimeFailureFromError_ClassifiesGenericToolUnsupported(t *testing.T) {
+	t.Parallel()
 	// Generic "tools are not supported" fallback for providers that say
 	// the model truly cannot call tools (not a value-rejection or routing
 	// problem).
@@ -163,6 +169,7 @@ func TestPatrolRuntimeFailureFromError_ClassifiesGenericToolUnsupported(t *testi
 }
 
 func TestPatrolRuntimeFailureFromError_ClassifiesUnavailableModel(t *testing.T) {
+	t.Parallel()
 	err := errors.New(`connected to Ollama but model "qwen3.5:2b" is not available; found: qwen3.5:4b`)
 
 	failure := patrolRuntimeFailureFromError(err)
@@ -182,6 +189,7 @@ func TestPatrolRuntimeFailureFromError_ClassifiesUnavailableModel(t *testing.T) 
 }
 
 func TestPatrolRuntimeFailureFromError_ClassifiesInvalidProviderModel(t *testing.T) {
+	t.Parallel()
 	err := errors.New(`agentic patrol failed: API error (400): invalid model "deepseek-v4-flush7pro"`)
 
 	failure := patrolRuntimeFailureFromError(err)
@@ -198,6 +206,7 @@ func TestPatrolRuntimeFailureFromError_ClassifiesInvalidProviderModel(t *testing
 }
 
 func TestClassifyPatrolRuntimeFailureOmitsRawProviderEvidence(t *testing.T) {
+	t.Parallel()
 	diagnostic := ClassifyPatrolRuntimeFailure(errors.New(`API error (401): {"error":"raw upstream credential body"}`))
 
 	if diagnostic.Summary != "Provider authentication issue" {
@@ -215,6 +224,7 @@ func TestClassifyPatrolRuntimeFailureOmitsRawProviderEvidence(t *testing.T) {
 }
 
 func TestClassifyProviderConnectionFailureUsesNeutralProviderCopy(t *testing.T) {
+	t.Parallel()
 	diagnostic := ClassifyProviderConnectionFailure(errors.New(`Ollama returned status 500: raw upstream body`))
 
 	if diagnostic.Summary != "Provider connection issue" {
@@ -234,6 +244,7 @@ func TestClassifyProviderConnectionFailureUsesNeutralProviderCopy(t *testing.T) 
 }
 
 func TestSubscriptionAgentSetupFailureUsesLocalServiceAccountRemediation(t *testing.T) {
+	t.Parallel()
 	err := &providers.SubscriptionAgentSetupError{
 		Agent: providers.SubscriptionAgentClaude,
 		Issue: providers.SubscriptionAgentExecutableMissing,
@@ -256,6 +267,7 @@ func TestSubscriptionAgentSetupFailureUsesLocalServiceAccountRemediation(t *test
 }
 
 func TestClassifyProviderConnectionFailureKeepsSafeModelUnavailableCopy(t *testing.T) {
+	t.Parallel()
 	diagnostic := ClassifyProviderConnectionFailure(errors.New(`connected to Ollama but model "qwen3.5:2b" is not available; found: qwen3.5:4b`))
 
 	if diagnostic.Summary != "Selected model unavailable" {
@@ -272,6 +284,7 @@ func TestClassifyProviderConnectionFailureKeepsSafeModelUnavailableCopy(t *testi
 }
 
 func TestPatrolRuntimeFailureFromErrorRedactsSecretLikeDetail(t *testing.T) {
+	t.Parallel()
 	failure := patrolRuntimeFailureFromError(errors.New(`request failed: Get "https://generativelanguage.googleapis.com/v1beta/models?key=AIzaSy-secret-token": Authorization: Bearer sk-live-secret {"api_key":"sk-json-secret"} https://user:pass@example.test/v1`))
 
 	for _, secret := range []string{"AIzaSy-secret-token", "sk-live-secret", "sk-json-secret", "user:pass@"} {
@@ -285,6 +298,7 @@ func TestPatrolRuntimeFailureFromErrorRedactsSecretLikeDetail(t *testing.T) {
 }
 
 func TestPatrolRuntimeFailureFromErrorSummarizesReasoningContentProtocolDetail(t *testing.T) {
+	t.Parallel()
 	failure := patrolRuntimeFailureFromError(errors.New("API error (400): The `reasoning_content` in the thinking mode must be passed back to the API."))
 
 	if strings.Contains(failure.Evidence, "reasoning_content") {
@@ -296,6 +310,7 @@ func TestPatrolRuntimeFailureFromErrorSummarizesReasoningContentProtocolDetail(t
 }
 
 func TestPatrolRuntimeFailureFromError_DefaultIsActionable(t *testing.T) {
+	t.Parallel()
 	failure := patrolRuntimeFailureFromError(errors.New("upstream returned unexpected eof"))
 
 	if strings.Contains(strings.ToLower(failure.Title), "analysis failed") {
@@ -310,6 +325,7 @@ func TestPatrolRuntimeFailureFromError_DefaultIsActionable(t *testing.T) {
 }
 
 func TestNewPatrolRuntimeFailureFindingUsesCanonicalRuntimeIdentity(t *testing.T) {
+	t.Parallel()
 	failure := patrolRuntimeFailureFromError(errors.New("rate limit exceeded"))
 	finding := newPatrolRuntimeFailureFinding(failure, time.Unix(123, 0))
 
@@ -331,6 +347,7 @@ func TestNewPatrolRuntimeFailureFindingUsesCanonicalRuntimeIdentity(t *testing.T
 }
 
 func TestRunPatrolRecordsStructuredRuntimeFailure(t *testing.T) {
+	t.Parallel()
 	svc := NewService(config.NewConfigPersistence(t.TempDir()), nil)
 	svc.cfg = &config.AIConfig{Enabled: true, PatrolModel: "openrouter/free-model"}
 	svc.provider = &mockProvider{}
@@ -381,6 +398,7 @@ func TestRunPatrolRecordsStructuredRuntimeFailure(t *testing.T) {
 }
 
 func TestPatrolRunRecordJSONNormalizesRuntimeFailureDetail(t *testing.T) {
+	t.Parallel()
 	run := PatrolRunRecord{
 		ID:           "run-1",
 		Status:       "error",
@@ -404,6 +422,7 @@ func TestPatrolRunRecordJSONNormalizesRuntimeFailureDetail(t *testing.T) {
 }
 
 func TestRunScopedPatrolRecordsStructuredRuntimeFailure(t *testing.T) {
+	t.Parallel()
 	svc := NewService(config.NewConfigPersistence(t.TempDir()), nil)
 	svc.cfg = &config.AIConfig{Enabled: true, PatrolModel: "ollama:qwen3.5:2b"}
 	svc.provider = &mockProvider{}
@@ -460,6 +479,7 @@ func TestRunScopedPatrolRecordsStructuredRuntimeFailure(t *testing.T) {
 }
 
 func TestRunScopedPatrolPersistsPartialEvidenceOnProviderError(t *testing.T) {
+	t.Parallel()
 	svc := NewService(config.NewConfigPersistence(t.TempDir()), nil)
 	svc.cfg = &config.AIConfig{Enabled: true, PatrolModel: "mock:model"}
 	svc.provider = &mockProvider{}
@@ -531,6 +551,7 @@ func TestRunScopedPatrolPersistsPartialEvidenceOnProviderError(t *testing.T) {
 }
 
 func TestRunScopedPatrolResolvesPreviousRuntimeFailureOnSuccess(t *testing.T) {
+	t.Parallel()
 	svc := NewService(config.NewConfigPersistence(t.TempDir()), nil)
 	svc.cfg = &config.AIConfig{Enabled: true, PatrolModel: "deepseek:deepseek-v4-flash", DeepSeekAPIKey: "sk-test"}
 	svc.provider = &mockProvider{}

@@ -14,6 +14,7 @@ import (
 // asserts: the zero value, exact round-trip, overwrite semantics, explicit
 // clearing, and that arbitrary/unknown values pass through unnormalised.
 func TestBranchCovFindingGetSetLoopState(t *testing.T) {
+	t.Parallel()
 	// Zero-value Finding: GetLoopState returns the empty default.
 	zero := &Finding{}
 	if got := zero.GetLoopState(); got != "" {
@@ -61,6 +62,7 @@ func TestBranchCovFindingGetSetLoopState(t *testing.T) {
 // the three grouped terminal cases and the default fall-through, including the
 // zero-value status and a status outside the known enum set.
 func TestBranchCovInvestigationRecordStatusIsTerminal(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name   string
 		status aicontracts.InvestigationStatus
@@ -96,6 +98,7 @@ func TestBranchCovInvestigationRecordStatusIsTerminal(t *testing.T) {
 // keys in iteration order, type-assertion failure on a non-string value, the
 // non-empty-after-trim guard, and the empty-result paths.
 func TestBranchCovExtractIncidentResourceIdentifier(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name     string
 		targetID string
@@ -230,6 +233,7 @@ func TestBranchCovExtractIncidentResourceIdentifier(t *testing.T) {
 // value<=0 drop for zero and negative, the positive-value append with exact
 // "label=%d" formatting, accumulation/ordering, and appending into a nil slice.
 func TestBranchCovAppendSMARTInt64Issue(t *testing.T) {
+	t.Parallel()
 	int64ptr := func(v int64) *int64 { return &v }
 
 	// Branch: value == nil -> early return, parts unchanged.

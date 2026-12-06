@@ -71,6 +71,7 @@ func dialAndRegisterAgent(t *testing.T, serverURL, agentID, hostname string) *we
 }
 
 func TestAgentExecProber_PingGuestsNilServer(t *testing.T) {
+	t.Parallel()
 	prober := NewAgentExecProber(nil, "")
 	_, err := prober.PingGuests(context.Background(), "agent-1", []string{"10.0.0.1"})
 	if err == nil || !strings.Contains(err.Error(), "not available") {
@@ -79,6 +80,7 @@ func TestAgentExecProber_PingGuestsNilServer(t *testing.T) {
 }
 
 func TestAgentExecProber_PingGuestsEmptyIPs(t *testing.T) {
+	t.Parallel()
 	prober := NewAgentExecProber(agentexec.NewServer(func(string, string, string) bool { return true }), "")
 	results, err := prober.PingGuests(context.Background(), "agent-1", nil)
 	if err != nil {
@@ -90,6 +92,7 @@ func TestAgentExecProber_PingGuestsEmptyIPs(t *testing.T) {
 }
 
 func TestAgentExecProber_RoundTripViaAgentExecServer(t *testing.T) {
+	t.Parallel()
 	server := agentexec.NewServer(func(string, string, string) bool { return true })
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		server.HandleWebSocket(w, r)
@@ -187,6 +190,7 @@ func TestAgentExecProber_RoundTripViaAgentExecServer(t *testing.T) {
 }
 
 func TestAgentExecProber_StaysInsideItsOrganization(t *testing.T) {
+	t.Parallel()
 	server := agentexec.NewServer(func(string, string, string) bool { return true })
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		server.HandleWebSocket(w, r)
@@ -210,6 +214,7 @@ func TestAgentExecProber_StaysInsideItsOrganization(t *testing.T) {
 }
 
 func TestAgentExecProber_RejectsInvalidPingTargets(t *testing.T) {
+	t.Parallel()
 	prober := NewAgentExecProber(agentexec.NewServer(func(string, string, string) bool { return true }), "")
 
 	_, err := prober.PingGuests(context.Background(), "agent-1", []string{"10.0.0.1; rm -rf /"})

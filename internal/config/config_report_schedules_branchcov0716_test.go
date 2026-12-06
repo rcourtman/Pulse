@@ -19,6 +19,7 @@ import (
 // nil-vs-empty distinction is observable: json.Marshal renders a nil slice as
 // `null` and an empty slice as `[]`.
 func TestBranchCovEmptyReportScheduleStore(t *testing.T) {
+	t.Parallel()
 	store := EmptyReportScheduleStore()
 	require.NotNil(t, store.Schedules, "Schedules must be non-nil so it serializes as [] not null")
 	assert.Len(t, store.Schedules, 0)
@@ -33,6 +34,7 @@ func TestBranchCovEmptyReportScheduleStore(t *testing.T) {
 // nil-Schedules guard (true and false) and exercises the per-element
 // normalization loop with zero and multiple entries.
 func TestBranchCovNormalizeReportScheduleStore(t *testing.T) {
+	t.Parallel()
 	t.Run("nil schedules is replaced with a non-nil empty slice", func(t *testing.T) {
 		got := NormalizeReportScheduleStore(ReportScheduleStore{Schedules: nil})
 		require.NotNil(t, got.Schedules)
@@ -69,6 +71,7 @@ func TestBranchCovNormalizeReportScheduleStore(t *testing.T) {
 // RetentionCount<=0 guard (including the boundary at 1), both arms of the nil
 // Resources guard, and the per-resource normalization loop.
 func TestBranchCovNormalizeReportSchedule(t *testing.T) {
+	t.Parallel()
 	t.Run("strings are trimmed and only the designated fields are lowercased", func(t *testing.T) {
 		in := ReportSchedule{
 			ID:   "  Rep-1  ",
@@ -167,6 +170,7 @@ func TestBranchCovNormalizeReportSchedule(t *testing.T) {
 // empty/whitespace skip arm, the case-insensitive duplicate skip arm, the
 // add-to-output arm, and first-occurrence ordering.
 func TestBranchCovNormalizeReportScheduleStringSlice(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name string
 		in   []string
@@ -195,6 +199,7 @@ func TestBranchCovNormalizeReportScheduleStringSlice(t *testing.T) {
 // schedules fallthrough, the bare-array-form success path, and the both-forms-
 // fail error path.
 func TestBranchCovParseReportScheduleStoreJSON(t *testing.T) {
+	t.Parallel()
 	t.Run("nil data returns empty store no error", func(t *testing.T) {
 		got, err := parseReportScheduleStoreJSON(nil)
 		require.NoError(t, err)

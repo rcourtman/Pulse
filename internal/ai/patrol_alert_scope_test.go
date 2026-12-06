@@ -13,6 +13,7 @@ import (
 // Control: selecting a known owner must preserve the exact triggering child
 // alert. This exposes why a string-prefix rewrite alone is not a complete fix.
 func TestSupportHostDiskOwnerScopeRetainsTrigger(t *testing.T) {
+	t.Parallel()
 	host := models.Host{ID: "repro-host-source-01", Hostname: "docker-host-ext-01", MachineID: "repro-machine-01", Disks: []models.Disk{{Mountpoint: "/docker-data", Usage: 85}}}
 	alert := models.Alert{ID: "repro-disk-alert", ResourceID: "agent:repro-host-source-01/disk:docker-data", Type: "disk", Metadata: map[string]interface{}{"hostId": host.ID, "mountpoint": "/docker-data"}}
 	snapshot := models.StateSnapshot{Hosts: []models.Host{host}, ActiveAlerts: []models.Alert{alert}}
@@ -46,6 +47,7 @@ func TestSupportHostDiskOwnerScopeRetainsTrigger(t *testing.T) {
 }
 
 func TestPatrolDiskAlertRecurrenceUsesCurrentEvidence(t *testing.T) {
+	t.Parallel()
 	active := models.Alert{ID: "disk-alert", ResourceID: "agent:source-host/disk:data", Type: "disk", Value: 85, Threshold: 85}
 	old := active
 	old.Value = 95
@@ -64,6 +66,7 @@ func TestPatrolDiskAlertRecurrenceUsesCurrentEvidence(t *testing.T) {
 }
 
 func TestPatrolDiskAlertOwnerAndEvidence(t *testing.T) {
+	t.Parallel()
 	for _, ownerType := range []string{"agent", "vm", "system-container", "node"} {
 		t.Run(ownerType, func(t *testing.T) {
 			host := models.Host{ID: "disk-host-source", Hostname: "disk-host", MachineID: "disk-machine"}
@@ -136,6 +139,7 @@ func TestPatrolDiskAlertOwnerAndEvidence(t *testing.T) {
 }
 
 func TestPatrolDiskAlertRejectsUntrustedSubjects(t *testing.T) {
+	t.Parallel()
 	for _, scenario := range []string{"missing-alert", "wrong-alert", "duplicate-alert", "wrong-subject", "removed-owner", "display-name-owner", "malformed-child", "source-collision"} {
 		t.Run(scenario, func(t *testing.T) {
 			alert := models.Alert{ID: "disk-alert", ResourceID: "agent:disk-host-source/disk:docker-data", Type: "disk"}
@@ -174,6 +178,7 @@ func TestPatrolDiskAlertRejectsUntrustedSubjects(t *testing.T) {
 // keeps the triggering alert and its trusted context in scope instead of
 // investigating the container without the alert that raised it.
 func TestPatrolDockerContainerAlertScopeKeepsTheTriggeringAlert(t *testing.T) {
+	t.Parallel()
 	containerID := strings.Repeat("ab12", 16)
 	alert := models.Alert{ID: "docker-container-health-web", Type: "docker-container-health", Level: "critical",
 		ResourceID: alerts.DockerContainerResourceID("dock-agent-1", containerID, "web"), ResourceName: "web",

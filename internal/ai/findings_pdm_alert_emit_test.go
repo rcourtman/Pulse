@@ -15,6 +15,7 @@ import (
 // Cycle 3: node back to online -- resolve sentinel marks finding AutoResolved.
 // Cycle 4: unknown status on a fresh resource -- nothing emitted; no seed.
 func TestPDMAlertEmit_FullCycle(t *testing.T) {
+	t.Parallel()
 	store := NewFindingsStore()
 	src := &fakePDMSource{
 		snapshots: [][]pdmResource{
@@ -115,6 +116,7 @@ func TestPDMAlertEmit_FullCycle(t *testing.T) {
 // transitions on two separate resources produce non-colliding finding IDs in
 // the store, and that resolving one does not affect the other.
 func TestPDMAlertEmit_TwoResourcesDontCollideDedupKeys(t *testing.T) {
+	t.Parallel()
 	store := NewFindingsStore()
 	src := &fakePDMSource{
 		snapshots: [][]pdmResource{

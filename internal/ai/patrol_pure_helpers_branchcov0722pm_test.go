@@ -22,6 +22,7 @@ func branchcov0722PMRecord(stateChanged, lastObserved time.Time) alerts.Alert {
 }
 
 func TestBranchcov0722PMAttentionAlertNewer(t *testing.T) {
+	t.Parallel()
 	base := time.Date(2026, 7, 22, 12, 0, 0, 0, time.UTC)
 	later := base.Add(time.Hour)
 
@@ -91,6 +92,7 @@ func TestBranchcov0722PMAttentionAlertNewer(t *testing.T) {
 }
 
 func TestBranchcov0722PMCountPatrolRunFact(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name  string
 		value int
@@ -114,6 +116,7 @@ func TestBranchcov0722PMCountPatrolRunFact(t *testing.T) {
 }
 
 func TestBranchcov0722PMPatrolLookupResourceMetrics(t *testing.T) {
+	t.Parallel()
 	t.Run("node present returns cpu and memory metrics", func(t *testing.T) {
 		snap := patrolRuntimeState{
 			Nodes: []models.Node{

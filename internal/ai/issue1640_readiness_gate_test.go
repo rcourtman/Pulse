@@ -34,6 +34,7 @@ func (p *issue1640ContinuationCancellingProvider) ChatStream(ctx context.Context
 }
 
 func TestIssue1640InterruptedRunKeepsToolPassWithoutAVerdict(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	provider := &issue1640ContinuationCancellingProvider{

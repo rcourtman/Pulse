@@ -10,6 +10,7 @@ import (
 )
 
 func TestNewDockerMetadataStore(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 	store := NewDockerMetadataStore(tempDir, nil)
 	assert.NotNil(t, store)
@@ -18,6 +19,7 @@ func TestNewDockerMetadataStore(t *testing.T) {
 }
 
 func TestDockerMetadataStore_Container_CRUD(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 	store := NewDockerMetadataStore(tempDir, nil)
 
@@ -42,6 +44,7 @@ func TestDockerMetadataStore_Container_CRUD(t *testing.T) {
 }
 
 func TestDockerMetadataStore_Host_CRUD(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 	store := NewDockerMetadataStore(tempDir, nil)
 
@@ -66,12 +69,14 @@ func TestDockerMetadataStore_Host_CRUD(t *testing.T) {
 }
 
 func TestDockerMetadataStore_Set_NilContainer(t *testing.T) {
+	t.Parallel()
 	store := NewDockerMetadataStore(t.TempDir(), nil)
 	err := store.Set("id", nil)
 	assert.Error(t, err)
 }
 
 func TestDockerMetadataStore_ReplaceAll(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 	store := NewDockerMetadataStore(tempDir, nil)
 
@@ -87,6 +92,7 @@ func TestDockerMetadataStore_ReplaceAll(t *testing.T) {
 }
 
 func TestDockerMetadataStore_Load_Legacy(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 	filePath := filepath.Join(tempDir, "docker_metadata.json")
 
@@ -108,6 +114,7 @@ func TestDockerMetadataStore_Load_Legacy(t *testing.T) {
 }
 
 func TestDockerMetadataStore_Load_Versioned(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 	filePath := filepath.Join(tempDir, "docker_metadata.json")
 
@@ -135,6 +142,7 @@ func TestDockerMetadataStore_Load_Error(t *testing.T) {
 }
 
 func TestDockerMetadataStore_Save_Error(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 	badPath := filepath.Join(tempDir, "file")
 	require.NoError(t, os.WriteFile(badPath, []byte("content"), 0644))
@@ -147,6 +155,7 @@ func TestDockerMetadataStore_Save_Error(t *testing.T) {
 }
 
 func TestDockerMetadataStoreUpdateAllPreservesHostMetadata(t *testing.T) {
+	t.Parallel()
 	store := NewDockerMetadataStore(t.TempDir(), nil)
 	require.NoError(t, store.Set("old", &DockerMetadata{CustomURL: "https://old.internal"}))
 	require.NoError(t, store.SetHostMetadata("host", &DockerHostMetadata{

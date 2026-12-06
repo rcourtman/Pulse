@@ -15,6 +15,7 @@ func lifecycleFinding(start time.Time) *Finding {
 }
 
 func TestFindingNotificationLifecycleRequiresExactAuthority(t *testing.T) {
+	t.Parallel()
 	start := time.Now().Add(-time.Hour).Round(0)
 	var nilStore *FindingsStore
 	require.Equal(t, alerts.NotificationOccurrenceUnavailable, nilStore.NotificationOccurrenceLifecycle("id", start).State)
@@ -38,6 +39,7 @@ func TestFindingNotificationLifecycleRequiresExactAuthority(t *testing.T) {
 }
 
 func TestFindingNotificationLifecycleIntentDoesNotResolve(t *testing.T) {
+	t.Parallel()
 	for _, intent := range []string{"expected_behavior", "not_an_issue", DismissReasonWillFixLater, "snoozed", "suppressed", "acknowledged"} {
 		t.Run(intent, func(t *testing.T) {
 			s := NewFindingsStore()
@@ -62,6 +64,7 @@ func TestFindingNotificationLifecycleIntentDoesNotResolve(t *testing.T) {
 }
 
 func TestFindingNotificationLifecycleResolutionAndRegression(t *testing.T) {
+	t.Parallel()
 	s := NewFindingsStore()
 	start := time.Now().Add(-time.Hour).Round(0)
 	require.True(t, s.Add(lifecycleFinding(start)))
@@ -99,6 +102,7 @@ func (p *notificationLifecycleLoadingPersistence) LoadFindings() (map[string]*Fi
 }
 
 func TestFindingNotificationLifecycleLoadAndCompaction(t *testing.T) {
+	t.Parallel()
 	s := NewFindingsStore()
 	start := time.Now().Add(-40 * 24 * time.Hour).Round(0)
 	end := start.Add(time.Hour)

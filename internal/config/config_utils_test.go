@@ -6,6 +6,7 @@ import (
 )
 
 func TestIsPasswordHashed(t *testing.T) {
+	t.Parallel()
 	// Generate a valid bcrypt hash for testing (60 chars, starts with $2)
 	validBcryptHash := "$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy"
 
@@ -57,6 +58,7 @@ func TestIsPasswordHashed(t *testing.T) {
 }
 
 func TestIsValidDiscoveryEnvironment(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name     string
 		value    string
@@ -115,6 +117,7 @@ func TestIsValidDiscoveryEnvironment(t *testing.T) {
 }
 
 func TestCanonicalDiscoveryEnvironment(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name     string
 		value    string
@@ -145,6 +148,7 @@ func TestCanonicalDiscoveryEnvironment(t *testing.T) {
 }
 
 func TestSplitAndTrim(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name     string
 		input    string
@@ -201,6 +205,7 @@ func TestSplitAndTrim(t *testing.T) {
 }
 
 func TestCloneDiscoveryConfig(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name string
 		cfg  DiscoveryConfig
@@ -302,6 +307,7 @@ func TestCloneDiscoveryConfig(t *testing.T) {
 // TestCloneDiscoveryConfig_SliceIndependence verifies that modifying the clone
 // does not affect the original (deep copy verification).
 func TestCloneDiscoveryConfig_SliceIndependence(t *testing.T) {
+	t.Parallel()
 	original := DiscoveryConfig{
 		SubnetAllowlist: []string{"10.0.0.0/8", "192.168.0.0/16"},
 		SubnetBlocklist: []string{"172.16.0.0/12", "169.254.0.0/16"},
@@ -332,6 +338,7 @@ func TestCloneDiscoveryConfig_SliceIndependence(t *testing.T) {
 
 // TestCloneDiscoveryConfig_NilSliceIndependence verifies nil slices remain nil in clone.
 func TestCloneDiscoveryConfig_NilSliceIndependence(t *testing.T) {
+	t.Parallel()
 	original := DiscoveryConfig{
 		SubnetAllowlist: nil,
 		SubnetBlocklist: nil,
@@ -348,6 +355,7 @@ func TestCloneDiscoveryConfig_NilSliceIndependence(t *testing.T) {
 }
 
 func TestNormalizeDiscoveryConfig(t *testing.T) {
+	t.Parallel()
 	defaults := DefaultDiscoveryConfig()
 
 	tests := []struct {
@@ -614,6 +622,7 @@ func TestNormalizeDiscoveryConfig(t *testing.T) {
 
 // TestNormalizeDiscoveryConfig_DoesNotModifyInput verifies the original config is not mutated.
 func TestNormalizeDiscoveryConfig_DoesNotModifyInput(t *testing.T) {
+	t.Parallel()
 	original := DiscoveryConfig{
 		EnvironmentOverride: "  docker-host  ",
 		SubnetAllowlist:     []string{" 10.0.0.0/8 ", "192.168.0.0/16"},
@@ -651,6 +660,7 @@ func TestNormalizeDiscoveryConfig_DoesNotModifyInput(t *testing.T) {
 }
 
 func TestSanitizeCIDRList(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name     string
 		input    []string
@@ -743,6 +753,7 @@ func TestSanitizeCIDRList(t *testing.T) {
 }
 
 func TestDiscoveryConfigUnmarshalJSON_InvalidJSON(t *testing.T) {
+	t.Parallel()
 	var cfg DiscoveryConfig
 	err := cfg.UnmarshalJSON([]byte(`{invalid json`))
 	if err == nil {
@@ -751,6 +762,7 @@ func TestDiscoveryConfigUnmarshalJSON_InvalidJSON(t *testing.T) {
 }
 
 func TestDiscoveryConfigUnmarshalJSON_ModernFields(t *testing.T) {
+	t.Parallel()
 	var cfg DiscoveryConfig
 	data := `{
 		"environment_override": "docker-host",
@@ -781,6 +793,7 @@ func TestDiscoveryConfigUnmarshalJSON_ModernFields(t *testing.T) {
 }
 
 func TestDiscoveryConfigUnmarshalJSON_LegacyFieldsIgnored(t *testing.T) {
+	t.Parallel()
 	var cfg DiscoveryConfig
 	data := `{
 		"environmentOverride": "lxc-privileged",
@@ -810,6 +823,7 @@ func TestDiscoveryConfigUnmarshalJSON_LegacyFieldsIgnored(t *testing.T) {
 }
 
 func TestDiscoveryConfigUnmarshalJSON_EmptyObject(t *testing.T) {
+	t.Parallel()
 	var cfg DiscoveryConfig
 	err := cfg.UnmarshalJSON([]byte(`{}`))
 	if err != nil {
@@ -824,6 +838,7 @@ func TestDiscoveryConfigUnmarshalJSON_EmptyObject(t *testing.T) {
 }
 
 func TestConfigDeepCopy_Nil(t *testing.T) {
+	t.Parallel()
 	var cfg *Config
 	if clone := cfg.DeepCopy(); clone != nil {
 		t.Fatalf("DeepCopy() = %#v, want nil", clone)
@@ -831,6 +846,7 @@ func TestConfigDeepCopy_Nil(t *testing.T) {
 }
 
 func TestConfigDeepCopy_IndependentMutableState(t *testing.T) {
+	t.Parallel()
 	original := &Config{
 		PVEInstances: []PVEInstance{
 			{Name: "pve-a", Host: "https://pve-a.local"},
@@ -904,6 +920,7 @@ func TestConfigDeepCopy_IndependentMutableState(t *testing.T) {
 }
 
 func TestClusterEndpoint_EffectiveIP(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name string
 		e    ClusterEndpoint

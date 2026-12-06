@@ -31,6 +31,7 @@ import (
 // That is exercised by the one_hour_renders_as_minutes case and called out in
 // the report as a source observation (not a bug).
 func TestBranchcov0725amFormatPatrolRunDurationMs(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name string
 		ms   int64
@@ -71,6 +72,7 @@ func TestBranchcov0725amFormatPatrolRunDurationMs(t *testing.T) {
 // of patrolRunRuntimeFailureSummary with inputs that survive
 // redaction/summarization deterministically, asserting the exact string.
 func TestBranchcov0725amPatrolRunRuntimeFailureSummary(t *testing.T) {
+	t.Parallel()
 	longDetail := strings.Repeat("a", 300) // falls through summarize to default redaction (no keyword match, no secrets)
 
 	cases := []struct {
@@ -162,6 +164,7 @@ func TestBranchcov0725amPatrolRunRuntimeFailureSummary(t *testing.T) {
 // multi-item, types-only, scoped-only, and Effective-vs-Scope precedence arms
 // of patrolRunScopeSummary.
 func TestBranchcov0725amPatrolRunScopeSummary(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name string
 		run  PatrolRunRecord
@@ -274,6 +277,7 @@ func TestBranchcov0725amPatrolRunScopeSummary(t *testing.T) {
 // breakdown arms of patrolRunCoverageSummary, including the subtle
 // nil-vs-empty scope distinction and the scoped-but-zero-checked fall-through.
 func TestBranchcov0725amPatrolRunCoverageSummary(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name string
 		run  PatrolRunRecord

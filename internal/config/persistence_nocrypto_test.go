@@ -7,6 +7,7 @@ import (
 )
 
 func TestSaveAIConfig_NoCrypto(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 	cp := NewConfigPersistence(tempDir)
 	cp.crypto = nil
@@ -16,6 +17,7 @@ func TestSaveAIConfig_NoCrypto(t *testing.T) {
 }
 
 func TestSaveWebhooks_NoCrypto(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 	cp := NewConfigPersistence(tempDir)
 	cp.crypto = nil

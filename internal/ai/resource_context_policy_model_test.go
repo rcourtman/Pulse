@@ -9,6 +9,7 @@ import (
 )
 
 func TestBuildUnifiedResourcePolicyContext(t *testing.T) {
+	t.Parallel()
 	resources := unifiedresources.RefreshCanonicalMetadataSlice([]unifiedresources.Resource{
 		{
 			ID:   "public-1",
@@ -88,6 +89,7 @@ func TestBuildUnifiedResourcePolicyContext(t *testing.T) {
 }
 
 func TestBuildUnifiedResourcePolicyContextExternalModel(t *testing.T) {
+	t.Parallel()
 	localOnly := unifiedresources.Resource{
 		ID:     "mail-1",
 		Name:   "customer-mail",

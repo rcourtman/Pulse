@@ -37,6 +37,7 @@ func newTestMultiTenantPersistence(t *testing.T) (*MultiTenantPersistence, strin
 // TestBranchcov0722PM_LoadOrganization exercises every return path of
 // (*MultiTenantPersistence).LoadOrganization.
 func TestBranchcov0722PM_LoadOrganization(t *testing.T) {
+	t.Parallel()
 	t.Run("missing non-default org yields default org", func(t *testing.T) {
 		mtp, _ := newTestMultiTenantPersistence(t)
 		// No org.json exists: persistence.LoadOrganization returns os.ErrNotExist,
@@ -85,6 +86,7 @@ func TestBranchcov0722PM_LoadOrganization(t *testing.T) {
 // (*MultiTenantPersistence).LoadOrganizationStrict, and asserts the contrast
 // with LoadOrganization on a missing org.
 func TestBranchcov0722PM_LoadOrganizationStrict(t *testing.T) {
+	t.Parallel()
 	t.Run("missing non-default org returns os.ErrNotExist and does not create dir", func(t *testing.T) {
 		mtp, baseDir := newTestMultiTenantPersistence(t)
 		org, err := mtp.LoadOrganizationStrict("ghost")
@@ -131,6 +133,7 @@ func TestBranchcov0722PM_LoadOrganizationStrict(t *testing.T) {
 // same missing-org condition the lenient loader returns a synthetic default org
 // while the strict loader returns os.ErrNotExist.
 func TestBranchcov0722PM_LoadVsLoadStrictMissing(t *testing.T) {
+	t.Parallel()
 	// Lenient: returns synthetic default org, nil error.
 	mtpLenient, _ := newTestMultiTenantPersistence(t)
 	lenient, lenientErr := mtpLenient.LoadOrganization("ghost")
@@ -149,6 +152,7 @@ func TestBranchcov0722PM_LoadVsLoadStrictMissing(t *testing.T) {
 // TestBranchcov0722PM_SaveOrganization exercises every return path of
 // (*MultiTenantPersistence).SaveOrganization plus a save->load round trip.
 func TestBranchcov0722PM_SaveOrganization(t *testing.T) {
+	t.Parallel()
 	t.Run("nil org rejected", func(t *testing.T) {
 		mtp, _ := newTestMultiTenantPersistence(t)
 		err := mtp.SaveOrganization(nil)
@@ -186,6 +190,7 @@ func TestBranchcov0722PM_SaveOrganization(t *testing.T) {
 // TestBranchcov0722PM_ListOrganizations exercises the list path over zero, one,
 // and several organizations, plus the skip and error branches.
 func TestBranchcov0722PM_ListOrganizations(t *testing.T) {
+	t.Parallel()
 	t.Run("only default present", func(t *testing.T) {
 		mtp, _ := newTestMultiTenantPersistence(t)
 		orgs, err := mtp.ListOrganizations()
@@ -286,6 +291,7 @@ func TestBranchcov0722PM_ListOrganizations(t *testing.T) {
 // TestBranchcov0722PM_DeleteOrganization exercises every return path of
 // (*MultiTenantPersistence).DeleteOrganization.
 func TestBranchcov0722PM_DeleteOrganization(t *testing.T) {
+	t.Parallel()
 	t.Run("existing org removed and subsequent load falls back to default", func(t *testing.T) {
 		mtp, _ := newTestMultiTenantPersistence(t)
 		require.NoError(t, mtp.SaveOrganization(&models.Organization{ID: "acme", DisplayName: "Acme Corp"}))

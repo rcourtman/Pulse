@@ -16,6 +16,7 @@ import (
 // lock→marshal→encrypt→write boilerplate. Methods that need domain-specific logic
 // are allowlisted.
 func TestNoPersistenceBoilerplate(t *testing.T) {
+	t.Parallel()
 	// Methods with domain-specific logic that legitimately can't use the generics.
 	allowedMethods := map[string]bool{
 		"SaveAlertConfig":                   true, // 400+ lines of validation
@@ -83,6 +84,7 @@ func TestNoPersistenceBoilerplate(t *testing.T) {
 
 // TestNoPersistenceLoadBoilerplate does the same check for Load* methods.
 func TestNoPersistenceLoadBoilerplate(t *testing.T) {
+	t.Parallel()
 	// Methods with domain-specific logic that legitimately can't use generic loaders.
 	allowedMethods := map[string]bool{
 		"LoadAlertConfig":                   true, // complex validation

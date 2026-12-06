@@ -18,6 +18,7 @@ import (
 )
 
 func TestIssue1640ContextCanceledClassifiedAsInterrupted(t *testing.T) {
+	t.Parallel()
 	live := context.Background()
 
 	// An error that actually wraps context.Canceled is unambiguous wherever it
@@ -64,6 +65,7 @@ func TestIssue1640ContextCanceledClassifiedAsInterrupted(t *testing.T) {
 // interrupted would make the readiness path persist it as "not assessed",
 // hiding a real fault behind a neutral verdict (#1640).
 func TestIssue1640ProviderErrorTextIsNotCancellationEvidence(t *testing.T) {
+	t.Parallel()
 	live := context.Background()
 	err := errors.New(`Post "http://ollama.internal:11434/api/chat": context canceled`)
 
@@ -91,6 +93,7 @@ func TestIssue1640ProviderErrorTextIsNotCancellationEvidence(t *testing.T) {
 // with cancellation-flavoured text while the run context is healthy reports a
 // real failure, not "not assessed".
 func TestIssue1640LiveRunProviderFailureStaysAFailure(t *testing.T) {
+	t.Parallel()
 	provider := &issue1640ConnectionFailureProvider{
 		err: errors.New(`Post "http://ollama.internal:11434/api/chat": context canceled`),
 	}
@@ -125,6 +128,7 @@ func (p *issue1640ConnectionFailureProvider) ChatStream(context.Context, provide
 }
 
 func TestIssue1640DeadlineExceededStaysProviderConnection(t *testing.T) {
+	t.Parallel()
 	// A deadline is a real timeout on the provider path and must keep its
 	// existing provider-connection classification.
 	failure := patrolRuntimeFailureFromError(context.DeadlineExceeded)
@@ -167,6 +171,7 @@ func (p *issue1640CancellingProvider) ChatStream(ctx context.Context, req provid
 }
 
 func TestIssue1640MidRunCancellationKeepsPartialEvidence(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	provider := &issue1640CancellingProvider{cancel: cancel}
@@ -214,6 +219,7 @@ func TestIssue1640MidRunCancellationKeepsPartialEvidence(t *testing.T) {
 }
 
 func TestIssue1640PreCancelledRunReportsInterrupted(t *testing.T) {
+	t.Parallel()
 	cfg := readinessTestConfig()
 	service := NewService(nil, nil)
 	service.cfg = cfg
