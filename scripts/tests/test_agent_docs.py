@@ -570,6 +570,35 @@ Path(os.environ['HOME'], '.config/pulse/agent-install.sh').write_text('other sav
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, normalized)
 
+    def test_agent_security_v5_upgrade_and_registry_pull_auth_match_runtime(self):
+        registry_go = (ROOT / "internal/dockeragent/registry.go").read_text(encoding="utf-8")
+        self.assertIn("func (r *RegistryChecker) PullRegistryAuth(", registry_go)
+        self.assertIn("if r == nil || r.credentials == nil {", registry_go)
+
+        agent_main_go = (ROOT / "cmd/pulse-agent/main.go").read_text(encoding="utf-8")
+        self.assertIn("PULSE_DISABLE_REGISTRY_CREDENTIALS", agent_main_go)
+        self.assertIn('"disable-registry-credentials"', agent_main_go)
+
+        src_bytes = (ROOT / "docs/AGENT_SECURITY.md").read_bytes()
+        self.assertEqual(
+            src_bytes,
+            (ROOT / "frontend-modern/public/docs/AGENT_SECURITY.md").read_bytes(),
+        )
+        normalized = " ".join(src_bytes.decode("utf-8").split())
+        for phrase in (
+            "--disable-registry-credentials",
+            "PULSE_DISABLE_REGISTRY_CREDENTIALS",
+            "X-Registry-Auth",
+            "never sent to the Pulse server",
+            "v6.11.0-beta.3",
+            "pulse version v5.x.y",
+            "UPGRADE_v6.md#do-i-need-to-uninstall-pulse-v5-first",
+            "collector-read-token",
+            "UPGRADE_v6.md#do-i-need-to-uninstall-my-existing-pulse-unified-agents-first",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, normalized)
+
 
 if __name__ == "__main__":
     unittest.main()
