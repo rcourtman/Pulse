@@ -234,6 +234,40 @@ When configured:
 Pulse includes a non-intrusive security warning system that helps you
 understand your security posture.
 
+### Global Security Warning Banner
+
+When Pulse detects missing baseline controls, a global warning banner appears
+across the UI with **Enable Security →** (opening
+**Settings → Security → Overview**), **Learn More** (linking to this guide),
+**Show Details**, and **Dismiss**.
+
+- **Privileged administrator sessions (`detailLevel=privileged`):** The banner
+  appears when authentication is disabled, when configuration exports are not
+  protected, or when Pulse is reached over HTTP from a non-private address. It
+  displays `Security score: X/5` and expands under **Show Details** to list the
+  five scored controls (**Credentials encrypted at rest**, **Export requires
+  authentication**, **API token configured**, **Authentication enabled**, and
+  **HTTPS connection**) plus **Audit logging enabled (not scored)** so audit
+  logging remains visible without changing the `/5` total.
+- **HTTPS behind a reverse proxy:** The banner counts both browser `https://`
+  access and backend-detected `hasHTTPS` (such as a TLS-terminating reverse
+  proxy), so reverse-proxied HTTPS deployments are not flagged with false HTTP
+  warnings or score contradictions.
+- **Unauthenticated and non-administrator sessions:** When authentication is
+  disabled (`detailLevel=public`), the banner shows **Authentication is
+  disabled** rather than fabricating a `1/5` score from omitted fields. **Show
+  Details** lists only the two known checks (**Authentication enabled** and
+  **HTTPS connection**) and notes that **Full posture checks require
+  authentication and administrator access.** Non-administrator signed-in
+  sessions (`detailLevel=authenticated`) receive no posture fields and do not
+  display the global banner.
+- **Dismissing the banner:** Activating **Dismiss** opens a click- and
+  keyboard-accessible menu (**For 1 day**, **For 1 week**, or **Forever**) that
+  stores the expiry in this browser's `localStorage`
+  (`securityWarningDismissed`). Dismissing the banner hides it only in that
+  browser profile and does not resolve the underlying posture gap. Clearing
+  site storage or signing in from another browser restores the warning.
+
 ### Security Score
 
 **Settings → Security → Overview** summarises authentication methods,
