@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -742,5 +743,129 @@ func TestCOREMixedAgeReportingGraphPreservesPerDirectionRateObservedAt(t *testin
 	}
 	if m.DiskWriteObservedAt == nil || !m.DiskWriteObservedAt.Equal(nowAt) {
 		t.Fatalf("expected DiskWriteObservedAt=%v, got %+v", nowAt, m.DiskWriteObservedAt)
+	}
+}
+
+func corePartitionReportingFixture(t *testing.T, version, parentState string, populatedChildren bool) (*Provider, *[][]string) {
+	t.Helper()
+	routes := alertArgsTransport(defaultAPIResponses())
+	routes["/api/v2.0/system/info"] = apiResponse{body: `{"hostname":"core-disk-fixture","version":"` + version + `","physmem":17179869184}`}
+	// Children precede their parent and may be in a separate catalogue entry.
+	catalogue := `[{"name":"disk","identifiers":["ada4p1","ada4p2"]},{"name":" DISK ","identifiers":["ada0"," ada4 "]}]`
+	if parentState == "not listed" {
+		catalogue = `[{"name":"disk","identifiers":["ada0","ada4p1","ada4p2"]}]`
+	}
+	routes["/api/v2.0/reporting/graphs"] = apiResponse{body: catalogue}
+	client := newLegacyRESTReportingClient(t, routes)
+	t.Cleanup(client.Close)
+	requests := new([][]string)
+	client.httpClient.Transport = reportingAggregationRESTFunc(func(r *http.Request) (*http.Response, error) {
+		if r.URL.Path != "/api/v2.0/reporting/get_data" {
+			return routes.RoundTrip(r)
+		}
+		var request struct {
+			Graphs []map[string]any `json:"graphs"`
+			Query  map[string]any   `json:"reporting_query"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
+			return nil, err
+		}
+		end := int64(request.Query["end"].(float64))
+		var devices []string
+		var responses []trueNASReportingGetDataResponse
+		for _, graph := range request.Graphs {
+			name, identifier := readStringAny(graph, "name"), readStringAny(graph, "identifier")
+			reply := trueNASReportingGetDataResponse{Name: name, Identifier: identifier, Start: end - 30, End: end, Step: 10}
+			switch name {
+			case "cpu":
+				reply.Legend, reply.Data = []string{"usage"}, []any{[]any{12.}}
+			case "disk":
+				devices = append(devices, identifier)
+				read, write := 80000., 150000.
+				switch identifier {
+				case "ada4":
+					if parentState == "no response" {
+						continue
+					}
+					read, write = 120000, 250000
+				case "ada4p1", "ada4p2":
+					read, write = 5000, 10000
+				}
+				reply.Legend = []string{"read", "write"}
+				reply.Data = []any{[]any{read * 0.5, write}, []any{read, write * 0.25}, []any{read, write}}
+				if (identifier == "ada4p1" || identifier == "ada4p2") && !populatedChildren {
+					reply.Data = []any{[]any{nil, nil}}
+				}
+			default:
+				continue
+			}
+			responses = append(responses, reply)
+		}
+		*requests = append(*requests, devices)
+		raw, err := json.Marshal(responses)
+		if err != nil {
+			return nil, err
+		}
+		return (alertArgsTransport{r.URL.Path: {body: string(raw)}}).RoundTrip(r)
+	})
+	return NewLiveProviderForConnection(&APIFetcher{Client: client}, "core-disk-fixture"), requests
+}
+
+func TestCOREReportingPartitionsDoNotCountAlongsideWholeDisk(t *testing.T) {
+	previous := IsFeatureEnabled()
+	SetFeatureEnabled(true)
+	t.Cleanup(func() { SetFeatureEnabled(previous) })
+	const core = "TrueNAS-13.0-U6.1"
+	for _, tc := range []struct {
+		name, version, parentState string
+		populatedChildren          bool
+		selected, missing          []string
+	}{
+		{"empty GPT children", core, "", false, []string{"ada0", "ada4"}, nil},
+		{"measured GPT children", core, "", true, []string{"ada0", "ada4"}, nil},
+		{"parent has no reading", core, "no response", true, []string{"ada0", "ada4"}, []string{"ada4"}},
+		{"no parent in catalogue", core, "not listed", false, []string{"ada0", "ada4p1", "ada4p2"}, []string{"ada4p1", "ada4p2"}},
+		{"legacy SCALE unchanged", "TrueNAS-SCALE-24.10.2", "", false, []string{"ada0", "ada4", "ada4p1", "ada4p2"}, []string{"ada4p1", "ada4p2"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := context.Background()
+			provider, requests := corePartitionReportingFixture(t, tc.version, tc.parentState, tc.populatedChildren)
+			if err := provider.Refresh(ctx); err != nil {
+				t.Fatal(err)
+			}
+			system := provider.Snapshot().System
+			_, history, err := provider.SystemMetricHistory(ctx, time.Hour, "diskread", "diskwrite")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(*requests) != 2 {
+				t.Fatalf("want one live batch and one disk-only History batch, got %v", *requests)
+			}
+			for _, devices := range *requests {
+				sorted := slices.Clone(devices)
+				slices.Sort(sorted)
+				if !slices.Equal(sorted, tc.selected) {
+					t.Errorf("requested disk graphs %v, want %v", devices, tc.selected)
+				}
+			}
+			got := system.Telemetry
+			if rate, ok := system.DiskReadRates["ada0"]; !ok || rate.Value != 80000 {
+				t.Fatalf("working disk reading lost: %+v", system.DiskReadRates)
+			}
+			if tc.missing != nil {
+				if got.DiskRead || got.DiskWrite || got.DiskTotalGap != "member_without_reading" ||
+					got.DiskTotalMissingCount != len(tc.missing) || !reflect.DeepEqual(got.DiskTotalMissingDevices, tc.missing) || len(history) != 0 {
+					t.Fatalf("unmeasured total should stay unknown: telemetry=%+v history=%v", got, history)
+				}
+				return
+			}
+			if !got.DiskRead || !got.DiskWrite || got.DiskTotalGap != "" || system.DiskReadRate != 200000 || system.DiskWriteRate != 400000 {
+				t.Errorf("whole-disk totals incorrect: rates=(%v,%v) telemetry=%+v", system.DiskReadRate, system.DiskWriteRate, got)
+			}
+			if read, write := history["diskread"], history["diskwrite"]; len(read) != 3 || len(write) != 3 ||
+				read[2].Value != 200000 || write[2].Value != 400000 || !read[2].Timestamp.Equal(write[2].Timestamp) {
+				t.Errorf("want aligned whole-disk History, got %v", history)
+			}
+		})
 	}
 }

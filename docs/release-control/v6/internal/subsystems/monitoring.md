@@ -4046,7 +4046,13 @@ step supplies time, not a second rate division; `overlap` is not extra traffic.
 
 Legacy REST reads `/reporting/graphs` once per live/History collection and sends
 its disk/interface identifiers (only disk identifiers for a disk-only History
-supplement), omitting identifiers on global CPU, memory,
+supplement). On CORE/FreeNAS, a GPT child (such as `ada4p1`) is not a separate
+reporting member when its parent (`ada4`) is listed in the same disk catalogue:
+empty children cannot blank the whole-disk total and populated children are
+not counted again. A listed parent remains required even if its reply is
+absent; a device without a matching parent entry is not dropped. This does
+not change SCALE or the unscoped compatibility path. Requests omit identifiers
+on global CPU, memory,
 ARC and CPU-temperature graphs. Only missing/method-unsupported catalogue
 endpoints retain the older unscoped compatibility request. All other catalogue
 failures remain failures; no authentication, TLS, rate-limit, transport, decode
@@ -4062,6 +4068,9 @@ assuming a missing member was idle. Other graphs remain independently usable.
 producer with stored CPU/network, aligned and missing disk members, a rejected
 unrelated graph and an empty disk catalogue; it also checks the scoped request
 counts and retained readings.
+`TestCOREReportingPartitionsDoNotCountAlongsideWholeDisk` exercises the live
+snapshot and disk-only History with empty and measured GPT children, a missing
+whole-disk reply, children with no listed parent, and legacy SCALE.
 
 Native CPU temperature maps into the existing canonical host temperature and
 `temperature` History key, using the same package-versus-core outlier safeguard
