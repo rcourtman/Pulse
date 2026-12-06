@@ -335,6 +335,43 @@ class AvailabilityHelpDocsTest(unittest.TestCase):
         self.assertNotIn("push check", self.guide.lower())
         self.assertNotIn("push checks", self.guide.lower())
 
+    def test_live_ticking_availability_stale_cues_and_drawer_notice_match_source(self) -> None:
+        presentation = (
+            ROOT / "frontend-modern/src/features/standalone/availabilityViewPresentation.ts"
+        ).read_text(encoding="utf-8")
+        notice = (
+            ROOT / "frontend-modern/src/features/standalone/AvailabilityCheckStaleNotice.tsx"
+        ).read_text(encoding="utf-8")
+
+        for marker in (
+            "export const formatAvailabilityAttentionCueLabel =",
+            "export const getAvailabilityCheckStatusIndicator =",
+            "drawerLead = isProbeAgentStale ? `${PROBE_AGENT_STALE_LABEL}.` : 'Readings are stale.'",
+            "getResourceStaleness(resource)",
+        ):
+            with self.subTest(presentation_marker=marker):
+                self.assertIn(marker, presentation)
+
+        for marker in (
+            'role="status"',
+            'aria-live="off"',
+            'data-testid="availability-check-stale-notice"',
+        ):
+            with self.subTest(notice_marker=marker):
+                self.assertIn(marker, notice)
+
+        for phrase in (
+            "telemetry_stale even without a poll interval",
+            "leave Healthy, join Degraded",
+            "Stale · <age>",
+            "No recent probe report · <age>",
+            "ignoring pre-2000 zero timestamps and linked host agents",
+            "Readings are stale.",
+            'aria-live="off"',
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, self.guide)
+
 
 if __name__ == "__main__":
     unittest.main()

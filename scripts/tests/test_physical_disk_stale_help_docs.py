@@ -69,6 +69,52 @@ class PhysicalDiskStaleHelpDocsTest(unittest.TestCase):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, text)
 
+    def test_storage_and_disk_live_ticking_stale_ages_and_quiet_live_regions_match_source(self) -> None:
+        storage_stale = (
+            ROOT / "frontend-modern/src/features/storageBackups/storageStaleAge.ts"
+        ).read_text(encoding="utf-8")
+        disk_drawer = (
+            ROOT / "frontend-modern/src/components/Storage/DiskDrawerOverview.tsx"
+        ).read_text(encoding="utf-8")
+        standalone_stale = (
+            ROOT / "frontend-modern/src/features/standalone/standaloneStaleness.ts"
+        ).read_text(encoding="utf-8")
+
+        for marker in (
+            "MIN_VALID_STORAGE_STALE_TIMESTAMP_MS = Date.UTC(2000, 0, 1)",
+            "export function resolveStorageStaleAge(",
+            "export function formatStorageStaleLabel(",
+        ):
+            with self.subTest(storage_stale_marker=marker):
+                self.assertIn(marker, storage_stale)
+
+        self.assertIn('aria-live="off"', disk_drawer)
+        self.assertIn("detailLead: string;", standalone_stale)
+        self.assertIn("detailBody: string;", standalone_stale)
+
+        vm_disk = normalized_text("docs/VM_DISK_MONITORING.md")
+        vm_disk_mirror = (ROOT / "frontend-modern/public/docs/VM_DISK_MONITORING.md").read_bytes()
+        self.assertEqual(vm_disk_mirror, (ROOT / "docs/VM_DISK_MONITORING.md").read_bytes())
+        for phrase in (
+            "live-ticking silence age (`Stale · <age>` on desktop, stacked `Stale` and `<age>` on mobile, or `Stale data · <age>` on faulted rows)",
+            "rejecting pre-2000 zero timestamps and falling back to backend `telemetry_stale` age when unset",
+            'stale refresh age ticks live inside `aria-live="off"` within the status notice',
+            'wrap their live-ticking silence ages in `aria-live="off"`',
+        ):
+            with self.subTest(doc="VM_DISK_MONITORING.md", phrase=phrase):
+                self.assertIn(phrase, vm_disk)
+
+        zfs = normalized_text("docs/ZFS_MONITORING.md")
+        for phrase in (
+            "compact live-ticking silence age (`Stale · <age>`)",
+            "`Stale data · <age>` when an age is known",
+            "rejecting pre-2000 zero timestamps and honouring backend `telemetry_stale` age when no timestamp is present",
+            "with its refresh age ticking live",
+            "with the refresh age ticking live while the drawer is open",
+        ):
+            with self.subTest(doc="ZFS_MONITORING.md", phrase=phrase):
+                self.assertIn(phrase, zfs)
+
 
 if __name__ == "__main__":
     unittest.main()
