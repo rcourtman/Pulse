@@ -2,10 +2,12 @@ package monitoring
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"reflect"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
@@ -15,9 +17,10 @@ import (
 
 type largeClusterBudgetClient struct {
 	*stubPVEClient
-	resources            []proxmox.ClusterResource
-	vmStatusCalls        atomic.Int64
-	containerStatusCalls atomic.Int64
+	resources             []proxmox.ClusterResource
+	beforeInventoryReturn func(context.Context)
+	vmStatusCalls         atomic.Int64
+	containerStatusCalls  atomic.Int64
 }
 
 const largeClusterGuestCount = 500
@@ -43,7 +46,10 @@ func largeClusterResources() []proxmox.ClusterResource {
 	return resources
 }
 
-func (c *largeClusterBudgetClient) GetClusterResources(context.Context, string) ([]proxmox.ClusterResource, error) {
+func (c *largeClusterBudgetClient) GetClusterResources(ctx context.Context, _ string) ([]proxmox.ClusterResource, error) {
+	if c.beforeInventoryReturn != nil {
+		c.beforeInventoryReturn(ctx)
+	}
 	return c.resources, nil
 }
 
@@ -70,6 +76,24 @@ func (c *largeClusterBudgetClient) GetContainerStatus(ctx context.Context, _ str
 }
 
 func TestLargePVEClusterPublishesCompleteGenerationWhenEnrichmentBudgetExpires(t *testing.T) {
+	for _, tc := range []struct {
+		name          string
+		parentExpires bool
+	}{
+		{name: "publication-tail-remains"},
+		{name: "parent-deadline-after-inventory-capture", parentExpires: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("PULSE_DATA_DIR", t.TempDir())
+			synctest.Test(t, func(t *testing.T) {
+				testLargePVEClusterBudget(t, tc.parentExpires)
+			})
+		})
+	}
+}
+
+func testLargePVEClusterBudget(t *testing.T, parentExpires bool) {
+	t.Helper()
 	monitor := newTestPVEMonitor("large-cluster")
 	defer monitor.alertManager.Stop()
 	defer monitor.notificationMgr.Stop()
@@ -117,10 +141,19 @@ func TestLargePVEClusterPublishesCompleteGenerationWhenEnrichmentBudgetExpires(t
 		stubPVEClient: &stubPVEClient{},
 		resources:     largeClusterResources(),
 	}
+	if parentExpires {
+		// The fixture has a complete response. Deliver it as the parent
+		// deadline fires, after the poll has acquired publication ownership.
+		client.beforeInventoryReturn = func(ctx context.Context) {
+			<-ctx.Done()
+		}
+	}
 	monitor.replacePVEClient("large-cluster", client)
-	// Deadline exhaustion must not lose completed authoritative inventory.
-	// It is distinct from explicit cancellation or a retired connection.
-	ctx, cancel := context.WithTimeout(context.Background(), 40*time.Millisecond)
+	// Starting inside the tail reserve leaves no time for optional reads.
+	// Use virtual time so scheduler load cannot expire the parent before
+	// admission or make local assembly look like a blocked provider.
+	const pollBudget = 40 * time.Millisecond
+	ctx, cancel := context.WithTimeout(t.Context(), pollBudget)
 	defer cancel()
 
 	started := time.Now()
@@ -135,8 +168,15 @@ func TestLargePVEClusterPublishesCompleteGenerationWhenEnrichmentBudgetExpires(t
 	if err != nil {
 		t.Fatalf("pollGuestsWithFallback() error = %v", err)
 	}
-	if elapsed := time.Since(started); elapsed > time.Second {
-		t.Fatalf("bounded guest poll took %v, want under 1s", elapsed)
+	wantElapsed := time.Duration(0)
+	if parentExpires {
+		wantElapsed = pollBudget
+	}
+	if elapsed := time.Since(started); elapsed != wantElapsed {
+		t.Fatalf("guest poll advanced virtual time by %v, want %v", elapsed, wantElapsed)
+	}
+	if got := ctx.Err(); (!parentExpires && got != nil) || (parentExpires && !errors.Is(got, context.DeadlineExceeded)) {
+		t.Fatalf("parent error = %v, want deadline exceeded: %t", got, parentExpires)
 	}
 
 	snapshot := monitor.GetState()
@@ -196,6 +236,12 @@ func findContainerByID(containers []models.Container, vmid int) *models.Containe
 }
 
 func TestLargePVEClusterCoreSuccessKeepsConnectionHealthy(t *testing.T) {
+	t.Setenv("PULSE_DATA_DIR", t.TempDir())
+	synctest.Test(t, testLargePVEClusterCoreSuccess)
+}
+
+func testLargePVEClusterCoreSuccess(t *testing.T) {
+	t.Helper()
 	nodes := make([]proxmox.Node, 0, 7)
 	for i := 0; i < 7; i++ {
 		nodes = append(nodes, proxmox.Node{Node: fmt.Sprintf("node-%d", i), Status: "online"})
@@ -212,9 +258,12 @@ func TestLargePVEClusterCoreSuccessKeepsConnectionHealthy(t *testing.T) {
 	monitor.config.PVEInstances[0].MonitorContainers = true
 	monitor.replacePVEClient("large-cluster", client)
 
-	ctx, cancel := context.WithTimeout(context.Background(), 250*time.Millisecond)
+	ctx, cancel := context.WithTimeout(t.Context(), 250*time.Millisecond)
 	defer cancel()
 	monitor.pollPVEInstance(ctx, "large-cluster", client)
+	if err := ctx.Err(); err != nil {
+		t.Fatalf("core inventory used the whole poll budget: %v", err)
+	}
 
 	key := schedulerKey(InstanceTypePVE, "large-cluster")
 	monitor.mu.RLock()
