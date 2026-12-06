@@ -87,7 +87,11 @@ export function ThresholdsTableResourceSection(props: ThresholdsTableResourceSec
             setEditingThresholds={state.setEditingThresholds}
             editingNote={state.editingNote}
             setEditingNote={state.setEditingNote}
-            onBulkEdit={(ids) => state.handleBulkEdit(ids, props.columns)}
+            onBulkEdit={
+              props.columns.length > 0
+                ? (ids) => state.handleBulkEdit(ids, props.columns)
+                : undefined
+            }
             formatMetricValue={formatMetricValue}
             hasActiveAlert={state.hasActiveAlert}
             globalDefaults={props.defaults}

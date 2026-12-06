@@ -35,6 +35,7 @@ vi.mock('../ResourceTable', () => ({
     showOfflineAlertsColumn?: boolean;
     onSetOfflineState?: (id: string, state: 'off' | 'warning' | 'critical') => void;
     onSetGlobalOfflineState?: (state: 'off' | 'warning' | 'critical') => void;
+    onBulkEdit?: (ids: string[]) => void;
   }) => {
     const offlineStates = ['off', 'warning', 'critical'] as const;
     const resources =
@@ -86,6 +87,15 @@ vi.mock('../ResourceTable', () => ({
     return (
       <div data-testid={`resource-table-${title}`}>
         <div data-testid={`resource-count-${title}`}>{resources.length}</div>
+        {props.onBulkEdit ? (
+          <button
+            type="button"
+            data-testid="mock-bulk-edit-trigger"
+            onClick={() => props.onBulkEdit?.(resources.map((r: any) => r.id))}
+          >
+            Trigger bulk edit
+          </button>
+        ) : null}
         {props.showOfflineAlertsColumn && props.onSetGlobalOfflineState
           ? offlineStates.map((state) => (
               <button
@@ -1544,5 +1554,137 @@ describe('ThresholdsTable V6 ID compatibility', () => {
 
     const dismissButton = screen.getByRole('button', { name: /dismiss/i });
     expect(dismissButton.className).toContain('focus-visible:ring-2');
+  });
+
+  it('wires section-accurate bulk edit columns for Agent Hosts, Agent Disks, Docker Containers, and PBS Servers', () => {
+    // 1. Agent Hosts + Agent Disks on Machines tab
+    setPathname('/alerts/thresholds/systems');
+    const agentProps = {
+      ...baseProps(),
+      agents: [
+        {
+          id: 'agent-1',
+          name: 'app-host-01',
+          type: 'agent',
+          status: 'online',
+          agent: {
+            agentId: 'agent-1',
+            disks: [{ device: '/dev/sda1', mountpoint: '/var/data', total: 100, used: 40 }],
+          },
+        },
+      ],
+    };
+    render(() => <ThresholdsTable {...(agentProps as any)} />);
+
+    const agentsSection = screen.getByTestId('section-Machines');
+    fireEvent.click(within(agentsSection).getByTestId('mock-bulk-edit-trigger'));
+    let dialog = screen.getByRole('dialog', { name: 'Bulk Edit Settings' });
+    expect(within(dialog).getByText('Disk Temp °C')).toBeInTheDocument();
+    expect(within(dialog).queryByText('Temp °C')).not.toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+
+    const agentDisksSection = screen.getByTestId('section-Machine Disks');
+    fireEvent.click(within(agentDisksSection).getByTestId('mock-bulk-edit-trigger'));
+    dialog = screen.getByRole('dialog', { name: 'Bulk Edit Settings' });
+    expect(within(dialog).getByText('Disk %')).toBeInTheDocument();
+    expect(within(dialog).queryByText('CPU %')).not.toBeInTheDocument();
+    expect(within(dialog).queryByText('Disk R MB/s')).not.toBeInTheDocument();
+    cleanup();
+
+    // 2. Docker Containers on Docker tab
+    setPathname('/alerts/thresholds/docker');
+    const dockerProps = {
+      ...baseProps(),
+      containerRuntimes: [
+        {
+          id: 'docker:host-1',
+          name: 'docker-01',
+          type: 'docker-host',
+          status: 'online',
+          docker: { hostSourceId: 'host-1', hostname: 'docker-01' },
+        },
+      ],
+      allResources: [
+        {
+          id: 'docker:host-1/nginx',
+          name: 'nginx',
+          type: 'app-container',
+          status: 'running',
+          parentId: 'docker:host-1',
+          docker: { hostSourceId: 'host-1', containerId: 'abc123', containerName: 'nginx' },
+        },
+      ],
+    };
+    render(() => <ThresholdsTable {...(dockerProps as any)} />);
+    const dockerSection = screen.getByTestId('section-Containers');
+    fireEvent.click(within(dockerSection).getByTestId('mock-bulk-edit-trigger'));
+    dialog = screen.getByRole('dialog', { name: 'Bulk Edit Settings' });
+    expect(within(dialog).getByText('CPU %')).toBeInTheDocument();
+    expect(within(dialog).getByText('Memory %')).toBeInTheDocument();
+    expect(within(dialog).queryByText('Disk %')).not.toBeInTheDocument();
+    expect(within(dialog).queryByText('Temp °C')).not.toBeInTheDocument();
+    cleanup();
+
+    // 3. PBS Servers on Proxmox tab
+    setPathname('/alerts/thresholds/proxmox');
+    const pbsProps = {
+      ...baseProps(),
+      pbsInstances: [{ id: 'pbs-1', name: 'pbs-primary', host: '10.0.0.50', status: 'online' }],
+    };
+    render(() => <ThresholdsTable {...(pbsProps as any)} />);
+    const pbsSection = screen.getByTestId('section-PBS Servers');
+    fireEvent.click(within(pbsSection).getByTestId('mock-bulk-edit-trigger'));
+    dialog = screen.getByRole('dialog', { name: 'Bulk Edit Settings' });
+    expect(within(dialog).getByText('CPU %')).toBeInTheDocument();
+    expect(within(dialog).getByText('Memory %')).toBeInTheDocument();
+    expect(within(dialog).queryByText('Disk R MB/s')).not.toBeInTheDocument();
+    expect(within(dialog).queryByText('Net In MB/s')).not.toBeInTheDocument();
+  });
+
+  it('omits bulk edit on zero-column Kubernetes Namespaces and vSphere Networks sections', () => {
+    setPathname('/alerts/thresholds/kubernetes');
+    const k8sProps = {
+      ...baseProps(),
+      allResources: [
+        {
+          id: 'k8s-ns-1',
+          name: 'production',
+          type: 'k8s-namespace',
+          platformType: 'kubernetes',
+          status: 'online',
+        },
+      ],
+    };
+    render(() => <ThresholdsTable {...(k8sProps as any)} />);
+    const nsSection = screen.getByTestId('section-Namespaces');
+    expect(within(nsSection).queryByTestId('mock-bulk-edit-trigger')).not.toBeInTheDocument();
+    cleanup();
+
+    setPathname('/alerts/thresholds/vmware');
+    const vmwareProps = {
+      ...baseProps(),
+      allResources: [
+        {
+          id: 'vmware:vc-1:network:network-1',
+          name: 'VM Network',
+          displayName: 'VM Network',
+          type: 'network',
+          platformId: 'vc-1',
+          platformType: 'vmware-vsphere',
+          sourceType: 'api',
+          sources: ['vmware'],
+          status: 'online',
+          lastSeen: 123,
+          vmware: {
+            connectionName: 'Lab vCenter',
+            managedObjectId: 'network-1',
+            entityType: 'network',
+          },
+        },
+      ],
+    };
+    render(() => <ThresholdsTable {...(vmwareProps as any)} />);
+    const netSection = screen.getByTestId('section-Networks');
+    expect(within(netSection).queryByTestId('mock-bulk-edit-trigger')).not.toBeInTheDocument();
   });
 });

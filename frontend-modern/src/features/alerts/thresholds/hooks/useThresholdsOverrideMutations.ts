@@ -1,6 +1,9 @@
-import type { Accessor } from 'solid-js';
+import { batch, type Accessor } from 'solid-js';
 
-import { alertResourceThresholdsEquivalent } from '@/components/Alerts/alertResourceTableModel';
+import {
+  alertResourceSupportsMetric,
+  alertResourceThresholdsEquivalent,
+} from '@/components/Alerts/alertResourceTableModel';
 import type { RawOverrideConfig } from '@/types/alerts';
 import type {
   Override,
@@ -243,7 +246,7 @@ export function useThresholdsOverrideMutations({
     const nextRawConfig = { ...props.rawOverridesConfig() };
 
     for (const id of bulkEditIds()) {
-      const resource = proxmoxResources().find((entry) => entry.id === id);
+      const resource = findThresholdResource(id);
       if (!resource) continue;
 
       const { candidateIds, storageId } = getOverridePersistenceIdentity(resource);
@@ -258,8 +261,10 @@ export function useThresholdsOverrideMutations({
 
       Object.keys(thresholds).forEach((key) => {
         // Same guard as saveEdit: backup/snapshot are config blocks, not
-        // trigger/clear thresholds (#1126).
+        // trigger/clear thresholds (#1126), and unsupported per-resource metrics
+        // must not be written onto overrides.
         if (key === 'backup' || key === 'snapshot') return;
+        if (!alertResourceSupportsMetric(resource.type, key)) return;
         if (thresholds[key] !== undefined) {
           const value = thresholds[key];
           if (matchesDefault(resource, value, defaultThresholds[key])) {
@@ -334,9 +339,11 @@ export function useThresholdsOverrideMutations({
       nextRawConfig[storageId] = withThresholdEntries(hysteresisThresholds, newThresholds);
     }
 
-    props.setOverrides(nextOverrides);
-    props.setRawOverridesConfig(nextRawConfig);
-    props.setHasUnsavedChanges(true);
+    batch(() => {
+      props.setHasUnsavedChanges(true);
+      props.setOverrides(nextOverrides);
+      props.setRawOverridesConfig(nextRawConfig);
+    });
   };
 
   const toggleGuestProtection = (

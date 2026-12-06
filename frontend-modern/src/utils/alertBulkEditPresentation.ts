@@ -15,11 +15,18 @@ export function getAlertBulkEditApplyLabel(selectedCount: number) {
   return `Apply to ${formatBulkItemCount(selectedCount)}`;
 }
 
-export function getAlertBulkEditStagedSummary(stagedCount: number) {
+export function getAlertBulkEditStagedSummary(stagedCount: number, invalidCount = 0) {
+  if (invalidCount > 0) {
+    return `Fix ${invalidCount} out-of-range ${invalidCount === 1 ? 'value' : 'values'} before applying.`;
+  }
   if (stagedCount <= 0) {
     return 'No changes staged yet.';
   }
   return `${stagedCount} threshold ${stagedCount === 1 ? 'change' : 'changes'} staged.`;
+}
+
+export function getAlertBulkEditRangeError(min: number, max: number) {
+  return `Enter a value between ${min} and ${max}.`;
 }
 
 export function getAlertBulkEditOpenLabel() {

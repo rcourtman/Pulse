@@ -7,6 +7,7 @@ import {
   getAlertBulkEditApplyLabel,
   getAlertBulkEditDescription,
   getAlertBulkEditOpenLabel,
+  getAlertBulkEditRangeError,
   getAlertBulkEditStagedSummary,
 } from '@/utils/alertBulkEditPresentation';
 
@@ -30,6 +31,9 @@ describe('alertBulkEditPresentation', () => {
     expect(getAlertBulkEditStagedSummary(0)).toBe('No changes staged yet.');
     expect(getAlertBulkEditStagedSummary(1)).toBe('1 threshold change staged.');
     expect(getAlertBulkEditStagedSummary(3)).toBe('3 threshold changes staged.');
+    expect(getAlertBulkEditStagedSummary(1, 1)).toBe('Fix 1 out-of-range value before applying.');
+    expect(getAlertBulkEditStagedSummary(0, 2)).toBe('Fix 2 out-of-range values before applying.');
+    expect(getAlertBulkEditRangeError(0.01, 10000)).toBe('Enter a value between 0.01 and 10000.');
     expect(getAlertBulkEditOpenLabel()).toBe('Bulk Edit Settings');
   });
 });

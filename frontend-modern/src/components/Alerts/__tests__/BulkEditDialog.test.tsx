@@ -472,4 +472,63 @@ describe('BulkEditDialog', () => {
     fireEvent.click(screen.getByRole('button', { name: 'CPU % alerts: Off' }));
     expect(slider.disabled).toBe(false);
   });
+
+  it('renders ThresholdSlider for Disk Temp °C and saves diskTemperature', () => {
+    const props = defaultProps();
+    props.columns = ['Disk Temp °C'];
+    render(() => <BulkEditDialog {...props} />);
+
+    const slider = screen.getByTestId('slider-temperature') as HTMLInputElement;
+    expect(slider.min).toBe('20');
+    expect(slider.max).toBe('120');
+
+    fireEvent.input(slider, { target: { value: '64' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Apply to 3 items' }));
+    expect(props.onSave).toHaveBeenCalledWith({ diskTemperature: 64 });
+  });
+
+  it('aligns throughput bounds (0.01-10000, step any) and saves fractional/high values', () => {
+    const props = defaultProps();
+    props.columns = ['Disk R MB/s', 'Net In MB/s'];
+    render(() => <BulkEditDialog {...props} />);
+
+    const [diskReadInput, netInInput] = screen.getAllByRole('spinbutton') as HTMLInputElement[];
+    expect(diskReadInput.min).toBe('0.01');
+    expect(diskReadInput.max).toBe('10000');
+    expect(diskReadInput.step).toBe('any');
+
+    fireEvent.input(diskReadInput, { target: { value: '0.5' } });
+    fireEvent.input(netInInput, { target: { value: '2500' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Apply to 3 items' }));
+    expect(props.onSave).toHaveBeenCalledWith({ diskRead: 0.5, networkIn: 2500 });
+  });
+
+  it('shows inline validation and blocks Apply on out-of-range numeric edits until cleared or fixed', () => {
+    const props = defaultProps();
+    props.columns = ['CPU %', 'Usage %'];
+    render(() => <BulkEditDialog {...props} />);
+
+    // Stage a valid CPU slider change first
+    fireEvent.input(screen.getByTestId('slider-cpu'), { target: { value: '88' } });
+    expect(screen.getByRole('button', { name: 'Apply to 3 items' })).not.toBeDisabled();
+
+    // Enter an out-of-range Usage % value
+    const usageInput = screen.getByRole('spinbutton', { name: 'Usage % threshold' });
+    fireEvent.input(usageInput, { target: { value: '150' } });
+
+    expect(usageInput).toHaveAttribute('aria-invalid', 'true');
+    const errorEl = screen.getByRole('alert');
+    expect(errorEl).toHaveTextContent('Enter a value between 1 and 100.');
+    expect(usageInput).toHaveAttribute('aria-describedby', errorEl.id);
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Fix 1 out-of-range value before applying.',
+    );
+    expect(screen.getByRole('button', { name: 'Apply to 3 items' })).toBeDisabled();
+
+    // Clear removes the error and re-enables Apply for the staged CPU change
+    fireEvent.click(screen.getByRole('button', { name: 'Clear Usage % change' }));
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(usageInput).not.toHaveAttribute('aria-invalid');
+    expect(screen.getByRole('button', { name: 'Apply to 3 items' })).not.toBeDisabled();
+  });
 });

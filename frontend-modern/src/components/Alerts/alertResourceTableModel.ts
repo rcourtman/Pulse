@@ -380,6 +380,9 @@ export function alertResourceSupportsMetric(
   if (resourceType === 'storage') {
     return metric === 'usage';
   }
+  if (resourceType === 'agentDisk' || resourceType === 'guestDisk') {
+    return metric === 'disk';
+  }
   if (resourceType === 'agentSensor') {
     return metric === 'temperature';
   }
