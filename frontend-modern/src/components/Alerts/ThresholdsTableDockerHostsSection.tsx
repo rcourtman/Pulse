@@ -91,6 +91,9 @@ export function ThresholdsTableDockerHostsSection(props: ThresholdsTableSectionP
             setEditingNote={state.setEditingNote}
             formatMetricValue={formatMetricValue}
             hasActiveAlert={state.hasActiveAlert}
+            globalDefaults={{}}
+            setGlobalDefaults={() => {}}
+            setHasUnsavedChanges={tableProps.setHasUnsavedChanges}
             globalDisableFlag={tableProps.disableAllDockerHosts}
             globalDisableOfflineFlag={tableProps.disableAllDockerHostsOffline}
             onToggleGlobalDisableOffline={() =>

@@ -137,12 +137,15 @@ export function useThresholdsDockerData(inputs: ThresholdsDataInputs) {
         resourceIdCandidates.forEach((candidate) => seen.add(candidate));
         seen.add(resourceId);
         const overrideSeverity = override?.poweredOffSeverity;
+        const note = typeof override?.note === 'string' ? override.note : undefined;
+        const hasNote = Boolean(note && note.trim().length > 0);
         const hasCustomThresholds = hasThresholdDiff(
           override,
           props.dockerDefaults as Record<string, number | undefined>,
         );
         const hasOverride =
           hasCustomThresholds ||
+          hasNote ||
           Boolean(override?.disabled) ||
           Boolean(override?.disableConnectivity) ||
           overrideSeverity !== undefined;
@@ -175,6 +178,7 @@ export function useThresholdsDockerData(inputs: ThresholdsDataInputs) {
           poweredOffSeverity: overrideSeverity,
           overrideIdCandidates: resourceIdCandidates,
           overrideStorageId: resourceId,
+          note,
         };
 
         if (!groups[groupKey]) {
@@ -210,6 +214,7 @@ export function useThresholdsDockerData(inputs: ThresholdsDataInputs) {
           thresholds: override.thresholds || {},
           defaults: props.dockerDefaults,
           poweredOffSeverity: override.poweredOffSeverity,
+          note: typeof override.note === 'string' ? override.note : undefined,
         });
       });
 

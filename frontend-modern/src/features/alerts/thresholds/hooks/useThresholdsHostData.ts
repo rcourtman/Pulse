@@ -109,6 +109,8 @@ export function useThresholdsHostData(inputs: ThresholdsDataInputs) {
       const idCandidates = hostOverrideIdCandidates(agentResource);
       const override = findOverrideByCandidates(overridesMap, idCandidates);
       const resourceId = override?.id || idCandidates[0] || agentResource.id;
+      const note = typeof override?.note === 'string' ? override.note : undefined;
+      const hasNote = Boolean(note && note.trim().length > 0);
       const hasCustomThresholds = hasThresholdDiff(
         override,
         props.agentDefaults as Record<string, number | undefined>,
@@ -141,12 +143,14 @@ export function useThresholdsHostData(inputs: ThresholdsDataInputs) {
         status: agentResource.status,
         hasOverride:
           hasCustomThresholds ||
+          hasNote ||
           Boolean(override?.disabled) ||
           Boolean(override?.disableConnectivity),
         disabled: override?.disabled || false,
         disableConnectivity: override?.disableConnectivity || false,
         thresholds: override?.thresholds || {},
         defaults: props.agentDefaults,
+        note,
       } satisfies TableResource;
     });
 
@@ -169,6 +173,7 @@ export function useThresholdsHostData(inputs: ThresholdsDataInputs) {
           disableConnectivity: override.disableConnectivity || false,
           thresholds: override.thresholds || {},
           defaults: props.agentDefaults,
+          note: typeof override.note === 'string' ? override.note : undefined,
         } satisfies TableResource);
       });
 
@@ -220,6 +225,8 @@ export function useThresholdsHostData(inputs: ThresholdsDataInputs) {
         const resourceId = override?.id || resourceIdCandidates[0];
         if (!resourceId) return;
 
+        const note = typeof override?.note === 'string' ? override.note : undefined;
+        const hasNote = Boolean(note && note.trim().length > 0);
         const hasCustomThresholds = hasThresholdDiff(override, {
           disk: props.agentDefaults.disk,
         });
@@ -237,10 +244,11 @@ export function useThresholdsHostData(inputs: ThresholdsDataInputs) {
           node: agentDisplayName,
           instance: disk.type || '',
           status: agentResource.status,
-          hasOverride: hasCustomThresholds || Boolean(override?.disabled),
+          hasOverride: hasCustomThresholds || hasNote || Boolean(override?.disabled),
           disabled: override?.disabled || false,
           thresholds: override?.thresholds || {},
           defaults: { disk: props.agentDefaults.disk },
+          note,
           subtitle: `${((disk.used || 0) / 1024 / 1024 / 1024).toFixed(1)} / ${((disk.total || 0) / 1024 / 1024 / 1024).toFixed(1)} GB`,
         } satisfies TableResource);
       });
@@ -265,6 +273,7 @@ export function useThresholdsHostData(inputs: ThresholdsDataInputs) {
           disabled: override.disabled || false,
           thresholds: override.thresholds || {},
           defaults: { disk: props.agentDefaults.disk },
+          note: typeof override.note === 'string' ? override.note : undefined,
         });
       });
 
