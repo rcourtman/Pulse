@@ -7,6 +7,12 @@ export interface ContainerUpdateBadgeProps {
   updateStatus?: DockerContainerUpdateStatus;
   compact?: boolean;
   showCurrent?: boolean;
+  /**
+   * A 44px minimum height below the `sm` breakpoint, for a control a phone
+   * user taps outside a dense table (the container drawer). Tables keep the
+   * compact pill.
+   */
+  touchTarget?: boolean;
 }
 
 export interface UpdateIconProps {
@@ -73,6 +79,10 @@ function checkedAtMillis(lastChecked: unknown): number {
         ? Date.parse(lastChecked)
         : NaN;
   return Number.isFinite(millis) && millis > 0 ? millis : 0;
+}
+
+export function hasContainerUpdateCheckedTime(updateStatus?: DockerContainerUpdateStatus): boolean {
+  return checkedAtMillis(updateStatus?.lastChecked) > 0;
 }
 
 /**

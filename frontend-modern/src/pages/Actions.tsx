@@ -39,7 +39,13 @@ import type {
   ActionDetailResponse,
   ActionInboxView,
 } from '@/types/actionAudit';
-import { formatRelativeTime } from '@/utils/format';
+import { formatAbsoluteTime, formatRelativeTime } from '@/utils/format';
+import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
+
+const formatActionAbsoluteTime = (value: string): string => {
+  const parsed = Date.parse(value);
+  return Number.isFinite(parsed) && parsed > 0 ? formatAbsoluteTime(parsed) : '';
+};
 
 const getInboxViewForState = (state: ActionAuditState): ActionInboxView =>
   state === 'rejected' || state === 'expired' || state === 'completed' || state === 'failed'
@@ -120,6 +126,11 @@ export function Actions() {
 
   const displayedActions = createMemo(() =>
     view() === 'pending' ? sortOpenActionsForReview(actions()) : actions(),
+  );
+  // Only subscribe to the shared relative-time clock while action rows are
+  // visible so calm/empty views hold no interval reader.
+  const readNow = createMemo<() => number | undefined>(() =>
+    actions().length > 0 ? useRelativeTimeNow() : () => undefined,
   );
 
   const openActionById = async (actionId: string, generation: number) => {
@@ -237,6 +248,15 @@ export function Actions() {
           </Button>
         </div>
       </Show>
+      <Show when={loading() && !loadError() && actions().length === 0}>
+        <div
+          role="status"
+          data-testid="actions-loading-state"
+          class="rounded-md border border-border bg-surface p-6 text-center text-sm text-muted"
+        >
+          {view() === 'pending' ? 'Loading open actions…' : 'Loading action history…'}
+        </div>
+      </Show>
       <Show when={!loading() && !loadError() && actions().length === 0}>
         <div
           data-testid="actions-calm-state"
@@ -301,6 +321,9 @@ export function Actions() {
                   getActionResourcePresentation(action.request.resourceId, action.resource);
                 const title = () => formatActionName(action.request.capabilityName);
                 const originLabel = () => getActionOriginLabel(action.origin);
+                const updatedRelative = () =>
+                  formatRelativeTime(action.updatedAt, { now: readNow()() });
+                const updatedAbsolute = () => formatActionAbsoluteTime(action.updatedAt);
                 return (
                   <div role="listitem">
                     <button
@@ -350,8 +373,20 @@ export function Actions() {
                                 </span>
                               </Show>
                             </span>
-                            <span aria-hidden="true">·</span>
-                            <span class="shrink-0">{formatRelativeTime(action.updatedAt)}</span>
+                            <Show when={updatedRelative()}>
+                              {(relative) => (
+                                <>
+                                  <span aria-hidden="true">·</span>
+                                  <time
+                                    class="shrink-0"
+                                    dateTime={action.updatedAt}
+                                    title={updatedAbsolute() || undefined}
+                                  >
+                                    {relative()}
+                                  </time>
+                                </>
+                              )}
+                            </Show>
                           </div>
                           <p class="mt-1.5 truncate text-sm text-muted">{action.request.reason}</p>
                         </div>

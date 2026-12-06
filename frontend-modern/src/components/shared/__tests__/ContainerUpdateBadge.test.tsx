@@ -1,8 +1,15 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { JSX } from 'solid-js';
 import { cleanup, fireEvent, render, screen, waitFor } from '@solidjs/testing-library';
-import { ContainerUpdateBadge, UpdateButton } from '@/components/shared/ContainerUpdateBadge';
-import { getUpdatePlanErrorMessage } from '@/components/shared/containerUpdateBadgeModel';
+import {
+  ContainerUpdateBadge,
+  UpdateButton,
+  UpdateIcon,
+} from '@/components/shared/ContainerUpdateBadge';
+import {
+  getUpdatePlanErrorMessage,
+  hasContainerUpdateCheckedTime,
+} from '@/components/shared/containerUpdateBadgeModel';
 import { createTooltipSystem, hideTooltip } from '@/components/shared/Tooltip';
 import { ResourceActionsAPI } from '@/api/resourceActions';
 import {
@@ -274,6 +281,197 @@ describe('ContainerUpdateBadge', () => {
 
       expect(tooltipText()).toContain('Image pull timed out.');
     });
+
+    it('shows Check failed, Current, Pinned, read-only Update, and UpdateIcon details on tap without toggling a parent row', () => {
+      const checkedAt = Date.now() - 3 * 3_600_000 - 60_000;
+      const onRowClick = vi.fn();
+      renderOnTouchScreen(() => (
+        <div onClick={onRowClick}>
+          <ContainerUpdateBadge
+            updateStatus={{
+              updateAvailable: false,
+              lastChecked: checkedAt,
+              error: 'registry unauthorized (401)',
+            }}
+          />
+          <ContainerUpdateBadge
+            showCurrent={true}
+            updateStatus={{
+              updateAvailable: false,
+              currentDigest: 'sha256:0123456789abcdef',
+              lastChecked: checkedAt,
+            }}
+          />
+          <ContainerUpdateBadge
+            updateStatus={{
+              updateAvailable: false,
+              lastChecked: 0,
+              error: 'digest-pinned image',
+            }}
+          />
+          <ContainerUpdateBadge
+            updateStatus={{
+              updateAvailable: true,
+              currentDigest: 'sha256:0123456789abcdef',
+              latestDigest: 'sha256:fedcba9876543210',
+              lastChecked: checkedAt,
+            }}
+          />
+          <UpdateIcon
+            updateStatus={{
+              updateAvailable: true,
+              currentDigest: 'sha256:0123456789abcdef',
+              latestDigest: 'sha256:fedcba9876543210',
+              lastChecked: checkedAt,
+            }}
+          />
+        </div>
+      ));
+
+      const failedBadge = screen.getByLabelText(
+        /Update check failed: registry unauthorized \(401\)/,
+      );
+      fireEvent.click(failedBadge);
+      expect(tooltipText()).toContain('registry unauthorized (401)');
+      expect(tooltipText()).toContain('Checked 3 hours ago');
+
+      const currentBadge = screen.getByLabelText(/Image is current/);
+      fireEvent.click(currentBadge);
+      expect(tooltipText()).toContain('Image is current');
+      expect(tooltipText()).toContain('Checked 3 hours ago');
+
+      const pinnedBadge = screen.getByLabelText(/pinned to a specific digest/i);
+      fireEvent.click(pinnedBadge);
+      expect(tooltipText()).toContain('pinned to a specific digest');
+
+      const readOnlyUpdate = screen.getByLabelText(/Image update available/);
+      fireEvent.click(readOnlyUpdate);
+      expect(tooltipText()).toContain('Image update available');
+      expect(tooltipText()).toContain('Checked 3 hours ago');
+
+      const iconBadge = screen.getByLabelText(/^Update available Current:/);
+      fireEvent.click(iconBadge);
+      expect(tooltipText()).toContain('Update available');
+      expect(tooltipText()).toContain('Checked 3 hours ago');
+
+      expect(onRowClick).not.toHaveBeenCalled();
+    });
+  });
+
+  it('shows and dismisses tooltips on keyboard focus, Enter/Space, and Escape for passive badges and update buttons', () => {
+    vi.stubGlobal(
+      'matchMedia',
+      vi.fn().mockReturnValue({ matches: true, media: '(hover: hover) and (pointer: fine)' }),
+    );
+    const checkedAt = Date.now() - 2 * 3_600_000 - 60_000;
+    const onRowClick = vi.fn();
+    const TooltipRoot = createTooltipSystem();
+    render(() => (
+      <>
+        <TooltipRoot />
+        <div onClick={onRowClick}>
+          <ContainerUpdateBadge
+            updateStatus={{
+              updateAvailable: false,
+              lastChecked: checkedAt,
+              error: 'registry 429',
+            }}
+          />
+          <UpdateButton
+            agentId="agent-1"
+            containerId="container-kb"
+            containerName="web"
+            resourceId="resource-1"
+            updateStatus={{
+              updateAvailable: true,
+              currentDigest: 'sha256:0123456789abcdef',
+              latestDigest: 'sha256:fedcba9876543210',
+              lastChecked: checkedAt,
+            }}
+          />
+        </div>
+      </>
+    ));
+
+    const tooltip = () => document.body.querySelector('[data-tooltip="true"]');
+    const failedBadge = screen.getByLabelText(/Update check failed: registry 429/);
+    expect(failedBadge).toHaveAttribute('tabindex', '0');
+    fireEvent.focus(failedBadge);
+    expect(tooltip()?.textContent).toContain('registry 429');
+    fireEvent.keyDown(failedBadge, { key: 'Escape' });
+    expect(tooltip()).toBeNull();
+
+    fireEvent.keyDown(failedBadge, { key: 'Enter' });
+    expect(tooltip()?.textContent).toContain('Checked 2 hours ago');
+    expect(onRowClick).not.toHaveBeenCalled();
+    fireEvent.blur(failedBadge);
+    expect(tooltip()).toBeNull();
+
+    const actionButton = screen.getByRole('button', { name: /Click to review and update/ });
+    fireEvent.focus(actionButton);
+    expect(tooltip()?.textContent).toContain('Click to review and update');
+    expect(tooltip()?.textContent).toContain('Checked 2 hours ago');
+    fireEvent.keyDown(actionButton, { key: 'Escape' });
+    expect(tooltip()).toBeNull();
+  });
+
+  it('forwards touchTarget to passive read-only badges rendered through UpdateButton', () => {
+    render(() => (
+      <UpdateButton
+        agentId="agent-1"
+        containerId="container-touch"
+        containerName="web"
+        touchTarget
+        updateStatus={{
+          updateAvailable: false,
+          lastChecked: 0,
+          error: 'registry timeout',
+        }}
+      />
+    ));
+
+    expect(screen.getByText('Check failed').closest('[tabindex="0"]')).toHaveClass(
+      'max-sm:min-h-11',
+    );
+  });
+
+  it('ticks cached check ages live on passive badges and validates checked timestamps', () => {
+    vi.useFakeTimers();
+    try {
+      const baseTime = Date.parse('2026-12-06T12:00:00.000Z');
+      vi.setSystemTime(baseTime);
+      const checkedAt = baseTime - 65_000;
+
+      expect(
+        hasContainerUpdateCheckedTime({ updateAvailable: false, lastChecked: checkedAt }),
+      ).toBe(true);
+      expect(hasContainerUpdateCheckedTime({ updateAvailable: false, lastChecked: 0 })).toBe(false);
+      expect(
+        hasContainerUpdateCheckedTime({
+          updateAvailable: false,
+          lastChecked: '0001-01-01T00:00:00Z' as unknown as number,
+        }),
+      ).toBe(false);
+
+      render(() => (
+        <ContainerUpdateBadge
+          showCurrent={true}
+          updateStatus={{
+            updateAvailable: false,
+            currentDigest: 'sha256:0123456789abcdef',
+            lastChecked: checkedAt,
+          }}
+        />
+      ));
+
+      const badge = screen.getByText('Current').parentElement!;
+      expect(badge.getAttribute('aria-label')).toContain('Checked 1 min ago');
+
+      vi.advanceTimersByTime(60_000);
+      expect(badge.getAttribute('aria-label')).toContain('Checked 2 mins ago');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('offers no update the server does not advertise', () => {
