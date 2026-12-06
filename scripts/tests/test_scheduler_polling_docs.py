@@ -871,6 +871,61 @@ class SchedulerPollingDocsTest(unittest.TestCase):
         self.assertIn(expected_sched_and_api, sched_doc)
         self.assertIn(expected_sched_and_api, api_norm)
 
+    def test_monitoring_docs_document_availability_roster_read_metrics(
+        self,
+    ) -> None:
+        metrics_src = (
+            ROOT / "internal/monitoring/metrics.go"
+        ).read_text(encoding="utf-8")
+        availability_poller_src = (
+            ROOT / "internal/monitoring/availability_poller.go"
+        ).read_text(encoding="utf-8")
+        self.assertIn('Name:      "availability_roster_reads_total"', metrics_src)
+        self.assertIn(
+            'for _, result := range []string{"error", "empty", "targets"}',
+            metrics_src,
+        )
+        self.assertIn(
+            "func (pm *PollMetrics) recordAvailabilityRosterRead(targets int, err error)",
+            metrics_src,
+        )
+        self.assertIn(
+            "m.pollMetrics.recordAvailabilityRosterRead(len(targets), err)",
+            availability_poller_src,
+        )
+
+        adaptive = " ".join(
+            (ROOT / "docs/monitoring/ADAPTIVE_POLLING.md")
+            .read_text(encoding="utf-8")
+            .split()
+        )
+        rollout = " ".join(ROLLOUT.read_text(encoding="utf-8").split())
+        sched_doc = " ".join(DOC.read_text(encoding="utf-8").split())
+        api_doc = (ROOT / "docs/API.md").read_text(encoding="utf-8")
+        help_api_doc = (ROOT / "frontend-modern/public/docs/API.md").read_text(
+            encoding="utf-8"
+        )
+        self.assertEqual(api_doc, help_api_doc)
+        api_norm = " ".join(api_doc.split())
+
+        self.assertIn(
+            "| `pulse_scheduler_availability_roster_reads_total` | Counter | Completed Availability planning roster reads on this Pulse server by `result` (`error`, `empty`, or `targets`), with no workspace or target labels. |",
+            adaptive,
+        )
+        self.assertIn(
+            'check `pulse_scheduler_availability_roster_reads_total` (`result="error"`, `"empty"`, or `"targets"`, process-wide across all workspaces without workspace or target identities) when local Availability readings stop and the phase gauge returns to zero: rising `error` counts mean Pulse could not read the saved Availability catalog during planning (check configuration storage rather than assuming no checks are configured), `empty` means the catalog was readable with no enabled local checks (including when all enabled checks run on agents), `targets` means at least one enabled local check was found, and a roster read does not prove a task was queued or a check ran.',
+            adaptive,
+        )
+        self.assertIn(
+            '`pulse_scheduler_availability_roster_reads_total` (`result="error"`, `"empty"`, or `"targets"`, process-wide without workspace or target labels) to distinguish a failed Availability catalog read from an empty local roster when local Availability readings stop while the phase gauge returns to zero (a read does not prove a task was queued or a check ran)',
+            rollout,
+        )
+        expected_sched_and_api = (
+            '`pulse_scheduler_availability_roster_reads_total` (`result="error"`, `"empty"`, or `"targets"`, process-wide with no workspace or target labels) when local Availability readings stop and the phase gauge returns to zero (rising `error` means Pulse could not read the saved Availability catalog during planning, `empty` means no enabled local checks including agent-only setups, `targets` means at least one enabled local check was found, and a read does not prove a task was queued or a check ran)'
+        )
+        self.assertIn(expected_sched_and_api, sched_doc)
+        self.assertIn(expected_sched_and_api, api_norm)
+
 
 if __name__ == "__main__":
     unittest.main()

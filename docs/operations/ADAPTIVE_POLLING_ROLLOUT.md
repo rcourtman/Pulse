@@ -67,8 +67,13 @@ occupied in panic recovery logging). Pair those with
 `pulse_scheduler_poll_phase_age_seconds` and
 `pulse_scheduler_poll_phase_active` (`planning`, `post_plan`,
 `availability_planning`) to separate occupied ordinary poll cycle slots from a
-detached Availability pass, and `pulse_scheduler_claimed_poll_count`
-(`stage`, `budget`) to separate a single late poll from exhausted worker slots.
+detached Availability pass, `pulse_scheduler_availability_roster_reads_total`
+(`result="error"`, `"empty"`, or `"targets"`, process-wide without workspace or
+target labels) to distinguish a failed Availability catalog read from an empty
+local roster when local Availability readings stop while the phase gauge
+returns to zero (a read does not prove a task was queued or a check ran), and
+`pulse_scheduler_claimed_poll_count` (`stage`, `budget`) to separate a single
+late poll from exhausted worker slots.
 Under `POLL_TASK_WORKERS`, removing a target releases a claim still waiting for
 a worker slot without starting provider setup so other due targets are not held
 behind it, while an already-admitted poll still finishes before releasing its

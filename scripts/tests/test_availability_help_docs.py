@@ -372,6 +372,31 @@ class AvailabilityHelpDocsTest(unittest.TestCase):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, self.guide)
 
+    def test_availability_planning_roster_read_metrics_match_source(self) -> None:
+        metrics_go = (ROOT / "internal/monitoring/metrics.go").read_text(encoding="utf-8")
+
+        for marker in (
+            'Name:      "availability_roster_reads_total"',
+            'for _, result := range []string{"error", "empty", "targets"}',
+            "func (pm *PollMetrics) recordAvailabilityRosterRead(targets int, err error)",
+        ):
+            with self.subTest(metrics_marker=marker):
+                self.assertIn(marker, metrics_go)
+
+        self.assertIn("m.pollMetrics.recordAvailabilityRosterRead(len(targets), err)", self.poller_go)
+
+        for phrase in (
+            "pulse_scheduler_availability_roster_reads_total",
+            'result="error", "empty", or "targets"',
+            "process-wide with no workspace or target identities",
+            "could not read the saved Availability catalog during planning",
+            "had no enabled local checks (including agent-only setups)",
+            "at least one enabled local check was found",
+            "a read alone does not prove a task was queued or a check ran",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, self.guide)
+
 
 if __name__ == "__main__":
     unittest.main()
