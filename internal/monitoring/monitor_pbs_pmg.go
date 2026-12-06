@@ -308,6 +308,7 @@ func (m *Monitor) pollPBSInstance(ctx context.Context, instanceName string, clie
 	var pbsInst models.PBSInstance
 	publishResult := false
 	skipped := false
+	partial := false
 	if m.pollMetrics != nil {
 		m.pollMetrics.IncInFlight("pbs")
 		// Keep the poll visible until outcome accounting and publication finish.
@@ -343,6 +344,7 @@ func (m *Monitor) pollPBSInstance(ctx context.Context, instanceName string, clie
 				InstanceName: instanceName,
 				InstanceType: "pbs",
 				Success:      pollErr == nil,
+				Partial:      partial,
 				Error:        pollErr,
 				StartTime:    start,
 				EndTime:      time.Now(),
@@ -504,6 +506,7 @@ func (m *Monitor) pollPBSInstance(ctx context.Context, instanceName string, clie
 			pollErr = stderrors.Join(ctxErr, err)
 			return
 		}
+		partial = true
 		if debugEnabled {
 			log.Debug().Err(err).Str("instance", instanceName).Msg("could not get PBS node status (may need Sys.Audit permission)")
 		}
@@ -541,6 +544,7 @@ func (m *Monitor) pollPBSInstance(ctx context.Context, instanceName string, clie
 		}
 		if err != nil {
 			datastoreDiscoveryErr = err
+			partial = true
 			if ctxErr := ctx.Err(); ctxErr != nil {
 				pollErr = stderrors.Join(ctxErr, err)
 				if !stderrors.Is(ctxErr, context.Canceled) && !stderrors.Is(datastoreDiscoveryErr, context.Canceled) {
@@ -570,6 +574,9 @@ func (m *Monitor) pollPBSInstance(ctx context.Context, instanceName string, clie
 						Msg("Skipping excluded datastore")
 					continue
 				}
+				// A datastore may report an unavailable status on a valid read.
+				// Error is set by the client when the status read failed.
+				partial = partial || ds.Error != ""
 				total := ds.Total
 				if total == 0 && ds.TotalSpace > 0 {
 					total = ds.TotalSpace
@@ -614,6 +621,7 @@ func (m *Monitor) pollPBSInstance(ctx context.Context, instanceName string, clie
 						return
 					}
 					namespaceErrors[ds.Store] = err
+					partial = true
 					log.Warn().Err(err).
 						Str("instance", instanceName).
 						Str("datastore", ds.Store).
@@ -676,9 +684,19 @@ func (m *Monitor) pollPBSInstance(ctx context.Context, instanceName string, clie
 			return
 		}
 		if err != nil {
+			partial = true
 			log.Warn().Err(err).
 				Str("instance", instanceName).
 				Msg("Failed to collect PBS job health evidence")
+		}
+		// Inspect new facts, not carried job failures or the intentional
+		// history page cap. A failed job is data, not a failed read.
+		for _, fact := range jobFacts {
+			if fact.Confidence == pbs.JobEvidenceConfidencePartialError ||
+				fact.Confidence == pbs.JobEvidenceConfidencePartialPermission {
+				partial = true
+				break
+			}
 		}
 		pbsInst.JobHealthEvidence = m.carryPBSJobFailuresForInstance(
 			pbsInst.ID,

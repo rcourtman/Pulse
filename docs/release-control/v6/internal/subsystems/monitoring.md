@@ -205,6 +205,23 @@ exercises the real PBS poll recorder and handler; ordinary connection failures
 remain separate. `TestNodePollContextErrorsPreserveCause` checks wrapped and
 joined errors in node counters.
 
+### PBS poll reachability is not complete collection
+
+On the existing Prometheus listener, an otherwise successful PBS poll that
+records a node metrics read error, failed datastore list or status read,
+failed namespace read, or failed enabled job-health read counts once as
+`pulse_monitor_poll_total{instance_type="pbs",result="partial"}`. It
+still refreshes connection freshness; scheduler, state publication, backup
+scan admission and alerts are unchanged. A valid fallback connection or
+empty datastore list does not imply a read failure. The optional node-name
+and datastore deduplication lookups, permission-soft node metrics, namespace
+compatibility fallback and intentional job history cap do not contribute to
+this counter. A whole-poll error takes precedence. This counter does not
+measure the separate background snapshot scan or whether a backup job passed.
+`TestPBSPollMetricsDistinguishPartialCollection` uses the real PBS poll and
+Prometheus handler to verify failure, partial contact and recovery, including
+one count when multiple reads fail and successful empty/compatibility cases.
+
 ### Overdue claimed polls are visible while the work is still pending
 
 The existing Prometheus listener exports
