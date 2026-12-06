@@ -103,7 +103,13 @@ response arrived, or the clocks cannot be compared, leave the timing unknown.
    cache rebuild, without subtracting canceled work until it returns) shows
    whether a poll is still running (and TrueNAS poll-success and freshness
    metrics publish only after accepted provider batches pass inventory
-   publication, preserving the original read timestamp and duration),
+   publication, preserving the original read timestamp and duration, while
+   vSphere pairs `pulse_monitor_poll_inflight{instance_type="vmware"}` with
+   process-wide `pulse_monitor_vmware_poll_results_total` by
+   `result="published"`, `"timeout"`, or `"error"` — counting accepted cache
+   publications even with optional reads missing, excluding manual connection
+   tests and canceled or provider-replaced passes, and leaving per-vCenter
+   freshness to each connection's own status and readings),
    and `pulse_monitor_poll_errors_total` / `pulse_monitor_node_poll_errors_total`
    separate `error_type="timeout"` (covering both poll context deadlines and
    typed socket or DNS transport timeouts even when wrapped as connection or

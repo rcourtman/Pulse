@@ -816,6 +816,61 @@ class SchedulerPollingDocsTest(unittest.TestCase):
         self.assertIn(expected_sched_and_api, sched_doc)
         self.assertIn(expected_sched_and_api, api_norm)
 
+    def test_monitoring_docs_document_vsphere_poll_result_metrics(
+        self,
+    ) -> None:
+        metrics_src = (
+            ROOT / "internal/monitoring/metrics.go"
+        ).read_text(encoding="utf-8")
+        vmware_poller_src = (
+            ROOT / "internal/monitoring/vmware_poller.go"
+        ).read_text(encoding="utf-8")
+        self.assertIn('Name:      "vmware_poll_results_total"', metrics_src)
+        self.assertIn(
+            'for _, result := range []string{"published", "timeout", "error"}',
+            metrics_src,
+        )
+        self.assertIn(
+            'pm.vmwarePollResults.WithLabelValues(result).Inc()',
+            vmware_poller_src,
+        )
+        self.assertIn(
+            'getPollMetrics().vmwarePollResults.WithLabelValues("published").Inc()',
+            vmware_poller_src,
+        )
+
+        adaptive = " ".join(
+            (ROOT / "docs/monitoring/ADAPTIVE_POLLING.md")
+            .read_text(encoding="utf-8")
+            .split()
+        )
+        rollout = " ".join(ROLLOUT.read_text(encoding="utf-8").split())
+        sched_doc = " ".join(DOC.read_text(encoding="utf-8").split())
+        api_doc = (ROOT / "docs/API.md").read_text(encoding="utf-8")
+        help_api_doc = (ROOT / "frontend-modern/public/docs/API.md").read_text(
+            encoding="utf-8"
+        )
+        self.assertEqual(api_doc, help_api_doc)
+        api_norm = " ".join(api_doc.split())
+
+        self.assertIn(
+            "| `pulse_monitor_vmware_poll_results_total` | Counter | Completed vSphere connection polls on this Pulse server by `result` (`published`, `timeout`, `error`), with no connection or workspace labels. |",
+            adaptive,
+        )
+        self.assertIn(
+            'For vSphere, pair `pulse_monitor_vmware_poll_results_total` (`result="published"`, `"timeout"`, or `"error"`, starting at zero without connection or workspace labels) with `pulse_monitor_poll_inflight{instance_type="vmware"}` on the same scrape target: `published` increments once Pulse accepts inventory into its cache (even when optional reads are missing), `timeout` covers poll-deadline and transport-timeout failures, `error` covers other recorded failures, manual connection tests and canceled or provider-replaced passes do not count, and per-vCenter freshness still requires checking that connection\'s status and readings separately.',
+            adaptive,
+        )
+        self.assertIn(
+            'For vSphere, pair `pulse_monitor_vmware_poll_results_total` (`result="published"`, `"timeout"`, or `"error"`, process-wide without connection or workspace labels) with `pulse_monitor_poll_inflight{instance_type="vmware"}`: `published` counts accepted cache publications even when optional reads are missing, `timeout` covers poll deadlines and transport timeouts, `error` covers other recorded failures, manual tests and canceled or replaced passes do not count, and per-vCenter freshness still requires checking each connection separately.',
+            rollout,
+        )
+        expected_sched_and_api = (
+            'For vSphere, `pulse_monitor_vmware_poll_results_total` (`result="published"`, `"timeout"`, or `"error"`, process-wide with no connection or workspace labels) pairs with `pulse_monitor_poll_inflight{instance_type="vmware"}`: `published` counts inventory accepted into the cache (even when optional reads are missing), `timeout` covers poll deadlines and transport timeouts, `error` covers other recorded failures, manual connection tests and canceled or provider-replaced passes do not count, and per-vCenter freshness must still be checked per connection.'
+        )
+        self.assertIn(expected_sched_and_api, sched_doc)
+        self.assertIn(expected_sched_and_api, api_norm)
+
 
 if __name__ == "__main__":
     unittest.main()
