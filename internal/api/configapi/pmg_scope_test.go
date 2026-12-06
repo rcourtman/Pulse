@@ -14,7 +14,6 @@ import (
 )
 
 func TestPMGCollectionScopeSavedPatch(t *testing.T) {
-	t.Parallel()
 	cfg := &config.Config{DataPath: t.TempDir(), PMGInstances: []config.PMGInstance{{Name: "gateway", Host: "https://example.invalid:8006"}}}
 	h := newTestConfigHandlers(t, cfg)
 	for _, tc := range []struct {
@@ -70,7 +69,6 @@ func TestPMGCollectionScopeSavedPatch(t *testing.T) {
 	}
 }
 func TestPMGCollectionScopeFailedSave(t *testing.T) {
-	t.Parallel()
 	cfg := &config.Config{DataPath: t.TempDir(), PMGInstances: []config.PMGInstance{{Name: "gateway", Host: "https://example.invalid:8006"}}}
 	h := newTestConfigHandlers(t, cfg)
 	if err := os.Mkdir(filepath.Join(cfg.DataPath, "nodes.enc"), 0700); err != nil {
@@ -88,7 +86,6 @@ func TestPMGCollectionScopeFailedSave(t *testing.T) {
 	}
 }
 func TestPMGCollectionScopeNewConnection(t *testing.T) {
-	t.Parallel()
 	for _, tc := range []struct {
 		name     string
 		options  map[string]any

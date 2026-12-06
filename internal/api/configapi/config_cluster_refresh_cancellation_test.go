@@ -49,7 +49,6 @@ func awaitRefreshFixture(t *testing.T, done <-chan struct{}, what string) {
 }
 
 func TestClusterRefreshDisconnectStopsDiscovery(t *testing.T) {
-	t.Parallel()
 	for _, holdPath := range []string{"/api2/json/cluster/status", "/api2/json/nodes"} {
 		t.Run(holdPath, func(t *testing.T) {
 			entered, stopped, release := make(chan struct{}), make(chan struct{}), make(chan struct{})
@@ -121,7 +120,6 @@ func TestClusterRefreshDisconnectStopsDiscovery(t *testing.T) {
 }
 
 func TestClusterRefreshSaveBoundary(t *testing.T) {
-	t.Parallel()
 	for _, mode := range []string{"cancel before save", "failed save", "cancel after save"} {
 		t.Run(mode, func(t *testing.T) {
 			cfg := refreshTestConfig(t, "https://pve-fixture.invalid", "saved-pin")

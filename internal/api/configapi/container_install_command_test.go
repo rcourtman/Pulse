@@ -13,7 +13,6 @@ import (
 )
 
 func TestContainerBootstrapHistoryAndShellData(t *testing.T) {
-	t.Parallel()
 	root, env := bootstrapFixture(t, recordingInstaller)
 	marker := filepath.Join(root, "must-not-exist")
 	baseURL := `https://pulse.example/base/' ; touch ` + marker + ` ; #`
@@ -49,7 +48,6 @@ func TestContainerBootstrapHistoryAndShellData(t *testing.T) {
 }
 
 func TestContainerBootstrapOverflowDoesNotBecomeShellHistory(t *testing.T) {
-	t.Parallel()
 	root, env := bootstrapFixture(t, recordingInstaller)
 	token := strings.Repeat("x", 10000) + "-OVERFLOW_HISTORY_MARKER"
 	command := BuildContainerRuntimeAgentInstallCommand("https://pulse.example", "separate-issued-token", true)
@@ -81,7 +79,6 @@ func TestContainerBootstrapOverflowDoesNotBecomeShellHistory(t *testing.T) {
 }
 
 func TestContainerBootstrapPreservesMaximumAcceptedInput(t *testing.T) {
-	t.Parallel()
 	root, env := bootstrapFixture(t, recordingInstaller)
 	token := strings.Repeat("a", 4096)
 	command := BuildContainerRuntimeAgentInstallCommand("https://pulse.example", "separate-issued-token", true)
@@ -110,7 +107,6 @@ func assertContainerBootstrapCleanup(t *testing.T, root string) {
 }
 
 func TestContainerBootstrapPrivateRootAndSudoModes(t *testing.T) {
-	t.Parallel()
 	for _, enableHost := range []bool{true, false} {
 		for _, uid := range []string{"0", "1000"} {
 			name := "workload-only"
@@ -157,7 +153,6 @@ func TestContainerBootstrapPrivateRootAndSudoModes(t *testing.T) {
 }
 
 func TestContainerBootstrapFailuresStopAndClean(t *testing.T) {
-	t.Parallel()
 	for _, tc := range []struct {
 		name, env, input string
 		tty              bool
@@ -200,7 +195,6 @@ exit "${FAKE_INSTALL_EXIT:-0}"`, 1)
 }
 
 func TestContainerBootstrapOptionalAuthNeedsNoTerminal(t *testing.T) {
-	t.Parallel()
 	root, env := bootstrapFixture(t, `#!/bin/bash
 set -eu
 printf '%s\n' "$@" >> "$FAKE_ROOT/argv"
@@ -224,7 +218,6 @@ if [[ " $* " != *" --preflight-only "* ]]; then touch "$FAKE_ROOT/installed"; fi
 // Exercise real curl/TLS download and the executable private handoff, not a
 // system installation or a real Docker/Podman estate. The installer is modeled.
 func TestContainerBootstrapTLSDownload(t *testing.T) {
-	t.Parallel()
 	curlPath, err := exec.LookPath("curl")
 	if err != nil {
 		t.Fatal("curl required for transport proof")

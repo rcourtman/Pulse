@@ -1795,7 +1795,6 @@ func TestUncertaintyWatermarkPersistsAcrossRestart(t *testing.T) {
 // the rename gap when system.json is temporarily absent), LoadSystemSettingsForConsent
 // must fail closed rather than returning nil, nil (which would fall back to runtime true).
 func TestConsentReaderFailsClosedDuringRootImportFence(t *testing.T) {
-	t.Parallel()
 	dir := t.TempDir()
 	p := config.NewConfigPersistence(dir)
 	// Simulate rename gap: system.json temporarily missing while import fence is active.
@@ -1897,7 +1896,6 @@ func TestFirstMarkerWriteWaitsForStartupInitOnFreshInstall(t *testing.T) {
 // and finishes AFTER the import rolls back (when active count is 0 again) must
 // still fail closed via the monotonic rootImportRevision counter.
 func TestConsentReaderFailsClosedWhenReadSpansCompletedOrRolledBackImport(t *testing.T) {
-	t.Parallel()
 	dir := t.TempDir()
 	p := config.NewConfigPersistence(dir)
 	if err := os.WriteFile(filepath.Join(dir, "system.json"), []byte(`{"telemetryEnabled":true}`), 0o600); err != nil {
@@ -1937,7 +1935,6 @@ func TestConsentReaderFailsClosedWhenReadSpansCompletedOrRolledBackImport(t *tes
 // is missing (never wiping live tokens during a replacement window) and must
 // return a generation matching APITokensGeneration() after canonical self-migration.
 func TestLoadAPITokenSnapshotForReloadRequiresFileAndTracksPostMigrationGen(t *testing.T) {
-	t.Parallel()
 	dir := t.TempDir()
 	p := config.NewConfigPersistence(dir)
 
@@ -2044,7 +2041,6 @@ func TestImportedOptInInitializesTopologyTallyAfterConsentFence(t *testing.T) {
 //  2. LoadInfrastructureMapTopologyTallySnapshotWithConsentGen writes zero
 //     sidecar bytes on ENOENT once consent has been revoked.
 func TestTopologySnapshotReadOnlyRegressionAndConsentGatedNoWriteAfterOptOut(t *testing.T) {
-	t.Parallel()
 	dir := t.TempDir()
 	p := config.NewConfigPersistence(dir)
 	day1 := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
@@ -2261,7 +2257,6 @@ func TestHostMetadataSupersededPinPublicViewAndUnboundLegacyFailClosed(t *testin
 // - LoadAIConfigReadOnly does not rewrite legacy ai.enc on disk.
 // - PatrolInvestigationTelemetryReadOnly does not rewrite ledger containing expired runs.
 func TestReadOnlyPreviewAndConsentGatedReportingWriteZeroDiskBytes(t *testing.T) {
-	t.Parallel()
 	dir := t.TempDir()
 	p := config.NewConfigPersistence(dir)
 	now := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)

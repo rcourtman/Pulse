@@ -14,7 +14,6 @@ import (
 )
 
 func TestHandleSetupScriptURL(t *testing.T) {
-	t.Parallel()
 	tempDir, err := os.MkdirTemp("", "pulse-setup-url-test")
 	if err != nil {
 		t.Fatal(err)
@@ -178,7 +177,6 @@ func TestHandleSetupScriptURL(t *testing.T) {
 }
 
 func TestHandleSetupScriptURL_StoresDesiredNameOnSetupToken(t *testing.T) {
-	t.Parallel()
 	tempDir := t.TempDir()
 	cfg := &config.Config{
 		FrontendPort: 8080,
@@ -221,7 +219,6 @@ func TestHandleSetupScriptURL_StoresDesiredNameOnSetupToken(t *testing.T) {
 }
 
 func TestHandleSetupScriptURL_RejectsTrailingJSON(t *testing.T) {
-	t.Parallel()
 	tempDir := t.TempDir()
 	cfg := &config.Config{DataPath: tempDir}
 	handler := newTestConfigHandlers(t, cfg)
@@ -244,7 +241,6 @@ func TestHandleSetupScriptURL_RejectsTrailingJSON(t *testing.T) {
 }
 
 func TestHandleSetupScriptURL_MethodNotAllowed(t *testing.T) {
-	t.Parallel()
 	tempDir, err := os.MkdirTemp("", "pulse-setup-url-test-method")
 	if err != nil {
 		t.Fatal(err)
@@ -265,7 +261,6 @@ func TestHandleSetupScriptURL_MethodNotAllowed(t *testing.T) {
 }
 
 func TestHandleSetupScriptURL_PreservesConfiguredPublicURLSchemeOnLoopback(t *testing.T) {
-	t.Parallel()
 	tempDir := t.TempDir()
 	cfg := &config.Config{
 		DataPath:     tempDir,
@@ -301,7 +296,6 @@ func TestHandleSetupScriptURL_PreservesConfiguredPublicURLSchemeOnLoopback(t *te
 }
 
 func TestBuildSetupScriptInstallArtifact_UsesCanonicalTransportContract(t *testing.T) {
-	t.Parallel()
 	expiresAt := time.Unix(1900000000, 0).UTC().Unix()
 
 	artifact := buildSetupScriptInstallArtifact(

@@ -16,7 +16,6 @@ import (
 )
 
 func TestRound35_ProxmoxBootstrapRevalidatesScopeOrgAndConditionalRollback(t *testing.T) {
-	t.Parallel()
 	dir := t.TempDir()
 	p := config.NewConfigPersistence(dir)
 	rawToken := "pve-r35-bootstrap-token.12345678"
@@ -114,7 +113,6 @@ func TestRound35_ProxmoxBootstrapRevalidatesScopeOrgAndConditionalRollback(t *te
 }
 
 func TestRound36_ProxmoxBootstrapEnforcesInventoryOwnershipOnSharedInstanceToken(t *testing.T) {
-	t.Parallel()
 	dir := t.TempDir()
 	p := config.NewConfigPersistence(dir)
 	rawToken := "pve-r36-shared-org-token.12345678"
@@ -210,7 +208,6 @@ func TestRound36_ProxmoxBootstrapEnforcesInventoryOwnershipOnSharedInstanceToken
 // consumption must apply first-matching-hash semantics on the sorted inventory
 // and reject a shadowed grant.
 func TestRound40_ProxmoxBootstrapRejectsShadowedGrant(t *testing.T) {
-	t.Parallel()
 	dir := t.TempDir()
 	p := config.NewConfigPersistence(dir)
 	rawTok := "r40-shadow-pve-bootstrap-0123456789abcdef"
@@ -722,7 +719,6 @@ func TestRound44_ClusterMemberAutoRegRejectsTLSPolicyChangeDuringProbe(t *testin
 // Round 44 High #9 regression: node connection test outcome recorder must write
 // zero files when telemetry is disabled.
 func TestRound44_NodeConnectionTestOutcomeZeroWriteAfterOptOut(t *testing.T) {
-	t.Parallel()
 	dir := t.TempDir()
 	p := config.NewConfigPersistence(dir)
 	disabled := false
@@ -849,7 +845,6 @@ func TestRound45_PVEAutoRegisterUsesEndpointPinAndDetectsOverrideEdit(t *testing
 // Round 45 High #5 regression: disambiguateNodeNameInSlices operates directly
 // on already-staged slices without touching config.Mu or re-entering getConfig.
 func TestRound45_DisambiguateNodeNameInSlicesAvoidsConfigMuReentry(t *testing.T) {
-	t.Parallel()
 	stagedPVE := []config.PVEInstance{{Name: "pve1", Host: "https://10.0.0.1:8006"}}
 	stagedPBS := []config.PBSInstance{{Name: "pbs1", Host: "https://10.0.0.2:8007"}}
 

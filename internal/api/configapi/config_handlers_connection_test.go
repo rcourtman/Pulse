@@ -34,7 +34,6 @@ import (
 )
 
 func TestHandleTestConnection(t *testing.T) {
-	t.Parallel()
 	tempDir, err := os.MkdirTemp("", "pulse-conn-test")
 	if err != nil {
 		t.Fatal(err)
@@ -190,7 +189,6 @@ func TestHandleTestConnectionReportsNodesListedByPVE(t *testing.T) {
 }
 
 func TestHandleTestNodePBSIsADirectProbeWithoutChangingRuntimeHealth(t *testing.T) {
-	t.Parallel()
 	var authorization string
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		authorization = r.Header.Get("Authorization")
@@ -603,7 +601,6 @@ func TestPVEEndpointTrustSavedPolling(t *testing.T) {
 }
 
 func TestPVEEndpointTrustAdmission(t *testing.T) {
-	t.Parallel()
 	instance := config.PVEInstance{Name: "cluster", Host: "https://primary.test:8006", Fingerprint: "primary-pin", VerifySSL: true, TokenValue: "preserved", ClusterEndpoints: []config.ClusterEndpoint{{NodeName: "member", Host: "https://member.test:8006", Fingerprint: "member-pin"}}}
 	for _, body := range []string{
 		`{"clusterEndpointTrustOverrides":[{"endpoint":"https://outside.test:8006","fingerprint":""}]}`,
@@ -644,7 +641,6 @@ func TestPVEEndpointTrustAdmission(t *testing.T) {
 }
 
 func TestPVEEndpointUnknownTrustProjection(t *testing.T) {
-	t.Parallel()
 	instance := config.PVEInstance{Host: "https://primary.test:8006", Fingerprint: "primary-pin", VerifySSL: true, ClusterEndpoints: []config.ClusterEndpoint{{NodeName: "peer", Host: "https://peer.test:8006"}}}
 	projected := pveClusterEndpointTLSResponses(instance, config.DiscoveryConfig{})
 	if len(projected) != 1 || !projected[0].TLSFirstUse {
@@ -666,7 +662,6 @@ func TestPVEEndpointUnknownTrustProjection(t *testing.T) {
 }
 
 func TestPVEEndpointTrustEditorPreservesDisabledCollectors(t *testing.T) {
-	t.Parallel()
 	cfg := &config.Config{DataPath: t.TempDir(), PVEInstances: []config.PVEInstance{{Name: "scope", Host: "https://primary.test:8006", VerifySSL: true, IsCluster: true, ClusterEndpoints: []config.ClusterEndpoint{{NodeName: "primary", Host: "https://primary.test:8006"}}}}}
 	h := &ConfigHandlers{defaultConfig: cfg, defaultPersistence: config.NewConfigPersistence(cfg.DataPath), runtime: defaultRuntimeDependencies()}
 	data, err := json.Marshal(h.GetAllNodesForAPI(context.Background())[0])
@@ -697,7 +692,6 @@ func TestPVEEndpointTrustEditorPreservesDisabledCollectors(t *testing.T) {
 // round-trip: disabled collectors must reach the editor as false, otherwise it
 // substitutes its new-connection defaults and an unrelated save re-enables them.
 func TestPBSEditorPreservesDisabledCollectors(t *testing.T) {
-	t.Parallel()
 	cfg := &config.Config{DataPath: t.TempDir(), PBSInstances: []config.PBSInstance{
 		{Name: "off-site", Host: "https://pbs-off-site.test:8007", TokenName: "pulse@pbs!monitor", TokenValue: "synthetic-pbs-fixture", VerifySSL: true},
 		{Name: "local", Host: "https://pbs-local.test:8007", TokenName: "pulse@pbs!monitor", TokenValue: "synthetic-pbs-fixture", VerifySSL: true,
@@ -734,7 +728,6 @@ func TestPBSEditorPreservesDisabledCollectors(t *testing.T) {
 // TestPVEEndpointReachabilityAfterAddressEdit exercises the saved node API,
 // including reopening the persisted connection before polling the new target.
 func TestPVEEndpointReachabilityAfterAddressEdit(t *testing.T) {
-	t.Parallel()
 	checked := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
 	lastSeen := checked.Add(-time.Minute)
 	for _, tc := range []struct {

@@ -40,7 +40,6 @@ func TestRound39_ReadLimitedRegularFileRejectsFIFOWithNoWriter(t *testing.T) {
 // must not block reportingActivitySnapshot (which holds the telemetry disk-write
 // barrier) or prevent an opt-out SaveSystemSettings from draining that barrier.
 func TestRound41_ReportingActivityFIFODoesNotBlockSnapshotOrOptOut(t *testing.T) {
-	t.Parallel()
 	dir := t.TempDir()
 	p := NewConfigPersistence(dir)
 	enabled := true
@@ -87,7 +86,6 @@ func TestRound41_ReportingActivityFIFODoesNotBlockSnapshotOrOptOut(t *testing.T)
 // FIFOs or pre-existing predictable .tmp FIFOs while holding the root activity
 // barrier, and opt-out barrier drain must complete promptly.
 func TestRound42_AllActivityRecordersResistReadAndTmpFIFOsAndAllowOptOut(t *testing.T) {
-	t.Parallel()
 	dir := t.TempDir()
 	p := NewConfigPersistence(dir)
 	enabled := true

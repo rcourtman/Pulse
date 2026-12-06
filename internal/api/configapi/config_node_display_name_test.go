@@ -28,7 +28,6 @@ func displayNameTestInstance() config.PVEInstance {
 }
 
 func TestApplyClusterNodeDisplayNameOverridesSupportsUnicodeDuplicatesAndClearing(t *testing.T) {
-	t.Parallel()
 	instance := displayNameTestInstance()
 	updated, err := applyClusterNodeDisplayNameOverrides(instance, []ClusterNodeDisplayNameOverrideRequest{
 		{NodeIdentity: "cluster-pve1", DisplayName: "  Rendu \u00c9tage  "},
@@ -55,7 +54,6 @@ func TestApplyClusterNodeDisplayNameOverridesSupportsUnicodeDuplicatesAndClearin
 }
 
 func TestApplyClusterNodeDisplayNameOverridesRejectsStaleAndAmbiguousRequests(t *testing.T) {
-	t.Parallel()
 	instance := displayNameTestInstance()
 	cases := []struct {
 		name      string
@@ -100,7 +98,6 @@ func TestApplyClusterNodeDisplayNameOverridesRejectsStaleAndAmbiguousRequests(t 
 }
 
 func TestClusterEndpointResponseSeparatesNativeAndDisplayIdentity(t *testing.T) {
-	t.Parallel()
 	instance := displayNameTestInstance()
 	instance.ClusterNodeIdentities[0].NativeNodeID = 11
 	instance.ClusterNodeIdentities[0].NativeAliases = []string{"pve-old"}
@@ -118,7 +115,6 @@ func TestClusterEndpointResponseSeparatesNativeAndDisplayIdentity(t *testing.T) 
 }
 
 func TestHandleUpdateNodePersistsDisplayNameWithoutChangingConnectionAuthority(t *testing.T) {
-	t.Parallel()
 	cfg := &config.Config{
 		DataPath: t.TempDir(),
 		PVEInstances: []config.PVEInstance{{
@@ -169,7 +165,6 @@ func TestHandleUpdateNodePersistsDisplayNameWithoutChangingConnectionAuthority(t
 }
 
 func TestHandleUpdateNodeRejectDoesNotMutateLegacyIdentityState(t *testing.T) {
-	t.Parallel()
 	cfg := &config.Config{
 		DataPath: t.TempDir(),
 		PVEInstances: []config.PVEInstance{{
@@ -199,7 +194,6 @@ func TestHandleUpdateNodeRejectDoesNotMutateLegacyIdentityState(t *testing.T) {
 }
 
 func TestMergeDiscoveredClusterEndpointConfigurationUsesStrongIdentityOnly(t *testing.T) {
-	t.Parallel()
 	existing := []config.ClusterEndpoint{
 		{NodeIdentity: "identity-a", NativeNodeID: 1, NodeName: "old-a", IP: "10.0.0.1", IPOverride: "route-a"},
 		{NodeIdentity: "identity-b", NativeNodeID: 2, NodeName: "old-b", IP: "10.0.0.2", IPOverride: "route-b"},
@@ -223,7 +217,6 @@ func TestMergeDiscoveredClusterEndpointConfigurationUsesStrongIdentityOnly(t *te
 }
 
 func TestApplyClusterNodeDisplayNameOverridesConcurrentCopies(t *testing.T) {
-	t.Parallel()
 	instance := displayNameTestInstance()
 	var wait sync.WaitGroup
 	for worker := 0; worker < 32; worker++ {

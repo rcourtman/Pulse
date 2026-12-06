@@ -281,7 +281,6 @@ func TestAgentTokenAutoRegisterRevokedWhileOpenChangesNothing(t *testing.T) {
 // Both routes are public and read the body before the setup token is checked,
 // so the body is bounded before it is read.
 func TestAutoRegisterRejectsOversizedBody(t *testing.T) {
-	t.Parallel()
 	body := `{"type":"pve","host":"https://pve.example:8006","serverName":"` + strings.Repeat("a", 64*1024) + `"}`
 	for _, tc := range []struct {
 		path   string
@@ -306,7 +305,6 @@ func TestAutoRegisterRejectsOversizedBody(t *testing.T) {
 
 // A malformed body is logged by size only: it may carry a setup token.
 func TestAutoRegisterParseFailuresDoNotLogTheBody(t *testing.T) {
-	t.Parallel()
 	const secret = "setup-token-must-not-be-logged-0123456789"
 	body := `{"authToken":"` + secret + `","type":"pve","host":`
 	for _, tc := range []struct {

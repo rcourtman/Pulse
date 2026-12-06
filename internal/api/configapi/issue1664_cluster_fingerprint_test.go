@@ -23,7 +23,6 @@ import (
 // so validateNodeAPI judged the member "not a Proxmox node" and discarded
 // the fingerprint it had already captured.
 func TestValidateNodeAPI_PinnedPrimaryFingerprintMismatch(t *testing.T) {
-	t.Parallel()
 	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/api2/json/nodes" {
 			w.Header().Set("Content-Type", "application/json")
@@ -67,7 +66,6 @@ func TestValidateNodeAPI_PinnedPrimaryFingerprintMismatch(t *testing.T) {
 // primary's pin on the primary's own endpoint must be refused before the
 // cluster token or password is sent, and must not hand back a pin to save.
 func TestValidateNodeAPI_FailedVerificationNeverReceivesCredentials(t *testing.T) {
-	t.Parallel()
 	var requests atomic.Int32
 	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		requests.Add(1)
@@ -118,7 +116,6 @@ func TestValidateNodeAPI_FailedVerificationNeverReceivesCredentials(t *testing.T
 }
 
 func TestValidateNodeAPI_SavedMemberPinIsTheOnlyTrust(t *testing.T) {
-	t.Parallel()
 	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		fmt.Fprint(w, `{"data":[{"node":"member-b","status":"online"}]}`)
@@ -145,7 +142,6 @@ func TestValidateNodeAPI_SavedMemberPinIsTheOnlyTrust(t *testing.T) {
 }
 
 func TestDetectPVECluster_SavedMemberPinIsValidatedAndKept(t *testing.T) {
-	t.Parallel()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/api2/json/cluster/status" {
 			http.NotFound(w, r)
@@ -186,7 +182,6 @@ func TestDetectPVECluster_SavedMemberPinIsValidatedAndKept(t *testing.T) {
 }
 
 func TestClusterEndpointsWithSavedTrustAppliesExplicitOverrides(t *testing.T) {
-	t.Parallel()
 	instance := config.PVEInstance{
 		Name:      "cluster",
 		Host:      "https://192.0.2.10:8006",
@@ -216,7 +211,6 @@ func TestClusterEndpointsWithSavedTrustAppliesExplicitOverrides(t *testing.T) {
 }
 
 func TestNodeValidationFailureReason(t *testing.T) {
-	t.Parallel()
 	cases := []struct {
 		err  error
 		want string

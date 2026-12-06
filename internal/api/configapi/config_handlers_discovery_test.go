@@ -60,7 +60,6 @@ func TestHandleDiscoverServers_Manual(t *testing.T) {
 }
 
 func TestWriteCachedDiscoveryResponse_UsesStructuredOwnerAndLegacyCompatibility(t *testing.T) {
-	t.Parallel()
 	handler := newTestConfigHandlers(t, &config.Config{DataPath: t.TempDir(), ConfigPath: t.TempDir()})
 	rec := httptest.NewRecorder()
 
@@ -106,7 +105,6 @@ func TestWriteCachedDiscoveryResponse_UsesStructuredOwnerAndLegacyCompatibility(
 }
 
 func TestValidateNodeAPI(t *testing.T) {
-	t.Parallel()
 	// This function is internal (private), but accessible because we are in package api
 
 	// Case 1: Trying to connect to a non-existent port should fail immediately

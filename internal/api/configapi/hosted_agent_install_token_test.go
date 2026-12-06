@@ -18,7 +18,6 @@ import (
 // flow answered 200 with an empty token and the Proxmox flow built a command
 // with no token in it.
 func TestHostedRuntimeMintsAgentInstallTokensWithoutLocalAuth(t *testing.T) {
-	t.Parallel()
 	for _, tc := range []struct {
 		name string
 		body string
@@ -66,7 +65,6 @@ func TestHostedRuntimeMintsAgentInstallTokensWithoutLocalAuth(t *testing.T) {
 // Self-hosted runtimes keep the existing rule: with no authentication
 // configured at all there is nothing for a token to authenticate against.
 func TestSelfHostedRuntimeWithoutAuthStillOmitsInstallToken(t *testing.T) {
-	t.Parallel()
 	cfg := &config.Config{DataPath: t.TempDir(), PublicURL: "http://pulse.local:7655"}
 	handler := newTestConfigHandlers(t, cfg)
 

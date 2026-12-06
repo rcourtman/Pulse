@@ -9,7 +9,6 @@ import (
 )
 
 func TestFindExistingIPOverride(t *testing.T) {
-	t.Parallel()
 	endpoints := []config.ClusterEndpoint{
 		{NodeName: "node1", IPOverride: "10.0.0.10"},
 		{NodeName: "node2", IPOverride: "10.0.0.11"},
@@ -24,7 +23,6 @@ func TestFindExistingIPOverride(t *testing.T) {
 }
 
 func TestExtractIPFromHost(t *testing.T) {
-	t.Parallel()
 	ip := extractIPFromHost("https://10.1.1.5:8006")
 	if ip == nil || !ip.Equal(net.ParseIP("10.1.1.5")) {
 		t.Fatalf("extractIPFromHost returned %v, want 10.1.1.5", ip)
@@ -37,7 +35,6 @@ func TestExtractIPFromHost(t *testing.T) {
 }
 
 func TestIPsOnSameNetwork(t *testing.T) {
-	t.Parallel()
 	if !ipsOnSameNetwork(net.ParseIP("10.0.0.1"), net.ParseIP("10.0.0.50")) {
 		t.Fatalf("expected 10.0.0.1 and 10.0.0.50 to match")
 	}
@@ -53,7 +50,6 @@ func TestIPsOnSameNetwork(t *testing.T) {
 }
 
 func TestFindPreferredIP(t *testing.T) {
-	t.Parallel()
 	interfaces := []proxmox.NodeNetworkInterface{
 		{Active: 0, Address: "10.0.0.10"},
 		{Active: 1, Address: "10.0.0.11"},

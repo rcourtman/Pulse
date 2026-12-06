@@ -639,7 +639,6 @@ func TestIssue1644HostInstallTokenBootstrapGrantSurvivesInsideTTL(t *testing.T) 
 }
 
 func TestIssue1644InstallTokenMintStampsGrantIssuedAt(t *testing.T) {
-	t.Parallel()
 	cfg := &config.Config{
 		DataPath: t.TempDir(),
 		AuthUser: "admin",
@@ -795,7 +794,6 @@ func TestIssue1644FailedGrantConsumptionLeavesNoPersistedSource(t *testing.T) {
 }
 
 func TestIssue1644HostInstallTokenRejectsNonCanonicalType(t *testing.T) {
-	t.Parallel()
 	rawToken := "issue-1644-host-bad-type.12345678"
 	record := newTokenRecord(t, rawToken, []string{config.ScopeAgentReport}, map[string]string{
 		"install_type": agentInstallTypeHost,
@@ -822,7 +820,6 @@ func runIssue1644AutoRegisterRaw(t *testing.T, handler *ConfigHandlers, rawToken
 }
 
 func TestIssue1644TypedInstallTokenStaysPinnedToItsType(t *testing.T) {
-	t.Parallel()
 	rawToken := "issue-1644-typed-pinned.12345678"
 	record := newTokenRecord(t, rawToken, []string{config.ScopeAgentReport}, map[string]string{
 		"install_type": "pve",

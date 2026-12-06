@@ -912,7 +912,6 @@ func TestLoad_APITokensMissingFirstInstallStillWorks(t *testing.T) {
 // members in a configuration backup must be rejected at the envelope level so
 // an earlier ambiguous consent object cannot merge into ExportData.System.
 func TestValidateImportSectionsRejectsDuplicateOrCaseEquivalentSystemMembers(t *testing.T) {
-	t.Parallel()
 	cases := []struct {
 		name string
 		raw  string
@@ -942,7 +941,6 @@ func TestValidateImportSectionsRejectsDuplicateOrCaseEquivalentSystemMembers(t *
 // TelemetryConsentGeneration, while a committed root import that changes
 // telemetryEnabled advances it on publication.
 func TestImportStagingRollbackDoesNotAdvanceConsentGeneration(t *testing.T) {
-	t.Parallel()
 	dir := t.TempDir()
 	p := NewConfigPersistence(dir)
 	tr := true
@@ -992,7 +990,6 @@ func TestImportStagingRollbackDoesNotAdvanceConsentGeneration(t *testing.T) {
 // (nil, defaulting to enabled), saving explicit telemetryEnabled=true must not
 // advance TelemetryConsentGeneration.
 func TestSavingExplicitTrueOverOmittedDefaultDoesNotAdvanceConsentGeneration(t *testing.T) {
-	t.Parallel()
 	dir := t.TempDir()
 	p := NewConfigPersistence(dir)
 	require.NoError(t, p.SaveSystemSettings(SystemSettings{Theme: "dark"}))

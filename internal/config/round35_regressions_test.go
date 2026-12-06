@@ -454,7 +454,6 @@ func TestRound38_KeylessHandleRefusesToOverwriteEncryptedActivityHistory(t *test
 // and Unicode case-fold conflicts in O(n) and loadSystemSettingsFromFS rejects
 // oversized (> 1 MiB) system.json files.
 func TestRound38_StrictSystemSettingsLinearCaseFoldAndSizeBound(t *testing.T) {
-	t.Parallel()
 	if _, err := ValidateStrictSystemSettingsJSONObject([]byte(`{"telemetryEnabled":true,"TELEMETRYENABLED":false}`)); err == nil {
 		t.Fatal("expected ASCII case-fold conflict error")
 	}
@@ -613,7 +612,6 @@ func TestRound39_FailedConsentFenceCleanupAfterUnlinkBlocksLocalTallyAndActivity
 // Medium #4 regression: an oversized (> 1 MiB) system settings save must be
 // rejected before publication and preserve the last readable system.json.
 func TestRound39_OversizedSystemSettingsSaveRejectedAndPreservesPreviousFile(t *testing.T) {
-	t.Parallel()
 	dir := t.TempDir()
 	p := NewConfigPersistence(dir)
 	enabled := true
@@ -1261,7 +1259,6 @@ func TestRound45_ConfigWritersEnforceEncodedSizeLimitsAndPreservePreviousFile(t 
 // existing patrol investigation ledger must advance the durable replay floor so
 // replaying store.GetAll() after restart never ingests runs completed during opt-out.
 func TestRound45_PatrolInvestigationReplayFloorExcludesOptedOutRunsAcrossRestart(t *testing.T) {
-	t.Parallel()
 	dir := t.TempDir()
 	p := NewConfigPersistence(dir)
 	enabled := true
@@ -1945,7 +1942,6 @@ func TestRound48_H4_LiveEnvFalseWithoutRegistrationBlocksSaveAndImportTelemetryW
 }
 
 func TestRound48_H5_FailedReplayRetriedByLiveCallbackPreservesReplayProvenance(t *testing.T) {
-	t.Parallel()
 	dir := t.TempDir()
 	p := NewConfigPersistence(dir)
 	enabled := true
@@ -2036,7 +2032,6 @@ func (f *round48FailRenameFS) Rename(oldpath, newpath string) error {
 }
 
 func TestRound48_M7_FailedStartupReplayFloorUpdateMarksSummaryUnavailable(t *testing.T) {
-	t.Parallel()
 	dir := t.TempDir()
 	p := NewConfigPersistence(dir)
 	enabled := true
