@@ -144,7 +144,7 @@ export function formatUptime(seconds: number, condensed = false): string {
 }
 
 export function formatAbsoluteTime(timestamp: number | undefined): string {
-  if (!timestamp) return '';
+  if (typeof timestamp !== 'number' || !Number.isFinite(timestamp) || timestamp <= 0) return '';
   const date = new Date(timestamp);
 
   const months = [
@@ -195,7 +195,14 @@ export function formatRelativeTime(
 ): string {
   if (!timestamp) return options?.emptyText ?? '';
 
-  const diffMs = (options?.now ?? Date.now()) - relativeTimeInputMs(timestamp);
+  const inputMs = relativeTimeInputMs(timestamp);
+  // Reject unparseable inputs, Unix epoch 0 ("1970-01-01T00:00:00Z"), and
+  // Go's unset time.Time zero value ("0001-01-01T00:00:00Z", negative ms).
+  if (!Number.isFinite(inputMs) || inputMs <= 0) {
+    return options?.emptyText ?? '';
+  }
+
+  const diffMs = (options?.now ?? Date.now()) - inputMs;
   return formatTimeDiff(diffMs, options?.compact);
 }
 

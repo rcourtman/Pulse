@@ -947,6 +947,10 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
             "if (primarySource && CONNECTED_WORKLOAD_SOURCE_STATUS.test(primaryStatus)) {",
             "Showing the last values received.",
             "telemetryStale: resolveWorkloadTelemetryStale(resource, platformType)",
+            "export const resolveWorkloadStalePresentation = (",
+            "const badge = age ? `Stale · ${age}` : stale.label;",
+            "`Last value received ${age} ago.`",
+            "'Last value received before polling stopped.'",
         ):
             self.assertIn(marker, use_workloads)
         for marker in (
@@ -972,7 +976,8 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
             self.assertIn(marker, node_header)
         for marker in (
             "data-workload-stale-cue",
-            "{stale().age ? `Stale · ${stale().age}` : stale().label}",
+            "resolveWorkloadStalePresentation(props.stale, now())",
+            "{presentation().badge}",
         ):
             self.assertIn(marker, guest_row)
         for marker in (
@@ -980,8 +985,8 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
             'data-testid="guest-telemetry-stale-notice"',
             '<p class="font-medium">Readings are stale</p>',
             "props.guest.disksFromAgent && current.disk !== undefined ? { disk: current.disk } : {}",
-            "`Last value received ${stale.age} ago.`",
-            "'Last value received before polling stopped.'",
+            "resolveWorkloadStalePresentation(stale, now())",
+            "const staleMessage = stale.deferredMetricMessage;",
         ):
             self.assertIn(marker, guest_drawer)
         self.assertIn(

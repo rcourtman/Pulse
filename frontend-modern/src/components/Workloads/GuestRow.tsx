@@ -1,7 +1,10 @@
 import { createMemo, createSignal, Show, splitProps, type JSX } from 'solid-js';
 import BoxIcon from 'lucide-solid/icons/box';
 import type { VM } from '@/types/api';
-import type { WorkloadGuest } from '@/types/workloads';
+import type { WorkloadGuest, WorkloadTelemetryStaleNotice } from '@/types/workloads';
+import { resolveWorkloadStalePresentation } from '@/hooks/useWorkloads';
+import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
+import { getGuestHealthIndicator } from '@/utils/status';
 import { formatUptime, formatSpeed, getShortImageName } from '@/utils/format';
 import { StackedDiskBar } from './StackedDiskBar';
 import { StackedMemoryBar } from './StackedMemoryBar';
@@ -56,6 +59,46 @@ type Guest = WorkloadGuest;
 const isVM = (guest: Guest): guest is VM => {
   return resolveWorkloadType(guest) === 'vm';
 };
+
+// Mounted only when a workload row is stale so healthy rows never subscribe to
+// the shared relative-time clock.
+function LiveStaleStatusDot(props: { guest: WorkloadGuest; parentNodeOnline: boolean }) {
+  const now = useRelativeTimeNow();
+  const status = createMemo(() => {
+    const stale = props.guest.telemetryStale;
+    if (!stale) return getGuestHealthIndicator(props.guest, props.parentNodeOnline);
+    const live = resolveWorkloadStalePresentation(stale, now());
+    return getGuestHealthIndicator(
+      { ...props.guest, telemetryStale: { ...stale, detail: live.detail } },
+      props.parentNodeOnline,
+    );
+  });
+  return (
+    <StatusDot
+      variant={status().variant}
+      title={status().label}
+      ariaLabel={status().label}
+      size="xs"
+    />
+  );
+}
+
+function WorkloadStaleCue(props: {
+  stale: WorkloadTelemetryStaleNotice;
+  usesCondensedIdentity: boolean;
+}) {
+  const now = useRelativeTimeNow();
+  const presentation = createMemo(() => resolveWorkloadStalePresentation(props.stale, now()));
+  return (
+    <span
+      data-workload-stale-cue
+      class={`inline-flex shrink-0 items-center text-[10px] font-medium leading-tight text-amber-800 dark:text-amber-300 ${props.usesCondensedIdentity ? 'whitespace-normal wrap-anywhere' : 'whitespace-nowrap'}`}
+      title={presentation().detail}
+    >
+      {presentation().badge}
+    </span>
+  );
+}
 
 export { GUEST_COLUMNS, VIEW_MODE_COLUMNS } from './guestRowModel';
 export type { GuestRowProps, WorkloadIOEmphasis } from './guestRowModel';
@@ -476,12 +519,22 @@ export function GuestRow(props: GuestRowProps) {
               <div
                 class={`flex items-center gap-1.5 min-w-0 ${usesCondensedIdentity() ? 'w-full' : ''}`}
               >
-                <StatusDot
-                  variant={guestStatus().variant}
-                  title={guestStatus().label}
-                  ariaLabel={guestStatus().label}
-                  size="xs"
-                />
+                <Show
+                  when={props.guest.telemetryStale?.lastReadingMs !== undefined}
+                  fallback={
+                    <StatusDot
+                      variant={guestStatus().variant}
+                      title={guestStatus().label}
+                      ariaLabel={guestStatus().label}
+                      size="xs"
+                    />
+                  }
+                >
+                  <LiveStaleStatusDot
+                    guest={props.guest}
+                    parentNodeOnline={props.parentNodeOnline !== false}
+                  />
+                </Show>
                 {/* Condensed rows keep the backup shield on the name's line:
                     the name truncates first, so the row stays one line tall. */}
                 <div
@@ -520,13 +573,10 @@ export function GuestRow(props: GuestRowProps) {
 
               <Show when={props.guest.telemetryStale}>
                 {(stale) => (
-                  <span
-                    data-workload-stale-cue
-                    class={`inline-flex shrink-0 items-center text-[10px] font-medium leading-tight text-amber-800 dark:text-amber-300 ${usesCondensedIdentity() ? 'whitespace-normal wrap-anywhere' : 'whitespace-nowrap'}`}
-                    title={stale().detail}
-                  >
-                    {stale().age ? `Stale · ${stale().age}` : stale().label}
-                  </span>
+                  <WorkloadStaleCue
+                    stale={stale()}
+                    usesCondensedIdentity={usesCondensedIdentity()}
+                  />
                 )}
               </Show>
 

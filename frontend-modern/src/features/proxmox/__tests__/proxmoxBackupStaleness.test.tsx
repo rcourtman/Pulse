@@ -238,6 +238,42 @@ describe('proxmoxBackupStaleness pure model', () => {
     ]);
     expect(getPBSServerPollStaleness(agentOnlyStaleWithoutPBSSource)).toBeNull();
     expect(collectStaleBackupSources([agentOnlyStaleWithoutPBSSource])).toEqual([]);
+
+    const nowMs = Date.parse('2026-12-05T12:00:00.000Z');
+    const lastSeen19m = new Date(nowMs - 19 * 60_000).toISOString();
+    const lastSeenOnlyPBS: Resource = {
+      ...makePBSServer('pbs-edge'),
+      health: { verdict: 'ok', reasons: [] },
+      sourceStatus: {
+        pbs: { status: 'stale', lastSeen: lastSeen19m },
+      },
+    };
+    const zeroTimePBS: Resource = {
+      ...makePBSServer('pbs-zero'),
+      health: { verdict: 'ok', reasons: [] },
+      sourceStatus: {
+        pbs: { status: 'error', lastSeen: '0001-01-01T00:00:00Z', error: 'TLS handshake timeout' },
+      },
+    };
+    expect(getPBSServerPollStaleness(lastSeenOnlyPBS, nowMs)).toEqual({
+      age: '19m',
+      badge: 'PBS data stale · 19m',
+      detail: 'Stale (19m). Capacity, forecasts and jobs are last reported values.',
+      lastReadingMs: Date.parse(lastSeen19m),
+    });
+    expect(getPBSServerPollStaleness(lastSeenOnlyPBS, nowMs + 60_000)).toEqual({
+      age: '20m',
+      badge: 'PBS data stale · 20m',
+      detail: 'Stale (20m). Capacity, forecasts and jobs are last reported values.',
+      lastReadingMs: Date.parse(lastSeen19m),
+    });
+    expect(getPBSServerPollStaleness(zeroTimePBS, nowMs)).toEqual({
+      age: null,
+      error: 'TLS handshake timeout',
+      badge: 'PBS data stale',
+      detail:
+        'Stale. Capacity, forecasts and jobs are last reported values. Last error: TLS handshake timeout.',
+    });
   });
 
   it('orders stale backup sources longest silence first using provider lastSeen, disambiguates namesakes, and ignores linked-agent lastSeen', () => {

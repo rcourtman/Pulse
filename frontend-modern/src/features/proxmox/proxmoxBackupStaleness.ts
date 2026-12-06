@@ -40,6 +40,8 @@ export interface PBSServerPollStaleness {
   error?: string;
   badge: string;
   detail: string;
+  /** Unix ms of PBS's own last reading from `sourceStatus.pbs.lastSeen`, when valid. */
+  lastReadingMs?: number;
 }
 
 const CONNECTED = new Set(['online', 'running', 'healthy', 'connected', 'ok']);
@@ -136,7 +138,43 @@ export const resolveProxmoxSourceStaleness = (
   return { name, age, lastReadingMs, ...(error ? { error } : {}), reason };
 };
 
-export const getPBSServerPollStaleness = (server: Resource): PBSServerPollStaleness | null => {
+export const formatPBSServerPollStaleness = (
+  age: string | null,
+  error?: string,
+): Pick<PBSServerPollStaleness, 'badge' | 'detail'> => {
+  const badge = age ? `PBS data stale · ${age}` : 'PBS data stale';
+  const prefix = age ? `Stale (${age}).` : 'Stale.';
+  const baseDetail = `${prefix} Capacity, forecasts and jobs are last reported values.`;
+  const detail = error
+    ? `${baseDetail} Last error: ${ensureStaleNoticeSentence(error)}`
+    : baseDetail;
+  return { badge, detail };
+};
+
+export const resolvePBSServerPollStalenessAt = (
+  input: {
+    lastReadingMs?: number;
+    reportedAge?: string | null;
+    error?: string;
+    badge?: string;
+    detail?: string;
+  },
+  nowMs: number,
+): Pick<PBSServerPollStaleness, 'badge' | 'detail'> => {
+  const liveAge = formatCompactLiveAge(input.lastReadingMs ?? null, nowMs);
+  if (liveAge !== null) {
+    return formatPBSServerPollStaleness(liveAge, input.error);
+  }
+  if (input.badge && input.detail) {
+    return { badge: input.badge, detail: input.detail };
+  }
+  return formatPBSServerPollStaleness(input.reportedAge ?? null, input.error);
+};
+
+export const getPBSServerPollStaleness = (
+  server: Resource,
+  nowMs?: number,
+): PBSServerPollStaleness | null => {
   const source = getResourceSourceStatus(server, 'pbs');
   const srcStatus = norm(source?.status);
   const connHealth = norm(server.pbs?.connectionHealth);
@@ -156,19 +194,16 @@ export const getPBSServerPollStaleness = (server: Resource): PBSServerPollStalen
   const connStale = connHealth === 'stale';
   if (!srcImpaired && !connStale && !staleness) return null;
 
-  const age = staleness?.age ?? null;
-  const badge = age ? `PBS data stale · ${age}` : 'PBS data stale';
-  const prefix = age ? `Stale (${age}).` : 'Stale.';
-  const baseDetail = `${prefix} Capacity, forecasts and jobs are last reported values.`;
-  const detail = error
-    ? `${baseDetail} Last error: ${ensureStaleNoticeSentence(error)}`
-    : baseDetail;
+  const lastReadingMs = getSourceLastReadingMs(server, 'pbs');
+  const age = formatCompactLiveAge(lastReadingMs, nowMs) ?? staleness?.age ?? null;
+  const { badge, detail } = formatPBSServerPollStaleness(age, error);
 
   return {
     age,
     ...(error ? { error } : {}),
     badge,
     detail,
+    ...(lastReadingMs !== null ? { lastReadingMs } : {}),
   };
 };
 

@@ -12,7 +12,7 @@ import {
 import { getResourceStaleness } from '@/features/platformPage/resourceStaleness';
 import { buildProviderStaleNotice } from '@/utils/truenasDatasetState';
 import { canonicalDiscoveryResourceType } from '@/utils/discoveryTarget';
-import { normalizeDiskArray } from '@/utils/format';
+import { formatRelativeTime, normalizeDiskArray } from '@/utils/format';
 import { parseBackupTimestampMs } from '@/utils/backupTimestamp';
 import { getWorkloadDiskUsagePercent } from '@/utils/workloadDiskUsage';
 import {
@@ -485,6 +485,77 @@ const findWorkloadSourceStatusEntry = (
   return undefined;
 };
 
+const MIN_VALID_PROVIDER_LAST_SEEN_MS = Date.UTC(2000, 0, 1);
+
+const parseProviderLastReadingMs = (value: string | number | undefined): number | null => {
+  if (typeof value === 'number') {
+    return Number.isFinite(value) && value >= MIN_VALID_PROVIDER_LAST_SEEN_MS ? value : null;
+  }
+  if (typeof value === 'string') {
+    const trimmed = value.trim();
+    if (!trimmed) return null;
+    const ms = Date.parse(trimmed);
+    return Number.isFinite(ms) && ms >= MIN_VALID_PROVIDER_LAST_SEEN_MS ? ms : null;
+  }
+  return null;
+};
+
+export interface ResolvedWorkloadStalePresentation {
+  age: string | null;
+  badge: string;
+  detail: string;
+  deferredMetricMessage: string;
+}
+
+/**
+ * Derive live-ticking stale badge, tooltip/notice detail, and deferred-metric
+ * wording for a stale workload. Prefers the primary provider's own `lastSeen`
+ * timestamp when valid (so ages tick live as an outage lengthens and show even
+ * when `health.reasons` omits a `telemetry_stale` detail), falling back to the
+ * backend's static `telemetry_stale` age or generic label when unset.
+ */
+export const resolveWorkloadStalePresentation = (
+  stale: WorkloadTelemetryStaleNotice,
+  nowMs: number,
+): ResolvedWorkloadStalePresentation => {
+  let liveAge: string | null = null;
+  if (
+    typeof stale.lastReadingMs === 'number' &&
+    Number.isFinite(stale.lastReadingMs) &&
+    stale.lastReadingMs >= MIN_VALID_PROVIDER_LAST_SEEN_MS
+  ) {
+    const rel = formatRelativeTime(stale.lastReadingMs, {
+      compact: true,
+      emptyText: '',
+      now: nowMs,
+    });
+    if (rel && rel !== 'just now') {
+      liveAge = rel.replace(/\s+ago$/i, '').trim() || null;
+    }
+  }
+  const age = liveAge ?? stale.age ?? null;
+  const badge = age ? `Stale · ${age}` : stale.label;
+  let detail = stale.detail;
+  if (liveAge) {
+    const staticReportClause = stale.age ? `(last report ${stale.age} ago)` : null;
+    const liveReportClause = `(last report ${liveAge} ago)`;
+    if (staticReportClause && detail.includes(staticReportClause)) {
+      detail = detail.replace(staticReportClause, liveReportClause);
+    } else if (!/\(last report [^)]+\)/.test(detail)) {
+      const trailing = '. Showing the last values received.';
+      if (detail.endsWith(trailing)) {
+        detail = `${detail.slice(0, -trailing.length)} ${liveReportClause}${trailing}`;
+      } else {
+        detail = `${ensureSentence(detail)} Last report ${liveAge} ago.`;
+      }
+    }
+  }
+  const deferredMetricMessage = age
+    ? `Last value received ${age} ago.`
+    : 'Last value received before polling stopped.';
+  return { age, badge, detail, deferredMetricMessage };
+};
+
 const resolveWorkloadTelemetryStale = (
   resource: APIResource,
   platformType: string | undefined,
@@ -503,6 +574,7 @@ const resolveWorkloadTelemetryStale = (
 
   const healthStale = getResourceStaleness(resource as Pick<Resource, 'health'>);
   const age = healthStale?.age ?? undefined;
+  const lastReadingMs = parseProviderLastReadingMs(primarySource?.lastSeen);
 
   if (primarySource) {
     const notice = buildProviderStaleNotice(primarySource, provider.label);
@@ -516,6 +588,7 @@ const resolveWorkloadTelemetryStale = (
         detail: `${ensureSentence(withAge)} Showing the last values received.`,
         ...(age ? { age } : {}),
         ...(notice.error ? { error: notice.error } : {}),
+        ...(lastReadingMs !== null ? { lastReadingMs } : {}),
       };
     }
   }
@@ -528,6 +601,7 @@ const resolveWorkloadTelemetryStale = (
       label: 'Stale data',
       detail,
       ...(age ? { age } : {}),
+      ...(lastReadingMs !== null ? { lastReadingMs } : {}),
     };
   }
 
@@ -535,6 +609,7 @@ const resolveWorkloadTelemetryStale = (
     return {
       label: 'Stale data',
       detail: `${provider.label} has not updated this recently. Showing the last values received.`,
+      ...(lastReadingMs !== null ? { lastReadingMs } : {}),
     };
   }
 

@@ -2149,6 +2149,96 @@ describe('useWorkloads', () => {
       }
     },
   );
+
+  it('captures valid provider lastSeen into lastReadingMs, ignores Go zero time, and ticks live via resolveWorkloadStalePresentation', async () => {
+    const { useWorkloads, resolveWorkloadStalePresentation, __resetWorkloadsCacheForTests } =
+      await import('@/hooks/useWorkloads');
+    __resetWorkloadsCacheForTests();
+    const nowMs = Date.parse('2026-12-05T12:00:00.000Z');
+    const lastSeen25m = new Date(nowMs - 25 * 60_000).toISOString();
+    const lastSeen12m = new Date(nowMs - 12 * 60_000).toISOString();
+
+    const [snapshot, setSnapshot] = createSignal<any[]>([]);
+    let dispose = () => {};
+    let result!: ReturnType<typeof useWorkloads>;
+    createRoot((d) => {
+      dispose = d;
+      result = useWorkloads(() => true, { resourceSnapshot: snapshot });
+    });
+
+    try {
+      setSnapshot([
+        {
+          ...sampleResource,
+          id: 'pve-lastseen-only',
+          name: 'db-primary',
+          health: { verdict: 'ok', reasons: [] },
+          sourceStatus: {
+            proxmox: {
+              status: 'stale',
+              lastSeen: lastSeen25m,
+              error: 'dial tcp 10.0.0.10:8006: i/o timeout',
+            },
+          },
+        },
+        {
+          ...sampleResource,
+          id: 'pve-with-age-and-lastseen',
+          name: 'web-edge',
+          health: { verdict: 'stale', reasons: [{ code: 'telemetry_stale', detail: '12m' }] },
+          sourceStatus: {
+            proxmox: { status: 'stale', lastSeen: lastSeen12m },
+          },
+        },
+        {
+          ...sampleResource,
+          id: 'pve-zero-time',
+          name: 'lab-zero',
+          health: { verdict: 'stale', reasons: [{ code: 'telemetry_stale', detail: '' }] },
+          sourceStatus: {
+            proxmox: { status: 'stale', lastSeen: '0001-01-01T00:00:00Z' },
+          },
+        },
+      ]);
+      await flushAsync();
+
+      const byId = new Map(result.workloads().map((guest) => [guest.id, guest]));
+      const lastSeenOnly = byId.get('pve-lastseen-only')?.telemetryStale;
+      expect(lastSeenOnly?.lastReadingMs).toBe(Date.parse(lastSeen25m));
+      expect(resolveWorkloadStalePresentation(lastSeenOnly!, nowMs)).toEqual({
+        age: '25m',
+        badge: 'Stale · 25m',
+        detail:
+          'Proxmox has not updated this recently: dial tcp 10.0.0.10:8006: i/o timeout (last report 25m ago). Showing the last values received.',
+        deferredMetricMessage: 'Last value received 25m ago.',
+      });
+      expect(resolveWorkloadStalePresentation(lastSeenOnly!, nowMs + 60_000)).toEqual({
+        age: '26m',
+        badge: 'Stale · 26m',
+        detail:
+          'Proxmox has not updated this recently: dial tcp 10.0.0.10:8006: i/o timeout (last report 26m ago). Showing the last values received.',
+        deferredMetricMessage: 'Last value received 26m ago.',
+      });
+
+      const withAge = byId.get('pve-with-age-and-lastseen')?.telemetryStale;
+      expect(withAge?.lastReadingMs).toBe(Date.parse(lastSeen12m));
+      expect(resolveWorkloadStalePresentation(withAge!, nowMs + 60_000).badge).toBe('Stale · 13m');
+      expect(resolveWorkloadStalePresentation(withAge!, nowMs + 60_000).detail).toContain(
+        '(last report 13m ago)',
+      );
+
+      const zeroTime = byId.get('pve-zero-time')?.telemetryStale;
+      expect(zeroTime?.lastReadingMs).toBeUndefined();
+      expect(resolveWorkloadStalePresentation(zeroTime!, nowMs)).toEqual({
+        age: null,
+        badge: 'Stale data',
+        detail: 'Proxmox has not updated this recently. Showing the last values received.',
+        deferredMetricMessage: 'Last value received before polling stopped.',
+      });
+    } finally {
+      dispose();
+    }
+  });
 });
 
 describe('resource-owned workload identity', () => {

@@ -3953,6 +3953,43 @@ describe('backup disclosures keep completion separate from guest safety', () => 
     expect(screen.getByTestId('status-dot')).toHaveAttribute('data-variant', 'danger');
   });
 
+  it('ticks stale workload row cue and status dot detail live from lastReadingMs', async () => {
+    vi.useFakeTimers();
+    const start = Date.parse('2026-12-05T12:00:00.000Z');
+    vi.setSystemTime(start);
+    try {
+      const stale = {
+        label: 'Stale data',
+        detail:
+          'Proxmox has not updated this recently: dial tcp 10.0.0.10:8006: i/o timeout. Showing the last values received.',
+        lastReadingMs: start - 25 * 60_000,
+      };
+      const { container } = renderGuestRow({
+        guest: makeGuest({ name: 'db-primary', status: 'running', telemetryStale: stale }),
+        visibleColumnIds: ['name', 'cpu', 'memory', 'disk'],
+      });
+
+      const cue = container.querySelector('[data-workload-stale-cue]');
+      expect(cue).toHaveTextContent('Stale · 25m');
+      expect(cue).toHaveAttribute('title', expect.stringContaining('(last report 25m ago)'));
+      expect(screen.getByTestId('status-dot')).toHaveAttribute(
+        'title',
+        expect.stringContaining('(last report 25m ago)'),
+      );
+
+      await vi.advanceTimersByTimeAsync(60_000);
+
+      expect(cue).toHaveTextContent('Stale · 26m');
+      expect(cue).toHaveAttribute('title', expect.stringContaining('(last report 26m ago)'));
+      expect(screen.getByTestId('status-dot')).toHaveAttribute(
+        'title',
+        expect.stringContaining('(last report 26m ago)'),
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   describe('I/O value colouring by rate', () => {
     const MIB = 1024 ** 2;
     const KIB = 1024;

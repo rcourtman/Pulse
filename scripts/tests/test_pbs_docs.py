@@ -445,7 +445,8 @@ class PBSDocsTest(unittest.TestCase):
             with self.subTest(source_token=source_token):
                 self.assertIn(source_token, table)
         for staleness_token in (
-            "export const getPBSServerPollStaleness = (server: Resource): PBSServerPollStaleness | null => {",
+            "export const getPBSServerPollStaleness = (",
+            "export const resolvePBSServerPollStalenessAt = (",
             "export const isPBSServerPollStale = (server: Resource): boolean =>",
             "const source = getResourceSourceStatus(server, 'pbs');",
             "const connStale = connHealth === 'stale';",

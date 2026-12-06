@@ -29,6 +29,8 @@ export interface WorkloadTelemetryStaleNotice {
   age?: string;
   /** Provider collection error supplied by `sourceStatus`, when present. */
   error?: string;
+  /** Unix ms of the primary provider's last delivery, when valid (>= year 2000). */
+  lastReadingMs?: number;
 }
 
 export type WorkloadGuest = (VM | Container) & {
