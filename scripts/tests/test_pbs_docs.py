@@ -556,6 +556,14 @@ class PBSDocsTest(unittest.TestCase):
             "PBS backups fetched",
             "Settings → Support → System Logs",
             "Skipping PBS backup polling this cycle",
+            "backup collection disabled for this connection",
+            "datastore monitoring disabled for this connection",
+            "backup polling globally disabled",
+            "next run scheduled for ...",
+            "a backup scan is already in progress",
+            "backup polling schedule changed",
+            "PBS client is no longer current",
+            "monitoring runtime has stopped",
         ):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, section)
@@ -565,6 +573,20 @@ class PBSDocsTest(unittest.TestCase):
                      "!m.backupPollingEnabledSetting()"):
             self.assertIn(f"case {gate}:", monitor)
         self.assertIn('Msg("Skipping PBS backup polling this cycle")', monitor)
+        for reason in (
+            "backup collection disabled for this connection",
+            "datastore monitoring disabled for this connection",
+            "backup polling globally disabled",
+        ):
+            self.assertIn(f'logSkip("{reason}")', monitor)
+        backup_poll = (ROOT / "internal/monitoring/pbs_backup_poll.go").read_text(encoding="utf-8")
+        for reason in (
+            "PBS client is no longer current",
+            "a backup scan is already in progress",
+            "backup polling schedule changed",
+            "monitoring runtime has stopped",
+        ):
+            self.assertIn(f'return nil, "{reason}"', backup_poll)
         settings_nav = (ROOT / "frontend-modern/src/components/Settings/settingsNavCatalog.ts").read_text()
         self.assertIn("label: 'Support'", settings_nav)
         self.assertIn("label: 'System Logs'", settings_nav)
@@ -605,6 +627,13 @@ class PBSDocsTest(unittest.TestCase):
             "(no report for <age>)",
             "(no reading time reported)",
             "and <N> more source / and <N> more sources",
+            "whose tooltips tick live in lockstep with the banner",
+            "scoped live-ticking stale cues (Stale · <age>, Stale data, or compact Stale on phones)",
+            'drawer notices (aria-live="off" inside role="status")',
+            "sourceStatus.{proxmox,pbs}.lastSeen",
+            "sorting multi-source notices never-read and longest-silence first",
+            "ignoring unset pre-2000 zero timestamps",
+            "keeping healthy tables unsubscribed from the clock",
         ):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, section)
@@ -618,11 +647,21 @@ class PBSDocsTest(unittest.TestCase):
         self.assertIn("sourceLabel: 'backup'", backups_table)
         self.assertIn("moreNoun: ['more source', 'more sources']", backups_table)
         self.assertIn("(inventoryShown() || (props.servers?.length ?? 0) > 0)", backups_table)
+        self.assertIn("hasTimestampedStaleBackupSource() ? useRelativeTimeNow() : () => undefined", backups_table)
+        self.assertIn("describeStaleBackupSources(staleBackupSources(), readStaleNow()())", backups_table)
 
         staleness = (
             ROOT / "frontend-modern/src/features/proxmox/proxmoxBackupStaleness.ts"
         ).read_text(encoding="utf-8")
         self.assertIn("source.provider === 'proxmox-pbs' ? 'PBS' : 'PVE'", staleness)
+        self.assertIn("badge: age ? `Stale · ${age}` : 'Stale data'", staleness)
+        self.assertIn("compactBadge: 'Stale'", staleness)
+        self.assertIn("compareStaleBackupSources(a, b, effectiveNow)", staleness)
+
+        shared = (
+            ROOT / "frontend-modern/src/features/proxmox/proxmoxBackupsTableShared.tsx"
+        ).read_text(encoding="utf-8")
+        self.assertIn('<span aria-live="off">{notice().detail}</span>', shared)
 
         summary = (
             ROOT / "frontend-modern/src/features/platformPage/staleSourceSummary.ts"
