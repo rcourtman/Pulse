@@ -684,6 +684,65 @@ class APIReferenceRoutesTest(unittest.TestCase):
             self.assertIn(phrase, prose)
         self.assertEqual(read("frontend-modern/public/docs/API.md"), self.doc)
 
+    def test_agent_context_charts_and_maintenance_verification_routes_match_source(self) -> None:
+        mon_src = read("internal/api/router_routes_monitoring.go")
+        changes_src = read("internal/api/agent_recent_changes.go")
+        topology_src = read("internal/api/agent_topology.go")
+        events_src = read("internal/agentcapabilities/events.go")
+        mv_src = read("internal/api/maintenance_verification.go")
+        chart_src = read("internal/api/chartapi/service.go")
+
+        for token in (
+            'r.mux.HandleFunc("/api/charts/workloads", RequireAuth(r.config, RequireScope(config.ScopeMonitoringRead, r.handleWorkloadCharts)))',
+            'r.mux.HandleFunc("/api/charts/infrastructure", RequireAuth(r.config, RequireScope(config.ScopeMonitoringRead, r.handleInfrastructureCharts)))',
+            'r.mux.HandleFunc("/api/resources/{id}/maintenance-verifications", RequireAuth(r.config, RequireScope(config.ScopeMonitoringRead,',
+            'r.mux.HandleFunc("POST /api/resources/{id}/maintenance-verifications/rerun", RequireAuth(r.config, RequireScope(config.ScopeMonitoringWrite, r.maintenanceVerificationHandlers.HandleRerun)))',
+            'r.mux.HandleFunc("/api/maintenance-verifications/{reportId}", RequireAuth(r.config, RequireScope(config.ScopeMonitoringRead,',
+            'r.mux.HandleFunc("POST /api/maintenance-verifications/{reportId}/review", RequireAuth(r.config, RequireScope(config.ScopeMonitoringWrite, r.maintenanceVerificationHandlers.HandleReview)))',
+            'r.mux.HandleFunc("/api/agent/resource-context/{id}", RequireAuth(r.config, RequireScope(config.ScopeMonitoringRead,',
+            'r.mux.HandleFunc("/api/agent/fleet-context", RequireAuth(r.config, RequireScope(config.ScopeMonitoringRead,',
+            'r.mux.HandleFunc(agentcapabilities.TopologyCapabilityPath, RequireAuth(r.config, RequireScope(config.ScopeMonitoringRead,',
+            'r.mux.HandleFunc(agentcapabilities.RecentChangesCapabilityPath, RequireAuth(r.config, RequireScope(config.ScopeMonitoringRead,',
+            'r.mux.HandleFunc(agentcapabilities.MetricHistoryCapabilityPath, RequireAuth(r.config, RequireScope(config.ScopeMonitoringRead,',
+            'r.mux.HandleFunc(agentcapabilities.PatrolControlStatusCapabilityPath, RequireAuth(r.config, RequireScope(config.ScopeMonitoringRead,',
+            'r.mux.HandleFunc(agentcapabilities.OperationsLoopStatusCompatibilityPath, RequireAuth(r.config, RequireScope(config.ScopeMonitoringRead,',
+            'r.mux.HandleFunc("/api/agent/events", RequireAuth(r.config, RequireScope(config.ScopeMonitoringRead,',
+        ):
+            self.assertIn(token, mon_src)
+
+        self.assertIn("entry.CommandRedacted = true", changes_src)
+        self.assertIn("const maxAgentTopologyResponseBytes = 4 << 20", topology_src)
+        self.assertIn('"topology_response_too_large"', topology_src)
+        self.assertIn('EventKindStreamConnected EventKind = "stream.connected"', events_src)
+        self.assertIn('EventKindHeartbeat EventKind = "heartbeat"', events_src)
+        self.assertIn("const maxMaintenanceVerificationReviewRequestBytes = 64 << 10", mv_src)
+        self.assertIn('"maintenance_verification_not_found"', mv_src)
+        self.assertIn('"maintenance_window_missing"', mv_src)
+        self.assertIn('"maintenance_sentinel_unavailable"', mv_src)
+        self.assertIn("func (r *Service) HandleWorkloadCharts(", chart_src)
+        self.assertIn("func (r *Service) HandleInfrastructureCharts(", chart_src)
+
+        prose = " ".join(self.doc.split())
+        for phrase in (
+            "`GET /api/resources/{id}/maintenance-verifications` (`monitoring:read`)",
+            "`POST /api/resources/{id}/maintenance-verifications/rerun` (`monitoring:write`)",
+            "`GET /api/maintenance-verifications/{reportId}` (`monitoring:read`)",
+            "`POST /api/maintenance-verifications/{reportId}/review` (`monitoring:write`)",
+            "`GET /api/agent/fleet-context` (`monitoring:read`)",
+            "`GET /api/agent/resource-context/{id}` (`monitoring:read`)",
+            "`GET /api/agent/topology` (`monitoring:read`)",
+            "`GET /api/agent/changes` (`monitoring:read`)",
+            "`GET /api/agent/metric-history` (`monitoring:read`)",
+            "`GET /api/agent/patrol-control/status` (`monitoring:read`, compatibility alias `GET /api/agent/operations-loop/status`)",
+            "`GET /api/agent/events` (`monitoring:read`)",
+            "`stream.connected`",
+            "`commandRedacted: true`",
+            "`GET /api/charts/workloads` (`monitoring:read`, also accepts `HEAD`)",
+            "`GET /api/charts/infrastructure` (`monitoring:read`, also accepts `HEAD`)",
+        ):
+            self.assertIn(phrase, prose)
+        self.assertEqual(read("frontend-modern/public/docs/API.md"), self.doc)
+
     def test_negative_controls_fail_when_reference_or_code_drift(self) -> None:
         # An invented scope on a route line is reported.
         drifted = self.doc.replace("`POST /api/availability-history` (`monitoring:read`)",
