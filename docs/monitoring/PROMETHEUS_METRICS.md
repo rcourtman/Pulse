@@ -48,6 +48,7 @@ a standard HTTP method, or `other` on builds that report registered patterns.
 | `pulse_monitor_poll_staleness_seconds` | Gauge | Seconds since the last successful connection poll, measured at scrape time. |
 | `pulse_monitor_poll_queue_depth` | Gauge | Total tasks still in active scheduler queues at scrape time. |
 | `pulse_monitor_poll_inflight` | Gauge | In-flight polls by `instance_type`. |
+| `pulse_monitor_vmware_poll_results_total` | Counter | Completed vSphere connection polls on this Pulse server by `result`: `published`, `timeout`, or `error`. No connection or workspace labels. |
 | `pulse_monitor_node_poll_duration_seconds` | Histogram | Per-node poll latency. |
 | `pulse_monitor_node_poll_total` | Counter | Success/error counts per node (`result` label). |
 | `pulse_monitor_node_poll_errors_total` | Counter | Node poll failures by `error_type`. |
@@ -56,6 +57,17 @@ a standard HTTP method, or `other` on builds that report registered patterns.
 | `pulse_monitor_agent_report_apply_age_seconds` | Gauge | Seconds the oldest active Host, Docker (including Podman), or Kubernetes agent report apply has been running, measured at scrape time. Process-wide, without labels, and zero if none. |
 | `pulse_monitor_connection_alert_check_age_seconds` | Gauge | Seconds since the oldest unfinished periodic connection-alert check started, measured at scrape time. Process-wide, without labels, and zero if none. |
 | `pulse_monitor_notification_delivery_health_check_age_seconds` | Gauge | Seconds since the oldest unfinished notification delivery-health check started, measured at scrape time. Process-wide, without labels, and zero if none. |
+
+For vSphere, compare the counter lines on the same Pulse scrape target with
+`pulse_monitor_poll_inflight{instance_type="vmware"}`. The gauge can be nonzero
+while a read or publication is still in progress. `published` rises when Pulse
+accepts the inventory into its cache, even if optional reads were missing.
+`timeout` covers failed reads with a poll deadline or transport timeout;
+`error` covers other recorded failures. Manual connection tests and poll
+results discarded after cancellation or provider replacement do not count.
+The three counters start at zero. Neither a zero nor an increase tells you
+whether a particular vCenter is configured or fresh; check that connection's
+status and readings separately.
 
 ### Check whether polling is still running
 
