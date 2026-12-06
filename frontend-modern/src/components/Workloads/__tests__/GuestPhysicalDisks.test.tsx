@@ -483,4 +483,47 @@ describe('GuestPhysicalDisks', () => {
     expect(screen.queryByTestId('guest-physical-disk')).toBeNull();
     expect(screen.getByRole('status')).toHaveTextContent('No physical disk records were returned');
   });
+
+  it('renders live-ticking stale silence ages for clear and faulted guest physical disks', async () => {
+    vi.useFakeTimers();
+    try {
+      const baseNow = Date.parse('2026-12-06T12:00:00Z');
+      vi.setSystemTime(baseNow);
+      const staleClear = {
+        ...disk,
+        id: 'disk-stale-clear',
+        lastSeen: baseNow,
+        sourceStatus: {
+          agent: { status: 'stale', lastSeen: new Date(baseNow - 25 * 60_000).toISOString() },
+        },
+      } as unknown as Resource;
+      const staleFailed = {
+        ...disk,
+        id: 'disk-stale-failed',
+        name: '/dev/sdb',
+        lastSeen: baseNow,
+        physicalDisk: {
+          ...disk.physicalDisk!,
+          devPath: '/dev/sdb',
+          model: 'WDC Red',
+          health: 'FAILED',
+        },
+        sourceStatus: {
+          agent: { status: 'stale', lastSeen: new Date(baseNow - 12 * 60_000).toISOString() },
+        },
+      } as unknown as Resource;
+      queryState.resources = [staleClear, staleFailed];
+
+      render(() => <GuestPhysicalDisks parentId="vm-resource-101" />);
+      const rows = screen.getAllByTestId('guest-physical-disk');
+      expect(rows[0]).toHaveTextContent('Stale · 25m');
+      expect(rows[1].querySelector('[data-disk-stale-cue]')).toHaveTextContent('Stale data · 12m');
+
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(rows[0]).toHaveTextContent('Stale · 26m');
+      expect(rows[1].querySelector('[data-disk-stale-cue]')).toHaveTextContent('Stale data · 13m');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

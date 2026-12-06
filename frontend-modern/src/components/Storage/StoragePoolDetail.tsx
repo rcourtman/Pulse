@@ -80,6 +80,7 @@ export const StoragePoolDetail: Component<StoragePoolDetailProps> = (props) => {
       record: () => props.record,
       physicalDisks: () => props.physicalDisks,
       getDiskAlertResourceIds: props.getDiskAlertResourceIds,
+      nowMs: now,
     });
 
   const diskThresholds = (disk: StoragePoolDetailLinkedDisk) =>
@@ -92,6 +93,7 @@ export const StoragePoolDetail: Component<StoragePoolDetailProps> = (props) => {
       linkedDisks: linkedDisks(),
       getDiskHeat: (disk) =>
         getLinkedDiskTemperatureSeverity(disk.temperature, diskThresholds(disk)),
+      nowMs: props.record.freshness === 'stale' ? now() : undefined,
     }),
   );
 

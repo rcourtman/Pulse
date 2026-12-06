@@ -1,11 +1,11 @@
 import type { StorageRecord } from './models';
-import { formatRelativeTime } from '@/utils/format';
 import type { StatusIndicator, StatusIndicatorVariant } from '@/utils/status';
 import {
   getStorageRecordIssueSummary,
   getStorageRecordStatus,
   getStorageRecordZfsPool,
 } from './recordPresentation';
+import { formatStorageStaleRefreshSentence, resolveStorageStaleAge } from './storageStaleAge';
 
 const titleize = (value: string): string =>
   value
@@ -143,15 +143,18 @@ export function getStoragePoolStateLabel(record: StorageRecord): string {
   return status ? titleize(status) : '—';
 }
 
-export function getStoragePoolStaleDetail(record: StorageRecord): string {
+export function getStoragePoolStaleAge(record: StorageRecord, nowMs = Date.now()): string | null {
+  if (record.freshness !== 'stale') return null;
+  const rawObservedAt =
+    record.freshnessObservedAt !== undefined ? record.freshnessObservedAt : record.observedAt;
+  return resolveStorageStaleAge(rawObservedAt, record.freshnessReportedAge, nowMs);
+}
+
+export function getStoragePoolStaleDetail(record: StorageRecord, nowMs = Date.now()): string {
   if (record.freshness !== 'stale') return '';
   const rawObservedAt =
     record.freshnessObservedAt !== undefined ? record.freshnessObservedAt : record.observedAt;
-  const observed =
-    typeof rawObservedAt === 'number' && Number.isFinite(rawObservedAt) && rawObservedAt > 0
-      ? formatRelativeTime(rawObservedAt)
-      : '';
-  const age = observed ? ` Last successful refresh ${observed}.` : '';
+  const age = formatStorageStaleRefreshSentence(rawObservedAt, record.freshnessReportedAge, nowMs);
   const error = record.freshnessError?.trim() ? ` ${record.freshnessError.trim()}` : '';
   return `Retained last-known storage values.${age}${error}`.trim();
 }
@@ -166,9 +169,9 @@ export function shouldShowStoragePoolInlineStaleCue(
   );
 }
 
-export function getStoragePoolStateTitle(record: StorageRecord): string {
+export function getStoragePoolStateTitle(record: StorageRecord, nowMs = Date.now()): string {
   if (record.freshness === 'stale') {
-    return getStoragePoolStaleDetail(record);
+    return getStoragePoolStaleDetail(record, nowMs);
   }
   const label = getStoragePoolStateLabel(record);
   const summary =

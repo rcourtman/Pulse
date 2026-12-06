@@ -411,4 +411,74 @@ describe('StoragePoolDrawer', () => {
     expect(await screen.findByTestId('drawer-history')).toHaveAttribute('data-range', '24h');
     expect(screen.getByTestId('guest-history-range-control')).toHaveValue('24h');
   });
+
+  it('ticks stale pool and stale linked-disk refresh ages live while the drawer stays open', async () => {
+    vi.useFakeTimers();
+    try {
+      const baseNow = Date.parse('2026-12-06T12:00:00Z');
+      vi.setSystemTime(baseNow);
+
+      const stalePoolView = renderOverview(() =>
+        makeRecord({
+          freshness: 'stale',
+          freshnessObservedAt: baseNow - 25 * 60_000,
+          freshnessError: 'PVE poll stalled',
+        }),
+      );
+      expect(screen.getByTestId('storage-pool-drawer-exceptions')).toHaveTextContent(
+        'Last successful refresh 25 mins ago.',
+      );
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(screen.getByTestId('storage-pool-drawer-exceptions')).toHaveTextContent(
+        'Last successful refresh 26 mins ago.',
+      );
+      stalePoolView.unmount();
+
+      vi.setSystemTime(baseNow);
+      renderOverview(
+        () =>
+          makeRecord({
+            freshness: 'fresh',
+          }),
+        {
+          physicalDisks: [
+            {
+              id: 'disk-stale-1',
+              parentId: 'storage-1',
+              type: 'physical_disk',
+              name: 'nvme0n1',
+              displayName: 'nvme0n1',
+              platformId: 'pve1',
+              platformType: 'proxmox-pve',
+              sourceType: 'api',
+              status: 'online',
+              lastSeen: baseNow,
+              sourceStatus: {
+                proxmox: {
+                  status: 'stale',
+                  lastSeen: new Date(baseNow - 14 * 60_000).toISOString(),
+                },
+              },
+              physicalDisk: {
+                devPath: '/dev/nvme0n1',
+                model: 'Samsung 990 PRO',
+                diskType: 'nvme',
+                health: 'PASSED',
+                temperature: 42,
+              },
+            } as unknown as Resource,
+          ],
+        },
+      );
+      expect(screen.getByTestId('storage-pool-drawer-exceptions')).toHaveTextContent(
+        'Last successful refresh 14 mins ago.',
+      );
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(screen.getByTestId('storage-pool-drawer-exceptions')).toHaveTextContent(
+        'Last successful refresh 15 mins ago.',
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

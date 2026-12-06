@@ -1,0 +1,60 @@
+{
+  "version": 1,
+  "base_sha": "f10319d8ecdf7260f9c60affd6ef9462b48197c9",
+  "verified_at": "2026-12-06T03:05:19Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Storage/DiskDrawerOverview.tsx",
+    "frontend-modern/src/components/Storage/DiskList.tsx",
+    "frontend-modern/src/components/Storage/StoragePoolDetail.tsx",
+    "frontend-modern/src/components/Storage/StoragePoolRow.tsx",
+    "frontend-modern/src/components/Storage/useStoragePoolDetailModel.ts",
+    "frontend-modern/src/components/Workloads/GuestPhysicalDisks.tsx",
+    "frontend-modern/src/features/storageBackups/diskDrawerPresentation.ts",
+    "frontend-modern/src/features/storageBackups/diskPresentation.ts",
+    "frontend-modern/src/features/storageBackups/rowPresentation.ts",
+    "frontend-modern/src/features/storageBackups/storagePoolDetailPresentation.ts",
+    "frontend-modern/src/features/storageBackups/storagePoolDrawerPresentation.ts",
+    "frontend-modern/src/features/storageBackups/storagePoolRowPresentation.ts",
+    "frontend-modern/src/features/storageBackups/storageStaleAge.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Storage/DiskDrawerOverview.tsx": "af426215a2c80d314fcc434e2b5f9ca6ab57ce0d664cb971064fc6c9481778b3",
+    "frontend-modern/src/components/Storage/DiskList.tsx": "dc47781dd45897eba5e1df801c3574b0ea13403d949541f43d9025f8f0e99c1e",
+    "frontend-modern/src/components/Storage/StoragePoolDetail.tsx": "7de5af03588f92251b7cfa3be0f88a42222fd74d0da551cd5d5e8981f45b71a7",
+    "frontend-modern/src/components/Storage/StoragePoolRow.tsx": "5bbafce2de58e281b8e0473f24d137638db776ad86c9cae08d88b59373f84da5",
+    "frontend-modern/src/components/Storage/useStoragePoolDetailModel.ts": "18ffc100296aa524c5aa3dc18fff91751b4e5a3521867127a5da25aed1cc8634",
+    "frontend-modern/src/components/Workloads/GuestPhysicalDisks.tsx": "e7eeb7fb3c30457547e7d2123919643919954bb847832faba2823d5b5884bd85",
+    "frontend-modern/src/features/storageBackups/diskDrawerPresentation.ts": "bb0a251afefbcd53daebc5e8cda1ecc2caeb412081745ef05ee5175fb8b3c032",
+    "frontend-modern/src/features/storageBackups/diskPresentation.ts": "66b681af51a6949654a068751b0f903ac58231167002d958c1474496c08e1ab9",
+    "frontend-modern/src/features/storageBackups/rowPresentation.ts": "831a80de3af2701f2cb65bb236db8dbe69a141925a31915c69910cf772c9f030",
+    "frontend-modern/src/features/storageBackups/storagePoolDetailPresentation.ts": "57c8938cbedade791f863befd1eddce442b0fdbb65ec8ca6c2042aba10f1171a",
+    "frontend-modern/src/features/storageBackups/storagePoolDrawerPresentation.ts": "048dfd8e4e6b7835bc2dd7a758e9d6df41d806a4adaacdaf54dc392f21c77a4a",
+    "frontend-modern/src/features/storageBackups/storagePoolRowPresentation.ts": "1d8d12174458cdd173598fa03acb0aba894c5c74d317e45e2665546feba1064a",
+    "frontend-modern/src/features/storageBackups/storageStaleAge.ts": "d3564e5b24623732079931d81165ba3a14e248204d5686966ce751710faee258"
+  },
+  "routes": [
+    "/proxmox/storage",
+    "/proxmox/storage?tab=disks"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 900
+    }
+  ],
+  "states": [
+    "Comparable before (f10319d8ec) and after production builds in headless Chromium via pulse-worker-browser at 1440x900 desktop and 390x900 mobile in light and dark themes (16 paired captures visually inspected, 0 console/page errors, 0px horizontal overflow)",
+    "/proxmox/storage (Storage Pools): tank-prod (stale Proxmox poll 25m ago with online linked agent) renders Stale · 25m -> Stale · 26m and open StoragePoolDrawer Worth checking -> State ticks Last successful refresh 25 mins ago -> 26 mins ago in lockstep with the top banner; vault-degraded keeps Degraded beside Stale data · 12m -> Stale data · 13m; archive-zero (Go zero-time + telemetry_stale 18m) renders Stale · 18m; nvme-fast stays Online",
+    "/proxmox/storage?tab=disks (Physical Disks): Samsung 990 PRO 2TB renders Stale · 25m -> Stale · 26m on desktop and stacked Stale / 25m -> 26m on 390px mobile while open DiskDrawer stale notice ticks Last successful refresh 25 mins ago -> 26 mins ago in lockstep with the top banner; WDC Red Pro 8TB keeps Replace Now / Replace beside Stale data · 12m -> Stale data · 13m; Seagate Exos X18 (Go zero-time + telemetry_stale 18m) renders Stale · 18m (desktop) and Stale / 18m (mobile); Micron 7450 PRO stays Healthy"
+  ],
+  "interactions": [
+    "Expanded tank-prod pool row on /proxmox/storage at desktop and mobile (light and dark) to inspect StoragePoolDrawer Worth checking -> State alongside sibling degraded, zero-time reported-age, and healthy pools",
+    "Expanded Samsung 990 PRO 2TB physical disk row on /proxmox/storage?tab=disks at desktop and mobile (light and dark) to inspect DiskDrawer stale notice alongside faulted-stale, zero-time reported-age, and healthy disks",
+    "Fast-forwarded Playwright virtual clock +60s from 2026-12-06T12:00:00Z on every viewport/theme pair and verified pool rows, disk rows, and open drawers advance in exact lockstep with the top stale banners"
+  ]
+}

@@ -82,6 +82,7 @@ import {
   getPhysicalDiskLifeTextClass,
   getPhysicalDiskParentLabel,
   getPhysicalDiskRoleLabel,
+  getPhysicalDiskStaleAge,
   getPhysicalDiskStaleDetail,
   getPhysicalDiskTableLayoutModeForContainer,
   getPhysicalDiskTemperaturePresentation,
@@ -89,7 +90,9 @@ import {
   type PhysicalDiskAlertResourceIdResolver,
   type PhysicalDiskTableColumnId,
 } from '@/features/storageBackups/diskPresentation';
+import { formatStorageStaleLabel } from '@/features/storageBackups/storageStaleAge';
 import { useObservedElementWidth } from '@/hooks/useObservedElementWidth';
+import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 import { PlatformWindowedRows } from '@/features/platformPage/sharedPlatformPage';
 import type { Alert } from '@/types/api';
 import type { Resource } from '@/types/resource';
@@ -342,18 +345,27 @@ export const DiskList: Component<DiskListProps> = (props) => {
                 // snapshots. Derive the presentation reactively, not just when
                 // the row first mounts, so health and identity cannot go stale.
                 const data = createMemo(() => model.getDiskData(disk));
-                const status = createMemo(() => getPhysicalDiskHealthStatus(data()));
-                const isStale = () => data().freshness === 'stale';
+                const isStale = createMemo(() => data().freshness === 'stale');
+                const staleClock = createMemo(() => (isStale() ? useRelativeTimeNow() : null));
+                const staleAge = createMemo(() =>
+                  isStale() ? getPhysicalDiskStaleAge(data(), staleClock()?.()) : null,
+                );
                 const staleDetail = createMemo(() =>
-                  isStale() ? getPhysicalDiskStaleDetail(data()) : '',
+                  isStale() ? getPhysicalDiskStaleDetail(data(), staleClock()?.()) : '',
+                );
+                const status = createMemo(() =>
+                  getPhysicalDiskHealthStatus(data(), staleClock()?.()),
                 );
                 const showInlineStaleCue = () => isStale() && status().label !== 'Stale';
                 const hostLabel = createMemo(() => model.getDiskHostLabel(disk));
                 const hostTitle = createMemo(() => model.getDiskHostTitle(disk));
                 const healthSummary = createMemo(() => getPhysicalDiskHealthSummary(status()));
-                const temperature = createMemo(() =>
-                  getPhysicalDiskTemperaturePresentation(data()),
-                );
+                const temperature = createMemo(() => {
+                  const current = data();
+                  return getPhysicalDiskTemperaturePresentation(
+                    isStale() ? { ...current, freshnessReason: staleDetail() } : current,
+                  );
+                });
                 const healthCompactLabel = createMemo(() =>
                   getPhysicalDiskHealthCompactLabel(status().label),
                 );
@@ -415,7 +427,7 @@ export const DiskList: Component<DiskListProps> = (props) => {
                                 title={staleDetail()}
                                 data-disk-stale-cue
                               >
-                                Stale data
+                                {formatStorageStaleLabel('Stale data', staleAge())}
                               </span>
                             </Show>
                           </div>
@@ -495,24 +507,48 @@ export const DiskList: Component<DiskListProps> = (props) => {
                               shorter word; the tone stays on each span so the rendered
                               label is the styled element in either projection. */}
                           <Show
-                            when={healthCompactLabel() !== status().label}
+                            when={isStale() && status().label === 'Stale' && Boolean(staleAge())}
                             fallback={
-                              <span class={healthLabelClass()} title={healthSummary() || undefined}>
-                                {status().label}
-                              </span>
+                              <Show
+                                when={healthCompactLabel() !== status().label}
+                                fallback={
+                                  <span
+                                    class={healthLabelClass()}
+                                    title={healthSummary() || undefined}
+                                  >
+                                    {status().label}
+                                  </span>
+                                }
+                              >
+                                <span
+                                  class={`${healthLabelClass()} platform-table-label-compact`}
+                                  title={healthSummary() || undefined}
+                                >
+                                  {healthCompactLabel()}
+                                </span>
+                                <span
+                                  class={`${healthLabelClass()} platform-table-label-full`}
+                                  title={healthSummary() || undefined}
+                                >
+                                  {status().label}
+                                </span>
+                              </Show>
                             }
                           >
                             <span
-                              class={`${healthLabelClass()} platform-table-label-compact`}
+                              class={`${healthLabelClass()} platform-table-label-compact leading-tight`}
                               title={healthSummary() || undefined}
                             >
-                              {healthCompactLabel()}
+                              <span class="block">Stale</span>
+                              <span class="block text-[10px] font-medium opacity-85">
+                                {staleAge()}
+                              </span>
                             </span>
                             <span
                               class={`${healthLabelClass()} platform-table-label-full`}
                               title={healthSummary() || undefined}
                             >
-                              {status().label}
+                              {formatStorageStaleLabel('Stale', staleAge())}
                             </span>
                           </Show>
                         </div>

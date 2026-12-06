@@ -366,4 +366,50 @@ describe('DiskDrawer', () => {
       within(screen.getByTestId('disk-drawer-health-card')).getByText('Temperature'),
     ).toBeInTheDocument();
   });
+
+  it('ticks the open disk drawer stale notice live and honors backend reportedAge on Go zero-time', async () => {
+    vi.useFakeTimers();
+    try {
+      const baseNow = Date.parse('2026-12-06T12:00:00Z');
+      vi.setSystemTime(baseNow);
+
+      const timedStale = {
+        ...buildDisk({ temperature: 42, health: 'PASSED' }),
+        lastSeen: baseNow,
+        sourceStatus: {
+          proxmox: {
+            status: 'stale',
+            lastSeen: new Date(baseNow - 25 * 60_000).toISOString(),
+            error: 'PVE poll stalled',
+          },
+          agent: { status: 'online', lastSeen: new Date(baseNow).toISOString() },
+        },
+      } as unknown as Resource;
+      const [disk, setDisk] = createSignal<Resource>(timedStale);
+      renderDrawer(disk);
+
+      const notice = screen.getByTestId('disk-drawer-stale-notice');
+      expect(notice).toHaveTextContent('Last successful refresh 25 mins ago.');
+      expect(notice.querySelector('[aria-live="off"]')).toHaveTextContent(
+        'Last successful refresh 25 mins ago.',
+      );
+
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(notice).toHaveTextContent('Last successful refresh 26 mins ago.');
+
+      // Go zero-time timestamp falls back to backend reportedAge without dropping the age.
+      setDisk({
+        ...buildDisk({ temperature: 40, health: 'PASSED' }),
+        lastSeen: baseNow,
+        health: { verdict: 'stale', reasons: [{ code: 'telemetry_stale', detail: '18m' }] },
+        sourceStatus: {
+          truenas: { status: 'stale', lastSeen: '0001-01-01T00:00:00Z' },
+          agent: { status: 'online', lastSeen: new Date(baseNow).toISOString() },
+        },
+      } as unknown as Resource);
+      expect(notice).toHaveTextContent('Last successful refresh 18m ago.');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
