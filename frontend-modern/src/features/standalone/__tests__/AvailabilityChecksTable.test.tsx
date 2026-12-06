@@ -708,4 +708,55 @@ describe('AvailabilityChecksTable', () => {
     expect(freshResult).toHaveTextContent('4 ms');
     expect(freshResult?.className).toContain('emerald');
   });
+
+  it('offers Reset filters in the zero-match empty state, closes expanded check details on Escape, and tolerates malformed history payloads', async () => {
+    vi.mocked(AvailabilityHistoryAPI.batch).mockResolvedValueOnce({
+      start: '',
+      end: '',
+      targets: [undefined as never],
+    });
+
+    const { container } = renderTable([availabilityResource()]);
+
+    const row = container.querySelector(
+      '[data-availability-check-row="availability:mock-availability-mqtt-meter"]',
+    );
+    expect(row).toBeTruthy();
+
+    await fireEvent.click(row!);
+    expect(container.querySelector('[data-inline-detail-row]')).toBeInTheDocument();
+
+    // Escape inside an active dialog should not close the detail row.
+    const dialog = document.createElement('div');
+    dialog.setAttribute('role', 'dialog');
+    const dialogButton = document.createElement('button');
+    dialog.appendChild(dialogButton);
+    document.body.appendChild(dialog);
+    try {
+      dialogButton.focus();
+      fireEvent.keyDown(dialogButton, { key: 'Escape' });
+      expect(container.querySelector('[data-inline-detail-row]')).toBeInTheDocument();
+    } finally {
+      dialog.remove();
+    }
+
+    // Escape outside dialogs and form inputs collapses the expanded detail row.
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(container.querySelector('[data-inline-detail-row]')).not.toBeInTheDocument();
+
+    // Filtering down to zero matches exposes a one-click Reset filters button.
+    const search = screen.getByPlaceholderText('Search availability checks');
+    await fireEvent.input(search, { target: { value: 'no-such-endpoint' } });
+    expect(screen.getByText('No checks match current filters')).toBeInTheDocument();
+
+    const resetBtn = screen.getByRole('button', { name: 'Reset filters' });
+    await fireEvent.click(resetBtn);
+
+    expect(search).toHaveValue('');
+    expect(
+      container.querySelector(
+        '[data-availability-check-row="availability:mock-availability-mqtt-meter"]',
+      ),
+    ).toBeInTheDocument();
+  });
 });
