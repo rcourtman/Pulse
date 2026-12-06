@@ -634,8 +634,13 @@ using your Pulse HTTPS origin with certificate verification enabled.
 | --- | --- |
 | `GET /api/agent/resource-capabilities/{id}` | `monitoring:read`; lists the resource's advertised capabilities and parameter schemas. |
 | `POST /api/actions/plan` | `actions:plan` and permission to plan actions; creates a plan but does not approve or execute it. |
+| `GET /api/actions` | `actions:approve` and permission to approve actions. Lists actions for `view=pending` (default: `planned`, `pending`, `approved`, `executing`), `view=settled` (`rejected`, `expired`, `completed`, `failed`), or `view=compose` (requires exact `runtime` up to 512 bytes and `project` up to 128 bytes, attaching `composeObservation`). `limit` is `1`–`500` (default `100`). |
+| `GET /api/actions/pending` | `actions:approve` and permission to approve actions. Returns the pending decision queue (up to 100 actions) without requiring Enterprise audit-log entitlement. |
+| `GET /api/actions/{id}` | `actions:approve` and permission to approve actions. Returns authoritative lifecycle `audit`, `events`, `attempt`, `receipt`, and current `readiness`. |
+| `POST /api/actions/{id}/refresh` | `actions:plan` and permission to plan actions. Replaces an expired or drifted immutable plan with a fresh plan (strict JSON body up to 64 KiB `{ "planHash": "sha256:..." }`, returning `409` if `planHash` changed or the plan is neither expired nor drifted). |
 | `POST /api/actions/{id}/decision` | `actions:approve` and permission to approve actions; records an explicit `approved` or `rejected` decision for a pending action, without executing it. |
 | `POST /api/actions/{id}/execute` | `actions:execute` and permission to execute actions; dispatches only an approved action or an approval-free executable plan. Dry-run-only plans cannot execute. |
+| `POST /api/actions/{id}/force-fail` | Administrator, `settings:write`, and permission to execute actions. Local admin override for an action wedged in `executing` without durable agent completion evidence (optional strict JSON body up to 64 KiB `{ "reason": "..." }`). Terminalizes only the audit row without sending, resending, or cancelling anything on the agent transport, and refuses actions that are already final. |
 | `GET /api/audit/actions` | `audit:read`, audit-log read permission and licensed audit logging. |
 | `GET /api/audit/actions/{id}/events` | The same audit access; returns the action's lifecycle evidence. |
 
@@ -2736,6 +2741,8 @@ These routes manage Docker / Podman telemetry and container actions reported by 
 - `PUT /api/agents/docker/runtimes/{agentId}/pending-uninstall` (`docker:manage`)
 - `PUT /api/agents/docker/runtimes/{agentId}/display-name` (`docker:manage`)
 - `POST /api/agents/docker/runtimes/{agentId}/check-updates` (`docker:manage`)
+- `POST /api/agents/docker/log-tail` (org admin, `docker:manage`): reads a bounded live container log tail (`Cache-Control: no-store`, JSON `{ "lines": [...], "truncated": false }`, with no history or persistence). Accepts up to 2 KiB JSON (`{ "hostId": "...", "containerId": "<64-char ID>" }`) and requires live logs enabled on the host with no identity conflict (`409` if unavailable, `429` if a log read is already in progress on that host or the 16 per-org / 128 global slot cap is reached, `504` after 90 seconds if the runtime does not respond, `403` if access expires while waiting).
+- `POST /api/agents/docker/log-tail/result` (`docker:report` reporting token): agent callback delivering a bounded container log tail (up to 32 KiB JSON body, returning `204 No Content`, or `404` if the waiting log read expired).
 - `POST /api/agents/docker/runtimes/{agentId}/update-all` (`docker:manage`) — retired, returns `410 Gone`; container updates run as reviewed per-container actions through `/api/actions`
 - `POST /api/agents/docker/containers/update` (`docker:manage`) — retired, returns `410 Gone`; use the `/api/actions` plan/decision/execute flow instead
 
