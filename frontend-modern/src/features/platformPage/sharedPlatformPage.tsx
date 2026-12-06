@@ -1336,12 +1336,12 @@ export const PlatformTableResetFiltersButton: Component<{
   <button
     type="button"
     onClick={props.onReset}
-    class="inline-flex min-h-8 items-center justify-center gap-1.5 rounded-md border border-border bg-surface px-2.5 py-1 text-xs font-medium text-muted transition-colors hover:bg-surface-hover hover:text-base-content focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500/60"
+    class="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-md border border-border bg-surface px-3 py-1.5 text-xs font-medium text-base-content transition-colors hover:bg-surface-hover focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500/60 sm:min-h-8 sm:px-2.5 sm:py-1"
     title={props.label ?? 'Reset filters'}
     aria-label={props.label ?? 'Reset filters'}
   >
-    <RotateCcwIcon class="h-3.5 w-3.5" aria-hidden="true" />
-    <span class="hidden sm:inline">{props.label ?? 'Reset filters'}</span>
+    <RotateCcwIcon class="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+    <span>{props.label ?? 'Reset filters'}</span>
   </button>
 );
 
