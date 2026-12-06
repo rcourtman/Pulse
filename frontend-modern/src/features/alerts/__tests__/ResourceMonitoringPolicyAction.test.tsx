@@ -256,4 +256,60 @@ describe('ResourceMonitoringPolicyAction', () => {
       expect(item.className).toContain('focus-visible:ring-2');
     }
   });
+
+  it('loads and highlights the current monitoring mode when the menu opens', async () => {
+    operatorStateMock.get.mockResolvedValue({
+      canonicalId: 'vm:101',
+      monitoringMode: 'expected_offline',
+      lifecycleState: 'active',
+      intentionallyOffline: true,
+      neverAutoRemediate: false,
+      autoRemediationPolicy: { enabled: false, capabilityNames: [] },
+      setAt: '2026-12-06T12:00:00Z',
+    });
+    render(() => (
+      <ResourceMonitoringPolicyAction
+        resourceId="vm:101"
+        resourceName="legacy-lxc"
+        resourceType="system-container"
+      />
+    ));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Monitoring' }));
+    const expectedOffline = await screen.findByRole('menuitem', { name: /Expected offline/ });
+    await waitFor(() => expect(expectedOffline).toHaveAttribute('aria-current', 'true'));
+    expect(expectedOffline).toHaveTextContent('Current');
+    expect(screen.getByRole('menuitem', { name: /Normal monitoring/ })).not.toHaveAttribute(
+      'aria-current',
+    );
+  });
+
+  it('disables the trigger while saving and ignores late completion after unmount', async () => {
+    let resolveSave!: (value: Record<string, unknown>) => void;
+    operatorStateMock.get.mockResolvedValue(null);
+    operatorStateMock.set.mockReturnValue(
+      new Promise((resolve) => {
+        resolveSave = resolve;
+      }),
+    );
+    const { unmount } = render(() => (
+      <ResourceMonitoringPolicyAction
+        resourceId="vm:101"
+        resourceName="legacy-lxc"
+        resourceType="system-container"
+      />
+    ));
+
+    const trigger = screen.getByRole('button', { name: 'Monitoring' });
+    fireEvent.click(trigger);
+    fireEvent.click(await screen.findByRole('menuitem', { name: /Mute all attention/ }));
+    await waitFor(() => expect(trigger).toBeDisabled());
+    expect(trigger).toHaveAttribute('aria-busy', 'true');
+
+    unmount();
+    resolveSave({});
+    await Promise.resolve();
+    const { notificationStore } = await import('@/stores/notifications');
+    expect(notificationStore.success).not.toHaveBeenCalled();
+  });
 });

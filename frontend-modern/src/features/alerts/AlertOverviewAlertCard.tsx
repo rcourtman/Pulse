@@ -455,6 +455,16 @@ export function AlertOverviewAlertCard(props: AlertOverviewAlertCardProps) {
                     {presentation().summary}
                   </p>
                   <p class="text-xs text-muted wrap-break-word">{presentation().detail}</p>
+                  <Show when={presentation().lastBreach}>
+                    {(lastBreach) => (
+                      <p
+                        class="text-xs text-muted wrap-break-word"
+                        data-testid="alert-overview-last-breach"
+                      >
+                        {lastBreach()}
+                      </p>
+                    )}
+                  </Show>
                 </>
               )}
             </Show>

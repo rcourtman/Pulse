@@ -86,11 +86,35 @@ describe('AlertDeliveryHealthCard', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Refresh delivery status' }));
     expect(onRefresh).toHaveBeenCalledTimes(1);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Retry retained deliveries' }));
-    expect(onRetryFailures).toHaveBeenCalledTimes(1);
+    const retryBtn = screen.getByRole('button', { name: 'Retry retained deliveries' });
+    fireEvent.click(retryBtn);
+    expect(onRetryFailures).not.toHaveBeenCalled();
+    expect(screen.getByTestId('delivery-health-confirm')).toHaveTextContent(
+      'Retry 3 retained deliveries now?',
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByTestId('delivery-health-confirm')).toBeNull();
+    expect(onRetryFailures).not.toHaveBeenCalled();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Dismiss retained failures' }));
+    fireEvent.click(retryBtn);
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm retry' }));
+    expect(onRetryFailures).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId('delivery-health-confirm')).toBeNull();
+
+    const dismissBtn = screen.getByRole('button', { name: 'Dismiss retained failures' });
+    fireEvent.click(dismissBtn);
+    expect(onDismissFailures).not.toHaveBeenCalled();
+    expect(screen.getByTestId('delivery-health-confirm')).toHaveTextContent(
+      'Dismiss 3 retained failures?',
+    );
+    fireEvent.keyDown(screen.getByTestId('delivery-health-confirm'), { key: 'Escape' });
+    expect(screen.queryByTestId('delivery-health-confirm')).toBeNull();
+    expect(onDismissFailures).not.toHaveBeenCalled();
+
+    fireEvent.click(dismissBtn);
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm dismiss' }));
     expect(onDismissFailures).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId('delivery-health-confirm')).toBeNull();
   });
 
   it('fails closed when queue health cannot be verified', () => {

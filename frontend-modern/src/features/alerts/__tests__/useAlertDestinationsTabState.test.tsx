@@ -181,7 +181,7 @@ describe('useAlertDestinationsTabState', () => {
             expect(current.result.dismissingTerminalFailures()).toBe(false);
             await retired.result[action]();
             await retired.result.loadDeliveryHealth();
-            expect(confirm).toHaveBeenCalledOnce();
+            expect(confirm).not.toHaveBeenCalled();
             expect(NotificationsAPI[action]).toHaveBeenCalledOnce();
             expect(NotificationsAPI.getHealth).toHaveBeenCalledTimes(2);
 
@@ -594,14 +594,14 @@ describe('useAlertDestinationsTabState', () => {
 
     await waitFor(() => expect(result.deliveryNeedsAttention()).toBe(true));
     await result.retryTerminalFailures();
-    expect(confirmSpy).toHaveBeenCalledWith(expect.stringContaining('Retry 3 retained deliveries'));
+    expect(confirmSpy).not.toHaveBeenCalled();
     expect(NotificationsAPI.retryTerminalFailures).toHaveBeenCalledTimes(1);
     expect(notificationStore.success).toHaveBeenCalledWith(
       '3 retained deliveries queued for retry.',
     );
 
     await result.dismissTerminalFailures();
-    expect(confirmSpy).toHaveBeenCalledWith(expect.stringContaining('Dismiss 3 retained failures'));
+    expect(confirmSpy).not.toHaveBeenCalled();
     expect(NotificationsAPI.dismissTerminalFailures).toHaveBeenCalledTimes(1);
     expect(notificationStore.success).toHaveBeenCalledWith('3 retained failures dismissed.');
     expect(NotificationsAPI.getDeliveryLog).toHaveBeenCalledTimes(3);

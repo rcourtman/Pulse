@@ -126,6 +126,9 @@ describe('Pulse system-alert overview scope', () => {
       'title',
       expect.stringMatching(/^Last reading at or above 80°C: 80°C, /),
     );
+    expect(screen.getByTestId('alert-overview-last-breach')).toHaveTextContent(
+      /^Last reading at or above 80°C: 80°C, /,
+    );
     expect(
       screen.getByText('Clears after 5 minutes at 75°C or lower, 2 minutes so far.'),
     ).toBeInTheDocument();
