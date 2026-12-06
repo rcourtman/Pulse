@@ -92,7 +92,10 @@ export const ALERT_DESTINATIONS_DELIVERY_UNAVAILABLE_TITLE =
   'Notification delivery status is unavailable';
 export const ALERT_DESTINATIONS_DELIVERY_REFRESH_LABEL = 'Refresh delivery status';
 export const ALERT_DESTINATIONS_DELIVERY_RETRY_LABEL = 'Retry retained deliveries';
+export const ALERT_DESTINATIONS_DELIVERY_RETRY_CONFIRM_LABEL = 'Confirm retry';
 export const ALERT_DESTINATIONS_DELIVERY_DISMISS_LABEL = 'Dismiss retained failures';
+export const ALERT_DESTINATIONS_DELIVERY_DISMISS_CONFIRM_LABEL = 'Confirm dismiss';
+export const ALERT_DESTINATIONS_DELIVERY_CONFIRM_CANCEL_LABEL = 'Cancel';
 export const ALERT_DESTINATIONS_DELIVERY_REVIEW_LABEL = 'Review delivery activity';
 
 export function getAlertDestinationsConfigLoadError() {
@@ -406,8 +409,20 @@ export function getAlertDestinationsDeliveryRetryLabel() {
   return ALERT_DESTINATIONS_DELIVERY_RETRY_LABEL;
 }
 
+export function getAlertDestinationsDeliveryRetryConfirmLabel() {
+  return ALERT_DESTINATIONS_DELIVERY_RETRY_CONFIRM_LABEL;
+}
+
 export function getAlertDestinationsDeliveryDismissLabel() {
   return ALERT_DESTINATIONS_DELIVERY_DISMISS_LABEL;
+}
+
+export function getAlertDestinationsDeliveryDismissConfirmLabel() {
+  return ALERT_DESTINATIONS_DELIVERY_DISMISS_CONFIRM_LABEL;
+}
+
+export function getAlertDestinationsDeliveryConfirmCancelLabel() {
+  return ALERT_DESTINATIONS_DELIVERY_CONFIRM_CANCEL_LABEL;
 }
 
 export function getAlertDestinationsDeliveryReviewLabel() {

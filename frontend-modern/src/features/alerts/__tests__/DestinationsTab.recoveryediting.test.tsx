@@ -290,15 +290,21 @@ describe('DestinationsTab recovery while editing SMTP', () => {
   it.each(
     (
       [
-        ['retryTerminalFailures', 'Retry retained deliveries', 'retry'],
-        ['dismissTerminalFailures', 'Dismiss retained failures', 'dismiss'],
+        ['retryTerminalFailures', 'Retry retained deliveries', 'Confirm retry', 'retry'],
+        ['dismissTerminalFailures', 'Dismiss retained failures', 'Confirm dismiss', 'dismiss'],
       ] as const
-    ).flatMap(([action, label, verb]) =>
-      (['available', 'unavailable'] as const).map((refresh) => ({ action, label, verb, refresh })),
+    ).flatMap(([action, label, confirmLabel, verb]) =>
+      (['available', 'unavailable'] as const).map((refresh) => ({
+        action,
+        label,
+        confirmLabel,
+        verb,
+        refresh,
+      })),
     ),
   )(
     'preserves unfinished edits through $action with $refresh refresh',
-    async ({ action, label, verb, refresh }) => {
+    async ({ action, label, confirmLabel, verb, refresh }) => {
       const [emailConfig, setEmailConfig] = createSignal(buildEmailConfig());
       const [appriseConfig, setAppriseConfig] = createSignal(buildAppriseConfig());
       const dirty = vi.fn();
@@ -335,6 +341,7 @@ describe('DestinationsTab recovery while editing SMTP', () => {
         }),
       );
       fireEvent.click(screen.getByRole('button', { name: label }));
+      fireEvent.click(screen.getByRole('button', { name: confirmLabel }));
       editor.focus();
       expect(screen.getByRole('button', { name: label })).toBeDisabled();
       reject(new Error('fixture rejection'));
@@ -346,16 +353,16 @@ describe('DestinationsTab recovery while editing SMTP', () => {
       expect(screen.getByText('SMTP fixture rejected')).toBeInTheDocument();
       expect(NotificationsAPI.getDeliveryLog).toHaveBeenCalledTimes(1);
 
-      // Cancelling after a failure must not erase that evidence or start work.
-      vi.mocked(window.confirm).mockReturnValueOnce(false);
+      // Cancelling inline after a failure must not erase that evidence or start work.
       fireEvent.click(screen.getByRole('button', { name: label }));
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+      expect(window.confirm).not.toHaveBeenCalled();
       expect(NotificationsAPI[action]).toHaveBeenCalledTimes(1);
       expect(NotificationsAPI.getHealth).toHaveBeenCalledTimes(1);
       expect(NotificationsAPI.getDeliveryLog).toHaveBeenCalledTimes(1);
       expect(screen.getByRole('button', { name: label })).toBeEnabled();
       expect(screen.getByRole('status')).toBe(status);
       expect(status).toHaveTextContent('Unable to ' + verb);
-      expect(editor).toHaveFocus();
       expect(editor).toHaveValue('unfinished.smtp.example');
       expect(dirty).not.toHaveBeenCalledWith(false);
       expect(screen.getByText('SMTP fixture rejected')).toBeInTheDocument();
@@ -387,6 +394,7 @@ describe('DestinationsTab recovery while editing SMTP', () => {
       }
       vi.mocked(notificationStore.error).mockClear();
       fireEvent.click(screen.getByRole('button', { name: label }));
+      fireEvent.click(screen.getByRole('button', { name: confirmLabel }));
       editor.focus();
       accept({ success: true, affected: 85 });
       if (refresh === 'available') {

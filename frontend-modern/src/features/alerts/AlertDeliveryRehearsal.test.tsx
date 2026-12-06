@@ -152,13 +152,15 @@ describe('AlertDeliveryRehearsal', () => {
     vi.mocked(NotificationsAPI.startRehearsal).mockResolvedValue(newer);
     render(() => <AlertDeliveryRehearsal />);
     open();
-    expect(await screen.findByText('warning · retained-old')).toBeInTheDocument();
+    expect(await screen.findByText('retained-old')).toBeInTheDocument();
+    expect(within(screen.getByTestId('rehearsal-report')).getByText('Warning')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Send rehearsal alert' }));
-    expect(await screen.findByText('warning · current-new')).toBeInTheDocument();
+    expect(await screen.findByText('current-new')).toBeInTheDocument();
     const select = screen.getByRole('combobox', { name: /Recent rehearsals/ }) as HTMLSelectElement;
     expect(Array.from(select.options, (option) => option.value)).toEqual(['run-b', 'run-a']);
+    expect(select.options[0].textContent).toContain('Warning');
     fireEvent.change(select, { target: { value: 'run-a' } });
-    expect(await screen.findByText('warning · retained-old')).toBeInTheDocument();
+    expect(await screen.findByText('retained-old')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Resume current rehearsal' })).toBeInTheDocument();
   });
 
@@ -179,7 +181,7 @@ describe('AlertDeliveryRehearsal', () => {
     vi.mocked(NotificationsAPI.getRehearsal).mockResolvedValue(old);
     const [requested, setRequested] = createSignal<string | undefined>('older-run');
     render(() => <AlertDeliveryRehearsal requestedRehearsalID={requested} />);
-    expect(await screen.findByText('warning · linked-older')).toBeInTheDocument();
+    expect(await screen.findByText('linked-older')).toBeInTheDocument();
     await waitFor(() =>
       expect(screen.getByRole('heading', { name: /Rehearsal started/ })).toHaveFocus(),
     );
@@ -189,7 +191,7 @@ describe('AlertDeliveryRehearsal', () => {
       retry: false,
     });
     setRequested('recent-run');
-    expect(await screen.findByText('warning · recent')).toBeInTheDocument();
+    expect(await screen.findByText('recent')).toBeInTheDocument();
   });
 
   it('returns to recent evidence when a linked report cannot be read', async () => {
@@ -199,7 +201,7 @@ describe('AlertDeliveryRehearsal', () => {
     render(() => <AlertDeliveryRehearsal requestedRehearsalID={() => 'expired-link'} />);
     expect(await screen.findByRole('alert')).toHaveTextContent('evidence is unavailable');
     fireEvent.click(screen.getByRole('button', { name: 'Show recent rehearsals' }));
-    expect(await screen.findByText('warning · recent')).toBeInTheDocument();
+    expect(await screen.findByText('recent')).toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
@@ -361,5 +363,37 @@ describe('AlertDeliveryRehearsal', () => {
     expect(refreshBtn).toBeDisabled();
     resolveRefresh([fixture()]);
     await waitFor(() => expect(refreshBtn).toBeEnabled());
+  });
+
+  it('surfaces an In progress badge on the collapsed summary while an active rehearsal is open and shows loading during recovery', async () => {
+    const activeRun: DeliveryRehearsal = { ...fixture(), level: 'critical', tags: ['prod'] };
+    let resolveRecover!: (run: DeliveryRehearsal) => void;
+    vi.mocked(NotificationsAPI.listRehearsals).mockResolvedValue([activeRun]);
+    vi.mocked(NotificationsAPI.recoverRehearsal).mockReturnValueOnce(
+      new Promise((done) => {
+        resolveRecover = done;
+      }),
+    );
+
+    render(() => <AlertDeliveryRehearsal />);
+    expect(await screen.findByTestId('rehearsal-summary-status')).toHaveTextContent('In progress');
+
+    open();
+    const details = screen.getByTestId('delivery-rehearsal') as HTMLDetailsElement;
+    details.open = true;
+    fireEvent(details, new Event('toggle'));
+    expect(screen.queryByTestId('rehearsal-summary-status')).toBeNull();
+    expect(
+      within(screen.getByTestId('rehearsal-report')).getByText('Critical'),
+    ).toBeInTheDocument();
+    expect(within(screen.getByTestId('rehearsal-report')).getByText('prod')).toBeInTheDocument();
+
+    const finishBtn = screen.getByRole('button', { name: 'Send recovery and finish rehearsal' });
+    fireEvent.click(finishBtn);
+    expect(finishBtn).toBeDisabled();
+    expect(finishBtn).toHaveAttribute('aria-busy', 'true');
+
+    resolveRecover({ ...activeRun, recoveredAt: '2026-11-16T12:06:00Z' });
+    expect(await screen.findByText('Recovery requested')).toBeInTheDocument();
   });
 });

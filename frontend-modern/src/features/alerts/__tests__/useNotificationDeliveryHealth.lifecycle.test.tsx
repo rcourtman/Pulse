@@ -71,7 +71,7 @@ describe('notification recovery view lifetime', () => {
     it.each(['accepted', 'rejected'] as const)(
       'does not publish a late %s outcome or start follow-up reads after unmount',
       async (outcome) => {
-        const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
+        const confirm = vi.spyOn(window, 'confirm');
         const write = deferred<Awaited<ReturnType<(typeof NotificationsAPI)[typeof action]>>>();
         vi.mocked(NotificationsAPI[action]).mockReturnValueOnce(write.promise);
         const { state, dispose, onAfterQueueAction } = mount();
@@ -83,7 +83,7 @@ describe('notification recovery view lifetime', () => {
           else write.reject(new Error('retired action failed'));
           await pending;
           expect(NotificationsAPI[action]).toHaveBeenCalledOnce();
-          expect(confirm).toHaveBeenCalledOnce();
+          expect(confirm).not.toHaveBeenCalled();
           expect(NotificationsAPI.getHealth).toHaveBeenCalledOnce();
           expect(onAfterQueueAction).not.toHaveBeenCalled();
           expect(notificationStore.success).not.toHaveBeenCalled();
@@ -93,7 +93,7 @@ describe('notification recovery view lifetime', () => {
           expect(state.deliveryHealth()).toBe(health);
           await state[action]();
           expect(NotificationsAPI[action]).toHaveBeenCalledOnce();
-          expect(confirm).toHaveBeenCalledOnce();
+          expect(confirm).not.toHaveBeenCalled();
         } finally {
           confirm.mockRestore();
           dispose();

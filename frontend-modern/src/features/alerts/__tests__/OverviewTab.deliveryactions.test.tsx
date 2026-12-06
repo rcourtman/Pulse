@@ -139,16 +139,27 @@ describe('OverviewTab delivery health actions', () => {
     );
   });
   for (const action of [
-    { name: 'Retry retained deliveries', api: retryTerminalFailures },
-    { name: 'Dismiss retained failures', api: dismissTerminalFailures },
+    {
+      name: 'Retry retained deliveries',
+      confirmName: 'Confirm retry',
+      api: retryTerminalFailures,
+    },
+    {
+      name: 'Dismiss retained failures',
+      confirmName: 'Confirm dismiss',
+      api: dismissTerminalFailures,
+    },
   ]) {
-    it(`does not mutate or refresh when ${action.name} is cancelled`, async () => {
+    it(`does not mutate or refresh when ${action.name} is cancelled inline`, async () => {
       getHealth.mockResolvedValue(degradedHealth());
-      const confirmation = vi.spyOn(window, 'confirm').mockReturnValue(false);
+      const confirmation = vi.spyOn(window, 'confirm');
       render(() => <OverviewTab {...defaultProps()} />);
       fireEvent.click(await screen.findByRole('button', { name: action.name }));
+      expect(screen.getByTestId('delivery-health-confirm')).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
 
-      expect(confirmation).toHaveBeenCalledOnce();
+      expect(confirmation).not.toHaveBeenCalled();
+      expect(screen.queryByTestId('delivery-health-confirm')).toBeNull();
       expect(action.api).not.toHaveBeenCalled();
       expect(getHealth).toHaveBeenCalledTimes(1);
       expect(screen.getByRole('alert')).toBeTruthy();
@@ -156,12 +167,14 @@ describe('OverviewTab delivery health actions', () => {
 
     it(`retains attention and enables another attempt when ${action.name} fails`, async () => {
       getHealth.mockResolvedValue(degradedHealth());
-      vi.spyOn(window, 'confirm').mockReturnValue(true);
+      const confirmation = vi.spyOn(window, 'confirm');
       action.api.mockRejectedValue(new Error('queue action unavailable'));
       render(() => <OverviewTab {...defaultProps()} />);
       fireEvent.click(await screen.findByRole('button', { name: action.name }));
+      fireEvent.click(screen.getByRole('button', { name: action.confirmName }));
 
       await waitFor(() => expect(notificationStore.error).toHaveBeenCalledOnce());
+      expect(confirmation).not.toHaveBeenCalled();
       expect(notificationStore.success).not.toHaveBeenCalled();
       expect(getHealth).toHaveBeenCalledTimes(1);
       expect(screen.getByRole('alert')).toHaveTextContent('Connectivity failure (1)');
@@ -173,9 +186,9 @@ describe('OverviewTab delivery health actions', () => {
         .mockResolvedValueOnce(degradedHealth())
         .mockRejectedValueOnce(new Error('health unavailable'));
       action.api.mockResolvedValue({ affected: 85 });
-      vi.spyOn(window, 'confirm').mockReturnValue(true);
       render(() => <OverviewTab {...defaultProps()} />);
       fireEvent.click(await screen.findByRole('button', { name: action.name }));
+      fireEvent.click(screen.getByRole('button', { name: action.confirmName }));
 
       const refresh = await screen.findByRole('button', { name: 'Refresh delivery status' });
       expect(screen.getByRole('alert')).toBeTruthy();
@@ -221,9 +234,9 @@ describe('OverviewTab delivery health actions', () => {
           completeHealth = resolve;
         }),
       );
-      vi.spyOn(window, 'confirm').mockReturnValue(true);
       render(() => <OverviewTab {...defaultProps()} />);
       fireEvent.click(await screen.findByRole('button', { name: action.name }));
+      fireEvent.click(screen.getByRole('button', { name: action.confirmName }));
 
       const expectActionsDisabled = () => {
         const buttons = screen.getByRole('alert').querySelectorAll('button');

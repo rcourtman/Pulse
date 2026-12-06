@@ -5,9 +5,12 @@ import {
   ALERT_DESTINATION_CRITICAL_ONLY_LABEL,
   ALERT_DESTINATION_MINIMUM_SEVERITY_HELP,
   ALERT_DESTINATION_MINIMUM_SEVERITY_LABEL,
+  getAlertDestinationsDeliveryConfirmCancelLabel,
+  getAlertDestinationsDeliveryDismissConfirmLabel,
   getAlertDestinationsDeliveryPausedActionLabel,
   getAlertDestinationsDeliveryPausedDescription,
   getAlertDestinationsDeliveryPausedTitle,
+  getAlertDestinationsDeliveryRetryConfirmLabel,
   ALERT_DESTINATIONS_CONFIG_LOAD_ERROR,
   ALERT_DESTINATIONS_PUSH_PANEL_DESCRIPTION,
   ALERT_DESTINATIONS_PUSH_PANEL_TITLE,
@@ -238,7 +241,10 @@ describe('alertDestinationsPresentation', () => {
     }
     expect(getAlertDestinationsDeliveryRefreshLabel()).toBe('Refresh delivery status');
     expect(getAlertDestinationsDeliveryRetryLabel()).toBe('Retry retained deliveries');
+    expect(getAlertDestinationsDeliveryRetryConfirmLabel()).toBe('Confirm retry');
     expect(getAlertDestinationsDeliveryDismissLabel()).toBe('Dismiss retained failures');
+    expect(getAlertDestinationsDeliveryDismissConfirmLabel()).toBe('Confirm dismiss');
+    expect(getAlertDestinationsDeliveryConfirmCancelLabel()).toBe('Cancel');
     expect(getAlertDestinationsDeliveryRetryConfirmation(1)).toContain(
       'A destination that accepted an earlier attempt may receive a duplicate',
     );

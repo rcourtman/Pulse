@@ -1,4 +1,4 @@
-import { For, Show } from 'solid-js';
+import { createEffect, createSignal, createUniqueId, For, Show } from 'solid-js';
 import AlertTriangleIcon from 'lucide-solid/icons/alert-triangle';
 import RefreshCwIcon from 'lucide-solid/icons/refresh-cw';
 
@@ -7,6 +7,9 @@ import { Button, ButtonLink } from '@/components/shared/Button';
 import { Card } from '@/components/shared/Card';
 import {
   ALERT_DESTINATIONS_DELIVERY_RECOVERY_NOTE,
+  getAlertDestinationsDeliveryConfirmCancelLabel,
+  getAlertDestinationsDeliveryDismissConfirmLabel,
+  getAlertDestinationsDeliveryDismissConfirmation,
   getAlertDestinationsDeliveryDismissLabel,
   getAlertDestinationsDeliveryFailureBreakdown,
   getAlertDestinationsDeliveryHealthDescription,
@@ -15,6 +18,8 @@ import {
   getAlertDestinationsDeliveryLeadSummary,
   getAlertDestinationsDeliveryQueueMetrics,
   getAlertDestinationsDeliveryRefreshLabel,
+  getAlertDestinationsDeliveryRetryConfirmLabel,
+  getAlertDestinationsDeliveryRetryConfirmation,
   getAlertDestinationsDeliveryReviewLabel,
   getAlertDestinationsDeliveryRetryLabel,
   type AlertDeliveryQueueMetric,
@@ -45,12 +50,58 @@ interface AlertDeliveryHealthCardProps {
 }
 
 export function AlertDeliveryHealthCard(props: AlertDeliveryHealthCardProps) {
+  const [pendingAction, setPendingAction] = createSignal<'retry' | 'dismiss' | null>(null);
+  const confirmRegionId = `delivery-health-confirm-${createUniqueId()}`;
+  let retryTriggerRef: HTMLButtonElement | undefined;
+  let dismissTriggerRef: HTMLButtonElement | undefined;
+
   const status = (): 'degraded' | 'unavailable' =>
     props.unavailable || props.health?.status === 'unavailable' ? 'unavailable' : 'degraded';
   const failed = () => props.health?.failed ?? 0;
   const deadLetter = () => props.health?.deadLetter ?? 0;
+  const terminalFailureCount = () => failed() + deadLetter();
   const knownTerminalFailures = () =>
-    (!props.unavailable || props.health?.status === 'unavailable') && failed() + deadLetter() > 0;
+    (!props.unavailable || props.health?.status === 'unavailable') && terminalFailureCount() > 0;
+  const actionBusy = () => Boolean(props.retryingFailures || props.dismissingFailures);
+
+  // Close inline confirmation if retained failures clear or an action/refresh starts.
+  createEffect(() => {
+    if (!knownTerminalFailures() || actionBusy() || props.refreshing) {
+      setPendingAction(null);
+    }
+  });
+
+  const cancelPendingAction = (restoreFocus = false) => {
+    const action = pendingAction();
+    setPendingAction(null);
+    if (!restoreFocus) return;
+    queueMicrotask(() => {
+      const target = action === 'retry' ? retryTriggerRef : dismissTriggerRef;
+      if (target?.isConnected && !target.disabled) {
+        target.focus();
+      }
+    });
+  };
+
+  const confirmPendingAction = () => {
+    const action = pendingAction();
+    if (!action || actionBusy() || !knownTerminalFailures()) return;
+    setPendingAction(null);
+    if (action === 'retry') {
+      props.onRetryFailures?.();
+    } else {
+      props.onDismissFailures?.();
+    }
+  };
+
+  const pendingConfirmationMessage = () => {
+    const action = pendingAction();
+    const count = terminalFailureCount();
+    if (!action || count <= 0) return '';
+    return action === 'retry'
+      ? getAlertDestinationsDeliveryRetryConfirmation(count)
+      : getAlertDestinationsDeliveryDismissConfirmation(count);
+  };
   const completedRetentionDays = () => props.health?.completedRetentionDays ?? 7;
   const deadLetterRetentionDays = () => props.health?.deadLetterRetentionDays ?? 30;
   const failureWindowDays = () => props.health?.failureClassWindowDays || 7;
@@ -133,24 +184,36 @@ export function AlertDeliveryHealthCard(props: AlertDeliveryHealthCardProps) {
           ) : null}
           {props.onRetryFailures && knownTerminalFailures() ? (
             <Button
+              ref={(el) => {
+                retryTriggerRef = el;
+              }}
               variant="secondary"
               size="sm"
               class="min-h-11 sm:min-h-0"
               isLoading={props.retryingFailures}
               disabled={props.dismissingFailures}
-              onClick={props.onRetryFailures}
+              aria-expanded={pendingAction() === 'retry'}
+              aria-controls={pendingAction() === 'retry' ? confirmRegionId : undefined}
+              onClick={() => setPendingAction((current) => (current === 'retry' ? null : 'retry'))}
             >
               {getAlertDestinationsDeliveryRetryLabel()}
             </Button>
           ) : null}
           {props.onDismissFailures && knownTerminalFailures() ? (
             <Button
+              ref={(el) => {
+                dismissTriggerRef = el;
+              }}
               variant="danger"
               size="sm"
               class="min-h-11 sm:min-h-0"
               isLoading={props.dismissingFailures}
               disabled={props.retryingFailures}
-              onClick={props.onDismissFailures}
+              aria-expanded={pendingAction() === 'dismiss'}
+              aria-controls={pendingAction() === 'dismiss' ? confirmRegionId : undefined}
+              onClick={() =>
+                setPendingAction((current) => (current === 'dismiss' ? null : 'dismiss'))
+              }
             >
               {getAlertDestinationsDeliveryDismissLabel()}
             </Button>
@@ -173,6 +236,50 @@ export function AlertDeliveryHealthCard(props: AlertDeliveryHealthCardProps) {
           ) : null}
         </div>
       </div>
+
+      <Show when={knownTerminalFailures() ? pendingAction() : null}>
+        {(action) => (
+          <div
+            id={confirmRegionId}
+            role="region"
+            aria-label="Confirm retained delivery action"
+            data-testid="delivery-health-confirm"
+            class="mt-3 flex flex-col gap-3 rounded-md border border-red-300 bg-surface p-3 sm:flex-row sm:items-center sm:justify-between dark:border-red-800/70"
+            onKeyDown={(event) => {
+              if (event.key === 'Escape') {
+                event.preventDefault();
+                cancelPendingAction(true);
+              }
+            }}
+          >
+            <p class="min-w-0 flex-1 text-xs leading-5 text-base-content">
+              {pendingConfirmationMessage()}
+            </p>
+            <div class="flex shrink-0 flex-wrap items-center justify-end gap-2">
+              <Button
+                variant="ghost"
+                size="sm"
+                class="min-h-11 sm:min-h-0"
+                disabled={actionBusy()}
+                onClick={() => cancelPendingAction(true)}
+              >
+                {getAlertDestinationsDeliveryConfirmCancelLabel()}
+              </Button>
+              <Button
+                variant={action() === 'dismiss' ? 'danger' : 'primary'}
+                size="sm"
+                class="min-h-11 sm:min-h-0"
+                disabled={actionBusy()}
+                onClick={confirmPendingAction}
+              >
+                {action() === 'dismiss'
+                  ? getAlertDestinationsDeliveryDismissConfirmLabel()
+                  : getAlertDestinationsDeliveryRetryConfirmLabel()}
+              </Button>
+            </div>
+          </div>
+        )}
+      </Show>
 
       <Show when={queueMetrics().length > 0}>
         <dl

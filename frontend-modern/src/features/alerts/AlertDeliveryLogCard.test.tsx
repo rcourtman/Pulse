@@ -300,10 +300,10 @@ describe('AlertDeliveryLogCard', () => {
     ));
 
     expect(screen.getByText('Held')).toBeInTheDocument();
-    expect(screen.getByText('pve1 (cpu)')).toBeInTheDocument();
+    expect(screen.getByText('pve1 (CPU)')).toBeInTheDocument();
     expect(screen.getByText('Flapping')).toBeInTheDocument();
     expect(screen.getByText('Deferred')).toBeInTheDocument();
-    expect(screen.getByText('pve2 (memory)')).toBeInTheDocument();
+    expect(screen.getByText('pve2 (Memory)')).toBeInTheDocument();
     expect(screen.getByText('Quiet hours')).toBeInTheDocument();
 
     const rows = mergeDeliveryLogRows(log.entries, heldEvents);
@@ -673,7 +673,7 @@ describe('AlertDeliveryLogCard', () => {
 
     fireEvent.click(heldBtn);
     expect(screen.getAllByRole('listitem')).toHaveLength(1);
-    expect(screen.getByText('pve-node-1 (temperature)')).toBeInTheDocument();
+    expect(screen.getByText('pve-node-1 (Temperature)')).toBeInTheDocument();
 
     fireEvent.click(sentBtn);
     expect(screen.getAllByRole('listitem')).toHaveLength(1);
@@ -707,5 +707,42 @@ describe('AlertDeliveryLogCard', () => {
     expect(screen.getByText('Time unavailable')).toBeInTheDocument();
     expect(container.querySelector('time')).toBeNull();
     expect(container.textContent).not.toMatch(/1\/1\/1|0001/);
+  });
+
+  it('formats machine alert types on held and deferred rows into human-readable labels', () => {
+    render(() => (
+      <AlertDeliveryLogCard
+        log={{ ...log, entries: [] }}
+        unavailable={false}
+        refreshing={false}
+        onRefresh={vi.fn()}
+        webhooks={webhooks}
+        heldEvents={[
+          {
+            id: 51,
+            occurredAt: '2026-12-06T13:28:00Z',
+            type: 'notification_deferred',
+            alertId: 'db::disk_temperature',
+            resourceName: 'database',
+            alertType: 'disk_temperature',
+            reason: 'quiet_hours',
+          },
+          {
+            id: 52,
+            occurredAt: '2026-12-06T13:22:00Z',
+            type: 'notification_suppressed',
+            alertId: 'node1::host_offline',
+            resourceName: 'pve-node-1',
+            alertType: 'host_offline',
+            reason: 'flapping',
+          },
+        ]}
+      />
+    ));
+
+    expect(screen.getByText('database (Temperature)')).toBeInTheDocument();
+    expect(screen.getByText('pve-node-1 (Host Offline)')).toBeInTheDocument();
+    expect(screen.queryByText(/disk_temperature/)).toBeNull();
+    expect(screen.queryByText(/host_offline/)).toBeNull();
   });
 });

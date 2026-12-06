@@ -24,6 +24,7 @@ import { formatRelativeTime } from '@/utils/format';
 import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 
 import { describeAlertEventReason } from './deliveryDiagnosisPresentation';
+import { alertTypeDisplayLabel } from './helpers';
 
 interface AlertDeliveryLogCardProps {
   log: NotificationDeliveryLog | null;
@@ -220,7 +221,7 @@ export function AlertDeliveryLogCard(props: AlertDeliveryLogCardProps) {
 
   const heldResourceLabel = (event: AlertEvent): string => {
     const resource = event.resourceName || event.alertId;
-    if (event.alertType) return `${resource} (${event.alertType})`;
+    if (event.alertType) return `${resource} (${alertTypeDisplayLabel(event.alertType)})`;
     return resource;
   };
 

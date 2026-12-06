@@ -4,6 +4,7 @@ import { Portal } from 'solid-js/web';
 import {
   type ResourceLifecycleState,
   type ResourceMonitoringMode,
+  type ResourceOperatorState,
   type ResourceOperatorStateInput,
   getResourceOperatorState,
   setResourceOperatorState,
@@ -33,14 +34,43 @@ export function ResourceMonitoringPolicyAction(props: ResourceMonitoringPolicyAc
   const [saving, setSaving] = createSignal(false);
   const [menuOpen, setMenuOpen] = createSignal(false);
   const [menuPosition, setMenuPosition] = createSignal({ left: 0, top: 0 });
+  const [currentState, setCurrentState] = createSignal<ResourceOperatorState | null>(null);
+  const [stateLoaded, setStateLoaded] = createSignal(false);
   let triggerRef: HTMLButtonElement | undefined;
   let menuRef: HTMLDivElement | undefined;
+  let disposed = false;
+  let loadSequence = 0;
+  onCleanup(() => {
+    disposed = true;
+    ++loadSequence;
+  });
   const menuButton = useMenuButton({
     isOpen: menuOpen,
     setOpen: setMenuOpen,
     trigger: () => triggerRef,
     menu: () => menuRef,
   });
+
+  // Reset cached policy when the card's target resource changes.
+  createEffect(() => {
+    props.resourceId;
+    ++loadSequence;
+    setCurrentState(null);
+    setStateLoaded(false);
+  });
+
+  const loadCurrentPolicyState = async (resourceId: string) => {
+    const seq = ++loadSequence;
+    try {
+      const state = await getResourceOperatorState(resourceId);
+      if (disposed || seq !== loadSequence || props.resourceId !== resourceId) return;
+      setCurrentState(state);
+      setStateLoaded(true);
+    } catch {
+      if (disposed || seq !== loadSequence || props.resourceId !== resourceId) return;
+      setStateLoaded(false);
+    }
+  };
 
   // The menu renders through a portal with fixed positioning so it can extend
   // past the alert card's scroll container: rendered in place, the last card's
@@ -59,6 +89,7 @@ export function ResourceMonitoringPolicyAction(props: ResourceMonitoringPolicyAc
 
   createEffect(() => {
     if (!menuOpen() || typeof window === 'undefined') return;
+    void loadCurrentPolicyState(props.resourceId);
     updateMenuPosition();
     const closeOnOutsidePointer = (event: PointerEvent) => {
       const target = event.target;
@@ -76,6 +107,18 @@ export function ResourceMonitoringPolicyAction(props: ResourceMonitoringPolicyAc
       document.removeEventListener('pointerdown', closeOnOutsidePointer);
     });
   });
+
+  const isCurrentChoice = (choice: PolicyChoice): boolean => {
+    if (!stateLoaded()) return false;
+    const state = currentState();
+    const activeLifecycle = state?.lifecycleState ?? 'active';
+    const activeMode =
+      state?.monitoringMode ?? (state?.intentionallyOffline ? 'expected_offline' : 'normal');
+    if (choice.lifecycleState === 'retired') {
+      return activeLifecycle === 'retired';
+    }
+    return activeLifecycle !== 'retired' && choice.monitoringMode === activeMode;
+  };
 
   const ownership = () =>
     describeResourceInventoryOwnership(props.resourceType, props.platformType);
@@ -111,10 +154,13 @@ export function ResourceMonitoringPolicyAction(props: ResourceMonitoringPolicyAc
   ];
 
   const applyChoice = async (choice: PolicyChoice) => {
-    if (saving()) return;
+    if (saving() || disposed) return;
+    const targetResourceId = props.resourceId;
+    const targetResourceName = props.resourceName;
     setSaving(true);
     try {
-      const current = await getResourceOperatorState(props.resourceId);
+      const current = await getResourceOperatorState(targetResourceId);
+      if (disposed) return;
       const monitoringMode =
         choice.monitoringMode ??
         current?.monitoringMode ??
@@ -137,15 +183,28 @@ export function ResourceMonitoringPolicyAction(props: ResourceMonitoringPolicyAc
         criticality: current?.criticality ?? '',
         note: current?.note,
       };
-      await setResourceOperatorState(props.resourceId, input);
+      const persisted = await setResourceOperatorState(targetResourceId, input);
+      if (disposed) return;
+      if (props.resourceId === targetResourceId) {
+        ++loadSequence;
+        setCurrentState(
+          persisted ?? {
+            canonicalId: targetResourceId,
+            ...input,
+            setAt: new Date().toISOString(),
+          },
+        );
+        setStateLoaded(true);
+      }
       menuButton.closeMenu(true);
-      notificationStore.success(`${choice.label} saved for ${props.resourceName}`);
+      notificationStore.success(`${choice.label} saved for ${targetResourceName}`);
     } catch (error) {
+      if (disposed) return;
       notificationStore.error(
         error instanceof Error ? error.message : 'Failed to update resource monitoring',
       );
     } finally {
-      setSaving(false);
+      if (!disposed) setSaving(false);
     }
   };
 
@@ -159,13 +218,16 @@ export function ResourceMonitoringPolicyAction(props: ResourceMonitoringPolicyAc
         type="button"
         ref={triggerRef}
         id={menuButton.triggerId}
+        disabled={saving()}
+        aria-busy={saving()}
         aria-haspopup="menu"
         aria-expanded={menuOpen()}
         aria-controls={menuButton.menuId}
-        class="inline-flex min-h-11 cursor-pointer items-center rounded-md border border-border bg-surface px-2.5 py-1.5 text-xs font-medium text-base-content transition-colors hover:bg-surface-hover focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0"
+        class="inline-flex min-h-11 cursor-pointer items-center rounded-md border border-border bg-surface px-2.5 py-1.5 text-xs font-medium text-base-content transition-colors hover:bg-surface-hover focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 disabled:cursor-not-allowed disabled:opacity-60 sm:min-h-0"
         onKeyDown={menuButton.handleTriggerKeyDown}
         onClick={(event) => {
           event.stopPropagation();
+          if (saving()) return;
           updateMenuPosition();
           menuButton.toggleMenu();
         }}
@@ -193,21 +255,32 @@ export function ResourceMonitoringPolicyAction(props: ResourceMonitoringPolicyAc
               This changes Pulse policy only. {ownerSubject()} remains the inventory owner.
             </p>
             <For each={choices()}>
-              {(choice) => (
-                <button
-                  type="button"
-                  role="menuitem"
-                  tabindex="-1"
-                  disabled={saving()}
-                  class="block w-full rounded-sm px-2 py-2 text-left hover:bg-surface-hover focus:bg-surface-hover focus:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500 disabled:opacity-50"
-                  onClick={() => void applyChoice(choice)}
-                >
-                  <span class="block text-xs font-medium text-base-content">{choice.label}</span>
-                  <span class="mt-0.5 block text-[11px] leading-tight text-muted">
-                    {choice.description}
-                  </span>
-                </button>
-              )}
+              {(choice) => {
+                const active = () => isCurrentChoice(choice);
+                return (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    aria-current={active() ? 'true' : undefined}
+                    tabindex="-1"
+                    disabled={saving()}
+                    class="block w-full rounded-sm px-2 py-2 text-left hover:bg-surface-hover focus:bg-surface-hover focus:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500 disabled:opacity-50"
+                    onClick={() => void applyChoice(choice)}
+                  >
+                    <span class="flex items-center justify-between gap-2">
+                      <span class="text-xs font-medium text-base-content">{choice.label}</span>
+                      <Show when={active()}>
+                        <span class="shrink-0 rounded-sm bg-blue-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-blue-700 dark:bg-blue-900/40 dark:text-blue-200">
+                          Current
+                        </span>
+                      </Show>
+                    </span>
+                    <span class="mt-0.5 block text-[11px] leading-tight text-muted">
+                      {choice.description}
+                    </span>
+                  </button>
+                );
+              }}
             </For>
           </div>
         </Portal>

@@ -26,6 +26,10 @@ import { FormSelect } from '@/components/shared/FormSelect';
 import { formControl, formField, formLabel } from '@/components/shared/Form';
 import { SettingsPanel } from '@/components/shared/SettingsPanel';
 import { getAlertDeliveryLogFailureClassLabel } from '@/utils/alertDestinationsPresentation';
+import {
+  formatAlertSeverityLabel,
+  getAlertSeverityBadgeClass,
+} from '@/utils/alertSeverityPresentation';
 import { getOrgID } from '@/utils/apiClient';
 
 function formatRehearsalTimestamp(value?: string): string | null {
@@ -419,7 +423,15 @@ export function AlertDeliveryRehearsal(props: {
           ref={summaryElement}
           class="cursor-pointer rounded-md text-sm font-medium text-link focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4"
         >
-          Rehearse alert delivery
+          <span>Rehearse alert delivery</span>
+          <Show when={!expanded() && !loading() && active()}>
+            <span
+              data-testid="rehearsal-summary-status"
+              class="ml-2 inline-flex items-center rounded-sm bg-blue-100 px-1.5 py-0.5 align-middle text-[11px] font-medium text-blue-800 dark:bg-blue-900/40 dark:text-blue-200"
+            >
+              In progress
+            </span>
+          </Show>
         </summary>
         <div class="mt-4 space-y-5">
           <Show when={props.hasUnsavedChanges?.()}>
@@ -543,10 +555,14 @@ export function AlertDeliveryRehearsal(props: {
                         </p>
                       )}
                     </Show>
-                    <p class="break-words text-xs text-muted">
-                      {run().level} ·{' '}
-                      {run().tags.length ? run().tags.join(', ') : 'No routing tags'}
-                    </p>
+                    <div class="flex flex-wrap items-center gap-1.5 text-xs text-muted">
+                      <span class={getAlertSeverityBadgeClass(run().level)}>
+                        {formatAlertSeverityLabel(run().level)}
+                      </span>
+                      <span class="break-words">
+                        {run().tags.length ? run().tags.join(', ') : 'No routing tags'}
+                      </span>
+                    </div>
                   </div>
                   <Show
                     when={!run().recoveredAt}
@@ -555,6 +571,8 @@ export function AlertDeliveryRehearsal(props: {
                     <Button
                       variant="primary"
                       aria-label="Send recovery and finish rehearsal"
+                      aria-busy={busy()}
+                      isLoading={busy()}
                       disabled={busy() || unavailable() || !!props.hasUnsavedChanges?.()}
                       onClick={() => void recover()}
                     >
@@ -687,7 +705,7 @@ export function AlertDeliveryRehearsal(props: {
                     {(run) => (
                       <option value={run.id}>
                         {formatRehearsalTimestamp(run.createdAt) ?? 'Time unavailable'} ·{' '}
-                        {run.level}
+                        {formatAlertSeverityLabel(run.level)}
                         {run.recoveredAt ? ' · recovery requested' : ' · current'}
                       </option>
                     )}
