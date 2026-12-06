@@ -13,6 +13,7 @@ type PollResult struct {
 	InstanceName string
 	InstanceType string // "pve", "pbs", or "pmg"
 	Success      bool
+	Partial      bool // The connection succeeded, but at least one downstream read failed.
 	Error        error
 	StartTime    time.Time
 	EndTime      time.Time

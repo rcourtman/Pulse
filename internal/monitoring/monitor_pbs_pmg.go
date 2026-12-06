@@ -1048,6 +1048,7 @@ func (m *Monitor) pollPMGInstance(ctx context.Context, instanceName string, clie
 				InstanceName: instanceName,
 				InstanceType: "pmg",
 				Success:      pollErr == nil,
+				Partial:      pollErr == nil && readErr != nil,
 				Error:        pollErr,
 				StartTime:    start,
 				EndTime:      time.Now(),

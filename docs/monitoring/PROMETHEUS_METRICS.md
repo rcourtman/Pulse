@@ -42,8 +42,8 @@ a standard HTTP method, or `other` on builds that report registered patterns.
 | Metric | Type | Description |
 | :--- | :--- | :--- |
 | `pulse_monitor_poll_duration_seconds` | Histogram | Per-instance poll latency. |
-| `pulse_monitor_poll_total` | Counter | Success/error counts per instance (`result` label). |
-| `pulse_monitor_poll_errors_total` | Counter | Poll failures by `error_type`. |
+| `pulse_monitor_poll_total` | Counter | Poll outcomes per instance (`result` label: `success`, `error`, or `partial` for Mail Gateway). |
+| `pulse_monitor_poll_errors_total` | Counter | Whole-poll failures by `error_type`. |
 | `pulse_monitor_poll_last_success_timestamp` | Gauge | Unix timestamp of last success. |
 | `pulse_monitor_poll_staleness_seconds` | Gauge | Seconds since the last successful connection poll, measured at scrape time. |
 | `pulse_monitor_poll_queue_depth` | Gauge | Total tasks still in active scheduler queues at scrape time. |
@@ -100,6 +100,17 @@ you cannot tell from a flat poll graph whether collection stopped. If you
 preserve exporter labels (`honor_labels: true`) or relabel metrics, inspect
 the actual series labels instead. A poll metric's `instance` may then be the
 connection name, not a label you can match to `up`.
+
+For Proxmox Mail Gateway (`instance_type="pmg"`), a rising
+`result="partial"` counter means the gateway answered, but at least one
+later read failed. Pulse counts the poll once as partial instead of counting
+it as a success or a whole-poll error. The connection's last-success timestamp
+and staleness age still track successful contact, not complete collection.
+Check Scheduler Health for the outstanding read error. On this exporter, an
+increase in `result="success"` means a poll finished without a recorded
+read error. An absent partial series, including on older exporters that
+counted partial polls as successes, is not recovery evidence. Include both
+`success` and `partial` when counting PMG polls that reached the gateway.
 
 If the same Pulse server monitors more than one workspace, check for
 connections of the same type and name before using these series to verify

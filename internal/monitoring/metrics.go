@@ -527,12 +527,17 @@ func (pm *PollMetrics) RecordResult(result PollResult) {
 	pm.pollDuration.WithLabelValues(instType, inst).Observe(duration)
 
 	resultValue := "success"
-	if !result.Success {
+	switch {
+	case !result.Success:
 		resultValue = "error"
+	case result.Partial:
+		resultValue = "partial"
 	}
 	pm.pollResults.WithLabelValues(instType, inst, resultValue).Inc()
 
 	if result.Success {
+		// Connection freshness continues to track successful contact, even
+		// when some data was not collected.
 		pm.storeLastSuccess(instType, inst, result.EndTime)
 	} else {
 		errType := pm.classifyError(result.Error)
