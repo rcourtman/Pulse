@@ -644,4 +644,24 @@ describe('VsphereActivityTable', () => {
       vi.useRealTimers();
     }
   });
+
+  it('recovers from zero-match filters via inline Reset filters and toolbar Clear filters', async () => {
+    renderInRouter(() => (
+      <VsphereActivityTable
+        activity={buildVmwareActivityRows([makeVm()])}
+        emptyIcon={<span />}
+        emptyTitle="No activity"
+        emptyDescription="No activity"
+      />
+    ));
+
+    const search = screen.getByPlaceholderText('Search vSphere activity');
+    await fireEvent.input(search, { target: { value: 'no-such-activity-xyz' } });
+    expect(screen.getByText('No activity matches current filters')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Clear filters' })).toBeInTheDocument();
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Reset filters' }));
+    expect(document.querySelectorAll('[data-vsphere-activity-row]').length).toBeGreaterThan(0);
+    expect((search as HTMLInputElement).value).toBe('');
+  });
 });

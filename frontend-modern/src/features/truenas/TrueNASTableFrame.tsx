@@ -1,4 +1,5 @@
 import { Show, type JSX } from 'solid-js';
+import { Button } from '@/components/shared/Button';
 import type { FilterDef } from '@/components/shared/FilterBar';
 import { StatusDot } from '@/components/shared/StatusDot';
 import {
@@ -218,6 +219,8 @@ type TrueNASTableFilterState<TStatus extends string> = {
   countForStatus: (value: TStatus) => number;
   visible: () => number;
   total: () => number;
+  hasActiveFilters?: () => boolean;
+  resetFilters?: () => void;
 };
 
 export function TrueNASTableFrame<TStatus extends string>(props: {
@@ -242,6 +245,16 @@ export function TrueNASTableFrame<TStatus extends string>(props: {
   body: JSX.Element;
 }) {
   const noun = () => props.rowNoun;
+  const hasActiveFilters = () =>
+    props.hasActiveFilters ?? props.tableState.hasActiveFilters?.() ?? false;
+  const resetFilters = () => {
+    if (props.onResetFilters) {
+      props.onResetFilters();
+      return;
+    }
+    props.tableState.resetFilters?.();
+  };
+  const canResetFilters = () => Boolean(props.onResetFilters || props.tableState.resetFilters);
   return (
     <Show
       when={props.hasItems}
@@ -275,8 +288,8 @@ export function TrueNASTableFrame<TStatus extends string>(props: {
             visible={props.tableState.visible()}
             total={props.tableState.total()}
             rowNoun={noun()}
-            hasActiveFilters={props.hasActiveFilters}
-            onResetFilters={props.onResetFilters}
+            hasActiveFilters={hasActiveFilters()}
+            onResetFilters={canResetFilters() ? resetFilters : undefined}
           />
         </Show>
 
@@ -289,6 +302,13 @@ export function TrueNASTableFrame<TStatus extends string>(props: {
               description={
                 props.filteredEmptyDescription ??
                 `Adjust the search or status filter to see more TrueNAS ${noun()}.`
+              }
+              actions={
+                <Show when={canResetFilters()}>
+                  <Button variant="secondary" size="sm" onClick={resetFilters}>
+                    Reset filters
+                  </Button>
+                </Show>
               }
             />
           }

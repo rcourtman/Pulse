@@ -374,4 +374,26 @@ describe('TrueNASSystemsTable', () => {
       vi.useRealTimers();
     }
   });
+
+  it('recovers from zero-match filters via TrueNASTableFrame Reset filters and toolbar Clear filters', async () => {
+    const systems = [makeSystem({ id: 'nas-01', name: 'nas-01' })];
+    render(() => (
+      <TrueNASSystemsTable
+        systems={systems}
+        scope={systems}
+        emptyIcon={<span />}
+        emptyTitle="No systems"
+        emptyDescription="No systems"
+      />
+    ));
+
+    const search = screen.getByPlaceholderText('Search TrueNAS systems');
+    await fireEvent.input(search, { target: { value: 'no-such-nas-xyz' } });
+    expect(screen.getByText('No systems match current filters')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Clear filters' })).toBeInTheDocument();
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Reset filters' }));
+    expect(screen.getByText('nas-01')).toBeInTheDocument();
+    expect((search as HTMLInputElement).value).toBe('');
+  });
 });

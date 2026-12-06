@@ -1,4 +1,5 @@
 import { Show, createMemo, type Component, type JSX } from 'solid-js';
+import { Button } from '@/components/shared/Button';
 import { StatusDot } from '@/components/shared/StatusDot';
 import { StackedDiskBar } from '@/components/Workloads/StackedDiskBar';
 import { TableCell, TableRow } from '@/components/shared/Table';
@@ -194,6 +195,8 @@ export const VsphereDatastoresTable: Component<{
             visible={tableState.visible()}
             total={tableState.total()}
             rowNoun="datastores"
+            hasActiveFilters={tableState.hasActiveFilters()}
+            onResetFilters={tableState.resetFilters}
           />
         </Show>
 
@@ -204,6 +207,11 @@ export const VsphereDatastoresTable: Component<{
               icon={props.emptyIcon}
               title="No datastores match current filters"
               description="Adjust the search or status filter to see more vSphere datastores."
+              actions={
+                <Button variant="secondary" size="sm" onClick={tableState.resetFilters}>
+                  Reset filters
+                </Button>
+              }
             />
           }
         >

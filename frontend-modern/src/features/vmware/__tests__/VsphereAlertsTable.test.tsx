@@ -321,4 +321,24 @@ describe('VsphereAlertsTable', () => {
 
     expect(screen.queryByText('Stale data')).not.toBeInTheDocument();
   });
+
+  it('recovers from zero-match health filters via inline Reset filters and toolbar Clear filters', async () => {
+    renderInRouter(() => (
+      <VsphereAlertsTable
+        incidents={buildVmwareIncidentRows([makeHost()])}
+        emptyIcon={<span />}
+        emptyTitle="No signals"
+        emptyDescription="No signals"
+      />
+    ));
+
+    const search = screen.getByPlaceholderText('Search vSphere health');
+    await fireEvent.input(search, { target: { value: 'no-such-signal-xyz' } });
+    expect(screen.getByText('No vSphere health signals match current filters')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Clear filters' })).toBeInTheDocument();
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Reset filters' }));
+    expect(document.querySelectorAll('[data-vsphere-alert-row]')).toHaveLength(1);
+    expect((search as HTMLInputElement).value).toBe('');
+  });
 });
