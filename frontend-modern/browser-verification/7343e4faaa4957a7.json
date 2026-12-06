@@ -1,0 +1,45 @@
+{
+  "version": 1,
+  "base_sha": "c88be399b4713386c2f9570feacb69385550ebe4",
+  "verified_at": "2026-12-06T09:33:55Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/alerts/AlertDeliveryLogCard.tsx",
+    "frontend-modern/src/features/alerts/AlertDeliveryRehearsal.tsx",
+    "frontend-modern/src/features/alerts/AlertOverviewAlertCard.tsx",
+    "frontend-modern/src/features/alerts/deliveryDiagnosisPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/alerts/AlertDeliveryLogCard.tsx": "593f8c96b5279095232d643de527b2e6b9568b592df8fd1e964149cd75bfffe0",
+    "frontend-modern/src/features/alerts/AlertDeliveryRehearsal.tsx": "416053448501e8b3b9d10f8b75a88d0afa848b2a5ae87e744c1a9507c9d3cf5c",
+    "frontend-modern/src/features/alerts/AlertOverviewAlertCard.tsx": "5f40f40bf03ec3338bc6059a776237845ba036d9e95f3d60b1b4cf15f35d50ed",
+    "frontend-modern/src/features/alerts/deliveryDiagnosisPresentation.ts": "02fc5c80620c53936cf997901d74b179d4e87a115d2aab75dfeac05a550a891e"
+  },
+  "routes": [
+    "/alerts/notifications",
+    "/alerts"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 900
+    }
+  ],
+  "states": [
+    "paired before (base c88be399b4) vs after builds on /alerts/notifications with degraded delivery activity mixing dead-letter multi-alert failure (4 attempts), retrying failure (2 attempts), delivered attempts, and held/deferred quiet-hours and flapping events in light and dark themes at 1440x900 desktop and 390x900 touch mobile",
+    "Recent delivery activity renders held/deferred event messages visibly without requiring hover, shows retry attempt counts (4 attempts, 2 attempts), provides outcome filter chips (All, Failures & retries, Held & deferred, Sent) with counts, expands multi-alert batches (vm-offline-101 +2 more -> vm-offline-101, vm-offline-102, lxc-dns-204) inline on click/tap, and offers inline Show all activity recovery when a refresh empties the active filter",
+    "Delivery rehearsal expanded with Delivery details open omits bogus Go zero-time nextAt (1/1/1, 12:00:00 AM before), renders plain-language failure category Destination server error (server error before), and wraps valid timestamps in semantic <time datetime> elements",
+    "Alerts Overview active alert card with Go zero-time suppression/snooze timestamps omits bogus 12:00 AM / year-1 text (Notifications paused until 12:00 AM before -> Notifications paused after) and wraps alert timestamps in semantic <time datetime> elements; 0 console/page errors and 0px horizontal overflow across all 28 captures, all visually inspected"
+  ],
+  "interactions": [
+    "clicked/tapped Failures & retries (2) filter chip on /alerts/notifications and verified only the 2 failing/retrying rows rendered while keeping filter focus intact",
+    "clicked/tapped vm-offline-101 +2 more multi-alert batch button and verified all 3 alert IDs expanded inline",
+    "refreshed delivery activity while Failures & retries filter was active after failures cleared, verified filtered-empty state, and clicked/tapped Show all activity to recover all rows",
+    "expanded Rehearse alert delivery and Delivery details for Ops Discord on /alerts/notifications and verified Go zero-time nextAt omission and Destination server error label",
+    "navigated to /alerts and verified Notifications paused cleanly omits bogus 12:00 AM on desktop and mobile in light and dark themes"
+  ]
+}

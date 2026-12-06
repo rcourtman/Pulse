@@ -324,4 +324,42 @@ describe('AlertDeliveryRehearsal', () => {
     await Promise.resolve();
     expect(screen.queryByText('Receiver rejected the message.')).not.toBeInTheDocument();
   });
+
+  it('uses plain-language failure categories, guards Go zero-time nextAt, and wraps timestamps in <time>', async () => {
+    const run = fixture();
+    run.recoveredAt = '2026-11-16T12:05:00Z';
+    run.destinations[0].firing = {
+      ...run.destinations[0].firing,
+      failureClass: 'server_error',
+      nextAt: '0001-01-01T00:00:00Z',
+    };
+    vi.mocked(NotificationsAPI.listRehearsals).mockResolvedValue([run]);
+    const { container } = render(() => <AlertDeliveryRehearsal />);
+    open();
+    expect(await screen.findByText('Receiver rejected the message.')).toBeVisible();
+    fireEvent.click(screen.getByText('Delivery details', { exact: true }));
+    expect(screen.getByText('Destination server error')).toBeVisible();
+    expect(screen.queryByText(/Next eligible check/)).toBeNull();
+    expect(container.textContent).not.toMatch(/1\/1\/1|0001/);
+    const times = Array.from(container.querySelectorAll('time'));
+    expect(times.some((el) => el.getAttribute('datetime') === '2026-11-16T12:00:00Z')).toBe(true);
+    expect(times.some((el) => el.getAttribute('datetime') === '2026-11-16T12:05:00Z')).toBe(true);
+  });
+
+  it('marks manual Refresh busy while in flight and re-enables once settled', async () => {
+    vi.mocked(NotificationsAPI.listRehearsals).mockResolvedValueOnce([fixture()]);
+    let resolveRefresh!: (runs: DeliveryRehearsal[]) => void;
+    vi.mocked(NotificationsAPI.listRehearsals).mockReturnValueOnce(
+      new Promise((done) => {
+        resolveRefresh = done;
+      }),
+    );
+    render(() => <AlertDeliveryRehearsal />);
+    const refreshBtn = screen.getByRole('button', { name: 'Refresh rehearsal' });
+    await waitFor(() => expect(refreshBtn).toBeEnabled());
+    fireEvent.click(refreshBtn);
+    expect(refreshBtn).toBeDisabled();
+    resolveRefresh([fixture()]);
+    await waitFor(() => expect(refreshBtn).toBeEnabled());
+  });
 });

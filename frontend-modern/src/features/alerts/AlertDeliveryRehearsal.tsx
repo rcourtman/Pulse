@@ -25,7 +25,15 @@ import type { StatusIndicatorVariant } from '@/utils/status';
 import { FormSelect } from '@/components/shared/FormSelect';
 import { formControl, formField, formLabel } from '@/components/shared/Form';
 import { SettingsPanel } from '@/components/shared/SettingsPanel';
+import { getAlertDeliveryLogFailureClassLabel } from '@/utils/alertDestinationsPresentation';
 import { getOrgID } from '@/utils/apiClient';
+
+function formatRehearsalTimestamp(value?: string): string | null {
+  if (!value || value.trim().startsWith('0001-')) return null;
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime()) || parsed.getUTCFullYear() <= 1) return null;
+  return parsed.toLocaleString();
+}
 
 const outcomeLabels: Record<RehearsalStatus, string> = {
   not_started: 'Not started',
@@ -75,17 +83,23 @@ function OutcomeDetails(props: {
             <dd>{props.outcome.attempts}</dd>
           </div>
         </Show>
-        <Show when={props.outcome.nextAt}>
-          <div>
-            <dt class="inline">Next eligible check: </dt>
-            <dd class="inline">{new Date(props.outcome.nextAt!).toLocaleString()}</dd>
-          </div>
+        <Show when={formatRehearsalTimestamp(props.outcome.nextAt)}>
+          {(formatted) => (
+            <div>
+              <dt class="inline">Next eligible check: </dt>
+              <dd class="inline">
+                <time dateTime={props.outcome.nextAt}>{formatted()}</time>
+              </dd>
+            </div>
+          )}
         </Show>
         <Show when={props.outcome.failureClass}>
-          <div>
-            <dt class="inline">Failure category: </dt>
-            <dd class="inline">{props.outcome.failureClass!.replaceAll('_', ' ')}</dd>
-          </div>
+          {(failureClass) => (
+            <div>
+              <dt class="inline">Failure category: </dt>
+              <dd class="inline">{getAlertDeliveryLogFailureClassLabel(failureClass())}</dd>
+            </div>
+          )}
         </Show>
       </dl>
       <Show when={props.outcome.diagnostic}>
@@ -203,6 +217,7 @@ export function AlertDeliveryRehearsal(props: {
   const [level, setLevel] = createSignal<DeliveryRehearsal['level']>('warning');
   const [tags, setTags] = createSignal('');
   const [loading, setLoading] = createSignal(true);
+  const [refreshing, setRefreshing] = createSignal(false);
   const [busy, setBusy] = createSignal(false);
   const [error, setError] = createSignal('');
   const [unavailable, setUnavailable] = createSignal(false);
@@ -237,12 +252,13 @@ export function AlertDeliveryRehearsal(props: {
     );
     setSelected(run);
   };
-  const refresh = async () => {
+  const refresh = async (manual = false) => {
     if (!current()) return;
     const sequence = ++readSequence;
     const version = selectionVersion;
     const requestedLink = linkedRequestID;
     const wantedID = linkedRequestID || (!pendingRequest ? selected()?.id : undefined);
+    if (manual) setRefreshing(true);
     try {
       const runs = await NotificationsAPI.listRehearsals(requestOptions);
       if (!current() || sequence !== readSequence) return;
@@ -272,7 +288,10 @@ export function AlertDeliveryRehearsal(props: {
         if (requestedLink) focusReport(requestedLink, version);
       }
     } finally {
-      if (current() && sequence === readSequence) setLoading(false);
+      if (current() && sequence === readSequence) {
+        setLoading(false);
+        setRefreshing(false);
+      }
     }
   };
   const start = async () => {
@@ -378,8 +397,9 @@ export function AlertDeliveryRehearsal(props: {
         <Button
           size="sm"
           aria-label="Refresh rehearsal"
-          disabled={busy()}
-          onClick={() => void refresh()}
+          isLoading={refreshing()}
+          disabled={busy() || refreshing()}
+          onClick={() => void refresh(true)}
         >
           Refresh
         </Button>
@@ -508,11 +528,21 @@ export function AlertDeliveryRehearsal(props: {
                       ref={reportHeading}
                       tabIndex={-1}
                       class="text-base font-semibold"
-                      aria-label={`Delivery results. Rehearsal started ${new Date(run().createdAt).toLocaleString()}`}
+                      aria-label={
+                        formatRehearsalTimestamp(run().createdAt)
+                          ? `Delivery results. Rehearsal started ${formatRehearsalTimestamp(run().createdAt)}`
+                          : 'Delivery results'
+                      }
                     >
                       Delivery results
                     </h3>
-                    <p class="text-xs text-muted">{new Date(run().createdAt).toLocaleString()}</p>
+                    <Show when={formatRehearsalTimestamp(run().createdAt)}>
+                      {(formatted) => (
+                        <p class="text-xs text-muted">
+                          <time dateTime={run().createdAt}>{formatted()}</time>
+                        </p>
+                      )}
+                    </Show>
                     <p class="break-words text-xs text-muted">
                       {run().level} ·{' '}
                       {run().tags.length ? run().tags.join(', ') : 'No routing tags'}
@@ -597,8 +627,18 @@ export function AlertDeliveryRehearsal(props: {
                     when={!run().recoveredAt}
                     fallback={
                       <p>
-                        Recovery requested {new Date(run().recoveredAt!).toLocaleString()}. Pending
-                        deliveries continue under your saved policies.
+                        <Show
+                          when={formatRehearsalTimestamp(run().recoveredAt)}
+                          fallback="Recovery requested. Pending deliveries continue under your saved policies."
+                        >
+                          {(formatted) => (
+                            <>
+                              Recovery requested{' '}
+                              <time dateTime={run().recoveredAt}>{formatted()}</time>. Pending
+                              deliveries continue under your saved policies.
+                            </>
+                          )}
+                        </Show>
                       </p>
                     }
                   >
@@ -639,13 +679,15 @@ export function AlertDeliveryRehearsal(props: {
                 >
                   <Show when={selectedOutsideHistory()}>
                     <option value={selected()!.id}>
-                      Linked rehearsal · {new Date(selected()!.createdAt).toLocaleString()}
+                      Linked rehearsal ·{' '}
+                      {formatRehearsalTimestamp(selected()!.createdAt) ?? 'Time unavailable'}
                     </option>
                   </Show>
                   <For each={history()}>
                     {(run) => (
                       <option value={run.id}>
-                        {new Date(run.createdAt).toLocaleString()} · {run.level}
+                        {formatRehearsalTimestamp(run.createdAt) ?? 'Time unavailable'} ·{' '}
+                        {run.level}
                         {run.recoveredAt ? ' · recovery requested' : ' · current'}
                       </option>
                     )}

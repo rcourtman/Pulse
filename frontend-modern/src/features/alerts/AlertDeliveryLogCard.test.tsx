@@ -1,5 +1,5 @@
 import { createSignal } from 'solid-js';
-import { cleanup, render, screen } from '@solidjs/testing-library';
+import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { NotificationDeliveryLog, Webhook } from '@/api/notifications';
@@ -588,6 +588,124 @@ describe('AlertDeliveryLogCard', () => {
     expect(refresh.className).toContain('focus-visible:ring-2');
     expect(refresh.className).toContain('border-border');
     expect(refresh.className).toContain('text-base-content');
+    expect(refresh).toHaveAttribute('aria-busy', 'false');
+    expect(refresh.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
     expect(container.innerHTML).not.toMatch(/(?:text|bg|border|divide)-gray-/);
+  });
+
+  it('shows held explanations visibly, retry attempt counts, and expandable multi-alert batches', () => {
+    const heldEvents: AlertEvent[] = [
+      {
+        id: 41,
+        occurredAt: '2026-12-06T12:27:00Z',
+        type: 'notification_deferred',
+        alertId: 'pve-node-2::cpu',
+        resourceName: 'pve-node-2',
+        alertType: 'cpu',
+        reason: 'quiet_hours:performance',
+        message: 'Notification deferred by quiet hours; the queue replays it at 07:00 UTC.',
+      },
+    ];
+    render(() => (
+      <AlertDeliveryLogCard
+        log={log}
+        unavailable={false}
+        refreshing={false}
+        onRefresh={vi.fn()}
+        webhooks={webhooks}
+        heldEvents={heldEvents}
+      />
+    ));
+
+    expect(
+      screen.getByText('Notification deferred by quiet hours; the queue replays it at 07:00 UTC.'),
+    ).toBeVisible();
+    expect(screen.getByText('3 attempts')).toBeInTheDocument();
+
+    const batchToggle = screen.getByRole('button', { name: 'vm-offline-101 +1 more' });
+    expect(batchToggle).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByText('vm-offline-102')).not.toBeInTheDocument();
+
+    fireEvent.click(batchToggle);
+    expect(batchToggle).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByText('vm-offline-101')).toBeInTheDocument();
+    expect(screen.getByText('vm-offline-102')).toBeInTheDocument();
+  });
+
+  it('filters mixed delivery activity by outcome and recovers inline when a refresh empties the filter', () => {
+    const [currentLog, setCurrentLog] = createSignal<NotificationDeliveryLog>(log);
+    const heldEvents: AlertEvent[] = [
+      {
+        id: 42,
+        occurredAt: '2026-12-06T12:27:00Z',
+        type: 'notification_suppressed',
+        alertId: 'pve-node-1::temp',
+        resourceName: 'pve-node-1',
+        alertType: 'temperature',
+        reason: 'flapping',
+        message: 'Notification suppressed: alert is flapping.',
+      },
+    ];
+    render(() => (
+      <AlertDeliveryLogCard
+        log={currentLog()}
+        unavailable={false}
+        refreshing={false}
+        onRefresh={vi.fn()}
+        webhooks={webhooks}
+        heldEvents={heldEvents}
+      />
+    ));
+
+    const filterGroup = screen.getByRole('group', { name: 'Filter delivery activity' });
+    expect(filterGroup).toBeInTheDocument();
+    const problemsBtn = screen.getByRole('button', { name: 'Failures & retries (1)' });
+    const heldBtn = screen.getByRole('button', { name: 'Held & deferred (1)' });
+    const sentBtn = screen.getByRole('button', { name: 'Sent (1)' });
+
+    problemsBtn.focus();
+    fireEvent.click(problemsBtn);
+    expect(problemsBtn).toHaveAttribute('aria-pressed', 'true');
+    expect(problemsBtn).toHaveFocus();
+    expect(screen.getAllByRole('listitem')).toHaveLength(1);
+    expect(screen.getByText('Ops Discord')).toBeInTheDocument();
+    expect(screen.queryByText('Email')).not.toBeInTheDocument();
+
+    fireEvent.click(heldBtn);
+    expect(screen.getAllByRole('listitem')).toHaveLength(1);
+    expect(screen.getByText('pve-node-1 (temperature)')).toBeInTheDocument();
+
+    fireEvent.click(sentBtn);
+    expect(screen.getAllByRole('listitem')).toHaveLength(1);
+    expect(screen.getByText('Email')).toBeInTheDocument();
+
+    // Switch to Failures & retries, then clear failures on refresh
+    fireEvent.click(problemsBtn);
+    setCurrentLog({ ...log, entries: [log.entries[1]] });
+    expect(screen.getByText('No delivery activity matches this filter.')).toBeInTheDocument();
+    expect(screen.queryByRole('list')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show all activity' }));
+    expect(screen.getAllByRole('listitem')).toHaveLength(2);
+    expect(screen.getByText('Email')).toBeInTheDocument();
+  });
+
+  it('omits bogus year-1 timestamps when a Go zero-time is present in activity rows', () => {
+    const { container } = render(() => (
+      <AlertDeliveryLogCard
+        log={{
+          ...log,
+          entries: [{ ...log.entries[1], timestamp: '0001-01-01T00:00:00Z' }],
+        }}
+        unavailable={false}
+        refreshing={false}
+        onRefresh={vi.fn()}
+        webhooks={webhooks}
+      />
+    ));
+
+    expect(screen.getByText('Time unavailable')).toBeInTheDocument();
+    expect(container.querySelector('time')).toBeNull();
+    expect(container.textContent).not.toMatch(/1\/1\/1|0001/);
   });
 });

@@ -58,24 +58,38 @@ describe('describeAlertDeliveryStatus', () => {
     expect(line?.label).not.toContain('next');
   });
 
-  it.each([undefined, '', 'invalid'])(
-    'does not invent dispatch for timestamp %s',
-    (lastNotified) => {
-      expect(describeAlertDeliveryStatus(baseDiagnosis({ lastNotified }), false)?.label).toBe(
-        'Notification pending',
-      );
-      expect(
-        describeAlertDeliveryStatus(
-          baseDiagnosis({
-            status: 'suppressed',
-            reason: 'cooldown',
-            lastNotified,
-          }),
-          false,
-        )?.label,
-      ).toBe('Waiting for cooldown');
-    },
-  );
+  it.each([
+    undefined,
+    '',
+    'invalid',
+    '0001-01-01T00:00:00Z',
+    '0001-01-01T00:00:00.000000000+00:00',
+  ])('does not invent dispatch for timestamp %s', (lastNotified) => {
+    expect(describeAlertDeliveryStatus(baseDiagnosis({ lastNotified }), false)?.label).toBe(
+      'Notification pending',
+    );
+    expect(
+      describeAlertDeliveryStatus(
+        baseDiagnosis({
+          status: 'suppressed',
+          reason: 'cooldown',
+          lastNotified,
+          nextEligibleAt: lastNotified,
+        }),
+        false,
+      )?.label,
+    ).toBe('Waiting for cooldown');
+    expect(
+      describeAlertDeliveryStatus(
+        baseDiagnosis({
+          status: 'suppressed',
+          reason: 'suppression_window',
+          suppressedUntil: lastNotified,
+        }),
+        false,
+      )?.label,
+    ).toBe('Notifications paused');
+  });
 
   it('shows pending when eligible but never notified', () => {
     const line = describeAlertDeliveryStatus(baseDiagnosis({}), false);
@@ -154,7 +168,7 @@ describe('current holds take precedence over historic dispatch', () => {
     ).toEqual({ label, tone });
   });
 
-  it.each([undefined, '', 'invalid'])(
+  it.each([undefined, '', 'invalid', '0001-01-01T00:00:00Z'])(
     'keeps quiet hours visible without a valid replay time (%s)',
     (quietHoursReplayAt) => {
       expect(

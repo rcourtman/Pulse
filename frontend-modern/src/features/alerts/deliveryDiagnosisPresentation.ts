@@ -36,9 +36,9 @@ export const describeAlertEventReason = (reason?: string): string => {
 };
 
 const formatShortTime = (value?: string): string | null => {
-  if (!value) return null;
+  if (!value || value.trim().startsWith('0001-')) return null;
   const parsed = new Date(value);
-  if (Number.isNaN(parsed.getTime())) return null;
+  if (Number.isNaN(parsed.getTime()) || parsed.getUTCFullYear() <= 1) return null;
   return parsed.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 };
 

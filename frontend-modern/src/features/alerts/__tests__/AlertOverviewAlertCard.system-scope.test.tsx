@@ -680,5 +680,70 @@ describe('Pulse system-alert overview scope', () => {
       expect(timeline.className).toContain('min-h-11');
       expect(timeline.className).toContain('focus-visible:ring-2');
     });
+
+    it('renders semantic <time> for start/snooze timestamps and omits Go zero-time metadata', () => {
+      const zeroStartAlert = makeSystemAlert('cpu', {
+        id: 'resource-cpu-zero-start',
+        resourceId: 'vm-101',
+        resourceName: 'web-edge-01',
+        startTime: '0001-01-01T00:00:00Z',
+        metadata: { resourceType: 'vm' },
+      });
+      const { container } = render(() => (
+        <AlertOverviewAlertCard
+          alert={zeroStartAlert}
+          state={state}
+          timelineState={timelineState}
+        />
+      ));
+      const zeroTimeEl = container.querySelector('time');
+      expect(zeroTimeEl).not.toBeNull();
+      expect(zeroTimeEl).not.toHaveAttribute('datetime');
+      expect(zeroTimeEl).not.toHaveAttribute('title');
+      expect(container.textContent).not.toMatch(/1\/1\/1|0001/);
+
+      cleanup();
+
+      const futureExpiry = new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString();
+      const validSnoozeAlert = makeSystemAlert('cpu', {
+        id: 'resource-cpu-valid-snooze',
+        resourceId: 'vm-101',
+        resourceName: 'web-edge-01',
+        startTime: '2026-12-06T12:00:00Z',
+        metadata: { resourceType: 'vm' },
+        operationalRecord: {
+          id: 'op-cpu-valid-snooze',
+          canonicalSpecId: 'spec-cpu',
+          subjectResourceId: 'vm-101',
+          state: 'suppressed',
+          severity: 'warning',
+          firstObservedAt: '2026-12-06T12:00:00Z',
+          lastObservedAt: '2026-12-06T12:05:00Z',
+          stateChangedAt: '2026-12-06T12:05:00Z',
+          evidenceIds: [],
+          causeKey: 'cpu',
+          relatedResourceIds: [],
+          suppression: {
+            at: '2026-12-06T12:05:00Z',
+            by: 'admin',
+            reason: 'maintenance',
+            expiresAt: futureExpiry,
+          },
+        },
+      });
+      const validResult = render(() => (
+        <AlertOverviewAlertCard
+          alert={validSnoozeAlert}
+          state={state}
+          timelineState={timelineState}
+        />
+      ));
+      expect(
+        validResult.container.querySelector('time[datetime="2026-12-06T12:00:00Z"]'),
+      ).not.toBeNull();
+      expect(
+        validResult.container.querySelector(`time[datetime="${futureExpiry}"]`),
+      ).toHaveTextContent(/Snoozed until/);
+    });
   });
 });
