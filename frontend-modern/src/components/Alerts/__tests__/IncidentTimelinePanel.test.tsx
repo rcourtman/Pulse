@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
 import { createSignal } from 'solid-js';
 import { IncidentTimelinePanel } from '../IncidentTimelinePanel';
+import { setActiveLocale } from '@/i18n';
 import { aiAvailabilityStore } from '@/stores/aiAvailability';
 import type { Incident } from '@/types/api';
 
@@ -293,5 +294,39 @@ describe('IncidentTimelinePanel', () => {
     expect(refreshButton).toHaveTextContent('Refreshing...');
     expect(screen.getByText('Command executed')).toBeInTheDocument();
     expect(screen.getByDisplayValue('draft note')).toBeInTheDocument();
+  });
+
+  it('localizes the single acknowledged status badge in non-English locales', () => {
+    setActiveLocale('de');
+    try {
+      const [filters, setFilters] = createSignal(new Set(['command']));
+      render(() => (
+        <IncidentTimelinePanel
+          timeline={() =>
+            makeTimeline({
+              status: 'open',
+              acknowledged: true,
+            })
+          }
+          loading={() => false}
+          error={() => false}
+          filters={filters}
+          setFilters={setFilters}
+          filterVariant="panel"
+          eventCardVariant="alt"
+          noteDraft={() => ''}
+          onNoteDraftChange={() => undefined}
+          noteSaving={() => false}
+          onSaveNote={() => undefined}
+          onRetry={() => undefined}
+        />
+      ));
+
+      expect(screen.getByText('bestaetigt')).toBeInTheDocument();
+      expect(screen.queryByText(/^acknowledged$/)).not.toBeInTheDocument();
+      expect(screen.queryByText(/^open$/)).not.toBeInTheDocument();
+    } finally {
+      setActiveLocale('en');
+    }
   });
 });

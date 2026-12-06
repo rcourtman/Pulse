@@ -90,7 +90,11 @@ export function IncidentTimelinePanel(props: IncidentTimelinePanelProps) {
                   <span class={getAlertIncidentTimelineHeadingClass()}>
                     {getAlertTimelineHeading()}
                   </span>
-                  <span class={statusPresentation().className}>{statusPresentation().label}</span>
+                  <span class={statusPresentation().className}>
+                    {statusPresentation().label === 'acknowledged'
+                      ? getAlertTimelineAcknowledgedLabel()
+                      : statusPresentation().label}
+                  </span>
                   <Show
                     when={
                       loadedTimeline().acknowledged && statusPresentation().label !== 'acknowledged'

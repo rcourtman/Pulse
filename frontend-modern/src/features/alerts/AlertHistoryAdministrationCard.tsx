@@ -1,5 +1,6 @@
 import { Show, createEffect, createSignal } from 'solid-js';
 
+import { Button } from '@/components/shared/Button';
 import {
   getAlertAdministrationClearHistoryCancelLabel,
   getAlertAdministrationClearHistoryConfirmLabel,
@@ -57,16 +58,17 @@ export function AlertHistoryAdministrationCard(props: AlertHistoryAdministration
                 {getAlertAdministrationClearHistoryWarning()}
               </p>
               <div class="flex shrink-0 flex-wrap items-center gap-2">
-                <button
-                  type="button"
+                <Button
+                  variant="secondary"
+                  size="sm"
                   disabled={clearing()}
                   onClick={() => setConfirmingClear(false)}
-                  class="min-h-11 rounded-md border border-border bg-surface px-3 py-1.5 text-xs font-medium text-base-content transition-colors hover:bg-surface-hover focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-50 sm:min-h-0"
                 >
                   {getAlertAdministrationClearHistoryCancelLabel()}
-                </button>
-                <button
-                  type="button"
+                </Button>
+                <Button
+                  variant="danger"
+                  size="sm"
                   disabled={clearing()}
                   aria-busy={clearing()}
                   onClick={() => {
@@ -74,10 +76,9 @@ export function AlertHistoryAdministrationCard(props: AlertHistoryAdministration
                       setConfirmingClear(false);
                     });
                   }}
-                  class="min-h-11 rounded-md border border-red-600 bg-red-600 px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-red-700 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-red-500 disabled:opacity-50 sm:min-h-0 dark:border-red-500 dark:bg-red-700 dark:hover:bg-red-600"
                 >
                   {getAlertAdministrationClearHistoryConfirmLabel(clearing())}
-                </button>
+                </Button>
               </div>
             </div>
           </Show>
