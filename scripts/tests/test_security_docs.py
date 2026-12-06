@@ -595,6 +595,58 @@ class SecurityDocsTest(unittest.TestCase):
         ):
             self.assertIn(marker, outbound_http)
 
+    def test_host_local_agent_security_opt_outs_match_runtime(self):
+        source = DOC.read_text(encoding="utf-8")
+        self.assertEqual(
+            DOC.read_bytes(),
+            (ROOT / "frontend-modern/public/docs/SECURITY.md").read_bytes(),
+        )
+        guide = " ".join(source.split())
+
+        for phrase in (
+            "pvesh get /cluster/status",
+            "/root/.ssh/id_ed25519",
+            "/root/.ssh/id_rsa",
+            "8 seconds per peer and 15 seconds total",
+            "--disable-cluster-peer-sensors",
+            "PULSE_DISABLE_CLUSTER_PEER_SENSORS=true",
+            "Centralized agent profiles cannot override this local opt-out.",
+            "docs/TEMPERATURE_MONITORING.md#proxmox-cluster-peer-sensor-collection",
+            "Host-local Docker registry credentials",
+            "X-Registry-Auth",
+            "Those credentials stay on the agent host and are never sent to the Pulse server.",
+            "--disable-registry-credentials",
+            "PULSE_DISABLE_REGISTRY_CREDENTIALS=true",
+            "docs/AGENT_SECURITY.md#agent-privilege-model",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, guide)
+
+        agent_main = (ROOT / "cmd/pulse-agent/main.go").read_text(encoding="utf-8")
+        for marker in (
+            "PULSE_DISABLE_CLUSTER_PEER_SENSORS",
+            '"disable-cluster-peer-sensors"',
+            "PULSE_DISABLE_REGISTRY_CREDENTIALS",
+            '"disable-registry-credentials"',
+        ):
+            self.assertIn(marker, agent_main)
+
+        cluster_sensors = (
+            ROOT / "internal/hostagent/cluster_sensors.go"
+        ).read_text(encoding="utf-8")
+        for marker in (
+            "clusterSensorsPerPeerTimeout = 8 * time.Second",
+            "clusterSensorsTotalBudget    = 15 * time.Second",
+            '"/root/.ssh/id_ed25519"',
+            '"/root/.ssh/id_rsa"',
+        ):
+            self.assertIn(marker, cluster_sensors)
+
+        docker_agent = (ROOT / "internal/dockeragent/agent.go").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("if cfg.DisableRegistryCredentials {", docker_agent)
+
 
 if __name__ == "__main__":
     unittest.main()
