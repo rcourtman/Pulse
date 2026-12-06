@@ -131,7 +131,9 @@ re-announcing the status region). Initial pending
 discovery with no error and unrelated non-PMG source stalls stay quiet. The
 table keeps the retained mail, quarantine and node queue counts visible so you
 do not lose the last known figures, labels the row **Readings stale** (adding
-the last-report age as **Readings stale · `<age>`** when known), and takes the
+the last-report age as **Readings stale · `<age>`** when known, ticking live in
+lockstep with the top banner from the gateway's own last Mail Gateway reading
+while ignoring linked-agent timestamps and unset timestamps), and takes the
 gateway out of **Healthy** into **Degraded** in the status filter. Searching for
 `readings stale`, `stale data`, or text from the collection error matches
 affected gateways:
@@ -143,9 +145,11 @@ affected gateways:
 - **Row details separate quiet polls from PMG faults:** Expanding the row shows
   **Readings stale. Showing the last poll.** together with the collection-error
   or report-age detail (such as `PMG collection error: ...` or `No PMG report
-  for <age>`) and any actual PMG-reported degradation reason (such as unhealthy
-  cluster nodes, queue backlog or non-healthy connection health), without
-  attributing a quiet poll to PMG itself. Inside a stale gateway drawer, cluster
+  for <age>`), ticking live in lockstep with the top banner without
+  re-announcing the notice to screen readers, alongside any actual PMG-reported
+  degradation reason (such as unhealthy cluster nodes, queue backlog or
+  non-healthy connection health), without attributing a quiet poll to PMG
+  itself. Inside a stale gateway drawer, cluster
   nodes that were last reported online are demoted from green **Online** to
   neutral **Last reported online** so stale cluster nodes do not read as
   currently green.
