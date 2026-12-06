@@ -62,7 +62,7 @@ integration against their own vCenter before production use.
 - [Set up alerting](ALERTING.md): rules, destinations, delivery checks,
   acknowledgement, snooze, recovery, and an independent watchdog for Pulse.
 - [Check websites, services and devices](AVAILABILITY.md): local checks,
-  Pro remote observation locations, and what each check can establish.
+  Pro and Business remote observation locations, and what each check can establish.
 - [See everything on one map](MAP.md): what the map draws, how apps are
   recognised, and how to add your router, switch or access point.
 - [Metrics history](METRICS_HISTORY.md)
@@ -87,7 +87,7 @@ integration against their own vCenter before production use.
 
 Patrol watch-only analysis is available on Community with a local model or the
 operator's own provider. Investigation and governed fixes require the relevant
-Pulse Pro capabilities.
+Pro or Business capabilities.
 
 ## Security, privacy, and access
 

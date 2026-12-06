@@ -13,8 +13,10 @@ Kubernetes, TrueNAS et l'infrastructure associée. Community inclut gratuitement
 la supervision de base, 90 jours d'historique, le SSO et Pulse Patrol en mode
 observation seule avec votre propre fournisseur ou modèle local. Pro ajoute
 l'analyse des causes racines par Patrol, des workflows de remédiation
-sécurisés, le RBAC, l'audit logging, les rapports et les profils d'agents
-centralisés.
+sécurisés, le RBAC (jusqu'à 3 postes d'équipe), l'audit logging, les rapports
+et les profils d'agents centralisés. Business inclut toutes les fonctions Pro
+sans plafond de postes pour les équipes ainsi que la personnalisation de marque
+dans l'application et les rapports PDF.
 
 Relay n'est plus commercialisé. Les abonnés Relay existants bénéficient des
 fonctions Pro à leur tarif actuel tant que leur abonnement se poursuit. Les
@@ -25,11 +27,11 @@ un tunnel. Pour recevoir les alertes sur votre téléphone, ajoutez une
 destination ntfy, Gotify ou Pushover et ouvrez Pulse dans le navigateur de
 votre téléphone.
 
-## Clients payants Relay, Pro et legacy
+## Clients payants Relay, Pro, Business et legacy
 
 Les assets des GitHub Releases et l'image Docker publique `rcourtman/pulse`
 sont des builds Community. Activez votre licence dans
-**Settings → System → Plans & Billing** (**Plan** → **License recovery**) pour débloquer les fonctions Pro.
+**Settings → System → Plans & Billing** (**Plan** → **License recovery**) pour débloquer les fonctions Pro ou Business.
 
 Ces builds Community n'incluent pas les hooks d'exécution privés de Pulse Pro
 pour Audit Log, Audit Webhooks, RBAC et governed remediation. Après activation,
@@ -182,8 +184,9 @@ sauvegarde et ne désactivez pas le gel pour tester un problème de supervision.
 - [Configuration](../../CONFIGURATION.md) pour l'authentification, les
   notifications et les paramètres système.
 - [Troubleshooting](../../TROUBLESHOOTING.md) pour les journaux et les problèmes
-  courants.
+  courants, dont [Stalled dashboard or stale readings](../../TROUBLESHOOTING.md#health-is-green-but-the-dashboard-is-stalled)
+  et [Platform stale-reading banners](../../UNIFIED_RESOURCES.md#platform-stale-reading-banners).
 - [Agent Security](../../AGENT_SECURITY.md) pour les privilèges des agents, les
   options Proxmox API-only et la vérification des signatures.
-- [Plans and entitlements](../../PULSE_PRO.md) pour Community, Relay, Pro et
-  Cloud.
+- [Plans and entitlements](../../PULSE_PRO.md) pour Community, Pro, Business,
+  Relay et Cloud.

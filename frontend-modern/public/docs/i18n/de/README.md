@@ -12,8 +12,10 @@ Pulse ist ein self-hosted Monitoring-Arbeitsbereich für Proxmox, Docker,
 Kubernetes, TrueNAS und verwandte Infrastruktur. Community deckt das
 Kernmonitoring, 90 Tage Verlauf, SSO und Pulse Patrol im Watch-only-Modus mit
 eigenem Anbieter oder lokalem Modell kostenlos ab. Pro ergänzt
-Patrol-Ursachenanalyse, sichere Remediation-Workflows, RBAC, Audit Logging,
-Reporting und zentrale Agent-Profile.
+Patrol-Ursachenanalyse, sichere Remediation-Workflows, RBAC (bis zu 3
+Team-Plätze), Audit Logging, Reporting und zentrale Agent-Profile. Business
+enthält alle Pro-Funktionen ohne Sitzplatzbegrenzung für Teams sowie eigenes
+Branding für Anwendung und PDF-Berichte.
 
 Relay wird nicht mehr verkauft. Bestehende Relay-Abonnenten erhalten
 Pro-Funktionen zum bisherigen Preis, solange ihr Abonnement weiterläuft.
@@ -23,11 +25,11 @@ Remote-Zugriff auf die Weboberfläche nutze ein eigenes VPN oder einen Tunnel.
 Für Warnmeldungen auf dem Telefon füge ein Ziel für ntfy, Gotify oder Pushover
 hinzu und öffne Pulse im Browser deines Telefons.
 
-## Bezahlte Relay-, Pro- und Legacy-Kunden
+## Bezahlte Relay-, Pro-, Business- und Legacy-Kunden
 
 GitHub-Release-Assets und das öffentliche Docker-Image `rcourtman/pulse` sind
 Community-Builds. Aktiviere deinen Lizenzschlüssel unter
-**Settings → System → Plans & Billing** (**Plan** → **License recovery**), um Pro-Funktionen freizuschalten.
+**Settings → System → Plans & Billing** (**Plan** → **License recovery**), um Pro- oder Business-Funktionen freizuschalten.
 
 Diese Community-Builds enthalten nicht die privaten Pulse-Pro-Runtime-Hooks
 für Audit Log, Audit Webhooks, RBAC und governed remediation. Nach der
@@ -174,8 +176,10 @@ löschen oder Freeze deaktivieren, um ein Monitoringproblem zu testen.
 - [Installation Guide](../../INSTALL.md) für vollständige Installationspfade.
 - [Configuration](../../CONFIGURATION.md) für Authentifizierung,
   Benachrichtigungen und Systemeinstellungen.
-- [Troubleshooting](../../TROUBLESHOOTING.md) für Logs und häufige Probleme.
+- [Troubleshooting](../../TROUBLESHOOTING.md) für Logs und häufige Probleme,
+  einschließlich [Stalled dashboard or stale readings](../../TROUBLESHOOTING.md#health-is-green-but-the-dashboard-is-stalled)
+  und [Platform stale-reading banners](../../UNIFIED_RESOURCES.md#platform-stale-reading-banners).
 - [Agent Security](../../AGENT_SECURITY.md) für Agent-Rechte,
   Proxmox-API-only-Optionen und Signaturprüfung.
-- [Plans and entitlements](../../PULSE_PRO.md) für Community, Relay, Pro und
-  Cloud.
+- [Plans and entitlements](../../PULSE_PRO.md) für Community, Pro, Business,
+  Relay und Cloud.
