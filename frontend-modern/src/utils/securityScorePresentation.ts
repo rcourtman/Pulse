@@ -249,7 +249,9 @@ export function getSecurityFeatureStatePresentation(
 ): SecurityFeatureStatePresentation {
   return {
     label: enabled ? 'Yes' : 'No',
-    className: enabled ? 'text-green-600' : 'text-red-600',
+    className: enabled
+      ? 'font-medium text-emerald-700 dark:text-emerald-300'
+      : 'font-medium text-red-700 dark:text-red-300',
   };
 }
 
