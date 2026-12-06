@@ -743,6 +743,69 @@ class APIReferenceRoutesTest(unittest.TestCase):
             self.assertIn(phrase, prose)
         self.assertEqual(read("frontend-modern/public/docs/API.md"), self.doc)
 
+    def test_connection_probe_runtime_display_and_telemetry_control_routes_match_source(self) -> None:
+        reg_src = read("internal/api/router_routes_registration.go")
+        probe_handler_src = read("internal/api/connections_handlers.go")
+        probe_src = read("internal/api/connections_probe.go")
+        display_src = read("internal/api/runtime_display.go")
+        settings_src = read("internal/api/system_settings.go")
+
+        for token in (
+            'r.mux.HandleFunc("/api/runtime/display", RequireAuth(r.config, RequireScope(config.ScopeMonitoringRead, r.systemSettingsHandler.HandleGetRuntimeDisplay)))',
+            'r.mux.HandleFunc("/api/connections/probe", func(w http.ResponseWriter, req *http.Request) {',
+            'RequireOrgAdmin(r.config, RequireScope(config.ScopeSettingsWrite, r.connectionsHandlers.HandleProbe))(w, req)',
+            'r.mux.HandleFunc("/api/system/settings/telemetry-preview", RequireAdmin(r.config, RequireScope(config.ScopeSettingsRead, r.systemSettingsHandler.HandleGetTelemetryPreview)))',
+            'r.mux.HandleFunc("/api/system/settings/telemetry-reset-id", RequireAdmin(r.config, RequireScope(config.ScopeSettingsWrite, r.systemSettingsHandler.HandleResetTelemetryID)))',
+        ):
+            self.assertIn(token, reg_src)
+
+        for token in (
+            'r.Body = http.MaxBytesReader(w, r.Body, 4*1024)',
+            'refuseTenantOutboundDestination(w, r, host)',
+            '"invalid_address"',
+        ):
+            self.assertIn(token, probe_handler_src)
+
+        for token in (
+            'probeDialTimeout     = 2 * time.Second',
+            'probeTotalBudget     = 3 * time.Second',
+            'probeMaxConcurrent   = 5',
+            'probeMaxAddressBytes = 512',
+            'hints["fingerprint"] = "SHA256:" + hex.EncodeToString(sum[:])',
+        ):
+            self.assertIn(token, probe_src)
+
+        for token in (
+            'Theme                      string `json:"theme"`',
+            'FullWidthMode              bool   `json:"fullWidthMode"`',
+            'DisableDockerUpdateActions bool   `json:"disableDockerUpdateActions"`',
+            'TelemetryEnabled           bool   `json:"telemetryEnabled"`',
+            'ReduceProUpsellNoise       bool   `json:"reduceProUpsellNoise"`',
+            'PVEPollingInterval int `json:"pvePollingInterval"`',
+        ):
+            self.assertIn(token, display_src)
+
+        for token in (
+            'func (h *SystemSettingsHandler) HandleGetTelemetryPreview(',
+            'func (h *SystemSettingsHandler) HandleResetTelemetryID(',
+            '"telemetry_unavailable"',
+        ):
+            self.assertIn(token, settings_src)
+
+        prose = " ".join(self.doc.split())
+        for phrase in (
+            "`POST /api/connections/probe` (org admin, `settings:write`)",
+            "`hints.fingerprint` (`SHA256:...`)",
+            "`connections_unavailable`",
+            "`GET /api/system/settings/telemetry-preview` (instance admin, `settings:read`)",
+            "`POST /api/system/settings/telemetry-reset-id` (instance admin, `settings:write`)",
+            "`telemetry_unavailable`",
+            "`GET /api/runtime/display`",
+            "`pvePollingInterval`",
+        ):
+            self.assertIn(phrase, prose)
+        self.assertEqual(read("frontend-modern/public/docs/API.md"), self.doc)
+
     def test_negative_controls_fail_when_reference_or_code_drift(self) -> None:
         # An invented scope on a route line is reported.
         drifted = self.doc.replace("`POST /api/availability-history` (`monitoring:read`)",

@@ -641,6 +641,15 @@ with `settings:read` on the token:
 pulse_api GET /api/connections
 ```
 
+#### Probe Connection Address
+`POST /api/connections/probe` (org admin, `settings:write`)
+
+Statelessly fingerprints a host address before credential entry and persists no configuration. Accepts a JSON body up to 4 KiB (`{"address": "..."}`, address up to 512 bytes, in `host`, `host:port`, `ip`, `ip:port`, or `scheme://host[:port]` form).
+
+- Probes HTTPS targets for Proxmox VE (`8006`, `/`), Proxmox Backup Server (`8007`, `/`), Proxmox Mail Gateway (`8006`, `/`), VMware vCenter (`443`, `/sdk/vimServiceVersions.xml`), and TrueNAS (`443`, `/api/v2.0/system/product_name`), narrowing to targets matching the supplied port when an explicit port is given.
+- Caps each candidate dial at 2 seconds and the whole request at 3 seconds (up to 5 concurrent probes). Returns `{"candidates": [{"type", "host", "port", "hints"}], "probedMs": ...}` with each matched peer's leaf certificate SHA-256 fingerprint in `hints.fingerprint` (`SHA256:...`) without trusting or saving it. Unmatched or timed-out targets are omitted rather than failing the request.
+- Returns `400` (`invalid_request` / `invalid_address`) for malformed or disallowed addresses, enforces tenant outbound destination restrictions on non-default organizations, returns `405` for non-`POST` methods, and returns `503` (`connections_unavailable`) if the connections service is unavailable.
+
 ### Unified Action Planning
 
 The existing action API separates planning, approval and execution. Run these
@@ -1857,6 +1866,10 @@ Updates provided system settings fields (partial JSON patch). Requires instance 
 - Including `enableProxmoxGuestDockerInventory` (with any value) while `PULSE_ENABLE_PROXMOX_GUEST_DOCKER_INVENTORY` locks it returns HTTP `400` (`env_override`).
 - Sending `autoUpdateEnabled: true` on `updateChannel: "rc"` without `autoUpdatePreviewConsent: true` (or on Pulse Pro without `autoUpdateProConsent: true`) normalizes `autoUpdateEnabled` back to `false`.
 
+### Telemetry Preview and Install ID Reset
+- `GET /api/system/settings/telemetry-preview` (instance admin, `settings:read`): returns `{"enabled": <bool>, "payload": ...}` with the exact anonymous heartbeat payload Pulse would send under the current runtime telemetry configuration, or `503` (`telemetry_unavailable`) when telemetry preview is unavailable.
+- `POST /api/system/settings/telemetry-reset-id` (instance admin, `settings:write`): rotates the local anonymous telemetry install ID immediately and returns the refreshed `{"enabled": <bool>, "payload": ...}` preview, or `503` (`telemetry_unavailable`) when telemetry reset is unavailable.
+
 ### Legacy System Settings (Read Only)
 `GET /api/config/system` (instance admin, `settings:read`)
 Legacy system settings endpoint (read-only, `GET` only).
@@ -2213,6 +2226,10 @@ Returns active `capabilities`, quantitative `limits`, `hosted_mode`, `runtime` b
 ### Runtime Branding (Authenticated, `monitoring:read`)
 `GET /api/runtime/branding`
 Returns the narrow presentation-only application brand (`enabled`, `displayName`, `logoDataUrl`) so authenticated viewers can render the header without reading full system settings. Requires the `white_label` entitlement (included in Pulse Business, Enterprise, and explicitly entitled MSP runtimes); returns `{"enabled":false,"displayName":"","logoDataUrl":""}` when the runtime lacks `white_label` or no custom brand is configured. Non-`GET` methods return `405` (`method_not_allowed`).
+
+### Runtime Display Defaults (Authenticated, `monitoring:read`)
+`GET /api/runtime/display`
+Returns the narrow presentation-only slice of system settings (`theme`, `fullWidthMode`, `disableDockerUpdateActions`, `telemetryEnabled`, `reduceProUpsellNoise`, `pvePollingInterval`) so authenticated non-admin viewers and `monitoring:read` API tokens can render the app shell and effective Proxmox VE polling cadence without requiring admin `settings:read` access. Environment overrides (such as `PULSE_DISABLE_DOCKER_UPDATE_ACTIONS` and `PVE_POLLING_INTERVAL`) take precedence over persisted values, matching `GET /api/system/settings`. Non-`GET` methods return `405` (`method_not_allowed`).
 
 ### Entitlements and Commercial Posture (Authenticated)
 - `GET /api/license/entitlements`: returns the normalized entitlement payload, plan version, usage limits, runtime identity, and `payment_failed` flag for the current tenant.
