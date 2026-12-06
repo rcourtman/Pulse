@@ -124,6 +124,25 @@ class PMGDocsTest(unittest.TestCase):
         self.assertIn("(#when-readings-are-stale)", self.text)
         self.assertNotRegex(section, r"```|\b(?:curl|wget)\b|upgrade to|fixed in|beta")
 
+    def test_live_ticking_stale_ages_match_source(self):
+        summary = frontend("features/platformPage/staleSourceSummary.ts")
+        drawer = frontend("features/proxmox/ProxmoxMailGatewayDrawer.tsx")
+        table = frontend("features/proxmox/ProxmoxMailGatewayTable.tsx")
+        self.assertIn("const MIN_VALID_STALE_TIMESTAMP_MS = Date.UTC(2000, 0, 1);", summary)
+        self.assertIn("export const resolveStaleSourceAge = (", summary)
+        self.assertIn("getSourceLastReadingMs(resource, 'pmg')", drawer)
+        self.assertIn("resolveStaleSourceAge(lastReadingMs, healthStale?.age ?? null, nowMs)", drawer)
+        self.assertIn("hasStaleDisplayedInstances() ? useRelativeTimeNow() : () => undefined", table)
+        self.assertIn("getMailGatewayStaleNotice(instance, readStaleNow()())", table)
+        self.assertIn('<span aria-live="off">', table)
+        self.assertIn("{ensureStaleNoticeSentence(notice().detail)}", table)
+        section = self.guide.split("When readings are stale", 1)[1].split("Alerts", 1)[0]
+        for phrase in (
+            "ticking live in lockstep with the top banner from the gateway's own last Mail Gateway reading while ignoring linked-agent timestamps and unset timestamps",
+            "ticking live in lockstep with the top banner without re-announcing the notice to screen readers",
+        ):
+            self.assertIn(phrase, section)
+
     def test_documented_thresholds_exist_and_keep_their_units(self):
         config = (ROOT / "internal/alerts/config/types.go").read_text()
         fields = config.split("type PMGThresholdConfig struct {", 1)[1].split("\n}", 1)[0]
