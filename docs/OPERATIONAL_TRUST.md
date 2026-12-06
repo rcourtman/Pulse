@@ -219,16 +219,28 @@ Operators investigating active or past alerts in **Alerts → Overview**
 canonical incident records:
 
 - **Incident timelines** display one status badge per incident (showing open
-  acknowledged incidents as acknowledged rather than duplicating badges) and
-  keep loaded evidence on screen while **Refresh** (`Refresh timeline`) fetches
-  updates. **All** and **None** quick filters select or clear all event types,
-  and saving an incident note blocks duplicate overlapping submissions.
-- **Resource incidents** show readable alert-type and severity labels, surface
-  live last-breach details inline for open occurrences without requiring hover,
-  and provide an inline **Retry** control if loading fails. Expanding an
-  incident shows the 6 most recent matching events by default. When more events
-  match, use **Show all `<n>` events** and **Show last 6 events** to toggle the
-  full list.
+  acknowledged incidents as acknowledged rather than duplicating badges), omit
+  unset or zero-time (`0001-01-01T00:00:00Z`) `closedAt` timestamps rather than
+  rendering invalid dates, and keep loaded evidence on screen while **Refresh**
+  (`Refresh timeline`) fetches updates. **All** and **None** quick filters
+  select or clear all event types, and saving an incident note blocks duplicate
+  overlapping submissions.
+- **Resource incidents** show readable alert-type and severity labels, omit
+  unset or zero-time `closedAt` timestamps, surface live last-breach details
+  inline for open occurrences without requiring hover, and provide an inline
+  **Retry** control if loading fails. Expanding an incident shows the 6 most
+  recent matching events by default. When more events match, use **Show all
+  `<n>` events** and **Show last 6 events** to toggle the full list.
+- **Alert History durations, Alert frequency chart, and empty-state recovery:**
+  in **Alerts → History**, ongoing active alert rows and mobile cards tick their
+  duration live from the shared clock while resolved rows keep their recorded
+  duration. The **Alert frequency** chart makes each full-height period bucket
+  selectable via mouse, keyboard focus, or touch (dismissing tooltips on
+  `Escape` or blur), highlights the selected period even for 0-alert quiet
+  periods, and displays the selected period count and severity breakdown inside
+  the **Filtered Range** chip. When active filters or a quiet selected period
+  match zero alerts, **Show all periods** and **Clear filters** restore the
+  unfiltered history in one click.
 - **Per-alert snooze** in **Alerts → Overview** displays the target alert
   subject (resource name and alert type) and the calculated local expiry time
   beside each duration preset. The action tracks the live clock so **Resume**
