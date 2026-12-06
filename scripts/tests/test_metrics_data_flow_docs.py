@@ -185,6 +185,56 @@ class MetricsDataFlowDocsTests(unittest.TestCase):
             with self.subTest(vm_disk_phrase=phrase):
                 self.assertIn(phrase, vm_disk_doc)
 
+    def test_live_ticking_row_and_drawer_stale_ages_bind_frontend_sources(self) -> None:
+        guide = METRICS_DATA_FLOW_DOC.read_text(encoding="utf-8")
+        stale_summary_src = (
+            ROOT / "frontend-modern/src/features/platformPage/staleSourceSummary.ts"
+        ).read_text(encoding="utf-8")
+        resource_staleness_src = (
+            ROOT / "frontend-modern/src/features/platformPage/resourceStaleness.ts"
+        ).read_text(encoding="utf-8")
+        platform_alerts_src = (
+            ROOT / "frontend-modern/src/features/platformPage/PlatformAlertsTable.tsx"
+        ).read_text(encoding="utf-8")
+        ceph_model_src = (
+            ROOT / "frontend-modern/src/features/proxmox/proxmoxCephClusterDrawerModel.ts"
+        ).read_text(encoding="utf-8")
+        vmware_display_src = (
+            ROOT / "frontend-modern/src/utils/vmwareDisplay.ts"
+        ).read_text(encoding="utf-8")
+        vsphere_helpers_src = (
+            ROOT / "frontend-modern/src/features/vmware/vsphereStaleHelpers.tsx"
+        ).read_text(encoding="utf-8")
+        docker_model_src = (
+            ROOT / "frontend-modern/src/features/docker/dockerPageModel.ts"
+        ).read_text(encoding="utf-8")
+        docker_shared_src = (
+            ROOT / "frontend-modern/src/features/docker/DockerNativeTableShared.tsx"
+        ).read_text(encoding="utf-8")
+
+        self.assertIn("export const resolveStaleSourceAge", stale_summary_src)
+        self.assertIn("export const resolveResourceStaleAge", resource_staleness_src)
+        self.assertIn('<span aria-live="off">', platform_alerts_src)
+        self.assertIn("resolveStaleSourceAge(", ceph_model_src)
+        self.assertIn("resolveResourceStaleAge(", vmware_display_src)
+        self.assertIn('aria-live="off"', vsphere_helpers_src)
+        self.assertIn("export const resolveDockerStaleAge", docker_model_src)
+        self.assertIn("export const formatDockerStaleCueLabel", docker_model_src)
+        self.assertIn('<span class="hidden sm:inline"> data</span>', docker_shared_src)
+        self.assertIn('<span aria-live="off">', docker_shared_src)
+
+        for phrase in (
+            "Across Workloads, Proxmox Backups (**Backup servers**), Proxmox Ceph, Proxmox Mail Gateway, Kubernetes, vSphere (hosts, datastores, networks, Activity, and Health reasons), Docker native surfaces (Applications, Images, Networks, Storage, Swarm, and host drawers), and platform Active Alerts tables",
+            "Stale data · <age>",
+            "Stale · <age>",
+            "sourceStatus.<provider>.lastSeen",
+            "ignoring fresh linked-agent timestamps and unset pre-2000 zero timestamps",
+            "keeping healthy rows unsubscribed from the clock",
+            'aria-live="off"',
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, guide)
+
 
 if __name__ == "__main__":
     unittest.main()
