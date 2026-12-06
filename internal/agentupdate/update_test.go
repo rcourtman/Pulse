@@ -12,6 +12,7 @@ import (
 )
 
 func TestDetermineArch(t *testing.T) {
+	t.Parallel()
 	// Test that determineArch returns a non-empty string on common platforms
 	result := determineArch()
 
@@ -36,6 +37,7 @@ func TestDetermineArch(t *testing.T) {
 }
 
 func TestDetermineArch_Format(t *testing.T) {
+	t.Parallel()
 	result := determineArch()
 	if result == "" {
 		t.Skip("determineArch returned empty string on this platform")
@@ -55,6 +57,7 @@ func TestDetermineArch_Format(t *testing.T) {
 }
 
 func TestUnraidPersistentPath(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		agentName string
 		expected  string
@@ -84,6 +87,7 @@ func TestUnraidPersistentPath(t *testing.T) {
 }
 
 func TestQnapPersistentPath(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name      string
 		stateDir  string
@@ -127,6 +131,7 @@ func TestQnapPersistentPath(t *testing.T) {
 }
 
 func TestVerifyBinaryMagic_ELF(t *testing.T) {
+	t.Parallel()
 	if runtime.GOOS != "linux" {
 		t.Skip("ELF verification test only runs on Linux")
 	}
@@ -148,6 +153,7 @@ func TestVerifyBinaryMagic_ELF(t *testing.T) {
 }
 
 func TestVerifyBinaryMagic_InvalidELF(t *testing.T) {
+	t.Parallel()
 	if runtime.GOOS != "linux" {
 		t.Skip("ELF verification test only runs on Linux")
 	}
@@ -168,6 +174,7 @@ func TestVerifyBinaryMagic_InvalidELF(t *testing.T) {
 }
 
 func TestVerifyBinaryMagic_MachO64(t *testing.T) {
+	t.Parallel()
 	if runtime.GOOS != "darwin" {
 		t.Skip("Mach-O verification test only runs on macOS")
 	}
@@ -188,6 +195,7 @@ func TestVerifyBinaryMagic_MachO64(t *testing.T) {
 }
 
 func TestVerifyBinaryMagic_MachO32(t *testing.T) {
+	t.Parallel()
 	if runtime.GOOS != "darwin" {
 		t.Skip("Mach-O verification test only runs on macOS")
 	}
@@ -208,6 +216,7 @@ func TestVerifyBinaryMagic_MachO32(t *testing.T) {
 }
 
 func TestVerifyBinaryMagic_MachOUniversal(t *testing.T) {
+	t.Parallel()
 	if runtime.GOOS != "darwin" {
 		t.Skip("Mach-O verification test only runs on macOS")
 	}
@@ -228,6 +237,7 @@ func TestVerifyBinaryMagic_MachOUniversal(t *testing.T) {
 }
 
 func TestVerifyBinaryMagic_InvalidMachO(t *testing.T) {
+	t.Parallel()
 	if runtime.GOOS != "darwin" {
 		t.Skip("Mach-O verification test only runs on macOS")
 	}
@@ -248,6 +258,7 @@ func TestVerifyBinaryMagic_InvalidMachO(t *testing.T) {
 }
 
 func TestVerifyBinaryMagic_PE(t *testing.T) {
+	t.Parallel()
 	if runtime.GOOS != "windows" {
 		t.Skip("PE verification test only runs on Windows")
 	}
@@ -268,6 +279,7 @@ func TestVerifyBinaryMagic_PE(t *testing.T) {
 }
 
 func TestVerifyBinaryMagic_InvalidPE(t *testing.T) {
+	t.Parallel()
 	if runtime.GOOS != "windows" {
 		t.Skip("PE verification test only runs on Windows")
 	}
@@ -288,6 +300,7 @@ func TestVerifyBinaryMagic_InvalidPE(t *testing.T) {
 }
 
 func TestVerifyBinaryMagic_NonexistentFile(t *testing.T) {
+	t.Parallel()
 	err := verifyBinaryMagic("/nonexistent/path/to/binary")
 	if err == nil {
 		t.Error("verifyBinaryMagic() expected error for nonexistent file")
@@ -295,6 +308,7 @@ func TestVerifyBinaryMagic_NonexistentFile(t *testing.T) {
 }
 
 func TestVerifyBinaryMagic_TooShort(t *testing.T) {
+	t.Parallel()
 	tmpDir := t.TempDir()
 	shortPath := filepath.Join(tmpDir, "short")
 
@@ -311,6 +325,7 @@ func TestVerifyBinaryMagic_TooShort(t *testing.T) {
 }
 
 func TestVerifyBinaryMagic_EmptyFile(t *testing.T) {
+	t.Parallel()
 	tmpDir := t.TempDir()
 	emptyPath := filepath.Join(tmpDir, "empty")
 
@@ -326,6 +341,7 @@ func TestVerifyBinaryMagic_EmptyFile(t *testing.T) {
 }
 
 func TestVerifyBinaryMagic_TextFile(t *testing.T) {
+	t.Parallel()
 	// Skip on unknown platforms where verification is skipped
 	switch runtime.GOOS {
 	case "linux", "darwin", "windows":
@@ -350,6 +366,7 @@ func TestVerifyBinaryMagic_TextFile(t *testing.T) {
 }
 
 func TestIsUnraid(t *testing.T) {
+	t.Parallel()
 	// isUnraid checks for /etc/unraid-version
 	// On non-Unraid systems, this should return false
 	result := isUnraid()
@@ -364,6 +381,7 @@ func TestIsUnraid(t *testing.T) {
 }
 
 func TestConfig_Defaults(t *testing.T) {
+	t.Parallel()
 	cfg := Config{}
 
 	// Verify zero values
@@ -394,6 +412,7 @@ func TestConfig_Defaults(t *testing.T) {
 }
 
 func TestNew_DefaultCheckInterval(t *testing.T) {
+	t.Parallel()
 	cfg := Config{
 		PulseURL:       "https://pulse.example.com",
 		APIToken:       "test-token",
@@ -411,6 +430,7 @@ func TestNew_DefaultCheckInterval(t *testing.T) {
 }
 
 func TestNew_CustomCheckInterval(t *testing.T) {
+	t.Parallel()
 	cfg := Config{
 		PulseURL:       "https://pulse.example.com",
 		APIToken:       "test-token",
@@ -428,6 +448,7 @@ func TestNew_CustomCheckInterval(t *testing.T) {
 }
 
 func TestNew_NegativeCheckIntervalUsesDefault(t *testing.T) {
+	t.Parallel()
 	cfg := Config{
 		PulseURL:       "https://pulse.example.com",
 		APIToken:       "test-token",
@@ -444,6 +465,7 @@ func TestNew_NegativeCheckIntervalUsesDefault(t *testing.T) {
 }
 
 func TestNew_WithLogger(t *testing.T) {
+	t.Parallel()
 	logger := zerolog.Nop()
 	cfg := Config{
 		PulseURL:       "https://pulse.example.com",
@@ -462,6 +484,7 @@ func TestNew_WithLogger(t *testing.T) {
 }
 
 func TestNew_NilLogger(t *testing.T) {
+	t.Parallel()
 	cfg := Config{
 		PulseURL:       "https://pulse.example.com",
 		APIToken:       "test-token",
@@ -479,6 +502,7 @@ func TestNew_NilLogger(t *testing.T) {
 }
 
 func TestNew_InsecureSkipVerify(t *testing.T) {
+	t.Parallel()
 	cfg := Config{
 		PulseURL:           "https://pulse.example.com",
 		APIToken:           "test-token",
@@ -495,6 +519,7 @@ func TestNew_InsecureSkipVerify(t *testing.T) {
 }
 
 func TestNew_ClientNotNil(t *testing.T) {
+	t.Parallel()
 	cfg := Config{
 		PulseURL:       "https://pulse.example.com",
 		APIToken:       "test-token",
@@ -510,6 +535,7 @@ func TestNew_ClientNotNil(t *testing.T) {
 }
 
 func TestConstants(t *testing.T) {
+	t.Parallel()
 	// Verify maxBinarySize is reasonable (100 MB)
 	if maxBinarySize != 100*1024*1024 {
 		t.Errorf("maxBinarySize = %d, want %d", maxBinarySize, 100*1024*1024)

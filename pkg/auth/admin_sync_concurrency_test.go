@@ -7,6 +7,7 @@ import (
 )
 
 func TestRBACAdminIdentityConcurrentUpdates(t *testing.T) {
+	t.Parallel()
 	manager, err := NewFileManager(t.TempDir())
 	if err != nil {
 		t.Fatal(err)

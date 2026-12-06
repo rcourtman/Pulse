@@ -8,6 +8,7 @@ import (
 )
 
 func TestVMFilesystemMetadataRejectsNoncanonicalFields(t *testing.T) {
+	t.Parallel()
 	fields := []struct{ name, value, replacement string }{
 		{"name", `"/dev/vdb1"`, `"C:\\"`},
 		{"type", `"ext4"`, `"tmpfs"`},
@@ -43,6 +44,7 @@ func TestVMFilesystemMetadataRejectsNoncanonicalFields(t *testing.T) {
 }
 
 func TestVMFilesystemMetadataPreservesCanonicalCompatibility(t *testing.T) {
+	t.Parallel()
 	for name, payload := range map[string]string{
 		"canonical": `{"name":"/dev/vdb1","type":"ext4","mountpoint":"/data","disk":[{"dev":"/dev/vdb1"}],"total-bytes":9000,"used-bytes":0}`,
 		// JSON escapes decode to the exact canonical spelling, not an alias.

@@ -7,6 +7,7 @@ import (
 )
 
 func TestFileManager(t *testing.T) {
+	t.Parallel()
 	// Create temp directory for tests
 	tmpDir, err := os.MkdirTemp("", "rbac-test-*")
 	if err != nil {

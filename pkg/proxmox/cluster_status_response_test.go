@@ -9,6 +9,7 @@ import (
 )
 
 func TestGetClusterStatusBoundsMembership(t *testing.T) {
+	t.Parallel()
 	var entries atomic.Int32
 	client := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/api2/json/cluster/status" {

@@ -6,6 +6,7 @@ import (
 )
 
 func TestGenerateAPIToken(t *testing.T) {
+	t.Parallel()
 	token, err := GenerateAPIToken()
 	if err != nil {
 		t.Fatalf("GenerateAPIToken() error: %v", err)
@@ -34,6 +35,7 @@ func TestGenerateAPIToken(t *testing.T) {
 }
 
 func TestHashAPIToken(t *testing.T) {
+	t.Parallel()
 	token := "test-token-12345"
 	hash := HashAPIToken(token)
 
@@ -56,6 +58,7 @@ func TestHashAPIToken(t *testing.T) {
 }
 
 func TestCompareAPIToken(t *testing.T) {
+	t.Parallel()
 	token := "my-secret-token-abc123"
 	hash := HashAPIToken(token)
 
@@ -81,6 +84,7 @@ func TestCompareAPIToken(t *testing.T) {
 }
 
 func TestCompareAPIToken_TimingSafe(t *testing.T) {
+	t.Parallel()
 	// This test verifies the comparison uses constant-time comparison
 	// by checking that it uses subtle.ConstantTimeCompare internally
 	// (verified by code inspection - this test just ensures the function works)
@@ -96,6 +100,7 @@ func TestCompareAPIToken_TimingSafe(t *testing.T) {
 }
 
 func TestIsAPITokenHashed(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name     string
 		input    string
@@ -154,6 +159,7 @@ func TestIsAPITokenHashed(t *testing.T) {
 }
 
 func TestHashPassword(t *testing.T) {
+	t.Parallel()
 	password := "mysecretpassword123"
 
 	hash, err := HashPassword(password)
@@ -182,6 +188,7 @@ func TestHashPassword(t *testing.T) {
 }
 
 func TestCheckPasswordHash(t *testing.T) {
+	t.Parallel()
 	password := "testpassword456"
 	hash, err := HashPassword(password)
 	if err != nil {
@@ -205,6 +212,7 @@ func TestCheckPasswordHash(t *testing.T) {
 }
 
 func TestValidatePasswordComplexity(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name      string
 		password  string
@@ -251,6 +259,7 @@ func TestValidatePasswordComplexity(t *testing.T) {
 }
 
 func TestBcryptCost(t *testing.T) {
+	t.Parallel()
 	// Verify bcrypt cost is reasonable (10-14 is typical)
 	if BcryptCost < 10 || BcryptCost > 14 {
 		t.Errorf("BcryptCost = %d, should be between 10 and 14 for reasonable security/performance", BcryptCost)
@@ -258,6 +267,7 @@ func TestBcryptCost(t *testing.T) {
 }
 
 func TestMinPasswordLength(t *testing.T) {
+	t.Parallel()
 	// Verify minimum password length is reasonable (at least 8, ideally 12+)
 	if MinPasswordLength < 8 {
 		t.Errorf("MinPasswordLength = %d, should be at least 8", MinPasswordLength)

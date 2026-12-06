@@ -11,6 +11,7 @@ import (
 )
 
 func TestClusterClient_GetNodePendingUpdates_NoHealthyNodes(t *testing.T) {
+	t.Parallel()
 	cc := &ClusterClient{
 		name:       "test",
 		endpoints:  []string{"node1", "node2"},

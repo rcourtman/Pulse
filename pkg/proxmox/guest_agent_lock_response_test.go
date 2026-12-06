@@ -12,6 +12,7 @@ import (
 )
 
 func TestGuestAgentConfigResponseMustBeComplete(t *testing.T) {
+	t.Parallel()
 	for _, test := range []struct {
 		name  string
 		write func(http.ResponseWriter)
@@ -79,6 +80,7 @@ func TestGuestAgentConfigResponseMustBeComplete(t *testing.T) {
 }
 
 func TestGuestAgentConfigPrefixDoesNotAdmitCommand(t *testing.T) {
+	t.Parallel()
 	var commands atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasSuffix(r.URL.Path, "/config") {
@@ -102,6 +104,7 @@ func TestGuestAgentConfigPrefixDoesNotAdmitCommand(t *testing.T) {
 }
 
 func TestGuestAgentAdmissionIncludesPostConfigBody(t *testing.T) {
+	t.Parallel()
 	var configs, commands atomic.Int32
 	entered := make(chan struct{})
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -150,6 +153,7 @@ func TestGuestAgentAdmissionIncludesPostConfigBody(t *testing.T) {
 }
 
 func TestVMConfigCompleteWhitespaceAtResponseLimit(t *testing.T) {
+	t.Parallel()
 	const config = `{"data":{"name":"fixture","agent":1}}`
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprint(w, config)

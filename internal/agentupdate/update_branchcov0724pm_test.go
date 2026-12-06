@@ -16,6 +16,7 @@ import (
 // the returned Status is an independent deep copy: mutating a cloned *time.Time
 // pointer obtained from one Snapshot must not affect a subsequent Snapshot.
 func TestBranchcov0724pmSnapshot(t *testing.T) {
+	t.Parallel()
 	t.Run("NilReceiverReturnsDisabled", func(t *testing.T) {
 		var u *Updater
 		got := u.Snapshot()
@@ -83,6 +84,7 @@ func TestBranchcov0724pmSnapshot(t *testing.T) {
 // including the two arms the existing suite misses: attempt <= 0 (base delay)
 // and the cap boundary where the exponential delay exceeds updateRetryMaxDelay.
 func TestBranchcov0724pmRetryBackoffDelay(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name    string
 		attempt int
@@ -136,6 +138,7 @@ func TestBranchcov0724pmRetryBackoffDelay(t *testing.T) {
 // cap. This is not reachable through the real retry loop (updateRequestMaxAttempts
 // == 3), but it is a latent defect of retryBackoffDelay.
 func TestBranchcov0724pmRetryBackoffDelayOverflow(t *testing.T) {
+	t.Parallel()
 	got := retryBackoffDelay(50)
 	if got >= 0 {
 		t.Fatalf("retryBackoffDelay(50) = %s, expected a negative duration due to int64 overflow (bug)", got)
@@ -149,6 +152,7 @@ func TestBranchcov0724pmRetryBackoffDelayOverflow(t *testing.T) {
 // cancelled context returns immediately with context.Canceled, and a normal
 // short sleep completes with nil.
 func TestBranchcov0724pmSleepWithContext(t *testing.T) {
+	t.Parallel()
 	t.Run("CancelledContextReturnsImmediately", func(t *testing.T) {
 		ctx, cancel := context.WithCancel(context.Background())
 		cancel()

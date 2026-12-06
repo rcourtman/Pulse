@@ -13,6 +13,7 @@ import (
 // A server that consumes a command and loses its reply models uncertain
 // completion, not an idle socket that closed before receiving any work.
 func TestGuestAgentWireDoesNotReplayLostReply(t *testing.T) {
+	t.Parallel()
 	for _, startsBackup := range []bool{false, true} {
 		for name, read := range backupAgentReads() {
 			t.Run(fmt.Sprintf("%s/backup=%t", name, startsBackup), func(t *testing.T) {
@@ -69,6 +70,7 @@ func TestGuestAgentWireDoesNotReplayLostReply(t *testing.T) {
 }
 
 func TestGuestAgentWireDoesNotFollowRedirect(t *testing.T) {
+	t.Parallel()
 	for _, status := range []int{301, 302, 303, 307, 308} {
 		for name, read := range backupAgentReads() {
 			t.Run(fmt.Sprintf("%s/status=%d", name, status), func(t *testing.T) {
@@ -112,6 +114,7 @@ func TestGuestAgentWireDoesNotFollowRedirect(t *testing.T) {
 }
 
 func TestGuestAgentTransportLeavesOrdinaryRecoveryIntact(t *testing.T) {
+	t.Parallel()
 	var calls atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if calls.Add(1) == 2 {
@@ -140,6 +143,7 @@ func TestGuestAgentTransportLeavesOrdinaryRecoveryIntact(t *testing.T) {
 }
 
 func TestGuestAgentTransportLeavesOrdinaryRedirectIntact(t *testing.T) {
+	t.Parallel()
 	var calls atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		calls.Add(1)

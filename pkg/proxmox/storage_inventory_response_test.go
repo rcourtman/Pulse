@@ -29,6 +29,7 @@ func readTestStorageInventory(c *Client, kind string) (int, bool, error) {
 }
 
 func TestStorageInventoryResponseAdmission(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []string{"node", "configuration", "content"} {
 		t.Run(kind, func(t *testing.T) {
 			row, id, endpoint := `{"storage":"archive","type":"dir","content":"backup"}`, "storage", "/api2/json/storage"
@@ -116,6 +117,7 @@ func TestStorageInventoryResponseAdmission(t *testing.T) {
 }
 
 func TestStorageInventoryAcceptedScopedAndExtendedResponses(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []string{"node", "configuration", "content"} {
 		for _, body := range []string{`{"data":[]}`, `{"data":[],"errors":null,"total":0}`} {
 			t.Run(kind+"/"+body, func(t *testing.T) {
@@ -159,6 +161,7 @@ func TestStorageInventoryAcceptedScopedAndExtendedResponses(t *testing.T) {
 }
 
 func TestStorageContentChecksUnmonitoredRowsBeforeReturningBackups(t *testing.T) {
+	t.Parallel()
 	const backup = `{"volid":"archive:backup/first","content":"backup","vmid":101}`
 	const skipped = `{"volid":"archive:iso/system","content":"iso","size":1234}`
 	const template = `{"volid":"archive:vztmpl/last","content":"vztmpl","notes":"kept"}`
@@ -205,6 +208,7 @@ func TestStorageContentChecksUnmonitoredRowsBeforeReturningBackups(t *testing.T)
 }
 
 func TestStorageContentDecodesTypedRowsBetweenProviderExtensions(t *testing.T) {
+	t.Parallel()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprint(w, `{
 			"data": [
@@ -226,6 +230,7 @@ func TestStorageContentDecodesTypedRowsBetweenProviderExtensions(t *testing.T) {
 }
 
 func TestStorageInventoryRequiresCompletedResponse(t *testing.T) {
+	t.Parallel()
 	for _, status := range []int{http.StatusNoContent, http.StatusPartialContent} {
 		for _, content := range []bool{false, true} {
 			resp := &http.Response{StatusCode: status, Body: io.NopCloser(strings.NewReader(`{"data":[]}`))}
@@ -256,6 +261,7 @@ func TestStorageInventoryRequiresCompletedResponse(t *testing.T) {
 }
 
 func TestProxmoxClient_ResponseHeaderTimeoutMatchesClientTimeout(t *testing.T) {
+	t.Parallel()
 	defaultClient, err := NewClient(ClientConfig{
 		Host:       "https://pve.example.invalid:8006",
 		TokenName:  "pulse@pam!token",

@@ -54,6 +54,7 @@ func nodeInventoryProbeFixture(t *testing.T, mode, body string, complete bool) *
 }
 
 func TestClusterNodeInventoryRequiresCompleteResponse(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name, body string
 		complete   bool
@@ -129,6 +130,7 @@ func TestClusterNodeInventoryRequiresCompleteResponse(t *testing.T) {
 }
 
 func TestClusterNodeInventoryCachedFallbackCannotInventRecovery(t *testing.T) {
+	t.Parallel()
 	f := nodeInventoryProbeFixture(t, "json", `{}`, true)
 	f.reject.Store(false)
 	cc := NewClusterClient("inventory", f.config(), []string{f.server.URL}, nil)

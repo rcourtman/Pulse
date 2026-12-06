@@ -7,6 +7,7 @@ import (
 )
 
 func TestHashPassword_Error(t *testing.T) {
+	t.Parallel()
 	// bcrypt has a max length limit (usually 72 bytes).
 	// Passing a very long password should trigger an error.
 	longPassword := strings.Repeat("A", 80)

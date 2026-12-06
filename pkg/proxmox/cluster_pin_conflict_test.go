@@ -75,6 +75,7 @@ func conflictPinConfig(host, pin, mode string, verify bool) ClientConfig {
 }
 
 func TestClusterConflictingSavedPinsNeverAuthenticate(t *testing.T) {
+	t.Parallel()
 	const diagnostic = "TLS trust conflict - equivalent endpoint URLs have different saved fingerprints; independently verify and reconcile saved trust"
 	for _, phase := range []string{"startup", "recovery", "selection"} {
 		for _, mode := range []string{"token", "password-json", "password-form"} {
@@ -166,6 +167,7 @@ func splitPinPairs(pin string) []string {
 }
 
 func TestClusterSavedPinScopesStayDistinct(t *testing.T) {
+	t.Parallel()
 	const endpoint = "https://member.scope.invalid:8006/tenant"
 	const pin = "saved-pin"
 	for _, other := range []string{"http://member.scope.invalid:8006/tenant", "https://member.scope.invalid:8007/tenant", "https://other.scope.invalid:8006/tenant", "https://member.scope.invalid:8006/Tenant", "https://member.scope.invalid:8006/other"} {

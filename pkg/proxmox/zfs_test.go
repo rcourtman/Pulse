@@ -3,6 +3,7 @@ package proxmox
 import "testing"
 
 func TestConvertDeviceRecursiveClassifiesVdevs(t *testing.T) {
+	t.Parallel()
 	mirror := ZFSPoolDevice{
 		Name:  "mirror-0",
 		State: "degraded",
@@ -27,6 +28,7 @@ func TestConvertDeviceRecursiveClassifiesVdevs(t *testing.T) {
 }
 
 func TestConvertDeviceRecursiveLeavesIncludeErrors(t *testing.T) {
+	t.Parallel()
 	dev := ZFSPoolDevice{
 		Name:  "nvme0n1",
 		State: "degRaDed",
@@ -57,6 +59,7 @@ func TestConvertDeviceRecursiveLeavesIncludeErrors(t *testing.T) {
 }
 
 func TestConvertDeviceRecursiveSkipsHealthyLeaf(t *testing.T) {
+	t.Parallel()
 	dev := ZFSPoolDevice{
 		Name:  "nvme0n1",
 		State: "ONLINE",
@@ -70,6 +73,7 @@ func TestConvertDeviceRecursiveSkipsHealthyLeaf(t *testing.T) {
 }
 
 func TestConvertDeviceRecursive_RaidZTypes(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name         string
 		vdevName     string
@@ -104,6 +108,7 @@ func TestConvertDeviceRecursive_RaidZTypes(t *testing.T) {
 }
 
 func TestConvertDeviceRecursive_LogDevices(t *testing.T) {
+	t.Parallel()
 	// Log vdev container
 	logVdev := ZFSPoolDevice{
 		Name:  "logs",
@@ -126,6 +131,7 @@ func TestConvertDeviceRecursive_LogDevices(t *testing.T) {
 }
 
 func TestConvertDeviceRecursive_CacheDevices(t *testing.T) {
+	t.Parallel()
 	// Cache vdev container
 	cacheVdev := ZFSPoolDevice{
 		Name:  "cache",
@@ -147,6 +153,7 @@ func TestConvertDeviceRecursive_CacheDevices(t *testing.T) {
 }
 
 func TestConvertDeviceRecursive_SpareDevices(t *testing.T) {
+	t.Parallel()
 	// Spare vdev container
 	spareVdev := ZFSPoolDevice{
 		Name:  "spares",
@@ -166,6 +173,7 @@ func TestConvertDeviceRecursive_SpareDevices(t *testing.T) {
 }
 
 func TestConvertDeviceRecursive_SpareWithErrors(t *testing.T) {
+	t.Parallel()
 	// When a spare is directly a leaf with "spare-X" name pattern
 	spareLeaf := ZFSPoolDevice{
 		Name:  "spare-0",
@@ -187,6 +195,7 @@ func TestConvertDeviceRecursive_SpareWithErrors(t *testing.T) {
 }
 
 func TestConvertDeviceRecursive_SpecialDevices(t *testing.T) {
+	t.Parallel()
 	specialVdev := ZFSPoolDevice{
 		Name:  "special",
 		State: "",
@@ -210,6 +219,7 @@ func TestConvertDeviceRecursive_SpecialDevices(t *testing.T) {
 }
 
 func TestConvertDeviceRecursive_SkipsHealthySpecialGroupWithBlankState(t *testing.T) {
+	t.Parallel()
 	specialVdev := ZFSPoolDevice{
 		Name:  "special",
 		State: "",
@@ -227,6 +237,7 @@ func TestConvertDeviceRecursive_SkipsHealthySpecialGroupWithBlankState(t *testin
 }
 
 func TestConvertDeviceRecursive_NestedMirror(t *testing.T) {
+	t.Parallel()
 	// Nested structure: mirror with healthy children
 	mirror := ZFSPoolDevice{
 		Name:  "mirror-0",
@@ -247,6 +258,7 @@ func TestConvertDeviceRecursive_NestedMirror(t *testing.T) {
 }
 
 func TestConvertDeviceRecursive_EmptyState(t *testing.T) {
+	t.Parallel()
 	dev := ZFSPoolDevice{
 		Name:  "sda",
 		State: "",
@@ -265,6 +277,7 @@ func TestConvertDeviceRecursive_EmptyState(t *testing.T) {
 }
 
 func TestConvertDeviceRecursive_SlogDevice(t *testing.T) {
+	t.Parallel()
 	// Separate log device (slog)
 	slog := ZFSPoolDevice{
 		Name:  "slog-0",
@@ -286,6 +299,7 @@ func TestConvertDeviceRecursive_SlogDevice(t *testing.T) {
 }
 
 func TestConvertDeviceRecursive_L2arcDevice(t *testing.T) {
+	t.Parallel()
 	l2arc := ZFSPoolDevice{
 		Name:  "l2arc-0",
 		State: "DEGRADED",
@@ -306,6 +320,7 @@ func TestConvertDeviceRecursive_L2arcDevice(t *testing.T) {
 }
 
 func TestConvertToModelZFSPool_OmitsHealthySpecialGroupingRows(t *testing.T) {
+	t.Parallel()
 	info := &ZFSPoolInfo{
 		Name:   "tank",
 		Health: "ONLINE",
@@ -333,6 +348,7 @@ func TestConvertToModelZFSPool_OmitsHealthySpecialGroupingRows(t *testing.T) {
 }
 
 func TestConvertDeviceRecursive_InUseSpare(t *testing.T) {
+	t.Parallel()
 	spare := ZFSPoolDevice{
 		Name:  "spare-0",
 		State: "INUSE",
@@ -348,6 +364,7 @@ func TestConvertDeviceRecursive_InUseSpare(t *testing.T) {
 }
 
 func TestZFSPoolInfo_ConvertToModelZFSPool(t *testing.T) {
+	t.Parallel()
 	info := &ZFSPoolInfo{
 		Name:   "tank",
 		Health: "ONLINE",
@@ -412,6 +429,7 @@ func TestZFSPoolInfo_ConvertToModelZFSPool(t *testing.T) {
 }
 
 func TestZFSPoolInfo_ConvertToModelZFSPool_NilReceiver(t *testing.T) {
+	t.Parallel()
 	var info *ZFSPoolInfo
 	pool := info.ConvertToModelZFSPool()
 
@@ -421,6 +439,7 @@ func TestZFSPoolInfo_ConvertToModelZFSPool_NilReceiver(t *testing.T) {
 }
 
 func TestZFSPoolInfo_ConvertToModelZFSPool_StateFallback(t *testing.T) {
+	t.Parallel()
 	// When State is empty, should fall back to Health
 	info := &ZFSPoolInfo{
 		Name:   "tank",
@@ -436,6 +455,7 @@ func TestZFSPoolInfo_ConvertToModelZFSPool_StateFallback(t *testing.T) {
 }
 
 func TestZFSPoolInfo_ConvertToModelZFSPool_NoDevices(t *testing.T) {
+	t.Parallel()
 	info := &ZFSPoolInfo{
 		Name:    "tank",
 		Health:  "ONLINE",
@@ -453,6 +473,7 @@ func TestZFSPoolInfo_ConvertToModelZFSPool_NoDevices(t *testing.T) {
 }
 
 func TestZFSPoolInfo_ConvertToModelZFSPool_AggregatesErrors(t *testing.T) {
+	t.Parallel()
 	info := &ZFSPoolInfo{
 		Name:   "tank",
 		Health: "DEGRADED",
@@ -477,6 +498,7 @@ func TestZFSPoolInfo_ConvertToModelZFSPool_AggregatesErrors(t *testing.T) {
 }
 
 func TestZFSPool_Fields(t *testing.T) {
+	t.Parallel()
 	pool := ZFSPool{
 		Name:           "tank",
 		State:          "ONLINE",
@@ -510,6 +532,7 @@ func TestZFSPool_Fields(t *testing.T) {
 }
 
 func TestZFSDevice_Fields(t *testing.T) {
+	t.Parallel()
 	dev := ZFSDevice{
 		Name:           "nvme0n1",
 		Type:           "disk",
@@ -539,6 +562,7 @@ func TestZFSDevice_Fields(t *testing.T) {
 }
 
 func TestZFSPoolInfo_Fields(t *testing.T) {
+	t.Parallel()
 	info := ZFSPoolInfo{
 		Name:   "tank",
 		Health: "ONLINE",

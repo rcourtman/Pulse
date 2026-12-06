@@ -30,6 +30,7 @@ func testReadGuestStatus(c *Client, kind string) (string, time.Time, bool, error
 
 // Real HTTP reads: no malformed success may become a fresh guest observation.
 func TestGuestStatusResponseAdmission(t *testing.T) {
+	t.Parallel()
 	const valid = `{"data":{"status":"running","uptime":12,"netin":10}}`
 	for _, kind := range []string{"qemu", "lxc"} {
 		for _, tc := range []struct {
@@ -100,6 +101,7 @@ func TestGuestStatusResponseAdmission(t *testing.T) {
 }
 
 func TestGuestStatusAcceptedCompatibility(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []string{"qemu", "lxc"} {
 		for _, state := range []string{"running", "stopped", "paused", "future-provider-state"} {
 			for _, identity := range []string{"", `,"vmid":105`, `,"vmid":"105"`} {
@@ -162,6 +164,7 @@ func (b *guestStatusCloseFailure) Close() error {
 }
 
 func TestGuestStatusRequiresCompletedResponse(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []string{"qemu", "lxc"} {
 		for _, code := range []int{http.StatusNoContent, http.StatusPartialContent} {
 			resp := &http.Response{StatusCode: code, Body: io.NopCloser(strings.NewReader(`{"data":{"status":"running"}}`))}

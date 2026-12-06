@@ -82,6 +82,7 @@ func readReplicationInventory(t *testing.T, c *Client) {
 }
 
 func TestGuestAgentReplicationBlocksEveryReadAndResumes(t *testing.T) {
+	t.Parallel()
 	fixture, c := newReplicationFixture(t, replicationInventoryWithGuest, replicationStatusRunningFor(time.Minute))
 	readReplicationInventory(t, c)
 	for name, read := range backupAgentReads() {
@@ -109,6 +110,7 @@ func TestGuestAgentReplicationBlocksEveryReadAndResumes(t *testing.T) {
 }
 
 func TestGuestAgentLongReplicationTransferDoesNotHoldReadings(t *testing.T) {
+	t.Parallel()
 	fixture, c := newReplicationFixture(t, replicationInventoryWithGuest, replicationStatusRunningFor(guestReplicationFreezeWindow+time.Minute))
 	readReplicationInventory(t, c)
 	if _, err := c.GetVMFSInfo(context.Background(), "node", 105); err != nil {
@@ -120,6 +122,7 @@ func TestGuestAgentLongReplicationTransferDoesNotHoldReadings(t *testing.T) {
 }
 
 func TestGuestAgentReplicationWithUnusableStartTimeStaysDeferred(t *testing.T) {
+	t.Parallel()
 	for name, status := range map[string]string{
 		"missing":  `{"data":[{"pid":4242}]}`,
 		"null":     `{"data":[{"pid":4242,"last_try":null}]}`,
@@ -138,6 +141,7 @@ func TestGuestAgentReplicationWithUnusableStartTimeStaysDeferred(t *testing.T) {
 }
 
 func TestGuestAgentGuestWithoutReplicationJobSkipsStatusRead(t *testing.T) {
+	t.Parallel()
 	for name, inventory := range map[string]string{
 		"other guest": `{"data":[{"id":"200-0","guest":200}]}`,
 		"no jobs":     `{"data":[]}`,
@@ -156,6 +160,7 @@ func TestGuestAgentGuestWithoutReplicationJobSkipsStatusRead(t *testing.T) {
 }
 
 func TestGuestAgentBeforeFirstInventoryDoesNotCheckReplication(t *testing.T) {
+	t.Parallel()
 	fixture, c := newReplicationFixture(t, replicationInventoryWithGuest, replicationStatusRunningFor(time.Minute))
 	if _, err := c.GetVMFSInfo(context.Background(), "node", 105); err != nil {
 		t.Fatal(err)
@@ -166,6 +171,7 @@ func TestGuestAgentBeforeFirstInventoryDoesNotCheckReplication(t *testing.T) {
 }
 
 func TestGuestAgentReplicationInventoryOnlyAddsGuests(t *testing.T) {
+	t.Parallel()
 	fixture, c := newReplicationFixture(t, `{"data":[]}`, replicationStatusRunningFor(time.Minute))
 	readReplicationInventory(t, c)
 	if _, err := c.GetVMFSInfo(context.Background(), "node", 105); err != nil {
@@ -204,6 +210,7 @@ func TestGuestAgentReplicationInventoryOnlyAddsGuests(t *testing.T) {
 }
 
 func TestGuestAgentReplicationInventoryCoversClusterEndpoints(t *testing.T) {
+	t.Parallel()
 	registerGuestAgentEndpoints("https://replication-a.test:8006", []string{"https://replication-b.test:8006"})
 	recordGuestReplicationJobs("https://replication-a.test:8006/api2/json", []ReplicationJob{{GuestID: 105}})
 	if !guestHasReplicationJob("https://replication-b.test:8006/api2/json", 105) {
@@ -218,6 +225,7 @@ func TestGuestAgentReplicationInventoryCoversClusterEndpoints(t *testing.T) {
 }
 
 func TestGuestAgentUnknownReplicationStateFailsClosed(t *testing.T) {
+	t.Parallel()
 	cases := map[string]string{
 		"server error":  replicationStatusHTTP500,
 		"bad gateway":   replicationStatusHTTP502,
@@ -244,6 +252,7 @@ func TestGuestAgentUnknownReplicationStateFailsClosed(t *testing.T) {
 }
 
 func TestGuestAgentUnsupportedReplicationRouteDoesNotDeferReads(t *testing.T) {
+	t.Parallel()
 	for name, status := range map[string]string{
 		"missing route":     replicationStatusHTTP404,
 		"unsupported route": replicationStatusHTTP501,

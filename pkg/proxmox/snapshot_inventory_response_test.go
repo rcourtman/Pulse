@@ -22,6 +22,7 @@ func readTestSnapshotInventory(c *Client, kind string) ([]Snapshot, error) {
 // Exercise both actual HTTP readers: invalid success must return no rows,
 // never a partial/empty authoritative enumeration or response-body diagnostic.
 func TestSnapshotInventoryResponseAdmission(t *testing.T) {
+	t.Parallel()
 	const row = `{"name":"weekly","snaptime":1700000000,"description":"accepted"}`
 	const inventory = `{"data":[` + row + `]}`
 	cases := []struct {
@@ -99,6 +100,7 @@ func TestSnapshotInventoryResponseAdmission(t *testing.T) {
 }
 
 func TestSnapshotInventoryAcceptedScopedAndExtendedResponses(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		body  string
 		count int
@@ -127,6 +129,7 @@ func TestSnapshotInventoryAcceptedScopedAndExtendedResponses(t *testing.T) {
 }
 
 func TestSnapshotInventoryKeepsOrderedTypedRows(t *testing.T) {
+	t.Parallel()
 	const body = `{"total":3,"data":[
 		{"name":"weekly","description":"first \u2603","vmid":999,"vmstate":1,"snaptime":1700000000,
 		 "metadata":{"seen":[true,null,{"contents":"ignored"}]}},
@@ -145,6 +148,7 @@ func TestSnapshotInventoryKeepsOrderedTypedRows(t *testing.T) {
 }
 
 func TestSnapshotInventoryMemoryFlagAdmission(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []string{"qemu", "lxc"} {
 		t.Run(kind, func(t *testing.T) {
 			for _, tc := range []struct {
@@ -202,6 +206,7 @@ func (b *snapshotCloseFailure) Close() error {
 }
 
 func TestSnapshotInventoryRequiresCompletedResponse(t *testing.T) {
+	t.Parallel()
 	for _, status := range []int{http.StatusNoContent, http.StatusPartialContent} {
 		body := io.NopCloser(strings.NewReader(`{"data":[]}`))
 		rows, err := readSnapshotInventory(&http.Response{StatusCode: status, Body: body}, 105)

@@ -14,6 +14,7 @@ import (
 )
 
 func TestGuestAgentIPv4MappedIdentity(t *testing.T) {
+	t.Parallel()
 	for _, pair := range [][2]string{
 		{"https://192.0.2.10/api2/json", "https://[::ffff:192.0.2.10]:443/api2/json"},
 		{"http://192.0.2.10:8006/tenant/api2/json", "http://[0:0:0:0:0:FFFF:c000:020a]:08006/tenant/api2/json"},

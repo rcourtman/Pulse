@@ -36,6 +36,7 @@ const issue1626SquidAPIPayload = `{
 }`
 
 func TestIssue1626GetCephStatusSquidSchema(t *testing.T) {
+	t.Parallel()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/cluster/ceph/status" {
 			http.NotFound(w, r)
@@ -71,6 +72,7 @@ func TestIssue1626GetCephStatusSquidSchema(t *testing.T) {
 
 // Legacy payloads with a standbys array must still populate NumStandbys.
 func TestIssue1626CephMgrMapLegacyStandbysArray(t *testing.T) {
+	t.Parallel()
 	var mgrMap CephMgrMap
 	if err := mgrMap.UnmarshalJSON([]byte(`{"available": true, "active_name": "mgr-a", "standbys": ["mgr-b", "mgr-c"]}`)); err != nil {
 		t.Fatalf("UnmarshalJSON returned error: %v", err)

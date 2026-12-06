@@ -13,6 +13,7 @@ import (
 )
 
 func TestGetNodeStatusPermissionRefusalDoesNotInventMemory(t *testing.T) {
+	t.Parallel()
 	var requests atomic.Int32
 	var allowed atomic.Bool
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -44,6 +45,7 @@ func TestGetNodeStatusPermissionRefusalDoesNotInventMemory(t *testing.T) {
 }
 
 func TestClusterResourceCounterPresenceDistinguishesZeroNullAndMissing(t *testing.T) {
+	t.Parallel()
 	var resource ClusterResource
 	if err := json.Unmarshal([]byte(`{
 		"type":"qemu",
@@ -64,6 +66,7 @@ func TestClusterResourceCounterPresenceDistinguishesZeroNullAndMissing(t *testin
 }
 
 func TestGuestStatusTypesRetainCounterPresence(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name string
 		read func() IOCounterPresence
@@ -105,6 +108,7 @@ func TestGuestStatusTypesRetainCounterPresence(t *testing.T) {
 }
 
 func TestObservationStampUsesOneReceiptTimeForResponse(t *testing.T) {
+	t.Parallel()
 	observedAt := time.Date(2026, time.July, 24, 8, 30, 0, 0, time.UTC)
 
 	vms := []VM{{VMID: 100}, {VMID: 101}}
@@ -133,6 +137,7 @@ func TestObservationStampUsesOneReceiptTimeForResponse(t *testing.T) {
 }
 
 func TestInternalCounterMetadataNeverChangesProxmoxWireShape(t *testing.T) {
+	t.Parallel()
 	payload, err := json.Marshal(ClusterResource{
 		VMID:       100,
 		DiskRead:   0,
@@ -154,6 +159,7 @@ func TestInternalCounterMetadataNeverChangesProxmoxWireShape(t *testing.T) {
 }
 
 func TestBackupLocksRetainCumulativeCounterPresence(t *testing.T) {
+	t.Parallel()
 	payload := []byte(`{"lock":"backup","diskread":0,"diskwrite":null,"netin":42}`)
 	var listing VM
 	var resource ClusterResource
@@ -177,6 +183,7 @@ func TestBackupLocksRetainCumulativeCounterPresence(t *testing.T) {
 }
 
 func TestUnverifiedVMConfigPreservesStatusCounterObservations(t *testing.T) {
+	t.Parallel()
 	var commands atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
@@ -209,6 +216,7 @@ func TestUnverifiedVMConfigPreservesStatusCounterObservations(t *testing.T) {
 }
 
 func TestGuestAgentTransportDeferralPreservesLiveCounterReceipts(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []string{"lost reply", "redirect", "server error", "gateway error"} {
 		t.Run(kind, func(t *testing.T) {
 			var commands, statusCalls atomic.Int32
@@ -280,6 +288,7 @@ func TestGuestAgentTransportDeferralPreservesLiveCounterReceipts(t *testing.T) {
 
 // The same ordinary status decoder also preserves memory availability presence.
 func TestVMStatusMemoryAvailabilityPresence(t *testing.T) {
+	t.Parallel()
 	t.Run("round-trip", testVMMemInfoAvailabilityRoundTrip)
 	t.Run("invalid-numbers", testVMMemInfoAvailabilityRejectsInvalidNumbers)
 	t.Run("reused-decode", testVMMemInfoAvailabilityPresenceDoesNotLeakAcrossDecode)
@@ -288,6 +297,7 @@ func TestVMStatusMemoryAvailabilityPresence(t *testing.T) {
 // Complete enumeration still owns the original counter-presence and receipt-
 // time semantics; scoped-empty and older LXC encodings remain compatible.
 func TestGuestInventoryAcceptedScopedAndExtendedResponses(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []string{"cluster", "qemu", "lxc"} {
 		for _, body := range []string{
 			`{"data":[]}`, `{"data":[],"errors":null,"total":0}`,
