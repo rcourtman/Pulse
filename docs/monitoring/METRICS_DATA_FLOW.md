@@ -97,7 +97,11 @@ response arrived, or the clocks cannot be compared, leave the timing unknown.
    place each result. If you already scrape Pulse, `pulse_monitor_poll_inflight`
    (`instance_type`, keeping `pbs` and `pmg` polls visible until scheduler
    accounting, freshness accounting, and PBS publication return rather than
-   reporting a contended finalizer idle) shows whether a poll is still running,
+   reporting a contended finalizer idle, and counting non-empty executing
+   sequential `truenas` and `vmware` platform passes from admission through
+   inventory publication, including TrueNAS recovery ingestion and org-level
+   cache rebuild, without subtracting canceled work until it returns) shows
+   whether a poll is still running,
    and `pulse_monitor_poll_errors_total` / `pulse_monitor_node_poll_errors_total`
    separate `error_type="timeout"` (covering both poll context deadlines and
    typed socket or DNS transport timeouts even when wrapped as connection or

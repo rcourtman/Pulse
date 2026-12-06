@@ -363,7 +363,7 @@ class SchedulerHealthAPIHelpDocsTest(unittest.TestCase):
         )
 
         for phrase in (
-            "`pulse_monitor_poll_inflight` (`instance_type`, keeping `pbs` and `pmg` polls visible until scheduler accounting, freshness accounting, and PBS publication return rather than reporting a contended finalizer idle)",
+            "`pulse_monitor_poll_inflight` (`instance_type`, keeping `pbs` and `pmg` polls visible until scheduler accounting, freshness accounting, and PBS publication return rather than reporting a contended finalizer idle, and counting non-empty executing sequential `truenas` and `vmware` platform passes from admission through inventory publication, including TrueNAS recovery ingestion and org-level cache rebuild, without subtracting canceled work until it returns)",
             "`pulse_monitor_agent_report_apply_age_seconds` for unfinished Host, Docker, or Kubernetes agent report applies",
             "`pulse_monitor_connection_alert_check_age_seconds` for unfinished periodic connection-alert checks",
             "`pulse_monitor_notification_delivery_health_check_age_seconds` for unfinished notification delivery-health checks (periodic or immediate after a queue-health change, measured from before monitor-lock admission so a check waiting to read monitor state before its cadence check also raises the age, while a check that skips the queue read on cadence stops being measured when it returns)",

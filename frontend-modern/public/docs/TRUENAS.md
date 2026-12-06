@@ -641,7 +641,12 @@ working connection can have missing telemetry or a stalled collection step.
    pressing **Test connection**, saving changes or restarting between reads.
    Slow requests can take longer than the interval. `lastAttemptAt` records a
    completed attempt, not an in-flight request. A frozen value alone cannot
-   distinguish a blocked request from polling that has not run.
+   distinguish a blocked request from polling that has not run. If you already
+   scrape Pulse, `pulse_monitor_poll_inflight{instance_type="truenas"}` stays
+   incremented for a non-empty executing TrueNAS pass from admission through
+   recovery ingestion and org-level inventory publication (empty or
+   pre-canceled passes do not count, and cancellation does not subtract running
+   work until it returns).
 
 | Existing evidence | What it distinguishes and what to check next |
 |---|---|

@@ -1818,7 +1818,10 @@ occupied in panic recovery logging after releasing its queue claim) and
 `budget="overdue"`) for held workers and worker-slot occupancy,
 `pulse_monitor_poll_inflight` (`instance_type`, keeping `pbs` and `pmg` polls
 visible until scheduler accounting, freshness accounting, and PBS publication
-return rather than reporting a contended finalizer idle),
+return rather than reporting a contended finalizer idle, and counting non-empty
+executing sequential `truenas` and `vmware` platform passes from admission
+through inventory publication, including TrueNAS recovery ingestion and
+org-level cache rebuild, without subtracting canceled work until it returns),
 `pulse_monitor_agent_report_apply_age_seconds` for unfinished Host,
 Docker, or Kubernetes agent report applies,
 `pulse_monitor_connection_alert_check_age_seconds` for unfinished periodic
