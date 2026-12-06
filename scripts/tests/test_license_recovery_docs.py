@@ -454,6 +454,44 @@ class PricingTieringDocsTest(unittest.TestCase):
         self.assertIn("shown directly in the header beside **Watch only**", pro_norm)
         self.assertIn("provides a **Switch to Pulse Pro** button that opens this **Plan** tab directly", pro_norm)
 
+    def test_in_app_pro_card_patrol_first_and_community_runtime_note(self):
+        plans_ts = (ROOT / "frontend-modern/src/utils/selfHostedPlans.ts").read_text(
+            encoding="utf-8"
+        )
+        patrol_idx = plans_ts.index("title: 'Patrol acts on what it finds'")
+        setups_idx = plans_ts.index("title: 'For larger setups'")
+        team_idx = plans_ts.index("title: 'For your team'")
+        self.assertLess(patrol_idx, setups_idx)
+        self.assertLess(setups_idx, team_idx)
+
+        presentation_ts = (
+            ROOT / "frontend-modern/src/utils/licensePresentation.ts"
+        ).read_text(encoding="utf-8")
+        self.assertIn(
+            "features run on the Pulse Pro build. After you buy, this page switches this install for you, or gives you the commands or download to do it. Your data and settings stay as they are.",
+            presentation_ts,
+        )
+        self.assertIn("getPulseProRuntimeBuild(entitlements) === 'community'", presentation_ts)
+
+        plan_section_tsx = (
+            ROOT / "frontend-modern/src/components/Settings/ProLicensePlanSection.tsx"
+        ).read_text(encoding="utf-8")
+        self.assertIn('data-testid="plan-card-runtime-note"', plan_section_tsx)
+
+        doc_bytes = (ROOT / "docs/PULSE_PRO.md").read_bytes()
+        mirror_bytes = (ROOT / "frontend-modern/public/docs/PULSE_PRO.md").read_bytes()
+        self.assertEqual(doc_bytes, mirror_bytes)
+
+        norm = " ".join(doc_bytes.decode("utf-8").split())
+        self.assertIn(
+            "the **Pro** card leads with **Patrol acts on what it finds**, followed by **For larger setups** and **For your team**",
+            norm,
+        )
+        self.assertIn(
+            "each paid card notes before purchase that Pro or Business features run on the Pulse Pro build and that the **Plan** tab switches the install in place, or provides the Docker commands or download, after purchase while keeping your data and settings intact (this note is omitted on the Pro build or when no build is reported)",
+            norm,
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
