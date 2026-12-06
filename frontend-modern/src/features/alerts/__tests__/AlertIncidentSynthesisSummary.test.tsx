@@ -72,4 +72,15 @@ describe('AlertIncidentSynthesisSummary', () => {
     expect(screen.getByText('Related observation set')).toBeInTheDocument();
     expect(screen.getByText(/causality is not established/i)).toBeInTheDocument();
   });
+
+  it('guards Go zero-time observation timestamps and wraps valid timestamps in <time>', async () => {
+    const alert = makeAlert('supported-cause');
+    alert.correlation!.observations![0].observedAt = '0001-01-01T00:00:00Z';
+    const { container } = render(() => <AlertIncidentSynthesisSummary alert={alert} />);
+
+    await fireEvent.click(screen.getByText('Review synthesis evidence'));
+    expect(screen.getByText(/Time unavailable/)).toBeInTheDocument();
+    expect(screen.queryByText(/1\/1\/1/)).not.toBeInTheDocument();
+    expect(container.querySelector('time[datetime="2026-08-30T18:01:30Z"]')).toBeInTheDocument();
+  });
 });

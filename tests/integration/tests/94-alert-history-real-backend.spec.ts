@@ -346,8 +346,8 @@ test.describe('Real backend alert history qualification', () => {
       'restart must not duplicate the imported occurrence',
     ).toHaveLength(1);
 
-    page.once('dialog', (dialog) => dialog.accept());
     await page.getByRole('button', { name: 'Clear All History' }).click();
+    await page.getByRole('button', { name: 'Confirm Clear All History' }).click();
     await expect(page.getByText('Legacy Qualification VM')).toHaveCount(0);
     await expect(
       page

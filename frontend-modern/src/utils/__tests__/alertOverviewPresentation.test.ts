@@ -426,6 +426,7 @@ describe('alertOverviewPresentation', () => {
     expect(formatAlertOverviewStartedAgo(start, at(180))).toBe('3 hr. ago');
     expect(formatAlertOverviewStartedAgo(start, at(3 * 24 * 60))).toBe('3 days ago');
     expect(formatAlertOverviewStartedAgo('not-a-date', at(5))).toBe('');
+    expect(formatAlertOverviewStartedAgo('0001-01-01T00:00:00Z', at(5))).toBe('');
     setActiveLocale('de');
     expect(formatAlertOverviewStartedAgo(start, at(10))).toBe('vor 10 Min.');
     setActiveLocale(DEFAULT_LOCALE);

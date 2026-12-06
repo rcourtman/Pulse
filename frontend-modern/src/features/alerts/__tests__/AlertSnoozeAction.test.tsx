@@ -5,6 +5,7 @@ import type { Alert } from '@/types/api';
 import type { AlertOverviewState } from '../useAlertOverviewState';
 import type { AlertIncidentTimelineState } from '../useAlertIncidentTimelineState';
 
+import { RELATIVE_TIME_TICK_MS } from '@/utils/relativeTimeClock';
 import { AlertSnoozeAction } from '../AlertSnoozeAction';
 
 function makeAlert(): Alert {
@@ -56,7 +57,8 @@ describe('AlertSnoozeAction', () => {
     fireEvent.click(trigger);
 
     const dialog = screen.getByRole('dialog', { name: 'Snooze this alert' });
-    const oneHour = within(dialog).getByRole('button', { name: 'For 1 hour' });
+    expect(within(dialog).getByText('vm-100 · CPU')).toBeInTheDocument();
+    const oneHour = within(dialog).getByRole('button', { name: /^For 1 hour\b/ });
     expect(oneHour).toHaveClass(
       'min-h-11',
       'focus:ring-2',
@@ -85,5 +87,55 @@ describe('AlertSnoozeAction', () => {
       'cpu:vm/100',
       '2026-08-27T11:00:00Z',
     );
+  });
+
+  it('flips from Resume back to Snooze on the shared clock when a snooze expires', () => {
+    vi.useFakeTimers();
+    try {
+      const start = Date.parse('2026-08-27T12:00:00Z');
+      vi.setSystemTime(start);
+      const snoozedAlert: Alert = {
+        ...makeAlert(),
+        operationalRecord: {
+          id: 'alert:cpu:vm/100',
+          canonicalSpecId: 'cpu',
+          subjectResourceId: 'vm/100',
+          state: 'suppressed',
+          severity: 'critical',
+          firstObservedAt: '2026-08-27T11:00:00Z',
+          lastObservedAt: '2026-08-27T11:59:00Z',
+          stateChangedAt: new Date(start - 60_000).toISOString(),
+          evidenceIds: [],
+          causeKey: 'cpu:vm/100',
+          relatedResourceIds: [],
+          suppression: {
+            at: new Date(start - 60_000).toISOString(),
+            by: 'admin',
+            reason: 'user_snooze',
+            expiresAt: new Date(start + RELATIVE_TIME_TICK_MS - 5_000).toISOString(),
+          },
+        },
+      };
+      const state = {
+        snoozeProcessingAlerts: () => new Set<string>(),
+        processingAlerts: () => new Set<string>(),
+        handleSnooze: vi.fn(),
+        handleUnsnooze: vi.fn(),
+      } as unknown as AlertOverviewState;
+      const timelineState = {
+        expandedIncidents: () => new Set<string>(),
+        loadIncidentTimeline: vi.fn(),
+      } as unknown as AlertIncidentTimelineState;
+
+      render(() => (
+        <AlertSnoozeAction alert={snoozedAlert} state={state} timelineState={timelineState} />
+      ));
+
+      expect(screen.getByRole('button', { name: 'Resume' })).toBeInTheDocument();
+      vi.advanceTimersByTime(RELATIVE_TIME_TICK_MS);
+      expect(screen.getByRole('button', { name: 'Snooze' })).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

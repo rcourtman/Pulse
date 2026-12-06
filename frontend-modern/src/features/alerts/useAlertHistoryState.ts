@@ -18,10 +18,7 @@ import type { Resource } from '@/types/resource';
 import { STORAGE_KEYS } from '@/utils/localStorage';
 import { logger } from '@/utils/logger';
 import { ALERT_HISTORY_QUERY_PARAMS } from '@/routing/resourceLinks';
-import {
-  getAlertAdministrationClearHistoryError,
-  getAlertAdministrationClearHistoryConfirmation,
-} from '@/utils/alertAdministrationPresentation';
+import { getAlertAdministrationClearHistoryError } from '@/utils/alertAdministrationPresentation';
 
 import {
   applyAlertHistoryWindow,
@@ -124,6 +121,7 @@ export function useAlertHistoryState(props: UseAlertHistoryStateProps) {
   const [alertHistory, setAlertHistory] = createSignal<Alert[]>([]);
   const [loadedHistoryRange, setLoadedHistoryRange] = createSignal<AlertHistoryRange | null>(null);
   const [loading, setLoading] = createSignal(true);
+  const [clearingHistory, setClearingHistory] = createSignal(false);
   const [historyLoadError, setHistoryLoadError] = createSignal(false);
   const [selectedBarIndex, setSelectedBarIndex] = createSignal<number | null>(null);
   const resourceIncidentsState = useAlertResourceIncidentsState();
@@ -274,6 +272,7 @@ export function useAlertHistoryState(props: UseAlertHistoryStateProps) {
       historyContextVersion++;
       setAlertHistory([]);
       setLoadedHistoryRange(null);
+      setClearingHistory(false);
       setHistoryLoadError(false);
       requestedRange = null;
       setSelectedBarIndex(null);
@@ -431,12 +430,10 @@ export function useAlertHistoryState(props: UseAlertHistoryStateProps) {
   );
 
   const clearAlertHistory = async () => {
-    if (disposed) return;
-    if (!confirm(getAlertAdministrationClearHistoryConfirmation())) {
-      return;
-    }
+    if (disposed || clearingHistory()) return;
 
     const contextVersion = historyContextVersion;
+    setClearingHistory(true);
     try {
       await AlertsAPI.clearHistory();
       if (disposed || contextVersion !== historyContextVersion) return;
@@ -450,6 +447,10 @@ export function useAlertHistoryState(props: UseAlertHistoryStateProps) {
       if (disposed || contextVersion !== historyContextVersion) return;
       logger.error(getAlertAdministrationClearHistoryError(), error);
       notificationStore.error(getAlertAdministrationClearHistoryError());
+    } finally {
+      if (!disposed && contextVersion === historyContextVersion) {
+        setClearingHistory(false);
+      }
     }
   };
 
@@ -517,6 +518,7 @@ export function useAlertHistoryState(props: UseAlertHistoryStateProps) {
     formatBucketRange: (startMs: number, endMs: number) =>
       formatAlertBucketRange(startMs, endMs, userLocale),
     getIncidentRowKey,
+    clearingHistory,
     clearAlertHistory,
   };
 }

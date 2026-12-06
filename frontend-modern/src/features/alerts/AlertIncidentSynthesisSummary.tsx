@@ -2,6 +2,10 @@ import { For, Show } from 'solid-js';
 
 import type { Alert } from '@/types/api';
 import {
+  formatIncidentEvidenceTime,
+  INCIDENT_TIME_UNAVAILABLE,
+} from '@/utils/alertIncidentPresentation';
+import {
   getAlertFailureClassLabel,
   getAlertIncidentSynthesisPresentation,
 } from './incidentSynthesisPresentation';
@@ -31,22 +35,29 @@ export function AlertIncidentSynthesisSummary(props: AlertIncidentSynthesisSumma
             </summary>
             <div class="mt-2 space-y-2 border-l-2 border-border pl-3">
               <For each={correlation()!.observations ?? []}>
-                {(observation) => (
-                  <div class="text-xs">
-                    <div class="font-medium text-base-content">
-                      {observation.resourceName || observation.resourceId}
-                    </div>
-                    <div>
-                      {getAlertFailureClassLabel(observation.failureClass)} ·{' '}
-                      {new Date(observation.observedAt).toLocaleString()}
-                    </div>
-                    <Show when={(observation.evidenceIds?.length ?? 0) > 0}>
-                      <div class="font-mono text-[11px] text-muted break-all">
-                        {observation.evidenceIds!.join(', ')}
+                {(observation) => {
+                  const observedTime = () => formatIncidentEvidenceTime(observation.observedAt);
+                  return (
+                    <div class="text-xs">
+                      <div class="font-medium text-base-content">
+                        {observation.resourceName || observation.resourceId}
                       </div>
-                    </Show>
-                  </div>
-                )}
+                      <div>
+                        {getAlertFailureClassLabel(observation.failureClass)} ·{' '}
+                        <Show when={observedTime()} fallback={INCIDENT_TIME_UNAVAILABLE}>
+                          {(formatted) => (
+                            <time dateTime={observation.observedAt}>{formatted()}</time>
+                          )}
+                        </Show>
+                      </div>
+                      <Show when={(observation.evidenceIds?.length ?? 0) > 0}>
+                        <div class="font-mono text-[11px] text-muted break-all">
+                          {observation.evidenceIds!.join(', ')}
+                        </div>
+                      </Show>
+                    </div>
+                  );
+                }}
               </For>
               <p class="text-xs text-muted">{value().challenge}</p>
             </div>
