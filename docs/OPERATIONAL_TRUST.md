@@ -120,6 +120,12 @@ checks still run when an approved plan executes.
 
 ### Reading action outcomes and pending receipts
 
+While the **Actions** inbox is loading its initial list, Pulse shows a status
+notice (`Loading open actions…` or `Loading action history…`) instead of an
+empty queue. Each action row's last-updated age ticks live while the page is
+open and shows the full timestamp on hover. When no valid timestamp is
+recorded, the age is omitted rather than shown as a zero time.
+
 Once an action records a result, the action review dialog shows **Recorded
 outcome** and a plain-spoken summary banner above **Action plan** so the final
 state is visible without scrolling. The banner distinguishes five cases from the
@@ -184,10 +190,14 @@ The Docker agent checks image registries every 6 hours by default and serves the
 cached verdict in between, preserving the original registry lookup timestamp on
 cache hits rather than advancing it to the current time. Container **Update**,
 **Current**, and **Check failed** tooltips and accessible labels end with
-`Checked <age> ago` from the reported check time so you can tell whether a
-cached verdict is fresh or hours old. Digest-pinned (**Pinned**) and host-built
-(**Local**) images have no registry tag to check and appear as neutral states
-rather than **Check failed**.
+`Checked <age> ago` from the reported check time and tick live while open so
+you can tell whether a cached verdict is fresh or hours old. Digest-pinned
+(**Pinned**) and host-built (**Local**) images have no registry tag to check
+and appear as neutral states rather than **Check failed**. All container update
+verdict badges, including read-only **Update**, **Current**, **Check failed**,
+**Pinned**, and **Local** badges, are keyboard-focusable and show their
+details on hover, keyboard focus, tap, `Enter`, or `Space` (dismissible with
+`Escape` or blur) without expanding the parent table row.
 
 ## API and authorization
 

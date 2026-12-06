@@ -314,6 +314,44 @@ class ActionsPatrolAndResourcesAuthDocsTest(unittest.TestCase):
             with self.subTest(doc="OPERATIONAL_TRUST.md", token=doc_token):
                 self.assertIn(doc_token, doc)
 
+    def test_operational_trust_actions_queue_and_verdict_accessibility_match_runtime(self):
+        doc = normalized(TRUST_DOC)
+        actions_tsx = (
+            ROOT / "frontend-modern/src/pages/Actions.tsx"
+        ).read_text(encoding="utf-8")
+        badge_tsx = (
+            ROOT / "frontend-modern/src/components/shared/ContainerUpdateBadge.tsx"
+        ).read_text(encoding="utf-8")
+
+        for source_name, source_text, token in (
+            ("Actions.tsx", actions_tsx, "Loading open actions…"),
+            ("Actions.tsx", actions_tsx, "Loading action history…"),
+            ("Actions.tsx", actions_tsx, "useRelativeTimeNow()"),
+            ("Actions.tsx", actions_tsx, "formatAbsoluteTime(parsed)"),
+            ("Actions.tsx", actions_tsx, "<time"),
+            ("ContainerUpdateBadge.tsx", badge_tsx, "const PassiveUpdateBadge"),
+            ("ContainerUpdateBadge.tsx", badge_tsx, 'tabindex="0"'),
+            ("ContainerUpdateBadge.tsx", badge_tsx, "data-prevent-toggle"),
+            ("ContainerUpdateBadge.tsx", badge_tsx, "showPressedTooltip(props.tooltip(), event.currentTarget)"),
+            ("ContainerUpdateBadge.tsx", badge_tsx, "event.key === 'Escape'"),
+            ("ContainerUpdateBadge.tsx", badge_tsx, "event.key === 'Enter' || event.key === ' '"),
+        ):
+            with self.subTest(source=source_name, token=token):
+                self.assertIn(token, source_text)
+
+        for doc_token in (
+            "Loading open actions…",
+            "Loading action history…",
+            "last-updated age ticks live while the page is open",
+            "shows the full timestamp on hover",
+            "omitted rather than shown as a zero time",
+            "tick live while open",
+            "keyboard-focusable",
+            "hover, keyboard focus, tap, `Enter`, or `Space` (dismissible with `Escape` or blur) without expanding the parent table row",
+        ):
+            with self.subTest(doc="OPERATIONAL_TRUST.md", token=doc_token):
+                self.assertIn(doc_token, doc)
+
 
 if __name__ == "__main__":
     unittest.main()
