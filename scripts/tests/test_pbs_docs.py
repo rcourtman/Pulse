@@ -464,12 +464,14 @@ class PBSDocsTest(unittest.TestCase):
             "linked host agent still updates the host's last-seen time",
             "never-polled pending or unknown PBS sources without an error stay quiet",
             "PBS data stale · <age>",
+            "ticking live in lockstep with the page-level stale banner from the PBS source's own last reading time",
             "PBS data stale · Last status: ...",
             "without repeating Last status: Stale",
             "Last reading",
             "Last reading & forecast",
             "Last forecast",
             "Stale. Capacity, forecasts and jobs are last reported values.",
+            "live-ticking report age",
             "Last error: ...",
             "Unavailable or Unknown capacity",
             "This does not mean the datastore is empty.",
@@ -481,6 +483,8 @@ class PBSDocsTest(unittest.TestCase):
         ):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, section)
+        self.assertIn("useRelativeTimeNow", table)
+        self.assertIn("resolvePBSServerPollStalenessAt", table)
 
         monitor = (ROOT / "internal/monitoring/monitor_pbs_pmg.go").read_text(encoding="utf-8")
         pbs_poll = monitor.split("func (m *Monitor) pollPBSInstance(", 1)[1].split(
