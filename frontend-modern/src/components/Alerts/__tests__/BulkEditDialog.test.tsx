@@ -118,12 +118,15 @@ describe('BulkEditDialog', () => {
     expect(props.onClose).toHaveBeenCalledTimes(1);
   });
 
-  it('calls onSave with empty thresholds when Apply is clicked without changes', () => {
+  it('disables Apply and shows no-changes summary until a threshold is staged', () => {
     const props = defaultProps();
     render(() => <BulkEditDialog {...props} />);
 
-    fireEvent.click(screen.getByText(/Apply to 3 items/));
-    expect(props.onSave).toHaveBeenCalledWith({});
+    const applyButton = screen.getByRole('button', { name: 'Apply to 3 items' });
+    expect(applyButton).toBeDisabled();
+    expect(screen.getByRole('status')).toHaveTextContent('No changes staged yet.');
+    fireEvent.click(applyButton);
+    expect(props.onSave).not.toHaveBeenCalled();
   });
 
   it('renders ThresholdSlider for cpu/memory/disk/temperature columns', () => {
@@ -182,7 +185,7 @@ describe('BulkEditDialog', () => {
     expect(props.onSave).toHaveBeenCalledWith({ cpu: 75 });
   });
 
-  it('sets threshold to undefined when input is cleared (NaN)', () => {
+  it('returns to unstaged state when input is cleared (NaN)', () => {
     const props = defaultProps();
     props.columns = ['Restart Count'];
     render(() => <BulkEditDialog {...props} />);
@@ -190,31 +193,35 @@ describe('BulkEditDialog', () => {
     const input = screen.getByRole('spinbutton');
     // Set a value first
     fireEvent.input(input, { target: { value: '10' } });
+    expect(screen.getByRole('status')).toHaveTextContent('1 threshold change staged.');
+    expect(screen.getByRole('button', { name: 'Apply to 3 items' })).not.toBeDisabled();
     // Then clear it
     fireEvent.input(input, { target: { value: '' } });
 
-    fireEvent.click(screen.getByText(/Apply to 3 items/));
-    const saved = props.onSave.mock.calls[0][0] as Record<string, number | undefined>;
-    expect(saved.restartCount).toBeUndefined();
+    expect(screen.getByRole('status')).toHaveTextContent('No changes staged yet.');
+    expect(screen.getByRole('button', { name: 'Apply to 3 items' })).toBeDisabled();
+    expect(props.onSave).not.toHaveBeenCalled();
   });
 
-  it('shows Clear button only when a threshold is set', () => {
+  it('shows Clear button with metric-specific accessible name only when a threshold is set', () => {
     const props = defaultProps();
     props.columns = ['Restart Count'];
     render(() => <BulkEditDialog {...props} />);
 
     // Initially no Clear button
-    expect(screen.queryByText('Clear')).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Clear Restart Count change' }),
+    ).not.toBeInTheDocument();
 
     // Set a value
     const input = screen.getByRole('spinbutton');
     fireEvent.input(input, { target: { value: '42' } });
 
-    // Clear button should appear
-    expect(screen.getByText('Clear')).toBeInTheDocument();
+    // Clear button should appear with metric-specific accessible name
+    expect(screen.getByRole('button', { name: 'Clear Restart Count change' })).toBeInTheDocument();
   });
 
-  it('Clear button resets the threshold to undefined', () => {
+  it('Clear button resets the threshold to undefined and disables Apply when nothing else is staged', () => {
     const props = defaultProps();
     props.columns = ['Restart Count'];
     render(() => <BulkEditDialog {...props} />);
@@ -224,24 +231,22 @@ describe('BulkEditDialog', () => {
     fireEvent.input(input, { target: { value: '42' } });
 
     // Click Clear
-    fireEvent.click(screen.getByText('Clear'));
+    fireEvent.click(screen.getByRole('button', { name: 'Clear Restart Count change' }));
 
-    // Save should produce no set value for restartCount
-    fireEvent.click(screen.getByText(/Apply to 3 items/));
-    const saved = props.onSave.mock.calls[0][0] as Record<string, number | undefined>;
-    expect(saved.restartCount).toBeUndefined();
+    expect(screen.getByText('Unchanged')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Apply to 3 items' })).toBeDisabled();
   });
 
-  it('off toggle stages -1 for the metric and shows the Off state', () => {
+  it('off toggle stages -1 for the metric and shows the Off state with metric-specific label', () => {
     const props = defaultProps();
     props.columns = ['Restart Count'];
     render(() => <BulkEditDialog {...props} />);
 
-    const toggle = screen.getByRole('button', { name: 'On' });
+    const toggle = screen.getByRole('button', { name: 'Restart Count alerts: On' });
     fireEvent.click(toggle);
 
     // Badge flips to Off and the staged value reads Off, not -1
-    expect(screen.getByRole('button', { name: 'Off' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Restart Count alerts: Off' })).toBeInTheDocument();
     expect(screen.getByText('Off', { selector: 'span' })).toBeInTheDocument();
 
     fireEvent.click(screen.getByText(/Apply to 3 items/));
@@ -257,10 +262,10 @@ describe('BulkEditDialog', () => {
     props.columns = ['Restart Count'];
     render(() => <BulkEditDialog {...props} />);
 
-    fireEvent.click(screen.getByRole('button', { name: 'On' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Off' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Restart Count alerts: On' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Restart Count alerts: Off' }));
 
-    expect(screen.getByRole('button', { name: 'On' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Restart Count alerts: On' })).toBeInTheDocument();
     expect(screen.queryByText('Unchanged')).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByText(/Apply to 3 items/));
@@ -272,14 +277,12 @@ describe('BulkEditDialog', () => {
     props.columns = ['Restart Count'];
     render(() => <BulkEditDialog {...props} />);
 
-    fireEvent.click(screen.getByRole('button', { name: 'On' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Off' }));
-    fireEvent.click(screen.getByText('Clear'));
+    fireEvent.click(screen.getByRole('button', { name: 'Restart Count alerts: On' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Restart Count alerts: Off' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Clear Restart Count change' }));
 
     expect(screen.getByText('Unchanged')).toBeInTheDocument();
-    fireEvent.click(screen.getByText(/Apply to 3 items/));
-    const saved = props.onSave.mock.calls[0][0] as Record<string, number | undefined>;
-    expect(saved.restartCount).toBeUndefined();
+    expect(screen.getByRole('button', { name: 'Apply to 3 items' })).toBeDisabled();
   });
 
   it('does not stage 0 through the numeric input', () => {
@@ -289,10 +292,9 @@ describe('BulkEditDialog', () => {
 
     fireEvent.input(screen.getByRole('spinbutton'), { target: { value: '0' } });
 
-    expect(screen.getByRole('button', { name: 'On' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Restart Count alerts: On' })).toBeInTheDocument();
     expect(screen.getByText('Unchanged')).toBeInTheDocument();
-    fireEvent.click(screen.getByText(/Apply to 3 items/));
-    expect(props.onSave).toHaveBeenCalledWith({});
+    expect(screen.getByRole('button', { name: 'Apply to 3 items' })).toBeDisabled();
   });
 
   it('typing a value after turning a metric off replaces the staged -1', () => {
@@ -300,7 +302,7 @@ describe('BulkEditDialog', () => {
     props.columns = ['Restart Count'];
     render(() => <BulkEditDialog {...props} />);
 
-    fireEvent.click(screen.getByRole('button', { name: 'On' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Restart Count alerts: On' }));
     const input = screen.getByRole('spinbutton');
     fireEvent.input(input, { target: { value: '7' } });
 
@@ -347,9 +349,9 @@ describe('BulkEditDialog', () => {
     setIsOpen(false);
     setIsOpen(true);
 
-    // After reopening, save should be empty (thresholds reset)
-    fireEvent.click(screen.getByText(/Apply to 1 items/));
-    expect(onSave).toHaveBeenCalledWith({});
+    // After reopening, thresholds reset and Apply is disabled again with singular grammar
+    expect(screen.getByText(/Applying changes to 1 item\./)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Apply to 1 item' })).toBeDisabled();
   });
 
   it('handles multiple columns with mixed input types', () => {
@@ -461,13 +463,13 @@ describe('BulkEditDialog', () => {
     const slider = screen.getByTestId('slider-cpu') as HTMLInputElement;
     expect(slider.disabled).toBe(false);
 
-    fireEvent.click(screen.getByRole('button', { name: 'On' }));
+    fireEvent.click(screen.getByRole('button', { name: 'CPU % alerts: On' }));
     expect(slider.disabled).toBe(true);
-    expect(screen.getByRole('button', { name: 'Clear' }).className).toContain(
+    expect(screen.getByRole('button', { name: 'Clear CPU % change' }).className).toContain(
       'focus-visible:ring-2',
     );
 
-    fireEvent.click(screen.getByRole('button', { name: 'Off' }));
+    fireEvent.click(screen.getByRole('button', { name: 'CPU % alerts: Off' }));
     expect(slider.disabled).toBe(false);
   });
 });

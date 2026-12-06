@@ -18,6 +18,7 @@ import {
   ALERT_BULK_EDIT_UNCHANGED_LABEL,
   getAlertBulkEditApplyLabel,
   getAlertBulkEditDescription,
+  getAlertBulkEditStagedSummary,
 } from '@/utils/alertBulkEditPresentation';
 
 export interface BulkEditDialogProps {
@@ -69,7 +70,11 @@ export function BulkEditDialog(props: BulkEditDialogProps) {
     }
   });
 
+  const stagedChangeCount = () =>
+    Object.values(thresholds()).filter((value) => value !== undefined).length;
+
   const handleSave = () => {
+    if (stagedChangeCount() === 0) return;
     props.onSave(thresholds());
   };
 
@@ -141,13 +146,14 @@ export function BulkEditDialog(props: BulkEditDialogProps) {
                         }))
                       }
                       {...getAlertResourceTableMetricOffToggleProps()}
+                      ariaLabel={`${column} alerts`}
                     />
                   </div>
                 </div>
                 <div class="flex items-center justify-between gap-4">
                   <div class="flex-1">
                     {['cpu', 'memory', 'disk', 'temperature'].includes(metric) ? (
-                      <div class="py-1.5 px-1">
+                      <div class={`py-1.5 px-1 ${val() === undefined ? 'opacity-65' : ''}`}>
                         <ThresholdSlider
                           ariaLabel={`${column} threshold`}
                           type={metric as 'cpu' | 'memory' | 'disk' | 'temperature'}
@@ -192,6 +198,7 @@ export function BulkEditDialog(props: BulkEditDialogProps) {
                     <Show when={val() !== undefined}>
                       <button
                         type="button"
+                        aria-label={`Clear ${column} change`}
                         class="min-h-11 rounded-sm px-1.5 text-xs text-muted hover:text-red-600 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 transition-colors sm:min-h-0 dark:hover:text-red-400"
                         onClick={() => setThresholds((prev) => ({ ...prev, [metric]: undefined }))}
                       >
@@ -206,21 +213,27 @@ export function BulkEditDialog(props: BulkEditDialogProps) {
         </For>
       </div>
 
-      <div class="mt-4 flex flex-wrap justify-end gap-3 pt-4 border-t border-border shrink-0">
-        <button
-          type="button"
-          class="min-h-11 px-5 py-2 text-sm font-medium text-base-content bg-surface border border-border hover:bg-surface-hover rounded-md focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 transition-colors shadow-xs sm:min-h-0 dark:focus-visible:ring-offset-surface"
-          onClick={props.onClose}
-        >
-          {ALERT_BULK_EDIT_CANCEL_LABEL}
-        </button>
-        <button
-          type="button"
-          class="min-h-11 px-5 py-2 text-sm font-medium text-white bg-sky-600 hover:bg-sky-500 rounded-md focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 shadow-xs transition-colors sm:min-h-0 dark:focus-visible:ring-offset-surface"
-          onClick={handleSave}
-        >
-          {getAlertBulkEditApplyLabel(props.selectedIds.length)}
-        </button>
+      <div class="mt-4 flex flex-col gap-3 pt-4 border-t border-border shrink-0 sm:flex-row sm:items-center sm:justify-between">
+        <span role="status" class="text-xs text-muted">
+          {getAlertBulkEditStagedSummary(stagedChangeCount())}
+        </span>
+        <div class="flex flex-wrap items-center justify-end gap-3">
+          <button
+            type="button"
+            class="min-h-11 px-5 py-2 text-sm font-medium text-base-content bg-surface border border-border hover:bg-surface-hover rounded-md focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 transition-colors shadow-xs sm:min-h-0 dark:focus-visible:ring-offset-surface"
+            onClick={props.onClose}
+          >
+            {ALERT_BULK_EDIT_CANCEL_LABEL}
+          </button>
+          <button
+            type="button"
+            disabled={stagedChangeCount() === 0}
+            class="min-h-11 px-5 py-2 text-sm font-medium text-white bg-sky-600 hover:bg-sky-500 rounded-md focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 shadow-xs transition-colors disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-0 dark:focus-visible:ring-offset-surface"
+            onClick={handleSave}
+          >
+            {getAlertBulkEditApplyLabel(props.selectedIds.length)}
+          </button>
+        </div>
       </div>
     </Dialog>
   );

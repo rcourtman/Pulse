@@ -174,6 +174,9 @@ describe('AlertIntentPolicyPanel', () => {
     expect(screen.getByRole('option', { name: 'TB0T · macbook-pve' })).toBeInTheDocument();
     expect(screen.getByLabelText('Signal')).toHaveValue('metric.temperature');
     expect(screen.getByRole('button', { name: 'Preview current policy' })).toBeDisabled();
+    expect(
+      screen.getByText('Preview is available for listed resources, not machine disks or sensors.'),
+    ).toBeInTheDocument();
 
     fireEvent.input(await screen.findByLabelText(/^Grace override \(seconds\)/), {
       target: { value: '600' },
@@ -275,10 +278,47 @@ describe('AlertIntentPolicyPanel', () => {
     expect(AlertIntentPoliciesAPI.update).not.toHaveBeenCalled();
   });
 
-  it('previews the selected canonical resource', async () => {
+  it('previews the selected canonical resource with readable status, contexts, and warnings', async () => {
+    vi.mocked(AlertIntentPoliciesAPI.preview).mockResolvedValueOnce({
+      resourceId: resource.id,
+      resourceType: resource.type,
+      signal: 'incident.availability',
+      status: 'pending_grace',
+      reason: 'grace_period',
+      effective: {
+        graceSeconds: 300,
+        honorOperatorState: true,
+        sources: { graceSeconds: 'defaults.incident.availability' },
+        explicit: true,
+      },
+      remainingSeconds: 245,
+      contexts: [
+        {
+          kind: 'operator_state',
+          active: true,
+          evidence: 'Planned patch window',
+          expiresAt: '2026-12-06T14:00:00Z',
+        },
+      ],
+      warnings: ['Availability probe failure thresholds are evaluated before alert grace.'],
+    });
     render(() => <AlertIntentPolicyPanel resources={[resource]} />);
     await waitFor(() => expect(AlertIntentPoliciesAPI.get).toHaveBeenCalledTimes(1));
-    fireEvent.click(screen.getByRole('button', { name: 'Configure policies' }));
+    const toggle = screen.getByRole('button', { name: 'Configure policies' });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(toggle).toHaveAttribute('aria-controls');
+    expect(
+      screen.getByText('Guest offline grace 30s · Honors operator state · Backup-aware deferral'),
+    ).toBeInTheDocument();
+
+    fireEvent.click(toggle);
+    expect(screen.getByRole('button', { name: 'Hide policies' })).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    );
+    fireEvent.change(screen.getByLabelText('Signal'), {
+      target: { value: 'incident.availability' },
+    });
     fireEvent.click(await screen.findByRole('button', { name: 'Preview current policy' }));
 
     await waitFor(() =>
@@ -286,11 +326,89 @@ describe('AlertIntentPolicyPanel', () => {
         expect.objectContaining({
           resourceId: resource.id,
           resourceType: resource.type,
-          signal: 'state.offline',
+          signal: 'incident.availability',
           conditionActive: true,
         }),
       ),
     );
-    expect(await screen.findByText(/grace period · 30s grace/)).toBeInTheDocument();
+    expect(await screen.findByText('Waiting in grace period')).toBeInTheDocument();
+    expect(
+      screen.getByText('Inside grace window · 5m grace · 4m 5s remaining'),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/Operator state: Planned patch window/)).toBeInTheDocument();
+    expect(
+      screen.getByText('Availability probe failure thresholds are evaluated before alert grace.'),
+    ).toBeInTheDocument();
+  });
+
+  it('warns when the override form has unsaved edits relative to the saved preview policy', async () => {
+    render(() => <AlertIntentPolicyPanel resources={[resource]} />);
+    await waitFor(() => expect(AlertIntentPoliciesAPI.get).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByRole('button', { name: 'Configure policies' }));
+
+    expect(
+      screen.queryByText(
+        'Preview checks the saved policy. Save override first to preview your edits.',
+      ),
+    ).not.toBeInTheDocument();
+
+    const grace = await screen.findByLabelText(/^Grace override \(seconds\)/);
+    fireEvent.input(grace, { target: { value: '120' } });
+
+    expect(
+      screen.getByText(
+        'Preview checks the saved policy. Save override first to preview your edits.',
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it('recovers from an initial policy load failure via Retry instead of staying stuck loading', async () => {
+    vi.mocked(AlertIntentPoliciesAPI.get)
+      .mockRejectedValueOnce(new Error('Store temporarily unavailable'))
+      .mockResolvedValueOnce(baseDocument());
+
+    render(() => <AlertIntentPolicyPanel resources={[resource]} />);
+    expect(await screen.findByRole('alert')).toHaveTextContent('Store temporarily unavailable');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Configure policies' }));
+    expect(screen.queryByText('Loading intent policies…')).not.toBeInTheDocument();
+    expect(
+      screen.getByText('Intent policies are unavailable until the load succeeds.'),
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(await screen.findByLabelText(/^Grace override \(seconds\)/)).toBeInTheDocument();
+    expect(AlertIntentPoliciesAPI.get).toHaveBeenCalledTimes(2);
+  });
+
+  it('guards destructive override removal behind inline confirmation', async () => {
+    vi.mocked(AlertIntentPoliciesAPI.get).mockResolvedValueOnce({
+      ...baseDocument(),
+      resources: {
+        [resource.id]: {
+          'state.offline': { graceSeconds: 180 },
+        },
+      },
+    });
+
+    render(() => <AlertIntentPolicyPanel resources={[resource]} />);
+    await waitFor(() => expect(AlertIntentPoliciesAPI.get).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByRole('button', { name: 'Configure policies' }));
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Remove override' }));
+    expect(AlertIntentPoliciesAPI.update).not.toHaveBeenCalled();
+    expect(screen.getByRole('region', { name: 'Confirm override removal' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(
+      screen.queryByRole('region', { name: 'Confirm override removal' }),
+    ).not.toBeInTheDocument();
+    expect(AlertIntentPoliciesAPI.update).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Remove override' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm remove' }));
+
+    await waitFor(() => expect(AlertIntentPoliciesAPI.update).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(AlertIntentPoliciesAPI.update).mock.calls[0][0].resources).toEqual({});
   });
 });
