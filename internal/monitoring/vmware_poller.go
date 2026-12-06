@@ -427,6 +427,7 @@ func (p *VMwarePoller) pollConnection(ctx context.Context, entry vmwarePollerPro
 
 	at := time.Now().UTC()
 	if err := entry.provider.Refresh(pollCtx); err != nil {
+		deadline := errors.Is(pollCtx.Err(), context.DeadlineExceeded)
 		if errors.Is(ctx.Err(), context.Canceled) {
 			return
 		}
@@ -437,6 +438,14 @@ func (p *VMwarePoller) pollConnection(ctx context.Context, entry vmwarePollerPro
 		}
 		p.recordConnectionFailureLocked(entry.orgID, entry.connectionID, err, at)
 		p.mu.Unlock()
+		pm := getPollMetrics()
+		result := "error"
+		// A provider can redact the underlying deadline in its diagnostic.
+		// Keep deadline evidence from the poll context for failed reads only.
+		if deadline || pm.classifyError(err) == "timeout" {
+			result = "timeout"
+		}
+		pm.vmwarePollResults.WithLabelValues(result).Inc()
 		log.Warn().
 			Str("component", "vmware_poller").
 			Str("action", "refresh").
@@ -470,6 +479,7 @@ func (p *VMwarePoller) pollConnection(ctx context.Context, entry vmwarePollerPro
 	p.cachedRecordsByOrg[entry.orgID][entry.connectionID] = records
 	p.cachedChangesByOrg[entry.orgID][entry.connectionID] = changes
 	p.mu.Unlock()
+	getPollMetrics().vmwarePollResults.WithLabelValues("published").Inc()
 
 	if transition != nil {
 		event := log.Info()

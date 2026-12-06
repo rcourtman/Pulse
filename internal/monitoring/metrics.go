@@ -19,6 +19,7 @@ type PollMetrics struct {
 	pollErrors                *prometheus.CounterVec
 	queueDepth                prometheus.Gauge
 	inflight                  *prometheus.GaugeVec
+	vmwarePollResults         *prometheus.CounterVec
 	nodePollDuration          *prometheus.HistogramVec
 	nodePollResults           *prometheus.CounterVec
 	nodePollErrors            *prometheus.CounterVec
@@ -111,6 +112,15 @@ func newPollMetrics(reg prometheus.Registerer) *PollMetrics {
 			},
 			[]string{"instance_type"},
 		),
+		vmwarePollResults: prometheus.NewCounterVec(
+			prometheus.CounterOpts{
+				Namespace: "pulse",
+				Subsystem: "monitor",
+				Name:      "vmware_poll_results_total",
+				Help:      "Completed vSphere polls by result: published, timeout, or error. Published inventory may have optional reads missing.",
+			},
+			[]string{"result"},
+		),
 		nodePollDuration: prometheus.NewHistogramVec(
 			prometheus.HistogramOpts{
 				Namespace: "pulse",
@@ -182,6 +192,9 @@ func newPollMetrics(reg prometheus.Registerer) *PollMetrics {
 		lastQueueTypeKeys:    make(map[string]struct{}),
 		lastDLQKeys:          make(map[string]struct{}),
 	}
+	for _, result := range []string{"published", "timeout", "error"} {
+		pm.vmwarePollResults.WithLabelValues(result)
+	}
 	pm.schedulerQueues = newPollQueueCollector(pm)
 	pm.schedulerDeadLetters = newPollDeadLetterCollector(pm.schedulerDeadLetterDepth)
 
@@ -190,6 +203,7 @@ func newPollMetrics(reg prometheus.Registerer) *PollMetrics {
 		pm.pollResults,
 		pm.pollErrors,
 		pm.inflight,
+		pm.vmwarePollResults,
 		pm.nodePollDuration,
 		pm.nodePollResults,
 		pm.nodePollErrors,
