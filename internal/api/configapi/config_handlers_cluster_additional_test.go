@@ -684,7 +684,6 @@ func TestHandleGetSystemSettings_ConfigOverrides(t *testing.T) {
 }
 
 func TestHandleGetMockMode(t *testing.T) {
-	t.Parallel()
 	prevConfig := mock.GetConfig()
 	prevEnabled := mock.IsMockEnabled()
 	t.Cleanup(func() {
@@ -727,7 +726,6 @@ func TestHandleGetMockMode(t *testing.T) {
 }
 
 func TestHandleUpdateMockMode_InvokesChangeHook(t *testing.T) {
-	t.Parallel()
 	prevEnabled := mock.IsMockEnabled()
 	t.Cleanup(func() {
 		if err := mock.SetEnabled(prevEnabled); err != nil {

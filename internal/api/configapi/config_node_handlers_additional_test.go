@@ -16,7 +16,6 @@ import (
 // TestHandleGetNodes_MockMode_UsesReadState verifies that the mock-mode branch
 // of handleGetNodes uses ReadState typed accessors instead of GetState().
 func TestHandleGetNodes_MockMode_UsesReadState(t *testing.T) {
-	t.Parallel()
 	setMockModeForTest(t, true)
 
 	// Create a monitor with a resource store populated via ReadState.
@@ -106,7 +105,6 @@ func TestHandleGetNodes_MockMode_UsesReadState(t *testing.T) {
 // (no resource store wired), the handler returns an empty node list without
 // calling GetState(). This replaced the former GetState() fallback test.
 func TestHandleGetNodes_MockMode_NilReadState(t *testing.T) {
-	t.Parallel()
 	setMockModeForTest(t, true)
 
 	// Monitor with state but no resource store — GetUnifiedReadState() returns nil.
@@ -157,7 +155,6 @@ func TestConfigHandlers_getMonitor_Legacy(t *testing.T) {
 // and the ReadState adapter with different names. Since the handler uses ReadState
 // exclusively (no GetState fallback), only ReadState names should appear.
 func TestHandleGetNodes_MockMode_ReadStateTakesPriority(t *testing.T) {
-	t.Parallel()
 	setMockModeForTest(t, true)
 
 	monitor := &monitoring.Monitor{}
