@@ -6,7 +6,9 @@ Pulse includes built-in templates for popular services and a generic JSON templa
 
 1. Go to **Alerts → Notifications**.
 2. Click **Add Webhook**.
-3. Click the current service label (Generic by default) to open the service picker, choose the destination type, and paste the URL.
+3. Click the current service label (Generic by default) to open the service picker, choose the destination type, and paste the URL. If built-in service presets fail to load from the server, Pulse shows an inline notice and still lets you configure a **Generic** webhook manually.
+4. Enter a non-empty name, a non-empty URL, and any service-required custom fields (marked `(required)`, such as Pushover's `token` and `user`). Inline guidance names any missing required field before saving or testing.
+5. On a saved webhook, **Test** is disabled while the destination is switched off (**Enable this webhook to send a test**), and **Delete** asks for inline confirmation (**Confirm delete** / **Cancel**) before removing it.
 
 A successful **Test** is not proof of queued alert delivery. For missing alerts
 or rejected requests, follow the [notification troubleshooting guide](TROUBLESHOOTING.md#test-succeeds-but-real-alerts-are-missing)
@@ -201,10 +203,13 @@ Apprise. Webhook and email destinations have no Skip TLS Verify setting (only
 Apprise HTTP provides one).
 
 A terminal failure means **no further automatic retry**, not that the delivery
-was successful or its history was deleted. In **Alerts → Notifications**, use
-**Recent delivery activity** to check the destination, timestamp, failure class
-and HTTP status. The list interleaves delivery attempts with held and deferred
-notification events newest first. When more than one category is present, use
+was successful or its history was deleted. In **Alerts → Notifications**, the
+delivery health summary highlights the **Most common** terminal failure over the
+reporting window (default 7 days) using plain-language failure causes rather
+than raw internal tokens, and **Recent delivery activity** shows the per-attempt
+destination, timestamp, failure class and HTTP status. The list interleaves
+delivery attempts with held and deferred notification events newest first. When
+more than one category is present, use
 the outcome filters (**All**, **Failures & retries**, **Held & deferred**,
 **Sent**, and **Cancelled**) to narrow the list, with **Show all activity** to
 reset an empty filter view. Failed rows show their plain-language failure
