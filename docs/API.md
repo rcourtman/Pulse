@@ -1371,9 +1371,9 @@ it, use the snooze and unsnooze endpoints below.
   Request bodies are limited to 1 MiB, and updates carrying more than 500
   `customRules`, more than 100 `filterConditions.filters` on a custom rule, or
   more than 100 `schedule.escalation.levels` are rejected with `400`.
-- `GET /api/alerts/intent-policies` (`monitoring:read`)
-- `PUT /api/alerts/intent-policies` (`monitoring:write`)
-- `POST /api/alerts/intent-policies/preview` (`monitoring:read`)
+- `GET /api/alerts/intent-policies` (`monitoring:read`) - returns the current alert intent-policy document (see [Alert intent policies](#alert-intent-policies))
+- `PUT /api/alerts/intent-policies` (`monitoring:write`) - replaces the alert intent-policy document with strict JSON validation (1 MiB limit, unknown fields rejected) and optimistic-concurrency `revision` checks (`409` on conflict)
+- `POST /api/alerts/intent-policies/preview` (`monitoring:read`) - previews how the saved intent policy evaluates a signal without mutating live alert state (64 KiB strict JSON body)
 - `GET /api/alerts/deadman/config` — returns only whether an external watchdog
   is configured; `pingUrl` is `***REDACTED***` when present and never returns
   the credential-bearing URL
@@ -1463,6 +1463,49 @@ an empty alert list and does not establish whether rules ran or notifications
 were delivered. See
 [checking alert reevaluation](ALERTING.md#check-whether-an-open-threshold-alert-was-reevaluated)
 for the read-only comparison procedure.
+
+### Alert intent policies
+`GET /api/alerts/intent-policies`, `PUT /api/alerts/intent-policies`, and `POST /api/alerts/intent-policies/preview`
+
+Alert intent policies control grace windows, operator-state suppression
+(maintenance, retired, muted, expected offline), and backup-aware offline
+deferral across **Alerts → Thresholds**.
+
+- **Document fields (`GET` / `PUT /api/alerts/intent-policies`):**
+  - `schemaVersion` (currently `1`), `revision` (non-negative integer),
+    `updatedAt`, `defaults`, `resourceTypes`, and `resources`.
+  - Each scope maps signal keys to a rule: `*` (default, with `default` and
+    `_default` normalized to `*`), `state.offline`, `incident.availability`, or
+    `metric.<name>`.
+  - Each rule accepts optional `graceSeconds` (`0` to `2592000`, i.e., 30 days),
+    `honorOperatorState` (boolean, factory default `true`), and `backupOffline`
+    (allowed only on `state.offline` or `*`: `enabled`, `postGraceSeconds` `0`
+    to `2592000`, and `maxDeferralSeconds` `1` to `2592000` when `enabled` is
+    `true`).
+  - Precedence resolves from `defaults` → `resourceTypes` → `resources`, with an
+    exact signal overriding `*` at each level (falling back to legacy per-metric
+    time thresholds for `metric.*` grace when no explicit intent rule sets it).
+  - `PUT` requires matching the server's current `revision` (returning `409` on
+    a stale revision), increments `revision` on save, rejects bodies over 1 MiB
+    or unknown JSON fields (`400`), and rolls back the in-memory policy if
+    persistence fails (`500`).
+- **Preview (`POST /api/alerts/intent-policies/preview`):**
+  - Evaluates the **saved** policy without mutating live alert state (unsaved
+    edits in **Alerts → Thresholds** are not reflected until saved) and rejects
+    bodies over 64 KiB or unknown JSON fields (`400`).
+  - Request body: required `resourceId`, `resourceType`, `signal`, and
+    `conditionActive` (boolean), plus optional `firstMatchedAt`, `backupActive`,
+    and `backupObservedAt`.
+  - Response body: `status` (`clear`, `expected_transient`, `pending_grace`, or
+    `would_activate`), `reason` (such as `condition_clear`,
+    `operator_maintenance`, `operator_retired`, `operator_muted`,
+    `operator_expected_offline`, `backup_active`, `backup_grace_cap_exceeded`,
+    `grace_period`, or `eligible`), `effective` (`graceSeconds`,
+    `honorOperatorState`, `backupOffline`, `sources`, `explicit`), optional
+    timing fields (`firstMatchedAt`, `eligibleAt`, `hardCapAt`,
+    `remainingSeconds`), active `contexts` (`operator_state`, `backup`), and
+    `warnings` (for example, `incident.availability` warns that availability
+    probe failure thresholds are evaluated before alert grace).
 
 ---
 
