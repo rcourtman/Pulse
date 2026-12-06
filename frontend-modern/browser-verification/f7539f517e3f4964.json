@@ -1,0 +1,59 @@
+{
+  "version": 1,
+  "base_sha": "a04dae2ac2ec0edb88a59f98f3f3620ea4e2ed0f",
+  "verified_at": "2026-12-06T20:15:30Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Settings/useAuditLogPanelState.ts",
+    "frontend-modern/src/components/Settings/useAuditWebhookPanelState.ts",
+    "frontend-modern/src/features/patrol/PatrolIntelligenceBanners.tsx",
+    "frontend-modern/src/features/patrol/PatrolIntelligenceHeader.tsx",
+    "frontend-modern/src/features/patrol/patrolAutonomyAvailability.ts",
+    "frontend-modern/src/utils/auditLogPresentation.ts",
+    "frontend-modern/src/utils/auditWebhookPresentation.ts",
+    "frontend-modern/src/utils/pricingHandoff.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Settings/useAuditLogPanelState.ts": "899ee5b51fc2566c7aeb8e2d642451636c4d0b67be5f74e593ea294feec7d878",
+    "frontend-modern/src/components/Settings/useAuditWebhookPanelState.ts": "25bb8e78a347b7093252c5d677da3208b7c5d54c670d7635ce7b217082a32194",
+    "frontend-modern/src/features/patrol/PatrolIntelligenceBanners.tsx": "e0933dd9e468bdd73b74d6c5522bb85f90095cf627ee89b94d9fb67b25ae4de8",
+    "frontend-modern/src/features/patrol/PatrolIntelligenceHeader.tsx": "576c577432d3299e1039b912693b8160ddee753df93c958b485260bfd0619b6f",
+    "frontend-modern/src/features/patrol/patrolAutonomyAvailability.ts": "498109a87dd2d808692377d6e19bd38343bc2bda4bd9f734e2021c836e12435d",
+    "frontend-modern/src/utils/auditLogPresentation.ts": "56f156204240f1d38b251bf50bc5cc0e27dff0defc33ca1c76ad578302780e21",
+    "frontend-modern/src/utils/auditWebhookPresentation.ts": "2acb6449013ab8031621c524902270d15c95d5a2dbdc9d44e01152640f7d2cdb",
+    "frontend-modern/src/utils/pricingHandoff.ts": "aae5c03098178da95c7003303146c06bd381aa88bbdad54fe276813f7e6dcf91"
+  },
+  "routes": [
+    "/patrol",
+    "/settings/security-audit",
+    "/settings/security-webhooks",
+    "/settings/pulse-intelligence/patrol",
+    "/settings/pulse-intelligence/billing/plan"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 375,
+      "height": 812
+    }
+  ],
+  "states": [
+    "private community-build stack from this exact content (hot-dev, mock data, dark theme) with an active Pro test license, so every surface is in the runtime-blocked state: entitlements report tier pro, state active, runtime Pulse Community runtime",
+    "/patrol at 1440x900 and 375x812: the Pulse Pro runtime required notice renders in the page header beside Watch only, outside the collapsed Mode and automation section, with the body naming the Pulse Community runtime and Patrol modes; the title appears exactly once on the page and the banner strip does not repeat it; no horizontal overflow; at 375 the notice stacks and the button is full width and 44px tall",
+    "/patrol with Mode and automation opened: the section shows the four modes with Watch only selected and carries no second runtime notice or download link",
+    "/settings/security-audit and /settings/security-webhooks at both viewports: the gate reads that the Pro license is active, the install runs the community runtime, switching keeps data and settings, with one Switch to Pulse Pro button (38px desktop, 44px narrow) and no overflow",
+    "/settings/pulse-intelligence/patrol at both viewports: the container update risk notice reads Switch it to Pulse Pro with an inline Switch to Pulse Pro link (an inline text link, 15px tall at 375, as the Download link it replaces was)",
+    "/settings/pulse-intelligence/billing/plan at both viewports: the Plan tab shows the Pro runtime switch card; on this source build it shows the refusal and Open Pulse Pro downloads, so the download page stays reachable",
+    "not exercised: the in-place switch itself, which a source build refuses by design, and the light theme"
+  ],
+  "interactions": [
+    "activated the test license through POST /api/license/activate and loaded each route afterwards",
+    "opened Mode and automation on /patrol by its summary and confirmed the notice stayed single and outside the section",
+    "focused the Patrol notice's Switch to Pulse Pro link, clicked it, and landed on /settings/pulse-intelligence/billing/plan in the same tab with the switch card present",
+    "opened Audit Log and Audit Webhooks from the settings navigation, activated Switch to Pulse Pro on the Audit Webhooks gate, and landed on the Plan tab with the switch card present",
+    "read each Switch to Pulse Pro href on all four surfaces: every one is the internal Plan tab path with no new-tab target, none is the download page"
+  ]
+}
