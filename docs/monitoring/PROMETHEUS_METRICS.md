@@ -94,10 +94,11 @@ For Proxmox Mail Gateway (`instance_type="pmg"`), a rising
 later read failed. Pulse counts the poll once as partial instead of counting
 it as a success or a whole-poll error. The connection's last-success timestamp
 and staleness age still track successful contact, not complete collection.
-Check Scheduler Health for the outstanding read error. A new
-`result="success"` sample shows a poll completed without a recorded read
-error; an absent partial series, including on older exporters that counted
-partial polls as successes, is not recovery evidence.
+Check Scheduler Health for the outstanding read error. On this exporter, an
+increase in `result="success"` means a poll finished without a recorded
+read error. An absent partial series, including on older exporters that
+counted partial polls as successes, is not recovery evidence. Include both
+`success` and `partial` when counting PMG polls that reached the gateway.
 
 If the same Pulse server monitors more than one workspace, check for
 connections of the same type and name before using these series to verify
