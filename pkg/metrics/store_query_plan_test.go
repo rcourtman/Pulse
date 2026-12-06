@@ -33,6 +33,7 @@ import (
 // If store.go's schema or queries change, these tests must be updated in
 // lockstep — a mismatch means they validate stale SQL.
 func TestQueryPlansUseIndexes(t *testing.T) {
+	t.Parallel()
 	db := newPlanTestDB(t)
 
 	// farFuture is an int64 timestamp safe on 32-bit platforms.
@@ -170,6 +171,7 @@ func TestQueryPlansUseIndexes(t *testing.T) {
 // Query, QueryAll and both batch variants share this exact runtime SQL. The
 // display step is applied in SQLite after tier reconciliation.
 func TestRetainedQueryPlansUseIndexes(t *testing.T) {
+	t.Parallel()
 	db := newPlanTestDB(t)
 	store := &Store{}
 	for _, window := range []time.Duration{time.Hour, 24 * time.Hour, 7 * 24 * time.Hour, 30 * 24 * time.Hour} {
@@ -210,6 +212,7 @@ func TestRetainedQueryPlansUseIndexes(t *testing.T) {
 // A single present tier uses direct aggregation. It must retain the same
 // bounded identity/tier/time lookup as the reconciled multi-tier query.
 func TestRetainedSingleTierQueryPlansUseIndexes(t *testing.T) {
+	t.Parallel()
 	db := newPlanTestDB(t)
 	end := time.Unix(2000000000, 0)
 	for _, tier := range []Tier{TierRaw, TierMinute, TierHourly, TierDaily} {
@@ -235,6 +238,7 @@ func TestRetainedSingleTierQueryPlansUseIndexes(t *testing.T) {
 }
 
 func TestAvailabilityHistoryQueryPlansUseIndexes(t *testing.T) {
+	t.Parallel()
 	db := newPlanTestDB(t)
 
 	tests := []struct {

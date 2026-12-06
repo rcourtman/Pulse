@@ -9,6 +9,7 @@ import (
 )
 
 func TestAvailabilityHistorySchemaDoesNotRetainTargetOrAgentDetails(t *testing.T) {
+	t.Parallel()
 	store, _ := newAvailabilityHistoryTestStore(t)
 	rows, err := store.db.Query(`PRAGMA table_info(availability_observations)`)
 	if err != nil {
@@ -61,6 +62,7 @@ func availabilityObservation(id, target string, revision int64, outcome Availabi
 }
 
 func TestAvailabilityHistoryCoverageAndLatencyRemainCategorical(t *testing.T) {
+	t.Parallel()
 	store, _ := newAvailabilityHistoryTestStore(t)
 	end := time.Now().UTC().Truncate(time.Minute)
 	start := end.Add(-time.Hour)
@@ -95,6 +97,7 @@ func TestAvailabilityHistoryCoverageAndLatencyRemainCategorical(t *testing.T) {
 }
 
 func TestAvailabilityHistoryIndeterminateAndUnknownNeverCountAsAvailability(t *testing.T) {
+	t.Parallel()
 	store, _ := newAvailabilityHistoryTestStore(t)
 	end := time.Now().UTC().Truncate(time.Minute)
 	start := end.Add(-time.Hour)
@@ -115,6 +118,7 @@ func TestAvailabilityHistoryIndeterminateAndUnknownNeverCountAsAvailability(t *t
 }
 
 func TestAvailabilityHistoryDuplicateRestartRevisionAndDelete(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	config := DefaultConfig(dir)
 	store, err := NewStore(config)
@@ -166,6 +170,7 @@ func TestAvailabilityHistoryDuplicateRestartRevisionAndDelete(t *testing.T) {
 }
 
 func TestAvailabilityHistoryBatchReadIsBoundedAtTwoHundredTargets(t *testing.T) {
+	t.Parallel()
 	store, _ := newAvailabilityHistoryTestStore(t)
 	ids := make([]string, availabilityMaxBatchTargets)
 	for index := range ids {
@@ -193,6 +198,7 @@ func TestAvailabilityHistoryBatchReadIsBoundedAtTwoHundredTargets(t *testing.T) 
 }
 
 func TestAvailabilityHistoryRetentionRemovesRawBucketsAndBoundaries(t *testing.T) {
+	t.Parallel()
 	store, _ := newAvailabilityHistoryTestStore(t)
 	old := time.Now().UTC().Add(-400 * 24 * time.Hour)
 	if err := store.WriteAvailabilityObservationSync(availabilityObservation("old-one", "old-target", 1, AvailabilityReachable, old, 5*time.Minute, nil)); err != nil {

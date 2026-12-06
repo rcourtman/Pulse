@@ -33,6 +33,7 @@ func assertMetricValueProjection(t *testing.T, full map[string]map[string][]Metr
 }
 
 func TestMetricValueProjectionReadsCurrentDetachedSnapshot(t *testing.T) {
+	t.Parallel()
 	db := newPlanTestDB(t)
 	db.SetMaxOpenConns(1)
 	store := &Store{db: pdb.Wrap(db, "value-snapshot-test")}

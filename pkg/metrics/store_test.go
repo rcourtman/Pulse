@@ -8,6 +8,7 @@ import (
 )
 
 func TestStoreWriteBatchAndQuery(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	cfg := DefaultConfig(dir)
 	cfg.DBPath = filepath.Join(dir, "metrics-test.db")
@@ -50,6 +51,7 @@ func TestStoreWriteBatchAndQuery(t *testing.T) {
 }
 
 func TestStoreSelectTierAndStats(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	cfg := DefaultConfig(dir)
 	cfg.DBPath = filepath.Join(dir, "metrics-test.db")
@@ -102,6 +104,7 @@ func TestStoreSelectTierAndStats(t *testing.T) {
 }
 
 func TestStoreQueryFallbacksToRaw(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	cfg := DefaultConfig(dir)
 	cfg.DBPath = filepath.Join(dir, "metrics-test.db")
@@ -141,6 +144,7 @@ func TestStoreQueryFallbacksToRaw(t *testing.T) {
 }
 
 func TestStoreRollupTier(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	cfg := DefaultConfig(dir)
 	cfg.DBPath = filepath.Join(dir, "metrics-rollup.db")
@@ -197,6 +201,7 @@ func TestStoreRollupTier(t *testing.T) {
 // same time window. This exercises the GROUP BY partitioning that replaced
 // the previous per-candidate N+1 loop.
 func TestStoreRollupTierMultiResource(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	cfg := DefaultConfig(dir)
 	cfg.DBPath = filepath.Join(dir, "metrics-rollup-multi.db")
@@ -276,6 +281,7 @@ func TestStoreRollupTierMultiResource(t *testing.T) {
 }
 
 func TestStoreRollupTierUsesBoundedChunkBudget(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	chunkWindow := rollupChunkWindow(time.Minute)
 	sourceWindow := time.Duration(maxRollupChunksPerRun+4) * chunkWindow
@@ -345,6 +351,7 @@ func TestStoreRollupTierUsesBoundedChunkBudget(t *testing.T) {
 // window. This ensures late or backfilled samples are still rolled up when
 // they arrive after an empty rollup cycle.
 func TestStoreRollupTierEmptyWindowPreservesCheckpoint(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	cfg := DefaultConfig(dir)
 	cfg.DBPath = filepath.Join(dir, "metrics-rollup-empty.db")
@@ -391,6 +398,7 @@ func TestStoreRollupTierEmptyWindowPreservesCheckpoint(t *testing.T) {
 }
 
 func TestStoreRetentionPrunesOldData(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	cfg := DefaultConfig(dir)
 	cfg.DBPath = filepath.Join(dir, "metrics-retention.db")
@@ -441,6 +449,7 @@ func TestStoreRetentionPrunesOldData(t *testing.T) {
 }
 
 func TestStoreWriteFlushesBuffer(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	cfg := DefaultConfig(dir)
 	cfg.DBPath = filepath.Join(dir, "metrics-buffer.db")
@@ -469,6 +478,7 @@ func TestStoreWriteFlushesBuffer(t *testing.T) {
 }
 
 func TestStoreQueryDownsampling(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	store, err := NewStore(DefaultConfig(dir))
 	if err != nil {
@@ -500,6 +510,7 @@ func TestStoreQueryDownsampling(t *testing.T) {
 }
 
 func TestQueryAllBatch(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	cfg := DefaultConfig(dir)
 	cfg.DBPath = filepath.Join(dir, "metrics-batch.db")

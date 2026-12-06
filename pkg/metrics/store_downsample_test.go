@@ -27,6 +27,7 @@ func recentBucketOffsetTime(stepSecs, offsetSecs int64) time.Time {
 }
 
 func TestStoreQueryAllDownsampling(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	store, err := NewStore(DefaultConfig(dir))
 	if err != nil {
@@ -86,6 +87,7 @@ func TestStoreQueryAllDownsampling(t *testing.T) {
 }
 
 func TestStoreTierFallbacks(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	store, err := NewStore(DefaultConfig(dir))
 	if err != nil {
@@ -120,6 +122,7 @@ func TestStoreTierFallbacks(t *testing.T) {
 }
 
 func TestStoreMetadataHelpers(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	store, err := NewStore(DefaultConfig(dir))
 	if err != nil {
@@ -155,6 +158,7 @@ func TestStoreMetadataHelpers(t *testing.T) {
 }
 
 func TestStoreQueryDownsamplingStats(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	store, err := NewStore(DefaultConfig(dir))
 	if err != nil {
@@ -188,6 +192,7 @@ func TestStoreQueryDownsamplingStats(t *testing.T) {
 }
 
 func TestStoreFlushLockedDropsWhenChannelFull(t *testing.T) {
+	t.Parallel()
 	store := &Store{
 		config:  StoreConfig{WriteBufferSize: 1},
 		buffer:  []bufferedMetric{{resourceType: "vm", resourceID: "v3", metricType: "cpu", value: 1, timestamp: time.Now(), tier: TierRaw}},

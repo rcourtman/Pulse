@@ -21,6 +21,7 @@ import (
 )
 
 func TestDefaultConfigUsesLargerWriteBuffer(t *testing.T) {
+	t.Parallel()
 	cfg := DefaultConfig("/tmp/pulse")
 	if cfg.WriteBufferSize != 10000 {
 		t.Fatalf("WriteBufferSize = %d, want 10000", cfg.WriteBufferSize)
@@ -34,6 +35,7 @@ func TestDefaultConfigUsesLargerWriteBuffer(t *testing.T) {
 }
 
 func TestNormalizeRollupInterval(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name         string
 		interval     time.Duration
@@ -88,6 +90,7 @@ func TestNormalizeRollupInterval(t *testing.T) {
 }
 
 func TestStoreCoalesceQueuedBatches(t *testing.T) {
+	t.Parallel()
 	store := &Store{
 		writeCh: make(chan writeRequest, 4),
 	}
@@ -121,6 +124,7 @@ func TestStoreCoalesceQueuedBatches(t *testing.T) {
 }
 
 func TestStoreWriteBatchSync(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	store, err := NewStore(DefaultConfig(dir))
 	if err != nil {
@@ -147,6 +151,7 @@ func TestStoreWriteBatchSync(t *testing.T) {
 }
 
 func TestStoreWriteBatchSyncSerializesConcurrentPollers(t *testing.T) {
+	t.Parallel()
 	store, err := NewStore(DefaultConfig(t.TempDir()))
 	if err != nil {
 		t.Fatalf("NewStore: %v", err)
@@ -231,6 +236,7 @@ func TestStoreWriteBatchSyncSerializesConcurrentPollers(t *testing.T) {
 }
 
 func TestStoreWriteBatchUpsertsDuplicateRawMetric(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	cfg := DefaultConfig(dir)
 	cfg.DBPath = filepath.Join(dir, "metrics-duplicates.db")
@@ -261,6 +267,7 @@ func TestStoreWriteBatchUpsertsDuplicateRawMetric(t *testing.T) {
 }
 
 func TestCoalesceMetricBatchReducesPreSQLCardinalityAndPreservesLatestValue(t *testing.T) {
+	t.Parallel()
 	ts := time.Unix(1700000000, 123)
 	batch := []bufferedMetric{
 		{resourceType: "agent", resourceID: "host-1", metricType: "cpu", value: 10, timestamp: ts, tier: TierRaw},
@@ -294,6 +301,7 @@ func TestCoalesceMetricBatchReducesPreSQLCardinalityAndPreservesLatestValue(t *t
 }
 
 func TestResolveStoreDBPathCanonicalizesOwnedPath(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	rawPath := filepath.Join(root, "metrics", "..", "metrics", "metrics.db")
 
@@ -309,12 +317,14 @@ func TestResolveStoreDBPathCanonicalizesOwnedPath(t *testing.T) {
 }
 
 func TestResolveStoreDBPathRejectsBlank(t *testing.T) {
+	t.Parallel()
 	if _, err := resolveStoreDBPath(" \t "); err == nil {
 		t.Fatal("expected blank DB path to be rejected")
 	}
 }
 
 func TestNewStoreCanonicalizesDBPath(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	cfg := DefaultConfig(root)
 	cfg.DBPath = filepath.Join(root, "metrics", "..", "metrics", "tenant-metrics.db")
@@ -335,6 +345,7 @@ func TestNewStoreCanonicalizesDBPath(t *testing.T) {
 }
 
 func TestEnsureOwnerOnlyDirHardensOwnedDirectory(t *testing.T) {
+	t.Parallel()
 	dir := filepath.Join(t.TempDir(), "metrics")
 	if err := os.Mkdir(dir, 0o755); err != nil {
 		t.Fatalf("Mkdir: %v", err)
@@ -354,6 +365,7 @@ func TestEnsureOwnerOnlyDirHardensOwnedDirectory(t *testing.T) {
 }
 
 func TestEnsureOwnerOnlyDirRejectsFilesystemRoot(t *testing.T) {
+	t.Parallel()
 	root := string(filepath.Separator)
 	before, err := os.Stat(root)
 	if err != nil {
@@ -375,6 +387,7 @@ func TestEnsureOwnerOnlyDirRejectsFilesystemRoot(t *testing.T) {
 }
 
 func TestEnsureOwnerOnlyDirRejectsSystemTemporaryDirectory(t *testing.T) {
+	t.Parallel()
 	dir := os.TempDir()
 	before, err := os.Stat(dir)
 	if err != nil {
@@ -399,6 +412,7 @@ func TestEnsureOwnerOnlyDirRejectsSystemTemporaryDirectory(t *testing.T) {
 }
 
 func TestEnsureOwnerOnlyDirRejectsOwnedStickySharedDirectory(t *testing.T) {
+	t.Parallel()
 	dir := filepath.Join(t.TempDir(), "shared")
 	if err := os.Mkdir(dir, 0o777); err != nil {
 		t.Fatalf("Mkdir: %v", err)
@@ -422,6 +436,7 @@ func TestEnsureOwnerOnlyDirRejectsOwnedStickySharedDirectory(t *testing.T) {
 }
 
 func TestEnsureOwnerOnlyDirRejectsSymlink(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	target := filepath.Join(root, "target")
 	link := filepath.Join(root, "metrics")
@@ -439,6 +454,7 @@ func TestEnsureOwnerOnlyDirRejectsSymlink(t *testing.T) {
 }
 
 func TestStoreFilesOwnerOnlyUnderPermissiveUmask(t *testing.T) {
+	t.Parallel()
 	oldUmask := syscall.Umask(0o022)
 	defer syscall.Umask(oldUmask)
 
@@ -473,6 +489,7 @@ func TestStoreFilesOwnerOnlyUnderPermissiveUmask(t *testing.T) {
 }
 
 func TestStoreClear(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	store, err := NewStore(DefaultConfig(dir))
 	if err != nil {
@@ -506,6 +523,7 @@ func TestStoreClear(t *testing.T) {
 }
 
 func TestStoreRunRollupManually(t *testing.T) {
+	t.Parallel()
 	// Tests the runRollup function wrapper which was showing 0% coverage
 	dir := t.TempDir()
 	cfg := DefaultConfig(dir)
@@ -523,6 +541,7 @@ func TestStoreRunRollupManually(t *testing.T) {
 }
 
 func TestStoreGetMetaIntInvalid(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	store, err := NewStore(DefaultConfig(dir))
 	if err != nil {
@@ -596,6 +615,7 @@ func TestStoreFlushLockedLogsStructuredContextWhenWriteChannelFull(t *testing.T)
 }
 
 func TestStoreFlushMakesQueuedWritesVisible(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	cfg := DefaultConfig(dir)
 	cfg.WriteBufferSize = 1
@@ -753,6 +773,7 @@ func TestStoreWaitForMaintenanceWaitsForQueuedStartupWork(t *testing.T) {
 // (#1601). Reads must proceed on their own connections while a write
 // transaction holds the WAL write lock.
 func TestQueriesDoNotQueueBehindWriteTransaction(t *testing.T) {
+	t.Parallel()
 	store, err := NewStore(DefaultConfig(t.TempDir()))
 	if err != nil {
 		t.Fatalf("NewStore: %v", err)
@@ -865,6 +886,7 @@ func TestStartupMaintenanceDoesNotBlockIngestionWorker(t *testing.T) {
 }
 
 func TestStoreMigratesLegacyHostResourceTypeToAgent(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	cfg := DefaultConfig(dir)
 
@@ -909,6 +931,7 @@ func TestStoreMigratesLegacyHostResourceTypeToAgent(t *testing.T) {
 }
 
 func TestStoreRejectsLegacyHostWrites(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	store, err := NewStore(DefaultConfig(dir))
 	if err != nil {
@@ -946,6 +969,7 @@ func TestStoreRejectsLegacyHostWrites(t *testing.T) {
 }
 
 func TestStoreRejectsMalformedWrites(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	store, err := NewStore(DefaultConfig(dir))
 	if err != nil {
@@ -982,6 +1006,7 @@ func TestStoreRejectsMalformedWrites(t *testing.T) {
 }
 
 func TestStoreCanonicalizesResourceTypeCaseOnWriteAndQuery(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	store, err := NewStore(DefaultConfig(dir))
 	if err != nil {
@@ -1019,6 +1044,7 @@ func TestStoreCanonicalizesResourceTypeCaseOnWriteAndQuery(t *testing.T) {
 }
 
 func TestStoreQueryCanonicalizesIdentifiers(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	store, err := NewStore(DefaultConfig(dir))
 	if err != nil {
@@ -1054,6 +1080,7 @@ func TestStoreQueryCanonicalizesIdentifiers(t *testing.T) {
 }
 
 func TestStoreCanonicalizesMetricTypeCaseOnWriteAndQuery(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	store, err := NewStore(DefaultConfig(dir))
 	if err != nil {
@@ -1097,6 +1124,7 @@ func TestStoreCanonicalizesMetricTypeCaseOnWriteAndQuery(t *testing.T) {
 }
 
 func TestStoreQueryAllBatchCanonicalizesAndDeduplicatesIdentifiers(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	store, err := NewStore(DefaultConfig(dir))
 	if err != nil {
@@ -1126,6 +1154,7 @@ func TestStoreQueryAllBatchCanonicalizesAndDeduplicatesIdentifiers(t *testing.T)
 }
 
 func TestStoreQueryMetricTypesBatchFiltersMetricTypes(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	store, err := NewStore(DefaultConfig(dir))
 	if err != nil {
@@ -1305,6 +1334,7 @@ func TestStoreRetainedConcurrentQueryBindings(t *testing.T) {
 // A cached large-scope query must bind every identity and filter anew. Values
 // resembling SQL parameters or SQL syntax remain resource data.
 func TestStoreRetainedLargeQueryBindings(t *testing.T) {
+	t.Parallel()
 	db := newPlanTestDB(t)
 	store := &Store{db: pdb.Wrap(db, "large-retained-bindings")}
 	base := time.Date(2026, 9, 6, 0, 0, 0, 0, time.UTC)
@@ -1350,6 +1380,7 @@ func TestStoreRetainedLargeQueryBindings(t *testing.T) {
 // Holding every history connection makes starvation deterministic, independent
 // of machine speed or how database/sql happens to schedule a request burst.
 func TestStoreStatsRemainAvailableWhenHistoryPoolIsSaturated(t *testing.T) {
+	t.Parallel()
 	for _, size := range []int{1, 4} {
 		t.Run(fmt.Sprintf("history_connections_%d", size), func(t *testing.T) {
 			cfg := DefaultConfig(t.TempDir())
@@ -1399,6 +1430,7 @@ func TestStoreStatsRemainAvailableWhenHistoryPoolIsSaturated(t *testing.T) {
 }
 
 func TestStoreStatsReaderObservesCommittedDataAndCloses(t *testing.T) {
+	t.Parallel()
 	cfg := DefaultConfig(t.TempDir() + "/metrics with spaces")
 	store, err := NewStore(cfg)
 	if err != nil {
@@ -1487,6 +1519,7 @@ func shutdownRaceMetric() bufferedMetric {
 // shutdown must not panic. Before the fix the worker closed writeCh, so this
 // deterministic post-Close enqueue hit a closed channel.
 func TestEnqueueWriteAfterShutdownDoesNotPanic(t *testing.T) {
+	t.Parallel()
 	store := newShutdownRaceStore(t)
 	if err := store.Close(); err != nil {
 		t.Fatalf("Close returned error: %v", err)
@@ -1504,6 +1537,7 @@ func TestEnqueueWriteAfterShutdownDoesNotPanic(t *testing.T) {
 // and WriteBatchBounded do not consult stopping, and WriteWithTier checks it
 // before releasing bufferMu. None of them may panic.
 func TestConcurrentWritesDuringShutdownDoNotPanic(t *testing.T) {
+	t.Parallel()
 	store := newShutdownRaceStore(t)
 
 	var wg sync.WaitGroup
@@ -1545,6 +1579,7 @@ func TestConcurrentWritesDuringShutdownDoNotPanic(t *testing.T) {
 // backfill into that gap must still be aggregated on a later run instead of
 // being stranded below the checkpoint and eventually purged.
 func TestStoreRollupTierBackfillsInterspersedGap(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	cfg := DefaultConfig(dir)
 	cfg.DBPath = filepath.Join(dir, "metrics-rollup-gap.db")
@@ -1594,6 +1629,7 @@ func TestStoreRollupTierBackfillsInterspersedGap(t *testing.T) {
 // write statement omits min/max, so excluded.* are NULL and a naive upsert
 // would null the stored spread.
 func TestStoreWriteBatchPreservesRollupSpread(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	cfg := DefaultConfig(dir)
 	cfg.DBPath = filepath.Join(dir, "metrics-spread.db")
@@ -1630,6 +1666,7 @@ func TestStoreWriteBatchPreservesRollupSpread(t *testing.T) {
 }
 
 func TestIsRetryableWriteError(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name string
 		err  error
@@ -1651,6 +1688,7 @@ func TestIsRetryableWriteError(t *testing.T) {
 // TestIsRetryableWriteErrorMatchesDriverBusyCode proves the classifier matches
 // a real SQLITE_BUSY error returned by the modernc driver, not just its message.
 func TestIsRetryableWriteErrorMatchesDriverBusyCode(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	path := filepath.Join(dir, "busy.db")
 
@@ -1688,6 +1726,7 @@ func TestIsRetryableWriteErrorMatchesDriverBusyCode(t *testing.T) {
 // auto-vacuum conversion is committed to the database file and remains in
 // effect after reopening the store, rather than being re-run every restart.
 func TestStoreAutoVacuumPersistsAcrossRestart(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	cfg := DefaultConfig(dir)
 	cfg.DBPath = filepath.Join(dir, "metrics-autovacuum.db")
@@ -1768,6 +1807,7 @@ func TestStoreStartupMaintenanceSignalsWriteRetryBudget(t *testing.T) {
 // the steady-state retry budget. Without the extension it is dropped after
 // five fast attempts (#2079 finding 5).
 func TestStoreWriteBatchExtendsRetryDuringStartupMaintenance(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	path := filepath.Join(dir, "retry.db")
 
@@ -1839,6 +1879,7 @@ func TestStoreWriteBatchExtendsRetryDuringStartupMaintenance(t *testing.T) {
 // requested step over a long range cannot reserve hundreds of thousands of
 // MetricPoint slots per series when the tier fallback returns far fewer rows.
 func TestEstimateQueryAllBatchSeriesCapacityCapsPreallocation(t *testing.T) {
+	t.Parallel()
 	start := time.Unix(0, 0)
 	end := start.Add(90 * 24 * time.Hour)
 	if got := estimateQueryAllBatchSeriesCapacity(start, end, 5); got != maxQueryAllSeriesCapacity {
@@ -1854,6 +1895,7 @@ func TestEstimateQueryAllBatchSeriesCapacityCapsPreallocation(t *testing.T) {
 // near rawRollupMinAge would roll minutes up before their samples are written
 // and leave the minute tier permanently short.
 func TestDefaultFlushStaysWellInsideRawRollupAge(t *testing.T) {
+	t.Parallel()
 	cfg := DefaultConfig("/tmp/pulse")
 	if cfg.FlushInterval <= 0 || 3*cfg.FlushInterval > rawRollupMinAge {
 		t.Fatalf("FlushInterval %v leaves less than two intervals of margin before raw rollup at %v", cfg.FlushInterval, rawRollupMinAge)
@@ -1967,6 +2009,7 @@ func TestReadOfOtherSeriesLeavesBufferBatched(t *testing.T) {
 // Close drains the buffer on the ingestion worker, so samples still waiting
 // for the minute flush survive a clean stop.
 func TestCloseKeepsBufferedSamples(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	cfg := DefaultConfig(dir)
 	cfg.FlushInterval = time.Hour

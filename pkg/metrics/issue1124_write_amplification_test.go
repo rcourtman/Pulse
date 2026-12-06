@@ -1052,6 +1052,7 @@ func issue1124ParseProcessIO(data string) issue1124IOCounters {
 }
 
 func TestIssue1124ProcessIOAccounting(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name, input string
 		want        issue1124IOCounters

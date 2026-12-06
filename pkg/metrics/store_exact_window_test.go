@@ -9,6 +9,7 @@ import (
 )
 
 func TestStoreExactWindowBucketEligibilityAndBoundaries(t *testing.T) {
+	t.Parallel()
 	db := newPlanTestDB(t)
 	store := &Store{db: pdb.Wrap(db, "exact-window-test")}
 
