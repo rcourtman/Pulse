@@ -10,6 +10,7 @@ import (
 )
 
 func TestGuestMetadataStore_Get(t *testing.T) {
+	t.Parallel()
 	tmpDir := t.TempDir()
 	store := NewGuestMetadataStore(tmpDir, nil)
 
@@ -62,6 +63,7 @@ func TestGuestMetadataStore_Get(t *testing.T) {
 }
 
 func TestGuestMetadataStore_GetAll(t *testing.T) {
+	t.Parallel()
 	tmpDir := t.TempDir()
 	store := NewGuestMetadataStore(tmpDir, nil)
 
@@ -93,6 +95,7 @@ func TestGuestMetadataStore_GetAll(t *testing.T) {
 }
 
 func TestGuestMetadataStore_Set(t *testing.T) {
+	t.Parallel()
 	tmpDir := t.TempDir()
 	store := NewGuestMetadataStore(tmpDir, nil)
 
@@ -162,6 +165,7 @@ func TestGuestMetadataStore_Set(t *testing.T) {
 }
 
 func TestGuestMetadataStore_Set_UpdateExisting(t *testing.T) {
+	t.Parallel()
 	tmpDir := t.TempDir()
 	store := NewGuestMetadataStore(tmpDir, nil)
 
@@ -188,6 +192,7 @@ func TestGuestMetadataStore_Set_UpdateExisting(t *testing.T) {
 }
 
 func TestGuestMetadataStore_Delete(t *testing.T) {
+	t.Parallel()
 	tmpDir := t.TempDir()
 	store := NewGuestMetadataStore(tmpDir, nil)
 
@@ -213,6 +218,7 @@ func TestGuestMetadataStore_Delete(t *testing.T) {
 }
 
 func TestGuestMetadataStore_ReplaceAll(t *testing.T) {
+	t.Parallel()
 	tmpDir := t.TempDir()
 	store := NewGuestMetadataStore(tmpDir, nil)
 
@@ -252,6 +258,7 @@ func TestGuestMetadataStore_ReplaceAll(t *testing.T) {
 }
 
 func TestGuestMetadataStore_ReplaceAll_NilEntry(t *testing.T) {
+	t.Parallel()
 	tmpDir := t.TempDir()
 	store := NewGuestMetadataStore(tmpDir, nil)
 
@@ -278,6 +285,7 @@ func TestGuestMetadataStore_ReplaceAll_NilEntry(t *testing.T) {
 }
 
 func TestGuestMetadataStore_Load(t *testing.T) {
+	t.Parallel()
 	tmpDir := t.TempDir()
 
 	// Write test file
@@ -327,6 +335,7 @@ func TestGuestMetadataStore_Load(t *testing.T) {
 }
 
 func TestGuestMetadataStore_Load_NonExistent(t *testing.T) {
+	t.Parallel()
 	tmpDir := t.TempDir()
 
 	store := NewGuestMetadataStore(tmpDir, nil)
@@ -339,6 +348,7 @@ func TestGuestMetadataStore_Load_NonExistent(t *testing.T) {
 }
 
 func TestGuestMetadataStore_Load_InvalidJSON(t *testing.T) {
+	t.Parallel()
 	tmpDir := t.TempDir()
 
 	// Write invalid JSON
@@ -356,6 +366,7 @@ func TestGuestMetadataStore_Load_InvalidJSON(t *testing.T) {
 }
 
 func TestGuestMetadataStore_Save_CreatesDirectory(t *testing.T) {
+	t.Parallel()
 	tmpDir := t.TempDir()
 	subDir := filepath.Join(tmpDir, "nested", "dir")
 
@@ -375,6 +386,7 @@ func TestGuestMetadataStore_Save_CreatesDirectory(t *testing.T) {
 }
 
 func TestGuestMetadataStore_Save_AtomicWrite(t *testing.T) {
+	t.Parallel()
 	tmpDir := t.TempDir()
 
 	store := NewGuestMetadataStore(tmpDir, nil)
@@ -393,6 +405,7 @@ func TestGuestMetadataStore_Save_AtomicWrite(t *testing.T) {
 }
 
 func TestGuestMetadataStore_RoundTrip(t *testing.T) {
+	t.Parallel()
 	tmpDir := t.TempDir()
 
 	// Create store and add data
@@ -439,6 +452,7 @@ func TestGuestMetadataStore_RoundTrip(t *testing.T) {
 }
 
 func TestGuestMetadata_Fields(t *testing.T) {
+	t.Parallel()
 	meta := GuestMetadata{
 		ID:            "pve1:node1:100",
 		CustomURL:     "http://app.local:8080",
@@ -469,6 +483,7 @@ func TestGuestMetadata_Fields(t *testing.T) {
 }
 
 func TestGuestMetadataStore_ConcurrentAccess(t *testing.T) {
+	t.Parallel()
 	tmpDir := t.TempDir()
 	store := NewGuestMetadataStore(tmpDir, nil)
 
@@ -491,6 +506,7 @@ func TestGuestMetadataStore_ConcurrentAccess(t *testing.T) {
 }
 
 func TestGuestMetadataStore_GetWithLegacyMigration_ExistingNewFormat(t *testing.T) {
+	t.Parallel()
 	tmpDir := t.TempDir()
 	store := NewGuestMetadataStore(tmpDir, nil)
 
@@ -511,6 +527,7 @@ func TestGuestMetadataStore_GetWithLegacyMigration_ExistingNewFormat(t *testing.
 }
 
 func TestGuestMetadataStore_GetWithLegacyMigration_ClusteredLegacy(t *testing.T) {
+	t.Parallel()
 	tmpDir := t.TempDir()
 	store := NewGuestMetadataStore(tmpDir, nil)
 
@@ -562,6 +579,7 @@ func TestGuestMetadataStore_GetWithLegacyMigration_ClusteredLegacy(t *testing.T)
 }
 
 func TestGuestMetadataStore_GetWithLegacyMigration_StandaloneLegacy(t *testing.T) {
+	t.Parallel()
 	tmpDir := t.TempDir()
 	store := NewGuestMetadataStore(tmpDir, nil)
 
@@ -592,6 +610,7 @@ func TestGuestMetadataStore_GetWithLegacyMigration_StandaloneLegacy(t *testing.T
 }
 
 func TestGuestMetadataStore_GetWithLegacyMigration_NotFound(t *testing.T) {
+	t.Parallel()
 	tmpDir := t.TempDir()
 	store := NewGuestMetadataStore(tmpDir, nil)
 
@@ -603,6 +622,7 @@ func TestGuestMetadataStore_GetWithLegacyMigration_NotFound(t *testing.T) {
 }
 
 func TestGuestMetadataStore_GetWithLegacyMigration_ClusteredMatchesNodeFormat(t *testing.T) {
+	t.Parallel()
 	tmpDir := t.TempDir()
 	store := NewGuestMetadataStore(tmpDir, nil)
 
@@ -628,6 +648,7 @@ func TestGuestMetadataStore_GetWithLegacyMigration_ClusteredMatchesNodeFormat(t 
 }
 
 func TestGuestMetadataStore_GetWithLegacyMigration_ConcurrentMigration(t *testing.T) {
+	t.Parallel()
 	tmpDir := t.TempDir()
 	store := NewGuestMetadataStore(tmpDir, nil)
 
@@ -655,6 +676,7 @@ func TestGuestMetadataStore_GetWithLegacyMigration_ConcurrentMigration(t *testin
 }
 
 func TestGuestMetadataStoreUpdateAllAppliesOneWorkingSet(t *testing.T) {
+	t.Parallel()
 	store := NewGuestMetadataStore(t.TempDir(), nil)
 	if err := store.Set("old", &GuestMetadata{CustomURL: "https://old.internal"}); err != nil {
 		t.Fatalf("seed metadata: %v", err)
@@ -685,6 +707,7 @@ func TestGuestMetadataStoreUpdateAllAppliesOneWorkingSet(t *testing.T) {
 }
 
 func TestGuestMetadataStoreUpdateAllRollsBackFailedPersistence(t *testing.T) {
+	t.Parallel()
 	store := NewGuestMetadataStore(t.TempDir(), nil)
 	if err := store.Set("old", &GuestMetadata{CustomURL: "https://old.internal"}); err != nil {
 		t.Fatalf("seed metadata: %v", err)
@@ -716,6 +739,7 @@ func TestGuestMetadataStoreUpdateAllRollsBackFailedPersistence(t *testing.T) {
 // gets a new node-scoped ID, which orphaned its metadata (custom URL, tags,
 // notes). The store must follow the guest across nodes.
 func TestGuestMetadataStore_GetWithLegacyMigration_NodeMigration(t *testing.T) {
+	t.Parallel()
 	tmpDir := t.TempDir()
 	store := NewGuestMetadataStore(tmpDir, nil)
 
@@ -744,6 +768,7 @@ func TestGuestMetadataStore_GetWithLegacyMigration_NodeMigration(t *testing.T) {
 // A different VMID or a different instance must never be treated as the same
 // guest.
 func TestGuestMetadataStore_GetWithLegacyMigration_NodeMigrationDoesNotCrossGuests(t *testing.T) {
+	t.Parallel()
 	tmpDir := t.TempDir()
 	store := NewGuestMetadataStore(tmpDir, nil)
 
@@ -763,6 +788,7 @@ func TestGuestMetadataStore_GetWithLegacyMigration_NodeMigrationDoesNotCrossGues
 // goroutines, so a write could land after shutdown and after the data directory
 // was being removed, leaving a stray guest_metadata.json.tmp behind.
 func TestGuestMetadataStore_WaitForPendingWritesDrainsQueuedWrites(t *testing.T) {
+	t.Parallel()
 	dataDir := t.TempDir()
 	store := NewGuestMetadataStore(dataDir, nil)
 
@@ -798,6 +824,7 @@ func TestGuestMetadataStore_WaitForPendingWritesDrainsQueuedWrites(t *testing.T)
 // exact property whose absence made TestHostedTenantAgentInstallTokenCannotReportToOtherTenant
 // fail its t.TempDir cleanup with "directory not empty".
 func TestGuestMetadataStore_DataDirIsRemovableAfterDrain(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	dataDir := filepath.Join(root, "orgs", "client-b")
 	if err := os.MkdirAll(dataDir, 0o755); err != nil {
@@ -822,6 +849,7 @@ func TestGuestMetadataStore_DataDirIsRemovableAfterDrain(t *testing.T) {
 }
 
 func TestGuestMetadataStore_WaitOnNilStoreAndIdleStoreReturnTrue(t *testing.T) {
+	t.Parallel()
 	var nilStore *GuestMetadataStore
 	if !nilStore.WaitForPendingWrites(time.Second) {
 		t.Fatal("nil store must report drained")

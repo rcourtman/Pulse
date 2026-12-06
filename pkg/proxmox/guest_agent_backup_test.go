@@ -77,6 +77,7 @@ func backupAgentPayload(w http.ResponseWriter, r *http.Request) {
 }
 
 func TestGuestAgentBackupLockBlocksEveryReadAndResumes(t *testing.T) {
+	t.Parallel()
 	var locked atomic.Bool
 	locked.Store(true)
 	var calls atomic.Int32
@@ -123,6 +124,7 @@ func TestGuestAgentBackupLockBlocksEveryReadAndResumes(t *testing.T) {
 }
 
 func TestGuestAgentUnknownLockStateFailsClosed(t *testing.T) {
+	t.Parallel()
 	for _, body := range []string{`{"data":null}`, `{}`, `{"data":{"lock":true}}`, `{"data":{"lock":"snapshot"}}`} {
 		t.Run(body, func(t *testing.T) {
 			var calls atomic.Int32
@@ -144,6 +146,7 @@ func TestGuestAgentUnknownLockStateFailsClosed(t *testing.T) {
 }
 
 func TestGuestAgentConcurrentDiagnosticsDoNotOverlap(t *testing.T) {
+	t.Parallel()
 	var active, peak atomic.Int32
 	entered := make(chan struct{}, 10)
 	release := make(chan struct{})
@@ -190,6 +193,7 @@ func TestGuestAgentConcurrentDiagnosticsDoNotOverlap(t *testing.T) {
 }
 
 func TestGuestAgentTimeoutDefersOtherCommands(t *testing.T) {
+	t.Parallel()
 	var calls atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasSuffix(r.URL.Path, "/config") {

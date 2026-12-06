@@ -16,6 +16,7 @@ import (
 // intermediary may fail after the command was accepted. Error text cannot
 // turn a gateway status into a definitive refusal.
 func TestGuestAgentHTTPFailureDefersEveryRead(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name   string
 		status int
@@ -82,6 +83,7 @@ func TestGuestAgentHTTPFailureDefersEveryRead(t *testing.T) {
 }
 
 func TestGuestAgentUnrecognisedHTTPStatusDefersEveryRead(t *testing.T) {
+	t.Parallel()
 	for _, status := range []int{402, 407, 409, 410, 412, 418, 421, 423, 425, 426, 428, 431, 451, 499} {
 		t.Run(fmt.Sprintf("status-%d", status), func(t *testing.T) {
 			for name, first := range backupAgentReads() {
@@ -206,6 +208,7 @@ func TestGuestAgentUnrecognisedHTTPStatusSharesAliasesAndResumes(t *testing.T) {
 }
 
 func TestGuestAgentHTTPFailureDoesNotFailOver(t *testing.T) {
+	t.Parallel()
 	var calls atomic.Int32
 	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
@@ -242,6 +245,7 @@ func TestGuestAgentHTTPFailureDoesNotFailOver(t *testing.T) {
 }
 
 func TestGuestAgentHTTPExplicitRefusalsRemainErrors(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name   string
 		status int
@@ -292,6 +296,7 @@ func TestGuestAgentHTTPExplicitRefusalsRemainErrors(t *testing.T) {
 }
 
 func TestGuestAgentHTTPAmbiguousFailuresDoNotClearAdmission(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name string
 		body string
@@ -337,6 +342,7 @@ func TestGuestAgentHTTPAmbiguousFailuresDoNotClearAdmission(t *testing.T) {
 }
 
 func TestGuestAgentHTTPTerminalFailuresRemainCommandBound(t *testing.T) {
+	t.Parallel()
 	cases := []struct{ name, command, body string }{
 		{"fs-not-found", "get-fsinfo", "The command guest-get-fsinfo has not been found"},
 		{"network-not-supported", "network-get-interfaces", "unsupported command: guest-network-get-interfaces"},
@@ -376,6 +382,7 @@ func TestGuestAgentHTTPTerminalFailuresRemainCommandBound(t *testing.T) {
 }
 
 func TestGuestAgentHTTPOrdinaryRequestPreservesStatusAndError(t *testing.T) {
+	t.Parallel()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(502)
 		fmt.Fprint(w, "API error 403: permission denied")

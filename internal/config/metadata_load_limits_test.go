@@ -11,6 +11,7 @@ import (
 )
 
 func TestMetadataStores_LoadRejectsOversizedFiles(t *testing.T) {
+	t.Parallel()
 	testCases := []struct {
 		name     string
 		fileName string
@@ -66,6 +67,7 @@ func TestMetadataStores_LoadRejectsOversizedFiles(t *testing.T) {
 }
 
 func TestMetadataStores_LoadRejectsNonRegularFiles(t *testing.T) {
+	t.Parallel()
 	testCases := []struct {
 		name     string
 		fileName string
@@ -117,6 +119,7 @@ func TestMetadataStores_LoadRejectsNonRegularFiles(t *testing.T) {
 // A store that saved more than its own Load accepts would start empty after
 // the next restart and replace the file at its next write.
 func TestMetadataStores_SaveRefusesWhatLoadWouldReject(t *testing.T) {
+	t.Parallel()
 	// One record that leaves about 1 KiB below maxBytes once saved.
 	nearly := func(maxBytes int64) []string {
 		return []string{string(bytes.Repeat([]byte("x"), int(maxBytes)-1024))}

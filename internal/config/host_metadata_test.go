@@ -10,6 +10,7 @@ import (
 )
 
 func TestNewHostMetadataStore(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 	store := NewHostMetadataStore(tempDir, nil)
 	assert.NotNil(t, store)
@@ -17,6 +18,7 @@ func TestNewHostMetadataStore(t *testing.T) {
 }
 
 func TestHostMetadataStore_CRUD(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 	store := NewHostMetadataStore(tempDir, nil)
 
@@ -65,6 +67,7 @@ func TestHostMetadataStore_CRUD(t *testing.T) {
 }
 
 func TestHostMetadataStore_ReplaceAll(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 	store := NewHostMetadataStore(tempDir, nil)
 
@@ -89,12 +92,14 @@ func TestHostMetadataStore_ReplaceAll(t *testing.T) {
 }
 
 func TestHostMetadataStore_Set_Nil(t *testing.T) {
+	t.Parallel()
 	store := NewHostMetadataStore(t.TempDir(), nil)
 	err := store.Set("host1", nil)
 	assert.Error(t, err)
 }
 
 func TestHostMetadataStore_Load_Error(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 	filePath := filepath.Join(tempDir, "host_metadata.json")
 	require.NoError(t, os.WriteFile(filePath, []byte("{invalid-json"), 0644))
@@ -110,6 +115,7 @@ func TestHostMetadataStore_Load_Error(t *testing.T) {
 }
 
 func TestHostMetadataStore_Save_Error(t *testing.T) {
+	t.Parallel()
 	// Use a read-only directory to simulate save error
 	tempDir := t.TempDir()
 	readOnlyDir := filepath.Join(tempDir, "readonly")
@@ -132,6 +138,7 @@ func TestHostMetadataStore_Save_Error(t *testing.T) {
 }
 
 func TestHostMetadataStore_SetCommandsEnabledKeepsRecord(t *testing.T) {
+	t.Parallel()
 	store := NewHostMetadataStore(t.TempDir(), nil)
 	off := false
 
@@ -158,6 +165,7 @@ func TestHostMetadataStore_SetCommandsEnabledKeepsRecord(t *testing.T) {
 }
 
 func TestHostMetadataStore_UserMetadataAndCommandPolicyAreSeparateWriters(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 	store := NewHostMetadataStore(tempDir, nil)
 	enabled, disabled := true, false

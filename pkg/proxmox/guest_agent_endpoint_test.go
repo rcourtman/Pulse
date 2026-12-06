@@ -13,6 +13,7 @@ import (
 )
 
 func TestGuestAgentEndpointKeyIdentity(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct{ first, second string }{
 		{"https://PVE.Example.invalid/api2/json", "https://pve.example.invalid/api2/json"},
 		{"https://pve.example.invalid:443/api2/json", "https://pve.example.invalid/api2/json"},
@@ -75,6 +76,7 @@ func equivalentEndpointTestClient(t *testing.T, endpoint string, server *httptes
 }
 
 func TestGuestAgentEquivalentEndpointsFenceInflight(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct{ name, first, second string }{
 		{"dns-case", "http://PVE.Case.invalid/tenant", "http://pve.case.invalid/tenant"},
 		{"default-port", "http://pve.port.invalid/tenant", "http://pve.port.invalid:00080/tenant"},
@@ -147,6 +149,7 @@ func TestGuestAgentEquivalentEndpointsFenceInflight(t *testing.T) {
 }
 
 func TestGuestAgentEquivalentEndpointsRetainUncertainty(t *testing.T) {
+	t.Parallel()
 	var commands atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasSuffix(r.URL.Path, "/config") {

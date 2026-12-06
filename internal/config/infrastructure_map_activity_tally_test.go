@@ -17,6 +17,7 @@ var infrastructureMapActivitiesUnderTest = []string{
 }
 
 func TestInfrastructureMapActivityTallyCountsEachClosedMilestone(t *testing.T) {
+	t.Parallel()
 	persistence := config.NewConfigPersistence(t.TempDir())
 	now := time.Now().UTC()
 	for i, activity := range infrastructureMapActivitiesUnderTest {
@@ -40,6 +41,7 @@ func TestInfrastructureMapActivityTallyCountsEachClosedMilestone(t *testing.T) {
 }
 
 func TestInfrastructureMapActivityTallyRejectsUnknownActivity(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	persistence := config.NewConfigPersistence(dir)
 	for _, activity := range []string{"", "pve-node-1", "192.168.1.10", "export_png", "Open"} {
@@ -53,6 +55,7 @@ func TestInfrastructureMapActivityTallyRejectsUnknownActivity(t *testing.T) {
 }
 
 func TestInfrastructureMapActivityTallyPrunesOutsideRetention(t *testing.T) {
+	t.Parallel()
 	persistence := config.NewConfigPersistence(t.TempDir())
 	now := time.Now().UTC()
 	if err := persistence.RecordInfrastructureMapActivity(config.InfrastructureMapActivityOpen, now.AddDate(0, 0, -40)); err != nil {
@@ -73,6 +76,7 @@ func TestInfrastructureMapActivityTallyPrunesOutsideRetention(t *testing.T) {
 // A tally file edited by hand, or written by a build that knew another
 // milestone, must not carry an unknown key into a count or back to disk.
 func TestInfrastructureMapActivityTallyDropsUnknownKeysFromDisk(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	today := time.Now().UTC().Format("2006-01-02")
 	seeded := `{"version":1,"daily":{"open":{"` + today + `":2},"host-names":{"` + today + `":9}}}`

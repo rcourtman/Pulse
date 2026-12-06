@@ -10,6 +10,7 @@ import (
 )
 
 func TestGuestMetadataStore_SaveErrors(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 
 	mfs := &mockFSError{FileSystem: defaultFileSystem{}, mkdirError: errors.New("mkdir error")}
@@ -22,6 +23,7 @@ func TestGuestMetadataStore_SaveErrors(t *testing.T) {
 }
 
 func TestGuestMetadataStore_LoadErrors(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 
 	mfs := &mockFSError{FileSystem: defaultFileSystem{}}

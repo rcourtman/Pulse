@@ -12,6 +12,7 @@ import (
 )
 
 func TestGuestAgentLockEvidenceRejectsAmbiguity(t *testing.T) {
+	t.Parallel()
 	cases := []struct{ name, body string }{
 		{"duplicate-lock", `{"data":{"lock":"backup","lock":""}}`},
 		{"duplicate-unlocked", `{"data":{"lock":"","lock":""}}`},
@@ -83,6 +84,7 @@ func TestGuestAgentLockEvidenceRejectsAmbiguity(t *testing.T) {
 }
 
 func TestGuestAgentLockEvidenceRejectsRedirects(t *testing.T) {
+	t.Parallel()
 	for _, status := range []int{301, 302, 303, 307, 308} {
 		for _, crossEndpoint := range []bool{false, true} {
 			for name, read := range backupAgentReads() {
@@ -159,6 +161,7 @@ func TestGuestAgentLockEvidenceRejectsRedirects(t *testing.T) {
 }
 
 func TestGuestAgentLockEvidenceHealthyConfigAndSessionRecovery(t *testing.T) {
+	t.Parallel()
 	for _, body := range []string{
 		`{"data":{}}`,
 		`{"data":{"lock":"","agent":1,"digest":"fixture","name":"fixture"}}`,

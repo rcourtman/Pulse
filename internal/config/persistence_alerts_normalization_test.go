@@ -12,6 +12,7 @@ import (
 )
 
 func TestLoadAlertConfig_Normalization(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 	cp := NewConfigPersistence(tempDir)
 	alertFile := filepath.Join(tempDir, "alerts.json")
@@ -354,6 +355,7 @@ func TestLoadAlertConfig_Normalization(t *testing.T) {
 // Exercise the real file boundary, not just JSON reconstruction. A differing
 // legacy copy cannot safely be distinguished from an intentional guest override.
 func TestBackupOverridesSurvivePersistenceReopen(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name   string
 		backup *alerts.BackupAlertConfig

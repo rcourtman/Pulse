@@ -9,6 +9,7 @@ import (
 )
 
 func TestClusterClientEndpointFingerprint(t *testing.T) {
+	t.Parallel()
 	cc := &ClusterClient{
 		config: ClientConfig{Fingerprint: "base"},
 		endpointFingerprints: map[string]string{
@@ -25,6 +26,7 @@ func TestClusterClientEndpointFingerprint(t *testing.T) {
 }
 
 func TestClusterClientMarkAndClearError(t *testing.T) {
+	t.Parallel()
 	cc := &ClusterClient{
 		name:            "cluster",
 		nodeHealth:      map[string]bool{"node1": true},
@@ -54,6 +56,7 @@ func TestClusterClientMarkAndClearError(t *testing.T) {
 }
 
 func TestClusterClientApplyRateLimitCooldown(t *testing.T) {
+	t.Parallel()
 	cc := &ClusterClient{rateLimitUntil: make(map[string]time.Time)}
 	cc.applyRateLimitCooldown("node1", 100*time.Millisecond)
 	if when, ok := cc.rateLimitUntil["node1"]; !ok || time.Until(when) <= 0 {
@@ -62,6 +65,7 @@ func TestClusterClientApplyRateLimitCooldown(t *testing.T) {
 }
 
 func TestClusterClientApplyRateLimitCooldownEmptyEndpoint(t *testing.T) {
+	t.Parallel()
 	cc := &ClusterClient{rateLimitUntil: make(map[string]time.Time)}
 	cc.applyRateLimitCooldown("", 100*time.Millisecond)
 	if len(cc.rateLimitUntil) != 0 {
@@ -70,6 +74,7 @@ func TestClusterClientApplyRateLimitCooldownEmptyEndpoint(t *testing.T) {
 }
 
 func TestExecuteWithFailoverSkipsUnhealthyMarking(t *testing.T) {
+	t.Parallel()
 	cc := &ClusterClient{
 		name:            "cluster",
 		endpoints:       []string{"node1"},
@@ -105,6 +110,7 @@ func TestExecuteWithFailoverSkipsUnhealthyMarking(t *testing.T) {
 }
 
 func TestExecuteWithFailoverClearsErrorOnSuccess(t *testing.T) {
+	t.Parallel()
 	cc := &ClusterClient{
 		name:            "cluster",
 		endpoints:       []string{"node1"},
@@ -124,6 +130,7 @@ func TestExecuteWithFailoverClearsErrorOnSuccess(t *testing.T) {
 }
 
 func TestExecuteWithFailoverNotImplementedDoesNotMarkUnhealthy(t *testing.T) {
+	t.Parallel()
 	cc := &ClusterClient{
 		name:            "cluster",
 		endpoints:       []string{"node1"},
@@ -149,6 +156,7 @@ func TestExecuteWithFailoverNotImplementedDoesNotMarkUnhealthy(t *testing.T) {
 }
 
 func TestExecuteWithFailoverRateLimitContextCancel(t *testing.T) {
+	t.Parallel()
 	cc := &ClusterClient{
 		name:            "cluster",
 		endpoints:       []string{"node1"},
@@ -177,6 +185,7 @@ func TestExecuteWithFailoverRateLimitContextCancel(t *testing.T) {
 }
 
 func TestExecuteWithFailoverRateLimitThenSuccess(t *testing.T) {
+	t.Parallel()
 	cc := &ClusterClient{
 		name:            "cluster",
 		endpoints:       []string{"node1"},
@@ -211,6 +220,7 @@ func TestExecuteWithFailoverRateLimitThenSuccess(t *testing.T) {
 }
 
 func TestExecuteWithFailoverNodeSpecificStorageError(t *testing.T) {
+	t.Parallel()
 	cc := &ClusterClient{
 		name:            "cluster",
 		endpoints:       []string{"node1"},
@@ -236,6 +246,7 @@ func TestExecuteWithFailoverNodeSpecificStorageError(t *testing.T) {
 }
 
 func TestGetHealthyClientUsesCoolingEndpoints(t *testing.T) {
+	t.Parallel()
 	cc := &ClusterClient{
 		name:            "cluster",
 		endpoints:       []string{"node1"},
@@ -259,6 +270,7 @@ func TestGetHealthyClientUsesCoolingEndpoints(t *testing.T) {
 }
 
 func TestGetHealthyClientNoHealthyEndpointsError(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 	cc := &ClusterClient{
 		name:      "cluster",
@@ -293,6 +305,7 @@ func TestGetHealthyClientNoHealthyEndpointsError(t *testing.T) {
 // auth-error regex never matched, so a token rejected with 401 on every
 // endpoint surfaced as `state: "unreachable"` instead of `unauthorized`.
 func TestGetHealthyClientPreservesPerEndpointReason(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 
 	t.Run("all endpoints failed auth", func(t *testing.T) {

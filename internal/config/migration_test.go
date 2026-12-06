@@ -10,6 +10,7 @@ import (
 )
 
 func TestMigrateToMultiTenant(t *testing.T) {
+	t.Parallel()
 	// Setup temp dir
 	dataDir := t.TempDir()
 
@@ -48,6 +49,7 @@ func TestMigrateToMultiTenant(t *testing.T) {
 }
 
 func TestIsMigrationNeeded(t *testing.T) {
+	t.Parallel()
 	dataDir := t.TempDir()
 
 	// Empty dir - no migration needed
@@ -63,6 +65,7 @@ func TestIsMigrationNeeded(t *testing.T) {
 }
 
 func TestMigrateToMultiTenant_SetsOwnerOnlyPermissions(t *testing.T) {
+	t.Parallel()
 	if runtime.GOOS == "windows" {
 		t.Skip("permission mode assertions are not stable on windows")
 	}

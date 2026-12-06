@@ -12,6 +12,7 @@ import (
 )
 
 func TestClientRequest_403TokenPermissionHint(t *testing.T) {
+	t.Parallel()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusForbidden)
 		w.Write([]byte("forbidden"))
@@ -52,6 +53,7 @@ func TestClientRequest_403TokenPermissionHint(t *testing.T) {
 }
 
 func TestClientRequest_595NodeSpecific(t *testing.T) {
+	t.Parallel()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(595)
 		w.Write([]byte("no ticket"))
@@ -135,6 +137,7 @@ func TestClassifyAPIErrorLog(t *testing.T) {
 }
 
 func TestClientRequest_595Auth(t *testing.T) {
+	t.Parallel()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(595)
 		w.Write([]byte("no ticket"))
@@ -161,6 +164,7 @@ func TestClientRequest_595Auth(t *testing.T) {
 }
 
 func TestClientRequest_401Unauthorized(t *testing.T) {
+	t.Parallel()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusUnauthorized)
 		w.Write([]byte("unauthorized"))
@@ -187,6 +191,7 @@ func TestClientRequest_401Unauthorized(t *testing.T) {
 }
 
 func TestClientRequest_401PasswordAuthReauthAndRetry(t *testing.T) {
+	t.Parallel()
 	var authCalls int32
 	var nodeCalls int32
 
@@ -243,6 +248,7 @@ func TestClientRequest_401PasswordAuthReauthAndRetry(t *testing.T) {
 }
 
 func TestClientRequest_401PasswordAuthReauthFailure(t *testing.T) {
+	t.Parallel()
 	var authCalls int32
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -285,6 +291,7 @@ func TestClientRequest_401PasswordAuthReauthFailure(t *testing.T) {
 }
 
 func TestClientRequest_500NonAuth(t *testing.T) {
+	t.Parallel()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusInternalServerError)
 		w.Write([]byte("boom"))

@@ -25,6 +25,7 @@ func (f *importBlockedMetadataFS) WriteFile(path string, data []byte, perm os.Fi
 }
 
 func TestGuestMetadataImportOrdersPendingSnapshotsAndCopiesInput(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	fs := &importBlockedMetadataFS{FileSystem: defaultFileSystem{}, entered: make(chan struct{}), release: make(chan struct{})}
 	store := NewGuestMetadataStore(dir, fs)
@@ -109,6 +110,7 @@ func TestGuestMetadataImportOrdersPendingSnapshotsAndCopiesInput(t *testing.T) {
 }
 
 func TestGuestMetadataImportStageFailurePreservesMemory(t *testing.T) {
+	t.Parallel()
 	cp := seedImportValidationState(t)
 	store := cp.GetGuestMetadataStore()
 	before := store.GetAll()

@@ -41,6 +41,7 @@ func (a *adminAuthorizer) SetAdminUser(username string) {
 }
 
 func TestContextUserHelpers(t *testing.T) {
+	t.Parallel()
 	ctx := WithUser(context.Background(), "alice")
 	if got := GetUser(ctx); got != "alice" {
 		t.Fatalf("expected user alice, got %q", got)
@@ -52,6 +53,7 @@ func TestContextUserHelpers(t *testing.T) {
 }
 
 func TestContextTokenHelpers(t *testing.T) {
+	t.Parallel()
 	token := testToken{scopes: map[string]bool{"read": true}}
 	ctx := WithAPIToken(context.Background(), token)
 
@@ -66,6 +68,7 @@ func TestContextTokenHelpers(t *testing.T) {
 }
 
 func TestGetAPITokenContextKey(t *testing.T) {
+	t.Parallel()
 	key := GetAPITokenContextKey()
 	token := testToken{scopes: map[string]bool{"write": true}}
 	ctx := context.WithValue(context.Background(), key, token)

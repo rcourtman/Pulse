@@ -14,6 +14,7 @@ import (
 )
 
 func TestGuestMetadataMigrationPersistenceFailureRetainsAcceptedRecord(t *testing.T) {
+	t.Parallel()
 	for _, failure := range []string{"write", "rename"} {
 		t.Run(failure, func(t *testing.T) {
 			fs := &guestWriterFaultFS{FileSystem: defaultFileSystem{}}
@@ -103,6 +104,7 @@ func capturedGuestSnapshot(t *testing.T, fs *controlledGuestWriterFS) map[string
 	return result
 }
 func TestGuestMetadataWriterOrderedReplacementsAndReadsDuringIO(t *testing.T) {
+	t.Parallel()
 	store, fs := guestWriterTestStore(t)
 	for i := 0; i < 100; i++ {
 		if err := store.SetAsync("same", &GuestMetadata{LastKnownName: fmt.Sprint(i)}); err != nil {
@@ -135,6 +137,7 @@ func TestGuestMetadataWriterOrderedReplacementsAndReadsDuringIO(t *testing.T) {
 }
 
 func TestGuestMetadataMigrationMissDoesNotWaitForBackgroundWrite(t *testing.T) {
+	t.Parallel()
 	store, _ := guestWriterTestStore(t)
 	type result struct {
 		missing, current *GuestMetadata
@@ -159,6 +162,7 @@ func TestGuestMetadataMigrationMissDoesNotWaitForBackgroundWrite(t *testing.T) {
 }
 
 func TestGuestMetadataMigrationKeepsLegacySourcePrecedence(t *testing.T) {
+	t.Parallel()
 	candidates := []string{"pve-new-node-100", "pve-100", "new-node-100", "pve:old-node:100"}
 	for i, want := range candidates {
 		t.Run(want, func(t *testing.T) {
@@ -192,6 +196,7 @@ func TestGuestMetadataMigrationKeepsLegacySourcePrecedence(t *testing.T) {
 }
 
 func TestGuestMetadataWriterSynchronousMutationsCannotBeOverwritten(t *testing.T) {
+	t.Parallel()
 	for _, operation := range []string{"set", "delete", "replace", "update", "migration"} {
 		t.Run(operation, func(t *testing.T) {
 			store, fs := guestWriterTestStore(t)
@@ -260,6 +265,7 @@ func TestGuestMetadataWriterSynchronousMutationsCannotBeOverwritten(t *testing.T
 	}
 }
 func TestGuestMetadataWriterIdentityPreservesOperatorFieldsAndOCI(t *testing.T) {
+	t.Parallel()
 	store := NewGuestMetadataStore(t.TempDir(), nil)
 	original := &GuestMetadata{CustomURL: "https://operator.example", Description: "operator", Tags: []string{"tag"}, Notes: []string{"note"}, LastKnownName: "old", LastKnownType: "oci"}
 	if err := store.Set("pve:node:100", original); err != nil {
@@ -299,6 +305,7 @@ func TestGuestMetadataWriterIdentityPreservesOperatorFieldsAndOCI(t *testing.T) 
 	}
 }
 func TestGuestMetadataWriterCloseBoundsBlockedAsyncAndSyncIO(t *testing.T) {
+	t.Parallel()
 	for _, synchronous := range []bool{false, true} {
 		t.Run(fmt.Sprint(synchronous), func(t *testing.T) {
 			fs := &controlledGuestWriterFS{FileSystem: defaultFileSystem{}, entered: make(chan struct{}), release: make(chan struct{})}
@@ -385,6 +392,7 @@ func (f *guestWriterFaultFS) Rename(a, b string) error {
 	return f.FileSystem.Rename(a, b)
 }
 func TestGuestMetadataWriterFailuresAreOwnedWithoutSpinRetry(t *testing.T) {
+	t.Parallel()
 	for _, phase := range []string{"write", "rename"} {
 		t.Run(phase, func(t *testing.T) {
 			fs := &guestWriterFaultFS{FileSystem: defaultFileSystem{}}
@@ -433,6 +441,7 @@ func TestGuestMetadataWriterFailuresAreOwnedWithoutSpinRetry(t *testing.T) {
 	}
 }
 func TestGuestMetadataWriterRealFilesystemTenantIsolation(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	a := NewGuestMetadataStore(filepath.Join(root, "orgs", "a"), nil)
 	b := NewGuestMetadataStore(filepath.Join(root, "orgs", "b"), nil)
@@ -473,6 +482,7 @@ func TestGuestMetadataWriterRealFilesystemTenantIsolation(t *testing.T) {
 // A later explicit close may flush retained state after the filesystem recovers,
 // without accepting new mutations or overlapping the original writer.
 func TestGuestMetadataWriterExplicitCloseRetryPersistsRetainedState(t *testing.T) {
+	t.Parallel()
 	fs := &guestWriterFaultFS{FileSystem: defaultFileSystem{}}
 	fs.failWrite.Store(true)
 	store := NewGuestMetadataStore(t.TempDir(), fs)

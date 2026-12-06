@@ -12,6 +12,7 @@ import (
 // Exercise persistence and the public evaluator together: preserving opaque
 // keys on disk alone does not prove an override applies to its intended guest.
 func TestPersistedBackupOverridesDriveGuestEvaluation(t *testing.T) {
+	t.Parallel()
 	for _, key := range []string{"inst:node:100", "guest:inst:100"} {
 		for _, kind := range []string{"global", "sparse", "explicit", "disabled"} {
 			t.Run(key+"/"+kind, func(t *testing.T) {

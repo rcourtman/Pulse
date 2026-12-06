@@ -15,6 +15,7 @@ import (
 // the envelope is missing, ambiguous, or only a valid prefix. All six readers
 // must retain uncertainty before another client/method can queue QGA work.
 func TestGuestAgentInvalidSuccessDefersEveryRead(t *testing.T) {
+	t.Parallel()
 	for name, body := range map[string]string{
 		"empty":             "",
 		"html":              "<html>upstream unavailable</html>",
@@ -95,6 +96,7 @@ func invalidSuccessFixtureEndpoint(serverURL, caseName, reader string) string {
 // expired or weakened: each new fixture admits its own first command, and its
 // second client sees the same live uncertainty fence.
 func TestGuestAgentInvalidSuccessFixtureIsolation(t *testing.T) {
+	t.Parallel()
 	var commands, configs atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasSuffix(r.URL.Path, "/config") {
@@ -199,6 +201,7 @@ func TestGuestAgentInvalidSuccessSharesAliasesAndResumes(t *testing.T) {
 }
 
 func TestGuestAgentUnexpectedSuccessStatusDefersEveryRead(t *testing.T) {
+	t.Parallel()
 	for _, status := range []int{201, 202, 204, 206} {
 		t.Run(fmt.Sprintf("status-%d", status), func(t *testing.T) {
 			for name, first := range backupAgentReads() {
@@ -236,6 +239,7 @@ func TestGuestAgentUnexpectedSuccessStatusDefersEveryRead(t *testing.T) {
 }
 
 func TestGuestAgentSuccessEnvelopePreservesSupportedPayloads(t *testing.T) {
+	t.Parallel()
 	for name, body := range map[string]string{
 		"empty-dictionary": `{"data":{}}`,
 		"null-result":      `{"data":{"result":null}}`,

@@ -11,6 +11,7 @@ import (
 )
 
 func TestMigrateWebhooksIfNeeded(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 	cp := config.NewConfigPersistence(tempDir)
 
@@ -43,6 +44,7 @@ func TestMigrateWebhooksIfNeeded(t *testing.T) {
 }
 
 func TestMigrateWebhooksIfNeeded_AlreadyMigrated(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 	cp := config.NewConfigPersistence(tempDir)
 	require.NoError(t, cp.EnsureConfigDir())
@@ -64,6 +66,7 @@ func TestMigrateWebhooksIfNeeded_AlreadyMigrated(t *testing.T) {
 }
 
 func TestMigrateWebhooksIfNeeded_NoLegacy(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 	cp := config.NewConfigPersistence(tempDir)
 	require.NoError(t, cp.EnsureConfigDir())

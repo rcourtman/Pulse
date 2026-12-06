@@ -19,6 +19,7 @@ import (
 // sqlite_manager.go. If the production schema or queries change, these tests
 // must be updated in lockstep — a mismatch means they validate stale SQL.
 func TestQueryPlansUseIndexes(t *testing.T) {
+	t.Parallel()
 	db := newRBACPlanTestDB(t)
 
 	tests := []struct {

@@ -41,6 +41,7 @@ func writeJSON(t *testing.T, w http.ResponseWriter, payload interface{}) {
 }
 
 func TestClientStorageAndTasks(t *testing.T) {
+	t.Parallel()
 	client := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/api2/json/storage":
@@ -82,6 +83,7 @@ func TestClientStorageAndTasks(t *testing.T) {
 }
 
 func TestClientSnapshotsAndContent(t *testing.T) {
+	t.Parallel()
 	client := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/api2/json/nodes/node1/storage/local/content":
@@ -287,6 +289,7 @@ func TestClientGetVMNetworkInterfaces_ObjectAndPartialPayloads(t *testing.T) {
 }
 
 func TestClientStatusAndResources(t *testing.T) {
+	t.Parallel()
 	client := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/api2/json/nodes/node1/qemu/100/status/current":

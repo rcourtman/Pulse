@@ -7,6 +7,7 @@ import (
 )
 
 func TestVMwareNewInstanceDefaults(t *testing.T) {
+	t.Parallel()
 	inst := NewVMwareVCenterInstance()
 	require.NotEmpty(t, inst.ID)
 	require.Equal(t, defaultVMwarePort, inst.Port)
@@ -17,6 +18,7 @@ func TestVMwareNewInstanceDefaults(t *testing.T) {
 }
 
 func TestVMwareApplyDefaultsLegacyScopeMigration(t *testing.T) {
+	t.Parallel()
 	// A record saved before Monitor* fields existed decodes with
 	// zero-value false across the board. ApplyDefaults must treat that
 	// as "never configured" and enable every surface so the upgrade
@@ -30,6 +32,7 @@ func TestVMwareApplyDefaultsLegacyScopeMigration(t *testing.T) {
 }
 
 func TestVMwareApplyDefaultsPreservesExplicitScope(t *testing.T) {
+	t.Parallel()
 	inst := VMwareVCenterInstance{MonitorVMs: true, MonitorHosts: false, MonitorDatastores: false}
 	inst.ApplyDefaults()
 	require.True(t, inst.MonitorVMs)
@@ -38,6 +41,7 @@ func TestVMwareApplyDefaultsPreservesExplicitScope(t *testing.T) {
 }
 
 func TestVMwareRedactedPreservesMonitorFields(t *testing.T) {
+	t.Parallel()
 	inst := VMwareVCenterInstance{
 		Name: "vc", Host: "vc.lan", Password: "secret",
 		MonitorVMs: true, MonitorHosts: false, MonitorDatastores: true,

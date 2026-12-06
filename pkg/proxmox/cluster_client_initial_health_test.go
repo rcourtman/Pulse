@@ -9,6 +9,7 @@ import (
 )
 
 func TestClusterClient_InitialHealthCheck_FailedNodesProbeStaysUnhealthy(t *testing.T) {
+	t.Parallel()
 	server1 := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/api2/json/nodes" {
 			w.WriteHeader(http.StatusInternalServerError)
@@ -47,6 +48,7 @@ func TestClusterClient_InitialHealthCheck_FailedNodesProbeStaysUnhealthy(t *test
 }
 
 func TestClusterClient_InitialHealthCheck_NewClientFailure(t *testing.T) {
+	t.Parallel()
 	endpoints := []string{"http://example.invalid", "http://example2.invalid"}
 	cfg := ClientConfig{Host: endpoints[0], User: "invalid", Password: "pw"}
 	cc := NewClusterClient("test", cfg, endpoints, nil)

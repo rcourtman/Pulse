@@ -14,6 +14,7 @@ import (
 )
 
 func TestReplicationLifecycleInventoryEnvelope(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name, body string
 		valid      bool
@@ -37,6 +38,7 @@ func TestReplicationLifecycleInventoryEnvelope(t *testing.T) {
 	}
 }
 func TestReplicationLifecycleHTTPCancellationStopsEnrichment(t *testing.T) {
+	t.Parallel()
 	started := make(chan struct{})
 	var statusReads atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -99,6 +101,7 @@ type replicationTransport func(*http.Request) (*http.Response, error)
 
 func (f replicationTransport) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 func TestReplicationLifecycleCancellationAfterFinalBody(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	client, err := NewClient(ClientConfig{Host: "http://example.invalid:8006", TokenName: "reader@pve!manual", TokenValue: "synthetic"})

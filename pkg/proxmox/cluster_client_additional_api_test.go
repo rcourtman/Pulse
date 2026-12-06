@@ -10,6 +10,7 @@ import (
 )
 
 func TestClusterClient_GetNodeStatus(t *testing.T) {
+	t.Parallel()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		if r.URL.Path == "/api2/json/nodes" {
@@ -37,6 +38,7 @@ func TestClusterClient_GetNodeStatus(t *testing.T) {
 }
 
 func TestClusterClient_GetAllStorage(t *testing.T) {
+	t.Parallel()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		if r.URL.Path == "/api2/json/nodes" {
@@ -64,6 +66,7 @@ func TestClusterClient_GetAllStorage(t *testing.T) {
 }
 
 func TestClusterClient_GetVMStatus(t *testing.T) {
+	t.Parallel()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		if r.URL.Path == "/api2/json/nodes" {
@@ -91,6 +94,7 @@ func TestClusterClient_GetVMStatus(t *testing.T) {
 }
 
 func TestClusterClient_GetContainerStatus(t *testing.T) {
+	t.Parallel()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		if r.URL.Path == "/api2/json/nodes" {
@@ -118,6 +122,7 @@ func TestClusterClient_GetContainerStatus(t *testing.T) {
 }
 
 func TestClusterClient_GetVMConfig(t *testing.T) {
+	t.Parallel()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		if r.URL.Path == "/api2/json/nodes" {
@@ -244,6 +249,7 @@ func TestClusterClient_GetVMNetworkInterfaces(t *testing.T) {
 }
 
 func TestClusterClient_GetContainerInterfaces(t *testing.T) {
+	t.Parallel()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		if r.URL.Path == "/api2/json/nodes" {
@@ -271,6 +277,7 @@ func TestClusterClient_GetContainerInterfaces(t *testing.T) {
 }
 
 func TestClusterClient_GetClusterResources(t *testing.T) {
+	t.Parallel()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		if r.URL.Path == "/api2/json/nodes" {
@@ -298,6 +305,7 @@ func TestClusterClient_GetClusterResources(t *testing.T) {
 }
 
 func TestClusterClient_GetClusterResources_AllTypes(t *testing.T) {
+	t.Parallel()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		if r.URL.Path == "/api2/json/nodes" {
@@ -325,6 +333,7 @@ func TestClusterClient_GetClusterResources_AllTypes(t *testing.T) {
 }
 
 func TestClusterClient_GetClusterStatusAndIsClusterMember(t *testing.T) {
+	t.Parallel()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		if r.URL.Path == "/api2/json/nodes" {
@@ -360,6 +369,7 @@ func TestClusterClient_GetClusterStatusAndIsClusterMember(t *testing.T) {
 }
 
 func TestClusterClient_GetZFSPoolStatus(t *testing.T) {
+	t.Parallel()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		if r.URL.Path == "/api2/json/nodes" {
@@ -387,6 +397,7 @@ func TestClusterClient_GetZFSPoolStatus(t *testing.T) {
 }
 
 func TestClusterClient_GetDisks(t *testing.T) {
+	t.Parallel()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		if r.URL.Path == "/api2/json/nodes" {
@@ -417,6 +428,7 @@ func TestClusterClient_GetDisks(t *testing.T) {
 }
 
 func TestClusterClient_GetNodePendingUpdates(t *testing.T) {
+	t.Parallel()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		if r.URL.Path == "/api2/json/nodes" {

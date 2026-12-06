@@ -10,6 +10,7 @@ import (
 )
 
 func TestClient_GetAllStorageSetsTimeoutWhenNoDeadline(t *testing.T) {
+	t.Parallel()
 	client, err := NewClient(ClientConfig{
 		Host:       "http://example.invalid",
 		TokenName:  "user@pve!token",
@@ -56,6 +57,7 @@ func TestClient_GetAllStorageSetsTimeoutWhenNoDeadline(t *testing.T) {
 }
 
 func TestClient_GetAllStorageRespectsExistingDeadline(t *testing.T) {
+	t.Parallel()
 	client, err := NewClient(ClientConfig{
 		Host:       "http://example.invalid",
 		TokenName:  "user@pve!token",

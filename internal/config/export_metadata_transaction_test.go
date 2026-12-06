@@ -30,6 +30,7 @@ func metadataImportArchive(t *testing.T, metadata map[string]*GuestMetadata) str
 }
 
 func TestImportConfigMetadataFailurePreservesState(t *testing.T) {
+	t.Parallel()
 	for _, failure := range []string{"metadata_directory", "closed_store", "later_destination", "later_destination_without_metadata_file"} {
 		t.Run(failure, func(t *testing.T) {
 			cp := seedImportValidationState(t)
@@ -82,6 +83,7 @@ func TestImportConfigMetadataFailurePreservesState(t *testing.T) {
 }
 
 func TestImportConfigCommitsMetadataWithConfiguration(t *testing.T) {
+	t.Parallel()
 	for _, inventory := range []string{"nil", "empty", "populated"} {
 		t.Run(inventory, func(t *testing.T) {
 			cp := seedImportValidationState(t)
