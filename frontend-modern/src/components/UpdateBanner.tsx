@@ -1,5 +1,10 @@
 import { Show, createSignal, createEffect, createMemo, For, onCleanup } from 'solid-js';
+import AlertTriangleIcon from 'lucide-solid/icons/alert-triangle';
+import ChevronDownIcon from 'lucide-solid/icons/chevron-down';
 import CircleAlertIcon from 'lucide-solid/icons/circle-alert';
+import DownloadIcon from 'lucide-solid/icons/download';
+import XIcon from 'lucide-solid/icons/x';
+import { ActionIconButton, Button, CopyValueButton } from '@/components/shared/Button';
 import { updateStore } from '@/stores/updates';
 import { runtimeCapabilities } from '@/stores/license';
 import { UpdatesAPI, type UpdatePlan } from '@/api/updates';
@@ -16,13 +21,19 @@ import { renderMarkdown } from '@/components/AI/aiChatUtils';
 // The portal is the manual path for deployments the updater cannot drive
 // (e.g. Docker), where the community pull/instructions would strip Pro.
 const PRO_RELEASE_ACCESS_URL = 'https://pulserelay.pro/download.html';
+const BANNER_DETAILS_ID = 'update-banner-details';
 
 export function UpdateBanner() {
   const [isExpanded, setIsExpanded] = createSignal(false);
   const [updatePlan, setUpdatePlan] = createSignal<UpdatePlan | null>(null);
+  const [planLoading, setPlanLoading] = createSignal(false);
+  const [planError, setPlanError] = createSignal<string | null>(null);
+  const [planRetryCount, setPlanRetryCount] = createSignal(0);
   const [showConfirmModal, setShowConfirmModal] = createSignal(false);
   const [isApplying, setIsApplying] = createSignal(false);
-  const [copiedIndex, setCopiedIndex] = createSignal<number | null>(null);
+  const [copiedKey, setCopiedKey] = createSignal<string | null>(null);
+  const [copyError, setCopyError] = createSignal<string | null>(null);
+  const [copyAnnouncement, setCopyAnnouncement] = createSignal('');
   let latestPlanRequestID = 0;
   let copiedTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -33,29 +44,42 @@ export function UpdateBanner() {
     if (copiedTimer) clearTimeout(copiedTimer);
   });
 
-  // Fetch update plan when update info is available
+  // Fetch update plan when update info is available or retry is requested
   createEffect(() => {
     const info = updateStore.updateInfo();
     const version = info?.available ? info.latestVersion?.trim() : '';
+    planRetryCount();
     const requestID = ++latestPlanRequestID;
     setUpdatePlan(null);
+    setPlanError(null);
 
     if (!version) {
+      setPlanLoading(false);
       return;
     }
 
+    setPlanLoading(true);
     void UpdatesAPI.getUpdatePlan(version)
       .then((plan) => {
         if (requestID === latestPlanRequestID) {
           setUpdatePlan(plan);
+          setPlanError(null);
+          setPlanLoading(false);
         }
       })
       .catch((error) => {
         if (requestID !== latestPlanRequestID) return;
         setUpdatePlan(null);
+        setPlanLoading(false);
+        const detail = error instanceof Error && error.message.trim() ? error.message.trim() : '';
+        setPlanError(detail || 'Could not load update instructions or upgrade checks.');
         logger.error('Failed to fetch update plan', error);
       });
   });
+
+  const retryPlanFetch = () => {
+    setPlanRetryCount((count) => count + 1);
+  };
 
   const releaseNotesUrl = createMemo(() =>
     buildReleaseNotesUrl(updateStore.updateInfo()?.latestVersion),
@@ -111,18 +135,28 @@ export function UpdateBanner() {
     }
   };
 
-  const handleCopy = async (text: string, index: number) => {
+  const handleCopy = async (text: string, key: string, label: string) => {
+    setCopyError(null);
     const success = await copyToClipboard(text);
     if (!success) {
+      setCopiedKey(null);
+      const failureMessage =
+        'Unable to copy to clipboard. Select the command text to copy manually.';
+      setCopyError(failureMessage);
+      setCopyAnnouncement(failureMessage);
       logger.error(
         'Failed to copy update instruction to clipboard',
         new Error('clipboard copy failed'),
       );
       return;
     }
-    setCopiedIndex(index);
+    setCopiedKey(key);
+    setCopyAnnouncement(`${label} copied to clipboard.`);
     if (copiedTimer) clearTimeout(copiedTimer);
-    copiedTimer = setTimeout(() => setCopiedIndex(null), 2000);
+    copiedTimer = setTimeout(() => {
+      setCopiedKey(null);
+      setCopyAnnouncement('');
+    }, 2000);
   };
 
   // Get deployment type message
@@ -156,32 +190,20 @@ export function UpdateBanner() {
     <Show when={updateStore.isUpdateVisible()}>
       <div
         data-testid="update-banner"
+        role="region"
+        aria-label="Pulse update available"
         class="update-banner bg-blue-50 dark:bg-blue-900/25 border-b border-blue-200 dark:border-blue-800 text-blue-800 dark:text-blue-200 relative animate-slideDown"
       >
+        <span class="sr-only" role="status" aria-live="polite">
+          {copyAnnouncement()}
+        </span>
         <div class="px-4 py-1.5">
-          <div class="flex items-center justify-between">
-            <div class="flex items-center gap-3">
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex min-w-0 items-center gap-3">
               {/* Update icon */}
-              <svg
-                class="w-4 h-4 shrink-0"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-              >
-                <path
-                  d="M12 2v6m0 0l3-3m-3 3l-3-3"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                />
-                <path
-                  d="M2 17l.621 2.485A2 2 0 0 0 4.561 21h14.878a2 2 0 0 0 1.94-1.515L22 17"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                />
-              </svg>
+              <DownloadIcon class="w-4 h-4 shrink-0" aria-hidden="true" />
 
-              <div class="flex items-center gap-3 flex-wrap">
+              <div class="flex items-center gap-2.5 sm:gap-3 flex-wrap">
                 <span class="text-sm font-medium">{getShortMessage()}</span>
 
                 {/* Pre-release badge */}
@@ -189,6 +211,24 @@ export function UpdateBanner() {
                   <span class="px-2 py-0.5 text-xs font-medium bg-orange-100 dark:bg-orange-900 text-orange-800 dark:text-orange-200 rounded-sm">
                     Pre-release
                   </span>
+                </Show>
+
+                {/* Loading update plan indicator */}
+                <Show when={planLoading() && !updatePlan() && !isExpanded()}>
+                  <span role="status" class="text-xs text-blue-700 dark:text-blue-300">
+                    Checking update options…
+                  </span>
+                </Show>
+
+                {/* Plan fetch error indicator & retry */}
+                <Show when={planError() && !isExpanded()}>
+                  <span class="inline-flex items-center gap-1 rounded-sm bg-red-100 px-2 py-0.5 text-xs font-medium text-red-800 dark:bg-red-900/50 dark:text-red-200">
+                    <CircleAlertIcon class="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    Update check incomplete
+                  </span>
+                  <Button type="button" variant="secondary" size="xs" onClick={retryPlanFetch}>
+                    Retry
+                  </Button>
                 </Show>
 
                 {/* Blocked upgrade checks (all deployments) */}
@@ -200,7 +240,7 @@ export function UpdateBanner() {
                   <button
                     type="button"
                     onClick={() => setIsExpanded(true)}
-                    class="rounded-sm border border-red-300 bg-surface px-2.5 py-0.5 text-xs font-medium text-red-800 transition-colors hover:bg-red-100 dark:border-red-700 dark:text-red-200 dark:hover:bg-red-900/40"
+                    class="rounded-sm border border-red-300 bg-surface px-2.5 py-0.5 text-xs font-medium text-red-800 transition-colors hover:bg-red-100 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-red-500/70 dark:border-red-700 dark:text-red-200 dark:hover:bg-red-900/40"
                   >
                     Review checks
                   </button>
@@ -209,13 +249,9 @@ export function UpdateBanner() {
                 {/* Apply Update Button (automated deployments; Pro applies
                     the private build from the license server broker) */}
                 <Show when={updatePlan()?.canAutoUpdate && !isExpanded() && !readinessBlocked()}>
-                  <button
-                    type="button"
-                    onClick={handleApplyUpdate}
-                    class="px-3 py-1 text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-sm transition-colors"
-                  >
+                  <Button type="button" variant="primary" size="sm" onClick={handleApplyUpdate}>
                     Apply Update
-                  </button>
+                  </Button>
                 </Show>
 
                 {/* Upgrade warnings indicator (non-blocking attention checks) */}
@@ -223,7 +259,7 @@ export function UpdateBanner() {
                   <button
                     type="button"
                     onClick={() => setIsExpanded(true)}
-                    class="rounded-sm bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-900 transition-colors hover:bg-amber-200/80 dark:bg-amber-900/50 dark:text-amber-200 dark:hover:bg-amber-900/75"
+                    class="rounded-sm bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-900 transition-colors hover:bg-amber-200/80 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-amber-500/70 dark:bg-amber-900/50 dark:text-amber-200 dark:hover:bg-amber-900/75"
                   >
                     {readinessWarningLabel()}
                   </button>
@@ -251,7 +287,7 @@ export function UpdateBanner() {
                     href={PRO_RELEASE_ACCESS_URL}
                     target="_blank"
                     rel="noopener noreferrer"
-                    class="px-3 py-1 text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-sm transition-colors"
+                    class="px-3 py-1 text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-sm transition-colors focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-1"
                   >
                     Update via Private Release Access →
                   </a>
@@ -270,7 +306,7 @@ export function UpdateBanner() {
                     href={releaseNotesUrl()}
                     target="_blank"
                     rel="noopener noreferrer"
-                    class="text-blue-600 dark:text-blue-400 underline text-sm hidden sm:inline hover:text-blue-700 dark:hover:text-blue-300"
+                    class="text-blue-600 dark:text-blue-400 underline text-sm hidden sm:inline hover:text-blue-700 dark:hover:text-blue-300 rounded-xs focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500/70"
                   >
                     View details →
                   </a>
@@ -278,54 +314,38 @@ export function UpdateBanner() {
               </div>
             </div>
 
-            <div class="flex items-center gap-2">
+            <div class="flex shrink-0 items-center gap-1">
               {/* Expand/Collapse button */}
-              <button
-                type="button"
+              <ActionIconButton
                 onClick={() => setIsExpanded(!isExpanded())}
-                class="p-1 hover:bg-blue-100 dark:hover:bg-blue-800 rounded-sm transition-colors"
+                tone="accentGhost"
+                size="sm"
                 title={isExpanded() ? 'Show less' : 'Show more'}
-                aria-label={isExpanded() ? 'Hide update details' : 'Show update details'}
+                label={isExpanded() ? 'Hide update details' : 'Show update details'}
                 aria-expanded={isExpanded()}
+                aria-controls={BANNER_DETAILS_ID}
               >
-                <svg
+                <ChevronDownIcon
                   class={`w-4 h-4 transform transition-transform ${isExpanded() ? 'rotate-180' : ''}`}
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="2"
                   aria-hidden="true"
-                >
-                  <polyline points="6 9 12 15 18 9"></polyline>
-                </svg>
-              </button>
+                />
+              </ActionIconButton>
 
               {/* Dismiss button */}
-              <button
-                type="button"
+              <ActionIconButton
                 onClick={() => updateStore.dismissUpdate()}
-                class="p-1 hover:bg-blue-100 dark:hover:bg-blue-800 rounded-sm transition-colors"
-                title="Dismiss this update"
-                aria-label="Dismiss this update"
+                tone="accentGhost"
+                size="sm"
+                label="Dismiss this update"
               >
-                <svg
-                  class="w-4 h-4"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="2"
-                  aria-hidden="true"
-                >
-                  <line x1="18" y1="6" x2="6" y2="18"></line>
-                  <line x1="6" y1="6" x2="18" y2="18"></line>
-                </svg>
-              </button>
+                <XIcon class="w-4 h-4" aria-hidden="true" />
+              </ActionIconButton>
             </div>
           </div>
 
           {/* Expanded content */}
           <Show when={isExpanded()}>
-            <div class="mt-2 pb-1">
+            <div id={BANNER_DETAILS_ID} class="mt-2 pb-1">
               <div class="text-sm text-blue-700 dark:text-blue-300 space-y-1">
                 <p>
                   <span class="font-medium">Current:</span>{' '}
@@ -333,6 +353,41 @@ export function UpdateBanner() {
                   <span class="font-medium ml-1">Latest:</span>{' '}
                   {updateStore.updateInfo()?.latestVersion}
                 </p>
+
+                {/* Plan fetch loading or error state */}
+                <Show when={planLoading() && !updatePlan()}>
+                  <p role="status" class="text-xs text-blue-700 dark:text-blue-300 pt-1">
+                    Loading update instructions and upgrade checks…
+                  </p>
+                </Show>
+
+                <Show when={planError()}>
+                  {(message) => (
+                    <div
+                      role="alert"
+                      class="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-md border border-red-300 bg-red-50 p-3 text-sm text-red-900 dark:border-red-800 dark:bg-red-950/40 dark:text-red-100"
+                    >
+                      <div class="flex min-w-0 items-start gap-2">
+                        <CircleAlertIcon class="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                        <div class="min-w-0">
+                          <div class="font-medium">
+                            Could not load update instructions or upgrade checks
+                          </div>
+                          <Show
+                            when={
+                              message() !== 'Could not load update instructions or upgrade checks.'
+                            }
+                          >
+                            <p class="mt-0.5 text-xs text-red-800 dark:text-red-200">{message()}</p>
+                          </Show>
+                        </div>
+                      </div>
+                      <Button type="button" variant="secondary" size="sm" onClick={retryPlanFetch}>
+                        Retry
+                      </Button>
+                    </div>
+                  )}
+                </Show>
 
                 {/* What's new preview (customer-facing improvements or historical Highlights) */}
                 <Show when={highlightsHtml()}>
@@ -396,16 +451,56 @@ export function UpdateBanner() {
                             image would remove Pro features). Run these digest-pinned commands on
                             the Docker host, or copy them from Settings → Updates:
                           </p>
-                          <ol class="list-decimal ml-5 mt-1 space-y-0.5">
-                            <li>
-                              <code class="font-mono text-xs break-all">
-                                {dockerUpdate().composePullCommand}
-                              </code>
+                          <ol class="mt-2 space-y-2">
+                            <li class="bg-surface-alt rounded-sm border border-blue-200 dark:border-blue-700 p-2">
+                              <div class="flex items-start justify-between gap-2">
+                                <code class="text-xs text-base-content font-mono flex-1 break-all">
+                                  {dockerUpdate().composePullCommand}
+                                </code>
+                                <CopyValueButton
+                                  value={dockerUpdate().composePullCommand}
+                                  copied={copiedKey() === 'pro-docker-pull'}
+                                  onCopyValue={(val) =>
+                                    handleCopy(val, 'pro-docker-pull', 'Docker pull command')
+                                  }
+                                  label={
+                                    copiedKey() === 'pro-docker-pull'
+                                      ? 'Copied Docker pull command'
+                                      : 'Copy Docker pull command'
+                                  }
+                                  variant="neutral"
+                                  size="sm"
+                                  class="gap-1 px-2 text-xs font-medium"
+                                >
+                                  <span>
+                                    {copiedKey() === 'pro-docker-pull' ? 'Copied' : 'Copy'}
+                                  </span>
+                                </CopyValueButton>
+                              </div>
                             </li>
-                            <li>
-                              <code class="font-mono text-xs break-all">
-                                {dockerUpdate().composeUpCommand}
-                              </code>
+                            <li class="bg-surface-alt rounded-sm border border-blue-200 dark:border-blue-700 p-2">
+                              <div class="flex items-start justify-between gap-2">
+                                <code class="text-xs text-base-content font-mono flex-1 break-all">
+                                  {dockerUpdate().composeUpCommand}
+                                </code>
+                                <CopyValueButton
+                                  value={dockerUpdate().composeUpCommand}
+                                  copied={copiedKey() === 'pro-docker-up'}
+                                  onCopyValue={(val) =>
+                                    handleCopy(val, 'pro-docker-up', 'Docker restart command')
+                                  }
+                                  label={
+                                    copiedKey() === 'pro-docker-up'
+                                      ? 'Copied Docker restart command'
+                                      : 'Copy Docker restart command'
+                                  }
+                                  variant="neutral"
+                                  size="sm"
+                                  class="gap-1 px-2 text-xs font-medium"
+                                >
+                                  <span>{copiedKey() === 'pro-docker-up' ? 'Copied' : 'Copy'}</span>
+                                </CopyValueButton>
+                              </div>
                             </li>
                           </ol>
                         </>
@@ -415,7 +510,7 @@ export function UpdateBanner() {
                       href={PRO_RELEASE_ACCESS_URL}
                       target="_blank"
                       rel="noopener noreferrer"
-                      class="inline-block mt-2 underline hover:text-blue-900 dark:hover:text-blue-100"
+                      class="inline-block mt-2 underline hover:text-blue-900 dark:hover:text-blue-100 rounded-xs focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500/70"
                     >
                       Open Private Release Access →
                     </a>
@@ -439,19 +534,7 @@ export function UpdateBanner() {
                     }`}
                   >
                     <div class="flex items-start gap-2">
-                      <svg
-                        class="w-4 h-4 mt-0.5 shrink-0"
-                        fill="none"
-                        stroke="currentColor"
-                        viewBox="0 0 24 24"
-                      >
-                        <path
-                          stroke-linecap="round"
-                          stroke-linejoin="round"
-                          stroke-width="2"
-                          d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"
-                        />
-                      </svg>
+                      <AlertTriangleIcon class="w-4 h-4 mt-0.5 shrink-0" aria-hidden="true" />
                       <span>{updateStore.updateInfo()?.warning}</span>
                     </div>
                   </div>
@@ -478,60 +561,47 @@ export function UpdateBanner() {
                     </div>
                     <div class="space-y-2">
                       <For each={updatePlan()?.instructions || []}>
-                        {(instruction, index) => (
-                          <div class="bg-surface-alt rounded-sm border border-blue-200 dark:border-blue-700 p-2">
-                            <div class="flex items-start justify-between gap-2">
-                              <code class="text-xs text-base-content font-mono flex-1 break-all">
-                                {instruction}
-                              </code>
-                              <button
-                                type="button"
-                                onClick={() => handleCopy(instruction, index())}
-                                class="shrink-0 p-1 hover:bg-blue-100 dark:hover:bg-blue-800 rounded-sm transition-colors"
-                                title="Copy to clipboard"
-                                aria-label="Copy instruction to clipboard"
-                              >
-                                <Show
-                                  when={copiedIndex() === index()}
-                                  fallback={
-                                    <svg
-                                      class="w-4 h-4"
-                                      fill="none"
-                                      stroke="currentColor"
-                                      viewBox="0 0 24 24"
-                                      aria-hidden="true"
-                                    >
-                                      <path
-                                        stroke-linecap="round"
-                                        stroke-linejoin="round"
-                                        stroke-width="2"
-                                        d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"
-                                      />
-                                    </svg>
+                        {(instruction, index) => {
+                          const key = () => `instruction-${index()}`;
+                          const isCopied = () => copiedKey() === key();
+                          return (
+                            <div class="bg-surface-alt rounded-sm border border-blue-200 dark:border-blue-700 p-2">
+                              <div class="flex items-start justify-between gap-2">
+                                <code class="text-xs text-base-content font-mono flex-1 break-all">
+                                  {instruction}
+                                </code>
+                                <CopyValueButton
+                                  value={instruction}
+                                  copied={isCopied()}
+                                  onCopyValue={(val) =>
+                                    handleCopy(val, key(), `Step ${index() + 1} command`)
                                   }
+                                  label={
+                                    isCopied()
+                                      ? `Copied step ${index() + 1} command`
+                                      : `Copy step ${index() + 1} command`
+                                  }
+                                  variant="neutral"
+                                  size="sm"
+                                  class="gap-1 px-2 text-xs font-medium"
                                 >
-                                  <svg
-                                    class="w-4 h-4 text-green-600 dark:text-green-400"
-                                    fill="none"
-                                    stroke="currentColor"
-                                    viewBox="0 0 24 24"
-                                    aria-hidden="true"
-                                  >
-                                    <path
-                                      stroke-linecap="round"
-                                      stroke-linejoin="round"
-                                      stroke-width="2"
-                                      d="M5 13l4 4L19 7"
-                                    />
-                                  </svg>
-                                </Show>
-                              </button>
+                                  <span>{isCopied() ? 'Copied' : 'Copy'}</span>
+                                </CopyValueButton>
+                              </div>
                             </div>
-                          </div>
-                        )}
+                          );
+                        }}
                       </For>
                     </div>
                   </div>
+                </Show>
+
+                <Show when={copyError()}>
+                  {(message) => (
+                    <p role="alert" class="mt-2 text-xs font-medium text-red-800 dark:text-red-200">
+                      {message()}
+                    </p>
+                  )}
                 </Show>
 
                 {/* Apply Update Button (expanded view for automated deployments) */}
@@ -540,13 +610,14 @@ export function UpdateBanner() {
                     <Show
                       when={readinessBlocked()}
                       fallback={
-                        <button
+                        <Button
                           type="button"
+                          variant="primary"
+                          size="md"
                           onClick={handleApplyUpdate}
-                          class="px-4 py-2 text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-sm transition-colors"
                         >
                           Apply Update Automatically
-                        </button>
+                        </Button>
                       }
                     >
                       <button
@@ -564,19 +635,19 @@ export function UpdateBanner() {
                   </div>
                 </Show>
 
-                <div class="flex gap-3 mt-2">
+                <div class="flex flex-wrap gap-3 mt-2">
                   <a
                     href={releaseNotesUrl()}
                     target="_blank"
                     rel="noopener noreferrer"
-                    class="text-blue-600 dark:text-blue-400 underline hover:text-blue-700 dark:hover:text-blue-300 text-xs"
+                    class="text-blue-600 dark:text-blue-400 underline hover:text-blue-700 dark:hover:text-blue-300 text-xs rounded-xs focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500/70"
                   >
                     View release notes
                   </a>
                   <button
                     type="button"
                     onClick={() => updateStore.dismissUpdate()}
-                    class="text-blue-600 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300 text-xs underline"
+                    class="text-blue-600 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300 text-xs underline rounded-xs focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500/70"
                   >
                     Don't show again for this version
                   </button>

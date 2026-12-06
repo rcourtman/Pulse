@@ -64,9 +64,9 @@ export function UpdateConfirmationModal(props: UpdateConfirmationModalProps) {
       closeOnBackdrop={!props.isApplying}
       ariaLabel="Confirm update"
     >
-      <div class="w-full max-h-[90vh] overflow-y-auto">
+      <div class="flex min-h-0 w-full flex-1 flex-col">
         {/* Header */}
-        <div class="px-6 py-4 border-b border-border">
+        <div class="shrink-0 px-6 py-4 border-b border-border">
           <div class="flex items-center justify-between">
             <h2 class="text-xl font-semibold text-base-content">Confirm Update</h2>
             <ActionIconButton
@@ -84,7 +84,7 @@ export function UpdateConfirmationModal(props: UpdateConfirmationModalProps) {
         </div>
 
         {/* Body */}
-        <div class="px-6 py-4 space-y-4">
+        <div class="min-h-0 flex-1 overflow-y-auto px-6 py-4 space-y-4">
           {/* Version Jump */}
           <CalloutCard tone="info" scale="compact" padding="md" title="Version Update">
             <div class="flex items-center gap-3 text-sm text-blue-800 dark:text-blue-200">
@@ -214,7 +214,7 @@ export function UpdateConfirmationModal(props: UpdateConfirmationModalProps) {
         </div>
 
         {/* Footer */}
-        <div class="px-6 py-4 bg-surface-alt border-t border-border flex items-center justify-end gap-3">
+        <div class="shrink-0 px-6 py-4 bg-surface-alt border-t border-border flex items-center justify-end gap-3">
           <Button
             onClick={handleClose}
             disabled={props.isApplying}

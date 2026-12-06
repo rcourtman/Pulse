@@ -1,6 +1,6 @@
 import { createSignal } from 'solid-js';
 import { UpdatesAPI } from '@/api/updates';
-import type { UpdateInfo, VersionInfo } from '@/api/updates';
+import type { DockerUpdateCommands, UpdateInfo, VersionInfo } from '@/api/updates';
 import { notificationStore } from '@/stores/notifications';
 import { getPulseHostname } from '@/utils/url';
 import { logger } from '@/utils/logger';
@@ -36,6 +36,38 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 const isFiniteNumber = (value: unknown): value is number =>
   typeof value === 'number' && Number.isFinite(value);
 
+const normalizeDockerUpdate = (value: unknown): DockerUpdateCommands | undefined => {
+  if (!isRecord(value)) return undefined;
+
+  const { version, image, imageDigest, loginCommand, composePullCommand, composeUpCommand } = value;
+  if (
+    typeof version !== 'string' ||
+    !version.trim() ||
+    typeof image !== 'string' ||
+    !image.trim() ||
+    typeof imageDigest !== 'string' ||
+    !imageDigest.trim() ||
+    typeof composePullCommand !== 'string' ||
+    !composePullCommand.trim() ||
+    typeof composeUpCommand !== 'string' ||
+    !composeUpCommand.trim()
+  ) {
+    return undefined;
+  }
+  if (loginCommand !== undefined && typeof loginCommand !== 'string') {
+    return undefined;
+  }
+
+  return {
+    version,
+    image,
+    imageDigest,
+    ...(loginCommand !== undefined ? { loginCommand } : {}),
+    composePullCommand,
+    composeUpCommand,
+  };
+};
+
 const normalizeUpdateInfo = (value: unknown): UpdateInfo | undefined => {
   if (!isRecord(value)) return undefined;
 
@@ -51,6 +83,7 @@ const normalizeUpdateInfo = (value: unknown): UpdateInfo | undefined => {
     warning,
     availability,
     preparingVersion,
+    dockerUpdate,
   } = value;
 
   if (
@@ -82,6 +115,9 @@ const normalizeUpdateInfo = (value: unknown): UpdateInfo | undefined => {
   )
     return undefined;
 
+  const normalizedDockerUpdate =
+    dockerUpdate !== undefined ? normalizeDockerUpdate(dockerUpdate) : undefined;
+
   return {
     available,
     currentVersion,
@@ -94,6 +130,7 @@ const normalizeUpdateInfo = (value: unknown): UpdateInfo | undefined => {
     ...(warning !== undefined ? { warning } : {}),
     ...(availability !== undefined ? { availability } : {}),
     ...(preparingVersion !== undefined ? { preparingVersion } : {}),
+    ...(normalizedDockerUpdate ? { dockerUpdate: normalizedDockerUpdate } : {}),
   };
 };
 

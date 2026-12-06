@@ -182,4 +182,25 @@ describe('UpdateConfirmationModal', () => {
     await screen.findByRole('button', { name: 'Start Update' });
     expect(screen.queryByTestId('update-low-memory-note')).not.toBeInTheDocument();
   });
+
+  it('keeps the confirmation header and footer anchored outside the scrolling body', async () => {
+    render(() => (
+      <UpdateConfirmationModal
+        isOpen={true}
+        onClose={() => {}}
+        onConfirm={() => {}}
+        currentVersion="6.10.0"
+        latestVersion="6.11.0"
+        plan={{ canAutoUpdate: true, requiresRoot: true, rollbackSupport: true }}
+        isApplying={false}
+      />
+    ));
+
+    const startButton = await screen.findByRole('button', { name: 'Start Update' });
+    const footer = startButton.parentElement;
+    expect(footer?.className).toContain('shrink-0');
+    const shell = footer?.parentElement;
+    expect(shell?.className).toContain('flex-col');
+    expect(shell?.className).not.toContain('overflow-y-auto');
+  });
 });
