@@ -6,6 +6,7 @@ import (
 )
 
 func TestProjectionWatermarkRoundTripAndReset(t *testing.T) {
+	t.Parallel()
 	store := newTestStore(t)
 
 	if got := store.ProjectionWatermark("timelines"); got != 0 {
@@ -53,6 +54,7 @@ func TestProjectionWatermarkRoundTripAndReset(t *testing.T) {
 }
 
 func TestProjectionWatermarkSurvivesReopen(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	store, err := Open(dir)
 	if err != nil {
@@ -75,6 +77,7 @@ func TestProjectionWatermarkSurvivesReopen(t *testing.T) {
 }
 
 func TestWalkOldestAfterIDVisitsOnlyTail(t *testing.T) {
+	t.Parallel()
 	store := newTestStore(t)
 	base := time.Now().UTC().Truncate(time.Second).Add(-time.Hour)
 
