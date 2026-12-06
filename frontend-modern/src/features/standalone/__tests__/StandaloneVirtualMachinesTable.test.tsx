@@ -293,4 +293,50 @@ describe('StandaloneVirtualMachinesTable', () => {
       heading.closest('div')?.parentElement?.querySelector('[data-testid="preview-meta"]'),
     ).toBeTruthy();
   });
+
+  it('shows a toolbar Reset control when search, status, or host filters are active and clears them', async () => {
+    const vm1 = makeResource({
+      id: 'agent:tower:libvirt:vm-alpha',
+      name: 'vm-alpha',
+      parentId: 'agent:tower',
+      parentName: 'Tower',
+      status: 'running',
+      virtualMachine: { runtimeState: 'running', hypervisor: 'libvirt', vcpus: 2 },
+    });
+    const vm2 = makeResource({
+      id: 'agent:workstation:libvirt:vm-beta',
+      name: 'vm-beta',
+      parentId: 'agent:workstation',
+      parentName: 'Workstation',
+      status: 'stopped',
+      virtualMachine: { runtimeState: 'stopped', hypervisor: 'libvirt', vcpus: 4 },
+    });
+
+    render(() => (
+      <StandaloneVirtualMachinesTable
+        vms={[vm1, vm2]}
+        machines={[tower, workstation]}
+        emptyIcon={<span />}
+        emptyTitle="No virtual machines"
+        emptyDescription="Empty"
+      />
+    ));
+
+    expect(screen.queryByRole('button', { name: 'Clear filters' })).not.toBeInTheDocument();
+
+    const searchInput = screen.getByPlaceholderText(
+      'Search VMs by name, host, hypervisor, or state',
+    );
+    await fireEvent.input(searchInput, { target: { value: 'alpha' } });
+    expect(screen.getByText('vm-alpha')).toBeInTheDocument();
+    expect(screen.queryByText('vm-beta')).not.toBeInTheDocument();
+
+    const resetButton = screen.getByRole('button', { name: 'Clear filters' });
+    await fireEvent.click(resetButton);
+
+    expect(searchInput).toHaveValue('');
+    expect(screen.getByText('vm-alpha')).toBeInTheDocument();
+    expect(screen.getByText('vm-beta')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Clear filters' })).not.toBeInTheDocument();
+  });
 });

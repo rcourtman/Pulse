@@ -20,7 +20,7 @@ export function ObjectDrawerHeader(props: ObjectDrawerHeaderProps) {
   return (
     <div
       {...rest}
-      class={`relative -m-1 flex min-h-11 min-w-0 items-start justify-between gap-3 rounded-md p-1 sm:min-h-8 ${local.class ?? ''}`.trim()}
+      class={`relative -m-1 flex min-h-11 min-w-0 flex-wrap items-start justify-between gap-x-3 gap-y-2 rounded-md p-1 sm:min-h-8 sm:flex-nowrap ${local.class ?? ''}`.trim()}
     >
       <button
         type="button"
@@ -31,7 +31,7 @@ export function ObjectDrawerHeader(props: ObjectDrawerHeaderProps) {
       />
       <div class="pointer-events-none relative z-10 min-w-0 flex-1">{local.children}</div>
       <Show when={local.actions}>
-        <div class="pointer-events-none relative z-10 flex shrink-0 items-center gap-1.5 *:pointer-events-auto">
+        <div class="pointer-events-none relative z-10 order-3 flex w-full shrink-0 flex-wrap items-center gap-1.5 sm:order-none sm:w-auto sm:flex-nowrap *:pointer-events-auto">
           {local.actions}
         </div>
       </Show>

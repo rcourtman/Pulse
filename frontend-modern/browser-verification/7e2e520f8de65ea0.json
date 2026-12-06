@@ -1,0 +1,50 @@
+{
+  "version": 1,
+  "base_sha": "395e11424e3632cba2a1aed7e99d2ce47e645e7f",
+  "verified_at": "2026-12-06T19:58:35Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/shared/ObjectDrawerHeader.tsx",
+    "frontend-modern/src/features/platformPage/PlatformResourceDetailTableRow.tsx",
+    "frontend-modern/src/features/platformPage/sharedPlatformPage.tsx",
+    "frontend-modern/src/features/standalone/AgentsMachinesTable.tsx",
+    "frontend-modern/src/features/standalone/AvailabilityChecksTable.tsx",
+    "frontend-modern/src/features/standalone/StandaloneVirtualMachinesTable.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/shared/ObjectDrawerHeader.tsx": "f1e759c81e4111f1aa5af6c4f09561be5313995c39f9796b3920dc94a5e21d44",
+    "frontend-modern/src/features/platformPage/PlatformResourceDetailTableRow.tsx": "b0d223c025e8fbf3de1f2710df0cd0708a7d8a81c6561da644d7633ccee650f5",
+    "frontend-modern/src/features/platformPage/sharedPlatformPage.tsx": "65b6299f1c23282329621e7ba3f4a34e1051953a2c4e36434f5c29aee9a94bf8",
+    "frontend-modern/src/features/standalone/AgentsMachinesTable.tsx": "3873a530cd9fee7fc126c5fde412959c167d078a8e4a5ca587c68ef4a452438f",
+    "frontend-modern/src/features/standalone/AvailabilityChecksTable.tsx": "532f18de8f6999a127e7b50bbb74a2f7d5326cafc2c3671fbe99931aa394e584",
+    "frontend-modern/src/features/standalone/StandaloneVirtualMachinesTable.tsx": "0c99b31b7a712af35652f386d790b56e1e70fead8ea7580d9238fb975b1e4547"
+  },
+  "routes": [
+    "/standalone/machines",
+    "/standalone/vms?q=pulse-dev",
+    "/availability"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 900
+    }
+  ],
+  "states": [
+    "Light and dark themes in headless Chromium against the production frontend-modern/dist bundle across desktop (1440x900) and mobile (390x900) with zero console errors, zero page errors, and 0px horizontal overflow.",
+    "Standalone Machines (/standalone/machines) with 27 hosts including a stale agent (omv-nas-01 using WCAG AA text-amber-800/dark:text-amber-300), a host with 2 VMs (tower-kvm-01), and a long scrolled table testing bottom-row Actions menu positioning.",
+    "Expanded mobile machine drawer showing wrapped ObjectDrawerHeader identity on row 1 and View 2 VMs, two-step Remove from Pulse -> high-contrast Confirm remove + Cancel actions on row 2.",
+    "Read-only/kiosk session policy on /standalone/machines hiding the Actions column, all Machine actions menu buttons, and drawer removal controls while preserving View 2 VMs navigation.",
+    "Filtered Standalone VMs (/standalone/vms?q=pulse-dev) exposing toolbar Clear filters and restoring all 3 VMs; zero-match Availability filter (/availability) on mobile exposing a full-label 44px Reset filters button.",
+    "All 10 matched before/after screenshot pairs inspected directly in light and dark themes; initial pixel inspection caught light-mode Confirm remove background cascade override, narrow-viewport ObjectDrawerHeader title wrapping, and hidden mobile Reset filters label, all fixed and re-verified on rebuilt dist."
+  ],
+  "interactions": [
+    "Opened bottom-row Actions menu via click, verified aria-controls and APG focus transfer to menuitem, clicked first remove step to expand confirmation without bottom clipping, pressed Escape to close menu and restore focus to trigger, then opened machine drawer and closed it with Escape.",
+    "Expanded mobile machine drawer, clicked Remove from Pulse to reveal Confirm remove and Cancel, verified Cancel and View 2 VMs controls, and verified read-only mode removes all destructive controls.",
+    "Clicked Clear filters in Standalone VMs toolbar to restore all 3 VMs; expanded an Availability check row, collapsed it with Escape, filtered to zero matches, and clicked Reset filters to restore all 3 checks."
+  ]
+}
