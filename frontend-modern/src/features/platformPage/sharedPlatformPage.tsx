@@ -18,6 +18,7 @@ import {
   type Component,
   type JSX,
 } from 'solid-js';
+import { Button } from '@/components/shared/Button';
 import { EmptyState } from '@/components/shared/EmptyState';
 import { type FilterOption as PlatformTableFilterOption } from '@/components/shared/FilterButtonGroup';
 import { FilterBar, filterChipStatusDot, type FilterDef } from '@/components/shared/FilterBar';
@@ -1333,16 +1334,17 @@ export const PlatformTableResetFiltersButton: Component<{
   onReset: () => void;
   label?: string;
 }> = (props) => (
-  <button
-    type="button"
+  <Button
+    variant="secondary"
+    size="sm"
     onClick={props.onReset}
-    class="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-md border border-border bg-surface px-3 py-1.5 text-xs font-medium text-base-content transition-colors hover:bg-surface-hover focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500/60 sm:min-h-8 sm:px-2.5 sm:py-1"
+    class="gap-1.5"
     title={props.label ?? 'Reset filters'}
     aria-label={props.label ?? 'Reset filters'}
   >
     <RotateCcwIcon class="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
     <span>{props.label ?? 'Reset filters'}</span>
-  </button>
+  </Button>
 );
 
 // Compact operator-facing counter shown at the right of the toolbar so
