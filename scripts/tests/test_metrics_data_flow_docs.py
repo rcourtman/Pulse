@@ -211,6 +211,21 @@ class MetricsDataFlowDocsTests(unittest.TestCase):
         docker_shared_src = (
             ROOT / "frontend-modern/src/features/docker/DockerNativeTableShared.tsx"
         ).read_text(encoding="utf-8")
+        truenas_state_src = (
+            ROOT / "frontend-modern/src/utils/truenasDatasetState.ts"
+        ).read_text(encoding="utf-8")
+        drawer_history_src = (
+            ROOT / "frontend-modern/src/components/Infrastructure/resourceDetailDrawerMetricsHistoryModel.ts"
+        ).read_text(encoding="utf-8")
+        proxmox_backups_src = (
+            ROOT / "frontend-modern/src/features/proxmox/ProxmoxBackupsTable.tsx"
+        ).read_text(encoding="utf-8")
+        proxmox_repl_src = (
+            ROOT / "frontend-modern/src/features/proxmox/ProxmoxReplicationTable.tsx"
+        ).read_text(encoding="utf-8")
+        truenas_poller_src = (
+            ROOT / "internal/monitoring/truenas_poller.go"
+        ).read_text(encoding="utf-8")
 
         self.assertIn("export const resolveStaleSourceAge", stale_summary_src)
         self.assertIn("export const resolveResourceStaleAge", resource_staleness_src)
@@ -222,18 +237,25 @@ class MetricsDataFlowDocsTests(unittest.TestCase):
         self.assertIn("export const formatDockerStaleCueLabel", docker_model_src)
         self.assertIn('<span class="hidden sm:inline"> data</span>', docker_shared_src)
         self.assertIn('<span aria-live="off">', docker_shared_src)
+        self.assertIn("formatTrueNASStaleBadge", truenas_state_src)
+        self.assertIn("hasLiveResourceMetricsHistoryStaleAge", drawer_history_src)
+        self.assertIn("hasTimestampedStaleBackupSource", proxmox_backups_src)
+        self.assertIn("hasTimestampedStaleJob", proxmox_repl_src)
+        self.assertIn("published := p.rebuildCachedRecordsForOrg(orgID)", truenas_poller_src)
 
+        guide_norm = " ".join(guide.split())
         for phrase in (
-            "Across Workloads, Proxmox Backups (**Backup servers**), Proxmox Ceph, Proxmox Mail Gateway, Kubernetes, vSphere (hosts, datastores, networks, Activity, and Health reasons), Docker native surfaces (Applications, Images, Networks, Storage, Swarm, and host drawers), and platform Active Alerts tables",
+            "Across Workloads, Proxmox Backups (Coverage, By date, and **Backup servers**), Proxmox Replication, Proxmox Ceph, Proxmox Mail Gateway, TrueNAS (Systems, Storage, and Protection), Kubernetes, vSphere (hosts, datastores, networks, Activity, and Health reasons), Docker native surfaces (Applications, Images, Networks, Storage, Swarm, and host drawers), shared resource-drawer deferred-metrics **LATEST READINGS** notes (TrueNAS, vSphere, and Standalone), and platform Active Alerts tables",
             "Stale data · <age>",
             "Stale · <age>",
             "sourceStatus.<provider>.lastSeen",
             "ignoring fresh linked-agent timestamps and unset pre-2000 zero timestamps",
             "keeping healthy rows unsubscribed from the clock",
             'aria-live="off"',
+            "TrueNAS poll-success and freshness metrics publish only after accepted provider batches pass inventory publication, preserving the original read timestamp and duration",
         ):
             with self.subTest(phrase=phrase):
-                self.assertIn(phrase, guide)
+                self.assertIn(phrase, guide_norm)
 
 
 if __name__ == "__main__":

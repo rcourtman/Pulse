@@ -61,10 +61,15 @@ There is no top-level Recovery page. Open the existing platform view:
   updates with active status or search filters, hides when filters narrow to
   current-only rows or when live polling recovers, and coexists with
   refresh-failure alerts. Cached events surface amber **Stale data** indicators
-  (**Stale** on phones for stale **Healthy** rows), move out of **Healthy** and
-  **Running** into **Attention** and the dynamic **Stale** filter chip, and show
-  **Status** and **Last reported** with a stale warning notice in expanded
-  details. See
+  (**Stale** on phones for stale **Healthy** rows), appending live-ticking
+  silence ages (**Stale data · `<age>`** at desktop widths, compact **Stale ·
+  `<age>`** on phones, or **Stale data** when no timestamp is available, derived
+  from validated `sourceStatus.truenas.lastSeen` while ignoring fresh
+  linked-agent refreshes and unset pre-2000 zero timestamps and keeping healthy
+  tables unsubscribed), move out of **Healthy** and **Running** into
+  **Attention** and the dynamic **Stale** filter chip, and show live-ticking
+  **Status** and **Last reported** rows with a stale warning notice
+  (`aria-live="off"` inside `role="status"`) in expanded details. See
   [Read TrueNAS protection evidence](TRUENAS.md#read-truenas-protection-evidence).
 - **Kubernetes**: recovery records depend on the agent reporting VolumeSnapshot
   or Velero inventory. An installed agent or a connected cluster does not
@@ -556,21 +561,28 @@ look like current protection:
   **Protected** row also relabels to **Protected at last read** with an amber
   indicator and neutral count pill and bar so cached totals are not coloured as
   current success. **Backup jobs** adds `· Stale data` in its header while
-  keeping **Last 24h** pills and 14-day bars intact.
+  keeping **Last 24h** pills and 14-day bars intact. Header tooltips in both
+  cards tick their silence ages live in lockstep with the top banner.
 - **Coverage rows and drawers:** Only workloads affected by a stale PVE node,
-  PVE connection, or PBS scope show a stale cue beneath their posture
-  (`Stale · <age>` or `Stale data`, or `Stale` on compact phone layouts) and switch
-  a green **Protected** indicator to amber. Unaffected fresh siblings stay
-  untouched, and backup ages remain visible. Expanding an affected row shows
-  `<posture> · <stale cue>` in the drawer status and an amber warning notice
-  starting `Readings are stale.` (`protection status and restore points show the
-  last values received.`).
+  PVE connection, or PBS scope show a live-ticking stale cue beneath their
+  posture (`Stale · <age>` or `Stale data`, or `Stale` on compact phone
+  layouts), derived from validated provider `sourceStatus.{proxmox,pbs}.lastSeen`
+  timestamps (rejecting pre-2000 zero timestamps, sorting multi-source notices
+  never-read and longest-silence first so badges surface the longest silence
+  across PVE and PBS sources, and keeping healthy tables unsubscribed from the
+  clock) and switch a green **Protected** indicator to amber. Unaffected fresh
+  siblings stay untouched, and backup ages remain visible. Expanding an affected
+  row shows `<posture> · <stale cue>` in the drawer status and an amber warning
+  notice starting `Readings are stale.` (`protection status and restore points
+  show the last values received.`) whose silence age ticks live with
+  `aria-live="off"` inside `role="status"`.
 - **By date rows and drawers:** Only restore points whose owning PVE or PBS
-  source is stale show the amber stale cue beneath **State** while keeping
-  **Verified**, **Unverified**, **Kept**, **Running**, **Failed**, and
+  source is stale show the live-ticking amber stale cue beneath **State** while
+  keeping **Verified**, **Unverified**, **Kept**, **Running**, **Failed**, and
   **Snapshot** badges visible. Expanding an affected restore point shows an
   amber warning notice starting `Source telemetry is stale.` (`newer backups or
-  prunes may not appear yet.`).
+  prunes may not appear yet.`) ticking live with `aria-live="off"` inside
+  `role="status"`.
 - **Search and Backup servers:** Search in both **Coverage** and **By date**
   matches stale labels, stale details, and recorded source error text. The
   **Backup servers** table uses the same PBS poll-staleness check
@@ -616,11 +628,15 @@ fixed browser timer:
   timestamps, and ticking live without re-announcing the status region).
 - **Healthy jobs when the source goes stale:** Jobs whose last reported sync
   succeeded move out of **Healthy** into the amber **Stale** filter chip and
-  display **Stale data** (**Stale** on compact phone layouts), instead of
-  remaining green while polling is impaired.
+  display live-ticking **Stale · `<age>`** or **Stale data** (**Stale** on
+  compact phone layouts), derived from validated provider `sourceStatus.proxmox.lastSeen`
+  timestamps (including all-stale instance fallbacks using the oldest reading
+  across instance nodes, while keeping healthy tables unsubscribed from the
+  clock), instead of remaining green while polling is impaired.
 - **Impaired or non-healthy jobs:** **Failed**, **Pending**, **Unknown** and
   **Disabled** jobs keep their primary status and add a compact inline amber
-  **Stale** cue beside it so existing failures are never masked by staleness.
+  **Stale** cue (or stacked live-ticking `Stale · <age>` cue on desktop) beside
+  it so existing failures are never masked by staleness.
 - **Finding affected jobs:** Select the **Stale** filter chip (shown whenever
   at least one job is stale) or search for `stale` to list stale jobs.
 - **Stale schedule times:** When a job's readings are stale, **Next sync** does
@@ -631,7 +647,8 @@ fixed browser timer:
   in expanded details. Valid overdue and imminent warnings stay active for
   fresh sibling jobs and return automatically when live polling recovers.
 - **Inspecting an affected job:** Expand the row to read the amber **Stale
-  data.** warning banner, **Last reported** (**Healthy** for stale jobs whose
+  data.** warning banner (whose silence age ticks live with `aria-live="off"`
+  inside `role="status"`), **Last reported** (**Healthy** for stale jobs whose
   last sync succeeded), **Failures**, **Route**, **Last sync**, **Next sync**
   (or **Last scheduled sync** once a stale schedule has passed) and **Last
   polled** (when supplied by `/api/replication/jobs`). A changing relative

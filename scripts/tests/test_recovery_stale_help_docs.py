@@ -98,6 +98,41 @@ class RecoveryStaleHelpDocsTest(unittest.TestCase):
         ):
             self.assertIn(phrase, normalized)
 
+    def test_recovery_doc_covers_live_ticking_backups_replication_and_truenas_rows(self) -> None:
+        doc = (ROOT / "docs/RECOVERY.md").read_text(encoding="utf-8")
+        normalized = " ".join(doc.split())
+        backups_table = (
+            ROOT / "frontend-modern/src/features/proxmox/ProxmoxBackupsTable.tsx"
+        ).read_text(encoding="utf-8")
+        replication_table = (
+            ROOT / "frontend-modern/src/features/proxmox/ProxmoxReplicationTable.tsx"
+        ).read_text(encoding="utf-8")
+        truenas_protection = (
+            ROOT / "frontend-modern/src/features/truenas/TrueNASProtectionTable.tsx"
+        ).read_text(encoding="utf-8")
+
+        self.assertIn("hasTimestampedStaleBackupSource", backups_table)
+        self.assertIn("useRelativeTimeNow", backups_table)
+        self.assertIn("hasTimestampedStaleJob", replication_table)
+        self.assertIn("resolveStaleSourceAge", replication_table)
+        self.assertIn("useRelativeTimeNow", truenas_protection)
+        self.assertIn('aria-live="off"', truenas_protection)
+
+        for phrase in (
+            "Header tooltips in both cards tick their silence ages live in lockstep with the top banner.",
+            "sourceStatus.{proxmox,pbs}.lastSeen",
+            "sorting multi-source notices never-read and longest-silence first",
+            "keeping healthy tables unsubscribed from the clock",
+            'whose silence age ticks live with `aria-live="off"` inside `role="status"`',
+            "sourceStatus.proxmox.lastSeen",
+            "all-stale instance fallbacks using the oldest reading across instance nodes",
+            "stacked live-ticking `Stale · <age>` cue on desktop",
+            "sourceStatus.truenas.lastSeen",
+            "compact **Stale · `<age>`** on phones",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, normalized)
+
 
 if __name__ == "__main__":
     unittest.main()
