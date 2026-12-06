@@ -11,7 +11,6 @@ import (
 )
 
 func TestDockerReportOrderStorePersistsAndClonesEntries(t *testing.T) {
-	t.Parallel()
 	dir := t.TempDir()
 	store := NewDockerReportOrderStore(dir, nil)
 	observedAt := time.Date(2026, time.August, 31, 12, 0, 0, 0, time.UTC)
@@ -37,7 +36,6 @@ func TestDockerReportOrderStorePersistsAndClonesEntries(t *testing.T) {
 }
 
 func TestDockerReportOrderStoreSaveFailureRollsBackMemory(t *testing.T) {
-	t.Parallel()
 	dir := t.TempDir()
 	store := NewDockerReportOrderStore(dir, nil)
 	original := DockerReportOrderEntry{HostID: "host", StreamID: "stable", Sequence: 1}
@@ -55,7 +53,6 @@ func TestDockerReportOrderStoreSaveFailureRollsBackMemory(t *testing.T) {
 }
 
 func TestDockerReportOrderStoreReportsLoadFailure(t *testing.T) {
-	t.Parallel()
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, dockerReportOrderFileName), []byte("{invalid"), 0o600); err != nil {
 		t.Fatalf("write invalid journal: %v", err)
@@ -67,7 +64,6 @@ func TestDockerReportOrderStoreReportsLoadFailure(t *testing.T) {
 }
 
 func TestDockerReportOrderStoreRejectsUnsafeJournalFiles(t *testing.T) {
-	t.Parallel()
 	t.Run("oversized", func(t *testing.T) {
 		dir := t.TempDir()
 		payload := bytes.Repeat([]byte("x"), int(maxDockerReportOrderFileSizeBytes+1))

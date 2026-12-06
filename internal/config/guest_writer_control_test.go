@@ -35,7 +35,6 @@ func (f *controlledGuestWriterFS) WriteFile(_ string, data []byte, _ os.FileMode
 	return nil
 }
 func TestGuestWriterControlledBurst(t *testing.T) {
-	t.Parallel()
 	for _, count := range []int{25, 100} {
 		t.Run(fmt.Sprint(count), func(t *testing.T) {
 			fs := &controlledGuestWriterFS{FileSystem: defaultFileSystem{}, entered: make(chan struct{}), release: make(chan struct{})}
@@ -77,7 +76,6 @@ func TestGuestWriterControlledBurst(t *testing.T) {
 	}
 }
 func TestGuestWriterCopiesAtAdmission(t *testing.T) {
-	t.Parallel()
 	fs := &controlledGuestWriterFS{FileSystem: defaultFileSystem{}, entered: make(chan struct{}), release: make(chan struct{})}
 	store := NewGuestMetadataStore(t.TempDir(), fs)
 	store.SetAsync("first", &GuestMetadata{LastKnownName: "first"})

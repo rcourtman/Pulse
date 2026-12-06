@@ -71,7 +71,6 @@ func TestConfigWatcher_WatchForChanges_Live(t *testing.T) {
 }
 
 func TestConfigWatcher_WatchForChanges_ErrorHandling(t *testing.T) {
-	t.Parallel()
 	cw := &ConfigWatcher{stopChan: make(chan struct{})}
 
 	events := make(chan fsnotify.Event)
@@ -84,7 +83,6 @@ func TestConfigWatcher_WatchForChanges_ErrorHandling(t *testing.T) {
 }
 
 func TestConfigWatcher_HandleEvents_StopDuringDebounce(t *testing.T) {
-	t.Parallel()
 	origEnv := debounceEnvWrite
 	debounceEnvWrite = 5 * time.Second
 	t.Cleanup(func() {
@@ -118,7 +116,6 @@ func TestConfigWatcher_HandleEvents_StopDuringDebounce(t *testing.T) {
 }
 
 func TestConfigWatcher_CalculateFileHash_NotFound(t *testing.T) {
-	t.Parallel()
 	cw := &ConfigWatcher{}
 	hash, err := cw.calculateFileHash("/path/to/nothing")
 	require.Error(t, err)

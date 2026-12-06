@@ -8,7 +8,6 @@ import (
 )
 
 func TestValidateAPITokenRejectsNonCanonicalRoleAuthority(t *testing.T) {
-	t.Parallel()
 	rawToken := "collector-invalid-scope.12345678"
 	record, err := NewAPITokenRecord(rawToken, "collector", []string{ScopeAgentReport, ScopeAgentConfigRead, ScopeSettingsWrite})
 	if err != nil {
@@ -29,7 +28,6 @@ func TestValidateAPITokenRejectsNonCanonicalRoleAuthority(t *testing.T) {
 }
 
 func TestValidateAPITokenRejectsUnknownRuntimeRole(t *testing.T) {
-	t.Parallel()
 	rawToken := "collector-unknown-role.12345678"
 	record, err := NewAPITokenRecord(rawToken, "collector", []string{ScopeAgentReport})
 	if err != nil {
@@ -44,7 +42,6 @@ func TestValidateAPITokenRejectsUnknownRuntimeRole(t *testing.T) {
 }
 
 func TestAPITokenRecord_IsLegacyToken(t *testing.T) {
-	t.Parallel()
 	record := &APITokenRecord{}
 	if !record.IsLegacyToken() {
 		t.Fatalf("expected legacy token when no org bindings")
@@ -63,7 +60,6 @@ func TestAPITokenRecord_IsLegacyToken(t *testing.T) {
 }
 
 func TestNewAPITokenRecord(t *testing.T) {
-	t.Parallel()
 	if _, err := NewAPITokenRecord("", "name", nil); err == nil {
 		t.Fatalf("expected error for empty raw token")
 	}
@@ -93,7 +89,6 @@ func TestNewAPITokenRecord(t *testing.T) {
 }
 
 func TestNewHashedAPITokenRecord(t *testing.T) {
-	t.Parallel()
 	if _, err := NewHashedAPITokenRecord("", "name", time.Time{}, nil); err == nil {
 		t.Fatalf("expected error for empty hashed token")
 	}
@@ -123,7 +118,6 @@ func TestNewHashedAPITokenRecord(t *testing.T) {
 }
 
 func TestAPITokenRecord_IsExpired(t *testing.T) {
-	t.Parallel()
 	record := &APITokenRecord{}
 	if record.IsExpired() {
 		t.Fatalf("expected token with nil ExpiresAt to not be expired")
@@ -143,7 +137,6 @@ func TestAPITokenRecord_IsExpired(t *testing.T) {
 }
 
 func TestConfig_APITokenExpiration_Enforced(t *testing.T) {
-	t.Parallel()
 	rawToken := "token-abcdef123456"
 	record, err := NewAPITokenRecord(rawToken, "name", nil)
 	if err != nil {
@@ -183,7 +176,6 @@ func TestConfig_APITokenExpiration_Enforced(t *testing.T) {
 }
 
 func TestBindLegacyAPITokensToDefault(t *testing.T) {
-	t.Parallel()
 	tokens := []APITokenRecord{
 		{ID: "legacy-1"},
 		{ID: "bound-single", OrgID: "org-a"},
@@ -210,7 +202,6 @@ func TestBindLegacyAPITokensToDefault(t *testing.T) {
 }
 
 func TestBindMissingAPITokenIDs(t *testing.T) {
-	t.Parallel()
 	tokens := []APITokenRecord{
 		{ID: ""},
 		{ID: "token-2"},
@@ -233,7 +224,6 @@ func TestBindMissingAPITokenIDs(t *testing.T) {
 }
 
 func TestValidateAPIToken_AssignsMissingTokenID(t *testing.T) {
-	t.Parallel()
 	raw := "token-with-missing-id"
 	record, err := NewAPITokenRecord(raw, "name", nil)
 	if err != nil {

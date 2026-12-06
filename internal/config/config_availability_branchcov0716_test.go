@@ -11,7 +11,6 @@ import (
 // configured value, and the <= 0 (zero and negative) arm falls back to the
 // package default.
 func TestBranchCovEffectivePollIntervalSecs(t *testing.T) {
-	t.Parallel()
 	tests := []struct {
 		name  string
 		value int
@@ -33,7 +32,6 @@ func TestBranchCovEffectivePollIntervalSecs(t *testing.T) {
 // TestBranchCovEffectiveTimeoutMillis covers both branches of
 // AvailabilityTarget.EffectiveTimeoutMillis.
 func TestBranchCovEffectiveTimeoutMillis(t *testing.T) {
-	t.Parallel()
 	tests := []struct {
 		name  string
 		value int
@@ -55,7 +53,6 @@ func TestBranchCovEffectiveTimeoutMillis(t *testing.T) {
 // TestBranchCovEffectiveFailureThreshold covers both branches of
 // AvailabilityTarget.EffectiveFailureThreshold.
 func TestBranchCovEffectiveFailureThreshold(t *testing.T) {
-	t.Parallel()
 	tests := []struct {
 		name  string
 		value int
@@ -78,7 +75,6 @@ func TestBranchCovEffectiveFailureThreshold(t *testing.T) {
 // AvailabilityTarget.DisplayName: a present (trimmed) name wins; a blank name
 // falls back to the trimmed address; both blank yields an empty string.
 func TestBranchCovDisplayName(t *testing.T) {
-	t.Parallel()
 	tests := []struct {
 		name   string
 		target AvailabilityTarget
@@ -119,7 +115,6 @@ func TestBranchCovDisplayName(t *testing.T) {
 // validation path (both success and error propagation), and the non-HTTP
 // host presence/whitespace checks.
 func TestBranchCovValidate(t *testing.T) {
-	t.Parallel()
 	tests := []struct {
 		name            string
 		target          AvailabilityTarget

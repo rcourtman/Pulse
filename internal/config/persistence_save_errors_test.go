@@ -10,7 +10,6 @@ import (
 )
 
 func TestSaveComplexConfigs_ErrorPaths(t *testing.T) {
-	t.Parallel()
 	tempDir := t.TempDir()
 	cp := NewConfigPersistence(tempDir)
 
@@ -61,7 +60,6 @@ func TestSaveComplexConfigs_ErrorPaths(t *testing.T) {
 }
 
 func TestSaveComplexConfigs_MkdirErrors(t *testing.T) {
-	t.Parallel()
 	tempDir := t.TempDir()
 	cp := NewConfigPersistence(tempDir)
 

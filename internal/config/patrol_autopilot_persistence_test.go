@@ -16,7 +16,6 @@ func configPatrolAutopilotActor(subject, credential, orgID string) unifiedresour
 }
 
 func TestAIConfigPatrolAutopilotStoredEvidenceRejectsMaliciousTwoTenantRewrite(t *testing.T) {
-	t.Parallel()
 	now := time.Date(2026, 7, 11, 20, 0, 0, 0, time.UTC)
 	policy := unifiedresources.CurrentPatrolAutopilotServerPolicy(now)
 
@@ -171,7 +170,6 @@ func configPatrolAutopilotEvidence(t *testing.T, id string, actor unifiedresourc
 }
 
 func TestAIConfigPatrolAutopilotHistoryIsImmutableAcrossRewriteAndReopen(t *testing.T) {
-	t.Parallel()
 	dir := t.TempDir()
 	persistence := NewConfigPersistence(dir)
 	now := time.Date(2026, 7, 11, 20, 0, 0, 0, time.UTC)
@@ -237,7 +235,6 @@ func TestAIConfigPatrolAutopilotHistoryIsImmutableAcrossRewriteAndReopen(t *test
 }
 
 func TestAIConfigPatrolAutopilotSupportedVersionRotationPreservesHistory(t *testing.T) {
-	t.Parallel()
 	dir := t.TempDir()
 	persistence := NewConfigPersistence(dir)
 	now := time.Date(2026, 7, 11, 20, 0, 0, 0, time.UTC)
@@ -324,7 +321,6 @@ func TestAIConfigPatrolAutopilotSupportedVersionRotationPreservesHistory(t *test
 }
 
 func TestAIConfigPatrolAutopilotRejectsMalformedEvidenceOnInitialSave(t *testing.T) {
-	t.Parallel()
 	dir := t.TempDir()
 	persistence := NewConfigPersistence(dir)
 	now := time.Date(2026, 7, 11, 20, 0, 0, 0, time.UTC)
@@ -343,7 +339,6 @@ func TestAIConfigPatrolAutopilotRejectsMalformedEvidenceOnInitialSave(t *testing
 }
 
 func TestAIConfigPatrolAutopilotActivationAndRequestedModeCommitAtomically(t *testing.T) {
-	t.Parallel()
 	dir := t.TempDir()
 	persistence := NewConfigPersistence(dir)
 	now := time.Date(2026, 7, 11, 20, 0, 0, 0, time.UTC)
@@ -388,7 +383,6 @@ func TestAIConfigPatrolAutopilotActivationAndRequestedModeCommitAtomically(t *te
 }
 
 func TestAIConfigPatrolAutopilotTenantFilesDoNotCollide(t *testing.T) {
-	t.Parallel()
 	root := t.TempDir()
 	now := time.Date(2026, 7, 11, 20, 0, 0, 0, time.UTC)
 	policy := unifiedresources.CurrentPatrolAutopilotServerPolicy(now)
@@ -411,7 +405,6 @@ func TestAIConfigPatrolAutopilotTenantFilesDoNotCollide(t *testing.T) {
 }
 
 func TestAIConfigLegacyFullUnlockAndStaleVersionFailClosedAfterRestart(t *testing.T) {
-	t.Parallel()
 	dir := t.TempDir()
 	persistence := NewConfigPersistence(dir)
 	now := time.Date(2026, 7, 11, 20, 0, 0, 0, time.UTC)

@@ -12,7 +12,6 @@ import (
 )
 
 func TestDeadManConfigEncryptedRoundTripAndRemoval(t *testing.T) {
-	t.Parallel()
 	dir := t.TempDir()
 	cp := config.NewConfigPersistence(dir)
 	const endpoint = "https://watchdog.example.com/ping/credential-token"
@@ -56,7 +55,6 @@ func TestDeadManConfigEncryptedRoundTripAndRemoval(t *testing.T) {
 }
 
 func TestDeadManConfigMigratesPlaintextStorage(t *testing.T) {
-	t.Parallel()
 	dir := t.TempDir()
 	cp := config.NewConfigPersistence(dir)
 	const endpoint = "https://watchdog.example.com/ping/plaintext-token"
@@ -86,7 +84,6 @@ func TestDeadManConfigMigratesPlaintextStorage(t *testing.T) {
 }
 
 func TestDeadManConfigRejectsInvalidDestinationWithoutReplacingStoredValue(t *testing.T) {
-	t.Parallel()
 	dir := t.TempDir()
 	cp := config.NewConfigPersistence(dir)
 	const endpoint = "https://watchdog.example.com/ping/original-token"

@@ -11,7 +11,6 @@ import (
 )
 
 func TestConfigPersistenceLoadRelayConfigMissingFileReturnsDefault(t *testing.T) {
-	t.Parallel()
 	cp := NewConfigPersistence(t.TempDir())
 
 	cfg, err := cp.LoadRelayConfig()
@@ -30,7 +29,6 @@ func TestConfigPersistenceLoadRelayConfigMissingFileReturnsDefault(t *testing.T)
 }
 
 func TestConfigPersistenceLoadRelayConfigMigratesPlaintextFile(t *testing.T) {
-	t.Parallel()
 	tempDir := t.TempDir()
 	cp := NewConfigPersistence(tempDir)
 

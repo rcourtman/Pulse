@@ -31,7 +31,6 @@ import (
 // ---------------------------------------------------------------------------
 
 func TestBranchcov0724pmIdentityIDExists(t *testing.T) {
-	t.Parallel()
 	identities := []PVEClusterNodeIdentity{
 		{ID: "first", NativeName: "n0"},
 		{ID: "middle", NativeName: "n1"},
@@ -109,7 +108,6 @@ func TestBranchcov0724pmIdentityIDExists(t *testing.T) {
 // ---------------------------------------------------------------------------
 
 func TestBranchcov0724pmDeterministicPVEClusterNodeIdentity(t *testing.T) {
-	t.Parallel()
 	baseEndpoint := ClusterEndpoint{
 		NodeID:       "qemu/1",
 		NodeName:     "node1",
@@ -242,7 +240,6 @@ func itoa(n int) string {
 // ---------------------------------------------------------------------------
 
 func TestBranchcov0724pmSamePVEClusterNode(t *testing.T) {
-	t.Parallel()
 	tests := []struct {
 		name  string
 		left  ClusterEndpoint
@@ -345,7 +342,6 @@ func TestBranchcov0724pmSamePVEClusterNode(t *testing.T) {
 // ---------------------------------------------------------------------------
 
 func TestBranchcov0724pmPVEClusterNodeIdentityByID(t *testing.T) {
-	t.Parallel()
 	t.Run("nil instance returns zero value and false", func(t *testing.T) {
 		identity, ok := PVEClusterNodeIdentityByID(nil, "any-id")
 		assert.False(t, ok, "nil instance must report not-found")
@@ -452,7 +448,6 @@ func pveNodeIdentityTestInstance(aliases []string) *PVEInstance {
 }
 
 func TestBranchcov0724pmPVEClusterNodeNativeAliases(t *testing.T) {
-	t.Parallel()
 	t.Run("nil instance returns nil", func(t *testing.T) {
 		assert.Nil(t, PVEClusterNodeNativeAliases(nil, "pve1"))
 	})

@@ -14,7 +14,6 @@ import (
 )
 
 func TestConfigPersistence_DataDir(t *testing.T) {
-	t.Parallel()
 	tempDir := t.TempDir()
 	cp := config.NewConfigPersistence(tempDir)
 	if cp.DataDir() != tempDir {
@@ -23,7 +22,6 @@ func TestConfigPersistence_DataDir(t *testing.T) {
 }
 
 func TestConfigPersistence_MigrateWebhooksIfNeeded(t *testing.T) {
-	t.Parallel()
 	tempDir := t.TempDir()
 	cp := config.NewConfigPersistence(tempDir)
 
@@ -52,7 +50,6 @@ func TestConfigPersistence_MigrateWebhooksIfNeeded(t *testing.T) {
 }
 
 func TestConfigPersistence_PatrolRunHistory(t *testing.T) {
-	t.Parallel()
 	tempDir := t.TempDir()
 	cp := config.NewConfigPersistence(tempDir)
 
@@ -97,7 +94,6 @@ func TestConfigPersistence_PatrolRunHistory(t *testing.T) {
 }
 
 func TestConfigPersistence_AIChatSessionsMigratesPlaintextFile(t *testing.T) {
-	t.Parallel()
 	tempDir := t.TempDir()
 	cp := config.NewConfigPersistence(tempDir)
 	chatFile := filepath.Join(tempDir, "ai_chat_sessions.json")
@@ -139,7 +135,6 @@ func TestConfigPersistence_AIChatSessionsMigratesPlaintextFile(t *testing.T) {
 }
 
 func TestPatrolRunRecordJSONCanonicalOutput(t *testing.T) {
-	t.Parallel()
 	record := config.PatrolRunRecord{
 		ID:              "run-1",
 		ErrorSummary:    "Selected model does not support Patrol tools",
@@ -193,7 +188,6 @@ func TestPatrolRunRecordJSONCanonicalOutput(t *testing.T) {
 }
 
 func TestConfigPersistence_UpdateEnvFile(t *testing.T) {
-	t.Parallel()
 	tempDir := t.TempDir()
 	envFile := filepath.Join(tempDir, ".env")
 

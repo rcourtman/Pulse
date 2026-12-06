@@ -6,7 +6,6 @@ import (
 )
 
 func TestPatrolFindingTriggersNotification(t *testing.T) {
-	t.Parallel()
 	enabled := func() *AIConfig {
 		cfg := NewDefaultAIConfig()
 		cfg.Enabled = true
@@ -67,7 +66,6 @@ func TestPatrolFindingTriggersNotification(t *testing.T) {
 }
 
 func TestGetPatrolFindingNotifyMinSeverity(t *testing.T) {
-	t.Parallel()
 	var nilCfg *AIConfig
 	if got := nilCfg.GetPatrolFindingNotifyMinSeverity(); got != AlertTriggerSeverityWarning {
 		t.Fatalf("nil config floor = %q, want warning", got)
@@ -90,7 +88,6 @@ func TestGetPatrolFindingNotifyMinSeverity(t *testing.T) {
 // while a persisted explicit opt-out must survive a save/load round trip.
 // LoadAIConfig unmarshals over NewDefaultAIConfig, which this mirrors.
 func TestPatrolFindingNotificationsPersistence(t *testing.T) {
-	t.Parallel()
 	t.Run("missing field inherits default on", func(t *testing.T) {
 		settings := NewDefaultAIConfig()
 		if err := json.Unmarshal([]byte(`{"enabled":true}`), settings); err != nil {

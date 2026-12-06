@@ -725,7 +725,6 @@ func TestLoadSystemSettingsWithRetry(t *testing.T) {
 // record written before the field existed loads as the non-explicit default
 // (#2140).
 func TestPVEInstanceVerifySSLExplicitRoundTrips(t *testing.T) {
-	t.Parallel()
 	original := PVEInstance{
 		Name:              "homelab",
 		Host:              "https://pve.local:8006",
@@ -749,7 +748,6 @@ func TestPVEInstanceVerifySSLExplicitRoundTrips(t *testing.T) {
 // TestPBSInstanceVerifySSLExplicitRoundTrips is the PBS twin of
 // TestPVEInstanceVerifySSLExplicitRoundTrips.
 func TestPBSInstanceVerifySSLExplicitRoundTrips(t *testing.T) {
-	t.Parallel()
 	encoded, err := json.Marshal(PBSInstance{
 		Name:              "backups",
 		Host:              "https://pbs.local:8007",
@@ -770,7 +768,6 @@ func TestPBSInstanceVerifySSLExplicitRoundTrips(t *testing.T) {
 }
 
 func TestPMGCollectionPersistenceDefaults(t *testing.T) {
-	t.Parallel()
 	for _, tc := range []struct {
 		name     string
 		cfg      PMGInstance
@@ -805,7 +802,6 @@ func TestPMGCollectionPersistenceDefaults(t *testing.T) {
 }
 
 func TestPVEEndpointTrustOverridePersistenceAndClone(t *testing.T) {
-	t.Parallel()
 	original := PVEInstance{Host: "https://primary.test:8006", VerifySSL: true, TokenValue: "synthetic-preserved", TLSFingerprintOverrides: map[string]string{"https://primary.test:8006": "", "https://member.test:8006": "member-pin"}}
 	clone := original.DeepCopy()
 	clone.TLSFingerprintOverrides["https://member.test:8006"] = "changed"
@@ -830,7 +826,6 @@ func TestPVEEndpointTrustOverridePersistenceAndClone(t *testing.T) {
 }
 
 func TestPVEEndpointTrustOverrideSurvivesMerge(t *testing.T) {
-	t.Parallel()
 	target := PVEInstance{Host: "https://primary.test:8006", VerifySSL: true, TLSFingerprintOverrides: map[string]string{"https://primary.test:8006": ""}}
 	source := PVEInstance{Host: target.Host, Fingerprint: "old-observation", TLSFingerprintOverrides: map[string]string{"https://member.test:8006": "member-pin"}}
 	mergePVEInstanceData(&target, source)
@@ -844,7 +839,6 @@ func TestPVEEndpointTrustOverrideSurvivesMerge(t *testing.T) {
 }
 
 func TestPVEEndpointTrustEmptyAndMalformedChoicesConflict(t *testing.T) {
-	t.Parallel()
 	a := PVEInstance{Host: "https://primary.test:8006", TLSFingerprintOverrides: map[string]string{"https://member.test:8006": ""}}
 	b := PVEInstance{Host: a.Host, TLSFingerprintOverrides: map[string]string{"https://MEMBER.test:8006/": ":"}}
 	if !pveClusterInstancesHaveFingerprintConflict(a, b) {
@@ -1006,7 +1000,6 @@ func TestSavingExplicitTrueOverOmittedDefaultDoesNotAdvanceConsentGeneration(t *
 }
 
 func TestRootTokensImportWatcherMidFlightCleanRollback(t *testing.T) {
-	t.Parallel()
 	dir := t.TempDir()
 	p := NewConfigPersistence(dir)
 

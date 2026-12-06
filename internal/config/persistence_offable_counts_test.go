@@ -15,7 +15,6 @@ import (
 // alerts.json written before these sections existed carries neither key, and
 // must load with factory values rather than everything Off.
 func TestLoadAlertConfigOlderFileTakesFactoryDockerAndPMGCounts(t *testing.T) {
-	t.Parallel()
 	tempDir := t.TempDir()
 	cp := NewConfigPersistence(tempDir)
 	require.NoError(t, os.WriteFile(filepath.Join(tempDir, "alerts.json"), []byte(`{"enabled": true}`), 0600))
@@ -35,7 +34,6 @@ func TestLoadAlertConfigOlderFileTakesFactoryDockerAndPMGCounts(t *testing.T) {
 // without the manager's normalization. The unset marker for keys that file
 // omits must not reach disk, where it would read back as Off.
 func TestSaveAlertConfigResolvesUnsetDockerAndPMGCounts(t *testing.T) {
-	t.Parallel()
 	tempDir := t.TempDir()
 	cp := NewConfigPersistence(tempDir)
 

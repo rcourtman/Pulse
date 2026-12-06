@@ -116,7 +116,6 @@ func TestSaveAlertConfigLeavesTheLiveManagerConfigAlone(t *testing.T) {
 }
 
 func TestSaveAlertConfigDoesNotNormalizeTheCallersConfig(t *testing.T) {
-	t.Parallel()
 	persistence := config.NewConfigPersistence(t.TempDir())
 	if err := persistence.EnsureConfigDir(); err != nil {
 		t.Fatalf("EnsureConfigDir: %v", err)

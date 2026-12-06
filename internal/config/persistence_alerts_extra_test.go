@@ -10,7 +10,6 @@ import (
 )
 
 func TestLoadAlertConfig_ReadError(t *testing.T) {
-	t.Parallel()
 	if os.Getuid() == 0 {
 		t.Skip("Skipping as root")
 	}
@@ -27,7 +26,6 @@ func TestLoadAlertConfig_ReadError(t *testing.T) {
 }
 
 func TestLoadAlertConfig_UnmarshalError(t *testing.T) {
-	t.Parallel()
 	tempDir := t.TempDir()
 	cp := NewConfigPersistence(tempDir)
 

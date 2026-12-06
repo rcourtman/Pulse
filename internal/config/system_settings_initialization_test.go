@@ -11,7 +11,6 @@ type initializationReadFailure struct{ FileSystem }
 func (f initializationReadFailure) ReadFile(string) ([]byte, error) { return nil, os.ErrPermission }
 
 func TestInitializeSystemSettingsPreservesExistingBytes(t *testing.T) {
-	t.Parallel()
 	for name, content := range map[string]string{"custom": `{"fullWidthMode":true,"connectionTimeout":23,"futureOption":"keep"}`, "malformed": `{"broken":`, "empty": ""} {
 		t.Run(name, func(t *testing.T) {
 			p := NewConfigPersistence(t.TempDir())
@@ -32,7 +31,6 @@ func TestInitializeSystemSettingsPreservesExistingBytes(t *testing.T) {
 	}
 }
 func TestInitializeSystemSettingsMissing(t *testing.T) {
-	t.Parallel()
 	p := NewConfigPersistence(t.TempDir())
 	if err := p.InitializeSystemSettings(*DefaultSystemSettings()); err != nil {
 		t.Fatal(err)
@@ -54,7 +52,6 @@ func TestInitializeSystemSettingsMissing(t *testing.T) {
 	}
 }
 func TestInitializeSystemSettingsReadError(t *testing.T) {
-	t.Parallel()
 	p := NewConfigPersistence(t.TempDir())
 	p.fs = initializationReadFailure{p.fs}
 	if err := p.InitializeSystemSettings(*DefaultSystemSettings()); !errors.Is(err, os.ErrPermission) {

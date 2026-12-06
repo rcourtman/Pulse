@@ -9,7 +9,6 @@ import (
 )
 
 func TestAlertIntentPolicyPersistenceMissingAndRoundTrip(t *testing.T) {
-	t.Parallel()
 	cp := config.NewConfigPersistence(t.TempDir())
 	if err := cp.EnsureConfigDir(); err != nil {
 		t.Fatalf("EnsureConfigDir: %v", err)

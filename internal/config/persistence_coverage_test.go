@@ -70,7 +70,6 @@ func (m *mockFSError) MkdirAll(path string, perm os.FileMode) error {
 }
 
 func TestWriteConfigFileLocked_Errors(t *testing.T) {
-	t.Parallel()
 	tempDir := t.TempDir()
 	cp := NewConfigPersistence(tempDir)
 
@@ -95,7 +94,6 @@ func TestWriteConfigFileLocked_Errors(t *testing.T) {
 }
 
 func TestSaveSystemSettings_EnvUpdateFailure(t *testing.T) {
-	t.Parallel()
 	tempDir := t.TempDir()
 	cp := NewConfigPersistence(tempDir)
 
@@ -124,14 +122,12 @@ func TestNewConfigPersistence_DataDirEnv(t *testing.T) {
 }
 
 func TestConfigPersistence_IsEncryptionEnabled(t *testing.T) {
-	t.Parallel()
 	tempDir := t.TempDir()
 	cp := NewConfigPersistence(tempDir)
 	assert.True(t, cp.IsEncryptionEnabled())
 }
 
 func TestSaveAlertConfig_WriteError(t *testing.T) {
-	t.Parallel()
 	tempDir := t.TempDir()
 	cp := NewConfigPersistence(tempDir)
 
@@ -143,7 +139,6 @@ func TestSaveAlertConfig_WriteError(t *testing.T) {
 }
 
 func TestSaveEmailConfig_WriteError(t *testing.T) {
-	t.Parallel()
 	tempDir := t.TempDir()
 	cp := NewConfigPersistence(tempDir)
 
@@ -155,7 +150,6 @@ func TestSaveEmailConfig_WriteError(t *testing.T) {
 }
 
 func TestLoadAlertConfig_MockReadError(t *testing.T) {
-	t.Parallel()
 	tempDir := t.TempDir()
 	cp := NewConfigPersistence(tempDir)
 
@@ -168,7 +162,6 @@ func TestLoadAlertConfig_MockReadError(t *testing.T) {
 }
 
 func TestLoadEmailConfig_Errors(t *testing.T) {
-	t.Parallel()
 	tempDir := t.TempDir()
 	cp := NewConfigPersistence(tempDir)
 
@@ -195,7 +188,6 @@ func TestLoadEmailConfig_Errors(t *testing.T) {
 }
 
 func TestLoadAppriseConfig_Errors(t *testing.T) {
-	t.Parallel()
 	tempDir := t.TempDir()
 	cp := NewConfigPersistence(tempDir)
 

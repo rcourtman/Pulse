@@ -14,7 +14,6 @@ import (
 // Both entry points must keep the ordered, first-hash-match decision. An
 // expired or role-invalid matching record cannot fall through to a later grant.
 func TestAPITokenInventoryLookupPreservesFirstMatch(t *testing.T) {
-	t.Parallel()
 	const raw = "synthetic-inventory-lookup-bearer"
 	past := time.Now().Add(-time.Hour)
 	for _, scenario := range []string{"accepted", "missing", "empty", "malformed_hash", "uppercase_hash", "expired_first", "invalid_role_first", "valid_duplicate", "exact_whitespace", "untrimmed_bearer"} {
@@ -81,7 +80,6 @@ func TestAPITokenInventoryLookupPreservesFirstMatch(t *testing.T) {
 }
 
 func TestAPITokenInventoryReadOnlyLeavesLegacyMetadataUnchanged(t *testing.T) {
-	t.Parallel()
 	const raw = "synthetic-read-only-bearer"
 	cfg := &Config{APITokens: []APITokenRecord{{Hash: auth.HashAPIToken(raw), OrgID: "client-a", Scopes: []string{"host-agent:report"}}}}
 	before := cfg.APITokens[0]
@@ -95,7 +93,6 @@ func TestAPITokenInventoryReadOnlyLeavesLegacyMetadataUnchanged(t *testing.T) {
 }
 
 func TestAPITokenInventoryScopeNormalizationAgreesAcrossOperations(t *testing.T) {
-	t.Parallel()
 	const raw = "synthetic-token-scope-normalization"
 	collector := auth.RuntimeRoleMonitoringCollector
 	paddedReport := "\u2003host-agent:report\t"

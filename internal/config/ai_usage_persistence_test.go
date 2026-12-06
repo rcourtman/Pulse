@@ -6,7 +6,6 @@ import (
 )
 
 func TestSaveLoadAIUsageHistory(t *testing.T) {
-	t.Parallel()
 	dir := t.TempDir()
 	cp := NewConfigPersistence(dir)
 
@@ -46,7 +45,6 @@ func TestSaveLoadAIUsageHistory(t *testing.T) {
 }
 
 func TestSaveLoadExternalAgentActivityHistory(t *testing.T) {
-	t.Parallel()
 	dir := t.TempDir()
 	cp := NewConfigPersistence(dir)
 
@@ -78,7 +76,6 @@ func TestSaveLoadExternalAgentActivityHistory(t *testing.T) {
 }
 
 func TestRecordExternalAgentActivityPrunesAndNormalizes(t *testing.T) {
-	t.Parallel()
 	dir := t.TempDir()
 	cp := NewConfigPersistence(dir)
 
@@ -114,7 +111,6 @@ func TestRecordExternalAgentActivityPrunesAndNormalizes(t *testing.T) {
 }
 
 func TestSaveLoadWorkflowPromptActivityHistory(t *testing.T) {
-	t.Parallel()
 	dir := t.TempDir()
 	cp := NewConfigPersistence(dir)
 
@@ -146,7 +142,6 @@ func TestSaveLoadWorkflowPromptActivityHistory(t *testing.T) {
 }
 
 func TestRecordWorkflowPromptActivityPrunesAndNormalizes(t *testing.T) {
-	t.Parallel()
 	dir := t.TempDir()
 	cp := NewConfigPersistence(dir)
 
@@ -185,7 +180,6 @@ func TestRecordWorkflowPromptActivityPrunesAndNormalizes(t *testing.T) {
 // cap, so a busy agent's per-request records cannot erase the days it read
 // history on.
 func TestExternalAgentHistoryReadMarkersAreDailyAndSurviveTheCap(t *testing.T) {
-	t.Parallel()
 	cp := NewConfigPersistence(t.TempDir())
 	// Midday, so the same-day pair below cannot straddle midnight.
 	now := time.Now().UTC().Truncate(24 * time.Hour).Add(12 * time.Hour)

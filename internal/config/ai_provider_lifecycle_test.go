@@ -6,7 +6,6 @@ import (
 )
 
 func TestOpenAICustomEndpointMayBeConfiguredWithoutKey(t *testing.T) {
-	t.Parallel()
 	cfg := &AIConfig{OpenAIBaseURL: "http://127.0.0.1:8080/v1"}
 	if !cfg.HasProvider(AIProviderOpenAI) {
 		t.Fatal("custom OpenAI-compatible endpoint should configure the provider without a key")
@@ -33,7 +32,6 @@ func TestOpenAICustomEndpointMayBeConfiguredWithoutKey(t *testing.T) {
 }
 
 func TestRemoveProviderClearsOwnedSecretsEndpointOptionsAndModels(t *testing.T) {
-	t.Parallel()
 	cfg := &AIConfig{
 		Enabled:         true,
 		Model:           "openai:opaque-model",
@@ -73,7 +71,6 @@ func TestRemoveProviderClearsOwnedSecretsEndpointOptionsAndModels(t *testing.T) 
 }
 
 func TestOllamaKeepAliveInheritsByDefaultAndPersistsExplicitValues(t *testing.T) {
-	t.Parallel()
 	dir := t.TempDir()
 	persistence := NewConfigPersistence(dir)
 

@@ -13,7 +13,6 @@ import (
 // preserving order, records with empty hashes being filtered, all-empty result,
 // and expired tokens still being returned (the method filters only on Hash != "").
 func TestActiveAPITokenHashes_BranchCov0718(t *testing.T) {
-	t.Parallel()
 	pastExpiry := time.Now().UTC().Add(-time.Hour)
 
 	tests := []struct {
@@ -91,7 +90,6 @@ func TestActiveAPITokenHashes_BranchCov0718(t *testing.T) {
 // present, absent, empty-query, and the empty-query-matches-empty-hash-record
 // edge case (a direct == comparison with no empty-string guard).
 func TestHasAPITokenHash_BranchCov0718(t *testing.T) {
-	t.Parallel()
 	tests := []struct {
 		name   string
 		config *Config
@@ -157,7 +155,6 @@ func TestHasAPITokenHash_BranchCov0718(t *testing.T) {
 // NewAvailabilityTarget, validates the generated ID is a parseable UUID, and
 // verifies successive calls produce distinct IDs.
 func TestNewAvailabilityTarget_BranchCov0718(t *testing.T) {
-	t.Parallel()
 	t.Run("returns canonical defaults", func(t *testing.T) {
 		target := NewAvailabilityTarget()
 

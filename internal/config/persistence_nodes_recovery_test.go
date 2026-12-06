@@ -13,7 +13,6 @@ import (
 )
 
 func TestLoadNodesConfig_Recovery_RealCrypto(t *testing.T) {
-	t.Parallel()
 	tempDir := t.TempDir()
 	cp := NewConfigPersistence(tempDir)
 	nodesFile := filepath.Join(tempDir, "nodes.enc")
@@ -56,7 +55,6 @@ func TestLoadNodesConfig_Recovery_RealCrypto(t *testing.T) {
 }
 
 func TestLoadNodesConfig_MigratesPlaintextFile(t *testing.T) {
-	t.Parallel()
 	tempDir := t.TempDir()
 	cp := NewConfigPersistence(tempDir)
 	nodesFile := filepath.Join(tempDir, "nodes.enc")

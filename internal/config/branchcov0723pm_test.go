@@ -24,7 +24,6 @@ import (
 
 // TestBranchcov0723pm_CopyFile exercises every return path of copyFile.
 func TestBranchcov0723pm_CopyFile(t *testing.T) {
-	t.Parallel()
 	t.Run("missing source returns read error and creates no destination", func(t *testing.T) {
 		dir := t.TempDir()
 		missing := filepath.Join(dir, "does-not-exist")
@@ -121,7 +120,6 @@ func TestBranchcov0723pm_CopyFile(t *testing.T) {
 // migrate, and empty data dir), a successful real migration, and the
 // migration-error wrapping branch.
 func TestBranchcov0723pm_RunMigrationIfNeeded(t *testing.T) {
-	t.Parallel()
 	t.Run("already migrated short-circuits and leaves legacy files untouched", func(t *testing.T) {
 		dataDir := t.TempDir()
 

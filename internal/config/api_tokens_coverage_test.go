@@ -6,7 +6,6 @@ import (
 )
 
 func TestConfigAPITokenHelpersAndMutations(t *testing.T) {
-	t.Parallel()
 	cfg := &Config{}
 	if cfg.APITokenCount() != 0 {
 		t.Fatalf("APITokenCount() = %d, want 0", cfg.APITokenCount())
@@ -82,7 +81,6 @@ func TestConfigAPITokenHelpersAndMutations(t *testing.T) {
 }
 
 func TestAPITokenScopesHelpers(t *testing.T) {
-	t.Parallel()
 	record := &APITokenRecord{}
 	if !record.HasScope("") {
 		t.Fatalf("empty requested scope should be allowed")

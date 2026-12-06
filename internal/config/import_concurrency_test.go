@@ -70,7 +70,6 @@ func requireNoConfigImportArtifacts(t *testing.T, cp *ConfigPersistence) {
 }
 
 func TestImportConfigDoesNotAbsorbConcurrentSaves(t *testing.T) {
-	t.Parallel()
 	for _, fails := range []bool{false, true} {
 		result := "commit"
 		if fails {
@@ -187,7 +186,6 @@ func TestImportConfigDoesNotAbsorbConcurrentSaves(t *testing.T) {
 }
 
 func TestImportConfigSerializesConcurrentImports(t *testing.T) {
-	t.Parallel()
 	cp := seedImportValidationState(t)
 	first := metadataImportArchive(t, map[string]*GuestMetadata{"first:101": {Description: "First import"}})
 	second := metadataImportArchive(t, map[string]*GuestMetadata{"second:202": {Description: "Second import"}})
@@ -227,7 +225,6 @@ func TestImportConfigSerializesConcurrentImports(t *testing.T) {
 }
 
 func TestImportConfigDoesNotLockOtherScopes(t *testing.T) {
-	t.Parallel()
 	cp := seedImportValidationState(t)
 	other := seedImportValidationState(t)
 	archive := metadataImportArchive(t, map[string]*GuestMetadata{"scope:101": {Description: "Scope-local import"}})
