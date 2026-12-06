@@ -118,7 +118,10 @@ describe('source-built server update help', () => {
     expect(text).toContain(UPDATES_PANEL_COPY.autoUpdateTitle);
     expect(text).toContain('Saving the UI preference does not provision or start a missing timer');
     expect(text).toContain('systemd timer');
-    expect(text).toContain('unattended systemd auto-updates remain stable-only');
+    expect(text).toContain('autoUpdatePreviewConsent');
+    expect(text).toContain('autoUpdateProConsent');
+    expect(text).toContain('PULSE_DISABLE_AUTO_UPDATE');
+    expect(text).not.toContain('unattended systemd auto-updates remain stable-only');
     expect(read('frontend-modern/public/docs/AUTO_UPDATE.md')).toBe(read('docs/AUTO_UPDATE.md'));
   });
 });
