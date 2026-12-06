@@ -27,28 +27,32 @@ export interface SelfHostedPlanComparisonGroup {
   items: readonly string[];
 }
 
+// Order and wording follow the public Pro card served by the license server
+// (pulse-pro license-server/public_pricing.go), so the app and the site make
+// one pitch: what Patrol does first, then what a larger setup and a team add.
 const PRO_COMPARISON_GROUPS: readonly SelfHostedPlanComparisonGroup[] = [
+  {
+    title: 'Patrol acts on what it finds',
+    items: [
+      'Investigates each finding and explains the root cause',
+      'Fixes it your way: Ask first, Safe auto-fix, or Autopilot, then verifies the result',
+      'Uses your own LLM key or a local model',
+    ],
+  },
+  {
+    title: 'For larger setups',
+    items: [
+      'One place to configure every agent',
+      'Scheduled PDF and CSV reports',
+      'Commercial support, typically within two business days',
+    ],
+  },
   {
     title: 'For your team',
     items: [
       '3 named team seats',
       'Roles and permissions (RBAC)',
-      'Signed audit logging and SIEM webhooks',
-    ],
-  },
-  {
-    title: 'For larger estates',
-    items: [
-      'Scheduled PDF and CSV reports',
-      'Agent profiles for multi-host configuration',
-      'Commercial support, typically within two business days',
-    ],
-  },
-  {
-    title: 'Patrol',
-    items: [
-      'Patrol modes: Ask first, Safe auto-fix, or Autopilot',
-      'Patrol fixes issues and verifies the result',
+      'Signed audit log, with SIEM forwarding',
     ],
   },
 ];
@@ -192,11 +196,12 @@ export const SELF_HOSTED_PLAN_DEFINITIONS: readonly SelfHostedPlanDefinition[] =
     entitlementSummary: getSelfHostedPlanEntitlementSummary('pro'),
     entitlementHighlights: getTierEntitlementHighlights('pro'),
     includedExtras: getTierIncludedExtras('pro'),
-    // Pro is sold as the plan for teams and larger estates: organisation
-    // features lead, Patrol autonomy follows.
+    // Pro is sold as the plan for larger setups and small teams. Patrol's
+    // paid side leads because paying installs use it at least as much as the
+    // team features (2026-12-06), which reverses the 2026-10-21 order.
     comparisonSummary:
-      'For small teams and larger estates: team access with audit logging, reporting, checks from outside your network, and support, plus Patrol fixes.',
-    comparisonTagline: 'For small teams and larger estates',
+      'For larger setups and small teams: Patrol investigates and fixes what it finds, with agent configuration in one place, reporting, team access with audit logging, and support.',
+    comparisonTagline: 'For larger setups and small teams',
     comparisonGroups: PRO_COMPARISON_GROUPS,
     highlights: PRO_COMPARISON_GROUPS.flatMap((group) => group.items),
   },

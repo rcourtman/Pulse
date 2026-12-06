@@ -1,0 +1,42 @@
+{
+  "version": 1,
+  "base_sha": "b75ea43cd41efa499d696ec1a4364a4102688e8d",
+  "verified_at": "2026-12-06T21:52:00Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Settings/ProLicensePlanSection.tsx",
+    "frontend-modern/src/utils/licensePresentation.ts",
+    "frontend-modern/src/utils/selfHostedPlans.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Settings/ProLicensePlanSection.tsx": "b1e2ba922ebc9be143b12699be9dceb03364fc22ac10128a8c761b0f963f48c4",
+    "frontend-modern/src/utils/licensePresentation.ts": "f6dae76e2f8e82c90611bd16533d40ba49d76d885e6fe87cf945ba5aecb8aecc",
+    "frontend-modern/src/utils/selfHostedPlans.ts": "7b07a72c201beef3c863aa662c806fd0ba29768b6183e84db2e3cab397745e7a"
+  },
+  "routes": [
+    "/settings/pulse-intelligence/billing/plan"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 375,
+      "height": 812
+    }
+  ],
+  "states": [
+    "private community-build stack from this exact content (hot-dev, mock data), free tier with no license, entitlements reporting runtime Pulse Community runtime, so Plans & Billing shows the Community current-plan card and the Available plans comparison",
+    "Pulse Pro card at 1440x900 in dark and light themes: tagline For larger setups and small teams, price and Upgrade to Pulse Pro unchanged in the header, three columns in the order Patrol acts on what it finds, For larger setups, For your team with the new items, and the build line across the foot of the card inside its border, 12px muted text on two lines, no horizontal overflow",
+    "Pulse Business card at 1440x900: groups and action unchanged, same build line reading Business features run on the Pulse Pro build",
+    "both cards at 375x812 in dark theme: groups stack in the same order so Patrol is the first group under the 44px full-width button, the build line wraps to five lines inside the card, no horizontal overflow",
+    "not exercised in a browser: a free install on the Pro build, where the build line is absent (the local Pro build fails because the pulse-enterprise checkout is out of step with main); getSelfHostedPlanComparisonPresentation covers that state and a server that reports no build in licensePresentation.test.ts",
+    "not exercised: a licensed install, where the comparison cards do not render and this change touches nothing"
+  ],
+  "interactions": [
+    "loaded Plans & Billing fresh at each viewport and theme and scrolled the settings pane through both plan cards",
+    "read each card's purchase link: both still point at /auth/license-purchase-start?feature=self_hosted_plan",
+    "keyboard-focused Upgrade to Pulse Pro in the light theme and confirmed it takes focus; the purchase handoff itself was not followed"
+  ]
+}

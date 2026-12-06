@@ -888,6 +888,29 @@ describe('licensePresentation', () => {
     ).toBeUndefined();
   });
 
+  it('tells a community build before purchase that paid features need the Pulse Pro build', () => {
+    const free = {
+      tier: 'free',
+      subscription_state: 'expired',
+      capabilities: [],
+      limits: [],
+      upgrade_reasons: [],
+    };
+    const notes = (runtime?: { build: string; label: string }) =>
+      getSelfHostedPlanComparisonPresentation({
+        entitlements: runtime ? { ...free, runtime } : free,
+      }).cards.map((card) => card.runtimeNote);
+
+    expect(notes({ build: 'community', label: 'Pulse Community runtime' })).toEqual([
+      'Pro features run on the Pulse Pro build. After you buy, this page switches this install for you, or gives you the commands or download to do it. Your data and settings stay as they are.',
+      'Business features run on the Pulse Pro build. After you buy, this page switches this install for you, or gives you the commands or download to do it. Your data and settings stay as they are.',
+    ]);
+    // Already on the Pro build, or a server that does not report its build:
+    // there is nothing to switch, so the cards say nothing about it.
+    expect(notes({ build: 'pro', label: 'Pulse Pro runtime' })).toEqual([undefined, undefined]);
+    expect(notes()).toEqual([undefined, undefined]);
+  });
+
   it('offers Community both Pro and Business cards and never offers the retired Relay plan', () => {
     expect(
       getSelfHostedPlanComparisonPresentation({
@@ -903,31 +926,32 @@ describe('licensePresentation', () => {
       cards: [
         {
           title: 'Pulse Pro',
-          tagline: 'For small teams and larger estates',
+          tagline: 'For larger setups and small teams',
           price: '$79/year',
           priceNote: 'or $8.99/month',
           groups: [
+            {
+              title: 'Patrol acts on what it finds',
+              items: [
+                'Investigates each finding and explains the root cause',
+                'Fixes it your way: Ask first, Safe auto-fix, or Autopilot, then verifies the result',
+                'Uses your own LLM key or a local model',
+              ],
+            },
+            {
+              title: 'For larger setups',
+              items: [
+                'One place to configure every agent',
+                'Scheduled PDF and CSV reports',
+                'Commercial support, typically within two business days',
+              ],
+            },
             {
               title: 'For your team',
               items: [
                 '3 named team seats',
                 'Roles and permissions (RBAC)',
-                'Signed audit logging and SIEM webhooks',
-              ],
-            },
-            {
-              title: 'For larger estates',
-              items: [
-                'Scheduled PDF and CSV reports',
-                'Agent profiles for multi-host configuration',
-                'Commercial support, typically within two business days',
-              ],
-            },
-            {
-              title: 'Patrol',
-              items: [
-                'Patrol modes: Ask first, Safe auto-fix, or Autopilot',
-                'Patrol fixes issues and verifies the result',
+                'Signed audit log, with SIEM forwarding',
               ],
             },
           ],

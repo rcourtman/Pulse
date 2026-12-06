@@ -179,6 +179,9 @@ export interface SelfHostedPlanComparisonCardPresentation {
   priceNote: string;
   actionLabel?: string;
   groups: { title: string; items: string[] }[];
+  // Set on a community build only: paid features need the Pulse Pro build, and
+  // a buyer should read that before paying, not after.
+  runtimeNote?: string;
 }
 
 export interface SelfHostedPlanComparisonPresentation {
@@ -617,6 +620,12 @@ const getSelfHostedActivationPatrolControlBody = ({
   }
 };
 
+// The Plan tab does one of three things once a license is active on a community
+// build: switches the install in place, shows the Docker commands, or links the
+// downloads. The note promises only that.
+const getSelfHostedPlanRuntimeNote = (planName: string): string =>
+  `${planName} features run on the Pulse Pro build. After you buy, this page switches this install for you, or gives you the commands or download to do it. Your data and settings stay as they are.`;
+
 export const getSelfHostedPlanComparisonPresentation = ({
   entitlements,
 }: {
@@ -652,6 +661,9 @@ export const getSelfHostedPlanComparisonPresentation = ({
           priceNote: definition.subline,
           ...(tier === 'business' ? { actionLabel: 'Choose Pulse Business' } : {}),
           groups,
+          ...(getPulseProRuntimeBuild(entitlements) === 'community'
+            ? { runtimeNote: getSelfHostedPlanRuntimeNote(definition.name) }
+            : {}),
         };
       })
       .filter((card): card is SelfHostedPlanComparisonCardPresentation => card !== null),
