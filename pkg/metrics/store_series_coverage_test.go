@@ -6,6 +6,7 @@ import (
 )
 
 func TestMaxTimestampsForTier(t *testing.T) {
+	t.Parallel()
 	store, err := NewStore(DefaultConfig(t.TempDir()))
 	if err != nil {
 		t.Fatalf("failed to create metrics store: %v", err)

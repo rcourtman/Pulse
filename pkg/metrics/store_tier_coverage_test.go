@@ -9,6 +9,7 @@ import (
 )
 
 func TestStoreRetainedTierCoverage(t *testing.T) {
+	t.Parallel()
 	db := newPlanTestDB(t)
 	store := &Store{db: pdb.Wrap(db, "tier-coverage-test")}
 	base := time.Date(2026, 9, 5, 12, 0, 0, 0, time.UTC)
@@ -121,6 +122,7 @@ func TestStoreRetainedTierCoverage(t *testing.T) {
 }
 
 func TestStoreRetainedDailyAndHourlyCoverage(t *testing.T) {
+	t.Parallel()
 	db := newPlanTestDB(t)
 	store := &Store{db: pdb.Wrap(db, "tier-coverage-test")}
 	base := time.Date(2026, 9, 5, 0, 0, 0, 0, time.UTC)
@@ -154,6 +156,7 @@ func TestStoreRetainedDailyAndHourlyCoverage(t *testing.T) {
 }
 
 func TestStoreRollupPreservesRetainedExtrema(t *testing.T) {
+	t.Parallel()
 	for _, legacy := range []bool{false, true} {
 		t.Run(fmt.Sprintf("legacy_%v", legacy), func(t *testing.T) {
 			db := newPlanTestDB(t)
@@ -247,6 +250,7 @@ func TestRetainedReadStatementsReadCurrentSnapshot(t *testing.T) {
 }
 
 func TestRetainedQueryTemplatesBindCurrentWindowAndStep(t *testing.T) {
+	t.Parallel()
 	db := newPlanTestDB(t)
 	db.SetMaxOpenConns(1)
 	store := &Store{db: pdb.Wrap(db, "query-template-bindings")}
@@ -283,6 +287,7 @@ func TestRetainedQueryTemplatesBindCurrentWindowAndStep(t *testing.T) {
 // Extrema can be missing independently, including after a row with explicit
 // zero bounds. Every retained read shape must apply the fallback per point.
 func TestStoreRetainedNullableExtrema(t *testing.T) {
+	t.Parallel()
 	db := newPlanTestDB(t)
 	store := &Store{db: pdb.Wrap(db, "nullable-extrema-test")}
 	base := time.Date(2026, 9, 5, 12, 0, 0, 0, time.UTC)
