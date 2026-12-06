@@ -1811,7 +1811,14 @@ across fresh scrapes for cycles still held in post-planning work after planning
 returns to zero, `pulse_scheduler_poll_phase_age_seconds` and
 `pulse_scheduler_poll_phase_active` (`planning`, `post_plan`,
 `availability_planning`) to separate occupied ordinary poll cycle slots from a
-detached Availability plan, `pulse_scheduler_claimed_poll_overdue_seconds`
+detached Availability plan, `pulse_scheduler_availability_roster_reads_total`
+(`result="error"`, `"empty"`, or `"targets"`, process-wide with no workspace or
+target labels) when local Availability readings stop and the phase gauge
+returns to zero (rising `error` means Pulse could not read the saved
+Availability catalog during planning, `empty` means no enabled local checks
+including agent-only setups, `targets` means at least one enabled local check
+was found, and a read does not prove a task was queued or a check ran),
+`pulse_scheduler_claimed_poll_overdue_seconds`
 (`waiting_for_slot` and `running`, which stays active while a worker is
 occupied in panic recovery logging after releasing its queue claim) and
 `pulse_scheduler_claimed_poll_count` (`stage` × `budget="within"` /

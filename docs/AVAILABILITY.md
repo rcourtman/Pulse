@@ -146,7 +146,16 @@ Four safeguards prevent stale or skipped work from masking a stall:
   detached Availability planning pass does not trigger this rule. If an
   ordinary cycle panics, it keeps its slot and progress markers occupied until
   synchronous panic-recovery logging returns, so excess ticks skip once both
-  slots are full and the same dual-cycle stall check still applies.
+  slots are full and the same dual-cycle stall check still applies. If local
+  Availability readings stop while the detached planning phase returns to zero,
+  check `pulse_scheduler_availability_roster_reads_total` (`result="error"`,
+  `"empty"`, or `"targets"`, process-wide with no workspace or target
+  identities): rising `result="error"` over fresh scrapes means Pulse could not
+  read the saved Availability catalog during planning (check configuration
+  storage), `result="empty"` means the catalog had no enabled local checks
+  (including agent-only setups), `result="targets"` means at least one enabled
+  local check was found, and a read alone does not prove a task was queued or a
+  check ran.
 - For agent report intake, a successful sibling report apply keeps heartbeats
   healthy while another apply stays wedged only for the three-minute stall
   window. Once three minutes pass without another completed apply while that
