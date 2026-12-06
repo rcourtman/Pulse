@@ -63,22 +63,28 @@ A snapshot's `updatedAt` is its collection time, not a successful provider
 poll. A small or empty queue can leave out an unfinished planning pass
 (`pulse_scheduler_poll_planning_age_seconds`) or overdue work a worker has
 already taken (`pulse_scheduler_claimed_poll_overdue_seconds`, including while
-occupied in panic recovery logging). Under `POLL_TASK_WORKERS`, removing a
-target releases a claim still waiting for a worker slot without starting
-provider setup so other due targets are not held behind it, while an
-already-admitted poll still finishes before releasing its claim. Both local
-per-monitor workers and the process dispatcher also check claim retirement at
-the execution boundary before provider setup, skipping obsolete polls retired
-after dequeue or slot admission while preserving any explicit replacement's due
-time. When an already-admitted poll returns after its monitor context or claim
-was retired, the worker releases the slot without reading provider cadence to
-plan a successor, while keeping any explicit replacement schedule intact.
+occupied in panic recovery logging). Pair those with
+`pulse_scheduler_poll_phase_age_seconds` and
+`pulse_scheduler_poll_phase_active` (`planning`, `post_plan`,
+`availability_planning`) to separate occupied ordinary poll cycle slots from a
+detached Availability pass, and `pulse_scheduler_claimed_poll_count`
+(`stage`, `budget`) to separate a single late poll from exhausted worker slots.
+Under `POLL_TASK_WORKERS`, removing a target releases a claim still waiting for
+a worker slot without starting provider setup so other due targets are not held
+behind it, while an already-admitted poll still finishes before releasing its
+claim. Both local per-monitor workers and the process dispatcher also check
+claim retirement at the execution boundary before provider setup, skipping
+obsolete polls retired after dequeue or slot admission while preserving any
+explicit replacement's due time. When an already-admitted poll returns after its
+monitor context or claim was retired, the worker releases the slot without
+reading provider cadence to plan a successor, while keeping any explicit
+replacement schedule intact.
 See [where a poll stopped progressing](../monitoring/ADAPTIVE_POLLING.md#check-where-a-poll-stopped-progressing)
 before interpreting a flat result or changing the cadence again. An open
 breaker is a backoff state, not proof of a new regression.
 
-If using an already configured Prometheus scrape, compare queue and error
-metrics and the [age of the last recorded success](../monitoring/PROMETHEUS_METRICS.md#check-whether-polling-is-still-running).
+If using an already configured Prometheus scrape, compare queue, in-flight, and
+error metrics and the [age of the last recorded success](../monitoring/PROMETHEUS_METRICS.md#check-whether-polling-is-still-running).
 Treat these as supporting signals. Two workspaces on the same Pulse server
 can share a poll series when their connections have the same type and name.
 Check each affected workspace's own Scheduler Health results rather than
@@ -87,7 +93,15 @@ can still mean no poll finished: on current builds
 `pulse_monitor_poll_staleness_seconds` keeps rising during a stall (`-1`
 after a failure before the first success, and absent before any recorded
 result), whereas an older exporter that updates it only when a result is
-recorded can leave the gauge flat at zero. Missing metrics or a failed read
+recorded can leave the gauge flat at zero. On current builds,
+`pulse_monitor_poll_inflight` (`instance_type`) also keeps `pbs` and `pmg`
+polls visible until scheduler accounting, freshness accounting, and PBS
+publication return, so a contended finalizer is not reported idle. In
+`pulse_monitor_poll_errors_total`, `error_type="timeout"` covers both poll
+context deadlines and typed socket or DNS transport timeouts even when wrapped
+as connection or API errors, while `error_type="canceled"` stays reserved for
+explicit shutdown or replacement cancellations (such as the rollout restart
+itself). Missing metrics or a failed read
 are unavailable evidence, not zero errors. Do not prolong a failure merely
 to finish the 15-minute observation.
 
