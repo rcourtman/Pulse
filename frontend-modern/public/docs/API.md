@@ -1179,6 +1179,22 @@ points, rollups, posture, and filter semantics.
   - Returns distinct filter values (clusters/nodes/namespaces) and capability flags (size/verification/entity id present).
   - Query params: same filters as `/api/recovery/points` (except paging)
 
+### Proxmox VE and PBS Backups
+These source-specific read endpoints require `monitoring:read` and return HTTP 405 (`method_not_allowed`) for methods other than `GET`.
+
+- `GET /api/backups/pve` (`monitoring:read`)
+  - Returns the three Proxmox VE backup classes from the current monitor snapshot as `{"data": {"backupTasks": [...], "storageBackups": [...], "guestSnapshots": [...]}, "meta": {"totalBackupTasks": 0, "totalStorageBackups": 0, "totalGuestSnapshots": 0}}`: recent `vzdump` tasks, `vzdump` files on storage, and `qm`/`pct` guest snapshots.
+  - Optional query params: `instance` (case-insensitive Proxmox VE connection name), `node` (case-insensitive node name), and `vmid` (exact numeric guest VMID).
+- `GET /api/backups/pbs` (`monitoring:read`)
+  - Returns server-attributed Proxmox Backup Server snapshots as `{"data": {"backups": [...]}, "meta": {"totalBackups": 0}}`.
+  - Optional query params: `instance` (case-insensitive PBS connection name), `datastore` (case-insensitive datastore name), `namespace` (case-insensitive namespace), `type` (case-insensitive `vm`, `ct`, or `host`), and `vmid` (exact guest ID string).
+  - Each backup carries `guestInstance` (the owning Proxmox VE connection) only when server-side attribution settles which guest owns that snapshot, and omits it when ambiguous or when no matching guest exists. Clients must not match snapshots by bare `vmid` across connections.
+- `GET /api/backups/jobs` (`monitoring:read`)
+  - Summarizes Proxmox VE backup job outcomes over the last 24 hours and the last 14 local days from retained recovery task history as `{"data": {"historyState": "...", "timezone": "...", "last24h": {...}, "days": [...]}}` (whereas `/api/backups/pve` covers only the latest collection window).
+  - Optional query param: `timezone` (IANA timezone name for local day boundaries). Omitted or unrecognized values fall back to `UTC`.
+  - `historyState` on the top-level payload, `last24h`, and each entry in `days` is `complete`, `partial`, `not_observed`, or `unavailable`. When every rated Proxmox VE instance was observed within the 30-minute collection grace window, windows end at the oldest latest observation. Staler sources keep the request time and report `partial`. If retained history cannot be read, every `historyState` is `unavailable` and no successful backups are assumed.
+  - Each window and day includes `counts` (`success`, `failed`, `warning`, `running`, `unknown`) and `failures` (`workloadId`, `workloadName`, `instance`, `at`, `outcome`), deduplicated per guest and outcome per day to keep the latest run while leaving provider error text in task drill-downs.
+
 ### Proxmox Replication Jobs
 `GET /api/replication/jobs` (`monitoring:read`)
 Returns scheduled ZFS replication jobs between Proxmox VE nodes from the current monitor snapshot as `{"data": [...], "meta": {"total": 0}}`.
