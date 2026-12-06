@@ -772,6 +772,50 @@ class SchedulerPollingDocsTest(unittest.TestCase):
         ):
             self.assertIn(expected, rollout)
 
+    def test_monitoring_docs_document_truenas_publish_before_success_metrics(
+        self,
+    ) -> None:
+        truenas_poller_src = (
+            ROOT / "internal/monitoring/truenas_poller.go"
+        ).read_text(encoding="utf-8")
+        self.assertIn(
+            "published := p.rebuildCachedRecordsForOrg(orgID)",
+            truenas_poller_src,
+        )
+        self.assertIn(
+            "if published[read.result.InstanceName] == read.provider {",
+            truenas_poller_src,
+        )
+        self.assertIn("pm.RecordResult(read.result)", truenas_poller_src)
+
+        adaptive = " ".join(
+            (ROOT / "docs/monitoring/ADAPTIVE_POLLING.md")
+            .read_text(encoding="utf-8")
+            .split()
+        )
+        rollout = " ".join(ROLLOUT.read_text(encoding="utf-8").split())
+        sched_doc = " ".join(DOC.read_text(encoding="utf-8").split())
+        api_doc = (ROOT / "docs/API.md").read_text(encoding="utf-8")
+        help_api_doc = (ROOT / "frontend-modern/public/docs/API.md").read_text(
+            encoding="utf-8"
+        )
+        self.assertEqual(api_doc, help_api_doc)
+        api_norm = " ".join(api_doc.split())
+
+        self.assertIn(
+            "For TrueNAS, successful scheduled polls record into `pulse_monitor_poll_total`, `pulse_monitor_poll_duration_seconds`, `pulse_monitor_poll_last_success_timestamp`, and `pulse_monitor_poll_staleness_seconds` only after the matching provider's inventory batch reaches the org cache: while a sibling read, recovery ingestion, or cache rebuild is pending, or if the provider is replaced before publication, an unpublished read does not advance success counts or freshness, and an accepted read keeps its original read completion timestamp and duration.",
+            adaptive,
+        )
+        self.assertIn(
+            "TrueNAS successful scheduled reads also wait to update `pulse_monitor_poll_total`, `pulse_monitor_poll_last_success_timestamp`, and `pulse_monitor_poll_staleness_seconds` until the matching provider's inventory batch reaches the org cache (dropping reads whose provider was replaced before publication while keeping the original read timestamp and duration).",
+            rollout,
+        )
+        expected_sched_and_api = (
+            "For TrueNAS, successful scheduled reads update Prometheus poll success, duration, and freshness metrics only after the matching provider's inventory batch reaches the org cache (dropping reads whose provider was replaced before publication and keeping the original read timestamp and duration)."
+        )
+        self.assertIn(expected_sched_and_api, sched_doc)
+        self.assertIn(expected_sched_and_api, api_norm)
+
 
 if __name__ == "__main__":
     unittest.main()
