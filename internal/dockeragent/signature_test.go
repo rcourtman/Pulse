@@ -14,6 +14,7 @@ import (
 )
 
 func TestVerifySignature(t *testing.T) {
+	t.Parallel()
 	originalKeys := updatesignature.EmbeddedTrustedPublicKeys
 	defer func() {
 		updatesignature.EmbeddedTrustedPublicKeys = originalKeys
@@ -52,6 +53,7 @@ func TestVerifySignature(t *testing.T) {
 }
 
 func TestVerifySignatureInvalidKeys(t *testing.T) {
+	t.Parallel()
 	originalKeys := updatesignature.EmbeddedTrustedPublicKeys
 	defer func() {
 		updatesignature.EmbeddedTrustedPublicKeys = originalKeys
@@ -78,6 +80,7 @@ func TestVerifySignatureInvalidKeys(t *testing.T) {
 }
 
 func TestVerifyFileSignature(t *testing.T) {
+	t.Parallel()
 	originalKeys := updatesignature.EmbeddedTrustedPublicKeys
 	defer func() {
 		updatesignature.EmbeddedTrustedPublicKeys = originalKeys

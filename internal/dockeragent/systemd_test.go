@@ -123,6 +123,7 @@ func TestStopSystemdService(t *testing.T) {
 }
 
 func TestRemoveFileIfExists(t *testing.T) {
+	t.Parallel()
 	t.Run("missing file", func(t *testing.T) {
 		if err := removeFileIfExists(filepath.Join(t.TempDir(), "missing")); err != nil {
 			t.Fatalf("unexpected error: %v", err)

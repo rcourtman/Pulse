@@ -15,6 +15,7 @@ import (
 )
 
 func TestCollectContainerFilesystemIdentityBoundary(t *testing.T) {
+	t.Parallel()
 	for _, scenario := range []string{"measured", "remote daemon", "wrong inspect", "process restarted", "revalidation failed", "native unavailable", "layer sizing disabled"} {
 		t.Run(scenario, func(t *testing.T) {
 			id := strings.Repeat("a", 64)

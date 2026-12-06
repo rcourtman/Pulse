@@ -11,6 +11,7 @@ import (
 )
 
 func TestAgent_getImageRepoDigest_Error(t *testing.T) {
+	t.Parallel()
 	agent := &Agent{
 		docker: &fakeDockerClient{
 			imageInspectWithRawFn: func(ctx context.Context, imageID string) (image.InspectResponse, []byte, error) {
@@ -27,6 +28,7 @@ func TestAgent_getImageRepoDigest_Error(t *testing.T) {
 }
 
 func TestAgent_getImageRepoDigest_NoRepoDigests(t *testing.T) {
+	t.Parallel()
 	agent := &Agent{
 		docker: &fakeDockerClient{
 			imageInspectWithRawFn: func(ctx context.Context, imageID string) (image.InspectResponse, []byte, error) {
@@ -43,6 +45,7 @@ func TestAgent_getImageRepoDigest_NoRepoDigests(t *testing.T) {
 }
 
 func TestAgent_getImageRepoDigest_Match(t *testing.T) {
+	t.Parallel()
 	agent := &Agent{
 		docker: &fakeDockerClient{
 			imageInspectWithRawFn: func(ctx context.Context, imageID string) (image.InspectResponse, []byte, error) {
@@ -59,6 +62,7 @@ func TestAgent_getImageRepoDigest_Match(t *testing.T) {
 }
 
 func TestAgent_getImageRepoDigest_FallbackToFirst(t *testing.T) {
+	t.Parallel()
 	agent := &Agent{
 		docker: &fakeDockerClient{
 			imageInspectWithRawFn: func(ctx context.Context, imageID string) (image.InspectResponse, []byte, error) {
@@ -78,6 +82,7 @@ func TestAgent_getImageRepoDigest_FallbackToFirst(t *testing.T) {
 }
 
 func TestAgent_getImageRepoDigests_MultipleDigestsForOneImage(t *testing.T) {
+	t.Parallel()
 	agent := &Agent{
 		docker: &fakeDockerClient{
 			imageInspectWithRawFn: func(ctx context.Context, imageID string) (image.InspectResponse, []byte, error) {
@@ -114,6 +119,7 @@ func TestAgent_getImageRepoDigests_MultipleDigestsForOneImage(t *testing.T) {
 }
 
 func TestAgent_getImageRepoDigest_InvalidRepoDigest(t *testing.T) {
+	t.Parallel()
 	agent := &Agent{
 		docker: &fakeDockerClient{
 			imageInspectWithRawFn: func(ctx context.Context, imageID string) (image.InspectResponse, []byte, error) {

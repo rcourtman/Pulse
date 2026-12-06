@@ -3,6 +3,7 @@ package dockeragent
 import "testing"
 
 func TestMatchesImageReference(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name      string
 		imageName string

@@ -47,6 +47,7 @@ func TestDeliverReportBuffersOnlyFailedDockerDestination(t *testing.T) {
 }
 
 func TestDockerObserverCannotIssueCommands(t *testing.T) {
+	t.Parallel()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(`{"commands":[{"id":"cmd1","type":"stop"}]}`))
@@ -59,6 +60,7 @@ func TestDockerObserverCannotIssueCommands(t *testing.T) {
 }
 
 func TestDockerObserverPlaintextPolicyIsDestinationScoped(t *testing.T) {
+	t.Parallel()
 	targets := []TargetConfig{
 		{Name: "primary", URL: "https://primary.example.test", Token: "p", Authoritative: true},
 		{Name: "observer", URL: "http://203.0.113.10:7655", Token: "o"},
@@ -77,6 +79,7 @@ func TestDockerObserverPlaintextPolicyIsDestinationScoped(t *testing.T) {
 }
 
 func TestManualUpdateCheckRunsOnceAcrossReplayAndConcurrentRequest(t *testing.T) {
+	t.Parallel()
 	var (
 		acksMu sync.Mutex
 		acks   = make(map[string][]agentsdocker.CommandAck)
@@ -246,6 +249,7 @@ func TestManualUpdateCheckTimeoutRetriesTerminalAckWithoutReexecution(t *testing
 }
 
 func TestManualUpdateCheckReportsRegistryErrorsAndRateLimits(t *testing.T) {
+	t.Parallel()
 	var (
 		acksMu sync.Mutex
 		acks   = make(map[string][]agentsdocker.CommandAck)
@@ -296,6 +300,7 @@ func TestManualUpdateCheckReportsRegistryErrorsAndRateLimits(t *testing.T) {
 }
 
 func TestRegistryRequestHonorsManualCheckDeadline(t *testing.T) {
+	t.Parallel()
 	checker := &RegistryChecker{
 		httpClient: &http.Client{
 			Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {

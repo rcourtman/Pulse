@@ -9,6 +9,7 @@ import (
 )
 
 func TestContainerAccelerators(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name       string
 		hostConfig *containertypes.HostConfig

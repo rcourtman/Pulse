@@ -201,6 +201,7 @@ func TestNewAgent(t *testing.T) {
 }
 
 func TestStopTimer(t *testing.T) {
+	t.Parallel()
 	t.Run("timer not fired", func(t *testing.T) {
 		timer := time.NewTimer(time.Hour)
 		stopTimer(timer)

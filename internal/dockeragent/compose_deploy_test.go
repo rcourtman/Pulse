@@ -22,6 +22,7 @@ import (
 // Run the public typed command against a real, disposable Git remote. The
 // agent must leave main, the checkout, the normal index and Docker untouched.
 func TestComposeGitProposalPreservesBaseAndWorkingTree(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	repo := filepath.Join(dir, "checkout")
 	remote := filepath.Join(dir, "origin.git")
@@ -118,6 +119,7 @@ func TestComposeGitProposalPreservesBaseAndWorkingTree(t *testing.T) {
 // test creates one unique project, a loopback port and one volume. Its cleanup
 // addresses just that project on the selected daemon.
 func TestComposeLiveReviewedServiceUpdate(t *testing.T) {
+	t.Parallel()
 	ref := os.Getenv("PULSE_COMPOSE_TEST_BEFORE")
 	digest := os.Getenv("PULSE_COMPOSE_TEST_DIGEST")
 	if ref == "" || digest == "" {
@@ -231,6 +233,7 @@ func TestComposeLiveReviewedServiceUpdate(t *testing.T) {
 }
 
 func TestInstallReviewedComposeSourceKeepsRecoveryBesideRegisteredFile(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	source := filepath.Join(dir, "compose.yaml")
 	staged := filepath.Join(dir, "staged.yaml")

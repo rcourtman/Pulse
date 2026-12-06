@@ -15,6 +15,7 @@ import (
 // common probe tools and the engine print. Output that states nothing known
 // is "other": the exit code is still reported and nobody is sent the wrong way.
 func TestClassifyHealthProbeNamesOnlyWhatTheOutputStates(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name       string
 		exitCode   int
@@ -54,6 +55,7 @@ func TestClassifyHealthProbeNamesOnlyWhatTheOutputStates(t *testing.T) {
 }
 
 func TestContainerHealthProbeReportsOnlyAFailingUnhealthyContainer(t *testing.T) {
+	t.Parallel()
 	refused := &containertypes.HealthcheckResult{ExitCode: 1, Output: "wget: can't connect to remote host (127.0.0.1): Connection refused"}
 	passed := &containertypes.HealthcheckResult{ExitCode: 0, Output: "ok"}
 	serverError := &containertypes.HealthcheckResult{ExitCode: 22, Output: "curl: (22) The requested URL returned error: 502"}
@@ -82,6 +84,7 @@ func TestContainerHealthProbeReportsOnlyAFailingUnhealthyContainer(t *testing.T)
 // Probe output can carry whatever the probe command touched. The report holds
 // a reason code and numbers, and none of the output.
 func TestCollectContainerSendsTheProbeReasonAndNoneOfItsOutput(t *testing.T) {
+	t.Parallel()
 	inspect := baseInspect()
 	inspect.State = &containertypes.State{Status: containertypes.StateRunning, Running: true, Health: &containertypes.Health{
 		Status: containertypes.Unhealthy, FailingStreak: 6,

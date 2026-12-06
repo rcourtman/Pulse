@@ -51,6 +51,7 @@ func (s *helperOperationStatusRecorderStub) ModuleStatus() agentshost.ModuleStat
 }
 
 func TestCollectHelperFailureDeliversIncompleteDegradationStatus(t *testing.T) {
+	t.Parallel()
 	reports := make(chan agentsdocker.Report, 1)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		reader, err := gzip.NewReader(r.Body)
@@ -125,6 +126,7 @@ func TestCollectHelperFailureDeliversIncompleteDegradationStatus(t *testing.T) {
 }
 
 func TestIncompleteHelperStatusIsNeverBufferedForStaleReplay(t *testing.T) {
+	t.Parallel()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		http.Error(w, "offline", http.StatusServiceUnavailable)
 	}))
@@ -151,6 +153,7 @@ func (s *helperInventoryStub) Inventory(context.Context) (agenthelper.ContainerI
 }
 
 func TestSelectHelperRuntimeHonorsPreferenceAndAvailability(t *testing.T) {
+	t.Parallel()
 	result := agenthelper.ContainerInventoryResult{Runtimes: []agenthelper.ContainerRuntimeSnapshot{
 		{Runtime: "docker", Available: true},
 		{Runtime: "podman", Available: true},
@@ -351,6 +354,7 @@ func TestDirectRootlessLossFallsBackToCompleteHelperInventory(t *testing.T) {
 }
 
 func TestDirectRootlessLossDefersHelperFallbackWhileBackgroundTaskRuns(t *testing.T) {
+	t.Parallel()
 	helper := &helperInventoryStub{result: agenthelper.ContainerInventoryResult{
 		Runtimes: []agenthelper.ContainerRuntimeSnapshot{{Runtime: "docker", Available: true}},
 	}}
@@ -370,6 +374,7 @@ func TestDirectRootlessLossDefersHelperFallbackWhileBackgroundTaskRuns(t *testin
 }
 
 func TestMonitoringOnlyCollectorNeverSchedulesLegacyMutationTasks(t *testing.T) {
+	t.Parallel()
 	helper := &helperInventoryStub{}
 	agent := &Agent{
 		cfg:    Config{HelperInventory: helper},

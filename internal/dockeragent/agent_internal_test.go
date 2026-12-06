@@ -61,6 +61,7 @@ func TestNewLogsDirectAdmissionRefusalBeforeTypedHelperFallback(t *testing.T) {
 }
 
 func TestDockerReportSequenceIDsAreProcessScopedAndMonotonic(t *testing.T) {
+	t.Parallel()
 	agent := &Agent{reportStreamID: "docker-process-stream"}
 	first := agent.nextReportSequenceID()
 	second := agent.nextReportSequenceID()
@@ -76,6 +77,7 @@ func TestDockerReportSequenceIDsAreProcessScopedAndMonotonic(t *testing.T) {
 }
 
 func TestNormalizeTargets(t *testing.T) {
+	t.Parallel()
 	targets, err := normalizeTargets([]TargetConfig{
 		{URL: " https://pulse.example.com/ ", Token: "tokenA", InsecureSkipVerify: false, CACertPath: " /etc/pulse/ca.pem ", ServerFingerprint: " AB:CD "},
 		{URL: "https://pulse.example.com", Token: "tokenA", InsecureSkipVerify: false, CACertPath: "/etc/pulse/ca.pem", ServerFingerprint: "AB:CD"}, // duplicate
@@ -99,6 +101,7 @@ func TestNormalizeTargets(t *testing.T) {
 }
 
 func TestNormalizeTargetsSkipsEmpty(t *testing.T) {
+	t.Parallel()
 	targets, err := normalizeTargets([]TargetConfig{
 		{URL: "", Token: ""},
 		{URL: "https://pulse.example.com", Token: "token"},
@@ -112,6 +115,7 @@ func TestNormalizeTargetsSkipsEmpty(t *testing.T) {
 }
 
 func TestNormalizeTargetsInvalid(t *testing.T) {
+	t.Parallel()
 	if _, err := normalizeTargets([]TargetConfig{{URL: "", Token: "token"}}); err == nil {
 		t.Fatalf("expected error for missing URL")
 	}
@@ -136,6 +140,7 @@ func TestNormalizeTargetsInvalid(t *testing.T) {
 }
 
 func TestNormalizeTargetURL(t *testing.T) {
+	t.Parallel()
 	normalized, err := normalizeTargetURL(" HTTPS://Pulse.EXAMPLE.com:443/api/ ")
 	if err != nil {
 		t.Fatalf("normalizeTargetURL returned error: %v", err)
@@ -146,6 +151,7 @@ func TestNormalizeTargetURL(t *testing.T) {
 }
 
 func TestNormalizeTargetURLAllowsLocalNetworkHTTP(t *testing.T) {
+	t.Parallel()
 	normalized, err := normalizeTargetURL(" http://10.0.0.5:7655/api/ ")
 	if err != nil {
 		t.Fatalf("normalizeTargetURL returned error: %v", err)
@@ -156,12 +162,14 @@ func TestNormalizeTargetURLAllowsLocalNetworkHTTP(t *testing.T) {
 }
 
 func TestNormalizeTargetURLRejectsPublicHTTP(t *testing.T) {
+	t.Parallel()
 	if _, err := normalizeTargetURL("http://pulse.example.com:7655/api"); err == nil {
 		t.Fatal("expected public HTTP Pulse target to be rejected")
 	}
 }
 
 func TestNormalizeTargetsAllowsLocalNetworkHTTP(t *testing.T) {
+	t.Parallel()
 	targets, err := normalizeTargets([]TargetConfig{{URL: "http://10.0.0.5:7655", Token: "token"}})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -175,6 +183,7 @@ func TestNormalizeTargetsAllowsLocalNetworkHTTP(t *testing.T) {
 }
 
 func TestNormalizeTargetsRejectsInsecureOrInvalidURLs(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name string
 		url  string
@@ -197,6 +206,7 @@ func TestNormalizeTargetsRejectsInsecureOrInvalidURLs(t *testing.T) {
 }
 
 func TestNormalizeTargetsAllowsLoopbackHTTP(t *testing.T) {
+	t.Parallel()
 	targets, err := normalizeTargets([]TargetConfig{
 		{URL: "http://localhost:7655/", Token: "token"},
 		{URL: "http://127.0.0.1:7655", Token: "token2"},
@@ -220,6 +230,7 @@ func TestNormalizeTargetsAllowsLoopbackHTTP(t *testing.T) {
 }
 
 func TestNormalizeContainerStates(t *testing.T) {
+	t.Parallel()
 	states, err := normalizeContainerStates([]string{"running", "Exited", "running", "stopped"})
 	if err != nil {
 		t.Fatalf("normalizeContainerStates returned error: %v", err)
@@ -232,6 +243,7 @@ func TestNormalizeContainerStates(t *testing.T) {
 }
 
 func TestNormalizeContainerStatesEmpty(t *testing.T) {
+	t.Parallel()
 	states, err := normalizeContainerStates(nil)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -250,12 +262,14 @@ func TestNormalizeContainerStatesEmpty(t *testing.T) {
 }
 
 func TestNormalizeContainerStatesInvalid(t *testing.T) {
+	t.Parallel()
 	if _, err := normalizeContainerStates([]string{"unknown"}); err == nil {
 		t.Fatalf("expected error for invalid container state")
 	}
 }
 
 func TestNormalizeSwarmScope(t *testing.T) {
+	t.Parallel()
 	tests := map[string]string{
 		"":        "node",
 		"node":    "node",
@@ -276,12 +290,14 @@ func TestNormalizeSwarmScope(t *testing.T) {
 }
 
 func TestNormalizeSwarmScopeInvalid(t *testing.T) {
+	t.Parallel()
 	if _, err := normalizeSwarmScope("invalid"); err == nil {
 		t.Fatalf("expected error for invalid swarm scope")
 	}
 }
 
 func TestNormalizeRuntime(t *testing.T) {
+	t.Parallel()
 	tests := map[string]RuntimeKind{
 		"":       RuntimeAuto,
 		"auto":   RuntimeAuto,
@@ -304,12 +320,14 @@ func TestNormalizeRuntime(t *testing.T) {
 }
 
 func TestNormalizeRuntimeInvalid(t *testing.T) {
+	t.Parallel()
 	if _, err := normalizeRuntime("containerd"); err == nil {
 		t.Fatalf("expected error for unsupported runtime")
 	}
 }
 
 func TestCalculateCPUPercent(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name     string
 		stats    containertypes.StatsResponse
@@ -450,6 +468,7 @@ func TestCalculateCPUPercent(t *testing.T) {
 }
 
 func TestCalculateMemoryUsage(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name        string
 		stats       containertypes.StatsResponse
@@ -541,6 +560,7 @@ func TestCalculateMemoryUsage(t *testing.T) {
 }
 
 func TestSafeFloat(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name  string
 		input float64
@@ -565,6 +585,7 @@ func TestSafeFloat(t *testing.T) {
 }
 
 func TestParseTime(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name  string
 		input string
@@ -590,6 +611,7 @@ func TestParseTime(t *testing.T) {
 }
 
 func TestTrimLeadingSlash(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name  string
 		names []string
@@ -613,6 +635,7 @@ func TestTrimLeadingSlash(t *testing.T) {
 }
 
 func TestSummarizeBlockIO(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name  string
 		stats containertypes.StatsResponse
@@ -708,6 +731,7 @@ func TestSummarizeBlockIO(t *testing.T) {
 }
 
 func TestSummarizeNetworkIO(t *testing.T) {
+	t.Parallel()
 	t.Run("aggregates all interfaces", func(t *testing.T) {
 		stats := containertypes.StatsResponse{
 			Networks: map[string]containertypes.NetworkStats{
@@ -733,6 +757,7 @@ func TestSummarizeNetworkIO(t *testing.T) {
 }
 
 func TestExtractPodmanMetadata(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name   string
 		labels map[string]string
@@ -986,6 +1011,7 @@ func TestExtractPodmanMetadata(t *testing.T) {
 }
 
 func TestDetectRuntime(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name       string
 		info       systemtypes.Info
@@ -1113,6 +1139,7 @@ func TestDetectRuntime(t *testing.T) {
 }
 
 func TestBuildRuntimeCandidates(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name       string
 		preference RuntimeKind
@@ -1171,6 +1198,7 @@ func TestBuildRuntimeCandidates(t *testing.T) {
 }
 
 func TestBuildRuntimeCandidatesContent(t *testing.T) {
+	t.Parallel()
 	// Test that docker preference doesn't include podman sockets
 	t.Run("docker excludes podman sockets", func(t *testing.T) {
 		candidates := buildRuntimeCandidates(RuntimeDocker)
@@ -1248,6 +1276,7 @@ func TestBuildRuntimeCandidatesDeduplicates(t *testing.T) {
 }
 
 func TestRandomDuration(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name string
 		max  time.Duration
@@ -1304,6 +1333,7 @@ func TestRandomDurationRandError(t *testing.T) {
 }
 
 func TestDetermineSelfUpdateArch(t *testing.T) {
+	t.Parallel()
 	// This native control checks compiler facts independently of the shared
 	// authority. The package's injected-target tests cover refusal/failures.
 	expected := runtime.GOOS + "-" + runtime.GOARCH
@@ -1337,6 +1367,7 @@ func TestDetermineSelfUpdateArch(t *testing.T) {
 }
 
 func TestDetectHostRemovedError(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name string
 		body []byte
@@ -1421,6 +1452,7 @@ func TestDetectHostRemovedError(t *testing.T) {
 // which raced with async goroutines leaked from earlier tests. They are now
 // fields on Agent, injected at construction and never reassigned afterwards.
 func TestAgentHookSeamsArePerAgentFields(t *testing.T) {
+	t.Parallel()
 	agentType := reflect.TypeOf(Agent{})
 
 	for _, tc := range []struct {
@@ -1449,6 +1481,7 @@ func TestAgentHookSeamsArePerAgentFields(t *testing.T) {
 // package global is reachable from every leaked goroutine in the package, which
 // is exactly the race the per-Agent fields removed.
 func TestAgentHookSeamsHaveNoPackageGlobals(t *testing.T) {
+	t.Parallel()
 	forbidden := map[string]struct{}{
 		"newTimerFn":      {},
 		"jsonMarshalFn":   {},
@@ -1507,6 +1540,7 @@ func TestAgentHookSeamsHaveNoPackageGlobals(t *testing.T) {
 // shape, where nothing injects a hook — runs the standard library behind both
 // seams.
 func TestAgentHookSeamsDefaultToStdlib(t *testing.T) {
+	t.Parallel()
 	agent := &Agent{}
 
 	body, err := agent.jsonMarshal(map[string]string{"k": "v"})
@@ -1534,6 +1568,7 @@ func TestAgentHookSeamsDefaultToStdlib(t *testing.T) {
 // exercised concurrently; with a package global, one Agent's injection would be
 // visible to the other and the swap would race the reads. Run under -race.
 func TestAgentHookSeamsAreIsolatedPerAgent(t *testing.T) {
+	t.Parallel()
 	marshalErr := errors.New("injected marshal failure")
 
 	failing := &Agent{
@@ -1602,6 +1637,7 @@ func TestAgentHookSeamsAreIsolatedPerAgent(t *testing.T) {
 // path in agent.go marshals through the receiver's own seam, so an injected
 // failure stays scoped to the Agent under test.
 func TestSendCommandAckUsesReceiverMarshaller(t *testing.T) {
+	t.Parallel()
 	marshalErr := errors.New("injected ack marshal failure")
 	agent := &Agent{
 		hostID: "host1",
@@ -1805,6 +1841,7 @@ func TestBuildReportForwardsExplicitDiskIncludesAndExcludes(t *testing.T) {
 }
 
 func TestDockerStorageUsageCadenceIsScopedPerAgentInstance(t *testing.T) {
+	t.Parallel()
 	firstCalls, secondCalls := 0, 0
 	newAgent := func(calls *int, total int64) *Agent {
 		return &Agent{
@@ -1831,6 +1868,7 @@ func TestDockerStorageUsageCadenceIsScopedPerAgentInstance(t *testing.T) {
 }
 
 func TestRegistryCredentialSourceForConfig(t *testing.T) {
+	t.Parallel()
 	logger := zerolog.Nop()
 
 	source := registryCredentialSourceForConfig(Config{}, logger)
@@ -1844,6 +1882,7 @@ func TestRegistryCredentialSourceForConfig(t *testing.T) {
 }
 
 func TestCollectorRuntimeBoundaryLossIsDaemonUnavailable(t *testing.T) {
+	t.Parallel()
 	for _, err := range []error{
 		errCollectorRuntimeBoundaryChanged,
 		fmt.Errorf("cycle validation: %w", errCollectorRuntimeBoundaryChanged),
@@ -1860,6 +1899,7 @@ func TestCollectorRuntimeBoundaryLossIsDaemonUnavailable(t *testing.T) {
 // Exercise the compatibility JSON through the actual container collector, not
 // just the delta helper. These are synthetic inputs, not a native Podman trace.
 func TestCollectContainerPodmanCPUIntervals(t *testing.T) {
+	t.Parallel()
 	type sample struct {
 		second  int
 		total   uint64
@@ -2004,6 +2044,7 @@ func TestCollectContainerPodmanCPUIntervals(t *testing.T) {
 // Images with no registry tag to check are skipped by a manual update check,
 // not counted as checked or as registry errors.
 func TestSummarizeManualUpdateCheckSkipsUncheckableImages(t *testing.T) {
+	t.Parallel()
 	report := agentsdocker.Report{Containers: []agentsdocker.Container{
 		{UpdateStatus: &agentsdocker.UpdateStatus{Error: localImageUpdateStatus}},
 		{UpdateStatus: &agentsdocker.UpdateStatus{Error: "digest-pinned image"}},

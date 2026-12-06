@@ -73,6 +73,7 @@ func newTestCredentialStore(files map[string]string, env map[string]string) *doc
 }
 
 func TestNormalizeRegistryHost(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		in   string
 		want string
@@ -97,6 +98,7 @@ func TestNormalizeRegistryHost(t *testing.T) {
 }
 
 func TestDockerConfigCredentials_StaticAuths(t *testing.T) {
+	t.Parallel()
 	auth := base64.StdEncoding.EncodeToString([]byte("user:pa:ss"))
 	store := newTestCredentialStore(map[string]string{
 		"/home/agent/.docker/config.json": fmt.Sprintf(`{"auths":{"registry.example.com":{"auth":%q}}}`, auth),
@@ -117,6 +119,7 @@ func TestDockerConfigCredentials_StaticAuths(t *testing.T) {
 }
 
 func TestDockerConfigCredentials_DockerHubAlias(t *testing.T) {
+	t.Parallel()
 	auth := base64.StdEncoding.EncodeToString([]byte("hubuser:hubpass"))
 	store := newTestCredentialStore(map[string]string{
 		"/home/agent/.docker/config.json": fmt.Sprintf(`{"auths":{"https://index.docker.io/v1/":{"auth":%q}}}`, auth),
@@ -129,6 +132,7 @@ func TestDockerConfigCredentials_DockerHubAlias(t *testing.T) {
 }
 
 func TestDockerConfigCredentials_PlaintextFieldsAndIdentityToken(t *testing.T) {
+	t.Parallel()
 	store := newTestCredentialStore(map[string]string{
 		"/home/agent/.docker/config.json": `{"auths":{
 			"plain.example.com":{"username":"u","password":"p"},
@@ -148,6 +152,7 @@ func TestDockerConfigCredentials_PlaintextFieldsAndIdentityToken(t *testing.T) {
 }
 
 func TestDockerConfigCredentials_UnpaddedBase64(t *testing.T) {
+	t.Parallel()
 	auth := base64.RawStdEncoding.EncodeToString([]byte("user:pass"))
 	store := newTestCredentialStore(map[string]string{
 		"/home/agent/.docker/config.json": fmt.Sprintf(`{"auths":{"registry.example.com":{"auth":%q}}}`, auth),
@@ -160,6 +165,7 @@ func TestDockerConfigCredentials_UnpaddedBase64(t *testing.T) {
 }
 
 func TestDockerConfigCredentials_CredHelpers(t *testing.T) {
+	t.Parallel()
 	store := newTestCredentialStore(map[string]string{
 		"/home/agent/.docker/config.json": `{"credsStore":"global","credHelpers":{"helper.example.com":"special"}}`,
 	}, map[string]string{"HOME": "/home/agent"})
@@ -183,6 +189,7 @@ func TestDockerConfigCredentials_CredHelpers(t *testing.T) {
 }
 
 func TestDockerConfigCredentials_CredsStoreHubServerURL(t *testing.T) {
+	t.Parallel()
 	store := newTestCredentialStore(map[string]string{
 		"/home/agent/.docker/config.json": `{"credsStore":"osxkeychain"}`,
 	}, map[string]string{"HOME": "/home/agent"})
@@ -203,6 +210,7 @@ func TestDockerConfigCredentials_CredsStoreHubServerURL(t *testing.T) {
 }
 
 func TestDockerConfigCredentials_HelperMissAndFailure(t *testing.T) {
+	t.Parallel()
 	store := newTestCredentialStore(map[string]string{
 		"/home/agent/.docker/config.json": `{"credsStore":"missing"}`,
 	}, map[string]string{"HOME": "/home/agent"})
@@ -223,6 +231,7 @@ func TestDockerConfigCredentials_HelperMissAndFailure(t *testing.T) {
 }
 
 func TestDockerConfigCredentials_RejectsUnsafeHelperName(t *testing.T) {
+	t.Parallel()
 	store := newTestCredentialStore(map[string]string{
 		"/home/agent/.docker/config.json": `{"credHelpers":{"registry.example.com":"../evil"}}`,
 	}, map[string]string{"HOME": "/home/agent"})
@@ -242,6 +251,7 @@ func TestDockerConfigCredentials_RejectsUnsafeHelperName(t *testing.T) {
 }
 
 func TestDockerConfigCredentials_FilePrecedence(t *testing.T) {
+	t.Parallel()
 	authFileCred := base64.StdEncoding.EncodeToString([]byte("podman:override"))
 	dockerCred := base64.StdEncoding.EncodeToString([]byte("docker:home"))
 	store := newTestCredentialStore(map[string]string{
@@ -265,6 +275,7 @@ func TestDockerConfigCredentials_FilePrecedence(t *testing.T) {
 }
 
 func TestDockerConfigCredentials_PodmanRuntimeAuthFile(t *testing.T) {
+	t.Parallel()
 	auth := base64.StdEncoding.EncodeToString([]byte("podman:runtime"))
 	store := newTestCredentialStore(map[string]string{
 		"/run/user/1000/containers/auth.json": fmt.Sprintf(`{"auths":{"registry.example.com":{"auth":%q}}}`, auth),
@@ -280,6 +291,7 @@ func TestDockerConfigCredentials_PodmanRuntimeAuthFile(t *testing.T) {
 }
 
 func TestDockerConfigCredentials_CacheAvoidsRepeatResolution(t *testing.T) {
+	t.Parallel()
 	auth := base64.StdEncoding.EncodeToString([]byte("user:pass"))
 	reads := 0
 	store := newTestCredentialStore(nil, map[string]string{"HOME": "/home/agent"})
@@ -312,6 +324,7 @@ func TestDockerConfigCredentials_CacheAvoidsRepeatResolution(t *testing.T) {
 }
 
 func TestRegistryChecker_FetchDigest_BasicChallengeWithCredentials(t *testing.T) {
+	t.Parallel()
 	headCalls := 0
 	var retryAuth string
 	checker := &RegistryChecker{
@@ -348,6 +361,7 @@ func TestRegistryChecker_FetchDigest_BasicChallengeWithCredentials(t *testing.T)
 }
 
 func TestRegistryChecker_FetchDigest_BasicChallengeWithoutCredentialsStillFails(t *testing.T) {
+	t.Parallel()
 	checker := &RegistryChecker{
 		httpClient: &http.Client{
 			Transport: roundTripFunc(func(_ *http.Request) (*http.Response, error) {
@@ -365,6 +379,7 @@ func TestRegistryChecker_FetchDigest_BasicChallengeWithoutCredentialsStillFails(
 }
 
 func TestRegistryChecker_FetchDigest_BearerChallengeWithCredentials(t *testing.T) {
+	t.Parallel()
 	var tokenAuth string
 	var retryAuth string
 	checker := &RegistryChecker{
@@ -404,6 +419,7 @@ func TestRegistryChecker_FetchDigest_BearerChallengeWithCredentials(t *testing.T
 }
 
 func TestRegistryChecker_FetchDigest_DockerHubCredentials(t *testing.T) {
+	t.Parallel()
 	var tokenAuth string
 	checker := &RegistryChecker{
 		httpClient: &http.Client{
@@ -436,6 +452,7 @@ func TestRegistryChecker_FetchDigest_DockerHubCredentials(t *testing.T) {
 }
 
 func TestRegistryChecker_FetchDigest_StaleCredentialsFallBackToAnonymous(t *testing.T) {
+	t.Parallel()
 	tokenRequests := 0
 	checker := &RegistryChecker{
 		httpClient: &http.Client{
@@ -472,6 +489,7 @@ func TestRegistryChecker_FetchDigest_StaleCredentialsFallBackToAnonymous(t *test
 }
 
 func TestRegistryChecker_FetchDigest_CredentialedTokenNotRenegotiated(t *testing.T) {
+	t.Parallel()
 	headCalls := 0
 	checker := &RegistryChecker{
 		httpClient: &http.Client{
@@ -498,6 +516,7 @@ func TestRegistryChecker_FetchDigest_CredentialedTokenNotRenegotiated(t *testing
 }
 
 func TestRegistryChecker_FetchDigest_IdentityTokenExchange(t *testing.T) {
+	t.Parallel()
 	var tokenForm string
 	var tokenMethod string
 	checker := &RegistryChecker{
@@ -553,6 +572,7 @@ func TestRegistryChecker_FetchDigest_IdentityTokenExchange(t *testing.T) {
 }
 
 func TestRegistryChecker_FetchDigest_BasicAuthCarriesIntoManifestList(t *testing.T) {
+	t.Parallel()
 	var listAuth string
 	checker := &RegistryChecker{
 		httpClient: &http.Client{

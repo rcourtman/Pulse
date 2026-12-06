@@ -13,6 +13,7 @@ import (
 )
 
 func TestFlushBuffer(t *testing.T) {
+	t.Parallel()
 	t.Run("empty buffer", func(t *testing.T) {
 		agent := &Agent{
 			logger:       zerolog.Nop(),

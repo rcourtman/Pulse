@@ -24,6 +24,7 @@ import (
 )
 
 func TestCollectContainerHomeAssistantSupervisorUpdateAlias(t *testing.T) {
+	t.Parallel()
 	const amd64 = "ghcr.io/home-assistant/amd64-hassio-supervisor"
 	const aarch64 = "ghcr.io/home-assistant/aarch64-hassio-supervisor"
 	const supervisor = "/hassio_supervisor"
@@ -107,6 +108,7 @@ func TestCollectContainerHomeAssistantSupervisorUpdateAlias(t *testing.T) {
 }
 
 func TestBuildHostSecurityInfoAuthorizationPlugins(t *testing.T) {
+	t.Parallel()
 	security := buildHostSecurityInfo(systemtypes.Info{
 		Plugins: systemtypes.PluginsInfo{
 			Authorization: []string{"opa", " audit ", "opa", ""},
@@ -122,6 +124,7 @@ func TestBuildHostSecurityInfoAuthorizationPlugins(t *testing.T) {
 }
 
 func TestCollectStorageUsageDecouplesFullDaemonScanFromLiveTelemetry(t *testing.T) {
+	t.Parallel()
 	calls := 0
 	agent := &Agent{
 		logger: zerolog.Nop(),
@@ -164,6 +167,7 @@ func TestCollectStorageUsageDecouplesFullDaemonScanFromLiveTelemetry(t *testing.
 }
 
 func TestCollectStorageUsageThrottlesInitialTransientFailureWithoutRetry(t *testing.T) {
+	t.Parallel()
 	calls := 0
 	agent := &Agent{
 		logger: zerolog.Nop(),
@@ -187,6 +191,7 @@ func TestCollectStorageUsageThrottlesInitialTransientFailureWithoutRetry(t *test
 }
 
 func TestExtractHealthcheckTargetsKeepsOnlyNormalizedURLHosts(t *testing.T) {
+	t.Parallel()
 	targets := extractHealthcheckTargets([]string{
 		"CMD-SHELL",
 		"wget -qO- 'http://Dependency-Service:8080/health?token=private' && curl https://user:password@api.internal.example/status",
@@ -213,6 +218,7 @@ func TestExtractHealthcheckTargetsKeepsOnlyNormalizedURLHosts(t *testing.T) {
 }
 
 func TestCollectDockerNativeInventory(t *testing.T) {
+	t.Parallel()
 	createdAt := time.Date(2026, 5, 24, 8, 0, 0, 0, time.UTC)
 	agent := &Agent{
 		logger: zerolog.Nop(),
@@ -320,6 +326,7 @@ func TestCollectDockerNativeInventory(t *testing.T) {
 }
 
 func TestCollectSwarmNodesMapsManagerInventory(t *testing.T) {
+	t.Parallel()
 	createdAt := time.Date(2026, 5, 24, 8, 15, 0, 0, time.UTC)
 	updatedAt := createdAt.Add(2 * time.Minute)
 	agent := &Agent{
@@ -395,6 +402,7 @@ func TestCollectSwarmNodesMapsManagerInventory(t *testing.T) {
 }
 
 func TestCollectContainer(t *testing.T) {
+	t.Parallel()
 	logger := zerolog.Nop()
 
 	t.Run("success with running container", func(t *testing.T) {
@@ -717,6 +725,7 @@ func TestCollectContainer(t *testing.T) {
 }
 
 func TestCollectContainers(t *testing.T) {
+	t.Parallel()
 	logger := zerolog.Nop()
 
 	t.Run("list error", func(t *testing.T) {
@@ -774,6 +783,7 @@ func TestCollectContainers(t *testing.T) {
 }
 
 func TestPrimaryTargetAndHTTPClient(t *testing.T) {
+	t.Parallel()
 	t.Run("primary target empty", func(t *testing.T) {
 		agent := &Agent{}
 		if target := agent.primaryTarget(); target.URL != "" {
@@ -850,6 +860,7 @@ func TestPrimaryTargetAndHTTPClient(t *testing.T) {
 }
 
 func TestNewHTTPClient(t *testing.T) {
+	t.Parallel()
 	client := newHTTPClient(true)
 	if client.Transport == nil {
 		t.Fatal("expected transport")
@@ -861,6 +872,7 @@ func TestNewHTTPClient(t *testing.T) {
 }
 
 func TestNewHTTPClientWithTrustRejectsInvalidCABundle(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "invalid-ca.pem")
 	if err := os.WriteFile(path, []byte("not a certificate"), 0o600); err != nil {
 		t.Fatalf("write invalid CA: %v", err)
@@ -871,6 +883,7 @@ func TestNewHTTPClientWithTrustRejectsInvalidCABundle(t *testing.T) {
 }
 
 func TestAgentClose(t *testing.T) {
+	t.Parallel()
 	closed := false
 	agent := &Agent{
 		docker: &fakeDockerClient{
@@ -893,6 +906,7 @@ func TestAgentClose(t *testing.T) {
 // holds it. The agent used to ask Docker Hub anyway and reported the 401 for
 // the unknown repository as a failed check on every cycle.
 func TestCollectContainerReportsLocallyBuiltImageWithoutRegistryCheck(t *testing.T) {
+	t.Parallel()
 	inspect := baseInspect()
 	inspect.State = &containertypes.State{Running: false, Status: "exited"}
 	inspect.Config.Image = "local/proxmox-backup-server:4.2.3-1-20260729"
@@ -940,6 +954,7 @@ func TestCollectContainerReportsLocallyBuiltImageWithoutRegistryCheck(t *testing
 // delay later (#2353). The last good inspect of the same image ID stands in;
 // without one the status stays unknown.
 func TestCollectContainerKeepsUpdateStatusWhenImageInspectFails(t *testing.T) {
+	t.Parallel()
 	const imageID = "sha256:mongo7local"
 	inspect := baseInspect()
 	inspect.State = &containertypes.State{Running: false, Status: "exited"}
@@ -1026,6 +1041,7 @@ func TestCollectContainerKeepsUpdateStatusWhenImageInspectFails(t *testing.T) {
 }
 
 func TestAgentCollectImageRepoDigestsIncludesEveryLocalDigest(t *testing.T) {
+	t.Parallel()
 	agent := &Agent{
 		docker: &fakeDockerClient{
 			imageInspectWithRawFn: func(context.Context, string) (imagetypes.InspectResponse, []byte, error) {
