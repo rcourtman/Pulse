@@ -492,6 +492,26 @@ describe('useAlertHistoryState', () => {
     },
   );
 
+  it('tracks clearingHistory and ignores duplicate clearAlertHistory requests while in flight', async () => {
+    vi.mocked(AlertsAPI.getHistory).mockResolvedValueOnce([row('retained')]);
+    const clear = deferred<Awaited<ReturnType<typeof AlertsAPI.clearHistory>>>();
+    vi.mocked(AlertsAPI.clearHistory).mockReturnValueOnce(clear.promise);
+
+    const { result } = mount();
+    await waitFor(() => expect(result.loading()).toBe(false));
+    expect(result.clearingHistory()).toBe(false);
+
+    const first = result.clearAlertHistory();
+    const second = result.clearAlertHistory();
+    expect(result.clearingHistory()).toBe(true);
+    expect(AlertsAPI.clearHistory).toHaveBeenCalledTimes(1);
+
+    clear.resolve({ success: true });
+    await Promise.all([first, second]);
+    expect(result.clearingHistory()).toBe(false);
+    expect(result.alertHistory()).toEqual([]);
+  });
+
   it('counts each severity chip from the same predicate the list filters with', async () => {
     const [activeAlerts] = createSignal({});
     const now = Date.now();

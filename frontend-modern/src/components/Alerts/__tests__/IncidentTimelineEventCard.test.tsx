@@ -75,6 +75,8 @@ describe('IncidentTimelineEventCard', () => {
     expect(screen.getByText('Occurred')).toBeInTheDocument();
     expect(screen.getByText('canonical-record')).toBeInTheDocument();
     expect(screen.getByText('operator')).toBeInTheDocument();
+    expect(container.querySelector('time[datetime="2026-03-18T12:00:00Z"]')).toBeInTheDocument();
+    expect(container.querySelector('time[datetime="2026-03-18T12:10:00Z"]')).toBeInTheDocument();
   });
 
   it('does not fabricate a date for missing evidence time', () => {

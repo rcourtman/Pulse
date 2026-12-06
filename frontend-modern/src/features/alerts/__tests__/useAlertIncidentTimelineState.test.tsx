@@ -121,4 +121,52 @@ describe('useAlertIncidentTimelineState', () => {
     expect(result.expandedIncidents().size).toBe(0);
     expect(Array.from(result.eventFilters())).toEqual(INCIDENT_EVENT_TYPES);
   });
+
+  it('ignores stale overlapping refreshes for the same row and deduplicates concurrent note saves', async () => {
+    type Timeline = Awaited<ReturnType<typeof AlertsAPI.getIncidentTimeline>>;
+    let finishFirst!: (timeline: Timeline) => void;
+    let finishSecond!: (timeline: Timeline) => void;
+    vi.mocked(AlertsAPI.getIncidentTimeline)
+      .mockImplementationOnce(
+        () =>
+          new Promise<Timeline>((resolve) => {
+            finishFirst = resolve;
+          }),
+      )
+      .mockImplementationOnce(
+        () =>
+          new Promise<Timeline>((resolve) => {
+            finishSecond = resolve;
+          }),
+      )
+      .mockResolvedValueOnce({ id: 'after-note', events: [] } as unknown as Timeline);
+
+    let finishNote!: () => void;
+    vi.mocked(AlertsAPI.addIncidentNote).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finishNote = () => resolve({ success: true });
+        }),
+    );
+
+    const { result } = renderHook(() => useAlertIncidentTimelineState());
+    const firstLoad = result.loadIncidentTimeline('row-1', 'alert-1', '2026-03-01T00:00:00Z');
+    const secondLoad = result.loadIncidentTimeline('row-1', 'alert-1', '2026-03-01T00:00:00Z');
+
+    finishSecond({ id: 'newer', events: [] } as unknown as Timeline);
+    await secondLoad;
+    finishFirst({ id: 'stale', events: [] } as unknown as Timeline);
+    await firstLoad;
+
+    expect(result.incidentTimelines()['row-1']).toMatchObject({ id: 'newer' });
+    expect(result.incidentLoading()['row-1']).toBe(false);
+
+    result.setIncidentNoteDraft('row-1', 'once only');
+    const firstSave = result.saveIncidentNote('row-1', 'alert-1', '2026-03-01T00:00:00Z');
+    const secondSave = result.saveIncidentNote('row-1', 'alert-1', '2026-03-01T00:00:00Z');
+    expect(AlertsAPI.addIncidentNote).toHaveBeenCalledTimes(1);
+    finishNote();
+    await Promise.all([firstSave, secondSave]);
+    expect(result.incidentNoteSaving().size).toBe(0);
+  });
 });

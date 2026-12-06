@@ -45,7 +45,7 @@ export function IncidentEventFilters(props: IncidentEventFiltersProps) {
         {(action) => (
           <button
             type="button"
-            class={`${getAlertIncidentEventFilterActionButtonClass()} min-h-11 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0`}
+            class={`${getAlertIncidentEventFilterActionButtonClass()} min-h-11 text-[10px] font-medium focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0`}
             onClick={() =>
               props.setFilters(action.id === 'all' ? new Set(INCIDENT_EVENT_TYPES) : new Set())
             }
