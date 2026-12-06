@@ -5837,6 +5837,18 @@ service-history reads plus denial/recovery without fabricated samples.
    `TestResourceStaleThresholdsForConfigFollowAdaptiveBounds` and
    `TestAdaptiveNodeOfflineGraceSpansTheAdaptiveCycle` in
    `internal/monitoring/adaptive_resource_freshness_test.go`.
+   For the sequential TrueNAS and VMware platform pollers, `pulse_monitor_poll_inflight`
+   counts nonempty executing passes as `instance_type="truenas"` or
+   `instance_type="vmware"` from admission through result publication. This
+   includes TrueNAS recovery ingestion and its org-level cache rebuild. Empty
+   or pre-canceled passes do not count; cancellation does not subtract running
+   work until it returns. The labels contain no connection identities and do
+   not change watchdog, scheduling, or freshness decisions. The platform
+   cancellation tests in `platform_poller_lifecycle_truthfulness_test.go` scrape
+   while provider work is held and after return;
+   `TestVMwarePollInflightIncludesInventoryPublication` also checks after the
+   provider has returned but before its inventory is published.
+
    Periodic out-of-scheduler platform pollers (TrueNAS, VMware) share their
    lifecycle and config-resolution scaffold through
    `internal/monitoring/platform_poller_shared.go`: `startPollerLoop` owns
