@@ -3703,7 +3703,6 @@ func blockIdentityReplacement(t *testing.T, path string) func() {
 // Explicit launch configuration remains authoritative even if its optional ID
 // save fails. A stale file is not allowed to override flag/environment selection.
 func TestRunConfiguredAgentIDSaveFailureStillReachesConsumers(t *testing.T) {
-	t.Parallel()
 	for _, selector := range []string{"flag", "environment"} {
 		for _, shape := range []string{"default-directory", "selected-directory", "non-directory-parent", "write-blocked"} {
 			t.Run(selector+"/"+shape, func(t *testing.T) {
@@ -3858,7 +3857,6 @@ func TestRunConfiguredAgentIDWithoutSavedStateStillReachesConsumers(t *testing.T
 }
 
 func TestRunDerivedAgentIDRequiresPersistence(t *testing.T) {
-	t.Parallel()
 	for _, shape := range []string{"missing", "empty", "whitespace"} {
 		for _, enroll := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/enroll-%t", shape, enroll), func(t *testing.T) {
@@ -3926,7 +3924,6 @@ func TestRunDerivedAgentIDRequiresPersistence(t *testing.T) {
 }
 
 func TestRunMatchingReadOnlyAgentIDStillReachesConsumers(t *testing.T) {
-	t.Parallel()
 	for _, selector := range []string{"flag", "environment", "saved"} {
 		for _, marker := range []string{"synthetic-selected-id\n", " \n synthetic-selected-id\t\n"} {
 			t.Run(fmt.Sprintf("%s/whitespace-%t", selector, strings.HasPrefix(marker, " ")), func(t *testing.T) {
