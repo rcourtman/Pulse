@@ -39,3 +39,30 @@ it('reads only on request and discards a response after the tenant changes', asy
   );
   expect(screen.queryByText('old tenant log')).not.toBeInTheDocument();
 });
+
+it('explains when no containers have live log IDs instead of showing an empty selector', () => {
+  const withoutId = { id: 'orphan', name: 'orphan', docker: {} } as Resource;
+  render(() => <DockerLiveLogs hostId="east" enabled={true} containers={[withoutId]} />);
+  expect(
+    screen.getByText(
+      'No containers with live log IDs are currently reported for this application.',
+    ),
+  ).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Follow logs' })).not.toBeInTheDocument();
+});
+
+it('shows styled error notice on tail failure and following status when streaming', async () => {
+  read.mockRejectedValueOnce(new Error('Agent unreachable (timeout)'));
+  render(() => <DockerLiveLogs hostId="east" enabled={true} containers={[container]} />);
+  const panel = screen.getByText('Live container logs').closest('details')!;
+  panel.open = true;
+
+  await fireEvent.click(screen.getByRole('button', { name: 'Follow logs' }));
+  const alert = await screen.findByRole('alert');
+  expect(alert).toHaveTextContent('Agent unreachable (timeout)');
+
+  read.mockResolvedValueOnce({ lines: ['ready on :8080'], truncated: false });
+  await fireEvent.click(screen.getByRole('button', { name: 'Follow logs' }));
+  expect(await screen.findByText('Following web')).toBeInTheDocument();
+  expect(screen.getByText('ready on :8080')).toBeInTheDocument();
+});

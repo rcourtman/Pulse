@@ -1,7 +1,7 @@
 import { A, useNavigate, useSearchParams } from '@solidjs/router';
 import ChevronRightIcon from 'lucide-solid/icons/chevron-right';
 import LayersIcon from 'lucide-solid/icons/layers';
-import { For, Show, createEffect, createMemo, createSignal } from 'solid-js';
+import { For, Show, Suspense, createEffect, createMemo, createSignal, lazy } from 'solid-js';
 import { createStore, reconcile } from 'solid-js/store';
 import { filterChipStatusDot } from '@/components/shared/FilterBar';
 import { InlineNotice } from '@/components/shared/InlineNotice';
@@ -22,7 +22,7 @@ import {
 } from '@/features/platformPage/staleSourceSummary';
 import type { Resource, ResourceAvailabilityMeta } from '@/types/resource';
 import { buildDockerPath } from '@/routing/resourceLinks';
-import { formatAbsoluteTime } from '@/utils/format';
+import { formatAbsoluteTime, formatRelativeTime } from '@/utils/format';
 import {
   getAvailabilityProbeEndpointLabel,
   getAvailabilityProbePresentation,
@@ -39,8 +39,17 @@ import {
 } from './dockerComposeApplication';
 import { useDockerHostIdentities } from './dockerHostIdentity';
 import { dockerComposeMembership, summarizeStaleDockerApplicationHosts } from './dockerPageModel';
-import { DockerComposeDeployments } from './DockerComposeDeployments';
-import { DockerLiveLogs } from './DockerLiveLogs';
+// Loaded only when an operator opens an application detail view.
+const DockerComposeDeployments = lazy(() =>
+  import('./DockerComposeDeployments').then(({ DockerComposeDeployments }) => ({
+    default: DockerComposeDeployments,
+  })),
+);
+const DockerLiveLogs = lazy(() =>
+  import('./DockerLiveLogs').then(({ DockerLiveLogs }) => ({
+    default: DockerLiveLogs,
+  })),
+);
 import {
   DockerStaleCueBadge,
   DockerStaleDataCue,
@@ -243,6 +252,17 @@ function ApplicationDetail(props: { app: DockerComposeApplication; refresh: () =
   );
   const [events, setEvents] = createStore<ReturnType<typeof composeActivity>>([]);
   createEffect(() => setEvents(reconcile(composeActivity(props.app.containers))));
+  const readActivityNow = createMemo<() => number | undefined>(() =>
+    events.length > 0 ? useRelativeTimeNow() : () => undefined,
+  );
+  const activityVariantFor = (
+    event: ReturnType<typeof composeActivity>[number],
+  ): StatusIndicatorVariant => {
+    if (event.lines?.length) return 'danger';
+    if (event.message === 'Started') return 'success';
+    if (event.message === 'Exited') return 'muted';
+    return 'warning';
+  };
   const checks = createMemo(() =>
     props.app.containers.flatMap((container) =>
       attachedChecks(container).map((check) => ({ container, check })),
@@ -303,12 +323,14 @@ function ApplicationDetail(props: { app: DockerComposeApplication; refresh: () =
           </For>
         </ul>
       </section>
-      <DockerComposeDeployments runtime={props.app.hostId} project={props.app.project} />
-      <DockerLiveLogs
-        hostId={props.app.hostId}
-        enabled={props.app.host?.docker?.liveLogsEnabled === true}
-        containers={props.app.containers}
-      />
+      <Suspense>
+        <DockerComposeDeployments runtime={props.app.hostId} project={props.app.project} />
+        <DockerLiveLogs
+          hostId={props.app.hostId}
+          enabled={props.app.host?.docker?.liveLogsEnabled === true}
+          containers={props.app.containers}
+        />
+      </Suspense>
       <DockerContainersTable
         resources={props.app.containers}
         hosts={hosts()}
@@ -320,30 +342,59 @@ function ApplicationDetail(props: { app: DockerComposeApplication; refresh: () =
       />
       <section class="rounded-lg border border-border bg-surface p-4 text-sm">
         <h2 class="font-semibold">Recent activity</h2>
-        <ol class="divide-y divide-border">
+        <ol class="mt-1 divide-y divide-border">
           <For
             each={events}
             fallback={<li class="mt-2 text-muted">No timestamped activity reported.</li>}
           >
-            {(event) => (
-              <li class="py-2">
-                <time class="mr-3 text-xs text-muted" dateTime={new Date(event.time).toISOString()}>
-                  {formatAbsoluteTime(event.time)}
-                </time>
-                <span class="mr-2 break-all font-medium">{event.container}</span>
-                {event.message}
-                <Show when={event.lines}>
-                  {(lines) => (
-                    <details class="mt-1">
-                      <summary class="cursor-pointer">Last log lines</summary>
-                      <pre class="mt-2 max-h-64 overflow-auto rounded bg-surface-alt p-2 text-xs whitespace-pre-wrap wrap-anywhere">
-                        {lines().join('\n')}
-                      </pre>
-                    </details>
-                  )}
-                </Show>
-              </li>
-            )}
+            {(event) => {
+              const variant = () => activityVariantFor(event);
+              const relative = () => formatRelativeTime(event.time, { now: readActivityNow()() });
+              return (
+                <li class="py-2">
+                  <div class="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                    <StatusDot size="sm" variant={variant()} ariaHidden />
+                    <span class="break-all font-medium text-base-content">{event.container}</span>
+                    <span
+                      class={
+                        variant() === 'danger'
+                          ? 'font-medium text-red-700 dark:text-red-300'
+                          : variant() === 'warning'
+                            ? 'font-medium text-amber-700 dark:text-amber-300'
+                            : 'text-base-content'
+                      }
+                    >
+                      {event.message}
+                    </span>
+                    <time
+                      class="text-xs text-muted"
+                      dateTime={new Date(event.time).toISOString()}
+                      title={formatAbsoluteTime(event.time)}
+                    >
+                      <Show when={relative()} fallback={formatAbsoluteTime(event.time)}>
+                        {(rel) => (
+                          <>
+                            {rel()} · {formatAbsoluteTime(event.time)}
+                          </>
+                        )}
+                      </Show>
+                    </time>
+                  </div>
+                  <Show when={event.lines}>
+                    {(lines) => (
+                      <details class="mt-1.5 pl-4">
+                        <summary class="cursor-pointer rounded-xs text-xs font-medium text-muted hover:text-base-content focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500">
+                          Last log lines
+                        </summary>
+                        <pre class="mt-2 max-h-64 overflow-auto rounded bg-surface-alt p-2 font-mono text-xs whitespace-pre-wrap wrap-anywhere">
+                          {lines().join('\n')}
+                        </pre>
+                      </details>
+                    )}
+                  </Show>
+                </li>
+              );
+            }}
           </For>
         </ol>
       </section>
@@ -659,8 +710,13 @@ export function DockerApplications(props: {
       <Show
         when={selection()}
         fallback={
-          <div class="space-y-2">
-            <p>This application is missing from the current Docker inventory.</p>
+          <div class="space-y-2 rounded-lg border border-border bg-surface p-6 text-sm">
+            <p class="font-medium text-base-content">
+              This application is missing from the current Docker inventory.
+            </p>
+            <p class="text-muted">
+              It may have been stopped, removed, or reported under another host.
+            </p>
             <A
               href={applicationsPath}
               class="inline-flex items-center rounded-sm font-medium text-blue-600 hover:underline focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 dark:text-blue-400"

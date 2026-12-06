@@ -970,4 +970,77 @@ describe('DockerApplications', () => {
       vi.useRealTimers();
     }
   });
+
+  it('shows live-ticking relative ages and failure tone in Recent activity and cards missing apps', () => {
+    const start = Date.parse('2026-12-06T14:20:00Z');
+    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'], now: start });
+    try {
+      window.history.replaceState(
+        {},
+        '',
+        '/docker/applications?runtime=host-prod&project=media-stack',
+      );
+      const hosts: Resource[] = [makeHost('host-prod', 'host-prod')];
+      const containers: Resource[] = [
+        makeContainer({
+          id: 'docker:host-prod:api',
+          name: 'media-api',
+          docker: {
+            hostSourceId: 'host-prod',
+            containerId: 'cid-api',
+            labels: {
+              'com.docker.compose.project': 'media-stack',
+              'com.docker.compose.service': 'api',
+            },
+            startedAt: new Date(start - 20 * 60_000).toISOString(),
+            failureLog: {
+              capturedAt: new Date(start - 5 * 60_000).toISOString(),
+              reason: 'unhealthy',
+              lines: ['ERROR connection reset'],
+            },
+          },
+        }),
+      ];
+
+      render(() => (
+        <DockerHostIdentitiesProvider value={() => buildDockerHostIdentities(hosts)}>
+          <Router>
+            <Route
+              path="*"
+              component={() => (
+                <DockerApplications hosts={hosts} containers={containers} refresh={vi.fn()} />
+              )}
+            />
+          </Router>
+        </DockerHostIdentitiesProvider>
+      ));
+
+      const failureMessage = screen.getByText('Failure log captured');
+      expect(failureMessage).toHaveClass('text-red-700');
+      expect(screen.getByText(/5 mins ago/)).toBeInTheDocument();
+
+      vi.advanceTimersByTime(60_000);
+      expect(screen.getByText(/6 mins ago/)).toBeInTheDocument();
+
+      cleanup();
+      window.history.replaceState({}, '', '/docker/applications?runtime=host-prod&project=missing');
+      render(() => (
+        <DockerHostIdentitiesProvider value={() => buildDockerHostIdentities(hosts)}>
+          <Router>
+            <Route
+              path="*"
+              component={() => (
+                <DockerApplications hosts={hosts} containers={containers} refresh={vi.fn()} />
+              )}
+            />
+          </Router>
+        </DockerHostIdentitiesProvider>
+      ));
+      expect(
+        screen.getByText('It may have been stopped, removed, or reported under another host.'),
+      ).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

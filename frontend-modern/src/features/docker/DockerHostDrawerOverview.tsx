@@ -131,11 +131,31 @@ export function DockerHostDrawerManagement(props: { host: Resource }) {
   );
   const updatesAvailable = createMemo(() => docker()?.updatesAvailableCount ?? 0);
   const hostCommand = createMemo(() => docker()?.command as DockerHostCommandMeta | undefined);
+  const hostCommandStatus = createMemo(() => cleanText(hostCommand()?.status).toLowerCase());
   const hostCommandActive = createMemo(() =>
-    ['queued', 'dispatched', 'acknowledged', 'in_progress'].includes(
-      cleanText(hostCommand()?.status).toLowerCase(),
-    ),
+    ['queued', 'dispatched', 'acknowledged', 'in_progress'].includes(hostCommandStatus()),
   );
+  const hostCommandFailed = createMemo(() =>
+    ['failed', 'error', 'timed_out', 'timeout', 'expired'].includes(hostCommandStatus()),
+  );
+  const hostCommandCompleted = createMemo(() =>
+    ['completed', 'succeeded', 'success'].includes(hostCommandStatus()),
+  );
+  const hostCommandStatusClass = createMemo(() => {
+    if (hostCommandFailed()) return 'font-medium text-red-700 dark:text-red-300';
+    if (hostCommandActive()) return 'font-medium text-sky-700 dark:text-sky-300';
+    if (hostCommandCompleted()) return 'font-medium text-emerald-700 dark:text-emerald-300';
+    return undefined;
+  });
+  const hostCommandFailureReason = createMemo(() => {
+    const reason = cleanText(hostCommand()?.failureReason);
+    if (reason) return reason;
+    return hostCommandFailed() ? cleanText(hostCommand()?.message) : '';
+  });
+  const hostCommandNote = createMemo(() => {
+    if (hostCommandFailureReason()) return '';
+    return cleanText(hostCommand()?.message);
+  });
   const updateActions = useResourceDetailDrawerDockerActionsState({
     dockerHostSourceId: hostSourceId,
     dockerUpdatesAvailable: updatesAvailable,
@@ -145,7 +165,7 @@ export function DockerHostDrawerManagement(props: { host: Resource }) {
   const checkedAt = () => cleanText(docker()?.updatesLastCheckedAt);
   const checkedAtMillis = createMemo(() => {
     const parsed = Date.parse(checkedAt());
-    return Number.isFinite(parsed) ? parsed : null;
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
   });
 
   return (
@@ -168,11 +188,33 @@ export function DockerHostDrawerManagement(props: { host: Resource }) {
             <InfoCardKeyValueRow
               label={titleCase(cleanText(hostCommand()?.type).replace(/_/g, ' ') || 'Command')}
               value={titleCase(cleanText(hostCommand()?.status).replace(/_/g, ' ') || 'unknown')}
-              valueClass={hostCommandActive() ? 'text-sky-700 dark:text-sky-300' : undefined}
+              valueClass={hostCommandStatusClass()}
               valueTitle={hostCommand()?.failureReason || hostCommand()?.message || undefined}
             />
           </Show>
         </div>
+        <Show when={hostCommandFailureReason()}>
+          {(reason) => (
+            <InlineNotice
+              tone="danger"
+              role="alert"
+              class="mt-2"
+              data-testid="docker-host-command-error"
+            >
+              <span class="wrap-break-word">{reason()}</span>
+            </InlineNotice>
+          )}
+        </Show>
+        <Show when={hostCommandNote()}>
+          {(note) => (
+            <p
+              class="mt-1.5 text-[11px] text-muted wrap-break-word"
+              data-testid="docker-host-command-message"
+            >
+              {note()}
+            </p>
+          )}
+        </Show>
         <Show when={updateActions.dockerActionError()}>
           {(message) => (
             <InlineNotice tone="danger" role="alert" class="mt-2">
@@ -194,10 +236,11 @@ export function DockerHostDrawerManagement(props: { host: Resource }) {
             disabled={
               updateActions.dockerActionBusy() || updateActionsLoading() || hostCommandActive()
             }
+            aria-busy={updateActions.dockerActionBusy()}
             onClick={() => void updateActions.queueDockerUpdateCheck()}
             title={updateActionsLoading() ? 'Loading settings...' : undefined}
           >
-            Check updates
+            {updateActions.dockerActionBusy() ? 'Queuing check…' : 'Check updates'}
           </Button>
           <Show when={!updateAllHidden()}>
             <Button
