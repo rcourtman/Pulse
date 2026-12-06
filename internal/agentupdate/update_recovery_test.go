@@ -123,7 +123,6 @@ var helperRestartRollbackEvents = []string{"quarantine", "signature:signed-updat
 // and called os.Exit(1), so the failure was never reported and the restarted
 // agent began with an idle, error-free status.
 func TestCheckAndUpdateReportsRolledBackHelperRestartFailureWithoutExiting(t *testing.T) {
-	t.Parallel()
 	helper, u, exits := newHelperRecoveryUpdater(t, nil)
 
 	u.CheckAndUpdate(context.Background())
@@ -176,7 +175,6 @@ func TestCheckAndUpdateReportsStaleHandoffWhenClearFailsAfterRollback(t *testing
 // persisted pending handoff while this process runs the old one, so the exit
 // that hands over to the service manager is kept.
 func TestCheckAndUpdateExitsWhenHelperCannotRollBackRestartFailure(t *testing.T) {
-	t.Parallel()
 	helper, u, exits := newHelperRecoveryUpdater(t, errors.New("helper unavailable"))
 
 	u.CheckAndUpdate(context.Background())
