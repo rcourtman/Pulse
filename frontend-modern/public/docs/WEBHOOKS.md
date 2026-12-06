@@ -203,9 +203,17 @@ Apprise HTTP provides one).
 A terminal failure means **no further automatic retry**, not that the delivery
 was successful or its history was deleted. In **Alerts → Notifications**, use
 **Recent delivery activity** to check the destination, timestamp, failure class
-and HTTP status. A pending or held delivery is not a terminal failure; quiet
-hours and other delivery policies can postpone it. There is no fixed delivery
-deadline promised by the attempt count.
+and HTTP status. The list interleaves delivery attempts with held and deferred
+notification events newest first. When more than one category is present, use
+the outcome filters (**All**, **Failures & retries**, **Held & deferred**,
+**Sent**, and **Cancelled**) to narrow the list, with **Show all activity** to
+reset an empty filter view. Failed rows show their plain-language failure
+category (matching **Delivery rehearsal**) and attempt count when more than one
+attempt was made, held and deferred rows show their reason and explanation
+inline without hover, and grouped multi-alert deliveries expand to list every
+alert ID in the batch. A pending or held delivery is not a terminal failure.
+Quiet hours and other delivery policies can postpone it. There is no fixed
+delivery deadline promised by the attempt count.
 
 When a later live alert or recovery succeeds for the **exact same saved
 destination configuration**, Pulse can automatically re-queue up to 25 recent

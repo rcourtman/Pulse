@@ -268,6 +268,40 @@ class WebhookVerificationDocsTest(unittest.TestCase):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, text)
 
+    def test_recent_delivery_activity_and_rehearsal_diagnostics_match_source(self):
+        text = " ".join(DOC.read_text(encoding="utf-8").split())
+        delivery_log_card = (
+            ROOT / "frontend-modern/src/features/alerts/AlertDeliveryLogCard.tsx"
+        ).read_text(encoding="utf-8")
+        delivery_rehearsal = (
+            ROOT / "frontend-modern/src/features/alerts/AlertDeliveryRehearsal.tsx"
+        ).read_text(encoding="utf-8")
+
+        for marker, source in (
+            ("problems: 'Failures & retries'", delivery_log_card),
+            ("held: 'Held & deferred'", delivery_log_card),
+            ("sent: 'Sent'", delivery_log_card),
+            ("cancelled: 'Cancelled'", delivery_log_card),
+            ("Show all activity", delivery_log_card),
+            ("aria-expanded={isBatchExpanded(row.entry.notificationId)}", delivery_log_card),
+            ("{row.entry.attempts} attempts", delivery_log_card),
+            ("describeAlertEventReason(row.event.reason)", delivery_log_card),
+            ("getAlertDeliveryLogFailureClassLabel(failureClass())", delivery_rehearsal),
+        ):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, source)
+
+        for phrase in (
+            "The list interleaves delivery attempts with held and deferred notification events newest first.",
+            "outcome filters (**All**, **Failures & retries**, **Held & deferred**, **Sent**, and **Cancelled**)",
+            "**Show all activity** to reset an empty filter view",
+            "plain-language failure category (matching **Delivery rehearsal**) and attempt count when more than one attempt was made",
+            "held and deferred rows show their reason and explanation inline without hover",
+            "grouped multi-alert deliveries expand to list every alert ID in the batch",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, text)
+
 
 if __name__ == "__main__":
     unittest.main()
