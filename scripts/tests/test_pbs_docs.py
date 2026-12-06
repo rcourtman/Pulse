@@ -671,6 +671,42 @@ class PBSDocsTest(unittest.TestCase):
         self.assertIn("(no reading time reported)", summary)
         self.assertIn("Last ${options.sourceLabel} reading: ${list}.", summary)
 
+    def test_pbs_guide_documents_partial_collection_prometheus_metrics(self):
+        section = " ".join(
+            DOC.read_text(encoding="utf-8")
+            .split("### Stale PBS readings and unread datastore capacity\n", 1)[1]
+            .split("\n### ", 1)[0]
+            .replace("**", "")
+            .replace("`", "")
+            .split()
+        )
+        for phrase in (
+            "Partial PBS collection in Prometheus:",
+            'pulse_monitor_poll_total{instance_type="pbs", result="partial"}',
+            'instead of result="success" or result="error"',
+            "does not increment pulse_monitor_poll_errors_total",
+            "pulse_monitor_poll_last_success_timestamp still advances",
+            "node metrics, datastore discovery or status, namespace discovery, or enabled job health collection",
+            "A readable empty datastore list, expected optional endpoint limits",
+            "Count success and partial together for reachability.",
+            "Neither measures the separate background backup snapshot scan or proves a backup job passed.",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, section)
+
+        poller = (
+            ROOT / "internal/monitoring/monitor_pbs_pmg.go"
+        ).read_text(encoding="utf-8")
+        for needle in (
+            'InstanceType: "pbs",',
+            "Partial:      partial,",
+            "partial = partial || ds.Error != \"\"",
+            "pbs.JobEvidenceConfidencePartialError",
+            "pbs.JobEvidenceConfidencePartialPermission",
+        ):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, poller)
+
 
 if __name__ == "__main__":
     unittest.main()

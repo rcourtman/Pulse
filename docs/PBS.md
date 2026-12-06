@@ -713,6 +713,19 @@ polls from retained snapshots and unread datastores:
   `pulse_monitor_poll_inflight{instance_type="pbs"}` incremented until scheduler
   accounting, freshness accounting, and PBS publication return, so a poll
   waiting in finalization does not appear idle.
+- **Partial PBS collection in Prometheus:** In Prometheus
+  (`docs/monitoring/PROMETHEUS_METRICS.md`), a foreground poll that reaches PBS
+  but hits a read failure in node metrics, datastore discovery or status,
+  namespace discovery, or enabled job health collection increments
+  `pulse_monitor_poll_total{instance_type="pbs", result="partial"}` once for
+  that poll instead of `result="success"` or `result="error"`, and does not
+  increment `pulse_monitor_poll_errors_total`. Because PBS was reachable,
+  `pulse_monitor_poll_last_success_timestamp` still advances. A readable empty
+  datastore list, expected optional endpoint limits (such as node metrics
+  unavailable to an API token), or a failed PBS job reported cleanly as job
+  evidence do not by themselves make the poll partial. Count `success` and
+  `partial` together for reachability. Neither measures the separate background
+  backup snapshot scan or proves a backup job passed.
 - **Removed or excluded datastores:** When datastore discovery completes
   normally with no matching datastores (for example after all datastores are
   removed or excluded), Pulse clears the removed entries from unified storage
