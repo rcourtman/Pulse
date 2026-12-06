@@ -530,19 +530,21 @@ describe('ProLicensePanel', () => {
     expect(screen.getByRole('region', { name: 'Pulse Pro plan' })).toBeInTheDocument();
     expect(screen.getByRole('region', { name: 'Pulse Business plan' })).toBeInTheDocument();
     expect(screen.queryByText(/remote web access/i)).not.toBeInTheDocument();
-    // Team and estate value leads; Patrol follows. History is free on every plan.
+    // What Patrol does leads, then what a larger setup and a team add, in the
+    // order of the public Pro card. History is free on every plan.
     const highlightTexts = [
+      'Patrol acts on what it finds',
+      'Investigates each finding and explains the root cause',
+      'Fixes it your way: Ask first, Safe auto-fix, or Autopilot, then verifies the result',
+      'Uses your own LLM key or a local model',
+      'For larger setups',
+      'One place to configure every agent',
+      'Scheduled PDF and CSV reports',
+      'Commercial support, typically within two business days',
       'For your team',
       '3 named team seats',
       'Roles and permissions (RBAC)',
-      'Signed audit logging and SIEM webhooks',
-      'For larger estates',
-      'Scheduled PDF and CSV reports',
-      'Agent profiles for multi-host configuration',
-      'Commercial support, typically within two business days',
-      'Patrol',
-      'Patrol modes: Ask first, Safe auto-fix, or Autopilot',
-      'Patrol fixes issues and verifies the result',
+      'Signed audit log, with SIEM forwarding',
     ];
     expect(screen.getByText('$79/year')).toBeInTheDocument();
     expect(screen.getByText('$399/year')).toBeInTheDocument();

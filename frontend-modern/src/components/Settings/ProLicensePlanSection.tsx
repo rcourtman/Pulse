@@ -693,6 +693,14 @@ export const ProLicensePlanSection: Component<ProLicensePlanSectionProps> = (pro
                     )}
                   </For>
                 </div>
+                <Show when={card.runtimeNote}>
+                  <p
+                    class="border-t border-blue-100 px-5 py-3 text-xs text-muted dark:border-blue-900"
+                    data-testid="plan-card-runtime-note"
+                  >
+                    {card.runtimeNote}
+                  </p>
+                </Show>
               </section>
             )}
           </For>

@@ -3759,18 +3759,32 @@ default self-hosted benefit or a reason to put a paid prompt in front of
 ordinary users.
 The public offer, Pulse settings presentation, and Pulse Account handoff must
 also describe Community, Relay, and Pro as distinct jobs rather than an
-artificial feature ladder. Pro is the plan for small teams and larger estates
-(2026-10-21): its in-app comparison and public copy lead with team controls
-(named seats, RBAC, audit logging), reporting and agent profiles, external
-probes, and commercial support, with Patrol modes, Patrol fixes, and 90-day
-history following. Paid features for an organisation read as normal, while
-paid features an individual needs for their own setup read as a withheld free
-version (issue #1409), so Pro copy must not lead with individual-only value. The
+artificial feature ladder. Pro is the plan for larger setups and small teams
+(2026-12-06, replacing the 2026-10-21 order): its in-app comparison and the
+public Pro card lead with what Patrol does on a paid plan (investigating a
+finding, fixing it in the chosen mode, on the customer's own LLM key or a
+local model), then agent configuration in one place, scheduled reports and
+commercial support, then team controls (named seats, RBAC, the signed audit
+log). The 2026-10-21 order put team controls first because paid features an
+individual needs for their own setup can read as a withheld free version
+(issue #1409). That risk is unmeasured in either direction. What changed is
+usage: among paying installs, investigating a finding is the most-used paid
+capability, and Patrol's paid side is used at least as much as the team
+features, while buyers are still mostly larger setups. On Plans & Billing
+the Community card above the comparison lists what stays free, and the app
+and the public card must make the same pitch in the same order. The
 in-app comparison card on Plans & Billing presents that offer as one plan
 card: plan name, tagline, price and the primary purchase action in its
-header, then features grouped under "For your team", "For larger estates" and
-"Patrol and history". Groups and tagline come from
-`frontend-modern/src/utils/selfHostedPlans.ts`, not from component-local copy.
+header, then features grouped under "Patrol acts on what it finds", "For
+larger setups" and "For your team". On a community build each paid card ends
+with one line saying that the plan's features run on the Pulse Pro build and
+that the Plan tab switches the install, or gives the commands or download,
+after purchase. The line promises only what the Plan tab's switch card does,
+and is absent on the Pro build and when the server reports no build. Groups,
+tagline and that line come from
+`frontend-modern/src/utils/selfHostedPlans.ts` and
+`frontend-modern/src/utils/licensePresentation.ts`, not from component-local
+copy.
 Relay was retired on 2026-09-29 and existing Relay subscribers carry Pro
 entitlements, including Pulse Mobile pairing until the app retires. Retired Pro trial acquisition
 copy and dormant Cloud checkout catalogs must not reappear in the ordinary
