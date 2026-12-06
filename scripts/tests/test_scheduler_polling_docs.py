@@ -926,6 +926,61 @@ class SchedulerPollingDocsTest(unittest.TestCase):
         self.assertIn(expected_sched_and_api, sched_doc)
         self.assertIn(expected_sched_and_api, api_norm)
 
+    def test_api_help_documents_core_prometheus_staleness_queue_and_breaker_metrics(
+        self,
+    ) -> None:
+        metrics_src = (
+            ROOT / "internal/monitoring/metrics.go"
+        ).read_text(encoding="utf-8")
+        queue_metrics_src = (
+            ROOT / "internal/monitoring/poll_queue_metrics.go"
+        ).read_text(encoding="utf-8")
+
+        self.assertIn('"pulse_monitor_poll_staleness_seconds"', metrics_src)
+        self.assertIn('"pulse_monitor_node_poll_staleness_seconds"', metrics_src)
+        self.assertIn('"poll_last_success_timestamp"', metrics_src)
+        self.assertIn('"node_poll_last_success_timestamp"', metrics_src)
+        self.assertIn(
+            '"pulse_scheduler_queued_poll_overdue_seconds"', queue_metrics_src
+        )
+        self.assertIn('Name:      "queue_depth"', metrics_src)
+        self.assertIn('Name:      "queue_due_soon"', metrics_src)
+        self.assertIn('Name:      "dead_letter_depth"', metrics_src)
+        self.assertIn('"pulse_scheduler_breaker_state"', metrics_src)
+        self.assertIn(
+            "0=closed, 1=half-open, 2=open, -1=unknown", metrics_src
+        )
+        self.assertIn('"pulse_scheduler_breaker_failure_count"', metrics_src)
+        self.assertIn('"pulse_scheduler_breaker_retry_seconds"', metrics_src)
+        self.assertIn('Name:      "poll_total"', metrics_src)
+        self.assertIn('resultValue = "partial"', metrics_src)
+        self.assertIn('Name:      "node_poll_total"', metrics_src)
+
+        api_doc = (ROOT / "docs/API.md").read_text(encoding="utf-8")
+        help_api_doc = (ROOT / "frontend-modern/public/docs/API.md").read_text(
+            encoding="utf-8"
+        )
+        self.assertEqual(api_doc, help_api_doc)
+        api_norm = " ".join(api_doc.split())
+
+        for expected in (
+            "`pulse_monitor_poll_staleness_seconds` (`instance_type`, `instance`)",
+            "`pulse_monitor_node_poll_staleness_seconds` (`instance_type`, `instance`, `node`)",
+            "`-1` when no success has been recorded yet",
+            "`pulse_monitor_poll_last_success_timestamp`",
+            "`pulse_monitor_node_poll_last_success_timestamp`",
+            "`pulse_scheduler_queued_poll_overdue_seconds`",
+            "`pulse_scheduler_queue_depth` (`instance_type`)",
+            "`pulse_scheduler_queue_due_soon`",
+            "`pulse_scheduler_dead_letter_depth` (`instance_type`, `instance`)",
+            "`pulse_scheduler_breaker_state` (`instance_type`, `instance`, encoded as `0` closed, `1` half-open, `2` open, and `-1` unknown)",
+            "`pulse_scheduler_breaker_failure_count`",
+            "`pulse_scheduler_breaker_retry_seconds`",
+            "`pulse_monitor_poll_total` (`instance_type`, `instance`, `result` = `success`, `partial`, or `error`)",
+            "`pulse_monitor_node_poll_total` (`instance_type`, `instance`, `node`, `result` = `success` or `error`)",
+        ):
+            self.assertIn(expected, api_norm)
+
 
 if __name__ == "__main__":
     unittest.main()
