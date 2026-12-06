@@ -267,6 +267,47 @@ check.
   (`Last known progress:`) alongside `Restarted:` in UTC. See
   [Alerts API](API.md#-alerts) for the exact `/api/alerts/deadman/*` routes.
 
+## Alert intent policies and bulk threshold editing
+
+Operators tuning alert sensitivity on **Alerts → Thresholds**
+(`/alerts/thresholds`) have two guardrails that work alongside per-resource
+thresholds:
+
+- **Alert intent & grace:** the collapsible **Alert intent & grace** card
+  (**Configure policies** / **Hide policies**) shows a summary line while
+  collapsed listing active guest offline grace, availability grace,
+  operator-state honoring, backup-aware deferral, and resource override counts
+  (or `Using inherited alert behavior`). If loading fails, an inline **Retry**
+  action reloads the policy without reloading the page. Grace, post-backup
+  grace, and maximum backup deferral inputs take whole seconds (up to 30 days /
+  `2,592,000` seconds).
+- **Safe policy preview and override removal:** **Preview current policy**
+  evaluates the **saved** policy without mutating live alerts. An inline notice
+  warns to click **Save override** first when you have unsaved edits, and
+  preview applies to listed resources rather than child machine disks or
+  sensors. Preview results report **Would activate alert**, **Waiting in grace
+  period**, **Suppressed as expected transient**, or **Condition clear** with
+  effective grace and remaining durations, active operator-state or backup
+  contexts (with exact UTC timestamps on hover), and any backend warnings.
+  Deleting a saved per-resource override via **Remove override** requires inline
+  confirmation (**Confirm remove** / **Cancel**). See
+  [Alerts API](API.md#-alerts) for `/api/alerts/intent-policies` and
+  `/api/alerts/intent-policies/preview`.
+- **Bulk Edit Settings:** selecting rows in a Thresholds table and opening
+  **Bulk Edit Settings** stages overrides across Proxmox nodes/VMs/LXCs, Docker
+  containers, Agent hosts, Agent disks, and PBS servers while filtering each
+  staged metric to what the target resource supports (for example, `Disk %` on
+  Agent Disks, `Disk Temp °C` on Agent Hosts, and `CPU %` / `Memory %` on Docker
+  Containers and PBS Servers). Zero-column tables such as Kubernetes Namespaces
+  and vSphere Networks omit bulk edit. Untouched fields remain **Unchanged**.
+  **Apply to `<n>` item(s)** stays disabled until at least one threshold is
+  staged and every numeric input is within range (`1`–`100` for percentage
+  metrics, `20`–`120` for temperature sliders including **Disk Temp °C**,
+  `0.01`–`10000` for MB/s throughput metrics), displaying an inline range error
+  (`Enter a value between <min> and <max>.`) and per-metric **Clear** buttons.
+  Applying bulk edits marks the page dirty immediately so background refreshes
+  cannot overwrite your staged changes before you save.
+
 ## API and authorization
 
 Read routes require `monitoring:read` (or legacy `ai:execute`):

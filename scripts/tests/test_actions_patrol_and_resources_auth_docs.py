@@ -455,6 +455,81 @@ class ActionsPatrolAndResourcesAuthDocsTest(unittest.TestCase):
             with self.subTest(doc="OPERATIONAL_TRUST.md", token=doc_token):
                 self.assertIn(doc_token, doc)
 
+    def test_operational_trust_alert_intent_and_bulk_edit_match_runtime(self):
+        doc = normalized(TRUST_DOC)
+        intent_tsx = (
+            ROOT / "frontend-modern/src/features/alerts/AlertIntentPolicyPanel.tsx"
+        ).read_text(encoding="utf-8")
+        intent_pres = (
+            ROOT / "frontend-modern/src/utils/alertIntentPresentation.ts"
+        ).read_text(encoding="utf-8")
+        bulk_tsx = (
+            ROOT / "frontend-modern/src/components/Alerts/BulkEditDialog.tsx"
+        ).read_text(encoding="utf-8")
+        bulk_pres = (
+            ROOT / "frontend-modern/src/utils/alertBulkEditPresentation.ts"
+        ).read_text(encoding="utf-8")
+
+        for token in (
+            "Alert intent & grace",
+            "Configure policies",
+            "Hide policies",
+            "MAX_GRACE_SECONDS = 30 * 24 * 60 * 60",
+            "Preview checks the saved policy. Save override first to preview your edits.",
+            "Preview is available for listed resources, not machine disks or sensors.",
+            "Confirm remove",
+            "Remove override",
+            "Preview current policy",
+        ):
+            with self.subTest(source="AlertIntentPolicyPanel.tsx", token=token):
+                self.assertIn(token, intent_tsx)
+
+        for token in (
+            "would_activate: 'Would activate alert'",
+            "pending_grace: 'Waiting in grace period'",
+            "expected_transient: 'Suppressed as expected transient'",
+            "clear: 'Condition clear'",
+            "Using inherited alert behavior",
+        ):
+            with self.subTest(source="alertIntentPresentation.ts", token=token):
+                self.assertIn(token, intent_pres)
+
+        for token in (
+            "['disk temp °c', 'diskTemperature']",
+            "return { min: 1, max: 100, step: 1 };",
+            "return { min: 20, max: 120, step: 1 };",
+            "return { min: 0.01, max: 10000, step: 'any' };",
+            "if (stagedChangeCount() === 0 || invalidCount() > 0) return;",
+        ):
+            with self.subTest(source="BulkEditDialog.tsx", token=token):
+                self.assertIn(token, bulk_tsx)
+
+        for token in (
+            "ALERT_BULK_EDIT_DIALOG_TITLE = 'Bulk Edit Settings'",
+            "ALERT_BULK_EDIT_UNCHANGED_LABEL = 'Unchanged'",
+            "Enter a value between ${min} and ${max}.",
+        ):
+            with self.subTest(source="alertBulkEditPresentation.ts", token=token):
+                self.assertIn(token, bulk_pres)
+
+        for doc_token in (
+            "## Alert intent policies and bulk threshold editing",
+            "**Alert intent & grace** card",
+            "**Configure policies** / **Hide policies**",
+            "`Using inherited alert behavior`",
+            "`2,592,000` seconds",
+            "**Preview current policy**",
+            "**Would activate alert**, **Waiting in grace period**, **Suppressed as expected transient**, or **Condition clear**",
+            "**Remove override**",
+            "**Confirm remove** / **Cancel**",
+            "**Bulk Edit Settings**",
+            "`Disk Temp °C`",
+            "`0.01`–`10000`",
+            "`Enter a value between <min> and <max>.`",
+        ):
+            with self.subTest(doc="OPERATIONAL_TRUST.md", token=doc_token):
+                self.assertIn(doc_token, doc)
+
 
 if __name__ == "__main__":
     unittest.main()
