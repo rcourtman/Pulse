@@ -27,6 +27,7 @@ type PollMetrics struct {
 	schedulerQueueDepthByType *prometheus.GaugeVec
 	schedulerQueues           *pollQueueCollector
 	schedulerQueueWait        *prometheus.HistogramVec
+	availabilityRosterReads   *prometheus.CounterVec
 	workProgress              *pollWorkProgress
 	schedulerDeadLetterDepth  *prometheus.GaugeVec
 	schedulerDeadLetters      *pollDeadLetterCollector
@@ -176,6 +177,15 @@ func newPollMetrics(reg prometheus.Registerer) *PollMetrics {
 			},
 			[]string{"instance_type"},
 		),
+		availabilityRosterReads: prometheus.NewCounterVec(
+			prometheus.CounterOpts{
+				Namespace: "pulse",
+				Subsystem: "scheduler",
+				Name:      "availability_roster_reads_total",
+				Help:      "Completed Availability planning roster reads by result: error, empty, or targets.",
+			},
+			[]string{"result"},
+		),
 		workProgress: newPollWorkProgress(),
 		schedulerDeadLetterDepth: prometheus.NewGaugeVec(
 			prometheus.GaugeOpts{
@@ -195,6 +205,9 @@ func newPollMetrics(reg prometheus.Registerer) *PollMetrics {
 	for _, result := range []string{"published", "timeout", "error"} {
 		pm.vmwarePollResults.WithLabelValues(result)
 	}
+	for _, result := range []string{"error", "empty", "targets"} {
+		pm.availabilityRosterReads.WithLabelValues(result)
+	}
 	pm.schedulerQueues = newPollQueueCollector(pm)
 	pm.schedulerDeadLetters = newPollDeadLetterCollector(pm.schedulerDeadLetterDepth)
 
@@ -210,12 +223,28 @@ func newPollMetrics(reg prometheus.Registerer) *PollMetrics {
 		newPollFreshnessCollector(pm),
 		pm.schedulerQueues,
 		pm.schedulerQueueWait,
+		pm.availabilityRosterReads,
 		pm.workProgress,
 		pm.schedulerDeadLetters,
 		pm.schedulerBreakers,
 	)
 
 	return pm
+}
+
+// Record only the built-in planner's completed roster read, not catalog
+// lookups for cleanup or worker dispatch and not a check or admission result.
+func (pm *PollMetrics) recordAvailabilityRosterRead(targets int, err error) {
+	if pm == nil {
+		return
+	}
+	result := "targets"
+	if err != nil {
+		result = "error"
+	} else if targets == 0 {
+		result = "empty"
+	}
+	pm.availabilityRosterReads.WithLabelValues(result).Inc()
 }
 
 // pollFreshnessCollector exports timestamps and ages from the same snapshot,

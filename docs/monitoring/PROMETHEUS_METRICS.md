@@ -331,6 +331,7 @@ in the same window without changing a rule or sending a test notification.
 | `pulse_scheduler_poll_post_plan_age_seconds` | Gauge | Seconds since the oldest unfinished cycle entered post-planning work. Process-wide, without labels. Zero means no measurable post-planning work, not healthy monitoring. |
 | `pulse_scheduler_poll_phase_age_seconds` | Gauge | Seconds the oldest unfinished poll cycle or detached Availability plan has spent in each `phase`; zero if none. |
 | `pulse_scheduler_poll_phase_active` | Gauge | Number of unfinished poll cycles or detached Availability plans in each `phase`; zero if none. |
+| `pulse_scheduler_availability_roster_reads_total` | Counter | Completed Availability planning roster reads by `result`: `error`, `empty`, or `targets`. |
 | `pulse_scheduler_dead_letter_depth` | Gauge | Terminal poll entries still parked in running schedulers at scrape time, by `instance_type` and `instance`. |
 | `pulse_scheduler_breaker_state` | Gauge | `0`=Closed, `1`=Half-Open, `2`=Open, `-1`=Unknown. |
 | `pulse_scheduler_breaker_failure_count` | Gauge | Consecutive failure count. |
@@ -431,6 +432,17 @@ the two plans, then compare `pulse_monitor_poll_total` and
 returning results.
 Zero means no active planning wait is measured at scrape time,
 not that polling is healthy or that the watchdog heartbeat or alert rules ran.
+
+If local Availability readings stop and the phase gauge returns to zero,
+check `increase(pulse_scheduler_availability_roster_reads_total{result="error"}[10m])`
+over fresh scrapes of the same Pulse server. An increase means Pulse could
+not read the saved Availability catalog during planning. Check the server's
+configuration storage rather than assuming no checks were configured.
+Compare with `result="empty"` (the catalog was read but had no enabled local
+checks, including when all enabled checks run on agents) and
+`result="targets"` (the read found at least one enabled local check).
+The counter spans all workspaces on that process; it exposes no workspace or
+target identities. A read is not proof that any task was queued or a check ran.
 
 Also check `pulse_scheduler_poll_post_plan_age_seconds` on successive scrapes.
 If it rises, a cycle is still holding a slot after planning returned. It can
