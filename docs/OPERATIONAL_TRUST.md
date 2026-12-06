@@ -199,6 +199,34 @@ verdict badges, including read-only **Update**, **Current**, **Check failed**,
 details on hover, keyboard focus, tap, `Enter`, or `Space` (dismissible with
 `Escape` or blur) without expanding the parent table row.
 
+## Alert incident timelines, snooze, and history
+
+Operators investigating active or past alerts in **Alerts → Overview**
+(`/alerts/overview`) and **Alerts → History** (`/alerts/history`) read the same
+canonical incident records:
+
+- **Incident timelines** display one status badge per incident (showing open
+  acknowledged incidents as acknowledged rather than duplicating badges) and
+  keep loaded evidence on screen while **Refresh** (`Refresh timeline`) fetches
+  updates. **All** and **None** quick filters select or clear all event types,
+  and saving an incident note blocks duplicate overlapping submissions.
+- **Resource incidents** show readable alert-type and severity labels, surface
+  live last-breach details inline for open occurrences without requiring hover,
+  and provide an inline **Retry** control if loading fails. Expanding an
+  incident shows the 6 most recent matching events by default. When more events
+  match, use **Show all `<n>` events** and **Show last 6 events** to toggle the
+  full list.
+- **Per-alert snooze** in **Alerts → Overview** displays the target alert
+  subject (resource name and alert type) and the calculated local expiry time
+  beside each duration preset. The action tracks the live clock so **Resume**
+  returns to **Snooze** automatically once the snooze expires.
+- **Clearing alert history** under **Administrative Actions** in
+  **Alerts → History** via **Clear All History** opens an inline confirmation
+  panel (**Confirm Clear All History** / **Cancel**) warning that all historical
+  alert records will be permanently deleted, instead of a blocking browser
+  confirmation dialog, and prevents duplicate clear requests while clearing is
+  in progress.
+
 ## API and authorization
 
 Read routes require `monitoring:read` (or legacy `ai:execute`):

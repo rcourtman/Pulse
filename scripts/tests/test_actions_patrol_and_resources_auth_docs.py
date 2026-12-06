@@ -352,6 +352,55 @@ class ActionsPatrolAndResourcesAuthDocsTest(unittest.TestCase):
             with self.subTest(doc="OPERATIONAL_TRUST.md", token=doc_token):
                 self.assertIn(doc_token, doc)
 
+    def test_operational_trust_alert_incident_snooze_and_history_controls_match_runtime(self):
+        doc = normalized(TRUST_DOC)
+        timeline_tsx = (
+            ROOT / "frontend-modern/src/components/Alerts/IncidentTimelinePanel.tsx"
+        ).read_text(encoding="utf-8")
+        resource_incidents_tsx = (
+            ROOT / "frontend-modern/src/features/alerts/AlertResourceIncidentsPanel.tsx"
+        ).read_text(encoding="utf-8")
+        snooze_tsx = (
+            ROOT / "frontend-modern/src/features/alerts/AlertSnoozeAction.tsx"
+        ).read_text(encoding="utf-8")
+        admin_card_tsx = (
+            ROOT / "frontend-modern/src/features/alerts/AlertHistoryAdministrationCard.tsx"
+        ).read_text(encoding="utf-8")
+        admin_pres_ts = (
+            ROOT / "frontend-modern/src/utils/alertAdministrationPresentation.ts"
+        ).read_text(encoding="utf-8")
+
+        for source_name, source_text, token in (
+            ("IncidentTimelinePanel.tsx", timeline_tsx, 'aria-label="Refresh timeline"'),
+            ("IncidentTimelinePanel.tsx", timeline_tsx, "showQuickSelection"),
+            ("AlertResourceIncidentsPanel.tsx", resource_incidents_tsx, "const RECENT_EVENT_LIMIT = 6;"),
+            ("AlertResourceIncidentsPanel.tsx", resource_incidents_tsx, "Show last ${RECENT_EVENT_LIMIT} events"),
+            ("AlertResourceIncidentsPanel.tsx", resource_incidents_tsx, "Show all ${filteredEvents().length} events"),
+            ("AlertResourceIncidentsPanel.tsx", resource_incidents_tsx, "Retry"),
+            ("AlertSnoozeAction.tsx", snooze_tsx, "useRelativeTimeNow()"),
+            ("AlertSnoozeAction.tsx", snooze_tsx, "formatSnoozePresetExpiry"),
+            ("AlertHistoryAdministrationCard.tsx", admin_card_tsx, 'aria-label="Confirm clearing alert history"'),
+            ("alertAdministrationPresentation.ts", admin_pres_ts, "Confirm Clear All History"),
+            ("alertAdministrationPresentation.ts", admin_pres_ts, "Clear All History"),
+        ):
+            with self.subTest(source=source_name, token=token):
+                self.assertIn(token, source_text)
+
+        for doc_token in (
+            "## Alert incident timelines, snooze, and history",
+            "**Refresh** (`Refresh timeline`)",
+            "**All** and **None** quick filters",
+            "inline **Retry** control",
+            "6 most recent matching events",
+            "**Show all `<n>` events** and **Show last 6 events**",
+            "calculated local expiry time beside each duration preset",
+            "**Resume** returns to **Snooze** automatically once the snooze expires",
+            "**Clear All History**",
+            "**Confirm Clear All History** / **Cancel**",
+        ):
+            with self.subTest(doc="OPERATIONAL_TRUST.md", token=doc_token):
+                self.assertIn(doc_token, doc)
+
 
 if __name__ == "__main__":
     unittest.main()
