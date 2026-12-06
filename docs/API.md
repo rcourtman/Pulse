@@ -1864,7 +1864,31 @@ replacement's due time while an already-admitted `running` poll keeps its claim
 until it returns. Both local per-monitor workers and the process dispatcher
 also re-check claim retirement at the execution boundary before provider setup,
 so a target removed or replaced after dequeue or slot admission skips starting
-an obsolete poll while preserving any explicit replacement's own due time. Check the other paths separately with
+an obsolete poll while preserving any explicit replacement's own due time.
+
+For per-target freshness, queue pressure, circuit-breaker state, and attempt
+totals in Prometheus, check `pulse_monitor_poll_staleness_seconds`
+(`instance_type`, `instance`) and `pulse_monitor_node_poll_staleness_seconds`
+(`instance_type`, `instance`, `node`), which report seconds since the last
+successful poll (`-1` when no success has been recorded yet) alongside
+`pulse_monitor_poll_last_success_timestamp` and
+`pulse_monitor_node_poll_last_success_timestamp` at scrape time without taking
+monitor or provider locks. Check `pulse_scheduler_queued_poll_overdue_seconds`
+for the most overdue timestamped poll still waiting in running scheduler queues
+(`0` when none), paired with `pulse_scheduler_queue_depth` (`instance_type`),
+`pulse_scheduler_queue_due_soon`, and `pulse_scheduler_dead_letter_depth`
+(`instance_type`, `instance`). Circuit-breaker state is exported as
+`pulse_scheduler_breaker_state` (`instance_type`, `instance`, encoded as `0`
+closed, `1` half-open, `2` open, and `-1` unknown),
+`pulse_scheduler_breaker_failure_count`, and
+`pulse_scheduler_breaker_retry_seconds` (seconds remaining at scrape time until
+the last recorded retry deadline, or `0` when reached or unset, without
+advancing the breaker or admitting a retry). Completed poll totals are counted
+by `pulse_monitor_poll_total` (`instance_type`, `instance`, `result` =
+`success`, `partial`, or `error`) and `pulse_monitor_node_poll_total`
+(`instance_type`, `instance`, `node`, `result` = `success` or `error`).
+
+Check the other paths separately with
 [System Health](#system-health), [Active alerts](#active-alerts),
 [missing-data checks](FAQ.md#no-data-showing) and
 [outage detection](ALERTING.md#detect-an-outage-of-pulse-itself). Do not
