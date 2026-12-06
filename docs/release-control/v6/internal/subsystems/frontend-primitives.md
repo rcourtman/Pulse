@@ -7959,8 +7959,13 @@ runtime logic inline. Audit-log filter option labels must come from
 label primitive instead of hard-coded title-case strings in the settings shell.
 When the shared runtime-capabilities store reports `paid_runtime_required` for
 `audit_logging`, Settings navigation must keep the Audit Log surface reachable
-and the panel must render paid-runtime-required copy with the private Pulse Pro
-download action. The runtime mismatch is not a plan upsell and must not be
+and the panel must render paid-runtime-required copy with a `Switch to Pulse
+Pro` action that opens the Plan tab (`PRO_RUNTIME_SWITCH_HREF` in
+`frontend-modern/src/utils/pricingHandoff.ts`), which owns the in-place
+switch, the Docker commands and the downloads link. The hook must not use the
+runtime block's `action_url` as the destination: the download page asks for an
+activation key and a CPU architecture, and the Plan tab does not. The runtime
+mismatch is not a plan upsell and must not be
 hidden by ordinary missing-feature navigation filtering.
 Audit-log fetch failures must preserve the structured backend error object
 through `apiErrorFromResponse` and render customer-facing copy from
@@ -7998,8 +8003,9 @@ Slack, ntfy or email delivery (issue #1344 tried to add a Discord webhook
 here). The link is a plain anchor the app Router intercepts.
 The same paid-runtime-required route applies to Audit Webhooks: missing
 `audit_logging` caused by a community runtime must keep the panel reachable,
-hide normal upgrade-plan prompts, and present the private Pulse Pro runtime
-download action instead of describing the feature as an unlicensed Pro upsell.
+hide normal upgrade-plan prompts, and present the same `Switch to Pulse Pro`
+action to the Plan tab instead of describing the feature as an unlicensed Pro
+upsell. `useAuditLogPanelState.test.tsx` proves both hooks route there.
 
 The diagnostics settings surface now follows that same owner split.
 `frontend-modern/src/components/Settings/DiagnosticsPanel.tsx` stays the

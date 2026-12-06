@@ -1,20 +1,12 @@
 import { createMemo, Show } from 'solid-js';
-import DownloadIcon from 'lucide-solid/icons/download';
 import RefreshCwIcon from 'lucide-solid/icons/refresh-cw';
 import ShieldAlertIcon from 'lucide-solid/icons/shield-alert';
 import SettingsIcon from 'lucide-solid/icons/settings';
 import { AnimatedNumber } from '@/components/shared/AnimatedNumber';
-import { UpgradeButtonLink } from '@/components/shared/UpgradeLink';
-import { getUpgradeActionDestination } from '@/stores/licenseCommercial';
-import {
-  presentationPolicyHidesCommercialSurfaces,
-  presentationPolicyHidesUpgradePrompts,
-} from '@/stores/sessionPresentationPolicy';
 import { formatRelativeTime } from '@/utils/format';
 import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 import { getAIProviderDisplayName } from '@/utils/aiProviderPresentation';
 import { getPatrolSetupAction } from '@/utils/patrolRuntimeActions';
-import { getPatrolAutonomyAvailabilityPresentation } from './patrolAutonomyAvailability';
 import {
   resolvePatrolBlockedActionCause,
   type PatrolIntelligenceState,
@@ -38,16 +30,6 @@ export function PatrolIntelligenceBanners(props: { state: PatrolIntelligenceStat
     getPatrolSetupAction(
       resolvePatrolBlockedActionCause(state.blockedCause(), state.patrolReadiness()?.cause),
     ),
-  );
-  const autonomyAvailability = createMemo(() =>
-    getPatrolAutonomyAvailabilityPresentation({
-      autoFixLocked: state.autoFixLocked(),
-      commercialSurfacesHidden: presentationPolicyHidesCommercialSurfaces(),
-      upgradePromptsHidden: presentationPolicyHidesUpgradePrompts(),
-      runtimeCapabilityBlock: state.autoFixCapabilityBlock(),
-      runtime: state.licenseRuntimeIdentity(),
-      planUpgradeDestination: getUpgradeActionDestination('ai_autofix'),
-    }),
   );
   const shouldShowReadinessAction = createMemo(
     () => state.patrolReadiness()?.status !== 'not_ready',
@@ -105,38 +87,6 @@ export function PatrolIntelligenceBanners(props: { state: PatrolIntelligenceStat
               />
               Retry
             </button>
-          </div>
-        </div>
-      </Show>
-
-      <Show
-        when={
-          !presentationPolicyHidesUpgradePrompts() &&
-          state.licenseRequired() &&
-          autonomyAvailability().locked &&
-          autonomyAvailability().kind === 'runtime_locked' &&
-          !state.showBlockedBanner()
-        }
-      >
-        <div class="shrink-0 bg-blue-50 dark:bg-blue-900/25 border-b border-blue-200 dark:border-blue-800 px-3 py-2">
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <p class="text-xs text-blue-700 dark:text-blue-300">
-              <span class="font-semibold text-blue-900 dark:text-blue-100">
-                {autonomyAvailability().title}.
-              </span>{' '}
-              {autonomyAvailability().body}
-            </p>
-            <Show when={autonomyAvailability().destination?.href}>
-              <UpgradeButtonLink
-                destination={autonomyAvailability().destination!}
-                size="xs"
-                mobileFullWidth={false}
-                class="shrink-0"
-              >
-                <DownloadIcon class="h-3.5 w-3.5" />
-                {autonomyAvailability().actionLabel}
-              </UpgradeButtonLink>
-            </Show>
           </div>
         </div>
       </Show>

@@ -648,7 +648,14 @@ establish Compose mounts, tenant provisioning or installed provider recovery.
    first-class product state. A paid Pro, Pro Annual, Pro+, lifetime, or
    enterprise entitlement on a non-Pro or missing runtime identity must render
    the private Pulse Pro runtime handoff in the local Plans surface rather than
-   presenting as fully healthy. License-server support/admin payloads must
+   presenting as fully healthy. Feature surfaces that the runtime blocks
+   (Patrol mode, container update risk, Audit Log, Audit Webhooks) send the
+   operator to that same Plans surface through `PRO_RUNTIME_SWITCH_HREF` and
+   `PRO_RUNTIME_SWITCH_ACTION_LABEL` in
+   `frontend-modern/src/utils/pricingHandoff.ts`, so there is one place that
+   decides between the in-place switch, the Docker commands and the downloads
+   link, and no feature surface links to the download page itself.
+   License-server support/admin payloads must
    preserve the raw runtime build and expose a normalized `pro`, `community`,
    or `unknown` status so paid-runtime support triage does not depend on
    interpreting Docker tags, public release names, or customer screenshots.

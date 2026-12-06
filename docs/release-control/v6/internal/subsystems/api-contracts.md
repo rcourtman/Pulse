@@ -4695,7 +4695,12 @@ a new API state machine, queue contract, or verification-accounting field.
    new API field. A `paid_runtime_required` block is presentation input only:
    when the security-status presentation policy hides commercial surfaces,
    Patrol mode and container update risk both render their neutral lock and
-   the browser must not surface the block's Pro download URL
+   the browser must not surface the block's Pro download URL.
+   When commercial surfaces are shown, the block's `action_url` is still not
+   the destination: the Patrol header, Patrol settings and the audit panels
+   route a `paid_runtime_required` block to the Plan tab, which reads
+   `GET /api/updates/pro-runtime` and decides what the install can do. The
+   field stays in the payload for older clients
    and the Patrol run-record copy, so `finding_ids` remains the API-owned
    fail-closed scoping input while the frontend presents selected history as a
    Patrol run record instead of a generic findings filter or snapshot workflow

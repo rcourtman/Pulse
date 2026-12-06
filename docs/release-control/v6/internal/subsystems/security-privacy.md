@@ -3332,7 +3332,11 @@ failure. If `runtime-capabilities` blocks `audit_logging` with
 `paid_runtime_required`, Audit Log and Audit Webhooks may explain that the
 active Pro license needs the private Pulse Pro runtime, but they must not
 expose license keys, billing identity, or plan-upgrade copy as part of that
-security/privacy feature gate.
+security/privacy feature gate. The gate copy in `auditLogPresentation.ts` and
+`auditWebhookPresentation.ts` says the license is active, that the install is
+on the community runtime, and to switch the install to Pulse Pro; its action
+opens the Plan tab and never the download page, so the operator is not asked
+to enter an activation key on another site to reach a security surface.
 The Audit Webhooks panel also states its scope before any gate or endpoint
 list: these webhooks carry security events only, and alert delivery lives in
 alert notifications (`getAuditWebhookNotificationsSignpost`), so an operator

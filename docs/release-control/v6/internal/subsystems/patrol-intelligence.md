@@ -893,10 +893,18 @@ attention`, `approval needed`, `outcome verified`, `no active work`) instead
    Plan-gated Patrol capabilities share that one availability presentation:
    `patrolAutonomyAvailability.ts` owns the precedence (hidden commercial
    surfaces, then runtime lock, then plan lock) and the only action labels
-   (`Open Pro downloads`, `Plans & Billing`), while each capability supplies
-   its lock state and copy. Hidden commercial surfaces win over the runtime
+   (`Switch to Pulse Pro`, `Plans & Billing`), while each capability supplies
+   its lock state and copy. A runtime lock only exists for a capability the
+   licence already grants, so its action opens the Plan tab
+   (`PRO_RUNTIME_SWITCH_HREF`), which owns the in-place switch, the Docker
+   commands and the downloads link, and never the download page directly.
+   On the Patrol page that notice renders in the header itself, outside the
+   collapsed `Mode and automation` section, so a licensed install on the
+   Community runtime sees why it reads Watch only without opening anything.
+   The page says it once: `PatrolIntelligenceBanners.tsx` does not repeat it.
+   Hidden commercial surfaces win over the runtime
    lock, so demo and white-label sessions never see Pulse Pro runtime wording,
-   and every caller (the Patrol header, the Patrol banners and Patrol
+   and every caller (the Patrol header and Patrol
    settings) passes the session's real `presentationPolicyHidesCommercialSurfaces()`
    and `presentationPolicyHidesUpgradePrompts()` values instead of a constant.
    The Patrol settings Container update risk trigger (`ai_alerts`) uses

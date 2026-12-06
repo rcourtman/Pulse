@@ -50,7 +50,7 @@ describe('auditWebhookPresentation — branch coverage (batch 0718)', () => {
       });
       expect(copy).toEqual({
         title: 'Pulse Pro runtime required',
-        body: expect.stringContaining('private Pulse Pro runtime'),
+        body: expect.stringContaining('Switch this install to Pulse Pro'),
       });
       expect(copy.body).not.toContain('not enabled');
     });
@@ -62,7 +62,7 @@ describe('auditWebhookPresentation — branch coverage (batch 0718)', () => {
       });
       expect(copy).toEqual({
         title: 'Pulse Pro runtime required',
-        body: expect.stringContaining('Install the private Pulse Pro runtime'),
+        body: expect.stringContaining('Switch this install to Pulse Pro to deliver audit webhooks'),
       });
     });
 

@@ -239,7 +239,7 @@ describe('getAuditLogFeatureGateCopy (branch coverage)', () => {
   it('returns the Pro-runtime copy when paidRuntimeRequired is truthy', () => {
     expect(getAuditLogFeatureGateCopy({ paidRuntimeRequired: true })).toStrictEqual({
       title: 'Pulse Pro runtime required',
-      body: 'Your Pro license is active, but this install is running the community runtime. Install the private Pulse Pro runtime to use Audit Log and Audit Webhooks. Public GitHub releases and the public Docker image do not include those Pro runtime hooks.',
+      body: 'Your Pro license is active, but this install is running the community runtime. Switch this install to Pulse Pro to use Audit Log and Audit Webhooks. Your data and settings stay as they are.',
     });
   });
 

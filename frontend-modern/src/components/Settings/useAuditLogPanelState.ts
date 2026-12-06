@@ -14,6 +14,7 @@ import { getUpgradeActionDestination } from '@/stores/licenseCommercial';
 import { presentationPolicyHidesCommercialSurfaces } from '@/stores/sessionPresentationPolicy';
 import { getRuntimeCapabilityBlock, loadRuntimeCapabilities } from '@/stores/license';
 import { resolveUpgradeDestination } from '@/utils/upgradeNavigation';
+import { PRO_RUNTIME_SWITCH_ACTION_LABEL, PRO_RUNTIME_SWITCH_HREF } from '@/utils/pricingHandoff';
 import { getAuditLogFetchErrorMessage } from '@/utils/auditLogPresentation';
 
 export interface AuditEvent {
@@ -193,10 +194,11 @@ export const useAuditLogPanelState = (props: AuditLogPanelProps = {}) => {
   );
   const upgradeDestination = createMemo(() =>
     paidRuntimeRequired()
-      ? resolveUpgradeDestination(auditLoggingRuntimeBlock()?.action_url)
+      ? resolveUpgradeDestination(PRO_RUNTIME_SWITCH_HREF)
       : getUpgradeActionDestination('audit_logging'),
   );
-  const upgradeActionLabel = () => (paidRuntimeRequired() ? 'Download Pulse Pro' : 'View plans');
+  const upgradeActionLabel = () =>
+    paidRuntimeRequired() ? PRO_RUNTIME_SWITCH_ACTION_LABEL : 'View plans';
 
   const accessAllowed = () => auditLoggingEnabled() && props.canRead !== false;
   const currentReader = () => ({
