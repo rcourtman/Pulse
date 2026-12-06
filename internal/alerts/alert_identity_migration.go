@@ -52,6 +52,14 @@ func PlanAlertIdentityMigration(config AlertConfig, resources []unifiedresources
 		return plan
 	}
 
+	// There are no alias claims to resolve without overrides. Keep the
+	// version-only upgrade (and the nil vs. empty map shape), but don't scan
+	// every guest and datastore on each inventory refresh.
+	if len(config.Overrides) == 0 {
+		plan.plannedOverrides = cloneThresholdOverrides(config.Overrides)
+		return plan
+	}
+
 	original := cloneThresholdOverrides(config.Overrides)
 	working := config
 	working.Overrides = cloneThresholdOverrides(config.Overrides)
