@@ -652,7 +652,6 @@ func TestRound39_OversizedSystemSettingsSaveRejectedAndPreservesPreviousFile(t *
 // per-directory consent barriers, disk consent confirmation, or import fence
 // marker paths.
 func TestRound40_DotDataDirEnforcesConsentBarriersAndImportFenceMarkers(t *testing.T) {
-	t.Parallel()
 	workDir := t.TempDir()
 	t.Chdir(workDir)
 
@@ -773,7 +772,6 @@ func TestRound41_RestartRecoveredConsentFenceLatchesAcrossFailedCleanup(t *testi
 // the same data directory must share the exact same mu, systemSettingsMu, and
 // topologyMu directory locks.
 func TestRound41_RelativeAndAbsoluteHandlesShareMutexes(t *testing.T) {
-	t.Parallel()
 	dir := t.TempDir()
 	t.Chdir(dir)
 
@@ -1061,7 +1059,6 @@ func TestRound43_ImportTransactionUsesDurableReplaceForCommitAndRollback(t *test
 //  2. normalizeDirStateKeyPure never calls filepath.Abs/os.Getwd, while
 //     Config.BindCanonicalDirKeys resolves relative paths at binding time.
 func TestRound43_LockAuthEnvFilesSymlinkAndZeroSyscallRelativeDirKey(t *testing.T) {
-	t.Parallel()
 	root := t.TempDir()
 	realDir := filepath.Join(root, "real")
 	aliasDir := filepath.Join(root, "alias")
@@ -1111,7 +1108,6 @@ func TestRound43_LockAuthEnvFilesSymlinkAndZeroSyscallRelativeDirKey(t *testing.
 // relative-path handle must be visible to BOTH that handle's LockKey() and any
 // absolute-path handle targeting the same directory.
 func TestRound44_RelativePathImportFenceVisibleViaAbsoluteAndBoundHandle(t *testing.T) {
-	t.Parallel()
 	dir := t.TempDir()
 	t.Chdir(dir)
 
@@ -1136,7 +1132,6 @@ func TestRound44_RelativePathImportFenceVisibleViaAbsoluteAndBoundHandle(t *test
 // lock and version counter so an operator disable cannot be overwritten by
 // another handle.
 func TestRound44_HostMetadataStoreSharesStateAcrossRelativeAndAbsoluteAliases(t *testing.T) {
-	t.Parallel()
 	dir := t.TempDir()
 	t.Chdir(dir)
 
