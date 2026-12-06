@@ -75,6 +75,7 @@ func bothKeysExist(name string) (os.FileInfo, error) {
 // #3064: with an unrelated Ed25519 key present, a cluster whose pvecm trust
 // is the RSA key must still yield peer temperatures.
 func TestCollectClusterSensors_OffersEveryRootIdentity(t *testing.T) {
+	t.Parallel()
 	for _, trusted := range []string{"/root/.ssh/id_rsa", "/root/.ssh/id_ed25519"} {
 		t.Run(trusted, func(t *testing.T) {
 			var calls [][]string
@@ -108,6 +109,7 @@ func TestCollectClusterSensors_OffersEveryRootIdentity(t *testing.T) {
 }
 
 func TestCollectClusterSensors_WarnsOncePerPeerFailure(t *testing.T) {
+	t.Parallel()
 	var calls [][]string
 	var mu sync.Mutex
 	var logs syncBuffer
@@ -179,6 +181,7 @@ func TestCollectClusterSensors_WarnsOncePerPeerFailure(t *testing.T) {
 }
 
 func TestClassifyClusterPeerFailure(t *testing.T) {
+	t.Parallel()
 	expired, cancel := context.WithDeadline(context.Background(), time.Unix(0, 0))
 	defer cancel()
 	tests := []struct {

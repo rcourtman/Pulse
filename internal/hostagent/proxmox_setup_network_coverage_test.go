@@ -24,6 +24,7 @@ func (f roundTripFunc) RoundTrip(req *http.Request) (*http.Response, error) {
 }
 
 func TestProxmoxSetup_getIPThatReachesPulse(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name         string
 		pulseURL     string
@@ -158,6 +159,7 @@ func TestProxmoxSetup_getIPThatReachesPulse(t *testing.T) {
 }
 
 func TestProxmoxSetup_getIPForHostname(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name              string
 		hostname          string
@@ -247,6 +249,7 @@ func TestProxmoxSetup_getIPForHostname(t *testing.T) {
 }
 
 func TestProxmoxSetup_registerWithPulse(t *testing.T) {
+	t.Parallel()
 	t.Run("invalid pulse URL returns request creation error", func(t *testing.T) {
 		p := &ProxmoxSetup{
 			pulseURL: "http://bad host",

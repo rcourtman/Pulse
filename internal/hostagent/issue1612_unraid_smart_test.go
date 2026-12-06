@@ -58,6 +58,7 @@ func issue1612NativeStorage(t *testing.T, fixture issue1612Fixture) *agentshost.
 }
 
 func TestIssue1612NativeInventoryOverridesFalseAggregateMissingAndPreservesRealMissing(t *testing.T) {
+	t.Parallel()
 	fixture := loadIssue1612Fixture(t)
 	mdcmdPath := filepath.Join(t.TempDir(), "mdcmd")
 	if err := os.WriteFile(mdcmdPath, nil, 0o600); err != nil {
@@ -115,6 +116,7 @@ func TestIssue1612NativeInventoryOverridesFalseAggregateMissingAndPreservesRealM
 }
 
 func TestIssue1612DisksINIRemainsAvailableWhenMdcmdTimesOut(t *testing.T) {
+	t.Parallel()
 	fixture := loadIssue1612Fixture(t)
 	mdcmdPath := filepath.Join(t.TempDir(), "mdcmd")
 	if err := os.WriteFile(mdcmdPath, nil, 0o600); err != nil {
@@ -301,6 +303,7 @@ func assertIssue1612Command(t *testing.T, commands [][]string, device, deviceTyp
 }
 
 func TestIssue1612BuildReportCollectsNativeInventoryBeforeSMARTTimeout(t *testing.T) {
+	t.Parallel()
 	native := &agentshost.UnraidStorage{
 		ArrayStarted: true,
 		Disks: []agentshost.UnraidDisk{
@@ -369,6 +372,7 @@ func TestIssue1612BuildReportCollectsNativeInventoryBeforeSMARTTimeout(t *testin
 }
 
 func TestIssue1612AggregateFallbackStillPreservesErrorWhenNoNativeInventoryExists(t *testing.T) {
+	t.Parallel()
 	collector := &mockCollector{
 		goos: "linux",
 		statFn: func(name string) (os.FileInfo, error) {

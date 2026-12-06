@@ -12,6 +12,7 @@ import (
 )
 
 func TestClientRegister_NoLicenseToken(t *testing.T) {
+	t.Parallel()
 	client := NewClient(Config{}, ClientDeps{
 		LicenseTokenFunc: func() string { return "" },
 	}, zerolog.Nop())
@@ -26,6 +27,7 @@ func TestClientRegister_NoLicenseToken(t *testing.T) {
 }
 
 func TestClientRegister_ResponseErrorPaths(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name            string
 		sendResponse    func(t *testing.T, conn *websocket.Conn)
@@ -127,6 +129,7 @@ func TestClientRegister_ResponseErrorPaths(t *testing.T) {
 }
 
 func TestClientReadPump_ReturnsLicenseError(t *testing.T) {
+	t.Parallel()
 	relayServer := mockRelayServer(t, func(conn *websocket.Conn) {
 		frame, err := NewControlFrame(FrameError, 0, ErrorPayload{
 			Code:    ErrCodeLicenseInvalid,
@@ -173,6 +176,7 @@ func TestClientReadPump_ReturnsLicenseError(t *testing.T) {
 }
 
 func TestHandleKeyExchange_SigningFailureClosesChannel(t *testing.T) {
+	t.Parallel()
 	appEphemeral, err := GenerateEphemeralKeyPair()
 	if err != nil {
 		t.Fatalf("GenerateEphemeralKeyPair() error = %v", err)
@@ -218,6 +222,7 @@ func TestHandleKeyExchange_SigningFailureClosesChannel(t *testing.T) {
 }
 
 func TestHandleKeyExchange_RepeatedKeyExchangeClosesChannel(t *testing.T) {
+	t.Parallel()
 	identityPriv, _ := testIdentityKeyPair(t)
 	client := NewClient(Config{}, ClientDeps{
 		IdentityPrivateKey: identityPriv,

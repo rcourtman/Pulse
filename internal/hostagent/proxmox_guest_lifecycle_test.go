@@ -29,6 +29,7 @@ func boundProxmoxPayload(t *testing.T) agentexec.ProxmoxGuestLifecyclePayload {
 }
 
 func TestProxmoxGuestLifecycleExecutesOnlyFixedCatalogAndNumericVMID(t *testing.T) {
+	t.Parallel()
 	payload := boundProxmoxPayload(t)
 	manager := newProxmoxGuestLifecycleManager()
 	manager.now = func() time.Time { return time.Unix(100, 0).UTC() }
@@ -51,6 +52,7 @@ func TestProxmoxGuestLifecycleExecutesOnlyFixedCatalogAndNumericVMID(t *testing.
 }
 
 func TestProxmoxGuestLifecycleCancellationStopsMutationAndProducesBoundFailure(t *testing.T) {
+	t.Parallel()
 	payload := boundProxmoxPayload(t)
 	manager := newProxmoxGuestLifecycleManager()
 	started := make(chan struct{})
@@ -74,6 +76,7 @@ func TestProxmoxGuestLifecycleCancellationStopsMutationAndProducesBoundFailure(t
 }
 
 func TestProxmoxGuestLifecycleTerminalReceiptReplaysWithoutSecondMutation(t *testing.T) {
+	t.Parallel()
 	payload := boundProxmoxPayload(t)
 	client := &CommandClient{agentID: "agent-pve", logger: zerolog.Nop(), cancellableRequests: make(map[cancellableRequestKey]*cancellableRequestState)}
 	receipts, err := operationreceipt.Open(filepath.Join(t.TempDir(), "receipts.db"), hostOperationReceiptConfig())
@@ -134,6 +137,7 @@ func TestProxmoxGuestLifecycleTerminalReceiptReplaysWithoutSecondMutation(t *tes
 }
 
 func TestProxmoxGuestLifecycleCancellationBeforeHandlerRegistrationSkipsProviderAndPersistsReceipt(t *testing.T) {
+	t.Parallel()
 	payload := boundProxmoxPayload(t)
 	client := &CommandClient{agentID: "agent-pve", logger: zerolog.Nop(), cancellableRequests: make(map[cancellableRequestKey]*cancellableRequestState)}
 	receipts, err := operationreceipt.Open(filepath.Join(t.TempDir(), "receipts.db"), hostOperationReceiptConfig())

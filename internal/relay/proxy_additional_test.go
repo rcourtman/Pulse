@@ -35,6 +35,7 @@ func decodeProxyErrorMessage(t *testing.T, resp ProxyResponse) string {
 }
 
 func TestNewHTTPProxy_ConfiguresClients(t *testing.T) {
+	t.Parallel()
 	proxy := NewHTTPProxy("127.0.0.1:7655", zerolog.Nop())
 
 	if proxy.localAddr != "127.0.0.1:7655" {
@@ -63,6 +64,7 @@ func TestNewHTTPProxy_ConfiguresClients(t *testing.T) {
 }
 
 func TestHTTPProxy_HandleRequest_ErrorBranches(t *testing.T) {
+	t.Parallel()
 	logger := zerolog.Nop()
 
 	t.Run("rejects invalid base64 body", func(t *testing.T) {
@@ -143,6 +145,7 @@ func TestHTTPProxy_HandleRequest_ErrorBranches(t *testing.T) {
 }
 
 func TestNormalizeProxyRequestURIRejectsNonOriginRelativePaths(t *testing.T) {
+	t.Parallel()
 	for _, rawPath := range []string{
 		"http://169.254.169.254/latest/meta-data",
 		"//169.254.169.254/latest/meta-data",
@@ -156,6 +159,7 @@ func TestNormalizeProxyRequestURIRejectsNonOriginRelativePaths(t *testing.T) {
 }
 
 func TestNormalizeProxyRequestURIPreservesLocalPathAndQuery(t *testing.T) {
+	t.Parallel()
 	got, err := normalizeProxyRequestURI("api/resources?filter=http%3A%2F%2Fexample.test")
 	if err != nil {
 		t.Fatalf("normalizeProxyRequestURI() error = %v", err)

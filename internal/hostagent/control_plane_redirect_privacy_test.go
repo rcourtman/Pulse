@@ -19,6 +19,7 @@ import (
 // Exercise actual runtime consumers, not just CheckRedirect: net/http can put
 // Location in its own error wrapper, including when the URL cannot be parsed.
 func TestControlPlaneRedirectDiagnosticsStayPrivate(t *testing.T) {
+	t.Parallel()
 	const token = "synthetic-redirect-credential"
 	const secret = "synthetic-redirect-private"
 	for _, entry := range []string{"primary", "observer", "enrollment", "runner-cancel", "runner-revoke", "runner-activate"} {

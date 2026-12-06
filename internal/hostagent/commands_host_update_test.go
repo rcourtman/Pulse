@@ -143,6 +143,7 @@ func TestCommandClientHandlesTypedHostUpdateWithoutExecuteCommand(t *testing.T) 
 }
 
 func TestActionRunnerHealthSeparatesRegisteredFromActivated(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	healthPath := filepath.Join(dir, "health.json")
 	logger := zerolog.Nop()

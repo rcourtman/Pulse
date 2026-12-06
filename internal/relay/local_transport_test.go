@@ -31,6 +31,7 @@ func decodeProxyResponseBody(t *testing.T, resp ProxyResponse) string {
 // "Client sent an HTTP request to an HTTPS server" 400 for every proxied
 // request. With in-process dispatch the listener's scheme is irrelevant.
 func TestLocalHandlerDispatchWithTLSListener(t *testing.T) {
+	t.Parallel()
 	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		fmt.Fprintf(w, `{"uri":%q}`, r.URL.RequestURI())
@@ -74,6 +75,7 @@ func TestLocalHandlerDispatchWithTLSListener(t *testing.T) {
 }
 
 func TestLocalHandlerDispatchForwardsRequestDetails(t *testing.T) {
+	t.Parallel()
 	var seen struct {
 		method     string
 		requestURI string
@@ -124,6 +126,7 @@ func TestLocalHandlerDispatchForwardsRequestDetails(t *testing.T) {
 }
 
 func TestLocalHandlerDispatchStreamsSSE(t *testing.T) {
+	t.Parallel()
 	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		flusher, ok := w.(http.Flusher)
 		if !ok {
@@ -184,6 +187,7 @@ func TestLocalHandlerDispatchStreamsSSE(t *testing.T) {
 }
 
 func TestLocalHandlerDispatchRecoversFromHandlerPanic(t *testing.T) {
+	t.Parallel()
 	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		panic("boom")
 	})
@@ -205,6 +209,7 @@ func TestLocalHandlerDispatchRecoversFromHandlerPanic(t *testing.T) {
 // mark it as forwarded on both transports and both entry points, and the app
 // must not be able to replace or add forwarding headers of its own.
 func TestProxiedRequestsAreMarkedAsForwarded(t *testing.T) {
+	t.Parallel()
 	var seen http.Header
 	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		seen = r.Header.Clone()

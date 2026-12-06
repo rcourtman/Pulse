@@ -35,6 +35,7 @@ func realFSCollector() *mockCollector {
 }
 
 func TestEnroll_Success(t *testing.T) {
+	t.Parallel()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != enrollEndpoint {
 			t.Fatalf("unexpected path: %s", r.URL.Path)
@@ -119,6 +120,7 @@ func TestEnroll_Success(t *testing.T) {
 }
 
 func TestEnroll_PrefersAgentIDFromResponse(t *testing.T) {
+	t.Parallel()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(enrollResponse{
@@ -162,6 +164,7 @@ func TestEnroll_PrefersAgentIDFromResponse(t *testing.T) {
 }
 
 func TestEnroll_AlreadyEnrolled(t *testing.T) {
+	t.Parallel()
 	stateDir := t.TempDir()
 
 	// Write an existing runtime token.
@@ -198,6 +201,7 @@ func TestEnroll_AlreadyEnrolled(t *testing.T) {
 }
 
 func TestEnroll_403_SkipsEnrollment(t *testing.T) {
+	t.Parallel()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Forbidden", http.StatusForbidden)
 	}))
@@ -289,6 +293,7 @@ func TestEnroll_RetryThenSuccess(t *testing.T) {
 }
 
 func TestEnroll_ContextCancelled(t *testing.T) {
+	t.Parallel()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Service Unavailable", http.StatusServiceUnavailable)
 	}))
@@ -323,6 +328,7 @@ func TestEnroll_ContextCancelled(t *testing.T) {
 }
 
 func TestEnrollStatusError(t *testing.T) {
+	t.Parallel()
 	err := &enrollStatusError{StatusCode: 401}
 	expected := "enrollment returned HTTP 401"
 	if err.Error() != expected {
@@ -331,6 +337,7 @@ func TestEnrollStatusError(t *testing.T) {
 }
 
 func TestEnroll_401_PermanentFailure(t *testing.T) {
+	t.Parallel()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Unauthorized", http.StatusUnauthorized)
 	}))
@@ -361,6 +368,7 @@ func TestEnroll_401_PermanentFailure(t *testing.T) {
 }
 
 func TestEnroll_409_PermanentFailure(t *testing.T) {
+	t.Parallel()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Conflict", http.StatusConflict)
 	}))
@@ -391,6 +399,7 @@ func TestEnroll_409_PermanentFailure(t *testing.T) {
 }
 
 func TestEnroll_MissingRuntimeToken(t *testing.T) {
+	t.Parallel()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		// Return a response missing runtimeToken.
@@ -431,6 +440,7 @@ func enrollmentTestCollector(hostname string) *mockCollector {
 // runtime token and canonical agent ID, persisted where a restart finds them,
 // and must present the same host identity New would report under.
 func TestEnrollExchangesBootstrapTokenBeforeModulesStart(t *testing.T) {
+	t.Parallel()
 	var gotPayload enrollPayload
 	var gotAuth string
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -483,6 +493,7 @@ func TestEnrollExchangesBootstrapTokenBeforeModulesStart(t *testing.T) {
 // A monitoring-only install must not ask the server for command authority
 // during enrollment, matching the ceiling New applies.
 func TestEnrollHonoursMonitoringOnlyCommandCeiling(t *testing.T) {
+	t.Parallel()
 	var gotPayload enrollPayload
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		json.NewDecoder(r.Body).Decode(&gotPayload)
@@ -510,6 +521,7 @@ func TestEnrollHonoursMonitoringOnlyCommandCeiling(t *testing.T) {
 
 // A restart with a persisted runtime token must not contact the server again.
 func TestEnrollReusesPersistedRuntimeToken(t *testing.T) {
+	t.Parallel()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		t.Fatalf("persisted runtime token must not trigger an enrollment request")
 	}))
@@ -534,6 +546,7 @@ func TestEnrollReusesPersistedRuntimeToken(t *testing.T) {
 }
 
 func TestEnrollKeepsTokenTheServerSaysIsNotABootstrapToken(t *testing.T) {
+	t.Parallel()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Forbidden", http.StatusForbidden)
 	}))
@@ -554,6 +567,7 @@ func TestEnrollKeepsTokenTheServerSaysIsNotABootstrapToken(t *testing.T) {
 }
 
 func TestEnrollReturnsPermanentRejection(t *testing.T) {
+	t.Parallel()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "token already consumed", http.StatusConflict)
 	}))
@@ -571,6 +585,7 @@ func TestEnrollReturnsPermanentRejection(t *testing.T) {
 }
 
 func TestEnrollRequiresToken(t *testing.T) {
+	t.Parallel()
 	if _, err := Enroll(context.Background(), EnrollmentConfig{PulseURL: "http://127.0.0.1:7655"}); err == nil {
 		t.Fatal("Enroll() without a token succeeded")
 	}
@@ -579,6 +594,7 @@ func TestEnrollRequiresToken(t *testing.T) {
 // A restart that already holds a runtime token must not depend on host
 // discovery: Docker- or Kubernetes-only agents never needed it to start.
 func TestEnrollReusesPersistedRuntimeTokenWithoutHostDiscovery(t *testing.T) {
+	t.Parallel()
 	stateDir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(stateDir, runtimeTokenFile), []byte("persisted-runtime-tok"), 0600); err != nil {
 		t.Fatal(err)
@@ -606,6 +622,7 @@ func TestEnrollReusesPersistedRuntimeTokenWithoutHostDiscovery(t *testing.T) {
 // enrollment, so Enroll must present exactly the identity New reports under,
 // including Linux distribution detection and the architecture fallback.
 func TestEnrollPresentsTheIdentityNewReports(t *testing.T) {
+	t.Parallel()
 	collector := &mockCollector{
 		hostInfoFn: func(context.Context) (*gohost.InfoStat, error) {
 			return &gohost.InfoStat{
@@ -666,6 +683,7 @@ func TestEnrollPresentsTheIdentityNewReports(t *testing.T) {
 // metadata through a real synthetic /etc -> /usr/lib symlink. Neither the
 // reporter's Pi nor gopsutil's absolute-file heuristic is executed here.
 func TestEnrollAndReportUseDebianOSReleaseIdentity(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	for _, dir := range []string{"etc", "usr/lib"} {
 		if err := os.MkdirAll(filepath.Join(root, dir), 0700); err != nil {

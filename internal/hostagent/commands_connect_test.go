@@ -15,6 +15,7 @@ import (
 )
 
 func TestCommandClient_connectAndHandle_ExecutesCommandAndReturnsResult(t *testing.T) {
+	t.Parallel()
 	if testing.Short() {
 		t.Skip("skipping websocket integration test in short mode")
 	}
@@ -146,6 +147,7 @@ func TestCommandClient_connectAndHandle_ExecutesCommandAndReturnsResult(t *testi
 }
 
 func TestCommandClient_connectAndHandle_StopsOnContextCancel(t *testing.T) {
+	t.Parallel()
 	upgrader := websocket.Upgrader{CheckOrigin: func(*http.Request) bool { return true }}
 
 	registered := make(chan struct{})

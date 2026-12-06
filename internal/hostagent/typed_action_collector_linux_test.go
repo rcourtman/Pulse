@@ -18,6 +18,7 @@ import (
 // the service it is bound to. No sandbox property is added, dropped or
 // changed, for the status read and for the start.
 func TestCollectorTypedActionUnitDiffersFromTheRunnersOnlyInItsService(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		catalog typedActionCatalog
 		verb    string
@@ -78,6 +79,7 @@ func TestCollectorTypedActionUnitDiffersFromTheRunnersOnlyInItsService(t *testin
 }
 
 func TestSystemServiceFromCgroupAcceptsOnlyTheSystemManagersOwnService(t *testing.T) {
+	t.Parallel()
 	for content, want := range map[string]string{
 		"0::/system.slice/pulse-agent.service\n": "pulse-agent.service",
 		"12:pids:/system.slice/pulse-agent.service\n1:name=systemd:/system.slice/pulse-agent.service\n0::/system.slice/pulse-agent.service\n": "pulse-agent.service",
@@ -202,6 +204,7 @@ func TestCollectorTypedActionLauncherRefusesEverythingButProbeStatusAndStart(t *
 }
 
 func TestCollectorAndRunnerTypedActionUnitsDoNotShareAPrefix(t *testing.T) {
+	t.Parallel()
 	name, err := newTypedActionUnitName(typedActionCollectorUnitPrefix)
 	if err != nil {
 		t.Fatal(err)

@@ -10,6 +10,7 @@ import (
 )
 
 func TestNormalisePlatform(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name     string
 		platform string
@@ -83,6 +84,7 @@ func TestNormalisePlatform(t *testing.T) {
 }
 
 func TestGetReliableMachineID(t *testing.T) {
+	t.Parallel()
 	logger := zerolog.Nop()
 
 	mc := &mockCollector{}
@@ -173,6 +175,7 @@ func TestGetReliableMachineID(t *testing.T) {
 }
 
 func TestIsLXCContainer(t *testing.T) {
+	t.Parallel()
 	mc := &mockCollector{}
 
 	t.Run("/run/systemd/container detects lxc", func(t *testing.T) {

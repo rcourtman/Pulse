@@ -212,6 +212,7 @@ func TestIssue1653SmartctlPathOverride(t *testing.T) {
 }
 
 func TestIssue1653StandbyOSIsRecognized(t *testing.T) {
+	t.Parallel()
 	fallback := parseSMARTTextFallback("Device is in STANDBY (OS) mode")
 	if !fallback.Standby {
 		t.Fatal("STANDBY (OS) text was not recognized")
@@ -219,6 +220,7 @@ func TestIssue1653StandbyOSIsRecognized(t *testing.T) {
 }
 
 func TestIssue1653CommandErrorIncludesStderr(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("sh"); err != nil {
 		t.Skip("sh is unavailable")
 	}

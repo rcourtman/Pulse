@@ -32,6 +32,7 @@ func (e *branchcovTestErr) Error() string { return e.msg }
 // tests for the single substring "already exists", so every arm below drives
 // that one match against the normalisation rules plus the no-match path.
 func TestBranchcov0722R2IsAlreadyExistsOutput(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name string
 		in   string
@@ -66,6 +67,7 @@ func TestBranchcov0722R2IsAlreadyExistsOutput(t *testing.T) {
 // that *clientError is reachable via errors.As when wrapped, which is how the
 // caller at proxmox_setup.go:1473 decides to skip retries.
 func TestBranchcov0722R2ClientErrorError(t *testing.T) {
+	t.Parallel()
 	t.Run("FormatsStatusCodeAndBody", func(t *testing.T) {
 		ce := &clientError{statusCode: 404, body: `{"errors":["no such object"]}`}
 		want := `auto-register returned HTTP 404: {"errors":["no such object"]}`
@@ -110,6 +112,7 @@ func TestBranchcov0722R2ClientErrorError(t *testing.T) {
 // a present wrapped error and a nil wrapped error. errors.Is / errors.As are
 // asserted through the wrapper rather than by pointer comparison alone.
 func TestBranchcov0722R2PermanentErrorUnwrap(t *testing.T) {
+	t.Parallel()
 	t.Run("WrappedErrorPresent", func(t *testing.T) {
 		inner := &branchcovTestErr{msg: "malformed registration URL"}
 		pe := &permanentError{err: inner}
@@ -161,6 +164,7 @@ func TestBranchcov0722R2PermanentErrorUnwrap(t *testing.T) {
 // the source performs (lowercasing + /dev/ prefix stripping) is asserted
 // explicitly.
 func TestBranchcov0722R2AnnotateSMARTWithZFSPools(t *testing.T) {
+	t.Parallel()
 	t.Run("NilPoolsLeavesSliceUntouched", func(t *testing.T) {
 		data := []agentshost.DiskSMART{{Device: "sda"}, {Device: "sdb"}}
 		annotateSMARTWithZFSPools(data, nil)

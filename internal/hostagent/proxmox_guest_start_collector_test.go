@@ -131,6 +131,7 @@ func startCollectorSession(t *testing.T, node *collectorGuestRun, pingInterval t
 // then starts one through its own containment with a durable receipt. Pulse
 // refuses to send it a stop, a shutdown or a reboot.
 func TestRealServerCollectorStartsAStoppedGuestAndIsSentNothingElse(t *testing.T) {
+	t.Parallel()
 	node := &collectorGuestRun{}
 	prepared := 0
 	server, _, admission := startCollectorSession(t, node, 0, func(_ context.Context, supervisor typedActionSupervisor) (string, error) {
@@ -195,6 +196,7 @@ func TestRealServerCollectorStartsAStoppedGuestAndIsSentNothingElse(t *testing.T
 
 // A collector that cannot set up containment says why and is refused a start.
 func TestRealServerCollectorWithoutContainmentReportsWhyAndIsRefused(t *testing.T) {
+	t.Parallel()
 	node := &collectorGuestRun{}
 	server, client, admission := startCollectorSession(t, node, 0, func(context.Context, typedActionSupervisor) (string, error) {
 		return agentexec.ProxmoxGuestStartUnavailableNotSystemdService, errors.New("not running as pulse-agent.service")
@@ -218,6 +220,7 @@ func TestRealServerCollectorWithoutContainmentReportsWhyAndIsRefused(t *testing.
 
 // On a host that is not a Proxmox node the collector reports nothing at all.
 func TestCollectorOnAHostThatIsNotAProxmoxNodeReportsNothing(t *testing.T) {
+	t.Parallel()
 	node := &collectorGuestRun{}
 	server, _, _ := startCollectorSession(t, node, 0, func(context.Context, typedActionSupervisor) (string, error) {
 		return "", errCollectorTypedActionsNotApplicable
@@ -242,6 +245,7 @@ func readyCollectorManager(t *testing.T, commandsEnabled bool, node *collectorGu
 // The agent refuses stop, shutdown and reboot on its own, with containment
 // ready and commands enabled, before it reads or changes anything.
 func TestCollectorAgentRefusesStopShutdownAndRebootItself(t *testing.T) {
+	t.Parallel()
 	for _, verb := range []string{"stop", "shutdown", "reboot"} {
 		t.Run(verb, func(t *testing.T) {
 			node := &collectorGuestRun{running: true}
@@ -262,6 +266,7 @@ func TestCollectorAgentRefusesStopShutdownAndRebootItself(t *testing.T) {
 // A commands-off collector carries the launcher in its binary and still
 // refuses the typed message. Nothing it is sent starts a guest.
 func TestCommandsOffCollectorRefusesTheTypedGuestMessage(t *testing.T) {
+	t.Parallel()
 	logger := zerolog.Nop()
 	client := NewCommandClient(Config{PulseURL: "http://127.0.0.1:1", APIToken: "token", StateDir: t.TempDir(), EnableCommands: false, Logger: &logger}, "agent-pve", "pve.example.test", "linux", "test")
 	t.Cleanup(func() { _ = client.Close() })
@@ -316,6 +321,7 @@ func TestCommandsOffCollectorRefusesTheTypedGuestMessage(t *testing.T) {
 
 // The action runner keeps the whole guest catalog and its own containment.
 func TestActionRunnerClientKeepsItsOwnGuestLifecycleManager(t *testing.T) {
+	t.Parallel()
 	logger := zerolog.Nop()
 	stateDir := t.TempDir()
 	client := NewActionRunnerClient(ActionRunnerClientConfig{
@@ -334,6 +340,7 @@ func TestActionRunnerClientKeepsItsOwnGuestLifecycleManager(t *testing.T) {
 // The collector's catalog is the probe, a status read and a start. Everything
 // else in the closed catalog belongs to the action runner.
 func TestCollectorTypedActionCatalogIsProbeStatusAndStart(t *testing.T) {
+	t.Parallel()
 	type invocation struct {
 		catalog typedActionCatalog
 		name    string
@@ -376,6 +383,7 @@ func TestCollectorTypedActionCatalogIsProbeStatusAndStart(t *testing.T) {
 // preparing stops this collector's stale units, which must not happen while
 // one of them could be running a start.
 func TestCollectorTypedActionsPrepareOnceAndRetryOnlyAfterFailure(t *testing.T) {
+	t.Parallel()
 	containment := newCollectorTypedActions(t.TempDir(), zerolog.Nop())
 	attempts := 0
 	fail := true
@@ -419,6 +427,7 @@ func TestCollectorTypedActionsPrepareOnceAndRetryOnlyAfterFailure(t *testing.T) 
 // does not wait with it: the command session connects without guest start,
 // and the next registration reports what the preparation found.
 func TestCollectorRegistrationDoesNotWaitForASlowContainmentProbe(t *testing.T) {
+	t.Parallel()
 	containment := newCollectorTypedActions(t.TempDir(), zerolog.Nop())
 	containment.wait = 20 * time.Millisecond
 	release := make(chan struct{})
@@ -466,6 +475,7 @@ func TestCollectorRegistrationDoesNotWaitForASlowContainmentProbe(t *testing.T) 
 // containment, so a new client does not prepare again, which would stop units
 // an old client's start may still be using.
 func TestCommandClientsOfOneStateDirShareOneContainment(t *testing.T) {
+	t.Parallel()
 	logger := zerolog.Nop()
 	stateDir := t.TempDir()
 	build := func(dir string) *CommandClient {
@@ -502,6 +512,7 @@ func TestCommandClientsOfOneStateDirShareOneContainment(t *testing.T) {
 // answer, and the next start runs. The session is never dropped, so nothing
 // running on it is interrupted.
 func TestRealServerCollectorRestatesGuestStartOnTheLiveSession(t *testing.T) {
+	t.Parallel()
 	const pingInterval = 20 * time.Millisecond
 
 	node := &collectorGuestRun{}
@@ -553,6 +564,7 @@ func TestRealServerCollectorRestatesGuestStartOnTheLiveSession(t *testing.T) {
 // A short fixture cadence belongs to that client only. Other clients, including
 // one with a nonpositive override, keep the production 30-second interval.
 func TestCollectorPingCadenceIsClientLocal(t *testing.T) {
+	t.Parallel()
 	for _, interval := range []time.Duration{0, -time.Second} {
 		t.Run(interval.String(), func(t *testing.T) {
 			var ready atomic.Bool
@@ -593,6 +605,7 @@ func TestCollectorPingCadenceIsClientLocal(t *testing.T) {
 // connection. A ping loop that outlived its connection says nothing about the
 // session that replaced it.
 func TestRestateGuestStartIsForTheLiveCollectorConnectionOnly(t *testing.T) {
+	t.Parallel()
 	logger := zerolog.Nop()
 	stale := &websocket.Conn{}
 

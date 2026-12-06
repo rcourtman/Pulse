@@ -220,6 +220,7 @@ func TestIssue1595CollectSMARTLocalPreservesTwentyFourSASDisksAcrossTwoHBAs(t *t
 }
 
 func TestIssue1595DiskIOAssociationMarksSharedControllerTargetsUnsupported(t *testing.T) {
+	t.Parallel()
 	smart := []agentshost.DiskSMART{
 		{Device: "sda [megaraid,0]", Controller: "sda", Target: "megaraid,0"},
 		{Device: "sda [megaraid,1]", Controller: "sda", Target: "megaraid,1"},

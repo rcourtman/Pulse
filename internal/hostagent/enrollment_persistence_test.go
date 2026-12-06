@@ -72,6 +72,7 @@ func (c *failingEnrollmentSaveCollector) WritePrivateStateFile(path string, data
 }
 
 func TestEnrollmentSaveFailureDoesNotReleaseAuthority(t *testing.T) {
+	t.Parallel()
 	for _, entry := range []string{"pre-module", "legacy-loop", "legacy-run"} {
 		for _, file := range []string{runtimeTokenFile, "agent-id"} {
 			for _, operation := range []string{"mkdir", "directory-mode", "publish", "file-mode"} {
@@ -183,6 +184,7 @@ func assertEnrollmentSaveError(t *testing.T, err error, file, logs string) {
 }
 
 func TestEnrollmentRealPublicationFailureIsTerminal(t *testing.T) {
+	t.Parallel()
 	for _, file := range []string{runtimeTokenFile, "agent-id"} {
 		t.Run(file, func(t *testing.T) {
 			dir := t.TempDir()
@@ -225,6 +227,7 @@ func TestEnrollmentRealPublicationFailureIsTerminal(t *testing.T) {
 }
 
 func TestEnrollmentSavedTokenDoesNotRequireAnotherSave(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, runtimeTokenFile), []byte("synthetic-saved-runtime"), 0600); err != nil {
 		t.Fatal(err)
@@ -238,6 +241,7 @@ func TestEnrollmentSavedTokenDoesNotRequireAnotherSave(t *testing.T) {
 }
 
 func TestEnrollmentPersistenceNeedsConfiguredStateDirectory(t *testing.T) {
+	t.Parallel()
 	a := &Agent{collector: &mockCollector{}, logger: zerolog.Nop()}
 	if err := a.persistRuntimeToken("synthetic-runtime"); err == nil {
 		t.Error("missing credential destination was accepted as a saved token")

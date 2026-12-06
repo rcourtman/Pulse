@@ -10,6 +10,7 @@ import (
 )
 
 func TestHostUpdateStoreFailurePrecedesPackageManagerMutation(t *testing.T) {
+	t.Parallel()
 	manager := newPackageUpdateManager("linux", newPackageManagerLease())
 	calls := 0
 	manager.run = func(context.Context, []string, string, ...string) packageUpdateCommandResult {

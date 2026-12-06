@@ -38,6 +38,7 @@ const issue1626SquidStatusJSON = `{
 }`
 
 func TestIssue1626ParseCephStatusSquidSchema(t *testing.T) {
+	t.Parallel()
 	status, err := parseCephStatus([]byte(issue1626SquidStatusJSON))
 	if err != nil {
 		t.Fatalf("parseCephStatus returned error: %v", err)
@@ -100,6 +101,7 @@ func TestIssue1626CollectCephSquidSchema(t *testing.T) {
 
 // Legacy (pre-Quincy) payloads with mons/standbys arrays must keep working.
 func TestIssue1626ParseCephStatusLegacySchemaUnchanged(t *testing.T) {
+	t.Parallel()
 	legacy := []byte(`{
 	  "fsid": "legacy-fsid",
 	  "health": {"status": "HEALTH_OK", "checks": {}},

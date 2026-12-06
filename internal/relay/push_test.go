@@ -9,6 +9,7 @@ import (
 )
 
 func TestCanonicalActionOutcomeNotificationMatrix(t *testing.T) {
+	t.Parallel()
 	executions := []unifiedresources.ActionExecutionStatus{unifiedresources.ActionExecutionNotRun, unifiedresources.ActionExecutionSucceeded, unifiedresources.ActionExecutionFailed, unifiedresources.ActionExecutionInconclusive}
 	verificationClasses := map[unifiedresources.ActionVerificationStatus][]unifiedresources.ActionEvidenceClass{
 		unifiedresources.ActionVerificationNotAttempted: {unifiedresources.ActionEvidenceNone},
@@ -43,6 +44,7 @@ func TestCanonicalActionOutcomeNotificationMatrix(t *testing.T) {
 }
 
 func TestMobileCompatibilityPushActionVocabulary(t *testing.T) {
+	t.Parallel()
 	want := []string{
 		"view_finding",
 		"view_alert",
@@ -63,6 +65,7 @@ func TestMobileCompatibilityPushActionVocabulary(t *testing.T) {
 }
 
 func TestNewPatrolFindingNotification(t *testing.T) {
+	t.Parallel()
 	t.Run("warning finding", func(t *testing.T) {
 		n := NewPatrolFindingNotification("finding-123", "warning", "performance", "High CPU usage detected")
 
@@ -102,6 +105,7 @@ func TestNewPatrolFindingNotification(t *testing.T) {
 }
 
 func TestNewExternalProbeUnavailableNotification(t *testing.T) {
+	t.Parallel()
 	n := NewExternalProbeUnavailableNotification(" alert-123 ")
 	if n.Type != PushTypeExternalProbeOffline || n.Priority != PushPriorityHigh {
 		t.Fatalf("notification posture = %#v", n)
@@ -121,6 +125,7 @@ func TestNewExternalProbeUnavailableNotification(t *testing.T) {
 }
 
 func TestNewAlertFiredNotification(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name     string
 		severity string
@@ -150,6 +155,7 @@ func TestNewAlertFiredNotification(t *testing.T) {
 }
 
 func TestAlertMinimumSeverityRouting(t *testing.T) {
+	t.Parallel()
 	if !AlertMeetsMinimumSeverity("info", AlertMinimumSeverityAll) {
 		t.Fatal("all-alert policy excluded an informational alert")
 	}
@@ -168,6 +174,7 @@ func TestAlertMinimumSeverityRouting(t *testing.T) {
 }
 
 func TestNewApprovalRequestNotification(t *testing.T) {
+	t.Parallel()
 	t.Run("with risk level", func(t *testing.T) {
 		n := NewApprovalRequestNotification("approval-789", "Fix disk space", "high")
 
@@ -198,6 +205,7 @@ func TestNewApprovalRequestNotification(t *testing.T) {
 }
 
 func TestNewActionDecisionNotificationUsesCanonicalActionIdentity(t *testing.T) {
+	t.Parallel()
 	n := NewActionDecisionNotification("act-123", "Restart unhealthy workload")
 	if n.Type != PushTypeApprovalRequest || n.Priority != PushPriorityHigh {
 		t.Fatalf("notification posture = %#v", n)
@@ -214,6 +222,7 @@ func TestNewActionDecisionNotificationUsesCanonicalActionIdentity(t *testing.T) 
 }
 
 func TestNewFixCompletedNotification(t *testing.T) {
+	t.Parallel()
 	t.Run("success", func(t *testing.T) {
 		n := NewFixCompletedNotification("finding-100", "Cleared disk space", true)
 
@@ -244,6 +253,7 @@ func TestNewFixCompletedNotification(t *testing.T) {
 }
 
 func TestNewActionOutcomeNotificationIsHonestAboutVerification(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		status string
 		body   string
@@ -261,6 +271,7 @@ func TestNewActionOutcomeNotificationIsHonestAboutVerification(t *testing.T) {
 }
 
 func TestNotificationTruncation(t *testing.T) {
+	t.Parallel()
 	longTitle := strings.Repeat("A", 200)
 	n := NewPatrolFindingNotification("id", "warning", "capacity", longTitle)
 
@@ -281,6 +292,7 @@ func TestNotificationTruncation(t *testing.T) {
 }
 
 func TestSanitizeTitle(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name  string
 		input string
@@ -374,6 +386,7 @@ func TestSanitizeTitle(t *testing.T) {
 }
 
 func TestSanitizeTitleInBuilders(t *testing.T) {
+	t.Parallel()
 	// Verify that all builder functions apply sanitization
 	n1 := NewPatrolFindingNotification("id", "warning", "performance", "High CPU on node-prod-1")
 	if strings.Contains(n1.Title, "node-prod-1") {

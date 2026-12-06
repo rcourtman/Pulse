@@ -13,6 +13,7 @@ import (
 )
 
 func TestGenerateEphemeralKeyPair(t *testing.T) {
+	t.Parallel()
 	key1, err := GenerateEphemeralKeyPair()
 	if err != nil {
 		t.Fatalf("GenerateEphemeralKeyPair: %v", err)
@@ -31,6 +32,7 @@ func TestGenerateEphemeralKeyPair(t *testing.T) {
 }
 
 func TestDeriveChannelKeys_Roundtrip(t *testing.T) {
+	t.Parallel()
 	instancePriv, err := GenerateEphemeralKeyPair()
 	if err != nil {
 		t.Fatal(err)
@@ -79,6 +81,7 @@ func TestDeriveChannelKeys_Roundtrip(t *testing.T) {
 }
 
 func TestDeriveChannelKeys_DecryptsMobileAppVector(t *testing.T) {
+	t.Parallel()
 	decodeHex := func(label, value string) []byte {
 		t.Helper()
 		decoded, err := hex.DecodeString(value)
@@ -120,6 +123,7 @@ func TestDeriveChannelKeys_DecryptsMobileAppVector(t *testing.T) {
 }
 
 func TestDeriveKeyUsesRelayDomainSalt(t *testing.T) {
+	t.Parallel()
 	secret := []byte("shared-secret-for-relay-kdf")
 	info := hkdfInfoAppToInstance
 
@@ -150,6 +154,7 @@ func TestDeriveKeyUsesRelayDomainSalt(t *testing.T) {
 }
 
 func TestChannelEncryption_IncrementingNonce(t *testing.T) {
+	t.Parallel()
 	instancePriv, _ := GenerateEphemeralKeyPair()
 	appPriv, _ := GenerateEphemeralKeyPair()
 
@@ -179,6 +184,7 @@ func TestChannelEncryption_IncrementingNonce(t *testing.T) {
 }
 
 func TestChannelEncryption_ReplayRejected(t *testing.T) {
+	t.Parallel()
 	instancePriv, _ := GenerateEphemeralKeyPair()
 	appPriv, _ := GenerateEphemeralKeyPair()
 
@@ -211,6 +217,7 @@ func TestChannelEncryption_ReplayRejected(t *testing.T) {
 }
 
 func TestChannelEncryption_OutOfOrderNonceRejected(t *testing.T) {
+	t.Parallel()
 	instancePriv, _ := GenerateEphemeralKeyPair()
 	appPriv, _ := GenerateEphemeralKeyPair()
 
@@ -245,6 +252,7 @@ func TestChannelEncryption_OutOfOrderNonceRejected(t *testing.T) {
 }
 
 func TestChannelEncryption_TamperedCiphertext(t *testing.T) {
+	t.Parallel()
 	instancePriv, _ := GenerateEphemeralKeyPair()
 	appPriv, _ := GenerateEphemeralKeyPair()
 
@@ -268,6 +276,7 @@ func TestChannelEncryption_TamperedCiphertext(t *testing.T) {
 }
 
 func TestSignAndVerifyKeyExchange(t *testing.T) {
+	t.Parallel()
 	// Generate identity keypair
 	privB64, pubB64, _, err := GenerateIdentityKeyPair()
 	if err != nil {
@@ -307,6 +316,7 @@ func TestSignAndVerifyKeyExchange(t *testing.T) {
 }
 
 func TestMarshalUnmarshalKeyExchangePayload(t *testing.T) {
+	t.Parallel()
 	// With signature
 	pub := bytes.Repeat([]byte{0xAA}, 32)
 	sig := bytes.Repeat([]byte{0xBB}, 64)
@@ -344,6 +354,7 @@ func TestMarshalUnmarshalKeyExchangePayload(t *testing.T) {
 }
 
 func TestDeriveChannelKeys_DirectionalKeys(t *testing.T) {
+	t.Parallel()
 	instancePriv, _ := GenerateEphemeralKeyPair()
 	appPriv, _ := GenerateEphemeralKeyPair()
 
@@ -371,6 +382,7 @@ func TestDeriveChannelKeys_DirectionalKeys(t *testing.T) {
 // TestDeriveChannelKeys_CrossDirection verifies that two sides with swapped roles
 // cannot cross-decrypt (i.e., the app's send direction matches the instance's recv).
 func TestDeriveChannelKeys_CrossDirection(t *testing.T) {
+	t.Parallel()
 	priv1, _ := ecdh.X25519().GenerateKey(fakeRandReader(1))
 	priv2, _ := ecdh.X25519().GenerateKey(fakeRandReader(2))
 

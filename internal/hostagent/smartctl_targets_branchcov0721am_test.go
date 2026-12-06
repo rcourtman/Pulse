@@ -9,6 +9,7 @@ import (
 // across its two branches (empty -> nil, non-empty -> ordered targets) and
 // confirms exact values for each returned target, including duplicate paths.
 func TestBranchcov0721amSmartctlTargets(t *testing.T) {
+	t.Parallel()
 	t.Run("nil_input_returns_nil", func(t *testing.T) {
 		got := smartctlTargetsFromDevices(nil)
 		if got != nil {

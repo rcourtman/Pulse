@@ -82,6 +82,7 @@ func TestCommandClient_LoopsCoverage(t *testing.T) {
 }
 
 func TestCommandClient_PingLoop_Direct(t *testing.T) {
+	t.Parallel()
 	for _, stop := range []string{"context", "session"} {
 		t.Run(stop, func(t *testing.T) {
 			testCommandClientPingLoop(t, stop)
