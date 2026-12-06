@@ -321,4 +321,50 @@ describe('resourceDetailDrawerVmwareModel', () => {
     );
     expect(recoveredState?.rows.find((row) => row.label === 'Readings')).toBeUndefined();
   });
+
+  it('advances the vSphere Readings row live from sourceStatus.vmware.lastSeen and ignores Go zero-time', () => {
+    const now = Date.UTC(2026, 11, 6, 12, 0, 0);
+    const vmware: ResourceVMwareMeta = {
+      connectionName: 'Lab VC',
+      entityType: 'host',
+      overallStatus: 'green',
+    };
+    const staleHost = {
+      id: 'esxi-02',
+      type: 'agent',
+      name: 'esxi-02',
+      displayName: 'esxi-02',
+      platformId: 'vmware-1',
+      platformType: 'vmware-vsphere',
+      sourceType: 'api',
+      status: 'online',
+      lastSeen: now,
+      sourceStatus: {
+        vmware: { status: 'stale', lastSeen: new Date(now - 25 * 60_000).toISOString() },
+      },
+      vmware,
+    } as Resource;
+
+    const first = findSection(buildVMwareDetailSections('agent', vmware, staleHost, now), 'State');
+    expect(first?.rows[0]?.value).toBe(
+      'vCenter has not updated this recently (last report 25m ago)',
+    );
+    const ticked = findSection(
+      buildVMwareDetailSections('agent', vmware, staleHost, now + 60_000),
+      'State',
+    );
+    expect(ticked?.rows[0]?.value).toBe(
+      'vCenter has not updated this recently (last report 26m ago)',
+    );
+
+    const zeroTimeHost = {
+      ...staleHost,
+      sourceStatus: { vmware: { status: 'stale', lastSeen: '0001-01-01T00:00:00Z' } },
+    } as Resource;
+    const zeroState = findSection(
+      buildVMwareDetailSections('agent', vmware, zeroTimeHost, now),
+      'State',
+    );
+    expect(zeroState?.rows[0]?.value).toBe('vCenter has not updated this recently');
+  });
 });

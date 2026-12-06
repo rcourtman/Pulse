@@ -1,4 +1,4 @@
-import { Show, type Component, type ComponentProps, type JSX } from 'solid-js';
+import { Show, createMemo, type Component, type ComponentProps, type JSX } from 'solid-js';
 import {
   InlineDetailPanel,
   compactDetailRows,
@@ -102,22 +102,97 @@ export const KubernetesCpuMemoryCells: Component<{
   );
 };
 
+const LiveKubernetesStaleDataCue: Component<{
+  resource: Resource;
+  scope: string;
+  label?: string;
+}> = (props) => {
+  const now = useRelativeTimeNow();
+  const notice = () => getKubernetesSourceFreshnessNotice(props.resource, now());
+  const text = () => props.label ?? notice()?.label ?? KUBERNETES_STALE_READINGS_LABEL;
+  return (
+    <span
+      class="block whitespace-normal leading-tight text-[11px] font-medium text-amber-700 sm:truncate dark:text-amber-300"
+      title={notice()?.detail || undefined}
+      data-kubernetes-stale={props.scope}
+    >
+      {text()}
+      <Show when={notice()?.age}>{(age) => <> · {age()}</>}</Show>
+    </span>
+  );
+};
+
 export const KubernetesStaleDataCue: Component<{
   when: boolean;
   scope: string;
+  resource?: Resource;
   label?: string;
+  age?: string;
   title?: string;
-}> = (props) => (
-  <Show when={props.when}>
-    <span
-      class="block whitespace-normal leading-tight text-[11px] font-medium text-amber-700 sm:truncate dark:text-amber-300"
-      title={props.title || undefined}
-      data-kubernetes-stale={props.scope}
-    >
-      {props.label ?? KUBERNETES_STALE_READINGS_LABEL}
-    </span>
-  </Show>
-);
+}> = (props) => {
+  const hasLiveLastSeen = () =>
+    Boolean(
+      props.resource &&
+      getKubernetesSourceFreshnessNotice(props.resource)?.lastReadingMs !== undefined,
+    );
+
+  return (
+    <Show when={props.when}>
+      <Show
+        when={hasLiveLastSeen() ? props.resource : undefined}
+        fallback={
+          <span
+            class="block whitespace-normal leading-tight text-[11px] font-medium text-amber-700 sm:truncate dark:text-amber-300"
+            title={props.title || undefined}
+            data-kubernetes-stale={props.scope}
+          >
+            {props.label ?? KUBERNETES_STALE_READINGS_LABEL}
+            <Show when={props.age}>{(age) => <> · {age()}</>}</Show>
+          </span>
+        }
+      >
+        {(resource) => (
+          <LiveKubernetesStaleDataCue
+            resource={resource()}
+            scope={props.scope}
+            label={props.label}
+          />
+        )}
+      </Show>
+    </Show>
+  );
+};
+
+// Reactive freshness notice that subscribes to the shared relative-time clock
+// only when the Kubernetes source carries a valid provider lastSeen timestamp.
+export const useLiveKubernetesFreshness = (
+  resource: () => Resource,
+): (() => ReturnType<typeof getKubernetesSourceFreshnessNotice>) => {
+  const base = createMemo(() => getKubernetesSourceFreshnessNotice(resource()));
+  const readNow = createMemo<() => number | undefined>(() =>
+    base()?.lastReadingMs !== undefined ? useRelativeTimeNow() : () => undefined,
+  );
+  return () => {
+    const current = base();
+    if (!current?.lastReadingMs) return current;
+    return getKubernetesSourceFreshnessNotice(resource(), readNow()());
+  };
+};
+
+const LiveKubernetesStaleReadingsNoticeBody: Component<{ resource: Resource }> = (props) => {
+  const now = useRelativeTimeNow();
+  const notice = () => getKubernetesSourceFreshnessNotice(props.resource, now());
+  return (
+    <Show when={notice()}>
+      {(current) => (
+        <InlineNotice tone="warning" role="status">
+          <span class="font-medium">{current().label}.</span>{' '}
+          <span aria-live="off">{current().detail}</span>
+        </InlineNotice>
+      )}
+    </Show>
+  );
+};
 
 export const KubernetesStaleReadingsNotice: Component<{
   resource: Resource;
@@ -128,9 +203,16 @@ export const KubernetesStaleReadingsNotice: Component<{
     <Show when={freshness()}>
       {(notice) => (
         <div class={props.class} data-testid="kubernetes-stale-readings-notice">
-          <InlineNotice tone="warning" role="status">
-            <span class="font-medium">{notice().label}.</span> {notice().detail}
-          </InlineNotice>
+          <Show
+            when={notice().lastReadingMs !== undefined}
+            fallback={
+              <InlineNotice tone="warning" role="status">
+                <span class="font-medium">{notice().label}.</span> {notice().detail}
+              </InlineNotice>
+            }
+          >
+            <LiveKubernetesStaleReadingsNoticeBody resource={props.resource} />
+          </Show>
         </div>
       )}
     </Show>
@@ -175,7 +257,9 @@ export const KubernetesRowLead: Component<{
           <KubernetesStaleDataCue
             when={Boolean(freshness())}
             scope={props.staleScope}
+            resource={props.resource}
             label={freshness()?.label}
+            age={freshness()?.age}
             title={freshness()?.detail}
           />
         </div>

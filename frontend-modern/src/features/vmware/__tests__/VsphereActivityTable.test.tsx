@@ -300,7 +300,7 @@ describe('VsphereActivityTable', () => {
 
     const staleRow = screen.getByText('Reconfigure virtual machine').closest('tr')!;
     const freshRow = screen.getByText('Virtual machine billing-worker-01 migrated').closest('tr')!;
-    expect(within(staleRow).getByText('Stale data')).toHaveAttribute(
+    expect(within(staleRow).getByText('Stale data · 18m')).toHaveAttribute(
       'data-vsphere-activity-stale',
       'true',
     );

@@ -377,7 +377,9 @@ export const KubernetesControllersTable: Component<{
                             <KubernetesStaleDataCue
                               when={Boolean(freshness())}
                               scope="controller"
+                              resource={resource}
                               label={freshness()?.label}
+                              age={freshness()?.age}
                               title={freshness()?.detail}
                             />
                           </div>

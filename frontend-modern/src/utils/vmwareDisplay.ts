@@ -1,4 +1,7 @@
-import { getResourceStaleness } from '@/features/platformPage/resourceStaleness';
+import {
+  getResourceStaleness,
+  resolveResourceStaleAge,
+} from '@/features/platformPage/resourceStaleness';
 import type { Resource, ResourceVMwareMeta } from '@/types/resource';
 import { getResourceSourceStatus } from '@/utils/resourceSourceHealth';
 import { normalizeSourcePlatformKey } from '@/utils/sourcePlatforms';
@@ -63,6 +66,8 @@ export type VmwareStaleNoticeKind = 'stale' | 'error' | 'degraded';
 
 export type VmwareStaleNotice = ProviderStaleNotice & {
   kind: VmwareStaleNoticeKind;
+  age?: string;
+  lastReadingMs?: number;
 };
 
 // Prefer top-level sourceStatus written by live WebSocket and REST adaptation,
@@ -71,13 +76,16 @@ export type VmwareStaleNotice = ProviderStaleNotice & {
 // sightings without an error are not evidence that readings aged out, while
 // backend telemetry staleness (health.verdict === 'stale' / telemetry_stale)
 // qualifies vSphere rows when no unrelated source explains it.
-export const getVmwareStaleNotice = (resource: Resource): VmwareStaleNotice | null => {
+export const getVmwareStaleNotice = (
+  resource: Resource,
+  nowMs = Date.now(),
+): VmwareStaleNotice | null => {
   const entry =
     resource.sourceStatus?.vmware ??
     resource.sourceStatus?.['vmware-vsphere'] ??
     getResourceSourceStatus(resource, 'vmware-vsphere');
   const healthStale = getResourceStaleness(resource);
-  const age = healthStale?.age ?? null;
+  const reportedAge = healthStale?.age ?? null;
 
   if (entry) {
     const status = normalizeStatusToken(entry.status);
@@ -87,6 +95,7 @@ export const getVmwareStaleNotice = (resource: Resource): VmwareStaleNotice | nu
     if (status || error) {
       const notice = buildProviderStaleNotice(entry, 'vCenter');
       if (notice) {
+        const { age, lastReadingMs } = resolveResourceStaleAge(entry.lastSeen, reportedAge, nowMs);
         const detail =
           age && !notice.detail.includes(age)
             ? `${notice.detail} (last report ${age} ago)`
@@ -96,18 +105,26 @@ export const getVmwareStaleNotice = (resource: Resource): VmwareStaleNotice | nu
           : status === 'stale'
             ? 'stale'
             : 'degraded';
-        return { ...notice, detail, kind };
+        return {
+          ...notice,
+          detail,
+          kind,
+          ...(age ? { age } : {}),
+          ...(lastReadingMs !== null ? { lastReadingMs } : {}),
+        };
       }
     }
   }
 
   if (!healthStale || hasUnrelatedImpairedSource(resource)) return null;
+  const { age } = resolveResourceStaleAge(undefined, reportedAge, nowMs);
   return {
     badge: 'Stale data',
     detail: age
       ? `No vCenter report for ${age} — showing the last values received`
       : 'vCenter has not updated this recently',
     kind: 'stale',
+    ...(age ? { age } : {}),
   };
 };
 

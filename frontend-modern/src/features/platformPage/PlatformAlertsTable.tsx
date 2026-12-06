@@ -103,6 +103,12 @@ export function PlatformAlertsTable<T extends PlatformAlertIncidentBase, S exten
     [`data-${props.attrPrefix}-alert-detail-row`]: id,
   });
 
+  const resolveStaleNotice = (incident: T) => {
+    const base = getPlatformResourceStaleNotice(props.platform, incident.resource);
+    if (!base?.lastReadingMs) return base;
+    return getPlatformResourceStaleNotice(props.platform, incident.resource, now());
+  };
+
   const detailPanelAttrs = (id: string) => ({
     [`data-${props.attrPrefix}-alert-detail-for`]: id,
   });
@@ -173,8 +179,7 @@ export function PlatformAlertsTable<T extends PlatformAlertIncidentBase, S exten
                   {(incident) => {
                     const detailRowId = () => drawer.detailRowId(incident);
                     const isExpanded = () => drawer.isExpanded(incident);
-                    const staleNotice = () =>
-                      getPlatformResourceStaleNotice(props.platform, incident.resource);
+                    const staleNotice = () => resolveStaleNotice(incident);
                     const titleMeta = () =>
                       props.resourceTitleMeta
                         ? props.resourceTitleMeta(incident)
@@ -225,6 +230,7 @@ export function PlatformAlertsTable<T extends PlatformAlertIncidentBase, S exten
                                       data-platform-alert-stale={props.attrPrefix}
                                     >
                                       {stale().label}
+                                      <Show when={stale().age}>{(age) => <> · {age()}</>}</Show>
                                     </span>
                                   )}
                                 </Show>
@@ -288,9 +294,12 @@ export function PlatformAlertsTable<T extends PlatformAlertIncidentBase, S exten
                                   >
                                     <InlineNotice tone="warning" role="status">
                                       <span class="font-medium">{stale().label}.</span>{' '}
-                                      {ensureStaleNoticeSentence(stale().detail)} This alert
-                                      reflects the last report received and may no longer be
-                                      current.
+                                      <span aria-live="off">
+                                        {ensureStaleNoticeSentence(stale().detail)}
+                                      </span>{' '}
+                                      {
+                                        'This alert reflects the last report received and may no longer be current.'
+                                      }
                                     </InlineNotice>
                                   </div>
                                 )}
