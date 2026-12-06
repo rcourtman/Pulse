@@ -1,4 +1,4 @@
-import { render } from '@solidjs/testing-library';
+import { fireEvent, render, screen } from '@solidjs/testing-library';
 import { describe, expect, it, vi } from 'vitest';
 
 import * as observedWidth from '@/hooks/useObservedElementWidth';
@@ -101,5 +101,90 @@ describe('AlertHistoryTableSection layout', () => {
       'alert-history-node-track',
       'alert-history-actions-track',
     ]);
+  });
+
+  it('offers one-click filter recovery when filtered alert history is empty', () => {
+    const setSelectedBarIndex = vi.fn();
+    const clearFilters = vi.fn();
+
+    const quietPeriodView = render(() => (
+      <AlertHistoryTableSection
+        state={
+          {
+            loading: () => false,
+            alertData: () => [],
+            historyLoadError: () => false,
+            groupedAlerts: () => [],
+            selectedBarIndex: () => 2,
+            activeFilterCount: () => 0,
+            setSelectedBarIndex,
+            clearFilters,
+          } as unknown as AlertHistoryState
+        }
+      />
+    ));
+    const showAllBtn = screen.getByRole('button', { name: 'Show all periods' });
+    fireEvent.click(showAllBtn);
+    expect(setSelectedBarIndex).toHaveBeenCalledWith(null);
+    quietPeriodView.unmount();
+
+    const filteredView = render(() => (
+      <AlertHistoryTableSection
+        state={
+          {
+            loading: () => false,
+            alertData: () => [],
+            historyLoadError: () => false,
+            groupedAlerts: () => [],
+            selectedBarIndex: () => null,
+            activeFilterCount: () => 1,
+            setSelectedBarIndex,
+            clearFilters,
+          } as unknown as AlertHistoryState
+        }
+      />
+    ));
+    const clearBtn = screen.getByRole('button', { name: 'Clear filters' });
+    fireEvent.click(clearBtn);
+    expect(clearFilters).toHaveBeenCalledOnce();
+    filteredView.unmount();
+
+    const bothView = render(() => (
+      <AlertHistoryTableSection
+        state={
+          {
+            loading: () => false,
+            alertData: () => [],
+            historyLoadError: () => false,
+            groupedAlerts: () => [],
+            selectedBarIndex: () => 2,
+            activeFilterCount: () => 1,
+            setSelectedBarIndex,
+            clearFilters,
+          } as unknown as AlertHistoryState
+        }
+      />
+    ));
+    expect(screen.getByRole('button', { name: 'Show all periods' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Clear filters' })).toBeVisible();
+    bothView.unmount();
+
+    render(() => (
+      <AlertHistoryTableSection
+        state={
+          {
+            loading: () => false,
+            alertData: () => [],
+            historyLoadError: () => false,
+            groupedAlerts: () => [],
+            selectedBarIndex: () => null,
+            activeFilterCount: () => 0,
+            setSelectedBarIndex,
+            clearFilters,
+          } as unknown as AlertHistoryState
+        }
+      />
+    ));
+    expect(screen.queryByRole('button')).toBeNull();
   });
 });

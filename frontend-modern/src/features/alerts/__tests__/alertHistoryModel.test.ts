@@ -14,6 +14,7 @@ import {
   getAlertBucketDurationLabel,
   getAlertHistoryRowCopy,
   nextAlertAxisBoundary,
+  resolveAlertHistoryRowDuration,
   type HistoryItem,
 } from '../alertHistoryModel';
 
@@ -41,6 +42,37 @@ describe('alertHistoryModel', () => {
     expect(formatAlertHistoryDuration(start, '2026-03-22T10:45:00.000Z')).toBe('45m');
     expect(formatAlertHistoryDuration(start, '2026-03-22T12:15:00.000Z')).toBe('2h 15m');
     expect(formatAlertHistoryDuration(start, '2026-03-24T12:00:00.000Z')).toBe('2d 2h');
+  });
+
+  it('resolves live durations only for active alerts with valid timestamps', () => {
+    const now = vi.fn(() => Date.parse('2026-03-22T11:15:00.000Z'));
+    expect(
+      resolveAlertHistoryRowDuration(
+        { status: 'active', startTime: '2026-03-22T10:00:00.000Z', duration: '30m' },
+        now,
+      ),
+    ).toBe('1h 15m');
+    expect(now).toHaveBeenCalledTimes(1);
+
+    expect(
+      resolveAlertHistoryRowDuration(
+        { status: 'resolved', startTime: '2026-03-22T10:00:00.000Z', duration: '12m' },
+        now,
+      ),
+    ).toBe('12m');
+    expect(
+      resolveAlertHistoryRowDuration(
+        { status: 'active', startTime: '0001-01-01T00:00:00Z', duration: '0m' },
+        now,
+      ),
+    ).toBe('0m');
+    expect(
+      resolveAlertHistoryRowDuration(
+        { status: 'active', startTime: 'invalid-date', duration: '5m' },
+        now,
+      ),
+    ).toBe('5m');
+    expect(now).toHaveBeenCalledTimes(1);
   });
 
   it('builds history items using canonical resource type resolution', () => {

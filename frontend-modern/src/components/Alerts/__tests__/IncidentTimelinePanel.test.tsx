@@ -217,4 +217,32 @@ describe('IncidentTimelinePanel', () => {
     expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument();
     expect(screen.getByText('Command executed')).toBeInTheDocument();
   });
+
+  it('omits Go zero-time closedAt timestamps instead of rendering year 1', () => {
+    const [filters, setFilters] = createSignal(new Set(['command']));
+    render(() => (
+      <IncidentTimelinePanel
+        timeline={() =>
+          makeTimeline({
+            status: 'resolved',
+            closedAt: '0001-01-01T00:00:00Z',
+          })
+        }
+        loading={() => false}
+        error={() => false}
+        filters={filters}
+        setFilters={setFilters}
+        filterVariant="compact"
+        eventCardVariant="surface"
+        noteDraft={() => ''}
+        onNoteDraftChange={() => undefined}
+        noteSaving={() => false}
+        onSaveNote={() => undefined}
+        onRetry={() => undefined}
+      />
+    ));
+
+    expect(screen.queryByText(/^closed /i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Invalid Date/)).not.toBeInTheDocument();
+  });
 });

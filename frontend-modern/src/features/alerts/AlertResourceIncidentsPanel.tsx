@@ -200,12 +200,19 @@ export function AlertResourceIncidentsPanel(props: AlertResourceIncidentsPanelPr
                                 {statusPresentation.label}
                               </span>
                               <Show when={formatIncidentEvidenceTime(incident.openedAt)}>
-                                <span>opened {formatIncidentEvidenceTime(incident.openedAt)}</span>
+                                {(openedAt) => (
+                                  <span>
+                                    opened <time dateTime={incident.openedAt}>{openedAt()}</time>
+                                  </span>
+                                )}
                               </Show>
-                              <Show when={incident.closedAt}>
-                                <span>
-                                  closed {new Date(incident.closedAt as string).toLocaleString()}
-                                </span>
+                              <Show when={formatIncidentEvidenceTime(incident.closedAt)}>
+                                {(closedAt) => (
+                                  <span>
+                                    closed{' '}
+                                    <time dateTime={incident.closedAt as string}>{closedAt()}</time>
+                                  </span>
+                                )}
                               </Show>
                             </div>
                           </div>

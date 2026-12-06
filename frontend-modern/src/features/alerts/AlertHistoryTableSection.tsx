@@ -1,5 +1,6 @@
 import { Show, createMemo } from 'solid-js';
 
+import { Button } from '@/components/shared/Button';
 import { Table, TableBody, TableHead, TableHeader, TableRow } from '@/components/shared/Table';
 import { TableCard } from '@/components/shared/TableCard';
 import { useBreakpoint } from '@/hooks/useBreakpoint';
@@ -56,6 +57,10 @@ export function AlertHistoryTableSection(props: AlertHistoryTableSectionProps) {
     return items;
   });
 
+  const hasSelectedPeriod = () => (props.state.selectedBarIndex?.() ?? null) !== null;
+  const hasActiveFilters = () => (props.state.activeFilterCount?.() ?? 0) > 0;
+  const canRecoverEmpty = () => hasSelectedPeriod() || hasActiveFilters();
+
   return (
     <Show
       when={props.state.loading()}
@@ -64,9 +69,33 @@ export function AlertHistoryTableSection(props: AlertHistoryTableSectionProps) {
           when={props.state.alertData().length > 0}
           fallback={
             <Show when={!props.state.historyLoadError()}>
-              <div class="py-12 text-center text-muted">
+              <div class="py-12 text-center text-muted" data-testid="alert-history-empty-state">
                 <p class="text-sm">{getAlertHistoryEmptyState().title}</p>
                 <p class="mt-1 text-xs">{getAlertHistoryEmptyState().description}</p>
+                <Show when={canRecoverEmpty()}>
+                  <div class="mt-3 flex flex-wrap justify-center gap-2">
+                    <Show when={hasSelectedPeriod()}>
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        class="min-h-11 sm:min-h-0"
+                        onClick={() => props.state.setSelectedBarIndex(null)}
+                      >
+                        Show all periods
+                      </Button>
+                    </Show>
+                    <Show when={hasActiveFilters()}>
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        class="min-h-11 sm:min-h-0"
+                        onClick={() => props.state.clearFilters()}
+                      >
+                        Clear filters
+                      </Button>
+                    </Show>
+                  </div>
+                </Show>
               </div>
             </Show>
           }
