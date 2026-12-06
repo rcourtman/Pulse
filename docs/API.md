@@ -620,6 +620,12 @@ and PUT the remaining state back. Do not DELETE the record unless you also inten
 to remove its other operator settings. An inherited window must be changed on
 the ancestor that owns it.
 
+### Maintenance Verification Reports
+- `GET /api/resources/{id}/maintenance-verifications` (`monitoring:read`): lists the most recent maintenance verification reports for a resource (`data` array and `meta` with `resourceId`, `limit`, and `total`). Optional `limit` defaults to `25` and is capped at `200`.
+- `POST /api/resources/{id}/maintenance-verifications/rerun` (`monitoring:write`): runs the deterministic maintenance-verification evaluator immediately and persists a new report (with a `-rerun-N` suffix on `id`) so earlier review history stays intact. Returns `400` (`maintenance_window_missing`) when no maintenance window applies, or `503` (`maintenance_sentinel_unavailable`) when the sentinel is not running.
+- `GET /api/maintenance-verifications/{reportId}` (`monitoring:read`): returns one maintenance verification report, or `404` (`maintenance_verification_not_found`) for an unknown ID.
+- `POST /api/maintenance-verifications/{reportId}/review` (`monitoring:write`): records an operator `reviewed` verdict on a report with an optional JSON body up to 64 KiB (`{ "note": "..." }`). Status and evidence remain immutable, and only review metadata updates.
+
 ### Fleet Connections
 `GET /api/connections`
 Returns the canonical fleet connections ledger with per-row fleet-governance state. Requires admin access with `settings:read`.
@@ -1126,6 +1132,17 @@ listing Pulse's agent-accessible API capabilities. The manifest itself requires
 no credentials so agents can inspect available operations before enrolling,
 while every underlying endpoint enforces its own authentication and scopes.
 
+### Agent Context, History & Live Events
+These read-only endpoints expose Pulse's fleet context, change history, metric history, live topology, Patrol control readiness, and Server-Sent Events stream for external agents and automation. All require `monitoring:read`. For `monitoring:read` API tokens without `ai:execute`, command text, output, and free-text execution metadata are redacted.
+
+- `GET /api/agent/fleet-context` (`monitoring:read`): returns thin per-resource triage rollups across the organization (`resources`, `generatedAt`). Supports optional additive query filters `hasFindings=true|1`, `severity` (`critical`, `warning`, or `info`), `technology`, and `resourceType`. Unknown filter values return an empty `resources` array rather than `400`.
+- `GET /api/agent/resource-context/{id}` (`monitoring:read`): returns the bundled situated picture of one canonical resource (`canonicalId`, `resourceType`, `resourceName`, `activeFindings`, `pendingApprovals`, `recentActions`, `contextSections`, `generatedAt`), or `404` for an unknown ID.
+- `GET /api/agent/topology` (`monitoring:read`): returns the live infrastructure topology and dependency graph (`generatedAt`, `summary`, `networks`, `nodes`, `edges`, `exposed`), capped at 4 MiB (`413` `topology_response_too_large`). Accepts strict query parameters `resourceId`, `platform`, `network`, `relationshipType`, `anonymize=true|false`, `summaryOnly=true|false`, and positive integer `limit` (unknown parameters return `400`).
+- `GET /api/agent/changes` (`monitoring:read`): returns observed fleet change history newest first (`changes`, `count`, `truncated`, `since`, `before`, `limit`, `generatedAt`). Optional query parameters: `since` (RFC 3339, defaults to 24 hours ago), `before` (RFC 3339, must be later than `since`), `limit` (defaults to `50`, capped at `200`), `resourceId` (includes related changes), `kind`, and `sourceType`. Malformed values return `400`. Redacted command or runbook entries set `commandRedacted: true`.
+- `GET /api/agent/metric-history` (`monitoring:read`): returns metric history for one canonical resource using the same store tiers and downsampling as the charts. Requires `resourceId` (`400` if missing, `404` if unknown or unrecorded). Optional query parameters: `metric`, `range` (`30m`, `1h`, `6h`, `12h`, `24h`, `7d`, `30d`, `90d`, defaulting to `24h`), and `maxPoints` (defaults to `60`, capped at `200`).
+- `GET /api/agent/patrol-control/status` (`monitoring:read`, compatibility alias `GET /api/agent/operations-loop/status`): returns a content-safe Patrol, Assistant, governed action, verification, and external-agent readiness summary (`steps`, `externalAgentReady`, `windowStart`, `generatedAt`) containing counts and stage state only (no finding IDs, action IDs, commands, prompts, output, or resource names).
+- `GET /api/agent/events` (`monitoring:read`): Server-Sent Events stream (`text/event-stream`, `X-Accel-Buffering: no`) delivering an initial `stream.connected` frame, periodic `heartbeat` frames, and org-scoped live events. Live token authority is revalidated before each frame, closing the stream on revocation or expiry.
+
 ### Agent Install Command
 `POST /api/agent-install-command` (admin, `settings:write`)
 Mints an install token for an agent. `type` is `host`, `pve` or `pbs`.
@@ -1157,9 +1174,12 @@ Broadcasts a WebSocket test event.
 ## 📊 Metrics & Charts
 
 ### Chart Data
-`GET /api/charts?range=1h`
+`GET /api/charts?range=1h` (`monitoring:read`)
 Returns time-series data for CPU, Memory, and Storage.
 **Ranges**: `5m`, `15m`, `30m`, `1h`, `4h`, `12h`, `24h`, `7d`
+
+- `GET /api/charts/workloads` (`monitoring:read`, also accepts `HEAD`): workload-only chart series for sparklines, excluding infrastructure and storage payloads to keep responses small on large fleets. Accepts `range` (defaults to `1h`), optional `node` (node ID filter), and `maxPoints`.
+- `GET /api/charts/infrastructure` (`monitoring:read`, also accepts `HEAD`): narrower infrastructure summary chart series for summary cards. Accepts `range` (defaults to `1h`) and optional comma-separated `metrics` filter (unknown metric names return `400`).
 
 ### Storage Charts
 `GET /api/storage-charts`
