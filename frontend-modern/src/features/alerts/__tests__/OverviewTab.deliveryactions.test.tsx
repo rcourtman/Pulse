@@ -134,7 +134,9 @@ describe('OverviewTab delivery health actions', () => {
     expect(screen.getByRole('button', { name: 'Retry retained deliveries' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Dismiss retained failures' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Refresh delivery status' })).toBeNull();
-    expect(screen.getByRole('alert')).toHaveTextContent('Most recent failures: connectivity (1).');
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Most common failure (7d): Connectivity failure (1).',
+    );
   });
   for (const action of [
     { name: 'Retry retained deliveries', api: retryTerminalFailures },
@@ -162,7 +164,7 @@ describe('OverviewTab delivery health actions', () => {
       await waitFor(() => expect(notificationStore.error).toHaveBeenCalledOnce());
       expect(notificationStore.success).not.toHaveBeenCalled();
       expect(getHealth).toHaveBeenCalledTimes(1);
-      expect(screen.getByRole('alert')).toHaveTextContent('connectivity (1)');
+      expect(screen.getByRole('alert')).toHaveTextContent('Connectivity failure (1)');
       expect(screen.getByRole('button', { name: action.name })).not.toBeDisabled();
     });
 

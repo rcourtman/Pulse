@@ -120,13 +120,13 @@ export function getAlertScheduleTimezoneOptions(currentTimezone?: string | null)
 }
 
 export const ALERT_SCHEDULE_DAYS = [
-  { id: 'monday', label: 'M', fullLabel: 'Monday' },
-  { id: 'tuesday', label: 'T', fullLabel: 'Tuesday' },
-  { id: 'wednesday', label: 'W', fullLabel: 'Wednesday' },
-  { id: 'thursday', label: 'T', fullLabel: 'Thursday' },
-  { id: 'friday', label: 'F', fullLabel: 'Friday' },
-  { id: 'saturday', label: 'S', fullLabel: 'Saturday' },
-  { id: 'sunday', label: 'S', fullLabel: 'Sunday' },
+  { id: 'monday', label: 'Mon', fullLabel: 'Monday' },
+  { id: 'tuesday', label: 'Tue', fullLabel: 'Tuesday' },
+  { id: 'wednesday', label: 'Wed', fullLabel: 'Wednesday' },
+  { id: 'thursday', label: 'Thu', fullLabel: 'Thursday' },
+  { id: 'friday', label: 'Fri', fullLabel: 'Friday' },
+  { id: 'saturday', label: 'Sat', fullLabel: 'Saturday' },
+  { id: 'sunday', label: 'Sun', fullLabel: 'Sunday' },
 ] as const;
 
 type AlertScheduleDayId = (typeof ALERT_SCHEDULE_DAYS)[number]['id'];

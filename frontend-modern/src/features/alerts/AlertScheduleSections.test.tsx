@@ -72,12 +72,15 @@ describe('Alert schedule sections', () => {
     expect(performanceCard).not.toHaveClass('dark:bg-blue-500');
     expect(performanceCard?.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
     const mondayButton = screen.getByRole('button', { name: 'Monday' });
+    expect(mondayButton).toHaveTextContent('Mon');
     expect(mondayButton).toHaveAttribute('aria-pressed', 'true');
     expect(mondayButton).toHaveClass('min-h-11', 'sm:min-h-0', 'focus-visible:ring-2');
+    expect(screen.getByRole('button', { name: 'Thursday' })).toHaveTextContent('Thu');
     expect(screen.getByRole('button', { name: 'Saturday' })).toHaveAttribute(
       'aria-pressed',
       'false',
     );
+    expect(screen.getByText('Active days: Weekdays (Mon–Fri)')).toBeInTheDocument();
   });
 
   it('associates visible labels with cooldown controls', () => {
@@ -160,6 +163,7 @@ describe('Alert schedule sections', () => {
       'aria-pressed',
       'true',
     );
+    expect(screen.getByText('Level 1')).toBeInTheDocument();
     expect(screen.getByRole('spinbutton', { name: 'After' })).toBeInTheDocument();
     expect(screen.getByRole('group', { name: 'Notify' })).toBeInTheDocument();
     expect(screen.getByRole('checkbox', { name: 'Email' })).toBeChecked();
@@ -168,7 +172,7 @@ describe('Alert schedule sections', () => {
       screen.getByRole('button', { name: 'Repeat critical escalation until acknowledged' }),
     ).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('spinbutton', { name: 'Repeat every' })).toHaveValue(30);
-    const removeButton = screen.getByRole('button', { name: 'Remove escalation level' });
+    const removeButton = screen.getByRole('button', { name: 'Remove escalation level 1' });
     expect(removeButton).toHaveClass('min-h-11', 'min-w-11', 'sm:min-h-0', 'sm:min-w-0');
     expect(removeButton.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
     const addButton = screen.getByRole('button', { name: 'Add Escalation Level' });
@@ -293,7 +297,7 @@ describe('Alert schedule sections', () => {
       </>
     ));
 
-    const removeButton = screen.getByRole('button', { name: 'Remove escalation level' });
+    const removeButton = screen.getByRole('button', { name: 'Remove escalation level 1' });
     expect(removeButton).toHaveClass('text-red-600', 'dark:text-red-400');
 
     const emailCheckbox = screen.getByRole('checkbox', { name: 'Email' });
@@ -306,5 +310,138 @@ describe('Alert schedule sections', () => {
 
     const slider = screen.getByRole('slider', { name: 'Grouping window' });
     expect(slider).toHaveClass('min-h-11', 'sm:min-h-0', 'focus-visible:outline-blue-500');
+  });
+
+  it('surfaces immediate grouping, escalation empty/disabled warnings, and complete schedule summary details', () => {
+    render(() => (
+      <>
+        <AlertGroupingSection
+          grouping={{ enabled: true, window: 0, byNode: true, byGuest: false }}
+          setGroupingEnabled={vi.fn()}
+          setGroupingWindow={vi.fn()}
+          setGroupingByNode={vi.fn()}
+          setGroupingByGuest={vi.fn()}
+        />
+        <AlertEscalationSection
+          escalation={{
+            enabled: true,
+            levels: [],
+            repeatCritical: false,
+            repeatEvery: 30,
+          }}
+          setEscalationEnabled={vi.fn()}
+          setEscalationAfter={vi.fn()}
+          setEscalationNotify={vi.fn()}
+          destinations={[]}
+          setEscalationDestinationIds={vi.fn()}
+          setEscalationRepeatCritical={vi.fn()}
+          setEscalationRepeatEvery={vi.fn()}
+          removeEscalationLevel={vi.fn()}
+          addEscalationLevel={vi.fn()}
+        />
+        <AlertScheduleSummarySection
+          quietHours={makeQuietHours({
+            days: {
+              monday: true,
+              tuesday: false,
+              wednesday: true,
+              thursday: false,
+              friday: true,
+              saturday: false,
+              sunday: false,
+            },
+          })}
+          cooldown={{ enabled: true, minutes: 30, maxAlerts: 3 }}
+          grouping={{ enabled: true, window: 0, byNode: true, byGuest: false }}
+          initialNotify="all"
+          notifyOnResolve={true}
+          escalation={{ enabled: true, levels: [], repeatCritical: false, repeatEvery: 30 }}
+          quietHourSuppressOptions={[
+            { key: 'performance', label: 'Performance', description: 'CPU and memory alerts' },
+          ]}
+        />
+      </>
+    ));
+
+    expect(screen.getByRole('slider', { name: 'Grouping window' })).toHaveAttribute(
+      'aria-valuetext',
+      '0 minutes (send immediately)',
+    );
+    expect(screen.getByText('Immediate')).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('No escalation levels configured yet.');
+    expect(
+      screen.getByText('• Quiet hours active from 22:00 to 07:00 (UTC) · Mon, Wed, Fri'),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText('• Grouping window set to 0 min — alerts send immediately'),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        '• Escalation enabled, but no levels configured — add a level or disable escalation.',
+      ),
+    ).toBeInTheDocument();
+
+    cleanup();
+
+    render(() => (
+      <>
+        <AlertEscalationSection
+          escalation={{
+            enabled: true,
+            levels: [
+              { after: 15, notify: 'email', destinationIds: ['email'] },
+              { after: 45, notify: 'webhook', destinationIds: ['webhook:pager'] },
+            ],
+            repeatCritical: true,
+            repeatEvery: 30,
+          }}
+          setEscalationEnabled={vi.fn()}
+          setEscalationAfter={vi.fn()}
+          setEscalationNotify={vi.fn()}
+          destinations={[
+            { id: 'email', label: 'Email', kind: 'email', enabled: false },
+            { id: 'webhook:pager', label: 'Pager', kind: 'webhook', enabled: true },
+          ]}
+          setEscalationDestinationIds={vi.fn()}
+          setEscalationRepeatCritical={vi.fn()}
+          setEscalationRepeatEvery={vi.fn()}
+          removeEscalationLevel={vi.fn()}
+          addEscalationLevel={vi.fn()}
+        />
+        <AlertScheduleSummarySection
+          quietHours={makeQuietHours({ enabled: false })}
+          cooldown={{ enabled: false, minutes: 30, maxAlerts: 3 }}
+          grouping={{ enabled: true, window: 1, byNode: true, byGuest: false }}
+          initialNotify="all"
+          notifyOnResolve={false}
+          escalation={{
+            enabled: true,
+            levels: [
+              { after: 15, notify: 'email', destinationIds: ['email'] },
+              { after: 45, notify: 'webhook', destinationIds: ['webhook:pager'] },
+            ],
+            repeatCritical: true,
+            repeatEvery: 30,
+          }}
+          quietHourSuppressOptions={[]}
+        />
+      </>
+    ));
+
+    expect(screen.getByText('Level 1')).toBeInTheDocument();
+    expect(screen.getByText('Level 2')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Remove escalation level 1' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Remove escalation level 2' })).toBeInTheDocument();
+    expect(
+      screen.getByText(/All selected destinations for this level are currently disabled/),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText('• Grouping alerts within 1 minute window by node'),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        '• 2 escalation levels configured (after 15 min, 45 min) · repeats critical every 30 min until acknowledged',
+      ),
+    ).toBeInTheDocument();
   });
 });

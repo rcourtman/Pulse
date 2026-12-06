@@ -178,6 +178,7 @@ type AlertDestinationsDeliveryHealthInput = {
   deadLetterRetentionDays: number;
   failureClasses7d?: Record<string, number>;
   failureClassesAvailable?: boolean;
+  failureClassWindowDays?: number;
   storageUnsettled?: boolean;
   configurationUnavailable?: boolean;
   storageBootstrapUnavailable?: boolean;
@@ -361,6 +362,12 @@ function getUnavailableDeliveryDescription(
   return causes.join(' ');
 }
 
+function getFailureClassWindowDays(windowDays?: number) {
+  return typeof windowDays === 'number' && Number.isFinite(windowDays) && windowDays > 0
+    ? Math.trunc(windowDays)
+    : 7;
+}
+
 export function getAlertDestinationsDeliveryHealthSummary(
   input: AlertDestinationsDeliveryHealthInput,
 ) {
@@ -369,8 +376,9 @@ export function getAlertDestinationsDeliveryHealthSummary(
   }
 
   const dominant = getDominantDeliveryFailure(input);
+  const windowDays = getFailureClassWindowDays(input.failureClassWindowDays);
   const diagnosis = dominant
-    ? ` Most recent failures: ${dominant.failureClass.replace('_', ' ')} (${dominant.count}).`
+    ? ` Most common failure (${windowDays}d): ${dominant.label} (${dominant.count}).`
     : '';
   return `${getAlertDestinationsDeliveryLeadSummary(input)}${diagnosis} Review delivery activity for timestamps, destinations, alerts, and errors.`;
 }
@@ -383,8 +391,9 @@ export function getAlertDestinationsDeliveryHealthDescription(
   }
 
   const dominant = getDominantDeliveryFailure(input);
+  const windowDays = getFailureClassWindowDays(input.failureClassWindowDays);
   const diagnostic = dominant
-    ? `Most recent terminal failures were classified as ${dominant.failureClass.replace('_', ' ')} (${dominant.count}). ${dominant.guidance}`
+    ? `Most common terminal failure (${windowDays}d): ${dominant.label} (${dominant.count}). ${dominant.guidance}`
     : 'Check each enabled destination and send a test.';
   return `${getAlertDestinationsDeliveryLeadSummary(input)} ${diagnostic} ${ALERT_DESTINATIONS_DELIVERY_RECOVERY_NOTE}`;
 }

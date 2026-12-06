@@ -10,6 +10,7 @@ import {
   ALERT_CONFIG_QUIET_HOURS_START_TIME_LABEL,
   ALERT_CONFIG_QUIET_HOURS_TIMEZONE_LABEL,
   ALERT_CONFIG_QUIET_HOURS_TITLE,
+  formatAlertQuietHoursDays,
   getAlertConfigToggleStatusLabel,
 } from '@/utils/alertConfigPresentation';
 import {
@@ -51,6 +52,7 @@ export function AlertQuietHoursSection(props: AlertQuietHoursSectionProps) {
   };
   const timezoneOptions = () => getAlertScheduleTimezoneOptions(props.quietHours.timezone);
   const validationError = () => getQuietHoursValidationError(props.quietHours);
+  const selectedDaysSummary = () => formatAlertQuietHoursDays(props.quietHours.days);
   const startInvalid = () =>
     props.quietHours.enabled && !isValidQuietHoursTime(props.quietHours.start);
   const endInvalid = () => props.quietHours.enabled && !isValidQuietHoursTime(props.quietHours.end);
@@ -151,10 +153,9 @@ export function AlertQuietHoursSection(props: AlertQuietHoursSectionProps) {
                 )}
               </For>
             </div>
-            <p class="mt-2 text-xs text-muted">
-              <Show when={props.weekdaysOnly}>Weekdays only</Show>
-              <Show when={props.weekendsOnly}>Weekends only</Show>
-            </p>
+            <Show when={selectedDaysSummary()}>
+              {(daysSummary) => <p class="mt-2 text-xs text-muted">Active days: {daysSummary()}</p>}
+            </Show>
           </div>
 
           <div class="space-y-3 border-t border-border pt-4">

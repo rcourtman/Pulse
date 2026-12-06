@@ -90,8 +90,18 @@ export const ALERT_CONFIG_ESCALATION_NOTIFY_APPRISE = 'Apprise';
 export const ALERT_CONFIG_ESCALATION_NOTIFY_ALL = getAllFilterOptionLabel('channels');
 export const ALERT_CONFIG_ESCALATION_REMOVE_TITLE = 'Remove escalation level';
 export const ALERT_CONFIG_ESCALATION_ADD_LABEL = 'Add Escalation Level';
+export const ALERT_CONFIG_ESCALATION_EMPTY_WARNING =
+  'No escalation levels configured yet. Add at least one level below or disable escalation.';
+export const ALERT_CONFIG_ESCALATION_NO_DESTINATIONS_HELP =
+  'No notification destinations are configured yet. Add a destination in Notifications to target specific channels.';
+export const ALERT_CONFIG_ESCALATION_ALL_DISABLED_WARNING =
+  'All selected destinations for this level are currently disabled, so this level will not send notifications until one is enabled.';
 export const ALERT_CONFIG_SUMMARY_TITLE = 'Configuration summary';
 export const ALERT_CONFIG_SUMMARY_DESCRIPTION = 'Preview of the active schedule settings.';
+export const ALERT_CONFIG_SUMMARY_ESCALATION_EMPTY =
+  '• Escalation enabled, but no levels configured — add a level or disable escalation.';
+export const ALERT_CONFIG_SUMMARY_GROUPING_IMMEDIATE =
+  '• Grouping window set to 0 min — alerts send immediately';
 export const ALERT_CONFIG_SUMMARY_ALL_DISABLED =
   '• All notification controls are disabled - alerts will be sent immediately';
 export const ALERT_CONFIG_DISCARDED_SUCCESS = 'Changes discarded';
@@ -160,8 +170,62 @@ export function getAlertConfigToggleStatusLabel(enabled: boolean) {
   return enabled ? ALERT_CONFIG_TOGGLE_ENABLED : ALERT_CONFIG_TOGGLE_DISABLED;
 }
 
-export function getAlertConfigSummaryQuietHours(start: string, end: string, timezone: string) {
-  return `${ALERT_CONFIG_SUMMARY_QUIET_HOURS_PREFIX} ${start} to ${end} (${timezone})`;
+const QUIET_DAY_SHORT_LABELS: ReadonlyArray<{
+  key: 'monday' | 'tuesday' | 'wednesday' | 'thursday' | 'friday' | 'saturday' | 'sunday';
+  label: string;
+}> = [
+  { key: 'monday', label: 'Mon' },
+  { key: 'tuesday', label: 'Tue' },
+  { key: 'wednesday', label: 'Wed' },
+  { key: 'thursday', label: 'Thu' },
+  { key: 'friday', label: 'Fri' },
+  { key: 'saturday', label: 'Sat' },
+  { key: 'sunday', label: 'Sun' },
+];
+
+export function formatAlertQuietHoursDays(
+  days:
+    | Partial<
+        Record<
+          'monday' | 'tuesday' | 'wednesday' | 'thursday' | 'friday' | 'saturday' | 'sunday',
+          boolean
+        >
+      >
+    | undefined,
+): string | null {
+  if (!days) return null;
+  const selected = QUIET_DAY_SHORT_LABELS.filter((day) => Boolean(days[day.key]));
+  if (selected.length === 0) return null;
+  if (selected.length === QUIET_DAY_SHORT_LABELS.length) return 'Every day';
+  const weekdaysSelected =
+    Boolean(days.monday) &&
+    Boolean(days.tuesday) &&
+    Boolean(days.wednesday) &&
+    Boolean(days.thursday) &&
+    Boolean(days.friday) &&
+    !days.saturday &&
+    !days.sunday;
+  if (weekdaysSelected) return 'Weekdays (Mon–Fri)';
+  const weekendsSelected =
+    !days.monday &&
+    !days.tuesday &&
+    !days.wednesday &&
+    !days.thursday &&
+    !days.friday &&
+    Boolean(days.saturday) &&
+    Boolean(days.sunday);
+  if (weekendsSelected) return 'Weekends (Sat–Sun)';
+  return selected.map((day) => day.label).join(', ');
+}
+
+export function getAlertConfigSummaryQuietHours(
+  start: string,
+  end: string,
+  timezone: string,
+  daysSummary?: string | null,
+) {
+  const base = `${ALERT_CONFIG_SUMMARY_QUIET_HOURS_PREFIX} ${start} to ${end} (${timezone})`;
+  return daysSummary ? `${base} · ${daysSummary}` : base;
 }
 
 export function getAlertConfigSummarySuppressing(items: string[]) {
@@ -172,23 +236,62 @@ export function getAlertConfigSummaryCooldown(minutes: number, maxAlerts: number
   return `• ${minutes} minute cooldown between alerts, max ${maxAlerts} ${ALERT_CONFIG_SUMMARY_COOLDOWN_SUFFIX}`;
 }
 
+export function getAlertConfigGroupingWindowValueText(windowMinutes: number) {
+  if (windowMinutes <= 0) return '0 minutes (send immediately)';
+  return windowMinutes === 1 ? '1 minute' : `${windowMinutes} minutes`;
+}
+
+export function getAlertConfigGroupingWindowBadge(windowMinutes: number) {
+  return windowMinutes <= 0 ? 'Immediate' : `${windowMinutes} min`;
+}
+
 export function getAlertConfigSummaryGrouping(
   windowMinutes: number,
   byNode: boolean,
   byGuest: boolean,
 ) {
+  if (windowMinutes <= 0) {
+    return ALERT_CONFIG_SUMMARY_GROUPING_IMMEDIATE;
+  }
+  const unit = windowMinutes === 1 ? 'minute window' : 'minute windows';
   const groupingTargets = [byNode && 'node', byGuest && 'workload'].filter(Boolean).join(' and ');
   return groupingTargets
-    ? `${ALERT_CONFIG_SUMMARY_GROUPING_PREFIX} ${windowMinutes} minute windows by ${groupingTargets}`
-    : `${ALERT_CONFIG_SUMMARY_GROUPING_PREFIX} ${windowMinutes} minute windows`;
+    ? `${ALERT_CONFIG_SUMMARY_GROUPING_PREFIX} ${windowMinutes} ${unit} by ${groupingTargets}`
+    : `${ALERT_CONFIG_SUMMARY_GROUPING_PREFIX} ${windowMinutes} ${unit}`;
 }
 
 export function getAlertConfigSummaryRecoveryEnabled() {
   return ALERT_CONFIG_SUMMARY_RECOVERY;
 }
 
-export function getAlertConfigSummaryEscalation(levelCount: number) {
-  return `• ${levelCount} escalation level${levelCount === 1 ? '' : 's'} configured`;
+export function getAlertConfigSummaryEscalation(
+  levelCount: number,
+  options?: {
+    delaysMinutes?: number[];
+    repeatCritical?: boolean;
+    repeatEvery?: number;
+  },
+) {
+  const base = `• ${levelCount} escalation level${levelCount === 1 ? '' : 's'} configured`;
+  const delays =
+    options?.delaysMinutes
+      ?.filter((minutes) => Number.isFinite(minutes) && minutes > 0)
+      .map((minutes) => `${minutes} min`) ?? [];
+  const withDelays = delays.length > 0 ? `${base} (after ${delays.join(', ')})` : base;
+  if (
+    levelCount > 0 &&
+    options?.repeatCritical &&
+    typeof options.repeatEvery === 'number' &&
+    Number.isFinite(options.repeatEvery) &&
+    options.repeatEvery > 0
+  ) {
+    return `${withDelays} · repeats critical every ${options.repeatEvery} min until acknowledged`;
+  }
+  return withDelays;
+}
+
+export function getAlertConfigEscalationRemoveLabel(levelNumber: number) {
+  return `${ALERT_CONFIG_ESCALATION_REMOVE_TITLE} ${levelNumber}`;
 }
 
 export function getAlertConfigRecoveryHelp() {

@@ -64,6 +64,7 @@ export function AlertDeliveryHealthCard(props: AlertDeliveryHealthCardProps) {
     deadLetterRetentionDays: deadLetterRetentionDays(),
     failureClasses7d: props.health?.failureClasses7d,
     failureClassesAvailable: props.health?.failureClassesAvailable ?? false,
+    failureClassWindowDays: failureWindowDays(),
     storageUnsettled: props.health?.reasonCodes?.includes('notification_storage_unsettled'),
     configurationUnavailable: props.health?.reasonCodes?.includes(
       'notification_configuration_unavailable',
@@ -159,6 +160,7 @@ export function AlertDeliveryHealthCard(props: AlertDeliveryHealthCardProps) {
               variant="ghost"
               size="sm"
               class="min-h-11 sm:min-h-0"
+              aria-busy={props.refreshing}
               disabled={props.refreshing || props.retryingFailures || props.dismissingFailures}
               onClick={props.onRefresh}
             >
@@ -230,9 +232,7 @@ export function AlertDeliveryHealthCard(props: AlertDeliveryHealthCardProps) {
                 Failure causes (last {failureWindowDays()} days)
               </h4>
               <span class="text-xs text-muted">
-                Most recent terminal failures were classified as{' '}
-                {failureBreakdown()[0].failureClass.replace('_', ' ')} (
-                {failureBreakdown()[0].count})
+                Most common: {failureBreakdown()[0].label} ({failureBreakdown()[0].count})
               </span>
             </div>
             <ul class="mt-2 divide-y divide-border-subtle">

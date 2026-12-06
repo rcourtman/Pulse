@@ -1,95 +1,157 @@
 import { describe, expect, it } from 'vitest';
 import {
+  ALERT_CONFIG_SUMMARY_GROUPING_IMMEDIATE,
   ALERT_CONFIG_SUMMARY_GROUPING_PREFIX,
+  formatAlertQuietHoursDays,
+  getAlertConfigGroupingWindowBadge,
+  getAlertConfigGroupingWindowValueText,
   getAlertConfigSummaryEscalation,
   getAlertConfigSummaryGrouping,
+  getAlertConfigSummaryQuietHours,
 } from '@/utils/alertConfigPresentation';
-
-// Branch-coverage companion to alertConfigPresentation.test.ts.
-// The sibling test only exercises getAlertConfigSummaryGrouping(10, true, false)
-// (the "by node" arm) and getAlertConfigSummaryEscalation(2) (the plural arm).
-// This file drives the remaining arms of every conditional in those two functions.
-//
-// Branches under test:
-//  getAlertConfigSummaryGrouping:
-//    - `byNode && 'node'` short-circuit (truthy -> 'node', falsy -> false)
-//    - `byGuest && 'workload'` short-circuit (truthy -> 'workload', falsy -> false)
-//    - `.filter(Boolean)` dropping the false entries
-//    - `.join(' and ')` producing 0, 1, or 2 targets
-//    - ternary `groupingTargets ? by-suffix : bare-window`
-//  getAlertConfigSummaryEscalation:
-//    - ternary `levelCount === 1 ? '' : 's'`
 
 const GROUPING_PREFIX = ALERT_CONFIG_SUMMARY_GROUPING_PREFIX;
 
 describe('alertConfigPresentation — branch coverage (branchcov2)', () => {
   describe('getAlertConfigSummaryGrouping', () => {
-    it('emits the bare-window arm when neither flag is set (groupingTargets falsy)', () => {
-      // Drives both `&&` short-circuits to their falsy arm, leaves
-      // groupingTargets as '' after filter+join, and takes the ternary's
-      // falsy branch — omitting the " by ..." suffix entirely.
+    it('reports immediate delivery when the grouping window is 0 minutes', () => {
       expect(getAlertConfigSummaryGrouping(0, false, false)).toBe(
-        `${GROUPING_PREFIX} 0 minute windows`,
+        ALERT_CONFIG_SUMMARY_GROUPING_IMMEDIATE,
       );
+      expect(getAlertConfigSummaryGrouping(0, true, true)).toBe(
+        ALERT_CONFIG_SUMMARY_GROUPING_IMMEDIATE,
+      );
+      expect(getAlertConfigGroupingWindowBadge(0)).toBe('Immediate');
+      expect(getAlertConfigGroupingWindowValueText(0)).toBe('0 minutes (send immediately)');
+    });
+
+    it('emits the bare-window arm when neither flag is set (groupingTargets falsy)', () => {
       expect(getAlertConfigSummaryGrouping(15, false, false)).toBe(
         `${GROUPING_PREFIX} 15 minute windows`,
       );
     });
 
     it('uses only "workload" when byNode is false and byGuest is true', () => {
-      // Exercises the byNode `&&` falsy arm and the byGuest `&&` truthy arm;
-      // groupingTargets is truthy so the "by workload" suffix branch is taken.
       expect(getAlertConfigSummaryGrouping(5, false, true)).toBe(
         `${GROUPING_PREFIX} 5 minute windows by workload`,
       );
     });
 
     it('uses only "node" when byNode is true and byGuest is false', () => {
-      // Mirrors the sibling test's arm but with a different window value to
-      // confirm windowMinutes interpolation is independent of the flag logic.
       expect(getAlertConfigSummaryGrouping(30, true, false)).toBe(
         `${GROUPING_PREFIX} 30 minute windows by node`,
       );
     });
 
     it('joins both targets with " and " when both flags are true', () => {
-      // The only path through which `.join(' and ')` produces a multi-target
-      // string: both `&&` expressions resolve to their string operands.
       expect(getAlertConfigSummaryGrouping(10, true, true)).toBe(
         `${GROUPING_PREFIX} 10 minute windows by node and workload`,
       );
     });
 
-    it('interpolates the exact numeric window value verbatim (no pluralization/coercion)', () => {
-      // Pins the `${windowMinutes}` slot so future refactors can't quietly
-      // round, clamp, or pluralize the window length.
-      expect(getAlertConfigSummaryGrouping(1, true, true)).toContain(
-        '1 minute windows by node and workload',
+    it('uses singular minute wording for 1-minute windows and plural for multi-minute windows', () => {
+      expect(getAlertConfigSummaryGrouping(1, true, true)).toBe(
+        `${GROUPING_PREFIX} 1 minute window by node and workload`,
       );
+      expect(getAlertConfigGroupingWindowBadge(1)).toBe('1 min');
+      expect(getAlertConfigGroupingWindowValueText(1)).toBe('1 minute');
+      expect(getAlertConfigGroupingWindowValueText(12)).toBe('12 minutes');
       expect(getAlertConfigSummaryGrouping(120, false, false)).toContain('120 minute windows');
+    });
+  });
+
+  describe('formatAlertQuietHoursDays and getAlertConfigSummaryQuietHours', () => {
+    it('formats every-day, weekday, weekend, custom, and empty day sets', () => {
+      expect(formatAlertQuietHoursDays(undefined)).toBeNull();
+      expect(
+        formatAlertQuietHoursDays({
+          monday: false,
+          tuesday: false,
+          wednesday: false,
+          thursday: false,
+          friday: false,
+          saturday: false,
+          sunday: false,
+        }),
+      ).toBeNull();
+      expect(
+        formatAlertQuietHoursDays({
+          monday: true,
+          tuesday: true,
+          wednesday: true,
+          thursday: true,
+          friday: true,
+          saturday: true,
+          sunday: true,
+        }),
+      ).toBe('Every day');
+      expect(
+        formatAlertQuietHoursDays({
+          monday: true,
+          tuesday: true,
+          wednesday: true,
+          thursday: true,
+          friday: true,
+          saturday: false,
+          sunday: false,
+        }),
+      ).toBe('Weekdays (Mon–Fri)');
+      expect(
+        formatAlertQuietHoursDays({
+          monday: false,
+          tuesday: false,
+          wednesday: false,
+          thursday: false,
+          friday: false,
+          saturday: true,
+          sunday: true,
+        }),
+      ).toBe('Weekends (Sat–Sun)');
+      expect(
+        formatAlertQuietHoursDays({
+          monday: true,
+          tuesday: false,
+          wednesday: true,
+          thursday: false,
+          friday: true,
+          saturday: false,
+          sunday: false,
+        }),
+      ).toBe('Mon, Wed, Fri');
+      expect(getAlertConfigSummaryQuietHours('22:00', '07:00', 'UTC', 'Mon, Wed, Fri')).toBe(
+        '• Quiet hours active from 22:00 to 07:00 (UTC) · Mon, Wed, Fri',
+      );
     });
   });
 
   describe('getAlertConfigSummaryEscalation', () => {
     it('uses the singular "level" form when exactly one level is configured', () => {
-      // The only input that takes the `levelCount === 1 ? ''` truthy arm
-      // (sibling test only covers the plural arm via levelCount=2).
       expect(getAlertConfigSummaryEscalation(1)).toBe('• 1 escalation level configured');
     });
 
     it('uses the plural "levels" form for counts other than 1', () => {
-      // Drives the ternary's falsy arm across representative boundaries:
-      // zero, two, and a larger count.
       expect(getAlertConfigSummaryEscalation(0)).toBe('• 0 escalation levels configured');
       expect(getAlertConfigSummaryEscalation(2)).toBe('• 2 escalation levels configured');
       expect(getAlertConfigSummaryEscalation(5)).toBe('• 5 escalation levels configured');
     });
 
-    it('interpolates the count verbatim into the prefix bullet', () => {
-      // Confirms the template literal wiring: bullet, count, then the fixed
-      // trailing copy. Guards against accidental prefix changes.
-      expect(getAlertConfigSummaryEscalation(3)).toBe('• 3 escalation levels configured');
-      expect(getAlertConfigSummaryEscalation(1)).toMatch(/^• 1 escalation level configured$/);
+    it('includes level delays and critical repeat intervals when provided', () => {
+      expect(
+        getAlertConfigSummaryEscalation(2, {
+          delaysMinutes: [15, 45],
+          repeatCritical: true,
+          repeatEvery: 30,
+        }),
+      ).toBe(
+        '• 2 escalation levels configured (after 15 min, 45 min) · repeats critical every 30 min until acknowledged',
+      );
+      expect(
+        getAlertConfigSummaryEscalation(1, {
+          delaysMinutes: [20],
+          repeatCritical: false,
+          repeatEvery: 30,
+        }),
+      ).toBe('• 1 escalation level configured (after 20 min)');
     });
   });
 });
