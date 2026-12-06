@@ -435,7 +435,7 @@ class PricingTieringDocsTest(unittest.TestCase):
         ).read_text(encoding="utf-8")
         self.assertIn('data-testid="patrol-runtime-required-notice"', patrol_header)
 
-        for name in ("AI_AUTONOMY", "AUDIT_LOGGING", "WEBHOOKS", "PULSE_PRO"):
+        for name in ("AI", "AI_AUTONOMY", "AUDIT_LOGGING", "WEBHOOKS", "PULSE_PRO"):
             doc_bytes = (ROOT / f"docs/{name}.md").read_bytes()
             mirror_bytes = (ROOT / f"frontend-modern/public/docs/{name}.md").read_bytes()
             with self.subTest(mirror=name):
@@ -445,6 +445,14 @@ class PricingTieringDocsTest(unittest.TestCase):
                 self.assertIn("**Pulse Pro runtime required**", norm)
                 self.assertIn("**Switch to Pulse Pro**", norm)
                 self.assertIn("/settings/pulse-intelligence/billing/plan", norm)
+
+        ai_overview_norm = " ".join((ROOT / "docs/AI.md").read_text(encoding="utf-8").split())
+        self.assertIn("Keep Ask first", patrol_header)
+        self.assertIn("Switch to Watch only", patrol_header)
+        self.assertIn("Patrol header displays **Pulse Pro runtime required** directly beside **Watch only**", ai_overview_norm)
+        self.assertIn("**Keep Ask first** or **Switch to Watch only**", ai_overview_norm)
+        self.assertIn("Patrol stays in Watch only after activating Pro", ai_overview_norm)
+        self.assertIn("Community, Pro, Business, continuing Relay, and Cloud features and licensing.", ai_overview_norm)
 
         ai_norm = " ".join((ROOT / "docs/AI_AUTONOMY.md").read_text(encoding="utf-8").split())
         self.assertIn("Patrol header displays **Pulse Pro runtime required** directly beside **Watch only**", ai_norm)
