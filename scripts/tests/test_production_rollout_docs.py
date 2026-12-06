@@ -45,7 +45,7 @@ class ProductionRolloutDocsTest(unittest.TestCase):
         for boundary in ("version, edition and deployment configuration",
                          "consistent private backup", "matching keys", "external stores",
                          "does not reverse data migrations", "Community builds",
-                         "even with an activation key", "continuing Relay",
+                         "even with an activation key", "Paid Pro, Business, continuing Relay",
                          "private Pro image or archive", "Do not replace an installed paid runtime",
                          "For a Community server installation", "pulse-install",
                          "before running it", "same pinned version"):
@@ -56,7 +56,8 @@ class ProductionRolloutDocsTest(unittest.TestCase):
         self.assertIn("private Pulse Pro Docker image or Linux archive", install)
         deployment = " ".join((ROOT / "docs/DEPLOYMENT_MODELS.md").read_text().split())
         self.assertIn("does not undo data migrations", deployment)
-        self.assertIn("Paid Pro installs must keep their private image", deployment)
+        self.assertIn("Paid Pro and Business installs must keep their private image", deployment)
+        self.assertIn("Do not let a default Community image replace a paid Pro or Business runtime.", deployment)
 
     def test_retirement_is_not_a_current_remote_web_or_purchase_offer(self):
         text = section("## Community, Pro, and Business boundaries")
