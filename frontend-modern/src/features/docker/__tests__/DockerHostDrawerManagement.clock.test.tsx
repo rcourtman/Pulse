@@ -1,5 +1,5 @@
 import { createSignal } from 'solid-js';
-import { cleanup, render, screen } from '@solidjs/testing-library';
+import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Resource } from '@/types/resource';
 import { MonitoringAPI } from '@/api/monitoring';
@@ -13,6 +13,7 @@ vi.mock('@/api/monitoring', () => ({ MonitoringAPI: { checkDockerUpdates: vi.fn(
 
 afterEach(() => {
   cleanup();
+  vi.clearAllMocks();
   vi.useRealTimers();
 });
 
@@ -49,5 +50,69 @@ describe('mounted Docker update evidence', () => {
     expect(screen.queryByText('Last checked')).not.toBeInTheDocument();
     vi.advanceTimersByTime(30_000);
     expect(screen.queryByRole('button', { name: 'Check updates' })).not.toBeInTheDocument();
+  });
+
+  it('surfaces failed command reason inline, guards Go zero-time, and marks check busy', async () => {
+    let finishCheck!: () => void;
+    vi.mocked(MonitoringAPI.checkDockerUpdates).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finishCheck = () => resolve({ success: true });
+        }),
+    );
+
+    const [host, setHost] = createSignal({
+      id: 'docker-lab',
+      type: 'docker-host',
+      docker: {
+        hostSourceId: 'docker-lab',
+        updatesAvailableCount: 2,
+        updatesLastCheckedAt: '0001-01-01T00:00:00Z',
+        command: {
+          type: 'update_check',
+          status: 'failed',
+          failureReason: 'Registry rate limit exceeded (HTTP 429)',
+        },
+      },
+    } as Resource);
+
+    render(() => <DockerHostDrawerManagement host={host()} />);
+
+    // Go zero-time must not render as a bogus relative age.
+    expect(screen.queryByText('Last checked')).not.toBeInTheDocument();
+
+    const errorBanner = screen.getByTestId('docker-host-command-error');
+    expect(errorBanner).toHaveAttribute('role', 'alert');
+    expect(errorBanner).toHaveTextContent('Registry rate limit exceeded (HTTP 429)');
+    expect(screen.getByText('Failed')).toHaveClass('text-red-700');
+
+    const checkBtn = screen.getByRole('button', { name: 'Check updates' });
+    await fireEvent.click(checkBtn);
+    expect(screen.getByRole('button', { name: 'Queuing check…' })).toHaveAttribute(
+      'aria-busy',
+      'true',
+    );
+    finishCheck();
+    expect(await screen.findByText('Check queued.')).toBeInTheDocument();
+
+    // Non-failed command message renders visibly inline with success status tone.
+    setHost({
+      id: 'docker-lab',
+      type: 'docker-host',
+      docker: {
+        hostSourceId: 'docker-lab',
+        updatesAvailableCount: 0,
+        command: {
+          type: 'update_check',
+          status: 'completed',
+          message: 'Checked 4 images with no newer digests.',
+        },
+      },
+    } as Resource);
+    expect(screen.queryByTestId('docker-host-command-error')).not.toBeInTheDocument();
+    expect(screen.getByText('Completed')).toHaveClass('text-emerald-700');
+    expect(screen.getByTestId('docker-host-command-message')).toHaveTextContent(
+      'Checked 4 images with no newer digests.',
+    );
   });
 });

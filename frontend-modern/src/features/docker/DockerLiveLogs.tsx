@@ -1,12 +1,17 @@
 import { For, Show, createEffect, createMemo, createSignal, on, onCleanup } from 'solid-js';
 import { Button } from '@/components/shared/Button';
 import { FormSelect } from '@/components/shared/FormSelect';
+import { InlineNotice } from '@/components/shared/InlineNotice';
+import { StatusDot } from '@/components/shared/StatusDot';
 import { eventBus } from '@/stores/events';
 import { presentationPolicyIsReadOnly } from '@/stores/sessionPresentationPolicy';
 import type { Resource } from '@/types/resource';
 import { apiFetchJSON, getOrgID } from '@/utils/apiClient';
 
 type LogTail = { lines: string[] | null; truncated: boolean };
+
+const readLiveLogErrorMessage = (err: unknown): string =>
+  err instanceof Error && err.message.trim() ? err.message.trim() : 'Could not read live logs.';
 
 export function DockerLiveLogs(props: {
   hostId: string;
@@ -73,7 +78,7 @@ export function DockerLiveLogs(props: {
       } catch (err) {
         if (active !== controller) return;
         stop();
-        setError(err instanceof Error ? err.message : 'Could not read live logs.');
+        setError(readLiveLogErrorMessage(err));
       }
     };
     void read();
@@ -85,7 +90,9 @@ export function DockerLiveLogs(props: {
         if (!e.currentTarget.open) stop();
       }}
     >
-      <summary class="cursor-pointer font-semibold">Live container logs</summary>
+      <summary class="cursor-pointer rounded-xs font-semibold focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500">
+        Live container logs
+      </summary>
       <Show
         when={props.enabled && !presentationPolicyIsReadOnly()}
         fallback={
@@ -100,46 +107,62 @@ export function DockerLiveLogs(props: {
           Follow the latest 30 masked lines from one container. The view refreshes when the agent
           reports.
         </p>
-        <div class="flex flex-wrap items-end gap-2">
-          <FormSelect
-            label="Container"
-            value={container()?.docker?.containerId ?? ''}
-            onChange={(e) => {
-              stop();
-              setSelected(e.currentTarget.value);
-            }}
-          >
-            <For each={available()}>
-              {(c) => <option value={c.docker!.containerId}>{c.displayName || c.name}</option>}
-            </For>
-          </FormSelect>
-          <Button
-            size="mdCompact"
-            disabled={!container()}
-            onClick={() => (following() ? stop() : follow())}
-          >
-            {following() ? 'Stop following' : 'Follow logs'}
-          </Button>
-        </div>
+        <Show
+          when={available().length > 0}
+          fallback={
+            <p class="mt-2 text-xs text-muted">
+              No containers with live log IDs are currently reported for this application.
+            </p>
+          }
+        >
+          <div class="flex flex-wrap items-end gap-2">
+            <FormSelect
+              label="Container"
+              value={container()?.docker?.containerId ?? ''}
+              onChange={(e) => {
+                stop();
+                setSelected(e.currentTarget.value);
+              }}
+            >
+              <For each={available()}>
+                {(c) => <option value={c.docker!.containerId}>{c.displayName || c.name}</option>}
+              </For>
+            </FormSelect>
+            <Button
+              size="mdCompact"
+              disabled={!container()}
+              aria-busy={following() && !tail()}
+              onClick={() => (following() ? stop() : follow())}
+            >
+              {following() ? 'Stop following' : 'Follow logs'}
+            </Button>
+          </div>
+        </Show>
         <Show when={following() && !tail()}>
-          <p role="status" class="mt-2">
+          <p role="status" class="mt-2 text-xs text-muted">
             Waiting for the agent…
+          </p>
+        </Show>
+        <Show when={following() && tail()}>
+          <p role="status" class="mt-2 flex items-center gap-1.5 text-xs text-muted">
+            <StatusDot size="sm" variant="success" ariaHidden />
+            <span>Following {container()?.displayName || container()?.name}</span>
           </p>
         </Show>
         <Show when={error()}>
           {(message) => (
-            <p role="alert" class="mt-2">
-              {message()}
-            </p>
+            <InlineNotice tone="danger" role="alert" class="mt-3">
+              <span class="wrap-break-word">{message()}</span>
+            </InlineNotice>
           )}
         </Show>
         <Show when={tail()}>
           {(latest) => (
             <>
               <Show when={latest().truncated}>
-                <p class="mt-2 text-muted">Showing the end of the log.</p>
+                <p class="mt-2 text-xs text-muted">Showing the end of the log.</p>
               </Show>
-              <pre class="mt-2 max-h-64 overflow-auto whitespace-pre-wrap wrap-anywhere rounded bg-surface-alt p-2 text-xs">
+              <pre class="mt-2 max-h-64 overflow-auto whitespace-pre-wrap wrap-anywhere rounded bg-surface-alt p-2 font-mono text-xs">
                 {latest().lines?.join('\n') || 'The container returned no log lines.'}
               </pre>
             </>

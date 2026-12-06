@@ -1,0 +1,44 @@
+{
+  "version": 1,
+  "base_sha": "8866b3f978f0d3880794b68d82a8bff7dd248837",
+  "verified_at": "2026-12-06T14:32:55Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/docker/DockerApplications.tsx",
+    "frontend-modern/src/features/docker/DockerComposeDeployments.tsx",
+    "frontend-modern/src/features/docker/DockerHostDrawerOverview.tsx",
+    "frontend-modern/src/features/docker/DockerLiveLogs.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/docker/DockerApplications.tsx": "08458ddcfff54ee3b5f6ca9b3162a8f17a881d20bb91f357481bad0f715a17b0",
+    "frontend-modern/src/features/docker/DockerComposeDeployments.tsx": "b62e4b497d88c34993ddb5f8eccc540cbd12016f2df27663308c636925a11752",
+    "frontend-modern/src/features/docker/DockerHostDrawerOverview.tsx": "80e864cbf0844492c2daf68cdf8dfc10aa1dc5af9cfdf03a27c1004aef2c3432",
+    "frontend-modern/src/features/docker/DockerLiveLogs.tsx": "646705d57f1b6f17241dd44466085d45b774efc855320fc357e4455e32c84801"
+  },
+  "routes": [
+    "/docker/applications",
+    "/docker/overview"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 900
+    }
+  ],
+  "states": [
+    "paired before (base 8866b3f978) vs after production builds on /docker/applications?runtime=docker-east&project=media-stack and /docker/overview across desktop (1440x900) and touch mobile (390x900) in light and dark themes (32 captures total: 16 before + 16 after, visually inspected via native multimodal image reads, 0 unexpected console/page errors, 0px horizontal overflow)",
+    "/docker/applications Service deployments renders semantic status pills (Failed, Approval required, Completed) with left accent borders instead of raw lowercase machine strings, live-ticking relative + absolute timestamps with invalid-timestamp guard, monospace afterImage references, and semantic StatusDot/tone styling on post-deploy image and HTTP check observations",
+    "/docker/applications Live container logs renders failed agent log-tail reads inside a danger InlineNotice alert banner instead of unstyled body text, lazy-loads detail panels cleanly, and explains empty container lists without an orphan selector",
+    "/docker/applications Recent activity renders semantic status dots, danger tone for Failure log captured, and live-ticking relative ages beside absolute timestamps",
+    "/docker/overview Docker host drawer Manage -> Container updates renders failed update-check status in danger tone and surfaces hostCommand.failureReason visibly inline inside a danger InlineNotice banner instead of hiding it behind a hover-only title, while guarding Go zero-time updatesLastCheckedAt"
+  ],
+  "interactions": [
+    "expanded Service deployments on /docker/applications?runtime=docker-east&project=media-stack across desktop and touch mobile in light and dark themes and verified GET /api/actions?view=compose populated styled Failed, Approval required, and Completed deployment entries without invalid-date artifacts",
+    "expanded Live container logs, clicked Follow logs against a mocked 503 Docker agent timeout, and verified the danger InlineNotice alert rendered cleanly in light and dark themes at desktop and mobile viewports",
+    "opened the docker-east host drawer on /docker/overview, switched to Manage, and verified Container updates displayed Failed in danger tone with the inline Registry rate limit exceeded (HTTP 429) for ghcr.io alert banner"
+  ]
+}
