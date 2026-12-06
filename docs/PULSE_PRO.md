@@ -214,6 +214,8 @@ Patrol mode decides how far Pulse can go after Patrol finds something that needs
 - Centralized agent profiles.
 - RBAC, audit logging, and advanced reporting.
 - External availability-check probes from connected remote agents (`external_probe`). Local checks on the Pulse server stay free in Community.
+- Eligible for the in-app **Switch to Pulse Pro** private runtime switch on systemd/LXC and digest-pinned Docker commands in **Settings → System → Plans & Billing**.
+- Opt-in overnight automatic updates (`in_app` updater) on activated systemd and Proxmox VE LXC installs during a deterministic local `02:00`–`06:00` slot, with explicit `autoUpdateProConsent`, durable `pro-auto-update-state.json` state (suppressing failed versions and refusing major upgrades), Pro binary self-test verification, and host-level `PULSE_DISABLE_AUTO_UPDATE` veto. Docker and Kubernetes installs still update through their deployment manager. See [Pulse Server Automatic Updates](AUTO_UPDATE.md).
 - Existing Pulse Mobile pairing and push notifications until 31 March 2027.
 
 ### Business
