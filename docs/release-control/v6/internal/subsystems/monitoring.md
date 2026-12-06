@@ -2504,6 +2504,15 @@ degraded, still-reachable connection (see the API contract's partial-read
 clause) rather than an outage; `TestRecordTaskOutcomeReadErrorSchedulesAsSuccess`
 pins that the recorded category is that exported value.
 
+Prometheus counts each returned PMG poll with a downstream read error once as
+`pulse_monitor_poll_total{instance_type="pmg",result="partial"}`, not
+`success`. Whole-poll errors take precedence and alone contribute to
+`pulse_monitor_poll_errors_total` for the instance. Partial results still advance
+the existing connection freshness series: a reachable gateway is not evidence
+that every reading was collected. This changes no scheduling, alert evaluation,
+or published inventory. `TestPMGPollMetricsDistinguishPartialCollection` verifies
+the exposed counters and connection freshness through a real metrics scrape.
+
 The PMG client rejects omitted/null object payloads for version, mail, queue
 and quarantine instead of materialising them as zero structs. Explicit
 successful zero objects remain observations. `TestPMGCollectionMissingObjectData`
