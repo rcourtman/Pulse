@@ -14,11 +14,15 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/gorilla/websocket"
+	"github.com/prometheus/client_golang/prometheus"
+	"github.com/prometheus/client_golang/prometheus/promhttp"
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
 	"github.com/rcourtman/pulse-go-rewrite/internal/models"
 	"github.com/rcourtman/pulse-go-rewrite/internal/securityutil"
@@ -26,6 +30,7 @@ import (
 	"github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
 	"github.com/rcourtman/pulse-go-rewrite/pkg/metrics"
 	"github.com/rs/zerolog"
+	"github.com/stretchr/testify/require"
 )
 
 func TestTrueNASPollerReplacementCancelsStalledUpgrade(t *testing.T) {
@@ -351,6 +356,110 @@ func TestTrueNASPollerRecordsMetrics(t *testing.T) {
 	}
 	if requestCount.Load() < errorCount.Load()+successCount.Load() {
 		t.Fatalf("unexpected request accounting: total=%d errors=%d successes=%d", requestCount.Load(), errorCount.Load(), successCount.Load())
+	}
+}
+
+type trueNASPollMetricFetcher func(context.Context) (*truenas.FixtureSnapshot, error)
+
+func (f trueNASPollMetricFetcher) Fetch(ctx context.Context) (*truenas.FixtureSnapshot, error) {
+	return f(ctx)
+}
+
+func TestTrueNASPollMetricsWaitForInventoryPublication(t *testing.T) {
+	for _, retire := range []bool{false, true} {
+		name := "publish both"
+		if retire {
+			name = "replace first provider"
+		}
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				const org = "default"
+				registry := prometheus.NewPedanticRegistry()
+				poller := NewTrueNASPoller(nil, time.Minute, nil)
+				poller.pollMetrics = newPollMetrics(registry)
+				poller.providersByOrg[org] = make(map[string]*truenas.Provider)
+				poller.configsByOrg[org] = make(map[string]config.TrueNASInstance)
+				release := make(chan struct{})
+				unblock := sync.OnceFunc(func() { close(release) })
+				defer unblock()
+				firstID := ""
+				for _, id := range []string{"nas-one", "nas-two"} {
+					fetcher := trueNASPollMetricFetcher(func(context.Context) (*truenas.FixtureSnapshot, error) {
+						if firstID == "" {
+							firstID = id
+						} else {
+							<-release
+						}
+						return &truenas.FixtureSnapshot{
+							CollectedAt: time.Now().UTC(),
+							System:      truenas.SystemInfo{Hostname: id},
+						}, nil
+					})
+					poller.providersByOrg[org][id] = truenas.NewLiveProviderForConnection(fetcher, id)
+					poller.configsByOrg[org][id] = config.TrueNASInstance{ID: id, Enabled: true}
+				}
+				handler := promhttp.HandlerFor(registry, promhttp.HandlerOpts{})
+				scrape := func() string {
+					w := httptest.NewRecorder()
+					r := httptest.NewRequest(http.MethodGet, "/metrics", nil)
+					r.Header.Set("Accept", "text/plain; version=0.0.4")
+					handler.ServeHTTP(w, r)
+					require.Equal(t, http.StatusOK, w.Code)
+					return w.Body.String()
+				}
+
+				readAt := time.Now()
+				go poller.pollAll(t.Context())
+				synctest.Wait() // First read succeeded; whichever sibling runs second is held.
+				require.NotEmpty(t, firstID)
+				require.NotNil(t, poller.providersByOrg[org][firstID].Snapshot())
+				require.Empty(t, poller.GetCurrentRecordsForOrg(org))
+				firstLabels := fmt.Sprintf("{instance=%q,instance_type=\"truenas\"}", firstID)
+				time.Sleep(10 * time.Second)
+				held := scrape()
+				require.Contains(t, held, "pulse_monitor_poll_inflight{instance_type=\"truenas\"} 1\n")
+				require.NotContains(t, held, "pulse_monitor_poll_last_success_timestamp"+firstLabels)
+				require.NotContains(t, held, "pulse_monitor_poll_total{")
+
+				if retire {
+					// Model the ownership swap before the cache rebuild goes
+					// through its existing provider identity check.
+					replacement := truenas.NewLiveProviderForConnection(&truenas.FixtureFetcher{
+						Snapshot: truenas.FixtureSnapshot{
+							CollectedAt: time.Now().UTC(),
+							System:      truenas.SystemInfo{Hostname: "replacement-nas"},
+						},
+					}, firstID)
+					require.NoError(t, replacement.Refresh(t.Context()))
+					poller.mu.Lock()
+					poller.providersByOrg[org][firstID] = replacement
+					poller.mu.Unlock()
+				}
+				unblock()
+				synctest.Wait()
+				finished := scrape()
+				require.Contains(t, finished, "pulse_monitor_poll_inflight{instance_type=\"truenas\"} 0\n")
+				for _, id := range []string{"nas-one", "nas-two"} {
+					count := fmt.Sprintf("pulse_monitor_poll_total{instance=%q,instance_type=\"truenas\",result=\"success\"}", id)
+					if retire && id == firstID {
+						require.NotContains(t, finished, count)
+						require.NotContains(t, finished, "pulse_monitor_poll_last_success_timestamp"+firstLabels)
+						require.False(t, hasTrueNASHostForOrg(poller, org, id))
+						continue
+					}
+					require.Contains(t, finished, count+" 1\n")
+					require.True(t, hasTrueNASHostForOrg(poller, org, id))
+				}
+				if !retire {
+					require.Contains(t, finished, "pulse_monitor_poll_last_success_timestamp"+firstLabels+" "+strconv.FormatFloat(float64(readAt.Unix()), 'g', -1, 64)+"\n")
+					require.Contains(t, finished, "pulse_monitor_poll_staleness_seconds"+firstLabels+" 10\n")
+					require.Contains(t, finished, "pulse_monitor_poll_duration_seconds_sum"+firstLabels+" 0\n")
+				} else {
+					require.True(t, hasTrueNASHostForOrg(poller, org, "replacement-nas"))
+				}
+			})
+		})
 	}
 }
 

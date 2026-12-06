@@ -182,6 +182,17 @@ and node gauges against quiet, failure and recovery scrapes.
 `TestPollFreshnessScrapeKeepsLatestCompletion` checks both freshness views
 and result counters through out-of-order observation and subsequent recovery.
 
+TrueNAS records successful scheduled results in Prometheus only after the
+matching provider's inventory batch reaches the cache. While a sibling read,
+recovery ingestion or cache publication is still pending, an unpublished read
+does not advance the success counter or freshness. If the provider was replaced
+before publication, the old read is not counted even if the replacement has
+inventory. The accepted result retains its original read completion time and
+read duration; publication does not make an old sample younger. Failure
+recording, connection status and inventory publication are unchanged.
+`TestTrueNASPollMetricsWaitForInventoryPublication` holds a sibling read,
+scrapes before and after publication, and verifies provider replacement.
+
 ### Returned poll deadlines and cancellations are distinct on scrapes
 
 The existing connection and node poll error counters classify an error chain
