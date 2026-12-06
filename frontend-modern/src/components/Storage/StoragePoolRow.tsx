@@ -37,7 +37,9 @@ import {
   type StoragePoolTableColumnId,
   type StoragePoolTableLayoutMode,
 } from '@/features/storageBackups/storagePagePresentation';
+import { formatStorageStaleLabel } from '@/features/storageBackups/storageStaleAge';
 import { getPlatformTableCellClassForKind } from '@/features/platformPage/sharedPlatformPage';
+import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 import { EnhancedStorageBar } from './EnhancedStorageBar';
 import {
   buildSummaryDisclosureControlsId,
@@ -87,7 +89,11 @@ export const StoragePoolRow: Component<StoragePoolRowProps> = (props) => {
     isPhoneLayout()
       ? 'block whitespace-normal wrap-anywhere text-[11px] font-semibold leading-tight'
       : STORAGE_POOL_ROW_ISSUE_TEXT_CLASS;
-  const row = createMemo(() => buildStoragePoolRowModel(props.record, props.growthDelta ?? null));
+  const isStale = createMemo(() => props.record.freshness === 'stale');
+  const staleClock = createMemo(() => (isStale() ? useRelativeTimeNow() : null));
+  const row = createMemo(() =>
+    buildStoragePoolRowModel(props.record, props.growthDelta ?? null, staleClock()?.()),
+  );
   const detailControlsId = createMemo(() =>
     buildSummaryDisclosureControlsId(props.summarySeriesId),
   );
@@ -161,7 +167,9 @@ export const StoragePoolRow: Component<StoragePoolRowProps> = (props) => {
                     row().isStale && row().stateLabel === 'Stale' ? 'true' : undefined
                   }
                 >
-                  {row().stateLabel}
+                  {row().isStale && row().stateLabel === 'Stale'
+                    ? formatStorageStaleLabel(row().stateLabel, row().staleAge)
+                    : row().stateLabel}
                 </span>
               </Show>
             }
@@ -184,7 +192,7 @@ export const StoragePoolRow: Component<StoragePoolRowProps> = (props) => {
               title={row().staleDetail || undefined}
               data-storage-pool-stale="true"
             >
-              Stale data
+              {formatStorageStaleLabel('Stale data', row().staleAge)}
             </span>
           </Show>
         </td>

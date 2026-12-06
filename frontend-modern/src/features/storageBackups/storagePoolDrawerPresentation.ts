@@ -169,6 +169,7 @@ export interface StoragePoolDrawerExceptionInput {
   zfsSummary: StoragePoolDetailZfsSummary | null;
   linkedDisks: StoragePoolDetailLinkedDisk[];
   getDiskHeat: (disk: StoragePoolDetailLinkedDisk) => StoragePoolLinkedDiskHeat;
+  nowMs?: number;
 }
 
 const GENERIC_STALE_DISK_DETAIL = 'Retained last-known disk readings.';
@@ -214,7 +215,7 @@ export function buildStoragePoolDrawerExceptionRows(
   if (stateTone === 'danger' || stateTone === 'warning') {
     // The State cell's word, then the reason its hover title gives.
     const label = getStoragePoolStateLabel(record);
-    const reason = getStoragePoolStateTitle(record);
+    const reason = getStoragePoolStateTitle(record, input.nowMs);
     rows.push(
       makeDetailRow('State', reason && reason !== label ? `${label}: ${reason}` : label, {
         tone: stateTone,

@@ -21,7 +21,6 @@ import {
 } from '@/utils/metricThresholds';
 import { normalizeStorageSourceKey, storageSourceMatchesFilter } from '@/utils/storageSources';
 import type { StatusIndicator } from '@/utils/status';
-import { formatRelativeTime } from '@/utils/format';
 import {
   PHYSICAL_DISK_TEMPERATURE_LAST_KNOWN_CLASS,
   getPhysicalDiskHeatSummary,
@@ -30,6 +29,7 @@ import {
 } from './diskTemperaturePresentation';
 import type { NormalizedHealth, StorageHealthFilter } from './models';
 import { matchesStorageNodeTerms, parseStorageSearchQuery } from './storageSearchQuery';
+import { formatStorageStaleRefreshSentence, resolveStorageStaleAge } from './storageStaleAge';
 
 export interface DiskHealthStatusPresentation {
   label: string;
@@ -92,6 +92,7 @@ export interface PhysicalDiskPresentationData {
   freshness?: PhysicalDiskFreshness;
   freshnessReason?: string;
   freshnessError?: string;
+  freshnessReportedAge?: string;
   observedAt?: number;
   collection?: PhysicalDiskCollectionStatus;
   smartAttributes?: {
@@ -528,19 +529,44 @@ export function extractPhysicalDiskFreshness(resource: Resource): {
   };
 }
 
-export function getPhysicalDiskStaleDetail(
+type PhysicalDiskStaleDetailInput = Pick<
+  PhysicalDiskPresentationData,
+  'freshness' | 'freshnessReason' | 'freshnessError' | 'freshnessReportedAge' | 'observedAt'
+> & {
+  reportedAge?: string;
+};
+
+export function getPhysicalDiskStaleAge(
   disk: Pick<
-    PhysicalDiskPresentationData,
-    'freshness' | 'freshnessReason' | 'freshnessError' | 'observedAt'
+    PhysicalDiskStaleDetailInput,
+    'freshness' | 'freshnessReportedAge' | 'observedAt' | 'reportedAge'
   >,
+  nowMs = Date.now(),
+): string | null {
+  if (disk.freshness !== 'stale') return null;
+  return resolveStorageStaleAge(
+    disk.observedAt,
+    disk.freshnessReportedAge ?? disk.reportedAge,
+    nowMs,
+  );
+}
+
+export function getPhysicalDiskStaleDetail(
+  disk: PhysicalDiskStaleDetailInput,
+  nowMs?: number,
 ): string {
   if (disk.freshness !== 'stale') return '';
-  if (disk.freshnessReason?.trim()) return disk.freshnessReason.trim();
-  const observed =
-    typeof disk.observedAt === 'number' && Number.isFinite(disk.observedAt) && disk.observedAt > 0
-      ? formatRelativeTime(disk.observedAt)
-      : '';
-  const age = observed ? ` Last successful refresh ${observed}.` : '';
+  const reportedAge = disk.freshnessReportedAge ?? disk.reportedAge;
+  const hasTimingOrError =
+    (typeof disk.observedAt === 'number' &&
+      Number.isFinite(disk.observedAt) &&
+      disk.observedAt > 0) ||
+    Boolean(reportedAge?.trim()) ||
+    Boolean(disk.freshnessError?.trim());
+  if (disk.freshnessReason?.trim() && (nowMs === undefined || !hasTimingOrError)) {
+    return disk.freshnessReason.trim();
+  }
+  const age = formatStorageStaleRefreshSentence(disk.observedAt, reportedAge, nowMs);
   const error = disk.freshnessError?.trim() ? ` ${disk.freshnessError.trim()}` : '';
   return `Retained last-known disk readings.${age}${error}`.trim();
 }
@@ -592,6 +618,7 @@ export function extractPhysicalDiskPresentationData(
     freshness: freshnessInfo.freshness,
     freshnessReason,
     freshnessError: freshnessInfo.freshnessError,
+    freshnessReportedAge: freshnessInfo.reportedAge,
     observedAt: freshnessInfo.observedAt,
     storageRole: pd.storageRole,
     storageGroup: pd.storageGroup,
@@ -933,6 +960,7 @@ const PHYSICAL_DISK_WARNING_TONE = 'text-amber-700 dark:text-amber-300';
 
 export function getPhysicalDiskHealthStatus(
   disk: PhysicalDiskPresentationData,
+  nowMs?: number,
 ): DiskHealthStatusPresentation {
   const verdict = getPhysicalDiskHealthVerdict(disk);
 
@@ -951,7 +979,7 @@ export function getPhysicalDiskHealthStatus(
   if (disk.freshness === 'stale') {
     return {
       label: 'Stale',
-      summary: getPhysicalDiskStaleDetail(disk),
+      summary: getPhysicalDiskStaleDetail(disk, nowMs),
       tone: PHYSICAL_DISK_WARNING_TONE,
     };
   }

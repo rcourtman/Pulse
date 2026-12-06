@@ -321,20 +321,20 @@ const readDiskTemperature = (disk: Resource): number => {
   return typeof physicalDisk.temperature === 'number' ? physicalDisk.temperature : 0;
 };
 
-const readDiskTemperatureLastKnownTitle = (disk: Resource): string | undefined => {
+const readDiskTemperatureLastKnownTitle = (disk: Resource, nowMs?: number): string | undefined => {
   const freshness = extractPhysicalDiskFreshness(disk);
   return getPhysicalDiskTemperaturePresentation({
     temperature: readDiskTemperature(disk),
     collection: readPhysicalDisk(disk).collection,
     freshness: freshness.freshness,
     freshnessReason:
-      freshness.freshness === 'stale' ? getPhysicalDiskStaleDetail(freshness) : undefined,
+      freshness.freshness === 'stale' ? getPhysicalDiskStaleDetail(freshness, nowMs) : undefined,
   })?.title;
 };
 
-const readDiskStaleDetail = (disk: Resource): string | undefined => {
+const readDiskStaleDetail = (disk: Resource, nowMs?: number): string | undefined => {
   const freshness = extractPhysicalDiskFreshness(disk);
-  return freshness.freshness === 'stale' ? getPhysicalDiskStaleDetail(freshness) : undefined;
+  return freshness.freshness === 'stale' ? getPhysicalDiskStaleDetail(freshness, nowMs) : undefined;
 };
 
 const readDiskType = (disk: Resource): string => {
@@ -426,6 +426,7 @@ export function getStoragePoolLinkedDisks(
   record: StorageRecord,
   physicalDisks: Resource[],
   getAlertResourceIds?: PhysicalDiskAlertResourceIdResolver,
+  nowMs?: number,
 ): StoragePoolDetailLinkedDisk[] {
   const pool = getStorageRecordZfsPool(record);
   const unraidStorageGroup = getUnraidStorageGroup(record).toLowerCase();
@@ -458,8 +459,8 @@ export function getStoragePoolLinkedDisks(
       diskType: readDiskType(disk),
       alertResourceIds: getAlertResourceIds?.(disk) ?? [],
       temperature: readDiskTemperature(disk),
-      temperatureLastKnownTitle: readDiskTemperatureLastKnownTitle(disk),
-      staleDetail: readDiskStaleDetail(disk),
+      temperatureLastKnownTitle: readDiskTemperatureLastKnownTitle(disk, nowMs),
+      staleDetail: readDiskStaleDetail(disk, nowMs),
       hasIssue: readDiskHasIssue(disk),
       spunDown: readDiskSpunDown(disk),
       errorCount: readDiskErrorCount(disk),

@@ -85,7 +85,8 @@ export const DiskDrawerOverview: Component<DiskDrawerOverviewProps> = (props) =>
     ),
   );
 
-  const healthSection = createMemo(() => buildDiskDrawerHealthSection(props.diskData));
+  const staleNow = () => (props.diskData.freshness === 'stale' ? now() : undefined);
+  const healthSection = createMemo(() => buildDiskDrawerHealthSection(props.diskData, staleNow()));
   const detailSections = createMemo(() =>
     buildDiskDrawerDetailSections(props.diskData, props.disk),
   );
@@ -106,7 +107,7 @@ export const DiskDrawerOverview: Component<DiskDrawerOverviewProps> = (props) =>
   const notices = createMemo(() => getDiskDrawerNotices(props.diskData));
   const facts = createMemo(() => getDiskDrawerFacts(props.diskData, props.disk));
   const staleDetail = createMemo(() => {
-    const detail = getPhysicalDiskStaleDetail(props.diskData);
+    const detail = getPhysicalDiskStaleDetail(props.diskData, staleNow());
     return detail && !/[.!?]$/.test(detail) ? `${detail}.` : detail;
   });
 
@@ -126,8 +127,11 @@ export const DiskDrawerOverview: Component<DiskDrawerOverviewProps> = (props) =>
       <Show when={props.diskData.freshness === 'stale'}>
         <div data-testid="disk-drawer-stale-notice">
           <InlineNotice tone="warning" role="status">
-            <span class="font-medium">Stale data.</span> {staleDetail()} Health, temperature, and
-            SMART readings reflect the last report received and may no longer be current.
+            <span class="font-medium">Stale data.</span>{' '}
+            <span aria-live="off">{staleDetail()}</span> Health, temperature, and{' '}
+            <span>
+              SMART readings reflect the last report received and may no longer be current.
+            </span>
           </InlineNotice>
         </div>
       </Show>
@@ -158,7 +162,7 @@ export const DiskDrawerOverview: Component<DiskDrawerOverviewProps> = (props) =>
             enabled={props.historyEnabled ?? true}
             groups={historyGroups()}
             currentMetrics={getDiskDrawerCurrentMetrics(props.diskData)}
-            deferredMetrics={getDiskDrawerDeferredMetrics(props.diskData)}
+            deferredMetrics={getDiskDrawerDeferredMetrics(props.diskData, staleNow())}
             alerts={chartAlerts()}
           />
         </Suspense>

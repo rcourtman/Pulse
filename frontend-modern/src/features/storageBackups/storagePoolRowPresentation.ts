@@ -8,6 +8,7 @@ import {
 import {
   getCompactStoragePoolProtectionLabel,
   getCompactStoragePoolProtectionTitle,
+  getStoragePoolStaleAge,
   getStoragePoolStaleDetail,
   getStoragePoolStateLabel,
   getStoragePoolStateTextClass,
@@ -24,6 +25,7 @@ export interface StoragePoolRowModel {
   compactProtection: string;
   compactProtectionTitle: string;
   isStale: boolean;
+  staleAge: string | null;
   staleDetail: string;
   stateLabel: string;
   stateTitle: string;
@@ -64,6 +66,7 @@ export const STORAGE_POOL_ROW_USAGE_FALLBACK_CLASS = 'text-[11px] text-muted';
 export const buildStoragePoolRowModel = (
   record: StorageRecord,
   capacityDelta: StorageCapacityDeltaPresentation | null = null,
+  nowMs?: number,
 ): StoragePoolRowModel => {
   const totalBytes = record.capacity.totalBytes || 0;
   const usedBytes = record.capacity.usedBytes || 0;
@@ -80,9 +83,10 @@ export const buildStoragePoolRowModel = (
     compactProtection: getCompactStoragePoolProtectionLabel(record),
     compactProtectionTitle: getCompactStoragePoolProtectionTitle(record),
     isStale: record.freshness === 'stale',
-    staleDetail: getStoragePoolStaleDetail(record),
+    staleAge: getStoragePoolStaleAge(record, nowMs),
+    staleDetail: getStoragePoolStaleDetail(record, nowMs),
     stateLabel: getStoragePoolStateLabel(record),
-    stateTitle: getStoragePoolStateTitle(record),
+    stateTitle: getStoragePoolStateTitle(record, nowMs),
     stateToneClass: getStoragePoolStateTextClass(record),
     capacityDeltaLabel: capacityDelta?.label ?? '—',
     capacityDeltaTitle: capacityDelta?.title ?? 'No used-capacity change history available.',

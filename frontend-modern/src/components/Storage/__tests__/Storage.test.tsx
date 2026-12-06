@@ -2137,4 +2137,117 @@ describe('Storage', () => {
       vi.useRealTimers();
     }
   });
+
+  it('renders live-ticking silence ages on stale storage pool rows and preserves fault cues', async () => {
+    vi.useFakeTimers();
+    try {
+      const baseNow = Date.parse('2026-12-06T12:00:00Z');
+      vi.setSystemTime(baseNow);
+      const minsAgoIso = (mins: number) => new Date(baseNow - mins * 60_000).toISOString();
+
+      hookResources = [
+        {
+          ...buildStorageResource('pool-clear-stale', 'tank-prod', 'pve-prod-01', {
+            status: 'online',
+            current: 42,
+            used: 420,
+            total: 1000,
+            free: 580,
+          }),
+          lastSeen: baseNow,
+          sourceStatus: {
+            proxmox: { status: 'stale', lastSeen: minsAgoIso(25), error: 'PVE poll stalled' },
+            agent: { status: 'online', lastSeen: minsAgoIso(0) },
+          },
+        },
+        {
+          ...buildStorageResource('pool-degraded-stale', 'vault-degraded', 'pve-edge-01', {
+            status: 'degraded',
+            current: 61,
+            used: 610,
+            total: 1000,
+            free: 390,
+          }),
+          lastSeen: baseNow,
+          sourceStatus: {
+            proxmox: { status: 'stale', lastSeen: minsAgoIso(12) },
+          },
+        },
+        {
+          ...buildStorageResource('pool-zero-reported', 'archive-zero', 'truenas-01', {
+            status: 'online',
+            current: 55,
+            used: 550,
+            total: 1000,
+            free: 450,
+          }),
+          lastSeen: baseNow,
+          health: {
+            verdict: 'stale',
+            reasons: [{ code: 'telemetry_stale', detail: '18m' }],
+          },
+          sourceStatus: {
+            truenas: { status: 'stale', lastSeen: '0001-01-01T00:00:00Z' },
+            agent: { status: 'online', lastSeen: minsAgoIso(0) },
+          },
+        },
+        {
+          ...buildStorageResource('pool-zero-none', 'scratch-zero', 'pve-dr-01', {
+            status: 'online',
+            current: 20,
+            used: 200,
+            total: 1000,
+            free: 800,
+          }),
+          lastSeen: baseNow,
+          sourceStatus: {
+            proxmox: { status: 'stale', lastSeen: '0001-01-01T00:00:00Z' },
+            agent: { status: 'online', lastSeen: minsAgoIso(0) },
+          },
+        },
+      ];
+      setHookResourcesVersion((v) => v + 1);
+
+      const view = render(() => <Storage />);
+      const clearRow = view.container.querySelector<HTMLElement>(
+        'tr[data-row-id="pool-clear-stale"]',
+      )!;
+      const degradedRow = view.container.querySelector<HTMLElement>(
+        'tr[data-row-id="pool-degraded-stale"]',
+      )!;
+      const reportedRow = view.container.querySelector<HTMLElement>(
+        'tr[data-row-id="pool-zero-reported"]',
+      )!;
+      const noTimeRow = view.container.querySelector<HTMLElement>(
+        'tr[data-row-id="pool-zero-none"]',
+      )!;
+
+      expect(clearRow.querySelector('[data-storage-pool-stale="true"]')).toHaveTextContent(
+        'Stale · 25m',
+      );
+      expect(degradedRow.querySelector('[data-storage-pool-stale="true"]')).toHaveTextContent(
+        'Stale data · 12m',
+      );
+      expect(reportedRow.querySelector('[data-storage-pool-stale="true"]')).toHaveTextContent(
+        'Stale · 18m',
+      );
+      expect(noTimeRow.querySelector('[data-storage-pool-stale="true"]')).toHaveTextContent(
+        /^Stale$/,
+      );
+
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(clearRow.querySelector('[data-storage-pool-stale="true"]')).toHaveTextContent(
+        'Stale · 26m',
+      );
+      expect(degradedRow.querySelector('[data-storage-pool-stale="true"]')).toHaveTextContent(
+        'Stale data · 13m',
+      );
+      expect(clearRow.querySelector('[data-storage-pool-stale="true"]')).toHaveAttribute(
+        'title',
+        expect.stringContaining('26 mins ago'),
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

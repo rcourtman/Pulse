@@ -744,7 +744,7 @@ describe('DiskList', () => {
     ));
 
     const sdaRow = view.container.querySelector<HTMLElement>('[data-row-id="sda"]')!;
-    expect(within(sdaRow).getByText('Stale')).toBeInTheDocument();
+    expect(within(sdaRow).getByText('Stale · 15m')).toBeInTheDocument();
     expect(sdaRow.querySelector('[data-disk-stale-cue]')).toBeNull();
     const sdaTemp = sdaRow.querySelector<HTMLElement>('[data-temperature-reading]')!;
     expect(sdaTemp).toHaveAttribute('data-temperature-reading', 'last-known');
@@ -755,7 +755,7 @@ describe('DiskList', () => {
 
     const sdbRow = view.container.querySelector<HTMLElement>('[data-row-id="sdb"]')!;
     expect(within(sdbRow).getByText('Replace Now')).toBeInTheDocument();
-    expect(sdbRow.querySelector('[data-disk-stale-cue]')).toHaveTextContent('Stale data');
+    expect(sdbRow.querySelector('[data-disk-stale-cue]')).toHaveTextContent('Stale data · 15m');
 
     // Live recovery restores live verdict, temperature, and wearout styling.
     setDisks([
@@ -779,5 +779,105 @@ describe('DiskList', () => {
       'current',
     );
     expect(sdbRow.querySelector('[data-disk-stale-cue]')).toBeNull();
+  });
+
+  it('ticks stale disk row silence ages live and falls back to backend reportedAge on Go zero-time', async () => {
+    vi.useFakeTimers();
+    try {
+      const baseNow = Date.parse('2026-12-06T12:00:00Z');
+      vi.setSystemTime(baseNow);
+
+      const timedClear = {
+        ...buildDisk('nvme0', 'pve-prod', {
+          model: 'Samsung 990 PRO',
+          diskType: 'nvme',
+          wearout: 94,
+          temperature: 42,
+          health: 'PASSED',
+        }),
+        lastSeen: baseNow,
+        sourceStatus: {
+          proxmox: { status: 'stale', lastSeen: new Date(baseNow - 25 * 60_000).toISOString() },
+          agent: { status: 'online', lastSeen: new Date(baseNow).toISOString() },
+        },
+      } as unknown as Resource;
+      const timedFailed = {
+        ...buildDisk('sdb-fail', 'pve-edge', {
+          model: 'WDC Red Pro',
+          diskType: 'hdd',
+          temperature: 45,
+          health: 'FAILED',
+        }),
+        lastSeen: baseNow,
+        sourceStatus: {
+          proxmox: { status: 'stale', lastSeen: new Date(baseNow - 12 * 60_000).toISOString() },
+        },
+      } as unknown as Resource;
+      const zeroReported = {
+        ...buildDisk('sdc-zero', 'truenas-01', {
+          model: 'Seagate Exos',
+          diskType: 'hdd',
+          temperature: 39,
+          health: 'PASSED',
+        }),
+        lastSeen: baseNow,
+        health: { verdict: 'stale', reasons: [{ code: 'telemetry_stale', detail: '18m' }] },
+        sourceStatus: {
+          truenas: { status: 'stale', lastSeen: '0001-01-01T00:00:00Z' },
+          agent: { status: 'online', lastSeen: new Date(baseNow).toISOString() },
+        },
+      } as unknown as Resource;
+      const zeroNoAge = {
+        ...buildDisk('sdd-zero', 'pve-dr', {
+          model: 'HGST Ultrastar',
+          diskType: 'hdd',
+          temperature: 37,
+          health: 'PASSED',
+        }),
+        lastSeen: baseNow,
+        sourceStatus: {
+          proxmox: { status: 'stale', lastSeen: '0001-01-01T00:00:00Z' },
+          agent: { status: 'online', lastSeen: new Date(baseNow).toISOString() },
+        },
+      } as unknown as Resource;
+
+      const view = render(() => (
+        <DiskList
+          disks={[timedClear, timedFailed, zeroReported, zeroNoAge]}
+          nodes={[]}
+          selectedNode={null}
+          searchTerm=""
+          selectedDiskId={null}
+          onSelectedDiskChange={() => {}}
+        />
+      ));
+
+      const clearRow = view.container.querySelector<HTMLElement>('[data-row-id="nvme0"]')!;
+      const failedRow = view.container.querySelector<HTMLElement>('[data-row-id="sdb-fail"]')!;
+      const reportedRow = view.container.querySelector<HTMLElement>('[data-row-id="sdc-zero"]')!;
+      const noAgeRow = view.container.querySelector<HTMLElement>('[data-row-id="sdd-zero"]')!;
+
+      expect(within(clearRow).getByText('Stale · 25m')).toBeInTheDocument();
+      expect(within(clearRow).getByText('25m')).toBeInTheDocument();
+      expect(failedRow.querySelector('[data-disk-stale-cue]')).toHaveTextContent(
+        'Stale data · 12m',
+      );
+      expect(within(reportedRow).getByText('Stale · 18m')).toBeInTheDocument();
+      expect(within(noAgeRow).getByText('Stale')).toBeInTheDocument();
+      expect(noAgeRow.textContent).not.toContain('Stale ·');
+
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(within(clearRow).getByText('Stale · 26m')).toBeInTheDocument();
+      expect(within(clearRow).getByText('26m')).toBeInTheDocument();
+      expect(failedRow.querySelector('[data-disk-stale-cue]')).toHaveTextContent(
+        'Stale data · 13m',
+      );
+      expect(clearRow.querySelector('[data-temperature-reading]')).toHaveAttribute(
+        'title',
+        expect.stringContaining('26 mins ago'),
+      );
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
