@@ -384,6 +384,16 @@ describe('ProxmoxMailGatewayTable stale readings notice', () => {
       expect(detail).toHaveTextContent(
         'Last Mail Gateway reading: mail-gateway-eu 3 hours ago, mail-gateway-us 50 mins ago, mail-gateway-ap 20 mins ago and 1 more gateway.',
       );
+      expect(screen.getByText('Readings stale · 3h')).toBeInTheDocument();
+      expect(screen.getByText('Readings stale · 50m')).toBeInTheDocument();
+      expect(screen.getByText('Readings stale · 20m')).toBeInTheDocument();
+      expect(screen.getByText('Readings stale · 16m')).toBeInTheDocument();
+
+      // Expand mail-gateway-us drawer so its stale context ticks live with the row and banner.
+      fireEvent.click(screen.getByRole('button', { name: 'Expand details for mail-gateway-us' }));
+      expect(screen.getByTestId('pmg-drawer-degradation-context')).toHaveTextContent(
+        'PMG collection error: 503 Service Unavailable (last report 50m ago).',
+      );
 
       // Search narrowing to mail-gateway-dr shows its reportedAge fallback and ignores Go zero-time.
       const search = screen.getByPlaceholderText('Search Mail Gateways');
@@ -391,12 +401,19 @@ describe('ProxmoxMailGatewayTable stale readings notice', () => {
       expect(screen.getByTestId('proxmox-mail-gateway-stale-notice-detail')).toHaveTextContent(
         'Last Mail Gateway reading: mail-gateway-dr (no report for 16m).',
       );
+      expect(screen.getByText('Readings stale · 16m')).toBeInTheDocument();
 
       // Clear search and advance the shared relative-time clock by 61 minutes.
       fireEvent.input(search, { target: { value: '' } });
       vi.advanceTimersByTime(61 * 60_000);
       expect(screen.getByTestId('proxmox-mail-gateway-stale-notice-detail')).toHaveTextContent(
         'Last Mail Gateway reading: mail-gateway-eu 4 hours ago, mail-gateway-us 1 hour ago, mail-gateway-ap 1 hour ago and 1 more gateway.',
+      );
+      expect(screen.getByText('Readings stale · 4h')).toBeInTheDocument();
+      expect(screen.getAllByText('Readings stale · 1h')).toHaveLength(2);
+      expect(screen.getByText('Readings stale · 16m')).toBeInTheDocument();
+      expect(screen.getByTestId('pmg-drawer-degradation-context')).toHaveTextContent(
+        'PMG collection error: 503 Service Unavailable (last report 1h ago).',
       );
     } finally {
       vi.useRealTimers();

@@ -28,6 +28,10 @@ import {
   getResourceStaleness,
   hasUnrelatedImpairedSourceFor,
 } from '@/features/platformPage/resourceStaleness';
+import {
+  getSourceLastReadingMs,
+  resolveStaleSourceAge,
+} from '@/features/platformPage/staleSourceSummary';
 import { getResourceSourceStatus } from '@/utils/resourceSourceHealth';
 import type { StatusIndicatorVariant } from '@/utils/status';
 import { formatBytes } from '@/utils/format';
@@ -377,13 +381,17 @@ export interface MailGatewayStaleNotice {
   age: string | null;
   detail: string;
   error?: string;
+  lastReadingMs?: number;
 }
 
 // A passing availability check can keep the gateway online without updating
 // its mail readings. Use the PMG poll's own delivery state and backend health
 // staleness so collection errors and silent PMG polls never read as current,
 // while keeping initial pending discovery quiet.
-export const getMailGatewayStaleNotice = (resource: Resource): MailGatewayStaleNotice | null => {
+export const getMailGatewayStaleNotice = (
+  resource: Resource,
+  nowMs = Date.now(),
+): MailGatewayStaleNotice | null => {
   const explicitTopLevelStale = resource.sourceStatus?.pmg?.status === 'stale';
   const entry = getResourceSourceStatus(resource, 'pmg');
   const status = typeof entry?.status === 'string' ? entry.status.trim().toLowerCase() : '';
@@ -399,7 +407,8 @@ export const getMailGatewayStaleNotice = (resource: Resource): MailGatewayStaleN
   const staleFromHealth = Boolean(healthStale) && !hasUnrelatedImpairedSourceFor(resource, 'pmg');
   if (!impairedSource && !error && !staleFromHealth) return null;
 
-  const age = healthStale?.age ?? null;
+  const lastReadingMs = getSourceLastReadingMs(resource, 'pmg');
+  const age = resolveStaleSourceAge(lastReadingMs, healthStale?.age ?? null, nowMs);
   const ageSuffix = age ? ` (last report ${age} ago)` : '';
   const prefix =
     error && ERROR_PMG_SOURCE_STATUS.test(status)
@@ -415,6 +424,7 @@ export const getMailGatewayStaleNotice = (resource: Resource): MailGatewayStaleN
     age,
     detail,
     ...(error ? { error } : {}),
+    ...(lastReadingMs !== null ? { lastReadingMs } : {}),
   };
 };
 

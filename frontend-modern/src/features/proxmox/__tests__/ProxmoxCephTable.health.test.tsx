@@ -302,18 +302,43 @@ describe('Ceph reported health', () => {
         'Last Proxmox reading: ceph-eu 4 hours ago, ceph-us 2 hours ago, ceph-ap 45 mins ago and 1 more cluster.',
       );
 
+      const row = (name: string) =>
+        within(
+          screen.getByRole('button', { name: new RegExp(`details for ${name}$`) }).closest('tr')!,
+        );
+      expect(row('ceph-eu').getByText('Stale · 4h')).toBeInTheDocument();
+      expect(row('ceph-eu').getByText('No Proxmox report for 4h')).toBeInTheDocument();
+      expect(row('ceph-us').getByText('Stale · 2h')).toBeInTheDocument();
+      expect(row('ceph-ap').getByText('Stale · 45m')).toBeInTheDocument();
+      expect(row('ceph-dr').getByText('Stale · 22m')).toBeInTheDocument();
+
+      // Expand ceph-eu drawer to verify its Readings exception row ticks live with the table.
+      await fireEvent.click(screen.getByRole('button', { name: 'Expand details for ceph-eu' }));
+      expect(screen.getByTestId('ceph-cluster-drawer-exceptions')).toHaveTextContent(
+        'No Proxmox report for 4h. Shown figures are last reported values.',
+      );
+
       // Search narrowing to ceph-dr shows its reportedAge fallback and ignores the Go zero-time.
       const search = screen.getByPlaceholderText('Search clusters, pools, FSID');
       await fireEvent.input(search, { target: { value: 'ceph-dr' } });
       expect(screen.getByTestId('proxmox-ceph-stale-notice-detail')).toHaveTextContent(
         'Last Proxmox reading: ceph-dr (no report for 22m).',
       );
+      expect(row('ceph-dr').getByText('Stale · 22m')).toBeInTheDocument();
 
       // Clear search and advance the shared relative-time clock by 61 minutes.
       await fireEvent.input(search, { target: { value: '' } });
       vi.advanceTimersByTime(61 * 60_000);
       expect(screen.getByTestId('proxmox-ceph-stale-notice-detail')).toHaveTextContent(
         'Last Proxmox reading: ceph-eu 5 hours ago, ceph-us 3 hours ago, ceph-ap 1 hour ago and 1 more cluster.',
+      );
+      expect(row('ceph-eu').getByText('Stale · 5h')).toBeInTheDocument();
+      expect(row('ceph-eu').getByText('No Proxmox report for 5h')).toBeInTheDocument();
+      expect(row('ceph-us').getByText('Stale · 3h')).toBeInTheDocument();
+      expect(row('ceph-ap').getByText('Stale · 1h')).toBeInTheDocument();
+      expect(row('ceph-dr').getByText('Stale · 22m')).toBeInTheDocument();
+      expect(screen.getByTestId('ceph-cluster-drawer-exceptions')).toHaveTextContent(
+        'No Proxmox report for 5h. Shown figures are last reported values.',
       );
     } finally {
       vi.useRealTimers();

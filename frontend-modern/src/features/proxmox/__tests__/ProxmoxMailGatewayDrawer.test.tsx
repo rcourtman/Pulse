@@ -339,4 +339,45 @@ describe('ProxmoxMailGatewayMailFlow', () => {
     expect(nodes.getByTitle('Last reported online')).toBeInTheDocument();
     expect(nodes.queryByTitle('Online')).toBeNull();
   });
+
+  it('derives live silence ages from sourceStatus.pmg.lastSeen and ignores linked agent or Go zero-time timestamps', () => {
+    const now = Date.UTC(2026, 11, 5, 12, 0, 0);
+    const lastSeen = now - 25 * 60_000;
+    const providerTimedGateway = {
+      ...gateway,
+      sourceStatus: {
+        agent: { status: 'online', lastSeen: new Date(now - 5_000).toISOString() },
+        pmg: {
+          status: 'error',
+          error: 'PMG API 503 Service Unavailable',
+          lastSeen: new Date(lastSeen).toISOString(),
+        },
+      },
+    } satisfies Resource;
+
+    expect(getMailGatewayStaleNotice(providerTimedGateway, now)).toEqual({
+      badge: 'Readings stale · 25m',
+      age: '25m',
+      detail: 'PMG collection error: PMG API 503 Service Unavailable (last report 25m ago)',
+      error: 'PMG API 503 Service Unavailable',
+      lastReadingMs: lastSeen,
+    });
+    expect(getMailGatewayStaleNotice(providerTimedGateway, now + 60_000)).toEqual({
+      badge: 'Readings stale · 26m',
+      age: '26m',
+      detail: 'PMG collection error: PMG API 503 Service Unavailable (last report 26m ago)',
+      error: 'PMG API 503 Service Unavailable',
+      lastReadingMs: lastSeen,
+    });
+
+    const zeroTimeGateway = {
+      ...gateway,
+      sourceStatus: { pmg: { status: 'stale', lastSeen: '0001-01-01T00:00:00Z' } },
+    } satisfies Resource;
+    expect(getMailGatewayStaleNotice(zeroTimeGateway, now)).toEqual({
+      badge: 'Readings stale',
+      age: null,
+      detail: 'PMG has not updated this gateway recently',
+    });
+  });
 });

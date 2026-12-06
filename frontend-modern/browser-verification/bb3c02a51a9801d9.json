@@ -1,0 +1,46 @@
+{
+  "version": 1,
+  "base_sha": "c77b23eb939d4af2d551fd3c25a060887767ab76",
+  "verified_at": "2026-12-06T00:07:08Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/platformPage/staleSourceSummary.ts",
+    "frontend-modern/src/features/proxmox/ProxmoxCephClusterDrawer.tsx",
+    "frontend-modern/src/features/proxmox/ProxmoxCephTable.tsx",
+    "frontend-modern/src/features/proxmox/ProxmoxMailGatewayDrawer.tsx",
+    "frontend-modern/src/features/proxmox/ProxmoxMailGatewayTable.tsx",
+    "frontend-modern/src/features/proxmox/proxmoxCephClusterDrawerModel.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/platformPage/staleSourceSummary.ts": "d27cf1dbf7b659e52fa5ffb766e20f30d3ae317a3f9102f3b5a4490835b60221",
+    "frontend-modern/src/features/proxmox/ProxmoxCephClusterDrawer.tsx": "ba52654c4fbf7b36415ceb650fa95cf8413ded1d85d3859ba4de7e613dd26c15",
+    "frontend-modern/src/features/proxmox/ProxmoxCephTable.tsx": "4aa954a10e8f8d87380f91570cbb30f8e3901c3810f5a02bc1d66df0f5e560f3",
+    "frontend-modern/src/features/proxmox/ProxmoxMailGatewayDrawer.tsx": "3b58e2b92e938fee4f668973207c2d211babdc42aba96bdf03c4546f92df2e6a",
+    "frontend-modern/src/features/proxmox/ProxmoxMailGatewayTable.tsx": "2a1356d6390a43101712c64daeb93825d598f3305bf10809ac9cf0f9286e633f",
+    "frontend-modern/src/features/proxmox/proxmoxCephClusterDrawerModel.ts": "5ca05369355831f8ea2d3dc0e37276066274b029a6e9d737661c14d611ec1808"
+  },
+  "routes": [
+    "/proxmox/ceph",
+    "/proxmox/mail"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 900
+    }
+  ],
+  "states": [
+    "Comparable before (c77b23eb93) and after production builds in headless Chromium via pulse-worker-browser at 1440x900 desktop and 390x900 mobile in light and dark themes (16 paired captures inspected visually, 0 console/page errors, 0px horizontal overflow)",
+    "/proxmox/ceph: ceph-prod (sourceStatus.proxmox.lastSeen 25m ago without telemetry_stale detail, online linked agent) renders Stale · 25m -> Stale · 26m, Detail column No Proxmox report for 25m -> 26m, and open ProxmoxCephClusterDrawer Readings row No Proxmox report for 25m -> 26m; ceph-edge (12m telemetry_stale + error + lastSeen) ticks Stale · 12m -> Stale · 13m; ceph-zero (Go zero-time 0001-01-01T00:00:00Z) stays Stale data; ceph-live stays Healthy",
+    "/proxmox/mail: mx-primary (sourceStatus.pmg.lastSeen 25m ago + 503 error without telemetry_stale detail, online linked agent) renders Readings stale · 25m -> Readings stale · 26m and open drawer context PMG collection error: PMG API 503 Service Unavailable (last report 25m ago) -> (last report 26m ago); mx-edge (12m telemetry_stale + lastSeen) ticks Readings stale · 12m -> Readings stale · 13m; mx-zero (Go zero-time 0001-01-01T00:00:00Z) stays Readings stale; mx-live stays healthy"
+  ],
+  "interactions": [
+    "Expanded ceph-prod row on /proxmox/ceph at desktop and mobile (light and dark) to inspect open ProxmoxCephClusterDrawer Worth checking -> Readings row alongside the top stale banner and sibling cluster rows",
+    "Expanded mx-primary row on /proxmox/mail at desktop and mobile (light and dark) to inspect open pmg-drawer-degradation-context notice alongside the top stale banner and sibling gateway rows",
+    "Fast-forwarded Playwright virtual clock +60s (two 30s relativeTimeClock ticks from 2026-12-05T12:00:00Z) on every viewport/theme pair and verified row badges, tooltips, Detail cells, and open drawers advance in exact lockstep with the top stale banners"
+  ]
+}

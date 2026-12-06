@@ -83,11 +83,17 @@ const CephClusterOverview: Component<{
       historyGroups().flatMap((group) => group.series.map((series) => series.metric)),
     ),
   );
-  const staleNotice = createMemo(() => getCephClusterStaleNotice(props.cluster));
+  const baseStaleNotice = createMemo(() => getCephClusterStaleNotice(props.cluster));
+  const staleNotice = createMemo(() => {
+    const base = baseStaleNotice();
+    if (!base?.lastReadingMs) return base;
+    return getCephClusterStaleNotice(props.cluster, now());
+  });
   const exceptionRows = createMemo(() =>
     getCephClusterExceptionRows(
       props.cluster,
       alerts().map((alert) => alert.message ?? ''),
+      baseStaleNotice()?.lastReadingMs ? now() : undefined,
     ),
   );
   const contentSections = createMemo(() => buildCephClusterContentSections(props.cluster));

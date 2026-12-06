@@ -420,6 +420,9 @@ export const ProxmoxCephTable: Component<{
   const hasStaleDisplayedClusters = createMemo(() =>
     filtered().some((cluster) => Boolean(getCephClusterStaleNotice(cluster))),
   );
+  const readStaleNow = createMemo<() => number | undefined>(() =>
+    hasStaleDisplayedClusters() ? useRelativeTimeNow() : () => undefined,
+  );
   const staleDisplayedClusters = createMemo(() =>
     hasStaleDisplayedClusters()
       ? summarizeStaleSourceItems(filtered(), 'proxmox', (cluster) =>
@@ -569,7 +572,11 @@ export const ProxmoxCephTable: Component<{
                 <PlatformWindowedRows items={filtered} estimatedRowHeight={32}>
                   {(cluster) => {
                     // One verdict for the row's dot and the drawer header.
-                    const staleNotice = () => getCephClusterStaleNotice(cluster);
+                    const staleNotice = () => {
+                      const base = getCephClusterStaleNotice(cluster);
+                      if (!base?.lastReadingMs) return base;
+                      return getCephClusterStaleNotice(cluster, readStaleNow()());
+                    };
                     const ind = () => getClusterIndicator(cluster, staleNotice());
                     const name = asTrimmedString(cluster.name) || cluster.id;
                     const isOpen = () => selectedId() === cluster.id;

@@ -82,6 +82,38 @@ export const pickLongerReportedAge = (
   return existing;
 };
 
+const MIN_VALID_STALE_TIMESTAMP_MS = Date.UTC(2000, 0, 1);
+
+const formatCompactSilenceAge = (lastReadingMs: number, nowMs: number): string | null => {
+  const rel = formatRelativeTime(lastReadingMs, { compact: true, emptyText: '', now: nowMs });
+  if (!rel || rel === 'just now' || rel === '—') return null;
+  return rel.replace(/\s+ago$/i, '').trim() || null;
+};
+
+// Resolve a compact silence age ("25m", "3h") from a provider source's own
+// lastSeen timestamp and any backend-reported telemetry_stale age. Prefers the
+// live-ticking timestamp once it reaches or passes the backend age so row
+// badges and open drawers stay in lockstep with the top stale banner.
+export const resolveStaleSourceAge = (
+  lastReadingMs: number | null,
+  reportedAge: string | null,
+  nowMs = Date.now(),
+): string | null => {
+  if (
+    lastReadingMs !== null &&
+    Number.isFinite(lastReadingMs) &&
+    lastReadingMs >= MIN_VALID_STALE_TIMESTAMP_MS
+  ) {
+    const liveAge = formatCompactSilenceAge(lastReadingMs, nowMs);
+    const reportedMs = parseStaleReportedAgeMs(reportedAge);
+    const elapsedMs = nowMs - lastReadingMs;
+    if (liveAge !== null && (reportedMs === null || elapsedMs >= reportedMs)) {
+      return liveAge;
+    }
+  }
+  return reportedAge?.trim() || null;
+};
+
 const getStaleSilenceMs = (item: StaleSourceItem, now: number): number | null => {
   if (item.lastReadingMs !== null) {
     return now - item.lastReadingMs;

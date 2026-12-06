@@ -310,6 +310,9 @@ export const ProxmoxMailGatewayTable: Component<{
   const hasStaleDisplayedInstances = createMemo(() =>
     tableState.filtered().some(hasStaleMailGatewayReadings),
   );
+  const readStaleNow = createMemo<() => number | undefined>(() =>
+    hasStaleDisplayedInstances() ? useRelativeTimeNow() : () => undefined,
+  );
   const staleDisplayedInstances = createMemo(() =>
     hasStaleDisplayedInstances()
       ? summarizeStaleSourceItems(tableState.filtered(), 'pmg', hasStaleMailGatewayReadings)
@@ -473,7 +476,11 @@ export const ProxmoxMailGatewayTable: Component<{
                     const columnAlerts = (column: MailGatewayAlertColumn) =>
                       rowAlerts().filter((alert) => mailGatewayAlertColumn(alert.type) === column);
                     const topAlert = () => rowAlerts()[0];
-                    const staleNotice = () => getMailGatewayStaleNotice(instance);
+                    const staleNotice = () => {
+                      const base = getMailGatewayStaleNotice(instance);
+                      if (!base?.lastReadingMs) return base;
+                      return getMailGatewayStaleNotice(instance, readStaleNow()());
+                    };
                     const readingsStale = () => Boolean(staleNotice());
                     // Offline and open alerts keep their severity, even while
                     // the mail readings are stale. The drawer repeats the dot.
@@ -557,7 +564,7 @@ export const ProxmoxMailGatewayTable: Component<{
                                       title={notice().detail}
                                     >
                                       {STALE_READINGS}
-                                      <Show when={notice().age}>{(age) => ` · ${age()}`}</Show>
+                                      <Show when={notice().age}>{(age) => <> · {age()}</>}</Show>
                                     </span>
                                   )}
                                 </Show>
@@ -665,7 +672,9 @@ export const ProxmoxMailGatewayTable: Component<{
                                   <Show when={staleNotice()}>
                                     {(notice) => (
                                       <>
-                                        {ensureStaleNoticeSentence(notice().detail)}
+                                        <span aria-live="off">
+                                          {ensureStaleNoticeSentence(notice().detail)}
+                                        </span>
                                         <Show when={degradation()}> </Show>
                                       </>
                                     )}

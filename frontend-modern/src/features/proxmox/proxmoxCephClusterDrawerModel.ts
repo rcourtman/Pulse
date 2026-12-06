@@ -11,6 +11,10 @@ import {
   formatPlatformTablePercentValue,
 } from '@/features/platformPage/sharedPlatformPage';
 import { getResourceStaleness } from '@/features/platformPage/resourceStaleness';
+import {
+  getSourceLastReadingMs,
+  resolveStaleSourceAge,
+} from '@/features/platformPage/staleSourceSummary';
 import type { Resource, ResourceCephPoolMeta, ResourceCephServiceMeta } from '@/types/resource';
 import { formatBytes } from '@/utils/format';
 import { getMetricColorClass, getMetricSeverity } from '@/utils/metricThresholds';
@@ -23,6 +27,7 @@ const CONNECTED_SOURCE_STATUSES = new Set(['online', 'running', 'healthy', 'conn
 export type CephStaleNotice = {
   badge: string;
   detail: string;
+  lastReadingMs?: number;
 };
 
 // Prefer live WebSocket/REST top-level sourceStatus (with platformData
@@ -30,7 +35,10 @@ export type CephStaleNotice = {
 // stale or collection-errored Proxmox polling never leaves a Ceph cluster
 // showing a fresh green HEALTH_OK verdict, while keeping initial pending
 // discovery quiet.
-export const getCephClusterStaleNotice = (resource: Resource): CephStaleNotice | null => {
+export const getCephClusterStaleNotice = (
+  resource: Resource,
+  nowMs = Date.now(),
+): CephStaleNotice | null => {
   const entry = getResourceSourceStatus(resource, 'proxmox');
   const status = typeof entry?.status === 'string' ? entry.status.trim().toLowerCase() : '';
   if (CONNECTED_SOURCE_STATUSES.has(status)) return null;
@@ -42,7 +50,8 @@ export const getCephClusterStaleNotice = (resource: Resource): CephStaleNotice |
   const impairedSource = Boolean(entry) && status !== 'pending' && status !== 'unknown';
   if (!impairedSource && !error && !healthStale) return null;
 
-  const age = healthStale?.age ?? null;
+  const lastReadingMs = getSourceLastReadingMs(resource, 'proxmox');
+  const age = resolveStaleSourceAge(lastReadingMs, healthStale?.age ?? null, nowMs);
   const ageSuffix = age ? ` (last report ${age} ago)` : '';
   const prefix =
     error && ERROR_SOURCE_STATUS.test(status)
@@ -57,11 +66,13 @@ export const getCephClusterStaleNotice = (resource: Resource): CephStaleNotice |
     return {
       badge: `Stale · ${age}`,
       detail,
+      ...(lastReadingMs !== null ? { lastReadingMs } : {}),
     };
   }
   return {
     badge: 'Stale data',
     detail,
+    ...(lastReadingMs !== null ? { lastReadingMs } : {}),
   };
 };
 
@@ -123,8 +134,9 @@ const capacitySummary = (resource: Resource): string | null => {
 export const getCephClusterExceptionRows = (
   resource: Resource,
   statedMessages: readonly string[] = [],
+  nowMs?: number,
 ): DetailRow[] => {
-  const staleNotice = getCephClusterStaleNotice(resource);
+  const staleNotice = getCephClusterStaleNotice(resource, nowMs);
   const readingsRow = staleNotice
     ? makeDetailRow('Readings', `${staleNotice.detail}. Shown figures are last reported values.`, {
         tone: 'warning',
