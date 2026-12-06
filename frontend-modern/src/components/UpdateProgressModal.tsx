@@ -40,7 +40,7 @@ const stepLabel = (message: string): string => message.replace(/(?:\.{3}|\u2026)
 
 // Subscribes to the shared relative-time clock only while a stall notice is
 // visible so live progress updates do not retain an unnecessary interval.
-function StalledMovementNotice(props: { timestamp: number; status: UpdateStatus | null }) {
+function StalledRelativeAge(props: { timestamp: number }) {
   const relativeNow = useRelativeTimeNow();
   const isoTimestamp = () => new Date(props.timestamp).toISOString();
   const fullTimestamp = () => new Date(props.timestamp).toLocaleString();
@@ -48,26 +48,15 @@ function StalledMovementNotice(props: { timestamp: number; status: UpdateStatus 
     formatRelativeTime(props.timestamp, { compact: true, now: relativeNow() });
 
   return (
-    <p>
-      <Show
-        when={props.status?.message}
-        fallback={<>No update step reported since {formatClockTime(props.timestamp)}.</>}
-      >
-        Last step: {stepLabel(props.status!.message)} ({props.status!.progress}%), unchanged since{' '}
-        {formatClockTime(props.timestamp)}.
-      </Show>{' '}
-      <Show when={relativeAge()}>
-        {(age) => (
-          <>
-            <time dateTime={isoTimestamp()} title={fullTimestamp()} class="font-medium">
-              ({age()})
-            </time>{' '}
-          </>
-        )}
-      </Show>
-      The update may still be working, may have finished, or may be stuck. Reloading this page does
-      not stop it, so reload to see which version is running.
-    </p>
+    <Show when={relativeAge()}>
+      {(age) => (
+        <>
+          <time dateTime={isoTimestamp()} title={fullTimestamp()} class="font-medium">
+            ({age()})
+          </time>{' '}
+        </>
+      )}
+    </Show>
   );
 }
 
@@ -793,7 +782,20 @@ export function UpdateProgressModal(props: UpdateProgressModalProps) {
                 title="No progress reported for a while"
                 description={
                   <div class="text-sm">
-                    <StalledMovementNotice timestamp={lastMovementAt()} status={status()} />
+                    <p>
+                      <Show
+                        when={status()?.message}
+                        fallback={
+                          <>No update step reported since {formatClockTime(lastMovementAt())}.</>
+                        }
+                      >
+                        Last step: {stepLabel(status()!.message)} ({status()!.progress}%), unchanged
+                        since {formatClockTime(lastMovementAt())}.
+                      </Show>{' '}
+                      <StalledRelativeAge timestamp={lastMovementAt()} />
+                      The update may still be working, may have finished, or may be stuck. Reloading
+                      this page does not stop it, so reload to see which version is running.
+                    </p>
                     <Show when={status()?.status === 'extracting'}>
                       <p class="mt-2">
                         Extraction can stall on a host or LXC with little memory, such as 1 GiB. If
