@@ -359,18 +359,40 @@ export const ProxmoxBackupsTable: Component<{
       collectUnreadBackupSources(protectionPostures.postureByResourceID().values()),
     ),
   );
-  const staleBackupSources = createMemo(() =>
+  const baseStaleBackupSources = createMemo(() =>
     collectStaleBackupSources(props.servers, props.workloads),
   );
+  const baseStaleWorkloadNotices = createMemo(() => collectStaleWorkloadNotices(props.workloads));
+  const hasTimestampedStaleBackupSource = createMemo(
+    () =>
+      baseStaleBackupSources().some((source) => source.lastReadingMs !== null) ||
+      Array.from(baseStaleWorkloadNotices().values()).some(
+        (source) => source.lastReadingMs !== null,
+      ),
+  );
+  const readStaleNow = createMemo<() => number | undefined>(() =>
+    hasTimestampedStaleBackupSource() ? useRelativeTimeNow() : () => undefined,
+  );
+  const staleBackupSources = createMemo(() => {
+    const nowMs = readStaleNow()();
+    return nowMs === undefined
+      ? baseStaleBackupSources()
+      : collectStaleBackupSources(props.servers, props.workloads, nowMs);
+  });
   const staleBackupSourceItems = createMemo(() => toStaleBackupSourceItems(staleBackupSources()));
-  const staleWorkloadNotices = createMemo(() => collectStaleWorkloadNotices(props.workloads));
+  const staleWorkloadNotices = createMemo(() => {
+    const nowMs = readStaleNow()();
+    return nowMs === undefined
+      ? baseStaleWorkloadNotices()
+      : collectStaleWorkloadNotices(props.workloads, nowMs);
+  });
   const staleBackupSourcesNotice = createMemo(() =>
-    describeStaleBackupSources(staleBackupSources()),
+    describeStaleBackupSources(staleBackupSources(), readStaleNow()()),
   );
   const coverageRowStaleNotice = (row: WorkloadCoverageRow) =>
-    getCoverageRowStaleNotice(row, staleBackupSources(), staleWorkloadNotices());
+    getCoverageRowStaleNotice(row, staleBackupSources(), staleWorkloadNotices(), readStaleNow()());
   const artifactStaleNotice = (artifact: RecoverableArtifact) =>
-    getArtifactStaleNotice(artifact, staleBackupSources());
+    getArtifactStaleNotice(artifact, staleBackupSources(), readStaleNow()());
 
   // Saved views persist the current route query, so every filter and the active
   // backup workspace must share one URL owner. View changes also clear the

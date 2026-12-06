@@ -7,10 +7,10 @@ import {
   compareStaleSourceItems,
   getSourceLastReadingMs,
   pickLongerReportedAge,
+  resolveStaleSourceAge,
   type StaleSourceItem,
 } from '@/features/platformPage/staleSourceSummary';
 import type { Resource } from '@/types/resource';
-import { formatRelativeTime } from '@/utils/format';
 import { getResourceSourceStatus } from '@/utils/resourceSourceHealth';
 import { asTrimmedString } from '@/utils/stringUtils';
 import type { RecoverableArtifact, WorkloadCoverageRow } from './proxmoxBackupRecoveryModel';
@@ -57,12 +57,14 @@ const IMPAIRED_HEALTH = new Set([
 const norm = (value: unknown): string =>
   typeof value === 'string' ? value.trim().toLowerCase() : '';
 
-const formatCompactLiveAge = (lastReadingMs: number | null, nowMs?: number): string | null => {
-  if (lastReadingMs === null || nowMs === undefined) return null;
-  const rel = formatRelativeTime(lastReadingMs, { compact: true, emptyText: '', now: nowMs });
-  if (!rel || rel === 'just now' || rel === '—') return null;
-  return rel.replace(/\s+ago$/i, '').trim() || null;
-};
+const resolveBackupStaleAge = (
+  lastReadingMs: number | null,
+  reportedAge: string | null,
+  nowMs?: number,
+): string | null =>
+  nowMs === undefined
+    ? reportedAge?.trim() || null
+    : resolveStaleSourceAge(lastReadingMs, reportedAge, nowMs);
 
 export const resolveProxmoxSourceStaleness = (
   resource: Resource,
@@ -115,7 +117,7 @@ export const resolveProxmoxSourceStaleness = (
         asTrimmedString(resource.name) ||
         'Proxmox');
   const lastReadingMs = getSourceLastReadingMs(resource, kind);
-  const age = formatCompactLiveAge(lastReadingMs, nowMs) ?? staleness?.age ?? null;
+  const age = resolveBackupStaleAge(lastReadingMs, staleness?.age ?? null, nowMs);
   const ageSuffix = age ? ` (last report ${age} ago)` : '';
   const reason =
     error && age
@@ -161,14 +163,18 @@ export const resolvePBSServerPollStalenessAt = (
   },
   nowMs: number,
 ): Pick<PBSServerPollStaleness, 'badge' | 'detail'> => {
-  const liveAge = formatCompactLiveAge(input.lastReadingMs ?? null, nowMs);
+  const liveAge = resolveStaleSourceAge(
+    input.lastReadingMs ?? null,
+    input.reportedAge ?? null,
+    nowMs,
+  );
   if (liveAge !== null) {
     return formatPBSServerPollStaleness(liveAge, input.error);
   }
   if (input.badge && input.detail) {
     return { badge: input.badge, detail: input.detail };
   }
-  return formatPBSServerPollStaleness(input.reportedAge ?? null, input.error);
+  return formatPBSServerPollStaleness(null, input.error);
 };
 
 export const getPBSServerPollStaleness = (
@@ -195,7 +201,7 @@ export const getPBSServerPollStaleness = (
   if (!srcImpaired && !connStale && !staleness) return null;
 
   const lastReadingMs = getSourceLastReadingMs(server, 'pbs');
-  const age = formatCompactLiveAge(lastReadingMs, nowMs) ?? staleness?.age ?? null;
+  const age = resolveBackupStaleAge(lastReadingMs, staleness?.age ?? null, nowMs);
   const { badge, detail } = formatPBSServerPollStaleness(age, error);
 
   return {
@@ -308,10 +314,11 @@ export const collectStaleBackupSources = (
 
 export const collectStaleWorkloadNotices = (
   workloads: readonly Resource[] | undefined,
+  nowMs?: number,
 ): ReadonlyMap<string, StaleBackupSource> => {
   const map = new Map<string, StaleBackupSource>();
   for (const w of workloads ?? []) {
-    const stale = toStaleSource(w, 'proxmox-pve');
+    const stale = toStaleSource(w, 'proxmox-pve', nowMs);
     if (stale) map.set(w.id, stale);
   }
   return map;
@@ -363,7 +370,7 @@ export const describeStaleBackupSources = (
   const nameCounts = countBackupSourceNames(ordered);
   const labels = ordered.slice(0, 3).map((s) => {
     const displayName = disambiguatedBackupSourceName(s, nameCounts);
-    const age = formatCompactLiveAge(s.lastReadingMs, nowMs) ?? s.age;
+    const age = resolveBackupStaleAge(s.lastReadingMs, s.age, nowMs);
     return age ? `${displayName} (${age})` : displayName;
   });
   if (ordered.length > 3) labels.push(`${ordered.length - 3} more`);
@@ -395,16 +402,25 @@ const matchesPBS = (source: StaleBackupSource, scope: string | undefined): boole
 const toNotice = (
   matches: readonly StaleBackupSource[],
   suffix: string,
+  nowMs?: number,
 ): BackupStaleNotice | null => {
   if (matches.length === 0) return null;
-  const age = matches.find((m) => m.age)?.age ?? null;
-  const error = matches.find((m) => m.error)?.error;
+  const effectiveNow = nowMs ?? Date.now();
+  const ordered = [...matches].sort((a, b) => compareStaleBackupSources(a, b, effectiveNow));
+  const longestSilenceSource =
+    ordered.find((m) => m.lastReadingMs !== null || m.age !== null) ?? ordered[0];
+  const age = resolveBackupStaleAge(
+    longestSilenceSource.lastReadingMs,
+    longestSilenceSource.age,
+    nowMs,
+  );
+  const error = ordered.find((m) => m.error)?.error;
   return {
     badge: age ? `Stale · ${age}` : 'Stale data',
     compactBadge: 'Stale',
-    detail: `${matches.map((m) => m.detail).join('. ')} — ${suffix}`,
+    detail: `${ordered.map((m) => m.detail).join('. ')} — ${suffix}`,
     ...(error ? { error } : {}),
-    sources: matches.map((m) => m.name),
+    sources: ordered.map((m) => m.name),
   };
 };
 
@@ -418,6 +434,7 @@ export const getCoverageRowStaleNotice = (
   row: WorkloadCoverageRow,
   staleSources: readonly StaleBackupSource[],
   staleWorkloads?: ReadonlyMap<string, StaleBackupSource>,
+  nowMs?: number,
 ): BackupStaleNotice | null => {
   const seen = new Map<string, StaleBackupSource>();
   const push = (s: StaleBackupSource | undefined) => {
@@ -439,6 +456,7 @@ export const getCoverageRowStaleNotice = (
   return toNotice(
     [...seen.values()],
     'protection status and restore points show the last values received.',
+    nowMs,
   );
 };
 
@@ -452,6 +470,7 @@ export const hasStaleTextMatch = (notice: BackupStaleNotice | null, term: string
 export const getArtifactStaleNotice = (
   artifact: RecoverableArtifact,
   staleSources: readonly StaleBackupSource[],
+  nowMs?: number,
 ): BackupStaleNotice | null => {
   if (!staleSources.length) return null;
   const isPBS = artifact.sourceKind === 'pbs';
@@ -463,5 +482,6 @@ export const getArtifactStaleNotice = (
       isPBS ? matchesPBS(s, scope) : matchesPVE(s, artifact.workload.instance || scope, nodes),
     ),
     'newer backups or prunes may not appear yet.',
+    nowMs,
   );
 };

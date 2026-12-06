@@ -109,11 +109,83 @@ describe('getReplicationJobStaleNotice', () => {
     });
     const notice = getReplicationJobStaleNotice(makeJob(), [staleNode]);
     expect(notice).toEqual({
-      badge: 'Stale data',
+      badge: 'Stale · 18m',
       compactBadge: 'Stale',
       detail:
         'No Proxmox report from pve-a for 18m (API timeout) — showing the last values received.',
       error: 'API timeout',
+    });
+  });
+
+  it('derives live silence ages from sourceStatus.proxmox.lastSeen, guards Go zero-time, and uses oldest instance fallback age', () => {
+    const now = Date.parse('2026-12-06T12:00:00Z');
+    const lastSeenOnlyNode = makeNode({
+      status: 'online',
+      lastSeen: now - 5_000,
+      sources: ['agent', 'proxmox'],
+      proxmox: { instance: 'site-a', nodeName: 'pve-a', connectionHealth: 'stale' },
+      sourceStatus: {
+        agent: { status: 'online', lastSeen: new Date(now - 5_000).toISOString() },
+        proxmox: { status: 'stale', lastSeen: new Date(now - 25 * 60_000).toISOString() },
+      },
+      health: { verdict: 'ok', reasons: [] },
+    });
+    expect(getReplicationJobStaleNotice(makeJob(), [lastSeenOnlyNode], now)).toEqual({
+      badge: 'Stale · 25m',
+      compactBadge: 'Stale',
+      detail: 'No Proxmox report from pve-a for 25m — showing the last values received.',
+    });
+    expect(getReplicationJobStaleNotice(makeJob(), [lastSeenOnlyNode], now + 60_000)).toEqual({
+      badge: 'Stale · 26m',
+      compactBadge: 'Stale',
+      detail: 'No Proxmox report from pve-a for 26m — showing the last values received.',
+    });
+
+    const zeroTimeNode = makeNode({
+      proxmox: { instance: 'site-a', nodeName: 'pve-a', connectionHealth: 'stale' },
+      sourceStatus: {
+        proxmox: { status: 'stale', lastSeen: '0001-01-01T00:00:00Z' },
+      },
+      health: { verdict: 'ok', reasons: [] },
+    });
+    expect(getReplicationJobStaleNotice(makeJob(), [zeroTimeNode], now)).toEqual({
+      badge: 'Stale data',
+      compactBadge: 'Stale',
+      detail: 'No recent Proxmox report from pve-a — showing the last values received.',
+    });
+
+    const olderNode = makeNode({
+      id: 'pve:pve-a',
+      name: 'pve-a',
+      proxmox: { instance: 'site-a', nodeName: 'pve-a', connectionHealth: 'stale' },
+      sourceStatus: {
+        proxmox: { status: 'stale', lastSeen: new Date(now - 3 * 3_600_000).toISOString() },
+      },
+    });
+    const newerErroredNode = makeNode({
+      id: 'pve:pve-b',
+      name: 'pve-b',
+      proxmox: { instance: 'site-a', nodeName: 'pve-b', connectionHealth: 'error' },
+      sourceStatus: {
+        proxmox: {
+          status: 'error',
+          error: '502 Bad Gateway',
+          lastSeen: new Date(now - 30 * 60_000).toISOString(),
+        },
+      },
+    });
+    expect(
+      getReplicationJobStaleNotice(
+        makeJob({ sourceNode: 'missing-node' }),
+        [olderNode, newerErroredNode],
+        now,
+      ),
+    ).toEqual({
+      badge: 'Stale · 3h',
+      compactBadge: 'Stale',
+      detail:
+        'No Proxmox report from site-a for 3h (502 Bad Gateway) — showing the last values received.',
+      error: '502 Bad Gateway',
     });
   });
 
@@ -225,7 +297,7 @@ describe('ProxmoxReplicationTable stale-reading presentation', () => {
     expect(screen.getByRole('button', { name: 'Failed, 1' })).toBeInTheDocument();
     const failedRow = screen.getByText('101 (worker-queue)').closest('tr')!;
     expect(within(failedRow).getByText('Failed')).toBeInTheDocument();
-    expect(within(failedRow).getByText('Stale')).toBeInTheDocument();
+    expect(within(failedRow).getByText('Stale data')).toBeInTheDocument();
     expect(within(failedRow).getByText('Last send failed')).toBeInTheDocument();
     expect(screen.getByTestId('replication-job-detail')).toBe(detail);
     expect(within(detail).getByRole('row', { name: /^Last reported / })).toHaveTextContent(
@@ -369,14 +441,14 @@ describe('ProxmoxReplicationTable stale-reading presentation', () => {
     expect(screen.getByTestId('proxmox-replication-stale-notice')).toBeInTheDocument();
 
     const billingRow = screen.getByText('100 (billing-db)').closest('tr')!;
-    expect(within(billingRow).getByText('Stale data')).toBeInTheDocument();
+    expect(within(billingRow).getByText('Stale · 18m')).toBeInTheDocument();
     expect(within(billingRow).queryByText('Healthy')).not.toBeInTheDocument();
     expect(within(billingRow).getByText('5m ago')).toBeInTheDocument();
     expect(within(billingRow).queryByText(/overdue/)).not.toBeInTheDocument();
 
     const failedRow = screen.getByText('101 (worker-queue)').closest('tr')!;
     expect(within(failedRow).getByText('Failed')).toBeInTheDocument();
-    expect(within(failedRow).getByText('Stale')).toBeInTheDocument();
+    expect(within(failedRow).getByText('Stale · 18m')).toBeInTheDocument();
     expect(within(failedRow).getByText('5m ago')).toBeInTheDocument();
     expect(within(failedRow).queryByText(/overdue/)).not.toBeInTheDocument();
 
@@ -390,9 +462,13 @@ describe('ProxmoxReplicationTable stale-reading presentation', () => {
       screen.getByRole('button', { name: 'Expand details for replication job 100-0' }),
     );
     const panel = screen.getByTestId('replication-job-detail');
-    expect(within(panel).getByRole('img', { name: 'Stale data' })).toBeInTheDocument();
-    expect(within(panel).getByTestId('replication-job-stale-notice')).toHaveTextContent(
+    expect(within(panel).getByRole('img', { name: 'Stale · 18m' })).toBeInTheDocument();
+    const drawerNotice = within(panel).getByTestId('replication-job-stale-notice');
+    expect(drawerNotice).toHaveTextContent(
       'Stale data. No Proxmox report from pve-a for 18m — showing the last values received.',
+    );
+    expect(drawerNotice.querySelector('[aria-live="off"]')).toHaveTextContent(
+      'No Proxmox report from pve-a for 18m — showing the last values received.',
     );
     expect(within(panel).getByRole('row', { name: /^Last reported / })).toHaveTextContent(
       'Healthy',
@@ -756,6 +832,101 @@ describe('ProxmoxReplicationTable stale-reading presentation', () => {
 
       expect(screen.getByTestId('proxmox-replication-stale-notice-detail')).toHaveTextContent(
         'Last Proxmox reading: site-dr 3 hours ago.',
+      );
+      const row = screen.getByText('900 (dr-core)').closest('tr')!;
+      expect(within(row).getByText('Stale · 3h')).toBeInTheDocument();
+
+      vi.advanceTimersByTime(61 * 60_000);
+      expect(screen.getByTestId('proxmox-replication-stale-notice-detail')).toHaveTextContent(
+        'Last Proxmox reading: site-dr 4 hours ago.',
+      );
+      expect(within(row).getByText('Stale · 4h')).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('ticks stale row badges, failed-job stale cues, and open job drawer notices live in lockstep with the banner', async () => {
+    vi.useFakeTimers();
+    const now = Date.parse('2026-12-06T12:00:00Z');
+    vi.setSystemTime(now);
+    try {
+      const nodeProd = makeNode({
+        id: 'pve:pve-prod-01',
+        name: 'pve-prod-01',
+        lastSeen: now - 5_000,
+        sources: ['agent', 'proxmox'],
+        proxmox: { instance: 'site-a', nodeName: 'pve-prod-01', connectionHealth: 'stale' },
+        sourceStatus: {
+          agent: { status: 'online', lastSeen: new Date(now - 5_000).toISOString() },
+          proxmox: { status: 'stale', lastSeen: new Date(now - 25 * 60_000).toISOString() },
+        },
+        health: { verdict: 'ok', reasons: [] },
+      });
+      const nodeEdge = makeNode({
+        id: 'pve:pve-edge-01',
+        name: 'pve-edge-01',
+        proxmox: { instance: 'site-a', nodeName: 'pve-edge-01', connectionHealth: 'error' },
+        sourceStatus: {
+          proxmox: {
+            status: 'error',
+            error: 'API timeout',
+            lastSeen: new Date(now - 18 * 60_000).toISOString(),
+          },
+        },
+        health: { verdict: 'stale', reasons: [{ code: 'telemetry_stale', detail: '18m' }] },
+      });
+      const jobs: ReplicationJobWithPoll[] = [
+        makeJob({
+          id: 'site-a-101-0',
+          jobId: '101-0',
+          guestId: 101,
+          guestName: 'billing-db',
+          sourceNode: 'pve-prod-01',
+        }),
+        makeJob({
+          id: 'site-a-102-0',
+          jobId: '102-0',
+          guestId: 102,
+          guestName: 'edge-gateway',
+          sourceNode: 'pve-edge-01',
+          lastSyncStatus: 'error',
+          failCount: 2,
+          error: 'zfs send failed',
+        }),
+      ];
+
+      mount(
+        () => jobs,
+        () => [nodeProd, nodeEdge],
+      );
+
+      const billingRow = screen.getByText('101 (billing-db)').closest('tr')!;
+      const edgeRow = screen.getByText('102 (edge-gateway)').closest('tr')!;
+      expect(within(billingRow).getByText('Stale · 25m')).toBeInTheDocument();
+      expect(within(edgeRow).getByText('Failed')).toBeInTheDocument();
+      expect(within(edgeRow).getByText('Stale · 18m')).toBeInTheDocument();
+
+      await fireEvent.click(
+        screen.getByRole('button', { name: 'Expand details for replication job 101-0' }),
+      );
+      const drawer = screen.getByTestId('replication-job-detail');
+      expect(within(drawer).getByRole('img', { name: 'Stale · 25m' })).toBeInTheDocument();
+      const drawerNotice = within(drawer).getByTestId('replication-job-stale-notice');
+      expect(drawerNotice.querySelector('[aria-live="off"]')).toHaveTextContent(
+        'No Proxmox report from pve-prod-01 for 25m — showing the last values received.',
+      );
+
+      vi.advanceTimersByTime(60_000);
+
+      expect(screen.getByTestId('proxmox-replication-stale-notice-detail')).toHaveTextContent(
+        'Last Proxmox reading: pve-prod-01 26 mins ago and pve-edge-01 19 mins ago.',
+      );
+      expect(within(billingRow).getByText('Stale · 26m')).toBeInTheDocument();
+      expect(within(edgeRow).getByText('Stale · 19m')).toBeInTheDocument();
+      expect(within(drawer).getByRole('img', { name: 'Stale · 26m' })).toBeInTheDocument();
+      expect(drawerNotice.querySelector('[aria-live="off"]')).toHaveTextContent(
+        'No Proxmox report from pve-prod-01 for 26m — showing the last values received.',
       );
     } finally {
       vi.useRealTimers();
