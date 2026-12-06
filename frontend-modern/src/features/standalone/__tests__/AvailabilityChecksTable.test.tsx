@@ -113,7 +113,9 @@ describe('AvailabilityChecksTable', () => {
         </Router>
       ));
       const search = screen.getByRole('textbox', { name: 'Search availability checks' });
-      fireEvent.click(screen.getByRole('button', { name: 'Open details for MQTT power meter' }));
+      fireEvent.click(
+        await screen.findByRole('button', { name: 'Open details for MQTT power meter' }),
+      );
       screen.getByRole('button', { name: 'Collapse MQTT power meter details' }).focus();
 
       setResources(state === 'filtered' ? [other] : []);
@@ -488,7 +490,7 @@ describe('AvailabilityChecksTable', () => {
       expect(screen.getByText('99.73%')).toBeInTheDocument();
     });
   });
-  it('shows the Table and Fleet presentation switch directly in the toolbar and keeps the Add check CTA visible in Fleet view', () => {
+  it('shows the Table and Fleet presentation switch directly in the toolbar and keeps the Add check CTA visible in Fleet view', async () => {
     const onViewChange = vi.fn();
     render(() => (
       <Router>
@@ -517,7 +519,7 @@ describe('AvailabilityChecksTable', () => {
     expect(onViewChange).toHaveBeenCalledWith('table');
 
     // + Add check remains visible in Fleet view
-    expect(screen.getByRole('link', { name: /Add check/i })).toBeInTheDocument();
+    expect(await screen.findByRole('link', { name: /Add check/i })).toBeInTheDocument();
   });
 
   it('qualifies stale, freshness-unknown, and unresolved checks visibly without dropping latency or location outcomes', () => {

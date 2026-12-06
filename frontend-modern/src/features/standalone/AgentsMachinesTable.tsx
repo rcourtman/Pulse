@@ -125,7 +125,7 @@ import {
   type AgentMachineTemperatureMetric,
 } from './agentMachineTableModel';
 import {
-  describeStaleStandaloneMachines,
+  describeStaleStandaloneMachinesParts,
   getStandaloneMachineStaleness,
   getStandaloneMachineStatusIndicator,
   hasExplicitBackendAgentStaleness,
@@ -1289,7 +1289,7 @@ export const AgentsMachinesTable: Component<{
         });
       }
     }
-    return describeStaleStandaloneMachines(staleEntries, nowMs);
+    return describeStaleStandaloneMachinesParts(staleEntries, nowMs);
   });
   const tableState = createPlatformTableFilterState({
     resources: visibleMachineResources,
@@ -1514,9 +1514,12 @@ export const AgentsMachinesTable: Component<{
     >
       <div class="space-y-3">
         <Show when={staleMachinesBanner()}>
-          {(message) => (
+          {(banner) => (
             <InlineNotice tone="warning" role="status" data-testid="agent-machines-stale-banner">
-              {message()}
+              <span>{banner().lead}</span>
+              <span aria-live="off" data-testid="agent-machines-stale-banner-detail">
+                {banner().detail}
+              </span>
             </InlineNotice>
           )}
         </Show>
@@ -2124,7 +2127,13 @@ export const AgentsMachinesTable: Component<{
                                   class="mb-3"
                                   data-testid="agent-machine-stale-notice"
                                 >
-                                  {notice().detail}
+                                  <span>{notice().detailLead}</span>
+                                  <span
+                                    aria-live="off"
+                                    data-testid="agent-machine-stale-notice-detail"
+                                  >
+                                    {notice().detailBody}
+                                  </span>
                                 </InlineNotice>
                               )}
                             </Show>

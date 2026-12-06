@@ -41,7 +41,7 @@ import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 import { getSimpleStatusIndicator } from '@/utils/status';
 import { asTrimmedString } from '@/utils/stringUtils';
 import {
-  describeStaleStandaloneVMs,
+  describeStaleStandaloneVMsParts,
   getStandaloneVMStaleness,
   type StandaloneStaleNotice,
   type StandaloneStaleSourceEntry,
@@ -172,7 +172,7 @@ export const StandaloneVirtualMachinesTable: Component<{
         });
       }
     }
-    return describeStaleStandaloneVMs(entries, nowMs);
+    return describeStaleStandaloneVMsParts(entries, nowMs);
   });
   const tableState = createPlatformTableFilterState({
     resources: hostScopedVms,
@@ -277,9 +277,12 @@ export const StandaloneVirtualMachinesTable: Component<{
     >
       <div class="space-y-3" data-testid="standalone-vms-table">
         <Show when={staleVmsBanner()}>
-          {(message) => (
+          {(banner) => (
             <InlineNotice tone="warning" role="status" data-testid="standalone-vms-stale-banner">
-              {message()}
+              <span>{banner().lead}</span>
+              <span aria-live="off" data-testid="standalone-vms-stale-banner-detail">
+                {banner().detail}
+              </span>
             </InlineNotice>
           )}
         </Show>
@@ -639,7 +642,17 @@ export const StandaloneVirtualMachinesTable: Component<{
                                   class="mb-3"
                                   data-testid="standalone-vm-stale-notice"
                                 >
-                                  {notice().detail}
+                                  <span>{notice().detailLead}</span>
+                                  <Show when={notice().detailBody}>
+                                    {(body) => (
+                                      <span
+                                        aria-live="off"
+                                        data-testid="standalone-vm-stale-notice-detail"
+                                      >
+                                        {body()}
+                                      </span>
+                                    )}
+                                  </Show>
                                 </InlineNotice>
                               )}
                             </Show>

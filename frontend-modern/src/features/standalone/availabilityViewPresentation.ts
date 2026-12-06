@@ -6,9 +6,11 @@ import {
 import {
   compareStaleSourceItems,
   getSourceLastReadingMs,
+  resolveStaleSourceAge,
   type StaleSourceItem,
 } from '@/features/platformPage/staleSourceSummary';
 import {
+  PROBE_AGENT_STALE_ERROR,
   PROBE_AGENT_STALE_LABEL,
   getProbeSourceChipLabel,
   isProbeAgentStaleStatus,
@@ -19,8 +21,12 @@ import {
   getAvailabilityProbePresentation,
   type AvailabilityProbePresentation,
 } from '@/utils/availabilityProbePresentation';
+import { formatRelativeTime } from '@/utils/format';
+import { getResourceSourceStatus } from '@/utils/resourceSourceHealth';
 import type { StatusIndicator } from '@/utils/status';
 import { asTrimmedString } from '@/utils/stringUtils';
+import { getStandaloneResourceStatusIndicator } from './standalonePageModel';
+import { parseStandaloneTimestampMs } from './standaloneStaleness';
 
 export type AvailabilityCheckAttentionCueKind =
   'stale' | 'freshness-unknown' | 'identity-unresolved';
@@ -28,26 +34,23 @@ export type AvailabilityCheckAttentionCueKind =
 export interface AvailabilityCheckAttentionCue {
   kind: AvailabilityCheckAttentionCueKind;
   label: string;
+  /** Live-ticking compact silence age (e.g. "25m") when stale. */
+  age?: string | null;
+  /** Static lead sentence for role="status" drawer notices. */
+  drawerLead?: string;
+  /** Ticking detail text rendered inside aria-live="off" in open check drawers. */
+  drawerDetail?: string;
   title: string;
 }
 
-const AVAILABILITY_ATTENTION_TONE_CLASS = 'text-amber-700 dark:text-amber-300';
-const MIN_VALID_TIMESTAMP_MS = Date.UTC(2000, 0, 1);
+export const formatAvailabilityAttentionCueLabel = (cue: AvailabilityCheckAttentionCue): string =>
+  cue.age ? `${cue.label} · ${cue.age}` : cue.label;
 
-const availabilityFor = (resource: Resource): ResourceAvailabilityMeta | undefined =>
+const AVAILABILITY_ATTENTION_TONE_CLASS = 'text-amber-700 dark:text-amber-300';
+
+export const availabilityFor = (resource: Resource): ResourceAvailabilityMeta | undefined =>
   resource.availability ??
   (resource.platformData?.availability as ResourceAvailabilityMeta | undefined);
-
-const parseValidTimestampMs = (value: unknown): number | null => {
-  if (typeof value === 'number') {
-    return Number.isFinite(value) && value >= MIN_VALID_TIMESTAMP_MS ? value : null;
-  }
-  if (typeof value === 'string' && value.trim()) {
-    const ms = Date.parse(value);
-    return Number.isFinite(ms) && ms >= MIN_VALID_TIMESTAMP_MS ? ms : null;
-  }
-  return null;
-};
 
 /**
  * Last check timestamp reported by the availability probe itself, ignoring the
@@ -56,7 +59,7 @@ const parseValidTimestampMs = (value: unknown): number | null => {
 export const getAvailabilityCheckLastReadingMs = (resource: Resource): number | null => {
   const availability = availabilityFor(resource);
   return (
-    parseValidTimestampMs(availability?.lastChecked) ??
+    parseStandaloneTimestampMs(availability?.lastChecked) ??
     getSourceLastReadingMs(resource, 'availability')
   );
 };
@@ -91,14 +94,16 @@ export const isAvailabilityCheckStale = (
   );
 };
 
+const checkDisplayName = (resource: Resource): string =>
+  asTrimmedString(resource.name) || asTrimmedString(resource.displayName) || resource.id;
+
 const formatStaleCheckName = (
   resource: Resource,
   availability: ResourceAvailabilityMeta | undefined,
   probeAgentOptions: readonly ProbeAgentOption[],
   needsEndpointQualifier: boolean,
 ): string => {
-  const baseName =
-    asTrimmedString(resource.name) || asTrimmedString(resource.displayName) || resource.id;
+  const baseName = checkDisplayName(resource);
   const qualifiers: string[] = [];
   if (needsEndpointQualifier) {
     const endpoint = getAvailabilityProbeEndpointLabel(availability);
@@ -134,22 +139,14 @@ export const summarizeStaleAvailabilityChecks = (
 
   const baseNameCounts = new Map<string, number>();
   for (const resource of staleResources) {
-    const key = (
-      asTrimmedString(resource.name) ||
-      asTrimmedString(resource.displayName) ||
-      resource.id
-    ).toLowerCase();
+    const key = checkDisplayName(resource).toLowerCase();
     baseNameCounts.set(key, (baseNameCounts.get(key) ?? 0) + 1);
   }
 
   return staleResources
     .map((resource) => {
       const availability = availabilityFor(resource);
-      const key = (
-        asTrimmedString(resource.name) ||
-        asTrimmedString(resource.displayName) ||
-        resource.id
-      ).toLowerCase();
+      const key = checkDisplayName(resource).toLowerCase();
       return {
         id: resource.id,
         name: formatStaleCheckName(
@@ -166,6 +163,60 @@ export const summarizeStaleAvailabilityChecks = (
 };
 
 /**
+ * Status dot and health bucket for an availability check, keeping explicit
+ * offline/down states distinct while elevating silent remote probe agents and
+ * backend-stale checks out of Healthy so rows, tiles, and filters match the
+ * page-level stale banner.
+ */
+export const getAvailabilityCheckStatusIndicator = (
+  resource: Resource,
+  nowMs = Date.now(),
+  probe?: AvailabilityProbePresentation | null,
+): StatusIndicator => {
+  const base = getStandaloneResourceStatusIndicator(resource, nowMs);
+  if (base.variant === 'danger') return base;
+  if (isAvailabilityCheckStale(resource, nowMs, probe)) {
+    return { variant: 'warning', label: 'Stale' };
+  }
+  return base;
+};
+
+const buildAvailabilityStaleCueFields = (
+  resource: Resource,
+  availability: ResourceAvailabilityMeta,
+  nowMs: number,
+  isProbeAgentStale: boolean,
+) => {
+  const lastReadingMs = getAvailabilityCheckLastReadingMs(resource);
+  const age = resolveStaleSourceAge(
+    lastReadingMs,
+    getResourceStaleness(resource)?.age ?? null,
+    nowMs,
+  );
+  const rawError =
+    asTrimmedString(getResourceSourceStatus(resource, 'availability')?.error) ??
+    asTrimmedString(availability.lastError);
+  const error = rawError && rawError !== PROBE_AGENT_STALE_ERROR ? rawError : undefined;
+  const rel =
+    lastReadingMs !== null
+      ? formatRelativeTime(lastReadingMs, { compact: true, emptyText: '', now: nowMs })
+      : '';
+  const lastReport = rel
+    ? `Last check ${rel}.`
+    : age
+      ? `No check reading for ${age}.`
+      : 'No check time reported.';
+  const drawerLead = isProbeAgentStale ? `${PROBE_AGENT_STALE_LABEL}.` : 'Readings are stale.';
+  const drawerDetail = `${lastReport} Showing last known result.${error ? ` Last error: ${error}.` : ''}`;
+  return {
+    ...(age ? { age } : {}),
+    drawerLead,
+    drawerDetail,
+    title: `${drawerLead} ${drawerDetail}`,
+  };
+};
+
+/**
  * Visible explanation for non-obvious availability warning states (stale
  * readings, unknown freshness on a prior result, or unresolved/ambiguous
  * resource correlation) so rows and Fleet tiles never rely on a hover-only dot
@@ -174,9 +225,10 @@ export const summarizeStaleAvailabilityChecks = (
 export const getAvailabilityCheckAttentionCue = (
   resource: Resource,
   probe: AvailabilityProbePresentation | null,
+  nowMs = Date.now(),
 ): AvailabilityCheckAttentionCue | null => {
   const availability = availabilityFor(resource);
-  if (!availability || !probe) return null;
+  if (!availability) return null;
 
   if (
     isProbeAgentStaleStatus({
@@ -187,17 +239,19 @@ export const getAvailabilityCheckAttentionCue = (
     return {
       kind: 'stale',
       label: PROBE_AGENT_STALE_LABEL,
-      title: probe.detailLabel,
+      ...buildAvailabilityStaleCueFields(resource, availability, nowMs, true),
     };
   }
 
-  if (probe.freshnessLabel === 'stale') {
+  if (probe?.freshnessLabel === 'stale' || isAvailabilityCheckStale(resource, nowMs, probe)) {
     return {
       kind: 'stale',
       label: 'Stale',
-      title: probe.detailLabel,
+      ...buildAvailabilityStaleCueFields(resource, availability, nowMs, false),
     };
   }
+
+  if (!probe) return null;
 
   if (probe.freshnessLabel === 'freshness unknown' && Boolean(availability.lastChecked)) {
     return {
@@ -228,18 +282,19 @@ export const getAvailabilityCheckAttentionCue = (
 
 /**
  * Prevent contradictory emerald-green result text next to an amber warning dot
- * when a prior measurement exists without a poll interval or validity window.
+ * when a prior measurement is stale or lacks a poll interval or validity window.
  */
 export const getAvailabilityCheckResultToneClassName = (
   probe: AvailabilityProbePresentation | null,
   indicator: StatusIndicator,
   availability: ResourceAvailabilityMeta | undefined,
   fallback = '',
+  isStale = false,
 ): string => {
   if (!probe) return fallback;
   if (
-    probe.freshnessLabel === 'freshness unknown' &&
-    Boolean(availability?.lastChecked) &&
+    (isStale ||
+      (probe.freshnessLabel === 'freshness unknown' && Boolean(availability?.lastChecked))) &&
     indicator.variant === 'warning' &&
     probe.toneClassName.includes('emerald')
   ) {
