@@ -401,6 +401,60 @@ class ActionsPatrolAndResourcesAuthDocsTest(unittest.TestCase):
             with self.subTest(doc="OPERATIONAL_TRUST.md", token=doc_token):
                 self.assertIn(doc_token, doc)
 
+    def test_operational_trust_external_watchdog_status_matches_runtime(self):
+        doc = normalized(TRUST_DOC)
+        deadman_tsx = (
+            ROOT / "frontend-modern/src/features/alerts/AlertDeadManDestinationSection.tsx"
+        ).read_text(encoding="utf-8")
+
+        for token in (
+            "export const DEAD_MAN_STATUS_POLL_MS = 30_000;",
+            "const DEAD_MAN_STATUS_READ_OVERDUE_MS = 2 * DEAD_MAN_STATUS_POLL_MS;",
+            "const REDACTED_PING_URL = '***REDACTED***';",
+            "label: 'Not configured'",
+            "label: 'Starting'",
+            "label: 'Heartbeat healthy'",
+            "label: 'Delivery failing'",
+            "label: 'Monitoring stalled'",
+            "label: 'Configuration invalid'",
+            "label: 'Configuration unavailable'",
+            "overdue: { label: 'Status read overdue'",
+            "unavailable: { label: 'Status unavailable'",
+            "const oldHeartbeat = { label: 'No recent heartbeat'",
+            "typeof value === 'string' && Date.parse(value) > 0;",
+            "export function formatInterruptionDuration(durationSeconds: number): string",
+            "title=\"External watchdog\"",
+            "aria-busy={loading()}",
+            "Last known status:",
+            "Last success",
+            "Monitor progress",
+            "Consecutive failures",
+            "Last interruption",
+            "gap().cleanShutdown ? 'clean restart' : 'unexpected stop'",
+            "gap().cleanShutdown ? 'Stopped: ' : 'Last known progress: '",
+        ):
+            with self.subTest(source="AlertDeadManDestinationSection.tsx", token=token):
+                self.assertIn(token, deadman_tsx)
+
+        for doc_token in (
+            "## External watchdog status",
+            "**External watchdog** card",
+            "`***REDACTED***`",
+            "`GET /api/alerts/deadman/status` every 30 seconds",
+            "**Not configured**, **Starting**, **Heartbeat healthy**, **Delivery failing**, **Monitoring stalled**, **Configuration invalid**, or **Configuration unavailable**",
+            "**Status unavailable**",
+            "**Last known status**",
+            "**Status read overdue**",
+            "**No recent heartbeat**",
+            "**Last success** and **Monitor progress**",
+            "**Consecutive failures**",
+            "**Last interruption**",
+            "`Xh Ym` or `Xd Yh`",
+            "**clean restart** (`Stopped:`) from **unexpected stop** (`Last known progress:`)",
+        ):
+            with self.subTest(doc="OPERATIONAL_TRUST.md", token=doc_token):
+                self.assertIn(doc_token, doc)
+
 
 if __name__ == "__main__":
     unittest.main()

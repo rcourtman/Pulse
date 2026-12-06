@@ -227,6 +227,46 @@ canonical incident records:
   confirmation dialog, and prevents duplicate clear requests while clearing is
   in progress.
 
+## External watchdog status
+
+Because Pulse cannot send an in-app alert if its own host, process, or
+monitoring loop stops, **Alerts → Notifications** (`/alerts/notifications`)
+includes an **External watchdog** card that pings a Healthchecks-compatible
+service on another machine or network every minute and sends `/fail` when the
+monitoring loop stalls or a poll stays wedged past its stall threshold with no
+sibling progress. Configure a 3-minute grace period at the remote watchdog.
+Clearing the field in Pulse removes the saved URL but does not pause the remote
+check.
+
+- **Credential-safe URL storage:** once saved, `GET /api/alerts/deadman/config`
+  returns `***REDACTED***` rather than the secret-bearing ping URL, and the
+  form shows **Remove** (or **Show** / **Hide** while entering a new URL).
+  Outbound pings include only Pulse health and UTC timestamps, never
+  infrastructure names, alert contents, or credentials.
+- **Live polling and status badges:** the card polls
+  `GET /api/alerts/deadman/status` every 30 seconds while open and provides a
+  manual **Refresh** button (`Refreshing…` while loading, releasing itself if a
+  pending refresh stalls for a full poll interval). Watchdog states report as
+  **Not configured**, **Starting**, **Heartbeat healthy**, **Delivery failing**,
+  **Monitoring stalled**, **Configuration invalid**, or **Configuration
+  unavailable**.
+- **Client-side truthfulness guards:** if a status read fails, the badge shows
+  **Status unavailable** while keeping the last confirmed snapshot visible with
+  a **Last known status** line. If no fresh read settles within 60 seconds, the
+  badge shows **Status read overdue**. If a `healthy` snapshot's last
+  successful heartbeat is older than the recommended grace window, the badge
+  switches to **No recent heartbeat** so a fresh status read is never mistaken
+  for a live heartbeat.
+- **Heartbeat and interruption evidence:** **Last success** and **Monitor
+  progress** tick live in relative time, show exact UTC timestamps on hover,
+  and display `Never` or `Waiting` when unset or zero-time. **Consecutive
+  failures** tracks failed outbound pings. **Last interruption** reports any
+  post-restart monitoring gap of two minutes or longer (also recorded in alert
+  history), formatting multi-hour and multi-day gaps as `Xh Ym` or `Xd Yh` and
+  distinguishing **clean restart** (`Stopped:`) from **unexpected stop**
+  (`Last known progress:`) alongside `Restarted:` in UTC. See
+  [Alerts API](API.md#-alerts) for the exact `/api/alerts/deadman/*` routes.
+
 ## API and authorization
 
 Read routes require `monitoring:read` (or legacy `ai:execute`):
