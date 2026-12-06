@@ -4,14 +4,27 @@ Use the [Pulse Server Automatic Updates guide](../AUTO_UPDATE.md) for the
 current server update, timer, manual-update and recovery procedures. Server
 updates and Pulse Agent updates are separate jobs.
 
-Saving **Automatic Stable Updates** does not provision or start a missing
-systemd update timer. Timer scheduling belongs to the installed deployment;
-check its existing service and timer before changing automation. Source-built
-servers do not use unattended release updates, and Docker/Kubernetes servers
-are updated through their existing deployment manager. On Docker deployments,
-check **Settings → System → Updates** for a `container-data-persistence`
-warning and confirm `PULSE_DATA_DIR` (default `/data`) is on a mounted volume
-before recreating the container.
+On Community systemd and Proxmox VE LXC installs (`systemd_timer`), saving
+**Automatic Updates** (including Preview opt-in when the installed helper
+declares `PULSE_AUTO_UPDATE_CHANNELS="stable rc"` and `autoUpdatePreviewConsent`
+is saved) does not provision or start a missing systemd update timer. Timer
+scheduling belongs to the installed deployment; check its existing service and
+timer before changing automation.
+
+On activated Pulse Pro systemd and Proxmox VE LXC installs (`in_app`),
+unattended updates run inside Pulse itself during a deterministic overnight
+local slot (`02:00`–`06:00`) once `autoUpdateProConsent` is saved, without
+requiring a systemd update timer. Durable attempt state
+(`pro-auto-update-state.json`) suppresses retries of a failed version, and
+major-version upgrades are refused. Setting `PULSE_DISABLE_AUTO_UPDATE` on the
+host vetoes unattended updates across both mechanisms (`env_disabled` / HTTP
+`409` `env_locked`).
+
+Source-built servers do not use unattended release updates, and
+Docker/Kubernetes servers are updated through their existing deployment manager.
+On Docker deployments, check **Settings → System → Updates** for a
+`container-data-persistence` warning and confirm `PULSE_DATA_DIR` (default
+`/data`) is on a mounted volume before recreating the container.
 
 Do not rewrite `system.json` through a shared temporary file to change update
 preferences: that can expose configuration and replace its ownership or
