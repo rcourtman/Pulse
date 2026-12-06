@@ -308,4 +308,63 @@ describe('KubernetesClustersTable', () => {
     expect(notice).toHaveTextContent('Stale data.');
     expect(notice).toHaveTextContent('agent heartbeat timed out');
   });
+
+  it('ticks Kubernetes cluster stale row badges and open drawers live from sourceStatus.kubernetes.lastSeen and ignores Go zero-time', () => {
+    vi.useFakeTimers();
+    try {
+      const now = Date.UTC(2026, 11, 6, 12, 0, 0);
+      vi.setSystemTime(now);
+      const staleCluster = makeClusterResource({
+        id: 'cluster:prod-eu',
+        name: 'prod-eu',
+        status: 'online',
+        sourceStatus: {
+          agent: { status: 'online', lastSeen: new Date(now - 5_000).toISOString() },
+          kubernetes: { status: 'stale', lastSeen: new Date(now - 25 * 60_000).toISOString() },
+        },
+        kubernetes: { clusterId: 'prod-eu', clusterName: 'prod-eu' },
+      });
+      const zeroTimeCluster = makeClusterResource({
+        id: 'cluster:zero-time',
+        name: 'zero-time',
+        status: 'online',
+        sourceStatus: {
+          kubernetes: { status: 'stale', lastSeen: '0001-01-01T00:00:00Z' },
+        },
+        kubernetes: { clusterId: 'zero-time', clusterName: 'zero-time' },
+      });
+
+      const { container } = render(() => (
+        <KubernetesClustersTable
+          clusters={[staleCluster, zeroTimeCluster]}
+          scope={[staleCluster, zeroTimeCluster]}
+          emptyIcon={<span />}
+          emptyTitle="No clusters"
+          emptyDescription="No clusters"
+          showToolbar={false}
+        />
+      ));
+
+      const prodRow = container.querySelector('[data-kubernetes-cluster-row="cluster:prod-eu"]')!;
+      const zeroRow = container.querySelector('[data-kubernetes-cluster-row="cluster:zero-time"]')!;
+      expect(prodRow.querySelector('[data-kubernetes-stale="cluster"]')).toHaveTextContent(
+        'Stale data · 25m',
+      );
+      expect(zeroRow.querySelector('[data-kubernetes-stale="cluster"]')?.textContent?.trim()).toBe(
+        'Stale data',
+      );
+
+      fireEvent.click(prodRow as HTMLElement);
+      const notice = screen.getByTestId('kubernetes-stale-readings-notice');
+      expect(notice).toHaveTextContent('No Kubernetes report for 25m');
+
+      vi.advanceTimersByTime(60_000);
+      expect(prodRow.querySelector('[data-kubernetes-stale="cluster"]')).toHaveTextContent(
+        'Stale data · 26m',
+      );
+      expect(notice).toHaveTextContent('No Kubernetes report for 26m');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

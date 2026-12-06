@@ -634,15 +634,21 @@ const DATASTORE_ISSUE_LABELS = {
 
 export type VmwareRowIssue = PlatformIssue & {
   stale: boolean;
+  staleAge?: string;
+  staleDetail?: string;
+  staleLastReadingMs?: number;
 };
 
-export function getVmwareDatastoreIssue(resource: Resource): VmwareRowIssue | null {
+export function getVmwareDatastoreIssue(
+  resource: Resource,
+  nowMs = Date.now(),
+): VmwareRowIssue | null {
   const bucket = mapVmwareDatastoreStatus(resource);
   if (bucket === 'accessible' || bucket === 'unknown') return null;
   // The bucket picks one filter, but a datastore in maintenance can also be
   // unreachable or carry a critical alarm: each condition gives its reason,
   // and the worst sets the colour.
-  const staleNotice = getVmwareStaleNotice(resource);
+  const staleNotice = getVmwareStaleNotice(resource, nowMs);
   const stale = staleNotice !== null;
   const inaccessible = datastoreInaccessible(resource);
   const leading: string[] = [];
@@ -661,12 +667,20 @@ export function getVmwareDatastoreIssue(resource: Resource): VmwareRowIssue | nu
     label: DATASTORE_ISSUE_LABELS[bucket],
     reasons: reasons.length ? reasons : ['vCenter reports a problem'],
     stale,
+    ...(staleNotice?.age ? { staleAge: staleNotice.age } : {}),
+    ...(staleNotice?.detail ? { staleDetail: staleNotice.detail } : {}),
+    ...(staleNotice?.lastReadingMs !== undefined
+      ? { staleLastReadingMs: staleNotice.lastReadingMs }
+      : {}),
   };
 }
 
-export function getVmwareNetworkIssue(resource: Resource): VmwareRowIssue | null {
+export function getVmwareNetworkIssue(
+  resource: Resource,
+  nowMs = Date.now(),
+): VmwareRowIssue | null {
   if (mapVmwareNetworkStatus(resource) !== 'attention') return null;
-  const staleNotice = getVmwareStaleNotice(resource);
+  const staleNotice = getVmwareStaleNotice(resource, nowMs);
   const stale = staleNotice !== null;
   const offline = normalize(resource.status) === 'offline';
   const leading = offline ? [stale ? 'Last reported offline' : 'vCenter reports it offline'] : [];
@@ -676,6 +690,11 @@ export function getVmwareNetworkIssue(resource: Resource): VmwareRowIssue | null
     label: 'Attention',
     reasons: reasons.length > 0 ? reasons : ['vCenter reports a problem'],
     stale,
+    ...(staleNotice?.age ? { staleAge: staleNotice.age } : {}),
+    ...(staleNotice?.detail ? { staleDetail: staleNotice.detail } : {}),
+    ...(staleNotice?.lastReadingMs !== undefined
+      ? { staleLastReadingMs: staleNotice.lastReadingMs }
+      : {}),
   };
 }
 

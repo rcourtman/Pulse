@@ -175,6 +175,14 @@ export const VsphereNetworksTable: Component<{
     tableState.filtered().filter((network) => getVmwareStaleNotice(network) !== null),
   );
   const hasStaleDisplayedRows = () => staleDisplayedRows().length > 0;
+  const hasLiveStaleRows = createMemo(() =>
+    staleDisplayedRows().some(
+      (network) => getVmwareStaleNotice(network)?.lastReadingMs !== undefined,
+    ),
+  );
+  const readStaleNow = createMemo<() => number | undefined>(() =>
+    hasLiveStaleRows() ? useRelativeTimeNow() : () => undefined,
+  );
   const staleSourceSummary = createMemo(() => summarizeStaleVmwareSources(staleDisplayedRows()));
 
   return (
@@ -297,7 +305,11 @@ export const VsphereNetworksTable: Component<{
                   {(network) => {
                     const hosts = createMemo(() => hostSummary(network));
                     const vms = createMemo(() => vmSummary(network));
-                    const issue = createMemo(() => getVmwareNetworkIssue(network));
+                    const issue = createMemo(() => {
+                      const base = getVmwareNetworkIssue(network);
+                      if (!base?.staleLastReadingMs) return base;
+                      return getVmwareNetworkIssue(network, readStaleNow()());
+                    });
                     const indicator = () => getVmwareRowIndicator(network, issue());
                     const name = () => networkName(network);
                     const datacenter = () => asTrimmedString(network.vmware?.datacenterName) || '—';
@@ -338,8 +350,12 @@ export const VsphereNetworksTable: Component<{
                                   {name()}
                                 </span>
                                 <Show when={issue()?.stale}>
-                                  <span class="block text-[10px] font-medium text-amber-800 dark:text-amber-300">
+                                  <span
+                                    class="block text-[10px] font-medium text-amber-800 dark:text-amber-300"
+                                    title={issue()?.staleDetail}
+                                  >
                                     Stale data
+                                    <Show when={issue()?.staleAge}>{(age) => <> · {age()}</>}</Show>
                                   </span>
                                 </Show>
                               </div>

@@ -26,7 +26,6 @@ import type { Resource, ResourceKubernetesPodContainerStatus } from '@/types/res
 import {
   compareKubernetesPods,
   filterKubernetesResources,
-  getKubernetesSourceFreshnessNotice,
   kubernetesScopeLabel,
   mapKubernetesPodStatus,
   type KubernetesResourceStatusFilter,
@@ -40,6 +39,7 @@ import {
   KubernetesStaleDataCue,
   KubernetesTableFrame,
   createKubernetesDetailState,
+  useLiveKubernetesFreshness,
 } from './KubernetesRecordDetail';
 
 const podName = (resource: Resource): string =>
@@ -273,7 +273,19 @@ export const KubernetesPodsTable: Component<{
             <PlatformWindowedRows items={sortedRows} estimatedRowHeight={32}>
               {(resource) => {
                 const indicator = () => mapKubernetesPodStatus(resource);
-                const freshness = () => getKubernetesSourceFreshnessNotice(resource);
+                const freshness = useLiveKubernetesFreshness(() => resource);
+                const statusLabel = () => {
+                  const notice = freshness();
+                  return notice && indicator().label === notice.label && notice.age
+                    ? `${indicator().label} · ${notice.age}`
+                    : indicator().label;
+                };
+                const statusTitle = () => {
+                  const notice = freshness();
+                  return notice && indicator().label === notice.label
+                    ? notice.detail
+                    : indicator().label;
+                };
                 const showInlineFreshnessCue = () => {
                   const notice = freshness();
                   return Boolean(notice) && indicator().label !== notice?.label;
@@ -315,14 +327,17 @@ export const KubernetesPodsTable: Component<{
                                 readers always get the words. */}
                             <span
                               class={`platform-table-phone-only-inline text-[11px] leading-tight ${getPlatformInlineStateClass(isPlatformAttentionVariant(indicator().variant))} ${getPlatformStatusTextToneClass(indicator().variant)}`}
+                              title={statusTitle()}
                               data-kubernetes-pod-status-phone={indicator().variant}
                             >
-                              {indicator().label}
+                              {statusLabel()}
                             </span>
                             <KubernetesStaleDataCue
                               when={showInlineFreshnessCue()}
                               scope="pod"
+                              resource={resource}
                               label={freshness()?.label}
+                              age={freshness()?.age}
                               title={freshness()?.detail}
                             />
                           </div>
@@ -350,10 +365,10 @@ export const KubernetesPodsTable: Component<{
                               phase would still read "Running". */}
                         <span
                           class={`block max-w-full truncate ${getPlatformStatusTextToneClass(indicator().variant)}`}
-                          title={indicator().label}
+                          title={statusTitle()}
                           data-kubernetes-pod-status={indicator().variant}
                         >
-                          {indicator().label}
+                          {statusLabel()}
                         </span>
                       </TableCell>
                       <TableCell

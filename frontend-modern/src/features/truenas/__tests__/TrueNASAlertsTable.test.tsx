@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@solidjs/testing-library';
 import { Route, Router } from '@solidjs/router';
 import { createSignal, type JSX } from 'solid-js';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { TrueNASAlertsTable } from '@/features/truenas/TrueNASAlertsTable';
 import {
@@ -242,11 +242,11 @@ describe('TrueNASAlertsTable', () => {
 
     const staleRow = screen.getByText('Device /dev/sdc has SMART test failures.').closest('tr')!;
     const freshRow = screen.getByText('Device /dev/sdd temperature warning.').closest('tr')!;
-    expect(within(staleRow).getByText('Stale data')).toHaveAttribute(
+    expect(within(staleRow).getByText('Stale data · 22m')).toHaveAttribute(
       'data-platform-alert-stale',
       'truenas',
     );
-    expect(within(freshRow).queryByText('Stale data')).not.toBeInTheDocument();
+    expect(within(freshRow).queryByText(/Stale data/)).not.toBeInTheDocument();
 
     await fireEvent.click(staleRow);
     const notice = screen.getByTestId('truenas-alert-stale-readings-notice');
@@ -264,7 +264,7 @@ describe('TrueNASAlertsTable', () => {
     ]);
 
     await waitFor(() => {
-      expect(screen.queryByText('Stale data')).not.toBeInTheDocument();
+      expect(screen.queryByText(/Stale data/)).not.toBeInTheDocument();
       expect(screen.queryByTestId('truenas-alert-stale-readings-notice')).not.toBeInTheDocument();
     });
   });
@@ -296,7 +296,7 @@ describe('TrueNASAlertsTable', () => {
     ));
 
     const staleRow = screen.getByText('Device /dev/sdc has SMART test failures.').closest('tr')!;
-    expect(within(staleRow).getByText('Stale data')).toHaveAttribute(
+    expect(within(staleRow).getByText('Stale data · 19m')).toHaveAttribute(
       'data-platform-alert-stale',
       'truenas',
     );
@@ -307,5 +307,45 @@ describe('TrueNASAlertsTable', () => {
     expect(notice).toHaveTextContent(
       'No TrueNAS report for 19m — showing the last values received.',
     );
+  });
+
+  it('ticks TrueNAS alert stale cues and open drawer notices live from sourceStatus.truenas.lastSeen', async () => {
+    vi.useFakeTimers();
+    try {
+      const now = Date.UTC(2026, 11, 6, 12, 0, 0);
+      vi.setSystemTime(now);
+      const liveStaleDisk = makeDisk({
+        sourceStatus: {
+          truenas: { status: 'stale', lastSeen: new Date(now - 25 * 60_000).toISOString() },
+        },
+      });
+
+      renderInRouter(() => (
+        <TrueNASAlertsTable
+          incidents={buildTrueNASIncidentRows([liveStaleDisk])}
+          scope={[liveStaleDisk]}
+          emptyIcon={<span />}
+          emptyTitle="No alerts"
+          emptyDescription="No alerts"
+          showToolbar={false}
+        />
+      ));
+
+      const staleRow = screen.getByText('Device /dev/sdc has SMART test failures.').closest('tr')!;
+      expect(within(staleRow).getByText('Stale data · 25m')).toHaveAttribute(
+        'data-platform-alert-stale',
+        'truenas',
+      );
+
+      await fireEvent.click(staleRow);
+      const notice = screen.getByTestId('truenas-alert-stale-readings-notice');
+      expect(notice).toHaveTextContent('last report 25m ago');
+
+      vi.advanceTimersByTime(60_000);
+      expect(within(staleRow).getByText('Stale data · 26m')).toBeInTheDocument();
+      expect(notice).toHaveTextContent('last report 26m ago');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

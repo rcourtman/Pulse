@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@solidjs/testing-library';
 import { createSignal, type JSX } from 'solid-js';
 import { Route, Router } from '@solidjs/router';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { Resource } from '@/types/resource';
 import { KubernetesAlertsTable } from '../KubernetesAlertsTable';
@@ -199,5 +199,47 @@ describe('KubernetesAlertsTable', () => {
         screen.queryByTestId('kubernetes-alert-stale-readings-notice'),
       ).not.toBeInTheDocument();
     });
+  });
+
+  it('ticks Kubernetes alert stale cues and open drawer notices live from sourceStatus.kubernetes.lastSeen', async () => {
+    vi.useFakeTimers();
+    try {
+      const now = Date.UTC(2026, 11, 6, 12, 0, 0);
+      vi.setSystemTime(now);
+      const stalePod = makeResource({
+        id: 'pod-live-alert',
+        type: 'pod',
+        name: 'payments-live-abc',
+        kubernetes: { clusterName: 'prod-eu', namespace: 'services' },
+        sourceStatus: {
+          kubernetes: { status: 'stale', lastSeen: new Date(now - 25 * 60_000).toISOString() },
+        },
+        incidents: [
+          { code: 'k8s_pod_crashloop', severity: 'critical', summary: 'CrashLoopBackOff' },
+        ],
+      });
+
+      renderInRouter(() => (
+        <KubernetesAlertsTable
+          incidents={buildKubernetesIncidentRows([stalePod])}
+          emptyIcon={<span />}
+          emptyTitle="No K8s alerts"
+          emptyDescription="Active alerts appear here."
+          showToolbar={false}
+        />
+      ));
+
+      const row = screen.getByText('CrashLoopBackOff').closest('tr')!;
+      expect(within(row).getByText('Stale data · 25m')).toBeInTheDocument();
+      await fireEvent.click(row);
+      const notice = screen.getByTestId('kubernetes-alert-stale-readings-notice');
+      expect(notice).toHaveTextContent('No Kubernetes report for 25m');
+
+      vi.advanceTimersByTime(60_000);
+      expect(within(row).getByText('Stale data · 26m')).toBeInTheDocument();
+      expect(notice).toHaveTextContent('No Kubernetes report for 26m');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
