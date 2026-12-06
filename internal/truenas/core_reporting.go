@@ -33,6 +33,21 @@ func (c *Client) legacyReportingGraphs(ctx context.Context) ([]map[string]any, e
 		reportingGraph("cpu", ""), reportingGraph("memory", ""),
 		reportingGraph("arcsize", ""), reportingGraph("cputemp", ""),
 	}
+	// FreeBSD can expose both a whole disk and its GPT partitions in the
+	// catalogue. Only exclude a child when the same catalogue names its
+	// parent, never because a device returned no reading.
+	var coreDisks map[string]bool
+	version := c.TransportStatus().ApplianceVersion
+	if supportsLegacyREST(version) && !strings.Contains(strings.ToUpper(version), "SCALE") {
+		coreDisks = make(map[string]bool)
+		for _, graph := range catalogue {
+			if strings.EqualFold(strings.TrimSpace(graph.Name), "disk") {
+				for _, identifier := range graph.Identifiers {
+					coreDisks[strings.TrimSpace(identifier)] = true
+				}
+			}
+		}
+	}
 	seen := make(map[string]bool)
 	for _, graph := range catalogue {
 		name := strings.ToLower(strings.TrimSpace(graph.Name))
@@ -45,6 +60,9 @@ func (c *Client) legacyReportingGraphs(ctx context.Context) ([]map[string]any, e
 			if identifier == "" || seen[key] {
 				continue
 			}
+			if name == "disk" && coreDisks != nil && isListedCOREPartition(identifier, coreDisks) {
+				continue
+			}
 			seen[key] = true
 			// Refuse an oversized catalogue, rather than silently publishing a
 			// truncated host total or allowing an unbounded split retry loop.
@@ -55,6 +73,12 @@ func (c *Client) legacyReportingGraphs(ctx context.Context) ([]map[string]any, e
 		}
 	}
 	return graphs, nil
+}
+
+func isListedCOREPartition(identifier string, disks map[string]bool) bool {
+	separator := strings.LastIndexByte(identifier, 'p')
+	return separator > 0 && disks[identifier[:separator]] &&
+		allASCIIBytes(identifier[separator+1:], func(b byte) bool { return b >= '0' && b <= '9' })
 }
 
 func isAPIStatus(err error, status int) bool {
