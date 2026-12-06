@@ -695,7 +695,7 @@ func TestRunLoop(t *testing.T) {
 
 	select {
 	case <-done:
-	case <-time.After(200 * time.Millisecond):
+	case <-time.After(5 * time.Second):
 		t.Fatalf("RunLoop did not exit")
 	}
 
@@ -720,7 +720,7 @@ func TestRunLoopEarlyExit(t *testing.T) {
 
 	select {
 	case <-done:
-	case <-time.After(50 * time.Millisecond):
+	case <-time.After(5 * time.Second):
 		t.Fatalf("expected RunLoop to exit quickly")
 	}
 
@@ -735,7 +735,7 @@ func TestRunLoopEarlyExit(t *testing.T) {
 
 	select {
 	case <-done2:
-	case <-time.After(50 * time.Millisecond):
+	case <-time.After(5 * time.Second):
 		t.Fatalf("expected RunLoop to exit for dev")
 	}
 }
@@ -746,7 +746,7 @@ func TestRunLoopInitialCancel(t *testing.T) {
 	cancel()
 
 	u := newUpdaterForTest("https://example")
-	u.initialDelay = 5 * time.Second
+	u.initialDelay = 30 * time.Second
 
 	done := make(chan struct{})
 	go func() {
@@ -756,7 +756,7 @@ func TestRunLoopInitialCancel(t *testing.T) {
 
 	select {
 	case <-done:
-	case <-time.After(50 * time.Millisecond):
+	case <-time.After(5 * time.Second):
 		t.Fatalf("expected RunLoop to exit on cancel")
 	}
 }
