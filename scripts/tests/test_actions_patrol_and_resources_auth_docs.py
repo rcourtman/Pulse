@@ -261,6 +261,9 @@ class ActionsPatrolAndResourcesAuthDocsTest(unittest.TestCase):
         registry_go = (
             ROOT / "internal/dockeragent/registry.go"
         ).read_text(encoding="utf-8")
+        registry_creds_go = (
+            ROOT / "internal/dockeragent/registry_credentials.go"
+        ).read_text(encoding="utf-8")
         result_go = (
             ROOT / "internal/api/docker_container_action_result.go"
         ).read_text(encoding="utf-8")
@@ -276,8 +279,13 @@ class ActionsPatrolAndResourcesAuthDocsTest(unittest.TestCase):
             ("container_update.go", container_update_go, "func (a *Agent) replacementReadyForBackupCleanup("),
             ("container_update.go", container_update_go, "a.waitForAsyncDelay(5 * time.Minute)"),
             ("container_update.go", container_update_go, "context.WithoutCancel(ctx), dockerUpdateRollbackTimeout"),
+            ("container_update.go", container_update_go, "func stripOldImageDefaults("),
             ("hardening.go", hardening_go, "dockerUpdateRollbackTimeout = 60 * time.Second"),
             ("registry.go", registry_go, "defaultCheckInterval = 6 * time.Hour"),
+            ("registry.go", registry_go, "func (r *RegistryChecker) PullRegistryAuth("),
+            ("registry.go", registry_go, "CheckedAt:       checkedAt,"),
+            ("registry_credentials.go", registry_creds_go, "func (c *registryCredential) encodedRegistryAuth()"),
+            ("registry_credentials.go", registry_creds_go, 'json:"identitytoken,omitempty"'),
             ("docker_container_action_result.go", result_go, '"update_failed_rolled_back"'),
             ("docker_container_action_result.go", result_go, '"update_failed_rollback_failed"'),
             ("containerUpdateBadgeModel.ts", badge_model_ts, "return `Checked ${formatRelativeTime(checkedAt, { now })}`;"),
@@ -295,6 +303,10 @@ class ActionsPatrolAndResourcesAuthDocsTest(unittest.TestCase):
             "`update_failed_rolled_back`",
             "`update_failed_rollback_failed`",
             "delayed backup cleanup waits 5 minutes",
+            "forwards resolved host Docker or Podman registry credentials",
+            "`X-Registry-Auth`",
+            "strips defaults inherited verbatim from that image",
+            "preserving the original registry lookup timestamp on cache hits",
             "checks image registries every 6 hours by default",
             "`Checked <age> ago`",
             "Digest-pinned (**Pinned**) and host-built (**Local**)",

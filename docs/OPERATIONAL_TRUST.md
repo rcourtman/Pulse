@@ -168,12 +168,26 @@ a successful update, delayed backup cleanup waits 5 minutes and removes the
 renamed backup container only if the replacement is verified running and
 healthy. Otherwise the backup container stays on the host.
 
+When pulling and recreating a container during an update:
+
+- The agent forwards resolved host Docker or Podman registry credentials
+  (username/password or OAuth `identitytoken`) to `ImagePull` in Docker's
+  `X-Registry-Auth` format, unless local registry credential reads are disabled.
+- Before creating the replacement container, the agent inspects the previous
+  image and strips defaults inherited verbatim from that image (`Env`,
+  `Labels`, `Entrypoint`, `Cmd`, `WorkingDir`, `User`, `StopSignal`,
+  `Healthcheck`, unbound `ExposedPorts`, and `Volumes`) so the replacement
+  adopts the new image's defaults while keeping your overrides, host port
+  bindings, and custom or orchestrator labels.
+
 The Docker agent checks image registries every 6 hours by default and serves the
-cached verdict in between. Container **Update**, **Current**, and **Check
-failed** tooltips and accessible labels end with `Checked <age> ago` from the
-reported check time so you can tell whether a cached verdict is fresh or hours
-old. Digest-pinned (**Pinned**) and host-built (**Local**) images have no
-registry tag to check and appear as neutral states rather than **Check failed**.
+cached verdict in between, preserving the original registry lookup timestamp on
+cache hits rather than advancing it to the current time. Container **Update**,
+**Current**, and **Check failed** tooltips and accessible labels end with
+`Checked <age> ago` from the reported check time so you can tell whether a
+cached verdict is fresh or hours old. Digest-pinned (**Pinned**) and host-built
+(**Local**) images have no registry tag to check and appear as neutral states
+rather than **Check failed**.
 
 ## API and authorization
 
