@@ -20,6 +20,11 @@ import {
   isSingleVmwareVcenter,
   vmwareVcenterLabel,
 } from './vmwarePageModel';
+import {
+  createLiveStaleClock,
+  createLiveStaleValue,
+  formatVsphereStaleLabel,
+} from './vsphereStaleHelpers';
 import { buildMetricKeyForUnifiedResource } from '@/utils/metricsKeys';
 import {
   PlatformWindowedRows,
@@ -244,6 +249,10 @@ export const VsphereHostsTable: Component<{
       getVsphereHostSortValue(host, vmCountByHost(), key),
     ),
   );
+  const hasLiveStaleHosts = createMemo(() =>
+    tableState.filtered().some((host) => getVmwareStaleNotice(host)?.lastReadingMs !== undefined),
+  );
+  const readStaleNow = createLiveStaleClock(hasLiveStaleHosts);
 
   return (
     <Show
@@ -418,7 +427,12 @@ export const VsphereHostsTable: Component<{
                     const vmCount = () =>
                       vmCountByHost().get(asTrimmedString(meta()?.managedObjectId) || '') ?? 0;
                     const mobilePowerException = () => getMobilePowerException(meta()?.powerState);
-                    const staleNotice = () => getVmwareStaleNotice(host);
+                    const staleNotice = createLiveStaleValue(
+                      () => getVmwareStaleNotice(host),
+                      (base) => Boolean(base?.lastReadingMs),
+                      (nowMs) => getVmwareStaleNotice(host, nowMs),
+                      readStaleNow,
+                    );
                     const powerLabel = () => formatVmwarePowerState(meta()?.powerState);
                     const powerVariant = () => getVmwarePowerStateVariant(meta()?.powerState);
                     const powerLabelIsRetained = () =>
@@ -516,9 +530,12 @@ export const VsphereHostsTable: Component<{
                                       class="block text-[10px] font-medium text-amber-800 dark:text-amber-300"
                                       title={notice().detail}
                                     >
-                                      {notice().kind === 'error'
-                                        ? 'Collection error'
-                                        : notice().badge}
+                                      {formatVsphereStaleLabel(
+                                        notice().kind === 'error'
+                                          ? 'Collection error'
+                                          : notice().badge,
+                                        notice().age,
+                                      )}
                                     </span>
                                   )}
                                 </Show>

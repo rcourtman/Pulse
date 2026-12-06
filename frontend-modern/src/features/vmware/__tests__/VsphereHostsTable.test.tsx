@@ -367,7 +367,7 @@ describe('VsphereHostsTable', () => {
     ));
 
     const row = (id: string) => within(container.querySelector(`[data-vsphere-host-row="${id}"]`)!);
-    expect(row('host-health-stale').getByText('Stale data')).toHaveAttribute(
+    expect(row('host-health-stale').getByText('Stale data · 14m')).toHaveAttribute(
       'title',
       'No vCenter report for 14m — showing the last values received',
     );
@@ -395,5 +395,60 @@ describe('VsphereHostsTable', () => {
     await fireEvent.input(search, { target: { value: 'collection error' } });
     expect(container.querySelector('[data-vsphere-host-row="host-errored"]')).not.toBeNull();
     expect(container.querySelector('[data-vsphere-host-row="host-hybrid"]')).toBeNull();
+  });
+
+  it('ticks vSphere host stale cues live from sourceStatus.vmware.lastSeen and ignores Go zero-time', () => {
+    vi.useFakeTimers();
+    try {
+      const now = Date.UTC(2026, 11, 6, 12, 0, 0);
+      vi.setSystemTime(now);
+      const staleHost = makeHost({
+        id: 'host-live-stale',
+        name: 'esxi-live-stale.lab.local',
+        sourceStatus: {
+          agent: { status: 'online', lastSeen: new Date(now - 5_000).toISOString() },
+          vmware: { status: 'stale', lastSeen: new Date(now - 25 * 60_000).toISOString() },
+        },
+      });
+      const zeroTimeHost = makeHost({
+        id: 'host-zero-stale',
+        name: 'esxi-zero-stale.lab.local',
+        sourceStatus: {
+          vmware: { status: 'stale', lastSeen: '0001-01-01T00:00:00Z' },
+        },
+      });
+
+      const { container } = render(() => (
+        <VsphereHostsTable
+          hosts={[staleHost, zeroTimeHost]}
+          scope={[staleHost, zeroTimeHost]}
+          emptyIcon={<span />}
+          emptyTitle="No hosts"
+          emptyDescription="No hosts"
+          showToolbar={false}
+        />
+      ));
+
+      const staleRow = within(
+        container.querySelector('[data-vsphere-host-row="host-live-stale"]')!,
+      );
+      const zeroRow = within(container.querySelector('[data-vsphere-host-row="host-zero-stale"]')!);
+      expect(staleRow.getByText('Stale data · 25m')).toHaveAttribute(
+        'title',
+        'vCenter has not updated this recently (last report 25m ago)',
+      );
+      expect(zeroRow.getByText('Stale data')).toHaveAttribute(
+        'title',
+        'vCenter has not updated this recently',
+      );
+
+      vi.advanceTimersByTime(60_000);
+      expect(staleRow.getByText('Stale data · 26m')).toHaveAttribute(
+        'title',
+        'vCenter has not updated this recently (last report 26m ago)',
+      );
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

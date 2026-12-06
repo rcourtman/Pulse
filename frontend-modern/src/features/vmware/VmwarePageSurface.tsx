@@ -2,10 +2,12 @@ import { useLocation } from '@solidjs/router';
 import {
   For,
   Show,
+  Suspense,
   createEffect,
   createMemo,
   createResource,
   createSignal,
+  lazy,
   type Accessor,
 } from 'solid-js';
 import AlertTriangle from 'lucide-solid/icons/triangle-alert';
@@ -76,9 +78,24 @@ import {
   isSingleVmwareVcenter,
 } from './vmwarePageModel';
 import { VsphereAlertsTable } from './VsphereAlertsTable';
-import { VsphereActivityTable } from './VsphereActivityTable';
-import { VsphereDatastoresTable } from './VsphereDatastoresTable';
-import { VsphereNetworksTable } from './VsphereNetworksTable';
+
+const VsphereActivityTable = lazy(() =>
+  import('./VsphereActivityTable').then(({ VsphereActivityTable }) => ({
+    default: VsphereActivityTable,
+  })),
+);
+
+const VsphereDatastoresTable = lazy(() =>
+  import('./VsphereDatastoresTable').then(({ VsphereDatastoresTable }) => ({
+    default: VsphereDatastoresTable,
+  })),
+);
+
+const VsphereNetworksTable = lazy(() =>
+  import('./VsphereNetworksTable').then(({ VsphereNetworksTable }) => ({
+    default: VsphereNetworksTable,
+  })),
+);
 
 // vSphere phase 1 projects ESXi hosts as canonical `agent`, virtual machines
 // as canonical `vm`, datastores as canonical `storage`, and vCenter networks
@@ -531,22 +548,26 @@ export function VmwarePageSurface() {
               </div>
             </Show>
             <Show when={activeTab() === 'storage'}>
-              <VsphereDatastoresTable
-                datastores={model().datastores}
-                scope={model().resources}
-                emptyIcon={vmwareIcon()}
-                emptyTitle="No vSphere datastores"
-                emptyDescription="Datastores appear here once the vCenter connection enumerates them."
-              />
+              <Suspense>
+                <VsphereDatastoresTable
+                  datastores={model().datastores}
+                  scope={model().resources}
+                  emptyIcon={vmwareIcon()}
+                  emptyTitle="No vSphere datastores"
+                  emptyDescription="Datastores appear here once the vCenter connection enumerates them."
+                />
+              </Suspense>
             </Show>
             <Show when={activeTab() === 'networks'}>
-              <VsphereNetworksTable
-                networks={model().networks}
-                scope={model().resources}
-                emptyIcon={vmwareIcon()}
-                emptyTitle="No vSphere networks"
-                emptyDescription="Networks appear here once the vCenter connection enumerates them."
-              />
+              <Suspense>
+                <VsphereNetworksTable
+                  networks={model().networks}
+                  scope={model().resources}
+                  emptyIcon={vmwareIcon()}
+                  emptyTitle="No vSphere networks"
+                  emptyDescription="Networks appear here once the vCenter connection enumerates them."
+                />
+              </Suspense>
             </Show>
             <Show when={activeTab() === 'health'}>
               <VsphereAlertsTable
@@ -585,13 +606,15 @@ export function VmwarePageSurface() {
                     />
                   }
                 >
-                  <VsphereActivityTable
-                    singleVcenter={singleVcenter()}
-                    activity={model().activity}
-                    emptyIcon={vmwareIcon()}
-                    emptyTitle="No vSphere activity"
-                    emptyDescription="Recent vCenter tasks and events appear here when the vCenter connection reports them."
-                  />
+                  <Suspense>
+                    <VsphereActivityTable
+                      singleVcenter={singleVcenter()}
+                      activity={model().activity}
+                      emptyIcon={vmwareIcon()}
+                      emptyTitle="No vSphere activity"
+                      emptyDescription="Recent vCenter tasks and events appear here when the vCenter connection reports them."
+                    />
+                  </Suspense>
                 </Show>
               </Show>
             </Show>

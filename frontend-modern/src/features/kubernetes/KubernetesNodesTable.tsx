@@ -39,7 +39,6 @@ import {
   compareKubernetesNodes,
   filterKubernetesResources,
   getKubernetesNodeAttentionRank,
-  getKubernetesSourceFreshnessNotice,
   kubernetesClusterLabel,
   mapKubernetesNodeStatus,
   type KubernetesResourceStatusFilter,
@@ -52,6 +51,7 @@ import {
   KubernetesTableFrame,
   createKubernetesDetailState,
   getKubernetesMemorySortValue,
+  useLiveKubernetesFreshness,
 } from './KubernetesRecordDetail';
 
 // Kubernetes nodes carry richer Kubelet/runtime metadata than a generic
@@ -327,7 +327,17 @@ export const KubernetesNodesTable: Component<{
                   return capacityLabel();
                 };
                 const indicator = () => mapKubernetesNodeStatus(node);
-                const freshness = () => getKubernetesSourceFreshnessNotice(node);
+                const freshness = useLiveKubernetesFreshness(() => node);
+                const statusLabel = () => {
+                  const notice = freshness();
+                  return notice && indicator().label === notice.label && notice.age
+                    ? `${indicator().label} · ${notice.age}`
+                    : indicator().label;
+                };
+                const statusTitle = () => {
+                  const notice = freshness();
+                  return notice && indicator().label === notice.label ? notice.detail : undefined;
+                };
                 const canRenderMetrics = () => indicator().variant !== 'muted';
                 const isExpanded = () => drawer.isExpanded(node);
                 // The same open alerts the node's drawer lists: a node that
@@ -397,14 +407,17 @@ export const KubernetesNodesTable: Component<{
                             </Show>
                             <span
                               class={`platform-table-phone-only-inline text-[11px] leading-tight ${props.showAttentionReason ? 'whitespace-normal break-words' : getPlatformInlineStateClass(isPlatformAttentionVariant(indicator().variant))} ${getPlatformStatusTextToneClass(indicator().variant)}`}
+                              title={statusTitle()}
                               data-kubernetes-node-status-phone={indicator().variant}
                             >
-                              {indicator().label}
+                              {statusLabel()}
                             </span>
                             <KubernetesStaleDataCue
                               when={showInlineFreshnessCue()}
                               scope="node"
+                              resource={node}
                               label={freshness()?.label}
+                              age={freshness()?.age}
                               title={freshness()?.detail}
                             />
                           </div>
@@ -419,7 +432,8 @@ export const KubernetesNodesTable: Component<{
                         >
                           <StatusIndicatorBadge
                             variant={indicator().variant}
-                            label={indicator().label}
+                            label={statusLabel()}
+                            title={statusTitle()}
                             size="xs"
                           />
                         </Show>

@@ -1,0 +1,68 @@
+{
+  "version": 1,
+  "base_sha": "e8b654a914473dc5a2c6b070614783a0bbfa4c88",
+  "verified_at": "2026-12-06T00:47:53Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Infrastructure/resourceDetailDrawerVmwareModel.ts",
+    "frontend-modern/src/components/Infrastructure/useResourceDetailDrawerDerivedState.ts",
+    "frontend-modern/src/features/kubernetes/KubernetesClustersTable.tsx",
+    "frontend-modern/src/features/kubernetes/KubernetesControllersTable.tsx",
+    "frontend-modern/src/features/kubernetes/KubernetesDeploymentsTable.tsx",
+    "frontend-modern/src/features/kubernetes/KubernetesNodesTable.tsx",
+    "frontend-modern/src/features/kubernetes/KubernetesPodsTable.tsx",
+    "frontend-modern/src/features/kubernetes/KubernetesRecordDetail.tsx",
+    "frontend-modern/src/features/kubernetes/kubernetesPageModel.ts",
+    "frontend-modern/src/features/platformPage/PlatformAlertsTable.tsx",
+    "frontend-modern/src/features/platformPage/resourceStaleness.ts",
+    "frontend-modern/src/features/vmware/VsphereActivityTable.tsx",
+    "frontend-modern/src/features/vmware/VsphereDatastoresTable.tsx",
+    "frontend-modern/src/features/vmware/VsphereHostsTable.tsx",
+    "frontend-modern/src/features/vmware/VsphereNetworksTable.tsx",
+    "frontend-modern/src/features/vmware/vmwarePageModel.ts",
+    "frontend-modern/src/utils/vmwareDisplay.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Infrastructure/resourceDetailDrawerVmwareModel.ts": "2981f4a8c4fb6a3148b8c85aa3eea21fcfd9a334ff50b14740bfe857ca9820e0",
+    "frontend-modern/src/components/Infrastructure/useResourceDetailDrawerDerivedState.ts": "5f55478c18640b6a74e69f469571db998b8cf81c95edee2e2f8dafea26ddd7cb",
+    "frontend-modern/src/features/kubernetes/KubernetesClustersTable.tsx": "90a6e97041f1a10ad43dbfd765ee55fbba0144076fe3bdd5efc87b25282b67dc",
+    "frontend-modern/src/features/kubernetes/KubernetesControllersTable.tsx": "68db370b92be857af3c539fd6a83bb25a5d5a136a6c803bfe12d098842d092c9",
+    "frontend-modern/src/features/kubernetes/KubernetesDeploymentsTable.tsx": "933f9610122e902f2beb8565720be1b72bcdd4b84f3c0e3ecd181d325047bfa9",
+    "frontend-modern/src/features/kubernetes/KubernetesNodesTable.tsx": "1cd325f79655dfcd987dceafdf23f4d29debbd27feaa7f594c8a8105407404d1",
+    "frontend-modern/src/features/kubernetes/KubernetesPodsTable.tsx": "6524e28c9e6651aa3120d1b92ec201e4f3b94e9d92ba056c057ec7d69991922f",
+    "frontend-modern/src/features/kubernetes/KubernetesRecordDetail.tsx": "69e5648b1877e3eb3c8b9cefacc64fa64bdd44835e12ab3057ea56055c4a5b1a",
+    "frontend-modern/src/features/kubernetes/kubernetesPageModel.ts": "bfcf6fc4ca4c35c970c1d24761dbb4046e66daddd9bf3254cde1892bfd6dfc74",
+    "frontend-modern/src/features/platformPage/PlatformAlertsTable.tsx": "4b6c2606a22ac2da182cc616bf64496fc80949f684ca31413feb434972770cb3",
+    "frontend-modern/src/features/platformPage/resourceStaleness.ts": "02478348c22c51ed4a922758293a7bcefea845c2685609d044b5e5cdfded4fc3",
+    "frontend-modern/src/features/vmware/VsphereActivityTable.tsx": "86838b97f06655b7035810dfdb1a3cfc67c8b1d7d43da911c6930ab6863a284a",
+    "frontend-modern/src/features/vmware/VsphereDatastoresTable.tsx": "11c2219196f9ae0f8dbb8cbf8ce35dde593cab2f5945b9d61aedc3d777bd0293",
+    "frontend-modern/src/features/vmware/VsphereHostsTable.tsx": "c015c92c5fc079a20aec0dc187af2bfa922cb5508f6d6bcaa7bff27d571c3291",
+    "frontend-modern/src/features/vmware/VsphereNetworksTable.tsx": "29201d80bdef67a8be87a456facc57b3d1c7bb1031dbe01029e70af0d86e69d0",
+    "frontend-modern/src/features/vmware/vmwarePageModel.ts": "a960ddeaf7a1eb0ad906e6c2bfaeefb3864b196b154b872edb9b011168bdbd60",
+    "frontend-modern/src/utils/vmwareDisplay.ts": "8fb499af71a94ba47de5d8c30baa0baf38c5fbabebd0cf85847c9fcc7823138c"
+  },
+  "routes": [
+    "/kubernetes/overview",
+    "/vmware/overview"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 900
+    }
+  ],
+  "states": [
+    "Comparable before (e8b654a914) and after production builds in headless Chromium via pulse-worker-browser at 1440x900 desktop and 390x900 mobile in light and dark themes (16 paired captures visually inspected, 0 console/page errors, 0px horizontal overflow)",
+    "/kubernetes/overview: prod-eu (sourceStatus.kubernetes.lastSeen 25m ago without telemetry_stale detail, online linked agent) renders Stale data \u00b7 25m -> Stale data \u00b7 26m and open drawer Stale data. No Kubernetes report for 25m -> 26m; worker-eu-01 in Nodes needing attention ticks Stale data \u00b7 25m -> Stale data \u00b7 26m; edge-us (12m telemetry_stale + lastSeen) ticks Stale data \u00b7 12m -> Stale data \u00b7 13m; zero-dr (Go zero-time 0001-01-01T00:00:00Z) stays cleanly Stale data; live-ap stays healthy",
+    "/vmware/overview: esxi-prod-01.lab.local (sourceStatus.vmware.lastSeen 25m ago without telemetry_stale detail, online linked agent) renders Stale data \u00b7 25m -> Stale data \u00b7 26m and open drawer Worth checking -> Readings row vCenter has not updated this recently (last report 25m ago) -> (last report 26m ago); esxi-edge-01.lab.local (12m telemetry_stale + lastSeen) ticks Stale data \u00b7 12m -> Stale data \u00b7 13m; esxi-zero-01.lab.local (Go zero-time 0001-01-01T00:00:00Z) stays cleanly Stale data; esxi-live-01.lab.local stays healthy"
+  ],
+  "interactions": [
+    "Expanded prod-eu cluster row on /kubernetes/overview at desktop and mobile (light and dark) to inspect open kubernetes-stale-readings-notice alongside the top stale banner, Nodes needing attention table, and sibling cluster rows",
+    "Expanded esxi-prod-01.lab.local host row via disclosure toggle on /vmware/overview at desktop and mobile (light and dark) to inspect open ResourceDetailDrawer Worth checking -> Readings row alongside the top stale banner and sibling host rows",
+    "Fast-forwarded Playwright virtual clock +60s (two 30s relativeTimeClock ticks from 2026-12-06T12:00:00Z) on every viewport/theme pair and verified row badges, tooltips, and open drawers advance in exact lockstep with the top stale banners"
+  ]
+}

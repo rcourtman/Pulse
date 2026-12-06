@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@solidjs/testing-library';
 import { createSignal, type JSX } from 'solid-js';
 import { Route, Router } from '@solidjs/router';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { Resource } from '@/types/resource';
 import { DockerAlertsTable } from '../DockerAlertsTable';
@@ -213,12 +213,12 @@ describe('DockerAlertsTable', () => {
 
     const staleRow = screen.getByText('Container OOMKilled').closest('tr')!;
     const freshRow = screen.getByText('Restart loop').closest('tr')!;
-    expect(within(staleRow).getByText('Stale data')).toHaveAttribute(
+    expect(within(staleRow).getByText('Stale data · 14m')).toHaveAttribute(
       'data-platform-alert-stale',
       'docker',
     );
     expect(within(staleRow).getByTitle('Critical')).toHaveClass('bg-red-500');
-    expect(within(freshRow).queryByText('Stale data')).not.toBeInTheDocument();
+    expect(within(freshRow).queryByText(/Stale data/)).not.toBeInTheDocument();
 
     await fireEvent.click(staleRow);
     const notice = screen.getByTestId('docker-alert-stale-readings-notice');
@@ -239,8 +239,54 @@ describe('DockerAlertsTable', () => {
     ]);
 
     await waitFor(() => {
-      expect(screen.queryByText('Stale data')).not.toBeInTheDocument();
+      expect(screen.queryByText(/Stale data/)).not.toBeInTheDocument();
       expect(screen.queryByTestId('docker-alert-stale-readings-notice')).not.toBeInTheDocument();
     });
+  });
+
+  it('ticks Docker alert stale cues and open drawer notices live from sourceStatus.docker.lastSeen', async () => {
+    vi.useFakeTimers();
+    try {
+      const now = Date.UTC(2026, 11, 6, 12, 0, 0);
+      vi.setSystemTime(now);
+      const staleContainer = makeResource({
+        id: 'ctr-live-alert',
+        type: 'app-container',
+        name: 'billing-worker',
+        displayName: 'billing-worker',
+        docker: { hostname: 'docker-eu-01', runtime: 'docker' },
+        sourceStatus: {
+          docker: { status: 'stale', lastSeen: new Date(now - 25 * 60_000).toISOString() },
+        },
+        incidents: [
+          { code: 'docker_container_oom', severity: 'critical', summary: 'Container OOMKilled' },
+        ],
+      });
+
+      renderInRouter(() => (
+        <DockerAlertsTable
+          incidents={buildDockerIncidentRows([staleContainer])}
+          emptyIcon={<span />}
+          emptyTitle="No Docker alerts"
+          emptyDescription="Active alerts appear here."
+          showToolbar={false}
+        />
+      ));
+
+      const row = screen.getByText('Container OOMKilled').closest('tr')!;
+      expect(within(row).getByText('Stale data · 25m')).toHaveAttribute(
+        'data-platform-alert-stale',
+        'docker',
+      );
+      await fireEvent.click(row);
+      const notice = screen.getByTestId('docker-alert-stale-readings-notice');
+      expect(notice).toHaveTextContent('No Docker report for 25m');
+
+      vi.advanceTimersByTime(60_000);
+      expect(within(row).getByText('Stale data · 26m')).toBeInTheDocument();
+      expect(notice).toHaveTextContent('No Docker report for 26m');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

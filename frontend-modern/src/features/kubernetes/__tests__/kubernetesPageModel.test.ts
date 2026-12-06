@@ -1692,4 +1692,39 @@ describe('Kubernetes source freshness handling', () => {
       ).map((r) => r.id),
     ).toEqual(['cluster-error']);
   });
+
+  it('derives live silence ages from sourceStatus.kubernetes.lastSeen and ignores Go zero-time and agent timestamps', () => {
+    const now = Date.UTC(2026, 11, 6, 12, 0, 0);
+    const staleCluster = makeResource({
+      id: 'cluster-live-age',
+      type: 'k8s-cluster',
+      status: 'online',
+      sourceStatus: {
+        agent: { status: 'online', lastSeen: new Date(now - 5_000).toISOString() },
+        kubernetes: { status: 'stale', lastSeen: new Date(now - 25 * 60_000).toISOString() },
+      },
+    });
+    expect(getKubernetesSourceFreshnessNotice(staleCluster, now)).toEqual({
+      kind: 'stale',
+      label: KUBERNETES_STALE_READINGS_LABEL,
+      detail: 'No Kubernetes report for 25m — showing the last values received.',
+      age: '25m',
+      lastReadingMs: now - 25 * 60_000,
+    });
+    expect(getKubernetesSourceFreshnessNotice(staleCluster, now + 60_000)?.age).toBe('26m');
+
+    const zeroTimeCluster = makeResource({
+      id: 'cluster-zero-time',
+      type: 'k8s-cluster',
+      status: 'online',
+      sourceStatus: {
+        kubernetes: { status: 'stale', lastSeen: '0001-01-01T00:00:00Z' },
+      },
+    });
+    expect(getKubernetesSourceFreshnessNotice(zeroTimeCluster, now)).toEqual({
+      kind: 'stale',
+      label: KUBERNETES_STALE_READINGS_LABEL,
+      detail: 'Showing the last Kubernetes report — no fresh update received recently.',
+    });
+  });
 });

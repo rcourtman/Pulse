@@ -323,11 +323,11 @@ describe('KubernetesNodesTable', () => {
       />
     ));
 
-    const labels = screen.getAllByText('Stale data');
+    const labels = screen.getAllByText(/^Stale data/);
     expect(labels).toHaveLength(2);
     expect(labels.some((label) => label.closest('.platform-table-phone-hidden'))).toBe(true);
     const phoneStatus = container.querySelector('[data-kubernetes-node-status-phone="warning"]');
-    expect(phoneStatus).toHaveTextContent('Stale data');
+    expect(phoneStatus).toHaveTextContent(/^Stale data · /);
     expect(phoneStatus).toHaveClass('platform-table-phone-only-inline', 'text-amber-700');
     expect(phoneStatus).not.toHaveClass('sr-only');
 
@@ -335,6 +335,46 @@ describe('KubernetesNodesTable', () => {
       container.querySelector('[data-kubernetes-node-row="node-stale-merged"]') as HTMLElement,
     );
     expect(screen.getByTestId('kubernetes-stale-readings-notice')).toHaveTextContent('Stale data.');
+  });
+
+  it('ticks stale node status badges and open drawer notices live from sourceStatus.kubernetes.lastSeen', () => {
+    vi.useFakeTimers();
+    try {
+      const now = Date.UTC(2026, 11, 6, 12, 0, 0);
+      vi.setSystemTime(now);
+      const staleNode = makeNodeResource({
+        id: 'node-live-tick',
+        name: 'worker-live-tick',
+        status: 'online',
+        sourceStatus: {
+          agent: { status: 'online', lastSeen: new Date(now - 5_000).toISOString() },
+          kubernetes: { status: 'stale', lastSeen: new Date(now - 25 * 60_000).toISOString() },
+        },
+        kubernetes: { ...makeNodeResource().kubernetes, nodeName: 'worker-live-tick', ready: true },
+      });
+
+      const { container } = render(() => (
+        <KubernetesNodesTable
+          resources={[staleNode]}
+          emptyIcon={<span />}
+          emptyTitle="No nodes"
+          emptyDescription="No nodes"
+          showToolbar={false}
+        />
+      ));
+
+      const row = container.querySelector('[data-kubernetes-node-row="node-live-tick"]')!;
+      expect(row).toHaveTextContent('Stale data · 25m');
+      fireEvent.click(row as HTMLElement);
+      const notice = screen.getByTestId('kubernetes-stale-readings-notice');
+      expect(notice).toHaveTextContent('No Kubernetes report for 25m');
+
+      vi.advanceTimersByTime(60_000);
+      expect(row).toHaveTextContent('Stale data · 26m');
+      expect(notice).toHaveTextContent('No Kubernetes report for 26m');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('shows inline Stale data on NotReady stale nodes, Collection error + drawer detail on errored nodes, and Overview attention reasons', () => {

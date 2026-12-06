@@ -108,6 +108,7 @@ describe('vmwareDisplay', () => {
         badge: 'Stale data',
         detail: 'No vCenter report for 14m — showing the last values received',
         kind: 'stale',
+        age: '14m',
       });
       expect(isVmwareHealthStale(stale)).toBe(true);
       expect(isVmwareSourceImpaired(stale)).toBe(true);
@@ -150,9 +151,45 @@ describe('vmwareDisplay', () => {
         detail: 'vCenter collection error: dial tcp 10.0.0.5:443: i/o timeout (last report 9m ago)',
         error: 'dial tcp 10.0.0.5:443: i/o timeout',
         kind: 'error',
+        age: '9m',
       });
       expect(isVmwareHealthStale(errored)).toBe(false);
       expect(isVmwareSourceImpaired(errored)).toBe(true);
+    });
+
+    it('resolves live silence ages from sourceStatus.vmware.lastSeen and ignores Go zero-time placeholders', () => {
+      const now = Date.UTC(2026, 11, 6, 12, 0, 0);
+      const staleWithLastSeen = makeVmwareResource({
+        sourceStatus: {
+          vmware: { status: 'stale', lastSeen: new Date(now - 25 * 60_000).toISOString() },
+          agent: { status: 'online', lastSeen: new Date(now - 10_000).toISOString() },
+        },
+      });
+      expect(getVmwareStaleNotice(staleWithLastSeen, now)).toEqual({
+        badge: 'Stale data',
+        detail: 'vCenter has not updated this recently (last report 25m ago)',
+        kind: 'stale',
+        age: '25m',
+        lastReadingMs: now - 25 * 60_000,
+      });
+      expect(getVmwareStaleNotice(staleWithLastSeen, now + 60_000)).toEqual({
+        badge: 'Stale data',
+        detail: 'vCenter has not updated this recently (last report 26m ago)',
+        kind: 'stale',
+        age: '26m',
+        lastReadingMs: now - 25 * 60_000,
+      });
+
+      const zeroTime = makeVmwareResource({
+        sourceStatus: {
+          vmware: { status: 'stale', lastSeen: '0001-01-01T00:00:00Z' },
+        },
+      });
+      expect(getVmwareStaleNotice(zeroTime, now)).toEqual({
+        badge: 'Stale data',
+        detail: 'vCenter has not updated this recently',
+        kind: 'stale',
+      });
     });
 
     it('lets live top-level online sourceStatus override a stale platformData copy', () => {
