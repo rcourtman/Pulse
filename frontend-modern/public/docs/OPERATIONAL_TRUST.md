@@ -91,6 +91,20 @@ Availability success is time-bounded. A stale successful observation is
 `stale`, not healthy. A failure enters the same alert lifecycle and Patrol
 attention queue as other detectors.
 
+Across **Machines** (`/standalone/machines`), **Machines → VMs**
+(`/standalone/vms`), and **Availability** (`/availability`), pressing `Escape`
+closes the expanded inline detail drawer while leaving open dialogs or external
+form inputs undisturbed. On **Machines**, read-only and kiosk sessions hide the
+**Actions** column and **Remove from Pulse** controls, agentless rows omit the
+row actions menu, and the expanded machine drawer exposes a **View N VMs** link
+(or **View 1 VM**) when standalone VMs exist alongside a two-step **Remove from
+Pulse** confirmation (**Confirm remove** / **Cancel**) for agent-backed hosts.
+Once the server drops a removed host, re-enrolling the same host ID brings it
+back without a page reload. On **Machines → VMs**, **Reset filters** clears
+active search, status, and host-scope filters, and on **Availability** the
+**No checks match current filters** empty state exposes **Reset filters**
+directly.
+
 ## Patrol workflow
 
 The normal operator path is:
