@@ -8,7 +8,6 @@ import (
 )
 
 func TestWorkloadHistoryActivityTallyCountsOnlyClosedMilestones(t *testing.T) {
-	t.Parallel()
 	persistence := config.NewConfigPersistence(t.TempDir())
 	now := time.Now().UTC()
 	for _, activity := range []string{
@@ -42,7 +41,6 @@ func TestWorkloadHistoryActivityTallyCountsOnlyClosedMilestones(t *testing.T) {
 }
 
 func TestWorkloadHistoryActivityTallyRejectsUnknownActivity(t *testing.T) {
-	t.Parallel()
 	persistence := config.NewConfigPersistence(t.TempDir())
 	if err := persistence.RecordWorkloadHistoryActivity("guest-101", time.Now().UTC()); err == nil {
 		t.Fatal("unknown activity was accepted")
@@ -57,7 +55,6 @@ func TestWorkloadHistoryActivityTallyRejectsUnknownActivity(t *testing.T) {
 }
 
 func TestWorkloadHistoryActivityTallyPrunesOutsideRetention(t *testing.T) {
-	t.Parallel()
 	persistence := config.NewConfigPersistence(t.TempDir())
 	now := time.Now().UTC()
 	if err := persistence.RecordWorkloadHistoryActivity(config.WorkloadHistoryActivityPreview, now.AddDate(0, 0, -40)); err != nil {

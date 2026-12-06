@@ -8,7 +8,6 @@ import (
 )
 
 func TestAPITokenBoundOrgsReadOwnsBindings(t *testing.T) {
-	t.Parallel()
 	for _, tc := range []struct {
 		name   string
 		orgID  string
@@ -68,7 +67,6 @@ func TestAPITokenBoundOrgsReadOwnsBindings(t *testing.T) {
 }
 
 func TestAPITokenBoundOrgsConcurrentReadOwnership(t *testing.T) {
-	t.Parallel()
 	cfg := &Config{}
 	cfg.UpsertAPIToken(APITokenRecord{ID: "fixture-binding-read", OrgID: "fallback", OrgIDs: []string{"tenant-a", "tenant-b"}, Scopes: []string{ScopeMonitoringRead}})
 	record := &cfg.APITokens[0]
@@ -123,7 +121,6 @@ func BenchmarkAPITokenBoundOnlyToOrg(b *testing.B) {
 }
 
 func TestAPITokenBoundOrgsReadOwnsSpareCapacity(t *testing.T) {
-	t.Parallel()
 	// Loaded JSON arrays may have spare capacity. An append through a read
 	// must not write even the currently hidden slots of the live inventory.
 	record := APITokenRecord{OrgIDs: make([]string, 5, 8)}
@@ -138,7 +135,6 @@ func TestAPITokenBoundOrgsReadOwnsSpareCapacity(t *testing.T) {
 }
 
 func TestAPITokenBoundOnlyToOrgKeepsExactOwnership(t *testing.T) {
-	t.Parallel()
 	for _, tc := range []struct {
 		name   string
 		record APITokenRecord

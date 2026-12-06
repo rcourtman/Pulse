@@ -108,7 +108,6 @@ func (f *tokenBackupFixture) requireRecovery(t *testing.T) {
 }
 
 func TestAPITokenBackupSurvivesPreparationFailure(t *testing.T) {
-	t.Parallel()
 	for _, encrypted := range []bool{false, true} {
 		encoding := "plaintext"
 		failures := []string{"excess-role-scopes", "missing-role-scope", "unknown-role", "created-time", "expiry-time", "usage-time"}
@@ -188,7 +187,6 @@ func (fs *tokenBackupPathFaultFS) Rename(from, to string) error {
 }
 
 func TestAPITokenBackupSurvivesPrimaryWriteFailure(t *testing.T) {
-	t.Parallel()
 	for _, encrypted := range []bool{false, true} {
 		encoding := "plaintext"
 		if encrypted {
@@ -221,7 +219,6 @@ func TestAPITokenBackupSurvivesPrimaryWriteFailure(t *testing.T) {
 }
 
 func TestAPITokenBackupFollowsSuccessfulSave(t *testing.T) {
-	t.Parallel()
 	for _, encrypted := range []bool{false, true} {
 		encoding := "plaintext"
 		if encrypted {
@@ -258,7 +255,6 @@ func TestAPITokenBackupFollowsSuccessfulSave(t *testing.T) {
 }
 
 func TestAPITokenBackupFailureKeepsCommittedSave(t *testing.T) {
-	t.Parallel()
 	for _, failure := range []string{"create", "chmod", "write", "short write", "close", "rename"} {
 		t.Run(failure, func(t *testing.T) {
 			f := newTokenBackupFixture(t, true, true)
@@ -275,7 +271,6 @@ func TestAPITokenBackupFailureKeepsCommittedSave(t *testing.T) {
 }
 
 func TestAPITokenBackupSurvivesFailedRepairOfIncompletePrimary(t *testing.T) {
-	t.Parallel()
 	for _, failure := range []string{"validation", "rename"} {
 		t.Run(failure, func(t *testing.T) {
 			f := newTokenBackupFixture(t, true, true)
@@ -304,7 +299,6 @@ func TestAPITokenBackupSurvivesFailedRepairOfIncompletePrimary(t *testing.T) {
 }
 
 func TestAPITokenBackupRejectedSaveStagesNothing(t *testing.T) {
-	t.Parallel()
 	f := newTokenBackupFixture(t, true, true)
 	tx, err := newImportTransaction(f.p.configDir)
 	require.NoError(t, err)

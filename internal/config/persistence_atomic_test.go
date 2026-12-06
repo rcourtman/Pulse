@@ -57,7 +57,6 @@ func requireUntouchedConfigFixture(t *testing.T, path string) {
 }
 
 func TestConfigPersistenceIgnoresStaleTemporaryPaths(t *testing.T) {
-	t.Parallel()
 	for _, operation := range []string{"email", "tokens", "environment"} {
 		for _, kind := range []string{"regular", "symlink", "hardlink", "directory"} {
 			t.Run(operation+"/"+kind, func(t *testing.T) {
@@ -116,7 +115,6 @@ func TestConfigPersistenceIgnoresStaleTemporaryPaths(t *testing.T) {
 }
 
 func TestConfigPersistenceBackupsReplaceLinksPrivately(t *testing.T) {
-	t.Parallel()
 	for _, kind := range []string{"regular", "symlink", "hardlink"} {
 		t.Run(kind, func(t *testing.T) {
 			cp := NewConfigPersistence(t.TempDir())
@@ -142,7 +140,6 @@ func TestConfigPersistenceBackupsReplaceLinksPrivately(t *testing.T) {
 }
 
 func TestConfigPersistenceMigrationIgnoresStaleTemporaryPaths(t *testing.T) {
-	t.Parallel()
 	for _, kind := range []string{"regular", "symlink", "hardlink", "directory"} {
 		t.Run(kind, func(t *testing.T) {
 			cp := NewConfigPersistence(t.TempDir())

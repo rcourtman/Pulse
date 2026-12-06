@@ -10,7 +10,6 @@ import (
 )
 
 func TestImportTransaction_StageFile_Branches(t *testing.T) {
-	t.Parallel()
 	tempDir := t.TempDir()
 	tx, err := newImportTransaction(tempDir)
 	require.NoError(t, err)
@@ -55,7 +54,6 @@ func TestImportTransaction_StageFile_Branches(t *testing.T) {
 }
 
 func TestImportTransaction_Commit_Branches(t *testing.T) {
-	t.Parallel()
 	tempDir := t.TempDir()
 
 	// Setup a transaction
@@ -82,7 +80,6 @@ func TestImportTransaction_Commit_Branches(t *testing.T) {
 }
 
 func TestImportTransaction_Rollback_Branches(t *testing.T) {
-	t.Parallel()
 	tempDir := t.TempDir()
 	tx, err := newImportTransaction(tempDir)
 	require.NoError(t, err)

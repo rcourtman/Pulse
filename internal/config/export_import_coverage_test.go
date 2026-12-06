@@ -9,7 +9,6 @@ import (
 )
 
 func TestExportConfig_ErrorPaths(t *testing.T) {
-	t.Parallel()
 	tempDir := t.TempDir()
 	cp := NewConfigPersistence(tempDir)
 
@@ -27,7 +26,6 @@ func TestExportConfig_ErrorPaths(t *testing.T) {
 }
 
 func TestImportConfig_ErrorPaths(t *testing.T) {
-	t.Parallel()
 	tempDir := t.TempDir()
 	cp := NewConfigPersistence(tempDir)
 

@@ -90,7 +90,6 @@ func TestBillingState_RoundTrip(t *testing.T) {
 }
 
 func TestBillingState_InvalidOrgIDsRejected(t *testing.T) {
-	t.Parallel()
 	dir := t.TempDir()
 	store := NewFileBillingStore(dir)
 
@@ -123,7 +122,6 @@ func TestBillingState_InvalidOrgIDsRejected(t *testing.T) {
 }
 
 func TestBillingState_NonDefaultOrgUsesCanonicalStoragePath(t *testing.T) {
-	t.Parallel()
 	root := t.TempDir()
 	rawBaseDir := filepath.Join(root, "billing") + string(os.PathSeparator) + ".." + string(os.PathSeparator) + "billing"
 	expectedBaseDir := filepath.Clean(rawBaseDir)

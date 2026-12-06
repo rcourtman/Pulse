@@ -19,7 +19,6 @@ import (
 // newlines), the literal "default" id, and the fact that internal whitespace is
 // preserved (only leading/trailing whitespace is trimmed).
 func TestBranchCovNormalizeEntitlementBillingOrgID(t *testing.T) {
-	t.Parallel()
 	tests := []struct {
 		name string
 		raw  string
@@ -91,7 +90,6 @@ func TestBranchCovNormalizeEntitlementBillingOrgID(t *testing.T) {
 // package, the test lives in-package (`package config`) and invokes it
 // directly rather than driving it through LoadEffectiveEntitlementBillingState.
 func TestBranchCovBillingStateHasEntitlementAuthority(t *testing.T) {
-	t.Parallel()
 	tests := []struct {
 		name  string
 		state *pkglicensing.BillingState

@@ -28,7 +28,6 @@ func priorAPITokenHasScope(record *APITokenRecord, scope string) bool {
 }
 
 func TestAPITokenScopeReadPreservesDecisions(t *testing.T) {
-	t.Parallel()
 	atoms := []string{
 		"", " ", ScopeWildcard, " * ", ScopeMonitoringRead, ScopeSettingsWrite,
 		ScopeAgentReport, ScopeAgentConfigRead, ScopeAgentManage, ScopeAgentEnroll,
@@ -59,7 +58,6 @@ func TestAPITokenScopeReadPreservesDecisions(t *testing.T) {
 }
 
 func TestAPITokenScopeReadLeavesRecordUntouched(t *testing.T) {
-	t.Parallel()
 	for name, scopes := range map[string][]string{
 		"absent": nil, "empty": {}, "canonical": {ScopeMonitoringRead},
 		"legacy":     {"host-agent:report", " host-agent:config:read "},
@@ -94,7 +92,6 @@ func TestAPITokenScopeReadLeavesRecordUntouched(t *testing.T) {
 }
 
 func TestAPITokenScopeReadConcurrentContextReaders(t *testing.T) {
-	t.Parallel()
 	for name, scopes := range map[string][]string{
 		"canonical": {ScopeAgentReport, ScopeMonitoringRead},
 		"legacy":    {"host-agent:report", " monitoring:read ", "host-agent:report"},

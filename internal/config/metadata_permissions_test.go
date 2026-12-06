@@ -10,7 +10,6 @@ import (
 )
 
 func TestMetadataStores_SaveWithOwnerOnlyPermissions(t *testing.T) {
-	t.Parallel()
 	if runtime.GOOS == "windows" {
 		t.Skip("permission mode assertions are not stable on windows")
 	}

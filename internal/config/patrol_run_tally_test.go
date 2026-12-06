@@ -12,7 +12,6 @@ import (
 // A patrol run history that has already saturated the operator-facing cap must
 // still report the true run count for a thirty-day telemetry window.
 func TestPatrolRunTallySurvivesHistoryCap(t *testing.T) {
-	t.Parallel()
 	p := NewConfigPersistence(t.TempDir())
 	now := time.Now().UTC()
 	since := now.AddDate(0, 0, -30)
@@ -47,7 +46,6 @@ func TestPatrolRunTallySurvivesHistoryCap(t *testing.T) {
 
 // Repeated saves of an overlapping newest-first window must not double count.
 func TestPatrolRunTallyDoesNotDoubleCount(t *testing.T) {
-	t.Parallel()
 	p := NewConfigPersistence(t.TempDir())
 	now := time.Now().UTC()
 	runs := []PatrolRunRecord{
@@ -72,7 +70,6 @@ func TestPatrolRunTallyDoesNotDoubleCount(t *testing.T) {
 // An install upgrading into the tally has no tallied days yet, so the counter
 // must fall back to the run list rather than reporting zero.
 func TestPatrolRunsSinceFallsBackToHistory(t *testing.T) {
-	t.Parallel()
 	now := time.Now().UTC()
 	data := &PatrolRunHistoryData{Runs: []PatrolRunRecord{
 		{ID: "a", StartedAt: now.Add(-2 * time.Hour), CompletedAt: now.Add(-2 * time.Hour)},
@@ -87,7 +84,6 @@ func TestPatrolRunsSinceFallsBackToHistory(t *testing.T) {
 // Days that fall out of the retention window must be pruned so the tally stays
 // bounded no matter how long an install runs.
 func TestPatrolRunTallyPrunesOldDays(t *testing.T) {
-	t.Parallel()
 	now := time.Now().UTC()
 	data := &PatrolRunHistoryData{DailyRuns: map[string]int{
 		PatrolRunTallyDayKey(now.AddDate(0, 0, -400)): 12,
@@ -154,7 +150,6 @@ func TestPatrolRunTallyReadErrorWarnsAndKeepsSaving(t *testing.T) {
 // when every retained run is already behind the run tally's cursor. Once
 // saved, that finding volume must survive restart, trimming and repeated saves.
 func TestPatrolNewFindingsTallyUpgradeAndRestart(t *testing.T) {
-	t.Parallel()
 	dir := t.TempDir()
 	p := NewConfigPersistence(dir)
 	now := time.Now().UTC()
@@ -215,7 +210,6 @@ func TestPatrolNewFindingsTallyUpgradeAndRestart(t *testing.T) {
 }
 
 func TestPatrolNewFindingsTallyWindowAndRetention(t *testing.T) {
-	t.Parallel()
 	now := time.Date(2026, 9, 5, 12, 0, 0, 0, time.UTC)
 	since := now.AddDate(0, 0, -30)
 	runs := []PatrolRunRecord{

@@ -10,7 +10,6 @@ import (
 )
 
 func TestRecordNodeTestOutcomeCountsAttemptsAndFailures(t *testing.T) {
-	t.Parallel()
 	cp := config.NewConfigPersistence(t.TempDir())
 	now := time.Now().UTC()
 
@@ -39,7 +38,6 @@ func TestRecordNodeTestOutcomeCountsAttemptsAndFailures(t *testing.T) {
 // A success must never be counted as a failure, otherwise the failure share
 // this counter exists to measure is meaningless.
 func TestRecordNodeTestOutcomeSuccessLeavesFailuresZero(t *testing.T) {
-	t.Parallel()
 	cp := config.NewConfigPersistence(t.TempDir())
 	now := time.Now().UTC()
 
@@ -62,7 +60,6 @@ func TestRecordNodeTestOutcomeSuccessLeavesFailuresZero(t *testing.T) {
 // Counts outside the reporting window must not leak into it, and days outside
 // the retention window must be pruned so the file stays bounded.
 func TestNodeTestTallyPrunesAndWindowsCorrectly(t *testing.T) {
-	t.Parallel()
 	cp := config.NewConfigPersistence(t.TempDir())
 	now := time.Now().UTC()
 
@@ -91,7 +88,6 @@ func TestNodeTestTallyPrunesAndWindowsCorrectly(t *testing.T) {
 // The counters are advisory. A corrupt tally must start over rather than make
 // a connection test fail.
 func TestRecordNodeTestOutcomeRecoversFromCorruptTally(t *testing.T) {
-	t.Parallel()
 	dir := t.TempDir()
 	cp := config.NewConfigPersistence(dir)
 	if err := os.WriteFile(filepath.Join(dir, "node_test_tally.json"), []byte("{not json"), 0o600); err != nil {

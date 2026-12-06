@@ -6,7 +6,6 @@ import (
 )
 
 func TestNormaliseList(t *testing.T) {
-	t.Parallel()
 	tests := []struct {
 		name   string
 		values []string
@@ -65,7 +64,6 @@ func TestNormaliseList(t *testing.T) {
 }
 
 func TestDefaultRedirectURL(t *testing.T) {
-	t.Parallel()
 	tests := []struct {
 		name      string
 		publicURL string
@@ -119,7 +117,6 @@ func TestDefaultRedirectURL(t *testing.T) {
 }
 
 func TestOIDCConfigClone(t *testing.T) {
-	t.Parallel()
 	t.Run("nil config", func(t *testing.T) {
 		var cfg *OIDCConfig
 		clone := cfg.Clone()
@@ -182,7 +179,6 @@ func TestOIDCConfigClone(t *testing.T) {
 }
 
 func TestOIDCConfigApplyDefaults(t *testing.T) {
-	t.Parallel()
 	t.Run("nil config", func(t *testing.T) {
 		var cfg *OIDCConfig
 		cfg.ApplyDefaults("") // Should not panic
@@ -287,7 +283,6 @@ func TestOIDCConfigApplyDefaults(t *testing.T) {
 }
 
 func TestOIDCConfigValidate(t *testing.T) {
-	t.Parallel()
 	t.Run("nil config is valid", func(t *testing.T) {
 		var cfg *OIDCConfig
 		if err := cfg.Validate(); err != nil {
@@ -394,7 +389,6 @@ func TestOIDCConfigValidate(t *testing.T) {
 }
 
 func TestNewOIDCConfig(t *testing.T) {
-	t.Parallel()
 	cfg := NewOIDCConfig()
 
 	if cfg == nil {

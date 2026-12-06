@@ -5,7 +5,6 @@ import "testing"
 // Test_w0716_cfg_GetOllamaKeepAlive exercises both the nil-receiver
 // default-return branch and the field-read branch of GetOllamaKeepAlive.
 func Test_w0716_cfg_GetOllamaKeepAlive(t *testing.T) {
-	t.Parallel()
 	tests := []struct {
 		name string
 		cfg  *AIConfig
@@ -27,7 +26,6 @@ func Test_w0716_cfg_GetOllamaKeepAlive(t *testing.T) {
 // Test_w0716_cfg_GetModel covers the nil-receiver arm of GetModel alongside the
 // field-read arm.
 func Test_w0716_cfg_GetModel(t *testing.T) {
-	t.Parallel()
 	tests := []struct {
 		name string
 		cfg  *AIConfig
@@ -50,7 +48,6 @@ func Test_w0716_cfg_GetModel(t *testing.T) {
 // arm and each normalization mutation arm (already-consistent, legacy-aggregate
 // backfill, and fully-disabled).
 func Test_w0716_cfg_NormalizePatrolEventTriggerSettings(t *testing.T) {
-	t.Parallel()
 	t.Run("nil receiver returns false", func(t *testing.T) {
 		var c *AIConfig
 		if c.NormalizePatrolEventTriggerSettings() {
@@ -104,7 +101,6 @@ func Test_w0716_cfg_NormalizePatrolEventTriggerSettings(t *testing.T) {
 
 // Test_w0716_cfg_IsPatrolAlertTriggersEnabled covers the AI-disabled gate arm.
 func Test_w0716_cfg_IsPatrolAlertTriggersEnabled(t *testing.T) {
-	t.Parallel()
 	tests := []struct {
 		name string
 		cfg  *AIConfig
@@ -125,7 +121,6 @@ func Test_w0716_cfg_IsPatrolAlertTriggersEnabled(t *testing.T) {
 
 // Test_w0716_cfg_IsPatrolAnomalyTriggersEnabled covers the AI-disabled gate arm.
 func Test_w0716_cfg_IsPatrolAnomalyTriggersEnabled(t *testing.T) {
-	t.Parallel()
 	tests := []struct {
 		name string
 		cfg  *AIConfig
@@ -148,7 +143,6 @@ func Test_w0716_cfg_IsPatrolAnomalyTriggersEnabled(t *testing.T) {
 // the unexported helper, exercised both directly and via the public accessor,
 // plus the legacy-aggregate and split-flag pass-through arms.
 func Test_w0716_cfg_patrolEventTriggerPreferences(t *testing.T) {
-	t.Parallel()
 	t.Run("nil receiver returns false false directly", func(t *testing.T) {
 		var c *AIConfig
 		alert, anomaly := c.patrolEventTriggerPreferences()

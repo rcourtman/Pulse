@@ -104,7 +104,6 @@ func TestNewConfigWatcher_DirectoryPriority(t *testing.T) {
 }
 
 func TestConfigWatcher_StopWaitsForBackgroundWorker(t *testing.T) {
-	t.Parallel()
 	cw := &ConfigWatcher{
 		stopChan: make(chan struct{}),
 	}
@@ -264,7 +263,6 @@ func TestConfigWatcher_ReloadAPITokens(t *testing.T) {
 }
 
 func TestConfigWatcher_ReloadAPITokensDoesNotOverwriteConcurrentMutation(t *testing.T) {
-	t.Parallel()
 	oldTokens := []APITokenRecord{{
 		ID:        "token-1",
 		Name:      "Old name",
@@ -360,7 +358,6 @@ func TestConfigWatcher_ReloadAPITokensDoesNotOverwriteConcurrentMutation(t *test
 }
 
 func TestConfigWatcher_CalculateFileHash_Error(t *testing.T) {
-	t.Parallel()
 	cw := &ConfigWatcher{}
 	_, err := cw.calculateFileHash("/non/existent/file")
 	assert.Error(t, err)
@@ -639,7 +636,6 @@ func TestConfigWatcher_ReloadConfig_RestoresProcessMockSettingAfterFileOverride(
 }
 
 func TestConfigWatcher_ReloadAPITokens_Retries(t *testing.T) {
-	t.Parallel()
 	tempDir := t.TempDir()
 	p := NewConfigPersistence(tempDir)
 
@@ -661,7 +657,6 @@ func TestConfigWatcher_ReloadAPITokens_Retries(t *testing.T) {
 // truncate-in-place and remove/replace writes have incomplete intermediate
 // states; neither may publish an empty live inventory or rebuild bindings.
 func TestConfigWatcher_ReloadAPITokensPreservesIncompleteInventory(t *testing.T) {
-	t.Parallel()
 	const raw = "synthetic-retained-monitoring-bearer"
 	for _, state := range []string{"blank", "missing", "missing-directory", "whitespace", "malformed", "encrypted-blank", "encrypted-whitespace"} {
 		t.Run(state, func(t *testing.T) {
@@ -760,7 +755,6 @@ func TestConfigWatcher_ReloadAPITokensPreservesIncompleteInventory(t *testing.T)
 }
 
 func TestConfigWatcher_ReloadAPITokensAcceptsCompleteEmptyInventories(t *testing.T) {
-	t.Parallel()
 	for _, payload := range []string{"[]", " \n[]\t", "null"} {
 		t.Run(payload, func(t *testing.T) {
 			p := NewConfigPersistence(t.TempDir())

@@ -8,7 +8,6 @@ import (
 )
 
 func TestLoadAlertConfig_ReadFileError(t *testing.T) {
-	t.Parallel()
 	tempDir := t.TempDir()
 	cp := NewConfigPersistence(tempDir)
 

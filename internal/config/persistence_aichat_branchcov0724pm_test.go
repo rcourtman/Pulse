@@ -82,7 +82,6 @@ func aiChatSessionIDs(sessions []*AIChatSession) []string {
 // ---------------------------------------------------------------------------
 
 func TestBranchcov0724pmSaveAIChatSessions(t *testing.T) {
-	t.Parallel()
 	t.Run("encrypted save of empty map round trips as empty", func(t *testing.T) {
 		cp := newAIChatTestCP(t)
 
@@ -190,7 +189,6 @@ func (s *AIChatSession) Content0() string {
 // ---------------------------------------------------------------------------
 
 func TestBranchcov0724pmSaveAIChatSession(t *testing.T) {
-	t.Parallel()
 	t.Run("saves a new session into an empty store", func(t *testing.T) {
 		cp := newAIChatTestCP(t)
 
@@ -250,7 +248,6 @@ func TestBranchcov0724pmSaveAIChatSession(t *testing.T) {
 // ---------------------------------------------------------------------------
 
 func TestBranchcov0724pmDeleteAIChatSession(t *testing.T) {
-	t.Parallel()
 	t.Run("deletes an existing session while preserving the others", func(t *testing.T) {
 		cp := newAIChatTestCP(t)
 		ts := time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC)
@@ -323,7 +320,6 @@ func TestBranchcov0724pmDeleteAIChatSession(t *testing.T) {
 // ---------------------------------------------------------------------------
 
 func TestBranchcov0724pmGetAIChatSessionsForUser(t *testing.T) {
-	t.Parallel()
 	t.Run("returns only the owning user's sessions, excluding every other user", func(t *testing.T) {
 		cp := newAIChatTestCP(t)
 		ts := time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC)
@@ -435,7 +431,6 @@ func TestBranchcov0724pmGetAIChatSessionsForUser(t *testing.T) {
 // ---------------------------------------------------------------------------
 
 func TestBranchcov0724pmCleanupOldAIChatSessions(t *testing.T) {
-	t.Parallel()
 	// Deterministic timestamps chosen to be unambiguously ancient / future
 	// relative to any realistic "now" so the Before(cutoff) comparison never
 	// flakes. With maxAge = 24h, cutoff ~= today; year 2000 is always before

@@ -9,7 +9,6 @@ import (
 // rows before monitoring can refuse its unresolved trust. Cover both merge
 // orders and a final repeated row matching the other view's selected pin.
 func TestConsolidatePVEInstancesRetainsInternallyConflictingPins(t *testing.T) {
-	t.Parallel()
 	for _, layout := range []string{"same-node", "same-address"} {
 		for _, conflictingPin := range []string{"cc:dd", ":", " ", "sha256:aa:bb"} {
 			for _, reverse := range []bool{false, true} {

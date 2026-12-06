@@ -51,7 +51,6 @@ func requireAPITokenFileUnchanged(t *testing.T, path string, want []byte, before
 }
 
 func TestLoadAPITokensRejectsUnusableCredentialRecords(t *testing.T) {
-	t.Parallel()
 	for _, encrypted := range []bool{false, true} {
 		encoding := "plaintext"
 		if encrypted {
@@ -77,7 +76,6 @@ func TestLoadAPITokensRejectsUnusableCredentialRecords(t *testing.T) {
 }
 
 func TestSaveAPITokensRejectsUnusableCredentialRecordsBeforeWriting(t *testing.T) {
-	t.Parallel()
 	for _, hash := range []string{"", " \t\r\n"} {
 		for _, mixed := range []bool{false, true} {
 			name := "single"

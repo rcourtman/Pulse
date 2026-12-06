@@ -6,7 +6,6 @@ import (
 )
 
 func TestSaveNodesConfig_EmptyDoesNotDeadlockWhenExistingNodesPresent(t *testing.T) {
-	t.Parallel()
 	cp := NewConfigPersistence(t.TempDir())
 
 	if err := cp.SaveNodesConfig([]PVEInstance{{Name: "pve1", Host: "https://example.invalid:8006", User: "root@pam"}}, nil, nil); err != nil {

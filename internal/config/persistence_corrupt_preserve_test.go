@@ -100,7 +100,6 @@ func TestLoadAIChatSessions_CorruptFilePreservedBeforeRewrite(t *testing.T) {
 // undecryptable here: Decrypt fails, the ciphertext fails to parse as JSON,
 // and the file must be preserved exactly like an unparseable one.
 func TestLoadAIFindings_UndecryptableFilePreserved(t *testing.T) {
-	t.Parallel()
 	cp := NewConfigPersistence(t.TempDir())
 
 	otherCrypto, err := crypto.NewCryptoManagerAt(t.TempDir())
@@ -125,7 +124,6 @@ func TestLoadAIFindings_UndecryptableFilePreserved(t *testing.T) {
 }
 
 func TestLoadAIChatSessions_UndecryptableFilePreserved(t *testing.T) {
-	t.Parallel()
 	cp := NewConfigPersistence(t.TempDir())
 
 	otherCrypto, err := crypto.NewCryptoManagerAt(t.TempDir())
@@ -151,7 +149,6 @@ func TestLoadAIChatSessions_UndecryptableFilePreserved(t *testing.T) {
 // If the corrupt file cannot be moved aside, the loader must fail rather than
 // report empty data, so read-modify-write savers abort instead of clobbering.
 func TestLoadAI_CorruptFilePreserveFailureAbortsSaves(t *testing.T) {
-	t.Parallel()
 	cp := NewConfigPersistence(t.TempDir())
 
 	corrupt := []byte("{this is not json")

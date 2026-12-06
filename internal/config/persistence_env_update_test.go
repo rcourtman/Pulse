@@ -11,7 +11,6 @@ import (
 )
 
 func TestSaveSystemSettings_UpdateEnvFile_Content(t *testing.T) {
-	t.Parallel()
 	tempDir := t.TempDir()
 	cp := NewConfigPersistence(tempDir)
 	envFile := filepath.Join(tempDir, ".env")
@@ -60,7 +59,6 @@ OTHER_VAR=value
 }
 
 func TestSaveSystemSettings_UpdateEnvFile_NoUpdate(t *testing.T) {
-	t.Parallel()
 	tempDir := t.TempDir()
 	cp := NewConfigPersistence(tempDir)
 	envFile := filepath.Join(tempDir, ".env")
@@ -94,7 +92,6 @@ AUTO_UPDATE_CHECK_INTERVAL=3600
 }
 
 func TestSaveSystemSettings_UpdateEnvFile_WritesOnlySupportedChannels(t *testing.T) {
-	t.Parallel()
 	const initialContent = "PULSE_AUTH_USER=admin\nUPDATE_CHANNEL=rc\nOTHER_VAR=value\n"
 
 	// A channel is one line of .env. Values the settings API would refuse can
@@ -133,7 +130,6 @@ func TestSaveSystemSettings_UpdateEnvFile_WritesOnlySupportedChannels(t *testing
 }
 
 func TestSaveSystemSettings_EnvFileMissing(t *testing.T) {
-	t.Parallel()
 	tempDir := t.TempDir()
 	cp := NewConfigPersistence(tempDir)
 	// Do NOT create .env file
@@ -145,7 +141,6 @@ func TestSaveSystemSettings_EnvFileMissing(t *testing.T) {
 }
 
 func TestSaveSystemSettings_EnvWriteError(t *testing.T) {
-	t.Parallel()
 	tempDir := t.TempDir()
 	cp := NewConfigPersistence(tempDir)
 

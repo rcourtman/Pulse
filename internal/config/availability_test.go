@@ -8,7 +8,6 @@ import (
 )
 
 func TestNormalizeAvailabilityTargetPreservesHTTPAddress(t *testing.T) {
-	t.Parallel()
 	target := NormalizeAvailabilityTarget(AvailabilityTarget{
 		ID:       " target-1 ",
 		Name:     "  Status page ",
@@ -36,7 +35,6 @@ func TestNormalizeAvailabilityTargetPreservesHTTPAddress(t *testing.T) {
 }
 
 func TestAvailabilityExecutionConfigChangedTracksOnlyExecutionDefiningFields(t *testing.T) {
-	t.Parallel()
 	base := NormalizeAvailabilityTarget(AvailabilityTarget{
 		ID: "target-1", Name: "Gateway", Address: "gateway.local",
 		Protocol: AvailabilityProbeTCP, Port: 443, Enabled: true,
@@ -71,7 +69,6 @@ func TestAvailabilityExecutionConfigChangedTracksOnlyExecutionDefiningFields(t *
 }
 
 func TestNormalizeAvailabilityTargetReducesICMPAddressToHost(t *testing.T) {
-	t.Parallel()
 	target := NormalizeAvailabilityTarget(AvailabilityTarget{
 		Address:  " https://device.local:8443/status ",
 		Protocol: AvailabilityProbeICMP,
@@ -87,7 +84,6 @@ func TestNormalizeAvailabilityTargetReducesICMPAddressToHost(t *testing.T) {
 }
 
 func TestNormalizeAvailabilityTargetAcceptsPingAlias(t *testing.T) {
-	t.Parallel()
 	target := NormalizeAvailabilityTarget(AvailabilityTarget{
 		Address:  " https://device.local:8443/status ",
 		Protocol: AvailabilityProbeProtocol(" Ping "),
@@ -103,7 +99,6 @@ func TestNormalizeAvailabilityTargetAcceptsPingAlias(t *testing.T) {
 }
 
 func TestAvailabilityTargetProbeAddressUsesHTTPHostname(t *testing.T) {
-	t.Parallel()
 	target := NormalizeAvailabilityTarget(AvailabilityTarget{
 		Address:  "http://solar-inverter.lab.local/status",
 		Protocol: AvailabilityProbeHTTP,
@@ -116,7 +111,6 @@ func TestAvailabilityTargetProbeAddressUsesHTTPHostname(t *testing.T) {
 }
 
 func TestAvailabilityTargetHTTPURLAppliesPortAndPath(t *testing.T) {
-	t.Parallel()
 	target := NormalizeAvailabilityTarget(AvailabilityTarget{
 		Address:  "device.local/status",
 		Protocol: AvailabilityProbeHTTP,
@@ -135,7 +129,6 @@ func TestAvailabilityTargetHTTPURLAppliesPortAndPath(t *testing.T) {
 }
 
 func TestAvailabilityTargetHTTPURLDoesNotEchoMalformedAddress(t *testing.T) {
-	t.Parallel()
 	const sentinel = "address-secret-sentinel"
 	target := AvailabilityTarget{
 		Address:  "http://[" + sentinel,
@@ -151,7 +144,6 @@ func TestAvailabilityTargetHTTPURLDoesNotEchoMalformedAddress(t *testing.T) {
 }
 
 func TestAvailabilityHTTPContractRejectsUnboundedOrExecutableShapes(t *testing.T) {
-	t.Parallel()
 	target := NormalizeAvailabilityTarget(AvailabilityTarget{
 		Address: "https://service.local/health", Protocol: AvailabilityProbeHTTPS, Enabled: true,
 		HTTP: &AvailabilityHTTPConfig{
@@ -174,7 +166,6 @@ func TestAvailabilityHTTPContractRejectsUnboundedOrExecutableShapes(t *testing.T
 }
 
 func TestAvailabilityHTTPContractNormalizesAndValidatesCertificateFingerprint(t *testing.T) {
-	t.Parallel()
 	target := AvailabilityTarget{
 		Address: "https://service.local/health", Protocol: AvailabilityProbeHTTPS, Enabled: true,
 		HTTP: &AvailabilityHTTPConfig{TLSFingerprintSHA256: " AB:" + strings.Repeat("cd:", 30) + "EF "},
@@ -196,7 +187,6 @@ func TestAvailabilityHTTPContractNormalizesAndValidatesCertificateFingerprint(t 
 }
 
 func TestAvailabilityTargetValidateRejectsTCPWithoutPort(t *testing.T) {
-	t.Parallel()
 	target := NormalizeAvailabilityTarget(AvailabilityTarget{
 		Address:  "device.local",
 		Protocol: AvailabilityProbeTCP,
@@ -209,7 +199,6 @@ func TestAvailabilityTargetValidateRejectsTCPWithoutPort(t *testing.T) {
 }
 
 func TestAvailabilityTargetValidateAcceptsPingAlias(t *testing.T) {
-	t.Parallel()
 	target := AvailabilityTarget{
 		TargetKind: AvailabilityTargetService,
 		Address:    "device.local",
@@ -223,7 +212,6 @@ func TestAvailabilityTargetValidateAcceptsPingAlias(t *testing.T) {
 }
 
 func TestAvailabilityTargetValidateAcceptsEveryTargetKind(t *testing.T) {
-	t.Parallel()
 	gear := map[AvailabilityTargetKind]bool{
 		AvailabilityTargetRouter:      true,
 		AvailabilityTargetSwitch:      true,
@@ -259,7 +247,6 @@ func TestAvailabilityTargetValidateAcceptsEveryTargetKind(t *testing.T) {
 }
 
 func TestAvailabilityTargetValidateRejectsUnsupportedTargetKind(t *testing.T) {
-	t.Parallel()
 	target := NormalizeAvailabilityTarget(AvailabilityTarget{
 		TargetKind: AvailabilityTargetKind("database"),
 		Address:    "device.local",
@@ -273,7 +260,6 @@ func TestAvailabilityTargetValidateRejectsUnsupportedTargetKind(t *testing.T) {
 }
 
 func TestAvailabilityTargetsRoundTripThroughPersistence(t *testing.T) {
-	t.Parallel()
 	persistence := NewConfigPersistence(t.TempDir())
 	targets := []AvailabilityTarget{
 		{
@@ -309,7 +295,6 @@ func TestAvailabilityTargetsRoundTripThroughPersistence(t *testing.T) {
 }
 
 func TestAvailabilityHTTPContractSecretsRemainEncryptedAtRest(t *testing.T) {
-	t.Parallel()
 	persistence := NewConfigPersistence(t.TempDir())
 	password := "plaintext-password-sentinel"
 	token := "plaintext-token-sentinel"
@@ -359,7 +344,6 @@ func TestAvailabilityHTTPContractSecretsRemainEncryptedAtRest(t *testing.T) {
 }
 
 func TestNormalizeAvailabilityTargetTrimsProbeAgentID(t *testing.T) {
-	t.Parallel()
 	target := NormalizeAvailabilityTarget(AvailabilityTarget{
 		Address:      "device.local",
 		Protocol:     AvailabilityProbeICMP,
@@ -386,7 +370,6 @@ func TestNormalizeAvailabilityTargetTrimsProbeAgentID(t *testing.T) {
 }
 
 func TestNormalizeAvailabilityTargetBuildsCanonicalObservationLocationSet(t *testing.T) {
-	t.Parallel()
 	target := NormalizeAvailabilityTarget(AvailabilityTarget{
 		Address:                "service.local",
 		Protocol:               AvailabilityProbeICMP,
@@ -406,7 +389,6 @@ func TestNormalizeAvailabilityTargetBuildsCanonicalObservationLocationSet(t *tes
 }
 
 func TestAvailabilityExecutionConfigChangedTracksObservationLocationSet(t *testing.T) {
-	t.Parallel()
 	base := NormalizeAvailabilityTarget(AvailabilityTarget{
 		Address:                "service.local",
 		Protocol:               AvailabilityProbeICMP,
@@ -426,7 +408,6 @@ func TestAvailabilityExecutionConfigChangedTracksObservationLocationSet(t *testi
 }
 
 func TestAvailabilityTargetProbeAgentIDRoundTripsThroughPersistence(t *testing.T) {
-	t.Parallel()
 	persistence := NewConfigPersistence(t.TempDir())
 	targets := []AvailabilityTarget{
 		{
@@ -471,7 +452,6 @@ func TestAvailabilityTargetProbeAgentIDRoundTripsThroughPersistence(t *testing.T
 }
 
 func TestAvailabilityTargetCertificateMonitoringDefaultsAndValidation(t *testing.T) {
-	t.Parallel()
 	httpsTarget := AvailabilityTarget{
 		Address:  "https://pulse.example.test",
 		Protocol: AvailabilityProbeHTTPS,
@@ -507,7 +487,6 @@ func TestAvailabilityTargetCertificateMonitoringDefaultsAndValidation(t *testing
 }
 
 func TestAvailabilityDNSValidationAndRevision(t *testing.T) {
-	t.Parallel()
 	target := NormalizeAvailabilityTarget(AvailabilityTarget{
 		Address:  "192.168.1.53",
 		Protocol: AvailabilityProbeDNS,
@@ -563,7 +542,6 @@ func TestAvailabilityDNSValidationAndRevision(t *testing.T) {
 }
 
 func TestAvailabilityTargetPushDefaultsValidationAndPersistence(t *testing.T) {
-	t.Parallel()
 	token, err := GenerateAvailabilityPushToken()
 	if err != nil {
 		t.Fatalf("GenerateAvailabilityPushToken() error = %v", err)

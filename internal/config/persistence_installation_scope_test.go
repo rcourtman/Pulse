@@ -3,7 +3,6 @@ package config
 import "testing"
 
 func TestConfigPersistenceSharedInstallationDataDir_DefaultAndTenantPaths(t *testing.T) {
-	t.Parallel()
 	baseDir := t.TempDir()
 	mtp := NewMultiTenantPersistence(baseDir)
 

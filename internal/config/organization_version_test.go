@@ -14,7 +14,6 @@ import (
 )
 
 func TestOrganizationSnapshotConflictsPreserveCurrentGrants(t *testing.T) {
-	t.Parallel()
 	for _, id := range []string{"default", "acme"} {
 		t.Run(id, func(t *testing.T) {
 			dir := t.TempDir()
@@ -60,7 +59,6 @@ func TestOrganizationSnapshotConflictsPreserveCurrentGrants(t *testing.T) {
 }
 
 func TestOrganizationSnapshotConcurrentWritersHaveOneWinner(t *testing.T) {
-	t.Parallel()
 	for _, create := range []bool{false, true} {
 		t.Run(map[bool]string{false: "loaded", true: "creation"}[create], func(t *testing.T) {
 			dir := t.TempDir()
@@ -120,7 +118,6 @@ func TestOrganizationSnapshotConcurrentWritersHaveOneWinner(t *testing.T) {
 }
 
 func TestOrganizationSnapshotDeletionDoesNotRecreateAuthority(t *testing.T) {
-	t.Parallel()
 	dir := t.TempDir()
 	first := NewMultiTenantPersistence(dir)
 	second := NewMultiTenantPersistence(dir)
@@ -147,7 +144,6 @@ func TestOrganizationSnapshotDeletionDoesNotRecreateAuthority(t *testing.T) {
 }
 
 func TestOrganizationSnapshotMissingOrUnknownStateIsNotReplacementAuthority(t *testing.T) {
-	t.Parallel()
 	for _, mode := range []string{"missing", "corrupt", "unreadable"} {
 		t.Run(mode, func(t *testing.T) {
 			p := NewConfigPersistence(t.TempDir())
@@ -193,7 +189,6 @@ func (fs *organizationReadWitness) ReadFile(path string) ([]byte, error) {
 }
 
 func TestOrganizationSnapshotNonregularTargetDoesNotReachReadOrPublish(t *testing.T) {
-	t.Parallel()
 	for _, linked := range []bool{false, true} {
 		t.Run(map[bool]string{false: "directory", true: "linked directory"}[linked], func(t *testing.T) {
 			p := NewConfigPersistence(t.TempDir())
@@ -244,7 +239,6 @@ func TestOrganizationSnapshotNonregularTargetDoesNotReachReadOrPublish(t *testin
 }
 
 func TestOrganizationSnapshotRegularFileLinkCompatibility(t *testing.T) {
-	t.Parallel()
 	p := NewConfigPersistence(t.TempDir())
 	org := &models.Organization{ID: "default", DisplayName: "Original"}
 	require.NoError(t, p.SaveOrganization(org))
@@ -270,7 +264,6 @@ func TestOrganizationSnapshotRegularFileLinkCompatibility(t *testing.T) {
 }
 
 func TestOrganizationSnapshotAtomicFailureRetainsSourceAndVersion(t *testing.T) {
-	t.Parallel()
 	for _, fault := range []string{"create", "chmod", "write", "short write", "close", "rename"} {
 		t.Run(fault, func(t *testing.T) {
 			p := NewConfigPersistence(t.TempDir())
@@ -300,7 +293,6 @@ func TestOrganizationSnapshotAtomicFailureRetainsSourceAndVersion(t *testing.T) 
 }
 
 func TestOrganizationSnapshotLockEntriesRetire(t *testing.T) {
-	t.Parallel()
 	path := filepath.Join(t.TempDir(), "org.json")
 	unlock := lockOrganizationFile(path)
 	organizationFileLocks.Lock()

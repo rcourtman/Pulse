@@ -9,7 +9,6 @@ import (
 )
 
 func TestMultiTenantPersistence_InvalidOrgIDsRejected(t *testing.T) {
-	t.Parallel()
 	baseDir := t.TempDir()
 	mtp := NewMultiTenantPersistence(baseDir)
 
@@ -43,7 +42,6 @@ func TestMultiTenantPersistence_InvalidOrgIDsRejected(t *testing.T) {
 }
 
 func TestMultiTenantPersistence_OrgIDLengthBoundaries(t *testing.T) {
-	t.Parallel()
 	baseDir := t.TempDir()
 	mtp := NewMultiTenantPersistence(baseDir)
 
@@ -58,7 +56,6 @@ func TestMultiTenantPersistence_OrgIDLengthBoundaries(t *testing.T) {
 }
 
 func TestMultiTenantPersistence_GetPersistence_CreatesOrgDir(t *testing.T) {
-	t.Parallel()
 	baseDir := t.TempDir()
 	mtp := NewMultiTenantPersistence(baseDir)
 
@@ -77,7 +74,6 @@ func TestMultiTenantPersistence_GetPersistence_CreatesOrgDir(t *testing.T) {
 }
 
 func TestMultiTenantPersistence_CanonicalizesBaseDataDir(t *testing.T) {
-	t.Parallel()
 	root := t.TempDir()
 	rawBaseDir := filepath.Join(root, "tenants", "..", "tenants")
 
@@ -125,7 +121,6 @@ func TestResolveTenantOrgDirRejectsBlankBaseDir(t *testing.T) {
 }
 
 func TestMultiTenantPersistence_ListOrganizationIDsUsesStorageKeysOnly(t *testing.T) {
-	t.Parallel()
 	root := t.TempDir()
 	mtp := NewMultiTenantPersistence(root)
 	for orgID, body := range map[string]string{
@@ -172,7 +167,6 @@ func TestMultiTenantPersistence_ListOrganizationIDsUsesStorageKeysOnly(t *testin
 }
 
 func TestMultiTenantPersistence_ListOrganizationIDsMissingDirectoryAndFailure(t *testing.T) {
-	t.Parallel()
 	t.Run("missing_directory_has_default_without_writes", func(t *testing.T) {
 		root := filepath.Join(t.TempDir(), "absent")
 		mtp := NewMultiTenantPersistence(root)

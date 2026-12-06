@@ -52,7 +52,6 @@ func newBranchcovCP(t *testing.T) *ConfigPersistence {
 // ---------------------------------------------------------------------------
 
 func TestBranchcov0724pmGetConfigDir(t *testing.T) {
-	t.Parallel()
 	tempDir := t.TempDir()
 	cp := NewConfigPersistence(tempDir)
 
@@ -93,7 +92,6 @@ func sampleVMwareInstances() []VMwareVCenterInstance {
 }
 
 func TestBranchcov0724pmVMwareConfigRoundTrip(t *testing.T) {
-	t.Parallel()
 	want := sampleVMwareInstances()
 
 	t.Run("populated slice survives an encrypted save/load round trip", func(t *testing.T) {
@@ -155,7 +153,6 @@ func sampleAgentProfiles() []models.AgentProfile {
 }
 
 func TestBranchcov0724pmAgentProfilesRoundTrip(t *testing.T) {
-	t.Parallel()
 	want := sampleAgentProfiles()
 
 	t.Run("populated slice survives an encrypted save/load round trip", func(t *testing.T) {
@@ -207,7 +204,6 @@ func sampleAgentProfileAssignments() []models.AgentProfileAssignment {
 }
 
 func TestBranchcov0724pmAgentProfileAssignmentsRoundTrip(t *testing.T) {
-	t.Parallel()
 	want := sampleAgentProfileAssignments()
 
 	t.Run("populated slice survives an encrypted save/load round trip", func(t *testing.T) {
@@ -262,7 +258,6 @@ func sampleAgentProfileVersions() []models.AgentProfileVersion {
 }
 
 func TestBranchcov0724pmAgentProfileVersionsRoundTrip(t *testing.T) {
-	t.Parallel()
 	want := sampleAgentProfileVersions()
 
 	t.Run("populated slice survives an encrypted save/load round trip", func(t *testing.T) {
@@ -317,7 +312,6 @@ func sampleProfileDeploymentStatus() []models.ProfileDeploymentStatus {
 }
 
 func TestBranchcov0724pmProfileDeploymentStatusRoundTrip(t *testing.T) {
-	t.Parallel()
 	want := sampleProfileDeploymentStatus()
 
 	t.Run("populated slice survives an encrypted save/load round trip", func(t *testing.T) {
@@ -370,7 +364,6 @@ func sampleProfileChangeLogs() []models.ProfileChangeLog {
 }
 
 func TestBranchcov0724pmProfileChangeLogsRoundTrip(t *testing.T) {
-	t.Parallel()
 	want := sampleProfileChangeLogs()
 
 	t.Run("populated slice survives an encrypted save/load round trip", func(t *testing.T) {
@@ -407,7 +400,6 @@ func TestBranchcov0724pmProfileChangeLogsRoundTrip(t *testing.T) {
 // ---------------------------------------------------------------------------
 
 func TestBranchcov0724pmAppendProfileChangeLog(t *testing.T) {
-	t.Parallel()
 	newEntry := models.ProfileChangeLog{
 		ID: "cl-new", ProfileID: "profile-1", ProfileName: "Production", Action: "update",
 		NewVersion: 3, User: "ops", Timestamp: time.Date(2025, 4, 1, 0, 0, 0, 0, time.UTC),
@@ -510,7 +502,6 @@ func samplePVEInstance() PVEInstance {
 }
 
 func TestBranchcov0724pmPVEInstanceDeepCopy(t *testing.T) {
-	t.Parallel()
 	t.Run("deep copy is value-equal to the fully populated original", func(t *testing.T) {
 		orig := samplePVEInstance()
 		clone := orig.DeepCopy()

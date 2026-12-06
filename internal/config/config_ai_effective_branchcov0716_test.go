@@ -22,7 +22,6 @@ import (
 // untouched controlled/read_only levels, and the autonomous downgrade that
 // fires only when the autonomous entitlement is missing.
 func TestBranchCovGetEffectiveControlLevel(t *testing.T) {
-	t.Parallel()
 	tests := []struct {
 		name              string
 		config            *AIConfig
@@ -120,7 +119,6 @@ func TestBranchCovGetEffectiveControlLevel(t *testing.T) {
 // confirms the time-based GetEffectivePatrolAutonomy wrapper agrees with the
 // explicit-policy variant.
 func TestBranchCovGetEffectivePatrolAutonomy(t *testing.T) {
-	t.Parallel()
 	now := time.Date(2026, 7, 16, 12, 0, 0, 0, time.UTC)
 	policy := unifiedresources.CurrentPatrolAutopilotServerPolicy(now)
 	actor := configPatrolAutopilotActor("admin", "session:org-a", "org-a")
@@ -280,7 +278,6 @@ func TestBranchCovGetEffectivePatrolAutonomy(t *testing.T) {
 // guard), a non-full requested mode, a full request without activation, and a
 // genuinely active full-mode activation.
 func TestBranchCovIsPatrolFullModeActive(t *testing.T) {
-	t.Parallel()
 	now := time.Date(2026, 7, 16, 12, 0, 0, 0, time.UTC)
 	policy := unifiedresources.CurrentPatrolAutopilotServerPolicy(now)
 	actor := configPatrolAutopilotActor("admin", "session:org-a", "org-a")
@@ -326,7 +323,6 @@ func TestBranchCovIsPatrolFullModeActive(t *testing.T) {
 // the setter writes all three persisted fields (both canonical split flags and
 // the legacy aggregate) and that GetPatrolEventTriggerSettings reflects them.
 func TestBranchCovSetPatrolEventTriggersEnabled(t *testing.T) {
-	t.Parallel()
 	t.Run("nil receiver is a no-op without panic", func(t *testing.T) {
 		var cfg *AIConfig
 		// SetPatrolEventTriggersEnabled is nil-safe and must early-return

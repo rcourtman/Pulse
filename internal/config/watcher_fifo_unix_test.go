@@ -13,7 +13,6 @@ import (
 // Round 47 Medium #7: ConfigWatcher must reject a FIFO at .env in both
 // calculateFileHash and reloadConfig without blocking or holding authEnvMu.
 func TestRound47_ConfigWatcherRejectsFIFOWithoutBlocking(t *testing.T) {
-	t.Parallel()
 	dir := t.TempDir()
 	envPath := filepath.Join(dir, ".env")
 	if err := syscall.Mkfifo(envPath, 0600); err != nil {
@@ -52,7 +51,6 @@ func TestRound47_ConfigWatcherRejectsFIFOWithoutBlocking(t *testing.T) {
 }
 
 func TestRound48_M4_M5_NewConfigWatcherAndUpdateEnvFileDoNotBlockOnFIFOAndSyncFingerprint(t *testing.T) {
-	t.Parallel()
 	dir := t.TempDir()
 	envPath := filepath.Join(dir, ".env")
 	if err := syscall.Mkfifo(envPath, 0600); err != nil {

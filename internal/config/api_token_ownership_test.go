@@ -9,7 +9,6 @@ import (
 )
 
 func TestUpsertAPITokenOwnsMutableRecord(t *testing.T) {
-	t.Parallel()
 	for _, replace := range []bool{false, true} {
 		name := "insert"
 		if replace {
@@ -65,7 +64,6 @@ func TestUpsertAPITokenOwnsMutableRecord(t *testing.T) {
 }
 
 func TestAPITokenCloneOwnsEmptyOrganizationCapacity(t *testing.T) {
-	t.Parallel()
 	for _, tc := range []struct {
 		name string
 		orgs []string
@@ -94,7 +92,6 @@ func TestAPITokenCloneOwnsEmptyOrganizationCapacity(t *testing.T) {
 }
 
 func TestUpsertAPITokenPreservesOptionalFieldShapes(t *testing.T) {
-	t.Parallel()
 	for _, populated := range []bool{false, true} {
 		record := APITokenRecord{ID: "optional-shapes"}
 		if populated {

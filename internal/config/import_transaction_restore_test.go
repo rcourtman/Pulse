@@ -9,7 +9,6 @@ import (
 // Failed replacement must restore both overwritten files and the absence of
 // files first created by this transaction, before returning to its caller.
 func TestImportTransactionFailedCommitRestoresEveryTarget(t *testing.T) {
-	t.Parallel()
 	for _, failure := range []string{"later_directory", "missing_staged_existing", "missing_staged_new"} {
 		t.Run(failure, func(t *testing.T) {
 			dir := t.TempDir()
