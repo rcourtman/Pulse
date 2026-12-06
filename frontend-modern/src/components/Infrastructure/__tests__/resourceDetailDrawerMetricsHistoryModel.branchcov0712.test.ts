@@ -808,6 +808,57 @@ describe('getResourceMetricsHistoryCurrentMetrics branch coverage', () => {
     ]);
   });
 
+  it('advances deferred-metrics stale silence ages with nowMs across TrueNAS, vSphere, and Standalone resources', () => {
+    const baseNow = Date.UTC(2026, 11, 6, 12, 0, 0);
+    const staleAt = new Date(baseNow - 25 * 60 * 1000).toISOString();
+
+    const staleTrueNas = baseResource({
+      type: 'storage',
+      platformType: 'truenas',
+      platformScopes: ['truenas'],
+      disk: { used: 50, total: 100, free: 50, current: 50 },
+      sourceStatus: { truenas: { status: 'stale', lastSeen: staleAt } },
+      storage: { topology: 'pool', platform: 'truenas' },
+    });
+    expect(getResourceMetricsHistoryDeferredMetrics(staleTrueNas, baseNow).usage?.message).toBe(
+      'TrueNAS has not updated this recently (last report 25m ago).',
+    );
+    expect(
+      getResourceMetricsHistoryDeferredMetrics(staleTrueNas, baseNow + 60 * 1000).usage?.message,
+    ).toBe('TrueNAS has not updated this recently (last report 26m ago).');
+
+    const staleVsphereHost = baseResource({
+      type: 'agent',
+      platformType: 'vmware-vsphere',
+      cpu: { current: 42 },
+      memory: { used: 64, total: 100, current: 64 },
+      sourceStatus: { vmware: { status: 'stale', lastSeen: staleAt } },
+      vmware: { connectionName: 'vcenter-01' },
+    });
+    expect(getResourceMetricsHistoryDeferredMetrics(staleVsphereHost, baseNow).cpu?.message).toBe(
+      'vCenter has not updated this host recently (last report 25m ago).',
+    );
+    expect(
+      getResourceMetricsHistoryDeferredMetrics(staleVsphereHost, baseNow + 60 * 1000).cpu?.message,
+    ).toBe('vCenter has not updated this host recently (last report 26m ago).');
+
+    const staleStandaloneMachine = baseResource({
+      type: 'agent',
+      platformType: 'generic',
+      cpu: { current: 18 },
+      memory: { used: 30, total: 100, current: 30 },
+      sourceStatus: { agent: { status: 'stale', lastSeen: staleAt } },
+      agent: { hostname: 'box-1', stale: true, lastReportAt: staleAt },
+    });
+    expect(
+      getResourceMetricsHistoryDeferredMetrics(staleStandaloneMachine, baseNow).cpu?.message,
+    ).toContain('Last report 25m ago.');
+    expect(
+      getResourceMetricsHistoryDeferredMetrics(staleStandaloneMachine, baseNow + 60 * 1000).cpu
+        ?.message,
+    ).toContain('Last report 26m ago.');
+  });
+
   it('emits the memory ternary FALSE arm as undefined when memory is explicitly absent but disk is present', () => {
     // Mixes a present disk (TRUE arm) with an absent memory (FALSE arm) to prove
     // the two ternaries are evaluated independently.

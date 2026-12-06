@@ -2,6 +2,7 @@ import { Show, type JSX } from 'solid-js';
 import type { FilterDef } from '@/components/shared/FilterBar';
 import { StatusDot } from '@/components/shared/StatusDot';
 import {
+  PlatformResponsiveTableLabel,
   PlatformTableEmptyState,
   PlatformTableShell,
   PlatformTableToolbar,
@@ -23,7 +24,12 @@ import {
 import type { Resource } from '@/types/resource';
 import { asTrimmedString } from '@/utils/stringUtils';
 import type { StatusIndicator, StatusIndicatorVariant } from '@/utils/status';
-import { getTrueNASStaleNotice, type TrueNASStaleNotice } from './truenasPageModel';
+import {
+  formatTrueNASStaleBadge,
+  formatTrueNASStaleCompactBadge,
+  getTrueNASStaleNotice,
+  type TrueNASStaleNotice,
+} from './truenasPageModel';
 
 export const createTrueNASDetailState = (idPrefix: string): PlatformResourceDetailState =>
   createPlatformResourceDetailState({ idPrefix });
@@ -121,7 +127,12 @@ export function TrueNASStaleBadge(props: {
           data-truenas-storage-stale={props.attr === 'storage' ? 'true' : undefined}
           data-truenas-protection-stale-cue={props.attr === 'protection' ? 'true' : undefined}
         >
-          {notice().badge}
+          <Show when={notice().age} fallback={notice().badge}>
+            <PlatformResponsiveTableLabel
+              compact={formatTrueNASStaleCompactBadge(notice())}
+              full={formatTrueNASStaleBadge(notice())}
+            />
+          </Show>
         </span>
       )}
     </Show>

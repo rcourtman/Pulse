@@ -615,4 +615,49 @@ describe('resourceDetailDrawerTrueNASModel', () => {
       ]),
     );
   });
+
+  it('derives live-ticking Readings silence age from sourceStatus.truenas.lastSeen and ignores Go zero-time and linked-agent lastSeen', () => {
+    const baseNow = Date.UTC(2026, 11, 6, 12, 0, 0);
+    const staleSystem = baseResource({
+      type: 'agent',
+      lastSeen: baseNow - 5 * 1000,
+      sourceStatus: {
+        agent: { status: 'online', lastSeen: new Date(baseNow - 5 * 1000).toISOString() },
+        truenas: {
+          status: 'stale',
+          lastSeen: new Date(baseNow - 25 * 60 * 1000).toISOString(),
+        },
+      },
+      truenas: { hostname: 'nas-tick', version: 'TrueNAS-SCALE-25.04' },
+    });
+
+    const initialRow = buildTrueNASDetailSections(staleSystem, undefined, baseNow)[0]?.rows[0];
+    expect(initialRow).toMatchObject({
+      label: 'Readings',
+      value: 'TrueNAS has not updated this recently (last report 25m ago)',
+      tone: 'warning',
+    });
+
+    const tickedRow = buildTrueNASDetailSections(staleSystem, undefined, baseNow + 60 * 1000)[0]
+      ?.rows[0];
+    expect(tickedRow).toMatchObject({
+      label: 'Readings',
+      value: 'TrueNAS has not updated this recently (last report 26m ago)',
+      tone: 'warning',
+    });
+
+    const zeroSystem = baseResource({
+      type: 'agent',
+      lastSeen: baseNow - 5 * 1000,
+      sourceStatus: {
+        truenas: { status: 'stale', lastSeen: '0001-01-01T00:00:00Z' },
+      },
+      truenas: { hostname: 'nas-zero', version: 'TrueNAS-SCALE-25.04' },
+    });
+    expect(buildTrueNASDetailSections(zeroSystem, undefined, baseNow)[0]?.rows[0]).toMatchObject({
+      label: 'Readings',
+      value: 'TrueNAS has not updated this recently',
+      tone: 'warning',
+    });
+  });
 });

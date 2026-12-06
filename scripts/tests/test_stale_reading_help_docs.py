@@ -488,8 +488,9 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
         for marker in (
             "const TRUENAS_PROTECTION_STALE_OPTION",
             "label: 'Stale'",
-            'compact="Stale" full="Stale data"',
-            "detailRow('Status', staleNotice.badge, { tone: 'warning' })",
+            'compact="Stale"',
+            "full={staleBadgeLabel()}",
+            "detailRow('Status', formatTrueNASStaleBadge(staleNotice), { tone: 'warning' })",
             "detailRow('Last reported', outcomeLabel, { tone: outcomeTone(point) })",
             "pulse={!staleNotice() && statusBucket() === 'running'}",
             "Readings from {notice().systemName} may be out of date.",

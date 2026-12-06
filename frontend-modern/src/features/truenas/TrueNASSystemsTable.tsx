@@ -9,6 +9,7 @@ import { useAlertsActivation } from '@/stores/alertsActivation';
 import { unifiedPlatformOverrideIdCandidates } from '@/features/alerts/alertOverridesModel';
 import { asTrimmedString } from '@/utils/stringUtils';
 import { getTemperatureSymbol } from '@/utils/temperature';
+import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 import { buildMetricKeyForUnifiedResource } from '@/utils/metricsKeys';
 import {
   PlatformWindowedRows,
@@ -158,6 +159,12 @@ export const TrueNASSystemsTable: Component<{
       getTrueNASSystemSortValue(system, countsBySystem().get(system.id) ?? EMPTY_COUNTS, key),
     ),
   );
+  const hasLiveStaleAge = createMemo(() =>
+    sortedRows().some((system) => typeof getTrueNASStaleNotice(system)?.lastReadingMs === 'number'),
+  );
+  const readStaleNow = createMemo<() => number | undefined>(() =>
+    hasLiveStaleAge() ? useRelativeTimeNow() : () => undefined,
+  );
 
   return (
     <TrueNASTableFrame
@@ -252,7 +259,7 @@ export const TrueNASSystemsTable: Component<{
               const version = () => asTrimmedString(system.agent?.osVersion) || '—';
               const displayStatus = () => getTrueNASResourceDisplayStatus(system);
               const indicator = () => getSimpleStatusIndicator(displayStatus());
-              const staleNotice = () => getTrueNASStaleNotice(system);
+              const staleNotice = () => getTrueNASStaleNotice(system, readStaleNow()());
               const storagePercent = () => systemCapacityPercent(system);
               const storageFullLabel = () =>
                 typeof system.disk?.used === 'number' && typeof system.disk?.total === 'number'

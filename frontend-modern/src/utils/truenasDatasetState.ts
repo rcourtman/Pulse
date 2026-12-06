@@ -1,4 +1,8 @@
 import type { Resource } from '@/types/resource';
+import {
+  getSourceLastReadingMs,
+  resolveStaleSourceAge,
+} from '@/features/platformPage/staleSourceSummary';
 import { getResourceSourceStatus } from '@/utils/resourceSourceHealth';
 import { asTrimmedString } from '@/utils/stringUtils';
 
@@ -32,7 +36,24 @@ export type ProviderStaleNotice = {
   error?: string;
 };
 
-export type TrueNASStaleNotice = ProviderStaleNotice;
+export type TrueNASStaleNotice = ProviderStaleNotice & {
+  age?: string;
+  lastReadingMs?: number | null;
+};
+
+export const formatTrueNASStaleBadge = (
+  notice: Pick<TrueNASStaleNotice, 'badge' | 'age'>,
+): string => {
+  const age = asTrimmedString(notice.age);
+  return age ? `${notice.badge} · ${age}` : notice.badge;
+};
+
+export const formatTrueNASStaleCompactBadge = (
+  notice: Pick<TrueNASStaleNotice, 'badge' | 'age'>,
+): string => {
+  const age = asTrimmedString(notice.age);
+  return age ? `Stale · ${age}` : notice.badge;
+};
 
 export const buildProviderStaleNotice = (
   entry: { status?: unknown; error?: unknown } | undefined,
@@ -72,10 +93,15 @@ export const getTrueNASProviderSourceNotice = (resource: Resource): TrueNASStale
     'TrueNAS',
   );
 
-export const getTrueNASStaleNotice = (resource: Resource): TrueNASStaleNotice | null => {
+export const getTrueNASStaleNotice = (
+  resource: Resource,
+  nowMs = Date.now(),
+): TrueNASStaleNotice | null => {
   const providerNotice = getTrueNASProviderSourceNotice(resource);
   const healthStale = getHealthStaleness(resource);
-  const age = healthStale?.age ?? null;
+  const lastReadingMs = getSourceLastReadingMs(resource, 'truenas');
+  const reportedAge = healthStale?.age ?? null;
+  const age = resolveStaleSourceAge(lastReadingMs, reportedAge, nowMs);
   if (providerNotice) {
     const detail =
       age && !providerNotice.detail.includes(age)
@@ -84,6 +110,8 @@ export const getTrueNASStaleNotice = (resource: Resource): TrueNASStaleNotice | 
     return {
       ...providerNotice,
       detail,
+      ...(age ? { age } : {}),
+      ...(lastReadingMs !== null ? { lastReadingMs } : {}),
     };
   }
   if (!healthStale) return null;
@@ -92,6 +120,8 @@ export const getTrueNASStaleNotice = (resource: Resource): TrueNASStaleNotice | 
     detail: age
       ? `No TrueNAS report for ${age} — showing the last values received.`
       : 'TrueNAS has not updated this recently',
+    ...(age ? { age } : {}),
+    ...(lastReadingMs !== null ? { lastReadingMs } : {}),
   };
 };
 
