@@ -28,8 +28,17 @@ export interface StandaloneStaleNotice {
   age: string | null;
   lastReadingMs?: number | null;
   detail: string;
+  /** Static lead sentence announced once inside role="status". */
+  detailLead: string;
+  /** Live-ticking remainder rendered inside aria-live="off". */
+  detailBody: string;
   cueTitle: string;
   error?: string;
+}
+
+export interface StandaloneStaleBannerParts {
+  lead: string;
+  detail: string;
 }
 
 export interface StandaloneStaleSourceEntry {
@@ -169,6 +178,8 @@ export const getStandaloneMachineStaleness = (
     age,
     lastReadingMs,
     detail: `Agent has stopped reporting.${lastReportText} Showing last known readings.${errorText}`,
+    detailLead: 'Agent has stopped reporting.',
+    detailBody: `${lastReportText} Showing last known readings.${errorText}`,
     cueTitle: `${cueBase}${errorText}`,
     ...(error ? { error } : {}),
   };
@@ -210,10 +221,12 @@ export const getStandaloneVMStaleness = (
   );
   const { age, lastReadingMs } = resolveStaleAgeAndTimestamp(candidateMs, reportedAge, nowMs);
   const error = asTrimmedString(agentSource?.error) || parentStale?.error;
-  const detail =
+  const detailLead = 'Host agent has not reported recently';
+  const detailBody =
     !age && !error
-      ? 'Host agent has not reported recently'
-      : `Host agent has not reported recently${age ? ` (${age} ago)` : ''}. Showing last known VM state and metrics.${error ? ` Last error: ${error}.` : ''}`;
+      ? ''
+      : `${age ? ` (${age} ago)` : ''}. Showing last known VM state and metrics.${error ? ` Last error: ${error}.` : ''}`;
+  const detail = `${detailLead}${detailBody}`;
 
   return {
     badge: age ? `stale · ${age}` : 'stale',
@@ -221,6 +234,8 @@ export const getStandaloneVMStaleness = (
     age,
     lastReadingMs,
     detail,
+    detailLead,
+    detailBody,
     cueTitle: detail,
     ...(error ? { error } : {}),
   };
@@ -288,6 +303,19 @@ const formatStaleSourceList = (
   return `${labels[0]}, ${labels[1]}, ${labels[2]}, +${ordered.length - STALE_SOURCE_ITEMS_NAMED} more`;
 };
 
+export const describeStaleStandaloneMachinesParts = (
+  entries: readonly StandaloneStaleSourceEntry[],
+  nowMs = Date.now(),
+): StandaloneStaleBannerParts | null => {
+  const list = formatStaleSourceList(entries, nowMs);
+  return list
+    ? {
+        lead: 'Telemetry is stale',
+        detail: ` for ${list}. CPU, memory, disk, and sensor readings shown are last known values until their agents report again.`,
+      }
+    : null;
+};
+
 export const describeStaleStandaloneMachines = (
   entries: readonly StandaloneStaleSourceEntry[],
   nowMs = Date.now(),
@@ -295,6 +323,19 @@ export const describeStaleStandaloneMachines = (
   const list = formatStaleSourceList(entries, nowMs);
   return list
     ? `Telemetry is stale for ${list}. CPU, memory, disk, and sensor readings shown are last known values until their agents report again.`
+    : null;
+};
+
+export const describeStaleStandaloneVMsParts = (
+  entries: readonly StandaloneStaleSourceEntry[],
+  nowMs = Date.now(),
+): StandaloneStaleBannerParts | null => {
+  const list = formatStaleSourceList(entries, nowMs);
+  return list
+    ? {
+        lead: 'Host agent telemetry is stale',
+        detail: ` for ${list}. VM states and metrics shown for affected guests are last known values.`,
+      }
     : null;
 };
 

@@ -129,7 +129,7 @@ describe('AvailabilityChecksTable stale-readings banner', () => {
     expect(screen.queryByTestId('availability-checks-stale-banner')).not.toBeInTheDocument();
   });
 
-  it('names up to three stale checks longest silence first with probe-agent and multi-location attribution across Table and Fleet views', () => {
+  it('names up to three stale checks longest silence first with probe-agent and multi-location attribution across Table and Fleet views', async () => {
     vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'], now: BASE_NOW });
 
     const checks = [
@@ -195,9 +195,9 @@ describe('AvailabilityChecksTable stale-readings banner', () => {
 
     // Switching to Fleet view keeps the same single banner above the fleet grid.
     setView('fleet');
+    expect(await screen.findByTestId('availability-fleet-grid')).toBeInTheDocument();
     expect(screen.getAllByTestId('availability-checks-stale-banner')).toHaveLength(1);
     expectBannerContent();
-    expect(screen.getByTestId('availability-fleet-grid')).toBeInTheDocument();
   });
 
   it('disambiguates duplicate stale check names by endpoint', () => {
@@ -390,5 +390,162 @@ describe('AvailabilityChecksTable stale-readings banner', () => {
     expect(screen.getByTestId('availability-checks-stale-banner-detail')).toHaveTextContent(
       'Last availability check reading: Edge Ingress 2 mins ago.',
     );
+  });
+
+  it('ticks stale row, Fleet tile, and open-drawer silence ages live across Table and Fleet views with aria-live="off"', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'], now: BASE_NOW });
+
+    const staleCheck = makeCheck('stale-api', 'Edge API', {
+      lastChecked: new Date(BASE_NOW - 15 * 60_000).toISOString(),
+    });
+    const remoteSilent = makeCheck(
+      'remote-silent',
+      'Warehouse VPN',
+      {
+        pollIntervalSeconds: undefined,
+        probeOutcome: 'indeterminate',
+        lastError: PROBE_AGENT_STALE_ERROR,
+        probeAgentId: 'probe-wh',
+        lastChecked: new Date(BASE_NOW - 19 * 60_000).toISOString(),
+      },
+      { status: 'degraded' },
+    );
+
+    const { container, setView } = mountTable([staleCheck, remoteSilent], {
+      view: 'table',
+      probeAgentOptions: [{ id: 'probe-wh', label: 'Warehouse Agent' }],
+    });
+
+    const apiRow = container.querySelector('[data-availability-check-row="stale-api"]')!;
+    const remoteRow = container.querySelector('[data-availability-check-row="remote-silent"]')!;
+    expect(apiRow.querySelector('[data-availability-attention-cue="stale"]')).toHaveTextContent(
+      'Stale · 15m',
+    );
+    expect(remoteRow.querySelector('[data-availability-attention-cue="stale"]')).toHaveTextContent(
+      'No recent probe report · 19m',
+    );
+
+    // Open the stale check drawer in Table view.
+    fireEvent.click(apiRow);
+    const tableNotice = screen.getByTestId('availability-check-stale-notice');
+    expect(tableNotice).toHaveAttribute('role', 'status');
+    expect(tableNotice).toHaveTextContent('Readings are stale.');
+    const tableNoticeDetail = screen.getByTestId('availability-check-stale-notice-detail');
+    expect(tableNoticeDetail).toHaveAttribute('aria-live', 'off');
+    expect(tableNoticeDetail).toHaveTextContent('Last check 15m ago.');
+
+    // Advance clock by 60s and verify row cues, banner, and open drawer advance in lockstep.
+    vi.advanceTimersByTime(60_000);
+    expect(apiRow.querySelector('[data-availability-attention-cue="stale"]')).toHaveTextContent(
+      'Stale · 16m',
+    );
+    expect(remoteRow.querySelector('[data-availability-attention-cue="stale"]')).toHaveTextContent(
+      'No recent probe report · 20m',
+    );
+    expect(screen.getByTestId('availability-check-stale-notice-detail')).toHaveTextContent(
+      'Last check 16m ago.',
+    );
+
+    // Switch to Fleet view and verify tiles and expanded Fleet drawer match.
+    setView('fleet');
+    await screen.findByTestId('availability-fleet-grid');
+    const apiTile = container.querySelector('[data-availability-fleet-tile="stale-api"]')!;
+    const remoteTile = container.querySelector('[data-availability-fleet-tile="remote-silent"]')!;
+    expect(apiTile.querySelector('[data-availability-attention-cue="stale"]')).toHaveTextContent(
+      'Stale · 16m',
+    );
+    expect(remoteTile.querySelector('[data-availability-attention-cue="stale"]')).toHaveTextContent(
+      'No recent probe report · 20m',
+    );
+
+    fireEvent.click(remoteTile);
+    const fleetNotice = screen.getByTestId('availability-check-stale-notice');
+    expect(fleetNotice).toHaveAttribute('role', 'status');
+    expect(fleetNotice).toHaveTextContent('No recent probe report.');
+    const fleetNoticeDetail = screen.getByTestId('availability-check-stale-notice-detail');
+    expect(fleetNoticeDetail).toHaveAttribute('aria-live', 'off');
+    expect(fleetNoticeDetail).toHaveTextContent('Last check 20m ago.');
+
+    vi.advanceTimersByTime(60_000);
+    expect(remoteTile.querySelector('[data-availability-attention-cue="stale"]')).toHaveTextContent(
+      'No recent probe report · 21m',
+    );
+    expect(screen.getByTestId('availability-check-stale-notice-detail')).toHaveTextContent(
+      'Last check 21m ago.',
+    );
+  });
+
+  it('surfaces backend telemetry_stale checks without pollIntervalSeconds as Stale across status filters, rows, Fleet tiles, and drawers while suppressing Go zero-time', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'], now: BASE_NOW });
+
+    const backendStale = makeCheck(
+      'backend-stale',
+      'Legacy Endpoint',
+      {
+        pollIntervalSeconds: undefined,
+        lastChecked: undefined,
+        available: true,
+        latencyMillis: 14,
+      },
+      {
+        status: 'online',
+        lastSeen: BASE_NOW - 5_000,
+        health: {
+          verdict: 'stale',
+          reasons: [{ code: 'telemetry_stale', detail: '19m' }],
+        },
+      } as Partial<Resource>,
+    );
+    const zeroTimeStale = makeCheck(
+      'zero-time-stale',
+      'Broken Probe',
+      {
+        pollIntervalSeconds: undefined,
+        lastChecked: '0001-01-01T00:00:00Z',
+        probeOutcome: 'indeterminate',
+        lastError: PROBE_AGENT_STALE_ERROR,
+      },
+      {
+        status: 'degraded',
+        sourceStatus: {
+          availability: { status: 'stale', lastSeen: '0001-01-01T00:00:00Z' },
+        },
+      } as Partial<Resource>,
+    );
+
+    const { container, setView } = mountTable([backendStale, zeroTimeStale]);
+
+    // Backend-stale check leaves Healthy and joins Degraded with an amber Stale indicator and cue.
+    expect(screen.getByRole('button', { name: 'Healthy, 0' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Degraded, 2' })).toBeInTheDocument();
+
+    const row = container.querySelector('[data-availability-check-row="backend-stale"]')!;
+    expect(row.querySelector('[data-availability-attention-cue="stale"]')).toHaveTextContent(
+      'Stale · 19m',
+    );
+    const resultCell = row.querySelectorAll('td')[3]?.querySelector('span.shrink-0');
+    expect(resultCell).toHaveTextContent('14 ms');
+    expect(resultCell?.className).toContain('text-amber-');
+    expect(resultCell?.className).not.toContain('emerald');
+
+    const zeroRow = container.querySelector('[data-availability-check-row="zero-time-stale"]')!;
+    expect(zeroRow.querySelector('[data-availability-attention-cue="stale"]')).toHaveTextContent(
+      'No recent probe report',
+    );
+    expect(zeroRow.textContent).not.toContain('739');
+
+    fireEvent.click(row);
+    expect(screen.getByTestId('availability-check-stale-notice-detail')).toHaveTextContent(
+      'No check reading for 19m.',
+    );
+
+    // Same truthful Stale · 19m cue and amber result tone on Fleet view.
+    setView('fleet');
+    await screen.findByTestId('availability-fleet-grid');
+    const tile = container.querySelector('[data-availability-fleet-tile="backend-stale"]')!;
+    expect(tile.querySelector('[data-availability-attention-cue="stale"]')).toHaveTextContent(
+      'Stale · 19m',
+    );
+    expect(tile.textContent).toContain('14 ms');
   });
 });

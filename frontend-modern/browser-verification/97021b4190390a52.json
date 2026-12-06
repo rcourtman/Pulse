@@ -1,0 +1,52 @@
+{
+  "version": 1,
+  "base_sha": "15c786b45fefdc6198d521cc9c20cfe34f588855",
+  "verified_at": "2026-12-06T07:15:25Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/standalone/AgentsMachinesTable.tsx",
+    "frontend-modern/src/features/standalone/AvailabilityCheckStaleNotice.tsx",
+    "frontend-modern/src/features/standalone/AvailabilityChecksTable.tsx",
+    "frontend-modern/src/features/standalone/AvailabilityFleetView.tsx",
+    "frontend-modern/src/features/standalone/StandaloneVirtualMachinesTable.tsx",
+    "frontend-modern/src/features/standalone/availabilityViewPresentation.ts",
+    "frontend-modern/src/features/standalone/standaloneStaleness.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/standalone/AgentsMachinesTable.tsx": "c878bb8dfaf5856c8b27c9960a56f3f4402970daedbc4bfba7bace2fd718e4c9",
+    "frontend-modern/src/features/standalone/AvailabilityCheckStaleNotice.tsx": "45b93d6ad4e1bacda5dfeb7f6407ea820f7883c7b4798ef49dd5dabb51b4b8ff",
+    "frontend-modern/src/features/standalone/AvailabilityChecksTable.tsx": "b77a1fe07968d091037c2bde98e7ae5ea9e45c0bff140e4cc10010b7b342d151",
+    "frontend-modern/src/features/standalone/AvailabilityFleetView.tsx": "4894968132804c27bf25da42924506b8ed7346a1062cd32e19237a0fe1962b24",
+    "frontend-modern/src/features/standalone/StandaloneVirtualMachinesTable.tsx": "338712c6a1035385c54b67ec837123812c7617de555a7912a9ced0cf5bd4100f",
+    "frontend-modern/src/features/standalone/availabilityViewPresentation.ts": "f421a2c0cc429379b4b02e03e3496aef9240f7b61a9b16b730ce4584469d5932",
+    "frontend-modern/src/features/standalone/standaloneStaleness.ts": "921e1fca73d78dd60626a6b504e3b8abae43d0997a78d553f89965cc7f790b0e"
+  },
+  "routes": [
+    "/availability?view=table",
+    "/availability?view=fleet",
+    "/standalone/machines",
+    "/standalone/vms"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 900
+    }
+  ],
+  "states": [
+    "Comparable before (15c786b45f) and after production builds in headless Chromium via pulse-worker-browser at 1440x900 desktop and 390x900 mobile in light and dark themes (32 paired captures visually inspected, 0 console/page errors, 0px horizontal overflow)",
+    "/availability?view=table: Edge API (1/2 locations, lastChecked 25m ago) renders Stale · 25m -> Stale · 26m on rows alongside 12 ms latency and opens drawer notice \"Readings are stale. Last check 25m ago -> 26m ago. Showing last known result.\" (role=\"status\" + aria-live=\"off\"); Warehouse VPN renders No recent probe report · 19m -> 20m; Legacy Endpoint (backend telemetry_stale 19m without pollIntervalSeconds and fresh linked agent lastSeen) moves from false-green with no cue to amber Stale · 19m and amber 14 ms latency; Broken Probe (Go zero-time 0001-01-01T00:00:00Z) renders No recent probe report with no bogus age",
+    "/availability?view=fleet: lazy-loaded AvailabilityFleetView renders matching live-ticking Stale · 25m -> 26m, No recent probe report · 19m -> 20m, and amber Stale · 19m + amber 14 ms latency on Legacy Endpoint tiles, plus the open Fleet detail drawer stale notice (role=\"status\" + aria-live=\"off\") advancing 25m ago -> 26m ago",
+    "/standalone/machines and /standalone/vms: stale banners and open drawer notices advance live (25m -> 26m) while isolating ticking silence text inside aria-live=\"off\" within outer role=\"status\" regions across desktop and mobile light/dark views"
+  ],
+  "interactions": [
+    "Clicked Edge API row on /availability?view=table at desktop and mobile (light and dark) to inspect open check drawer stale notice alongside top stale banner and sibling checks",
+    "Clicked Edge API tile on /availability?view=fleet at desktop and mobile (light and dark) to inspect lazy-loaded Fleet grid, Legacy Endpoint amber stale tile, and open Fleet drawer stale notice",
+    "Clicked edge-nas row on /standalone/machines and kvm-billing row on /standalone/vms at desktop and mobile (light and dark) to verify aria-live=\"off\" ticking spans inside role=\"status\" banners and open drawer notices",
+    "Fast-forwarded Playwright virtual clock +60s from 2026-12-06T12:00:00Z on every viewport/theme pair and confirmed live-ticking silence ages advance in lockstep across banners, rows, Fleet tiles, and open drawers"
+  ]
+}

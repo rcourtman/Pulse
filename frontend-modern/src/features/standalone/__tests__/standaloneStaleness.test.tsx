@@ -535,15 +535,34 @@ describe('AgentsMachinesTable stale telemetry presentation', () => {
       />
     ));
 
+    expect(screen.getByTestId('agent-machines-stale-banner')).toHaveAttribute('role', 'status');
+    expect(screen.getByTestId('agent-machines-stale-banner-detail')).toHaveAttribute(
+      'aria-live',
+      'off',
+    );
     expect(screen.getByTestId('agent-machines-stale-banner')).toHaveTextContent(
       /Telemetry is stale for zulu-never \(no reading time reported\), delta-vault \(42m\), charlie-lab \(15m\), \+2 more\./,
     );
     const zuluRow = document.querySelector('[data-agents-machine-row="agent:zulu-never"]')!;
     expect(zuluRow).not.toHaveTextContent(/739954d/);
 
+    const deltaRow = document.querySelector('[data-agents-machine-row="agent:delta-vault"]')!;
+    fireEvent.click(deltaRow);
+    expect(screen.getByTestId('agent-machine-stale-notice')).toHaveAttribute('role', 'status');
+    expect(screen.getByTestId('agent-machine-stale-notice-detail')).toHaveAttribute(
+      'aria-live',
+      'off',
+    );
+    expect(screen.getByTestId('agent-machine-stale-notice-detail')).toHaveTextContent(
+      /Last report 42m ago\./,
+    );
+
     vi.advanceTimersByTime(60_000);
     expect(screen.getByTestId('agent-machines-stale-banner')).toHaveTextContent(
       /Telemetry is stale for zulu-never \(no reading time reported\), delta-vault \(43m\), charlie-lab \(16m\), \+2 more\./,
+    );
+    expect(screen.getByTestId('agent-machine-stale-notice-detail')).toHaveTextContent(
+      /Last report 43m ago\./,
     );
   });
 });
@@ -697,6 +716,11 @@ describe('StandaloneVirtualMachinesTable stale telemetry presentation', () => {
       />
     ));
 
+    expect(screen.getByTestId('standalone-vms-stale-banner')).toHaveAttribute('role', 'status');
+    expect(screen.getByTestId('standalone-vms-stale-banner-detail')).toHaveAttribute(
+      'aria-live',
+      'off',
+    );
     expect(screen.getByTestId('standalone-vms-stale-banner')).toHaveTextContent(
       /Host agent telemetry is stale for zulu-never \(no reading time reported\), delta-vault \(42m\), charlie-lab \(25m\), \+2 more\./,
     );
@@ -704,9 +728,23 @@ describe('StandaloneVirtualMachinesTable stale telemetry presentation', () => {
       /739954d/,
     );
 
+    const deltaVmRow = document.querySelector('[data-standalone-vm-row="vm:delta"]')!;
+    fireEvent.click(deltaVmRow);
+    expect(screen.getByTestId('standalone-vm-stale-notice')).toHaveAttribute('role', 'status');
+    expect(screen.getByTestId('standalone-vm-stale-notice-detail')).toHaveAttribute(
+      'aria-live',
+      'off',
+    );
+    expect(screen.getByTestId('standalone-vm-stale-notice-detail')).toHaveTextContent(
+      /\(42m ago\)/,
+    );
+
     vi.advanceTimersByTime(60_000);
     expect(screen.getByTestId('standalone-vms-stale-banner')).toHaveTextContent(
       /Host agent telemetry is stale for zulu-never \(no reading time reported\), delta-vault \(43m\), charlie-lab \(25m\), \+2 more\./,
+    );
+    expect(screen.getByTestId('standalone-vm-stale-notice-detail')).toHaveTextContent(
+      /\(43m ago\)/,
     );
   });
 });
