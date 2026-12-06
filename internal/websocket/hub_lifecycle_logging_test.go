@@ -90,6 +90,30 @@ func TestNormalDashboardConnectionLogsOnlyStateChanges(t *testing.T) {
 		}
 	}
 
+	// Wait for sendInitialState to finish logging "initial state sent" after
+	// releasing the state-build slot; otherwise the immediate CloseNormalClosure
+	// below can let readPump log "webSocket closed" first on contended runners.
+	clientID := ""
+	initialStateDeadline := time.Now().Add(10 * time.Second)
+	for {
+		initialStateLogged := false
+		for _, line := range logs.lines(t) {
+			if line.Message == "webSocket client created" && line.Agent == "" && clientID == "" {
+				clientID = line.Client
+			}
+			if clientID != "" && line.Client == clientID && line.Message == "initial state sent" {
+				initialStateLogged = true
+			}
+		}
+		if initialStateLogged {
+			break
+		}
+		if time.Now().After(initialStateDeadline) {
+			t.Fatalf("initial state sent log did not arrive; captured %+v", logs.lines(t))
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+
 	// The frontend closes with 1000 when a page component unmounts.
 	if err := conn.WriteMessage(gorillawebsocket.CloseMessage,
 		gorillawebsocket.FormatCloseMessage(gorillawebsocket.CloseNormalClosure, "Component unmounting")); err != nil {
@@ -101,15 +125,11 @@ func TestNormalDashboardConnectionLogsOnlyStateChanges(t *testing.T) {
 		}
 	}
 
-	clientID := ""
 	deadline := time.Now().Add(10 * time.Second)
 	for {
 		writerDone := false
 		for _, line := range logs.lines(t) {
-			if line.Message == "webSocket client created" && line.Agent == "" && clientID == "" {
-				clientID = line.Client
-			}
-			if clientID != "" && line.Client == clientID && line.Message == "writePump exiting" {
+			if line.Client == clientID && line.Message == "writePump exiting" {
 				writerDone = true
 			}
 		}
