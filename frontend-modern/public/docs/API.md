@@ -1755,11 +1755,26 @@ Applies auth changes by restarting the service on systemd deployments (non-syste
 
 ### Get Settings
 `GET /api/system/settings` (instance admin, `settings:read`)
-Retrieve current system settings.
+Retrieves current system settings alongside `envOverrides` (a map of settings locked by environment variables, including `autoUpdateEnabled` and `PULSE_DISABLE_AUTO_UPDATE` when `PULSE_DISABLE_AUTO_UPDATE` is active) and `autoUpdateCapability`:
+- `supported` (boolean) and `previewSupported` (boolean): whether this installation can perform unattended host updates on `stable` and `rc` (Preview) channels.
+- `mechanism`: `"systemd_timer"` on Community systemd/Proxmox VE installs, `"in_app"` on compiled Pulse Pro systemd/Proxmox VE installs, or omitted when unsupported.
+- `reason` (when `supported` is `false`): `"env_disabled"` (`PULSE_DISABLE_AUTO_UPDATE`), `"source_build"`, `"docker"`, `"pro_not_activated"`, `"binary_not_writable"`, `"unsupported_deployment"`, `"timer_not_installed"`, `"timer_disabled"`, or `"helper_missing"`.
+- `previewReason` (when `supported` is `true` and `previewSupported` is `false`): `"helper_outdated"` (the installed `pulse-auto-update.sh` helper lacks `PULSE_AUTO_UPDATE_CHANNELS="stable rc"`).
+
+Auto-update consent fields returned on `GET` and accepted on `POST` are normalized on read and write so dormant configurations never self-activate:
+- `autoUpdateEnabled` (boolean): effective unattended-update state. Forced `false` whenever `PULSE_DISABLE_AUTO_UPDATE` is set (`1`, `true`, or `yes`).
+- `autoUpdatePreviewConsent` (boolean): `true` only when `updateChannel` is `"rc"`, `autoUpdateEnabled` is `true`, and Preview opt-in was explicitly supplied (also forced `false` on Pulse Pro unless `autoUpdateProConsent` is `true`).
+- `autoUpdateProConsent` (boolean): `true` only on compiled Pulse Pro builds when `autoUpdateEnabled` is `true`, explicit Pro opt-in was supplied, and `PULSE_DISABLE_AUTO_UPDATE` is not set.
 
 ### Update Settings
 `POST /api/system/settings/update` (instance admin, `settings:write`)
-Update system settings. Requires instance admin + `settings:write`.
+Updates provided system settings fields (partial JSON patch). Requires instance admin + `settings:write`.
+- Environment-locked fields return HTTP `409` with error code `env_locked` before any part of the patch is persisted:
+  - `autoUpdateEnabled: true` when `PULSE_DISABLE_AUTO_UPDATE` (or `envOverrides.autoUpdateEnabled`) is active.
+  - `telemetryEnabled` when `PULSE_TELEMETRY` locks it.
+  - `allowedOrigins` when changed while `ALLOWED_ORIGINS` locks it (unchanged values are accepted without copying into `system.json`).
+- Changing `enableProxmoxGuestDockerInventory` while `PULSE_ENABLE_PROXMOX_GUEST_DOCKER_INVENTORY` locks it returns HTTP `400` (`env_override`).
+- Sending `autoUpdateEnabled: true` on `updateChannel: "rc"` without `autoUpdatePreviewConsent: true` (or on Pulse Pro without `autoUpdateProConsent: true`) normalizes `autoUpdateEnabled` back to `false`.
 
 ### Legacy System Settings (Read Only)
 `GET /api/config/system` (instance admin, `settings:read`)
