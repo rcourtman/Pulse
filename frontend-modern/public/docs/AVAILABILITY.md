@@ -50,6 +50,12 @@ than recording false unreachable failures or history rows, and in-flight local
 or remote results for a check that was paused, deleted, edited or reassigned
 to remote-only locations are dropped instead of restoring outdated state.
 
+In the **Availability** table, pressing `Escape` closes the expanded check
+detail drawer without interfering with open dialogs or form inputs outside the
+detail row. When search or health filters match no checks, the **No checks
+match current filters** empty state includes a **Reset filters** button to
+restore the full list.
+
 Keep credentials and private target addresses out of public screenshots and
 support reports. Use a service you own or are authorised to monitor.
 

@@ -397,6 +397,80 @@ class AvailabilityHelpDocsTest(unittest.TestCase):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, self.guide)
 
+    def test_standalone_machines_vms_and_availability_controls_match_source(self) -> None:
+        trust_doc = ROOT / "docs/OPERATIONAL_TRUST.md"
+        trust_mirror = ROOT / "frontend-modern/public/docs/OPERATIONAL_TRUST.md"
+        self.assertEqual(trust_doc.read_bytes(), trust_mirror.read_bytes())
+        trust_guide = plain(trust_doc.read_text(encoding="utf-8"))
+
+        availability_table = (
+            ROOT / "frontend-modern/src/features/standalone/AvailabilityChecksTable.tsx"
+        ).read_text(encoding="utf-8")
+        machines_table = (
+            ROOT / "frontend-modern/src/features/standalone/AgentsMachinesTable.tsx"
+        ).read_text(encoding="utf-8")
+        vms_table = (
+            ROOT / "frontend-modern/src/features/standalone/StandaloneVirtualMachinesTable.tsx"
+        ).read_text(encoding="utf-8")
+        detail_row = (
+            ROOT / "frontend-modern/src/features/platformPage/PlatformResourceDetailTableRow.tsx"
+        ).read_text(encoding="utf-8")
+        shared_page = (
+            ROOT / "frontend-modern/src/features/platformPage/sharedPlatformPage.tsx"
+        ).read_text(encoding="utf-8")
+
+        self.assertIn("export function useEscapeToClosePlatformResourceDetail(", detail_row)
+        self.assertIn("useEscapeToClosePlatformResourceDetail(drawer)", availability_table)
+        self.assertIn("useEscapeToClosePlatformResourceDetail(drawer,", machines_table)
+        self.assertIn("useEscapeToClosePlatformResourceDetail(drawer)", vms_table)
+
+        for marker in (
+            'title="No checks match current filters"',
+            "actions={<PlatformTableResetFiltersButton onReset={resetFilters} />}",
+        ):
+            with self.subTest(availability_table_marker=marker):
+                self.assertIn(marker, availability_table)
+        self.assertIn("props.label ?? 'Reset filters'", shared_page)
+
+        for marker in (
+            "const canManageMachines = () => !presentationPolicyIsReadOnly();",
+            "columns.filter((column) => column.id !== 'actions')",
+            "View {vmLabel()}",
+            "<span>Remove from Pulse</span>",
+            ": 'Confirm remove'",
+            "Cancel",
+            "const [locallyRemovedResourceIds, setLocallyRemovedResourceIds]",
+        ):
+            with self.subTest(machines_table_marker=marker):
+                self.assertIn(marker, machines_table)
+
+        for marker in (
+            "hasActiveFilters={tableState.hasActiveFilters() || Boolean(selectedHostId())}",
+            "onResetFilters={resetFilters}",
+        ):
+            with self.subTest(vms_table_marker=marker):
+                self.assertIn(marker, vms_table)
+
+        for phrase in (
+            "pressing Escape closes the expanded check detail drawer",
+            "No checks match current filters",
+            "Reset filters",
+        ):
+            with self.subTest(availability_phrase=phrase):
+                self.assertIn(phrase, self.guide)
+
+        for phrase in (
+            "pressing Escape closes the expanded inline detail drawer",
+            "read-only and kiosk sessions hide the Actions column and Remove from Pulse controls",
+            "agentless rows omit the row actions menu",
+            "Confirm remove / Cancel",
+            "re-enrolling the same host ID brings it back without a page reload",
+            "Reset filters clears active search, status, and host-scope filters",
+            "No checks match current filters",
+        ):
+            with self.subTest(trust_phrase=phrase):
+                self.assertIn(phrase, trust_guide)
+
 
 if __name__ == "__main__":
     unittest.main()
