@@ -122,7 +122,6 @@ func TestPBSJobFailureStoreReportsAnUnreadableRecord(t *testing.T) {
 }
 
 func TestPBSJobFailureStoreWithoutADataDirectoryWritesNothing(t *testing.T) {
-	t.Parallel()
 	cwd := t.TempDir()
 	t.Chdir(cwd)
 	store := NewPBSJobFailureStore("", nil)
