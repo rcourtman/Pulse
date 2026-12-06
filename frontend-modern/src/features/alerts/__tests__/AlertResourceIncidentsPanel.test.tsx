@@ -421,4 +421,81 @@ describe('AlertResourceIncidentsPanel', () => {
     expect(screen.queryByText(/^closed /)).toBeNull();
     expect(screen.queryByText(/Invalid Date/)).toBeNull();
   });
+
+  it('formats alert types and severities, links aria-controls, provides inline Retry, and expands beyond 6 events', async () => {
+    const [expandedIncidentIds, setExpandedIncidentIds] = createSignal(new Set<string>(['inc-8']));
+    const refreshResourceIncidentPanel = vi.fn();
+    const events = Array.from({ length: 8 }, (_, idx) => ({
+      id: `ev-${idx + 1}`,
+      type: 'note',
+      timestamp: `2026-08-21T09:0${idx}:00Z`,
+      summary: `Incident event #${idx + 1}`,
+    }));
+
+    render(() => (
+      <AlertResourceIncidentsPanel
+        state={
+          {
+            resourceIncidentPanel: () => ({
+              resourceId: 'node-1',
+              resourceName: 'Node 1',
+              rowKey: 'row-1',
+            }),
+            resourceIncidents: () => ({
+              'node-1': [
+                {
+                  id: 'inc-8',
+                  alertIdentifier: 'node-1::disk_temperature',
+                  alertType: 'disk_temperature',
+                  level: 'critical',
+                  status: 'open',
+                  acknowledged: false,
+                  openedAt: '2026-08-21T09:00:00Z',
+                  message: 'Disk hot',
+                  events,
+                },
+              ],
+            }),
+            resourceIncidentError: () => ({ 'node-1': true }),
+            resourceIncidentLoading: () => ({ 'node-1': false }),
+            expandedResourceIncidentIds: expandedIncidentIds,
+            resourceIncidentEventFilters: () => new Set<string>(['note']),
+            setResourceIncidentEventFilters: vi.fn(),
+            refreshResourceIncidentPanel,
+            setResourceIncidentPanel: vi.fn(),
+            toggleResourceIncidentDetails: (id: string) =>
+              setExpandedIncidentIds((prev) => {
+                const next = new Set(prev);
+                if (next.has(id)) next.delete(id);
+                else next.add(id);
+                return next;
+              }),
+          } as any
+        }
+      />
+    ));
+
+    expect(screen.getByText('Temperature')).toBeVisible();
+    expect(screen.getByText('Critical')).toBeVisible();
+
+    const retryBtn = screen.getByRole('button', { name: 'Retry' });
+    fireEvent.click(retryBtn);
+    expect(refreshResourceIncidentPanel).toHaveBeenCalledOnce();
+
+    const toggleBtn = screen.getByRole('button', { name: 'Hide events' });
+    const controlsId = toggleBtn.getAttribute('aria-controls');
+    expect(controlsId).toBeTruthy();
+    expect(document.getElementById(controlsId!)).toBeInTheDocument();
+
+    expect(screen.queryByText('Incident event #1')).not.toBeInTheDocument();
+    expect(screen.getByText('Incident event #8')).toBeVisible();
+
+    const showAllBtn = screen.getByRole('button', { name: 'Show all 8 events' });
+    fireEvent.click(showAllBtn);
+    expect(screen.getByText('Incident event #1')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Show last 6 events' })).toBeVisible();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show last 6 events' }));
+    expect(screen.queryByText('Incident event #1')).not.toBeInTheDocument();
+  });
 });

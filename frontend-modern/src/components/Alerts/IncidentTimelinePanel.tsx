@@ -28,8 +28,10 @@ import {
   getAlertIncidentAcknowledgedBadgeClass,
   getAlertIncidentNoteSaveButtonClass,
   getAlertIncidentNoteTextareaClass,
+  getAlertIncidentStatusPresentation,
   getAlertIncidentTimelineHeadingClass,
   getAlertIncidentTimelineMetaRowClass,
+  getAlertResourceIncidentRefreshLabel,
 } from '@/utils/alertIncidentPresentation';
 
 export interface IncidentTimelinePanelProps {
@@ -54,7 +56,7 @@ export function IncidentTimelinePanel(props: IncidentTimelinePanelProps) {
 
   return (
     <>
-      <Show when={props.loading()}>
+      <Show when={props.loading() && !timeline()}>
         <p class="text-xs text-muted" role="status">
           {getAlertTimelineLoadingState().text}
         </p>
@@ -74,88 +76,117 @@ export function IncidentTimelinePanel(props: IncidentTimelinePanelProps) {
           </Button>
         </div>
       </Show>
-      <Show when={!props.loading() && timeline()}>
-        {(loadedTimeline) => (
-          <div class="space-y-3">
-            <div class="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
-              <div class={getAlertIncidentTimelineMetaRowClass()}>
-                <span class={getAlertIncidentTimelineHeadingClass()}>
-                  {getAlertTimelineHeading()}
-                </span>
-                <span>{loadedTimeline().status}</span>
-                <Show when={loadedTimeline().acknowledged}>
-                  <span class={getAlertIncidentAcknowledgedBadgeClass()}>
-                    {getAlertTimelineAcknowledgedLabel()}
+      <Show when={timeline()}>
+        {(loadedTimeline) => {
+          const statusPresentation = () =>
+            getAlertIncidentStatusPresentation(
+              loadedTimeline().status,
+              loadedTimeline().acknowledged,
+            );
+          return (
+            <div class="space-y-3">
+              <div class="flex flex-wrap items-start justify-between gap-2">
+                <div class={getAlertIncidentTimelineMetaRowClass()}>
+                  <span class={getAlertIncidentTimelineHeadingClass()}>
+                    {getAlertTimelineHeading()}
                   </span>
-                </Show>
-                <Show when={formatIncidentEvidenceTime(loadedTimeline().openedAt)}>
-                  {(openedAt) => <span>{getAlertTimelineOpenedAtLabel(openedAt())}</span>}
-                </Show>
-                <Show when={formatIncidentEvidenceTime(loadedTimeline().closedAt)}>
-                  {(closedAt) => <span>{getAlertTimelineClosedAtLabel(closedAt())}</span>}
-                </Show>
+                  <span class={statusPresentation().className}>{statusPresentation().label}</span>
+                  <Show
+                    when={
+                      loadedTimeline().acknowledged && statusPresentation().label !== 'acknowledged'
+                    }
+                  >
+                    <span class={getAlertIncidentAcknowledgedBadgeClass()}>
+                      {getAlertTimelineAcknowledgedLabel()}
+                    </span>
+                  </Show>
+                  <Show when={formatIncidentEvidenceTime(loadedTimeline().openedAt)}>
+                    {(openedAt) => (
+                      <time dateTime={loadedTimeline().openedAt}>
+                        {getAlertTimelineOpenedAtLabel(openedAt())}
+                      </time>
+                    )}
+                  </Show>
+                  <Show when={formatIncidentEvidenceTime(loadedTimeline().closedAt)}>
+                    {(closedAt) => (
+                      <time dateTime={loadedTimeline().closedAt as string}>
+                        {getAlertTimelineClosedAtLabel(closedAt())}
+                      </time>
+                    )}
+                  </Show>
+                </div>
+                <button
+                  type="button"
+                  class="min-h-11 shrink-0 rounded-md border border-border px-2 py-1 text-xs text-muted hover:bg-surface-hover focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-50 sm:min-h-0"
+                  aria-label="Refresh timeline"
+                  aria-busy={props.loading()}
+                  disabled={props.loading()}
+                  onClick={() => props.onRetry()}
+                >
+                  {getAlertResourceIncidentRefreshLabel(props.loading())}
+                </button>
+              </div>
+              <Show when={loadedTimeline().history?.hasMoreChanges}>
+                <p class="text-xs text-muted" role="status">
+                  {INCIDENT_HISTORY_PARTIAL}
+                </p>
+              </Show>
+              <Show when={loadedTimeline().history?.source === 'legacy_incident_memory'}>
+                <p class="text-xs text-muted">{INCIDENT_HISTORY_LEGACY}</p>
+              </Show>
+              <Show when={events().length > 0}>
+                <IncidentEventFilters
+                  filters={props.filters}
+                  setFilters={props.setFilters}
+                  variant={props.filterVariant}
+                  showQuickSelection
+                />
+              </Show>
+              <Show when={filteredEvents().length > 0}>
+                <div class="space-y-2">
+                  <PlatformWindowedList
+                    items={filteredEvents}
+                    estimatedItemHeight={120}
+                    enableThreshold={18}
+                    windowSize={24}
+                  >
+                    {(event) => (
+                      <IncidentTimelineEventCard event={event} variant={props.eventCardVariant} />
+                    )}
+                  </PlatformWindowedList>
+                </div>
+              </Show>
+              <Show when={events().length > 0 && filteredEvents().length === 0}>
+                <p class="text-xs text-muted">{getAlertTimelineFilterEmptyState().text}</p>
+              </Show>
+              <Show when={events().length === 0}>
+                <p class="text-xs text-muted">{getAlertTimelineEmptyState().text}</p>
+              </Show>
+              <div class="flex flex-col gap-2">
+                <FormTextarea
+                  label={getAlertTimelineNoteLabel()}
+                  labelClass="sr-only"
+                  fieldBaseClass="contents"
+                  textareaBaseClass={getAlertIncidentNoteTextareaClass()}
+                  rows={2}
+                  placeholder={getAlertTimelineNotePlaceholder()}
+                  value={props.noteDraft()}
+                  onInput={(event) => props.onNoteDraftChange(event.currentTarget.value)}
+                />
+                <div class="flex justify-end">
+                  <Button
+                    size="sm"
+                    class={getAlertIncidentNoteSaveButtonClass()}
+                    disabled={props.noteSaving() || !props.noteDraft().trim()}
+                    onClick={() => props.onSaveNote()}
+                  >
+                    {getAlertTimelineSaveNoteLabel(props.noteSaving())}
+                  </Button>
+                </div>
               </div>
             </div>
-            <Show when={loadedTimeline().history?.hasMoreChanges}>
-              <p class="text-xs text-muted" role="status">
-                {INCIDENT_HISTORY_PARTIAL}
-              </p>
-            </Show>
-            <Show when={loadedTimeline().history?.source === 'legacy_incident_memory'}>
-              <p class="text-xs text-muted">{INCIDENT_HISTORY_LEGACY}</p>
-            </Show>
-            <Show when={events().length > 0}>
-              <IncidentEventFilters
-                filters={props.filters}
-                setFilters={props.setFilters}
-                variant={props.filterVariant}
-                showQuickSelection={props.filterVariant === 'compact'}
-              />
-            </Show>
-            <Show when={filteredEvents().length > 0}>
-              <div class="space-y-2">
-                <PlatformWindowedList
-                  items={filteredEvents}
-                  estimatedItemHeight={120}
-                  enableThreshold={18}
-                  windowSize={24}
-                >
-                  {(event) => (
-                    <IncidentTimelineEventCard event={event} variant={props.eventCardVariant} />
-                  )}
-                </PlatformWindowedList>
-              </div>
-            </Show>
-            <Show when={events().length > 0 && filteredEvents().length === 0}>
-              <p class="text-xs text-muted">{getAlertTimelineFilterEmptyState().text}</p>
-            </Show>
-            <Show when={events().length === 0}>
-              <p class="text-xs text-muted">{getAlertTimelineEmptyState().text}</p>
-            </Show>
-            <div class="flex flex-col gap-2">
-              <FormTextarea
-                label={getAlertTimelineNoteLabel()}
-                labelClass="sr-only"
-                fieldBaseClass="contents"
-                textareaBaseClass={getAlertIncidentNoteTextareaClass()}
-                rows={2}
-                placeholder={getAlertTimelineNotePlaceholder()}
-                value={props.noteDraft()}
-                onInput={(event) => props.onNoteDraftChange(event.currentTarget.value)}
-              />
-              <div class="flex justify-end">
-                <Button
-                  size="sm"
-                  class={getAlertIncidentNoteSaveButtonClass()}
-                  disabled={props.noteSaving() || !props.noteDraft().trim()}
-                  onClick={() => props.onSaveNote()}
-                >
-                  {getAlertTimelineSaveNoteLabel(props.noteSaving())}
-                </Button>
-              </div>
-            </div>
-          </div>
-        )}
+          );
+        }}
       </Show>
       <Show when={!props.loading() && !timeline() && !props.error()}>
         <p class="text-xs text-muted" role="status">

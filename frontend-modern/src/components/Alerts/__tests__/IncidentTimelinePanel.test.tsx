@@ -245,4 +245,53 @@ describe('IncidentTimelinePanel', () => {
     expect(screen.queryByText(/^closed /i)).not.toBeInTheDocument();
     expect(screen.queryByText(/Invalid Date/)).not.toBeInTheDocument();
   });
+
+  it('shows a single acknowledged status badge, semantic times, quick filters, and live Refresh without unmounting loaded evidence', () => {
+    const [filters, setFilters] = createSignal(new Set(['command']));
+    const [loading, setLoading] = createSignal(false);
+    const onRetry = vi.fn();
+
+    const { container } = render(() => (
+      <IncidentTimelinePanel
+        timeline={() =>
+          makeTimeline({
+            status: 'open',
+            acknowledged: true,
+            openedAt: '2026-03-20T10:00:00Z',
+            closedAt: '2026-03-20T10:30:00Z',
+          })
+        }
+        loading={loading}
+        error={() => false}
+        filters={filters}
+        setFilters={setFilters}
+        filterVariant="panel"
+        eventCardVariant="alt"
+        noteDraft={() => 'draft note'}
+        onNoteDraftChange={() => undefined}
+        noteSaving={() => false}
+        onSaveNote={() => undefined}
+        onRetry={onRetry}
+      />
+    ));
+
+    expect(screen.getByText('acknowledged')).toBeInTheDocument();
+    expect(screen.queryByText(/^open$/)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'All' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'None' })).toBeInTheDocument();
+    expect(container.querySelector('time[datetime="2026-03-20T10:00:00Z"]')).toBeInTheDocument();
+    expect(container.querySelector('time[datetime="2026-03-20T10:30:00Z"]')).toBeInTheDocument();
+
+    const refreshButton = screen.getByRole('button', { name: 'Refresh timeline' });
+    expect(refreshButton).toHaveTextContent('Refresh');
+    fireEvent.click(refreshButton);
+    expect(onRetry).toHaveBeenCalledOnce();
+
+    setLoading(true);
+    expect(refreshButton).toBeDisabled();
+    expect(refreshButton).toHaveAttribute('aria-busy', 'true');
+    expect(refreshButton).toHaveTextContent('Refreshing...');
+    expect(screen.getByText('Command executed')).toBeInTheDocument();
+    expect(screen.getByDisplayValue('draft note')).toBeInTheDocument();
+  });
 });

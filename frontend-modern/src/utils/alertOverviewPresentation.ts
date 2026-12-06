@@ -197,8 +197,10 @@ export function getAlertOverviewMoreActionsLabel(isExpanded: boolean): string {
 // "vor 10 Min."). `now` comes from the overview's shared minute clock so the
 // text keeps moving while the page stays open.
 export function formatAlertOverviewStartedAgo(startTime: string, now: number): string {
-  const started = new Date(startTime).getTime();
-  if (Number.isNaN(started)) return '';
+  if (!startTime || startTime.trim().startsWith('0001-')) return '';
+  const startedDate = new Date(startTime);
+  const started = startedDate.getTime();
+  if (Number.isNaN(started) || startedDate.getUTCFullYear() <= 1) return '';
   const seconds = Math.max(0, Math.round((now - started) / 1000));
   const format = new Intl.RelativeTimeFormat(getActiveLocale(), {
     numeric: 'auto',
