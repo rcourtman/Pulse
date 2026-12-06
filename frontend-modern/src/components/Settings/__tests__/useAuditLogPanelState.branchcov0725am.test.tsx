@@ -319,7 +319,7 @@ describe('useAuditLogPanelState branch coverage', () => {
       cleanup();
     });
 
-    it('hides upgrade prompts and switches to the Pro download label when a paid runtime is required', async () => {
+    it('hides upgrade prompts and offers the switch on the Plan tab when a paid runtime is required', async () => {
       panelState.license.hasFeature = () => false;
       panelState.license.capabilityBlock = {
         reason: 'paid_runtime_required',
@@ -329,7 +329,9 @@ describe('useAuditLogPanelState branch coverage', () => {
       expect(result.paidRuntimeRequired()).toBe(true);
       expect(result.showUpgradePrompts()).toBe(false);
       expect(result.showFeatureGateAction()).toBe(true);
-      expect(result.upgradeActionLabel()).toBe('Download Pulse Pro');
+      expect(result.upgradeActionLabel()).toBe('Switch to Pulse Pro');
+      // The Plan tab owns the switch; the backend's download URL is not used.
+      expect(result.upgradeDestination().href).toBe('/settings/pulse-intelligence/billing/plan');
       cleanup();
     });
 

@@ -19,14 +19,6 @@ const planDestination: UpgradeDestination = {
   preserveOpener: false,
 };
 
-const externalDestination = (href: string): UpgradeDestination => ({
-  href,
-  external: true,
-  hardNavigation: true,
-  newTab: true,
-  preserveOpener: false,
-});
-
 const internalDestination = (href: string): UpgradeDestination => ({
   href,
   external: false,
@@ -34,6 +26,8 @@ const internalDestination = (href: string): UpgradeDestination => ({
   newTab: false,
   preserveOpener: false,
 });
+
+const switchDestination = internalDestination('/settings/pulse-intelligence/billing/plan');
 
 const runtimeBlock = (
   overrides: Partial<LicenseRuntimeCapabilityBlock> = {},
@@ -149,66 +143,35 @@ describe('patrolAutonomyAvailability', () => {
           kind: 'runtime_locked',
           locked: true,
           title: 'Pulse Pro runtime required',
-          body: 'This install is running Community runtime. Install the Pulse Pro runtime to use Patrol modes.',
-          actionLabel: 'Open Pro downloads',
-          destination: externalDestination('https://pro.example/downloads'),
+          body: 'Your license is active, but this install is running the Community runtime. Switch it to Pulse Pro to use Patrol modes.',
+          actionLabel: 'Switch to Pulse Pro',
+          destination: switchDestination,
         });
       });
 
-      it('uses the runtime download_url when the block has no action_url', () => {
-        const result = getPatrolAutonomyAvailabilityPresentation({
-          autoFixLocked: true,
-          runtimeCapabilityBlock: runtimeBlock(),
-          runtime: runtime({ download_url: '/downloads/pro' }),
-          planUpgradeDestination: planDestination,
-        });
+      it('sends a runtime-locked install to the Plan tab, not the download page', () => {
+        // The Plan tab owns the in-place switch, the Docker commands and the
+        // downloads link. Whatever download URLs the backend reports, the
+        // notice goes there, and never to the plan-purchase destination.
+        for (const input of [
+          { block: runtimeBlock(), runtime: runtime() },
+          { block: runtimeBlock(), runtime: runtime({ download_url: '/downloads/pro' }) },
+          {
+            block: runtimeBlock({ action_url: 'https://block.example/dl' }),
+            runtime: runtime({ download_url: 'https://runtime.example/dl' }),
+          },
+          { block: runtimeBlock({ action_url: '   ' }), runtime: runtime({ download_url: '   ' }) },
+        ]) {
+          const result = getPatrolAutonomyAvailabilityPresentation({
+            autoFixLocked: true,
+            runtimeCapabilityBlock: input.block,
+            runtime: input.runtime,
+            planUpgradeDestination: planDestination,
+          });
 
-        expect(result.actionLabel).toBe('Open Pro downloads');
-        expect(result.destination).toEqual(internalDestination('/downloads/pro'));
-      });
-
-      it('prefers the block action_url over the runtime download_url', () => {
-        const result = getPatrolAutonomyAvailabilityPresentation({
-          autoFixLocked: true,
-          runtimeCapabilityBlock: runtimeBlock({ action_url: 'https://block.example/dl' }),
-          runtime: runtime({ download_url: 'https://runtime.example/dl' }),
-          planUpgradeDestination: planDestination,
-        });
-
-        expect(result.destination).toEqual(externalDestination('https://block.example/dl'));
-      });
-
-      it('trims whitespace on the action_url before resolving', () => {
-        const result = getPatrolAutonomyAvailabilityPresentation({
-          autoFixLocked: true,
-          runtimeCapabilityBlock: runtimeBlock({ action_url: '  https://pro.example/downloads  ' }),
-          runtime: runtime(),
-          planUpgradeDestination: planDestination,
-        });
-
-        expect(result.destination).toEqual(externalDestination('https://pro.example/downloads'));
-      });
-
-      it('falls back to the plan upgrade destination when no runtime download source exists', () => {
-        const result = getPatrolAutonomyAvailabilityPresentation({
-          autoFixLocked: true,
-          runtimeCapabilityBlock: runtimeBlock(),
-          runtime: runtime(),
-          planUpgradeDestination: planDestination,
-        });
-
-        expect(result.destination).toBe(planDestination);
-      });
-
-      it('falls back to the plan destination when action_url and download_url are blank', () => {
-        const result = getPatrolAutonomyAvailabilityPresentation({
-          autoFixLocked: true,
-          runtimeCapabilityBlock: runtimeBlock({ action_url: '   ' }),
-          runtime: runtime({ download_url: '   ' }),
-          planUpgradeDestination: planDestination,
-        });
-
-        expect(result.destination).toBe(planDestination);
+          expect(result.actionLabel).toBe('Switch to Pulse Pro');
+          expect(result.destination).toEqual(switchDestination);
+        }
       });
 
       it('omits the action label and destination when upgrade prompts are hidden', () => {
@@ -224,7 +187,7 @@ describe('patrolAutonomyAvailability', () => {
           kind: 'runtime_locked',
           locked: true,
           title: 'Pulse Pro runtime required',
-          body: 'This install is running Community runtime. Install the Pulse Pro runtime to use Patrol modes.',
+          body: 'Your license is active, but this install is running the Community runtime. Switch it to Pulse Pro to use Patrol modes.',
         });
         expect(result).not.toHaveProperty('actionLabel');
         expect(result).not.toHaveProperty('destination');
@@ -240,7 +203,7 @@ describe('patrolAutonomyAvailability', () => {
         });
 
         expect(result.body).toBe(
-          'This install is running this runtime. Install the Pulse Pro runtime to use Patrol modes.',
+          'Your license is active, but this install is running this runtime. Switch it to Pulse Pro to use Patrol modes.',
         );
       });
 
@@ -253,7 +216,7 @@ describe('patrolAutonomyAvailability', () => {
         });
 
         expect(result.body).toBe(
-          'This install is running this runtime. Install the Pulse Pro runtime to use Patrol modes.',
+          'Your license is active, but this install is running this runtime. Switch it to Pulse Pro to use Patrol modes.',
         );
       });
 
@@ -267,7 +230,7 @@ describe('patrolAutonomyAvailability', () => {
         });
 
         expect(result.body).toBe(
-          'This install is running Pulse Pro. Install the Pulse Pro runtime to use Patrol modes.',
+          'Your license is active, but this install is running the Pulse Pro. Switch it to Pulse Pro to use Patrol modes.',
         );
       });
 
@@ -427,9 +390,9 @@ describe('patrolAutonomyAvailability', () => {
         kind: 'runtime_locked',
         locked: true,
         title: 'Pulse Pro runtime required',
-        body: 'This install is running Pulse Community runtime. Install the Pulse Pro runtime to use container update risk.',
-        actionLabel: 'Open Pro downloads',
-        destination: externalDestination('https://pro.example/downloads'),
+        body: 'Your license is active, but this install is running the Pulse Community runtime. Switch it to Pulse Pro to use container update risk.',
+        actionLabel: 'Switch to Pulse Pro',
+        destination: switchDestination,
       });
       expect(alertAnalysis.title).toBe(patrolMode.title);
       expect(alertAnalysis.actionLabel).toBe(patrolMode.actionLabel);

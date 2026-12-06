@@ -32,7 +32,7 @@ export function getAuditWebhookFeatureGateCopy(
   if (options.paidRuntimeRequired) {
     return {
       title: 'Pulse Pro runtime required',
-      body: 'Your Pro license is active, but this install is running the community runtime. Install the private Pulse Pro runtime to deliver audit webhooks. Public GitHub releases and the public Docker image do not include those Pro runtime hooks.',
+      body: 'Your Pro license is active, but this install is running the community runtime. Switch this install to Pulse Pro to deliver audit webhooks. Your data and settings stay as they are.',
     };
   }
 

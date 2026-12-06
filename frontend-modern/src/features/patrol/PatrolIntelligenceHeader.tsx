@@ -2,7 +2,7 @@ import { createEffect, createMemo, createSignal, Show } from 'solid-js';
 import { A, useLocation } from '@solidjs/router';
 import PlayIcon from 'lucide-solid/icons/play';
 import SettingsIcon from 'lucide-solid/icons/settings';
-import DownloadIcon from 'lucide-solid/icons/download';
+import ArrowRightIcon from 'lucide-solid/icons/arrow-right';
 import { PulsePatrolLogo } from '@/components/Brand/PulsePatrolLogo';
 import { PageHeader } from '@/components/shared/PageHeader';
 import { TogglePrimitive } from '@/components/shared/Toggle';
@@ -217,29 +217,6 @@ export function PatrolIntelligenceHeader(props: { state: PatrolIntelligenceState
       <Show when={showAutonomyAvailabilityNote()}>
         <p class="mt-2 text-xs leading-5 text-muted">{autonomyAvailability().body}</p>
       </Show>
-      <Show when={showAutonomyAvailabilityPrompt()}>
-        <div class="mt-3 flex flex-col gap-3 rounded-md border border-blue-200 bg-blue-50 px-3 py-3 dark:border-blue-800 dark:bg-blue-950/40 sm:flex-row sm:items-center sm:justify-between">
-          <div class="min-w-0">
-            <p class="text-sm font-semibold text-blue-950 dark:text-blue-100">
-              {autonomyAvailability().title}
-            </p>
-            <p class="mt-1 text-xs leading-5 text-blue-800 dark:text-blue-200">
-              {autonomyAvailability().body}
-            </p>
-          </div>
-          <Show when={showAutonomyUpgradeAction() && autonomyAvailability().destination?.href}>
-            <UpgradeButtonLink
-              destination={autonomyAvailability().destination!}
-              size="sm"
-              mobileFullWidth={false}
-              class="shrink-0"
-            >
-              <DownloadIcon class="h-4 w-4" />
-              {autonomyAvailability().actionLabel}
-            </UpgradeButtonLink>
-          </Show>
-        </div>
-      </Show>
       <Show when={state.isUpdatingAutonomy()}>
         <div role="status" class="sr-only">
           Saving Patrol mode
@@ -395,6 +372,37 @@ export function PatrolIntelligenceHeader(props: { state: PatrolIntelligenceState
         </div>
 
         <span id={PATROL_OPERATIONS_LOOP_ANCHOR} class="sr-only" aria-hidden="true" />
+        {/* A licensed install on the community build reads "Watch only" above.
+            The reason and the way out stay on the page, not inside the
+            collapsed mode section, where nobody who just paid would look. */}
+        <Show when={showAutonomyAvailabilityPrompt()}>
+          <div
+            data-testid="patrol-runtime-required-notice"
+            class="border-t border-border-subtle px-1 py-3 sm:px-2"
+          >
+            <div class="flex flex-col gap-3 rounded-md border border-blue-200 bg-blue-50 px-3 py-3 dark:border-blue-800 dark:bg-blue-950/40 sm:flex-row sm:items-center sm:justify-between">
+              <div class="min-w-0">
+                <p class="text-sm font-semibold text-blue-950 dark:text-blue-100">
+                  {autonomyAvailability().title}
+                </p>
+                <p class="mt-1 text-xs leading-5 text-blue-800 dark:text-blue-200">
+                  {autonomyAvailability().body}
+                </p>
+              </div>
+              <Show when={showAutonomyUpgradeAction() && autonomyAvailability().destination?.href}>
+                <UpgradeButtonLink
+                  destination={autonomyAvailability().destination!}
+                  size="sm"
+                  mobileFullWidth={false}
+                  class="shrink-0"
+                >
+                  {autonomyAvailability().actionLabel}
+                  <ArrowRightIcon class="h-4 w-4" />
+                </UpgradeButtonLink>
+              </Show>
+            </div>
+          </div>
+        </Show>
         <Show when={shouldShowAutonomyActionColumn()}>
           <details ref={setModeDisclosure} class="border-t border-border-subtle px-1 py-1 sm:px-2">
             <summary class="min-h-11 cursor-pointer text-xs font-medium text-muted focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0">

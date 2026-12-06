@@ -364,11 +364,11 @@ describe('AISettings model loading error states', () => {
 
       await screen.findByLabelText('Enable container update risk analysis');
       expect(lockExplanation()).toHaveTextContent(
-        'Pulse Pro runtime required. This install is running this runtime. Install the Pulse Pro runtime to use container update risk.',
+        'Pulse Pro runtime required. Your license is active, but this install is running this runtime. Switch it to Pulse Pro to use container update risk.',
       );
       expect(
-        within(lockExplanation()).getByRole('link', { name: 'Open Pro downloads' }),
-      ).toHaveAttribute('href', 'https://pulserelay.pro/download.html');
+        within(lockExplanation()).getByRole('link', { name: 'Switch to Pulse Pro' }),
+      ).toHaveAttribute('href', '/settings/pulse-intelligence/billing/plan');
     });
 
     it('keeps Pro runtime wording out when commercial surfaces are hidden', async () => {

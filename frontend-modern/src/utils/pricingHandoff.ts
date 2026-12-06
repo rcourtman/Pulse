@@ -48,6 +48,13 @@ export type SelfHostedBillingPurchaseArrival =
   | typeof SELF_HOSTED_PRO_BILLING_PURCHASE_UNAVAILABLE;
 
 export const SELF_HOSTED_PRO_BILLING_PLAN_HREF = SELF_HOSTED_PRO_BILLING_PLAN_ROUTE;
+// Where a licensed install still on the community build changes runtime. The
+// Plan tab owns that step: the in-place switch on systemd and Proxmox LXC, the
+// image commands on Docker, and the downloads link where neither applies. A
+// feature that is blocked by the runtime sends people there, not to the
+// download page, which asks for an activation key and a CPU architecture.
+export const PRO_RUNTIME_SWITCH_HREF = SELF_HOSTED_PRO_BILLING_PLAN_HREF;
+export const PRO_RUNTIME_SWITCH_ACTION_LABEL = 'Switch to Pulse Pro';
 export const SELF_HOSTED_PRO_BILLING_USAGE_HREF = SELF_HOSTED_PRO_BILLING_USAGE_ROUTE;
 export const SELF_HOSTED_PRO_BILLING_PLAN_RECOVERY_HREF = `${SELF_HOSTED_PRO_BILLING_PLAN_ROUTE}?${SELF_HOSTED_PRO_BILLING_PLAN_DETAILS_QUERY_PARAM}=${SELF_HOSTED_PRO_BILLING_RECOVERY_DETAIL}`;
 export const SELF_HOSTED_PRO_BILLING_USAGE_COUNTING_RULES_HREF = `${SELF_HOSTED_PRO_BILLING_USAGE_ROUTE}?${SELF_HOSTED_PRO_BILLING_USAGE_DETAILS_QUERY_PARAM}=${SELF_HOSTED_PRO_BILLING_COUNTING_RULES_DETAIL}`;

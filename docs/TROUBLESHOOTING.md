@@ -637,7 +637,9 @@ Clear the Event, user search, Outcome and Verification filters (or use
 **Clear all filters** in the empty-state message), and check the selected
 organisation first. A query error is not an empty history. **Pulse Pro runtime
 required** means an active licence is running on the public community runtime;
-follow the panel's **Download Pulse Pro** link rather than buying another
+use the panel's **Switch to Pulse Pro** button, which opens **Plans &
+Billing**, or **Download Pulse Pro** from `https://pulserelay.pro/download.html`
+on a deployment the Plan tab cannot switch, rather than buying another
 licence or resetting storage. Without the audit capability, reads and exports
 are gated, but Pulse still attempts to capture events persistently on all
 plans. **Console Logging Only** can also reflect unavailable persistent
