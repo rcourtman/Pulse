@@ -173,8 +173,8 @@ project or saved container deployment. Before recreating the container, check
 **Settings → System → Updates** for a `container-data-persistence` warning and
 confirm `PULSE_DATA_DIR` (default `/data`) is on a mounted volume or bind mount.
 Persist the exact target in its `image:` line, or in `PULSE_IMAGE` when that
-line uses the variable. Pulling a different tag alone does not change the
-configured image. Paid Pro and Business installs must keep their private image,
+line uses the variable, because pulling a different tag alone does not change
+the configured image. Paid Pro and Business installs must keep their private image,
 not replace it with the Community image. When an update is available for a
 Pulse Pro container, the expanded update banner (**Pulse Pro update**) and
 **Settings → System → Updates** provide copyable digest-pinned pull and restart
