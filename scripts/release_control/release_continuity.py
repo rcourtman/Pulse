@@ -779,24 +779,37 @@ def validate_frontier(args: argparse.Namespace) -> int:
     return 0
 
 
+RELEASE_INVENTORY_PAGE_SIZE = 20
+
+
 def inventory_endpoint(value: str) -> str:
     """Admit only the two paginated GitHub inventories used by this check."""
     if not re.fullmatch(
         r"repos/[A-Za-z0-9][A-Za-z0-9_.-]*/[A-Za-z0-9][A-Za-z0-9_.-]*/"
-        r"(?:git/matching-refs/tags/v|releases)\?per_page=100",
+        r"(?:git/matching-refs/tags/v\?per_page=100|releases\?per_page=(?:20|100))",
         value,
     ):
         raise argparse.ArgumentTypeError("expected a stable-ref or release inventory endpoint")
     return value
 
 
+def inventory_request_endpoint(endpoint: str) -> str:
+    """Keep full release pagination while avoiding expensive 100-release REST pages."""
+    if "/releases?per_page=" in endpoint:
+        base, _ = endpoint.split("?", 1)
+        return f"{base}?per_page={RELEASE_INVENTORY_PAGE_SIZE}"
+    return endpoint
+
+
 def collect_inventory(args: argparse.Namespace) -> int:
     """Publish complete pagination only; repeat once on peer CANCEL or a release-list 502/504."""
-    inventory = "release" if args.endpoint.endswith("/releases?per_page=100") else "tag reference"
+    inventory = "release" if "/releases?per_page=" in args.endpoint else "tag reference"
+    request_endpoint = inventory_request_endpoint(args.endpoint)
     diagnostic: dict[str, Any] = {
         "schema_version": 1,
         "check": "github_inventory_collection",
         "endpoint": args.endpoint,
+        "request_endpoint": request_endpoint,
         "status": "unavailable",
         "attempts": [],
     }
@@ -820,7 +833,7 @@ def collect_inventory(args: argparse.Namespace) -> int:
         "gh", "api", "--method", "GET", "--paginate", "--slurp",
         "-H", "Accept: application/vnd.github+json",
         "-H", "X-GitHub-Api-Version: 2026-03-10",
-        args.endpoint,
+        request_endpoint,
     ]
     # Same-directory replacement prevents a failed/truncated read from becoming
     # an inventory. No earlier response is merged with a later observation.
