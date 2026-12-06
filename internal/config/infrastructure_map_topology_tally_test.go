@@ -594,7 +594,6 @@ func TestInfrastructureMapTopologyTallyNextDayRecoveryAndRestart(t *testing.T) {
 }
 
 func TestInfrastructureMapTopologyTallySnapshotSingleCriticalSection(t *testing.T) {
-	t.Parallel()
 	dir := t.TempDir()
 	day1 := time.Date(2026, 11, 29, 23, 59, 0, 0, time.UTC)
 	day2 := time.Date(2026, 11, 30, 0, 1, 0, 0, time.UTC)
