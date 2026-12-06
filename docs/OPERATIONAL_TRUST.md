@@ -199,6 +199,19 @@ verdict badges, including read-only **Update**, **Current**, **Check failed**,
 details on hover, keyboard focus, tap, `Enter`, or `Space` (dismissible with
 `Escape` or blur) without expanding the parent table row.
 
+In the Docker host drawer, container-update commands show failure reasons
+visibly in an inline alert notice when a command ends in `failed`, `error`,
+`timed_out`, `timeout`, or `expired` (instead of hiding them in a hover
+tooltip), ignore unset or zero-time last-checked timestamps, and label
+**Check updates** as **Queuing check…** while queueing. For Docker Compose
+applications, **Deployments** and **Recent activity** show deployment state
+badges (including **Outcome unknown** when a failed record carries
+`operator_force_failed`), post-deploy image digest and linked HTTP check
+observations, and live relative ages. **Live container logs** streams the
+latest 30 masked lines (`Following <container>` once connected), explains when
+no containers report live log IDs, and surfaces fetch failures in an inline
+alert notice.
+
 ## Alert incident timelines, snooze, and history
 
 Operators investigating active or past alerts in **Alerts → Overview**
@@ -307,6 +320,17 @@ thresholds:
   (`Enter a value between <min> and <max>.`) and per-metric **Clear** buttons.
   Applying bulk edits marks the page dirty immediately so background refreshes
   cannot overwrite your staged changes before you save.
+- **Card controls, Docker defaults, and saved override notes:** at compact
+  widths (below `1728px` for Proxmox VMs & Containers, or narrow viewports),
+  Thresholds renders cards with the same **Select all** toolbar, per-card
+  checkboxes, floating **Bulk Edit** bar, expandable per-metric **Alert Delay
+  (s)** controls, and **Global Defaults** **Reset to factory defaults** action
+  as the table view. **Container Runtimes** includes a **Global Defaults**
+  offline-alerts toggle that marks unsaved changes on both desktop and mobile.
+  Overridden rows and cards display the **Custom** badge and keep saved
+  override notes visible across subsequent edits on Proxmox guests, guest
+  disks, Docker containers, agent hosts, agent disks, PBS, PMG, and Proxmox
+  storage, with a non-empty note counting as a saved override.
 
 ## API and authorization
 
