@@ -1,0 +1,161 @@
+import { describe, expect, it } from 'vitest';
+
+import type {
+  AlertIntentPolicyDocument,
+  AlertIntentPolicyPreview,
+} from '@/api/alertIntentPolicies';
+import {
+  countAlertIntentResourceOverrides,
+  formatIntentDuration,
+  formatIntentPreviewReason,
+  formatIntentPreviewTimestamp,
+  getAlertIntentPolicySummary,
+  getAlertIntentPreviewPresentation,
+} from '@/utils/alertIntentPresentation';
+
+describe('alertIntentPresentation', () => {
+  it('formats durations cleanly across seconds, minutes, hours, and days', () => {
+    expect(formatIntentDuration(0)).toBe('0s');
+    expect(formatIntentDuration(-5)).toBe('0s');
+    expect(formatIntentDuration(30)).toBe('30s');
+    expect(formatIntentDuration(60)).toBe('1m');
+    expect(formatIntentDuration(90)).toBe('1m 30s');
+    expect(formatIntentDuration(245)).toBe('4m 5s');
+    expect(formatIntentDuration(3600)).toBe('1h');
+    expect(formatIntentDuration(5400)).toBe('1h 30m');
+    expect(formatIntentDuration(3665)).toBe('1h 1m 5s');
+    expect(formatIntentDuration(86400)).toBe('1d');
+    expect(formatIntentDuration(90000)).toBe('1d 1h');
+    expect(formatIntentDuration(90120)).toBe('1d 1h 2m');
+  });
+
+  it('rejects invalid and Go zero-time timestamps and builds UTC titles for valid ones', () => {
+    expect(formatIntentPreviewTimestamp(undefined)).toBeNull();
+    expect(formatIntentPreviewTimestamp('')).toBeNull();
+    expect(formatIntentPreviewTimestamp('0001-01-01T00:00:00Z')).toBeNull();
+    expect(formatIntentPreviewTimestamp('not-a-date')).toBeNull();
+
+    const formatted = formatIntentPreviewTimestamp('2026-12-06T14:00:00Z');
+    expect(formatted).not.toBeNull();
+    expect(formatted?.raw).toBe('2026-12-06T14:00:00Z');
+    expect(formatted?.utcTitle).toBe('2026-12-06 14:00:00 UTC');
+  });
+
+  it('maps preview reasons and handles empty implicit reasons without a leading separator', () => {
+    expect(formatIntentPreviewReason('grace_period', true)).toBe('Inside grace window');
+    expect(formatIntentPreviewReason('operator_maintenance', true)).toBe(
+      'Active maintenance window',
+    );
+    expect(formatIntentPreviewReason('backup_active', true)).toBe('Backup is active');
+    expect(formatIntentPreviewReason('backup_grace_cap_exceeded', true)).toBe(
+      'Backup deferral cap exceeded',
+    );
+    expect(formatIntentPreviewReason('', false)).toBe('No explicit grace policy configured');
+    expect(formatIntentPreviewReason('custom_backend_reason', true)).toBe('Custom backend reason');
+  });
+
+  it('builds readable preview presentation with active contexts and backend warnings', () => {
+    const preview: AlertIntentPolicyPreview = {
+      resourceId: 'vm-1',
+      resourceType: 'vm',
+      signal: 'incident.availability',
+      status: 'pending_grace',
+      reason: 'grace_period',
+      effective: {
+        graceSeconds: 300,
+        honorOperatorState: true,
+        sources: { graceSeconds: 'resources.vm-1.incident.availability' },
+        explicit: true,
+      },
+      remainingSeconds: 245,
+      contexts: [
+        {
+          kind: 'operator_state',
+          active: true,
+          evidence: 'Planned maintenance window',
+          expiresAt: '2026-12-06T14:00:00Z',
+        },
+        {
+          kind: 'backup',
+          active: false,
+          evidence: 'preview',
+        },
+      ],
+      warnings: ['Availability probe failure thresholds are evaluated before alert grace.'],
+    };
+
+    const result = getAlertIntentPreviewPresentation(preview);
+    expect(result.tone).toBe('warning');
+    expect(result.title).toBe('Waiting in grace period');
+    expect(result.summaryLine).toBe('Inside grace window · 5m grace · 4m 5s remaining');
+    expect(result.contexts).toHaveLength(1);
+    expect(result.contexts[0].label).toBe('Operator state: Planned maintenance window');
+    expect(result.contexts[0].expiresAt?.utcTitle).toBe('2026-12-06 14:00:00 UTC');
+    expect(result.warnings).toEqual([
+      'Availability probe failure thresholds are evaluated before alert grace.',
+    ]);
+  });
+
+  it('handles would_activate with an empty backend reason cleanly', () => {
+    const preview: AlertIntentPolicyPreview = {
+      resourceId: 'vm-1',
+      resourceType: 'vm',
+      signal: 'metric.cpu',
+      status: 'would_activate',
+      reason: '',
+      effective: {
+        graceSeconds: 0,
+        honorOperatorState: false,
+        sources: {},
+        explicit: false,
+      },
+      contexts: [],
+      warnings: [],
+    };
+
+    const result = getAlertIntentPreviewPresentation(preview);
+    expect(result.tone).toBe('danger');
+    expect(result.title).toBe('Would activate alert');
+    expect(result.summaryLine).toBe('No explicit grace policy configured · 0s grace');
+  });
+
+  it('summarizes active intent policies and per-resource override counts', () => {
+    expect(getAlertIntentPolicySummary(null)).toBe('');
+    expect(
+      getAlertIntentPolicySummary({
+        schemaVersion: 1,
+        revision: 0,
+        defaults: {},
+        resourceTypes: {},
+        resources: {},
+      }),
+    ).toBe('Using inherited alert behavior');
+
+    const doc: AlertIntentPolicyDocument = {
+      schemaVersion: 1,
+      revision: 3,
+      defaults: {
+        'incident.availability': { graceSeconds: 60 },
+      },
+      resourceTypes: {
+        guest: {
+          'state.offline': {
+            graceSeconds: 300,
+            honorOperatorState: true,
+            backupOffline: { enabled: true, postGraceSeconds: 60, maxDeferralSeconds: 3600 },
+          },
+        },
+      },
+      resources: {
+        'vm-1': {
+          'state.offline': { graceSeconds: 180 },
+          'incident.availability': { graceSeconds: 300 },
+        },
+      },
+    };
+    expect(countAlertIntentResourceOverrides(doc)).toBe(2);
+    expect(getAlertIntentPolicySummary(doc)).toBe(
+      'Guest offline grace 5m · Availability grace 1m · Honors operator state · Backup-aware deferral · 2 resource overrides',
+    );
+  });
+});
