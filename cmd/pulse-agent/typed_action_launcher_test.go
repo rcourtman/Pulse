@@ -10,6 +10,7 @@ import (
 // transient unit. The binary has to take that path before it parses anything
 // as an agent, and the launcher it runs is the collector's narrow one.
 func TestCollectorBinaryServesTheTypedActionLauncherAndOnlyAsItsFirstArgument(t *testing.T) {
+	t.Parallel()
 	for _, args := range [][]string{
 		{"pulse-agent"},
 		{"pulse-agent", "--enable-commands"},

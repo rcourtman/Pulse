@@ -31,6 +31,7 @@ func repoRoot(t *testing.T) string {
 // PageCachePragma. A private larger cache_size costs about twice its size in
 // resident memory outside the Go heap (#1803).
 func TestNoStoreSetsItsOwnPageCache(t *testing.T) {
+	t.Parallel()
 	root := repoRoot(t)
 	own := filepath.Join(root, "pkg", "db", "pagecache.go")
 	var offenders []string
@@ -67,6 +68,7 @@ func TestNoStoreSetsItsOwnPageCache(t *testing.T) {
 }
 
 func TestPageCachePragmaStaysWithinBudget(t *testing.T) {
+	t.Parallel()
 	m := cacheSizePattern.FindStringSubmatch(PageCachePragma)
 	if m == nil {
 		t.Fatalf("PageCachePragma %q is not a cache_size pragma", PageCachePragma)
@@ -103,6 +105,7 @@ func residentKiB(t *testing.T) int {
 // by more than the bounded cache's real cost. A 64 MB cache_size grew it by
 // about 117 MB in the same scan.
 func TestPageCacheBoundsResidentMemory(t *testing.T) {
+	t.Parallel()
 	if testing.Short() {
 		t.Skip("builds a 30 MB database")
 	}

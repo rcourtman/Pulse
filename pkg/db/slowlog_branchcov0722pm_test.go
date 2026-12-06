@@ -35,6 +35,7 @@ import (
 // propagation only; slow-query detection via a wrapper call is intentionally
 // not asserted here.
 func TestBranchcov0722PM(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 
 	// ---------------- InstrumentedDB.ExecContext --------------------------

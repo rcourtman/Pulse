@@ -83,6 +83,7 @@ func TestValidateURLRejectionDoesNotClassifyOtherCLIErrors(t *testing.T) {
 }
 
 func TestEnableCommandsHelpUsesPatrolRemediationCopy(t *testing.T) {
+	t.Parallel()
 	source, err := os.ReadFile("main.go")
 	if err != nil {
 		t.Fatalf("read pulse-agent main.go: %v", err)
@@ -98,6 +99,7 @@ func TestEnableCommandsHelpUsesPatrolRemediationCopy(t *testing.T) {
 }
 
 func TestDockerRuntimeHelpUsesDockerPodmanCopy(t *testing.T) {
+	t.Parallel()
 	source, err := os.ReadFile("main.go")
 	if err != nil {
 		t.Fatalf("read pulse-agent main.go: %v", err)
@@ -180,6 +182,7 @@ func TestAgentFileLoggingUsesCanonicalRotatingSink(t *testing.T) {
 }
 
 func TestGatherTags(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name     string
 		env      string
@@ -316,6 +319,7 @@ func TestGatherTags(t *testing.T) {
 }
 
 func TestGatherCSV(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name     string
 		env      string
@@ -403,6 +407,7 @@ func TestApplyRemoteSettings(t *testing.T) {
 }
 
 func TestLoadConfigDisableClusterPeerSensorsFlag(t *testing.T) {
+	t.Parallel()
 	cfg, err := loadConfig([]string{"--disable-cluster-peer-sensors"}, func(string) string { return "" })
 	if err != nil {
 		t.Fatalf("loadConfig returned unexpected error: %v", err)
@@ -413,6 +418,7 @@ func TestLoadConfigDisableClusterPeerSensorsFlag(t *testing.T) {
 }
 
 func TestApplyRemoteSettingsHonorsLocalDockerOptOut(t *testing.T) {
+	t.Parallel()
 	logger := zerolog.New(io.Discard)
 	cfg := &Config{
 		EnableDocker:             false,
@@ -436,6 +442,7 @@ func TestApplyRemoteSettingsHonorsLocalDockerOptOut(t *testing.T) {
 }
 
 func TestApplyRemoteSettingsIntervalFloat(t *testing.T) {
+	t.Parallel()
 	logger := zerolog.New(io.Discard)
 	cfg := &Config{}
 
@@ -449,6 +456,7 @@ func TestApplyRemoteSettingsIntervalFloat(t *testing.T) {
 }
 
 func TestApplyRemoteSettingsIgnoresInvalidValues(t *testing.T) {
+	t.Parallel()
 	logger := zerolog.New(io.Discard)
 	cfg := &Config{
 		Interval:      30 * time.Second,
@@ -477,6 +485,7 @@ func TestApplyRemoteSettingsIgnoresInvalidValues(t *testing.T) {
 }
 
 func TestDefaultInt(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name     string
 		value    string
@@ -501,6 +510,7 @@ func TestDefaultInt(t *testing.T) {
 }
 
 func TestParseLogLevel(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name      string
 		input     string
@@ -696,6 +706,7 @@ func TestParseLogLevel(t *testing.T) {
 }
 
 func TestDefaultLogLevel(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name     string
 		envValue string
@@ -767,6 +778,7 @@ func TestDefaultLogLevel(t *testing.T) {
 }
 
 func TestMultiValue(t *testing.T) {
+	t.Parallel()
 	t.Run("String joins with comma", func(t *testing.T) {
 		mv := multiValue{"a", "b", "c"}
 		if got := mv.String(); got != "a,b,c" {
@@ -830,6 +842,7 @@ func TestMultiValue(t *testing.T) {
 }
 
 func TestResolveEnableCommands(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name        string
 		enableFlag  bool
@@ -892,6 +905,7 @@ func TestLoadConfigCommandAuthorityProfiles(t *testing.T) {
 }
 
 func TestApplyInitialRemoteCommandAuthority(t *testing.T) {
+	t.Parallel()
 	desired := true
 	for _, tc := range []struct {
 		name       string
@@ -960,6 +974,7 @@ func TestRunCarriesCommandAuthorityCeilingIntoDockerModule(t *testing.T) {
 }
 
 func TestResolveToken(t *testing.T) {
+	t.Parallel()
 	customStateDir := filepath.Join(string(filepath.Separator), "custom", "pulse-agent")
 	fakeReadFile := func(path string) ([]byte, error) {
 		if path == defaultTokenFilePath() {
@@ -1116,6 +1131,7 @@ func TestLoadConfigTokenSources(t *testing.T) {
 }
 
 func TestResolveTokenSelectedFileReadErrorIsPrivate(t *testing.T) {
+	t.Parallel()
 	calls := 0
 	readFile := func(path string) ([]byte, error) {
 		calls++
@@ -1131,6 +1147,7 @@ func TestResolveTokenSelectedFileReadErrorIsPrivate(t *testing.T) {
 }
 
 func TestCleanupDockerAgent(t *testing.T) {
+	t.Parallel()
 	t.Run("nil agent does nothing", func(t *testing.T) {
 		cleanupDockerAgent(nil, &zerolog.Logger{})
 	})
@@ -1140,6 +1157,7 @@ func TestCleanupDockerAgent(t *testing.T) {
 }
 
 func TestHealthHandler(t *testing.T) {
+	t.Parallel()
 	var ready atomic.Bool
 	handler := healthHandler(&ready)
 	ts := httptest.NewServer(handler)
@@ -1198,6 +1216,7 @@ func TestStartHealthServer(t *testing.T) {
 }
 
 func TestLoadConfig(t *testing.T) {
+	t.Parallel()
 	t.Run("defaults", func(t *testing.T) {
 		cfg, err := loadConfig([]string{"-token", "test-token"}, func(s string) string { return "" })
 		if err != nil {
@@ -1781,6 +1800,7 @@ func TestDockerAutoDetectHonorsExplicitDisable(t *testing.T) {
 }
 
 func TestCleanupDockerAgent_Nil(t *testing.T) {
+	t.Parallel()
 	cleanupDockerAgent(nil, nil)
 }
 
@@ -2352,6 +2372,7 @@ func testPendingUpdate(t *testing.T, stateDir string) *agentupdate.PendingPrivil
 }
 
 func TestPendingPrivilegedUpdateCommitsOnlyAfterReadinessAndAcceptedReport(t *testing.T) {
+	t.Parallel()
 	stateDir := t.TempDir()
 	if err := internalSecurityutil.HardenPrivatePath(stateDir, 0o700); err != nil {
 		t.Fatal(err)
@@ -2447,6 +2468,7 @@ func TestPendingPrivilegedUpdateCommitsOnlyAfterReadinessAndAcceptedReport(t *te
 }
 
 func TestPendingPrivilegedUpdateRecognizesDurableHelperRollbackAndClearsHandoff(t *testing.T) {
+	t.Parallel()
 	stateDir := t.TempDir()
 	if err := internalSecurityutil.HardenPrivatePath(stateDir, 0o700); err != nil {
 		t.Fatal(err)
@@ -2488,6 +2510,7 @@ func TestPendingPrivilegedUpdateRecognizesDurableHelperRollbackAndClearsHandoff(
 }
 
 func TestPendingPrivilegedUpdateRejectsUnrelatedRunningExecutable(t *testing.T) {
+	t.Parallel()
 	stateDir := t.TempDir()
 	if err := internalSecurityutil.HardenPrivatePath(stateDir, 0o700); err != nil {
 		t.Fatal(err)
@@ -2517,6 +2540,7 @@ func TestPendingPrivilegedUpdateRejectsUnrelatedRunningExecutable(t *testing.T) 
 }
 
 func TestPendingPrivilegedUpdateCancellationRollsBackAndClearsHandoff(t *testing.T) {
+	t.Parallel()
 	stateDir := t.TempDir()
 	if err := internalSecurityutil.HardenPrivatePath(stateDir, 0o700); err != nil {
 		t.Fatal(err)
@@ -2552,6 +2576,7 @@ func TestPendingPrivilegedUpdateCancellationRollsBackAndClearsHandoff(t *testing
 }
 
 func TestPendingPrivilegedUpdateRollbackFailurePreservesHandoff(t *testing.T) {
+	t.Parallel()
 	stateDir := t.TempDir()
 	if err := internalSecurityutil.HardenPrivatePath(stateDir, 0o700); err != nil {
 		t.Fatal(err)
@@ -3048,6 +3073,7 @@ func TestWindowsServiceRuntimeStartsHealthServer(t *testing.T) {
 }
 
 func TestRunSharesPrivilegeHelperStatusAcrossHostAndDocker(t *testing.T) {
+	t.Parallel()
 	source, err := os.ReadFile("main.go")
 	if err != nil {
 		t.Fatalf("read pulse-agent main.go: %v", err)
@@ -3155,6 +3181,7 @@ func TestRetryLogEvent_LevelThrottling(t *testing.T) {
 }
 
 func TestRemoteDurationSettingPreservesFractionalSeconds(t *testing.T) {
+	t.Parallel()
 	got, ok := remoteDurationSetting(map[string]interface{}{"interval": 0.25}, "interval")
 	if !ok {
 		t.Fatal("remoteDurationSetting() ok = false, want true")
@@ -3165,6 +3192,7 @@ func TestRemoteDurationSettingPreservesFractionalSeconds(t *testing.T) {
 }
 
 func TestAgentIDFilePersistence(t *testing.T) {
+	t.Parallel()
 	t.Run("read returns empty when path is empty", func(t *testing.T) {
 		id, err := readAgentIDFile("")
 		if err != nil {
@@ -3240,6 +3268,7 @@ func TestAgentIDFilePersistence(t *testing.T) {
 }
 
 func TestSecureAgentStateDir(t *testing.T) {
+	t.Parallel()
 	stateDir := filepath.Join(t.TempDir(), "state")
 	if err := os.MkdirAll(stateDir, 0755); err != nil {
 		t.Fatal(err)
@@ -3295,6 +3324,7 @@ func (s *stubTypedContainerUpdater) MutateDockerContainerLifecycle(context.Conte
 }
 
 func TestLateBoundDockerUpdaterBridgesModuleWhenItComesUp(t *testing.T) {
+	t.Parallel()
 	bridge := &lateBoundDockerUpdater{}
 	containerID := strings.Repeat("a", 12)
 	expectedImageDigest := "sha256:" + strings.Repeat("1", 64)
@@ -3342,6 +3372,7 @@ func TestLateBoundDockerUpdaterBridgesModuleWhenItComesUp(t *testing.T) {
 }
 
 func TestBindDockerActionBridgeRejectsSummaryOnlyModule(t *testing.T) {
+	t.Parallel()
 	bridge := &lateBoundDockerUpdater{}
 	summaryOnly := &capabilityDockerAgent{actions: false}
 	bindDockerActionBridge(bridge, summaryOnly)
@@ -3357,6 +3388,7 @@ func TestBindDockerActionBridgeRejectsSummaryOnlyModule(t *testing.T) {
 }
 
 func TestDockerAgentImplementsTypedContainerUpdater(t *testing.T) {
+	t.Parallel()
 	// The bridge installs by structural assertion; if the Docker module's
 	// method signature drifts, updates silently refuse at runtime. Pin it.
 	var _ hostagent.DockerContainerUpdater = (*dockeragent.Agent)(nil)
@@ -3364,6 +3396,7 @@ func TestDockerAgentImplementsTypedContainerUpdater(t *testing.T) {
 }
 
 func TestAllowPlaintextHTTPFlagParsesAndDefaultsClosed(t *testing.T) {
+	t.Parallel()
 	t.Cleanup(func() { securityutil.SetOperatorPlaintextHTTPConsent(false) })
 
 	cfg, err := loadConfig([]string{"--url", "http://192.168.1.10:7655", "--token", "t"}, func(string) string { return "" })
@@ -3397,6 +3430,7 @@ func TestAllowPlaintextHTTPFlagParsesAndDefaultsClosed(t *testing.T) {
 }
 
 func TestApplyRemoteSettingsCarriesAvailabilityAssignmentsToStartup(t *testing.T) {
+	t.Parallel()
 	logger := zerolog.New(io.Discard)
 	cfg := &Config{}
 
@@ -3483,6 +3517,7 @@ func TestWireUpdaterHooksNudgesUpdaterOnNewerAckVersion(t *testing.T) {
 }
 
 func TestLoadConfigRegistryCredentialOptOut(t *testing.T) {
+	t.Parallel()
 	t.Run("default keeps host credential reads enabled", func(t *testing.T) {
 		cfg, err := loadConfig([]string{"-token", "test-token"}, func(string) string { return "" })
 		if err != nil {
@@ -3521,6 +3556,7 @@ func TestLoadConfigRegistryCredentialOptOut(t *testing.T) {
 // Failure logs carry log text off the host, so they are off unless the
 // operator turns them on with the flag or its environment variable.
 func TestLoadConfigFailureLogsAreOptIn(t *testing.T) {
+	t.Parallel()
 	cfg, err := loadConfig([]string{"-token", "test-token"}, func(string) string { return "" })
 	if err != nil {
 		t.Fatal(err)

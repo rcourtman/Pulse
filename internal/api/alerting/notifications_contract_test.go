@@ -14,6 +14,7 @@ import (
 // TestContract_WebhookSigningSecretMaskedAndPreserved pins the webhook
 // management payload contract for delivery signing secrets.
 func TestContract_WebhookSigningSecretMaskedAndPreserved(t *testing.T) {
+	t.Parallel()
 	mockMonitor := new(MockNotificationMonitor)
 	mockManager := new(MockNotificationManager)
 	mockPersistence := new(MockNotificationConfigPersistence)

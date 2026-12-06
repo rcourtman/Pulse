@@ -10,6 +10,7 @@ import (
 )
 
 func TestLoadConfigBuildsReportOnlyObserverTargets(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	tokenPath := filepath.Join(dir, "dev.token")
 	if err := os.WriteFile(tokenPath, []byte("observer-token"), 0o600); err != nil {

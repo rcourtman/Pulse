@@ -17,6 +17,7 @@ import (
 // 3. Backend preserves RateLimit=120
 // 4. GET returns RateLimit=120
 func TestRateLimitPersistence_FullRoundTrip(t *testing.T) {
+	t.Parallel()
 	// Setup mocks
 	mockMonitor := new(MockNotificationMonitor)
 	mockManager := new(MockNotificationManager)

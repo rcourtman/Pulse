@@ -26,6 +26,7 @@ import (
 )
 
 func TestNotificationHealthPendingStorageRemainsUnavailable(t *testing.T) {
+	t.Parallel()
 	monitor := new(MockNotificationMonitor)
 	manager := new(MockNotificationManager)
 	persistence := new(MockNotificationConfigPersistence)
@@ -140,6 +141,7 @@ func TestAppriseTestResponseWithholdsProviderSecrets(t *testing.T) {
 }
 
 func TestRedactSecretsFromURL(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name     string
 		input    string
@@ -429,6 +431,7 @@ func (m *MockNotificationConfigPersistence) IsEncryptionEnabled() bool {
 }
 
 func TestNotificationHandlers(t *testing.T) {
+	t.Parallel()
 	mockMonitor := new(MockNotificationMonitor)
 	mockManager := new(MockNotificationManager)
 	mockPersistence := new(MockNotificationConfigPersistence)
@@ -1170,6 +1173,7 @@ func TestNotificationHandlers(t *testing.T) {
 }
 
 func TestNotificationConfigPersistenceFailureDoesNotPublishRuntimeState(t *testing.T) {
+	t.Parallel()
 	newHandlers := func() (*NotificationHandlers, *MockNotificationManager, *MockNotificationConfigPersistence) {
 		monitor := new(MockNotificationMonitor)
 		manager := new(MockNotificationManager)
@@ -1276,6 +1280,7 @@ func TestNotificationConfigPersistenceFailureDoesNotPublishRuntimeState(t *testi
 }
 
 func TestClassifyNotificationError(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name           string
 		err            string
@@ -1378,6 +1383,7 @@ func TestClassifyNotificationError(t *testing.T) {
 }
 
 func TestWriteTestNotificationError(t *testing.T) {
+	t.Parallel()
 	t.Run("classified error returns JSON with detail", func(t *testing.T) {
 		w := httptest.NewRecorder()
 		err := fmt.Errorf("dial tcp smtp.gmail.com:587: connect: connection refused")
@@ -1407,6 +1413,7 @@ func TestWriteTestNotificationError(t *testing.T) {
 }
 
 func TestNotificationHandlers_SetMonitorConcurrentAccess(t *testing.T) {
+	t.Parallel()
 	mockMonitor1 := new(MockNotificationMonitor)
 	mockMonitor2 := new(MockNotificationMonitor)
 	h := NewNotificationHandlers(nil, mockMonitor1)
@@ -1434,6 +1441,7 @@ func TestNotificationHandlers_SetMonitorConcurrentAccess(t *testing.T) {
 // Webhook signing secrets must be masked on list reads and preserved when an
 // update echoes the masked placeholder back.
 func TestNotificationHandlersWebhookSigningSecretLifecycle(t *testing.T) {
+	t.Parallel()
 	mockMonitor := new(MockNotificationMonitor)
 	mockManager := new(MockNotificationManager)
 	mockPersistence := new(MockNotificationConfigPersistence)
@@ -1486,6 +1494,7 @@ func TestNotificationHandlersWebhookSigningSecretLifecycle(t *testing.T) {
 // All values here are synthetic; neither the response nor errors may reveal
 // a preserved credential the editor did not submit.
 func TestWebhookEditPreservesOnlyMaskedValues(t *testing.T) {
+	t.Parallel()
 	const masked = "***REDACTED***"
 	stored := notifications.WebhookConfig{ID: "edit", URL: "https://example.test/hook", Enabled: true,
 		Headers:      map[string]string{"Authorization": "synthetic-auth", "Content-Type": "text/plain", "X-Remove": "old"},
@@ -1578,6 +1587,7 @@ func TestWebhookEditPreservesOnlyMaskedValues(t *testing.T) {
 }
 
 func TestWebhookEditRejectsUnrecoverableMasks(t *testing.T) {
+	t.Parallel()
 	for _, stored := range []map[string]string{
 		{"Authorization": "***REDACTED***"},
 		{"AUTHORIZATION": "synthetic-first", "authorization": "synthetic-second"},
@@ -1606,6 +1616,7 @@ type webhookEditMonitor struct {
 }
 
 func TestNotificationIncompleteInventoryFencesReadsAndWrites(t *testing.T) {
+	t.Parallel()
 	persistence := config.NewConfigPersistence(t.TempDir())
 	old := []notifications.WebhookConfig{{ID: "saved", URL: "https://example.test/original", Enabled: true}}
 	assert.NoError(t, persistence.SaveWebhooks(old))
@@ -1657,6 +1668,7 @@ func (m *webhookEditMonitor) GetConfigPersistence() NotificationConfigPersistenc
 // edit with another saved credential, grouped firing/recovery, disable-grouping
 // flush and the persistent autonomous sender. No native Telegram is contacted.
 func TestWebhookMaskedEditPersistsAndDelivers(t *testing.T) {
+	t.Parallel()
 	for _, service := range []string{"telegram", "generic"} {
 		for _, mode := range []string{"grouped", "disable-pending-group"} {
 			t.Run(service+"/"+mode, func(t *testing.T) {
@@ -1915,6 +1927,7 @@ func TestWebhookMaskedEditPersistsAndDelivers(t *testing.T) {
 // never by discarding values typed in the same edit, and never back out in a
 // response.
 func TestWebhookMaskedValuesResolvePerKey(t *testing.T) {
+	t.Parallel()
 	newHandlers := func() (*NotificationHandlers, *MockNotificationManager, *MockNotificationConfigPersistence) {
 		monitor := new(MockNotificationMonitor)
 		manager := new(MockNotificationManager)
@@ -2067,6 +2080,7 @@ func TestWebhookMaskedValuesResolvePerKey(t *testing.T) {
 // A masked form must fail before persistence or a Test send if its saved
 // identity is missing or ambiguous. Test and Update must resolve the same map.
 func TestWebhookPlaceholderBoundaryAgreement(t *testing.T) {
+	t.Parallel()
 	for _, route := range []string{"update", "test", "create"} {
 		for _, tc := range []struct {
 			name                                                       string
@@ -2143,6 +2157,7 @@ func TestWebhookPlaceholderBoundaryAgreement(t *testing.T) {
 }
 
 func TestWebhookSavedFormTestMatchesEncryptedEdit(t *testing.T) {
+	t.Parallel()
 	type observation struct {
 		header  http.Header
 		payload string
@@ -2236,6 +2251,7 @@ func TestWebhookSavedFormTestMatchesEncryptedEdit(t *testing.T) {
 }
 
 func TestDestinationPublicationFailureRestoresDurableConfiguration(t *testing.T) {
+	t.Parallel()
 	t.Run("email", func(t *testing.T) {
 		old := notifications.EmailConfig{Enabled: true, SMTPHost: "smtp.local", SMTPPort: 587, From: "pulse@example.test", To: []string{"old@example.test"}, RateLimit: 60}
 		next := old

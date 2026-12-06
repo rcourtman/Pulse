@@ -13,18 +13,21 @@ import (
 )
 
 func TestNewAlertMonitorWrapper_Nil(t *testing.T) {
+	t.Parallel()
 	if NewAlertMonitorWrapper(nil) != nil {
 		t.Fatalf("expected nil wrapper for nil monitor")
 	}
 }
 
 func TestNewNotificationMonitorWrapper_Nil(t *testing.T) {
+	t.Parallel()
 	if NewNotificationMonitorWrapper(nil) != nil {
 		t.Fatalf("expected nil wrapper for nil monitor")
 	}
 }
 
 func TestAlertMonitorWrapper_Delegates(t *testing.T) {
+	t.Parallel()
 	monitor := &monitoring.Monitor{}
 	state := models.NewState()
 	alertManager := &alerts.Manager{}
@@ -68,6 +71,7 @@ func TestAlertMonitorWrapper_Delegates(t *testing.T) {
 }
 
 func TestNotificationMonitorWrapper_Delegates(t *testing.T) {
+	t.Parallel()
 	monitor := &monitoring.Monitor{}
 	notificationMgr := &notifications.NotificationManager{}
 	configPersist := &config.ConfigPersistence{}

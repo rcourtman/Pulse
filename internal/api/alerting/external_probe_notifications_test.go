@@ -9,6 +9,7 @@ import (
 )
 
 func TestExternalProbePushNotificationSelectsOnlyProbeLoss(t *testing.T) {
+	t.Parallel()
 	alert := &alerts.Alert{
 		ID: "alert-1",
 		Metadata: map[string]interface{}{
@@ -45,6 +46,7 @@ func TestExternalProbePushNotificationSelectsOnlyProbeLoss(t *testing.T) {
 }
 
 func TestExternalProbePushNotificationSelectsAssignedHostOffline(t *testing.T) {
+	t.Parallel()
 	alert := &alerts.Alert{
 		ID:   "host-offline-agent-1",
 		Type: alerts.HostOfflineAlertType,
@@ -67,6 +69,7 @@ func TestExternalProbePushNotificationSelectsAssignedHostOffline(t *testing.T) {
 }
 
 func TestCanonicalAlertPushNotificationCoversOrdinaryAlerts(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name     string
 		level    alerts.AlertLevel
@@ -97,6 +100,7 @@ func TestCanonicalAlertPushNotificationCoversOrdinaryAlerts(t *testing.T) {
 }
 
 func TestCanonicalAlertPushNotificationRetainsProbeSpecificSignal(t *testing.T) {
+	t.Parallel()
 	notification := CanonicalAlertPushNotification(&alerts.Alert{
 		ID:    "probe-alert",
 		Level: alerts.AlertLevelWarning,
