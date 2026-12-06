@@ -443,7 +443,15 @@ cancellations. For TrueNAS, successful scheduled reads update Prometheus poll
 success, duration, and freshness metrics only after the matching provider's
 inventory batch reaches the org cache (dropping reads whose provider was
 replaced before publication and keeping the original read timestamp and
-duration).
+duration). For vSphere, `pulse_monitor_vmware_poll_results_total`
+(`result="published"`, `"timeout"`, or `"error"`, process-wide with no
+connection or workspace labels) pairs with
+`pulse_monitor_poll_inflight{instance_type="vmware"}`: `published` counts
+inventory accepted into the cache (even when optional reads are missing),
+`timeout` covers poll deadlines and transport timeouts, `error` covers other
+recorded failures, manual connection tests and canceled or provider-replaced
+passes do not count, and per-vCenter freshness must still be checked per
+connection.
 Once cancellation is observed, the retired planner also stops
 starting further provider roster or cadence reads between providers without
 pretending to cancel a callback already in flight. Under `POLL_TASK_WORKERS`,

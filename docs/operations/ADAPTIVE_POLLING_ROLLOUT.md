@@ -104,7 +104,14 @@ not appear idle. TrueNAS successful scheduled reads also wait to update
 `pulse_monitor_poll_total`, `pulse_monitor_poll_last_success_timestamp`, and
 `pulse_monitor_poll_staleness_seconds` until the matching provider's inventory
 batch reaches the org cache (dropping reads whose provider was replaced before
-publication while keeping the original read timestamp and duration). In
+publication while keeping the original read timestamp and duration). For
+vSphere, pair `pulse_monitor_vmware_poll_results_total` (`result="published"`,
+`"timeout"`, or `"error"`, process-wide without connection or workspace labels)
+with `pulse_monitor_poll_inflight{instance_type="vmware"}`: `published` counts
+accepted cache publications even when optional reads are missing, `timeout`
+covers poll deadlines and transport timeouts, `error` covers other recorded
+failures, manual tests and canceled or replaced passes do not count, and
+per-vCenter freshness still requires checking each connection separately. In
 `pulse_monitor_poll_errors_total`, `error_type="timeout"` covers both poll
 context deadlines and typed socket or DNS transport timeouts even when wrapped
 as connection or API errors, while `error_type="canceled"` stays reserved for

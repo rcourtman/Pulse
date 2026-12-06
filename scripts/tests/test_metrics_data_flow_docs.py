@@ -253,9 +253,22 @@ class MetricsDataFlowDocsTests(unittest.TestCase):
             "keeping healthy rows unsubscribed from the clock",
             'aria-live="off"',
             "TrueNAS poll-success and freshness metrics publish only after accepted provider batches pass inventory publication, preserving the original read timestamp and duration",
+            'vSphere pairs `pulse_monitor_poll_inflight{instance_type="vmware"}` with process-wide `pulse_monitor_vmware_poll_results_total` by `result="published"`, `"timeout"`, or `"error"` — counting accepted cache publications even with optional reads missing, excluding manual connection tests and canceled or provider-replaced passes, and leaving per-vCenter freshness to each connection\'s own status and readings',
         ):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, guide_norm)
+
+        metrics_src = (ROOT / "internal/monitoring/metrics.go").read_text(
+            encoding="utf-8"
+        )
+        vmware_poller_src = (
+            ROOT / "internal/monitoring/vmware_poller.go"
+        ).read_text(encoding="utf-8")
+        self.assertIn('Name:      "vmware_poll_results_total"', metrics_src)
+        self.assertIn(
+            'getPollMetrics().vmwarePollResults.WithLabelValues("published").Inc()',
+            vmware_poller_src,
+        )
 
 
 if __name__ == "__main__":
