@@ -142,13 +142,14 @@ In **Settings → System → Updates**:
 
 | Setting | Description |
 |---------|-------------|
-| **Update Channel** | Stable (recommended for production) or Preview (opt-in beta builds and release candidates) |
-| **Automatic Stable Updates** | Allow unattended stable updates on supported host installations with an installed update timer |
+| **Update Channel** | Stable (recommended for production) or Preview (`rc`, opt-in alpha/beta/release-candidate builds and newer stable releases) |
+| **Automatic Updates** | Allow unattended overnight updates on supported systemd and Proxmox VE host installations |
 
-The update timer must already be installed and enabled for unattended updates.
-Saving the UI preference does not provision or start a missing timer. Check the
-existing deployment rather than editing `system.json` or creating another
-update service to make the preference take effect.
+Unattended updates use one of two host mechanisms, detected automatically and reported by `GET /api/system/settings` under `autoUpdateCapability`:
+
+- **Community systemd / Proxmox VE hosts (`mechanism: "systemd_timer"`):** uses the installed systemd timer (`pulse-update.timer`, daily at `02:00` plus up to 4 hours of random delay) and host helper `/usr/local/bin/pulse-auto-update.sh` (or `<service>-auto-update.sh`). Saving the UI preference does not provision or start a missing timer. Check the existing deployment rather than editing `system.json` or creating another update service to make the preference take effect. Current helpers declare `PULSE_AUTO_UPDATE_CHANNELS="stable rc"` and support both **Stable** and opt-in **Preview** (`rc`) runs. Older helpers report `previewReason: "helper_outdated"` and remain stable-only until refreshed by the server installer.
+- **Activated Pulse Pro systemd / Proxmox VE hosts (`mechanism: "in_app"`):** uses Pulse Pro's built-in in-process overnight updater through the authenticated license download broker rather than `pulse-update.timer` or `pulse-auto-update.sh`. It requires an activated Pro license and a writable binary directory (`pro_not_activated` or `binary_not_writable` otherwise). Once per day inside a deterministic per-install slot between `02:00` and `06:00` local time (persisted in `pro-auto-update-state.json` under `PULSE_DATA_DIR`), it checks the selected channel (`stable` or opt-in `rc`), skips major upgrades automatically, verifies the Pro edition binary, signature, and checksum, drains active work before replacing the binary, and suppresses a release that fails to apply or fails to start on restart (`suppressedVersion`) until a newer release ships.
+- **Unsupported hosts and host veto:** **Automatic Updates** is disabled in the UI with a specific reason for Docker (`docker`), source builds (`source_build`), unsupported deployments (`unsupported_deployment`), missing or disabled timers (`timer_not_installed`, `timer_disabled`), missing host helpers (`helper_missing`), and the host-level environment veto (`env_disabled`). Setting `PULSE_DISABLE_AUTO_UPDATE=true` (also accepts `1` or `yes`) on the server host disables unattended updates for both Community and Pulse Pro installations and makes `POST /api/system/settings/update` reject enabling `autoUpdateEnabled` with HTTP `409` (`env_locked`).
 
 For a failed or uncertain unattended update, use
 [timer-only containment](#pause-further-unattended-attempts-without-stopping-pulse)
@@ -156,18 +157,20 @@ to pause further scheduled attempts without stopping Pulse.
 
 ### Stored Settings (system.json)
 
-Auto-update preferences are stored in `system.json` and edited via the UI.
+Auto-update preferences are stored in `system.json` and edited via the UI:
 
 ```json
 {
   "autoUpdateEnabled": false,
+  "autoUpdatePreviewConsent": false,
+  "autoUpdateProConsent": false,
   "updateChannel": "stable"
 }
 ```
 
-**Note:** The update schedule itself lives in the systemd timer (daily at 02:00 plus up to 4 hours of random delay), not in `system.json`. The legacy `autoUpdateCheckInterval` and `autoUpdateTime` fields were never consumed by anything and are ignored if present in older files.
+**Note:** Switching from **Stable** to **Preview** (`rc`) resets **Automatic Updates** to off so dormant `rc` configurations never self-activate. Explicit opt-in saves `autoUpdatePreviewConsent: true` for Preview runs and `autoUpdateProConsent: true` for Pulse Pro's built-in updater alongside `autoUpdateEnabled: true`. The schedule itself is not configurable in `system.json` (Community uses the systemd timer `pulse-update.timer`, and Pulse Pro uses its deterministic `02:00`–`06:00` local overnight slot). The legacy `autoUpdateCheckInterval` and `autoUpdateTime` fields are ignored if present in older files.
 
-**Channel policy note:** `stable` is the default and only recommended channel for paid or production environments. `rc` remains the internal channel key, but the user-facing meaning is an explicit pre-release preview path. In v6, unattended systemd auto-updates remain `stable`-only even if `updateChannel` is set to `rc`.
+**Channel policy note:** `stable` is the default and only recommended channel for paid or production environments. `rc` remains the internal channel key for the **Preview** channel. Keep Preview installs on test or staging environments.
 
 ## Manual Update Methods
 
@@ -623,9 +626,14 @@ separately recorded enabled and active states through the existing deployment:
 enable only if previously enabled, and start only if previously active. Do not
 unmask a unit, enable a previously disabled timer or create a second schedule.
 A paused timer does not undo the saved
-**Automatic Stable Updates** preference; restoring the schedule may allow the
-next stable update. Keep configuration, keys, history and backups private and
-preserved until recovery is verified.
+**Automatic Updates** preference, so restoring the schedule may allow the
+next stable update (or opted-in Preview update). On **Pulse Pro** systemd or
+Proxmox VE installations, which run Pulse Pro's built-in overnight updater
+instead of `pulse-update.timer`, pause further unattended attempts by switching
+**Automatic Updates** off in **Settings → System → Updates** or setting
+`PULSE_DISABLE_AUTO_UPDATE=true` in the server service environment (which also
+vetoes Community timer runs). Keep configuration, keys, history and backups
+private and preserved until recovery is verified.
 
 ### Service won't restart after update
 
