@@ -656,9 +656,18 @@ backup-collection gates before changing PBS permissions or recreating tokens:
 
 To see why Pulse did not start a scan, temporarily select **Debug** in
 **Settings → Support → System Logs** and filter for `Skipping PBS backup polling
-this cycle`. Match the `instance` and read the `reason`. A scheduled next run
-or a scan already in progress is not a collection failure. Return the log
-level to its previous setting once you have the reason.
+this cycle`. Match the `instance` and read the `reason`:
+
+- **Disabled scope or global polling:** `backup collection disabled for this
+  connection`, `datastore monitoring disabled for this connection`, or `backup
+  polling globally disabled`.
+- **Normal cadence or an active scan:** `next run scheduled for ...`, `a backup
+  scan is already in progress`, or `backup polling schedule changed`. None of
+  these is a collection failure.
+- **Connection reload or shutdown:** `PBS client is no longer current` or
+  `monitoring runtime has stopped`.
+
+Return the log level to its previous setting once you have the reason.
 
 ### Stale PBS readings and unread datastore capacity
 
@@ -721,9 +730,15 @@ polls from retained snapshots and unread datastores:
   `(PBS)`/`(PVE)`, falling back to `(no report for <age>)` or `(no reading time
   reported)` when a source has no delivery timestamp, and summarising any
   remainder as `and <N> more source` / `and <N> more sources`). The page also
-  keeps `· Stale data` header cues on **Backup health** and **Backup jobs**, and
-  scoped stale cues and drawer notices on affected **Coverage** and **By date**
-  rows while leaving unaffected fresh sources intact. See
+  keeps `· Stale data` header cues on **Backup health** and **Backup jobs**
+  whose tooltips tick live in lockstep with the banner, and scoped live-ticking
+  stale cues (`Stale · <age>`, `Stale data`, or compact `Stale` on phones) and
+  drawer notices (`aria-live="off"` inside `role="status"`) on affected
+  **Coverage** and **By date** rows derived from validated
+  `sourceStatus.{proxmox,pbs}.lastSeen` timestamps (sorting multi-source notices
+  never-read and longest-silence first, ignoring unset pre-2000 zero timestamps,
+  and keeping healthy tables unsubscribed from the clock) while leaving
+  unaffected fresh sources intact. See
   [Stale Proxmox backup telemetry](RECOVERY.md#stale-proxmox-backup-telemetry).
 
 ### PBS CPU and memory alerts
