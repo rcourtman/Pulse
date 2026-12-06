@@ -233,5 +233,35 @@ describe('AlertHistoryTableAlertRow', () => {
     const { container } = renderRow(historyItem({}));
 
     expect(container.querySelector('td.alert-history-timestamp-column')).not.toBeNull();
+    const timeEl = container.querySelector('td.alert-history-timestamp-column time');
+    expect(timeEl).not.toBeNull();
+    expect(timeEl).toHaveAttribute('datetime', '2026-10-06T18:30:00Z');
+  });
+
+  it('ticks active row duration live while keeping resolved row duration fixed', () => {
+    const activeView = renderRow(historyItem({ status: 'active', duration: '30m' }));
+    const activeDuration = activeView.container.querySelector(
+      '[data-alert-history-cell="duration"]',
+    );
+    expect(activeDuration).toHaveTextContent('30m');
+
+    vi.advanceTimersByTime(15 * 60 * 1000);
+    expect(activeDuration).toHaveTextContent('45m');
+    activeView.unmount();
+
+    const resolvedView = renderRow(
+      historyItem({
+        status: 'resolved',
+        endTime: '2026-10-06T18:50:00Z',
+        duration: '20m',
+      }),
+    );
+    const resolvedDuration = resolvedView.container.querySelector(
+      '[data-alert-history-cell="duration"]',
+    );
+    expect(resolvedDuration).toHaveTextContent('20m');
+
+    vi.advanceTimersByTime(15 * 60 * 1000);
+    expect(resolvedDuration).toHaveTextContent('20m');
   });
 });

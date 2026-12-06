@@ -96,11 +96,23 @@ export function AlertHistoryFrequencyCard(props: AlertHistoryFrequencyCardProps)
     window.addEventListener('resize', handleResize);
     onCleanup(() => {
       window.removeEventListener('resize', handleResize);
+      hideTooltip();
       if (scrollSyncRafId !== undefined) {
         cancelAnimationFrame(scrollSyncRafId);
         scrollSyncRafId = undefined;
       }
     });
+  });
+
+  const selectedBucketSummary = createMemo(() => {
+    const selectedIndex = props.state.selectedBarIndex();
+    if (selectedIndex === null) return '';
+    const trends = props.state.alertTrends();
+    const count = trends.buckets[selectedIndex];
+    if (typeof count !== 'number') return '';
+    const countLabel = getAlertBucketCountLabel(count);
+    const breakdown = formatSeverityBreakdown(trends.severityBuckets?.[selectedIndex]);
+    return breakdown ? `${countLabel} (${breakdown})` : countLabel;
   });
 
   createEffect(() => {
@@ -127,9 +139,19 @@ export function AlertHistoryFrequencyCard(props: AlertHistoryFrequencyCardProps)
         <div class="flex flex-col items-start gap-2 sm:items-end">
           <Show when={props.state.selectedBucketDetails()}>
             {(selection) => (
-              <div class={alertFrequencySelectionPresentation().containerClass}>
+              <div
+                class={alertFrequencySelectionPresentation().containerClass}
+                data-alert-frequency-selection
+              >
                 <span class={alertFrequencySelectionPresentation().labelClass}>Filtered Range</span>
                 <span class="font-mono text-[11px]">{selection().rangeLabel}</span>
+                <Show when={selectedBucketSummary()}>
+                  {(summary) => (
+                    <span class="text-[11px] font-medium" data-alert-frequency-selection-summary>
+                      · {summary()}
+                    </span>
+                  )}
+                </Show>
               </div>
             )}
           </Show>
@@ -239,14 +261,32 @@ export function AlertHistoryFrequencyCard(props: AlertHistoryFrequencyCardProps)
                           `${bucketDurationText} period`,
                           bucketRangeLabel,
                         ].join('\n');
+                        const openBucketTooltip = (event: MouseEvent | FocusEvent) => {
+                          const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
+                          showTooltip(tooltipContent, rect.left + rect.width / 2, rect.top, {
+                            align: 'center',
+                            direction: 'up',
+                          });
+                        };
 
                         return (
                           <button
                             type="button"
                             data-alert-frequency-bucket={index}
-                            class="relative flex h-12 min-w-6 flex-1 cursor-pointer items-end rounded-xs focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-inset"
+                            class="relative flex h-12 min-w-6 flex-1 cursor-pointer items-end rounded-xs transition-colors hover:bg-surface-hover/80 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-inset"
+                            classList={{
+                              'bg-blue-500/15 ring-1 ring-blue-500/60 dark:bg-blue-400/20 dark:ring-blue-400/60':
+                                isSelected(),
+                            }}
                             aria-pressed={isSelected()}
                             aria-label={`${breakdown ? `${countLabel} (${breakdown})` : countLabel} between ${bucketRangeLabel}`}
+                            onMouseEnter={openBucketTooltip}
+                            onMouseLeave={() => hideTooltip()}
+                            onFocus={openBucketTooltip}
+                            onBlur={() => hideTooltip()}
+                            onKeyDown={(event) => {
+                              if (event.key === 'Escape') hideTooltip();
+                            }}
                             onClick={() =>
                               props.state.setSelectedBarIndex(
                                 index === props.state.selectedBarIndex() ? null : index,
@@ -259,19 +299,6 @@ export function AlertHistoryFrequencyCard(props: AlertHistoryFrequencyCardProps)
                               class="relative flex w-full flex-col-reverse overflow-hidden rounded-xs"
                               classList={{ 'ring-2 ring-blue-500/60': isSelected() }}
                               style={{ height: `${pixelHeight}px` }}
-                              title={bucketRangeLabel}
-                              onMouseEnter={(event) => {
-                                if (value <= 0) {
-                                  hideTooltip();
-                                  return;
-                                }
-                                const rect = event.currentTarget.getBoundingClientRect();
-                                showTooltip(tooltipContent, rect.left + rect.width / 2, rect.top, {
-                                  align: 'center',
-                                  direction: 'up',
-                                });
-                              }}
-                              onMouseLeave={() => hideTooltip()}
                             >
                               <For
                                 each={SEVERITY_ORDER.filter(

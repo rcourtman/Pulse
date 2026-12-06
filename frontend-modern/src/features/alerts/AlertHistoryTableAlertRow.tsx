@@ -11,7 +11,7 @@ import {
 import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 
 import { AlertHistoryItemActions } from './AlertHistoryItemActions';
-import { getAlertHistoryRowCopy } from './alertHistoryModel';
+import { getAlertHistoryRowCopy, resolveAlertHistoryRowDuration } from './alertHistoryModel';
 import { AlertResourceIncidentsPanel } from './AlertResourceIncidentsPanel';
 import type { AlertHistoryState } from './useAlertHistoryState';
 
@@ -30,6 +30,28 @@ const ALERT_HISTORY_MESSAGE_TEXT_CLASS =
 const ALERT_HISTORY_RESOURCE_TEXT_CLASS =
   'line-clamp-2 @min-[50rem]:line-clamp-1 whitespace-normal wrap-break-word text-base-content';
 
+// Mounted only for open rows so resolved history rows never subscribe to the
+// shared relative-time clock.
+function LiveAlertHistoryRowMessage(props: { alert: AlertHistoryAlert }) {
+  const now = useRelativeTimeNow();
+  const descriptionCopy = () => getAlertHistoryRowCopy(props.alert, now, { subjectFree: true });
+
+  return (
+    <div
+      class={ALERT_HISTORY_MESSAGE_TEXT_CLASS}
+      data-alert-history-cell="message"
+      title={descriptionCopy().title}
+    >
+      {descriptionCopy().text}
+    </div>
+  );
+}
+
+function LiveAlertHistoryRowDuration(props: { alert: AlertHistoryAlert }) {
+  const now = useRelativeTimeNow();
+  return <>{resolveAlertHistoryRowDuration(props.alert, now)}</>;
+}
+
 interface AlertHistoryTableAlertRowProps {
   alert: AlertHistoryAlert;
   state: AlertHistoryState;
@@ -39,10 +61,7 @@ export function AlertHistoryTableAlertRow(props: AlertHistoryTableAlertRowProps)
   const rowKey = () => props.state.getIncidentRowKey(props.alert);
   const historyStatusPresentation = () =>
     getAlertHistoryStatusPresentation(props.alert.status, { compact: true });
-  // An open threshold alert's live reading turns stale when evaluations stop,
-  // so it rechecks on the shared clock; the last breach moves to the hover.
-  const now = useRelativeTimeNow();
-  const descriptionCopy = () => getAlertHistoryRowCopy(props.alert, now, { subjectFree: true });
+  const recordedCopy = () => getAlertHistoryRowCopy(props.alert, undefined, { subjectFree: true });
 
   return (
     <>
@@ -53,7 +72,9 @@ export function AlertHistoryTableAlertRow(props: AlertHistoryTableAlertRowProps)
           class={`${getPlatformTableCellClassForKind('text')} alert-history-timestamp-column font-mono whitespace-nowrap text-muted`}
           title={props.state.formatAlertRowTimestamp(props.alert.startTime)}
         >
-          {props.state.formatAlertRowTime(props.alert.startTime)}
+          <time dateTime={props.alert.startTime}>
+            {props.state.formatAlertRowTime(props.alert.startTime)}
+          </time>
         </TableCell>
 
         {/* The row has no disclosure of its own, so the two cells that say
@@ -88,19 +109,29 @@ export function AlertHistoryTableAlertRow(props: AlertHistoryTableAlertRowProps)
         </TableCell>
 
         <TableCell class={getPlatformTableCellClassForKind('text')}>
-          <div
-            class={ALERT_HISTORY_MESSAGE_TEXT_CLASS}
-            data-alert-history-cell="message"
-            title={descriptionCopy().title}
+          <Show
+            when={props.alert.liveAlert}
+            fallback={
+              <div
+                class={ALERT_HISTORY_MESSAGE_TEXT_CLASS}
+                data-alert-history-cell="message"
+                title={recordedCopy().title}
+              >
+                {recordedCopy().text}
+              </div>
+            }
           >
-            {descriptionCopy().text}
-          </div>
+            <LiveAlertHistoryRowMessage alert={props.alert} />
+          </Show>
         </TableCell>
 
         <TableCell
           class={`${getPlatformTableCellClassForKind('numeric-value')} alert-history-context-column text-muted`}
+          data-alert-history-cell="duration"
         >
-          {props.alert.duration}
+          <Show when={props.alert.status === 'active'} fallback={props.alert.duration}>
+            <LiveAlertHistoryRowDuration alert={props.alert} />
+          </Show>
         </TableCell>
 
         <TableCell class={getPlatformTableCellClassForKind('badge')}>

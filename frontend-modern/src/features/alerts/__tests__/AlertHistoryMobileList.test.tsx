@@ -347,4 +347,49 @@ describe('AlertHistoryMobileList changing history', () => {
     expect(closeResourceIncidentPanel).toHaveBeenCalledOnce();
     expect(screen.getByTestId('alert-history-mobile-list')).toHaveFocus();
   });
+
+  it('ticks active card duration live while keeping resolved cards static and renders semantic time', () => {
+    vi.useFakeTimers();
+    const now = Date.parse('2026-08-04T15:00:00.000Z');
+    vi.setSystemTime(now);
+    try {
+      const { setGroupedAlerts, state } = createState();
+      setGroupedAlerts([
+        {
+          label: 'Today (August 4th)',
+          fullLabel: 'Today, August 4th 2026',
+          alerts: [
+            {
+              id: 'active-1',
+              source: 'alert',
+              resourceId: 'node-1',
+              resourceName: 'pve-production-01',
+              resourceType: 'node',
+              title: 'CPU',
+              description: 'CPU high',
+              severity: 'critical',
+              status: 'active',
+              duration: '30m',
+              startTime: '2026-08-04T14:30:00.000Z',
+              node: 'pve-production-01',
+              nodeDisplayName: 'Production cluster',
+              rawAlertType: 'cpu',
+            },
+          ],
+        },
+      ]);
+
+      const { container } = render(() => <AlertHistoryMobileList state={state} />);
+      const timeEl = container.querySelector('time');
+      expect(timeEl).not.toBeNull();
+      expect(timeEl).toHaveAttribute('datetime', '2026-08-04T14:30:00.000Z');
+      const durationEl = container.querySelector('[data-alert-history-cell="duration"]');
+      expect(durationEl).toHaveTextContent('30m');
+
+      vi.advanceTimersByTime(15 * 60 * 1000);
+      expect(durationEl).toHaveTextContent('45m');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

@@ -89,18 +89,10 @@ export function IncidentTimelinePanel(props: IncidentTimelinePanelProps) {
                   </span>
                 </Show>
                 <Show when={formatIncidentEvidenceTime(loadedTimeline().openedAt)}>
-                  <span>
-                    {getAlertTimelineOpenedAtLabel(
-                      formatIncidentEvidenceTime(loadedTimeline().openedAt)!,
-                    )}
-                  </span>
+                  {(openedAt) => <span>{getAlertTimelineOpenedAtLabel(openedAt())}</span>}
                 </Show>
-                <Show when={loadedTimeline().closedAt}>
-                  <span>
-                    {getAlertTimelineClosedAtLabel(
-                      new Date(loadedTimeline().closedAt as string).toLocaleString(),
-                    )}
-                  </span>
+                <Show when={formatIncidentEvidenceTime(loadedTimeline().closedAt)}>
+                  {(closedAt) => <span>{getAlertTimelineClosedAtLabel(closedAt())}</span>}
                 </Show>
               </div>
             </div>

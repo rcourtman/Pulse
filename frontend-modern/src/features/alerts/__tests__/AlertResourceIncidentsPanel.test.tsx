@@ -370,4 +370,55 @@ describe('AlertResourceIncidentsPanel', () => {
     await fireEvent.click(hideToggle);
     expect(screen.queryByText('Connectivity incident opened')).not.toBeInTheDocument();
   });
+
+  it('omits Go zero-time and invalid closedAt timestamps instead of rendering year 1 or Invalid Date', () => {
+    render(() => (
+      <AlertResourceIncidentsPanel
+        state={
+          {
+            resourceIncidentPanel: () => ({ resourceId: 'node-1', resourceName: 'Node 1' }),
+            resourceIncidents: () => ({
+              'node-1': [
+                {
+                  id: 'incident-zero',
+                  alertType: 'cpu',
+                  level: 'warning',
+                  status: 'resolved',
+                  acknowledged: false,
+                  openedAt: '2026-08-21T09:00:00Z',
+                  closedAt: '0001-01-01T00:00:00Z',
+                  message: 'Zero close timestamp',
+                  events: [],
+                },
+                {
+                  id: 'incident-invalid',
+                  alertType: 'memory',
+                  level: 'warning',
+                  status: 'resolved',
+                  acknowledged: false,
+                  openedAt: '2026-08-21T09:00:00Z',
+                  closedAt: 'not-a-date',
+                  message: 'Invalid close timestamp',
+                  events: [],
+                },
+              ],
+            }),
+            resourceIncidentError: () => ({}),
+            resourceIncidentLoading: () => ({ 'node-1': false }),
+            expandedResourceIncidentIds: () => new Set<string>(),
+            resourceIncidentEventFilters: () => new Set<string>(),
+            setResourceIncidentEventFilters: vi.fn(),
+            refreshResourceIncidentPanel: vi.fn(),
+            setResourceIncidentPanel: vi.fn(),
+            toggleResourceIncidentDetails: vi.fn(),
+          } as any
+        }
+      />
+    ));
+
+    expect(screen.getByText('Zero close timestamp')).toBeVisible();
+    expect(screen.getByText('Invalid close timestamp')).toBeVisible();
+    expect(screen.queryByText(/^closed /)).toBeNull();
+    expect(screen.queryByText(/Invalid Date/)).toBeNull();
+  });
 });

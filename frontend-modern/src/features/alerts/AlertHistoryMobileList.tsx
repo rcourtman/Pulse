@@ -8,7 +8,7 @@ import {
 } from '@/utils/alertIncidentPresentation';
 
 import { AlertHistoryItemActions } from './AlertHistoryItemActions';
-import { getAlertHistoryRowCopy } from './alertHistoryModel';
+import { getAlertHistoryRowCopy, resolveAlertHistoryRowDuration } from './alertHistoryModel';
 import { PlatformWindowedList } from '@/features/platformPage/PlatformWindowedList';
 import { getGroupSummaryLabel } from './AlertHistoryTableGroupRow';
 import {
@@ -32,13 +32,36 @@ type AlertHistoryMobileItem =
   | { kind: 'group'; key: string; group: AlertHistoryGroup }
   | { kind: 'alert'; key: string; alert: AlertHistoryAlert };
 
+// Mounted only for active cards so resolved history cards do not subscribe to
+// the shared relative-time clock.
+function LiveMobileAlertDescription(props: { alert: AlertHistoryAlert }) {
+  const now = useRelativeTimeNow();
+  const descriptionCopy = () => getAlertHistoryRowCopy(props.alert, now);
+
+  return (
+    <>
+      <p class="mt-2 text-xs leading-relaxed text-base-content">{descriptionCopy().text}</p>
+      {/* A phone has no hover, so what clears the alert and its last
+          breach stay visible under the live reading. */}
+      <Show when={descriptionCopy().detail}>
+        {(detail) => <p class="mt-0.5 text-xs leading-relaxed text-muted">{detail()}</p>}
+      </Show>
+      <Show when={descriptionCopy().lastBreach}>
+        {(lastBreach) => <p class="mt-0.5 text-xs leading-relaxed text-muted">{lastBreach()}</p>}
+      </Show>
+    </>
+  );
+}
+
+function LiveMobileAlertDuration(props: { alert: AlertHistoryAlert }) {
+  const now = useRelativeTimeNow();
+  return <>{resolveAlertHistoryRowDuration(props.alert, now)}</>;
+}
+
 export function AlertHistoryMobileList(props: AlertHistoryMobileListProps) {
   const [investigation, setInvestigation] = createSignal<MobileAlertHistoryInvestigation | null>(
     null,
   );
-  // Open threshold alerts lead with their live reading, which turns stale when
-  // evaluations stop, so it rechecks on the shared clock.
-  const now = useRelativeTimeNow();
 
   const mobileItems = createMemo<AlertHistoryMobileItem[]>(() => {
     const items: AlertHistoryMobileItem[] = [];
@@ -225,7 +248,7 @@ export function AlertHistoryMobileList(props: AlertHistoryMobileListProps) {
             const alert = item.alert;
             const rowKey = () => props.state.getIncidentRowKey(alert);
             const status = () => getAlertHistoryStatusPresentation(alert.status);
-            const descriptionCopy = () => getAlertHistoryRowCopy(alert, now);
+            const recordedCopy = () => getAlertHistoryRowCopy(alert);
 
             return (
               <article
@@ -255,18 +278,15 @@ export function AlertHistoryMobileList(props: AlertHistoryMobileListProps) {
                   </div>
                 </div>
 
-                <p class="mt-2 text-xs leading-relaxed text-base-content">
-                  {descriptionCopy().text}
-                </p>
-                {/* A phone has no hover, so what clears the alert and its last
-                    breach stay visible under the live reading. */}
-                <Show when={descriptionCopy().detail}>
-                  {(detail) => <p class="mt-0.5 text-xs leading-relaxed text-muted">{detail()}</p>}
-                </Show>
-                <Show when={descriptionCopy().lastBreach}>
-                  {(lastBreach) => (
-                    <p class="mt-0.5 text-xs leading-relaxed text-muted">{lastBreach()}</p>
-                  )}
+                <Show
+                  when={alert.liveAlert}
+                  fallback={
+                    <p class="mt-2 text-xs leading-relaxed text-base-content">
+                      {recordedCopy().text}
+                    </p>
+                  }
+                >
+                  <LiveMobileAlertDescription alert={alert} />
                 </Show>
                 <Show when={alert.closeDetail}>
                   {(detail) => <p class="mt-1 text-xs leading-relaxed text-muted">{detail()}</p>}
@@ -275,16 +295,22 @@ export function AlertHistoryMobileList(props: AlertHistoryMobileListProps) {
                 <dl class="mt-3 grid grid-cols-3 gap-2 text-[10px] text-muted">
                   <div>
                     <dt class="uppercase tracking-wide">Time</dt>
-                    <dd
-                      class="mt-0.5 font-mono text-base-content"
-                      title={props.state.formatAlertRowTimestamp(alert.startTime)}
-                    >
-                      {props.state.formatAlertRowTime(alert.startTime)}
+                    <dd class="mt-0.5 font-mono text-base-content">
+                      <time
+                        dateTime={alert.startTime}
+                        title={props.state.formatAlertRowTimestamp(alert.startTime)}
+                      >
+                        {props.state.formatAlertRowTime(alert.startTime)}
+                      </time>
                     </dd>
                   </div>
                   <div>
                     <dt class="uppercase tracking-wide">Duration</dt>
-                    <dd class="mt-0.5 text-base-content">{alert.duration}</dd>
+                    <dd class="mt-0.5 text-base-content" data-alert-history-cell="duration">
+                      <Show when={alert.status === 'active'} fallback={alert.duration}>
+                        <LiveMobileAlertDuration alert={alert} />
+                      </Show>
+                    </dd>
                   </div>
                   <div class="min-w-0">
                     <dt class="uppercase tracking-wide">Node</dt>

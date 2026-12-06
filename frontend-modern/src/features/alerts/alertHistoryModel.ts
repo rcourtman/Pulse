@@ -134,6 +134,20 @@ export function formatAlertHistoryDuration(startTime: string, endTime?: string, 
   return `${minutes}m`;
 }
 
+// Active rows stay open while History is viewed, so their ongoing duration
+// ticks from the shared clock instead of freezing at mount time. Closed rows
+// keep their recorded span without reading the clock.
+export function resolveAlertHistoryRowDuration(
+  item: Pick<HistoryItem, 'status' | 'startTime' | 'duration'>,
+  now: () => number = Date.now,
+): string {
+  if (item.status !== 'active') return item.duration;
+  if (!item.startTime || item.startTime.startsWith('0001-')) return item.duration;
+  const start = new Date(item.startTime).getTime();
+  if (!Number.isFinite(start)) return item.duration;
+  return formatAlertHistoryDuration(item.startTime, undefined, now());
+}
+
 export function formatAlertBucketRange(startMs: number, endMs: number, locale: string) {
   const start = new Date(startMs);
   const end = new Date(endMs);
