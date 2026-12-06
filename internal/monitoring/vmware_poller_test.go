@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -16,7 +18,9 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
+	"github.com/stretchr/testify/require"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
 	"github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
@@ -72,6 +76,7 @@ func TestVMwarePollInflightIncludesInventoryPublication(t *testing.T) {
 		releaseRecords: make(chan struct{}),
 	}
 	poller.providersByOrg["default"] = map[string]vmwarePollerProvider{"fixture": provider}
+	before := scrapeVMwarePollResults(t)
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
@@ -90,12 +95,121 @@ func TestVMwarePollInflightIncludesInventoryPublication(t *testing.T) {
 		t.Fatal("poll did not reach inventory publication")
 	}
 	assertPlatformPollInflight(t, "vmware", 1)
+	assertVMwarePollResultDelta(t, before, nil)
 	close(provider.releaseRecords)
 	released = true
 	<-done
 	assertPlatformPollInflight(t, "vmware", 0)
+	assertVMwarePollResultDelta(t, before, map[string]float64{"published": 1})
 	if records := poller.GetCurrentRecordsForOrg("default"); len(records) != 1 {
 		t.Fatalf("published inventory has %d records, want one host", len(records))
+	}
+}
+
+func scrapeVMwarePollResults(t *testing.T) map[string]float64 {
+	t.Helper()
+	getPollMetrics()
+	families, err := prometheus.DefaultGatherer.Gather()
+	require.NoError(t, err)
+	results := make(map[string]float64, 3)
+	for _, family := range families {
+		if family.GetName() != "pulse_monitor_vmware_poll_results_total" {
+			continue
+		}
+		for _, metric := range family.GetMetric() {
+			labels := metric.GetLabel()
+			require.Len(t, labels, 1, "vSphere poll results must not expose connection or tenant identities")
+			require.Equal(t, "result", labels[0].GetName())
+			require.NotNil(t, metric.GetCounter())
+			results[labels[0].GetValue()] = metric.GetCounter().GetValue()
+		}
+	}
+	require.ElementsMatch(t, []string{"published", "timeout", "error"}, slices.Collect(maps.Keys(results)))
+	return results
+}
+
+func assertVMwarePollResultDelta(t *testing.T, before, want map[string]float64) {
+	t.Helper()
+	after := scrapeVMwarePollResults(t)
+	for result, count := range after {
+		require.Equal(t, want[result], count-before[result], "vSphere result %q", result)
+	}
+}
+
+type vmwareProviderWithRefresh struct {
+	vmwarePollerProvider
+	refresh func(context.Context) error
+}
+
+func (p *vmwareProviderWithRefresh) Refresh(ctx context.Context) error {
+	return p.refresh(ctx)
+}
+
+func TestVMwarePollResultsDistinguishFailureRecoveryAndDiscard(t *testing.T) {
+	previous := vmware.IsFeatureEnabled()
+	vmware.SetFeatureEnabled(true)
+	t.Cleanup(func() { vmware.SetFeatureEnabled(previous) })
+	t.Setenv("PULSE_VMWARE_POLL_TIMEOUT", "1s")
+	const org, id = "synthetic-org", "synthetic-connection"
+	poller := NewVMwarePoller(nil, time.Minute)
+	provider := &vmwareProviderWithRefresh{
+		vmwarePollerProvider: vmware.NewProvider(vmware.InventorySnapshot{
+			ConnectionID: id,
+			Hosts:        []vmware.InventoryHost{{Host: "host-1", Name: "esxi-01"}},
+		}),
+	}
+	poller.providersByOrg[org] = map[string]vmwarePollerProvider{id: provider}
+	before := scrapeVMwarePollResults(t)
+
+	provider.refresh = func(ctx context.Context) error {
+		<-ctx.Done()
+		return &vmware.ConnectionError{Category: "network", Message: "synthetic redacted deadline"}
+	}
+	synctest.Test(t, func(t *testing.T) { poller.pollAll(t.Context()) })
+	assertVMwarePollResultDelta(t, before, map[string]float64{"timeout": 1})
+
+	provider.refresh = func(context.Context) error {
+		return fmt.Errorf("wrapped DNS error: %w", &net.DNSError{IsTimeout: true})
+	}
+	poller.pollAll(t.Context())
+	assertVMwarePollResultDelta(t, before, map[string]float64{"timeout": 2})
+
+	rejected := errors.New("synthetic connection failure")
+	provider.refresh = func(context.Context) error { return rejected }
+	poller.pollAll(t.Context())
+	assertVMwarePollResultDelta(t, before, map[string]float64{"timeout": 2, "error": 1})
+
+	provider.refresh = func(context.Context) error { return nil }
+	poller.pollAll(t.Context())
+	want := map[string]float64{"timeout": 2, "error": 1, "published": 1}
+	require.Len(t, poller.GetCurrentRecordsForOrg(org), 1)
+	assertVMwarePollResultDelta(t, before, want)
+
+	// A manual test reaches the same status ledger, but not the poll counters.
+	poller.RecordConnectionTestFailure(org, id, rejected, time.Now())
+	poller.RecordConnectionTestSuccess(org, id, nil, time.Now())
+	assertVMwarePollResultDelta(t, before, want)
+
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	provider.refresh = func(context.Context) error {
+		cancel()
+		return rejected
+	}
+	poller.pollAll(ctx)
+	assertVMwarePollResultDelta(t, before, want)
+
+	for _, err := range []error{nil, rejected} {
+		poller.providersByOrg[org][id] = provider
+		provider.refresh = func(context.Context) error {
+			// Simulate a replacement winning while the old refresh is away.
+			poller.mu.Lock()
+			poller.providersByOrg[org][id] = provider.vmwarePollerProvider
+			poller.mu.Unlock()
+			return err
+		}
+		poller.pollAll(t.Context())
+		assertVMwarePollResultDelta(t, before, want)
 	}
 }
 
