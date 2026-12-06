@@ -458,7 +458,19 @@ inventory accepted into the cache (even when optional reads are missing),
 `timeout` covers poll deadlines and transport timeouts, `error` covers other
 recorded failures, manual connection tests and canceled or provider-replaced
 passes do not count, and per-vCenter freshness must still be checked per
-connection.
+connection. For Proxmox Mail Gateway (`instance_type="pmg"`) and Proxmox
+Backup Server (`instance_type="pbs"`), `pulse_monitor_poll_total` uses
+`result="partial"` for a reachable poll that hit downstream read failures (for
+`pbs`, in node metrics, datastore discovery or status, namespace discovery, or
+enabled job health collection, not readable empty datastore lists, missing
+optional readings, or cleanly reported failed jobs): it advances
+`pulse_monitor_poll_last_success_timestamp` and
+`pulse_monitor_poll_staleness_seconds` without counting as `success` or
+`error` or incrementing `pulse_monitor_poll_errors_total`, so check Scheduler
+Health for the outstanding read error, include both `success` and `partial`
+when measuring reachability (for `pbs`, neither measures background backup
+snapshot scans or whether a backup job passed), and do not treat an absent
+`partial` series on an older exporter as recovery evidence.
 Once cancellation is observed, the retired planner also stops
 starting further provider roster or cadence reads between providers without
 pretending to cancel a callback already in flight. Under `POLL_TASK_WORKERS`,
