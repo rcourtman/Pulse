@@ -22,6 +22,7 @@ func identityTextReference(value string, maxRunes int) string {
 var identityTextBenchmarkSink string
 
 func TestIdentityMetadataTruncationMatchesReference(t *testing.T) {
+	t.Parallel()
 	for _, limit := range []int{0, 1, maxIdentityProviderRunes, maxIdentityDisplayNameRunes, maxIdentityEmailRunes} {
 		t.Run(fmt.Sprint(limit), func(t *testing.T) {
 			for name, unit := range map[string]string{
@@ -40,6 +41,7 @@ func TestIdentityMetadataTruncationMatchesReference(t *testing.T) {
 }
 
 func TestIdentityMetadataMalformedBoundary(t *testing.T) {
+	t.Parallel()
 	for _, test := range []struct {
 		name, value, want string
 		limit             int
@@ -63,6 +65,7 @@ func TestIdentityMetadataMalformedBoundary(t *testing.T) {
 }
 
 func TestIdentityMetadataTruncationAllocationBound(t *testing.T) {
+	t.Parallel()
 	// Construct outside measurement. Allocating for the full claim (or retaining
 	// it via a substring) defeats the bound even if the displayed result is short.
 	input := strings.Repeat("界", 1<<20)
@@ -81,6 +84,7 @@ func TestIdentityMetadataTruncationAllocationBound(t *testing.T) {
 }
 
 func TestIdentityMetadataFileManagerPreservesPrincipalsAndRoles(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	manager, err := NewFileManager(dir)
 	if err != nil {

@@ -19,6 +19,7 @@ import (
 )
 
 func TestGuestAgentCommandClientPreservesPolicyWithoutMutation(t *testing.T) {
+	t.Parallel()
 	var proxyCalls, dialCalls, verificationCalls int
 	originalError := errors.New("fixture policy")
 	base := &http.Transport{
@@ -63,6 +64,7 @@ func TestGuestAgentCommandClientPreservesPolicyWithoutMutation(t *testing.T) {
 }
 
 func TestGuestAgentCommandClientRejectsUnverifiableTransports(t *testing.T) {
+	t.Parallel()
 	var calls atomic.Int32
 	for name, client := range map[string]*http.Client{
 		"missing client":      nil,
@@ -158,6 +160,7 @@ func TestGuestAgentCommandUsesTLSHTTP1AndSeparateConnections(t *testing.T) {
 }
 
 func TestGuestAgentCommandTransportStillRejectsUntrustedTLS(t *testing.T) {
+	t.Parallel()
 	var requests atomic.Int32
 	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { requests.Add(1); backupAgentPayload(w, r) }))
 	defer server.Close()

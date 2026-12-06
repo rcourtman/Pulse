@@ -63,6 +63,7 @@ func TestPrivilegedUpdateRollbackFailurePreservesPendingHandoff(t *testing.T) {
 }
 
 func TestUpdateRetryBackoffUsesOperationalDelays(t *testing.T) {
+	t.Parallel()
 	if updateRetryBaseDelay < time.Second {
 		t.Fatalf("updateRetryBaseDelay = %s, want at least 1s", updateRetryBaseDelay)
 	}
@@ -121,6 +122,7 @@ func selfTestHelperCommand(exitCode string) *exec.Cmd {
 }
 
 func TestAgentUpdateSelfTestHelperProcess(t *testing.T) {
+	t.Parallel()
 	if os.Getenv("PULSE_AGENTUPDATE_SELFTEST_HELPER") != "1" {
 		return
 	}
@@ -226,6 +228,7 @@ func TestDetermineArchOverrides(t *testing.T) {
 }
 
 func TestNormalizeAgentName(t *testing.T) {
+	t.Parallel()
 	t.Run("valid", func(t *testing.T) {
 		got, err := normalizeAgentName("pulse-agent_1.2")
 		if err != nil {
@@ -247,6 +250,7 @@ func TestNormalizeAgentName(t *testing.T) {
 }
 
 func TestIsLoopbackHost(t *testing.T) {
+	t.Parallel()
 	t.Run("true", func(t *testing.T) {
 		cases := []string{"localhost", "LOCALHOST", "agent.localhost", "127.0.0.1", "::1"}
 		for _, tc := range cases {
@@ -267,6 +271,7 @@ func TestIsLoopbackHost(t *testing.T) {
 }
 
 func TestValidatePulseURL(t *testing.T) {
+	t.Parallel()
 	t.Run("AllowHTTPS", func(t *testing.T) {
 		u := newUpdaterForTest("https://pulse.example.com")
 		if err := u.validatePulseURL(); err != nil {
@@ -340,6 +345,7 @@ func TestValidatePulseURL(t *testing.T) {
 }
 
 func TestPerformUpdateWithExecPathInvalidAgentName(t *testing.T) {
+	t.Parallel()
 	u := newUpdaterForTest("http://localhost")
 	u.cfg.AgentName = "../pulse-agent"
 
@@ -657,6 +663,7 @@ func TestCheckAndUpdateBranches(t *testing.T) {
 }
 
 func TestRunLoop(t *testing.T) {
+	t.Parallel()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte(`{"version":"1.1.0"}`))
 	}))
@@ -698,6 +705,7 @@ func TestRunLoop(t *testing.T) {
 }
 
 func TestRunLoopEarlyExit(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 
@@ -733,6 +741,7 @@ func TestRunLoopEarlyExit(t *testing.T) {
 }
 
 func TestRunLoopInitialCancel(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 
@@ -874,6 +883,7 @@ func TestPerformUpdateWrapper(t *testing.T) {
 }
 
 func TestPerformUpdateInvalidRequest(t *testing.T) {
+	t.Parallel()
 	u := newUpdaterForTest("http://[::1")
 	if err := u.performUpdateWithExecPathForVersion(context.Background(), "", "6.0.0"); err == nil {
 		t.Fatalf("expected error for invalid URL")
@@ -1678,6 +1688,7 @@ type errorReader struct {
 }
 
 func TestCoveragePrivilegeHelperUpdateRejectsMissingSocket(t *testing.T) {
+	t.Parallel()
 	if _, err := NewPrivilegeHelperUpdate(""); err == nil {
 		t.Fatal("expected an empty helper socket path to fail closed")
 	}

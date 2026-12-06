@@ -73,6 +73,7 @@ func TestGuestAgentClusterAliasesAndVMIsolation(t *testing.T) {
 }
 
 func TestGuestAgentLockAppearingInFlightDiscardsPayload(t *testing.T) {
+	t.Parallel()
 	var locked atomic.Bool
 	var calls atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -102,6 +103,7 @@ func TestGuestAgentLockAppearingInFlightDiscardsPayload(t *testing.T) {
 }
 
 func TestGuestAgentIncompleteBodyBlocksWholeVM(t *testing.T) {
+	t.Parallel()
 	for _, status := range []int{http.StatusOK, http.StatusInternalServerError} {
 		t.Run(fmt.Sprintf("status-%d", status), func(t *testing.T) {
 			testGuestAgentIncompleteBodyBlocksWholeVM(t, status)
@@ -139,6 +141,7 @@ func testGuestAgentIncompleteBodyBlocksWholeVM(t *testing.T, status int) {
 }
 
 func TestGuestAgentDeferralDoesNotHideCompletedRefusal(t *testing.T) {
+	t.Parallel()
 	var calls atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasSuffix(r.URL.Path, "/config") {
@@ -229,6 +232,7 @@ func TestGuestAgentCooldownExpiresWithoutSleepOrReplay(t *testing.T) {
 }
 
 func TestGuestAgentPasswordSessionDoesNotReplayRefusedCommand(t *testing.T) {
+	t.Parallel()
 	for _, refused := range []bool{false, true} {
 		t.Run(fmt.Sprintf("refused-%t", refused), func(t *testing.T) {
 			var authCalls, agentCalls, nodeCalls atomic.Int32

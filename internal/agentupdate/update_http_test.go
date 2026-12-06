@@ -260,6 +260,7 @@ ARKc3gwyVxyCX3h21kFcEU2rt7C7/RcXBCyWzQ==
 `
 
 func TestUpdater_getServerVersion_SetsAuthHeaders(t *testing.T) {
+	t.Parallel()
 	var sawAuth bool
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/api/agent/version" {
@@ -320,6 +321,7 @@ func TestUpdater_getServerVersion_BadStatus(t *testing.T) {
 }
 
 func TestUpdater_getServerVersion_BadJSON(t *testing.T) {
+	t.Parallel()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte("{not-json"))
 	}))
@@ -362,6 +364,7 @@ func TestUpdater_getServerVersion_RejectsRedirects(t *testing.T) {
 }
 
 func TestNew_UsesCustomCABundleForHTTPTransport(t *testing.T) {
+	t.Parallel()
 	certPath := filepath.Join(t.TempDir(), "pulse-ca.pem")
 	if err := os.WriteFile(certPath, []byte(testPEMCertificate), 0o600); err != nil {
 		t.Fatalf("write cert: %v", err)
@@ -383,6 +386,7 @@ func TestNew_UsesCustomCABundleForHTTPTransport(t *testing.T) {
 }
 
 func TestNew_UsesPinnedServerFingerprintForHTTPTransport(t *testing.T) {
+	t.Parallel()
 	u := New(Config{
 		PulseURL:          "https://pulse.example.com",
 		CurrentVersion:    "1.0.0",
@@ -405,6 +409,7 @@ func TestNew_UsesPinnedServerFingerprintForHTTPTransport(t *testing.T) {
 }
 
 func TestNew_InvalidCustomCABundleFailsClosed(t *testing.T) {
+	t.Parallel()
 	certPath := filepath.Join(t.TempDir(), "invalid.pem")
 	if err := os.WriteFile(certPath, []byte("not-a-cert"), 0o600); err != nil {
 		t.Fatalf("write cert: %v", err)
@@ -483,6 +488,7 @@ func TestUpdater_performUpdateWithExecPath_RequiresSignatureWhenTrustedKeysConfi
 }
 
 func TestUpdater_performUpdateWithExecPath_RejectsMissingSignatureWhenTrustedKeysConfigured(t *testing.T) {
+	t.Parallel()
 	_ = configureTrustedUpdateSigningKey(t)
 	data := testBinary()
 
@@ -502,6 +508,7 @@ func TestUpdater_performUpdateWithExecPath_RejectsMissingSignatureWhenTrustedKey
 }
 
 func TestUpdater_CheckAndUpdate_EarlyReturns(t *testing.T) {
+	t.Parallel()
 	u := New(Config{Disabled: true})
 	u.performUpdateFn = func(ctx context.Context, _ string) error {
 		t.Fatalf("performUpdate should not be called")
@@ -525,6 +532,7 @@ func TestUpdater_CheckAndUpdate_EarlyReturns(t *testing.T) {
 }
 
 func TestUpdater_CheckAndUpdate_VersionComparePaths(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name          string
 		current       string
@@ -684,6 +692,7 @@ func TestUpdater_CheckAndUpdate_RecoversAfterOfflineAndPartialFailure(t *testing
 }
 
 func TestUpdater_CheckAndUpdate_RecordsLifecycleStatus(t *testing.T) {
+	t.Parallel()
 	t.Run("current", func(t *testing.T) {
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			_ = json.NewEncoder(w).Encode(serverVersionResponse{Version: "1.0.0"})

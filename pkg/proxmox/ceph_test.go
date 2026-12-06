@@ -9,6 +9,7 @@ import (
 )
 
 func TestGetCephStatus(t *testing.T) {
+	t.Parallel()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/cluster/ceph/status" {
 			http.NotFound(w, r)
@@ -64,6 +65,7 @@ func TestGetCephStatus(t *testing.T) {
 }
 
 func TestGetCephStatusCountsMonitorArrayFallback(t *testing.T) {
+	t.Parallel()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/cluster/ceph/status" {
 			http.NotFound(w, r)
@@ -119,6 +121,7 @@ func TestGetCephStatusCountsMonitorArrayFallback(t *testing.T) {
 }
 
 func TestGetCephStatusCountsQuorumMonMapFallbacks(t *testing.T) {
+	t.Parallel()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/cluster/ceph/status" {
 			http.NotFound(w, r)
@@ -176,6 +179,7 @@ func TestGetCephStatusCountsQuorumMonMapFallbacks(t *testing.T) {
 }
 
 func TestGetCephStatusAcceptsStructuredManagerStandbys(t *testing.T) {
+	t.Parallel()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/cluster/ceph/status" {
 			http.NotFound(w, r)
@@ -233,6 +237,7 @@ func TestGetCephStatusAcceptsStructuredManagerStandbys(t *testing.T) {
 }
 
 func TestGetCephDF(t *testing.T) {
+	t.Parallel()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/cluster/ceph/df" {
 			http.NotFound(w, r)

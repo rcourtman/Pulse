@@ -8,6 +8,7 @@ import (
 )
 
 func TestClientNodeStatusAndRRD(t *testing.T) {
+	t.Parallel()
 	client := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/api2/json/nodes/node1/status":
@@ -84,6 +85,7 @@ func TestClientNodeStatusAndRRD(t *testing.T) {
 }
 
 func TestClientNodeNetworkInterfaces(t *testing.T) {
+	t.Parallel()
 	client := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/api2/json/nodes/node1/network":

@@ -115,6 +115,7 @@ func newRRDFixtureClient(t *testing.T) *Client {
 }
 
 func TestGuestRRDPointColumnsExistInRecordedResponses(t *testing.T) {
+	t.Parallel()
 	recorded := make(map[string]bool)
 	for _, fixture := range []string{"pve9_lxc_rrddata.json", "pve9_qemu_rrddata.json", "pve8_guest_rrddata.json"} {
 		for column := range rrdFixtureColumns(t, fixture) {
@@ -130,6 +131,7 @@ func TestGuestRRDPointColumnsExistInRecordedResponses(t *testing.T) {
 }
 
 func TestNodeRRDPointColumnsExistInRecordedResponses(t *testing.T) {
+	t.Parallel()
 	recorded := make(map[string]bool)
 	for _, fixture := range []string{"pve9_node_rrddata.json", "pve8_node_rrddata.json"} {
 		for column := range rrdFixtureColumns(t, fixture) {
@@ -145,6 +147,7 @@ func TestNodeRRDPointColumnsExistInRecordedResponses(t *testing.T) {
 }
 
 func TestGuestRRDDecodeAgainstRecordedResponses(t *testing.T) {
+	t.Parallel()
 	client := newRRDFixtureClient(t)
 	ctx := context.Background()
 
@@ -185,6 +188,7 @@ func TestGuestRRDDecodeAgainstRecordedResponses(t *testing.T) {
 }
 
 func TestNodeRRDDecodeAgainstRecordedResponses(t *testing.T) {
+	t.Parallel()
 	client := newRRDFixtureClient(t)
 	ctx := context.Background()
 

@@ -130,6 +130,7 @@ func TestClusterRejectedEndpointDiagnosticsContainNoCredentials(t *testing.T) {
 }
 
 func TestClusterDiagnosticHealthSnapshotKeepsEveryEndpoint(t *testing.T) {
+	t.Parallel()
 	cc := &ClusterClient{nodeHealth: map[string]bool{
 		"https://pve.invalid/tenant":                      true,
 		"https://fixture:synthetic-secret@first.invalid":  false,

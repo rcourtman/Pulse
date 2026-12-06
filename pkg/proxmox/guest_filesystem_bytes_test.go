@@ -13,6 +13,7 @@ import (
 )
 
 func TestVMFilesystemBytesRejectUnknownOrContradictoryUsage(t *testing.T) {
+	t.Parallel()
 	for name, counters := range map[string]string{
 		"missing-used":               `"total-bytes":1000`,
 		"null-used":                  `"total-bytes":1000,"used-bytes":null`,
@@ -51,6 +52,7 @@ func TestVMFilesystemBytesRejectUnknownOrContradictoryUsage(t *testing.T) {
 }
 
 func TestVMFilesystemBytesPreserveExactCompatibleReadings(t *testing.T) {
+	t.Parallel()
 	for name, tc := range map[string]struct {
 		counters    string
 		total, used uint64
@@ -84,6 +86,7 @@ func TestVMFilesystemBytesPreserveExactCompatibleReadings(t *testing.T) {
 }
 
 func TestVMFilesystemBytesWireAdmissionKeepsValidPeersAndObjectPrecision(t *testing.T) {
+	t.Parallel()
 	for name, tc := range map[string]struct {
 		result      string
 		total, used uint64

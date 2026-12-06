@@ -19,6 +19,7 @@ import (
 )
 
 func TestDownloadedIdentityVersionOutput(t *testing.T) {
+	t.Parallel()
 	target, err := agentidentity.CurrentTarget()
 	if err != nil {
 		t.Fatal(err)
@@ -174,6 +175,7 @@ func TestDownloadedIdentityPrivilegedRefusalIsAtomic(t *testing.T) {
 }
 
 func TestDownloadedRuntimeReleaseIdentity(t *testing.T) {
+	t.Parallel()
 	target, err := agentidentity.CurrentTarget()
 	if err != nil {
 		t.Fatal(err)
@@ -205,6 +207,7 @@ func TestDownloadedRuntimeReleaseIdentity(t *testing.T) {
 }
 
 func TestVersionOutputCannotBypassBoundThroughCopy(t *testing.T) {
+	t.Parallel()
 	cancelled := false
 	output := &versionOutput{cancel: func() { cancelled = true }}
 	// Hide the source WriteTo method so io.Copy can choose a destination
@@ -219,6 +222,7 @@ func TestVersionOutputCannotBypassBoundThroughCopy(t *testing.T) {
 }
 
 func TestDownloadFailurePreservesIdentityConflict(t *testing.T) {
+	t.Parallel()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Query().Get("arch") != "" {
 			w.WriteHeader(http.StatusConflict)
@@ -236,6 +240,7 @@ func TestDownloadFailurePreservesIdentityConflict(t *testing.T) {
 }
 
 func TestInvalidAdvertisedVersionRefusesBeforeDownload(t *testing.T) {
+	t.Parallel()
 	requests := 0
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { requests++; w.WriteHeader(500) }))
 	defer server.Close()

@@ -18,6 +18,7 @@ import (
 // can start. Late 401s must reuse the new session, not invalidate it again.
 // The fixture issues synthetic tickets only and never queues guest work.
 func TestClientSessionConcurrent401(t *testing.T) {
+	t.Parallel()
 	const readers = 16
 	var authentications, oldRequests, newRequests, mismatchedPairs atomic.Int32
 	oldArrived := make(chan struct{})
@@ -136,6 +137,7 @@ func expireSessionFixture(c *Client) {
 }
 
 func TestClientSessionConcurrentExpiryAndFailureRecovery(t *testing.T) {
+	t.Parallel()
 	for _, failRenewal := range []bool{false, true} {
 		t.Run(fmt.Sprintf("failure=%t", failRenewal), func(t *testing.T) {
 			const readers = 8
@@ -224,6 +226,7 @@ func TestClientSessionConcurrentExpiryAndFailureRecovery(t *testing.T) {
 }
 
 func TestClientSessionRenewalWaiterCancellation(t *testing.T) {
+	t.Parallel()
 	entered, finish := make(chan struct{}), make(chan struct{})
 	var authCalls, apiCalls atomic.Int32
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -291,6 +294,7 @@ func TestClientSessionRenewalWaiterCancellation(t *testing.T) {
 }
 
 func TestClientSessionTokenAuthDoesNotRenew(t *testing.T) {
+	t.Parallel()
 	var authCalls, apiCalls atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasSuffix(r.URL.Path, "/access/ticket") {
@@ -330,6 +334,7 @@ func TestClientSessionTokenAuthDoesNotRenew(t *testing.T) {
 // genuine login failure still reaches them, and a login whose starter has left
 // still completes and is reused instead of being repeated.
 func TestClientSessionRenewalStarterCancellation(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name    string
 		waiter  bool
@@ -444,6 +449,7 @@ func TestClientSessionRenewalStarterCancellation(t *testing.T) {
 // A detached login cannot outlive the client's request timeout: a stalled
 // Proxmox login ends, releases the in-flight slot, and a later read can renew.
 func TestClientSessionRenewalStalledLoginIsBounded(t *testing.T) {
+	t.Parallel()
 	var authCalls atomic.Int32
 	release := make(chan struct{})
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

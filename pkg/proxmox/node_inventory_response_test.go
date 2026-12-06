@@ -13,6 +13,7 @@ import (
 
 // Exercise the real bounded HTTP reader, not just a detached JSON parser.
 func TestNodeInventoryResponseAdmission(t *testing.T) {
+	t.Parallel()
 	const inventory = `{"data":[{"node":"member","status":"online","cpu":0.25}]}`
 	cases := []struct {
 		name, body string
@@ -80,6 +81,7 @@ func nodeInventoryRows(count int) string {
 }
 
 func TestNodeInventoryBoundsNodes(t *testing.T) {
+	t.Parallel()
 	nodes, err := decodeNodeInventory([]byte(`{"data":[` + nodeInventoryRows(maxClusterNodes) + `]}`))
 	if err != nil || len(nodes) != maxClusterNodes {
 		t.Fatalf("inventory at the node limit refused: %d nodes, error %v", len(nodes), err)
@@ -97,6 +99,7 @@ func TestNodeInventoryBoundsNodes(t *testing.T) {
 }
 
 func TestNodeInventoryAcceptedScopedAndExtendedResponses(t *testing.T) {
+	t.Parallel()
 	for _, body := range []string{
 		`{"data":[]}`,
 		`{"data":[],"errors":null,"total":0}`,

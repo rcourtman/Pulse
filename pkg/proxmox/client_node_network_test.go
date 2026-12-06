@@ -10,6 +10,7 @@ import (
 )
 
 func TestClient_GetNodeNetworkInterfaces(t *testing.T) {
+	t.Parallel()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		if r.URL.Path == "/api2/json/nodes/node1/network" {
@@ -40,6 +41,7 @@ func TestClient_GetNodeNetworkInterfaces(t *testing.T) {
 }
 
 func TestClient_GetNodeNetworkInterfaces_NonOKStatus(t *testing.T) {
+	t.Parallel()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/api2/json/nodes/node1/network" {
 			w.WriteHeader(http.StatusNoContent)

@@ -17,6 +17,7 @@ import (
 // Exercise the actual client constructors and both password encodings, not
 // just a synthetic Authorization header on a general-purpose HTTP client.
 func TestInfrastructureCredentialRedirectCannotLeaveOrigin(t *testing.T) {
+	t.Parallel()
 	for _, trust := range []string{"explicit-opt-out", "pin"} {
 		for _, auth := range []string{"token", "ticket-and-csrf", "password-json", "password-form"} {
 			t.Run(trust+"/"+auth, func(t *testing.T) {
@@ -80,6 +81,7 @@ func TestInfrastructureCredentialRedirectCannotLeaveOrigin(t *testing.T) {
 }
 
 func TestInfrastructureTokenSameOriginProxyRedirect(t *testing.T) {
+	t.Parallel()
 	var requests atomic.Int32
 	source := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		requests.Add(1)

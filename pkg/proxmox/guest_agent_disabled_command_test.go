@@ -12,6 +12,7 @@ import (
 )
 
 func TestGuestAgentDisabledCommandErrorReason(t *testing.T) {
+	t.Parallel()
 	const fileReadPath = "/nodes/node/qemu/105/agent/file-read?file=%2Fproc%2Fmeminfo"
 	const fsInfoPath = "/nodes/node/qemu/105/agent/get-fsinfo"
 	const osInfoPath = "/nodes/node/qemu/105/agent/get-osinfo"
@@ -132,6 +133,7 @@ func TestGuestAgentDisabledCommandErrorReason(t *testing.T) {
 }
 
 func TestGuestAgentFileReadDisabledDoesNotTriggerCooldownAndPreservesBackupLock(t *testing.T) {
+	t.Parallel()
 	var locked atomic.Bool
 	var agentCalls atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
