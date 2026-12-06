@@ -160,10 +160,22 @@ Pulse's secure-cookie and request-origin logic recognises direct TLS, or
 `PULSE_TRUSTED_PROXY_CIDRS`; a header from any other peer is ignored for those
 decisions, even when the browser used HTTPS. Adding the header alone is not sufficient.
 The Security Posture HTTPS
-indicator is different: it is true when the request has direct TLS or any
-`X-Forwarded-Proto: https` header, whatever the peer. A passing indicator
-therefore does not prove that proxy trust is configured correctly, and
-"HTTP only" means neither TLS nor that header reached Pulse.
+indicator is different: `GET /api/security/status` sets `hasHTTPS` whenever the
+request has direct TLS or any `X-Forwarded-Proto: https` header, whatever the
+peer. For privileged sessions (`detailLevel: "privileged"`), the global security
+warning banner uses `hasHTTPS` together with the browser's `https:` URL
+consistently across banner visibility, warning wording, `Security score: X/5`,
+and the **HTTPS connection** row under **Show Details**, so a TLS-terminating
+reverse proxy sending `X-Forwarded-Proto: https` no longer contradicts the score
+or raises a false HTTP warning. Neither a passing **Security Posture** indicator
+nor a cleared global security warning banner proves that
+`PULSE_TRUSTED_PROXY_CIDRS` is configured correctly for secure cookies and CSRF
+origin checks, and "HTTP only" means neither TLS nor that header reached Pulse.
+When authentication is disabled (`detailLevel: "public"`),
+`/api/security/status` omits `hasHTTPS`, so the **Authentication is disabled**
+banner falls back to the browser's `https:` URL for **HTTPS connection**. For
+authenticated non-admin sessions (`detailLevel: "authenticated"`), the global
+security warning banner stays hidden.
 
 Check the proxy's actual backend connection address and the effective Pulse
 setting first, then check that the TLS proxy sends exactly `https`. For Nginx,

@@ -150,6 +150,42 @@ class ServerHttpsDocsTest(unittest.TestCase):
         ):
             self.assertIn(marker, outbound_http)
 
+    def test_reverse_proxy_help_matches_security_warning_https_and_detail_levels(self):
+        canonical = ROOT / "docs/REVERSE_PROXY.md"
+        shipped = ROOT / "frontend-modern/public/docs/REVERSE_PROXY.md"
+        self.assertEqual(canonical.read_bytes(), shipped.read_bytes())
+        text = " ".join(canonical.read_text(encoding="utf-8").split())
+        for phrase in (
+            "`GET /api/security/status` sets `hasHTTPS` whenever the request has direct TLS or any `X-Forwarded-Proto: https` header, whatever the peer.",
+            'privileged sessions (`detailLevel: "privileged"`)',
+            "global security warning banner uses `hasHTTPS` together with the browser's `https:` URL",
+            "`Security score: X/5`",
+            "**HTTPS connection** row under **Show Details**",
+            "Neither a passing **Security Posture** indicator nor a cleared global security warning banner proves that `PULSE_TRUSTED_PROXY_CIDRS` is configured correctly",
+            'When authentication is disabled (`detailLevel: "public"`), `/api/security/status` omits `hasHTTPS`',
+            "**Authentication is disabled** banner falls back to the browser's `https:` URL",
+            'For authenticated non-admin sessions (`detailLevel: "authenticated"`), the global security warning banner stays hidden.',
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, text)
+
+        security_warning = (ROOT / "frontend-modern/src/components/SecurityWarning.tsx").read_text(encoding="utf-8")
+        for marker in (
+            "const hasFullPosture = data.detailLevel === undefined || data.detailLevel === 'privileged';",
+            "const effectiveHasHTTPS = hasFullPosture",
+            "? Boolean(data.hasHTTPS || runningOverHttps)",
+            ": runningOverHttps;",
+            "label: 'HTTPS connection'",
+            "Authentication is disabled",
+        ):
+            self.assertIn(marker, security_warning)
+
+        auth_security = (ROOT / "internal/api/router_routes_auth_security.go").read_text(encoding="utf-8")
+        self.assertIn(
+            'HasHTTPS:                            req.TLS != nil || strings.EqualFold(req.Header.Get("X-Forwarded-Proto"), "https"),',
+            auth_security,
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
