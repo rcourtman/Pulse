@@ -22,6 +22,7 @@ func newTestStore(t *testing.T) *Store {
 }
 
 func TestAppendAndQueryRoundTrip(t *testing.T) {
+	t.Parallel()
 	store := newTestStore(t)
 	occurred := time.Now().UTC().Truncate(time.Second).Add(-2 * time.Hour)
 
@@ -59,6 +60,7 @@ func TestAppendAndQueryRoundTrip(t *testing.T) {
 }
 
 func TestQueryFiltersByTypeAndTime(t *testing.T) {
+	t.Parallel()
 	store := newTestStore(t)
 	base := time.Now().UTC().Truncate(time.Second).Add(-2 * time.Hour)
 
@@ -89,6 +91,7 @@ func TestQueryFiltersByTypeAndTime(t *testing.T) {
 }
 
 func TestQueryLimitCaps(t *testing.T) {
+	t.Parallel()
 	store := newTestStore(t)
 	base := time.Now().UTC().Truncate(time.Second).Add(-2 * time.Hour)
 	for i := 0; i < 10; i++ {
@@ -106,6 +109,7 @@ func TestQueryLimitCaps(t *testing.T) {
 }
 
 func TestQueryOversizedLimitDoesNotControlAllocation(t *testing.T) {
+	t.Parallel()
 	store := newTestStore(t)
 	store.Append(Event{OccurredAt: time.Now(), Type: TypeResolved, AlertID: "a1"})
 	store.Flush()
@@ -120,6 +124,7 @@ func TestQueryOversizedLimitDoesNotControlAllocation(t *testing.T) {
 }
 
 func TestWalkOldestTraversesBeyondQueryLimitInBoundedPages(t *testing.T) {
+	t.Parallel()
 	store := newTestStore(t)
 	base := time.Now().Add(-time.Hour).UTC()
 	batch := make([]Event, 0, maxQueryLimit+205)
@@ -152,6 +157,7 @@ func TestWalkOldestTraversesBeyondQueryLimitInBoundedPages(t *testing.T) {
 }
 
 func TestImportEventsDeduplicatesLegacyHistoryRetriesOnly(t *testing.T) {
+	t.Parallel()
 	store := newTestStore(t)
 	occurred := time.Now().UTC()
 	legacy := Event{
@@ -189,6 +195,7 @@ func TestImportEventsDeduplicatesLegacyHistoryRetriesOnly(t *testing.T) {
 }
 
 func TestNilStoreIsSafe(t *testing.T) {
+	t.Parallel()
 	var store *Store
 	store.Append(Event{Type: TypeResolved, AlertID: "a1"})
 	store.Flush()
@@ -203,6 +210,7 @@ func TestNilStoreIsSafe(t *testing.T) {
 }
 
 func TestCloseDrainsBufferedEvents(t *testing.T) {
+	t.Parallel()
 	store, err := OpenInMemory()
 	if err != nil {
 		t.Fatalf("open in-memory store: %v", err)
@@ -223,6 +231,7 @@ func TestCloseDrainsBufferedEvents(t *testing.T) {
 }
 
 func TestOpenRequiresExistingDirectory(t *testing.T) {
+	t.Parallel()
 	if _, err := Open(""); err == nil {
 		t.Fatal("Open(\"\") should fail")
 	}
@@ -245,6 +254,7 @@ func TestOpenRequiresExistingDirectory(t *testing.T) {
 }
 
 func TestDurableAppendAndFlushReportDatabaseFailure(t *testing.T) {
+	t.Parallel()
 	store := newTestStore(t)
 	if err := store.db.Close(); err != nil {
 		t.Fatalf("close database: %v", err)
@@ -264,6 +274,7 @@ func TestDurableAppendAndFlushReportDatabaseFailure(t *testing.T) {
 // so all of them must take the shared bound instead of a private 16 MB cache
 // held outside the Go heap (#1803).
 func TestEventLogConnectionsUseSharedPageCacheBound(t *testing.T) {
+	t.Parallel()
 	store, err := Open(t.TempDir())
 	if err != nil {
 		t.Fatalf("Open: %v", err)

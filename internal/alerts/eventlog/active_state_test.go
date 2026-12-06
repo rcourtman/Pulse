@@ -26,6 +26,7 @@ func testActiveEvent(t *testing.T, eventType, alertID string, startedAt, occurre
 }
 
 func TestLifecycleEventsTransactionallyProjectActiveState(t *testing.T) {
+	t.Parallel()
 	store := newTestStore(t)
 	startedAt := time.Now().UTC().Truncate(time.Second).Add(-2 * time.Hour)
 
@@ -70,6 +71,7 @@ func TestLifecycleEventsTransactionallyProjectActiveState(t *testing.T) {
 }
 
 func TestDelayedResolutionCannotDeleteNewerOccurrence(t *testing.T) {
+	t.Parallel()
 	store := newTestStore(t)
 	oldStart := time.Now().UTC().Truncate(time.Second).Add(-2 * time.Hour)
 	newStart := oldStart.Add(time.Hour)
@@ -94,6 +96,7 @@ func TestDelayedResolutionCannotDeleteNewerOccurrence(t *testing.T) {
 }
 
 func TestStaleCheckpointCannotOverwriteLifecycleTransaction(t *testing.T) {
+	t.Parallel()
 	store := newTestStore(t)
 	startedAt := time.Now().UTC().Truncate(time.Second).Add(-2 * time.Hour)
 	activeEvent := testActiveEvent(t, TypeFired, "cas-alert", startedAt, startedAt, 91)

@@ -9,6 +9,7 @@ import (
 )
 
 func TestHistoryReaderCannotBlockDurableLifecycleWrite(t *testing.T) {
+	t.Parallel()
 	store, err := Open(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -53,6 +54,7 @@ func TestHistoryReaderCannotBlockDurableLifecycleWrite(t *testing.T) {
 }
 
 func TestHistoryReplayBoundaryExcludesLaterAppendsAndTracksRetention(t *testing.T) {
+	t.Parallel()
 	store, err := Open(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -93,6 +95,7 @@ func TestHistoryReplayBoundaryExcludesLaterAppendsAndTracksRetention(t *testing.
 }
 
 func TestDiskHistoryWalkPreservesFilteredPagesAndCursor(t *testing.T) {
+	t.Parallel()
 	store, err := Open(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -126,6 +129,7 @@ func TestDiskHistoryWalkPreservesFilteredPagesAndCursor(t *testing.T) {
 }
 
 func TestFilteredHistoryPagesSeekTheirExplicitBounds(t *testing.T) {
+	t.Parallel()
 	store, err := Open(t.TempDir())
 	if err != nil {
 		t.Fatal(err)

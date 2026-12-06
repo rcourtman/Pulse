@@ -13,6 +13,7 @@ import (
 
 // A pre-snapshot database must upgrade in place and keep its rows readable.
 func TestOpenUpgradesPreSnapshotSchema(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	dbPath := filepath.Join(dir, eventLogFileName)
 	// Keep the legacy row within normal retention. A fixed calendar date
@@ -71,6 +72,7 @@ func TestOpenUpgradesPreSnapshotSchema(t *testing.T) {
 }
 
 func TestSnapshotRoundTrip(t *testing.T) {
+	t.Parallel()
 	store, err := OpenInMemory()
 	if err != nil {
 		t.Fatal(err)
@@ -99,6 +101,7 @@ func TestSnapshotRoundTrip(t *testing.T) {
 }
 
 func TestEventRetentionDoesNotExpireActiveState(t *testing.T) {
+	t.Parallel()
 	store := newTestStore(t)
 	startedAt := time.Now().Add(-180 * 24 * time.Hour).UTC()
 	if err := store.AppendDurable(testActiveEvent(t, TypeFired, "long-running-alert", startedAt, startedAt, 91)); err != nil {
@@ -120,6 +123,7 @@ func TestEventRetentionDoesNotExpireActiveState(t *testing.T) {
 }
 
 func TestUnchangedDeliveryDecisionIsOneEpisode(t *testing.T) {
+	t.Parallel()
 	store, err := OpenInMemory()
 	if err != nil {
 		t.Fatal(err)
@@ -201,6 +205,7 @@ func TestUnchangedDeliveryDecisionIsOneEpisode(t *testing.T) {
 }
 
 func TestQueryProjectsLegacyRepeatedDeliveryRowsAsEpisodes(t *testing.T) {
+	t.Parallel()
 	store, err := OpenInMemory()
 	if err != nil {
 		t.Fatal(err)
@@ -244,6 +249,7 @@ func TestQueryProjectsLegacyRepeatedDeliveryRowsAsEpisodes(t *testing.T) {
 }
 
 func TestDeliveryEpisodeCoalescingSurvivesRestart(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	store, err := Open(dir)
 	if err != nil {
@@ -289,6 +295,7 @@ func TestDeliveryEpisodeCoalescingSurvivesRestart(t *testing.T) {
 }
 
 func TestConcurrentUnchangedDeliveryDecisionAdmitsOneEpisode(t *testing.T) {
+	t.Parallel()
 	store, err := OpenInMemory()
 	if err != nil {
 		t.Fatal(err)
@@ -328,6 +335,7 @@ func TestConcurrentUnchangedDeliveryDecisionAdmitsOneEpisode(t *testing.T) {
 }
 
 func TestSnapshotVolumeBoundPrunesOldestAndAdvancesRetention(t *testing.T) {
+	t.Parallel()
 	store := newTestStore(t)
 	base := time.Now().Add(-time.Hour).UTC()
 	const eventCount = 8
@@ -388,6 +396,7 @@ func TestSnapshotVolumeBoundPrunesOldestAndAdvancesRetention(t *testing.T) {
 // One source writing more than the cap must lose its own oldest events, not
 // the older history of a source that stores little.
 func TestSnapshotVolumeBoundKeepsHistoryOfOtherSources(t *testing.T) {
+	t.Parallel()
 	store := newTestStore(t)
 	base := time.Now().Add(-time.Hour).UTC()
 	payload := bytes.Repeat([]byte("x"), 1024)
@@ -464,6 +473,7 @@ func TestSnapshotVolumeBoundKeepsHistoryOfOtherSources(t *testing.T) {
 // older events of a source within its share, so it must keep the tombstone
 // that hides them.
 func TestSnapshotVolumeBoundKeepsHistoryClearedTombstone(t *testing.T) {
+	t.Parallel()
 	store := newTestStore(t)
 	base := time.Now().Add(-time.Hour).UTC()
 	payload := bytes.Repeat([]byte("x"), 1024)
@@ -522,6 +532,7 @@ func TestSnapshotVolumeBoundKeepsHistoryClearedTombstone(t *testing.T) {
 // A Docker host reporting an ID with a slash ("nas01/x") records hostId
 // "nas01/x" in its snapshot metadata and must not charge its bytes to "nas01".
 func TestSnapshotVolumeBoundSeparatesSlashPrefixedHostIDs(t *testing.T) {
+	t.Parallel()
 	store := newTestStore(t)
 	base := time.Now().Add(-time.Hour).UTC()
 	payload := bytes.Repeat([]byte("x"), 1024)
