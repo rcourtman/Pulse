@@ -797,11 +797,72 @@ class UpdateRecoveryDocsTest(unittest.TestCase):
             "**No progress reported for a while**",
             "two minutes",
             "last reported step, percentage, and local time",
+            "live elapsed age",
             "**Reload to check**",
             "reloading the page does not stop the update",
             f"[low-memory update steps]({anchor})",
         ):
             with self.subTest(section="progress", phrase=phrase):
+                self.assertIn(phrase, progress)
+
+    def test_update_banner_recovery_pro_docker_copy_and_failure_footer_match_ui(self):
+        checks = " ".join(section("AUTO_UPDATE", "Upgrade checks", "###").split())
+        progress = " ".join(section("AUTO_UPDATE", "Progress Tracking", "###").split())
+        docker = " ".join(section("AUTO_UPDATE", "Docker", "###").split())
+        banner = (ROOT / "frontend-modern/src/components/UpdateBanner.tsx").read_text(encoding="utf-8")
+        modal = (ROOT / "frontend-modern/src/components/UpdateProgressModal.tsx").read_text(
+            encoding="utf-8"
+        )
+        store = (ROOT / "frontend-modern/src/stores/updates.ts").read_text(encoding="utf-8")
+
+        for marker in (
+            "Update check incomplete",
+            "Could not load update instructions or upgrade checks",
+            "retryPlanFetch",
+            "Pulse Pro update",
+            "dockerUpdate().composePullCommand",
+            "dockerUpdate().composeUpCommand",
+            "Open Private Release Access",
+        ):
+            with self.subTest(banner_marker=marker):
+                self.assertIn(marker, banner)
+        self.assertIn("normalizeDockerUpdate", store)
+
+        for phrase in (
+            "`GET /api/updates/plan`",
+            "**Update check incomplete**",
+            "**Retry**",
+            "**Could not load update instructions or upgrade checks**",
+        ):
+            with self.subTest(checks_phrase=phrase):
+                self.assertIn(phrase, checks)
+
+        for phrase in (
+            "**Pulse Pro update**",
+            "**Settings → System → Updates**",
+            "copyable digest-pinned pull and restart commands",
+            "preserved across page reloads",
+            "**Open Private Release Access →**",
+        ):
+            with self.subTest(docker_phrase=phrase):
+                self.assertIn(phrase, docker)
+
+        for marker in (
+            "<StalledRelativeAge timestamp={lastMovementAt()} />",
+            "Hide update progress. The update continues server-side.",
+            "View History",
+            "Reload Page",
+        ):
+            with self.subTest(modal_marker=marker):
+                self.assertIn(marker, modal)
+
+        for phrase in (
+            "live elapsed age",
+            "hides the progress window without stopping the server-side update",
+            "**View History** stays available alongside **Reload Page**",
+            "**Close**",
+        ):
+            with self.subTest(progress_phrase=phrase):
                 self.assertIn(phrase, progress)
 
 

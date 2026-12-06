@@ -73,6 +73,12 @@ expanded banner disables **Apply Update Automatically** as **Install blocked**,
 and **Confirm Update** disables the acknowledgement checkbox and **Start
 Update** as **Install blocked**.
 
+If `GET /api/updates/plan` cannot be loaded, the collapsed banner shows an
+**Update check incomplete** badge with an inline **Retry** button, and the
+expanded banner shows a **Could not load update instructions or upgrade checks**
+alert with **Retry** so you can re-fetch the readiness plan without reloading
+the page.
+
 Resolve any **blocked** checks before installing an update. Review **warning**
 checks before proceeding, even though they do not disable installation.
 
@@ -94,7 +100,9 @@ A real-time progress modal shows:
 - Current step
 - Download progress
 - Any warnings or errors
-- A **No progress reported for a while** warning after two minutes without a new step or percentage, showing the last reported step, percentage, and local time it last changed, with a **Reload to check** button (reloading the page does not stop the update) and, when stuck on extraction, a link to the [low-memory update steps](#in-app-update-stalls-during-extraction-on-a-low-memory-lxc-or-small-host)
+- A **No progress reported for a while** warning after two minutes without a new step or percentage, showing the last reported step, percentage, and local time it last changed alongside a live elapsed age, with a **Reload to check** button (reloading the page does not stop the update) and, when stuck on extraction, a link to the [low-memory update steps](#in-app-update-stalls-during-extraction-on-a-low-memory-lxc-or-small-host)
+- Closing the modal while an update is still running hides the progress window without stopping the server-side update
+- When an update fails, **View History** stays available alongside **Reload Page** (reloading checks which version is running rather than starting another update) and **Close**
 - Automatic page reload when the update completes
 
 ### Check that monitoring resumed
@@ -201,8 +209,12 @@ storage is intentional.
 
 Private Pro installs must keep the private image supplied by the
 [download page](https://pulserelay.pro/download.html); replacing it with
-`rcourtman/pulse` changes the runtime edition. Server updates and monitored
-container updates are separate operations.
+`rcourtman/pulse` changes the runtime edition. When an update is available for
+a Pulse Pro container, the expanded update banner (**Pulse Pro update**) and
+**Settings → System → Updates** also provide copyable digest-pinned pull and
+restart commands for the Docker host (preserved across page reloads), alongside
+**Open Private Release Access →**. Server updates and monitored container
+updates are separate operations.
 
 ### ProxmoxVE LXC (Manual)
 
