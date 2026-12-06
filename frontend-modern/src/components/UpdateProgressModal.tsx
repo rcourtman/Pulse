@@ -9,8 +9,10 @@ import { CalloutCard } from '@/components/shared/CalloutCard';
 import { LoadingSpinner } from '@/components/shared/LoadingSpinner';
 import { ProgressBar } from '@/components/shared/ProgressBar';
 import { apiFetch } from '@/utils/apiClient';
+import { formatRelativeTime } from '@/utils/format';
 import { logger } from '@/utils/logger';
 import { LOW_MEMORY_UPDATE_DOC_URL } from '@/utils/docsLinks';
+import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 import { updateStore } from '@/stores/updates';
 import {
   RESTART_SUSPECT_POLL_FAILURES,
@@ -35,6 +37,28 @@ const formatClockTime = (timestamp: number): string =>
 // Status messages end with an ellipsis ("Extracting update..."), which reads
 // oddly once the step has stopped moving.
 const stepLabel = (message: string): string => message.replace(/(?:\.{3}|\u2026)\s*$/, '');
+
+// Subscribes to the shared relative-time clock only while a stall notice is
+// visible so live progress updates do not retain an unnecessary interval.
+function StalledRelativeAge(props: { timestamp: number }) {
+  const relativeNow = useRelativeTimeNow();
+  const isoTimestamp = () => new Date(props.timestamp).toISOString();
+  const fullTimestamp = () => new Date(props.timestamp).toLocaleString();
+  const relativeAge = () =>
+    formatRelativeTime(props.timestamp, { compact: true, now: relativeNow() });
+
+  return (
+    <Show when={relativeAge()}>
+      {(age) => (
+        <>
+          <time dateTime={isoTimestamp()} title={fullTimestamp()} class="font-medium">
+            ({age()})
+          </time>{' '}
+        </>
+      )}
+    </Show>
+  );
+}
 
 interface UpdateProgressModalProps {
   isOpen: boolean;
@@ -572,7 +596,6 @@ export function UpdateProgressModal(props: UpdateProgressModalProps) {
 
   const getStageIcon = () => {
     const currentStatus = status();
-    if (!currentStatus) return null;
 
     if (hasError()) {
       return <AlertTriangleIcon class="h-12 w-12 text-red-500" aria-hidden="true" />;
@@ -580,6 +603,14 @@ export function UpdateProgressModal(props: UpdateProgressModalProps) {
 
     if (isComplete() && !hasError()) {
       return <CheckCircleIcon class="h-12 w-12 text-emerald-500" aria-hidden="true" />;
+    }
+
+    if (progressStalled() && !isComplete()) {
+      return <AlertTriangleIcon class="h-12 w-12 text-amber-500" aria-hidden="true" />;
+    }
+
+    if (!currentStatus) {
+      return <LoadingSpinner size="lg" tone="info" label="Connecting to update progress" />;
     }
 
     return <LoadingSpinner size="lg" tone="info" label="Update in progress" />;
@@ -617,9 +648,9 @@ export function UpdateProgressModal(props: UpdateProgressModalProps) {
       closeOnBackdrop={true}
       ariaLabel="Updating Pulse"
     >
-      <div class="w-full">
+      <div class="flex min-h-0 w-full flex-1 flex-col">
         {/* Header */}
-        <div class="px-6 py-4 border-b border-border">
+        <div class="shrink-0 px-6 py-4 border-b border-border">
           <div class="flex items-center justify-between">
             <h2 class="text-xl font-semibold text-base-content">Updating Pulse</h2>
             <ActionIconButton
@@ -635,7 +666,7 @@ export function UpdateProgressModal(props: UpdateProgressModalProps) {
               title={
                 isComplete()
                   ? 'Close update progress'
-                  : 'Hide update progress. GlobalUpdateProgressWatcher keeps tracking the server-side update.'
+                  : 'Hide update progress. The update continues in the background.'
               }
             >
               <XIcon class="h-5 w-5" aria-hidden="true" />
@@ -644,15 +675,19 @@ export function UpdateProgressModal(props: UpdateProgressModalProps) {
         </div>
 
         {/* Body */}
-        <div class="px-6 py-8">
+        <div class="min-h-0 flex-1 overflow-y-auto px-6 py-8">
           {/* Icon and Status */}
-          <div class="flex flex-col items-center text-center space-y-4">
+          <div
+            class="flex flex-col items-center text-center space-y-4"
+            role="status"
+            aria-live="polite"
+          >
             {getStageIcon()}
             <div>
               <div class="text-lg font-medium text-base-content">{getStatusText()}</div>
-              <Show when={status()?.status && !isComplete()}>
+              <Show when={status()?.status && !isComplete() && !isRestarting()}>
                 <div class="text-sm text-muted mt-1 capitalize">
-                  {status()!.status.replace('-', ' ')}
+                  {status()!.status.replaceAll('-', ' ')}
                 </div>
               </Show>
             </div>
@@ -680,6 +715,7 @@ export function UpdateProgressModal(props: UpdateProgressModalProps) {
               scale="compact"
               padding="md"
               class="mt-6"
+              role="alert"
               icon={<AlertTriangleIcon class="h-5 w-5" aria-hidden="true" />}
               title="Error Details"
               description={<span class="text-sm">{status()!.error}</span>}
@@ -741,6 +777,7 @@ export function UpdateProgressModal(props: UpdateProgressModalProps) {
                 scale="compact"
                 padding="md"
                 class="mt-6"
+                role="alert"
                 icon={<AlertTriangleIcon class="h-5 w-5" aria-hidden="true" />}
                 title="No progress reported for a while"
                 description={
@@ -755,6 +792,7 @@ export function UpdateProgressModal(props: UpdateProgressModalProps) {
                         Last step: {stepLabel(status()!.message)} ({status()!.progress}%), unchanged
                         since {formatClockTime(lastMovementAt())}.
                       </Show>{' '}
+                      <StalledRelativeAge timestamp={lastMovementAt()} />
                       The update may still be working, may have finished, or may be stuck. Reloading
                       this page does not stop it, so reload to see which version is running.
                     </p>
@@ -792,20 +830,18 @@ export function UpdateProgressModal(props: UpdateProgressModalProps) {
 
         {/* Footer */}
         <Show when={isComplete()}>
-          <div class="px-6 py-4 bg-surface-alt border-t border-border flex items-center justify-end gap-3">
-            <Show when={!hasError()}>
-              <Button onClick={props.onViewHistory} variant="ghost" size="md" type="button">
-                View History
-              </Button>
-            </Show>
+          <div class="shrink-0 px-6 py-4 bg-surface-alt border-t border-border flex flex-wrap items-center justify-end gap-3">
+            <Button onClick={props.onViewHistory} variant="ghost" size="md" type="button">
+              View History
+            </Button>
             <Show when={hasError()}>
               <Button
                 onClick={() => window.location.reload()}
-                variant="primary"
+                variant="secondary"
                 size="md"
                 type="button"
               >
-                Retry
+                Reload Page
               </Button>
             </Show>
             <Button onClick={handleClose} variant="primary" size="md" type="button">

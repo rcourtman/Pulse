@@ -560,4 +560,69 @@ describe('UpdateProgressModal progress feed', () => {
       expect(reloadMock).toHaveBeenCalledTimes(1);
     });
   });
+
+  describe('operator feedback, accessibility, and failure actions', () => {
+    it('keeps close tooltip user-facing, marks stalled state with semantic time, and avoids stale restart subtitles', async () => {
+      getUpdateStatusMock.mockResolvedValue(statusOf('extracting', 40, 'Extracting update...'));
+      renderModal();
+      const stream = MockEventSource.instances[0];
+      stream.emitOpen();
+
+      const closeButton = screen.getByRole('button', { name: /Hide update progress/i });
+      expect(closeButton.getAttribute('title')).not.toContain('GlobalUpdateProgressWatcher');
+      expect(closeButton.getAttribute('title')).toContain('continues in the background');
+
+      stream.emitStatus({ status: 'extracting', progress: 40, message: 'Extracting update...' });
+      await vi.advanceTimersByTimeAsync(UPDATE_PROGRESS_STALL_TIMEOUT_MS);
+
+      const alert = screen.getByRole('alert');
+      expect(alert).toHaveTextContent('No progress reported for a while');
+      const timeEl = alert.querySelector('time[datetime]');
+      expect(timeEl).not.toBeNull();
+      expect(screen.queryByRole('status', { name: 'Update in progress' })).not.toBeInTheDocument();
+
+      // Transition to restarting: stale pre-restart stage subtitle must not remain visible
+      stream.emitStatus({ status: 'applying', progress: 80, message: 'Applying update...' });
+      stream.emitStatus({ status: 'restarting', progress: 95, message: 'Restarting service...' });
+      expect(screen.getByText('Pulse is restarting...')).toBeInTheDocument();
+      expect(screen.queryByText(/^restarting$/i)).not.toBeInTheDocument();
+      expect(screen.queryByText(/^applying$/i)).not.toBeInTheDocument();
+    });
+
+    it('keeps View History accessible and labels page reload truthfully when an update fails', async () => {
+      const onViewHistory = vi.fn();
+      const onClose = vi.fn();
+      render(() => (
+        <UpdateProgressModal
+          isOpen={true}
+          onClose={onClose}
+          onViewHistory={onViewHistory}
+          connected={() => true}
+          reconnecting={() => false}
+        />
+      ));
+
+      const stream = MockEventSource.instances[0];
+      stream.emitOpen();
+      stream.emitStatus({
+        status: 'error',
+        progress: 40,
+        message: 'Failed to extract update archive',
+        error: 'no space left on device',
+      });
+
+      expect(await screen.findByText('Update Failed')).toBeInTheDocument();
+      const errorAlert = screen.getByRole('alert');
+      expect(errorAlert).toHaveTextContent('no space left on device');
+
+      expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument();
+      const viewHistoryBtn = screen.getByRole('button', { name: 'View History' });
+      fireEvent.click(viewHistoryBtn);
+      expect(onViewHistory).toHaveBeenCalledTimes(1);
+
+      const reloadBtn = screen.getByRole('button', { name: 'Reload Page' });
+      fireEvent.click(reloadBtn);
+      expect(reloadMock).toHaveBeenCalledTimes(1);
+    });
+  });
 });

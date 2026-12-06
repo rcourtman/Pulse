@@ -3,7 +3,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { UpdatePlan } from '@/api/updates';
 
 // Mutable mock state shared across the hoisted vi.mock factories below.
-const { mock } = vi.hoisted(() => ({
+const { mock, getUpdatePlanMock, copyToClipboardMock } = vi.hoisted(() => ({
+  getUpdatePlanMock: vi.fn(),
+  copyToClipboardMock: vi.fn(),
   mock: {
     runtimeBuild: 'community' as string,
     deploymentType: 'systemd' as string,
@@ -56,8 +58,12 @@ vi.mock('@/stores/updates', () => ({
 
 vi.mock('@/api/updates', () => ({
   UpdatesAPI: {
-    getUpdatePlan: vi.fn(() => Promise.resolve(mock.plan)),
+    getUpdatePlan: (...args: unknown[]) => getUpdatePlanMock(...args),
   },
+}));
+
+vi.mock('@/utils/clipboard', () => ({
+  copyToClipboard: (...args: unknown[]) => copyToClipboardMock(...args),
 }));
 
 vi.mock('./UpdateConfirmationModal', () => ({
@@ -67,6 +73,9 @@ vi.mock('./UpdateConfirmationModal', () => ({
 import { UpdateBanner } from './UpdateBanner';
 
 const PORTAL_URL = 'https://pulserelay.pro/download.html';
+
+getUpdatePlanMock.mockImplementation(() => Promise.resolve(mock.plan));
+copyToClipboardMock.mockResolvedValue(true);
 
 afterEach(() => {
   cleanup();
@@ -81,6 +90,10 @@ afterEach(() => {
     instructions: [],
     readiness: undefined,
   };
+  getUpdatePlanMock.mockReset();
+  getUpdatePlanMock.mockImplementation(() => Promise.resolve(mock.plan));
+  copyToClipboardMock.mockReset();
+  copyToClipboardMock.mockResolvedValue(true);
 });
 
 describe('UpdateBanner Pro edition update paths', () => {
@@ -364,5 +377,72 @@ describe('UpdateBanner upgrade readiness checks', () => {
 
     fireEvent.click(screen.getByTitle('Show more'));
     expect(screen.getByText('Upgrade checks passed for this Pulse instance.')).toBeInTheDocument();
+  });
+});
+
+describe('UpdateBanner plan recovery, copy feedback, and accessibility', () => {
+  it('surfaces update plan fetch errors and retries cleanly', async () => {
+    getUpdatePlanMock
+      .mockRejectedValueOnce(new Error('Update planner timed out'))
+      .mockResolvedValueOnce({
+        canAutoUpdate: true,
+        requiresRoot: false,
+        rollbackSupport: true,
+        instructions: [],
+      });
+
+    render(() => <UpdateBanner />);
+
+    expect(await screen.findByText('Update check incomplete')).toBeInTheDocument();
+    const expandButton = screen.getByRole('button', { name: 'Show update details' });
+    expect(expandButton).toHaveAttribute('aria-controls', 'update-banner-details');
+    expect(expandButton).toHaveAttribute('aria-expanded', 'false');
+
+    fireEvent.click(expandButton);
+    expect(expandButton).toHaveAttribute('aria-expanded', 'true');
+    const alert = screen.getByRole('alert');
+    expect(alert).toHaveTextContent('Could not load update instructions or upgrade checks');
+    expect(alert).toHaveTextContent('Update planner timed out');
+
+    fireEvent.click(within(alert).getByRole('button', { name: 'Retry' }));
+    expect(
+      await screen.findByRole('button', { name: 'Apply Update Automatically' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('copies Pro Docker commands with feedback and surfaces clipboard failures', async () => {
+    const digest = 'sha256:' + 'cd'.repeat(32);
+    const pinnedRef = `registry.pulserelay.pro/pulse/pulse-pro@${digest}`;
+    mock.runtimeBuild = 'pro';
+    mock.plan = {
+      canAutoUpdate: false,
+      requiresRoot: false,
+      rollbackSupport: false,
+      instructions: [],
+    };
+    mock.dockerUpdate = {
+      version: 'v6.1.0',
+      image: 'registry.pulserelay.pro/pulse/pulse-pro',
+      imageDigest: digest,
+      composePullCommand: `PULSE_IMAGE='${pinnedRef}' docker compose pull`,
+      composeUpCommand: `PULSE_IMAGE='${pinnedRef}' docker compose up -d`,
+    };
+
+    render(() => <UpdateBanner />);
+    await screen.findByRole('link', { name: /Private Release Access/ });
+    fireEvent.click(screen.getByTitle('Show more'));
+
+    const pullCopy = screen.getByRole('button', { name: 'Copy Docker pull command' });
+    fireEvent.click(pullCopy);
+    expect(copyToClipboardMock).toHaveBeenCalledWith(mock.dockerUpdate.composePullCommand);
+    expect(
+      await screen.findByRole('button', { name: 'Copied Docker pull command' }),
+    ).toBeInTheDocument();
+
+    copyToClipboardMock.mockResolvedValueOnce(false);
+    const upCopy = screen.getByRole('button', { name: 'Copy Docker restart command' });
+    fireEvent.click(upCopy);
+    expect(await screen.findByRole('alert')).toHaveTextContent('Unable to copy to clipboard');
   });
 });
