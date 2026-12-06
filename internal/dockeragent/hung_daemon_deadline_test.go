@@ -142,6 +142,7 @@ func diskUsageViaProductionPath(ctx context.Context, cli dockerClient, timeout t
 }
 
 func TestDiskUsageDeadlineAbortsHungSocketBeforeHeaders(t *testing.T) {
+	t.Parallel()
 	sockPath := startHungSocketServer(t)
 	cli := newTestMobyClient(t, sockPath)
 
@@ -163,6 +164,7 @@ func TestDiskUsageDeadlineAbortsHungSocketBeforeHeaders(t *testing.T) {
 }
 
 func TestDiskUsageDeadlineAbortsHungSocketMidBody(t *testing.T) {
+	t.Parallel()
 	sockPath := startStallingHTTPServer(t)
 	cli := newTestMobyClient(t, sockPath)
 

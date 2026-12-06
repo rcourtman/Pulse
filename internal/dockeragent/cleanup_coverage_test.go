@@ -11,6 +11,7 @@ import (
 )
 
 func TestCleanupOrphanedBackups(t *testing.T) {
+	t.Parallel()
 	t.Run("container list error", func(t *testing.T) {
 		agent := &Agent{
 			logger: zerolog.Nop(),

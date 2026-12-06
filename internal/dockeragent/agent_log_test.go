@@ -10,6 +10,7 @@ import (
 )
 
 func TestCheckForUpdatesLog(t *testing.T) {
+	t.Parallel()
 	// Create a buffer to capture logs
 	var buf bytes.Buffer
 	logger := zerolog.New(&buf)

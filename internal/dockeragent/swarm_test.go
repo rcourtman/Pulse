@@ -9,6 +9,7 @@ import (
 )
 
 func TestServiceMode(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name string
 		mode swarmtypes.ServiceMode
@@ -76,6 +77,7 @@ func TestServiceMode(t *testing.T) {
 }
 
 func TestBuildContainerIndex(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name       string
 		containers []agentsdocker.Container
@@ -150,6 +152,7 @@ func TestBuildContainerIndex(t *testing.T) {
 }
 
 func TestBuildContainerIndexPreservesData(t *testing.T) {
+	t.Parallel()
 	containers := []agentsdocker.Container{
 		{
 			ID:    "abcdef1234567890",
@@ -186,6 +189,7 @@ func TestBuildContainerIndexPreservesData(t *testing.T) {
 }
 
 func TestLookupContainer(t *testing.T) {
+	t.Parallel()
 	containers := []agentsdocker.Container{
 		{ID: "abcdef1234567890abcd", Name: "container1"},
 		{ID: "xyz1234567890xyz12", Name: "container2"},
@@ -282,6 +286,7 @@ func TestLookupContainer(t *testing.T) {
 }
 
 func TestCopyStringMap(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name   string
 		source map[string]string
@@ -353,6 +358,7 @@ func TestCopyStringMap(t *testing.T) {
 }
 
 func TestCopyStringMapIsDeepCopy(t *testing.T) {
+	t.Parallel()
 	source := map[string]string{
 		"key1": "value1",
 		"key2": "value2",
@@ -383,6 +389,7 @@ func TestCopyStringMapIsDeepCopy(t *testing.T) {
 }
 
 func TestIsTaskCompletedState(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name  string
 		state string

@@ -12,6 +12,7 @@ import (
 // A successful HTTP status is not proof that a fallback body is a manifest:
 // proxies and registry frontends can return the same HTML/JSON error for unrelated tags.
 func TestRegistryCheckerRejectsNonManifestFallback(t *testing.T) {
+	t.Parallel()
 	for _, body := range []string{`<html>registry unavailable</html>`, `{"errors":[{"code":"UNAVAILABLE"}]}`, `{}`, `null`, `{"schemaVersion":2}`} {
 		t.Run(body, func(t *testing.T) {
 			checker := NewRegistryChecker(zerolog.Nop())

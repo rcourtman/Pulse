@@ -14,6 +14,7 @@ import (
 )
 
 func TestLiveLogRequiresLocalPermissionAndExactContainer(t *testing.T) {
+	t.Parallel()
 	id := strings.Repeat("a", 64)
 	request := agentsdocker.LogTailRequest{ID: "34df03d1-9951-4418-a2e7-06750b2aecad", HostID: "runtime", ContainerID: id}
 	replies := make(chan agentsdocker.LogTailResult, 2)

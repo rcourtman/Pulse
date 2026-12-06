@@ -15,6 +15,7 @@ import (
 )
 
 func TestTypedContainerUpdatePreflightRefusesRuntimeAndDigestDrift(t *testing.T) {
+	t.Parallel()
 	t.Run("runtime mismatch", func(t *testing.T) {
 		inspectCalled := false
 		agent := &Agent{
@@ -128,6 +129,7 @@ func TestTypedContainerUpdateDelegatesToProductionRecreatePath(t *testing.T) {
 }
 
 func TestTypedContainerUpdatePreflightAcceptsAnyLocalRepoDigest(t *testing.T) {
+	t.Parallel()
 	agent := &Agent{
 		runtime: RuntimeDocker,
 		docker: &fakeDockerClient{
@@ -155,6 +157,7 @@ func TestTypedContainerUpdatePreflightAcceptsAnyLocalRepoDigest(t *testing.T) {
 }
 
 func TestTypedContainerUpdatePreflightRefusesSharedNetworkDependents(t *testing.T) {
+	t.Parallel()
 	pullCalled := false
 	gluetunID := "fb4696d367bb97cd7911dbd1f935fb5fc53919781f571a0e921df8af538bfbc8"
 	agent := &Agent{

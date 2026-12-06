@@ -24,6 +24,7 @@ import (
 )
 
 func TestSendReport(t *testing.T) {
+	t.Parallel()
 	t.Run("marshal error", func(t *testing.T) {
 		agent := &Agent{logger: zerolog.Nop()}
 		report := agentsdocker.Report{
@@ -357,6 +358,7 @@ func TestSendReportToTarget(t *testing.T) {
 }
 
 func TestSendCommandAck(t *testing.T) {
+	t.Parallel()
 	t.Run("missing host id", func(t *testing.T) {
 		agent := &Agent{}
 		if err := agent.sendCommandAck(context.Background(), TargetConfig{URL: "http://example"}, "cmd", "status", "msg"); err == nil {
@@ -632,6 +634,7 @@ func TestHandleCommand(t *testing.T) {
 }
 
 func TestMonitoringOnlyCollectorRejectsForgedReportCommand(t *testing.T) {
+	t.Parallel()
 	var ack agentsdocker.CommandAck
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasSuffix(r.URL.Path, "/report") {
@@ -681,6 +684,7 @@ func TestMonitoringOnlyCollectorRejectsForgedReportCommand(t *testing.T) {
 // helper, so the local ceiling is all that stands between a report response
 // and the legacy update handlers.
 func TestMonitoringOnlyAuthorityRejectsReportResponseUpdateCommands(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name           string
 		monitoringOnly bool
@@ -760,6 +764,7 @@ func TestMonitoringOnlyAuthorityRejectsReportResponseUpdateCommands(t *testing.T
 // The ceiling covers commands that change containers. A registry re-check
 // changes nothing on the host and stays available to a monitoring-only install.
 func TestMonitoringOnlyAuthorityStillServesCheckUpdates(t *testing.T) {
+	t.Parallel()
 	registryChecker := NewRegistryChecker(zerolog.Nop())
 	registryChecker.MarkChecked()
 

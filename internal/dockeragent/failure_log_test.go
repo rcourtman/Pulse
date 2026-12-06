@@ -54,6 +54,7 @@ func failureLogAgent(enabled bool, tail func(ctx context.Context, id string, lin
 // stop, a clean exit Docker restarts, a healthy container and one that was
 // never started have not, and nothing is read for them.
 func TestFailureLogReasonNamesOnlyAFailure(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 11, 13, 2, 5, 0, 0, time.UTC)
 	running := func(restarts int, started time.Time, health containertypes.HealthStatus) containertypes.InspectResponse {
 		inspect := baseInspect()
@@ -113,6 +114,7 @@ func TestFailureLogReasonNamesOnlyAFailure(t *testing.T) {
 // Log text is content. Without the operator's switch on this host the agent
 // does not even ask the daemon for it.
 func TestFailureLogIsNotReadUnlessTheHostTurnedItOn(t *testing.T) {
+	t.Parallel()
 	calls := 0
 	agent := failureLogAgent(false, func(context.Context, string, int) (io.ReadCloser, error) {
 		calls++
@@ -127,6 +129,7 @@ func TestFailureLogIsNotReadUnlessTheHostTurnedItOn(t *testing.T) {
 }
 
 func TestFailureLogIsMaskedBoundedAndReadOncePerFailure(t *testing.T) {
+	t.Parallel()
 	calls, asked := 0, 0
 	agent := failureLogAgent(true, func(_ context.Context, _ string, lines int) (io.ReadCloser, error) {
 		calls++
@@ -192,6 +195,7 @@ func TestFailureLogIsMaskedBoundedAndReadOncePerFailure(t *testing.T) {
 }
 
 func TestFailureLogReadIsBoundedAndHandlesATTY(t *testing.T) {
+	t.Parallel()
 	// A container with a TTY sends a raw stream, with no frames.
 	agent := failureLogAgent(true, func(context.Context, string, int) (io.ReadCloser, error) {
 		return io.NopCloser(strings.NewReader("panic: nil map\r\ngoroutine 1 [running]:\r\n")), nil
@@ -233,6 +237,7 @@ func TestFailureLogReadIsBoundedAndHandlesATTY(t *testing.T) {
 // it was failing are held through that moment, and nothing is read in it: a
 // running container shows no evidence of a failure by itself.
 func TestFailureLogHoldsARestartLoopsLinesWithoutReadingARunningContainer(t *testing.T) {
+	t.Parallel()
 	calls := 0
 	agent := failureLogAgent(true, func(context.Context, string, int) (io.ReadCloser, error) {
 		calls++
@@ -272,6 +277,7 @@ func TestFailureLogHoldsARestartLoopsLinesWithoutReadingARunningContainer(t *tes
 // matches no masking rule until the character is gone, and cleaning it
 // afterwards would send the secret whole.
 func TestFailureLogMasksWhatCleaningWouldOtherwiseRebuild(t *testing.T) {
+	t.Parallel()
 	lines, _, redactions := prepareFailureLogLines("starting\nDB_PASS\x00WORD=hunter2\nAPI_\x1b[0mTOKEN=tok-abc123\npostgres://vault:s3c\x07r3t@db/vault\n")
 	text := strings.Join(lines, "\n")
 	for _, secret := range []string{"hunter2", "tok-abc123", "s3cr3t"} {
@@ -288,6 +294,7 @@ func TestFailureLogMasksWhatCleaningWouldOtherwiseRebuild(t *testing.T) {
 // can be kept, the newest text stays, and a frame that claims an enormous
 // length is read as far as it goes and no further.
 func TestFailureLogStreamKeepsTheNewestAndTrustsNoFrameLength(t *testing.T) {
+	t.Parallel()
 	var chunks [][2]string
 	for i := 0; i < 40; i++ {
 		chunks = append(chunks, [2]string{"stdout", strings.Repeat("old line of noise ", 400) + "\n"})
@@ -318,6 +325,7 @@ func TestFailureLogStreamKeepsTheNewestAndTrustsNoFrameLength(t *testing.T) {
 // A read that fails is tried again later, not on every collection, and lines
 // held for an earlier failure are never passed off as this one's.
 func TestFailureLogReadFailureWaitsAndServesNothingStale(t *testing.T) {
+	t.Parallel()
 	calls, fail := 0, false
 	agent := failureLogAgent(true, func(context.Context, string, int) (io.ReadCloser, error) {
 		calls++
@@ -355,6 +363,7 @@ func TestFailureLogReadFailureWaitsAndServesNothingStale(t *testing.T) {
 // When everything fails at once the report must still go out on time: only a
 // few logs are read per collection and the rest wait for the next ones.
 func TestFailureLogReadsAreLimitedPerCollection(t *testing.T) {
+	t.Parallel()
 	calls := 0
 	agent := failureLogAgent(true, func(context.Context, string, int) (io.ReadCloser, error) {
 		calls++
@@ -389,6 +398,7 @@ func TestFailureLogReadsAreLimitedPerCollection(t *testing.T) {
 
 // The collector attaches the lines to the container it reports.
 func TestCollectContainerCarriesTheFailureLogWhenTurnedOn(t *testing.T) {
+	t.Parallel()
 	inspect := failedInspect(containertypes.StateExited, 1)
 	for _, enabled := range []bool{false, true} {
 		a := &Agent{

@@ -12,6 +12,7 @@ import (
 )
 
 func TestRegistryChecker_ResolveManifestList(t *testing.T) {
+	t.Parallel()
 	logger := zerolog.Nop()
 	t.Run("resolve manifest list", func(t *testing.T) {
 		manifestListBody := `{
@@ -77,6 +78,7 @@ func TestRegistryChecker_ResolveManifestList(t *testing.T) {
 }
 
 func TestRegistryChecker_MultiArchDigestLayersStayConsistentAcrossCache(t *testing.T) {
+	t.Parallel()
 	logger := zerolog.Nop()
 	requestCount := 0
 	checker := NewRegistryChecker(logger)
@@ -129,6 +131,7 @@ func TestRegistryChecker_MultiArchDigestLayersStayConsistentAcrossCache(t *testi
 // treat any of them as the current image rather than reporting a false update
 // just because the first entry differs from the registry digest.
 func TestRegistryChecker_MultipleLocalRepoDigestsSuppressFalseUpdate(t *testing.T) {
+	t.Parallel()
 	checker := NewRegistryChecker(zerolog.Nop())
 	checker.httpClient = &http.Client{
 		Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {

@@ -11,6 +11,7 @@ import (
 )
 
 func TestRegistryChecker_CheckImageUpdate_Behavior(t *testing.T) {
+	t.Parallel()
 	logger := zerolog.Nop()
 
 	t.Run("disabled checker returns nil", func(t *testing.T) {
@@ -85,6 +86,7 @@ func TestRegistryChecker_CheckImageUpdate_Behavior(t *testing.T) {
 }
 
 func TestRegistryChecker_Caching(t *testing.T) {
+	t.Parallel()
 	logger := zerolog.Nop()
 	checker := NewRegistryChecker(logger)
 
@@ -140,6 +142,7 @@ func TestRegistryChecker_Caching(t *testing.T) {
 }
 
 func TestRegistryChecker_ShouldCheck(t *testing.T) {
+	t.Parallel()
 	logger := zerolog.Nop()
 	checker := NewRegistryChecker(logger)
 
@@ -166,6 +169,7 @@ func TestRegistryChecker_ShouldCheck(t *testing.T) {
 }
 
 func TestParseImageReference_EdgeCases(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name     string
 		image    string
@@ -234,6 +238,7 @@ func TestParseImageReference_EdgeCases(t *testing.T) {
 }
 
 func TestImageUpdateResult_Fields(t *testing.T) {
+	t.Parallel()
 	result := ImageUpdateResult{
 		Image:           "nginx:latest",
 		CurrentDigest:   "sha256:current",
@@ -281,6 +286,7 @@ func BenchmarkDigestsDiffer(b *testing.B) {
 
 // TestConcurrentCacheAccess verifies thread-safety of the cache
 func TestConcurrentCacheAccess(t *testing.T) {
+	t.Parallel()
 	logger := zerolog.Nop()
 	checker := NewRegistryChecker(logger)
 

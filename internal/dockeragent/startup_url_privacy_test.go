@@ -7,6 +7,7 @@ import (
 )
 
 func TestDockerTargetRejectionDoesNotDiscloseURL(t *testing.T) {
+	t.Parallel()
 	// Synthetic inputs cover the outer wrappers, including the missing-token
 	// branch that runs before shared URL validation and both destination slots.
 	for _, position := range []int{1, 2} {
@@ -48,6 +49,7 @@ func TestDockerTargetRejectionDoesNotDiscloseURL(t *testing.T) {
 }
 
 func TestDockerLegacyTargetRejectionDoesNotDiscloseURL(t *testing.T) {
+	t.Parallel()
 	agent, err := New(Config{PulseURL: "https://synthetic-user:synthetic-password@private-fixture.invalid", APIToken: "synthetic-runtime-token"})
 	if err == nil || agent != nil {
 		t.Fatal("invalid legacy target was admitted")

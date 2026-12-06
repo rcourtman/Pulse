@@ -112,6 +112,7 @@ func TestBuildReportSynologySizedInventoryBoundsStorageComputations(t *testing.T
 }
 
 func TestInactiveContainerInspectCacheInvalidatesOnLifecycleChangeAndExpiry(t *testing.T) {
+	t.Parallel()
 	var inspectCalls int
 	agent := &Agent{
 		docker: &fakeDockerClient{
@@ -175,6 +176,7 @@ func TestInactiveContainerInspectCacheInvalidatesOnLifecycleChangeAndExpiry(t *t
 }
 
 func TestRuntimeAdoptionClearsDaemonScopedCollectionCaches(t *testing.T) {
+	t.Parallel()
 	oldClient := &fakeDockerClient{}
 	newClient := &fakeDockerClient{daemonHost: "unix:///run/new-docker.sock"}
 	agent := &Agent{
@@ -483,6 +485,7 @@ func TestBuildReport_SwarmServicesTasks(t *testing.T) {
 }
 
 func TestPruneStaleCPUSamplesEmpty(t *testing.T) {
+	t.Parallel()
 	agent := &Agent{
 		prevContainerCPU: map[string]cpuSample{},
 	}
@@ -490,6 +493,7 @@ func TestPruneStaleCPUSamplesEmpty(t *testing.T) {
 }
 
 func TestCollectContainerFinishedAt(t *testing.T) {
+	t.Parallel()
 	finishedAt := time.Now().Add(-time.Minute).Format(time.RFC3339Nano)
 
 	inspect := containertypes.InspectResponse{

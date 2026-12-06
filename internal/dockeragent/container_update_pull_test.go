@@ -45,6 +45,7 @@ func pullTestAgent(body string, pulledID string, stops *int) *Agent {
 }
 
 func TestUpdateFailsWhenThePullStreamReportsAnError(t *testing.T) {
+	t.Parallel()
 	cases := map[string]string{
 		"rate limit":     `{"status":"Pulling from library/nginx"}` + "\n" + `{"errorDetail":{"message":"toomanyrequests: You have reached your pull rate limit"},"error":"toomanyrequests"}`,
 		"denied":         `{"errorDetail":{"code":401,"message":"pull access denied"}}`,
@@ -66,6 +67,7 @@ func TestUpdateFailsWhenThePullStreamReportsAnError(t *testing.T) {
 }
 
 func TestUpdateRefusesWhenThePulledImageIsAlreadyRunning(t *testing.T) {
+	t.Parallel()
 	stops := 0
 	result := pullTestAgent(`{"status":"Image is up to date for nginx:latest"}`, baseInspect().Image, &stops).updateContainerWithProgress(context.Background(), "container1", nil)
 	if result.Success || result.ReasonCode != agentexec.ActionRefusalImageUnchanged || !strings.Contains(result.Error, "no newer image") {
@@ -77,6 +79,7 @@ func TestUpdateRefusesWhenThePulledImageIsAlreadyRunning(t *testing.T) {
 }
 
 func TestUpdateContinuesPastAPullThatChangedTheImage(t *testing.T) {
+	t.Parallel()
 	stops := 0
 	result := pullTestAgent(`{"status":"Downloaded newer image for nginx:latest"}`, "sha256:new", &stops).updateContainerWithProgress(context.Background(), "container1", nil)
 	if stops != 1 || result.ReasonCode != agentexec.ActionRefusalContainerStopFailed {
@@ -85,6 +88,7 @@ func TestUpdateContinuesPastAPullThatChangedTheImage(t *testing.T) {
 }
 
 func TestUpdateNamesEachStepThatStopsBeforeAChange(t *testing.T) {
+	t.Parallel()
 	t.Run("inspect", func(t *testing.T) {
 		agent := &Agent{docker: &fakeDockerClient{
 			containerInspectFn: func(context.Context, string) (containertypes.InspectResponse, error) {
@@ -116,6 +120,7 @@ func TestUpdateNamesEachStepThatStopsBeforeAChange(t *testing.T) {
 }
 
 func TestUpdateReportsTheRestartAfterARenameFailureAsARollback(t *testing.T) {
+	t.Parallel()
 	for name, startErr := range map[string]error{"restored": nil, "not restored": errors.New("start failed")} {
 		t.Run(name, func(t *testing.T) {
 			agent := &Agent{docker: &fakeDockerClient{
@@ -139,6 +144,7 @@ func TestUpdateReportsTheRestartAfterARenameFailureAsARollback(t *testing.T) {
 }
 
 func TestUpdateTreatsAStopThatLeftTheContainerDownAsARollback(t *testing.T) {
+	t.Parallel()
 	inspects, starts := 0, 0
 	agent := &Agent{docker: &fakeDockerClient{
 		containerListFunc: emptyContainerList,
@@ -169,6 +175,7 @@ func TestUpdateTreatsAStopThatLeftTheContainerDownAsARollback(t *testing.T) {
 }
 
 func TestUpdateRestoresTheNameWhenAFailedRenameHappenedAnyway(t *testing.T) {
+	t.Parallel()
 	inspects := 0
 	var renames []string
 	agent := &Agent{docker: &fakeDockerClient{
@@ -212,6 +219,7 @@ func (s staticCredentialSource) Lookup(_ context.Context, registry string) *regi
 }
 
 func TestPullUpdateImageForwardsConfiguredRegistryAuth(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name      string
 		image     string

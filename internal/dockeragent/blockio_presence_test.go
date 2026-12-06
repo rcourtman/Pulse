@@ -9,6 +9,7 @@ import (
 )
 
 func TestSummarizeBlockIOPreservesDirectionPresenceAndZero(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name        string
 		entries     []containertypes.BlkioStatEntry

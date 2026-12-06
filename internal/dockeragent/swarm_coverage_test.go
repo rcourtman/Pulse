@@ -13,6 +13,7 @@ import (
 )
 
 func TestDockerClientContractCarriesTypedContainerRestart(t *testing.T) {
+	t.Parallel()
 	called := false
 	client := &fakeDockerClient{containerRestartFn: func(_ context.Context, id string, opts dockerContainerRestartOptions) error {
 		called = true
@@ -32,6 +33,7 @@ func TestDockerClientContractCarriesTypedContainerRestart(t *testing.T) {
 }
 
 func TestResolvedSwarmScope(t *testing.T) {
+	t.Parallel()
 	info := systemtypes.Info{
 		Swarm: swarmtypes.Info{
 			ControlAvailable: true,
@@ -61,6 +63,7 @@ func TestResolvedSwarmScope(t *testing.T) {
 }
 
 func TestMapSwarmService(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2024, 1, 2, 3, 4, 5, 0, time.UTC)
 	updateAt := now.Add(2 * time.Minute)
 
@@ -126,6 +129,7 @@ func TestMapSwarmService(t *testing.T) {
 }
 
 func TestMapSwarmTask(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2024, 2, 3, 4, 5, 6, 0, time.UTC)
 	containerStart := now.Add(-2 * time.Minute)
 	containerFinish := now.Add(-time.Minute)
@@ -224,6 +228,7 @@ func TestMapSwarmTask(t *testing.T) {
 }
 
 func TestCollectSwarmDataFromManager(t *testing.T) {
+	t.Parallel()
 	agent := &Agent{
 		docker: &fakeDockerClient{
 			serviceListFn: func(_ context.Context, _ dockerServiceListOptions) ([]swarmtypes.Service, error) {
@@ -390,6 +395,7 @@ func TestCollectSwarmDataFromManager(t *testing.T) {
 }
 
 func TestMapSwarmNode(t *testing.T) {
+	t.Parallel()
 	createdAt := time.Date(2024, 3, 4, 5, 6, 7, 0, time.UTC)
 	updatedAt := createdAt.Add(5 * time.Minute)
 	node := &swarmtypes.Node{
@@ -454,6 +460,7 @@ func TestMapSwarmNode(t *testing.T) {
 }
 
 func TestMapSwarmSecretAndConfigOmitPayloadData(t *testing.T) {
+	t.Parallel()
 	createdAt := time.Date(2024, 3, 4, 5, 6, 7, 0, time.UTC)
 	updatedAt := createdAt.Add(5 * time.Minute)
 
@@ -504,6 +511,7 @@ func TestMapSwarmSecretAndConfigOmitPayloadData(t *testing.T) {
 }
 
 func TestCollectSwarmData(t *testing.T) {
+	t.Parallel()
 	t.Run("unsupported swarm returns nils", func(t *testing.T) {
 		agent := &Agent{supportsSwarm: false}
 		services, tasks, nodes, secrets, configs, info := agent.collectSwarmData(context.Background(), systemtypes.Info{}, nil)
@@ -828,6 +836,7 @@ func TestCollectSwarmData(t *testing.T) {
 }
 
 func TestIsRuntimeSwarmTask(t *testing.T) {
+	t.Parallel()
 	t.Run("accepts desired running task", func(t *testing.T) {
 		task := &swarmtypes.Task{
 			DesiredState: swarmtypes.TaskStateRunning,
@@ -859,6 +868,7 @@ func TestIsRuntimeSwarmTask(t *testing.T) {
 }
 
 func TestDeriveSwarmTasksFromContainers(t *testing.T) {
+	t.Parallel()
 	started := time.Date(2024, 1, 1, 1, 1, 1, 0, time.UTC)
 	finished := started.Add(time.Minute)
 	containers := []agentsdocker.Container{
@@ -922,12 +932,14 @@ func TestDeriveSwarmTasksFromContainers(t *testing.T) {
 }
 
 func TestDeriveSwarmTasksFromContainersEmpty(t *testing.T) {
+	t.Parallel()
 	if tasks := deriveSwarmTasksFromContainers(nil, systemtypes.Info{}); tasks != nil {
 		t.Fatalf("expected nil tasks for empty input")
 	}
 }
 
 func TestDeriveSwarmServicesFromData(t *testing.T) {
+	t.Parallel()
 	tasks := []agentsdocker.Task{
 		{
 			ID:           "task1",
@@ -978,6 +990,7 @@ func TestDeriveSwarmServicesFromData(t *testing.T) {
 }
 
 func TestDeriveSwarmServicesFromDataNameFallback(t *testing.T) {
+	t.Parallel()
 	tasks := []agentsdocker.Task{
 		{
 			ID:           "task1",
@@ -1010,6 +1023,7 @@ func TestDeriveSwarmServicesFromDataNameFallback(t *testing.T) {
 }
 
 func TestDeriveSwarmServicesFromDataEmptyAggregates(t *testing.T) {
+	t.Parallel()
 	tasks := []agentsdocker.Task{
 		{ID: "task1", ServiceID: "", ServiceName: ""},
 	}
@@ -1031,6 +1045,7 @@ func TestDeriveSwarmServicesFromDataEmptyAggregates(t *testing.T) {
 }
 
 func TestDeriveSwarmServicesFromDataContainerSkips(t *testing.T) {
+	t.Parallel()
 	tasks := []agentsdocker.Task{
 		{ID: "task1", ServiceID: "svc1", ServiceName: "web", CurrentState: "running"},
 	}

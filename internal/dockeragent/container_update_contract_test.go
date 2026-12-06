@@ -18,6 +18,7 @@ import (
 )
 
 func TestBuildContainerRecreatePlanNetworkModesAndDesiredConfiguration(t *testing.T) {
+	t.Parallel()
 	const containerID = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 
 	base := func() containertypes.InspectResponse {
@@ -170,6 +171,7 @@ func TestBuildContainerRecreatePlanNetworkModesAndDesiredConfiguration(t *testin
 }
 
 func TestBuildContainerRecreatePlanRejectsIncompleteInspectBeforeMutation(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name    string
 		inspect containertypes.InspectResponse
@@ -205,6 +207,7 @@ func TestBuildContainerRecreatePlanRejectsIncompleteInspectBeforeMutation(t *tes
 }
 
 func TestUpdateContainerRollsBackWhenAdditionalNetworkCannotBeRestored(t *testing.T) {
+	t.Parallel()
 	inspect := baseInspect()
 	inspect.ID = strings.Repeat("a", 64)
 	inspect.HostConfig.NetworkMode = "primary"

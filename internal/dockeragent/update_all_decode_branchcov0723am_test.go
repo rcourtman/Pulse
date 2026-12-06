@@ -10,6 +10,7 @@ import (
 )
 
 func TestBranchcov0723AmDecodeUpdateAllPayload(t *testing.T) {
+	t.Parallel()
 	t.Run("nil map yields missing-containerIds error and zero-value struct", func(t *testing.T) {
 		got, err := (&Agent{}).decodeUpdateAllPayload(nil)
 		if err == nil {
@@ -175,6 +176,7 @@ func TestBranchcov0723AmDecodeUpdateAllPayload(t *testing.T) {
 }
 
 func TestBranchcov0723AmDockerFiltersToClientFilters(t *testing.T) {
+	t.Parallel()
 	t.Run("zero value returns nil", func(t *testing.T) {
 		// A zero-value (nil) dockerFilters maps to a nil client.Filters, not
 		// to an initialised empty map.

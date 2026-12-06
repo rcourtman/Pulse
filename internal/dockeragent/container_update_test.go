@@ -48,6 +48,7 @@ func baseInspect() containertypes.InspectResponse {
 }
 
 func TestUpdateContainer_Errors(t *testing.T) {
+	t.Parallel()
 	logger := zerolog.Nop()
 
 	t.Run("inspect error", func(t *testing.T) {
@@ -424,6 +425,7 @@ func TestUpdateContainer_CleanupError(t *testing.T) {
 }
 
 func TestHandleUpdateContainerCommand(t *testing.T) {
+	t.Parallel()
 	logger := zerolog.Nop()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
@@ -771,6 +773,7 @@ func TestUpdateContainer_SharedNamespaceCreateConfig(t *testing.T) {
 // Agent method reading a per-Agent field injected at construction, so a failure
 // injected into one Agent can never be observed by another.
 func TestDecodeUpdateContainerPayloadUsesReceiverMarshaller(t *testing.T) {
+	t.Parallel()
 	t.Run("injected marshaller fails only its own Agent", func(t *testing.T) {
 		marshalErr := errors.New("injected update marshal failure")
 		failing := &Agent{
@@ -1078,6 +1081,7 @@ func TestUpdateContainer_CapturesRedactedCrashLogsBeforeRollback(t *testing.T) {
 }
 
 func TestUpdateContainer_RollbackUsesIsolatedContextWhenParentCanceled(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithCancel(context.Background())
 	var rollbackCtxActive bool
 	agent := &Agent{
@@ -1120,6 +1124,7 @@ func TestUpdateContainer_RollbackUsesIsolatedContextWhenParentCanceled(t *testin
 }
 
 func TestUpdateContainer_RefusesUnsafeDirectReplacements(t *testing.T) {
+	t.Parallel()
 	t.Run("AutoRemove enabled", func(t *testing.T) {
 		pullCalled := false
 		agent := &Agent{
@@ -1198,6 +1203,7 @@ func TestUpdateContainer_RefusesUnsafeDirectReplacements(t *testing.T) {
 	})
 }
 func TestBuildContainerRecreatePlanStripsOldImageDefaults(t *testing.T) {
+	t.Parallel()
 	inspect := baseInspect()
 	inspect.Config.Image = "qmcgaw/gluetun:latest"
 	inspect.Config.Env = []string{

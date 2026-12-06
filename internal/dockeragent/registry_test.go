@@ -8,6 +8,7 @@ import (
 )
 
 func TestParseImageReference(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name     string
 		image    string
@@ -97,6 +98,7 @@ func TestParseImageReference(t *testing.T) {
 }
 
 func TestParseImageReference_ImageIDForms(t *testing.T) {
+	t.Parallel()
 	hexImageID := strings.Repeat("a", 64)
 	nonHexImageID := strings.Repeat("a", 63) + "g"
 
@@ -147,6 +149,7 @@ func TestParseImageReference_ImageIDForms(t *testing.T) {
 }
 
 func TestRegistryChecker_DigestsDiffer(t *testing.T) {
+	t.Parallel()
 	checker := &RegistryChecker{}
 
 	tests := []struct {
@@ -240,6 +243,7 @@ func TestRegistryChecker_DigestsDiffer(t *testing.T) {
 }
 
 func TestRegistryChecker_EnableDisable(t *testing.T) {
+	t.Parallel()
 	checker := &RegistryChecker{enabled: true}
 
 	if !checker.Enabled() {
@@ -258,6 +262,7 @@ func TestRegistryChecker_EnableDisable(t *testing.T) {
 }
 
 func TestIsValidDigest(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		digest string
 		valid  bool
@@ -281,6 +286,7 @@ func TestIsValidDigest(t *testing.T) {
 }
 
 func TestCheckImageUpdateCacheHitPreservesOriginalCheckedAt(t *testing.T) {
+	t.Parallel()
 	originalCheckedAt := time.Now().Add(-2 * time.Hour).Truncate(time.Second)
 	checker := &RegistryChecker{
 		enabled: true,
