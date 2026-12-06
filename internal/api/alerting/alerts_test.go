@@ -38,6 +38,7 @@ func (m *MockAlertManager) GetConfig() alerts.AlertConfig {
 }
 
 func TestExportIncident_UsesCanonicalEmptyCollections(t *testing.T) {
+	t.Parallel()
 	openedAt := time.Unix(1700000000, 0).UTC()
 	view := exportIncident(&memory.Incident{
 		ID:              "inc-1",
@@ -209,6 +210,7 @@ func (m *MockConfigPersistence) SaveAlertConfig(cfg alerts.AlertConfig) error {
 
 // Tests
 func TestGetAlertConfig(t *testing.T) {
+	t.Parallel()
 	mockMonitor := new(MockAlertMonitor)
 	mockManager := new(MockAlertManager)
 	mockMonitor.On("GetAlertManager").Return(mockManager)
@@ -230,6 +232,7 @@ func TestGetAlertConfig(t *testing.T) {
 }
 
 func TestUpdateAlertConfig(t *testing.T) {
+	t.Parallel()
 	mockMonitor := new(MockAlertMonitor)
 	mockManager := new(MockAlertManager)
 	mockPersist := new(MockConfigPersistence)
@@ -261,6 +264,7 @@ func TestUpdateAlertConfig(t *testing.T) {
 // cleanup and never sends those keys; decoding its body into a zero config
 // turned both off on every save.
 func TestUpdateAlertConfig_KeepsStoredValuesForUnsentKeys(t *testing.T) {
+	t.Parallel()
 	manager := alerts.NewManagerWithDataDir(t.TempDir())
 	defer manager.Stop()
 	stored := manager.GetConfig()
@@ -316,6 +320,7 @@ func TestUpdateAlertConfig_KeepsStoredValuesForUnsentKeys(t *testing.T) {
 }
 
 func TestUpdateAlertConfig_RejectsNonObjectBody(t *testing.T) {
+	t.Parallel()
 	manager := alerts.NewManagerWithDataDir(t.TempDir())
 	defer manager.Stop()
 	before := manager.GetConfig()
@@ -345,6 +350,7 @@ func TestUpdateAlertConfig_RejectsNonObjectBody(t *testing.T) {
 // no clue why. Surface the error so the frontend can show a real
 // save-failed signal.
 func TestUpdateAlertConfig_PersistenceFailureSurfacesAsError(t *testing.T) {
+	t.Parallel()
 	mockMonitor := new(MockAlertMonitor)
 	mockManager := new(MockAlertManager)
 	mockPersist := new(MockConfigPersistence)
@@ -377,6 +383,7 @@ func TestUpdateAlertConfig_PersistenceFailureSurfacesAsError(t *testing.T) {
 }
 
 func TestActivateAlerts_EnablesNotificationManager(t *testing.T) {
+	t.Parallel()
 	mockMonitor := new(MockAlertMonitor)
 	mockManager := new(MockAlertManager)
 	mockPersist := new(MockConfigPersistence)
@@ -412,6 +419,7 @@ func TestActivateAlerts_EnablesNotificationManager(t *testing.T) {
 }
 
 func TestGetActiveAlerts(t *testing.T) {
+	t.Parallel()
 	mockMonitor := new(MockAlertMonitor)
 	mockManager := new(MockAlertManager)
 	mockMonitor.On("GetAlertManager").Return(mockManager)
@@ -433,6 +441,7 @@ func TestGetActiveAlerts(t *testing.T) {
 }
 
 func TestGetAlertDeliveryDiagnosis(t *testing.T) {
+	t.Parallel()
 	mockMonitor := new(MockAlertMonitor)
 	mockManager := new(MockAlertManager)
 	mockMonitor.On("GetAlertManager").Return(mockManager)
@@ -468,6 +477,7 @@ func TestGetAlertDeliveryDiagnosis(t *testing.T) {
 }
 
 func TestGetAlertEventsReturnsFilteredEvents(t *testing.T) {
+	t.Parallel()
 	mockMonitor := new(MockAlertMonitor)
 	mockManager := new(MockAlertManager)
 	mockMonitor.On("GetAlertManager").Return(mockManager)
@@ -499,6 +509,7 @@ func TestGetAlertEventsReturnsFilteredEvents(t *testing.T) {
 }
 
 func TestGetAlertEventsWritesEmptyArrayWithoutEventLog(t *testing.T) {
+	t.Parallel()
 	mockMonitor := new(MockAlertMonitor)
 	mockManager := new(MockAlertManager)
 	mockMonitor.On("GetAlertManager").Return(mockManager)
@@ -516,6 +527,7 @@ func TestGetAlertEventsWritesEmptyArrayWithoutEventLog(t *testing.T) {
 }
 
 func TestGetAlertEventsRejectsBadSince(t *testing.T) {
+	t.Parallel()
 	h := NewAlertHandlers(nil, new(MockAlertMonitor), nil)
 
 	req := httptest.NewRequest(http.MethodGet, "/api/alerts/events?since=yesterday", nil)
@@ -527,6 +539,7 @@ func TestGetAlertEventsRejectsBadSince(t *testing.T) {
 }
 
 func TestGetAlertDeliveryDiagnosisWithoutIdentifierReturnsAllActive(t *testing.T) {
+	t.Parallel()
 	mockMonitor := new(MockAlertMonitor)
 	mockManager := new(MockAlertManager)
 	mockMonitor.On("GetAlertManager").Return(mockManager)
@@ -565,6 +578,7 @@ func TestGetAlertDeliveryDiagnosisWithoutIdentifierReturnsAllActive(t *testing.T
 }
 
 func TestGetAlertDeliveryDiagnosisWithoutIdentifierWritesEmptyArray(t *testing.T) {
+	t.Parallel()
 	mockMonitor := new(MockAlertMonitor)
 	mockManager := new(MockAlertManager)
 	mockMonitor.On("GetAlertManager").Return(mockManager)
@@ -582,6 +596,7 @@ func TestGetAlertDeliveryDiagnosisWithoutIdentifierWritesEmptyArray(t *testing.T
 }
 
 func TestGetAlertDeliveryDiagnosisNotFound(t *testing.T) {
+	t.Parallel()
 	mockMonitor := new(MockAlertMonitor)
 	mockManager := new(MockAlertManager)
 	mockMonitor.On("GetAlertManager").Return(mockManager)
@@ -598,6 +613,7 @@ func TestGetAlertDeliveryDiagnosisNotFound(t *testing.T) {
 }
 
 func TestValidateAlertIdentifier(t *testing.T) {
+	t.Parallel()
 	testCases := []struct {
 		name  string
 		id    string
@@ -620,6 +636,7 @@ func TestValidateAlertIdentifier(t *testing.T) {
 	}
 }
 func TestAlertHandlers_SetMonitor(t *testing.T) {
+	t.Parallel()
 	mockMonitor1 := new(MockAlertMonitor)
 	mockMonitor2 := new(MockAlertMonitor)
 	h := NewAlertHandlers(nil, mockMonitor1, nil)
@@ -629,6 +646,7 @@ func TestAlertHandlers_SetMonitor(t *testing.T) {
 }
 
 func TestAlertHandlers_SetMonitorConcurrentAccess(t *testing.T) {
+	t.Parallel()
 	mockMonitor1 := new(MockAlertMonitor)
 	mockMonitor2 := new(MockAlertMonitor)
 	h := NewAlertHandlers(nil, mockMonitor1, nil)
@@ -654,6 +672,7 @@ func TestAlertHandlers_SetMonitorConcurrentAccess(t *testing.T) {
 }
 
 func TestGetAlertHistory(t *testing.T) {
+	t.Parallel()
 	mockMonitor := new(MockAlertMonitor)
 	mockManager := new(MockAlertManager)
 	mockMonitor.On("GetAlertManager").Return(mockManager)
@@ -672,6 +691,7 @@ func TestGetAlertHistory(t *testing.T) {
 }
 
 func TestGetAlertHistoryFiltersInformationalSeverity(t *testing.T) {
+	t.Parallel()
 	mockMonitor := new(MockAlertMonitor)
 	mockManager := new(MockAlertManager)
 	mockMonitor.On("GetAlertManager").Return(mockManager)
@@ -698,6 +718,7 @@ func TestGetAlertHistoryFiltersInformationalSeverity(t *testing.T) {
 }
 
 func TestClearAlertHistory(t *testing.T) {
+	t.Parallel()
 	mockMonitor := new(MockAlertMonitor)
 	mockManager := new(MockAlertManager)
 	mockMonitor.On("GetAlertManager").Return(mockManager)
@@ -713,6 +734,7 @@ func TestClearAlertHistory(t *testing.T) {
 }
 
 func TestSaveAlertIncidentNote(t *testing.T) {
+	t.Parallel()
 	mockMonitor := new(MockAlertMonitor)
 	mockStore := memory.NewIncidentStore(memory.IncidentStoreConfig{})
 	mockMonitor.On("GetIncidentStore").Return(mockStore)
@@ -731,6 +753,7 @@ func TestSaveAlertIncidentNote(t *testing.T) {
 }
 
 func TestGetAlertIncidentTimeline_ExportsCanonicalAlertIdentifier(t *testing.T) {
+	t.Parallel()
 	mockMonitor := new(MockAlertMonitor)
 	mockStore := memory.NewIncidentStore(memory.IncidentStoreConfig{})
 	mockMonitor.On("GetIncidentStore").Return(mockStore)
@@ -758,6 +781,7 @@ func TestGetAlertIncidentTimeline_ExportsCanonicalAlertIdentifier(t *testing.T) 
 }
 
 func TestGetAlertIncidentTimeline_AcceptsCamelCaseAlertIdentifierQuery(t *testing.T) {
+	t.Parallel()
 	mockMonitor := new(MockAlertMonitor)
 	mockStore := memory.NewIncidentStore(memory.IncidentStoreConfig{})
 	mockMonitor.On("GetIncidentStore").Return(mockStore)
@@ -785,6 +809,7 @@ func TestGetAlertIncidentTimeline_AcceptsCamelCaseAlertIdentifierQuery(t *testin
 }
 
 func TestGetAlertIncidentTimeline_RepairsActiveAlertWithoutIncidentShell(t *testing.T) {
+	t.Parallel()
 	mockMonitor := new(MockAlertMonitor)
 	mockManager := new(MockAlertManager)
 	incidentStore := memory.NewIncidentStore(memory.IncidentStoreConfig{})
@@ -817,6 +842,7 @@ func TestGetAlertIncidentTimeline_RepairsActiveAlertWithoutIncidentShell(t *test
 }
 
 func TestGetAlertIncidentTimeline_RepairsResolvedHistoryOccurrence(t *testing.T) {
+	t.Parallel()
 	mockMonitor := new(MockAlertMonitor)
 	mockManager := new(MockAlertManager)
 	incidentStore := memory.NewIncidentStore(memory.IncidentStoreConfig{})
@@ -852,6 +878,7 @@ func TestGetAlertIncidentTimeline_RepairsResolvedHistoryOccurrence(t *testing.T)
 }
 
 func TestGetAlertIncidentTimeline_ListExportsCanonicalAlertIdentifier(t *testing.T) {
+	t.Parallel()
 	mockMonitor := new(MockAlertMonitor)
 	mockStore := memory.NewIncidentStore(memory.IncidentStoreConfig{})
 	mockMonitor.On("GetIncidentStore").Return(mockStore)
@@ -880,6 +907,7 @@ func TestGetAlertIncidentTimeline_ListExportsCanonicalAlertIdentifier(t *testing
 }
 
 func TestMockAlertIncidentTimelineSupportsAlertResourceAndNoteWorkflows(t *testing.T) {
+	t.Parallel()
 	previous := pulsemock.IsMockEnabled()
 	if err := pulsemock.SetEnabled(true); err != nil {
 		t.Fatalf("enable mock fixtures: %v", err)
@@ -942,6 +970,7 @@ func TestMockAlertIncidentTimelineSupportsAlertResourceAndNoteWorkflows(t *testi
 }
 
 func TestGetAlertIncidentTimeline_ProjectsCanonicalLifecycleAndRemediation(t *testing.T) {
+	t.Parallel()
 	mockMonitor := new(MockAlertMonitor)
 	incidentStore := memory.NewIncidentStore(memory.IncidentStoreConfig{})
 	canonicalStore := unifiedresources.NewMemoryStore()
@@ -1045,6 +1074,7 @@ func TestGetAlertIncidentTimeline_ProjectsCanonicalLifecycleAndRemediation(t *te
 }
 
 func TestBulkAcknowledgeAlerts(t *testing.T) {
+	t.Parallel()
 	mockMonitor := new(MockAlertMonitor)
 	mockManager := new(MockAlertManager)
 	mockMonitor.On("GetAlertManager").Return(mockManager)
@@ -1068,6 +1098,7 @@ func TestBulkAcknowledgeAlerts(t *testing.T) {
 }
 
 func TestHandleAlerts(t *testing.T) {
+	t.Parallel()
 	mockMonitor := new(MockAlertMonitor)
 	mockManager := new(MockAlertManager)
 	mockMonitor.On("GetAlertManager").Return(mockManager)
@@ -1153,6 +1184,7 @@ func TestHandleAlerts(t *testing.T) {
 }
 
 func TestBulkClearAlerts(t *testing.T) {
+	t.Parallel()
 	mockMonitor := new(MockAlertMonitor)
 	mockManager := new(MockAlertManager)
 	mockMonitor.On("GetAlertManager").Return(mockManager)
@@ -1174,6 +1206,7 @@ func TestBulkClearAlerts(t *testing.T) {
 // costs a lookup and a result entry however short it is, so the count is
 // bounded before any of that work and a miss is not echoed a second time.
 func TestBulkAlertHandlersBoundIdentifierCount(t *testing.T) {
+	t.Parallel()
 	bodyOf := func(count int) string {
 		return `{"alertIdentifiers":["a"` + strings.Repeat(`,"a"`, count-1) + `]}`
 	}
@@ -1217,6 +1250,7 @@ func TestBulkAlertHandlersBoundIdentifierCount(t *testing.T) {
 }
 
 func TestAcknowledgeAlertByBody_Success(t *testing.T) {
+	t.Parallel()
 	mockMonitor := new(MockAlertMonitor)
 	mockManager := new(MockAlertManager)
 	mockMonitor.On("GetAlertManager").Return(mockManager)
@@ -1234,6 +1268,7 @@ func TestAcknowledgeAlertByBody_Success(t *testing.T) {
 }
 
 func TestAcknowledgeAlertByBody_CanonicalIdentifierSuccess(t *testing.T) {
+	t.Parallel()
 	mockMonitor := new(MockAlertMonitor)
 	mockManager := new(MockAlertManager)
 	mockMonitor.On("GetAlertManager").Return(mockManager)
@@ -1251,6 +1286,7 @@ func TestAcknowledgeAlertByBody_CanonicalIdentifierSuccess(t *testing.T) {
 }
 
 func TestUnacknowledgeAlertByBody_Success(t *testing.T) {
+	t.Parallel()
 	mockMonitor := new(MockAlertMonitor)
 	mockManager := new(MockAlertManager)
 	mockMonitor.On("GetAlertManager").Return(mockManager)
@@ -1268,6 +1304,7 @@ func TestUnacknowledgeAlertByBody_Success(t *testing.T) {
 }
 
 func TestUnacknowledgeAlertByBody_CanonicalIdentifierSuccess(t *testing.T) {
+	t.Parallel()
 	mockMonitor := new(MockAlertMonitor)
 	mockManager := new(MockAlertManager)
 	mockMonitor.On("GetAlertManager").Return(mockManager)
@@ -1285,6 +1322,7 @@ func TestUnacknowledgeAlertByBody_CanonicalIdentifierSuccess(t *testing.T) {
 }
 
 func TestSnoozeAlertByBody_Success(t *testing.T) {
+	t.Parallel()
 	mockMonitor := new(MockAlertMonitor)
 	mockManager := new(MockAlertManager)
 	mockMonitor.On("GetAlertManager").Return(mockManager)
@@ -1301,6 +1339,7 @@ func TestSnoozeAlertByBody_Success(t *testing.T) {
 }
 
 func TestSnoozeAlertByBody_RejectsInvalidExpiry(t *testing.T) {
+	t.Parallel()
 	h := NewAlertHandlers(nil, new(MockAlertMonitor), nil)
 	req := httptest.NewRequest(http.MethodPost, "/api/alerts/snooze", strings.NewReader(`{"alertIdentifier":"a1","until":"not-a-time"}`))
 	w := httptest.NewRecorder()
@@ -1309,6 +1348,7 @@ func TestSnoozeAlertByBody_RejectsInvalidExpiry(t *testing.T) {
 }
 
 func TestUnsnoozeAlertByBody_Success(t *testing.T) {
+	t.Parallel()
 	mockMonitor := new(MockAlertMonitor)
 	mockManager := new(MockAlertManager)
 	mockMonitor.On("GetAlertManager").Return(mockManager)
@@ -1324,6 +1364,7 @@ func TestUnsnoozeAlertByBody_Success(t *testing.T) {
 }
 
 func TestClearAlertByBody_Success(t *testing.T) {
+	t.Parallel()
 	mockMonitor := new(MockAlertMonitor)
 	mockManager := new(MockAlertManager)
 	mockMonitor.On("GetAlertManager").Return(mockManager)
@@ -1341,6 +1382,7 @@ func TestClearAlertByBody_Success(t *testing.T) {
 }
 
 func TestClearAlertByBody_CanonicalIdentifierSuccess(t *testing.T) {
+	t.Parallel()
 	mockMonitor := new(MockAlertMonitor)
 	mockManager := new(MockAlertManager)
 	mockMonitor.On("GetAlertManager").Return(mockManager)
@@ -1358,6 +1400,7 @@ func TestClearAlertByBody_CanonicalIdentifierSuccess(t *testing.T) {
 }
 
 func TestAlertHandlers_ErrorCases(t *testing.T) {
+	t.Parallel()
 	mockMonitor := new(MockAlertMonitor)
 	mockManager := new(MockAlertManager)
 	mockMonitor.On("GetAlertManager").Return(mockManager)
@@ -1575,6 +1618,7 @@ func TestAlertHandlers_ErrorCases(t *testing.T) {
 }
 
 func TestAlertHistoryDurabilityRoutesRefuseUnavailableAuthority(t *testing.T) {
+	t.Parallel()
 	// Managers without the durable-history capability must not manufacture a
 	// healthy empty account or acknowledge missing facts.
 	monitor := new(MockAlertMonitor)

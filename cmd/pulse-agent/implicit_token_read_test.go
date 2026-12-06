@@ -12,6 +12,7 @@ import (
 )
 
 func TestResolveTokenImplicitFileReadStates(t *testing.T) {
+	t.Parallel()
 	for _, stateDir := range []string{"", filepath.Join(string(filepath.Separator), "synthetic-private-instance")} {
 		for _, tc := range []struct {
 			name      string
@@ -65,6 +66,7 @@ func TestResolveTokenImplicitFileReadStates(t *testing.T) {
 }
 
 func TestResolveTokenDoesNotReadUnselectedImplicitFile(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name        string
 		argument    string
@@ -92,6 +94,7 @@ func TestResolveTokenDoesNotReadUnselectedImplicitFile(t *testing.T) {
 }
 
 func TestLoadConfigRejectsUnreadableImplicitToken(t *testing.T) {
+	t.Parallel()
 	for _, shape := range []string{"directory", "unreadable", "link-loop"} {
 		t.Run(shape, func(t *testing.T) {
 			dir := t.TempDir()

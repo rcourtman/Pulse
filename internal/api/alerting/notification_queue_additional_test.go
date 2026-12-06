@@ -102,6 +102,7 @@ func TestNotificationQueueHandlers_GetDLQAndStats(t *testing.T) {
 }
 
 func TestNotificationQueueHandlers_GetDLQSummaryPreservesStoredRecord(t *testing.T) {
+	t.Parallel()
 	for _, status := range []int{http.StatusLocked, http.StatusTooEarly} {
 		t.Run(strconv.Itoa(status), func(t *testing.T) {
 			assertDLQSummaryPreservesStoredRecord(t, status)

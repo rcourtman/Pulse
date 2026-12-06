@@ -183,6 +183,7 @@ func TestRunInvalidSavedAuthorityRefusesConsumersAndRecovers(t *testing.T) {
 }
 
 func TestSavedAgentIDBoundarySurvivesRepeatedPublication(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "agent-id")
 	want := strings.Repeat("x", agentstate.MaxFileBytes)
 	for attempt := 0; attempt < 2; attempt++ {
@@ -197,6 +198,7 @@ func TestSavedAgentIDBoundarySurvivesRepeatedPublication(t *testing.T) {
 }
 
 func TestResolveTokenRejectsOversizedInjectedAuthority(t *testing.T) {
+	t.Parallel()
 	for _, selected := range []string{"", "synthetic-selected-file"} {
 		t.Run(fmt.Sprintf("selected-%t", selected != ""), func(t *testing.T) {
 			token, err := resolveTokenInternal("", selected, "", t.TempDir(), func(string) ([]byte, error) {

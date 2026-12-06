@@ -15,6 +15,7 @@ import (
 )
 
 func TestDeadManConfigurationHandlersKeepCredentialSecretAndUpdatesAtomic(t *testing.T) {
+	t.Parallel()
 	const secretURL = "https://watchdog.example.com/ping/credential-token"
 
 	t.Run("GET masks configured URL", func(t *testing.T) {
@@ -102,6 +103,7 @@ func TestDeadManConfigurationHandlersKeepCredentialSecretAndUpdatesAtomic(t *tes
 }
 
 func TestDeadManStatusHandlerReturnsOnlyOperationalReadModel(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 8, 27, 12, 0, 0, 0, time.UTC)
 	monitor := new(MockAlertMonitor)
 	monitor.On("DeadManStatus").Return(monitoring.DeadManStatus{

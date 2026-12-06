@@ -24,6 +24,7 @@ func TestGetPassphraseFromEnvAndConfigDeps(t *testing.T) {
 }
 
 func TestReadBoundedRegularFileRejectsSymlink(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	target := filepath.Join(dir, "target.enc")
 	if err := os.WriteFile(target, []byte("ok"), 0o600); err != nil {
@@ -41,6 +42,7 @@ func TestReadBoundedRegularFileRejectsSymlink(t *testing.T) {
 }
 
 func TestReadBoundedHTTPBodyRejectsOversizedStream(t *testing.T) {
+	t.Parallel()
 	_, err := ReadBoundedHTTPBody(bytes.NewReader([]byte("0123456789")), -1, 8, "configuration response")
 	if err == nil || !strings.Contains(err.Error(), "exceeds") {
 		t.Fatalf("ReadBoundedHTTPBody() error = %v, want exceeds error", err)
@@ -48,6 +50,7 @@ func TestReadBoundedHTTPBodyRejectsOversizedStream(t *testing.T) {
 }
 
 func TestGetPassphraseInteractiveScenarios(t *testing.T) {
+	t.Parallel()
 	readCalls := 0
 	deps := &ConfigDeps{
 		ReadPassword: func(fd int) ([]byte, error) {

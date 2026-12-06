@@ -58,6 +58,7 @@ func (f *faultConfigExportFile) Close() error {
 }
 
 func TestConfigExportFilePreservesDestinationOnFailure(t *testing.T) {
+	t.Parallel()
 	for _, existing := range []bool{false, true} {
 		for _, fault := range []string{"inspect", "create", "chmod", "write", "short-write", "sync", "close", "rename"} {
 			name := "absent/"
@@ -135,6 +136,7 @@ func TestConfigExportFilePreservesDestinationOnFailure(t *testing.T) {
 }
 
 func TestConfigExportFileReportsCleanupFailures(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	path := filepath.Join(dir, "backup.enc")
 	writeErr, closeErr, removeErr := errors.New("write failed"), errors.New("close failed"), errors.New("cleanup failed")
@@ -172,6 +174,7 @@ func requirePrivateExportFile(t *testing.T, path string) {
 }
 
 func TestConfigExportFilePublishesOnlyAfterClose(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	path := filepath.Join(dir, "backup.enc")
 	require.NoError(t, os.WriteFile(path, []byte("original"), 0o600))
@@ -213,6 +216,7 @@ func TestConfigExportFilePublishesOnlyAfterClose(t *testing.T) {
 }
 
 func TestConfigExportFileDoesNotFollowSubstitutedFinalSymlink(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	path, target := filepath.Join(dir, "backup.enc"), filepath.Join(dir, "unrelated-file")
 	require.NoError(t, os.WriteFile(path, []byte("original backup"), 0o600))
@@ -241,6 +245,7 @@ func TestConfigExportFileDoesNotFollowSubstitutedFinalSymlink(t *testing.T) {
 }
 
 func TestConfigExportFileConcurrentPublicationIsComplete(t *testing.T) {
+	t.Parallel()
 	if runtime.GOOS == "windows" {
 		t.Skip("same-directory rename atomicity is a Unix filesystem guarantee")
 	}

@@ -45,6 +45,7 @@ func runActionCapabilitiesFixture(t *testing.T, body string, status int, chunked
 }
 
 func TestActionsCapabilitiesRejectsUnboundResponses(t *testing.T) {
+	t.Parallel()
 	for _, framing := range []string{"fixed", "chunked"} {
 		t.Run(framing, func(t *testing.T) {
 			for _, tc := range []struct{ name, body string }{
@@ -85,6 +86,7 @@ func TestActionsCapabilitiesRejectsUnboundResponses(t *testing.T) {
 }
 
 func TestActionsCapabilitiesPreservesBoundResponses(t *testing.T) {
+	t.Parallel()
 	for _, framing := range []string{"fixed", "chunked"} {
 		t.Run(framing, func(t *testing.T) {
 			for _, tc := range []struct {
@@ -124,6 +126,7 @@ func TestActionsCapabilitiesPreservesBoundResponses(t *testing.T) {
 }
 
 func TestActionsCapabilitiesPreservesHTTPRefusals(t *testing.T) {
+	t.Parallel()
 	for _, status := range []int{http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusServiceUnavailable} {
 		t.Run(http.StatusText(status), func(t *testing.T) {
 			stdout, _, err := runActionCapabilitiesFixture(t, `{"resourceId":"vm:42","capabilities":[]}`, status, false)

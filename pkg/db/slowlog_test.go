@@ -25,6 +25,7 @@ func openTestDB(t *testing.T) *sql.DB {
 }
 
 func TestWrap(t *testing.T) {
+	t.Parallel()
 	raw := openTestDB(t)
 	idb := Wrap(raw, "testdb")
 	if idb.DB != raw {
@@ -36,6 +37,7 @@ func TestWrap(t *testing.T) {
 }
 
 func TestExecAndQuery(t *testing.T) {
+	t.Parallel()
 	raw := openTestDB(t)
 	idb := Wrap(raw, "exec_query_db")
 
@@ -86,6 +88,7 @@ func TestExecAndQuery(t *testing.T) {
 }
 
 func TestTransactionInstrumentation(t *testing.T) {
+	t.Parallel()
 	raw := openTestDB(t)
 	idb := Wrap(raw, "tx_instr_db")
 
@@ -121,6 +124,7 @@ func TestTransactionInstrumentation(t *testing.T) {
 }
 
 func TestPreparedStatementInstrumentation(t *testing.T) {
+	t.Parallel()
 	raw := openTestDB(t)
 	idb := Wrap(raw, "stmt_instr_db")
 
@@ -162,6 +166,7 @@ func TestPreparedStatementInstrumentation(t *testing.T) {
 }
 
 func TestSlowQueryDetection(t *testing.T) {
+	t.Parallel()
 	if os.Getenv("CI") != "" {
 		t.Skip("Skipping timing-sensitive test in CI")
 	}
@@ -191,6 +196,7 @@ func TestSlowQueryDetection(t *testing.T) {
 }
 
 func TestQueryTruncation(t *testing.T) {
+	t.Parallel()
 	raw := openTestDB(t)
 	idb := Wrap(raw, "trunc_db")
 
@@ -211,6 +217,7 @@ func TestQueryTruncation(t *testing.T) {
 }
 
 func TestRollback(t *testing.T) {
+	t.Parallel()
 	raw := openTestDB(t)
 	idb := Wrap(raw, "rb_db")
 
@@ -244,6 +251,7 @@ func TestRollback(t *testing.T) {
 }
 
 func TestClose(t *testing.T) {
+	t.Parallel()
 	raw := openTestDB(t)
 	idb := Wrap(raw, "close_db")
 
@@ -259,6 +267,7 @@ func TestClose(t *testing.T) {
 }
 
 func TestDBPrepare(t *testing.T) {
+	t.Parallel()
 	raw := openTestDB(t)
 	idb := Wrap(raw, "prep_db")
 
@@ -288,6 +297,7 @@ func TestDBPrepare(t *testing.T) {
 }
 
 func TestSlowQueryThresholdConstant(t *testing.T) {
+	t.Parallel()
 	if SlowQueryThreshold != 100*time.Millisecond {
 		t.Fatalf("SlowQueryThreshold should be 100ms, got %v", SlowQueryThreshold)
 	}
@@ -330,6 +340,7 @@ func slowQueryCount(t *testing.T, database, operation string) float64 {
 }
 
 func TestTransactionBoundPreparedStatementInstrumentation(t *testing.T) {
+	t.Parallel()
 	raw := openTestDB(t)
 	raw.SetMaxOpenConns(1)
 	idb := Wrap(raw, "bound_stmt_db")
