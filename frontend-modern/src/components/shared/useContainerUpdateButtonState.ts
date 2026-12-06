@@ -21,6 +21,7 @@ import {
   getUpdatePlanErrorMessage,
   getUpdateUnavailableExplanation,
   hasContainerUpdate,
+  hasContainerUpdateCheckedTime,
   hasContainerUpdateCurrent,
   hasContainerUpdateError,
   isContainerUpdateUncheckable,
@@ -41,9 +42,6 @@ export function useContainerUpdateButtonState(props: UpdateButtonProps) {
   const [errorMessage, setErrorMessage] = createSignal('');
   const [reviewDetail, setReviewDetail] = createSignal<ActionDetailResponse | null>(null);
   const [enableCommandsOpen, setEnableCommandsOpen] = createSignal(false);
-  // The idle tooltip names the age of the registry check; the shared clock
-  // keeps that age, and the button's accessible name, current.
-  const now = useRelativeTimeNow();
 
   const settingsLoaded = () => areSystemSettingsLoaded();
   const shouldHideButton = () => shouldHideDockerUpdateActions();
@@ -75,6 +73,19 @@ export function useContainerUpdateButtonState(props: UpdateButtonProps) {
     const local = localState();
     return local === 'planning' ? 'updating' : local;
   };
+
+  // Subscribe to the shared relative-time clock only while an active tooltip
+  // renders a ticking elapsed duration or cached check age.
+  const needsLiveClock = createMemo(
+    () =>
+      currentState() === 'updating' ||
+      (currentState() === 'idle' &&
+        hasContainerUpdate(props.updateStatus) &&
+        hasContainerUpdateCheckedTime(props.updateStatus)),
+  );
+  const readNow = createMemo<() => number | undefined>(() =>
+    needsLiveClock() ? useRelativeTimeNow() : () => undefined,
+  );
 
   const hasUpdate = () =>
     hasContainerUpdate(props.updateStatus) ||
@@ -156,7 +167,7 @@ export function useContainerUpdateButtonState(props: UpdateButtonProps) {
       updateStatus: props.updateStatus,
       storeState: storeState(),
       errorMessage: errorMessage(),
-      now: now(),
+      now: readNow()(),
     });
     return (state === 'queued' || state === 'inconclusive') && errorMessage()
       ? `${errorMessage()} ${tooltip}`
