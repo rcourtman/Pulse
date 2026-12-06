@@ -62,6 +62,18 @@ The fresh-install posture limits that boundary:
   connections are report-only;
 - Proxmox guest Docker inventory through `pct exec` is disabled by default and
   requires an explicit server setting.
+- On a Linux Proxmox VE cluster host running with `--enable-proxmox`, the agent
+  also reads sibling node temperatures over Proxmox's inter-node root SSH keys
+  (`/root/.ssh/id_ed25519` and `/root/.ssh/id_rsa`) unless disabled locally with
+  `--disable-cluster-peer-sensors` or `PULSE_DISABLE_CLUSTER_PEER_SENSORS=true`.
+- When Docker monitoring is enabled, the agent reads local Docker registry
+  credentials (`config.json` / credential helpers) for private-registry update
+  checks and forwards `X-Registry-Auth` only to the local Docker daemon (never
+  to the Pulse server) unless disabled locally with
+  `--disable-registry-credentials` or `PULSE_DISABLE_REGISTRY_CREDENTIALS=true`.
+
+Both host-local opt-outs stay on the host and cannot be overridden by a
+centralized agent profile.
 
 The **Allow Pulse to run commands on this host** install option (the combined command
 profile) is a separate trust decision.
