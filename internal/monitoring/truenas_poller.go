@@ -514,6 +514,9 @@ func (p *TrueNASPoller) pollAll(ctx context.Context) {
 	now := time.Now().UTC()
 	for orgID, providers := range p.providersByOrg {
 		for id, provider := range providers {
+			if provider == nil {
+				continue
+			}
 			instance, ok := p.configsByOrg[orgID][id]
 			if !ok {
 				continue
@@ -531,13 +534,17 @@ func (p *TrueNASPoller) pollAll(ctx context.Context) {
 	}
 	p.mu.Unlock()
 
+	if len(entries) == 0 || errors.Is(ctx.Err(), context.Canceled) {
+		return
+	}
 	pm := getPollMetrics()
+	// Keep the pass visible through recovery ingestion and org-level
+	// publication, not just the provider's network request.
+	pm.IncInFlight("truenas")
+	defer pm.DecInFlight("truenas")
 	refreshedOrgs := make(map[string]struct{})
 
 	for _, entry := range entries {
-		if entry.provider == nil {
-			continue
-		}
 		if errors.Is(ctx.Err(), context.Canceled) {
 			break
 		}

@@ -155,6 +155,7 @@ func TestTrueNASPollerPollAllDropsCancelledRefreshWithoutFabricatingFailure(t *t
 
 	blockFirst.Store(true)
 	runCtx, cancelRun := context.WithCancel(context.Background())
+	defer cancelRun()
 	done := make(chan struct{})
 	go func() {
 		poller.pollAll(runCtx)
@@ -167,6 +168,7 @@ func TestTrueNASPollerPollAllDropsCancelledRefreshWithoutFabricatingFailure(t *t
 		cancelRun()
 		t.Fatal("timed out waiting for TrueNAS Refresh to reach server")
 	}
+	assertPlatformPollInflight(t, "truenas", 1)
 	cancelRun()
 
 	select {
@@ -174,6 +176,7 @@ func TestTrueNASPollerPollAllDropsCancelledRefreshWithoutFabricatingFailure(t *t
 	case <-time.After(3 * time.Second):
 		t.Fatal("pollAll did not return promptly after cancellation")
 	}
+	assertPlatformPollInflight(t, "truenas", 0)
 
 	after := poller.ConnectionSummaries("default", []config.TrueNASInstance{firstConn})[firstConn.ID]
 	if after.Poll.ConsecutiveFailures != 0 || after.Poll.LastError != nil {
@@ -190,6 +193,7 @@ func TestTrueNASPollerPollAllDropsCancelledRefreshWithoutFabricatingFailure(t *t
 	timeoutCtx, cancelTimeout := context.WithTimeout(context.Background(), 120*time.Millisecond)
 	defer cancelTimeout()
 	poller.pollAll(timeoutCtx)
+	assertPlatformPollInflight(t, "truenas", 0)
 
 	timedOut := poller.ConnectionSummaries("default", []config.TrueNASInstance{firstConn})[firstConn.ID]
 	if timedOut.Poll.ConsecutiveFailures != 1 || timedOut.Poll.LastError == nil || timedOut.Poll.LastError.Category != "timeout" {
@@ -279,6 +283,7 @@ func TestVMwarePollerPollAllDropsCancelledRefreshWithoutFabricatingFailure(t *te
 	// record a failure and vc-02 is never polled.
 	p1.blockCalls.Store(true)
 	runCtx, cancelRun := context.WithCancel(context.Background())
+	defer cancelRun()
 	done := make(chan struct{})
 	go func() {
 		poller.pollAll(runCtx)
@@ -291,6 +296,7 @@ func TestVMwarePollerPollAllDropsCancelledRefreshWithoutFabricatingFailure(t *te
 		cancelRun()
 		t.Fatal("timed out waiting for VMware Refresh to start")
 	}
+	assertPlatformPollInflight(t, "vmware", 1)
 	cancelRun()
 
 	select {
@@ -298,6 +304,7 @@ func TestVMwarePollerPollAllDropsCancelledRefreshWithoutFabricatingFailure(t *te
 	case <-time.After(2 * time.Second):
 		t.Fatal("VMware pollAll did not return after cancellation")
 	}
+	assertPlatformPollInflight(t, "vmware", 0)
 
 	after := poller.ConnectionSummaries("default", []config.VMwareVCenterInstance{conn1, conn2})
 	if after[conn1.ID].Poll.ConsecutiveFailures != 0 || after[conn1.ID].Poll.LastError != nil {

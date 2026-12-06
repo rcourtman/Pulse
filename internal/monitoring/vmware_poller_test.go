@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -14,10 +16,88 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/prometheus/client_golang/prometheus/promhttp"
+
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
 	"github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
 	"github.com/rcourtman/pulse-go-rewrite/internal/vmware"
 )
+
+func assertPlatformPollInflight(t *testing.T, kind string, want int) {
+	t.Helper()
+	w := httptest.NewRecorder()
+	r := httptest.NewRequest(http.MethodGet, "/metrics", nil)
+	r.Header.Set("Accept", "text/plain; version=0.0.4")
+	promhttp.Handler().ServeHTTP(w, r)
+	if w.Code != http.StatusOK {
+		t.Fatalf("metrics status = %d", w.Code)
+	}
+	prefix := fmt.Sprintf("pulse_monitor_poll_inflight{instance_type=%q} ", kind)
+	for line := range strings.SplitSeq(w.Body.String(), "\n") {
+		if strings.HasPrefix(line, prefix) {
+			if line != fmt.Sprintf("%s%d", prefix, want) {
+				t.Fatalf("scraped %s, want %d", line, want)
+			}
+			t.Logf("scraped %s", line)
+			return
+		}
+	}
+	t.Fatalf("missing metrics series %q", prefix)
+}
+
+type vmwareProviderWithHeldRecords struct {
+	vmwarePollerProvider
+	readingRecords chan struct{}
+	releaseRecords chan struct{}
+}
+
+func (p *vmwareProviderWithHeldRecords) Records() []unifiedresources.IngestRecord {
+	close(p.readingRecords)
+	<-p.releaseRecords
+	return p.vmwarePollerProvider.Records()
+}
+
+func TestVMwarePollInflightIncludesInventoryPublication(t *testing.T) {
+	previous := vmware.IsFeatureEnabled()
+	vmware.SetFeatureEnabled(true)
+	t.Cleanup(func() { vmware.SetFeatureEnabled(previous) })
+
+	poller := NewVMwarePoller(nil, time.Minute)
+	provider := &vmwareProviderWithHeldRecords{
+		vmwarePollerProvider: vmware.NewProvider(vmware.InventorySnapshot{
+			ConnectionID: "fixture",
+			Hosts:        []vmware.InventoryHost{{Host: "host-1", Name: "esxi-01"}},
+		}),
+		readingRecords: make(chan struct{}),
+		releaseRecords: make(chan struct{}),
+	}
+	poller.providersByOrg["default"] = map[string]vmwarePollerProvider{"fixture": provider}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		poller.pollAll(t.Context())
+	}()
+	released := false
+	defer func() {
+		if !released {
+			close(provider.releaseRecords)
+		}
+		<-done
+	}()
+	select {
+	case <-provider.readingRecords:
+	case <-time.After(3 * time.Second):
+		t.Fatal("poll did not reach inventory publication")
+	}
+	assertPlatformPollInflight(t, "vmware", 1)
+	close(provider.releaseRecords)
+	released = true
+	<-done
+	assertPlatformPollInflight(t, "vmware", 0)
+	if records := poller.GetCurrentRecordsForOrg("default"); len(records) != 1 {
+		t.Fatalf("published inventory has %d records, want one host", len(records))
+	}
+}
 
 func TestVMwarePollerCachedReadCopiesInConnectionOrder(t *testing.T) {
 	poller := NewVMwarePoller(nil, time.Minute)

@@ -402,7 +402,14 @@ func (p *VMwarePoller) syncConnections() {
 }
 
 func (p *VMwarePoller) pollAll(ctx context.Context) {
-	for _, entry := range p.providerEntries() {
+	entries := p.providerEntries()
+	if len(entries) == 0 || errors.Is(ctx.Err(), context.Canceled) {
+		return
+	}
+	pm := getPollMetrics()
+	pm.IncInFlight("vmware")
+	defer pm.DecInFlight("vmware")
+	for _, entry := range entries {
 		if errors.Is(ctx.Err(), context.Canceled) {
 			return
 		}
