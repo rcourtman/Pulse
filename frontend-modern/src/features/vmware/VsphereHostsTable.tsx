@@ -1,4 +1,5 @@
 import { Show, createMemo, type Component, type JSX } from 'solid-js';
+import { Button } from '@/components/shared/Button';
 import { MetadataBadge, type MetadataBadgeTone } from '@/components/shared/MetadataBadge';
 import { StatusDot } from '@/components/shared/StatusDot';
 import { ResponsiveMetricCell } from '@/components/shared/responsive';
@@ -281,6 +282,8 @@ export const VsphereHostsTable: Component<{
             visible={tableState.visible()}
             total={tableState.total()}
             rowNoun="hosts"
+            hasActiveFilters={tableState.hasActiveFilters()}
+            onResetFilters={tableState.resetFilters}
           />
         </Show>
 
@@ -291,6 +294,11 @@ export const VsphereHostsTable: Component<{
               icon={props.emptyIcon}
               title="No hosts match current filters"
               description="Adjust the search or status filter to see more hosts."
+              actions={
+                <Button variant="secondary" size="sm" onClick={tableState.resetFilters}>
+                  Reset filters
+                </Button>
+              }
             />
           }
         >

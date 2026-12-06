@@ -1,4 +1,5 @@
 import { Show, createMemo, type Component, type JSX } from 'solid-js';
+import { Button } from '@/components/shared/Button';
 import {
   InlineDetailPanel,
   compactDetailRows,
@@ -314,6 +315,8 @@ export const VsphereActivityTable: Component<{
             visible={tableState.visible()}
             total={tableState.total()}
             rowNoun="events"
+            hasActiveFilters={tableState.hasActiveFilters()}
+            onResetFilters={tableState.resetFilters}
           />
         </Show>
 
@@ -324,6 +327,11 @@ export const VsphereActivityTable: Component<{
               icon={props.emptyIcon}
               title="No activity matches current filters"
               description="Adjust the search or activity filter to see more vCenter tasks and events."
+              actions={
+                <Button variant="secondary" size="sm" onClick={tableState.resetFilters}>
+                  Reset filters
+                </Button>
+              }
             />
           }
         >

@@ -182,10 +182,10 @@ const diskEndurance = (
       label: `${value.toFixed(0)}% left`,
       class:
         value < 20
-          ? 'text-red-600 dark:text-red-400'
+          ? 'text-red-700 dark:text-red-300'
           : value < 50
-            ? 'text-amber-600 dark:text-amber-400'
-            : 'text-emerald-600 dark:text-emerald-400',
+            ? 'text-amber-700 dark:text-amber-300'
+            : 'text-emerald-700 dark:text-emerald-300',
     };
   }
   const percentageUsed = disk?.smart?.percentageUsed;
@@ -196,9 +196,9 @@ const diskEndurance = (
     label: `${used.toFixed(0)}% used`,
     class:
       used >= 90
-        ? 'text-red-600 dark:text-red-400'
+        ? 'text-red-700 dark:text-red-300'
         : used >= 80
-          ? 'text-amber-600 dark:text-amber-400'
+          ? 'text-amber-700 dark:text-amber-300'
           : 'text-base-content',
   };
 };

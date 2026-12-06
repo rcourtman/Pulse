@@ -477,4 +477,26 @@ describe('VsphereNetworksTable', () => {
       vi.useRealTimers();
     }
   });
+
+  it('recovers from zero-match filters via inline Reset filters and toolbar Clear filters', async () => {
+    const rows = [makeNetwork({ id: 'VM Network', name: 'VM Network' })];
+    render(() => (
+      <VsphereNetworksTable
+        networks={rows}
+        scope={rows}
+        emptyIcon={<span />}
+        emptyTitle="No networks"
+        emptyDescription="No networks"
+      />
+    ));
+
+    const search = screen.getByPlaceholderText('Search vSphere networks');
+    await fireEvent.input(search, { target: { value: 'no-such-net-xyz' } });
+    expect(screen.getByText('No networks match current filters')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Clear filters' })).toBeInTheDocument();
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Reset filters' }));
+    expect(screen.getByText('VM Network')).toBeInTheDocument();
+    expect((search as HTMLInputElement).value).toBe('');
+  });
 });

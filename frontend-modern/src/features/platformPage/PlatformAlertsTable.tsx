@@ -1,4 +1,5 @@
 import { Show, type JSX } from 'solid-js';
+import { Button } from '@/components/shared/Button';
 import { InlineDetailPanel, type DetailSection } from '@/components/shared/DetailSectionTable';
 import { InlineNotice } from '@/components/shared/InlineNotice';
 import { AlertSeverityBadge, AlertSeverityDot } from '@/components/shared/AlertSeverityBadge';
@@ -137,6 +138,8 @@ export function PlatformAlertsTable<T extends PlatformAlertIncidentBase, S exten
             visible={tableState.visible()}
             total={tableState.total()}
             rowNoun={props.rowNoun}
+            hasActiveFilters={tableState.hasActiveFilters()}
+            onResetFilters={tableState.resetFilters}
           />
         </Show>
 
@@ -147,6 +150,11 @@ export function PlatformAlertsTable<T extends PlatformAlertIncidentBase, S exten
               icon={props.emptyIcon}
               title={filteredEmptyState().title}
               description={filteredEmptyState().description}
+              actions={
+                <Button variant="secondary" size="sm" onClick={tableState.resetFilters}>
+                  Reset filters
+                </Button>
+              }
             />
           }
         >

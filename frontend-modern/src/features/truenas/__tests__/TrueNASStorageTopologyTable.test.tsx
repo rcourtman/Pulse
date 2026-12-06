@@ -1106,4 +1106,71 @@ describe('TrueNASStorageTopologyTable', () => {
       vi.useRealTimers();
     }
   });
+
+  it('uses WCAG AA endurance contrast classes and recovers from zero-match storage filters', async () => {
+    const disks = [
+      makeStorageResource({
+        id: 'nvme-healthy',
+        type: 'physical_disk',
+        name: 'nvme0n1',
+        displayName: 'nvme0n1',
+        storage: undefined,
+        physicalDisk: {
+          devPath: '/dev/nvme0n1',
+          serial: 'SER-HEALTHY',
+          diskType: 'nvme',
+          wearout: 85,
+        },
+      }),
+      makeStorageResource({
+        id: 'nvme-warn',
+        type: 'physical_disk',
+        name: 'nvme1n1',
+        storage: undefined,
+        physicalDisk: {
+          devPath: '/dev/nvme1n1',
+          serial: 'SER-WARN',
+          diskType: 'nvme',
+          wearout: 35,
+        },
+      }),
+      makeStorageResource({
+        id: 'nvme-crit',
+        type: 'physical_disk',
+        name: 'nvme2n1',
+        storage: undefined,
+        physicalDisk: {
+          devPath: '/dev/nvme2n1',
+          serial: 'SER-CRIT',
+          diskType: 'nvme',
+          wearout: 12,
+        },
+      }),
+    ];
+
+    render(() => (
+      <TrueNASStorageTopologyTable
+        resources={disks}
+        scope={disks}
+        emptyIcon={<span />}
+        emptyTitle="No storage"
+        emptyDescription="No storage"
+      />
+    ));
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Physical disks, 3' }));
+
+    expect(screen.getByText('85% left')).toHaveClass('text-emerald-700', 'dark:text-emerald-300');
+    expect(screen.getByText('35% left')).toHaveClass('text-amber-700', 'dark:text-amber-300');
+    expect(screen.getByText('12% left')).toHaveClass('text-red-700', 'dark:text-red-300');
+
+    const search = screen.getByPlaceholderText('Search TrueNAS pools, datasets, or disks');
+    await fireEvent.input(search, { target: { value: 'no-such-disk-xyz' } });
+    expect(screen.getByText('No storage items match current filters')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Clear filters' })).toBeInTheDocument();
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Reset filters' }));
+    expect(screen.getByText('nvme0n1')).toBeInTheDocument();
+    expect((search as HTMLInputElement).value).toBe('');
+  });
 });

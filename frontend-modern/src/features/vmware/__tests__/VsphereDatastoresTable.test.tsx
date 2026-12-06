@@ -514,4 +514,26 @@ describe('VsphereDatastoresTable', () => {
       vi.useRealTimers();
     }
   });
+
+  it('recovers from zero-match filters via inline Reset filters and toolbar Clear filters', async () => {
+    const rows = [makeDatastore({ id: 'nvme-primary', name: 'nvme-primary' })];
+    render(() => (
+      <VsphereDatastoresTable
+        datastores={rows}
+        scope={rows}
+        emptyIcon={<span />}
+        emptyTitle="No datastores"
+        emptyDescription="No datastores"
+      />
+    ));
+
+    const search = screen.getByPlaceholderText('Search vSphere datastores');
+    await fireEvent.input(search, { target: { value: 'no-such-ds-xyz' } });
+    expect(screen.getByText('No datastores match current filters')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Clear filters' })).toBeInTheDocument();
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Reset filters' }));
+    expect(screen.getByText('nvme-primary')).toBeInTheDocument();
+    expect((search as HTMLInputElement).value).toBe('');
+  });
 });

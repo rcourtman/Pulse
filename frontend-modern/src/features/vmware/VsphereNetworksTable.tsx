@@ -1,4 +1,5 @@
 import { Show, createMemo, type Component, type JSX } from 'solid-js';
+import { Button } from '@/components/shared/Button';
 import { StatusDot } from '@/components/shared/StatusDot';
 import { TableCell, TableRow } from '@/components/shared/Table';
 import { filterChipStatusDot } from '@/components/shared/FilterBar';
@@ -180,6 +181,8 @@ export const VsphereNetworksTable: Component<{
             visible={tableState.visible()}
             total={tableState.total()}
             rowNoun="networks"
+            hasActiveFilters={tableState.hasActiveFilters()}
+            onResetFilters={tableState.resetFilters}
           />
         </Show>
 
@@ -190,6 +193,11 @@ export const VsphereNetworksTable: Component<{
               icon={props.emptyIcon}
               title="No networks match current filters"
               description="Adjust the search or status filter to see more vSphere networks."
+              actions={
+                <Button variant="secondary" size="sm" onClick={tableState.resetFilters}>
+                  Reset filters
+                </Button>
+              }
             />
           }
         >

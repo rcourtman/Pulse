@@ -451,4 +451,26 @@ describe('VsphereHostsTable', () => {
       vi.useRealTimers();
     }
   });
+
+  it('recovers from zero-match search and status filters via Reset filters and toolbar Clear filters', async () => {
+    const hosts = [makeHost({ id: 'esxi-01', name: 'esxi-01.lab.local' })];
+    render(() => (
+      <VsphereHostsTable
+        hosts={hosts}
+        scope={hosts}
+        emptyIcon={<span />}
+        emptyTitle="No hosts"
+        emptyDescription="No hosts"
+      />
+    ));
+
+    const search = screen.getByPlaceholderText('Search ESXi hosts');
+    await fireEvent.input(search, { target: { value: 'no-such-host-xyz' } });
+    expect(screen.getByText('No hosts match current filters')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Clear filters' })).toBeInTheDocument();
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Reset filters' }));
+    expect(screen.getByText('esxi-01.lab.local')).toBeInTheDocument();
+    expect((search as HTMLInputElement).value).toBe('');
+  });
 });
