@@ -2762,6 +2762,28 @@ clients to recompute and compare.
 `PATCH /api/agents/agent/{agent_id}/config` (admin, `agent:manage`)  
 Updates server-side config for an agent (e.g., `commandsEnabled`).
 
+### Agent Enrollment and Cluster Deployment
+- `POST /api/agents/agent/enroll` (`agent:enroll` bootstrap token): exchanges a single-use, job- and target-bound bootstrap deploy token for a long-lived, host-bound runtime token (`runtimeToken`, `runtimeTokenId`, `reportInterval`). Accepts up to 1 MiB JSON (`hostname` required, and `commandsEnabled: true` adds `agent:exec` alongside `agent:report`, `agent:config:read`, `docker:report`, and `kubernetes:report`). Validates expected node binding when set and returns `409 Conflict` if the target is not `enrolling`/`installing` or the bootstrap token was already consumed.
+- `GET /api/clusters/{clusterId}/agent-deploy/candidates` (instance admin, `settings:read`): lists cluster nodes eligible for agent deployment together with connected-agent status.
+- `POST /api/clusters/{clusterId}/agent-deploy/preflights` (instance admin, `settings:write`): starts a cluster agent-deployment preflight run from `sourceAgentId` (JSON body up to 1 MiB).
+- `GET /api/agent-deploy/preflights/{preflightId}` (org admin, `settings:read`): returns the status and per-target results of a preflight run.
+- `GET /api/agent-deploy/preflights/{preflightId}/events` (org admin, `settings:read`): streams Server-Sent Events (SSE) for a preflight run. Revoking or expiring the calling token closes the stream.
+- `POST /api/clusters/{clusterId}/agent-deploy/jobs` (instance admin, `settings:write`): creates a cluster agent-deployment install job from a preflight (`sourceAgentId`, `preflightId`, `targetNodeIds`, `mode`, `maxParallel`, optional `retryPolicy`), returning `jobId`, `acceptedTargets`, `skippedTargets`, and `eventsUrl`.
+- `GET /api/agent-deploy/jobs/{jobId}` (org admin, `settings:read`): returns the status and per-target state of a deploy job.
+- `GET /api/agent-deploy/jobs/{jobId}/events` (org admin, `settings:read`): streams Server-Sent Events (SSE) for a deploy job. Revoking or expiring the calling token closes the stream.
+- `POST /api/agent-deploy/jobs/{jobId}/cancel` (org admin, `settings:write`): cancels a running deploy job.
+- `POST /api/agent-deploy/jobs/{jobId}/retry` (instance admin, `settings:write`): retries failed targets on a deploy job (an empty body retries all failed targets, or send an optional JSON body up to 1 MiB).
+
+### Collector Authority Reduction and Action-Runner Credentials
+- `POST /api/agents/collector/reduce-authority` (`agent:report` bearer token): irreversible self-service scope reduction for a bound host-agent collector token during safe-profile migration. Accepts a strict JSON body up to 16 KiB (`{ "agentId": "...", "hostname": "..." }`) matching the caller's exact organization, `bound_agent_id`, and `bound_hostname`, reduces scopes to the monitoring-collector allowlist, invalidates any active legacy exec session, and returns `204 No Content`. It can never add a scope or target another token.
+- `POST /api/agents/action-runner/credential` (instance admin, `settings:write`, `actions:execute`): operator-only route that mints a host-bound, typed `pulse-agent-runner` credential for a monitored host (`{ "agentId": "...", "hostname": "...", "name": "..." }`, strict JSON up to 16 KiB). Returns `201 Created` (`Cache-Control: no-store`) with `token`, `tokenId`, `organizationId`, `agentId`, `hostname`, `runtimeRole`, `actionCapability`, `activationPending`, and optional `activationDeadline`. A monitoring collector credential cannot mint or upgrade itself into remediation authority.
+- `PATCH /api/agents/action-runner/credential` (`agent:exec` bearer token): self-activation called by a replacement action runner after durably storing its pending credential (`{ "agentId": "...", "hostname": "..." }`, strict JSON up to 16 KiB). Promotes the pending runner session, revokes the predecessor credential, and returns `204 No Content` (`409 Conflict` if the session is unavailable or the credential hash is ambiguous).
+- `DELETE /api/agents/action-runner/credential` (`agent:exec` bearer token): self-revocation called by an action runner to revoke only its own exact tenant/host binding (`{ "agentId": "...", "hostname": "..." }`, strict JSON up to 16 KiB). Returns `204 No Content`. Browser and session authentication is rejected (`403 Forbidden`).
+- `DELETE /api/agents/action-runner/credential/activation` (`agent:exec` bearer token): rollback-safe cancellation of a still-pending replacement action-runner credential. Accepts no request body (`400 Bad Request` if any body bytes are sent), durably removes and tombstones the pending replacement, and returns `204 No Content` (`409 Conflict` once activation has already committed).
+
+### Legacy `/api/agents/host/*` Compatibility Aliases
+Pulse still serves compatibility aliases under `/api/agents/host/*` (`/api/agents/host/report`, `/api/agents/host/lookup`, `/api/agents/host/enroll`, `/api/agents/host/uninstall`, `/api/agents/host/link`, `/api/agents/host/unlink`, and `/api/agents/host/{agent_id}` for `/config`, `/allow-reenroll`, and `DELETE`) with the same authentication, scopes, and handler semantics as `/api/agents/agent/*`. New integrations should use `/api/agents/agent/*`.
+
 ### Docker / Podman Module Management (Admin)
 These routes manage Docker / Podman telemetry and container actions reported by the Docker / Podman module inside the installed `pulse-agent` binary.
 

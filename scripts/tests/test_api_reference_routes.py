@@ -613,6 +613,77 @@ class APIReferenceRoutesTest(unittest.TestCase):
             self.assertIn(phrase, prose)
         self.assertEqual(read("frontend-modern/public/docs/API.md"), self.doc)
 
+    def test_agent_enrollment_deploy_and_credential_lifecycle_routes_stay_aligned(self) -> None:
+        reg_src = read("internal/api/router_routes_registration.go")
+        deploy_src = read("internal/api/deploy_handlers.go")
+        collector_src = read("internal/api/collector_authority.go")
+        runner_src = read("internal/api/action_runner_credentials.go")
+
+        for token in (
+            'r.mux.HandleFunc("/api/agents/agent/enroll",',
+            'RequireAuth(r.config, RequireScope(config.ScopeAgentEnroll, r.deployHandlers.HandleEnroll))',
+            'wrapLegacyHostAlias("/api/agents/host/enroll", RequireAuth(r.config, RequireScope(config.ScopeAgentEnroll, r.deployHandlers.HandleEnroll)))',
+            'case strings.HasSuffix(path, "/agent-deploy/candidates"):',
+            'case strings.HasSuffix(path, "/agent-deploy/preflights"):',
+            'case strings.HasSuffix(path, "/agent-deploy/jobs"):',
+            'r.mux.HandleFunc("/api/agent-deploy/preflights/",',
+            'r.mux.HandleFunc("/api/agent-deploy/jobs/",',
+            'r.mux.HandleFunc("/api/agents/collector/reduce-authority", RequireAuth(r.config, RequireScope(config.ScopeAgentReport, r.handleReduceCollectorAuthority)))',
+            'r.mux.HandleFunc("/api/agents/action-runner/credential", RequireAuth(r.config, actionRunnerCredentialRoute(r.config, r.handleIssueActionRunnerCredential, r.handleActivateActionRunnerCredential, r.handleSelfRevokeActionRunnerCredential)))',
+            'r.mux.HandleFunc("/api/agents/action-runner/credential/activation", RequireAuth(r.config, RequireScope(config.ScopeAgentExec, r.handleCancelPendingActionRunnerCredentialActivation)))',
+        ):
+            self.assertIn(token, reg_src)
+
+        for token in (
+            '"runtimeToken":',
+            '"runtimeTokenId":',
+            '"reportInterval":',
+            '"token_already_consumed"',
+            'json:"acceptedTargets"',
+            'json:"skippedTargets"',
+        ):
+            self.assertIn(token, deploy_src)
+
+        for token in (
+            "const maxCollectorAuthorityRequestBytes int64 = 16 << 10",
+            "decoder.DisallowUnknownFields()",
+            "w.WriteHeader(http.StatusNoContent)",
+        ):
+            self.assertIn(token, collector_src)
+
+        for token in (
+            "issue = RequireAdmin(cfg, RequireScope(config.ScopeSettingsWrite, RequireScope(config.ScopeActionsExecute, issue)))",
+            "activate = RequireAuth(cfg, RequireScope(config.ScopeAgentExec, activate))",
+            "selfRevoke = RequireAuth(cfg, RequireScope(config.ScopeAgentExec, selfRevoke))",
+            'w.Header().Set("Cache-Control", "no-store")',
+            "w.WriteHeader(http.StatusCreated)",
+            '"Action runner activation cancellation accepts no request body"',
+            '"Action runner credential activation already committed"',
+        ):
+            self.assertIn(token, runner_src)
+
+        prose = " ".join(self.doc.split())
+        for phrase in (
+            "`POST /api/agents/agent/enroll` (`agent:enroll` bootstrap token)",
+            "`GET /api/clusters/{clusterId}/agent-deploy/candidates` (instance admin, `settings:read`)",
+            "`POST /api/clusters/{clusterId}/agent-deploy/preflights` (instance admin, `settings:write`)",
+            "`GET /api/agent-deploy/preflights/{preflightId}` (org admin, `settings:read`)",
+            "`GET /api/agent-deploy/preflights/{preflightId}/events` (org admin, `settings:read`)",
+            "`POST /api/clusters/{clusterId}/agent-deploy/jobs` (instance admin, `settings:write`)",
+            "`GET /api/agent-deploy/jobs/{jobId}` (org admin, `settings:read`)",
+            "`GET /api/agent-deploy/jobs/{jobId}/events` (org admin, `settings:read`)",
+            "`POST /api/agent-deploy/jobs/{jobId}/cancel` (org admin, `settings:write`)",
+            "`POST /api/agent-deploy/jobs/{jobId}/retry` (instance admin, `settings:write`)",
+            "`POST /api/agents/collector/reduce-authority` (`agent:report` bearer token)",
+            "`POST /api/agents/action-runner/credential` (instance admin, `settings:write`, `actions:execute`)",
+            "`PATCH /api/agents/action-runner/credential` (`agent:exec` bearer token)",
+            "`DELETE /api/agents/action-runner/credential` (`agent:exec` bearer token)",
+            "`DELETE /api/agents/action-runner/credential/activation` (`agent:exec` bearer token)",
+            "compatibility aliases under `/api/agents/host/*`",
+        ):
+            self.assertIn(phrase, prose)
+        self.assertEqual(read("frontend-modern/public/docs/API.md"), self.doc)
+
     def test_negative_controls_fail_when_reference_or_code_drift(self) -> None:
         # An invented scope on a route line is reported.
         drifted = self.doc.replace("`POST /api/availability-history` (`monitoring:read`)",
