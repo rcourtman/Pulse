@@ -1856,6 +1856,37 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
                 with self.subTest(doc=rel_path, phrase=phrase):
                     self.assertIn(phrase, doc)
 
+    def test_kubernetes_guide_documents_live_ticking_stale_ages(self):
+        k8s_doc = doc_text("docs/KUBERNETES.md")
+        k8s_section = norm(k8s_doc.split("### Stale Kubernetes readings\n", 1)[1])
+        for phrase in (
+            "append the silence age (`Stale data · <age>`, `Collection error · <age>`, or `Collection degraded · <age>`) and tick live in lockstep with the top banner",
+            "live-ticking amber **Stale data** cue (`Stale data · <age>` when report age is known)",
+            "whose silence age ticks live while the drawer stays open",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, k8s_section)
+
+        detail = doc_text("frontend-modern/src/features/kubernetes/KubernetesRecordDetail.tsx")
+        for marker in (
+            "const LiveKubernetesStaleDataCue",
+            "export const useLiveKubernetesFreshness =",
+            "const LiveKubernetesStaleReadingsNoticeBody",
+            "<Show when={notice()?.age}>{(age) => <> · {age()}</>}</Show>",
+        ):
+            with self.subTest(detail_marker=marker):
+                self.assertIn(marker, detail)
+
+        alerts_table = doc_text(
+            "frontend-modern/src/features/platformPage/PlatformAlertsTable.tsx"
+        )
+        for marker in (
+            "const resolveStaleNotice = (incident: T) => {",
+            "<Show when={stale().age}>{(age) => <> · {age()}</>}</Show>",
+        ):
+            with self.subTest(alerts_marker=marker):
+                self.assertIn(marker, alerts_table)
+
     def test_shipped_public_docs_mirrors_match_byte_for_byte(self):
         for name in (
             "AGENT_SECURITY.md",

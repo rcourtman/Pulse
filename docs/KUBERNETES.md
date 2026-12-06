@@ -623,13 +623,17 @@ presenting retained healthy states as current.
   shortfalls remain visible ahead of **Stale data**, **Collection error**, and
   **Collection degraded**. Across inventory tables, stale online or unknown rows
   read as amber **Stale data** while worse **Offline** and **Degraded** verdicts
-  stay first. On **Nodes** and **Pods**, failing or degraded rows also show a
-  compact inline **Stale data**, **Collection error**, or **Collection degraded**
-  cue beneath the name without duplicating an existing **Stale data** status
-  label. On **Events**, rows keep their **Warning** and **Normal** severity dots
-  and add an amber **Stale data** cue beneath the event name. On **Active
-  Alerts**, rows keep their **Critical**, **Warning** and **Info** severity
-  indicators and add an amber **Stale data** cue beneath the affected resource
+  stay first. When a valid Kubernetes source timestamp is known, row status
+  badges and inline cues append the silence age (`Stale data · <age>`,
+  `Collection error · <age>`, or `Collection degraded · <age>`) and tick live in
+  lockstep with the top banner. On **Nodes** and **Pods**, failing or degraded
+  rows also show a compact inline **Stale data**, **Collection error**, or
+  **Collection degraded** cue beneath the name without duplicating an existing
+  **Stale data** status label. On **Events**, rows keep their **Warning** and
+  **Normal** severity dots and add an amber **Stale data** cue beneath the event
+  name. On **Active Alerts**, rows keep their **Critical**, **Warning** and
+  **Info** severity indicators and add a live-ticking amber **Stale data** cue
+  (`Stale data · <age>` when report age is known) beneath the affected resource
   name.
 - **Filters, search and overview placement.** Stale and collection-errored
   Kubernetes resources leave **Healthy** and appear under **Degraded**. Stale
@@ -647,8 +651,9 @@ presenting retained healthy states as current.
   `Kubernetes collection is degraded — showing the last report received.`,
   followed by `Last error:` when Pulse recorded a source error, plus `This alert
   reflects the last report received and may no longer be current.` in alert
-  drawers) while keeping the last reported metrics, counts and record fields
-  visible until live reporting recovers.
+  drawers) whose silence age ticks live while the drawer stays open, keeping the
+  last reported metrics, counts and record fields visible until live reporting
+  recovers.
 
 Check the existing agent pod status, recent agent logs and the Pulse connection
 error before changing configuration. Do not restart pods, reapply the Secret or

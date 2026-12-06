@@ -801,6 +801,24 @@ class TrueNASDocsTest(unittest.TestCase):
 
         self.assertIn("const groupStaleSourceItems", storage_model)
 
+    def test_health_alerts_stale_cues_document_live_ticking_ages(self):
+        prose = " ".join(DOC.read_text(encoding="utf-8").split())
+        alerts_tsx = (
+            ROOT / "frontend-modern/src/features/platformPage/PlatformAlertsTable.tsx"
+        ).read_text(encoding="utf-8")
+        for phrase in (
+            "appending a live-ticking silence age as `Stale data · <age>` when report age is known",
+            "whose silence age ticks live and clears automatically when live polling recovers",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, prose)
+        for marker in (
+            "const resolveStaleNotice = (incident: T) => {",
+            "<Show when={stale().age}>{(age) => <> · {age()}</>}</Show>",
+        ):
+            with self.subTest(alerts_marker=marker):
+                self.assertIn(marker, alerts_tsx)
+
 
 if __name__ == "__main__":
     unittest.main()
