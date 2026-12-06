@@ -108,6 +108,20 @@ queue data can still raise the highest configured severity, but cannot clear
 or downgrade an existing alert; quarantine recovery requires both categories.
 These collector safeguards do not make every empty display a verified zero.
 
+In Prometheus (`docs/monitoring/PROMETHEUS_METRICS.md`), a poll that reaches the
+gateway but hits one or more downstream read errors increments
+`pulse_monitor_poll_total{instance_type="pmg", result="partial"}` once for that
+poll instead of `result="success"` or `result="error"`, and does not increment
+`pulse_monitor_poll_errors_total`. Because
+`pulse_monitor_poll_last_success_timestamp` and
+`pulse_monitor_poll_staleness_seconds` still track successful contact rather
+than complete collection, check Scheduler Health for the outstanding read error.
+On builds carrying this change, an increasing `result="success"` series means a
+poll finished without a recorded read error, whereas an absent
+`result="partial"` series (including on older builds that counted partial polls
+as successes) is not recovery evidence. Include both `success` and `partial`
+when counting PMG polls that reached the gateway.
+
 ### When readings are stale
 
 An independent availability check (such as an HTTPS or port check) can keep
@@ -164,7 +178,9 @@ paused in **Settings → Infrastructure**, check
 [poll-progress signals](ALERTING.md#warn-when-expected-polls-stop-succeeding)
 (including `pulse_monitor_poll_inflight{instance_type="pmg"}`, which stays
 incremented until scheduler and freshness accounting return so a contended
-finalizer does not appear idle)
+finalizer does not appear idle, and
+`pulse_monitor_poll_total{instance_type="pmg", result="partial"}` for reachable
+gateways with downstream read errors)
 and the [bounded Pulse log readers](TROUBLESHOOTING.md#inspect-notification-logs),
 and rely on PMG's own queue view until fresh polls resume.
 

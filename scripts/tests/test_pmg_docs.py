@@ -342,6 +342,33 @@ class PMGDocsTest(unittest.TestCase):
         self.assertIn('Status:           "offline"', pbs_pmg)
         self.assertIn('ConnectionHealth: "unhealthy"', pbs_pmg)
 
+    def test_partial_collection_prometheus_guidance_matches_monitor_source(self):
+        poller = (ROOT / "internal/monitoring/poller.go").read_text(encoding="utf-8")
+        metrics = (ROOT / "internal/monitoring/metrics.go").read_text(encoding="utf-8")
+        pbs_pmg = (ROOT / "internal/monitoring/monitor_pbs_pmg.go").read_text(encoding="utf-8")
+
+        self.assertIn("Partial      bool", poller)
+        record_result = go_block(metrics, "func (pm *PollMetrics) RecordResult(result PollResult) {")
+        self.assertIn("case result.Partial:", record_result)
+        self.assertIn('resultValue = "partial"', record_result)
+        self.assertIn("pm.storeLastSuccess(instType, inst, result.EndTime)", record_result)
+        self.assertIn("Partial:      pollErr == nil && readErr != nil,", pbs_pmg)
+
+        for phrase in (
+            "docs/monitoring/PROMETHEUS_METRICS.md",
+            'pulse_monitor_poll_total{instance_type="pmg", result="partial"}',
+            'instead of `result="success"` or `result="error"`',
+            "does not increment `pulse_monitor_poll_errors_total`",
+            "`pulse_monitor_poll_last_success_timestamp` and `pulse_monitor_poll_staleness_seconds` still track successful contact rather than complete collection",
+            "check Scheduler Health for the outstanding read error",
+            'an increasing `result="success"` series means a poll finished without a recorded read error',
+            'an absent `result="partial"` series (including on older builds that counted partial polls as successes) is not recovery evidence',
+            "Include both `success` and `partial` when counting PMG polls that reached the gateway",
+            "for reachable gateways with downstream read errors",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, self.guide)
+
 
 if __name__ == "__main__":
     unittest.main()
