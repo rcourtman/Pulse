@@ -730,6 +730,37 @@ class SchedulerPollingDocsTest(unittest.TestCase):
         ):
             self.assertIn(expected, adaptive)
 
+    def test_adaptive_polling_rollout_documents_stall_visibility_metrics(
+        self,
+    ) -> None:
+        work_progress = (
+            ROOT / "internal/monitoring/poll_work_progress.go"
+        ).read_text(encoding="utf-8")
+        metrics_src = (
+            ROOT / "internal/monitoring/metrics.go"
+        ).read_text(encoding="utf-8")
+        rollout = " ".join(ROLLOUT.read_text(encoding="utf-8").split())
+
+        for symbol in (
+            '"pulse_scheduler_poll_phase_age_seconds"',
+            '"pulse_scheduler_poll_phase_active"',
+            '"pulse_scheduler_claimed_poll_count"',
+        ):
+            self.assertIn(symbol, work_progress)
+        for symbol in (
+            'Name:      "poll_errors_total"',
+            'Name:      "poll_inflight"',
+        ):
+            self.assertIn(symbol, metrics_src)
+
+        for expected in (
+            "`pulse_scheduler_poll_phase_age_seconds` and `pulse_scheduler_poll_phase_active` (`planning`, `post_plan`, `availability_planning`)",
+            "`pulse_scheduler_claimed_poll_count` (`stage`, `budget`) to separate a single late poll from exhausted worker slots.",
+            "`pulse_monitor_poll_inflight` (`instance_type`) also keeps `pbs` and `pmg` polls visible until scheduler accounting, freshness accounting, and PBS publication return",
+            '`pulse_monitor_poll_errors_total`, `error_type="timeout"` covers both poll context deadlines and typed socket or DNS transport timeouts even when wrapped as connection or API errors, while `error_type="canceled"` stays reserved for explicit shutdown or replacement cancellations',
+        ):
+            self.assertIn(expected, rollout)
+
 
 if __name__ == "__main__":
     unittest.main()
