@@ -19,6 +19,7 @@ import (
 // recordChatTurnCost in service.go. So we test the orchestrator's
 // recording site directly.
 func TestRecordChatTurnCost_RecordsWhenStoreConfigured(t *testing.T) {
+	t.Parallel()
 	store := cost.NewStore(7)
 	svc := &Service{costStore: store}
 	loop := &AgenticLoop{
@@ -58,6 +59,7 @@ func TestRecordChatTurnCost_RecordsWhenStoreConfigured(t *testing.T) {
 // a no-op when the cost store is not configured. Self-hosted users
 // without cost tracking enabled should not see panics or errors.
 func TestRecordChatTurnCost_NoopWhenStoreNil(t *testing.T) {
+	t.Parallel()
 	svc := &Service{costStore: nil}
 	loop := &AgenticLoop{
 		totalInputTokens:  100,
@@ -72,6 +74,7 @@ func TestRecordChatTurnCost_NoopWhenStoreNil(t *testing.T) {
 // budget gate rejected the request before the first turn). Zero-
 // token events would pollute the dashboard.
 func TestRecordChatTurnCost_NoopWhenZeroTokens(t *testing.T) {
+	t.Parallel()
 	store := cost.NewStore(7)
 	svc := &Service{costStore: store}
 	loop := &AgenticLoop{
@@ -90,6 +93,7 @@ func TestRecordChatTurnCost_NoopWhenZeroTokens(t *testing.T) {
 // (defensive — the canonical pipeline always sends provider:model
 // but a future caller might not).
 func TestRecordChatTurnCost_HandlesMalformedModel(t *testing.T) {
+	t.Parallel()
 	store := cost.NewStore(7)
 	svc := &Service{costStore: store}
 	loop := &AgenticLoop{totalInputTokens: 10, totalOutputTokens: 5}
@@ -109,6 +113,7 @@ func TestRecordChatTurnCost_HandlesMalformedModel(t *testing.T) {
 }
 
 func TestAssistantContextScopeForChatTurn_ClassifiesGovernedContext(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name          string
 		req           ExecuteRequest

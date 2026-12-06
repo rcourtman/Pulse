@@ -46,6 +46,7 @@ func seedFirstExchange(t *testing.T, store *SessionStore, prompt, answer string)
 }
 
 func TestGenerateSessionTitleUpgradesPlaceholderAfterFirstExchange(t *testing.T) {
+	t.Parallel()
 	provider := &titleStubProvider{title: "\"Frigate memory check on delly.\"\nExtra line ignored"}
 	svc, store := newTitleTestService(t, provider)
 	session := seedFirstExchange(t, store, "how much memory is frigate using on delly right now?", "Frigate uses 1.2 GiB.")
@@ -59,6 +60,7 @@ func TestGenerateSessionTitleUpgradesPlaceholderAfterFirstExchange(t *testing.T)
 }
 
 func TestGenerateSessionTitleSkipsUserRenamedSessions(t *testing.T) {
+	t.Parallel()
 	provider := &titleStubProvider{title: "Generated title"}
 	svc, store := newTitleTestService(t, provider)
 	session := seedFirstExchange(t, store, "check pbs backups", "All PBS jobs succeeded.")
@@ -75,6 +77,7 @@ func TestGenerateSessionTitleSkipsUserRenamedSessions(t *testing.T) {
 }
 
 func TestGenerateSessionTitleSkipsLaterTurns(t *testing.T) {
+	t.Parallel()
 	provider := &titleStubProvider{title: "Generated title"}
 	svc, store := newTitleTestService(t, provider)
 	session := seedFirstExchange(t, store, "first prompt", "first answer")
@@ -87,6 +90,7 @@ func TestGenerateSessionTitleSkipsLaterTurns(t *testing.T) {
 }
 
 func TestNormalizeGeneratedSessionTitle(t *testing.T) {
+	t.Parallel()
 	assert.Equal(t, "Disk pressure on minipc", normalizeGeneratedSessionTitle("  \"Disk pressure on minipc.\"  "))
 	assert.Equal(t, "", normalizeGeneratedSessionTitle("   \n"))
 	long := normalizeGeneratedSessionTitle("An extremely verbose session title that keeps going well past the fifty character budget")

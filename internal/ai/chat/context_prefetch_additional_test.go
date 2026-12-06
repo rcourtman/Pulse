@@ -17,6 +17,7 @@ func newTestReadState(snapshot models.StateSnapshot) unifiedresources.ReadState 
 }
 
 func TestContextPrefetcherCanonicalGuestMentionsKeepIndependentInstancesDistinct(t *testing.T) {
+	t.Parallel()
 	rr := unifiedresources.NewRegistry(nil)
 	rr.IngestSnapshot(models.StateSnapshot{VMs: []models.VM{
 		{ID: "cluster-a:node1:101", Name: "duplicate", Instance: "cluster-a", Node: "node1", VMID: 101, Type: "qemu"},
@@ -38,6 +39,7 @@ func TestContextPrefetcherCanonicalGuestMentionsKeepIndependentInstancesDistinct
 }
 
 func TestContextPrefetcherCanonicalGuestMentionUsesCurrentCoordinates(t *testing.T) {
+	t.Parallel()
 	rr := unifiedresources.NewRegistry(nil)
 	id := unifiedresources.ProxmoxGuestCanonicalID(unifiedresources.ResourceTypeVM, "cluster-a", 101)
 	rr.IngestSnapshot(models.StateSnapshot{VMs: []models.VM{{
@@ -58,6 +60,7 @@ func TestContextPrefetcherCanonicalGuestMentionUsesCurrentCoordinates(t *testing
 }
 
 func TestContextPrefetcherUnknownCanonicalGuestCannotAttachByDisplayName(t *testing.T) {
+	t.Parallel()
 	prefetcher := NewContextPrefetcher(newTestReadState(models.StateSnapshot{VMs: []models.VM{{
 		ID: "cluster-a:node1:101", Name: "duplicate", Instance: "cluster-a", Node: "node1", VMID: 101, Type: "qemu",
 	}}}))
@@ -70,6 +73,7 @@ func TestContextPrefetcherUnknownCanonicalGuestCannotAttachByDisplayName(t *test
 }
 
 func TestContextPrefetcher_NoReadState(t *testing.T) {
+	t.Parallel()
 	prefetcher := NewContextPrefetcher(nil)
 	if ctx := prefetcher.Prefetch(context.Background(), "check @missing", nil); ctx != nil {
 		t.Fatalf("expected nil context when ReadState missing")
@@ -77,6 +81,7 @@ func TestContextPrefetcher_NoReadState(t *testing.T) {
 }
 
 func TestContextPrefetcher_UnresolvedPlainTextMentionDoesNotInjectContext(t *testing.T) {
+	t.Parallel()
 	state := models.StateSnapshot{}
 	prefetcher := NewContextPrefetcher(newTestReadState(state))
 	ctx := prefetcher.Prefetch(context.Background(), "check @missing", nil)
@@ -86,6 +91,7 @@ func TestContextPrefetcher_UnresolvedPlainTextMentionDoesNotInjectContext(t *tes
 }
 
 func TestContextPrefetcher_PlainTextResourceNamesDoNotPrefetch(t *testing.T) {
+	t.Parallel()
 	state := models.StateSnapshot{
 		Nodes:      []models.Node{{ID: "node1", Name: "node1"}},
 		VMs:        []models.VM{{ID: "vm-1", Name: "alpha", VMID: 101, Node: "node1"}},
@@ -128,6 +134,7 @@ func TestContextPrefetcher_PlainTextResourceNamesDoNotPrefetch(t *testing.T) {
 }
 
 func TestContextPrefetcher_ResolveStructuredMentions(t *testing.T) {
+	t.Parallel()
 	state := models.StateSnapshot{
 		Containers: []models.Container{{ID: "lab:node1:201", Name: "beta", Instance: "lab", Node: "node1", VMID: 201, Type: "lxc"}},
 		DockerHosts: []models.DockerHost{{
@@ -204,6 +211,7 @@ func TestContextPrefetcher_ResolveStructuredMentions(t *testing.T) {
 }
 
 func TestContextPrefetcher_ResolveStructuredMentions_TrueNASCanonicalAppContainer(t *testing.T) {
+	t.Parallel()
 	rr := unifiedresources.NewRegistry(nil)
 	now := time.Now().UTC()
 	hostID := "agent:truenas-main"
@@ -281,6 +289,7 @@ func TestContextPrefetcher_ResolveStructuredMentions_TrueNASCanonicalAppContaine
 }
 
 func TestContextPrefetcher_ResolveStructuredMentions_VMwareCanonicalIDs(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	rr := unifiedresources.NewRegistry(nil)
 	rr.IngestRecords(unifiedresources.SourceVMware, []unifiedresources.IngestRecord{
@@ -399,6 +408,7 @@ func TestContextPrefetcher_ResolveStructuredMentions_VMwareCanonicalIDs(t *testi
 }
 
 func TestContextPrefetcher_ResolveStructuredMentions_IgnoresLegacyContainerAliases(t *testing.T) {
+	t.Parallel()
 	rs := newTestReadState(models.StateSnapshot{})
 	prefetcher := NewContextPrefetcher(rs)
 
@@ -432,6 +442,7 @@ func TestContextPrefetcher_ResolveStructuredMentions_IgnoresLegacyContainerAlias
 }
 
 func TestContextPrefetcher_FormatContextSummary(t *testing.T) {
+	t.Parallel()
 	prefetcher := NewContextPrefetcher(newTestReadState(models.StateSnapshot{}))
 
 	mentions := []ResourceMention{
@@ -466,6 +477,7 @@ func TestContextPrefetcher_FormatContextSummary(t *testing.T) {
 }
 
 func TestContextPrefetcher_FormatContextSummary_VMwareGuestStaysReadOnly(t *testing.T) {
+	t.Parallel()
 	prefetcher := NewContextPrefetcher(newTestReadState(models.StateSnapshot{}))
 
 	summary := prefetcher.formatContextSummary([]ResourceMention{{
@@ -497,6 +509,7 @@ func TestContextPrefetcher_FormatContextSummary_VMwareGuestStaysReadOnly(t *test
 }
 
 func TestContextPrefetcher_FormatContextSummary_VMwareHostAndStorageStayReadOnly(t *testing.T) {
+	t.Parallel()
 	prefetcher := NewContextPrefetcher(newTestReadState(models.StateSnapshot{}))
 
 	summary := prefetcher.formatContextSummary([]ResourceMention{
@@ -532,6 +545,7 @@ func TestContextPrefetcher_FormatContextSummary_VMwareHostAndStorageStayReadOnly
 }
 
 func TestContextPrefetcher_FormatContextSummary_TrueNASAppUsesNativeResourceReadPath(t *testing.T) {
+	t.Parallel()
 	prefetcher := NewContextPrefetcher(newTestReadState(models.StateSnapshot{}))
 
 	summary := prefetcher.formatContextSummary([]ResourceMention{{
@@ -563,6 +577,7 @@ func TestContextPrefetcher_FormatContextSummary_TrueNASAppUsesNativeResourceRead
 }
 
 func TestContextPrefetcher_PrefetchStructuredMentions(t *testing.T) {
+	t.Parallel()
 	state := models.StateSnapshot{
 		VMs: []models.VM{{ID: "vm-1", Name: "alpha", VMID: 101, Node: "node1", Tags: []string{"database"}}},
 	}
@@ -585,6 +600,7 @@ func TestContextPrefetcher_PrefetchStructuredMentions(t *testing.T) {
 }
 
 func TestContextPrefetcher_PrefetchRestrictedMentionWithholdsPaths(t *testing.T) {
+	t.Parallel()
 	state := models.StateSnapshot{
 		Containers: []models.Container{{
 			ID:   "lxc-1",
@@ -621,6 +637,7 @@ func TestContextPrefetcher_PrefetchRestrictedMentionWithholdsPaths(t *testing.T)
 }
 
 func TestContextPrefetcher_FormatContextSummary_GovernedMention(t *testing.T) {
+	t.Parallel()
 	prefetcher := NewContextPrefetcher(newTestReadState(models.StateSnapshot{}))
 
 	summary := prefetcher.formatContextSummary([]ResourceMention{{
@@ -663,6 +680,7 @@ func TestContextPrefetcher_FormatContextSummary_GovernedMention(t *testing.T) {
 }
 
 func TestContextPrefetcher_FormatContextSummary_UsesSharedGovernedBlockFormatter(t *testing.T) {
+	t.Parallel()
 	prefetcher := NewContextPrefetcher(newTestReadState(models.StateSnapshot{}))
 
 	summary := prefetcher.formatContextSummary([]ResourceMention{{

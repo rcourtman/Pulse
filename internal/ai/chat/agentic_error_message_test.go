@@ -7,6 +7,7 @@ import (
 )
 
 func TestSanitizeProviderStreamErrorForUser(t *testing.T) {
+	t.Parallel()
 	// The exact shape the user hit: an OpenRouter 402 with a JSON body and a
 	// workspace-key dashboard URL. None of that may reach the chat.
 	openRouter402 := `stream error: API error (402): {"error":{"message":"This request requires more credits, or fewer max_tokens. You requested up to 65536 tokens, but can only afford 40. To increase, visit https://openrouter.ai/workspaces/default/keys/69abc"}}`
@@ -105,6 +106,7 @@ func TestSanitizeProviderStreamErrorForUser(t *testing.T) {
 }
 
 func TestFallbackProviderStreamErrorMessage_NilAndError(t *testing.T) {
+	t.Parallel()
 	if got := fallbackProviderStreamErrorMessage(nil); !strings.Contains(got, "interrupted before completion") {
 		t.Fatalf("nil error should use the default message, got %q", got)
 	}

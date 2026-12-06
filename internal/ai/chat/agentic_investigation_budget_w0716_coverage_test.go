@@ -9,6 +9,7 @@ import (
 )
 
 func Test_w0716_budget_IsPatrolInvestigationExecution(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name    string
 		profile tools.ExecutionProfile
@@ -29,6 +30,7 @@ func Test_w0716_budget_IsPatrolInvestigationExecution(t *testing.T) {
 }
 
 func Test_w0716_budget_IsInvestigationEvidenceTool(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name string
 		in   string
@@ -52,6 +54,7 @@ func Test_w0716_budget_IsInvestigationEvidenceTool(t *testing.T) {
 }
 
 func Test_w0716_budget_InvestigationTerminalTools(t *testing.T) {
+	t.Parallel()
 	proposal := providers.Tool{Name: agentcapabilities.PatrolProposeActionToolName}
 	query := providers.Tool{Name: agentcapabilities.PulseQueryToolName}
 	caps := providers.Tool{Name: agentcapabilities.PatrolActionCapabilitiesToolName}

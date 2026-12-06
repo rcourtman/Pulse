@@ -30,6 +30,7 @@ func hasToolResult(req providers.ChatRequest, toolUseID string) bool {
 // question call with a refusal that sends the model back to plain reply text,
 // and finish, instead of waiting for an answer that cannot arrive.
 func TestAgenticLoop_RefusesPulseQuestionInInteractiveSessions(t *testing.T) {
+	t.Parallel()
 	executor := tools.NewPulseToolExecutor(tools.ExecutorConfig{})
 	mockProvider := &MockProvider{}
 	loop := NewAgenticLoop(mockProvider, executor, "You are a helper")

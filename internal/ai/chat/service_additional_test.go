@@ -9,6 +9,7 @@ import (
 )
 
 func TestServiceSettersAndAutonomousMode(t *testing.T) {
+	t.Parallel()
 	executor := tools.NewPulseToolExecutor(tools.ExecutorConfig{})
 	loop := &AgenticLoop{}
 	service := &Service{
@@ -30,6 +31,7 @@ func TestServiceSettersAndAutonomousMode(t *testing.T) {
 }
 
 func TestServiceExecuteCommand_NoExecutor(t *testing.T) {
+	t.Parallel()
 	service := &Service{}
 	_, _, err := service.ExecuteCommand(context.Background(), "ls", "")
 	if err == nil {
@@ -38,6 +40,7 @@ func TestServiceExecuteCommand_NoExecutor(t *testing.T) {
 }
 
 func TestServiceEffectiveControlLevelUsesResolver(t *testing.T) {
+	t.Parallel()
 	service := NewService(Config{
 		AIConfig: &config.AIConfig{ControlLevel: config.ControlLevelAutonomous},
 		ControlLevelResolver: func(*config.AIConfig) string {
@@ -55,6 +58,7 @@ func TestServiceEffectiveControlLevelUsesResolver(t *testing.T) {
 }
 
 func TestControlLevelForRequestAutonomousModeClampsAutonomousToControlled(t *testing.T) {
+	t.Parallel()
 	requestApprovalMode := false
 	if got := controlLevelForRequestAutonomousMode(tools.ControlLevelAutonomous, &requestApprovalMode); got != tools.ControlLevelControlled {
 		t.Fatalf("expected request approval mode to clamp autonomous control level to %q, got %q", tools.ControlLevelControlled, got)
@@ -70,6 +74,7 @@ func TestControlLevelForRequestAutonomousModeClampsAutonomousToControlled(t *tes
 }
 
 func TestServiceUpdateControlSettingsRefreshesEffectiveConfig(t *testing.T) {
+	t.Parallel()
 	service := NewService(Config{
 		AIConfig: &config.AIConfig{ControlLevel: config.ControlLevelReadOnly},
 		ControlLevelResolver: func(cfg *config.AIConfig) string {

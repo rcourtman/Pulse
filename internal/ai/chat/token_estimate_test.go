@@ -8,6 +8,7 @@ import (
 )
 
 func TestEstimateTokens(t *testing.T) {
+	t.Parallel()
 	t.Run("empty string", func(t *testing.T) {
 		if got := EstimateTokens(""); got != 0 {
 			t.Fatalf("EstimateTokens(\"\") = %d, want 0", got)
@@ -24,6 +25,7 @@ func TestEstimateTokens(t *testing.T) {
 }
 
 func TestEstimateMessagesTokens(t *testing.T) {
+	t.Parallel()
 	t.Run("empty slice", func(t *testing.T) {
 		if got := EstimateMessagesTokens(nil); got != 0 {
 			t.Fatalf("EstimateMessagesTokens(nil) = %d, want 0", got)
@@ -89,6 +91,7 @@ func TestEstimateMessagesTokens(t *testing.T) {
 }
 
 func TestEstimateToolsTokens(t *testing.T) {
+	t.Parallel()
 	t.Run("empty slice", func(t *testing.T) {
 		if got := EstimateToolsTokens(nil); got != 0 {
 			t.Fatalf("EstimateToolsTokens(nil) = %d, want 0", got)
@@ -128,6 +131,7 @@ func TestEstimateToolsTokens(t *testing.T) {
 }
 
 func TestEstimateRequestTokens(t *testing.T) {
+	t.Parallel()
 	callInput := map[string]interface{}{"target": "vm-101"}
 	msgs := []providers.Message{
 		{Role: "user", Content: "Check VM status"},

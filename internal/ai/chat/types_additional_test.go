@@ -10,6 +10,7 @@ import (
 )
 
 func TestResolvedResource_GettersAndAliases(t *testing.T) {
+	t.Parallel()
 	res := &ResolvedResource{
 		ResourceID:     "vm:node1:101",
 		ResourceType:   "vm",
@@ -46,6 +47,7 @@ func TestResolvedResource_GettersAndAliases(t *testing.T) {
 }
 
 func TestToolCallProviderProjectionUsesSharedAgentCapabilitiesShape(t *testing.T) {
+	t.Parallel()
 	success := true
 	runtimeCall := ToolCall{
 		ID:               "call-1",
@@ -86,6 +88,7 @@ func TestToolCallProviderProjectionUsesSharedAgentCapabilitiesShape(t *testing.T
 }
 
 func TestToolCallProviderProjectionDoesNotAliasInputs(t *testing.T) {
+	t.Parallel()
 	input := map[string]interface{}{"resource_id": "vm/100"}
 	runtimeCall := ToolCall{
 		ID:    "call-1",
@@ -111,6 +114,7 @@ func TestToolCallProviderProjectionDoesNotAliasInputs(t *testing.T) {
 }
 
 func TestMessageNormalizeCollectionsDoesNotAliasToolCallState(t *testing.T) {
+	t.Parallel()
 	success := true
 	sourceInput := map[string]interface{}{
 		"body": map[string]interface{}{
@@ -162,6 +166,7 @@ func TestMessageNormalizeCollectionsDoesNotAliasToolCallState(t *testing.T) {
 }
 
 func TestResolvedResource_GetBestExecutor(t *testing.T) {
+	t.Parallel()
 	res := &ResolvedResource{
 		ReachableVia: []ExecutorPath{
 			{ExecutorID: "a", Actions: []string{"restart"}, Priority: 1},
@@ -181,6 +186,7 @@ func TestResolvedResource_GetBestExecutor(t *testing.T) {
 }
 
 func TestResolvedContext_AccessAndValidation(t *testing.T) {
+	t.Parallel()
 	ctx := NewResolvedContext("session-1")
 	if ctx.HasAnyResources() {
 		t.Fatalf("expected empty context")
@@ -218,6 +224,7 @@ func TestResolvedContext_AccessAndValidation(t *testing.T) {
 }
 
 func TestResolvedContext_ExplicitAccess(t *testing.T) {
+	t.Parallel()
 	ctx := NewResolvedContext("session-1")
 	res := &ResolvedResource{ResourceID: "node:node1", Name: "node1"}
 	ctx.AddResourceWithExplicitAccess(res.Name, res)
@@ -229,6 +236,7 @@ func TestResolvedContext_ExplicitAccess(t *testing.T) {
 }
 
 func TestResolvedContextErrors(t *testing.T) {
+	t.Parallel()
 	resErr := (&ResourceNotResolvedError{ResourceID: "missing"}).Error()
 	if !strings.Contains(resErr, "missing") {
 		t.Fatalf("expected resource error to include ID")

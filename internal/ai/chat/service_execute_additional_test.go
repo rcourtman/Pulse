@@ -134,6 +134,7 @@ func testHandoffActionPlan(now time.Time) unifiedresources.ActionPlan {
 }
 
 func TestHydrateHandoffActionFromApprovalCopiesSafeLifecycleMetadata(t *testing.T) {
+	t.Parallel()
 	requestedAt := time.Date(2026, 5, 6, 12, 0, 0, 0, time.UTC)
 	expiresAt := requestedAt.Add(10 * time.Minute)
 	decidedAt := requestedAt.Add(2 * time.Minute)
@@ -353,6 +354,7 @@ func (s *stubServiceProvider) ChatStream(ctx context.Context, req providers.Chat
 func (s *stubServiceProvider) SupportsThinking(model string) bool { return false }
 
 func TestService_ExecuteStream_Success(t *testing.T) {
+	t.Parallel()
 	tmpDir := t.TempDir()
 	store, err := NewSessionStore(tmpDir)
 	if err != nil {
@@ -411,6 +413,7 @@ func TestService_ExecuteStream_Success(t *testing.T) {
 }
 
 func TestService_ExecuteStream_DoneCarriesKnownSessionCost(t *testing.T) {
+	t.Parallel()
 	tmpDir := t.TempDir()
 	store, err := NewSessionStore(tmpDir)
 	if err != nil {
@@ -470,6 +473,7 @@ func TestService_ExecuteStream_DoneCarriesKnownSessionCost(t *testing.T) {
 }
 
 func TestService_ExecuteStream_DoneOmitsUnknownSessionCost(t *testing.T) {
+	t.Parallel()
 	tmpDir := t.TempDir()
 	store, err := NewSessionStore(tmpDir)
 	if err != nil {
@@ -512,6 +516,7 @@ func TestService_ExecuteStream_DoneOmitsUnknownSessionCost(t *testing.T) {
 }
 
 func TestService_ExecuteStream_StoresSelectedModelRouteOnUserTurn(t *testing.T) {
+	t.Parallel()
 	tmpDir := t.TempDir()
 	store, err := NewSessionStore(tmpDir)
 	if err != nil {
@@ -748,6 +753,7 @@ func TestServiceExecuteStreamMockModeStreamsToolFixtureWithoutProviderCall(t *te
 }
 
 func TestService_ExecuteStream_EmitsProviderStartupBeforeProviderCall(t *testing.T) {
+	t.Parallel()
 	tmpDir := t.TempDir()
 	store, err := NewSessionStore(tmpDir)
 	if err != nil {
@@ -815,6 +821,7 @@ func TestService_ExecuteStream_EmitsProviderStartupBeforeProviderCall(t *testing
 }
 
 func TestService_ExecuteStream_EmitsSessionBeforeInventoryPrefetch(t *testing.T) {
+	t.Parallel()
 	tmpDir := t.TempDir()
 	store, err := NewSessionStore(tmpDir)
 	if err != nil {
@@ -879,6 +886,7 @@ func TestService_ExecuteStream_EmitsSessionBeforeInventoryPrefetch(t *testing.T)
 }
 
 func TestService_ExecuteStream_SuppressesSessionEventWhenCallerAlreadySentIt(t *testing.T) {
+	t.Parallel()
 	tmpDir := t.TempDir()
 	store, err := NewSessionStore(tmpDir)
 	if err != nil {
@@ -919,6 +927,7 @@ func TestService_ExecuteStream_SuppressesSessionEventWhenCallerAlreadySentIt(t *
 }
 
 func TestService_ExecuteStream_DoesNotFallbackWhenSelectedProviderFailsBeforeVisibleOutput(t *testing.T) {
+	t.Parallel()
 	tmpDir := t.TempDir()
 	store, err := NewSessionStore(tmpDir)
 	if err != nil {
@@ -1012,6 +1021,7 @@ func TestService_ExecuteStream_DoesNotFallbackWhenSelectedProviderFailsBeforeVis
 }
 
 func TestService_ExecuteStream_DoesNotFallbackToSameModelGatewayRoute(t *testing.T) {
+	t.Parallel()
 	tmpDir := t.TempDir()
 	store, err := NewSessionStore(tmpDir)
 	if err != nil {
@@ -1094,6 +1104,7 @@ func TestService_ExecuteStream_DoesNotFallbackToSameModelGatewayRoute(t *testing
 }
 
 func TestService_ChatProviderAttemptUsesSelectedRouteOnly(t *testing.T) {
+	t.Parallel()
 	service := &Service{}
 
 	attempt, err := service.chatProviderAttempt(
@@ -1113,6 +1124,7 @@ func TestService_ChatProviderAttemptUsesSelectedRouteOnly(t *testing.T) {
 }
 
 func TestService_ChatProviderAttemptDoesNotAddGatewayEquivalentRoute(t *testing.T) {
+	t.Parallel()
 	service := &Service{}
 
 	attempt, err := service.chatProviderAttempt(
@@ -1132,6 +1144,7 @@ func TestService_ChatProviderAttemptDoesNotAddGatewayEquivalentRoute(t *testing.
 }
 
 func TestService_ExecuteStream_UsesStableChatDefaultWithoutLiveCatalog(t *testing.T) {
+	t.Parallel()
 	var catalogCalls atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasSuffix(r.URL.Path, "/models") {
@@ -1176,6 +1189,7 @@ func TestService_ExecuteStream_UsesStableChatDefaultWithoutLiveCatalog(t *testin
 }
 
 func TestService_ExecuteStream_DoesNotFallbackAfterVisibleProviderOutput(t *testing.T) {
+	t.Parallel()
 	tmpDir := t.TempDir()
 	store, err := NewSessionStore(tmpDir)
 	if err != nil {
@@ -1241,6 +1255,7 @@ func TestService_ExecuteStream_DoesNotFallbackAfterVisibleProviderOutput(t *test
 }
 
 func TestService_ExecuteStream_InteractiveChatLetsModelChooseTools(t *testing.T) {
+	t.Parallel()
 	tmpDir := t.TempDir()
 	store, err := NewSessionStore(tmpDir)
 	if err != nil {
@@ -1306,6 +1321,7 @@ func TestService_ExecuteStream_InteractiveChatLetsModelChooseTools(t *testing.T)
 }
 
 func TestService_ExecuteStream_InventoryCountAnswersFromCanonicalStateWithoutProvider(t *testing.T) {
+	t.Parallel()
 	tmpDir := t.TempDir()
 	store, err := NewSessionStore(tmpDir)
 	if err != nil {
@@ -1570,6 +1586,7 @@ func TestService_ExecuteStream_InventoryCountAnswersFromCanonicalStateWithoutPro
 }
 
 func TestService_ExecuteStream_InventoryBreakdownIsModelOwned(t *testing.T) {
+	t.Parallel()
 	tmpDir := t.TempDir()
 	store, err := NewSessionStore(tmpDir)
 	if err != nil {
@@ -1689,6 +1706,7 @@ func TestService_ExecuteStream_InventoryBreakdownIsModelOwned(t *testing.T) {
 }
 
 func TestResourceContextTurnIsContextOnly(t *testing.T) {
+	t.Parallel()
 	resources := []HandoffResource{{ID: "system-container:ha-node:101", Name: "homeassistant", Type: "system-container"}}
 	metadata := HandoffMetadata{Kind: "resource_context"}
 
@@ -1729,6 +1747,7 @@ func TestResourceContextTurnIsContextOnly(t *testing.T) {
 }
 
 func TestService_ExecuteStream_ResourceContextToolManifestPolicy(t *testing.T) {
+	t.Parallel()
 	tmpDir := t.TempDir()
 	store, err := NewSessionStore(tmpDir)
 	if err != nil {
@@ -2163,6 +2182,7 @@ func TestService_ExecuteStream_HandoffContextIsModelOnly(t *testing.T) {
 }
 
 func TestBuildHandoffResourceContextPackUsesSharedDiscoverySections(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 5, 6, 14, 0, 0, 0, time.UTC)
 	parentID := "agent:pve-1"
 	provider := handoffUnifiedProvider{resources: map[unifiedresources.ResourceType][]unifiedresources.Resource{
@@ -2259,6 +2279,7 @@ func TestBuildHandoffResourceContextPackUsesSharedDiscoverySections(t *testing.T
 }
 
 func TestService_ExecuteStream_ResourceContextHandoffDirectiveAndOutputRedaction(t *testing.T) {
+	t.Parallel()
 	tmpDir := t.TempDir()
 	store, err := NewSessionStore(tmpDir)
 	if err != nil {
@@ -2387,6 +2408,7 @@ func TestService_ExecuteStream_ResourceContextHandoffDirectiveAndOutputRedaction
 }
 
 func TestSanitizeStreamEventForHandoffResourcePolicyRedactsToolOutput(t *testing.T) {
+	t.Parallel()
 	provider := handoffUnifiedProvider{resources: map[unifiedresources.ResourceType][]unifiedresources.Resource{
 		unifiedresources.ResourceTypeSystemContainer: {{
 			ID:     "system-container:ha-node:101",
@@ -2432,6 +2454,7 @@ func TestSanitizeStreamEventForHandoffResourcePolicyRedactsToolOutput(t *testing
 }
 
 func TestService_ExecuteStream_HandoffResourcePolicyContextIsModelOnly(t *testing.T) {
+	t.Parallel()
 	tmpDir := t.TempDir()
 	store, err := NewSessionStore(tmpDir)
 	if err != nil {
@@ -2540,6 +2563,7 @@ func TestService_ExecuteStream_HandoffResourcePolicyContextIsModelOnly(t *testin
 }
 
 func TestService_ExecuteStream_OperatorBriefingHandoffHonorsResourcePolicy(t *testing.T) {
+	t.Parallel()
 	tmpDir := t.TempDir()
 	store, err := NewSessionStore(tmpDir)
 	if err != nil {
@@ -2659,6 +2683,7 @@ func TestService_ExecuteStream_OperatorBriefingHandoffHonorsResourcePolicy(t *te
 }
 
 func TestService_ExecuteStream_HandoffResourceRelationshipContextIsModelOnly(t *testing.T) {
+	t.Parallel()
 	tmpDir := t.TempDir()
 	store, err := NewSessionStore(tmpDir)
 	if err != nil {
@@ -2973,6 +2998,7 @@ func TestService_ExecuteStream_ReusesModelHandoffContextAcrossFollowUps(t *testi
 }
 
 func TestBuildHandoffResourceStateContextUsesCanonicalResourceState(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 5, 6, 14, 0, 0, 0, time.UTC)
 	parentID := "cluster:production"
 	provider := handoffUnifiedProvider{resources: map[unifiedresources.ResourceType][]unifiedresources.Resource{
@@ -3058,6 +3084,7 @@ func TestBuildHandoffResourceStateContextUsesCanonicalResourceState(t *testing.T
 }
 
 func TestBuildHandoffResourceTimelineContextUsesRelatedCanonicalChanges(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 	store := unifiedresources.NewMemoryStore()
 	for _, change := range []unifiedresources.ResourceChange{
@@ -3107,6 +3134,7 @@ func TestBuildHandoffResourceTimelineContextUsesRelatedCanonicalChanges(t *testi
 }
 
 func TestBuildHandoffResourceTimelineContextResolvesCanonicalResourceReferences(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 	store := unifiedresources.NewMemoryStore()
 	if err := store.RecordChange(unifiedresources.ResourceChange{
@@ -3180,6 +3208,7 @@ func TestRefreshHandoffActionApprovalStatusRejectsCrossOrgApproval(t *testing.T)
 }
 
 func TestRefreshHandoffActionStatusHydratesCanonicalActionAudit(t *testing.T) {
+	t.Parallel()
 	actionNow := time.Date(2026, 5, 6, 13, 0, 0, 0, time.UTC)
 	actionPlan := testHandoffActionPlan(actionNow)
 	store := unifiedresources.NewMemoryStore()
@@ -3225,6 +3254,7 @@ func TestRefreshHandoffActionStatusHydratesCanonicalActionAudit(t *testing.T) {
 }
 
 func TestService_ClearModelHandoffContextInvalidatesUnpinnedActionScope(t *testing.T) {
+	t.Parallel()
 	store, err := NewSessionStore(t.TempDir())
 	if err != nil {
 		t.Fatalf("failed to create session store: %v", err)
@@ -3285,6 +3315,7 @@ func TestService_ClearModelHandoffContextInvalidatesUnpinnedActionScope(t *testi
 }
 
 func TestService_ExecuteStream_HandoffResourceHydratesResolvedContext(t *testing.T) {
+	t.Parallel()
 	tmpDir := t.TempDir()
 	store, err := NewSessionStore(tmpDir)
 	if err != nil {
@@ -3389,6 +3420,7 @@ func latestProviderUserContent(t *testing.T, messages []providers.Message) strin
 }
 
 func TestService_ExecuteStream_PrefetchMentionsAndOverrideModel(t *testing.T) {
+	t.Parallel()
 	tmpDir := t.TempDir()
 	store, err := NewSessionStore(tmpDir)
 	if err != nil {
@@ -3451,6 +3483,7 @@ func TestService_ExecuteStream_PrefetchMentionsAndOverrideModel(t *testing.T) {
 }
 
 func TestService_ExecuteStream_PrefetchMentionsMarksVMwareUnifiedResourceAccess(t *testing.T) {
+	t.Parallel()
 	tmpDir := t.TempDir()
 	store, err := NewSessionStore(tmpDir)
 	if err != nil {
@@ -3522,6 +3555,7 @@ func TestService_ExecuteStream_PrefetchMentionsMarksVMwareUnifiedResourceAccess(
 }
 
 func TestService_ExecuteStream_AgenticPulseStorageSnapshotsToleratesMalformedRecoveryMetadata(t *testing.T) {
+	t.Parallel()
 	tmpDir := t.TempDir()
 	store, err := NewSessionStore(tmpDir)
 	if err != nil {
@@ -3652,6 +3686,7 @@ func TestService_ExecuteStream_AgenticPulseStorageSnapshotsToleratesMalformedRec
 }
 
 func TestService_ExecuteStream_AgenticPulseStorageBackupTasksToleratesMalformedRecoveryMetadata(t *testing.T) {
+	t.Parallel()
 	tmpDir := t.TempDir()
 	store, err := NewSessionStore(tmpDir)
 	if err != nil {
@@ -3785,6 +3820,7 @@ func TestService_ExecuteStream_AgenticPulseStorageBackupTasksToleratesMalformedR
 }
 
 func TestHandoffResourcePolicyStreamPreservesChunkWhitespace(t *testing.T) {
+	t.Parallel()
 	provider := handoffUnifiedProvider{resources: map[unifiedresources.ResourceType][]unifiedresources.Resource{
 		unifiedresources.ResourceTypeSystemContainer: {{ID: "system-container:ha-node:101", Type: unifiedresources.ResourceTypeSystemContainer, Name: "homeassistant", Tags: []string{"sensitive"}, Storage: &unifiedresources.StorageMeta{Path: "/var/lib/homeassistant"}}},
 	}}

@@ -11,6 +11,7 @@ import (
 )
 
 func Test_w0716_agentic_providerRetryStatusMessage(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name string
 		err  error
@@ -38,6 +39,7 @@ func Test_w0716_agentic_providerRetryStatusMessage(t *testing.T) {
 }
 
 func Test_w0716_agentic_removeToolCallFromResultMessages(t *testing.T) {
+	t.Parallel()
 	tr := func(id, content string) *ToolResult { return &ToolResult{ToolUseID: id, Content: content} }
 
 	tests := []struct {
@@ -142,6 +144,7 @@ func Test_w0716_agentic_removeToolCallFromResultMessages(t *testing.T) {
 }
 
 func Test_w0716_agentic_toolStartKey(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name    string
 		id      string
@@ -163,6 +166,7 @@ func Test_w0716_agentic_toolStartKey(t *testing.T) {
 }
 
 func Test_w0716_agentic_toolExecutionProgressMessage(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name     string
 		toolName string
@@ -190,6 +194,7 @@ func Test_w0716_agentic_toolExecutionProgressMessage(t *testing.T) {
 }
 
 func Test_w0716_agentic_isKnownGovernedWriteProgress(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name     string
 		toolName string
@@ -238,6 +243,7 @@ func Test_w0716_agentic_isKnownGovernedWriteProgress(t *testing.T) {
 }
 
 func Test_w0716_agentic_emitToolStartEvent(t *testing.T) {
+	t.Parallel()
 	t.Run("nil callback is a no-op", func(t *testing.T) {
 		emitToolStartEvent(nil, "id-1", agentcapabilities.PulseQueryToolName, map[string]interface{}{"query": "x"})
 	})
@@ -280,6 +286,7 @@ func Test_w0716_agentic_emitToolStartEvent(t *testing.T) {
 }
 
 func Test_w0716_agentic_emitToolCancelEvent(t *testing.T) {
+	t.Parallel()
 	t.Run("nil callback is a no-op", func(t *testing.T) {
 		emitToolCancelEvent(nil, "id-1", "pulse_query", "  blocked  ")
 	})
@@ -304,6 +311,7 @@ func Test_w0716_agentic_emitToolCancelEvent(t *testing.T) {
 }
 
 func Test_w0716_agentic_emitToolEndEvent(t *testing.T) {
+	t.Parallel()
 	t.Run("nil callback is a no-op", func(t *testing.T) {
 		emitToolEndEvent(nil, "id-1", "pulse_query", map[string]interface{}{"query": "x"}, "done", true)
 	})
@@ -343,6 +351,7 @@ func Test_w0716_agentic_emitToolEndEvent(t *testing.T) {
 }
 
 func Test_w0716_agentic_emitToolProgressEventWithRawInput(t *testing.T) {
+	t.Parallel()
 	t.Run("nil callback is a no-op", func(t *testing.T) {
 		emitToolProgressEventWithRawInput(nil, "id-1", "pulse_query", map[string]interface{}{"query": "x"}, "OVERRIDE", "running", "msg")
 	})
@@ -408,6 +417,7 @@ func Test_w0716_agentic_emitToolProgressEventWithRawInput(t *testing.T) {
 }
 
 func Test_w0716_agentic_normalizeToolUseID(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name      string
 		toolUseID string
@@ -434,6 +444,7 @@ func Test_w0716_agentic_normalizeToolUseID(t *testing.T) {
 }
 
 func Test_w0716_agentic_fallbackToolDisplayName(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name      string
 		toolUseID string
@@ -459,6 +470,7 @@ func Test_w0716_agentic_fallbackToolDisplayName(t *testing.T) {
 }
 
 func Test_w0716_agentic_ResetTokenCounts(t *testing.T) {
+	t.Parallel()
 	loop := &AgenticLoop{
 		totalInputTokens:  1500,
 		totalOutputTokens: 900,
@@ -475,6 +487,7 @@ func Test_w0716_agentic_ResetTokenCounts(t *testing.T) {
 }
 
 func Test_w0716_agentic_SetExecutionProfile(t *testing.T) {
+	t.Parallel()
 	t.Run("patrol detection sets stream idle timeout", func(t *testing.T) {
 		loop := &AgenticLoop{}
 		loop.SetExecutionProfile(tools.ProfilePatrolDetection)
@@ -514,6 +527,7 @@ func Test_w0716_agentic_SetExecutionProfile(t *testing.T) {
 }
 
 func TestPatrolExecutionRuntimeEnvelopeMatchesReadinessContextFloor(t *testing.T) {
+	t.Parallel()
 	for _, profile := range []tools.ExecutionProfile{
 		tools.ProfilePatrolDetection,
 		tools.ProfilePatrolInvestigation,

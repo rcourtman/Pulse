@@ -230,6 +230,7 @@ func interactionScenarios() []interactionScenario {
 }
 
 func TestInteractionScenarioCorpus(t *testing.T) {
+	t.Parallel()
 	for _, sc := range interactionScenarios() {
 		t.Run(sc.name, func(t *testing.T) {
 			store, err := NewSessionStore(t.TempDir())
