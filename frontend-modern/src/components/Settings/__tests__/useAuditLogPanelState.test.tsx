@@ -3,8 +3,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { apiErrorFromResponse, apiFetch } from '@/utils/apiClient';
 import { useAuditLogPanelState } from '../useAuditLogPanelState';
+import { useAuditWebhookPanelState } from '../useAuditWebhookPanelState';
 
 const navigate = vi.fn();
+// What the license store reports for audit_logging. The default is a Pro
+// runtime with the feature; the runtime-block tests switch it.
+const license = vi.hoisted(() => ({
+  auditLogging: true,
+  block: undefined as { key: string; reason: string; action_url?: string } | undefined,
+}));
 
 vi.mock('@solidjs/router', () => ({
   useLocation: () => ({ pathname: '/settings/security', search: '' }),
@@ -12,8 +19,8 @@ vi.mock('@solidjs/router', () => ({
 }));
 
 vi.mock('@/stores/license', () => ({
-  getRuntimeCapabilityBlock: () => undefined,
-  hasFeature: (feature: string) => feature === 'audit_logging',
+  getRuntimeCapabilityBlock: () => license.block,
+  hasFeature: (feature: string) => feature === 'audit_logging' && license.auditLogging,
   loadRuntimeCapabilities: vi.fn().mockResolvedValue(undefined),
   runtimeCapabilitiesLoaded: () => true,
 }));
@@ -28,7 +35,7 @@ vi.mock('@/stores/sessionPresentationPolicy', () => ({
 }));
 
 vi.mock('@/utils/upgradeNavigation', () => ({
-  resolveUpgradeDestination: () => '/upgrade',
+  resolveUpgradeDestination: (href?: string) => ({ href: href ?? '', external: false }),
 }));
 
 vi.mock('@/utils/toast', () => ({
@@ -42,6 +49,7 @@ vi.mock('@/utils/apiClient', async (importOriginal) => {
   return {
     ...actual,
     apiFetch: vi.fn(),
+    apiFetchJSON: vi.fn().mockResolvedValue({ urls: [] }),
     apiErrorFromResponse: vi.fn(),
   };
 });
@@ -194,6 +202,68 @@ describe('useAuditLogPanelState audit request lifecycle', () => {
       expect(result.error()).toBe(
         'Audit log access could not be confirmed. Refresh after access is restored.',
       );
+    } finally {
+      cleanup();
+    }
+  });
+});
+
+// A Pro license on the community build: the license grants audit_logging and
+// the runtime cannot serve it. Both audit surfaces send the operator to the
+// Plan tab, which owns the switch, and not to the download page the backend
+// names, which asks for an activation key and a CPU architecture.
+describe('audit surfaces blocked by the community runtime', () => {
+  beforeEach(() => {
+    license.auditLogging = false;
+    license.block = {
+      key: 'audit_logging',
+      reason: 'paid_runtime_required',
+      action_url: 'https://pulserelay.pro/download.html',
+    };
+  });
+
+  afterEach(() => {
+    license.auditLogging = true;
+    license.block = undefined;
+  });
+
+  it('opens the Plan tab switch from the Audit Log gate', () => {
+    const { result, cleanup } = renderHook(() => useAuditLogPanelState());
+    try {
+      expect(result.paidRuntimeRequired()).toBe(true);
+      expect(result.showFeatureGateAction()).toBe(true);
+      expect(result.upgradeActionLabel()).toBe('Switch to Pulse Pro');
+      expect(result.upgradeDestination()).toEqual({
+        href: '/settings/pulse-intelligence/billing/plan',
+        external: false,
+      });
+    } finally {
+      cleanup();
+    }
+  });
+
+  it('opens the same place from the Audit Webhooks gate', () => {
+    const { result, cleanup } = renderHook(() => useAuditWebhookPanelState({}));
+    try {
+      expect(result.paidRuntimeRequired()).toBe(true);
+      expect(result.showFeatureGateAction()).toBe(true);
+      expect(result.upgradeActionLabel()).toBe('Switch to Pulse Pro');
+      expect(result.upgradeDestination()).toEqual({
+        href: '/settings/pulse-intelligence/billing/plan',
+        external: false,
+      });
+    } finally {
+      cleanup();
+    }
+  });
+
+  it('keeps the plan prompt for an install whose license lacks audit logging', () => {
+    license.block = undefined;
+    const { result, cleanup } = renderHook(() => useAuditWebhookPanelState({}));
+    try {
+      expect(result.paidRuntimeRequired()).toBe(false);
+      expect(result.upgradeActionLabel()).toBe('View plans');
+      expect(result.upgradeDestination()).toBe('/upgrade');
     } finally {
       cleanup();
     }

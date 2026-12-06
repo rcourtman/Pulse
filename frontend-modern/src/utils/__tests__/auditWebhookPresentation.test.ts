@@ -28,7 +28,7 @@ describe('auditWebhookPresentation', () => {
   it('returns paid-runtime copy when the license is active on a community runtime', () => {
     expect(getAuditWebhookFeatureGateCopy({ paidRuntimeRequired: true })).toMatchObject({
       title: 'Pulse Pro runtime required',
-      body: expect.stringContaining('private Pulse Pro runtime'),
+      body: expect.stringContaining('Switch this install to Pulse Pro'),
     });
   });
 

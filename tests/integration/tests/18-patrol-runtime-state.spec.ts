@@ -760,6 +760,16 @@ test.describe("Patrol runtime-state browser contract", () => {
 
     await page.goto("/patrol", { waitUntil: "domcontentloaded" });
 
+    // The reason and the way out are on the page before anything is opened.
+    const runtimeNotice = page.getByTestId("patrol-runtime-required-notice");
+    await expect(runtimeNotice).toBeVisible();
+    await expect(runtimeNotice).toContainText(
+      "Switch it to Pulse Pro to use Patrol modes.",
+    );
+    await expect(
+      runtimeNotice.getByRole("link", { name: "Switch to Pulse Pro" }),
+    ).toHaveAttribute("href", "/settings/pulse-intelligence/billing/plan");
+
     await page.getByText("Mode and automation", { exact: true }).click();
     const modeGroup = page.getByRole("group", { name: "Patrol mode" });
     await expect(modeGroup).toBeVisible();
@@ -772,11 +782,5 @@ test.describe("Patrol runtime-state browser contract", () => {
     await expect(
       modeGroup.getByRole("button", { name: /Safe auto-fix/ }),
     ).toBeDisabled();
-    await expect(
-      page.getByText(
-        "Install the Pulse Pro runtime to use Patrol modes.",
-        { exact: false },
-      ),
-    ).toBeVisible();
   });
 });
