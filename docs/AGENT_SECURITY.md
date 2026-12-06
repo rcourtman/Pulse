@@ -112,7 +112,14 @@ and Windows service runtimes, rejecting legacy `update_container` and
 `update_all` commands in server report responses regardless of server settings.
 On Windows services, the local `CommandAuthorityProfile`,
 `DisableUpdateChecks`, and `DisableRegistryCredentials` settings are forwarded
-to match foreground behavior. When signed remote configuration is required
+to match foreground behavior. By default (when `DisableRegistryCredentials` /
+`--disable-registry-credentials` / `PULSE_DISABLE_REGISTRY_CREDENTIALS` is off),
+the Docker agent module resolves host Docker/Podman registry credentials locally
+both for image update checks and to pass Docker's `X-Registry-Auth` header to
+the local daemon during governed container `ImagePull` updates (introduced in
+v6.11.0-beta.3). Those host credentials stay on the agent host and are never
+sent to the Pulse server, and enabling `DisableRegistryCredentials` disables
+host credential reads for both update checks and pulls. When signed remote configuration is required
 (`PULSE_AGENT_CONFIG_SIGNATURE_REQUIRED=true`), an unsigned `commandsEnabled`
 flag in a host report acknowledgement can still turn command execution off, but
 cannot enable it. Enabling commands then waits for a verified response from the
@@ -647,7 +654,10 @@ For the server installer, avoid `latest` when you want a tighter change-control
 boundary. Download a specific release tag, verify the `install.sh.sshsig`
 signature, and pass that same tag to `bash install.sh --version`. Agent
 self-updates still verify checksum headers, and release builds require
-signatures when a trusted update key is embedded.
+signatures when a trusted update key is embedded. When upgrading a Pulse v5
+server in place, use `install.sh` from `v6.11.0-beta.3` or later because
+v6.9.0–v6.10.0 installers do not recognise v5's `pulse version v5.x.y` output.
+See [Upgrading Pulse v5](UPGRADE_v6.md#do-i-need-to-uninstall-pulse-v5-first).
 
 The first automatic hop from an already-installed v5 `pulse-agent` to v6 is
 performed by the v5 updater. That updater verifies TLS by default, requires the
@@ -656,7 +666,13 @@ limit, and swaps atomically, but it does not yet have the v6 Ed25519 signature
 requirement or downloaded-binary `--self-test`. For that migration hop, use
 HTTPS or a trusted local network. In high-assurance environments, reinstall the
 v6 `pulse-agent` through the signed installer path instead of relying on the
-automatic v5-to-v6 first hop over plain HTTP.
+automatic v5-to-v6 first hop over plain HTTP. If the server is running
+v6.4.5–v6.10.0, running the generated v6 agent installer directly over an
+existing v5 binary hangs at `collector-read-token` and rejects recovered legacy
+non-hex tokens. `v6.11.0-beta.3` and later check whether the installed binary
+supports those subcommands before running them and read saved token and agent ID
+files directly. On earlier v6 servers, follow
+[the v5 agent recovery steps](UPGRADE_v6.md#do-i-need-to-uninstall-my-existing-pulse-unified-agents-first).
 
 ## Self-Update Security
 
