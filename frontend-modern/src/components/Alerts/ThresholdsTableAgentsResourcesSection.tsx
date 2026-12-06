@@ -55,9 +55,7 @@ export function ThresholdsTableAgentsResourcesSection(props: ThresholdsTableSect
             setEditingThresholds={state.setEditingThresholds}
             editingNote={state.editingNote}
             setEditingNote={state.setEditingNote}
-            onBulkEdit={(ids) =>
-              state.handleBulkEdit(ids, ['CPU %', 'Memory %', 'Disk %', 'Temp °C'])
-            }
+            onBulkEdit={(ids) => state.handleBulkEdit(ids, AGENT_THRESHOLD_COLUMNS)}
             formatMetricValue={formatMetricValue}
             hasActiveAlert={state.hasActiveAlert}
             globalDefaults={tableProps.agentDefaults}

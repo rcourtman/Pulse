@@ -48,16 +48,7 @@ export function ThresholdsTableProxmoxPBSSection(props: ThresholdsTableSectionPr
             setEditingThresholds={state.setEditingThresholds}
             editingNote={state.editingNote}
             setEditingNote={state.setEditingNote}
-            onBulkEdit={(ids) =>
-              state.handleBulkEdit(ids, [
-                'CPU %',
-                'Memory %',
-                'Disk R MB/s',
-                'Disk W MB/s',
-                'Net In MB/s',
-                'Net Out MB/s',
-              ])
-            }
+            onBulkEdit={(ids) => state.handleBulkEdit(ids, PBS_THRESHOLD_COLUMNS)}
             formatMetricValue={formatMetricValue}
             hasActiveAlert={state.hasActiveAlert}
             globalDefaults={tableProps.pbsDefaults ?? { cpu: 80, memory: 85 }}

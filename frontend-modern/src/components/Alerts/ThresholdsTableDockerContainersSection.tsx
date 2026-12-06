@@ -22,6 +22,8 @@ const DOCKER_CONTAINER_THRESHOLD_COLUMNS = [
 
 // Restart and memory-limit columns are summarized as whole rules instead.
 const DOCKER_CONTAINER_METRIC_SUMMARY_COLUMNS = ['CPU %', 'Memory %', 'Disk %'];
+// Per-container overrides persist only CPU and Memory (matching alertResourceSupportsMetric).
+const DOCKER_CONTAINER_BULK_EDIT_COLUMNS = ['CPU %', 'Memory %'];
 
 export function ThresholdsTableDockerContainersSection(props: ThresholdsTableSectionProps) {
   const { state, tableProps } = props;
@@ -72,9 +74,7 @@ export function ThresholdsTableDockerContainersSection(props: ThresholdsTableSec
             setEditingThresholds={state.setEditingThresholds}
             editingNote={state.editingNote}
             setEditingNote={state.setEditingNote}
-            onBulkEdit={(ids) =>
-              state.handleBulkEdit(ids, ['CPU %', 'Memory %', 'Disk %', 'Temp °C'])
-            }
+            onBulkEdit={(ids) => state.handleBulkEdit(ids, DOCKER_CONTAINER_BULK_EDIT_COLUMNS)}
             formatMetricValue={formatMetricValue}
             hasActiveAlert={state.hasActiveAlert}
             globalDefaults={containerDefaults()}
