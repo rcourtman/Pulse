@@ -234,4 +234,37 @@ describe('proxmoxCephClusterDrawerModel', () => {
     };
     expect(getCephClusterStaleNotice(pendingCluster)).toBeNull();
   });
+
+  it('derives live silence ages from sourceStatus.proxmox.lastSeen, ignores linked agents and Go zero-time, and advances Readings rows', () => {
+    const now = Date.UTC(2026, 11, 5, 12, 0, 0);
+    const lastSeen = now - 25 * 60_000;
+    const providerTimedCluster: Resource = {
+      ...cluster({ services: [{ type: 'mon', running: 3, total: 3 }] }),
+      sourceStatus: {
+        agent: { status: 'online', lastSeen: new Date(now - 5_000).toISOString() },
+        proxmox: { status: 'stale', lastSeen: new Date(lastSeen).toISOString() },
+      },
+    };
+    expect(getCephClusterStaleNotice(providerTimedCluster, now)).toEqual({
+      badge: 'Stale · 25m',
+      detail: 'No Proxmox report for 25m',
+      lastReadingMs: lastSeen,
+    });
+    expect(getCephClusterExceptionRows(providerTimedCluster, [], now + 60_000)).toEqual([
+      expect.objectContaining({
+        label: 'Readings',
+        value: 'No Proxmox report for 26m. Shown figures are last reported values.',
+        tone: 'warning',
+      }),
+    ]);
+
+    const zeroTimeCluster: Resource = {
+      ...cluster({ services: [] }),
+      sourceStatus: { proxmox: { status: 'stale', lastSeen: '0001-01-01T00:00:00Z' } },
+    };
+    expect(getCephClusterStaleNotice(zeroTimeCluster, now)).toEqual({
+      badge: 'Stale data',
+      detail: 'Proxmox has not updated this cluster recently',
+    });
+  });
 });

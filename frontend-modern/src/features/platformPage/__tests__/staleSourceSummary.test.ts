@@ -6,6 +6,7 @@ import {
   getSourceLastReadingMs,
   parseStaleReportedAgeMs,
   pickLongerReportedAge,
+  resolveStaleSourceAge,
   summarizeStaleSourceItems,
 } from '../staleSourceSummary';
 
@@ -198,5 +199,21 @@ describe('staleSourceSummary', () => {
       'Affected: 1 alert.',
     );
     expect(describeStaleSourceItems([], NOW, options)).toBeNull();
+  });
+
+  it('resolves live compact silence ages while guarding Go zero-time and preserving longer reported ages', () => {
+    expect(resolveStaleSourceAge(NOW - 25 * MINUTE, null, NOW)).toBe('25m');
+    expect(resolveStaleSourceAge(NOW - 25 * MINUTE, null, NOW + MINUTE)).toBe('26m');
+    expect(resolveStaleSourceAge(NOW - 12 * MINUTE, '12m', NOW)).toBe('12m');
+    expect(resolveStaleSourceAge(NOW - 12 * MINUTE, '12m', NOW + MINUTE)).toBe('13m');
+    // A shorter timestamp never under-reports a longer backend reportedAge until it catches up.
+    expect(resolveStaleSourceAge(NOW - 5 * MINUTE, '12m', NOW)).toBe('12m');
+    expect(resolveStaleSourceAge(NOW - 5 * MINUTE, '12m', NOW + 10 * MINUTE)).toBe('15m');
+    // Sub-minute elapsed times never emit "just now"; Go zero-time / pre-2000 values fall back cleanly.
+    expect(resolveStaleSourceAge(NOW - 20_000, null, NOW)).toBeNull();
+    expect(resolveStaleSourceAge(NOW - 20_000, '12m', NOW)).toBe('12m');
+    expect(resolveStaleSourceAge(Date.parse('0001-01-01T00:00:00Z'), null, NOW)).toBeNull();
+    expect(resolveStaleSourceAge(Date.parse('0001-01-01T00:00:00Z'), '22m', NOW)).toBe('22m');
+    expect(resolveStaleSourceAge(null, '  ', NOW)).toBeNull();
   });
 });
