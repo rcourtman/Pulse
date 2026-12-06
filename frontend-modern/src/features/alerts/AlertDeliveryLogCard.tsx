@@ -1,4 +1,4 @@
-import { createUniqueId, For, Show } from 'solid-js';
+import { createMemo, createSignal, createUniqueId, For, Show } from 'solid-js';
 import RefreshCwIcon from 'lucide-solid/icons/refresh-cw';
 
 import type {
@@ -40,6 +40,70 @@ type DeliveryLogRow =
   | { kind: 'attempt'; timestamp: string; entry: NotificationDeliveryLogEntry }
   | { kind: 'held'; timestamp: string; event: AlertEvent };
 
+export type DeliveryLogFilter = 'all' | 'problems' | 'held' | 'sent' | 'cancelled';
+
+const DELIVERY_LOG_FILTER_IDS: readonly DeliveryLogFilter[] = [
+  'all',
+  'problems',
+  'held',
+  'sent',
+  'cancelled',
+];
+
+const DELIVERY_LOG_FILTER_LABELS: Record<DeliveryLogFilter, string> = {
+  all: 'All',
+  problems: 'Failures & retries',
+  held: 'Held & deferred',
+  sent: 'Sent',
+  cancelled: 'Cancelled',
+};
+
+const classifyDeliveryLogRow = (row: DeliveryLogRow): Exclude<DeliveryLogFilter, 'all'> => {
+  if (row.kind === 'held') return 'held';
+  if (row.entry.outcome === 'sent') return 'sent';
+  if (row.entry.outcome === 'cancelled') return 'cancelled';
+  return 'problems';
+};
+
+const isValidDeliveryTimestamp = (value?: string): boolean => {
+  if (!value || value.trim().startsWith('0001-')) return false;
+  const parsed = new Date(value);
+  return !Number.isNaN(parsed.getTime()) && parsed.getUTCFullYear() > 1;
+};
+
+const formatDeliveryAbsoluteTimestamp = (value: string): string => {
+  const parsed = new Date(value);
+  return parsed.toLocaleString(undefined, {
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+  });
+};
+
+function DeliveryLogTimestamp(props: { value: string }) {
+  // Log rows stay mounted between refreshes and their times never change, so
+  // each rendered row reads the shared clock for its relative-age tooltip
+  // without subscribing when the activity list is empty or unavailable.
+  const now = useRelativeTimeNow();
+  return (
+    <Show
+      when={isValidDeliveryTimestamp(props.value)}
+      fallback={<span class="ml-auto shrink-0 text-xs text-muted">Time unavailable</span>}
+    >
+      <time
+        class="ml-auto shrink-0 text-xs tabular-nums text-muted"
+        dateTime={props.value}
+        title={formatRelativeTime(props.value, { now: now() })}
+      >
+        {formatDeliveryAbsoluteTimestamp(props.value)}
+      </time>
+    </Show>
+  );
+}
+
 // mergeDeliveryLogRows interleaves delivery attempts with held-notification
 // events, newest first, so the activity list tells the whole story: what was
 // sent, what failed, and what was deliberately not attempted and why.
@@ -78,9 +142,19 @@ const outcomeBadgeClasses: Record<NotificationDeliveryLogEntry['outcome'], strin
 
 export function AlertDeliveryLogCard(props: AlertDeliveryLogCardProps) {
   const titleId = createUniqueId();
-  // Log rows stay mounted between refreshes and their times never change, so
-  // the age in each row's tooltip reads the shared clock.
-  const now = useRelativeTimeNow();
+  const [activeFilter, setActiveFilter] = createSignal<DeliveryLogFilter>('all');
+  const [expandedBatches, setExpandedBatches] = createSignal<Set<string>>(new Set());
+
+  const toggleBatch = (notificationId: string) => {
+    setExpandedBatches((prev) => {
+      const next = new Set(prev);
+      if (next.has(notificationId)) next.delete(notificationId);
+      else next.add(notificationId);
+      return next;
+    });
+  };
+  const isBatchExpanded = (notificationId: string) => expandedBatches().has(notificationId);
+
   // Destination ids are opaque on purpose (hashes for email/apprise, config
   // ids for webhooks); only webhook ids can be resolved to a configured name.
   const destinationLabel = (entry: NotificationDeliveryLogEntry): string => {
@@ -112,8 +186,30 @@ export function AlertDeliveryLogCard(props: AlertDeliveryLogCardProps) {
   const entries = () => (props.unavailable ? [] : (props.log?.entries ?? []));
   const completedRetentionDays = () => props.log?.completedRetentionDays ?? 7;
   const deadLetterRetentionDays = () => props.log?.deadLetterRetentionDays ?? 30;
-  const rows = () =>
-    mergeDeliveryLogRows(entries(), props.heldEventsUnavailable ? [] : (props.heldEvents ?? []));
+  const rows = createMemo(() =>
+    mergeDeliveryLogRows(entries(), props.heldEventsUnavailable ? [] : (props.heldEvents ?? [])),
+  );
+  const categoryCounts = createMemo(() => {
+    const counts = { all: 0, problems: 0, held: 0, sent: 0, cancelled: 0 };
+    for (const row of rows()) {
+      counts.all += 1;
+      counts[classifyDeliveryLogRow(row)] += 1;
+    }
+    return counts;
+  });
+  const visibleFilterIds = createMemo(() => {
+    const counts = categoryCounts();
+    const current = activeFilter();
+    return DELIVERY_LOG_FILTER_IDS.filter((id) => id === 'all' || counts[id] > 0 || current === id);
+  });
+  const showFilterBar = createMemo(
+    () => rows().length > 0 && (activeFilter() !== 'all' || visibleFilterIds().length > 2),
+  );
+  const visibleRows = createMemo(() => {
+    const filter = activeFilter();
+    if (filter === 'all') return rows();
+    return rows().filter((row) => classifyDeliveryLogRow(row) === filter);
+  });
   const attemptsLoading = () => props.refreshing || (!props.log && !props.unavailable);
   const confirmedEmpty = () =>
     props.log !== null &&
@@ -121,19 +217,6 @@ export function AlertDeliveryLogCard(props: AlertDeliveryLogCardProps) {
     !attemptsLoading() &&
     !props.heldEventsUnavailable &&
     !props.refreshingHeldEvents;
-
-  const absoluteTimestamp = (value: string): string => {
-    const parsed = new Date(value);
-    if (Number.isNaN(parsed.getTime())) return value;
-    return parsed.toLocaleString(undefined, {
-      year: 'numeric',
-      month: 'short',
-      day: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-      second: '2-digit',
-    });
-  };
 
   const heldResourceLabel = (event: AlertEvent): string => {
     const resource = event.resourceName || event.alertId;
@@ -160,11 +243,15 @@ export function AlertDeliveryLogCard(props: AlertDeliveryLogCardProps) {
             type="button"
             class="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-md border border-border bg-transparent px-3 py-1.5 text-sm font-medium text-base-content transition hover:bg-surface-hover focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 aria-disabled:cursor-not-allowed aria-disabled:opacity-50 sm:min-h-0 dark:focus-visible:ring-offset-surface"
             aria-disabled={props.refreshing}
+            aria-busy={props.refreshing}
             onClick={() => {
               if (!props.refreshing) props.onRefresh();
             }}
           >
-            <RefreshCwIcon class={`h-4 w-4 ${props.refreshing ? 'animate-spin' : ''}`} />
+            <RefreshCwIcon
+              aria-hidden="true"
+              class={`h-4 w-4 ${props.refreshing ? 'animate-spin' : ''}`}
+            />
             {getAlertDestinationsDeliveryRefreshLabel()}
           </button>
         </div>
@@ -189,6 +276,30 @@ export function AlertDeliveryLogCard(props: AlertDeliveryLogCardProps) {
             {getAlertDestinationsHeldEventsLoading()}
           </p>
         </Show>
+        <Show when={showFilterBar()}>
+          <div
+            role="group"
+            aria-label="Filter delivery activity"
+            class="flex flex-wrap items-center gap-1.5"
+          >
+            <For each={visibleFilterIds()}>
+              {(filterId) => (
+                <button
+                  type="button"
+                  aria-pressed={activeFilter() === filterId}
+                  onClick={() => setActiveFilter(filterId)}
+                  class={`inline-flex min-h-11 items-center rounded-md border px-2.5 py-1 text-xs font-medium tabular-nums transition focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-1 sm:min-h-0 dark:focus-visible:ring-offset-surface ${
+                    activeFilter() === filterId
+                      ? 'border-blue-500 bg-blue-50 text-blue-700 dark:border-blue-500/70 dark:bg-blue-950/40 dark:text-blue-300'
+                      : 'border-border bg-surface text-muted hover:bg-surface-hover hover:text-base-content'
+                  }`}
+                >
+                  {`${DELIVERY_LOG_FILTER_LABELS[filterId]} (${categoryCounts()[filterId]})`}
+                </button>
+              )}
+            </For>
+          </div>
+        </Show>
         <Show
           when={rows().length > 0}
           fallback={
@@ -197,87 +308,132 @@ export function AlertDeliveryLogCard(props: AlertDeliveryLogCardProps) {
             </Show>
           }
         >
-          <ul
-            tabIndex={0}
-            aria-labelledby={titleId}
-            class="max-h-80 divide-y divide-border overflow-y-auto rounded-sm focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500"
+          <Show
+            when={visibleRows().length > 0}
+            fallback={
+              <div class="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-surface-alt px-3 py-2.5 text-sm text-muted">
+                <span>No delivery activity matches this filter.</span>
+                <button
+                  type="button"
+                  class="inline-flex min-h-11 items-center rounded-md border border-border bg-surface px-2.5 py-1 text-xs font-medium text-base-content transition hover:bg-surface-hover focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0"
+                  onClick={() => setActiveFilter('all')}
+                >
+                  Show all activity
+                </button>
+              </div>
+            }
           >
-            <For each={rows()}>
-              {(row) =>
-                row.kind === 'attempt' ? (
-                  <li class="flex flex-col gap-1 py-2">
-                    <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
-                      <span
-                        class={`inline-flex shrink-0 items-center rounded-full px-2 py-0.5 text-xs font-medium ${outcomeBadgeClasses[row.entry.outcome]}`}
-                      >
-                        {getAlertDeliveryLogOutcomeLabel(row.entry.outcome)}
-                      </span>
-                      <span class="min-w-0 truncate text-sm font-medium text-base-content">
-                        {destinationLabel(row.entry)}
-                      </span>
-                      <span
-                        class="min-w-0 truncate text-sm text-muted"
-                        title={row.entry.alertIds.join(', ')}
-                      >
-                        {alertSummary(row.entry)}
-                      </span>
-                      <time
-                        class="ml-auto shrink-0 text-xs text-muted"
-                        dateTime={row.entry.timestamp}
-                        title={formatRelativeTime(row.entry.timestamp, { now: now() })}
-                      >
-                        {absoluteTimestamp(row.entry.timestamp)}
-                      </time>
-                    </div>
-                    <Show
-                      when={
-                        !row.entry.success && (row.entry.failureClass || row.entry.errorMessage)
-                      }
-                    >
-                      <p class="text-xs leading-5 text-red-700 dark:text-red-300">
-                        <Show when={row.entry.failureClass}>
-                          {(failureClass) => (
-                            <span class="font-medium">
-                              {getAlertDeliveryLogFailureClassLabel(failureClass())}
-                              {row.entry.errorMessage ? ': ' : ''}
+            <ul
+              tabIndex={0}
+              aria-labelledby={titleId}
+              class="max-h-80 divide-y divide-border overflow-y-auto rounded-sm focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500"
+            >
+              <For each={visibleRows()}>
+                {(row) =>
+                  row.kind === 'attempt' ? (
+                    <li class="flex flex-col gap-1 py-2">
+                      <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+                        <span
+                          class={`inline-flex shrink-0 items-center rounded-full px-2 py-0.5 text-xs font-medium ${outcomeBadgeClasses[row.entry.outcome]}`}
+                        >
+                          {getAlertDeliveryLogOutcomeLabel(row.entry.outcome)}
+                        </span>
+                        <span class="min-w-0 truncate text-sm font-medium text-base-content">
+                          {destinationLabel(row.entry)}
+                        </span>
+                        <Show
+                          when={row.entry.alertIds.length > 1}
+                          fallback={
+                            <span
+                              class="min-w-0 truncate text-sm text-muted"
+                              title={row.entry.alertIds.join(', ')}
+                            >
+                              {alertSummary(row.entry)}
                             </span>
-                          )}
+                          }
+                        >
+                          <button
+                            type="button"
+                            aria-expanded={isBatchExpanded(row.entry.notificationId)}
+                            aria-controls={`${titleId}-alerts-${row.entry.notificationId}`}
+                            class="min-w-0 truncate rounded-xs text-left text-sm text-muted underline decoration-border underline-offset-2 transition hover:text-base-content hover:decoration-current focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500"
+                            onClick={() => toggleBatch(row.entry.notificationId)}
+                          >
+                            {alertSummary(row.entry)}
+                          </button>
                         </Show>
-                        {row.entry.errorMessage}
-                      </p>
-                    </Show>
-                  </li>
-                ) : (
-                  <li class="flex flex-col gap-1 py-2" title={row.event.message}>
-                    <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
-                      <span
-                        class={`inline-flex shrink-0 items-center rounded-full px-2 py-0.5 text-xs font-medium ${
-                          row.event.type === 'notification_deferred'
-                            ? 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300'
-                            : 'bg-surface-alt text-muted'
-                        }`}
+                        <Show when={!row.entry.success && row.entry.attempts > 1}>
+                          <span class="shrink-0 text-xs tabular-nums text-muted">
+                            {row.entry.attempts} attempts
+                          </span>
+                        </Show>
+                        <DeliveryLogTimestamp value={row.entry.timestamp} />
+                      </div>
+                      <Show
+                        when={
+                          row.entry.alertIds.length > 1 && isBatchExpanded(row.entry.notificationId)
+                        }
                       >
-                        {row.event.type === 'notification_deferred' ? 'Deferred' : 'Held'}
-                      </span>
-                      <span class="min-w-0 truncate text-sm font-medium text-base-content">
-                        {heldResourceLabel(row.event)}
-                      </span>
-                      <span class="min-w-0 truncate text-sm text-muted">
-                        {describeAlertEventReason(row.event.reason)}
-                      </span>
-                      <time
-                        class="ml-auto shrink-0 text-xs text-muted"
-                        dateTime={row.event.occurredAt}
-                        title={formatRelativeTime(row.event.occurredAt, { now: now() })}
+                        <div
+                          id={`${titleId}-alerts-${row.entry.notificationId}`}
+                          class="flex flex-wrap gap-1.5 pt-0.5"
+                        >
+                          <For each={row.entry.alertIds}>
+                            {(alertId) => (
+                              <span class="rounded-sm border border-border bg-surface-alt px-1.5 py-0.5 font-mono text-[11px] text-base-content">
+                                {alertId}
+                              </span>
+                            )}
+                          </For>
+                        </div>
+                      </Show>
+                      <Show
+                        when={
+                          !row.entry.success && (row.entry.failureClass || row.entry.errorMessage)
+                        }
                       >
-                        {absoluteTimestamp(row.event.occurredAt)}
-                      </time>
-                    </div>
-                  </li>
-                )
-              }
-            </For>
-          </ul>
+                        <p class="text-xs leading-5 text-red-700 dark:text-red-300">
+                          <Show when={row.entry.failureClass}>
+                            {(failureClass) => (
+                              <span class="font-medium">
+                                {getAlertDeliveryLogFailureClassLabel(failureClass())}
+                                {row.entry.errorMessage ? ': ' : ''}
+                              </span>
+                            )}
+                          </Show>
+                          {row.entry.errorMessage}
+                        </p>
+                      </Show>
+                    </li>
+                  ) : (
+                    <li class="flex flex-col gap-1 py-2">
+                      <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+                        <span
+                          class={`inline-flex shrink-0 items-center rounded-full px-2 py-0.5 text-xs font-medium ${
+                            row.event.type === 'notification_deferred'
+                              ? 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300'
+                              : 'bg-surface-alt text-muted'
+                          }`}
+                        >
+                          {row.event.type === 'notification_deferred' ? 'Deferred' : 'Held'}
+                        </span>
+                        <span class="min-w-0 truncate text-sm font-medium text-base-content">
+                          {heldResourceLabel(row.event)}
+                        </span>
+                        <span class="min-w-0 truncate text-sm text-muted">
+                          {describeAlertEventReason(row.event.reason)}
+                        </span>
+                        <DeliveryLogTimestamp value={row.event.occurredAt} />
+                      </div>
+                      <Show when={row.event.message?.trim()}>
+                        {(message) => <p class="text-xs leading-5 text-muted">{message()}</p>}
+                      </Show>
+                    </li>
+                  )
+                }
+              </For>
+            </ul>
+          </Show>
         </Show>
       </div>
     </Card>

@@ -131,6 +131,13 @@ const platformPagePath = (platform: string | undefined): string | undefined => {
   return navId ? PLATFORM_PAGE_PATHS[navId] : undefined;
 };
 
+const formatValidAlertTimestamp = (value?: string): string | null => {
+  if (!value || value.trim().startsWith('0001-')) return null;
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime()) || parsed.getUTCFullYear() <= 1) return null;
+  return parsed.toLocaleString();
+};
+
 export function AlertOverviewAlertCard(props: AlertOverviewAlertCardProps) {
   // The started age and the live reading's stale cut-off and ages measure
   // from the wall clock, so a card that mounts between ticks is current.
@@ -185,10 +192,16 @@ export function AlertOverviewAlertCard(props: AlertOverviewAlertCardProps) {
           : `${props.alert.threshold}${unit}`,
     };
   };
+  const snoozed = () => isAlertSnoozed(props.alert, now());
+  const startTimeFormatted = () => formatValidAlertTimestamp(props.alert.startTime);
+  const snoozedUntil = () => {
+    if (!snoozed()) return null;
+    const raw = props.alert.operationalRecord?.suppression?.expiresAt;
+    const formatted = formatValidAlertTimestamp(raw);
+    return raw && formatted ? { raw, formatted } : null;
+  };
   const hasMetaLine = () =>
-    Boolean(alertLevels()) ||
-    Boolean(deliveryStatusLine()) ||
-    (isAlertSnoozed(props.alert) && Boolean(props.alert.operationalRecord?.suppression?.expiresAt));
+    Boolean(alertLevels()) || Boolean(deliveryStatusLine()) || Boolean(snoozedUntil());
   const timelineOpen = () => props.timelineState.expandedIncidents().has(alertKey());
   // Below sm the four actions wrapped onto two rows and took more height than
   // the alert itself, so a phone showed about three alerts per screen. There,
@@ -198,7 +211,7 @@ export function AlertOverviewAlertCard(props: AlertOverviewAlertCardProps) {
   const compactActions = () => isBelow('sm');
   const moreActionsId = () => `alert-${alertKey()}-more`;
   const snoozeAction = () => (
-    <Show when={!props.alert.acknowledged || isAlertSnoozed(props.alert)}>
+    <Show when={!props.alert.acknowledged || snoozed()}>
       <AlertSnoozeAction
         alert={props.alert}
         state={props.state}
@@ -408,19 +421,22 @@ export function AlertOverviewAlertCard(props: AlertOverviewAlertCardProps) {
                   {getAlertOverviewAcknowledgedBadgeLabel()}
                 </span>
               </Show>
-              <Show when={isAlertSnoozed(props.alert)}>
+              <Show when={snoozed()}>
                 <span class="shrink-0 rounded-sm bg-blue-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-blue-700 dark:bg-blue-900/50 dark:text-blue-300">
                   {getAlertOverviewSnoozeLabel()}
                 </span>
               </Show>
-              <span
+              <time
+                dateTime={startTimeFormatted() ? props.alert.startTime : undefined}
                 class={`${getAlertOverviewStartedAtClass()} shrink-0 whitespace-nowrap`}
-                title={getAlertOverviewStartedAtLabel(
-                  new Date(props.alert.startTime).toLocaleString(),
-                )}
+                title={
+                  startTimeFormatted()
+                    ? getAlertOverviewStartedAtLabel(startTimeFormatted()!)
+                    : undefined
+                }
               >
                 {formatAlertOverviewStartedAgo(props.alert.startTime, now())}
-              </span>
+              </time>
             </div>
             <Show
               when={metricPresentation()}
@@ -466,19 +482,12 @@ export function AlertOverviewAlertCard(props: AlertOverviewAlertCardProps) {
                     {deliveryStatusLine()?.label}
                   </span>
                 </Show>
-                <Show
-                  when={
-                    isAlertSnoozed(props.alert) &&
-                    props.alert.operationalRecord?.suppression?.expiresAt
-                  }
-                >
-                  <span class="text-xs text-blue-600 dark:text-blue-400">
-                    {getAlertOverviewSnoozedUntilLabel(
-                      new Date(
-                        props.alert.operationalRecord!.suppression!.expiresAt!,
-                      ).toLocaleString(),
-                    )}
-                  </span>
+                <Show when={snoozedUntil()}>
+                  {(expires) => (
+                    <time dateTime={expires().raw} class="text-xs text-blue-600 dark:text-blue-400">
+                      {getAlertOverviewSnoozedUntilLabel(expires().formatted)}
+                    </time>
+                  )}
                 </Show>
               </div>
             </Show>
