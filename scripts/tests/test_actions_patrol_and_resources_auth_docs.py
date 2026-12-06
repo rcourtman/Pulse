@@ -530,6 +530,71 @@ class ActionsPatrolAndResourcesAuthDocsTest(unittest.TestCase):
             with self.subTest(doc="OPERATIONAL_TRUST.md", token=doc_token):
                 self.assertIn(doc_token, doc)
 
+    def test_operational_trust_documents_alert_history_durations_frequency_and_recovery(
+        self,
+    ) -> None:
+        doc = TRUST_DOC.read_text(encoding="utf-8")
+        self.assertEqual(doc, TRUST_SHIPPED.read_text(encoding="utf-8"))
+
+        history_model = (
+            ROOT / "frontend-modern/src/features/alerts/alertHistoryModel.ts"
+        ).read_text(encoding="utf-8")
+        frequency_tsx = (
+            ROOT / "frontend-modern/src/features/alerts/AlertHistoryFrequencyCard.tsx"
+        ).read_text(encoding="utf-8")
+        table_tsx = (
+            ROOT / "frontend-modern/src/features/alerts/AlertHistoryTableSection.tsx"
+        ).read_text(encoding="utf-8")
+        timeline_tsx = (
+            ROOT / "frontend-modern/src/components/Alerts/IncidentTimelinePanel.tsx"
+        ).read_text(encoding="utf-8")
+        resource_incidents_tsx = (
+            ROOT / "frontend-modern/src/features/alerts/AlertResourceIncidentsPanel.tsx"
+        ).read_text(encoding="utf-8")
+
+        for token in (
+            "export function resolveAlertHistoryRowDuration(",
+            "if (item.status !== 'active') return item.duration;",
+        ):
+            with self.subTest(source="alertHistoryModel.ts", token=token):
+                self.assertIn(token, history_model)
+
+        for token in (
+            'title="Alert frequency"',
+            "Filtered Range",
+            "selectedBucketSummary",
+            "if (event.key === 'Escape') hideTooltip();",
+        ):
+            with self.subTest(source="AlertHistoryFrequencyCard.tsx", token=token):
+                self.assertIn(token, frequency_tsx)
+
+        for token in (
+            "Show all periods",
+            "Clear filters",
+        ):
+            with self.subTest(source="AlertHistoryTableSection.tsx", token=token):
+                self.assertIn(token, table_tsx)
+
+        self.assertIn(
+            "formatIncidentEvidenceTime(loadedTimeline().closedAt)", timeline_tsx
+        )
+        self.assertIn(
+            "formatIncidentEvidenceTime(incident.closedAt)", resource_incidents_tsx
+        )
+
+        for doc_token in (
+            "omit\n  unset or zero-time (`0001-01-01T00:00:00Z`) `closedAt` timestamps",
+            "**Alert History durations, Alert frequency chart, and empty-state recovery:**",
+            "tick their\n  duration live from the shared clock",
+            "The **Alert frequency** chart",
+            "`Escape` or blur",
+            "0-alert quiet\n  periods",
+            "**Filtered Range** chip",
+            "**Show all periods** and **Clear filters**",
+        ):
+            with self.subTest(doc="OPERATIONAL_TRUST.md", token=doc_token):
+                self.assertIn(doc_token, doc)
+
 
 if __name__ == "__main__":
     unittest.main()
