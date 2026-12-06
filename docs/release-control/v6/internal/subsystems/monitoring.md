@@ -5860,6 +5860,17 @@ service-history reads plus denial/recovery without fabricated samples.
    `TestVMwarePollInflightIncludesInventoryPublication` also checks after the
    provider has returned but before its inventory is published.
 
+   `pulse_monitor_vmware_poll_results_total` separates published vSphere
+   inventories from deadline failures and other failures using the fixed
+   `result` values `published`, `timeout`, and `error`. All three start at
+   zero. This process-wide counter has no connection, organization, endpoint,
+   or error-text labels and does not assert that a connection is configured.
+   A published inventory may lack optional reads and does not prove that
+   every connection is fresh. Lifecycle cancellation and results discarded
+   after provider replacement do not count. Manual connection tests do not
+   count as scheduled polls. The scrape tests check these boundaries, including
+   no publication count while inventory is held and recovery after a timeout.
+
    Periodic out-of-scheduler platform pollers (TrueNAS, VMware) share their
    lifecycle and config-resolution scaffold through
    `internal/monitoring/platform_poller_shared.go`: `startPollerLoop` owns
