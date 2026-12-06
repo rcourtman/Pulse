@@ -795,7 +795,6 @@ func TestAgenticLoop_FinalWatchTurnRetainsOnlyFindingDecisions(t *testing.T) {
 }
 
 func TestPruneMessagesForModel_Stateless(t *testing.T) {
-	t.Parallel()
 	prev := StatelessContext
 	StatelessContext = true
 	defer func() { StatelessContext = prev }()

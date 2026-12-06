@@ -79,7 +79,6 @@ func TestNewService(t *testing.T) {
 }
 
 func TestService_StartStop(t *testing.T) {
-	t.Parallel()
 	tmpDir := t.TempDir()
 	cfg := Config{
 		AIConfig: &config.AIConfig{
@@ -112,7 +111,6 @@ func TestService_StartStop(t *testing.T) {
 }
 
 func TestService_Restart(t *testing.T) {
-	t.Parallel()
 	tmpDir := t.TempDir()
 	cfg := Config{
 		AIConfig: &config.AIConfig{
@@ -248,7 +246,6 @@ func TestService_ExecuteStream_Failures(t *testing.T) {
 }
 
 func TestService_Start_Failures(t *testing.T) {
-	t.Parallel()
 	t.Run("NilConfig", func(t *testing.T) {
 		s := &Service{cfg: nil}
 		err := s.Start(context.Background())
@@ -271,7 +268,6 @@ func TestService_Start_Failures(t *testing.T) {
 }
 
 func TestService_SessionWrappers(t *testing.T) {
-	t.Parallel()
 	tmpDir := t.TempDir()
 	cfg := Config{
 		AIConfig: &config.AIConfig{
@@ -350,7 +346,6 @@ func TestService_SessionWrappers(t *testing.T) {
 }
 
 func TestServiceGetMessagesProjectsToolResultsIntoAssistantToolCalls(t *testing.T) {
-	t.Parallel()
 	tmpDir := t.TempDir()
 	cfg := Config{
 		AIConfig: &config.AIConfig{
@@ -428,7 +423,6 @@ func TestServiceGetMessagesProjectsToolResultsIntoAssistantToolCalls(t *testing.
 }
 
 func TestServiceStreamDirectAssistantAnswerPersistsLocalModelRoute(t *testing.T) {
-	t.Parallel()
 	tmpDir := t.TempDir()
 	cfg := Config{
 		AIConfig: &config.AIConfig{

@@ -831,7 +831,6 @@ func TestExecuteAssistantTool_PulseStorageBackupTasksToleratesMalformedRecoveryM
 }
 
 func TestService_StartInitializesActionAuditStore(t *testing.T) {
-	t.Parallel()
 	svc := NewService(Config{
 		AIConfig: &config.AIConfig{
 			ChatModel: "mock:model",
