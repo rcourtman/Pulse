@@ -72,6 +72,7 @@ export function WebhookConfig(props: WebhookConfigProps) {
           testing={props.testing}
           saving={state.saving}
           saveError={state.saveError}
+          templateLoadError={state.templateLoadError}
         />
       </Show>
 

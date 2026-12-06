@@ -10,6 +10,8 @@ import {
   getAlertWebhookMentionPlaceholderFromTemplates,
   hasAlertWebhookMentionSupportFromTemplates,
   getAlertWebhookCustomFieldInputs,
+  getAlertWebhookDeleteConfirmPrompt,
+  getAlertWebhookMissingRequiredMessage,
   getAlertWebhookServiceLabelFromTemplates,
   getAlertWebhookTestFailure,
   getAlertWebhookTestSuccess,
@@ -203,5 +205,18 @@ describe('alertWebhookPresentation', () => {
     expect(getAlertWebhookMentionHelpFromTemplates('custom-service', [])).toBe('');
     expect(hasAlertWebhookMentionSupportFromTemplates('discord', templates as any)).toBe(true);
     expect(hasAlertWebhookMentionSupportFromTemplates('custom-service', [])).toBe(false);
+  });
+
+  it('formats delete confirmation prompts and missing required-field guidance', () => {
+    expect(getAlertWebhookDeleteConfirmPrompt('Ops Discord')).toBe('Delete "Ops Discord"?');
+    expect(getAlertWebhookDeleteConfirmPrompt('   ')).toBe('Delete "this webhook"?');
+    expect(getAlertWebhookMissingRequiredMessage([])).toBe('');
+    expect(getAlertWebhookMissingRequiredMessage(['a name'])).toBe('Enter a name to save or test.');
+    expect(getAlertWebhookMissingRequiredMessage(['Application Token', 'User Key'])).toBe(
+      'Enter Application Token and User Key to save or test.',
+    );
+    expect(
+      getAlertWebhookMissingRequiredMessage(['a name', 'a webhook URL', 'Application Token']),
+    ).toBe('Enter a name, a webhook URL, and Application Token to save or test.');
   });
 });

@@ -8,12 +8,14 @@ import {
   ALERT_EMAIL_RETRY_POLICY_HELP,
   ALERT_EMAIL_SMTP_PORT_PLACEHOLDER,
   ALERT_EMAIL_SMTP_SERVER_PLACEHOLDER,
+  ALERT_EMAIL_TEST_DISABLED_HINT,
   ALERT_EMAIL_TESTING_LABEL,
   getAlertEmailAdvancedToggleLabel,
   getAlertEmailProviderOptionLabel,
   getAlertEmailRecipientsPlaceholder,
   getAlertEmailSetupInstructionsToggleLabel,
   getAlertEmailTestButtonLabel,
+  getAlertEmailTransportNotice,
   getAlertEmailUsernamePlaceholder,
 } from '@/utils/alertEmailPresentation';
 
@@ -53,8 +55,28 @@ describe('alertEmailPresentation', () => {
     );
   });
 
-  it('exposes canonical test-email button labels', () => {
+  it('exposes canonical test-email button labels and transport mismatch notices', () => {
     expect(getAlertEmailTestButtonLabel(false)).toBe('Send test email');
     expect(getAlertEmailTestButtonLabel(true)).toBe(ALERT_EMAIL_TESTING_LABEL);
+    expect(ALERT_EMAIL_TEST_DISABLED_HINT).toBe('Enable email notifications to send a test.');
+
+    expect(getAlertEmailTransportNotice({ port: 587, tls: true, startTLS: false })).toEqual({
+      kind: 'port587-tls',
+      tone: 'warning',
+      message:
+        'Port 587 usually uses STARTTLS. Implicit TLS/SSL often fails handshake on this port.',
+      actionLabel: 'Switch to STARTTLS',
+      patch: { tls: false, startTLS: true },
+    });
+    expect(getAlertEmailTransportNotice({ port: 587, tls: false, startTLS: true })).toBeNull();
+    expect(getAlertEmailTransportNotice({ port: 465, tls: false, startTLS: true })).toEqual({
+      kind: 'port465-non-tls',
+      tone: 'info',
+      message: 'Port 465 always uses implicit TLS/SSL in Pulse regardless of the Security option.',
+      actionLabel: 'Set security to TLS/SSL',
+      patch: { tls: true, startTLS: false },
+    });
+    expect(getAlertEmailTransportNotice({ port: 465, tls: true, startTLS: false })).toBeNull();
+    expect(getAlertEmailTransportNotice({ port: 25, tls: false, startTLS: false })).toBeNull();
   });
 });

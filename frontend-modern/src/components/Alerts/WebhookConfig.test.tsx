@@ -155,7 +155,10 @@ describe('WebhookConfig', () => {
     expect(headerName.parentElement).toHaveClass('flex-col', 'sm:flex-row');
     expect(headerName).toHaveClass('w-full');
     expect(headerValue).toHaveClass('w-full');
-    expect(screen.getByRole('button', { name: 'Remove' })).toHaveClass('min-h-11', 'sm:min-h-0');
+    expect(screen.getByRole('button', { name: 'Remove custom header 1' })).toHaveClass(
+      'min-h-11',
+      'sm:min-h-0',
+    );
     expect(screen.getByRole('button', { name: 'Cancel' })).toHaveClass('min-h-11', 'sm:min-h-0');
   });
 
@@ -421,8 +424,8 @@ describe('WebhookConfig', () => {
 
   // --- Delete ---
 
-  it('calls onDelete when Delete button is clicked', () => {
-    const webhooks = [makeWebhook({ id: 'wh-1' })];
+  it('requires inline confirmation before calling onDelete and supports cancelling', () => {
+    const webhooks = [makeWebhook({ id: 'wh-1', name: 'Ops Discord' })];
 
     render(() => (
       <WebhookConfig
@@ -434,8 +437,16 @@ describe('WebhookConfig', () => {
       />
     ));
 
-    fireEvent.click(screen.getByText('Delete'));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete Ops Discord' }));
+    expect(onDeleteMock).not.toHaveBeenCalled();
+    expect(screen.getByText('Delete "Ops Discord"?')).toBeInTheDocument();
 
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel delete Ops Discord' }));
+    expect(onDeleteMock).not.toHaveBeenCalled();
+    expect(screen.queryByText('Delete "Ops Discord"?')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Delete Ops Discord' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm delete Ops Discord' }));
     expect(onDeleteMock).toHaveBeenCalledWith('wh-1');
   });
 
@@ -1285,6 +1296,69 @@ describe('WebhookConfig', () => {
 
     expect(screen.getByText('Application Token')).toBeInTheDocument();
     expect(screen.getByText('User Key')).toBeInTheDocument();
+    expect(screen.getAllByText('(required)')).toHaveLength(2);
+  });
+
+  it('blocks saving or testing Pushover webhooks until required custom fields are filled and rejects whitespace-only name/URL', async () => {
+    render(() => (
+      <WebhookConfig
+        webhooks={[]}
+        onAdd={onAddMock}
+        onUpdate={onUpdateMock}
+        onDelete={onDeleteMock}
+        onTest={onTestMock}
+      />
+    ));
+
+    fireEvent.click(screen.getByRole('button', { name: '+ Add Webhook' }));
+    await waitFor(() => expect(screen.getByText('Pushover')).toBeInTheDocument());
+    fireEvent.click(screen.getByText('Pushover').closest('button')!);
+
+    fireEvent.input(screen.getByLabelText('Name'), { target: { value: '   ' } });
+    fireEvent.input(screen.getByLabelText('Webhook URL'), { target: { value: '   ' } });
+    expect(screen.getByRole('button', { name: 'Add Webhook' })).toBeDisabled();
+
+    fireEvent.input(screen.getByLabelText('Name'), { target: { value: 'Pager Pushover' } });
+    fireEvent.input(screen.getByLabelText('Webhook URL'), {
+      target: { value: 'https://api.pushover.net/1/messages.json' },
+    });
+    expect(
+      screen.getByText('Enter Application Token and User Key to save or test.'),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Add Webhook' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Test' })).toBeDisabled();
+
+    fireEvent.input(screen.getByLabelText('Application Token value'), {
+      target: { value: 'app-tok' },
+    });
+    fireEvent.input(screen.getByLabelText('User Key value'), {
+      target: { value: 'usr-key' },
+    });
+    expect(screen.getByRole('button', { name: 'Add Webhook' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Test' })).toBeEnabled();
+  });
+
+  it('shows disabled-test explanation and template-load warning when templates fail', async () => {
+    getWebhookTemplatesMock.mockRejectedValueOnce(new Error('network down'));
+    render(() => (
+      <WebhookConfig
+        webhooks={[makeWebhook({ id: 'wh-off', name: 'Quiet Gotify', enabled: false })]}
+        onAdd={onAddMock}
+        onUpdate={onUpdateMock}
+        onDelete={onDeleteMock}
+        onTest={onTestMock}
+      />
+    ));
+
+    expect(screen.getByText('Enable this webhook to send a test.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '+ Add Webhook' }));
+    await waitFor(() =>
+      expect(
+        screen.getByText(
+          'Could not load service presets. You can still configure a Generic webhook manually.',
+        ),
+      ).toBeInTheDocument(),
+    );
   });
 
   // --- Edge case: webhook with no id for delete/test ---
@@ -1585,15 +1659,22 @@ describe('WebhookConfig', () => {
       />
     ));
 
-    const toggleButton = screen.getByRole('button', { name: 'Enabled' });
+    const toggleButton = screen.getByRole('button', { name: 'Enabled: Test Webhook' });
     expect(toggleButton).toHaveAttribute('type', 'button');
     expect(toggleButton).toHaveAttribute('aria-pressed', 'true');
 
-    for (const label of ['Disable All', 'Enable All', 'Test', 'Edit', 'Delete', '+ Add Webhook']) {
+    for (const label of [
+      'Disable All',
+      'Enable All',
+      'Test Test Webhook',
+      'Edit Test Webhook',
+      'Delete Test Webhook',
+      '+ Add Webhook',
+    ]) {
       expect(screen.getByRole('button', { name: label })).toHaveAttribute('type', 'button');
     }
 
-    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Test Webhook' }));
 
     const serviceButton = screen.getByRole('button', { name: /Generic →/ });
     expect(serviceButton).toHaveAttribute('aria-expanded', 'false');

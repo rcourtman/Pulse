@@ -163,6 +163,23 @@ export const ALERT_WEBHOOK_ENABLED_LABEL = 'Enabled';
 export const ALERT_WEBHOOK_DISABLED_LABEL = 'Disabled';
 export const ALERT_WEBHOOK_DISABLE_ALL_LABEL = 'Disable All';
 export const ALERT_WEBHOOK_ENABLE_ALL_LABEL = 'Enable All';
+export const ALERT_WEBHOOK_TEST_DISABLED_HINT = 'Enable this webhook to send a test.';
+export const ALERT_WEBHOOK_DELETE_CONFIRM_LABEL = 'Confirm delete';
+export const ALERT_WEBHOOK_TEMPLATE_LOAD_WARNING =
+  'Could not load service presets. You can still configure a Generic webhook manually.';
+
+export function getAlertWebhookDeleteConfirmPrompt(name: string) {
+  const label = name.trim() || 'this webhook';
+  return `Delete "${label}"?`;
+}
+
+export function getAlertWebhookMissingRequiredMessage(missingLabels: readonly string[]) {
+  const items = missingLabels.map((item) => item.trim()).filter(Boolean);
+  if (items.length === 0) return '';
+  if (items.length === 1) return `Enter ${items[0]} to save or test.`;
+  if (items.length === 2) return `Enter ${items[0]} and ${items[1]} to save or test.`;
+  return `Enter ${items.slice(0, -1).join(', ')}, and ${items[items.length - 1]} to save or test.`;
+}
 
 export function getAlertWebhookServices(templates: AlertWebhookTemplate[] = []) {
   return templates.map((template) => ({

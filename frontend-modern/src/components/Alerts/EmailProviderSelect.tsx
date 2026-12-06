@@ -31,12 +31,14 @@ import {
   ALERT_EMAIL_SUBJECT_PREFIX_LABEL,
   ALERT_EMAIL_SUBJECT_PREFIX_MAX_LENGTH,
   ALERT_EMAIL_SUBJECT_PREFIX_PLACEHOLDER,
+  ALERT_EMAIL_TEST_DISABLED_HINT,
   ALERT_EMAIL_USERNAME_LABEL,
   getAlertEmailAdvancedToggleLabel,
   getAlertEmailProviderOptionLabel,
   getAlertEmailRecipientsPlaceholder,
   getAlertEmailSetupInstructionsToggleLabel,
   getAlertEmailTestButtonLabel,
+  getAlertEmailTransportNotice,
   getAlertEmailUsernamePlaceholder,
 } from '@/utils/alertEmailPresentation';
 import { formField, labelClass, controlClass, formHelpText } from '@/components/shared/Form';
@@ -62,6 +64,7 @@ const EMAIL_INSTRUCTION_BOX_CLASS =
 
 export function EmailProviderSelect(props: EmailProviderSelectProps) {
   const state = useEmailProviderSelectState(props);
+  const transportNotice = () => getAlertEmailTransportNotice(props.config);
   const fieldIdPrefix = `alert-email-${createUniqueId()}`;
   const fieldIds = {
     smtpServer: `${fieldIdPrefix}-smtp-server`,
@@ -173,6 +176,32 @@ export function EmailProviderSelect(props: EmailProviderSelectProps) {
             class={EMAIL_CONTROL_CLASS}
           />
         </div>
+
+        <Show when={transportNotice()}>
+          {(notice) => (
+            <div
+              role={notice().tone === 'warning' ? 'alert' : 'status'}
+              class={`sm:col-span-2 flex flex-col gap-2 rounded-sm border px-3 py-2 text-xs sm:flex-row sm:items-center sm:justify-between ${
+                notice().tone === 'warning'
+                  ? 'border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-700 dark:bg-amber-950/30 dark:text-amber-100'
+                  : 'border-blue-200 bg-blue-50 text-blue-900 dark:border-blue-700 dark:bg-blue-900/25 dark:text-blue-200'
+              }`}
+            >
+              <span>{notice().message}</span>
+              <button
+                type="button"
+                onClick={() => props.onChange({ ...props.config, ...notice().patch })}
+                class={`min-h-11 shrink-0 rounded-sm border px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0 ${
+                  notice().tone === 'warning'
+                    ? 'border-amber-400 bg-white/70 text-amber-900 hover:bg-amber-100 dark:border-amber-600 dark:bg-amber-900/40 dark:text-amber-100 dark:hover:bg-amber-900/60'
+                    : 'border-blue-300 bg-white/70 text-blue-900 hover:bg-blue-100 dark:border-blue-600 dark:bg-blue-900/40 dark:text-blue-100 dark:hover:bg-blue-900/60'
+                }`}
+              >
+                {notice().actionLabel}
+              </button>
+            </div>
+          )}
+        </Show>
 
         <div class={`${formField} sm:col-span-2`}>
           <label for={fieldIds.fromAddress} class={EMAIL_LABEL_CLASS}>
@@ -404,11 +433,15 @@ export function EmailProviderSelect(props: EmailProviderSelectProps) {
         </Show>
       </div>
 
-      <div class="flex justify-end pt-2">
+      <div class="flex flex-wrap items-center justify-end gap-3 pt-2">
+        <Show when={!props.config.enabled}>
+          <span class="text-xs text-muted">{ALERT_EMAIL_TEST_DISABLED_HINT}</span>
+        </Show>
         <button
           type="button"
           onClick={props.onTest}
           disabled={props.testing || !props.config.enabled}
+          aria-busy={Boolean(props.testing)}
           class="min-h-11 rounded-sm border border-blue-500 px-3 py-1.5 text-xs font-medium text-blue-600 transition-colors hover:bg-blue-50 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-1 disabled:opacity-50 disabled:cursor-not-allowed sm:min-h-0 dark:border-blue-400 dark:text-blue-300 dark:hover:bg-blue-900/25 dark:focus-visible:ring-offset-surface"
         >
           {getAlertEmailTestButtonLabel(Boolean(props.testing))}

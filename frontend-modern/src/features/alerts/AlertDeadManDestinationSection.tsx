@@ -80,11 +80,24 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
 const isTimestamp = (value: unknown): value is string =>
-  typeof value === 'string' && Number.isFinite(Date.parse(value));
+  typeof value === 'string' && Date.parse(value) > 0;
 
 // Match the watchdog's UTC timestamps regardless of the browser's time zone.
 const watchdogTimeUtc = (timestamp: string) =>
   `${new Date(timestamp).toISOString().slice(0, 19).replace('T', ' ')} UTC`;
+
+export function formatInterruptionDuration(durationSeconds: number): string {
+  const totalMinutes = Math.max(1, Math.round(durationSeconds / 60));
+  if (totalMinutes < 60) return `${totalMinutes} min`;
+  if (totalMinutes < 1_440) {
+    const hours = Math.floor(totalMinutes / 60);
+    const minutes = totalMinutes % 60;
+    return minutes > 0 ? `${hours}h ${minutes}m` : `${hours}h`;
+  }
+  const days = Math.floor(totalMinutes / 1_440);
+  const hours = Math.floor((totalMinutes % 1_440) / 60);
+  return hours > 0 ? `${days}d ${hours}h` : `${days}d`;
+}
 
 const isCount = (value: unknown): value is number =>
   typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
@@ -247,6 +260,7 @@ export function AlertDeadManDestinationSection(props: AlertDeadManDestinationSec
             variant="outline"
             size="xs"
             disabled={loading()}
+            aria-busy={loading()}
             onClick={() => void loadStatus()}
           >
             {loading() ? 'Refreshing…' : 'Refresh'}
@@ -331,16 +345,25 @@ export function AlertDeadManDestinationSection(props: AlertDeadManDestinationSec
               <div>
                 <div class="font-medium text-muted">Last success</div>
                 <div class="mt-1 text-base-content">
-                  {formatRelativeTime(current().lastSuccessAt, { emptyText: 'Never', now: now() })}
+                  <Show when={current().lastSuccessAt} fallback="Never">
+                    {(timestamp) => (
+                      <time datetime={timestamp()} title={watchdogTimeUtc(timestamp())}>
+                        {formatRelativeTime(timestamp(), { emptyText: 'Never', now: now() })}
+                      </time>
+                    )}
+                  </Show>
                 </div>
               </div>
               <div>
                 <div class="font-medium text-muted">Monitor progress</div>
                 <div class="mt-1 text-base-content">
-                  {formatRelativeTime(current().lastMonitoringProgress, {
-                    emptyText: 'Waiting',
-                    now: now(),
-                  })}
+                  <Show when={current().lastMonitoringProgress} fallback="Waiting">
+                    {(timestamp) => (
+                      <time datetime={timestamp()} title={watchdogTimeUtc(timestamp())}>
+                        {formatRelativeTime(timestamp(), { emptyText: 'Waiting', now: now() })}
+                      </time>
+                    )}
+                  </Show>
                 </div>
               </div>
               <div>
@@ -354,7 +377,7 @@ export function AlertDeadManDestinationSection(props: AlertDeadManDestinationSec
                     {(gap) => (
                       <>
                         <div>
-                          {Math.max(1, Math.round(gap().durationSeconds / 60))} min (
+                          {formatInterruptionDuration(gap().durationSeconds)} (
                           {gap().cleanShutdown ? 'clean restart' : 'unexpected stop'})
                         </div>
                         <div class="mt-1.5 text-muted">
