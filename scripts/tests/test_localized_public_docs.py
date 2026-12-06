@@ -138,6 +138,24 @@ class LocalizedPublicDocsTest(unittest.TestCase):
                 with self.subTest(path=rel, label=label):
                     self.assertIn(label, prose)
 
+    def test_localized_docs_and_index_cover_business_tier_and_stale_reading_links(self) -> None:
+        docs_index = " ".join(read("docs/README.md").split())
+        self.assertIn("Pro and Business remote observation locations", docs_index)
+        self.assertIn("relevant Pro or Business capabilities", docs_index)
+        for rel in LOCALIZED_DOCS:
+            content = read(rel)
+            prose = " ".join(content.split())
+            with self.subTest(path=rel):
+                self.assertIn("Business", prose)
+                self.assertIn(
+                    "[Stalled dashboard or stale readings](../../TROUBLESHOOTING.md#health-is-green-but-the-dashboard-is-stalled)",
+                    content,
+                )
+                self.assertIn(
+                    "[Platform stale-reading banners](../../UNIFIED_RESOURCES.md#platform-stale-reading-banners)",
+                    content,
+                )
+
 
 if __name__ == "__main__":
     unittest.main()
