@@ -417,6 +417,43 @@ class PricingTieringDocsTest(unittest.TestCase):
         self.assertIn("Last payment failed.", plan_section_tsx)
         self.assertIn("Pro stays on until", plan_section_tsx)
 
+    def test_pro_runtime_notices_point_to_switch_to_pulse_pro_plan_tab(self):
+        pricing = (ROOT / "frontend-modern/src/utils/pricingHandoff.ts").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn(
+            "export const PRO_RUNTIME_SWITCH_HREF = SELF_HOSTED_PRO_BILLING_PLAN_HREF;",
+            pricing,
+        )
+        self.assertIn(
+            "export const PRO_RUNTIME_SWITCH_ACTION_LABEL = 'Switch to Pulse Pro';",
+            pricing,
+        )
+
+        patrol_header = (
+            ROOT / "frontend-modern/src/features/patrol/PatrolIntelligenceHeader.tsx"
+        ).read_text(encoding="utf-8")
+        self.assertIn('data-testid="patrol-runtime-required-notice"', patrol_header)
+
+        for name in ("AI_AUTONOMY", "AUDIT_LOGGING", "WEBHOOKS", "PULSE_PRO"):
+            doc_bytes = (ROOT / f"docs/{name}.md").read_bytes()
+            mirror_bytes = (ROOT / f"frontend-modern/public/docs/{name}.md").read_bytes()
+            with self.subTest(mirror=name):
+                self.assertEqual(doc_bytes, mirror_bytes)
+            norm = " ".join(doc_bytes.decode("utf-8").split())
+            with self.subTest(guide=name):
+                self.assertIn("**Pulse Pro runtime required**", norm)
+                self.assertIn("**Switch to Pulse Pro**", norm)
+                self.assertIn("/settings/pulse-intelligence/billing/plan", norm)
+
+        ai_norm = " ".join((ROOT / "docs/AI_AUTONOMY.md").read_text(encoding="utf-8").split())
+        self.assertIn("Patrol header displays **Pulse Pro runtime required** directly beside **Watch only**", ai_norm)
+        self.assertIn("container update risk notice in Patrol settings", ai_norm)
+
+        pro_norm = section((ROOT / "docs/PULSE_PRO.md").read_text(encoding="utf-8"))
+        self.assertIn("shown directly in the header beside **Watch only**", pro_norm)
+        self.assertIn("provides a **Switch to Pulse Pro** button that opens this **Plan** tab directly", pro_norm)
+
 
 if __name__ == "__main__":
     unittest.main()
