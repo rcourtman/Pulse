@@ -76,6 +76,28 @@ class RecoveryStaleHelpDocsTest(unittest.TestCase):
         ):
             self.assertIn(phrase, normalized)
 
+    def test_recovery_doc_covers_live_ticking_backup_server_stale_ages(self) -> None:
+        doc = (ROOT / "docs/RECOVERY.md").read_text(encoding="utf-8")
+        normalized = " ".join(doc.split())
+        staleness = (
+            ROOT / "frontend-modern/src/features/proxmox/proxmoxBackupStaleness.ts"
+        ).read_text(encoding="utf-8")
+        table = (
+            ROOT / "frontend-modern/src/features/proxmox/ProxmoxBackupServersTable.tsx"
+        ).read_text(encoding="utf-8")
+
+        self.assertIn("`PBS data stale · ${age}`", staleness)
+        self.assertIn("resolvePBSServerPollStalenessAt", staleness)
+        self.assertIn("resolvePBSServerPollStalenessAt", table)
+        self.assertIn("useRelativeTimeNow", table)
+        self.assertIn("label: 'PBS data'", table)
+
+        for phrase in (
+            "sourceStatus.pbs.lastSeen",
+            "ticks server header badges (`PBS data stale · <age>` or `PBS data stale`), status indicators, and expanded datastore drawer **PBS data** notices live in lockstep with the top banner",
+        ):
+            self.assertIn(phrase, normalized)
+
 
 if __name__ == "__main__":
     unittest.main()
