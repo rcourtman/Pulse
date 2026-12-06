@@ -92,6 +92,17 @@ For a planned migration, not as a prerequisite for diagnosing an outage:
      `--token-file` and `--enable-proxmox`. GitHub's top-level `install.sh`
      installs the server, not the agent. Do not pipe an unchecked HTTP response
      into a privileged shell or disable certificate verification.
+   - On a Linux Proxmox VE cluster host, `--enable-proxmox` also discovers
+     online sibling nodes via `pvesh get /cluster/status` and runs `sensors -j`
+     on those peers over Proxmox's inter-node root SSH keys (offering
+     `/root/.ssh/id_ed25519` and `/root/.ssh/id_rsa`, with
+     `StrictHostKeyChecking=no` and `UserKnownHostsFile=/dev/null`, bounded to
+     8 seconds per peer and 15 seconds total). Set
+     `--disable-cluster-peer-sensors` or
+     `PULSE_DISABLE_CLUSTER_PEER_SENSORS=true` locally on the agent when you
+     want strictly host-local sensor collection with no inter-node SSH;
+     centralized agent profiles cannot override this local opt-out. See
+     [Proxmox cluster peer sensor collection](docs/TEMPERATURE_MONITORING.md#proxmox-cluster-peer-sensor-collection).
 
 Legacy sensor proxy (removed):
 
@@ -302,6 +313,16 @@ matching backup first. A file copy alone is not verified recovery; follow the
   [Migration Guide](docs/MIGRATION.md))
 - **Auto-migration**: supported legacy credential files migrate when loaded;
   this does not scrub earlier backups or external deployment configuration
+- **Host-local Docker registry credentials**: by default, the unified agent's
+  Docker module reads the host's Docker/Podman credential store (`config.json`
+  and configured credential helpers) locally for image update checks and to
+  pass `X-Registry-Auth` to the local daemon during governed container
+  `ImagePull` updates. Those credentials stay on the agent host and are never
+  sent to the Pulse server. Set `--disable-registry-credentials` or
+  `PULSE_DISABLE_REGISTRY_CREDENTIALS=true` locally on the agent to disable
+  host registry credential reads for both update checks and pulls; centralized
+  agent profiles cannot override this local opt-out. See
+  [Agent Security](docs/AGENT_SECURITY.md#agent-privilege-model).
 
 ## Export/Import Protection
 
