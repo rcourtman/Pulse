@@ -1835,7 +1835,11 @@ skips the queue read on cadence stops being measured when it returns), and `puls
 context deadlines as well as typed socket or DNS transport timeouts even when
 wrapped as connection or API errors, versus `error_type="canceled"`) to
 separate genuine poll deadlines from explicit shutdown or replacement
-cancellations. If an ordinary poll cycle panics, it
+cancellations. For TrueNAS, successful scheduled reads update Prometheus poll
+success, duration, and freshness metrics only after the matching provider's
+inventory batch reaches the org cache (dropping reads whose provider was
+replaced before publication and keeping the original read timestamp and
+duration). If an ordinary poll cycle panics, it
 retains its cycle slot and both progress markers until synchronous
 panic-recovery logging returns, so excess ticks skip once both ordinary slots
 are occupied and the phase gauges stay active until recovery finishes. Under `POLL_TASK_WORKERS`, a confirmed removal releases a claim still

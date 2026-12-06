@@ -439,7 +439,11 @@ skips the queue read on cadence stops being measured when it returns), and `puls
 context deadlines as well as typed socket or DNS transport timeouts even when
 wrapped as connection or API errors, versus `error_type="canceled"`) to
 separate genuine poll deadlines from explicit shutdown or replacement
-cancellations.
+cancellations. For TrueNAS, successful scheduled reads update Prometheus poll
+success, duration, and freshness metrics only after the matching provider's
+inventory batch reaches the org cache (dropping reads whose provider was
+replaced before publication and keeping the original read timestamp and
+duration).
 Once cancellation is observed, the retired planner also stops
 starting further provider roster or cadence reads between providers without
 pretending to cancel a callback already in flight. Under `POLL_TASK_WORKERS`,
