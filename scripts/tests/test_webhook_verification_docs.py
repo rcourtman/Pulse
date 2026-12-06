@@ -302,6 +302,52 @@ class WebhookVerificationDocsTest(unittest.TestCase):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, text)
 
+    def test_webhook_form_safeguards_and_delivery_health_summary_match_source(self):
+        text = " ".join(DOC.read_text(encoding="utf-8").split())
+        webhook_presentation = (
+            ROOT / "frontend-modern/src/utils/alertWebhookPresentation.ts"
+        ).read_text(encoding="utf-8")
+        webhook_form = (
+            ROOT / "frontend-modern/src/components/Alerts/WebhookConfigForm.tsx"
+        ).read_text(encoding="utf-8")
+        webhook_list = (
+            ROOT / "frontend-modern/src/components/Alerts/WebhookConfigList.tsx"
+        ).read_text(encoding="utf-8")
+        delivery_health_card = (
+            ROOT / "frontend-modern/src/features/alerts/AlertDeliveryHealthCard.tsx"
+        ).read_text(encoding="utf-8")
+        destinations_presentation = (
+            ROOT / "frontend-modern/src/utils/alertDestinationsPresentation.ts"
+        ).read_text(encoding="utf-8")
+
+        for marker, source in (
+            (
+                "Could not load service presets. You can still configure a Generic webhook manually.",
+                webhook_presentation,
+            ),
+            ("Enable this webhook to send a test.", webhook_presentation),
+            ("ALERT_WEBHOOK_DELETE_CONFIRM_LABEL = 'Confirm delete'", webhook_presentation),
+            ("(required)", webhook_form),
+            ("getAlertWebhookMissingRequiredMessage(missingRequiredLabels())", webhook_form),
+            ("ALERT_WEBHOOK_TEST_DISABLED_HINT", webhook_list),
+            ("ALERT_WEBHOOK_DELETE_CONFIRM_LABEL", webhook_list),
+            ("Most common: {failureBreakdown()[0].label}", delivery_health_card),
+            ("Most common failure (${windowDays}d): ${dominant.label}", destinations_presentation),
+        ):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, source)
+
+        for phrase in (
+            "If built-in service presets fail to load from the server, Pulse shows an inline notice and still lets you configure a **Generic** webhook manually.",
+            "Enter a non-empty name, a non-empty URL, and any service-required custom fields (marked `(required)`, such as Pushover's `token` and `user`).",
+            "Inline guidance names any missing required field before saving or testing.",
+            "**Test** is disabled while the destination is switched off (**Enable this webhook to send a test**)",
+            "**Delete** asks for inline confirmation (**Confirm delete** / **Cancel**) before removing it.",
+            "the delivery health summary highlights the **Most common** terminal failure over the reporting window (default 7 days) using plain-language failure causes rather than raw internal tokens",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, text)
+
 
 if __name__ == "__main__":
     unittest.main()
