@@ -460,6 +460,49 @@ class APIReferenceRoutesTest(unittest.TestCase):
             self.assertIn(phrase, prose)
         self.assertEqual(read("frontend-modern/public/docs/API.md"), self.doc)
 
+    def test_notification_destination_contracts_match_code(self) -> None:
+        notif_src = read("internal/api/alerting/notifications.go")
+        dest_src = read("internal/notifications/saved_credential_destination.go")
+        helpers_src = read("frontend-modern/src/features/alerts/helpers.ts")
+
+        for token in (
+            "config.Password = \"\"",
+            "http.MaxBytesReader(w, r.Body, 32*1024)",
+            "allowPreservingSavedSMTPDestination(config, existingConfig)",
+            "refuseTenantSMTPServer(w, r, config)",
+            'HasAPIKey bool `json:"hasApiKey"`',
+            "http.MaxBytesReader(w, r.Body, 64*1024)",
+            "allowPreservingSavedAppriseDestination(config, existingConfig)",
+            "h.refuseAppriseCLI(w, r, config, manager)",
+            'const maskedWebhookSecret = "***REDACTED***"',
+            "!notifications.WebhookURLKeepsOrigin(saved.URL, incoming.URL)",
+        ):
+            self.assertIn(token, notif_src)
+
+        for token in (
+            "func EmailConfigKeepsSMTPServer(saved, requested EmailConfig) bool",
+            "func AppriseConfigKeepsServer(saved, requested AppriseConfig) bool",
+            "func WebhookURLKeepsOrigin(saved, requested string) bool",
+        ):
+            self.assertIn(token, dest_src)
+
+        self.assertIn("startTLS: true,", helpers_src)
+
+        prose = " ".join(self.doc.split())
+        for phrase in (
+            "Returns the saved SMTP configuration with `password` blanked (`\"\"`).",
+            "Accepts up to 32 KiB. Sending an empty `password` keeps the saved password only when the SMTP host, effective port, and encrypted transport stay the same. Changing `smtpHost`, `smtpPort`, or turning off `tls`/`startTLS` encryption on an encrypted destination requires entering `password` again (`400`).",
+            "Manual SMTP on port `587` uses STARTTLS (`tls: false`, `startTLS: true`) rather than direct TLS (`tls: true`, used on port `465`).",
+            "Organization administrators without instance authority receive `403` for SMTP hosts excluded by tenant outbound policy.",
+            "Returns the saved Apprise configuration with `apiKey` blanked (`\"\"`) and `hasApiKey` showing whether a key is stored.",
+            "Accepts up to 64 KiB. Sending an empty `apiKey` keeps the saved key only when `serverUrl` keeps the same HTTP origin and `skipTlsVerify` is not newly enabled. Changing the server or turning off certificate verification requires entering `apiKey` again (`400`).",
+            "Adding or changing Apprise command-line targets (`mode: \"cli\"`) requires an instance administrator (`403` otherwise).",
+            "Masks stored `headers`, `customFields`, and `signingSecret` values as `***REDACTED***` in list, create, and update responses.",
+            "Sending `***REDACTED***` keeps a saved header, custom field, or signing secret value. Keeping saved `headers` or `customFields` requires the webhook URL to keep the same HTTP origin (`400` otherwise). `signingSecret` only signs the payload and never leaves the server.",
+        ):
+            self.assertIn(phrase, prose)
+        self.assertEqual(read("frontend-modern/public/docs/API.md"), self.doc)
+
     def test_negative_controls_fail_when_reference_or_code_drift(self) -> None:
         # An invented scope on a route line is reported.
         drifted = self.doc.replace("`POST /api/availability-history` (`monitoring:read`)",
