@@ -12,7 +12,6 @@ import (
 )
 
 func TestIsDemoMode(t *testing.T) {
-	t.Parallel()
 	original := mockruntime.IsEnabled()
 	t.Cleanup(func() { mockruntime.SetEnabled(original) })
 
@@ -68,7 +67,6 @@ func demoTestSnapshot(now time.Time) models.StateSnapshot {
 }
 
 func TestPatrolService_RunDemoPatrolCycle_SynthesizesFromMockState(t *testing.T) {
-	t.Parallel()
 	original := mockruntime.IsEnabled()
 	t.Cleanup(func() { mockruntime.SetEnabled(original) })
 	mockruntime.SetEnabled(true)
@@ -150,7 +148,6 @@ func keysOfDemoFindings(m map[string]*Finding) []string {
 // the alert-mirror reconcile folds a finding under its alert through it. A
 // demo finding stamped with the snapshot's source ID joined none of them.
 func TestPatrolService_RunDemoPatrolCycle_NamesUnifiedResources(t *testing.T) {
-	t.Parallel()
 	original := mockruntime.IsEnabled()
 	t.Cleanup(func() { mockruntime.SetEnabled(original) })
 	mockruntime.SetEnabled(true)
@@ -280,7 +277,6 @@ func TestPatrolService_RunDemoPatrolCycle_NamesUnifiedResources(t *testing.T) {
 }
 
 func TestPatrolService_RunDemoPatrolCycle_ResolvesStaleDemoFindings(t *testing.T) {
-	t.Parallel()
 	original := mockruntime.IsEnabled()
 	t.Cleanup(func() { mockruntime.SetEnabled(original) })
 	mockruntime.SetEnabled(true)
@@ -306,7 +302,6 @@ func TestPatrolService_RunDemoPatrolCycle_ResolvesStaleDemoFindings(t *testing.T
 }
 
 func TestPatrolService_RunDemoPatrolCycle_ResolvesRuntimeFailureFinding(t *testing.T) {
-	t.Parallel()
 	original := mockruntime.IsEnabled()
 	t.Cleanup(func() { mockruntime.SetEnabled(original) })
 	mockruntime.SetEnabled(true)
@@ -341,7 +336,6 @@ func TestPatrolService_RunDemoPatrolCycle_NoStore(t *testing.T) {
 }
 
 func TestPatrolService_RunDemoPatrolCycle_EmptyStateSkipsRecording(t *testing.T) {
-	t.Parallel()
 	original := mockruntime.IsEnabled()
 	t.Cleanup(func() { mockruntime.SetEnabled(original) })
 	mockruntime.SetEnabled(true)
@@ -370,7 +364,6 @@ func TestDemoFindingsExcludedFromPersistence(t *testing.T) {
 }
 
 func TestPatrolRunHistoryFiltersDemoEvidenceOutsideDemoMode(t *testing.T) {
-	t.Parallel()
 	original := mockruntime.IsEnabled()
 	t.Cleanup(func() { mockruntime.SetEnabled(original) })
 	mockruntime.SetEnabled(false)
@@ -412,7 +405,6 @@ func TestPatrolRunHistoryFiltersDemoEvidenceOutsideDemoMode(t *testing.T) {
 }
 
 func TestPatrolRunHistoryKeepsDemoEvidenceInDemoMode(t *testing.T) {
-	t.Parallel()
 	original := mockruntime.IsEnabled()
 	t.Cleanup(func() { mockruntime.SetEnabled(original) })
 	mockruntime.SetEnabled(true)
@@ -455,7 +447,6 @@ func TestPatrolRunHistoryKeepsDemoEvidenceInDemoMode(t *testing.T) {
 }
 
 func TestPatrolCoverageIgnoresPersistedDemoRunsOutsideDemoMode(t *testing.T) {
-	t.Parallel()
 	original := mockruntime.IsEnabled()
 	t.Cleanup(func() { mockruntime.SetEnabled(original) })
 	mockruntime.SetEnabled(false)

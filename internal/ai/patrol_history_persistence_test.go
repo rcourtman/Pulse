@@ -463,7 +463,6 @@ func TestPatrolHistoryPersistenceAdapter_DoesNotPersistDemoRuns(t *testing.T) {
 }
 
 func TestPatrolHistoryPersistenceAdapter_PrunesDemoRunsOnLoadOutsideDemoMode(t *testing.T) {
-	t.Parallel()
 	original := mockruntime.IsEnabled()
 	t.Cleanup(func() { mockruntime.SetEnabled(original) })
 	mockruntime.SetEnabled(false)

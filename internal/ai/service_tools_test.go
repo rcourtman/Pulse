@@ -63,7 +63,6 @@ func TestFetchURL(t *testing.T) {
 }
 
 func TestParseAndValidateFetchURL(t *testing.T) {
-	t.Parallel()
 	ctx := context.Background()
 	// Exercise the actual hostname resolution/SSRF path without requiring
 	// external DNS or weakening production address checks in offline CI.
