@@ -42,7 +42,7 @@ a standard HTTP method, or `other` on builds that report registered patterns.
 | Metric | Type | Description |
 | :--- | :--- | :--- |
 | `pulse_monitor_poll_duration_seconds` | Histogram | Per-instance poll latency. |
-| `pulse_monitor_poll_total` | Counter | Poll outcomes per instance (`result` label: `success`, `error`, or `partial` for Mail Gateway). |
+| `pulse_monitor_poll_total` | Counter | Poll outcomes per instance (`result` label: `success`, `error`, or `partial` for Proxmox Backup Server and Mail Gateway). |
 | `pulse_monitor_poll_errors_total` | Counter | Whole-poll failures by `error_type`. |
 | `pulse_monitor_poll_last_success_timestamp` | Gauge | Unix timestamp of last success. |
 | `pulse_monitor_poll_staleness_seconds` | Gauge | Seconds since the last successful connection poll, measured at scrape time. |
@@ -111,6 +111,16 @@ increase in `result="success"` means a poll finished without a recorded
 read error. An absent partial series, including on older exporters that
 counted partial polls as successes, is not recovery evidence. Include both
 `success` and `partial` when counting PMG polls that reached the gateway.
+
+For Proxmox Backup Server (`instance_type="pbs"`), a rising `result="partial"`
+counter means PBS was reachable but that poll recorded a read failure in node
+metrics, datastore discovery or status, namespace discovery, or enabled job
+health collection. It advances the connection's last-success timestamp without
+counting as a `success` or `error`. A readable empty datastore list is not a
+failure. Missing optional readings (such as node metrics unavailable to an
+API token) do not by themselves make the poll partial. Count `success` and
+`partial` together for reachability; neither measures the separate background
+backup snapshot scan or tells you whether a backup job passed.
 
 If the same Pulse server monitors more than one workspace, check for
 connections of the same type and name before using these series to verify
