@@ -580,7 +580,8 @@ export function BackupStaleDrawerNotice(props: {
           data-coverage-stale-notice={props.attr === 'coverage' ? '' : undefined}
           data-recoverable-stale-notice={props.attr === 'recoverable' ? '' : undefined}
         >
-          <span class="font-medium">{props.lead}</span> {notice().detail}
+          <span class="font-medium">{props.lead}</span>{' '}
+          <span aria-live="off">{notice().detail}</span>
         </InlineNotice>
       )}
     </Show>

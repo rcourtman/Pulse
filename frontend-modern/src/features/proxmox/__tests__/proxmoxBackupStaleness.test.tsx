@@ -870,4 +870,186 @@ describe('Proxmox Backups stale telemetry presentation', () => {
       vi.useRealTimers();
     }
   });
+
+  it('orders multi-source row notices longest-silence-first and ticks Coverage/By-date rows, header tooltips, and open drawers live', async () => {
+    vi.useFakeTimers();
+    const fixedNow = Date.parse('2026-12-06T12:00:00.000Z');
+    vi.setSystemTime(fixedNow);
+    try {
+      const ago = (mins: number) => new Date(fixedNow - mins * 60_000).toISOString();
+      const stalePVE: Resource = {
+        ...makePVENode('pve-prod-01', { stale: true }),
+        lastSeen: fixedNow - 5_000,
+        health: { verdict: 'ok', reasons: [] },
+        sourceStatus: {
+          proxmox: { status: 'stale', lastSeen: ago(25) },
+          agent: { status: 'online', lastSeen: new Date(fixedNow - 5_000).toISOString() },
+        },
+      };
+      const stalePBS: Resource = {
+        ...makePBSServer('pbs-offsite', { stale: true }),
+        health: { verdict: 'ok', reasons: [] },
+        sourceStatus: {
+          pbs: { status: 'error', lastSeen: ago(42), error: 'connection timed out' },
+        },
+      };
+      const zeroTimePVE: Resource = {
+        ...makePVENode('pve-dr-01', { stale: true }),
+        health: { verdict: 'ok', reasons: [] },
+        sourceStatus: {
+          proxmox: { status: 'stale', lastSeen: '0001-01-01T00:00:00Z' },
+        },
+      };
+      const gMulti = makeGuest('vm-101', 'billing-db', 101, 'pve-prod-01');
+      const gZero = makeGuest('vm-103', 'dr-vault', 103, 'pve-dr-01');
+
+      apiFetchMock.mockImplementation((url: string) => {
+        if (url === '/api/backups/pbs') {
+          return Promise.resolve(
+            jsonResponse({
+              data: {
+                backups: [
+                  {
+                    id: 'pbs-offsite/main/vm/101/2026-12-06T09:00:00Z',
+                    instance: 'pbs-offsite',
+                    datastore: 'main',
+                    backupType: 'vm',
+                    vmid: '101',
+                    backupTime: '2026-12-06T09:00:00Z',
+                    size: 4_000_000,
+                    protected: false,
+                    verified: true,
+                    files: ['index.json.blob'],
+                    guestInstance: 'prod-pve',
+                  },
+                ],
+              },
+            }),
+          );
+        }
+        if (url === '/api/backups/pve') {
+          return Promise.resolve(
+            jsonResponse({
+              data: {
+                guestSnapshots: [],
+                storageBackups: [
+                  {
+                    id: 'archive-103',
+                    storage: 'local',
+                    node: 'pve-dr-01',
+                    instance: 'prod-pve',
+                    type: 'vm',
+                    vmid: 103,
+                    time: '2026-12-06T08:00:00Z',
+                    ctime: Math.floor(Date.parse('2026-12-06T08:00:00Z') / 1000),
+                    size: 2_000_000,
+                    format: 'zst',
+                    protected: false,
+                    volid: 'local:backup/vzdump-qemu-103.vma.zst',
+                    isPBS: false,
+                    verified: true,
+                  },
+                ],
+                backupTasks: [],
+              },
+            }),
+          );
+        }
+        return Promise.resolve(jsonResponse({}));
+      });
+
+      apiFetchJSONMock.mockResolvedValue({
+        data: [
+          {
+            ...protectionPosture('vm-101'),
+            state: 'protected',
+            reason: 'recent-verified',
+            providerStates: [
+              {
+                provider: 'proxmox-pbs',
+                source: 'pbs-backup-enumeration',
+                scope: 'pbs-offsite',
+                jobState: 'success',
+                historyCompleteness: 'complete',
+                permissions: 'sufficient',
+                evidenceIds: ['ev-101'],
+              },
+            ],
+          },
+          { ...protectionPosture('vm-103'), state: 'protected', reason: 'recent-verified' },
+        ],
+        policy: protectionPolicy,
+      });
+
+      renderInRouter(() => (
+        <ProxmoxBackupsTable
+          emptyIcon={<span />}
+          workloads={[gMulti, gZero]}
+          servers={[stalePVE, stalePBS, zeroTimePVE]}
+        />
+      ));
+
+      await vi.advanceTimersByTimeAsync(50);
+
+      const rows = [...document.querySelectorAll('[data-proxmox-backup-row="coverage"]')];
+      const billingRow = rows.find((r) => r.textContent?.includes('billing-db'))!;
+      const drRow = rows.find((r) => r.textContent?.includes('dr-vault'))!;
+      // Both pve-prod-01 (25m) and pbs-offsite (42m) are stale: longest silence (42m) leads.
+      expect(billingRow.querySelector('[data-coverage-stale-cue]')).toHaveTextContent(
+        'Stale · 42m',
+      );
+      expect(drRow.querySelector('[data-coverage-stale-cue]')).toHaveTextContent('Stale data');
+      expect(
+        document.querySelector('[data-backup-verdict-stale]')?.getAttribute('title'),
+      ).toContain('pbs-offsite (42m)');
+
+      // Expand billing-db coverage drawer and verify aria-live="off" + both sources tick live.
+      fireEvent.click(within(billingRow as HTMLElement).getByRole('button'));
+      await vi.advanceTimersByTimeAsync(20);
+      const coverageNotice = document.querySelector('[data-coverage-stale-notice]')!;
+      expect(coverageNotice.querySelector('[aria-live="off"]')).toHaveTextContent(
+        'pbs-offsite for 42m',
+      );
+      expect(coverageNotice.querySelector('[aria-live="off"]')).toHaveTextContent(
+        'pve-prod-01 for 25m',
+      );
+
+      await vi.advanceTimersByTimeAsync(60_000);
+
+      expect(billingRow.querySelector('[data-coverage-stale-cue]')).toHaveTextContent(
+        'Stale · 43m',
+      );
+      expect(drRow.querySelector('[data-coverage-stale-cue]')).toHaveTextContent('Stale data');
+      expect(coverageNotice.querySelector('[aria-live="off"]')).toHaveTextContent(
+        'pbs-offsite for 43m',
+      );
+      expect(coverageNotice.querySelector('[aria-live="off"]')).toHaveTextContent(
+        'pve-prod-01 for 26m',
+      );
+      expect(
+        document.querySelector('[data-backup-verdict-stale]')?.getAttribute('title'),
+      ).toContain('pbs-offsite (43m)');
+
+      // Switch to By date view and verify restore-point row cue and drawer notice tick live too.
+      fireEvent.click(screen.getByRole('link', { name: 'By date' }));
+      await vi.advanceTimersByTimeAsync(50);
+      const recRows = [...document.querySelectorAll('[data-proxmox-backup-row="recoverable"]')];
+      const billingRecRow = recRows.find((r) => r.textContent?.includes('billing-db'))!;
+      expect(billingRecRow.querySelector('[data-recoverable-stale-cue]')).toHaveTextContent(
+        'Stale · 43m',
+      );
+      fireEvent.click(within(billingRecRow as HTMLElement).getByRole('button'));
+      await vi.advanceTimersByTimeAsync(20);
+      const recNotice = document.querySelector('[data-recoverable-stale-notice]')!;
+      expect(recNotice.querySelector('[aria-live="off"]')).toHaveTextContent('pbs-offsite for 43m');
+
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(billingRecRow.querySelector('[data-recoverable-stale-cue]')).toHaveTextContent(
+        'Stale · 44m',
+      );
+      expect(recNotice.querySelector('[aria-live="off"]')).toHaveTextContent('pbs-offsite for 44m');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

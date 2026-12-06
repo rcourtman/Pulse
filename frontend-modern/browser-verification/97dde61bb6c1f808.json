@@ -1,0 +1,45 @@
+{
+  "version": 1,
+  "base_sha": "0273b6cc191fdda274197aa29f251ea6e09dd350",
+  "verified_at": "2026-12-06T05:42:14Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/proxmox/ProxmoxBackupsTable.tsx",
+    "frontend-modern/src/features/proxmox/ProxmoxReplicationTable.tsx",
+    "frontend-modern/src/features/proxmox/proxmoxBackupStaleness.ts",
+    "frontend-modern/src/features/proxmox/proxmoxBackupsTableShared.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/proxmox/ProxmoxBackupsTable.tsx": "647061fa5c59ac385e6b54fe7cfd96d136e561f3968cd3a7b5f49ba8f2464b50",
+    "frontend-modern/src/features/proxmox/ProxmoxReplicationTable.tsx": "0e4d8c7f57c0d5a57f5b11a246b9eab87083cef02463e10a6a8b299ad28fd382",
+    "frontend-modern/src/features/proxmox/proxmoxBackupStaleness.ts": "7fd38fa20a38f10a69e4b7296ccc0dfec74347e042c547730b7c4de309ad4b40",
+    "frontend-modern/src/features/proxmox/proxmoxBackupsTableShared.tsx": "fe16905ac02c4e6c16640faf2c68a5c21c285118b330f2df25ec6b09c59dec79"
+  },
+  "routes": [
+    "/proxmox/backups/coverage",
+    "/proxmox/backups/date",
+    "/proxmox/replication"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 900
+    }
+  ],
+  "states": [
+    "Comparable before (0273b6cc19) and after production builds in headless Chromium via pulse-worker-browser at 1440x900 desktop and 390x900 mobile in light and dark themes (24 paired captures inspected visually, 0 console/page errors, 0px horizontal overflow)",
+    "/proxmox/backups/coverage: billing-db (two stale sources: pbs-offsite 42m error + pve-prod-01 25m lastSeen-only with online linked agent) renders Stale \u00b7 42m -> Stale \u00b7 43m on desktop rows (compact Stale on mobile) and ticks both sources live in the open coverage drawer (aria-live=\"off\" inside role=\"status\") on desktop and mobile alongside the top banner and Backup health/Jobs cue tooltips; edge-gateway (18m error + lastSeen) ticks Stale \u00b7 18m -> Stale \u00b7 19m; dr-vault (Go zero-time 0001-01-01T00:00:00Z) stays Stale data (desktop) / Stale (mobile); api-live stays fresh",
+    "/proxmox/backups/date: billing-db PBS restore point ticks Stale \u00b7 42m -> Stale \u00b7 43m on desktop rows (compact Stale on mobile) and inside the open restore-point drawer notice on desktop and mobile; edge-gateway PVE archive ticks Stale \u00b7 18m -> Stale \u00b7 19m; dr-vault stays Stale data / Stale; api-live stays fresh",
+    "/proxmox/replication: 101 (billing-db, pve-prod-01 lastSeen 25m ago with online linked agent) ticks Stale \u00b7 25m -> Stale \u00b7 26m on desktop rows (compact Stale on mobile) and ticks pve-prod-01 25m -> 26m inside the open replication drawer notice (aria-live=\"off\" inside role=\"status\") on desktop and mobile; 102 (edge-gateway, Failed + 18m stale) stacks Failed / Stale \u00b7 18m -> Stale \u00b7 19m cleanly on desktop and Failed / Stale on mobile; 103 (dr-vault, Go zero-time) stays Stale data / Stale; 104 (api-live) stays Healthy"
+  ],
+  "interactions": [
+    "Clicked billing-db row on /proxmox/backups/coverage at desktop and mobile (light and dark) to inspect open coverage drawer notice alongside top stale banner, Backup health/Jobs cards, PBS server cards, and sibling workload rows",
+    "Clicked billing-db row on /proxmox/backups/date at desktop and mobile (light and dark) to inspect open restore-point drawer notice alongside top stale banner and sibling restore points",
+    "Clicked 101 (billing-db) row on /proxmox/replication at desktop and mobile (light and dark) to inspect open replication job drawer notice alongside top stale banner and sibling healthy/failed/zero-time jobs",
+    "Fast-forwarded Playwright virtual clock +60s (two 30s relativeTimeClock ticks from 2026-12-06T12:00:00Z) on every viewport/theme pair and verified row badges, header tooltips, and open drawers advance in exact lockstep with the top stale banners"
+  ]
+}

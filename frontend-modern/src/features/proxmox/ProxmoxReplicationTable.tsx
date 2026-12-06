@@ -58,6 +58,7 @@ import {
   describeStaleSourceItems,
   getSourceLastReadingMs,
   pickLongerReportedAge,
+  resolveStaleSourceAge,
   type StaleSourceItem,
 } from '@/features/platformPage/staleSourceSummary';
 import { asTrimmedString } from '@/utils/stringUtils';
@@ -107,18 +108,13 @@ const buildProxmoxNodeStaleSource = (
   node: Resource,
   subjectOverride?: string,
   instanceNodes?: readonly Resource[],
+  nowMs?: number,
 ): ResolvedReplicationStaleSource | null => {
-  const stale = resolveProxmoxSourceStaleness(node, 'proxmox', subjectOverride);
+  const stale = resolveProxmoxSourceStaleness(node, 'proxmox', subjectOverride, nowMs);
   if (!stale) return null;
-  const notice: ReplicationStaleNotice = {
-    badge: 'Stale data',
-    compactBadge: 'Stale',
-    detail: `${stale.reason} — showing the last values received.`,
-    ...(stale.error ? { error: stale.error } : {}),
-  };
   const isInstanceFallback = Boolean(subjectOverride && instanceNodes && instanceNodes.length > 1);
   let lastReadingMs = getSourceLastReadingMs(node, 'proxmox');
-  let reportedAge = stale.age;
+  let reportedAge = getResourceStaleness(node)?.age ?? null;
   if (isInstanceFallback && instanceNodes) {
     lastReadingMs = null;
     for (const candidate of instanceNodes) {
@@ -132,7 +128,23 @@ const buildProxmoxNodeStaleSource = (
       );
     }
   }
+  const age =
+    nowMs === undefined
+      ? reportedAge?.trim() || null
+      : resolveStaleSourceAge(lastReadingMs, reportedAge, nowMs);
   const name = isInstanceFallback ? asTrimmedString(subjectOverride) || stale.name : stale.name;
+  const reason =
+    isInstanceFallback && age && age !== stale.age
+      ? stale.error
+        ? `No Proxmox report from ${name} for ${age} (${stale.error})`
+        : `No Proxmox report from ${name} for ${age}`
+      : stale.reason;
+  const notice: ReplicationStaleNotice = {
+    badge: age ? `Stale · ${age}` : 'Stale data',
+    compactBadge: 'Stale',
+    detail: `${reason} — showing the last values received.`,
+    ...(stale.error ? { error: stale.error } : {}),
+  };
   const id = isInstanceFallback
     ? `instance:${normalizeReplicationToken(subjectOverride) || node.id}`
     : `node:${node.id}`;
@@ -156,6 +168,7 @@ const buildProxmoxNodeStaleSource = (
 const resolveReplicationJobStaleSource = (
   job: ReplicationJob,
   nodes: readonly Resource[] | undefined,
+  nowMs?: number,
 ): ResolvedReplicationStaleSource | null => {
   if (!nodes || nodes.length === 0) return null;
   const instance = normalizeReplicationToken(job.instance);
@@ -175,7 +188,7 @@ const resolveReplicationJobStaleSource = (
         normalizeReplicationToken(node.name) === sourceNode,
     );
     if (matched) {
-      return buildProxmoxNodeStaleSource(matched);
+      return buildProxmoxNodeStaleSource(matched, undefined, undefined, nowMs);
     }
     if (instanceNodes.length === 0) {
       const uninstancedMatches = pveNodes.filter(
@@ -185,18 +198,20 @@ const resolveReplicationJobStaleSource = (
             normalizeReplicationToken(node.name) === sourceNode),
       );
       if (uninstancedMatches.length === 1) {
-        return buildProxmoxNodeStaleSource(uninstancedMatches[0]);
+        return buildProxmoxNodeStaleSource(uninstancedMatches[0], undefined, undefined, nowMs);
       }
     }
   }
 
   if (instanceNodes.length > 0) {
-    const resolved = instanceNodes.map((node) => buildProxmoxNodeStaleSource(node));
+    const resolved = instanceNodes.map((node) =>
+      buildProxmoxNodeStaleSource(node, undefined, undefined, nowMs),
+    );
     if (resolved.every((entry): entry is ResolvedReplicationStaleSource => entry !== null)) {
       if (instanceNodes.length === 1) return resolved[0];
       const preferredIndex = resolved.findIndex((entry) => Boolean(entry.notice.error));
       const representative = instanceNodes[preferredIndex >= 0 ? preferredIndex : 0];
-      return buildProxmoxNodeStaleSource(representative, job.instance, instanceNodes);
+      return buildProxmoxNodeStaleSource(representative, job.instance, instanceNodes, nowMs);
     }
   }
 
@@ -206,7 +221,9 @@ const resolveReplicationJobStaleSource = (
 export const getReplicationJobStaleNotice = (
   job: ReplicationJob,
   nodes: readonly Resource[] | undefined,
-): ReplicationStaleNotice | null => resolveReplicationJobStaleSource(job, nodes)?.notice ?? null;
+  nowMs?: number,
+): ReplicationStaleNotice | null =>
+  resolveReplicationJobStaleSource(job, nodes, nowMs)?.notice ?? null;
 
 type ReplicationColumn =
   | 'status'
@@ -767,7 +784,13 @@ const ReplicationJobDetail: Component<{
       title={
         props.job.guestName?.trim() || props.job.guest?.trim() || props.job.jobId || props.job.id
       }
-      status={{ variant: indicator().variant, label: indicator().label }}
+      status={{
+        variant: indicator().variant,
+        label:
+          props.classification === 'stale' && props.staleNotice
+            ? props.staleNotice.badge
+            : indicator().label,
+      }}
       summary={
         <Show
           when={props.classification === 'failed' && errorText()}
@@ -792,7 +815,8 @@ const ReplicationJobDetail: Component<{
       <Show when={props.staleNotice}>
         {(notice) => (
           <InlineNotice tone="warning" role="status" data-testid="replication-job-stale-notice">
-            <span class="font-semibold">{notice().badge}.</span> {notice().detail}
+            <span class="font-semibold">Stale data.</span>{' '}
+            <span aria-live="off">{notice().detail}</span>
           </InlineNotice>
         )}
       </Show>
@@ -870,10 +894,24 @@ export const ProxmoxReplicationTable: Component<{
     !getAPIReadAccessErrorMessage(props.error) &&
     (props.jobs?.length ?? 0) > 0;
 
-  const staleResolutionByJobId = createMemo(() => {
+  const baseStaleResolutionByJobId = createMemo(() => {
     const resolutions = new Map<string, ResolvedReplicationStaleSource | null>();
     for (const job of props.jobs ?? []) {
       resolutions.set(job.id, resolveReplicationJobStaleSource(job, props.nodes));
+    }
+    return resolutions;
+  });
+  const hasTimestampedStaleJob = createMemo(() =>
+    Array.from(baseStaleResolutionByJobId().values()).some(
+      (resolved) => resolved !== null && resolved.source.lastReadingMs !== null,
+    ),
+  );
+  const staleResolutionByJobId = createMemo(() => {
+    if (!hasTimestampedStaleJob()) return baseStaleResolutionByJobId();
+    const currentNow = now();
+    const resolutions = new Map<string, ResolvedReplicationStaleSource | null>();
+    for (const job of props.jobs ?? []) {
+      resolutions.set(job.id, resolveReplicationJobStaleSource(job, props.nodes, currentNow));
     }
     return resolutions;
   });
@@ -1249,28 +1287,38 @@ export const ProxmoxReplicationTable: Component<{
                                     <StatusDot
                                       size="sm"
                                       variant={ind().variant}
-                                      title={ind().label}
+                                      title={
+                                        classification() === 'stale' && staleNotice()
+                                          ? staleNotice()!.badge
+                                          : ind().label
+                                      }
                                       ariaHidden
                                     />
                                   </Show>
-                                  <span
-                                    class={`shrink-0 ${isCompact() ? 'text-[10px] leading-tight' : 'text-[11px]'} font-medium ${ind().tone}`}
-                                  >
-                                    {isCompact()
-                                      ? (ind().compactLabel ?? ind().label)
-                                      : ind().label}
-                                  </span>
-                                  <Show when={classification() !== 'stale' ? staleNotice() : null}>
-                                    {(notice) => (
-                                      <span
-                                        data-replication-stale-cue
-                                        class={`truncate font-medium text-amber-700 dark:text-amber-300 ${isCompact() ? 'text-[9px] leading-tight' : 'text-[10px]'}`}
-                                        title={notice().detail}
-                                      >
-                                        {notice().compactBadge}
-                                      </span>
-                                    )}
-                                  </Show>
+                                  <div class="min-w-0">
+                                    <span
+                                      class={`block truncate ${isCompact() ? 'text-[10px] leading-tight' : 'text-[11px]'} font-medium ${ind().tone}`}
+                                    >
+                                      {isCompact()
+                                        ? (ind().compactLabel ?? ind().label)
+                                        : classification() === 'stale' && staleNotice()
+                                          ? staleNotice()!.badge
+                                          : ind().label}
+                                    </span>
+                                    <Show
+                                      when={classification() !== 'stale' ? staleNotice() : null}
+                                    >
+                                      {(notice) => (
+                                        <span
+                                          data-replication-stale-cue
+                                          class={`block truncate font-medium leading-tight text-amber-700 dark:text-amber-300 ${isCompact() ? 'text-[9px]' : 'text-[10px]'}`}
+                                          title={notice().detail}
+                                        >
+                                          {isCompact() ? notice().compactBadge : notice().badge}
+                                        </span>
+                                      )}
+                                    </Show>
+                                  </div>
                                 </div>
                               </TableCell>
                               <Show when={showJob()}>
