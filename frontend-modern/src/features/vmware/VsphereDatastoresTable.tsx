@@ -1,5 +1,4 @@
 import { Show, createMemo, type Component, type JSX } from 'solid-js';
-import { InlineNotice } from '@/components/shared/InlineNotice';
 import { StatusDot } from '@/components/shared/StatusDot';
 import { StackedDiskBar } from '@/components/Workloads/StackedDiskBar';
 import { TableCell, TableRow } from '@/components/shared/Table';
@@ -23,7 +22,6 @@ import {
   withPlatformStatusCounts,
 } from '@/features/platformPage/sharedPlatformPage';
 import { PlatformIssueReason } from '@/features/platformPage/PlatformIssueReason';
-import { describeStaleSourceItems } from '@/features/platformPage/staleSourceSummary';
 import {
   PlatformResourceDetailToggleButton,
   PlatformResourceDetailTableRow,
@@ -32,17 +30,20 @@ import {
   getPlatformResourceDetailRowClass,
 } from '@/features/platformPage/PlatformResourceDetailTableRow';
 import type { Resource } from '@/types/resource';
-import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 import { getVmwareStaleNotice } from '@/utils/vmwareDisplay';
 import {
   filterVmwareDatastores,
   getVmwareDatastoreIssue,
-  summarizeStaleVmwareSources,
   vmwareIssueSortRank,
   getVmwareRowIndicator,
   type VmwareDatastoreStatusFilter,
-  type VmwareStaleSourceSummary,
 } from './vmwarePageModel';
+import {
+  VsphereStaleBanner,
+  createLiveStaleValue,
+  createVsphereStaleTableState,
+  formatVsphereStaleLabel,
+} from './vsphereStaleHelpers';
 
 const VSPHERE_DATASTORE_STATUS_OPTIONS: PlatformTableFilterOption<VmwareDatastoreStatusFilter>[] = [
   { value: 'all', label: 'All' },
@@ -133,35 +134,6 @@ const getVsphereDatastoreSortValue = (
   }
 };
 
-// Names the affected vCenter connections and the age of each one's last vCenter
-// reading so operators can tell which connection stopped polling without
-// expanding rows. Ticks on the shared relative clock; aria-live="off" prevents
-// the outer role="status" notice from re-announcing on every tick.
-const VsphereDatastoresStaleDetail = (props: { summary: VmwareStaleSourceSummary }) => {
-  const now = useRelativeTimeNow();
-  const detail = () =>
-    describeStaleSourceItems(props.summary.items, now(), {
-      sourceLabel: 'vCenter',
-      moreNoun: props.summary.hasResourceFallback
-        ? ['more source', 'more sources']
-        : ['more vCenter', 'more vCenters'],
-    });
-
-  return (
-    <Show when={detail()}>
-      {(text) => (
-        <p
-          class="mt-1 text-xs font-medium leading-5"
-          aria-live="off"
-          data-testid="vsphere-datastores-stale-banner-detail"
-        >
-          {text()}
-        </p>
-      )}
-    </Show>
-  );
-};
-
 export const VsphereDatastoresTable: Component<{
   datastores: Resource[];
   scope: Resource[];
@@ -185,19 +157,7 @@ export const VsphereDatastoresTable: Component<{
   const sortedRows = createMemo(() =>
     sort.sortRows(tableState.filtered(), getVsphereDatastoreSortValue),
   );
-  const staleDisplayedRows = createMemo(() =>
-    tableState.filtered().filter((datastore) => getVmwareStaleNotice(datastore) !== null),
-  );
-  const hasStaleDisplayedRows = () => staleDisplayedRows().length > 0;
-  const hasLiveStaleRows = createMemo(() =>
-    staleDisplayedRows().some(
-      (datastore) => getVmwareStaleNotice(datastore)?.lastReadingMs !== undefined,
-    ),
-  );
-  const readStaleNow = createMemo<() => number | undefined>(() =>
-    hasLiveStaleRows() ? useRelativeTimeNow() : () => undefined,
-  );
-  const staleSourceSummary = createMemo(() => summarizeStaleVmwareSources(staleDisplayedRows()));
+  const staleState = createVsphereStaleTableState(tableState.filtered, getVmwareStaleNotice);
 
   return (
     <Show
@@ -211,14 +171,14 @@ export const VsphereDatastoresTable: Component<{
       }
     >
       <div class="space-y-3">
-        <Show when={hasStaleDisplayedRows()}>
-          <InlineNotice tone="warning" role="status" data-testid="vsphere-datastores-stale-banner">
-            <strong>Some vSphere datastore readings are stale.</strong> Affected capacity, host
-            mounts, VM counts, and health reflect the last successful vCenter poll. Newer changes
-            may be missing.
-            <VsphereDatastoresStaleDetail summary={staleSourceSummary()} />
-          </InlineNotice>
-        </Show>
+        <VsphereStaleBanner
+          when={staleState.hasStale()}
+          summary={staleState.summary()}
+          testId="vsphere-datastores-stale-banner"
+          detailTestId="vsphere-datastores-stale-banner-detail"
+          title="Some vSphere datastore readings are stale."
+          body="Affected capacity, host mounts, VM counts, and health reflect the last successful vCenter poll. Newer changes may be missing."
+        />
         <Show when={props.showToolbar !== false}>
           <PlatformTableToolbar
             search={tableState.search}
@@ -333,11 +293,12 @@ export const VsphereDatastoresTable: Component<{
                         datastore.storage?.topConsumers?.map((consumer) => consumer.name),
                       ),
                     );
-                    const issue = createMemo(() => {
-                      const base = getVmwareDatastoreIssue(datastore);
-                      if (!base?.staleLastReadingMs) return base;
-                      return getVmwareDatastoreIssue(datastore, readStaleNow()());
-                    });
+                    const issue = createLiveStaleValue(
+                      () => getVmwareDatastoreIssue(datastore),
+                      (base) => Boolean(base?.staleLastReadingMs),
+                      (nowMs) => getVmwareDatastoreIssue(datastore, nowMs),
+                      staleState.readNow,
+                    );
                     const indicator = () =>
                       getVmwareRowIndicator(datastore, issue(), datastore.status);
                     const name = () => datastoreName(datastore);
@@ -387,8 +348,7 @@ export const VsphereDatastoresTable: Component<{
                                     class="block text-[10px] font-medium text-amber-800 dark:text-amber-300"
                                     title={issue()?.staleDetail}
                                   >
-                                    Stale data
-                                    <Show when={issue()?.staleAge}>{(age) => <> · {age()}</>}</Show>
+                                    {formatVsphereStaleLabel('Stale data', issue()?.staleAge)}
                                   </span>
                                 </Show>
                               </div>

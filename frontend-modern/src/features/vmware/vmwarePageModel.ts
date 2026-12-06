@@ -639,6 +639,23 @@ export type VmwareRowIssue = PlatformIssue & {
   staleLastReadingMs?: number;
 };
 
+const buildVmwareRowIssue = (
+  tone: PlatformIssue['tone'],
+  label: string,
+  reasons: string[],
+  staleNotice: ReturnType<typeof getVmwareStaleNotice>,
+): VmwareRowIssue => ({
+  tone,
+  label,
+  reasons: reasons.length ? reasons : ['vCenter reports a problem'],
+  stale: staleNotice !== null,
+  ...(staleNotice?.age ? { staleAge: staleNotice.age } : {}),
+  ...(staleNotice?.detail ? { staleDetail: staleNotice.detail } : {}),
+  ...(staleNotice?.lastReadingMs !== undefined
+    ? { staleLastReadingMs: staleNotice.lastReadingMs }
+    : {}),
+});
+
 export function getVmwareDatastoreIssue(
   resource: Resource,
   nowMs = Date.now(),
@@ -661,18 +678,12 @@ export function getVmwareDatastoreIssue(
         : 'In maintenance mode',
     );
   }
-  const reasons = vmwareAttentionReasons(resource, leading, staleNotice);
-  return {
-    tone: inaccessible || hasCriticalVmwareSignal(resource) ? 'danger' : 'warning',
-    label: DATASTORE_ISSUE_LABELS[bucket],
-    reasons: reasons.length ? reasons : ['vCenter reports a problem'],
-    stale,
-    ...(staleNotice?.age ? { staleAge: staleNotice.age } : {}),
-    ...(staleNotice?.detail ? { staleDetail: staleNotice.detail } : {}),
-    ...(staleNotice?.lastReadingMs !== undefined
-      ? { staleLastReadingMs: staleNotice.lastReadingMs }
-      : {}),
-  };
+  return buildVmwareRowIssue(
+    inaccessible || hasCriticalVmwareSignal(resource) ? 'danger' : 'warning',
+    DATASTORE_ISSUE_LABELS[bucket],
+    vmwareAttentionReasons(resource, leading, staleNotice),
+    staleNotice,
+  );
 }
 
 export function getVmwareNetworkIssue(
@@ -684,18 +695,12 @@ export function getVmwareNetworkIssue(
   const stale = staleNotice !== null;
   const offline = normalize(resource.status) === 'offline';
   const leading = offline ? [stale ? 'Last reported offline' : 'vCenter reports it offline'] : [];
-  const reasons = vmwareAttentionReasons(resource, leading, staleNotice);
-  return {
-    tone: offline || hasCriticalVmwareSignal(resource) ? 'danger' : 'warning',
-    label: 'Attention',
-    reasons: reasons.length > 0 ? reasons : ['vCenter reports a problem'],
-    stale,
-    ...(staleNotice?.age ? { staleAge: staleNotice.age } : {}),
-    ...(staleNotice?.detail ? { staleDetail: staleNotice.detail } : {}),
-    ...(staleNotice?.lastReadingMs !== undefined
-      ? { staleLastReadingMs: staleNotice.lastReadingMs }
-      : {}),
-  };
+  return buildVmwareRowIssue(
+    offline || hasCriticalVmwareSignal(resource) ? 'danger' : 'warning',
+    'Attention',
+    vmwareAttentionReasons(resource, leading, staleNotice),
+    staleNotice,
+  );
 }
 
 export const formatVmwareIdentifierLabel = (value: string): string =>

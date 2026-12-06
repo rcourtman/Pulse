@@ -42,22 +42,25 @@ import {
   ensureStaleNoticeSentence,
   getPlatformResourceStaleNotice,
 } from '@/features/platformPage/resourceStaleness';
-import { describeStaleSourceItems } from '@/features/platformPage/staleSourceSummary';
 import {
   formatPlatformAlertDetailDateTime,
   formatPlatformAlertEntityType,
   formatPlatformAlertResourceType,
 } from '@/utils/alertDetailPresentation';
-import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 import {
   filterVmwareActivity,
   formatVmwareIdentifierLabel,
-  summarizeStaleVmwareSources,
   type VmwareActivityRow,
   type VmwareActivityStateBucket,
   type VmwareActivityStatusFilter,
-  type VmwareStaleSourceSummary,
 } from './vmwarePageModel';
+import {
+  VsphereStaleBanner,
+  createLiveStaleClock,
+  createLiveStaleValue,
+  createVsphereStaleTableState,
+  formatVsphereStaleLabel,
+} from './vsphereStaleHelpers';
 
 const VSPHERE_ACTIVITY_STATUS_OPTIONS: PlatformTableFilterOption<VmwareActivityStatusFilter>[] = [
   { value: 'all', label: 'All' },
@@ -157,14 +160,13 @@ const ActivityDetail: Component<{ activity: VmwareActivityRow; onClose: () => vo
   const baseStaleNotice = createMemo(() =>
     getPlatformResourceStaleNotice('vmware', props.activity.resource),
   );
-  const readStaleNow = createMemo<() => number | undefined>(() =>
-    baseStaleNotice()?.lastReadingMs !== undefined ? useRelativeTimeNow() : () => undefined,
+  const readStaleNow = createLiveStaleClock(() => baseStaleNotice()?.lastReadingMs !== undefined);
+  const staleNotice = createLiveStaleValue(
+    baseStaleNotice,
+    (base) => Boolean(base?.lastReadingMs),
+    (nowMs) => getPlatformResourceStaleNotice('vmware', props.activity.resource, nowMs),
+    readStaleNow,
   );
-  const staleNotice = () => {
-    const base = baseStaleNotice();
-    if (!base?.lastReadingMs) return base;
-    return getPlatformResourceStaleNotice('vmware', props.activity.resource, readStaleNow()());
-  };
   return (
     <InlineDetailPanel
       testId="vsphere-activity-detail"
@@ -248,36 +250,6 @@ const getVsphereActivitySortValue = (
   }
 };
 
-// Names the affected vCenter connections and the age of each one's last vCenter
-// reading so operators can tell which connection stopped polling without
-// expanding rows (and on narrow screens where the vCenter column is hidden).
-// Ticks on the shared relative clock; aria-live="off" prevents the outer
-// role="status" notice from re-announcing on every tick.
-const VsphereActivityStaleDetail = (props: { summary: VmwareStaleSourceSummary }) => {
-  const now = useRelativeTimeNow();
-  const detail = () =>
-    describeStaleSourceItems(props.summary.items, now(), {
-      sourceLabel: 'vCenter',
-      moreNoun: props.summary.hasResourceFallback
-        ? ['more source', 'more sources']
-        : ['more vCenter', 'more vCenters'],
-    });
-
-  return (
-    <Show when={detail()}>
-      {(text) => (
-        <p
-          class="mt-1 text-xs font-medium leading-5"
-          aria-live="off"
-          data-testid="vsphere-activity-stale-banner-detail"
-        >
-          {text()}
-        </p>
-      )}
-    </Show>
-  );
-};
-
 export const VsphereActivityTable: Component<{
   activity: VmwareActivityRow[];
   emptyIcon: JSX.Element;
@@ -302,23 +274,9 @@ export const VsphereActivityTable: Component<{
   const sortedRows = createMemo(() =>
     sort.sortRows(tableState.filtered(), getVsphereActivitySortValue),
   );
-  const staleDisplayedResources = createMemo(() =>
-    tableState
-      .filtered()
-      .filter((row) => getPlatformResourceStaleNotice('vmware', row.resource) !== null)
-      .map((row) => row.resource),
-  );
-  const hasStaleDisplayedRows = () => staleDisplayedResources().length > 0;
-  const hasLiveStaleRows = createMemo(() =>
-    staleDisplayedResources().some(
-      (resource) => getPlatformResourceStaleNotice('vmware', resource)?.lastReadingMs !== undefined,
-    ),
-  );
-  const readStaleNow = createMemo<() => number | undefined>(() =>
-    hasLiveStaleRows() ? useRelativeTimeNow() : () => undefined,
-  );
-  const staleSourceSummary = createMemo(() =>
-    summarizeStaleVmwareSources(staleDisplayedResources()),
+  const staleState = createVsphereStaleTableState(
+    () => tableState.filtered().map((row) => row.resource),
+    (resource) => getPlatformResourceStaleNotice('vmware', resource),
   );
 
   return (
@@ -333,13 +291,14 @@ export const VsphereActivityTable: Component<{
       }
     >
       <div class="space-y-3">
-        <Show when={hasStaleDisplayedRows()}>
-          <InlineNotice tone="warning" role="status" data-testid="vsphere-activity-stale-banner">
-            <strong>Some vSphere activity readings are stale.</strong> Affected tasks and events
-            reflect the last successful vCenter poll. Newer vCenter activity may be missing.
-            <VsphereActivityStaleDetail summary={staleSourceSummary()} />
-          </InlineNotice>
-        </Show>
+        <VsphereStaleBanner
+          when={staleState.hasStale()}
+          summary={staleState.summary()}
+          testId="vsphere-activity-stale-banner"
+          detailTestId="vsphere-activity-stale-banner-detail"
+          title="Some vSphere activity readings are stale."
+          body="Affected tasks and events reflect the last successful vCenter poll. Newer vCenter activity may be missing."
+        />
         <Show when={props.showToolbar !== false}>
           <PlatformTableToolbar
             search={tableState.search}
@@ -439,15 +398,12 @@ export const VsphereActivityTable: Component<{
                   {(activity) => {
                     const meta = () => activity.resource.vmware;
                     const tone = () => ACTIVITY_STATE_TONE[activity.stateBucket];
-                    const staleNotice = () => {
-                      const base = getPlatformResourceStaleNotice('vmware', activity.resource);
-                      if (!base?.lastReadingMs) return base;
-                      return getPlatformResourceStaleNotice(
-                        'vmware',
-                        activity.resource,
-                        readStaleNow()(),
-                      );
-                    };
+                    const staleNotice = createLiveStaleValue(
+                      () => getPlatformResourceStaleNotice('vmware', activity.resource),
+                      (base) => Boolean(base?.lastReadingMs),
+                      (nowMs) => getPlatformResourceStaleNotice('vmware', activity.resource, nowMs),
+                      staleState.readNow,
+                    );
                     const detailRowId = () => drawer.detailRowId(activity);
                     const isExpanded = () => drawer.isExpanded(activity);
                     return (
@@ -507,8 +463,7 @@ export const VsphereActivityTable: Component<{
                                       title={stale().detail}
                                       data-vsphere-activity-stale="true"
                                     >
-                                      {stale().label}
-                                      <Show when={stale().age}>{(age) => <> · {age()}</>}</Show>
+                                      {formatVsphereStaleLabel(stale().label, stale().age)}
                                     </span>
                                   )}
                                 </Show>
