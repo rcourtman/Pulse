@@ -70,6 +70,7 @@ func TestObserverAuthGuidanceAndSameCredentialRecovery(t *testing.T) {
 }
 
 func TestObserverDeliveryIsIsolatedAndReportOnly(t *testing.T) {
+	t.Parallel()
 	primaryRequests := atomic.Int32{}
 	primary := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		primaryRequests.Add(1)
@@ -131,6 +132,7 @@ func TestObserverDeliveryIsIsolatedAndReportOnly(t *testing.T) {
 }
 
 func TestObserverReporterPlaintextPolicyIsDestinationScoped(t *testing.T) {
+	t.Parallel()
 	target := ObserverTarget{
 		Name:     "observer",
 		ID:       "observer-id",

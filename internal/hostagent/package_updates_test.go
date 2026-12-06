@@ -13,6 +13,7 @@ import (
 )
 
 func TestParseAPTSimulatedUpgrades(t *testing.T) {
+	t.Parallel()
 	output := `Reading package lists...
 Inst openssl [3.0.11-1] (3.0.12-1 Debian-Security:12/stable-security [amd64])
 Inst linux-image-amd64 [6.1.0-18] (6.1.0-19 Debian:12/stable [amd64])
@@ -332,6 +333,7 @@ func TestPackageUpdateManagerZeroPendingAfterRefreshIsDriftWithoutInstallOrVerif
 }
 
 func TestPackageUpdateSnapshotCachesAndUnsupportedPlatformsFailClosed(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 7, 11, 1, 0, 0, 0, time.UTC)
 	m := newPackageUpdateManager("windows", newPackageManagerLease())
 	m.now = func() time.Time { return now }

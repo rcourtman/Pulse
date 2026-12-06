@@ -211,6 +211,7 @@ func TestListBlockDevicesError(t *testing.T) {
 }
 
 func TestParseSmartctlScanOpenTargets(t *testing.T) {
+	t.Parallel()
 	output := []byte(strings.Join([]string{
 		`/dev/sda -d sat # /dev/sda, ATA device`,
 		`/dev/sda # duplicate plain path should be ignored when typed target exists`,
@@ -991,6 +992,7 @@ func TestListBlockDevicesLinuxWithExcludes(t *testing.T) {
 }
 
 func TestLinuxSMARTSkipReason(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name   string
 		device lsblkDevice
@@ -1159,6 +1161,7 @@ func TestListBlockDevicesFreeBSDError(t *testing.T) {
 }
 
 func TestMatchesDeviceExcludePrefixNoMatchFallsThrough(t *testing.T) {
+	t.Parallel()
 	matched := matchesDeviceExclude("sda", "/dev/sda", []string{"nvme*", "vda"})
 	if matched {
 		t.Fatalf("expected no match")

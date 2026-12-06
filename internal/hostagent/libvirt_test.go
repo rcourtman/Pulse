@@ -12,6 +12,7 @@ import (
 )
 
 func TestCollectLibvirtInventoryUsesReadOnlyBoundedBulkStats(t *testing.T) {
+	t.Parallel()
 	const virshPath = "/usr/bin/virsh"
 	now := time.Date(2026, 7, 30, 12, 0, 0, 0, time.UTC)
 	var calls [][]string
@@ -97,6 +98,7 @@ Domain: 'web vm'
 }
 
 func TestParseLibvirtDomainStatsKeepsListedDomainWhenStatsAreMissing(t *testing.T) {
+	t.Parallel()
 	got, err := parseLibvirtDomainStats(
 		"Domain: 'first'\nstate.state=1\nDomain: 'unexpected'\nstate.state=6\n",
 		[]string{"first", "second"},
@@ -114,6 +116,7 @@ func TestParseLibvirtDomainStatsKeepsListedDomainWhenStatsAreMissing(t *testing.
 }
 
 func TestLibvirtParsingRejectsUnsafeAndOversizedInput(t *testing.T) {
+	t.Parallel()
 	names, err := parseLibvirtDomainList("good\n-bad-option\nbad\x00name\n")
 	if err != nil {
 		t.Fatalf("parseLibvirtDomainList: %v", err)

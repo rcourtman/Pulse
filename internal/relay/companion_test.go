@@ -16,6 +16,7 @@ import (
 )
 
 func TestCompanionClientAutoSyncAndChunkedHTTPProxy(t *testing.T) {
+	t.Parallel()
 	largeBody := bytes.Repeat([]byte("PULSE-COMPANION-PAYLOAD-"), 5000) // ~120KB > 64KB frame
 
 	var gotProxySecret, gotCookie string
@@ -195,6 +196,7 @@ func TestCompanionClientAutoSyncAndChunkedHTTPProxy(t *testing.T) {
 }
 
 func TestCompanionHTTPFailClosedWhenDisabled(t *testing.T) {
+	t.Parallel()
 	proxy := NewHTTPProxyWithLocalHandler("127.0.0.1:7655", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		t.Error("local handler should not be invoked when browser remote access is disabled")
 	}), zerolog.Nop())

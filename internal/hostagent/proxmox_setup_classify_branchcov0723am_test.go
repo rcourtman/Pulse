@@ -29,6 +29,7 @@ import (
 // output (not trimmed, but the substring search still hits), and several
 // near-miss inputs that must return false.
 func TestBranchcov0723AmTokenAlreadyExists(t *testing.T) {
+	t.Parallel()
 	wrappedInner := errors.New("parameter 'token' already exists for this user")
 	wrappedErr := fmt.Errorf("token rotation step failed: %w", wrappedInner)
 
@@ -74,6 +75,7 @@ func TestBranchcov0723AmTokenAlreadyExists(t *testing.T) {
 // and that the supplied id is interpolated verbatim (no sanitisation), which is
 // the real behavioural contract callers rely on.
 func TestBranchcov0723AmObserverBufferFileName(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name string
 		id   string
@@ -100,6 +102,7 @@ func TestBranchcov0723AmObserverBufferFileName(t *testing.T) {
 // arm (no marker), the true arm (legacy marker present), and a guard proving a
 // *different* state filename does not satisfy the predicate are all asserted.
 func TestBranchcov0723AmIsAlreadyRegistered(t *testing.T) {
+	t.Parallel()
 	newSetup := func(t *testing.T, stateDir string) *ProxmoxSetup {
 		t.Helper()
 		return &ProxmoxSetup{

@@ -160,6 +160,7 @@ func TestIssue1516SATRetryMergesTemperatureWithoutDiscardingIdentity(t *testing.
 }
 
 func TestIssue1516SMARTAttemptMergeKeepsFailureEvidence(t *testing.T) {
+	t.Parallel()
 	firstPassed := mergeSMARTAttemptEvidence(
 		&DiskSMART{Health: "PASSED"},
 		&DiskSMART{Health: "FAILED"},
@@ -177,6 +178,7 @@ func TestIssue1516SMARTAttemptMergeKeepsFailureEvidence(t *testing.T) {
 }
 
 func TestIssue1516TemperaturePrecedenceAndPartialNVMeRemainNeutral(t *testing.T) {
+	t.Parallel()
 	result, err := parseSMARTOutput([]byte(`{
 		"device":{"name":"/dev/sda","type":"sat","protocol":"ATA"},
 		"model_name":"Crucial BX500 480GB",

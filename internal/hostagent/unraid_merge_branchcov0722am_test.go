@@ -75,6 +75,7 @@ func branchcovInt64Merge(
 }
 
 func TestBranchcov0722R2MergeUnraidDiskINI(t *testing.T) {
+	t.Parallel()
 	t.Run("NilStorageAndNilIniAllocatesEmptyStorage", func(t *testing.T) {
 		got := mergeUnraidDiskINI(nil, nil)
 		if got == nil {
@@ -257,6 +258,7 @@ func TestBranchcov0722R2MergeUnraidDiskINI(t *testing.T) {
 }
 
 func TestBranchcov0722R2MergeUnraidDisk(t *testing.T) {
+	t.Parallel()
 	t.Run("Name", func(t *testing.T) {
 		branchcovStringMerge(t,
 			func(d *agentshost.UnraidDisk, v string) { d.Name = v },
@@ -390,6 +392,7 @@ func TestBranchcov0722R2MergeUnraidDisk(t *testing.T) {
 }
 
 func TestBranchcov0722R2DefaultUnraidDiskName(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name string
 		role string

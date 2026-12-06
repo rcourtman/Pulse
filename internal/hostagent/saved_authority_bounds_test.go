@@ -19,6 +19,7 @@ import (
 )
 
 func TestEnrollmentInvalidSavedAuthorityNeverReenrolls(t *testing.T) {
+	t.Parallel()
 	for _, entry := range []string{"load", "pre-module", "legacy-loop", "legacy-run"} {
 		for _, shape := range []string{"oversize", "directory"} {
 			t.Run(entry+"/"+shape, func(t *testing.T) {
@@ -118,6 +119,7 @@ func TestEnrollmentInvalidSavedAuthorityNeverReenrolls(t *testing.T) {
 }
 
 func TestEnrollmentBoundsLegacyCollectorAuthority(t *testing.T) {
+	t.Parallel()
 	for _, size := range []int{agentstate.MaxFileBytes, agentstate.MaxFileBytes + 1} {
 		t.Run(fmt.Sprintf("bytes-%d", size), func(t *testing.T) {
 			collector := &mockCollector{readFileFn: func(string) ([]byte, error) { return bytes.Repeat([]byte("x"), size), nil }}
@@ -134,6 +136,7 @@ func TestEnrollmentBoundsLegacyCollectorAuthority(t *testing.T) {
 }
 
 func TestEnrollmentUnavailableLinkedStateRefusesAndRestoresWithoutExchange(t *testing.T) {
+	t.Parallel()
 	for _, entry := range []string{"load", "pre-module", "legacy-loop", "legacy-run"} {
 		for _, shape := range []string{"token-link", "state-directory-link"} {
 			t.Run(entry+"/"+shape, func(t *testing.T) {

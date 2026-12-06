@@ -89,6 +89,7 @@ func TestApplyEnvOverridesNilConfigSafe(t *testing.T) {
 }
 
 func TestParseEnvBoolRecognizedValues(t *testing.T) {
+	t.Parallel()
 	truthy := []string{"1", "true", "TRUE", "True", "yes", "y", "on", " on "}
 	for _, v := range truthy {
 		got, ok := parseEnvBool(v)

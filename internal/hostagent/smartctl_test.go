@@ -11,6 +11,7 @@ import (
 func smartctlIntPtr(value int) *int { return &value }
 
 func TestDetectDiskType(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name     string
 		data     smartctlJSON
@@ -112,6 +113,7 @@ func TestDetectDiskType(t *testing.T) {
 }
 
 func TestFormatWWN(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name     string
 		naa      uint64
@@ -153,6 +155,7 @@ func TestFormatWWN(t *testing.T) {
 }
 
 func TestDiskSMARTStruct(t *testing.T) {
+	t.Parallel()
 	// Verify struct can be properly created
 	disk := DiskSMART{
 		Device:      "sda",
@@ -177,6 +180,7 @@ func TestDiskSMARTStruct(t *testing.T) {
 }
 
 func TestSmartctlJSONParsing(t *testing.T) {
+	t.Parallel()
 	// Test parsing the smartctlJSON struct
 	data := smartctlJSON{
 		ModelName:    "Samsung SSD 870 EVO 1TB",
@@ -201,6 +205,7 @@ func TestSmartctlJSONParsing(t *testing.T) {
 }
 
 func TestNVMeTemperatureFallback(t *testing.T) {
+	t.Parallel()
 	// Test that NVMe temperature is extracted from the correct location
 	data := smartctlJSON{
 		Device: struct {
@@ -226,6 +231,7 @@ func TestNVMeTemperatureFallback(t *testing.T) {
 }
 
 func TestParseSMARTAttributes_SATA(t *testing.T) {
+	t.Parallel()
 	data := &smartctlJSON{}
 	data.ATASmartAttributes.Table = []struct {
 		ID     int    `json:"id"`
@@ -296,6 +302,7 @@ func TestParseSMARTAttributes_SATA(t *testing.T) {
 }
 
 func TestParseSMARTAttributes_NVMe(t *testing.T) {
+	t.Parallel()
 	data := &smartctlJSON{}
 	data.NVMeSmartHealthInformationLog = &nvmeSmartHealthInformationLogJSON{
 		PowerOnHours:    json.RawMessage("5000"),
@@ -335,6 +342,7 @@ func TestParseSMARTAttributes_NVMe(t *testing.T) {
 }
 
 func TestParseSMARTAttributes_PartialData(t *testing.T) {
+	t.Parallel()
 	// SATA disk with only power-on hours — other attributes missing
 	data := &smartctlJSON{}
 	data.ATASmartAttributes.Table = []struct {
@@ -370,6 +378,7 @@ func TestParseSMARTAttributes_PartialData(t *testing.T) {
 }
 
 func TestParseSMARTAttributes_Standby(t *testing.T) {
+	t.Parallel()
 	// No data at all — simulates standby or no SMART support
 	data := &smartctlJSON{}
 	attrs := parseSMARTAttributes(data, "sata")
@@ -384,6 +393,7 @@ func TestParseSMARTAttributes_Standby(t *testing.T) {
 }
 
 func TestParseSMARTAttributes_NVMeZeroValuesWhenLogPresent(t *testing.T) {
+	t.Parallel()
 	data := &smartctlJSON{
 		NVMeSmartHealthInformationLog: &nvmeSmartHealthInformationLogJSON{
 			PowerOnHours:    json.RawMessage("0"),
@@ -420,6 +430,7 @@ func TestParseSMARTAttributes_NVMeZeroValuesWhenLogPresent(t *testing.T) {
 }
 
 func TestParseSMARTOutputKeepsReadingsWithWideNVMeCounters(t *testing.T) {
+	t.Parallel()
 	payload := []byte(`{
 		"device": {"protocol": "NVMe"},
 		"smart_status": {"passed": true},
@@ -454,6 +465,7 @@ func TestParseSMARTOutputKeepsReadingsWithWideNVMeCounters(t *testing.T) {
 }
 
 func TestParseSMARTOutputIgnoresInvalidNVMeCounterValues(t *testing.T) {
+	t.Parallel()
 	payload := []byte(`{
 		"device": {"protocol": "NVMe"},
 		"smart_status": {"passed": true},
@@ -472,6 +484,7 @@ func TestParseSMARTOutputIgnoresInvalidNVMeCounterValues(t *testing.T) {
 }
 
 func TestParseSMARTOutputStandbyPowerMode(t *testing.T) {
+	t.Parallel()
 	payload := smartctlJSON{
 		ModelName:    "WDC WD40EFRX",
 		SerialNumber: "WD-123",
@@ -500,6 +513,7 @@ func TestParseSMARTOutputStandbyPowerMode(t *testing.T) {
 }
 
 func TestParseSMARTOutputUsesATASCTTemperature(t *testing.T) {
+	t.Parallel()
 	payload := smartctlJSON{
 		ModelName:    "WDC WD40EFRX",
 		SerialNumber: "WD-456",
@@ -528,6 +542,7 @@ func TestParseSMARTOutputUsesATASCTTemperature(t *testing.T) {
 }
 
 func TestParseSMARTOutputFallsBackToOriginalTextTemperature(t *testing.T) {
+	t.Parallel()
 	payload := smartctlJSON{
 		ModelName:    "WDC WD40EFRX",
 		SerialNumber: "WD-789",
@@ -562,6 +577,7 @@ func TestParseSMARTOutputFallsBackToOriginalTextTemperature(t *testing.T) {
 }
 
 func TestParseSMARTOutputHandlesSASDrive(t *testing.T) {
+	t.Parallel()
 	payload := []byte(`{
 		"device": {"name": "/dev/sda", "type": "scsi", "protocol": "SCSI"},
 		"scsi_transport_protocol": {"name": "SAS (SPL-4)"},
@@ -605,6 +621,7 @@ func TestParseSMARTOutputHandlesSASDrive(t *testing.T) {
 }
 
 func TestParseSMARTOutputUsesTextTransportForSCSIProtocol(t *testing.T) {
+	t.Parallel()
 	payload := []byte(`{
 		"device": {"name": "/dev/sda", "type": "scsi", "protocol": "SCSI"},
 		"model_name": "SEAGATE ST18000NM019J",
@@ -627,6 +644,7 @@ func TestParseSMARTOutputUsesTextTransportForSCSIProtocol(t *testing.T) {
 }
 
 func TestParseSMARTOutputRejectsOutOfRangeATARawTemperature(t *testing.T) {
+	t.Parallel()
 	payload := []byte(`{
 		"device": {"protocol": "ATA"},
 		"model_name": "WDC WD40EFRX",
@@ -654,6 +672,7 @@ func TestParseSMARTOutputRejectsOutOfRangeATARawTemperature(t *testing.T) {
 }
 
 func TestParseSMARTOutputFallsBackToPlainTextOutput(t *testing.T) {
+	t.Parallel()
 	output := []byte(`
 === START OF INFORMATION SECTION ===
 Device Model:     WDC WD40EFRX
@@ -681,6 +700,7 @@ Current Temperature:                    39 C
 }
 
 func TestParseSMARTOutputParsesCurrentDriveTemperature(t *testing.T) {
+	t.Parallel()
 	// OPNsense/pfSense smartctl emits "Current Drive Temperature" rather than
 	// "Current Temperature"; both must parse.
 	output := []byte(`
@@ -704,6 +724,7 @@ Current Drive Temperature:     41 C
 }
 
 func TestMatchesDeviceExclude(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name       string
 		deviceName string
@@ -823,6 +844,7 @@ func TestMatchesDeviceExclude(t *testing.T) {
 }
 
 func TestParseRawValue(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name     string
 		str      string
@@ -848,6 +870,7 @@ func TestParseRawValue(t *testing.T) {
 }
 
 func TestParseSMARTAttributes_SeagateRawValues(t *testing.T) {
+	t.Parallel()
 	// Seagate drives pack vendor-specific data in upper bytes of the 48-bit raw
 	// value, making raw.value huge. raw.string contains the correct interpretation.
 	data := &smartctlJSON{}

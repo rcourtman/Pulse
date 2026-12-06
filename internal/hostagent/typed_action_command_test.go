@@ -3,6 +3,7 @@ package hostagent
 import "testing"
 
 func TestTypedActionCatalogRejectsArgumentInjection(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		catalog typedActionCatalog
 		name    string
@@ -42,6 +43,7 @@ func TestTypedActionCatalogRejectsArgumentInjection(t *testing.T) {
 }
 
 func TestTypedActionCatalogForProxmoxInvocationSeparatesProviderHandoff(t *testing.T) {
+	t.Parallel()
 	for _, test := range []struct {
 		tool string
 		verb string

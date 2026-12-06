@@ -10,6 +10,7 @@ import (
 )
 
 func TestPackageManagerLeaseNilFailsClosed(t *testing.T) {
+	t.Parallel()
 	if release, err := (*packageManagerLease)(nil).acquire(context.Background()); err == nil || release != nil {
 		t.Fatalf("nil lease acquire returned a release function=%t err=%v", release != nil, err)
 	}
@@ -26,6 +27,7 @@ func TestPackageManagerLeaseNilFailsClosed(t *testing.T) {
 }
 
 func TestSupportsAPTPlatformUsesCanonicalRuntimeIdentity(t *testing.T) {
+	t.Parallel()
 	for _, platform := range []string{"linux", "debian", "ubuntu", "debian gnu/linux"} {
 		if !supportsAPTPlatform(platform) {
 			t.Fatalf("APT platform %q was rejected", platform)
@@ -80,6 +82,7 @@ func TestConfigurePackageManagersInjectsOneSharedLeaseAndSerializesRefresh(t *te
 }
 
 func TestConfigurePackageManagersRebindsInjectedManagersToOneAuthority(t *testing.T) {
+	t.Parallel()
 	updates := newPackageUpdateManager("linux", nil)
 	cleanup := newStorageCleanupManager("linux", nil)
 	gotUpdates, gotCleanup := configurePackageManagers("linux", updates, cleanup)

@@ -89,6 +89,7 @@ func newReportInspectionTestAgent(t *testing.T, reporter packageUpdateReporter, 
 }
 
 func TestBuildReportDoesNotWaitForSlowPackageInspection(t *testing.T) {
+	t.Parallel()
 	reporter := newGatedPackageReporter()
 	agent := newReportInspectionTestAgent(t, reporter, 50*time.Millisecond)
 	ctx, cancel := context.WithCancel(context.Background())
@@ -151,6 +152,7 @@ func TestBuildReportDoesNotWaitForSlowPackageInspection(t *testing.T) {
 }
 
 func TestBuildReportIncludesPromptPackageInspection(t *testing.T) {
+	t.Parallel()
 	reporter := &instantPackageReporter{}
 	agent := newReportInspectionTestAgent(t, reporter, 5*time.Second)
 
@@ -168,6 +170,7 @@ func TestBuildReportIncludesPromptPackageInspection(t *testing.T) {
 }
 
 func TestReportInspectionWaitEndsWithContext(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithCancel(context.Background())
 	never := make(chan struct{})
 	done := make(chan struct{})
@@ -190,6 +193,7 @@ func TestReportInspectionWaitEndsWithContext(t *testing.T) {
 }
 
 func TestReportInspectionRefreshIsBoundedAndCanceledWithAgent(t *testing.T) {
+	t.Parallel()
 	var inspection reportInspection[int]
 	ctx, cancel := context.WithCancel(context.Background())
 	var deadline time.Duration
@@ -221,6 +225,7 @@ func TestReportInspectionRefreshIsBoundedAndCanceledWithAgent(t *testing.T) {
 }
 
 func TestReportInspectionBudgetWaitsFullyForRunOnce(t *testing.T) {
+	t.Parallel()
 	agent := &Agent{}
 	if got := agent.reportInspectionBudget(); got != reportInspectionWait {
 		t.Fatalf("default budget = %s, want %s", got, reportInspectionWait)

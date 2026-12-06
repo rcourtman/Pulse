@@ -13,6 +13,7 @@ import (
 )
 
 func TestAgent_ApplyRemoteConfig_Direct(t *testing.T) {
+	t.Parallel()
 	mc := &mockCollector{}
 	logger := zerolog.Nop()
 	a, _ := New(Config{
@@ -29,6 +30,7 @@ func TestAgent_ApplyRemoteConfig_Direct(t *testing.T) {
 }
 
 func TestAgent_Run_ImmediateCancel(t *testing.T) {
+	t.Parallel()
 	mc := &mockCollector{metricsFn: func(ctx context.Context, exclude []string) (hostmetrics.Snapshot, error) {
 		return hostmetrics.Snapshot{}, nil
 	}}
@@ -48,6 +50,7 @@ func TestAgent_Run_ImmediateCancel(t *testing.T) {
 }
 
 func TestAgent_Run_ProcessError(t *testing.T) {
+	t.Parallel()
 	mc := &mockCollector{
 		metricsFn: func(ctx context.Context, exclude []string) (hostmetrics.Snapshot, error) {
 			return hostmetrics.Snapshot{}, fmt.Errorf("collection fail")
@@ -69,6 +72,7 @@ func TestAgent_Run_ProcessError(t *testing.T) {
 }
 
 func TestAgent_RunOnce_Coverage(t *testing.T) {
+	t.Parallel()
 	mc := &mockCollector{metricsFn: func(ctx context.Context, exclude []string) (hostmetrics.Snapshot, error) {
 		return hostmetrics.Snapshot{}, nil
 	}}
@@ -87,6 +91,7 @@ func TestAgent_RunOnce_Coverage(t *testing.T) {
 }
 
 func TestIsHexString(t *testing.T) {
+	t.Parallel()
 	if !utils.IsHexString("abc123") {
 		t.Errorf("expected true for abc123")
 	}
@@ -96,6 +101,7 @@ func TestIsHexString(t *testing.T) {
 }
 
 func TestAgent_RunProxmoxSetup(t *testing.T) {
+	t.Parallel()
 	mc := &mockCollector{}
 	logger := zerolog.Nop()
 	a, _ := New(Config{
@@ -123,6 +129,7 @@ func (m *coverageMockTransport) RoundTrip(*http.Request) (*http.Response, error)
 }
 
 func TestAgent_ApplyRemoteConfig_DefersCommandStartWithoutRunContext(t *testing.T) {
+	t.Parallel()
 	started := make(chan struct{}, 1)
 
 	mc := &mockCollector{}
@@ -170,6 +177,7 @@ func TestAgent_ApplyRemoteConfig_DefersCommandStartWithoutRunContext(t *testing.
 }
 
 func TestAgent_CommandClientLifecycle_StopCancelsContext(t *testing.T) {
+	t.Parallel()
 	started := make(chan struct{})
 	stopped := make(chan struct{})
 

@@ -14,6 +14,7 @@ import (
 )
 
 func TestScanAPTPackageCacheCountsOnlyRegularDebArchives(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	partial := filepath.Join(dir, "partial")
 	if err := os.MkdirAll(partial, 0o755); err != nil {

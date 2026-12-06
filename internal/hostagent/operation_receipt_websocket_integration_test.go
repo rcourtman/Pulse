@@ -22,6 +22,7 @@ import (
 )
 
 func TestRealServerAndUnifiedAgentWebSocketQueriesFakeTypedOperationWithoutPackageManager(t *testing.T) {
+	t.Parallel()
 	server := agentexec.NewServer(func(token, agent, host string) bool { return token == "token" })
 	httpServer := httptest.NewServer(http.HandlerFunc(server.HandleWebSocket))
 	defer httpServer.Close()
@@ -203,6 +204,7 @@ func (m *countingDockerLifecycleManager) Apply(_ context.Context, req agentexec.
 }
 
 func TestRealServerAndUnifiedAgentWebSocketDockerDuplicateReplayMutatesOnce(t *testing.T) {
+	t.Parallel()
 	server := agentexec.NewServer(func(token, agent, host string) bool { return token == "token" })
 	httpServer := httptest.NewServer(http.HandlerFunc(server.HandleWebSocket))
 	defer httpServer.Close()

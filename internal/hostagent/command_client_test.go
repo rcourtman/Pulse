@@ -24,6 +24,7 @@ import (
 )
 
 func TestCommandClientProxmoxRunnerUsesProviderHandoffOnlyForGuestCreation(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name            string
 		kind            string
@@ -84,6 +85,7 @@ func TestCommandClientProxmoxRunnerUsesProviderHandoffOnlyForGuestCreation(t *te
 }
 
 func TestNew_DefaultPulseURLUsedForCommandClient(t *testing.T) {
+	t.Parallel()
 	logger := zerolog.New(io.Discard)
 
 	agent, err := New(Config{
@@ -112,6 +114,7 @@ func TestNew_DefaultPulseURLUsedForCommandClient(t *testing.T) {
 }
 
 func TestNew_TrimsPulseURLForCommandClient(t *testing.T) {
+	t.Parallel()
 	logger := zerolog.New(io.Discard)
 
 	agent, err := New(Config{
@@ -300,6 +303,7 @@ func TestCommandClientBuildWebSocketOrigin(t *testing.T) {
 // that request's execution context (minipc probe-storm regression: abandoned
 // probes previously ran to their full timeout on the agent).
 func TestCommandClient_handleCancelCommand_CancelsRegisteredRequest(t *testing.T) {
+	t.Parallel()
 	c := &CommandClient{logger: zerolog.Nop()}
 
 	ctx, cancel := context.WithCancel(context.Background())
@@ -319,6 +323,7 @@ func TestCommandClient_handleCancelCommand_CancelsRegisteredRequest(t *testing.T
 // A cancel for a request that already finished (or never existed) must be a
 // no-op, not a panic or a cancellation of some other command.
 func TestCommandClient_handleCancelCommand_UnknownRequestIsNoOp(t *testing.T) {
+	t.Parallel()
 	c := &CommandClient{logger: zerolog.Nop()}
 
 	otherCtx, otherCancel := context.WithCancel(context.Background())
@@ -336,6 +341,7 @@ func TestCommandClient_handleCancelCommand_UnknownRequestIsNoOp(t *testing.T) {
 }
 
 func TestCommandClient_CancellationBeforeRegistrationIsConsumedAndConnectionScoped(t *testing.T) {
+	t.Parallel()
 	c := &CommandClient{logger: zerolog.Nop()}
 	firstConnection := &websocket.Conn{}
 	secondConnection := &websocket.Conn{}
@@ -401,6 +407,7 @@ func TestCommandClient_CancellationBeforeRegistrationIsConsumedAndConnectionScop
 }
 
 func TestCommandClient_CancellableRequestAdmissionIsBounded(t *testing.T) {
+	t.Parallel()
 	c := &CommandClient{logger: zerolog.Nop()}
 	conn := &websocket.Conn{}
 	states := make([]*cancellableRequestState, maxCancellableRequestsPerConnection)
@@ -423,6 +430,7 @@ func TestCommandClient_CancellableRequestAdmissionIsBounded(t *testing.T) {
 }
 
 func TestCommandClient_StaleCleanupCannotEraseReusedRequestCancellation(t *testing.T) {
+	t.Parallel()
 	c := &CommandClient{logger: zerolog.Nop()}
 	conn := &websocket.Conn{}
 	const requestID = "reused-request"
@@ -467,6 +475,7 @@ func TestCommandClient_StaleCleanupCannotEraseReusedRequestCancellation(t *testi
 }
 
 func TestCommandClientActionRunnerMessageCatalogRejectsGenericAuthority(t *testing.T) {
+	t.Parallel()
 	for _, message := range []messageType{msgTypeExecuteCmd, msgTypeReadFile, msgTypeDeployPreflight, msgTypeDeployInstall, msgTypeDeployCancel} {
 		if allowedActionRunnerMessage(message) {
 			t.Fatalf("action runner unexpectedly admitted generic message %q", message)
@@ -480,6 +489,7 @@ func TestCommandClientActionRunnerMessageCatalogRejectsGenericAuthority(t *testi
 }
 
 func TestCommandClient_ReplayedRequestWaitsForInFlightHandlerInsteadOfDropping(t *testing.T) {
+	t.Parallel()
 	c := &CommandClient{logger: zerolog.Nop()}
 	conn := &websocket.Conn{}
 	const requestID = "typed-replay"
@@ -530,6 +540,7 @@ func TestCommandClientGuestExecutionAdmissionContract(t *testing.T) {
 }
 
 func TestCommandClientGuestCompletionContract(t *testing.T) {
+	t.Parallel()
 	TestGuestExecZeroCLIExitDoesNotProveGuestCompletion(t)
 }
 
@@ -1044,6 +1055,7 @@ func TestReplayedReportAckNeverNegotiatesTheCurrentChannel(t *testing.T) {
 // it admitted can no longer be retired, and one the agent retired can never be
 // admitted afterwards.
 func TestCommandClientAdmissionAndRetirementAreExclusive(t *testing.T) {
+	t.Parallel()
 	admitted := &CommandClient{}
 	if !admitted.markAdmitted() || !admitted.markAdmitted() {
 		t.Fatal("an admitted client did not stay admitted across reconnects")
@@ -1064,6 +1076,7 @@ func TestCommandClientAdmissionAndRetirementAreExclusive(t *testing.T) {
 // Pulse accepts becomes admitted, and a client the agent retired before that
 // stops right after registering instead of handling anything.
 func TestCommandClientRegistrationAdmitsOnlyAnUnretiredClient(t *testing.T) {
+	t.Parallel()
 	upgrader := websocket.Upgrader{CheckOrigin: func(*http.Request) bool { return true }}
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		conn, err := upgrader.Upgrade(w, r, nil)
@@ -1356,6 +1369,7 @@ func TestHealthySessionDurationOutlastsTheBaseReconnectDelay(t *testing.T) {
 }
 
 func TestCommandEnvironmentWithholdsAgentConfiguration(t *testing.T) {
+	t.Parallel()
 	environ := []string{
 		"PATH=/usr/bin:/bin",
 		"HOME=/root",

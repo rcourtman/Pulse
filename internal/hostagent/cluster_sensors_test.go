@@ -14,6 +14,7 @@ import (
 )
 
 func TestParseClusterStatus(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name       string
 		input      string
@@ -353,6 +354,7 @@ func TestCollectClusterSensors_PeerFailure(t *testing.T) {
 }
 
 func TestConvertTemperatureDataToSensors(t *testing.T) {
+	t.Parallel()
 	tempData := &sensors.TemperatureData{
 		CPUPackage: 65.0,
 		Cores: map[string]float64{
@@ -561,6 +563,7 @@ func TestCollectPeerSensors_SensorsInstalledNoData(t *testing.T) {
 
 // Verify the ClusterNodeSensors type is correctly structured
 func TestClusterNodeSensorsType(t *testing.T) {
+	t.Parallel()
 	entry := agentshost.ClusterNodeSensors{
 		NodeName: "pve2",
 		Sensors: agentshost.Sensors{
@@ -580,6 +583,7 @@ func TestClusterNodeSensorsType(t *testing.T) {
 }
 
 func TestCollectPeerSensors_OmitsNativeInventory(t *testing.T) {
+	t.Parallel()
 	a := &Agent{
 		logger: zerolog.Nop(),
 		collector: &mockCollector{

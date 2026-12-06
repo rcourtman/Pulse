@@ -132,6 +132,7 @@ func TestCommandClient_Run(t *testing.T) {
 }
 
 func TestWrapCommand(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name    string
 		payload executeCommandPayload

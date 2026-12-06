@@ -3,6 +3,7 @@ package hostagent
 import "testing"
 
 func TestNormalizeCommandAuthorityProfile(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		input string
 		want  CommandAuthorityProfile
@@ -23,6 +24,7 @@ func TestNormalizeCommandAuthorityProfile(t *testing.T) {
 }
 
 func TestResolveCommandAuthority(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name      string
 		profile   CommandAuthorityProfile

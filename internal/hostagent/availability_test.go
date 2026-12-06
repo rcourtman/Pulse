@@ -38,6 +38,7 @@ func availabilitySetting(entries ...map[string]interface{}) map[string]interface
 }
 
 func TestAvailabilityTargetsFromSettingsDecodesServerPayload(t *testing.T) {
+	t.Parallel()
 	// Mirrors the payload shape built by the server for an assigned agent,
 	// including a key the agent does not know about.
 	settings := availabilitySetting(map[string]interface{}{
@@ -86,6 +87,7 @@ func TestAvailabilityTargetsFromSettingsDecodesServerPayload(t *testing.T) {
 }
 
 func TestAvailabilityTargetsFromSettingsHandlesMissingAndUnusableValues(t *testing.T) {
+	t.Parallel()
 	targets, err := availabilityTargetsFromSettings(nil)
 	if err != nil || targets != nil {
 		t.Fatalf("nil settings = (%+v, %v), want no assignments", targets, err)
@@ -119,6 +121,7 @@ func TestAvailabilityTargetsFromSettingsHandlesMissingAndUnusableValues(t *testi
 }
 
 func TestAvailabilityTargetsFromSettingsPreservesHTTPExecutionSecrets(t *testing.T) {
+	t.Parallel()
 	settings := availabilitySetting(map[string]interface{}{
 		"id": "http-contract", "address": "https://service.local/health", "protocol": "https", "enabled": true,
 		"http": map[string]interface{}{
@@ -148,6 +151,7 @@ func TestAvailabilityTargetsFromSettingsPreservesHTTPExecutionSecrets(t *testing
 }
 
 func TestApplyRemoteAvailabilityTargetsReconcilesAssignments(t *testing.T) {
+	t.Parallel()
 	agent := &Agent{
 		logger:       zerolog.New(io.Discard),
 		availability: testProbeModule(t, nil),
@@ -180,6 +184,7 @@ func TestApplyRemoteAvailabilityTargetsReconcilesAssignments(t *testing.T) {
 }
 
 func TestNewSeedsAvailabilityAssignmentsFromStartupConfig(t *testing.T) {
+	t.Parallel()
 	recorder := &availabilityReportRecorder{}
 	agent := newAvailabilityDeliveryAgent(t, recorder, config.AvailabilityTarget{
 		ID:       "boot-target",
@@ -200,6 +205,7 @@ func TestNewSeedsAvailabilityAssignmentsFromStartupConfig(t *testing.T) {
 }
 
 func TestAvailabilityProbeIntervalClampsToServerBounds(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		seconds int
 		want    time.Duration
@@ -218,6 +224,7 @@ func TestAvailabilityProbeIntervalClampsToServerBounds(t *testing.T) {
 }
 
 func TestAvailabilityModuleSchedulerRunsAssignedTargetsAndReschedules(t *testing.T) {
+	t.Parallel()
 	var (
 		mu      sync.Mutex
 		checked []string
@@ -317,6 +324,7 @@ func TestAvailabilityModuleSchedulerRunsAssignedTargetsAndReschedules(t *testing
 }
 
 func TestAvailabilityModuleQueueDropsOldestBeyondCapacity(t *testing.T) {
+	t.Parallel()
 	module := testProbeModule(t, nil)
 	for i := 0; i < availabilityPendingCapacity+50; i++ {
 		module.enqueue(agentshost.AvailabilityProbeResult{
@@ -343,6 +351,7 @@ func TestAvailabilityModuleQueueDropsOldestBeyondCapacity(t *testing.T) {
 }
 
 func TestAvailabilityModuleConcurrentEnqueuePreservesSequenceOrder(t *testing.T) {
+	t.Parallel()
 	module := testProbeModule(t, nil)
 	start := make(chan struct{})
 	var workers sync.WaitGroup
@@ -369,6 +378,7 @@ func TestAvailabilityModuleConcurrentEnqueuePreservesSequenceOrder(t *testing.T)
 }
 
 func TestAvailabilityModuleStatusOnlyWhileAssigned(t *testing.T) {
+	t.Parallel()
 	module := testProbeModule(t, nil)
 	if _, ok := module.moduleStatus(); ok {
 		t.Fatal("module status reported without an assignment")
@@ -419,6 +429,7 @@ func TestAvailabilityModuleStatusOnlyWhileAssigned(t *testing.T) {
 }
 
 func TestAgentModuleStatusAppendsAvailabilityToRuntimeModules(t *testing.T) {
+	t.Parallel()
 	agent := &Agent{
 		logger:       zerolog.New(io.Discard),
 		availability: testProbeModule(t, nil),
@@ -519,6 +530,7 @@ func newAvailabilityDeliveryAgent(t *testing.T, recorder *availabilityReportReco
 }
 
 func TestAvailabilityResultsSurviveFailedDeliveryAndAreSentOnce(t *testing.T) {
+	t.Parallel()
 	recorder := &availabilityReportRecorder{}
 	agent := newAvailabilityDeliveryAgent(t, recorder)
 	ctx := context.Background()
@@ -584,6 +596,7 @@ func TestAvailabilityResultsSurviveFailedDeliveryAndAreSentOnce(t *testing.T) {
 }
 
 func TestAvailabilityResultsAreNotRetiredWhenTheTokenIsRejected(t *testing.T) {
+	t.Parallel()
 	recorder := &availabilityReportRecorder{}
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusUnauthorized)

@@ -27,6 +27,7 @@ import (
 )
 
 func TestNewActionRunnerClientIsTypedOnlyAndEmitsExplicitRole(t *testing.T) {
+	t.Parallel()
 	logger := zerolog.Nop()
 	client := NewActionRunnerClient(ActionRunnerClientConfig{
 		PulseURL: "https://pulse.example", APIToken: "separate-secret",
@@ -50,6 +51,7 @@ func TestNewActionRunnerClientIsTypedOnlyAndEmitsExplicitRole(t *testing.T) {
 }
 
 func TestActionRunnerWithoutConnectedContainerOperatorHasNoCLIFallback(t *testing.T) {
+	t.Parallel()
 	client := NewActionRunnerClient(ActionRunnerClientConfig{StateDir: t.TempDir()}, "host-1", "node-1", "test")
 	t.Cleanup(func() { _ = client.Close() })
 	if client.dockerLifecycle != nil {
@@ -58,6 +60,7 @@ func TestActionRunnerWithoutConnectedContainerOperatorHasNoCLIFallback(t *testin
 }
 
 func TestActionRunnerTransportRequiresTLSExceptLoopback(t *testing.T) {
+	t.Parallel()
 	logger := zerolog.Nop()
 	for _, test := range []struct {
 		name    string
@@ -100,6 +103,7 @@ func TestActionRunnerTransportRequiresTLSExceptLoopback(t *testing.T) {
 }
 
 func TestActionRunnerCredentialHTTPSHonorsCAAndRejectsFingerprintMismatch(t *testing.T) {
+	t.Parallel()
 	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, request *http.Request) {
 		if request.Method != http.MethodPatch {
 			http.Error(w, "wrong method", http.StatusMethodNotAllowed)
@@ -135,6 +139,7 @@ func TestActionRunnerCredentialHTTPSHonorsCAAndRejectsFingerprintMismatch(t *tes
 }
 
 func TestActionRunnerLifecycleTransportEnforcesTrustLoopbackAndRedirectBoundary(t *testing.T) {
+	t.Parallel()
 	const token = "runner-lifecycle-token"
 	authorizedRequests := 0
 	tlsServer := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, request *http.Request) {
@@ -263,6 +268,7 @@ func TestActionRunnerBearerHTTPBypassesAmbientProxy(t *testing.T) {
 }
 
 func TestActionRunnerWebSocketCustomCADisablesRawInsecureBypass(t *testing.T) {
+	t.Parallel()
 	targetRequests := 0
 	target := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, request *http.Request) {
 		targetRequests++
@@ -306,6 +312,7 @@ func TestActionRunnerWebSocketCustomCADisablesRawInsecureBypass(t *testing.T) {
 }
 
 func TestActionRunnerTransportRegistersRoleWritesHealthAndRejectsGenericExec(t *testing.T) {
+	t.Parallel()
 	upgrader := websocket.Upgrader{CheckOrigin: func(*http.Request) bool { return true }}
 	registration := make(chan registerPayload, 1)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, request *http.Request) {
@@ -360,6 +367,7 @@ func TestActionRunnerTransportRegistersRoleWritesHealthAndRejectsGenericExec(t *
 }
 
 func TestActionRunnerHealthIsAtomicBoundedAndSecretFree(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	healthPath := filepath.Join(dir, "health.json")
 	logger := zerolog.Nop()
@@ -406,6 +414,7 @@ func TestActionRunnerHealthIsAtomicBoundedAndSecretFree(t *testing.T) {
 }
 
 func TestActionRunnerActivationFailureLeavesOnlyPendingHealthProof(t *testing.T) {
+	t.Parallel()
 	upgrader := websocket.Upgrader{CheckOrigin: func(*http.Request) bool { return true }}
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, request *http.Request) {
 		if request.Method == http.MethodPatch {
@@ -451,6 +460,7 @@ func TestActionRunnerActivationFailureLeavesOnlyPendingHealthProof(t *testing.T)
 }
 
 func TestActionRunnerPostCommitHealthFailureKeepsPendingProof(t *testing.T) {
+	t.Parallel()
 	upgrader := websocket.Upgrader{CheckOrigin: func(*http.Request) bool { return true }}
 	activationCommitted := make(chan struct{}, 1)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, request *http.Request) {

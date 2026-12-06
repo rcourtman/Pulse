@@ -40,6 +40,7 @@ func (b *controlPlaneTestBody) Close() error {
 }
 
 func TestControlPlaneRedirectClosesWithoutReading(t *testing.T) {
+	t.Parallel()
 	for _, status := range []int{301, 302, 303, 307, 308} {
 		t.Run(fmt.Sprint(status), func(t *testing.T) {
 			body := &controlPlaneTestBody{}
@@ -67,6 +68,7 @@ func TestControlPlaneRedirectClosesWithoutReading(t *testing.T) {
 }
 
 func TestControlPlaneRequestPreservesClientAndOrdinaryResponses(t *testing.T) {
+	t.Parallel()
 	for _, status := range []int{200, 204, 300, 301, 302, 303, 307, 308, 401, 403, 429, 500} {
 		t.Run(fmt.Sprint(status), func(t *testing.T) {
 			jar, err := cookiejar.New(nil)
@@ -116,6 +118,7 @@ func TestControlPlaneRequestPreservesClientAndOrdinaryResponses(t *testing.T) {
 }
 
 func TestControlPlaneRequestRetainsCancellationAndTimeout(t *testing.T) {
+	t.Parallel()
 	for _, canceled := range []bool{true, false} {
 		t.Run(fmt.Sprint(canceled), func(t *testing.T) {
 			client := &http.Client{Timeout: 20 * time.Millisecond, Transport: controlPlaneTestTransport(func(r *http.Request) (*http.Response, error) {
@@ -139,6 +142,7 @@ func TestControlPlaneRequestRetainsCancellationAndTimeout(t *testing.T) {
 }
 
 func TestControlPlaneRedirectRetainsTLSVerification(t *testing.T) {
+	t.Parallel()
 	var requests atomic.Int32
 	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		requests.Add(1)

@@ -51,6 +51,7 @@ func responseTestEnrollment(t *testing.T, entry, url, dir string, ctx context.Co
 }
 
 func TestEnrollmentUnconfirmedSuccessIsNotRetried(t *testing.T) {
+	t.Parallel()
 	valid := `{"runtimeToken":"synthetic-runtime","agentId":"synthetic-new"}`
 	for _, entry := range []string{"pre-module", "legacy-loop"} {
 		for _, tc := range []struct {
@@ -185,6 +186,7 @@ func TestEnrollmentStatusBodiesStayOutOfDiagnostics(t *testing.T) {
 }
 
 func TestEnrollmentResponseSizeBoundaryAndOptionalIdentity(t *testing.T) {
+	t.Parallel()
 	for _, entry := range []string{"pre-module", "legacy-loop"} {
 		for _, size := range []int{maxEnrollResponseBytes - 1, maxEnrollResponseBytes} {
 			t.Run(fmt.Sprintf("%s/%d", entry, size), func(t *testing.T) {
@@ -223,6 +225,7 @@ func (r *enrollmentReadFailure) Read(p []byte) (int, error) {
 func (r *enrollmentReadFailure) Close() error { r.closed = true; return nil }
 
 func TestEnrollmentResponseReadFailureIsPrivateAndClosesBody(t *testing.T) {
+	t.Parallel()
 	for _, canceled := range []bool{false, true} {
 		t.Run(fmt.Sprintf("canceled-%t", canceled), func(t *testing.T) {
 			ctx, cancel := context.WithCancel(context.Background())

@@ -7,6 +7,7 @@ import (
 )
 
 func TestResolveHostOSIdentityUsesLinuxDistributionMetadata(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name       string
 		platform   string
@@ -66,6 +67,7 @@ func TestResolveHostOSIdentityUsesLinuxDistributionMetadata(t *testing.T) {
 }
 
 func TestResolveHostOSIdentityLeavesNonLinuxUnchanged(t *testing.T) {
+	t.Parallel()
 	for _, goos := range []string{"windows", "freebsd", "darwin"} {
 		t.Run(goos, func(t *testing.T) {
 			collector := &mockCollector{

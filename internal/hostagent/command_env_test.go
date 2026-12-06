@@ -6,6 +6,7 @@ import (
 )
 
 func TestCommandEnvironmentDropsInterpretationVariablesForReads(t *testing.T) {
+	t.Parallel()
 	environ := []string{
 		"GREP_OPTIONS=--file=/etc/shadow",
 		"BASH_FUNC_grep%%=() {  /bin/cat /etc/shadow\n}",

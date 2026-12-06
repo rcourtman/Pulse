@@ -10,6 +10,7 @@ import (
 )
 
 func TestClient_CloseBeforeRunReturnsQuickly(t *testing.T) {
+	t.Parallel()
 	logger := zerolog.New(zerolog.NewTestWriter(t))
 
 	client := NewClient(Config{Enabled: true, ServerURL: "ws://127.0.0.1:1"}, ClientDeps{}, logger)
@@ -22,6 +23,7 @@ func TestClient_CloseBeforeRunReturnsQuickly(t *testing.T) {
 }
 
 func TestClient_CloseCancelsBlockedReadPump(t *testing.T) {
+	t.Parallel()
 	logger := zerolog.New(zerolog.NewTestWriter(t))
 
 	relayServer := mockRelayServer(t, func(conn *websocket.Conn) {

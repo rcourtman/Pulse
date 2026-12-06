@@ -40,6 +40,7 @@ func writeCustomSensorFixture(t *testing.T, configBody string) (string, string) 
 }
 
 func TestLoadCustomSensorDefinitionsValidatesAndNormalizes(t *testing.T) {
+	t.Parallel()
 	configPath, commandPath := writeCustomSensorFixture(t, `version: 1
 sensors:
   - id: pending_updates
@@ -75,6 +76,7 @@ sensors:
 }
 
 func TestLoadCustomSensorDefinitionsSupportsGroupedHTTPKinds(t *testing.T) {
+	t.Parallel()
 	configPath, _ := writeCustomSensorFixture(t, `version: 1
 sensors:
   - id: dns_update
@@ -110,6 +112,7 @@ sensors:
 }
 
 func TestLoadCustomSensorDefinitionsRejectsUnsafeAndAmbiguousConfiguration(t *testing.T) {
+	t.Parallel()
 	t.Run("unknown field", func(t *testing.T) {
 		configPath, _ := writeCustomSensorFixture(t, `version: 1
 sensors:
@@ -255,6 +258,7 @@ sensors:
 }
 
 func TestCustomSensorRuntimeCachesAndReportsThresholdAndErrorState(t *testing.T) {
+	t.Parallel()
 	_, commandPath := writeCustomSensorFixture(t, `version: 1
 sensors:
   - id: queue_depth
@@ -318,6 +322,7 @@ sensors:
 }
 
 func TestParseCustomSensorValueAndStatus(t *testing.T) {
+	t.Parallel()
 	for _, invalid := range []string{"", "NaN", "+Inf", "1 2", "healthy"} {
 		if _, err := parseCustomSensorValue(invalid); err == nil {
 			t.Fatalf("parseCustomSensorValue(%q) unexpectedly succeeded", invalid)
@@ -342,6 +347,7 @@ func TestParseCustomSensorValueAndStatus(t *testing.T) {
 }
 
 func TestCustomSensorKindsAndHTTPFreshness(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 7, 30, 20, 0, 0, 0, time.UTC)
 	booleanValue, eventAt, err := parseCustomSensorValueForKind("offline", agentshost.CustomSensorKindBoolean, now)
 	if err != nil || booleanValue != 0 || eventAt != nil {
@@ -381,6 +387,7 @@ func TestCustomSensorKindsAndHTTPFreshness(t *testing.T) {
 }
 
 func TestFetchCustomSensorHTTPAcceptsBoundedScalarAndJSON(t *testing.T) {
+	t.Parallel()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, request *http.Request) {
 		if request.URL.Path == "/json" {
 			w.Header().Set("Content-Type", "application/json")
@@ -416,6 +423,7 @@ func TestFetchCustomSensorHTTPAcceptsBoundedScalarAndJSON(t *testing.T) {
 }
 
 func TestExecuteCustomSensorCommandDoesNotExposeStderr(t *testing.T) {
+	t.Parallel()
 	if runtime.GOOS == "windows" {
 		t.Skip("shell fixture is POSIX-only")
 	}

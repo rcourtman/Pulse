@@ -575,6 +575,7 @@ func TestAgentSendReport_ObserverAckNeverInvokesCallback(t *testing.T) {
 // Couple the shared transport's close-without-reading rule to both real report
 // entrypoints. An upstream close error must not enter the report's debug log.
 func TestAgentSendReport_RedirectCannotConsumeAcknowledgement(t *testing.T) {
+	t.Parallel()
 	for _, authoritative := range []bool{true, false} {
 		t.Run(fmt.Sprint(authoritative), func(t *testing.T) {
 			body := &controlPlaneTestBody{}

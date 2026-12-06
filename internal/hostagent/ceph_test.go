@@ -50,6 +50,7 @@ func TestCommandRunner_DefaultOutputLimit(t *testing.T) {
 }
 
 func TestParseStatus(t *testing.T) {
+	t.Parallel()
 	data := []byte(`{
 	  "fsid":"fsid-123",
 	  "health":{
@@ -219,6 +220,7 @@ func TestRunCephCommandOutputTooLarge(t *testing.T) {
 }
 
 func TestParseStatusInvalidJSON(t *testing.T) {
+	t.Parallel()
 	_, err := parseCephStatus([]byte(`{not-json}`))
 	if err == nil {
 		t.Fatalf("expected error for invalid JSON")
@@ -226,6 +228,7 @@ func TestParseStatusInvalidJSON(t *testing.T) {
 }
 
 func TestParseCephDF(t *testing.T) {
+	t.Parallel()
 	data := []byte(`{
 	  "stats":{"total_bytes":1000,"total_used_bytes":123,"percent_used":0.1234},
 	  "pools":[
@@ -246,6 +249,7 @@ func TestParseCephDF(t *testing.T) {
 }
 
 func TestParseCephDFSupportsPercentValueFormat(t *testing.T) {
+	t.Parallel()
 	data := []byte(`{
 	  "stats":{"total_bytes":1000,"total_used_bytes":123,"percent_used":12.34},
 	  "pools":[
@@ -266,6 +270,7 @@ func TestParseCephDFSupportsPercentValueFormat(t *testing.T) {
 }
 
 func TestParseCephDFInvalidJSON(t *testing.T) {
+	t.Parallel()
 	_, _, err := parseCephDF([]byte(`{not-json}`))
 	if err == nil {
 		t.Fatalf("expected error for invalid JSON")

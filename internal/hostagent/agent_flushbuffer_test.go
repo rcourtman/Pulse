@@ -17,6 +17,7 @@ import (
 )
 
 func TestAgent_deliverPrimaryReport_DrainsBufferedReportsBeforeCurrent(t *testing.T) {
+	t.Parallel()
 	var (
 		mu       sync.Mutex
 		received []string
@@ -78,6 +79,7 @@ func TestAgent_deliverPrimaryReport_DrainsBufferedReportsBeforeCurrent(t *testin
 }
 
 func TestAgent_flushBuffer_StopsOnFailureAndDoesNotDropReport(t *testing.T) {
+	t.Parallel()
 	var requestCount int32
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -119,6 +121,7 @@ func TestAgent_flushBuffer_StopsOnFailureAndDoesNotDropReport(t *testing.T) {
 }
 
 func TestAgent_flushBuffer_RetryAfterTransientFailure(t *testing.T) {
+	t.Parallel()
 	var fail atomic.Bool
 	fail.Store(true)
 
@@ -154,6 +157,7 @@ func TestAgent_flushBuffer_RetryAfterTransientFailure(t *testing.T) {
 }
 
 func TestAgent_flushBuffer_ForbiddenDropsBuffer(t *testing.T) {
+	t.Parallel()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusForbidden)
 	}))

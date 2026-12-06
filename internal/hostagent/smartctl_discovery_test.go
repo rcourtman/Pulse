@@ -63,6 +63,7 @@ const smartctlNVMeProbeJSON = `{
 }`
 
 func TestParseSmartctlScanTargetsRealScanOutput(t *testing.T) {
+	t.Parallel()
 	targets := parseSmartctlScanTargets([]byte(scanOpenPVENVMeOnly+scanSATA), nil)
 	if len(targets) != 3 {
 		t.Fatalf("expected 3 targets, got %#v", targets)

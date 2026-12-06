@@ -35,6 +35,7 @@ func (c *enrollmentStateCollector) HostInfo(context.Context) (*gohost.InfoStat, 
 }
 
 func TestEnrollmentPublishesPrivateStateWithoutFollowingLinks(t *testing.T) {
+	t.Parallel()
 	for _, file := range []string{runtimeTokenFile, "agent-id"} {
 		for _, shape := range []string{"absent", "regular", "symlink", "hardlink"} {
 			t.Run(file+"/"+shape, func(t *testing.T) {
@@ -123,6 +124,7 @@ func TestEnrollmentPublishesPrivateStateWithoutFollowingLinks(t *testing.T) {
 }
 
 func TestAgentStatePublicationDoesNotTruncateOpenPredecessor(t *testing.T) {
+	t.Parallel()
 	for _, file := range []string{runtimeTokenFile, "agent-id"} {
 		t.Run(file, func(t *testing.T) {
 			dir := t.TempDir()
@@ -159,6 +161,7 @@ func TestAgentStatePublicationDoesNotTruncateOpenPredecessor(t *testing.T) {
 }
 
 func TestAgentStatePublicationFailureKeepsDestination(t *testing.T) {
+	t.Parallel()
 	for _, file := range []string{runtimeTokenFile, "agent-id"} {
 		t.Run(file, func(t *testing.T) {
 			dir := t.TempDir()
@@ -189,6 +192,7 @@ func TestAgentStatePublicationFailureKeepsDestination(t *testing.T) {
 }
 
 func TestAgentStateConcurrentPublication(t *testing.T) {
+	t.Parallel()
 	for _, file := range []string{runtimeTokenFile, "agent-id"} {
 		t.Run(file, func(t *testing.T) {
 			dir := t.TempDir()
@@ -256,6 +260,7 @@ func (c *refusingPrivateStateCollector) WritePrivateStateFile(string, []byte) er
 }
 
 func TestAgentStatePublicationDoesNotBypassWriterFailure(t *testing.T) {
+	t.Parallel()
 	for _, file := range []string{runtimeTokenFile, "agent-id"} {
 		t.Run(file, func(t *testing.T) {
 			dir := t.TempDir()
