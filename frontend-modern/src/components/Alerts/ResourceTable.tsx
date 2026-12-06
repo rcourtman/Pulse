@@ -148,6 +148,13 @@ export function ResourceTable(props: ResourceTableProps) {
             hasCustomGlobalDefaults={hasCustomGlobalDefaults}
             activeMetricInput={activeMetricInput}
             setActiveMetricInput={setActiveMetricInput}
+            showDelayRow={showDelayRow}
+            setShowDelayRow={setShowDelayRow}
+            selectedIds={selectedIds}
+            toggleSelection={toggleSelection}
+            toggleAll={toggleAll}
+            allSelected={allSelected}
+            someSelected={someSelected}
           />
         }
       >
@@ -169,14 +176,14 @@ export function ResourceTable(props: ResourceTableProps) {
       </Show>
 
       <Show when={selectedIds().size > 0 && props.onBulkEdit}>
-        <div class="fixed bottom-8 left-1/2 -translate-x-1/2 bg-surface border border-border shadow-2xl rounded-full px-5 py-3 flex items-center gap-6 z-100 animate-in slide-in-from-bottom-5">
-          <span class="text-sm font-medium text-base-content">
+        <div class="fixed bottom-24 sm:bottom-20 left-1/2 -translate-x-1/2 max-w-[calc(100vw-1.5rem)] bg-surface border border-border shadow-2xl rounded-full px-4 sm:px-5 py-2.5 sm:py-3 flex items-center gap-3 sm:gap-6 z-100 animate-in slide-in-from-bottom-5">
+          <span class="whitespace-nowrap text-sm font-medium text-base-content">
             {selectedIds().size} <span class="text-muted">selected</span>
           </span>
-          <div class="flex items-center gap-2">
+          <div class="flex items-center gap-2 shrink-0">
             <button
               type="button"
-              class="bg-blue-600 hover:bg-blue-500 text-white rounded-full px-5 py-1.5 text-sm font-medium transition-colors shadow-xs focus:ring-2 focus:ring-blue-500 focus:outline-hidden"
+              class="whitespace-nowrap bg-blue-600 hover:bg-blue-500 text-white rounded-full px-4 sm:px-5 py-1.5 text-sm font-medium transition-colors shadow-xs focus:ring-2 focus:ring-blue-500 focus:outline-hidden"
               onClick={() => {
                 if (props.onBulkEdit) {
                   props.onBulkEdit(Array.from(selectedIds()));

@@ -41,12 +41,15 @@ export function useThresholdsGuestData(inputs: ThresholdsDataInputs) {
       const instance = guestIdentity?.instance ?? guest.platformId ?? '';
       const override = findOverrideByCandidates(overridesMap, guestOverrideIdCandidates(guest));
       const overrideSeverity = override?.poweredOffSeverity;
+      const note = typeof override?.note === 'string' ? override.note : undefined;
+      const hasNote = Boolean(note && note.trim().length > 0);
       const hasCustomThresholds = hasThresholdDiff(
         override,
         props.guestDefaults as Record<string, number | undefined>,
       );
       const hasOverride =
         hasCustomThresholds ||
+        hasNote ||
         Boolean(override?.disabled) ||
         Boolean(override?.disableConnectivity) ||
         overrideSeverity !== undefined;
@@ -76,6 +79,7 @@ export function useThresholdsGuestData(inputs: ThresholdsDataInputs) {
         snapshot: override?.snapshot || props.snapshotDefaults(),
         poweredOffSeverity: overrideSeverity,
         pulseRelaxed,
+        note,
       };
     });
 
@@ -161,6 +165,8 @@ export function useThresholdsGuestData(inputs: ThresholdsDataInputs) {
         if (!storageId || !alertResourceId) return;
 
         const override = findOverrideByCandidates(overridesMap, candidates);
+        const note = typeof override?.note === 'string' ? override.note : undefined;
+        const hasNote = Boolean(note && note.trim().length > 0);
         const label = disk.mountpoint?.trim() || disk.device?.trim() || 'disk';
         const hasCustomThresholds = hasThresholdDiff(override, {
           disk: props.guestDefaults.disk,
@@ -187,10 +193,11 @@ export function useThresholdsGuestData(inputs: ThresholdsDataInputs) {
           instance: disk.filesystem || disk.type || '',
           vmid: guestIdentity?.vmid,
           status: guest.status,
-          hasOverride: hasCustomThresholds || Boolean(override?.disabled),
+          hasOverride: hasCustomThresholds || hasNote || Boolean(override?.disabled),
           disabled: override?.disabled || false,
           thresholds: override?.thresholds || {},
           defaults: { disk: props.guestDefaults.disk },
+          note,
           subtitle:
             diskRead.state === 'unavailable'
               ? 'Usage unavailable'
@@ -222,6 +229,7 @@ export function useThresholdsGuestData(inputs: ThresholdsDataInputs) {
           disabled: override.disabled || false,
           thresholds: override.thresholds || {},
           defaults: { disk: props.guestDefaults.disk },
+          note: typeof override.note === 'string' ? override.note : undefined,
         });
       });
 
