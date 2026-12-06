@@ -36,6 +36,7 @@ import { getSimpleStatusIndicator, type StatusIndicator } from '@/utils/status';
 import {
   DockerNativeDetailPanel,
   DockerResourceNameCell,
+  DockerStaleCueBadge,
   DockerStaleDataCue,
   DockerStaleSourcesBanner,
   dockerLabelsSection,
@@ -410,13 +411,26 @@ const AttachmentRowCard: Component<{ row: DockerNetworkAttachmentRow }> = (props
             </Show>
           </div>
         </div>
-        <span
-          class={dockerStateTextToneClass(props.row.status.variant) || 'text-base-content'}
-          title={staleNotice()?.detail || props.row.status.label}
-          data-docker-attachment-state={props.row.status.variant}
+        <Show
+          when={props.row.status.label === DOCKER_STALE_READINGS_LABEL ? staleNotice() : null}
+          fallback={
+            <span
+              class={dockerStateTextToneClass(props.row.status.variant) || 'text-base-content'}
+              title={staleNotice()?.detail || props.row.status.label}
+              data-docker-attachment-state={props.row.status.variant}
+            >
+              {props.row.status.label}
+            </span>
+          }
         >
-          {props.row.status.label}
-        </span>
+          {(stale) => (
+            <DockerStaleCueBadge
+              notice={stale()}
+              class={dockerStateTextToneClass(props.row.status.variant) || 'text-base-content'}
+              attachmentState={props.row.status.variant}
+            />
+          )}
+        </Show>
         <span class="min-w-0 font-mono text-base-content wrap-anywhere">{props.row.address}</span>
         <span class="min-w-0 font-mono text-muted wrap-anywhere">{props.row.ports}</span>
       </div>

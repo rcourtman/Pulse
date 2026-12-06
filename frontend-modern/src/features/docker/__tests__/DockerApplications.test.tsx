@@ -240,7 +240,9 @@ describe('DockerApplications', () => {
       ...makeHost('host-stale', 'ops-stale-01'),
       status: 'warning',
       health: { verdict: 'stale', reasons: [{ code: 'telemetry_stale', detail: '18m' }] },
-      sourceStatus: { docker: { status: 'stale', lastSeen: '2026-11-27T10:00:00Z' } },
+      sourceStatus: {
+        docker: { status: 'stale', lastSeen: new Date(Date.now() - 18 * 60_000).toISOString() },
+      },
     };
     const freshHost = makeHost('host-fresh', 'ops-fresh-01');
     const hosts = [staleHost, freshHost];
@@ -829,6 +831,141 @@ describe('DockerApplications', () => {
       // Narrowing to the fresh stack hides the stale banner completely.
       fireEvent.input(searchInput, { target: { value: 'fresh-stack' } });
       expect(screen.queryByTestId('docker-applications-stale-notice')).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('ticks stale Compose application pills, cues, and open detail notices live while guarding Go zero-time', () => {
+    vi.useFakeTimers();
+    try {
+      const now = Date.parse('2026-12-06T12:00:00.000Z');
+      vi.setSystemTime(now);
+      window.history.replaceState({}, '', '/docker/applications');
+
+      const prodHost: Resource = {
+        ...makeHost('host-prod', 'docker-prod-01'),
+        sourceStatus: {
+          docker: { status: 'stale', lastSeen: new Date(now - 25 * 60_000).toISOString() },
+          agent: { status: 'online', lastSeen: new Date(now - 5_000).toISOString() },
+        },
+      };
+      const edgeHost: Resource = {
+        ...makeHost('host-edge', 'docker-edge-01'),
+        health: { verdict: 'stale', reasons: [{ code: 'telemetry_stale', detail: '12m' }] },
+        sourceStatus: {
+          docker: { status: 'stale', lastSeen: new Date(now - 12 * 60_000).toISOString() },
+        },
+      };
+      const zeroHost: Resource = {
+        ...makeHost('host-zero', 'docker-dr-01'),
+        sourceStatus: {
+          docker: { status: 'stale', lastSeen: '0001-01-01T00:00:00Z' },
+        },
+      };
+      const hosts = [prodHost, edgeHost, zeroHost];
+      const containers = [
+        makeContainer({
+          id: 'c-prod',
+          name: 'billing-web',
+          docker: {
+            hostSourceId: 'host-prod',
+            hostname: 'docker-prod-01',
+            containerId: 'c-prod',
+            containerState: 'running',
+            labels: {
+              'com.docker.compose.project': 'billing-stack',
+              'com.docker.compose.service': 'web',
+            },
+          },
+        }),
+        makeContainer({
+          id: 'c-edge',
+          name: 'jobs-worker',
+          status: 'degraded',
+          docker: {
+            hostSourceId: 'host-edge',
+            hostname: 'docker-edge-01',
+            containerId: 'c-edge',
+            containerState: 'restarting',
+            labels: {
+              'com.docker.compose.project': 'jobs-stack',
+              'com.docker.compose.service': 'worker',
+            },
+          },
+        }),
+        makeContainer({
+          id: 'c-zero',
+          name: 'dr-sync',
+          docker: {
+            hostSourceId: 'host-zero',
+            hostname: 'docker-dr-01',
+            containerId: 'c-zero',
+            containerState: 'running',
+            labels: {
+              'com.docker.compose.project': 'dr-stack',
+              'com.docker.compose.service': 'sync',
+            },
+          },
+        }),
+      ];
+
+      render(() => (
+        <DockerHostIdentitiesProvider value={() => buildDockerHostIdentities(hosts)}>
+          <Router>
+            <Route
+              path="*"
+              component={() => (
+                <DockerApplications hosts={hosts} containers={containers} refresh={vi.fn()} />
+              )}
+            />
+          </Router>
+        </DockerHostIdentitiesProvider>
+      ));
+
+      const billingPill = document.querySelector(
+        '[data-docker-application-row="billing-stack"] [data-docker-application-stale-pill]',
+      )!;
+      const jobsCue = document.querySelector(
+        '[data-docker-application-row="jobs-stack"] [data-docker-stale="application"]',
+      )!;
+      const zeroPill = document.querySelector(
+        '[data-docker-application-row="dr-stack"] [data-docker-application-stale-pill]',
+      )!;
+      expect(billingPill).toHaveTextContent('Stale data · 25m');
+      expect(jobsCue).toHaveTextContent('Stale data · 12m');
+      expect(zeroPill.textContent).toBe('Stale data');
+
+      vi.advanceTimersByTime(60_000);
+      expect(billingPill).toHaveTextContent('Stale data · 26m');
+      expect(jobsCue).toHaveTextContent('Stale data · 13m');
+      expect(zeroPill.textContent).toBe('Stale data');
+
+      cleanup();
+      window.history.replaceState(
+        {},
+        '',
+        '/docker/applications?runtime=host-prod&project=billing-stack',
+      );
+      render(() => (
+        <DockerHostIdentitiesProvider value={() => buildDockerHostIdentities(hosts)}>
+          <Router>
+            <Route
+              path="*"
+              component={() => (
+                <DockerApplications hosts={hosts} containers={containers} refresh={vi.fn()} />
+              )}
+            />
+          </Router>
+        </DockerHostIdentitiesProvider>
+      ));
+
+      const detailNotice = screen.getByTestId('docker-application-stale-notice');
+      expect(detailNotice.querySelector('[aria-live="off"]')).not.toBeNull();
+      expect(detailNotice).toHaveTextContent('No Docker report for 26m');
+
+      vi.advanceTimersByTime(60_000);
+      expect(detailNotice).toHaveTextContent('No Docker report for 27m');
     } finally {
       vi.useRealTimers();
     }

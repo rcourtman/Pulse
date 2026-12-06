@@ -7,8 +7,14 @@ import { DockerHostIdentitiesProvider, buildDockerHostIdentities } from '../dock
 import { DockerImagesTable } from '../DockerImagesTable';
 import { DockerNetworksTable } from '../DockerNetworksTable';
 import { summarizeStaleDockerSources } from '../DockerNativeTableShared';
+import { DockerServicesTable } from '../DockerServicesTable';
 import { DockerStorageUsageTable } from '../DockerStorageUsageTable';
 import { DockerVolumesTable } from '../DockerVolumesTable';
+
+vi.mock('@/contexts/appRuntime', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/contexts/appRuntime')>()),
+  useWebSocket: () => ({ activeAlerts: {} }),
+}));
 
 vi.mock('@solidjs/router', () => ({
   A: (props: { href: string; class?: string; children?: unknown }) => (
@@ -643,5 +649,183 @@ describe('Docker native table stale banners', () => {
     expect(screen.getByTestId('docker-storage-stale-banner-detail').textContent).toBe(
       'Affected: 1 storage row.',
     );
+  });
+
+  it('ticks row stale cues, attachment states, and open drawer notices live across Docker tables while guarding zero-time', () => {
+    const staleLastSeen = new Date(FIXED_NOW - 25 * 60_000).toISOString();
+    const freshAgentLastSeen = new Date(FIXED_NOW - 5_000).toISOString();
+    const staleSource = {
+      docker: { status: 'stale', lastSeen: staleLastSeen },
+      agent: { status: 'online', lastSeen: freshAgentLastSeen },
+    };
+    const zeroSource = {
+      docker: { status: 'stale', lastSeen: '0001-01-01T00:00:00Z' },
+    };
+    const identities = buildDockerHostIdentities([]);
+
+    // 1. Images table + open drawer notice
+    const staleImg = makeDockerImage({
+      id: 'img-tick',
+      name: 'postgres:16',
+      sourceStatus: staleSource,
+    });
+    const zeroImg = makeDockerImage({
+      id: 'img-zero',
+      name: 'alpine:3',
+      docker: { hostname: 'docker-zero', hostSourceId: 'h-zero', sizeBytes: 10_000_000 },
+      sourceStatus: zeroSource,
+    });
+    const { unmount: unmountImages } = render(() => (
+      <DockerHostIdentitiesProvider value={() => identities}>
+        <DockerImagesTable
+          resources={[staleImg, zeroImg]}
+          emptyIcon={emptyIcon}
+          emptyTitle="No images"
+          emptyDescription="None"
+        />
+      </DockerHostIdentitiesProvider>
+    ));
+
+    const staleImgRow = document.querySelector('[data-docker-image-row="img-tick"]')!;
+    const zeroImgRow = document.querySelector('[data-docker-image-row="img-zero"]')!;
+    expect(staleImgRow.querySelector('[data-docker-stale="image"]')).toHaveTextContent(
+      'Stale data · 25m',
+    );
+    expect(zeroImgRow.querySelector('[data-docker-stale="image"]')?.textContent).toBe('Stale data');
+
+    fireEvent.click(staleImgRow);
+    const imgNotice = screen.getByTestId('docker-stale-readings-notice');
+    expect(imgNotice.querySelector('[aria-live="off"]')).not.toBeNull();
+    expect(imgNotice).toHaveTextContent('No Docker report for 25m');
+
+    vi.advanceTimersByTime(60_000);
+    expect(staleImgRow.querySelector('[data-docker-stale="image"]')).toHaveTextContent(
+      'Stale data · 26m',
+    );
+    expect(imgNotice).toHaveTextContent('No Docker report for 26m');
+    expect(zeroImgRow.querySelector('[data-docker-stale="image"]')?.textContent).toBe('Stale data');
+    unmountImages();
+
+    // 2. Networks table + expanded attachment cards (running-stale & unhealthy-stale)
+    const staleNet = makeDockerNetwork({
+      id: 'net-tick',
+      name: 'billing_net',
+      sourceStatus: staleSource,
+    });
+    const staleRunningCtr = makeDockerContainer({
+      id: 'ctr-run-stale',
+      name: 'billing-api',
+      sourceStatus: staleSource,
+      docker: {
+        hostname: 'docker-1',
+        hostSourceId: 'host-1',
+        containerState: 'running',
+        health: 'healthy',
+        image: 'acme/api:1',
+        networks: [{ name: 'billing_net', ipv4: '172.18.0.10' }],
+      },
+    });
+    const staleUnhealthyCtr = makeDockerContainer({
+      id: 'ctr-bad-stale',
+      name: 'billing-worker',
+      sourceStatus: staleSource,
+      docker: {
+        hostname: 'docker-1',
+        hostSourceId: 'host-1',
+        containerState: 'running',
+        health: 'unhealthy',
+        image: 'acme/worker:1',
+        networks: [{ name: 'billing_net', ipv4: '172.18.0.11' }],
+      },
+    });
+    const { unmount: unmountNetworks } = render(() => (
+      <DockerHostIdentitiesProvider value={() => identities}>
+        <DockerNetworksTable
+          resources={[staleNet]}
+          relatedResources={[staleNet, staleRunningCtr, staleUnhealthyCtr]}
+          emptyIcon={emptyIcon}
+          emptyTitle="No networks"
+          emptyDescription="None"
+        />
+      </DockerHostIdentitiesProvider>
+    ));
+
+    const netRow = document.querySelector('[data-docker-network-row="net-tick"]')!;
+    expect(netRow.querySelector('[data-docker-stale="network"]')).toHaveTextContent(
+      'Stale data · 26m',
+    );
+    fireEvent.click(netRow);
+    const netDetail = document.querySelector('[data-testid="docker-network-detail"]')!;
+    expect(
+      netDetail.querySelector('[data-testid="docker-stale-readings-notice"]'),
+    ).toHaveTextContent('No Docker report for 26m');
+    expect(netDetail.querySelector('[data-docker-attachment-state="warning"]')).toHaveTextContent(
+      'Stale data · 26m',
+    );
+    expect(netDetail.querySelector('[data-docker-stale="network-attachment"]')).toHaveTextContent(
+      'Stale data · 26m',
+    );
+
+    vi.advanceTimersByTime(60_000);
+    expect(netRow.querySelector('[data-docker-stale="network"]')).toHaveTextContent(
+      'Stale data · 27m',
+    );
+    expect(
+      netDetail.querySelector('[data-testid="docker-stale-readings-notice"]'),
+    ).toHaveTextContent('No Docker report for 27m');
+    expect(netDetail.querySelector('[data-docker-attachment-state="warning"]')).toHaveTextContent(
+      'Stale data · 27m',
+    );
+    expect(netDetail.querySelector('[data-docker-stale="network-attachment"]')).toHaveTextContent(
+      'Stale data · 27m',
+    );
+    unmountNetworks();
+
+    // 3. Swarm service row cue + open DockerNativeDetailPanel notice
+    const staleSvc: Resource = {
+      id: 'svc-tick',
+      type: 'docker-service',
+      name: 'payments-api',
+      displayName: 'payments-api',
+      platformId: 'host-1',
+      platformType: 'docker',
+      sourceType: 'agent',
+      status: 'online',
+      lastSeen: FIXED_NOW,
+      sourceStatus: staleSource,
+      docker: {
+        hostname: 'docker-1',
+        hostSourceId: 'host-1',
+        desiredTasks: 2,
+        runningTasks: 2,
+        mode: 'replicated',
+        image: 'acme/payments:1',
+      },
+    };
+    const { unmount: unmountServices } = render(() => (
+      <DockerHostIdentitiesProvider value={() => identities}>
+        <DockerServicesTable
+          resources={[staleSvc]}
+          emptyIcon={emptyIcon}
+          emptyTitle="No services"
+          emptyDescription="None"
+        />
+      </DockerHostIdentitiesProvider>
+    ));
+
+    const svcRow = document.querySelector('[data-docker-service-row="svc-tick"]')!;
+    expect(svcRow.querySelector('[data-docker-stale="service"]')).toHaveTextContent(
+      'Stale data · 27m',
+    );
+    fireEvent.click(svcRow);
+    const svcNotice = screen.getByTestId('docker-stale-readings-notice');
+    expect(svcNotice).toHaveTextContent('No Docker report for 27m');
+
+    vi.advanceTimersByTime(60_000);
+    expect(svcRow.querySelector('[data-docker-stale="service"]')).toHaveTextContent(
+      'Stale data · 28m',
+    );
+    expect(svcNotice).toHaveTextContent('No Docker report for 28m');
+    unmountServices();
   });
 });
