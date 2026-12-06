@@ -43,6 +43,7 @@ func newPlainReportSchedulePersistence(dir string) *ConfigPersistence {
 // guard in (*ConfigPersistence).ReportSchedulesPath and asserts the exact
 // joined path against the persistence's configured directory.
 func TestBranchcov0722PM_ReportSchedulesPath(t *testing.T) {
+	t.Parallel()
 	t.Run("nil receiver returns empty string", func(t *testing.T) {
 		var cp *ConfigPersistence
 		assert.Equal(t, "", cp.ReportSchedulesPath())
@@ -67,6 +68,7 @@ func TestBranchcov0722PM_ReportSchedulesPath(t *testing.T) {
 // decrypt error (crypto non-nil, corrupt ciphertext), generic read error, and
 // the success path round-tripped through Save.
 func TestBranchcov0722PM_LoadReportScheduleStore(t *testing.T) {
+	t.Parallel()
 	t.Run("nil receiver returns empty store and nil error", func(t *testing.T) {
 		var cp *ConfigPersistence
 		store, err := cp.LoadReportScheduleStore()
@@ -223,6 +225,7 @@ func TestBranchcov0722PM_LoadReportScheduleStore(t *testing.T) {
 // write (with normalization observable on disk), the generic write-error wrap,
 // and the missing-parent-directory error arm.
 func TestBranchcov0722PM_SaveReportScheduleStore(t *testing.T) {
+	t.Parallel()
 	t.Run("nil receiver returns not-configured error", func(t *testing.T) {
 		var cp *ConfigPersistence
 		err := cp.SaveReportScheduleStore(EmptyReportScheduleStore())

@@ -244,6 +244,7 @@ func TestPrivateBootstrapRealBusyBoxInput(t *testing.T) {
 }
 
 func TestPrivateBootstrapSignalWaitsForBlockedReader(t *testing.T) {
+	t.Parallel()
 	if runtime.GOOS != "linux" {
 		t.Skip("blocked-reader observation uses Linux process state")
 	}
@@ -320,6 +321,7 @@ func TestPrivateBootstrapStandalonePreferredAndBusyBoxHistory(t *testing.T) {
 }
 
 func TestPrivateBootstrapSinglePrivilegedBody(t *testing.T) {
+	t.Parallel()
 	for _, caller := range portableBootstrapCallers() {
 		t.Run(caller.name, func(t *testing.T) {
 			command := caller.build("private-not-in-command")
@@ -337,6 +339,7 @@ func TestPrivateBootstrapSinglePrivilegedBody(t *testing.T) {
 // The browser uses these actual builder fields, never a handwritten command.
 // All credentials/endpoints here are inert synthetic values, not issued tokens.
 func TestPrivateBootstrapConsumerPayload(t *testing.T) {
+	t.Parallel()
 	const base = "http://127.0.0.1:5237"
 	payload := make(map[string]any)
 	for _, kind := range []string{"pve", "pbs"} {

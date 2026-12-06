@@ -9,6 +9,7 @@ import (
 )
 
 func TestNewRootCommandVersionSkipsRunE(t *testing.T) {
+	t.Parallel()
 	runCalled := false
 	cmd := NewRootCommand(CommandSpec{
 		Use:            "pulse",
@@ -63,6 +64,7 @@ func TestNewRootCommandConfigInfoSkipsRunE(t *testing.T) {
 }
 
 func TestNewRootCommandIncludesFleetConnections(t *testing.T) {
+	t.Parallel()
 	cmd := NewRootCommand(CommandSpec{
 		Use:   "pulse",
 		Short: "Pulse",

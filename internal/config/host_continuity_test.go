@@ -10,6 +10,7 @@ import (
 )
 
 func TestHostContinuityStoreRoundTripAndMatch(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	store := NewHostContinuityStore(dir, nil)
 
@@ -95,6 +96,7 @@ func TestHostContinuityStoreRoundTripAndMatch(t *testing.T) {
 }
 
 func TestHostContinuityStoreMatchPrefersReportingTokenRecord(t *testing.T) {
+	t.Parallel()
 	store := NewHostContinuityStore(t.TempDir(), nil)
 	now := time.Now().UTC().Truncate(time.Second)
 	for _, entry := range []HostContinuityEntry{
@@ -122,6 +124,7 @@ func TestHostContinuityStoreMatchPrefersReportingTokenRecord(t *testing.T) {
 }
 
 func TestHostContinuityStoreRecentEntriesFiltersStaleState(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	store := NewHostContinuityStore(dir, nil)
 
@@ -145,6 +148,7 @@ func TestHostContinuityStoreRecentEntriesFiltersStaleState(t *testing.T) {
 }
 
 func TestHostContinuityStoreRemovalTombstoneRoundTrip(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	store := NewHostContinuityStore(dir, nil)
 	now := time.Now().UTC().Truncate(time.Second)
@@ -209,6 +213,7 @@ func TestHostContinuityStoreRemovalTombstoneRoundTrip(t *testing.T) {
 }
 
 func TestHostContinuityStoreLoadsLegacyEntryWithoutRemoval(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	legacy := []byte(`{"legacy-host":{"hostId":"legacy-host","hostname":"legacy.local","lastSeen":"2026-07-01T12:00:00Z"}}`)
 	if err := os.WriteFile(filepath.Join(dir, "host_continuity.json"), legacy, 0o600); err != nil {
@@ -228,6 +233,7 @@ func TestHostContinuityStoreLoadsLegacyEntryWithoutRemoval(t *testing.T) {
 }
 
 func TestHostContinuityStoreMutationsRollbackWhenPersistenceFails(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	store := NewHostContinuityStore(dir, nil)
 	original := HostContinuityEntry{
@@ -276,6 +282,7 @@ func TestHostContinuityStoreMutationsRollbackWhenPersistenceFails(t *testing.T) 
 }
 
 func TestHostContinuityStoreReportsLoadFailure(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "host_continuity.json"), []byte("{}"), 0o600); err != nil {
 		t.Fatalf("write continuity fixture: %v", err)
@@ -290,6 +297,7 @@ func TestHostContinuityStoreReportsLoadFailure(t *testing.T) {
 }
 
 func TestHostContinuityNodeLinkIntentsPreserveJournal(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	s := NewHostContinuityStore(dir, nil)
 	entry := HostContinuityEntry{HostID: "a", LinkedNodeID: "n", NodeLinkSource: "manual",
@@ -316,6 +324,7 @@ func TestHostContinuityNodeLinkIntentsPreserveJournal(t *testing.T) {
 }
 
 func TestHostContinuityNodeLinkReplacesDormantOwner(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	s := NewHostContinuityStore(dir, nil)
 	if err := s.SetNodeLinkIntents([]HostContinuityEntry{{HostID: "a", LinkedNodeID: "n", NodeLinkSource: "manual"}}); err != nil {

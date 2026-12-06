@@ -8,6 +8,7 @@ import (
 )
 
 func TestGenerateSetupTokenRecord(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 	cfg := &config.Config{
 		DataPath:   tempDir,
@@ -33,6 +34,7 @@ func TestGenerateSetupTokenRecord(t *testing.T) {
 }
 
 func TestConfigHandlersStopEndsSetupTokenCleanup(t *testing.T) {
+	t.Parallel()
 	(&ConfigHandlers{}).Stop() // Handlers built without NewConfigHandlers have no worker.
 
 	h := NewConfigHandlers(nil, nil, nil, nil, nil, nil, false)
@@ -50,6 +52,7 @@ func TestConfigHandlersStopEndsSetupTokenCleanup(t *testing.T) {
 }
 
 func TestRemoveExpiredSetupTokensKeepsLiveTokens(t *testing.T) {
+	t.Parallel()
 	h := NewConfigHandlers(nil, nil, nil, nil, nil, nil, false)
 	t.Cleanup(h.Stop)
 	now := time.Now()

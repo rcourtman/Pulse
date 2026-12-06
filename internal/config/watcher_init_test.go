@@ -11,6 +11,7 @@ import (
 )
 
 func TestNewConfigWatcher_Scenarios(t *testing.T) {
+	t.Parallel()
 	config := &Config{ConfigPath: "/etc/pulse"}
 
 	// Reset mocks after test
@@ -95,6 +96,7 @@ func TestConfigWatcher_Start_Options(t *testing.T) {
 }
 
 func TestConfigWatcher_PollForChanges_Coverage(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 	envPath := filepath.Join(tempDir, ".env")
 	_ = os.WriteFile(envPath, []byte("V1"), 0644)

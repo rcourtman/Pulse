@@ -167,6 +167,7 @@ func TestMultiTenantPersistence_ListOrganizationIDsUsesStorageKeysOnly(t *testin
 }
 
 func TestMultiTenantPersistence_ListOrganizationIDsMissingDirectoryAndFailure(t *testing.T) {
+	t.Parallel()
 	t.Run("missing_directory_has_default_without_writes", func(t *testing.T) {
 		root := filepath.Join(t.TempDir(), "absent")
 		mtp := NewMultiTenantPersistence(root)

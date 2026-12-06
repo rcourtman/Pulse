@@ -14,6 +14,7 @@ import (
 // toggle must survive a PUT that disables it, and the GET projection must
 // report the disabled value back to the form.
 func TestRepro2140VerifySSLPersistsOnUpdate(t *testing.T) {
+	t.Parallel()
 	cfg := &config.Config{
 		DataPath: t.TempDir(),
 		PVEInstances: []config.PVEInstance{{

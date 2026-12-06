@@ -6,6 +6,7 @@ import (
 )
 
 func TestParseAvailabilityCron_ValidAndMatching(t *testing.T) {
+	t.Parallel()
 	sched, err := ParseAvailabilityCron("0 3 * * *")
 	if err != nil {
 		t.Fatalf("ParseAvailabilityCron() unexpected error: %v", err)
@@ -37,6 +38,7 @@ func TestParseAvailabilityCron_ValidAndMatching(t *testing.T) {
 }
 
 func TestParseAvailabilityCron_StepsListsAndSundaySeven(t *testing.T) {
+	t.Parallel()
 	sched, err := ParseAvailabilityCron("*/15 9-17 * * 7")
 	if err != nil {
 		t.Fatalf("ParseAvailabilityCron() unexpected error: %v", err)
@@ -62,6 +64,7 @@ func TestParseAvailabilityCron_StepsListsAndSundaySeven(t *testing.T) {
 }
 
 func TestParseAvailabilityCron_RejectsInvalidExpressions(t *testing.T) {
+	t.Parallel()
 	invalid := []string{
 		"",
 		"* * * *",

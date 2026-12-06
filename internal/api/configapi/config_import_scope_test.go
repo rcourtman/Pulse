@@ -14,6 +14,7 @@ import (
 )
 
 func TestHandleImportConfigTenantWithoutRuntimeDoesNotFallBack(t *testing.T) {
+	t.Parallel()
 	cfg := &config.Config{DataPath: t.TempDir(), PublicURL: "https://default.invalid"}
 	h := newTestConfigHandlers(t, cfg)
 	settings := config.DefaultSystemSettings()
@@ -53,6 +54,7 @@ func TestHandleImportConfigTenantWithoutRuntimeDoesNotFallBack(t *testing.T) {
 }
 
 func TestConfigHandlersTenantManagerReferenceTracksReplacement(t *testing.T) {
+	t.Parallel()
 	first := monitoring.NewMultiTenantMonitor(&config.Config{}, nil, nil)
 	second := monitoring.NewMultiTenantMonitor(&config.Config{}, nil, nil)
 	t.Cleanup(first.Stop)

@@ -292,6 +292,7 @@ func TestIsContainerSSHRestricted(t *testing.T) {
 }
 
 func TestResolveHostnameToIP(t *testing.T) {
+	t.Parallel()
 	if got := resolveHostnameToIP("https://127.0.0.1:8006"); got != "127.0.0.1" {
 		t.Fatalf("expected IP passthrough, got %q", got)
 	}
@@ -307,6 +308,7 @@ func TestResolveHostnameToIP(t *testing.T) {
 }
 
 func TestGetAllNodesForAPI(t *testing.T) {
+	t.Parallel()
 	monitorDisks := true
 	tempEnabled := true
 	cfg := &config.Config{
@@ -404,6 +406,7 @@ func TestGetAllNodesForAPI(t *testing.T) {
 }
 
 func TestHandleGetNodes_ClusterEndpointJSONUsesCanonicalKeys(t *testing.T) {
+	t.Parallel()
 	cfg := &config.Config{
 		DataPath: t.TempDir(),
 		PVEInstances: []config.PVEInstance{
@@ -564,6 +567,7 @@ func TestClusterRedetectionUsesSavedEndpointTrust(t *testing.T) {
 }
 
 func TestHandleRefreshClusterNodes_InvalidNodeType(t *testing.T) {
+	t.Parallel()
 	cfg := &config.Config{DataPath: t.TempDir()}
 	handler := newTestConfigHandlers(t, cfg)
 
@@ -577,6 +581,7 @@ func TestHandleRefreshClusterNodes_InvalidNodeType(t *testing.T) {
 }
 
 func TestHandleTestNodeConfig_InvalidType(t *testing.T) {
+	t.Parallel()
 	cfg := &config.Config{DataPath: t.TempDir()}
 	handler := newTestConfigHandlers(t, cfg)
 
@@ -591,6 +596,7 @@ func TestHandleTestNodeConfig_InvalidType(t *testing.T) {
 }
 
 func TestHandleTestNode_InvalidPath(t *testing.T) {
+	t.Parallel()
 	cfg := &config.Config{DataPath: t.TempDir()}
 	handler := newTestConfigHandlers(t, cfg)
 
@@ -604,6 +610,7 @@ func TestHandleTestNode_InvalidPath(t *testing.T) {
 }
 
 func TestGetNodeStatus_RecentlyAutoRegistered(t *testing.T) {
+	t.Parallel()
 	cfg := &config.Config{DataPath: t.TempDir()}
 	handler := newTestConfigHandlers(t, cfg)
 
@@ -677,6 +684,7 @@ func TestHandleGetSystemSettings_ConfigOverrides(t *testing.T) {
 }
 
 func TestHandleGetMockMode(t *testing.T) {
+	t.Parallel()
 	prevConfig := mock.GetConfig()
 	prevEnabled := mock.IsMockEnabled()
 	t.Cleanup(func() {
@@ -719,6 +727,7 @@ func TestHandleGetMockMode(t *testing.T) {
 }
 
 func TestHandleUpdateMockMode_InvokesChangeHook(t *testing.T) {
+	t.Parallel()
 	prevEnabled := mock.IsMockEnabled()
 	t.Cleanup(func() {
 		if err := mock.SetEnabled(prevEnabled); err != nil {
@@ -750,6 +759,7 @@ func TestHandleUpdateMockMode_InvokesChangeHook(t *testing.T) {
 }
 
 func TestHandleAgentInstallCommand(t *testing.T) {
+	t.Parallel()
 	cfg := &config.Config{DataPath: t.TempDir(), AuthUser: "admin", AuthPass: "hashed-password"}
 	handler := newTestConfigHandlers(t, cfg)
 
@@ -790,6 +800,7 @@ func TestHandleAgentInstallCommand(t *testing.T) {
 // The endpoint also mints host agent tokens. Its refusal used to name only
 // the Proxmox types, which sent a scripted install to build a token by hand.
 func TestHandleAgentInstallCommand_UnknownTypeNamesHost(t *testing.T) {
+	t.Parallel()
 	cfg := &config.Config{DataPath: t.TempDir(), AuthUser: "admin", AuthPass: "hashed-password"}
 	handler := newTestConfigHandlers(t, cfg)
 
@@ -812,6 +823,7 @@ func TestHandleAgentInstallCommand_UnknownTypeNamesHost(t *testing.T) {
 }
 
 func TestHandleAgentInstallCommand_InsecureHTTPS(t *testing.T) {
+	t.Parallel()
 	cfg := &config.Config{DataPath: t.TempDir(), AuthUser: "admin", AuthPass: "hashed-password"}
 	handler := newTestConfigHandlers(t, cfg)
 
@@ -839,6 +851,7 @@ func TestHandleAgentInstallCommand_InsecureHTTPS(t *testing.T) {
 }
 
 func TestHandleAgentInstallCommand_OmitsTokenWhenAuthOptional(t *testing.T) {
+	t.Parallel()
 	cfg := &config.Config{DataPath: t.TempDir()}
 	handler := newTestConfigHandlers(t, cfg)
 
@@ -868,6 +881,7 @@ func TestHandleAgentInstallCommand_OmitsTokenWhenAuthOptional(t *testing.T) {
 }
 
 func TestHandleAgentInstallCommand_NormalizesType(t *testing.T) {
+	t.Parallel()
 	cfg := &config.Config{DataPath: t.TempDir(), AuthUser: "admin", AuthPass: "hashed-password"}
 	handler := newTestConfigHandlers(t, cfg)
 
@@ -891,6 +905,7 @@ func TestHandleAgentInstallCommand_NormalizesType(t *testing.T) {
 }
 
 func TestHandleAgentInstallCommand_CustomAgentURLOverride(t *testing.T) {
+	t.Parallel()
 	cfg := &config.Config{DataPath: t.TempDir(), AuthUser: "admin", AuthPass: "hashed-password"}
 	handler := newTestConfigHandlers(t, cfg)
 
@@ -933,6 +948,7 @@ func TestHandleAgentInstallCommand_CustomAgentURLOverride(t *testing.T) {
 }
 
 func TestHandleAgentInstallCommand_RejectsInvalidAgentURLWithoutMintingToken(t *testing.T) {
+	t.Parallel()
 	cases := []string{
 		`{"type":"pve","agentUrl":"ftp://pulse.lan:7655"}`,
 		`{"type":"pve","agentUrl":"pulse.lan:7655"}`,

@@ -11,6 +11,7 @@ import (
 // leaves the destination's API token inventory and SSO configuration as saved;
 // the default import still replaces both.
 func TestImportConfigKeepAccessCredentials(t *testing.T) {
+	t.Parallel()
 	const passphrase = "access-credential-passphrase"
 
 	sso := func(id string) *config.SSOConfig {

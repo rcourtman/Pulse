@@ -25,6 +25,7 @@ import (
 )
 
 func TestSaveAlertConfig_PreservesStorageOverrideHysteresis(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 	cp := config.NewConfigPersistence(tempDir)
 	if err := cp.EnsureConfigDir(); err != nil {
@@ -67,6 +68,7 @@ func TestSaveAlertConfig_PreservesStorageOverrideHysteresis(t *testing.T) {
 }
 
 func TestSaveAlertConfig_DoesNotOverwriteExistingClear(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 	cp := config.NewConfigPersistence(tempDir)
 	if err := cp.EnsureConfigDir(); err != nil {
@@ -103,6 +105,7 @@ func TestSaveAlertConfig_DoesNotOverwriteExistingClear(t *testing.T) {
 }
 
 func TestSaveAlertConfig_NormalizesAgentDefaults(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 	cp := config.NewConfigPersistence(tempDir)
 	if err := cp.EnsureConfigDir(); err != nil {
@@ -147,6 +150,7 @@ func TestSaveAlertConfig_NormalizesAgentDefaults(t *testing.T) {
 }
 
 func TestSaveAlertConfig_NormalizesAgentDefaultsClear(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 	cp := config.NewConfigPersistence(tempDir)
 	if err := cp.EnsureConfigDir(); err != nil {
@@ -190,6 +194,7 @@ func TestSaveAlertConfig_NormalizesAgentDefaultsClear(t *testing.T) {
 // below its trigger, never fall back to the factory clear: a 1% Machines CPU
 // default used to store {trigger: 1, clear: 75}.
 func TestSaveAlertConfig_LowTriggerKeepsClearBelowTrigger(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 	cp := config.NewConfigPersistence(tempDir)
 	if err := cp.EnsureConfigDir(); err != nil {
@@ -255,6 +260,7 @@ func TestSaveAlertConfig_LowTriggerKeepsClearBelowTrigger(t *testing.T) {
 // An alerts.json written before the fix holds a clear above its trigger; it
 // loads repaired rather than serving the factory clear back to the UI.
 func TestLoadAlertConfig_RepairsStoredClearAboveTrigger(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 	cp := config.NewConfigPersistence(tempDir)
 	if err := cp.EnsureConfigDir(); err != nil {
@@ -306,6 +312,7 @@ func TestLoadAlertConfig_RepairsStoredClearAboveTrigger(t *testing.T) {
 // Host Agent thresholds to 0 is preserved (fixes GitHub issue #864).
 // Setting a threshold to 0 should disable alerting for that metric.
 func TestSaveAlertConfig_AgentDefaultsZeroDisablesAlerting(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 	cp := config.NewConfigPersistence(tempDir)
 	if err := cp.EnsureConfigDir(); err != nil {
@@ -355,6 +362,7 @@ func TestSaveAlertConfig_AgentDefaultsZeroDisablesAlerting(t *testing.T) {
 // TestSaveAlertConfig_StorageDefaultZeroDisablesAlerting verifies that setting
 // StorageDefault threshold to 0 is preserved to disable storage alerting.
 func TestSaveAlertConfig_StorageDefaultZeroDisablesAlerting(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 	cp := config.NewConfigPersistence(tempDir)
 	if err := cp.EnsureConfigDir(); err != nil {
@@ -388,6 +396,7 @@ func TestSaveAlertConfig_StorageDefaultZeroDisablesAlerting(t *testing.T) {
 // TestSaveAlertConfig_NodeTemperatureZeroDisablesAlerting verifies that setting
 // NodeDefaults.Temperature threshold to 0 is preserved to disable temperature alerting.
 func TestSaveAlertConfig_NodeTemperatureZeroDisablesAlerting(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 	cp := config.NewConfigPersistence(tempDir)
 	if err := cp.EnsureConfigDir(); err != nil {
@@ -427,6 +436,7 @@ func TestSaveAlertConfig_NodeTemperatureZeroDisablesAlerting(t *testing.T) {
 // TestSaveAlertConfig_AllThresholdsZeroDisablesAlerting is a comprehensive test
 // verifying that all threshold types can be set to 0 to disable alerting.
 func TestSaveAlertConfig_AllThresholdsZeroDisablesAlerting(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 	cp := config.NewConfigPersistence(tempDir)
 	if err := cp.EnsureConfigDir(); err != nil {
@@ -475,6 +485,7 @@ func TestSaveAlertConfig_AllThresholdsZeroDisablesAlerting(t *testing.T) {
 }
 
 func TestAlertConfigPersistenceNormalizesDockerIgnoredPrefixes(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 	cp := config.NewConfigPersistence(tempDir)
 	if err := cp.EnsureConfigDir(); err != nil {
@@ -508,6 +519,7 @@ func TestAlertConfigPersistenceNormalizesDockerIgnoredPrefixes(t *testing.T) {
 }
 
 func TestLoadAlertConfigAppliesDefaults(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 	cp := config.NewConfigPersistence(tempDir)
 	if err := cp.EnsureConfigDir(); err != nil {
@@ -594,6 +606,7 @@ func TestLoadAlertConfigAppliesDefaults(t *testing.T) {
 }
 
 func TestAppriseConfigPersistence(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 	cp := config.NewConfigPersistence(tempDir)
 	if err := cp.EnsureConfigDir(); err != nil {
@@ -1214,6 +1227,7 @@ func TestImportAcceptsVersion40Bundle(t *testing.T) {
 }
 
 func TestLoadNodesConfigNormalizesPVEHostsAndClusterEndpoints(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 	cp := config.NewConfigPersistence(tempDir)
 	if err := cp.EnsureConfigDir(); err != nil {
@@ -1447,6 +1461,7 @@ func assertJSONEqual(t *testing.T, got interface{}, want interface{}, context st
 // ============================================================================
 
 func TestLoadAPITokensErrorInvalidJSON(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 	cp := config.NewConfigPersistence(tempDir)
 	if err := cp.EnsureConfigDir(); err != nil {
@@ -1466,6 +1481,7 @@ func TestLoadAPITokensErrorInvalidJSON(t *testing.T) {
 }
 
 func TestLoadAPITokensEmptyFile(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 	cp := config.NewConfigPersistence(tempDir)
 	if err := cp.EnsureConfigDir(); err != nil {
@@ -1489,6 +1505,7 @@ func TestLoadAPITokensEmptyFile(t *testing.T) {
 }
 
 func TestLoadAPITokensFileNotExist(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 	cp := config.NewConfigPersistence(tempDir)
 	if err := cp.EnsureConfigDir(); err != nil {
@@ -1507,6 +1524,7 @@ func TestLoadAPITokensFileNotExist(t *testing.T) {
 }
 
 func TestLoadAPITokens_MigratesPlaintextHashedFile(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 	cp := config.NewConfigPersistence(tempDir)
 	if err := cp.EnsureConfigDir(); err != nil {
@@ -1568,6 +1586,7 @@ func TestLoadAPITokens_MigratesPlaintextHashedFile(t *testing.T) {
 }
 
 func TestLoadAPITokens_CanonicalizesLegacyHostAgentScopeAliases(t *testing.T) {
+	t.Parallel()
 	cp := config.NewConfigPersistence(t.TempDir())
 
 	legacy := []config.APITokenRecord{{
@@ -1596,6 +1615,7 @@ func TestLoadAPITokens_CanonicalizesLegacyHostAgentScopeAliases(t *testing.T) {
 }
 
 func TestLoadEmailConfigErrorInvalidJSON(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 	cp := config.NewConfigPersistence(tempDir)
 	if err := cp.EnsureConfigDir(); err != nil {
@@ -1615,6 +1635,7 @@ func TestLoadEmailConfigErrorInvalidJSON(t *testing.T) {
 }
 
 func TestLoadEmailConfigFileNotExist(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 	cp := config.NewConfigPersistence(tempDir)
 	if err := cp.EnsureConfigDir(); err != nil {
@@ -1639,6 +1660,7 @@ func TestLoadEmailConfigFileNotExist(t *testing.T) {
 }
 
 func TestLoadEmailConfig_EncryptedRoundTrip(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 	cp := config.NewConfigPersistence(tempDir)
 	if err := cp.EnsureConfigDir(); err != nil {
@@ -1703,6 +1725,7 @@ func TestLoadEmailConfig_EncryptedRoundTrip(t *testing.T) {
 }
 
 func TestLoadEmailConfig_MigratesPlaintextFile(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 	cp := config.NewConfigPersistence(tempDir)
 	emailFile := filepath.Join(tempDir, "email.enc")
@@ -1746,6 +1769,7 @@ func TestLoadEmailConfig_MigratesPlaintextFile(t *testing.T) {
 }
 
 func TestLoadWebhooksErrorInvalidJSON(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 	cp := config.NewConfigPersistence(tempDir)
 	if err := cp.EnsureConfigDir(); err != nil {
@@ -1765,6 +1789,7 @@ func TestLoadWebhooksErrorInvalidJSON(t *testing.T) {
 }
 
 func TestLoadWebhooksFileNotExist(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 	cp := config.NewConfigPersistence(tempDir)
 	if err := cp.EnsureConfigDir(); err != nil {
@@ -1783,6 +1808,7 @@ func TestLoadWebhooksFileNotExist(t *testing.T) {
 }
 
 func TestLoadWebhooksMigrationFromLegacyFile(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 	cp := config.NewConfigPersistence(tempDir)
 	if err := cp.EnsureConfigDir(); err != nil {
@@ -1854,6 +1880,7 @@ func TestLoadWebhooksMigrationFromLegacyFile(t *testing.T) {
 }
 
 func TestLoadWebhooksMigrationFromUnencryptedEncFile(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 	cp := config.NewConfigPersistence(tempDir)
 	if err := cp.EnsureConfigDir(); err != nil {
@@ -1922,6 +1949,7 @@ func TestLoadWebhooksMigrationFromUnencryptedEncFile(t *testing.T) {
 }
 
 func TestLoadWebhooksLegacyFileInvalidJSON(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 	cp := config.NewConfigPersistence(tempDir)
 	if err := cp.EnsureConfigDir(); err != nil {
@@ -1946,6 +1974,7 @@ func TestLoadWebhooksLegacyFileInvalidJSON(t *testing.T) {
 }
 
 func TestLoadNodesConfigEmptyArrays(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 	cp := config.NewConfigPersistence(tempDir)
 	if err := cp.EnsureConfigDir(); err != nil {
@@ -1977,6 +2006,7 @@ func TestLoadNodesConfigEmptyArrays(t *testing.T) {
 }
 
 func TestLoadNodesConfigMissingFields(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 	cp := config.NewConfigPersistence(tempDir)
 	if err := cp.EnsureConfigDir(); err != nil {
@@ -2019,6 +2049,7 @@ func TestLoadNodesConfigMissingFields(t *testing.T) {
 }
 
 func TestLoadNodesConfigCorruptedRecoversWithEmptyConfig(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 	cp := config.NewConfigPersistence(tempDir)
 	if err := cp.EnsureConfigDir(); err != nil {
@@ -2048,6 +2079,7 @@ func TestLoadNodesConfigCorruptedRecoversWithEmptyConfig(t *testing.T) {
 }
 
 func TestLoadNodesConfigFileNotExist(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 	cp := config.NewConfigPersistence(tempDir)
 	if err := cp.EnsureConfigDir(); err != nil {
@@ -2069,6 +2101,7 @@ func TestLoadNodesConfigFileNotExist(t *testing.T) {
 }
 
 func TestLoadNodesConfig_PBSTokenClearing(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 	cp := config.NewConfigPersistence(tempDir)
 	if err := cp.EnsureConfigDir(); err != nil {
@@ -2116,6 +2149,7 @@ func TestLoadNodesConfig_PBSTokenClearing(t *testing.T) {
 }
 
 func TestLoadNodesConfig_PBSHostNormalization(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 	cp := config.NewConfigPersistence(tempDir)
 	if err := cp.EnsureConfigDir(); err != nil {
@@ -2153,6 +2187,7 @@ func TestLoadNodesConfig_PBSHostNormalization(t *testing.T) {
 }
 
 func TestLoadNodesConfig_PMGTokenClearing(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 	cp := config.NewConfigPersistence(tempDir)
 	if err := cp.EnsureConfigDir(); err != nil {
@@ -2199,6 +2234,7 @@ func TestLoadNodesConfig_PMGTokenClearing(t *testing.T) {
 }
 
 func TestLoadNodesConfig_PMGHostNormalization(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 	cp := config.NewConfigPersistence(tempDir)
 	if err := cp.EnsureConfigDir(); err != nil {
@@ -2240,6 +2276,7 @@ func TestLoadNodesConfig_PMGHostNormalization(t *testing.T) {
 // the empty config protection path untestable without first fixing the bug.
 
 func TestSaveNodesConfigAllowEmpty_PermitsEmptyConfig(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 	cp := config.NewConfigPersistence(tempDir)
 	if err := cp.EnsureConfigDir(); err != nil {
@@ -2276,6 +2313,7 @@ func TestSaveNodesConfigAllowEmpty_PermitsEmptyConfig(t *testing.T) {
 }
 
 func TestCleanupOldBackupsNonExistentDirectory(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 	cp := config.NewConfigPersistence(tempDir)
 	if err := cp.EnsureConfigDir(); err != nil {
@@ -2311,6 +2349,7 @@ func TestCleanupOldBackupsNonExistentDirectory(t *testing.T) {
 }
 
 func TestCleanupOldBackupsMultipleFiles(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 	cp := config.NewConfigPersistence(tempDir)
 	if err := cp.EnsureConfigDir(); err != nil {
@@ -2375,6 +2414,7 @@ func TestCleanupOldBackupsMultipleFiles(t *testing.T) {
 }
 
 func TestLoadAppriseConfigErrorInvalidJSON(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 	cp := config.NewConfigPersistence(tempDir)
 	if err := cp.EnsureConfigDir(); err != nil {
@@ -2394,6 +2434,7 @@ func TestLoadAppriseConfigErrorInvalidJSON(t *testing.T) {
 }
 
 func TestLoadAppriseConfigFileNotExist(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 	cp := config.NewConfigPersistence(tempDir)
 	if err := cp.EnsureConfigDir(); err != nil {
@@ -2418,6 +2459,7 @@ func TestLoadAppriseConfigFileNotExist(t *testing.T) {
 }
 
 func TestLoadAppriseConfig_MigratesPlaintextFile(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 	cp := config.NewConfigPersistence(tempDir)
 	appriseFile := filepath.Join(tempDir, "apprise.enc")
@@ -2459,6 +2501,7 @@ func TestLoadAppriseConfig_MigratesPlaintextFile(t *testing.T) {
 }
 
 func TestLoadAlertConfigErrorInvalidJSON(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 	cp := config.NewConfigPersistence(tempDir)
 	if err := cp.EnsureConfigDir(); err != nil {
@@ -2478,6 +2521,7 @@ func TestLoadAlertConfigErrorInvalidJSON(t *testing.T) {
 }
 
 func TestLoadSystemSettingsErrorInvalidJSON(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 	cp := config.NewConfigPersistence(tempDir)
 	if err := cp.EnsureConfigDir(); err != nil {
@@ -2497,6 +2541,7 @@ func TestLoadSystemSettingsErrorInvalidJSON(t *testing.T) {
 }
 
 func TestLoadSystemSettingsFileNotExist(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 	cp := config.NewConfigPersistence(tempDir)
 	if err := cp.EnsureConfigDir(); err != nil {
@@ -2515,6 +2560,7 @@ func TestLoadSystemSettingsFileNotExist(t *testing.T) {
 }
 
 func TestLoadNodesConfig_PreservesExplicitlyDisabledPVEBackups(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 	cp := config.NewConfigPersistence(tempDir)
 	if err := cp.EnsureConfigDir(); err != nil {
@@ -2552,6 +2598,7 @@ func TestLoadNodesConfig_PreservesExplicitlyDisabledPVEBackups(t *testing.T) {
 }
 
 func TestLoadNodesConfig_DefaultsMissingLegacyCollectionFields(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 	cp := config.NewConfigPersistence(tempDir)
 	if err := cp.EnsureConfigDir(); err != nil {
@@ -2580,6 +2627,7 @@ func TestLoadNodesConfig_DefaultsMissingLegacyCollectionFields(t *testing.T) {
 }
 
 func TestLoadNodesConfig_PreservesExplicitlyDisabledPBSCollection(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 	cp := config.NewConfigPersistence(tempDir)
 	if err := cp.EnsureConfigDir(); err != nil {
@@ -2618,6 +2666,7 @@ func TestLoadNodesConfig_PreservesExplicitlyDisabledPBSCollection(t *testing.T) 
 }
 
 func TestLoadAlertConfig_RecoversLegacyFlappingAndTTLDefaults(t *testing.T) {
+	t.Parallel()
 	t.Run("missing hygiene fields get factory defaults", func(t *testing.T) {
 		tempDir := t.TempDir()
 		cp := config.NewConfigPersistence(tempDir)

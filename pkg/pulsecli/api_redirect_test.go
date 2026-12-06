@@ -76,6 +76,7 @@ func recordCLIRedirectRequest(r *http.Request) cliRedirectRequest {
 }
 
 func TestCLIAPICommandsKeepRedirectsWithinOrigin(t *testing.T) {
+	t.Parallel()
 	for _, injected := range []bool{false, true} {
 		for _, command := range cliRedirectCommands() {
 			for _, status := range []int{301, 302, 303, 307, 308} {
@@ -137,6 +138,7 @@ func TestCLIAPICommandsKeepRedirectsWithinOrigin(t *testing.T) {
 }
 
 func TestCLIAPICommandsPreserveSameOriginTLSRedirects(t *testing.T) {
+	t.Parallel()
 	for _, command := range cliRedirectCommands() {
 		for _, status := range []int{307, 308} {
 			t.Run(fmt.Sprintf("%s/%d", command.name, status), func(t *testing.T) {

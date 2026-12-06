@@ -12,6 +12,7 @@ import (
 )
 
 func TestConfigExportFileRejectsFIFO(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	path := filepath.Join(dir, "backup.enc")
 	require.NoError(t, unix.Mkfifo(path, 0o600))

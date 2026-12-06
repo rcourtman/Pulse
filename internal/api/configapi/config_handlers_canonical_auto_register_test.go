@@ -1145,6 +1145,7 @@ func TestHandleCanonicalAutoRegisterReturnsCanonicalStoredNodeIdentity(t *testin
 }
 
 func TestBuildAutoRegisterEventDataUsesCanonicalAutoRegisterTokenIdentity(t *testing.T) {
+	t.Parallel()
 	req := &AutoRegisterRequest{
 		Type:       "pbs",
 		Source:     "agent",
@@ -1168,6 +1169,7 @@ func TestBuildAutoRegisterEventDataUsesCanonicalAutoRegisterTokenIdentity(t *tes
 }
 
 func TestAutoRegisterWebSocketEventTypeDistinguishesCreatedFromExistingRefresh(t *testing.T) {
+	t.Parallel()
 	if got := autoRegisterWebSocketEventType(true); got != "node_auto_registered" {
 		t.Fatalf("created event type = %q, want node_auto_registered", got)
 	}
