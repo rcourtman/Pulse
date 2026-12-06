@@ -480,6 +480,14 @@ export const TrueNASStorageTopologyTable: Component<{
   const hasStaleDisplayedRows = createMemo(() =>
     sortedRows().some((row) => Boolean(getTrueNASStaleNotice(row.resource))),
   );
+  const hasLiveStaleAge = createMemo(() =>
+    sortedRows().some(
+      (row) => typeof getTrueNASStaleNotice(row.resource)?.lastReadingMs === 'number',
+    ),
+  );
+  const readStaleNow = createMemo<() => number | undefined>(() =>
+    hasLiveStaleAge() ? useRelativeTimeNow() : () => undefined,
+  );
   const staleDisplayedSystems = createMemo<StaleSourceItem[]>(() => {
     if (!hasStaleDisplayedRows()) return [];
     const resourceById = new Map<string, Resource>();
@@ -664,8 +672,13 @@ export const TrueNASStorageTopologyTable: Component<{
                 getSimpleStatusIndicator(
                   getTrueNASStorageDotStatus(resource(), getTrueNASDiskTemperatureThresholds),
                 );
+              const staleNotice = () => getTrueNASStaleNotice(resource(), readStaleNow()());
               const issue = createMemo(() =>
-                getTrueNASStorageIssue(resource(), getTrueNASDiskTemperatureThresholds),
+                getTrueNASStorageIssue(
+                  resource(),
+                  getTrueNASDiskTemperatureThresholds,
+                  readStaleNow()(),
+                ),
               );
               const isExpanded = () => drawer.isExpanded(resource());
               return (
@@ -695,10 +708,7 @@ export const TrueNASStorageTopologyTable: Component<{
                           >
                             {name()}
                           </div>
-                          <TrueNASStaleBadge
-                            notice={getTrueNASStaleNotice(resource())}
-                            attr="storage"
-                          />
+                          <TrueNASStaleBadge notice={staleNotice()} attr="storage" />
                         </div>
                       </TrueNASRowLead>
                     </TableCell>

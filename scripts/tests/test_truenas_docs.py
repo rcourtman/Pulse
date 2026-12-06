@@ -384,8 +384,12 @@ class TrueNASDocsTest(unittest.TestCase):
         model = (
             ROOT / "frontend-modern/src/features/truenas/truenasPageModel.ts"
         ).read_text(encoding="utf-8")
-        self.assertIn('compact="Stale" full="Stale data"', table)
-        self.assertIn("detailRow('Status', staleNotice.badge, { tone: 'warning' })", table)
+        self.assertIn('compact="Stale"', table)
+        self.assertIn("full={staleBadgeLabel()}", table)
+        self.assertIn(
+            "detailRow('Status', formatTrueNASStaleBadge(staleNotice), { tone: 'warning' })",
+            table,
+        )
         self.assertIn("detailRow('Last reported', outcomeLabel, { tone: outcomeTone(point) })", table)
         self.assertIn("point.details?.connectionId", model)
         self.assertIn("point.providerScope", model)

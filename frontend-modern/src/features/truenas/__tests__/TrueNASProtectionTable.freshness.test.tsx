@@ -777,4 +777,92 @@ describe('TrueNASProtectionTable stale-reading UI', () => {
       vi.useRealTimers();
     }
   });
+
+  it('ticks stale protection badges, Failed+Stale cues, and open drawer notices live with aria-live="off"', async () => {
+    const baseNow = Date.UTC(2026, 11, 6, 12, 0, 0);
+    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'], now: baseNow });
+    try {
+      const staleNas = makeSystem({
+        id: 'truenas:agent:system:conn-tick',
+        name: 'nas-tick',
+        displayName: 'nas-tick',
+        agent: { agentId: 'conn-tick', hostname: 'nas-tick' },
+        truenas: { hostname: 'nas-tick' },
+        lastSeen: baseNow - 5 * 1000,
+        sourceStatus: {
+          agent: { status: 'online', lastSeen: new Date(baseNow - 5 * 1000).toISOString() },
+          truenas: {
+            status: 'error',
+            error: 'API connection refused',
+            lastSeen: new Date(baseNow - 25 * 60 * 1000).toISOString(),
+          },
+        },
+      });
+      const okPoint = makePoint({
+        id: 'snap-tick-ok',
+        kind: 'snapshot',
+        mode: 'snapshot',
+        outcome: 'success',
+        display: { itemLabel: 'tank/apps', nodeHostLabel: 'nas-tick' },
+        details: { connectionId: 'conn-tick', hostname: 'nas-tick', dataset: 'tank/apps' },
+      });
+      const failedPoint = makePoint({
+        id: 'rep-tick-failed',
+        kind: 'backup',
+        mode: 'remote',
+        outcome: 'failed',
+        display: { itemLabel: 'tank/archive', nodeHostLabel: 'nas-tick' },
+        details: { connectionId: 'conn-tick', hostname: 'nas-tick', taskName: 'rep-archive' },
+      });
+
+      renderInRouter(() => (
+        <TrueNASProtectionTable
+          points={[okPoint, failedPoint]}
+          systems={[staleNas]}
+          emptyIcon={<span />}
+          emptyTitle="No protection"
+          emptyDescription="No protection"
+        />
+      ));
+
+      const okRow = document.querySelector('[data-truenas-protection-row="snap-tick-ok"]')!;
+      const failedRow = document.querySelector('[data-truenas-protection-row="rep-tick-failed"]')!;
+      expect(okRow.querySelector('[data-truenas-protection-stale-badge="true"]')).toHaveTextContent(
+        'Stale data · 25m',
+      );
+      expect(
+        failedRow.querySelector('[data-truenas-protection-stale-cue="true"]'),
+      ).toHaveTextContent('Stale data · 25m');
+
+      await fireEvent.click(okRow);
+      const detail = within(screen.getByTestId('truenas-protection-detail'));
+      const drawerNotice = detail.getByTestId('truenas-protection-stale-notice');
+      expect(drawerNotice).toHaveTextContent(
+        'TrueNAS collection error: API connection refused (last report 25m ago).',
+      );
+      expect(drawerNotice.querySelector('p[aria-live="off"]')).toHaveTextContent(
+        'TrueNAS collection error: API connection refused (last report 25m ago).',
+      );
+      expect(detail.getByText('Status', { exact: true }).closest('tr')).toHaveTextContent(
+        'Stale data · 25m',
+      );
+
+      vi.advanceTimersByTime(60 * 1000);
+
+      expect(okRow.querySelector('[data-truenas-protection-stale-badge="true"]')).toHaveTextContent(
+        'Stale data · 26m',
+      );
+      expect(
+        failedRow.querySelector('[data-truenas-protection-stale-cue="true"]'),
+      ).toHaveTextContent('Stale data · 26m');
+      expect(drawerNotice.querySelector('p[aria-live="off"]')).toHaveTextContent(
+        'TrueNAS collection error: API connection refused (last report 26m ago).',
+      );
+      expect(detail.getByText('Status', { exact: true }).closest('tr')).toHaveTextContent(
+        'Stale data · 26m',
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

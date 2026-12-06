@@ -304,4 +304,74 @@ describe('TrueNASSystemsTable', () => {
     ).not.toBeNull();
     expect(container.querySelector('[data-truenas-system-row="truenas-fresh"]')).toBeNull();
   });
+
+  it('ticks stale system silence ages live from sourceStatus.truenas.lastSeen and guards Go zero-time and linked-agent lastSeen', () => {
+    const baseNow = Date.UTC(2026, 11, 6, 12, 0, 0);
+    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'], now: baseNow });
+    try {
+      const staleSystem = makeSystem({
+        id: 'nas-ticking',
+        name: 'nas-ticking',
+        lastSeen: baseNow - 5 * 1000,
+        sourceStatus: {
+          agent: { status: 'online', lastSeen: new Date(baseNow - 5 * 1000).toISOString() },
+          truenas: {
+            status: 'error',
+            error: 'API timeout',
+            lastSeen: new Date(baseNow - 25 * 60 * 1000).toISOString(),
+          },
+        },
+      });
+      const zeroTimeSystem = makeSystem({
+        id: 'nas-zero',
+        name: 'nas-zero',
+        lastSeen: baseNow - 5 * 1000,
+        sourceStatus: {
+          truenas: {
+            status: 'stale',
+            lastSeen: '0001-01-01T00:00:00Z',
+          },
+        },
+      });
+
+      const { container } = render(() => (
+        <TrueNASSystemsTable
+          systems={[staleSystem, zeroTimeSystem]}
+          scope={[staleSystem, zeroTimeSystem]}
+          emptyIcon={<span />}
+          emptyTitle="No systems"
+          emptyDescription="No systems"
+          showToolbar={false}
+        />
+      ));
+
+      const tickingCue = container.querySelector(
+        '[data-truenas-system-row="nas-ticking"] [data-truenas-system-stale="true"]',
+      );
+      expect(tickingCue).toHaveTextContent('Stale · 25m');
+      expect(tickingCue).toHaveTextContent('Stale data · 25m');
+      expect(tickingCue).toHaveAttribute(
+        'title',
+        'TrueNAS collection error: API timeout (last report 25m ago)',
+      );
+
+      const zeroCue = container.querySelector(
+        '[data-truenas-system-row="nas-zero"] [data-truenas-system-stale="true"]',
+      );
+      expect(zeroCue).toHaveTextContent(/^Stale data$/);
+      expect(zeroCue).toHaveAttribute('title', 'TrueNAS has not updated this recently');
+
+      vi.advanceTimersByTime(60 * 1000);
+
+      expect(tickingCue).toHaveTextContent('Stale · 26m');
+      expect(tickingCue).toHaveTextContent('Stale data · 26m');
+      expect(tickingCue).toHaveAttribute(
+        'title',
+        'TrueNAS collection error: API timeout (last report 26m ago)',
+      );
+      expect(zeroCue).toHaveTextContent(/^Stale data$/);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

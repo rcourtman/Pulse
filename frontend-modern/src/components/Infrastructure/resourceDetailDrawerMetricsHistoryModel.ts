@@ -246,11 +246,13 @@ const isTrueNASScopedResource = (resource: Resource): boolean =>
 
 const getRetainedTrueNASReading = (
   resource: Resource,
-): { kind: 'system' | 'storage' | 'disk'; message: string } | null => {
+  nowMs?: number,
+): { kind: 'system' | 'storage' | 'disk'; message: string; hasLiveAge: boolean } | null => {
   if (!isTrueNASScopedResource(resource)) return null;
-  const stale = getTrueNASStaleNotice(resource);
+  const stale = getTrueNASStaleNotice(resource, nowMs);
   if (!stale) return null;
   const message = ensureStaleNoticeSentence(stale.detail);
+  const hasLiveAge = typeof stale.lastReadingMs === 'number';
   if (isTrueNASSystemResource(resource)) {
     // Keep live Pulse-agent host metrics flowing when only the TrueNAS API
     // stalled, unless backend health itself marked the system stale.
@@ -260,13 +262,13 @@ const getRetainedTrueNASReading = (
     ) {
       return null;
     }
-    return { kind: 'system', message };
+    return { kind: 'system', message, hasLiveAge };
   }
   if (resource.type === 'storage' || resource.type === 'pool' || resource.type === 'dataset') {
-    return { kind: 'storage', message };
+    return { kind: 'storage', message, hasLiveAge };
   }
   if (resource.type === 'physical_disk') {
-    return { kind: 'disk', message };
+    return { kind: 'disk', message, hasLiveAge };
   }
   return null;
 };
@@ -282,20 +284,23 @@ const isVmwareScopedStorage = (resource: Resource): boolean =>
     Boolean(resource.sourceStatus?.['vmware-vsphere']) ||
     Boolean(getResourceSourceStatus(resource, 'vmware-vsphere')));
 
-const getRetainedVcenterReading = (resource: Resource) => {
+const getRetainedVcenterReading = (resource: Resource, nowMs?: number) => {
   const isHost =
     resource.type === 'agent' &&
     (resource.platformType === 'vmware-vsphere' || Boolean(resource.vmware));
   if (!isHost && !isVmwareScopedStorage(resource)) return null;
-  const stale = getVmwareStaleNotice(resource);
-  return stale
-    ? {
-        isHost,
-        message: stale.error
-          ? `${stale.detail}.`
-          : `vCenter has not updated this ${isHost ? 'host' : 'datastore'} recently.`,
-      }
-    : null;
+  const stale = getVmwareStaleNotice(resource, nowMs);
+  if (!stale) return null;
+  const message = stale.error
+    ? ensureStaleNoticeSentence(stale.detail)
+    : stale.age
+      ? `vCenter has not updated this ${isHost ? 'host' : 'datastore'} recently (last report ${stale.age} ago).`
+      : `vCenter has not updated this ${isHost ? 'host' : 'datastore'} recently.`;
+  return {
+    isHost,
+    message,
+    hasLiveAge: stale.lastReadingMs !== undefined,
+  };
 };
 
 const isStandaloneAgentVM = (resource: Resource): boolean =>
@@ -315,27 +320,48 @@ const isStandaloneAgentVM = (resource: Resource): boolean =>
 
 const getRetainedStandaloneAgentReading = (
   resource: Resource,
-): { kind: 'machine' | 'vm'; message: string } | null => {
+  nowMs?: number,
+): { kind: 'machine' | 'vm'; message: string; hasLiveAge: boolean } | null => {
   if (
     resource.type === 'agent' &&
     resource.platformType !== 'vmware-vsphere' &&
     !resource.vmware &&
     !isTrueNASScopedResource(resource)
   ) {
-    const stale = getStandaloneMachineStaleness(resource, undefined, {
+    const stale = getStandaloneMachineStaleness(resource, nowMs, {
       includeClockStale: false,
     });
-    return stale ? { kind: 'machine', message: ensureStaleNoticeSentence(stale.detail) } : null;
+    return stale
+      ? {
+          kind: 'machine',
+          message: ensureStaleNoticeSentence(stale.detail),
+          hasLiveAge: typeof stale.lastReadingMs === 'number',
+        }
+      : null;
   }
   if (isStandaloneAgentVM(resource)) {
-    const stale = getStandaloneVMStaleness(resource);
-    return stale ? { kind: 'vm', message: ensureStaleNoticeSentence(stale.detail) } : null;
+    const stale = getStandaloneVMStaleness(resource, undefined, nowMs);
+    return stale
+      ? {
+          kind: 'vm',
+          message: ensureStaleNoticeSentence(stale.detail),
+          hasLiveAge: typeof stale.lastReadingMs === 'number',
+        }
+      : null;
   }
   return null;
 };
 
+export const hasLiveResourceMetricsHistoryStaleAge = (resource: Resource): boolean =>
+  Boolean(
+    getRetainedVcenterReading(resource)?.hasLiveAge ||
+    getRetainedTrueNASReading(resource)?.hasLiveAge ||
+    getRetainedStandaloneAgentReading(resource)?.hasLiveAge,
+  );
+
 export const getResourceMetricsHistoryDeferredMetrics = (
   resource: Resource,
+  nowMs?: number,
 ): Record<string, GuestDrawerHistoryDeferredMetric> => {
   const metrics: Record<string, GuestDrawerHistoryDeferredMetric> = {};
   const memory = memoryReading(resource);
@@ -357,7 +383,7 @@ export const getResourceMetricsHistoryDeferredMetrics = (
       message: disk.message,
     };
   }
-  const retainedVcenter = getRetainedVcenterReading(resource);
+  const retainedVcenter = getRetainedVcenterReading(resource, nowMs);
   if (retainedVcenter) {
     const { isHost, message } = retainedVcenter;
     if (isHost) {
@@ -377,7 +403,7 @@ export const getResourceMetricsHistoryDeferredMetrics = (
       metrics.usage = { lastKnownValue: finiteMetric(getDiskPercent(resource)), message };
     }
   }
-  const retainedTrueNAS = getRetainedTrueNASReading(resource);
+  const retainedTrueNAS = getRetainedTrueNASReading(resource, nowMs);
   if (retainedTrueNAS) {
     const { kind, message } = retainedTrueNAS;
     if (kind === 'system') {
@@ -408,7 +434,7 @@ export const getResourceMetricsHistoryDeferredMetrics = (
       if (writeRate !== undefined) metrics.diskwrite = { lastKnownValue: writeRate, message };
     }
   }
-  const retainedStandaloneAgent = getRetainedStandaloneAgentReading(resource);
+  const retainedStandaloneAgent = getRetainedStandaloneAgentReading(resource, nowMs);
   if (retainedStandaloneAgent) {
     const { kind, message } = retainedStandaloneAgent;
     const entries: Record<string, number | undefined> = {

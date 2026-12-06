@@ -171,14 +171,18 @@ const serviceNameLabel = (service: ResourceTrueNASServiceMeta): string | null =>
   return normalizeDelimitedLabel(value);
 };
 
-const staleReadingsRow = (resource: Resource): ResourceDetailDrawerTrueNASRow | null => {
-  const notice = getTrueNASStaleNotice(resource);
+const staleReadingsRow = (
+  resource: Resource,
+  nowMs?: number,
+): ResourceDetailDrawerTrueNASRow | null => {
+  const notice = getTrueNASStaleNotice(resource, nowMs);
   return notice ? wrapRow('Readings', notice.detail, { tone: 'warning' }) : null;
 };
 
 const buildTrueNASSystemSections = (
   resource: Resource,
   truenas: ResourceTrueNASMeta,
+  nowMs?: number,
 ): ResourceDetailDrawerTrueNASSection[] => {
   const services = truenas.services ?? [];
   const serviceCounts = services.reduce<Record<TrueNASServiceStatus, number>>(
@@ -193,7 +197,7 @@ const buildTrueNASSystemSections = (
     .filter((value): value is string => Boolean(value));
   const pids = services.flatMap((service) => service.pids ?? []).filter((pid) => pid > 0);
   const systemRows = compactRows([
-    staleReadingsRow(resource),
+    staleReadingsRow(resource, nowMs),
     wrapRow('Hostname', asString(truenas.hostname) ?? asString(resource.name)),
     row('Version', asString(truenas.version)),
     row('Uptime', formatDurationSeconds(truenas.uptimeSeconds ?? resource.uptime)),
@@ -352,6 +356,7 @@ const canonicalPoolStateTone = (state?: string): ResourceDetailDrawerTrueNASRowT
 const buildTrueNASStorageSections = (
   resource: Resource,
   storage: ResourceStorageMeta,
+  nowMs?: number,
 ): ResourceDetailDrawerTrueNASSection[] => {
   const riskReasons = (storage.risk?.reasons ?? []).map((reason) => reason.summary ?? '');
   const zfsDeviceEvidence = zfsDeviceEvidenceLabels(storage);
@@ -360,7 +365,7 @@ const buildTrueNASStorageSections = (
   const canonicalState = asString(storage.poolHealth?.canonicalState);
   const pool = isTrueNASPool(storage);
   const storageRows = compactRows([
-    staleReadingsRow(resource),
+    staleReadingsRow(resource, nowMs),
     row('Kind', storageKindLabel(storage)),
     // A pool states its state in its health card; a dataset here.
     pool ? null : stateRow,
@@ -498,10 +503,11 @@ const buildTrueNASDiskSections = (
   resource: Resource,
   disk: ResourcePhysicalDiskMeta,
   resolveDiskTemperatureThresholds?: TrueNASDiskTemperatureThresholdResolver,
+  nowMs?: number,
 ): ResourceDetailDrawerTrueNASSection[] => {
   const riskReasons = (disk.risk?.reasons ?? []).map((reason) => reason.summary ?? '');
   const identityRows = compactRows([
-    staleReadingsRow(resource),
+    staleReadingsRow(resource, nowMs),
     wrapRow('Device', asString(disk.devPath) ?? asString(resource.name)),
     wrapRow('Model', asString(disk.model)),
     wrapRow('Serial', asString(disk.serial)),
@@ -597,6 +603,7 @@ const appNetworkLabels = (app: ResourceTrueNASAppMeta): string[] =>
 const buildTrueNASAppSections = (
   resource: Resource,
   app: ResourceTrueNASAppMeta,
+  nowMs?: number,
 ): ResourceDetailDrawerTrueNASSection[] => {
   const containerCount = app.containerCount ?? app.containers?.length;
   const portLabels = appPortLabels(app);
@@ -609,7 +616,7 @@ const buildTrueNASAppSections = (
       lift: available === true,
     });
   const appRows = compactRows([
-    staleReadingsRow(resource),
+    staleReadingsRow(resource, nowMs),
     // A stopped app is a choice the row already shows; a crashed one is not.
     row('State', normalizeDelimitedLabel(app.state), {
       tone:
@@ -681,13 +688,14 @@ const vmConditionLabel = (resource: Resource, vm: ResourceTrueNASVMMeta): string
 const buildTrueNASVMSections = (
   resource: Resource,
   vm: ResourceTrueNASVMMeta,
+  nowMs?: number,
 ): ResourceDetailDrawerTrueNASSection[] => {
   const state = normalizeDelimitedLabel(vm.state);
   const domainState = normalizeDelimitedLabel(vm.domainState);
   const sameState = state?.toLowerCase() === domainState?.toLowerCase();
   const machine = [asString(vm.machineType), asString(vm.archType)].filter(Boolean).join(' / ');
   const computeRows = compactRows([
-    staleReadingsRow(resource),
+    staleReadingsRow(resource, nowMs),
     // A stopped VM is a choice the row already shows. Condition below says
     // when it should be running.
     row('State', state ?? domainState, {
@@ -782,10 +790,11 @@ const joinSummary = (values: Array<string | null | undefined>): string | null =>
 const buildTrueNASShareSections = (
   resource: Resource,
   share: ResourceTrueNASShareMeta,
+  nowMs?: number,
 ): ResourceDetailDrawerTrueNASSection[] => {
   const security = (share.security ?? []).map((value) => value.trim()).filter(Boolean);
   const shareRows = compactRows([
-    staleReadingsRow(resource),
+    staleReadingsRow(resource, nowMs),
     row('State', shareStateLabel(share), { tone: shareStateTone(share) }),
     row('Protocol', shareProtocolLabel(share)),
     wrapRow('Dataset', asString(share.dataset)),
@@ -837,31 +846,49 @@ const withoutStaleSuccessTones = (
 export const buildTrueNASDetailSections = (
   resource: Resource,
   resolveDiskTemperatureThresholds?: TrueNASDiskTemperatureThresholdResolver,
+  nowMs?: number,
 ): ResourceDetailDrawerTrueNASSection[] => {
   const stale = isTrueNASSourceImpaired(resource);
   if (resource.truenas?.share) {
     return withoutStaleSuccessTones(
-      buildTrueNASShareSections(resource, resource.truenas.share),
+      buildTrueNASShareSections(resource, resource.truenas.share, nowMs),
       stale,
     );
   }
   if (resource.truenas?.vm) {
-    return withoutStaleSuccessTones(buildTrueNASVMSections(resource, resource.truenas.vm), stale);
+    return withoutStaleSuccessTones(
+      buildTrueNASVMSections(resource, resource.truenas.vm, nowMs),
+      stale,
+    );
   }
   if (resource.truenas?.app) {
-    return withoutStaleSuccessTones(buildTrueNASAppSections(resource, resource.truenas.app), stale);
+    return withoutStaleSuccessTones(
+      buildTrueNASAppSections(resource, resource.truenas.app, nowMs),
+      stale,
+    );
   }
   if (isTrueNASScopedResource(resource) && resource.storage) {
-    return withoutStaleSuccessTones(buildTrueNASStorageSections(resource, resource.storage), stale);
+    return withoutStaleSuccessTones(
+      buildTrueNASStorageSections(resource, resource.storage, nowMs),
+      stale,
+    );
   }
   if (isTrueNASScopedResource(resource) && resource.physicalDisk) {
     return withoutStaleSuccessTones(
-      buildTrueNASDiskSections(resource, resource.physicalDisk, resolveDiskTemperatureThresholds),
+      buildTrueNASDiskSections(
+        resource,
+        resource.physicalDisk,
+        resolveDiskTemperatureThresholds,
+        nowMs,
+      ),
       stale,
     );
   }
   if (isTrueNASScopedResource(resource) && resource.truenas) {
-    return withoutStaleSuccessTones(buildTrueNASSystemSections(resource, resource.truenas), stale);
+    return withoutStaleSuccessTones(
+      buildTrueNASSystemSections(resource, resource.truenas, nowMs),
+      stale,
+    );
   }
   return [];
 };

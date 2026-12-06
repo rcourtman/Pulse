@@ -5,8 +5,13 @@ import {
   getPlatformResourceStaleNotice,
   getResourceStaleness,
 } from '@/features/platformPage/resourceStaleness';
-import { getSourceLastReadingMs } from '@/features/platformPage/staleSourceSummary';
 import {
+  getSourceLastReadingMs,
+  resolveStaleSourceAge,
+} from '@/features/platformPage/staleSourceSummary';
+import {
+  formatTrueNASStaleBadge,
+  formatTrueNASStaleCompactBadge,
   getTrueNASDatasetStateSummary,
   getTrueNASProviderSourceNotice,
   getTrueNASStaleNotice,
@@ -14,7 +19,13 @@ import {
   type TrueNASStaleNotice,
 } from '@/utils/truenasDatasetState';
 
-export { getTrueNASStaleNotice, isTrueNASSourceImpaired, type TrueNASStaleNotice };
+export {
+  formatTrueNASStaleBadge,
+  formatTrueNASStaleCompactBadge,
+  getTrueNASStaleNotice,
+  isTrueNASSourceImpaired,
+  type TrueNASStaleNotice,
+};
 import type { MetricDisplayThresholds } from '@/utils/metricThresholds';
 import {
   getPhysicalDiskHeatSummary,
@@ -857,6 +868,7 @@ const reasonKey = (text: string): string =>
 export function getTrueNASStorageIssue(
   resource: Resource,
   resolveDiskTemperatureThresholds?: TrueNASDiskTemperatureThresholdResolver,
+  nowMs?: number,
 ): TrueNASStorageIssue | null {
   const status = mapTrueNASStorageStatus(resource, resolveDiskTemperatureThresholds);
   if (status === 'healthy') return null;
@@ -871,7 +883,7 @@ export function getTrueNASStorageIssue(
   };
 
   // Stale TrueNAS data is why the row left Healthy, whatever else it says.
-  const staleNotice = getTrueNASStaleNotice(resource);
+  const staleNotice = getTrueNASStaleNotice(resource, nowMs);
   if (staleNotice) {
     push(staleNotice.detail);
   }
@@ -928,7 +940,10 @@ const addConnectionTokens = (target: Set<string>, value: unknown) => {
   }
 };
 
-const buildTrueNASSystemStaleNotice = (system: Resource): TrueNASProtectionStaleNotice | null => {
+const buildTrueNASSystemStaleNotice = (
+  system: Resource,
+  nowMs = Date.now(),
+): TrueNASProtectionStaleNotice | null => {
   const systemName =
     asTrimmedString(system.displayName) ||
     asTrimmedString(system.name) ||
@@ -937,7 +952,7 @@ const buildTrueNASSystemStaleNotice = (system: Resource): TrueNASProtectionStale
   const lastReadingMs = getSourceLastReadingMs(system, 'truenas');
   const baseNotice = getTrueNASProviderSourceNotice(system);
   const staleness = getResourceStaleness(system);
-  const age = staleness?.age ?? undefined;
+  const age = resolveStaleSourceAge(lastReadingMs, staleness?.age ?? null, nowMs) ?? undefined;
   const ageSuffix = age ? ` (last report ${age} ago)` : '';
   if (baseNotice) {
     const detail =
@@ -984,7 +999,10 @@ type IndexedTrueNASSystem = {
   hostnames: Set<string>;
 };
 
-const indexTrueNASSystemsForProtection = (systems: readonly Resource[]): IndexedTrueNASSystem[] =>
+const indexTrueNASSystemsForProtection = (
+  systems: readonly Resource[],
+  nowMs?: number,
+): IndexedTrueNASSystem[] =>
   systems.map((system) => {
     const connectionIds = new Set<string>();
     const explicitAgentId = normalize(system.agent?.agentId);
@@ -1009,7 +1027,7 @@ const indexTrueNASSystemsForProtection = (systems: readonly Resource[]): Indexed
       if (normalized) hostnames.add(normalized);
     }
     return {
-      notice: buildTrueNASSystemStaleNotice(system),
+      notice: buildTrueNASSystemStaleNotice(system, nowMs),
       connectionIds,
       hasExplicitConnectionId: Boolean(explicitAgentId || explicitMetricId),
       hostnames,
@@ -1077,18 +1095,20 @@ const resolveProtectionStaleNotice = (
 export function getTrueNASProtectionStaleNotice(
   point: RecoveryPoint,
   systems: readonly Resource[],
+  nowMs?: number,
 ): TrueNASProtectionStaleNotice | null {
   if (systems.length === 0) return null;
-  return resolveProtectionStaleNotice(point, indexTrueNASSystemsForProtection(systems));
+  return resolveProtectionStaleNotice(point, indexTrueNASSystemsForProtection(systems, nowMs));
 }
 
 export function buildTrueNASProtectionStaleNoticeMap(
   points: readonly RecoveryPoint[],
   systems: readonly Resource[],
+  nowMs?: number,
 ): Map<string, TrueNASProtectionStaleNotice> {
   const notices = new Map<string, TrueNASProtectionStaleNotice>();
   if (points.length === 0 || systems.length === 0) return notices;
-  const indexed = indexTrueNASSystemsForProtection(systems);
+  const indexed = indexTrueNASSystemsForProtection(systems, nowMs);
   if (!indexed.some((entry) => entry.notice !== null)) return notices;
   for (const point of points) {
     const notice = resolveProtectionStaleNotice(point, indexed);

@@ -46,6 +46,7 @@ import {
   buildTrueNASProtectionPosture,
   buildTrueNASProtectionStaleNoticeMap,
   filterTrueNASProtectionPoints,
+  formatTrueNASStaleBadge,
   mapTrueNASProtectionKind,
   mapTrueNASProtectionStatus,
   sortTrueNASProtectionPoints,
@@ -295,7 +296,7 @@ const buildProtectionDetailSections = (
     detailRow('Kind', kindLabel(kind)),
     ...(staleNotice
       ? [
-          detailRow('Status', staleNotice.badge, { tone: 'warning' }),
+          detailRow('Status', formatTrueNASStaleBadge(staleNotice), { tone: 'warning' }),
           detailRow('Last reported', outcomeLabel, { tone: outcomeTone(point) }),
         ]
       : [detailRow('Outcome', outcomeLabel, { tone: outcomeTone(point) })]),
@@ -414,6 +415,19 @@ export const TrueNASProtectionTable: Component<{
   );
   const hasStaleDisplayedRows = createMemo(() =>
     sortedRows().some((point) => staleNoticeByPointId().has(point.id)),
+  );
+  const hasLiveStaleAge = createMemo(() =>
+    sortedRows().some(
+      (point) => typeof staleNoticeByPointId().get(point.id)?.lastReadingMs === 'number',
+    ),
+  );
+  const readStaleNow = createMemo<() => number | undefined>(() =>
+    hasLiveStaleAge() ? useRelativeTimeNow() : () => undefined,
+  );
+  const liveStaleNoticeByPointId = createMemo(() =>
+    hasLiveStaleAge()
+      ? buildTrueNASProtectionStaleNoticeMap(props.points, props.systems ?? [], readStaleNow()())
+      : staleNoticeByPointId(),
   );
   const staleDisplayedSystems = createMemo<StaleSourceItem[]>(() => {
     if (!hasStaleDisplayedRows()) return [];
@@ -534,7 +548,7 @@ export const TrueNASProtectionTable: Component<{
                 kind="text"
                 sort={sort}
                 sortKey="artifact"
-                class="platform-table-phone-hidden md:w-[25%]"
+                class="platform-table-phone-hidden md:w-[24%]"
               >
                 Artifact
               </PlatformSortableTableHead>
@@ -542,7 +556,7 @@ export const TrueNASProtectionTable: Component<{
                 kind="text"
                 sort={sort}
                 sortKey="target"
-                class="platform-table-phone-hidden md:w-[23%]"
+                class="platform-table-phone-hidden md:w-[21%]"
               >
                 Target
               </PlatformSortableTableHead>
@@ -566,7 +580,7 @@ export const TrueNASProtectionTable: Component<{
                 kind="badge"
                 sort={sort}
                 sortKey="outcome"
-                class="platform-table-mobile-w-30 md:w-[9%]"
+                class="platform-table-mobile-w-30 md:w-[13%]"
               >
                 Outcome
               </PlatformSortableTableHead>
@@ -578,7 +592,11 @@ export const TrueNASProtectionTable: Component<{
                 {(point) => {
                   const outcome = () => normalizeRecoveryOutcome(point.outcome);
                   const statusBucket = () => mapTrueNASProtectionStatus(point);
-                  const staleNotice = () => staleNoticeByPointId().get(point.id) ?? null;
+                  const staleNotice = () => liveStaleNoticeByPointId().get(point.id) ?? null;
+                  const staleBadgeLabel = () => {
+                    const stale = staleNotice();
+                    return stale ? formatTrueNASStaleBadge(stale) : '';
+                  };
                   const isStaleHealthy = () => Boolean(staleNotice()) && outcome() === 'success';
                   const rowVariant = (): StatusIndicatorVariant => {
                     const stale = staleNotice();
@@ -589,9 +607,10 @@ export const TrueNASProtectionTable: Component<{
                     const stale = staleNotice();
                     const outcomeLabel = getRecoveryOutcomeLabel(outcome());
                     if (!stale) return outcomeLabel;
+                    const badge = staleBadgeLabel();
                     return isStaleHealthy()
-                      ? `${stale.badge} · Last reported ${outcomeLabel} · ${stale.detail}`
-                      : `${outcomeLabel} · ${stale.badge} · ${stale.detail}`;
+                      ? `${badge} · Last reported ${outcomeLabel} · ${stale.detail}`
+                      : `${outcomeLabel} · ${badge} · ${stale.detail}`;
                   };
                   const effectiveOutcome = () => {
                     const stale = staleNotice();
@@ -606,9 +625,10 @@ export const TrueNASProtectionTable: Component<{
                     if (!stale) {
                       return { variant: protectionVariant(statusBucket()), label: outcomeLabel };
                     }
+                    const badge = staleBadgeLabel();
                     return {
                       variant: rowVariant(),
-                      label: isStaleHealthy() ? stale.badge : `${outcomeLabel} · ${stale.badge}`,
+                      label: isStaleHealthy() ? badge : `${outcomeLabel} · ${badge}`,
                     };
                   };
                   const artifact = () => artifactLabel(point);
@@ -700,7 +720,10 @@ export const TrueNASProtectionTable: Component<{
                               when={isStaleHealthy()}
                               fallback={getRecoveryOutcomeLabel(outcome())}
                             >
-                              <PlatformResponsiveTableLabel compact="Stale" full="Stale data" />
+                              <PlatformResponsiveTableLabel
+                                compact="Stale"
+                                full={staleBadgeLabel()}
+                              />
                             </Show>
                           </span>
                         </TableCell>
@@ -742,7 +765,7 @@ export const TrueNASProtectionTable: Component<{
                                   <p class="font-medium">
                                     Readings from {notice().systemName} may be out of date.
                                   </p>
-                                  <p>
+                                  <p aria-live="off">
                                     {notice().detail}. Showing the last reported protection event.
                                     Newer snapshots, replication runs, or failures may be missing.
                                   </p>

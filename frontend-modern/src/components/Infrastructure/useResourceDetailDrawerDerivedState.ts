@@ -73,6 +73,7 @@ import {
   getResourceMetricsHistoryDeferredMetrics,
   getResourceMetricsHistoryGroups,
   getResourceMetricsHistoryTarget,
+  hasLiveResourceMetricsHistoryStaleAge,
   resourceSupportsMetricsHistory,
 } from './resourceDetailDrawerMetricsHistoryModel';
 import {
@@ -85,6 +86,7 @@ import { buildVMwareDetailSections } from './resourceDetailDrawerVmwareModel';
 import { buildTrueNASDetailSections } from './resourceDetailDrawerTrueNASModel';
 import { buildKubernetesDetailSections } from './resourceDetailDrawerKubernetesModel';
 import { getResourceHealthIssuePresentation } from './resourceHealthPresentation';
+import { getTrueNASStaleNotice } from '@/utils/truenasDatasetState';
 import { getVmwareStaleNotice } from '@/utils/vmwareDisplay';
 
 type DrawerTab = 'overview' | 'manage' | 'mail' | 'namespaces' | 'debug';
@@ -334,23 +336,38 @@ export const useResourceDetailDrawerDerivedState = (
   const hasLiveVmwareStaleAge = createMemo(
     () => Boolean(vmwareData()) && getVmwareStaleNotice(resource())?.lastReadingMs !== undefined,
   );
-  const readVmwareStaleNow = createMemo<() => number | undefined>(() =>
-    hasLiveVmwareStaleAge() ? useRelativeTimeNow() : () => undefined,
-  );
   const vmwareDetailSections = createMemo(() =>
-    buildVMwareDetailSections(resource().type, vmwareData(), resource(), readVmwareStaleNow()()),
+    buildVMwareDetailSections(
+      resource().type,
+      vmwareData(),
+      resource(),
+      hasLiveVmwareStaleAge() ? now() : undefined,
+    ),
   );
   const { getTrueNASDiskTemperatureThresholds } = useAlertsActivation();
+  const hasLiveTrueNASStaleAge = createMemo(
+    () => typeof getTrueNASStaleNotice(resource())?.lastReadingMs === 'number',
+  );
   const trueNASDetailSections = createMemo(() =>
-    buildTrueNASDetailSections(resource(), getTrueNASDiskTemperatureThresholds),
+    buildTrueNASDetailSections(
+      resource(),
+      getTrueNASDiskTemperatureThresholds,
+      hasLiveTrueNASStaleAge() ? now() : undefined,
+    ),
   );
   const kubernetesDetailSections = createMemo(() => buildKubernetesDetailSections(resource()));
   const metricsHistoryTarget = createMemo(() => getResourceMetricsHistoryTarget(resource()));
   const metricsHistoryCurrentMetrics = createMemo(() =>
     getResourceMetricsHistoryCurrentMetrics(resource()),
   );
+  const hasLiveDeferredMetricsStaleAge = createMemo(() =>
+    hasLiveResourceMetricsHistoryStaleAge(resource()),
+  );
   const metricsHistoryDeferredMetrics = createMemo(() =>
-    getResourceMetricsHistoryDeferredMetrics(resource()),
+    getResourceMetricsHistoryDeferredMetrics(
+      resource(),
+      hasLiveDeferredMetricsStaleAge() ? now() : undefined,
+    ),
   );
   const metricsHistoryGroups = createMemo(() => getResourceMetricsHistoryGroups(resource()));
   const hasMetricsHistory = () => resourceSupportsMetricsHistory(resource());

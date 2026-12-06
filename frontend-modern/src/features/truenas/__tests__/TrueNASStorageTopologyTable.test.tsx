@@ -1032,4 +1032,78 @@ describe('TrueNASStorageTopologyTable', () => {
       vi.useRealTimers();
     }
   });
+
+  it('ticks stale storage row badges and Health cell stale details live in lockstep with the banner', () => {
+    const baseNow = Date.UTC(2026, 11, 6, 12, 0, 0);
+    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'], now: baseNow });
+    try {
+      const stalePool = makeStorageResource({
+        id: 'pool-tick',
+        name: 'tank-tick',
+        parentName: 'nas-tick',
+        lastSeen: baseNow - 5 * 1000,
+        sourceStatus: {
+          agent: { status: 'online', lastSeen: new Date(baseNow - 5 * 1000).toISOString() },
+          truenas: {
+            status: 'stale',
+            lastSeen: new Date(baseNow - 25 * 60 * 1000).toISOString(),
+          },
+        },
+        storage: { topology: 'pool', platform: 'truenas', zfsPoolState: 'ONLINE' },
+      });
+      const zeroPool = makeStorageResource({
+        id: 'pool-zero',
+        name: 'tank-zero',
+        parentName: 'nas-zero',
+        sourceStatus: {
+          truenas: {
+            status: 'stale',
+            lastSeen: '0001-01-01T00:00:00Z',
+          },
+        },
+        storage: { topology: 'pool', platform: 'truenas', zfsPoolState: 'ONLINE' },
+      });
+
+      const { container } = render(() => (
+        <TrueNASStorageTopologyTable
+          resources={[stalePool, zeroPool]}
+          scope={[stalePool, zeroPool]}
+          emptyIcon={<span />}
+          emptyTitle="No storage"
+          emptyDescription="No storage"
+          showToolbar={false}
+        />
+      ));
+
+      const tickRow = container.querySelector('[data-truenas-storage-row="pool:pool-tick"]')!;
+      const tickCue = tickRow.querySelector('[data-truenas-storage-stale="true"]');
+      const tickHealth = tickRow.querySelector('[data-truenas-storage-health]');
+      expect(tickCue).toHaveTextContent('Stale data · 25m');
+      expect(tickCue).toHaveAttribute(
+        'title',
+        'TrueNAS has not updated this recently (last report 25m ago)',
+      );
+      expect(tickHealth).toHaveTextContent(
+        'TrueNAS has not updated this recently (last report 25m ago)',
+      );
+
+      const zeroRow = container.querySelector('[data-truenas-storage-row="pool:pool-zero"]')!;
+      expect(zeroRow.querySelector('[data-truenas-storage-stale="true"]')).toHaveTextContent(
+        /^Stale data$/,
+      );
+
+      vi.advanceTimersByTime(60 * 1000);
+
+      expect(tickCue).toHaveTextContent('Stale data · 26m');
+      expect(tickCue).toHaveAttribute(
+        'title',
+        'TrueNAS has not updated this recently (last report 26m ago)',
+      );
+      expect(tickHealth).toHaveTextContent(
+        'TrueNAS has not updated this recently (last report 26m ago)',
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
