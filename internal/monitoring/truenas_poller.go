@@ -102,6 +102,7 @@ type trueNASConnectionRuntimeStatus struct {
 type TrueNASPoller struct {
 	multiTenant     *config.MultiTenantPersistence
 	recoveryManager *recoverymanager.Manager
+	pollMetrics     *PollMetrics // nil uses the process registry
 	mu              sync.Mutex
 	// providersByOrg is keyed by orgID, then connection ID.
 	providersByOrg map[string]map[string]*truenas.Provider
@@ -537,12 +538,19 @@ func (p *TrueNASPoller) pollAll(ctx context.Context) {
 	if len(entries) == 0 || errors.Is(ctx.Err(), context.Canceled) {
 		return
 	}
-	pm := getPollMetrics()
+	pm := p.pollMetrics
+	if pm == nil {
+		pm = getPollMetrics()
+	}
 	// Keep the pass visible through recovery ingestion and org-level
 	// publication, not just the provider's network request.
 	pm.IncInFlight("truenas")
 	defer pm.DecInFlight("truenas")
-	refreshedOrgs := make(map[string]struct{})
+	type successfulRead struct {
+		provider *truenas.Provider
+		result   PollResult
+	}
+	refreshedOrgs := make(map[string][]successfulRead)
 
 	for _, entry := range entries {
 		if errors.Is(ctx.Err(), context.Canceled) {
@@ -594,25 +602,37 @@ func (p *TrueNASPoller) pollAll(ctx context.Context) {
 		if !current {
 			continue
 		}
-		pm.RecordResult(PollResult{
-			InstanceName: entry.id,
-			InstanceType: "truenas",
-			Success:      true,
-			StartTime:    start,
-			EndTime:      end,
+		refreshedOrgs[entry.orgID] = append(refreshedOrgs[entry.orgID], successfulRead{
+			provider: entry.provider,
+			result: PollResult{
+				InstanceName: entry.id,
+				InstanceType: "truenas",
+				Success:      true,
+				StartTime:    start,
+				EndTime:      end,
+			},
 		})
-		refreshedOrgs[entry.orgID] = struct{}{}
 		p.ingestRecoveryPoints(ctx, entry.orgID, entry.id, entry.provider)
 	}
 
-	for orgID := range refreshedOrgs {
-		p.rebuildCachedRecordsForOrg(orgID)
+	for orgID, reads := range refreshedOrgs {
+		published := p.rebuildCachedRecordsForOrg(orgID)
+		for _, read := range reads {
+			// Report only reads whose provider made it through publication.
+			// Keep the original read times: publishing later does not make
+			// the collected sample younger or change the request duration.
+			if published[read.result.InstanceName] == read.provider {
+				pm.RecordResult(read.result)
+			}
+		}
 	}
 }
 
-func (p *TrueNASPoller) rebuildCachedRecordsForOrg(orgID string) {
+// rebuildCachedRecordsForOrg returns the provider identities whose batches
+// reached the inventory cache in this rebuild.
+func (p *TrueNASPoller) rebuildCachedRecordsForOrg(orgID string) map[string]*truenas.Provider {
 	if p == nil {
-		return
+		return nil
 	}
 
 	p.mu.Lock()
@@ -651,6 +671,7 @@ func (p *TrueNASPoller) rebuildCachedRecordsForOrg(orgID string) {
 	recordsByConnection := make(map[string][]unifiedresources.IngestRecord, len(connections))
 	for _, connection := range connections {
 		if connection.snapshot == nil {
+			delete(providersByConnection, connection.connectionID)
 			continue
 		}
 		provider := providersByConnection[connection.connectionID]
@@ -669,6 +690,7 @@ func (p *TrueNASPoller) rebuildCachedRecordsForOrg(orgID string) {
 		// A concurrent settings update may have replaced or removed a
 		// provider while snapshots were classified outside the lock.
 		if p.providersByOrg[orgID][connectionID] != providersByConnection[connectionID] {
+			delete(providersByConnection, connectionID)
 			continue
 		}
 		// The projection allocated this batch for the cache. Transfer it
@@ -676,6 +698,7 @@ func (p *TrueNASPoller) rebuildCachedRecordsForOrg(orgID string) {
 		p.cachedRecordsByOrg[orgID][connectionID] = records
 	}
 	p.mu.Unlock()
+	return providersByConnection
 }
 
 func expectedTrueNASReplicationReadOnlyTargets(connections []trueNASReplicationConnection) map[string][]string {
