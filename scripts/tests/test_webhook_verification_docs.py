@@ -348,6 +348,44 @@ class WebhookVerificationDocsTest(unittest.TestCase):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, text)
 
+    def test_retained_delivery_confirmations_and_rehearsal_controls_match_source(self):
+        text = " ".join(DOC.read_text(encoding="utf-8").split())
+        delivery_health_card = (
+            ROOT / "frontend-modern/src/features/alerts/AlertDeliveryHealthCard.tsx"
+        ).read_text(encoding="utf-8")
+        destinations_presentation = (
+            ROOT / "frontend-modern/src/utils/alertDestinationsPresentation.ts"
+        ).read_text(encoding="utf-8")
+        delivery_log_card = (
+            ROOT / "frontend-modern/src/features/alerts/AlertDeliveryLogCard.tsx"
+        ).read_text(encoding="utf-8")
+        delivery_rehearsal = (
+            ROOT / "frontend-modern/src/features/alerts/AlertDeliveryRehearsal.tsx"
+        ).read_text(encoding="utf-8")
+
+        for marker, source in (
+            ("ALERT_DESTINATIONS_DELIVERY_RETRY_CONFIRM_LABEL = 'Confirm retry'", destinations_presentation),
+            ("ALERT_DESTINATIONS_DELIVERY_DISMISS_CONFIRM_LABEL = 'Confirm dismiss'", destinations_presentation),
+            ("ALERT_DESTINATIONS_DELIVERY_CONFIRM_CANCEL_LABEL = 'Cancel'", destinations_presentation),
+            ('aria-label="Confirm retained delivery action"', delivery_health_card),
+            ("alertTypeDisplayLabel(event.alertType)", delivery_log_card),
+            ('data-testid="rehearsal-summary-status"', delivery_rehearsal),
+            ("In progress", delivery_rehearsal),
+            ("formatAlertSeverityLabel(run().level)", delivery_rehearsal),
+            ('aria-label="Send recovery and finish rehearsal"', delivery_rehearsal),
+        ):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, source)
+
+        for phrase in (
+            "held and deferred rows show their reason and explanation inline without hover alongside readable alert-type labels",
+            "**Rehearse alert delivery**, an **In progress** badge stays visible on the collapsed disclosure while a rehearsal is active, runs show formatted severity badges, and **Send recovery and finish rehearsal** closes the active rehearsal.",
+            "Before choosing **Retry retained deliveries** or **Dismiss retained failures**",
+            "Both actions open an inline confirmation panel (**Confirm retry** / **Cancel** or **Confirm dismiss** / **Cancel**) showing the retained-failure count before running.",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, text)
+
 
 if __name__ == "__main__":
     unittest.main()
