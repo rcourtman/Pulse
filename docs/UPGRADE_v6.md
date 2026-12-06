@@ -192,7 +192,11 @@ historical choice is not a safe downgrade procedure for a current installation.
   no loaded `agent:report` token or all loaded agent reporting tokens are
   expired, and warning when any expires within 14 days), and on Docker
   deployments `container-data-persistence` (warning when `/proc/self/mountinfo`
-  shows the data directory is on the container root filesystem). These checks
+  shows the data directory is on the container root filesystem). If
+  `GET /api/updates/plan` cannot be loaded, the update banner shows **Update
+  check incomplete** and **Could not load update instructions or upgrade
+  checks** with an inline **Retry** button so you can re-fetch the plan without
+  reloading. These checks
   describe the currently reported fleet and server update path, not every
   installed agent's continuity or convergence.
 - If the instance uses SSO without a configured local administrator, verify the
@@ -256,7 +260,11 @@ Change the configured image to the exact published tag first, then pull and
 recreate only the Pulse service, preserving mounted data, credentials and
 collector settings. Pulling a different tag does not change a hardcoded Compose
 image or the running container. Keep a private Pro image private; do not replace
-it with `rcourtman/pulse`. Do not run `docker compose down`, remove volumes or
+it with `rcourtman/pulse`. When an update is available for a Pulse Pro
+container, the expanded update banner (**Pulse Pro update**) and **Settings →
+System → Updates** provide copyable digest-pinned pull and restart commands
+(preserved across page reloads), alongside **Open Private Release Access →**.
+Do not run `docker compose down`, remove volumes or
 recreate unrelated services for a Pulse-only update.
 
 Before recreating a Docker container, confirm that the active data directory
@@ -337,10 +345,14 @@ Diagnostics or delete rollback backups merely to obtain evidence.
 
 If an in-app update reports no progress for two minutes, the progress window
 shows **No progress reported for a while** with the last reported step,
-percentage, and local time it last moved, offers **Reload to check** (reloading
-the page does not stop the update), and links the
+percentage, and local time it last moved alongside a live elapsed age, offers
+**Reload to check** (reloading the page does not stop the update), and links
+the
 [low-memory update steps](AUTO_UPDATE.md#in-app-update-stalls-during-extraction-on-a-low-memory-lxc-or-small-host)
-when the last step is extraction. If an in-app update on a low-memory LXC or
+when the last step is extraction. Closing the modal while an update is still
+running hides the progress window without stopping the server-side update, and
+when an update fails, **View History** stays available alongside **Reload
+Page** and **Close**. If an in-app update on a low-memory LXC or
 small systemd host stalled immediately after `Checksum verification passed`
 (pinning CPU and leaving an `In progress` row in **Update History** after the
 process was stopped), follow

@@ -865,6 +865,48 @@ class UpdateRecoveryDocsTest(unittest.TestCase):
             with self.subTest(progress_phrase=phrase):
                 self.assertIn(phrase, progress)
 
+    def test_deployment_models_and_upgrade_v6_match_update_recovery_and_pro_state(self):
+        pro_updater = (ROOT / "internal/updates/pro_auto_update.go").read_text(encoding="utf-8")
+        self.assertIn('proAutoUpdateStateFileName = "pro-auto-update-state.json"', pro_updater)
+
+        deploy_config = " ".join(section("DEPLOYMENT_MODELS", "Where Configuration Lives", "##").split())
+        deploy_lxc = " ".join(section("DEPLOYMENT_MODELS", "systemd and Proxmox LXC", "###").split())
+        deploy_docker = " ".join(section("DEPLOYMENT_MODELS", "Docker", "###").split())
+        upgrade_doc = " ".join(guide("UPGRADE_v6").split())
+
+        self.assertIn("`pro-auto-update-state.json`", deploy_config)
+        for label, text in (("DEPLOYMENT_MODELS/lxc", deploy_lxc), ("UPGRADE_v6", upgrade_doc)):
+            for phrase in (
+                "`GET /api/updates/plan`",
+                "**Update check incomplete**",
+                "**Could not load update instructions or upgrade checks**",
+                "**Retry**",
+                "live elapsed age",
+                "without stopping the server-side update",
+                "**View History** stays available alongside **Reload Page** and **Close**",
+            ):
+                with self.subTest(doc=label, phrase=phrase):
+                    self.assertIn(phrase, text)
+
+        for label, text in (("DEPLOYMENT_MODELS/docker", deploy_docker), ("UPGRADE_v6", upgrade_doc)):
+            for phrase in (
+                "`container-data-persistence`",
+                "**Pulse Pro update**",
+                "**Settings → System → Updates**",
+                "copyable digest-pinned pull and restart commands",
+                "preserved across page reloads",
+                "**Open Private Release Access →**",
+            ):
+                with self.subTest(doc=label, phrase=phrase):
+                    self.assertIn(phrase, text)
+
+        for name in ("DEPLOYMENT_MODELS.md", "UPGRADE_v6.md"):
+            with self.subTest(mirror=name):
+                self.assertEqual(
+                    (ROOT / "docs" / name).read_text(encoding="utf-8"),
+                    (ROOT / "frontend-modern/public/docs" / name).read_text(encoding="utf-8"),
+                )
+
 
 if __name__ == "__main__":
     unittest.main()

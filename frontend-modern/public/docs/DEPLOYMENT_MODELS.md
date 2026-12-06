@@ -61,6 +61,7 @@ Pulse uses a split config model:
 - **Sessions**: `sessions.json` (persistent sessions, sensitive)
 - **Recovery tokens**: `recovery_tokens.json`
 - **Update history**: `update-history.jsonl`
+- **Pulse Pro unattended auto-update state**: `pro-auto-update-state.json` (overnight `in_app` updater slot, last attempt, and failed-version suppression under `PULSE_DATA_DIR`)
 - **Metrics history**: `metrics.db` (SQLite)
 - **Organization metadata**: `org.json` (Enterprise/internal multi-org)
 - **Relay config**: `relay.enc` (encrypted, existing paired Pulse Mobile devices until retirement on 31 March 2027)
@@ -136,15 +137,22 @@ backup path alone does not establish that all active data was copied or that
 recovery succeeded.
 
 On a memory-constrained Proxmox LXC (for example, 1 GiB RAM), check
-`df -hT / /tmp /var/lib/pulse` before starting an in-app update. Before an
-in-app update starts, the confirmation window notes that hosts with about 1 GiB
-of memory can stall because Pulse keeps running while it is extracted, and if
-no progress is reported for two minutes the progress window shows **No progress
-reported for a while** with the last reported step, percentage, and local time,
+`df -hT / /tmp /var/lib/pulse` before starting an in-app update. If
+`GET /api/updates/plan` cannot be loaded, the update banner shows **Update
+check incomplete** and **Could not load update instructions or upgrade checks**
+with an inline **Retry** button so you can re-fetch readiness checks without
+reloading the page. Before an in-app update starts, the confirmation window
+notes that hosts with about 1 GiB of memory can stall because Pulse keeps
+running while it is extracted, and if no progress is reported for two minutes
+the progress window shows **No progress reported for a while** with the last
+reported step, percentage, and local time alongside a live elapsed age,
 **Reload to check** (reloading the page does not stop the update), and a link
 to the
 [low-memory update steps](AUTO_UPDATE.md#in-app-update-stalls-during-extraction-on-a-low-memory-lxc-or-small-host)
-when extraction stalls. When `/tmp` is
+when extraction stalls. Closing the progress modal while an update is still
+running hides the window without stopping the server-side update, and when an
+update fails, **View History** stays available alongside **Reload Page** and
+**Close**. When `/tmp` is
 a `tmpfs` backed by host RAM, the in-app updater can pick `/tmp` over a smaller
 on-disk filesystem and unpack the archive into container RAM alongside the
 running Pulse process. If an update stalls after checksum verification or leaves
@@ -161,10 +169,17 @@ before retrying a failed update.
 ### Docker
 
 Follow [Docker server updates](DOCKER.md#-updates) from the original Compose
-project or saved container deployment. Persist the exact target in its `image:`
-line, or in `PULSE_IMAGE` when that line uses the variable; pulling a different
-tag alone does not change the configured image. Paid Pro and Business installs must keep
-their private image, not replace it with the Community image.
+project or saved container deployment. Before recreating the container, check
+**Settings → System → Updates** for a `container-data-persistence` warning and
+confirm `PULSE_DATA_DIR` (default `/data`) is on a mounted volume or bind mount.
+Persist the exact target in its `image:` line, or in `PULSE_IMAGE` when that
+line uses the variable. Pulling a different tag alone does not change the
+configured image. Paid Pro and Business installs must keep their private image,
+not replace it with the Community image. When an update is available for a
+Pulse Pro container, the expanded update banner (**Pulse Pro update**) and
+**Settings → System → Updates** provide copyable digest-pinned pull and restart
+commands for the Docker host (preserved across page reloads), alongside
+**Open Private Release Access →**.
 
 Pull and recreate only the Pulse service, stopping if the pull fails. Preserve
 its data volume, ports and settings, and check the running image and server
