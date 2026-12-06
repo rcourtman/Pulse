@@ -647,6 +647,75 @@ class SecurityDocsTest(unittest.TestCase):
         )
         self.assertIn("if cfg.DisableRegistryCredentials {", docker_agent)
 
+    def test_global_security_warning_banner_guidance_matches_runtime(self):
+        source = DOC.read_text(encoding="utf-8")
+        self.assertEqual(
+            DOC.read_bytes(),
+            (ROOT / "frontend-modern/public/docs/SECURITY.md").read_bytes(),
+        )
+        guide = " ".join(source.split())
+
+        for phrase in (
+            "### Global Security Warning Banner",
+            "Enable Security →",
+            "Settings → Security → Overview",
+            "Show Details",
+            "detailLevel=privileged",
+            "Security score: X/5",
+            "Credentials encrypted at rest",
+            "Export requires authentication",
+            "API token configured",
+            "Authentication enabled",
+            "HTTPS connection",
+            "Audit logging enabled (not scored)",
+            "backend-detected `hasHTTPS`",
+            "detailLevel=public",
+            "Authentication is disabled",
+            "Full posture checks require authentication and administrator access.",
+            "detailLevel=authenticated",
+            "For 1 day",
+            "For 1 week",
+            "Forever",
+            "securityWarningDismissed",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, guide)
+
+        warning_tsx = (
+            ROOT / "frontend-modern/src/components/SecurityWarning.tsx"
+        ).read_text(encoding="utf-8")
+        for marker in (
+            "const DISMISSED_STORAGE_KEY = 'securityWarningDismissed';",
+            "{ duration: 'day', label: 'For 1 day' }",
+            "{ duration: 'week', label: 'For 1 week' }",
+            "{ duration: 'forever', label: 'Forever' }",
+            "Boolean(data.hasHTTPS || runningOverHttps)",
+            "label: 'Credentials encrypted at rest'",
+            "label: 'Export requires authentication'",
+            "label: 'API token configured'",
+            "label: 'Authentication enabled'",
+            "label: 'HTTPS connection'",
+            "label: 'Audit logging enabled'",
+            "note: 'not scored'",
+            'fallback="Authentication is disabled"',
+            "Full posture checks require authentication and administrator access.",
+            "Enable Security →",
+        ):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, warning_tsx)
+
+        presentation_ts = (
+            ROOT / "frontend-modern/src/utils/securityScorePresentation.ts"
+        ).read_text(encoding="utf-8")
+        for marker in (
+            "if (detailLevel === 'authenticated')",
+            "if (detailLevel === 'public')",
+            "if (!options.exportProtected)",
+            "return Boolean(options.publicAccess && !options.hasHTTPS);",
+        ):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, presentation_ts)
+
 
 if __name__ == "__main__":
     unittest.main()
