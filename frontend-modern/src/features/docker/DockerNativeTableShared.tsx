@@ -42,8 +42,10 @@ import {
 } from './dockerHostIdentity';
 import {
   applyDockerSourceFreshness,
+  formatDockerStaleCueLabel,
   getDockerResourceLastReadingMs,
   getDockerStaleNotice,
+  resolveDockerStaleNoticeAt,
   type DockerResourceStatusFilter,
   type DockerStaleNotice,
 } from './dockerPageModel';
@@ -104,6 +106,35 @@ export const dockerResourceName = (resource: Resource): string =>
 export const dockerStateTextToneClass = (variant: StatusIndicatorVariant | null): string =>
   getPlatformStatusTextToneClass(variant);
 
+// Ticks on the shared relative-time clock; aria-live="off" prevents the outer
+// role="status" notice from re-announcing on every tick.
+const DockerStaleReadingsNoticeLive: Component<{
+  notice: DockerStaleNotice;
+}> = (props) => {
+  const now = useRelativeTimeNow();
+  const resolved = () => resolveDockerStaleNoticeAt(props.notice, now());
+  return (
+    <span aria-live="off">
+      <span class="font-medium">{resolved().label}.</span> {resolved().detail}
+    </span>
+  );
+};
+
+export const DockerStaleReadingsNoticeContent: Component<{
+  notice: DockerStaleNotice;
+}> = (props) => (
+  <Show
+    when={typeof props.notice.lastReadingMs === 'number'}
+    fallback={
+      <>
+        <span class="font-medium">{props.notice.label}.</span> {props.notice.detail}
+      </>
+    }
+  >
+    <DockerStaleReadingsNoticeLive notice={props.notice} />
+  </Show>
+);
+
 export const DockerStaleReadingsNotice: Component<{
   notice: DockerStaleNotice | null | undefined;
   class?: string;
@@ -112,7 +143,7 @@ export const DockerStaleReadingsNotice: Component<{
     {(stale) => (
       <div class={props.class} data-testid="docker-stale-readings-notice">
         <InlineNotice tone="warning" role="status">
-          <span class="font-medium">{stale().label}.</span> {stale().detail}
+          <DockerStaleReadingsNoticeContent notice={stale()} />
         </InlineNotice>
       </div>
     )}
@@ -275,21 +306,103 @@ export const DockerSwarmStaleSourcesBanner: Component<{
   );
 };
 
+const DockerStaleCueLiveSpan: Component<{
+  notice: DockerStaleNotice;
+  class?: string;
+  pillAttr?: boolean;
+  attachmentState?: StatusIndicatorVariant;
+}> = (props) => {
+  const now = useRelativeTimeNow();
+  const resolved = () => resolveDockerStaleNoticeAt(props.notice, now());
+  return (
+    <span
+      class={props.class}
+      title={resolved().detail}
+      data-docker-application-stale-pill={props.pillAttr ? '' : undefined}
+      data-docker-attachment-state={props.attachmentState}
+    >
+      {resolved().cueLabel}
+    </span>
+  );
+};
+
+export const DockerStaleCueBadge: Component<{
+  notice: DockerStaleNotice;
+  class?: string;
+  pillAttr?: boolean;
+  attachmentState?: StatusIndicatorVariant;
+}> = (props) => (
+  <Show
+    when={typeof props.notice.lastReadingMs === 'number'}
+    fallback={
+      <span
+        class={props.class}
+        title={props.notice.detail}
+        data-docker-application-stale-pill={props.pillAttr ? '' : undefined}
+        data-docker-attachment-state={props.attachmentState}
+      >
+        {formatDockerStaleCueLabel(props.notice.age)}
+      </span>
+    }
+  >
+    <DockerStaleCueLiveSpan
+      notice={props.notice}
+      class={props.class}
+      pillAttr={props.pillAttr}
+      attachmentState={props.attachmentState}
+    />
+  </Show>
+);
+
+const DockerStaleInlineCueText: Component<{ age: string | null }> = (props) => (
+  <>
+    Stale
+    <span class="hidden sm:inline"> data</span>
+    {props.age ? ` · ${props.age}` : ''}
+  </>
+);
+
+const DockerStaleInlineCueLive: Component<{
+  notice: DockerStaleNotice;
+  scope: string;
+}> = (props) => {
+  const now = useRelativeTimeNow();
+  const resolved = () => resolveDockerStaleNoticeAt(props.notice, now());
+  return (
+    <span
+      class="shrink-0 whitespace-nowrap text-[10px] font-medium text-amber-700 dark:text-amber-300"
+      title={resolved().detail}
+      data-docker-stale={props.scope}
+    >
+      <DockerStaleInlineCueText age={resolved().age} />
+    </span>
+  );
+};
+
 // Compact single-line stale-data cue placed beside names on Docker native
 // rows so phone tables stay 32px tall while flagging retained values.
+// On narrow (<sm) viewports the inline cue shortens to "Stale · <age>" so
+// the resource name stays readable beside the ticking silence age.
 export const DockerStaleDataCue: Component<{
   notice: DockerStaleNotice | null | undefined;
   scope: string;
 }> = (props) => (
   <Show when={props.notice}>
     {(stale) => (
-      <span
-        class="shrink-0 whitespace-nowrap text-[10px] font-medium text-amber-700 dark:text-amber-300"
-        title={stale().detail}
-        data-docker-stale={props.scope}
+      <Show
+        when={typeof stale().lastReadingMs === 'number'}
+        fallback={
+          <span
+            class="shrink-0 whitespace-nowrap text-[10px] font-medium text-amber-700 dark:text-amber-300"
+            title={stale().detail}
+            data-docker-stale={props.scope}
+          >
+            <DockerStaleInlineCueText age={stale().age} />
+          </span>
+        }
       >
-        {stale().label}
-      </span>
+        <DockerStaleInlineCueLive notice={stale()} scope={props.scope} />
+      </Show>
     )}
   </Show>
 );

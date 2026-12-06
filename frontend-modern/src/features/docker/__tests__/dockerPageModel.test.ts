@@ -33,6 +33,8 @@ import {
   mapDockerTaskReportedStatus,
   mapDockerTaskStatus,
   resolveDockerPageTabId,
+  resolveDockerStaleAge,
+  resolveDockerStaleNoticeAt,
   summarizeStaleDockerApplicationHosts,
 } from '../dockerPageModel';
 
@@ -1352,6 +1354,9 @@ describe('Docker stale-reading detection and Swarm / Compose freshness', () => {
       age: null,
       detail:
         'Docker collection error — showing the last report received. Last error: daemon socket timeout',
+      lastReadingMs: Date.parse('2026-11-27T10:00:00Z'),
+      isErrorOnly: true,
+      sourceError: 'daemon socket timeout',
     });
 
     const platformFallback = getDockerStaleNotice(
@@ -1637,5 +1642,97 @@ describe('Docker stale-reading detection and Swarm / Compose freshness', () => {
         reportedAge: '22m',
       },
     ]);
+  });
+
+  it('resolves live silence ages from impaired Docker/agent lastSeen, guards Go zero-time, and merges Compose app staleness', () => {
+    const now = Date.parse('2026-12-06T12:00:00.000Z');
+    const ago = (minutes: number) => new Date(now - minutes * 60_000).toISOString();
+
+    expect(resolveDockerStaleAge(Date.parse(ago(25)), '12m', now)).toBe('25m');
+    expect(resolveDockerStaleAge(Date.parse(ago(5)), '12m', now)).toBe('12m');
+    expect(resolveDockerStaleAge(Date.parse('0001-01-01T00:00:00Z'), null, now)).toBeNull();
+    expect(resolveDockerStaleAge(Date.parse('0001-01-01T00:00:00Z'), '18m', now)).toBe('18m');
+
+    const staleWithFreshAgent = makeResource({
+      id: 'img-live-age',
+      type: 'docker-image',
+      sourceStatus: {
+        docker: { status: 'stale', lastSeen: ago(25) },
+        agent: { status: 'online', lastSeen: ago(0.1) },
+      },
+    });
+    const baseNotice = getDockerStaleNotice(staleWithFreshAgent)!;
+    expect(baseNotice.lastReadingMs).toBe(Date.parse(ago(25)));
+    expect(resolveDockerStaleNoticeAt(baseNotice, now)).toEqual({
+      label: 'Stale data',
+      cueLabel: 'Stale data · 25m',
+      age: '25m',
+      detail: 'No Docker report for 25m — showing the last values received.',
+    });
+    expect(resolveDockerStaleNoticeAt(baseNotice, now + 60_000)).toEqual({
+      label: 'Stale data',
+      cueLabel: 'Stale data · 26m',
+      age: '26m',
+      detail: 'No Docker report for 26m — showing the last values received.',
+    });
+
+    const erroredWithTimestamp = makeResource({
+      id: 'svc-err-ts',
+      type: 'docker-service',
+      sourceStatus: {
+        docker: { status: 'error', lastSeen: ago(18), error: 'socket refused' },
+      },
+    });
+    const errNotice = getDockerStaleNotice(erroredWithTimestamp, now)!;
+    expect(errNotice.age).toBe('18m');
+    expect(errNotice.detail).toBe(
+      'Docker collection error (last report 18m ago) — showing the last report received. Last error: socket refused',
+    );
+    expect(resolveDockerStaleNoticeAt(errNotice, now + 60_000).cueLabel).toBe('Stale data · 19m');
+
+    const zeroTimeHost = makeResource({
+      id: 'host-zero',
+      type: 'agent',
+      sourceStatus: { docker: { status: 'stale', lastSeen: '0001-01-01T00:00:00Z' } },
+      docker: { hostSourceId: 'host-zero', hostname: 'zero-01' },
+    });
+    expect(getDockerStaleNotice(zeroTimeHost, now)).toEqual({
+      label: 'Stale data',
+      age: null,
+      detail: 'Showing the last Docker report — no fresh update received recently.',
+    });
+
+    const newerContainer = makeResource({
+      id: 'c-newer',
+      type: 'app-container',
+      sourceStatus: { docker: { status: 'stale', lastSeen: ago(10) } },
+      docker: {
+        hostSourceId: 'host-zero',
+        hostname: 'zero-01',
+        labels: { 'com.docker.compose.project': 'merged-app' },
+      },
+    });
+    const olderContainer = makeResource({
+      id: 'c-older',
+      type: 'app-container',
+      sourceStatus: {
+        docker: { status: 'stale', lastSeen: ago(45), error: 'daemon timed out' },
+      },
+      docker: {
+        hostSourceId: 'host-zero',
+        hostname: 'zero-01',
+        labels: { 'com.docker.compose.project': 'merged-app' },
+      },
+    });
+    const [mergedApp] = buildDockerComposeApplications(
+      [zeroTimeHost],
+      [newerContainer, olderContainer],
+    );
+    const mergedNotice = getDockerComposeApplicationStaleness(mergedApp, now)!;
+    expect(mergedNotice.lastReadingMs).toBe(Date.parse(ago(45)));
+    expect(mergedNotice.age).toBe('45m');
+    expect(mergedNotice.detail).toBe(
+      'No Docker report for 45m — showing the last values received. Last error: daemon timed out',
+    );
   });
 });

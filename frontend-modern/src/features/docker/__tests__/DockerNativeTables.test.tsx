@@ -2730,7 +2730,7 @@ describe('Docker native tables', () => {
         reasons: [{ code: 'telemetry_stale', detail: '16m' }],
       },
       sourceStatus: {
-        docker: { status: 'stale', lastSeen: '2026-11-27T10:00:00Z' },
+        docker: { status: 'stale', lastSeen: new Date(Date.now() - 16 * 60_000).toISOString() },
       },
     };
 
@@ -2927,7 +2927,7 @@ describe('Docker native tables', () => {
       sourceStatus: {
         docker: {
           status: 'stale',
-          lastSeen: '2026-11-27T10:00:00Z',
+          lastSeen: new Date(Date.now() - 19 * 60_000).toISOString(),
           error: 'docker socket timed out',
         },
       },

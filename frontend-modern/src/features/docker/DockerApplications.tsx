@@ -41,7 +41,11 @@ import { useDockerHostIdentities } from './dockerHostIdentity';
 import { dockerComposeMembership, summarizeStaleDockerApplicationHosts } from './dockerPageModel';
 import { DockerComposeDeployments } from './DockerComposeDeployments';
 import { DockerLiveLogs } from './DockerLiveLogs';
-import { DockerStaleDataCue } from './DockerNativeTableShared';
+import {
+  DockerStaleCueBadge,
+  DockerStaleDataCue,
+  DockerStaleReadingsNoticeContent,
+} from './DockerNativeTableShared';
 import { DockerPortChecksNotice } from './DockerPortChecksNotice';
 import { DockerContainersTable } from './DockerContainersTable';
 import { DockerHostsTable } from './DockerHostsTable';
@@ -264,7 +268,7 @@ function ApplicationDetail(props: { app: DockerComposeApplication; refresh: () =
         {(stale) => (
           <div data-testid="docker-application-stale-notice">
             <InlineNotice tone="warning" role="status">
-              <span class="font-medium">{stale().label}.</span> {stale().detail}
+              <DockerStaleReadingsNoticeContent notice={stale()} />
             </InlineNotice>
           </div>
         )}
@@ -613,18 +617,28 @@ export function DockerApplications(props: {
                           {entry.app.containers.length}
                         </TableCell>
                         <TableCell class={getPlatformTableCellClassForKind('text')}>
-                          <span
-                            class={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium ${APPLICATION_STATUS_PILL_CLASSES[entry.variant]}`}
-                            title={entry.statusDetail}
-                            data-docker-application-attention-pill={
-                              entry.attentionCount > 0 ? '' : undefined
-                            }
-                            data-docker-application-stale-pill={
-                              entry.attentionCount === 0 && entry.staleness ? '' : undefined
+                          <Show
+                            when={entry.attentionCount === 0 && entry.staleness}
+                            fallback={
+                              <span
+                                class={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium ${APPLICATION_STATUS_PILL_CLASSES[entry.variant]}`}
+                                title={entry.statusDetail}
+                                data-docker-application-attention-pill={
+                                  entry.attentionCount > 0 ? '' : undefined
+                                }
+                              >
+                                {entry.statusLabel}
+                              </span>
                             }
                           >
-                            {entry.statusLabel}
-                          </span>
+                            {(stale) => (
+                              <DockerStaleCueBadge
+                                notice={stale()}
+                                class={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium ${APPLICATION_STATUS_PILL_CLASSES[entry.variant]}`}
+                                pillAttr
+                              />
+                            )}
+                          </Show>
                         </TableCell>
                         <TableCell class="platform-table-phone-hidden text-right text-muted">
                           <ChevronRightIcon

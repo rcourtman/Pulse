@@ -1,10 +1,14 @@
 import type { Resource } from '@/types/resource';
+import { pickLongerReportedAge } from '@/features/platformPage/staleSourceSummary';
 import { hasFailedAttachedAvailabilityCheck } from '@/utils/availabilityProbePresentation';
 import { getSimpleStatusIndicator } from '@/utils/status';
 import {
+  DOCKER_STALE_READINGS_LABEL,
+  buildDockerStaleDetail,
   dockerComposeMembership,
   getDockerStaleNotice,
   mapDockerContainerStatus,
+  resolveDockerStaleAge,
   type DockerStaleNotice,
 } from './dockerPageModel';
 
@@ -38,14 +42,46 @@ export function buildDockerComposeApplications(hosts: Resource[], containers: Re
 
 export function getDockerComposeApplicationStaleness(
   app: DockerComposeApplication,
+  nowMs?: number,
 ): DockerStaleNotice | null {
+  const notices: DockerStaleNotice[] = [];
   const hostNotice = getDockerStaleNotice(app.host);
-  if (hostNotice) return hostNotice;
+  if (hostNotice) notices.push(hostNotice);
   for (const container of app.containers) {
     const notice = getDockerStaleNotice(container);
-    if (notice) return notice;
+    if (notice) notices.push(notice);
   }
-  return null;
+  if (notices.length === 0) return null;
+
+  let lastReadingMs: number | null = null;
+  let reportedAge: string | null = null;
+  let sourceError: string | undefined;
+  let isErrorOnly = true;
+
+  for (const notice of notices) {
+    if (!notice.isErrorOnly) isErrorOnly = false;
+    reportedAge = pickLongerReportedAge(reportedAge, notice.age);
+    if (typeof notice.lastReadingMs === 'number') {
+      if (lastReadingMs === null || notice.lastReadingMs < lastReadingMs) {
+        lastReadingMs = notice.lastReadingMs;
+        if (notice.sourceError) sourceError = notice.sourceError;
+      }
+    }
+    if (!sourceError && notice.sourceError) {
+      sourceError = notice.sourceError;
+    }
+  }
+
+  const age =
+    nowMs !== undefined ? resolveDockerStaleAge(lastReadingMs, reportedAge, nowMs) : reportedAge;
+  return {
+    label: DOCKER_STALE_READINGS_LABEL,
+    age,
+    detail: buildDockerStaleDetail(isErrorOnly, age, sourceError),
+    ...(lastReadingMs !== null ? { lastReadingMs } : {}),
+    ...(isErrorOnly ? { isErrorOnly: true } : {}),
+    ...(sourceError ? { sourceError } : {}),
+  };
 }
 
 export function summarizeComposeContainers(app: DockerComposeApplication) {

@@ -2,9 +2,11 @@ import { getResourceStaleness } from '@/features/platformPage/resourceStaleness'
 import {
   compareStaleSourceItems,
   getSourceLastReadingMs,
+  parseStaleReportedAgeMs,
   pickLongerReportedAge,
   type StaleSourceItem,
 } from '@/features/platformPage/staleSourceSummary';
+import { formatRelativeTime } from '@/utils/format';
 import { getResourceSourceStatus } from '@/utils/resourceSourceHealth';
 import { resolveResourcePlatformType } from '@/utils/sourcePlatforms';
 import { matchesSearchTermSplit, splitSearchExclusions } from '@/utils/searchQuery';
@@ -237,15 +239,97 @@ export interface DockerStaleNotice {
   label: string;
   age: string | null;
   detail: string;
+  /** Unix ms of the impaired Docker/agent source's own last reading, when valid. */
+  lastReadingMs?: number | null;
+  /** True when the notice reflects a collection error without explicit staleness. */
+  isErrorOnly?: boolean;
+  /** Underlying impaired source error message, when present. */
+  sourceError?: string;
+}
+
+export interface ResolvedDockerStaleNotice {
+  label: string;
+  cueLabel: string;
+  age: string | null;
+  detail: string;
 }
 
 const DOCKER_ERROR_SOURCE_STATUSES = new Set(['error', 'failed', 'unauthorized']);
+const MIN_VALID_DOCKER_TIMESTAMP_MS = Date.UTC(2000, 0, 1);
+
+const formatDockerCompactAge = (lastReadingMs: number, nowMs: number): string | null => {
+  const rel = formatRelativeTime(lastReadingMs, { compact: true, emptyText: '', now: nowMs });
+  if (!rel || rel === 'just now' || rel === '—') return null;
+  return rel.replace(/\s+ago$/i, '').trim() || null;
+};
+
+// Resolve a compact silence age ("25m", "3h") from the impaired Docker/agent
+// source's own lastSeen timestamp and any backend-reported telemetry_stale age.
+// Prefers the live-ticking timestamp once it reaches or passes the backend age
+// so row cues and open drawers stay in lockstep with the top stale banner.
+export const resolveDockerStaleAge = (
+  lastReadingMs: number | null | undefined,
+  reportedAge: string | null | undefined,
+  nowMs = Date.now(),
+): string | null => {
+  if (
+    typeof lastReadingMs === 'number' &&
+    Number.isFinite(lastReadingMs) &&
+    lastReadingMs >= MIN_VALID_DOCKER_TIMESTAMP_MS
+  ) {
+    const liveAge = formatDockerCompactAge(lastReadingMs, nowMs);
+    const reportedMs = parseStaleReportedAgeMs(reportedAge ?? null);
+    const elapsedMs = nowMs - lastReadingMs;
+    if (liveAge !== null && (reportedMs === null || elapsedMs >= reportedMs)) {
+      return liveAge;
+    }
+  }
+  return asTrimmedString(reportedAge) || null;
+};
+
+export const formatDockerStaleCueLabel = (age: string | null | undefined): string =>
+  age ? `${DOCKER_STALE_READINGS_LABEL} · ${age}` : DOCKER_STALE_READINGS_LABEL;
+
+export const buildDockerStaleDetail = (
+  isErrorOnly: boolean,
+  age: string | null,
+  sourceError?: string,
+): string => {
+  const base = isErrorOnly
+    ? age
+      ? `Docker collection error (last report ${age} ago) — showing the last report received.`
+      : 'Docker collection error — showing the last report received.'
+    : age
+      ? `No Docker report for ${age} — showing the last values received.`
+      : 'Showing the last Docker report — no fresh update received recently.';
+  return sourceError ? `${base} Last error: ${sourceError}` : base;
+};
+
+export const resolveDockerStaleNoticeAt = (
+  notice: DockerStaleNotice,
+  nowMs: number,
+): ResolvedDockerStaleNotice => {
+  const age = resolveDockerStaleAge(notice.lastReadingMs, notice.age, nowMs);
+  const hasMetadata =
+    notice.lastReadingMs !== undefined ||
+    notice.isErrorOnly !== undefined ||
+    notice.sourceError !== undefined;
+  return {
+    label: notice.label,
+    cueLabel: formatDockerStaleCueLabel(age),
+    age,
+    detail: hasMetadata
+      ? buildDockerStaleDetail(Boolean(notice.isErrorOnly), age, notice.sourceError)
+      : notice.detail,
+  };
+};
 
 // Backend owns staleness via `health` (`verdict === 'stale'` or `telemetry_stale`)
 // and per-source freshness (`sourceStatus.docker` / `sourceStatus.agent`). Keep
 // last-reported values visible while preventing stale snapshots from reading green.
 export const getDockerStaleNotice = (
   resource: Resource | undefined | null,
+  nowMs?: number,
 ): DockerStaleNotice | null => {
   if (!resource) return null;
   const healthStale = getResourceStaleness(resource);
@@ -259,17 +343,18 @@ export const getDockerStaleNotice = (
   if (!isStale && !isError) return null;
 
   const sourceError = asTrimmedString(dockerSource?.error) || asTrimmedString(agentSource?.error);
-  const age = healthStale?.age ?? null;
-  const base =
-    isError && !isStale
-      ? 'Docker collection error — showing the last report received.'
-      : age
-        ? `No Docker report for ${age} — showing the last values received.`
-        : 'Showing the last Docker report — no fresh update received recently.';
+  const isErrorOnly = isError && !isStale;
+  const lastReadingMs = getDockerResourceLastReadingMs(resource);
+  const reportedAge = healthStale?.age ?? null;
+  const age =
+    nowMs !== undefined ? resolveDockerStaleAge(lastReadingMs, reportedAge, nowMs) : reportedAge;
   return {
     label: DOCKER_STALE_READINGS_LABEL,
     age,
-    detail: sourceError ? `${base} Last error: ${sourceError}` : base,
+    detail: buildDockerStaleDetail(isErrorOnly, age, sourceError || undefined),
+    ...(lastReadingMs !== null ? { lastReadingMs } : {}),
+    ...(isErrorOnly ? { isErrorOnly: true } : {}),
+    ...(sourceError ? { sourceError } : {}),
   };
 };
 
