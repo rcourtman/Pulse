@@ -6,18 +6,21 @@ import { Toggle } from '@/components/shared/Toggle';
 import {
   ALERT_CONFIG_ESCALATION_ADD_LABEL,
   ALERT_CONFIG_ESCALATION_AFTER_LABEL,
+  ALERT_CONFIG_ESCALATION_ALL_DISABLED_WARNING,
   ALERT_CONFIG_ESCALATION_DESCRIPTION,
   ALERT_CONFIG_ESCALATION_DESTINATIONS_HELP,
   ALERT_CONFIG_ESCALATION_DESTINATION_DISABLED,
   ALERT_CONFIG_ESCALATION_DESTINATION_UNAVAILABLE,
+  ALERT_CONFIG_ESCALATION_EMPTY_WARNING,
   ALERT_CONFIG_ESCALATION_MINUTES_SUFFIX,
+  ALERT_CONFIG_ESCALATION_NO_DESTINATIONS_HELP,
   ALERT_CONFIG_ESCALATION_NOTIFY_LABEL,
-  ALERT_CONFIG_ESCALATION_REMOVE_TITLE,
   ALERT_CONFIG_ESCALATION_REPEAT_EVERY_LABEL,
   ALERT_CONFIG_ESCALATION_REPEAT_HELP,
   ALERT_CONFIG_ESCALATION_REPEAT_LABEL,
   ALERT_CONFIG_ESCALATION_TITLE,
   getAlertConfigEscalationHelp,
+  getAlertConfigEscalationRemoveLabel,
   getAlertConfigToggleStatusLabel,
 } from '@/utils/alertConfigPresentation';
 
@@ -65,8 +68,18 @@ export function AlertEscalationSection(props: AlertEscalationSectionProps) {
       <Show when={props.escalation.enabled}>
         <div class="space-y-3">
           <p class={formHelpText}>{getAlertConfigEscalationHelp()}</p>
+          <Show when={props.escalation.levels.length === 0}>
+            <p
+              role="status"
+              class="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-900 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200"
+            >
+              {ALERT_CONFIG_ESCALATION_EMPTY_WARNING}
+            </p>
+          </Show>
           <For each={props.escalation.levels}>
             {(level, index) => {
+              const levelNumber = () => index() + 1;
+              const removeLabel = () => getAlertConfigEscalationRemoveLabel(levelNumber());
               const afterId = () => `${fieldIdPrefix}-after-${index()}`;
               const destinationsId = () => `${fieldIdPrefix}-destinations-${index()}`;
               const selectedDestinationIds = () =>
@@ -92,10 +105,22 @@ export function AlertEscalationSection(props: AlertEscalationSectionProps) {
                       }) as EscalationDestination,
                   ),
               ];
+              const allSelectedDestinationsDisabled = () => {
+                const selected = selectedDestinationIds();
+                if (selected.length === 0) return false;
+                const options = destinationOptions();
+                return selected.every((id) => {
+                  const match = options.find((destination) => destination.id === id);
+                  return !match || !match.enabled;
+                });
+              };
 
               return (
                 <div class="flex items-start gap-3 rounded-md border border-border bg-surface-hover p-3">
                   <div class="flex flex-1 flex-col gap-3">
+                    <div class="text-xs font-semibold uppercase tracking-wide text-muted">
+                      Level {levelNumber()}
+                    </div>
                     <div class="flex items-center gap-2">
                       <label for={afterId()} class="text-xs font-medium text-muted">
                         {ALERT_CONFIG_ESCALATION_AFTER_LABEL}
@@ -119,46 +144,59 @@ export function AlertEscalationSection(props: AlertEscalationSectionProps) {
                       <legend class="text-xs font-medium text-muted">
                         {ALERT_CONFIG_ESCALATION_NOTIFY_LABEL}
                       </legend>
-                      <div class="grid gap-2 sm:grid-cols-2">
-                        <For each={destinationOptions()}>
-                          {(destination) => {
-                            const checked = () => selectedDestinationIds().includes(destination.id);
-                            return (
-                              <label class="flex min-h-11 min-w-0 cursor-pointer items-center gap-2 rounded-md border border-border bg-surface px-2.5 py-2 text-sm transition-colors hover:bg-surface-hover focus-within:ring-2 focus-within:ring-blue-500 focus-within:ring-offset-1 sm:min-h-0 dark:focus-within:ring-offset-surface">
-                                <input
-                                  type="checkbox"
-                                  checked={checked()}
-                                  disabled={checked() && selectedDestinationIds().length === 1}
-                                  onChange={(event) => {
-                                    const next = event.currentTarget.checked
-                                      ? [...selectedDestinationIds(), destination.id]
-                                      : selectedDestinationIds().filter(
-                                          (id) => id !== destination.id,
-                                        );
-                                    props.setEscalationDestinationIds(index(), next);
-                                  }}
-                                  class="h-4 w-4 rounded-sm border-border focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500"
-                                />
-                                <span class="min-w-0 truncate">{destination.label}</span>
-                                <Show when={!destination.enabled}>
-                                  <span class="ml-auto text-xs text-muted">
-                                    {ALERT_CONFIG_ESCALATION_DESTINATION_DISABLED}
-                                  </span>
-                                </Show>
-                              </label>
-                            );
-                          }}
-                        </For>
-                      </div>
-                      <p class={formHelpText}>{ALERT_CONFIG_ESCALATION_DESTINATIONS_HELP}</p>
+                      <Show
+                        when={destinationOptions().length > 0}
+                        fallback={
+                          <p class={formHelpText}>{ALERT_CONFIG_ESCALATION_NO_DESTINATIONS_HELP}</p>
+                        }
+                      >
+                        <div class="grid gap-2 sm:grid-cols-2">
+                          <For each={destinationOptions()}>
+                            {(destination) => {
+                              const checked = () =>
+                                selectedDestinationIds().includes(destination.id);
+                              return (
+                                <label class="flex min-h-11 min-w-0 cursor-pointer items-center gap-2 rounded-md border border-border bg-surface px-2.5 py-2 text-sm transition-colors hover:bg-surface-hover focus-within:ring-2 focus-within:ring-blue-500 focus-within:ring-offset-1 sm:min-h-0 dark:focus-within:ring-offset-surface">
+                                  <input
+                                    type="checkbox"
+                                    checked={checked()}
+                                    disabled={checked() && selectedDestinationIds().length === 1}
+                                    onChange={(event) => {
+                                      const next = event.currentTarget.checked
+                                        ? [...selectedDestinationIds(), destination.id]
+                                        : selectedDestinationIds().filter(
+                                            (id) => id !== destination.id,
+                                          );
+                                      props.setEscalationDestinationIds(index(), next);
+                                    }}
+                                    class="h-4 w-4 rounded-sm border-border focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500"
+                                  />
+                                  <span class="min-w-0 truncate">{destination.label}</span>
+                                  <Show when={!destination.enabled}>
+                                    <span class="ml-auto text-xs text-muted">
+                                      {ALERT_CONFIG_ESCALATION_DESTINATION_DISABLED}
+                                    </span>
+                                  </Show>
+                                </label>
+                              );
+                            }}
+                          </For>
+                        </div>
+                        <Show when={allSelectedDestinationsDisabled()}>
+                          <p class="rounded-md border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200">
+                            {ALERT_CONFIG_ESCALATION_ALL_DISABLED_WARNING}
+                          </p>
+                        </Show>
+                        <p class={formHelpText}>{ALERT_CONFIG_ESCALATION_DESTINATIONS_HELP}</p>
+                      </Show>
                     </fieldset>
                   </div>
                   <button
                     type="button"
                     onClick={() => props.removeEscalationLevel(index())}
                     class="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-md p-1.5 text-red-600 transition-colors hover:bg-red-100 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-1 sm:min-h-0 sm:min-w-0 dark:text-red-400 dark:hover:bg-red-900/25 dark:focus-visible:ring-offset-surface"
-                    title={ALERT_CONFIG_ESCALATION_REMOVE_TITLE}
-                    aria-label={ALERT_CONFIG_ESCALATION_REMOVE_TITLE}
+                    title={removeLabel()}
+                    aria-label={removeLabel()}
                   >
                     <svg
                       aria-hidden="true"

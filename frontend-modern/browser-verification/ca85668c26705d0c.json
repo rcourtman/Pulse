@@ -1,0 +1,55 @@
+{
+  "version": 1,
+  "base_sha": "af15a445acb92159b4b77ea9ddf94d613404c415",
+  "verified_at": "2026-12-06T10:12:55Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/alerts/AlertDeliveryHealthCard.tsx",
+    "frontend-modern/src/features/alerts/AlertEscalationSection.tsx",
+    "frontend-modern/src/features/alerts/AlertGroupingSection.tsx",
+    "frontend-modern/src/features/alerts/AlertQuietHoursSection.tsx",
+    "frontend-modern/src/features/alerts/AlertScheduleSummarySection.tsx",
+    "frontend-modern/src/features/alerts/useAlertScheduleState.ts",
+    "frontend-modern/src/utils/alertConfigPresentation.ts",
+    "frontend-modern/src/utils/alertDestinationsPresentation.ts",
+    "frontend-modern/src/utils/alertSchedulePresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/alerts/AlertDeliveryHealthCard.tsx": "987ecdff220abab619cc026d6ea83bd65f7a7f4f41e1f1eee7ae95bd7a447250",
+    "frontend-modern/src/features/alerts/AlertEscalationSection.tsx": "6c2c84bf923c4cec71a03ec94e415d6cf02329ed451fa6332d2e6e8f7d8340f1",
+    "frontend-modern/src/features/alerts/AlertGroupingSection.tsx": "c3c1e51fcfea09efbef861bd4bf6c5a139c0b50c3bb54d95b8f40bd0ee9016d8",
+    "frontend-modern/src/features/alerts/AlertQuietHoursSection.tsx": "2631e4fa2b99124e0797258aac28381d8d25b298a07f6a2f731e00731b98656e",
+    "frontend-modern/src/features/alerts/AlertScheduleSummarySection.tsx": "ecac1330f5e39a1dd8771bc84837c6362f8d457e2e30d75d07167379580382da",
+    "frontend-modern/src/features/alerts/useAlertScheduleState.ts": "8834c122ab9044b327dd639556e963620e938485cd9202aea8a0107e0634acd7",
+    "frontend-modern/src/utils/alertConfigPresentation.ts": "7156e291c980ceb5b2b8267008014b130304e47cc2d8ce8fe02e6c510d3c82f8",
+    "frontend-modern/src/utils/alertDestinationsPresentation.ts": "b42a8fb6e3695783f9627e42071f811179ab35bcc2638f9128588d81ba8d3179",
+    "frontend-modern/src/utils/alertSchedulePresentation.ts": "57374b4f69268116092daabab97e12d0d43135bc7a6c5b392ed78861659aa7ce"
+  },
+  "routes": [
+    "/alerts/notifications",
+    "/alerts",
+    "/alerts/schedule"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 900
+    }
+  ],
+  "states": [
+    "paired before (base af15a445ac) vs after production builds across /alerts/notifications, /alerts, and /alerts/schedule in light and dark themes at 1440x900 desktop and 390x900 touch mobile",
+    "AlertDeliveryHealthCard on /alerts/notifications and summary banner on /alerts replace misleading Most recent raw enum text (server error (4)) with plain-language window-scoped diagnosis (Most common: Destination server error (4) and Most common failure (7d): Destination server error (4).) matching the breakdown chips, and set aria-busy on refresh",
+    "AlertQuietHoursSection replaces ambiguous single-letter day buttons (M T W T F S S) with Mon-Sun across desktop and 390px touch mobile, displays Active days: Mon, Wed, Fri (and Every day / Weekdays / Weekends / custom sets) below the grid, and includes active days in Configuration summary",
+    "AlertGroupingSection at window 0 renders Immediate badge and aria-valuetext 0 minutes (send immediately), singular 1 minute at window 1, and truthful Configuration summary Grouping window set to 0 min \u2014 alerts send immediately",
+    "AlertEscalationSection renders Level 1 / Level 2 headings, unique Remove escalation level N labels, inline disabled-destination warning when all selected destinations in a level are disabled, inline empty-levels warning when enabled with 0 levels, and complete Configuration summary delays and critical repeat interval (after 15 min, 45 min \u00b7 repeats critical every 30 min until acknowledged); 0 console/page errors and 0px horizontal overflow across all 40 visually inspected captures"
+  ],
+  "interactions": [
+    "toggled Tuesday on and off in Quiet hours on /alerts/schedule and verified Active days updated live from Mon, Wed, Fri to Mon, Tue, Wed, Fri and back",
+    "adjusted Grouping window slider from 0 to 1 and back to 0 and verified aria-valuetext switched from 0 minutes (send immediately) to 1 minute and back",
+    "removed both configured escalation levels on /alerts/schedule and verified inline No escalation levels configured yet warning and Configuration summary empty-escalation warning rendered on desktop and mobile in both themes"
+  ]
+}

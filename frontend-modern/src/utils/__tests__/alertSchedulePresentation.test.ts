@@ -8,13 +8,13 @@ import {
 describe('alertSchedulePresentation', () => {
   it('returns the selected quiet-day button presentation', () => {
     expect(getAlertQuietDayButtonClass(true)).toBe(
-      'min-h-11 rounded-md px-2 py-2 text-xs font-medium transition-all duration-200 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-1 sm:min-h-0 dark:focus-visible:ring-offset-surface bg-blue-600 text-white shadow-xs',
+      'min-h-11 rounded-md px-1 py-2 text-xs font-medium transition-all duration-200 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-1 sm:min-h-0 sm:px-2 dark:focus-visible:ring-offset-surface bg-blue-600 text-white shadow-xs',
     );
   });
 
   it('returns the unselected quiet-day button presentation', () => {
     expect(getAlertQuietDayButtonClass(false)).toBe(
-      'min-h-11 rounded-md px-2 py-2 text-xs font-medium transition-all duration-200 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-1 sm:min-h-0 dark:focus-visible:ring-offset-surface text-muted hover:bg-surface-hover',
+      'min-h-11 rounded-md px-1 py-2 text-xs font-medium transition-all duration-200 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-1 sm:min-h-0 sm:px-2 dark:focus-visible:ring-offset-surface text-muted hover:bg-surface-hover',
     );
   });
 

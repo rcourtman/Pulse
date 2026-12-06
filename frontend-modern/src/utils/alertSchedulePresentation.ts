@@ -1,5 +1,5 @@
 export function getAlertQuietDayButtonClass(selected: boolean): string {
-  return `min-h-11 rounded-md px-2 py-2 text-xs font-medium transition-all duration-200 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-1 sm:min-h-0 dark:focus-visible:ring-offset-surface ${
+  return `min-h-11 rounded-md px-1 py-2 text-xs font-medium transition-all duration-200 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-1 sm:min-h-0 sm:px-2 dark:focus-visible:ring-offset-surface ${
     selected ? 'bg-blue-600 text-white shadow-xs' : 'text-muted hover:bg-surface-hover'
   }`;
 }

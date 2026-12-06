@@ -71,7 +71,7 @@ describe('AlertDeliveryHealthCard', () => {
     expect(screen.getByRole('alert')).toHaveTextContent(
       'Recoverable retry attempts do not trigger this warning',
     );
-    expect(screen.getByRole('alert')).toHaveTextContent('classified as authentication (2)');
+    expect(screen.getByRole('alert')).toHaveTextContent('Most common: Authentication failure (2)');
     expect(screen.getByRole('alert')).toHaveTextContent(
       'Check destination credentials, tokens, and account permissions',
     );
@@ -103,6 +103,10 @@ describe('AlertDeliveryHealthCard', () => {
     );
     expect(screen.getByRole('alert')).toHaveTextContent('send a test before relying on delivery');
     expect(screen.getByRole('button', { name: 'Refresh delivery status' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Refresh delivery status' })).toHaveAttribute(
+      'aria-busy',
+      'true',
+    );
   });
 
   it.each([0, 3])('keeps storage settlement separate from %s known terminal failures', (failed) => {
@@ -170,13 +174,15 @@ describe('AlertDeliveryHealthCard', () => {
       />
     ));
 
-    expect(screen.getByRole('alert')).toHaveTextContent('classified as authentication (2)');
+    expect(screen.getByRole('alert')).toHaveTextContent('Most common: Authentication failure (2)');
     setUnavailable(true);
     expect(screen.getByRole('alert')).toHaveTextContent(
       'Notification delivery status is unavailable',
     );
     expect(screen.getByRole('alert')).toHaveTextContent('send a test before relying on delivery');
-    expect(screen.getByRole('alert')).not.toHaveTextContent('classified as authentication (2)');
+    expect(screen.getByRole('alert')).not.toHaveTextContent(
+      'Most common: Authentication failure (2)',
+    );
     expect(
       screen.queryByRole('button', { name: 'Retry retained deliveries' }),
     ).not.toBeInTheDocument();
@@ -186,7 +192,7 @@ describe('AlertDeliveryHealthCard', () => {
     expect(screen.getByRole('button', { name: 'Refresh delivery status' })).toBeEnabled();
     setUnavailable(false);
     expect(screen.getByRole('alert')).toHaveTextContent('Notification delivery needs attention');
-    expect(screen.getByRole('alert')).toHaveTextContent('classified as authentication (2)');
+    expect(screen.getByRole('alert')).toHaveTextContent('Most common: Authentication failure (2)');
     expect(screen.getByRole('button', { name: 'Retry retained deliveries' })).toBeEnabled();
     expect(screen.getByRole('button', { name: 'Dismiss retained failures' })).toBeEnabled();
     expect(screen.getByRole('alert')).not.toHaveTextContent(
@@ -247,7 +253,7 @@ describe('AlertDeliveryHealthCard', () => {
     ));
 
     const alert = screen.getByRole('alert');
-    expect(alert).toHaveTextContent('Most recent failures: authentication (2)');
+    expect(alert).toHaveTextContent('Most common failure (7d): Authentication failure (2).');
     expect(alert).toHaveTextContent(
       'Review delivery activity for timestamps, destinations, alerts, and errors',
     );

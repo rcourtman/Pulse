@@ -3,7 +3,9 @@ import { Show } from 'solid-js';
 import { SettingsPanel } from '@/components/shared/SettingsPanel';
 import {
   ALERT_CONFIG_SUMMARY_DESCRIPTION,
+  ALERT_CONFIG_SUMMARY_ESCALATION_EMPTY,
   ALERT_CONFIG_SUMMARY_TITLE,
+  formatAlertQuietHoursDays,
   getAlertConfigSummaryAllDisabled,
   getAlertConfigSummaryCooldown,
   getAlertConfigSummaryDelivery,
@@ -41,6 +43,7 @@ interface AlertScheduleSummarySectionProps {
 
 export function AlertScheduleSummarySection(props: AlertScheduleSummarySectionProps) {
   const quietHoursValidationError = () => getQuietHoursValidationError(props.quietHours);
+  const quietDaysSummary = () => formatAlertQuietHoursDays(props.quietHours.days);
 
   return (
     <SettingsPanel
@@ -65,6 +68,7 @@ export function AlertScheduleSummarySection(props: AlertScheduleSummarySectionPr
               props.quietHours.start,
               props.quietHours.end,
               props.quietHours.timezone,
+              quietDaysSummary(),
             )}
           </p>
         </Show>
@@ -102,8 +106,23 @@ export function AlertScheduleSummarySection(props: AlertScheduleSummarySectionPr
       <Show when={props.notifyOnResolve}>
         <p>{getAlertConfigSummaryRecoveryEnabled()}</p>
       </Show>
-      <Show when={props.escalation.enabled && props.escalation.levels.length > 0}>
-        <p>{getAlertConfigSummaryEscalation(props.escalation.levels.length)}</p>
+      <Show when={props.escalation.enabled}>
+        <Show
+          when={props.escalation.levels.length > 0}
+          fallback={
+            <p class="font-medium text-amber-700 dark:text-amber-300">
+              {ALERT_CONFIG_SUMMARY_ESCALATION_EMPTY}
+            </p>
+          }
+        >
+          <p>
+            {getAlertConfigSummaryEscalation(props.escalation.levels.length, {
+              delaysMinutes: props.escalation.levels.map((level) => level.after),
+              repeatCritical: props.escalation.repeatCritical,
+              repeatEvery: props.escalation.repeatEvery,
+            })}
+          </p>
+        </Show>
       </Show>
       <Show
         when={
