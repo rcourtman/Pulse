@@ -6,6 +6,7 @@ import (
 )
 
 func TestAbortSession(t *testing.T) {
+	t.Parallel()
 	svc := &Service{}
 	if err := svc.AbortSession(context.Background(), "sess-1"); err == nil {
 		t.Fatalf("expected error when service not started")
@@ -25,6 +26,7 @@ func TestAbortSession(t *testing.T) {
 }
 
 func TestResolvedContext_GetResourceAliasAndMiss(t *testing.T) {
+	t.Parallel()
 	ctx := NewResolvedContext("session")
 	res := &ResolvedResource{
 		ResourceID:   "node:alpha",
@@ -43,6 +45,7 @@ func TestResolvedContext_GetResourceAliasAndMiss(t *testing.T) {
 }
 
 func TestResolvedContext_TouchInitializesMap(t *testing.T) {
+	t.Parallel()
 	ctx := &ResolvedContext{}
 	ctx.touch("node:1")
 	if ctx.lastAccessed == nil {

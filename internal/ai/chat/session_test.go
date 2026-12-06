@@ -15,6 +15,7 @@ import (
 )
 
 func TestSessionStore(t *testing.T) {
+	t.Parallel()
 	tempDir, err := os.MkdirTemp("", "session-store-test")
 	require.NoError(t, err)
 	defer os.RemoveAll(tempDir)
@@ -188,6 +189,7 @@ func TestSessionStore(t *testing.T) {
 }
 
 func TestSessionStoreMigratesLegacySessionFileOnWrite(t *testing.T) {
+	t.Parallel()
 	store, err := NewSessionStore(t.TempDir())
 	require.NoError(t, err)
 
@@ -236,6 +238,7 @@ func TestSessionStoreMigratesLegacySessionFileOnWrite(t *testing.T) {
 }
 
 func TestSessionStoreEnsureSessionUsesDirectLegacyFileWithoutFullScan(t *testing.T) {
+	t.Parallel()
 	store, err := NewSessionStore(t.TempDir())
 	require.NoError(t, err)
 
@@ -258,6 +261,7 @@ func TestSessionStoreEnsureSessionUsesDirectLegacyFileWithoutFullScan(t *testing
 }
 
 func TestSessionStoreListDoesNotHoldStoreMutex(t *testing.T) {
+	t.Parallel()
 	store, err := NewSessionStore(t.TempDir())
 	require.NoError(t, err)
 
@@ -282,6 +286,7 @@ func TestSessionStoreListDoesNotHoldStoreMutex(t *testing.T) {
 }
 
 func TestSessionStoreListServesSummariesFromCacheUntilFileChanges(t *testing.T) {
+	t.Parallel()
 	store, err := NewSessionStore(t.TempDir())
 	require.NoError(t, err)
 
@@ -324,6 +329,7 @@ func TestSessionStoreListServesSummariesFromCacheUntilFileChanges(t *testing.T) 
 }
 
 func TestSessionStoreSummaryIndexSurvivesRestart(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	store, err := NewSessionStore(dir)
 	require.NoError(t, err)
@@ -362,6 +368,7 @@ func TestSessionStoreSummaryIndexSurvivesRestart(t *testing.T) {
 }
 
 func TestSessionStoreListDropsExternallyDeletedSessions(t *testing.T) {
+	t.Parallel()
 	store, err := NewSessionStore(t.TempDir())
 	require.NoError(t, err)
 
@@ -385,6 +392,7 @@ func TestSessionStoreListDropsExternallyDeletedSessions(t *testing.T) {
 }
 
 func TestSessionStoreEnsureSessionDoesNotScanIndirectLegacyFilesForNewSession(t *testing.T) {
+	t.Parallel()
 	store, err := NewSessionStore(t.TempDir())
 	require.NoError(t, err)
 
@@ -414,6 +422,7 @@ func TestSessionStoreEnsureSessionDoesNotScanIndirectLegacyFilesForNewSession(t 
 }
 
 func TestSessionStoreGetStillFindsIndirectLegacySession(t *testing.T) {
+	t.Parallel()
 	store, err := NewSessionStore(t.TempDir())
 	require.NoError(t, err)
 
@@ -436,6 +445,7 @@ func TestSessionStoreGetStillFindsIndirectLegacySession(t *testing.T) {
 }
 
 func TestSessionStoreSessionPathUsesOpaqueHashedLeaf(t *testing.T) {
+	t.Parallel()
 	store, err := NewSessionStore(t.TempDir())
 	require.NoError(t, err)
 
@@ -450,6 +460,7 @@ func TestSessionStoreSessionPathUsesOpaqueHashedLeaf(t *testing.T) {
 }
 
 func TestMessage_UsesCanonicalEmptyCollections(t *testing.T) {
+	t.Parallel()
 	payload, err := json.Marshal(EmptyMessage())
 	require.NoError(t, err)
 	assert.Contains(t, string(payload), `"tool_calls":[]`)
@@ -469,6 +480,7 @@ func TestMessage_UsesCanonicalEmptyCollections(t *testing.T) {
 }
 
 func TestToolResultUsesSharedAgentCapabilitiesShape(t *testing.T) {
+	t.Parallel()
 	var shared agentcapabilities.ProviderToolResult = ToolResult{
 		ToolUseID: "call-1",
 		Content:   "done",
@@ -486,6 +498,7 @@ func TestToolResultUsesSharedAgentCapabilitiesShape(t *testing.T) {
 }
 
 func TestGenerateTitle(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		input    string
 		expected string
@@ -502,6 +515,7 @@ func TestGenerateTitle(t *testing.T) {
 }
 
 func TestSessionListMarksSystemSessions(t *testing.T) {
+	t.Parallel()
 	store, err := NewSessionStore(t.TempDir())
 	require.NoError(t, err)
 
@@ -523,6 +537,7 @@ func TestSessionListMarksSystemSessions(t *testing.T) {
 }
 
 func TestIsSystemSessionID(t *testing.T) {
+	t.Parallel()
 	assert.True(t, IsSystemSessionID("patrol-main"))
 	assert.True(t, IsSystemSessionID("patrol-eval"))
 	assert.True(t, IsSystemSessionID("investigation-abc123"))

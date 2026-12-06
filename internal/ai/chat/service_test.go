@@ -60,6 +60,7 @@ func hasProviderTool(toolsList []providers.Tool, name string) bool {
 }
 
 func TestNewService(t *testing.T) {
+	t.Parallel()
 	cfg := Config{
 		AIConfig: &config.AIConfig{
 			Enabled:      true,
@@ -78,6 +79,7 @@ func TestNewService(t *testing.T) {
 }
 
 func TestService_StartStop(t *testing.T) {
+	t.Parallel()
 	tmpDir := t.TempDir()
 	cfg := Config{
 		AIConfig: &config.AIConfig{
@@ -110,6 +112,7 @@ func TestService_StartStop(t *testing.T) {
 }
 
 func TestService_Restart(t *testing.T) {
+	t.Parallel()
 	tmpDir := t.TempDir()
 	cfg := Config{
 		AIConfig: &config.AIConfig{
@@ -138,6 +141,7 @@ func TestService_Restart(t *testing.T) {
 }
 
 func TestService_CreateProvider(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name      string
 		config    *config.AIConfig
@@ -221,6 +225,7 @@ func TestService_CreateProvider(t *testing.T) {
 }
 
 func TestServiceCreateProviderRejectsUnusableConfiguredChatModelWithoutRewrite(t *testing.T) {
+	t.Parallel()
 	cfg := &config.AIConfig{
 		OpenAIAPIKey: "sk-test",
 		ChatModel:    "openai:gpt-realtime-2",
@@ -235,6 +240,7 @@ func TestServiceCreateProviderRejectsUnusableConfiguredChatModelWithoutRewrite(t
 }
 
 func TestService_ExecuteStream_Failures(t *testing.T) {
+	t.Parallel()
 	service := &Service{}
 	err := service.ExecuteStream(context.Background(), ExecuteRequest{}, nil)
 	assert.Error(t, err)
@@ -242,6 +248,7 @@ func TestService_ExecuteStream_Failures(t *testing.T) {
 }
 
 func TestService_Start_Failures(t *testing.T) {
+	t.Parallel()
 	t.Run("NilConfig", func(t *testing.T) {
 		s := &Service{cfg: nil}
 		err := s.Start(context.Background())
@@ -264,6 +271,7 @@ func TestService_Start_Failures(t *testing.T) {
 }
 
 func TestService_SessionWrappers(t *testing.T) {
+	t.Parallel()
 	tmpDir := t.TempDir()
 	cfg := Config{
 		AIConfig: &config.AIConfig{
@@ -342,6 +350,7 @@ func TestService_SessionWrappers(t *testing.T) {
 }
 
 func TestServiceGetMessagesProjectsToolResultsIntoAssistantToolCalls(t *testing.T) {
+	t.Parallel()
 	tmpDir := t.TempDir()
 	cfg := Config{
 		AIConfig: &config.AIConfig{
@@ -419,6 +428,7 @@ func TestServiceGetMessagesProjectsToolResultsIntoAssistantToolCalls(t *testing.
 }
 
 func TestServiceStreamDirectAssistantAnswerPersistsLocalModelRoute(t *testing.T) {
+	t.Parallel()
 	tmpDir := t.TempDir()
 	cfg := Config{
 		AIConfig: &config.AIConfig{
@@ -452,6 +462,7 @@ func TestServiceStreamDirectAssistantAnswerPersistsLocalModelRoute(t *testing.T)
 }
 
 func TestService_Adapters(t *testing.T) {
+	t.Parallel()
 	// Test CommandPolicyAdapter
 	mockPolicy := &mockCommandPolicy{}
 	cpAdapter := &commandPolicyAdapter{p: mockPolicy}
@@ -473,6 +484,7 @@ func TestService_Adapters(t *testing.T) {
 }
 
 func TestService_ExtendedMethods(t *testing.T) {
+	t.Parallel()
 	cfg := Config{
 		AIConfig:      &config.AIConfig{Enabled: true},
 		StateProvider: &mockStateProvider{},
@@ -490,6 +502,7 @@ func TestService_ExtendedMethods(t *testing.T) {
 }
 
 func TestService_AbortSession_UsesRegisteredActiveLoops(t *testing.T) {
+	t.Parallel()
 	service := &Service{
 		started:          true,
 		activeExecutions: make(map[string]map[*AgenticLoop]struct{}),
@@ -505,6 +518,7 @@ func TestService_AbortSession_UsesRegisteredActiveLoops(t *testing.T) {
 }
 
 func TestService_SettersAndUpdateControlSettings(t *testing.T) {
+	t.Parallel()
 	service := NewService(Config{
 		AIConfig: &config.AIConfig{ControlLevel: config.ControlLevelReadOnly},
 		// Control policy is tested with canonical planning wired below.
@@ -539,6 +553,7 @@ func TestService_SettersAndUpdateControlSettings(t *testing.T) {
 }
 
 func TestService_ToolsForExecutionMode_ExposesGovernedTools(t *testing.T) {
+	t.Parallel()
 	service := NewService(Config{
 		AIConfig:      &config.AIConfig{ControlLevel: config.ControlLevelControlled},
 		StateProvider: &mockStateProvider{},
@@ -558,6 +573,7 @@ func TestService_ToolsForExecutionMode_ExposesGovernedTools(t *testing.T) {
 }
 
 func TestService_ToolsForExecutionMode_InteractiveOmitsQuestionTool(t *testing.T) {
+	t.Parallel()
 	service := NewService(Config{
 		AIConfig:      &config.AIConfig{ControlLevel: config.ControlLevelControlled},
 		StateProvider: &mockStateProvider{},
@@ -577,6 +593,7 @@ func TestService_ToolsForExecutionMode_InteractiveOmitsQuestionTool(t *testing.T
 }
 
 func TestService_Execute_NonStreaming(t *testing.T) {
+	t.Parallel()
 	tmpDir := t.TempDir()
 	store, err := NewSessionStore(tmpDir)
 	require.NoError(t, err)

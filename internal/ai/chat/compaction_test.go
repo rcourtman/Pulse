@@ -37,6 +37,7 @@ func bigContent(n int) string {
 }
 
 func TestCompactOldToolResults_NoCompactionOnFirstTurn(t *testing.T) {
+	t.Parallel()
 	msgs := []providers.Message{
 		{Role: "user", Content: "check my infra"},
 	}
@@ -46,6 +47,7 @@ func TestCompactOldToolResults_NoCompactionOnFirstTurn(t *testing.T) {
 }
 
 func TestCompactOldToolResults_DoesNotCompactCurrentTurn(t *testing.T) {
+	t.Parallel()
 	// Simulate: turn 0 produced an assistant + tool result, turn 1 is about to start.
 	// currentTurnStartIndex points to after the last message from turn 0.
 	bigResult := bigContent(2000)
@@ -61,6 +63,7 @@ func TestCompactOldToolResults_DoesNotCompactCurrentTurn(t *testing.T) {
 }
 
 func TestCompactOldToolResults_CompactsOldTurns(t *testing.T) {
+	t.Parallel()
 	bigResult1 := bigContent(5000)
 	bigResult2 := bigContent(3000)
 	smallResult := bigContent(100) // Below threshold
@@ -130,6 +133,7 @@ func TestCompactOldToolResults_CompactsOldTurns(t *testing.T) {
 }
 
 func TestCompactOldToolResults_DoesNotCompactErrors(t *testing.T) {
+	t.Parallel()
 	errorContent := bigContent(2000)
 	msgs := []providers.Message{
 		{Role: "user", Content: "do something"},
@@ -150,6 +154,7 @@ func TestCompactOldToolResults_DoesNotCompactErrors(t *testing.T) {
 }
 
 func TestCompactOldToolResults_KeepTurnsZero(t *testing.T) {
+	t.Parallel()
 	// keepTurns=0: compact everything before currentTurnStartIndex
 	bigResult := bigContent(2000)
 	msgs := []providers.Message{
@@ -170,6 +175,7 @@ func TestCompactOldToolResults_KeepTurnsZero(t *testing.T) {
 }
 
 func TestCompactOldToolResults_ContextSavings(t *testing.T) {
+	t.Parallel()
 	// Simulate a patrol-like scenario: 10 tool calls, each returning ~4000 chars.
 	// After compaction with keepTurns=2, old results should be dramatically smaller.
 	var msgs []providers.Message
@@ -221,6 +227,7 @@ func TestCompactOldToolResults_ContextSavings(t *testing.T) {
 }
 
 func TestBuildCompactSummary(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name      string
 		toolName  string
@@ -271,6 +278,7 @@ func TestBuildCompactSummary(t *testing.T) {
 }
 
 func TestFormatKeyParams(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name  string
 		input map[string]interface{}
@@ -317,6 +325,7 @@ func TestFormatKeyParams(t *testing.T) {
 }
 
 func TestCompactOldToolResults_PreservesToolCallInfo(t *testing.T) {
+	t.Parallel()
 	// Verify that the compacted summary includes the correct tool name
 	// even when the tool call is in a different message than the result.
 	msgs := []providers.Message{
@@ -344,6 +353,7 @@ func TestCompactOldToolResults_PreservesToolCallInfo(t *testing.T) {
 }
 
 func TestBuildCompactSummary_WithKAFacts(t *testing.T) {
+	t.Parallel()
 	ka := NewKnowledgeAccumulator()
 	ka.AddFactForTool("tc-abc", FactCategoryStorage, "storage:delly+minipc:pbs-minipc", "PBS, available, active on delly+minipc, 42.7% used, 573GB free")
 
@@ -357,6 +367,7 @@ func TestBuildCompactSummary_WithKAFacts(t *testing.T) {
 }
 
 func TestBuildCompactSummary_PreservesDockerInspectState(t *testing.T) {
+	t.Parallel()
 	toolInput := map[string]interface{}{
 		"command":     "docker inspect patrol-worker",
 		"target_host": "lab-host",
@@ -376,6 +387,7 @@ func TestBuildCompactSummary_PreservesDockerInspectState(t *testing.T) {
 }
 
 func TestBuildCompactSummary_WithKAFacts_NoFacts(t *testing.T) {
+	t.Parallel()
 	ka := NewKnowledgeAccumulator()
 	// No facts added for this tool ID — should fall back to generic format
 	result := buildCompactSummary("pulse_query", map[string]interface{}{"type": "topology"}, bigContent(5000), ka, "tc-unknown")
@@ -385,6 +397,7 @@ func TestBuildCompactSummary_WithKAFacts_NoFacts(t *testing.T) {
 }
 
 func TestCompactOldToolResults_WithKAFacts(t *testing.T) {
+	t.Parallel()
 	ka := NewKnowledgeAccumulator()
 	ka.AddFactForTool("tc1", FactCategoryStorage, "storage:delly:local-lvm", "dir, available, 80% used, 20GB free")
 
@@ -409,6 +422,7 @@ func TestCompactOldToolResults_WithKAFacts(t *testing.T) {
 }
 
 func TestTruncateToolResultForModel_ReducedLimit(t *testing.T) {
+	t.Parallel()
 	// Verify the limit is now 16000
 	assert.Equal(t, 16000, MaxToolResultCharsLimit, "MaxToolResultCharsLimit should be 16000")
 

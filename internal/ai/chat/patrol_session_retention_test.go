@@ -12,6 +12,7 @@ import (
 )
 
 func TestExecutePatrolStream_BoundsSessionMessagesAcrossRepeatedFailures(t *testing.T) {
+	t.Parallel()
 	store, err := NewSessionStore(t.TempDir())
 	if err != nil {
 		t.Fatalf("NewSessionStore: %v", err)
@@ -55,6 +56,7 @@ func TestExecutePatrolStream_BoundsSessionMessagesAcrossRepeatedFailures(t *test
 }
 
 func TestSessionStore_AppendMessagesAndTrim(t *testing.T) {
+	t.Parallel()
 	store, err := NewSessionStore(t.TempDir())
 	if err != nil {
 		t.Fatalf("NewSessionStore: %v", err)

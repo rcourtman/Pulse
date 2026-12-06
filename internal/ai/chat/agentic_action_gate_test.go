@@ -101,6 +101,7 @@ func gateTestControlCalls(vms []unifiedresources.Resource, action string) []prov
 }
 
 func TestAgenticLoop_ModelPlansBulkLifecycleWithoutSyntheticVerification(t *testing.T) {
+	t.Parallel()
 	vms := []unifiedresources.Resource{
 		gateTestProxmoxVM("win-01", 101), gateTestProxmoxVM("win-02", 102),
 		gateTestProxmoxVM("win-03", 103), gateTestProxmoxVM("win-04", 104), gateTestProxmoxVM("win-05", 105),
@@ -160,6 +161,7 @@ func TestAgenticLoop_ModelPlansBulkLifecycleWithoutSyntheticVerification(t *test
 }
 
 func TestAgenticLoop_ModelMayConcludeWithoutAnAction(t *testing.T) {
+	t.Parallel()
 	for _, prompt := range []string{"Please reboot win-01", "Why did win-01 reboot last night?"} {
 		t.Run(prompt, func(t *testing.T) {
 			planner := &gateTestPlanner{}
@@ -192,6 +194,7 @@ func TestAgenticLoop_ModelMayConcludeWithoutAnAction(t *testing.T) {
 // Scripted responses establish transport/orchestration behaviour, not whether a
 // hosted model will choose the requested action. Planning never executes a VM.
 func TestAgenticLoop_GeminiDiscoveryToLifecyclePlan(t *testing.T) {
+	t.Parallel()
 	for _, submit := range []bool{true, false} {
 		t.Run(fmt.Sprintf("submit_control_%t", submit), func(t *testing.T) {
 			vm := gateTestProxmoxVM("win-01", 101)

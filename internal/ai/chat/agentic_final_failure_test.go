@@ -13,6 +13,7 @@ import (
 )
 
 func TestInvestigationFinalResponseFailureRetainsReceiptAndError(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name string
 		err  error
@@ -52,6 +53,7 @@ func TestInvestigationFinalResponseFailureRetainsReceiptAndError(t *testing.T) {
 }
 
 func TestInvestigationEmptyResponseCanRecoverWithRealModelConclusion(t *testing.T) {
+	t.Parallel()
 	calls := 0
 	p := &stubStreamingProvider{chatStream: func(ctx context.Context, req providers.ChatRequest, callback providers.StreamCallback) error {
 		calls++
@@ -70,6 +72,7 @@ func TestInvestigationEmptyResponseCanRecoverWithRealModelConclusion(t *testing.
 }
 
 func TestInvestigationSummaryRetainsCallerDeadline(t *testing.T) {
+	t.Parallel()
 	calls := 0
 	p := &stubStreamingProvider{chatStream: func(ctx context.Context, req providers.ChatRequest, cb providers.StreamCallback) error {
 		calls++
@@ -91,6 +94,7 @@ func TestInvestigationSummaryRetainsCallerDeadline(t *testing.T) {
 }
 
 func TestInvestigationWhitespaceSummaryIsNotAConclusion(t *testing.T) {
+	t.Parallel()
 	p := &stubStreamingProvider{chatStream: func(ctx context.Context, req providers.ChatRequest, cb providers.StreamCallback) error {
 		cb(providers.StreamEvent{Type: "content", Data: providers.ContentEvent{Text: "  \n "}})
 		cb(providers.StreamEvent{Type: "done", Data: providers.DoneEvent{}})
@@ -137,6 +141,7 @@ func streamedContent(t *testing.T, events []StreamEvent) string {
 }
 
 func TestInteractiveFinalSummaryKeepsCleanPrefixBeforeLeakedToolCall(t *testing.T) {
+	t.Parallel()
 	prefix := "The root filesystem on pve1 is 92% full, driven by /var/log. "
 	loop := NewAgenticLoop(leakedToolCallSummaryProvider(prefix), tools.NewPulseToolExecutor(tools.ExecutorConfig{}), "Answer the user")
 	var events []StreamEvent
@@ -159,6 +164,7 @@ func TestInteractiveFinalSummaryKeepsCleanPrefixBeforeLeakedToolCall(t *testing.
 }
 
 func TestInvestigationFinalSummaryWithLeakedToolCallIsNotAConclusion(t *testing.T) {
+	t.Parallel()
 	// A textual tool call in the tool-free summary turn means the model was
 	// still investigating. The orchestrator classifies unmarked prose as
 	// NEEDS_ATTENTION, which is terminal, so the prefix must not become the

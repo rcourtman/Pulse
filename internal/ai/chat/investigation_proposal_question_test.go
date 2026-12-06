@@ -20,6 +20,7 @@ import (
 // or concluding is now asked once, with the actions Pulse can run, and the
 // turn that answers may only propose or conclude.
 func TestInvestigationEndingInProseIsAskedOnceToProposeOrConclude(t *testing.T) {
+	t.Parallel()
 	const prose = "### Root Cause\nThe worker segfaulted and stays exited.\n\n### Recommendation\nStart the container again."
 
 	type requestSeen struct {

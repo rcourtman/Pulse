@@ -7,11 +7,13 @@ import (
 )
 
 func TestExtractMetricsFacts_UnknownAction(t *testing.T) {
+	t.Parallel()
 	facts := ExtractFacts("pulse_metrics", map[string]interface{}{"action": "mystery"}, `{}`)
 	assert.Empty(t, facts)
 }
 
 func TestExtractMetricsFacts_TypeFallbackSummary(t *testing.T) {
+	t.Parallel()
 	input := map[string]interface{}{
 		"type":        "performance",
 		"resource_id": "vm123",
@@ -27,11 +29,13 @@ func TestExtractMetricsFacts_TypeFallbackSummary(t *testing.T) {
 }
 
 func TestExtractAlertsFacts_UnknownAction(t *testing.T) {
+	t.Parallel()
 	facts := ExtractFacts("pulse_alerts", map[string]interface{}{"type": "mystery"}, `{}`)
 	assert.Empty(t, facts)
 }
 
 func TestExtractAlertsListFacts_ResolvedFiltered(t *testing.T) {
+	t.Parallel()
 	input := map[string]interface{}{"action": "list"}
 	result := `{"alerts":[{"resource_name":"vm101","type":"cpu","severity":"critical","value":95.2,"threshold":80,"status":"resolved"},{"resource_name":"ct200","type":"memory","severity":"warning","value":82.0,"threshold":90,"status":"active"}]}`
 
@@ -43,16 +47,19 @@ func TestExtractAlertsListFacts_ResolvedFiltered(t *testing.T) {
 }
 
 func TestExtractKubernetesFacts_UnknownAction(t *testing.T) {
+	t.Parallel()
 	facts := ExtractFacts("pulse_kubernetes", map[string]interface{}{"action": "mystery"}, `{}`)
 	assert.Empty(t, facts)
 }
 
 func TestExtractPMGFacts_UnknownAction(t *testing.T) {
+	t.Parallel()
 	facts := ExtractFacts("pulse_pmg", map[string]interface{}{"action": "mystery"}, `{}`)
 	assert.Empty(t, facts)
 }
 
 func TestStrFromMap_EdgeCases(t *testing.T) {
+	t.Parallel()
 	if got := strFromMap(nil, "key"); got != "" {
 		t.Fatalf("expected empty for nil map, got %q", got)
 	}

@@ -18,6 +18,7 @@ import (
 // disk_usage call of an investigation into a full mount named no host and
 // was refused with "target_host is required".
 func TestInvestigationAttachesItsFindingsResource(t *testing.T) {
+	t.Parallel()
 	registry := unifiedresources.NewRegistry(nil)
 	registry.IngestSnapshot(models.StateSnapshot{Hosts: []models.Host{{
 		ID: "host-docker01", Hostname: "docker01", Status: "online", Platform: "linux", CommandsEnabled: true, LastSeen: time.Now(),

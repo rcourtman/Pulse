@@ -39,6 +39,7 @@ func sessionIDs(sessions []Session) []string {
 }
 
 func TestServiceConfinesSessionsToTheirCaller(t *testing.T) {
+	t.Parallel()
 	dataDir := t.TempDir()
 	svc := newSessionAccessTestService(t, dataDir)
 
@@ -133,6 +134,7 @@ func TestServiceConfinesSessionsToTheirCaller(t *testing.T) {
 }
 
 func TestServiceSessionAccessBackgroundIDsAreNeverACallersOwn(t *testing.T) {
+	t.Parallel()
 	svc := newSessionAccessTestService(t, t.TempDir())
 	viewer := WithSessionAccess(context.Background(), SessionAccess{Owner: "user:viewer"})
 
@@ -147,6 +149,7 @@ func TestServiceSessionAccessBackgroundIDsAreNeverACallersOwn(t *testing.T) {
 }
 
 func TestServiceSessionChangesHandsWhenAPrivilegedCallerContinuesIt(t *testing.T) {
+	t.Parallel()
 	svc := newSessionAccessTestService(t, t.TempDir())
 	viewer := WithSessionAccess(context.Background(), SessionAccess{Owner: "user:viewer"})
 	admin := WithSessionAccess(context.Background(), SessionAccess{Owner: "user:admin", All: true})
@@ -175,6 +178,7 @@ func TestServiceSessionChangesHandsWhenAPrivilegedCallerContinuesIt(t *testing.T
 }
 
 func TestStoredHandoffEnvelopeDoesNotReplayAcrossHigherAuthority(t *testing.T) {
+	t.Parallel()
 	store, err := NewSessionStore(t.TempDir())
 	require.NoError(t, err)
 	session, err := store.CreateFor("user:viewer")

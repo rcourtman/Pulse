@@ -13,6 +13,7 @@ import (
 )
 
 func TestExecutePatrolStream_EnforcesMidRunBudgetFromInFlightTurns(t *testing.T) {
+	t.Parallel()
 	store, err := NewSessionStore(t.TempDir())
 	if err != nil {
 		t.Fatalf("NewSessionStore: %v", err)
@@ -84,6 +85,7 @@ func TestExecutePatrolStream_EnforcesMidRunBudgetFromInFlightTurns(t *testing.T)
 }
 
 func TestExecutePatrolStream_RecordsCacheOnlyUsage(t *testing.T) {
+	t.Parallel()
 	store, err := NewSessionStore(t.TempDir())
 	if err != nil {
 		t.Fatalf("NewSessionStore: %v", err)
@@ -128,6 +130,7 @@ func TestExecutePatrolStream_RecordsCacheOnlyUsage(t *testing.T) {
 }
 
 func TestExecuteInvestigationStream_RecordsTurnUsageAndEnforcesMidRunBudget(t *testing.T) {
+	t.Parallel()
 	store, err := NewSessionStore(t.TempDir())
 	if err != nil {
 		t.Fatalf("NewSessionStore: %v", err)
@@ -200,6 +203,7 @@ func TestExecuteInvestigationStream_RecordsTurnUsageAndEnforcesMidRunBudget(t *t
 }
 
 func TestExecutePatrolStream_RecordsUsageFromInterruptedStreamWithoutDone(t *testing.T) {
+	t.Parallel()
 	store, err := NewSessionStore(t.TempDir())
 	if err != nil {
 		t.Fatalf("NewSessionStore: %v", err)

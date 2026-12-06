@@ -77,6 +77,7 @@ func indexOfStreamType(types []string, target string) int {
 }
 
 func TestAgenticLoop(t *testing.T) {
+	t.Parallel()
 	executor := tools.NewPulseToolExecutor(tools.ExecutorConfig{})
 
 	t.Run("Execute Simple Chat", func(t *testing.T) {
@@ -410,6 +411,7 @@ func TestAgenticLoop(t *testing.T) {
 }
 
 func TestAgenticLoop_UpdateTools(t *testing.T) {
+	t.Parallel()
 	mockProvider := &MockProvider{}
 	executor := tools.NewPulseToolExecutor(tools.ExecutorConfig{})
 	loop := NewAgenticLoop(mockProvider, executor, "test")
@@ -438,6 +440,7 @@ func TestAgenticLoop_UpdateTools(t *testing.T) {
 }
 
 func TestAgenticLoop_SystemPromptIncludesCurrentTime(t *testing.T) {
+	t.Parallel()
 	mockProvider := &MockProvider{}
 	executor := tools.NewPulseToolExecutor(tools.ExecutorConfig{})
 	loop := NewAgenticLoop(mockProvider, executor, "BASE PROMPT BODY")
@@ -462,6 +465,7 @@ func TestAgenticLoop_SystemPromptIncludesCurrentTime(t *testing.T) {
 }
 
 func TestAgenticLoop_SystemPromptPartsSeparateStablePrefix(t *testing.T) {
+	t.Parallel()
 	mockProvider := &MockProvider{}
 	executor := tools.NewPulseToolExecutor(tools.ExecutorConfig{})
 	loop := NewAgenticLoop(mockProvider, executor, "BASE PROMPT BODY")
@@ -486,6 +490,7 @@ func TestAgenticLoop_SystemPromptPartsSeparateStablePrefix(t *testing.T) {
 }
 
 func TestWaitForApprovalDecision(t *testing.T) {
+	t.Parallel()
 	store, err := approval.NewStore(approval.StoreConfig{
 		DataDir:            t.TempDir(),
 		DisablePersistence: true,
@@ -530,6 +535,7 @@ func TestWaitForApprovalDecision(t *testing.T) {
 }
 
 func TestToolCallKey(t *testing.T) {
+	t.Parallel()
 	t.Run("same name and input produce same key", func(t *testing.T) {
 		input := map[string]interface{}{"action": "get", "resource_type": "lxc", "target_id": "node1"}
 		k1 := toolCallKey("pulse_query", input)
@@ -562,6 +568,7 @@ func TestToolCallKey(t *testing.T) {
 // The configured turn limit, rather than an inferred diagnosis of a stuck model,
 // bounds the run.
 func TestAgenticLoop_RepeatedCallsRemainAvailableWithinExplicitBudget(t *testing.T) {
+	t.Parallel()
 	for _, toolName := range []string{"pulse_query", "pulse_read"} {
 		t.Run(toolName, func(t *testing.T) {
 			executor := tools.NewPulseToolExecutor(tools.ExecutorConfig{StateProvider: &mockStateProvider{}})
@@ -600,6 +607,7 @@ func TestAgenticLoop_RepeatedCallsRemainAvailableWithinExplicitBudget(t *testing
 }
 
 func TestTruncateForLog(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name     string
 		input    string
@@ -621,6 +629,7 @@ func TestTruncateForLog(t *testing.T) {
 }
 
 func TestSummarizeForNegativeMarker(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name     string
 		input    string
@@ -669,6 +678,7 @@ func TestSummarizeForNegativeMarker(t *testing.T) {
 }
 
 func TestParallelToolExecution(t *testing.T) {
+	t.Parallel()
 	executor := tools.NewPulseToolExecutor(tools.ExecutorConfig{})
 
 	t.Run("MultipleToolCallsExecuteAndReturnInOrder", func(t *testing.T) {

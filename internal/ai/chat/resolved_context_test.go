@@ -8,6 +8,7 @@ import (
 )
 
 func TestNewResolvedContext(t *testing.T) {
+	t.Parallel()
 	ctx := NewResolvedContext("session-1")
 
 	if ctx.SessionID != "session-1" {
@@ -22,6 +23,7 @@ func TestNewResolvedContext(t *testing.T) {
 }
 
 func TestNewResolvedContextWithConfig(t *testing.T) {
+	t.Parallel()
 	ctx := NewResolvedContextWithConfig("session-1", 10*time.Minute, 100)
 
 	if ctx.ttl != 10*time.Minute {
@@ -33,6 +35,7 @@ func TestNewResolvedContextWithConfig(t *testing.T) {
 }
 
 func TestResolvedContextAddAndGet(t *testing.T) {
+	t.Parallel()
 	ctx := NewResolvedContext("session-1")
 
 	// Add a resource
@@ -80,6 +83,7 @@ func TestResolvedContextAddAndGet(t *testing.T) {
 }
 
 func TestResolvedContextLRUEviction(t *testing.T) {
+	t.Parallel()
 	// Create context with very small max entries
 	ctx := NewResolvedContextWithConfig("session-1", 1*time.Hour, 3)
 
@@ -118,6 +122,7 @@ func TestResolvedContextLRUEviction(t *testing.T) {
 }
 
 func TestResolvedContextTTLExpiry(t *testing.T) {
+	t.Parallel()
 	// Create context with very short TTL
 	ctx := NewResolvedContextWithConfig("session-1", 10*time.Millisecond, 100)
 
@@ -146,6 +151,7 @@ func TestResolvedContextTTLExpiry(t *testing.T) {
 }
 
 func TestResolvedContextPinning(t *testing.T) {
+	t.Parallel()
 	// Create context with very short TTL
 	ctx := NewResolvedContextWithConfig("session-1", 10*time.Millisecond, 100)
 
@@ -180,6 +186,7 @@ func TestResolvedContextPinning(t *testing.T) {
 }
 
 func TestResolvedContextPinningSurvivesLRU(t *testing.T) {
+	t.Parallel()
 	// Create context with very small max entries
 	ctx := NewResolvedContextWithConfig("session-1", 1*time.Hour, 3)
 
@@ -211,6 +218,7 @@ func TestResolvedContextPinningSurvivesLRU(t *testing.T) {
 }
 
 func TestResolvedContextClear(t *testing.T) {
+	t.Parallel()
 	ctx := NewResolvedContext("session-1")
 
 	// Add some resources
@@ -263,6 +271,7 @@ func TestResolvedContextClear(t *testing.T) {
 }
 
 func TestResolvedContextStats(t *testing.T) {
+	t.Parallel()
 	ctx := NewResolvedContextWithConfig("session-1", 30*time.Minute, 200)
 
 	ctx.AddResolvedResource(tools.ResourceRegistration{
@@ -294,6 +303,7 @@ func TestResolvedContextStats(t *testing.T) {
 }
 
 func TestResolvedContextAccessUpdatesLRU(t *testing.T) {
+	t.Parallel()
 	ctx := NewResolvedContextWithConfig("session-1", 1*time.Hour, 3)
 
 	// Add 3 resources
