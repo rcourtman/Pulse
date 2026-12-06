@@ -540,7 +540,8 @@ func TestCommandClientGuestExecutionAdmissionContract(t *testing.T) {
 }
 
 func TestCommandClientGuestCompletionContract(t *testing.T) {
-	t.Parallel()
+	// Keep serial: TestGuestExecZeroCLIExitDoesNotProveGuestCompletion swaps the
+	// package-level execCommandContext hook.
 	TestGuestExecZeroCLIExitDoesNotProveGuestCompletion(t)
 }
 
