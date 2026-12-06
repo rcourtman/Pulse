@@ -26,6 +26,7 @@ import {
   PlatformTableDurationValue,
   PlatformTableEmptyState,
   PlatformTableRelativeTimeValue,
+  PlatformTableResetFiltersButton,
   PlatformTableToolbar,
   createPlatformTableFilterState,
   filterPlatformResources,
@@ -41,7 +42,8 @@ import {
   PlatformResourceDetailToggleButton,
   createPlatformResourceDetailState,
   createPlatformResourceLabelResolver,
-  getPlatformResourceDetailRowClass,
+  getPlatformResourceDetailRowInteractionProps,
+  useEscapeToClosePlatformResourceDetail,
 } from '@/features/platformPage/PlatformResourceDetailTableRow';
 import type { Resource, ResourceAvailabilityMeta } from '@/types/resource';
 import { AvailabilityHistoryAPI, type AvailabilityHistoryRange } from '@/api/availabilityHistory';
@@ -270,9 +272,15 @@ export const AvailabilityChecksTable: Component<{
     onCleanup(() => window.clearInterval(timer));
   });
   const historyByTarget = createMemo(
-    () => new Map((history()?.response?.targets ?? []).map((target) => [target.targetId, target])),
+    () =>
+      new Map(
+        (history()?.response?.targets ?? [])
+          .filter((target) => Boolean(target && typeof target.targetId === 'string'))
+          .map((target) => [target.targetId, target]),
+      ),
   );
   const drawer = createPlatformResourceDetailState({ idPrefix: 'availability-check-detail' });
+  useEscapeToClosePlatformResourceDetail(drawer);
   const resolveResourceLabel = createPlatformResourceLabelResolver(() => props.resources);
   // A link from the map or an alert names one check. Open it once, when it
   // has arrived, and leave the owner free to close it afterwards.
@@ -409,6 +417,7 @@ export const AvailabilityChecksTable: Component<{
               icon={props.emptyIcon}
               title="No checks match current filters"
               description="Adjust the search or health filter to see more availability checks."
+              actions={<PlatformTableResetFiltersButton onReset={resetFilters} />}
             />
           }
         >
@@ -523,8 +532,11 @@ export const AvailabilityChecksTable: Component<{
                       <>
                         <TableRow
                           data-availability-check-row={check.id}
-                          class={`${getPlatformResourceDetailRowClass(isExpanded())} text-[11px] sm:text-xs`}
-                          onClick={() => drawer.toggle(check)}
+                          {...getPlatformResourceDetailRowInteractionProps({
+                            expanded: isExpanded(),
+                            onToggle: () => drawer.toggle(check),
+                            class: 'text-[11px] sm:text-xs',
+                          })}
                         >
                           <TableCell class={getPlatformTableCellClassForKind('name')}>
                             <div class="flex min-w-0 items-center gap-2">
