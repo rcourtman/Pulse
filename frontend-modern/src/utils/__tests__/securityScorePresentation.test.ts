@@ -191,14 +191,14 @@ describe('securityScorePresentation', () => {
     ).toEqual(['enable-authentication', 'protect-exports', 'configure-https']);
   });
 
-  it('returns canonical yes/no feature-state presentation', () => {
+  it('returns canonical yes/no feature-state presentation with light and dark contrast', () => {
     expect(getSecurityFeatureStatePresentation(true)).toEqual({
       label: 'Yes',
-      className: 'text-green-600',
+      className: 'font-medium text-emerald-700 dark:text-emerald-300',
     });
     expect(getSecurityFeatureStatePresentation(false)).toEqual({
       label: 'No',
-      className: 'text-red-600',
+      className: 'font-medium text-red-700 dark:text-red-300',
     });
   });
 
