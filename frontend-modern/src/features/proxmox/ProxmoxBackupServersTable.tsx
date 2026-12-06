@@ -271,7 +271,7 @@ function serverConnection(
 
 function connectionToneClass(variant: StatusIndicatorVariant): string {
   if (variant === 'danger') return 'text-red-600 dark:text-red-400';
-  if (variant === 'warning') return 'text-amber-600 dark:text-amber-300';
+  if (variant === 'warning') return 'text-amber-700 dark:text-amber-300';
   return 'text-muted';
 }
 
@@ -324,7 +324,7 @@ function usagePressure(pct?: number): 'danger' | 'warning' | undefined {
 const PRESSURE_TEXT = {
   normal: 'text-base-content',
   danger: 'text-red-600 dark:text-red-300',
-  warning: 'text-amber-600 dark:text-amber-300',
+  warning: 'text-amber-700 dark:text-amber-300',
 };
 
 function jobToneClass(state: DatastoreJobState): string {
@@ -1105,7 +1105,7 @@ export function ProxmoxBackupServersTable(props: {
                               <span
                                 class={
                                   row.datastore
-                                    ? 'text-[11px] text-amber-600 dark:text-amber-300'
+                                    ? 'text-[11px] text-amber-700 dark:text-amber-300'
                                     : 'text-muted'
                                 }
                                 title={row.datastore ? capacityNotice() : undefined}

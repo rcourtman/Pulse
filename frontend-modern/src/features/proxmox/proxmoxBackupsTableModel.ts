@@ -46,14 +46,14 @@ export function classifyTaskStatus(status: string): {
     return {
       variant: 'success',
       label: 'OK',
-      toneClass: 'text-emerald-600 dark:text-emerald-300',
+      toneClass: 'text-emerald-700 dark:text-emerald-300',
     };
   }
   if (normalized === 'running') {
     return {
       variant: 'warning',
       label: 'Running',
-      toneClass: 'text-amber-600 dark:text-amber-300',
+      toneClass: 'text-amber-700 dark:text-amber-300',
     };
   }
   if (normalized === 'failed' || normalized === 'error') {

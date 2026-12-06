@@ -7,7 +7,9 @@ import type { PMGInstance } from '@/types/api';
 import type { Resource } from '@/types/resource';
 import {
   ProxmoxMailGatewayMailFlow,
+  classifySpamScoreTone,
   describeMailGatewayDegradation,
+  formatCompactSpamCount,
   getMailGatewayStaleNotice,
   hasStaleMailGatewayReadings,
 } from '../ProxmoxMailGatewayDrawer';
@@ -379,5 +381,52 @@ describe('ProxmoxMailGatewayMailFlow', () => {
       age: null,
       detail: 'PMG has not updated this gateway recently',
     });
+  });
+
+  it('classifies numeric spam score ranges truthfully and renders counts visibly above each bar', async () => {
+    expect(classifySpamScoreTone('0')).toBe('bg-metric-normal-bg');
+    expect(classifySpamScoreTone('0-1')).toBe('bg-metric-normal-bg');
+    expect(classifySpamScoreTone('1-4')).toBe('bg-blue-500/60');
+    expect(classifySpamScoreTone('5')).toBe('bg-metric-warning-bg');
+    expect(classifySpamScoreTone('6-9')).toBe('bg-metric-warning-bg');
+    expect(classifySpamScoreTone('10+')).toBe('bg-metric-critical-bg');
+    expect(classifySpamScoreTone('12')).toBe('bg-metric-critical-bg');
+    expect(classifySpamScoreTone('15+')).toBe('bg-metric-critical-bg');
+    expect(classifySpamScoreTone('20+')).toBe('bg-metric-critical-bg');
+
+    expect(formatCompactSpamCount(0)).toBe('0');
+    expect(formatCompactSpamCount(900)).toBe('900');
+    expect(formatCompactSpamCount(1_250)).toBe('1.3k');
+    expect(formatCompactSpamCount(12_400)).toBe('12k');
+    expect(formatCompactSpamCount(1_500_000)).toBe('1.5M');
+
+    const rangedInstance: PMGInstance = {
+      ...instance,
+      spamDistribution: [
+        { score: '0', count: 1_200 },
+        { score: '1-4', count: 85 },
+        { score: '6-9', count: 42 },
+        { score: '15+', count: 14 },
+        { score: '20+', count: 3 },
+      ],
+    };
+    apiFetchMock.mockResolvedValue(respond({ data: [rangedInstance], meta: { total: 1 } }));
+
+    render(() => <ProxmoxMailGatewayMailFlow resource={gateway} />);
+
+    const spamSection = await screen.findByTestId('pmg-spam-scores-section');
+    expect(spamSection.querySelector('[data-spam-histogram-count="0"]')).toHaveTextContent('1.2k');
+    expect(spamSection.querySelector('[data-spam-histogram-count="6-9"]')).toHaveTextContent('42');
+    expect(spamSection.querySelector('[data-spam-histogram-count="15+"]')).toHaveTextContent('14');
+    expect(spamSection.querySelector('[data-spam-histogram-count="20+"]')).toHaveTextContent('3');
+    expect(spamSection.querySelector('[data-spam-histogram-bar="6-9"]')).toHaveClass(
+      'bg-metric-warning-bg',
+    );
+    expect(spamSection.querySelector('[data-spam-histogram-bar="15+"]')).toHaveClass(
+      'bg-metric-critical-bg',
+    );
+    expect(spamSection.querySelector('[data-spam-histogram-bar="20+"]')).toHaveClass(
+      'bg-metric-critical-bg',
+    );
   });
 });

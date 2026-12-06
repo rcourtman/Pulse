@@ -240,7 +240,7 @@ describe('ProxmoxBackupsTable', () => {
 
   it.each([
     { used: 9_500, usagePercent: 0, expected: '95.0%', tone: 'text-red-600' },
-    { used: 8_000, usagePercent: 20, expected: '80.0%', tone: 'text-amber-600' },
+    { used: 8_000, usagePercent: 20, expected: '80.0%', tone: 'text-amber-700' },
     { used: 0, usagePercent: 95, expected: '0.0%', tone: 'text-base-content' },
     { used: 10_000, usagePercent: undefined, expected: '100.0%', tone: 'text-red-600' },
   ])(
@@ -2444,7 +2444,7 @@ describe('backup-date-evidence connected inventory', () => {
       mount();
       await waitFor(() => expect(lastBackupCell()).toHaveTextContent('Unknown'));
       expect(lastBackupCell().textContent).not.toContain('None');
-      expect(within(lastBackupCell()).getByText('Unknown')).toHaveClass('text-amber-600');
+      expect(within(lastBackupCell()).getByText('Unknown')).toHaveClass('text-amber-700');
       expect(within(coverageRow()).getByText('Protected')).toBeInTheDocument();
       await fireEvent.click(within(coverageRow()).getByRole('button'));
       expect(document.querySelector('[data-inline-detail-for]')).toHaveTextContent('Unknown');
@@ -4118,4 +4118,49 @@ describe('Coverage provider-outcome-meaning through parsed API reads', () => {
       }
     },
   );
+});
+
+describe('ProxmoxBackupsTable empty-state filter recovery', () => {
+  it('offers Reset filters in Coverage and Show all days / Reset filters in By date zero-match states', async () => {
+    mockBackupAPIs();
+    window.history.replaceState({}, '', '/proxmox/backups/coverage');
+    renderInRouter(() => (
+      <ProxmoxBackupsTable
+        emptyIcon={<span />}
+        workloads={[workloadResource]}
+        servers={[pbsServerResource]}
+      />
+    ));
+
+    expect(await screen.findByText('pbs-docker')).toBeVisible();
+    const search = screen.getByPlaceholderText(/search backups by workload/i);
+    fireEvent.input(search, { target: { value: 'no-such-guest' } });
+    expect(
+      await screen.findByText('No workload coverage rows match current filters'),
+    ).toBeVisible();
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Reset filters' }));
+    expect(await screen.findByText('pbs-docker')).toBeVisible();
+
+    cleanup();
+    mockBackupAPIs();
+    window.history.replaceState({}, '', '/proxmox/backups/date?day=2026-01-01');
+    renderInRouter(() => (
+      <ProxmoxBackupsTable
+        emptyIcon={<span />}
+        workloads={[workloadResource]}
+        servers={[pbsServerResource]}
+      />
+    ));
+
+    expect(await screen.findByText('No restore points from Jan 1, 2026')).toBeVisible();
+    await fireEvent.click(screen.getByRole('button', { name: 'Show all days' }));
+    expect((await screen.findAllByText('pbs-docker')).length).toBeGreaterThan(0);
+
+    const dateSearch = screen.getByPlaceholderText(/search backups by workload/i);
+    fireEvent.input(dateSearch, { target: { value: 'no-such-artifact' } });
+    expect(await screen.findByText('No recoverable artifacts match current filters')).toBeVisible();
+    await fireEvent.click(screen.getByRole('button', { name: 'Reset filters' }));
+    expect((await screen.findAllByText('pbs-docker')).length).toBeGreaterThan(0);
+  });
 });

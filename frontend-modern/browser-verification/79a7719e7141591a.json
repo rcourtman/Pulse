@@ -1,0 +1,60 @@
+{
+  "version": 1,
+  "base_sha": "6c04ee01888c8f3a68cced7fdae73a1aee00ac97",
+  "verified_at": "2026-12-06T21:30:07Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/proxmox/ProxmoxBackupServersTable.tsx",
+    "frontend-modern/src/features/proxmox/ProxmoxBackupsTable.tsx",
+    "frontend-modern/src/features/proxmox/ProxmoxCephTable.tsx",
+    "frontend-modern/src/features/proxmox/ProxmoxCoverageTable.tsx",
+    "frontend-modern/src/features/proxmox/ProxmoxMailGatewayDrawer.tsx",
+    "frontend-modern/src/features/proxmox/ProxmoxMailGatewayTable.tsx",
+    "frontend-modern/src/features/proxmox/ProxmoxRecoverableTable.tsx",
+    "frontend-modern/src/features/proxmox/ProxmoxReplicationTable.tsx",
+    "frontend-modern/src/features/proxmox/proxmoxBackupsTableModel.ts",
+    "frontend-modern/src/features/proxmox/proxmoxBackupsTableShared.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/proxmox/ProxmoxBackupServersTable.tsx": "4cd822950f853b3d14ee624a2f813fd9fba0ad93520c7ab55dafd9c6196a984d",
+    "frontend-modern/src/features/proxmox/ProxmoxBackupsTable.tsx": "a28b362183fc8b845753a288623a4ffcdc229f13a613fd5790fa485c4077fa23",
+    "frontend-modern/src/features/proxmox/ProxmoxCephTable.tsx": "7c33ba49e31451ade894ae04d8e43e335897a4c9cb0c4744fe9334f102e0041c",
+    "frontend-modern/src/features/proxmox/ProxmoxCoverageTable.tsx": "e443d2123e014362f458eaba2beee0d4e9801a13007874d45489665b12eba0c1",
+    "frontend-modern/src/features/proxmox/ProxmoxMailGatewayDrawer.tsx": "aa1703c612e9b1b203946d80d5f544230a4f5e8cdf9f939c12186708af2291a6",
+    "frontend-modern/src/features/proxmox/ProxmoxMailGatewayTable.tsx": "0566d4c1d1c8cefc0cd8393910f016334a213aaad5b8849ec9eb1aff5200f12b",
+    "frontend-modern/src/features/proxmox/ProxmoxRecoverableTable.tsx": "fdb45a42c05a7a354f72780c31eb128d91b2ada3dd19ffa15d4a42817aae4a74",
+    "frontend-modern/src/features/proxmox/ProxmoxReplicationTable.tsx": "8aba09dd2c67b4c32f0d80318a91596ce534390201d6d958880260821cf71d44",
+    "frontend-modern/src/features/proxmox/proxmoxBackupsTableModel.ts": "52e103d2f0fc29b81c343abc24b413b307da76a4fd849afa1139e1a321451032",
+    "frontend-modern/src/features/proxmox/proxmoxBackupsTableShared.tsx": "271083e430079a9e480b2809912398a90a9900cc8e6a5158c63d10b3707cca61"
+  },
+  "routes": [
+    "/proxmox/backups/coverage",
+    "/proxmox/backups/date",
+    "/proxmox/replication",
+    "/proxmox/ceph",
+    "/proxmox/mail"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 900
+    }
+  ],
+  "states": [
+    "Comparable before (6c04ee0188) and after production builds verified in headless Chromium via pulse-worker-browser across 1440x900 desktop and 390x900 mobile in light and dark themes (40 matched before/after pairs = 80 captures, 0 console errors, 0 page errors, 0px horizontal overflow)",
+    "/proxmox/backups/coverage: PBS Backup Servers (Degraded, Unknown, Unavailable, 82.0% warning usage) and Coverage rows (2h ago fresh emerald-700, 9d ago aging amber-700, Unknown amber-700, Needs attention amber-700) upgraded from failing light-mode 600 shades to WCAG AA 700 shades with dark-300 preserved; zero-match filtered empty state displays inline Reset filters action on desktop and mobile",
+    "/proxmox/backups/date?day=2026-01-01: day-filtered empty state renders inline Show all days recovery button alongside active-day banner without accessible button name collision with Clear day",
+    "/proxmox/replication: Healthy (emerald-700) and Pending (amber-700) status tones upgraded in light mode; filtered empty state renders inline Reset filters button on desktop and mobile and toolbar hasActiveFilters/onResetFilters recovery",
+    "/proxmox/ceph: Healthy (emerald-700) and Warning/degraded monitor/OSD/MDS tones (amber-700) upgraded in light mode; filtered empty state renders inline Reset filters button on desktop and mobile and toolbar hasActiveFilters/onResetFilters recovery",
+    "/proxmox/mail: alerted Queue cell (185) uses WCAG AA text-red-700 in light mode; open Mail Gateway drawer Mail tab SpamHistogram classifies 6-9 as warning (amber) and 15+/20+ as critical (red) instead of blue and displays compact tabular counts (1.2k, 85, 42, 14, 3) visibly above every bar; filtered empty state renders inline Reset filters button on desktop and mobile"
+  ],
+  "interactions": [
+    "Typed non-matching queries into /proxmox/backups/coverage, /proxmox/replication, /proxmox/ceph, and /proxmox/mail across all 4 viewport/theme combinations and clicked the inline Reset filters button to verify every table restores its rows",
+    "Navigated to /proxmox/backups/date?day=2026-01-01 across all 4 viewport/theme combinations and clicked the inline Show all days button to verify restore-point rows return",
+    "Opened the mail-gateway-eu drawer on /proxmox/mail, switched to the Mail tab, and verified SpamHistogram bar severity classes (bg-metric-warning-bg for 6-9, bg-metric-critical-bg for 15+ and 20+) and visible tabular count labels (1.2k, 85, 42, 14, 3) across desktop and mobile in light and dark themes"
+  ]
+}

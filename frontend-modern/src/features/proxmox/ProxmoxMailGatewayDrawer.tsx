@@ -168,37 +168,59 @@ function StackedBar(props: { segments: StackedSegment[]; ariaLabel: string; lege
   );
 }
 
-// SpamHistogram renders a small bar chart of count per spam-score
-// bucket. The bucket label (eg "0", "1-3", "10+") sits below each bar;
-// the count sits above on hover via title. Tones use the canonical
-// metric severity palette: 0 = clean = normal, mid-score = warning,
-// high-score = critical.
+// SpamHistogram renders a compact bar chart of count per spam-score bucket.
+// The bucket label (eg "0", "1-3", "10+") sits below each bar and its compact
+// count sits visibly above so touch and keyboard users do not depend on hover
+// tooltips. Tones use the canonical metric severity palette based on the
+// bucket's numeric floor: <=0 = clean = normal, >=5 = warning, >=10 = critical.
+export function classifySpamScoreTone(score: string): string {
+  const match = score.trim().match(/-?\d+(?:\.\d+)?/);
+  const numeric = match ? Number(match[0]) : Number.NaN;
+  if (Number.isFinite(numeric)) {
+    if (numeric <= 0) return 'bg-metric-normal-bg';
+    if (numeric >= 10) return 'bg-metric-critical-bg';
+    if (numeric >= 5) return 'bg-metric-warning-bg';
+    return 'bg-blue-500/60';
+  }
+  return 'bg-blue-500/60';
+}
+
+export function formatCompactSpamCount(count: number): string {
+  const safe = Math.max(0, Math.round(count));
+  if (safe < 1_000) return formatPlatformTableIntegerValue(safe);
+  if (safe < 10_000) return `${(safe / 1_000).toFixed(1).replace(/\.0$/, '')}k`;
+  if (safe < 1_000_000) return `${Math.round(safe / 1_000)}k`;
+  return `${(safe / 1_000_000).toFixed(1).replace(/\.0$/, '')}M`;
+}
+
 function SpamHistogram(props: { buckets: PMGSpamBucket[] }) {
   const maxCount = createMemo(() => Math.max(0, ...props.buckets.map((b) => Math.max(0, b.count))));
   return (
-    <div class="flex h-20 items-end gap-1.5" role="img" aria-label="Spam score distribution">
+    <div class="flex h-24 items-end gap-1.5" role="img" aria-label="Spam score distribution">
       <For each={props.buckets}>
         {(bucket) => {
-          const heightPct = maxCount() > 0 ? (bucket.count / maxCount()) * 100 : 0;
-          const tone =
-            bucket.score === '0' || bucket.score.startsWith('0')
-              ? 'bg-metric-normal-bg'
-              : Number(bucket.score) >= 10 || bucket.score.includes('10')
-                ? 'bg-metric-critical-bg'
-                : Number(bucket.score) >= 5 || bucket.score.includes('5')
-                  ? 'bg-metric-warning-bg'
-                  : 'bg-blue-500/60';
+          const count = Math.max(0, bucket.count);
+          const heightPct = maxCount() > 0 ? (count / maxCount()) * 100 : 0;
+          const tone = classifySpamScoreTone(bucket.score);
+          const exactCount = formatPlatformTableIntegerValue(count);
           return (
             <div
               class="flex h-full min-w-[20px] flex-1 flex-col items-center justify-end gap-1"
               data-spam-histogram-bucket={bucket.score}
             >
-              <div class="flex w-full flex-1 items-end">
+              <span
+                class="shrink-0 text-[9px] leading-none font-medium text-base-content tabular-nums sm:text-[10px]"
+                data-spam-histogram-count={bucket.score}
+                title={`Score ${bucket.score}: ${exactCount}`}
+              >
+                {formatCompactSpamCount(count)}
+              </span>
+              <div class="flex min-h-0 w-full flex-1 items-end">
                 <div
                   class={`min-h-[2px] w-full rounded-xs ${tone}`}
                   style={{ height: `${Math.max(heightPct, 4)}%` }}
                   data-spam-histogram-bar={bucket.score}
-                  title={`Score ${bucket.score}: ${formatPlatformTableIntegerValue(bucket.count)}`}
+                  title={`Score ${bucket.score}: ${exactCount}`}
                 />
               </div>
               <span class="shrink-0 text-[10px] text-muted font-mono tabular-nums">
