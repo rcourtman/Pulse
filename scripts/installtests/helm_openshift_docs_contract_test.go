@@ -80,6 +80,7 @@ func openShiftDocsIssues(docs string) []string {
 }
 
 func TestOpenShiftDocsKeepBootstrapAndPrivateSecret(t *testing.T) {
+	t.Parallel()
 	content, err := os.ReadFile(repoFile("docs", "KUBERNETES.md"))
 	if err != nil {
 		t.Fatal(err)

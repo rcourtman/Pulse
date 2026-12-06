@@ -44,6 +44,7 @@ func TestPowerShellParserDiagnosticCommand(t *testing.T) {
 // Controlled ordinary exits exercise the observer, not a PowerShell crash or
 // installer. This same test binary works on Unix and Windows without a shell.
 func TestPowerShellParserDiagnosticObservations(t *testing.T) {
+	t.Parallel()
 	if mode := os.Getenv("PULSE_PARSER_OBSERVER_CONTROL"); mode != "" {
 		file, err := os.OpenFile(os.Getenv("PULSE_PARSER_OBSERVER_COUNT"), os.O_WRONLY|os.O_APPEND, 0600)
 		if err != nil {
@@ -124,6 +125,7 @@ func TestPowerShellParserDiagnosticObservations(t *testing.T) {
 }
 
 func TestPowerShellParserDiagnosticStartFailure(t *testing.T) {
+	t.Parallel()
 	missing := filepath.Join(t.TempDir(), "missing")
 	cmd := exec.Command(missing)
 	var records []string

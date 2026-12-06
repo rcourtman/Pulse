@@ -13,6 +13,7 @@ import (
 )
 
 func TestInstallPS1NativePowerShellAdmission(t *testing.T) {
+	t.Parallel()
 	for _, goos := range []string{"linux", "darwin", "freebsd", "windows", "unknown"} {
 		t.Run(goos, func(t *testing.T) {
 			calls := 0
@@ -64,6 +65,7 @@ func nativeWindowsInstallerProof(steps []nativeWindowsExitStep) error {
 }
 
 func TestInstallPS1NativeRuntimeCallersHaveWindowsCoverage(t *testing.T) {
+	t.Parallel()
 	steps := nativeWindowsExitSteps(t)
 	if err := nativeWindowsInstallerProof(steps); err != nil {
 		t.Fatal(err)

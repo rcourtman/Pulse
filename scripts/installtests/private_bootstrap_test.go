@@ -18,6 +18,7 @@ import (
 // envelope and coherent older-server envelopes. This does not install a server
 // or execute an artifact's command string. Credentials enter Python via FD3.
 func TestRootInstallerPrivateBootstrapMetadata(t *testing.T) {
+	t.Parallel()
 	source, err := os.ReadFile(filepath.Join("..", "..", "install.sh"))
 	if err != nil {
 		t.Fatal(err)

@@ -57,6 +57,7 @@ func stablePatchReleaseNotesIssues(notes, version, previous string) []string {
 }
 
 func TestStablePatchReleaseNotesAcceptAuthoredPublishedCopy(t *testing.T) {
+	t.Parallel()
 	// Exact public source b50aeb6a8d9e38ab362b23f4ed15a010f675a90f.
 	// A fixture is not permission to edit or re-render the published release.
 	notes, err := os.ReadFile("testdata/release-notes-v6.4.5-authored.md")
@@ -69,6 +70,7 @@ func TestStablePatchReleaseNotesAcceptAuthoredPublishedCopy(t *testing.T) {
 }
 
 func TestStablePatchReleaseNotesKeepIdentityAndSafety(t *testing.T) {
+	t.Parallel()
 	notes := "# Pulse v6.4.6 Release Notes\n\nPulse updates and History are clearer.\n\n" +
 		"## What's improved\n\n- History stays with the current host.\n\n" +
 		"## Before you upgrade\n\nWindows binaries are not Authenticode-signed. " +

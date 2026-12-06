@@ -33,6 +33,7 @@ import (
 // "process" also permits the same real release daemon in an offline proof VM;
 // it does NOT establish Docker secret-mount or installed provider acceptance.
 func TestProviderMSPProductionStartup(t *testing.T) {
+	t.Parallel()
 	transport := os.Getenv("PULSE_TEST_PROVIDER_MSP_STARTUP")
 	if transport == "" {
 		t.Skip("set PULSE_TEST_PROVIDER_MSP_STARTUP=process or compose for real daemon acceptance")
@@ -398,6 +399,7 @@ func startupFacts(output string) map[string]string {
 // Compose may warn on stderr about optional unset variables even when it
 // succeeds. Never pass those diagnostics as the next docker exec identity.
 func TestProviderMSPStartupCommandSeparatesDiagnostics(t *testing.T) {
+	t.Parallel()
 	for _, value := range []string{"synthetic-container-id", "127.0.0.1:8443", "provider_msp_bootstrap_ok=true"} {
 		t.Run(value, func(t *testing.T) {
 			output := startupCommand(t, []string{"PATH=" + os.Getenv("PATH")}, t.TempDir(), "sh", "-c",

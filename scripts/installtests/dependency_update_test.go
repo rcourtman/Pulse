@@ -41,6 +41,7 @@ const go12611AlpineBuilderDigest = "ae52b5bc6ed045a9ed26ab03dc19327a802a9cc9aa8b
 const go12611DevcontainerDigest = "7af425da11f4fc1a9308eb704369e3f6d1c44e35bac0f874a59ade3f20fdc07e"
 
 func TestGoContainerBuildersUseGovernedToolchain(t *testing.T) {
+	t.Parallel()
 	// The devcontainer has a different OS base, but must retain the module's
 	// compiler patch. The server, control plane and mock share one Alpine image.
 	for _, fixture := range []struct {
@@ -74,6 +75,7 @@ func TestGoContainerBuildersUseGovernedToolchain(t *testing.T) {
 }
 
 func TestNode24FrontendBuilderDigestIsAligned(t *testing.T) {
+	t.Parallel()
 	pattern := regexp.MustCompile(`(?m)^FROM --platform=linux/amd64 node:24-alpine@sha256:([0-9a-f]{64}) AS frontend-builder$`)
 	for _, path := range []string{
 		repoFile("Dockerfile"),
@@ -97,6 +99,7 @@ func TestNode24FrontendBuilderDigestIsAligned(t *testing.T) {
 // into an advance operational signal. Digest automation keeps a selected line
 // patched, but it cannot move a deliberately governed major/minor tag.
 func TestGovernedContainerBaseSupportWindow(t *testing.T) {
+	t.Parallel()
 	for _, policy := range []struct {
 		name       string
 		line       string

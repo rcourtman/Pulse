@@ -27,6 +27,7 @@ func ciAdmissionCaseNames(output []byte) ([]string, error) {
 }
 
 func TestCIAdmissionInventoryRetainsEveryDiscoveredCheck(t *testing.T) {
+	t.Parallel()
 	for _, output := range []string{
 		``, `null`, `[]`, `{}`, `[1]`, `["Case.test_one"] trailing`,
 		`["Case.test_one", "Case.test_one"]`, `["Case.test_one", ""]`,

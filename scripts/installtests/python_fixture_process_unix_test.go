@@ -113,6 +113,7 @@ func pythonFixtureChildStopped(t *testing.T, pid int) {
 }
 
 func TestPythonFixtureControlsCancellationStopsOwnedGroup(t *testing.T) {
+	t.Parallel()
 	for _, phase := range []string{"discovery", "execution"} {
 		t.Run(phase, func(t *testing.T) {
 			root := t.TempDir()
@@ -167,6 +168,7 @@ func TestPythonFixtureControlsCancellationStopsOwnedGroup(t *testing.T) {
 }
 
 func TestPythonFixtureControlsPassingLeaderWithHeldPipeFails(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	script := filepath.Join(root, "controls.py")
 	if err := os.WriteFile(script, []byte(blockedPythonFixture), 0600); err != nil {

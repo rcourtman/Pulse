@@ -17,6 +17,7 @@ import (
 // caller. A trailing successful chmod must not hide a failed allocation/mv.
 // All data and failure doubles are ordinary-user temporary fixtures.
 func TestConfigureAutoUpdateRepositoryPublication(t *testing.T) {
+	t.Parallel()
 	for _, fault := range []string{"allocation", "write", "mode", "rename", "syntax", "none"} {
 		t.Run(fault, func(t *testing.T) {
 			dir := t.TempDir()
@@ -108,6 +109,7 @@ fi
 // The real containing caller then published the wrong-repository helper and
 // rewrote its units. Refuse only that inner mv, not the outer publication.
 func TestInstallAutoUpdateAssetsRejectsRepositoryRewriteFailure(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	helper, service, timer := prepareAutoUpdatePaths(t, dir)
 	before := map[string]string{

@@ -10,6 +10,7 @@ import (
 )
 
 func TestInstallSHQNAPBootReplacementPreservesUnrelatedJobs(t *testing.T) {
+	t.Parallel()
 	if runtime.GOOS == "windows" {
 		t.Skip("Unix shell and filesystem fixture; native NAS acceptance remains separate")
 	}

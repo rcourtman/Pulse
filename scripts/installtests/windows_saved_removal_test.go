@@ -26,6 +26,7 @@ func nonInteractiveErrorContract(script string) error {
 }
 
 func TestInstallPS1NonInteractiveErrorsKeepAnUnattendedExit(t *testing.T) {
+	t.Parallel()
 	content, err := os.ReadFile(repoFile("scripts", "install.ps1"))
 	if err != nil {
 		t.Fatal(err)
@@ -105,6 +106,7 @@ func savedRemovalAcceptanceContract(script string) error {
 }
 
 func TestWindowsAgentLifecycleSavedRemovalRequiresAdverseAndCleanReadback(t *testing.T) {
+	t.Parallel()
 	content, err := os.ReadFile(repoFile("scripts", "installtests", "windows_agent_lifecycle.ps1"))
 	if err != nil {
 		t.Fatal(err)
@@ -136,6 +138,7 @@ func TestWindowsAgentLifecycleSavedRemovalRequiresAdverseAndCleanReadback(t *tes
 }
 
 func TestWindowsAgentLifecycleSavedRemovalInvokerRuntime(t *testing.T) {
+	t.Parallel()
 	powerShell := nativeInstallerPowerShell(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
