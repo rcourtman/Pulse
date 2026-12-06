@@ -503,6 +503,61 @@ class APIReferenceRoutesTest(unittest.TestCase):
             self.assertIn(phrase, prose)
         self.assertEqual(read("frontend-modern/public/docs/API.md"), self.doc)
 
+    def test_action_lifecycle_and_docker_log_tail_contracts_match_code(self) -> None:
+        monitoring_routes = read("internal/api/router_routes_monitoring.go")
+        reg_routes = read("internal/api/router_routes_registration.go")
+        actions_src = read("internal/api/actions.go")
+        log_tail_src = read("internal/api/docker_live_log.go")
+
+        for token in (
+            'r.mux.HandleFunc("GET /api/actions/pending",',
+            'r.mux.HandleFunc("GET /api/actions",',
+            'r.mux.HandleFunc("GET /api/actions/{id}",',
+            'r.mux.HandleFunc("POST /api/actions/{id}/refresh",',
+            'r.mux.HandleFunc("POST /api/actions/{id}/force-fail", RequireAdmin(r.config, RequireScope(config.ScopeSettingsWrite,',
+        ):
+            self.assertIn(token, monitoring_routes)
+
+        for token in (
+            'r.mux.HandleFunc("/api/agents/docker/log-tail", RequireOrgAdmin(r.config, RequireScope(config.ScopeDockerManage, r.dockerAgentHandlers.HandleLogTail)))',
+            'r.mux.HandleFunc("/api/agents/docker/log-tail/result", RequireAuth(r.config, RequireScope(config.ScopeDockerReport, r.dockerAgentHandlers.HandleLogTailResult)))',
+        ):
+            self.assertIn(token, reg_routes)
+
+        for token in (
+            "const maxActionRefreshRequestBytes = 64 << 10",
+            "const maxActionForceFailRequestBytes = 64 << 10",
+            "const maxPendingActionAudits = 100",
+            "parsed < 1 || parsed > 500",
+            "len(runtime) > 512 || len(project) > 128",
+            "Only expired or drifted action plans can be refreshed",
+        ):
+            self.assertIn(token, actions_src)
+
+        for token in (
+            'w.Header().Set("Cache-Control", "no-store")',
+            "http.MaxBytesReader(w, r.Body, 2048)",
+            "len(b.slots) >= 128",
+            "slot.request.HostID == host.ID || count >= 16",
+            "90*time.Second",
+            "http.MaxBytesReader(w, r.Body, 32<<10)",
+            "w.WriteHeader(http.StatusNoContent)",
+        ):
+            self.assertIn(token, log_tail_src)
+
+        prose = " ".join(self.doc.split())
+        for phrase in (
+            "`GET /api/actions` | `actions:approve` and permission to approve actions. Lists actions for `view=pending` (default: `planned`, `pending`, `approved`, `executing`), `view=settled` (`rejected`, `expired`, `completed`, `failed`), or `view=compose` (requires exact `runtime` up to 512 bytes and `project` up to 128 bytes, attaching `composeObservation`). `limit` is `1`–`500` (default `100`).",
+            "`GET /api/actions/pending` | `actions:approve` and permission to approve actions. Returns the pending decision queue (up to 100 actions) without requiring Enterprise audit-log entitlement.",
+            "`GET /api/actions/{id}` | `actions:approve` and permission to approve actions. Returns authoritative lifecycle `audit`, `events`, `attempt`, `receipt`, and current `readiness`.",
+            "`POST /api/actions/{id}/refresh` | `actions:plan` and permission to plan actions. Replaces an expired or drifted immutable plan with a fresh plan (strict JSON body up to 64 KiB `{ \"planHash\": \"sha256:...\" }`, returning `409` if `planHash` changed or the plan is neither expired nor drifted).",
+            "`POST /api/actions/{id}/force-fail` | Administrator, `settings:write`, and permission to execute actions. Local admin override for an action wedged in `executing` without durable agent completion evidence (optional strict JSON body up to 64 KiB `{ \"reason\": \"...\" }`). Terminalizes only the audit row without sending, resending, or cancelling anything on the agent transport, and refuses actions that are already final.",
+            "`POST /api/agents/docker/log-tail` (org admin, `docker:manage`): reads a bounded live container log tail (`Cache-Control: no-store`, JSON `{ \"lines\": [...], \"truncated\": false }`, with no history or persistence). Accepts up to 2 KiB JSON (`{ \"hostId\": \"...\", \"containerId\": \"<64-char ID>\" }`) and requires live logs enabled on the host with no identity conflict (`409` if unavailable, `429` if a log read is already in progress on that host or the 16 per-org / 128 global slot cap is reached, `504` after 90 seconds if the runtime does not respond, `403` if access expires while waiting).",
+            "`POST /api/agents/docker/log-tail/result` (`docker:report` reporting token): agent callback delivering a bounded container log tail (up to 32 KiB JSON body, returning `204 No Content`, or `404` if the waiting log read expired).",
+        ):
+            self.assertIn(phrase, prose)
+        self.assertEqual(read("frontend-modern/public/docs/API.md"), self.doc)
+
     def test_negative_controls_fail_when_reference_or_code_drift(self) -> None:
         # An invented scope on a route line is reported.
         drifted = self.doc.replace("`POST /api/availability-history` (`monitoring:read`)",
