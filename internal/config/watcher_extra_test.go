@@ -29,6 +29,7 @@ func TestConfigWatcher_WatchForChanges_Live(t *testing.T) {
 
 	t.Setenv("PULSE_AUTH_CONFIG_DIR", tempDir)
 	t.Setenv("PULSE_MOCK_TEST", "before")
+	restoreEnvVarsForTest(t, "PULSE_AUTH_USER", "PULSE_AUTH_PASS")
 
 	cfg := &Config{}
 	cw, err := NewConfigWatcher(cfg)
