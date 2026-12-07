@@ -896,7 +896,7 @@ describe('DiskList', () => {
       onResetFilters,
     });
 
-    expect(screen.getByText('No physical disks found')).toBeInTheDocument();
+    expect(screen.getByText('No disks match these filters')).toBeInTheDocument();
     const resetButton = screen.getByRole('button', { name: 'Reset filters' });
     fireEvent.click(resetButton);
     expect(onResetFilters).toHaveBeenCalledTimes(1);

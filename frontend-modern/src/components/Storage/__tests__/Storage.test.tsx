@@ -2272,7 +2272,7 @@ describe('Storage', () => {
     render(() => <Storage />);
     await waitFor(() => expect(screen.getByText('fast-nvme')).toBeInTheDocument());
 
-    const searchInput = screen.getByRole('searchbox');
+    const searchInput = screen.getByPlaceholderText(/Search storage/i);
     fireEvent.input(searchInput, { target: { value: 'missing-pool-xyz' } });
 
     await waitFor(() =>
@@ -2288,7 +2288,8 @@ describe('Storage', () => {
     await waitFor(() => expect(screen.getByTestId('disk-list')).toHaveTextContent('disk-view:all:'));
     expect(screen.getByTestId('disk-list')).toHaveAttribute('data-has-active-filters', 'false');
 
-    fireEvent.input(screen.getByRole('searchbox'), { target: { value: 'missing-disk-xyz' } });
+    const diskSearchInput = screen.getByPlaceholderText(/Search storage/i);
+    fireEvent.input(diskSearchInput, { target: { value: 'missing-disk-xyz' } });
     await waitFor(() =>
       expect(screen.getByTestId('disk-list')).toHaveAttribute('data-has-active-filters', 'true'),
     );
@@ -2300,7 +2301,7 @@ describe('Storage', () => {
     await waitFor(() =>
       expect(screen.getByTestId('disk-list')).toHaveAttribute('data-has-active-filters', 'false'),
     );
-    expect((screen.getByRole('searchbox') as HTMLInputElement).value).toBe('');
+    expect((diskSearchInput as HTMLInputElement).value).toBe('');
   });
 
   it('shows unfiltered empty pool messaging without Reset filters when no storage pools exist', async () => {
