@@ -5,7 +5,7 @@
  * exit code, error details, and server message.
  */
 
-import { Component, Show, createSignal } from 'solid-js';
+import { Component, Show, createSignal, createUniqueId } from 'solid-js';
 import type { ApprovalExecutionResult } from '@/api/ai';
 import { getRemediationPresentation } from '@/utils/remediationPresentation';
 
@@ -15,6 +15,7 @@ interface RemediationStatusProps {
 
 export const RemediationStatus: Component<RemediationStatusProps> = (props) => {
   const [showOutput, setShowOutput] = createSignal(false);
+  const outputId = `remediation-output-${createUniqueId()}`;
   const presentation = () => getRemediationPresentation(props.result.success);
 
   return (
@@ -26,6 +27,7 @@ export const RemediationStatus: Component<RemediationStatusProps> = (props) => {
             fill="none"
             stroke="currentColor"
             viewBox="0 0 24 24"
+            aria-hidden="true"
           >
             <path
               stroke-linecap="round"
@@ -42,6 +44,7 @@ export const RemediationStatus: Component<RemediationStatusProps> = (props) => {
             fill="none"
             stroke="currentColor"
             viewBox="0 0 24 24"
+            aria-hidden="true"
           >
             <path
               stroke-linecap="round"
@@ -68,16 +71,23 @@ export const RemediationStatus: Component<RemediationStatusProps> = (props) => {
       <Show when={props.result.output}>
         <button
           type="button"
+          aria-expanded={showOutput()}
+          aria-controls={outputId}
           onClick={(e) => {
             e.stopPropagation();
             setShowOutput(!showOutput());
           }}
-          class="text-[10px] text-muted hover:underline mt-1"
+          class="mt-1 inline-flex min-h-11 items-center rounded-xs text-xs font-medium text-muted hover:text-base-content hover:underline focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0"
         >
           {showOutput() ? 'Hide output' : 'Show output'}
         </button>
         <Show when={showOutput()}>
-          <div class="bg-surface rounded-sm p-2 font-mono mt-1 max-h-32 overflow-auto whitespace-pre-wrap text-[11px] text-base-content">
+          <div
+            id={outputId}
+            tabIndex={0}
+            aria-label="Command output"
+            class="mt-1 max-h-32 overflow-auto rounded-sm bg-surface p-2 font-mono text-[11px] whitespace-pre-wrap text-base-content focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500"
+          >
             {props.result.output}
           </div>
         </Show>

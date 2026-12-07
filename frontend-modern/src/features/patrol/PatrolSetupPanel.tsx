@@ -248,7 +248,12 @@ export function PatrolSetupPanel(props: {
           </Show>
 
           <Show when={phase() === 'failed'}>
-            <InlineNotice tone="danger" icon={<CircleAlertIcon />} data-testid="patrol-setup-error">
+            <InlineNotice
+              tone="danger"
+              role="alert"
+              icon={<CircleAlertIcon />}
+              data-testid="patrol-setup-error"
+            >
               <Show when={verdict()}>
                 <p class="font-medium">{verdict()?.headline}</p>
                 <p class="text-xs">{verdict()?.detail}</p>
@@ -289,7 +294,7 @@ export function PatrolSetupPanel(props: {
             </Show>
             <a
               href={settingsTabPath('system-ai')}
-              class="text-xs font-medium text-blue-700 hover:underline dark:text-blue-300"
+              class="inline-flex min-h-11 items-center rounded-xs text-xs font-medium text-blue-700 hover:underline focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0 dark:text-blue-300"
             >
               Other providers, subscriptions and model choice
             </a>

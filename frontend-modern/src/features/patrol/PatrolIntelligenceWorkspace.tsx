@@ -220,7 +220,7 @@ export function PatrolIntelligenceWorkspace(props: {
                 class="gap-1.5"
                 onClick={() => (isHistoryOpen() ? closeHistory() : openHistory())}
               >
-                <HistoryIcon class="h-4 w-4" />
+                <HistoryIcon class="h-4 w-4" aria-hidden="true" />
                 {isHistoryOpen() ? PATROL_WORKSPACE_QUEUE_TITLE : 'History'}
               </Button>
             </div>
@@ -300,7 +300,7 @@ export function PatrolIntelligenceWorkspace(props: {
               <button
                 type="button"
                 onClick={() => state.setSelectedRun(null)}
-                class="w-fit shrink-0 text-xs font-medium text-blue-700 hover:underline dark:text-blue-300"
+                class="inline-flex min-h-11 w-fit shrink-0 items-center rounded-xs text-xs font-medium text-blue-700 hover:underline focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0 dark:text-blue-300"
               >
                 Show open work
               </button>
