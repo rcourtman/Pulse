@@ -1025,7 +1025,7 @@ describe('wearout evidence boundary', () => {
       PHYSICAL_DISK_MUTED_PLACEHOLDER_CLASS,
     );
     expect(getPhysicalDiskLifeTextClass(makeDiskData({ wearout: 0, type: 'ssd' }))).toBe(
-      'text-red-600 dark:text-red-400',
+      'text-red-700 dark:text-red-300',
     );
   });
 });

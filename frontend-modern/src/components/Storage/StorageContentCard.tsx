@@ -48,6 +48,8 @@ type StorageContentCardProps = {
   setHoveredStorageResourceId: (value: string | null) => void;
   selectedDiskId: () => string | null;
   setSelectedDiskId: (value: string | null) => void;
+  hasActiveFilters?: () => boolean;
+  onResetFilters?: () => void;
   actions?: JSX.Element;
 };
 
@@ -87,6 +89,8 @@ export const StorageContentCard: Component<StorageContentCardProps> = (props) =>
             highlightedSummarySeriesId={props.highlightedSummaryResourceId()}
             onSelectedDiskChange={props.setSelectedDiskId}
             onHoverChange={props.setHoveredStorageResourceId}
+            hasActiveFilters={props.hasActiveFilters?.()}
+            onResetFilters={props.onResetFilters}
           />
         </div>
       </Show>
@@ -109,6 +113,8 @@ export const StorageContentCard: Component<StorageContentCardProps> = (props) =>
           isLoading={props.isLoadingPools()}
           highlightedSummarySeriesId={props.highlightedSummaryResourceId()}
           onHoverChange={props.setHoveredStorageResourceId}
+          hasActiveFilters={props.hasActiveFilters?.()}
+          onResetFilters={props.onResetFilters}
         />
       </Show>
     </TableCard>

@@ -69,9 +69,9 @@ export const getTemperatureSymbol = (): string => {
 };
 
 const TEMPERATURE_TEXT_CLASSES = {
-  critical: 'text-red-600 dark:text-red-400',
-  warning: 'text-amber-600 dark:text-amber-400',
-  normal: 'text-green-600 dark:text-green-400',
+  critical: 'text-red-700 dark:text-red-300',
+  warning: 'text-amber-700 dark:text-amber-300',
+  normal: 'text-green-700 dark:text-green-300',
 } as const;
 
 export type TemperatureDisplayMetric = Extract<

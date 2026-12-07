@@ -49,7 +49,7 @@ describe('storage group presentation', () => {
         count: 2,
         label: 'Critical',
         dotClass: 'bg-red-500',
-        countClass: 'text-red-600 dark:text-red-400',
+        countClass: 'text-red-700 dark:text-red-300',
       },
       {
         health: 'unknown',

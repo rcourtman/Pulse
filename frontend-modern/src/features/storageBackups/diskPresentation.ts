@@ -1097,9 +1097,9 @@ export function getPhysicalDiskLifeTextClass(disk: PhysicalDiskPresentationData)
   if (disk.freshness === 'stale') {
     return PHYSICAL_DISK_TEMPERATURE_LAST_KNOWN_CLASS;
   }
-  if (disk.wearout < 20) return 'text-red-600 dark:text-red-400';
-  if (disk.wearout < 50) return 'text-amber-600 dark:text-amber-400';
-  return 'text-green-600 dark:text-green-400';
+  if (disk.wearout < 20) return 'text-red-700 dark:text-red-300';
+  if (disk.wearout < 50) return 'text-amber-700 dark:text-amber-300';
+  return 'text-green-700 dark:text-green-300';
 }
 
 export function getPhysicalDiskRoleFilterValue(disk: PhysicalDiskPresentationData): string {
