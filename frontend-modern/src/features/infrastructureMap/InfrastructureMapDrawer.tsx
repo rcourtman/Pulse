@@ -10,6 +10,7 @@ import { Dialog } from '@/components/shared/Dialog';
 import { MetadataBadge } from '@/components/shared/MetadataBadge';
 import { StatusDot } from '@/components/shared/StatusDot';
 import { formatSpeed } from '@/utils/format';
+import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 import type { StatusIndicatorVariant } from '@/utils/status';
 import type { MapInspectTarget } from './infrastructureMapLayout';
 import { MAP_LINK_SATURATED_PERCENT, type MapHealth } from './infrastructureMapModel';
@@ -32,7 +33,7 @@ import {
   type ServiceDiagram,
 } from './infrastructureMapServices';
 
-type DrawerHealthFilter = 'all' | 'attention' | 'ok' | 'off';
+type DrawerHealthFilter = 'all' | 'attention' | 'stale' | 'ok' | 'off';
 type DrawerExposedFilter = 'all' | 'proxied' | 'ports';
 type DrawerSortMode = 'attention' | 'traffic';
 
@@ -146,11 +147,11 @@ export const formatCompactUptime = (seconds?: number): string => {
   return `Up ${Math.floor(seconds / 86400)}d`;
 };
 
-export const formatBackupAge = (iso?: string): string => {
+export const formatBackupAge = (iso?: string, nowMs = Date.now()): string => {
   if (!iso) return '';
   const parsed = Date.parse(iso);
   if (!Number.isFinite(parsed)) return '';
-  const diffSeconds = Math.floor((Date.now() - parsed) / 1000);
+  const diffSeconds = Math.floor((nowMs - parsed) / 1000);
   if (diffSeconds < 0) return '';
   if (diffSeconds < 3600) return 'Backed up <1h ago';
   if (diffSeconds < 86400) return `Backed up ${Math.floor(diffSeconds / 3600)}h ago`;
@@ -190,7 +191,7 @@ const formatDrawerGpu = (tile: DiagramTile): string => {
     .join(' · ');
 };
 
-const tileMetrics = (tile: DiagramTile): string =>
+const tileMetrics = (tile: DiagramTile, nowMs?: number): string =>
   [
     tile.cpu !== undefined ? `CPU ${Math.round(tile.cpu)}%` : '',
     tile.memory !== undefined ? `Mem ${Math.round(tile.memory)}%` : '',
@@ -201,7 +202,7 @@ const tileMetrics = (tile: DiagramTile): string =>
     formatProbeAndLatency(tile.probeSummary, tile.latencyMs),
     formatDrawerLinkSpeed(tile),
     formatCompactUptime(tile.uptimeSeconds),
-    formatBackupAge(tile.lastBackupAt),
+    formatBackupAge(tile.lastBackupAt, nowMs),
     tile.pendingUpdates && tile.pendingUpdates > 0
       ? `${tile.pendingUpdates.toLocaleString()} ${tile.pendingUpdates === 1 ? 'update' : 'updates'}`
       : '',
@@ -223,6 +224,11 @@ export function InfrastructureMapDrawer(props: InfrastructureMapDrawerProps) {
   const [healthFilter, setHealthFilter] = createSignal<DrawerHealthFilter>('all');
   const [exposedFilter, setExposedFilter] = createSignal<DrawerExposedFilter>('all');
   const [sortMode, setSortMode] = createSignal<DrawerSortMode>('attention');
+  // Scope the shared relative-time clock strictly to an open drawer so backup
+  // ages tick live without keeping a timer subscribed while closed.
+  const readNow = createMemo<() => number | undefined>(() =>
+    props.target !== null ? useRelativeTimeNow() : () => undefined,
+  );
 
   createEffect(() => {
     const current = props.target;
@@ -271,14 +277,16 @@ export function InfrastructureMapDrawer(props: InfrastructureMapDrawerProps) {
   const counts = createMemo(() => {
     const entries = allEntries();
     let attention = 0;
+    let stale = 0;
     let ok = 0;
     let off = 0;
     for (const { tile } of entries) {
       if (isDiagramTileAttention(tile.health)) attention += 1;
+      else if (tile.health === 'stale') stale += 1;
       else if (tile.health === 'ok') ok += 1;
       else if (tile.health === 'off') off += 1;
     }
-    return { all: entries.length, attention, ok, off };
+    return { all: entries.length, attention, stale, ok, off };
   });
 
   const hasTrafficEntries = createMemo(() =>
@@ -290,6 +298,7 @@ export function InfrastructureMapDrawer(props: InfrastructureMapDrawerProps) {
     const search = query().trim();
     const filtered = allEntries().filter((entry) => {
       if (filter === 'attention' && !isDiagramTileAttention(entry.tile.health)) return false;
+      if (filter === 'stale' && entry.tile.health !== 'stale') return false;
       if (filter === 'ok' && entry.tile.health !== 'ok') return false;
       if (filter === 'off' && entry.tile.health !== 'off') return false;
       if (!search) return true;
@@ -451,6 +460,9 @@ export function InfrastructureMapDrawer(props: InfrastructureMapDrawerProps) {
     if (c.attention > 0) {
       opts.push({ value: 'attention', label: 'Needs attention', count: c.attention });
     }
+    if (c.stale > 0) {
+      opts.push({ value: 'stale', label: 'Not reporting', count: c.stale });
+    }
     if (c.ok > 0) {
       opts.push({ value: 'ok', label: 'Healthy', count: c.ok });
     }
@@ -466,7 +478,7 @@ export function InfrastructureMapDrawer(props: InfrastructureMapDrawerProps) {
       onClose={props.onClose}
       layout="drawer-right"
       ariaLabelledBy="infrastructure-map-drawer-title"
-      panelClass="max-w-xl"
+      panelClass="max-w-xl sm:h-dvh"
     >
       <div
         class="flex h-full min-h-0 flex-col bg-surface text-base-content"
@@ -479,7 +491,7 @@ export function InfrastructureMapDrawer(props: InfrastructureMapDrawerProps) {
             >
               <button
                 type="button"
-                class="mb-1 inline-flex items-center gap-1 text-xs font-medium text-muted hover:text-base-content"
+                class="-ml-1 mb-1 inline-flex min-h-11 items-center gap-1 rounded-sm px-1 text-xs font-medium text-muted hover:text-base-content focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-blue-500 sm:ml-0 sm:min-h-0 sm:px-0"
                 onClick={() => props.onSelectTarget({ kind: 'all-networks' })}
               >
                 <ArrowLeftIcon class="h-3.5 w-3.5" aria-hidden="true" />
@@ -545,7 +557,7 @@ export function InfrastructureMapDrawer(props: InfrastructureMapDrawerProps) {
             </Show>
             <button
               type="button"
-              class="inline-flex h-8 w-8 items-center justify-center rounded-md text-muted transition-colors hover:bg-surface-hover hover:text-base-content focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-blue-500"
+              class="inline-flex h-11 w-11 items-center justify-center rounded-md text-muted transition-colors hover:bg-surface-hover hover:text-base-content focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-blue-500 sm:h-8 sm:w-8"
               aria-label="Close drawer"
               onClick={() => props.onClose()}
             >
@@ -565,6 +577,13 @@ export function InfrastructureMapDrawer(props: InfrastructureMapDrawerProps) {
               inputMode="search"
               value={query()}
               onInput={(event) => setQuery(event.currentTarget.value)}
+              on:keydown={(event) => {
+                if (event.key === 'Escape' && query().length > 0) {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  setQuery('');
+                }
+              }}
               placeholder={
                 props.target?.kind === 'all-networks'
                   ? 'Search networks, VLANs, subnets...'
@@ -580,12 +599,12 @@ export function InfrastructureMapDrawer(props: InfrastructureMapDrawerProps) {
                     : 'Search resources in drawer'
               }
               data-testid="infrastructure-map-drawer-search"
-              class="h-9 w-full rounded-md border border-border bg-surface pr-8 pl-8 text-sm text-base-content placeholder:text-muted focus:border-blue-500 focus:ring-2 focus:ring-blue-500/30 focus:outline-none"
+              class="h-11 w-full rounded-md border border-border bg-surface pr-10 pl-8 text-sm text-base-content placeholder:text-muted focus:border-blue-500 focus:ring-2 focus:ring-blue-500/30 focus:outline-none sm:h-9 sm:pr-8"
             />
             <Show when={query().length > 0}>
               <button
                 type="button"
-                class="absolute top-1/2 right-2 inline-flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded-full text-muted hover:bg-surface-hover hover:text-base-content"
+                class="absolute top-1/2 right-1 inline-flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full text-muted hover:bg-surface-hover hover:text-base-content focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-blue-500 sm:right-2 sm:h-5 sm:w-5"
                 aria-label="Clear drawer search"
                 onClick={() => setQuery('')}
               >
@@ -606,7 +625,7 @@ export function InfrastructureMapDrawer(props: InfrastructureMapDrawerProps) {
                   <button
                     type="button"
                     aria-pressed={exposedFilter() === option.value}
-                    class={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors ${
+                    class={`inline-flex min-h-11 items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 sm:min-h-0 sm:px-2.5 sm:py-1 ${
                       exposedFilter() === option.value
                         ? 'border-blue-400 bg-blue-500/15 text-blue-700 dark:border-blue-500 dark:text-blue-300'
                         : 'border-border bg-surface text-muted hover:bg-surface-hover hover:text-base-content'
@@ -640,7 +659,7 @@ export function InfrastructureMapDrawer(props: InfrastructureMapDrawerProps) {
                       <button
                         type="button"
                         aria-pressed={healthFilter() === option.value}
-                        class={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors ${
+                        class={`inline-flex min-h-11 items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 sm:min-h-0 sm:px-2.5 sm:py-1 ${
                           healthFilter() === option.value
                             ? 'border-blue-400 bg-blue-500/15 text-blue-700 dark:border-blue-500 dark:text-blue-300'
                             : 'border-border bg-surface text-muted hover:bg-surface-hover hover:text-base-content'
@@ -664,7 +683,7 @@ export function InfrastructureMapDrawer(props: InfrastructureMapDrawerProps) {
                   <button
                     type="button"
                     aria-pressed={sortMode() === 'attention'}
-                    class={`rounded px-2 py-0.5 font-medium transition-colors ${
+                    class={`min-h-11 rounded px-3 py-1.5 font-medium transition-colors focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-blue-500 sm:min-h-0 sm:px-2 sm:py-0.5 ${
                       sortMode() === 'attention'
                         ? 'bg-blue-500/15 text-blue-700 dark:text-blue-300'
                         : 'text-muted hover:text-base-content'
@@ -676,7 +695,7 @@ export function InfrastructureMapDrawer(props: InfrastructureMapDrawerProps) {
                   <button
                     type="button"
                     aria-pressed={sortMode() === 'traffic'}
-                    class={`rounded px-2 py-0.5 font-medium transition-colors ${
+                    class={`min-h-11 rounded px-3 py-1.5 font-medium transition-colors focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-blue-500 sm:min-h-0 sm:px-2 sm:py-0.5 ${
                       sortMode() === 'traffic'
                         ? 'bg-blue-500/15 text-blue-700 dark:text-blue-300'
                         : 'text-muted hover:text-base-content'
@@ -719,7 +738,7 @@ export function InfrastructureMapDrawer(props: InfrastructureMapDrawerProps) {
                     {(entry) => {
                       const href = () => props.hrefForResourceId(entry.tile.id);
                       const badge = () => healthBadge(entry.tile.health);
-                      const metrics = () => tileMetrics(entry.tile);
+                      const metrics = () => tileMetrics(entry.tile, readNow()());
                       const trafficBarPercent = () => {
                         const maxBytes = maxEntryTrafficBytes();
                         const bytes = tileActivityBytes(entry.tile);
@@ -1021,10 +1040,16 @@ export function InfrastructureMapDrawer(props: InfrastructureMapDrawerProps) {
                 when={filteredNetworks().length > 0}
                 fallback={
                   <div class="flex flex-col items-center justify-center gap-2 px-4 py-12 text-center">
-                    <p class="text-sm text-muted">No networks match your search.</p>
-                    <Button variant="secondary" size="sm" onClick={() => setQuery('')}>
-                      Clear search
-                    </Button>
+                    <p class="text-sm text-muted">
+                      {query().trim().length > 0
+                        ? 'No networks match your search.'
+                        : 'No networks reported in this view.'}
+                    </p>
+                    <Show when={query().trim().length > 0}>
+                      <Button variant="secondary" size="sm" onClick={() => setQuery('')}>
+                        Clear search
+                      </Button>
+                    </Show>
                   </div>
                 }
               >
@@ -1042,7 +1067,7 @@ export function InfrastructureMapDrawer(props: InfrastructureMapDrawerProps) {
                         <li class="flex items-center gap-2 px-2 py-2">
                           <button
                             type="button"
-                            class="flex min-w-0 flex-1 items-center gap-2.5 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-surface-hover"
+                            class="flex min-h-11 min-w-0 flex-1 items-center gap-2.5 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-surface-hover focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-blue-500 sm:min-h-0"
                             onClick={() =>
                               props.onSelectTarget({ kind: 'network', networkId: network.id })
                             }
@@ -1085,6 +1110,12 @@ export function InfrastructureMapDrawer(props: InfrastructureMapDrawerProps) {
                           <Button
                             variant={isActive() ? 'primaryFlat' : 'secondary'}
                             size="xs"
+                            class="min-h-11 sm:min-h-0"
+                            aria-label={
+                              isActive()
+                                ? `Clear ${network.label} network filter`
+                                : `Filter map by ${network.label}`
+                            }
                             aria-pressed={isActive()}
                             onClick={(event) => {
                               event.stopPropagation();

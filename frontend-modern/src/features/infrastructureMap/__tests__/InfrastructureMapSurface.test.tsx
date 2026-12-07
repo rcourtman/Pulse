@@ -2294,16 +2294,19 @@ describe('InfrastructureMapSurface persisted preferences, networks summary, keyb
       .sort();
     expect(widths).toEqual(['100%', '25%']);
 
-    const filterButtons = screen.getAllByRole('button', { name: 'Filter' });
+    const filterButtons = screen.getAllByRole('button', { name: /^Filter map by / });
     expect(filterButtons).toHaveLength(2);
     fireEvent.click(filterButtons[0]!);
 
     expect(screen.queryByTestId('infrastructure-map-drawer')).not.toBeInTheDocument();
     expect(screen.getByTestId('infrastructure-map-filter-bar')).toHaveTextContent('Network:');
 
-    // Reopening the networks drawer marks the filtered network as Active.
+    // Reopening the networks drawer marks the filtered network as Active with a descriptive label.
     fireEvent.click(screen.getByTestId('infrastructure-map-networks-summary'));
-    expect(screen.getByRole('button', { name: 'Active' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: /^Clear .* network filter$/ })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
   });
 
   it('supports keyboard shortcuts for search focus and zoom while ignoring keys typed in search input', () => {
@@ -3027,6 +3030,184 @@ describe('InfrastructureMapSurface persisted preferences, networks summary, keyb
       setList(makeSnapshot(now - 5_000));
       expect(screen.queryByTestId('infrastructure-map-stale-notice')).not.toBeInTheDocument();
       expect(screen.queryByTestId('infrastructure-map-stale-samples')).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('uses WCAG AA active attention contrast, truncates long traffic pills, dismisses attention chip, and clears map search on Escape', () => {
+    const now = Date.now();
+    resourcesMock.value = [
+      resource({
+        id: 'pve-a11y',
+        type: 'agent',
+        name: 'pve-a11y',
+        platformType: 'proxmox-pve',
+        status: 'online',
+        lastSeen: now,
+        agent: {
+          networkInterfaces: [
+            { name: 'vmbr0', addresses: ['10.10.0.10/24'], speedMbps: 10000, linkUp: true },
+          ],
+        },
+      }),
+      resource({
+        id: 'vm-busy-long',
+        type: 'vm',
+        name: 'prod-postgres-primary-cluster-node-01',
+        platformType: 'proxmox-pve',
+        parentId: 'pve-a11y',
+        status: 'running',
+        lastSeen: now,
+        network: { rxBytes: 80 * 1024 * 1024, txBytes: 12 * 1024 * 1024 },
+      }),
+      resource({
+        id: 'vm-degraded',
+        type: 'vm',
+        name: 'billing-api-01',
+        platformType: 'proxmox-pve',
+        parentId: 'pve-a11y',
+        status: 'degraded',
+        lastSeen: now,
+      }),
+    ];
+
+    render(() => <InfrastructureMapSurface />);
+
+    // Traffic pill keeps max-w-full/min-w-0 and truncates inner text so phones never clip it.
+    const trafficPill = screen.getByTestId('infrastructure-map-traffic-summary');
+    expect(trafficPill.className).toContain('max-w-full');
+    expect(trafficPill.className).toContain('min-w-0');
+    expect(trafficPill.querySelector('span')?.className).toContain('truncate');
+
+    // Activating the attention filter uses WCAG AA amber-700 in light mode and renders a dismissible chip.
+    const attentionPill = screen.getByTestId('infrastructure-map-attention-filter');
+    fireEvent.click(attentionPill);
+    expect(attentionPill).toHaveAttribute('aria-pressed', 'true');
+    expect(attentionPill.className).toContain('bg-amber-700');
+    expect(attentionPill.className).not.toContain('bg-amber-600');
+
+    const clearAttention = screen.getByRole('button', { name: 'Clear attention filter' });
+    fireEvent.click(clearAttention);
+    expect(attentionPill).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.queryByTestId('infrastructure-map-filter-bar')).not.toBeInTheDocument();
+
+    // Pressing Escape inside map search clears the query cleanly.
+    const search = screen.getByTestId('infrastructure-map-search') as HTMLInputElement;
+    expect(search).toHaveAttribute('aria-keyshortcuts', '/');
+    fireEvent.input(search, { target: { value: 'billing' } });
+    expect(search.value).toBe('billing');
+    fireEvent.keyDown(search, { key: 'Escape' });
+    expect(search.value).toBe('');
+  });
+
+  it('filters Not reporting (stale) resources in the drawer, clears drawer search on Escape without closing, and ticks backup ages live', () => {
+    vi.useFakeTimers();
+    try {
+      const startMs = Date.parse('2026-12-07T12:00:00Z');
+      vi.setSystemTime(startMs);
+      const backupIso = new Date(startMs - 55 * 60_000).toISOString();
+
+      resourcesMock.value = [
+        resource({
+          id: 'pve-drawer',
+          type: 'agent',
+          name: 'pve-drawer',
+          platformType: 'proxmox-pve',
+          status: 'online',
+          lastSeen: startMs,
+        }),
+        resource({
+          id: 'vm-ok',
+          type: 'vm',
+          name: 'web-01',
+          platformType: 'proxmox-pve',
+          parentId: 'pve-drawer',
+          status: 'running',
+          lastSeen: startMs,
+          proxmox: { vmid: 101, lastBackup: backupIso },
+        }),
+        resource({
+          id: 'vm-stale-1',
+          type: 'vm',
+          name: 'legacy-worker-01',
+          platformType: 'proxmox-pve',
+          parentId: 'pve-drawer',
+          status: 'running',
+          lastSeen: startMs - 20 * 60_000,
+          health: { verdict: 'stale', reasons: [{ code: 'telemetry_stale', detail: '20m' }] },
+          sourceStatus: { proxmox: { status: 'stale' } },
+        }),
+        resource({
+          id: 'vm-stale-2',
+          type: 'vm',
+          name: 'legacy-worker-02',
+          platformType: 'proxmox-pve',
+          parentId: 'pve-drawer',
+          status: 'running',
+          lastSeen: startMs - 20 * 60_000,
+          health: { verdict: 'stale', reasons: [{ code: 'telemetry_stale', detail: '20m' }] },
+          sourceStatus: { proxmox: { status: 'stale' } },
+        }),
+        resource({
+          id: 'vm-warn',
+          type: 'vm',
+          name: 'billing-01',
+          platformType: 'proxmox-pve',
+          parentId: 'pve-drawer',
+          status: 'degraded',
+          lastSeen: startMs,
+        }),
+      ];
+
+      const { container } = render(() => <InfrastructureMapSurface />);
+      const inspectBadge = container.querySelector('[data-map-inspect][aria-label*="pve-drawer"]');
+      expect(inspectBadge).not.toBeNull();
+      fireEvent.click(inspectBadge!);
+
+      const drawer = screen.getByTestId('infrastructure-map-drawer');
+      expect(drawer).toBeInTheDocument();
+
+      // Status filter chips account for all 4 resources including Not reporting (2).
+      const statusGroup = screen.getByRole('group', { name: 'Status filter' });
+      expect(statusGroup).toHaveTextContent('All4');
+      expect(statusGroup).toHaveTextContent('Needs attention1');
+      expect(statusGroup).toHaveTextContent('Not reporting2');
+      expect(statusGroup).toHaveTextContent('Healthy1');
+
+      // Live backup age starts at <1h ago and advances to 1h ago while the drawer stays open.
+      expect(screen.getByTestId('infrastructure-map-drawer-list')).toHaveTextContent(
+        'Backed up <1h ago',
+      );
+      vi.advanceTimersByTime(10 * 60_000);
+      expect(screen.getByTestId('infrastructure-map-drawer-list')).toHaveTextContent(
+        'Backed up 1h ago',
+      );
+
+      // Clicking Not reporting narrows the list to only the 2 stale workers.
+      const staleChip = screen.getByRole('button', { name: /Not reporting/ });
+      fireEvent.click(staleChip);
+      expect(staleChip).toHaveAttribute('aria-pressed', 'true');
+      const staleList = screen.getByTestId('infrastructure-map-drawer-list');
+      expect(staleList.querySelectorAll('li')).toHaveLength(2);
+      expect(staleList).toHaveTextContent('legacy-worker-01');
+      expect(staleList).toHaveTextContent('legacy-worker-02');
+      expect(staleList).not.toHaveTextContent('web-01');
+
+      // Pressing Escape inside a non-empty drawer search clears the query without closing the drawer.
+      const drawerSearch = screen.getByTestId(
+        'infrastructure-map-drawer-search',
+      ) as HTMLInputElement;
+      fireEvent.input(drawerSearch, { target: { value: 'legacy-worker-01' } });
+      expect(
+        screen.getByTestId('infrastructure-map-drawer-list').querySelectorAll('li'),
+      ).toHaveLength(1);
+      fireEvent.keyDown(drawerSearch, { key: 'Escape' });
+      expect(screen.getByTestId('infrastructure-map-drawer')).toBeInTheDocument();
+      expect(drawerSearch.value).toBe('');
+      expect(
+        screen.getByTestId('infrastructure-map-drawer-list').querySelectorAll('li'),
+      ).toHaveLength(2);
     } finally {
       vi.useRealTimers();
     }
