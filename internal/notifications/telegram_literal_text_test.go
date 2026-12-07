@@ -255,8 +255,9 @@ func TestTelegramGroupedLiteralTextSettlesWithoutDeadLetter(t *testing.T) {
 			require.Len(t, pending, 1)
 			require.Len(t, pending[0].Alerts, len(batch))
 			// Deferred construction deliberately has no processor until startup.
-			// Attach the production processor for this synchronous queue witness.
-			m.queue.SetProcessor(m.ProcessQueuedNotification)
+			// Attach the production processor without waking the background worker
+			// so this synchronous queue witness owns the single delivery attempt.
+			m.queue.installProcessor(m.ProcessQueuedNotification)
 			m.queue.processNotification(pending[0])
 			m.Stop()
 

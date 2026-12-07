@@ -7897,7 +7897,6 @@ func TestDedupeUnifiedMetricWritesDropsExactReplays(t *testing.T) {
 // deliberately identical synthetic pair tests the replay-key boundary, not
 // whether the reporter's live samples had equal timestamps or values.
 func TestUnifiedDiskWriteMetricsKeepSameHostnameHostAgentAndTrueNASTargetsSeparate(t *testing.T) {
-	t.Parallel()
 	previous := truenas.IsFeatureEnabled()
 	truenas.SetFeatureEnabled(true)
 	t.Cleanup(func() { truenas.SetFeatureEnabled(previous) })
@@ -8142,7 +8141,6 @@ func TestSyncUnifiedStorageMetricsDefersWritesToBatchSink(t *testing.T) {
 }
 
 func TestSyncUnifiedAgentMetricsUsesSourceObservationTimeAcrossRegistryRebuilds(t *testing.T) {
-	t.Parallel()
 	previous := truenas.IsFeatureEnabled()
 	truenas.SetFeatureEnabled(true)
 	t.Cleanup(func() {
@@ -8213,7 +8211,6 @@ func TestSyncUnifiedAgentMetricsUsesSourceObservationTimeAcrossRegistryRebuilds(
 }
 
 func TestSyncUnifiedPhysicalDiskMetricsUsesSourceObservationTimeAcrossRegistryRebuilds(t *testing.T) {
-	t.Parallel()
 	previous := truenas.IsFeatureEnabled()
 	truenas.SetFeatureEnabled(true)
 	t.Cleanup(func() {

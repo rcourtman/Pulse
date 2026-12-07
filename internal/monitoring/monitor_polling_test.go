@@ -554,7 +554,6 @@ func TestBuildBroadcastFrontendStateIncludesUnifiedIncidentAlerts(t *testing.T) 
 // sixty-second/Traefik soak. Only the first two of thirteen apps' CPU shapes
 // come from the reporter; names and all remaining inventory are synthetic.
 func TestTrueNASFractionalAppStatsPollAndHistory(t *testing.T) {
-	t.Parallel()
 	previous := truenas.IsFeatureEnabled()
 	truenas.SetFeatureEnabled(true)
 	t.Cleanup(func() { truenas.SetFeatureEnabled(previous) })
@@ -781,7 +780,6 @@ func TestTrueNASFractionalAppStatsPollAndHistory(t *testing.T) {
 }
 
 func TestSyncUnifiedAppContainerMetricsRecordsTrueNASHistory(t *testing.T) {
-	t.Parallel()
 	previous := truenas.IsFeatureEnabled()
 	truenas.SetFeatureEnabled(true)
 	t.Cleanup(func() {
@@ -918,7 +916,6 @@ func TestSyncUnifiedStorageMetricsUsesPBSObservationTimeAcrossRegistryRebuilds(t
 }
 
 func TestSyncUnifiedAppContainerMetricsUsesSourceObservationTimeAcrossRegistryRebuilds(t *testing.T) {
-	t.Parallel()
 	previous := truenas.IsFeatureEnabled()
 	truenas.SetFeatureEnabled(true)
 	t.Cleanup(func() {
@@ -989,7 +986,6 @@ func TestSyncUnifiedAppContainerMetricsUsesSourceObservationTimeAcrossRegistryRe
 }
 
 func TestSyncUnifiedVMMetricsUsesSourceObservationTimeAcrossRegistryRebuilds(t *testing.T) {
-	t.Parallel()
 	previous := vmware.IsFeatureEnabled()
 	vmware.SetFeatureEnabled(true)
 	t.Cleanup(func() {
@@ -1114,7 +1110,6 @@ func TestSyncUnifiedAppContainerMetricsSkipsMockOwnedTrueNASHistoryWhenMockEnabl
 }
 
 func TestSyncUnifiedAgentMetricsRecordsTrueNASHostHistory(t *testing.T) {
-	t.Parallel()
 	previous := truenas.IsFeatureEnabled()
 	truenas.SetFeatureEnabled(true)
 	t.Cleanup(func() {
@@ -1215,7 +1210,6 @@ func TestSyncUnifiedAgentMetricsSkipsMockOwnedProviderHistoryWhenMockEnabled(t *
 }
 
 func TestSyncUnifiedAgentMetricsRecordsVMwareHostHistory(t *testing.T) {
-	t.Parallel()
 	previous := vmware.IsFeatureEnabled()
 	vmware.SetFeatureEnabled(true)
 	t.Cleanup(func() {
@@ -1296,7 +1290,6 @@ func TestSyncUnifiedAgentMetricsRecordsVMwareHostHistory(t *testing.T) {
 }
 
 func TestSyncUnifiedVMMetricsRecordsVMwareVMHistory(t *testing.T) {
-	t.Parallel()
 	previous := vmware.IsFeatureEnabled()
 	vmware.SetFeatureEnabled(true)
 	t.Cleanup(func() {
@@ -1377,7 +1370,6 @@ func TestSyncUnifiedVMMetricsRecordsVMwareVMHistory(t *testing.T) {
 }
 
 func TestSyncUnifiedPhysicalDiskMetricsRecordsTrueNASDiskHistory(t *testing.T) {
-	t.Parallel()
 	previous := truenas.IsFeatureEnabled()
 	truenas.SetFeatureEnabled(true)
 	t.Cleanup(func() {

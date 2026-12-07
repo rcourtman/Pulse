@@ -290,7 +290,6 @@ func TestTrueNASPollerKillSwitchAllConnectionsRemoved(t *testing.T) {
 }
 
 func TestTrueNASPollerRecordsMetrics(t *testing.T) {
-	t.Parallel()
 	previous := truenas.IsFeatureEnabled()
 	truenas.SetFeatureEnabled(true)
 	t.Cleanup(func() { truenas.SetFeatureEnabled(previous) })
@@ -548,7 +547,6 @@ func TestTrueNASObservedSummaryIncludesNativeRuntimeAndSharingFacets(t *testing.
 }
 
 func TestTrueNASPollerConnectionSummariesCaptureFailures(t *testing.T) {
-	t.Parallel()
 	previous := truenas.IsFeatureEnabled()
 	truenas.SetFeatureEnabled(true)
 	t.Cleanup(func() { truenas.SetFeatureEnabled(previous) })
@@ -673,7 +671,6 @@ func TestTrueNASPollerHonorsConfiguredPollInterval(t *testing.T) {
 }
 
 func TestTrueNASPollerPhysicalDiskTemperatureHistoryUsesTenantScopedProvider(t *testing.T) {
-	t.Parallel()
 	previous := truenas.IsFeatureEnabled()
 	truenas.SetFeatureEnabled(true)
 	t.Cleanup(func() { truenas.SetFeatureEnabled(previous) })
@@ -711,7 +708,6 @@ func TestTrueNASPollerPhysicalDiskTemperatureHistoryUsesTenantScopedProvider(t *
 }
 
 func TestTrueNASPollerGuestMetricHistoryUsesTenantScopedProvider(t *testing.T) {
-	t.Parallel()
 	previous := truenas.IsFeatureEnabled()
 	truenas.SetFeatureEnabled(true)
 	t.Cleanup(func() { truenas.SetFeatureEnabled(previous) })
@@ -867,7 +863,6 @@ func (f *pollerControlFetcher) ReadAppLogs(_ context.Context, appName, container
 }
 
 func TestTrueNASPollerControlAppRefreshesCachedRecords(t *testing.T) {
-	t.Parallel()
 	previous := truenas.IsFeatureEnabled()
 	truenas.SetFeatureEnabled(true)
 	t.Cleanup(func() { truenas.SetFeatureEnabled(previous) })
@@ -1026,7 +1021,6 @@ func TestApplyTrueNASReplicationReadOnlyTargetsPreservesFaultStates(t *testing.T
 }
 
 func TestTrueNASPollerRebuildProjectsReplicationReadonlyOnlyOnMatchedReceiver(t *testing.T) {
-	t.Parallel()
 	previous := truenas.IsFeatureEnabled()
 	truenas.SetFeatureEnabled(true)
 	t.Cleanup(func() { truenas.SetFeatureEnabled(previous) })
@@ -1100,7 +1094,6 @@ func TestTrueNASPollerRebuildProjectsReplicationReadonlyOnlyOnMatchedReceiver(t 
 }
 
 func TestTrueNASPollerReadAppLogsUsesTenantScopedProvider(t *testing.T) {
-	t.Parallel()
 	previous := truenas.IsFeatureEnabled()
 	truenas.SetFeatureEnabled(true)
 	t.Cleanup(func() { truenas.SetFeatureEnabled(previous) })
@@ -1135,7 +1128,6 @@ func TestTrueNASPollerReadAppLogsUsesTenantScopedProvider(t *testing.T) {
 }
 
 func TestTrueNASPollerGetAppConfigUsesTenantScopedProvider(t *testing.T) {
-	t.Parallel()
 	previous := truenas.IsFeatureEnabled()
 	truenas.SetFeatureEnabled(true)
 	t.Cleanup(func() { truenas.SetFeatureEnabled(previous) })
@@ -1339,7 +1331,6 @@ func copyTrueNASSnapshot(snapshot *truenas.FixtureSnapshot) *truenas.FixtureSnap
 }
 
 func TestTrueNASPollerAPITimeout(t *testing.T) {
-	t.Parallel()
 	previous := truenas.IsFeatureEnabled()
 	truenas.SetFeatureEnabled(true)
 	t.Cleanup(func() { truenas.SetFeatureEnabled(previous) })
@@ -1405,7 +1396,6 @@ func TestTrueNASPollerAPITimeout(t *testing.T) {
 }
 
 func TestTrueNASPollerAuthFailure(t *testing.T) {
-	t.Parallel()
 	previous := truenas.IsFeatureEnabled()
 	truenas.SetFeatureEnabled(true)
 	t.Cleanup(func() { truenas.SetFeatureEnabled(previous) })
@@ -1451,7 +1441,6 @@ func TestTrueNASPollerAuthFailure(t *testing.T) {
 }
 
 func TestTrueNASPollerStaleDataRecovery(t *testing.T) {
-	t.Parallel()
 	previous := truenas.IsFeatureEnabled()
 	truenas.SetFeatureEnabled(true)
 	t.Cleanup(func() { truenas.SetFeatureEnabled(previous) })
@@ -1544,7 +1533,6 @@ func TestTrueNASPollerStaleDataRecovery(t *testing.T) {
 }
 
 func TestTrueNASPollerConnectionFlap(t *testing.T) {
-	t.Parallel()
 	previous := truenas.IsFeatureEnabled()
 	truenas.SetFeatureEnabled(true)
 	t.Cleanup(func() { truenas.SetFeatureEnabled(previous) })
@@ -1814,7 +1802,6 @@ func TestTrueNASPollerCachesRecordsPerOrganization(t *testing.T) {
 }
 
 func TestTrueNASPollerStopsCleanly(t *testing.T) {
-	t.Parallel()
 	previous := truenas.IsFeatureEnabled()
 	truenas.SetFeatureEnabled(true)
 	t.Cleanup(func() { truenas.SetFeatureEnabled(previous) })
@@ -2710,7 +2697,6 @@ func TestTrueNASSuccessfulPollCadenceIncludesBoundedIdleGap(t *testing.T) {
 // HTTP/client -> poller -> registry -> row/metric writer -> chart readback.
 // Synthetic response shapes prove omission/zero handling, not CORE acceptance.
 func TestTrueNASPartialReportingPipeline(t *testing.T) {
-	t.Parallel()
 	previous := truenas.IsFeatureEnabled()
 	truenas.SetFeatureEnabled(true)
 	t.Cleanup(func() { truenas.SetFeatureEnabled(previous) })
@@ -3164,7 +3150,6 @@ func TestTrueNASPollerStorageDiscoveryDoesNotReuseUnreadableConnectionConfig(t *
 }
 
 func TestTrueNASPollerCOREUnknownRotationRate(t *testing.T) {
-	t.Parallel()
 	previous := truenas.IsFeatureEnabled()
 	truenas.SetFeatureEnabled(true)
 	t.Cleanup(func() { truenas.SetFeatureEnabled(previous) })
