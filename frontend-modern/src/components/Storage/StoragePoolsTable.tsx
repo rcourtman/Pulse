@@ -7,7 +7,10 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/shared/Table';
-import { getPlatformTableHeadClassForKind } from '@/features/platformPage/sharedPlatformPage';
+import {
+  getPlatformTableHeadClassForKind,
+  PlatformTableResetFiltersButton,
+} from '@/features/platformPage/sharedPlatformPage';
 import {
   getStoragePoolColumnWidthStyle,
   getStoragePoolTableColumns,
@@ -55,6 +58,8 @@ type StoragePoolsTableProps = {
   isLoading: boolean;
   highlightedSummarySeriesId?: string | null;
   onHoverChange?: (recordId: string | null) => void;
+  hasActiveFilters?: boolean;
+  onResetFilters?: () => void;
 };
 
 export const StoragePoolsTable: Component<StoragePoolsTableProps> = (props) => {
@@ -93,7 +98,12 @@ export const StoragePoolsTable: Component<StoragePoolsTableProps> = (props) => {
         <Show
           when={props.groupedRecords.length > 0}
           fallback={
-            <div class={STORAGE_POOLS_EMPTY_STATE_CLASS}>{getStorageEmptyStateMessage()}</div>
+            <div class={`${STORAGE_POOLS_EMPTY_STATE_CLASS} flex flex-col items-start gap-3`}>
+              <p>{getStorageEmptyStateMessage(props.hasActiveFilters)}</p>
+              <Show when={props.hasActiveFilters && props.onResetFilters}>
+                {(onReset) => <PlatformTableResetFiltersButton onReset={onReset()} />}
+              </Show>
+            </div>
           }
         >
           <Table

@@ -8,9 +8,9 @@ const CEPH_HEALTH_CRITICAL_STYLES =
   'bg-red-100 text-red-700 dark:bg-red-900/25 dark:text-red-200 border border-red-300 dark:border-red-800';
 const CEPH_HEALTH_DEFAULT_STYLES =
   'bg-blue-100 text-blue-700 dark:bg-blue-900/25 dark:text-blue-200 border border-blue-200 dark:border-blue-700';
-const CEPH_SERVICE_OK_TEXT = 'text-green-600 dark:text-green-400';
-const CEPH_SERVICE_WARNING_TEXT = 'text-yellow-600 dark:text-yellow-400';
-const CEPH_SERVICE_CRITICAL_TEXT = 'text-red-600 dark:text-red-400';
+const CEPH_SERVICE_OK_TEXT = 'text-green-700 dark:text-green-300';
+const CEPH_SERVICE_WARNING_TEXT = 'text-amber-700 dark:text-amber-300';
+const CEPH_SERVICE_CRITICAL_TEXT = 'text-red-700 dark:text-red-300';
 
 export interface CephHealthPresentation {
   label: string;

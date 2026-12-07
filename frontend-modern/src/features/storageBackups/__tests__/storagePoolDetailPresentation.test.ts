@@ -92,8 +92,8 @@ const buildDisk = (): Resource =>
 
 describe('storagePoolDetailPresentation', () => {
   it('returns canonical zfs scan and error text classes', () => {
-    expect(getZfsScanTextClass()).toBe('text-yellow-600 dark:text-yellow-400 italic');
-    expect(getZfsErrorTextClass()).toBe('font-medium text-red-600 dark:text-red-400');
+    expect(getZfsScanTextClass()).toBe('text-amber-700 dark:text-amber-300 italic');
+    expect(getZfsErrorTextClass()).toBe('font-medium text-red-700 dark:text-red-300');
   });
 
   it.each([
