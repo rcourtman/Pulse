@@ -65,51 +65,51 @@ describe('temperature', () => {
     });
 
     it('returns green for safe temperatures', () => {
-      expect(getTemperatureTextClass(45)).toContain('text-green-600');
+      expect(getTemperatureTextClass(45)).toBe('text-green-700 dark:text-green-300');
     });
 
     it('returns amber for elevated temperatures', () => {
-      expect(getTemperatureTextClass(75)).toContain('text-amber-600');
+      expect(getTemperatureTextClass(75)).toBe('text-amber-700 dark:text-amber-300');
     });
 
     it('returns red for high temperatures', () => {
-      expect(getTemperatureTextClass(80)).toContain('text-red-600');
+      expect(getTemperatureTextClass(80)).toBe('text-red-700 dark:text-red-300');
     });
 
     it('colours no disk reading whose disk temperature alerting is off', () => {
       expect(getTemperatureTextClass(80, null, 'diskTemperature')).toBe('text-base-content');
       // Node temperatures keep the factory colours without configured thresholds.
-      expect(getTemperatureTextClass(80, null, 'temperature')).toContain('text-red-600');
+      expect(getTemperatureTextClass(80, null, 'temperature')).toContain('text-red-700');
     });
 
     it('honors configured warning and critical thresholds', () => {
       const thresholds = { warning: 80, critical: 85 };
 
-      expect(getTemperatureTextClass(76, thresholds)).toContain('text-green-600');
-      expect(getTemperatureTextClass(80, thresholds)).toContain('text-amber-600');
-      expect(getTemperatureTextClass(85, thresholds)).toContain('text-red-600');
+      expect(getTemperatureTextClass(76, thresholds)).toContain('text-green-700');
+      expect(getTemperatureTextClass(80, thresholds)).toContain('text-amber-700');
+      expect(getTemperatureTextClass(85, thresholds)).toContain('text-red-700');
     });
 
     it("keeps an open alert's tone while the reading holds under its trigger", () => {
       const thresholds = { warning: 75, critical: 80 };
       // minipc: alert open at 80°C, now reading 72°C on its way down.
-      expect(getTemperatureTextClass(72, thresholds)).toContain('text-green-600');
+      expect(getTemperatureTextClass(72, thresholds)).toContain('text-green-700');
       expect(getTemperatureTextClass(72, thresholds, 'temperature', 'warning')).toContain(
-        'text-amber-600',
+        'text-amber-700',
       );
       expect(getTemperatureTextClass(72, thresholds, 'temperature', 'critical')).toContain(
-        'text-red-600',
+        'text-red-700',
       );
       // The reading still wins when it is worse than the alert.
       expect(getTemperatureTextClass(86, thresholds, 'temperature', 'warning')).toContain(
-        'text-red-600',
+        'text-red-700',
       );
     });
 
     it('uses disk temperature defaults for disk temperature displays', () => {
-      expect(getTemperatureTextClass(49, undefined, 'diskTemperature')).toContain('text-green-600');
-      expect(getTemperatureTextClass(50, undefined, 'diskTemperature')).toContain('text-amber-600');
-      expect(getTemperatureTextClass(55, undefined, 'diskTemperature')).toContain('text-red-600');
+      expect(getTemperatureTextClass(49, undefined, 'diskTemperature')).toContain('text-green-700');
+      expect(getTemperatureTextClass(50, undefined, 'diskTemperature')).toContain('text-amber-700');
+      expect(getTemperatureTextClass(55, undefined, 'diskTemperature')).toContain('text-red-700');
     });
   });
 

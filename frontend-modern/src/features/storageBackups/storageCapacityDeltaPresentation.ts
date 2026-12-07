@@ -84,9 +84,9 @@ export function getStorageCapacityDeltaToneClass(deltaBytes: number | null): str
     return 'text-muted';
   }
   if (deltaBytes > 0) {
-    return 'text-amber-600 dark:text-amber-300';
+    return 'text-amber-700 dark:text-amber-300';
   }
-  return 'text-sky-600 dark:text-sky-300';
+  return 'text-sky-700 dark:text-sky-300';
 }
 
 export function buildStorageCapacityDeltaPresentation(

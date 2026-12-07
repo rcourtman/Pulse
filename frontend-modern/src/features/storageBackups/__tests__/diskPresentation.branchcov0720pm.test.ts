@@ -497,7 +497,7 @@ describe('diskPresentation.branchcov0720pm', () => {
 
     it('returns the critical class when an SSD reports wearout 0', () => {
       expect(getPhysicalDiskLifeTextClass(makeDiskData({ wearout: 0, type: 'nvme' }))).toBe(
-        'text-red-600 dark:text-red-400',
+        'text-red-700 dark:text-red-300',
       );
     });
 

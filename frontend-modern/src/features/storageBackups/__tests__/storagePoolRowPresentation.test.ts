@@ -52,7 +52,7 @@ describe('storage pool row presentation', () => {
       deltaBytes: 40 * 1024 * 1024 * 1024,
       label: '+40.00 GB',
       title: 'Used capacity grew by 40.00 GB over 24h.',
-      toneClass: 'text-amber-600 dark:text-amber-300',
+      toneClass: 'text-amber-700 dark:text-amber-300',
     });
 
     expect(model.hostLabel).toBe('pbs01');
@@ -61,7 +61,7 @@ describe('storage pool row presentation', () => {
     expect(model.stateToneClass).toContain('text-amber');
     expect(model.compactProtection).toBe('Protection Reduced');
     expect(model.capacityDeltaLabel).toBe('+40.00 GB');
-    expect(model.capacityDeltaToneClass).toContain('text-amber-600');
+    expect(model.capacityDeltaToneClass).toContain('text-amber-700');
     expect(model.freeBytes).toBe(200);
   });
 

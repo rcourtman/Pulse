@@ -16,15 +16,16 @@ describe('getStorageHealthPresentation', () => {
       label: 'Warning',
       variant: 'warning',
       dotClass: 'bg-yellow-500',
-      countClass: 'text-yellow-600 dark:text-yellow-400',
+      countClass: 'text-amber-700 dark:text-amber-300',
     });
   });
 
   it('returns canonical critical/offline/unknown presentation', () => {
-    expect(getStorageHealthPresentation('critical')).toMatchObject({
+    expect(getStorageHealthPresentation('critical')).toEqual({
       label: 'Critical',
       variant: 'danger',
       dotClass: 'bg-red-500',
+      countClass: 'text-red-700 dark:text-red-300',
     });
     expect(getStorageHealthPresentation('offline')).toMatchObject({
       label: 'Offline',
