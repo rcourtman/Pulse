@@ -129,7 +129,6 @@ func projectionCancellation(m *Monitor) <-chan struct{} {
 }
 
 func TestMonitorStopCheckpointsWholeAlertOccurrenceAndResumesTail(t *testing.T) {
-	t.Parallel()
 	manager := alerts.NewManagerWithDataDir(t.TempDir(), alerts.WithoutPersistedAlertRestore())
 	t.Cleanup(manager.Stop)
 	eventDir := t.TempDir()
@@ -221,7 +220,6 @@ func TestMonitorStopCheckpointsWholeAlertOccurrenceAndResumesTail(t *testing.T) 
 }
 
 func TestAlertProjectionShutdownRefusesQueuedAndLateAdmissions(t *testing.T) {
-	t.Parallel()
 	manager := alerts.NewManagerWithDataDir(t.TempDir(), alerts.WithoutPersistedAlertRestore())
 	t.Cleanup(manager.Stop)
 	importReplaySnapshots(t, manager, shutdownHistorySnapshots())
@@ -259,7 +257,6 @@ func TestAlertProjectionShutdownRefusesQueuedAndLateAdmissions(t *testing.T) {
 }
 
 func TestCancelledAlertReconciliationDoesNotReadOrWriteHistory(t *testing.T) {
-	t.Parallel()
 	manager := alerts.NewManagerWithDataDir(t.TempDir(), alerts.WithoutPersistedAlertRestore())
 	t.Cleanup(manager.Stop)
 	cfg := manager.GetConfig()
