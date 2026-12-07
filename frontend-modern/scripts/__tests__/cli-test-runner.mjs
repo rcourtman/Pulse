@@ -16,7 +16,10 @@ export function defaultCliConcurrency() {
   const cpus = typeof os.availableParallelism === 'function'
     ? os.availableParallelism()
     : os.cpus().length;
-  return Math.max(2, Math.min(3, cpus || 2));
+  // Vitest runs multiple test files concurrently across worker threads; cap
+  // each CLI suite to half the host's parallelism (bounded to [2, 4]) so
+  // overlapping files do not oversubscribe 4-vCPU CI runners.
+  return Math.max(2, Math.min(4, Math.floor((cpus || 2) / 2)));
 }
 
 function execNodeProcess(args, { cwd, env, timeout = 15_000, maxBuffer = DEFAULT_MAX_BUFFER }) {
