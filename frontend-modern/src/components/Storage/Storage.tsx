@@ -231,6 +231,7 @@ const Storage: Component<StorageProps> = (props) => {
           getDiskAlerts={getDiskAlerts}
           nodes={nodes}
           sourceFilter={sourceFilter}
+          sourceFilterLocked={suppressSourceFilter}
           healthFilter={healthFilter}
           diskRoleFilter={diskRoleFilter}
           diskGroupFilter={diskGroupFilter}

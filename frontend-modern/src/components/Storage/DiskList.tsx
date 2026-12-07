@@ -113,6 +113,7 @@ interface DiskListProps {
   nodes: Resource[];
   selectedNode: string | null;
   sourceFilter?: string;
+  sourceFilterLocked?: boolean;
   healthFilter?: StorageHealthFilter;
   roleFilter?: string;
   groupFilter?: string;
@@ -170,7 +171,7 @@ export const DiskList: Component<DiskListProps> = (props) => {
       hasPVENodes: model.hasPVENodes(),
       healthFilter: props.healthFilter ?? 'all',
       sourceFilterLabel:
-        props.sourceFilter && props.sourceFilter !== 'all'
+        !props.sourceFilterLocked && props.sourceFilter && props.sourceFilter !== 'all'
           ? getStorageSourceOption(props.sourceFilter).label
           : null,
       roleFilterLabel:
@@ -186,15 +187,16 @@ export const DiskList: Component<DiskListProps> = (props) => {
     });
 
   const hasActiveFilter = () =>
-    Boolean(
-      props.hasActiveFilters ||
-      props.searchTerm.trim() ||
-      props.selectedNode ||
-      (props.sourceFilter && props.sourceFilter !== 'all') ||
-      (props.healthFilter && props.healthFilter !== 'all') ||
-      (props.roleFilter && props.roleFilter !== 'all') ||
-      (props.groupFilter && props.groupFilter !== 'all'),
-    );
+    props.hasActiveFilters !== undefined
+      ? Boolean(props.hasActiveFilters)
+      : Boolean(
+          props.searchTerm.trim() ||
+          props.selectedNode ||
+          (!props.sourceFilterLocked && props.sourceFilter && props.sourceFilter !== 'all') ||
+          (props.healthFilter && props.healthFilter !== 'all') ||
+          (props.roleFilter && props.roleFilter !== 'all') ||
+          (props.groupFilter && props.groupFilter !== 'all'),
+        );
 
   return (
     <div>

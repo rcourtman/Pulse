@@ -22,6 +22,7 @@ type StorageContentCardProps = {
   getDiskAlerts?: (disk: Resource) => Alert[];
   nodes: () => Resource[];
   sourceFilter: () => string;
+  sourceFilterLocked?: () => boolean;
   healthFilter: () => StorageHealthFilter;
   diskRoleFilter: () => string;
   diskGroupFilter: () => string;
@@ -80,6 +81,7 @@ export const StorageContentCard: Component<StorageContentCardProps> = (props) =>
             getDiskAlerts={props.getDiskAlerts}
             nodes={props.nodes()}
             sourceFilter={props.sourceFilter()}
+            sourceFilterLocked={props.sourceFilterLocked?.()}
             healthFilter={props.healthFilter()}
             roleFilter={props.diskRoleFilter()}
             groupFilter={props.diskGroupFilter()}

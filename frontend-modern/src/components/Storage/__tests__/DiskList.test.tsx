@@ -914,4 +914,34 @@ describe('DiskList', () => {
     expect(screen.queryByRole('button', { name: 'Reset filters' })).not.toBeInTheDocument();
     expect(screen.getByText('Physical disk monitoring requirements:')).toBeInTheDocument();
   });
+
+  it('does not treat a locked platform source scope as an active user filter when no disks exist', () => {
+    const [healthFilter, setHealthFilter] = createSignal<'all' | 'warning'>('warning');
+    const [hasActiveFilters, setHasActiveFilters] = createSignal(true);
+    render(() => (
+      <DiskList
+        disks={[]}
+        nodes={[buildNode('node-pve1', 'pve1')]}
+        selectedNode={null}
+        sourceFilter="proxmox-all"
+        sourceFilterLocked={true}
+        healthFilter={healthFilter()}
+        searchTerm=""
+        selectedDiskId={null}
+        onSelectedDiskChange={() => {}}
+        hasActiveFilters={hasActiveFilters()}
+        onResetFilters={() => {
+          setHealthFilter('all');
+          setHasActiveFilters(false);
+        }}
+      />
+    ));
+
+    expect(screen.getByText('No physical disks found')).toBeInTheDocument();
+    expect(screen.queryByText('Physical disk monitoring requirements:')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Reset filters' }));
+
+    expect(screen.queryByRole('button', { name: 'Reset filters' })).not.toBeInTheDocument();
+    expect(screen.getByText('Physical disk monitoring requirements:')).toBeInTheDocument();
+  });
 });
