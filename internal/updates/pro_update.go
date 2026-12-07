@@ -524,11 +524,13 @@ func (m *Manager) downloadAndVerifySignatureFromURL(ctx context.Context, sigURLR
 	client := &http.Client{Timeout: signatureFetchTimeout}
 	resp, err := m.getWithRetry(ctx, client, sigURL, nil, "download release signature")
 	if err != nil {
-		return fmt.Errorf("fetch %s: %w", sigURL.String(), err)
+		return fmt.Errorf("fetch %s: %w", displayURL(sigURL.String()), err)
 	}
 	defer resp.Body.Close()
 
-	return readSignatureAndVerify(ctx, resp, sigURL.String(), assetPath)
+	// The broker's sidecar URL is signed, so the name used in messages drops
+	// its query string.
+	return readSignatureAndVerify(ctx, resp, displayURL(sigURL.String()), assetPath)
 }
 
 // verifyFileSHA256 checks a downloaded file against an expected hex digest
