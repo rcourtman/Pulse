@@ -121,12 +121,11 @@ export function useThresholdsGuestData(inputs: ThresholdsDataInputs) {
     Object.values(guestsGroupedByNode() ?? {}).flat(),
   );
 
-  const guestDisksWithOverrides = createMemo<TableResource[]>((prev = []) => {
+  const allGuestDisksWithOverrides = createMemo<TableResource[]>((prev = []) => {
     if (editingId()) {
       return prev;
     }
 
-    const search = searchTerm().toLowerCase();
     const overridesMap = createOverridesMap(props.overrides());
     const seen = new Set<string>();
     const guestDisks: TableResource[] = [];
@@ -233,6 +232,17 @@ export function useThresholdsGuestData(inputs: ThresholdsDataInputs) {
         });
       });
 
+    return guestDisks;
+  }, []);
+
+  const guestDisksTotal = createMemo(() => allGuestDisksWithOverrides().length);
+
+  const guestDisksWithOverrides = createMemo<TableResource[]>((prev = []) => {
+    if (editingId()) {
+      return prev;
+    }
+    const search = searchTerm().toLowerCase();
+    const guestDisks = allGuestDisksWithOverrides();
     return search
       ? guestDisks.filter(
           (disk) =>
@@ -270,6 +280,7 @@ export function useThresholdsGuestData(inputs: ThresholdsDataInputs) {
 
   return {
     guestDisksGroupedByGuest,
+    guestDisksTotal,
     guestDisksWithOverrides,
     guestsGroupedByNode,
     guestsFlat,

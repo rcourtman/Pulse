@@ -26,7 +26,12 @@ export function ThresholdsTableProxmoxPBSSection(props: ThresholdsTableSectionPr
         onToggle={() => state.toggleSection('pbs')}
         icon={<Database class="w-5 h-5" />}
         isGloballyDisabled={tableProps.disableAllPBS()}
-        emptyMessage={state.PBS_THRESHOLDS_EMPTY_STATE}
+        emptyMessage={
+          state.hasActiveFilters()
+            ? state.PBS_THRESHOLDS_FILTER_EMPTY_STATE
+            : state.PBS_THRESHOLDS_EMPTY_STATE
+        }
+        onClearFilters={state.hasActiveFilters() ? state.clearFilters : undefined}
       >
         <div id="threshold-section-pbs" ref={state.registerSection('pbs')} class="scroll-mt-24">
           <ResourceTable

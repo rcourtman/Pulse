@@ -53,6 +53,7 @@ export function ThresholdsTableDockerContainersSection(props: ThresholdsTableSec
         icon={<Boxes class="h-5 w-5" />}
         isGloballyDisabled={tableProps.disableAllDockerContainers()}
         emptyMessage={state.CONTAINERS_FILTER_EMPTY_STATE}
+        onClearFilters={state.hasActiveFilters() ? state.clearFilters : undefined}
       >
         <div ref={state.registerSection('dockerContainers')} class="scroll-mt-24">
           <ResourceTable

@@ -64,6 +64,7 @@ export function ThresholdsTableResourceSection(props: ThresholdsTableResourceSec
         icon={props.icon}
         isGloballyDisabled={props.globalDisableFlag()}
         emptyMessage={props.emptyMessage}
+        onClearFilters={state.hasActiveFilters() ? state.clearFilters : undefined}
       >
         <div ref={state.registerSection(props.id)} class="scroll-mt-24">
           <Show when={props.note}>

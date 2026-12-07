@@ -182,12 +182,11 @@ export function useThresholdsHostData(inputs: ThresholdsDataInputs) {
       : agents;
   }, []);
 
-  const agentDisksWithOverrides = createMemo<TableResource[]>((prev = []) => {
+  const allAgentDisksWithOverrides = createMemo<TableResource[]>((prev = []) => {
     if (editingId()) {
       return prev;
     }
 
-    const search = searchTerm().toLowerCase();
     const overridesMap = createOverridesMap(props.overrides());
     const seen = new Set<string>();
     const disks: TableResource[] = [];
@@ -277,6 +276,17 @@ export function useThresholdsHostData(inputs: ThresholdsDataInputs) {
         });
       });
 
+    return disks;
+  }, []);
+
+  const agentDisksTotal = createMemo(() => allAgentDisksWithOverrides().length);
+
+  const agentDisksWithOverrides = createMemo<TableResource[]>((prev = []) => {
+    if (editingId()) {
+      return prev;
+    }
+    const search = searchTerm().toLowerCase();
+    const disks = allAgentDisksWithOverrides();
     return search
       ? disks.filter(
           (disk) =>
@@ -307,12 +317,11 @@ export function useThresholdsHostData(inputs: ThresholdsDataInputs) {
   // removable while it reads invalid, has gone missing or its machine is
   // offline. Sensors have no global default: the presentation default of 0
   // makes an unconfigured row read Off, which is what the alert engine does.
-  const agentSensorsWithOverrides = createMemo<TableResource[]>((prev = []) => {
+  const allAgentSensorsWithOverrides = createMemo<TableResource[]>((prev = []) => {
     if (editingId()) {
       return prev;
     }
 
-    const search = searchTerm().toLowerCase();
     const overridesMap = createOverridesMap(props.overrides());
     // Configured sensor IDs parsed once, by host, so each machine reads only
     // its own entries.
@@ -422,6 +431,17 @@ export function useThresholdsHostData(inputs: ThresholdsDataInputs) {
         } satisfies TableResource);
       });
 
+    return sensors;
+  }, []);
+
+  const agentSensorsTotal = createMemo(() => allAgentSensorsWithOverrides().length);
+
+  const agentSensorsWithOverrides = createMemo<TableResource[]>((prev = []) => {
+    if (editingId()) {
+      return prev;
+    }
+    const search = searchTerm().toLowerCase();
+    const sensors = allAgentSensorsWithOverrides();
     return search
       ? sensors.filter(
           (sensor) =>
@@ -463,8 +483,10 @@ export function useThresholdsHostData(inputs: ThresholdsDataInputs) {
   return {
     nodesWithOverrides,
     agentsWithOverrides,
+    agentDisksTotal,
     agentDisksWithOverrides,
     agentDisksGroupedByAgent,
+    agentSensorsTotal,
     agentSensorsWithOverrides,
     agentSensorsGroupedByAgent,
     agentGroupHeaderMeta,

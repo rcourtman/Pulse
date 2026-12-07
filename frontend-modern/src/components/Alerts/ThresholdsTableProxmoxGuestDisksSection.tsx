@@ -25,7 +25,12 @@ export function ThresholdsTableProxmoxGuestDisksSection(props: ThresholdsTableSe
         onToggle={() => state.toggleSection('guestDisks')}
         icon={<HardDrive class="w-5 h-5" />}
         isGloballyDisabled={tableProps.disableAllGuests()}
-        emptyMessage={state.GUEST_DISKS_EMPTY_STATE}
+        emptyMessage={
+          state.hasActiveFilters()
+            ? state.GUEST_DISKS_FILTER_EMPTY_STATE
+            : state.GUEST_DISKS_EMPTY_STATE
+        }
+        onClearFilters={state.hasActiveFilters() ? state.clearFilters : undefined}
       >
         <div ref={state.registerSection('guestDisks')} class="scroll-mt-24">
           <ResourceTable

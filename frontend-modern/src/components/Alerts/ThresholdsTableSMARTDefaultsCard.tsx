@@ -104,7 +104,7 @@ export function ThresholdsTableSMARTDefaultsCard(props: ThresholdsTableSectionPr
     >
       <div class="flex items-start gap-3">
         <ShieldAlert
-          class="mt-0.5 h-5 w-5 shrink-0 text-amber-600 dark:text-amber-400"
+          class="mt-0.5 h-5 w-5 shrink-0 text-amber-700 dark:text-amber-300"
           aria-hidden="true"
         />
         <div>

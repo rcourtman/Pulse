@@ -1,5 +1,6 @@
 import { For, Show, type Component } from 'solid-js';
 import { getPlatformIcon } from '@/features/platformPage/platformIcon';
+import { Button } from '@/components/shared/Button';
 import { FilterBar, type FilterDef } from '@/components/shared/FilterBar';
 import { LoadingSpinner } from '@/components/shared/LoadingSpinner';
 import { Subtabs, type SubtabOption } from '@/components/shared/Subtabs';
@@ -82,13 +83,8 @@ export function ThresholdsTable(props: ThresholdsTableProps) {
           onBeforeAutoFocus: () => Boolean(state.editingId()),
         }}
         filters={filters()}
-        showClearAll={() =>
-          state.searchTerm().trim().length > 0 || state.overrideFilter() !== 'all'
-        }
-        onClearAll={() => {
-          state.setSearchTerm('');
-          state.setOverrideFilter('all');
-        }}
+        showClearAll={state.hasActiveFilters}
+        onClearAll={state.clearFilters}
       />
 
       <Show when={!state.helpBannerDismissed()}>
@@ -96,7 +92,7 @@ export function ThresholdsTable(props: ThresholdsTableProps) {
           <button
             type="button"
             onClick={state.dismissHelpBanner}
-            class="absolute right-1 top-1 inline-flex min-h-11 min-w-11 items-center justify-center rounded-md p-1 text-blue-600 transition-colors hover:bg-blue-100 hover:text-blue-800 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 dark:text-blue-300 dark:hover:bg-blue-900/40 dark:hover:text-blue-100 sm:right-2 sm:top-1.5 sm:min-h-0 sm:min-w-0"
+            class="absolute right-1 top-1 inline-flex min-h-11 min-w-11 items-center justify-center rounded-md p-1 text-blue-700 transition-colors hover:bg-blue-100 hover:text-blue-900 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 dark:text-blue-300 dark:hover:bg-blue-900/40 dark:hover:text-blue-100 sm:right-2 sm:top-1.5 sm:min-h-0 sm:min-w-0"
             title={state.getAlertThresholdsHelpDismissLabel()}
             aria-label={state.getAlertThresholdsHelpDismissLabel()}
           >
@@ -165,7 +161,7 @@ export function ThresholdsTable(props: ThresholdsTableProps) {
                     aria-label={`Show ${item.label}: ${state.getAlertThresholdsOverrideCountLabel(item.overrides)}`}
                   >
                     <span>{item.label}</span>
-                    <span class="rounded-full bg-sky-100 px-2 py-0.5 text-sky-700 dark:bg-sky-900/25 dark:text-sky-200">
+                    <span class="rounded-full bg-sky-100 px-2 py-0.5 text-sky-800 dark:bg-sky-900/35 dark:text-sky-200">
                       {state.getAlertThresholdsOverrideCountLabel(item.overrides)}
                     </span>
                   </button>
@@ -214,6 +210,25 @@ export function ThresholdsTable(props: ThresholdsTableProps) {
             <div class="h-10 w-full animate-pulse rounded-md bg-surface-alt" />
             <div class="h-10 w-3/4 animate-pulse rounded-md bg-surface-alt" />
           </div>
+        </div>
+      </Show>
+
+      <Show when={state.showFilteredEmptyState()}>
+        <div
+          role="status"
+          data-testid="thresholds-filter-empty-state"
+          class="flex flex-col items-center justify-center gap-3 rounded-lg border border-dashed border-border bg-surface px-4 py-6 text-center"
+        >
+          <p class="text-sm text-muted">{state.filteredEmptyStateMessage()}</p>
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            class="min-h-11 sm:min-h-0"
+            onClick={state.clearFilters}
+          >
+            Reset filters
+          </Button>
         </div>
       </Show>
 
