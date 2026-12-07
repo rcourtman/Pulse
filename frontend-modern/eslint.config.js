@@ -291,7 +291,10 @@ function isDocumentReceiver(node) {
   const target = unwrapChainExpression(node);
   if (!target) return false;
   if (target.type === 'Identifier') return target.name === 'document';
-  if (target.type === 'MemberExpression') return getMemberPropertyName(target) === 'document';
+  if (target.type === 'MemberExpression') {
+    const prop = getMemberPropertyName(target);
+    return prop === 'document' || prop === 'ownerDocument' || prop === 'contentDocument';
+  }
   return false;
 }
 

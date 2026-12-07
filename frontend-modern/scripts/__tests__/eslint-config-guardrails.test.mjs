@@ -705,7 +705,7 @@ describe('eslint UI safety and dark-mode contrast guardrails', () => {
     const errors = await lintSnippet(
       'src/features/alerts/DirectTransportPanel.tsx',
       `
-        export function bypassTransport() {
+        export function bypassTransport(frame: HTMLIFrameElement) {
           void window.fetch('/api/state');
           void globalThis.fetch('/api/state');
           void self.fetch('/api/state');
@@ -715,7 +715,8 @@ describe('eslint UI safety and dark-mode contrast guardrails', () => {
           window.navigator.sendBeacon('/api/telemetry', 'ok');
           const rawCookie = document.cookie;
           window.document.cookie = 'pulse_org_id=other; Path=/';
-          return [xhr1, xhr2, rawCookie];
+          const frameCookie = frame.contentDocument?.cookie;
+          return [xhr1, xhr2, rawCookie, frameCookie];
         }
       `,
     );
@@ -730,7 +731,7 @@ describe('eslint UI safety and dark-mode contrast guardrails', () => {
     ).toHaveLength(2);
     expect(
       messages.filter((message) => message.includes('Avoid accessing document.cookie directly')),
-    ).toHaveLength(2);
+    ).toHaveLength(3);
 
     // Docs.tsx stays allowed bare fetch('/docs/...') but still blocks XHR/sendBeacon/window.fetch/document.cookie.
     const docsBypassErrors = await lintSnippet(
