@@ -77,6 +77,8 @@ describe('DiskList', () => {
     selectedNode: string | null;
     searchTerm: string;
     getDiskAlertResourceIds?: (disk: Resource) => string[];
+    hasActiveFilters?: boolean;
+    onResetFilters?: () => void;
   }) =>
     render(() => {
       const [selectedDiskId, setSelectedDiskId] = createSignal<string | null>(null);
@@ -89,6 +91,8 @@ describe('DiskList', () => {
           searchTerm={props.searchTerm}
           selectedDiskId={selectedDiskId()}
           onSelectedDiskChange={setSelectedDiskId}
+          hasActiveFilters={props.hasActiveFilters}
+          onResetFilters={props.onResetFilters}
         />
       );
     });
@@ -119,7 +123,7 @@ describe('DiskList', () => {
       )!;
 
     expect(reading()).toHaveAttribute('data-temperature-reading', 'current');
-    expect(reading()).toHaveClass('text-red-600');
+    expect(reading()).toHaveClass('text-red-700');
     expect(reading()).not.toHaveAttribute('title');
     expect(reading()).toHaveTextContent(/^72°C$/);
 
@@ -147,7 +151,7 @@ describe('DiskList', () => {
     // A source that predates collection state still reads as current.
     setDisks([withTemperature(undefined)]);
     await waitFor(() => expect(reading()).toHaveAttribute('data-temperature-reading', 'current'));
-    expect(reading()).toHaveClass('text-red-600');
+    expect(reading()).toHaveClass('text-red-700');
   });
 
   it('refreshes keyed disk rows without losing the expanded detail or keyboard focus', async () => {
@@ -405,7 +409,7 @@ describe('DiskList', () => {
     );
     expect(hotRow.getByText('Hot')).toHaveClass('platform-table-label-compact', 'text-red-700');
     // The Temp cell beside it reads red too: the same SATA alert trigger.
-    expect(hotRow.getByText('56°C')).toHaveClass('text-red-600');
+    expect(hotRow.getByText('56°C')).toHaveClass('text-red-700');
     const failingRow = within(rows[0] as HTMLElement);
     expect(failingRow.getByText('Replace Now')).toHaveAttribute(
       'title',
@@ -414,7 +418,7 @@ describe('DiskList', () => {
     // An NVMe at 63C is under its 70C trigger and its 65C warning colour.
     const nvmeRow = within(rows[2] as HTMLElement);
     expect(nvmeRow.getByText('Healthy')).toBeInTheDocument();
-    expect(nvmeRow.getByText('63°C')).toHaveClass('text-green-600');
+    expect(nvmeRow.getByText('63°C')).toHaveClass('text-green-700');
   });
 
   it('follows a disk from warm to hot and back to healthy', async () => {
@@ -435,7 +439,7 @@ describe('DiskList', () => {
     ));
     const row = () => view.container.querySelector('[data-row-id="sda"]') as HTMLElement | null;
     // Warm: the Temp cell warns in amber, the verdict stays Healthy.
-    expect(within(row()!).getByText('52°C')).toHaveClass('text-amber-600');
+    expect(within(row()!).getByText('52°C')).toHaveClass('text-amber-700');
     expect(within(row()!).getByText('Healthy')).toBeInTheDocument();
     setHealthFilter('critical');
     await waitFor(() => expect(row()).toBeNull());
@@ -473,11 +477,11 @@ describe('DiskList', () => {
       // Factory thresholds until the user's configuration loads: 72C passes
       // the 70C NVMe trigger.
       expect(row().getByText('Running Hot')).toBeInTheDocument();
-      expect(row().getByText('72°C')).toHaveClass('text-red-600');
+      expect(row().getByText('72°C')).toHaveClass('text-red-700');
 
       await useAlertsActivation().refreshConfig();
       await waitFor(() => expect(row().getByText('Healthy')).toBeInTheDocument());
-      expect(row().getByText('72°C')).toHaveClass('text-amber-600');
+      expect(row().getByText('72°C')).toHaveClass('text-amber-700');
     } finally {
       getConfig.mockRestore();
       eventBus.emit('org_switched', 'default');
@@ -513,10 +517,10 @@ describe('DiskList', () => {
       await useAlertsActivation().refreshConfig();
       // pve3's 80C override puts 72C under its warning band: healthy and green.
       await waitFor(() => expect(row('nvme-pve3').getByText('Healthy')).toBeInTheDocument());
-      expect(row('nvme-pve3').getByText('72°C')).toHaveClass('text-green-600');
+      expect(row('nvme-pve3').getByText('72°C')).toHaveClass('text-green-700');
       // pve4 has no override, so the 70C NVMe trigger judges its disk.
       expect(row('nvme-pve4').getByText('Running Hot')).toBeInTheDocument();
-      expect(row('nvme-pve4').getByText('72°C')).toHaveClass('text-red-600');
+      expect(row('nvme-pve4').getByText('72°C')).toHaveClass('text-red-700');
       // pve5's alerts are switched off, so its disk is never judged hot.
       expect(row('nvme-pve5').queryByText('Running Hot')).not.toBeInTheDocument();
       expect(row('nvme-pve5').getByText('Healthy')).toBeInTheDocument();
@@ -879,5 +883,35 @@ describe('DiskList', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('renders an inline Reset filters button on zero-match filtered states and omits it when genuinely empty', () => {
+    const onResetFilters = vi.fn();
+    renderDiskList({
+      disks: [buildDisk('sda', 'pve1', { model: 'Samsung 870 EVO' })],
+      nodes: [buildNode('node-pve1', 'pve1')],
+      selectedNode: null,
+      searchTerm: 'nonexistent-disk-xyz',
+      hasActiveFilters: true,
+      onResetFilters,
+    });
+
+    expect(screen.getByText('No physical disks found')).toBeInTheDocument();
+    const resetButton = screen.getByRole('button', { name: 'Reset filters' });
+    fireEvent.click(resetButton);
+    expect(onResetFilters).toHaveBeenCalledTimes(1);
+
+    cleanup();
+    renderDiskList({
+      disks: [],
+      nodes: [buildNode('node-pve1', 'pve1')],
+      selectedNode: null,
+      searchTerm: '',
+      hasActiveFilters: false,
+      onResetFilters,
+    });
+
+    expect(screen.queryByRole('button', { name: 'Reset filters' })).not.toBeInTheDocument();
+    expect(screen.getByText('Physical disk monitoring requirements:')).toBeInTheDocument();
   });
 });

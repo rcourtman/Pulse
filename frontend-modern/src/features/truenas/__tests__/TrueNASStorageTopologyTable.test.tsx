@@ -1160,6 +1160,11 @@ describe('TrueNASStorageTopologyTable', () => {
 
     await fireEvent.click(screen.getByRole('button', { name: 'Physical disks, 3' }));
 
+    const enduranceHeader = screen.getByRole('columnheader', { name: /Endurance/ });
+    expect(enduranceHeader).toHaveClass('platform-table-mobile-w-25', 'md:w-[10%]');
+    const tempHeader = screen.getByRole('columnheader', { name: /Temp/ });
+    expect(tempHeader).toHaveClass('platform-table-mobile-w-20', 'md:w-[7%]');
+
     expect(screen.getByText('85% left')).toHaveClass('text-emerald-700', 'dark:text-emerald-300');
     expect(screen.getByText('35% left')).toHaveClass('text-amber-700', 'dark:text-amber-300');
     expect(screen.getByText('12% left')).toHaveClass('text-red-700', 'dark:text-red-300');

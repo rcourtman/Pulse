@@ -365,9 +365,20 @@ vi.mock('@/hooks/useResources', () => ({
 }));
 
 vi.mock('@/components/Storage/DiskList', () => ({
-  DiskList: (props: { nodes: Resource[]; selectedNode: string | null; searchTerm: string }) => (
-    <div data-testid="disk-list">
+  DiskList: (props: {
+    nodes: Resource[];
+    selectedNode: string | null;
+    searchTerm: string;
+    hasActiveFilters?: boolean;
+    onResetFilters?: () => void;
+  }) => (
+    <div data-testid="disk-list" data-has-active-filters={String(Boolean(props.hasActiveFilters))}>
       disk-view:{props.selectedNode || 'all'}:{props.searchTerm || ''}
+      {props.hasActiveFilters && props.onResetFilters ? (
+        <button type="button" onClick={props.onResetFilters}>
+          Reset filters
+        </button>
+      ) : null}
     </div>
   ),
 }));
@@ -2249,5 +2260,55 @@ describe('Storage', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('recovers from zero-match filtered empty states via inline Reset filters on both Storage pools and Physical Disks', async () => {
+    hookResources = [
+      buildStorageResource('pool-fast', 'fast-nvme', 'pve1'),
+      buildPhysicalDiskResource('nvme0n1', 'node-pve1', 'pve1'),
+    ];
+    setHookResourcesVersion((v) => v + 1);
+
+    render(() => <Storage />);
+    await waitFor(() => expect(screen.getByText('fast-nvme')).toBeInTheDocument());
+
+    const searchInput = screen.getByRole('searchbox');
+    fireEvent.input(searchInput, { target: { value: 'missing-pool-xyz' } });
+
+    await waitFor(() =>
+      expect(screen.getByText('No storage records match the current filters.')).toBeInTheDocument(),
+    );
+    const poolResetButton = screen.getByRole('button', { name: 'Reset filters' });
+    fireEvent.click(poolResetButton);
+
+    await waitFor(() => expect(screen.getByText('fast-nvme')).toBeInTheDocument());
+    expect((searchInput as HTMLInputElement).value).toBe('');
+
+    fireEvent.click(screen.getByRole('tab', { name: /Physical Disks/i }));
+    await waitFor(() => expect(screen.getByTestId('disk-list')).toHaveTextContent('disk-view:all:'));
+    expect(screen.getByTestId('disk-list')).toHaveAttribute('data-has-active-filters', 'false');
+
+    fireEvent.input(screen.getByRole('searchbox'), { target: { value: 'missing-disk-xyz' } });
+    await waitFor(() =>
+      expect(screen.getByTestId('disk-list')).toHaveAttribute('data-has-active-filters', 'true'),
+    );
+    const diskResetButton = within(screen.getByTestId('disk-list')).getByRole('button', {
+      name: 'Reset filters',
+    });
+    fireEvent.click(diskResetButton);
+
+    await waitFor(() =>
+      expect(screen.getByTestId('disk-list')).toHaveAttribute('data-has-active-filters', 'false'),
+    );
+    expect((screen.getByRole('searchbox') as HTMLInputElement).value).toBe('');
+  });
+
+  it('shows unfiltered empty pool messaging without Reset filters when no storage pools exist', async () => {
+    hookResources = [];
+    setHookResourcesVersion((v) => v + 1);
+
+    render(() => <Storage />);
+    await waitFor(() => expect(screen.getByText('No storage pools found.')).toBeInTheDocument());
+    expect(screen.queryByRole('button', { name: 'Reset filters' })).not.toBeInTheDocument();
   });
 });

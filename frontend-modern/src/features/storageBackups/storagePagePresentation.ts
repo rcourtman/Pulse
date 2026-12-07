@@ -177,5 +177,5 @@ export const getStorageTableHeading = (view: 'pools' | 'disks'): string =>
 
 export const getStorageLoadingMessage = (): string => 'Loading storage resources...';
 
-export const getStorageEmptyStateMessage = (): string =>
-  'No storage records match the current filters.';
+export const getStorageEmptyStateMessage = (hasActiveFilters = true): string =>
+  hasActiveFilters ? 'No storage records match the current filters.' : 'No storage pools found.';

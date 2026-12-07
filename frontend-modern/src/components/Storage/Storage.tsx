@@ -7,7 +7,13 @@ import {
   type StaleSourceItem,
 } from '@/features/platformPage/staleSourceSummary';
 import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
-import { DEFAULT_STORAGE_SELECTED_NODE_ID } from './storagePageState';
+import {
+  DEFAULT_STORAGE_DISK_GROUP_FILTER,
+  DEFAULT_STORAGE_DISK_ROLE_FILTER,
+  DEFAULT_STORAGE_SELECTED_NODE_ID,
+  DEFAULT_STORAGE_SOURCE_FILTER,
+  DEFAULT_STORAGE_STATUS_FILTER,
+} from './storagePageState';
 import { useStoragePageModel } from './useStoragePageModel';
 import type { StoragePageResourceSource } from './useStoragePageResources';
 
@@ -99,6 +105,7 @@ const Storage: Component<StorageProps> = (props) => {
     sourceFilterOptions,
     nodeFilterOptions,
     clearPinnedSummaryScope,
+    clearStorageFilters,
     activeSummaryStorageResourceId,
     physicalDisks,
     getDiskAlertResourceIds,
@@ -142,6 +149,18 @@ const Storage: Component<StorageProps> = (props) => {
       setSelectedNodeId(DEFAULT_STORAGE_SELECTED_NODE_ID);
     }
   });
+
+  const suppressSourceFilter = () =>
+    Boolean(props.suppressSourceFilter || props.forcedSourceFilter);
+
+  const hasActiveFilters = () =>
+    search().trim() !== '' ||
+    storageFilterStatus() !== DEFAULT_STORAGE_STATUS_FILTER ||
+    (!suppressSourceFilter() && sourceFilter() !== DEFAULT_STORAGE_SOURCE_FILTER) ||
+    (!props.suppressNodeFilter && selectedNodeId() !== DEFAULT_STORAGE_SELECTED_NODE_ID) ||
+    (view() === 'disks' &&
+      (diskRoleFilter() !== DEFAULT_STORAGE_DISK_ROLE_FILTER ||
+        diskGroupFilter() !== DEFAULT_STORAGE_DISK_GROUP_FILTER));
 
   return (
     <div ref={setClearSurfaceRootRef} class="space-y-4" data-testid="storage-page">
@@ -237,6 +256,8 @@ const Storage: Component<StorageProps> = (props) => {
           setHoveredStorageResourceId={setHoveredStorageResourceId}
           selectedDiskId={selectedDiskId}
           setSelectedDiskId={setSelectedDiskId}
+          hasActiveFilters={hasActiveFilters}
+          onResetFilters={clearStorageFilters}
         />
       </div>
     </div>
