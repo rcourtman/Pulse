@@ -1,6 +1,5 @@
 // @vitest-environment node
 
-import { spawnSync } from 'node:child_process';
 import {
   cpSync,
   existsSync,
@@ -15,11 +14,12 @@ import {
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { afterAll, afterEach, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it } from 'vitest';
 import { completeBuild } from './build-output-fixture.mjs';
+import { createCliRunner } from './cli-test-runner.mjs';
 
 const repository = fileURLToPath(new URL('../../../', import.meta.url));
-const roots = [];
+const runNodeCli = createCliRunner();
 // Keep every invocation a fresh process running the real builder/sync/docs
 // CLIs, but do not recompile jsdom's identical dependency graph for every
 // fixture. Node's cache contains bytecode, never module state or validation
@@ -59,7 +59,6 @@ function tree(root) {
 
 function fixture({ previous = true, files = completedFiles, code = 0, signal, failure, cleanupFailure = false } = {}) {
   const root = mkdtempSync(path.join(os.tmpdir(), 'pulse-frontend-producer-'));
-  roots.push(root);
   for (const name of [
     'frontend-modern/scripts/build-embed-assets.mjs',
     'frontend-modern/scripts/sync-embed-dist.mjs',
@@ -153,11 +152,10 @@ fs.promises.rm = async (file, options) => {
 syncBuiltinESMExports();
 `,
   });
-  const invoke = (name, args = []) => {
-    const result = spawnSync(
-      process.execPath,
+  const invoke = async (name, args = []) => {
+    const result = await runNodeCli(
       [...args, path.join(root, 'frontend-modern', 'scripts', name)],
-      { cwd: root, env: childEnv, encoding: 'utf8', timeout: 15_000 },
+      { cwd: root, env: childEnv, timeout: 15_000 },
     );
     expect(result.error).toBeUndefined();
     expect(result.signal).toBeNull();
@@ -174,8 +172,19 @@ syncBuiltinESMExports();
   };
 }
 
+async function withFixture(optionsOrFn, maybeFn) {
+  const options = typeof optionsOrFn === 'function' ? undefined : optionsOrFn;
+  const fn = typeof optionsOrFn === 'function' ? optionsOrFn : maybeFn;
+  const f = fixture(options);
+  try {
+    return await fn(f);
+  } finally {
+    rmSync(f.root, { recursive: true, force: true });
+  }
+}
+
 // Each case spawns one or two real CLI children, each bounded at 15 seconds
-// by spawnSync. Vitest's 5-second default timed out healthy first children
+// by execFile. Vitest's 5-second default timed out healthy first children
 // under parallel load before that bound applied, so give each case the
 // children's own budget plus margin.
 const cliCaseTimeout = 35_000;
@@ -186,15 +195,11 @@ function expectNoDebris(f) {
   expect(readdirSync(path.dirname(f.source)).filter((name) => name.startsWith('.dist-build-'))).toEqual([]);
 }
 
-afterEach(() => {
-  for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
-});
-
 afterAll(() => {
   rmSync(compileCache, { recursive: true, force: true });
 });
 
-describe.each([true, false])('frontend producer with previous output: %s', (previous) => {
+describe.concurrent.each([true, false])('frontend producer with previous output: %s', (previous) => {
   it.each([
     { name: 'complete-looking nonzero output', code: 17, reason: /exited with code 17/ },
     { name: 'incomplete nonzero output', files: { 'assets/current.js': 'partial' }, code: 17, reason: /exited with code 17/ },
@@ -211,96 +216,101 @@ describe.each([true, false])('frontend producer with previous output: %s', (prev
       files: { ...completedFiles, 'index.html': completedFiles['index.html'].replace(/<script type="importmap">.*?<\/script>/, '') },
       reason: /importmap script block missing/,
     },
-  ])('does not admit $name to canonical dist or the embed', { timeout: cliCaseTimeout }, (compiler) => {
-    const f = fixture({ previous, ...compiler });
-    const sourceBefore = tree(f.source);
-    const embedBefore = tree(f.target);
-    const result = f.run();
-    expect(result.status).toBe(1);
-    expect(result.stderr).toMatch(compiler.reason);
-    expect(result.stdout).not.toContain('Synced frontend embed assets');
-    expect(tree(f.source)).toEqual(sourceBefore);
-    expect(tree(f.target)).toEqual(embedBefore);
-    expectNoDebris(f);
+  ])('does not admit $name to canonical dist or the embed', { timeout: cliCaseTimeout }, async (compiler) => {
+    await withFixture({ previous, ...compiler }, async (f) => {
+      const sourceBefore = tree(f.source);
+      const embedBefore = tree(f.target);
+      const result = await f.run();
+      expect(result.status).toBe(1);
+      expect(result.stderr).toMatch(compiler.reason);
+      expect(result.stdout).not.toContain('Synced frontend embed assets');
+      expect(tree(f.source)).toEqual(sourceBefore);
+      expect(tree(f.target)).toEqual(embedBefore);
+      expectNoDebris(f);
 
-    // Standalone sync is the real consumer after the failed producer releases
-    // its lock. Complete-looking failed bytes must never reach it later either.
-    const sync = f.sync();
-    expect(sync.status, sync.stderr).toBe(previous ? 0 : 1);
-    expect(tree(f.source)).toEqual(sourceBefore);
-    expect(tree(f.target)).toEqual(embedBefore);
-    expectNoDebris(f);
+      // Standalone sync is the real consumer after the failed producer releases
+      // its lock. Complete-looking failed bytes must never reach it later either.
+      const sync = await f.sync();
+      expect(sync.status, sync.stderr).toBe(previous ? 0 : 1);
+      expect(tree(f.source)).toEqual(sourceBefore);
+      expect(tree(f.target)).toEqual(embedBefore);
+      expectNoDebris(f);
+    });
   });
 
-  it('publishes successful output byte-exactly and removes obsolete files', { timeout: cliCaseTimeout }, () => {
-    const f = fixture({ previous });
-    const result = f.run();
-    expect(result.status, result.stderr).toBe(0);
-    expect(result.stdout).toContain('Synced frontend embed assets');
-    const expected = Object.fromEntries(
-      Object.entries(completedFiles).map(([name, value]) => [path.normalize(name), Buffer.from(value)]),
-    );
-    expect(tree(f.source)).toEqual(expected);
-    expect(tree(f.target)).toEqual(expected);
-    const observed = JSON.parse(readFileSync(path.join(f.root, 'observed-compiler.json'), 'utf8'));
-    expect(observed.output).not.toBe(f.source);
-    expect(path.basename(path.dirname(observed.output))).toMatch(/^\.dist-build-/);
-    expect(path.dirname(path.dirname(observed.output))).toBe(path.dirname(f.source));
-    expect(observed.args).toEqual(['build', '--outDir', observed.output, '--emptyOutDir']);
-    expect(f.sync().status).toBe(0);
-    expect(tree(f.target)).toEqual(expected);
-    expectNoDebris(f);
-  });
-});
-
-describe('producer promotion error custody', { timeout: cliCaseTimeout }, () => {
-  it.each(['backup', 'promote'])('preserves the old build after an injected %s error', (failure) => {
-    const f = fixture({ failure });
-    const previous = tree(f.source);
-    const result = f.run();
-    expect(result.status).toBe(1);
-    expect(result.stderr).toContain(`Synthetic rename failure: ${failure}`);
-    expect(result.stdout).not.toContain('Synced frontend embed assets');
-    expect(tree(f.source)).toEqual(previous);
-    expect(tree(f.target)).toEqual(previous);
-    expect(f.sync().status).toBe(0);
-    expect(tree(f.target)).toEqual(previous);
-    expectNoDebris(f);
-  });
-
-  it('does not create canonical output when first promotion fails', () => {
-    const f = fixture({ previous: false, failure: 'promote' });
-    const result = f.run();
-    expect(result.status).toBe(1);
-    expect(result.stderr).toContain('Synthetic rename failure: promote');
-    expect(tree(f.source)).toBeNull();
-    expect(tree(f.target)).toBeNull();
-    expectNoDebris(f);
-  });
-
-  it('retains and names the last good backup if restoration also fails', () => {
-    const f = fixture({ failure: 'restore' });
-    const previous = tree(f.source);
-    const result = f.run();
-    expect(result.status).toBe(1);
-    expect(result.stderr).toContain('Frontend output promotion and restore failed');
-    expect(result.stdout).not.toContain('Synced frontend embed assets');
-    expect(tree(f.source)).toBeNull();
-    expect(tree(f.target)).toEqual(previous);
-    expect(readdirSync(path.join(f.root, 'tmp', 'locks'))).toEqual([]);
-    const retained = readdirSync(path.dirname(f.source)).filter((name) => name.startsWith('.dist-build-'));
-    expect(retained).toHaveLength(1);
-    const backup = path.join(path.dirname(f.source), retained[0], 'previous-dist');
-    expect(result.stderr).toContain(`previous build retained at ${backup}`);
-    expect(tree(backup)).toEqual(previous);
-    expect(f.sync().status).toBe(1);
-    expect(tree(f.target)).toEqual(previous);
-    expect(tree(backup)).toEqual(previous);
+  it('publishes successful output byte-exactly and removes obsolete files', { timeout: cliCaseTimeout }, async () => {
+    await withFixture({ previous }, async (f) => {
+      const result = await f.run();
+      expect(result.status, result.stderr).toBe(0);
+      expect(result.stdout).toContain('Synced frontend embed assets');
+      const expected = Object.fromEntries(
+        Object.entries(completedFiles).map(([name, value]) => [path.normalize(name), Buffer.from(value)]),
+      );
+      expect(tree(f.source)).toEqual(expected);
+      expect(tree(f.target)).toEqual(expected);
+      const observed = JSON.parse(readFileSync(path.join(f.root, 'observed-compiler.json'), 'utf8'));
+      expect(observed.output).not.toBe(f.source);
+      expect(path.basename(path.dirname(observed.output))).toMatch(/^\.dist-build-/);
+      expect(path.dirname(path.dirname(observed.output))).toBe(path.dirname(f.source));
+      expect(observed.args).toEqual(['build', '--outDir', observed.output, '--emptyOutDir']);
+      expect((await f.sync()).status).toBe(0);
+      expect(tree(f.target)).toEqual(expected);
+      expectNoDebris(f);
+    });
   });
 });
 
+describe.concurrent('producer promotion error custody', { timeout: cliCaseTimeout }, () => {
+  it.each(['backup', 'promote'])('preserves the old build after an injected %s error', async (failure) => {
+    await withFixture({ failure }, async (f) => {
+      const previous = tree(f.source);
+      const result = await f.run();
+      expect(result.status).toBe(1);
+      expect(result.stderr).toContain(`Synthetic rename failure: ${failure}`);
+      expect(result.stdout).not.toContain('Synced frontend embed assets');
+      expect(tree(f.source)).toEqual(previous);
+      expect(tree(f.target)).toEqual(previous);
+      expect((await f.sync()).status).toBe(0);
+      expect(tree(f.target)).toEqual(previous);
+      expectNoDebris(f);
+    });
+  });
 
-describe('producer cleanup error custody', { timeout: cliCaseTimeout }, () => {
+  it('does not create canonical output when first promotion fails', async () => {
+    await withFixture({ previous: false, failure: 'promote' }, async (f) => {
+      const result = await f.run();
+      expect(result.status).toBe(1);
+      expect(result.stderr).toContain('Synthetic rename failure: promote');
+      expect(tree(f.source)).toBeNull();
+      expect(tree(f.target)).toBeNull();
+      expectNoDebris(f);
+    });
+  });
+
+  it('retains and names the last good backup if restoration also fails', async () => {
+    await withFixture({ failure: 'restore' }, async (f) => {
+      const previous = tree(f.source);
+      const result = await f.run();
+      expect(result.status).toBe(1);
+      expect(result.stderr).toContain('Frontend output promotion and restore failed');
+      expect(result.stdout).not.toContain('Synced frontend embed assets');
+      expect(tree(f.source)).toBeNull();
+      expect(tree(f.target)).toEqual(previous);
+      expect(readdirSync(path.join(f.root, 'tmp', 'locks'))).toEqual([]);
+      const retained = readdirSync(path.dirname(f.source)).filter((name) => name.startsWith('.dist-build-'));
+      expect(retained).toHaveLength(1);
+      const backup = path.join(path.dirname(f.source), retained[0], 'previous-dist');
+      expect(result.stderr).toContain(`previous build retained at ${backup}`);
+      expect(tree(backup)).toEqual(previous);
+      expect((await f.sync()).status).toBe(1);
+      expect(tree(f.target)).toEqual(previous);
+      expect(tree(backup)).toEqual(previous);
+    });
+  });
+});
+
+
+describe.concurrent('producer cleanup error custody', { timeout: cliCaseTimeout }, () => {
   function retainedScratch(f) {
     const { file } = JSON.parse(readFileSync(path.join(f.root, 'observed-cleanup.json'), 'utf8'));
     expect(path.dirname(file)).toBe(path.dirname(f.source));
@@ -310,87 +320,91 @@ describe('producer cleanup error custody', { timeout: cliCaseTimeout }, () => {
     return file;
   }
 
-  describe.each([true, false])('with previous output: %s', (previous) => {
+  describe.concurrent.each([true, false])('with previous output: %s', (previous) => {
     it.each([
       { name: 'compiler exit', code: 17, reason: /exited with code 17/ },
       { name: 'compiler signal', signal: 'SIGTERM', reason: /terminated by signal SIGTERM/ },
       { name: 'incomplete zero-exit output', files: { 'assets/current.js': 'partial' }, reason: /frontend build output incomplete/ },
       { name: 'promotion error', failure: 'promote', reason: /Synthetic rename failure: promote/ },
-    ])('keeps the $name and the cleanup error together', (fault) => {
-      const f = fixture({ previous, ...fault, cleanupFailure: true });
-      const sourceBefore = tree(f.source);
-      const embedBefore = tree(f.target);
-      const result = f.run();
+    ])('keeps the $name and the cleanup error together', async (fault) => {
+      await withFixture({ previous, ...fault, cleanupFailure: true }, async (f) => {
+        const sourceBefore = tree(f.source);
+        const embedBefore = tree(f.target);
+        const result = await f.run();
+        expect(result.status).toBe(1);
+        expect(result.stderr).toMatch(fault.reason);
+        expect(result.stderr).toContain('Synthetic build scratch cleanup failure');
+        const scratch = retainedScratch(f);
+        expect(result.stderr).toContain(`staging cleanup failed at ${scratch}`);
+        expect(result.stdout).not.toContain('Synced frontend embed assets');
+        expect(tree(f.source)).toEqual(sourceBefore);
+        expect(tree(f.target)).toEqual(embedBefore);
+        expect(tree(path.join(scratch, 'dist'))).toEqual(Object.fromEntries(
+          Object.entries(fault.files ?? completedFiles).map(([name, bytes]) => [path.normalize(name), Buffer.from(bytes)]),
+        ));
+        expect(existsSync(path.join(scratch, 'previous-dist'))).toBe(false);
+      });
+    });
+
+    it('distinguishes promoted output from an embed skipped after cleanup failure', async () => {
+      await withFixture({ previous, cleanupFailure: true }, async (f) => {
+        const sourceBefore = tree(f.source);
+        const embedBefore = tree(f.target);
+        const result = await f.run();
+        expect(result.status).toBe(1);
+        const scratch = retainedScratch(f);
+        expect(result.stderr).toContain(`Frontend build output promoted to ${f.source}`);
+        expect(result.stderr).toContain(`cleanup failed at ${scratch}`);
+        expect(result.stderr).toContain('embedded assets were not updated');
+        expect(result.stderr).toContain('Synthetic build scratch cleanup failure');
+        expect(result.stdout).not.toContain('Synced frontend embed assets');
+        const expected = Object.fromEntries(
+          Object.entries(completedFiles).map(([name, bytes]) => [path.normalize(name), Buffer.from(bytes)]),
+        );
+        expect(tree(f.source)).toEqual(expected);
+        expect(tree(f.target)).toEqual(embedBefore);
+        expect(tree(path.join(scratch, 'previous-dist'))).toEqual(sourceBefore);
+        // No recompile or weakened admission: the real standalone consumer can
+        // still read the completed canonical output after the lock is released.
+        expect((await f.sync()).status).toBe(0);
+        expect(tree(f.source)).toEqual(expected);
+        expect(tree(f.target)).toEqual(expected);
+        expect(tree(path.join(scratch, 'previous-dist'))).toEqual(sourceBefore);
+      });
+    });
+  });
+
+  it('preserves a backup-move error when scratch cleanup also fails', async () => {
+    await withFixture({ failure: 'backup', cleanupFailure: true }, async (f) => {
+      const before = tree(f.source);
+      const result = await f.run();
       expect(result.status).toBe(1);
-      expect(result.stderr).toMatch(fault.reason);
+      expect(result.stderr).toContain('Synthetic rename failure: backup');
       expect(result.stderr).toContain('Synthetic build scratch cleanup failure');
       const scratch = retainedScratch(f);
       expect(result.stderr).toContain(`staging cleanup failed at ${scratch}`);
-      expect(result.stdout).not.toContain('Synced frontend embed assets');
-      expect(tree(f.source)).toEqual(sourceBefore);
-      expect(tree(f.target)).toEqual(embedBefore);
-      expect(tree(path.join(scratch, 'dist'))).toEqual(Object.fromEntries(
-        Object.entries(fault.files ?? completedFiles).map(([name, bytes]) => [path.normalize(name), Buffer.from(bytes)]),
-      ));
+      expect(tree(f.source)).toEqual(before);
+      expect(tree(f.target)).toEqual(before);
       expect(existsSync(path.join(scratch, 'previous-dist'))).toBe(false);
     });
+  });
 
-    it('distinguishes promoted output from an embed skipped after cleanup failure', () => {
-      const f = fixture({ previous, cleanupFailure: true });
-      const sourceBefore = tree(f.source);
-      const embedBefore = tree(f.target);
-      const result = f.run();
+  it('never attempts scratch cleanup when restore left the only usable backup there', async () => {
+    await withFixture({ failure: 'restore', cleanupFailure: true }, async (f) => {
+      const before = tree(f.source);
+      const result = await f.run();
       expect(result.status).toBe(1);
-      const scratch = retainedScratch(f);
-      expect(result.stderr).toContain(`Frontend build output promoted to ${f.source}`);
-      expect(result.stderr).toContain(`cleanup failed at ${scratch}`);
-      expect(result.stderr).toContain('embedded assets were not updated');
-      expect(result.stderr).toContain('Synthetic build scratch cleanup failure');
-      expect(result.stdout).not.toContain('Synced frontend embed assets');
-      const expected = Object.fromEntries(
-        Object.entries(completedFiles).map(([name, bytes]) => [path.normalize(name), Buffer.from(bytes)]),
-      );
-      expect(tree(f.source)).toEqual(expected);
-      expect(tree(f.target)).toEqual(embedBefore);
-      expect(tree(path.join(scratch, 'previous-dist'))).toEqual(sourceBefore);
-      // No recompile or weakened admission: the real standalone consumer can
-      // still read the completed canonical output after the lock is released.
-      expect(f.sync().status).toBe(0);
-      expect(tree(f.source)).toEqual(expected);
-      expect(tree(f.target)).toEqual(expected);
-      expect(tree(path.join(scratch, 'previous-dist'))).toEqual(sourceBefore);
+      expect(result.stderr).toContain('Frontend output promotion and restore failed');
+      expect(result.stderr).not.toContain('Synthetic build scratch cleanup failure');
+      expect(existsSync(path.join(f.root, 'observed-cleanup.json'))).toBe(false);
+      expect(tree(f.source)).toBeNull();
+      expect(tree(f.target)).toEqual(before);
+      expect(readdirSync(path.join(f.root, 'tmp', 'locks'))).toEqual([]);
+      const retained = readdirSync(path.dirname(f.source)).filter((name) => name.startsWith('.dist-build-'));
+      expect(retained).toHaveLength(1);
+      const backup = path.join(path.dirname(f.source), retained[0], 'previous-dist');
+      expect(result.stderr).toContain(`previous build retained at ${backup}`);
+      expect(tree(backup)).toEqual(before);
     });
-  });
-
-  it('preserves a backup-move error when scratch cleanup also fails', () => {
-    const f = fixture({ failure: 'backup', cleanupFailure: true });
-    const before = tree(f.source);
-    const result = f.run();
-    expect(result.status).toBe(1);
-    expect(result.stderr).toContain('Synthetic rename failure: backup');
-    expect(result.stderr).toContain('Synthetic build scratch cleanup failure');
-    const scratch = retainedScratch(f);
-    expect(result.stderr).toContain(`staging cleanup failed at ${scratch}`);
-    expect(tree(f.source)).toEqual(before);
-    expect(tree(f.target)).toEqual(before);
-    expect(existsSync(path.join(scratch, 'previous-dist'))).toBe(false);
-  });
-
-  it('never attempts scratch cleanup when restore left the only usable backup there', () => {
-    const f = fixture({ failure: 'restore', cleanupFailure: true });
-    const before = tree(f.source);
-    const result = f.run();
-    expect(result.status).toBe(1);
-    expect(result.stderr).toContain('Frontend output promotion and restore failed');
-    expect(result.stderr).not.toContain('Synthetic build scratch cleanup failure');
-    expect(existsSync(path.join(f.root, 'observed-cleanup.json'))).toBe(false);
-    expect(tree(f.source)).toBeNull();
-    expect(tree(f.target)).toEqual(before);
-    expect(readdirSync(path.join(f.root, 'tmp', 'locks'))).toEqual([]);
-    const retained = readdirSync(path.dirname(f.source)).filter((name) => name.startsWith('.dist-build-'));
-    expect(retained).toHaveLength(1);
-    const backup = path.join(path.dirname(f.source), retained[0], 'previous-dist');
-    expect(result.stderr).toContain(`previous build retained at ${backup}`);
-    expect(tree(backup)).toEqual(before);
   });
 });
