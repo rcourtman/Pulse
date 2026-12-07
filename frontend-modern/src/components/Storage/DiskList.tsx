@@ -188,12 +188,12 @@ export const DiskList: Component<DiskListProps> = (props) => {
   const hasActiveFilter = () =>
     Boolean(
       props.hasActiveFilters ||
-        props.searchTerm.trim() ||
-        props.selectedNode ||
-        (props.sourceFilter && props.sourceFilter !== 'all') ||
-        (props.healthFilter && props.healthFilter !== 'all') ||
-        (props.roleFilter && props.roleFilter !== 'all') ||
-        (props.groupFilter && props.groupFilter !== 'all'),
+      props.searchTerm.trim() ||
+      props.selectedNode ||
+      (props.sourceFilter && props.sourceFilter !== 'all') ||
+      (props.healthFilter && props.healthFilter !== 'all') ||
+      (props.roleFilter && props.roleFilter !== 'all') ||
+      (props.groupFilter && props.groupFilter !== 'all'),
     );
 
   return (

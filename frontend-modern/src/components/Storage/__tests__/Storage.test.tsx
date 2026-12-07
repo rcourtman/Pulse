@@ -2285,7 +2285,9 @@ describe('Storage', () => {
     expect((searchInput as HTMLInputElement).value).toBe('');
 
     fireEvent.click(screen.getByRole('tab', { name: /Physical Disks/i }));
-    await waitFor(() => expect(screen.getByTestId('disk-list')).toHaveTextContent('disk-view:all:'));
+    await waitFor(() =>
+      expect(screen.getByTestId('disk-list')).toHaveTextContent('disk-view:all:'),
+    );
     expect(screen.getByTestId('disk-list')).toHaveAttribute('data-has-active-filters', 'false');
 
     const diskSearchInput = screen.getByPlaceholderText(/Search storage/i);
