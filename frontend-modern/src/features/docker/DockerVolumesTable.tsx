@@ -7,6 +7,7 @@ import {
   PlatformSortableTableHead,
   PlatformTableEmptyState,
   PlatformTableRelativeTimeValue,
+  PlatformTableResetFiltersButton,
   PlatformTableToolbar,
   createPlatformTableFilterState,
   createPlatformTableSortState,
@@ -104,6 +105,7 @@ const getDockerVolumeSortValue = (
 export const DockerVolumesTable: Component<
   Omit<DockerNativeTableProps, 'externalStatus'> & {
     externalFilter?: () => DockerStorageFilter;
+    onResetFilters?: () => void;
   }
 > = (props) => {
   const tableState = createPlatformTableFilterState({
@@ -113,6 +115,16 @@ export const DockerVolumesTable: Component<
     externalSearch: props.externalSearch,
     externalStatus: props.externalFilter,
   });
+  const canResetFilters = () =>
+    Boolean(props.onResetFilters) ||
+    (props.externalSearch === undefined && props.externalFilter === undefined);
+  const resetFilters = () => {
+    if (props.onResetFilters) {
+      props.onResetFilters();
+      return;
+    }
+    tableState.resetFilters();
+  };
   const drawer = createPlatformResourceDetailState({ idPrefix: 'docker-volume-drawer' });
   const resolveResourceLabel = createPlatformResourceLabelResolver(() => props.resources);
   const sort = createPlatformTableSortState({
@@ -162,7 +174,7 @@ export const DockerVolumesTable: Component<
             total={tableState.total()}
             rowNoun="volumes"
             hasActiveFilters={tableState.hasActiveFilters()}
-            onResetFilters={tableState.resetFilters}
+            onResetFilters={canResetFilters() ? resetFilters : undefined}
           />
         </Show>
 
@@ -177,6 +189,11 @@ export const DockerVolumesTable: Component<
               icon={props.emptyIcon}
               title="No volumes match current filters"
               description="Adjust the search or status filter to see more Docker volumes."
+              actions={
+                canResetFilters() ? (
+                  <PlatformTableResetFiltersButton onReset={resetFilters} />
+                ) : undefined
+              }
             />
           }
         >

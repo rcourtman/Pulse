@@ -9,6 +9,7 @@ import {
   PlatformSortableTableHead,
   PlatformResponsiveTableLabel,
   PlatformTableNumberValue,
+  PlatformTableResetFiltersButton,
   PlatformTableToolbar,
   PlatformTableEmptyState,
   createPlatformTableFilterState,
@@ -274,6 +275,8 @@ export const DockerServicesTable: Component<{
             visible={tableState.visible()}
             total={tableState.total()}
             rowNoun="services"
+            hasActiveFilters={tableState.hasActiveFilters()}
+            onResetFilters={tableState.resetFilters}
           />
         </Show>
 
@@ -284,6 +287,7 @@ export const DockerServicesTable: Component<{
               icon={props.emptyIcon}
               title="No services match current filters"
               description="Adjust the search or status filter to see more services."
+              actions={<PlatformTableResetFiltersButton onReset={tableState.resetFilters} />}
             />
           }
         >

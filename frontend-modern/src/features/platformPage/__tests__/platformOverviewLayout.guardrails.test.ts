@@ -210,7 +210,7 @@ describe('platform overview layout guardrails', () => {
       /sortKey="node"[\s\S]{0,120}?class="platform-table-mobile-w-15 md:w-\[16%\]"/,
     );
     expect(dockerSwarmNodesTableSource).toMatch(
-      /sortKey="reachability"[\s\S]{0,120}?class="platform-table-mobile-w-15 w-\[15%\] md:w-\[14%\]"/,
+      /sortKey="reachability"[\s\S]{0,120}?class="platform-table-mobile-w-25 w-\[25%\] md:w-\[14%\]"/,
     );
     expect(dockerSwarmNodesTableSource).toMatch(
       /sortKey="memory"[\s\S]{0,120}?class="platform-table-mobile-w-15 w-\[15%\] md:w-\[10%\]"/,

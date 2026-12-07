@@ -8,6 +8,7 @@ import {
   PlatformSortableTableHead,
   PlatformTableEmptyState,
   PlatformTableRelativeTimeValue,
+  PlatformTableResetFiltersButton,
   PlatformTableToolbar,
   createPlatformTableFilterState,
   createPlatformTableSortState,
@@ -144,6 +145,8 @@ export const DockerConfigsTable: Component<DockerNativeTableProps> = (props) => 
             visible={tableState.visible()}
             total={tableState.total()}
             rowNoun="configs"
+            hasActiveFilters={tableState.hasActiveFilters()}
+            onResetFilters={tableState.resetFilters}
           />
         </Show>
 
@@ -154,6 +157,7 @@ export const DockerConfigsTable: Component<DockerNativeTableProps> = (props) => 
               icon={props.emptyIcon}
               title="No Swarm configs match current filters"
               description="Adjust the search or status filter to see more Docker Swarm configs."
+              actions={<PlatformTableResetFiltersButton onReset={tableState.resetFilters} />}
             />
           }
         >

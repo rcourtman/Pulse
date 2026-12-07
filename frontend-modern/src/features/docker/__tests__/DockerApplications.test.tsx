@@ -1043,4 +1043,46 @@ describe('DockerApplications', () => {
       vi.useRealTimers();
     }
   });
+
+  it('renders an inline Reset filters recovery button on zero-match filtered states', () => {
+    window.history.replaceState({}, '', '/docker/applications');
+    const hosts = [makeHost('host-1', 'ops-services-01')];
+    const containers = [
+      makeContainer({
+        id: 'c-1',
+        name: 'ingest-worker',
+        status: 'online',
+        docker: {
+          hostSourceId: 'host-1',
+          hostname: 'ops-services-01',
+          containerId: 'c-1',
+          labels: {
+            'com.docker.compose.project': 'document-ingest',
+            'com.docker.compose.service': 'worker',
+          },
+        },
+      }),
+    ];
+
+    render(() => (
+      <DockerHostIdentitiesProvider value={() => buildDockerHostIdentities(hosts)}>
+        <Router>
+          <Route
+            path="*"
+            component={() => (
+              <DockerApplications hosts={hosts} containers={containers} refresh={vi.fn()} />
+            )}
+          />
+        </Router>
+      </DockerHostIdentitiesProvider>
+    ));
+
+    const search = screen.getByPlaceholderText('Search Compose applications or hosts');
+    fireEvent.input(search, { target: { value: 'missing-app' } });
+    expect(screen.getByText('No applications match current filters')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Reset filters' }));
+    expect(search).toHaveValue('');
+    expect(screen.getByText('document-ingest')).toBeInTheDocument();
+  });
 });
