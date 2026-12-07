@@ -14,6 +14,8 @@ import {
   type JSX,
 } from 'solid-js';
 import PlusIcon from 'lucide-solid/icons/plus';
+import RefreshCwIcon from 'lucide-solid/icons/refresh-cw';
+import { Button } from '@/components/shared/Button';
 import { InlineNotice } from '@/components/shared/InlineNotice';
 import { MetadataBadge } from '@/components/shared/MetadataBadge';
 import { FilterSegmentedControl } from '@/components/shared/FilterToolbar';
@@ -45,6 +47,7 @@ import {
   getPlatformResourceDetailRowInteractionProps,
   useEscapeToClosePlatformResourceDetail,
 } from '@/features/platformPage/PlatformResourceDetailTableRow';
+import { eventBus } from '@/stores/events';
 import type { Resource, ResourceAvailabilityMeta } from '@/types/resource';
 import { AvailabilityHistoryAPI, type AvailabilityHistoryRange } from '@/api/availabilityHistory';
 import {
@@ -115,7 +118,7 @@ export const resolveAvailabilityChecksView = (
 };
 
 const settingsLinkClass =
-  'inline-flex min-h-8 items-center justify-center gap-1.5 rounded-md border border-border bg-surface px-2.5 py-1 text-xs font-medium text-base-content transition-colors hover:bg-surface-hover';
+  'inline-flex min-h-11 sm:min-h-8 items-center justify-center gap-1.5 rounded-md border border-border bg-surface px-2.5 py-1 text-xs font-medium text-base-content transition-colors hover:bg-surface-hover focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500';
 
 const textHeadClass = getPlatformTableHeadClassForKind('text');
 const numericHeadClass = getPlatformTableHeadClassForKind('numeric-value');
@@ -151,7 +154,7 @@ const AVAILABILITY_SEARCH_LABEL = 'Search availability checks';
 const UPTIME_TONE_CLASS = {
   default: 'text-base-content',
   warning: 'text-amber-700 dark:text-amber-300',
-  danger: 'text-red-600 dark:text-red-300',
+  danger: 'text-red-700 dark:text-red-300',
   muted: 'text-muted',
 } as const;
 
@@ -237,6 +240,7 @@ export const AvailabilityChecksTable: Component<{
     }),
   );
   const [historyRange, setHistoryRange] = createSignal<AvailabilityHistoryRange>('24h');
+  const [orgVersion, setOrgVersion] = createSignal(0);
   const historyRangeMeta = createMemo(() => getAvailabilityHistoryRangeMeta(historyRange()));
   const historyTargetIDs = createMemo(() =>
     props.resources
@@ -246,7 +250,7 @@ export const AvailabilityChecksTable: Component<{
   // The table's Uptime column and the fleet view read the same history window.
   const historySource = createMemo(() =>
     historyTargetIDs().length > 0
-      ? `${historyRange()}\u0000${props.historyRefreshToken ?? 0}\u0000${historyTargetIDs().join('\u0000')}`
+      ? `${orgVersion()}\u0000${historyRange()}\u0000${props.historyRefreshToken ?? 0}\u0000${historyTargetIDs().join('\u0000')}`
       : undefined,
   );
   const [history, historyActions] = createResource(historySource, async () => {
@@ -263,6 +267,11 @@ export const AvailabilityChecksTable: Component<{
       };
     }
   });
+  const unsubscribeOrg = eventBus.on('org_switched', () => {
+    historyActions.mutate(undefined);
+    setOrgVersion((n) => n + 1);
+  });
+  onCleanup(unsubscribeOrg);
   // Uptime moves as probes run, and a failed read should not stick: refresh
   // the shared history on a slow cadence while the table is mounted.
   onMount(() => {
@@ -316,7 +325,7 @@ export const AvailabilityChecksTable: Component<{
     };
     const label = (
       <>
-        <PlusIcon class="h-3.5 w-3.5" />
+        <PlusIcon class="h-3.5 w-3.5" aria-hidden="true" />
         Add check
       </>
     );
@@ -441,6 +450,28 @@ export const AvailabilityChecksTable: Component<{
               </Suspense>
             }
           >
+            <Show when={history()?.error}>
+              <InlineNotice
+                tone="warning"
+                role="alert"
+                data-testid="availability-table-history-error"
+              >
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <span>History unavailable. Current health is unchanged.</span>
+                  <Button
+                    type="button"
+                    size="xs"
+                    variant="secondary"
+                    class="min-h-11 shrink-0 gap-1.5 sm:min-h-0"
+                    disabled={history.loading}
+                    onClick={() => void historyActions.refetch()}
+                  >
+                    <RefreshCwIcon class="h-3 w-3" aria-hidden="true" />
+                    Retry
+                  </Button>
+                </div>
+              </InlineNotice>
+            </Show>
             <PlatformTableShell
               title="Availability checks"
               actions={

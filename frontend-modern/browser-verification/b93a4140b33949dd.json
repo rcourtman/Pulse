@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "base_sha": "3123cdc7c36943bbb77dbcb01590572910919ced",
+  "verified_at": "2026-12-07T21:55:25Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Infrastructure/AvailabilityDrawerHistory.tsx",
+    "frontend-modern/src/features/platformPage/sharedPlatformPage.tsx",
+    "frontend-modern/src/features/standalone/AvailabilityChecksTable.tsx",
+    "frontend-modern/src/features/standalone/AvailabilityFleetView.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Infrastructure/AvailabilityDrawerHistory.tsx": "6717cdbe12e80aea09182151954f852fd3c7ab15d4cf04137b63a70dc9a34a4d",
+    "frontend-modern/src/features/platformPage/sharedPlatformPage.tsx": "2d33f880f52e5c521509d9b536fccf74ead2ec95ddf746b58b32176287c8d4ec",
+    "frontend-modern/src/features/standalone/AvailabilityChecksTable.tsx": "d56f33a807a36cac79b9cd9eaece621356ae4b851f3af525f6fd130c4f21d3ce",
+    "frontend-modern/src/features/standalone/AvailabilityFleetView.tsx": "e529bcba30e7651080fb384f98d8c5fc05659af0d14c0e0409c3a97864d50713"
+  },
+  "routes": [
+    "/availability?view=table",
+    "/availability?view=fleet",
+    "/availability"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 900
+    }
+  ],
+  "states": [
+    "Paired production Vite bundles of base 3123cdc7c3 and final candidate exercised in headless Chromium 141.0.7390.37 across desktop (1440x900) and mobile (390x900) viewports in both light and dark themes with zero page errors, zero unhandled API requests, and 0px horizontal overflow across all 40 captures (20 before/after pairs).",
+    "Table history load failure (/availability?view=table with /api/availability-history returning 503): before silently rendered dashes with no alert or Retry; after renders amber warning InlineNotice (role=alert, data-testid=availability-table-history-error) with 44px mobile Retry button that recovers live uptime.",
+    "Drawer history load failure (/availability?view=table expanded row with 503 history): before rendered muted text in a neutral card with no role=alert; after renders amber warning InlineNotice (role=alert, data-testid=availability-drawer-history-error, aligned with Table and Fleet history-unavailable tone while preserving red for unreachable checks) with 44px mobile Retry button that recovers status timeline and response-time chart.",
+    "Drawer history inspection: response-time SVG chart is keyboard focusable (tabindex=0) with blue focus-visible ring, Home/End/ArrowLeft/ArrowRight/Escape navigation, synced status-timeline readout (fixing non-reactive status/latency capture), and polite aria-live interval announcements.",
+    "Fleet view history error (/availability?view=fleet with 503 history): before rendered bare rose text with no role=alert and cramped icon spacing; after renders amber bordered role=alert box (data-testid=availability-fleet-history-error) with aria-hidden icon, spaced 44px mobile Retry button, and verified Retry recovery across all 4 viewport/theme combinations.",
+    "Shared PlatformErrorState (/availability with /api/resources returning 500): renders role=alert container, high-contrast amber TriangleAlertIcon (aria-hidden=true), and 44px mobile Refresh button that recovers the check inventory."
+  ],
+  "interactions": [
+    "Loaded /availability?view=table under 503 history failure, verified table warning alert notice and clicked Retry to recover uptime.",
+    "Expanded Public API gateway row under 503 history failure, verified drawer amber warning alert (role=alert) and clicked Retry to recover status timeline and response-time chart.",
+    "Focused the response-time SVG chart via keyboard and pressed ArrowLeft, verifying focus-visible outline, synced interval readout, and aria-live=polite announcement.",
+    "Loaded /availability?view=fleet under 503 history failure, captured before/after across desktop/mobile light/dark, verified amber bordered role=alert box, icon aria-hidden, 44px mobile Retry sizing, and clicked Retry to recover.",
+    "Loaded /availability under 500 resource snapshot failure, verifying PlatformErrorState role=alert, amber warning icon, Refresh button sizing, and recovery on Refresh click."
+  ]
+}

@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "base_sha": "6bf13757cddc5fe544613103bcbc69a9d32649d5",
+  "verified_at": "2026-12-07T22:49:38Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/platformPage/sharedPlatformPage.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/platformPage/sharedPlatformPage.tsx": "070117181bcb4978b67b9274bea389865cd9dee1c012debfd55f4141b21882dd"
+  },
+  "routes": [
+    "/availability",
+    "/truenas/protection"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 900
+    }
+  ],
+  "states": [
+    "Paired production Vite bundles of base main 783268215d and repaired candidate exercised in headless Chromium 141.0.7390.37 across desktop (1440x900) and mobile (390x900) viewports in light and dark themes with 0 page errors, 0 unhandled API calls, and 0px horizontal overflow across all 16 captures (8 before/after pairs).",
+    "Availability PlatformErrorState (/availability with /api/resources HTTP 500): renders role=alert container, high-contrast amber TriangleAlertIcon (aria-hidden=true, text-amber-700 dark:text-amber-300), and shared Button (variant=outline, size=settingsAction, 44px mobile / 38px desktop height, high-contrast text-base-content) replacing the raw button shell.",
+    "TrueNAS Protection PlatformErrorState (/truenas/protection with /api/recovery/points HTTP 500): renders Could not load TrueNAS protection inside role=alert without rendering any retained-data Protection refresh failed notice, with amber TriangleAlertIcon and shared Button (44px mobile / 38px desktop height)."
+  ],
+  "interactions": [
+    "Loaded /availability under HTTP 500 resource failure, inspected PlatformErrorState alert semantics, icon contrast, and Button sizing across desktop/mobile light/dark, then switched /api/resources to HTTP 200 and clicked Refresh to verify recovery to Public API gateway.",
+    "Loaded /truenas/protection under HTTP 500 recovery failure, inspected PlatformErrorState alert semantics, absence of retained-data refresh notice, icon contrast, and Button sizing across desktop/mobile light/dark, then switched /api/recovery/points to HTTP 200 and clicked Refresh to verify recovery to tank/apps."
+  ]
+}

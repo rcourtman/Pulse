@@ -319,19 +319,26 @@ describe('AvailabilityFleetView', () => {
     expect(close).toHaveFocus();
   });
 
-  it('keeps current health visible when history is unavailable', () => {
+  it('keeps current health visible when history is unavailable and announces Retry alert', () => {
+    const onRetry = vi.fn();
     render(() => (
       <AvailabilityFleetView
         resources={[resource(1)]}
         historyByTarget={new Map()}
         historyLoading={false}
         historyError="request failed"
+        onRetryHistory={onRetry}
       />
     ));
 
-    expect(
-      screen.getByText('History unavailable. Current health is unchanged.'),
-    ).toBeInTheDocument();
+    const alert = screen.getByTestId('availability-fleet-history-error');
+    expect(alert).toHaveAttribute('role', 'alert');
+    expect(alert).toHaveTextContent('History unavailable. Current health is unchanged.');
+    const retryBtn = screen.getByRole('button', { name: 'Retry' });
+    expect(retryBtn).toHaveClass('min-h-11', 'sm:min-h-0');
+    expect(retryBtn.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
+    fireEvent.click(retryBtn);
+    expect(onRetry).toHaveBeenCalledOnce();
     expect(screen.getByText('History unavailable')).toBeInTheDocument();
     expect(screen.getByText('Reachable')).toBeInTheDocument();
   });

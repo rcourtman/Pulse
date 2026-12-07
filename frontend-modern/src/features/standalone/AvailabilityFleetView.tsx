@@ -290,11 +290,22 @@ export const AvailabilityFleetView: Component<{
           </Show>
           {props.headerActions}
           <Show when={props.historyError}>
-            <div class="flex items-center gap-2 text-rose-700 dark:text-rose-300">
+            <div
+              role="alert"
+              data-testid="availability-fleet-history-error"
+              class="flex flex-wrap items-center gap-2 rounded-md border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-amber-900 dark:border-amber-700/80 dark:bg-amber-950/35 dark:text-amber-100"
+            >
               <span>History unavailable. Current health is unchanged.</span>
               <Show when={props.onRetryHistory}>
-                <Button type="button" size="xs" variant="secondary" onClick={props.onRetryHistory}>
-                  <RefreshCwIcon class="h-3 w-3" />
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="secondary"
+                  class="min-h-11 gap-1.5 sm:min-h-0"
+                  disabled={props.historyLoading}
+                  onClick={props.onRetryHistory}
+                >
+                  <RefreshCwIcon class="h-3 w-3" aria-hidden="true" />
                   Retry
                 </Button>
               </Show>
