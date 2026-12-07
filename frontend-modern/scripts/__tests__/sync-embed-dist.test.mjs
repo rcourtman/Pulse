@@ -433,6 +433,46 @@ const invalidBuilds = [
     reason: /must not contain inline event handler attributes/,
   },
   {
+    name: 'foreign-namespace SVG script',
+    files: {
+      ...validFiles,
+      'index.html': validFiles['index.html'] + '<svg><script>alert(1)</script></svg>',
+    },
+    reason: /must not contain foreign-namespace script or style elements/,
+  },
+  {
+    name: 'un-nonced inline classic script',
+    files: {
+      ...validFiles,
+      'index.html': validFiles['index.html'] + '<script>window.__injected = true;</script>',
+    },
+    reason: /inline bootstrap script must carry nonce="__CSP_NONCE__"/,
+  },
+  {
+    name: 'un-nonced inline style',
+    files: {
+      ...validFiles,
+      'index.html': validFiles['index.html'] + '<style>body { color: red; }</style>',
+    },
+    reason: /inline style elements must carry nonce="__CSP_NONCE__"/,
+  },
+  {
+    name: 'embedded iframe element',
+    files: {
+      ...validFiles,
+      'index.html': validFiles['index.html'] + '<iframe src="/frame"></iframe>',
+    },
+    reason: /must not contain embedded frame or plugin elements/,
+  },
+  {
+    name: 'dangerous javascript: href attribute',
+    files: {
+      ...validFiles,
+      'index.html': validFiles['index.html'] + '<a href="javascript:alert(1)">go</a>',
+    },
+    reason: /must not contain javascript:, vbscript:, or data: URL attributes/,
+  },
+  {
     name: 'off-origin icon link',
     files: {
       ...validFiles,
