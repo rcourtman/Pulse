@@ -124,7 +124,6 @@ func (f *runtimeDataMountFixture) poll(t *testing.T, collector string) models.VM
 }
 
 func TestVMRuntimeDataMountPolling(t *testing.T) {
-	t.Parallel()
 	for _, fsType := range []string{"ext4", "xfs", "btrfs"} {
 		for _, mount := range []string{"/var/lib/containers", "/var/lib/docker"} {
 			for _, collector := range []string{"cluster", "node"} {

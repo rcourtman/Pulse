@@ -36,7 +36,6 @@ func reenrollBlockTestReport(agentID string, at time.Time) agentsdocker.Report {
 // survive a restart via the persisted store, so the restart itself never
 // becomes the thing that lifts it.
 func TestDockerRemovalBlockClearsOnFreshTokenReenroll(t *testing.T) {
-	t.Parallel()
 	monitor := newTestMonitor(t)
 	base := time.Now().UTC().Add(-2 * time.Hour)
 

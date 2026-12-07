@@ -23,7 +23,6 @@ func (c *scheduledBackupLifecycleClient) GetNodes(context.Context) ([]proxmox.No
 }
 
 func TestPVEBackupLifecycleSchedulerLeavesBackgroundOwnerAlive(t *testing.T) {
-	t.Parallel()
 	started := make(chan struct{})
 	release := make(chan struct{})
 	var readCtx context.Context

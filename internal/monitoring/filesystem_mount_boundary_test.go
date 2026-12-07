@@ -35,7 +35,6 @@ func TestVMFilesystemKeepsSystemNamedSiblingVolumes(t *testing.T) {
 }
 
 func TestAgentReportsKeepSystemNamedSiblingVolumes(t *testing.T) {
-	t.Parallel()
 	for _, kind := range []string{"host", "docker"} {
 		t.Run(kind, func(t *testing.T) {
 			m := newTestMonitor(t)

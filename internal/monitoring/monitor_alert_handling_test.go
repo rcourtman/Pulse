@@ -769,7 +769,6 @@ func TestSystemAlertTimelineUsesCanonicalPulseResource(t *testing.T) {
 }
 
 func TestMonitor_HandleAlertResolved_Detailed_Extra(t *testing.T) {
-	t.Parallel()
 	// 1. With Hub and NotificationMgr and Resolve Notify ON
 	hub := websocket.NewHub(nil)
 	notifMgr := notifications.NewNotificationManager("dummy")
@@ -791,7 +790,6 @@ func TestMonitor_HandleAlertResolved_Detailed_Extra(t *testing.T) {
 }
 
 func TestMonitor_HandleAlertResolved_QuietHoursSuppressesRecovery(t *testing.T) {
-	t.Parallel()
 	// Verify that resolved notifications are suppressed during quiet hours (#1068).
 	// We seed a resolved alert in the manager, configure quiet hours to suppress all
 	// (00:00–23:59 every day), then verify SendResolvedAlert is NOT called.
@@ -896,7 +894,6 @@ func TestMonitor_HandleAlertResolved_QuietHoursSuppressesRecovery(t *testing.T) 
 }
 
 func TestMonitor_HandleAlertResolved_NoQuietHoursSendsNotification(t *testing.T) {
-	t.Parallel()
 	// Verify that resolved notifications are sent when quiet hours are NOT active.
 	hub := websocket.NewHub(nil)
 	notifMgr := notifications.NewNotificationManager("dummy")

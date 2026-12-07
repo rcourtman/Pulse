@@ -11,7 +11,6 @@ import (
 )
 
 func TestLinkedGuestDockerReportKeepsLastCompleteInventory(t *testing.T) {
-	t.Parallel()
 	for _, kind := range []string{"vm", "lxc"} {
 		t.Run(kind, func(t *testing.T) {
 			m := newTestMonitor(t)

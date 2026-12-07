@@ -892,7 +892,6 @@ func TestNodeThresholdOverrideStoredUnderRegistryIDApplies(t *testing.T) {
 }
 
 func TestApplyStorageFallbackAndRecordNodeMetrics_PersistsTemperatureHistory(t *testing.T) {
-	t.Parallel()
 	monitor := &Monitor{
 		state:          models.NewState(),
 		metricsHistory: NewMetricsHistory(16, time.Hour),
@@ -923,7 +922,6 @@ func TestApplyStorageFallbackAndRecordNodeMetrics_PersistsTemperatureHistory(t *
 // built from cores there). Node history records the hottest reading, the same
 // value the node's resource temperature and its agent's history carry.
 func TestApplyStorageFallbackAndRecordNodeMetrics_RecordsPrimaryCPUTemperature(t *testing.T) {
-	t.Parallel()
 	monitor := &Monitor{
 		state:          models.NewState(),
 		metricsHistory: NewMetricsHistory(16, time.Hour),
@@ -1484,7 +1482,6 @@ func TestPollPVENodeCarriesOwnMemorySnapshot(t *testing.T) {
 // stops presenting a temperature, and a member missing from /nodes keeps a
 // reading only inside the carry window.
 func TestPVEMembershipReconcileKeepsPreviousNodeIdentity(t *testing.T) {
-	t.Parallel()
 	cfg := &config.Config{PVEInstances: []config.PVEInstance{{
 		Name: "cluster-api", Host: "https://pve-a:8006", IsCluster: true, ClusterName: "production",
 	}}}

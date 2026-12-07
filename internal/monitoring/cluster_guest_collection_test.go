@@ -10,7 +10,6 @@ import (
 )
 
 func TestClusterGuestCollectionPreservesInventoryOrder(t *testing.T) {
-	t.Parallel()
 	mon := newTestPVEMonitor("site")
 	t.Cleanup(mon.alertManager.Stop)
 	t.Cleanup(mon.notificationMgr.Stop)

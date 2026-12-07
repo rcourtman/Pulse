@@ -8,7 +8,6 @@ import (
 )
 
 func TestApplyPersistedMetadataProjectsHostWebInterfacesAcrossPlatforms(t *testing.T) {
-	t.Parallel()
 	monitor := newTestMonitor(t)
 	monitor.hostMetadataStore = config.NewHostMetadataStore(t.TempDir(), nil)
 	if monitor.dockerMetadataStore == nil {
@@ -136,7 +135,6 @@ func TestApplyPersistedMetadataProjectsHostWebInterfacesAcrossPlatforms(t *testi
 }
 
 func TestApplyPersistedMetadataPreservesConfiguredHostURLWithoutManualOverride(t *testing.T) {
-	t.Parallel()
 	monitor := newTestMonitor(t)
 	monitor.hostMetadataStore = config.NewHostMetadataStore(t.TempDir(), nil)
 	if err := monitor.hostMetadataStore.Set("pbs-stable", &config.HostMetadata{

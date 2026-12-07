@@ -37,7 +37,6 @@ func TestInstallSnapshotCountsAgentOptIns(t *testing.T) {
 
 // The Docker host keeps the setting its agent reported.
 func TestDockerReportCarriesTheFailureLogsSetting(t *testing.T) {
-	t.Parallel()
 	for _, enabled := range []bool{false, true} {
 		monitor := newTestMonitor(t)
 		complete := true

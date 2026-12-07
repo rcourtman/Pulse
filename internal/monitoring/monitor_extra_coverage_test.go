@@ -40,7 +40,6 @@ func TestMonitor_GetConnectionStatuses_MockMode_Extra(t *testing.T) {
 }
 
 func TestMonitor_GetStateRefreshesAlertSnapshots(t *testing.T) {
-	t.Parallel()
 	m := &Monitor{
 		state:        models.NewState(),
 		alertManager: alerts.NewManager(),
@@ -623,7 +622,6 @@ func (m *mockPVEClientExtra) GetStorageContent(ctx context.Context, node, storag
 }
 
 func TestMonitor_PollVMsAndContainersEfficient_Extra(t *testing.T) {
-	t.Parallel()
 	m := &Monitor{
 		state:                    models.NewState(),
 		guestAgentFSInfoTimeout:  time.Second,
@@ -2226,7 +2224,6 @@ func TestMonitor_MoreUtilities_Extra(t *testing.T) {
 }
 
 func TestMonitor_AI_Extra(t *testing.T) {
-	t.Parallel()
 	m := &Monitor{
 		alertManager:    alerts.NewManager(),
 		notificationMgr: notifications.NewNotificationManager("http://localhost:8080"),

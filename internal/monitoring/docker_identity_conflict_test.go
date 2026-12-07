@@ -8,7 +8,6 @@ import (
 )
 
 func TestTrackDockerHostIdentityTranslatesConflict(t *testing.T) {
-	t.Parallel()
 	monitor := newTestMonitor(t)
 	base := time.Date(2026, 7, 16, 12, 0, 0, 0, time.UTC)
 
@@ -32,7 +31,6 @@ func TestTrackDockerHostIdentityTranslatesConflict(t *testing.T) {
 }
 
 func TestApplyDockerReportFlagsClonedMachineIDIdentity(t *testing.T) {
-	t.Parallel()
 	monitor := newTestMonitor(t)
 
 	report := func(hostname string, at time.Time) agentsdocker.Report {
@@ -103,7 +101,6 @@ func TestApplyDockerReportFlagsClonedMachineIDIdentity(t *testing.T) {
 }
 
 func TestApplyDockerReportIdentityConflictClearedOnHostRemoval(t *testing.T) {
-	t.Parallel()
 	monitor := newTestMonitor(t)
 
 	base := time.Now().UTC()

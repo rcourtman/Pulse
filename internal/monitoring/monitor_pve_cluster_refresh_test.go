@@ -135,7 +135,6 @@ func TestDetectClusterMembership_NoRefreshWhenEndpointsUnchanged(t *testing.T) {
 }
 
 func TestReconcilePVENodeInventoryRequiresRepeatedAuthoritativeRemoval(t *testing.T) {
-	t.Parallel()
 	cfg := &config.Config{PVEInstances: []config.PVEInstance{{
 		Name:        "cluster-api",
 		Host:        "https://pve-a:8006",

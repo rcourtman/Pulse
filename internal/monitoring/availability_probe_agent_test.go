@@ -1167,7 +1167,6 @@ func TestHasExternalProbeAssignmentsRequiresEnabledLicensedTarget(t *testing.T) 
 }
 
 func TestApplyHostReportIngestsAssignedAvailabilityResults(t *testing.T) {
-	t.Parallel()
 	monitor := newProbeAgentTestMonitor(t,
 		probeAgentTarget("remote", "probe-host"),
 		probeAgentTarget("foreign", "other-agent"),

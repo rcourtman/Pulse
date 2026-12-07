@@ -658,7 +658,6 @@ func TestNormalizeAgentMemoryCacheAwareFallbacks(t *testing.T) {
 }
 
 func TestApplyHostReportOperationReceiptProtocolReplacesCapabilityAuthority(t *testing.T) {
-	t.Parallel()
 	now := time.Now().UTC()
 	baseReport := func(version int) agentshost.Report {
 		return agentshost.Report{
@@ -1105,7 +1104,6 @@ func TestHostSensorsFromReadStateViewPreservesTypedSensorData(t *testing.T) {
 }
 
 func TestApplyDockerReportNormalizesContainerCPUCapacityAcceptedIngestProof(t *testing.T) {
-	t.Parallel()
 	monitor := newTestMonitor(t)
 	token := &config.APITokenRecord{ID: "token-docker-cpu", Name: "Docker Token"}
 
@@ -1148,7 +1146,6 @@ func TestApplyDockerReportNormalizesContainerCPUCapacityAcceptedIngestProof(t *t
 }
 
 func TestApplyDockerReportRefreshesUnifiedReadStateWithoutBroadcast(t *testing.T) {
-	t.Parallel()
 	monitor := newTestMonitor(t)
 	adapter := unifiedresources.NewMonitorAdapter(unifiedresources.NewRegistry(nil))
 	monitor.SetResourceStore(adapter)
@@ -1202,7 +1199,6 @@ func TestApplyDockerReportRefreshesUnifiedReadStateWithoutBroadcast(t *testing.T
 }
 
 func TestApplyHostReportRefreshesUnifiedReadStateWithoutBroadcast(t *testing.T) {
-	t.Parallel()
 	monitor := newTestMonitor(t)
 	adapter := unifiedresources.NewMonitorAdapter(unifiedresources.NewRegistry(nil))
 	monitor.SetResourceStore(adapter)
@@ -1233,7 +1229,6 @@ func TestApplyHostReportRefreshesUnifiedReadStateWithoutBroadcast(t *testing.T) 
 // which another connection's node can share. Ingest records the reporting
 // agent, so the readings serve only nodes of that agent's own connection.
 func TestApplyHostReportScopesClusterSensorsToReportersConnection(t *testing.T) {
-	t.Parallel()
 	monitor := newTestMonitor(t)
 	monitor.clusterSensorsCache = make(map[string]clusterSensorsCacheEntry)
 	adapter := unifiedresources.NewMonitorAdapter(unifiedresources.NewRegistry(nil))
@@ -1264,7 +1259,6 @@ func TestApplyHostReportScopesClusterSensorsToReportersConnection(t *testing.T) 
 }
 
 func TestApplyHostReportProjectsAndPreservesLibvirtInventory(t *testing.T) {
-	t.Parallel()
 	monitor := newTestMonitor(t)
 	adapter := unifiedresources.NewMonitorAdapter(unifiedresources.NewRegistry(nil))
 	monitor.SetResourceStore(adapter)
@@ -1320,7 +1314,6 @@ func TestApplyHostReportProjectsAndPreservesLibvirtInventory(t *testing.T) {
 }
 
 func TestUnifiedAgentHostAndDockerReportsShareOneCanonicalMachine(t *testing.T) {
-	t.Parallel()
 	now := time.Now().UTC()
 	hostReport := agentshost.Report{
 		Agent: agentshost.AgentInfo{
@@ -1426,7 +1419,6 @@ func TestUnifiedAgentHostAndDockerReportsShareOneCanonicalMachine(t *testing.T) 
 }
 
 func TestDockerOnlyAgentRemainsWorkloadOnly(t *testing.T) {
-	t.Parallel()
 	monitor := newTestMonitor(t)
 	adapter := unifiedresources.NewMonitorAdapter(unifiedresources.NewRegistry(nil))
 	monitor.SetResourceStore(adapter)
@@ -1466,7 +1458,6 @@ func TestDockerOnlyAgentRemainsWorkloadOnly(t *testing.T) {
 }
 
 func TestApplyDockerReportMigratesAppContainerURLToStableNameAcceptedIngestProof(t *testing.T) {
-	t.Parallel()
 	monitor := newTestMonitor(t)
 	report := agentsdocker.Report{
 		Agent: agentsdocker.AgentInfo{
@@ -1548,7 +1539,6 @@ func TestMonitor_HostAgentConfigUpdatePreservesReportedCommandStateInHostState(t
 }
 
 func TestApplyDockerReport_RecreatedContainerAgentIDKeepsTokenBinding(t *testing.T) {
-	t.Parallel()
 	monitor := newTestMonitor(t)
 	token := &config.APITokenRecord{ID: "token-recreated-container", Name: "Docker Token"}
 
@@ -1589,7 +1579,6 @@ func TestApplyDockerReport_RecreatedContainerAgentIDKeepsTokenBinding(t *testing
 }
 
 func TestApplyDockerReportTokenConflictUsesModuleCopy(t *testing.T) {
-	t.Parallel()
 	monitor := newTestMonitor(t)
 	token := &config.APITokenRecord{ID: "token-conflict", Name: "Docker Token"}
 
@@ -1627,7 +1616,6 @@ func TestApplyDockerReportTokenConflictUsesModuleCopy(t *testing.T) {
 }
 
 func TestApplyDockerReportPreservesDockerSwarmNodes(t *testing.T) {
-	t.Parallel()
 	monitor := newTestMonitor(t)
 	now := time.Now().UTC()
 	report := agentsdocker.Report{
@@ -1699,7 +1687,6 @@ func TestApplyDockerReportPreservesDockerSwarmNodes(t *testing.T) {
 }
 
 func TestEvaluateHostAgentsTriggersOfflineAlert(t *testing.T) {
-	t.Parallel()
 	t.Helper()
 
 	monitor := &Monitor{
@@ -1786,7 +1773,6 @@ func TestSharedSystemAlertCorrelationForHostRequiresReciprocalNodeLink(t *testin
 }
 
 func TestEvaluateHostAgentsClearsAlertWhenHostReturns(t *testing.T) {
-	t.Parallel()
 	t.Helper()
 
 	monitor := &Monitor{
@@ -1881,7 +1867,6 @@ func TestCleanupTrackingMapsClearsStalePVEBackupInventoryScope(t *testing.T) {
 }
 
 func TestApplyHostReportAllowsTokenReuseAcrossHosts(t *testing.T) {
-	t.Parallel()
 	t.Helper()
 
 	monitor := &Monitor{
@@ -1947,7 +1932,6 @@ func TestApplyHostReportAllowsTokenReuseAcrossHosts(t *testing.T) {
 }
 
 func TestApplyHostReportPreservesThermalState(t *testing.T) {
-	t.Parallel()
 	monitor := &Monitor{
 		state:             models.NewState(),
 		alertManager:      alerts.NewManager(),
@@ -2003,7 +1987,6 @@ func TestApplyHostReportPreservesThermalState(t *testing.T) {
 }
 
 func TestApplyHostReportUsesReceiptTimeForSkewedAgentClockLiveness(t *testing.T) {
-	t.Parallel()
 	monitor := newTestMonitor(t)
 
 	agentClock := time.Now().UTC().Add(-3 * time.Hour)
@@ -2052,7 +2035,6 @@ func TestApplyHostReportUsesReceiptTimeForSkewedAgentClockLiveness(t *testing.T)
 }
 
 func TestApplyHostReportPreservesAgentLifecycleEvidence(t *testing.T) {
-	t.Parallel()
 	monitor := newTestMonitor(t)
 	checkedAt := time.Now().UTC().Add(-time.Minute).Truncate(time.Second)
 	report := agentshost.Report{
@@ -2110,7 +2092,6 @@ func TestApplyHostReportPreservesAgentLifecycleEvidence(t *testing.T) {
 }
 
 func TestApplyDockerReportUsesReceiptTimeForSkewedAgentClockLiveness(t *testing.T) {
-	t.Parallel()
 	monitor := newTestMonitor(t)
 
 	agentClock := time.Now().UTC().Add(-3 * time.Hour)
@@ -2140,7 +2121,6 @@ func TestApplyDockerReportUsesReceiptTimeForSkewedAgentClockLiveness(t *testing.
 }
 
 func TestApplyDockerReportPreservesNativeRuntimeInventory(t *testing.T) {
-	t.Parallel()
 	monitor := newTestMonitor(t)
 	now := time.Date(2026, 5, 24, 8, 0, 0, 0, time.UTC)
 	updatedAt := now.Add(time.Minute)
@@ -2233,7 +2213,6 @@ func TestStatusOnlyDockerSnapshotPreservesPlatformWithoutReplacingModuleEvidence
 }
 
 func TestApplyDockerReportDerivesCanonicalDockerSecurityPosture(t *testing.T) {
-	t.Parallel()
 	t.Helper()
 
 	monitor := &Monitor{
@@ -2319,7 +2298,6 @@ func TestHostReportMatchesKnownIdentityUsesPersistedContinuity(t *testing.T) {
 }
 
 func TestApplyHostReportReusesPersistedContinuityAcrossRestart(t *testing.T) {
-	t.Parallel()
 	dir := t.TempDir()
 	now := time.Now().UTC()
 
@@ -2377,7 +2355,6 @@ func TestApplyHostReportReusesPersistedContinuityAcrossRestart(t *testing.T) {
 // under, and another token naming that host's ID must be forked exactly as it
 // is while the host is in memory.
 func TestApplyHostReportKeepsPersistedIdentityFromAnotherTokenAcrossRestart(t *testing.T) {
-	t.Parallel()
 	dir := t.TempDir()
 	now := time.Now().UTC()
 
@@ -2518,7 +2495,6 @@ func TestApplyHostReportKeepsPersistedIdentityFromAnotherTokenAcrossRestart(t *t
 }
 
 func TestApplyHostReportReusesTokenBindingAcrossShortFQDNAfterReload(t *testing.T) {
-	t.Parallel()
 	t.Helper()
 
 	monitor := &Monitor{
@@ -2575,7 +2551,6 @@ func TestApplyHostReportReusesTokenBindingAcrossShortFQDNAfterReload(t *testing.
 }
 
 func TestApplyHostReportDisambiguatesCollidingIdentifiersAcrossTokens(t *testing.T) {
-	t.Parallel()
 	t.Helper()
 
 	monitor := &Monitor{
@@ -2659,7 +2634,6 @@ func TestApplyHostReportDisambiguatesCollidingIdentifiersAcrossTokens(t *testing
 }
 
 func TestRemoveHostAgent_DoesNotBlockDistinctLiveHostWithSameHostname(t *testing.T) {
-	t.Parallel()
 	t.Helper()
 
 	monitor := &Monitor{
@@ -2728,7 +2702,6 @@ func TestRemoveHostAgent_DoesNotBlockDistinctLiveHostWithSameHostname(t *testing
 }
 
 func TestRemoveHostAgent_BlocksRemovedTokenMachineAfterIdentifierChurn(t *testing.T) {
-	t.Parallel()
 	t.Helper()
 
 	monitor := &Monitor{
@@ -2776,7 +2749,6 @@ func TestRemoveHostAgent_BlocksRemovedTokenMachineAfterIdentifierChurn(t *testin
 }
 
 func TestRemoveHostAgentUnbindsToken(t *testing.T) {
-	t.Parallel()
 	t.Helper()
 
 	monitor := &Monitor{
@@ -2814,7 +2786,6 @@ func TestRemoveHostAgentUnbindsToken(t *testing.T) {
 }
 
 func TestRemoveHostAgent_PreservesLinkedGuestIdentityInRemovedState(t *testing.T) {
-	t.Parallel()
 	t.Helper()
 
 	monitor := &Monitor{
@@ -2854,7 +2825,6 @@ func TestRemoveHostAgent_PreservesLinkedGuestIdentityInRemovedState(t *testing.T
 }
 
 func TestRemoveHostAgent_KeepsSharedTokenUsedByDockerRuntime(t *testing.T) {
-	t.Parallel()
 	t.Helper()
 
 	tokenID := "shared-token"
@@ -2897,7 +2867,6 @@ func TestRemoveHostAgent_KeepsSharedTokenUsedByDockerRuntime(t *testing.T) {
 }
 
 func TestApplyHostReport_PreservesPreviousTokenMetadata(t *testing.T) {
-	t.Parallel()
 	t.Helper()
 
 	lastUsed := time.Now().UTC().Add(-5 * time.Minute)
@@ -2949,7 +2918,6 @@ func TestApplyHostReport_PreservesPreviousTokenMetadata(t *testing.T) {
 }
 
 func TestApplyHostReportStoresUnraidTopology(t *testing.T) {
-	t.Parallel()
 	t.Helper()
 
 	monitor := &Monitor{
@@ -3034,7 +3002,6 @@ func TestApplyHostReportStoresUnraidTopology(t *testing.T) {
 }
 
 func TestApplyHostReportNormalizesLegacyUnraidRawStatuses(t *testing.T) {
-	t.Parallel()
 	t.Helper()
 
 	monitor := &Monitor{
@@ -3101,7 +3068,6 @@ func TestApplyHostReportNormalizesLegacyUnraidRawStatuses(t *testing.T) {
 }
 
 func TestApplyHostReportFiltersLegacyUnraidEmptySlots(t *testing.T) {
-	t.Parallel()
 	t.Helper()
 
 	monitor := &Monitor{
@@ -3191,7 +3157,6 @@ func TestLegacyUnraidEmptySlotPreservesExplicitMissingMember(t *testing.T) {
 }
 
 func TestApplyHostReportFiltersVendorManagedSystemRAIDArrays(t *testing.T) {
-	t.Parallel()
 	t.Helper()
 
 	monitor := &Monitor{
@@ -3313,7 +3278,6 @@ func TestApplyHostReportFiltersVendorManagedSystemRAIDArrays(t *testing.T) {
 // alert evaluation an unbounded RAID list: the report holds the host-agent
 // lifecycle lock until every array has been evaluated.
 func TestApplyHostReportBoundsRAIDArrays(t *testing.T) {
-	t.Parallel()
 	monitor := &Monitor{
 		state:             models.NewState(),
 		alertManager:      alerts.NewManager(),
@@ -3365,7 +3329,6 @@ func TestApplyHostReportBoundsRAIDArrays(t *testing.T) {
 }
 
 func TestApplyHostReportKeepsLocalMergerFSMounts(t *testing.T) {
-	t.Parallel()
 	t.Helper()
 
 	monitor := &Monitor{
@@ -3435,7 +3398,6 @@ func TestApplyHostReportKeepsLocalMergerFSMounts(t *testing.T) {
 }
 
 func TestApplyHostReportPersistsSMARTMetricsForAgentDisks(t *testing.T) {
-	t.Parallel()
 	t.Helper()
 
 	storeCfg := metrics.DefaultConfig(t.TempDir())
@@ -3515,7 +3477,6 @@ func TestApplyHostReportPersistsSMARTMetricsForAgentDisks(t *testing.T) {
 // charts it under the disk's serial. A disk with its own SMART reading keeps
 // it, and a spun-down member's leftover reading is not charted.
 func TestApplyHostReportChartsUnraidTemperatureOfDiskWithoutSMART(t *testing.T) {
-	t.Parallel()
 	storeCfg := metrics.DefaultConfig(t.TempDir())
 	storeCfg.WriteBufferSize = 1
 	store, err := metrics.NewStore(storeCfg)
@@ -3577,7 +3538,6 @@ func TestApplyHostReportChartsUnraidTemperatureOfDiskWithoutSMART(t *testing.T) 
 }
 
 func TestApplyHostReportPersistsAgentTemperatureMetric(t *testing.T) {
-	t.Parallel()
 	t.Helper()
 
 	storeCfg := metrics.DefaultConfig(t.TempDir())
@@ -3645,7 +3605,6 @@ func TestApplyHostReportPersistsAgentTemperatureMetric(t *testing.T) {
 // rule. The node's own Temperature, built from the same sensors, must agree
 // too, because node alerts, the node table and node history read it.
 func TestApplyHostReportChartsThePrimaryCPUTemperatureEverySurfaceShows(t *testing.T) {
-	t.Parallel()
 	for _, tc := range []struct {
 		name    string
 		sensors map[string]float64
@@ -3697,7 +3656,6 @@ func TestApplyHostReportChartsThePrimaryCPUTemperatureEverySurfaceShows(t *testi
 }
 
 func TestApplyHostReportPreservesTypedSensorSummary(t *testing.T) {
-	t.Parallel()
 	storeCfg := metrics.DefaultConfig(t.TempDir())
 	storeCfg.WriteBufferSize = 1
 	store, err := metrics.NewStore(storeCfg)
@@ -3829,7 +3787,6 @@ func TestApplyHostReportPreservesTypedSensorSummary(t *testing.T) {
 }
 
 func TestApplyHostReportPreservesPowerSensorSummary(t *testing.T) {
-	t.Parallel()
 	monitor := &Monitor{
 		state:             models.NewState(),
 		alertManager:      alerts.NewManager(),
@@ -3880,7 +3837,6 @@ func TestApplyHostReportPreservesPowerSensorSummary(t *testing.T) {
 }
 
 func TestApplyHostReportPreservesNativeSensorInventory(t *testing.T) {
-	t.Parallel()
 	monitor := &Monitor{
 		state:             models.NewState(),
 		alertManager:      alerts.NewManager(),
@@ -3978,7 +3934,6 @@ func TestApplyHostReportPreservesNativeSensorInventory(t *testing.T) {
 }
 
 func TestApplyHostReportPersistsSMARTMetricsForAgentDisksWithFallbackID(t *testing.T) {
-	t.Parallel()
 	t.Helper()
 
 	storeCfg := metrics.DefaultConfig(t.TempDir())
@@ -4047,7 +4002,6 @@ func TestApplyHostReportPersistsSMARTMetricsForAgentDisksWithFallbackID(t *testi
 }
 
 func TestApplyHostReportPersistsPhysicalDiskIOMetricsForAgentDisks(t *testing.T) {
-	t.Parallel()
 	t.Helper()
 
 	storeCfg := metrics.DefaultConfig(t.TempDir())
@@ -4151,7 +4105,6 @@ func TestApplyHostReportPersistsPhysicalDiskIOMetricsForAgentDisks(t *testing.T)
 }
 
 func TestApplyHostReportPersistsDiskIOMetricsWithoutSMART(t *testing.T) {
-	t.Parallel()
 	t.Helper()
 
 	storeCfg := metrics.DefaultConfig(t.TempDir())
@@ -4447,7 +4400,6 @@ func waitForStoredMetric(t *testing.T, store *metrics.Store, resourceType, resou
 }
 
 func TestEvaluateHostAgentsEmptyHostsList(t *testing.T) {
-	t.Parallel()
 	monitor := &Monitor{
 		state:        models.NewState(),
 		alertManager: alerts.NewManager(),
@@ -4468,7 +4420,6 @@ func TestEvaluateHostAgentsEmptyHostsList(t *testing.T) {
 }
 
 func TestEvaluateHostAgentsZeroIntervalUsesDefault(t *testing.T) {
-	t.Parallel()
 	monitor := &Monitor{
 		state:        models.NewState(),
 		alertManager: alerts.NewManager(),
@@ -4504,7 +4455,6 @@ func TestEvaluateHostAgentsZeroIntervalUsesDefault(t *testing.T) {
 }
 
 func TestEvaluateHostAgentsNegativeIntervalUsesDefault(t *testing.T) {
-	t.Parallel()
 	monitor := &Monitor{
 		state:        models.NewState(),
 		alertManager: alerts.NewManager(),
@@ -4531,7 +4481,6 @@ func TestEvaluateHostAgentsNegativeIntervalUsesDefault(t *testing.T) {
 }
 
 func TestEvaluateHostAgentsWindowClampedToMinimum(t *testing.T) {
-	t.Parallel()
 	monitor := &Monitor{
 		state:        models.NewState(),
 		alertManager: alerts.NewManager(),
@@ -4567,7 +4516,6 @@ func TestEvaluateHostAgentsWindowClampedToMinimum(t *testing.T) {
 }
 
 func TestEvaluateHostAgentsWindowClampedToMaximum(t *testing.T) {
-	t.Parallel()
 	monitor := &Monitor{
 		state:        models.NewState(),
 		alertManager: alerts.NewManager(),
@@ -4604,7 +4552,6 @@ func TestEvaluateHostAgentsWindowClampedToMaximum(t *testing.T) {
 }
 
 func TestEvaluateHostAgentsRecentLastSeenIsHealthy(t *testing.T) {
-	t.Parallel()
 	monitor := &Monitor{
 		state:        models.NewState(),
 		alertManager: alerts.NewManager(),
@@ -4640,7 +4587,6 @@ func TestEvaluateHostAgentsRecentLastSeenIsHealthy(t *testing.T) {
 }
 
 func TestEvaluateHostAgentsZeroLastSeenIsUnhealthy(t *testing.T) {
-	t.Parallel()
 	monitor := &Monitor{
 		state:        models.NewState(),
 		alertManager: alerts.NewManager(),
@@ -4673,7 +4619,6 @@ func TestEvaluateHostAgentsZeroLastSeenIsUnhealthy(t *testing.T) {
 }
 
 func TestEvaluateHostAgentsOldLastSeenIsUnhealthy(t *testing.T) {
-	t.Parallel()
 	monitor := &Monitor{
 		state:        models.NewState(),
 		alertManager: alerts.NewManager(),
@@ -4775,7 +4720,6 @@ func TestEvaluateHostAgentsNilAlertManagerOffline(t *testing.T) {
 }
 
 func TestRemoveHostAgent_ClearsConnectionHealth(t *testing.T) {
-	t.Parallel()
 	monitor := &Monitor{
 		state:             models.NewState(),
 		alertManager:      alerts.NewManager(),
@@ -4815,7 +4759,6 @@ func TestRemoveHostAgent_ClearsConnectionHealth(t *testing.T) {
 }
 
 func TestRemoveHostAgent_EmptyHostID(t *testing.T) {
-	t.Parallel()
 	monitor := &Monitor{
 		state:        models.NewState(),
 		alertManager: alerts.NewManager(),
@@ -4840,7 +4783,6 @@ func TestRemoveHostAgent_EmptyHostID(t *testing.T) {
 }
 
 func TestRemoveHostAgent_NotFound(t *testing.T) {
-	t.Parallel()
 	monitor := &Monitor{
 		state:             models.NewState(),
 		alertManager:      alerts.NewManager(),
@@ -4865,7 +4807,6 @@ func TestRemoveHostAgent_NotFound(t *testing.T) {
 }
 
 func TestRemoveHostAgent_NoTokenBinding(t *testing.T) {
-	t.Parallel()
 	monitor := &Monitor{
 		state:             models.NewState(),
 		alertManager:      alerts.NewManager(),
@@ -4920,7 +4861,6 @@ func TestRemoveHostAgent_NilAlertManager(t *testing.T) {
 }
 
 func TestRemoveHostAgent_BlocksFutureReportsUntilAllowed(t *testing.T) {
-	t.Parallel()
 	monitor := &Monitor{
 		state:             models.NewState(),
 		alertManager:      alerts.NewManager(),
@@ -4977,7 +4917,6 @@ func TestRemoveHostAgent_BlocksFutureReportsUntilAllowed(t *testing.T) {
 // path: a report presenting a token created after the removal is explicit
 // re-add intent and clears the block, while a pre-removal token stays blocked.
 func TestApplyHostReport_FreshTokenClearsRemovalBlock(t *testing.T) {
-	t.Parallel()
 	monitor := &Monitor{
 		state:             models.NewState(),
 		alertManager:      alerts.NewManager(),
@@ -5031,7 +4970,6 @@ func TestApplyHostReport_FreshTokenClearsRemovalBlock(t *testing.T) {
 // compatibility with callers that only populated the models.State mirror.
 // The production restart path is covered by TestHostAgentRemovalLifecycleSurvivesMonitorReconstruction.
 func TestAllowHostAgentReenroll_ClearsStateMirrorWithoutMemoryEntry(t *testing.T) {
-	t.Parallel()
 	monitor := &Monitor{
 		state:             models.NewState(),
 		alertManager:      alerts.NewManager(),
@@ -5062,7 +5000,6 @@ func TestAllowHostAgentReenroll_ClearsStateMirrorWithoutMemoryEntry(t *testing.T
 // clearable when a durable store is attached, or every fresh re-enroll reads
 // as already-consumed and the host can never report again.
 func TestAllowHostAgentReenroll_ClearsStateMirrorWhenDurableStoreLacksEntry(t *testing.T) {
-	t.Parallel()
 	monitor := &Monitor{
 		state:               models.NewState(),
 		alertManager:        alerts.NewManager(),
@@ -5286,7 +5223,6 @@ func TestMatchHostConfigContinuity(t *testing.T) {
 }
 
 func TestApplyHostReport_MissingHostname(t *testing.T) {
-	t.Parallel()
 	monitor := &Monitor{
 		state:             models.NewState(),
 		alertManager:      alerts.NewManager(),
@@ -5318,7 +5254,6 @@ func TestApplyHostReport_MissingHostname(t *testing.T) {
 }
 
 func TestApplyHostReport_WhitespaceHostname(t *testing.T) {
-	t.Parallel()
 	monitor := &Monitor{
 		state:             models.NewState(),
 		alertManager:      alerts.NewManager(),
@@ -5347,7 +5282,6 @@ func TestApplyHostReport_WhitespaceHostname(t *testing.T) {
 }
 
 func TestApplyHostReport_NilTokenBindingsMap(t *testing.T) {
-	t.Parallel()
 	monitor := &Monitor{
 		state:             models.NewState(),
 		alertManager:      alerts.NewManager(),
@@ -5382,7 +5316,6 @@ func TestApplyHostReport_NilTokenBindingsMap(t *testing.T) {
 }
 
 func TestApplyHostReport_FallbackIdentifier(t *testing.T) {
-	t.Parallel()
 	monitor := &Monitor{
 		state:             models.NewState(),
 		alertManager:      alerts.NewManager(),
@@ -5425,7 +5358,6 @@ func TestApplyHostReport_FallbackIdentifier(t *testing.T) {
 // still have to resolve after the pool's canonical ID drops the agent routing
 // prefix.
 func TestApplyHostReportFiresCephPoolAlertsForAgentSourcedCluster(t *testing.T) {
-	t.Parallel()
 	monitor := &Monitor{
 		state:             models.NewState(),
 		alertManager:      alerts.NewManager(),
@@ -5500,7 +5432,6 @@ func TestApplyHostReportFiresCephPoolAlertsForAgentSourcedCluster(t *testing.T) 
 }
 
 func TestApplyHostReportMergesAgentCephWithProxmoxAPICluster(t *testing.T) {
-	t.Parallel()
 	monitor := &Monitor{
 		state:             models.NewState(),
 		alertManager:      alerts.NewManager(),
@@ -5600,7 +5531,6 @@ func TestApplyHostReportMergesAgentCephWithProxmoxAPICluster(t *testing.T) {
 // manager as running while one is available, whichever agent sent the row, and
 // keep zero running when none is available. Other rows pass through unchanged.
 func TestApplyHostReportCountsStandbyCephManagersAsRunning(t *testing.T) {
-	t.Parallel()
 	cases := []struct {
 		name      string
 		available bool
@@ -5669,7 +5599,6 @@ func TestApplyHostReportCountsStandbyCephManagersAsRunning(t *testing.T) {
 // cluster's own agent reports, while a second agent of the same cluster still
 // takes over once the first stops reporting it.
 func TestApplyHostReportCephClusterStaysWithItsReporter(t *testing.T) {
-	t.Parallel()
 	const (
 		fsid      = "11111111-2222-3333-4444-555555555555"
 		otherFSID = "99999999-2222-3333-4444-555555555555"
@@ -5745,7 +5674,6 @@ func TestApplyHostReportCephClusterStaysWithItsReporter(t *testing.T) {
 }
 
 func TestApplyHostReportMapsReclaimableMemoryCache(t *testing.T) {
-	t.Parallel()
 	monitor := &Monitor{
 		state:             models.NewState(),
 		alertManager:      alerts.NewManager(),
@@ -5795,7 +5723,6 @@ func TestApplyHostReportMapsReclaimableMemoryCache(t *testing.T) {
 }
 
 func TestApplyHostReportNormalizesLegacyAgentPlatformAcceptedIngestProof(t *testing.T) {
-	t.Parallel()
 	monitor := &Monitor{
 		state:             models.NewState(),
 		alertManager:      alerts.NewManager(),
@@ -7593,7 +7520,6 @@ func TestApplyHostReportStampsTheTokenOnlyOnHostsItHolds(t *testing.T) {
 // The agent-authored privilege profile must survive ingest into model state
 // exactly, and a report without one must not invent a profile.
 func TestApplyHostReportCarriesAgentPrivilegeProfile(t *testing.T) {
-	t.Parallel()
 	report := agentshost.Report{
 		Agent: agentshost.AgentInfo{
 			ID:              "privilege-agent",
@@ -7685,7 +7611,6 @@ func TestMonitorConstructionWiresNotificationDeliveryReconciliation(t *testing.T
 }
 
 func TestApplyHostReportPreservesPoolOnlyUnraidCount(t *testing.T) {
-	t.Parallel()
 	monitor := &Monitor{
 		state: models.NewState(), alertManager: alerts.NewManager(),
 		hostTokenBindings: make(map[string]string), config: &config.Config{},
@@ -7873,7 +7798,6 @@ func TestApplyHostReportBridgeIdentity(t *testing.T) {
 
 // Explicit includes must survive the wire and both server report paths.
 func TestAgentReportsPreserveExplicitDiskIncludes(t *testing.T) {
-	t.Parallel()
 	var disks []agentshost.Disk
 	if err := json.Unmarshal([]byte(`[
  {"device":"log2ram","mountpoint":"/var/log","type":"tmpfs","totalBytes":1024,"usedBytes":768,"explicitlyIncluded":true},
@@ -8370,7 +8294,6 @@ func TestSyncUnifiedPhysicalDiskMetricsUsesSourceObservationTimeAcrossRegistryRe
 // record still present in the unified read model with an older token) and
 // asserts a fresh install token heals to the base identity.
 func TestApplyHostReportHonoursRemovalBlockWhenIdentityWouldFork(t *testing.T) {
-	t.Parallel()
 	now := time.Now().UTC()
 	const (
 		baseID    = "bf3f9ff3273346d9944c49160dc57288"
@@ -8807,7 +8730,6 @@ func TestAgentLXCMalformedPartialInventoryCannotRenewOrInvalidate(t *testing.T) 
 }
 
 func TestAgentLXCPartialWireReportReachesLinkedGuestWithoutStaleOmission(t *testing.T) {
-	t.Parallel()
 	m := newTestMonitor(t)
 	m.state.UpdateNodes([]models.Node{{ID: "node-id", Name: "node-a", Instance: "pve-a"}})
 	row := func(vmid int) agentshost.ProxmoxLXCContainer {
@@ -9802,7 +9724,6 @@ func TestPVEPollKeepsNATNodeAgentLinkThroughTheGuestPoll(t *testing.T) {
 }
 
 func TestApplyHostReportRetainsSiblingSensorsInsideMaximumLease(t *testing.T) {
-	t.Parallel()
 	monitor := newTestMonitor(t)
 	monitor.clusterSensorsCache = make(map[string]clusterSensorsCacheEntry)
 	adapter := unifiedresources.NewMonitorAdapter(unifiedresources.NewRegistry(nil))
@@ -9862,7 +9783,6 @@ func TestApplyHostReportRetainsSiblingSensorsInsideMaximumLease(t *testing.T) {
 }
 
 func TestApplyHostReportCarriesActivePeers(t *testing.T) {
-	t.Parallel()
 	monitor := newTestMonitor(t)
 	host, err := monitor.ApplyHostReport(agentshost.Report{
 		Agent: agentshost.AgentInfo{ID: "agent-peers", IntervalSeconds: 30},

@@ -13,7 +13,6 @@ import (
 )
 
 func TestApplyHostReportRejectsOversizedIdentity(t *testing.T) {
-	t.Parallel()
 	oversized := strings.Repeat("x", maxReportedIdentityBytes+1)
 
 	cases := []struct {
@@ -56,7 +55,6 @@ func TestApplyHostReportRejectsOversizedIdentity(t *testing.T) {
 }
 
 func TestApplyHostReportTruncatesTagsCustomSensorsAndDisks(t *testing.T) {
-	t.Parallel()
 	monitor := newTestMonitor(t)
 	tooManyTags := make([]string, maxReportedHostTags+5)
 	for i := range tooManyTags {
@@ -120,7 +118,6 @@ func TestValidateHostReportIdentityAcceptsBoundaryValues(t *testing.T) {
 }
 
 func TestApplyDockerReportRejectsOversizedIdentity(t *testing.T) {
-	t.Parallel()
 	oversized := strings.Repeat("x", maxReportedIdentityBytes+1)
 
 	cases := []struct {

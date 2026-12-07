@@ -12,7 +12,6 @@ import (
 // report's policy has to reach it in the form the alert compares against.
 // A report without one (an older agent) leaves the model's field empty.
 func TestApplyDockerReportCarriesContainerRestartPolicy(t *testing.T) {
-	t.Parallel()
 	monitor := newTestMonitor(t)
 	report := supersedeTestReport("agent-policy", "6.9.0", time.Now().UTC())
 	report.Containers = []agentsdocker.Container{

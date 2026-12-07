@@ -13,7 +13,6 @@ import (
 // arrives is masked and bounded again, an unknown reason is refused, and a
 // capture time from the future is brought back to the server's clock.
 func TestApplyDockerReportShapesTheFailureLogItself(t *testing.T) {
-	t.Parallel()
 	monitor := newTestMonitor(t)
 	now := time.Now().UTC()
 	report := supersedeTestReport("agent-faillog", "6.9.0", now)

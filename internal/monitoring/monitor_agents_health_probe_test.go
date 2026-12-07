@@ -13,7 +13,6 @@ import (
 // it only for a container the same report calls unhealthy, and only as one of
 // the closed codes: whatever an agent sends, no free text arrives there.
 func TestApplyDockerReportCarriesTheHealthProbeReason(t *testing.T) {
-	t.Parallel()
 	monitor := newTestMonitor(t)
 	report := supersedeTestReport("agent-probe", "6.9.0", time.Now().UTC())
 	report.Containers = []agentsdocker.Container{

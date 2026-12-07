@@ -36,7 +36,6 @@ func (c *partialNodeGuestClient) GetContainers(_ context.Context, node string) (
 }
 
 func TestPollGuestsWithFallbackRetainsOnlyFailedNodeGeneration(t *testing.T) {
-	t.Parallel()
 	monitor := newTestPVEMonitor("lab")
 	defer monitor.alertManager.Stop()
 	defer monitor.notificationMgr.Stop()

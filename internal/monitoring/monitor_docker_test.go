@@ -74,7 +74,6 @@ func TestApplyDockerReportSkipsHomeAssistantSupervisorUpdateFromOlderAgent(t *te
 }
 
 func TestApplyDockerReportSerializesConcurrentCompleteAndIncompleteReports(t *testing.T) {
-	t.Parallel()
 	monitor := newTestMonitor(t)
 	now := time.Now().UTC()
 	complete := true
@@ -149,7 +148,6 @@ func TestApplyDockerReportSerializesConcurrentCompleteAndIncompleteReports(t *te
 }
 
 func TestApplyDockerReportHigherSequenceRecoversFromFutureDatedDegradation(t *testing.T) {
-	t.Parallel()
 	monitor := newTestMonitor(t)
 	now := time.Now().UTC()
 	complete := true
@@ -206,7 +204,6 @@ func TestApplyDockerReportHigherSequenceRecoversFromFutureDatedDegradation(t *te
 }
 
 func TestApplyDockerReportDurableOrderRejectsStaleReplayAfterRestart(t *testing.T) {
-	t.Parallel()
 	metadataDir := t.TempDir()
 	monitor := newTestMonitor(t)
 	monitor.dockerReportOrderStore = config.NewDockerReportOrderStore(metadataDir, nil)
@@ -270,7 +267,6 @@ func TestApplyDockerReportDurableOrderRejectsStaleReplayAfterRestart(t *testing.
 }
 
 func TestApplyDockerReportRejectedValidationDoesNotConsumeSequence(t *testing.T) {
-	t.Parallel()
 	monitor := newTestMonitor(t)
 	monitor.dockerReportOrderStore = config.NewDockerReportOrderStore(t.TempDir(), nil)
 	now := time.Now().UTC()
@@ -298,7 +294,6 @@ func TestApplyDockerReportRejectedValidationDoesNotConsumeSequence(t *testing.T)
 }
 
 func TestApplyDockerReportTokenConflictDoesNotConsumeSequence(t *testing.T) {
-	t.Parallel()
 	monitor := newTestMonitor(t)
 	monitor.dockerReportOrderStore = config.NewDockerReportOrderStore(t.TempDir(), nil)
 	now := time.Now().UTC()
@@ -335,7 +330,6 @@ func TestApplyDockerReportTokenConflictDoesNotConsumeSequence(t *testing.T) {
 }
 
 func TestApplyDockerReportOrderPersistenceFailureDoesNotMutateState(t *testing.T) {
-	t.Parallel()
 	monitor := newTestMonitor(t)
 	blockedPath := filepath.Join(t.TempDir(), "not-a-directory")
 	if err := os.WriteFile(blockedPath, []byte("blocked"), 0o600); err != nil {
@@ -391,7 +385,6 @@ func newTestMonitor(t *testing.T) *Monitor {
 }
 
 func TestApplyDockerReportGeneratesUniqueIDsForCollidingHosts(t *testing.T) {
-	t.Parallel()
 	monitor := newTestMonitor(t)
 
 	baseTimestamp := time.Now().UTC()
@@ -481,7 +474,6 @@ func TestApplyDockerReportGeneratesUniqueIDsForCollidingHosts(t *testing.T) {
 }
 
 func TestApplyDockerReportUsesTokenToDisambiguateAgentIDCollisions(t *testing.T) {
-	t.Parallel()
 	monitor := newTestMonitor(t)
 
 	baseReport := agentsdocker.Report{
@@ -625,7 +617,6 @@ func TestApplyDockerReportSkipsMetricsHistoryInMockMode(t *testing.T) {
 }
 
 func TestApplyDockerReportIncludesContainerDiskDetails(t *testing.T) {
-	t.Parallel()
 	timestamp := time.Now().UTC()
 	oomKilled := false
 	report := agentsdocker.Report{
@@ -715,7 +706,6 @@ func TestApplyDockerReportIncludesContainerDiskDetails(t *testing.T) {
 }
 
 func TestApplyDockerReportNormalizesContainerCPUCapacity(t *testing.T) {
-	t.Parallel()
 	report := agentsdocker.Report{
 		Agent: agentsdocker.AgentInfo{
 			ID:              "agent-1",
@@ -755,7 +745,6 @@ func TestApplyDockerReportNormalizesContainerCPUCapacity(t *testing.T) {
 }
 
 func TestApplyDockerReportMigratesMetadataWhenContainerRuntimeIDChanges(t *testing.T) {
-	t.Parallel()
 	monitor := newTestMonitor(t)
 
 	baseTimestamp := time.Now().UTC()
@@ -809,7 +798,6 @@ func TestApplyDockerReportMigratesMetadataWhenContainerRuntimeIDChanges(t *testi
 }
 
 func TestApplyDockerReportMigratesGuestMetadataToStableContainerName(t *testing.T) {
-	t.Parallel()
 	monitor := newTestMonitor(t)
 
 	baseTimestamp := time.Now().UTC()
@@ -1008,7 +996,6 @@ func TestDockerContainerStableMetadataMovesFailClosedOnAmbiguousNames(t *testing
 }
 
 func TestMigrateDockerContainerMetadataForRenamedContainersPreservesNameSwapOwnership(t *testing.T) {
-	t.Parallel()
 	monitor := newTestMonitor(t)
 	hostID := "docker-host-swap"
 	if err := monitor.guestMetadataStore.Set(
@@ -1045,7 +1032,6 @@ func TestMigrateDockerContainerMetadataForRenamedContainersPreservesNameSwapOwne
 }
 
 func TestMigrateDockerContainerMetadataForRenamedContainersPreservesExistingDestination(t *testing.T) {
-	t.Parallel()
 	monitor := newTestMonitor(t)
 	hostID := "docker-host-destination"
 	oldKey := dockerAppContainerMetadataKey(hostID, "old-name")
@@ -1076,7 +1062,6 @@ func TestMigrateDockerContainerMetadataForRenamedContainersPreservesExistingDest
 }
 
 func TestApplyDockerReportFoldsRuntimeKeyDockerMetadataIntoStableGuestKey(t *testing.T) {
-	t.Parallel()
 	monitor := newTestMonitor(t)
 
 	baseTimestamp := time.Now().UTC()
@@ -1141,7 +1126,6 @@ func TestApplyDockerReportFoldsRuntimeKeyDockerMetadataIntoStableGuestKey(t *tes
 }
 
 func TestApplyDockerReportKeepsClearedStableGuestKeyOverRuntimeDockerMetadata(t *testing.T) {
-	t.Parallel()
 	monitor := newTestMonitor(t)
 
 	baseTimestamp := time.Now().UTC()
@@ -1210,7 +1194,6 @@ func TestApplyDockerReportKeepsClearedStableGuestKeyOverRuntimeDockerMetadata(t 
 }
 
 func TestApplyDockerReportSkipsMetadataMigrationForAmbiguousContainerNames(t *testing.T) {
-	t.Parallel()
 	monitor := newTestMonitor(t)
 
 	baseTimestamp := time.Now().UTC()
@@ -1259,7 +1242,6 @@ func TestApplyDockerReportSkipsMetadataMigrationForAmbiguousContainerNames(t *te
 }
 
 func TestApplyDockerMetadataToUnifiedResourcesAddsContainerCustomURL(t *testing.T) {
-	t.Parallel()
 	monitor := newTestMonitor(t)
 	if err := monitor.dockerMetadataStore.Set("docker-host-1:container:container-new", &config.DockerMetadata{
 		CustomURL: " https://app.internal ",
@@ -1288,7 +1270,6 @@ func TestApplyDockerMetadataToUnifiedResourcesAddsContainerCustomURL(t *testing.
 }
 
 func TestApplyDockerMetadataToUnifiedResourcesPrefersCanonicalMetadataOverStaleResourceURL(t *testing.T) {
-	t.Parallel()
 	monitor := newTestMonitor(t)
 	if err := monitor.dockerMetadataStore.Set("docker-host-1:container:container-new", &config.DockerMetadata{
 		CustomURL: "https://metadata.internal",
@@ -1315,7 +1296,6 @@ func TestApplyDockerMetadataToUnifiedResourcesPrefersCanonicalMetadataOverStaleR
 }
 
 func TestApplyDockerMetadataToUnifiedResourcesUsesStableDockerMetadata(t *testing.T) {
-	t.Parallel()
 	monitor := newTestMonitor(t)
 	if err := monitor.dockerMetadataStore.Set("docker-host-1:container-name:app", &config.DockerMetadata{
 		CustomURL: "https://stable-docker.internal",
@@ -1342,7 +1322,6 @@ func TestApplyDockerMetadataToUnifiedResourcesUsesStableDockerMetadata(t *testin
 }
 
 func TestApplyDockerMetadataToUnifiedResourcesStableGuestMetadataBlocksLegacyFallback(t *testing.T) {
-	t.Parallel()
 	monitor := newTestMonitor(t)
 	if err := monitor.guestMetadataStore.Set(dockerAppContainerMetadataKey("docker-host-1", "app"), &config.GuestMetadata{
 		CustomURL: "",
@@ -1374,7 +1353,6 @@ func TestApplyDockerMetadataToUnifiedResourcesStableGuestMetadataBlocksLegacyFal
 }
 
 func TestApplyPersistedMetadataToUnifiedResourcesMigratesKubernetesURLToStableLogicalIdentity(t *testing.T) {
-	t.Parallel()
 	monitor := newTestMonitor(t)
 	legacyPodID := "k8s:cluster-a:pod:pod-uid-old"
 	if err := monitor.guestMetadataStore.Set(legacyPodID, &config.GuestMetadata{
@@ -1467,7 +1445,6 @@ func TestApplyPersistedMetadataToUnifiedResourcesMigratesKubernetesURLToStableLo
 }
 
 func TestApplyPersistedMetadataToUnifiedResourcesMigratesKubernetesControllersToStableLogicalIdentity(t *testing.T) {
-	t.Parallel()
 	for _, testCase := range []struct {
 		name         string
 		resourceType unifiedresources.ResourceType
@@ -1520,7 +1497,6 @@ func TestApplyPersistedMetadataToUnifiedResourcesMigratesKubernetesControllersTo
 }
 
 func TestApplyPersistedMetadataToUnifiedResourcesKubernetesStableClearBlocksLegacyFallback(t *testing.T) {
-	t.Parallel()
 	monitor := newTestMonitor(t)
 	resource := unifiedresources.Resource{
 		ID:   "resource:pod:current",
@@ -1550,7 +1526,6 @@ func TestApplyPersistedMetadataToUnifiedResourcesKubernetesStableClearBlocksLega
 }
 
 func TestApplyDockerReportComputesContainerNetworkAndDiskRates(t *testing.T) {
-	t.Parallel()
 	monitor := newTestMonitor(t)
 	baseTime := time.Now().UTC()
 
@@ -1636,7 +1611,6 @@ func TestApplyDockerReportComputesContainerNetworkAndDiskRates(t *testing.T) {
 }
 
 func TestApplyDockerReportPodmanRuntimeMetadata(t *testing.T) {
-	t.Parallel()
 	monitor := newTestMonitor(t)
 
 	report := agentsdocker.Report{
@@ -1675,7 +1649,6 @@ func TestApplyDockerReportPodmanRuntimeMetadata(t *testing.T) {
 }
 
 func TestApplyDockerReportDerivesDockerSecurityPosture(t *testing.T) {
-	t.Parallel()
 	monitor := newTestMonitor(t)
 
 	report := agentsdocker.Report{
@@ -2174,7 +2147,6 @@ func TestConvertDockerServices(t *testing.T) {
 }
 
 func TestApplyDockerReport_MissingIdentifier(t *testing.T) {
-	t.Parallel()
 	monitor := newTestMonitor(t)
 
 	// Report with no agent ID and no hostname - should fail
@@ -2198,7 +2170,6 @@ func TestApplyDockerReport_MissingIdentifier(t *testing.T) {
 }
 
 func TestApplyDockerReport_RemovedHostRejection(t *testing.T) {
-	t.Parallel()
 	monitor := newTestMonitor(t)
 
 	// Mark host as removed
@@ -2228,7 +2199,6 @@ func TestApplyDockerReport_RemovedHostRejection(t *testing.T) {
 }
 
 func TestApplyDockerReport_TokenBoundToDifferentAgent(t *testing.T) {
-	t.Parallel()
 	monitor := newTestMonitor(t)
 
 	tokenID := "shared-token"
@@ -2263,7 +2233,6 @@ func TestApplyDockerReport_TokenBoundToDifferentAgent(t *testing.T) {
 }
 
 func TestApplyDockerReport_MissingHostname(t *testing.T) {
-	t.Parallel()
 	monitor := newTestMonitor(t)
 
 	// Report with agent ID but no hostname
@@ -2287,7 +2256,6 @@ func TestApplyDockerReport_MissingHostname(t *testing.T) {
 }
 
 func TestApplyDockerReport_ReconnectWithoutMachineID(t *testing.T) {
-	t.Parallel()
 	monitor := newTestMonitor(t)
 
 	// Report with NO AgentID and NO MachineID, but valid Hostname.
@@ -2330,7 +2298,6 @@ func TestApplyDockerReport_ReconnectWithoutMachineID(t *testing.T) {
 }
 
 func TestApplyDockerReport_SameHostnameDifferentTokens(t *testing.T) {
-	t.Parallel()
 	monitor := newTestMonitor(t)
 
 	// Two agents with the same hostname but different tokens should be treated as DIFFERENT hosts.
@@ -2793,7 +2760,6 @@ func assertProbedDockerRow(t *testing.T, monitor *Monitor, rowID, agentID, conta
 }
 
 func TestApplyDockerReport_ProbedGuestsSharingANameKeepTheirOwnRows(t *testing.T) {
-	t.Parallel()
 	for _, tc := range []struct {
 		name          string
 		first, second probedDockerGuest
@@ -2854,7 +2820,6 @@ func TestApplyDockerReport_ProbedGuestsSharingANameKeepTheirOwnRows(t *testing.T
 // and everything keyed on its ID stay with it. A guest elsewhere reusing the name
 // and VMID is still another guest.
 func TestApplyDockerReport_ProbedGuestKeepsItsRowWhenItChangesNode(t *testing.T) {
-	t.Parallel()
 	monitor := newTestMonitor(t)
 	base := time.Now().UTC()
 	before := probedDockerGuest{"lab", "pve1", 200}
@@ -2889,7 +2854,6 @@ func TestApplyDockerReport_ProbedGuestKeepsItsRowWhenItChangesNode(t *testing.T)
 }
 
 func TestApplyDockerReport_ProbedGuestKeepsItsRowWhenRenamed(t *testing.T) {
-	t.Parallel()
 	monitor := newTestMonitor(t)
 	base := time.Now().UTC()
 	guest := probedDockerGuest{"lab", "pve1", 200}
@@ -2913,7 +2877,6 @@ func TestApplyDockerReport_ProbedGuestKeepsItsRowWhenRenamed(t *testing.T) {
 // Agents reporting without a token (an install with no auth configured) reach the
 // same hostname match, so a row must not move between a guest and an agent there.
 func TestApplyDockerReport_TokenlessAgentAndProbedGuestKeepSeparateRows(t *testing.T) {
-	t.Parallel()
 	guest := probedDockerGuest{"lab", "pve1", 200}
 	agentReport := func(at time.Time) agentsdocker.Report {
 		return agentsdocker.Report{
@@ -2973,7 +2936,6 @@ func TestApplyDockerReport_TokenlessAgentAndProbedGuestKeepSeparateRows(t *testi
 // A token holder choosing an agent ID that names a guest does not get that guest's
 // row, on its current node or on another one.
 func TestApplyDockerReport_TokenDoesNotTakeAProbedGuestsRow(t *testing.T) {
-	t.Parallel()
 	monitor := newTestMonitor(t)
 	base := time.Now().UTC()
 	guest := probedDockerGuest{"lab", "pve1", 200}
@@ -2995,7 +2957,6 @@ func TestApplyDockerReport_TokenDoesNotTakeAProbedGuestsRow(t *testing.T) {
 }
 
 func TestApplyDockerReport_ProbedGuestDoesNotTakeARowHoldingAToken(t *testing.T) {
-	t.Parallel()
 	monitor := newTestMonitor(t)
 	base := time.Now().UTC()
 	claimed := probedDockerGuest{"lab", "pve1", 200}
@@ -3017,7 +2978,6 @@ func TestApplyDockerReport_ProbedGuestDoesNotTakeARowHoldingAToken(t *testing.T)
 }
 
 func TestRemoveDockerHost_BlocksOnlyThatProbedGuest(t *testing.T) {
-	t.Parallel()
 	monitor := newTestMonitor(t)
 	base := time.Now().UTC()
 	removed := probedDockerGuest{"lab", "pve1", 200}
@@ -3054,7 +3014,6 @@ func TestRemoveDockerHost_BlocksOnlyThatProbedGuest(t *testing.T) {
 // Removal follows the guest across nodes: its row can hold an ID naming the node
 // it left, and a guest removed before a migration stays removed after it.
 func TestRemoveDockerHost_BlockFollowsAProbedGuestAcrossNodes(t *testing.T) {
-	t.Parallel()
 	before := probedDockerGuest{"lab", "pve1", 200}
 	after := probedDockerGuest{"lab", "pve2", 200}
 	elsewhere := probedDockerGuest{"site", "pve2", 200}

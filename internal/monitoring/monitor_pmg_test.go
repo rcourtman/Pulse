@@ -610,7 +610,6 @@ func TestPMGReadErrorStaysBoundedForManyMembers(t *testing.T) {
 }
 
 func TestPMGCollectionCancelledAndUnknown(t *testing.T) {
-	t.Parallel()
 	m := pmgScopeMonitor(allPMGScope())
 	f := &pmgScopeFixture{calls: map[string]int{}}
 	ctx, cancel := context.WithCancel(context.Background())
@@ -678,7 +677,6 @@ func pollPMGIssue2960(t *testing.T, clusterStatus func(w http.ResponseWriter)) (
 // Issue #2960: PMG 9 sends the cluster id as a string. The cluster read must
 // still succeed, so backups come from the node PMG names, not the connection.
 func TestPollPMGInstanceAcceptsStringClusterID(t *testing.T) {
-	t.Parallel()
 	mon, backupPaths := pollPMGIssue2960(t, func(w http.ResponseWriter) {
 		fmt.Fprint(w, `{"data":[{"cid":"1","name":"pmg-01","type":"master","ip":"10.0.0.5"}]}`)
 	})
@@ -699,7 +697,6 @@ func TestPollPMGInstanceAcceptsStringClusterID(t *testing.T) {
 // Issue #2960: after a failed cluster read the connection's display name is
 // not a node, so Pulse must not request backups with it.
 func TestPollPMGInstanceDoesNotGuessNodeAfterFailedClusterRead(t *testing.T) {
-	t.Parallel()
 	_, backupPaths := pollPMGIssue2960(t, func(w http.ResponseWriter) {
 		w.WriteHeader(http.StatusInternalServerError)
 		fmt.Fprint(w, `{"message":"cluster status unavailable","data":null}`)
@@ -713,7 +710,6 @@ func TestPollPMGInstanceDoesNotGuessNodeAfterFailedClusterRead(t *testing.T) {
 // A PMG that answers with no cluster entries keeps the connection-name
 // fallback some standalone installs rely on.
 func TestPollPMGInstanceKeepsNameFallbackForEmptyCluster(t *testing.T) {
-	t.Parallel()
 	_, backupPaths := pollPMGIssue2960(t, func(w http.ResponseWriter) {
 		fmt.Fprint(w, `{"data":[]}`)
 	})

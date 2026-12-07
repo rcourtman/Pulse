@@ -812,7 +812,6 @@ func TestMonitor_GetState_NilStateReturnsEmptySnapshot(t *testing.T) {
 }
 
 func TestPollPVEInstance(t *testing.T) {
-	t.Parallel()
 	// Setup Monitor
 	m := &Monitor{
 		config: &config.Config{
@@ -911,7 +910,6 @@ func TestPollPVEInstance(t *testing.T) {
 }
 
 func TestMonitor_MetricsGetters(t *testing.T) {
-	t.Parallel()
 	m := &Monitor{
 		metricsHistory: NewMetricsHistory(100, time.Hour),
 		alertManager:   alerts.NewManager(),
@@ -999,7 +997,6 @@ func TestMonitor_AuthFailures(t *testing.T) {
 }
 
 func TestMonitor_EvaluateAgents(t *testing.T) {
-	t.Parallel()
 	m := &Monitor{
 		state:        models.NewState(),
 		alertManager: alerts.NewManager(),

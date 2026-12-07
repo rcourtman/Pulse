@@ -14,7 +14,6 @@ import (
 // traffic goes. The report's value has to reach the model unchanged, and a
 // report without one (an older agent) must leave the field empty.
 func TestApplyDockerReportCarriesContainerNetworkMode(t *testing.T) {
-	t.Parallel()
 	monitor := newTestMonitor(t)
 	vpnID := strings.Repeat("ab", 32)
 	report := supersedeTestReport("agent-netmode", "6.9.0", time.Now().UTC())

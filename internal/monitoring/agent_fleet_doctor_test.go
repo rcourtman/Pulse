@@ -526,7 +526,6 @@ func TestAgentFleetDiagnosticsSurfacesTypedPrivilegeHelperDegradation(t *testing
 }
 
 func TestAgentFleetDiagnosticsTracksDockerOnlyHelperFailureAndRecovery(t *testing.T) {
-	t.Parallel()
 	now := time.Now().UTC()
 	monitor := newTestMonitor(t)
 	complete := true

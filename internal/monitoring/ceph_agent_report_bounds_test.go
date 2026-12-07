@@ -27,7 +27,6 @@ func agentCephReport(hostname, fsid string, pools int) agentshost.Report {
 // Every Ceph pool of a host report becomes a storage resource, so the report
 // must not choose how many there are.
 func TestApplyHostReportBoundsCephPools(t *testing.T) {
-	t.Parallel()
 	monitor := newTestMonitor(t)
 
 	host, err := monitor.ApplyHostReport(agentCephReport("lab", "lab-fsid", maxAgentCephPools+1), nil)
@@ -50,7 +49,6 @@ func TestApplyHostReportBoundsCephPools(t *testing.T) {
 // record it wrote before instead of adding a cluster and its pools to state
 // for good, and the record goes with the host when the host is removed.
 func TestApplyHostReportCephClusterReplacesTheHostsEarlierCluster(t *testing.T) {
-	t.Parallel()
 	monitor := newTestMonitor(t)
 	monitor.state.UpdateCephClustersForInstance("pve", []models.CephCluster{{ID: "pve-ceph", FSID: "pve-fsid", Name: "pve Ceph"}})
 

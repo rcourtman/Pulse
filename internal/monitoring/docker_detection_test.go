@@ -615,7 +615,6 @@ func (m *mockDockerInventoryCollector) CollectDockerInventory(ctx context.Contex
 }
 
 func TestMonitorCollectProxmoxGuestDockerInventory_AppliesDockerReport(t *testing.T) {
-	t.Parallel()
 	monitor := newTestMonitor(t)
 	collector := &mockDockerInventoryCollector{
 		reports: map[int]agentsdocker.Report{
@@ -662,7 +661,6 @@ func TestMonitorCollectProxmoxGuestDockerInventory_AppliesDockerReport(t *testin
 }
 
 func TestMonitorCollectProxmoxGuestDockerInventory_RefusesEmptyOverwriteOfPopulatedHost(t *testing.T) {
-	t.Parallel()
 	monitor := newTestMonitor(t)
 
 	// First poll populates the docker host with one container.
@@ -729,7 +727,6 @@ func TestMonitorCollectProxmoxGuestDockerInventory_RefusesEmptyOverwriteOfPopula
 }
 
 func TestMonitorCollectProxmoxGuestDockerInventory_AppliesFirstZeroContainerReport(t *testing.T) {
-	t.Parallel()
 	monitor := newTestMonitor(t)
 	collector := &mockDockerInventoryCollector{
 		reports: map[int]agentsdocker.Report{
@@ -762,7 +759,6 @@ func TestMonitorCollectProxmoxGuestDockerInventory_AppliesFirstZeroContainerRepo
 }
 
 func TestMonitorCollectProxmoxGuestDockerInventory_SkipsLinkedGuestLocalAgent(t *testing.T) {
-	t.Parallel()
 	monitor := newTestMonitor(t)
 	monitor.state.UpsertHost(models.Host{
 		ID:                "host-agent-101",
