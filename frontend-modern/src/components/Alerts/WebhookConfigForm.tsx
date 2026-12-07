@@ -121,7 +121,7 @@ export function WebhookConfigForm(props: WebhookConfigFormProps) {
             type="button"
             aria-expanded={props.showServiceDropdown()}
             onClick={() => props.setShowServiceDropdown((open) => !open)}
-            class="min-h-11 rounded-xs text-sm text-blue-600 hover:text-blue-700 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0 dark:text-blue-400"
+            class="min-h-11 rounded-xs text-sm text-blue-700 hover:text-blue-800 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0 dark:text-blue-300 dark:hover:text-blue-200"
           >
             {getAlertWebhookServiceLabelFromTemplates(props.formData().service, props.templates())}{' '}
             →

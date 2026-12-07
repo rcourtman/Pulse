@@ -261,7 +261,7 @@ export function getAlertIncidentEventFilterLabelClass(
     return 'mr-1 text-xs font-medium text-muted';
   }
 
-  return 'uppercase tracking-wide text-[9px] text-muted';
+  return 'uppercase tracking-wide text-[11px] font-medium text-muted';
 }
 
 export function getAlertIncidentEventFilterActionButtonClass(): string {
