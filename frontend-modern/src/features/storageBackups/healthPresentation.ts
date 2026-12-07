@@ -19,13 +19,13 @@ const STORAGE_HEALTH_PRESENTATION: Record<NormalizedHealth, StorageHealthPresent
     label: 'Warning',
     variant: 'warning',
     dotClass: 'bg-yellow-500',
-    countClass: 'text-yellow-600 dark:text-yellow-400',
+    countClass: 'text-amber-700 dark:text-amber-300',
   },
   critical: {
     label: 'Critical',
     variant: 'danger',
     dotClass: 'bg-red-500',
-    countClass: 'text-red-600 dark:text-red-400',
+    countClass: 'text-red-700 dark:text-red-300',
   },
   offline: {
     label: 'Offline',

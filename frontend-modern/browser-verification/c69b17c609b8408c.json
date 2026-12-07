@@ -1,0 +1,70 @@
+{
+  "version": 1,
+  "base_sha": "80c0fc27fc1bf1939f9ae3abd3f5b3c107a57dd9",
+  "verified_at": "2026-12-07T07:05:00Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Storage/DiskList.tsx",
+    "frontend-modern/src/components/Storage/Storage.tsx",
+    "frontend-modern/src/components/Storage/StorageContentCard.tsx",
+    "frontend-modern/src/components/Storage/StoragePoolsTable.tsx",
+    "frontend-modern/src/components/Storage/useStoragePageModel.ts",
+    "frontend-modern/src/features/storageBackups/diskPresentation.ts",
+    "frontend-modern/src/features/storageBackups/healthPresentation.ts",
+    "frontend-modern/src/features/storageBackups/storageCapacityDeltaPresentation.ts",
+    "frontend-modern/src/features/storageBackups/storageDomain.ts",
+    "frontend-modern/src/features/storageBackups/storagePagePresentation.ts",
+    "frontend-modern/src/features/storageBackups/storagePoolDetailPresentation.ts",
+    "frontend-modern/src/features/truenas/TrueNASStorageTopologyTable.tsx",
+    "frontend-modern/src/utils/temperature.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Storage/DiskList.tsx": "a3c0243a3a270d519141d54820013732b88915d2d327b8a2877fbd507528ce6b",
+    "frontend-modern/src/components/Storage/Storage.tsx": "347e2b200f297dd380a522c8ec83024b9925220fffd73710a952a4fbc03e731a",
+    "frontend-modern/src/components/Storage/StorageContentCard.tsx": "37dd44051e1b4cc278b079afe3561e2f1a3e8a9a8fee39bf666d232d11b661a3",
+    "frontend-modern/src/components/Storage/StoragePoolsTable.tsx": "ba5136603ca6602da838e678214da4707cd6af87a1a38b00a750d64338174a06",
+    "frontend-modern/src/components/Storage/useStoragePageModel.ts": "fd24c9cfa518d5ac84639042c292482a087afef34a5ab9966fd3b70f53e0a9eb",
+    "frontend-modern/src/features/storageBackups/diskPresentation.ts": "50ae1cd02ef1047b0855148aa523c2ca9a1a6e89a97f3a82e5b1d57298d814f6",
+    "frontend-modern/src/features/storageBackups/healthPresentation.ts": "869449e755759ad5c85eafdb0d81ea17cdb1edec5f7d57d82da1078b01b17b5b",
+    "frontend-modern/src/features/storageBackups/storageCapacityDeltaPresentation.ts": "444cbf1bfd40147612c49a78be5e1ccd5f04f793cf236e574843ce3f9872a3fb",
+    "frontend-modern/src/features/storageBackups/storageDomain.ts": "58d6e2f20310b41f4ae9c6c8b7a2effa5fb7dc6fae458c4147d16244d7ee22b1",
+    "frontend-modern/src/features/storageBackups/storagePagePresentation.ts": "3528c3d78ad75cbd6b7366e8f9d056dcaab1563135cb996a1ce368cde181f03d",
+    "frontend-modern/src/features/storageBackups/storagePoolDetailPresentation.ts": "448b1f6801e8bec0dc0ff4bca24e47c0fc22442a4aed831d73831fc7493746e6",
+    "frontend-modern/src/features/truenas/TrueNASStorageTopologyTable.tsx": "efa8a8ef20cc17bed7355ea96c015fdb836bba9b0ffc3f624eb920f1a88c565e",
+    "frontend-modern/src/utils/temperature.ts": "330bd57f407218b89489396602369f5677313c4cc80fd7d1576969fdb8b8810e"
+  },
+  "routes": [
+    "/proxmox/storage?group=node",
+    "/proxmox/storage",
+    "/proxmox/storage?tab=disks",
+    "/proxmox/storage?tab=disks&status=warning",
+    "/truenas/storage?kind=disks",
+    "/proxmox"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 900
+    }
+  ],
+  "states": [
+    "Matched before (8bd15f9724) and after (80c0fc27fc) production builds verified in headless Chromium via pulse-worker-browser at 1440x900 desktop and 390x900 mobile in light and dark themes (60 PNGs captured and visually inspected via native image viewing; 0 console errors, 0 page errors, 0px horizontal overflow)",
+    "/proxmox/storage?group=node: pve-cool group warning count (1) and 24h storage capacity deltas (+20.0 GB, +28.3 GB amber; -12.2 GB sky) upgraded from 600 to WCAG AA 700 light shades while preserving dark 300 shades",
+    "/proxmox/storage: filtered zero-match empty state (zzznomatch) displays inline Reset filters button on desktop and mobile in light and dark themes",
+    "/proxmox/storage?tab=disks: wearout (88%, 35%, 12%) and temperature readings (42C, 52C, 76C) upgraded from 600/400 to WCAG AA 700/300 shades; filtered zero-match empty state displays centered Reset filters without spurious locked platform-source text",
+    "/truenas/storage?kind=disks: Endurance header widened from 54px clipped ENDURANC (46px clientWidth vs 55px scrollWidth) to 91px complete ENDURANCE (83px clientWidth === 83px scrollWidth, 0px clip) at 390x900 and 132px on 1440x900 with balanced 72px Temp",
+    "/proxmox: Proxmox nodes table (1440x900) and expanded pve-hot NodeDrawerOverview (390x900) confirm global temperature.ts 600->700 light and 400->300 dark upgrades across 42C normal, 67C warning, and 86C critical readings",
+    "/proxmox/storage?tab=disks&status=warning with zero disks and configured Proxmox nodes: before showed bogus No Proxmox nodes configured fallback without Reset filters; after hides setup fallback behind Reset filters, and clicking Reset filters clears status=warning and restores the Physical disk monitoring requirements card"
+  ],
+  "interactions": [
+    "Typed zzznomatch on /proxmox/storage across all 4 viewport/theme combinations, clicked inline Reset filters, and verified all 4 pool rows restored",
+    "Typed zzznomatch on /proxmox/storage?tab=disks across all 4 viewport/theme combinations, clicked inline Reset filters, and verified all 3 physical disk rows restored",
+    "Expanded pve-hot detail drawer via button[aria-expanded] on /proxmox at 390x900 in light and dark themes to inspect upgraded temperature.ts readings in NodeDrawerOverview",
+    "Loaded /proxmox/storage?tab=disks&node=node-pve-cool with zero disks to confirm coerceSelectedStorageNodeId clears the node filter and renders Physical disk monitoring requirements without a dead Reset filters button",
+    "Loaded /proxmox/storage?tab=disks&status=warning with zero disks across all 4 viewport/theme combinations, clicked inline Reset filters, and verified transition from filtered empty state to Physical disk monitoring requirements card"
+  ]
+}

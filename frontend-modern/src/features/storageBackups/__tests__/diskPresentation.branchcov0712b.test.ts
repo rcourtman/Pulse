@@ -331,7 +331,7 @@ describe('getPhysicalDiskLifeTextClass (branchcov2)', () => {
 
   it('returns the critical class for wearout 0 on an SSD (no endurance remaining)', () => {
     expect(getPhysicalDiskLifeTextClass(makeDiskData({ wearout: 0, type: 'ssd' }))).toBe(
-      'text-red-600 dark:text-red-400',
+      'text-red-700 dark:text-red-300',
     );
   });
 
@@ -343,25 +343,25 @@ describe('getPhysicalDiskLifeTextClass (branchcov2)', () => {
 
   it('returns the red class for wearout just below 20', () => {
     expect(getPhysicalDiskLifeTextClass(makeDiskData({ wearout: 19 }))).toBe(
-      'text-red-600 dark:text-red-400',
+      'text-red-700 dark:text-red-300',
     );
   });
 
   it('returns the amber class at the wearout=20 boundary (< 20 is false, < 50 true)', () => {
     expect(getPhysicalDiskLifeTextClass(makeDiskData({ wearout: 20 }))).toBe(
-      'text-amber-600 dark:text-amber-400',
+      'text-amber-700 dark:text-amber-300',
     );
   });
 
   it('returns the amber class for wearout just below 50', () => {
     expect(getPhysicalDiskLifeTextClass(makeDiskData({ wearout: 49 }))).toBe(
-      'text-amber-600 dark:text-amber-400',
+      'text-amber-700 dark:text-amber-300',
     );
   });
 
   it('returns the green class at the wearout=50 boundary (< 50 is false)', () => {
     expect(getPhysicalDiskLifeTextClass(makeDiskData({ wearout: 50 }))).toBe(
-      'text-green-600 dark:text-green-400',
+      'text-green-700 dark:text-green-300',
     );
   });
 });
