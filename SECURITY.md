@@ -478,11 +478,25 @@ discarding state. Do not test exposure by making a public export.
   - Security status reflects whether persistent audit logging is active (Pulse Pro)
 
 ### What's Encrypted in Exports
-The entire configuration bundle is passphrase-encrypted, including node and
-PBS credentials, email passwords, webhook authentication, hostnames, addresses,
-thresholds, alert rules and schedules. The response's `status` wrapper is not
-encrypted. Encryption is not redaction: anyone with the bundle and passphrase
-can recover the included credentials and infrastructure details.
+The entire configuration bundle is passphrase-encrypted, including Proxmox VE,
+PBS, and PMG connections and credentials, email passwords, webhook
+authentication, Apprise and external dead-man watchdog settings, system
+settings, alert rules, overrides, intent policies and schedules, guest
+metadata, **SSO provider configuration (including client secrets)**, and
+**API-token records** (hashes, scopes, and organization bindings). TrueNAS,
+vSphere, and Machine Availability connections, local login credentials,
+history, and agent enrolment state are not included (see
+[configuration-transfer scope](docs/MIGRATION.md#configuration-transfer)). The
+response's `status` wrapper is not encrypted. Encryption is not redaction:
+anyone with the bundle and passphrase can recover the included credentials and
+infrastructure details.
+
+Restoring API-token records and SSO configuration on import requires
+instance-wide authority (an instance administrator session or an unbound or
+`default`-bound `*` API token). When a non-instance organization administrator
+or a narrower `settings:write` token imports a bundle, Pulse restores the other
+included sections, leaves destination API tokens and SSO configuration
+unchanged, and returns `"accessCredentialsRestored": false`.
 
 ## Authentication Workflows
 
@@ -513,8 +527,7 @@ See `docs/OIDC.md` for OIDC and SAML configuration, and `docs/PROXY_AUTH.md` for
 5. Security is enabled immediately (no restart needed).
 
 This automatically:
-- Hashes the password you chose
-- Hashes it with bcrypt (cost factor 12)
+- Hashes the password you chose with bcrypt (cost factor 12)
 - Creates secure API token (SHA3-256 hashed, raw token shown once)
 - For systemd: Configures systemd with hashed credentials
 - For Docker: Saves to `/data/.env` with hashed credentials (properly quoted to prevent shell expansion)
@@ -696,6 +709,15 @@ API tokens can be scoped to limit access. Available canonical scopes:
 | `relay:mobile:access` | Existing paired Pulse Mobile channel access until retirement on 31 March 2027 |
 
 Endpoints enforce scope checks before processing. A token without the required scope receives `403 Forbidden`.
+
+**Organization binding boundary:** In multi-organization deployments, API tokens
+bound to a non-default organization are also refused with `403 Forbidden` on
+instance-wide security and system routes (`POST /api/security/reset-lockout`,
+`/api/security/tokens`, `/api/security/sso/providers`, `/api/system/settings`,
+`/api/system/settings/update`, `/api/logs/level`, `/api/updates/status`, and
+`/api/settings/relay`), even when they carry `settings:read` or
+`settings:write`. Use an instance-wide (unbound or `default`-bound) token or an
+instance administrator session for those routes.
 
 ### Auto-Registration Security
 
@@ -944,9 +966,11 @@ security audit, and absence from one excerpt is not proof that no secret leaked.
 ### Manual Recovery (Admin)
 Administrators with API access can manually reset a temporary lockout; this does
 not reset a password or bypass SSO. First [prepare the private header file and
-define `pulse_api`](#usage) in the same Bash session, using a `settings:write`
-token. Session-authenticated API requests also require CSRF protection; do not
-copy a session cookie into a command.
+define `pulse_api`](#usage) in the same Bash session, using an instance-wide
+(unbound or `default`-bound) `settings:write` token. Tokens bound to a
+non-default organization are refused with HTTP `403`. Session-authenticated API
+requests also require CSRF protection. Do not copy a session cookie into a
+command.
 
 Choose **one** request for the affected identifier and replace its placeholder
 locally. A username and client IP have separate counters; resetting one does
@@ -977,7 +1001,7 @@ JSON
 **Export blocked?** Check the [transfer access and direct-loopback requirements](#exportimport-protection). Do not enable unprotected network export just to clear an error.<br>
 **Rate limited?** Wait 1 minute and try again  
 **Can't login?** Check `PULSE_AUTH_USER` and `PULSE_AUTH_PASS` environment variables  
-**API access denied?** Verify the token you supplied matches one of the values created in *Settings → Security → API Access* (use the original token, not the hash)<br>
+**API access denied?** Verify the token you supplied matches one of the values created in *Settings → Security → API Access* (use the original token, not the hash), and confirm it carries the route's required scope and organization binding (a token bound to a non-default organization receives `403` on instance-wide security and system routes)<br>
 **CORS errors?** Configure Allowed Origins in the UI or set `ALLOWED_ORIGINS` for your domain  
 **Forgot password?** Follow the [deployment-specific recovery guide](docs/TROUBLESHOOTING.md#i-forgot-my-password). Deployment-managed credentials and identity-provider accounts need their own recovery path; deleting `.env` is not a universal reset.
 
