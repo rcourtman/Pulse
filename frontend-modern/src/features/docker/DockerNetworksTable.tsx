@@ -14,6 +14,7 @@ import {
   PlatformResponsiveTableLabel,
   type PlatformTableFilterOption,
   PlatformTableEmptyState,
+  PlatformTableResetFiltersButton,
   PlatformTableToolbar,
   createPlatformTableFilterState,
   getPlatformTableCellClassForKind,
@@ -511,7 +512,14 @@ const AttachmentDetail: Component<{ rows: readonly DockerNetworkAttachmentRow[] 
         <Show
           when={tableState.filtered().length > 0}
           fallback={
-            <InlineNotice tone="info">
+            <InlineNotice
+              tone="info"
+              actionLabel="Reset filters"
+              actionOnClick={() => {
+                tableState.resetFilters();
+                setShowAll(false);
+              }}
+            >
               No attached containers match the current filters.
             </InlineNotice>
           }
@@ -650,6 +658,8 @@ export const DockerNetworksTable: Component<DockerNetworksTableProps> = (props) 
             visible={tableState.visible()}
             total={tableState.total()}
             rowNoun="networks"
+            hasActiveFilters={tableState.hasActiveFilters()}
+            onResetFilters={tableState.resetFilters}
           />
         </Show>
 
@@ -660,6 +670,7 @@ export const DockerNetworksTable: Component<DockerNetworksTableProps> = (props) 
               icon={props.emptyIcon}
               title="No networks match current filters"
               description="Adjust the search or status filter to see more Docker networks."
+              actions={<PlatformTableResetFiltersButton onReset={tableState.resetFilters} />}
             />
           }
         >

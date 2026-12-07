@@ -8,6 +8,7 @@ import {
   PlatformSortableTableHead,
   PlatformTableEmptyState,
   PlatformTableRelativeTimeValue,
+  PlatformTableResetFiltersButton,
   PlatformTableToolbar,
   createPlatformTableFilterState,
   createPlatformTableSortState,
@@ -147,6 +148,8 @@ export const DockerSecretsTable: Component<DockerNativeTableProps> = (props) => 
             visible={tableState.visible()}
             total={tableState.total()}
             rowNoun="secrets"
+            hasActiveFilters={tableState.hasActiveFilters()}
+            onResetFilters={tableState.resetFilters}
           />
         </Show>
 
@@ -157,6 +160,7 @@ export const DockerSecretsTable: Component<DockerNativeTableProps> = (props) => 
               icon={props.emptyIcon}
               title="No Swarm secrets match current filters"
               description="Adjust the search or status filter to see more Docker Swarm secrets."
+              actions={<PlatformTableResetFiltersButton onReset={tableState.resetFilters} />}
             />
           }
         >

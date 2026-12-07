@@ -6,6 +6,7 @@ import {
   PlatformResponsiveTableLabel,
   PlatformSortableTableHead,
   PlatformTableEmptyState,
+  PlatformTableResetFiltersButton,
   PlatformTableToolbar,
   createPlatformTableFilterState,
   createPlatformTableSortState,
@@ -173,6 +174,8 @@ export const DockerImagesTable: Component<
             visible={tableState.visible()}
             total={tableState.total()}
             rowNoun="images"
+            hasActiveFilters={tableState.hasActiveFilters()}
+            onResetFilters={tableState.resetFilters}
           />
         </Show>
 
@@ -183,6 +186,7 @@ export const DockerImagesTable: Component<
               icon={props.emptyIcon}
               title="No images match current filters"
               description="Adjust the search or status filter to see more Docker images."
+              actions={<PlatformTableResetFiltersButton onReset={tableState.resetFilters} />}
             />
           }
         >

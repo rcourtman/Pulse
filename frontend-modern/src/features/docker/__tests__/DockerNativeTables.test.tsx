@@ -3327,4 +3327,279 @@ describe('Docker native tables', () => {
         .querySelector('[data-docker-attachment-state="warning"]'),
     ).toHaveTextContent('Stale data');
   });
+
+  it('provides inline Reset filters recovery across Docker images, networks, storage, volumes, and Swarm tables', () => {
+    const assertSearchReset = (placeholder: string, emptyTitle: string, restoredText: string) => {
+      const search = screen.getByPlaceholderText(placeholder);
+      fireEvent.input(search, { target: { value: 'no-such-match' } });
+      expect(screen.getByText(emptyTitle)).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'Reset filters' }));
+      expect(search).toHaveValue('');
+      expect(screen.getByText(restoredText)).toBeInTheDocument();
+    };
+
+    // 1. DockerImagesTable
+    render(() => (
+      <DockerImagesTable
+        resources={[
+          makeResource({
+            id: 'img-1',
+            type: 'docker-image',
+            name: 'nginx:1.27',
+            docker: { hostname: 'edge-01', sizeBytes: 64 * 1024 ** 2 },
+          }),
+        ]}
+        emptyIcon={<span />}
+        emptyTitle="No images"
+        emptyDescription="No images"
+      />
+    ));
+    assertSearchReset(
+      'Search image, host, or update state',
+      'No images match current filters',
+      'nginx:1.27',
+    );
+    cleanup();
+
+    // 2. DockerNetworksTable (main table + attached containers drawer)
+    const network = makeResource({
+      id: 'net-1',
+      type: 'docker-network',
+      name: 'frontend-net',
+      docker: {
+        hostname: 'edge-01',
+        hostSourceId: 'host-1',
+        networkId: 'net-1',
+        driver: 'bridge',
+        scope: 'local',
+      },
+    });
+    const attached = makeResource({
+      id: 'c-1',
+      type: 'app-container',
+      name: 'edge-proxy',
+      displayName: 'edge-proxy',
+      status: 'online',
+      docker: {
+        hostname: 'edge-01',
+        hostSourceId: 'host-1',
+        containerId: 'c-1',
+        containerState: 'running',
+        networks: [{ name: 'frontend-net', ipv4: '172.20.0.5' }],
+      },
+    });
+    render(() => (
+      <Router>
+        <Route
+          path="*"
+          component={() => (
+            <DockerNetworksTable
+              resources={[network]}
+              relatedResources={[network, attached]}
+              emptyIcon={<span />}
+              emptyTitle="No networks"
+              emptyDescription="No networks"
+            />
+          )}
+        />
+      </Router>
+    ));
+    assertSearchReset('Search networks', 'No networks match current filters', 'frontend-net');
+    fireEvent.click(document.querySelector('[data-docker-network-row="net-1"]')!);
+    const attachSearch = screen.getByPlaceholderText('Search attached containers');
+    fireEvent.input(attachSearch, { target: { value: 'no-such-container' } });
+    expect(
+      screen.getByText('No attached containers match the current filters.'),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Reset filters' }));
+    expect(attachSearch).toHaveValue('');
+    expect(screen.getByText('edge-proxy')).toBeInTheDocument();
+    cleanup();
+
+    // 3. DockerStorageUsageTable (standalone reset, mobile byte-unit split, external guard)
+    const storageHost = makeResource({
+      id: 'host-storage',
+      type: 'docker-host',
+      name: 'docker-01',
+      docker: {
+        hostname: 'docker-01',
+        imagesUsage: {
+          totalCount: 10,
+          activeCount: 4,
+          totalSizeBytes: 6.4 * 1024 ** 3,
+          reclaimableBytes: 1.2 * 1024 ** 3,
+        },
+      },
+    });
+    const { container: storageContainer } = render(() => (
+      <DockerStorageUsageTable
+        hosts={[storageHost]}
+        emptyIcon={<span />}
+        emptyTitle="No storage"
+        emptyDescription="No storage"
+      />
+    ));
+    const storageRow = storageContainer.querySelector<HTMLElement>(
+      '[data-docker-storage-row="host-storage"]',
+    )!;
+    expect(within(storageRow).getByText('6.40 GB · 4/10')).toHaveClass('platform-table-label-full');
+    expect(within(storageRow).getByText('6.40 GB')).toHaveClass('platform-table-label-compact');
+    assertSearchReset('Search storage usage', 'No storage rows match current filters', 'docker-01');
+    cleanup();
+
+    const [extSearch] = createSignal('no-match');
+    render(() => (
+      <DockerStorageUsageTable
+        hosts={[storageHost]}
+        emptyIcon={<span />}
+        emptyTitle="No storage"
+        emptyDescription="No storage"
+        showToolbar={false}
+        externalSearch={extSearch}
+      />
+    ));
+    expect(screen.getByText('No storage rows match current filters')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Reset filters' })).toBeNull();
+    cleanup();
+
+    // 4. DockerVolumesTable (standalone reset + external guard)
+    const volume = makeResource({
+      id: 'vol-1',
+      type: 'docker-volume',
+      name: 'pgdata-prod',
+      docker: { driver: 'local', refCount: 1 },
+    });
+    render(() => (
+      <DockerVolumesTable
+        resources={[volume]}
+        emptyIcon={<span />}
+        emptyTitle="No volumes"
+        emptyDescription="No volumes"
+      />
+    ));
+    assertSearchReset('Search volumes', 'No volumes match current filters', 'pgdata-prod');
+    cleanup();
+
+    render(() => (
+      <DockerVolumesTable
+        resources={[volume]}
+        emptyIcon={<span />}
+        emptyTitle="No volumes"
+        emptyDescription="No volumes"
+        showToolbar={false}
+        externalSearch={extSearch}
+      />
+    ));
+    expect(screen.getByText('No volumes match current filters')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Reset filters' })).toBeNull();
+    cleanup();
+
+    // 5. Swarm Services, Tasks, Nodes (+ Reachability mobile width), Secrets, Configs
+    render(() => (
+      <DockerServicesTable
+        resources={[
+          makeResource({
+            id: 'svc-1',
+            type: 'docker-service',
+            name: 'checkout-api',
+            docker: { hostname: 'mgr-01', image: 'checkout:1', mode: 'replicated' },
+          }),
+        ]}
+        emptyIcon={<span />}
+        emptyTitle="No services"
+        emptyDescription="No services"
+      />
+    ));
+    assertSearchReset('Search Swarm services', 'No services match current filters', 'checkout-api');
+    cleanup();
+
+    render(() => (
+      <DockerTasksTable
+        resources={[
+          makeResource({
+            id: 'task-1',
+            type: 'docker-task',
+            name: 'checkout-api.1',
+            docker: { serviceName: 'checkout-api', currentState: 'running', nodeName: 'mgr-01' },
+          }),
+        ]}
+        emptyIcon={<span />}
+        emptyTitle="No tasks"
+        emptyDescription="No tasks"
+      />
+    ));
+    assertSearchReset(
+      'Search Swarm tasks',
+      'No Swarm tasks match current filters',
+      'checkout-api.1',
+    );
+    cleanup();
+
+    render(() => (
+      <DockerSwarmNodesTable
+        resources={[
+          makeResource({
+            id: 'snode-1',
+            type: 'docker-swarm-node',
+            name: 'swarm-mgr-02',
+            docker: {
+              nodeRole: 'manager',
+              availability: 'active',
+              managerReachability: 'unreachable',
+            },
+          }),
+        ]}
+        emptyIcon={<span />}
+        emptyTitle="No nodes"
+        emptyDescription="No nodes"
+      />
+    ));
+    const reachabilityHead = screen.getByRole('button', { name: /Reachability/i }).closest('th');
+    expect(reachabilityHead).toHaveClass('platform-table-mobile-w-25');
+    assertSearchReset('Search Swarm nodes', 'No Swarm nodes match current filters', 'swarm-mgr-02');
+    cleanup();
+
+    render(() => (
+      <DockerSecretsTable
+        resources={[
+          makeResource({
+            id: 'sec-1',
+            type: 'docker-secret',
+            name: 'db-credentials-v3',
+            docker: { driver: 'internal', hostname: 'mgr-01' },
+          }),
+        ]}
+        emptyIcon={<span />}
+        emptyTitle="No secrets"
+        emptyDescription="No secrets"
+      />
+    ));
+    assertSearchReset(
+      'Search Swarm secrets',
+      'No Swarm secrets match current filters',
+      'db-credentials-v3',
+    );
+    cleanup();
+
+    render(() => (
+      <DockerConfigsTable
+        resources={[
+          makeResource({
+            id: 'cfg-1',
+            type: 'docker-config',
+            name: 'nginx-vhost-v4',
+            docker: { templatingDriver: 'golang', hostname: 'mgr-01' },
+          }),
+        ]}
+        emptyIcon={<span />}
+        emptyTitle="No configs"
+        emptyDescription="No configs"
+      />
+    ));
+    assertSearchReset(
+      'Search Swarm configs',
+      'No Swarm configs match current filters',
+      'nginx-vhost-v4',
+    );
+  });
 });

@@ -8,6 +8,7 @@ import {
   PLATFORM_HEALTH_FILTER_OPTIONS,
   PlatformSortableTableHead,
   PlatformTableEmptyState,
+  PlatformTableResetFiltersButton,
   PlatformTableToolbar,
   createPlatformTableFilterState,
   createPlatformTableSortState,
@@ -195,6 +196,8 @@ export const DockerTasksTable: Component<DockerNativeTableProps> = (props) => {
             visible={tableState.visible()}
             total={tableState.total()}
             rowNoun="tasks"
+            hasActiveFilters={tableState.hasActiveFilters()}
+            onResetFilters={tableState.resetFilters}
           />
         </Show>
 
@@ -205,6 +208,7 @@ export const DockerTasksTable: Component<DockerNativeTableProps> = (props) => {
               icon={props.emptyIcon}
               title="No Swarm tasks match current filters"
               description="Adjust the search or status filter to see more Docker Swarm tasks."
+              actions={<PlatformTableResetFiltersButton onReset={tableState.resetFilters} />}
             />
           }
         >

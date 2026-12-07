@@ -9,6 +9,7 @@ import { StatusDot } from '@/components/shared/StatusDot';
 import { TableCell, TableHead, TableRow } from '@/components/shared/Table';
 import {
   PlatformTableEmptyState,
+  PlatformTableResetFiltersButton,
   PlatformTableShell,
   PlatformTableToolbar,
   getPlatformTableCellClassForKind,
@@ -573,6 +574,7 @@ export function DockerApplications(props: {
                   icon={<LayersIcon class="h-6 w-6 text-slate-400" />}
                   title="No applications match current filters"
                   description="Adjust the search or status filter to see more Compose applications."
+                  actions={<PlatformTableResetFiltersButton onReset={resetFilters} />}
                 />
               }
             >
