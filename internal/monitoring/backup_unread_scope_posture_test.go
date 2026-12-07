@@ -41,6 +41,7 @@ func (c *pveDeadOffsiteStorageClient) GetStorageContent(ctx context.Context, nod
 }
 
 func TestPVEUnreadStorageLeavesReadBackupsProtected(t *testing.T) {
+	t.Parallel()
 	f := newPVEReconciliationFixture(t)
 	c := &pveDeadOffsiteStorageClient{
 		pveReconciliationClient: f.client,
@@ -120,6 +121,7 @@ func TestPVEUnreadStorageLeavesReadBackupsProtected(t *testing.T) {
 }
 
 func TestPVEUnreadProtectionScopesNameWhatWentUnread(t *testing.T) {
+	t.Parallel()
 	got := pveUnreadProtectionScopes(pveUnreadReads{
 		nodes: map[string]struct{}{"node-c": {}},
 		local: map[pveLocalBackupStorage]struct{}{{node: "node-b", storage: "local"}: {}},

@@ -36,6 +36,7 @@ const issue1626SquidStatusJSON = `{
 }`
 
 func TestIssue1626BuildCephClusterModelSquidSchema(t *testing.T) {
+	t.Parallel()
 	var status proxmox.CephStatus
 	if err := json.Unmarshal([]byte(issue1626SquidStatusJSON), &status); err != nil {
 		t.Fatalf("unmarshal squid status: %v", err)
@@ -55,6 +56,7 @@ func TestIssue1626BuildCephClusterModelSquidSchema(t *testing.T) {
 }
 
 func TestIssue1626ConvertAgentCephSquidCounts(t *testing.T) {
+	t.Parallel()
 	// Counts as produced by the fixed hostagent parser for the same
 	// Squid-shaped payload (see internal/hostagent/issue1626_ceph_squid_status_test.go).
 	agentCeph := &agentshost.CephCluster{

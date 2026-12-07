@@ -9,6 +9,7 @@ import (
 )
 
 func TestPollProviderFallbackRoster(t *testing.T) {
+	t.Parallel()
 	for _, scenario := range []string{"nil monitor", "empty registry", "partial registry", "complete registry"} {
 		t.Run(scenario, func(t *testing.T) {
 			var m *Monitor
@@ -50,6 +51,7 @@ func TestPollProviderFallbackRoster(t *testing.T) {
 }
 
 func TestPollProviderFallbackReadsCurrentMonitor(t *testing.T) {
+	t.Parallel()
 	first := &Monitor{config: &config.Config{PBSPollingInterval: 20 * time.Second}}
 	second := &Monitor{config: &config.Config{PBSPollingInterval: 45 * time.Second}}
 	pbs := func(m *Monitor) PollProvider {

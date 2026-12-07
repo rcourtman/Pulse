@@ -10,6 +10,7 @@ import (
 )
 
 func TestStorageCapacityTrendUsesDurableHistoryAfterRestart(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC().Truncate(time.Hour)
 	config := metrics.DefaultConfig(t.TempDir())
 	config.DBPath = filepath.Join(t.TempDir(), "capacity-metrics.db")

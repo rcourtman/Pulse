@@ -12,6 +12,7 @@ import (
 // An unmatched report is not an operator request to unlink. In particular,
 // repairing old automatic associations must not erase a manual association.
 func TestManualHostLinkSurvivesUnmatchedReportsAndProviderRefresh(t *testing.T) {
+	t.Parallel()
 	monitor := issue1654Monitor()
 	monitor.hostContinuityStore = config.NewHostContinuityStore(t.TempDir(), nil)
 	report := issue1654Report(time.Now().UTC())
@@ -59,6 +60,7 @@ func TestManualHostLinkSurvivesUnmatchedReportsAndProviderRefresh(t *testing.T) 
 // A different provider ID is not permission to redirect an operator's intent.
 // Keep the original selection dormant until that ID returns or explicit unlink.
 func TestManualHostLinkDurableIntent(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	newMonitor := func() *Monitor {
 		m := issue1654Monitor()
@@ -125,6 +127,7 @@ func TestManualHostLinkDurableIntent(t *testing.T) {
 }
 
 func TestHostLinkProvenanceCleanupAcrossRestart(t *testing.T) {
+	t.Parallel()
 	for _, source := range []string{"automatic", ""} {
 		t.Run("source="+source, func(t *testing.T) {
 			dir := t.TempDir()
@@ -176,6 +179,7 @@ func TestHostLinkProvenanceCleanupAcrossRestart(t *testing.T) {
 }
 
 func TestHostLinkIntentPersistenceFailure(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	m := issue1654Monitor()
 	m.hostContinuityStore = config.NewHostContinuityStore(dir, nil)
@@ -234,6 +238,7 @@ func TestHostLinkIntentPersistenceFailure(t *testing.T) {
 }
 
 func TestManualHostLinkConcurrentReportsAndRefresh(t *testing.T) {
+	t.Parallel()
 	m := issue1654Monitor()
 	m.hostContinuityStore = config.NewHostContinuityStore(t.TempDir(), nil)
 	report := issue1654Report(time.Now().UTC())
@@ -282,6 +287,7 @@ func TestManualHostLinkConcurrentReportsAndRefresh(t *testing.T) {
 }
 
 func TestManualHostLinkReservesNodeBeforeOwnerReconnects(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	m := issue1654Monitor()
 	m.hostContinuityStore = config.NewHostContinuityStore(dir, nil)

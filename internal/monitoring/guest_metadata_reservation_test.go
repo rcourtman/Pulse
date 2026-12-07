@@ -50,6 +50,7 @@ func assertMetadataReservationReleased(t *testing.T, m *Monitor) {
 }
 
 func TestGuestMetadataReservationOwnsWholeHTTPFetch(t *testing.T) {
+	t.Parallel()
 	for _, seeded := range []bool{false, true} {
 		for _, expiredHold := range []bool{false, true} {
 			t.Run(fmt.Sprintf("cached-%t/hold-expired-%t", seeded, expiredHold), func(t *testing.T) {
@@ -155,6 +156,7 @@ func TestGuestMetadataReservationOwnsWholeHTTPFetch(t *testing.T) {
 }
 
 func TestGuestMetadataColdCacheHonoursEarlyBackoff(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []string{"unverified-lock", "cancelled-slot"} {
 		t.Run(mode, func(t *testing.T) {
 			key := guestMetadataCacheKey("backoff", "node", 105)
@@ -205,6 +207,7 @@ func TestGuestMetadataColdCacheHonoursEarlyBackoff(t *testing.T) {
 }
 
 func TestGuestMetadataInvalidationKeepsActiveOwnership(t *testing.T) {
+	t.Parallel()
 	key := guestMetadataCacheKey("reservation", "node", 105)
 	other := guestMetadataCacheKey("independent", "node", 105)
 	future := time.Now().Add(time.Hour)

@@ -63,6 +63,7 @@ func backupEvaluationAlerts(t *testing.T, m *Monitor) (self *alerts.Alert, ages 
 }
 
 func TestBackupAlertEvaluationFailureAndFreshRecovery(t *testing.T) {
+	t.Parallel()
 	m, mtp := backupEvaluationMonitor(t)
 	store, err := m.recoveryManager.StoreForOrg("default")
 	if err != nil {
@@ -131,6 +132,7 @@ func TestBackupAlertEvaluationFailureAndFreshRecovery(t *testing.T) {
 }
 
 func TestBackupAlertEvaluationUnavailableIsNotRecovery(t *testing.T) {
+	t.Parallel()
 	m, _ := backupEvaluationMonitor(t)
 	m.recoveryManager = recoverymanager.New(nil)
 	m.checkBackupAlerts(context.Background())
@@ -153,6 +155,7 @@ func TestBackupAlertEvaluationUnavailableIsNotRecovery(t *testing.T) {
 }
 
 func TestBackupAlertEvaluationCancellationAndDeadline(t *testing.T) {
+	t.Parallel()
 	m, _ := backupEvaluationMonitor(t)
 	store, err := m.recoveryManager.StoreForOrg("default")
 	if err != nil {
@@ -183,6 +186,7 @@ func TestBackupAlertEvaluationCancellationAndDeadline(t *testing.T) {
 }
 
 func TestBackupAlertEvaluationCoalescesInFlightReads(t *testing.T) {
+	t.Parallel()
 	m, _ := backupEvaluationMonitor(t)
 	m.recoveryManager = recoverymanager.New(nil)
 	m.backupAlertEvalMu.Lock()

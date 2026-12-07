@@ -14,6 +14,7 @@ import (
 )
 
 func TestPreserveOrExpireNodes(t *testing.T) {
+	t.Parallel()
 	m := &Monitor{
 		state:          models.NewState(),
 		nodeLastOnline: make(map[string]time.Time),
@@ -138,6 +139,7 @@ func newUnreachableTestMonitor(t *testing.T, cfg *config.Config) *Monitor {
 // shut down), the poll error path must still run the offline grace policy
 // instead of freezing the last online snapshot in state forever.
 func TestPollPVEInstanceMarksNodesOfflineWhenUnreachable(t *testing.T) {
+	t.Parallel()
 	m := newUnreachableTestMonitor(t, &config.Config{
 		PVEInstances: []config.PVEInstance{
 			// Non-default port so the portless fallback path stays out of the way.
@@ -178,6 +180,7 @@ func TestPollPVEInstanceMarksNodesOfflineWhenUnreachable(t *testing.T) {
 // an offline placeholder from config instead of leaving the configured
 // instance invisible until its first successful poll.
 func TestPollPVEInstanceSynthesizesPlaceholderWhenNeverSeen(t *testing.T) {
+	t.Parallel()
 	m := newUnreachableTestMonitor(t, &config.Config{
 		PVEInstances: []config.PVEInstance{
 			// Non-default port so the portless fallback path stays out of the way.
@@ -211,6 +214,7 @@ func TestPollPVEInstanceSynthesizesPlaceholderWhenNeverSeen(t *testing.T) {
 }
 
 func TestPlaceholderNodesForInstanceCluster(t *testing.T) {
+	t.Parallel()
 	m := &Monitor{
 		state: models.NewState(),
 		config: &config.Config{
@@ -253,6 +257,7 @@ func TestPlaceholderNodesForInstanceCluster(t *testing.T) {
 }
 
 func TestReconcilePVENodeInventoryPreservesCanonicalMembership(t *testing.T) {
+	t.Parallel()
 	lastSeen := time.Now().Add(-2 * time.Hour).UTC()
 	cfg := &config.Config{
 		PVEInstances: []config.PVEInstance{{
@@ -330,6 +335,7 @@ func TestReconcilePVENodeInventoryPreservesCanonicalMembership(t *testing.T) {
 }
 
 func TestReconcilePVENodeInventoryTreatsPartialAndNonQuorateReadsAsUncertain(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name      string
 		statuses  []proxmox.ClusterStatus
@@ -398,6 +404,7 @@ func TestReconcilePVENodeInventoryTreatsPartialAndNonQuorateReadsAsUncertain(t *
 }
 
 func TestReconcilePVENodeInventoryAddsNewAuthoritativeMemberImmediately(t *testing.T) {
+	t.Parallel()
 	cfg := &config.Config{PVEInstances: []config.PVEInstance{{
 		Name:        "cluster-api",
 		Host:        "https://pve-a:8006",
@@ -443,6 +450,7 @@ func TestReconcilePVENodeInventoryAddsNewAuthoritativeMemberImmediately(t *testi
 }
 
 func TestPVENodeIdentityScopeSeparatesSameNameClusters(t *testing.T) {
+	t.Parallel()
 	cfg := &config.Config{PVEInstances: []config.PVEInstance{
 		{Name: "site-a", IsCluster: true, ClusterName: "production"},
 		{Name: "site-b", IsCluster: true, ClusterName: "production"},

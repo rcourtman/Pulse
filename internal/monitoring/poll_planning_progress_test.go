@@ -23,6 +23,7 @@ type heldPlanningRoster struct {
 }
 
 func TestCanceledPollPlanDoesNotPublishAfterRosterReturns(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []string{"fixed", "adaptive"} {
 		t.Run(mode, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
@@ -107,6 +108,7 @@ func (p cancelingCadenceProvider) FixedInstanceInterval(*Monitor, string) time.D
 }
 
 func TestCanceledPollPlanSkipsRemainingCadenceReads(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name             string
 		cancelDuringList bool

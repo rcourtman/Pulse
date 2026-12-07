@@ -20,6 +20,7 @@ func newPushTestMonitor() *Monitor {
 }
 
 func TestMonitorPushAvailabilityLifecycleIntervalAndStartDuration(t *testing.T) {
+	t.Parallel()
 	m := newPushTestMonitor()
 	target := config.NormalizeAvailabilityTarget(config.AvailabilityTarget{
 		ID:       "push-backup",
@@ -92,6 +93,7 @@ func TestMonitorPushAvailabilityLifecycleIntervalAndStartDuration(t *testing.T) 
 }
 
 func TestMonitorPushAvailabilityCronSchedule(t *testing.T) {
+	t.Parallel()
 	m := newPushTestMonitor()
 	target := config.NormalizeAvailabilityTarget(config.AvailabilityTarget{
 		ID:       "push-cron",
@@ -126,6 +128,7 @@ func TestMonitorPushAvailabilityCronSchedule(t *testing.T) {
 }
 
 func TestMonitorPushAvailabilityPausedTargetIgnoresPings(t *testing.T) {
+	t.Parallel()
 	m := newPushTestMonitor()
 	target := config.NormalizeAvailabilityTarget(config.AvailabilityTarget{
 		ID:       "push-paused",

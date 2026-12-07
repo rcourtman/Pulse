@@ -27,6 +27,7 @@ func (f *batchLifetimeHistoryFetcher) SystemMetricHistory(ctx context.Context, _
 // first loses ownership while the second native read is outstanding. Checking
 // each provider only when its own read finishes cannot fence the whole result.
 func TestTrueNASHostHistoryBatchRechecksEarlierOwners(t *testing.T) {
+	t.Parallel()
 	previous := truenas.IsFeatureEnabled()
 	truenas.SetFeatureEnabled(true)
 	t.Cleanup(func() { truenas.SetFeatureEnabled(previous) })

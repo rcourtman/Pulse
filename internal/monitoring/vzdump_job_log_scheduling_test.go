@@ -43,6 +43,7 @@ func scheduledVzdumpJobs(count int, instance string) ([]models.BackupTask, map[s
 }
 
 func TestVzdumpJobLogSchedulingPersistentReadsDoNotStarveHistory(t *testing.T) {
+	t.Parallel()
 	for _, shape := range []string{"error", "incomplete", "empty", "capped"} {
 		t.Run(shape, func(t *testing.T) {
 			jobs, upids := scheduledVzdumpJobs(3*maxVzdumpJobLogFetchesPerPoll+1, "site")
@@ -88,6 +89,7 @@ func TestVzdumpJobLogSchedulingPersistentReadsDoNotStarveHistory(t *testing.T) {
 }
 
 func TestVzdumpJobLogSchedulingPollReachesLaterGuestResults(t *testing.T) {
+	t.Parallel()
 	jobs, upids := scheduledVzdumpJobs(maxVzdumpJobLogFetchesPerPoll+2, "site")
 	client := &scheduledVzdumpClient{history: proxmox.BackupTaskHistory{Nodes: []proxmox.BackupTaskHistoryNode{{Node: "pve1", Complete: true}}}}
 	for _, job := range jobs {
@@ -133,6 +135,7 @@ func TestVzdumpJobLogSchedulingPollReachesLaterGuestResults(t *testing.T) {
 }
 
 func TestVzdumpJobLogSchedulingCancellationKeepsUnspentTurns(t *testing.T) {
+	t.Parallel()
 	jobs, upids := scheduledVzdumpJobs(maxVzdumpJobLogFetchesPerPoll+1, "site")
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -151,6 +154,7 @@ func TestVzdumpJobLogSchedulingCancellationKeepsUnspentTurns(t *testing.T) {
 }
 
 func TestVzdumpJobLogSchedulingPrunesAndSeparatesConnections(t *testing.T) {
+	t.Parallel()
 	jobs, upids := scheduledVzdumpJobs(maxVzdumpJobLogFetchesPerPoll+1, "site")
 	client := &scheduledVzdumpClient{read: func(string) ([]proxmox.TaskLogLine, error) { return nil, nil }}
 	m := &Monitor{}
@@ -167,6 +171,7 @@ func TestVzdumpJobLogSchedulingPrunesAndSeparatesConnections(t *testing.T) {
 }
 
 func TestVzdumpJobLogSchedulingConcurrentConnections(t *testing.T) {
+	t.Parallel()
 	m := &Monitor{}
 	var wg sync.WaitGroup
 	for i := 0; i < 3; i++ {
@@ -187,6 +192,7 @@ func TestVzdumpJobLogSchedulingConcurrentConnections(t *testing.T) {
 }
 
 func TestVzdumpJobLogSchedulingKeepsLiveReadsAndHistoryMoving(t *testing.T) {
+	t.Parallel()
 	for _, liveCount := range []int{1, maxVzdumpJobLogFetchesPerPoll + 1} {
 		t.Run(fmt.Sprint(liveCount), func(t *testing.T) {
 			jobs, upids := scheduledVzdumpJobs(2*maxVzdumpJobLogFetchesPerPoll+liveCount, "site")
@@ -241,6 +247,7 @@ func TestVzdumpJobLogSchedulingContextBudgetRotatesInsideAllowance(t *testing.T)
 }
 
 func TestVzdumpJobLogSchedulingOutputRetainsProviderOrder(t *testing.T) {
+	t.Parallel()
 	jobs, upids := scheduledVzdumpJobs(2, "site")
 	index := map[string]int{upids[jobs[0].ID]: 0, upids[jobs[1].ID]: 1}
 	client := &scheduledVzdumpClient{read: func(upid string) ([]proxmox.TaskLogLine, error) {
@@ -264,6 +271,7 @@ func TestVzdumpJobLogSchedulingOutputRetainsProviderOrder(t *testing.T) {
 // A never-read ended job must run even if a live request consumes every poll's
 // context. This exercises the real poll-to-state path, not just admission ranks.
 func TestVzdumpJobLogSchedulingMixedQueuesContextProgress(t *testing.T) {
+	t.Parallel()
 	jobs, upids := scheduledVzdumpJobs(2, "site")
 	jobs[1].EndTime = time.Time{}
 	jobs[1].Status = "running"
@@ -304,6 +312,7 @@ func TestVzdumpJobLogSchedulingMixedQueuesContextProgress(t *testing.T) {
 }
 
 func TestVzdumpJobLogSchedulingMixedQueuesBothExhaustContext(t *testing.T) {
+	t.Parallel()
 	for _, counts := range [][2]int{{1, 1}, {3, 2}, {maxVzdumpJobLogFetchesPerPoll + 1, maxVzdumpJobLogFetchesPerPoll + 2}} {
 		for _, liveFirst := range []bool{false, true} {
 			t.Run(fmt.Sprintf("live=%d/ended=%d/live-first=%t", counts[0], counts[1], liveFirst), func(t *testing.T) {
@@ -345,6 +354,7 @@ func TestVzdumpJobLogSchedulingMixedQueuesBothExhaustContext(t *testing.T) {
 }
 
 func TestVzdumpJobLogSchedulingFastLiveSurvivesSlowEndedBacklog(t *testing.T) {
+	t.Parallel()
 	const liveCount = 2
 	endedCount := maxVzdumpJobLogFetchesPerPoll + 2
 	jobs, upids := scheduledVzdumpJobs(endedCount+liveCount, "site")
@@ -378,6 +388,7 @@ func TestVzdumpJobLogSchedulingFastLiveSurvivesSlowEndedBacklog(t *testing.T) {
 }
 
 func TestVzdumpJobLogSchedulingQueueCursorOnlyTracksActualScopedReads(t *testing.T) {
+	t.Parallel()
 	jobs, upids := scheduledVzdumpJobs(2, "site")
 	jobs[1].EndTime = time.Time{}
 	jobs[1].Status = "running"
@@ -412,6 +423,7 @@ func TestVzdumpJobLogSchedulingQueueCursorOnlyTracksActualScopedReads(t *testing
 }
 
 func TestVzdumpJobLogSchedulingBoundedSelectionMatchesFullSort(t *testing.T) {
+	t.Parallel()
 	const instance = "site"
 	limit := maxVzdumpJobLogFetchesPerPoll
 	for _, tc := range []struct {
@@ -484,6 +496,7 @@ func TestVzdumpJobLogSchedulingBoundedSelectionMatchesFullSort(t *testing.T) {
 }
 
 func TestVzdumpJobLogSchedulingKeepsProviderOrderForResults(t *testing.T) {
+	t.Parallel()
 	jobs, upids := scheduledVzdumpJobs(2, "site")
 	jobs[1].EndTime = time.Time{}
 	jobs = append(jobs, jobs[0])

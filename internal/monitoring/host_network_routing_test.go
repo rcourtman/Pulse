@@ -23,6 +23,7 @@ func routingTestReport(id string, routing *agentshost.NetworkRouting) agentshost
 // The gateway and resolvers a host agent read from the host reach the model,
 // and nothing but addresses and an interface name can come in with them.
 func TestApplyHostReportCarriesDefaultGatewayAndDNSServers(t *testing.T) {
+	t.Parallel()
 	monitor := newTestMonitor(t)
 	host, err := monitor.ApplyHostReport(routingTestReport("tower", &agentshost.NetworkRouting{
 		DefaultGateways: []agentshost.NetworkGateway{
@@ -56,6 +57,7 @@ func TestApplyHostReportCarriesDefaultGatewayAndDNSServers(t *testing.T) {
 // An agent older than the field, or one on a platform it cannot read the
 // route table on, sends no block. That is unknown, not "no gateway".
 func TestApplyHostReportLeavesRoutingUnknownWhenNotReported(t *testing.T) {
+	t.Parallel()
 	monitor := newTestMonitor(t)
 	host, err := monitor.ApplyHostReport(routingTestReport("mac-mini", nil), nil)
 	if err != nil {
@@ -67,6 +69,7 @@ func TestApplyHostReportLeavesRoutingUnknownWhenNotReported(t *testing.T) {
 }
 
 func TestHostRoutingFromReportBoundsBothLists(t *testing.T) {
+	t.Parallel()
 	routing := &agentshost.NetworkRouting{}
 	for i := 1; i <= 40; i++ {
 		address := "10.0.0." + strconv.Itoa(i)

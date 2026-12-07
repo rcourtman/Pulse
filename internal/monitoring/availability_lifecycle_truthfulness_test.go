@@ -14,6 +14,7 @@ import (
 )
 
 func TestPollAvailabilityTargetDropsCancelledProbeWithoutFabricatingFailure(t *testing.T) {
+	t.Parallel()
 	started := make(chan struct{})
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		select {
@@ -82,6 +83,7 @@ func TestPollAvailabilityTargetDropsCancelledProbeWithoutFabricatingFailure(t *t
 }
 
 func TestPollAvailabilityTargetDropsInFlightResultAfterLifecycleTransition(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name   string
 		mutate func(t *testing.T, monitor *Monitor, target config.AvailabilityTarget)
@@ -217,6 +219,7 @@ func TestPollAvailabilityTargetDropsInFlightResultAfterLifecycleTransition(t *te
 }
 
 func TestApplyProbeAvailabilityResultsRejectsDisabledTargets(t *testing.T) {
+	t.Parallel()
 	disabled := probeAgentTarget("remote-paused", "agent-1")
 	disabled.Enabled = false
 	monitor := newProbeAgentTestMonitor(t, disabled)
@@ -257,6 +260,7 @@ func TestApplyProbeAvailabilityResultsRejectsDisabledTargets(t *testing.T) {
 }
 
 func TestPausedProbeTargetDoesNotBecomeStaleAndGetsFreshGraceOnResume(t *testing.T) {
+	t.Parallel()
 	target := config.NormalizeAvailabilityTarget(probeAgentTarget("remote-pause-resume", "agent-1"))
 	monitor := newProbeAgentTestMonitor(t, target)
 	monitor.SetLicenseChecker(licenseWithExternalProbe(true))
@@ -329,6 +333,7 @@ func TestPausedProbeTargetDoesNotBecomeStaleAndGetsFreshGraceOnResume(t *testing
 }
 
 func TestRefreshAvailabilityTargetsPrunesDeletedSchedulerAndStalenessState(t *testing.T) {
+	t.Parallel()
 	const sharedID = "same-name-target"
 	target := config.NormalizeAvailabilityTarget(probeAgentTarget(sharedID, ""))
 	monitor := newProbeAgentTestMonitor(t, target)

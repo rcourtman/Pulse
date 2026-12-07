@@ -31,6 +31,7 @@ func issue2681AgentReport(timestamp time.Time, address string) agentshost.Report
 // Adding an installation that reuses a guest name must not cost the guest
 // already monitored the agent running inside it (#2681).
 func TestApplyHostReportKeepsGuestLinkWhenAnotherInstallationReusesTheName(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name, homeAddress, hetznerAddress, reportAddress string
 		wantLink                                         string
@@ -77,6 +78,7 @@ func TestApplyHostReportKeepsGuestLinkWhenAnotherInstallationReusesTheName(t *te
 // An agent with no earlier link can still be placed by an address, and stays
 // unplaced when nothing separates the guests.
 func TestApplyHostReportLinksNewAgentToSameNamedGuestByAddress(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name, reportAddress, wantLink string
 	}{
@@ -102,6 +104,7 @@ func TestApplyHostReportLinksNewAgentToSameNamedGuestByAddress(t *testing.T) {
 }
 
 func TestApplyHostReportKeepsContainerLinkWhenAnotherInstallationReusesTheName(t *testing.T) {
+	t.Parallel()
 	monitor := issue1654Monitor()
 	now := time.Now().UTC()
 	container := func(instance string) models.Container {
@@ -132,6 +135,7 @@ func TestApplyHostReportKeepsContainerLinkWhenAnotherInstallationReusesTheName(t
 // A node added later under the same name leaves the agent on its node, where
 // neither node's endpoint or addresses say otherwise.
 func TestApplyHostReportKeepsNodeLinkWhenAnotherInstallationReusesTheName(t *testing.T) {
+	t.Parallel()
 	monitor := issue1654Monitor()
 	now := time.Now().UTC()
 	node := func(instance string) models.Node {
@@ -168,6 +172,7 @@ func TestApplyHostReportKeepsNodeLinkWhenAnotherInstallationReusesTheName(t *tes
 // The earlier link holds when the guest it names has moved within its cluster,
 // though its source ID carries the node it was on.
 func TestApplyHostReportKeepsGuestLinkAcrossMigration(t *testing.T) {
+	t.Parallel()
 	monitor := issue1654Monitor()
 	now := time.Now().UTC()
 
@@ -195,6 +200,7 @@ func TestApplyHostReportKeepsGuestLinkAcrossMigration(t *testing.T) {
 // A VM added elsewhere under a container's name does not take the agent from
 // the container: VMs and containers are candidates alike.
 func TestApplyHostReportKeepsContainerLinkWhenAVMReusesTheName(t *testing.T) {
+	t.Parallel()
 	monitor := issue1654Monitor()
 	now := time.Now().UTC()
 
@@ -222,6 +228,7 @@ func TestApplyHostReportKeepsContainerLinkWhenAVMReusesTheName(t *testing.T) {
 // A private address does not place a new agent while another same-named guest's
 // addresses are unknown: that guest may hold it too.
 func TestApplyHostReportDoesNotPlaceNewAgentOnPrivateAddressAlone(t *testing.T) {
+	t.Parallel()
 	monitor := issue1654Monitor()
 	monitor.state.UpdateVMs([]models.VM{
 		issue2681VM("home", "192.168.1.10"),
@@ -240,6 +247,7 @@ func TestApplyHostReportDoesNotPlaceNewAgentOnPrivateAddressAlone(t *testing.T) 
 // LXC's configured address stops being refreshed once it is set, so it can differ
 // from the agent's report for as long as the guest runs.
 func TestApplyHostReportKeepsOnlySameNamedGuestWithStaleAddresses(t *testing.T) {
+	t.Parallel()
 	monitor := issue1654Monitor()
 	monitor.state.UpdateVMs([]models.VM{issue2681VM("home", "192.0.2.10")})
 	host, err := monitor.ApplyHostReport(issue2681AgentReport(time.Now().UTC(), "192.0.2.99"), nil)

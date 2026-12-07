@@ -8,6 +8,7 @@ import (
 )
 
 func TestConnectionPollEvidenceMatchesSchedulerStatus(t *testing.T) {
+	t.Parallel()
 	m := &Monitor{pollStatusMap: make(map[string]*pollStatus), circuitBreakers: make(map[string]*circuitBreaker)}
 	pve := schedulerKey(InstanceTypePVE, "shared")
 	pbs := schedulerKey(InstanceTypePBS, "shared")

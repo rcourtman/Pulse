@@ -16,6 +16,7 @@ import (
 // within maxBytes, keeping the FIRST bytes (head), and the returned slice
 // aliases the internal buffer.
 func TestBranchcov0723Am_LimitedTemperatureBufferBytes(t *testing.T) {
+	t.Parallel()
 	t.Run("empty buffer returns nil", func(t *testing.T) {
 		b := &limitedTemperatureBuffer{maxBytes: 16}
 		got := b.Bytes()
@@ -106,6 +107,7 @@ func TestBranchcov0723Am_LimitedTemperatureBufferBytes(t *testing.T) {
 // directly. The function is deterministic given a seeded *rand.Rand, so all
 // assertions are against concrete outputs.
 func TestBranchcov0723Am_GeneratePlateauSeries(t *testing.T) {
+	t.Parallel()
 	makeRng := func(seed int64) *rand.Rand { return rand.New(rand.NewSource(seed)) }
 
 	t.Run("points zero returns empty slice", func(t *testing.T) {

@@ -30,6 +30,7 @@ func floatEq(a, b float64) bool {
 }
 
 func TestBranchCovMonitorExistingClusterIPOverride(t *testing.T) {
+	t.Parallel()
 	endpoints := []config.ClusterEndpoint{
 		{NodeName: "pve-alpha", IPOverride: "  10.0.0.5  "},
 		{NodeName: "  pve-beta  ", IPOverride: "10.0.0.6"},
@@ -89,6 +90,7 @@ func TestBranchCovMonitorExistingClusterIPOverride(t *testing.T) {
 }
 
 func TestBranchCovMonitorExistingClusterFingerprint(t *testing.T) {
+	t.Parallel()
 	endpoints := []config.ClusterEndpoint{
 		{NodeName: "pve-alpha", Fingerprint: "  AA:BB:CC:DD:EE:FF  "},
 		{NodeName: "  pve-beta  ", Fingerprint: "11:22:33:44:55:66"},
@@ -145,6 +147,7 @@ func TestBranchCovMonitorExistingClusterFingerprint(t *testing.T) {
 }
 
 func TestBranchCovParseNouveauGPUTemps(t *testing.T) {
+	t.Parallel()
 	// parseNouveauGPUTemps never dereferences its *TemperatureCollector
 	// receiver, so a zero-value instance is sufficient.
 	tc := &TemperatureCollector{}

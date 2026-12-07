@@ -9,6 +9,7 @@ import (
 )
 
 func TestCanceledUnstartedPollRetainsQueueIntent(t *testing.T) {
+	t.Parallel()
 	for _, boundary := range []string{"waiting for process slot", "dequeued before provider"} {
 		for _, edit := range []string{"periodic", "explicit", "retry", "removed", "replaced"} {
 			t.Run(boundary+"/"+edit, func(t *testing.T) {
@@ -121,6 +122,7 @@ func TestCanceledUnstartedPollRetainsQueueIntent(t *testing.T) {
 }
 
 func TestProcessPollDispatcherReleasesRetiredClaim(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name  string
 		readd bool
@@ -204,6 +206,7 @@ func TestProcessPollDispatcherReleasesRetiredClaim(t *testing.T) {
 // Hold a claim between dequeue and execution, without relying on a goroutine
 // happening to lose a race to the settings refresh.
 func TestRetiredPollClaimDoesNotEnterProvider(t *testing.T) {
+	t.Parallel()
 	for _, readd := range []bool{false, true} {
 		name := "deleted"
 		if readd {
@@ -288,6 +291,7 @@ func (p completionCadenceProvider) FixedInstanceInterval(*Monitor, string) time.
 }
 
 func TestProcessPollWorkerSkipsRetiredSuccessor(t *testing.T) {
+	t.Parallel()
 	for _, scenario := range []string{"retired monitor", "removed target", "replaced target"} {
 		t.Run(scenario, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {

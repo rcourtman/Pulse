@@ -70,6 +70,7 @@ func scheduleBackupLifecycle(m *Monitor, c PVEClientInterface) {
 }
 
 func TestPVEBackupLifecycleSingleFlight(t *testing.T) {
+	t.Parallel()
 	for _, interval := range []time.Duration{0, time.Minute} {
 		t.Run(interval.String(), func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
@@ -196,6 +197,7 @@ func TestPVEBackupLifecycleLateReadsCannotReplaceCurrentEvidence(t *testing.T) {
 }
 
 func TestPVEBackupLifecycleRetirementDoesNotResurrectState(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		release := make(chan struct{})
 		old := &backupLifecycleClient{label: "retired", read: func(_ context.Context, p string) {
@@ -218,6 +220,7 @@ func TestPVEBackupLifecycleRetirementDoesNotResurrectState(t *testing.T) {
 }
 
 func TestPVEBackupLifecycleConcurrentAdmission(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		release := make(chan struct{})
 		var tasks atomic.Int32
@@ -243,6 +246,7 @@ func TestPVEBackupLifecycleConcurrentAdmission(t *testing.T) {
 }
 
 func TestPVEBackupLifecycleCopiesSchedulingInventory(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		release := make(chan struct{})
 		c := &backupLifecycleClient{label: "accepted", read: func(_ context.Context, p string) {
@@ -271,6 +275,7 @@ func TestPVEBackupLifecycleCopiesSchedulingInventory(t *testing.T) {
 }
 
 func TestPVEBackupLifecycleCanceledCollectorsKeepEvidence(t *testing.T) {
+	t.Parallel()
 	for _, phase := range []string{"tasks", "log", "snapshots"} {
 		for _, kind := range []string{"qemu", "lxc"} {
 			t.Run(phase+"/"+kind, func(t *testing.T) {
@@ -366,6 +371,7 @@ func TestPVEBackupLifecycleSizingBudgetKeepsAcceptedListings(t *testing.T) {
 }
 
 func TestPVEBackupLifecycleCompletedReplacementRefreshesImmediately(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		old := &backupLifecycleClient{label: "old"}
 		m := newBackupLifecycleMonitor(old, "qemu")
@@ -386,6 +392,7 @@ func TestPVEBackupLifecycleCompletedReplacementRefreshesImmediately(t *testing.T
 }
 
 func TestPVEBackupLifecycleRuntimeReplacementKeepsSameClientSafe(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		release := make(chan struct{})
 		var taskReads atomic.Int32

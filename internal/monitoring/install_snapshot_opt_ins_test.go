@@ -12,6 +12,7 @@ import (
 // that needs one can be judged by how many owners it reaches. Only the counts
 // leave the install.
 func TestInstallSnapshotCountsAgentOptIns(t *testing.T) {
+	t.Parallel()
 	agent := func(commands bool) *unifiedresources.HostView {
 		view := unifiedresources.NewHostView(&unifiedresources.Resource{Agent: &unifiedresources.AgentData{CommandsEnabled: commands}})
 		return &view
@@ -36,6 +37,7 @@ func TestInstallSnapshotCountsAgentOptIns(t *testing.T) {
 
 // The Docker host keeps the setting its agent reported.
 func TestDockerReportCarriesTheFailureLogsSetting(t *testing.T) {
+	t.Parallel()
 	for _, enabled := range []bool{false, true} {
 		monitor := newTestMonitor(t)
 		complete := true

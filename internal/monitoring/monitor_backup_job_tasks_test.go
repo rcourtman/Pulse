@@ -21,6 +21,7 @@ func testLogLines(lines ...string) []proxmox.TaskLogLine {
 }
 
 func TestParseVzdumpJobLogFinishedJob(t *testing.T) {
+	t.Parallel()
 	start := time.Date(2026, 7, 25, 2, 0, 0, 0, time.UTC)
 	jobTask := models.BackupTask{
 		ID:        "pve-cluster-" + testJobUPID,
@@ -88,6 +89,7 @@ func TestParseVzdumpJobLogFinishedJob(t *testing.T) {
 }
 
 func TestParseVzdumpJobLogRunningJob(t *testing.T) {
+	t.Parallel()
 	start := time.Date(2026, 7, 25, 2, 0, 0, 0, time.UTC)
 	jobTask := models.BackupTask{
 		ID:        "pve-cluster-" + testJobUPID,
@@ -115,6 +117,7 @@ func TestParseVzdumpJobLogRunningJob(t *testing.T) {
 }
 
 func TestParseVzdumpJobLogEndedWithoutGuestVerdict(t *testing.T) {
+	t.Parallel()
 	start := time.Date(2026, 7, 25, 2, 0, 0, 0, time.UTC)
 	jobTask := models.BackupTask{
 		ID:        "pve-cluster-" + testJobUPID,
@@ -142,6 +145,7 @@ func TestParseVzdumpJobLogEndedWithoutGuestVerdict(t *testing.T) {
 }
 
 func TestParseVzdumpJobLogNoGuestMarkers(t *testing.T) {
+	t.Parallel()
 	jobTask := models.BackupTask{
 		ID:        "pve-cluster-" + testJobUPID,
 		Instance:  "pve-cluster",
@@ -154,6 +158,7 @@ func TestParseVzdumpJobLogNoGuestMarkers(t *testing.T) {
 }
 
 func TestParseVzdumpJobLogProgressAndMalformedMarkersDoNotCreateVerdicts(t *testing.T) {
+	t.Parallel()
 	start := time.Date(2026, 7, 25, 2, 0, 0, 0, time.UTC)
 	end := start.Add(2 * time.Minute)
 	job := models.BackupTask{Instance: "pve-cluster", Node: "pve1", Type: "vzdump", StartTime: start, EndTime: end}
@@ -202,6 +207,7 @@ func (c *jobBackupTaskClient) GetTaskLog(ctx context.Context, node, upid string)
 }
 
 func TestPollBackupTasksSynthesizesJobGuestTasks(t *testing.T) {
+	t.Parallel()
 	start := time.Now().Add(-time.Hour)
 	client := &jobBackupTaskClient{
 		task: proxmox.Task{
@@ -267,6 +273,7 @@ func TestPollBackupTasksSynthesizesJobGuestTasks(t *testing.T) {
 }
 
 func TestPollBackupTasksRunningJobRefetchesAndSuppressesAlerts(t *testing.T) {
+	t.Parallel()
 	start := time.Now().Add(-2 * time.Minute)
 	client := &jobBackupTaskClient{
 		task: proxmox.Task{

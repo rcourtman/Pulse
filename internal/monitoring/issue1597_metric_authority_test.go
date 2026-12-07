@@ -11,6 +11,7 @@ import (
 )
 
 func TestIssue1597UnifiedGuestCPUFeedsDashboardDetailsAndAlerts(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	store := unifiedresources.NewMemoryStore()
 	if err := store.AddLink(unifiedresources.ResourceLink{

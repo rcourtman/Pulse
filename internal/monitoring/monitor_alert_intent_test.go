@@ -14,6 +14,7 @@ import (
 )
 
 func TestInstallOperatorIntentResolverProjectsCanonicalResourcePolicy(t *testing.T) {
+	t.Parallel()
 	store := unifiedresources.NewMemoryStore()
 	registry := unifiedresources.NewRegistry(store)
 	registry.IngestResources([]unifiedresources.Resource{{
@@ -43,6 +44,7 @@ func TestInstallOperatorIntentResolverProjectsCanonicalResourcePolicy(t *testing
 }
 
 func TestProxmoxPhysicalDiskMuteResolvesAndSuppressesWearoutAlert(t *testing.T) {
+	t.Parallel()
 	store := unifiedresources.NewMemoryStore()
 	registry := unifiedresources.NewRegistry(store)
 	instance, node := "pve", "rocket"
@@ -96,6 +98,7 @@ func TestProxmoxPhysicalDiskMuteResolvesAndSuppressesWearoutAlert(t *testing.T) 
 }
 
 func TestInstallOperatorIntentResolverInheritsScopedMaintenanceFromParent(t *testing.T) {
+	t.Parallel()
 	store := unifiedresources.NewMemoryStore()
 	registry := unifiedresources.NewRegistry(store)
 	parentID := "node:pve-a"
@@ -157,6 +160,7 @@ func TestInstallOperatorIntentResolverInheritsScopedMaintenanceFromParent(t *tes
 // its active occurrence silences the child's alerts until the occurrence ends,
 // resolved by the coverage rule Patrol's projection shares.
 func TestInstallOperatorIntentResolverInheritsRecurringScopedMaintenance(t *testing.T) {
+	t.Parallel()
 	store := unifiedresources.NewMemoryStore()
 	registry := unifiedresources.NewRegistry(store)
 	parentID := "node:pve-a"
@@ -215,6 +219,7 @@ func TestInstallOperatorIntentResolverInheritsRecurringScopedMaintenance(t *test
 }
 
 func TestPlatformMonitorResourceIdentityConstructors(t *testing.T) {
+	t.Parallel()
 	if got := PBSMonitorResourceID("backup-main"); got != "pbs-backup-main" {
 		t.Fatalf("PBS monitor resource ID = %q", got)
 	}
@@ -224,6 +229,7 @@ func TestPlatformMonitorResourceIdentityConstructors(t *testing.T) {
 }
 
 func TestResolveBackupIntentContextRequiresFreshActiveMatchingEvidence(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 7, 20, 12, 0, 0, 0, time.UTC)
 	state := models.NewState()
 	state.UpdateBackupTasksForInstance("pve-a", []models.BackupTask{
@@ -290,6 +296,7 @@ func TestResolveBackupIntentContextRequiresFreshActiveMatchingEvidence(t *testin
 // count as backup-intent evidence so the guest's alerts are suppressed while
 // the job is backing it up, and must stop counting once its section finishes.
 func TestResolveBackupIntentContextAcceptsSynthesizedJobGuestTask(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 7, 25, 2, 5, 0, 0, time.UTC)
 	jobTask := models.BackupTask{
 		ID:        "pve-a-UPID:node-a:000E9F2C:0AC734B2:68A1B2C3:vzdump::root@pam:",
@@ -324,6 +331,7 @@ func TestResolveBackupIntentContextAcceptsSynthesizedJobGuestTask(t *testing.T) 
 }
 
 func TestSyncAlertsToStateCarriesLiveMetricStatusOfHeldAlert(t *testing.T) {
+	t.Parallel()
 	m := &Monitor{
 		state:        models.NewState(),
 		alertManager: alerts.NewManagerWithDataDir(t.TempDir()),
@@ -420,6 +428,7 @@ func TestSyncAlertsToStateCarriesLiveMetricStatusOfHeldAlert(t *testing.T) {
 // reach that alert, as it does for Patrol findings and resources API reads,
 // although the published registry alone does not know the host.
 func TestOperatorIntentReachesSavedHostAlertsAfterRestart(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	saved := config.HostContinuityEntry{
 		HostID: "host-retired", MachineID: "machine-retired", Hostname: "retired",

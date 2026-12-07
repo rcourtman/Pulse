@@ -21,6 +21,7 @@ import (
 )
 
 func TestVMFilesystemAliasUsageIsOrderIndependent(t *testing.T) {
+	t.Parallel()
 	for _, identity := range []string{"linux-device", "windows-guid", "windows-path", "btrfs-fallback", "zfs-fallback"} {
 		t.Run(identity, func(t *testing.T) {
 			rows := []proxmox.VMFileSystem{
@@ -59,6 +60,7 @@ func TestVMFilesystemAliasUsageIsOrderIndependent(t *testing.T) {
 }
 
 func TestVMFilesystemAliasUsagePreservesIndependentCapacityAndBounds(t *testing.T) {
+	t.Parallel()
 	row := func(device, mount string, total, used uint64) proxmox.VMFileSystem {
 		return proxmox.VMFileSystem{Disk: device, Mountpoint: mount, Type: "ext4", TotalBytes: total, UsedBytes: used}
 	}

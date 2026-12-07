@@ -17,6 +17,7 @@ import (
 // hostname. These are source controls for all three #2681 surfaces, not a
 // reproduction of the reporter's unknown configuration or native recovery.
 func TestCrossInstallationIdentitySurvivesStandaloneAddition(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name, host string
 		classified bool

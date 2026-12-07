@@ -41,6 +41,7 @@ func newPVEStartupTestMonitor(instances []config.PVEInstance) *Monitor {
 }
 
 func TestInitPVEClientsDoesNotTreatClientConstructionAsConnectivity(t *testing.T) {
+	t.Parallel()
 	instances := []config.PVEInstance{
 		{
 			Name:       "pve-awaiting-poll",

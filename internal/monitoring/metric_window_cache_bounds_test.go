@@ -14,6 +14,7 @@ import (
 // These controls use only the in-process cache. No database, collector,
 // listener, process profile, forced GC or installed workload is involved.
 func TestMetricWindowCacheBoundsLiveEntries(t *testing.T) {
+	t.Parallel()
 	history := NewMetricsHistory(32, time.Hour)
 	now := time.Now()
 	for i := 0; i < 1100; i++ {
@@ -36,6 +37,7 @@ func TestMetricWindowCacheBoundsLiveEntries(t *testing.T) {
 }
 
 func TestMetricWindowCacheBoundsDenseWindows(t *testing.T) {
+	t.Parallel()
 	history := NewMetricsHistory(32, time.Hour)
 	now := time.Now()
 	points := make([]MetricPoint, 4096)
@@ -94,6 +96,7 @@ func TestMetricWindowCacheBudgetIncludesKeysAndEmptyWindows(t *testing.T) {
 }
 
 func TestMetricWindowCacheOversizedReplacementDoesNotReviveOldReadings(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 	for _, kind := range []string{"points", "key"} {
 		t.Run(kind, func(t *testing.T) {
@@ -118,6 +121,7 @@ func TestMetricWindowCacheOversizedReplacementDoesNotReviveOldReadings(t *testin
 }
 
 func TestMetricWindowCacheReplacementAndIndependentOwnership(t *testing.T) {
+	t.Parallel()
 	history := NewMetricsHistory(32, time.Hour)
 	now := time.Now()
 	points := []MetricPoint{{Timestamp: now, Value: 42}, {Timestamp: now.Add(time.Second), Value: 99}}
@@ -140,6 +144,7 @@ func TestMetricWindowCacheReplacementAndIndependentOwnership(t *testing.T) {
 }
 
 func TestMetricWindowCacheExpiryReleasesAndReadmitsAtCapacity(t *testing.T) {
+	t.Parallel()
 	history := NewMetricsHistory(32, time.Hour)
 	now := time.Now()
 	for i := 0; i < metricWindowCacheMaxEntries; i++ {
@@ -164,6 +169,7 @@ func TestMetricWindowCacheExpiryReleasesAndReadmitsAtCapacity(t *testing.T) {
 }
 
 func TestMetricWindowCacheSweepKeepsUnexpiredStaggeredWindows(t *testing.T) {
+	t.Parallel()
 	history := NewMetricsHistory(32, time.Hour)
 	now := time.Now()
 	history.cacheMetricWindow("old", nil, now)
@@ -183,6 +189,7 @@ func TestMetricWindowCacheSweepKeepsUnexpiredStaggeredWindows(t *testing.T) {
 }
 
 func TestMetricWindowCacheResetAndConcurrentReadersWriters(t *testing.T) {
+	t.Parallel()
 	history := NewMetricsHistory(32, time.Hour)
 	now := time.Now()
 	var workers sync.WaitGroup

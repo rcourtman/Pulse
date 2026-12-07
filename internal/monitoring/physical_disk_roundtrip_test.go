@@ -105,6 +105,7 @@ func TestMonitorStartupRetainsQueuedAgentDiskAlertUntilDestinationRestored(t *te
 // Exercise the real skipped-poll path, not just the ID helper: canonical views
 // are converted back into source state and then re-ingested by the adapter.
 func TestPhysicalDiskSkippedPollPreservesSourceIdentity(t *testing.T) {
+	t.Parallel()
 	for _, device := range []string{"/dev/sdx", "sdx"} {
 		t.Run(device, func(t *testing.T) {
 			state := models.NewState()
@@ -197,6 +198,7 @@ func TestPhysicalDiskSkippedPollPreservesSourceIdentity(t *testing.T) {
 // an empty PVE inventory on the next full poll would then remove the invented
 // observation and record spurious configuration changes on every cycle (#2319).
 func TestPhysicalDiskSkippedPollDoesNotPromoteAgentOnlySMARTToPVEInventory(t *testing.T) {
+	t.Parallel()
 	state := models.NewState()
 	now := time.Now().UTC()
 	state.UpdateNodesForInstance("pve", []models.Node{{
@@ -250,6 +252,7 @@ func TestPhysicalDiskSkippedPollDoesNotPromoteAgentOnlySMARTToPVEInventory(t *te
 }
 
 func TestPhysicalDiskReadbackSourceIDFallback(t *testing.T) {
+	t.Parallel()
 	for _, resource := range []unifiedresources.Resource{
 		{ID: "canonical"},
 		{ID: "canonical", Proxmox: &unifiedresources.ProxmoxData{}},
@@ -275,6 +278,7 @@ func TestPhysicalDiskReadbackSourceIDFallback(t *testing.T) {
 // PercentageUsed 0 must not have its Proxmox-reported remaining life raised to
 // 100, which resolved the low-life alert and let it re-fire on the next poll.
 func TestMergeHostAgentSMARTIntoDisks_AgentWearoutDoesNotHideLowPVELife(t *testing.T) {
+	t.Parallel()
 	disks := []models.PhysicalDisk{{
 		ID:      "d1",
 		Node:    "pve1",
@@ -311,6 +315,7 @@ func TestMergeHostAgentSMARTIntoDisks_AgentWearoutDoesNotHideLowPVELife(t *testi
 // TestMergeHostAgentSMARTIntoDisks_AgentWearoutFillsUnreportedPVELife confirms
 // the agent still supplies endurance when the Proxmox inventory reports none.
 func TestMergeHostAgentSMARTIntoDisks_AgentWearoutFillsUnreportedPVELife(t *testing.T) {
+	t.Parallel()
 	disks := []models.PhysicalDisk{{
 		ID:      "d1",
 		Node:    "pve1",
@@ -529,6 +534,7 @@ func TestSilentLinkedAgentSMARTIsRetainedButNotPresentedAsCollected(t *testing.T
 // lease expires the disk must stop presenting it as collected even when a
 // skipped disk poll carries the previous merge forward.
 func TestMergeHostAgentSMARTIntoDisks_LegacyAgentTemperatureFollowsLease(t *testing.T) {
+	t.Parallel()
 	proxmoxDisk := models.PhysicalDisk{
 		ID: "pve1-node1-sdb", Node: "node1", Instance: "pve1", DevPath: "/dev/sdb", Serial: "LEGACY1",
 		Collection: &diskinventory.CollectionStatus{
@@ -571,6 +577,7 @@ func TestMergeHostAgentSMARTIntoDisks_LegacyAgentTemperatureFollowsLease(t *test
 // agent's row and the Proxmox row must still follow the agent's withdrawal,
 // and collect the reading again once the agent reports.
 func TestSilentLegacyAgentCanonicalDiskFollowsItsWithdrawal(t *testing.T) {
+	t.Parallel()
 	state := models.NewState()
 	state.UpdateNodesForInstance("pve1", []models.Node{{
 		ID: "pve1-node1", Name: "node1", Instance: "pve1", Status: "online",
@@ -716,6 +723,7 @@ func TestStandbyDiskRetainedTemperatureIsNotRecordedAsHistory(t *testing.T) {
 // the retained temperature is no longer collected. The next report collects
 // it again.
 func TestSilentUnraidAgentDiskTemperatureIsRetainedButNotCollected(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 	state := models.NewState()
 	report := func(seen time.Time, temperature int) {
@@ -947,6 +955,7 @@ func TestPhysicalDiskReplacementInSameSlotDoesNotInheritPreviousSerial(t *testin
 // registry's merged view, which keeps a linked agent's WWN spelling; Proxmox
 // reports a missing serial or WWN as the literal "unknown".
 func TestPreviousPhysicalDiskEvidenceRejectsSlotMatchAcrossConflictingIdentity(t *testing.T) {
+	t.Parallel()
 	const slotID = "pve1-node1--dev-sdb"
 	previous := models.PhysicalDisk{
 		ID: slotID, Instance: "pve1", Node: "node1", DevPath: "/dev/sdb",
@@ -1009,6 +1018,7 @@ func TestPreviousPhysicalDiskEvidenceRejectsSlotMatchAcrossConflictingIdentity(t
 // minted one canonical disk for the whole cluster and every node but one lost
 // its disk from inventory.
 func TestNestedProxmoxDefaultQEMUSerialsStayPerNode(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 	snapshot := models.StateSnapshot{}
 	for _, node := range []string{"pve1", "pve2", "pve3"} {
@@ -1076,6 +1086,7 @@ func TestNestedProxmoxDefaultQEMUSerialsStayPerNode(t *testing.T) {
 // history under the key the chart reader resolves, the disk's source ID,
 // rather than under the canonical resource ID.
 func TestTrueNASPlaceholderDiskSerialsStayPerApplianceAndShareOneHistoryKey(t *testing.T) {
+	t.Parallel()
 	previous := truenas.IsFeatureEnabled()
 	truenas.SetFeatureEnabled(true)
 	t.Cleanup(func() { truenas.SetFeatureEnabled(previous) })
@@ -1147,6 +1158,7 @@ func TestTrueNASPlaceholderDiskSerialsStayPerApplianceAndShareOneHistoryKey(t *t
 // the agent's SMART report when the Proxmox query fails go through the same
 // merge.
 func TestMergeHostAgentSMARTIntoDisksMarksDisksTheAgentReports(t *testing.T) {
+	t.Parallel()
 	disks := []models.PhysicalDisk{
 		{Instance: "pve1", Node: "node1", DevPath: "/dev/sda"},
 		{Instance: "pve1", Node: "node1", DevPath: "/dev/sdb"},
@@ -1188,6 +1200,7 @@ func TestMergeHostAgentSMARTIntoDisksMarksDisksTheAgentReports(t *testing.T) {
 // alone a retained reading, a disk the linked agent reports and an excluded
 // device.
 func TestCheckPhysicalDiskAlertsRaisesProxmoxDiskTemperatureAlerts(t *testing.T) {
+	t.Parallel()
 	manager := alerts.NewManagerWithDataDir(t.TempDir())
 	t.Cleanup(manager.Stop)
 	m := &Monitor{alertManager: manager}
@@ -1594,6 +1607,7 @@ func (f *fakeDiskAgentSplits) ProxmoxDiskAgentSMARTSplit(disk models.PhysicalDis
 // either; a disk no row matches is not asked about; the rows of the disks that
 // are not split still merge, as they do without a decider.
 func TestMergeHostAgentSMARTIntoDisksLeavesDisksTheOperatorSplitAlone(t *testing.T) {
+	t.Parallel()
 	percentUsed := 40
 	smart := func(device, serial string) models.HostDiskSMART {
 		return models.HostDiskSMART{
@@ -1695,6 +1709,7 @@ func TestMergeHostAgentSMARTIntoDisksLeavesDisksTheOperatorSplitAlone(t *testing
 // The stand-in is judged under its own ID, the key the registry holds it by
 // once recorded: a controller member's is qualified by its target.
 func TestHostAgentSMARTFallbackSkipsRowsTheOperatorSplit(t *testing.T) {
+	t.Parallel()
 	rows := []models.HostDiskSMART{
 		{Device: "sda", Serial: "SERIAL-A", Type: "sata", Temperature: 61},
 		{Device: "sdb", Serial: "SERIAL-B", Type: "sata", Temperature: 62},
@@ -1826,6 +1841,7 @@ func (s splitDecidingStore) ProxmoxDiskAgentSMARTSplit(disk models.PhysicalDisk,
 // a split disk drops its guess either way. A disk whose temperature has
 // another source keeps it, and the caller's collection is never modified.
 func TestDropNodeSensorTemperatureRemovesOnlyAgentSuppliedReadings(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		source         string
 		smartFromAgent bool
@@ -1874,6 +1890,7 @@ func TestDropNodeSensorTemperatureRemovesOnlyAgentSuppliedReadings(t *testing.T)
 // with the sources dropNodeSensorTemperature recognises: the SMART list
 // matched by identity or path, and the legacy NVMe list matched by order.
 func TestMergeNVMeTempsLabelsReadingsWithTheNodeSensorSources(t *testing.T) {
+	t.Parallel()
 	node := func(temperature *models.Temperature) []models.Node {
 		return []models.Node{{Name: "node1", Temperature: temperature}}
 	}
@@ -1914,6 +1931,7 @@ func TestMergeNVMeTempsLabelsReadingsWithTheNodeSensorSources(t *testing.T) {
 // Only a SMART report that carries a usable temperature makes the node's SMART
 // list the agent's (mergeTemperatureData).
 func TestHostSuppliesNodeSMARTTemperaturesFollowsUsableReadings(t *testing.T) {
+	t.Parallel()
 	host := func(rows ...models.HostDiskSMART) models.Host {
 		return models.Host{Sensors: models.HostSensorSummary{SMART: rows}}
 	}
@@ -1939,6 +1957,7 @@ func TestHostSuppliesNodeSMARTTemperaturesFollowsUsableReadings(t *testing.T) {
 // split Proxmox disk taken from it is the node's own and stays, while the
 // agent's row still takes nothing else from the disk.
 func TestMergeHostAgentSMARTIntoDisksKeepsSSHNodeSensorReadingOfSplitDisk(t *testing.T) {
+	t.Parallel()
 	nodes := []models.Node{{Name: "node1", LinkedAgentID: "agent-1"}}
 	hosts := []models.Host{{ID: "agent-1", Status: "online", Sensors: models.HostSensorSummary{
 		SMART: []models.HostDiskSMART{{Device: "sda", Serial: "SERIAL-A", Type: "sata", Health: "FAILED"}},
@@ -1976,6 +1995,7 @@ func TestMergeHostAgentSMARTIntoDisksKeepsSSHNodeSensorReadingOfSplitDisk(t *tes
 // readback. Only provider HTTP responses are synthetic; there is no appliance
 // mutation, credentials or simulated cumulative kernel counter.
 func TestCOREPhysicalDiskReportingPipeline(t *testing.T) {
+	t.Parallel()
 	previous := truenas.IsFeatureEnabled()
 	truenas.SetFeatureEnabled(true)
 	t.Cleanup(func() { truenas.SetFeatureEnabled(previous) })
@@ -2158,6 +2178,7 @@ func TestCOREPhysicalDiskReportingPipeline(t *testing.T) {
 }
 
 func TestTrueNASDiskRateWriterAdmission(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC().Truncate(time.Second)
 	persistent, err := metrics.NewStore(metrics.DefaultConfig(t.TempDir()))
 	if err != nil {
@@ -2196,6 +2217,7 @@ func TestTrueNASDiskRateWriterAdmission(t *testing.T) {
 }
 
 func TestCOREDiskHistoryReplayAndGenerationFence(t *testing.T) {
+	t.Parallel()
 	boundary := time.Now().UTC().Truncate(2 * time.Minute).Add(-4 * time.Minute)
 	now := boundary.Add(2*time.Minute + 15*time.Second)
 	first, tail, earlier := boundary.Add(-time.Minute), boundary.Add(10*time.Second), boundary.Add(time.Second)
@@ -2281,6 +2303,7 @@ func TestCOREDiskHistoryReplayAndGenerationFence(t *testing.T) {
 }
 
 func TestCOREDiskHistoryKeepsNativeFrameTogether(t *testing.T) {
+	t.Parallel()
 	boundary := time.Now().UTC().Truncate(2 * time.Minute).Add(-2 * time.Minute)
 	m := &Monitor{}
 	const target = "paired-physical-serial"

@@ -16,6 +16,7 @@ import (
 )
 
 func TestAgentFleetDiagnosticsDetectsStaleAgentVersion(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 6, 29, 12, 0, 0, 0, time.UTC)
 	monitor := newAgentFleetDoctorTestMonitor(t)
 	monitor.state.UpsertHost(models.Host{
@@ -42,6 +43,7 @@ func TestAgentFleetDiagnosticsDetectsStaleAgentVersion(t *testing.T) {
 }
 
 func TestAgentFleetDiagnosticsExposesCollectorRoleScopeExcess(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 8, 29, 12, 0, 0, 0, time.UTC)
 	monitor := newAgentFleetDoctorTestMonitor(t)
 	monitor.config.APITokens = []config.APITokenRecord{{
@@ -69,6 +71,7 @@ func TestAgentFleetDiagnosticsExposesCollectorRoleScopeExcess(t *testing.T) {
 }
 
 func TestAgentFleetDiagnosticsDetectsMissingAndExpiredCredentials(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 8, 9, 12, 0, 0, 0, time.UTC)
 	expiredAt := now.Add(-time.Hour)
 
@@ -137,6 +140,7 @@ func TestAgentFleetDiagnosticsDetectsMissingAndExpiredCredentials(t *testing.T) 
 }
 
 func TestAgentFleetDiagnosticsTreatsFreshlyUsedUnlistedCredentialAsRegistryStale(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 8, 9, 12, 0, 0, 0, time.UTC)
 	lastUsed := now.Add(-30 * time.Second)
 	monitor := newAgentFleetDoctorTestMonitor(t)
@@ -177,6 +181,7 @@ func TestAgentFleetDiagnosticsTreatsFreshlyUsedUnlistedCredentialAsRegistryStale
 }
 
 func TestAgentFleetDiagnosticsKeepsMissingCredentialCriticalWhenUseIsStale(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 8, 9, 12, 0, 0, 0, time.UTC)
 	lastUsed := now.Add(-2 * time.Hour)
 	monitor := newAgentFleetDoctorTestMonitor(t)
@@ -200,6 +205,7 @@ func TestAgentFleetDiagnosticsKeepsMissingCredentialCriticalWhenUseIsStale(t *te
 }
 
 func TestAgentFleetDiagnosticsAcceptsActiveCredential(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 8, 9, 12, 0, 0, 0, time.UTC)
 	monitor := newAgentFleetDoctorTestMonitor(t)
 	monitor.config.APITokens = []config.APITokenRecord{{ID: "active-token"}}
@@ -222,6 +228,7 @@ func TestAgentFleetDiagnosticsAcceptsActiveCredential(t *testing.T) {
 }
 
 func TestAgentFleetDiagnosticsRepairsCommandCredentialWithoutExecScope(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 8, 9, 12, 0, 0, 0, time.UTC)
 	monitor := newAgentFleetDoctorTestMonitor(t)
 	monitor.config.APITokens = []config.APITokenRecord{{
@@ -253,6 +260,7 @@ func TestAgentFleetDiagnosticsRepairsCommandCredentialWithoutExecScope(t *testin
 }
 
 func TestAgentFleetDiagnosticsAcceptsCommandCredentialWithExecScope(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 8, 9, 12, 0, 0, 0, time.UTC)
 	monitor := newAgentFleetDoctorTestMonitor(t)
 	monitor.config.APITokens = []config.APITokenRecord{{
@@ -279,6 +287,7 @@ func TestAgentFleetDiagnosticsAcceptsCommandCredentialWithExecScope(t *testing.T
 }
 
 func TestAgentFleetDiagnosticsWarnsWhenMonitoringRuntimeHasExecCredential(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 8, 29, 12, 0, 0, 0, time.UTC)
 	monitor := newAgentFleetDoctorTestMonitor(t)
 	monitor.config.APITokens = []config.APITokenRecord{{
@@ -310,6 +319,7 @@ func TestAgentFleetDiagnosticsWarnsWhenMonitoringRuntimeHasExecCredential(t *tes
 }
 
 func TestAgentFleetDiagnosticsWarnsWhenCommandCapableRuntimeCannotBeReenabled(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 8, 29, 12, 0, 0, 0, time.UTC)
 	monitor := newAgentFleetDoctorTestMonitor(t)
 	monitor.config.APITokens = []config.APITokenRecord{{
@@ -353,6 +363,7 @@ func TestAgentFleetDiagnosticsDoesNotValidateSyntheticMockCredentials(t *testing
 }
 
 func TestAgentFleetDiagnosticsBlocksGenericRepairForDuplicateHostInstallations(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 8, 9, 12, 0, 0, 0, time.UTC)
 	monitor := newAgentFleetDoctorTestMonitor(t)
 	for _, host := range []models.Host{
@@ -390,6 +401,7 @@ func TestAgentFleetDiagnosticsBlocksGenericRepairForDuplicateHostInstallations(t
 }
 
 func TestAgentFleetDiagnosticsSurfacesReportedUpdateModuleAndIdentityEvidence(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 7, 13, 12, 0, 0, 0, time.UTC)
 	checkedAt := now.Add(-time.Minute)
 	monitor := newAgentFleetDoctorTestMonitor(t)
@@ -457,6 +469,7 @@ func TestAgentFleetDiagnosticsSurfacesReportedUpdateModuleAndIdentityEvidence(t 
 }
 
 func TestAgentFleetDiagnosticsSurfacesTypedPrivilegeHelperDegradation(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 8, 31, 11, 30, 0, 0, time.UTC)
 	monitor := newAgentFleetDoctorTestMonitor(t)
 	monitor.state.UpsertHost(models.Host{
@@ -513,6 +526,7 @@ func TestAgentFleetDiagnosticsSurfacesTypedPrivilegeHelperDegradation(t *testing
 }
 
 func TestAgentFleetDiagnosticsTracksDockerOnlyHelperFailureAndRecovery(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	monitor := newTestMonitor(t)
 	complete := true
@@ -629,6 +643,7 @@ func TestAgentFleetDiagnosticsTracksDockerOnlyHelperFailureAndRecovery(t *testin
 // must surface the reported privilege descriptively and must not degrade the
 // agent's health status on that evidence alone.
 func TestAgentFleetDiagnosticsSurfacesPrivilegeProfileWithoutDegradingHealth(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 8, 20, 12, 0, 0, 0, time.UTC)
 	monitor := newAgentFleetDoctorTestMonitor(t)
 	monitor.state.UpsertHost(models.Host{
@@ -671,6 +686,7 @@ func TestAgentFleetDiagnosticsSurfacesPrivilegeProfileWithoutDegradingHealth(t *
 }
 
 func TestAgentFleetDiagnosticsUpdaterReasonCodes(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 7, 13, 12, 0, 0, 0, time.UTC)
 	tests := []struct {
 		name         string
@@ -703,6 +719,7 @@ func TestAgentFleetDiagnosticsUpdaterReasonCodes(t *testing.T) {
 }
 
 func TestAgentFleetDiagnosticsDoesNotOfferUpgradeCommandForUnknownPlatform(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 7, 13, 12, 0, 0, 0, time.UTC)
 	monitor := newAgentFleetDoctorTestMonitor(t)
 	monitor.state.UpsertHost(models.Host{
@@ -723,6 +740,7 @@ func TestAgentFleetDiagnosticsDoesNotOfferUpgradeCommandForUnknownPlatform(t *te
 }
 
 func TestAgentFleetDiagnosticsOffersUpgradeCommandForLegacyLinuxDistro(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 7, 23, 12, 0, 0, 0, time.UTC)
 	monitor := newAgentFleetDoctorTestMonitor(t)
 	monitor.state.UpsertHost(models.Host{
@@ -747,6 +765,7 @@ func TestAgentFleetDiagnosticsOffersUpgradeCommandForLegacyLinuxDistro(t *testin
 }
 
 func TestAgentFleetDiagnosticsDoesNotOfferUpgradeCommandForUnverifiedFreeBSDState(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 7, 13, 12, 0, 0, 0, time.UTC)
 	monitor := newAgentFleetDoctorTestMonitor(t)
 	monitor.state.UpsertHost(models.Host{
@@ -767,6 +786,7 @@ func TestAgentFleetDiagnosticsDoesNotOfferUpgradeCommandForUnverifiedFreeBSDStat
 }
 
 func TestAgentFleetDiagnosticsDetectsMissingDockerTelemetryFromProfile(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 6, 29, 12, 0, 0, 0, time.UTC)
 	monitor := newAgentFleetDoctorTestMonitor(t)
 	monitor.state.UpsertHost(models.Host{
@@ -816,6 +836,7 @@ func TestAgentFleetDiagnosticsDetectsMissingDockerTelemetryFromProfile(t *testin
 }
 
 func TestDiagnoseProfileCapabilityDriftOnlyRequiresPVEProfilesToLinkToNodes(t *testing.T) {
+	t.Parallel()
 	host := models.Host{ID: "agent-1", Hostname: "pbs01"}
 	subject := agentFleetSubject{host: &host}
 
@@ -873,6 +894,7 @@ func TestDiagnoseProfileCapabilityDriftOnlyRequiresPVEProfilesToLinkToNodes(t *t
 }
 
 func TestAgentFleetDiagnosticsDetectsProfileVersionDrift(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 6, 29, 12, 0, 0, 0, time.UTC)
 	monitor := newAgentFleetDoctorTestMonitor(t)
 	monitor.state.UpsertHost(models.Host{
@@ -920,6 +942,7 @@ func TestAgentFleetDiagnosticsDetectsProfileVersionDrift(t *testing.T) {
 }
 
 func TestAgentFleetDiagnosticsDoesNotRequireLegacyProfileDeploymentAcknowledgement(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 8, 1, 12, 0, 0, 0, time.UTC)
 	monitor := newAgentFleetDoctorTestMonitor(t)
 	monitor.state.UpsertHost(models.Host{
@@ -961,6 +984,7 @@ func TestAgentFleetDiagnosticsDoesNotRequireLegacyProfileDeploymentAcknowledgeme
 }
 
 func TestAgentFleetDiagnosticsRetainPlatformForRemovedAgents(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 7, 22, 12, 0, 0, 0, time.UTC)
 	monitor := newAgentFleetDoctorTestMonitor(t)
 	monitor.removedDockerHosts = make(map[string]time.Time)
@@ -1108,6 +1132,7 @@ func containsString(values []string, want string) bool {
 // Doctor counts the ones bound to that org as live credentials, and no other
 // org's or instance-wide token.
 func TestAgentFleetTokenInventoryIncludesInstanceTokensBoundToTenant(t *testing.T) {
+	t.Parallel()
 	const orgID = "t-CLIENT0004"
 	monitor := &Monitor{config: &config.Config{}, orgID: orgID}
 	monitor.SetInstanceAPITokenInventory(&config.Config{APITokens: []config.APITokenRecord{

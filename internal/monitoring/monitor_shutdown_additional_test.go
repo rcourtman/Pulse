@@ -57,6 +57,7 @@ func waitForSignal(t *testing.T, ch <-chan struct{}, timeout time.Duration, msg 
 }
 
 func TestPollStorageAsync_UsesRuntimeContextForShutdown(t *testing.T) {
+	t.Parallel()
 	runCtx, cancelRun := context.WithCancel(context.Background())
 	defer cancelRun()
 
@@ -79,6 +80,7 @@ func TestPollStorageAsync_UsesRuntimeContextForShutdown(t *testing.T) {
 }
 
 func TestMaybePollPhysicalDisksAsync_UsesRuntimeContextForShutdown(t *testing.T) {
+	t.Parallel()
 	runCtx, cancelRun := context.WithCancel(context.Background())
 	defer cancelRun()
 

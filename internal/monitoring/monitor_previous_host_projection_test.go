@@ -56,6 +56,7 @@ func previousHostProjectionView(id string, status unifiedresources.ResourceStatu
 }
 
 func TestPreviousGuestContextHostProjectionParity(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name   string
 		status unifiedresources.ResourceStatus
@@ -129,6 +130,7 @@ func TestPreviousGuestContextUnlinkedHostAllocationBound(t *testing.T) {
 }
 
 func TestPreviousGuestContextLinkedHostWithdrawalAndRecovery(t *testing.T) {
+	t.Parallel()
 	m, store := previousHostProjectionFixture(0, 0)
 	view := previousHostProjectionView("linked", unifiedresources.StatusOnline, "site-a:node:105", "", 2)
 	for _, hosts := range [][]*unifiedresources.HostView{{view}, nil, {view}} {

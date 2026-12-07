@@ -12,6 +12,7 @@ import (
 )
 
 func TestDeadManSignalsWhileCheckpointIsBlocked(t *testing.T) {
+	t.Parallel()
 	start := time.Date(2026, 12, 5, 10, 0, 0, 0, time.UTC)
 	const endpoint = "https://watchdog.example.com/ping/fixture"
 	type signal struct{ method, path string }

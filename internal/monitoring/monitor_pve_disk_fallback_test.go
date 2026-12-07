@@ -15,6 +15,7 @@ import (
 func int64PtrDiskFallback(v int64) *int64 { return &v }
 
 func TestPhysicalDisksFromHostAgentSMART_BuildsDisks(t *testing.T) {
+	t.Parallel()
 	entries := []models.HostDiskSMART{
 		{
 			Device:      "sda",
@@ -116,6 +117,7 @@ func (*opticalDiskPVEClient) GetDisks(context.Context, string) ([]proxmox.Disk, 
 // window) must still populate its Physical Disks view from the linked host
 // agent's SMART inventory instead of silently emptying (#1516).
 func TestMaybePollPhysicalDisksAsync_AgentFallbackWhenDiskQueryFails(t *testing.T) {
+	t.Parallel()
 	m := &Monitor{
 		state:                models.NewState(),
 		lastPhysicalDiskPoll: make(map[string]time.Time),
@@ -179,6 +181,7 @@ func TestMaybePollPhysicalDisksAsync_AgentFallbackWhenDiskQueryFails(t *testing.
 }
 
 func TestMaybePollPhysicalDisksAsync_SkipsOpticalProxmoxDevices(t *testing.T) {
+	t.Parallel()
 	m := &Monitor{
 		state:                models.NewState(),
 		lastPhysicalDiskPoll: make(map[string]time.Time),
@@ -218,6 +221,7 @@ func TestMaybePollPhysicalDisksAsync_SkipsOpticalProxmoxDevices(t *testing.T) {
 }
 
 func TestMaybePollPhysicalDisksAsync_PermissionFailurePreservesPreviousInventory(t *testing.T) {
+	t.Parallel()
 	m := &Monitor{
 		state:                models.NewState(),
 		lastPhysicalDiskPoll: make(map[string]time.Time),

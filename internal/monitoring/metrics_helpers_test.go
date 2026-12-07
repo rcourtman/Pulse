@@ -6,6 +6,7 @@ import (
 )
 
 func TestNormalizeLabel(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name  string
 		input string
@@ -64,6 +65,7 @@ func TestNormalizeLabel(t *testing.T) {
 }
 
 func TestNormalizeNodeLabel(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name  string
 		input string
@@ -102,6 +104,7 @@ func TestNormalizeNodeLabel(t *testing.T) {
 }
 
 func TestSplitInstanceKey(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name         string
 		key          string
@@ -170,6 +173,7 @@ func TestSplitInstanceKey(t *testing.T) {
 }
 
 func TestBreakerStateToValue(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name  string
 		state string
@@ -238,6 +242,7 @@ func TestBreakerStateToValue(t *testing.T) {
 }
 
 func TestSanitizeInstanceLabels(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name         string
 		instanceType string
@@ -294,6 +299,7 @@ func TestSanitizeInstanceLabels(t *testing.T) {
 }
 
 func TestMakeMetricKey(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name         string
 		instanceType string
@@ -332,6 +338,7 @@ func TestMakeMetricKey(t *testing.T) {
 }
 
 func TestMakeNodeMetricKey(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name         string
 		instanceType string
@@ -374,6 +381,7 @@ func TestMakeNodeMetricKey(t *testing.T) {
 }
 
 func TestStoreNodeLastSuccess(t *testing.T) {
+	t.Parallel()
 	t.Run("stores timestamp correctly", func(t *testing.T) {
 		pm := &PollMetrics{
 			nodeLastSuccessByKey: make(map[nodeMetricKey]time.Time),
@@ -438,6 +446,7 @@ func TestStoreNodeLastSuccess(t *testing.T) {
 }
 
 func TestLastNodeSuccessFor(t *testing.T) {
+	t.Parallel()
 	t.Run("returns time and true for existing key", func(t *testing.T) {
 		pm := &PollMetrics{
 			nodeLastSuccessByKey: make(map[nodeMetricKey]time.Time),

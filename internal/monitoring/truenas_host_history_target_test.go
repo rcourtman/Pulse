@@ -33,6 +33,7 @@ func (f *targetedTrueNASHistoryFetcher) SystemMetricHistory(ctx context.Context,
 }
 
 func TestTrueNASHostHistoryTargetAndLifetime(t *testing.T) {
+	t.Parallel()
 	previous := truenas.IsFeatureEnabled()
 	truenas.SetFeatureEnabled(true)
 	t.Cleanup(func() { truenas.SetFeatureEnabled(previous) })

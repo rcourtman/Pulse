@@ -101,6 +101,7 @@ func waitPBSBudget(t *testing.T, ch <-chan struct{}, phase string) {
 // reading it again after starting the goroutine, so the inherited context
 // itself is what must stay correct.
 func TestPBSBackupWorkersInheritRuntimeContext(t *testing.T) {
+	t.Parallel()
 	exercisePBSBackupRuntimeContext(t)
 }
 

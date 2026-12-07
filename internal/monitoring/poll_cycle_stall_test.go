@@ -13,6 +13,7 @@ import (
 )
 
 func TestWatchdogReportsBothOrdinaryPollCyclesStalled(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		ctx := t.Context()
 		m := newScheduleFixture(ctx, true, nil)

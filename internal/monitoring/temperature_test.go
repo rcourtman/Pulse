@@ -53,6 +53,7 @@ func (m *mockCommandRunner) Run(ctx context.Context, name string, args ...string
 }
 
 func TestTemperatureCollector_Parsing(t *testing.T) {
+	t.Parallel()
 	// Create dummy key file
 	tmpKey := t.TempDir() + "/id_rsa"
 	_ = os.WriteFile(tmpKey, []byte("dummy key"), 0600)
@@ -111,6 +112,7 @@ func TestTemperatureCollector_Parsing(t *testing.T) {
 }
 
 func TestTemperatureCollector_ParseSensorsJSON_Complex(t *testing.T) {
+	t.Parallel()
 	tc := &TemperatureCollector{}
 
 	// AMD GPU and specific chips
@@ -135,6 +137,7 @@ func TestTemperatureCollector_ParseSensorsJSON_Complex(t *testing.T) {
 }
 
 func TestExtractTempInput_StringValues(t *testing.T) {
+	t.Parallel()
 	t.Run("parses celsius strings with suffix", func(t *testing.T) {
 		got := extractTempInput(map[string]interface{}{
 			"temp1_input": "+44.5°C",
@@ -151,6 +154,7 @@ func TestExtractTempInput_StringValues(t *testing.T) {
 }
 
 func TestTemperatureCollector_ParseSensorsJSON_StringTemps(t *testing.T) {
+	t.Parallel()
 	tc := &TemperatureCollector{}
 	jsonStr := `{
 		"coretemp-isa-0000": {
@@ -172,6 +176,7 @@ func TestTemperatureCollector_ParseSensorsJSON_StringTemps(t *testing.T) {
 }
 
 func TestTemperatureCollector_ParseSensorsJSON_WrapperSMARTTemps(t *testing.T) {
+	t.Parallel()
 	tc := &TemperatureCollector{}
 	jsonStr := `{
 		"sensors": {
@@ -206,6 +211,7 @@ func TestTemperatureCollector_ParseSensorsJSON_WrapperSMARTTemps(t *testing.T) {
 }
 
 func TestTemperatureCollector_ParseSensorsJSON_FlagsLegacyFormat(t *testing.T) {
+	t.Parallel()
 	tc := &TemperatureCollector{}
 
 	// Raw `sensors -j` output, the shape forced by pre-rc.6 authorized_keys
@@ -226,6 +232,7 @@ func TestTemperatureCollector_ParseSensorsJSON_FlagsLegacyFormat(t *testing.T) {
 }
 
 func TestDefaultCommandRunner_RejectsOversizedStdout(t *testing.T) {
+	t.Parallel()
 	runner := &defaultCommandRunner{}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
@@ -237,6 +244,7 @@ func TestDefaultCommandRunner_RejectsOversizedStdout(t *testing.T) {
 }
 
 func TestDefaultCommandRunner_RejectsOversizedStderr(t *testing.T) {
+	t.Parallel()
 	runner := &defaultCommandRunner{}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
@@ -248,6 +256,7 @@ func TestDefaultCommandRunner_RejectsOversizedStderr(t *testing.T) {
 }
 
 func TestTemperatureCollector_RunSSHCommand_OversizedOutput(t *testing.T) {
+	t.Parallel()
 	tmpKey := t.TempDir() + "/id_rsa"
 	require.NoError(t, os.WriteFile(tmpKey, []byte("dummy key"), 0600))
 
@@ -270,6 +279,7 @@ func TestTemperatureCollector_RunSSHCommand_OversizedOutput(t *testing.T) {
 }
 
 func TestRunSSHCommand_AppliesDefaultTimeout(t *testing.T) {
+	t.Parallel()
 	tmpKey := t.TempDir() + "/id_rsa"
 	require.NoError(t, os.WriteFile(tmpKey, []byte("dummy key"), 0600))
 
@@ -306,6 +316,7 @@ func buildExitErrorWithStderr(t *testing.T, stderr string) error {
 }
 
 func TestExtractTempInputKeepsSensorUnits(t *testing.T) {
+	t.Parallel()
 	for _, key := range []string{"fan1_input", "in1_input", "curr1_input", "power1_input", "freq1_input", "energy1_input", "temperature_input"} {
 		for _, value := range []any{6152.0, 45, "+45.0°C"} {
 			assert.True(t, math.IsNaN(extractTempInput(map[string]any{key: value})), "%s must not become Celsius", key)
@@ -317,6 +328,7 @@ func TestExtractTempInputKeepsSensorUnits(t *testing.T) {
 }
 
 func TestTemperatureCollectorNonTemperatureInputIsNotTypedTemperature(t *testing.T) {
+	t.Parallel()
 	for _, input := range []string{
 		`{"coretemp-isa-0000":{"Package id 0":{"fan1_input":6152},"Core 0":{"in1_input":12.1}}}`,
 		`{"nvme-pci-0200":{"Composite":{"power1_input":45}}}`,

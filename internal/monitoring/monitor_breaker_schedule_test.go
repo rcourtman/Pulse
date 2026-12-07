@@ -138,6 +138,7 @@ func breakerFixtureNode(m *Monitor, name string) (models.Node, bool) {
 }
 
 func TestScheduledPollRespectsBreakerAndBackoff(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name string
 		breakerScheduleFixture
@@ -190,6 +191,7 @@ func TestScheduledPollRespectsBreakerAndBackoff(t *testing.T) {
 }
 
 func TestBreakerDeferredClaimDoesNotRepeatDeadLetter(t *testing.T) {
+	t.Parallel()
 	for _, shared := range []bool{false, true} {
 		name := "local"
 		if shared {

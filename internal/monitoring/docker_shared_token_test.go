@@ -35,6 +35,7 @@ func sharedTokenSiteReport(machineID string, at time.Time) agentsdocker.Report {
 // machine converges to the documented unique-token rejection instead of
 // silently overwriting the record every cycle.
 func TestApplyDockerReportSharedTokenSameHostnameDoesNotFlipFlop(t *testing.T) {
+	t.Parallel()
 	monitor := newTestMonitor(t)
 	token := &config.APITokenRecord{ID: "shared-install-token", Name: "Shared install"}
 	base := time.Now().UTC()

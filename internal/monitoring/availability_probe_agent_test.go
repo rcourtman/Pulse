@@ -19,6 +19,7 @@ import (
 )
 
 func TestPollTaskWorkerLimiterCapsAvailabilityAgentWorkAcrossTenants(t *testing.T) {
+	t.Parallel()
 	const (
 		limit   = 4
 		tenants = 12
@@ -84,6 +85,7 @@ func newProbeAgentTestMonitor(t *testing.T, targets ...config.AvailabilityTarget
 }
 
 func TestMultiLocationAvailabilityPreservesDisagreementUntilEveryPathFails(t *testing.T) {
+	t.Parallel()
 	target := config.NormalizeAvailabilityTarget(config.AvailabilityTarget{
 		ID:                     "service",
 		Name:                   "Customer API",
@@ -138,6 +140,7 @@ func TestMultiLocationAvailabilityPreservesDisagreementUntilEveryPathFails(t *te
 }
 
 func TestMultiLocationAvailabilityTreatsLapsedPathAsUnknownCoverage(t *testing.T) {
+	t.Parallel()
 	target := config.NormalizeAvailabilityTarget(config.AvailabilityTarget{
 		ID:                     "service",
 		Name:                   "Customer API",
@@ -173,6 +176,7 @@ func TestMultiLocationAvailabilityTreatsLapsedPathAsUnknownCoverage(t *testing.T
 // for a local pass from an hour ago: the check read available with current
 // evidence, which the registry takes as proof that its target answers.
 func TestMultiLocationAvailabilityAgesOutALocalPathThatStopped(t *testing.T) {
+	t.Parallel()
 	target := config.NormalizeAvailabilityTarget(config.AvailabilityTarget{
 		ID:                     "service",
 		Name:                   "Customer API",
@@ -223,6 +227,7 @@ func TestMultiLocationAvailabilityAgesOutALocalPathThatStopped(t *testing.T) {
 // time, so evidence anchored on a fresher failing path would keep proving the
 // target answers after the only passing path had aged out.
 func TestMultiLocationAvailableEvidenceLastsAsLongAsItsReachablePath(t *testing.T) {
+	t.Parallel()
 	target := config.NormalizeAvailabilityTarget(config.AvailabilityTarget{
 		ID:                     "service",
 		Name:                   "Customer API",
@@ -272,6 +277,7 @@ func probeAgentTarget(id string, agentID string) config.AvailabilityTarget {
 }
 
 func TestEffectiveProbeAgentIDRequiresEntitlement(t *testing.T) {
+	t.Parallel()
 	monitor := newProbeAgentTestMonitor(t)
 	assigned := config.NormalizeAvailabilityTarget(probeAgentTarget("remote", "agent-1"))
 	local := config.NormalizeAvailabilityTarget(probeAgentTarget("local", ""))
@@ -295,6 +301,7 @@ func TestEffectiveProbeAgentIDRequiresEntitlement(t *testing.T) {
 }
 
 func TestAvailabilityPollProviderSkipsProbeAssignedTargetsAndResumesOnLapse(t *testing.T) {
+	t.Parallel()
 	monitor := newProbeAgentTestMonitor(t,
 		probeAgentTarget("remote", "agent-1"),
 		probeAgentTarget("local", ""),
@@ -330,6 +337,7 @@ func TestAvailabilityPollProviderSkipsProbeAssignedTargetsAndResumesOnLapse(t *t
 // a day ahead would otherwise read current, and keep its target answering, for
 // a day without a local execution.
 func TestAvailabilityLapseAdoptsARemoteResultAtItsReceiptTime(t *testing.T) {
+	t.Parallel()
 	target := config.NormalizeAvailabilityTarget(probeAgentTarget("remote", "agent-1"))
 	monitor := newProbeAgentTestMonitor(t, target)
 	monitor.SetLicenseChecker(licenseWithExternalProbe(true))
@@ -356,6 +364,7 @@ func TestAvailabilityLapseAdoptsARemoteResultAtItsReceiptTime(t *testing.T) {
 // it must not stand in for the local location: one path passing an hour ago
 // and another failing now would read as a current local pass.
 func TestAvailabilityLapseNeverAdoptsAMultiLocationAggregate(t *testing.T) {
+	t.Parallel()
 	target := config.NormalizeAvailabilityTarget(config.AvailabilityTarget{
 		ID:               "service",
 		Name:             "Customer API",
@@ -393,6 +402,7 @@ func TestAvailabilityLapseNeverAdoptsAMultiLocationAggregate(t *testing.T) {
 }
 
 func TestRefreshAvailabilityTargetsUnschedulesProbeAssignedTargets(t *testing.T) {
+	t.Parallel()
 	monitor := newProbeAgentTestMonitor(t,
 		probeAgentTarget("remote", "agent-1"),
 		probeAgentTarget("local", ""),
@@ -412,6 +422,7 @@ func TestRefreshAvailabilityTargetsUnschedulesProbeAssignedTargets(t *testing.T)
 }
 
 func TestGetHostAgentConfigIncludesOnlyOwnAssignedTargets(t *testing.T) {
+	t.Parallel()
 	monitor := newProbeAgentTestMonitor(t,
 		probeAgentTarget("remote-a", "agent-1"),
 		probeAgentTarget("remote-b", "agent-2"),
@@ -451,6 +462,7 @@ func TestGetHostAgentConfigIncludesOnlyOwnAssignedTargets(t *testing.T) {
 }
 
 func TestAvailabilityProbeAgentPayloadSendsGearAsDevice(t *testing.T) {
+	t.Parallel()
 	// An agent built before these kinds existed refuses them before probing.
 	for kind, want := range map[config.AvailabilityTargetKind]config.AvailabilityTargetKind{
 		config.AvailabilityTargetRouter:      config.AvailabilityTargetDevice,
@@ -478,6 +490,7 @@ func TestAvailabilityProbeAgentPayloadSendsGearAsDevice(t *testing.T) {
 }
 
 func TestGetHostAgentConfigPayloadCarriesProbeParameters(t *testing.T) {
+	t.Parallel()
 	monitor := newProbeAgentTestMonitor(t, config.AvailabilityTarget{
 		ID:               "udp-check",
 		Name:             "UDP check",
@@ -525,6 +538,7 @@ func TestGetHostAgentConfigPayloadCarriesProbeParameters(t *testing.T) {
 }
 
 func TestApplyProbeAvailabilityResultsRejectsForeignAgents(t *testing.T) {
+	t.Parallel()
 	monitor := newProbeAgentTestMonitor(t,
 		probeAgentTarget("remote", "agent-1"),
 		probeAgentTarget("local", ""),
@@ -625,6 +639,7 @@ func TestProbeRejectionLogDoesNotBlockAvailabilityProgress(t *testing.T) {
 }
 
 func TestApplyProbeAvailabilityResultsAccountsFailuresAndAttribution(t *testing.T) {
+	t.Parallel()
 	monitor := newProbeAgentTestMonitor(t, probeAgentTarget("remote", "agent-1"))
 	monitor.SetLicenseChecker(licenseWithExternalProbe(true))
 
@@ -679,6 +694,7 @@ func TestApplyProbeAvailabilityResultsAccountsFailuresAndAttribution(t *testing.
 }
 
 func TestAvailabilityHistoryUsesServerReceiptForRemoteResultsAndDeduplicatesRetries(t *testing.T) {
+	t.Parallel()
 	remoteTarget := probeAgentTarget("remote", "agent-1")
 	remoteTarget.ConfigRevision = 3
 	monitor := newProbeAgentTestMonitor(t, remoteTarget)
@@ -729,6 +745,7 @@ func TestAvailabilityHistoryUsesServerReceiptForRemoteResultsAndDeduplicatesRetr
 }
 
 func TestApplyProbeAvailabilityResultsIndeterminateClearsFailures(t *testing.T) {
+	t.Parallel()
 	monitor := newProbeAgentTestMonitor(t, probeAgentTarget("remote", "agent-1"))
 	monitor.SetLicenseChecker(licenseWithExternalProbe(true))
 
@@ -753,6 +770,7 @@ func TestApplyProbeAvailabilityResultsIndeterminateClearsFailures(t *testing.T) 
 }
 
 func TestAvailabilityProbeStalenessDerivesIndeterminateAtReadTime(t *testing.T) {
+	t.Parallel()
 	target := config.NormalizeAvailabilityTarget(probeAgentTarget("remote", "agent-1"))
 	monitor := newProbeAgentTestMonitor(t, target)
 	monitor.SetLicenseChecker(licenseWithExternalProbe(true))
@@ -804,6 +822,7 @@ func TestAvailabilityProbeStalenessDerivesIndeterminateAtReadTime(t *testing.T) 
 }
 
 func TestAvailabilityProbeStalenessUsesServerReceiptTimeAcrossAgentClockSkew(t *testing.T) {
+	t.Parallel()
 	target := config.NormalizeAvailabilityTarget(probeAgentTarget("remote", "agent-1"))
 	monitor := newProbeAgentTestMonitor(t, target)
 	monitor.SetLicenseChecker(licenseWithExternalProbe(true))
@@ -859,6 +878,7 @@ func TestAvailabilityProbeStalenessUsesServerReceiptTimeAcrossAgentClockSkew(t *
 }
 
 func TestAvailabilitySupplementalRecordsPresentStaleProbeAsIndeterminate(t *testing.T) {
+	t.Parallel()
 	monitor := newProbeAgentTestMonitor(t, probeAgentTarget("remote", "agent-1"))
 	monitor.SetLicenseChecker(licenseWithExternalProbe(true))
 
@@ -898,6 +918,7 @@ func TestAvailabilitySupplementalRecordsPresentStaleProbeAsIndeterminate(t *test
 }
 
 func TestAvailabilityProbeFirstReportGraceThenStale(t *testing.T) {
+	t.Parallel()
 	target := config.NormalizeAvailabilityTarget(probeAgentTarget("remote", "agent-1"))
 	monitor := newProbeAgentTestMonitor(t, target)
 	monitor.SetLicenseChecker(licenseWithExternalProbe(true))
@@ -924,6 +945,7 @@ func TestAvailabilityProbeFirstReportGraceThenStale(t *testing.T) {
 }
 
 func TestAvailabilityProbeReassignmentReceivesFreshGrace(t *testing.T) {
+	t.Parallel()
 	target := config.NormalizeAvailabilityTarget(probeAgentTarget("remote", "agent-2"))
 	monitor := newProbeAgentTestMonitor(t, target)
 	monitor.SetLicenseChecker(licenseWithExternalProbe(true))
@@ -954,6 +976,7 @@ func TestAvailabilityProbeReassignmentReceivesFreshGrace(t *testing.T) {
 }
 
 func TestAvailabilityProbeStaleIncidentDeduplicatesPerAgent(t *testing.T) {
+	t.Parallel()
 	monitor := newProbeAgentTestMonitor(t,
 		probeAgentTarget("remote-a", "agent-1"),
 		probeAgentTarget("remote-b", "agent-1"),
@@ -987,6 +1010,7 @@ func TestAvailabilityProbeStaleIncidentDeduplicatesPerAgent(t *testing.T) {
 }
 
 func TestAvailabilityProbeFreshReportResolvesStaleIncident(t *testing.T) {
+	t.Parallel()
 	monitor := newProbeAgentTestMonitor(t, probeAgentTarget("remote", "agent-1"))
 	monitor.SetLicenseChecker(licenseWithExternalProbe(true))
 	alertManager := alerts.NewManagerWithDataDir(t.TempDir())
@@ -1014,6 +1038,7 @@ func TestAvailabilityProbeFreshReportResolvesStaleIncident(t *testing.T) {
 }
 
 func TestAvailabilityProbeHostOfflineOwnsConnectivityLifecycle(t *testing.T) {
+	t.Parallel()
 	monitor := newProbeAgentTestMonitor(t, probeAgentTarget("remote", "agent-1"))
 	monitor.SetLicenseChecker(licenseWithExternalProbe(true))
 	alertManager := alerts.NewManagerWithDataDir(t.TempDir())
@@ -1039,6 +1064,7 @@ func TestAvailabilityProbeHostOfflineOwnsConnectivityLifecycle(t *testing.T) {
 }
 
 func TestAvailabilityProbeAlertsKeepLiveAndSavedHeartbeatPrecedence(t *testing.T) {
+	t.Parallel()
 	m := newProbeAgentTestMonitor(t)
 	m.SetLicenseChecker(licenseWithExternalProbe(true))
 	m.alertManager = alerts.NewManagerWithDataDir(t.TempDir())
@@ -1120,6 +1146,7 @@ func BenchmarkAvailabilityProbeAlertHeartbeats(b *testing.B) {
 }
 
 func TestHasExternalProbeAssignmentsRequiresEnabledLicensedTarget(t *testing.T) {
+	t.Parallel()
 	enabled := probeAgentTarget("enabled", "agent-1")
 	disabled := probeAgentTarget("disabled", "agent-2")
 	disabled.Enabled = false
@@ -1140,6 +1167,7 @@ func TestHasExternalProbeAssignmentsRequiresEnabledLicensedTarget(t *testing.T) 
 }
 
 func TestApplyHostReportIngestsAssignedAvailabilityResults(t *testing.T) {
+	t.Parallel()
 	monitor := newProbeAgentTestMonitor(t,
 		probeAgentTarget("remote", "probe-host"),
 		probeAgentTarget("foreign", "other-agent"),
@@ -1201,6 +1229,7 @@ func TestApplyHostReportIngestsAssignedAvailabilityResults(t *testing.T) {
 }
 
 func TestProbeAvailabilityResultsFromReportNormalizesOutcomes(t *testing.T) {
+	t.Parallel()
 	if got := probeAvailabilityResultsFromReport(nil); got != nil {
 		t.Fatalf("results = %+v, want nil for a report without probe work", got)
 	}

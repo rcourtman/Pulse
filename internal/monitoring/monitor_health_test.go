@@ -8,6 +8,7 @@ import (
 )
 
 func TestSchedulerHealth_EnhancedResponse(t *testing.T) {
+	t.Parallel()
 	cfg := &config.Config{
 		AdaptivePollingEnabled:      true,
 		AdaptivePollingBaseInterval: 2 * time.Second,

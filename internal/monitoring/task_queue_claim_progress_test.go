@@ -13,6 +13,7 @@ import (
 )
 
 func TestPollClaimProgressStall(t *testing.T) {
+	t.Parallel()
 	const after = 3 * time.Minute
 	now := time.Date(2026, 12, 4, 12, 0, 0, 0, time.UTC)
 	pve := taskQueueKey{InstanceTypePVE, "pve-a"}
@@ -164,6 +165,7 @@ func TestPollClaimProgressStall(t *testing.T) {
 }
 
 func TestTaskQueueTracksClaimsForPollStall(t *testing.T) {
+	t.Parallel()
 	const after = 3 * time.Minute
 	q := NewTaskQueue()
 	q.Upsert(ScheduledTask{InstanceType: InstanceTypePVE, InstanceName: "pve-a", NextRun: time.Now().Add(-time.Second), Interval: 10 * time.Second})
@@ -227,6 +229,7 @@ func TestTaskQueueTracksClaimsForPollStall(t *testing.T) {
 }
 
 func TestDeadManMonitoringProgressReportsWedgedPolls(t *testing.T) {
+	t.Parallel()
 	loop := time.Now().UTC()
 	m := &Monitor{taskQueue: NewTaskQueue(), pollTimeout: time.Minute}
 	m.markDeadManMonitoringProgress(loop)
@@ -260,6 +263,7 @@ func TestDeadManMonitoringProgressReportsWedgedPolls(t *testing.T) {
 }
 
 func TestWatchdogDoesNotCountBreakerDeferralAsPollProgress(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		ctx := context.Background()
 		q := NewTaskQueue()
@@ -350,6 +354,7 @@ func TestWatchdogDoesNotCountBreakerDeferralAsPollProgress(t *testing.T) {
 }
 
 func TestWatchdogDoesNotCountRetiredClaimAsPollProgress(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		ctx := t.Context()
 		q := NewTaskQueue()

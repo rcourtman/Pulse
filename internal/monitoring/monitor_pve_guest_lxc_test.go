@@ -23,6 +23,7 @@ import (
 )
 
 func TestGuestMemoryCarryForwardExpiryContract(t *testing.T) {
+	t.Parallel()
 	t.Run("original-age", testGuestMemoryCarryForwardOriginalAge)
 	t.Run("repeated-polls", testGuestMemoryCarryForwardRepeatedPollsDoNotExtendAge)
 	t.Run("ordinary-deferral-recovery", testGuestMemoryCarryForwardOrdinaryDeferralAndRecovery)
@@ -704,6 +705,7 @@ func TestIssue1477ConfigOnlyMountsSurviveIntoContainerDisks(t *testing.T) {
 // fix it skipped that enrichment entirely, so cluster-served installs never
 // surfaced per-mount usage regardless of a healthy linked agent.
 func TestBuildContainerFromClusterResource_AppliesAgentLXCFilesystems(t *testing.T) {
+	t.Parallel()
 	monitor := newTestMonitor(t)
 	monitor.state.UpdateNodesForInstance("cluster-a", []models.Node{{
 		ID:       "cluster-a-pve-a",
@@ -869,6 +871,7 @@ func TestIssue2148LXCRejectsAgentMemoryWithMismatchedTotal(t *testing.T) {
 }
 
 func TestGuestFilesystemStatusDoesNotDiagnoseFromErrorText(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		err  error
 		want string

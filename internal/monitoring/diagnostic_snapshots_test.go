@@ -20,6 +20,7 @@ import (
 )
 
 func TestMakeNodeSnapshotKey(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name     string
 		instance string
@@ -88,6 +89,7 @@ func TestMakeNodeSnapshotKey(t *testing.T) {
 }
 
 func TestMakeGuestSnapshotKey(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name      string
 		instance  string
@@ -206,6 +208,7 @@ func TestMakeGuestSnapshotKey(t *testing.T) {
 }
 
 func TestMakeSnapshotKey_Uniqueness(t *testing.T) {
+	t.Parallel()
 	// Test that different inputs produce different keys
 
 	t.Run("node keys with different instances are unique", func(t *testing.T) {
@@ -258,6 +261,7 @@ func TestMakeSnapshotKey_Uniqueness(t *testing.T) {
 }
 
 func TestDiagnosticSnapshotSet_Fields(t *testing.T) {
+	t.Parallel()
 	// Test struct field initialization
 	set := DiagnosticSnapshotSet{
 		Nodes:  []NodeMemorySnapshot{},
@@ -279,6 +283,7 @@ func TestDiagnosticSnapshotSet_Fields(t *testing.T) {
 }
 
 func TestNodeMemoryRaw_Fields(t *testing.T) {
+	t.Parallel()
 	raw := NodeMemoryRaw{
 		Total:               16000000000,
 		Used:                8000000000,
@@ -313,6 +318,7 @@ func TestNodeMemoryRaw_Fields(t *testing.T) {
 }
 
 func TestVMMemoryRaw_Fields(t *testing.T) {
+	t.Parallel()
 	raw := VMMemoryRaw{
 		ListingMem:             2000000000,
 		ListingMaxMem:          4000000000,
@@ -351,6 +357,7 @@ func TestVMMemoryRaw_Fields(t *testing.T) {
 }
 
 func TestRecordGuestSnapshot(t *testing.T) {
+	t.Parallel()
 	t.Run("nil Monitor is no-op", func(t *testing.T) {
 		var m *Monitor
 		// Should not panic
@@ -565,6 +572,7 @@ func TestRecordGuestSnapshot(t *testing.T) {
 }
 
 func TestLogNodeMemorySource(t *testing.T) {
+	t.Parallel()
 	t.Run("nil Monitor is no-op", func(t *testing.T) {
 		var m *Monitor
 		// Should not panic
@@ -797,6 +805,7 @@ func TestLogNodeMemorySource(t *testing.T) {
 }
 
 func TestLogGuestMemorySource(t *testing.T) {
+	t.Parallel()
 	t.Run("nil Monitor is no-op", func(t *testing.T) {
 		var m *Monitor
 		m.logGuestMemorySource("instance", "qemu", "node1", 100, GuestMemorySnapshot{
@@ -882,6 +891,7 @@ func TestLogGuestMemorySource(t *testing.T) {
 }
 
 func TestRecordNodeSnapshot(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name             string
 		monitor          *Monitor
@@ -1033,6 +1043,7 @@ func TestRecordNodeSnapshot(t *testing.T) {
 }
 
 func TestRecordNodeSnapshotCanonicalizesMemorySource(t *testing.T) {
+	t.Parallel()
 	m := &Monitor{
 		nodeSnapshots:  make(map[string]NodeMemorySnapshot),
 		guestSnapshots: make(map[string]GuestMemorySnapshot),
@@ -1052,6 +1063,7 @@ func TestRecordNodeSnapshotCanonicalizesMemorySource(t *testing.T) {
 }
 
 func TestRecordNodeSnapshot_MultipleSnapshots(t *testing.T) {
+	t.Parallel()
 	t.Run("records multiple nodes with different keys", func(t *testing.T) {
 		m := &Monitor{
 			nodeSnapshots:  make(map[string]NodeMemorySnapshot),
@@ -1108,6 +1120,7 @@ func TestRecordNodeSnapshot_MultipleSnapshots(t *testing.T) {
 }
 
 func TestGetDiagnosticSnapshots(t *testing.T) {
+	t.Parallel()
 	t.Run("nil Monitor returns empty set with non-nil slices", func(t *testing.T) {
 		var m *Monitor
 		result := m.GetDiagnosticSnapshots()
@@ -1402,6 +1415,7 @@ func TestGetDiagnosticSnapshots(t *testing.T) {
 }
 
 func TestGuestMemorySampleCapacityContract(t *testing.T) {
+	t.Parallel()
 	t.Run("selection", testGuestMemorySampleCapacitySelection)
 	t.Run("cache-binding", testGuestMemorySampleCapacityCacheBinding)
 }

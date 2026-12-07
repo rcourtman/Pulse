@@ -44,6 +44,7 @@ func (m *mockDockerChecker) callCount() int {
 }
 
 func TestCheckContainersForDocker_NewContainers(t *testing.T) {
+	t.Parallel()
 	// Create a monitor with state
 	state := models.NewState()
 	monitor := &Monitor{
@@ -109,6 +110,7 @@ func TestCheckContainersForDocker_NewContainers(t *testing.T) {
 }
 
 func TestCheckContainersForDocker_PreservesExistingStatus(t *testing.T) {
+	t.Parallel()
 	// Create a monitor with state containing previously checked containers
 	state := models.NewState()
 	checkedTime := time.Now().Add(-30 * time.Minute)
@@ -163,6 +165,7 @@ func TestCheckContainersForDocker_PreservesExistingStatus(t *testing.T) {
 }
 
 func TestCheckContainersForDocker_RechecksOnRestart(t *testing.T) {
+	t.Parallel()
 	// Create a monitor with state containing previously checked container
 	state := models.NewState()
 	state.UpdateContainers([]models.Container{
@@ -213,6 +216,7 @@ func TestCheckContainersForDocker_RechecksOnRestart(t *testing.T) {
 }
 
 func TestCheckContainersForDocker_RechecksWhenStarted(t *testing.T) {
+	t.Parallel()
 	// Create a monitor with state containing previously stopped container
 	state := models.NewState()
 	state.UpdateContainers([]models.Container{
@@ -261,6 +265,7 @@ func TestCheckContainersForDocker_RechecksWhenStarted(t *testing.T) {
 }
 
 func TestCheckContainersForDocker_NoCheckerConfigured(t *testing.T) {
+	t.Parallel()
 	state := models.NewState()
 	monitor := &Monitor{
 		state: state,
@@ -283,6 +288,7 @@ func TestCheckContainersForDocker_NoCheckerConfigured(t *testing.T) {
 }
 
 func TestAgentDockerChecker_ParsesOutput(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name       string
 		stdout     string
@@ -349,6 +355,7 @@ func TestAgentDockerChecker_ParsesOutput(t *testing.T) {
 }
 
 func TestAgentDockerChecker_ProbeRunsInsideContainer(t *testing.T) {
+	t.Parallel()
 	var gotCommand string
 	checker := NewAgentDockerChecker(func(ctx context.Context, container models.Container, command string, timeout int) (string, int, error) {
 		gotCommand = command
@@ -371,6 +378,7 @@ func TestAgentDockerChecker_ProbeRunsInsideContainer(t *testing.T) {
 }
 
 func TestAgentDockerInventoryCollector_MinimalCommandAndReport(t *testing.T) {
+	t.Parallel()
 	var gotCommand string
 	collector := NewAgentDockerInventoryCollector(func(ctx context.Context, container models.Container, command string, timeout int) (string, int, error) {
 		gotCommand = command
@@ -447,6 +455,7 @@ func TestAgentDockerInventoryCollector_MinimalCommandAndReport(t *testing.T) {
 }
 
 func TestAgentDockerInventoryCollector_PartialOutputRefusesApply(t *testing.T) {
+	t.Parallel()
 	collector := NewAgentDockerInventoryCollector(func(ctx context.Context, container models.Container, command string, timeout int) (string, int, error) {
 		return strings.Join([]string{
 			proxmoxGuestDockerInventoryMarker,
@@ -475,6 +484,7 @@ func TestAgentDockerInventoryCollector_PartialOutputRefusesApply(t *testing.T) {
 }
 
 func TestAgentDockerInventoryCollector_PSOKWithZeroContainersApplies(t *testing.T) {
+	t.Parallel()
 	collector := NewAgentDockerInventoryCollector(func(ctx context.Context, container models.Container, command string, timeout int) (string, int, error) {
 		return strings.Join([]string{
 			proxmoxGuestDockerInventoryMarker,
@@ -507,6 +517,7 @@ func TestAgentDockerInventoryCollector_PSOKWithZeroContainersApplies(t *testing.
 }
 
 func TestEnrichGuestDockerReportFromContainer_FillsMissingHostMetrics(t *testing.T) {
+	t.Parallel()
 	report := agentsdocker.Report{
 		Host: agentsdocker.HostInfo{
 			Hostname:         "web-lxc",
@@ -540,6 +551,7 @@ func TestEnrichGuestDockerReportFromContainer_FillsMissingHostMetrics(t *testing
 }
 
 func TestEnrichGuestDockerReportFromContainer_DoesNotOverrideReportedValues(t *testing.T) {
+	t.Parallel()
 	report := agentsdocker.Report{
 		Host: agentsdocker.HostInfo{
 			CPUUsagePercent: 7,
@@ -567,6 +579,7 @@ func TestEnrichGuestDockerReportFromContainer_DoesNotOverrideReportedValues(t *t
 }
 
 func TestAgentDockerInventoryCollector_AllowlistSkipsUnlistedVMID(t *testing.T) {
+	t.Parallel()
 	called := false
 	collector := NewAgentDockerInventoryCollector(func(ctx context.Context, container models.Container, command string, timeout int) (string, int, error) {
 		called = true
@@ -602,6 +615,7 @@ func (m *mockDockerInventoryCollector) CollectDockerInventory(ctx context.Contex
 }
 
 func TestMonitorCollectProxmoxGuestDockerInventory_AppliesDockerReport(t *testing.T) {
+	t.Parallel()
 	monitor := newTestMonitor(t)
 	collector := &mockDockerInventoryCollector{
 		reports: map[int]agentsdocker.Report{
@@ -648,6 +662,7 @@ func TestMonitorCollectProxmoxGuestDockerInventory_AppliesDockerReport(t *testin
 }
 
 func TestMonitorCollectProxmoxGuestDockerInventory_RefusesEmptyOverwriteOfPopulatedHost(t *testing.T) {
+	t.Parallel()
 	monitor := newTestMonitor(t)
 
 	// First poll populates the docker host with one container.
@@ -714,6 +729,7 @@ func TestMonitorCollectProxmoxGuestDockerInventory_RefusesEmptyOverwriteOfPopula
 }
 
 func TestMonitorCollectProxmoxGuestDockerInventory_AppliesFirstZeroContainerReport(t *testing.T) {
+	t.Parallel()
 	monitor := newTestMonitor(t)
 	collector := &mockDockerInventoryCollector{
 		reports: map[int]agentsdocker.Report{
@@ -746,6 +762,7 @@ func TestMonitorCollectProxmoxGuestDockerInventory_AppliesFirstZeroContainerRepo
 }
 
 func TestMonitorCollectProxmoxGuestDockerInventory_SkipsLinkedGuestLocalAgent(t *testing.T) {
+	t.Parallel()
 	monitor := newTestMonitor(t)
 	monitor.state.UpsertHost(models.Host{
 		ID:                "host-agent-101",
@@ -766,6 +783,7 @@ func TestMonitorCollectProxmoxGuestDockerInventory_SkipsLinkedGuestLocalAgent(t 
 }
 
 func TestParseProxmoxGuestDockerInventoryVMIDs(t *testing.T) {
+	t.Parallel()
 	allowed, invalid := ParseProxmoxGuestDockerInventoryVMIDs("101, 102, nope, -1, 101")
 	if len(invalid) != 2 || invalid[0] != "nope" || invalid[1] != "-1" {
 		t.Fatalf("invalid entries = %#v", invalid)
@@ -782,6 +800,7 @@ func TestParseProxmoxGuestDockerInventoryVMIDs(t *testing.T) {
 }
 
 func TestState_GetContainers(t *testing.T) {
+	t.Parallel()
 	state := models.NewState()
 	state.UpdateContainers([]models.Container{
 		{ID: "ct-1", VMID: 101, Name: "test1"},
@@ -803,6 +822,7 @@ func TestState_GetContainers(t *testing.T) {
 }
 
 func TestState_UpdateContainerDockerStatus(t *testing.T) {
+	t.Parallel()
 	state := models.NewState()
 	state.UpdateContainers([]models.Container{
 		{ID: "ct-1", VMID: 101, Name: "test1"},
@@ -831,6 +851,7 @@ func TestState_UpdateContainerDockerStatus(t *testing.T) {
 }
 
 func TestContainerNeedsDockerCheck(t *testing.T) {
+	t.Parallel()
 	monitor := &Monitor{
 		state: models.NewState(),
 	}
@@ -950,6 +971,7 @@ func TestContainerNeedsDockerCheck(t *testing.T) {
 }
 
 func TestCheckContainersForDocker_VMIDAllowlistGatesProbe(t *testing.T) {
+	t.Parallel()
 	state := models.NewState()
 	monitor := &Monitor{state: state}
 	checker := &mockDockerChecker{
@@ -993,6 +1015,7 @@ func TestCheckContainersForDocker_VMIDAllowlistGatesProbe(t *testing.T) {
 }
 
 func TestCheckContainersForDocker_FailedProbeBacksOff(t *testing.T) {
+	t.Parallel()
 	state := models.NewState()
 	monitor := &Monitor{state: state}
 	checker := &mockDockerChecker{
@@ -1051,6 +1074,7 @@ func TestCheckContainersForDocker_FailedProbeBacksOff(t *testing.T) {
 }
 
 func TestSetDockerCheckerResetsProbeFailureBackoff(t *testing.T) {
+	t.Parallel()
 	state := models.NewState()
 	monitor := &Monitor{state: state}
 	checker := &mockDockerChecker{
@@ -1076,6 +1100,7 @@ func TestSetDockerCheckerResetsProbeFailureBackoff(t *testing.T) {
 }
 
 func TestDockerProbeFailureBackoffSchedule(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		failures int
 		want     time.Duration
@@ -1116,6 +1141,7 @@ func dockerRoutingMonitor(t *testing.T, nodes []models.Node, hosts []models.Host
 }
 
 func TestProxmoxNodeAgentForContainer(t *testing.T) {
+	t.Parallel()
 	guest := func(instance, node string) models.Container {
 		return models.Container{ID: instance + ":" + node + ":101", VMID: 101, Instance: instance, Node: node, Status: "running"}
 	}
@@ -1249,6 +1275,7 @@ func TestProxmoxNodeAgentForContainer(t *testing.T) {
 // dispatched, the prior answer stands, no backoff or breaker builds up, and an
 // agent linked later is used on the next poll.
 func TestCheckContainersForDocker_NoProvenNodeAgentIsNotAFailure(t *testing.T) {
+	t.Parallel()
 	monitor := &Monitor{state: models.NewState()}
 	checker := &mockDockerChecker{
 		errs: map[int]error{101: fmt.Errorf("command execution failed: %w", ErrNoProvenProxmoxNodeAgent)},
@@ -1295,6 +1322,7 @@ func TestCheckContainersForDocker_NoProvenNodeAgentIsNotAFailure(t *testing.T) {
 // A guest that restarts while no agent is proven must not lose that recheck:
 // the restart is no longer visible once the poll is published.
 func TestCheckContainersForDocker_SkippedRestartIsAskedAgain(t *testing.T) {
+	t.Parallel()
 	state := models.NewState()
 	state.UpdateContainers([]models.Container{{
 		ID: "ct-1", VMID: 101, Instance: "site-b", Node: "pve", Status: "running",
@@ -1331,6 +1359,7 @@ func TestCheckContainersForDocker_SkippedRestartIsAskedAgain(t *testing.T) {
 // state decides, because a same-token agent can hold a session before the read
 // state lists it.
 func TestProxmoxNodeAgentOwnsTokenSession(t *testing.T) {
+	t.Parallel()
 	agent := ProxmoxNodeAgent{AgentID: "agent-b", Hostname: "pve", TokenID: "shared"}
 	nodes := []models.Node{readStateTestNode("site-b", "pve")}
 	target := models.Host{ID: "agent-b", Hostname: "pve", TokenID: "shared", LinkedNodeID: "site-b-pve"}
@@ -1394,6 +1423,7 @@ func (c *routedInventoryCollector) CollectDockerInventory(context.Context, model
 }
 
 func TestCollectProxmoxGuestDockerInventory_NoProvenNodeAgentIsNotAFailure(t *testing.T) {
+	t.Parallel()
 	monitor := &Monitor{state: models.NewState()}
 	monitor.SetDockerInventoryCollector(&routedInventoryCollector{err: fmt.Errorf("command execution failed: %w", ErrNoProvenProxmoxNodeAgent)})
 	container := models.Container{ID: "ct-1", VMID: 101, Name: "guest", Instance: "site-b", Node: "pve", Status: "running", HasDocker: true}
@@ -1413,6 +1443,7 @@ func TestCollectProxmoxGuestDockerInventory_NoProvenNodeAgentIsNotAFailure(t *te
 // restart, dispatches nothing. Counting that opened the node breaker on every
 // restart, and the node's LXC Docker containers left the Docker page until it closed.
 func TestProxmoxNodeAgentWithoutASessionIsNotAFailure(t *testing.T) {
+	t.Parallel()
 	notConnected := fmt.Errorf("command execution failed: %w", ErrProxmoxNodeAgentNotConnected)
 	guest := models.Container{ID: "ct-1", VMID: 101, Name: "guest", Instance: "site-b", Node: "pve", Status: "running", Uptime: 60}
 
@@ -1473,6 +1504,7 @@ func TestProxmoxNodeAgentWithoutASessionIsNotAFailure(t *testing.T) {
 // commands must not stop this node's probes, and this node's success must not
 // close that node's breaker.
 func TestCheckContainersForDocker_NodeCircuitBreakerScopedByConnection(t *testing.T) {
+	t.Parallel()
 	monitor := &Monitor{state: models.NewState()}
 	checker := &mockDockerChecker{
 		errs:    map[int]error{101: errors.New("pct exec hung"), 102: errors.New("pct exec hung"), 103: errors.New("pct exec hung")},

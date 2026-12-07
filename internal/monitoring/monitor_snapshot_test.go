@@ -96,6 +96,7 @@ func (m *backupStorageTimeoutSnapshotClient) GetContainerSnapshots(ctx context.C
 }
 
 func TestMonitor_PollPVEBackupsAndSnapshots_DoesNotStarveSnapshotsAfterStorageTimeout(t *testing.T) {
+	t.Parallel()
 	m := &Monitor{state: models.NewState()}
 
 	m.state.UpdateVMsForInstance("pve1", []models.VM{{
@@ -138,6 +139,7 @@ func TestMonitor_PollPVEBackupsAndSnapshots_DoesNotStarveSnapshotsAfterStorageTi
 }
 
 func TestMonitor_PollGuestSnapshots_Coverage(t *testing.T) {
+	t.Parallel()
 	m := &Monitor{
 		state: models.NewState(),
 	}
@@ -201,6 +203,7 @@ func TestMonitor_PollGuestSnapshots_Coverage(t *testing.T) {
 // for that VM must be carried forward so they do not silently disappear.
 // Successfully-polled VMs in the same cycle still get their fresh snapshots.
 func TestMonitor_PollGuestSnapshots_PreservesPreviousOnPerVMError(t *testing.T) {
+	t.Parallel()
 	m := &Monitor{state: models.NewState()}
 
 	vms := []models.VM{
@@ -241,6 +244,7 @@ func TestMonitor_PollGuestSnapshots_PreservesPreviousOnPerVMError(t *testing.T) 
 }
 
 func TestMonitor_PollGuestSnapshots_PollsGuestsConcurrently(t *testing.T) {
+	t.Parallel()
 	m := &Monitor{state: models.NewState()}
 
 	const guestCount = 12

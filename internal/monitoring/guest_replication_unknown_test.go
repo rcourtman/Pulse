@@ -229,6 +229,7 @@ func replicationSafetyMonitoringJourney(t *testing.T, clientKind, collector stri
 }
 
 func TestGuestAgentUnknownReplicationMonitoringContract(t *testing.T) {
+	t.Parallel()
 	for _, client := range []string{"direct", "cluster"} {
 		for _, collector := range []string{"cluster", "node"} {
 			t.Run(client+"/"+collector, func(t *testing.T) { replicationSafetyMonitoringJourney(t, client, collector) })

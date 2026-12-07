@@ -58,6 +58,7 @@ func waitForPhysicalDisks(t *testing.T, m *Monitor) {
 // disk alerts for that node: it would treat the agent's --disk-exclude
 // patterns as absent and fire alerts the next cycle resolves (#1674).
 func TestMaybePollPhysicalDisksAsync_DefersAlertsUntilAgentLinkSettles(t *testing.T) {
+	t.Parallel()
 	m := &Monitor{
 		state:                models.NewState(),
 		lastPhysicalDiskPoll: make(map[string]time.Time),
@@ -89,6 +90,7 @@ func TestMaybePollPhysicalDisksAsync_DefersAlertsUntilAgentLinkSettles(t *testin
 }
 
 func TestMaybePollPhysicalDisksAsync_EvaluatesAlertsOnceSettled(t *testing.T) {
+	t.Parallel()
 	m := &Monitor{
 		state:                models.NewState(),
 		lastPhysicalDiskPoll: make(map[string]time.Time),
@@ -128,6 +130,7 @@ func TestMaybePollPhysicalDisksAsync_EvaluatesAlertsOnceSettled(t *testing.T) {
 // A node whose agent is already linked evaluates immediately even inside the
 // settle window, and the agent's --disk-exclude patterns suppress the alert.
 func TestMaybePollPhysicalDisksAsync_LinkedNodeSuppressesExcludedDisk(t *testing.T) {
+	t.Parallel()
 	m := &Monitor{
 		state:                models.NewState(),
 		lastPhysicalDiskPoll: make(map[string]time.Time),

@@ -27,6 +27,7 @@ func (s *dockerInventoryReadCounter) DockerHosts() []*unifiedresources.DockerHos
 }
 
 func TestPeriodicPollReadsDockerInventoryOnlyForDockerAlertCleanup(t *testing.T) {
+	t.Parallel()
 	manager := alerts.NewManagerWithDataDir(t.TempDir())
 	defer manager.Stop()
 	active, resolved := seedPollAlertProjection(t, manager)

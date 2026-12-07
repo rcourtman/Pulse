@@ -95,6 +95,7 @@ func (c *blockingStoragePollPVEClient) GetAllStorage(ctx context.Context) ([]pro
 }
 
 func TestPollStorageAsync_SkipsOverlappingPollForSameInstance(t *testing.T) {
+	t.Parallel()
 	runCtx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 

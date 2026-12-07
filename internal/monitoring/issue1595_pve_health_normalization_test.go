@@ -6,6 +6,7 @@ import "testing"
 // drives as OK or a failure sentence. The raw OK previously reached the UI
 // untouched and rendered as Unknown (#1595).
 func TestNormalizeProxmoxDiskHealth(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name string
 		in   string

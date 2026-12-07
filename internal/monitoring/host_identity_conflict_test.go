@@ -8,6 +8,7 @@ import (
 )
 
 func TestTrackHostAgentIdentityTranslatesConflict(t *testing.T) {
+	t.Parallel()
 	monitor := newTestMonitor(t)
 	base := time.Date(2026, 7, 27, 12, 0, 0, 0, time.UTC)
 
@@ -31,6 +32,7 @@ func TestTrackHostAgentIdentityTranslatesConflict(t *testing.T) {
 }
 
 func TestApplyHostReportFlagsClonedMachineIDIdentity(t *testing.T) {
+	t.Parallel()
 	monitor := newTestMonitor(t)
 
 	report := func(hostname, reportIP string, at time.Time) agentshost.Report {
@@ -106,6 +108,7 @@ func TestApplyHostReportFlagsClonedMachineIDIdentity(t *testing.T) {
 }
 
 func TestApplyHostReportOneTimeHostnameRenameDoesNotConflict(t *testing.T) {
+	t.Parallel()
 	monitor := newTestMonitor(t)
 
 	report := func(hostname string, at time.Time) agentshost.Report {
@@ -136,6 +139,7 @@ func TestApplyHostReportOneTimeHostnameRenameDoesNotConflict(t *testing.T) {
 }
 
 func TestApplyHostReportIdentityConflictClearedOnHostRemoval(t *testing.T) {
+	t.Parallel()
 	monitor := newTestMonitor(t)
 
 	base := time.Now().UTC()

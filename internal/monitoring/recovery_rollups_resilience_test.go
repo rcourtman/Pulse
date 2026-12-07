@@ -17,6 +17,7 @@ import (
 )
 
 func TestBackupHealthRecoveryRebindingCanOverlapActiveReaders(t *testing.T) {
+	t.Parallel()
 	m, _ := backupEvaluationMonitor(t)
 	manager := m.recoveryManager
 	store, err := manager.StoreForOrg("default")
@@ -46,6 +47,7 @@ func TestBackupHealthRecoveryRebindingCanOverlapActiveReaders(t *testing.T) {
 }
 
 func TestMonitor_ListBackupRollupsForAlerts_ToleratesMalformedPersistedMetadata(t *testing.T) {
+	t.Parallel()
 	baseDir := t.TempDir()
 	mtp := config.NewMultiTenantPersistence(baseDir)
 	manager := recoverymanager.New(mtp)

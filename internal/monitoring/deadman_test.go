@@ -57,6 +57,7 @@ func (d *deadManRuntime) runCycle(ctx context.Context, configURL func() string, 
 }
 
 func TestDeadManRunCycleSendsHealthySignalAndPersistsProgress(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 8, 27, 12, 0, 0, 0, time.UTC)
 	var request *http.Request
 	runtime := newDeadManTestRuntime(t, now, deadManRoundTripFunc(func(got *http.Request) (*http.Response, error) {
@@ -87,6 +88,7 @@ func TestDeadManRunCycleSendsHealthySignalAndPersistsProgress(t *testing.T) {
 }
 
 func TestDeadManRunCycleRejectsEncodedNonSuccessEndpoint(t *testing.T) {
+	t.Parallel()
 	for _, suffix := range []string{"%66ail", "st%61rt", "lo%67"} {
 		t.Run(suffix, func(t *testing.T) {
 			now := time.Date(2026, 9, 8, 3, 0, 0, 0, time.UTC)
@@ -113,6 +115,7 @@ func TestDeadManRunCycleRejectsEncodedNonSuccessEndpoint(t *testing.T) {
 }
 
 func TestDeadManRunCycleSignalsFailureWhenCanonicalMonitorStalls(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 8, 27, 12, 0, 0, 0, time.UTC)
 	var method, path, body string
 	runtime := newDeadManTestRuntime(t, now, deadManRoundTripFunc(func(request *http.Request) (*http.Response, error) {
@@ -139,6 +142,7 @@ func TestDeadManRunCycleSignalsFailureWhenCanonicalMonitorStalls(t *testing.T) {
 }
 
 func TestDeadManMonitoringFreshnessBoundaries(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 9, 7, 23, 0, 0, 0, time.UTC)
 	for _, tc := range []struct {
 		name     string
@@ -180,6 +184,7 @@ func TestDeadManMonitoringFreshnessBoundaries(t *testing.T) {
 }
 
 func TestDeadManRetriesTransientResponsesButNotPermanentRejections(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 8, 27, 12, 0, 0, 0, time.UTC)
 	t.Run("retries server failures", func(t *testing.T) {
 		attempts := 0
@@ -234,6 +239,7 @@ func TestDeadManRetriesTransientResponsesButNotPermanentRejections(t *testing.T)
 }
 
 func TestDeadManRestartGapIsReportedExternallyAndRecordedInAlertHistory(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	startup := time.Now().UTC().Truncate(time.Second)
 	endpoint := "https://watchdog.example.com/ping/restart-token"
@@ -294,6 +300,7 @@ func TestDeadManRestartGapIsReportedExternallyAndRecordedInAlertHistory(t *testi
 }
 
 func TestDeadManStopWinsAgainstLaterHeartbeatWrites(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 8, 27, 12, 0, 0, 0, time.UTC)
 	var mu sync.Mutex
 	requests := 0
@@ -325,6 +332,7 @@ func TestDeadManStopWinsAgainstLaterHeartbeatWrites(t *testing.T) {
 }
 
 func TestDeadManConfigurationChangeCancelsActiveSignalWithoutRecordingFailure(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 8, 27, 12, 0, 0, 0, time.UTC)
 	started := make(chan struct{})
 	finished := make(chan struct{})
@@ -359,6 +367,7 @@ func TestDeadManConfigurationChangeCancelsActiveSignalWithoutRecordingFailure(t 
 }
 
 func TestDeadManDialRejectsLoopbackResolution(t *testing.T) {
+	t.Parallel()
 	connection, err := deadManDialContext(context.Background(), "tcp", "localhost:80")
 	if connection != nil {
 		_ = connection.Close()
@@ -370,6 +379,7 @@ func TestDeadManDialRejectsLoopbackResolution(t *testing.T) {
 }
 
 func TestDeadManDialRejectsPulseInterfaceAddress(t *testing.T) {
+	t.Parallel()
 	addresses, err := net.InterfaceAddrs()
 	if err != nil {
 		t.Fatalf("enumerate local interfaces: %v", err)
@@ -393,6 +403,7 @@ func TestDeadManDialRejectsPulseInterfaceAddress(t *testing.T) {
 }
 
 func TestDeadManDeliveryRecoveryDoesNotClearMonitoringStall(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 9, 8, 1, 0, 0, 0, time.UTC)
 	responseStatus := http.StatusServiceUnavailable
 	attempts := 0
@@ -487,6 +498,7 @@ func holdDeadManAlertManager(t *testing.T, manager *alerts.Manager) func() {
 }
 
 func TestDeadManSignalsAndRecoversWhileAlertManagerIsBlocked(t *testing.T) {
+	t.Parallel()
 	start := time.Date(2026, 11, 24, 12, 0, 0, 0, time.UTC)
 	endpoint := "https://watchdog.example.com/ping/fixture"
 	dir := t.TempDir()
@@ -601,6 +613,7 @@ func TestDeadManSignalsAndRecoversWhileAlertManagerIsBlocked(t *testing.T) {
 }
 
 func TestDeadManConfigurationSaveDoesNotWaitForAlertProjection(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 11, 24, 12, 0, 0, 0, time.UTC)
 	receiving, cancelled := make(chan struct{}), make(chan struct{})
 	d := newDeadManTestRuntime(t, now, deadManRoundTripFunc(func(req *http.Request) (*http.Response, error) {
@@ -654,6 +667,7 @@ func TestDeadManConfigurationSaveDoesNotWaitForAlertProjection(t *testing.T) {
 }
 
 func TestDeadManSupersededSnapshotDoesNotSend(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 11, 24, 12, 0, 0, 0, time.UTC)
 	d := newDeadManTestRuntime(t, now, deadManRoundTripFunc(func(req *http.Request) (*http.Response, error) {
 		t.Error("a superseded configuration must not initiate a request")
@@ -669,6 +683,7 @@ func TestDeadManSupersededSnapshotDoesNotSend(t *testing.T) {
 }
 
 func TestDeadManSupersededProgressCannotQueueAStall(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 11, 24, 12, 0, 0, 0, time.UTC)
 	d := newDeadManTestRuntime(t, now, deadManRoundTripFunc(func(*http.Request) (*http.Response, error) {
 		t.Error("a removed destination must not receive a request")

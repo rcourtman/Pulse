@@ -9,6 +9,7 @@ import (
 )
 
 func TestConvertHostPackageUpdateStatusPreservesTypedInventoryWithoutAliasing(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	input := &agentshost.PackageUpdateStatus{
 		Supported: true, Manager: " apt ", InventoryHash: " sha256:" + strings.Repeat("a", 64) + " ", PendingCount: 2, CheckedAt: now.Add(24 * time.Hour), RebootRequired: true,
@@ -28,6 +29,7 @@ func TestConvertHostPackageUpdateStatusPreservesTypedInventoryWithoutAliasing(t 
 }
 
 func TestConvertHostStorageCleanupStatusPreservesAgentCheckedAndServerObservedTimes(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	input := &agentshost.StorageCleanupStatus{
 		Supported: true, Provider: " apt-package-cache ", Fingerprint: " sha256:" + strings.Repeat("b", 64) + " ", ReclaimableBytes: 512 * 1024 * 1024, CheckedAt: now.Add(48 * time.Hour), Error: " ",

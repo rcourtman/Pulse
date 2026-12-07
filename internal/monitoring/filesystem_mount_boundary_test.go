@@ -14,6 +14,7 @@ import (
 )
 
 func TestVMFilesystemKeepsSystemNamedSiblingVolumes(t *testing.T) {
+	t.Parallel()
 	paths := []string{"/snapshots", "/runtime", "/var/lib/docker-data", "/snap/image", "/run/worker", "/var/lib/docker/overlay2"}
 	var filesystems []proxmox.VMFileSystem
 	for i, mount := range paths {
@@ -34,6 +35,7 @@ func TestVMFilesystemKeepsSystemNamedSiblingVolumes(t *testing.T) {
 }
 
 func TestAgentReportsKeepSystemNamedSiblingVolumes(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []string{"host", "docker"} {
 		t.Run(kind, func(t *testing.T) {
 			m := newTestMonitor(t)

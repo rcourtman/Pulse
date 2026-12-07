@@ -28,6 +28,7 @@ func (c *backupWarningClient) GetStorageContent(context.Context, string, string)
 }
 
 func TestPVEBackupWarningProducerUsesActualStatusAndEndpoint(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name           string
 		status         int

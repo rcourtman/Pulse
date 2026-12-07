@@ -39,6 +39,7 @@ func (c *metadataSuppressionClient) GetVMAgentVersion(context.Context, string, i
 }
 
 func TestGuestMetadataOSInfoStateSurvivesVersionDeferral(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []string{"unsupported", "repeated-failure", "supported-reset"} {
 		for _, seeded := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/cached-%t", mode, seeded), func(t *testing.T) {
@@ -125,6 +126,7 @@ func TestGuestMetadataOSInfoStateSurvivesVersionDeferral(t *testing.T) {
 }
 
 func TestGuestMetadataUncompletedOSInfoDoesNotCreateSuppression(t *testing.T) {
+	t.Parallel()
 	for _, phase := range []string{"network", "os"} {
 		t.Run(phase, func(t *testing.T) {
 			key := guestMetadataCacheKey("suppression", "node", 105)
@@ -156,6 +158,7 @@ func TestGuestMetadataUncompletedOSInfoDoesNotCreateSuppression(t *testing.T) {
 // The fixture only changes its config reply; it never freezes a guest, runs a
 // backup, shortens a QGA uncertainty fence or uses a native PVE installation.
 func TestGuestMetadataOSInfoSuppressionHTTPPollLifecycle(t *testing.T) {
+	t.Parallel()
 	for _, route := range []string{"cluster", "node"} {
 		for _, seeded := range []bool{false, true} {
 			for _, mode := range []string{"unsupported", "repeated-failure"} {

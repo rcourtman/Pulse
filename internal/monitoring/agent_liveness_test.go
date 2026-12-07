@@ -40,6 +40,7 @@ func TestAgentLivenessSweepDoesNotCloneHealthyInventories(t *testing.T) {
 }
 
 func TestAgentLivenessSweepPreservesExpiryAndRecovery(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 	m := &Monitor{state: models.NewState(), alertManager: alerts.NewManagerWithDataDir(t.TempDir())}
 	t.Cleanup(m.alertManager.Stop)

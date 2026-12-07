@@ -40,6 +40,7 @@ func TestMonitor_GetConnectionStatuses_MockMode_Extra(t *testing.T) {
 }
 
 func TestMonitor_GetStateRefreshesAlertSnapshots(t *testing.T) {
+	t.Parallel()
 	m := &Monitor{
 		state:        models.NewState(),
 		alertManager: alerts.NewManager(),
@@ -86,6 +87,7 @@ func TestMonitor_GetStateRefreshesAlertSnapshots(t *testing.T) {
 }
 
 func TestMonitor_Cleanup_Extra(t *testing.T) {
+	t.Parallel()
 	m := &Monitor{
 		nodeSnapshots:   make(map[string]NodeMemorySnapshot),
 		guestSnapshots:  make(map[string]GuestMemorySnapshot),
@@ -171,6 +173,7 @@ func TestMonitor_SetMockMode_Advanced_Extra(t *testing.T) {
 }
 
 func TestMonitor_GetConfiguredHostIPs_Extra(t *testing.T) {
+	t.Parallel()
 	m := &Monitor{
 		config: &config.Config{
 			PVEInstances: []config.PVEInstance{
@@ -201,6 +204,7 @@ func TestMonitor_GetConfiguredHostIPs_Extra(t *testing.T) {
 }
 
 func TestMonitor_ConsolidateDuplicateClusters_Extra(t *testing.T) {
+	t.Parallel()
 	m := &Monitor{
 		config: &config.Config{
 			PVEInstances: []config.PVEInstance{
@@ -233,6 +237,7 @@ func TestMonitor_ConsolidateDuplicateClusters_Extra(t *testing.T) {
 }
 
 func TestMonitor_ConsolidateDuplicateClusters_RemovesStandaloneCoveredByClusterEndpoint(t *testing.T) {
+	t.Parallel()
 	m := &Monitor{
 		config: &config.Config{
 			PVEInstances: []config.PVEInstance{
@@ -275,6 +280,7 @@ func TestMonitor_ConsolidateDuplicateClusters_RemovesStandaloneCoveredByClusterE
 }
 
 func TestMonitor_ConsolidateDuplicateClusters_RetiresRemovedStandaloneRuntimeState(t *testing.T) {
+	t.Parallel()
 	m := &Monitor{
 		config: &config.Config{
 			PVEInstances: []config.PVEInstance{
@@ -412,6 +418,7 @@ func TestDetectClusterMembership_CanonicalizesAndRetiresStandaloneOverlap(t *tes
 }
 
 func TestMonitor_ConsolidateDuplicateClusters_KeepsStandaloneWithoutExplicitEndpointOverlap(t *testing.T) {
+	t.Parallel()
 	m := &Monitor{
 		config: &config.Config{
 			PVEInstances: []config.PVEInstance{
@@ -439,6 +446,7 @@ func TestMonitor_ConsolidateDuplicateClusters_KeepsStandaloneWithoutExplicitEndp
 }
 
 func TestMonitor_CleanupGuestMetadataCache_Extra(t *testing.T) {
+	t.Parallel()
 	m := &Monitor{
 		guestMetadataCache:   make(map[string]guestMetadataCacheEntry),
 		guestMetadataLimiter: make(map[string]time.Time),
@@ -472,6 +480,7 @@ func TestMonitor_CleanupGuestMetadataCache_Extra(t *testing.T) {
 }
 
 func TestMonitor_LinkNodeToHostAgent_Extra(t *testing.T) {
+	t.Parallel()
 	m := &Monitor{
 		state: models.NewState(),
 	}
@@ -614,6 +623,7 @@ func (m *mockPVEClientExtra) GetStorageContent(ctx context.Context, node, storag
 }
 
 func TestMonitor_PollVMsAndContainersEfficient_Extra(t *testing.T) {
+	t.Parallel()
 	m := &Monitor{
 		state:                    models.NewState(),
 		guestAgentFSInfoTimeout:  time.Second,
@@ -724,6 +734,7 @@ func TestPollVMsWithNodesCompletesDiskQueriesWithinPollBudget(t *testing.T) {
 }
 
 func TestMonitor_EnrichContainerMetadata_Extra(t *testing.T) {
+	t.Parallel()
 	m := &Monitor{
 		state: models.NewState(),
 	}
@@ -743,6 +754,7 @@ func TestMonitor_EnrichContainerMetadata_Extra(t *testing.T) {
 }
 
 func TestMonitor_TokenBindings_Extra(t *testing.T) {
+	t.Parallel()
 	m := &Monitor{
 		state: models.NewState(),
 		config: &config.Config{
@@ -763,6 +775,7 @@ func TestMonitor_TokenBindings_Extra(t *testing.T) {
 }
 
 func TestMonitor_TokenBindings_UseUnifiedReadState(t *testing.T) {
+	t.Parallel()
 	registry := unifiedresources.NewRegistry(nil)
 	registry.IngestSnapshot(models.StateSnapshot{
 		DockerHosts: []models.DockerHost{
@@ -813,6 +826,7 @@ func TestMonitor_TokenBindings_UseUnifiedReadState(t *testing.T) {
 }
 
 func TestMonitor_StorageBackups_Extra(t *testing.T) {
+	t.Parallel()
 	m := &Monitor{
 		state: models.NewState(),
 	}
@@ -861,6 +875,7 @@ func (m *mockPVEClientStorage) GetStorageContent(ctx context.Context, node, stor
 }
 
 func TestMonitor_RetryPVEPortFallback_Extra(t *testing.T) {
+	t.Parallel()
 	m := &Monitor{
 		config: &config.Config{},
 	}
@@ -875,6 +890,7 @@ func TestMonitor_RetryPVEPortFallback_Extra(t *testing.T) {
 }
 
 func TestMonitor_GuestMetadata_Extra(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 	store := config.NewGuestMetadataStore(tempDir, nil)
 
@@ -902,6 +918,7 @@ func TestMonitor_GuestMetadata_Extra(t *testing.T) {
 }
 
 func TestMaybePollPhysicalDisksAsync_UsesCanonicalReadStateForRefresh(t *testing.T) {
+	t.Parallel()
 	m := &Monitor{
 		state:                models.NewState(),
 		lastPhysicalDiskPoll: map[string]time.Time{"pve1": time.Now()},
@@ -964,6 +981,7 @@ func TestMaybePollPhysicalDisksAsync_UsesCanonicalReadStateForRefresh(t *testing
 func int64PtrExtra(v int64) *int64 { return &v }
 
 func TestMonitor_BackupTimeout_Extra(t *testing.T) {
+	t.Parallel()
 	m := &Monitor{
 		state: models.NewState(),
 	}
@@ -995,6 +1013,7 @@ func (m *mockResourceStoreExtra) UnifiedResourceFreshness() time.Time {
 }
 
 func TestMonitor_ResourcesForBroadcast_Extra(t *testing.T) {
+	t.Parallel()
 	m := &Monitor{}
 	if res := m.getResourcesForBroadcast(); res == nil || len(res) != 0 {
 		t.Fatalf("expected empty resources when store is nil, got %#v", res)
@@ -1054,6 +1073,7 @@ func TestMonitor_ResourcesForBroadcast_Extra(t *testing.T) {
 }
 
 func TestMonitor_BuildBroadcastFrontendState_Extra(t *testing.T) {
+	t.Parallel()
 	m := &Monitor{
 		state: models.NewState(),
 	}
@@ -1100,6 +1120,7 @@ func TestMonitor_BuildBroadcastFrontendState_Extra(t *testing.T) {
 }
 
 func TestMonitor_BuildFrontendState_UsesCanonicalResources(t *testing.T) {
+	t.Parallel()
 	m := &Monitor{
 		state: models.NewState(),
 	}
@@ -1140,6 +1161,7 @@ func TestMonitor_BuildFrontendState_UsesCanonicalResources(t *testing.T) {
 }
 
 func TestMonitor_PreviousGuestContextForInstance_Extra(t *testing.T) {
+	t.Parallel()
 	m := &Monitor{
 		state: models.NewState(),
 	}
@@ -1190,6 +1212,7 @@ func TestMonitor_PreviousGuestContextForInstance_Extra(t *testing.T) {
 }
 
 func TestBuildVMFromClusterResource_ContinuesGuestAgentQueriesAfterTransientStatusFailure(t *testing.T) {
+	t.Parallel()
 	monitor := &Monitor{
 		rateTracker:          NewRateTracker(),
 		guestMetadataCache:   make(map[string]guestMetadataCacheEntry),
@@ -1266,6 +1289,7 @@ func TestBuildVMFromClusterResource_ContinuesGuestAgentQueriesAfterTransientStat
 }
 
 func TestBuildVMFromClusterResource_MarksExpectedGuestAgentUnreachable(t *testing.T) {
+	t.Parallel()
 	monitor := &Monitor{
 		rateTracker:          NewRateTracker(),
 		guestMetadataCache:   make(map[string]guestMetadataCacheEntry),
@@ -1333,6 +1357,7 @@ func TestBuildVMFromClusterResource_MarksExpectedGuestAgentUnreachable(t *testin
 }
 
 func TestBuildVMFromClusterResource_DoesNotExpectNeverHealthyGuestAgent(t *testing.T) {
+	t.Parallel()
 	monitor := &Monitor{
 		rateTracker:          NewRateTracker(),
 		guestMetadataCache:   make(map[string]guestMetadataCacheEntry),
@@ -1658,6 +1683,7 @@ func TestPollVMsWithNodes_ContinuesGuestAgentQueriesAfterTransientStatusFailure(
 }
 
 func TestBuildVMFromClusterResource_UsesLinkedHostAgentDiskFallback(t *testing.T) {
+	t.Parallel()
 	monitor := &Monitor{rateTracker: NewRateTracker()}
 	client := &mockPVEClientExtra{
 		vmStatus: &proxmox.VMStatus{
@@ -1706,6 +1732,7 @@ func TestBuildVMFromClusterResource_UsesLinkedHostAgentDiskFallback(t *testing.T
 }
 
 func TestBuildVMFromClusterResource_PrefersLinkedHostAgentDiskInventoryOverGuestAgentFilesystems(t *testing.T) {
+	t.Parallel()
 	monitor := &Monitor{
 		rateTracker:          NewRateTracker(),
 		guestMetadataCache:   make(map[string]guestMetadataCacheEntry),
@@ -1764,6 +1791,7 @@ func TestBuildVMFromClusterResource_PrefersLinkedHostAgentDiskInventoryOverGuest
 }
 
 func TestSummarizeVMFSInfoIncludesCentOSXFSFilesystems(t *testing.T) {
+	t.Parallel()
 	monitor := &Monitor{}
 	fsInfo := []proxmox.VMFileSystem{
 		{
@@ -1805,6 +1833,7 @@ func TestSummarizeVMFSInfoIncludesCentOSXFSFilesystems(t *testing.T) {
 }
 
 func TestSummarizeVMFSInfoCountsIssue1319WindowsVolumes(t *testing.T) {
+	t.Parallel()
 	monitor := &Monitor{}
 	fsInfo := []proxmox.VMFileSystem{
 		{
@@ -1858,6 +1887,7 @@ func TestSummarizeVMFSInfoCountsIssue1319WindowsVolumes(t *testing.T) {
 }
 
 func TestBuildVMFromClusterResource_MarksDiskUnknownWhenGuestFilesystemDataIsUnavailable(t *testing.T) {
+	t.Parallel()
 	monitor := &Monitor{
 		rateTracker:          NewRateTracker(),
 		guestMetadataCache:   make(map[string]guestMetadataCacheEntry),
@@ -1901,6 +1931,7 @@ func TestBuildVMFromClusterResource_MarksDiskUnknownWhenGuestFilesystemDataIsUna
 }
 
 func TestBuildVMFromClusterResource_CarriesForwardPreviousDiskSnapshot(t *testing.T) {
+	t.Parallel()
 	monitor := &Monitor{
 		rateTracker:          NewRateTracker(),
 		guestMetadataCache:   make(map[string]guestMetadataCacheEntry),
@@ -2125,6 +2156,7 @@ func TestPollVMsWithNodes_PrefersLinkedHostAgentDiskInventoryOverGuestAgentFiles
 }
 
 func TestMonitor_PreviousNodesForInstance_Extra(t *testing.T) {
+	t.Parallel()
 	m := &Monitor{
 		state: models.NewState(),
 	}
@@ -2162,6 +2194,7 @@ func TestMonitor_PreviousNodesForInstance_Extra(t *testing.T) {
 }
 
 func TestMonitor_MoreUtilities_Extra(t *testing.T) {
+	t.Parallel()
 	m := &Monitor{
 		state: models.NewState(),
 	}
@@ -2193,6 +2226,7 @@ func TestMonitor_MoreUtilities_Extra(t *testing.T) {
 }
 
 func TestMonitor_AI_Extra(t *testing.T) {
+	t.Parallel()
 	m := &Monitor{
 		alertManager:    alerts.NewManager(),
 		notificationMgr: notifications.NewNotificationManager("http://localhost:8080"),
@@ -2234,6 +2268,7 @@ func TestMonitor_AI_Extra(t *testing.T) {
 }
 
 func TestMonitor_PruneDockerAlerts_Extra(t *testing.T) {
+	t.Parallel()
 	m := &Monitor{
 		state:        models.NewState(),
 		alertManager: alerts.NewManagerWithDataDir(t.TempDir()),
@@ -2252,6 +2287,7 @@ func TestMonitor_PruneDockerAlerts_Extra(t *testing.T) {
 }
 
 func TestMonitor_SyncAlertsToState_UsesCanonicalAlertID(t *testing.T) {
+	t.Parallel()
 	m := &Monitor{
 		state:        models.NewState(),
 		alertManager: alerts.NewManagerWithDataDir(t.TempDir()),
@@ -2277,6 +2313,7 @@ func TestMonitor_SyncAlertsToState_UsesCanonicalAlertID(t *testing.T) {
 }
 
 func TestMonitor_PruneDockerAlerts_UsesUnifiedReadState(t *testing.T) {
+	t.Parallel()
 	registry := unifiedresources.NewRegistry(nil)
 	registry.IngestSnapshot(models.StateSnapshot{
 		DockerHosts: []models.DockerHost{
@@ -2306,6 +2343,7 @@ func TestMonitor_PruneDockerAlerts_UsesUnifiedReadState(t *testing.T) {
 }
 
 func TestMonitor_AllowExecution_Extra(t *testing.T) {
+	t.Parallel()
 	m := &Monitor{}
 	if !m.allowExecution(ScheduledTask{InstanceType: "pve", InstanceName: "pve1"}) {
 		t.Error("Should allow execution when breakers are nil")
@@ -2316,6 +2354,7 @@ func TestMonitor_AllowExecution_Extra(t *testing.T) {
 }
 
 func TestMonitor_CephConversion_Detailed_Extra(t *testing.T) {
+	t.Parallel()
 	// Full population
 	ceph := &agentshost.CephCluster{
 		FSID: "fsid",
@@ -2379,6 +2418,7 @@ func TestMonitor_CephConversion_Detailed_Extra(t *testing.T) {
 }
 
 func TestMonitor_PollPBSBackups_Extra(t *testing.T) {
+	t.Parallel()
 	m := &Monitor{
 		state: models.NewState(),
 		// pbsClients map not needed for this direct call
@@ -2475,6 +2515,7 @@ func (m *mockExecutor) Execute(ctx context.Context, task PollTask) {
 }
 
 func TestMonitor_ExecuteScheduledTask_Extra(t *testing.T) {
+	t.Parallel()
 	m := &Monitor{
 		pveClients: map[string]PVEClientInterface{"pve1": &mockPVEClientExtra{}},
 		pbsClients: map[string]*pbs.Client{"pbs1": {}}, // Use real structs or nil

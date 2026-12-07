@@ -45,6 +45,7 @@ func issue1667AgeHost(t *testing.T, m *Monitor, hostID string, lastSeen time.Tim
 // pre-rename record has clearly stopped reporting, the fork must heal back to
 // the base identity.
 func TestApplyHostReportRenameHealsForkedIdentity(t *testing.T) {
+	t.Parallel()
 	monitor := newTestMonitor(t)
 	monitor.hostTokenBindings = make(map[string]string)
 	token := &config.APITokenRecord{ID: "token-issue1667", Name: "HA"}
@@ -90,6 +91,7 @@ func TestApplyHostReportRenameHealsForkedIdentity(t *testing.T) {
 // stopped, hostname changed, agent restarted later) must adopt the base
 // identity directly instead of forking at all.
 func TestApplyHostReportRenameAdoptsBaseWhenOldRecordStale(t *testing.T) {
+	t.Parallel()
 	monitor := newTestMonitor(t)
 	monitor.hostTokenBindings = make(map[string]string)
 	token := &config.APITokenRecord{ID: "token-issue1667b", Name: "HA"}
@@ -123,6 +125,7 @@ func TestApplyHostReportRenameAdoptsBaseWhenOldRecordStale(t *testing.T) {
 // their forked identities: the heal only fires when the colliding record has
 // stopped reporting.
 func TestApplyHostReportCloneKeepsForkedIdentity(t *testing.T) {
+	t.Parallel()
 	monitor := newTestMonitor(t)
 	monitor.hostTokenBindings = make(map[string]string)
 	token := &config.APITokenRecord{ID: "token-issue1667c", Name: "HA"}

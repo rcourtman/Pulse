@@ -14,6 +14,7 @@ func (p *agentReportApplyProgress) inFlight() int {
 }
 
 func TestAgentReportApplyProgressStall(t *testing.T) {
+	t.Parallel()
 	const after = agentReportApplyStallAfter
 	now := time.Now()
 
@@ -122,6 +123,7 @@ func TestAgentReportApplyProgressStall(t *testing.T) {
 }
 
 func TestDeadManMonitoringProgressReportsWedgedAgentReports(t *testing.T) {
+	t.Parallel()
 	loop := time.Now().UTC()
 	m := &Monitor{taskQueue: NewTaskQueue(), pollTimeout: time.Minute}
 	m.markDeadManMonitoringProgress(loop)
@@ -159,6 +161,7 @@ func TestDeadManMonitoringProgressReportsWedgedAgentReports(t *testing.T) {
 }
 
 func TestApplyHostReportTracksBlockedApplyForWatchdog(t *testing.T) {
+	t.Parallel()
 	m := &Monitor{taskQueue: NewTaskQueue()}
 	m.hostAgentLifecycleMu.Lock()
 

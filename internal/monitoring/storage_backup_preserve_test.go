@@ -9,6 +9,7 @@ import (
 )
 
 func TestPreserveFailedStorageBackups(t *testing.T) {
+	t.Parallel()
 	instance := "pve01"
 	current := []models.StorageBackup{
 		{
@@ -58,6 +59,7 @@ func TestPreserveFailedStorageBackups(t *testing.T) {
 }
 
 func TestPreserveFailedStorageBackupsSkipsDuplicates(t *testing.T) {
+	t.Parallel()
 	instance := "pve01"
 	current := []models.StorageBackup{
 		{
@@ -94,6 +96,7 @@ func TestPreserveFailedStorageBackupsSkipsDuplicates(t *testing.T) {
 }
 
 func TestPreserveFailedStorageBackupsEmptyPreserveMap(t *testing.T) {
+	t.Parallel()
 	instance := "pve01"
 	current := []models.StorageBackup{
 		{ID: "backup1", Instance: instance, Storage: "local"},
@@ -126,6 +129,7 @@ func TestPreserveFailedStorageBackupsEmptyPreserveMap(t *testing.T) {
 }
 
 func TestPreserveFailedStorageBackupsNoMatchingBackups(t *testing.T) {
+	t.Parallel()
 	instance := "pve01"
 	current := []models.StorageBackup{
 		{ID: "backup1", Instance: instance, Storage: "local"},
@@ -152,6 +156,7 @@ func TestPreserveFailedStorageBackupsNoMatchingBackups(t *testing.T) {
 }
 
 func TestPreserveFailedStorageBackupsWrongInstance(t *testing.T) {
+	t.Parallel()
 	instance := "pve01"
 	current := []models.StorageBackup{
 		{ID: "backup1", Instance: instance, Storage: "local"},
@@ -178,6 +183,7 @@ func TestPreserveFailedStorageBackupsWrongInstance(t *testing.T) {
 }
 
 func TestPreserveFailedStorageBackupsStorageNotInPreserveMap(t *testing.T) {
+	t.Parallel()
 	instance := "pve01"
 	current := []models.StorageBackup{
 		{ID: "backup1", Instance: instance, Storage: "local"},
@@ -211,6 +217,7 @@ func TestPreserveFailedStorageBackupsStorageNotInPreserveMap(t *testing.T) {
 }
 
 func TestPreserveFailedStorageBackupsSortedStorageNames(t *testing.T) {
+	t.Parallel()
 	instance := "pve01"
 	current := []models.StorageBackup{}
 	snapshot := models.StateSnapshot{
@@ -240,6 +247,7 @@ func TestPreserveFailedStorageBackupsSortedStorageNames(t *testing.T) {
 }
 
 func TestStorageNamesForNode(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name         string
 		instanceName string

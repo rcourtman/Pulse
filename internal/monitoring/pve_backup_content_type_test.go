@@ -39,6 +39,7 @@ func (c *backupContentTypeClient) GetStorageContent(context.Context, string, str
 // A repository label or incidental filename text cannot name a guest kind.
 // Exercise the actual poller rather than a second copy of its classifier.
 func TestPVEStorageBackupTypeUsesArtifactDiscriminator(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name, storage, volume, format, want string
 	}{
@@ -92,6 +93,7 @@ func TestPVEStorageBackupTypeUsesArtifactDiscriminator(t *testing.T) {
 }
 
 func TestPVEStorageBackupTypeKeepsHostAndNonBackupAdmission(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []string{"backup", "vztmpl", "iso"} {
 		t.Run(kind, func(t *testing.T) {
 			c := &backupContentTypeClient{storage: "qemu-lxc-archive", row: proxmox.StorageContent{
@@ -112,6 +114,7 @@ func TestPVEStorageBackupTypeKeepsHostAndNonBackupAdmission(t *testing.T) {
 }
 
 func TestPVEStorageBackupTypeKeepsTypedPBSConfirmations(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []string{"ct", "vm"} {
 		t.Run(kind, func(t *testing.T) {
 			at := time.Now().UTC().Truncate(time.Second)

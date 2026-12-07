@@ -21,6 +21,7 @@ import (
 // Exercise actual HTTP client, builders, saved snapshots, unified views, History
 // and the production alert call. No native QGA or backup is performed.
 func TestGuestBackupDeferralAlertObservationLifecycle(t *testing.T) {
+	t.Parallel()
 	const mib = uint64(1024 * 1024)
 	var phase, guestCalls atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

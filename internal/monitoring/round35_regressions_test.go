@@ -58,6 +58,7 @@ func (f *round36PauseOnSaveFS) MkdirAll(path string, perm os.FileMode) error {
 }
 
 func TestRound35_MultiInventoryRevocationHoldsLocksAndChecksRevision(t *testing.T) {
+	t.Parallel()
 	baseDir := t.TempDir()
 	mt := config.NewMultiTenantPersistence(baseDir)
 	tenantP, err := mt.GetPersistence("org-a")
@@ -170,6 +171,7 @@ func TestRound35_MultiInventoryRevocationHoldsLocksAndChecksRevision(t *testing.
 }
 
 func TestRound35_TenantRuntimeConfigCopyRaceWithAPITokenMutation(t *testing.T) {
+	t.Parallel()
 	baseDir := t.TempDir()
 	mt := config.NewMultiTenantPersistence(baseDir)
 	tenantP, err := mt.GetPersistence("org-race")
@@ -222,6 +224,7 @@ func TestRound35_TenantRuntimeConfigCopyRaceWithAPITokenMutation(t *testing.T) {
 // and MultiTenantMonitor.GetMonitor publication must be refreshed before
 // exposing the monitor so the revoked credential cannot authenticate.
 func TestRound37_TenantPublicationRefreshesRevocationCommittedAfterConstructorLoad(t *testing.T) {
+	t.Parallel()
 	baseDir := t.TempDir()
 	orgID := "org-r37-pub-revoke"
 	mtp := config.NewMultiTenantPersistence(baseDir)
@@ -329,6 +332,7 @@ func TestRound37_ReloadPublishesTelemetryEnvOverrideFlags(t *testing.T) {
 // instance settings update (e.g. removing private webhook CIDRs) commits,
 // GetMonitor must re-reconcile instance settings before publishing the monitor.
 func TestRound38_TenantTokenRevisionRetryAlsoReconcilesConcurrentInstanceSettings(t *testing.T) {
+	t.Parallel()
 	baseDir := t.TempDir()
 	orgID := "org-r38-both-gens"
 	mtp := config.NewMultiTenantPersistence(baseDir)
@@ -494,6 +498,7 @@ func TestRound42_RevokeAPITokenRejectsAmbiguousCrossOrgIDAndDeduplicatesAliasedL
 // key rather than inheriting root's key from base.DeepCopy(), so a pending
 // root import does not falsely suppress tenant-only authentication.
 func TestRound44_TenantConfigBindsOwnCanonicalDirKeyNotRootImportFence(t *testing.T) {
+	t.Parallel()
 	rootDir := t.TempDir()
 	tenantDir := t.TempDir()
 
@@ -541,6 +546,7 @@ func TestRound44_TenantConfigBindsOwnCanonicalDirKeyNotRootImportFence(t *testin
 // another record with a different ID shares the same credential hash, so a
 // bearer can never remain valid after Pulse reports revocation succeeded.
 func TestRound45_UninstallHostAgentRefusesRevocationOnDuplicateHash(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	p := config.NewConfigPersistence(dir)
 	recA, err := config.NewAPITokenRecord("r45-dup-hash-tok-0123456789abcdef01", "host-agent-a", []string{config.ScopeAgentReport})
@@ -650,6 +656,7 @@ func TestRound46_LiveReloadOptOutDrainsAdmittedActivityWriter(t *testing.T) {
 }
 
 func TestRound48_M1_SelfUninstallTombstoneFailurePreservesTokenAndHashScopedTombstoneAllowsReplacement(t *testing.T) {
+	t.Parallel()
 	// Part A: Continuity write failure during self-uninstall must NOT strand host with token deleted.
 	dirA := t.TempDir()
 	pA := config.NewConfigPersistence(dirA)

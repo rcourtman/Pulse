@@ -19,6 +19,7 @@ import (
 )
 
 func TestPollPMGInstancePopulatesState(t *testing.T) {
+	t.Parallel()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/api2/json/access/ticket":
@@ -204,6 +205,7 @@ func TestPollPMGInstancePopulatesState(t *testing.T) {
 }
 
 func TestPollPMGInstanceRecordsAuthFailures(t *testing.T) {
+	t.Parallel()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/api2/json/version":
@@ -381,6 +383,7 @@ func allPMGScope() config.PMGInstance {
 	return config.PMGInstance{MonitoringConfigured: true, MonitorMailStats: true, MonitorQueues: true, MonitorQuarantine: true, MonitorDomainStats: true}
 }
 func TestPMGCollectionScope(t *testing.T) {
+	t.Parallel()
 	for mask := 0; mask < 16; mask++ {
 		t.Run(fmt.Sprintf("scope-%04b", mask), func(t *testing.T) {
 			cfg := config.PMGInstance{MonitoringConfigured: true, MonitorMailStats: mask&1 != 0, MonitorQueues: mask&2 != 0, MonitorQuarantine: mask&4 != 0, MonitorDomainStats: mask&8 != 0}
@@ -436,6 +439,7 @@ func TestPMGCollectionScope(t *testing.T) {
 	}
 }
 func TestPMGCollectionLegacyDefault(t *testing.T) {
+	t.Parallel()
 	m := pmgScopeMonitor(config.PMGInstance{})
 	f := &pmgScopeFixture{calls: map[string]int{}}
 	m.pollPMGInstance(context.Background(), "gateway", f)
@@ -445,6 +449,7 @@ func TestPMGCollectionLegacyDefault(t *testing.T) {
 	}
 }
 func TestPMGCollectionEditsPauseAndResume(t *testing.T) {
+	t.Parallel()
 	m := pmgScopeMonitor(allPMGScope())
 	f := &pmgScopeFixture{calls: map[string]int{}}
 	m.pollPMGInstance(context.Background(), "gateway", f)
@@ -481,6 +486,7 @@ func TestPMGCollectionEditsPauseAndResume(t *testing.T) {
 	}
 }
 func TestPMGCollectionInFlightSnapshot(t *testing.T) {
+	t.Parallel()
 	m := pmgScopeMonitor(allPMGScope())
 	f := &pmgScopeFixture{calls: map[string]int{}}
 	reached := make(chan struct{})
@@ -505,6 +511,7 @@ func TestPMGCollectionInFlightSnapshot(t *testing.T) {
 	}
 }
 func TestPMGCollectionFailureEvidence(t *testing.T) {
+	t.Parallel()
 	for _, op := range []string{"version", "cluster", "backup/one", "backup/two", "mail", "count", "scores", "queue/one", "queue/two", "quarantine/spam", "quarantine/virus", "domains", "domain-stats"} {
 		t.Run(op, func(t *testing.T) {
 			m := pmgScopeMonitor(allPMGScope())
@@ -575,6 +582,7 @@ func (f *pmgManyMemberFixture) ListBackups(context.Context, string) ([]pmg.Backu
 // leaves on the connection must not grow with that list, and the failure of a
 // later read must stay visible beside the per-member ones.
 func TestPMGReadErrorStaysBoundedForManyMembers(t *testing.T) {
+	t.Parallel()
 	const members = 2000
 	m := pmgScopeMonitor(allPMGScope())
 	f := &pmgManyMemberFixture{pmgScopeFixture: pmgScopeFixture{calls: map[string]int{}, fail: "mail"}, members: members}
@@ -602,6 +610,7 @@ func TestPMGReadErrorStaysBoundedForManyMembers(t *testing.T) {
 }
 
 func TestPMGCollectionCancelledAndUnknown(t *testing.T) {
+	t.Parallel()
 	m := pmgScopeMonitor(allPMGScope())
 	f := &pmgScopeFixture{calls: map[string]int{}}
 	ctx, cancel := context.WithCancel(context.Background())
@@ -669,6 +678,7 @@ func pollPMGIssue2960(t *testing.T, clusterStatus func(w http.ResponseWriter)) (
 // Issue #2960: PMG 9 sends the cluster id as a string. The cluster read must
 // still succeed, so backups come from the node PMG names, not the connection.
 func TestPollPMGInstanceAcceptsStringClusterID(t *testing.T) {
+	t.Parallel()
 	mon, backupPaths := pollPMGIssue2960(t, func(w http.ResponseWriter) {
 		fmt.Fprint(w, `{"data":[{"cid":"1","name":"pmg-01","type":"master","ip":"10.0.0.5"}]}`)
 	})
@@ -689,6 +699,7 @@ func TestPollPMGInstanceAcceptsStringClusterID(t *testing.T) {
 // Issue #2960: after a failed cluster read the connection's display name is
 // not a node, so Pulse must not request backups with it.
 func TestPollPMGInstanceDoesNotGuessNodeAfterFailedClusterRead(t *testing.T) {
+	t.Parallel()
 	_, backupPaths := pollPMGIssue2960(t, func(w http.ResponseWriter) {
 		w.WriteHeader(http.StatusInternalServerError)
 		fmt.Fprint(w, `{"message":"cluster status unavailable","data":null}`)
@@ -702,6 +713,7 @@ func TestPollPMGInstanceDoesNotGuessNodeAfterFailedClusterRead(t *testing.T) {
 // A PMG that answers with no cluster entries keeps the connection-name
 // fallback some standalone installs rely on.
 func TestPollPMGInstanceKeepsNameFallbackForEmptyCluster(t *testing.T) {
+	t.Parallel()
 	_, backupPaths := pollPMGIssue2960(t, func(w http.ResponseWriter) {
 		fmt.Fprint(w, `{"data":[]}`)
 	})
@@ -784,6 +796,7 @@ func assertPMGReadFailed(t *testing.T, m *Monitor) {
 // A failed cluster read cannot enumerate backups, so it must not publish an
 // empty list over the backups the last good poll found.
 func TestPMGBackupsSurviveFailedClusterRead(t *testing.T) {
+	t.Parallel()
 	m := pmgScopeMonitor(config.PMGInstance{MonitoringConfigured: true})
 	f := newPMGBackupRetentionFixture()
 	pollPMGBackupRetention(t, m, f)
@@ -807,6 +820,7 @@ func TestPMGBackupsSurviveFailedClusterRead(t *testing.T) {
 // When every per-node backup read fails, nothing was observed this poll and
 // the last-known list stays.
 func TestPMGBackupsSurviveEveryNodeBackupReadFailing(t *testing.T) {
+	t.Parallel()
 	m := pmgScopeMonitor(config.PMGInstance{MonitoringConfigured: true})
 	f := newPMGBackupRetentionFixture()
 	pollPMGBackupRetention(t, m, f)
@@ -824,6 +838,7 @@ func TestPMGBackupsSurviveEveryNodeBackupReadFailing(t *testing.T) {
 // A failed read on one node keeps that node's last-known backups while the
 // nodes that answered publish what they returned.
 func TestPMGBackupsKeepFailedNodeOnPartialRead(t *testing.T) {
+	t.Parallel()
 	m := pmgScopeMonitor(config.PMGInstance{MonitoringConfigured: true})
 	f := newPMGBackupRetentionFixture()
 	pollPMGBackupRetention(t, m, f)
@@ -841,6 +856,7 @@ func TestPMGBackupsKeepFailedNodeOnPartialRead(t *testing.T) {
 // A complete enumeration is authoritative: nodes that answered with no
 // backups, and nodes no longer in the cluster, clear their entries.
 func TestPMGBackupsClearAfterCompleteEnumeration(t *testing.T) {
+	t.Parallel()
 	m := pmgScopeMonitor(config.PMGInstance{MonitoringConfigured: true})
 	f := newPMGBackupRetentionFixture()
 	pollPMGBackupRetention(t, m, f)

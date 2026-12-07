@@ -260,6 +260,7 @@ func TestParseNonNegativeIntEnv(t *testing.T) {
 }
 
 func TestGetInstanceConfig(t *testing.T) {
+	t.Parallel()
 	t.Run("nil Monitor returns nil", func(t *testing.T) {
 		var m *Monitor
 		result := m.getInstanceConfig("any")
@@ -363,6 +364,7 @@ func TestGetInstanceConfig(t *testing.T) {
 }
 
 func TestBaseIntervalForInstanceType(t *testing.T) {
+	t.Parallel()
 	defaultInterval := DefaultSchedulerConfig().BaseInterval
 
 	t.Run("nil Monitor returns default", func(t *testing.T) {
@@ -485,6 +487,7 @@ func TestBaseIntervalForInstanceType(t *testing.T) {
 }
 
 func TestRecordAuthFailure(t *testing.T) {
+	t.Parallel()
 	t.Run("empty nodeType uses instanceName as nodeID", func(t *testing.T) {
 		m := &Monitor{
 			authFailures:    make(map[string]int),
@@ -662,6 +665,7 @@ func newMinimalState() *models.State {
 }
 
 func TestRecoverFromPanic(t *testing.T) {
+	t.Parallel()
 	t.Run("no panic does nothing", func(t *testing.T) {
 		// When no panic occurs, recoverFromPanic should do nothing
 		// and the function should complete normally
@@ -799,6 +803,7 @@ func (e *testError) Error() string {
 }
 
 func TestResetAuthFailures(t *testing.T) {
+	t.Parallel()
 	t.Run("empty nodeType uses instanceName as nodeID", func(t *testing.T) {
 		m := &Monitor{
 			authFailures:    map[string]int{"myinstance": 3},
@@ -902,6 +907,7 @@ func TestResetAuthFailures(t *testing.T) {
 }
 
 func TestLookupClusterEndpointLabel(t *testing.T) {
+	t.Parallel()
 	t.Run("nil instance returns empty string", func(t *testing.T) {
 		result := lookupClusterEndpointLabel(nil, "node1")
 		if result != "" {
@@ -1156,6 +1162,7 @@ func TestLookupClusterEndpointLabel(t *testing.T) {
 }
 
 func TestExtractSnapshotName(t *testing.T) {
+	t.Parallel()
 	t.Run("empty volid returns empty string", func(t *testing.T) {
 		result := extractSnapshotName("")
 		if result != "" {
@@ -1214,6 +1221,7 @@ func TestExtractSnapshotName(t *testing.T) {
 }
 
 func TestEffectivePVEPollingInterval(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name     string
 		monitor  *Monitor
@@ -1278,6 +1286,7 @@ func TestEffectivePVEPollingInterval(t *testing.T) {
 }
 
 func TestRemoveFailedPBSNode(t *testing.T) {
+	t.Parallel()
 	t.Run("removes correct instance from PBSInstances", func(t *testing.T) {
 		state := models.NewState()
 		state.UpdatePBSInstances([]models.PBSInstance{
@@ -1383,6 +1392,7 @@ func TestRemoveFailedPBSNode(t *testing.T) {
 }
 
 func TestGetDockerHost(t *testing.T) {
+	t.Parallel()
 	t.Run("empty hostID returns empty host and false", func(t *testing.T) {
 		state := models.NewState()
 		state.UpsertDockerHost(models.DockerHost{ID: "host1", Hostname: "docker1"})
@@ -1462,6 +1472,7 @@ func TestGetDockerHost(t *testing.T) {
 }
 
 func TestRemoveFailedPMGInstance(t *testing.T) {
+	t.Parallel()
 	t.Run("removes correct instance from PMGInstances", func(t *testing.T) {
 		state := models.NewState()
 		state.UpdatePMGInstances([]models.PMGInstance{
@@ -1567,6 +1578,7 @@ func TestRemoveFailedPMGInstance(t *testing.T) {
 }
 
 func TestSchedulerHealth(t *testing.T) {
+	t.Parallel()
 	t.Run("nil config returns Enabled false", func(t *testing.T) {
 		m := &Monitor{config: nil}
 		resp := m.SchedulerHealth()
@@ -1794,6 +1806,7 @@ func TestSchedulerHealth(t *testing.T) {
 }
 
 func TestSchedulerHealthResponse_UsesCanonicalEmptyCollections(t *testing.T) {
+	t.Parallel()
 	payload, err := json.Marshal(emptySchedulerHealthResponse(false))
 	if err != nil {
 		t.Fatalf("marshal scheduler health response: %v", err)
@@ -1810,6 +1823,7 @@ func TestSchedulerHealthResponse_UsesCanonicalEmptyCollections(t *testing.T) {
 }
 
 func TestInstanceHealth_UsesCanonicalEmptyCollections(t *testing.T) {
+	t.Parallel()
 	payload, err := json.Marshal(InstanceHealth{}.NormalizeCollections())
 	if err != nil {
 		t.Fatalf("marshal instance health: %v", err)
@@ -1820,6 +1834,7 @@ func TestInstanceHealth_UsesCanonicalEmptyCollections(t *testing.T) {
 }
 
 func TestConvertDockerSwarmInfo(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name     string
 		input    *agentsdocker.SwarmInfo
@@ -1936,6 +1951,7 @@ func TestConvertDockerSwarmInfo(t *testing.T) {
 }
 
 func TestConvertDockerTasks(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 	past := now.Add(-1 * time.Hour)
 	future := now.Add(1 * time.Hour)
@@ -2237,6 +2253,7 @@ func ptrTime(t time.Time) *time.Time {
 }
 
 func TestAllowDockerHostReenroll(t *testing.T) {
+	t.Parallel()
 	t.Run("empty hostID returns error", func(t *testing.T) {
 		m := &Monitor{
 			state:              models.NewState(),
@@ -2370,6 +2387,7 @@ func TestAllowDockerHostReenroll(t *testing.T) {
 }
 
 func TestEnsureBreaker(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name                  string
 		circuitBreakers       map[string]*circuitBreaker

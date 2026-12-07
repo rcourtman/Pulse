@@ -9,6 +9,7 @@ import (
 )
 
 func TestMatchesDatastoreExclude(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name          string
 		datastoreName string
@@ -66,6 +67,7 @@ func TestMatchesDatastoreExclude(t *testing.T) {
 }
 
 func TestConvertPBSSnapshots(t *testing.T) {
+	t.Parallel()
 	t.Run("empty input returns empty slice", func(t *testing.T) {
 		result := convertPBSSnapshots("pbs-1", "backup-store", "ns1", nil)
 		if len(result) != 0 {
@@ -384,6 +386,7 @@ func TestConvertPBSSnapshots(t *testing.T) {
 // the guest config blob exists yet. It must be flagged InProgress so nothing
 // downstream treats it as a completed backup.
 func TestConvertPBSSnapshotsInProgress(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name       string
 		snapshot   pbs.BackupSnapshot
@@ -452,6 +455,7 @@ func TestConvertPBSSnapshotsInProgress(t *testing.T) {
 }
 
 func TestApplyPBSWriteActivityClearsTerminalIncompleteSnapshots(t *testing.T) {
+	t.Parallel()
 	backups := []models.PBSBackup{
 		{Datastore: "main", BackupType: "vm", VMID: "117", InProgress: true},
 		{Datastore: "main", BackupType: "ct", VMID: "105", InProgress: true},
@@ -470,6 +474,7 @@ func TestApplyPBSWriteActivityClearsTerminalIncompleteSnapshots(t *testing.T) {
 }
 
 func TestApplyPBSWriteActivityMatchesBackupSubjectAndSync(t *testing.T) {
+	t.Parallel()
 	backups := []models.PBSBackup{
 		{Datastore: "main", BackupType: "vm", VMID: "117", InProgress: true},
 		{Datastore: "main", BackupType: "vm", VMID: "118", InProgress: true},

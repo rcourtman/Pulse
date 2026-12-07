@@ -14,6 +14,7 @@ import (
 )
 
 func TestMonitor_PollPBSInstance_Fallback_Extra(t *testing.T) {
+	t.Parallel()
 	// Create a mock PBS server that fails version check but succeeds on datastores
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {

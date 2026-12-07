@@ -13,6 +13,7 @@ import (
 )
 
 func TestPVEPollReadKeepsUnpolledStorageAndOtherInstance(t *testing.T) {
+	t.Parallel()
 	for _, disposition := range []string{"offline", "failed", "empty"} {
 		t.Run(disposition, func(t *testing.T) {
 			at := time.Date(2026, 11, 6, 12, 0, 0, 0, time.UTC)
@@ -40,6 +41,7 @@ func TestPVEPollReadKeepsUnpolledStorageAndOtherInstance(t *testing.T) {
 }
 
 func TestPVENodeCleanupReadIncludesOtherInstances(t *testing.T) {
+	t.Parallel()
 	manager := alerts.NewManagerWithDataDir(t.TempDir())
 	t.Cleanup(manager.Stop)
 	cfg := manager.GetConfig()

@@ -12,6 +12,7 @@ import (
 )
 
 func TestDeadLetterLabelSnapshotTracksMembershipWithReusedBuffer(t *testing.T) {
+	t.Parallel()
 	first, peer := NewTaskQueue(), NewTaskQueue()
 	first.Upsert(ScheduledTask{InstanceType: InstanceTypePVE, InstanceName: "claimed"})
 	first.Upsert(ScheduledTask{InstanceType: InstanceTypePBS, InstanceName: "parked", NextRun: time.Now().Add(time.Hour)})

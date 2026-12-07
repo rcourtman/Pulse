@@ -18,6 +18,7 @@ func udpTestTarget(address string, port int) config.AvailabilityTarget {
 }
 
 func TestProbeAvailabilityTargetUDPResponseRequired(t *testing.T) {
+	t.Parallel()
 	listener, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.ParseIP("127.0.0.1"), Port: 0})
 	if err != nil {
 		t.Fatal(err)
@@ -41,6 +42,7 @@ func TestProbeAvailabilityTargetUDPResponseRequired(t *testing.T) {
 }
 
 func TestProbeAvailabilityTargetUDPOpenOrFilteredIsIndeterminate(t *testing.T) {
+	t.Parallel()
 	listener, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.ParseIP("127.0.0.1"), Port: 0})
 	if err != nil {
 		t.Fatal(err)
@@ -66,6 +68,7 @@ func TestProbeAvailabilityTargetUDPOpenOrFilteredIsIndeterminate(t *testing.T) {
 }
 
 func TestAvailabilityUDPValidationRequiresPayloadInResponseMode(t *testing.T) {
+	t.Parallel()
 	target := udpTestTarget("127.0.0.1", 53)
 	target.UDPRequest = ""
 	if err := target.Validate(); err == nil {
@@ -78,6 +81,7 @@ func TestAvailabilityUDPValidationRequiresPayloadInResponseMode(t *testing.T) {
 }
 
 func TestAvailabilityUDPIndeterminateDoesNotClaimReachabilityOrAccumulateFailures(t *testing.T) {
+	t.Parallel()
 	target := udpTestTarget("127.0.0.1", 53)
 	target.UDPMode = config.AvailabilityUDPOpenOrFiltered
 	target.UDPRequest = ""

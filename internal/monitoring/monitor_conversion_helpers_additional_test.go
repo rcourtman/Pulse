@@ -10,6 +10,7 @@ import (
 func ptrF64Coverage(v float64) *float64 { return &v }
 
 func TestMonitorFrontendNamesAdditional(t *testing.T) {
+	t.Parallel()
 	t.Run("frontend names use canonical display name", func(t *testing.T) {
 		name, display := monitorFrontendNames(&unifiedresources.Resource{
 			ID:   "node-1",
@@ -66,6 +67,7 @@ func TestMonitorFrontendNamesAdditional(t *testing.T) {
 }
 
 func TestMonitorTemperatureAndUptimeAdditional(t *testing.T) {
+	t.Parallel()
 	t.Run("temperature follows expected source precedence", func(t *testing.T) {
 		resource := unifiedresources.Resource{
 			Agent:      &unifiedresources.AgentData{Temperature: ptrF64Coverage(50)},
@@ -132,6 +134,7 @@ func TestMonitorTemperatureAndUptimeAdditional(t *testing.T) {
 }
 
 func TestMonitorIdentityLabelsSourceTypeAndLastSeenAdditional(t *testing.T) {
+	t.Parallel()
 	t.Run("labels are copied and nil is preserved", func(t *testing.T) {
 		if got := monitorLabels(&unifiedresources.Resource{}); got != nil {
 			t.Fatalf("monitorLabels() = %#v, want nil", got)
