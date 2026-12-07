@@ -1,6 +1,91 @@
 #!/usr/bin/env bash
 
+# Husky starts hooks as `sh -e <file>`, which ignores the line above. Where sh
+# is dash (Debian, Ubuntu) `set -o pipefail` aborts before any check runs, so
+# hand over to bash before using it.
+if [ -z "${BASH_VERSION:-}" ]; then
+    exec bash "$0" "$@"
+fi
+
 set -euo pipefail
+
+# This hook has two tiers.
+#
+# Cheap checks run on every commit on every machine: the sensitive-file and
+# secret checks, staged formatting, the docs checks, the browser verification
+# guard, the canonical completion guard and the governance audits. Together
+# they take a few seconds and start no Go build or test. The only Node program
+# among them is Prettier, which formats the staged frontend files.
+#
+# Heavy checks (the governance Go tests, the readiness proofs, the
+# release-control unit suites, golangci-lint and the frontend linter) take
+# minutes and gigabytes. `git config pulse.heavyHooks` decides where they run:
+#   run    (default) they run here, as part of the commit.
+#   defer  they do not start. The hook lists each one it left out and the
+#          required CI job that enforces it. Set this on a machine too small
+#          to run them beside other work. One commit can still ask for the
+#          full hook with `git -c pulse.heavyHooks=run commit`.
+# A deferred check is never reported as passed.
+HEAVY_MODE="$(git config --get pulse.heavyHooks 2>/dev/null || true)"
+case "$HEAVY_MODE" in
+    ""|run) HEAVY_MODE="run" ;;
+    defer) ;;
+    *)
+        echo "BLOCKED: pulse.heavyHooks is '$HEAVY_MODE'. Use 'run' or 'defer'." >&2
+        exit 1
+        ;;
+esac
+
+CI_GOVERNANCE="required CI job 'governance' (Canonical Governance workflow)"
+CI_FRONTEND="required CI job 'Frontend' (Build and Test workflow)"
+CI_NONE="no CI job runs this check, so it is enforced only by a full hook run"
+
+DEFERRED_HEAVY=""
+CURRENT_CHECK=""
+CURRENT_ENFORCED=""
+
+# heavy_runs <name> <where it is enforced>: true when the heavy check should
+# start now. In defer mode it records the check for the closing notice.
+heavy_runs() {
+    if [ "$HEAVY_MODE" = "defer" ]; then
+        DEFERRED_HEAVY="${DEFERRED_HEAVY}  - $1"$'\n'"      enforced by: $2"$'\n'
+        return 1
+    fi
+    CURRENT_CHECK="$1"
+    CURRENT_ENFORCED="$2"
+    return 0
+}
+
+heavy_done() {
+    CURRENT_CHECK=""
+    CURRENT_ENFORCED=""
+}
+
+# Exit 75 (EX_TEMPFAIL) is how a workstation workload gate says a command was
+# not admitted: it never started. That is neither a pass nor a verdict on the
+# change, so the commit stops and says so instead of failing like a broken
+# check or carrying on without it.
+on_exit() {
+    local status=$?
+    if [ "$status" -eq 75 ]; then
+        {
+            echo ""
+            echo "STOPPED (exit 75): this machine's workload gate refused to start ${CURRENT_CHECK:-the check named in the last 'Running' line above}."
+            echo "  The check did not run, it was not skipped, and no commit was created."
+            echo "  This is a capacity refusal, not a verdict on the change."
+            if [ -n "$CURRENT_ENFORCED" ]; then
+                echo "  It is also enforced by: $CURRENT_ENFORCED."
+                echo "  Commit where the heavy checks fit, or set 'git config pulse.heavyHooks defer'"
+                echo "  on a machine that cannot run them and let that job enforce them."
+            else
+                echo "  This is a cheap check that every commit needs, so it is never deferred."
+                echo "  Commit again once the machine has headroom."
+            fi
+            echo "  Do not bypass the hook."
+        } >&2
+    fi
+}
+trap on_exit EXIT
 
 # Admit the complete index read before interpreting any match. With pipefail,
 # grep -q can close a large producer early and turn a real match into SIGPIPE
@@ -79,7 +164,11 @@ echo "Sensitivity check passed."
 # fingerprint, so formatting after its guard can produce a commit that passed
 # locally but correctly fails in CI.
 python3 scripts/release_control/format_staged_go.py
+# Prettier is a Node program, so a workload gate can refuse it with exit 75.
+# The formatter passes that through and the commit stops (see on_exit).
+CURRENT_CHECK="staged frontend formatting (Prettier)"
 python3 scripts/release_control/format_staged_frontend.py
+CURRENT_CHECK=""
 
 # Shipped docs under frontend-modern/public/docs are byte-for-byte copies of
 # repo docs, enforced only by a CI vitest the hooks never run. Two 2026-09-01
@@ -140,17 +229,24 @@ python3 scripts/release_control/registry_audit.py --check --staged
 echo "Running contract audit..."
 python3 scripts/release_control/contract_audit.py --check --staged
 
-echo "Running governance guardrail tests..."
 export PULSE_READ_STAGED_GOVERNANCE=1
+if heavy_runs "governance guardrail tests (go test ./internal/repoctl)" "$CI_GOVERNANCE"; then
+echo "Running governance guardrail tests..."
 # These tests are I/O bound (they os.Stat every evidence path status.json
 # references), so Go's 10m default is a false-failure trap when several agents
 # commit at once and starve each other. Raise the ceiling rather than skip the
 # tests; override with PULSE_HOOK_GO_TEST_TIMEOUT on a quiet machine.
 go test ./internal/repoctl -count=1 -timeout "${PULSE_HOOK_GO_TEST_TIMEOUT:-30m}"
+heavy_done
+fi
 
+if heavy_runs "readiness assertion proofs (readiness_assertion_guard.py)" "$CI_GOVERNANCE"; then
 echo "Running readiness assertion guard..."
 python3 scripts/release_control/readiness_assertion_guard.py --staged --active-target --proof-type automated
+heavy_done
+fi
 
+if heavy_runs "release-control helper unit tests" "$CI_GOVERNANCE"; then
 echo "Running release-control helper unit tests..."
 python3 scripts/release_control/canonical_completion_guard_test.py
 python3 scripts/release_control/browser_verification_guard_test.py
@@ -170,6 +266,8 @@ python3 scripts/release_control/staged_commit_shape_guard_test.py
 python3 scripts/release_control/status_audit_test.py
 python3 scripts/release_control/subsystem_contracts_test.py
 python3 scripts/release_control/subsystem_lookup_test.py
+heavy_done
+fi
 unset PULSE_READ_STAGED_GOVERNANCE
 
 elif [ -f "docs/release-control/v6/internal/status.json" ]; then
@@ -188,7 +286,9 @@ fi
 
 # Run Go linting (if golangci-lint is available)
 if command -v golangci-lint >/dev/null 2>&1; then
-    if staged_files_match '(^|/).*\.go$|(^|/)go\.(mod|sum|work|work\.sum)$|^\.golangci\.ya?ml$'; then
+    if ! staged_files_match '(^|/).*\.go$|(^|/)go\.(mod|sum|work|work\.sum)$|^\.golangci\.ya?ml$'; then
+        echo "Skipping golangci-lint (no staged Go/module/linter changes)."
+    elif heavy_runs "golangci-lint on the staged Go packages" "$CI_NONE"; then
         echo "Running golangci-lint..."
         # Lint only packages containing staged Go files, not the entire repo.
         # Packages in nested Go modules (own go.mod, e.g.
@@ -244,21 +344,31 @@ if command -v golangci-lint >/dev/null 2>&1; then
             echo "Running golangci-lint in nested module $nested_module..."
             (cd "$nested_module" && GOTOOLCHAIN="$LINT_GOTOOLCHAIN" GOMAXPROCS="${GOMAXPROCS:-2}" golangci-lint run --concurrency "${GOLANGCI_LINT_CONCURRENCY:-2}" --timeout "${GOLANGCI_LINT_TIMEOUT:-20m}" $NEW_FROM_FLAG ./...)
         done
-    else
-        echo "Skipping golangci-lint (no staged Go/module/linter changes)."
+        heavy_done
     fi
 fi
 
 # Run frontend linting (if package.json has lint script)
 if [ -f frontend-modern/package.json ]; then
-    if staged_files_match "^frontend-modern/"; then
+    if ! staged_files_match "^frontend-modern/"; then
+        echo "Skipping frontend lint (no staged frontend changes)."
+    elif heavy_runs "frontend lint (npm run lint)" "$CI_FRONTEND"; then
         echo "Running frontend linter..."
         cd frontend-modern
         npm run lint
         cd ..
-    else
-        echo "Skipping frontend lint (no staged frontend changes)."
+        heavy_done
     fi
 fi
 
-echo "Pre-commit checks passed!"
+if [ -n "$DEFERRED_HEAVY" ]; then
+    echo ""
+    echo "DEFERRED: pulse.heavyHooks=defer, so these heavy checks did not run for this commit:"
+    printf '%s' "$DEFERRED_HEAVY"
+    echo "  A pull request cannot merge until the required jobs named above pass."
+    echo "  For the full hook before pushing, commit on a machine with room for it"
+    echo "  using: git -c pulse.heavyHooks=run commit"
+    echo "Pre-commit cheap checks passed. Heavy checks deferred as listed above."
+else
+    echo "Pre-commit checks passed!"
+fi

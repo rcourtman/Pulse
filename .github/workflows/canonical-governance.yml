@@ -199,8 +199,14 @@ jobs:
       - name: Run staged Go formatter unit tests
         run: python3 scripts/release_control/format_staged_go_test.py
 
+      - name: Run staged frontend formatter unit tests
+        run: python3 scripts/release_control/format_staged_frontend_test.py
+
       - name: Run governance stage guard unit tests
         run: python3 scripts/release_control/governance_stage_guard_test.py
+
+      - name: Run staged commit shape guard unit tests
+        run: python3 scripts/release_control/staged_commit_shape_guard_test.py
 
       - name: Run registry audit unit tests
         run: python3 scripts/release_control/registry_audit_test.py
@@ -210,6 +216,9 @@ jobs:
 
       - name: Run release promotion policy unit tests
         run: python3 scripts/release_control/release_promotion_policy_test.py
+
+      - name: Run release promotion policy support unit tests
+        run: python3 scripts/release_control/release_promotion_policy_support_test.py
 
       - name: Verify mechanical stable patch source
         run: python3 scripts/release_control/stable_patch_test.py
