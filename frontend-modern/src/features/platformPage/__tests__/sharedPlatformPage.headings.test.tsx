@@ -46,7 +46,7 @@ describe('platform page heading outline', () => {
     expect(icon).toHaveAttribute('aria-hidden', 'true');
     expect(icon).toHaveClass('text-amber-700', 'dark:text-amber-300');
     const refreshBtn = screen.getByRole('button', { name: 'Refresh' });
-    expect(refreshBtn).toHaveClass('min-h-11', 'sm:min-h-10');
+    expect(refreshBtn).toHaveClass('min-h-11', 'sm:min-h-9');
     refreshBtn.click();
     expect(onRefresh).toHaveBeenCalledOnce();
   });

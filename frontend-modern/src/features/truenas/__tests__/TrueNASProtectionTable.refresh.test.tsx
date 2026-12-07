@@ -227,7 +227,10 @@ describe('TrueNAS protection refresh evidence', () => {
     await vi.waitFor(() =>
       expect(screen.getByText('Could not load TrueNAS protection')).toBeInTheDocument(),
     );
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent('Could not load TrueNAS protection');
+    expect(
+      screen.queryByRole('alert', { name: 'Protection refresh failed' }),
+    ).not.toBeInTheDocument();
     expect(document.body).not.toHaveTextContent('previously loaded');
     expect(document.body).not.toHaveTextContent('private-provider-detail');
     apiFetchJSON.mockResolvedValueOnce({ data: [] });
@@ -249,7 +252,10 @@ describe('TrueNAS protection refresh evidence', () => {
       expect(row('apps')).toBeNull();
       expect(screen.getByText('Could not load TrueNAS protection')).toBeInTheDocument();
       expect(document.body).not.toHaveTextContent('previously loaded');
-      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+      expect(screen.getByRole('alert')).toHaveTextContent('Could not load TrueNAS protection');
+      expect(
+        screen.queryByRole('alert', { name: 'Protection refresh failed' }),
+      ).not.toBeInTheDocument();
     },
   );
 });

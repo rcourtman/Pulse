@@ -1143,13 +1143,9 @@ export function PlatformErrorState(props: {
           title={props.title}
           description={props.description}
           actions={
-            <button
-              type="button"
-              onClick={props.onRefresh}
-              class="inline-flex min-h-11 items-center rounded-md border border-border px-3 py-2 text-sm font-medium text-base-content hover:bg-surface-hover focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 sm:min-h-10"
-            >
+            <Button variant="outline" size="settingsAction" onClick={() => props.onRefresh()}>
               Refresh
-            </button>
+            </Button>
           }
         />
       </div>
