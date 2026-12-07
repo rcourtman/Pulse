@@ -327,9 +327,18 @@ export default defineConfig(({ mode }) => ({
     if (mode !== 'test') {
       return shared;
     }
-    const { nodeFiles, nodeSharedFiles, nodeIsolatedFiles, jsdomSharedFiles } =
-      partitionVitestFiles(__dirname);
-    if (nodeFiles.length === 0 && jsdomSharedFiles.length === 0) {
+    const {
+      nodeFiles,
+      nodeSharedFiles,
+      nodeIsolatedFiles,
+      jsdomSharedFiles,
+      jsdomSolidSharedFiles,
+    } = partitionVitestFiles(__dirname);
+    if (
+      nodeFiles.length === 0 &&
+      jsdomSharedFiles.length === 0 &&
+      jsdomSolidSharedFiles.length === 0
+    ) {
       return shared;
     }
     const projects = [];
@@ -371,13 +380,26 @@ export default defineConfig(({ mode }) => ({
         },
       });
     }
+    if (jsdomSolidSharedFiles.length > 0) {
+      projects.push({
+        extends: true,
+        test: {
+          name: 'jsdom-solid-shared',
+          environment: 'jsdom' as const,
+          isolate: false,
+          include: jsdomSolidSharedFiles,
+          exclude: baseExclude,
+          setupFiles: ['./vitest.setup.ts', './vitest.setup.solid-shared.ts'],
+        },
+      });
+    }
     projects.push({
       extends: true,
       test: {
         name: 'jsdom',
         environment: 'jsdom' as const,
         include: configDefaults.include,
-        exclude: [...baseExclude, ...nodeFiles, ...jsdomSharedFiles],
+        exclude: [...baseExclude, ...nodeFiles, ...jsdomSharedFiles, ...jsdomSolidSharedFiles],
         setupFiles: ['./vitest.setup.ts'],
       },
     });
