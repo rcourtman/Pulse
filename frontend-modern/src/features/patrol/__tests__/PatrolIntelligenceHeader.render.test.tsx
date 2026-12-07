@@ -437,4 +437,25 @@ describe('PatrolIntelligenceHeader command access', () => {
     renderHeader(createState({ autonomyLevel: 'full' }).state);
     expect(screen.queryByTestId('patrol-command-access')).toBeNull();
   });
+
+  it('gives Check now an explicit button type and ticks the last patrol age live', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
+    vi.setSystemTime(new Date('2026-12-07T20:02:00Z'));
+    try {
+      const { state } = createState();
+      state.patrolStatus = () =>
+        ({
+          last_patrol_at: '2026-12-07T20:00:00Z',
+        }) as ReturnType<PatrolIntelligenceState['patrolStatus']>;
+      renderHeader(state);
+
+      expect(screen.getByRole('button', { name: 'Check now' })).toHaveAttribute('type', 'button');
+      expect(screen.getByText(/2m ago/)).toBeInTheDocument();
+
+      vi.advanceTimersByTime(60_000);
+      expect(await screen.findByText(/3m ago/)).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

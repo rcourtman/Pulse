@@ -698,4 +698,47 @@ describe('InvestigationSection', () => {
       expect(screen.queryByRole('heading', { name: 'Follow-up' }) !== null).toBe(different);
     },
   );
+
+  it('restores Re-investigate reactively after cooldown expires and wires thread disclosure ARIA', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
+    vi.setSystemTime(new Date('2026-12-07T20:00:00Z'));
+    try {
+      getInvestigationMock.mockResolvedValue({
+        id: 'inv-cooldown',
+        finding_id: 'finding-cooldown',
+        session_id: 'session-cooldown',
+        status: 'completed',
+        outcome: 'unclassified',
+        started_at: '2026-12-07T19:55:00Z',
+        turn_count: 2,
+        summary: 'Needs operator follow-up.',
+      } satisfies Investigation);
+      reinvestigateFindingMock.mockResolvedValue({ success: true });
+
+      render(() => (
+        <InvestigationSection findingId="finding-cooldown" investigationStatus="completed" />
+      ));
+
+      const threadButton = await screen.findByRole('button', {
+        name: 'Show investigation thread',
+      });
+      expect(threadButton).toHaveAttribute('aria-expanded', 'false');
+      expect(threadButton.getAttribute('aria-controls')).toBeTruthy();
+      fireEvent.click(threadButton);
+      expect(screen.getByRole('button', { name: 'Hide investigation thread' })).toHaveAttribute(
+        'aria-expanded',
+        'true',
+      );
+
+      fireEvent.click(screen.getByRole('button', { name: 'Re-investigate' }));
+      expect(await screen.findByText('Re-investigation started')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Re-investigate' })).not.toBeInTheDocument();
+
+      vi.advanceTimersByTime(60_000);
+      expect(await screen.findByRole('button', { name: 'Re-investigate' })).toBeInTheDocument();
+      expect(screen.queryByText('Re-investigation started')).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor } from '@solidjs/testing-library';
+import { cleanup, fireEvent, render, screen, waitFor } from '@solidjs/testing-library';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PatrolWorkReceipt, PatrolWorkReceiptListResponse } from '@/api/patrolAttention';
 
@@ -119,17 +119,38 @@ describe('PatrolRecentWorkPanel', () => {
     expect(screen.queryByText('Verified')).not.toBeInTheDocument();
   });
 
-  it('keeps the last truthful receipts visible if a background refresh fails', async () => {
+  it('keeps the last truthful receipts visible if a background refresh fails and lets operators retry', async () => {
     apiMocks.getReceipts.mockResolvedValueOnce(response([receipt()]));
     apiMocks.getReceipts.mockRejectedValueOnce(new Error('relay unavailable'));
+    apiMocks.getReceipts.mockResolvedValueOnce(response([receipt()]));
 
     render(() => <PatrolRecentWorkPanel />);
     await screen.findByText('Confirmed by executing agent');
     document.dispatchEvent(new Event('visibilitychange'));
 
-    await waitFor(() =>
-      expect(screen.getByText('Verified work is unavailable')).toBeInTheDocument(),
-    );
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('Verified work is unavailable');
     expect(screen.getByText('Confirmed by executing agent')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
+  });
+
+  it('ticks verified receipt relative ages live without refetching', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
+    vi.setSystemTime(new Date('2026-08-14T07:06:00Z'));
+    try {
+      apiMocks.getReceipts.mockResolvedValue(
+        response([receipt({ verifiedAt: '2026-08-14T07:05:00Z' })]),
+      );
+
+      render(() => <PatrolRecentWorkPanel />);
+      expect(await screen.findByText('1m ago')).toBeInTheDocument();
+
+      vi.advanceTimersByTime(60_000);
+      expect(await screen.findByText('2m ago')).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
