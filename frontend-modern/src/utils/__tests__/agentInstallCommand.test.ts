@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import {
   chmodSync,
   existsSync,
@@ -12,18 +12,12 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { createProcessRunner } from '../../../scripts/__tests__/cli-test-runner.mjs';
+import {
+  createSemaphore,
+  defaultCliConcurrency,
+  type CliRunResult,
+} from '../../../scripts/__tests__/cli-test-runner.mjs';
 import { unixBootstrapTestSource } from './unixBootstrapTestSource';
-
-const runProcess = createProcessRunner();
-const programPathCache = new Map<string, string>();
-const resolveProgramPath = (program: string): string => {
-  const cached = programPathCache.get(program);
-  if (cached) return cached;
-  const resolved = execFileSync('which', [program], { encoding: 'utf8' }).trim();
-  programPathCache.set(program, resolved);
-  return resolved;
-};
 import {
   buildUnixAgentInstallCommand,
   buildWindowsAgentInstallCommand,
@@ -32,6 +26,159 @@ import {
   resolveAgentCommandPlatform,
   resolveInstallerBaseUrl,
 } from '../agentInstallCommand';
+
+interface ProcessRunOptions {
+  cwd?: string;
+  env?: NodeJS.ProcessEnv;
+  input?: string | Buffer;
+  timeout?: number;
+  maxBuffer?: number;
+  detached?: boolean;
+}
+
+const DEFAULT_MAX_BUFFER = 10 * 1024 * 1024;
+const processSemaphore = createSemaphore(defaultCliConcurrency());
+
+function execTestProcess(
+  command: string,
+  args: string[],
+  {
+    cwd,
+    env,
+    input,
+    timeout = 15_000,
+    maxBuffer = DEFAULT_MAX_BUFFER,
+    detached = false,
+  }: ProcessRunOptions = {},
+): Promise<CliRunResult> {
+  return new Promise((resolve) => {
+    const child = spawn(command, args, {
+      cwd,
+      env,
+      detached,
+      stdio: ['pipe', 'pipe', 'pipe'],
+    });
+    const stdoutChunks: Buffer[] = [];
+    const stderrChunks: Buffer[] = [];
+    let stdoutBytes = 0;
+    let stderrBytes = 0;
+    let settled = false;
+    let timedOut = false;
+    let maxBufferErr: Error | undefined;
+    let killTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const killChild = (sig: NodeJS.Signals = 'SIGTERM') => {
+      try {
+        if (detached && child.pid) {
+          process.kill(-child.pid, sig);
+        } else {
+          child.kill(sig);
+        }
+      } catch {
+        // Process already exited.
+      }
+    };
+
+    const timer =
+      timeout > 0
+        ? setTimeout(() => {
+            timedOut = true;
+            killChild('SIGTERM');
+            killTimer = setTimeout(() => killChild('SIGKILL'), 1_000);
+            killTimer.unref();
+          }, timeout)
+        : null;
+
+    const finish = ({
+      status,
+      signal,
+      error,
+    }: {
+      status: number | null;
+      signal: NodeJS.Signals | null;
+      error: Error | undefined;
+    }) => {
+      if (settled) return;
+      settled = true;
+      if (timer) clearTimeout(timer);
+      if (killTimer) clearTimeout(killTimer);
+      const stdout = Buffer.concat(stdoutChunks).toString('utf8');
+      const stderr = Buffer.concat(stderrChunks).toString('utf8');
+      resolve({ status, signal, error, stdout, stderr });
+    };
+
+    child.stdout.on('data', (chunk: Buffer) => {
+      stdoutBytes += chunk.length;
+      if (stdoutBytes > maxBuffer) {
+        maxBufferErr = new Error(`stdout maxBuffer length (${maxBuffer}) exceeded`);
+        killChild('SIGKILL');
+        return;
+      }
+      stdoutChunks.push(chunk);
+    });
+
+    child.stderr.on('data', (chunk: Buffer) => {
+      stderrBytes += chunk.length;
+      if (stderrBytes > maxBuffer) {
+        maxBufferErr = new Error(`stderr maxBuffer length (${maxBuffer}) exceeded`);
+        killChild('SIGKILL');
+        return;
+      }
+      stderrChunks.push(chunk);
+    });
+
+    child.on('error', (error) => {
+      finish({ status: null, signal: null, error });
+    });
+
+    child.on('close', (code, signal) => {
+      if (maxBufferErr) {
+        finish({ status: code, signal, error: maxBufferErr });
+        return;
+      }
+      if (timedOut) {
+        const err = new Error(`Command timed out after ${timeout}ms: ${command}`) as Error & {
+          code?: string;
+        };
+        err.code = 'ETIMEDOUT';
+        finish({ status: code, signal: signal ?? 'SIGTERM', error: err });
+        return;
+      }
+      finish({ status: code, signal, error: undefined });
+    });
+
+    child.stdin.on('error', () => {
+      // Child may exit before consuming stdin.
+    });
+    if (input !== undefined) {
+      child.stdin.end(input);
+    } else {
+      child.stdin.end();
+    }
+  });
+}
+
+async function runProcess(
+  command: string,
+  args: string[],
+  options: ProcessRunOptions = {},
+): Promise<CliRunResult> {
+  await processSemaphore.acquire();
+  try {
+    return await execTestProcess(command, args, options);
+  } finally {
+    processSemaphore.release();
+  }
+}
+
+const programPathCache = new Map<string, string>();
+const resolveProgramPath = (program: string): string => {
+  const cached = programPathCache.get(program);
+  if (cached) return cached;
+  const resolved = execFileSync('which', [program], { encoding: 'utf8' }).trim();
+  programPathCache.set(program, resolved);
+  return resolved;
+};
 
 describe('agentInstallCommand', () => {
   it('includes insecure transport continuity for plain-http Pulse URLs', () => {
