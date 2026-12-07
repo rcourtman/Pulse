@@ -1,3 +1,4 @@
+import { createSignal } from 'solid-js';
 import { cleanup, render, screen } from '@solidjs/testing-library';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -92,5 +93,102 @@ describe('Patrol run and pause banners relative ages', () => {
     vi.advanceTimersByTime(3 * 60 * 2 * RELATIVE_TIME_TICK_MS);
 
     expect(screen.getByText('Patrol run 3h ago')).toBeInTheDocument();
+  });
+
+  it('announces live streaming, refresh errors, readiness warnings, and blocked banners with accessible roles and contrast', () => {
+    render(() => (
+      <PatrolIntelligenceBanners
+        state={stubState({
+          patrolStream: {
+            isStreaming: () => true,
+            phase: () => 'Analyzing cluster',
+            currentTool: () => 'get_metrics',
+            tokens: () => 1250,
+          },
+          patrolLoadError: () => 'timeout',
+          isManualRefreshRunning: () => true,
+          showBlockedBanner: () => true,
+          blockedReason: () => 'Monthly budget reached.',
+          blockedAt: () => '2026-07-19T08:00:00Z',
+        })}
+      />
+    ));
+
+    const status = screen.getByRole('status');
+    expect(status).toHaveTextContent('Patrol running');
+    expect(status.querySelector('.text-blue-700')).not.toBeNull();
+    expect(status.querySelector('.text-blue-500')).toBeNull();
+
+    const alerts = screen.getAllByRole('alert');
+    expect(alerts).toHaveLength(2);
+    expect(alerts[0]).toHaveTextContent('Patrol could not refresh');
+    expect(screen.getByRole('button', { name: 'Retry' })).toHaveAttribute('aria-busy', 'true');
+    expect(alerts[1]).toHaveTextContent('Patrol paused');
+  });
+
+  it('uses role=alert for not_ready and role=status for degraded readiness banners', () => {
+    const [statusValue, setStatusValue] = createSignal<'not_ready' | 'degraded'>('not_ready');
+
+    render(() => (
+      <PatrolIntelligenceBanners
+        state={stubState({
+          showReadinessBanner: () => true,
+          showBlockedBanner: () => false,
+          shouldShowPatrolSetupOnly: () => false,
+          patrolReadiness: () => ({
+            status: statusValue(),
+            summary: 'Provider check needs attention',
+            provider: 'openai',
+            model: 'openai:gpt-5-mini',
+          }),
+        })}
+      />
+    ));
+
+    expect(screen.getByRole('alert')).toHaveTextContent('Patrol model issue');
+    expect(screen.queryByRole('status')).toBeNull();
+
+    setStatusValue('degraded');
+    expect(screen.getByRole('status')).toHaveTextContent('Patrol model warning');
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('keeps streaming token updates outside the live status region while still announcing phase and tool changes', () => {
+    const [phase, setPhase] = createSignal('Analyzing cluster');
+    const [currentTool, setCurrentTool] = createSignal('get_metrics');
+    const [tokens, setTokens] = createSignal(120);
+
+    render(() => (
+      <PatrolIntelligenceBanners
+        state={stubState({
+          patrolStream: {
+            isStreaming: () => true,
+            phase,
+            currentTool,
+            tokens,
+          },
+        })}
+      />
+    ));
+
+    const status = screen.getByRole('status');
+    const initialStatusText = status.textContent;
+    expect(status).toHaveAttribute('aria-live', 'polite');
+    expect(initialStatusText).toContain('Patrol running');
+    expect(initialStatusText).toContain('Analyzing cluster');
+    expect(initialStatusText).toContain('get_metrics');
+    expect(initialStatusText).not.toContain('tokens');
+    expect(screen.getByText(/tokens/)).toBeInTheDocument();
+
+    setTokens(1250);
+    setTokens(4800);
+    expect(status.textContent).toBe(initialStatusText);
+    expect(status.textContent).not.toContain('tokens');
+
+    setPhase('Inspecting storage');
+    setCurrentTool('check_zfs_pool');
+    expect(status.textContent).toContain('Inspecting storage');
+    expect(status.textContent).toContain('check_zfs_pool');
+    expect(status.textContent).not.toContain('tokens');
   });
 });

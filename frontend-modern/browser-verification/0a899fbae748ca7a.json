@@ -1,0 +1,54 @@
+{
+  "version": 1,
+  "base_sha": "783268215d51da5a1ef231c54aad96d380878e78",
+  "verified_at": "2026-12-07T22:22:39Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/patrol/RunHistoryEntry.tsx",
+    "frontend-modern/src/features/patrol/PatrolIntelligenceBanners.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/patrol/RunHistoryEntry.tsx": "1337dd55ccd270f6ff2805b7fd45c6e2abca0e350892bc54c26a5bb9ba38bc9a",
+    "frontend-modern/src/features/patrol/PatrolIntelligenceBanners.tsx": "36768320e1ed2424e7e89c1a1f8f4993e32f350eeebdc3d2670ae3b5ae127151"
+  },
+  "routes": [
+    "/patrol/activity",
+    "/patrol/protection"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900,
+      "theme": "light"
+    },
+    {
+      "width": 1440,
+      "height": 900,
+      "theme": "dark"
+    },
+    {
+      "width": 390,
+      "height": 900,
+      "theme": "light"
+    },
+    {
+      "width": 390,
+      "height": 900,
+      "theme": "dark"
+    }
+  ],
+  "states": [
+    "Verified matched before (783268215d) and after production Vite builds in headless Chromium 141.0.7390.37 via pulse-worker-browser across 1440x900 desktop and 390x900 mobile in light and dark themes (16 matched before/after pairs = 32 captures, 0 page errors, 0 unhandled API calls, 0px horizontal overflow).",
+    "Patrol streaming banner (/patrol/activity): scoped role=status aria-live=polite to Patrol running, phase, and current tool while keeping AnimatedNumber token updates outside the live region (statusTextContainsTokens=false, statusTextUnchangedOnTokenUpdate=true on live SSE push from 240 to 1,840 tokens); eliminated crushed mobile status dot and narrow-column text wrapping while raising contrast (text-blue-700/800 light, dark:text-blue-300/200).",
+    "RunHistoryEntry live and completed entries (/patrol/activity): kept live running entry free of a duplicate role=status region (hasDuplicateRunningStatus=false), added role=alert on live stream errors (hasStreamErrorAlert=true) and expanded run runtime errors (hasRunErrorAlert=true), wired useRelativeTimeNow() for live run ages, added aria-expanded and aria-controls on run and Patrol Analysis disclosures, tabindex=0 on scrollable Patrol Analysis container, and 44px mobile touch floors on action link and Technical details summary.",
+    "Patrol refresh-error and paused banners (/patrol/protection): added role=alert on both banners (alertCount 0 -> 2), aria-busy on Retry, working dark-mode amber hover states, WCAG AA amber contrast (text-amber-800/dark:text-amber-200), 44px mobile targets on Retry and Check Patrol model, and verified Retry clears the refresh-error banner on recovery."
+  ],
+  "page_errors": 0,
+  "interactions": [
+    "Streamed live SSE events on /api/ai/patrol/stream from 240 to 1,840 tokens and confirmed role=status textContent remained unchanged while visible token counter updated to 1,840 tokens.",
+    "Opened Finding options and history -> History on /patrol/activity, expanded the failed run entry, verified aria-expanded/aria-controls/role=alert/tabindex=0, and inspected paired desktop/mobile light/dark PNG captures directly via multimodal read_file.",
+    "Triggered SSE error event on /patrol/activity and verified role=alert on the live stream-error card.",
+    "Triggered HTTP 503 on /api/settings/ai alongside blocked Patrol status on /patrol/protection, verified both role=alert banners and 44px mobile controls, then clicked Retry after recovery and confirmed Patrol could not refresh cleared."
+  ],
+  "browser": "Playwright / Chromium 141.0.7390.37 via pulse-worker-browser"
+}

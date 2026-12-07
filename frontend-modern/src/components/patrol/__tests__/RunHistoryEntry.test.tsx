@@ -1,6 +1,8 @@
+import { createSignal } from 'solid-js';
 import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PatrolRunRecord } from '@/api/patrol';
+import { RELATIVE_TIME_TICK_MS } from '@/utils/relativeTimeClock';
 import { RunHistoryEntry } from '../RunHistoryEntry';
 
 const { findingsPanelState } = vi.hoisted(() => ({
@@ -415,5 +417,95 @@ describe('RunHistoryEntry', () => {
     expect(screen.getByText('1 container')).toBeInTheDocument();
     expect(screen.getByText('1 TrueNAS system')).toBeInTheDocument();
     expect(screen.queryByText('1 agent')).not.toBeInTheDocument();
+  });
+
+  it('exposes aria-expanded, aria-controls, keyboard-scrollable analysis, and live-ticks run age while open', () => {
+    vi.useFakeTimers({
+      toFake: ['Date', 'setInterval', 'clearInterval'],
+      now: Date.parse('2026-03-12T10:05:00Z'),
+    });
+    try {
+      const [selected, setSelected] = createSignal(false);
+      render(() => (
+        <RunHistoryEntry
+          run={{
+            ...run,
+            ai_analysis: 'Cluster storage latency spiked briefly during scrub.',
+            error_count: 1,
+            status: 'error',
+            error_summary: 'Model request timed out',
+          }}
+          isLive={false}
+          patrolStream={patrolStream}
+          selected={selected()}
+          onSelect={(next) => setSelected(Boolean(next))}
+        />
+      ));
+
+      const toggle = screen.getByRole('button');
+      expect(toggle).toHaveAttribute('aria-expanded', 'false');
+      expect(toggle).toHaveAttribute('aria-controls', 'patrol-run-details-run-1');
+      expect(toggle).toHaveTextContent('5m ago');
+
+      vi.advanceTimersByTime(3 * 60 * 2 * RELATIVE_TIME_TICK_MS);
+      expect(toggle).toHaveTextContent('3h ago');
+
+      fireEvent.click(toggle);
+      expect(toggle).toHaveAttribute('aria-expanded', 'true');
+      expect(document.getElementById('patrol-run-details-run-1')).not.toBeNull();
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        'Provider connection failed. Check provider reachability before retrying Patrol.',
+      );
+
+      const analysisToggle = screen.getByRole('button', { name: 'Collapse' });
+      expect(analysisToggle).toHaveAttribute('aria-expanded', 'true');
+      expect(analysisToggle).toHaveAttribute('aria-controls', 'patrol-run-analysis-run-1');
+      const analysisBody = document.getElementById('patrol-run-analysis-run-1');
+      expect(analysisBody).toHaveAttribute('tabindex', '0');
+
+      fireEvent.click(analysisToggle);
+      expect(screen.getByRole('button', { name: 'Expand' })).toHaveAttribute(
+        'aria-expanded',
+        'false',
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('does not create a second live status region for the running entry and announces stream errors as alerts', () => {
+    const [tokens, setTokens] = createSignal(250);
+    const [errorMessage, setErrorMessage] = createSignal('');
+
+    render(() => (
+      <RunHistoryEntry
+        run={{ ...run, id: '__live__' }}
+        isLive={true}
+        patrolStream={{
+          ...patrolStream,
+          isStreaming: () => !errorMessage(),
+          phase: () => 'Analyzing cluster',
+          currentTool: () => 'get_metrics',
+          tokens,
+          errorMessage,
+        }}
+        selected={false}
+        onSelect={vi.fn()}
+      />
+    ));
+
+    expect(screen.getByText('Running now')).toBeInTheDocument();
+    expect(screen.getByText('250 tokens')).toBeInTheDocument();
+    expect(screen.queryByRole('status')).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
+
+    setTokens(1800);
+    expect(screen.getByText('1,800 tokens')).toBeInTheDocument();
+    expect(screen.queryByRole('status')).toBeNull();
+
+    setErrorMessage('Stream disconnected');
+    const alert = screen.getByRole('alert');
+    expect(alert).toHaveTextContent('Stream disconnected');
+    expect(alert).not.toHaveTextContent('tokens');
   });
 });
