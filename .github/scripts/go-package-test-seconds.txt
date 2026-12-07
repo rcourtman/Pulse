@@ -4,12 +4,13 @@
 # one-worker release queue. Fixed offsets are relative to the lightest
 # monitoring plus installtests lane in each calibrated layout (see their
 # timing tables); modeled task seconds are not an observed latency result.
-# PR offsets reserve capacity for ordinary packages after placing slices; replayed
-# against 47919464244 and other full PR runs. Two-way calibration unchanged.
+# PR offsets reserve capacity after placing slices. Six full PR runs through
+# 47927075967 support reserving capacity on both of the first two shards.
+# Keep the two-way and one-worker package and offset calibration unchanged.
 # The source list still defines coverage; unmeasured packages use the default.
 DEFAULT_WEIGHT 3.581
 REST_SHARD_FIXED_SECONDS 21.524 0.000
-REST_SHARD_FIXED_SECONDS_3 225.000 0.000 0.000
+REST_SHARD_FIXED_SECONDS_3 210.000 230.000 0.000
 github.com/rcourtman/pulse-go-rewrite/cmd/pulse-agent 225.363
 github.com/rcourtman/pulse-go-rewrite/internal/agentupdate 41.776
 github.com/rcourtman/pulse-go-rewrite/internal/ai 39.643
