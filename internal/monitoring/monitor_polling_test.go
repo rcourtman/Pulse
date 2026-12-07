@@ -245,6 +245,7 @@ func (s *testAtomicResourceStore) PopulateSnapshotAndSupplemental(snapshot model
 }
 
 func TestBuildScheduledTasksUsesConfiguredIntervals(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 	cfg := &config.Config{
 		PVEPollingInterval:          2 * time.Minute,
@@ -285,6 +286,7 @@ func TestBuildScheduledTasksUsesConfiguredIntervals(t *testing.T) {
 }
 
 func TestRescheduleTaskUsesInstanceIntervalWhenSchedulerDisabled(t *testing.T) {
+	t.Parallel()
 	cfg := &config.Config{
 		PVEPollingInterval:          75 * time.Second,
 		AdaptivePollingBaseInterval: 10 * time.Second,
@@ -320,6 +322,7 @@ func TestRescheduleTaskUsesInstanceIntervalWhenSchedulerDisabled(t *testing.T) {
 }
 
 func TestUpdateResourceStoreSyncsUnifiedIncidentAlerts(t *testing.T) {
+	t.Parallel()
 	alertManager := alerts.NewManagerWithDataDir(t.TempDir())
 	defer alertManager.Stop()
 
@@ -377,6 +380,7 @@ func TestUpdateResourceStoreSyncsUnifiedIncidentAlerts(t *testing.T) {
 }
 
 func TestUpdateResourceStoreSyncsCanonicalStorageMetrics(t *testing.T) {
+	t.Parallel()
 	t.Run("supplemental truenas storage", func(t *testing.T) {
 		cfg := metrics.DefaultConfig(t.TempDir())
 		store, err := metrics.NewStore(cfg)
@@ -499,6 +503,7 @@ func TestUpdateResourceStoreSyncsCanonicalStorageMetrics(t *testing.T) {
 }
 
 func TestBuildBroadcastFrontendStateIncludesUnifiedIncidentAlerts(t *testing.T) {
+	t.Parallel()
 	alertManager := alerts.NewManagerWithDataDir(t.TempDir())
 	defer alertManager.Stop()
 
@@ -549,6 +554,7 @@ func TestBuildBroadcastFrontendStateIncludesUnifiedIncidentAlerts(t *testing.T) 
 // sixty-second/Traefik soak. Only the first two of thirteen apps' CPU shapes
 // come from the reporter; names and all remaining inventory are synthetic.
 func TestTrueNASFractionalAppStatsPollAndHistory(t *testing.T) {
+	t.Parallel()
 	previous := truenas.IsFeatureEnabled()
 	truenas.SetFeatureEnabled(true)
 	t.Cleanup(func() { truenas.SetFeatureEnabled(previous) })
@@ -775,6 +781,7 @@ func TestTrueNASFractionalAppStatsPollAndHistory(t *testing.T) {
 }
 
 func TestSyncUnifiedAppContainerMetricsRecordsTrueNASHistory(t *testing.T) {
+	t.Parallel()
 	previous := truenas.IsFeatureEnabled()
 	truenas.SetFeatureEnabled(true)
 	t.Cleanup(func() {
@@ -837,6 +844,7 @@ func TestSyncUnifiedAppContainerMetricsRecordsTrueNASHistory(t *testing.T) {
 }
 
 func TestSyncUnifiedStorageMetricsUsesPBSObservationTimeAcrossRegistryRebuilds(t *testing.T) {
+	t.Parallel()
 	observedAt := time.Now().UTC().Add(-time.Minute).Truncate(time.Second)
 	resourceStore := unifiedresources.NewMonitorAdapter(nil)
 	resourceStore.PopulateFromSnapshot(models.StateSnapshot{
@@ -910,6 +918,7 @@ func TestSyncUnifiedStorageMetricsUsesPBSObservationTimeAcrossRegistryRebuilds(t
 }
 
 func TestSyncUnifiedAppContainerMetricsUsesSourceObservationTimeAcrossRegistryRebuilds(t *testing.T) {
+	t.Parallel()
 	previous := truenas.IsFeatureEnabled()
 	truenas.SetFeatureEnabled(true)
 	t.Cleanup(func() {
@@ -980,6 +989,7 @@ func TestSyncUnifiedAppContainerMetricsUsesSourceObservationTimeAcrossRegistryRe
 }
 
 func TestSyncUnifiedVMMetricsUsesSourceObservationTimeAcrossRegistryRebuilds(t *testing.T) {
+	t.Parallel()
 	previous := vmware.IsFeatureEnabled()
 	vmware.SetFeatureEnabled(true)
 	t.Cleanup(func() {
@@ -1104,6 +1114,7 @@ func TestSyncUnifiedAppContainerMetricsSkipsMockOwnedTrueNASHistoryWhenMockEnabl
 }
 
 func TestSyncUnifiedAgentMetricsRecordsTrueNASHostHistory(t *testing.T) {
+	t.Parallel()
 	previous := truenas.IsFeatureEnabled()
 	truenas.SetFeatureEnabled(true)
 	t.Cleanup(func() {
@@ -1204,6 +1215,7 @@ func TestSyncUnifiedAgentMetricsSkipsMockOwnedProviderHistoryWhenMockEnabled(t *
 }
 
 func TestSyncUnifiedAgentMetricsRecordsVMwareHostHistory(t *testing.T) {
+	t.Parallel()
 	previous := vmware.IsFeatureEnabled()
 	vmware.SetFeatureEnabled(true)
 	t.Cleanup(func() {
@@ -1284,6 +1296,7 @@ func TestSyncUnifiedAgentMetricsRecordsVMwareHostHistory(t *testing.T) {
 }
 
 func TestSyncUnifiedVMMetricsRecordsVMwareVMHistory(t *testing.T) {
+	t.Parallel()
 	previous := vmware.IsFeatureEnabled()
 	vmware.SetFeatureEnabled(true)
 	t.Cleanup(func() {
@@ -1364,6 +1377,7 @@ func TestSyncUnifiedVMMetricsRecordsVMwareVMHistory(t *testing.T) {
 }
 
 func TestSyncUnifiedPhysicalDiskMetricsRecordsTrueNASDiskHistory(t *testing.T) {
+	t.Parallel()
 	previous := truenas.IsFeatureEnabled()
 	truenas.SetFeatureEnabled(true)
 	t.Cleanup(func() {
@@ -1477,6 +1491,7 @@ func TestSyncUnifiedStorageAndDiskMetricsSkipMockOwnedTrueNASHistoryWhenMockEnab
 }
 
 func TestBuildBroadcastFrontendStatePrefersLiveAlertManagerOverSnapshotAlerts(t *testing.T) {
+	t.Parallel()
 	alertManager := alerts.NewManagerWithDataDir(t.TempDir())
 	defer alertManager.Stop()
 
@@ -1527,6 +1542,7 @@ func TestBuildBroadcastFrontendStatePrefersLiveAlertManagerOverSnapshotAlerts(t 
 }
 
 func TestActiveAlertsSnapshotPrefersLiveAlertManagerOverStateSnapshot(t *testing.T) {
+	t.Parallel()
 	alertManager := alerts.NewManagerWithDataDir(t.TempDir())
 	defer alertManager.Stop()
 
@@ -1572,6 +1588,7 @@ func TestActiveAlertsSnapshotPrefersLiveAlertManagerOverStateSnapshot(t *testing
 }
 
 func TestRecentlyResolvedSnapshotPrefersLiveAlertManagerOverStateSnapshot(t *testing.T) {
+	t.Parallel()
 	alertManager := alerts.NewManagerWithDataDir(t.TempDir())
 	defer alertManager.Stop()
 
@@ -1622,6 +1639,7 @@ func TestRecentlyResolvedSnapshotPrefersLiveAlertManagerOverStateSnapshot(t *tes
 }
 
 func TestBuildBroadcastFrontendStatePreservesSnapshotAlertsWithoutAlertManager(t *testing.T) {
+	t.Parallel()
 	monitor := &Monitor{
 		state: models.NewState(),
 	}
@@ -1646,6 +1664,7 @@ func TestBuildBroadcastFrontendStatePreservesSnapshotAlertsWithoutAlertManager(t
 }
 
 func TestRecordTaskResult_Success(t *testing.T) {
+	t.Parallel()
 	m := &Monitor{
 		pollStatusMap:   make(map[string]*pollStatus),
 		failureCounts:   make(map[string]int),
@@ -1683,6 +1702,7 @@ func TestRecordTaskResult_Success(t *testing.T) {
 }
 
 func TestRecordTaskResult_Failure(t *testing.T) {
+	t.Parallel()
 	m := &Monitor{
 		pollStatusMap:   make(map[string]*pollStatus),
 		failureCounts:   make(map[string]int),
@@ -1728,6 +1748,7 @@ func TestRecordTaskResult_Failure(t *testing.T) {
 }
 
 func TestRecordTaskResult_ConsecutiveFailures(t *testing.T) {
+	t.Parallel()
 	m := &Monitor{
 		pollStatusMap:   make(map[string]*pollStatus),
 		failureCounts:   make(map[string]int),
@@ -1757,6 +1778,7 @@ func TestRecordTaskResult_ConsecutiveFailures(t *testing.T) {
 }
 
 func TestRecordTaskResult_SuccessResetsFailures(t *testing.T) {
+	t.Parallel()
 	m := &Monitor{
 		pollStatusMap:   make(map[string]*pollStatus),
 		failureCounts:   make(map[string]int),
@@ -1803,6 +1825,7 @@ func TestRecordTaskResult_SuccessResetsFailures(t *testing.T) {
 }
 
 func TestRecordTaskResult_NilMaps(t *testing.T) {
+	t.Parallel()
 	// Monitor with nil internal maps - should not panic
 	m := &Monitor{
 		pollStatusMap:   make(map[string]*pollStatus),
@@ -1823,6 +1846,7 @@ func TestRecordTaskResult_NilMaps(t *testing.T) {
 }
 
 func TestDescribeInstancesForScheduler_NoClients(t *testing.T) {
+	t.Parallel()
 	m := &Monitor{
 		pveClients: make(map[string]PVEClientInterface),
 		pbsClients: make(map[string]*pbs.Client),
@@ -1836,6 +1860,7 @@ func TestDescribeInstancesForScheduler_NoClients(t *testing.T) {
 }
 
 func TestDescribeInstancesForScheduler_PVEOnly(t *testing.T) {
+	t.Parallel()
 	m := &Monitor{
 		pveClients: map[string]PVEClientInterface{"pve-1": nil, "pve-2": nil},
 		pbsClients: make(map[string]*pbs.Client),
@@ -1860,6 +1885,7 @@ func TestDescribeInstancesForScheduler_PVEOnly(t *testing.T) {
 }
 
 func TestDescribeInstancesForScheduler_PBSOnly(t *testing.T) {
+	t.Parallel()
 	m := &Monitor{
 		pveClients: make(map[string]PVEClientInterface),
 		pbsClients: map[string]*pbs.Client{"pbs-backup": nil},
@@ -1880,6 +1906,7 @@ func TestDescribeInstancesForScheduler_PBSOnly(t *testing.T) {
 }
 
 func TestDescribeInstancesForScheduler_PMGOnly(t *testing.T) {
+	t.Parallel()
 	m := &Monitor{
 		pveClients: make(map[string]PVEClientInterface),
 		pbsClients: make(map[string]*pbs.Client),
@@ -1900,6 +1927,7 @@ func TestDescribeInstancesForScheduler_PMGOnly(t *testing.T) {
 }
 
 func TestDescribeInstancesForScheduler_AllTypes(t *testing.T) {
+	t.Parallel()
 	m := &Monitor{
 		pveClients: map[string]PVEClientInterface{"pve-1": nil},
 		pbsClients: map[string]*pbs.Client{"pbs-1": nil},
@@ -1922,6 +1950,7 @@ func TestDescribeInstancesForScheduler_AllTypes(t *testing.T) {
 }
 
 func TestDescribeInstancesForScheduler_NilSchedulerAndTracker(t *testing.T) {
+	t.Parallel()
 	m := &Monitor{
 		pveClients:       map[string]PVEClientInterface{"pve-1": nil},
 		pbsClients:       make(map[string]*pbs.Client),
@@ -1946,6 +1975,7 @@ func TestDescribeInstancesForScheduler_NilSchedulerAndTracker(t *testing.T) {
 }
 
 func TestRescheduleTask_SuccessfulOutcome(t *testing.T) {
+	t.Parallel()
 	cfg := &config.Config{
 		PVEPollingInterval:          30 * time.Second,
 		AdaptivePollingBaseInterval: 10 * time.Second,
@@ -1986,6 +2016,7 @@ func TestRescheduleTask_SuccessfulOutcome(t *testing.T) {
 }
 
 func TestRescheduleTask_TransientFailureWithBackoff(t *testing.T) {
+	t.Parallel()
 	cfg := &config.Config{
 		PVEPollingInterval:          30 * time.Second,
 		AdaptivePollingBaseInterval: 10 * time.Second,
@@ -2041,6 +2072,7 @@ func TestRescheduleTask_TransientFailureWithBackoff(t *testing.T) {
 }
 
 func TestRescheduleTask_NonTransientFailureGoesToDeadLetter(t *testing.T) {
+	t.Parallel()
 	cfg := &config.Config{
 		PVEPollingInterval: 30 * time.Second,
 	}
@@ -2095,6 +2127,7 @@ func TestRescheduleTask_NonTransientFailureGoesToDeadLetter(t *testing.T) {
 }
 
 func TestRescheduleTask_ExceededRetryAttemptsGoesToDeadLetter(t *testing.T) {
+	t.Parallel()
 	cfg := &config.Config{
 		PVEPollingInterval: 30 * time.Second,
 	}
@@ -2140,6 +2173,7 @@ func TestRescheduleTask_ExceededRetryAttemptsGoesToDeadLetter(t *testing.T) {
 }
 
 func TestRescheduleTask_NoOutcomeUsesDefaultInterval(t *testing.T) {
+	t.Parallel()
 	cfg := &config.Config{
 		PVEPollingInterval:          45 * time.Second,
 		AdaptivePollingBaseInterval: 10 * time.Second,
@@ -2175,6 +2209,7 @@ func TestRescheduleTask_NoOutcomeUsesDefaultInterval(t *testing.T) {
 }
 
 func TestRescheduleTask_PBSInstance(t *testing.T) {
+	t.Parallel()
 	cfg := &config.Config{
 		PBSPollingInterval:          60 * time.Second,
 		AdaptivePollingBaseInterval: 10 * time.Second,
@@ -2208,6 +2243,7 @@ func TestRescheduleTask_PBSInstance(t *testing.T) {
 }
 
 func TestRescheduleTask_PMGInstance(t *testing.T) {
+	t.Parallel()
 	cfg := &config.Config{
 		PMGPollingInterval:          90 * time.Second,
 		AdaptivePollingBaseInterval: 10 * time.Second,
@@ -2241,6 +2277,7 @@ func TestRescheduleTask_PMGInstance(t *testing.T) {
 }
 
 func TestRescheduleTask_AdaptivePollingMaxIntervalLimit(t *testing.T) {
+	t.Parallel()
 	cfg := &config.Config{
 		PVEPollingInterval:          30 * time.Second,
 		AdaptivePollingEnabled:      true,
@@ -2295,6 +2332,7 @@ func TestRescheduleTask_AdaptivePollingMaxIntervalLimit(t *testing.T) {
 }
 
 func TestRescheduleTask_UsesExistingIntervalWhenSet(t *testing.T) {
+	t.Parallel()
 	cfg := &config.Config{
 		PVEPollingInterval:          30 * time.Second,
 		AdaptivePollingBaseInterval: 10 * time.Second,
@@ -2330,6 +2368,7 @@ func TestRescheduleTask_UsesExistingIntervalWhenSet(t *testing.T) {
 }
 
 func TestCustomPollProviderIntegration(t *testing.T) {
+	t.Parallel()
 	const customType InstanceType = "xcp"
 	const customName = "xcp-cluster-1"
 	customInterval := 42 * time.Second
@@ -2379,6 +2418,7 @@ func TestCustomPollProviderIntegration(t *testing.T) {
 }
 
 func TestAvailabilityPollProviderPublishesSupplementalNetworkEndpoints(t *testing.T) {
+	t.Parallel()
 	persistence := config.NewConfigPersistence(t.TempDir())
 	target := config.NormalizeAvailabilityTarget(config.AvailabilityTarget{
 		ID:               "energy-meter",
@@ -2461,6 +2501,7 @@ func TestAvailabilityPollProviderPublishesSupplementalNetworkEndpoints(t *testin
 }
 
 func TestUpdateResourceStore_IngestsSupplementalRecords(t *testing.T) {
+	t.Parallel()
 	store := &testSupplementalResourceStore{}
 	provider := &testSupplementalPollProvider{
 		testPollProvider: testPollProvider{
@@ -2510,6 +2551,7 @@ func TestUpdateResourceStore_IngestsSupplementalRecords(t *testing.T) {
 }
 
 func TestUpdateResourceStore_RecordsSupplementalChanges(t *testing.T) {
+	t.Parallel()
 	store := &testSupplementalResourceStore{}
 	occurredAt := time.Date(2026, 3, 30, 18, 30, 0, 0, time.UTC)
 	provider := &testSupplementalPollProvider{
@@ -2567,6 +2609,7 @@ func TestUpdateResourceStore_RecordsSupplementalChanges(t *testing.T) {
 }
 
 func TestUpdateResourceStore_SuppressesProviderOwnedSnapshotSources(t *testing.T) {
+	t.Parallel()
 	store := &testSupplementalResourceStore{}
 	provider := &testSupplementalPollProvider{
 		testPollProvider: testPollProvider{
@@ -2629,6 +2672,7 @@ func TestUpdateResourceStore_SuppressesProviderOwnedSnapshotSources(t *testing.T
 }
 
 func TestUpdateResourceStore_IngestsRegisteredSupplementalProvider(t *testing.T) {
+	t.Parallel()
 	store := &testSupplementalResourceStore{}
 	provider := &testMonitorSupplementalProvider{
 		recordsByOrg: map[string][]unifiedresources.IngestRecord{
@@ -2671,6 +2715,7 @@ func TestUpdateResourceStore_IngestsRegisteredSupplementalProvider(t *testing.T)
 }
 
 func TestUpdateResourceStore_UsesAtomicStoreReplacementWhenAvailable(t *testing.T) {
+	t.Parallel()
 	store := &testAtomicResourceStore{}
 	provider := &testMonitorSupplementalProvider{
 		recordsByOrg: map[string][]unifiedresources.IngestRecord{
@@ -2722,6 +2767,7 @@ func TestUpdateResourceStore_UsesAtomicStoreReplacementWhenAvailable(t *testing.
 }
 
 func TestUpdateResourceStore_SuppressesSnapshotForRegisteredSupplementalOwnership(t *testing.T) {
+	t.Parallel()
 	store := &testSupplementalResourceStore{}
 	provider := &testMonitorSupplementalProvider{
 		ownedSources: []unifiedresources.DataSource{unifiedresources.SourceProxmox},
@@ -2768,6 +2814,7 @@ func TestUpdateResourceStore_SuppressesSnapshotForRegisteredSupplementalOwnershi
 }
 
 func TestSchedulerHealth_UsesProviderInstanceDescriptions(t *testing.T) {
+	t.Parallel()
 	const customType InstanceType = "xcp"
 	monitor := &Monitor{
 		config:            &config.Config{},
@@ -2809,6 +2856,7 @@ func TestSchedulerHealth_UsesProviderInstanceDescriptions(t *testing.T) {
 }
 
 func TestGetConnectionStatuses_CustomProviderStatuses(t *testing.T) {
+	t.Parallel()
 	const customType InstanceType = "xcp"
 	monitor := &Monitor{
 		state: models.NewState(),
@@ -2830,6 +2878,7 @@ func TestGetConnectionStatuses_CustomProviderStatuses(t *testing.T) {
 }
 
 func TestGetConnectionStatuses_CustomProviderFallbackToState(t *testing.T) {
+	t.Parallel()
 	const customType InstanceType = "xcp"
 	monitor := &Monitor{
 		state: models.NewState(),
@@ -2856,6 +2905,7 @@ func TestGetConnectionStatuses_CustomProviderFallbackToState(t *testing.T) {
 }
 
 func TestGetConnectionStatuses_BuiltInPMGSupport(t *testing.T) {
+	t.Parallel()
 	monitor := &Monitor{
 		config: &config.Config{
 			PMGInstances: []config.PMGInstance{
@@ -2878,6 +2928,7 @@ func TestGetConnectionStatuses_BuiltInPMGSupport(t *testing.T) {
 }
 
 func TestGetConnectionStatuses_AllowsQueuedPollOutcome(t *testing.T) {
+	t.Parallel()
 	monitor := &Monitor{
 		config:        &config.Config{PVEInstances: []config.PVEInstance{{Name: "cluster"}}},
 		state:         models.NewState(),
@@ -2951,6 +3002,7 @@ func TestGetConnectionStatuses_AllowsQueuedPollOutcome(t *testing.T) {
 }
 
 func TestGetConnectionStatuses_ConfiguredClientHealth(t *testing.T) {
+	t.Parallel()
 	monitor := &Monitor{
 		config: &config.Config{
 			PVEInstances: []config.PVEInstance{{Name: " cluster "}, {Name: "not-loaded"}},
@@ -2983,6 +3035,7 @@ func TestGetConnectionStatuses_ConfiguredClientHealth(t *testing.T) {
 }
 
 func TestGetConnectionStatuses_ReadsConcurrentHealthChanges(t *testing.T) {
+	t.Parallel()
 	monitor := &Monitor{
 		config:     &config.Config{PVEInstances: []config.PVEInstance{{Name: "cluster"}}},
 		state:      models.NewState(),
@@ -3015,6 +3068,7 @@ func TestGetConnectionStatuses_ReadsConcurrentHealthChanges(t *testing.T) {
 }
 
 func TestSetProviderConnectionHealth_UsesProviderConnectionKey(t *testing.T) {
+	t.Parallel()
 	const customType InstanceType = "xcp"
 	const instanceName = "xcp-a"
 	const providerKey = "provider/xcp-a"

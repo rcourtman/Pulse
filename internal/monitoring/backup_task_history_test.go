@@ -30,6 +30,7 @@ type historyPVEClient struct {
 }
 
 func TestBackupHistoryGuestLogRequiresCompleteAttribution(t *testing.T) {
+	t.Parallel()
 	job := models.BackupTask{EndTime: time.Now()}
 	guests := []models.BackupTask{{VMID: 100, Status: "OK"}}
 	lines := testLogLines("INFO: Starting Backup of VM 100 (qemu)", "INFO: Finished Backup of VM 100 (00:01:00)", "TASK OK")
@@ -44,6 +45,7 @@ func TestBackupHistoryGuestLogRequiresCompleteAttribution(t *testing.T) {
 }
 
 func TestBackupHistoryIncompleteFinishedJobLogIsRetried(t *testing.T) {
+	t.Parallel()
 	start := time.Now().Add(-time.Hour)
 	client := &jobBackupTaskClient{
 		task:     proxmox.Task{UPID: testJobUPID, Node: "node", Type: "vzdump", Status: "OK", StartTime: start.Unix(), EndTime: start.Add(time.Minute).Unix()},
@@ -64,6 +66,7 @@ func (c *historyPVEClient) GetBackupTaskHistory(context.Context, time.Time) (pro
 }
 
 func TestBackupHistoryPollPersistsFailuresAcrossEmptySubsequentPoll(t *testing.T) {
+	t.Parallel()
 	manager := recoverymanager.New(config.NewMultiTenantPersistence(t.TempDir()))
 	m := &Monitor{state: models.NewState(), recoveryManager: manager}
 	client := &historyPVEClient{history: proxmox.BackupTaskHistory{Nodes: []proxmox.BackupTaskHistoryNode{{Node: "node", Complete: true}}, Tasks: []proxmox.Task{{UPID: "UPID:node:1:2:3:vzdump:100:root@pam:", Node: "node", ID: "100", Type: "vzdump", StartTime: time.Now().Add(-time.Minute).Unix(), EndTime: time.Now().Unix(), Status: "ERROR: backup storage unavailable"}}}}
@@ -84,6 +87,7 @@ func TestBackupHistoryPollPersistsFailuresAcrossEmptySubsequentPoll(t *testing.T
 }
 
 func TestBackupHistoryBackfillKeepsLiveTaskPayloadBounded(t *testing.T) {
+	t.Parallel()
 	manager := recoverymanager.New(config.NewMultiTenantPersistence(t.TempDir()))
 	m := &Monitor{state: models.NewState(), recoveryManager: manager}
 	client := &historyPVEClient{history: proxmox.BackupTaskHistory{Nodes: []proxmox.BackupTaskHistoryNode{{Node: "node", Complete: true}}}}
@@ -101,6 +105,7 @@ func TestBackupHistoryBackfillKeepsLiveTaskPayloadBounded(t *testing.T) {
 }
 
 func TestBackupHistoryTruncationDoesNotHideAnotherNodesFailure(t *testing.T) {
+	t.Parallel()
 	m := &Monitor{}
 	client := &historyPVEClient{history: proxmox.BackupTaskHistory{Nodes: []proxmox.BackupTaskHistoryNode{{Node: "failed", Reason: "collection_failed"}, {Node: "capped", Reason: "history_truncated"}}}}
 	_, collection, err := m.readBackupTaskHistory(context.Background(), "site", client)
@@ -261,6 +266,7 @@ func TestBackupHistoryGuestLogsSurviveUnreadInventory(t *testing.T) {
 }
 
 func TestBackupHistoryGuestLogFallbackRespectsWithdrawal(t *testing.T) {
+	t.Parallel()
 	for _, withdrawal := range []string{"empty-inventory", "access-denied", "removed-node", "empty-log-on-partial-list"} {
 		t.Run(withdrawal, func(t *testing.T) {
 			ctx := context.Background()
@@ -349,6 +355,7 @@ func assertVzdumpGuestResults(t *testing.T, tasks []models.BackupTask, last stri
 }
 
 func TestVzdumpGuestResultMissingVerdictIsUnknown(t *testing.T) {
+	t.Parallel()
 	for _, status := range []string{"OK", "job errors", "unexpected status", "WARNINGS: 1"} {
 		for _, shape := range []string{"prefix", "gapped", "capped", "terminal-ok", "terminal-error", "terminal-warning"} {
 			t.Run(status+"/"+shape, func(t *testing.T) {
@@ -379,6 +386,7 @@ func TestVzdumpGuestResultMissingVerdictIsUnknown(t *testing.T) {
 }
 
 func TestVzdumpGuestResultRunningStillRunning(t *testing.T) {
+	t.Parallel()
 	job, lines := vzdumpGuestResultFixture()
 	job.EndTime = time.Time{}
 	tasks := parseVzdumpJobLog(job, testJobUPID, lines)
@@ -389,6 +397,7 @@ func TestVzdumpGuestResultRunningStillRunning(t *testing.T) {
 }
 
 func TestVzdumpGuestResultCompleteLogStillRequiresEveryVerdict(t *testing.T) {
+	t.Parallel()
 	job, lines := vzdumpGuestResultFixture()
 	lines = append(lines, proxmox.TaskLogLine{LineNumber: 6, Text: "TASK ERROR: job errors"})
 	for _, status := range []string{"unknown", "running", ""} {
@@ -400,6 +409,7 @@ func TestVzdumpGuestResultCompleteLogStillRequiresEveryVerdict(t *testing.T) {
 }
 
 func TestVzdumpGuestResultExplicitVerdictsKeepLogBounds(t *testing.T) {
+	t.Parallel()
 	for _, shape := range []string{"complete-ok", "complete-error", "complete-warning", "missing-terminal", "gapped", "capped"} {
 		t.Run(shape, func(t *testing.T) {
 			job, lines := vzdumpGuestResultFixture()
@@ -498,6 +508,7 @@ func (c *backupHistoryDeadlineClient) GetTaskLog(ctx context.Context, _, upid st
 }
 
 func TestBackupHistoryRetainsAcceptedResultsAfterLogDeadline(t *testing.T) {
+	t.Parallel()
 	const instance, node = "fixture-site", "pve"
 	const first, later = "fixture-observed-job", "fixture-unread-job"
 

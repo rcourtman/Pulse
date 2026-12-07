@@ -13,6 +13,7 @@ import (
 )
 
 func TestInstallOperatorIntentResolverReconcilesRestoredAlerts(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	start, end := now.Add(-time.Hour), now.Add(time.Hour)
 	for name, policy := range map[string]unifiedresources.ResourceOperatorState{
@@ -75,6 +76,7 @@ func TestInstallOperatorIntentResolverReconcilesRestoredAlerts(t *testing.T) {
 }
 
 func TestResourcePublicationReconcilesRestoredNativeAlertAliases(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	store, err := unifiedresources.NewSQLiteResourceStore(dir, "default")
 	if err != nil {

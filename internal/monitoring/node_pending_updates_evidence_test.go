@@ -21,6 +21,7 @@ func (c *pendingUpdatesPVEClient) GetNodePendingUpdates(context.Context, string)
 }
 
 func TestApplyNodePendingUpdatesEvidenceStates(t *testing.T) {
+	t.Parallel()
 	t.Run("confirmed zero", func(t *testing.T) {
 		monitor := &Monitor{}
 		node := &models.Node{}

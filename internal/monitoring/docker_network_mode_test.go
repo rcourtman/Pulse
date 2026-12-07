@@ -56,6 +56,7 @@ func TestApplyDockerReportCarriesContainerNetworkMode(t *testing.T) {
 }
 
 func TestDockerNetworkModeFromReportKeepsTheLongestRealValue(t *testing.T) {
+	t.Parallel()
 	longest := "container:" + strings.Repeat("f", 64)
 	if got := dockerNetworkModeFromReport(longest); got != longest {
 		t.Fatalf("a full container reference was changed: %q", got)

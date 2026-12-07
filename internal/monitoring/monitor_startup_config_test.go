@@ -12,6 +12,7 @@ import (
 // goroutine. Checking before Start makes this regression deterministic without
 // delaying registration or depending on the race detector's scheduling.
 func TestMonitorNewConsolidatesConfigurationBeforePublication(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name        string
 		secondHost  string

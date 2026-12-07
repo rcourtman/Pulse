@@ -101,6 +101,7 @@ func TestApplyHostReportTruncatesTagsCustomSensorsAndDisks(t *testing.T) {
 }
 
 func TestValidateHostReportIdentityAcceptsBoundaryValues(t *testing.T) {
+	t.Parallel()
 	name := strings.Repeat("x", maxReportedIdentityBytes)
 	tags := make([]string, maxReportedHostTags)
 	for i := range tags {

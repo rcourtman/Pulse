@@ -13,6 +13,7 @@ import (
 )
 
 func TestIssue1613GuestRateIdentitySurvivesMigrationAndIsolatesDuplicates(t *testing.T) {
+	t.Parallel()
 	beforeMigration := makeGuestRateKey("site-a", "qemu", 100)
 	afterMigration := makeGuestRateKey("site-a", "qemu", 100)
 	if beforeMigration != afterMigration {
@@ -27,6 +28,7 @@ func TestIssue1613GuestRateIdentitySurvivesMigrationAndIsolatesDuplicates(t *tes
 }
 
 func TestIssue1613QEMUStatusUsesPresentLowerCounterAndKeepsMissingListingCounter(t *testing.T) {
+	t.Parallel()
 	listingAt := time.Unix(1_700_000_000, 0)
 	statusAt := listingAt.Add(3 * time.Second)
 	state := vmBuildState{
@@ -74,6 +76,7 @@ func TestIssue1613QEMUStatusUsesPresentLowerCounterAndKeepsMissingListingCounter
 }
 
 func TestIssue1613PVEGraceTracksConfiguredPollingCadence(t *testing.T) {
+	t.Parallel()
 	for _, test := range []struct {
 		interval time.Duration
 		want     time.Duration
@@ -90,6 +93,7 @@ func TestIssue1613PVEGraceTracksConfiguredPollingCadence(t *testing.T) {
 }
 
 func TestIssue1613HistoryWritesValidZeroAndSkipsUnknownRates(t *testing.T) {
+	t.Parallel()
 	monitor := &Monitor{metricsHistory: NewMetricsHistory(32, time.Hour)}
 	now := time.Now()
 
@@ -114,6 +118,7 @@ func TestIssue1613HistoryWritesValidZeroAndSkipsUnknownRates(t *testing.T) {
 }
 
 func TestIssue1613NodeDoesNotGreyBetweenNinetySecondPolls(t *testing.T) {
+	t.Parallel()
 	instance := &config.PVEInstance{Name: "site-a"}
 	monitor := &Monitor{
 		config:         &config.Config{PVEPollingInterval: 90 * time.Second},
@@ -139,6 +144,7 @@ func TestIssue1613NodeDoesNotGreyBetweenNinetySecondPolls(t *testing.T) {
 }
 
 func TestIssue1613WebsocketStateKeepsObservedZeroAndOmitsUnknownRates(t *testing.T) {
+	t.Parallel()
 	monitor := &Monitor{
 		state: models.NewState(),
 		resourceStore: &resourceOnlyStore{resources: []unifiedresources.Resource{

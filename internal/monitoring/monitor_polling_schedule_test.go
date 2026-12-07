@@ -35,6 +35,7 @@ func (p *planningTestProvider) FixedInstanceInterval(_ *Monitor, name string) ti
 }
 
 func TestPlanningListsNonBatchProviderOnceWithoutMutatingRoster(t *testing.T) {
+	t.Parallel()
 	const providerType InstanceType = "fixture-provider"
 	provider := &planningTestProvider{testPollProvider: testPollProvider{
 		providerType: providerType, instances: []string{"zeta", "alpha"},
@@ -54,6 +55,7 @@ func TestPlanningListsNonBatchProviderOnceWithoutMutatingRoster(t *testing.T) {
 }
 
 func TestPlanningPreservesBuiltinTargetOrderAndFirstDueTime(t *testing.T) {
+	t.Parallel()
 	m := &Monitor{
 		config: &config.Config{
 			PBSPollingInterval: 40 * time.Second,
@@ -79,6 +81,7 @@ func TestPlanningPreservesBuiltinTargetOrderAndFirstDueTime(t *testing.T) {
 }
 
 func TestMonitorAdaptivePlanUsesTrackedFreshnessForInventoryAndSuccessor(t *testing.T) {
+	t.Parallel()
 	for _, name := range []string{"shared-tracker", "custom-scoring"} {
 		t.Run(name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
@@ -172,6 +175,7 @@ func BenchmarkMonitorAdaptivePlanFreshness(b *testing.B) {
 }
 
 func TestMonitorAdaptivePlanReadsCurrentSuccessor(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		start := time.Now()
 		m := newScheduleFixture(t.Context(), true, func(context.Context) ([]proxmox.Node, error) {
@@ -284,6 +288,7 @@ func runInitialScheduleFixturePoll(t *testing.T, ctx context.Context, m *Monitor
 }
 
 func TestScheduledPollWakesAnIdleWorker(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name                      string
 		future, adaptive, process bool
@@ -347,6 +352,7 @@ func TestScheduledPollWakesAnIdleWorker(t *testing.T) {
 }
 
 func TestScheduledPollWorkerKeepsCadenceAcrossWaits(t *testing.T) {
+	t.Parallel()
 	for _, pooled := range []bool{false, true} {
 		name := "local"
 		if pooled {
@@ -474,6 +480,7 @@ func observeLateScheduledPoll(t *testing.T, adaptive, shared bool, observe func(
 }
 
 func TestDueScheduledPollSurvivesPlanningTicks(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name             string
 		adaptive, shared bool
@@ -504,6 +511,7 @@ func TestDueScheduledPollSurvivesPlanningTicks(t *testing.T) {
 }
 
 func TestScheduledRetryKeepsWorkerBackoffAcrossPlanningTicks(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name     string
 		adaptive bool

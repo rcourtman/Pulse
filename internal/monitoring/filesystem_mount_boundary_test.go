@@ -14,6 +14,7 @@ import (
 )
 
 func TestVMFilesystemKeepsSystemNamedSiblingVolumes(t *testing.T) {
+	t.Parallel()
 	paths := []string{"/snapshots", "/runtime", "/var/lib/docker-data", "/snap/image", "/run/worker", "/var/lib/docker/overlay2"}
 	var filesystems []proxmox.VMFileSystem
 	for i, mount := range paths {

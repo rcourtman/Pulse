@@ -30,6 +30,7 @@ import (
 // value-out and builds a unifiedresources.Resource fixture inline, exactly
 // like connected_infrastructure_test.go.
 func TestBranchcov0722GroupKeyKubernetesSurface(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name     string
 		resource unifiedresources.Resource
@@ -70,6 +71,7 @@ func TestBranchcov0722GroupKeyKubernetesSurface(t *testing.T) {
 }
 
 func TestBranchcov0722GroupKeyMachineIDArm(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name     string
 		resource unifiedresources.Resource
@@ -141,6 +143,7 @@ func TestBranchcov0722GroupKeyMachineIDArm(t *testing.T) {
 }
 
 func TestBranchcov0722GroupKeyHostnameArm(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name     string
 		resource unifiedresources.Resource
@@ -217,6 +220,7 @@ func TestBranchcov0722GroupKeyHostnameArm(t *testing.T) {
 }
 
 func TestBranchcov0722GroupKeyPrimaryAndResourceFallback(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name     string
 		resource unifiedresources.Resource

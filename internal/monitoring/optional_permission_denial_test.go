@@ -12,6 +12,7 @@ import (
 )
 
 func TestOptionalAPTDenialExpiryRecoveryAndIsolation(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []string{"client", "cluster-client"} {
 		t.Run(kind, func(t *testing.T) {
 			f, client := optionalDenialClient(t, kind, http.StatusForbidden)
@@ -55,6 +56,7 @@ func TestOptionalAPTDenialExpiryRecoveryAndIsolation(t *testing.T) {
 }
 
 func TestOptionalAPTRepeatedDenialReprobesWithoutRenewingSuccess(t *testing.T) {
+	t.Parallel()
 	f, client := optionalDenialClient(t, "client", http.StatusForbidden)
 	original := time.Now().Add(-2 * pendingUpdatesCacheTTL)
 	m := &Monitor{nodePendingUpdatesCache: map[string]pendingUpdatesCache{"lab-node": {count: 0, checkedAt: original}}}
@@ -79,6 +81,7 @@ func TestOptionalAPTRepeatedDenialReprobesWithoutRenewingSuccess(t *testing.T) {
 }
 
 func TestOptionalMemoryDenialExpiryRecoveryAndIsolation(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []string{"client", "cluster-client"} {
 		t.Run(kind, func(t *testing.T) {
 			f, client := optionalDenialClient(t, kind, http.StatusForbidden)
@@ -131,6 +134,7 @@ func TestOptionalMemoryDenialExpiryRecoveryAndIsolation(t *testing.T) {
 }
 
 func TestOptionalMemoryDenialInvalidationKeepsOwnershipFence(t *testing.T) {
+	t.Parallel()
 	_, wire := optionalDenialClient(t, "client", http.StatusForbidden)
 	_, denial := wire.(guestAgentMemoryAvailabilityClient).GetVMMemoryAvailabilityFromAgent(context.Background(), "node", 105)
 	for _, disposition := range []string{"guest", "connection", "unavailable", "stopped"} {

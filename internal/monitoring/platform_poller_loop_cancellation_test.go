@@ -10,6 +10,7 @@ import (
 )
 
 func TestPlatformPollerLoopCancellationBoundaries(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name, cancelAt string
 		deadline       bool
@@ -71,6 +72,7 @@ func TestPlatformPollerLoopCancellationBoundaries(t *testing.T) {
 }
 
 func TestPlatformPollerLoopCadenceAndRestart(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		var mu sync.Mutex
 		var cancelSlot context.CancelFunc

@@ -8,6 +8,7 @@ import (
 )
 
 func TestAlertShutdownDiagnosticsBoundedAndContentFree(t *testing.T) {
+	t.Parallel()
 	// Multiple occurrences of a frame in one goroutine still count as one.
 	// Neither the header, argument values nor paths belong in CI diagnostics.
 	stacks := []byte("goroutine 981 [semacquire]:\nexample.(*Monitor).Start(0xPRIVATE)\n /private/fixture.go:42\nexample.(*Monitor).Start(0xPRIVATE)\n\n" +

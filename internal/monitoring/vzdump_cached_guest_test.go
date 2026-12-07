@@ -27,6 +27,7 @@ func (c *cachedVzdumpClient) GetTaskLog(context.Context, string, string) ([]prox
 }
 
 func TestVzdumpCachedGuestReadFailureDoesNotRenewRunningIntent(t *testing.T) {
+	t.Parallel()
 	for _, failure := range []string{"503 unavailable", "403 denied"} {
 		for _, parentStatus := range []string{"OK", "job errors"} {
 			t.Run(failure+"/"+parentStatus, func(t *testing.T) {
@@ -159,6 +160,7 @@ func TestVzdumpCachedGuestReadFailureDoesNotRenewRunningIntent(t *testing.T) {
 }
 
 func TestVzdumpCachedGuestUnreadLogUsesCurrentParent(t *testing.T) {
+	t.Parallel()
 	for _, blocked := range []string{"budget", "cancelled"} {
 		t.Run(blocked, func(t *testing.T) {
 			job, lines := vzdumpGuestResultFixture()
@@ -207,6 +209,7 @@ func TestVzdumpCachedGuestUnreadLogUsesCurrentParent(t *testing.T) {
 // Live state can accept a parent/log transition before the collection timestamp
 // advances far enough to be a distinct durable observation.
 func TestVzdumpCachedGuestHistoryCollectionPrecision(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	job, lines := vzdumpGuestResultFixture()
 	ended := job

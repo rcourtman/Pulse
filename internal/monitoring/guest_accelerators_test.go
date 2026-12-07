@@ -9,6 +9,7 @@ import (
 )
 
 func TestHostActivePeersFromReport(t *testing.T) {
+	t.Parallel()
 	reported := []agentshost.NetworkPeer{
 		// Valid outbound RFC1918
 		{LocalIP: "192.168.0.10", RemoteIP: "192.168.0.20", RemotePort: 5432, Protocol: "tcp"},
@@ -40,6 +41,7 @@ func TestHostActivePeersFromReport(t *testing.T) {
 }
 
 func TestDockerAcceleratorsFromReport(t *testing.T) {
+	t.Parallel()
 	got := dockerAcceleratorsFromReport([]string{" iGPU ", "GPU", "GPU", "bad\nlabel", ""})
 	want := []string{"GPU", "iGPU"}
 	if !reflect.DeepEqual(got, want) {
@@ -51,6 +53,7 @@ func TestDockerAcceleratorsFromReport(t *testing.T) {
 }
 
 func TestParseProxmoxVMConfigAccelerators(t *testing.T) {
+	t.Parallel()
 	cfg := map[string]interface{}{
 		"net0":     "virtio=AA:BB:CC:DD:EE:FF,bridge=vmbr0",
 		"hostpci0": "0000:01:00.0,pcie=1,x-vga=1",
@@ -65,6 +68,7 @@ func TestParseProxmoxVMConfigAccelerators(t *testing.T) {
 }
 
 func TestParseProxmoxLXCConfigAccelerators(t *testing.T) {
+	t.Parallel()
 	cfg := map[string]interface{}{
 		"dev0": "/dev/dri/renderD128,gid=104",
 		"dev1": "/dev/apex_0",

@@ -18,6 +18,7 @@ import (
 )
 
 func TestCleanupTrackingMaps_PreservesActiveTypedCircuitBreakers(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 	stale := now.Add(-25 * time.Hour)
 

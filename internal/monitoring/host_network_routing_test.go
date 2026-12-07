@@ -67,6 +67,7 @@ func TestApplyHostReportLeavesRoutingUnknownWhenNotReported(t *testing.T) {
 }
 
 func TestHostRoutingFromReportBoundsBothLists(t *testing.T) {
+	t.Parallel()
 	routing := &agentshost.NetworkRouting{}
 	for i := 1; i <= 40; i++ {
 		address := "10.0.0." + strconv.Itoa(i)

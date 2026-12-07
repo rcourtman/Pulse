@@ -108,6 +108,7 @@ func (p *branchcov0724pmDualProvider) SnapshotOwnedSources() []unifiedresources.
 // ---------------------------------------------------------------------------
 
 func TestBranchcov0724pmTrueNASAppRunning(t *testing.T) {
+	t.Parallel()
 	t.Run("nil app returns false", func(t *testing.T) {
 		if got := trueNASAppRunning(nil); got {
 			t.Fatal("trueNASAppRunning(nil) = true, want false")
@@ -177,6 +178,7 @@ func TestBranchcov0724pmTrueNASAppRunning(t *testing.T) {
 // ---------------------------------------------------------------------------
 
 func TestBranchcov0724pmSupplementalProviderOwnedSourcesForOrg(t *testing.T) {
+	t.Parallel()
 	t.Run("nil provider returns nil", func(t *testing.T) {
 		if got := supplementalProviderOwnedSourcesForOrg(nil, "org-1"); got != nil {
 			t.Fatalf("nil provider = %v, want nil", got)

@@ -8,6 +8,7 @@ import (
 )
 
 func TestObserveProxmoxGuestReadsDirectControlPlaneState(t *testing.T) {
+	t.Parallel()
 	client := &actionObserverPVEClient{
 		stubPVEClient: &stubPVEClient{},
 		vmStatus:      &proxmox.VMStatus{Status: "running", Uptime: 42},
@@ -33,6 +34,7 @@ func TestObserveProxmoxGuestReadsDirectControlPlaneState(t *testing.T) {
 }
 
 func TestObserveProxmoxGuestFailsClosedForMissingClientAndIdentityMismatch(t *testing.T) {
+	t.Parallel()
 	monitor := &Monitor{pveClients: map[string]PVEClientInterface{}}
 	if _, err := monitor.ObserveProxmoxGuest(context.Background(), "missing", "node-a", 160, "vm"); err == nil {
 		t.Fatal("missing Proxmox client unexpectedly produced an observation")

@@ -52,6 +52,7 @@ func projectionRawJSONReference(value any) json.RawMessage {
 }
 
 func TestBroadcastRawJSONPreservesAbsentEmptyAndFailureSemantics(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name  string
 		value any
@@ -93,6 +94,7 @@ func TestBroadcastAbsentFacetsDoNotAllocateNull(t *testing.T) {
 }
 
 func TestBroadcastConversionBorrowedHelpersKeepOutputOwned(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 10, 5, 10, 0, 0, 0, time.UTC)
 	temperature := 42.5
 	total, used := int64(1000), int64(250)
@@ -130,6 +132,7 @@ func TestBroadcastConversionBorrowedHelpersKeepOutputOwned(t *testing.T) {
 }
 
 func TestBroadcastConversionPropagatesRateObservedAt(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 11, 27, 12, 0, 0, 0, time.UTC)
 	rxObs := now.Add(-10 * time.Minute)
 	txObs := now
@@ -163,6 +166,7 @@ func TestBroadcastConversionPropagatesRateObservedAt(t *testing.T) {
 }
 
 func TestPreserveDockerInventorySnapshotRetainsInventoryObservedAt(t *testing.T) {
+	t.Parallel()
 	oldTime := time.Date(2026, 11, 27, 11, 50, 0, 0, time.UTC)
 	firstHeartbeat := oldTime.Add(5 * time.Minute)
 	secondHeartbeat := oldTime.Add(10 * time.Minute)

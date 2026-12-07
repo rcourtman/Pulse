@@ -34,6 +34,7 @@ func (s *blockingMetricTargetStore) MetricsTargetForResource(string) *unifiedres
 }
 
 func TestMetricWindowPointsUsesInMemoryMetricAlias(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	history := NewMetricsHistory(32, time.Hour)
 	history.AddGuestMetric("vm-1", "netin", 12, now.Add(-4*time.Minute))
@@ -94,6 +95,7 @@ func TestUsedMemoryHistoryCleanupThroughMonitorAndReaders(t *testing.T) {
 }
 
 func TestMetricWindowMergePrefersFreshInMemoryDuplicate(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	stored := []MetricPoint{
 		{Timestamp: now.Add(-4 * time.Minute), Value: 40},
@@ -114,6 +116,7 @@ func TestMetricWindowMergePrefersFreshInMemoryDuplicate(t *testing.T) {
 }
 
 func TestMetricsHistoryResetClearsMetricWindowCache(t *testing.T) {
+	t.Parallel()
 	history := NewMetricsHistory(32, time.Hour)
 	now := time.Now().UTC()
 	history.cacheMetricWindow("vm\x00vm-1\x00cpu\x00300", []MetricPoint{{Timestamp: now, Value: 42}}, now)
@@ -125,6 +128,7 @@ func TestMetricsHistoryResetClearsMetricWindowCache(t *testing.T) {
 }
 
 func TestMetricWindowPointsKeepsHistorySnapshotDuringReplacement(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	monitor := newChartFallbackTestMonitor(t)
 	history := monitor.metricsHistory
@@ -177,6 +181,7 @@ func TestMetricWindowPointsKeepsHistorySnapshotDuringReplacement(t *testing.T) {
 }
 
 func TestMetricWindowPointsPreservesCompleteWindowAtCacheCapacity(t *testing.T) {
+	t.Parallel()
 	for _, pressure := range []string{"none", "entries", "bytes"} {
 		t.Run(pressure, func(t *testing.T) {
 			monitor := newChartFallbackTestMonitor(t)

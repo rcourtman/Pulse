@@ -21,6 +21,7 @@ import (
 // Connection labels are not hostname components. A delimiter in a label must
 // not turn retirement into cancellation or loss of a different QGA safety state.
 func TestGuestMetadataRetirementOwnershipContract(t *testing.T) {
+	t.Parallel()
 	for _, instance := range []string{"site", "site|branch", "région | zone"} {
 		t.Run("cached/"+instance, func(t *testing.T) {
 			at := time.Now().Add(-2 * guestMetadataCacheTTL)

@@ -15,6 +15,7 @@ import (
 // use it; every other org must keep its own metrics.db under its data
 // directory so organizations never read each other's series.
 func TestMultiTenantMonitorMetricsDBPathOverrideStaysOnDefaultOrg(t *testing.T) {
+	t.Parallel()
 	mtp, defaultPersistence := newTestTenantPersistence(t)
 	overridePath := filepath.Join(t.TempDir(), "metrics-tmpfs", "metrics.db")
 	baseCfg := &config.Config{

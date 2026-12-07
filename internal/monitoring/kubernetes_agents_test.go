@@ -22,6 +22,7 @@ func newKubernetesTestMonitor() *Monitor {
 }
 
 func TestNormalizeKubernetesClusterIdentifier(t *testing.T) {
+	t.Parallel()
 	report := agentsk8s.Report{
 		Cluster: agentsk8s.ClusterInfo{ID: "cluster-1"},
 		Agent:   agentsk8s.AgentInfo{ID: "agent-1"},
@@ -55,6 +56,7 @@ func TestNormalizeKubernetesClusterIdentifier(t *testing.T) {
 }
 
 func TestApplyKubernetesReport(t *testing.T) {
+	t.Parallel()
 	monitor := newKubernetesTestMonitor()
 	report := agentsk8s.Report{
 		Agent:   agentsk8s.AgentInfo{ID: "agent-1", IntervalSeconds: 10},
@@ -94,6 +96,7 @@ func TestApplyKubernetesReport(t *testing.T) {
 }
 
 func TestApplyKubernetesReportRefreshesUnifiedReadStateWithoutBroadcast(t *testing.T) {
+	t.Parallel()
 	monitor := newKubernetesTestMonitor()
 	adapter := unifiedresources.NewMonitorAdapter(unifiedresources.NewRegistry(nil))
 	monitor.SetResourceStore(adapter)
@@ -115,6 +118,7 @@ func TestApplyKubernetesReportRefreshesUnifiedReadStateWithoutBroadcast(t *testi
 }
 
 func TestApplyKubernetesReportPreservesNativeAPIInventory(t *testing.T) {
+	t.Parallel()
 	monitor := newKubernetesTestMonitor()
 	now := time.Date(2026, 5, 24, 8, 0, 0, 0, time.UTC)
 	allowExpansion := true
@@ -273,6 +277,7 @@ func TestApplyKubernetesReportPreservesNativeAPIInventory(t *testing.T) {
 }
 
 func TestApplyKubernetesReport_PodNetworkAndEphemeralMetrics(t *testing.T) {
+	t.Parallel()
 	monitor := newKubernetesTestMonitor()
 	monitor.rateTracker = NewRateTracker()
 	monitor.metricsHistory = NewMetricsHistory(10, time.Hour)
@@ -358,6 +363,7 @@ func TestApplyKubernetesReport_PodNetworkAndEphemeralMetrics(t *testing.T) {
 }
 
 func TestRemoveAndReenrollKubernetesCluster(t *testing.T) {
+	t.Parallel()
 	monitor := newKubernetesTestMonitor()
 	monitor.kubernetesTokenBindings["token-1"] = "agent-1"
 	monitor.config.APITokens = []config.APITokenRecord{{ID: "token-1"}}
@@ -396,6 +402,7 @@ func TestRemoveAndReenrollKubernetesCluster(t *testing.T) {
 }
 
 func TestKubernetesClusterUpdates(t *testing.T) {
+	t.Parallel()
 	monitor := newKubernetesTestMonitor()
 	monitor.state.UpsertKubernetesCluster(models.KubernetesCluster{
 		ID:              "cluster-1",
@@ -433,6 +440,7 @@ func TestKubernetesClusterUpdates(t *testing.T) {
 }
 
 func TestCleanupRemovedKubernetesClusters(t *testing.T) {
+	t.Parallel()
 	monitor := newKubernetesTestMonitor()
 	monitor.removedKubernetesClusters["cluster-1"] = time.Now().Add(-2 * removedKubernetesClustersTTL)
 	monitor.state.AddRemovedKubernetesCluster(models.RemovedKubernetesCluster{
@@ -451,6 +459,7 @@ func TestCleanupRemovedKubernetesClusters(t *testing.T) {
 }
 
 func TestApplyKubernetesReportUsesReceiptTimeForSkewedAgentClockLiveness(t *testing.T) {
+	t.Parallel()
 	monitor := newKubernetesTestMonitor()
 
 	agentClock := time.Now().UTC().Add(-3 * time.Hour)
@@ -477,6 +486,7 @@ func TestApplyKubernetesReportUsesReceiptTimeForSkewedAgentClockLiveness(t *test
 }
 
 func TestApplyKubernetesReportKeepsForeignTokenOffOwnedCluster(t *testing.T) {
+	t.Parallel()
 	monitor := newKubernetesTestMonitor()
 	ownerToken := &config.APITokenRecord{ID: "token-owner", Name: "k8s-prod"}
 	foreignToken := &config.APITokenRecord{ID: "token-laptop", Name: "laptop"}
@@ -580,6 +590,7 @@ func TestApplyKubernetesReportKeepsForeignTokenOffOwnedCluster(t *testing.T) {
 }
 
 func TestResolveKubernetesClusterIdentifier(t *testing.T) {
+	t.Parallel()
 	token := &config.APITokenRecord{ID: "token-1"}
 	clusters := []models.KubernetesCluster{
 		{ID: "unowned"},

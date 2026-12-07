@@ -213,6 +213,7 @@ func TestNewRestoresSavedNotificationChoices(t *testing.T) {
 // Real PBS breach -> recovery -> new breach, with one callback deliberately
 // held at its asynchronous consumer boundary. No clocks or manager maps change.
 func TestMonitorResolvedSnapshotKeepsRefiringPBSDelivery(t *testing.T) {
+	t.Parallel()
 	endpoint, receipts := occurrenceEndpoint(t)
 	n := occurrenceNotifier(t, t.TempDir(), endpoint)
 	a, pbs := occurrenceManager(t)

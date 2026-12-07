@@ -353,6 +353,7 @@ func TestApplyDockerReportOrderPersistenceFailureDoesNotMutateState(t *testing.T
 }
 
 func TestNewMonitorFailsClosedOnUnreadableDockerReportOrderJournal(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "docker_report_order.json"), []byte("{invalid"), 0o600); err != nil {
 		t.Fatalf("write invalid report-order journal: %v", err)
@@ -976,6 +977,7 @@ func TestApplyDockerReportMovesStableMetadataOnRenameWithoutLeakingToReusedName(
 }
 
 func TestDockerContainerStableMetadataMovesFailClosedOnAmbiguousNames(t *testing.T) {
+	t.Parallel()
 	moves := dockerContainerStableMetadataMoves(
 		"docker-host",
 		[]models.DockerContainer{
@@ -2384,6 +2386,7 @@ func (c *blockingDockerChecker) callCount() int {
 // fresh request IDs, so a slow host self-amplified until it ran out of
 // resources.
 func TestCheckContainersForDocker_InFlightProbeNotReissued(t *testing.T) {
+	t.Parallel()
 	state := models.NewState()
 	monitor := &Monitor{state: state}
 	checker := &blockingDockerChecker{
@@ -2443,6 +2446,7 @@ func TestCheckContainersForDocker_InFlightProbeNotReissued(t *testing.T) {
 // while the agent kept executing it. An abandoned dispatch must also not
 // count as a probe failure against the guest.
 func TestCheckContainersForDocker_ExpiredContextDoesNotDispatch(t *testing.T) {
+	t.Parallel()
 	state := models.NewState()
 	checkedAt := time.Now().Add(-time.Hour)
 	state.UpdateContainers([]models.Container{
@@ -2478,6 +2482,7 @@ func TestCheckContainersForDocker_ExpiredContextDoesNotDispatch(t *testing.T) {
 // while the in-flight window holds, and it must not feed the failure backoff
 // or the node circuit breaker — abandonment says nothing about the guest.
 func TestCheckContainersForDocker_AbandonedProbeHoldsClaimWithoutFailure(t *testing.T) {
+	t.Parallel()
 	state := models.NewState()
 	monitor := &Monitor{state: state}
 	checker := &mockDockerChecker{
@@ -2528,6 +2533,7 @@ func TestCheckContainersForDocker_AbandonedProbeHoldsClaimWithoutFailure(t *test
 // guest that has no per-guest failure history. Other nodes are unaffected,
 // and a success on the node closes the breaker.
 func TestCheckContainersForDocker_NodeCircuitBreaker(t *testing.T) {
+	t.Parallel()
 	state := models.NewState()
 	monitor := &Monitor{state: state}
 	checker := &mockDockerChecker{
@@ -2620,6 +2626,7 @@ func (c *blockingInventoryCollector) callCount() int {
 // as the socket probe: no dispatch under a dead context, and no re-dispatch
 // while a previous inventory command for the guest is still executing.
 func TestCollectProxmoxGuestDockerInventory_InFlightAndExpiredContext(t *testing.T) {
+	t.Parallel()
 	state := models.NewState()
 	monitor := &Monitor{state: state}
 	collector := &blockingInventoryCollector{

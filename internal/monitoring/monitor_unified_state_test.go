@@ -85,6 +85,7 @@ func hasUnifiedResourceName(resources []unifiedresources.Resource, name string) 
 }
 
 func TestConvertResourcesForBroadcastCoalescesSplitHostResources(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 5, 14, 10, 30, 0, 0, time.UTC)
 	resources := []unifiedresources.Resource{
 		{
@@ -171,6 +172,7 @@ func TestConvertResourcesForBroadcastCoalescesSplitHostResources(t *testing.T) {
 }
 
 func TestConvertResourcesForBroadcastAttachesResolvedStorageMetricsTarget(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 5, 14, 10, 45, 0, 0, time.UTC)
 	agentID := "de6d3fee-2595-6c2b-6b08-43db6b0ab427"
 	storageID := "storage-2642e9fca16b2f87"
@@ -251,6 +253,7 @@ func TestConvertResourcesForBroadcastAttachesResolvedStorageMetricsTarget(t *tes
 }
 
 func TestConvertResourcesForBroadcastKeepsLinkedGuestCPUAndHistoryTargetAligned(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	tests := []struct {
 		name          string
@@ -391,6 +394,7 @@ func hasFrontendResourceNameForHostType(resources []models.ResourceFrontend, nam
 }
 
 func TestMonitorGetUnifiedReadStateOrSnapshotUsesStoreResourcesWithoutSnapshotFallback(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 3, 6, 12, 0, 0, 0, time.UTC)
 	store := &resourceOnlyStore{
 		resources: []unifiedresources.Resource{
@@ -424,6 +428,7 @@ func TestMonitorGetUnifiedReadStateOrSnapshotUsesStoreResourcesWithoutSnapshotFa
 }
 
 func TestMonitorGetUnifiedReadStateOrSnapshotFallsBackToSnapshotWhenStoreEmpty(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 3, 6, 12, 30, 0, 0, time.UTC)
 	state := models.NewState()
 	state.UpsertHost(models.Host{
@@ -451,6 +456,7 @@ func TestMonitorGetUnifiedReadStateOrSnapshotFallsBackToSnapshotWhenStoreEmpty(t
 }
 
 func TestMonitorUnifiedResourceSnapshotFallsBackToSnapshotWhenStoreEmpty(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 3, 6, 13, 0, 0, 0, time.UTC)
 	state := models.NewState()
 	state.UpsertHost(models.Host{
@@ -475,6 +481,7 @@ func TestMonitorUnifiedResourceSnapshotFallsBackToSnapshotWhenStoreEmpty(t *test
 }
 
 func TestMonitorUnifiedResourceSnapshotIncludesRecentStandaloneHostContinuity(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC().Truncate(time.Second)
 	store := config.NewHostContinuityStore(t.TempDir(), nil)
 	if err := store.Upsert(config.HostContinuityEntry{
@@ -505,6 +512,7 @@ func TestMonitorUnifiedResourceSnapshotIncludesRecentStandaloneHostContinuity(t 
 }
 
 func TestMonitorUnifiedResourceSnapshotPrefersStoreFreshness(t *testing.T) {
+	t.Parallel()
 	state := models.NewState()
 	state.UpsertHost(models.Host{
 		ID:       "host-state-1",
@@ -713,6 +721,7 @@ func TestMonitorBuildBroadcastFrontendStateUsesCanonicalMockUnifiedResources(t *
 }
 
 func TestConvertResourcesForBroadcastIncludesCanonicalHealthContext(t *testing.T) {
+	t.Parallel()
 	resources := []unifiedresources.Resource{
 		{
 			ID:               "agent:tower",
@@ -892,6 +901,7 @@ func TestConvertResourcesForBroadcastIncludesCanonicalHealthContext(t *testing.T
 }
 
 func TestMonitorMonitoredSystemUsageWaitsForSupplementalReadinessAndStoreFreshness(t *testing.T) {
+	t.Parallel()
 	monitor := &Monitor{}
 	monitor.SetResourceStore(unifiedresources.NewMonitorAdapter(nil))
 
@@ -940,6 +950,7 @@ func TestMonitorMonitoredSystemUsageWaitsForSupplementalReadinessAndStoreFreshne
 }
 
 func TestMonitorMonitoredSystemUsageIncludesRecentStandaloneHostContinuity(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	store := config.NewHostContinuityStore(t.TempDir(), nil)
 	if err := store.Upsert(config.HostContinuityEntry{
@@ -967,6 +978,7 @@ func TestMonitorMonitoredSystemUsageIncludesRecentStandaloneHostContinuity(t *te
 }
 
 func TestMonitorMonitoredSystemUsageDoesNotDoubleCountLinkedProxmoxHostContinuity(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	store := config.NewHostContinuityStore(t.TempDir(), nil)
 	if err := store.Upsert(config.HostContinuityEntry{
@@ -1003,6 +1015,7 @@ func TestMonitorMonitoredSystemUsageDoesNotDoubleCountLinkedProxmoxHostContinuit
 }
 
 func TestBroadcastPayloadSlimsStaticMetadata(t *testing.T) {
+	t.Parallel()
 	sharedCapabilities := []unifiedresources.ResourceCapability{{
 		Name:                 "restart",
 		Type:                 unifiedresources.CapabilityTypeCommon,

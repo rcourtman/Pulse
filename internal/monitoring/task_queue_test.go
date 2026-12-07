@@ -9,6 +9,7 @@ import (
 )
 
 func TestTaskQueueAvailabilityRefreshKeepsClaimAndProviderBoundaries(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		q := NewTaskQueue()
 		now := time.Now()
@@ -98,6 +99,7 @@ func TestTaskQueueAvailabilityRefreshKeepsClaimAndProviderBoundaries(t *testing.
 }
 
 func TestTaskQueueReadinessAcrossDeadlineChanges(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		q := NewTaskQueue()
 		now := time.Now()
@@ -161,6 +163,7 @@ func TestTaskQueueReadinessAcrossDeadlineChanges(t *testing.T) {
 }
 
 func TestTaskQueueReadinessReusesFullScanAfterOutlierRemoval(t *testing.T) {
+	t.Parallel()
 	q := NewTaskQueue()
 	now := time.Now()
 	add := func(name string, deadline time.Time) {
@@ -204,6 +207,7 @@ func TestTaskQueueReadinessReusesFullScanAfterOutlierRemoval(t *testing.T) {
 }
 
 func TestTaskQueue_Snapshot(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name                 string
 		tasks                []ScheduledTask
@@ -431,6 +435,7 @@ func TestTaskQueue_Snapshot(t *testing.T) {
 }
 
 func TestTaskQueue_SnapshotTracksHeapMembershipAndAge(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		q := NewTaskQueue()
 		now := time.Now()
@@ -502,6 +507,7 @@ func TestTaskQueue_SnapshotTracksHeapMembershipAndAge(t *testing.T) {
 }
 
 func TestTaskQueue_Upsert(t *testing.T) {
+	t.Parallel()
 	t.Run("insert into empty queue", func(t *testing.T) {
 		queue := NewTaskQueue()
 		task := ScheduledTask{
@@ -802,6 +808,7 @@ func TestTaskQueue_Upsert(t *testing.T) {
 }
 
 func TestTaskQueue_Remove(t *testing.T) {
+	t.Parallel()
 	t.Run("remove from empty queue", func(t *testing.T) {
 		queue := NewTaskQueue()
 
@@ -1058,6 +1065,7 @@ func TestTaskQueue_Remove(t *testing.T) {
 }
 
 func TestTaskHeap_Pop(t *testing.T) {
+	t.Parallel()
 	t.Run("pop from empty heap returns nil", func(t *testing.T) {
 		h := &taskHeap{}
 
@@ -1201,6 +1209,7 @@ func verifyHeapInvariant(t *testing.T, queue *TaskQueue) {
 }
 
 func TestTaskQueue_KeepsSameNameTargetsIndependent(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		q := NewTaskQueue()
 		now := time.Now()
@@ -1264,6 +1273,7 @@ func (c *firstQueueErrContext) Err() error {
 }
 
 func TestWaitNext_CancelBeforeClaimUnderContention(t *testing.T) {
+	t.Parallel()
 	q := NewTaskQueue()
 	due := ScheduledTask{InstanceType: InstanceTypePVE, InstanceName: "site"}
 	q.Upsert(due)
@@ -1430,6 +1440,7 @@ func TestWaitNext_MultipleTasks(t *testing.T) {
 }
 
 func TestWaitNext_RearmsForShorterCadence(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		q := NewTaskQueue()
 		ctx, cancel := context.WithCancel(t.Context())
@@ -1471,6 +1482,7 @@ func TestWaitNext_RearmsForShorterCadence(t *testing.T) {
 }
 
 func TestTaskQueue_RefreshWithoutChangingHeapOrder(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		q := NewTaskQueue()
 		due := time.Now().Add(time.Second)
@@ -1516,6 +1528,7 @@ func TestTaskQueue_RefreshWithoutChangingHeapOrder(t *testing.T) {
 }
 
 func TestWaitNext_RechecksAfterHeadRemoval(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		q := NewTaskQueue()
 		ctx, cancel := context.WithCancel(t.Context())
@@ -1552,6 +1565,7 @@ func TestWaitNext_RechecksAfterHeadRemoval(t *testing.T) {
 }
 
 func TestWaitNext_WakesWhenClaimReturnsAnExplicitSuccessor(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		q := NewTaskQueue()
 		ctx, cancel := context.WithCancel(t.Context())

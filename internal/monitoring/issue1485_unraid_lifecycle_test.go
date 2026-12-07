@@ -125,6 +125,7 @@ func assertIssue1485Idle(t *testing.T, monitor *Monitor, host models.Host) {
 }
 
 func TestIssue1485UnraidParityLifecycle(t *testing.T) {
+	t.Parallel()
 	base := time.Now().UTC().Add(-time.Minute)
 
 	t.Run("cancelled and normally completed checks resolve every projection", func(t *testing.T) {
@@ -296,6 +297,7 @@ func TestIssue1485UnraidParityLifecycle(t *testing.T) {
 }
 
 func TestIssue1485LegacyReportOrderingAllowsClockEpochReset(t *testing.T) {
+	t.Parallel()
 	monitor := newIssue1485Monitor(t, t.TempDir())
 	base := time.Date(2026, 7, 23, 12, 0, 0, 0, time.UTC)
 	report := issue1485Report(base, "", 0, "check", 10)
@@ -329,6 +331,7 @@ func TestIssue1485LegacyReportOrderingAllowsClockEpochReset(t *testing.T) {
 }
 
 func TestIssue1485RejectedReportCannotRegressReceiptLiveness(t *testing.T) {
+	t.Parallel()
 	monitor := newIssue1485Monitor(t, t.TempDir())
 	base := time.Date(2026, 7, 23, 12, 0, 0, 0, time.UTC)
 
@@ -349,6 +352,7 @@ func TestIssue1485RejectedReportCannotRegressReceiptLiveness(t *testing.T) {
 }
 
 func TestIssue1485HostReportApplicationIsSerializedPerHost(t *testing.T) {
+	t.Parallel()
 	monitor := newIssue1485Monitor(t, t.TempDir())
 	unlockFirst := monitor.lockHostReportApplication("unraid-host")
 
@@ -386,6 +390,7 @@ func TestIssue1485HostReportApplicationIsSerializedPerHost(t *testing.T) {
 }
 
 func TestIssue1485NormalizesTerminalMDRAIDProgress(t *testing.T) {
+	t.Parallel()
 	monitor := newIssue1485Monitor(t, t.TempDir())
 	report := issue1485Report(time.Now().UTC(), "raid-stream", 1, "", 0)
 	report.Host.Platform = "linux"

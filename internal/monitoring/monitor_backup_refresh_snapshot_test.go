@@ -20,6 +20,7 @@ func (c *backupRefreshCapture) PopulateSnapshotAndSupplemental(snapshot models.S
 }
 
 func TestBackupReadStateForInstance_RefreshesOnlyWhenGuestArrives(t *testing.T) {
+	t.Parallel()
 	for _, guestType := range []string{"vm", "container"} {
 		t.Run(guestType, func(t *testing.T) {
 			now := time.Now().UTC()
@@ -76,6 +77,7 @@ func TestBackupReadStateForInstance_RefreshesOnlyWhenGuestArrives(t *testing.T) 
 }
 
 func TestSyncGuestBackupTimesAndResourceStore_UsesLightweightPBSRows(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	state := models.NewState()
 	state.UpdateNodes([]models.Node{

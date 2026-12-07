@@ -21,6 +21,7 @@ import (
 )
 
 func TestProbeAvailabilityTargetHTTPFallsBackToGETWhenHeadUnsupported(t *testing.T) {
+	t.Parallel()
 	for _, headStatus := range []int{http.StatusMethodNotAllowed, http.StatusNotImplemented} {
 		t.Run(http.StatusText(headStatus), func(t *testing.T) {
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -53,6 +54,7 @@ func TestProbeAvailabilityTargetHTTPFallsBackToGETWhenHeadUnsupported(t *testing
 // internal/availabilityprobe alongside the outbound options it asserts on.
 
 func TestProbeAvailabilityTargetHTTPTreatsServerErrorsAsUnavailable(t *testing.T) {
+	t.Parallel()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusServiceUnavailable)
 	}))
@@ -71,6 +73,7 @@ func TestProbeAvailabilityTargetHTTPTreatsServerErrorsAsUnavailable(t *testing.T
 }
 
 func TestProbeAvailabilityTargetHTTPRejectsMetadataService(t *testing.T) {
+	t.Parallel()
 	target := config.NormalizeAvailabilityTarget(config.AvailabilityTarget{
 		Address:       "http://169.254.169.254/latest/meta-data",
 		Protocol:      config.AvailabilityProbeHTTP,
@@ -88,6 +91,7 @@ func TestProbeAvailabilityTargetHTTPRejectsMetadataService(t *testing.T) {
 }
 
 func TestAvailabilityPollProviderSupplementalRecordsProjectNetworkEndpointIncident(t *testing.T) {
+	t.Parallel()
 	persistence := config.NewConfigPersistence(t.TempDir())
 	target := config.NormalizeAvailabilityTarget(config.AvailabilityTarget{
 		ID:               "sensor-1",
@@ -161,6 +165,7 @@ func TestAvailabilityPollProviderSupplementalRecordsProjectNetworkEndpointIncide
 }
 
 func TestAvailabilityPollProviderListsOnlyEnabledTargets(t *testing.T) {
+	t.Parallel()
 	persistence := config.NewConfigPersistence(t.TempDir())
 	targets := []config.AvailabilityTarget{
 		{ID: "enabled", Name: "Enabled", Address: "enabled.local", Protocol: config.AvailabilityProbeICMP, Enabled: true},
@@ -194,6 +199,7 @@ func TestAvailabilityPollProviderListsOnlyEnabledTargets(t *testing.T) {
 }
 
 func TestAvailabilityResourceFromTargetOmitsUnsetProbeTimes(t *testing.T) {
+	t.Parallel()
 	target := config.NormalizeAvailabilityTarget(config.AvailabilityTarget{
 		ID:       "router",
 		Name:     "Router",
@@ -223,6 +229,7 @@ func TestAvailabilityResourceFromTargetOmitsUnsetProbeTimes(t *testing.T) {
 }
 
 func TestAvailabilityResourceFromTargetPreservesProbeTimes(t *testing.T) {
+	t.Parallel()
 	target := config.NormalizeAvailabilityTarget(config.AvailabilityTarget{
 		ID:       "router",
 		Name:     "Router",
@@ -249,6 +256,7 @@ func TestAvailabilityResourceFromTargetPreservesProbeTimes(t *testing.T) {
 }
 
 func TestAvailabilityResourceProjectsCertificateAndDefaultExpiryIncident(t *testing.T) {
+	t.Parallel()
 	checkedAt := time.Date(2026, 8, 6, 12, 0, 0, 0, time.UTC)
 	target := config.NormalizeAvailabilityTarget(config.AvailabilityTarget{
 		ID:       "pulse-ui",
@@ -294,6 +302,7 @@ func TestAvailabilityResourceProjectsCertificateAndDefaultExpiryIncident(t *test
 }
 
 func TestAvailabilityCertificateTrustIncidentsRespectSelfSignedExemptionAndOptOut(t *testing.T) {
+	t.Parallel()
 	checkedAt := time.Date(2026, 8, 6, 12, 0, 0, 0, time.UTC)
 	target := config.AvailabilityTarget{
 		ID:       "endpoint",
@@ -330,6 +339,7 @@ func TestAvailabilityCertificateTrustIncidentsRespectSelfSignedExemptionAndOptOu
 // Regression for #1745: a fixed-cadence check must not become due at every
 // planning tick, but a shorter configured cadence can still pull it forward.
 func TestFixedIntervalPlanPreservesPendingSlot(t *testing.T) {
+	t.Parallel()
 	for _, adaptive := range []bool{false, true} {
 		name := "fixed"
 		if adaptive {
@@ -386,6 +396,7 @@ func TestFixedIntervalPlanPreservesPendingSlot(t *testing.T) {
 }
 
 func TestAvailabilityPollerPushDeadlineProof(t *testing.T) {
+	t.Parallel()
 	m := newPushTestMonitor()
 	target := config.NormalizeAvailabilityTarget(config.AvailabilityTarget{
 		ID:       "poller-push-proof",

@@ -81,6 +81,7 @@ func TestMonitor_GetConnectionStatuses(t *testing.T) {
 }
 
 func TestPollPBSInstance(t *testing.T) {
+	t.Parallel()
 	// Create a mock PBS server
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
@@ -169,6 +170,7 @@ func TestPollPBSInstance(t *testing.T) {
 }
 
 func TestPollPBSBackups(t *testing.T) {
+	t.Parallel()
 	// Mock PBS server
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.Contains(r.URL.Path, "/groups") {
@@ -240,6 +242,7 @@ func TestPollPBSBackups(t *testing.T) {
 }
 
 func TestMonitor_GettersAndSetters(t *testing.T) {
+	t.Parallel()
 	m := &Monitor{
 		config:                  &config.Config{},
 		state:                   models.NewState(),
@@ -299,6 +302,7 @@ func TestMonitor_GettersAndSetters(t *testing.T) {
 }
 
 func TestMonitor_DiscoveryService(t *testing.T) {
+	t.Parallel()
 	// Use a canceled context so service startup logic is exercised without
 	// running a real discovery scan against the host network.
 	ctx, cancel := context.WithCancel(context.Background())
@@ -336,6 +340,7 @@ func (e *mockPollExecutor) Execute(ctx context.Context, task PollTask) {
 }
 
 func TestMonitor_TaskWorker(t *testing.T) {
+	t.Parallel()
 	queue := NewTaskQueue()
 	execChan := make(chan PollTask, 1)
 
@@ -385,6 +390,7 @@ func TestMonitor_TaskWorker(t *testing.T) {
 }
 
 func TestMonitor_AlertCallbacks(t *testing.T) {
+	t.Parallel()
 	// Need an initialized AlertManager because SetAlertTriggeredAICallback delegates to it
 	// If we cannot init it easily, we might skip this test logic that depends on alertManager
 	// However, SetAlertTriggeredAICallback checks for nil alertManager and returns early.
@@ -415,6 +421,7 @@ func (m *mockResourceStore) GetAll() []unifiedresources.Resource                
 func (m *mockResourceStore) PopulateFromSnapshot(snapshot models.StateSnapshot) {}
 
 func TestMonitor_ShouldSkipNodeMetrics(t *testing.T) {
+	t.Parallel()
 	m := &Monitor{
 		resourceStore: &mockResourceStore{},
 	}
@@ -428,6 +435,7 @@ func TestMonitor_ShouldSkipNodeMetrics(t *testing.T) {
 }
 
 func TestMonitor_ResourceUpdate(t *testing.T) {
+	t.Parallel()
 	mockStore := &mockResourceStore{}
 	m := &Monitor{
 		resourceStore: mockStore,
@@ -445,6 +453,7 @@ func TestMonitor_ResourceUpdate(t *testing.T) {
 }
 
 func TestMonitor_DockerHostManagement(t *testing.T) {
+	t.Parallel()
 	m := &Monitor{
 		state:                   models.NewState(),
 		removedDockerHosts:      make(map[string]time.Time),
@@ -519,6 +528,7 @@ func TestMonitor_DockerHostManagement(t *testing.T) {
 }
 
 func TestMonitor_HostAgentManagement(t *testing.T) {
+	t.Parallel()
 	m := &Monitor{
 		state: models.NewState(),
 	}
@@ -573,6 +583,7 @@ func TestMonitor_HostAgentManagement(t *testing.T) {
 }
 
 func TestMonitor_HostAgentConfigUpdatePreservesReportedCommandState(t *testing.T) {
+	t.Parallel()
 	m := &Monitor{
 		state:             models.NewState(),
 		hostMetadataStore: config.NewHostMetadataStore(t.TempDir(), nil),
@@ -756,6 +767,7 @@ func (m *mockPVEClientExtended) GetReplicationStatus(ctx context.Context) ([]pro
 }
 
 func TestMonitor_PollBackupAndReplication(t *testing.T) {
+	t.Parallel()
 	m := &Monitor{
 		state:                   models.NewState(),
 		nodePendingUpdatesCache: make(map[string]pendingUpdatesCache),
@@ -780,6 +792,7 @@ func TestMonitor_PollBackupAndReplication(t *testing.T) {
 }
 
 func TestMonitor_GetState(t *testing.T) {
+	t.Parallel()
 	m := &Monitor{
 		state: models.NewState(),
 	}
@@ -790,6 +803,7 @@ func TestMonitor_GetState(t *testing.T) {
 }
 
 func TestMonitor_GetState_NilStateReturnsEmptySnapshot(t *testing.T) {
+	t.Parallel()
 	m := &Monitor{}
 	s := m.GetState()
 	if s.Nodes != nil {
@@ -933,6 +947,7 @@ func TestMonitor_MetricsGetters(t *testing.T) {
 }
 
 func TestMonitor_AuthFailures(t *testing.T) {
+	t.Parallel()
 	m := &Monitor{
 		config: &config.Config{
 			PVEInstances: []config.PVEInstance{
@@ -1054,6 +1069,7 @@ func TestMonitor_EvaluateAgents(t *testing.T) {
 }
 
 func TestClearPBSWriteActivityObservationIsPollScoped(t *testing.T) {
+	t.Parallel()
 	backups := []models.PBSBackup{
 		{InProgress: true, WriteActivityObserved: true, WriteActive: true},
 		{InProgress: true, WriteActivityObserved: true},
@@ -1139,6 +1155,7 @@ func TestPollPBSBackupsCachedIncompleteSnapshotLosesStaleTaskObservation(t *test
 // Real client -> collector -> state -> JSON projection, across normal polls.
 // Local HTTP is an API-shape control, not a PVE reboot/installed acceptance.
 func TestReplicationObservedOutcomeSurvivesNormalPolling(t *testing.T) {
+	t.Parallel()
 	var phase atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")

@@ -31,6 +31,7 @@ import (
 // assertions, no testify. Each case is value-in -> value-out.
 
 func TestBranchcov0722AvailabilityConnectionKey(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name     string
 		targetID string
@@ -62,6 +63,7 @@ func TestBranchcov0722AvailabilityConnectionKey(t *testing.T) {
 }
 
 func TestBranchcov0722ConnectionHealthKey(t *testing.T) {
+	t.Parallel()
 	provider := availabilityPollProvider{}
 
 	cases := []struct {

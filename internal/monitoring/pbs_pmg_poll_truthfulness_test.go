@@ -97,6 +97,7 @@ func TestPollPBSConfigLoggingDoesNotBlockConfigEditOrPeerPoll(t *testing.T) {
 }
 
 func TestPollPBSInstancePausedDoesNotFabricateSuccess(t *testing.T) {
+	t.Parallel()
 	var hits atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		hits.Add(1)
@@ -162,6 +163,7 @@ func TestPollPBSInstancePausedDoesNotFabricateSuccess(t *testing.T) {
 }
 
 func TestPollPMGInstancePausedDoesNotFabricateSuccess(t *testing.T) {
+	t.Parallel()
 	m := pmgScopeMonitor(allPMGScope())
 	m.stalenessTracker = NewStalenessTracker(nil)
 	f := &pmgScopeFixture{calls: map[string]int{}, fail: "version"}
@@ -213,6 +215,7 @@ func TestPollPMGInstancePausedDoesNotFabricateSuccess(t *testing.T) {
 }
 
 func TestPollPMGInstancePanicRecordsFailure(t *testing.T) {
+	t.Parallel()
 	m := pmgScopeMonitor(allPMGScope())
 	m.stalenessTracker = NewStalenessTracker(nil)
 	panicker := &pmgPanicClient{}
@@ -262,6 +265,7 @@ func (*pmgPanicClient) GetDomainStatistics(context.Context, int64, int64) ([]pmg
 }
 
 func TestPollPBSInstanceMidPollContextExpiryRecordsFailureWithoutTruncatedPublish(t *testing.T) {
+	t.Parallel()
 	for _, stage := range []string{"datastore", "namespace", "jobs"} {
 		t.Run(stage, func(t *testing.T) {
 			var blockStage atomic.Bool
@@ -373,6 +377,7 @@ func TestPollPBSInstanceMidPollContextExpiryRecordsFailureWithoutTruncatedPublis
 }
 
 func TestPollPBSInstanceEmptyOrExcludedDatastoresClearUnifiedStorage(t *testing.T) {
+	t.Parallel()
 	var mode atomic.Int32 // 0 = two datastores, 1 = empty, 2 = 503 failure
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -511,6 +516,7 @@ func TestPollPBSInstanceConcurrentConfigEditIsRaceFree(t *testing.T) {
 }
 
 func TestPollPBSInstanceFallbackReusesDatastoresWithoutDuplicateFetch(t *testing.T) {
+	t.Parallel()
 	var datastoreCalls atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")

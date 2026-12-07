@@ -46,6 +46,7 @@ import (
 func thermalIntAddr(v int) *int { return &v }
 
 func TestBranchcov0722HostThermalStateFromReadStateView(t *testing.T) {
+	t.Parallel()
 	t.Run("nil input returns nil", func(t *testing.T) {
 		if got := hostThermalStateFromReadStateView(nil); got != nil {
 			t.Fatalf("hostThermalStateFromReadStateView(nil) = %+v, want nil", got)
@@ -151,6 +152,7 @@ func TestBranchcov0722HostThermalStateFromReadStateView(t *testing.T) {
 // test pins it at the public-mapper boundary so a future refactor that drops
 // the clone is caught.
 func TestBranchcov0722HostThermalStateCloneIndependence(t *testing.T) {
+	t.Parallel()
 	t.Run("mutating returned pointers does not affect input", func(t *testing.T) {
 		in := &unifiedresources.HostThermalState{
 			ThermalWarningLevel:     thermalIntAddr(10),
@@ -219,6 +221,7 @@ func TestBranchcov0722HostThermalStateCloneIndependence(t *testing.T) {
 }
 
 func TestBranchcov0722LatestMetricPoint(t *testing.T) {
+	t.Parallel()
 	base := time.Date(2026, 7, 22, 9, 0, 0, 0, time.UTC)
 
 	t.Run("nil slice returns zero value and false", func(t *testing.T) {
@@ -311,6 +314,7 @@ func TestBranchcov0722LatestMetricPoint(t *testing.T) {
 }
 
 func TestBranchcov0722MemorySourceTrust(t *testing.T) {
+	t.Parallel()
 	t.Run("every catalog entry returns its declared trust", func(t *testing.T) {
 		// Iterate the package-level catalog directly so no recognised
 		// source can ever slip through untested. A minimum count guards

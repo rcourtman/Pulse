@@ -9,6 +9,7 @@ import (
 )
 
 func TestRateTrackerConcurrentAccess(t *testing.T) {
+	t.Parallel()
 	rt := NewRateTracker()
 
 	const iterations = 1000

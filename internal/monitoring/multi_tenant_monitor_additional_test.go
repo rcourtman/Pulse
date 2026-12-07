@@ -12,6 +12,7 @@ import (
 )
 
 func TestMultiTenantMonitorRemoveTenant(t *testing.T) {
+	t.Parallel()
 	monitor := &Monitor{}
 	mtm := &MultiTenantMonitor{
 		monitors: map[string]*Monitor{
@@ -29,6 +30,7 @@ func TestMultiTenantMonitorRemoveTenant(t *testing.T) {
 }
 
 func TestMultiTenantMonitorRemoveTenantCancelsTenantRuntime(t *testing.T) {
+	t.Parallel()
 	mtp, _ := newTestTenantPersistence(t)
 	baseCfg := &config.Config{DataPath: t.TempDir()}
 	mtm := NewMultiTenantMonitor(baseCfg, mtp, nil)
@@ -76,6 +78,7 @@ func TestMultiTenantMonitorRemoveTenantCancelsTenantRuntime(t *testing.T) {
 }
 
 func TestMultiTenantMonitorTenantDeletionBlocksLazyRecreation(t *testing.T) {
+	t.Parallel()
 	mtp, _ := newTestTenantPersistence(t)
 	baseCfg := &config.Config{DataPath: t.TempDir()}
 	mtm := NewMultiTenantMonitor(baseCfg, mtp, nil)
@@ -109,6 +112,7 @@ func TestMultiTenantMonitorTenantDeletionBlocksLazyRecreation(t *testing.T) {
 }
 
 func TestMultiTenantMonitorGetMonitor_MetricsIsolationByTenant(t *testing.T) {
+	t.Parallel()
 	orgAMonitor := &Monitor{
 		metricsHistory: NewMetricsHistory(32, time.Hour),
 	}
@@ -159,6 +163,7 @@ func TestMultiTenantMonitorGetMonitor_MetricsIsolationByTenant(t *testing.T) {
 }
 
 func TestMultiTenantMonitorGetMonitorRejectsEmptyOrgID(t *testing.T) {
+	t.Parallel()
 	mtm := &MultiTenantMonitor{}
 	if _, err := mtm.GetMonitor("   "); err == nil {
 		t.Fatal("expected error for empty org ID")
@@ -166,6 +171,7 @@ func TestMultiTenantMonitorGetMonitorRejectsEmptyOrgID(t *testing.T) {
 }
 
 func TestMultiTenantMonitorGetMonitorRejectsUnknownTenant(t *testing.T) {
+	t.Parallel()
 	baseDir := t.TempDir()
 	mtp := config.NewMultiTenantPersistence(baseDir)
 	baseCfg := &config.Config{DataPath: baseDir}
@@ -183,6 +189,7 @@ func TestMultiTenantMonitorGetMonitorRejectsUnknownTenant(t *testing.T) {
 }
 
 func TestMultiTenantMonitorPeekMonitorTrimsOrgID(t *testing.T) {
+	t.Parallel()
 	expected := &Monitor{}
 	mtm := &MultiTenantMonitor{
 		monitors: map[string]*Monitor{
@@ -200,6 +207,7 @@ func TestMultiTenantMonitorPeekMonitorTrimsOrgID(t *testing.T) {
 }
 
 func TestMultiTenantMonitorSetMonitorInitializerAppliesToExisting(t *testing.T) {
+	t.Parallel()
 	first := &Monitor{}
 	second := &Monitor{}
 	mtm := &MultiTenantMonitor{
@@ -222,6 +230,7 @@ func TestMultiTenantMonitorSetMonitorInitializerAppliesToExisting(t *testing.T) 
 }
 
 func TestMultiTenantMonitorSetMonitorInitializerAppliesToNewMonitor(t *testing.T) {
+	t.Parallel()
 	mtp, _ := newTestTenantPersistence(t)
 	baseCfg := &config.Config{DataPath: t.TempDir()}
 	mtm := NewMultiTenantMonitor(baseCfg, mtp, nil)

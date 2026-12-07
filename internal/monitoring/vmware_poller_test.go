@@ -214,6 +214,7 @@ func TestVMwarePollResultsDistinguishFailureRecoveryAndDiscard(t *testing.T) {
 }
 
 func TestVMwarePollerCachedReadCopiesInConnectionOrder(t *testing.T) {
+	t.Parallel()
 	poller := NewVMwarePoller(nil, time.Minute)
 	at := time.Unix(100, 0).UTC()
 	cachedAt := at
@@ -265,6 +266,7 @@ func TestVMwarePollerCachedReadCopiesInConnectionOrder(t *testing.T) {
 }
 
 func TestVMwarePollerCachedReadsDuringReplacementAndRemoval(t *testing.T) {
+	t.Parallel()
 	poller := NewVMwarePoller(nil, time.Minute)
 	records := make(map[string][]unifiedresources.IngestRecord)
 	changes := make(map[string][]unifiedresources.ResourceChange)
@@ -305,6 +307,7 @@ func TestVMwarePollerCachedReadsDuringReplacementAndRemoval(t *testing.T) {
 }
 
 func TestVMwarePollerPollsConfiguredConnections(t *testing.T) {
+	t.Parallel()
 	previous := vmware.IsFeatureEnabled()
 	vmware.SetFeatureEnabled(true)
 	t.Cleanup(func() { vmware.SetFeatureEnabled(previous) })
@@ -424,6 +427,7 @@ func TestVMwarePollerPollsConfiguredConnections(t *testing.T) {
 }
 
 func TestVMwarePollerSupplementalInventoryReadyAtUsesPersistedActiveConnections(t *testing.T) {
+	t.Parallel()
 	mtp, persistence := newTestTenantPersistence(t)
 
 	connection := config.NewVMwareVCenterInstance()
@@ -454,6 +458,7 @@ func TestVMwarePollerSupplementalInventoryReadyAtUsesPersistedActiveConnections(
 }
 
 func TestVMwarePollerFeatureFlagGate(t *testing.T) {
+	t.Parallel()
 	previous := vmware.IsFeatureEnabled()
 	vmware.SetFeatureEnabled(false)
 	t.Cleanup(func() { vmware.SetFeatureEnabled(previous) })
@@ -485,6 +490,7 @@ func TestVMwarePollerFeatureFlagGate(t *testing.T) {
 }
 
 func TestVMwarePollerConnectionSummariesCaptureFailuresWithoutClearingObservedSummary(t *testing.T) {
+	t.Parallel()
 	poller := NewVMwarePoller(nil, time.Minute)
 	connection := config.NewVMwareVCenterInstance()
 	connection.ID = "vc-1"
@@ -519,6 +525,7 @@ func TestVMwarePollerConnectionSummariesCaptureFailuresWithoutClearingObservedSu
 }
 
 func TestVMwarePollerSyncRecordsProviderConstructionFailure(t *testing.T) {
+	t.Parallel()
 	mtp, persistence := newTestTenantPersistence(t)
 	connection := config.NewVMwareVCenterInstance()
 	connection.ID = "vc-build-fail"
@@ -560,6 +567,7 @@ func TestVMwarePollerSyncRecordsProviderConstructionFailure(t *testing.T) {
 // client, and toggling one must rebuild the provider, or the old client keeps
 // collecting the surface the operator just turned off.
 func TestVMwarePollerHonorsCollectionScope(t *testing.T) {
+	t.Parallel()
 	base := config.NewVMwareVCenterInstance()
 	if cfg := vmwareClientConfig(base); cfg.SkipVMs || cfg.SkipHosts || cfg.SkipDatastores {
 		t.Fatalf("default scope must collect everything, got %+v", cfg)
@@ -628,6 +636,7 @@ func (p *failingVMwarePollerProvider) Snapshot() *vmware.InventorySnapshot { ret
 func (p *failingVMwarePollerProvider) Close()                              {}
 
 func TestVMwarePollerLiveFailureKeepsCachedRecords(t *testing.T) {
+	t.Parallel()
 	previous := vmware.IsFeatureEnabled()
 	vmware.SetFeatureEnabled(true)
 	t.Cleanup(func() { vmware.SetFeatureEnabled(previous) })
@@ -682,6 +691,7 @@ func TestVMwarePollerLiveFailureKeepsCachedRecords(t *testing.T) {
 }
 
 func TestVMwarePollerPublishesDegradedObservedSummaryOnPartialSuccess(t *testing.T) {
+	t.Parallel()
 	poller := NewVMwarePoller(nil, time.Minute)
 	connection := config.NewVMwareVCenterInstance()
 	connection.ID = "vc-partial"
@@ -834,6 +844,7 @@ func captureVMwarePollerLogs(t *testing.T) *monitoringLogCapture {
 }
 
 func TestVMwarePollerStorageIdentityDiscovery(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct{ name, metadata, peerMetadata string }{
 		{name: "normal_missing_metadata"},
 		{name: "malformed_metadata", metadata: "{broken"},
@@ -886,6 +897,7 @@ func TestVMwarePollerStorageIdentityDiscovery(t *testing.T) {
 }
 
 func TestVMwarePollerStorageDiscoveryAppliesRevocationWithBrokenPeerMetadata(t *testing.T) {
+	t.Parallel()
 	for _, action := range []string{"disable", "remove", "unreadable_config"} {
 		t.Run(action, func(t *testing.T) {
 			mtp, persistence := newTestTenantPersistence(t)
@@ -1073,6 +1085,7 @@ func testVMwarePollRefreshBudgetAndProjection(t *testing.T) {
 }
 
 func TestVMwarePollerPrunesFailedInitConfigAndStatusWhenDisabledOrDeleted(t *testing.T) {
+	t.Parallel()
 	mtp, persistence := newTestTenantPersistence(t)
 	goodConn := config.NewVMwareVCenterInstance()
 	goodConn.ID = "vc-good"

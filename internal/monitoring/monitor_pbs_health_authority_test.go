@@ -224,6 +224,7 @@ func assertPBSConnectionProjection(
 }
 
 func TestPollPBSInstancesKeepsAllHealthProjectionsOnOneOutcome(t *testing.T) {
+	t.Parallel()
 	first := newPBSHealthTestServer(t)
 	second := newPBSHealthTestServer(t)
 	instances := []config.PBSInstance{
@@ -299,6 +300,7 @@ func TestPollPBSInstancesKeepsAllHealthProjectionsOnOneOutcome(t *testing.T) {
 }
 
 func TestPollPBSInstanceKeepsPartialDataSeparateFromConnectivity(t *testing.T) {
+	t.Parallel()
 	fixture := newPBSHealthTestServer(t)
 	fixture.setMode(pbsHealthTestPartialData)
 	instance := config.PBSInstance{
@@ -322,6 +324,7 @@ func TestPollPBSInstanceKeepsPartialDataSeparateFromConnectivity(t *testing.T) {
 }
 
 func TestInitPBSClientsDoesNotTreatClientConstructionAsConnectivity(t *testing.T) {
+	t.Parallel()
 	instances := []config.PBSInstance{
 		{
 			Name:       "pbs-awaiting-poll",
@@ -359,6 +362,7 @@ func TestInitPBSClientsDoesNotTreatClientConstructionAsConnectivity(t *testing.T
 // from metric availability. Zero-valued metrics are the current projection of
 // unavailable data, not evidence of measured zero utilisation or alert recovery.
 func TestPollPBSNodeMetricsFailureAndRecovery(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name string
 		mode pbsHealthTestMode

@@ -54,6 +54,7 @@ func loadIssue1595TopologyFixture(t *testing.T) issue1595TopologyFixture {
 }
 
 func TestIssue1595SASTopologySurvivesMergeRegistryAndReadState(t *testing.T) {
+	t.Parallel()
 	fixture := loadIssue1595TopologyFixture(t)
 	now := time.Date(2026, 7, 20, 12, 0, 0, 0, time.UTC)
 	nodeID := fixture.Instance + "-" + fixture.Node
@@ -214,6 +215,7 @@ func TestIssue1595SASTopologySurvivesMergeRegistryAndReadState(t *testing.T) {
 }
 
 func TestPhysicalDiskUnavailableEvidenceIsRetainedWithoutPretendingItWasCollected(t *testing.T) {
+	t.Parallel()
 	previous := models.PhysicalDisk{
 		Serial:       "ZR5TESTA0001",
 		Controller:   "0000:03:00.0",
@@ -255,6 +257,7 @@ func TestPhysicalDiskUnavailableEvidenceIsRetainedWithoutPretendingItWasCollecte
 }
 
 func TestTrustedSMARTSerialPromotionDoesNotRewriteSATAOrNVMeIdentity(t *testing.T) {
+	t.Parallel()
 	for _, diskType := range []string{"sata", "nvme"} {
 		t.Run(diskType, func(t *testing.T) {
 			device := "/dev/sda"
@@ -329,6 +332,7 @@ func hasIssue1595Source(sources []unifiedresources.DataSource, want unifiedresou
 // the agent's reporting lease expired). Only a temperature
 // diskinventory.TemperatureCollected accepts becomes a history sample.
 func TestWriteHostSMARTMetricsRecordsOnlyCollectedTemperatures(t *testing.T) {
+	t.Parallel()
 	storeConfig := metrics.DefaultConfig(t.TempDir())
 	storeConfig.FlushInterval = time.Hour
 	store, err := metrics.NewStore(storeConfig)
@@ -385,6 +389,7 @@ func TestWriteHostSMARTMetricsRecordsOnlyCollectedTemperatures(t *testing.T) {
 // node's agent files the I/O of a member it reads no SMART for through the
 // Proxmox disk's metrics target, so that I/O must share the member's SMART key.
 func TestIdentitylessControllerMembersReadTheirWritersHistory(t *testing.T) {
+	t.Parallel()
 	storeConfig := metrics.DefaultConfig(t.TempDir())
 	storeConfig.FlushInterval = time.Hour
 	store, err := metrics.NewStore(storeConfig)
@@ -522,6 +527,7 @@ func TestIdentitylessControllerMembersReadTheirWritersHistory(t *testing.T) {
 // agent's SMART writer files under the serial: disk history follows the drive's
 // hardware identity, not the host.
 func TestSameSerialAgentDisksOnTwoHostsEachKeepTheirMetricsTarget(t *testing.T) {
+	t.Parallel()
 	storeConfig := metrics.DefaultConfig(t.TempDir())
 	storeConfig.FlushInterval = time.Hour
 	store, err := metrics.NewStore(storeConfig)
@@ -601,6 +607,7 @@ func TestSameSerialAgentDisksOnTwoHostsEachKeepTheirMetricsTarget(t *testing.T) 
 // file under it too, as must the I/O writer for a disk with no SMART row,
 // or the disk's temperature and I/O history never chart.
 func TestAgentDiskHistoryFollowsTheSerialItsUnraidRowReports(t *testing.T) {
+	t.Parallel()
 	storeConfig := metrics.DefaultConfig(t.TempDir())
 	storeConfig.FlushInterval = time.Hour
 	store, err := metrics.NewStore(storeConfig)
@@ -690,6 +697,7 @@ func TestAgentDiskHistoryFollowsTheSerialItsUnraidRowReports(t *testing.T) {
 // disk does not show as collected (a spun-down disk, a host past its lease) or
 // does not show at all (a controller member behind the device Unraid reads).
 func TestAgentDiskChartsTheUnraidTemperatureItShows(t *testing.T) {
+	t.Parallel()
 	storeConfig := metrics.DefaultConfig(t.TempDir())
 	storeConfig.FlushInterval = time.Hour
 	store, err := metrics.NewStore(storeConfig)
@@ -853,6 +861,7 @@ func TestAgentDiskChartsTheUnraidTemperatureItShows(t *testing.T) {
 // ending with the drive serial, the agent's NAA fields, udev's 64-bit NAA 6
 // prefix) are not disagreement.
 func TestHostAgentSMARTMergeRefusesPathMatchAcrossContradictingIdentity(t *testing.T) {
+	t.Parallel()
 	type mergeCase struct {
 		name  string
 		disk  models.PhysicalDisk
@@ -1025,6 +1034,7 @@ func TestProxmoxUnknownDiskIdentityIsRecordedAsUnreported(t *testing.T) {
 // join used to hand the replacement that disk's serial, readings and canonical
 // resource.
 func TestRegistrySASPathJoinRefusesContradictingWWN(t *testing.T) {
+	t.Parallel()
 	const replacementWWN = "0x5000c500bbbb0002"
 	for _, tc := range []struct {
 		name     string
@@ -1094,6 +1104,7 @@ func TestRegistrySASPathJoinRefusesContradictingWWN(t *testing.T) {
 // mapping, and so does a serial that may not be the drive's own (a SAS
 // address, a SCSI designator, a USB bridge's serial) set against the agent's.
 func TestRegistrySeededSlotMappingRefusesReplacedDisk(t *testing.T) {
+	t.Parallel()
 	const slotSourceID = "pve1-node1--dev-sdb"
 	// Each kind is the slot's previous disk as Proxmox and the agent reported
 	// it; the registry merged the two reports by WWN or by path, unless the

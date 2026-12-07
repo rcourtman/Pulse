@@ -40,6 +40,7 @@ func deadLetterHealthRow(t *testing.T, health SchedulerHealthResponse, kind Inst
 // A healthy connection should be able to plan its successor alongside
 // another monitor reader, even when unrelated failures are parked.
 func TestPollSuccessorDoesNotTakeWriteLockWithoutRecovery(t *testing.T) {
+	t.Parallel()
 	for _, scenario := range []string{"healthy", "older-success"} {
 		t.Run(scenario, func(t *testing.T) {
 			now := time.Now()

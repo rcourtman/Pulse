@@ -7,6 +7,7 @@ import (
 )
 
 func TestBroadcastEscalatedAlert_NoHubIsNoOp(t *testing.T) {
+	t.Parallel()
 	var monitor *Monitor
 
 	assertNotPanics(t, func() {
@@ -15,6 +16,7 @@ func TestBroadcastEscalatedAlert_NoHubIsNoOp(t *testing.T) {
 }
 
 func TestBroadcastEscalatedAlert_NilAlertIsNoOp(t *testing.T) {
+	t.Parallel()
 	monitor := &Monitor{}
 
 	assertNotPanics(t, func() {

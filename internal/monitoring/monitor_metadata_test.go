@@ -13,6 +13,7 @@ import (
 )
 
 func TestPersistGuestIdentity_Concurrent(t *testing.T) {
+	t.Parallel()
 	// Setup temporary metadata store
 	tmpDir, err := os.MkdirTemp("", "persist_test")
 	if err != nil {
@@ -65,6 +66,7 @@ func TestPersistGuestIdentity_Concurrent(t *testing.T) {
 }
 
 func TestEnrichWithPersistedMetadata_Detail(t *testing.T) {
+	t.Parallel()
 	tmpDir, err := os.MkdirTemp("", "enrich_test")
 	if err != nil {
 		t.Fatal(err)
@@ -106,6 +108,7 @@ func TestEnrichWithPersistedMetadata_Detail(t *testing.T) {
 }
 
 func TestBuildGuestLookupsFromReadState_PrefersCanonicalWorkloads(t *testing.T) {
+	t.Parallel()
 	tmpDir, err := os.MkdirTemp("", "guest_lookup_read_state")
 	if err != nil {
 		t.Fatal(err)
@@ -153,6 +156,7 @@ func TestBuildGuestLookupsFromReadState_PrefersCanonicalWorkloads(t *testing.T) 
 }
 
 func TestBuildGuestLookupsFromReadState_UsesPersistedMetadataWhenCanonicalStateEmpty(t *testing.T) {
+	t.Parallel()
 	tmpDir, err := os.MkdirTemp("", "guest_lookup_persisted")
 	if err != nil {
 		t.Fatal(err)
@@ -173,6 +177,7 @@ func TestBuildGuestLookupsFromReadState_UsesPersistedMetadataWhenCanonicalStateE
 }
 
 func TestPVEBackupTemplateInventoryScopeFromClusterResources(t *testing.T) {
+	t.Parallel()
 	m := &Monitor{}
 
 	m.updatePVEBackupTemplateSubjectsFromClusterResources("pve-a", []proxmox.ClusterResource{

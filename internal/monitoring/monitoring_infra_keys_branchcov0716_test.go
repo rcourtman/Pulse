@@ -20,6 +20,7 @@ import (
 // Conventions match sibling in-package tests in this directory: stdlib
 // `testing` only, table-driven, no testify.
 func TestBranchCovMonitorClusterEndpointDefaults(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name       string
 		rawHost    string
@@ -70,6 +71,7 @@ func TestBranchCovMonitorClusterEndpointDefaults(t *testing.T) {
 }
 
 func TestBranchCovMonitorBuildClusterEndpointHost(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name   string
 		scheme string
@@ -109,6 +111,7 @@ func TestBranchCovMonitorBuildClusterEndpointHost(t *testing.T) {
 }
 
 func TestBranchCovMonitorExistingClusterGuestURL(t *testing.T) {
+	t.Parallel()
 	endpoints := []config.ClusterEndpoint{
 		{NodeName: "pve-alpha", GuestURL: "  https://alpha.local:8006  "},
 		{NodeName: "  pve-beta  ", GuestURL: "https://beta.local:8006"},
@@ -162,6 +165,7 @@ func TestBranchCovMonitorExistingClusterGuestURL(t *testing.T) {
 }
 
 func TestBranchCovDockerStateFromStatus(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name   string
 		status string
@@ -209,6 +213,7 @@ func TestBranchCovDockerStateFromStatus(t *testing.T) {
 }
 
 func TestBranchCovConnectedInfrastructureMachineID(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name     string
 		resource unifiedresources.Resource

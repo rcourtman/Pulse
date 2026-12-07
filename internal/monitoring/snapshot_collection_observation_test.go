@@ -95,6 +95,7 @@ func snapshotCollectionAlert(t *testing.T, m *Monitor, resourceID string) models
 }
 
 func TestSnapshotCollectionFailureIsNotRemoval(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []string{"qemu", "lxc"} {
 		for _, message := range []string{"API error 596: node offline", "snapshot service not available", "permission denied", "request timed out", "unexpected response"} {
 			t.Run(kind+"/"+message, func(t *testing.T) {
@@ -154,6 +155,7 @@ func TestSnapshotCollectionFailureIsNotRemoval(t *testing.T) {
 }
 
 func TestSnapshotCollectionFailureWithoutPreviousEvidenceDoesNotInventSnapshot(t *testing.T) {
+	t.Parallel()
 	m := snapshotCollectionMonitor(t, "lxc", false)
 	client := &snapshotCollectionClient{replies: map[string]snapshotCollectionReply{"lxc/node-a/101": {err: errors.New("596: snapshot API not available")}}}
 	m.pollGuestSnapshots(context.Background(), "site", client)
@@ -163,6 +165,7 @@ func TestSnapshotCollectionFailureWithoutPreviousEvidenceDoesNotInventSnapshot(t
 }
 
 func TestSnapshotCollectionFailureStillHonoursDisabledAlerts(t *testing.T) {
+	t.Parallel()
 	m := snapshotCollectionMonitor(t, "lxc", false)
 	client := &snapshotCollectionClient{replies: map[string]snapshotCollectionReply{"lxc/node-a/101": {snapshots: []proxmox.Snapshot{{Name: "weekly", SnapTime: time.Now().Add(-16 * 24 * time.Hour).Unix()}}}}}
 	m.pollGuestSnapshots(context.Background(), "site", client)

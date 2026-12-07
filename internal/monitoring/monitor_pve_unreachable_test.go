@@ -14,6 +14,7 @@ import (
 )
 
 func TestPreserveOrExpireNodes(t *testing.T) {
+	t.Parallel()
 	m := &Monitor{
 		state:          models.NewState(),
 		nodeLastOnline: make(map[string]time.Time),
@@ -211,6 +212,7 @@ func TestPollPVEInstanceSynthesizesPlaceholderWhenNeverSeen(t *testing.T) {
 }
 
 func TestPlaceholderNodesForInstanceCluster(t *testing.T) {
+	t.Parallel()
 	m := &Monitor{
 		state: models.NewState(),
 		config: &config.Config{
@@ -443,6 +445,7 @@ func TestReconcilePVENodeInventoryAddsNewAuthoritativeMemberImmediately(t *testi
 }
 
 func TestPVENodeIdentityScopeSeparatesSameNameClusters(t *testing.T) {
+	t.Parallel()
 	cfg := &config.Config{PVEInstances: []config.PVEInstance{
 		{Name: "site-a", IsCluster: true, ClusterName: "production"},
 		{Name: "site-b", IsCluster: true, ClusterName: "production"},

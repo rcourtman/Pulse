@@ -32,6 +32,7 @@ func (c *postureIdentityClient) GetStorageContent(_ context.Context, _, _ string
 // Imported resource views can retain the retired node-scoped ID. Rollup keys
 // already recognise that identity; canonical posture must read the same points.
 func TestPVEBackupPostureRecognisesLegacySubjectIdentity(t *testing.T) {
+	t.Parallel()
 	for _, legacy := range []bool{false, true} {
 		t.Run(fmt.Sprintf("legacy=%t", legacy), func(t *testing.T) {
 			m, manager := recoveryIngestTestMonitor(t)

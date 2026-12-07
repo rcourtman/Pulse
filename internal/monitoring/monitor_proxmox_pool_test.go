@@ -8,6 +8,7 @@ import (
 )
 
 func TestBuildVMFromClusterResource_PreservesProxmoxPool(t *testing.T) {
+	t.Parallel()
 	monitor := &Monitor{rateTracker: NewRateTracker()}
 
 	vm, _, _, _, _, ok := monitor.buildVMFromClusterResource(
@@ -39,6 +40,7 @@ func TestBuildVMFromClusterResource_PreservesProxmoxPool(t *testing.T) {
 }
 
 func TestBuildContainerFromClusterResource_PreservesProxmoxPool(t *testing.T) {
+	t.Parallel()
 	monitor := &Monitor{rateTracker: NewRateTracker()}
 
 	container, _, _, _, ok := monitor.buildContainerFromClusterResource(

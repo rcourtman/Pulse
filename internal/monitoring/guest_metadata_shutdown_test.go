@@ -47,6 +47,7 @@ func assertTenantCleanupOwner(t *testing.T, manager *MultiTenantMonitor, orgID s
 }
 
 func TestTenantDeletionRetainsBlockedGuestWriterOwnership(t *testing.T) {
+	t.Parallel()
 	path := t.TempDir()
 	fs := &blockedGuestMetadataFS{entered: make(chan struct{}), release: make(chan struct{})}
 	store := config.NewGuestMetadataStore(path, fs)
@@ -126,6 +127,7 @@ func TestTenantDeletionRetainsUnfinishedMonitorLoop(t *testing.T) {
 	}
 }
 func TestPersistGuestIdentityEditsAreImmediateAndFieldScoped(t *testing.T) {
+	t.Parallel()
 	store := config.NewGuestMetadataStore(t.TempDir(), nil)
 	if err := store.Set("pve:node:100", &config.GuestMetadata{CustomURL: "https://operator.example", Tags: []string{"important"}, Notes: []string{"keep"}}); err != nil {
 		t.Fatal(err)

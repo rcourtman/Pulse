@@ -7,6 +7,7 @@ import (
 )
 
 func TestLTTB_PassthroughSmallData(t *testing.T) {
+	t.Parallel()
 	// Data smaller than target should be returned unchanged.
 	data := makeLinear(5, time.Now(), time.Second)
 	result := lttb(data, 10)
@@ -16,6 +17,7 @@ func TestLTTB_PassthroughSmallData(t *testing.T) {
 }
 
 func TestLTTB_PassthroughTargetLessThan3(t *testing.T) {
+	t.Parallel()
 	data := makeLinear(100, time.Now(), time.Second)
 	result := lttb(data, 2)
 	if len(result) != 100 {
@@ -24,6 +26,7 @@ func TestLTTB_PassthroughTargetLessThan3(t *testing.T) {
 }
 
 func TestLTTB_ExactTarget(t *testing.T) {
+	t.Parallel()
 	data := makeLinear(50, time.Now(), time.Second)
 	result := lttb(data, 50)
 	if len(result) != 50 {
@@ -32,6 +35,7 @@ func TestLTTB_ExactTarget(t *testing.T) {
 }
 
 func TestLTTB_KeepsFirstAndLast(t *testing.T) {
+	t.Parallel()
 	data := makeLinear(100, time.Now(), time.Second)
 	result := lttb(data, 10)
 	if result[0] != data[0] {
@@ -43,6 +47,7 @@ func TestLTTB_KeepsFirstAndLast(t *testing.T) {
 }
 
 func TestLTTB_OutputLength(t *testing.T) {
+	t.Parallel()
 	data := makeLinear(1000, time.Now(), time.Second)
 	for _, target := range []int{3, 10, 50, 100, 200, 500} {
 		result := lttb(data, target)
@@ -53,6 +58,7 @@ func TestLTTB_OutputLength(t *testing.T) {
 }
 
 func TestLTTB_PreservesPeak(t *testing.T) {
+	t.Parallel()
 	// Create data with a clear spike — LTTB should keep the peak.
 	start := time.Now()
 	data := make([]MetricPoint, 200)
@@ -80,6 +86,7 @@ func TestLTTB_PreservesPeak(t *testing.T) {
 }
 
 func TestLTTB_PreservesValley(t *testing.T) {
+	t.Parallel()
 	start := time.Now()
 	data := make([]MetricPoint, 200)
 	for i := range data {
@@ -104,6 +111,7 @@ func TestLTTB_PreservesValley(t *testing.T) {
 }
 
 func TestLTTB_MonotonicTimestamps(t *testing.T) {
+	t.Parallel()
 	data := makeLinear(500, time.Now(), time.Second)
 	result := lttb(data, 50)
 	for i := 1; i < len(result); i++ {

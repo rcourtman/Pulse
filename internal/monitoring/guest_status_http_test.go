@@ -22,6 +22,7 @@ import (
 // contradictory status reply into proof of an action's outcome. No action,
 // guest-agent operation or native failure is executed by these HTTP fixtures.
 func TestGuestStatusHTTPActionObservation(t *testing.T) {
+	t.Parallel()
 	for _, clientKind := range []string{"direct", "cluster"} {
 		for _, kind := range []string{"qemu", "lxc"} {
 			for _, rejection := range []string{"prefix", "truncated", "foreign", "conflicting-error"} {
@@ -247,6 +248,7 @@ func guestStatusHTTPMonitoringJourney(t *testing.T, clientKind, collector, rejec
 }
 
 func TestGuestStatusHTTPMonitoringContract(t *testing.T) {
+	t.Parallel()
 	for _, client := range []string{"direct", "cluster"} {
 		for _, collector := range []string{"cluster", "node"} {
 			for _, rejection := range []string{"prefix", "truncated", "missing", "conflicting-error"} {

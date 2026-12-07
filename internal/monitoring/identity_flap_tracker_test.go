@@ -8,6 +8,7 @@ import (
 const testIdentityFlapWindow = 15 * time.Minute
 
 func TestIdentityFlapTrackerDetectsAlternatingHostnames(t *testing.T) {
+	t.Parallel()
 	tracker := newIdentityFlapTracker(testIdentityFlapWindow)
 	base := time.Date(2026, 7, 16, 12, 0, 0, 0, time.UTC)
 	interval := 30 * time.Second
@@ -48,6 +49,7 @@ func TestIdentityFlapTrackerDetectsAlternatingHostnames(t *testing.T) {
 }
 
 func TestIdentityFlapTrackerDetectsAlternatingSecondariesBehindOneHostname(t *testing.T) {
+	t.Parallel()
 	// MSP template deployments reuse hostnames across sites (pve01 at two
 	// customers), so the alternating secondary value (report IP) is the only
 	// field that betrays the clone.
@@ -71,6 +73,7 @@ func TestIdentityFlapTrackerDetectsAlternatingSecondariesBehindOneHostname(t *te
 }
 
 func TestIdentityFlapTrackerIgnoresSingleRename(t *testing.T) {
+	t.Parallel()
 	tracker := newIdentityFlapTracker(testIdentityFlapWindow)
 	base := time.Date(2026, 7, 16, 12, 0, 0, 0, time.UTC)
 
@@ -85,6 +88,7 @@ func TestIdentityFlapTrackerIgnoresSingleRename(t *testing.T) {
 }
 
 func TestIdentityFlapTrackerHandlesAbsentSecondary(t *testing.T) {
+	t.Parallel()
 	tracker := newIdentityFlapTracker(testIdentityFlapWindow)
 	base := time.Date(2026, 7, 27, 12, 0, 0, 0, time.UTC)
 
@@ -100,6 +104,7 @@ func TestIdentityFlapTrackerHandlesAbsentSecondary(t *testing.T) {
 }
 
 func TestIdentityFlapTrackerConflictExpiresAfterWindow(t *testing.T) {
+	t.Parallel()
 	tracker := newIdentityFlapTracker(testIdentityFlapWindow)
 	base := time.Date(2026, 7, 16, 12, 0, 0, 0, time.UTC)
 

@@ -41,6 +41,7 @@ func (c *guestConfigCoverageClient) GetVMConfig(ctx context.Context, node string
 }
 
 func TestGetGuestConfig(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 
 	t.Run("nil monitor", func(t *testing.T) {
@@ -184,6 +185,7 @@ func TestGetGuestConfig(t *testing.T) {
 }
 
 func TestMonitorFrontendAndMetricHelpers(t *testing.T) {
+	t.Parallel()
 	t.Run("resource type mapping", func(t *testing.T) {
 		tests := []struct {
 			name     string
@@ -540,6 +542,7 @@ func TestMonitorFrontendAndMetricHelpers(t *testing.T) {
 }
 
 func TestMonitorPlatformData(t *testing.T) {
+	t.Parallel()
 	t.Run("node payload", func(t *testing.T) {
 		resource := unifiedresources.Resource{
 			Proxmox: &unifiedresources.ProxmoxData{
@@ -697,6 +700,7 @@ func TestMonitorPlatformData(t *testing.T) {
 }
 
 func TestMonitorGetLiveStateSnapshot(t *testing.T) {
+	t.Parallel()
 	t.Run("nil monitor", func(t *testing.T) {
 		var m *Monitor
 		snapshot := m.GetLiveStateSnapshot()
@@ -721,6 +725,7 @@ func TestMonitorGetLiveStateSnapshot(t *testing.T) {
 }
 
 func TestMonitorGetLiveHostsSnapshot(t *testing.T) {
+	t.Parallel()
 	t.Run("nil monitor", func(t *testing.T) {
 		var m *Monitor
 		hosts := m.GetLiveHostsSnapshot()
@@ -745,6 +750,7 @@ func TestMonitorGetLiveHostsSnapshot(t *testing.T) {
 }
 
 func TestMonitorHostsSnapshot(t *testing.T) {
+	t.Parallel()
 	t.Run("nil monitor", func(t *testing.T) {
 		var m *Monitor
 		hosts := m.HostsSnapshot()
@@ -938,6 +944,7 @@ func TestMonitorHostsSnapshot(t *testing.T) {
 }
 
 func TestMonitorDockerHostsSnapshot(t *testing.T) {
+	t.Parallel()
 	t.Run("nil monitor", func(t *testing.T) {
 		var m *Monitor
 		hosts := m.DockerHostsSnapshot()
@@ -1049,6 +1056,7 @@ func TestMonitorDockerHostsSnapshot(t *testing.T) {
 }
 
 func TestMonitorWorkloadSnapshots(t *testing.T) {
+	t.Parallel()
 	t.Run("nil monitor", func(t *testing.T) {
 		var m *Monitor
 		if got := m.VMsSnapshot(); len(got) != 0 {
@@ -1186,6 +1194,7 @@ func TestMonitorWorkloadSnapshots(t *testing.T) {
 }
 
 func TestMonitorPBSInstancesSnapshot(t *testing.T) {
+	t.Parallel()
 	t.Run("nil monitor", func(t *testing.T) {
 		var m *Monitor
 		if got := m.PBSInstancesSnapshot(); len(got) != 0 {
@@ -1271,6 +1280,7 @@ func TestMonitorPBSInstancesSnapshot(t *testing.T) {
 }
 
 func TestMonitorNodesSnapshot(t *testing.T) {
+	t.Parallel()
 	t.Run("nil monitor", func(t *testing.T) {
 		var m *Monitor
 		nodes := m.NodesSnapshot()
@@ -1378,6 +1388,7 @@ func TestMonitorNodesSnapshot(t *testing.T) {
 }
 
 func TestMonitorStorageSnapshot(t *testing.T) {
+	t.Parallel()
 	t.Run("nil monitor", func(t *testing.T) {
 		var m *Monitor
 		storage := m.StorageSnapshot()

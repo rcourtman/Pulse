@@ -64,6 +64,7 @@ func guestHistoryStoredPoints(t *testing.T, m *Monitor, kind, id, metric string)
 }
 
 func TestGuestHistoryMemoryObservationAdmission(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name   string
 		memory models.Memory

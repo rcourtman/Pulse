@@ -121,6 +121,7 @@ func (p *changeSelectionBarrier) SupplementalChanges(*Monitor, string) []unified
 }
 
 func TestResourcePublicationChangesStayWithTheirCapturedStoreAndProvider(t *testing.T) {
+	t.Parallel()
 	for _, read := range []bool{false, true} {
 		name := "ingest"
 		if read {
@@ -179,6 +180,7 @@ func TestResourcePublicationChangesStayWithTheirCapturedStoreAndProvider(t *test
 }
 
 func TestResourcePublicationRefusedCollectionsDoNotDrainChanges(t *testing.T) {
+	t.Parallel()
 	for _, read := range []bool{false, true} {
 		for _, endEpoch := range []bool{false, true} {
 			name := "ingest-rewire"
@@ -228,6 +230,7 @@ func TestResourcePublicationRefusedCollectionsDoNotDrainChanges(t *testing.T) {
 }
 
 func TestResourcePublicationReadSkipsDoNotDrainOrQueue(t *testing.T) {
+	t.Parallel()
 	store := newWiringChangeStore()
 	store.MonitorAdapter.PopulateFromSnapshot(models.StateSnapshot{})
 	p := &consumeOnceWiringProvider{name: "pending-host", pending: true}
@@ -269,6 +272,7 @@ func (*decliningWiringReadStore) TryReplaceRegistryForRead(models.StateSnapshot,
 }
 
 func TestResourcePublicationReadProviderCanReenterWiring(t *testing.T) {
+	t.Parallel()
 	store := newWiringChangeStore()
 	newProvider := &consumeOnceWiringProvider{name: "new-host", pending: true}
 	oldProvider := &consumeOnceWiringProvider{name: "old-host", pending: true}

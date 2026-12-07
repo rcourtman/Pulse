@@ -53,6 +53,7 @@ func (p *countingDiskHistoryProvider) PhysicalDiskTemperatureHistory(_ *Monitor,
 }
 
 func TestDiskDrawerNativeHistoryBoundaries(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC().Truncate(time.Second)
 	provider := &countingDiskHistoryProvider{stubDiskTemperatureHistoryProvider: stubDiskTemperatureHistoryProvider{
 		history: map[string][]MetricPoint{"known-disk": {{Timestamp: now.Add(-time.Minute), Value: 31}}},

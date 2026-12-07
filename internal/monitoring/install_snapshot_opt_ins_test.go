@@ -12,6 +12,7 @@ import (
 // that needs one can be judged by how many owners it reaches. Only the counts
 // leave the install.
 func TestInstallSnapshotCountsAgentOptIns(t *testing.T) {
+	t.Parallel()
 	agent := func(commands bool) *unifiedresources.HostView {
 		view := unifiedresources.NewHostView(&unifiedresources.Resource{Agent: &unifiedresources.AgentData{CommandsEnabled: commands}})
 		return &view

@@ -24,6 +24,7 @@ func (f *scopedDiskHistoryFetcher) DiskTemperatureHistory(context.Context, []str
 }
 
 func TestTrueNASDiskHistoryScopeAndRevocation(t *testing.T) {
+	t.Parallel()
 	previous := truenas.IsFeatureEnabled()
 	truenas.SetFeatureEnabled(true)
 	t.Cleanup(func() { truenas.SetFeatureEnabled(previous) })

@@ -20,6 +20,7 @@ import (
 // cache on recovery. A timestamp for an unpublished row must not hide a failed
 // verification behind the previously published verified snapshot.
 func TestPBSOrdinaryPollCancellationDoesNotRenewUnpublishedCache(t *testing.T) {
+	t.Parallel()
 	for _, boundary := range []string{"before-datastore", "mid-datastore", "after-enumeration", "during-task-correlation"} {
 		t.Run(boundary, func(t *testing.T) {
 			f := newPBSPosturePollFixture(t, 1)

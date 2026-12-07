@@ -53,6 +53,7 @@ func metadataObservationFixture(at time.Time) guestMetadataCacheEntry {
 }
 
 func TestGuestMetadataFailedRefreshPreservesObservation(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name   string
 		client metadataObservationClient
@@ -103,6 +104,7 @@ func TestGuestMetadataFailedRefreshPreservesObservation(t *testing.T) {
 }
 
 func TestGuestMetadataUsefulRefreshRenewsOnlyObservedEvidence(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name   string
 		client metadataObservationClient
@@ -144,6 +146,7 @@ func TestGuestMetadataUsefulRefreshRenewsOnlyObservedEvidence(t *testing.T) {
 // empty metadata refresh into recent guest-agent evidence. This is not native
 // QGA execution, backup overlap or workload recovery.
 func TestGuestMetadataObservationHTTPPollLifecycle(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []string{"refused", "empty", "unusable"} {
 		t.Run(mode, func(t *testing.T) {
 			const mib = uint64(1024 * 1024)

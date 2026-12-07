@@ -126,6 +126,7 @@ func TestPVEUnknownArchiveKindLifecycle(t *testing.T) {
 // Loss of an exact format discriminator must clear prior attribution even
 // when the archive ID does not change. A successful reread may restore it.
 func TestPVEUnknownArchiveKindWithdrawsPriorAttribution(t *testing.T) {
+	t.Parallel()
 	f := newPVEReconciliationFixture(t)
 	f.nodes = f.nodes[:1]
 	f.ids = f.ids[:1]

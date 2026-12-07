@@ -24,6 +24,7 @@ const (
 )
 
 func TestVMFilesystemCapacityIdentity(t *testing.T) {
+	t.Parallel()
 	windows := func(name, mount string, used uint64) proxmox.VMFileSystem {
 		return proxmox.VMFileSystem{Name: name, Mountpoint: mount, Type: "NTFS", Disk: windowsPhysicalDrive, TotalBytes: 1000, UsedBytes: used}
 	}
@@ -59,6 +60,7 @@ func TestVMFilesystemCapacityIdentity(t *testing.T) {
 }
 
 func TestVMFilesystemDistinctWindowsVolumesRetainOverflowFence(t *testing.T) {
+	t.Parallel()
 	fs := []proxmox.VMFileSystem{
 		{Name: windowsVolumeC, Mountpoint: "C:\\", Type: "NTFS", Disk: windowsPhysicalDrive, TotalBytes: math.MaxInt64},
 		{Name: windowsVolumeD, Mountpoint: "D:\\", Type: "NTFS", Disk: windowsPhysicalDrive, TotalBytes: math.MaxInt64},

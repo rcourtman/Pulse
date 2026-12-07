@@ -54,6 +54,7 @@ func cancellationTestStorages() []proxmox.Storage {
 // Virtual time advances the unchanged production two-second retry, so this
 // catches a cluster-sized deadline overrun without real waits or shorter delays.
 func TestPVEStoragePollCancellationStopsRequests(t *testing.T) {
+	t.Parallel()
 	for _, phase := range []string{"before-poll", "storage-error", "storage-success", "retry-wait", "retry-deadline", "content-error", "content-success", "storage-deadline"} {
 		t.Run(phase, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
@@ -116,6 +117,7 @@ func TestPVEStoragePollCancellationStopsRequests(t *testing.T) {
 }
 
 func TestPVEStoragePollRetryKeepsBoundedPolicy(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name    string
 		message string

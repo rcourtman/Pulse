@@ -47,6 +47,7 @@ func dockerSuggestionHost() models.DockerHost {
 }
 
 func TestDockerPortCheckCandidatesFollowWhatDockerPublishes(t *testing.T) {
+	t.Parallel()
 	candidates := DockerPortCheckCandidates([]models.DockerHost{dockerSuggestionHost()}, nil)
 
 	type row struct {
@@ -81,6 +82,7 @@ func TestDockerPortCheckCandidatesFollowWhatDockerPublishes(t *testing.T) {
 }
 
 func TestDockerPortCheckCandidatesLeaveOutPortsAlreadyChecked(t *testing.T) {
+	t.Parallel()
 	host := dockerSuggestionHost()
 	targets := []config.AvailabilityTarget{
 		// Created from the web port earlier. Its address was edited since;
@@ -99,6 +101,7 @@ func TestDockerPortCheckCandidatesLeaveOutPortsAlreadyChecked(t *testing.T) {
 // The bind address comes from an agent's report. A link-local one, where
 // cloud metadata services live, is never turned into a check target.
 func TestDockerPortCheckCandidatesRefuseALinkLocalBind(t *testing.T) {
+	t.Parallel()
 	host := dockerSuggestionHost()
 	host.Containers = []models.DockerContainer{
 		{ID: "c-meta", Name: "meta", State: "running", Ports: []models.DockerContainerPort{
@@ -112,6 +115,7 @@ func TestDockerPortCheckCandidatesRefuseALinkLocalBind(t *testing.T) {
 }
 
 func TestDockerPortCheckCandidatesNeedAHostAddress(t *testing.T) {
+	t.Parallel()
 	host := dockerSuggestionHost()
 	host.NetworkInterfaces = []models.HostNetworkInterface{{Name: "lo", Addresses: []string{"127.0.0.1/8"}}}
 	for _, candidate := range DockerPortCheckCandidates([]models.DockerHost{host}, nil) {
@@ -128,6 +132,7 @@ func TestDockerPortCheckCandidatesNeedAHostAddress(t *testing.T) {
 // Pulse checking its own port proves nothing, whatever registry or tag the
 // image came from. A namesake image from someone else is still offered.
 func TestIsPulseServerImage(t *testing.T) {
+	t.Parallel()
 	for image, want := range map[string]bool{
 		"rcourtman/pulse":                       true,
 		"rcourtman/pulse:latest":                true,
@@ -146,6 +151,7 @@ func TestIsPulseServerImage(t *testing.T) {
 }
 
 func TestDockerHostCheckAddressPrefersARealInterface(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name       string
 		interfaces []models.HostNetworkInterface
@@ -195,6 +201,7 @@ func dockerContainerLinkResource(hostID, containerID, name string, publicPort in
 // new resource ID. A check created from its published port follows the
 // container's name on the same host and keeps its history.
 func TestMigrateAvailabilityLinkedResourcesFollowsARecreatedContainer(t *testing.T) {
+	t.Parallel()
 	oldWeb := dockerContainerLinkResource("host-1", "old-id", "web", 8081)
 	newWeb := dockerContainerLinkResource("host-1", "new-id", "web", 8081)
 	otherHostWeb := dockerContainerLinkResource("host-2", "x-id", "web", 8081)
@@ -243,6 +250,7 @@ func TestMigrateAvailabilityLinkedResourcesFollowsARecreatedContainer(t *testing
 // A container recreated with a different published port is offered a new
 // check: the old one still connects to the old port.
 func TestDockerPortCheckCandidatesOfferARepublishedPortAgain(t *testing.T) {
+	t.Parallel()
 	host := dockerSuggestionHost()
 	stale := []config.AvailabilityTarget{
 		{ID: "old", Protocol: config.AvailabilityProbeHTTP, Address: "192.168.1.20", Port: 8080,
