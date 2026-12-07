@@ -1,4 +1,4 @@
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import {
   chmodSync,
   existsSync,
@@ -12,7 +12,18 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { createProcessRunner } from '../../../scripts/__tests__/cli-test-runner.mjs';
 import { unixBootstrapTestSource } from './unixBootstrapTestSource';
+
+const runProcess = createProcessRunner();
+const programPathCache = new Map<string, string>();
+const resolveProgramPath = (program: string): string => {
+  const cached = programPathCache.get(program);
+  if (cached) return cached;
+  const resolved = execFileSync('which', [program], { encoding: 'utf8' }).trim();
+  programPathCache.set(program, resolved);
+  return resolved;
+};
 import {
   buildUnixAgentInstallCommand,
   buildWindowsAgentInstallCommand,
@@ -349,7 +360,7 @@ const variants = [
   },
 ];
 
-describe('single-line Unix install commands', () => {
+describe.concurrent('single-line Unix install commands', () => {
   it.each(variants)('keeps one private body below the usual terminal line limit: %j', (options) => {
     const command = buildUnixAgentInstallCommand({
       ...options,
@@ -365,7 +376,7 @@ describe('single-line Unix install commands', () => {
     expect(command.match(/bash -c /g)).toHaveLength(1);
     expect(command).toContain('set -- sudo');
   });
-  it.each(variants)('survives text-input normalization: %j', (options) => {
+  it.each(variants)('survives text-input normalization: %j', async (options) => {
     const command = buildUnixAgentInstallCommand(options);
     const input = document.createElement('input');
     input.type = 'text';
@@ -373,7 +384,9 @@ describe('single-line Unix install commands', () => {
     expect(command).not.toMatch(/[\r\n]/);
     expect(input.value).toBe(command);
     for (const shell of ['sh', 'bash']) {
-      expect(() => execFileSync(shell, ['-n', '-c', input.value])).not.toThrow();
+      const check = await runProcess(shell, ['-n', '-c', input.value], { timeout: 10_000 });
+      expect(check.error, check.stderr).toBeUndefined();
+      expect(check.status, check.stderr).toBe(0);
     }
   });
 
@@ -386,14 +399,14 @@ describe('single-line Unix install commands', () => {
     expect(() => buildUnixAgentInstallCommand(options)).toThrow('must not contain line breaks');
   });
 
-  it.each(['sh', 'bash'])('runs tokenless commands under %s', (shell) => {
+  it.each(['sh', 'bash'])('runs tokenless commands under %s', async (shell) => {
     const fixture = makeUnixFixture();
     try {
       for (const uid of ['0', '1000']) {
         const command = buildUnixAgentInstallCommand({ baseUrl: 'https://pulse.invalid' });
-        const result = spawnSync(shell, ['-c', command], {
+        const result = await runProcess(shell, ['-c', command], {
           env: fixture.env(uid),
-          encoding: 'utf8',
+          timeout: 10_000,
         });
         expect(result.status, result.stderr).toBe(0);
         expect(readFileSync(fixture.trace, 'utf8')).toContain('install');
@@ -524,10 +537,7 @@ exec /bin/stty "$@"`,
     // No /bin in PATH: an accidentally inherited standalone stty must not
     // turn the absent-tool control into a successful prompt.
     for (const program of ['bash', 'sh', 'python3', 'cp', 'cat', 'stat', 'dirname', 'rm', 'rmdir'])
-      symlinkSync(
-        execFileSync('which', [program], { encoding: 'utf8' }).trim(),
-        join(bin, program),
-      );
+      symlinkSync(resolveProgramPath(program), join(bin, program));
   }
   fake('id', 'if [ "$1" = -u ]; then echo "$FAKE_UID"; else exec /usr/bin/id "$@"; fi');
   fake(
@@ -609,25 +619,24 @@ const runPrivateUnix = (
   readSignal?: string,
   slow = false,
 ) =>
-  spawnSync('python3', ['-c', unixPTYRunner], {
+  runProcess('python3', ['-c', unixPTYRunner], {
     input: JSON.stringify({ command, input, history, read_signal: readSignal, slow }),
     env,
-    encoding: 'utf8',
-    timeout: 20000,
+    timeout: 20_000,
   });
 
 // Join the real generated terminal prompt to the canonical installer's writer,
 // rather than stopping at the recording installer's copy of the hand-off file.
 // Downloads, preflight and root/sudo remain simulated. This does not run the
 // agent, authenticate a server request or establish installed recovery.
-describe('terminal-to-runtime token-file preservation', { timeout: 25_000 }, () => {
+describe.concurrent('terminal-to-runtime token-file preservation', { timeout: 25_000 }, () => {
   const original = '0123456789abcdef'.repeat(4);
   const duplicated = original.slice(0, 24) + original.slice(20, 24) + original.slice(24);
   const legacy = 'legacy-synthetic-token.with-dashes_12345';
 
   it.each(['0', '1000'])(
     'preserves correct, same-hint duplicated and legacy input through the real writer (uid=%s)',
-    (uid) => {
+    async (uid) => {
       const source = readFileSync(join(process.cwd(), '..', 'scripts', 'install.sh'), 'utf8');
       const start = source.indexOf('ensure_runtime_token_file() {');
       const end = source.indexOf('\nclear_proxmox_state_if_needed() {', start);
@@ -638,89 +647,95 @@ describe('terminal-to-runtime token-file preservation', { timeout: 25_000 }, () 
       expect(duplicated.slice(-4)).toBe(original.slice(-4));
       expect(duplicated).not.toBe(original);
 
-      for (const [name, inputs] of [
-        ['correct', [original, original]],
-        ['duplicated-middle then original restoration', [duplicated, original, original]],
-        ['legacy', [legacy, legacy]],
-      ] as const) {
-        const fixture = makeUnixFixture();
-        try {
-          const installerPath = join(fixture.dir, 'installer');
-          const recorder = readFileSync(installerPath, 'utf8');
-          const copy = '  cat "$token_file" > "$CAPTURE"';
-          expect(recorder).toContain(copy);
-          writeFileSync(
-            installerPath,
-            recorder.replace(
-              copy,
-              `${copy}
+      await Promise.all(
+        (
+          [
+            ['correct', [original, original]],
+            ['duplicated-middle then original restoration', [duplicated, original, original]],
+            ['legacy', [legacy, legacy]],
+          ] as const
+        ).map(async ([name, inputs]) => {
+          const fixture = makeUnixFixture();
+          try {
+            const installerPath = join(fixture.dir, 'installer');
+            const recorder = readFileSync(installerPath, 'utf8');
+            const copy = '  cat "$token_file" > "$CAPTURE"';
+            expect(recorder).toContain(copy);
+            writeFileSync(
+              installerPath,
+              recorder.replace(
+                copy,
+                `${copy}
   PULSE_TOKEN=$(cat "$token_file")
   TMP_FILES=(); ENROLL=false; EXIT_GENERAL=1
   log_info() { :; }; fail() { exit 1; }
   ${writer}
   ensure_runtime_token_file "$SAVED_STATE"
   printf %s "$RUNTIME_TOKEN_CHANGED" > "$SAVED_CHANGED"`,
-            ),
-          );
-          const state = join(fixture.dir, 'saved-state');
-          const command = buildUnixAgentInstallCommand({
-            baseUrl: 'https://pulse.invalid',
-            token: original,
-            extraArgs: ['--enable-host'],
-          });
-          for (const [phase, input] of inputs.entries()) {
-            const history = join(fixture.dir, `history-${phase}`);
-            const result = runPrivateUnix(
-              command,
-              input,
-              {
-                ...fixture.env(uid),
-                SAVED_STATE: state,
-                SAVED_CHANGED: join(fixture.dir, 'saved-changed'),
-              },
-              history,
+              ),
             );
-            expect(result.status, result.stdout + result.stderr).toBe(0);
-            expect(readFileSync(join(fixture.dir, 'capture'), 'utf8')).toBe(input);
-            expect(readFileSync(join(state, 'token'), 'utf8')).toBe(input);
-            expect(readFileSync(join(fixture.dir, 'saved-changed'), 'utf8')).toBe(
-              phase === 0 || input !== inputs[phase - 1] ? 'true' : 'false',
-            );
-            expect(execFileSync('stat', ['-c', '%a', state], { encoding: 'utf8' }).trim()).toBe(
-              '700',
-            );
-            expect(
-              execFileSync('stat', ['-c', '%a', join(state, 'token')], { encoding: 'utf8' }).trim(),
-            ).toBe('600');
-            expect(readFileSync(join(fixture.dir, 'secret-env'), 'utf8')).toBe(':');
-            for (const text of [
-              command,
-              readFileSync(join(fixture.dir, 'argv'), 'utf8'),
-              readFileSync(history, 'utf8'),
-              result.stdout,
-              result.stderr,
-            ]) {
-              expect(text).not.toContain(input);
+            const state = join(fixture.dir, 'saved-state');
+            const command = buildUnixAgentInstallCommand({
+              baseUrl: 'https://pulse.invalid',
+              token: original,
+              extraArgs: ['--enable-host'],
+            });
+            for (const [phase, input] of inputs.entries()) {
+              const history = join(fixture.dir, `history-${phase}`);
+              const result = await runPrivateUnix(
+                command,
+                input,
+                {
+                  ...fixture.env(uid),
+                  SAVED_STATE: state,
+                  SAVED_CHANGED: join(fixture.dir, 'saved-changed'),
+                },
+                history,
+              );
+              expect(result.status, result.stdout + result.stderr).toBe(0);
+              expect(readFileSync(join(fixture.dir, 'capture'), 'utf8')).toBe(input);
+              expect(readFileSync(join(state, 'token'), 'utf8')).toBe(input);
+              expect(readFileSync(join(fixture.dir, 'saved-changed'), 'utf8')).toBe(
+                phase === 0 || input !== inputs[phase - 1] ? 'true' : 'false',
+              );
+              const stateStat = await runProcess('stat', ['-c', '%a', state], { timeout: 5_000 });
+              expect(stateStat.status, stateStat.stderr).toBe(0);
+              expect(stateStat.stdout.trim()).toBe('700');
+              const tokenStat = await runProcess('stat', ['-c', '%a', join(state, 'token')], {
+                timeout: 5_000,
+              });
+              expect(tokenStat.status, tokenStat.stderr).toBe(0);
+              expect(tokenStat.stdout.trim()).toBe('600');
+              expect(readFileSync(join(fixture.dir, 'secret-env'), 'utf8')).toBe(':');
+              for (const text of [
+                command,
+                readFileSync(join(fixture.dir, 'argv'), 'utf8'),
+                readFileSync(history, 'utf8'),
+                result.stdout,
+                result.stderr,
+              ]) {
+                expect(text).not.toContain(input);
+              }
+              assertUnixCleanup(fixture.dir);
+              console.info(
+                `terminal/writer uid=${uid} case=${name} phase=${phase} bytes=${input.length} exact=true private=true cleaned=true`,
+              );
             }
-            assertUnixCleanup(fixture.dir);
-            console.info(
-              `terminal/writer uid=${uid} case=${name} phase=${phase} bytes=${input.length} exact=true private=true cleaned=true`,
-            );
+          } finally {
+            fixture.close();
           }
-        } finally {
-          fixture.close();
-        }
-      }
+        }),
+      );
     },
   );
 });
 
 // The PTY has a 15s deadline and its caller a 20s ceiling. Let both return
 // their terminal/cleanup assertions before Vitest's enclosing budget expires.
-describe('credential-free Unix lifecycle execution', { timeout: 25_000 }, () => {
+describe.concurrent('credential-free Unix lifecycle execution', { timeout: 25_000 }, () => {
   it.each(['0', '1000'])(
     'keeps private input out of root/sudo argv, environment, output and history (uid=%s)',
-    (uid) => {
+    async (uid) => {
       const fixture = makeUnixFixture();
       const marker = join(fixture.dir, 'must-not-execute');
       const token = `synthetic-' ; $(touch ${marker}) \`false\` \\value`;
@@ -731,7 +746,7 @@ describe('credential-free Unix lifecycle execution', { timeout: 25_000 }, () => 
           extraArgs: ['--enable-docker', "--agent-id 'agent-42'", "--hostname 'node.example'"],
         });
         const history = join(fixture.dir, 'history');
-        const result = runPrivateUnix(command, token, fixture.env(uid), history);
+        const result = await runPrivateUnix(command, token, fixture.env(uid), history);
         expect(result.status, result.stdout + result.stderr).toBe(0);
         expect(readFileSync(join(fixture.dir, 'capture'), 'utf8')).toBe(token);
         expect(existsSync(marker)).toBe(false);
@@ -751,11 +766,11 @@ describe('credential-free Unix lifecycle execution', { timeout: 25_000 }, () => 
     },
   );
 
-  it('preserves every character of the maximum-size accepted token', () => {
+  it('preserves every character of the maximum-size accepted token', async () => {
     const fixture = makeUnixFixture();
     try {
       const input = 'a'.repeat(4096);
-      const result = runPrivateUnix(
+      const result = await runPrivateUnix(
         buildUnixAgentInstallCommand({ baseUrl: 'https://pulse.invalid', token: 'present' }),
         input,
         fixture.env(),
@@ -768,12 +783,12 @@ describe('credential-free Unix lifecycle execution', { timeout: 25_000 }, () => 
     }
   });
 
-  it('drains oversized input without echoing it or returning it to interactive history', () => {
+  it('drains oversized input without echoing it or returning it to interactive history', async () => {
     const fixture = makeUnixFixture();
     try {
       const input = 'x'.repeat(10000) + '-OVERFLOW_HISTORY_MARKER';
       const history = join(fixture.dir, 'history');
-      const result = runPrivateUnix(
+      const result = await runPrivateUnix(
         buildUnixAgentInstallCommand({ baseUrl: 'https://pulse.invalid', token: 'present' }),
         input,
         fixture.env(),
@@ -802,7 +817,7 @@ describe('credential-free Unix lifecycle execution', { timeout: 25_000 }, () => 
     'blank',
     'interrupt',
     'no-terminal',
-  ])('stops and cleans up on %s', (failure) => {
+  ])('stops and cleans up on %s', async (failure) => {
     const fixture = makeUnixFixture();
     try {
       const command = buildUnixAgentInstallCommand({
@@ -812,8 +827,8 @@ describe('credential-free Unix lifecycle execution', { timeout: 25_000 }, () => 
       const env = fixture.env(failure === 'sudo' ? '1000' : '0', failure);
       const result =
         failure === 'no-terminal'
-          ? spawnSync('sh', ['-c', command], { env, encoding: 'utf8' })
-          : runPrivateUnix(
+          ? await runProcess('sh', ['-c', command], { env, detached: true, timeout: 10_000 })
+          : await runPrivateUnix(
               command,
               failure === 'blank' ? '' : failure === 'interrupt' ? '\x03' : 'test-input-secret',
               env,
@@ -831,14 +846,14 @@ describe('credential-free Unix lifecycle execution', { timeout: 25_000 }, () => 
 
   it.each(['HUP', 'TERM', 'INT'])(
     'restores the terminal when %s interrupts private input',
-    (readSignal) => {
+    async (readSignal) => {
       const fixture = makeUnixFixture();
       try {
         const command = buildUnixAgentInstallCommand({
           baseUrl: 'https://pulse.invalid',
           token: 'present',
         });
-        const result = runPrivateUnix(command, '', fixture.env(), undefined, readSignal);
+        const result = await runPrivateUnix(command, '', fixture.env(), undefined, readSignal);
         expect(result.status, result.stdout + result.stderr).not.toBe(0);
         expect(result.stdout).not.toContain('did not restore');
         expect(result.stdout).not.toContain('deadline expired');
@@ -850,7 +865,7 @@ describe('credential-free Unix lifecycle execution', { timeout: 25_000 }, () => 
     },
   );
 
-  it('accepts deliberate slow token input without a timeout or truncation', () => {
+  it('accepts deliberate slow token input without a timeout or truncation', async () => {
     const fixture = makeUnixFixture();
     try {
       const command = buildUnixAgentInstallCommand({
@@ -858,7 +873,7 @@ describe('credential-free Unix lifecycle execution', { timeout: 25_000 }, () => 
         token: 'present',
       });
       const input = 'deliberate-slow-input';
-      const result = runPrivateUnix(command, input, fixture.env(), undefined, undefined, true);
+      const result = await runPrivateUnix(command, input, fixture.env(), undefined, undefined, true);
       expect(result.status, result.stdout + result.stderr).toBe(0);
       expect(readFileSync(join(fixture.dir, 'capture'), 'utf8')).toBe(input);
       expect(result.stdout).not.toContain(input);
@@ -868,7 +883,7 @@ describe('credential-free Unix lifecycle execution', { timeout: 25_000 }, () => 
     }
   });
 
-  it('supports non-terminal private-file input without deleting the operator file', () => {
+  it('supports non-terminal private-file input without deleting the operator file', async () => {
     const fixture = makeUnixFixture();
     try {
       const file = join(fixture.dir, "operator's token");
@@ -879,7 +894,7 @@ describe('credential-free Unix lifecycle execution', { timeout: 25_000 }, () => 
       });
       expect(command).not.toContain('read -r');
       expect(command).not.toContain('private-file-token');
-      const result = spawnSync('sh', ['-c', command], { env: fixture.env(), encoding: 'utf8' });
+      const result = await runProcess('sh', ['-c', command], { env: fixture.env(), timeout: 10_000 });
       expect(result.status, result.stdout + result.stderr).toBe(0);
       expect(readFileSync(join(fixture.dir, 'capture'), 'utf8')).toBe('private-file-token');
       expect(readFileSync(file, 'utf8')).toBe('private-file-token');
@@ -891,14 +906,17 @@ describe('credential-free Unix lifecycle execution', { timeout: 25_000 }, () => 
 
   it.each(['missing', 'symlink', 'fifo', 'directory', 'public-file', 'public-parent'])(
     'rejects unsafe private-file input: %s',
-    (kind) => {
+    async (kind) => {
       const fixture = makeUnixFixture();
       try {
         const file = join(fixture.dir, 'provided-token');
         const real = join(fixture.dir, 'actual-token');
         writeFileSync(real, 'private-file-token', { mode: 0o600 });
         if (kind === 'symlink') symlinkSync(real, file);
-        if (kind === 'fifo') execFileSync('mkfifo', [file]);
+        if (kind === 'fifo') {
+          const mkfifo = await runProcess('mkfifo', [file], { timeout: 5_000 });
+          expect(mkfifo.status, mkfifo.stderr).toBe(0);
+        }
         if (kind === 'directory') mkdirSync(file);
         if (kind === 'public-file' || kind === 'public-parent') {
           writeFileSync(file, 'private-file-token', {
@@ -910,9 +928,8 @@ describe('credential-free Unix lifecycle execution', { timeout: 25_000 }, () => 
           baseUrl: 'https://pulse.invalid',
           tokenFilePath: file,
         });
-        const result = spawnSync('sh', ['-c', command], {
+        const result = await runProcess('sh', ['-c', command], {
           env: fixture.env(),
-          encoding: 'utf8',
           timeout: 3000,
         });
         expect(result.status, result.stdout + result.stderr).not.toBe(0);
@@ -925,18 +942,18 @@ describe('credential-free Unix lifecycle execution', { timeout: 25_000 }, () => 
   );
 });
 
-describe('terminal-control portability', { timeout: 25_000 }, () => {
+describe.concurrent('terminal-control portability', { timeout: 25_000 }, () => {
   const command = () =>
     buildUnixAgentInstallCommand({ baseUrl: 'https://pulse.invalid', token: 'present' });
 
   it.each(['stty', 'busybox', 'both'] as const)(
     'keeps maximum input private and restores modes with %s',
-    (tool) => {
+    async (tool) => {
       const fixture = makeUnixFixture(tool, true);
       const input = 'portable-private-'.padEnd(4096, 'x');
       const history = join(fixture.dir, 'history');
       try {
-        const result = runPrivateUnix(command(), input, fixture.env(), history);
+        const result = await runPrivateUnix(command(), input, fixture.env(), history);
         expect(result.status, result.stdout + result.stderr).toBe(0);
         expect(readFileSync(join(fixture.dir, 'capture'), 'utf8')).toBe(input);
         expect(readFileSync(join(fixture.dir, 'secret-env'), 'utf8')).toBe(':');
@@ -959,12 +976,12 @@ describe('terminal-control portability', { timeout: 25_000 }, () => {
 
   it.each(['blank', 'overflow', 'HUP', 'INT', 'TERM'])(
     'refuses %s with applet-only input, without leaks or leftover modes/files',
-    (failure) => {
+    async (failure) => {
       const fixture = makeUnixFixture('busybox', true);
       const input = failure === 'overflow' ? 'x'.repeat(10000) + 'PRIVATE_OVERFLOW_SENTINEL' : '';
       const history = join(fixture.dir, 'history');
       try {
-        const result = runPrivateUnix(
+        const result = await runPrivateUnix(
           command(),
           input,
           fixture.env(),
@@ -996,10 +1013,10 @@ describe('terminal-control portability', { timeout: 25_000 }, () => {
     ['busybox', 'tty-restore', 'Cannot restore terminal settings'],
   ] as const)(
     'diagnoses %s/%s without pretending a real TTY is missing',
-    (tool, failure, error) => {
+    async (tool, failure, error) => {
       const fixture = makeUnixFixture(tool, true);
       try {
-        const result = runPrivateUnix(command(), 'private-input', fixture.env('0', failure));
+        const result = await runPrivateUnix(command(), 'private-input', fixture.env('0', failure));
         expect(result.status, result.stdout + result.stderr).not.toBe(0);
         expect(result.stdout).toContain(error);
         expect(result.stdout).toMatch(/no installation was attempted/i);
@@ -1014,10 +1031,14 @@ describe('terminal-control portability', { timeout: 25_000 }, () => {
     },
   );
 
-  it.each(['stty', 'busybox', 'none'] as const)('no TTY fails before selecting %s', (tool) => {
+  it.each(['stty', 'busybox', 'none'] as const)('no TTY fails before selecting %s', async (tool) => {
     const fixture = makeUnixFixture(tool, true);
     try {
-      const result = spawnSync('sh', ['-c', command()], { env: fixture.env(), encoding: 'utf8' });
+      const result = await runProcess('sh', ['-c', command()], {
+        env: fixture.env(),
+        detached: true,
+        timeout: 10_000,
+      });
       expect(result.status, result.stdout + result.stderr).not.toBe(0);
       expect(result.stderr).toContain('A terminal is required');
       expect(result.stderr).toContain('private token-file command');
@@ -1029,7 +1050,7 @@ describe('terminal-control portability', { timeout: 25_000 }, () => {
     }
   });
 
-  it('uses the existing private-file handoff with neither TTY nor terminal utilities', () => {
+  it('uses the existing private-file handoff with neither TTY nor terminal utilities', async () => {
     const fixture = makeUnixFixture('none', true);
     try {
       const file = join(fixture.dir, 'operator-token');
@@ -1038,7 +1059,7 @@ describe('terminal-control portability', { timeout: 25_000 }, () => {
         baseUrl: 'https://pulse.invalid',
         tokenFilePath: file,
       });
-      const result = spawnSync('sh', ['-c', cmd], { env: fixture.env(), encoding: 'utf8' });
+      const result = await runProcess('sh', ['-c', cmd], { env: fixture.env(), timeout: 10_000 });
       expect(result.status, result.stdout + result.stderr).toBe(0);
       expect(readFileSync(join(fixture.dir, 'capture'), 'utf8')).toBe('file-input');
       expect(readFileSync(file, 'utf8')).toBe('file-input');
@@ -1049,7 +1070,7 @@ describe('terminal-control portability', { timeout: 25_000 }, () => {
   });
 });
 
-describe('saved-credential uninstall commands', () => {
+describe.concurrent('saved-credential uninstall commands', () => {
   it.each(['unused-new-install-token', null])(
     'never asks for installation credentials (%s)',
     (token) => {
@@ -1075,7 +1096,7 @@ describe('saved-credential uninstall commands', () => {
 
   it.each([0, 17])(
     'executes the actual Unix command without a terminal and retains installer exit %s',
-    (exit) => {
+    async (exit) => {
       const dir = mkdtempSync(join(tmpdir(), 'pulse-uninstall-command-'));
       const bin = join(dir, 'bin');
       mkdirSync(bin);
@@ -1108,8 +1129,7 @@ exit "$EXPECTED_EXIT"
           caCertPath: '/explicit/ca.pem',
           extraArgs: ['--uninstall', "--agent-id 'saved-id'", "--hostname 'saved.example'"],
         });
-        const result = spawnSync('bash', ['-c', command], {
-          encoding: 'utf8',
+        const result = await runProcess('bash', ['-c', command], {
           timeout: 5000,
           env: {
             ...process.env,
@@ -1142,7 +1162,7 @@ exit "$EXPECTED_EXIT"
           '/explicit/ca.pem',
         ]);
         // The parent shell retains its inherited value; clearing is child-only.
-        const sentinel = execFileSync('bash', ['-c', command + '; printf %s "$PULSE_TOKEN"'], {
+        const sentinel = await runProcess('bash', ['-c', command + '; printf %s "$PULSE_TOKEN"'], {
           env: {
             ...process.env,
             PATH: `${bin}:${process.env.PATH}`,
@@ -1152,10 +1172,11 @@ exit "$EXPECTED_EXIT"
             EXPECTED_EXIT: '0',
             PULSE_TOKEN: 'parent-sentinel',
           },
-          encoding: 'utf8',
           timeout: 5000,
         });
-        expect(sentinel).toBe('parent-sentinel');
+        expect(sentinel.error, sentinel.stderr).toBeUndefined();
+        expect(sentinel.status, sentinel.stderr).toBe(0);
+        expect(sentinel.stdout).toBe('parent-sentinel');
       } finally {
         rmSync(dir, { recursive: true, force: true });
       }
