@@ -1803,9 +1803,9 @@ export function InfrastructureMapSurface() {
             aria-pressed={attentionOnly()}
             title="Filter map to resources needing attention (Critical and Warning/Degraded). Click to toggle."
             data-testid="infrastructure-map-attention-filter"
-            class={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium whitespace-nowrap transition-colors focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-500 ${
+            class={`inline-flex min-h-11 items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-colors focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-500 sm:min-h-0 sm:px-2.5 sm:py-0.5 ${
               attentionOnly()
-                ? 'border-amber-600 bg-amber-600 text-white hover:bg-amber-700 dark:border-amber-500 dark:bg-amber-500 dark:text-slate-950 dark:hover:bg-amber-400'
+                ? 'border-amber-700 bg-amber-700 text-white hover:bg-amber-800 dark:border-amber-500 dark:bg-amber-500 dark:text-slate-950 dark:hover:bg-amber-400'
                 : 'border-amber-300 bg-amber-100 text-amber-900 hover:bg-amber-200/80 dark:border-amber-700/80 dark:bg-amber-900/30 dark:text-amber-200 dark:hover:bg-amber-900/50'
             }`}
             onClick={() => setAttentionOnly((active) => !active)}
@@ -1826,7 +1826,7 @@ export function InfrastructureMapSurface() {
                 : 'Inspect active network and disk activity across the estate'
             }
             data-testid="infrastructure-map-traffic-summary"
-            class="inline-flex items-center gap-1.5 rounded-full border border-blue-300 bg-blue-50 px-2.5 py-0.5 text-xs font-medium whitespace-nowrap text-blue-700 tabular-nums transition-colors hover:bg-blue-100 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 dark:border-blue-700/80 dark:bg-blue-950/50 dark:text-blue-300 dark:hover:bg-blue-900/50"
+            class="inline-flex min-h-11 max-w-full min-w-0 items-center gap-1.5 rounded-full border border-blue-300 bg-blue-50 px-3 py-1.5 text-xs font-medium text-blue-700 tabular-nums transition-colors hover:bg-blue-100 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 dark:border-blue-700/80 dark:bg-blue-950/50 dark:text-blue-300 dark:hover:bg-blue-900/50 sm:min-h-0 sm:px-2.5 sm:py-0.5"
             onClick={() => openDrawer({ kind: 'traffic' })}
             onMouseEnter={() => setPillSpotlightId(topActiveMover()?.tile.id ?? null)}
             onMouseLeave={() => setPillSpotlightId(null)}
@@ -1834,7 +1834,7 @@ export function InfrastructureMapSurface() {
             onBlur={() => setPillSpotlightId(null)}
           >
             <ActivityIcon class="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            <span>
+            <span class="truncate">
               {topActiveMover()
                 ? `Busiest: ${topActiveMover()!.tile.name} · ${topActiveMover()!.metricText}${
                     topActiveMover()!.otherCount > 0
@@ -1869,7 +1869,7 @@ export function InfrastructureMapSurface() {
             type="button"
             title="Inspect reverse-proxied hostnames and published ports across the estate"
             data-testid="infrastructure-map-exposed-summary"
-            class="inline-flex items-center gap-1.5 rounded-full border border-indigo-300 bg-indigo-50 px-2.5 py-0.5 text-xs font-medium whitespace-nowrap text-indigo-700 tabular-nums transition-colors hover:bg-indigo-100 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500 dark:border-indigo-700/80 dark:bg-indigo-950/50 dark:text-indigo-300 dark:hover:bg-indigo-900/50"
+            class="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-indigo-300 bg-indigo-50 px-3 py-1.5 text-xs font-medium whitespace-nowrap text-indigo-700 tabular-nums transition-colors hover:bg-indigo-100 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500 dark:border-indigo-700/80 dark:bg-indigo-950/50 dark:text-indigo-300 dark:hover:bg-indigo-900/50 sm:min-h-0 sm:px-2.5 sm:py-0.5"
             onClick={() => openDrawer({ kind: 'exposed' })}
           >
             <GlobeIcon class="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -1881,7 +1881,7 @@ export function InfrastructureMapSurface() {
             type="button"
             title="Inspect all networks, VLANs, link speeds, and throughput"
             data-testid="infrastructure-map-networks-summary"
-            class="inline-flex items-center gap-1.5 rounded-full border border-teal-300 bg-teal-50 px-2.5 py-0.5 text-xs font-medium whitespace-nowrap text-teal-700 tabular-nums transition-colors hover:bg-teal-100 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-500 dark:border-teal-700/80 dark:bg-teal-950/50 dark:text-teal-300 dark:hover:bg-teal-900/50"
+            class="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-teal-300 bg-teal-50 px-3 py-1.5 text-xs font-medium whitespace-nowrap text-teal-700 tabular-nums transition-colors hover:bg-teal-100 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-500 dark:border-teal-700/80 dark:bg-teal-950/50 dark:text-teal-300 dark:hover:bg-teal-900/50 sm:min-h-0 sm:px-2.5 sm:py-0.5"
             onClick={() => openDrawer({ kind: 'all-networks' })}
           >
             <NetworkIcon class="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -1903,20 +1903,28 @@ export function InfrastructureMapSurface() {
                 inputMode="search"
                 value={searchQuery()}
                 onInput={(event) => setSearchQuery(event.currentTarget.value)}
+                on:keydown={(event) => {
+                  if (event.key === 'Escape' && searchQuery().length > 0) {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    setSearchQuery('');
+                  }
+                }}
                 placeholder="Search map..."
                 aria-label="Search map resources"
+                aria-keyshortcuts="/"
                 title="Search across all resources on the map, including grouped overflow items. Press / to focus."
                 data-testid="infrastructure-map-search"
-                class="h-8 w-full rounded-md border border-border bg-surface pr-7 pl-8 text-xs text-base-content placeholder:text-muted focus:border-blue-500 focus:ring-2 focus:ring-blue-500/30 focus:outline-none"
+                class="h-11 w-full rounded-md border border-border bg-surface pr-10 pl-8 text-xs text-base-content placeholder:text-muted focus:border-blue-500 focus:ring-2 focus:ring-blue-500/30 focus:outline-none sm:h-8 sm:pr-7"
               />
               <Show when={searchQuery().length > 0}>
                 <button
                   type="button"
-                  class="absolute top-1/2 right-1.5 inline-flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded-full text-muted hover:bg-surface-hover hover:text-base-content"
+                  class="absolute top-1/2 right-1 inline-flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full text-muted hover:bg-surface-hover hover:text-base-content focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-blue-500 sm:right-1.5 sm:h-5 sm:w-5"
                   aria-label="Clear map search"
                   onClick={() => setSearchQuery('')}
                 >
-                  <XIcon class="h-3 w-3" aria-hidden="true" />
+                  <XIcon class="h-3.5 w-3.5 sm:h-3 sm:w-3" aria-hidden="true" />
                 </button>
               </Show>
             </div>
@@ -1942,7 +1950,7 @@ export function InfrastructureMapSurface() {
             >
               <button
                 type="button"
-                class="inline-flex h-8 w-7 items-center justify-center rounded-l-md text-muted transition-colors hover:bg-surface-hover hover:text-base-content disabled:cursor-not-allowed disabled:opacity-40"
+                class="inline-flex min-h-11 min-w-11 items-center justify-center rounded-l-md text-muted transition-colors hover:bg-surface-hover hover:text-base-content focus-visible:outline-solid focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-blue-500 disabled:cursor-not-allowed disabled:opacity-40 sm:h-8 sm:min-h-0 sm:w-7 sm:min-w-0"
                 aria-label="Zoom out"
                 title="Zoom out"
                 disabled={zoom() <= MIN_ZOOM}
@@ -1952,7 +1960,7 @@ export function InfrastructureMapSurface() {
               </button>
               <button
                 type="button"
-                class="inline-flex h-8 min-w-11 items-center justify-center border-x border-border px-1.5 text-xs font-medium text-base-content tabular-nums transition-colors hover:bg-surface-hover"
+                class="inline-flex min-h-11 min-w-12 items-center justify-center border-x border-border px-2 text-xs font-medium text-base-content tabular-nums transition-colors hover:bg-surface-hover focus-visible:outline-solid focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-blue-500 sm:h-8 sm:min-h-0 sm:min-w-11 sm:px-1.5"
                 aria-label={`Zoom ${Math.round(zoom() * 100)}%, reset to default`}
                 title={
                   zoom() > MIN_ZOOM
@@ -1966,7 +1974,7 @@ export function InfrastructureMapSurface() {
               </button>
               <button
                 type="button"
-                class="inline-flex h-8 w-7 items-center justify-center rounded-r-md text-muted transition-colors hover:bg-surface-hover hover:text-base-content disabled:cursor-not-allowed disabled:opacity-40"
+                class="inline-flex min-h-11 min-w-11 items-center justify-center rounded-r-md text-muted transition-colors hover:bg-surface-hover hover:text-base-content focus-visible:outline-solid focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-blue-500 disabled:cursor-not-allowed disabled:opacity-40 sm:h-8 sm:min-h-0 sm:w-7 sm:min-w-0"
                 aria-label="Zoom in"
                 title="Zoom in"
                 disabled={zoom() >= MAX_ZOOM}
@@ -2038,17 +2046,25 @@ export function InfrastructureMapSurface() {
             of {totalResourceCount().toLocaleString()} resources
           </span>
           <Show when={attentionOnly()}>
-            <span class="rounded-full border border-amber-300 bg-amber-100/80 px-2 py-0.5 text-[11px] font-medium text-amber-900 dark:border-amber-700/70 dark:bg-amber-900/30 dark:text-amber-200">
+            <span class="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-100/80 px-2.5 py-0.5 text-[11px] font-medium text-amber-900 dark:border-amber-700/70 dark:bg-amber-900/30 dark:text-amber-200 sm:px-2">
               Critical &amp; Warning
+              <button
+                type="button"
+                aria-label="Clear attention filter"
+                class="-mr-1 inline-flex h-7 w-7 items-center justify-center rounded-full text-amber-900 hover:bg-amber-200/70 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-amber-600 dark:text-amber-200 dark:hover:bg-amber-900/60 sm:h-4 sm:w-4"
+                onClick={() => setAttentionOnly(false)}
+              >
+                <XIcon class="h-3 w-3" aria-hidden="true" />
+              </button>
             </span>
           </Show>
           <Show when={activeTrafficOnly()}>
-            <span class="inline-flex items-center gap-1 rounded-full border border-blue-300 bg-blue-50 px-2 py-0.5 text-[11px] font-medium text-blue-700 dark:border-blue-700 dark:bg-blue-950/60 dark:text-blue-300">
+            <span class="inline-flex items-center gap-1 rounded-full border border-blue-300 bg-blue-50 px-2.5 py-0.5 text-[11px] font-medium text-blue-700 dark:border-blue-700 dark:bg-blue-950/60 dark:text-blue-300 sm:px-2">
               Active traffic
               <button
                 type="button"
                 aria-label="Clear active traffic filter"
-                class="hover:text-blue-900 dark:hover:text-blue-100"
+                class="-mr-1 inline-flex h-7 w-7 items-center justify-center rounded-full hover:bg-blue-100/80 hover:text-blue-900 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-blue-500 dark:hover:bg-blue-900/60 dark:hover:text-blue-100 sm:h-4 sm:w-4"
                 onClick={() => setActiveTrafficOnly(false)}
               >
                 <XIcon class="h-3 w-3" aria-hidden="true" />
@@ -2057,12 +2073,12 @@ export function InfrastructureMapSurface() {
           </Show>
           <Show when={activeNetworkLabel()}>
             {(label) => (
-              <span class="inline-flex items-center gap-1 rounded-full border border-blue-300 bg-blue-50 px-2 py-0.5 text-[11px] font-medium text-blue-700 dark:border-blue-700 dark:bg-blue-950/60 dark:text-blue-300">
+              <span class="inline-flex items-center gap-1 rounded-full border border-blue-300 bg-blue-50 px-2.5 py-0.5 text-[11px] font-medium text-blue-700 dark:border-blue-700 dark:bg-blue-950/60 dark:text-blue-300 sm:px-2">
                 Network: {label()}
                 <button
                   type="button"
                   aria-label="Clear network filter"
-                  class="hover:text-blue-900 dark:hover:text-blue-100"
+                  class="-mr-1 inline-flex h-7 w-7 items-center justify-center rounded-full hover:bg-blue-100/80 hover:text-blue-900 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-blue-500 dark:hover:bg-blue-900/60 dark:hover:text-blue-100 sm:h-4 sm:w-4"
                   onClick={() => setNetworkFilter(null)}
                 >
                   <XIcon class="h-3 w-3" aria-hidden="true" />
@@ -2072,7 +2088,7 @@ export function InfrastructureMapSurface() {
           </Show>
           <button
             type="button"
-            class="ml-auto font-medium text-blue-600 hover:underline dark:text-blue-400"
+            class="ml-auto inline-flex min-h-11 items-center rounded-sm px-2 font-medium text-blue-700 hover:underline focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-blue-500 dark:text-blue-300 sm:min-h-0 sm:px-1"
             onClick={clearFilters}
           >
             Clear filters
@@ -2145,7 +2161,12 @@ export function InfrastructureMapSurface() {
                   }
                 >
                   <EmptyState
-                    icon={<TriangleAlertIcon class="h-6 w-6 text-amber-500" aria-hidden="true" />}
+                    icon={
+                      <TriangleAlertIcon
+                        class="h-6 w-6 text-amber-700 dark:text-amber-300"
+                        aria-hidden="true"
+                      />
+                    }
                     title="Could not load the map"
                     description="Pulse could not load your monitored resources. Check the connection and try again."
                     actions={
