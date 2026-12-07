@@ -29,6 +29,7 @@ import {
 import {
   PLATFORM_HEALTH_FILTER_OPTIONS,
   PlatformTableEmptyState,
+  PlatformTableResetFiltersButton,
   PlatformTableToolbar,
   getPlatformTableCellClassForKind,
   getPlatformTableFiniteMetric,
@@ -316,6 +317,8 @@ export function KubernetesTableFrame<
     visible: () => number;
     total: () => number;
     filtered: () => Resource[];
+    hasActiveFilters: () => boolean;
+    resetFilters: () => void;
   };
   children: JSX.Element;
 }) {
@@ -347,6 +350,8 @@ export function KubernetesTableFrame<
             visible={props.tableState.visible()}
             total={props.tableState.total()}
             rowNoun={props.rowNoun}
+            hasActiveFilters={props.tableState.hasActiveFilters()}
+            onResetFilters={props.tableState.resetFilters}
           />
         </Show>
 
@@ -357,6 +362,7 @@ export function KubernetesTableFrame<
               icon={props.emptyIcon}
               title={props.filteredEmptyTitle ?? `No ${props.rowNoun} match current filters`}
               description={`Adjust the search or status filter to see more ${props.filteredEmptyNoun ?? props.rowNoun}.`}
+              actions={<PlatformTableResetFiltersButton onReset={props.tableState.resetFilters} />}
             />
           }
         >

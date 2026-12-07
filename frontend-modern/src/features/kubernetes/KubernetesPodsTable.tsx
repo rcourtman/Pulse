@@ -230,7 +230,7 @@ export const KubernetesPodsTable: Component<{
               kind="numeric-value"
               sort={sort}
               sortKey="ready"
-              class="platform-table-mobile-w-10 md:w-[7%]"
+              class="platform-table-mobile-w-15 md:w-[7%]"
             >
               Ready
             </PlatformSortableTableHead>
@@ -238,7 +238,7 @@ export const KubernetesPodsTable: Component<{
               kind="numeric-value"
               sort={sort}
               sortKey="restarts"
-              class="platform-table-mobile-w-10 md:w-[7%] platform-table-narrow-hidden"
+              class="platform-table-mobile-w-20 md:w-[7%] platform-table-narrow-hidden"
             >
               Restarts
             </PlatformSortableTableHead>

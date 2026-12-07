@@ -221,12 +221,17 @@ describe('KubernetesClustersTable', () => {
 
   it('lets the overview scope workload inventory from the cluster name', () => {
     const cluster = makeClusterResource();
+    const unnamedCluster = makeClusterResource({
+      id: 'cluster:unnamed',
+      name: 'unnamed',
+      kubernetes: { clusterId: '', clusterName: '' },
+    });
     const onSelectCluster = vi.fn();
 
-    render(() => (
+    const { container } = render(() => (
       <KubernetesClustersTable
-        clusters={[cluster]}
-        scope={[cluster]}
+        clusters={[cluster, unnamedCluster]}
+        scope={[cluster, unnamedCluster]}
         emptyIcon={<span />}
         emptyTitle="No clusters"
         emptyDescription="No clusters"
@@ -236,10 +241,58 @@ describe('KubernetesClustersTable', () => {
       />
     ));
 
+    const selectedRow = container.querySelector(
+      '[data-kubernetes-cluster-row="cluster:prod-west"]',
+    );
+    expect(selectedRow).toHaveClass('bg-blue-50/70', 'dark:bg-blue-950/30');
+    expect(selectedRow?.querySelector('[data-kubernetes-cluster-filtered]')).toHaveTextContent(
+      'Filtered',
+    );
+
     const selector = screen.getByRole('button', { name: 'Show workloads for prod-west' });
     expect(selector).toHaveAttribute('aria-pressed', 'true');
+    expect(selector).toHaveClass('text-blue-700', 'dark:text-blue-300');
     fireEvent.click(selector);
     expect(onSelectCluster).toHaveBeenCalledWith(cluster);
+
+    const unnamedRow = container.querySelector('[data-kubernetes-cluster-row="cluster:unnamed"]');
+    expect(unnamedRow?.querySelector('[data-kubernetes-cluster-filtered]')).toBeNull();
+
+    const headers = Array.from(container.querySelectorAll('thead th'));
+    expect(headers.find((th) => th.textContent?.includes('Nodes'))).toHaveClass(
+      'platform-table-mobile-w-15',
+    );
+    expect(headers.find((th) => th.textContent?.includes('Pods'))).toHaveClass(
+      'platform-table-mobile-w-15',
+    );
+  });
+
+  it('does not falsely select a cluster with empty scope identity when selectedClusterId is empty', () => {
+    const unnamedCluster = makeClusterResource({
+      id: 'cluster:unnamed',
+      name: 'unnamed',
+      kubernetes: { clusterId: '', clusterName: '' },
+    });
+
+    const { container } = render(() => (
+      <KubernetesClustersTable
+        clusters={[unnamedCluster]}
+        scope={[unnamedCluster]}
+        emptyIcon={<span />}
+        emptyTitle="No clusters"
+        emptyDescription="No clusters"
+        showToolbar={false}
+        selectedClusterId=""
+        onSelectCluster={vi.fn()}
+      />
+    ));
+
+    const row = container.querySelector('[data-kubernetes-cluster-row="cluster:unnamed"]');
+    expect(row?.querySelector('[data-kubernetes-cluster-filtered]')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Show workloads for unnamed' })).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    );
   });
 
   it('marks stale Kubernetes cluster readings without hiding retained metrics or offline severity', () => {

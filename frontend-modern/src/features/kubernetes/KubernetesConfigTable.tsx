@@ -13,6 +13,7 @@ import {
   PlatformResponsiveTableLabel,
   PlatformSortableTableHead,
   PlatformTableEmptyState,
+  PlatformTableResetFiltersButton,
   PlatformTableToolbar,
   createPlatformTableFilterState,
   createPlatformTableSortState,
@@ -347,6 +348,11 @@ export const KubernetesConfigTable: Component<{
     filterKubernetesResources(props.resources, tableState.search(), 'all').filter((resource) =>
       matchesKubernetesConfigCategory(resource, category),
     ).length;
+  const hasActiveFilters = () => tableState.hasActiveFilters() || categoryFilter() !== 'all';
+  const resetFilters = () => {
+    setCategoryFilter('all');
+    tableState.resetFilters();
+  };
   const routineMetadataOnlySummary = createMemo(() => {
     const routine = tableState.filtered().filter(isRoutineMetadataOnlyConfig);
     let configMaps = 0;
@@ -414,6 +420,8 @@ export const KubernetesConfigTable: Component<{
             visible={tableState.visible()}
             total={tableState.total()}
             rowNoun="config resources"
+            hasActiveFilters={hasActiveFilters()}
+            onResetFilters={resetFilters}
           />
         </Show>
 
@@ -424,6 +432,7 @@ export const KubernetesConfigTable: Component<{
               icon={props.emptyIcon}
               title="No config resources match current filters"
               description="Adjust the search or status filter to see more Kubernetes configuration resources."
+              actions={<PlatformTableResetFiltersButton onReset={resetFilters} />}
             />
           }
         >
@@ -453,7 +462,7 @@ export const KubernetesConfigTable: Component<{
               >
                 <button
                   type="button"
-                  class="shrink-0 rounded-sm px-1.5 py-0.5 font-medium text-blue-600 hover:underline focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 dark:text-blue-400"
+                  class="inline-flex min-h-11 shrink-0 items-center rounded-sm px-1.5 py-0.5 font-medium text-blue-700 hover:underline focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 sm:min-h-0 dark:text-blue-300"
                   onClick={() => setShowAllMetadataOnly((current) => !current)}
                 >
                   {shouldCollapseRoutineMetadataOnly()
@@ -481,7 +490,7 @@ export const KubernetesConfigTable: Component<{
                   kind="text"
                   sort={sort}
                   sortKey="kind"
-                  class="platform-table-mobile-w-15 md:w-[15%]"
+                  class="platform-table-mobile-w-25 md:w-[15%]"
                   bandWidth={16}
                 >
                   Kind
@@ -511,7 +520,7 @@ export const KubernetesConfigTable: Component<{
                 <PlatformSortableTableHead
                   kind="text"
                   sort={sort}
-                  class="platform-table-mobile-w-15 md:w-[14%]"
+                  class="platform-table-mobile-w-25 md:w-[14%]"
                   bandWidth={19}
                 >
                   <PlatformResponsiveTableLabel compact="Data" full="Data shape" />
