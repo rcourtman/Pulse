@@ -17,11 +17,12 @@ import {
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { completeBuild } from './build-output-fixture.mjs';
-import { createCliRunner } from './cli-test-runner.mjs';
+import { createCliRunner, warmJsdomCompileCache } from './cli-test-runner.mjs';
 
 const repository = fileURLToPath(new URL('../../../', import.meta.url));
+const frontendRoot = path.join(repository, 'frontend-modern');
 const runNodeCli = createCliRunner();
 // Keep every invocation a fresh process running the real CLI/helper, but do
 // not recompile jsdom's identical dependency graph for every fixture. Node's
@@ -304,6 +305,10 @@ syncBuiltinESMExports();
     observer: path.join(f.root, 'observe-build-lock.mjs'),
   };
 }
+
+beforeAll(async () => {
+  await warmJsdomCompileCache(frontendRoot, childEnv);
+}, cliCaseTimeout);
 
 afterAll(() => {
   rmSync(compileCache, { recursive: true, force: true });

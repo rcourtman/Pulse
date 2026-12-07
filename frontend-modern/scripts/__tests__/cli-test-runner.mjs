@@ -2,12 +2,21 @@ import { execFile } from 'node:child_process';
 import os from 'node:os';
 
 const DEFAULT_MAX_BUFFER = 10 * 1024 * 1024;
+const JSDOM_WARMUP_SCRIPT = [
+  "import { JSDOM, VirtualConsole } from 'jsdom';",
+  'const dom = new JSDOM(',
+  '  \'<!doctype html><noscript><p></p></noscript><script type="importmap">{"integrity":{}}</script>\',',
+  '  { includeNodeLocations: true, virtualConsole: new VirtualConsole() },',
+  ');',
+  "dom.window.document.querySelectorAll('*');",
+  'dom.window.close();',
+].join('\n');
 
 export function defaultCliConcurrency() {
   const cpus = typeof os.availableParallelism === 'function'
     ? os.availableParallelism()
     : os.cpus().length;
-  return Math.max(2, Math.min(4, cpus || 2));
+  return Math.max(2, Math.min(3, cpus || 2));
 }
 
 function execNodeProcess(args, { cwd, env, timeout = 15_000, maxBuffer = DEFAULT_MAX_BUFFER }) {
@@ -37,6 +46,22 @@ function execNodeProcess(args, { cwd, env, timeout = 15_000, maxBuffer = DEFAULT
       },
     );
   });
+}
+
+// Populate NODE_COMPILE_CACHE once serially before concurrent tests spawn so
+// multiple children do not simultaneously compile and flush jsdom's lazy
+// module graph into an empty cache directory.
+export async function warmJsdomCompileCache(frontendRoot, env, timeout = 15_000) {
+  const result = await execNodeProcess(['--input-type=module', '-e', JSDOM_WARMUP_SCRIPT], {
+    cwd: frontendRoot,
+    env,
+    timeout,
+  });
+  if (result.error || result.signal || result.status !== 0) {
+    throw new Error(
+      `Failed to warm jsdom compile cache (status=${result.status}, signal=${result.signal}): ${result.stderr || result.error?.message || 'unknown error'}`,
+    );
+  }
 }
 
 // Bound simultaneous Node child processes per test file so concurrent CLI

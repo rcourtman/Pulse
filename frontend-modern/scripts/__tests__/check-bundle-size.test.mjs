@@ -6,10 +6,11 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
-import { afterAll, describe, expect, it } from 'vitest';
-import { createCliRunner } from './cli-test-runner.mjs';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { createCliRunner, warmJsdomCompileCache } from './cli-test-runner.mjs';
 
 const checker = fileURLToPath(new URL('../check-bundle-size.mjs', import.meta.url));
+const frontendRoot = path.resolve(path.dirname(checker), '..');
 const runNodeCli = createCliRunner();
 // Keep every invocation a fresh process running the real CLI, but do not
 // recompile jsdom's identical dependency graph for every fixture. Node's cache
@@ -113,6 +114,10 @@ async function withFixture(algorithmOrFn, maybeFn) {
     rmSync(f.root, { recursive: true, force: true });
   }
 }
+
+beforeAll(async () => {
+  await warmJsdomCompileCache(frontendRoot, childEnv);
+}, cliCaseTimeout);
 
 afterAll(() => {
   rmSync(compileCache, { recursive: true, force: true });
