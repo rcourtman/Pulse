@@ -640,7 +640,11 @@ export const TrueNASStorageTopologyTable: Component<{
             kind="numeric-value"
             sort={sort}
             sortKey={kindFilter() === 'disks' ? 'endurance' : 'disks'}
-            class="platform-table-mobile-w-15 md:w-[7%]"
+            class={
+              kindFilter() === 'disks'
+                ? 'platform-table-mobile-w-25 md:w-[10%]'
+                : 'platform-table-mobile-w-15 md:w-[7%]'
+            }
           >
             {kindFilter() === 'disks' ? 'Endurance' : 'Disks'}
           </PlatformSortableTableHead>
@@ -648,7 +652,11 @@ export const TrueNASStorageTopologyTable: Component<{
             kind="numeric-value"
             sort={sort}
             sortKey="temp"
-            class={`${kindFilter() === 'disks' ? 'table-cell' : 'hidden lg:table-cell'} md:w-[7%]`}
+            class={`${
+              kindFilter() === 'disks'
+                ? 'table-cell platform-table-mobile-w-20'
+                : 'hidden lg:table-cell'
+            } md:w-[7%]`}
           >
             Temp
           </PlatformSortableTableHead>
@@ -656,7 +664,9 @@ export const TrueNASStorageTopologyTable: Component<{
             kind="text"
             sort={sort}
             sortKey="health"
-            class="platform-table-phone-hidden md:w-[24%]"
+            class={`platform-table-phone-hidden ${
+              kindFilter() === 'disks' ? 'md:w-[21%]' : 'md:w-[24%]'
+            }`}
           >
             <PlatformResponsiveTableLabel compact="H" full="Health" />
           </PlatformSortableTableHead>

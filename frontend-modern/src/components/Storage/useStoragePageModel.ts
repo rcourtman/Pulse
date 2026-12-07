@@ -435,6 +435,7 @@ export const useStoragePageModel = (options: UseStoragePageModelOptions = {}) =>
     staleReadingsNotice,
     staleReadingsNoticeKind,
     clearPinnedSummaryScope,
+    clearStorageFilters,
     kioskMode,
     reconnect: reconnectSurface,
     storageGrowthBySeriesId,

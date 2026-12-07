@@ -93,7 +93,10 @@ import {
 import { formatStorageStaleLabel } from '@/features/storageBackups/storageStaleAge';
 import { useObservedElementWidth } from '@/hooks/useObservedElementWidth';
 import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
-import { PlatformWindowedRows } from '@/features/platformPage/sharedPlatformPage';
+import {
+  PlatformTableResetFiltersButton,
+  PlatformWindowedRows,
+} from '@/features/platformPage/sharedPlatformPage';
 import type { Alert } from '@/types/api';
 import type { Resource } from '@/types/resource';
 import type { StorageHealthFilter } from '@/features/storageBackups/models';
@@ -110,6 +113,7 @@ interface DiskListProps {
   nodes: Resource[];
   selectedNode: string | null;
   sourceFilter?: string;
+  sourceFilterLocked?: boolean;
   healthFilter?: StorageHealthFilter;
   roleFilter?: string;
   groupFilter?: string;
@@ -118,6 +122,8 @@ interface DiskListProps {
   highlightedSummarySeriesId?: string | null;
   onSelectedDiskChange: (diskId: string | null) => void;
   onHoverChange?: (diskId: string | null) => void;
+  hasActiveFilters?: boolean;
+  onResetFilters?: () => void;
 }
 
 // The disk table's columns: the colgroup below declares one <col> for each.
@@ -165,7 +171,7 @@ export const DiskList: Component<DiskListProps> = (props) => {
       hasPVENodes: model.hasPVENodes(),
       healthFilter: props.healthFilter ?? 'all',
       sourceFilterLabel:
-        props.sourceFilter && props.sourceFilter !== 'all'
+        !props.sourceFilterLocked && props.sourceFilter && props.sourceFilter !== 'all'
           ? getStorageSourceOption(props.sourceFilter).label
           : null,
       roleFilterLabel:
@@ -179,6 +185,18 @@ export const DiskList: Component<DiskListProps> = (props) => {
               ?.label ?? null)
           : null,
     });
+
+  const hasActiveFilter = () =>
+    props.hasActiveFilters !== undefined
+      ? Boolean(props.hasActiveFilters)
+      : Boolean(
+          props.searchTerm.trim() ||
+          props.selectedNode ||
+          (!props.sourceFilterLocked && props.sourceFilter && props.sourceFilter !== 'all') ||
+          (props.healthFilter && props.healthFilter !== 'all') ||
+          (props.roleFilter && props.roleFilter !== 'all') ||
+          (props.groupFilter && props.groupFilter !== 'all'),
+        );
 
   return (
     <div>
@@ -196,7 +214,14 @@ export const DiskList: Component<DiskListProps> = (props) => {
               {(message) => <p class={PHYSICAL_DISK_EMPTY_MESSAGE_CLASS}>{message}</p>}
             </For>
           </div>
-          <Show when={!props.searchTerm && (props.disks || []).length === 0}>
+          <Show when={hasActiveFilter() && props.onResetFilters}>
+            {(onReset) => (
+              <div class="mt-3 flex justify-center">
+                <PlatformTableResetFiltersButton onReset={onReset()} />
+              </div>
+            )}
+          </Show>
+          <Show when={!hasActiveFilter() && (props.disks || []).length === 0}>
             <Show
               when={emptyState().showRequirements}
               fallback={

@@ -1639,7 +1639,7 @@ describe('AgentsMachinesTable', () => {
     ) as HTMLElement;
     // 61°C is below the default critical level, so the red text comes from
     // the configured thresholds.
-    expect(within(trigger).getByText('61°C')).toHaveClass('text-red-600');
+    expect(within(trigger).getByText('61°C')).toHaveClass('text-red-700', 'dark:text-red-300');
   });
 
   it('shows a retained disk temperature as last known, never as a current reading', async () => {

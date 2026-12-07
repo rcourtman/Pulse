@@ -90,7 +90,7 @@ export const STORAGE_POOL_DETAIL_HISTORY_RANGE_OPTIONS: readonly {
 }));
 
 export function getZfsScanTextClass(): string {
-  return 'text-yellow-600 dark:text-yellow-400 italic';
+  return 'text-amber-700 dark:text-amber-300 italic';
 }
 
 export function getZfsErrorSummary(
@@ -102,7 +102,7 @@ export function getZfsErrorSummary(
 }
 
 export function getZfsErrorTextClass(): string {
-  return 'font-medium text-red-600 dark:text-red-400';
+  return 'font-medium text-red-700 dark:text-red-300';
 }
 
 export function resolveStoragePoolDetailChartTarget(
