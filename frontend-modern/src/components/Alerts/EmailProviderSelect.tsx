@@ -107,7 +107,7 @@ export function EmailProviderSelect(props: EmailProviderSelectProps) {
                 const provider = state.currentProvider();
                 if (provider) state.applyProviderDefaults(provider);
               }}
-              class="min-h-11 rounded-xs text-xs font-medium text-blue-600 hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0 dark:text-blue-400"
+              class="min-h-11 rounded-xs text-xs font-medium text-blue-700 hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0 dark:text-blue-300"
             >
               {ALERT_EMAIL_REAPPLY_DEFAULTS_LABEL}
             </button>
@@ -121,7 +121,7 @@ export function EmailProviderSelect(props: EmailProviderSelectProps) {
             type="button"
             aria-expanded={state.showInstructions()}
             onClick={state.toggleShowInstructions}
-            class="min-h-11 rounded-xs text-xs font-medium text-blue-600 hover:underline focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0 dark:text-blue-300"
+            class="min-h-11 rounded-xs text-xs font-medium text-blue-700 hover:underline focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0 dark:text-blue-300"
           >
             {getAlertEmailSetupInstructionsToggleLabel(state.showInstructions())}
           </button>
@@ -442,7 +442,7 @@ export function EmailProviderSelect(props: EmailProviderSelectProps) {
           onClick={props.onTest}
           disabled={props.testing || !props.config.enabled}
           aria-busy={Boolean(props.testing)}
-          class="min-h-11 rounded-sm border border-blue-500 px-3 py-1.5 text-xs font-medium text-blue-600 transition-colors hover:bg-blue-50 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-1 disabled:opacity-50 disabled:cursor-not-allowed sm:min-h-0 dark:border-blue-400 dark:text-blue-300 dark:hover:bg-blue-900/25 dark:focus-visible:ring-offset-surface"
+          class="min-h-11 rounded-sm border border-blue-500 px-3 py-1.5 text-xs font-medium text-blue-700 transition-colors hover:bg-blue-50 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-1 disabled:opacity-50 disabled:cursor-not-allowed sm:min-h-0 dark:border-blue-400 dark:text-blue-300 dark:hover:bg-blue-900/25 dark:focus-visible:ring-offset-surface"
         >
           {getAlertEmailTestButtonLabel(Boolean(props.testing))}
         </button>

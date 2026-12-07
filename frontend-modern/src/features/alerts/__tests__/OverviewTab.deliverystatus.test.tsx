@@ -109,8 +109,13 @@ describe('OverviewTab delivery status line', () => {
     render(() => <OverviewTab {...defaultProps({ activeAlerts })} />);
 
     await waitFor(() => {
-      expect(screen.getByText('Notifications are turned off')).toBeTruthy();
+      const attention = screen.getByText('Notifications are turned off');
+      expect(attention).toHaveClass('text-amber-700', 'dark:text-amber-300');
     });
+    expect(screen.getByRole('button', { name: 'Acknowledge' })).toHaveAttribute(
+      'aria-busy',
+      'false',
+    );
     expect(getDeliveryDiagnoses).toHaveBeenCalled();
   });
 

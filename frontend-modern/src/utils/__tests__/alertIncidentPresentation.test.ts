@@ -196,7 +196,7 @@ describe('alertIncidentPresentation', () => {
       'flex flex-wrap items-center gap-1.5 rounded-sm border border-border p-2',
     );
     expect(getAlertIncidentEventFilterLabelClass('compact')).toBe(
-      'uppercase tracking-wide text-[9px] text-muted',
+      'uppercase tracking-wide text-[11px] font-medium text-muted',
     );
     expect(getAlertIncidentEventFilterLabelClass('panel')).toBe(
       'mr-1 text-xs font-medium text-muted',

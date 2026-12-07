@@ -1,0 +1,64 @@
+{
+  "version": 1,
+  "base_sha": "ea3851381126fc190ed825919f787c0b5f329d78",
+  "verified_at": "2026-12-07T10:32:25Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Alerts/EmailProviderSelect.tsx",
+    "frontend-modern/src/components/Alerts/IncidentEventFilters.tsx",
+    "frontend-modern/src/components/Alerts/IncidentTimelinePanel.tsx",
+    "frontend-modern/src/components/Alerts/InvestigateAlertButton.tsx",
+    "frontend-modern/src/components/Alerts/WebhookConfigForm.tsx",
+    "frontend-modern/src/components/Alerts/WebhookConfigList.tsx",
+    "frontend-modern/src/features/alerts/AlertAppriseDestinationsSection.tsx",
+    "frontend-modern/src/features/alerts/AlertDestinationOffSummary.tsx",
+    "frontend-modern/src/features/alerts/AlertHistoryItemActions.tsx",
+    "frontend-modern/src/features/alerts/AlertOverviewAlertCard.tsx",
+    "frontend-modern/src/features/alerts/AlertPushDestinationsSection.tsx",
+    "frontend-modern/src/features/alerts/AlertResourceIncidentsPanel.tsx",
+    "frontend-modern/src/utils/alertIncidentPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Alerts/EmailProviderSelect.tsx": "19c747948f9ad6bbbcc23877bad692b116a2643d192e8128a473374e9fa14119",
+    "frontend-modern/src/components/Alerts/IncidentEventFilters.tsx": "3b878c50d5d1dbfc3e90e0afab1a341680e10a3a9c479dde231c28c74e11d3f8",
+    "frontend-modern/src/components/Alerts/IncidentTimelinePanel.tsx": "d2c82ab750823cebb6e7aca027c373a25cd6ec422df16014f5929fae4b011b7a",
+    "frontend-modern/src/components/Alerts/InvestigateAlertButton.tsx": "9e2c264e36a904cfa19fd07f0439a51aed2dc849327120ba7be7541f46cb2e5f",
+    "frontend-modern/src/components/Alerts/WebhookConfigForm.tsx": "7e455ca7f260f858bb5725859713ef7a2c1bb8b3c08b50ebc2c3117b0d70c6e4",
+    "frontend-modern/src/components/Alerts/WebhookConfigList.tsx": "afc6e51056e91887b13f5a27a677c0506fc719e87e073bb3a94449627051ac53",
+    "frontend-modern/src/features/alerts/AlertAppriseDestinationsSection.tsx": "7083f72a3f8e54e8196bec30c4d7e97e4c513bcbd101a272f3790c597f066332",
+    "frontend-modern/src/features/alerts/AlertDestinationOffSummary.tsx": "e766ae894ddd844a0dcba592d7bdcc3a768532ea48abc851527606df56e582d2",
+    "frontend-modern/src/features/alerts/AlertHistoryItemActions.tsx": "3418ee10205ff9b10d1de921ee78893841a8035ec8ef5361dad95ab35b11901b",
+    "frontend-modern/src/features/alerts/AlertOverviewAlertCard.tsx": "0266caac4acdeffe4b4833bc237fd93f21da5d891a4e37e40b42eb1f57203a4b",
+    "frontend-modern/src/features/alerts/AlertPushDestinationsSection.tsx": "d5ff45dfb72f2a2bfdf8dac1542c3c157c3ac37059ad3852c22159a1a9507eb6",
+    "frontend-modern/src/features/alerts/AlertResourceIncidentsPanel.tsx": "d7971def3f5529bfbdb91599d4c87b048acb7dcab2c9399d7b65f665686b58b8",
+    "frontend-modern/src/utils/alertIncidentPresentation.ts": "e621570239cc90442887be68a83216ea88c8230fcbcf47679c2f966b62230ce8"
+  },
+  "routes": [
+    "/alerts/overview",
+    "/alerts/history",
+    "/alerts/notifications"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 900
+    }
+  ],
+  "states": [
+    "Matched before (ea38513811) vs after production Vite builds served over localhost in headless Chromium (pulse-worker-browser) with seeded Alerts/Notifications fixture data and mocked WebSocket initialState; 32 PNG captures (4 pairs x 2 viewports x 2 themes) with 0 console errors, 0 page errors, 0px horizontal overflow, and 32/32 theme matches",
+    "Pair 1 (/alerts/overview): active Critical alert delivery-attention status upgraded from rgb(217, 119, 6) light / rgb(251, 191, 36) dark to WCAG AA rgb(180, 83, 9) light / rgb(252, 211, 77) dark; Snoozed expiry and Have Patrol investigate button upgraded to rgb(29, 78, 216) light / rgb(147, 197, 253) dark; Acknowledge carries aria-busy",
+    "Pair 2 (/alerts/overview expanded IncidentTimelinePanel): IncidentEventFilters carries role=group and aria-pressed on All/None quick filters; Timeline toggle exposes aria-expanded; filtered zero-match empty state renders inline Show all events button (44px on 390px phone) that restores all 3 events on click (4/4 viewport/theme combinations); Save Note carries aria-busy",
+    "Pair 3 (/alerts/history AlertResourceIncidentsPanel): eliminated duplicate filtered empty-state sentence when expanded (0/8 events in summary row + single empty message with inline Show all events recovery button, 44px on 390px phone); clicking Show all events restores all 8 events (4/4 combinations); Refresh carries aria-busy; Show all 8 events upgraded to WCAG AA blue-700/blue-300; compact FILTERS label widened from 9px to 11px",
+    "Pair 4 (/alerts/notifications): Open Pulse Mobile settings link height raised from 20px to 44px on 390px phones with focus-visible ring and WCAG AA blue-700/blue-300; Show settings, Edit webhook, Send test email, and Reapply defaults upgraded to WCAG AA rgb(29, 78, 216) light / rgb(147, 197, 253) dark"
+  ],
+  "interactions": [
+    "Clicked More -> Timeline on active Critical alert card, clicked None to reach filtered empty state, clicked inline Show all events and confirmed timeline events restored across 1440x900 and 390x900 in light and dark themes",
+    "Opened Resource incidents from /alerts/history (desktop inline table row and mobile investigation drawer), expanded Events (8), clicked None to verify single empty-state message and inline Show all events button, clicked Show all events and confirmed all 8 events restored across all 4 viewport/theme combinations",
+    "Navigated to /alerts/notifications, verified Webhook Edit, Email Reapply defaults and Send test email, Apprise Show settings, and Mobile Push settings link colors and mobile touch height",
+    "Visually inspected matched before and after PNG captures pixel-by-pixel via native image reading"
+  ]
+}

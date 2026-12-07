@@ -1,6 +1,6 @@
 import { Show, createMemo, type Accessor } from 'solid-js';
 import type { Incident } from '@/types/api';
-import { filterIncidentEvents } from '@/features/alerts/types';
+import { filterIncidentEvents, INCIDENT_EVENT_TYPES } from '@/features/alerts/types';
 import { IncidentEventFilters } from '@/components/Alerts/IncidentEventFilters';
 import { IncidentTimelineEventCard } from '@/components/Alerts/IncidentTimelineEventCard';
 import { Button } from '@/components/shared/Button';
@@ -69,7 +69,7 @@ export function IncidentTimelinePanel(props: IncidentTimelinePanelProps) {
           <Button
             variant="ghost"
             size="sm"
-            class="text-blue-600 hover:underline dark:text-blue-400"
+            class="text-blue-700 hover:underline dark:text-blue-300"
             onClick={() => props.onRetry()}
           >
             {getAlertTimelineFailureState().actionLabel}
@@ -161,7 +161,16 @@ export function IncidentTimelinePanel(props: IncidentTimelinePanelProps) {
                 </div>
               </Show>
               <Show when={events().length > 0 && filteredEvents().length === 0}>
-                <p class="text-xs text-muted">{getAlertTimelineFilterEmptyState().text}</p>
+                <div class="flex flex-wrap items-center gap-2">
+                  <p class="text-xs text-muted">{getAlertTimelineFilterEmptyState().text}</p>
+                  <button
+                    type="button"
+                    class="inline-flex min-h-11 items-center rounded-md border border-border bg-surface px-2.5 py-1 text-xs font-medium text-blue-700 transition-colors hover:bg-surface-hover focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0 dark:text-blue-300"
+                    onClick={() => props.setFilters(new Set(INCIDENT_EVENT_TYPES))}
+                  >
+                    Show all events
+                  </button>
+                </div>
               </Show>
               <Show when={events().length === 0}>
                 <p class="text-xs text-muted">{getAlertTimelineEmptyState().text}</p>
@@ -182,6 +191,7 @@ export function IncidentTimelinePanel(props: IncidentTimelinePanelProps) {
                     size="sm"
                     class={getAlertIncidentNoteSaveButtonClass()}
                     disabled={props.noteSaving() || !props.noteDraft().trim()}
+                    aria-busy={props.noteSaving()}
                     onClick={() => props.onSaveNote()}
                   >
                     {getAlertTimelineSaveNoteLabel(props.noteSaving())}

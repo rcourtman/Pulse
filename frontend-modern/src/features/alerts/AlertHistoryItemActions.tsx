@@ -20,7 +20,7 @@ type AlertHistoryAlert = ReturnType<AlertHistoryState['groupedAlerts']>[number][
 const ALERT_HISTORY_ICON_ACTION_CLASS =
   'inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-border bg-surface text-muted transition-colors hover:bg-surface-hover hover:text-base-content focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500';
 const ALERT_HISTORY_TEXT_ACTION_CLASS =
-  'rounded-md border border-border px-2 py-1 text-[10px] text-muted hover:bg-surface-hover';
+  'rounded-md border border-border px-2 py-1 text-xs text-muted hover:bg-surface-hover focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500';
 
 interface AlertHistoryItemActionsProps {
   alert: AlertHistoryAlert;

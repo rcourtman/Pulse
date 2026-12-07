@@ -36,23 +36,38 @@ export function IncidentEventFilters(props: IncidentEventFiltersProps) {
     { id: 'none', label: () => getAlertTimelineQuickFilterLabel('none') },
   ] as const;
 
+  const allSelected = () => INCIDENT_EVENT_TYPES.every((type) => props.filters().has(type));
+  const noneSelected = () => props.filters().size === 0;
+
   return (
-    <div class={getAlertIncidentEventFilterContainerClass(props.variant)}>
+    <div
+      role="group"
+      aria-label="Filter timeline events"
+      class={getAlertIncidentEventFilterContainerClass(props.variant)}
+    >
       <span class={getAlertIncidentEventFilterLabelClass(props.variant)}>
         {getAlertTimelineFilterLabel(props.variant)}
       </span>
       <For each={props.showQuickSelection ? quickSelectionActions : []}>
-        {(action) => (
-          <button
-            type="button"
-            class={`${getAlertIncidentEventFilterActionButtonClass()} min-h-11 text-[10px] font-medium focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0`}
-            onClick={() =>
-              props.setFilters(action.id === 'all' ? new Set(INCIDENT_EVENT_TYPES) : new Set())
-            }
-          >
-            {action.label()}
-          </button>
-        )}
+        {(action) => {
+          const isActive = () => (action.id === 'all' ? allSelected() : noneSelected());
+          return (
+            <button
+              type="button"
+              aria-pressed={isActive()}
+              class={`${
+                isActive()
+                  ? getAlertIncidentEventFilterChipClass(true, props.variant)
+                  : getAlertIncidentEventFilterActionButtonClass()
+              } min-h-11 text-[10px] font-medium focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0`}
+              onClick={() =>
+                props.setFilters(action.id === 'all' ? new Set(INCIDENT_EVENT_TYPES) : new Set())
+              }
+            >
+              {action.label()}
+            </button>
+          );
+        }}
       </For>
       <For each={INCIDENT_EVENT_TYPES}>
         {(type) => {

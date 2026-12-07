@@ -484,7 +484,7 @@ export function AlertOverviewAlertCard(props: AlertOverviewAlertCardProps) {
                   <span
                     class={
                       deliveryStatusLine()?.tone === 'attention'
-                        ? 'text-xs text-amber-600 dark:text-amber-400'
+                        ? 'text-xs text-amber-700 dark:text-amber-300'
                         : 'text-xs text-muted'
                     }
                     title={deliveryDiagnosis()?.message}
@@ -494,7 +494,7 @@ export function AlertOverviewAlertCard(props: AlertOverviewAlertCardProps) {
                 </Show>
                 <Show when={snoozedUntil()}>
                   {(expires) => (
-                    <time dateTime={expires().raw} class="text-xs text-blue-600 dark:text-blue-400">
+                    <time dateTime={expires().raw} class="text-xs text-blue-700 dark:text-blue-300">
                       {getAlertOverviewSnoozedUntilLabel(expires().formatted)}
                     </time>
                   )}
@@ -508,6 +508,7 @@ export function AlertOverviewAlertCard(props: AlertOverviewAlertCardProps) {
             type="button"
             class={getAlertOverviewPrimaryActionClass(props.alert.acknowledged)}
             disabled={processing()}
+            aria-busy={processing()}
             onClick={async (e) => {
               e.preventDefault();
               e.stopPropagation();
@@ -555,6 +556,7 @@ export function AlertOverviewAlertCard(props: AlertOverviewAlertCardProps) {
           <button
             type="button"
             class={getAlertOverviewSecondaryActionClass()}
+            aria-expanded={timelineOpen()}
             onClick={() => {
               void props.timelineState.toggleIncidentTimeline(
                 alertKey(),
