@@ -362,15 +362,16 @@ test_go_module_security_dependency_floors() {
 }
 
 # The metrics and alerting stores run on the pure-Go SQLite driver, so a
-# downgrade past the qualified storage release would silently drop the
-# upstream journal-rollback corruption fix. Keep the driver and the libc
-# version it requires aligned as floors, not pins.
+# downgrade past the qualified storage release would silently drop upstream
+# journal-rollback corruption and context-cancellation fixes for busy waits
+# and transaction commits. Keep the driver and the libc version it requires
+# aligned as floors, not pins.
 test_go_storage_dependency_integrity_floor() {
   local output
   output="$(cd "${ROOT_DIR}" && go list -m modernc.org/sqlite modernc.org/libc)"
 
-  assert_module_at_least "Go storage floor keeps sqlite past the journal-rollback corruption fix" "${output}" "modernc.org/sqlite" "v1.59.0"
-  assert_module_at_least "Go storage floor keeps libc aligned with the pinned sqlite driver" "${output}" "modernc.org/libc" "v1.75.7"
+  assert_module_at_least "Go storage floor keeps sqlite past the journal-rollback and cancellation fixes" "${output}" "modernc.org/sqlite" "v1.64.0"
+  assert_module_at_least "Go storage floor keeps libc aligned with the pinned sqlite driver" "${output}" "modernc.org/libc" "v1.80.1"
 }
 
 # Kubernetes publishes these generated APIs as a coordinated release. A grouped

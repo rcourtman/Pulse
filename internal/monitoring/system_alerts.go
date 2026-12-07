@@ -8,6 +8,7 @@ import (
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/alerts"
 	"github.com/rcourtman/pulse-go-rewrite/internal/notifications"
+	pkgmetrics "github.com/rcourtman/pulse-go-rewrite/pkg/metrics"
 )
 
 // notificationDeliveryCheckInterval throttles the delivery-health evaluation.
@@ -15,6 +16,80 @@ import (
 // seconds, and reading queue health costs a SQLite query, so the check runs on
 // a slower cadence than polling.
 const notificationDeliveryCheckInterval = 5 * time.Minute
+
+// metricsPersistenceCheckInterval is how often the monitor evaluates zero-SQL
+// metrics ingestion health and projects the metrics-persistence system alert.
+const metricsPersistenceCheckInterval = 30 * time.Second
+
+func (m *Monitor) runPeriodicMetricsPersistenceChecks(ctx context.Context, interval time.Duration) {
+	if interval <= 0 {
+		interval = metricsPersistenceCheckInterval
+	}
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case now := <-ticker.C:
+			if ctx.Err() != nil {
+				return
+			}
+			m.evaluateMetricsPersistence(now)
+		}
+	}
+}
+
+// evaluateMetricsPersistence raises or clears the metrics-persistence system
+// alert using the store's zero-SQL IngestionHealth snapshot. It runs regardless
+// of whether an external dead-man watchdog is configured and clears once
+// writes have recovered cleanly.
+func (m *Monitor) evaluateMetricsPersistence(now time.Time) {
+	if m == nil {
+		return
+	}
+	store := m.GetMetricsStore()
+	alertManager := m.GetAlertManager()
+	if store == nil || alertManager == nil {
+		return
+	}
+
+	health := store.IngestionHealth()
+	if !health.WriteStalled {
+		if health.ConsecutiveWriteErrors == 0 {
+			alertManager.ClearSystemAlert(alerts.MetricsPersistenceAlertType)
+		}
+		return
+	}
+
+	alertManager.RaiseSystemAlert(alerts.SystemAlertInput{
+		Type:        alerts.MetricsPersistenceAlertType,
+		Level:       alerts.AlertLevelWarning,
+		Message:     metricsPersistenceAlertMessage(health),
+		Fingerprint: "stalled",
+		Metadata: map[string]interface{}{
+			"activeWritePhase":          health.ActiveWritePhase,
+			"writeStallDurationSeconds": int64(health.WriteStallDurationSeconds),
+			"writeQueueDepth":           health.WriteQueueDepth,
+			"writeQueueCapacity":        health.WriteQueueCapacity,
+			"droppedBatches":            health.DroppedBatches,
+			"consecutiveWriteErrors":    health.ConsecutiveWriteErrors,
+			"lastWriteError":            health.LastWriteError,
+		},
+	})
+}
+
+func metricsPersistenceAlertMessage(health pkgmetrics.IngestionHealth) string {
+	base := "Metrics history is not being saved. Historical charts may have gaps until writes recover. Check server storage and the Pulse logs."
+	if health.DroppedBatches == 1 {
+		return fmt.Sprintf("%s 1 write batch has been dropped (queue %d/%d).", base, health.WriteQueueDepth, health.WriteQueueCapacity)
+	}
+	if health.DroppedBatches > 1 {
+		return fmt.Sprintf("%s %d write batches have been dropped (queue %d/%d).", base, health.DroppedBatches, health.WriteQueueDepth, health.WriteQueueCapacity)
+	}
+	return base
+}
 
 func (m *Monitor) runPeriodicNotificationDeliveryChecks(ctx context.Context, ticks <-chan struct{}) {
 	for {

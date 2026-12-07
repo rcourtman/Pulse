@@ -2467,6 +2467,9 @@ func (m *Monitor) Start(ctx context.Context, wsHub *websocket.Hub) {
 	alertChecks.Go(func() {
 		m.runPeriodicNotificationDeliveryChecks(periodicAlertsCtx, deliveryHealthTicks)
 	})
+	alertChecks.Go(func() {
+		m.runPeriodicMetricsPersistenceChecks(periodicAlertsCtx, metricsPersistenceCheckInterval)
+	})
 
 	// Read and apply connection snapshots in one worker. If a pass stalls,
 	// later ticks can request one fresh read, but cannot overtake its results

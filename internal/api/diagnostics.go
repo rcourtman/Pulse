@@ -194,6 +194,7 @@ type MetricsStoreDiagnostic struct {
 	Enabled                   bool     `json:"enabled"`
 	Status                    string   `json:"status"`
 	DBSize                    int64    `json:"dbSize,omitempty"`
+	CountsAvailable           bool     `json:"countsAvailable"`
 	RawCount                  int64    `json:"rawCount,omitempty"`
 	MinuteCount               int64    `json:"minuteCount,omitempty"`
 	HourlyCount               int64    `json:"hourlyCount,omitempty"`
@@ -205,6 +206,7 @@ type MetricsStoreDiagnostic struct {
 	DroppedBatches            int64    `json:"droppedBatches,omitempty"`
 	WriteStalled              bool     `json:"writeStalled,omitempty"`
 	WriteStallDurationSeconds float64  `json:"writeStallDurationSeconds,omitempty"`
+	ActiveWritePhase          string   `json:"activeWritePhase,omitempty"`
 	ConsecutiveWriteErrors    int64    `json:"consecutiveWriteErrors,omitempty"`
 	Notes                     []string `json:"notes"`
 	Error                     string   `json:"error,omitempty"`
@@ -375,7 +377,11 @@ func buildMetricsStoreDiagnostic(monitor *monitoring.Monitor) *MetricsStoreDiagn
 	switch {
 	case stats.WriteStalled:
 		status = "stalled"
-		notes = append(notes, fmt.Sprintf("Metrics write worker has been stalled for %ds (queue %d/%d)", int(stats.WriteStallDurationSeconds), stats.WriteQueueDepth, stats.WriteQueueCapacity))
+		if stats.ActiveWritePhase != "" {
+			notes = append(notes, fmt.Sprintf("Metrics write worker has been stalled in %s for %ds (queue %d/%d)", stats.ActiveWritePhase, int(stats.WriteStallDurationSeconds), stats.WriteQueueDepth, stats.WriteQueueCapacity))
+		} else {
+			notes = append(notes, fmt.Sprintf("Metrics write worker has been stalled for %ds (queue %d/%d)", int(stats.WriteStallDurationSeconds), stats.WriteQueueDepth, stats.WriteQueueCapacity))
+		}
 		if stats.LastWriteError != "" {
 			errMsg = stats.LastWriteError
 		} else {
@@ -385,9 +391,8 @@ func buildMetricsStoreDiagnostic(monitor *monitoring.Monitor) *MetricsStoreDiagn
 		status = "degraded"
 		notes = append(notes, fmt.Sprintf("Metrics store has %d consecutive write errors", stats.ConsecutiveWriteErrors))
 		errMsg = stats.LastWriteError
-	case stats.DroppedBatches > 0:
-		status = "degraded"
-		notes = append(notes, fmt.Sprintf("Metrics store dropped %d write batches under queue saturation", stats.DroppedBatches))
+	case !stats.CountsAvailable:
+		notes = append(notes, "Metrics row counts by tier are temporarily unavailable")
 	case total == 0 && stats.BufferSize > 0:
 		status = "buffering"
 		notes = append(notes, "Metrics are buffered but not yet flushed")
@@ -396,14 +401,19 @@ func buildMetricsStoreDiagnostic(monitor *monitoring.Monitor) *MetricsStoreDiagn
 		notes = append(notes, "No historical metrics written yet")
 	}
 
-	if stats.WriteStalled && stats.DroppedBatches > 0 {
-		notes = append(notes, fmt.Sprintf("Metrics store dropped %d write batches while stalled", stats.DroppedBatches))
+	if stats.DroppedBatches > 0 {
+		if stats.WriteStalled || stats.ConsecutiveWriteErrors > 0 {
+			notes = append(notes, fmt.Sprintf("Metrics store dropped %d write batches during the current write disruption", stats.DroppedBatches))
+		} else {
+			notes = append(notes, fmt.Sprintf("Metrics store is healthy now, with %d write batches dropped earlier since startup", stats.DroppedBatches))
+		}
 	}
 
 	return &MetricsStoreDiagnostic{
 		Enabled:                   true,
 		Status:                    status,
 		DBSize:                    stats.DBSize,
+		CountsAvailable:           stats.CountsAvailable,
 		RawCount:                  stats.RawCount,
 		MinuteCount:               stats.MinuteCount,
 		HourlyCount:               stats.HourlyCount,
@@ -415,6 +425,7 @@ func buildMetricsStoreDiagnostic(monitor *monitoring.Monitor) *MetricsStoreDiagn
 		DroppedBatches:            stats.DroppedBatches,
 		WriteStalled:              stats.WriteStalled,
 		WriteStallDurationSeconds: stats.WriteStallDurationSeconds,
+		ActiveWritePhase:          stats.ActiveWritePhase,
 		ConsecutiveWriteErrors:    stats.ConsecutiveWriteErrors,
 		Notes:                     notes,
 		Error:                     errMsg,
