@@ -716,6 +716,69 @@ class SecurityDocsTest(unittest.TestCase):
             with self.subTest(marker=marker):
                 self.assertIn(marker, presentation_ts)
 
+    def test_export_contents_and_org_bound_token_boundaries_match_source(self):
+        source = DOC.read_text(encoding="utf-8")
+        self.assertEqual(
+            DOC.read_bytes(),
+            (ROOT / "frontend-modern/public/docs/SECURITY.md").read_bytes(),
+        )
+        guide = " ".join(source.split())
+
+        for phrase in (
+            "SSO provider configuration (including client secrets)",
+            "API-token records",
+            "Apprise and external dead-man watchdog settings",
+            "alert rules, overrides, intent policies and schedules",
+            "guest metadata",
+            "TrueNAS, vSphere, and Machine Availability connections",
+            '"accessCredentialsRestored": false',
+            "Organization binding boundary:",
+            "POST /api/security/reset-lockout",
+            "/api/security/tokens",
+            "/api/security/sso/providers",
+            "/api/system/settings/update",
+            "/api/logs/level",
+            "/api/updates/status",
+            "/api/settings/relay",
+            "instance-wide (unbound or `default`-bound) `settings:write` token",
+            "Tokens bound to a non-default organization are refused with HTTP `403`.",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, guide)
+
+        export_go = (ROOT / "internal/config/export.go").read_text(encoding="utf-8")
+        for marker in (
+            'AlertIntent   *alerts.AlertIntentPolicyDocument `json:"alertIntentPolicies,omitempty"`',
+            'Apprise       notifications.AppriseConfig       `json:"apprise"`',
+            'DeadMan       notifications.DeadManConfig       `json:"deadMan"`',
+            'GuestMetadata map[string]*GuestMetadata         `json:"guestMetadata,omitempty"`',
+            'SSO           *SSOConfig                        `json:"sso,omitempty"`',
+            'APITokens     []APITokenRecord                  `json:"apiTokens,omitempty"`',
+        ):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, export_go)
+
+        export_handler = (
+            ROOT / "internal/api/configapi/config_export_import_handlers.go"
+        ).read_text(encoding="utf-8")
+        self.assertIn('"accessCredentialsRestored": !keepAccessCredentials', export_handler)
+
+        org_bound_test = (
+            ROOT / "internal/api/org_bound_token_authority_test.go"
+        ).read_text(encoding="utf-8")
+        for route in (
+            '"/api/system/settings/update"',
+            '"/api/system/settings"',
+            '"/api/security/sso/providers"',
+            '"/api/security/tokens"',
+            '"/api/security/reset-lockout"',
+            '"/api/logs/level"',
+            '"/api/updates/status"',
+            '"/api/settings/relay"',
+        ):
+            with self.subTest(route=route):
+                self.assertIn(route, org_bound_test)
+
 
 if __name__ == "__main__":
     unittest.main()
