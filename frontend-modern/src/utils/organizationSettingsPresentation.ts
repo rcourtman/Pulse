@@ -3,7 +3,7 @@ import { formatOrgDate } from '@/utils/orgUtils';
 
 export const ORGANIZATION_SETTINGS_UNAVAILABLE_MESSAGE =
   'Organization settings are not available on this server.';
-export const ORGANIZATION_SETTINGS_UNAVAILABLE_CLASS = 'p-4 text-sm text-slate-500';
+export const ORGANIZATION_SETTINGS_UNAVAILABLE_CLASS = 'p-4 text-sm text-muted';
 export const ORGANIZATION_ACCESS_UNCONFIRMED_CHANGE_MESSAGE =
   'The last access change could not be confirmed. Reload saved access before making another change.';
 export const ORGANIZATION_ACCESS_RELOAD_LABEL = 'Reload access';

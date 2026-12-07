@@ -299,4 +299,38 @@ describe('TokenRevealDialog', () => {
     await vi.advanceTimersByTimeAsync(1400);
     expect(screen.getByRole('button', { name: 'Copy token' })).toBeInTheDocument();
   });
+
+  it('meets WCAG AA CTA contrast, focus-ring, touch-target, and live-status accessibility requirements', async () => {
+    const settle = deferredCopy();
+    render(() => <TokenRevealDialog />);
+    reveal();
+
+    const dialog = await screen.findByRole('dialog');
+    const copyButton = within(dialog).getByRole('button', { name: 'Copy token' });
+    const closeButton = within(dialog).getByRole('button', { name: 'Close token dialog' });
+    const dismissButton = within(dialog).getByRole('button', { name: 'Dismiss' });
+
+    expect(copyButton).toHaveClass('bg-green-700', 'min-h-11', 'focus-visible:ring-2');
+    expect(copyButton).not.toHaveClass('bg-green-600');
+    expect(closeButton).toHaveClass('min-h-11', 'min-w-11', 'focus-visible:ring-2');
+    expect(dismissButton).toHaveClass('min-h-11', 'focus-visible:ring-2');
+    expect(dialog.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
+
+    const status = within(dialog).getByRole('status');
+    expect(status).toHaveTextContent('');
+
+    fireEvent.click(copyButton);
+    const pendingButton = within(dialog).getByRole('button', { name: 'Copying…' });
+    expect(pendingButton).toHaveAttribute('aria-busy', 'true');
+
+    settle(true);
+    await waitFor(() =>
+      expect(within(dialog).getByRole('button', { name: 'Copied!' })).toBeEnabled(),
+    );
+    expect(within(dialog).getByRole('button', { name: 'Copied!' })).toHaveAttribute(
+      'aria-busy',
+      'false',
+    );
+    expect(status).toHaveTextContent('Token copied to clipboard.');
+  });
 });

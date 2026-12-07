@@ -1,0 +1,49 @@
+{
+  "version": 1,
+  "base_sha": "411ac69f658cc59878fb402cc3928d71a433ec84",
+  "verified_at": "2026-12-07T15:16:44Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/NoOrganizationAccess.tsx",
+    "frontend-modern/src/components/OrgSwitcher.tsx",
+    "frontend-modern/src/components/SSOReturnError.tsx",
+    "frontend-modern/src/components/TokenRevealDialog.tsx",
+    "frontend-modern/src/utils/organizationSettingsPresentation.ts",
+    "frontend-modern/src/utils/securityScorePresentation.ts",
+    "frontend-modern/src/utils/ssoProviderPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/NoOrganizationAccess.tsx": "24f3790f26656ef7452daa239e74941a98670a7608f71176b9f1a17c9b71c1a3",
+    "frontend-modern/src/components/OrgSwitcher.tsx": "eceda4aa4b49cf223a0ae50c3447e38c1fa5e0111fb1d57442067e84b9999a8a",
+    "frontend-modern/src/components/SSOReturnError.tsx": "70cb7cf5951da32e07aa47f095e279df0b553865cb7c965956a8f5db3751cfb7",
+    "frontend-modern/src/components/TokenRevealDialog.tsx": "210a6197cc6e5eb6f4c867dd8868780728aa321e1ac88502fbd7be473ddcadc0",
+    "frontend-modern/src/utils/organizationSettingsPresentation.ts": "34ec05244889397b2ce1eae41f30e67b3775f25c167e8c8d316bf2ee8dc8a300",
+    "frontend-modern/src/utils/securityScorePresentation.ts": "e8c559c4864ac0b1a2ac5eeff5f223a3437e1e25a5caa8912d6796bec6d2db00",
+    "frontend-modern/src/utils/ssoProviderPresentation.ts": "e33a57dbe57f451d72249e674e314c75a5c759a1afd40dbd7558db9562c159ed"
+  },
+  "routes": [
+    "/settings/security",
+    "/settings/sso",
+    "/settings/organizations",
+    "/login"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 900
+    }
+  ],
+  "states": [
+    "Comparable before (411ac69f65) and after builds verified in headless Chromium 141.0.7390.37 via pulse-worker-browser across 1440x900 desktop and 390x900 mobile in light and dark themes (8 matched before/after pairs = 16 captures, all visually inspected, 0 page errors, 0px horizontal overflow)",
+    "TokenRevealDialog (light and dark, desktop and phone): Copy token CTA contrast upgraded 3.30:1 -> 5.02:1 (bg-green-700 text-white) with visible offset focus ring, phone touch targets raised to 44px across Copy token (36px -> 44px), Close (24px -> 44px), and Dismiss (38px -> 44px), decorative SVG marked aria-hidden=true, and in-dialog role=status polite live region announces Token copied to clipboard. on copy",
+    "SSOReturnError, ssoProviderPresentation, securityScorePresentation, organizationSettingsPresentation, NoOrganizationAccess, and OrgSwitcher (light and dark, desktop and phone): Login-mode SSOReturnError contrast 4.41:1 -> 5.91:1 (light), SSO test-failure error 4.41:1 -> 5.91:1 (light) / 5.12:1 -> 7.45:1 (dark), expired SAML cert badge 3.95:1 -> 5.30:1 (light) / 5.12:1 -> 7.45:1 (dark), unavailable organization settings copy 3.07:1 -> 9.85:1 (dark) / 4.76:1 -> 7.58:1 (light), SecurityPostureSummary Critical label 4.28:1 -> 5.72:1 (light) / 5.78:1 -> 8.23:1 (dark), invitation load error 4.83:1 -> 6.47:1 (light) / 5.29:1 -> 7.71:1 (dark), and OrgSwitcher loading spinner respects prefers-reduced-motion (motion-safe:animate-spin text-muted)"
+  ],
+  "interactions": [
+    "Focused Copy token via keyboard in TokenRevealDialog across desktop/mobile and light/dark themes to verify visible offset focus ring, clicked Copy token to confirm Copied! button state and in-dialog role=status announcement (Token copied to clipboard.), then triggered clipboard failure to verify inline role=alert error and Select token text fallback button",
+    "Clicked Retry organization list in OrgSwitcher unavailable-list recovery mode across desktop/mobile and light/dark themes to confirm retry handler increments count, and reloaded NoOrganizationAccess against a mocked HTTP 500 invitation response to verify WCAG AA error contrast and 44px mobile Retry invitations touch target"
+  ]
+}
