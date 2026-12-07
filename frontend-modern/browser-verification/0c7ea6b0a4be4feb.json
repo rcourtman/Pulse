@@ -1,0 +1,68 @@
+{
+  "version": 1,
+  "base_sha": "510479d7fd8063aa2364a17c811ef7294003f054",
+  "verified_at": "2026-12-07T20:48:05Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/patrol/ApprovalBanner.tsx",
+    "frontend-modern/src/components/patrol/ApprovalSection.tsx",
+    "frontend-modern/src/components/patrol/InvestigationSection.tsx",
+    "frontend-modern/src/components/patrol/RunHistoryPanel.tsx",
+    "frontend-modern/src/components/patrol/RunToolCallTrace.tsx",
+    "frontend-modern/src/features/patrol/PatrolIntelligenceHeader.tsx",
+    "frontend-modern/src/features/patrol/PatrolObjectivesPanel.tsx",
+    "frontend-modern/src/features/patrol/PatrolRecentWorkPanel.tsx",
+    "frontend-modern/src/features/patrol/PatrolWeeklyDigestCard.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/patrol/ApprovalBanner.tsx": "81b1093abb76bdd6c5ea802b587edc3b74369a4296dd659f5f87d61854ff0536",
+    "frontend-modern/src/components/patrol/ApprovalSection.tsx": "a20cce1df861a3f483ef53c72d0bd04cadc644742bd98c630a9ad6099f61235a",
+    "frontend-modern/src/components/patrol/InvestigationSection.tsx": "3360a29a356fce1029a30f8273750ac8571328b7a1ad4e7cdeac55d231aac7f5",
+    "frontend-modern/src/components/patrol/RunHistoryPanel.tsx": "429dd016e3255809458fa1d1f0e350ce3fff46a3d57bedf4d25a994e74cd6f69",
+    "frontend-modern/src/components/patrol/RunToolCallTrace.tsx": "1f0cba2b43cba20f8dfdf9c83a494ddaa5efd631f10bef51780014ed85b39d42",
+    "frontend-modern/src/features/patrol/PatrolIntelligenceHeader.tsx": "f3385d5b45d4f37d778cf5d28a76b4dbda705a62d0da7e95344ede5856aef793",
+    "frontend-modern/src/features/patrol/PatrolObjectivesPanel.tsx": "ad41b5e175926d1a7fbfc254784e60b9ab8a1d9dc50ac9bf51fa060ad760618b",
+    "frontend-modern/src/features/patrol/PatrolRecentWorkPanel.tsx": "ca2cec5037d0f91c4d77e6f82512ba12108853d192a91a9698e327a31de27ed5",
+    "frontend-modern/src/features/patrol/PatrolWeeklyDigestCard.tsx": "cb2a22b139f5e6a85f7d464ea2aa6b1e07e9723377db4d3f002d8af131e63f8c"
+  },
+  "routes": [
+    "/patrol/protection",
+    "/patrol/activity"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900,
+      "theme": "light"
+    },
+    {
+      "width": 1440,
+      "height": 900,
+      "theme": "dark"
+    },
+    {
+      "width": 390,
+      "height": 900,
+      "theme": "light"
+    },
+    {
+      "width": 390,
+      "height": 900,
+      "theme": "dark"
+    }
+  ],
+  "states": [
+    "Verified matched before/after Vite builds across desktop (1440x900) and mobile (390x900) in light and dark themes on /patrol/protection: replaced native window.confirm objective deletion with inline two-step confirmation (Stop watching this outcome? + Confirm delete / Cancel) with 44px mobile touch targets and explicit type=button on Check now.",
+    "Verified matched before/after /patrol/activity error recovery on PatrolWeeklyDigestCard and PatrolRecentWorkPanel: HTTP 503 renders role=alert error banners with inline Retry controls that reload data cleanly.",
+    "Verified matched before/after ApprovalSection failed action read (HTTP 503 on /api/ai/findings/:id/investigation): replaced false legacy-action fallback (Action details unavailable) with a truthful role=alert InlineNotice and working Retry button.",
+    "Verified matched before/after RunHistoryPanel and RunToolCallTrace under HTTP 503 on /api/ai/patrol/runs/:id: keyboard-focusable scrollable history list (tabindex=0), aria-expanded/aria-controls on Tool calls toggle (44px mobile target), and truthful role=alert InlineNotice with Retry replacing swallowed empty unavailable state.",
+    "Measured 0 page errors, 0 unhandled API calls, and 0px horizontal overflow across all 32 paired captures; inspected paired PNG captures directly via multimodal read_file and fixed mobile confirmation label wrapping."
+  ],
+  "page_errors": 0,
+  "interactions": [
+    "Served matched baseline (510479d7fd) and post-change Vite builds offline via pulse-worker-browser with synthetic Patrol REST fixtures (no live backend).",
+    "On /patrol/protection, clicked Delete on an active objective, verified 0 native confirm dialogs (down from 1), inspected inline Confirm delete / Cancel layout, and clicked Confirm delete to remove the objective.",
+    "On /patrol/activity under HTTP 503 for digest, receipts, investigation, and tool-call endpoints, verified role=alert notices and absence of false legacy/unavailable fallbacks, then clicked Retry on Digest, Verified outcomes, ApprovalSection, and RunToolCallTrace and confirmed full recovery in all 4 viewport/theme pairs."
+  ],
+  "browser": "Playwright / Chromium 141.0.7390.37 via pulse-worker-browser"
+}

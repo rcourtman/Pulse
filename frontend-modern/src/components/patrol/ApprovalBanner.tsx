@@ -90,7 +90,10 @@ export const ApprovalBanner: Component<{ targetIds?: ReadonlySet<string> }> = (p
           <div class="flex items-center justify-between gap-2 flex-wrap">
             <div class="flex min-w-0 items-center gap-2">
               <div class="shrink-0 p-1.5 border border-amber-200 bg-amber-50 dark:border-amber-800 dark:bg-amber-900/25 rounded-md">
-                <ShieldAlertIcon class="w-4 h-4 text-amber-500 dark:text-amber-400" />
+                <ShieldAlertIcon
+                  class="w-4 h-4 text-amber-700 dark:text-amber-300"
+                  aria-hidden="true"
+                />
               </div>
               <div class="min-w-0">
                 <Show when={pending().length === 1 && firstApproval()}>
@@ -109,11 +112,11 @@ export const ApprovalBanner: Component<{ targetIds?: ReadonlySet<string> }> = (p
                     >
                       {firstApprovalRisk()!.label} risk
                     </MetadataBadge>
-                    <span class="text-xs text-amber-700 dark:text-amber-300">
+                    <span class="text-xs text-amber-800 dark:text-amber-200">
                       {expiryStatusLabel(firstApproval()!.expiresAt)}
                     </span>
                   </div>
-                  <p class="text-xs text-amber-700 dark:text-amber-300 mt-0.5 max-w-xl break-words">
+                  <p class="text-xs text-amber-800 dark:text-amber-200 mt-0.5 max-w-xl break-words">
                     {firstApproval()!.context}
                   </p>
                 </Show>
@@ -127,7 +130,12 @@ export const ApprovalBanner: Component<{ targetIds?: ReadonlySet<string> }> = (p
             </div>
 
             <div class="flex items-center gap-2">
-              <ButtonLink href={reviewPath()} variant="warningSolid" size="sm" class="gap-1.5">
+              <ButtonLink
+                href={reviewPath()}
+                variant="warningSolid"
+                size="sm"
+                class="min-h-11 gap-1.5 sm:min-h-0"
+              >
                 Review in Actions
                 <ArrowRightIcon class="h-3.5 w-3.5" aria-hidden="true" />
               </ButtonLink>

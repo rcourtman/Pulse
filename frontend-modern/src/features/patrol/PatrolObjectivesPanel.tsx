@@ -1,4 +1,13 @@
-import { For, Show, createMemo, createSignal, onCleanup, onMount, type Component } from 'solid-js';
+import {
+  For,
+  Show,
+  createMemo,
+  createSignal,
+  createUniqueId,
+  onCleanup,
+  onMount,
+  type Component,
+} from 'solid-js';
 import PlusIcon from 'lucide-solid/icons/plus';
 import PencilIcon from 'lucide-solid/icons/pencil';
 import PauseIcon from 'lucide-solid/icons/pause';
@@ -62,6 +71,8 @@ export const PatrolObjectivesPanel: Component = () => {
   const [scopeOpen, setScopeOpen] = createSignal(false);
   const [saving, setSaving] = createSignal(false);
   const [mutatingId, setMutatingId] = createSignal('');
+  const [confirmingDeleteId, setConfirmingDeleteId] = createSignal('');
+  const scopePanelId = createUniqueId();
 
   const resourceById = createMemo(
     () => new Map(resources().map((resource) => [resource.id, resource])),
@@ -125,6 +136,7 @@ export const PatrolObjectivesPanel: Component = () => {
   };
 
   const openEdit = (objective: PatrolObjective, trigger: HTMLElement) => {
+    setConfirmingDeleteId('');
     dialogReturnFocus = trigger;
     setEditing(objective);
     setBrief(objective.brief);
@@ -174,6 +186,7 @@ export const PatrolObjectivesPanel: Component = () => {
   };
 
   const setObjectiveStatus = async (objective: PatrolObjective, status: 'active' | 'paused') => {
+    setConfirmingDeleteId('');
     setMutatingId(objective.id);
     try {
       await updatePatrolObjective(objective.id, { revision: objective.revision, status });
@@ -186,11 +199,10 @@ export const PatrolObjectivesPanel: Component = () => {
   };
 
   const removeObjective = async (objective: PatrolObjective) => {
-    if (!window.confirm(`Delete “${objective.brief}”? Patrol will stop watching this outcome.`))
-      return;
     setMutatingId(objective.id);
     try {
       await deletePatrolObjective(objective.id, objective.revision);
+      setConfirmingDeleteId('');
       setObjectives((current) => current.filter((item) => item.id !== objective.id));
       showSuccess('Patrol objective deleted');
     } catch (error) {
@@ -214,8 +226,13 @@ export const PatrolObjectivesPanel: Component = () => {
             Choose what Patrol should watch and when to notify you.
           </p>
         </div>
-        <Button variant="primary" size="sm" onClick={(event) => openCreate(event.currentTarget)}>
-          <PlusIcon class="mr-2 h-4 w-4" />
+        <Button
+          variant="primary"
+          size="sm"
+          class="min-h-11 sm:min-h-0"
+          onClick={(event) => openCreate(event.currentTarget)}
+        >
+          <PlusIcon class="mr-2 h-4 w-4" aria-hidden="true" />
           Add objective
         </Button>
       </div>
@@ -223,14 +240,25 @@ export const PatrolObjectivesPanel: Component = () => {
       <div class="p-4 sm:p-5">
         <Show
           when={!loading()}
-          fallback={<p class="py-3 text-sm text-muted">Loading protected outcomes…</p>}
+          fallback={
+            <p role="status" class="py-3 text-sm text-muted">
+              Loading protected outcomes…
+            </p>
+          }
         >
           <Show
             when={!loadError()}
             fallback={
-              <div class="rounded-lg border border-red-300 bg-red-50 p-4 text-sm text-red-900 dark:border-red-900/25 dark:bg-red-950/30 dark:text-red-100">
+              <div
+                role="alert"
+                class="rounded-lg border border-red-300 bg-red-50 p-4 text-sm text-red-900 dark:border-red-800/60 dark:bg-red-950/30 dark:text-red-100"
+              >
                 <p>Patrol objectives could not be loaded.</p>
-                <Button class="mt-3" size="sm" onClick={() => void loadObjectives()}>
+                <Button
+                  class="mt-3 min-h-11 sm:min-h-0"
+                  size="sm"
+                  onClick={() => void loadObjectives()}
+                >
                   Try again
                 </Button>
               </div>
@@ -252,6 +280,7 @@ export const PatrolObjectivesPanel: Component = () => {
                         <Button
                           variant="secondary"
                           size="sm"
+                          class="min-h-11 sm:min-h-0"
                           onClick={(event) => openCreate(event.currentTarget, starter)}
                         >
                           {starter}
@@ -313,41 +342,77 @@ export const PatrolObjectivesPanel: Component = () => {
                             <p class="mt-2 text-xs text-muted">{scopeLabel()}</p>
                           </div>
                           <div class="flex flex-wrap items-center gap-2">
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              disabled={mutatingId() === objective.id}
-                              onClick={() =>
-                                void setObjectiveStatus(
-                                  objective,
-                                  objective.status === 'paused' ? 'active' : 'paused',
-                                )
+                            <Show
+                              when={confirmingDeleteId() === objective.id}
+                              fallback={
+                                <>
+                                  <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    class="min-h-11 sm:min-h-0"
+                                    disabled={mutatingId() === objective.id}
+                                    onClick={() =>
+                                      void setObjectiveStatus(
+                                        objective,
+                                        objective.status === 'paused' ? 'active' : 'paused',
+                                      )
+                                    }
+                                  >
+                                    {objective.status === 'paused' ? (
+                                      <PlayIcon class="mr-2 h-4 w-4" aria-hidden="true" />
+                                    ) : (
+                                      <PauseIcon class="mr-2 h-4 w-4" aria-hidden="true" />
+                                    )}
+                                    {objective.status === 'paused' ? 'Resume' : 'Pause'}
+                                  </Button>
+                                  <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    class="min-h-11 sm:min-h-0"
+                                    onClick={(event) => openEdit(objective, event.currentTarget)}
+                                  >
+                                    <PencilIcon class="mr-2 h-4 w-4" aria-hidden="true" />
+                                    Edit
+                                  </Button>
+                                  <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    class="min-h-11 sm:min-h-0"
+                                    disabled={mutatingId() === objective.id}
+                                    onClick={() => setConfirmingDeleteId(objective.id)}
+                                  >
+                                    <TrashIcon class="mr-2 h-4 w-4" aria-hidden="true" />
+                                    Delete
+                                  </Button>
+                                </>
                               }
                             >
-                              {objective.status === 'paused' ? (
-                                <PlayIcon class="mr-2 h-4 w-4" />
-                              ) : (
-                                <PauseIcon class="mr-2 h-4 w-4" />
-                              )}
-                              {objective.status === 'paused' ? 'Resume' : 'Pause'}
-                            </Button>
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              onClick={(event) => openEdit(objective, event.currentTarget)}
-                            >
-                              <PencilIcon class="mr-2 h-4 w-4" />
-                              Edit
-                            </Button>
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              disabled={mutatingId() === objective.id}
-                              onClick={() => void removeObjective(objective)}
-                            >
-                              <TrashIcon class="mr-2 h-4 w-4" />
-                              Delete
-                            </Button>
+                              <span
+                                role="status"
+                                class="w-full text-xs font-medium text-red-700 dark:text-red-300 sm:w-auto"
+                              >
+                                Stop watching this outcome?
+                              </span>
+                              <Button
+                                variant="danger"
+                                size="sm"
+                                class="min-h-11 sm:min-h-0"
+                                disabled={mutatingId() === objective.id}
+                                isLoading={mutatingId() === objective.id}
+                                onClick={() => void removeObjective(objective)}
+                              >
+                                Confirm delete
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                class="min-h-11 sm:min-h-0"
+                                disabled={mutatingId() === objective.id}
+                                onClick={() => setConfirmingDeleteId('')}
+                              >
+                                Cancel
+                              </Button>
+                            </Show>
                           </div>
                         </article>
                       );
@@ -387,7 +452,7 @@ export const PatrolObjectivesPanel: Component = () => {
               aria-label="Close objective dialog"
               onClick={closeDialog}
             >
-              <XIcon class="h-5 w-5" />
+              <XIcon class="h-5 w-5" aria-hidden="true" />
             </Button>
           </header>
           <div class="space-y-5 overflow-y-auto px-5 py-4">
@@ -417,8 +482,9 @@ export const PatrolObjectivesPanel: Component = () => {
             <div class="rounded-lg border border-border">
               <button
                 type="button"
-                class="flex w-full items-center justify-between gap-3 px-4 py-3 text-left text-sm font-medium text-base-content"
+                class="flex min-h-11 w-full items-center justify-between gap-3 rounded-lg px-4 py-3 text-left text-sm font-medium text-base-content focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500"
                 aria-expanded={scopeOpen()}
+                aria-controls={scopePanelId}
                 onClick={() => setScopeOpen((value) => !value)}
               >
                 <span>Limit to specific resources</span>
@@ -429,7 +495,7 @@ export const PatrolObjectivesPanel: Component = () => {
                 </span>
               </button>
               <Show when={scopeOpen()}>
-                <div class="border-t border-border p-4">
+                <div id={scopePanelId} class="border-t border-border p-4">
                   <ResourcePicker
                     maxSelection={64}
                     selected={selectedResources}
