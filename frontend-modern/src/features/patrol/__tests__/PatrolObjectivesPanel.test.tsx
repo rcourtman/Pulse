@@ -84,9 +84,9 @@ describe('PatrolObjectivesPanel', () => {
     );
   });
 
-  it('shows truthful coverage and supports pause, edit, and delete controls', async () => {
+  it('shows truthful coverage and supports pause, edit, and inline delete confirmation without window.confirm', async () => {
     api.get.mockResolvedValue([objective]);
-    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    const confirmSpy = vi.spyOn(window, 'confirm');
     render(() => <PatrolObjectivesPanel />);
 
     expect(await screen.findByText('Keep cameras available')).toBeInTheDocument();
@@ -106,8 +106,28 @@ describe('PatrolObjectivesPanel', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Close objective dialog' }));
     await waitFor(() => expect(editButton).toHaveFocus());
 
-    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    const deleteButton = screen.getByRole('button', { name: 'Delete' });
+    expect(deleteButton).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(deleteButton);
+    expect(confirmSpy).not.toHaveBeenCalled();
+    expect(deleteButton).toHaveAttribute('aria-expanded', 'true');
+    const confirmRegion = screen.getByTestId('patrol-objective-delete-confirm');
+    expect(confirmRegion).toHaveAttribute('role', 'alert');
+    expect(confirmRegion).toHaveTextContent(
+      'Delete “Keep cameras available”? Patrol will stop watching this outcome.',
+    );
+
+    // Cancelling closes the inline confirmation and returns focus to Delete without mutating.
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByTestId('patrol-objective-delete-confirm')).not.toBeInTheDocument();
+    expect(api.remove).not.toHaveBeenCalled();
+    await waitFor(() => expect(deleteButton).toHaveFocus());
+
+    // Confirming calls deletePatrolObjective without invoking browser confirm().
+    fireEvent.click(deleteButton);
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm delete' }));
     await waitFor(() => expect(api.remove).toHaveBeenCalledWith('objective-1', 3));
+    expect(confirmSpy).not.toHaveBeenCalled();
   });
 
   it('does not present a healthy proxy signal as full objective coverage', async () => {
@@ -138,7 +158,8 @@ describe('PatrolObjectivesPanel', () => {
   it('does not convert a failed objectives read into a broken Patrol route', async () => {
     api.get.mockRejectedValue(new Error('offline'));
     render(() => <PatrolObjectivesPanel />);
-    expect(await screen.findByText('Patrol objectives could not be loaded.')).toBeInTheDocument();
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('Patrol objectives could not be loaded.');
     expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
   });
 });

@@ -1,6 +1,7 @@
 import { cleanup, render, screen, waitFor } from '@solidjs/testing-library';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PatrolDigest } from '@/api/patrol';
+import { RELATIVE_TIME_TICK_MS } from '@/utils/relativeTimeClock';
 
 const apiMocks = vi.hoisted(() => ({ getDigest: vi.fn() }));
 
@@ -361,5 +362,28 @@ describe('PatrolWeeklyDigestCard', () => {
       screen.getByText('Patrol is watch only, so no fixes were proposed.'),
     ).toBeInTheDocument();
     expect(screen.queryByText('No fixes were needed.')).not.toBeInTheDocument();
+  });
+
+  it('live-ticks the Last run age and exposes role=alert on read errors', async () => {
+    vi.useFakeTimers({
+      toFake: ['Date', 'setInterval', 'clearInterval'],
+      now: Date.parse('2026-09-01T11:05:00Z'),
+    });
+    try {
+      apiMocks.getDigest.mockResolvedValueOnce(digest());
+      render(() => <PatrolWeeklyDigestCard />);
+      expect(await screen.findByText(/Last run 5 mins ago\./)).toBeInTheDocument();
+
+      vi.advanceTimersByTime(3 * 60 * 2 * RELATIVE_TIME_TICK_MS);
+      expect(screen.getByText(/Last run 3 hours ago\./)).toBeInTheDocument();
+
+      apiMocks.getDigest.mockRejectedValueOnce(new Error('digest unavailable'));
+      document.dispatchEvent(new Event('visibilitychange'));
+      await waitFor(() =>
+        expect(screen.getByRole('alert')).toHaveTextContent("This week's summary is unavailable"),
+      );
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

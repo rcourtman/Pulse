@@ -48,9 +48,9 @@ const verifiedTooltip = (v?: ToolCallVerification): string => {
 const verifiedIconClass = (status: ToolCallVerificationStatus): string => {
   switch (status) {
     case 'verified':
-      return 'text-green-600 dark:text-green-400';
+      return 'text-green-700 dark:text-green-300';
     case 'failed':
-      return 'text-red-600 dark:text-red-400';
+      return 'text-red-700 dark:text-red-300';
     default:
       return 'text-muted';
   }
@@ -136,14 +136,16 @@ export const RunToolCallTrace: Component<RunToolCallTraceProps> = (props) => {
       <div class="mt-3 pt-3 border-t border-border">
         <button
           type="button"
+          aria-expanded={expanded()}
           onClick={() => setExpanded(!expanded())}
-          class="flex items-center gap-2 text-xs font-medium text-base-content hover:text-base-content"
+          class="flex min-h-11 items-center gap-2 rounded-xs px-1 text-xs font-medium text-base-content hover:text-base-content focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0"
         >
           <svg
             class={`w-3 h-3 transition-transform ${expanded() ? 'rotate-90' : ''}`}
             fill="none"
             stroke="currentColor"
             viewBox="0 0 24 24"
+            aria-hidden="true"
           >
             <path
               stroke-linecap="round"
@@ -172,8 +174,9 @@ export const RunToolCallTrace: Component<RunToolCallTraceProps> = (props) => {
                     <div class="border border-border rounded-sm">
                       <button
                         type="button"
+                        aria-expanded={expandedCall() === call.id}
                         onClick={() => setExpandedCall(expandedCall() === call.id ? null : call.id)}
-                        class="w-full flex items-center justify-between gap-2 px-2 py-1.5 text-xs hover:bg-surface-hover"
+                        class="flex min-h-11 w-full items-center justify-between gap-2 rounded-sm px-2 py-1.5 text-xs hover:bg-surface-hover focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0"
                       >
                         <div class="flex items-center gap-2 min-w-0">
                           <span class="text-muted font-mono w-5 text-right shrink-0">

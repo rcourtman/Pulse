@@ -73,10 +73,16 @@ describe('RunToolCallTrace', () => {
 
     render(() => <RunToolCallTrace runId="run-75" toolCallCount={1} />);
 
-    fireEvent.click(screen.getByRole('button', { name: /Tool calls \(1\)/ }));
+    const toggle = screen.getByRole('button', { name: /Tool calls \(1\)/ });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
 
     expect(getPatrolRunWithToolCallsMock).toHaveBeenCalledWith('run-75');
-    expect(await screen.findByText('ssh_execute')).toBeInTheDocument();
+    const rowButton = (await screen.findByText('ssh_execute')).closest('button')!;
+    expect(rowButton).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(rowButton);
+    expect(rowButton).toHaveAttribute('aria-expanded', 'true');
   });
 
   it('shows the unavailable state when the selected run has no tool-call detail payload', async () => {

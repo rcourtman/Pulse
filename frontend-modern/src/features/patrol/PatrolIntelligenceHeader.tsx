@@ -19,6 +19,7 @@ import {
   presentationPolicyIsReadOnly,
 } from '@/stores/sessionPresentationPolicy';
 import { formatRelativeTime } from '@/utils/format';
+import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 import { getPatrolPageHeaderMeta } from '@/utils/patrolPagePresentation';
 import { getPatrolTriggerStatusSummary } from '@/utils/patrolRunPresentation';
 import { getPatrolSetupAction } from '@/utils/patrolRuntimeActions';
@@ -50,6 +51,7 @@ export function getPatrolAutopilotExpiry(expiresAt?: string | null): Date | null
 
 export function PatrolIntelligenceHeader(props: { state: PatrolIntelligenceState }) {
   const state = props.state;
+  const now = useRelativeTimeNow();
   const autopilotExpiry = createMemo(() =>
     getPatrolAutopilotExpiry(state.autopilotStatus()?.expiresAt),
   );
@@ -105,18 +107,23 @@ export function PatrolIntelligenceHeader(props: { state: PatrolIntelligenceState
           title={state.triggerPatrolDisabledReason() || providerSetupAction().label}
           class={className}
         >
-          <SettingsIcon class="w-4 h-4" />
+          <SettingsIcon class="w-4 h-4" aria-hidden="true" />
           Fix setup
         </A>
       }
     >
       <button
+        type="button"
         onClick={() => state.handleRunPatrol()}
         disabled={runButtonDisabled()}
+        aria-busy={runControlBusy()}
         title={state.triggerPatrolDisabledReason()}
         class={className}
       >
-        <PlayIcon class={`w-4 h-4 ${runControlBusy() ? 'animate-pulse' : ''}`} />
+        <PlayIcon
+          class={`w-4 h-4 ${runControlBusy() ? 'motion-safe:animate-pulse' : ''}`}
+          aria-hidden="true"
+        />
         {runButtonLabel()}
       </button>
     </Show>
@@ -332,6 +339,7 @@ export function PatrolIntelligenceHeader(props: { state: PatrolIntelligenceState
                     {formatRelativeTime(recency().timestamp, {
                       compact: true,
                       emptyText: 'Never',
+                      now: now(),
                     })}
                   </span>
                   <Show when={recency().resourcesCheckedLabel}>
@@ -354,16 +362,16 @@ export function PatrolIntelligenceHeader(props: { state: PatrolIntelligenceState
           <Show when={!state.shouldShowPatrolSetupOnly()}>
             <div class="grid w-full shrink-0 grid-cols-2 gap-2 lg:flex lg:w-auto lg:flex-wrap lg:items-center">
               {renderRunControl(
-                'flex min-h-11 items-center justify-center gap-2 rounded-md border border-border bg-surface px-3 py-1.5 text-sm font-medium text-base-content transition-colors hover:bg-surface-hover disabled:bg-surface-alt disabled:text-muted sm:min-h-0',
+                'flex min-h-11 items-center justify-center gap-2 rounded-md border border-border bg-surface px-3 py-1.5 text-sm font-medium text-base-content transition-colors hover:bg-surface-hover focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 disabled:bg-surface-alt disabled:text-muted sm:min-h-0',
               )}
               <Show when={!runBlockedByProviderSetup()}>
                 <A
                   href={settingsTabPath('system-ai-patrol')}
                   aria-label="Open Patrol settings"
                   title="Open Patrol settings"
-                  class="flex min-h-11 items-center justify-center gap-2 rounded-md border border-transparent px-3 py-1.5 text-sm font-medium text-muted transition-colors hover:bg-surface-hover hover:text-base-content sm:min-h-0"
+                  class="flex min-h-11 items-center justify-center gap-2 rounded-md border border-transparent px-3 py-1.5 text-sm font-medium text-muted transition-colors hover:bg-surface-hover hover:text-base-content focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0"
                 >
-                  <SettingsIcon class="h-4 w-4" />
+                  <SettingsIcon class="h-4 w-4" aria-hidden="true" />
                   Settings
                 </A>
               </Show>

@@ -269,7 +269,7 @@ export const ApprovalSection: Component<ApprovalSectionProps> = (props) => {
 
                   <Show when={(preflight()?.safetyChecks?.length || 0) > 0}>
                     <details class="rounded-sm border border-border bg-surface-alt px-2 py-1.5 text-xs">
-                      <summary class="cursor-pointer font-medium text-muted">
+                      <summary class="cursor-pointer rounded-xs font-medium text-muted focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500">
                         Safety and verification
                       </summary>
                       <ul class="mt-2 list-disc space-y-1 pl-4 text-muted">
@@ -283,8 +283,8 @@ export const ApprovalSection: Component<ApprovalSectionProps> = (props) => {
                     <div
                       class={`text-sm font-medium ${
                         verificationStatus() === 'verified'
-                          ? 'text-green-600 dark:text-green-400'
-                          : 'text-amber-700 dark:text-amber-300'
+                          ? 'text-green-700 dark:text-green-300'
+                          : 'text-amber-800 dark:text-amber-200'
                       }`}
                     >
                       {verificationStatus() === 'verified'
@@ -293,7 +293,7 @@ export const ApprovalSection: Component<ApprovalSectionProps> = (props) => {
                     </div>
                   </Show>
                   <Show when={currentAction().state === 'failed'}>
-                    <div class="text-sm font-medium text-red-600 dark:text-red-400">
+                    <div class="text-sm font-medium text-red-700 dark:text-red-300">
                       The action failed before verification.
                     </div>
                   </Show>

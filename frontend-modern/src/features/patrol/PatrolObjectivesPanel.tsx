@@ -50,12 +50,14 @@ const STARTER_OBJECTIVES = [
 
 export const PatrolObjectivesPanel: Component = () => {
   let dialogReturnFocus: HTMLElement | null = null;
+  let deleteReturnFocus: HTMLElement | null = null;
   const { resources } = useResources();
   const [objectives, setObjectives] = createSignal<PatrolObjective[]>([]);
   const [loading, setLoading] = createSignal(true);
   const [loadError, setLoadError] = createSignal('');
   const [dialogOpen, setDialogOpen] = createSignal(false);
   const [editing, setEditing] = createSignal<PatrolObjective | null>(null);
+  const [pendingDeleteId, setPendingDeleteId] = createSignal('');
   const [brief, setBrief] = createSignal('');
   const [context, setContext] = createSignal('');
   const [selectedResources, setSelectedResources] = createSignal<SelectedResource[]>([]);
@@ -119,6 +121,8 @@ export const PatrolObjectivesPanel: Component = () => {
 
   const openCreate = (trigger: HTMLElement, starterBrief = '') => {
     dialogReturnFocus = trigger;
+    setPendingDeleteId('');
+    deleteReturnFocus = null;
     resetForm();
     setBrief(starterBrief);
     setDialogOpen(true);
@@ -126,6 +130,8 @@ export const PatrolObjectivesPanel: Component = () => {
 
   const openEdit = (objective: PatrolObjective, trigger: HTMLElement) => {
     dialogReturnFocus = trigger;
+    setPendingDeleteId('');
+    deleteReturnFocus = null;
     setEditing(objective);
     setBrief(objective.brief);
     setContext(objective.optional_context ?? '');
@@ -174,6 +180,8 @@ export const PatrolObjectivesPanel: Component = () => {
   };
 
   const setObjectiveStatus = async (objective: PatrolObjective, status: 'active' | 'paused') => {
+    setPendingDeleteId('');
+    deleteReturnFocus = null;
     setMutatingId(objective.id);
     try {
       await updatePatrolObjective(objective.id, { revision: objective.revision, status });
@@ -185,13 +193,28 @@ export const PatrolObjectivesPanel: Component = () => {
     }
   };
 
-  const removeObjective = async (objective: PatrolObjective) => {
-    if (!window.confirm(`Delete “${objective.brief}”? Patrol will stop watching this outcome.`))
-      return;
+  const requestDeleteObjective = (objective: PatrolObjective, trigger: HTMLElement) => {
+    deleteReturnFocus = trigger;
+    setPendingDeleteId(objective.id);
+  };
+
+  const cancelDeleteObjective = () => {
+    if (mutatingId()) return;
+    setPendingDeleteId('');
+    const target = deleteReturnFocus;
+    deleteReturnFocus = null;
+    queueMicrotask(() => {
+      if (target && document.contains(target)) target.focus();
+    });
+  };
+
+  const confirmDeleteObjective = async (objective: PatrolObjective) => {
     setMutatingId(objective.id);
     try {
       await deletePatrolObjective(objective.id, objective.revision);
       setObjectives((current) => current.filter((item) => item.id !== objective.id));
+      setPendingDeleteId('');
+      deleteReturnFocus = null;
       showSuccess('Patrol objective deleted');
     } catch (error) {
       showError('Could not delete Patrol objective', formatObjectiveError(error));
@@ -228,9 +251,18 @@ export const PatrolObjectivesPanel: Component = () => {
           <Show
             when={!loadError()}
             fallback={
-              <div class="rounded-lg border border-red-300 bg-red-50 p-4 text-sm text-red-900 dark:border-red-900/25 dark:bg-red-950/30 dark:text-red-100">
+              <div
+                role="alert"
+                class="rounded-lg border border-red-300 bg-red-50 p-4 text-sm text-red-900 dark:border-red-900/25 dark:bg-red-950/30 dark:text-red-100"
+              >
                 <p>Patrol objectives could not be loaded.</p>
-                <Button class="mt-3" size="sm" onClick={() => void loadObjectives()}>
+                <Button
+                  class="mt-3 min-h-11 sm:min-h-0"
+                  size="sm"
+                  disabled={loading()}
+                  aria-busy={loading()}
+                  onClick={() => void loadObjectives()}
+                >
                   Try again
                 </Button>
               </div>
@@ -294,61 +326,99 @@ export const PatrolObjectivesPanel: Component = () => {
                           ? 'Entire estate'
                           : `${objective.scope.resource_ids.length} selected ${objective.scope.resource_ids.length === 1 ? 'resource' : 'resources'}`;
                       return (
-                        <article class="flex flex-col gap-3 p-4 lg:flex-row lg:items-start lg:justify-between">
-                          <div class="min-w-0 flex-1">
-                            <div class="flex flex-wrap items-center gap-2">
-                              <h3 class="wrap-break-word text-sm font-semibold text-base-content">
-                                {objective.brief}
-                              </h3>
-                              <Show when={objective.status === 'paused'}>
-                                <MetadataBadge tone="neutral" size="xs" shape="rounded">
-                                  Paused
+                        <article class="space-y-3 p-4">
+                          <div class="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
+                            <div class="min-w-0 flex-1">
+                              <div class="flex flex-wrap items-center gap-2">
+                                <h3 class="wrap-break-word text-sm font-semibold text-base-content">
+                                  {objective.brief}
+                                </h3>
+                                <Show when={objective.status === 'paused'}>
+                                  <MetadataBadge tone="neutral" size="xs" shape="rounded">
+                                    Paused
+                                  </MetadataBadge>
+                                </Show>
+                                <MetadataBadge tone={presentation().tone} size="xs" shape="rounded">
+                                  {presentation().label}
                                 </MetadataBadge>
-                              </Show>
-                              <MetadataBadge tone={presentation().tone} size="xs" shape="rounded">
-                                {presentation().label}
-                              </MetadataBadge>
+                              </div>
+                              <p class="mt-1 text-sm text-muted">{objective.coverage.summary}</p>
+                              <p class="mt-2 text-xs text-muted">{scopeLabel()}</p>
                             </div>
-                            <p class="mt-1 text-sm text-muted">{objective.coverage.summary}</p>
-                            <p class="mt-2 text-xs text-muted">{scopeLabel()}</p>
+                            <div class="flex flex-wrap items-center gap-2">
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                disabled={mutatingId() === objective.id}
+                                aria-busy={mutatingId() === objective.id}
+                                onClick={() =>
+                                  void setObjectiveStatus(
+                                    objective,
+                                    objective.status === 'paused' ? 'active' : 'paused',
+                                  )
+                                }
+                              >
+                                {objective.status === 'paused' ? (
+                                  <PlayIcon class="mr-2 h-4 w-4" aria-hidden="true" />
+                                ) : (
+                                  <PauseIcon class="mr-2 h-4 w-4" aria-hidden="true" />
+                                )}
+                                {objective.status === 'paused' ? 'Resume' : 'Pause'}
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                disabled={mutatingId() === objective.id}
+                                onClick={(event) => openEdit(objective, event.currentTarget)}
+                              >
+                                <PencilIcon class="mr-2 h-4 w-4" aria-hidden="true" />
+                                Edit
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                disabled={mutatingId() === objective.id}
+                                aria-expanded={pendingDeleteId() === objective.id}
+                                onClick={(event) =>
+                                  requestDeleteObjective(objective, event.currentTarget)
+                                }
+                              >
+                                <TrashIcon class="mr-2 h-4 w-4" aria-hidden="true" />
+                                Delete
+                              </Button>
+                            </div>
                           </div>
-                          <div class="flex flex-wrap items-center gap-2">
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              disabled={mutatingId() === objective.id}
-                              onClick={() =>
-                                void setObjectiveStatus(
-                                  objective,
-                                  objective.status === 'paused' ? 'active' : 'paused',
-                                )
-                              }
+                          <Show when={pendingDeleteId() === objective.id}>
+                            <div
+                              role="alert"
+                              data-testid="patrol-objective-delete-confirm"
+                              class="flex flex-col gap-3 rounded-md border border-red-200 bg-red-50 px-3.5 py-3 text-sm text-red-900 sm:flex-row sm:items-center sm:justify-between dark:border-red-800 dark:bg-red-950/35 dark:text-red-100"
                             >
-                              {objective.status === 'paused' ? (
-                                <PlayIcon class="mr-2 h-4 w-4" />
-                              ) : (
-                                <PauseIcon class="mr-2 h-4 w-4" />
-                              )}
-                              {objective.status === 'paused' ? 'Resume' : 'Pause'}
-                            </Button>
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              onClick={(event) => openEdit(objective, event.currentTarget)}
-                            >
-                              <PencilIcon class="mr-2 h-4 w-4" />
-                              Edit
-                            </Button>
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              disabled={mutatingId() === objective.id}
-                              onClick={() => void removeObjective(objective)}
-                            >
-                              <TrashIcon class="mr-2 h-4 w-4" />
-                              Delete
-                            </Button>
-                          </div>
+                              <p class="min-w-0 text-xs leading-5 sm:text-sm">
+                                Delete “{objective.brief}”? Patrol will stop watching this outcome.
+                              </p>
+                              <div class="flex shrink-0 flex-wrap items-center gap-2">
+                                <Button
+                                  variant="secondary"
+                                  size="sm"
+                                  class="min-h-11 sm:min-h-0"
+                                  disabled={mutatingId() === objective.id}
+                                  onClick={cancelDeleteObjective}
+                                >
+                                  Cancel
+                                </Button>
+                                <Button
+                                  variant="danger"
+                                  size="sm"
+                                  class="min-h-11 sm:min-h-0"
+                                  isLoading={mutatingId() === objective.id}
+                                  onClick={() => void confirmDeleteObjective(objective)}
+                                >
+                                  Confirm delete
+                                </Button>
+                              </div>
+                            </div>
+                          </Show>
                         </article>
                       );
                     }}
@@ -417,7 +487,7 @@ export const PatrolObjectivesPanel: Component = () => {
             <div class="rounded-lg border border-border">
               <button
                 type="button"
-                class="flex w-full items-center justify-between gap-3 px-4 py-3 text-left text-sm font-medium text-base-content"
+                class="flex min-h-11 w-full items-center justify-between gap-3 rounded-lg px-4 py-3 text-left text-sm font-medium text-base-content focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0"
                 aria-expanded={scopeOpen()}
                 onClick={() => setScopeOpen((value) => !value)}
               >
