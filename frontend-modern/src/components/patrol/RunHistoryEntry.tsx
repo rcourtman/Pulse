@@ -90,7 +90,7 @@ export function RunHistoryEntry(props: RunHistoryEntryProps) {
     };
     return (
       <div
-        role={hasError() ? 'alert' : 'status'}
+        role={hasError() ? 'alert' : undefined}
         class={`rounded-md border transition-colors ${
           hasError()
             ? 'border-red-300 dark:border-red-700 bg-red-50 dark:bg-red-900/25'

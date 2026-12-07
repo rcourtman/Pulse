@@ -38,29 +38,31 @@ export function PatrolIntelligenceBanners(props: { state: PatrolIntelligenceStat
   return (
     <>
       <Show when={state.patrolStream.isStreaming()}>
-        <div
-          role="status"
-          aria-live="polite"
-          class="shrink-0 bg-blue-50 dark:bg-blue-900/25 border-b border-blue-200 dark:border-blue-800 px-4 py-2"
-        >
-          <div class="flex flex-wrap items-center gap-3 text-sm">
-            <div class="flex items-center gap-2">
-              <div
-                class="w-2 h-2 rounded-full bg-blue-600 dark:bg-blue-400 motion-safe:animate-pulse"
-                aria-hidden="true"
-              />
-              <span class="font-medium text-blue-800 dark:text-blue-200">Patrol running</span>
+        <div class="shrink-0 bg-blue-50 dark:bg-blue-900/25 border-b border-blue-200 dark:border-blue-800 px-4 py-2">
+          <div class="flex items-center justify-between gap-3 text-sm">
+            <div
+              role="status"
+              aria-live="polite"
+              class="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5"
+            >
+              <div class="flex items-center gap-2">
+                <div
+                  class="w-2 h-2 rounded-full bg-blue-600 dark:bg-blue-400 motion-safe:animate-pulse"
+                  aria-hidden="true"
+                />
+                <span class="font-medium text-blue-800 dark:text-blue-200">Patrol running</span>
+              </div>
+              <Show when={state.patrolStream.phase()}>
+                <span class="text-blue-700 dark:text-blue-300">{state.patrolStream.phase()}</span>
+              </Show>
+              <Show when={state.patrolStream.currentTool()}>
+                <span class="text-blue-800 dark:text-blue-200 font-mono text-xs bg-blue-100 dark:bg-blue-900/40 px-1.5 py-0.5 rounded-sm">
+                  {state.patrolStream.currentTool()}
+                </span>
+              </Show>
             </div>
-            <Show when={state.patrolStream.phase()}>
-              <span class="text-blue-700 dark:text-blue-300">{state.patrolStream.phase()}</span>
-            </Show>
-            <Show when={state.patrolStream.currentTool()}>
-              <span class="text-blue-800 dark:text-blue-200 font-mono text-xs bg-blue-100 dark:bg-blue-900/40 px-1.5 py-0.5 rounded-sm">
-                {state.patrolStream.currentTool()}
-              </span>
-            </Show>
             <Show when={state.patrolStream.tokens() > 0}>
-              <span class="text-blue-700 dark:text-blue-300 text-xs ml-auto tabular-nums">
+              <span class="shrink-0 text-blue-700 dark:text-blue-300 text-xs tabular-nums">
                 <AnimatedNumber
                   value={state.patrolStream.tokens()}
                   format={(value) => Math.round(value).toLocaleString()}

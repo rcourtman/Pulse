@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "base_sha": "699044557eaec5d1be9e7965397bc51a549666e4",
+  "verified_at": "2026-12-07T19:08:48Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/patrol/RunHistoryEntry.tsx",
+    "frontend-modern/src/features/patrol/PatrolIntelligenceBanners.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/patrol/RunHistoryEntry.tsx": "30084a2844837d6bc73f9128e16dfabf508e771ea2287eeee5a4e10704b3cf02",
+    "frontend-modern/src/features/patrol/PatrolIntelligenceBanners.tsx": "0284ecd6778b9e4430a704c7dd350bb66802d09e78fcb489da23672daff35d8b"
+  },
+  "routes": [
+    "/patrol/activity"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 900
+    }
+  ],
+  "states": [
+    "Patrol live streaming banner and live RunHistoryEntry mounted simultaneously in light and dark themes",
+    "Rapid SSE token count updates (120 -> 1,250 -> 2,480 tokens) leaving the single role=status live region text unchanged",
+    "Meaningful SSE phase and tool transitions (Inspecting storage / check_backup_store_space) updating the single role=status live region without token counts",
+    "SSE stream error transitioning RunHistoryEntry to role=alert announcing the error message"
+  ],
+  "interactions": [
+    "Opened Finding options and history disclosure and switched to History tab during active Patrol SSE stream",
+    "Emitted incremental SSE content events with changing token counts and verified role=status count (1 Patrol status region) and text stability",
+    "Emitted SSE phase/tool_start and error events and verified polite status updates and alert error announcement with 0 page errors and 0px horizontal overflow"
+  ]
+}

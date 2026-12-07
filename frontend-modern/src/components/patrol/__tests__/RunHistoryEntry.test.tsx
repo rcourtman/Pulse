@@ -1,3 +1,4 @@
+import { createSignal } from 'solid-js';
 import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PatrolRunRecord } from '@/api/patrol';
@@ -443,5 +444,41 @@ describe('RunHistoryEntry', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('does not create a second live status region for the running entry and announces stream errors as alerts', () => {
+    const [tokens, setTokens] = createSignal(250);
+    const [errorMessage, setErrorMessage] = createSignal('');
+
+    render(() => (
+      <RunHistoryEntry
+        run={{ ...run, id: '__live__' }}
+        isLive={true}
+        patrolStream={{
+          ...patrolStream,
+          isStreaming: () => !errorMessage(),
+          phase: () => 'Analyzing cluster',
+          currentTool: () => 'get_metrics',
+          tokens,
+          errorMessage,
+        }}
+        selected={false}
+        onSelect={vi.fn()}
+      />
+    ));
+
+    expect(screen.getByText('Running now')).toBeInTheDocument();
+    expect(screen.getByText('250 tokens')).toBeInTheDocument();
+    expect(screen.queryByRole('status')).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
+
+    setTokens(1800);
+    expect(screen.getByText('1,800 tokens')).toBeInTheDocument();
+    expect(screen.queryByRole('status')).toBeNull();
+
+    setErrorMessage('Stream disconnected');
+    const alert = screen.getByRole('alert');
+    expect(alert).toHaveTextContent('Stream disconnected');
+    expect(alert).not.toHaveTextContent('tokens');
   });
 });

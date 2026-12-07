@@ -1,3 +1,4 @@
+import { createSignal } from 'solid-js';
 import { cleanup, render, screen } from '@solidjs/testing-library';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -123,5 +124,44 @@ describe('Patrol run and pause banners relative ages', () => {
     expect(alerts[0]).toHaveTextContent('Patrol could not refresh');
     expect(screen.getByRole('button', { name: 'Retry' })).toHaveAttribute('aria-busy', 'true');
     expect(alerts[1]).toHaveTextContent('Patrol paused');
+  });
+
+  it('keeps streaming token updates outside the live status region while still announcing phase and tool changes', () => {
+    const [phase, setPhase] = createSignal('Analyzing cluster');
+    const [currentTool, setCurrentTool] = createSignal('get_metrics');
+    const [tokens, setTokens] = createSignal(120);
+
+    render(() => (
+      <PatrolIntelligenceBanners
+        state={stubState({
+          patrolStream: {
+            isStreaming: () => true,
+            phase,
+            currentTool,
+            tokens,
+          },
+        })}
+      />
+    ));
+
+    const status = screen.getByRole('status');
+    const initialStatusText = status.textContent;
+    expect(status).toHaveAttribute('aria-live', 'polite');
+    expect(initialStatusText).toContain('Patrol running');
+    expect(initialStatusText).toContain('Analyzing cluster');
+    expect(initialStatusText).toContain('get_metrics');
+    expect(initialStatusText).not.toContain('tokens');
+    expect(screen.getByText(/tokens/)).toBeInTheDocument();
+
+    setTokens(1250);
+    setTokens(4800);
+    expect(status.textContent).toBe(initialStatusText);
+    expect(status.textContent).not.toContain('tokens');
+
+    setPhase('Inspecting storage');
+    setCurrentTool('check_zfs_pool');
+    expect(status.textContent).toContain('Inspecting storage');
+    expect(status.textContent).toContain('check_zfs_pool');
+    expect(status.textContent).not.toContain('tokens');
   });
 });
