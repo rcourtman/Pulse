@@ -1360,6 +1360,7 @@ func (s *Store) UpsertPoints(ctx context.Context, points []recovery.RecoveryPoin
 	defer stmt.Close()
 
 	affectedSubjectKeys := make(map[string]struct{}, len(points)*2)
+	var replicationFinishes trueNASReplicationFinishes
 	for _, p := range points {
 		adoptHistoricalProxmoxPBSGuestIdentity(&p, proxmoxPBSIdentities, proxmoxPBSLooseIdentities)
 
@@ -1459,6 +1460,8 @@ func (s *Store) UpsertPoints(ctx context.Context, points []recovery.RecoveryPoin
 			return err
 		}
 
+		replicationFinishes.record(p, providerScope)
+
 		if proxmoxPBSIdentities != nil {
 			if key, identity := historicalSubjectIdentityFromPoint(p); key != "" {
 				current, exists := proxmoxPBSIdentities[key]
@@ -1469,6 +1472,9 @@ func (s *Store) UpsertPoints(ctx context.Context, points []recovery.RecoveryPoin
 		}
 	}
 
+	if err := replicationFinishes.retireSuperseded(ctx, tx, affectedSubjectKeys); err != nil {
+		return fmt.Errorf("reconcile TrueNAS running replication: %w", err)
+	}
 	if err := tx.Commit(); err != nil {
 		return err
 	}

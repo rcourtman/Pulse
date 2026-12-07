@@ -380,9 +380,9 @@ func TestOutcomeFromTrueNASReplication(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			result := outcomeFromTrueNASReplication(tc.state, tc.errText)
+			result := recovery.TrueNASReplicationReportedOutcome(tc.state, tc.errText)
 			if result != tc.expected {
-				t.Errorf("outcomeFromTrueNASReplication(%q, %q) = %v, want %v", tc.state, tc.errText, result, tc.expected)
+				t.Errorf("TrueNASReplicationReportedOutcome(%q, %q) = %v, want %v", tc.state, tc.errText, result, tc.expected)
 			}
 		})
 	}

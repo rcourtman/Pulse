@@ -15,25 +15,6 @@ const (
 	maxTrueNASReplicationsPerIngest = 200
 )
 
-func outcomeFromTrueNASReplication(state string, errText string) recovery.Outcome {
-	if strings.TrimSpace(errText) != "" {
-		return recovery.OutcomeFailed
-	}
-	normalized := strings.ToLower(strings.TrimSpace(state))
-	switch normalized {
-	case "success", "succeeded", "ok", "complete", "completed", "finished":
-		return recovery.OutcomeSuccess
-	case "warning", "partial", "partiallyfailed", "partially_failed":
-		return recovery.OutcomeWarning
-	case "failed", "error", "aborted":
-		return recovery.OutcomeFailed
-	case "running", "inprogress", "in_progress", "active":
-		return recovery.OutcomeRunning
-	default:
-		return recovery.OutcomeUnknown
-	}
-}
-
 // FromTrueNASSnapshot maps TrueNAS snapshot data into canonical recovery points.
 func FromTrueNASSnapshot(connectionID string, snapshot *truenas.FixtureSnapshot) []recovery.RecoveryPoint {
 	if snapshot == nil {
@@ -151,7 +132,7 @@ func FromTrueNASSnapshot(connectionID string, snapshot *truenas.FixtureSnapshot)
 		}
 		startedAt := completedAt
 
-		outcome := outcomeFromTrueNASReplication(task.LastState, task.LastError)
+		outcome := recovery.TrueNASReplicationReportedOutcome(task.LastState, task.LastError)
 		if completedAt == nil && outcome == recovery.OutcomeSuccess {
 			// Missing time cannot establish a completed copy. It does not
 			// erase an explicit failure, warning or running state, though.
