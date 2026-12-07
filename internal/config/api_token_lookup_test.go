@@ -156,7 +156,6 @@ func TestAPITokenInventoryScopeNormalizationAgreesAcrossOperations(t *testing.T)
 }
 
 func TestAPITokenInventorySmallScopePrecheckNeedsNoExtraAllocation(t *testing.T) {
-	t.Parallel()
 	const raw = "synthetic-auth-precheck-present"
 	const missing = "synthetic-auth-precheck-missing"
 	for _, tc := range []struct {

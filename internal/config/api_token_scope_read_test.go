@@ -125,7 +125,6 @@ func TestAPITokenScopeReadConcurrentContextReaders(t *testing.T) {
 }
 
 func TestAPITokenScopeReadDoesNotAllocate(t *testing.T) {
-	t.Parallel()
 	for name, scopes := range map[string][]string{
 		"default": nil, "canonical": {ScopeAgentReport, ScopeMonitoringRead},
 		"legacy": {"host-agent:report", "host-agent:config:read"},
