@@ -408,4 +408,39 @@ describe('KubernetesPodsTable', () => {
       'Collection error',
     );
   });
+
+  it('gives Ready, Restarts, and Age balanced phone column widths without header collision', () => {
+    const { container } = render(() => (
+      <KubernetesPodsTable
+        resources={[
+          makeResource({
+            id: 'web-0',
+            status: 'online',
+            kubernetes: {
+              clusterName: 'prod',
+              namespace: 'apps',
+              podName: 'web-0',
+              podPhase: 'Running',
+              podContainers: [{ name: 'web', ready: true, state: 'running' }],
+            },
+          }),
+        ]}
+        emptyIcon={<span />}
+        emptyTitle="No pods"
+        emptyDescription="No pods"
+        showToolbar={false}
+      />
+    ));
+
+    const headers = Array.from(container.querySelectorAll('thead th'));
+    expect(headers.find((th) => th.textContent?.includes('Ready'))).toHaveClass(
+      'platform-table-mobile-w-15',
+    );
+    expect(headers.find((th) => th.textContent?.includes('Restarts'))).toHaveClass(
+      'platform-table-mobile-w-20',
+    );
+    expect(headers.find((th) => th.textContent?.includes('Age'))).toHaveClass(
+      'platform-table-mobile-w-10',
+    );
+  });
 });

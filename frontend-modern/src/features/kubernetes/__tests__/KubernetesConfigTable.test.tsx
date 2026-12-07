@@ -286,9 +286,10 @@ describe('KubernetesConfigTable', () => {
     const showAllBtn = screen.getByRole('button', { name: 'Show all 6' });
     expect(showAllBtn).toBeInTheDocument();
     expect(showAllBtn).toHaveClass(
-      'text-blue-600',
-      'dark:text-blue-400',
+      'text-blue-700',
+      'dark:text-blue-300',
       'focus-visible:outline-blue-500',
+      'min-h-11',
     );
     expect(showAllBtn).not.toHaveClass('text-primary');
 
@@ -296,7 +297,40 @@ describe('KubernetesConfigTable', () => {
     expect(screen.getByText('cm-0')).toBeInTheDocument();
     const hideBtn = screen.getByRole('button', { name: 'Hide routine metadata-only' });
     expect(hideBtn).toBeInTheDocument();
-    expect(hideBtn).toHaveClass('text-blue-600', 'dark:text-blue-400');
+    expect(hideBtn).toHaveClass('text-blue-700', 'dark:text-blue-300', 'min-h-11');
+  });
+
+  it('recovers from zero-match standalone search and category filters and allocates full phone column widths', () => {
+    const { container } = render(() => (
+      <KubernetesConfigTable
+        resources={[
+          makeResource({
+            id: 'ns-apps',
+            name: 'apps',
+            type: 'k8s-namespace',
+            kubernetes: { clusterId: 'cluster-1', resourceKind: 'Namespace', phase: 'Active' },
+          }),
+        ]}
+        emptyIcon={<span />}
+        emptyTitle="No config"
+        emptyDescription="No config"
+        showToolbar={true}
+      />
+    ));
+
+    const headers = Array.from(container.querySelectorAll('thead th'));
+    expect(headers.find((th) => th.textContent?.includes('Kind'))).toHaveClass(
+      'platform-table-mobile-w-25',
+    );
+    expect(headers.find((th) => th.textContent?.includes('Data'))).toHaveClass(
+      'platform-table-mobile-w-25',
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /Access/ }));
+    expect(screen.getByText('No config resources match current filters')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Reset filters' }));
+    expect(container.querySelector('[data-kubernetes-config-row="ns-apps"]')).toBeInTheDocument();
   });
 
   it('surfaces stale readings on config rows and inside expanded record drawers', () => {

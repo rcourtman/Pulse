@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from '@solidjs/testing-library';
+import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import type { Resource } from '@/types/resource';
@@ -158,5 +158,35 @@ describe('KubernetesStorageTable', () => {
     expect(offlineRow?.querySelector('[data-kubernetes-stale="storage"]')).toHaveTextContent(
       'Stale data',
     );
+  });
+
+  it('recovers from zero-match kind and search filters via KubernetesTableFrame Reset filters', () => {
+    const { container } = render(() => (
+      <KubernetesStorageTable
+        resources={[
+          makeResource({
+            id: 'pvc-data',
+            name: 'postgres-data',
+            type: 'k8s-persistent-volume-claim',
+            kubernetes: {
+              namespace: 'data',
+              phase: 'Bound',
+              storageClass: 'fast-csi',
+              capacityBytes: gib(100),
+            },
+          }),
+        ]}
+        emptyIcon={<span />}
+        emptyTitle="No storage"
+        emptyDescription="No storage"
+        showToolbar={true}
+      />
+    ));
+
+    fireEvent.click(screen.getByRole('button', { name: /Volumes/ }));
+    expect(screen.getByText('No volume resources match current filters')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Reset filters' }));
+    expect(container.querySelector('[data-kubernetes-storage-row="pvc-data"]')).toBeInTheDocument();
   });
 });
