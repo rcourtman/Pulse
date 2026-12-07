@@ -40,7 +40,7 @@ test('parseShardArg handles valid and invalid shard flags', () => {
   assert.equal(parseShardArg(['--project=chromium']), null);
 });
 
-test('live repository stable specs partition exhaustively and balance across 2, 3, and 4 shards', async () => {
+test('live repository stable specs partition exhaustively and balance across 2, 3, 4, and 8 shards', async () => {
   const allStable = await listStableSpecFiles({
     testsRoot,
     probationSpecs: PROBATION_SPECS,
@@ -55,7 +55,7 @@ test('live repository stable specs partition exhaustively and balance across 2, 
     assert.equal(excluded.has(spec), false, `excluded spec leaked into stable list: ${spec}`);
   }
 
-  for (const totalShards of [2, 3, 4]) {
+  for (const totalShards of [2, 3, 4, 8]) {
     const seen = new Set();
     const loads = [];
     for (let i = 1; i <= totalShards; i += 1) {
@@ -76,17 +76,30 @@ test('live repository stable specs partition exhaustively and balance across 2, 
       }
     }
     assert.deepEqual([...seen].sort(), allStable);
-    if (totalShards === 4) {
+    if (totalShards === 4 || totalShards === 8) {
       const spread = Math.max(...loads) - Math.min(...loads);
-      assert.ok(spread <= 15, `expected tight 4-shard balance (<=15s spread), got ${spread.toFixed(1)}s`);
+      assert.ok(
+        spread <= 15,
+        `expected tight ${totalShards}-shard balance (<=15s spread), got ${spread.toFixed(1)}s`,
+      );
     }
   }
 });
 
-test('8-shard main runs fall back to Playwright native sharding when one spec outweighs an ideal shard', async () => {
+test('falls back to Playwright native sharding when one spec outweighs an ideal shard', async () => {
+  const liveWeights = JSON.parse(await fs.readFile(weightsPath, 'utf8'));
   const resolved = await resolveWeightedStableShardArgs(
     ['--shard=1/8'],
     { PULSE_E2E_TIER: 'stable' },
+    {
+      weightsData: {
+        ...liveWeights,
+        specs: {
+          ...liveWeights.specs,
+          '83-product-trust-accessibility.spec.ts': 250,
+        },
+      },
+    },
   );
   assert.equal(resolved.weighted, false);
   assert.deepEqual(resolved.args, ['--shard=1/8']);
