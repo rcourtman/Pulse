@@ -21,7 +21,6 @@ import (
 // identity binding reads it and where it survives a tenant reload. Before,
 // the grant was written to whichever copy the tenant config happened to hold.
 func TestTenantProxmoxInstallTokenGrantLivesOnInstanceRecord(t *testing.T) {
-	t.Parallel()
 	stubAutoRegisterNetworkDeps(t)
 
 	const orgID = "t-CLIENT0002"

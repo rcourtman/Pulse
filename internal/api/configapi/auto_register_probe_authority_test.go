@@ -42,7 +42,6 @@ func recordTLSFingerprintFetches(t *testing.T, answer func(string) (string, erro
 // no install grant may change only its recorded connection, so no other
 // address is contacted, and a refused request names none of the candidates.
 func TestAgentTokenAutoRegisterContactsOnlyAddressesItMayChange(t *testing.T) {
-	t.Parallel()
 	probe := AutoRegisterRequest{
 		Type: "pve", Host: "https://10.20.30.40:8006",
 		CandidateHosts: []string{"https://10.20.30.41:8443", "https://pve-real.local:8006"},
@@ -107,7 +106,6 @@ func TestAgentTokenAutoRegisterContactsOnlyAddressesItMayChange(t *testing.T) {
 // a name that resolves to the recorded address when checked could dial
 // another address when Pulse connects.
 func TestAgentTokenAutoRegisterProbeIgnoresNameAliases(t *testing.T) {
-	t.Parallel()
 	stubAutoRegisterNetworkDeps(t)
 	rawToken := "loopback-owner.12345678"
 	record := newTokenRecord(t, rawToken, []string{config.ScopeAgentReport}, map[string]string{
@@ -157,7 +155,6 @@ func TestAgentTokenAutoRegisterProbeIgnoresNameAliases(t *testing.T) {
 // An install grant may create a source at any address the agent offers, so
 // the reachable-fallback selection still tries every candidate for it.
 func TestInstallGrantAutoRegisterStillSelectsReachableFallback(t *testing.T) {
-	t.Parallel()
 	stubAutoRegisterNetworkDeps(t)
 	rawToken := "install-fallback-probe.12345678"
 	record := newTokenRecord(t, rawToken, []string{config.ScopeAgentReport}, map[string]string{

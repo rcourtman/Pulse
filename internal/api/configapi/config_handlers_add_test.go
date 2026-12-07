@@ -574,7 +574,6 @@ func TestHandleAddNodeConsolidatesStandaloneOverlapIntoClusterInMemory(t *testin
 }
 
 func TestHandleAddNodeKeepsDistinctSameNameClustersWithContradictingFingerprints(t *testing.T) {
-	t.Parallel()
 	cfg := &config.Config{
 		DataPath: t.TempDir(),
 		PVEInstances: []config.PVEInstance{

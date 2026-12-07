@@ -1760,7 +1760,6 @@ func TestExtractHostIP(t *testing.T) {
 // token, which turned the second product of a supported deployment into a 403
 // and an installer error banner over a successful first registration.
 func TestHandleAutoRegisterInstallGrantIsPerCanonicalType(t *testing.T) {
-	t.Parallel()
 	stubAutoRegisterNetworkDeps(t)
 
 	rawToken := "install-per-type-grant.12345678"

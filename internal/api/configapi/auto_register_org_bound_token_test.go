@@ -49,7 +49,6 @@ func TestExplicitAPITokenFromRequestQueryTokenNeedsExactUpgrade(t *testing.T) {
 // when the request reaches the handler without tenant selection having seen
 // the token.
 func TestTenantInstallTokenCannotAutoRegisterInDefaultOrganization(t *testing.T) {
-	t.Parallel()
 	stubAutoRegisterNetworkDeps(t)
 
 	const orgID = "t-CLIENT0003"

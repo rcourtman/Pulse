@@ -333,7 +333,6 @@ func TestHandleTestNodeUsesEditedTLSWithoutChangingSavedConfiguration(t *testing
 }
 
 func TestNodeMutationEventsStayWithRequestOrganization(t *testing.T) {
-	t.Parallel()
 	for _, orgID := range []string{"org-a", "default", ""} {
 		t.Run("org="+orgID, func(t *testing.T) {
 			hub := websocket.NewHub(nil)

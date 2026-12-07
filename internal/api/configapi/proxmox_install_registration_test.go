@@ -28,7 +28,6 @@ func runAgentAutoRegister(t *testing.T, handler *ConfigHandlers, rawToken string
 }
 
 func TestAgentInstallCommandFirstRunRegistersProxmoxSource(t *testing.T) {
-	t.Parallel()
 	stubAutoRegisterNetworkDeps(t)
 
 	cfg := &config.Config{
@@ -168,7 +167,6 @@ func TestOrdinaryAgentRegistrationCheckCannotCreateMissingSource(t *testing.T) {
 }
 
 func TestProxmoxInstallTokenBootstrapsDeclaredSourceOnce(t *testing.T) {
-	t.Parallel()
 	stubAutoRegisterNetworkDeps(t)
 
 	for _, nodeType := range []string{"pve", "pbs"} {
@@ -241,7 +239,6 @@ func TestProxmoxInstallTokenBootstrapsDeclaredSourceOnce(t *testing.T) {
 }
 
 func TestProxmoxInstallTokenCannotBootstrapDifferentType(t *testing.T) {
-	t.Parallel()
 	stubAutoRegisterNetworkDeps(t)
 
 	rawToken := "install-pve-wrong-type.12345678"
@@ -297,7 +294,6 @@ func TestProxmoxInstallTokenMalformedRequestDoesNotBindGrant(t *testing.T) {
 }
 
 func TestProxmoxInstallTokenConcurrentBootstrapConsumesOneGrant(t *testing.T) {
-	t.Parallel()
 	stubAutoRegisterNetworkDeps(t)
 
 	rawToken := "install-pve-race.12345678"

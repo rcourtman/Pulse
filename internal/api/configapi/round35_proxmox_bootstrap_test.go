@@ -434,7 +434,6 @@ func TestRound41_FailedProxmoxAutoRegLeavesLiveConfigUntouchedAndRaceFree(t *tes
 // inventory so concurrent operator edits (TLS pin, VerifySSL, unrelated nodes)
 // committed during credential verification are preserved.
 func TestRound42_ProxmoxAutoRegPreservesConcurrentOperatorTLSEdit(t *testing.T) {
-	t.Parallel()
 	dir := t.TempDir()
 	p := config.NewConfigPersistence(dir)
 	rawTok := "r42-autoreg-merge-tok-0123456789abcdef"
@@ -642,7 +641,6 @@ func TestRound43_ConcurrentPBSRegistrationReturnsConflictInsteadOfDuplicate(t *t
 // credential verification returns 409 Conflict instead of committing an
 // unverified shared secret.
 func TestRound44_ClusterMemberAutoRegRejectsTLSPolicyChangeDuringProbe(t *testing.T) {
-	t.Parallel()
 	dir := t.TempDir()
 	p := config.NewConfigPersistence(dir)
 	rawTok := "r44-member-tls-tok-0123456789abcdef"
@@ -747,7 +745,6 @@ func TestRound44_NodeConnectionTestOutcomeZeroWriteAfterOptOut(t *testing.T) {
 // (matching polling), and reject commit with 409 when an operator changes only
 // the endpoint TLS override while verification is in flight.
 func TestRound45_PVEAutoRegisterUsesEndpointPinAndDetectsOverrideEdit(t *testing.T) {
-	t.Parallel()
 	dir := t.TempDir()
 	p := config.NewConfigPersistence(dir)
 	rec, err := config.NewAPITokenRecord("r45-pve-pin-tok-0123456789abcdef01", "pve-agent", []string{config.ScopeAgentReport})

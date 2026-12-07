@@ -53,7 +53,6 @@ func TestRepro2140VerifySSLPersistsOnUpdate(t *testing.T) {
 // setting sent when adding or saving a PBS connection is recorded as the
 // operator's choice, which agent re-registration then leaves alone.
 func TestPBSVerifySSLChoiceIsRecordedOnAddAndUpdate(t *testing.T) {
-	t.Parallel()
 	stubAutoRegisterNetworkDeps(t)
 	cfg := &config.Config{DataPath: t.TempDir()}
 	handler := newTestConfigHandlers(t, cfg)

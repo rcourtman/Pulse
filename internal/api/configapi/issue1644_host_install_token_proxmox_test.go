@@ -71,7 +71,6 @@ func mintHostInstallToken(t *testing.T, handler *ConfigHandlers) string {
 }
 
 func TestIssue1644HostInstallTokenBootstrapsDetectedProxmoxSource(t *testing.T) {
-	t.Parallel()
 	stubAutoRegisterNetworkDeps(t)
 
 	cfg := &config.Config{
@@ -150,7 +149,6 @@ func TestIssue1644HostInstallTokenBootstrapsDetectedProxmoxSource(t *testing.T) 
 // Consumption used to be recorded per token, so the PBS leg was refused and the
 // installer printed an ERROR banner over a perfectly good PVE registration.
 func TestIssue1644CombinedProxmoxHostRegistersBothTypes(t *testing.T) {
-	t.Parallel()
 	stubAutoRegisterNetworkDeps(t)
 
 	cfg := &config.Config{
@@ -249,7 +247,6 @@ func TestIssue1644CombinedProxmoxHostRegistersBothTypes(t *testing.T) {
 // register pins the hostname for the whole token, so the second type cannot be
 // redirected at a different machine.
 func TestIssue1644PerTypeGrantKeepsSingleHostnameBinding(t *testing.T) {
-	t.Parallel()
 	stubAutoRegisterNetworkDeps(t)
 
 	cfg := &config.Config{
@@ -315,7 +312,6 @@ func TestIssue1644PerTypeGrantKeepsSingleHostnameBinding(t *testing.T) {
 // free" would hand every already-used install token in the field a fresh
 // create, so the bare marker still means the whole token is spent.
 func TestIssue1644LegacyCompletionMarkerConsumesEveryType(t *testing.T) {
-	t.Parallel()
 	stubAutoRegisterNetworkDeps(t)
 
 	rawToken := "issue-1644-legacy-consumed.12345678"
@@ -369,7 +365,6 @@ func TestIssue1644LegacyCompletionMarkerConsumesEveryType(t *testing.T) {
 // save failure must put the PBS grant back without resurrecting the PVE grant
 // that already produced a persisted source.
 func TestIssue1644FailedSourceSaveRollsBackOnlyTheConsumedType(t *testing.T) {
-	t.Parallel()
 	stubAutoRegisterNetworkDeps(t)
 
 	dataPath := t.TempDir()
@@ -468,7 +463,6 @@ func TestIssue1644FailedSourceSaveRollsBackOnlyTheConsumedType(t *testing.T) {
 }
 
 func TestIssue1644HostInstallTokenGrantStaysHostnameBound(t *testing.T) {
-	t.Parallel()
 	stubAutoRegisterNetworkDeps(t)
 
 	rawToken := "issue-1644-host-bound.12345678"
@@ -542,7 +536,6 @@ func TestIssue1644HostInstallTokenGrantStaysHostnameBound(t *testing.T) {
 }
 
 func TestIssue1644HostInstallTokenBootstrapGrantExpiresAfterTTL(t *testing.T) {
-	t.Parallel()
 	stubAutoRegisterNetworkDeps(t)
 
 	rawToken := "issue-1644-host-expired.12345678"
@@ -613,7 +606,6 @@ func TestIssue1644HostInstallTokenBootstrapGrantExpiresAfterTTL(t *testing.T) {
 }
 
 func TestIssue1644HostInstallTokenBootstrapGrantSurvivesInsideTTL(t *testing.T) {
-	t.Parallel()
 	stubAutoRegisterNetworkDeps(t)
 
 	rawToken := "issue-1644-host-fresh.12345678"
@@ -678,7 +670,6 @@ func TestIssue1644InstallTokenMintStampsGrantIssuedAt(t *testing.T) {
 // consumed first and rolled back when the source fails to persist, so the
 // failure is atomic: no source, and the grant is still exactly one use.
 func TestIssue1644FailedSourceSaveRollsBackGrantConsumption(t *testing.T) {
-	t.Parallel()
 	stubAutoRegisterNetworkDeps(t)
 
 	dataPath := t.TempDir()
@@ -750,7 +741,6 @@ func TestIssue1644FailedSourceSaveRollsBackGrantConsumption(t *testing.T) {
 // hostname creates another source. Consuming first means a token-store failure
 // aborts before anything is persisted.
 func TestIssue1644FailedGrantConsumptionLeavesNoPersistedSource(t *testing.T) {
-	t.Parallel()
 	stubAutoRegisterNetworkDeps(t)
 
 	dataPath := t.TempDir()
