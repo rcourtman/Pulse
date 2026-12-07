@@ -13,6 +13,7 @@ import (
 // left out Docker container thresholds, so container CPU, memory and disk
 // alerts started Off and the settings page called them Custom.
 func TestLoadAlertConfigFreshInstallUsesFactoryConfig(t *testing.T) {
+	t.Parallel()
 	persistence := NewConfigPersistence(t.TempDir())
 
 	loaded, err := persistence.LoadAlertConfig()
@@ -37,6 +38,7 @@ func TestLoadAlertConfigFreshInstallUsesFactoryConfig(t *testing.T) {
 // missing alerts.json holds no activation decision, so it must not send an
 // active install back to pending review.
 func TestLoadAlertConfigMissingFileKeepsRunningActivation(t *testing.T) {
+	t.Parallel()
 	persistence := NewConfigPersistence(t.TempDir())
 
 	manager := alerts.NewManagerWithDataDir(t.TempDir())
@@ -60,6 +62,7 @@ func TestLoadAlertConfigMissingFileKeepsRunningActivation(t *testing.T) {
 // Trigger 0 is how a saved Off is stored, so a stored all-zero Docker default
 // stays Off; only the missing-file path takes factory values.
 func TestLoadAlertConfigKeepsStoredDockerDefaultsOff(t *testing.T) {
+	t.Parallel()
 	persistence := NewConfigPersistence(t.TempDir())
 
 	stored := alerts.DefaultAlertConfig()

@@ -6,6 +6,7 @@ import (
 )
 
 func TestEnsurePVEClusterNodeIdentitiesMigratesLegacyIDsWithoutChurn(t *testing.T) {
+	t.Parallel()
 	instances := []PVEInstance{{
 		Name:        "api-entry",
 		IsCluster:   true,
@@ -30,6 +31,7 @@ func TestEnsurePVEClusterNodeIdentitiesMigratesLegacyIDsWithoutChurn(t *testing.
 }
 
 func TestEnsurePVEClusterNodeIdentitiesScopesSameNamedClustersByConnection(t *testing.T) {
+	t.Parallel()
 	instances := []PVEInstance{
 		{
 			Name: "site-a", IsCluster: true, ClusterName: "production",
@@ -50,6 +52,7 @@ func TestEnsurePVEClusterNodeIdentitiesScopesSameNamedClustersByConnection(t *te
 }
 
 func TestEnsurePVEClusterNodeIdentitiesSurvivesRemovalRenameAndReIP(t *testing.T) {
+	t.Parallel()
 	instances := []PVEInstance{{
 		Name: "edge", IsCluster: true, ClusterName: "edge-cluster",
 		ClusterEndpoints: []ClusterEndpoint{{
@@ -88,6 +91,7 @@ func TestEnsurePVEClusterNodeIdentitiesSurvivesRemovalRenameAndReIP(t *testing.T
 }
 
 func TestEnsurePVEClusterNodeIdentitiesRepairsConflictingCaseNames(t *testing.T) {
+	t.Parallel()
 	instances := []PVEInstance{{
 		Name: "case-cluster", IsCluster: true,
 		ClusterEndpoints: []ClusterEndpoint{
@@ -104,6 +108,7 @@ func TestEnsurePVEClusterNodeIdentitiesRepairsConflictingCaseNames(t *testing.T)
 }
 
 func TestEnsurePVEClusterNodeIdentitiesFailsClosedOnConflictingNumericLedger(t *testing.T) {
+	t.Parallel()
 	instances := []PVEInstance{{
 		Name: "conflict", IsCluster: true,
 		ClusterEndpoints: []ClusterEndpoint{{
@@ -123,6 +128,7 @@ func TestEnsurePVEClusterNodeIdentitiesFailsClosedOnConflictingNumericLedger(t *
 }
 
 func TestNormalizePVEClusterNodeDisplayName(t *testing.T) {
+	t.Parallel()
 	if got, err := NormalizePVEClusterNodeDisplayName("  Rendu Étage  "); err != nil || got != "Rendu Étage" {
 		t.Fatalf("Unicode display name = %q, %v", got, err)
 	}
@@ -134,6 +140,7 @@ func TestNormalizePVEClusterNodeDisplayName(t *testing.T) {
 }
 
 func TestConfigDeepCopyIsolatesPVEClusterIdentityMetadata(t *testing.T) {
+	t.Parallel()
 	original := &Config{PVEInstances: []PVEInstance{{
 		Name: "cluster", IsCluster: true,
 		ClusterEndpoints:      []ClusterEndpoint{{NodeName: "pve1", NodeIdentity: "cluster-pve1"}},
@@ -153,6 +160,7 @@ func TestConfigDeepCopyIsolatesPVEClusterIdentityMetadata(t *testing.T) {
 }
 
 func TestEnsurePVEClusterNodeIdentitiesKeepsOtherConnectionsNodeIdentities(t *testing.T) {
+	t.Parallel()
 	// A standalone connection "pve-b" reports its node "pve-b" as
 	// "pve-b-pve-b". The cluster name and node names are what the other
 	// endpoint says about itself and must not spell that identity.
@@ -192,6 +200,7 @@ func TestEnsurePVEClusterNodeIdentitiesKeepsOtherConnectionsNodeIdentities(t *te
 }
 
 func TestEnsurePVEClusterNodeIdentitiesRejectsIdentityRecordedByOtherConnection(t *testing.T) {
+	t.Parallel()
 	instances := []PVEInstance{
 		{
 			Name: "site-a", IsCluster: true, ClusterName: "prod",
@@ -213,6 +222,7 @@ func TestEnsurePVEClusterNodeIdentitiesRejectsIdentityRecordedByOtherConnection(
 }
 
 func TestDerivePVENodeIdentity(t *testing.T) {
+	t.Parallel()
 	instances := []PVEInstance{
 		{Name: "pve"},
 		{Name: "pve-b"},

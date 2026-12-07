@@ -9,6 +9,7 @@ import (
 )
 
 func TestConfigPersistence_LoadGuestMetadata(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 	cp := config.NewConfigPersistence(tempDir)
 
@@ -21,6 +22,7 @@ func TestConfigPersistence_LoadGuestMetadata(t *testing.T) {
 }
 
 func TestConfigPersistence_LoadDockerMetadata(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 	cp := config.NewConfigPersistence(tempDir)
 
@@ -33,6 +35,7 @@ func TestConfigPersistence_LoadDockerMetadata(t *testing.T) {
 }
 
 func TestConfigPersistenceSharesActiveMetadataStores(t *testing.T) {
+	t.Parallel()
 	cp := config.NewConfigPersistence(t.TempDir())
 	guest := config.NewGuestMetadataStore(t.TempDir(), nil)
 	docker := config.NewDockerMetadataStore(t.TempDir(), nil)

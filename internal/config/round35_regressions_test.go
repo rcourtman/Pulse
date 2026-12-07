@@ -49,6 +49,7 @@ func (fs *round35SyncCountingFS) CreateTemp(dir, pattern string) (TemporaryFile,
 }
 
 func TestRound35_HostMetadataColdStartReadErrorAndJSONNullFailClosed(t *testing.T) {
+	t.Parallel()
 	t.Run("CorruptOnColdStartFailsClosedUntilRepaired", func(t *testing.T) {
 		dir := t.TempDir()
 		metaPath := filepath.Join(dir, "host_metadata.json")
@@ -230,6 +231,7 @@ func TestRound36_HostMetadataPostRenameDirSyncFailureKeepsHandlesConsistent(t *t
 }
 
 func TestRound36_HostMetadataNullEntryFailsClosed(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	metaPath := filepath.Join(dir, "host_metadata.json")
 	if err := os.WriteFile(metaPath, []byte(`{"host-1":null}`), 0o600); err != nil {
@@ -265,6 +267,7 @@ func TestRound36_HostMetadataNullEntryFailsClosed(t *testing.T) {
 }
 
 func TestRound36_APITokensMalformedRejectedAndLegacyEmptyAccepted(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	p := NewConfigPersistence(dir)
 	tokensFile := filepath.Join(dir, "api_tokens.json")
@@ -294,6 +297,7 @@ func TestRound36_APITokensMalformedRejectedAndLegacyEmptyAccepted(t *testing.T) 
 // in-memory mutations on any pre-publication failure so GetChecked continues to
 // match the durable on-disk state.
 func TestRound37_HostMetadataDeleteAndReplaceAllRollbackOnPrePublishFailure(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	store := NewHostMetadataStore(dir, nil)
 	if err := store.Set("host-1", &HostMetadata{ID: "host-1", CustomURL: "https://host-1.local"}); err != nil {
@@ -382,6 +386,7 @@ func TestRound38_RetiredTenantConfigCannotClearActiveTenantImportFence(t *testin
 // Medium #2 regression: a keyless persistence handle must refuse to overwrite
 // existing encrypted external-agent or workflow-prompt activity history.
 func TestRound38_KeylessHandleRefusesToOverwriteEncryptedActivityHistory(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	encP := NewConfigPersistence(dir)
 	if !encP.HasCrypto() {
@@ -448,6 +453,7 @@ func TestRound38_KeylessHandleRefusesToOverwriteEncryptedActivityHistory(t *test
 // and Unicode case-fold conflicts in O(n) and loadSystemSettingsFromFS rejects
 // oversized (> 1 MiB) system.json files.
 func TestRound38_StrictSystemSettingsLinearCaseFoldAndSizeBound(t *testing.T) {
+	t.Parallel()
 	if _, err := ValidateStrictSystemSettingsJSONObject([]byte(`{"telemetryEnabled":true,"TELEMETRYENABLED":false}`)); err == nil {
 		t.Fatal("expected ASCII case-fold conflict error")
 	}
@@ -606,6 +612,7 @@ func TestRound39_FailedConsentFenceCleanupAfterUnlinkBlocksLocalTallyAndActivity
 // Medium #4 regression: an oversized (> 1 MiB) system settings save must be
 // rejected before publication and preserve the last readable system.json.
 func TestRound39_OversizedSystemSettingsSaveRejectedAndPreservesPreviousFile(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	p := NewConfigPersistence(dir)
 	enabled := true
@@ -806,6 +813,7 @@ func TestRound41_RelativeAndAbsoluteHandlesShareMutexes(t *testing.T) {
 // readers racing a successful fence clear must never re-latch the cleared fence,
 // and durableFenceMarkerActiveOnDisk must recognize durableFenceClearedMarkerContent.
 func TestRound42_ConsentFenceClearRacesReaderWithoutRelatching(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	marker := rootConsentImportFenceMarkerPath(dir)
 	if err := os.WriteFile(marker, []byte(durableFenceClearedMarkerContent), 0o600); err != nil {
@@ -858,6 +866,7 @@ func TestRound42_ConsentFenceClearRacesReaderWithoutRelatching(t *testing.T) {
 // map so it never publishes a file exceeding maxReportingActivityFileSizeBytes,
 // and RecordReportingActivity recovers cleanly if an oversized legacy file exists.
 func TestRound42_ReportingActivityBoundsPeriodsAndRecoversOversizedFile(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	p := NewConfigPersistence(dir)
 	now := time.Now().UTC()

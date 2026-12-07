@@ -83,6 +83,7 @@ func (f *atomicConfigFaultFile) Close() error {
 }
 
 func TestAtomicConfigWritePreservesStateOnFailure(t *testing.T) {
+	t.Parallel()
 	for _, fault := range []string{"create", "chmod", "write", "short write", "close", "rename"} {
 		t.Run(fault, func(t *testing.T) {
 			dir := t.TempDir()
@@ -115,6 +116,7 @@ func TestAtomicConfigWritePreservesStateOnFailure(t *testing.T) {
 }
 
 func TestAtomicConfigWriteReportsCleanupFailure(t *testing.T) {
+	t.Parallel()
 	writeErr, cleanupErr := errors.New("synthetic write failure"), errors.New("synthetic cleanup failure")
 	fs := &atomicConfigFaultFS{FileSystem: defaultFileSystem{}, fault: "write", failure: writeErr, cleanupErr: cleanupErr}
 	path := filepath.Join(t.TempDir(), "config.enc")
@@ -144,6 +146,7 @@ func (fs *atomicConfigConcurrentFS) CreateTemp(dir, pattern string) (TemporaryFi
 }
 
 func TestAtomicConfigIndependentWritersPublishCompleteFiles(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	path := filepath.Join(dir, "config.enc")
 	fs := &atomicConfigConcurrentFS{FileSystem: defaultFileSystem{}}
@@ -185,6 +188,7 @@ func TestAtomicConfigIndependentWritersPublishCompleteFiles(t *testing.T) {
 }
 
 func TestAtomicConfigWritesRemainStagedDuringImport(t *testing.T) {
+	t.Parallel()
 	cp := NewConfigPersistence(t.TempDir())
 	records := []APITokenRecord{{ID: "fixture-id", Hash: "previous-hash", OrgID: "default", Scopes: []string{"monitoring:read"}}}
 	require.NoError(t, cp.SaveAPITokens(records))

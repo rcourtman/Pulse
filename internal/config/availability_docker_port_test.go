@@ -7,6 +7,7 @@ import (
 )
 
 func TestAvailabilityDockerPortSourceSurvivesNormalizeAndJSON(t *testing.T) {
+	t.Parallel()
 	target := NewAvailabilityTarget()
 	target.Protocol = AvailabilityProbeTCP
 	target.Address = "192.168.1.20"
@@ -45,6 +46,7 @@ func TestAvailabilityDockerPortSourceSurvivesNormalizeAndJSON(t *testing.T) {
 }
 
 func TestAvailabilityDockerPortSourceKeyIgnoresTheLeadingSlash(t *testing.T) {
+	t.Parallel()
 	a := AvailabilityDockerPortSource{HostID: "h", ContainerName: "/web", PrivatePort: 80}
 	b := AvailabilityDockerPortSource{HostID: "h", ContainerName: "web", PrivatePort: 80}
 	if a.Key() != b.Key() {
@@ -62,6 +64,7 @@ func TestAvailabilityDockerPortSourceKeyIgnoresTheLeadingSlash(t *testing.T) {
 }
 
 func TestAvailabilityDockerPortSourceValidation(t *testing.T) {
+	t.Parallel()
 	base := AvailabilityTarget{TargetKind: AvailabilityTargetService, Protocol: AvailabilityProbeTCP, Address: "192.168.1.20", Port: 8081}
 	for name, source := range map[string]AvailabilityDockerPortSource{
 		"no host":      {ContainerName: "web", PrivatePort: 80},

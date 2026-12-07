@@ -103,6 +103,7 @@ func capturedGuestSnapshot(t *testing.T, fs *controlledGuestWriterFS) map[string
 	return result
 }
 func TestGuestMetadataWriterOrderedReplacementsAndReadsDuringIO(t *testing.T) {
+	t.Parallel()
 	store, fs := guestWriterTestStore(t)
 	for i := 0; i < 100; i++ {
 		if err := store.SetAsync("same", &GuestMetadata{LastKnownName: fmt.Sprint(i)}); err != nil {
@@ -135,6 +136,7 @@ func TestGuestMetadataWriterOrderedReplacementsAndReadsDuringIO(t *testing.T) {
 }
 
 func TestGuestMetadataMigrationMissDoesNotWaitForBackgroundWrite(t *testing.T) {
+	t.Parallel()
 	store, _ := guestWriterTestStore(t)
 	type result struct {
 		missing, current *GuestMetadata
@@ -159,6 +161,7 @@ func TestGuestMetadataMigrationMissDoesNotWaitForBackgroundWrite(t *testing.T) {
 }
 
 func TestGuestMetadataMigrationKeepsLegacySourcePrecedence(t *testing.T) {
+	t.Parallel()
 	candidates := []string{"pve-new-node-100", "pve-100", "new-node-100", "pve:old-node:100"}
 	for i, want := range candidates {
 		t.Run(want, func(t *testing.T) {
@@ -192,6 +195,7 @@ func TestGuestMetadataMigrationKeepsLegacySourcePrecedence(t *testing.T) {
 }
 
 func TestGuestMetadataWriterSynchronousMutationsCannotBeOverwritten(t *testing.T) {
+	t.Parallel()
 	for _, operation := range []string{"set", "delete", "replace", "update", "migration"} {
 		t.Run(operation, func(t *testing.T) {
 			store, fs := guestWriterTestStore(t)
@@ -260,6 +264,7 @@ func TestGuestMetadataWriterSynchronousMutationsCannotBeOverwritten(t *testing.T
 	}
 }
 func TestGuestMetadataWriterIdentityPreservesOperatorFieldsAndOCI(t *testing.T) {
+	t.Parallel()
 	store := NewGuestMetadataStore(t.TempDir(), nil)
 	original := &GuestMetadata{CustomURL: "https://operator.example", Description: "operator", Tags: []string{"tag"}, Notes: []string{"note"}, LastKnownName: "old", LastKnownType: "oci"}
 	if err := store.Set("pve:node:100", original); err != nil {
@@ -433,6 +438,7 @@ func TestGuestMetadataWriterFailuresAreOwnedWithoutSpinRetry(t *testing.T) {
 	}
 }
 func TestGuestMetadataWriterRealFilesystemTenantIsolation(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	a := NewGuestMetadataStore(filepath.Join(root, "orgs", "a"), nil)
 	b := NewGuestMetadataStore(filepath.Join(root, "orgs", "b"), nil)

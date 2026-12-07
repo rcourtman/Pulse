@@ -17,6 +17,7 @@ import (
 // Internal tests for unexported functions in export.go
 
 func TestEncryptDecryptWithPassphrase(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name       string
 		plaintext  []byte
@@ -92,6 +93,7 @@ func TestEncryptDecryptWithPassphrase(t *testing.T) {
 }
 
 func TestEncryptWithPassphrase_UniqueOutput(t *testing.T) {
+	t.Parallel()
 	plaintext := []byte("test data")
 	passphrase := "password"
 
@@ -120,6 +122,7 @@ func TestEncryptWithPassphrase_UniqueOutput(t *testing.T) {
 }
 
 func TestDecryptWithPassphrase_WrongPassphrase(t *testing.T) {
+	t.Parallel()
 	plaintext := []byte("secret data")
 
 	encrypted, err := encryptWithPassphrase(plaintext, "correct-password")
@@ -135,6 +138,7 @@ func TestDecryptWithPassphrase_WrongPassphrase(t *testing.T) {
 }
 
 func TestDecryptWithPassphrase_TooShort(t *testing.T) {
+	t.Parallel()
 	// Ciphertext shorter than salt (32 bytes)
 	shortCiphertext := []byte("too short")
 	_, err := decryptWithPassphrase(shortCiphertext, "password")
@@ -151,6 +155,7 @@ func TestDecryptWithPassphrase_TooShort(t *testing.T) {
 }
 
 func TestDecryptWithPassphrase_TamperedCiphertext(t *testing.T) {
+	t.Parallel()
 	plaintext := []byte("test data")
 	passphrase := "password"
 
@@ -172,6 +177,7 @@ func TestDecryptWithPassphrase_TamperedCiphertext(t *testing.T) {
 }
 
 func TestDecryptWithPassphrase_TamperedSalt(t *testing.T) {
+	t.Parallel()
 	plaintext := []byte("test data")
 	passphrase := "password"
 
@@ -193,6 +199,7 @@ func TestDecryptWithPassphrase_TamperedSalt(t *testing.T) {
 }
 
 func TestEncryptedData_MinimumSize(t *testing.T) {
+	t.Parallel()
 	plaintext := []byte("x")
 	passphrase := "pass"
 
@@ -213,6 +220,7 @@ func TestEncryptedData_MinimumSize(t *testing.T) {
 }
 
 func TestExportData_Fields(t *testing.T) {
+	t.Parallel()
 	ed := ExportData{
 		Version: "4.2",
 	}
@@ -266,6 +274,7 @@ func TestEncryptDecrypt_Base64Roundtrip(t *testing.T) {
 }
 
 func TestEncryptWithPassphrase_EmptyPassphrase(t *testing.T) {
+	t.Parallel()
 	// While ExportConfig validates empty passphrase, the underlying function
 	// should still handle it (or we document it doesn't work with empty)
 	plaintext := []byte("test")

@@ -5,6 +5,7 @@ import (
 )
 
 func TestAIConfig_Control(t *testing.T) {
+	t.Parallel()
 	cfg := &AIConfig{}
 	if got := cfg.GetControlLevel(); got != ControlLevelReadOnly {
 		t.Fatalf("default control level = %q", got)
@@ -30,6 +31,7 @@ func TestAIConfig_Control(t *testing.T) {
 }
 
 func TestAIConfig_PatrolSettings(t *testing.T) {
+	t.Parallel()
 	cfg := &AIConfig{}
 	if got := cfg.GetPatrolAutonomyLevel(); got != PatrolAutonomyMonitor {
 		t.Fatalf("default patrol autonomy = %q", got)
@@ -95,6 +97,7 @@ func TestAIConfig_PatrolSettings(t *testing.T) {
 }
 
 func TestAIConfig_ControlAndPatrolLevelValidation(t *testing.T) {
+	t.Parallel()
 	if IsValidControlLevel("bad") {
 		t.Fatalf("expected invalid control level to be false")
 	}
@@ -116,6 +119,7 @@ func TestAIConfig_ControlAndPatrolLevelValidation(t *testing.T) {
 }
 
 func TestDefaultModelForProvider(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name     string
 		provider string

@@ -74,6 +74,7 @@ func TestImportConfigSerializesIndependentPersistenceSaves(t *testing.T) {
 }
 
 func TestPersistenceDirectoryLockRetainsWaitersThenRetires(t *testing.T) {
+	t.Parallel()
 	directory := t.TempDir()
 	writer := persistenceMutex{directory: directory}
 	reader := persistenceMutex{directory: directory}
@@ -133,6 +134,7 @@ func TestPersistenceDirectoryLockRetainsWaitersThenRetires(t *testing.T) {
 }
 
 func TestPersistenceDirectoryReadersRemainConcurrent(t *testing.T) {
+	t.Parallel()
 	directory := t.TempDir()
 	first := persistenceMutex{directory: directory}
 	second := persistenceMutex{directory: directory}
