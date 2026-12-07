@@ -148,7 +148,7 @@ export function WebhookConfigList(props: WebhookConfigListProps) {
                       aria-label={`${ALERT_WEBHOOK_EDIT_LABEL} ${webhook.name}`}
                       onClick={() => props.onEditWebhook(webhook)}
                       disabled={props.saving}
-                      class={`${WEBHOOK_LIST_BTN_BASE} border-blue-300 text-blue-600 hover:bg-blue-50 dark:border-blue-500 dark:text-blue-300 dark:hover:bg-blue-900/25`}
+                      class={`${WEBHOOK_LIST_BTN_BASE} border-blue-300 text-blue-700 hover:bg-blue-50 dark:border-blue-500 dark:text-blue-300 dark:hover:bg-blue-900/25`}
                     >
                       {ALERT_WEBHOOK_EDIT_LABEL}
                     </button>

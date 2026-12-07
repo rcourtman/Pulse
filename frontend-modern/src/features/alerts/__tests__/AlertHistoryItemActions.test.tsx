@@ -48,6 +48,7 @@ describe('AlertHistoryItemActions accessible names', () => {
     const earlier = screen.getByRole('button', {
       name: 'Timeline for CPU usage on db-01, 14 Oct 2026, 09:00',
     });
+    expect(earlier).toHaveClass('text-xs', 'focus-visible:ring-2');
     expect(
       screen.getByRole('button', { name: 'Timeline for CPU usage on db-01, 15 Oct 2026, 11:44' }),
     ).toHaveAttribute('aria-expanded', 'false');

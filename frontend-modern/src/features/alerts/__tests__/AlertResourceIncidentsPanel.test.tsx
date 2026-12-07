@@ -491,11 +491,87 @@ describe('AlertResourceIncidentsPanel', () => {
     expect(screen.getByText('Incident event #8')).toBeVisible();
 
     const showAllBtn = screen.getByRole('button', { name: 'Show all 8 events' });
+    expect(showAllBtn).toHaveClass('text-blue-700', 'dark:text-blue-300');
     fireEvent.click(showAllBtn);
     expect(screen.getByText('Incident event #1')).toBeVisible();
     expect(screen.getByRole('button', { name: 'Show last 6 events' })).toBeVisible();
 
     fireEvent.click(screen.getByRole('button', { name: 'Show last 6 events' }));
     expect(screen.queryByText('Incident event #1')).not.toBeInTheDocument();
+  });
+
+  it('shows a single filtered empty state with inline Show all events recovery and marks Refresh aria-busy', () => {
+    const [expandedIncidentIds, setExpandedIncidentIds] = createSignal(new Set<string>());
+    const [eventFilters, setEventFilters] = createSignal(new Set<string>());
+    const [loading, setLoading] = createSignal(false);
+
+    render(() => (
+      <AlertResourceIncidentsPanel
+        state={
+          {
+            resourceIncidentPanel: () => ({
+              resourceId: 'node-1',
+              resourceName: 'Node 1',
+              rowKey: 'row-1',
+            }),
+            resourceIncidents: () => ({
+              'node-1': [
+                {
+                  id: 'inc-empty-filter',
+                  alertIdentifier: 'node-1::cpu',
+                  alertType: 'cpu',
+                  level: 'critical',
+                  status: 'open',
+                  acknowledged: false,
+                  openedAt: '2026-08-21T09:00:00Z',
+                  message: 'CPU high',
+                  events: [
+                    {
+                      id: 'ev-1',
+                      type: 'opened',
+                      timestamp: '2026-08-21T09:00:00Z',
+                      summary: 'CPU threshold exceeded',
+                    },
+                  ],
+                },
+              ],
+            }),
+            resourceIncidentError: () => ({}),
+            resourceIncidentLoading: () => ({ 'node-1': loading() }),
+            expandedResourceIncidentIds: expandedIncidentIds,
+            resourceIncidentEventFilters: eventFilters,
+            setResourceIncidentEventFilters: setEventFilters,
+            refreshResourceIncidentPanel: vi.fn(),
+            setResourceIncidentPanel: vi.fn(),
+            toggleResourceIncidentDetails: (id: string) =>
+              setExpandedIncidentIds((prev) => {
+                const next = new Set(prev);
+                if (next.has(id)) next.delete(id);
+                else next.add(id);
+                return next;
+              }),
+          } as any
+        }
+      />
+    ));
+
+    expect(screen.getByRole('button', { name: 'Refresh' })).toHaveAttribute('aria-busy', 'false');
+    expect(screen.getAllByText('No events match the selected filters.')).toHaveLength(1);
+    expect(screen.getByRole('button', { name: 'Show all events' })).toBeVisible();
+
+    // Expanding must not duplicate the empty-state text
+    fireEvent.click(screen.getByRole('button', { name: 'Events (0/1)' }));
+    expect(screen.getAllByText('No events match the selected filters.')).toHaveLength(1);
+    expect(screen.getByText('0/1 events')).toBeVisible();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show all events' }));
+    expect(screen.getByText('CPU threshold exceeded')).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Show all events' })).toBeNull();
+
+    setLoading(true);
+    expect(screen.getByRole('button', { name: 'Refreshing...' })).toHaveAttribute(
+      'aria-busy',
+      'true',
+    );
   });
 });

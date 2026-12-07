@@ -37,6 +37,13 @@ describe('AlertPushDestinationsSection', () => {
       name: `${ALERT_DESTINATIONS_PUSH_SETUP_LINK_LABEL} →`,
     });
     expect(link).toHaveAttribute('href', '/settings/system-relay');
+    expect(link).toHaveClass(
+      'min-h-11',
+      'sm:min-h-0',
+      'text-blue-700',
+      'dark:text-blue-300',
+      'focus-visible:ring-2',
+    );
 
     const severity = screen.getByRole('combobox', { name: 'Minimum alert severity' });
     expect(severity).toHaveValue('critical');

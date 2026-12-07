@@ -81,8 +81,8 @@ describe('IncidentTimelinePanel', () => {
     expect(retryButton).toHaveClass(
       'min-h-11',
       'focus:ring-2',
-      'text-blue-600',
-      'dark:text-blue-400',
+      'text-blue-700',
+      'dark:text-blue-300',
     );
     expect(retryButton).not.toHaveClass('text-primary');
 
@@ -328,5 +328,40 @@ describe('IncidentTimelinePanel', () => {
     } finally {
       setActiveLocale('en');
     }
+  });
+
+  it('recovers filtered empty timeline state via inline Show all events and marks note saving busy', () => {
+    const [filters, setFilters] = createSignal(new Set<string>());
+    const [saving, setSaving] = createSignal(false);
+
+    render(() => (
+      <IncidentTimelinePanel
+        timeline={() => makeTimeline()}
+        loading={() => false}
+        error={() => false}
+        filters={filters}
+        setFilters={setFilters}
+        filterVariant="panel"
+        eventCardVariant="alt"
+        noteDraft={() => 'Investigating spike'}
+        onNoteDraftChange={() => undefined}
+        noteSaving={saving}
+        onSaveNote={() => undefined}
+        onRetry={() => undefined}
+      />
+    ));
+
+    expect(screen.getByText('No timeline events match the selected filters.')).toBeVisible();
+    const showAllBtn = screen.getByRole('button', { name: 'Show all events' });
+    expect(showAllBtn).toHaveClass('min-h-11', 'sm:min-h-0', 'text-blue-700', 'dark:text-blue-300');
+    fireEvent.click(showAllBtn);
+
+    expect(screen.getByText('Command executed')).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Show all events' })).toBeNull();
+
+    const saveBtn = screen.getByRole('button', { name: 'Save Note' });
+    expect(saveBtn).toHaveAttribute('aria-busy', 'false');
+    setSaving(true);
+    expect(screen.getByRole('button', { name: 'Saving...' })).toHaveAttribute('aria-busy', 'true');
   });
 });
