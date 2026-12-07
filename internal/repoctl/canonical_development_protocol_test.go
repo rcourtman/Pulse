@@ -1705,6 +1705,7 @@ func TestCanonicalGovernanceRunsInCI(t *testing.T) {
 		"python3 scripts/release_control/readiness_assertion_guard_test.py",
 		"python3 scripts/release_control/status_audit_test.py",
 		"python3 scripts/release_control/subsystem_lookup_test.py",
+		`bash scripts/lint-changed-go.sh "$LINT_BASE"`,
 	})
 	for _, confidentialReference := range []string{
 		"secrets.WORKFLOW_PAT",

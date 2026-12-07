@@ -267,3 +267,87 @@ jobs:
 
       - name: Run readiness assertion guard unit tests
         run: python3 scripts/release_control/readiness_assertion_guard_test.py
+
+      # The commit hook's golangci-lint block is a heavy check: it runs only
+      # where the linter is installed, and pulse.heavyHooks=defer skips it.
+      # These steps are its enforcement for every pull request, with the same
+      # .golangci.yml and the same changed-lines rule (scripts/lint-changed-go.sh).
+      - name: Select Go packages changed by this pull request
+        id: go-lint
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          echo "go=$(go env GOVERSION)" >> "$GITHUB_OUTPUT"
+          if [ "$EVENT_NAME" = "push" ] && [ "$REF_NAME" = "refs/heads/main" ]; then
+            # A pull request can only read caches saved on its base branch, so
+            # main keeps the pinned linter binary warm. Nothing is linted here:
+            # every change on main was linted in its pull request.
+            echo "warm=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [ "$EVENT_NAME" != "pull_request" ]; then
+            echo "Not a pull request; changed-line Go lint does not apply."
+            exit 0
+          fi
+          # The checkout is the merge of the pull request into its base, so the
+          # first parent is exactly the base this change is measured against.
+          # The event's base SHA can be older than that and would blame this
+          # pull request for lines other merged changes introduced.
+          if git rev-parse --verify --quiet 'HEAD^2^{commit}' >/dev/null; then
+            base="$(git rev-parse --verify 'HEAD^1^{commit}')"
+          else
+            base="$PR_BASE_SHA"
+          fi
+          targets="$(bash scripts/lint-changed-go.sh --list "$base")"
+          if [ -z "$targets" ]; then
+            echo "This pull request changes no Go package; nothing to lint."
+            exit 0
+          fi
+          printf 'Go packages to lint, by module:\n%s\n' "$targets"
+          echo "base=$base" >> "$GITHUB_OUTPUT"
+          echo "needed=true" >> "$GITHUB_OUTPUT"
+
+      # Cache transport is optional; a miss builds the linter below.
+      - name: Restore pinned golangci-lint
+        id: go-lint-cache
+        if: steps.go-lint.outputs.needed == 'true' || steps.go-lint.outputs.warm == 'true'
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/golangci-lint
+          key: golangci-lint-v1.64.8-${{ runner.os }}-${{ runner.arch }}-${{ steps.go-lint.outputs.go }}
+
+      # .golangci.yml is a golangci-lint v1 configuration. The published v1
+      # binaries were built with an older Go than go.mod targets and refuse to
+      # load this module, so build the pinned version with this job's toolchain.
+      # The Go checksum database verifies the module.
+      - name: Build pinned golangci-lint
+        if: (steps.go-lint.outputs.needed == 'true' || steps.go-lint.outputs.warm == 'true') && steps.go-lint-cache.outputs.cache-hit != 'true'
+        env:
+          GOBIN: ${{ runner.temp }}/golangci-lint
+        run: go install github.com/golangci/golangci-lint/cmd/golangci-lint@v1.64.8
+
+      - name: Save pinned golangci-lint
+        if: (steps.go-lint.outputs.needed == 'true' || steps.go-lint.outputs.warm == 'true') && steps.go-lint-cache.outputs.cache-hit != 'true'
+        continue-on-error: true
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/golangci-lint
+          key: ${{ steps.go-lint-cache.outputs.cache-primary-key }}
+
+      - name: Lint Go lines changed by this pull request
+        if: steps.go-lint.outputs.needed == 'true'
+        timeout-minutes: 15
+        shell: bash
+        env:
+          LINT_BASE: ${{ steps.go-lint.outputs.base }}
+          LINTER_DIR: ${{ runner.temp }}/golangci-lint
+        run: |
+          set -euo pipefail
+          export PATH="${LINTER_DIR}:${PATH}"
+          golangci-lint --version
+          bash scripts/lint-changed-go.sh "$LINT_BASE"

@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -298,13 +299,25 @@ raise SystemExit(23 if os.environ.get('HOOK_FIXTURE_FAIL') == selector else 0)
         self.assertIn("enforced by: required CI job 'Frontend'", result.stdout)
         self.assertNotIn('Pre-commit checks passed!', result.stdout)
 
-    def test_deferred_go_lint_says_no_ci_job_enforces_it(self):
+    def test_deferred_go_lint_is_named_with_its_required_job(self):
         self.go_lint_tree()
         result = self.run_hook(heavy='defer')
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertFalse(any(call[0] == 'golangci-lint' for call in self.observed()))
-        self.assertIn('golangci-lint on the staged Go packages', result.stdout)
-        self.assertIn('enforced by: no CI job runs this check', result.stdout)
+        self.assertIn('golangci-lint on the staged Go packages\n'
+                      "      enforced by: required CI job 'governance'", result.stdout)
+        self.assertNotIn('Pre-commit checks passed!', result.stdout)
+
+    def test_every_deferrable_check_names_a_ci_job_that_runs_it(self):
+        # A deferral that names no enforcement, or one CI does not perform,
+        # would let a check disappear. Every label must be a real job, and the
+        # governance job must run the lint this hook can defer.
+        hook = (ROOT / '.husky/pre-commit').read_text()
+        labels = re.findall(r'heavy_runs "[^"]+" "\$(\w+)"', hook)
+        self.assertEqual(len(labels), 5)
+        self.assertEqual(set(labels), {'CI_GOVERNANCE', 'CI_FRONTEND'})
+        governance = (ROOT / '.github/workflows/canonical-governance.yml').read_text()
+        self.assertIn('bash scripts/lint-changed-go.sh "$LINT_BASE"', governance)
 
     def test_defer_with_nothing_heavy_to_run_reports_a_plain_pass(self):
         self.staged()

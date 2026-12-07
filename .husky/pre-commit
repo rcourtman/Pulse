@@ -38,7 +38,6 @@ esac
 
 CI_GOVERNANCE="required CI job 'governance' (Canonical Governance workflow)"
 CI_FRONTEND="required CI job 'Frontend' (Build and Test workflow)"
-CI_NONE="no CI job runs this check, so it is enforced only by a full hook run"
 
 DEFERRED_HEAVY=""
 CURRENT_CHECK=""
@@ -284,11 +283,13 @@ else
 echo "Governance files not present, skipping governance checks."
 fi
 
-# Run Go linting (if golangci-lint is available)
+# Run Go linting (if golangci-lint is available). Whether or not it runs here,
+# the governance job lints the same changed lines for every pull request with
+# scripts/lint-changed-go.sh, so keep that script in step with this block.
 if command -v golangci-lint >/dev/null 2>&1; then
     if ! staged_files_match '(^|/).*\.go$|(^|/)go\.(mod|sum|work|work\.sum)$|^\.golangci\.ya?ml$'; then
         echo "Skipping golangci-lint (no staged Go/module/linter changes)."
-    elif heavy_runs "golangci-lint on the staged Go packages" "$CI_NONE"; then
+    elif heavy_runs "golangci-lint on the staged Go packages" "$CI_GOVERNANCE"; then
         echo "Running golangci-lint..."
         # Lint only packages containing staged Go files, not the entire repo.
         # Packages in nested Go modules (own go.mod, e.g.
