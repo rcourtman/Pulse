@@ -1086,7 +1086,6 @@ func TestNestedProxmoxDefaultQEMUSerialsStayPerNode(t *testing.T) {
 // history under the key the chart reader resolves, the disk's source ID,
 // rather than under the canonical resource ID.
 func TestTrueNASPlaceholderDiskSerialsStayPerApplianceAndShareOneHistoryKey(t *testing.T) {
-	t.Parallel()
 	previous := truenas.IsFeatureEnabled()
 	truenas.SetFeatureEnabled(true)
 	t.Cleanup(func() { truenas.SetFeatureEnabled(previous) })
@@ -1995,7 +1994,6 @@ func TestMergeHostAgentSMARTIntoDisksKeepsSSHNodeSensorReadingOfSplitDisk(t *tes
 // readback. Only provider HTTP responses are synthetic; there is no appliance
 // mutation, credentials or simulated cumulative kernel counter.
 func TestCOREPhysicalDiskReportingPipeline(t *testing.T) {
-	t.Parallel()
 	previous := truenas.IsFeatureEnabled()
 	truenas.SetFeatureEnabled(true)
 	t.Cleanup(func() { truenas.SetFeatureEnabled(previous) })

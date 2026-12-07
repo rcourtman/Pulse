@@ -66,7 +66,6 @@ func TestStartPollerLoopSkipsPollAllWhenCancelledDuringSync(t *testing.T) {
 }
 
 func TestTrueNASPollerPollAllDropsCancelledRefreshWithoutFabricatingFailure(t *testing.T) {
-	t.Parallel()
 	previous := truenas.IsFeatureEnabled()
 	truenas.SetFeatureEnabled(true)
 	t.Cleanup(func() { truenas.SetFeatureEnabled(previous) })
@@ -235,7 +234,6 @@ func (p *blockingVMwareProvider) Refresh(ctx context.Context) error {
 }
 
 func TestVMwarePollerPollAllDropsCancelledRefreshWithoutFabricatingFailure(t *testing.T) {
-	t.Parallel()
 	previous := vmware.IsFeatureEnabled()
 	vmware.SetFeatureEnabled(true)
 	t.Cleanup(func() { vmware.SetFeatureEnabled(previous) })
@@ -479,7 +477,6 @@ func TestTrueNASPollerInFlightRefreshCannotResurrectRevokedOrReplacedConnection(
 }
 
 func TestVMwarePollerInFlightRefreshCannotResurrectRevokedOrReplacedConnection(t *testing.T) {
-	t.Parallel()
 	previous := vmware.IsFeatureEnabled()
 	vmware.SetFeatureEnabled(true)
 	t.Cleanup(func() { vmware.SetFeatureEnabled(previous) })

@@ -307,7 +307,6 @@ func TestVMwarePollerCachedReadsDuringReplacementAndRemoval(t *testing.T) {
 }
 
 func TestVMwarePollerPollsConfiguredConnections(t *testing.T) {
-	t.Parallel()
 	previous := vmware.IsFeatureEnabled()
 	vmware.SetFeatureEnabled(true)
 	t.Cleanup(func() { vmware.SetFeatureEnabled(previous) })
@@ -458,7 +457,6 @@ func TestVMwarePollerSupplementalInventoryReadyAtUsesPersistedActiveConnections(
 }
 
 func TestVMwarePollerFeatureFlagGate(t *testing.T) {
-	t.Parallel()
 	previous := vmware.IsFeatureEnabled()
 	vmware.SetFeatureEnabled(false)
 	t.Cleanup(func() { vmware.SetFeatureEnabled(previous) })
@@ -636,7 +634,6 @@ func (p *failingVMwarePollerProvider) Snapshot() *vmware.InventorySnapshot { ret
 func (p *failingVMwarePollerProvider) Close()                              {}
 
 func TestVMwarePollerLiveFailureKeepsCachedRecords(t *testing.T) {
-	t.Parallel()
 	previous := vmware.IsFeatureEnabled()
 	vmware.SetFeatureEnabled(true)
 	t.Cleanup(func() { vmware.SetFeatureEnabled(previous) })
@@ -897,7 +894,6 @@ func TestVMwarePollerStorageIdentityDiscovery(t *testing.T) {
 }
 
 func TestVMwarePollerStorageDiscoveryAppliesRevocationWithBrokenPeerMetadata(t *testing.T) {
-	t.Parallel()
 	for _, action := range []string{"disable", "remove", "unreadable_config"} {
 		t.Run(action, func(t *testing.T) {
 			mtp, persistence := newTestTenantPersistence(t)
