@@ -150,6 +150,11 @@ func (m *Monitor) deadManMonitoringProgress() time.Time {
 	if stalledAt, stalled := m.agentReportApplies.stall(now, agentReportApplyStallAfter); stalled && (progress.IsZero() || stalledAt.Before(progress)) {
 		progress = stalledAt.UTC()
 	}
+	if m.metricsStore != nil {
+		if stalledAt, stalled := m.metricsStore.IngestionStall(now, m.metricsStore.IngestionStallAfter()); stalled && (progress.IsZero() || stalledAt.Before(progress)) {
+			progress = stalledAt.UTC()
+		}
+	}
 	return progress
 }
 

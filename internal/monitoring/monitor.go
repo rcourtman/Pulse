@@ -4662,6 +4662,9 @@ func (m *Monitor) PBSBackupsSnapshot() []models.PBSBackup {
 // BuildFrontendState returns the current state converted to frontend format.
 // This replaces the GetState().ToFrontend() pattern in consumer code.
 func (m *Monitor) BuildFrontendState() models.StateFrontend {
+	if m == nil {
+		return models.EmptyStateFrontend()
+	}
 	return m.buildBroadcastFrontendStateFromSnapshot(m.currentStateWithScope())
 }
 
@@ -4669,6 +4672,9 @@ func (m *Monitor) BuildFrontendState() models.StateFrontend {
 // broadcasts, including the unified resource payload when a resource store is
 // configured.
 func (m *Monitor) BuildBroadcastFrontendState() models.StateFrontend {
+	if m == nil {
+		return models.EmptyStateFrontend()
+	}
 	return m.buildBroadcastFrontendStateFromSnapshot(m.currentStateWithScope())
 }
 
