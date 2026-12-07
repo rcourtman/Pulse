@@ -31,6 +31,30 @@ func (fs *blockingTokenReadFileSystem) ReadFile(name string) ([]byte, error) {
 	return data, err
 }
 
+func restoreEnvVarsForTest(t *testing.T, keys ...string) {
+	t.Helper()
+	type savedEnv struct {
+		key string
+		val string
+		ok  bool
+	}
+	saved := make([]savedEnv, 0, len(keys))
+	for _, key := range keys {
+		val, ok := os.LookupEnv(key)
+		saved = append(saved, savedEnv{key: key, val: val, ok: ok})
+		require.NoError(t, os.Unsetenv(key))
+	}
+	t.Cleanup(func() {
+		for _, entry := range saved {
+			if entry.ok {
+				_ = os.Setenv(entry.key, entry.val)
+			} else {
+				_ = os.Unsetenv(entry.key)
+			}
+		}
+	})
+}
+
 func TestNewConfigWatcher_DirectoryPriority(t *testing.T) {
 	tempDir := t.TempDir()
 	dir1 := filepath.Join(tempDir, "dir1")
@@ -85,13 +109,13 @@ func TestNewConfigWatcher_DirectoryPriority(t *testing.T) {
 			if tt.authConfigDir != "" {
 				t.Setenv("PULSE_AUTH_CONFIG_DIR", tt.authConfigDir)
 			} else {
-				os.Unsetenv("PULSE_AUTH_CONFIG_DIR")
+				restoreEnvVarsForTest(t, "PULSE_AUTH_CONFIG_DIR")
 			}
 
 			if tt.dataDir != "" {
 				t.Setenv("PULSE_DATA_DIR", tt.dataDir)
 			} else {
-				os.Unsetenv("PULSE_DATA_DIR")
+				restoreEnvVarsForTest(t, "PULSE_DATA_DIR")
 			}
 
 			cw, err := NewConfigWatcher(tt.cfg)
@@ -156,6 +180,7 @@ func TestConfigWatcher_ReloadConfig(t *testing.T) {
 
 	// Ensure temp dir is used
 	t.Setenv("PULSE_AUTH_CONFIG_DIR", tempDir)
+	restoreEnvVarsForTest(t, "PULSE_AUTH_USER", "PULSE_AUTH_PASS")
 
 	cfg := &Config{}
 	cw, err := NewConfigWatcher(cfg)
@@ -190,6 +215,7 @@ func TestConfigWatcher_ReloadConfig_MockSettings(t *testing.T) {
 	tempDir := t.TempDir()
 	envPath := filepath.Join(tempDir, ".env")
 	t.Setenv("PULSE_AUTH_CONFIG_DIR", tempDir)
+	restoreEnvVarsForTest(t, "PULSE_MOCK_TEST", "PULSE_AUTH_USER", "PULSE_AUTH_PASS")
 
 	cfg := &Config{}
 	cw, err := NewConfigWatcher(cfg)
@@ -205,7 +231,6 @@ func TestConfigWatcher_ReloadConfig_MockSettings(t *testing.T) {
 	assert.Equal(t, "true", os.Getenv("PULSE_MOCK_TEST"))
 
 	require.Eventually(t, func() bool { return callbackCalled.Load() }, 1*time.Second, 10*time.Millisecond)
-	os.Unsetenv("PULSE_MOCK_TEST")
 }
 
 func TestConfigWatcher_ReloadAPITokens(t *testing.T) {
@@ -402,6 +427,7 @@ func TestConfigWatcher_PollForChanges(t *testing.T) {
 
 	// Ensure temp dir is used
 	t.Setenv("PULSE_AUTH_CONFIG_DIR", tempDir)
+	restoreEnvVarsForTest(t, "PULSE_MOCK_TEST", "PULSE_AUTH_USER", "PULSE_AUTH_PASS")
 
 	cfg := &Config{}
 	cw, err := NewConfigWatcher(cfg)
@@ -474,6 +500,7 @@ func TestConfigWatcher_ReloadConfig_APITokensIgnored(t *testing.T) {
 	envPath := filepath.Join(tempDir, ".env")
 	// Ensure temp dir is used
 	t.Setenv("PULSE_AUTH_CONFIG_DIR", tempDir)
+	restoreEnvVarsForTest(t, "PULSE_AUTH_USER", "PULSE_AUTH_PASS")
 
 	cfg := &Config{
 		APITokens: []APITokenRecord{{ID: "id", Hash: "hash"}},
@@ -496,6 +523,7 @@ func TestConfigWatcher_ReloadConfig_Auth(t *testing.T) {
 	tempDir := t.TempDir()
 	envPath := filepath.Join(tempDir, ".env")
 	t.Setenv("PULSE_AUTH_CONFIG_DIR", tempDir)
+	restoreEnvVarsForTest(t, "PULSE_AUTH_USER", "PULSE_AUTH_PASS")
 
 	cfg := &Config{
 		AuthUser: "oldUser",
@@ -530,6 +558,7 @@ func TestConfigWatcher_ReloadConfig_HashFailureKeepsExistingPassword(t *testing.
 	tempDir := t.TempDir()
 	envPath := filepath.Join(tempDir, ".env")
 	t.Setenv("PULSE_AUTH_CONFIG_DIR", tempDir)
+	restoreEnvVarsForTest(t, "PULSE_AUTH_USER", "PULSE_AUTH_PASS")
 
 	existingPass, err := hashPasswordFn("existingPass")
 	require.NoError(t, err)
@@ -562,6 +591,7 @@ func TestConfigWatcher_ReloadConfig_Manual(t *testing.T) {
 	tempDir := t.TempDir()
 	envPath := filepath.Join(tempDir, ".env")
 	t.Setenv("PULSE_AUTH_CONFIG_DIR", tempDir)
+	restoreEnvVarsForTest(t, "PULSE_AUTH_USER", "PULSE_AUTH_PASS")
 	require.NoError(t, os.WriteFile(envPath, []byte(`PULSE_AUTH_USER="initial"`), 0644))
 
 	cfg := &Config{}
@@ -581,15 +611,7 @@ func TestConfigWatcher_ReloadConfig_RemovesMockSetting(t *testing.T) {
 	tempDir := t.TempDir()
 	envPath := filepath.Join(tempDir, ".env")
 	t.Setenv("PULSE_AUTH_CONFIG_DIR", tempDir)
-	previousMockValue, hadPreviousMockValue := os.LookupEnv("PULSE_MOCK_TEST")
-	require.NoError(t, os.Unsetenv("PULSE_MOCK_TEST"))
-	t.Cleanup(func() {
-		if hadPreviousMockValue {
-			_ = os.Setenv("PULSE_MOCK_TEST", previousMockValue)
-		} else {
-			_ = os.Unsetenv("PULSE_MOCK_TEST")
-		}
-	})
+	restoreEnvVarsForTest(t, "PULSE_MOCK_TEST", "PULSE_AUTH_USER", "PULSE_AUTH_PASS")
 
 	cfg := &Config{}
 	cw, err := NewConfigWatcher(cfg)
@@ -602,13 +624,13 @@ func TestConfigWatcher_ReloadConfig_RemovesMockSetting(t *testing.T) {
 	require.NoError(t, os.WriteFile(envPath, []byte(""), 0644))
 	cw.reloadConfig()
 	assert.Equal(t, "", os.Getenv("PULSE_MOCK_TEST"))
-	os.Unsetenv("PULSE_MOCK_TEST")
 }
 
 func TestConfigWatcher_ReloadConfig_MissingEnvPreservesProcessMockSetting(t *testing.T) {
 	tempDir := t.TempDir()
 	t.Setenv("PULSE_AUTH_CONFIG_DIR", tempDir)
 	t.Setenv("PULSE_MOCK_TEST", "deployment-owned")
+	restoreEnvVarsForTest(t, "PULSE_AUTH_USER", "PULSE_AUTH_PASS")
 
 	cw, err := NewConfigWatcher(&Config{})
 	require.NoError(t, err)
@@ -622,6 +644,7 @@ func TestConfigWatcher_ReloadConfig_RestoresProcessMockSettingAfterFileOverride(
 	envPath := filepath.Join(tempDir, ".env")
 	t.Setenv("PULSE_AUTH_CONFIG_DIR", tempDir)
 	t.Setenv("PULSE_MOCK_TEST", "deployment-owned")
+	restoreEnvVarsForTest(t, "PULSE_AUTH_USER", "PULSE_AUTH_PASS")
 
 	cw, err := NewConfigWatcher(&Config{})
 	require.NoError(t, err)
