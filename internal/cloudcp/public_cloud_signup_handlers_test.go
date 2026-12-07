@@ -66,8 +66,6 @@ func (c *captureEmailSender) Send(_ context.Context, msg cpemail.Message) error 
 }
 
 func TestPublicCloudSignupHandleSignupPageRendersForm(t *testing.T) {
-	t.Parallel()
-
 	h := NewPublicCloudSignupHandlers(&CPConfig{}, nil, nil, nil)
 	req := httptest.NewRequest(http.MethodGet, "/signup", nil)
 	rec := httptest.NewRecorder()
@@ -90,8 +88,6 @@ func TestPublicCloudSignupHandleSignupPageRendersForm(t *testing.T) {
 }
 
 func TestPublicCloudSignupHandleSignupCompleteRendersPulseAccountHandoff(t *testing.T) {
-	t.Parallel()
-
 	h := NewPublicCloudSignupHandlers(&CPConfig{}, nil, nil, nil)
 	req := httptest.NewRequest(http.MethodGet, "/cloud/signup/complete", nil)
 	rec := httptest.NewRecorder()
@@ -114,8 +110,6 @@ func TestPublicCloudSignupHandleSignupCompleteRendersPulseAccountHandoff(t *test
 }
 
 func TestPublicCloudSignupHandleSignupPagePostValidRedirectsToStripe(t *testing.T) {
-	t.Parallel()
-
 	h := NewPublicCloudSignupHandlers(&CPConfig{
 		BaseURL:            "https://cloud.example.com",
 		StripeAPIKey:       "sk_test_123",
@@ -159,8 +153,6 @@ func TestPublicCloudSignupHandleSignupPagePostValidRedirectsToStripe(t *testing.
 }
 
 func TestPublicCloudSignupHandleSignupPagePostInvalidEmail(t *testing.T) {
-	t.Parallel()
-
 	h := NewPublicCloudSignupHandlers(&CPConfig{}, nil, nil, nil)
 	form := url.Values{
 		"email":    {"invalid"},
@@ -181,8 +173,6 @@ func TestPublicCloudSignupHandleSignupPagePostInvalidEmail(t *testing.T) {
 }
 
 func TestPublicCloudSignupHandlePublicSignupMethodAndValidation(t *testing.T) {
-	t.Parallel()
-
 	h := NewPublicCloudSignupHandlers(&CPConfig{}, nil, nil, nil)
 
 	methodReq := httptest.NewRequest(http.MethodGet, "/api/public/signup", nil)
@@ -202,8 +192,6 @@ func TestPublicCloudSignupHandlePublicSignupMethodAndValidation(t *testing.T) {
 }
 
 func TestPublicCloudSignupHandlePublicSignupCreatesCheckout(t *testing.T) {
-	t.Parallel()
-
 	h := NewPublicCloudSignupHandlers(&CPConfig{
 		BaseURL:            "https://cloud.example.com",
 		StripeAPIKey:       "sk_test_123",
@@ -235,8 +223,6 @@ func TestPublicCloudSignupHandlePublicSignupCreatesCheckout(t *testing.T) {
 }
 
 func TestPublicCloudSignupHandlePublicMagicLinkRequestAlwaysOpaqueWhenUnknown(t *testing.T) {
-	t.Parallel()
-
 	h := NewPublicCloudSignupHandlers(&CPConfig{}, nil, nil, nil)
 	req := httptest.NewRequest(http.MethodPost, "/api/public/magic-link/request", strings.NewReader(`{"email":"owner@example.com"}`))
 	req.Header.Set("Content-Type", "application/json")
@@ -257,8 +243,6 @@ func TestPublicCloudSignupHandlePublicMagicLinkRequestAlwaysOpaqueWhenUnknown(t 
 }
 
 func TestPublicCloudSignupHandlePublicMagicLinkRequestKnownTenantSendsEmail(t *testing.T) {
-	t.Parallel()
-
 	dir := t.TempDir()
 	reg, err := registry.NewTenantRegistry(dir)
 	if err != nil {
@@ -310,8 +294,6 @@ func TestPublicCloudSignupHandlePublicMagicLinkRequestKnownTenantSendsEmail(t *t
 }
 
 func TestPublicCloudSignupHandlePublicMagicLinkRequestPortalKnownUserSendsEmail(t *testing.T) {
-	t.Parallel()
-
 	dir := t.TempDir()
 	reg, err := registry.NewTenantRegistry(dir)
 	if err != nil {
@@ -357,8 +339,6 @@ func TestPublicCloudSignupHandlePublicMagicLinkRequestPortalKnownUserSendsEmail(
 }
 
 func TestPublicCloudSignupHandlePublicMagicLinkRequestPortalCommercialIdentitySendsEmail(t *testing.T) {
-	t.Parallel()
-
 	dir := t.TempDir()
 	reg, err := registry.NewTenantRegistry(dir)
 	if err != nil {
@@ -402,8 +382,6 @@ func TestPublicCloudSignupHandlePublicMagicLinkRequestPortalCommercialIdentitySe
 }
 
 func TestPublicCloudSignupCheckoutMetadataIncludesPlanVersion(t *testing.T) {
-	t.Parallel()
-
 	// Use a real Stripe price ID from PriceIDToPlanVersion so plan_version is set.
 	h := NewPublicCloudSignupHandlers(&CPConfig{
 		BaseURL:            "https://cloud.example.com",
@@ -442,8 +420,6 @@ func TestPublicCloudSignupCheckoutMetadataIncludesPlanVersion(t *testing.T) {
 }
 
 func TestPublicCloudSignupRejectsMSPPlanForPublicSignup(t *testing.T) {
-	t.Parallel()
-
 	h := NewPublicCloudSignupHandlers(&CPConfig{
 		BaseURL:            "https://cloud.example.com",
 		StripeAPIKey:       "sk_test_123",
@@ -472,8 +448,6 @@ func TestPublicCloudSignupRejectsMSPPlanForPublicSignup(t *testing.T) {
 }
 
 func TestPublicCloudSignupRejectsUnknownPriceForPublicSignup(t *testing.T) {
-	t.Parallel()
-
 	h := NewPublicCloudSignupHandlers(&CPConfig{
 		BaseURL:            "https://cloud.example.com",
 		StripeAPIKey:       "sk_test_123",
@@ -505,8 +479,6 @@ func TestPublicCloudSignupRejectsUnknownPriceForPublicSignup(t *testing.T) {
 }
 
 func TestPublicCloudSignupHandleSignupPagePostRejectsNonCloudPriceConfig(t *testing.T) {
-	t.Parallel()
-
 	h := NewPublicCloudSignupHandlers(&CPConfig{
 		BaseURL:            "https://cloud.example.com",
 		StripeAPIKey:       "sk_test_123",
@@ -538,8 +510,6 @@ func TestPublicCloudSignupHandleSignupPagePostRejectsNonCloudPriceConfig(t *test
 }
 
 func TestParseCloudTier(t *testing.T) {
-	t.Parallel()
-
 	tests := []struct {
 		input  string
 		want   cloudTier
@@ -571,8 +541,6 @@ func TestParseCloudTier(t *testing.T) {
 }
 
 func TestPriceIDForTier(t *testing.T) {
-	t.Parallel()
-
 	h := NewPublicCloudSignupHandlers(&CPConfig{
 		TrialSignupPriceID: testCloudStarterPriceID,
 		CloudPowerPriceID:  testCloudPowerPriceID,
@@ -602,8 +570,6 @@ func TestPriceIDForTier(t *testing.T) {
 }
 
 func TestPriceIDForTierUnconfiguredReturnsNotOK(t *testing.T) {
-	t.Parallel()
-
 	h := NewPublicCloudSignupHandlers(&CPConfig{
 		TrialSignupPriceID: testCloudStarterPriceID,
 		// Power and Max not configured
@@ -618,8 +584,6 @@ func TestPriceIDForTierUnconfiguredReturnsNotOK(t *testing.T) {
 }
 
 func TestPublicCloudSignupTierSelectionFormPost(t *testing.T) {
-	t.Parallel()
-
 	cfg := &CPConfig{
 		BaseURL:            "https://cloud.example.com",
 		StripeAPIKey:       "sk_test_123",
@@ -670,8 +634,6 @@ func TestPublicCloudSignupTierSelectionFormPost(t *testing.T) {
 }
 
 func TestPublicCloudSignupInvalidTierFormPost(t *testing.T) {
-	t.Parallel()
-
 	h := NewPublicCloudSignupHandlers(&CPConfig{
 		TrialSignupPriceID: testCloudStarterPriceID,
 	}, nil, nil, nil)
@@ -695,8 +657,6 @@ func TestPublicCloudSignupInvalidTierFormPost(t *testing.T) {
 }
 
 func TestPublicCloudSignupUnconfiguredTierFormPost(t *testing.T) {
-	t.Parallel()
-
 	// Power tier price not configured — should fail with 400 (not 502).
 	h := NewPublicCloudSignupHandlers(&CPConfig{
 		BaseURL:            "https://cloud.example.com",
@@ -724,8 +684,6 @@ func TestPublicCloudSignupUnconfiguredTierFormPost(t *testing.T) {
 }
 
 func TestPublicCloudSignupAPIUnconfiguredTierReturns400(t *testing.T) {
-	t.Parallel()
-
 	h := NewPublicCloudSignupHandlers(&CPConfig{
 		BaseURL:            "https://cloud.example.com",
 		StripeAPIKey:       "sk_test_123",
@@ -751,8 +709,6 @@ func TestPublicCloudSignupAPIUnconfiguredTierReturns400(t *testing.T) {
 }
 
 func TestPublicCloudSignupAPITierSelection(t *testing.T) {
-	t.Parallel()
-
 	cfg := &CPConfig{
 		BaseURL:            "https://cloud.example.com",
 		StripeAPIKey:       "sk_test_123",
@@ -805,8 +761,6 @@ func TestPublicCloudSignupAPITierSelection(t *testing.T) {
 }
 
 func TestPublicCloudSignupTierPreservedInCancelURL(t *testing.T) {
-	t.Parallel()
-
 	h := NewPublicCloudSignupHandlers(&CPConfig{
 		BaseURL:            "https://cloud.example.com",
 		StripeAPIKey:       "sk_test_123",
@@ -845,8 +799,6 @@ func TestPublicCloudSignupTierPreservedInCancelURL(t *testing.T) {
 }
 
 func TestPublicCloudSignupPowerTierMetadataIncludesPlanVersion(t *testing.T) {
-	t.Parallel()
-
 	h := NewPublicCloudSignupHandlers(&CPConfig{
 		BaseURL:            "https://cloud.example.com",
 		StripeAPIKey:       "sk_test_123",
@@ -882,8 +834,6 @@ func TestPublicCloudSignupPowerTierMetadataIncludesPlanVersion(t *testing.T) {
 }
 
 func TestPublicCloudSignupGETUnconfiguredTierFallsBackToStarter(t *testing.T) {
-	t.Parallel()
-
 	// Power configured, Max not — ?tier=max should fall back to starter.
 	h := NewPublicCloudSignupHandlers(&CPConfig{
 		TrialSignupPriceID: testCloudStarterPriceID,
@@ -906,8 +856,6 @@ func TestPublicCloudSignupGETUnconfiguredTierFallsBackToStarter(t *testing.T) {
 }
 
 func TestPublicCloudSignupFormShowsTierRadiosWhenConfigured(t *testing.T) {
-	t.Parallel()
-
 	h := NewPublicCloudSignupHandlers(&CPConfig{
 		CloudPowerPriceID: testCloudPowerPriceID,
 		CloudMaxPriceID:   testCloudMaxPriceID,
@@ -933,8 +881,6 @@ func TestPublicCloudSignupFormShowsTierRadiosWhenConfigured(t *testing.T) {
 }
 
 func TestPublicCloudSignupFormHidesTierRadiosWhenSingleTier(t *testing.T) {
-	t.Parallel()
-
 	h := NewPublicCloudSignupHandlers(&CPConfig{
 		TrialSignupPriceID: testCloudStarterPriceID,
 		// No Power or Max configured

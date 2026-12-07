@@ -18,8 +18,6 @@ const (
 )
 
 func TestParseMSPTier(t *testing.T) {
-	t.Parallel()
-
 	tests := []struct {
 		input  string
 		want   mspTier
@@ -50,8 +48,6 @@ func TestParseMSPTier(t *testing.T) {
 }
 
 func TestPriceIDForMSPTier(t *testing.T) {
-	t.Parallel()
-
 	h := NewPublicCloudSignupHandlers(&CPConfig{
 		CloudMSPStarterPriceID: testMSPStarterPriceID,
 		CloudMSPGrowthPriceID:  testMSPGrowthPriceID,
@@ -77,8 +73,6 @@ func TestPriceIDForMSPTier(t *testing.T) {
 }
 
 func TestMSPSignupPageRendersUnavailableWhenNoTierConfigured(t *testing.T) {
-	t.Parallel()
-
 	h := NewPublicCloudSignupHandlers(&CPConfig{}, nil, nil, nil)
 	req := httptest.NewRequest(http.MethodGet, "/cloud/msp/signup", nil)
 	rec := httptest.NewRecorder()
@@ -98,8 +92,6 @@ func TestMSPSignupPageRendersUnavailableWhenNoTierConfigured(t *testing.T) {
 }
 
 func TestMSPSignupPageRendersFormWhenTierConfigured(t *testing.T) {
-	t.Parallel()
-
 	h := NewPublicCloudSignupHandlers(&CPConfig{
 		CloudMSPStarterPriceID: testMSPStarterPriceID,
 	}, nil, nil, nil)
@@ -134,8 +126,6 @@ func TestMSPSignupPageRendersFormWhenTierConfigured(t *testing.T) {
 }
 
 func TestMSPSignupPageKeepsStarterSelfServeWhenMultipleTiersConfigured(t *testing.T) {
-	t.Parallel()
-
 	h := NewPublicCloudSignupHandlers(&CPConfig{
 		CloudMSPStarterPriceID: testMSPStarterPriceID,
 		CloudMSPGrowthPriceID:  testMSPGrowthPriceID,
@@ -165,8 +155,6 @@ func TestMSPSignupPageKeepsStarterSelfServeWhenMultipleTiersConfigured(t *testin
 }
 
 func TestMSPSignupPostValidRedirectsToStripeWithMSPMetadata(t *testing.T) {
-	t.Parallel()
-
 	h := NewPublicCloudSignupHandlers(&CPConfig{
 		BaseURL:                "https://cloud.example.com",
 		StripeAPIKey:           "sk_test_123",
@@ -217,8 +205,6 @@ func TestMSPSignupPostValidRedirectsToStripeWithMSPMetadata(t *testing.T) {
 }
 
 func TestMSPSignupPostTierSelectionPicksPrice(t *testing.T) {
-	t.Parallel()
-
 	cfg := &CPConfig{
 		BaseURL:                "https://cloud.example.com",
 		StripeAPIKey:           "sk_test_123",
@@ -260,8 +246,6 @@ func TestMSPSignupPostTierSelectionPicksPrice(t *testing.T) {
 }
 
 func TestMSPSignupPostAssistedTierReturns400EvenWhenConfigured(t *testing.T) {
-	t.Parallel()
-
 	h := NewPublicCloudSignupHandlers(&CPConfig{
 		BaseURL:                "https://cloud.example.com",
 		StripeAPIKey:           "sk_test_123",
@@ -285,8 +269,6 @@ func TestMSPSignupPostAssistedTierReturns400EvenWhenConfigured(t *testing.T) {
 }
 
 func TestMSPSignupPostUnconfiguredStarterReturns400(t *testing.T) {
-	t.Parallel()
-
 	h := NewPublicCloudSignupHandlers(&CPConfig{
 		BaseURL:      "https://cloud.example.com",
 		StripeAPIKey: "sk_test_123",
@@ -307,8 +289,6 @@ func TestMSPSignupPostUnconfiguredStarterReturns400(t *testing.T) {
 }
 
 func TestMSPSignupRejectsCloudPriceMisconfiguration(t *testing.T) {
-	t.Parallel()
-
 	// MSP starter price slot misconfigured with a cloud_starter price ID.
 	// Must fail closed before calling Stripe: the MSP path only accepts
 	// msp_* plan versions.
@@ -339,8 +319,6 @@ func TestMSPSignupRejectsCloudPriceMisconfiguration(t *testing.T) {
 }
 
 func TestMSPSignupAPICreatesCheckout(t *testing.T) {
-	t.Parallel()
-
 	h := NewPublicCloudSignupHandlers(&CPConfig{
 		BaseURL:                "https://cloud.example.com",
 		StripeAPIKey:           "sk_test_123",
@@ -388,8 +366,6 @@ func TestMSPSignupAPICreatesCheckout(t *testing.T) {
 }
 
 func TestMSPSignupAPIAssistedTierReturns400(t *testing.T) {
-	t.Parallel()
-
 	h := NewPublicCloudSignupHandlers(&CPConfig{
 		BaseURL:                "https://cloud.example.com",
 		StripeAPIKey:           "sk_test_123",
@@ -415,8 +391,6 @@ func TestMSPSignupAPIAssistedTierReturns400(t *testing.T) {
 }
 
 func TestMSPSignupCompleteRendersHandoff(t *testing.T) {
-	t.Parallel()
-
 	h := NewPublicCloudSignupHandlers(&CPConfig{}, nil, nil, nil)
 	req := httptest.NewRequest(http.MethodGet, "/cloud/msp/signup/complete", nil)
 	rec := httptest.NewRecorder()
@@ -439,8 +413,6 @@ func TestMSPSignupCompleteRendersHandoff(t *testing.T) {
 }
 
 func TestMSPSignupCancelURLPreservesTier(t *testing.T) {
-	t.Parallel()
-
 	h := NewPublicCloudSignupHandlers(&CPConfig{
 		BaseURL:                "https://cloud.example.com",
 		StripeAPIKey:           "sk_test_123",

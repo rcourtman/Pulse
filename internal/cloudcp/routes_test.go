@@ -19,8 +19,6 @@ import (
 )
 
 func TestRegisterRoutes_StatusIncludesProviderMSPRuntime(t *testing.T) {
-	t.Parallel()
-
 	dir := t.TempDir()
 	reg, err := registry.NewTenantRegistry(dir)
 	if err != nil {
@@ -69,8 +67,6 @@ func TestRegisterRoutes_StatusIncludesProviderMSPRuntime(t *testing.T) {
 }
 
 func TestRegisterRoutes_StatusIncludesPulseHostedMSPRuntime(t *testing.T) {
-	t.Parallel()
-
 	dir := t.TempDir()
 	reg, err := registry.NewTenantRegistry(dir)
 	if err != nil {
@@ -116,8 +112,6 @@ func TestRegisterRoutes_StatusIncludesPulseHostedMSPRuntime(t *testing.T) {
 }
 
 func TestRegisterRoutes_AccountAndTenantMethodDispatch(t *testing.T) {
-	t.Parallel()
-
 	dir := t.TempDir()
 	reg, err := registry.NewTenantRegistry(dir)
 	if err != nil {
@@ -196,8 +190,6 @@ func TestRegisterRoutes_AccountAndTenantMethodDispatch(t *testing.T) {
 }
 
 func TestRegisterRoutes_FaviconRouteParity(t *testing.T) {
-	t.Parallel()
-
 	dir := t.TempDir()
 	reg, err := registry.NewTenantRegistry(dir)
 	if err != nil {
@@ -247,8 +239,6 @@ func TestRegisterRoutes_FaviconRouteParity(t *testing.T) {
 }
 
 func TestRegisterRoutes_RetiredTrialSignupRoutes(t *testing.T) {
-	t.Parallel()
-
 	dir := t.TempDir()
 	reg, err := registry.NewTenantRegistry(dir)
 	if err != nil {
@@ -298,8 +288,6 @@ func TestRegisterRoutes_RetiredTrialSignupRoutes(t *testing.T) {
 }
 
 func TestRegisterRoutes_PublicCloudSignupRoutes(t *testing.T) {
-	t.Parallel()
-
 	dir := t.TempDir()
 	reg, err := registry.NewTenantRegistry(dir)
 	if err != nil {
@@ -354,8 +342,6 @@ func TestRegisterRoutes_PublicCloudSignupRoutes(t *testing.T) {
 }
 
 func TestRegisterRoutes_PublicMSPSignupRoutes(t *testing.T) {
-	t.Parallel()
-
 	dir := t.TempDir()
 	reg, err := registry.NewTenantRegistry(dir)
 	if err != nil {
@@ -402,8 +388,6 @@ func TestRegisterRoutes_PublicMSPSignupRoutes(t *testing.T) {
 }
 
 func TestRegisterRoutes_PublicCloudSignupRoutesDisabledByDefault(t *testing.T) {
-	t.Parallel()
-
 	dir := t.TempDir()
 	reg, err := registry.NewTenantRegistry(dir)
 	if err != nil {
@@ -453,8 +437,6 @@ func TestRegisterRoutes_PublicCloudSignupRoutesDisabledByDefault(t *testing.T) {
 }
 
 func TestRegisterRoutes_MSPControlPlaneDisablesPulseHostedBillingRoutes(t *testing.T) {
-	t.Parallel()
-
 	for _, mode := range []ControlPlaneMode{ControlPlaneModeProviderHostedMSP, ControlPlaneModePulseHostedMSP} {
 		t.Run(string(mode), func(t *testing.T) {
 			dir := t.TempDir()
@@ -506,8 +488,6 @@ func TestRegisterRoutes_MSPControlPlaneDisablesPulseHostedBillingRoutes(t *testi
 // a provider deployment cannot serve. Both wiring sites go through
 // NewHostedEntitlementsService so they cannot drift apart again.
 func TestNewHostedEntitlementsService_MarksProviderHosting(t *testing.T) {
-	t.Parallel()
-
 	dir := t.TempDir()
 	reg, err := registry.NewTenantRegistry(dir)
 	if err != nil {
@@ -547,8 +527,6 @@ func TestNewHostedEntitlementsService_MarksProviderHosting(t *testing.T) {
 }
 
 func TestRegisterRoutesManualResumeReconcilesBillingAndKeepsAccountRoles(t *testing.T) {
-	t.Parallel()
-
 	dir := t.TempDir()
 	reg, err := registry.NewTenantRegistry(dir)
 	if err != nil {
@@ -614,8 +592,6 @@ func TestRegisterRoutesManualResumeReconcilesBillingAndKeepsAccountRoles(t *test
 }
 
 func TestRegisterRoutesResumeUsesConfiguredBillingMode(t *testing.T) {
-	t.Parallel()
-
 	for _, mode := range []ControlPlaneMode{ControlPlaneModePulseHosted, ControlPlaneModePulseHostedMSP, ControlPlaneModeProviderHostedMSP} {
 		t.Run(string(mode), func(t *testing.T) {
 			dir := t.TempDir()
@@ -693,8 +669,6 @@ func TestRegisterRoutesResumeUsesConfiguredBillingMode(t *testing.T) {
 // The workspace authorizes against its own org.json, so the registered member
 // routes must carry a removal or demotion there, not only into the registry.
 func TestRegisterRoutesMemberRemovalAndDemotionReachWorkspaceOrganization(t *testing.T) {
-	t.Parallel()
-
 	dir := t.TempDir()
 	reg, err := registry.NewTenantRegistry(dir)
 	if err != nil {
