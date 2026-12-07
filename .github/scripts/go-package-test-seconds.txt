@@ -4,17 +4,21 @@
 # two-way main pushes 47836482452, 47827788390; three-way PR runs
 # 47828450473, 47827626424, 47827338999, 47845120896.
 # Fixed offsets are relative to the lightest worker's combined monitoring
-# and installtests slices in each layout. They balance ordinary package work
-# around those slices without changing the slices or the number of workers.
-# Delivery's leave-one-out comparison estimated lower peak task load in
-# 2/2 two-way runs (mean -172.3s) and 3/4 three-way runs (mean -21.7s,
-# worst +42.8s). These are modeled task seconds, not observed job speedups.
+# and installtests slices in each layout after #6207 rebalanced those slice
+# tables (modeled 2-way slices: 999.98s vs 997.11s; 3-way slices: 693.29s,
+# 681.91s, 702.42s). They balance ordinary package work around those slices
+# without changing the slices or the number of workers.
+# On post-#6207 hosted Build and Test timings, updating these offsets lowers
+# modeled peak task load on both 2-way main push 47876521718 (-377.0s peak,
+# spread 1158.6s -> 404.5s) and 3-way PR run 47874711206 (-60.0s peak,
+# spread 273.0s -> 166.7s). These are modeled task seconds, not observed
+# job speedups.
 # The source list still defines coverage; unmeasured and small packages use
 # DEFAULT_WEIGHT. Keep whole-package hints for monitoring and installtests
 # because the shared one-worker release queue runs those packages whole.
 DEFAULT_WEIGHT 3.581
-REST_SHARD_FIXED_SECONDS 0.000 355.454
-REST_SHARD_FIXED_SECONDS_3 64.240 0.000 123.378
+REST_SHARD_FIXED_SECONDS 2.870 0.000
+REST_SHARD_FIXED_SECONDS_3 11.380 0.000 20.510
 github.com/rcourtman/pulse-go-rewrite/cmd/pulse-agent 200.440
 github.com/rcourtman/pulse-go-rewrite/internal/agentupdate 46.483
 github.com/rcourtman/pulse-go-rewrite/internal/ai 41.655
