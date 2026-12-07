@@ -243,7 +243,6 @@ func TestExportData_Fields(t *testing.T) {
 }
 
 func TestEncryptDecrypt_Base64Roundtrip(t *testing.T) {
-	t.Parallel()
 	// Test the actual export/import flow with base64 encoding
 	plaintext := []byte(`{"version":"4.2","exportedAt":"2024-01-01T00:00:00Z"}`)
 	passphrase := "export-password"
@@ -298,7 +297,6 @@ func TestEncryptWithPassphrase_EmptyPassphrase(t *testing.T) {
 }
 
 func TestImportConfig_EmptyPassphrase(t *testing.T) {
-	t.Parallel()
 	tempDir := t.TempDir()
 	cp := NewConfigPersistence(tempDir)
 
@@ -312,7 +310,6 @@ func TestImportConfig_EmptyPassphrase(t *testing.T) {
 }
 
 func TestImportConfig_InvalidBase64(t *testing.T) {
-	t.Parallel()
 	tempDir := t.TempDir()
 	cp := NewConfigPersistence(tempDir)
 
@@ -323,7 +320,6 @@ func TestImportConfig_InvalidBase64(t *testing.T) {
 }
 
 func TestImportConfig_WrongPassphrase(t *testing.T) {
-	t.Parallel()
 	tempDir := t.TempDir()
 	cp := NewConfigPersistence(tempDir)
 
@@ -343,7 +339,6 @@ func TestImportConfig_WrongPassphrase(t *testing.T) {
 }
 
 func TestImportConfig_InvalidJSON(t *testing.T) {
-	t.Parallel()
 	tempDir := t.TempDir()
 	cp := NewConfigPersistence(tempDir)
 

@@ -17,7 +17,6 @@ import (
 // a backup. An incomplete envelope must not become a destructive zero-value
 // configuration, even when the operator has supplied the correct passphrase.
 func TestImportConfigRejectsIncompleteArchiveWithoutMutation(t *testing.T) {
-	t.Parallel()
 	for _, name := range []string{"null", "empty", "metadata_only", "missing_nodes", "null_nodes", "missing_alerts", "null_alerts", "missing_email", "null_email", "missing_webhooks", "missing_system", "null_system", "wrong_type"} {
 		t.Run(name, func(t *testing.T) {
 			cp := seedImportValidationState(t)
@@ -39,7 +38,6 @@ func TestImportConfigRejectsIncompleteArchiveWithoutMutation(t *testing.T) {
 }
 
 func TestImportConfigRejectsAmbiguousWebhookIDsBeforeMutation(t *testing.T) {
-	t.Parallel()
 	for _, duplicate := range []string{"ops", " ops "} {
 		t.Run(duplicate, func(t *testing.T) {
 			cp := seedImportValidationState(t)
@@ -62,7 +60,6 @@ func TestImportConfigRejectsAmbiguousWebhookIDsBeforeMutation(t *testing.T) {
 // A caller's check sees the decoded archive before anything is staged, and its
 // refusal is returned as it is so the caller can recognise it.
 func TestImportConfigWithCheckRefusesBeforeMutation(t *testing.T) {
-	t.Parallel()
 	cp := seedImportValidationState(t)
 	before := importValidationFiles(t, cp.GetConfigDir())
 	source := NewConfigPersistence(t.TempDir())
@@ -206,7 +203,6 @@ func importValidationFiles(t *testing.T, dir string) map[string]importValidation
 }
 
 func TestImportConfigAcceptsCompleteLegacyAndEmptyArchives(t *testing.T) {
-	t.Parallel()
 	for _, version := range []string{"4.0", "4.1", "4.2", "4.3", "4.4", "", "future"} {
 		t.Run("version_"+version, func(t *testing.T) {
 			cp := seedImportValidationState(t)

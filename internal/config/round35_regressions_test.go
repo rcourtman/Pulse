@@ -337,7 +337,6 @@ func TestRound37_HostMetadataDeleteAndReplaceAllRollbackOnPrePublishFailure(t *t
 // SyncPendingRootImportTokensAlreadyLocked must NOT clear the active tenant
 // directory's pending import fence.
 func TestRound38_RetiredTenantConfigCannotClearActiveTenantImportFence(t *testing.T) {
-	t.Parallel()
 	baseDir := t.TempDir()
 	orgID := "tenant-r38-retired"
 	mtp := NewMultiTenantPersistence(baseDir)

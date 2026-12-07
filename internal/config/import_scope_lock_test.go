@@ -11,7 +11,6 @@ import (
 )
 
 func TestImportConfigSerializesIndependentPersistenceSaves(t *testing.T) {
-	t.Parallel()
 	for _, fails := range []bool{false, true} {
 		name := "commit"
 		if fails {

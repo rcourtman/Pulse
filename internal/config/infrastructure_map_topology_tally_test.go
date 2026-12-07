@@ -1794,7 +1794,6 @@ func TestUncertaintyWatermarkPersistsAcrossRestart(t *testing.T) {
 // the rename gap when system.json is temporarily absent), LoadSystemSettingsForConsent
 // must fail closed rather than returning nil, nil (which would fall back to runtime true).
 func TestConsentReaderFailsClosedDuringRootImportFence(t *testing.T) {
-	t.Parallel()
 	dir := t.TempDir()
 	p := config.NewConfigPersistence(dir)
 	// Simulate rename gap: system.json temporarily missing while import fence is active.
@@ -2003,7 +2002,6 @@ func TestEarlierInMemoryDegradedDayDoesNotBlindLaterDeletionDetection(t *testing
 // EnsureInfrastructureMapTopologyTallyIfConsented runs so the v1 tally file is
 // initialized immediately instead of seeing ErrRootImportConsentFenceActive.
 func TestImportedOptInInitializesTopologyTallyAfterConsentFence(t *testing.T) {
-	t.Parallel()
 	srcDir := t.TempDir()
 	srcP := config.NewConfigPersistence(srcDir)
 	tr := true
