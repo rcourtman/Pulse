@@ -139,8 +139,14 @@ const SHARED_NODE_UNSAFE_RE =
   /\b(?:vi\.(?:mock|doMock|unmock|doUnmock|resetModules|stubEnv|stubGlobal|spyOn|useFakeTimers|setSystemTime|hoisted|importActual|importMock|restoreAllMocks|clearAllMocks|resetAllMocks)|process\.env|localStorage|sessionStorage|globalThis|global|Object\.defineProperty|console\.|setActiveLocale|loadLocaleCatalog|createSignal|createRoot|createStore|mkdtempSync)\b|['"]node:child_process['"]|@vitest-environment/;
 const SHARED_JSDOM_UNSAFE_RE =
   /\b(?:vi\.(?:mock|doMock|unmock|doUnmock|resetModules|stubEnv|stubGlobal|spyOn|useFakeTimers|setSystemTime|hoisted|importActual|importMock|restoreAllMocks|clearAllMocks|resetAllMocks)|localStorage|sessionStorage|globalThis|global|Object\.defineProperty|console\.|setActiveLocale|loadLocaleCatalog|createSignal|createRoot|createStore|mkdtempSync|fetch|WebSocket|EventSource|XMLHttpRequest|ResizeObserver|IntersectionObserver|MutationObserver|matchMedia|requestAnimationFrame|cancelAnimationFrame|history\.|location\.|navigator\.|window\.|document\.(?:cookie|title|documentElement|head|body)|addEventListener|removeEventListener|dispatchEvent|customElements|DOMPurify\.(?:addHook|removeHook|removeAllHooks|setConfig)|marked\.(?:setOptions|use))\b|process\.env\s*(?:\.[A-Za-z_$][\w$]*|\[[^\]]+\])\s*=|\bdelete\s+process\.env\b|['"](?:node:child_process|@solidjs\/testing-library|@solidjs\/router|solid-js\/web)['"]|@vitest-environment/;
+const SHARED_SOLID_UNSAFE_RE =
+  /\b(?:vi\.(?:mock|doMock|unmock|doUnmock|resetModules|stubEnv|stubGlobal|spyOn|useFakeTimers|setSystemTime|hoisted|importActual|importMock|restoreAllMocks|clearAllMocks|resetAllMocks)|localStorage|sessionStorage|globalThis|global|Object\.defineProperty|console\.|setActiveLocale|loadLocaleCatalog|mkdtempSync|fetch|WebSocket|EventSource|XMLHttpRequest|ResizeObserver|IntersectionObserver|MutationObserver|matchMedia|requestAnimationFrame|cancelAnimationFrame|history\.|location\.|navigator\.|window\.|document\.(?:cookie|title|documentElement|head|body)|addEventListener|removeEventListener|dispatchEvent|customElements|DOMPurify\.(?:addHook|removeHook|removeAllHooks|setConfig)|marked\.(?:setOptions|use))\b|process\.env\s*(?:\.[A-Za-z_$][\w$]*|\[[^\]]+\])\s*=|\bdelete\s+process\.env\b|['"](?:node:child_process|@solidjs\/router)['"]|@vitest-environment/;
 const SHARED_NODE_DEP_STATE_RE =
   /\b(?:createSignal|createStore|localStorage|sessionStorage|setActiveLocale|loadLocaleCatalog|process\.env|DOMPurify\.(?:addHook|removeHook|removeAllHooks|setConfig)|marked\.(?:setOptions|use))\b/;
+const SHARED_SOLID_DEP_STATE_RE =
+  /\b(?:localStorage|sessionStorage|setActiveLocale|loadLocaleCatalog|process\.env|DOMPurify\.(?:addHook|removeHook|removeAllHooks|setConfig)|marked\.(?:setOptions|use))\b/;
+const TOP_LEVEL_REACTIVE_RE =
+  /^(?:export\s+)?(?:const|let|var)\s+[^\n]*\b(?:createSignal|createStore|createRoot)\s*[<(]/m;
 
 const SKIP_DIRS = new Set(['node_modules', 'dist', 'coverage', '.git']);
 const NON_RUNTIME_LOCAL_EXTS = new Set(['.json', '.md', '.txt']);
@@ -414,6 +420,20 @@ function isNonValueIdentifier(ts: TsModule, node: TsIdentifier): boolean {
   );
 }
 
+function walkTestTsxFiles(dir: string, out: string[] = []): string[] {
+  if (!fs.existsSync(dir)) return out;
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    if (entry.isDirectory()) {
+      if (!SKIP_DIRS.has(entry.name)) {
+        walkTestTsxFiles(path.join(dir, entry.name), out);
+      }
+    } else if (entry.isFile() && entry.name.endsWith('.test.tsx')) {
+      out.push(path.join(dir, entry.name));
+    }
+  }
+  return out;
+}
+
 function walkScriptTestMjsFiles(dir: string, out: string[] = []): string[] {
   if (!fs.existsSync(dir)) return out;
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -429,27 +449,22 @@ function walkScriptTestMjsFiles(dir: string, out: string[] = []): string[] {
 }
 
 /**
- * Partition `src/**\/*.test.ts` and `scripts/**\/*.test.mjs` files into
- * provably DOM-free unit tests that can run in Vitest's `node` environment
- * instead of instantiating `jsdom`, and further split pure stateless `src/`
- * node tests into `nodeSharedFiles` (`isolate: false`) while keeping tests
- * with mocks, env/global/storage access, subprocesses, or stateful store/i18n
- * dependencies in `nodeIsolatedFiles` (`isolate: true`).
- *
- * Classification is strictly conservative: `.test.tsx` files, tests with an
- * explicit `@vitest-environment` directive, tests or reachable runtime
- * dependencies referencing browser/DOM APIs (including module top-level
- * initialization of any runtime-imported local module), and any unresolvable
- * local runtime imports remain in the `jsdom` project.
+ * Partition `src/**\/*.test.ts`, `src/**\/*.test.tsx`, and `scripts/**\/*.test.mjs`
+ * files into provably DOM-free unit tests (`node`, `node-shared`), stateless
+ * detached-DOM tests (`jsdom-shared`), and stateless Solid render tests
+ * (`jsdom-solid-shared`) while keeping tests with mocks, env/global/storage
+ * access, router usage, subprocesses, or stateful dependencies isolated.
  */
 export function partitionVitestFiles(frontendRoot: string): {
   nodeFiles: string[];
   nodeSharedFiles: string[];
   nodeIsolatedFiles: string[];
   jsdomSharedFiles: string[];
+  jsdomSolidSharedFiles: string[];
 } {
   const srcRoot = path.join(frontendRoot, 'src');
   const testFiles = walkTestTsFiles(srcRoot).sort();
+  const testTsxFiles = walkTestTsxFiles(srcRoot).sort();
 
   const sourceCache = new Map<string, string>();
   const directDomCache = new Map<string, boolean>();
@@ -996,7 +1011,9 @@ export function partitionVitestFiles(frontendRoot: string): {
   const nodeSharedFiles: string[] = [];
   const nodeIsolatedFiles: string[] = [];
   const jsdomSharedFiles: string[] = [];
+  const jsdomSolidSharedFiles: string[] = [];
   const statefulDepCache = new Map<string, boolean>();
+  const statefulSolidDepCache = new Map<string, boolean>();
 
   const hasStatefulSharedDep = (entryFile: string): boolean => {
     const entryDeps = getRuntimeDeps(entryFile);
@@ -1016,6 +1033,42 @@ export function partitionVitestFiles(frontendRoot: string): {
           rel.startsWith('src/i18n/') ||
           SHARED_NODE_DEP_STATE_RE.test(readSource(current));
         statefulDepCache.set(current, cached);
+      }
+      if (cached) return true;
+
+      const nextDeps = getRuntimeDeps(current);
+      if (nextDeps.hasUnresolvedLocal) return true;
+      for (const next of nextDeps.localDeps) {
+        if (!visited.has(next)) {
+          queue.push(next);
+        }
+      }
+    }
+    return false;
+  };
+
+  const hasStatefulSolidDep = (entryFile: string): boolean => {
+    const entryDeps = getRuntimeDeps(entryFile);
+    if (entryDeps.hasUnresolvedLocal) return true;
+    const visited = new Set<string>();
+    const queue = [...entryDeps.localDeps];
+    while (queue.length > 0) {
+      const current = queue.pop()!;
+      if (visited.has(current)) continue;
+      visited.add(current);
+
+      const rel = path.relative(frontendRoot, current).split(path.sep).join('/');
+      if (rel.startsWith('src/i18n/')) continue;
+
+      let cached = statefulSolidDepCache.get(current);
+      if (cached === undefined) {
+        const depSource = readSource(current);
+        cached =
+          rel.startsWith('src/stores/') ||
+          rel === 'src/utils/apiClient.ts' ||
+          SHARED_SOLID_DEP_STATE_RE.test(depSource) ||
+          TOP_LEVEL_REACTIVE_RE.test(depSource);
+        statefulSolidDepCache.set(current, cached);
       }
       if (cached) return true;
 
@@ -1050,6 +1103,18 @@ export function partitionVitestFiles(frontendRoot: string): {
     return !hasStatefulSharedDep(filePath);
   };
 
+  const canShareSolidJsdomIsolate = (filePath: string): boolean => {
+    const source = readSource(filePath);
+    if (
+      SHARED_SOLID_UNSAFE_RE.test(source) ||
+      TOP_LEVEL_REACTIVE_RE.test(source) ||
+      needsNonEnglishLocalesForSource(source)
+    ) {
+      return false;
+    }
+    return !hasStatefulSolidDep(filePath);
+  };
+
   for (const filePath of testFiles) {
     const mockedLocalDeps = getHoistedFactoryMockedLocalDeps(filePath);
     let isNode = !fastRequiresJsdom(filePath, mockedLocalDeps);
@@ -1081,6 +1146,12 @@ export function partitionVitestFiles(frontendRoot: string): {
     }
   }
 
+  for (const filePath of testTsxFiles) {
+    if (canShareSolidJsdomIsolate(filePath)) {
+      jsdomSolidSharedFiles.push(path.relative(frontendRoot, filePath).split(path.sep).join('/'));
+    }
+  }
+
   const scriptsTestsRoot = path.join(frontendRoot, 'scripts', '__tests__');
   for (const filePath of walkScriptTestMjsFiles(scriptsTestsRoot).sort()) {
     const source = readSource(filePath);
@@ -1093,7 +1164,14 @@ export function partitionVitestFiles(frontendRoot: string): {
   nodeSharedFiles.sort();
   nodeIsolatedFiles.sort();
   jsdomSharedFiles.sort();
+  jsdomSolidSharedFiles.sort();
   const nodeFiles = [...nodeSharedFiles, ...nodeIsolatedFiles].sort();
 
-  return { nodeFiles, nodeSharedFiles, nodeIsolatedFiles, jsdomSharedFiles };
+  return {
+    nodeFiles,
+    nodeSharedFiles,
+    nodeIsolatedFiles,
+    jsdomSharedFiles,
+    jsdomSolidSharedFiles,
+  };
 }

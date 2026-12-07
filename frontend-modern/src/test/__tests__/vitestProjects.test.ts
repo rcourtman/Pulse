@@ -282,4 +282,67 @@ describe('vitest project partitioning and conditional setup helpers', () => {
     expect(nodeFiles).toEqual([]);
     expect(jsdomSharedFiles).toEqual(['src/utils/__tests__/detachedDom.test.ts']);
   });
+
+  it('splits stateless Solid render tests into jsdomSolidSharedFiles while isolating mocks, router, global DOM/storage, stores, apiClient, and top-level reactive state', () => {
+    const root = createFixtureRoot({
+      'src/i18n/index.ts':
+        'import { createSignal } from "solid-js";\nexport const [locale] = createSignal("en");\nexport const t = (k: string) => k;\n',
+      'src/stores/app.ts': 'export let active = false;\n',
+      'src/utils/apiClient.ts': 'export const apiFetch = async () => null;\n',
+      'src/utils/clock.ts':
+        'import { createSignal } from "solid-js";\nexport const [nowTick] = createSignal(0);\n',
+      'src/utils/storagePref.ts': 'export const readPref = () => localStorage.getItem("pref");\n',
+      'src/components/Badge.tsx':
+        'import { createSignal } from "solid-js";\nimport { t } from "@/i18n";\nexport function Badge() { const [open] = createSignal(false); return <span>{open() ? t("a") : t("b")}</span>; }\n',
+      'src/components/__tests__/Badge.test.tsx': [
+        'import { render, screen } from "@solidjs/testing-library";',
+        'import { Badge } from "../Badge";',
+        'export const check = () => { render(() => <Badge />); return screen.getByText("b"); };',
+      ].join('\n'),
+      'src/components/__tests__/BadgeMocked.test.tsx': [
+        'import { vi } from "vitest";',
+        'vi.mock("../Badge", () => ({ Badge: () => <span /> }));',
+        'export const ok = true;',
+      ].join('\n'),
+      'src/components/__tests__/BadgeRouter.test.tsx': [
+        'import { A } from "@solidjs/router";',
+        'export const link = A;',
+      ].join('\n'),
+      'src/components/__tests__/BadgeStore.test.tsx': [
+        'import { active } from "@/stores/app";',
+        'export const out = active;',
+      ].join('\n'),
+      'src/components/__tests__/BadgeApiClient.test.tsx': [
+        'import { apiFetch } from "@/utils/apiClient";',
+        'export const out = apiFetch;',
+      ].join('\n'),
+      'src/components/__tests__/BadgeTopLevelSignal.test.tsx': [
+        'import { nowTick } from "@/utils/clock";',
+        'export const out = nowTick();',
+      ].join('\n'),
+      'src/components/__tests__/BadgeStorageDep.test.tsx': [
+        'import { readPref } from "@/utils/storagePref";',
+        'export const out = readPref();',
+      ].join('\n'),
+      'src/components/__tests__/BadgeLocale.test.tsx': [
+        'import { Badge } from "../Badge";',
+        'export const label = "de-DE";',
+        'export const fn = Badge;',
+      ].join('\n'),
+      'src/components/__tests__/BadgeWindow.test.tsx': [
+        'import { Badge } from "../Badge";',
+        'export const w = window.innerWidth;',
+        'export const fn = Badge;',
+      ].join('\n'),
+      'src/components/__tests__/BadgeUnresolved.test.tsx': [
+        'import { missing } from "@/components/Missing";',
+        'export const out = missing;',
+      ].join('\n'),
+    });
+
+    const { nodeFiles, jsdomSharedFiles, jsdomSolidSharedFiles } = partitionVitestFiles(root);
+    expect(nodeFiles).toEqual([]);
+    expect(jsdomSharedFiles).toEqual([]);
+    expect(jsdomSolidSharedFiles).toEqual(['src/components/__tests__/Badge.test.tsx']);
+  });
 });
