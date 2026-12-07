@@ -1261,7 +1261,6 @@ func TestRound45_ConfigWritersEnforceEncodedSizeLimitsAndPreservePreviousFile(t 
 // existing patrol investigation ledger must advance the durable replay floor so
 // replaying store.GetAll() after restart never ingests runs completed during opt-out.
 func TestRound45_PatrolInvestigationReplayFloorExcludesOptedOutRunsAcrossRestart(t *testing.T) {
-	t.Parallel()
 	dir := t.TempDir()
 	p := NewConfigPersistence(dir)
 	enabled := true
@@ -1945,7 +1944,6 @@ func TestRound48_H4_LiveEnvFalseWithoutRegistrationBlocksSaveAndImportTelemetryW
 }
 
 func TestRound48_H5_FailedReplayRetriedByLiveCallbackPreservesReplayProvenance(t *testing.T) {
-	t.Parallel()
 	dir := t.TempDir()
 	p := NewConfigPersistence(dir)
 	enabled := true
@@ -2036,7 +2034,6 @@ func (f *round48FailRenameFS) Rename(oldpath, newpath string) error {
 }
 
 func TestRound48_M7_FailedStartupReplayFloorUpdateMarksSummaryUnavailable(t *testing.T) {
-	t.Parallel()
 	dir := t.TempDir()
 	p := NewConfigPersistence(dir)
 	enabled := true
@@ -2075,7 +2072,6 @@ func TestRound48_M7_FailedStartupReplayFloorUpdateMarksSummaryUnavailable(t *tes
 }
 
 func TestRound48_M8_SaveAndDeleteOrganizationAdvanceOrgMembershipGeneration(t *testing.T) {
-	t.Parallel()
 	dir := t.TempDir()
 	mtp := NewMultiTenantPersistence(dir)
 	gen0 := OrgMembershipGeneration()
