@@ -1,0 +1,53 @@
+{
+  "version": 1,
+  "base_sha": "e2ed349c19ebc0c4555674137e334805481474f5",
+  "verified_at": "2026-12-07T22:10:16Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Settings/ProLicensePlanSection.tsx",
+    "frontend-modern/src/components/Settings/updatesSettingsModel.ts",
+    "frontend-modern/src/utils/licensePresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Settings/ProLicensePlanSection.tsx": "a3b6b6219b035ec2e4aa00b1d6e866aa2cd65f5b1d91bbd0f9238d732e857bb1",
+    "frontend-modern/src/components/Settings/updatesSettingsModel.ts": "65e6bde2894b918965dd879efaa6e54223840f2c779a38547771f32ea907d954",
+    "frontend-modern/src/utils/licensePresentation.ts": "83b42f7bc3feeaffb979ea7fdd48bef11ada3125c6752d9a93b20de7ccd5061c"
+  },
+  "routes": [
+    "/settings/pulse-intelligence/billing/plan",
+    "/settings/system-updates"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 800,
+      "theme": "dark"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "theme": "dark"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "theme": "light"
+    }
+  ],
+  "states": [
+    "Plans & Billing, active Pro licence on the community runtime, Docker switch offered: current plan text ends 'Switch it to Pulse Pro below'; the card lists four numbered steps in order (sign in to the registry, save PULSE_IMAGE in .env, pull, recreate), each command in its own copy block, with the downloads link last.",
+    "Same page, in-place switch offered: one 'Switch to Pulse Pro' button with the downloads link beside it, under the same plan text.",
+    "Same page, switch refused (source build): the card explains why and offers the downloads link; the plan text above still reads correctly.",
+    "Same page, Capability details opened: the Pulse Pro runtime item points at the current plan card above and keeps the manual download and key recovery addresses.",
+    "Updates, Pulse Pro container with an update available: three numbered steps in order (save the new image in .env, pull, recreate) followed by the existing sign-in note. The mock estate had a blocked upgrade check, so the blocked intro line was shown instead of the new intro line.",
+    "No horizontal overflow at either width on either page (document width equal to viewport width; no overflowing element inside the switch card).",
+    "Not seen in a browser: the notice shown straight after activating a key. Its text and the removal of its downloads button are covered by unit tests only.",
+    "After the browser pass, one sentence in the Capability details text was split in two to remove a semicolon (the copy style audit forbids them): '...(starts ppk_live_); if you do not have one...' became '...(starts ppk_live_). If you do not have one...'. That punctuation change was not looked at again in a browser. Nothing else changed."
+  ],
+  "interactions": [
+    "Ran Vite from the patched tree against a dev backend in mock mode on pulse-dev, signed in with the dev credentials, and opened Settings > Plans & Billing and Settings > Updates through the settings navigation.",
+    "The mock backend has no licence and is not a container, so the browser replaced the bodies of /api/license/entitlements, /api/updates/pro-runtime, /api/version and /api/updates/check with fixtures shaped like the live licence server's answer captured on 2026-12-07 (image, digest, sign-in and compose commands).",
+    "Switched the pro-runtime fixture between Docker, in-place and refused and pressed the panel's Refresh each time; pressed Check Now on Updates to load the container update.",
+    "Opened the Capability details disclosure; resized to 390x844 in dark and light themes and back."
+  ]
+}

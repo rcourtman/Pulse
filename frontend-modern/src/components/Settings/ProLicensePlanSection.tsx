@@ -1,12 +1,15 @@
 import { Component, For, Show } from 'solid-js';
 import CheckIcon from 'lucide-solid/icons/check';
 import RefreshCw from 'lucide-solid/icons/refresh-cw';
-import type { ProRuntimeSwitch, UpdateStatus } from '@/api/updates';
+import type { DockerUpdateCommands, ProRuntimeSwitch, UpdateStatus } from '@/api/updates';
 import { Button, ButtonLink } from '@/components/shared/Button';
 import { InlineNotice, type InlineNoticeTone } from '@/components/shared/InlineNotice';
 import { UpgradeButtonLink } from '@/components/shared/UpgradeLink';
 import { CopyCommandBlock } from '@/components/Settings/CopyCommandBlock';
-import { getBrokerRegistryLoginPrompt } from '@/components/Settings/updatesSettingsModel';
+import {
+  getBrokerRegistryLoginPrompt,
+  getDockerImageEnvLine,
+} from '@/components/Settings/updatesSettingsModel';
 import { ExternalTextLink } from '@/components/shared/ExternalTextLink';
 import { licenseEntitlementsLoadError } from '@/stores/licenseEntitlements';
 import {
@@ -164,6 +167,59 @@ const getProRuntimeSwitchRefusalCopy = (info: ProRuntimeSwitch): string => {
     default:
       return 'Install the private Pulse Pro runtime from downloads to unlock Pro-only features on this server.';
   }
+};
+
+interface DockerSwitchStep {
+  id: string;
+  title: string;
+  lead?: string;
+  command?: string;
+  note?: string;
+}
+
+// A community container has never signed in to the Pulse Pro registry, so the
+// pull is refused until it does: sign-in is a step here, not a fallback. The
+// broker's pull and recreate commands set PULSE_IMAGE for one command only, so
+// the image is also saved in .env or the next plain `docker compose up -d`
+// would put the container back on the community image.
+const getDockerSwitchSteps = (docker: DockerUpdateCommands): DockerSwitchStep[] => {
+  const loginPrompt = getBrokerRegistryLoginPrompt(docker);
+  const envLine = getDockerImageEnvLine(docker);
+  return [
+    loginPrompt
+      ? {
+          id: 'login',
+          title: 'Sign in to the Pulse Pro registry',
+          command: loginPrompt,
+          note: 'Enter your activation key at Docker’s hidden Password prompt. The pull is refused until you have signed in.',
+        }
+      : {
+          id: 'login',
+          title: 'Sign in to the Pulse Pro registry',
+          note: 'Use the sign-in command on the Pulse Pro downloads page. The pull is refused until you have signed in.',
+        },
+    ...(envLine
+      ? [
+          {
+            id: 'env',
+            title: 'Save the Pulse Pro image in .env',
+            lead: 'Put this line in the .env file beside your compose file, replacing any PULSE_IMAGE line already there.',
+            command: envLine,
+            note: 'Without it, a later plain docker compose up -d puts this container back on the community image. If your compose file has a fixed image: line, set that line to this image instead.',
+          },
+        ]
+      : []),
+    {
+      id: 'pull',
+      title: 'Pull the Pulse Pro image',
+      command: docker.composePullCommand,
+    },
+    {
+      id: 'up',
+      title: 'Recreate the container on the Pulse Pro image',
+      command: docker.composeUpCommand,
+    },
+  ];
 };
 
 const clampProgress = (progress?: number): number => {
@@ -461,39 +517,31 @@ export const ProLicensePlanSection: Component<ProLicensePlanSectionProps> = (pro
                           </div>
                           <p class="text-xs text-muted">
                             Docker containers cannot replace their own binary in place. Run these
-                            digest-pinned commands on your Docker host to switch to the Pulse Pro
-                            image:
+                            steps on your Docker host, in the folder that holds your compose file.
                           </p>
-                          <div class="space-y-2">
-                            <p class="text-xs font-medium text-base-content">
-                              1. Pull the Pulse Pro image
-                            </p>
-                            <CopyCommandBlock
-                              command={docker().composePullCommand}
-                              codeClass="block rounded-md border border-border bg-page p-2.5 pr-14 font-mono text-xs text-base-content whitespace-pre-wrap break-all"
-                            />
-                          </div>
-                          <div class="space-y-2">
-                            <p class="text-xs font-medium text-base-content">
-                              2. Recreate the container on the Pulse Pro image
-                            </p>
-                            <CopyCommandBlock
-                              command={docker().composeUpCommand}
-                              codeClass="block rounded-md border border-border bg-page p-2.5 pr-14 font-mono text-xs text-base-content whitespace-pre-wrap break-all"
-                            />
-                          </div>
-                          <Show when={getBrokerRegistryLoginPrompt(docker())}>
-                            {(loginPrompt) => (
-                              <p class="text-xs text-muted">
-                                If the pull is denied, run{' '}
-                                <code class="rounded-sm bg-surface-alt px-1 py-0.5 font-mono text-[11px] text-base-content [overflow-wrap:anywhere]">
-                                  {loginPrompt()}
-                                </code>{' '}
-                                on the Docker host and enter your activation key at Docker’s hidden
-                                Password prompt, then retry the pull.
-                              </p>
+                          <For each={getDockerSwitchSteps(docker())}>
+                            {(step, index) => (
+                              <div class="space-y-2" data-testid={`pro-docker-switch-${step.id}`}>
+                                <p class="text-xs font-medium text-base-content">
+                                  {index() + 1}. {step.title}
+                                </p>
+                                <Show when={step.lead}>
+                                  <p class="text-xs text-muted">{step.lead}</p>
+                                </Show>
+                                <Show when={step.command}>
+                                  {(command) => (
+                                    <CopyCommandBlock
+                                      command={command()}
+                                      codeClass="block rounded-md border border-border bg-page p-2.5 pr-14 font-mono text-xs text-base-content whitespace-pre-wrap break-all"
+                                    />
+                                  )}
+                                </Show>
+                                <Show when={step.note}>
+                                  <p class="text-xs text-muted">{step.note}</p>
+                                </Show>
+                              </div>
                             )}
-                          </Show>
+                          </For>
                           <div class="flex flex-wrap items-center gap-2">
                             <ButtonLink
                               href={action().actionUrl}

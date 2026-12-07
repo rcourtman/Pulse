@@ -1333,6 +1333,17 @@ responsive shell appear to ignore an operator.
     or tailored copy per backend refusal reason alongside the Pulse Pro
     downloads fallback link. Proof:
     `frontend-modern/src/components/Settings/__tests__/ProLicensePlanSectionRuntimeSwitch.test.tsx`.
+    The switch lives in that card, so runtime-mismatch copy from
+    `licensePresentation.ts` (current plan body, activation-success notice,
+    capability detail) must point the user at the card and must not send a
+    paid user to the download page first; the activation-success notice
+    carries no downloads button on a mismatch. The Docker steps are, in
+    order: sign in to the registry (a community container has never signed
+    in, so the first pull is always refused without it), save the pinned
+    image as `PULSE_IMAGE` in the compose project's `.env`, pull, recreate.
+    The broker's commands set `PULSE_IMAGE` for one command only; without
+    the `.env` line a later plain `docker compose up -d` puts the container
+    back on the community image (reproduced 2026-12-07).
     The self-hosted Pro plan and activation-success surfaces must keep Patrol
     actions tied to current operator work: set Patrol control when no work is
     active, open Patrol for current work, or review a pending governed

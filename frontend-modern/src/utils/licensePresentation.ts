@@ -391,12 +391,17 @@ const getPulseProRuntimeMismatchSummary = (
     ? 'running the community runtime'
     : 'not reporting the private Pulse Pro runtime';
 
+// The current plan card carries the switch itself (one button, Docker steps,
+// or the reason it cannot switch plus a downloads link), so mismatch copy
+// points there instead of sending a paid user to the download page first.
+const PULSE_PRO_RUNTIME_SWITCH_DETAIL = `Switch it to Pulse Pro from the current plan card above. To install by hand instead, open ${PULSE_PRO_DOWNLOAD_URL} with your activation key (starts ppk_live_). If you do not have one, issue it at ${PULSE_PRO_RETRIEVE_LICENSE_URL} with your purchase email. Public GitHub releases and the public Docker image do not include Pro-only runtime hooks.`;
+
 const getPulseProRuntimeMismatchDetail = (
   entitlements?: Pick<LicenseCommercialEntitlements, 'runtime'> | null,
 ): string =>
   getPulseProRuntimeBuild(entitlements) === 'community'
-    ? `This install reports the community runtime. Open ${PULSE_PRO_DOWNLOAD_URL} with your activation key (starts ppk_live_) and install the private Pulse Pro runtime. If you do not have an activation key, issue one at ${PULSE_PRO_RETRIEVE_LICENSE_URL} with your purchase email. Public GitHub releases and the public Docker image do not include Pro-only runtime hooks.`
-    : `This install is not reporting a Pulse Pro runtime identity. Open ${PULSE_PRO_DOWNLOAD_URL} with your activation key (starts ppk_live_) and install the private Pulse Pro runtime. If you do not have an activation key, issue one at ${PULSE_PRO_RETRIEVE_LICENSE_URL} with your purchase email. Public GitHub releases and the public Docker image do not include Pro-only runtime hooks.`;
+    ? `This install reports the community runtime. ${PULSE_PRO_RUNTIME_SWITCH_DETAIL}`
+    : `This install is not reporting a Pulse Pro runtime identity. ${PULSE_PRO_RUNTIME_SWITCH_DETAIL}`;
 
 const getPatrolControlAction = ({
   entitlements,
@@ -734,13 +739,13 @@ export const getSelfHostedCurrentPlanPresentation = ({
     if (runtimeMismatch) {
       supplementalBadges.push('Pro runtime missing');
       supplementalDetails.unshift(
-        'Public GitHub releases and the public Docker image are community builds. Open Pulse Pro downloads with your activation key to install the private Pulse Pro runtime and test Pro-only runtime hooks during the trial.',
+        'Public GitHub releases and the public Docker image are community builds. They can run the trial, but Pro-only runtime hooks are only in the private Pulse Pro runtime.',
       );
     }
     return {
       title: `Current plan: ${planLabel} Trial`,
       body: runtimeMismatch
-        ? `${planLabel} trial entitlement is active, but this install is ${getPulseProRuntimeMismatchSummary(current)}. Open Pulse Pro downloads with your activation key and install the private Pulse Pro runtime to use Pro-only features.`
+        ? `${planLabel} trial entitlement is active, but this install is ${getPulseProRuntimeMismatchSummary(current)}. Switch it to Pulse Pro below to use Pro-only features.`
         : unlockedFeatures.length > 0
           ? `${planLabel} trial capabilities are active on this instance right now.`
           : `${planLabel} trial entitlement is being confirmed for this instance.`,
@@ -784,7 +789,7 @@ export const getSelfHostedCurrentPlanPresentation = ({
       );
       return {
         title: `Current plan: ${planLabel}`,
-        body: `${planLabel} is active, but this install is ${getPulseProRuntimeMismatchSummary(current)}. Open Pulse Pro downloads with your activation key and install the private Pulse Pro runtime to use Pro-only features such as Patrol mode, Audit Log, Audit Webhooks, and RBAC.`,
+        body: `${planLabel} is active, but this install is ${getPulseProRuntimeMismatchSummary(current)}. Switch it to Pulse Pro below to use Pro-only features such as Patrol mode, Audit Log, Audit Webhooks, and RBAC.`,
         unlockedFeaturesLabel,
         unlockedFeatures,
         includedExtrasLabel: includedExtras.length > 0 ? 'Included extras' : undefined,
@@ -1001,7 +1006,7 @@ export const getSelfHostedActivationSuccessPresentation = ({
     body:
       source === 'purchase'
         ? runtimeMismatch
-          ? `Checkout completed and the license is active. This install is ${getPulseProRuntimeMismatchSummary(current)}, so open Pulse Pro downloads with your activation key and install the private Pulse Pro runtime before using Pro-only features.`
+          ? `Checkout completed and the license is active. This install is ${getPulseProRuntimeMismatchSummary(current)}, so switch it to Pulse Pro in the current plan card below before using Pro-only features.`
           : patrolControlAction
             ? getSelfHostedActivationPatrolControlBody({
                 actionStage: patrolControlActionStage,
@@ -1010,7 +1015,7 @@ export const getSelfHostedActivationSuccessPresentation = ({
               })
             : `Checkout completed and this instance is now running ${planLabel}.`
         : runtimeMismatch
-          ? `The license key was accepted. This install is ${getPulseProRuntimeMismatchSummary(current)}, so open Pulse Pro downloads with your activation key and install the private Pulse Pro runtime before using Pro-only features.`
+          ? `The license key was accepted. This install is ${getPulseProRuntimeMismatchSummary(current)}, so switch it to Pulse Pro in the current plan card below before using Pro-only features.`
           : patrolControlAction
             ? getSelfHostedActivationPatrolControlBody({
                 actionStage: patrolControlActionStage,
@@ -1020,18 +1025,15 @@ export const getSelfHostedActivationSuccessPresentation = ({
             : `The license key was accepted and this instance is now running ${planLabel}.`,
     highlightsLabel: runtimeMismatch ? 'Licensed capabilities' : 'Available now on this instance',
     highlights,
-    ...(runtimeMismatch
+    // No action on a runtime mismatch: the switch is in the current plan card
+    // below, and a downloads button here would compete with it.
+    ...(patrolControlAction
       ? {
-          actionLabel: 'Open Pulse Pro downloads',
-          actionUrl: PULSE_PRO_DOWNLOAD_URL,
+          actionLabel: patrolControlAction.actionLabel,
+          actionUrl: patrolControlAction.actionUrl,
+          actionIntent: patrolControlAction.actionIntent,
         }
-      : patrolControlAction
-        ? {
-            actionLabel: patrolControlAction.actionLabel,
-            actionUrl: patrolControlAction.actionUrl,
-            actionIntent: patrolControlAction.actionIntent,
-          }
-        : {}),
+      : {}),
   };
 };
 
