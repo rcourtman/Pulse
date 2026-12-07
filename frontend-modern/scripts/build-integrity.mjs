@@ -18,9 +18,12 @@ import { JSDOM, VirtualConsole } from 'jsdom';
  *     entries), and its values plus entry, modulepreload, and stylesheet
  *     integrity attributes match the actual bytes;
  *   - no unexpected non-module external scripts, inline module scripts,
- *     inline event handlers, <base> tags, meta refresh/CSP overrides,
- *     unverified preload/prefetch/preconnect/dns-prefetch links, or off-origin
- *     <link> hrefs are present;
+ *     un-nonced/extra/non-classic inline scripts, un-nonced/extra/unsafe inline
+ *     styles, foreign-namespace (SVG/MathML) script or style tags, inline event
+ *     handlers, srcdoc or dangerous URL attributes, embedded frame/plugin tags
+ *     (iframe/object/embed/applet), <base> tags, meta refresh/CSP/set-cookie
+ *     overrides, unverified preload/prefetch/preconnect/dns-prefetch links, or
+ *     off-origin <link> hrefs are present;
  *   - modulepreload links reference only the entry chunk's static imports —
  *     preloading lazy route chunks (preloadDynamicChunks: true) would fetch
  *     the whole app at cold start and defeat route-level code splitting.
@@ -139,12 +142,23 @@ export function checkPreloadPosture(distDir) {
   let importmaps;
   let entries;
   let inlineModuleScripts;
+  let inlineClassicScripts;
   let unexpectedExternalScripts;
   let preloads;
   let stylesheets;
+  let inlineStyles;
   let hasBaseElement = false;
   let hasForbiddenMeta = false;
+  let hasSetCookieMeta = false;
   let hasInlineEventHandler = false;
+  let hasSrcdocAttribute = false;
+  let hasDangerousUrlAttribute = false;
+  let hasForeignActiveElement = false;
+  let hasForbiddenEmbeddedElement = false;
+  let hasUnnoncedInlineScript = false;
+  let hasUnexpectedInlineScriptType = false;
+  let hasUnnoncedInlineStyle = false;
+  let hasUnsafeInlineStyle = false;
   let hasForbiddenLinkRel = false;
   let hasInvalidLinkHref = false;
   try {
@@ -160,24 +174,96 @@ export function checkPreloadPosture(distDir) {
       return errors;
     }
     const scripts = htmlElements('script');
+    const styles = htmlElements('style');
     const links = htmlElements('link');
     const asciiLower = (value) =>
       (value ?? '').replace(/[A-Z]/g, (character) => character.toLowerCase());
     const trimAscii = (value) =>
       (value ?? '').replace(/^[\t\n\f\r ]+|[\t\n\f\r ]+$/g, '');
     const scriptType = (element) => trimAscii(asciiLower(element.getAttribute('type')));
-    hasBaseElement = htmlElements('base').length > 0;
-    hasForbiddenMeta = htmlElements('meta').some((element) => {
-      const equiv = trimAscii(asciiLower(element.getAttribute('http-equiv')));
+    const classicScriptTypes = new Set([
+      '',
+      'text/javascript',
+      'application/javascript',
+      'text/ecmascript',
+      'application/ecmascript',
+      'text/x-javascript',
+      'application/x-javascript',
+    ]);
+    const forbiddenEmbeddedTags = new Set(['iframe', 'object', 'embed', 'applet']);
+    const urlAttributeNames = new Set([
+      'href',
+      'src',
+      'action',
+      'formaction',
+      'data',
+      'xlink:href',
+      'poster',
+      'background',
+    ]);
+    const hasDangerousUrlScheme = (rawValue) => {
+      const normalized = asciiLower(rawValue).replace(/[\x00-\x20]+/g, '');
       return (
+        normalized.startsWith('javascript:') ||
+        normalized.startsWith('vbscript:') ||
+        normalized.startsWith('data:')
+      );
+    };
+    const isUnsafeStyleText = (rawCss) => {
+      const withoutComments = (rawCss ?? '').replace(/\/\*[\s\S]*?\*\//g, '');
+      if (/@import\b/i.test(withoutComments)) return true;
+      for (const match of withoutComments.matchAll(/\burl\s*\(\s*(['"]?)([^)'"]*)\1\s*\)/gi)) {
+        const target = asciiLower(match[2]).replace(/[\x00-\x20]+/g, '');
+        if (
+          target.startsWith('http:') ||
+          target.startsWith('https:') ||
+          target.startsWith('//') ||
+          target.startsWith('javascript:') ||
+          target.startsWith('vbscript:') ||
+          target.startsWith('data:')
+        ) {
+          return true;
+        }
+      }
+      return false;
+    };
+    hasBaseElement = htmlElements('base').length > 0;
+    for (const element of htmlElements('meta')) {
+      const equiv = trimAscii(asciiLower(element.getAttribute('http-equiv')));
+      if (
         equiv === 'refresh' ||
         equiv === 'content-security-policy' ||
         equiv === 'content-security-policy-report-only'
-      );
-    });
-    hasInlineEventHandler = [...document.querySelectorAll('*')].some((element) =>
-      [...element.attributes].some((attribute) => /^on[a-z]/i.test(attribute.name)),
-    );
+      ) {
+        hasForbiddenMeta = true;
+      } else if (equiv === 'set-cookie') {
+        hasSetCookieMeta = true;
+      }
+    }
+    for (const element of document.querySelectorAll('*')) {
+      const localName = asciiLower(element.localName);
+      if (
+        element.namespaceURI !== 'http://www.w3.org/1999/xhtml' &&
+        (localName === 'script' || localName === 'style')
+      ) {
+        hasForeignActiveElement = true;
+      }
+      if (forbiddenEmbeddedTags.has(localName)) {
+        hasForbiddenEmbeddedElement = true;
+      }
+      for (const attribute of element.attributes) {
+        const attrName = asciiLower(attribute.name);
+        if (/^on[a-z]/.test(attrName)) {
+          hasInlineEventHandler = true;
+        }
+        if (attrName === 'srcdoc') {
+          hasSrcdocAttribute = true;
+        }
+        if (urlAttributeNames.has(attrName) && hasDangerousUrlScheme(attribute.value)) {
+          hasDangerousUrlAttribute = true;
+        }
+      }
+    }
     importmaps = scripts
       .filter((element) => scriptType(element) === 'importmap')
       .map((element) => ({ text: element.textContent, external: element.hasAttribute('src') }));
@@ -190,6 +276,29 @@ export function checkPreloadPosture(distDir) {
     inlineModuleScripts = scripts.filter(
       (element) => scriptType(element) === 'module' && !element.hasAttribute('src'),
     );
+    inlineClassicScripts = [];
+    for (const element of scripts) {
+      if (element.hasAttribute('src')) continue;
+      const type = scriptType(element);
+      if (type === 'importmap' || type === 'module') continue;
+      if (!classicScriptTypes.has(type)) {
+        hasUnexpectedInlineScriptType = true;
+        continue;
+      }
+      inlineClassicScripts.push(element);
+      if (element.getAttribute('nonce') !== '__CSP_NONCE__') {
+        hasUnnoncedInlineScript = true;
+      }
+    }
+    inlineStyles = styles;
+    for (const style of styles) {
+      if (style.getAttribute('nonce') !== '__CSP_NONCE__') {
+        hasUnnoncedInlineStyle = true;
+      }
+      if (isUnsafeStyleText(style.textContent)) {
+        hasUnsafeInlineStyle = true;
+      }
+    }
     unexpectedExternalScripts = scripts.filter((element) => {
       if (!element.hasAttribute('src')) return false;
       const type = scriptType(element);
@@ -251,11 +360,48 @@ export function checkPreloadPosture(distDir) {
       'index.html must not contain http-equiv refresh or content-security-policy meta tags',
     );
   }
+  if (hasSetCookieMeta) {
+    errors.push('index.html must not contain http-equiv set-cookie meta tags');
+  }
+  if (hasForeignActiveElement) {
+    errors.push('index.html must not contain foreign-namespace script or style elements');
+  }
+  if (hasForbiddenEmbeddedElement) {
+    errors.push(
+      'index.html must not contain embedded frame or plugin elements (iframe, object, embed, applet)',
+    );
+  }
   if (hasInlineEventHandler) {
     errors.push('index.html must not contain inline event handler attributes');
   }
+  if (hasSrcdocAttribute) {
+    errors.push('index.html must not contain srcdoc attributes');
+  }
+  if (hasDangerousUrlAttribute) {
+    errors.push('index.html must not contain javascript:, vbscript:, or data: URL attributes');
+  }
   if (inlineModuleScripts.length > 0) {
     errors.push('index.html must not contain inline module script tags');
+  }
+  if (hasUnexpectedInlineScriptType) {
+    errors.push('index.html must not contain unexpected inline script types');
+  }
+  if (hasUnnoncedInlineScript) {
+    errors.push('index.html inline bootstrap script must carry nonce="__CSP_NONCE__"');
+  }
+  if (inlineClassicScripts.length > 1) {
+    errors.push('index.html must contain at most one inline bootstrap script');
+  }
+  if (hasUnnoncedInlineStyle) {
+    errors.push('index.html inline style elements must carry nonce="__CSP_NONCE__"');
+  }
+  if (inlineStyles.length > 1) {
+    errors.push('index.html must contain at most one inline style block');
+  }
+  if (hasUnsafeInlineStyle) {
+    errors.push(
+      'index.html inline style must not contain @import or external/dangerous url() references',
+    );
   }
   if (unexpectedExternalScripts.length > 0) {
     errors.push('index.html must not contain non-module external script tags');

@@ -628,25 +628,84 @@ describe('eslint UI safety and dark-mode contrast guardrails', () => {
       `
         export function runSafe(el: HTMLElement, target: Window, destination: string) {
           const div = document.createElement('div');
+          const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
           div.setAttribute('aria-label', 'Summary');
+          svg.setAttributeNS('http://www.w3.org/1999/xlink', 'href', '/assets/logo.svg');
           el.setAttribute('href', 'https://pulserelay.pro/docs');
           el.setAttribute('src', '/assets/logo.svg');
+          (el as HTMLAnchorElement).href = 'https://pulserelay.pro/docs';
           target.postMessage({ ok: true }, window.location.origin);
           target.postMessage({ ok: true }, { targetOrigin: window.location.origin });
           window.location.assign(destination);
           window.location.href = '/';
           window.open('https://pulserelay.pro/docs', '_blank', 'noopener,noreferrer');
+          return svg;
         }
       `,
     );
     expect(safeErrors).toEqual([]);
   });
 
-  it('blocks window/globalThis/self.fetch, XMLHttpRequest, and navigator.sendBeacon outside apiClient', async () => {
+  it('blocks createElementNS, setAttributeNS, srcdoc/URL property sinks, and parent/top location schemes', async () => {
+    const errors = await lintSnippet(
+      'src/features/alerts/NamespacedDomSinkPanel.tsx',
+      `
+        export function badNamespacedSinks(
+          frame: HTMLIFrameElement,
+          anchor: HTMLAnchorElement,
+          form: HTMLFormElement,
+          svg: SVGElement,
+        ) {
+          document.createElementNS('http://www.w3.org/2000/svg', 'script');
+          svg.ownerDocument?.createElementNS('http://www.w3.org/1999/xhtml', 'iframe');
+          svg.setAttributeNS('http://www.w3.org/1999/xlink', 'xlink:href', 'javascript:alert(1)');
+          svg.setAttributeNS(null, 'onload', 'alert(1)');
+          frame.setAttributeNS(null, 'srcdoc', '<p>raw</p>');
+          frame.srcdoc = '<p>raw</p>';
+          anchor.href = 'data:text/html,<svg/>';
+          form.action = 'vbscript:msgbox(1)';
+          parent.location.href = 'javascript:alert(1)';
+          window.top?.location.assign('data:text/html,hi');
+          top.location.replace('vbscript:msgbox(1)');
+        }
+      `,
+    );
+
+    const messages = errors.map((entry) => entry.message);
+    expect(messages).toContainEqual(
+      expect.stringContaining('Avoid document.createElementNS("script")'),
+    );
+    expect(messages).toContainEqual(
+      expect.stringContaining('Avoid document.createElementNS("iframe")'),
+    );
+    expect(messages).toContainEqual(
+      expect.stringContaining('Avoid setAttributeNS("xlink:href", "javascript:...'),
+    );
+    expect(messages).toContainEqual(expect.stringContaining('Avoid setAttributeNS("onload"'));
+    expect(messages).toContainEqual(expect.stringContaining('Avoid setAttributeNS("srcdoc"'));
+    expect(messages).toContainEqual(expect.stringContaining('Avoid assigning to srcdoc'));
+    expect(messages).toContainEqual(
+      expect.stringContaining('Avoid assigning a data: URL to href'),
+    );
+    expect(messages).toContainEqual(
+      expect.stringContaining('Avoid assigning a vbscript: URL to action'),
+    );
+    expect(messages).toContainEqual(
+      expect.stringContaining('Avoid navigating location.href to a javascript: URL'),
+    );
+    expect(messages).toContainEqual(
+      expect.stringContaining('Avoid location.assign() with a data: URL'),
+    );
+    expect(messages).toContainEqual(
+      expect.stringContaining('Avoid location.replace() with a vbscript: URL'),
+    );
+  });
+
+  it('blocks window/globalThis/self.fetch, XMLHttpRequest, navigator.sendBeacon, and document.cookie outside apiClient', async () => {
     const errors = await lintSnippet(
       'src/features/alerts/DirectTransportPanel.tsx',
       `
-        export function bypassTransport() {
+        export function bypassTransport(frame: HTMLIFrameElement) {
           void window.fetch('/api/state');
           void globalThis.fetch('/api/state');
           void self.fetch('/api/state');
@@ -654,7 +713,10 @@ describe('eslint UI safety and dark-mode contrast guardrails', () => {
           const xhr2 = new window.XMLHttpRequest();
           navigator.sendBeacon('/api/telemetry', 'ok');
           window.navigator.sendBeacon('/api/telemetry', 'ok');
-          return [xhr1, xhr2];
+          const rawCookie = document.cookie;
+          window.document.cookie = 'pulse_org_id=other; Path=/';
+          const frameCookie = frame.contentDocument?.cookie;
+          return [xhr1, xhr2, rawCookie, frameCookie];
         }
       `,
     );
@@ -667,25 +729,30 @@ describe('eslint UI safety and dark-mode contrast guardrails', () => {
     expect(
       messages.filter((message) => message.includes('Avoid navigator.sendBeacon()')),
     ).toHaveLength(2);
+    expect(
+      messages.filter((message) => message.includes('Avoid accessing document.cookie directly')),
+    ).toHaveLength(3);
 
-    // Docs.tsx stays allowed bare fetch('/docs/...') but still blocks XHR/sendBeacon/window.fetch.
+    // Docs.tsx stays allowed bare fetch('/docs/...') but still blocks XHR/sendBeacon/window.fetch/document.cookie.
     const docsBypassErrors = await lintSnippet(
       'src/pages/Docs.tsx',
       `
         export function badDocsTransport() {
           void window.fetch('/api/state');
+          void document.cookie;
           return new XMLHttpRequest();
         }
       `,
     );
-    expect(docsBypassErrors).toHaveLength(2);
+    expect(docsBypassErrors).toHaveLength(3);
 
-    // apiClient.ts remains the sole canonical transport owner.
+    // apiClient.ts remains the sole canonical transport and cookie owner.
     const apiClientTransportErrors = await lintSnippet(
       'src/utils/apiClient.ts',
       `
         export function canonicalTransport() {
           void window.fetch('/api/health');
+          void document.cookie;
           return new XMLHttpRequest();
         }
       `,

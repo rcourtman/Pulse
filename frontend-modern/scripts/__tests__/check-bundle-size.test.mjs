@@ -492,7 +492,7 @@ describe('built JavaScript integrity checks', { timeout: cliCaseTimeout }, () =>
     const f = fixture();
     f.transformHTML = (html) =>
       html +
-      '<script>document.querySelector(\'script[type="importmap"]\').remove(); console.error("executed");</script>';
+      '<script nonce="__CSP_NONCE__">document.querySelector(\'script[type="importmap"]\').remove(); console.error("executed");</script>';
     expect(f.run().status).toBe(0);
   });
 
@@ -816,6 +816,153 @@ describe(
         'index.html link elements must use same-origin root-relative href paths',
       );
       expect(result.stdout).not.toContain('tracker-secret');
+    });
+
+    it.each([
+      ['SVG inline script', '<svg><script>alert("svg-secret")</script></svg>'],
+      ['SVG external script', '<svg><script href="https://evil.invalid/svg-secret.js"></script></svg>'],
+      ['SVG inline style', '<svg><style>svg { fill: red; /* svg-secret */ }</style></svg>'],
+      ['MathML script', '<math><script>alert("svg-secret")</script></math>'],
+    ])('rejects foreign-namespace %s without echoing untrusted text', (_name, tag) => {
+      const f = fixture();
+      f.transformHTML = (html) => `${html}${tag}\n`;
+      const result = f.run();
+      expect(result.status).toBe(1);
+      expect(result.stdout).toContain(
+        'index.html must not contain foreign-namespace script or style elements',
+      );
+      expect(result.stdout).not.toContain('svg-secret');
+    });
+
+    it.each([
+      ['un-nonced classic script', '<script>window.__evil = "inline-secret";</script>'],
+      ['hardcoded nonce classic script', '<script nonce="static123">window.__evil = "inline-secret";</script>'],
+      ['text/javascript without nonce', '<script type="text/javascript">window.__evil = "inline-secret";</script>'],
+    ])('rejects %s before Go nonce stamping without echoing script text', (_name, tag) => {
+      const f = fixture();
+      f.transformHTML = (html) => `${tag}\n${html}`;
+      const result = f.run();
+      expect(result.status).toBe(1);
+      expect(result.stdout).toContain(
+        'index.html inline bootstrap script must carry nonce="__CSP_NONCE__"',
+      );
+      expect(result.stdout).not.toContain('inline-secret');
+    });
+
+    it('rejects multiple inline bootstrap scripts even when both carry __CSP_NONCE__', () => {
+      const f = fixture();
+      f.transformHTML = (html) =>
+        `<script nonce="__CSP_NONCE__">window.__a = 1;</script>\n` +
+        `<script nonce="__CSP_NONCE__">window.__b = 2;</script>\n` +
+        html;
+      const result = f.run();
+      expect(result.status).toBe(1);
+      expect(result.stdout).toContain('index.html must contain at most one inline bootstrap script');
+    });
+
+    it.each([
+      ['speculationrules', '<script type="speculationrules">{"prerender":[{"urls":["/secret"]}]}</script>'],
+      ['application/json', '<script type="application/json">{"token":"inline-secret"}</script>'],
+    ])('rejects unexpected inline script type %s without echoing body', (_name, tag) => {
+      const f = fixture();
+      f.transformHTML = (html) => `${html}${tag}\n`;
+      const result = f.run();
+      expect(result.status).toBe(1);
+      expect(result.stdout).toContain('index.html must not contain unexpected inline script types');
+      expect(result.stdout).not.toContain('inline-secret');
+    });
+
+    it.each([
+      ['un-nonced style', '<style>body { color: red; }</style>'],
+      ['hardcoded nonce style', '<style nonce="fixed">body { color: red; }</style>'],
+    ])('rejects %s in built index.html', (_name, tag) => {
+      const f = fixture();
+      f.transformHTML = (html) => `${tag}\n${html}`;
+      const result = f.run();
+      expect(result.status).toBe(1);
+      expect(result.stdout).toContain(
+        'index.html inline style elements must carry nonce="__CSP_NONCE__"',
+      );
+    });
+
+    it('rejects multiple inline style blocks in built index.html', () => {
+      const f = fixture();
+      f.transformHTML = (html) =>
+        `<style nonce="__CSP_NONCE__">html { background: #fff; }</style>\n` +
+        `<style nonce="__CSP_NONCE__">body { margin: 0; }</style>\n` +
+        html;
+      const result = f.run();
+      expect(result.status).toBe(1);
+      expect(result.stdout).toContain('index.html must contain at most one inline style block');
+    });
+
+    it.each([
+      ['CSS @import', '<style nonce="__CSP_NONCE__">@import url("https://cdn.example.invalid/style-secret.css");</style>'],
+      ['comment-obfuscated @import', '<style nonce="__CSP_NONCE__">/* c */@IMPORT "https://cdn.example.invalid/style-secret.css";</style>'],
+      ['external https url()', '<style nonce="__CSP_NONCE__">body { background: url(https://cdn.example.invalid/style-secret.png); }</style>'],
+      ['protocol-relative url()', '<style nonce="__CSP_NONCE__">body { background: url("//cdn.example.invalid/style-secret.png"); }</style>'],
+      ['data: url()', '<style nonce="__CSP_NONCE__">body { background: url(data:image/svg+xml;base64,style-secret); }</style>'],
+    ])('rejects inline style with %s without echoing CSS text', (_name, tag) => {
+      const f = fixture();
+      f.transformHTML = (html) => `${tag}\n${html}`;
+      const result = f.run();
+      expect(result.status).toBe(1);
+      expect(result.stdout).toContain(
+        'index.html inline style must not contain @import or external/dangerous url() references',
+      );
+      expect(result.stdout).not.toContain('style-secret');
+    });
+
+    it.each([
+      ['iframe', '<iframe src="/embed-secret"></iframe>'],
+      ['object', '<object data="/plugin-secret.swf"></object>'],
+      ['embed', '<embed src="/plugin-secret.swf">'],
+      ['applet', '<applet code="Secret.class"></applet>'],
+    ])('rejects embedded %s element without echoing attributes', (_name, tag) => {
+      const f = fixture();
+      f.transformHTML = (html) => `${html}${tag}\n`;
+      const result = f.run();
+      expect(result.status).toBe(1);
+      expect(result.stdout).toContain(
+        'index.html must not contain embedded frame or plugin elements (iframe, object, embed, applet)',
+      );
+      expect(result.stdout).not.toContain('secret');
+    });
+
+    it('rejects http-equiv set-cookie meta tags without echoing cookie value', () => {
+      const f = fixture();
+      f.transformHTML = (html) =>
+        `<meta http-equiv="Set-Cookie" content="session=cookie-secret; Path=/">\n${html}`;
+      const result = f.run();
+      expect(result.status).toBe(1);
+      expect(result.stdout).toContain('index.html must not contain http-equiv set-cookie meta tags');
+      expect(result.stdout).not.toContain('cookie-secret');
+    });
+
+    it('rejects srcdoc attributes in built index.html without echoing markup', () => {
+      const f = fixture();
+      f.transformHTML = (html) => `${html}<div srcdoc="<script>alert('srcdoc-secret')</script>"></div>\n`;
+      const result = f.run();
+      expect(result.status).toBe(1);
+      expect(result.stdout).toContain('index.html must not contain srcdoc attributes');
+      expect(result.stdout).not.toContain('srcdoc-secret');
+    });
+
+    it.each([
+      ['anchor javascript: href', '<a href="javascript:alert(\'url-secret\')">open</a>'],
+      ['control-padded javascript: href', '<a href=" \tjava\nscript:alert(\'url-secret\')">open</a>'],
+      ['form vbscript: action', '<form action="vbscript:msgbox(\'url-secret\')"></form>'],
+      ['image data: src', '<img src="data:image/svg+xml,<svg id=\'url-secret\'/>" alt="">'],
+      ['svg xlink:href javascript:', '<svg><a xlink:href="javascript:alert(\'url-secret\')"></a></svg>'],
+    ])('rejects dangerous URL attribute (%s) without echoing value', (_name, tag) => {
+      const f = fixture();
+      f.transformHTML = (html) => `${html}${tag}\n`;
+      const result = f.run();
+      expect(result.status).toBe(1);
+      expect(result.stdout).toContain(
+        'index.html must not contain javascript:, vbscript:, or data: URL attributes',
+      );
+      expect(result.stdout).not.toContain('url-secret');
     });
 
     it.each(['assets/index-aaaaaaaa.js.map', 'assets/index-eeeeeeee.css.map', 'app.js.MAP'])(

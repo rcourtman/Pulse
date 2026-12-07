@@ -439,12 +439,14 @@ describe('form label audit', () => {
 
   it('rejects plugin/CSP-hostile JSX tags, raw outerHTML/dangerouslySetInnerHTML props, and xlink:href dangerous URLs', () => {
     const result = runAudit(`export const UnsafeMarkup = () => <>
+      <script src="https://evil.example/app.js" />
       <object data="https://example.com/plugin.swf" />
       <embed src="https://example.com/movie.swf" />
       <applet code="Legacy.class" />
       <base href="https://evil.example/" />
       <meta http-equiv="refresh" content="0;url=https://evil.example/" />
       <meta httpEquiv="Content-Security-Policy" content="default-src *" />
+      <meta http-equiv="Set-Cookie" content="session=1" />
       <div outerHTML="<p>raw</p>" />
       <div dangerouslySetInnerHTML={{ __html: '<p>raw</p>' }} />
       <svg aria-hidden="true"><a xlink:href="javascript:alert(1)"><rect /></a></svg>
@@ -453,6 +455,7 @@ describe('form label audit', () => {
     </>;`);
 
     expect(result.status).toBe(1);
+    expect(result.stderr).toContain('native <script> is forbidden');
     expect(result.stderr).toContain('native <object> is forbidden');
     expect(result.stderr).toContain('native <embed> is forbidden');
     expect(result.stderr).toContain('native <applet> is forbidden');
@@ -461,6 +464,7 @@ describe('form label audit', () => {
     expect(result.stderr).toContain(
       'native <meta http-equiv="content-security-policy"> is forbidden',
     );
+    expect(result.stderr).toContain('native <meta http-equiv="set-cookie"> is forbidden');
     expect(result.stderr).toContain('JSX outerHTML must not be used');
     expect(result.stderr).toContain('JSX dangerouslySetInnerHTML must not be used');
     expect(result.stderr).toContain('JSX xlink:href must not use a javascript: URL');
@@ -502,6 +506,50 @@ describe('form label audit', () => {
     expect(result.stderr).toContain('focusable <summary> must not be aria-hidden="true"');
     expect(result.stderr).toContain('focusable <iframe> must not be aria-hidden="true"');
     expect(result.stderr).toContain('focusable <area> must not be aria-hidden="true"');
+  });
+
+  it('requires aria-checked on radio/menuitem checkable roles, accessible names on widget roles, and rejects nested form/role controls', () => {
+    const result = runAudit(`export const ExtendedWidgets = (props) => <>
+      <button type="button" role="radio">Unchecked radio</button>
+      <button type="button" role="radio" aria-checked="true">Checked radio</button>
+      <button type="button" role="menuitemcheckbox">Unchecked menu item</button>
+      <button type="button" role="menuitemcheckbox" aria-checked={props.checked}>Checked menu item</button>
+      <button type="button" role="menuitemradio">Unchecked menu radio</button>
+      <button type="button" role="menuitemradio" aria-checked="false">Checked menu radio</button>
+      <div role="progressbar" aria-valuenow={50} />
+      <div role="progressbar" aria-label="Upload progress" aria-valuenow={50} />
+      <div role="meter" aria-valuenow={70} />
+      <div role="meter" aria-labelledby="cpu-heading" aria-valuenow={70} />
+      <div role="slider" aria-valuenow={3} />
+      <div role="spinbutton" aria-valuenow={5} />
+      <div role="tablist" />
+      <div role="tablist" aria-label="Views" />
+      <div role="radiogroup" />
+      <div role="radiogroup" aria-label="Scope" />
+      <button type="button">Filter <input aria-label="Filter value" /></button>
+      <a href="/nodes">Scope <select aria-label="Scope"><option>All</option></select></a>
+      <button type="button">Notes <textarea aria-label="Notes" /></button>
+      <a href="/nodes"><span role="button" tabIndex={0} onKeyDown={props.onKeyDown}>Action</span></a>
+      <button type="button">Safe hidden <input type="hidden" value="1" /></button>
+    </>;`);
+
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('element with role="radio" must specify aria-checked');
+    expect(result.stderr).toContain(
+      'element with role="menuitemcheckbox" must specify aria-checked',
+    );
+    expect(result.stderr).toContain('element with role="menuitemradio" must specify aria-checked');
+    expect(result.stderr).toContain('element with role="progressbar" must have an accessible name');
+    expect(result.stderr).toContain('element with role="meter" must have an accessible name');
+    expect(result.stderr).toContain('element with role="slider" must have an accessible name');
+    expect(result.stderr).toContain('element with role="spinbutton" must have an accessible name');
+    expect(result.stderr).toContain('element with role="tablist" must have an accessible name');
+    expect(result.stderr).toContain('element with role="radiogroup" must have an accessible name');
+    expect(result.stderr).toContain('native <input> must not be nested inside <button>');
+    expect(result.stderr).toContain('native <select> must not be nested inside <a>');
+    expect(result.stderr).toContain('native <textarea> must not be nested inside <button>');
+    expect(result.stderr).toContain('interactive <span role="button"> must not be nested inside <a>');
+    expect(result.stderr).not.toContain('Safe hidden');
   });
   // Every case runs the real audit CLI, which compiles fixtures with
   // TypeScript, in one or more fresh Node children. Vitest's 5-second default

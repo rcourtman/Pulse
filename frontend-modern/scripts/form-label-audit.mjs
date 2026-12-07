@@ -30,7 +30,16 @@ const labelableElements = new Set([
 const formControlElements = new Set(['input', 'select', 'textarea']);
 const nonTextInputTypes = new Set(['hidden', 'submit', 'button', 'reset']);
 const interactiveNestingTags = new Set(['button', 'a']);
+const nestedInteractiveControlTags = new Set(['button', 'a', 'select', 'textarea', 'summary']);
 const dialogRoles = new Set(['dialog', 'alertdialog']);
+const ariaNamedWidgetRoles = new Set([
+  'progressbar',
+  'meter',
+  'slider',
+  'spinbutton',
+  'tablist',
+  'radiogroup',
+]);
 const targetBlankGuardedTags = new Set(['a', 'area', 'form']);
 const jsxUrlAttributes = new Set([
   'href',
@@ -42,17 +51,24 @@ const jsxUrlAttributes = new Set([
   'xlink:href',
   'xlinkHref',
 ]);
-const forbiddenSecurityTags = new Set(['object', 'embed', 'applet', 'base']);
+const forbiddenSecurityTags = new Set(['script', 'object', 'embed', 'applet', 'base']);
 const forbiddenMetaHttpEquiv = new Set([
   'refresh',
   'content-security-policy',
   'content-security-policy-report-only',
+  'set-cookie',
 ]);
 const forbiddenRawHtmlAttributes = new Set(['outerhtml', 'dangerouslysetinnerhtml']);
 const nativeInteractiveButtonLinkTags = new Set(['button', 'a', 'input', 'summary']);
 const keyboardHandlerAttributes = new Set(['onkeydown', 'onkeyup', 'onkeypress']);
 const ariaSelectedRequiredRoles = new Set(['tab', 'option']);
-const ariaCheckedRequiredRoles = new Set(['switch', 'checkbox']);
+const ariaCheckedRequiredRoles = new Set([
+  'switch',
+  'checkbox',
+  'radio',
+  'menuitemcheckbox',
+  'menuitemradio',
+]);
 const nonTextVoidElements = new Set([
   'br',
   'circle',
@@ -701,11 +717,26 @@ for (const sourcePath of sourceFiles.sort()) {
           );
         }
 
-        if (interactiveAncestor && interactiveNestingTags.has(tag)) {
-          diagnostics.push(
-            `${location} ` +
-              `native <${tag}> must not be nested inside <${interactiveAncestor}> (invalid HTML interactive nesting breaks keyboard and screen-reader activation)`,
-          );
+        const roleValue = getStaticRole(attributes, sourceFile);
+        if (interactiveAncestor) {
+          const isNestedInteractiveNative =
+            nestedInteractiveControlTags.has(tag) ||
+            (tag === 'input' && getInputType(element, sourceFile) !== 'hidden');
+          if (isNestedInteractiveNative) {
+            diagnostics.push(
+              `${location} ` +
+                `native <${tag}> must not be nested inside <${interactiveAncestor}> (invalid HTML interactive nesting breaks keyboard and screen-reader activation)`,
+            );
+          } else if (
+            (roleValue === 'button' || roleValue === 'link') &&
+            /^[a-z]/.test(tag) &&
+            !isAriaHiddenTrue(attributes, sourceFile)
+          ) {
+            diagnostics.push(
+              `${location} ` +
+                `interactive <${tag} role="${roleValue}"> must not be nested inside <${interactiveAncestor}> (invalid HTML interactive nesting breaks keyboard and screen-reader activation)`,
+            );
+          }
         }
 
         if (tag === 'button') {
@@ -817,7 +848,6 @@ for (const sourcePath of sourceFiles.sort()) {
           }
         }
 
-        const roleValue = getStaticRole(attributes, sourceFile);
         if (
           tag === 'svg' &&
           roleValue === 'img' &&
@@ -841,7 +871,7 @@ for (const sourcePath of sourceFiles.sort()) {
 
         if (
           roleValue &&
-          dialogRoles.has(roleValue) &&
+          (dialogRoles.has(roleValue) || ariaNamedWidgetRoles.has(roleValue)) &&
           !isAriaHiddenTrue(attributes, sourceFile) &&
           !attributes.some(ts.isJsxSpreadAttribute) &&
           !hasNonEmptyAttribute(attributes, ['aria-label', 'aria-labelledby', 'title'], sourceFile)

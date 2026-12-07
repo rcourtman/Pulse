@@ -291,7 +291,10 @@ function isDocumentReceiver(node) {
   const target = unwrapChainExpression(node);
   if (!target) return false;
   if (target.type === 'Identifier') return target.name === 'document';
-  if (target.type === 'MemberExpression') return getMemberPropertyName(target) === 'document';
+  if (target.type === 'MemberExpression') {
+    const prop = getMemberPropertyName(target);
+    return prop === 'document' || prop === 'ownerDocument' || prop === 'contentDocument';
+  }
   return false;
 }
 
@@ -302,6 +305,20 @@ function isWindowReceiver(node) {
     target.type === 'Identifier' &&
     (target.name === 'window' || target.name === 'globalThis' || target.name === 'self')
   );
+}
+
+function isFrameWindowReceiver(node) {
+  const target = unwrapChainExpression(node);
+  if (!target) return false;
+  if (isWindowReceiver(target)) return true;
+  if (target.type === 'Identifier' && (target.name === 'parent' || target.name === 'top')) {
+    return true;
+  }
+  if (target.type === 'MemberExpression') {
+    const prop = getMemberPropertyName(target);
+    return (prop === 'parent' || prop === 'top') && isWindowReceiver(target.object);
+  }
+  return false;
 }
 
 function isNavigatorReceiver(node) {
@@ -321,7 +338,7 @@ function isLocationTarget(node) {
   if (target.type === 'MemberExpression') {
     return (
       getMemberPropertyName(target) === 'location' &&
-      (isWindowReceiver(target.object) || isDocumentReceiver(target.object))
+      (isFrameWindowReceiver(target.object) || isDocumentReceiver(target.object))
     );
   }
   return false;
@@ -383,6 +400,7 @@ const UNSAFE_DYNAMIC_ELEMENT_TAGS = new Set([
 ]);
 
 const URL_ATTRIBUTE_NAMES = new Set(['href', 'src', 'action', 'formaction', 'data', 'xlink:href']);
+const URL_PROPERTY_NAMES = new Set(['href', 'src', 'action', 'formAction']);
 
 // Audited files permitted to assign imperative element.innerHTML directly
 // (post-DOMPurify markdown rewriters and internal SVG map layer renderers).
@@ -422,12 +440,36 @@ const pulseCssGuardPlugin = {
         return {
           AssignmentExpression(node) {
             const target = unwrapChainExpression(node.left);
-            if (getMemberPropertyName(target) === 'outerHTML') {
+            const prop = getMemberPropertyName(target);
+            if (prop === 'outerHTML') {
               context.report({
                 node,
                 message:
                   'Avoid assigning to outerHTML in production UI source; render through Solid JSX or sanitize with DOMPurify.',
               });
+              return;
+            }
+            if (prop === 'srcdoc') {
+              context.report({
+                node,
+                message:
+                  'Avoid assigning to srcdoc in production UI source; it injects raw HTML into frames.',
+              });
+              return;
+            }
+            if (
+              prop &&
+              URL_PROPERTY_NAMES.has(prop) &&
+              target?.type === 'MemberExpression' &&
+              !isLocationTarget(target.object)
+            ) {
+              const dangerousScheme = getDangerousUrlScheme(node.right);
+              if (dangerousScheme) {
+                context.report({
+                  node,
+                  message: `Avoid assigning a ${dangerousScheme} URL to ${prop} in production UI source; dangerous URL schemes can execute script.`,
+                });
+              }
             }
           },
           CallExpression(node) {
@@ -477,40 +519,50 @@ const pulseCssGuardPlugin = {
               });
               return;
             }
-            if (prop === 'createElement' && isDocumentReceiver(callee.object)) {
-              const tag = getStaticStringLiteral(node.arguments[0])?.trim().toLowerCase();
+            if (
+              (prop === 'createElement' || prop === 'createElementNS') &&
+              isDocumentReceiver(callee.object)
+            ) {
+              const tagArg = prop === 'createElementNS' ? node.arguments[1] : node.arguments[0];
+              const tag = getStaticStringLiteral(tagArg)?.trim().toLowerCase();
               if (tag && UNSAFE_DYNAMIC_ELEMENT_TAGS.has(tag)) {
                 context.report({
                   node,
-                  message: `Avoid document.createElement("${tag}") in production UI source; dynamic script, plugin, iframe, and base tags bypass CSP and static HTML audits.`,
+                  message: `Avoid document.${prop}("${tag}") in production UI source; dynamic script, plugin, iframe, and base tags bypass CSP and static HTML audits.`,
                 });
               }
               return;
             }
-            if (prop === 'setAttribute' && node.arguments.length >= 2) {
-              const attrName = getStaticStringLiteral(node.arguments[0])?.trim().toLowerCase();
+            if (
+              (prop === 'setAttribute' && node.arguments.length >= 2) ||
+              (prop === 'setAttributeNS' && node.arguments.length >= 3)
+            ) {
+              const attrNameArg =
+                prop === 'setAttributeNS' ? node.arguments[1] : node.arguments[0];
+              const attrValueArg =
+                prop === 'setAttributeNS' ? node.arguments[2] : node.arguments[1];
+              const attrName = getStaticStringLiteral(attrNameArg)?.trim().toLowerCase();
               if (!attrName) return;
               if (attrName === 'srcdoc') {
                 context.report({
                   node,
-                  message:
-                    'Avoid setAttribute("srcdoc", ...) in production UI source; it injects raw HTML into frames.',
+                  message: `Avoid ${prop}("srcdoc", ...) in production UI source; it injects raw HTML into frames.`,
                 });
                 return;
               }
               if (/^on[a-z]+$/.test(attrName)) {
                 context.report({
                   node,
-                  message: `Avoid setAttribute("${attrName}", ...) in production UI source; inline event-handler attributes violate nonce CSP and create XSS sinks.`,
+                  message: `Avoid ${prop}("${attrName}", ...) in production UI source; inline event-handler attributes violate nonce CSP and create XSS sinks.`,
                 });
                 return;
               }
               if (URL_ATTRIBUTE_NAMES.has(attrName)) {
-                const dangerousScheme = getDangerousUrlScheme(node.arguments[1]);
+                const dangerousScheme = getDangerousUrlScheme(attrValueArg);
                 if (dangerousScheme) {
                   context.report({
                     node,
-                    message: `Avoid setAttribute("${attrName}", "${dangerousScheme}...") in production UI source; dangerous URL schemes can execute script.`,
+                    message: `Avoid ${prop}("${attrName}", "${dangerousScheme}...") in production UI source; dangerous URL schemes can execute script.`,
                   });
                 }
               }
@@ -621,6 +673,15 @@ const pulseCssGuardPlugin = {
       meta: { type: 'problem', schema: [] },
       create(context) {
         return {
+          MemberExpression(node) {
+            if (getMemberPropertyName(node) === 'cookie' && isDocumentReceiver(node.object)) {
+              context.report({
+                node,
+                message:
+                  'Avoid accessing document.cookie directly in production UI source; route org-context and CSRF cookie handling through @/utils/apiClient.',
+              });
+            }
+          },
           CallExpression(node) {
             const callee = unwrapChainExpression(node.callee);
             const prop = getMemberPropertyName(callee);
