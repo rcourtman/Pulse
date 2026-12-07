@@ -218,9 +218,13 @@ export const InvestigationSection: Component<InvestigationSectionProps> = (props
             type="button"
             onClick={handleReinvestigate}
             disabled={reinvestigating()}
-            class="flex items-center gap-1 whitespace-nowrap px-2 py-1 text-xs font-medium text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-900/25 rounded-sm transition-colors disabled:opacity-50"
+            aria-busy={reinvestigating()}
+            class="flex min-h-11 items-center gap-1 whitespace-nowrap rounded-sm px-2 py-1 text-xs font-medium text-blue-700 transition-colors hover:bg-blue-50 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-50 sm:min-h-0 dark:text-blue-300 dark:hover:bg-blue-900/25"
           >
-            <RefreshCwIcon class={`w-3 h-3 ${reinvestigating() ? 'animate-spin' : ''}`} />
+            <RefreshCwIcon
+              class={`w-3 h-3 ${reinvestigating() ? 'motion-safe:animate-spin' : ''}`}
+              aria-hidden="true"
+            />
             Re-investigate
           </button>
         </Show>
@@ -355,7 +359,7 @@ export const InvestigationSection: Component<InvestigationSectionProps> = (props
             data-testid="patrol-investigation-record-detail"
           >
             <summary
-              class="cursor-pointer text-xs font-medium text-muted"
+              class="cursor-pointer rounded-xs text-xs font-medium text-muted focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500"
               classList={{ hidden: !hasVerdict() }}
             >
               Full investigation
@@ -544,11 +548,12 @@ export const InvestigationSection: Component<InvestigationSectionProps> = (props
             {/* Show thread toggle */}
             <button
               type="button"
+              aria-expanded={showThread()}
               onClick={(e) => {
                 e.stopPropagation();
                 setShowThread(!showThread());
               }}
-              class="text-xs text-blue-600 dark:text-blue-400 hover:underline flex items-center gap-1"
+              class="flex min-h-11 items-center gap-1 rounded-xs px-1 text-xs font-medium text-blue-700 hover:underline focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0 dark:text-blue-300"
             >
               {showThread() ? 'Hide investigation thread' : 'Show investigation thread'}
               <svg
@@ -556,6 +561,7 @@ export const InvestigationSection: Component<InvestigationSectionProps> = (props
                 fill="none"
                 stroke="currentColor"
                 viewBox="0 0 24 24"
+                aria-hidden="true"
               >
                 <path
                   stroke-linecap="round"

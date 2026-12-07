@@ -10,6 +10,7 @@ import {
 } from '@/api/patrol';
 import { Button, ButtonLink } from '@/components/shared/Button';
 import { formatRelativeTime } from '@/utils/format';
+import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 
 // "This week" answers one question for a paying customer: what did Patrol do
 // for me? Every tile is a rollup the backend already computed from records
@@ -105,6 +106,7 @@ interface DigestTile {
 export function buildDigestTiles(
   digest: PatrolDigest,
   effectiveMode?: PatrolAutonomyLevel,
+  nowMs?: number,
 ): DigestTile[] {
   const { runs, findings, investigations, actions, alerts, spend } = digest;
   const resolvedMode = effectiveMode ?? digest.mode;
@@ -114,7 +116,11 @@ export function buildDigestTiles(
   ];
   if (alerts.reviewed > 0) runDetails.push(`${plural(alerts.reviewed, 'alert')} looked into.`);
   if (runs.failed > 0) runDetails.push(`${plural(runs.failed, 'run')} failed.`);
-  if (runs.last_run_at) runDetails.push(`Last run ${formatRelativeTime(runs.last_run_at)}.`);
+  if (runs.last_run_at) {
+    runDetails.push(
+      `Last run ${formatRelativeTime(runs.last_run_at, nowMs !== undefined ? { now: nowMs } : undefined)}.`,
+    );
+  }
 
   const resolvedDetails: string[] = [];
   const fixed = findings.fixed ?? 0;
@@ -207,6 +213,7 @@ export function buildDigestTiles(
 export function PatrolWeeklyDigestCard(
   props: { onInitialLoad?: () => void; effectiveAutonomyMode?: PatrolAutonomyLevel } = {},
 ) {
+  const now = useRelativeTimeNow();
   const [digest, setDigest] = createSignal<PatrolDigest | null>(null);
   const [loading, setLoading] = createSignal(true);
   const [error, setError] = createSignal('');
@@ -256,7 +263,7 @@ export function PatrolWeeklyDigestCard(
 
   const tiles = createMemo(() => {
     const current = digest();
-    return current ? buildDigestTiles(current, props.effectiveAutonomyMode) : [];
+    return current ? buildDigestTiles(current, props.effectiveAutonomyMode, now()) : [];
   });
 
   const pendingCount = createMemo(() => digest()?.actions.pending ?? 0);
@@ -279,9 +286,10 @@ export function PatrolWeeklyDigestCard(
         <Button
           variant="secondary"
           size="sm"
-          class="gap-1.5"
+          class="min-h-11 gap-1.5 sm:min-h-0"
           onClick={() => void load()}
           disabled={loading()}
+          aria-busy={loading()}
           aria-label="Refresh this week's summary"
         >
           <RefreshIcon
@@ -295,7 +303,10 @@ export function PatrolWeeklyDigestCard(
       <div aria-live="polite">
         <Show when={error()}>
           {(message) => (
-            <div class="m-4 rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800 dark:border-red-900/25 dark:bg-red-950/30 dark:text-red-200">
+            <div
+              role="alert"
+              class="m-4 rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800 dark:border-red-900/25 dark:bg-red-950/30 dark:text-red-200"
+            >
               <p class="font-semibold">This week's summary is unavailable</p>
               <p class="mt-1 text-xs leading-5">{message()}</p>
             </div>

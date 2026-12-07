@@ -9,6 +9,7 @@ import {
   verificationTruthLabel,
 } from '@/features/actions/actionPresentation';
 import { formatRelativeTime } from '@/utils/format';
+import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 
 const RECEIPT_LIMIT = 6;
 
@@ -16,6 +17,7 @@ const formatRecentWorkError = (error: unknown): string =>
   error instanceof Error ? error.message : 'Verified work could not be loaded.';
 
 export function PatrolRecentWorkPanel(props: { onInitialLoad?: () => void } = {}) {
+  const now = useRelativeTimeNow();
   const [items, setItems] = createSignal<PatrolWorkReceipt[]>([]);
   const [loading, setLoading] = createSignal(true);
   const [error, setError] = createSignal('');
@@ -72,9 +74,10 @@ export function PatrolRecentWorkPanel(props: { onInitialLoad?: () => void } = {}
         <Button
           variant="secondary"
           size="sm"
-          class="gap-1.5"
+          class="min-h-11 gap-1.5 sm:min-h-0"
           onClick={() => void load()}
           disabled={loading()}
+          aria-busy={loading()}
           aria-label="Refresh recently handled work"
         >
           <RefreshIcon
@@ -88,7 +91,10 @@ export function PatrolRecentWorkPanel(props: { onInitialLoad?: () => void } = {}
       <div aria-live="polite">
         <Show when={error()}>
           {(message) => (
-            <div class="m-4 rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800 dark:border-red-900/25 dark:bg-red-950/30 dark:text-red-200">
+            <div
+              role="alert"
+              class="m-4 rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800 dark:border-red-900/25 dark:bg-red-950/30 dark:text-red-200"
+            >
               <p class="font-semibold">Verified work is unavailable</p>
               <p class="mt-1 text-xs leading-5">{message()}</p>
             </div>
@@ -131,7 +137,7 @@ export function PatrolRecentWorkPanel(props: { onInitialLoad?: () => void } = {}
                   return (
                     <li class="flex items-start gap-3 px-4 py-3 sm:px-5">
                       <CheckCircleIcon
-                        class="mt-0.5 h-5 w-5 shrink-0 text-emerald-500"
+                        class="mt-0.5 h-5 w-5 shrink-0 text-emerald-700 dark:text-emerald-300"
                         aria-hidden="true"
                       />
                       <div class="min-w-0 flex-1">
@@ -140,7 +146,7 @@ export function PatrolRecentWorkPanel(props: { onInitialLoad?: () => void } = {}
                             Verified
                           </span>
                           <span class="text-xs text-muted">
-                            {formatRelativeTime(item.verifiedAt, { compact: true })}
+                            {formatRelativeTime(item.verifiedAt, { compact: true, now: now() })}
                           </span>
                         </div>
                         <p class="mt-1 text-sm font-semibold text-base-content">

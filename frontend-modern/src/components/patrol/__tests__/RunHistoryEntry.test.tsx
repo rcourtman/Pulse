@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PatrolRunRecord } from '@/api/patrol';
+import { RELATIVE_TIME_TICK_MS } from '@/utils/relativeTimeClock';
 import { RunHistoryEntry } from '../RunHistoryEntry';
 
 const { findingsPanelState } = vi.hoisted(() => ({
@@ -415,5 +416,32 @@ describe('RunHistoryEntry', () => {
     expect(screen.getByText('1 container')).toBeInTheDocument();
     expect(screen.getByText('1 TrueNAS system')).toBeInTheDocument();
     expect(screen.queryByText('1 agent')).not.toBeInTheDocument();
+  });
+
+  it('exposes aria-expanded on the run disclosure and live-ticks run age while open', () => {
+    vi.useFakeTimers({
+      toFake: ['Date', 'setInterval', 'clearInterval'],
+      now: Date.parse('2026-03-12T10:05:00Z'),
+    });
+    try {
+      render(() => (
+        <RunHistoryEntry
+          run={run}
+          isLive={false}
+          patrolStream={patrolStream}
+          selected={false}
+          onSelect={vi.fn()}
+        />
+      ));
+
+      const toggle = screen.getByRole('button');
+      expect(toggle).toHaveAttribute('aria-expanded', 'false');
+      expect(toggle).toHaveTextContent('5m ago');
+
+      vi.advanceTimersByTime(3 * 60 * 2 * RELATIVE_TIME_TICK_MS);
+      expect(toggle).toHaveTextContent('3h ago');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

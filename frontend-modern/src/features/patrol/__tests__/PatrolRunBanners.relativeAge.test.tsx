@@ -93,4 +93,35 @@ describe('Patrol run and pause banners relative ages', () => {
 
     expect(screen.getByText('Patrol run 3h ago')).toBeInTheDocument();
   });
+
+  it('announces live streaming, refresh errors, and blocked banners with accessible roles and contrast', () => {
+    render(() => (
+      <PatrolIntelligenceBanners
+        state={stubState({
+          patrolStream: {
+            isStreaming: () => true,
+            phase: () => 'Analyzing cluster',
+            currentTool: () => 'get_metrics',
+            tokens: () => 1250,
+          },
+          patrolLoadError: () => 'timeout',
+          isManualRefreshRunning: () => true,
+          showBlockedBanner: () => true,
+          blockedReason: () => 'Monthly budget reached.',
+          blockedAt: () => '2026-07-19T08:00:00Z',
+        })}
+      />
+    ));
+
+    const status = screen.getByRole('status');
+    expect(status).toHaveTextContent('Patrol running');
+    expect(status.querySelector('.text-blue-700')).not.toBeNull();
+    expect(status.querySelector('.text-blue-500')).toBeNull();
+
+    const alerts = screen.getAllByRole('alert');
+    expect(alerts).toHaveLength(2);
+    expect(alerts[0]).toHaveTextContent('Patrol could not refresh');
+    expect(screen.getByRole('button', { name: 'Retry' })).toHaveAttribute('aria-busy', 'true');
+    expect(alerts[1]).toHaveTextContent('Patrol paused');
+  });
 });

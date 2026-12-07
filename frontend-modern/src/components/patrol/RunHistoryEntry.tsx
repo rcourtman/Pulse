@@ -15,6 +15,7 @@ import {
   sanitizeAnalysis,
 } from '@/utils/patrolFormat';
 import { formatRelativeTime } from '@/utils/format';
+import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 import {
   getPatrolRunCoverageSummary,
   getPatrolRunResourcesHeading,
@@ -68,6 +69,7 @@ interface RunHistoryEntryProps {
 }
 
 export function RunHistoryEntry(props: RunHistoryEntryProps) {
+  const now = useRelativeTimeNow();
   const [showRunAnalysis, setShowRunAnalysis] = createSignal(true);
   const [showTechnicalDetails, setShowTechnicalDetails] = createSignal(false);
 
@@ -88,6 +90,7 @@ export function RunHistoryEntry(props: RunHistoryEntryProps) {
     };
     return (
       <div
+        role={hasError() ? 'alert' : 'status'}
         class={`rounded-md border transition-colors ${
           hasError()
             ? 'border-red-300 dark:border-red-700 bg-red-50 dark:bg-red-900/25'
@@ -97,9 +100,9 @@ export function RunHistoryEntry(props: RunHistoryEntryProps) {
         <div class="px-3 py-2">
           <div class="flex flex-wrap items-center gap-2 text-xs">
             <Show when={!hasError()}>
-              <span class="relative flex h-2.5 w-2.5">
-                <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-blue-400 opacity-75" />
-                <span class="relative inline-flex rounded-full h-2.5 w-2.5 bg-blue-500" />
+              <span class="relative flex h-2.5 w-2.5" aria-hidden="true">
+                <span class="motion-safe:animate-ping absolute inline-flex h-full w-full rounded-full bg-blue-400 opacity-75" />
+                <span class="relative inline-flex rounded-full h-2.5 w-2.5 bg-blue-600 dark:bg-blue-400" />
               </span>
               <span class="font-medium text-blue-800 dark:text-blue-200">Running now</span>
             </Show>
@@ -110,7 +113,7 @@ export function RunHistoryEntry(props: RunHistoryEntryProps) {
               }
             >
               <MetadataBadge title={resyncTitle()} tone="info" size="xs" shape="rounded">
-                <RefreshCwIcon class="w-3 h-3" />
+                <RefreshCwIcon class="w-3 h-3" aria-hidden="true" />
                 <span>
                   {props.patrolStream.resynced()
                     ? props.patrolStream.resyncReason() === 'buffer_rotated'
@@ -121,7 +124,10 @@ export function RunHistoryEntry(props: RunHistoryEntryProps) {
               </MetadataBadge>
             </Show>
             <Show when={hasError()}>
-              <ShieldAlertIcon class="w-3.5 h-3.5 text-red-500" />
+              <ShieldAlertIcon
+                class="w-3.5 h-3.5 text-red-700 dark:text-red-300"
+                aria-hidden="true"
+              />
               <span class="font-medium text-red-800 dark:text-red-200">Error</span>
             </Show>
             <Show when={!hasError() && props.patrolStream.phase()}>
@@ -133,7 +139,7 @@ export function RunHistoryEntry(props: RunHistoryEntryProps) {
               </MetadataBadge>
             </Show>
             <Show when={!hasError() && props.patrolStream.tokens() > 0}>
-              <span class="text-blue-500 dark:text-blue-400 ml-auto">
+              <span class="text-blue-700 dark:text-blue-300 ml-auto tabular-nums">
                 {props.patrolStream.tokens().toLocaleString()} tokens
               </span>
             </Show>
@@ -175,13 +181,14 @@ export function RunHistoryEntry(props: RunHistoryEntryProps) {
     >
       <button
         type="button"
+        aria-expanded={props.selected}
         onClick={() => props.onSelect(props.selected ? null : run)}
-        class={`w-full text-left px-3 py-2 rounded-md transition-colors ${!props.selected ? 'hover:bg-surface-hover' : ''}`}
+        class={`w-full text-left px-3 py-2 rounded-md transition-colors focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 ${!props.selected ? 'hover:bg-surface-hover' : ''}`}
       >
         <div class="min-w-0">
           <div class="flex flex-wrap items-center gap-2 text-xs text-muted">
             <span class="text-base-content font-medium">
-              {formatRelativeTime(run.started_at, { compact: true })}
+              {formatRelativeTime(run.started_at, { compact: true, now: now() })}
             </span>
             <StatusIndicatorBadge
               label={runStatus.label}
@@ -200,15 +207,21 @@ export function RunHistoryEntry(props: RunHistoryEntryProps) {
         <div class="px-3 pb-3 border-t border-blue-200 dark:border-blue-800 mt-0">
           {/* Section 1: Narrative Summary */}
           <div class="mt-3 flex min-w-0 items-start gap-2 text-sm text-base-content">
-            <SparklesIcon class="w-4 h-4 text-blue-500 dark:text-blue-400 mt-0.5 shrink-0" />
+            <SparklesIcon
+              class="w-4 h-4 text-blue-700 dark:text-blue-300 mt-0.5 shrink-0"
+              aria-hidden="true"
+            />
             <p>
               <strong>{operatorRecord.headline}.</strong> {operatorRecord.detail}
             </p>
           </div>
 
           <Show when={hasRunErrorDetail}>
-            <div class="mt-3 flex items-start gap-2 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800 dark:border-red-800 dark:bg-red-950/40 dark:text-red-200">
-              <AlertTriangleIcon class="mt-0.5 h-4 w-4 shrink-0" />
+            <div
+              role="alert"
+              class="mt-3 flex items-start gap-2 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800 dark:border-red-800 dark:bg-red-950/40 dark:text-red-200"
+            >
+              <AlertTriangleIcon class="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
               <div class="min-w-0 space-y-1">
                 <p class="font-medium">{runErrorSummary || 'Patrol analysis did not complete'}</p>
                 <Show when={runErrorDetail && runErrorDetail !== runErrorSummary}>
@@ -220,7 +233,7 @@ export function RunHistoryEntry(props: RunHistoryEntryProps) {
                   {(action) => (
                     <a
                       href={action().href}
-                      class="mt-2 inline-flex items-center gap-1.5 rounded-md border border-red-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-red-800 transition-colors hover:bg-red-100 dark:border-red-800 dark:bg-red-950/25 dark:text-red-100 dark:hover:bg-red-900/25"
+                      class="mt-2 inline-flex min-h-11 items-center gap-1.5 rounded-md border border-red-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-red-800 transition-colors hover:bg-red-100 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-red-500 sm:min-h-0 dark:border-red-800 dark:bg-red-950/25 dark:text-red-100 dark:hover:bg-red-900/45"
                     >
                       <SettingsIcon class="h-3.5 w-3.5" aria-hidden="true" />
                       <span>{action().label}</span>
@@ -366,8 +379,9 @@ export function RunHistoryEntry(props: RunHistoryEntryProps) {
                 </div>
                 <button
                   type="button"
+                  aria-expanded={showRunAnalysis()}
                   onClick={() => setShowRunAnalysis(!showRunAnalysis())}
-                  class="text-xs font-medium text-blue-600 dark:text-blue-400 hover:underline"
+                  class="inline-flex min-h-11 items-center rounded-xs px-1.5 text-xs font-medium text-blue-700 hover:underline focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0 dark:text-blue-300"
                 >
                   {showRunAnalysis() ? 'Collapse' : 'Expand'}
                 </button>
@@ -387,7 +401,7 @@ export function RunHistoryEntry(props: RunHistoryEntryProps) {
             class="mt-3 rounded-md border border-border bg-surface-alt px-3 py-2 text-xs text-muted"
             onToggle={(event) => setShowTechnicalDetails(event.currentTarget.open)}
           >
-            <summary class="cursor-pointer font-medium text-base-content">
+            <summary class="cursor-pointer rounded-xs font-medium text-base-content focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500">
               Technical details
             </summary>
             <div class="mt-2 flex flex-wrap items-center gap-3">

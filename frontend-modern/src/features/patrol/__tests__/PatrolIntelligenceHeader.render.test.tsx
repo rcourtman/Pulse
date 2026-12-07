@@ -14,6 +14,7 @@ import {
 } from '@/routing/resourceLinks';
 import { PatrolIntelligenceHeader } from '../PatrolIntelligenceHeader';
 import type { PatrolIntelligenceState } from '../usePatrolIntelligenceState';
+import { RELATIVE_TIME_TICK_MS } from '@/utils/relativeTimeClock';
 
 const resourcesMock = vi.hoisted(() => ({ value: [] as Resource[] }));
 vi.mock('@/hooks/useResources', () => ({
@@ -436,5 +437,33 @@ describe('PatrolIntelligenceHeader command access', () => {
     resourcesMock.value = [agentHost('tower', true), agentHost('docker01', true)];
     renderHeader(createState({ autonomyLevel: 'full' }).state);
     expect(screen.queryByTestId('patrol-command-access')).toBeNull();
+  });
+
+  it('uses an explicit button type on Check now and live-ticks Last check recency', () => {
+    vi.useFakeTimers({
+      toFake: ['Date', 'setInterval', 'clearInterval'],
+      now: Date.parse('2026-07-19T08:05:00Z'),
+    });
+    try {
+      const { state } = createState({ autonomyLevel: 'approval' });
+      const withRecency = {
+        ...state,
+        patrolStatus: () => ({
+          enabled: true,
+          last_patrol_at: '2026-07-19T08:00:00Z',
+        }),
+      } as unknown as PatrolIntelligenceState;
+
+      renderHeader(withRecency);
+      const checkNow = screen.getByRole('button', { name: 'Check now' });
+      expect(checkNow).toHaveAttribute('type', 'button');
+      expect(checkNow).toHaveAttribute('aria-busy', 'false');
+      expect(screen.getByText(/Last check: 5m ago/)).toBeInTheDocument();
+
+      vi.advanceTimersByTime(3 * 60 * 2 * RELATIVE_TIME_TICK_MS);
+      expect(screen.getByText(/Last check: 3h ago/)).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

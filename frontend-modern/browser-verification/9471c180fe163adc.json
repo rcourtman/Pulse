@@ -1,0 +1,55 @@
+{
+  "version": 1,
+  "base_sha": "205bae789df88aaf4bbfbd9738d9611614d44c76",
+  "verified_at": "2026-12-07T18:33:07Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/patrol/ApprovalBanner.tsx",
+    "frontend-modern/src/components/patrol/ApprovalSection.tsx",
+    "frontend-modern/src/components/patrol/InvestigationSection.tsx",
+    "frontend-modern/src/components/patrol/RunHistoryEntry.tsx",
+    "frontend-modern/src/components/patrol/RunHistoryPanel.tsx",
+    "frontend-modern/src/components/patrol/RunToolCallTrace.tsx",
+    "frontend-modern/src/features/patrol/PatrolIntelligenceBanners.tsx",
+    "frontend-modern/src/features/patrol/PatrolIntelligenceHeader.tsx",
+    "frontend-modern/src/features/patrol/PatrolObjectivesPanel.tsx",
+    "frontend-modern/src/features/patrol/PatrolRecentWorkPanel.tsx",
+    "frontend-modern/src/features/patrol/PatrolWeeklyDigestCard.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/patrol/ApprovalBanner.tsx": "ab86c51c926b45e7f4383640f0eb02dab37ba5465d38052dd805909ea18352f0",
+    "frontend-modern/src/components/patrol/ApprovalSection.tsx": "cbacfe7e7ad4be664efdb89221096b509bbf66355c9e3ebc0170f871b39335f9",
+    "frontend-modern/src/components/patrol/InvestigationSection.tsx": "0db37e0edca3a138a930f55cd051d023140f599c880c06bfb1668b0ed7255109",
+    "frontend-modern/src/components/patrol/RunHistoryEntry.tsx": "f50eb96cacb56cec270de05ec8a7d90a362847dce4932bcc188f3abe77b666e2",
+    "frontend-modern/src/components/patrol/RunHistoryPanel.tsx": "c23cebd83d2e4b87b620af3b357eeaebc6c87f9cb17cd888731f2449b12d7ca0",
+    "frontend-modern/src/components/patrol/RunToolCallTrace.tsx": "61506ab4e5afd9ebb9b772451dc5212b6a690b036a59eb916bb3d9caaff76e63",
+    "frontend-modern/src/features/patrol/PatrolIntelligenceBanners.tsx": "b2715284e9c7dcc1a1f27c0bd04b8f01fd488cd56be12374902b24a90a59a6b3",
+    "frontend-modern/src/features/patrol/PatrolIntelligenceHeader.tsx": "c25bfee6646274d857bd6131a3a037fee4cef0faf2a1abe15c18ded085d6386d",
+    "frontend-modern/src/features/patrol/PatrolObjectivesPanel.tsx": "76229fabc3004aef70b8e644f3ef9ac9cdcb663098bc11412ad298e4768b573a",
+    "frontend-modern/src/features/patrol/PatrolRecentWorkPanel.tsx": "c5f32d53d45e337897a7f74d4408150b9658efd884016641eea08fcdd8e229b4",
+    "frontend-modern/src/features/patrol/PatrolWeeklyDigestCard.tsx": "66521c34e553dd0ec06aee89770b3ea01b2d64cc7432cdb49f7125158f6d6ab0"
+  },
+  "routes": [
+    "/patrol/protection",
+    "/patrol/activity"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 900
+    }
+  ],
+  "states": [
+    "Comparable before (205bae789d) and after production builds verified in headless Chromium 141.0.7390.37 via pulse-worker-browser across 1440x900 desktop and 390x900 mobile in light and dark themes (8 matched before/after pairs = 16 captures, all pixels visually inspected, 0 page errors, 0 unhandled API calls, 0px horizontal overflow)",
+    "Patrol Protection (/patrol/protection): PatrolObjectivesPanel replaces blocking browser window.confirm() with an accessible inline role=alert confirmation panel (Confirm delete / Cancel with focus restoration and 44px phone targets); PatrolIntelligenceBanners exposes role=alert on Patrol paused / refresh-error banners and role=status on streaming/warning banners with WCAG AA contrast and working dark hover states; PatrolIntelligenceHeader sets explicit type=button and aria-busy on Check now, focus-visible rings on header controls, and live-ticks Last check recency via useRelativeTimeNow()",
+    "Patrol Activity (/patrol/activity): PatrolWeeklyDigestCard and PatrolRecentWorkPanel live-tick Last run / verified relative ages via useRelativeTimeNow(), expose role=alert on load errors, and upgrade verified icon contrast (emerald-700/300); RunHistoryEntry, RunHistoryPanel, RunToolCallTrace, ApprovalBanner, ApprovalSection, and InvestigationSection expose aria-expanded on disclosures, live-tick completed run ages, respect prefers-reduced-motion, and upgrade light/dark WCAG AA contrast (blue-700/300, green-700/300, red-700/300, amber-800/200) and 44px mobile touch floors"
+  ],
+  "interactions": [
+    "Clicked Delete on an active objective on /patrol/protection across desktop/mobile light/dark: before build triggered blocking browser window.confirm() dialog (nativeDialogs=1, inlineConfirmVisible=false); after build rendered inline role=alert confirmation panel with zero native dialogs (nativeDialogs=0, inlineConfirmVisible=true)",
+    "Opened Finding options and history -> History -> expanded RunHistoryEntry -> Technical details -> Tool calls (2) on /patrol/activity across desktop/mobile light/dark: confirmed aria-expanded=true on run disclosure and Tool calls toggle, crisp verified icon contrast, and 0px horizontal overflow"
+  ]
+}

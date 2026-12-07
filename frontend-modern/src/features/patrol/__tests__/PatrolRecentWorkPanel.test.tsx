@@ -12,6 +12,7 @@ vi.mock('@/api/patrolAttention', async (importOriginal) => {
   };
 });
 
+import { RELATIVE_TIME_TICK_MS } from '@/utils/relativeTimeClock';
 import { PatrolRecentWorkPanel } from '../PatrolRecentWorkPanel';
 
 const receipt = (overrides: Partial<PatrolWorkReceipt> = {}): PatrolWorkReceipt => ({
@@ -128,8 +129,25 @@ describe('PatrolRecentWorkPanel', () => {
     document.dispatchEvent(new Event('visibilitychange'));
 
     await waitFor(() =>
-      expect(screen.getByText('Verified work is unavailable')).toBeInTheDocument(),
+      expect(screen.getByRole('alert')).toHaveTextContent('Verified work is unavailable'),
     );
     expect(screen.getByText('Confirmed by executing agent')).toBeInTheDocument();
+  });
+
+  it('keeps verified outcome relative ages moving while the panel stays open', async () => {
+    vi.useFakeTimers({
+      toFake: ['Date', 'setInterval', 'clearInterval'],
+      now: Date.parse('2026-08-14T07:10:00Z'),
+    });
+    try {
+      apiMocks.getReceipts.mockResolvedValue(response([receipt()]));
+      render(() => <PatrolRecentWorkPanel />);
+      expect(await screen.findByText('5m ago')).toBeInTheDocument();
+
+      vi.advanceTimersByTime(3 * 60 * 2 * RELATIVE_TIME_TICK_MS);
+      expect(screen.getByText('3h ago')).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
