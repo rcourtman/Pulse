@@ -14,6 +14,7 @@ import (
 // and the <= 0 / empty / whitespace-only boundary inputs.
 
 func TestBranchCovIsTrueNASSensitiveMask(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name string
 		in   string
@@ -36,6 +37,7 @@ func TestBranchCovIsTrueNASSensitiveMask(t *testing.T) {
 }
 
 func TestBranchCovIsVMwareSensitiveMask(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name string
 		in   string
@@ -57,6 +59,7 @@ func TestBranchCovIsVMwareSensitiveMask(t *testing.T) {
 }
 
 func TestBranchCovTrueNASPreserveMaskedSecrets(t *testing.T) {
+	t.Parallel()
 	t.Run("nil receiver is a no-op and does not panic", func(t *testing.T) {
 		var inst *TrueNASInstance
 		require.NotPanics(t, func() {
@@ -111,6 +114,7 @@ func TestBranchCovTrueNASPreserveMaskedSecrets(t *testing.T) {
 }
 
 func TestBranchCovVMwarePreserveMaskedSecrets(t *testing.T) {
+	t.Parallel()
 	t.Run("nil receiver is a no-op and does not panic", func(t *testing.T) {
 		var v *VMwareVCenterInstance
 		require.NotPanics(t, func() {
@@ -144,6 +148,7 @@ func TestBranchCovVMwarePreserveMaskedSecrets(t *testing.T) {
 }
 
 func TestBranchCovVMwareValidate(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name      string
 		instance  *VMwareVCenterInstance
@@ -204,6 +209,7 @@ func TestBranchCovVMwareValidate(t *testing.T) {
 }
 
 func TestBranchCovVMwareApplyDefaults(t *testing.T) {
+	t.Parallel()
 	t.Run("nil receiver is a no-op and does not panic", func(t *testing.T) {
 		var v *VMwareVCenterInstance
 		require.NotPanics(t, func() { v.ApplyDefaults() })
@@ -243,6 +249,7 @@ func TestBranchCovVMwareApplyDefaults(t *testing.T) {
 }
 
 func TestBranchCovVMwareRedacted(t *testing.T) {
+	t.Parallel()
 	t.Run("nil receiver returns zero value and does not panic", func(t *testing.T) {
 		var v *VMwareVCenterInstance
 		require.NotPanics(t, func() {

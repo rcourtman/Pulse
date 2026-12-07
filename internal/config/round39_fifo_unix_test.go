@@ -14,6 +14,7 @@ import (
 // a FIFO with no writer immediately without blocking indefinitely (in a Unix
 // build-tagged file so Windows builds compile cleanly).
 func TestRound39_ReadLimitedRegularFileRejectsFIFOWithNoWriter(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	fifoPath := filepath.Join(dir, "system.json")
 	if err := syscall.Mkfifo(fifoPath, 0o600); err != nil {
@@ -39,6 +40,7 @@ func TestRound39_ReadLimitedRegularFileRejectsFIFOWithNoWriter(t *testing.T) {
 // must not block reportingActivitySnapshot (which holds the telemetry disk-write
 // barrier) or prevent an opt-out SaveSystemSettings from draining that barrier.
 func TestRound41_ReportingActivityFIFODoesNotBlockSnapshotOrOptOut(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	p := NewConfigPersistence(dir)
 	enabled := true
@@ -148,6 +150,7 @@ func TestRound42_AllActivityRecordersResistReadAndTmpFIFOsAndAllowOptOut(t *test
 // Round 43 High #6 regression: FIFO files at truenas.enc or api_tokens.json
 // must fail promptly instead of stalling c.mu or config.Mu indefinitely.
 func TestRound43_TrueNASAndAPITokenFIFOsDoNotBlockLockedReaders(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	p := NewConfigPersistence(dir)
 	for _, fp := range []string{p.trueNASFile, p.apiTokensFile} {
@@ -179,6 +182,7 @@ func TestRound43_TrueNASAndAPITokenFIFOsDoNotBlockLockedReaders(t *testing.T) {
 // Round 44 High #7 regression: FIFO files at webhooks.enc, legacy webhooks.json,
 // or ai_findings.json must fail promptly without stalling c.mu.RLock().
 func TestRound44_WebhookLegacyWebhookAndAIFindingsFIFOsDoNotBlockLockedReaders(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	p := NewConfigPersistence(dir)
 	legacyWebhooks := filepath.Join(dir, "webhooks.json")

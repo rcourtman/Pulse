@@ -7,6 +7,7 @@ import (
 )
 
 func TestAPITokenRecord_CanAccessOrg(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name     string
 		token    APITokenRecord
@@ -82,6 +83,7 @@ func TestAPITokenRecord_CanAccessOrg(t *testing.T) {
 }
 
 func TestAPITokenRecord_GetBoundOrgs(t *testing.T) {
+	t.Parallel()
 	t.Run("Legacy Token", func(t *testing.T) {
 		token := APITokenRecord{}
 		assert.Nil(t, token.GetBoundOrgs())

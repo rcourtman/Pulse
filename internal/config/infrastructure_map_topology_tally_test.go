@@ -98,6 +98,7 @@ func waitForGoroutineBlockedIn(t *testing.T, fnSubstr string, errCh <-chan error
 }
 
 func TestInfrastructureMapTopologyTallyRejectedByBrowserRecorder(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	persistence := config.NewConfigPersistence(dir)
 	for _, activity := range []string{
@@ -279,6 +280,7 @@ func TestInfrastructureMapTopologyTallyMissingReadOnlyAndRuntimeDeletionAcrossRe
 }
 
 func TestInfrastructureMapTopologyTallyCleansExpiredOnlySidecar(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	now := time.Date(2026, 11, 30, 12, 0, 0, 0, time.UTC)
 	p := config.NewConfigPersistence(dir)
@@ -298,6 +300,7 @@ func TestInfrastructureMapTopologyTallyCleansExpiredOnlySidecar(t *testing.T) {
 }
 
 func TestInfrastructureMapTopologyTallyIdempotentAndDayRoundedLastSaved(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	persistence := config.NewConfigPersistence(dir)
 	day1 := time.Date(2026, 11, 29, 10, 34, 56, 0, time.UTC)
@@ -343,6 +346,7 @@ func TestInfrastructureMapTopologyTallyIdempotentAndDayRoundedLastSaved(t *testi
 }
 
 func TestInfrastructureMapTopologyTallyWindowExcludesOldFutureAndMalformedKeys(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 11, 30, 12, 0, 0, 0, time.UTC)
 	data := &config.InfrastructureMapTopologyTallyData{
 		Version: 1,
@@ -371,6 +375,7 @@ func TestInfrastructureMapTopologyTallyWindowExcludesOldFutureAndMalformedKeys(t
 }
 
 func TestInfrastructureMapTopologyTallySurvivesV24BrowserWriteRollback(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	persistence := config.NewConfigPersistence(dir)
 	day1 := time.Date(2026, 11, 29, 12, 0, 0, 0, time.UTC)
@@ -402,6 +407,7 @@ func TestInfrastructureMapTopologyTallySurvivesV24BrowserWriteRollback(t *testin
 }
 
 func TestInfrastructureMapTopologyTallyPreservesInvalidAndDuplicateKeyFiles(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	persistence := config.NewConfigPersistence(dir)
 	day1 := time.Date(2026, 11, 29, 10, 0, 0, 0, time.UTC)
@@ -498,6 +504,7 @@ func TestInfrastructureMapTopologyTallyPreservesInvalidAndDuplicateKeyFiles(t *t
 }
 
 func TestInfrastructureMapTopologyTallyNextDayRecoveryAndRestart(t *testing.T) {
+	t.Parallel()
 	monday := time.Date(2026, 11, 29, 12, 0, 0, 0, time.UTC)
 	tuesday := time.Date(2026, 11, 30, 12, 0, 0, 0, time.UTC)
 
@@ -586,6 +593,7 @@ func TestInfrastructureMapTopologyTallyNextDayRecoveryAndRestart(t *testing.T) {
 }
 
 func TestInfrastructureMapTopologyTallySnapshotSingleCriticalSection(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	day1 := time.Date(2026, 11, 29, 23, 59, 0, 0, time.UTC)
 	day2 := time.Date(2026, 11, 30, 0, 1, 0, 0, time.UTC)
@@ -654,6 +662,7 @@ func TestInfrastructureMapTopologyTallySnapshotSingleCriticalSection(t *testing.
 // cutoff must NOT install a second 30-day suppression window. A snapshot poll
 // on day 32 followed by restart on day 33 must immediately yield available=true.
 func TestInfrastructureMapTopologyTallyContinuousAbsencePastRetentionDoesNotRestartWindow(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	day0 := time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)
 	day32 := day0.AddDate(0, 0, 32)
@@ -711,6 +720,7 @@ func TestInfrastructureMapTopologyTallyContinuousAbsencePastRetentionDoesNotRest
 // -> snapshot -> restart(day5) -> day32 must stay available=false and day35
 // must become available=true.
 func TestInfrastructureMapTopologyTallySnapshotOnlyDistinctDeletions(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	day0 := time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)
 	day2 := day0.AddDate(0, 0, 2)
@@ -775,6 +785,7 @@ func TestInfrastructureMapTopologyTallySnapshotOnlyDistinctDeletions(t *testing.
 // day 1 (or day 29) must still report available=false because the requested
 // window predates retained coverage.
 func TestInfrastructureMapTopologyTallyBackwardClockAfterPruningWriteAndRestart(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	day0 := time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)
 	day1 := day0.AddDate(0, 0, 1)
@@ -827,6 +838,7 @@ func TestInfrastructureMapTopologyTallyBackwardClockAfterPruningWriteAndRestart(
 // a second deletion occurs between RLock and Lock recheck OR when clearing
 // tally_missing on disk fails temporarily before the second deletion.
 func TestInfrastructureMapTopologyTallyValidatedReappearanceSurvivesRecheckRaceAndFailedSidecarClear(t *testing.T) {
+	t.Parallel()
 	day0 := time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)
 	day2 := day0.AddDate(0, 0, 2)
 	day5 := day0.AddDate(0, 0, 5)
@@ -952,6 +964,7 @@ func TestInfrastructureMapTopologyTallyValidatedReappearanceSurvivesRecheckRaceA
 // and a restored tally without pruned_before reappears, a day-29 snapshot must
 // stay available=false both when the transfer succeeds and when it fails.
 func TestInfrastructureMapTopologyTallyRestoredTallyRespectsSidecarPrunedBeforeOnRollback(t *testing.T) {
+	t.Parallel()
 	day0 := time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)
 	day29 := day0.AddDate(0, 0, 29)
 	day32 := day0.AddDate(0, 0, 32)
@@ -1003,6 +1016,7 @@ func TestInfrastructureMapTopologyTallyRestoredTallyRespectsSidecarPrunedBeforeO
 // write fails -> day-5 deletion -> restart must keep day 32 available=false
 // and make day 35 available=true.
 func TestInfrastructureMapTopologyTallyValidatedReappearanceSurvivesFailedWrite(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	day0 := time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)
 	day2 := day0.AddDate(0, 0, 2)
@@ -1064,6 +1078,7 @@ func TestInfrastructureMapTopologyTallyValidatedReappearanceSurvivesFailedWrite(
 // validated reappearance immediately after decoding even if persisting
 // pruned_before fails, so a subsequent deletion gets a fresh history_lost_day.
 func TestEnsureInfrastructureMapTopologyTallyRemembersReappearanceWhenPrunedBeforeWriteFails(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	day0 := time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)
 	day32 := day0.AddDate(0, 0, 32)
@@ -1120,6 +1135,7 @@ func TestEnsureInfrastructureMapTopologyTallyRemembersReappearanceWhenPrunedBefo
 // deletion -> restart -> return clock to day 40 -> must stay available=false
 // because the deletion watermark retains the day-40 high-water day.
 func TestInfrastructureMapTopologyTallyDeletionAfterClockRollbackRetainsHighWaterDay(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	day0 := time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)
 	day40 := day0.AddDate(0, 0, 40)
@@ -1157,6 +1173,7 @@ func TestInfrastructureMapTopologyTallyDeletionAfterClockRollbackRetainsHighWate
 // day 40 as the high-water day immediately so a subsequent deletion while the
 // clock is at day 0 still dates the loss at day 40.
 func TestValidatedSnapshotReadRecordsHighWaterDayBeforeDeletion(t *testing.T) {
+	t.Parallel()
 	day0 := time.Date(2026, 10, 1, 12, 0, 0, 0, time.UTC)
 	day40 := day0.AddDate(0, 0, 40)
 
@@ -1242,6 +1259,7 @@ func TestValidatedSnapshotReadRecordsHighWaterDayBeforeDeletion(t *testing.T) {
 // propagate the error and record the new deletion rather than falling back to
 // earlier valid data.
 func TestTallyRecoveryDoesNotDiscardSecondDeletionDuringWatermarkTransfer(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	tallyPath := filepath.Join(dir, "infrastructure_map_topology_tally.json")
 	day0 := time.Date(2026, 10, 1, 12, 0, 0, 0, time.UTC)
@@ -1292,6 +1310,7 @@ func TestTallyRecoveryDoesNotDiscardSecondDeletionDuringWatermarkTransfer(t *tes
 // Medium #6 regression: a second tally deletion after a clock rollback must
 // preserve the tally's pruned_before boundary across deletion and restart.
 func TestSecondTallyLossAfterClockRollbackPreservesPruningBoundary(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	tallyPath := filepath.Join(dir, "infrastructure_map_topology_tally.json")
 	day0 := time.Date(2026, 10, 1, 12, 0, 0, 0, time.UTC)
@@ -1333,6 +1352,7 @@ func TestSecondTallyLossAfterClockRollbackPreservesPruningBoundary(t *testing.T)
 // the process's observed high-water day must mark the affected window
 // unavailable rather than reporting available=true with zero reads.
 func TestRestoringOlderValidTallyAtomicallyMarksWindowUnavailable(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	tallyPath := filepath.Join(dir, "infrastructure_map_topology_tally.json")
 	day0 := time.Date(2026, 10, 1, 12, 0, 0, 0, time.UTC)
@@ -1377,6 +1397,7 @@ func TestRestoringOlderValidTallyAtomicallyMarksWindowUnavailable(t *testing.T) 
 //     advance history_lost_day to today; coverage must recover once the actual
 //     lost days leave the 30-day window.
 func TestTallyRestoreWritePathSameDaySubsetAndBoundedRecovery(t *testing.T) {
+	t.Parallel()
 	day0 := time.Date(2026, 10, 1, 12, 0, 0, 0, time.UTC)
 	day10 := day0.AddDate(0, 0, 10)
 	day12 := day0.AddDate(0, 0, 12)
@@ -1459,6 +1480,7 @@ func TestTallyRestoreWritePathSameDaySubsetAndBoundedRecovery(t *testing.T) {
 // restored tally regressed pruned_before must persist the repaired
 // pruned_before to the tally file before clearing the sidecar.
 func TestDuplicateTopologyReadPersistsRepairedPrunedBeforeAfterRestore(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	tallyPath := filepath.Join(dir, "infrastructure_map_topology_tally.json")
 	day0 := time.Date(2026, 10, 1, 12, 0, 0, 0, time.UTC)
@@ -1503,6 +1525,7 @@ func TestDuplicateTopologyReadPersistsRepairedPrunedBeforeAfterRestore(t *testin
 // LoadAPITokens on the same ConfigPersistence directory (preventing reload /
 // checkAuth stalls across tenants).
 func TestStalledTopologyTallyDoesNotBlockAPITokenLoad(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	p := config.NewConfigPersistence(dir)
 	now := time.Date(2026, 11, 20, 12, 0, 0, 0, time.UTC)
@@ -1574,6 +1597,7 @@ func (b *blockingTopologyFS) CreateTemp(dir, pattern string) (config.TemporaryFi
 // not evict observed per-day CLI bits when disk was never pruned, so a clock
 // rollback + earlier same-day restore missing the CLI bit is still caught.
 func TestForwardClockJumpSnapshotDoesNotEvictObservedRollbackEvidence(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	p := config.NewConfigPersistence(dir)
 	day1 := time.Date(2026, 11, 10, 12, 0, 0, 0, time.UTC)
@@ -1619,6 +1643,7 @@ func TestForwardClockJumpSnapshotDoesNotEvictObservedRollbackEvidence(t *testing
 // High #1 regression: a stalled system.json read in LoadSystemSettingsForConsent
 // must not hold c.mu or block LoadAPITokens (reload / checkAuth).
 func TestStalledConsentReadDoesNotBlockAPITokenLoad(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	p := config.NewConfigPersistence(dir)
 	if err := p.SaveSystemSettings(config.SystemSettings{}); err != nil {
@@ -1689,6 +1714,7 @@ func (b *blockingConsentReadFS) ReadFile(name string) ([]byte, error) {
 // non-blocking TryRLock and return available=false immediately when topologyMu
 // is held by a stalled writer.
 func TestSnapshotReturnsUnavailableImmediatelyUnderLockContention(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	p := config.NewConfigPersistence(dir)
 	now := time.Date(2026, 11, 20, 12, 0, 0, 0, time.UTC)
@@ -1740,6 +1766,7 @@ func TestSnapshotReturnsUnavailableImmediatelyUnderLockContention(t *testing.T) 
 // Medium #2 regression: uncertainty recorded via RecordInfrastructureMapTopologyWriteFailureInMemory
 // must persist a coarse history_lost_day watermark across restarts when storage is writable.
 func TestUncertaintyWatermarkPersistsAcrossRestart(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	p := config.NewConfigPersistence(dir)
 	now := time.Date(2026, 11, 20, 12, 0, 0, 0, time.UTC)
@@ -1767,6 +1794,7 @@ func TestUncertaintyWatermarkPersistsAcrossRestart(t *testing.T) {
 // the rename gap when system.json is temporarily absent), LoadSystemSettingsForConsent
 // must fail closed rather than returning nil, nil (which would fall back to runtime true).
 func TestConsentReaderFailsClosedDuringRootImportFence(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	p := config.NewConfigPersistence(dir)
 	// Simulate rename gap: system.json temporarily missing while import fence is active.
@@ -1785,6 +1813,7 @@ func TestConsentReaderFailsClosedDuringRootImportFence(t *testing.T) {
 // Medium #3 regression: coalesced uncertainty drainer must persist the newest
 // UTC day across midnight even when the drainer is busy on an earlier day.
 func TestUncertaintyDrainerCoalescesNewerDayAcrossMidnight(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	p := config.NewConfigPersistence(dir)
 	day1 := time.Date(2026, 11, 20, 23, 59, 0, 0, time.UTC)
@@ -1832,6 +1861,7 @@ func TestUncertaintyDrainerCoalescesNewerDayAcrossMidnight(t *testing.T) {
 // MarkTopologyInitPending is active must wait for startup initialization rather
 // than treating the initial missing file on a fresh install as a runtime deletion.
 func TestFirstMarkerWriteWaitsForStartupInitOnFreshInstall(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	p := config.NewConfigPersistence(dir)
 	now := time.Date(2026, 11, 20, 12, 0, 0, 0, time.UTC)
@@ -1866,6 +1896,7 @@ func TestFirstMarkerWriteWaitsForStartupInitOnFreshInstall(t *testing.T) {
 // and finishes AFTER the import rolls back (when active count is 0 again) must
 // still fail closed via the monotonic rootImportRevision counter.
 func TestConsentReaderFailsClosedWhenReadSpansCompletedOrRolledBackImport(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	p := config.NewConfigPersistence(dir)
 	if err := os.WriteFile(filepath.Join(dir, "system.json"), []byte(`{"telemetryEnabled":true}`), 0o600); err != nil {
@@ -1905,6 +1936,7 @@ func TestConsentReaderFailsClosedWhenReadSpansCompletedOrRolledBackImport(t *tes
 // is missing (never wiping live tokens during a replacement window) and must
 // return a generation matching APITokensGeneration() after canonical self-migration.
 func TestLoadAPITokenSnapshotForReloadRequiresFileAndTracksPostMigrationGen(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	p := config.NewConfigPersistence(dir)
 
@@ -1933,6 +1965,7 @@ func TestLoadAPITokenSnapshotForReloadRequiresFileAndTracksPostMigrationGen(t *t
 // Medium #2 regression: an earlier in-memory degraded day (day 0) must NOT blind
 // a snapshot on day 15 from detecting and persisting a tally deletion on day 15.
 func TestEarlierInMemoryDegradedDayDoesNotBlindLaterDeletionDetection(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	tallyPath := filepath.Join(dir, "infrastructure_map_topology_tally.json")
 	day0 := time.Date(2026, 10, 1, 12, 0, 0, 0, time.UTC)
@@ -1973,6 +2006,7 @@ func TestEarlierInMemoryDegradedDayDoesNotBlindLaterDeletionDetection(t *testing
 // EnsureInfrastructureMapTopologyTallyIfConsented runs so the v1 tally file is
 // initialized immediately instead of seeing ErrRootImportConsentFenceActive.
 func TestImportedOptInInitializesTopologyTallyAfterConsentFence(t *testing.T) {
+	t.Parallel()
 	srcDir := t.TempDir()
 	srcP := config.NewConfigPersistence(srcDir)
 	tr := true
@@ -2009,6 +2043,7 @@ func TestImportedOptInInitializesTopologyTallyAfterConsentFence(t *testing.T) {
 //  2. LoadInfrastructureMapTopologyTallySnapshotWithConsentGen writes zero
 //     sidecar bytes on ENOENT once consent has been revoked.
 func TestTopologySnapshotReadOnlyRegressionAndConsentGatedNoWriteAfterOptOut(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	p := config.NewConfigPersistence(dir)
 	day1 := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
@@ -2069,6 +2104,7 @@ func TestTopologySnapshotReadOnlyRegressionAndConsentGatedNoWriteAfterOptOut(t *
 // High #3 + High #4 regression: durable CommandsEnablePendingAuth survives
 // HostMetadataStore.Set annotation saves and disk reloads until cleared.
 func TestHostMetadataCommandsEnablePendingAuthSurvivesAnnotationsAndReload(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	store := config.NewHostMetadataStore(dir, nil)
 	enabled := true
@@ -2117,6 +2153,7 @@ func TestHostMetadataCommandsEnablePendingAuthSurvivesAnnotationsAndReload(t *te
 // Medium #4 regression: ReadOnly preview recovers on the first day AFTER a
 // restored older tally's lost day ages out of the 30-day window.
 func TestTopologySnapshotReadOnlyRecoversAfterLostDayAgesOut(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	p := config.NewConfigPersistence(dir)
 	day1 := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
@@ -2151,6 +2188,7 @@ func TestTopologySnapshotReadOnlyRecoversAfterLostDayAgesOut(t *testing.T) {
 // High #7 regression: ReportingActivitySnapshotReadOnly writes zero bytes on a
 // fresh directory with absent reporting_activity.json.
 func TestReportingActivitySnapshotReadOnlyWritesZeroBytesWhenAbsent(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	p := config.NewConfigPersistence(dir)
 	summary, err := p.ReportingActivitySnapshotReadOnly(time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC))
@@ -2171,6 +2209,7 @@ func TestReportingActivitySnapshotReadOnlyWritesZeroBytesWhenAbsent(t *testing.T
 //   - PublicView() strips internal pending-auth credential verifiers and pins.
 //   - Unbound legacy pending records cannot be promoted to enabled=true.
 func TestHostMetadataSupersededPinPublicViewAndUnboundLegacyFailClosed(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	store := config.NewHostMetadataStore(dir, nil)
 	enabled := true
@@ -2221,6 +2260,7 @@ func TestHostMetadataSupersededPinPublicViewAndUnboundLegacyFailClosed(t *testin
 // - LoadAIConfigReadOnly does not rewrite legacy ai.enc on disk.
 // - PatrolInvestigationTelemetryReadOnly does not rewrite ledger containing expired runs.
 func TestReadOnlyPreviewAndConsentGatedReportingWriteZeroDiskBytes(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	p := config.NewConfigPersistence(dir)
 	now := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
@@ -2279,6 +2319,7 @@ func TestReadOnlyPreviewAndConsentGatedReportingWriteZeroDiskBytes(t *testing.T)
 // snapshot) must preserve the persisted history_lost_day so the restarted
 // process reports available=false instead of an apparently healthy zero.
 func TestTopologyReOptInAfterDeletionPersistsLossAcrossImmediateRestart(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	p1 := config.NewConfigPersistence(dir)
 	day1 := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
@@ -2321,6 +2362,7 @@ func TestTopologyReOptInAfterDeletionPersistsLossAcrossImmediateRestart(t *testi
 // High #7 + High #8 regression: read-only SSO and AI findings loaders must
 // never migrate legacy oidc.enc -> sso.enc or rewrite legacy ai_findings.json.
 func TestReadOnlySSOAndAIFindingsLeaveLegacyFilesUntouched(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	p := config.NewConfigPersistence(dir)
 
@@ -2358,6 +2400,7 @@ func TestReadOnlySSOAndAIFindingsLeaveLegacyFilesUntouched(t *testing.T) {
 // High #4 regression: atomic BeginInstallTokenCommandsEnablePendingAuth refuses
 // to reinstall pending auth for a token that an operator already superseded.
 func TestBeginInstallTokenCommandsEnablePendingAuthRejectsSupersededToken(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	store := config.NewHostMetadataStore(dir, nil)
 	enabled := true
@@ -2382,6 +2425,7 @@ func TestBeginInstallTokenCommandsEnablePendingAuthRejectsSupersededToken(t *tes
 }
 
 func TestRound33_Regressions(t *testing.T) {
+	t.Parallel()
 	t.Run("High1_UnrelatedUpdateSystemSettingsPreservesConsentImportFence", func(t *testing.T) {
 		dir := t.TempDir()
 		p := config.NewConfigPersistence(dir)
@@ -2555,6 +2599,7 @@ func TestRound33_Regressions(t *testing.T) {
 }
 
 func TestRound34_Regressions(t *testing.T) {
+	t.Parallel()
 	t.Run("High1_SetAndDeleteUserMetadataShareLockAndPreserveReplacementDisable", func(t *testing.T) {
 		dir := t.TempDir()
 		oldStore := config.NewHostMetadataStore(dir, nil)
@@ -2720,6 +2765,7 @@ func TestRound34_Regressions(t *testing.T) {
 }
 
 func TestRound35_FailedSidecarWriteThenSecondHandleRecoveryAndColdRestart(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	day0 := time.Date(2026, 7, 1, 12, 0, 0, 0, time.UTC)
 
@@ -2765,6 +2811,7 @@ func TestRound35_FailedSidecarWriteThenSecondHandleRecoveryAndColdRestart(t *tes
 // Medium #5 regression: oversized (> 1 MiB) primary or degraded topology tally
 // files must be rejected by the bounded reader and report available=false.
 func TestRound37_OversizedTopologyTallyAndDegradedFilesRejected(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	p := config.NewConfigPersistence(dir)
 	day0 := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)

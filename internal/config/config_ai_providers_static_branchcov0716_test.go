@@ -13,6 +13,7 @@ import (
 // per-catalog arms of the registry data.
 
 func TestBranchCovSuggestedModelForProvider(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name     string
 		provider string
@@ -46,6 +47,7 @@ func TestBranchCovSuggestedModelForProvider(t *testing.T) {
 }
 
 func TestBranchCovSuggestedModelIDSet(t *testing.T) {
+	t.Parallel()
 	set := SuggestedModelIDSet()
 	if set == nil {
 		t.Fatal("SuggestedModelIDSet returned a nil map")
@@ -71,6 +73,7 @@ func TestBranchCovSuggestedModelIDSet(t *testing.T) {
 }
 
 func TestBranchCovIsOpenAICompatibleProvider(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name     string
 		provider string
@@ -113,6 +116,7 @@ func TestBranchCovIsOpenAICompatibleProvider(t *testing.T) {
 }
 
 func TestBranchCovAIProviderFallbackModels(t *testing.T) {
+	t.Parallel()
 	t.Run("unknown provider returns nil", func(t *testing.T) {
 		if got := AIProviderFallbackModels("no-such"); got != nil {
 			t.Fatalf("AIProviderFallbackModels(unknown) = %#v, want nil", got)
@@ -228,6 +232,7 @@ func TestBranchCovAIProviderFallbackModels(t *testing.T) {
 }
 
 func TestBranchCovAIProviderDisplayName(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name     string
 		provider string

@@ -9,6 +9,7 @@ import (
 )
 
 func TestApplianceOutboundPolicySurvivesEncryptedReloadButNotPublicProjection(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	store := NewConfigPersistence(dir)
 	nas := NewTrueNASInstance()

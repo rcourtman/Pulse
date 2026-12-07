@@ -5,6 +5,7 @@ import (
 )
 
 func TestNewSSOConfig(t *testing.T) {
+	t.Parallel()
 	cfg := NewSSOConfig()
 	if cfg == nil {
 		t.Fatal("NewSSOConfig returned nil")
@@ -21,6 +22,7 @@ func TestNewSSOConfig(t *testing.T) {
 }
 
 func TestSSOConfig_GetProvider(t *testing.T) {
+	t.Parallel()
 	cfg := &SSOConfig{
 		Providers: []SSOProvider{
 			{ID: "p1", Name: "Provider 1"},
@@ -66,6 +68,7 @@ func TestSSOConfig_GetProvider(t *testing.T) {
 }
 
 func TestSSOConfig_GetEnabledProviders(t *testing.T) {
+	t.Parallel()
 	cfg := &SSOConfig{
 		Providers: []SSOProvider{
 			{ID: "p1", Name: "Provider 1", Enabled: false, Priority: 10},
@@ -96,6 +99,7 @@ func TestSSOConfig_GetEnabledProviders(t *testing.T) {
 }
 
 func TestSSOConfig_GetDefaultProvider(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name    string
 		cfg     *SSOConfig
@@ -162,6 +166,7 @@ func TestSSOConfig_GetDefaultProvider(t *testing.T) {
 }
 
 func TestSSOConfig_HasEnabledProviders(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name string
 		cfg  *SSOConfig
@@ -198,6 +203,7 @@ func TestSSOConfig_HasEnabledProviders(t *testing.T) {
 }
 
 func TestSSOConfig_AddProvider(t *testing.T) {
+	t.Parallel()
 	cfg := NewSSOConfig()
 
 	// Add first provider
@@ -239,6 +245,7 @@ func TestSSOConfig_AddProvider(t *testing.T) {
 }
 
 func TestSSOConfig_UpdateProvider(t *testing.T) {
+	t.Parallel()
 	cfg := &SSOConfig{
 		Providers: []SSOProvider{
 			{ID: "p1", Name: "Original"},
@@ -269,6 +276,7 @@ func TestSSOConfig_UpdateProvider(t *testing.T) {
 }
 
 func TestSSOConfig_RemoveProvider(t *testing.T) {
+	t.Parallel()
 	cfg := &SSOConfig{
 		DefaultProviderID: "p1",
 		Providers: []SSOProvider{
@@ -313,6 +321,7 @@ func TestSSOConfig_RemoveProvider(t *testing.T) {
 }
 
 func TestSSOConfig_Validate(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name    string
 		cfg     *SSOConfig
@@ -536,6 +545,7 @@ func TestSSOConfig_Validate(t *testing.T) {
 }
 
 func TestSSOConfig_Clone(t *testing.T) {
+	t.Parallel()
 	original := &SSOConfig{
 		DefaultProviderID:      "p1",
 		AllowMultipleProviders: true,
@@ -615,6 +625,7 @@ func TestSSOConfig_Clone(t *testing.T) {
 
 // Test URL validation
 func TestValidateOIDCProvider(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name    string
 		cfg     *OIDCProviderConfig
@@ -665,6 +676,7 @@ func TestValidateOIDCProvider(t *testing.T) {
 }
 
 func TestValidateSAMLProvider(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name    string
 		cfg     *SAMLProviderConfig

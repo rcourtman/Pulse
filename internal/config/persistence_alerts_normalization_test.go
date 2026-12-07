@@ -12,6 +12,7 @@ import (
 )
 
 func TestLoadAlertConfig_Normalization(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 	cp := NewConfigPersistence(tempDir)
 	alertFile := filepath.Join(tempDir, "alerts.json")

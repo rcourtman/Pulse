@@ -33,6 +33,7 @@ func failedPBSJob(id string) models.PBSJobHealthEvidence {
 }
 
 func TestPBSJobFailureStoreKeepsFailuresAcrossARestart(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	store := NewPBSJobFailureStore(dir, nil)
 	healthy := failedPBSJob("v-1")
@@ -60,6 +61,7 @@ func TestPBSJobFailureStoreKeepsFailuresAcrossARestart(t *testing.T) {
 }
 
 func TestPBSJobFailureStoreDoesNotRewriteAnUnchangedFailure(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	store := NewPBSJobFailureStore(dir, nil)
 	if err := store.Set("pbs-main", "https://pbs-a:8007", []models.PBSJobHealthEvidence{failedPBSJob("s-1")}); err != nil {
@@ -86,6 +88,7 @@ func TestPBSJobFailureStoreDoesNotRewriteAnUnchangedFailure(t *testing.T) {
 }
 
 func TestPBSJobFailureStoreForgetsAnInstanceWithNoFailures(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	store := NewPBSJobFailureStore(dir, nil)
 	if err := store.Set("pbs-main", "https://pbs-a:8007", []models.PBSJobHealthEvidence{failedPBSJob("s-1")}); err != nil {
@@ -104,6 +107,7 @@ func TestPBSJobFailureStoreForgetsAnInstanceWithNoFailures(t *testing.T) {
 }
 
 func TestPBSJobFailureStoreReportsAnUnreadableRecord(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, pbsJobFailuresFileName), []byte("{not json"), 0o600); err != nil {
 		t.Fatalf("WriteFile: %v", err)
@@ -133,6 +137,7 @@ func TestPBSJobFailureStoreWithoutADataDirectoryWritesNothing(t *testing.T) {
 }
 
 func TestPBSJobFailureStoreBindsARecordToItsServer(t *testing.T) {
+	t.Parallel()
 	store := NewPBSJobFailureStore(t.TempDir(), nil)
 	if err := store.Set("pbs-main", "https://PBS-A:8007/", []models.PBSJobHealthEvidence{failedPBSJob("s-1")}); err != nil {
 		t.Fatalf("Set: %v", err)
@@ -146,6 +151,7 @@ func TestPBSJobFailureStoreBindsARecordToItsServer(t *testing.T) {
 }
 
 func TestPBSJobFailureStoreRetainDropsRemovedInstances(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	store := NewPBSJobFailureStore(dir, nil)
 	for _, id := range []string{"pbs-main", "pbs-old"} {
@@ -163,6 +169,7 @@ func TestPBSJobFailureStoreRetainDropsRemovedInstances(t *testing.T) {
 }
 
 func TestPBSJobFailureStoreNeverWritesAnUnreadableRecord(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	store := NewPBSJobFailureStore(dir, nil)
 	many := make([]models.PBSJobHealthEvidence, 0, 400)

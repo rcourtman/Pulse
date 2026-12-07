@@ -24,6 +24,7 @@ import (
 //   - the length boundary at exactly ReportBrandLogoBase64MaxLength and one
 //     character over it
 func TestBranchCovDecodeReportBrandLogoBase64(t *testing.T) {
+	t.Parallel()
 	// "AAAAAA" (6 chars, no padding) decodes cleanly under RawStdEncoding but
 	// is rejected by StdEncoding (which expects padding to a multiple of 4),
 	// so it forces the fallback path. "AAA" (3 chars) does the same.
@@ -154,6 +155,7 @@ func TestBranchCovDecodeReportBrandLogoBase64(t *testing.T) {
 // the leading/trailing whitespace plus case-normalisation performed before the
 // switch is entered.
 func TestBranchCovCanonicalReportBrandLogoFormat(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name   string
 		input  string
