@@ -1309,6 +1309,88 @@ func assertRecoveryColumnExists(t *testing.T, dbPath string, column string) {
 	t.Fatalf("expected recovery_points column %q to exist after migration", column)
 }
 
+func TestStore_TrueNASReplicationSupersedesOnlyRunningTaskObservation(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	db, err := Open(filepath.Join(t.TempDir(), "recovery.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	prior := time.Now().UTC().Truncate(time.Millisecond).Add(-time.Hour)
+	next := prior.Add(time.Minute)
+	finish := next.Add(time.Minute)
+	point := func(conn, taskID, name, state string, at *time.Time) recovery.RecoveryPoint {
+		t.Helper()
+		return truenasmapper.FromTrueNASSnapshot(conn, &truenas.FixtureSnapshot{
+			ReplicationTasks: []truenas.ReplicationTask{{
+				ID: taskID, Name: name, LastState: state, LastRun: at,
+				SourceDatasets: []string{"tank/archives"}, TargetDataset: "vault/archives",
+			}},
+		})[0]
+	}
+	write := func(points ...recovery.RecoveryPoint) {
+		t.Helper()
+		if err := db.UpsertPoints(ctx, points); err != nil {
+			t.Fatal(err)
+		}
+	}
+	assertOutcomes := func(want ...recovery.RecoveryPoint) {
+		t.Helper()
+		rows, total, err := db.ListPoints(ctx, recovery.ListPointsOptions{Provider: recovery.ProviderTrueNAS})
+		if err != nil || total != len(want) || len(rows) != len(want) {
+			t.Fatalf("ListPoints: %d/%d, %v; want %d", len(rows), total, err, len(want))
+		}
+		byID := make(map[string]recovery.Outcome)
+		for _, row := range rows {
+			byID[row.ID] = row.Outcome
+		}
+		for _, p := range want {
+			if byID[p.ID] != p.Outcome {
+				t.Errorf("task %s / %s (%s): got %q, want %q", p.Details["connectionId"], p.Details["taskId"], p.ID, byID[p.ID], p.Outcome)
+			}
+		}
+	}
+
+	// A database seen on upgrade can already contain aged running rows
+	// collected before the live task reported a different completion time.
+	first := point("nas-a", "7", "copy", "FINISHED", &prior)
+	write(first)
+	legacy := point("nas-a", "7", "copy", "RUNNING", &next)
+	sibling := point("nas-a", "8", "copy", "RUNNING", &next)
+	otherNAS := point("nas-b", "7", "copy", "RUNNING", &next)
+	write(legacy, sibling, otherNAS)
+	unknown := point("nas-a", "7", "copy", "", nil)
+	write(unknown)
+	assertOutcomes(first, legacy, sibling, otherNAS, unknown)
+
+	second := point("nas-a", "7", "new name", "FINISHED", &finish)
+	write(second)
+	assertOutcomes(first, second, sibling, otherNAS, unknown)
+
+	// Preserve an existing event ID when an active observation finishes
+	// without changing its date. The UI can update its expanded details.
+	nextActive := finish.Add(time.Hour)
+	running := point("nas-a", "7", "new name", "RUNNING", &nextActive)
+	failed := point("nas-a", "7", "new name", "FAILED", &nextActive)
+	if failed.ID != running.ID {
+		t.Fatal("changing only outcome must retain the recovery event's ID")
+	}
+	write(running)
+	assertOutcomes(first, second, sibling, otherNAS, unknown, running)
+	write(failed)
+	assertOutcomes(first, second, sibling, otherNAS, unknown, failed)
+
+	// An explicit undated FINISHED is not a usable copy, but it still retires
+	// the obsolete Running row. Missing state by itself did not do so above.
+	activeWithoutDate := point("nas-b", "7", "copy", "FINISHED", nil)
+	if activeWithoutDate.Outcome != recovery.OutcomeUnknown {
+		t.Fatal("undated FINISHED must not fabricate success")
+	}
+	write(activeWithoutDate)
+	assertOutcomes(first, second, sibling, activeWithoutDate, unknown, failed)
+}
+
 func TestStore_TrueNASFinishedReplicationRollup(t *testing.T) {
 	at := time.Date(2026, 9, 4, 12, 0, 0, 0, time.UTC)
 	for _, tc := range []struct {
