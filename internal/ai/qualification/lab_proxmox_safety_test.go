@@ -36,6 +36,8 @@ func assertNoPVEMutations(t *testing.T, calls []string) {
 }
 
 func TestProxmoxSafetyPartialPrepareNeverMutatesRefusedOrUnvisitedGuests(t *testing.T) {
+	t.Parallel()
+
 	for _, refused := range []int{110, 111, 112} {
 		t.Run(strconv.Itoa(refused), func(t *testing.T) {
 			node := newFakePVENode()
@@ -70,6 +72,8 @@ func TestProxmoxSafetyPartialPrepareNeverMutatesRefusedOrUnvisitedGuests(t *test
 }
 
 func TestProxmoxSafetyPreparePreservesAndInventoriesCustomStorage(t *testing.T) {
+	t.Parallel()
+
 	node := newFakePVENode()
 	node.path = "/mnt/custom backup pool"
 	for _, file := range []string{"vzdump-qemu-300-2026_01_01-17_28_33.vma.zst", "vzdump-lxc-111-2026_10_01-02_00_03.tar.zst", "vzdump-lxc-111-2026_10_01-02_00_03.log", "notes with\nnewlines\tand tabs"} {
@@ -104,6 +108,8 @@ func TestProxmoxSafetyPreparePreservesAndInventoriesCustomStorage(t *testing.T) 
 }
 
 func TestProxmoxSafetyCleanupRestoresOnlyAMutatedGuest(t *testing.T) {
+	t.Parallel()
+
 	node := newFakePVENode()
 	manifest := loadPVEManifest(t, "response.pve-guest-stopped-by-person")
 	mutated, err := pveGuestSpec(manifest, manifest.Faults[0].Injector.Resource)
@@ -130,6 +136,8 @@ func TestProxmoxSafetyCleanupRestoresOnlyAMutatedGuest(t *testing.T) {
 }
 
 func TestProxmoxSafetyAdmissionIsRenewedAtApplyAndCleanup(t *testing.T) {
+	t.Parallel()
+
 	for _, point := range []string{"apply", "cleanup"} {
 		for _, change := range []string{"marker", "hostname", "node"} {
 			t.Run(point+"/"+change, func(t *testing.T) {
@@ -172,6 +180,8 @@ func TestProxmoxSafetyAdmissionIsRenewedAtApplyAndCleanup(t *testing.T) {
 }
 
 func TestProxmoxSafetyPartialMutationsRemainOwnedForCleanup(t *testing.T) {
+	t.Parallel()
+
 	for _, kind := range []string{"power", "guest", "storage"} {
 		t.Run(kind, func(t *testing.T) {
 			node := newFakePVENode()
@@ -218,6 +228,8 @@ func TestProxmoxSafetyPartialMutationsRemainOwnedForCleanup(t *testing.T) {
 }
 
 func TestProxmoxSafetyBackupCollisionAndReplacementAreNeverUnlinked(t *testing.T) {
+	t.Parallel()
+
 	for _, point := range []string{"collision", "replacement", "storage-moved", "symlink"} {
 		t.Run(point, func(t *testing.T) {
 			node := newFakePVENode()
@@ -270,6 +282,8 @@ func TestProxmoxSafetyBackupCollisionAndReplacementAreNeverUnlinked(t *testing.T
 }
 
 func TestProxmoxSafetyInventoryFailuresAreNotEmptySuccess(t *testing.T) {
+	t.Parallel()
+
 	for _, failure := range []string{"list", "find", "truncated"} {
 		t.Run(failure, func(t *testing.T) {
 			node := newFakePVENode()
@@ -298,6 +312,8 @@ func TestProxmoxSafetyInventoryFailuresAreNotEmptySuccess(t *testing.T) {
 }
 
 func TestProxmoxSafetyUnverifiedDirectoryCreationIsNotAdopted(t *testing.T) {
+	t.Parallel()
+
 	for _, response := range []string{"collision", "lost-response"} {
 		t.Run(response, func(t *testing.T) {
 			node := newFakePVENode()
@@ -344,6 +360,8 @@ func TestProxmoxSafetyUnverifiedDirectoryCreationIsNotAdopted(t *testing.T) {
 }
 
 func TestProxmoxSafetyLostFileCreationResponseRetainsOnlyOwnBytes(t *testing.T) {
+	t.Parallel()
+
 	node := newFakePVENode()
 	manifest := loadPVEManifest(t, "response.pve-storage-old-backups")
 	failed := false
@@ -372,6 +390,8 @@ func TestProxmoxSafetyLostFileCreationResponseRetainsOnlyOwnBytes(t *testing.T) 
 }
 
 func TestProxmoxSafetyFailedCleanupRetainsCustody(t *testing.T) {
+	t.Parallel()
+
 	for _, kind := range []string{"guest", "storage"} {
 		t.Run(kind, func(t *testing.T) {
 			node := newFakePVENode()
@@ -410,6 +430,8 @@ func TestProxmoxSafetyFailedCleanupRetainsCustody(t *testing.T) {
 }
 
 func TestProxmoxSafetyManifestAndReportNamesAreNotCustody(t *testing.T) {
+	t.Parallel()
+
 	node := newFakePVENode()
 	manifest := loadPVEManifest(t, "response.pve-guest-stopped-by-person")
 	lab := NewProxmoxLab(node, pveTarget)
@@ -429,6 +451,8 @@ func TestProxmoxSafetyManifestAndReportNamesAreNotCustody(t *testing.T) {
 // Real local shell semantics for the generated ownership unlink only.
 // All files are tiny t.TempDir fixtures; no SSH or Proxmox program is executed.
 func TestProxmoxSafetyOwnedUnlinkShellPreservesForeignBytes(t *testing.T) {
+	t.Parallel()
+
 	if _, err := exec.LookPath("sh"); err != nil {
 		t.Skip("local shell is unavailable")
 	}
@@ -492,6 +516,8 @@ func TestProxmoxSafetyOwnedUnlinkShellPreservesForeignBytes(t *testing.T) {
 }
 
 func TestProxmoxSafetyExclusiveFileReservationPreservesExistingEntries(t *testing.T) {
+	t.Parallel()
+
 	if _, err := exec.LookPath("sh"); err != nil {
 		t.Skip("local shell is unavailable")
 	}
@@ -546,6 +572,8 @@ func TestProxmoxSafetyExclusiveFileReservationPreservesExistingEntries(t *testin
 // Proxmox's read-only storage responses modeled. Nothing calls SSH or a live
 // appliance, and the logical storage is only 100 KB.
 func TestProxmoxSafetyPruningReleasesSyntheticBackupBytes(t *testing.T) {
+	t.Parallel()
+
 	for _, program := range []string{"sh", "fallocate", "head", "touch"} {
 		if _, err := exec.LookPath(program); err != nil {
 			t.Skip(program + " is unavailable")

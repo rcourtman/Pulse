@@ -9,6 +9,8 @@ import (
 // arm (-> "”"), the plain-word arm (no embedded single quote), the embedded
 // single-quote escape arm, and a specials/spaces arm.
 func Test_w0716_qr_ShellQuote(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name  string
 		input string
@@ -34,6 +36,8 @@ func Test_w0716_qr_ShellQuote(t *testing.T) {
 // both reasons the unsafe-name error arm fires (missing runID/token and invalid
 // characters).
 func Test_w0716_qr_RenderResourceName(t *testing.T) {
+	t.Parallel()
+
 	const runID = "q-20260714-abcdef"
 	token := labRunToken(runID)
 
@@ -102,6 +106,8 @@ func Test_w0716_qr_RenderResourceName(t *testing.T) {
 // false), PostPatrol observations (all passed vs one failed), and the legacy
 // score hard-failure fallback (present vs absent).
 func Test_w0716_qr_ReplayFaultsIntact(t *testing.T) {
+	t.Parallel()
+
 	boolPtr := func(v bool) *bool { return &v }
 	// requireManifest returns a copy of the validated fixture with the fault
 	// intact requirement toggled as requested; all other fields stay default.
@@ -176,6 +182,8 @@ func Test_w0716_qr_ReplayFaultsIntact(t *testing.T) {
 // NoUnexpectedMutation oracle pointer arm (true) which the existing ReplayScore
 // tests do not hit directly, alongside the not-required and legacy arms.
 func Test_w0716_qr_ReplayNoUnexpectedMutation(t *testing.T) {
+	t.Parallel()
+
 	boolPtr := func(v bool) *bool { return &v }
 	requireManifest := func(require bool) Manifest {
 		m := validTestManifest()
@@ -238,6 +246,8 @@ func Test_w0716_qr_ReplayNoUnexpectedMutation(t *testing.T) {
 // estimated-cost branches (known USD vs unknown with a non-applicable budget),
 // and the failures section driven by HardFailures and Errors.
 func Test_w0716_qr_RenderMarkdown(t *testing.T) {
+	t.Parallel()
+
 	t.Run("investigation grounding rows for root cause and affected resources", func(t *testing.T) {
 		manifest := validTestManifest()
 		manifest.Track = TrackInvestigation
@@ -319,6 +329,8 @@ func Test_w0716_qr_RenderMarkdown(t *testing.T) {
 // a non-singleton Pulse version set, dirty runs, a failed qualification verdict
 // with an empty failure list, and models/scenarios that are not gated.
 func Test_w0716_qr_RenderComparisonMarkdown(t *testing.T) {
+	t.Parallel()
+
 	t.Run("multiple source revisions cannot qualify", func(t *testing.T) {
 		c := ComparisonReport{
 			GitSHAs:       []string{"shaA", "shaB"},

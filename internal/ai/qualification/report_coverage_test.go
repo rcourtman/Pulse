@@ -7,6 +7,8 @@ import (
 )
 
 func TestPercentileIndexBoundaries(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name   string
 		length int
@@ -47,6 +49,8 @@ func TestPercentileIndexBoundaries(t *testing.T) {
 }
 
 func TestPercentileInt64Aggregation(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name   string
 		values []int64
@@ -76,6 +80,8 @@ func TestPercentileInt64Aggregation(t *testing.T) {
 }
 
 func TestPercentileIntAggregation(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name   string
 		values []int
@@ -103,6 +109,8 @@ func TestPercentileIntAggregation(t *testing.T) {
 }
 
 func TestPercentileFloatAggregation(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name   string
 		values []float64
@@ -130,6 +138,8 @@ func TestPercentileFloatAggregation(t *testing.T) {
 }
 
 func TestSortedMapKeys(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name string
 		in   map[string]bool
@@ -155,6 +165,8 @@ func TestSortedMapKeys(t *testing.T) {
 }
 
 func TestSummarizeModelAggregation(t *testing.T) {
+	t.Parallel()
+
 	// makeReport builds a RunReport populated only with the fields summarizeModel
 	// consumes; it is a table-local closure to avoid package-level collisions.
 	makeReport := func(passed bool, gitSHA string, dirty bool, pulseVersion string,

@@ -137,6 +137,8 @@ func covAcceptedRecord(identity operationreceipt.Identity, acceptedAt time.Time)
 // ---------------------------------------------------------------------------
 
 func TestCoverageDecodeHostUpdatePayloadRejectionArms(t *testing.T) {
+	t.Parallel()
+
 	hash := "sha256:" + strings.Repeat("a", 64)
 	valid := covBuildHostUpdatePayloadJSON(t, "r1", "a1", HostUpdateOperationInstall, HostAPTOperationVersion, hash, 30)
 
@@ -187,6 +189,8 @@ func TestCoverageDecodeHostUpdatePayloadRejectionArms(t *testing.T) {
 // ---------------------------------------------------------------------------
 
 func TestCoverageDecodeHostStorageCleanupPayloadRejectionArms(t *testing.T) {
+	t.Parallel()
+
 	fp := "sha256:" + strings.Repeat("c", 64)
 	valid := covBuildHostStorageCleanupPayloadJSON(t, "r1", "a1", HostStorageCleanupOperationPackageCache, HostAPTOperationVersion, fp, 30)
 
@@ -236,6 +240,8 @@ func TestCoverageDecodeHostStorageCleanupPayloadRejectionArms(t *testing.T) {
 // ---------------------------------------------------------------------------
 
 func TestCoverageValidateOperationQueryResultForIdentity(t *testing.T) {
+	t.Parallel()
+
 	now := time.Now().UTC()
 	updateIdentity := covHostUpdateIdentity("agent-1")
 	cleanupIdentity := covHostCleanupIdentity("agent-1")
@@ -410,6 +416,8 @@ func TestCoverageValidateOperationQueryResultForIdentity(t *testing.T) {
 // ---------------------------------------------------------------------------
 
 func TestCoverageBindHostUpdatePayload(t *testing.T) {
+	t.Parallel()
+
 	t.Run("nil payload rejected", func(t *testing.T) {
 		if err := BindHostUpdatePayload(nil); err == nil || !strings.Contains(err.Error(), "host update payload is required") {
 			t.Fatalf("nil payload error=%v", err)
@@ -442,6 +450,8 @@ func TestCoverageBindHostUpdatePayload(t *testing.T) {
 // ---------------------------------------------------------------------------
 
 func TestCoverageBindHostStorageCleanupPayload(t *testing.T) {
+	t.Parallel()
+
 	t.Run("nil payload rejected", func(t *testing.T) {
 		if err := BindHostStorageCleanupPayload(nil); err == nil || !strings.Contains(err.Error(), "host storage cleanup payload is required") {
 			t.Fatalf("nil payload error=%v", err)
@@ -474,6 +484,8 @@ func TestCoverageBindHostStorageCleanupPayload(t *testing.T) {
 // ---------------------------------------------------------------------------
 
 func TestCoverageValidateHostUpdateResultPayload(t *testing.T) {
+	t.Parallel()
+
 	now := time.Now().UTC()
 	hashA := "sha256:" + strings.Repeat("a", 64)
 	hashB := "sha256:" + strings.Repeat("b", 64)
@@ -640,6 +652,8 @@ func TestCoverageValidateHostUpdateResultPayload(t *testing.T) {
 // ---------------------------------------------------------------------------
 
 func TestCoverageValidateHostStorageCleanupResultPayload(t *testing.T) {
+	t.Parallel()
+
 	now := time.Now().UTC()
 	fpA := "sha256:" + strings.Repeat("a", 64)
 	fpB := "sha256:" + strings.Repeat("b", 64)

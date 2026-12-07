@@ -32,6 +32,8 @@ func createTenant(t *testing.T, reg *registry.TenantRegistry, tenant *registry.T
 }
 
 func TestStuckProvisioningCleanupTransitionsOnlyStaleProvisioningTenants(t *testing.T) {
+	t.Parallel()
+
 	reg := newTestRegistry(t)
 	cleanup := NewStuckProvisioningCleanup(reg)
 
@@ -81,6 +83,8 @@ func TestStuckProvisioningCleanupTransitionsOnlyStaleProvisioningTenants(t *test
 }
 
 func TestStuckProvisioningCleanupReturnsOnCanceledContext(t *testing.T) {
+	t.Parallel()
+
 	reg := newTestRegistry(t)
 	cleanup := NewStuckProvisioningCleanup(reg)
 
@@ -105,6 +109,8 @@ func TestStuckProvisioningCleanupReturnsOnCanceledContext(t *testing.T) {
 }
 
 func TestNewMonitorAppliesDefaultConfig(t *testing.T) {
+	t.Parallel()
+
 	monitor := NewMonitor(nil, nil, MonitorConfig{})
 
 	if monitor.cfg.Interval != 60*time.Second {
@@ -116,6 +122,8 @@ func TestNewMonitorAppliesDefaultConfig(t *testing.T) {
 }
 
 func TestMonitorRunStopsWhenContextCanceled(t *testing.T) {
+	t.Parallel()
+
 	monitor := NewMonitor(nil, nil, MonitorConfig{Interval: 10 * time.Millisecond})
 
 	ctx, cancel := context.WithCancel(context.Background())

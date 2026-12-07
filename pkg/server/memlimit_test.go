@@ -10,6 +10,8 @@ import (
 )
 
 func TestParseCgroupMemoryValue(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name string
 		raw  string
@@ -35,6 +37,8 @@ func TestParseCgroupMemoryValue(t *testing.T) {
 }
 
 func TestCgroupV2PathFrom(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name    string
 		content string
@@ -58,6 +62,8 @@ func TestCgroupV2PathFrom(t *testing.T) {
 }
 
 func TestReadCgroupV2MemoryLimitAtNamespacedRoot(t *testing.T) {
+	t.Parallel()
+
 	root := t.TempDir()
 	proc := filepath.Join(root, "proc-self-cgroup")
 	writeCgroupFixture(t, proc, "0::/\n")
@@ -80,6 +86,8 @@ func writeCgroupFixture(t *testing.T, path, content string) {
 }
 
 func TestReadCgroupV2MemoryLimitWalksAncestors(t *testing.T) {
+	t.Parallel()
+
 	root := t.TempDir()
 	proc := filepath.Join(root, "proc-self-cgroup")
 	writeCgroupFixture(t, proc, "0::/system.slice/pulse.service\n")
@@ -96,6 +104,8 @@ func TestReadCgroupV2MemoryLimitWalksAncestors(t *testing.T) {
 }
 
 func TestReadCgroupV2MemoryLimitTakesSmallestOnPath(t *testing.T) {
+	t.Parallel()
+
 	root := t.TempDir()
 	proc := filepath.Join(root, "proc-self-cgroup")
 	writeCgroupFixture(t, proc, "0::/a/b\n")
@@ -111,6 +121,8 @@ func TestReadCgroupV2MemoryLimitTakesSmallestOnPath(t *testing.T) {
 }
 
 func TestReadCgroupV2MemoryLimitNoLimitAnywhere(t *testing.T) {
+	t.Parallel()
+
 	root := t.TempDir()
 	proc := filepath.Join(root, "proc-self-cgroup")
 	writeCgroupFixture(t, proc, "0::/a\n")
@@ -123,6 +135,8 @@ func TestReadCgroupV2MemoryLimitNoLimitAnywhere(t *testing.T) {
 }
 
 func TestCgroupV1MemoryPathFrom(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name    string
 		content string
@@ -147,6 +161,8 @@ func TestCgroupV1MemoryPathFrom(t *testing.T) {
 }
 
 func TestReadCgroupV1HierarchyMemoryLimitAtNamespacedRoot(t *testing.T) {
+	t.Parallel()
+
 	root := t.TempDir()
 	proc := filepath.Join(root, "proc-self-cgroup")
 	writeCgroupFixture(t, proc, "5:memory:/\n")
@@ -159,6 +175,8 @@ func TestReadCgroupV1HierarchyMemoryLimitAtNamespacedRoot(t *testing.T) {
 }
 
 func TestReadCgroupV1HierarchyMemoryLimitWalksAncestors(t *testing.T) {
+	t.Parallel()
+
 	root := t.TempDir()
 	proc := filepath.Join(root, "proc-self-cgroup")
 	writeCgroupFixture(t, proc, "5:memory:/system.slice/pulse.service\n")
@@ -176,6 +194,8 @@ func TestReadCgroupV1HierarchyMemoryLimitWalksAncestors(t *testing.T) {
 }
 
 func TestReadCgroupV1HierarchyMemoryLimitTakesTightestAncestor(t *testing.T) {
+	t.Parallel()
+
 	root := t.TempDir()
 	proc := filepath.Join(root, "proc-self-cgroup")
 	writeCgroupFixture(t, proc, "8:cpu,memory:/parent/child\n")
@@ -189,6 +209,8 @@ func TestReadCgroupV1HierarchyMemoryLimitTakesTightestAncestor(t *testing.T) {
 }
 
 func TestReadCgroupV1HierarchyMemoryLimitNoMemoryController(t *testing.T) {
+	t.Parallel()
+
 	root := t.TempDir()
 	proc := filepath.Join(root, "proc-self-cgroup")
 	writeCgroupFixture(t, proc, "2:cpu,cpuacct:/system.slice/pulse.service\n")
@@ -199,6 +221,8 @@ func TestReadCgroupV1HierarchyMemoryLimitNoMemoryController(t *testing.T) {
 }
 
 func TestReadLegacyCgroupV1RootWhenMembershipUnavailable(t *testing.T) {
+	t.Parallel()
+
 	dir := t.TempDir()
 	limitFile := filepath.Join(dir, "memory.limit_in_bytes")
 	paths := memoryLimitPaths{legacyV1Root: dir}
@@ -220,6 +244,8 @@ func TestReadLegacyCgroupV1RootWhenMembershipUnavailable(t *testing.T) {
 }
 
 func TestParseProcMeminfoTotal(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name    string
 		content string
@@ -311,6 +337,8 @@ func TestParseProcMeminfoTotal(t *testing.T) {
 }
 
 func TestSelectRuntimeMemoryLimit(t *testing.T) {
+	t.Parallel()
+
 	const (
 		mib512 = 512 << 20
 		gib2   = 2 << 30
@@ -391,6 +419,8 @@ func TestSelectRuntimeMemoryLimit(t *testing.T) {
 }
 
 func TestReadRuntimeMemoryLimitProxmoxLXCCgroupV2(t *testing.T) {
+	t.Parallel()
+
 	// Proxmox VE LXC on cgroup v2 applies memory.max on /lxc/<vmid>, outside
 	// the container's /lxc/<vmid>/ns namespace root, so every memory.max visible
 	// inside the container reads "max" while lxcfs reports the cap in /proc/meminfo.
@@ -421,6 +451,8 @@ func TestReadRuntimeMemoryLimitProxmoxLXCCgroupV2(t *testing.T) {
 }
 
 func TestReadRuntimeMemoryLimitMountedCgroups(t *testing.T) {
+	t.Parallel()
+
 	if runtime.GOOS != "linux" {
 		t.Skip("Linux /proc cgroup and mountinfo layout")
 	}

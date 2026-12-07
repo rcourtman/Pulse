@@ -39,6 +39,8 @@ func tenantStateGaugeValue(state registry.TenantState) float64 {
 }
 
 func TestUpdateTenantStateGauges_KnownAndUnexpectedStates(t *testing.T) {
+	t.Parallel()
+
 	reg := newMetricsTestRegistry(t)
 
 	unexpectedState := registry.TenantState("unexpected_state_label")
@@ -75,6 +77,8 @@ func TestUpdateTenantStateGauges_KnownAndUnexpectedStates(t *testing.T) {
 }
 
 func TestUpdateTenantStateGauges_RegistryErrorDoesNotMutateGauges(t *testing.T) {
+	t.Parallel()
+
 	reg := newMetricsTestRegistry(t)
 
 	cpmetrics.TenantsByState.WithLabelValues(string(registry.TenantStateActive)).Set(7)
@@ -90,6 +94,8 @@ func TestUpdateTenantStateGauges_RegistryErrorDoesNotMutateGauges(t *testing.T) 
 }
 
 func TestRunTenantStateMetrics_PrimesOnStartupBeforeExit(t *testing.T) {
+	t.Parallel()
+
 	reg := newMetricsTestRegistry(t)
 
 	createMetricsTestTenant(t, reg, "t-0000000011", registry.TenantStateActive)

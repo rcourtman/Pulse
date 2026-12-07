@@ -65,12 +65,16 @@ func newConnPair(t *testing.T) (*websocket.Conn, *websocket.Conn, func()) {
 }
 
 func TestHandleWebSocket_UpgradeFailureAndDeadlineErrors(t *testing.T) {
+	t.Parallel()
+
 	s := NewServer(allowAllTestTokens)
 	req := httptest.NewRequest(http.MethodGet, "http://example/ws", nil)
 	s.HandleWebSocket(&noHijackResponseWriter{header: make(http.Header)}, req)
 }
 
 func TestHandleWebSocket_RegistrationReadError(t *testing.T) {
+	t.Parallel()
+
 	s := NewServer(allowAllTestTokens)
 	ts := newWSServer(t, s)
 	defer ts.Close()
@@ -83,6 +87,8 @@ func TestHandleWebSocket_RegistrationReadError(t *testing.T) {
 }
 
 func TestHandleWebSocket_RegistrationMessageJSONError(t *testing.T) {
+	t.Parallel()
+
 	s := NewServer(allowAllTestTokens)
 	ts := newWSServer(t, s)
 	defer ts.Close()
@@ -104,6 +110,8 @@ func TestHandleWebSocket_RegistrationMessageJSONError(t *testing.T) {
 }
 
 func TestHandleWebSocket_RegistrationPayloadMissing(t *testing.T) {
+	t.Parallel()
+
 	s := NewServer(allowAllTestTokens)
 	ts := newWSServer(t, s)
 	defer ts.Close()
@@ -123,6 +131,8 @@ func TestHandleWebSocket_RegistrationPayloadMissing(t *testing.T) {
 }
 
 func TestHandleWebSocket_RegistrationPayloadUnmarshalError(t *testing.T) {
+	t.Parallel()
+
 	s := NewServer(allowAllTestTokens)
 	ts := newWSServer(t, s)
 	defer ts.Close()
@@ -174,6 +184,8 @@ func TestHandleWebSocket_InvalidTokenRejectionSendFailure(t *testing.T) {
 }
 
 func TestHandleWebSocket_RejectionMessageIsActionable(t *testing.T) {
+	t.Parallel()
+
 	// The agent logs the rejection message verbatim, so it must tell the operator
 	// how to fix it (re-enroll / agent:exec scope) rather than the opaque
 	// "Invalid token" that previously left a stale-enrollment agent retrying
@@ -239,6 +251,8 @@ func TestHandleWebSocket_RegistrationAckSendFailure(t *testing.T) {
 }
 
 func TestHandleWebSocket_PongHandler(t *testing.T) {
+	t.Parallel()
+
 	s := NewServer(allowAllTestTokens)
 	ts := newWSServer(t, s)
 	defer ts.Close()
@@ -265,6 +279,8 @@ func TestHandleWebSocket_PongHandler(t *testing.T) {
 }
 
 func TestReadLoopDone(t *testing.T) {
+	t.Parallel()
+
 	s := NewServer(allowAllTestTokens)
 	serverConn, clientConn, cleanup := newConnPair(t)
 	defer cleanup()
@@ -289,6 +305,8 @@ func TestReadLoopDone(t *testing.T) {
 }
 
 func TestReadLoopUnexpectedCloseError(t *testing.T) {
+	t.Parallel()
+
 	s := NewServer(allowAllTestTokens)
 	serverConn, clientConn, cleanup := newConnPair(t)
 	defer cleanup()
@@ -323,6 +341,8 @@ func TestReadLoopUnexpectedCloseError(t *testing.T) {
 }
 
 func TestReadLoopCommandResultBranches(t *testing.T) {
+	t.Parallel()
+
 	s := NewServer(allowAllTestTokens)
 	serverConn, clientConn, cleanup := newConnPair(t)
 	defer cleanup()
@@ -412,6 +432,8 @@ func TestReadLoopAgentPingPongSendFailure(t *testing.T) {
 }
 
 func TestPingLoopSuccessAndStop(t *testing.T) {
+	t.Parallel()
+
 	s := NewServer(allowAllTestTokens)
 	s.pingInterval = 5 * time.Millisecond
 	serverConn, _, cleanup := newConnPair(t)
@@ -441,6 +463,8 @@ func TestPingLoopSuccessAndStop(t *testing.T) {
 }
 
 func TestPingLoopFailuresClose(t *testing.T) {
+	t.Parallel()
+
 	s := NewServer(allowAllTestTokens)
 	s.pingInterval = 5 * time.Millisecond
 	serverConn, _, cleanup := newConnPair(t)
@@ -469,6 +493,8 @@ func TestPingLoopFailuresClose(t *testing.T) {
 }
 
 func TestSendMessageMarshalError(t *testing.T) {
+	t.Parallel()
+
 	s := NewServer(allowAllTestTokens)
 	if err := s.sendMessage(nil, Message{Payload: json.RawMessage("{")}); err == nil {
 		t.Fatalf("expected marshal error")
@@ -476,6 +502,8 @@ func TestSendMessageMarshalError(t *testing.T) {
 }
 
 func TestExecuteCommandSendError(t *testing.T) {
+	t.Parallel()
+
 	s := NewServer(allowAllTestTokens)
 	serverConn, _, cleanup := newConnPair(t)
 	defer cleanup()
@@ -503,6 +531,8 @@ func TestExecuteCommandSendError(t *testing.T) {
 }
 
 func TestExecuteCommandTimeoutAndCancel(t *testing.T) {
+	t.Parallel()
+
 	s := NewServer(allowAllTestTokens)
 	serverConn, _, cleanup := newConnPair(t)
 	defer cleanup()
@@ -540,6 +570,8 @@ func TestExecuteCommandTimeoutAndCancel(t *testing.T) {
 }
 
 func TestExecuteCommandDefaultTimeout(t *testing.T) {
+	t.Parallel()
+
 	s := NewServer(allowAllTestTokens)
 	serverConn, _, cleanup := newConnPair(t)
 	defer cleanup()
@@ -577,6 +609,8 @@ func TestExecuteCommandDefaultTimeout(t *testing.T) {
 }
 
 func TestReadFileRoundTrip(t *testing.T) {
+	t.Parallel()
+
 	s := NewServer(allowAllTestTokens)
 	ts := newWSServer(t, s)
 	defer ts.Close()
@@ -677,6 +711,8 @@ func TestReadFileTimeoutCancelAndSendError(t *testing.T) {
 }
 
 func TestShutdownRejectsNewWebSocketConnections(t *testing.T) {
+	t.Parallel()
+
 	s := NewServer(allowAllTestTokens)
 	s.Shutdown()
 	ts := newWSServer(t, s)
@@ -699,6 +735,8 @@ func TestShutdownRejectsNewWebSocketConnections(t *testing.T) {
 }
 
 func TestShutdownClosesActiveConnectionsAndIsIdempotent(t *testing.T) {
+	t.Parallel()
+
 	s := NewServer(allowAllTestTokens)
 	ts := newWSServer(t, s)
 	defer ts.Close()

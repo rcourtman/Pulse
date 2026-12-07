@@ -13,6 +13,8 @@ import (
 )
 
 func TestDecodeEd25519PrivateKeyInvalidLength(t *testing.T) {
+	t.Parallel()
+
 	raw := []byte("short")
 	encoded := base64.StdEncoding.EncodeToString(raw)
 	if _, err := DecodeEd25519PrivateKey(encoded); err == nil {
@@ -21,12 +23,16 @@ func TestDecodeEd25519PrivateKeyInvalidLength(t *testing.T) {
 }
 
 func TestSignConfigPayloadMissingKey(t *testing.T) {
+	t.Parallel()
+
 	if _, err := SignConfigPayload(SignedConfigPayload{}, nil); err == nil {
 		t.Fatalf("expected missing key error")
 	}
 }
 
 func TestSignConfigPayloadInvalidSettings(t *testing.T) {
+	t.Parallel()
+
 	_, priv, err := ed25519.GenerateKey(nil)
 	if err != nil {
 		t.Fatalf("GenerateKey: %v", err)
@@ -44,6 +50,8 @@ func TestSignConfigPayloadInvalidSettings(t *testing.T) {
 }
 
 func TestVerifyConfigPayloadSignatureInvalidBase64(t *testing.T) {
+	t.Parallel()
+
 	payload := SignedConfigPayload{
 		AgentID:   "host",
 		IssuedAt:  time.Now().UTC(),
@@ -55,6 +63,8 @@ func TestVerifyConfigPayloadSignatureInvalidBase64(t *testing.T) {
 }
 
 func TestVerifyConfigPayloadSignatureMissing(t *testing.T) {
+	t.Parallel()
+
 	payload := SignedConfigPayload{
 		AgentID:   "host",
 		IssuedAt:  time.Now().UTC(),
@@ -177,6 +187,8 @@ func TestVerifyConfigPayloadSignatureFailure(t *testing.T) {
 }
 
 func TestCanonicalConfigPayloadEmptySettings(t *testing.T) {
+	t.Parallel()
+
 	payload := SignedConfigPayload{
 		AgentID:   "host-1",
 		IssuedAt:  time.Now().UTC(),
@@ -192,6 +204,8 @@ func TestCanonicalConfigPayloadEmptySettings(t *testing.T) {
 }
 
 func TestMarshalSortedMapEmptyAndInvalid(t *testing.T) {
+	t.Parallel()
+
 	if data, err := marshalSortedMap(map[string]interface{}{}); err != nil || data != nil {
 		t.Fatalf("expected nil for empty map")
 	}
@@ -202,6 +216,8 @@ func TestMarshalSortedMapEmptyAndInvalid(t *testing.T) {
 }
 
 func TestVerifyConfigPayloadSignatureCanonicalError(t *testing.T) {
+	t.Parallel()
+
 	payload := SignedConfigPayload{
 		AgentID:   "host",
 		IssuedAt:  time.Now().UTC(),
@@ -214,6 +230,8 @@ func TestVerifyConfigPayloadSignatureCanonicalError(t *testing.T) {
 }
 
 func TestMarshalCanonicalValueSliceError(t *testing.T) {
+	t.Parallel()
+
 	if _, err := marshalCanonicalValue([]interface{}{func() {}}); err == nil {
 		t.Fatalf("expected slice marshal error")
 	}

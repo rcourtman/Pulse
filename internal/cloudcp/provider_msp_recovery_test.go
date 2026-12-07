@@ -15,6 +15,8 @@ import (
 )
 
 func TestProviderMSPRecoveryDryRunPlansDegradedWorkspaces(t *testing.T) {
+	t.Parallel()
+
 	cfg := testProviderMSPBackupConfig(t)
 	now := time.Date(2026, 6, 2, 13, 0, 0, 0, time.UTC)
 	reg := seedProviderMSPRecoveryTenants(t, cfg, now)
@@ -55,6 +57,8 @@ func TestProviderMSPRecoveryDryRunPlansDegradedWorkspaces(t *testing.T) {
 }
 
 func TestProviderMSPRecoveryReactivatesRecoveredWorkspace(t *testing.T) {
+	t.Parallel()
+
 	cfg := testProviderMSPBackupConfig(t)
 	now := time.Date(2026, 6, 2, 13, 0, 0, 0, time.UTC)
 	reg := seedProviderMSPRecoveryTenants(t, cfg, now)
@@ -99,6 +103,8 @@ func TestProviderMSPRecoveryReactivatesRecoveredWorkspace(t *testing.T) {
 }
 
 func TestProviderMSPRecoveryRefusesMissingTenantData(t *testing.T) {
+	t.Parallel()
+
 	cfg := testProviderMSPBackupConfig(t)
 	now := time.Date(2026, 6, 2, 13, 0, 0, 0, time.UTC)
 	reg := seedProviderMSPRecoveryTenants(t, cfg, now)

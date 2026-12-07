@@ -19,6 +19,8 @@ func boundProxmoxGuestLifecycle(t *testing.T) ProxmoxGuestLifecyclePayload {
 }
 
 func TestProxmoxGuestLifecycleCodecRejectsArgumentInjectionUnknownFieldsAndVersions(t *testing.T) {
+	t.Parallel()
+
 	base := boundProxmoxGuestLifecycle(t)
 	encoded, _ := json.Marshal(base)
 	var object map[string]any
@@ -48,6 +50,8 @@ func TestProxmoxGuestLifecycleCodecRejectsArgumentInjectionUnknownFieldsAndVersi
 }
 
 func TestProxmoxGuestLifecycleResultIsRequestAndReceiptBound(t *testing.T) {
+	t.Parallel()
+
 	req := boundProxmoxGuestLifecycle(t)
 	result := ProxmoxGuestLifecycleResultPayload{
 		RequestID: req.RequestID, ActionID: req.ActionID, Operation: req.Operation,
@@ -65,6 +69,8 @@ func TestProxmoxGuestLifecycleResultIsRequestAndReceiptBound(t *testing.T) {
 }
 
 func TestProxmoxGuestLifecycleTerminalReceiptQuerySupportsEveryClosedVerb(t *testing.T) {
+	t.Parallel()
+
 	now := time.Now().UTC()
 	for _, operation := range []string{"start", "stop", "shutdown", "reboot"} {
 		t.Run(operation, func(t *testing.T) {

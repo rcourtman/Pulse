@@ -13,6 +13,8 @@ import (
 )
 
 func TestCPSecurityHeaders_NoStoreBeforeResponse(t *testing.T) {
+	t.Parallel()
+
 	for _, status := range []int{http.StatusOK, http.StatusFound, http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusInternalServerError} {
 		t.Run(strconv.Itoa(status), func(t *testing.T) {
 			inner := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -43,6 +45,8 @@ func TestCPSecurityHeaders_NoStoreBeforeResponse(t *testing.T) {
 }
 
 func TestCPSecurityHeaders_NoStorePortalRoutes(t *testing.T) {
+	t.Parallel()
+
 	dir := t.TempDir()
 	reg, err := registry.NewTenantRegistry(dir)
 	if err != nil {
@@ -141,6 +145,8 @@ func TestCPSecurityHeaders_NoStorePortalRoutes(t *testing.T) {
 }
 
 func TestCPSecurityHeaders_PreservesPublicAssetCache(t *testing.T) {
+	t.Parallel()
+
 	for _, method := range []string{http.MethodGet, http.MethodHead} {
 		t.Run(method, func(t *testing.T) {
 			req := httptest.NewRequest(method, "/favicon.svg", nil)

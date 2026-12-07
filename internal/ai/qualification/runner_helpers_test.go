@@ -7,6 +7,8 @@ import (
 )
 
 func TestValidatePatrolRunModelEvidence(t *testing.T) {
+	t.Parallel()
+
 	healthy := validTestManifest()
 	healthy.Faults = nil
 	healthy.NegativeControls = []NegativeControl{{Resource: "target", Reason: "healthy negative control"}}
@@ -91,6 +93,8 @@ func qualrunnerPhase(name string, duration time.Duration) PhaseTiming {
 }
 
 func TestPhaseDurationLinearScan(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name   string
 		phases []PhaseTiming
@@ -178,6 +182,8 @@ func TestPhaseDurationLinearScan(t *testing.T) {
 }
 
 func TestValidateExistingFindingPrerequisiteRejectsUnrelatedOrFailedWarmup(t *testing.T) {
+	t.Parallel()
+
 	manifest := Manifest{
 		Patrol: PatrolSpec{RequireExistingReconfirmation: true},
 		Faults: []FaultSpec{{
@@ -217,6 +223,8 @@ func TestValidateExistingFindingPrerequisiteRejectsUnrelatedOrFailedWarmup(t *te
 }
 
 func TestDockerTargetLabelBranches(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name   string
 		target DockerTarget
@@ -266,6 +274,8 @@ func TestDockerTargetLabelBranches(t *testing.T) {
 }
 
 func TestCommandSummaryTruncation(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name string
 		in   string

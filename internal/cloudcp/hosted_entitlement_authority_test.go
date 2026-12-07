@@ -13,6 +13,8 @@ import (
 )
 
 func TestHostedRefreshMissingBillingPolicyFollowsConfiguredMode(t *testing.T) {
+	t.Parallel()
+
 	for _, mode := range []ControlPlaneMode{ControlPlaneModePulseHosted, ControlPlaneModePulseHostedMSP, ControlPlaneModeProviderHostedMSP} {
 		t.Run(string(mode), func(t *testing.T) {
 			_, priv, err := ed25519.GenerateKey(nil)

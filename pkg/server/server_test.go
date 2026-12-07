@@ -44,6 +44,8 @@ func TestRunBindsPackagedVersionIdentity(t *testing.T) {
 }
 
 func TestAgentIngestHandler(t *testing.T) {
+	t.Parallel()
+
 	var innerCalled bool
 	inner := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		innerCalled = true
@@ -95,6 +97,8 @@ func TestAgentIngestHandler(t *testing.T) {
 }
 
 func TestAgentControlPlaneListenerAdmitsCommandWebSocket(t *testing.T) {
+	t.Parallel()
+
 	execServer := agentexec.NewServer(func(token, agentID, hostname string) bool {
 		return token == "exec-token" && agentID == "docker-agent" && hostname == "docker-host"
 	})
@@ -163,6 +167,8 @@ func TestBusinessHooks(t *testing.T) {
 }
 
 func TestRuntimeIdentityForBusinessHooks(t *testing.T) {
+	t.Parallel()
+
 	if got := runtimeIdentityForBusinessHooks(BusinessHooks{}); got.Build != pkglicensing.RuntimeBuildCommunity {
 		t.Fatalf("empty hooks runtime build=%q, want community", got.Build)
 	}
@@ -420,6 +426,8 @@ func TestServerRun_RejectsWildcardTrustedProxyCIDR(t *testing.T) {
 // older than the reporting window must not, otherwise the add-node stall this
 // counter exists to measure cannot be read from the fleet.
 func TestApplyNodeTestTelemetrySnapshotReadsTallyWithinWindow(t *testing.T) {
+	t.Parallel()
+
 	dir := t.TempDir()
 	persistence := config.NewConfigPersistence(dir)
 	now := time.Now().UTC()
@@ -448,6 +456,8 @@ func TestApplyNodeTestTelemetrySnapshotReadsTallyWithinWindow(t *testing.T) {
 // A missing tally is the normal state on an install that has never opened the
 // add-node dialog, and must report zero rather than fail the snapshot.
 func TestApplyNodeTestTelemetrySnapshotToleratesMissingTally(t *testing.T) {
+	t.Parallel()
+
 	var snap telemetry.Snapshot
 	applyNodeTestTelemetrySnapshot(&snap, config.NewConfigPersistence(t.TempDir()), time.Now().UTC())
 	if snap.NodeTestAttempts30d != 0 || snap.NodeTestFailures30d != 0 {
@@ -456,6 +466,8 @@ func TestApplyNodeTestTelemetrySnapshotToleratesMissingTally(t *testing.T) {
 }
 
 func TestProductionTelemetrySnapshotCollector_ReadOnlyLegacyFilesUnchanged(t *testing.T) {
+	t.Parallel()
+
 	dir := t.TempDir()
 	p := config.NewConfigPersistence(dir)
 
@@ -533,6 +545,8 @@ func TestProductionTelemetrySnapshotCollector_ReadOnlyLegacyFilesUnchanged(t *te
 }
 
 func TestRound35_OptedOutPreviewDoesNotChmodLicenseKey(t *testing.T) {
+	t.Parallel()
+
 	dir := t.TempDir()
 	keyPath := filepath.Join(dir, ".license-key")
 	keyBytes := make([]byte, 32)

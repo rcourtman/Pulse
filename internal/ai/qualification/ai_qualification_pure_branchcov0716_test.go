@@ -15,6 +15,8 @@ import (
 // whitespace runs mix several separators that must all collapse to a single
 // ASCII space.
 func TestBranchCovNormalizeJSONText(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name  string
 		input string
@@ -48,6 +50,8 @@ func TestBranchCovNormalizeJSONText(t *testing.T) {
 // whitespace-only (covering the AutonomyLevel trim on that path), plus the
 // degenerate case where both fields are empty/whitespace.
 func TestBranchCovPatrolAutonomyEffective(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name string
 		a    PatrolAutonomy
@@ -107,6 +111,8 @@ func TestBranchCovPatrolAutonomyEffective(t *testing.T) {
 // in that the method set still satisfies `error` (callers in client.go return
 // &HTTPError{} as `error`, so a receiver change would silently break them).
 func TestBranchCovHTTPError(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name string
 		err  *HTTPError
@@ -155,6 +161,8 @@ func TestBranchCovHTTPError(t *testing.T) {
 // errors.As/Is). This locks in that *HTTPError — not HTTPError — is the
 // addressable error type, so the errors.As target *HTTPError matches.
 func TestBranchCovHTTPErrorErrorsAsRoundTrip(t *testing.T) {
+	t.Parallel()
+
 	original := &HTTPError{StatusCode: 418, Path: "/teapot", Body: "i am a teapot"}
 	var asErr error = original
 

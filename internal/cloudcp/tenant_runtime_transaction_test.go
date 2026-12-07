@@ -236,6 +236,8 @@ func (f *runtimeTransactionFixture) assertHold(want bool) {
 }
 
 func TestTenantRuntimeTransactionStoppedCaptureAndCommit(t *testing.T) {
+	t.Parallel()
+
 	f := newRuntimeTransactionFixture(t, false)
 	result, err := f.rollout(context.Background(), false)
 	if err != nil {
@@ -259,6 +261,8 @@ func TestTenantRuntimeTransactionStoppedCaptureAndCommit(t *testing.T) {
 }
 
 func TestTenantRuntimeTransactionCompensatesFailures(t *testing.T) {
+	t.Parallel()
+
 	for _, name := range []string{"snapshot", "snapshot-collision", "rename", "ambiguous-rename", "create-id", "create-lost-id", "health", "persist", "canceled-create"} {
 		t.Run(name, func(t *testing.T) {
 			f := newRuntimeTransactionFixture(t, false)
@@ -335,6 +339,8 @@ func TestTenantRuntimeTransactionCompensatesFailures(t *testing.T) {
 }
 
 func TestTenantRuntimeTransactionStopsAtFailedRollbackPrerequisite(t *testing.T) {
+	t.Parallel()
+
 	for _, name := range []string{"stop-not-quiescent", "stop-unknown", "new-stop", "remove", "restore-partial", "old-reactivated", "rollback-rename", "rollback-start", "rollback-health"} {
 		t.Run(name, func(t *testing.T) {
 			f := newRuntimeTransactionFixture(t, false)
@@ -390,6 +396,8 @@ func TestTenantRuntimeTransactionStopsAtFailedRollbackPrerequisite(t *testing.T)
 }
 
 func TestTenantRuntimeTransactionMissingRuntimeAndCommittedPruneFailure(t *testing.T) {
+	t.Parallel()
+
 	t.Run("missing-runtime-failed-first-boot", func(t *testing.T) {
 		f := newRuntimeTransactionFixture(t, true)
 		f.docker.createError = true
@@ -417,6 +425,8 @@ func TestTenantRuntimeTransactionMissingRuntimeAndCommittedPruneFailure(t *testi
 }
 
 func TestFilesystemTenantRuntimeRecoveryPreservesDestinationOnCopyFailure(t *testing.T) {
+	t.Parallel()
+
 	for _, name := range []string{"missing", "canceled", "unsupported", "overlap", "root-symlink"} {
 		t.Run(name, func(t *testing.T) {
 			root := t.TempDir()
@@ -463,6 +473,8 @@ func TestFilesystemTenantRuntimeRecoveryPreservesDestinationOnCopyFailure(t *tes
 }
 
 func TestTenantRuntimeTransactionRejectsInactiveTenantsAndUnsafeRunPaths(t *testing.T) {
+	t.Parallel()
+
 	for _, state := range []registry.TenantState{registry.TenantStateDeleted, registry.TenantStateDeleting, registry.TenantStateSuspended, registry.TenantStateCanceled, "unknown"} {
 		t.Run(string(state), func(t *testing.T) {
 			f := newRuntimeTransactionFixture(t, false)
@@ -484,6 +496,8 @@ func TestTenantRuntimeTransactionRejectsInactiveTenantsAndUnsafeRunPaths(t *test
 }
 
 func TestTenantRuntimeTransactionDoesNotLeaveFailedRecoveryGreen(t *testing.T) {
+	t.Parallel()
+
 	f := newRuntimeTransactionFixture(t, false)
 	previousCheck := f.service.now().Add(-time.Hour)
 	observedStop := f.service.now()
@@ -514,6 +528,8 @@ func TestTenantRuntimeTransactionDoesNotLeaveFailedRecoveryGreen(t *testing.T) {
 }
 
 func TestFilesystemTenantRuntimeRestoreRetainsBothCompleteTreesOnTransitionFailure(t *testing.T) {
+	t.Parallel()
+
 	for _, failure := range []string{"retain", "install", "install-and-undo"} {
 		t.Run(failure, func(t *testing.T) {
 			root := t.TempDir()
@@ -583,6 +599,8 @@ func (r *transactionRegistry) UpdateRuntimeState(t *registry.Tenant) error {
 }
 
 func TestTenantRuntimeTransactionPreservesConcurrentWithdrawal(t *testing.T) {
+	t.Parallel()
+
 	for _, healthy := range []bool{false, true} {
 		t.Run(fmt.Sprint(healthy), func(t *testing.T) {
 			f := newRuntimeTransactionFixture(t, false)
@@ -618,6 +636,8 @@ func TestTenantRuntimeTransactionPreservesConcurrentWithdrawal(t *testing.T) {
 }
 
 func TestTenantRuntimeTransactionDoesNotCommitPausedOrRestartingRuntime(t *testing.T) {
+	t.Parallel()
+
 	for _, name := range []string{"paused", "restarting"} {
 		t.Run(name, func(t *testing.T) {
 			f := newRuntimeTransactionFixture(t, false)

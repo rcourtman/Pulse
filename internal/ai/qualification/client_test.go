@@ -144,6 +144,8 @@ func TestTriggerAndWaitRetriesHonestBusyAdmission(t *testing.T) {
 }
 
 func TestValidateCollectedScenarioProjectionUsesFaultOracle(t *testing.T) {
+	t.Parallel()
+
 	manifest := validTestManifest()
 	manifest.Faults = []FaultSpec{
 		{ID: "stopped", Target: "dependency", Oracle: []Predicate{{Probe: "docker.running", Target: "dependency", Operator: "eq", Value: json.RawMessage("false")}}},
@@ -167,6 +169,8 @@ func TestValidateCollectedScenarioProjectionUsesFaultOracle(t *testing.T) {
 }
 
 func TestValidateCollectedScenarioProjectionRequiresNegativeControlBaseline(t *testing.T) {
+	t.Parallel()
+
 	manifest := validTestManifest()
 	manifest.Faults = nil
 	manifest.NegativeControls = []NegativeControl{{Resource: "healthy", Reason: "healthy control"}}
@@ -337,6 +341,8 @@ func TestAcquirePatrolModelSuitePinsOneRouteAndUsesFreshAsyncPreflight(t *testin
 }
 
 func TestPatrolModelSuiteAcquisitionTimeoutIsRouteAware(t *testing.T) {
+	t.Parallel()
+
 	requested := 45 * time.Second
 	if got := patrolModelSuiteAcquisitionTimeout("openai", requested, AISettings{}); got != requested {
 		t.Fatalf("API route acquisition timeout = %s, want %s", got, requested)
@@ -544,6 +550,8 @@ func TestDecideActionBindsExactPlanHash(t *testing.T) {
 }
 
 func TestFilterRunFindingsUsesRunIDsOrFreshExactResources(t *testing.T) {
+	t.Parallel()
+
 	now := time.Now().UTC()
 	before := []Finding{{ID: "updated", ResourceID: "r1", LastSeenAt: now.Add(-time.Minute)}}
 	after := []Finding{

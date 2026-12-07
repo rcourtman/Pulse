@@ -6,6 +6,8 @@ import (
 )
 
 func TestDeployPreflightPayloadRoundTrip(t *testing.T) {
+	t.Parallel()
+
 	payload := DeployPreflightPayload{
 		RequestID:   "req-1",
 		JobID:       "job-1",
@@ -45,6 +47,8 @@ func TestDeployPreflightPayloadRoundTrip(t *testing.T) {
 }
 
 func TestDeployInstallPayloadRoundTrip(t *testing.T) {
+	t.Parallel()
+
 	payload := DeployInstallPayload{
 		RequestID:   "req-2",
 		JobID:       "job-1",
@@ -74,6 +78,8 @@ func TestDeployInstallPayloadRoundTrip(t *testing.T) {
 }
 
 func TestDeployProgressPayloadRoundTrip(t *testing.T) {
+	t.Parallel()
+
 	payload := DeployProgressPayload{
 		RequestID: "req-1",
 		JobID:     "job-1",
@@ -105,6 +111,8 @@ func TestDeployProgressPayloadRoundTrip(t *testing.T) {
 }
 
 func TestDeployProgressPayloadWithData(t *testing.T) {
+	t.Parallel()
+
 	result := PreflightResultData{
 		Arch:           "amd64",
 		HasAgent:       false,
@@ -147,6 +155,8 @@ func TestDeployProgressPayloadWithData(t *testing.T) {
 }
 
 func TestDeployCancelPayloadRoundTrip(t *testing.T) {
+	t.Parallel()
+
 	payload := DeployCancelPayload{
 		RequestID: "req-3",
 		JobID:     "job-1",
@@ -167,6 +177,8 @@ func TestDeployCancelPayloadRoundTrip(t *testing.T) {
 }
 
 func TestSubscribeDeployProgress(t *testing.T) {
+	t.Parallel()
+
 	s := NewServer(func(string, string, string) bool { return true })
 
 	ch := s.SubscribeDeployProgress("agent-1", "job-1", 10)
@@ -196,6 +208,8 @@ func TestSubscribeDeployProgress(t *testing.T) {
 }
 
 func TestSubscribeDeployProgressDefaultBuffer(t *testing.T) {
+	t.Parallel()
+
 	s := NewServer(func(string, string, string) bool { return true })
 	ch := s.SubscribeDeployProgress("agent-1", "job-2", 0)
 	if cap(ch) != 64 {
@@ -205,6 +219,8 @@ func TestSubscribeDeployProgressDefaultBuffer(t *testing.T) {
 }
 
 func TestSubscribeDeployProgressAgentIsolation(t *testing.T) {
+	t.Parallel()
+
 	s := NewServer(func(string, string, string) bool { return true })
 
 	ch1 := s.SubscribeDeployProgress("agent-1", "job-1", 10)
@@ -226,6 +242,8 @@ func TestSubscribeDeployProgressAgentIsolation(t *testing.T) {
 }
 
 func TestSendDeployPreflightAgentNotConnected(t *testing.T) {
+	t.Parallel()
+
 	s := NewServer(func(string, string, string) bool { return true })
 
 	err := s.SendDeployPreflight(nil, "missing-agent", DeployPreflightPayload{
@@ -238,6 +256,8 @@ func TestSendDeployPreflightAgentNotConnected(t *testing.T) {
 }
 
 func TestSendDeployInstallAgentNotConnected(t *testing.T) {
+	t.Parallel()
+
 	s := NewServer(func(string, string, string) bool { return true })
 
 	err := s.SendDeployInstall(nil, "missing-agent", DeployInstallPayload{
@@ -250,6 +270,8 @@ func TestSendDeployInstallAgentNotConnected(t *testing.T) {
 }
 
 func TestSendDeployCancelAgentNotConnected(t *testing.T) {
+	t.Parallel()
+
 	s := NewServer(func(string, string, string) bool { return true })
 
 	err := s.SendDeployCancel(nil, "missing-agent", DeployCancelPayload{
@@ -262,6 +284,8 @@ func TestSendDeployCancelAgentNotConnected(t *testing.T) {
 }
 
 func TestSendDeployCommandEmptyAgentID(t *testing.T) {
+	t.Parallel()
+
 	s := NewServer(func(string, string, string) bool { return true })
 
 	err := s.SendDeployPreflight(nil, "", DeployPreflightPayload{RequestID: "req-1"})

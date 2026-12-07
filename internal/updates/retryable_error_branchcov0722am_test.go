@@ -22,6 +22,8 @@ func (e *branchcov0722R2NetError) Temporary() bool { return e.temporary }
 var _ net.Error = (*branchcov0722R2NetError)(nil)
 
 func TestBranchcov0722R2IsRetryableUpdateRequestError(t *testing.T) {
+	t.Parallel()
+
 	wrappedCanceled := fmt.Errorf("upstream cancelled: %w", context.Canceled)
 	wrappedDeadline := fmt.Errorf("upstream deadline: %w", context.DeadlineExceeded)
 	wrappedEOF := fmt.Errorf("read failed: %w", io.EOF)

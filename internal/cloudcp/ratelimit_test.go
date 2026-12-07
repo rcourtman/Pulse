@@ -14,6 +14,8 @@ func resetTrustedProxyConfig() {
 }
 
 func TestCPRateLimiterAllow_WithinLimitThenRejects(t *testing.T) {
+	t.Parallel()
+
 	rl := NewCPRateLimiter(2, time.Minute)
 	ip := "203.0.113.10"
 
@@ -29,6 +31,8 @@ func TestCPRateLimiterAllow_WithinLimitThenRejects(t *testing.T) {
 }
 
 func TestCPRateLimiterAllow_PrunesExpiredAttempts(t *testing.T) {
+	t.Parallel()
+
 	rl := NewCPRateLimiter(1, time.Minute)
 	ip := "203.0.113.20"
 	rl.attempts[ip] = []time.Time{time.Now().Add(-2 * time.Minute)}
@@ -42,6 +46,8 @@ func TestCPRateLimiterAllow_PrunesExpiredAttempts(t *testing.T) {
 }
 
 func TestCPRateLimiterMiddleware_TooManyRequests(t *testing.T) {
+	t.Parallel()
+
 	rl := NewCPRateLimiter(1, time.Minute)
 	calls := 0
 	next := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

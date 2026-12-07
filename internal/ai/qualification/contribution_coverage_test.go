@@ -55,6 +55,8 @@ func qualcontribValidBundle() ContributionBundle {
 }
 
 func TestValidateContributionChallenge(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name    string
 		value   string
@@ -91,6 +93,8 @@ func TestValidateContributionChallenge(t *testing.T) {
 }
 
 func TestValidateContributionIdentity(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name    string
 		label   string
@@ -129,6 +133,8 @@ func TestValidateContributionIdentity(t *testing.T) {
 }
 
 func TestEveryRunChallengeBound(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name string
 		runs []ContributionRun
@@ -153,6 +159,8 @@ func TestEveryRunChallengeBound(t *testing.T) {
 }
 
 func TestObservationsPassedOrEmpty(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name         string
 		observations []PredicateObservation
@@ -177,6 +185,8 @@ func TestObservationsPassedOrEmpty(t *testing.T) {
 }
 
 func TestReportPhasePassed(t *testing.T) {
+	t.Parallel()
+
 	representative := []PhaseTiming{
 		{Name: "preflight", Passed: true},
 		{Name: "normal_collection_convergence", Passed: false},
@@ -209,6 +219,8 @@ func TestReportPhasePassed(t *testing.T) {
 }
 
 func TestContributionBundleValidate(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name    string
 		mutate  func(*ContributionBundle)
@@ -282,6 +294,8 @@ func TestContributionBundleValidate(t *testing.T) {
 }
 
 func TestRenderContributionReadme(t *testing.T) {
+	t.Parallel()
+
 	t.Run("representative bundle renders all required sections", func(t *testing.T) {
 		bundle := ContributionBundle{
 			Runs: []ContributionRun{{}, {}, {}},

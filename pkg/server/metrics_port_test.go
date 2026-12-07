@@ -29,12 +29,16 @@ func TestResolveMetricsPortFromEnvFallsBackOnInvalidValue(t *testing.T) {
 }
 
 func TestMetricsListenAddressDefaultsToLoopback(t *testing.T) {
+	t.Parallel()
+
 	if got := metricsListenAddress(&config.Config{}, 9091); got != "127.0.0.1:9091" {
 		t.Fatalf("metricsListenAddress() = %q, want loopback default", got)
 	}
 }
 
 func TestMetricsListenAddressUsesConfiguredAddress(t *testing.T) {
+	t.Parallel()
+
 	cfg := &config.Config{MetricsBindAddress: "192.0.2.10"}
 	if got := metricsListenAddress(cfg, 9091); got != "192.0.2.10:9091" {
 		t.Fatalf("metricsListenAddress() = %q, want configured address", got)
@@ -42,6 +46,8 @@ func TestMetricsListenAddressUsesConfiguredAddress(t *testing.T) {
 }
 
 func TestMetricsAddressIsLoopback(t *testing.T) {
+	t.Parallel()
+
 	for _, addr := range []string{"127.0.0.1:9091", "[::1]:9091", "localhost:9091"} {
 		if !metricsAddressIsLoopback(addr) {
 			t.Fatalf("metricsAddressIsLoopback(%q) = false, want true", addr)

@@ -12,6 +12,8 @@ import (
 )
 
 func TestOrgScopedReportEngineResolvesTheRequestOrganizationsStore(t *testing.T) {
+	t.Parallel()
+
 	baseDir := t.TempDir()
 	mtm := monitoring.NewMultiTenantMonitor(&config.Config{DataPath: baseDir}, config.NewMultiTenantPersistence(baseDir), nil)
 	t.Cleanup(mtm.Stop)

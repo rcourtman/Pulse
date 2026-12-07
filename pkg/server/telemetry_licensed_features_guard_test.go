@@ -77,6 +77,8 @@ func buildUnusedInstallPing(t *testing.T) map[string]any {
 // install, so the boolean was true and the count was in the tens of thousands
 // on unlicensed community installs.
 func TestLicensedFeatureAdoptionFieldsDiscriminate(t *testing.T) {
+	t.Parallel()
+
 	payload := buildUnusedInstallPing(t)
 
 	for _, field := range telemetry.LicensedFeatureAdoptionFields {
@@ -104,6 +106,8 @@ func TestLicensedFeatureAdoptionFieldsDiscriminate(t *testing.T) {
 // zero. A field that is always zero is as useless as one that is always set,
 // which is what pulse_intelligence_patrol_autofixes_30d was for its whole life.
 func TestLicensedFeatureAdoptionFieldsMoveWhenFeaturesAreUsed(t *testing.T) {
+	t.Parallel()
+
 	dataDir := t.TempDir()
 	persistence := config.NewConfigPersistence(dataDir)
 	now := time.Now().UTC()
@@ -137,6 +141,8 @@ func TestLicensedFeatureAdoptionFieldsMoveWhenFeaturesAreUsed(t *testing.T) {
 // An audit read that fell outside the telemetry window must not be counted, or
 // the field would drift into "has ever used" rather than "is using".
 func TestAuditReadsOutsideWindowAreNotCounted(t *testing.T) {
+	t.Parallel()
+
 	persistence := config.NewConfigPersistence(t.TempDir())
 	now := time.Now().UTC()
 	stale := now.Add(-(telemetry.PulseIntelligenceTelemetryWindow + 48*time.Hour))

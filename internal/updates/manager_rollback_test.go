@@ -11,6 +11,8 @@ import (
 )
 
 func TestEnsureApplyTargetIsNewer(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name    string
 		current string

@@ -20,6 +20,8 @@ func (f fakeStorageDockerUsage) DiskUsage(context.Context) (*cpDocker.DiskUsageS
 }
 
 func TestCheckStorageGuardrailsPassesWithAvailableStorageAndBoundedBuildCache(t *testing.T) {
+	t.Parallel()
+
 	dir := t.TempDir()
 	cfg := &CPConfig{
 		StorageGuardrailsEnabled:        true,
@@ -46,6 +48,8 @@ func TestCheckStorageGuardrailsPassesWithAvailableStorageAndBoundedBuildCache(t 
 }
 
 func TestCheckStorageGuardrailsFailsWhenFilesystemFallsBelowThreshold(t *testing.T) {
+	t.Parallel()
+
 	dir := t.TempDir()
 	cfg := &CPConfig{
 		StorageGuardrailsEnabled:        true,
@@ -73,6 +77,8 @@ func TestCheckStorageGuardrailsFailsWhenFilesystemFallsBelowThreshold(t *testing
 }
 
 func TestCheckStorageGuardrailsFailsWhenDockerBuildCacheExceedsThreshold(t *testing.T) {
+	t.Parallel()
+
 	dir := t.TempDir()
 	cfg := &CPConfig{
 		StorageGuardrailsEnabled:        true,
@@ -102,6 +108,8 @@ func TestCheckStorageGuardrailsFailsWhenDockerBuildCacheExceedsThreshold(t *test
 }
 
 func TestFindStaleProofTenantsUsesConfiguredMatchersAndAge(t *testing.T) {
+	t.Parallel()
+
 	now := time.Date(2026, 4, 24, 12, 0, 0, 0, time.UTC)
 	old := now.Add(-48 * time.Hour)
 	fresh := now.Add(-1 * time.Hour)
@@ -121,6 +129,8 @@ func TestFindStaleProofTenantsUsesConfiguredMatchersAndAge(t *testing.T) {
 }
 
 func TestFindOrphanPaidHostedEntitlementsFlagsMissingTenants(t *testing.T) {
+	t.Parallel()
+
 	issuedAt := time.Date(2026, 4, 24, 12, 0, 0, 0, time.UTC)
 	entitlements := []*registry.HostedEntitlement{
 		{ID: "paid:t-ACTIVE", Kind: registry.HostedEntitlementKindPaid, TenantID: "t-ACTIVE", IssuedAt: issuedAt},
@@ -140,6 +150,8 @@ func TestFindOrphanPaidHostedEntitlementsFlagsMissingTenants(t *testing.T) {
 }
 
 func TestFindStaleProofAccountsUsesAccountAndStripeMatchers(t *testing.T) {
+	t.Parallel()
+
 	now := time.Date(2026, 4, 24, 12, 0, 0, 0, time.UTC)
 	old := now.Add(-48 * time.Hour)
 	fresh := now.Add(-1 * time.Hour)

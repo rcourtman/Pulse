@@ -8,6 +8,8 @@ import (
 )
 
 func TestMatchesPendingDockerUpdateOperation_Coverage(t *testing.T) {
+	t.Parallel()
+
 	const agentID = "a1"
 
 	baseResult := DockerContainerUpdateResultPayload{
@@ -116,6 +118,8 @@ func TestMatchesPendingDockerUpdateOperation_Coverage(t *testing.T) {
 }
 
 func TestAgentOperationReceiptVersion_Coverage(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name  string
 		build func() (*Server, string)

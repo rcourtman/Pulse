@@ -10,6 +10,8 @@ import (
 )
 
 func TestNewControlPlaneHTTPServerBoundsRequestReads(t *testing.T) {
+	t.Parallel()
+
 	handler := http.HandlerFunc(func(http.ResponseWriter, *http.Request) {})
 	server := newControlPlaneHTTPServer("127.0.0.1:7656", handler)
 
@@ -34,6 +36,8 @@ func TestNewControlPlaneHTTPServerBoundsRequestReads(t *testing.T) {
 }
 
 func TestBaseDomainFromURL(t *testing.T) {
+	t.Parallel()
+
 	tests := []struct {
 		name string
 		in   string

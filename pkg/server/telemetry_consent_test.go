@@ -193,6 +193,8 @@ func TestTelemetryRuntimeController_MockShutdownSuppressesDeferredFailureReport(
 // disabled and later becoming enabled via reload/import, and stops it when
 // disabled via reload.
 func TestTelemetryRuntimeController_ReconcileAlignsRunnerWithReloadedConsent(t *testing.T) {
+	t.Parallel()
+
 	var consented atomic.Bool
 	consented.Store(false)
 
@@ -830,6 +832,8 @@ func TestDelayedToggleFalseDoesNotStopReplacementRunner(t *testing.T) {
 // ToggleAtGeneration must be rejected as stale once a newer opt-in advances
 // consent generation, leaving the newer runner running untouched.
 func TestStaleToggleFalseBeforeLockDoesNotCancelNewerOptInRunner(t *testing.T) {
+	t.Parallel()
+
 	var (
 		consentMu  sync.Mutex
 		consentOn         = true
@@ -899,6 +903,8 @@ func TestStaleToggleFalseBeforeLockDoesNotCancelNewerOptInRunner(t *testing.T) {
 // Low #2 regression: ToggleAtGeneration(true, ...) reports PreferenceEnabled=true
 // and RunnerStarted=false when runner startup fails (e.g. install-ID storage error).
 func TestToggleTrueReportsFailedRunnerStartHonestly(t *testing.T) {
+	t.Parallel()
+
 	ctrl := newTelemetryRuntimeController(telemetry.Config{
 		Version: "6.0.0-beta.1",
 		DataDir: t.TempDir(),
@@ -918,6 +924,8 @@ func TestToggleTrueReportsFailedRunnerStartHonestly(t *testing.T) {
 // a consent generation advance must return Stale=true (not startup failure),
 // clear running=false while owning activeStartID, and let Reconcile recover.
 func TestSupersededReplacementStartClearsRunningAndReportsStale(t *testing.T) {
+	t.Parallel()
+
 	var (
 		consentMu  sync.Mutex
 		consentOn         = true

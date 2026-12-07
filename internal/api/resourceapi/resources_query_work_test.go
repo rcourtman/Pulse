@@ -33,6 +33,8 @@ func (p *pageWorkProvider) ReadSnapshot() models.StateSnapshot { return p.snapsh
 // Returned rows keep current health and action decisions even when an unchanged
 // registry generation can reuse its structural counts and governance summary.
 func TestResourceListDecoratesOnlyPageWithCurrentHealthAndReadiness(t *testing.T) {
+	t.Parallel()
+
 	now := time.Now().UTC()
 	provider := &pageWorkProvider{resourceUnifiedSeedProvider{snapshot: models.StateSnapshot{LastUpdate: now}}}
 	for i := 0; i < 12; i++ {
@@ -98,6 +100,8 @@ func TestResourceListDecoratesOnlyPageWithCurrentHealthAndReadiness(t *testing.T
 }
 
 func TestResourceListAggregationRefreshesWithPresentationGeneration(t *testing.T) {
+	t.Parallel()
+
 	now := time.Now().UTC()
 	provider := &pageWorkProvider{resourceUnifiedSeedProvider{snapshot: models.StateSnapshot{LastUpdate: now}, resources: []unified.Resource{{ID: "vm-a", Name: "alpha", Type: unified.ResourceTypeVM, Status: unified.StatusOnline, LastSeen: now, Sources: []unified.DataSource{unified.SourceProxmox}, Tags: []string{"public"}}}}}
 	h := NewQueryService(&config.Config{DataPath: t.TempDir()})
@@ -157,6 +161,8 @@ func (concurrentPageChecker) CheckActionAvailable(ctx context.Context, req unifi
 }
 
 func TestResourceListConcurrentPagesKeepRequestDecisionsIsolated(t *testing.T) {
+	t.Parallel()
+
 	now := time.Now().UTC()
 	provider := resourceUnifiedSeedProvider{
 		snapshot: models.StateSnapshot{LastUpdate: now, ActiveAlerts: []models.Alert{{ResourceID: "vm-a", Level: "critical", Type: "cpu"}}},

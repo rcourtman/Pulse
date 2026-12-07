@@ -7,6 +7,8 @@ import (
 )
 
 func TestShellQuotePreservesRemoteDockerArguments(t *testing.T) {
+	t.Parallel()
+
 	got := shellQuote("while true; do echo 'safe'; done")
 	if got != `'while true; do echo '"'"'safe'"'"'; done'` {
 		t.Fatalf("quoted argument = %s", got)
@@ -14,6 +16,8 @@ func TestShellQuotePreservesRemoteDockerArguments(t *testing.T) {
 }
 
 func TestDockerTargetRequiresExplicitDisposableLabSelection(t *testing.T) {
+	t.Parallel()
+
 	manifest := validTestManifest()
 	if err := (DockerTarget{}).Validate(manifest); err == nil {
 		t.Fatal("implicit Docker daemon must be rejected")
@@ -40,6 +44,8 @@ func (r *recordingCommandRunner) Run(_ context.Context, name string, args ...str
 }
 
 func TestCleanupDiscoversResourcesOnlyByExactRunLabel(t *testing.T) {
+	t.Parallel()
+
 	runner := &recordingCommandRunner{}
 	labDriver := NewDockerLab(runner, DockerTarget{Context: "colima"})
 	lab := &PreparedLab{RunID: "q-20260714-deadbeef", PreInventory: DockerInventory{}}
@@ -64,6 +70,8 @@ func TestCleanupDiscoversResourcesOnlyByExactRunLabel(t *testing.T) {
 }
 
 func TestDockerInventoryIncludesImagesAndUsesSetSemantics(t *testing.T) {
+	t.Parallel()
+
 	a := DockerInventory{Containers: []string{"c"}, Volumes: []string{"v"}, Networks: []string{"n"}, Images: uniqueStrings([]string{"i", "i"})}
 	b := DockerInventory{Containers: []string{"c"}, Volumes: []string{"v"}, Networks: []string{"n"}, Images: []string{"i"}}
 	if !inventoryEqual(a, b) {

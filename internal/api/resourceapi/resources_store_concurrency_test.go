@@ -19,6 +19,8 @@ type coordinationStore struct {
 func (s *coordinationStore) Close() error { s.closed.Add(1); return nil }
 
 func TestStoreConstructionDoesNotBlockOtherTenants(t *testing.T) {
+	t.Parallel()
+
 	h := NewQueryService(nil)
 	warm := &coordinationStore{}
 	h.stores[cacheKey("warm")] = warm
@@ -58,6 +60,8 @@ func TestStoreConstructionDoesNotBlockOtherTenants(t *testing.T) {
 }
 
 func TestStoreConstructionDeduplicatesAndCoordinatesClose(t *testing.T) {
+	t.Parallel()
+
 	for _, all := range []bool{false, true} {
 		name := "tenant"
 		if all {
@@ -140,6 +144,8 @@ func TestStoreConstructionDeduplicatesAndCoordinatesClose(t *testing.T) {
 }
 
 func TestStoreConstructionFailureCanRetry(t *testing.T) {
+	t.Parallel()
+
 	h := NewQueryService(nil)
 	failure := errors.New("synthetic constructor failure")
 	calls := 0

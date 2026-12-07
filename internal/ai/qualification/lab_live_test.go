@@ -14,6 +14,8 @@ import (
 // real Docker containers. No Pulse request, approval decision or model turn is
 // made. Passing them qualifies the lab oracle only, not remediation outcomes.
 func TestDockerDependencyAndRestartOraclesLive(t *testing.T) {
+	t.Parallel()
+
 	dockerContext := os.Getenv("PULSE_QUALIFY_ORACLE_DOCKER_CONTEXT")
 	if dockerContext == "" {
 		t.Skip("set PULSE_QUALIFY_ORACLE_DOCKER_CONTEXT to an explicit disposable Docker context")
@@ -89,6 +91,8 @@ func TestDockerDependencyAndRestartOraclesLive(t *testing.T) {
 // PULSE_QUALIFY_FIXTURE_HOST_FILESYSTEM to a dedicated, empty or seeded lab
 // mount to include the host disk fault; without it that scenario is skipped.
 func TestFaultSetFixturesLive(t *testing.T) {
+	t.Parallel()
+
 	dockerContext := os.Getenv("PULSE_QUALIFY_FIXTURE_DOCKER_CONTEXT")
 	if dockerContext == "" {
 		t.Skip("set PULSE_QUALIFY_FIXTURE_DOCKER_CONTEXT to the Docker context of a private daemon")

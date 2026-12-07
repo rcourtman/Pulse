@@ -55,6 +55,8 @@ func proTrackBaseInvestigation() aicontracts.InvestigationSession {
 // root-cause and affected grounding hits and misses, the MaxToolsUsed gate, the
 // insufficient-evidence hard failure, and every remediation arm.
 func TestApplyProTrackGatesBranchCoverage(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name string
 		// setup returns the inputs handed to ApplyProTrackGates.
@@ -495,6 +497,8 @@ func TestApplyProTrackGatesBranchCoverage(t *testing.T) {
 // pure helper: the empty-alias guard, the missing-section early return, the
 // missing-resource map lookup, and each name/id containment combination.
 func TestInvestigationSectionGroundedBranchCoverage(t *testing.T) {
+	t.Parallel()
+
 	resources := map[string]CollectedTruth{
 		"named":      {Alias: "named", Name: "Named Resource", ResourceID: "id-only"},
 		"identified": {Alias: "identified", Name: "", ResourceID: "res-123"},

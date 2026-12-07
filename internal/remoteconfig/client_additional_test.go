@@ -134,6 +134,8 @@ func TestClientFetchRejectsTamperedDesiredConfigWithLegacySignature(t *testing.T
 }
 
 func TestClientFetchValidatesDesiredConfigMetadata(t *testing.T) {
+	t.Parallel()
+
 	commands := true
 	settings := map[string]interface{}{"interval": "1m"}
 	desired, err := BuildDesiredConfigMetadata(&commands, settings)
@@ -253,6 +255,8 @@ func TestClientFetchSignatureFailures(t *testing.T) {
 }
 
 func TestClientFetchAgentLookupAndErrors(t *testing.T) {
+	t.Parallel()
+
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/api/agents/agent/lookup":
@@ -304,6 +308,8 @@ func TestClientFetchAgentLookupAndErrors(t *testing.T) {
 }
 
 func TestClientNewDefaultsAndAgentLookupNotFound(t *testing.T) {
+	t.Parallel()
+
 	client := New(Config{PulseURL: "  ", InsecureSkipVerify: true})
 	if client.cfg.PulseURL != "http://localhost:7655" {
 		t.Fatalf("unexpected default PulseURL: %s", client.cfg.PulseURL)
@@ -330,6 +336,8 @@ func TestClientNewDefaultsAndAgentLookupNotFound(t *testing.T) {
 }
 
 func TestClientNew_UsesPinnedServerFingerprint(t *testing.T) {
+	t.Parallel()
+
 	client := New(Config{
 		PulseURL:          "https://pulse.example",
 		ServerFingerprint: "aabbccddaabbccddaabbccddaabbccddaabbccddaabbccddaabbccddaabbccdd",
@@ -351,6 +359,8 @@ func TestClientNew_UsesPinnedServerFingerprint(t *testing.T) {
 }
 
 func TestClientNew_InvalidCustomCABundleFailsClosed(t *testing.T) {
+	t.Parallel()
+
 	certPath := filepath.Join(t.TempDir(), "invalid.pem")
 	if err := os.WriteFile(certPath, []byte("not-a-cert"), 0o600); err != nil {
 		t.Fatalf("write cert: %v", err)
@@ -372,6 +382,8 @@ func TestClientNew_InvalidCustomCABundleFailsClosed(t *testing.T) {
 }
 
 func TestClientFetchResolveAgentIDError(t *testing.T) {
+	t.Parallel()
+
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.Contains(r.URL.Path, "/lookup") {
 			w.WriteHeader(http.StatusInternalServerError)
@@ -399,6 +411,8 @@ func (errorRoundTripper) RoundTrip(*http.Request) (*http.Response, error) {
 }
 
 func TestClientFetchInvalidURL(t *testing.T) {
+	t.Parallel()
+
 	client := New(Config{
 		PulseURL: "http://bad url",
 		APIToken: "t",
@@ -410,6 +424,8 @@ func TestClientFetchInvalidURL(t *testing.T) {
 }
 
 func TestClientResolveAgentIDRequestErrors(t *testing.T) {
+	t.Parallel()
+
 	client := New(Config{
 		PulseURL: "http://bad url",
 		APIToken: "t",
@@ -431,6 +447,8 @@ func TestClientResolveAgentIDRequestErrors(t *testing.T) {
 }
 
 func TestClientFetchConfigValidation(t *testing.T) {
+	t.Parallel()
+
 	tests := []struct {
 		name     string
 		cfg      Config
@@ -495,6 +513,8 @@ func TestClientFetchConfigValidation(t *testing.T) {
 }
 
 func TestNormalizeConfigAllowsSelfHostedLocalHTTPPulseURL(t *testing.T) {
+	t.Parallel()
+
 	cfg, err := normalizeConfig(Config{PulseURL: "http://ct-pulse.home:7655/"})
 	if err != nil {
 		t.Fatalf("normalizeConfig() error = %v", err)
@@ -505,6 +525,8 @@ func TestNormalizeConfigAllowsSelfHostedLocalHTTPPulseURL(t *testing.T) {
 }
 
 func TestClientResolveAgentIDEscapesHostnameQuery(t *testing.T) {
+	t.Parallel()
+
 	const hostname = " host with spaces/and?chars "
 	var gotRawQuery string
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -532,6 +554,8 @@ func TestClientResolveAgentIDEscapesHostnameQuery(t *testing.T) {
 }
 
 func TestClientFetchEscapesAgentIDPath(t *testing.T) {
+	t.Parallel()
+
 	var gotEscapedPath string
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		gotEscapedPath = r.URL.EscapedPath()
@@ -558,6 +582,8 @@ func TestClientFetchEscapesAgentIDPath(t *testing.T) {
 }
 
 func TestClientResolveAgentIDPreventsQueryInjection(t *testing.T) {
+	t.Parallel()
+
 	const hostname = "known&admin=true"
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/api/agents/agent/lookup" {
@@ -582,6 +608,8 @@ func TestClientResolveAgentIDPreventsQueryInjection(t *testing.T) {
 }
 
 func TestClientFetchLogsStructuredContextWhenSignatureMissing(t *testing.T) {
+	t.Parallel()
+
 	var logs bytes.Buffer
 	logger := zerolog.New(&logs)
 
@@ -628,6 +656,8 @@ func TestClientFetchLogsStructuredContextWhenSignatureMissing(t *testing.T) {
 }
 
 func TestClientResolveAgentIDLogsStructuredContextOnStatusError(t *testing.T) {
+	t.Parallel()
+
 	var logs bytes.Buffer
 	logger := zerolog.New(&logs)
 
@@ -682,6 +712,8 @@ func decodeLastLogEntry(t *testing.T, logs *bytes.Buffer) map[string]interface{}
 }
 
 func TestNormalizePulseURLHonorsOperatorPlaintextConsent(t *testing.T) {
+	t.Parallel()
+
 	// pulse.example.com is a dotted public name with no local suffix, so the
 	// default posture refuses plain HTTP for it (resolution either fails or
 	// yields public addresses).

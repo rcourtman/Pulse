@@ -44,6 +44,8 @@ func copyFile(src, dest string, mode os.FileMode) error {
 }
 
 func TestManagerApplyUpdateFilesMissingBinary(t *testing.T) {
+	t.Parallel()
+
 	manager := &Manager{}
 
 	if err := manager.applyUpdateFiles(t.TempDir()); err == nil {
