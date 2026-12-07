@@ -8,6 +8,7 @@ import {
   PlatformResponsiveTableLabel,
   PlatformSortableTableHead,
   PlatformTableEmptyState,
+  PlatformTableResetFiltersButton,
   PlatformTableToolbar,
   createPlatformTableFilterState,
   createPlatformTableSortState,
@@ -216,6 +217,8 @@ export const DockerSwarmNodesTable: Component<DockerNativeTableProps> = (props) 
             visible={tableState.visible()}
             total={tableState.total()}
             rowNoun="nodes"
+            hasActiveFilters={tableState.hasActiveFilters()}
+            onResetFilters={tableState.resetFilters}
           />
         </Show>
 
@@ -226,6 +229,7 @@ export const DockerSwarmNodesTable: Component<DockerNativeTableProps> = (props) 
               icon={props.emptyIcon}
               title="No Swarm nodes match current filters"
               description="Adjust the search or status filter to see more Docker Swarm nodes."
+              actions={<PlatformTableResetFiltersButton onReset={tableState.resetFilters} />}
             />
           }
         >
@@ -262,7 +266,7 @@ export const DockerSwarmNodesTable: Component<DockerNativeTableProps> = (props) 
                   kind="text"
                   sort={sort}
                   sortKey="reachability"
-                  class="platform-table-mobile-w-15 w-[15%] md:w-[14%]"
+                  class="platform-table-mobile-w-25 w-[25%] md:w-[14%]"
                 >
                   Reachability
                 </PlatformSortableTableHead>

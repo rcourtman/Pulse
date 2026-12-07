@@ -22,6 +22,7 @@ import {
   PlatformWindowedRows,
   PlatformResponsiveTableLabel,
   PlatformTableEmptyState,
+  PlatformTableResetFiltersButton,
   PlatformTableToolbar,
   createPlatformTableFilterState,
   formatPlatformTableBytesValue,
@@ -75,7 +76,10 @@ const bucketValue = (bucket?: DockerStorageUsageMeta): JSX.Element => {
       class="block truncate tabular-nums text-base-content"
       title={`${formatPlatformTableBytesValue(totalSize, '0 B')} total · ${active}/${count} active · ${formatPlatformTableBytesValue(reclaimable, '0 B')} reclaimable`}
     >
-      {formatPlatformTableBytesValue(totalSize, '0 B')} · {active}/{count}
+      <PlatformResponsiveTableLabel
+        compact={formatPlatformTableBytesValue(totalSize, '0 B')}
+        full={`${formatPlatformTableBytesValue(totalSize, '0 B')} · ${active}/${count}`}
+      />
     </span>
   );
 };
@@ -154,6 +158,7 @@ export const DockerStorageUsageTable: Component<{
   showToolbar?: boolean;
   externalSearch?: () => string;
   externalFilter?: () => DockerStorageFilter;
+  onResetFilters?: () => void;
 }> = (props) => {
   const storageHosts = () => props.hosts.filter(hasDockerEngineStorageUsage);
   const tableState = createPlatformTableFilterState({
@@ -163,6 +168,16 @@ export const DockerStorageUsageTable: Component<{
     externalSearch: props.externalSearch,
     externalStatus: props.externalFilter,
   });
+  const canResetFilters = () =>
+    Boolean(props.onResetFilters) ||
+    (props.externalSearch === undefined && props.externalFilter === undefined);
+  const resetFilters = () => {
+    if (props.onResetFilters) {
+      props.onResetFilters();
+      return;
+    }
+    tableState.resetFilters();
+  };
   const drawer = createPlatformResourceDetailState({ idPrefix: 'docker-storage-detail' });
   const hasFilteredSourceRows = () => (props.sourceCount ?? props.hosts.length) > 0;
   const storageBannerScope = useDockerStorageStaleBannerScope();
@@ -207,7 +222,7 @@ export const DockerStorageUsageTable: Component<{
             total={tableState.total()}
             rowNoun="hosts"
             hasActiveFilters={tableState.hasActiveFilters()}
-            onResetFilters={tableState.resetFilters}
+            onResetFilters={canResetFilters() ? resetFilters : undefined}
           />
         </Show>
 
@@ -220,6 +235,11 @@ export const DockerStorageUsageTable: Component<{
               icon={props.emptyIcon}
               title="No storage rows match current filters"
               description="Adjust the search or status filter to see more rows."
+              actions={
+                canResetFilters() ? (
+                  <PlatformTableResetFiltersButton onReset={resetFilters} />
+                ) : undefined
+              }
             />
           }
         >
