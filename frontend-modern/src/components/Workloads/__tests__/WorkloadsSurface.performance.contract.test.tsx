@@ -575,7 +575,8 @@ describe('Workloads performance contract', () => {
         expect(notice).not.toHaveTextContent('other-platform');
         expect(screen.queryByText('No workload inventory available')).not.toBeInTheDocument();
 
-        // A visible warning must not displace the result of the current search.
+        // A visible warning must not displace the result of the current search,
+        // and the compact filtered-empty card provides inline Reset filters recovery.
         fireEvent.click(screen.getByRole('button', { name: 'Search without a match' }));
         expect(screen.queryByTestId('guest-row-readable-guest')).not.toBeInTheDocument();
         const noMatch = screen.getByText('No guests match your search "no-such-guest"');
@@ -583,7 +584,8 @@ describe('Workloads performance contract', () => {
           noMatch.compareDocumentPosition(notice) & Node.DOCUMENT_POSITION_FOLLOWING,
         ).toBeTruthy();
 
-        fireEvent.click(screen.getByRole('button', { name: 'Clear workload search' }));
+        const inlineReset = screen.getByRole('button', { name: 'Reset filters' });
+        fireEvent.click(inlineReset);
         const guest = screen.getByTestId('guest-row-readable-guest');
         setValue({ sources: [value().sources[2]] });
         expect(notice).not.toBeInTheDocument();
@@ -737,6 +739,69 @@ describe('Workloads performance contract', () => {
       expect(document.body).toHaveTextContent(
         'Contact a Pulse administrator to check source credentials, permissions, and collection status.',
       );
+      expect(screen.queryByRole('button', { name: 'Reset filters' })).not.toBeInTheDocument();
+    });
+
+    it('offers inline Reset filters on zero-match filtered empty states and treats cluster filters as active', () => {
+      const onClusterChange = vi.fn();
+      const setSearch = vi.fn();
+      const setStatusMode = vi.fn();
+      render(() => (
+        <Router>
+          <Route
+            path="/"
+            component={() => (
+              <WorkloadsSurface
+                forcedPlatform="vmware-vsphere"
+                forcedViewMode="vm"
+                emptyStateTitle="No vSphere VMs"
+                emptyStateDescription="Check the vCenter connection's collection scope and status in Settings."
+                state={
+                  {
+                    setClearSurfaceRootRef: vi.fn(),
+                    surfaceConnected: () => true,
+                    surfaceInitialDataReceived: () => true,
+                    allGuests: () => [makeGuest(1, { name: 'vm-prod-01', clusterName: 'prod' })],
+                    filteredGuests: () => [],
+                    search: () => '',
+                    setSearch,
+                    viewMode: () => 'vm',
+                    setViewMode: vi.fn(),
+                    statusMode: () => 'all',
+                    setStatusMode,
+                    hostFilterConfig: () => undefined,
+                    platformFilterConfig: () => undefined,
+                    namespaceFilterConfig: () => undefined,
+                    clusterFilterConfig: () => ({
+                      value: 'cluster-empty',
+                      options: [
+                        { value: '', label: 'All clusters' },
+                        { value: 'prod', label: 'prod' },
+                        { value: 'cluster-empty', label: 'cluster-empty' },
+                      ],
+                      onChange: onClusterChange,
+                    }),
+                    containerRuntimeFilterConfig: () => undefined,
+                    workloadsGuestsEmptyState: () => ({
+                      title: 'No guests found',
+                      description: 'No guests match your current filters',
+                    }),
+                    workloadInventoryIssues: () => [],
+                  } as any
+                }
+              />
+            )}
+          />
+        </Router>
+      ));
+
+      expect(screen.getByText('No guests found')).toBeInTheDocument();
+      expect(screen.queryByText('No vSphere VMs')).not.toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Reset filters' }));
+      expect(onClusterChange).toHaveBeenCalledWith('');
+      expect(setSearch).toHaveBeenCalledWith('');
+      expect(setStatusMode).toHaveBeenCalledWith('all');
     });
 
     it('opens workload row drawers inline without route navigation', async () => {

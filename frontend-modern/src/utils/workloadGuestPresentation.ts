@@ -21,34 +21,34 @@ const BACKUP_STATUS_PRESENTATION: Record<
   WorkloadsGuestBackupStatusPresentation
 > = {
   fresh: {
-    color: 'text-green-600 dark:text-green-400',
+    color: 'text-green-700 dark:text-green-300',
     bgColor: 'bg-green-100 dark:bg-green-900/25',
     icon: 'check',
   },
   stale: {
-    color: 'text-yellow-600 dark:text-yellow-400',
+    color: 'text-yellow-700 dark:text-yellow-300',
     bgColor: 'bg-yellow-100 dark:bg-yellow-900/25',
     icon: 'warning',
   },
   overdue: {
-    color: 'text-yellow-600 dark:text-yellow-400',
+    color: 'text-yellow-700 dark:text-yellow-300',
     bgColor: 'bg-yellow-100 dark:bg-yellow-900/25',
     icon: 'warning',
   },
   never: {
     // The legacy key means no completion time in current inventory, not
     // independently established absence of every backup or restore point.
-    color: 'text-yellow-600 dark:text-yellow-400',
+    color: 'text-yellow-700 dark:text-yellow-300',
     bgColor: 'bg-yellow-100 dark:bg-yellow-900/25',
     icon: 'warning',
   },
   unknown: {
-    color: 'text-yellow-600 dark:text-yellow-400',
+    color: 'text-yellow-700 dark:text-yellow-300',
     bgColor: 'bg-yellow-100 dark:bg-yellow-900/25',
     icon: 'warning',
   },
   running: {
-    color: 'text-blue-600 dark:text-blue-400',
+    color: 'text-blue-700 dark:text-blue-300',
     bgColor: 'bg-blue-100 dark:bg-blue-900/25',
     icon: 'running',
   },

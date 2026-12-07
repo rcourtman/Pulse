@@ -726,7 +726,7 @@ describe('guestDrawerModel (branch coverage)', () => {
 
     it('labels a just-completed backup with elapsed time and the green (fresh) class', () => {
       expect(expectPresentation(0)).toStrictEqual({
-        ageClass: 'text-green-600 dark:text-green-400',
+        ageClass: 'text-green-700 dark:text-green-300',
         ageLabel: '0s ago',
         dateLabel: now.toISOString().replace('T', ' ').replace('.000Z', ' UTC'),
         completedAt: now.toISOString(),
@@ -736,7 +736,7 @@ describe('guestDrawerModel (branch coverage)', () => {
     it('labels day 1 as elapsed days', () => {
       const result = expectPresentation(1);
       expect(result.ageLabel).toBe('1d ago');
-      expect(result.ageClass).toBe('text-green-600 dark:text-green-400');
+      expect(result.ageClass).toBe('text-green-700 dark:text-green-300');
     });
 
     it('uses the configured policy to keep a 15-day-old backup green', () => {
@@ -747,19 +747,19 @@ describe('guestDrawerModel (branch coverage)', () => {
         now,
       );
 
-      expect(result.ageClass).toBe('text-green-600 dark:text-green-400');
+      expect(result.ageClass).toBe('text-green-700 dark:text-green-300');
       expect(result.ageLabel).toBe('15d ago');
     });
 
     it('uses the yellow caution class after the fresh threshold', () => {
       const result = expectPresentation(2);
-      expect(result.ageClass).toBe('text-yellow-600 dark:text-yellow-400');
+      expect(result.ageClass).toBe('text-yellow-700 dark:text-yellow-300');
       expect(result.ageLabel).toBe('2d ago');
     });
 
     it('keeps overdue existing backups yellow rather than red', () => {
       const result = expectPresentation(31);
-      expect(result.ageClass).toBe('text-yellow-600 dark:text-yellow-400');
+      expect(result.ageClass).toBe('text-yellow-700 dark:text-yellow-300');
       expect(result.ageLabel).toBe('31d ago');
     });
 
@@ -767,7 +767,7 @@ describe('guestDrawerModel (branch coverage)', () => {
       const lastBackup = backupNDaysAgo(10).getTime();
       const result = getGuestDrawerBackupPresentation(lastBackup, undefined, now);
       expect(result.ageLabel).toBe('10d ago');
-      expect(result.ageClass).toBe('text-yellow-600 dark:text-yellow-400');
+      expect(result.ageClass).toBe('text-yellow-700 dark:text-yellow-300');
       expect(result.dateLabel).toBe(
         new Date(lastBackup).toISOString().replace('T', ' ').replace('.000Z', ' UTC'),
       );

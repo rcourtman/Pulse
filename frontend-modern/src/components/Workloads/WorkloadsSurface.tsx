@@ -4,7 +4,7 @@ import { Portal } from 'solid-js/web';
 
 import { buildInfrastructureWorkspacePath } from '@/components/Settings/infrastructureWorkspaceModel';
 import { EmptyState } from '@/components/shared/EmptyState';
-import { ActionIconButton, ButtonLink } from '@/components/shared/Button';
+import { ActionIconButton, Button, ButtonLink } from '@/components/shared/Button';
 import { InlineNotice } from '@/components/shared/InlineNotice';
 import { TableCard } from '@/components/shared/TableCard';
 import { TableCardHeader } from '@/components/shared/TableCardHeader';
@@ -12,7 +12,11 @@ import { sessionCanReadInfrastructureSettings } from '@/stores/sessionSettingsCa
 import type { ViewMode } from '@/types/workloads';
 import { sourcePlatformScopeMatchesFilter } from '@/utils/sourcePlatforms';
 import { getWorkloadsNoInventoryState } from '@/utils/workloadEmptyStatePresentation';
-import { DEFAULT_WORKLOADS_VIEW_MODE, hasActiveWorkloadsFilters } from './workloadsFilterModel';
+import {
+  DEFAULT_WORKLOADS_STATUS_MODE,
+  DEFAULT_WORKLOADS_VIEW_MODE,
+  hasActiveWorkloadsFilters,
+} from './workloadsFilterModel';
 import { WorkloadsTable } from './WorkloadsTable';
 import { WorkloadWebLinksAction } from './WorkloadWebLinksAction';
 import type { WorkloadInventorySourceIssue } from './workloadInventorySourceIssues';
@@ -93,8 +97,25 @@ export function WorkloadsSurface(props: WorkloadsSurfaceProps) {
       hostFilterValue: state.hostFilterConfig()?.value,
       platformFilterValue: state.platformFilterConfig()?.value,
       namespaceFilterValue: state.namespaceFilterConfig()?.value,
+      clusterFilterValue: state.clusterFilterConfig?.()?.value,
       containerRuntimeFilterValue: state.containerRuntimeFilterConfig()?.value,
     });
+  const handleResetFilters = () => {
+    if (state.resetFilters) {
+      state.resetFilters();
+      return;
+    }
+    state.setSearch?.('');
+    if (props.forcedViewMode === undefined) {
+      state.setViewMode?.(DEFAULT_WORKLOADS_VIEW_MODE);
+    }
+    state.setStatusMode?.(DEFAULT_WORKLOADS_STATUS_MODE);
+    state.hostFilterConfig?.()?.onChange('');
+    state.platformFilterConfig?.()?.onChange('');
+    state.namespaceFilterConfig?.()?.onChange('');
+    state.clusterFilterConfig?.()?.onChange('');
+    state.containerRuntimeFilterConfig?.()?.onChange('');
+  };
   const tableOnlyEmptyState = createMemo<TableOnlyEmptyState>(() => {
     if (tableOnlyFiltersActive()) {
       return state.workloadsGuestsEmptyState();
@@ -143,11 +164,18 @@ export function WorkloadsSurface(props: WorkloadsSurfaceProps) {
         <Show when={tableReady() && compactFilteredEmpty()}>
           <TableCard>
             <TableCardHeader title={props.tableTitle} />
-            <div class="space-y-0.5 px-3 py-2">
-              <h3 class="text-sm font-semibold text-base-content">{tableOnlyEmptyState().title}</h3>
-              <p class="wrap-anywhere text-sm leading-5 text-muted">
-                {tableOnlyEmptyState().description}
-              </p>
+            <div class="flex flex-wrap items-center justify-between gap-3 px-3 py-2">
+              <div class="min-w-0 space-y-0.5">
+                <h3 class="text-sm font-semibold text-base-content">
+                  {tableOnlyEmptyState().title}
+                </h3>
+                <p class="wrap-anywhere text-sm leading-5 text-muted">
+                  {tableOnlyEmptyState().description}
+                </p>
+              </div>
+              <Button variant="secondary" size="sm" onClick={handleResetFilters}>
+                Reset filters
+              </Button>
             </div>
           </TableCard>
         </Show>
@@ -251,6 +279,11 @@ export function WorkloadsSurface(props: WorkloadsSurfaceProps) {
                   <>
                     <Show when={emptyInventoryIssues().length > 0}>
                       <WorkloadInventoryIssueList issues={emptyInventoryIssues()} />
+                    </Show>
+                    <Show when={tableOnlyFiltersActive()}>
+                      <Button variant="secondary" size="sm" onClick={handleResetFilters}>
+                        Reset filters
+                      </Button>
                     </Show>
                     <Show when={tableOnlyEmptyState().actionLabel}>
                       <ButtonLink
