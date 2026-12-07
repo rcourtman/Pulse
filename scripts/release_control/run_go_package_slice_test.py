@@ -183,14 +183,59 @@ sys.exit(int(os.environ.get('ORDINARY_EXIT' if ordinary else 'TEST_EXIT','0')))
 ''')
         go.chmod(0o700)
 
-    def execute(self, package="internal/monitoring", index=0, **overrides):
+    def execute(self, package="internal/monitoring", index=0, *, count=2, **overrides):
         target = self.root / "result"
         env = {**os.environ, "PATH": str(self.root) + ":" + os.environ["PATH"],
                "CALLS": str(self.root / "calls"), **overrides}
         result = subprocess.run(
-            ["python3", str(RUNNER), "--package", package, "--index", str(index),
+            ["python3", str(RUNNER), "--package", package, "--index", str(index), "--count", str(count),
              "--output", str(target)], env=env, capture_output=True, text=True, timeout=20)
         return result, target
+
+    def test_three_way_monitoring_uses_its_measured_schedule_and_keeps_all_roots(self):
+        def heavy_root(lines):
+            return max((line.split() for line in lines
+                        if line and not line.startswith(("#", "DEFAULT_WEIGHT"))),
+                       key=lambda fields: float(fields[1]))[0]
+
+        for package in runner.PACKAGES:
+            weights = runner.WEIGHTS[package]
+            lines = weights.read_text().splitlines()
+            profile = "default"
+            if package == "internal/monitoring":
+                profile = "three-way-pr"
+                lines = [line.removeprefix(runner.PR_WEIGHT_PREFIX) for line in lines
+                         if line.startswith(runner.PR_WEIGHT_PREFIX)]
+            names = [heavy_root(lines), *[f"TestNewUnmeasured{i}" for i in range(6)]]
+            pieces = []
+            for index in range(3):
+                result, target = self.execute(package, index, count=3,
+                                              SOURCE_NAMES=json.dumps(names),
+                                              DEFAULT_WEIGHT="99999")
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                receipt = json.loads((target / "receipt.json").read_text())
+                self.assertEqual(receipt["weights"], str(weights.relative_to(ROOT)))
+                self.assertEqual(receipt["weight_profile"], profile)
+                self.assertEqual((receipt["test_exit"], receipt["recorder_exit"]), (0, 0))
+                pieces.append((target / "selected.tests").read_text().splitlines())
+            self.assertEqual(pieces[0], names[:1])
+            self.assertTrue(all(pieces))
+            self.assertEqual([name for piece in pieces for name in piece], names)
+
+    def test_two_way_monitoring_ignores_pr_weights_and_missing_pr_profile_cannot_pass(self):
+        weights = self.root / "fixture-weights.txt"
+        names = ["TestFirst", "TestSecond", "TestThird", "TestFourth"]
+        weights.write_text("DEFAULT_WEIGHT 1\n# PR_WEIGHT DEFAULT_WEIGHT 1\n"
+                           "# PR_WEIGHT TestFirst 100\n")
+        package = "internal/monitoring"
+        with patch.dict(runner.WEIGHTS, {package: weights}):
+            self.assertEqual(runner.select_for_package(names, 0, package, 2),
+                             (names[:2], "default"))
+            self.assertEqual(runner.select_for_package(names, 0, package, 3),
+                             (names[:1], "three-way-pr"))
+            weights.write_text("DEFAULT_WEIGHT 1\n")
+            with self.assertRaisesRegex(ValueError, "three-way monitoring weights have no default"):
+                runner.select_for_package(names, 0, package, 3)
 
     def test_actual_command_runs_all_fixed_package_slices_through_recorder(self):
         for package in runner.PACKAGES:

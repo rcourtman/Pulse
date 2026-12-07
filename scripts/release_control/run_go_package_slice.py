@@ -17,6 +17,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+import tempfile
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -28,6 +29,7 @@ WEIGHTS = {
     package: ROOT / f"scripts/release_control/{package.rsplit('/', 1)[-1]}-test-seconds.txt"
     for package in PACKAGES
 }
+PR_WEIGHT_PREFIX = "# PR_WEIGHT "
 
 
 def source_tests(output: str) -> list[str]:
@@ -70,6 +72,22 @@ def test_filter(names: list[str], selected: list[str]) -> list[str]:
     return [flag, value]
 
 
+def select_for_package(names: list[str], index: int, package: str, count: int) -> tuple[list[str], str]:
+    weights = WEIGHTS[package]
+    if package != "internal/monitoring" or count != 3:
+        return select(names, index, weights, count), "default"
+    # The PR tail has a different balance from the two-way push/patch jobs.
+    # The shared table's commented profile leaves the legacy schedule intact.
+    lines = [line.removeprefix(PR_WEIGHT_PREFIX) for line in weights.read_text().splitlines()
+             if line.startswith(PR_WEIGHT_PREFIX)]
+    if not lines or not lines[0].startswith("DEFAULT_WEIGHT "):
+        raise ValueError("three-way monitoring weights have no default")
+    with tempfile.TemporaryDirectory(prefix="monitoring-pr-weights-") as temporary:
+        profile = Path(temporary) / weights.name
+        profile.write_text("\n".join(lines) + "\n")
+        return select(names, index, profile, count), "three-way-pr"
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--package", choices=PACKAGES, required=True)
@@ -96,8 +114,7 @@ def main() -> int:
         return listing.returncode
     try:
         names = source_tests(listing.stdout)
-        weights = WEIGHTS[args.package]
-        selected = select(names, args.index, weights, args.count)
+        selected, weight_profile = select_for_package(names, args.index, args.package, args.count)
         filters = test_filter(names, selected)
     except (OSError, ValueError, subprocess.CalledProcessError) as error:
         print(f"Backend slice selection failed: {error}", file=sys.stderr)
@@ -121,7 +138,8 @@ def main() -> int:
         test_exit = process.wait()
     receipt = {"package": MODULE + args.package, "index": args.index, "count": args.count,
                "listed_roots": len(names), "selected_roots": len(selected),
-               "weights": str(weights.relative_to(ROOT)),
+               "weights": str(WEIGHTS[args.package].relative_to(ROOT)),
+               "weight_profile": weight_profile,
                "test_exit": test_exit, "recorder_exit": recorded.returncode}
     (args.output / "receipt.json").write_text(json.dumps(receipt, indent=2) + "\n")
     print(json.dumps(receipt), flush=True)
