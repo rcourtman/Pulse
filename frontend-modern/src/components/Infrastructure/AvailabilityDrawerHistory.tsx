@@ -5,6 +5,7 @@ import {
   createMemo,
   createSignal,
   createUniqueId,
+  onCleanup,
   type Component,
 } from 'solid-js';
 import ActivityIcon from 'lucide-solid/icons/activity';
@@ -18,6 +19,9 @@ import {
 import { Button } from '@/components/shared/Button';
 import { FilterSegmentedControl } from '@/components/shared/FilterToolbar';
 import { InfoCardFrame } from '@/components/shared/InfoCardFrame';
+import { InlineNotice } from '@/components/shared/InlineNotice';
+import { eventBus } from '@/stores/events';
+import { getAPIReadAccessErrorMessage } from '@/utils/apiAccessError';
 import {
   AVAILABILITY_HISTORY_RANGE_OPTIONS,
   AVAILABILITY_STATE_PRESENTATION,
@@ -201,21 +205,47 @@ const AvailabilityDrawerHistory: Component<AvailabilityDrawerHistoryProps> = (pr
   const [error, setError] = createSignal<string | null>(null);
   const [activeIndex, setActiveIndex] = createSignal<number | null>(null);
   const [reloadTick, setReloadTick] = createSignal(0);
+  const [orgVersion, setOrgVersion] = createSignal(0);
+
+  const unsubscribeOrg = eventBus.on('org_switched', () => {
+    setOrgVersion((n) => n + 1);
+  });
+  onCleanup(unsubscribeOrg);
 
   let requestSeq = 0;
+  let loadedScope: string | null = null;
+  let pointerFocusing = false;
 
   createEffect(() => {
     const targetId = props.targetId.trim();
     const activeRange = range();
     const enabled = props.enabled !== false;
+    const org = orgVersion();
     void reloadTick();
 
-    if (!enabled || !targetId) return;
+    const scope = targetId ? `${org}:${targetId}` : null;
+    if (scope !== loadedScope) {
+      loadedScope = scope;
+      setHistory(null);
+      setError(null);
+      setActiveIndex(null);
+    }
+
+    if (!enabled || !targetId) {
+      setLoading(false);
+      return;
+    }
 
     const seq = ++requestSeq;
     setLoading(true);
     setError(null);
     setActiveIndex(null);
+
+    onCleanup(() => {
+      if (seq === requestSeq) {
+        requestSeq += 1;
+      }
+    });
 
     void AvailabilityHistoryAPI.batch([targetId], activeRange)
       .then((response) => {
@@ -234,7 +264,12 @@ const AvailabilityDrawerHistory: Component<AvailabilityDrawerHistoryProps> = (pr
       .catch((err) => {
         if (seq !== requestSeq) return;
         setHistory(null);
-        setError(err instanceof Error ? err.message : 'Could not load availability history.');
+        setError(
+          getAPIReadAccessErrorMessage(err) ??
+            (err instanceof Error && err.message.trim()
+              ? err.message
+              : 'Could not load availability history.'),
+        );
       })
       .finally(() => {
         if (seq !== requestSeq) return;
@@ -356,6 +391,17 @@ const AvailabilityDrawerHistory: Component<AvailabilityDrawerHistoryProps> = (pr
     setActiveIndex(Math.max(0, Math.min(list.length - 1, idx)));
   };
 
+  const handleTimelineFocus = () => {
+    if (pointerFocusing) {
+      pointerFocusing = false;
+      return;
+    }
+    const count = buckets().length;
+    if (count > 0 && activeIndex() === null) {
+      setActiveIndex(count - 1);
+    }
+  };
+
   const handleTimelineKeyDown = (event: KeyboardEvent) => {
     const count = buckets().length;
     if (count === 0) return;
@@ -367,17 +413,45 @@ const AvailabilityDrawerHistory: Component<AvailabilityDrawerHistoryProps> = (pr
       event.preventDefault();
       const current = activeIndex();
       setActiveIndex(current === null ? count - 1 : Math.max(0, current - 1));
+    } else if (event.key === 'Home') {
+      event.preventDefault();
+      setActiveIndex(0);
+    } else if (event.key === 'End') {
+      event.preventDefault();
+      setActiveIndex(count - 1);
     } else if (event.key === 'Escape') {
       setActiveIndex(null);
     }
   };
 
+  const activeIntervalAnnouncement = createMemo(() => {
+    const item = activeBucket();
+    if (!item) return '';
+    const pres = AVAILABILITY_STATE_PRESENTATION[item.state];
+    const parts = [formatBucketTimestamp(item.bucket.start, range()), pres.label];
+    if (item.bucket.unreachableSeconds > 0) {
+      parts.push(`${formatAvailabilityDurationSeconds(item.bucket.unreachableSeconds)} down`);
+    }
+    const lat = item.bucket.latencyMillis;
+    if (lat && Number.isFinite(lat.average)) {
+      parts.push(`${Math.round(lat.average)} ms`);
+    }
+    if (item.hasRevision) {
+      parts.push('Config changed');
+    }
+    return parts.filter(Boolean).join(', ');
+  });
+
   return (
     <section
       data-testid="availability-drawer-history"
       aria-label="Availability history"
+      aria-busy={loading() ? 'true' : undefined}
       class="space-y-2.5"
     >
+      <div class="sr-only" aria-live="polite" aria-atomic="true">
+        {activeIntervalAnnouncement()}
+      </div>
       <div class="flex flex-wrap items-center justify-between gap-2">
         <div class="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs">
           <Show when={uptimeHeadline()}>
@@ -403,6 +477,11 @@ const AvailabilityDrawerHistory: Component<AvailabilityDrawerHistoryProps> = (pr
                 ms)
               </span>
             )}
+          </Show>
+          <Show when={loading() && history() !== null}>
+            <span role="status" class="text-muted">
+              Updating…
+            </span>
           </Show>
         </div>
 
@@ -433,19 +512,25 @@ const AvailabilityDrawerHistory: Component<AvailabilityDrawerHistoryProps> = (pr
         <Show
           when={!error()}
           fallback={
-            <InfoCardFrame data-testid="availability-drawer-history-error">
-              <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
-                <span class="text-muted">{error()}</span>
+            <InlineNotice
+              tone="warning"
+              role="alert"
+              data-testid="availability-drawer-history-error"
+            >
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <span class="wrap-break-word">{error()}</span>
                 <Button
                   type="button"
-                  variant="outline"
-                  size="xs"
+                  variant="secondary"
+                  size="sm"
+                  class="min-h-11 shrink-0 sm:min-h-0"
+                  disabled={loading()}
                   onClick={() => setReloadTick((n) => n + 1)}
                 >
                   Retry
                 </Button>
               </div>
-            </InfoCardFrame>
+            </InlineNotice>
           }
         >
           <Show
@@ -481,14 +566,16 @@ const AvailabilityDrawerHistory: Component<AvailabilityDrawerHistoryProps> = (pr
                       }
                     >
                       {(item) => {
-                        const pres = AVAILABILITY_STATE_PRESENTATION[item().state];
-                        const lat = item().bucket.latencyMillis;
+                        const pres = () => AVAILABILITY_STATE_PRESENTATION[item().state];
+                        const lat = () => item().bucket.latencyMillis;
                         return (
                           <span class="flex flex-wrap items-center gap-x-1.5">
                             <span class="text-muted">
                               {formatBucketTimestamp(item().bucket.start, range())}
                             </span>
-                            <span class={`font-medium ${pres.textClassName}`}>{pres.label}</span>
+                            <span class={`font-medium ${pres().textClassName}`}>
+                              {pres().label}
+                            </span>
                             <Show when={item().bucket.unreachableSeconds > 0}>
                               <span class="text-rose-700 dark:text-rose-300">
                                 (
@@ -498,8 +585,8 @@ const AvailabilityDrawerHistory: Component<AvailabilityDrawerHistoryProps> = (pr
                                 down)
                               </span>
                             </Show>
-                            <Show when={lat && Number.isFinite(lat.average)}>
-                              <span class="text-muted">{Math.round(lat!.average)} ms</span>
+                            <Show when={lat() && Number.isFinite(lat()!.average)}>
+                              <span class="text-muted">{Math.round(lat()!.average)} ms</span>
                             </Show>
                             <Show when={item().hasRevision}>
                               <span class="text-sky-700 dark:text-sky-300">Config changed</span>
@@ -515,11 +602,15 @@ const AvailabilityDrawerHistory: Component<AvailabilityDrawerHistoryProps> = (pr
                   <div
                     role="group"
                     tabIndex={0}
-                    aria-label={`Availability status timeline for the last ${rangeMeta().windowPhrase}. Use left and right arrow keys to inspect intervals.`}
+                    aria-label={`Availability status timeline for the last ${rangeMeta().windowPhrase}. Use left and right arrow keys, Home, and End to inspect intervals.`}
+                    onPointerDown={() => {
+                      pointerFocusing = true;
+                    }}
+                    onFocus={handleTimelineFocus}
                     onKeyDown={handleTimelineKeyDown}
                     onPointerLeave={() => setActiveIndex(null)}
                     onBlur={() => setActiveIndex(null)}
-                    class="flex h-12 w-full items-stretch gap-px rounded-sm bg-page p-0.5 focus:outline-hidden focus:ring-2 focus:ring-blue-500/50"
+                    class="flex h-12 w-full items-stretch gap-px rounded-sm bg-page p-0.5 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500"
                   >
                     <For each={buckets()}>
                       {(bucket, index) => {
@@ -530,6 +621,8 @@ const AvailabilityDrawerHistory: Component<AvailabilityDrawerHistoryProps> = (pr
                         return (
                           <div
                             onPointerEnter={() => setActiveIndex(index())}
+                            onPointerDown={() => setActiveIndex(index())}
+                            onClick={() => setActiveIndex(index())}
                             class={`relative min-w-px flex-1 rounded-[1px] transition-opacity ${pres().className} ${
                               activeIndex() !== null && !isSelected() ? 'opacity-55' : 'opacity-100'
                             } ${isSelected() ? 'ring-1 ring-base-content/70' : ''}`}
@@ -556,24 +649,39 @@ const AvailabilityDrawerHistory: Component<AvailabilityDrawerHistoryProps> = (pr
 
                 <div class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-border/60 pt-2 text-[10px] text-muted">
                   <span class="inline-flex items-center gap-1">
-                    <span class="h-2 w-2 rounded-[1px] bg-emerald-500 dark:bg-emerald-400" />
+                    <span
+                      aria-hidden="true"
+                      class="h-2 w-2 rounded-[1px] bg-emerald-500 dark:bg-emerald-400"
+                    />
                     Reachable
                   </span>
                   <span class="inline-flex items-center gap-1">
-                    <span class="h-2 w-2 rounded-[1px] bg-rose-500 dark:bg-rose-400" />
+                    <span
+                      aria-hidden="true"
+                      class="h-2 w-2 rounded-[1px] bg-rose-500 dark:bg-rose-400"
+                    />
                     Unreachable
                   </span>
                   <span class="inline-flex items-center gap-1">
-                    <span class="h-2 w-2 rounded-[1px] bg-amber-400 dark:bg-amber-300" />
+                    <span
+                      aria-hidden="true"
+                      class="h-2 w-2 rounded-[1px] bg-amber-400 dark:bg-amber-300"
+                    />
                     Indeterminate
                   </span>
                   <span class="inline-flex items-center gap-1">
-                    <span class="h-2 w-2 rounded-[1px] bg-slate-300 dark:bg-slate-600" />
+                    <span
+                      aria-hidden="true"
+                      class="h-2 w-2 rounded-[1px] bg-slate-300 dark:bg-slate-600"
+                    />
                     Unknown
                   </span>
                   <Show when={revisionBucketIndices().size > 0}>
                     <span class="inline-flex items-center gap-1">
-                      <span class="h-1.5 w-2 rounded-full bg-sky-500 dark:bg-sky-300" />
+                      <span
+                        aria-hidden="true"
+                        class="h-1.5 w-2 rounded-full bg-sky-500 dark:bg-sky-300"
+                      />
                       Config changed
                     </span>
                   </Show>
@@ -628,11 +736,19 @@ const AvailabilityDrawerHistory: Component<AvailabilityDrawerHistoryProps> = (pr
 
                   <svg
                     viewBox={`0 0 ${CHART_WIDTH} ${CHART_HEIGHT}`}
-                    class="h-28 w-full select-none overflow-visible"
+                    class="h-28 w-full select-none overflow-visible rounded-xs focus:outline-hidden focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500"
                     role="img"
-                    aria-label={`Response time trend over the last ${rangeMeta().windowPhrase}`}
+                    tabIndex={0}
+                    aria-label={`Response time trend over the last ${rangeMeta().windowPhrase}. Use left and right arrow keys, Home, and End to inspect intervals.`}
+                    onPointerDown={(event) => {
+                      pointerFocusing = true;
+                      handleSvgPointerMove(event);
+                    }}
+                    onFocus={handleTimelineFocus}
+                    onKeyDown={handleTimelineKeyDown}
                     onPointerMove={handleSvgPointerMove}
                     onPointerLeave={() => setActiveIndex(null)}
+                    onBlur={() => setActiveIndex(null)}
                   >
                     <defs>
                       <linearGradient

@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Resource } from '@/types/resource';
 import type { ProbeAgentOption } from '@/utils/availabilityProbeAgents';
 import { AvailabilityHistoryAPI } from '@/api/availabilityHistory';
+import { eventBus } from '@/stores/events';
 import { AvailabilityChecksTable, resolveAvailabilityChecksView } from '../AvailabilityChecksTable';
 
 vi.mock('@/contexts/appRuntime', async (importOriginal) => ({
@@ -758,5 +759,59 @@ describe('AvailabilityChecksTable', () => {
         '[data-availability-check-row="availability:mock-availability-mqtt-meter"]',
       ),
     ).toBeInTheDocument();
+  });
+
+  it('surfaces table history load failures with role="alert", Retry recovery, and org-switch refresh', async () => {
+    const batchMock = vi.mocked(AvailabilityHistoryAPI.batch);
+    batchMock.mockClear();
+    batchMock
+      .mockRejectedValueOnce(new Error('History store offline'))
+      .mockResolvedValueOnce({
+        targets: [
+          {
+            targetId: 'mock-availability-mqtt-meter',
+            summary: {
+              reachableSeconds: 85_000,
+              unreachableSeconds: 1_400,
+              indeterminateSeconds: 0,
+              unknownSeconds: 0,
+              coveragePercent: 100,
+              availabilityPercent: 98.4,
+            },
+          },
+        ],
+      } as never)
+      .mockResolvedValueOnce({
+        targets: [
+          {
+            targetId: 'mock-availability-mqtt-meter',
+            summary: {
+              reachableSeconds: 86_400,
+              unreachableSeconds: 0,
+              indeterminateSeconds: 0,
+              unknownSeconds: 0,
+              coveragePercent: 100,
+              availabilityPercent: 100,
+            },
+          },
+        ],
+      } as never);
+
+    renderTable([availabilityResource()]);
+
+    const alert = await screen.findByTestId('availability-table-history-error');
+    expect(alert).toHaveAttribute('role', 'alert');
+    expect(alert).toHaveTextContent('History unavailable. Current health is unchanged.');
+
+    const retryBtn = screen.getByRole('button', { name: 'Retry' });
+    expect(retryBtn).toHaveClass('min-h-11', 'sm:min-h-0');
+    fireEvent.click(retryBtn);
+
+    expect(await screen.findByText('98.4%')).toBeInTheDocument();
+    expect(screen.queryByTestId('availability-table-history-error')).not.toBeInTheDocument();
+
+    eventBus.emit('org_switched', 'org-b');
+    expect(await screen.findByText('100%')).toBeInTheDocument();
+    expect(batchMock).toHaveBeenCalledTimes(3);
   });
 });

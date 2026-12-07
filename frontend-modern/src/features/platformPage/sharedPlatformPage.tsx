@@ -1131,9 +1131,14 @@ export function PlatformErrorState(props: {
 }) {
   return (
     <TableCard>
-      <div class="p-6">
+      <div class="p-6" role="alert">
         <EmptyState
-          icon={<TriangleAlertIcon class="h-6 w-6 text-slate-400" />}
+          icon={
+            <TriangleAlertIcon
+              class="h-6 w-6 text-amber-700 dark:text-amber-300"
+              aria-hidden="true"
+            />
+          }
           headingLevel={2}
           title={props.title}
           description={props.description}
@@ -1141,7 +1146,7 @@ export function PlatformErrorState(props: {
             <button
               type="button"
               onClick={props.onRefresh}
-              class="inline-flex min-h-10 items-center rounded-md border border-border px-3 py-2 text-sm font-medium hover:bg-surface-hover"
+              class="inline-flex min-h-11 items-center rounded-md border border-border px-3 py-2 text-sm font-medium text-base-content hover:bg-surface-hover focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 sm:min-h-10"
             >
               Refresh
             </button>

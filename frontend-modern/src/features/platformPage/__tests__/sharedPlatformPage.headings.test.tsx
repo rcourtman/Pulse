@@ -40,7 +40,14 @@ describe('platform page heading outline', () => {
       screen.getByRole('heading', { level: 2, name: 'Kubernetes data unavailable' }),
     ).toBeVisible();
     expect(screen.queryAllByRole('heading', { level: 3 })).toHaveLength(0);
-    screen.getByRole('button', { name: 'Refresh' }).click();
+    const alert = screen.getByRole('alert');
+    expect(alert).toHaveTextContent('Kubernetes data unavailable');
+    const icon = alert.querySelector('svg');
+    expect(icon).toHaveAttribute('aria-hidden', 'true');
+    expect(icon).toHaveClass('text-amber-700', 'dark:text-amber-300');
+    const refreshBtn = screen.getByRole('button', { name: 'Refresh' });
+    expect(refreshBtn).toHaveClass('min-h-11', 'sm:min-h-10');
+    refreshBtn.click();
     expect(onRefresh).toHaveBeenCalledOnce();
   });
 });
