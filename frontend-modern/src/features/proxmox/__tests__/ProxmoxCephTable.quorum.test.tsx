@@ -86,11 +86,11 @@ describe('ProxmoxCephTable monitor evidence', () => {
     expect(healthyRow.textContent).not.toContain('MON 3 · MGR 2');
 
     const degradedRow = screen.getByText('ceph-degraded').closest('tr')!;
-    expect(within(degradedRow).getByText('2/3 running')).toHaveClass('text-amber-600');
-    expect(within(degradedRow).getByText('MDS 1/2')).toHaveClass('text-amber-600');
+    expect(within(degradedRow).getByText('2/3 running')).toHaveClass('text-amber-700');
+    expect(within(degradedRow).getByText('MDS 1/2')).toHaveClass('text-amber-700');
 
     const criticalRow = screen.getByText('ceph-critical').closest('tr')!;
-    expect(within(criticalRow).getByText('1/3 running')).toHaveClass('text-amber-600');
+    expect(within(criticalRow).getByText('1/3 running')).toHaveClass('text-amber-700');
     expect(within(criticalRow).getByText('MGR 0/2')).toHaveClass('text-red-600');
     expect(within(criticalRow).getByText('Native MON_DOWN check')).toBeInTheDocument();
     const stoppedRow = screen.getByText('ceph-stopped').closest('tr')!;

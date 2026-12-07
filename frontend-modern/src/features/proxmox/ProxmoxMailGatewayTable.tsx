@@ -1,4 +1,5 @@
 import { For, Show, createMemo, type Component, type JSX } from 'solid-js';
+import { Button } from '@/components/shared/Button';
 import { InlineNotice } from '@/components/shared/InlineNotice';
 import { StatusDot } from '@/components/shared/StatusDot';
 import { TableCell, TableHead, TableRow } from '@/components/shared/Table';
@@ -152,7 +153,7 @@ const AlertedMetric: Component<{
     <span
       class={`font-semibold ${
         props.alerts.some((alert) => alert.level === 'critical')
-          ? 'text-red-600 dark:text-red-300'
+          ? 'text-red-700 dark:text-red-300'
           : 'text-amber-700 dark:text-amber-300'
       }`}
       title={props.alerts.map((alert) => alert.message).join('\n')}
@@ -377,6 +378,8 @@ export const ProxmoxMailGatewayTable: Component<{
           visible={tableState.visible()}
           total={tableState.total()}
           rowNoun="instances"
+          hasActiveFilters={tableState.hasActiveFilters()}
+          onResetFilters={tableState.resetFilters}
         />
 
         <Show
@@ -385,6 +388,11 @@ export const ProxmoxMailGatewayTable: Component<{
             <PlatformTableEmptyState
               title="No instances match current filters"
               description="Adjust the search or status filter to see more instances."
+              actions={
+                <Button variant="secondary" size="sm" onClick={tableState.resetFilters}>
+                  Reset filters
+                </Button>
+              }
             />
           }
         >

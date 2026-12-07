@@ -181,7 +181,7 @@ describe('ProxmoxMailGatewayTable open alerts', () => {
     ));
 
     const queue = document.querySelector('[data-mail-gateway-alert-column="queue"]');
-    expect(queue?.className).toContain('text-red-600');
+    expect(queue?.className).toContain('text-red-700');
     const row = queue?.closest('tr');
     expect(row?.querySelector('[class*="bg-red"]')).not.toBeNull();
   });
@@ -418,5 +418,27 @@ describe('ProxmoxMailGatewayTable metrics reconciliation and degradation context
     const context = await screen.findByTestId('pmg-drawer-degradation-context');
     expect(context).toHaveTextContent('Why degraded:');
     expect(context).toHaveTextContent('7 deferred');
+  });
+
+  it('offers toolbar Clear filters and empty-state Reset filters recovery', async () => {
+    render(() => (
+      <ProxmoxMailGatewayTable
+        resources={[
+          gateway('pmg-unified-eu', 'mail-gateway-eu', 'pmg-main'),
+          gateway('pmg-unified-us', 'mail-gateway-us', 'pmg-edge'),
+        ]}
+        emptyTitle="No gateways"
+        emptyDescription="No gateways"
+      />
+    ));
+
+    const search = screen.getByPlaceholderText('Search Mail Gateways');
+    await fireEvent.input(search, { target: { value: 'missing-gateway' } });
+    expect(screen.getByText('No instances match current filters')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Clear filters' })).toBeVisible();
+    await fireEvent.click(screen.getByRole('button', { name: 'Reset filters' }));
+    expect(screen.getByText('mail-gateway-eu')).toBeVisible();
+    expect(screen.getByText('mail-gateway-us')).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Clear filters' })).toBeNull();
   });
 });

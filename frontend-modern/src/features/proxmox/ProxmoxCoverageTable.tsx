@@ -9,6 +9,7 @@ import {
   type JSX,
 } from 'solid-js';
 
+import { Button } from '@/components/shared/Button';
 import {
   InlineDetailPanel,
   DetailSectionTable,
@@ -128,7 +129,7 @@ function CoverageAgeFallback(props: {
         : props.emptyTitle;
   return (
     <span
-      class={unknown() ? 'font-semibold text-amber-600 dark:text-amber-300' : 'text-muted'}
+      class={unknown() ? 'font-semibold text-amber-700 dark:text-amber-300' : 'text-muted'}
       classList={{ 'text-[10px]': unknown() && props.compact }}
       title={title()}
       aria-label={unknown() ? `Unknown age. ${title()}` : undefined}
@@ -155,7 +156,7 @@ const coveragePostureVariant = (
 // pattern in the Replication table.
 const statusWordToneClass = (variant: StatusIndicatorVariant): string => {
   if (variant === 'danger') return 'text-red-600 dark:text-red-300';
-  if (variant === 'warning') return 'text-amber-600 dark:text-amber-300';
+  if (variant === 'warning') return 'text-amber-700 dark:text-amber-300';
   return 'text-base-content';
 };
 
@@ -656,6 +657,8 @@ export function ProxmoxCoverageTable(props: {
   retainInspectionFocus?: (content: HTMLElement) => void;
   /** Backend-authoritative stale PVE/PBS notice affecting this workload row. */
   staleNoticeForRow?: (row: WorkloadCoverageRow) => BackupStaleNotice | null;
+  /** Resets active parent filters directly from the zero-match empty state. */
+  onResetFilters?: () => void;
 }) {
   const [evidenceLimit, setEvidenceLimit] = createSignal(COVERAGE_RESTORE_EVIDENCE_PAGE_SIZE);
   // There is one open workload. Keep its deliberate preview expansion across
@@ -744,6 +747,13 @@ export function ProxmoxCoverageTable(props: {
             !props.hasAnyRows
               ? props.emptyDescription
               : 'Adjust the search or filters to see more workloads.'
+          }
+          actions={
+            props.hasAnyRows && props.onResetFilters ? (
+              <Button variant="secondary" size="sm" onClick={props.onResetFilters}>
+                Reset filters
+              </Button>
+            ) : undefined
           }
         />
       }
@@ -1086,7 +1096,7 @@ export function ProxmoxCoverageTable(props: {
                                         title={TASK_ORDER_NOTICE}
                                       >
                                         <StatusDot size="sm" variant="warning" ariaHidden />
-                                        <span class="text-amber-600 dark:text-amber-300">
+                                        <span class="text-amber-700 dark:text-amber-300">
                                           <span class="sr-only">Latest task: </span>Unknown
                                         </span>
                                       </div>

@@ -88,10 +88,10 @@ export const getBackupWorkloadDisclosureLabel = (workload: WorkloadReference): s
 };
 
 const recoveryAgeClassByBand: Record<RecoveryAgeBand, string> = {
-  current: 'text-emerald-600 dark:text-emerald-300',
-  aging: 'text-amber-600 dark:text-amber-300',
+  current: 'text-emerald-700 dark:text-emerald-300',
+  aging: 'text-amber-700 dark:text-amber-300',
   stale: 'text-red-600 dark:text-red-300',
-  unknown: 'text-amber-600 dark:text-amber-300',
+  unknown: 'text-amber-700 dark:text-amber-300',
 };
 
 const recoveryAgeTitleByBand: Record<RecoveryAgeBand, string> = {

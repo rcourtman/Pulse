@@ -449,4 +449,42 @@ describe('ProxmoxReplicationTable relative times', () => {
     expect(detail('Next sync')).toHaveClass('text-rose-700');
     expect(screen.getByText('Last synced 2h ago · next sync 1h overdue')).toBeInTheDocument();
   });
+
+  it('exposes toolbar Clear filters and empty-state Reset filters with AA status contrast', async () => {
+    renderInRouter(() => (
+      <ProxmoxReplicationTable
+        jobs={[
+          replicationJob({ id: 'rep-ok', jobId: '100-0', guestName: 'web', lastSyncStatus: 'ok' }),
+          replicationJob({
+            id: 'rep-pending',
+            jobId: '101-0',
+            guestId: 101,
+            guestName: 'queue-worker',
+            lastSyncStatus: 'pending',
+          }),
+        ]}
+        error={undefined}
+        onRetry={() => undefined}
+        emptyIcon={<span />}
+        emptyTitle="No replication jobs"
+        emptyDescription="Replication jobs appear here."
+      />
+    ));
+
+    expect(within(screen.getByText('100 (web)').closest('tr')!).getByText('Healthy')).toHaveClass(
+      'text-emerald-700',
+    );
+    expect(
+      within(screen.getByText('101 (queue-worker)').closest('tr')!).getByText('Pending'),
+    ).toHaveClass('text-amber-700');
+
+    const search = screen.getByPlaceholderText('Search jobs, guests, nodes');
+    await fireEvent.input(search, { target: { value: 'no-matching-job' } });
+    expect(screen.getByText('No replication jobs match current filters')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Clear filters' })).toBeVisible();
+    await fireEvent.click(screen.getByRole('button', { name: 'Reset filters' }));
+    expect(screen.getByText('100 (web)')).toBeVisible();
+    expect(screen.getByText('101 (queue-worker)')).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Clear filters' })).toBeNull();
+  });
 });

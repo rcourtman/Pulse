@@ -151,7 +151,7 @@ describe('classifyTaskStatus — uncovered branches', () => {
     expect(classifyTaskStatus('completed')).toStrictEqual({
       variant: 'success',
       label: 'OK',
-      toneClass: 'text-emerald-600 dark:text-emerald-300',
+      toneClass: 'text-emerald-700 dark:text-emerald-300',
     });
   });
 
@@ -169,7 +169,7 @@ describe('classifyTaskStatus — uncovered branches', () => {
     expect(classifyTaskStatus('RUNNING')).toStrictEqual({
       variant: 'warning',
       label: 'Running',
-      toneClass: 'text-amber-600 dark:text-amber-300',
+      toneClass: 'text-amber-700 dark:text-amber-300',
     });
   });
 

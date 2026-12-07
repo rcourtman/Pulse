@@ -1,5 +1,6 @@
 import { For, Show, createMemo, createSignal, type Component, type JSX } from 'solid-js';
 import ArrowRightIcon from 'lucide-solid/icons/arrow-right';
+import { Button } from '@/components/shared/Button';
 import { filterChipStatusDot } from '@/components/shared/FilterBar';
 import {
   InlineDetailPanel,
@@ -400,7 +401,7 @@ function indicatorFor(classification: ReplicationStatusFilter): ReplicationStatu
       return {
         variant: 'success',
         label: 'Healthy',
-        tone: 'text-emerald-600 dark:text-emerald-300',
+        tone: 'text-emerald-700 dark:text-emerald-300',
       };
     case 'stale':
       return {
@@ -412,7 +413,7 @@ function indicatorFor(classification: ReplicationStatusFilter): ReplicationStatu
     case 'failed':
       return { variant: 'danger', label: 'Failed', tone: 'text-red-600 dark:text-red-300' };
     case 'pending':
-      return { variant: 'warning', label: 'Pending', tone: 'text-amber-600 dark:text-amber-300' };
+      return { variant: 'warning', label: 'Pending', tone: 'text-amber-700 dark:text-amber-300' };
     case 'unknown':
       return { variant: 'muted', label: 'Unknown', tone: 'text-muted' };
     case 'disabled':
@@ -491,7 +492,7 @@ interface NextSyncPresentation {
 
 const NEXT_SYNC_TONE_CLASS: Record<NextSyncTone, string> = {
   overdue: 'text-red-600 dark:text-red-300 font-semibold',
-  imminent: 'text-amber-600 dark:text-amber-300',
+  imminent: 'text-amber-700 dark:text-amber-300',
   normal: '',
   muted: 'text-muted',
   unknown: 'text-muted',
@@ -1019,6 +1020,11 @@ export const ProxmoxReplicationTable: Component<{
 
   const total = createMemo(() => (props.jobs ?? []).length);
   const visible = createMemo(() => filtered().length);
+  const hasActiveFilters = createMemo(() => search().trim().length > 0 || status() !== 'all');
+  const resetFilters = () => {
+    setSearch('');
+    setStatus('all');
+  };
   const repeatedNativeJobIds = createMemo(() => {
     const seen = new Set<string>();
     const repeated = new Set<string>();
@@ -1113,6 +1119,8 @@ export const ProxmoxReplicationTable: Component<{
               visible={visible()}
               total={total()}
               rowNoun="jobs"
+              hasActiveFilters={hasActiveFilters()}
+              onResetFilters={resetFilters}
             />
 
             <Show
@@ -1122,6 +1130,11 @@ export const ProxmoxReplicationTable: Component<{
                   icon={props.emptyIcon}
                   title="No replication jobs match current filters"
                   description="Adjust the search or status filter to see more jobs."
+                  actions={
+                    <Button variant="secondary" size="sm" onClick={resetFilters}>
+                      Reset filters
+                    </Button>
+                  }
                 />
               }
             >

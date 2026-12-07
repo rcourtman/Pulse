@@ -265,4 +265,40 @@ describe('ProxmoxCephTable', () => {
     expect(lifted).toHaveTextContent('Pool rbd-full');
     expect(lifted).toHaveTextContent('93.4% used');
   });
+
+  it('offers toolbar Clear filters and empty-state Reset filters recovery with AA status contrast', async () => {
+    const healthy = makeCluster('ceph-healthy');
+    const warn = {
+      ...makeCluster('ceph-warn'),
+      ceph: {
+        ...makeCluster('ceph-warn').ceph!,
+        healthStatus: 'HEALTH_WARN',
+        numOsdsUp: 3,
+      },
+    };
+    render(() => (
+      <ProxmoxCephTable
+        resources={[healthy, warn]}
+        emptyIcon={<span />}
+        emptyTitle="No Ceph clusters"
+        emptyDescription="No clusters"
+      />
+    ));
+
+    expect(
+      within(screen.getByText('ceph-healthy').closest('tr')!).getByText('Healthy'),
+    ).toHaveClass('text-emerald-700');
+    const warnRow = screen.getByText('ceph-warn').closest('tr')!;
+    expect(within(warnRow).getByText('Warning')).toHaveClass('text-amber-700');
+    expect(within(warnRow).getByText('3/4').closest('span')).toHaveClass('text-amber-700');
+
+    const search = screen.getByPlaceholderText('Search clusters, pools, FSID');
+    await fireEvent.input(search, { target: { value: 'no-such-cluster' } });
+    expect(screen.getByText('No clusters match current filters')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Clear filters' })).toBeVisible();
+    await fireEvent.click(screen.getByRole('button', { name: 'Reset filters' }));
+    expect(screen.getByText('ceph-healthy')).toBeVisible();
+    expect(screen.getByText('ceph-warn')).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Clear filters' })).toBeNull();
+  });
 });

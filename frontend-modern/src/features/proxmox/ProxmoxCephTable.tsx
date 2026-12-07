@@ -7,6 +7,7 @@ import {
   type Component,
   type JSX,
 } from 'solid-js';
+import { Button } from '@/components/shared/Button';
 import { filterChipStatusDot } from '@/components/shared/FilterBar';
 import { InlineDetailTableRow } from '@/components/shared/InlineDetailTableRow';
 import { InlineNotice } from '@/components/shared/InlineNotice';
@@ -169,13 +170,13 @@ function classify(resource: Resource): CephHealth {
   return getCephClusterStaleNotice(resource) ? 'warning' : reported;
 }
 
-const WARNING_TONE = 'text-amber-600 dark:text-amber-300';
+const WARNING_TONE = 'text-amber-700 dark:text-amber-300';
 
 const HEALTH_INDICATORS: Record<
   CephHealth,
   { variant: StatusIndicatorVariant; label: string; tone: string }
 > = {
-  healthy: { variant: 'success', label: 'Healthy', tone: 'text-emerald-600 dark:text-emerald-300' },
+  healthy: { variant: 'success', label: 'Healthy', tone: 'text-emerald-700 dark:text-emerald-300' },
   warning: { variant: 'warning', label: 'Warning', tone: WARNING_TONE },
   critical: { variant: 'danger', label: 'Critical', tone: 'text-red-600 dark:text-red-300' },
   unknown: { variant: 'muted', label: 'Unknown', tone: 'text-muted' },
@@ -218,7 +219,7 @@ function servicesCell(services: ResourceCephServiceMeta[] | undefined): JSX.Elem
                   down
                     ? 'font-semibold text-red-600 dark:text-red-300'
                     : degraded
-                      ? 'font-semibold text-amber-600 dark:text-amber-300'
+                      ? 'font-semibold text-amber-700 dark:text-amber-300'
                       : undefined
                 }
               >
@@ -258,7 +259,7 @@ function osdLabel(resource: Resource): JSX.Element {
   return (
     <span
       class={
-        allUp ? 'tabular-nums' : 'tabular-nums text-amber-600 dark:text-amber-300 font-semibold'
+        allUp ? 'tabular-nums' : 'tabular-nums text-amber-700 dark:text-amber-300 font-semibold'
       }
     >
       {up}/{total}
@@ -434,6 +435,11 @@ export const ProxmoxCephTable: Component<{
 
   const total = createMemo(() => props.resources.length);
   const visible = createMemo(() => filtered().length);
+  const hasActiveFilters = createMemo(() => search().trim().length > 0 || status() !== 'all');
+  const resetFilters = () => {
+    setSearch('');
+    setStatus('all');
+  };
   const searchSuggestions = createMemo(() =>
     buildPlatformResourceSearchSuggestions(props.resources),
   );
@@ -500,6 +506,8 @@ export const ProxmoxCephTable: Component<{
           visible={visible()}
           total={total()}
           rowNoun="clusters"
+          hasActiveFilters={hasActiveFilters()}
+          onResetFilters={resetFilters}
         />
 
         <Show
@@ -509,6 +517,11 @@ export const ProxmoxCephTable: Component<{
               icon={props.emptyIcon}
               title="No clusters match current filters"
               description="Adjust the search or status filter to see more clusters."
+              actions={
+                <Button variant="secondary" size="sm" onClick={resetFilters}>
+                  Reset filters
+                </Button>
+              }
             />
           }
         >

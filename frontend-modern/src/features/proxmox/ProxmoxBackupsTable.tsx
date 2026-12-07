@@ -1398,6 +1398,14 @@ export const ProxmoxBackupsTable: Component<{
               showSourceConnection={showSourceConnection()}
               retainInspectionFocus={retainEvidenceFocus}
               staleNoticeForArtifact={artifactStaleNotice}
+              onResetFilters={
+                onlyDayFiltered()
+                  ? () => setSelectedDateKey(null)
+                  : hasActiveBackupsFilters()
+                    ? resetBackupsFilters
+                    : undefined
+              }
+              resetFiltersLabel={onlyDayFiltered() ? 'Show all days' : 'Reset filters'}
             />
           </Show>
 
@@ -1445,6 +1453,7 @@ export const ProxmoxBackupsTable: Component<{
                 Boolean(protectionPostures.response.error)
               }
               staleNoticeForRow={coverageRowStaleNotice}
+              onResetFilters={hasActiveBackupsFilters() ? resetBackupsFilters : undefined}
             />
 
             <Show when={orphanedTotalCount() > 0}>
@@ -1496,6 +1505,7 @@ export const ProxmoxBackupsTable: Component<{
                         Boolean(protectionPostures.response.error)
                       }
                       staleNoticeForRow={coverageRowStaleNotice}
+                      onResetFilters={hasActiveBackupsFilters() ? resetBackupsFilters : undefined}
                     />
                   </div>
                 </Show>
