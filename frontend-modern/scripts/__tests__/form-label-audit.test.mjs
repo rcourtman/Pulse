@@ -1,54 +1,73 @@
-import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-import { afterAll, afterEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-const auditPath = path.join(process.cwd(), 'scripts', 'form-label-audit.mjs');
-const temporaryRoots = [];
+import { createCliRunner, warmModuleCompileCache } from './cli-test-runner.mjs';
+
+const frontendRoot = process.cwd();
+const auditPath = path.join(frontendRoot, 'scripts', 'form-label-audit.mjs');
+const runNodeCli = createCliRunner();
 // Keep every invocation a fresh process running the real CLI, but do not
 // recompile TypeScript's identical compiler graph for every fixture. Node's
 // cache contains bytecode, never module state or audit results. Start it empty
 // for this suite and remove it after all children have settled.
 const compileCache = fs.mkdtempSync(path.join(os.tmpdir(), 'pulse-form-label-bytecode-'));
 const childEnv = { ...process.env, NODE_COMPILE_CACHE: compileCache };
+const FORM_LABEL_WARMUP_SCRIPT = "import 'typescript';";
 
-const runAudit = (source) => {
+const runAudit = async (source) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'pulse-form-label-audit-'));
-  temporaryRoots.push(root);
   fs.mkdirSync(path.join(root, 'src', 'nested'), { recursive: true });
   fs.writeFileSync(path.join(root, 'src', 'nested', 'Fixture.tsx'), source);
-  return spawnSync(process.execPath, [auditPath], { cwd: root, env: childEnv, encoding: 'utf8' });
+  try {
+    return await runNodeCli([auditPath], { cwd: root, env: childEnv, timeout: 20_000 });
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
 };
 
-afterEach(() => {
-  while (temporaryRoots.length) {
-    fs.rmSync(temporaryRoots.pop(), { recursive: true, force: true });
+// Keep platform DOM checks synchronous and self-cleaning before any await so
+// concurrent CLI tests never share or interleave document.body state.
+const withTemporaryDom = (html, assertDom) => {
+  const container = document.createElement('div');
+  container.innerHTML = html;
+  document.body.appendChild(container);
+  try {
+    assertDom(container);
+  } finally {
+    container.remove();
   }
-  document.body.replaceChildren();
-});
+};
+
+beforeAll(async () => {
+  await warmModuleCompileCache(frontendRoot, childEnv, FORM_LABEL_WARMUP_SCRIPT, 20_000);
+}, 25_000);
 
 afterAll(() => {
   fs.rmSync(compileCache, { recursive: true, force: true });
 });
 
-describe('form label audit', () => {
+describe.concurrent('form label audit', { timeout: 30_000 }, () => {
   it.each(['wrapped', 'targeted'])(
     'rejects a %s hidden-only field that the native label cannot control',
-    (association) => {
+    async (association) => {
       // Exercise the platform association too, not only the audit's wording.
-      document.body.innerHTML =
+      withTemporaryDom(
         association === 'wrapped'
           ? '<label>User ID<input type="hidden"></label>'
-          : '<label for="user">User ID</label><input type="hidden" id="user">';
-      expect(document.querySelector('label').control).toBeNull();
+          : '<label for="user">User ID</label><input type="hidden" id="user">',
+        (container) => {
+          expect(container.querySelector('label').control).toBeNull();
+        },
+      );
       const source =
         association === 'wrapped'
           ? 'export const Field = () => <label>User ID<input type="hidden" /></label>;'
           : 'export const Field = () => <><label for="user">User ID</label><input type="hidden" id="user" /></>;';
 
-      const result = runAudit(source);
+      const result = await runAudit(source);
       expect(result.status).toBe(1);
       expect(result.stderr).toContain('src/nested/Fixture.tsx:1:');
       expect(result.stderr).toContain('hidden inputs are not labelable');
@@ -57,8 +76,8 @@ describe('form label audit', () => {
 
   it.each(['"hidden"', '"HiDdEn"', "{'hidden'}", '{"hidden"}', '{`hidden`}', "{('hidden')}"])(
     'recognizes a static hidden type %s in both native association forms',
-    (type) => {
-      const result = runAudit(`export const Field = () => <>
+    async (type) => {
+      const result = await runAudit(`export const Field = () => <>
         <label>User ID<input type=${type} /></label>
         <label htmlFor="user">User ID</label><input id="user" type=${type}></input>
       </>;`);
@@ -70,8 +89,8 @@ describe('form label audit', () => {
 
   it.each(['button', 'input', 'meter', 'output', 'progress', 'select', 'textarea'])(
     'keeps accepting wrapped and targeted native %s controls',
-    (tag) => {
-      const result = runAudit(`export const Field = () => <>
+    async (tag) => {
+      const result = await runAudit(`export const Field = () => <>
         <label>Value<${tag} /></label>
         <label for="value">Value</label><${tag} id="value" />
       </>;`);
@@ -82,21 +101,24 @@ describe('form label audit', () => {
     },
   );
 
-  it('finds a visible control after an unlabelable hidden descendant', () => {
-    document.body.innerHTML =
-      '<label>User ID<input type="hidden"><span><input type="text"></span></label>';
-    expect(document.querySelector('label').control).toBe(
-      document.querySelector('input[type=text]'),
+  it('finds a visible control after an unlabelable hidden descendant', async () => {
+    withTemporaryDom(
+      '<label>User ID<input type="hidden"><span><input type="text"></span></label>',
+      (container) => {
+        expect(container.querySelector('label').control).toBe(
+          container.querySelector('input[type=text]'),
+        );
+      },
     );
-    const result = runAudit(`export const Field = () => (
+    const result = await runAudit(`export const Field = () => (
       <label>User ID<input type="hidden" /><span><input type="text" /></span></label>
     );`);
 
     expect(result.status).toBe(0);
   });
 
-  it('does not use an unrelated visible input to validate a hidden explicit target', () => {
-    const result = runAudit(`export const Field = () => <>
+  it('does not use an unrelated visible input to validate a hidden explicit target', async () => {
+    const result = await runAudit(`export const Field = () => <>
       <label for="secret">User ID<input type="text" /></label>
       <input id="secret" type="hidden" />
     </>;`);
@@ -104,8 +126,8 @@ describe('form label audit', () => {
     expect(result.status).toBe(1);
   });
 
-  it('rejects a hidden type that overrides a preceding spread', () => {
-    const result = runAudit(
+  it('rejects a hidden type that overrides a preceding spread', async () => {
+    const result = await runAudit(
       'export const Field = (props) => <label>User ID<input {...props} type="hidden" /></label>;',
     );
 
@@ -119,16 +141,16 @@ describe('form label audit', () => {
     'type="hidden" {...props}',
     'type',
     '',
-  ])('does not invent a hidden runtime type from %s', (attributes) => {
-    const result = runAudit(
+  ])('does not invent a hidden runtime type from %s', async (attributes) => {
+    const result = await runAudit(
       `export const Field = () => <label>User ID<input ${attributes} /></label>;`,
     );
 
     expect(result.status).toBe(0);
   });
 
-  it('still rejects labels with no control or a missing target', () => {
-    const result = runAudit(`export const Field = () => <>
+  it('still rejects labels with no control or a missing target', async () => {
+    const result = await runAudit(`export const Field = () => <>
       <label>Missing control</label><label for="absent">Missing target</label>
       <input id="other" />
     </>;`);
@@ -138,8 +160,8 @@ describe('form label audit', () => {
     expect(result.stderr).toContain('native <input> must have an accessible name');
   });
 
-  it('matches static JSX string expressions between label for/htmlFor and control id', () => {
-    const result = runAudit(`export const Field = () => <>
+  it('matches static JSX string expressions between label for/htmlFor and control id', async () => {
+    const result = await runAudit(`export const Field = () => <>
       <label for={'host-name'}>Host</label>
       <input id="host-name" type="text" />
       <label htmlFor="port-num">Port</label>
@@ -152,8 +174,8 @@ describe('form label audit', () => {
 
   it.each(['input', 'select', 'textarea'])(
     'rejects a placeholder-only or unnamed native <%s> control',
-    (tag) => {
-      const result = runAudit(
+    async (tag) => {
+      const result = await runAudit(
         `export const Field = () => <${tag} placeholder="Search..." aria-label="   " />;`,
       );
 
@@ -162,8 +184,8 @@ describe('form label audit', () => {
     },
   );
 
-  it('rejects a control nested inside a label whose explicit for targets a different ID', () => {
-    const result = runAudit(`export const Field = () => <>
+  it('rejects a control nested inside a label whose explicit for targets a different ID', async () => {
+    const result = await runAudit(`export const Field = () => <>
       <label for="first">First<input id="second" type="text" /></label>
       <input id="first" type="text" />
     </>;`);
@@ -172,8 +194,8 @@ describe('form label audit', () => {
     expect(result.stderr).toContain('native <input> must have an accessible name');
   });
 
-  it('accepts controls named via aria-label, aria-labelledby, title, spread props, or non-text input types', () => {
-    const result = runAudit(`export const Fields = (props) => <>
+  it('accepts controls named via aria-label, aria-labelledby, title, spread props, or non-text input types', async () => {
+    const result = await runAudit(`export const Fields = (props) => <>
       <input type="text" aria-label="Search hosts" />
       <select aria-labelledby="region-heading" />
       <textarea title="Patrol context note" />
@@ -187,15 +209,15 @@ describe('form label audit', () => {
     expect(result.stderr).toBe('');
   });
 
-  it('rejects an image input without alt or ARIA name', () => {
-    const result = runAudit(`export const Field = () => <input type="image" src="/go.png" />;`);
+  it('rejects an image input without alt or ARIA name', async () => {
+    const result = await runAudit(`export const Field = () => <input type="image" src="/go.png" />;`);
 
     expect(result.status).toBe(1);
     expect(result.stderr).toContain('native <input> must have an accessible name');
   });
 
-  it('rejects icon-only or aria-hidden-only buttons and links without a name', () => {
-    const result = runAudit(`
+  it('rejects icon-only or aria-hidden-only buttons and links without a name', async () => {
+    const result = await runAudit(`
       import { RefreshCw, ExternalLink } from 'lucide-solid';
       export const Controls = (props) => <>
         <button type="button"><RefreshCw /></button>
@@ -217,8 +239,8 @@ describe('form label audit', () => {
     ).toHaveLength(1);
   });
 
-  it('accepts buttons and links named via text, sr-only, SVG title, img alt, or ARIA', () => {
-    const result = runAudit(`
+  it('accepts buttons and links named via text, sr-only, SVG title, img alt, or ARIA', async () => {
+    const result = await runAudit(`
       import { RefreshCw, ExternalLink } from 'lucide-solid';
       export const Controls = (props) => <>
         <button type="button" aria-label="Refresh status"><RefreshCw /></button>
@@ -238,15 +260,18 @@ describe('form label audit', () => {
     expect(result.stderr).toBe('');
   });
 
-  it('rejects a native button inside a form without a valid explicit type', () => {
+  it('rejects a native button inside a form without a valid explicit type', async () => {
     // Confirm HTML default behavior: omitting or using an invalid type submits the form.
-    document.body.innerHTML =
-      '<form><button>Cancel</button><button type="bogus">Reset</button></form>';
-    const [untypedButton, invalidTypeButton] = document.querySelectorAll('button');
-    expect(untypedButton.type).toBe('submit');
-    expect(invalidTypeButton.type).toBe('submit');
+    withTemporaryDom(
+      '<form><button>Cancel</button><button type="bogus">Reset</button></form>',
+      (container) => {
+        const [untypedButton, invalidTypeButton] = container.querySelectorAll('button');
+        expect(untypedButton.type).toBe('submit');
+        expect(invalidTypeButton.type).toBe('submit');
+      },
+    );
 
-    const result = runAudit(`export const Form = () => (
+    const result = await runAudit(`export const Form = () => (
       <form>
         <button>Cancel</button>
         <button type="bogus">Reset</button>
@@ -262,8 +287,8 @@ describe('form label audit', () => {
     ).toHaveLength(2);
   });
 
-  it('accepts standalone buttons and form buttons with valid or dynamic type', () => {
-    const result = runAudit(`export const Form = (props) => <>
+  it('accepts standalone buttons and form buttons with valid or dynamic type', async () => {
+    const result = await runAudit(`export const Form = (props) => <>
       <button>Standalone action</button>
       <form>
         <button type="button">Cancel</button>
@@ -276,8 +301,8 @@ describe('form label audit', () => {
     expect(result.stderr).toBe('');
   });
 
-  it('rejects nested native button and anchor elements', () => {
-    const result = runAudit(`export const Nested = () => <>
+  it('rejects nested native button and anchor elements', async () => {
+    const result = await runAudit(`export const Nested = () => <>
       <button type="button">Outer <a href="/details">Inner link</a></button>
       <a href="/outer">Outer <button type="button">Inner button</button></a>
       <button type="button">Outer <button type="button">Inner button</button></button>
@@ -289,8 +314,8 @@ describe('form label audit', () => {
     expect(result.stderr).toContain('native <button> must not be nested inside <button>');
   });
 
-  it('rejects native img elements missing alt unless aria-hidden or spread', () => {
-    const result = runAudit(`export const Images = (props) => <>
+  it('rejects native img elements missing alt unless aria-hidden or spread', async () => {
+    const result = await runAudit(`export const Images = (props) => <>
       <img src="/broken.png" />
       <img src="/boolean-alt.png" alt />
       <img src="/decorative.png" alt="" />
@@ -303,8 +328,8 @@ describe('form label audit', () => {
     expect(result.stderr.match(/native <img> must specify an alt attribute/g)).toHaveLength(2);
   });
 
-  it('rejects target=_blank links without rel noopener while allowing safe rel', () => {
-    const result = runAudit(`export const Links = (props) => <>
+  it('rejects target=_blank links without rel noopener while allowing safe rel', async () => {
+    const result = await runAudit(`export const Links = (props) => <>
       <a href="https://example.com" target="_blank">Missing rel</a>
       <a href="https://example.com" target="_blank" rel="external">Missing noopener</a>
       <a href="https://example.com" {...props} target="_blank" rel="external">Overrides spread</a>
@@ -317,8 +342,8 @@ describe('form label audit', () => {
     expect(result.stderr.match(/native <a target="_blank"> must include rel=/g)).toHaveLength(3);
   });
 
-  it('requires accessible names on role=dialog and role=alertdialog elements', () => {
-    const result = runAudit(`export const Dialogs = (props) => <>
+  it('requires accessible names on role=dialog and role=alertdialog elements', async () => {
+    const result = await runAudit(`export const Dialogs = (props) => <>
       <div role="dialog">Unnamed dialog</div>
       <div role="alertdialog" aria-label="   ">Blank label</div>
       <div role="dialog" aria-label="Edit node">Named via aria-label</div>
@@ -338,8 +363,8 @@ describe('form label audit', () => {
     ).toHaveLength(2);
   });
 
-  it('requires native iframe elements to specify a non-empty title or ARIA name', () => {
-    const result = runAudit(`export const Frames = (props) => <>
+  it('requires native iframe elements to specify a non-empty title or ARIA name', async () => {
+    const result = await runAudit(`export const Frames = (props) => <>
       <iframe src="/embed" />
       <iframe src="/embed" title="   " />
       <iframe src="/embed" title="Console view" />
@@ -353,8 +378,8 @@ describe('form label audit', () => {
     expect(result.stderr.match(/native <iframe> must specify a non-empty title/g)).toHaveLength(2);
   });
 
-  it('rejects javascript:, vbscript:, and data: URLs and iframe srcDoc in JSX while allowing relative and https URLs', () => {
-    const result = runAudit(`export const Links = (props) => <>
+  it('rejects javascript:, vbscript:, and data: URLs and iframe srcDoc in JSX while allowing relative and https URLs', async () => {
+    const result = await runAudit(`export const Links = (props) => <>
       <a href="javascript:alert(1)">Bad link</a>
       <a href="  JaVaScRiPt:void(0)">Whitespace obfuscated</a>
       <a href={\`javascript:\${props.code}\`}>Template scheme</a>
@@ -387,8 +412,8 @@ describe('form label audit', () => {
     expect(result.stderr).not.toContain('/settings/security');
   });
 
-  it('rejects target=_blank forms and areas missing rel noopener while allowing safe rel', () => {
-    const result = runAudit(`export const Targets = () => <>
+  it('rejects target=_blank forms and areas missing rel noopener while allowing safe rel', async () => {
+    const result = await runAudit(`export const Targets = () => <>
       <form action="/export" target="_blank"><button type="submit">Export</button></form>
       <form action="/export" target="_blank" rel="external"><button type="submit">Export</button></form>
       <form action="/export" target="_blank" rel="noopener noreferrer"><button type="submit">Safe</button></form>
@@ -401,8 +426,8 @@ describe('form label audit', () => {
     expect(result.stderr.match(/native <area target="_blank"> must include rel=/g)).toHaveLength(1);
   });
 
-  it('rejects focusable elements that are aria-hidden or nested inside aria-hidden ancestors (WCAG 4.1.2)', () => {
-    const result = runAudit(`export const HiddenFocus = () => <>
+  it('rejects focusable elements that are aria-hidden or nested inside aria-hidden ancestors (WCAG 4.1.2)', async () => {
+    const result = await runAudit(`export const HiddenFocus = () => <>
       <button type="button" aria-hidden="true">Hidden button</button>
       <div aria-hidden="true"><a href="/nodes">Hidden link</a></div>
       <div aria-hidden="true"><span tabIndex={0}>Hidden focusable span</span></div>
@@ -420,8 +445,8 @@ describe('form label audit', () => {
     expect(result.stderr).toContain('focusable <span>');
   });
 
-  it('requires accessible names on native svg elements with role=img', () => {
-    const result = runAudit(`export const Icons = (props) => <>
+  it('requires accessible names on native svg elements with role=img', async () => {
+    const result = await runAudit(`export const Icons = (props) => <>
       <svg role="img"><path d="M0 0" /></svg>
       <svg role="img" aria-label="   " />
       <svg role="img" aria-label="Healthy status"><path d="M0 0" /></svg>
@@ -437,8 +462,8 @@ describe('form label audit', () => {
     ).toHaveLength(2);
   });
 
-  it('rejects plugin/CSP-hostile JSX tags, raw outerHTML/dangerouslySetInnerHTML props, and xlink:href dangerous URLs', () => {
-    const result = runAudit(`export const UnsafeMarkup = () => <>
+  it('rejects plugin/CSP-hostile JSX tags, raw outerHTML/dangerouslySetInnerHTML props, and xlink:href dangerous URLs', async () => {
+    const result = await runAudit(`export const UnsafeMarkup = () => <>
       <script src="https://evil.example/app.js" />
       <object data="https://example.com/plugin.swf" />
       <embed src="https://example.com/movie.swf" />
@@ -472,8 +497,8 @@ describe('form label audit', () => {
     expect(result.stderr).not.toContain('description');
   });
 
-  it('requires keyboard support and accessible names on non-native role=button/link elements and required ARIA states on tab/option/switch/checkbox roles', () => {
-    const result = runAudit(`export const Widgets = (props) => <>
+  it('requires keyboard support and accessible names on non-native role=button/link elements and required ARIA states on tab/option/switch/checkbox roles', async () => {
+    const result = await runAudit(`export const Widgets = (props) => <>
       <div role="button" onClick={props.onClick}>Clickable div missing keyboard</div>
       <span role="link" tabIndex={0} onClick={props.onClick}>Link missing key handler</span>
       <div role="button" tabIndex={0} onKeyDown={props.onKeyDown}><svg aria-hidden="true" /></div>
@@ -508,8 +533,8 @@ describe('form label audit', () => {
     expect(result.stderr).toContain('focusable <area> must not be aria-hidden="true"');
   });
 
-  it('requires aria-checked on radio/menuitem checkable roles, accessible names on widget roles, and rejects nested form/role controls', () => {
-    const result = runAudit(`export const ExtendedWidgets = (props) => <>
+  it('requires aria-checked on radio/menuitem checkable roles, accessible names on widget roles, and rejects nested form/role controls', async () => {
+    const result = await runAudit(`export const ExtendedWidgets = (props) => <>
       <button type="button" role="radio">Unchecked radio</button>
       <button type="button" role="radio" aria-checked="true">Checked radio</button>
       <button type="button" role="menuitemcheckbox">Unchecked menu item</button>
@@ -554,4 +579,4 @@ describe('form label audit', () => {
   // Every case runs the real audit CLI, which compiles fixtures with
   // TypeScript, in one or more fresh Node children. Vitest's 5-second default
   // timed out a healthy child under parallel load.
-}, 30_000);
+});
