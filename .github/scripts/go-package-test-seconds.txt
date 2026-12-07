@@ -1,48 +1,41 @@
-# Runner-normalized median full-package task seconds from twelve complete
-# hosted Build and Test runs on 3 December 2026: eight 3-way PR runs
-# (47183918783, 47180593738, 47178729799, 47173858069, 47166810404, 47165553492, 47165522164, 47159775370) and four 2-way main push runs
-# (47174005702, 47154445980, 47144137812, 47138840715). Each run observed all 165 packages on
-# GitHub-hosted ubuntu-24.04 runners. Per-shard durations were normalized by
-# each shard's heavy-package (>=15s) median ratio to remove GitHub runner
-# CPU SKU variance before taking cross-run medians.
-# Because monitoring-test-seconds.txt and installtests-test-seconds.txt were
-# refreshed in the same commit to rebalance both sliced packages across 2-way
-# and 3-way layouts, the fixed-slice shard offsets are reset to zero rather
-# than carrying forward the stale +188.8s / +192.6s (3-way) and +165.0s
-# (2-way) compensations. Combined leave-one-out holdout cross-validation
-# across the six artifact-backed 3 Dec PR runs improves peak shard task load
-# on 6/6 3-way holdouts (-33.2s to -168.8s, mean -113.5s pkg-scaled) and
-# 5/6 2-way holdouts (-65.0s to +21.4s, mean -22.3s pkg-scaled).
-# Weights schedule the source-listed inventory. New and small packages use
-# the mean of the medians below 20 seconds. The release queue runs monitoring
-# and installtests whole, so keep their whole-package task-second medians here.
-# This is scheduling, not a wall-time claim.
-DEFAULT_WEIGHT 3.083
-REST_SHARD_FIXED_SECONDS 0.000 0.000
-REST_SHARD_FIXED_SECONDS_3 0.000 0.000 0.000
-github.com/rcourtman/pulse-go-rewrite/cmd/pulse-agent 182.360
-github.com/rcourtman/pulse-go-rewrite/internal/agentidentity 30.634
-github.com/rcourtman/pulse-go-rewrite/internal/agentupdate 36.483
-github.com/rcourtman/pulse-go-rewrite/internal/ai 46.249
-github.com/rcourtman/pulse-go-rewrite/internal/ai/chat 27.992
-github.com/rcourtman/pulse-go-rewrite/internal/alerts 138.286
-github.com/rcourtman/pulse-go-rewrite/internal/alerts/eventlog 32.116
-github.com/rcourtman/pulse-go-rewrite/internal/api/alerting 22.557
-github.com/rcourtman/pulse-go-rewrite/internal/api/configapi 93.817
-github.com/rcourtman/pulse-go-rewrite/internal/config 60.104
-github.com/rcourtman/pulse-go-rewrite/internal/dockeragent 97.841
-github.com/rcourtman/pulse-go-rewrite/internal/hostagent 64.715
-github.com/rcourtman/pulse-go-rewrite/internal/mock 128.776
-github.com/rcourtman/pulse-go-rewrite/internal/monitoring 878.325
-github.com/rcourtman/pulse-go-rewrite/internal/notifications 174.880
-github.com/rcourtman/pulse-go-rewrite/internal/recovery/store 24.625
-github.com/rcourtman/pulse-go-rewrite/internal/relay 39.958
-github.com/rcourtman/pulse-go-rewrite/internal/telemetry 54.218
-github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources 167.541
-github.com/rcourtman/pulse-go-rewrite/pkg/auth 24.869
-github.com/rcourtman/pulse-go-rewrite/pkg/db 40.232
-github.com/rcourtman/pulse-go-rewrite/pkg/metrics 209.543
-github.com/rcourtman/pulse-go-rewrite/pkg/proxmox 29.636
-github.com/rcourtman/pulse-go-rewrite/pkg/pulsecli 28.289
-github.com/rcourtman/pulse-go-rewrite/pkg/server 48.321
-github.com/rcourtman/pulse-go-rewrite/scripts/installtests 743.787
+# Runner-normalized package scheduling estimates from six complete hosted
+# Build and Test runs after the monitoring shard rebalance and SQLite
+# cancellation changes (#6194 and #6196):
+# two-way main pushes 47836482452, 47827788390; three-way PR runs
+# 47828450473, 47827626424, 47827338999, 47845120896.
+# Fixed offsets are relative to the lightest worker's combined monitoring
+# and installtests slices in each layout. They balance ordinary package work
+# around those slices without changing the slices or the number of workers.
+# Delivery's leave-one-out comparison estimated lower peak task load in
+# 2/2 two-way runs (mean -172.3s) and 3/4 three-way runs (mean -21.7s,
+# worst +42.8s). These are modeled task seconds, not observed job speedups.
+# The source list still defines coverage; unmeasured and small packages use
+# DEFAULT_WEIGHT. Keep whole-package hints for monitoring and installtests
+# because the shared one-worker release queue runs those packages whole.
+DEFAULT_WEIGHT 3.581
+REST_SHARD_FIXED_SECONDS 0.000 355.454
+REST_SHARD_FIXED_SECONDS_3 64.240 0.000 123.378
+github.com/rcourtman/pulse-go-rewrite/cmd/pulse-agent 200.440
+github.com/rcourtman/pulse-go-rewrite/internal/agentupdate 46.483
+github.com/rcourtman/pulse-go-rewrite/internal/ai 41.655
+github.com/rcourtman/pulse-go-rewrite/internal/alerts 147.077
+github.com/rcourtman/pulse-go-rewrite/internal/alerts/eventlog 34.305
+github.com/rcourtman/pulse-go-rewrite/internal/api/alerting 20.320
+github.com/rcourtman/pulse-go-rewrite/internal/api/configapi 95.161
+github.com/rcourtman/pulse-go-rewrite/internal/config 65.732
+github.com/rcourtman/pulse-go-rewrite/internal/dockeragent 58.382
+github.com/rcourtman/pulse-go-rewrite/internal/hostagent 53.617
+github.com/rcourtman/pulse-go-rewrite/internal/mock 146.641
+github.com/rcourtman/pulse-go-rewrite/internal/monitoring 951.591
+github.com/rcourtman/pulse-go-rewrite/internal/notifications 219.987
+github.com/rcourtman/pulse-go-rewrite/internal/recovery/store 24.232
+github.com/rcourtman/pulse-go-rewrite/internal/relay 47.170
+github.com/rcourtman/pulse-go-rewrite/internal/telemetry 61.811
+github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources 128.311
+github.com/rcourtman/pulse-go-rewrite/pkg/auth 22.004
+github.com/rcourtman/pulse-go-rewrite/pkg/db 31.697
+github.com/rcourtman/pulse-go-rewrite/pkg/metrics 231.264
+github.com/rcourtman/pulse-go-rewrite/pkg/proxmox 32.816
+github.com/rcourtman/pulse-go-rewrite/pkg/pulsecli 28.390
+github.com/rcourtman/pulse-go-rewrite/pkg/server 48.442
+github.com/rcourtman/pulse-go-rewrite/scripts/installtests 749.242
