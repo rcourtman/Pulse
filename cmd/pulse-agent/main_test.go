@@ -18,6 +18,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/agentexec"
@@ -1506,6 +1507,40 @@ func TestInitDockerWithRetry_Cancel(t *testing.T) {
 	}
 }
 
+// Wait for the first retry to block before cancelling. A wall-clock sleep
+// could cancel before the goroutine ever tried to connect on a busy runner.
+func assertCancellationDuringBackoff[T comparable](t *testing.T, retry func(context.Context) T, attempts *int) {
+	t.Helper()
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		start := time.Now()
+		returned := make(chan T, 1)
+		go func() { returned <- retry(ctx) }()
+		synctest.Wait()
+		if *attempts != 1 {
+			t.Fatalf("connect attempts before cancellation = %d, want 1", *attempts)
+		}
+		select {
+		case <-returned:
+			t.Fatal("retry returned before cancellation")
+		default:
+		}
+
+		cancel()
+		var zero T
+		if got := <-returned; got != zero {
+			t.Errorf("retry connected after cancellation: %v", got)
+		}
+		if elapsed := time.Since(start); elapsed != 0 {
+			t.Errorf("cancellation waited %v for the backoff timer", elapsed)
+		}
+		if *attempts != 1 {
+			t.Errorf("connect attempts after cancellation = %d, want 1", *attempts)
+		}
+	})
+}
+
 func TestInitDockerWithRetry_CancelDuringBackoff(t *testing.T) {
 	origAgent := newDockerAgent
 	origInitial := retryInitialDelay
@@ -1516,27 +1551,18 @@ func TestInitDockerWithRetry_CancelDuringBackoff(t *testing.T) {
 		retryMaxDelay = origMax
 	}()
 
+	attempts := 0
 	newDockerAgent = func(cfg dockeragent.Config) (RunnableCloser, error) {
+		attempts++
 		return nil, errors.New("not available")
 	}
 	retryInitialDelay = 5 * time.Second
 	retryMaxDelay = 5 * time.Second
 
-	ctx, cancel := context.WithCancel(context.Background())
-	go func() {
-		time.Sleep(20 * time.Millisecond)
-		cancel()
-	}()
-
-	start := time.Now()
-	logger := zerolog.New(os.Stdout)
-	agent := initDockerWithRetry(ctx, dockeragent.Config{}, &logger)
-	if agent != nil {
-		t.Fatalf("expected nil agent when cancelled")
-	}
-	if elapsed := time.Since(start); elapsed > 500*time.Millisecond {
-		t.Fatalf("expected prompt cancellation during backoff, took %v", elapsed)
-	}
+	logger := zerolog.Nop()
+	assertCancellationDuringBackoff(t, func(ctx context.Context) RunnableCloser {
+		return initDockerWithRetry(ctx, dockeragent.Config{}, &logger)
+	}, &attempts)
 }
 
 func TestInitDockerWithRetry_Success(t *testing.T) {
@@ -1600,27 +1626,18 @@ func TestInitKubernetesWithRetry_CancelDuringBackoff(t *testing.T) {
 		retryMaxDelay = origMax
 	}()
 
+	attempts := 0
 	newKubeAgent = func(cfg kubernetesagent.Config) (Runnable, error) {
+		attempts++
 		return nil, errors.New("not available")
 	}
 	retryInitialDelay = 5 * time.Second
 	retryMaxDelay = 5 * time.Second
 
-	ctx, cancel := context.WithCancel(context.Background())
-	go func() {
-		time.Sleep(20 * time.Millisecond)
-		cancel()
-	}()
-
-	start := time.Now()
-	logger := zerolog.New(os.Stdout)
-	agent := initKubernetesWithRetry(ctx, kubernetesagent.Config{}, &logger)
-	if agent != nil {
-		t.Fatalf("expected nil agent when cancelled")
-	}
-	if elapsed := time.Since(start); elapsed > 500*time.Millisecond {
-		t.Fatalf("expected prompt cancellation during backoff, took %v", elapsed)
-	}
+	logger := zerolog.Nop()
+	assertCancellationDuringBackoff(t, func(ctx context.Context) Runnable {
+		return initKubernetesWithRetry(ctx, kubernetesagent.Config{}, &logger)
+	}, &attempts)
 }
 
 func TestInitKubernetesWithRetry_Success(t *testing.T) {
@@ -1698,6 +1715,8 @@ func TestRun(t *testing.T) {
 	t.Run("full run with mocks", func(t *testing.T) {
 		ctx, cancel := context.WithCancel(context.Background())
 		defer cancel()
+		origHost := newHostAgent
+		t.Cleanup(func() { newHostAgent = origHost })
 
 		newDockerAgent = func(cfg dockeragent.Config) (RunnableCloser, error) {
 			return nil, errors.New("disabled for test")
