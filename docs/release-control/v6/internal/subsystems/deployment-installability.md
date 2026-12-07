@@ -4352,6 +4352,16 @@ Tokens and hostnames never establish CPU or installed-executable identity.
    `prerelease_only` with the pinned version and is offered neither the
    in-place switch nor the Docker command block, so a stable install is never
    moved onto a preview Pro build; rc-channel installs are still offered it.
+   The switch picks its broker channel with `resolveProRuntimeSwitchChannel`,
+   not the update channel setting alone: a running preview build reads the rc
+   slot even while the setting is the default stable, because a switch changes
+   the runtime and not the version, and the stable slot is older than any
+   preview build. Check and apply must resolve the channel through that one
+   function, and an explicitly requested channel still wins. Until 2026-12-07
+   a 6.11.0-beta.4 community container on default settings was answered
+   `older_release` and told to wait for the next Pulse Pro release while the
+   Pro build of 6.11.0-beta.4 sat in the rc slot. Proof:
+   `TestProRuntimeSwitchPreviewBuildReadsPreviewChannel`.
    `frontend-modern/src/api/updates.ts` exposes `checkProRuntimeSwitch` and
    `applyProRuntimeSwitch` against those endpoints, and
    `frontend-modern/src/components/Settings/updatesSettingsModel.ts` exports

@@ -197,6 +197,89 @@ func TestCheckProRuntimeSwitchHonoursStableChannel(t *testing.T) {
 	})
 }
 
+// A preview community build with the update channel left at its stable default
+// was told to wait for the next Pulse Pro release, although the Pro build of
+// its own version sat on the preview channel.
+func TestProRuntimeSwitchPreviewBuildReadsPreviewChannel(t *testing.T) {
+	origVerify := verifyReleaseSignatureFunc
+	verifyReleaseSignatureFunc = func(ctx context.Context, targetPath, signaturePath string) error {
+		return nil
+	}
+	t.Cleanup(func() { verifyReleaseSignatureFunc = origVerify })
+
+	newManager := func(t *testing.T, fixture *proBrokerFixture, configured string) *Manager {
+		t.Helper()
+		manager := NewManager(&config.Config{DataPath: t.TempDir(), UpdateChannel: configured})
+		manager.SetProUpdateCredentialSource(fixture.credentialSource())
+		return manager
+	}
+	lastChannel := func(t *testing.T, fixture *proBrokerFixture) string {
+		t.Helper()
+		if len(fixture.channelQueries) == 0 {
+			t.Fatal("expected the broker to be asked")
+		}
+		return fixture.channelQueries[len(fixture.channelQueries)-1]
+	}
+
+	for _, configured := range []string{"", "stable"} {
+		t.Run("check offers the same-version Pro preview, configured channel "+configured, func(t *testing.T) {
+			setupProRuntimeSwitchTest(t, "6.1.0-rc.1")
+			fixture := newProBrokerFixture(t, "6.1.0-rc.1", true)
+			result, err := newManager(t, fixture, configured).CheckProRuntimeSwitch(context.Background(), "")
+			if err != nil {
+				t.Fatalf("CheckProRuntimeSwitch: %v", err)
+			}
+			if !result.Available || !result.InstallInPlace || result.Reason != "" || result.Version != "6.1.0-rc.1" {
+				t.Fatalf("expected the Pro build of the running preview version, got %+v", result)
+			}
+			if got := lastChannel(t, fixture); got != "rc" {
+				t.Fatalf("expected the broker to be asked for the rc channel, got %q", got)
+			}
+		})
+	}
+
+	t.Run("apply reads the same channel the check offered from", func(t *testing.T) {
+		setupProRuntimeSwitchTest(t, "6.1.0-rc.1")
+		fixture := newProBrokerFixture(t, "6.1.0-rc.1", true)
+		err := newManager(t, fixture, "stable").ApplyProRuntimeSwitch(context.Background(), "", InitiatedByUser, InitiatedViaUI)
+		// The dummy tarball has no pulse binary: reaching that check proves the
+		// preview pin was accepted and downloaded, not refused as a stable install.
+		if err == nil || !strings.Contains(err.Error(), "pulse binary not found") {
+			t.Fatalf("expected failure at the pre-install validation stage, got: %v", err)
+		}
+		if got := lastChannel(t, fixture); got != "rc" {
+			t.Fatalf("expected apply to ask the broker for the rc channel, got %q", got)
+		}
+	})
+
+	t.Run("an explicitly requested stable channel still refuses the preview pin", func(t *testing.T) {
+		setupProRuntimeSwitchTest(t, "6.1.0-rc.1")
+		fixture := newProBrokerFixture(t, "6.1.0-rc.1", true)
+		result, err := newManager(t, fixture, "stable").CheckProRuntimeSwitch(context.Background(), "stable")
+		if err != nil {
+			t.Fatalf("CheckProRuntimeSwitch: %v", err)
+		}
+		if result.Available || result.Reason != ProRuntimeSwitchReasonPrereleaseOnly {
+			t.Fatalf("expected prerelease_only on a requested stable channel, got %+v", result)
+		}
+	})
+
+	t.Run("a stable build keeps following the configured channel", func(t *testing.T) {
+		setupProRuntimeSwitchTest(t, "6.0.5")
+		fixture := newProBrokerFixture(t, "6.0.5", false)
+		result, err := newManager(t, fixture, "stable").CheckProRuntimeSwitch(context.Background(), "")
+		if err != nil {
+			t.Fatalf("CheckProRuntimeSwitch: %v", err)
+		}
+		if !result.Available {
+			t.Fatalf("expected the same-version stable switch, got %+v", result)
+		}
+		if got := lastChannel(t, fixture); got == "rc" {
+			t.Fatalf("a stable build on the stable channel must not read the rc channel")
+		}
+	})
+}
+
 func TestProRuntimeSwitchMode(t *testing.T) {
 	t.Setenv("PULSE_ALLOW_DOCKER_UPDATES", "")
 	cases := []struct {

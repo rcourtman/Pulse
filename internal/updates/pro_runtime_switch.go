@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/rcourtman/pulse-go-rewrite/internal/config"
 	"github.com/rcourtman/pulse-go-rewrite/pkg/edition"
 )
 
@@ -115,7 +116,7 @@ func (m *Manager) CheckProRuntimeSwitch(ctx context.Context, channel string) (*P
 		return result, nil
 	}
 
-	channel = m.resolveChannel(channel, currentInfo)
+	channel = m.resolveProRuntimeSwitchChannel(channel, currentInfo)
 	manifest, err := m.fetchProDownloadManifest(ctx, creds, channel)
 	if err != nil {
 		if isProBrokerRefusal(err) {
@@ -153,6 +154,23 @@ func (m *Manager) CheckProRuntimeSwitch(ctx context.Context, channel string) (*P
 	return result, nil
 }
 
+// resolveProRuntimeSwitchChannel picks the broker channel a switch reads. A
+// switch changes the runtime, not the version, so a preview build looks for its
+// Pro counterpart on the preview channel even while the update channel setting
+// is still the default stable. On stable the broker pins the last stable
+// release, which is older than any preview build, so the switch would be
+// refused as a downgrade although the Pro build of the running version is
+// published. An explicitly requested channel still wins.
+func (m *Manager) resolveProRuntimeSwitchChannel(requested string, currentInfo *VersionInfo) string {
+	if canonical, ok := config.CanonicalUpdateChannel(requested); ok {
+		return canonical
+	}
+	if currentInfo != nil && detectChannelFromVersion(currentInfo.Version) == "rc" {
+		return "rc"
+	}
+	return m.resolveChannel("", currentInfo)
+}
+
 // ensureSwitchTargetIsNotOlder allows the Pro build of the running version: a
 // switch changes the runtime, so the same version is the expected target. It
 // still refuses an older Pro pin, which would be a silent downgrade.
@@ -175,6 +193,10 @@ func ensureSwitchTargetIsNotOlder(currentVersion, targetVersion string) error {
 // binary through the shared apply pipeline (broker download, signature and
 // hash checks, pre-install self-test, backup, restart).
 func (m *Manager) ApplyProRuntimeSwitch(ctx context.Context, channel string, initiatedBy InitiatedBy, initiatedVia InitiatedVia) error {
+	// Apply reads the broker on the channel the check offered from.
+	if currentInfo, err := GetCurrentVersion(); err == nil {
+		channel = m.resolveProRuntimeSwitchChannel(channel, currentInfo)
+	}
 	return m.ApplyUpdate(ctx, ApplyUpdateRequest{
 		Channel:            channel,
 		InitiatedBy:        initiatedBy,
