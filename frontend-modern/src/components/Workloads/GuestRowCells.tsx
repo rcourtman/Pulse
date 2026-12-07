@@ -117,7 +117,7 @@ function getBackupAgeBadgeClass(status: WorkloadsGuestBackupDisplayStatus): stri
 
   switch (status) {
     case 'fresh':
-      return `${layout} text-green-600 dark:text-green-400`;
+      return `${layout} text-green-700 dark:text-green-300`;
     case 'stale':
       return `${pill} border-yellow-200 bg-yellow-50 text-yellow-700 dark:border-yellow-900/70 dark:bg-yellow-950/40 dark:text-yellow-300`;
     case 'overdue':
@@ -407,7 +407,7 @@ function BackupStatusCell(props: {
         <p class="font-medium text-base-content wrap-break-word">{props.guestName}</p>
       </Show>
       <Show when={props.backupRunning}>
-        <p class="text-blue-600 dark:text-blue-400">Backup running now…</p>
+        <p class="text-blue-700 dark:text-blue-300">Backup running now…</p>
       </Show>
       <Show when={completionTime()}>
         {(completion) => (
@@ -472,7 +472,7 @@ function BackupStatusCell(props: {
               <Show when={evidenceProps.dialog}>
                 <a
                   href={getShippedDocUrl('VM_DISK_MONITORING.md')}
-                  class="inline-flex min-h-6 items-center font-medium text-blue-600 dark:text-blue-400 underline underline-offset-2 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500"
+                  class="inline-flex min-h-6 items-center font-medium text-blue-700 dark:text-blue-300 underline underline-offset-2 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500"
                 >
                   Backup safety guidance
                 </a>

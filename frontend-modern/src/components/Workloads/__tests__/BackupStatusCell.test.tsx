@@ -25,7 +25,8 @@ describe('BackupStatusCell', () => {
     const badge = renderCell(Date.now() - 2 * HOUR_MS);
 
     expect(badge.textContent?.trim()).toBe('');
-    expect(badge.className).toContain('text-green-600');
+    expect(badge.className).toContain('text-green-700');
+    expect(badge.className).toContain('dark:text-green-300');
     expect(badge.className).not.toContain('rounded-full');
     expect(badge.className).not.toContain('border');
     expect(badge.querySelector('svg')).not.toBeNull();
@@ -73,7 +74,7 @@ describe('BackupStatusCell', () => {
 
     expect(badge.textContent?.trim()).toBe('Running');
     expect(badge.className).toContain('border-blue-200');
-    expect(badge.className).not.toContain('text-green-600');
+    expect(badge.className).not.toContain('text-green-700');
     expect(badge.getAttribute('aria-label')).toMatch(
       /^Backup status: backup running now, last completed backup /,
     );
@@ -98,6 +99,12 @@ describe('BackupStatusCell', () => {
     // completed backup is.
     expect(badge.textContent?.trim()).toBe('Running');
     expect(badge.getAttribute('aria-label')).toContain('last completed backup');
+
+    fireEvent.click(badge);
+    const dialog = screen.getByRole('dialog');
+    expect(dialog.querySelector('p.text-blue-700.dark\\:text-blue-300')?.textContent).toBe(
+      'Backup running now…',
+    );
   });
   // #2858: a user on a three-day cycle saw amber after one day and could not
   // find where that limit lives. The dialog names the limit and links to it.

@@ -3359,7 +3359,7 @@ describe('backup column', () => {
 
     const indicator = container.querySelector('[aria-label="Last backup: 5 hours ago"]');
     expect(indicator).toBeTruthy();
-    expect(indicator?.classList.contains('text-green-600')).toBe(true);
+    expect(indicator?.classList.contains('text-green-700')).toBe(true);
   });
 
   it('shows active backup work in blue when the backup column is hidden', () => {
@@ -3377,7 +3377,7 @@ describe('backup column', () => {
       '[aria-label="Backup running now · no completed backup reported"]',
     );
     expect(indicator).toBeTruthy();
-    expect(indicator?.classList.contains('text-blue-600')).toBe(true);
+    expect(indicator?.classList.contains('text-blue-700')).toBe(true);
   });
 
   it('does not infer a backup failure for a vSphere VM when the column is hidden', () => {

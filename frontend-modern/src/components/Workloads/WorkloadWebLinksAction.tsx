@@ -39,7 +39,7 @@ export const WorkloadWebLinksAction: Component<WorkloadWebLinksActionProps> = (p
         <Link2Icon class="h-3.5 w-3.5" aria-hidden="true" />
         Edit links
         <Show when={Object.keys(drafts()).length > 0}>
-          <span class="text-amber-600 dark:text-amber-400">(unsaved)</span>
+          <span class="text-amber-700 dark:text-amber-300">(unsaved)</span>
         </Show>
       </button>
       <Show when={open()}>

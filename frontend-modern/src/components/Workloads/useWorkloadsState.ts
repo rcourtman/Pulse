@@ -458,6 +458,11 @@ export function useWorkloadsState(props: WorkloadsStateOptions) {
     () => props.groupLabelBadges ?? {},
   );
 
+  const resetFilters = () => {
+    resetWorkloadsControls();
+    resetWorkloadRouteFilters();
+  };
+
   const {
     activeSummaryWorkloadId,
     clearPinnedSummaryScope,
@@ -473,10 +478,7 @@ export function useWorkloadsState(props: WorkloadsStateOptions) {
     setTableWrapperRef,
     tableBodyRef,
   } = useWorkloadSelectionState({
-    clearAdditionalPageStateOnEscape: () => {
-      resetWorkloadsControls();
-      resetWorkloadRouteFilters();
-    },
+    clearAdditionalPageStateOnEscape: resetFilters,
     filteredGuests,
     routeStateEnabled: props.routeStateEnabled,
   });
@@ -613,6 +615,7 @@ export function useWorkloadsState(props: WorkloadsStateOptions) {
     platformOptions,
     reconnect,
     reconnectSurface,
+    resetFilters,
     search,
     scrollToTop,
     selectedCluster,

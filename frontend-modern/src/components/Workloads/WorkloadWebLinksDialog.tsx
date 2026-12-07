@@ -133,7 +133,7 @@ export const WorkloadWebLinksDialog: Component<WorkloadWebLinksDialogProps> = (p
                           aria-describedby={error() ? errorId : undefined}
                         />
                         <Show when={error()}>
-                          <p id={errorId} class="mt-1 text-xs text-red-600 dark:text-red-400">
+                          <p id={errorId} class="mt-1 text-xs text-red-700 dark:text-red-300">
                             {error()}
                           </p>
                         </Show>

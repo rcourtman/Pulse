@@ -2358,7 +2358,7 @@ export const GuestDrawerHistory: Component<GuestDrawerHistoryProps> = (props) =>
               {(message) => (
                 <p
                   role="alert"
-                  class="mt-2 text-xs text-red-600 dark:text-red-400"
+                  class="mt-2 text-xs text-red-700 dark:text-red-300"
                   data-testid="guest-history-window-error"
                 >
                   {message()}
