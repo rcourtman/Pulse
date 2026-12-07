@@ -72,6 +72,35 @@ class FormatStagedFrontendTest(unittest.TestCase):
             staged = self.git(repo_root, "show", ":frontend-modern/src/sample.ts").stdout
             self.assertEqual(staged, unformatted)
 
+    def run_with_exiting_prettier(self, repo_root: Path, code: int) -> int:
+        fake = repo_root / "exiting-prettier"
+        fake.write_text(f"#!/bin/sh\necho refused >&2\nexit {code}\n", encoding="utf-8")
+        fake.chmod(0o755)
+        with patch.dict("os.environ", {"PULSE_PRETTIER_BIN": str(fake)}, clear=False):
+            with patch("format_staged_frontend.REPO_ROOT", repo_root):
+                return format_staged_frontend_files()
+
+    def test_admission_refusal_keeps_its_exit_code_and_leaves_the_index_alone(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            repo_root = Path(tmpdir)
+            unformatted = "const x = {a:1}\n"
+            self.seed_repo(repo_root, unformatted)
+
+            exit_code = self.run_with_exiting_prettier(
+                repo_root, format_staged_frontend.ADMISSION_REFUSED
+            )
+
+            self.assertEqual(exit_code, 75)
+            staged = self.git(repo_root, "show", ":frontend-modern/src/sample.ts").stdout
+            self.assertEqual(staged, unformatted)
+
+    def test_any_other_prettier_failure_still_blocks_with_exit_one(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            repo_root = Path(tmpdir)
+            self.seed_repo(repo_root, "const x = {a:1}\n")
+
+            self.assertEqual(self.run_with_exiting_prettier(repo_root, 2), 1)
+
     @unittest.skipUnless(REAL_PRETTIER.exists(), "prettier not installed under frontend-modern")
     def test_formats_staged_frontend_and_syncs_clean_worktree(self) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:

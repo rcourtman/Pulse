@@ -17,10 +17,36 @@ while read local_ref local_sha remote_ref remote_sha; do
 done
 
 # Frontend quality gates before push to prevent regressions in solo workflow.
-# This includes ESLint + theme audit + TypeScript checks.
+# This includes ESLint + theme audit + TypeScript checks. They are heavy
+# checks: `git config pulse.heavyHooks defer` leaves them to the required CI
+# job instead of running them here (.husky/pre-commit explains the setting).
 if [ -f frontend-modern/package.json ]; then
-    cd frontend-modern
-    npm run lint
-    npm run type-check
-    cd ..
+    heavy_mode="$(git config --get pulse.heavyHooks 2>/dev/null || true)"
+    case "$heavy_mode" in
+        ""|run)
+            status=0
+            (cd frontend-modern && npm run lint && npm run type-check) || status=$?
+            if [ "$status" -eq 75 ]; then
+                echo "" >&2
+                echo "STOPPED (exit 75): this machine's workload gate refused to start the frontend lint and type check." >&2
+                echo "  They did not run, they were not skipped, and nothing was pushed." >&2
+                echo "  This is a capacity refusal, not a verdict on the change." >&2
+                echo "  They are also enforced by: required CI job 'Frontend' (Build and Test workflow)." >&2
+                echo "  Push from a machine with room for them, or set 'git config pulse.heavyHooks defer'" >&2
+                echo "  on a machine that cannot run them and let that job enforce them. Do not bypass the hook." >&2
+            fi
+            if [ "$status" -ne 0 ]; then
+                exit "$status"
+            fi
+            ;;
+        defer)
+            echo "DEFERRED: pulse.heavyHooks=defer, so the frontend lint and type check did not run for this push."
+            echo "  enforced by: required CI job 'Frontend' (Build and Test workflow)"
+            echo "  A pull request cannot merge until that job passes."
+            ;;
+        *)
+            echo "BLOCKED: pulse.heavyHooks is '$heavy_mode'. Use 'run' or 'defer'." >&2
+            exit 1
+            ;;
+    esac
 fi

@@ -328,8 +328,16 @@ start-pulse-agent.sh
 .devcontainer/.claude/
 .devcontainer/.config/
 
-# Husky
-.husky/_/
+# Husky. Its runtime file and the stubs for the four hooks Pulse defines are
+# tracked, so a linked worktree has working hooks from checkout without its own
+# `npm install`. `npm install` rewrites the same bytes. The other stubs Husky
+# generates stay ignored.
+.husky/_/*
+!.husky/_/h
+!.husky/_/pre-commit
+!.husky/_/commit-msg
+!.husky/_/prepare-commit-msg
+!.husky/_/pre-push
 measure_sessions.sh
 
 # SQLite temp files
