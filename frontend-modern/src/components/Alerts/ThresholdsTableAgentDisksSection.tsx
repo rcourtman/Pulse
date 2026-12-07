@@ -25,7 +25,12 @@ export function ThresholdsTableAgentDisksSection(props: ThresholdsTableSectionPr
         onToggle={() => state.toggleSection('agentDisks')}
         icon={<HardDrive class="w-5 h-5" />}
         isGloballyDisabled={tableProps.disableAllAgents()}
-        emptyMessage={state.AGENT_DISKS_EMPTY_STATE}
+        emptyMessage={
+          state.hasActiveFilters()
+            ? state.AGENT_DISKS_FILTER_EMPTY_STATE
+            : state.AGENT_DISKS_EMPTY_STATE
+        }
+        onClearFilters={state.hasActiveFilters() ? state.clearFilters : undefined}
       >
         <div ref={state.registerSection('agentDisks')} class="scroll-mt-24">
           <ResourceTable

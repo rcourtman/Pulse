@@ -88,10 +88,20 @@ interface ThresholdsSummaryItem {
     | 'vmwareNetworks'
     | 'vmwareVMs';
   label: string;
+  matched: number;
   overrides: number;
   tab: ThresholdsActiveTab;
   total: number;
 }
+
+const FILTERED_EMPTY_STATE_BY_TAB: Record<ThresholdsActiveTab, string> = {
+  proxmox: 'No Proxmox alert targets match the current filters.',
+  docker: 'No Docker alert targets match the current filters.',
+  kubernetes: 'No Kubernetes alert targets match the current filters.',
+  truenas: 'No TrueNAS alert targets match the current filters.',
+  vmware: 'No vSphere alert targets match the current filters.',
+  systems: 'No machine alert targets match the current filters.',
+};
 
 export function useThresholdsTableState(props: ThresholdsTableProps) {
   const navigate = useNavigate();
@@ -282,8 +292,10 @@ export function useThresholdsTableState(props: ThresholdsTableProps) {
   const {
     nodesWithOverrides: rawNodesWithOverrides,
     agentsWithOverrides: rawAgentsWithOverrides,
+    agentDisksTotal,
     agentDisksWithOverrides: rawAgentDisksWithOverrides,
     agentDisksGroupedByAgent: rawAgentDisksGroupedByAgent,
+    agentSensorsTotal,
     agentSensorsWithOverrides: rawAgentSensorsWithOverrides = () => [],
     agentSensorsGroupedByAgent: rawAgentSensorsGroupedByAgent = () => ({}),
     agentGroupHeaderMeta,
@@ -296,7 +308,9 @@ export function useThresholdsTableState(props: ThresholdsTableProps) {
     guestsFlat: rawGuestsFlat,
     guestGroupHeaderMeta,
     guestDisksGroupedByGuest: rawGuestDisksGroupedByGuest = () => ({}),
+    guestDisksTotal,
     guestDisksWithOverrides: rawGuestDisksWithOverrides = () => [],
+    platformTotals,
     kubernetesClustersWithOverrides: rawKubernetesClustersWithOverrides = () => [],
     kubernetesDeploymentsWithOverrides: rawKubernetesDeploymentsWithOverrides = () => [],
     kubernetesNamespacesWithOverrides: rawKubernetesNamespacesWithOverrides = () => [],
@@ -537,6 +551,7 @@ export function useThresholdsTableState(props: ThresholdsTableProps) {
         {
           key: 'nodes',
           label: 'Virtualization Hosts',
+          matched: nodesWithOverrides().length,
           overrides: countOverrides(rawNodesWithOverrides()),
           tab: 'proxmox',
           total: props.nodes?.length ?? 0,
@@ -544,6 +559,7 @@ export function useThresholdsTableState(props: ThresholdsTableProps) {
         {
           key: 'dockerHosts',
           label: 'Container Runtimes',
+          matched: dockerHostsWithOverrides().length,
           overrides: countOverrides(rawDockerHostsWithOverrides()),
           tab: 'docker',
           total: props.containerRuntimes?.length ?? 0,
@@ -551,6 +567,7 @@ export function useThresholdsTableState(props: ThresholdsTableProps) {
         {
           key: 'agents',
           label: 'Machines',
+          matched: agentsWithOverrides().length,
           overrides: countOverrides(rawAgentsWithOverrides()),
           tab: 'systems',
           total: props.agents?.length ?? 0,
@@ -558,20 +575,23 @@ export function useThresholdsTableState(props: ThresholdsTableProps) {
         {
           key: 'agentDisks',
           label: 'Machine Disks',
+          matched: agentDisksWithOverrides().length,
           overrides: countOverrides(rawAgentDisksWithOverrides()),
           tab: 'systems',
-          total: agentDisksWithOverrides().length,
+          total: agentDisksTotal?.() ?? rawAgentDisksWithOverrides().length,
         },
         {
           key: 'agentSensors',
           label: 'Machine Sensors',
+          matched: agentSensorsWithOverrides().length,
           overrides: countOverrides(rawAgentSensorsWithOverrides()),
           tab: 'systems',
-          total: agentSensorsWithOverrides().length,
+          total: agentSensorsTotal?.() ?? rawAgentSensorsWithOverrides().length,
         },
         {
           key: 'storage',
           label: 'Storage',
+          matched: storageWithOverrides().length,
           overrides: countOverrides(rawStorageWithOverrides()),
           tab: 'proxmox',
           total: props.storage?.length ?? 0,
@@ -579,6 +599,7 @@ export function useThresholdsTableState(props: ThresholdsTableProps) {
         {
           key: 'backups',
           label: 'Recovery',
+          matched: 1,
           overrides: backupOverridesCount(),
           tab: 'proxmox',
           total: 1,
@@ -586,6 +607,7 @@ export function useThresholdsTableState(props: ThresholdsTableProps) {
         {
           key: 'snapshots',
           label: 'Snapshot Age',
+          matched: 1,
           overrides: snapshotOverridesCount(),
           tab: 'proxmox',
           total: 1,
@@ -593,6 +615,7 @@ export function useThresholdsTableState(props: ThresholdsTableProps) {
         {
           key: 'pbs',
           label: 'PBS Servers',
+          matched: pbsServersWithOverrides().length,
           overrides: countOverrides(rawPbsServersWithOverrides()),
           tab: 'proxmox',
           total: props.pbsInstances?.length ?? 0,
@@ -600,6 +623,7 @@ export function useThresholdsTableState(props: ThresholdsTableProps) {
         {
           key: 'pmg',
           label: 'Mail Gateways',
+          matched: pmgServersWithOverrides().length,
           overrides: countOverrides(rawPmgServersWithOverrides()),
           tab: 'proxmox',
           total: props.pmgInstances?.length ?? 0,
@@ -607,6 +631,7 @@ export function useThresholdsTableState(props: ThresholdsTableProps) {
         {
           key: 'dockerContainers',
           label: 'Containers',
+          matched: dockerContainersFlat().length,
           overrides: countOverrides(rawDockerContainersFlat()),
           tab: 'docker',
           total: totalDockerContainers() ?? 0,
@@ -614,6 +639,7 @@ export function useThresholdsTableState(props: ThresholdsTableProps) {
         {
           key: 'guests',
           label: 'VMs & Containers',
+          matched: guestsFlat().length,
           overrides: countOverrides(rawGuestsFlat()),
           tab: 'proxmox',
           total: props.allGuests?.()?.length ?? 0,
@@ -621,100 +647,119 @@ export function useThresholdsTableState(props: ThresholdsTableProps) {
         {
           key: 'guestDisks',
           label: 'Guest Filesystems',
+          matched: guestDisksWithOverrides().length,
           overrides: countOverrides(rawGuestDisksWithOverrides()),
           tab: 'proxmox',
-          total: guestDisksWithOverrides().length,
+          total: guestDisksTotal?.() ?? rawGuestDisksWithOverrides().length,
         },
         {
           key: 'kubernetesClusters',
           label: 'Kubernetes Clusters',
+          matched: kubernetesClustersWithOverrides().length,
           overrides: countOverrides(rawKubernetesClustersWithOverrides()),
           tab: 'kubernetes',
-          total: rawKubernetesClustersWithOverrides().length,
+          total:
+            platformTotals?.kubernetesClusters?.() ?? rawKubernetesClustersWithOverrides().length,
         },
         {
           key: 'kubernetesNodes',
           label: 'Kubernetes Nodes',
+          matched: kubernetesNodesWithOverrides().length,
           overrides: countOverrides(rawKubernetesNodesWithOverrides()),
           tab: 'kubernetes',
-          total: rawKubernetesNodesWithOverrides().length,
+          total: platformTotals?.kubernetesNodes?.() ?? rawKubernetesNodesWithOverrides().length,
         },
         {
           key: 'kubernetesNamespaces',
           label: 'Namespaces',
+          matched: kubernetesNamespacesWithOverrides().length,
           overrides: countOverrides(rawKubernetesNamespacesWithOverrides()),
           tab: 'kubernetes',
-          total: rawKubernetesNamespacesWithOverrides().length,
+          total:
+            platformTotals?.kubernetesNamespaces?.() ??
+            rawKubernetesNamespacesWithOverrides().length,
         },
         {
           key: 'kubernetesDeployments',
           label: 'Deployments',
+          matched: kubernetesDeploymentsWithOverrides().length,
           overrides: countOverrides(rawKubernetesDeploymentsWithOverrides()),
           tab: 'kubernetes',
-          total: rawKubernetesDeploymentsWithOverrides().length,
+          total:
+            platformTotals?.kubernetesDeployments?.() ??
+            rawKubernetesDeploymentsWithOverrides().length,
         },
         {
           key: 'kubernetesPods',
           label: 'Pods',
+          matched: kubernetesPodsWithOverrides().length,
           overrides: countOverrides(rawKubernetesPodsWithOverrides()),
           tab: 'kubernetes',
-          total: rawKubernetesPodsWithOverrides().length,
+          total: platformTotals?.kubernetesPods?.() ?? rawKubernetesPodsWithOverrides().length,
         },
         {
           key: 'trueNASSystems',
           label: 'TrueNAS Systems',
+          matched: trueNASSystemsWithOverrides().length,
           overrides: countOverrides(rawTrueNASSystemsWithOverrides()),
           tab: 'truenas',
-          total: rawTrueNASSystemsWithOverrides().length,
+          total: platformTotals?.trueNASSystems?.() ?? rawTrueNASSystemsWithOverrides().length,
         },
         {
           key: 'trueNASPools',
           label: 'Pools',
+          matched: trueNASPoolsWithOverrides().length,
           overrides: countOverrides(rawTrueNASPoolsWithOverrides()),
           tab: 'truenas',
-          total: rawTrueNASPoolsWithOverrides().length,
+          total: platformTotals?.trueNASPools?.() ?? rawTrueNASPoolsWithOverrides().length,
         },
         {
           key: 'trueNASDatasets',
           label: 'Datasets',
+          matched: trueNASDatasetsWithOverrides().length,
           overrides: countOverrides(rawTrueNASDatasetsWithOverrides()),
           tab: 'truenas',
-          total: rawTrueNASDatasetsWithOverrides().length,
+          total: platformTotals?.trueNASDatasets?.() ?? rawTrueNASDatasetsWithOverrides().length,
         },
         {
           key: 'trueNASDisks',
           label: 'Disks',
+          matched: trueNASDisksWithOverrides().length,
           overrides: countOverrides(rawTrueNASDisksWithOverrides()),
           tab: 'truenas',
-          total: rawTrueNASDisksWithOverrides().length,
+          total: platformTotals?.trueNASDisks?.() ?? rawTrueNASDisksWithOverrides().length,
         },
         {
           key: 'vmwareHosts',
           label: 'vSphere Hosts',
+          matched: vmwareHostsWithOverrides().length,
           overrides: countOverrides(rawVmwareHostsWithOverrides()),
           tab: 'vmware',
-          total: rawVmwareHostsWithOverrides().length,
+          total: platformTotals?.vmwareHosts?.() ?? rawVmwareHostsWithOverrides().length,
         },
         {
           key: 'vmwareVMs',
           label: 'vSphere VMs',
+          matched: vmwareVMsWithOverrides().length,
           overrides: countOverrides(rawVmwareVMsWithOverrides()),
           tab: 'vmware',
-          total: rawVmwareVMsWithOverrides().length,
+          total: platformTotals?.vmwareVMs?.() ?? rawVmwareVMsWithOverrides().length,
         },
         {
           key: 'vmwareDatastores',
           label: 'Datastores',
+          matched: vmwareDatastoresWithOverrides().length,
           overrides: countOverrides(rawVmwareDatastoresWithOverrides()),
           tab: 'vmware',
-          total: rawVmwareDatastoresWithOverrides().length,
+          total: platformTotals?.vmwareDatastores?.() ?? rawVmwareDatastoresWithOverrides().length,
         },
         {
           key: 'vmwareNetworks',
           label: 'Networks',
+          matched: vmwareNetworksWithOverrides().length,
           overrides: countOverrides(rawVmwareNetworksWithOverrides()),
           tab: 'vmware',
-          total: rawVmwareNetworksWithOverrides().length,
+          total: platformTotals?.vmwareNetworks?.() ?? rawVmwareNetworksWithOverrides().length,
         },
       ];
 
@@ -734,6 +779,28 @@ export function useThresholdsTableState(props: ThresholdsTableProps) {
   };
 
   const hasSection = (key: string) => summaryItems().some((item) => item.key === key);
+
+  const hasActiveFilters = createMemo(
+    () => searchTerm().trim().length > 0 || overrideFilter() !== 'all',
+  );
+
+  const clearFilters = () => {
+    setSearchTerm('');
+    setOverrideFilter('all');
+  };
+
+  const resourceSummaryItems = createMemo(() =>
+    summaryItems().filter((item) => item.key !== 'backups' && item.key !== 'snapshots'),
+  );
+
+  const showFilteredEmptyState = createMemo(
+    () =>
+      hasActiveFilters() &&
+      resourceSummaryItems().length > 0 &&
+      resourceSummaryItems().every((item) => item.matched === 0),
+  );
+
+  const filteredEmptyStateMessage = createMemo(() => FILTERED_EMPTY_STATE_BY_TAB[activeTab()]);
 
   const startEditing = (
     resourceId: string,
@@ -919,6 +986,7 @@ export function useThresholdsTableState(props: ThresholdsTableProps) {
     bulkEditColumns,
     bulkEditIds,
     cancelEdit,
+    clearFilters,
     collapseAll,
     CONTAINERS_FILTER_EMPTY_STATE,
     CONTAINER_RUNTIMES_FILTER_EMPTY_STATE,
@@ -936,6 +1004,7 @@ export function useThresholdsTableState(props: ThresholdsTableProps) {
     editingNote,
     editingThresholds,
     expandAll,
+    filteredEmptyStateMessage,
     GUEST_DISKS_EMPTY_STATE,
     GUEST_DISKS_FILTER_EMPTY_STATE,
     GUEST_FILTERING_EMPTY_STATE,
@@ -953,11 +1022,13 @@ export function useThresholdsTableState(props: ThresholdsTableProps) {
     handleSaveBulkEdit,
     handleTabClick,
     hasActiveAlert,
+    hasActiveFilters,
     hasSection,
     helpBannerDismissed,
     hasDockerSpecificControls,
     isBulkEditDialogOpen,
     isCollapsed,
+    showFilteredEmptyState,
     kubernetesClustersWithOverrides,
     kubernetesDeploymentsWithOverrides,
     kubernetesNamespacesWithOverrides,

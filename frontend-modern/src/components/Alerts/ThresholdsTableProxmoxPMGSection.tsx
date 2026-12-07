@@ -43,7 +43,12 @@ export function ThresholdsTableProxmoxPMGSection(props: ThresholdsTableSectionPr
         onToggle={() => state.toggleSection('pmg')}
         icon={<Mail class="w-5 h-5" />}
         isGloballyDisabled={tableProps.disableAllPMG()}
-        emptyMessage={state.PMG_THRESHOLDS_EMPTY_STATE}
+        emptyMessage={
+          state.hasActiveFilters()
+            ? state.PMG_THRESHOLDS_FILTER_EMPTY_STATE
+            : state.PMG_THRESHOLDS_EMPTY_STATE
+        }
+        onClearFilters={state.hasActiveFilters() ? state.clearFilters : undefined}
       >
         <div id="threshold-section-pmg" ref={state.registerSection('pmg')} class="scroll-mt-24">
           <ResourceTable

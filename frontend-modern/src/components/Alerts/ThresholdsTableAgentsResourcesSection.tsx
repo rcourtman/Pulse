@@ -34,6 +34,7 @@ export function ThresholdsTableAgentsResourcesSection(props: ThresholdsTableSect
         icon={<Server class="h-5 w-5" />}
         isGloballyDisabled={tableProps.disableAllAgents()}
         emptyMessage={state.AGENT_THRESHOLDS_FILTER_EMPTY_STATE}
+        onClearFilters={state.hasActiveFilters() ? state.clearFilters : undefined}
       >
         <div ref={state.registerSection('agents')} class="scroll-mt-24">
           <ResourceTable

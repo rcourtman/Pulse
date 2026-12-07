@@ -31,12 +31,17 @@ export function ThresholdsTableProxmoxGuestsSection(props: ThresholdsTableSectio
           GUEST_THRESHOLD_COLUMNS,
           tableProps.guestDefaults,
         )}
-        resourceCount={tableProps.allGuests().length}
+        resourceCount={state.guestsFlat().length}
         collapsed={state.isCollapsed('guests')}
         onToggle={() => state.toggleSection('guests')}
         icon={<Monitor class="w-5 h-5" />}
         isGloballyDisabled={tableProps.disableAllGuests()}
-        emptyMessage={state.GUEST_THRESHOLDS_EMPTY_STATE}
+        emptyMessage={
+          state.hasActiveFilters()
+            ? state.GUEST_THRESHOLDS_FILTER_EMPTY_STATE
+            : state.GUEST_THRESHOLDS_EMPTY_STATE
+        }
+        onClearFilters={state.hasActiveFilters() ? state.clearFilters : undefined}
       >
         <div ref={state.registerSection('guests')} class="scroll-mt-24">
           <ResourceTable

@@ -127,7 +127,14 @@ vi.mock('../ResourceTable', () => ({
 
 vi.mock('../Thresholds/sections/CollapsibleSection', () => ({
   CollapsibleSection: (props: any) => (
-    <div data-testid={`section-${props.title}`}>{props.children}</div>
+    <div
+      data-testid={`section-${props.title}`}
+      data-empty-message={props.emptyMessage ?? ''}
+      data-has-clear-filters={props.onClearFilters ? 'true' : 'false'}
+      data-resource-count={props.resourceCount ?? ''}
+    >
+      {props.children}
+    </div>
   ),
 }));
 
@@ -1686,5 +1693,126 @@ describe('ThresholdsTable V6 ID compatibility', () => {
     render(() => <ThresholdsTable {...(vmwareProps as any)} />);
     const netSection = screen.getByTestId('section-Networks');
     expect(within(netSection).queryByTestId('mock-bulk-edit-trigger')).not.toBeInTheDocument();
+  });
+
+  it('keeps Kubernetes and TrueNAS sections mounted on zero-match search and recovers via Reset filters', () => {
+    mockNavigate.mockImplementation((path: string) => {
+      const [pathname, search = ''] = path.split('?');
+      setPathname(pathname);
+      setSearch(search ? `?${search}` : '');
+    });
+
+    setPathname('/alerts/thresholds/kubernetes');
+    setSearch('?q=zzznomatch');
+    const k8sProps = {
+      ...baseProps(),
+      allResources: [
+        {
+          id: 'k8s:cluster:prod-west',
+          name: 'prod-west',
+          displayName: 'prod-west',
+          type: 'k8s-cluster',
+          platformId: 'prod-west',
+          platformType: 'kubernetes',
+          status: 'online',
+          kubernetes: { clusterId: 'prod-west', clusterName: 'prod-west' },
+        },
+      ],
+    };
+
+    render(() => <ThresholdsTable {...(k8sProps as any)} />);
+    expect(screen.getByTestId('section-Clusters')).toBeInTheDocument();
+    expect(screen.getByTestId('section-Clusters')).toHaveAttribute('data-resource-count', '0');
+    expect(screen.getByTestId('section-Clusters')).toHaveAttribute(
+      'data-has-clear-filters',
+      'true',
+    );
+    const emptyBanner = screen.getByTestId('thresholds-filter-empty-state');
+    expect(emptyBanner).toHaveTextContent('No Kubernetes alert targets match the current filters.');
+
+    fireEvent.click(within(emptyBanner).getByRole('button', { name: 'Reset filters' }));
+    expect(getSearch()).toBe('');
+    expect(screen.queryByTestId('thresholds-filter-empty-state')).not.toBeInTheDocument();
+    expect(screen.getByTestId('section-Clusters')).toHaveAttribute('data-resource-count', '1');
+    expect(screen.getByTestId('section-Clusters')).toHaveAttribute(
+      'data-has-clear-filters',
+      'false',
+    );
+    cleanup();
+
+    setPathname('/alerts/thresholds/truenas');
+    setSearch('?q=zzznomatch');
+    const tnProps = {
+      ...baseProps(),
+      allResources: [
+        {
+          id: 'truenas:nas-primary',
+          name: 'nas-primary',
+          displayName: 'nas-primary',
+          type: 'agent',
+          platformId: 'nas-primary',
+          platformType: 'truenas',
+          status: 'online',
+          truenas: { hostname: 'nas-primary' },
+        },
+      ],
+    };
+
+    render(() => <ThresholdsTable {...(tnProps as any)} />);
+    expect(screen.getByTestId('section-Systems')).toBeInTheDocument();
+    expect(screen.getByTestId('section-Systems')).toHaveAttribute('data-resource-count', '0');
+    const tnEmptyBanner = screen.getByTestId('thresholds-filter-empty-state');
+    expect(tnEmptyBanner).toHaveTextContent('No TrueNAS alert targets match the current filters.');
+    fireEvent.click(within(tnEmptyBanner).getByRole('button', { name: 'Reset filters' }));
+    expect(screen.queryByTestId('thresholds-filter-empty-state')).not.toBeInTheDocument();
+    expect(screen.getByTestId('section-Systems')).toHaveAttribute('data-resource-count', '1');
+  });
+
+  it('uses filter empty messages instead of unconfigured copy on filtered PBS, PMG, and guest sections', () => {
+    setPathname('/alerts/thresholds/proxmox');
+    setSearch('?q=zzznomatch');
+    const proxmoxProps = {
+      ...baseProps(),
+      allGuests: () => [
+        {
+          id: 'pve-main:pve-core:101',
+          name: 'app-vm-01',
+          type: 'vm',
+          platformId: 'pve-main',
+          platformType: 'proxmox-pve',
+          status: 'running',
+          proxmox: { vmid: 101, node: 'pve-core', instance: 'pve-main' },
+        },
+      ],
+      pbsInstances: [{ id: 'pbs-vault', name: 'pbs-vault', host: '10.0.0.50', status: 'online' }],
+      pmgInstances: [{ id: 'pmg-mx1', name: 'pmg-mx1', host: '10.0.0.51', status: 'online' }],
+    };
+
+    render(() => <ThresholdsTable {...(proxmoxProps as any)} />);
+
+    const pbsSection = screen.getByTestId('section-PBS Servers');
+    expect(pbsSection).toHaveAttribute(
+      'data-empty-message',
+      'No PBS servers match the current filters.',
+    );
+    expect(pbsSection).toHaveAttribute('data-has-clear-filters', 'true');
+
+    const pmgSection = screen.getByTestId('section-Mail Gateway Thresholds');
+    expect(pmgSection).toHaveAttribute(
+      'data-empty-message',
+      'No mail gateways match the current filters.',
+    );
+    expect(pmgSection).toHaveAttribute('data-has-clear-filters', 'true');
+
+    const guestsSection = screen.getByTestId('section-VMs & Containers');
+    expect(guestsSection).toHaveAttribute('data-resource-count', '0');
+    expect(guestsSection).toHaveAttribute(
+      'data-empty-message',
+      'No VMs or containers match the current filters.',
+    );
+
+    expect(screen.getByTestId('thresholds-filter-empty-state')).toHaveTextContent(
+      'No Proxmox alert targets match the current filters.',
+    );
   });
 });

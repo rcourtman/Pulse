@@ -7,7 +7,7 @@ import Timer from 'lucide-solid/icons/timer';
 import Trash2 from 'lucide-solid/icons/trash-2';
 import X from 'lucide-solid/icons/x';
 
-import { ActionIconButton } from '@/components/shared/Button';
+import { ActionIconButton, Button } from '@/components/shared/Button';
 import { Card } from '@/components/shared/Card';
 import { FormTextarea } from '@/components/shared/FormTextarea';
 import { HelpIcon } from '@/components/shared/HelpIcon';
@@ -496,18 +496,20 @@ export function AlertResourceTableMobile(props: AlertResourceTableMobileProps) {
               padding="sm"
               class={`flex flex-col gap-3 transition-opacity ${resource.disabled || props.table.globalDisableFlag?.() ? 'opacity-60' : ''} ${hasCustomOverride() ? 'bg-sky-50/50 dark:bg-sky-900/20 border-l-[3px] border-l-sky-400 dark:border-l-sky-500' : ''}`.trim()}
             >
-              <div class="flex items-center justify-between gap-2">
-                <div class="flex items-center gap-3 min-w-0">
+              <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                <div class="flex items-center gap-2.5 min-w-0 flex-1">
                   <Show when={showBulkSelection()}>
-                    <input
-                      type="checkbox"
-                      checked={props.selectedIds?.().has(resource.id) ?? false}
-                      onChange={(e) =>
-                        props.toggleSelection?.(resource.id, e.currentTarget.checked)
-                      }
-                      class="h-4 w-4 shrink-0 rounded-sm border-border text-sky-600 focus:ring-sky-500 cursor-pointer"
-                      aria-label={`Select ${getAlertResourceLabel(resource)}`}
-                    />
+                    <label class="inline-flex min-h-11 min-w-11 -ml-2 shrink-0 cursor-pointer items-center justify-center sm:ml-0 sm:min-h-0 sm:min-w-0">
+                      <input
+                        type="checkbox"
+                        checked={props.selectedIds?.().has(resource.id) ?? false}
+                        onChange={(e) =>
+                          props.toggleSelection?.(resource.id, e.currentTarget.checked)
+                        }
+                        class="h-4 w-4 shrink-0 rounded-sm border-border text-sky-600 focus:ring-sky-500 cursor-pointer"
+                        aria-label={`Select ${getAlertResourceLabel(resource)}`}
+                      />
+                    </label>
                   </Show>
                   <Show
                     when={props.table.showAlertsColumn !== false && props.table.onToggleDisabled}
@@ -528,9 +530,9 @@ export function AlertResourceTableMobile(props: AlertResourceTableMobileProps) {
                     </div>
                   </Show>
 
-                  <div class="min-w-0 truncate">
-                    <div class="flex items-center gap-1.5 min-w-0">
-                      <div class="font-medium text-sm truncate">
+                  <div class="min-w-0 flex-1">
+                    <div class="flex flex-wrap items-center gap-1.5 min-w-0">
+                      <div class="font-medium text-sm break-words sm:truncate">
                         {getAlertResourceName(resource)}
                       </div>
                       <Show when={hasCustomOverride()}>
@@ -567,7 +569,7 @@ export function AlertResourceTableMobile(props: AlertResourceTableMobileProps) {
                   </div>
                 </div>
 
-                <div class="flex gap-1 shrink-0">
+                <div class="flex items-center justify-end gap-1 shrink-0">
                   <Show when={!isEditing() && canEditResource()}>
                     <ActionIconButton
                       onClick={() => startEditing(resource)}
@@ -843,8 +845,21 @@ export function AlertResourceTableMobile(props: AlertResourceTableMobileProps) {
         }}
       </PlatformWindowedList>
       <Show when={showEmptyState()}>
-        <div class="text-center p-8 text-muted text-sm italic bg-surface-alt rounded-md">
-          {getAlertResourceTableEmptyState(props.table.emptyMessage)}
+        <div class="flex flex-col items-center justify-center gap-3 rounded-md bg-surface-alt p-8 text-center text-sm text-muted">
+          <p>{getAlertResourceTableEmptyState(props.table.emptyMessage)}</p>
+          <Show when={props.table.onClearFilters}>
+            {(onClearFilters) => (
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                class="min-h-11 sm:min-h-0"
+                onClick={onClearFilters()}
+              >
+                Reset filters
+              </Button>
+            )}
+          </Show>
         </div>
       </Show>
     </div>

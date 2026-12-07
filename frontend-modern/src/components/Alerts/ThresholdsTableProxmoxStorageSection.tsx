@@ -20,12 +20,17 @@ export function ThresholdsTableProxmoxStorageSection(props: ThresholdsTableSecti
         defaultsSummary={getAlertThresholdsDefaultsSummary(STORAGE_THRESHOLD_COLUMNS, {
           usage: tableProps.storageDefault(),
         })}
-        resourceCount={tableProps.storage.length}
+        resourceCount={state.storageWithOverrides().length}
         collapsed={state.isCollapsed('storage')}
         onToggle={() => state.toggleSection('storage')}
         icon={<HardDrive class="w-5 h-5" />}
         isGloballyDisabled={tableProps.disableAllStorage()}
-        emptyMessage={state.STORAGE_THRESHOLDS_EMPTY_STATE}
+        emptyMessage={
+          state.hasActiveFilters()
+            ? state.STORAGE_THRESHOLDS_FILTER_EMPTY_STATE
+            : state.STORAGE_THRESHOLDS_EMPTY_STATE
+        }
+        onClearFilters={state.hasActiveFilters() ? state.clearFilters : undefined}
       >
         <div ref={state.registerSection('storage')} class="scroll-mt-24">
           <ResourceTable

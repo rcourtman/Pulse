@@ -43,6 +43,7 @@ export function ThresholdsTableDockerHostsSection(props: ThresholdsTableSectionP
         icon={<Server class="h-5 w-5" />}
         isGloballyDisabled={tableProps.disableAllDockerHosts()}
         emptyMessage={state.CONTAINER_RUNTIMES_FILTER_EMPTY_STATE}
+        onClearFilters={state.hasActiveFilters() ? state.clearFilters : undefined}
       >
         <div ref={state.registerSection('dockerHosts')} class="scroll-mt-24">
           <p class="mb-3 text-sm text-muted">
@@ -55,7 +56,7 @@ export function ThresholdsTableDockerHostsSection(props: ThresholdsTableSectionP
               <legend class="mb-1 text-sm font-semibold">Mute current and future containers</legend>
               <For each={runtimes()}>
                 {([id, label]) => (
-                  <label class="flex min-h-9 items-center gap-2 text-sm">
+                  <label class="flex min-h-11 items-center gap-2 text-sm sm:min-h-9">
                     <input
                       type="checkbox"
                       checked={tableProps.dockerMutedContainerHosts?.().includes(id) ?? false}
