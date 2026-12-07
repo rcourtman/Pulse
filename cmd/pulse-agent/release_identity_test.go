@@ -17,6 +17,15 @@ func TestPublishedAgentReleaseIdentity(t *testing.T) {
 	if testing.Short() {
 		t.Skip("real release-style executable build")
 	}
+	// Start the independent -trimpath build before contending for the
+	// non-trimpath build lock. With just two parallel test slots, separate
+	// top-level non-trimpath tests can fill both slots (one waiting on the
+	// other), leaving the -trimpath build unable to start.
+	t.Run("trimpath", testPublishedAgentReleaseIdentityTrimpath)
+	t.Run("non-trimpath", testPublishedAgentReleaseIdentityNonTrimpath)
+}
+
+func testPublishedAgentReleaseIdentityTrimpath(t *testing.T) {
 	root := filepath.Join("..", "..")
 	flags := exec.Command("bash", filepath.ToSlash(filepath.Join(root, "scripts", "release_ldflags.sh")), "agent", "--version", "6.2.0-rc.8")
 	output, err := flags.CombinedOutput()
@@ -55,9 +64,8 @@ func TestPublishedAgentReleaseIdentity(t *testing.T) {
 // nonTrimpathBuildMu serializes the two CGO_ENABLED=0 non-trimpath builds of
 // this package. Their compile actions are identical, so running them at the
 // same time makes the Go build cache compile the whole dependency graph twice.
-// Holding the lock lets the second build reuse the first one's objects and only
-// relink, while both tests still run in parallel with the trimpath build and
-// the rest of the package.
+// Holding the lock lets the second build reuse the first one's objects and
+// only relink.
 var nonTrimpathBuildMu sync.Mutex
 
 func buildNonTrimpathAgent(t *testing.T, ldflags, output string) ([]byte, error) {
@@ -102,11 +110,7 @@ func TestUnstampedAgentReleaseIdentityCannotUseLinkerLiteral(t *testing.T) {
 	}
 }
 
-func TestPublishedAgentReleaseIdentityNonTrimpath(t *testing.T) {
-	t.Parallel()
-	if testing.Short() {
-		t.Skip("real non-trimpath release build")
-	}
+func testPublishedAgentReleaseIdentityNonTrimpath(t *testing.T) {
 	recipe := exec.Command("bash", filepath.Join("..", "..", "scripts", "release_ldflags.sh"), "agent", "--version", "6.2.1")
 	output, err := recipe.CombinedOutput()
 	if err != nil {
