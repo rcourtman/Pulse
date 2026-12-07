@@ -1,4 +1,4 @@
-import { execFile, spawn } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import os from 'node:os';
 
 const DEFAULT_MAX_BUFFER = 10 * 1024 * 1024;
@@ -22,115 +22,10 @@ export function defaultCliConcurrency() {
   return Math.max(2, Math.min(4, Math.floor((cpus || 2) / 2)));
 }
 
-function execProcessWithInput(
-  command,
-  args,
-  { cwd, env, input, timeout = 15_000, maxBuffer = DEFAULT_MAX_BUFFER, detached = false },
-) {
-  return new Promise((resolve) => {
-    const child = spawn(command, args, {
-      cwd,
-      env,
-      detached,
-      stdio: ['pipe', 'pipe', 'pipe'],
-    });
-    const stdoutChunks = [];
-    const stderrChunks = [];
-    let stdoutBytes = 0;
-    let stderrBytes = 0;
-    let settled = false;
-    let timedOut = false;
-    let maxBufferErr;
-
-    const killChild = (sig = 'SIGTERM') => {
-      try {
-        if (detached && child.pid) {
-          process.kill(-child.pid, sig);
-        } else {
-          child.kill(sig);
-        }
-      } catch {
-        // Process already exited.
-      }
-    };
-
-    const timer = timeout > 0
-      ? setTimeout(() => {
-          timedOut = true;
-          killChild('SIGTERM');
-          setTimeout(() => killChild('SIGKILL'), 1_000).unref();
-        }, timeout)
-      : null;
-
-    const finish = ({ status, signal, error }) => {
-      if (settled) return;
-      settled = true;
-      if (timer) clearTimeout(timer);
-      const stdout = Buffer.concat(stdoutChunks).toString('utf8');
-      const stderr = Buffer.concat(stderrChunks).toString('utf8');
-      resolve({ status, signal, error, stdout, stderr });
-    };
-
-    child.stdout.on('data', (chunk) => {
-      stdoutBytes += chunk.length;
-      if (stdoutBytes > maxBuffer) {
-        maxBufferErr = new Error(`stdout maxBuffer length (${maxBuffer}) exceeded`);
-        killChild('SIGKILL');
-        return;
-      }
-      stdoutChunks.push(chunk);
-    });
-
-    child.stderr.on('data', (chunk) => {
-      stderrBytes += chunk.length;
-      if (stderrBytes > maxBuffer) {
-        maxBufferErr = new Error(`stderr maxBuffer length (${maxBuffer}) exceeded`);
-        killChild('SIGKILL');
-        return;
-      }
-      stderrChunks.push(chunk);
-    });
-
-    child.on('error', (error) => {
-      finish({ status: null, signal: null, error });
-    });
-
-    child.on('close', (code, signal) => {
-      if (maxBufferErr) {
-        finish({ status: code, signal, error: maxBufferErr });
-        return;
-      }
-      if (timedOut) {
-        const err = new Error(`Command timed out after ${timeout}ms: ${command}`);
-        err.code = 'ETIMEDOUT';
-        finish({ status: code, signal: signal ?? 'SIGTERM', error: err });
-        return;
-      }
-      finish({ status: code, signal, error: undefined });
-    });
-
-    child.stdin.on('error', () => {
-      // Child may exit before consuming stdin.
-    });
-    if (input !== undefined) {
-      child.stdin.end(input);
-    } else {
-      child.stdin.end();
-    }
-  });
-}
-
-function execProcess(
-  command,
-  args,
-  { cwd, env, input, timeout = 15_000, maxBuffer = DEFAULT_MAX_BUFFER, detached = false } = {},
-) {
-  if (input !== undefined || detached) {
-    return execProcessWithInput(command, args, { cwd, env, input, timeout, maxBuffer, detached });
-  }
+function execNodeProcess(args, { cwd, env, timeout = 15_000, maxBuffer = DEFAULT_MAX_BUFFER } = {}) {
   return new Promise((resolve) => {
     execFile(
-      command,
+      process.execPath,
       args,
       { cwd, env, encoding: 'utf8', timeout, maxBuffer },
       (err, stdout, stderr) => {
@@ -160,7 +55,7 @@ function execProcess(
 // multiple children do not simultaneously compile and flush heavy module graphs
 // into an empty cache directory.
 export async function warmModuleCompileCache(frontendRoot, env, script, timeout = 15_000) {
-  const result = await execProcess(process.execPath, ['--input-type=module', '-e', script], {
+  const result = await execNodeProcess(['--input-type=module', '-e', script], {
     cwd: frontendRoot,
     env,
     timeout,
@@ -176,7 +71,7 @@ export async function warmJsdomCompileCache(frontendRoot, env, timeout = 15_000)
   return warmModuleCompileCache(frontendRoot, env, JSDOM_WARMUP_SCRIPT, timeout);
 }
 
-function createSemaphore(maxConcurrency) {
+export function createSemaphore(maxConcurrency) {
   const limit = Math.max(1, maxConcurrency);
   let active = 0;
   const waiters = [];
@@ -203,24 +98,17 @@ function createSemaphore(maxConcurrency) {
   return { acquire, release };
 }
 
-// Bound simultaneous child processes per test file so concurrent suites
-// saturate available cores without oversubscribing CI runners or starving
-// per-child timeouts.
-export function createProcessRunner(maxConcurrency = defaultCliConcurrency()) {
+// Bound simultaneous Node child processes per test file so concurrent CLI
+// suites saturate available cores without oversubscribing CI runners or
+// starving per-child timeouts.
+export function createCliRunner(maxConcurrency = defaultCliConcurrency()) {
   const { acquire, release } = createSemaphore(maxConcurrency);
-  return async function runProcess(command, args, options = {}) {
+  return async function runNodeCli(args, options = {}) {
     await acquire();
     try {
-      return await execProcess(command, args, options);
+      return await execNodeProcess(args, options);
     } finally {
       release();
     }
-  };
-}
-
-export function createCliRunner(maxConcurrency = defaultCliConcurrency()) {
-  const runProcess = createProcessRunner(maxConcurrency);
-  return function runNodeCli(args, options = {}) {
-    return runProcess(process.execPath, args, options);
   };
 }

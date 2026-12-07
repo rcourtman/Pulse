@@ -1,10 +1,8 @@
 export interface CliRunOptions {
   cwd?: string;
   env?: NodeJS.ProcessEnv;
-  input?: string | Buffer;
   timeout?: number;
   maxBuffer?: number;
-  detached?: boolean;
 }
 
 export interface CliRunResult {
@@ -15,7 +13,13 @@ export interface CliRunResult {
   stderr: string;
 }
 
+export interface ConcurrencySemaphore {
+  acquire(): Promise<void>;
+  release(): void;
+}
+
 export function defaultCliConcurrency(): number;
+export function createSemaphore(maxConcurrency: number): ConcurrencySemaphore;
 export function warmModuleCompileCache(
   frontendRoot: string,
   env: NodeJS.ProcessEnv,
@@ -27,9 +31,6 @@ export function warmJsdomCompileCache(
   env: NodeJS.ProcessEnv,
   timeout?: number,
 ): Promise<void>;
-export function createProcessRunner(
-  maxConcurrency?: number,
-): (command: string, args: string[], options?: CliRunOptions) => Promise<CliRunResult>;
 export function createCliRunner(
   maxConcurrency?: number,
 ): (args: string[], options?: CliRunOptions) => Promise<CliRunResult>;
