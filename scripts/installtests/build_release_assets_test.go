@@ -26,6 +26,7 @@ import (
 // capturing, credential-free provider. This protects the actual exit mapping
 // and token separation without creating a check or executing a timed workload.
 func TestChartSLOWorkflowPreservesInconclusiveAndFailure(t *testing.T) {
+	t.Parallel()
 	content, err := os.ReadFile(repoFile(".github", "workflows", "build-and-test.yml"))
 	if err != nil {
 		t.Fatal(err)
@@ -81,6 +82,7 @@ func TestChartSLOWorkflowPreservesInconclusiveAndFailure(t *testing.T) {
 		{"broken proof", "failure", 82, 2, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			directory := t.TempDir()
 			bin := filepath.Join(directory, "bin")
 			samples := filepath.Join(directory, "chart-latency", "samples")
@@ -136,6 +138,7 @@ func TestChartSLOWorkflowPreservesInconclusiveAndFailure(t *testing.T) {
 }
 
 func TestBuildReleaseUsesV6InstallScripts(t *testing.T) {
+	t.Parallel()
 	content, err := os.ReadFile(repoFile("scripts", "build-release.sh"))
 	if err != nil {
 		t.Fatalf("read build-release.sh: %v", err)
@@ -263,6 +266,7 @@ func TestBuildReleaseUsesV6InstallScripts(t *testing.T) {
 // A no-flag, signed published-installer rehearsal must catch re-enabling after
 // a version change. The install smoke's explicit disable flag alone cannot.
 func TestPublishedLifecycleRehearsalPreservesAutoUpdateChoice(t *testing.T) {
+	t.Parallel()
 	content, err := os.ReadFile(repoFile("scripts", "release_lifecycle_rehearsal.sh"))
 	if err != nil {
 		t.Fatal(err)
@@ -285,6 +289,7 @@ func TestPublishedLifecycleRehearsalPreservesAutoUpdateChoice(t *testing.T) {
 }
 
 func TestSecurityScanRevalidatesLatestStableDelivery(t *testing.T) {
+	t.Parallel()
 	content, err := os.ReadFile(repoFile(".github", "workflows", "security-scan.yml"))
 	if err != nil {
 		t.Fatalf("read security scan workflow: %v", err)
@@ -400,6 +405,7 @@ func TestSecurityScanRevalidatesLatestStableDelivery(t *testing.T) {
 }
 
 func TestProPackagingBuildsFrontendEmbedWithoutTransferringBundle(t *testing.T) {
+	t.Parallel()
 	content, err := os.ReadFile(repoFile("scripts", "build-release-binaries.sh"))
 	if err != nil {
 		t.Fatalf("read build-release-binaries.sh: %v", err)
@@ -440,6 +446,7 @@ func TestProPackagingBuildsFrontendEmbedWithoutTransferringBundle(t *testing.T) 
 }
 
 func TestBuildReleasePackagesPulseAgentHelperForLinux(t *testing.T) {
+	t.Parallel()
 	targetScriptPath := repoFile("scripts", "release_build_targets.sh")
 	targetCmd := exec.Command("bash", "-c", `
 source "$1"
@@ -621,6 +628,7 @@ done
 }
 
 func TestReleaseContainerTargetsConsumeImmutableCandidate(t *testing.T) {
+	t.Parallel()
 	dockerfileBytes, err := os.ReadFile(repoFile("Dockerfile"))
 	if err != nil {
 		t.Fatalf("read Dockerfile: %v", err)
@@ -683,6 +691,7 @@ func TestReleaseContainerTargetsConsumeImmutableCandidate(t *testing.T) {
 }
 
 func TestWindowsAgentAliasesCarryDetachedSignatureSidecars(t *testing.T) {
+	t.Parallel()
 	commonPath := repoFile("scripts", "release_asset_common.sh")
 	tempDir := t.TempDir()
 	for _, arch := range []string{"amd64", "arm64", "386"} {
@@ -731,6 +740,7 @@ func TestWindowsAgentAliasesCarryDetachedSignatureSidecars(t *testing.T) {
 }
 
 func TestReleaseContainerContextTreatsServerSignaturesAsArchitectureBound(t *testing.T) {
+	t.Parallel()
 	version := "6.3.0-rc.test"
 	releaseDir := t.TempDir()
 	outputDir := filepath.Join(t.TempDir(), "container-context")
@@ -850,6 +860,7 @@ func TestReleaseContainerContextTreatsServerSignaturesAsArchitectureBound(t *tes
 }
 
 func TestValidateReleaseScansArchivesOnceInParallel(t *testing.T) {
+	t.Parallel()
 	content, err := os.ReadFile(repoFile("scripts", "validate-release.sh"))
 	if err != nil {
 		t.Fatalf("read validate-release.sh: %v", err)
@@ -872,6 +883,7 @@ func TestValidateReleaseScansArchivesOnceInParallel(t *testing.T) {
 }
 
 func TestProviderMSPReleaseBundleIsRequiredAndValidated(t *testing.T) {
+	t.Parallel()
 	validateBytes, err := os.ReadFile(repoFile("scripts", "validate-release.sh"))
 	if err != nil {
 		t.Fatalf("read validate-release.sh: %v", err)
@@ -900,6 +912,7 @@ func TestProviderMSPReleaseBundleIsRequiredAndValidated(t *testing.T) {
 }
 
 func TestHelmChartShipsOpenShiftProfile(t *testing.T) {
+	t.Parallel()
 	read := func(parts ...string) string {
 		t.Helper()
 		content, err := os.ReadFile(repoFile(parts...))
@@ -992,6 +1005,7 @@ func shieldsBadgeMessage(value string) string {
 // workflow publishes it. Only images a release workflow actually pushes may
 // own a package; the unified agent ships inside the main pulse image.
 func TestAgentBuildCacheDoesNotResurrectPulseAgentPackage(t *testing.T) {
+	t.Parallel()
 	workflowDir := repoFile(".github", "workflows")
 	entries, err := os.ReadDir(workflowDir)
 	if err != nil {
@@ -1071,6 +1085,7 @@ func topLevelYAMLBlock(t *testing.T, doc string, key string) string {
 }
 
 func TestCreateReleaseUploadsPowerShellInstaller(t *testing.T) {
+	t.Parallel()
 	content, err := os.ReadFile(repoFile(".github", "workflows", "create-release.yml"))
 	if err != nil {
 		t.Fatalf("read create-release.yml: %v", err)
@@ -1280,6 +1295,7 @@ func TestCreateReleaseUploadsPowerShellInstaller(t *testing.T) {
 }
 
 func TestCurrentStablePatchReleasePacketTracksInstallMetadata(t *testing.T) {
+	t.Parallel()
 	version := currentReleaseVersion(t)
 	if isPrereleaseVersion(version) {
 		t.Skip("current release is a prerelease")
@@ -1352,6 +1368,7 @@ func TestCurrentStablePatchReleasePacketTracksInstallMetadata(t *testing.T) {
 }
 
 func TestCurrentStableMinorReleasePacketTracksInstallMetadata(t *testing.T) {
+	t.Parallel()
 	version := currentReleaseVersion(t)
 	if isPrereleaseVersion(version) {
 		t.Skip("current release is a prerelease")
@@ -1412,6 +1429,7 @@ func TestCurrentStableMinorReleasePacketTracksInstallMetadata(t *testing.T) {
 }
 
 func TestCurrentPrereleasePacketTracksInstallMetadata(t *testing.T) {
+	t.Parallel()
 	version := currentReleaseVersion(t)
 	if !isPrereleaseVersion(version) {
 		t.Skip("current release is stable")
@@ -1520,6 +1538,7 @@ func TestCurrentPrereleasePacketTracksInstallMetadata(t *testing.T) {
 }
 
 func TestBackfillReleaseWorkflowRepairsPublishedAssetsWithoutRebuilds(t *testing.T) {
+	t.Parallel()
 	scriptBytes, err := os.ReadFile(repoFile("scripts", "backfill-release-assets.sh"))
 	if err != nil {
 		t.Fatalf("read backfill-release-assets.sh: %v", err)
@@ -1578,6 +1597,7 @@ func TestBackfillReleaseWorkflowRepairsPublishedAssetsWithoutRebuilds(t *testing
 }
 
 func TestReleaseValidationRequiresSignedSidecars(t *testing.T) {
+	t.Parallel()
 	localValidatorBytes, err := os.ReadFile(repoFile("scripts", "validate-release.sh"))
 	if err != nil {
 		t.Fatalf("read validate-release.sh: %v", err)
@@ -1750,6 +1770,7 @@ func TestReleaseValidationRequiresSignedSidecars(t *testing.T) {
 }
 
 func TestDockerBuildUsesCanonicalReleaseLdflags(t *testing.T) {
+	t.Parallel()
 	dockerfileBytes, err := os.ReadFile(repoFile("Dockerfile"))
 	if err != nil {
 		t.Fatalf("read Dockerfile: %v", err)
@@ -1822,6 +1843,7 @@ func TestDockerBuildUsesCanonicalReleaseLdflags(t *testing.T) {
 }
 
 func TestDockerRuntimeShipsPinnedAppriseCLI(t *testing.T) {
+	t.Parallel()
 	dockerfileBytes, err := os.ReadFile(repoFile("Dockerfile"))
 	if err != nil {
 		t.Fatalf("read Dockerfile: %v", err)
@@ -1847,6 +1869,7 @@ func TestDockerRuntimeShipsPinnedAppriseCLI(t *testing.T) {
 }
 
 func TestAgentRuntimeImageDefaultsToUnifiedHostAndDockerMonitoring(t *testing.T) {
+	t.Parallel()
 	dockerfileBytes, err := os.ReadFile(repoFile("Dockerfile"))
 	if err != nil {
 		t.Fatalf("read Dockerfile: %v", err)
@@ -1877,6 +1900,7 @@ func TestAgentRuntimeImageDefaultsToUnifiedHostAndDockerMonitoring(t *testing.T)
 }
 
 func TestReleaseCandidateRequiresPlatformNativeAgentSigning(t *testing.T) {
+	t.Parallel()
 	candidateWorkflowPath := repoFile(".github", "workflows", "build-release-candidate.yml")
 	assertFileContainsAll(t, candidateWorkflowPath,
 		`require_macos_signing:`,
@@ -1953,6 +1977,7 @@ func TestReleaseCandidateRequiresPlatformNativeAgentSigning(t *testing.T) {
 }
 
 func TestReleaseWorkflowsUseSecretSafeAttestedImageBuilds(t *testing.T) {
+	t.Parallel()
 	createReleaseBytes, err := os.ReadFile(repoFile(".github", "workflows", "create-release.yml"))
 	if err != nil {
 		t.Fatalf("read create-release.yml: %v", err)
@@ -2094,6 +2119,7 @@ func TestReleaseWorkflowsUseSecretSafeAttestedImageBuilds(t *testing.T) {
 }
 
 func TestReleaseContainerQualificationBindsCheckoutToCallerCommit(t *testing.T) {
+	t.Parallel()
 	qualifierBytes, err := os.ReadFile(repoFile(".github", "workflows", "qualify-release-containers.yml"))
 	if err != nil {
 		t.Fatalf("read qualify-release-containers.yml: %v", err)
@@ -2158,6 +2184,7 @@ func TestReleaseContainerQualificationBindsCheckoutToCallerCommit(t *testing.T) 
 }
 
 func TestDeploymentDefaultsPinVersionedImagesAndHelmDocsChecksum(t *testing.T) {
+	t.Parallel()
 	versionBytes, err := os.ReadFile(repoFile("VERSION"))
 	if err != nil {
 		t.Fatalf("read VERSION: %v", err)
@@ -2282,6 +2309,7 @@ func TestDeploymentDefaultsPinVersionedImagesAndHelmDocsChecksum(t *testing.T) {
 }
 
 func TestV642SecurityPacketCoversBothAdministratorBoundaryFixes(t *testing.T) {
+	t.Parallel()
 	notesBytes, err := os.ReadFile(repoFile("docs", "releases", "RELEASE_NOTES_v6.4.2.md"))
 	if err != nil {
 		t.Fatalf("read v6.4.2 release notes: %v", err)
@@ -2335,6 +2363,7 @@ func TestV642SecurityPacketCoversBothAdministratorBoundaryFixes(t *testing.T) {
 }
 
 func TestHelmChartDoesNotPublishRetiredExplorePrepassMonitoring(t *testing.T) {
+	t.Parallel()
 	chartDir := repoFile("deploy", "helm", "pulse")
 	err := filepath.WalkDir(chartDir, func(path string, d os.DirEntry, walkErr error) error {
 		if walkErr != nil {
@@ -2371,6 +2400,7 @@ func TestHelmChartDoesNotPublishRetiredExplorePrepassMonitoring(t *testing.T) {
 }
 
 func TestDeployDemoWorkflowIsRetiredToNonMutatingVerification(t *testing.T) {
+	t.Parallel()
 	workflowBytes, err := os.ReadFile(repoFile(".github", "workflows", "deploy-demo-server.yml"))
 	if err != nil {
 		t.Fatalf("read deploy-demo-server workflow: %v", err)
@@ -2399,6 +2429,7 @@ func TestDeployDemoWorkflowIsRetiredToNonMutatingVerification(t *testing.T) {
 }
 
 func TestUpdateDemoWorkflowUsesGovernedNetworkPath(t *testing.T) {
+	t.Parallel()
 	workflowBytes, err := os.ReadFile(repoFile(".github", "workflows", "update-demo-server.yml"))
 	if err != nil {
 		t.Fatalf("read update-demo-server workflow: %v", err)
@@ -2505,6 +2536,7 @@ func TestUpdateDemoWorkflowUsesGovernedNetworkPath(t *testing.T) {
 }
 
 func TestUpdateDemoResolverChecksOutOutputHelperBeforeUse(t *testing.T) {
+	t.Parallel()
 	workflowBytes, err := os.ReadFile(repoFile(".github", "workflows", "update-demo-server.yml"))
 	if err != nil {
 		t.Fatalf("read update-demo-server workflow: %v", err)
@@ -2528,6 +2560,7 @@ func TestUpdateDemoResolverChecksOutOutputHelperBeforeUse(t *testing.T) {
 }
 
 func TestReleaseWatchdogIsControlBoundAndCannotBuildCandidate(t *testing.T) {
+	t.Parallel()
 	workflow, err := os.ReadFile(repoFile(".github", "workflows", "release-dry-run.yml"))
 	if err != nil {
 		t.Fatal(err)
@@ -2557,6 +2590,7 @@ func TestReleaseWatchdogIsControlBoundAndCannotBuildCandidate(t *testing.T) {
 }
 
 func TestReleaseWatchdogDoesNotManufacturePromotionReadiness(t *testing.T) {
+	t.Parallel()
 	workflow, err := os.ReadFile(repoFile(".github", "workflows", "release-dry-run.yml"))
 	if err != nil {
 		t.Fatal(err)
@@ -2588,6 +2622,7 @@ func TestReleaseWatchdogDoesNotManufacturePromotionReadiness(t *testing.T) {
 }
 
 func TestDemoMutationAndRecoverySharePhysicalTargetLock(t *testing.T) {
+	t.Parallel()
 	updateBytes, err := os.ReadFile(repoFile(".github", "workflows", "update-demo-server.yml"))
 	if err != nil {
 		t.Fatalf("read update-demo-server workflow: %v", err)
@@ -2621,6 +2656,7 @@ func TestDemoMutationAndRecoverySharePhysicalTargetLock(t *testing.T) {
 }
 
 func TestDemoSshSetupHelperHandlesIpLiteralTargets(t *testing.T) {
+	t.Parallel()
 	helperBytes, err := os.ReadFile(repoFile(".github", "scripts", "setup-demo-ssh.sh"))
 	if err != nil {
 		t.Fatalf("read demo ssh setup helper: %v", err)
@@ -2684,6 +2720,7 @@ func TestDemoSshSetupHelperHandlesIpLiteralTargets(t *testing.T) {
 }
 
 func TestDemoReachabilityHelperSeparatesTailnetAndSshTransportProof(t *testing.T) {
+	t.Parallel()
 	helperBytes, err := os.ReadFile(repoFile(".github", "scripts", "check-demo-reachability.sh"))
 	if err != nil {
 		t.Fatalf("read demo reachability helper: %v", err)
@@ -2743,6 +2780,7 @@ exit 1
 }
 
 func TestDemoPublicBrowserSmokeWaitsForVisibleLoginUI(t *testing.T) {
+	t.Parallel()
 	scriptBytes, err := os.ReadFile(repoFile("scripts", "demo_public_browser_smoke.cjs"))
 	if err != nil {
 		t.Fatalf("read demo public browser smoke script: %v", err)
@@ -2772,6 +2810,7 @@ func TestDemoPublicBrowserSmokeWaitsForVisibleLoginUI(t *testing.T) {
 }
 
 func TestDockerfileStagesShippedDocsForEmbeddedFrontendBuild(t *testing.T) {
+	t.Parallel()
 	dockerfileBytes, err := os.ReadFile(repoFile("Dockerfile"))
 	if err != nil {
 		t.Fatalf("read Dockerfile: %v", err)
@@ -2808,6 +2847,7 @@ func TestDockerfileStagesShippedDocsForEmbeddedFrontendBuild(t *testing.T) {
 }
 
 func TestDockerfileStampsTelemetryDeploymentMethod(t *testing.T) {
+	t.Parallel()
 	dockerfileBytes, err := os.ReadFile(repoFile("Dockerfile"))
 	if err != nil {
 		t.Fatalf("read Dockerfile: %v", err)
@@ -2819,6 +2859,7 @@ func TestDockerfileStampsTelemetryDeploymentMethod(t *testing.T) {
 }
 
 func TestReleaseUpdateKeyFingerprintUsesCanonicalRawPublicKeyHash(t *testing.T) {
+	t.Parallel()
 	publicKey, privateKey, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
 		t.Fatalf("generate signing key: %v", err)
@@ -2839,6 +2880,7 @@ func TestReleaseUpdateKeyFingerprintUsesCanonicalRawPublicKeyHash(t *testing.T) 
 }
 
 func TestReleaseUpdateKeyPublicKeySSHAcceptsPublicKey(t *testing.T) {
+	t.Parallel()
 	publicKey, _, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
 		t.Fatalf("generate signing key: %v", err)
@@ -2862,6 +2904,7 @@ func TestReleaseUpdateKeyPublicKeySSHAcceptsPublicKey(t *testing.T) {
 }
 
 func TestReleaseUpdateKeyVerifiesDetachedUpdateSignature(t *testing.T) {
+	t.Parallel()
 	publicKey, privateKey, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
 		t.Fatalf("generate signing key: %v", err)
@@ -2899,6 +2942,7 @@ func TestReleaseUpdateKeyVerifiesDetachedUpdateSignature(t *testing.T) {
 }
 
 func TestSecureRuntimeQualificationPacketIsHostedAndReleaseBound(t *testing.T) {
+	t.Parallel()
 	read := func(parts ...string) string {
 		t.Helper()
 		content, err := os.ReadFile(repoFile(parts...))
@@ -3077,6 +3121,7 @@ func TestSecureRuntimeQualificationPacketIsHostedAndReleaseBound(t *testing.T) {
 }
 
 func TestReleaseAssetCommonRunsUpdateKeyThroughModulePath(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("bash"); err != nil {
 		t.Skip("bash not installed")
 	}
@@ -3103,6 +3148,7 @@ func TestReleaseAssetCommonRunsUpdateKeyThroughModulePath(t *testing.T) {
 }
 
 func TestReleaseAssetCommonRejectsUnexpectedUpdateSigningPublicKey(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("bash"); err != nil {
 		t.Skip("bash not installed")
 	}
@@ -3144,6 +3190,7 @@ func TestReleaseAssetCommonRejectsUnexpectedUpdateSigningPublicKey(t *testing.T)
 // path hits a 404 on the release endpoint instead of a working
 // binary.
 func TestBuildReleasePackagesPulseMcpForAllPlatforms(t *testing.T) {
+	t.Parallel()
 	content, err := os.ReadFile(repoFile("scripts", "build-release.sh"))
 	if err != nil {
 		t.Fatalf("read build-release.sh: %v", err)
@@ -3290,6 +3337,7 @@ func TestBuildReleasePackagesPulseMcpForAllPlatforms(t *testing.T) {
 // cannot return.
 
 func TestInstallShSmokeWorkflowPresent(t *testing.T) {
+	t.Parallel()
 	workflowPath := repoFile(".github", "workflows", "install-sh-smoke-body.yml")
 	assertFileContainsAll(t, workflowPath,
 		// Inputs and triggers.
@@ -3343,6 +3391,7 @@ func TestInstallShSmokeWorkflowPresent(t *testing.T) {
 }
 
 func TestStableInstallContinuityReinstallsLatestReleaseReadOnly(t *testing.T) {
+	t.Parallel()
 	workflowPath := repoFile(".github", "workflows", "stable-install-continuity.yml")
 	assertFileContainsAll(t, workflowPath,
 		`name: Stable Install Continuity`,
@@ -3376,6 +3425,7 @@ func TestStableInstallContinuityReinstallsLatestReleaseReadOnly(t *testing.T) {
 }
 
 func TestPromoteFloatingTagsReachableViaWorkflowCall(t *testing.T) {
+	t.Parallel()
 	workflowPath := repoFile(".github", "workflows", "promote-floating-tags.yml")
 	assertFileContainsAll(t, workflowPath,
 		`workflow_call:`,
@@ -3416,6 +3466,7 @@ func TestPromoteFloatingTagsReachableViaWorkflowCall(t *testing.T) {
 }
 
 func TestPublishHelmChartReachableViaWorkflowCall(t *testing.T) {
+	t.Parallel()
 	workflowPath := repoFile(".github", "workflows", "publish-helm-chart.yml")
 	assertFileContainsAll(t, workflowPath,
 		`workflow_call:`,
@@ -3472,6 +3523,7 @@ func TestPublishHelmChartReachableViaWorkflowCall(t *testing.T) {
 }
 
 func TestReleasePipelinePromotesOneImmutableCandidate(t *testing.T) {
+	t.Parallel()
 	createBytes, err := os.ReadFile(repoFile(".github", "workflows", "create-release.yml"))
 	if err != nil {
 		t.Fatalf("read create-release.yml: %v", err)
@@ -3921,6 +3973,7 @@ func TestReleasePipelinePromotesOneImmutableCandidate(t *testing.T) {
 }
 
 func TestReleaseTrainCITriggersIncludeBuildAndE2E(t *testing.T) {
+	t.Parallel()
 	for _, workflow := range []string{"build-and-test.yml", "test-e2e.yml"} {
 		content, err := os.ReadFile(repoFile(".github", "workflows", workflow))
 		if err != nil {
@@ -3928,6 +3981,7 @@ func TestReleaseTrainCITriggersIncludeBuildAndE2E(t *testing.T) {
 		}
 		for _, event := range []string{"push", "pull_request"} {
 			t.Run(workflow+"/"+event, func(t *testing.T) {
+				t.Parallel()
 				// Limit the assertion to this event's branch list, not another
 				// trigger or a job comment mentioning the same pattern.
 				expression := regexp.MustCompile(`(?m)^  ` + event + `:\n    branches:\n((?:      - [^\n]+\n)+)`)
@@ -3943,6 +3997,7 @@ func TestReleaseTrainCITriggersIncludeBuildAndE2E(t *testing.T) {
 // Documentation drift is deterministic and cheap to reject. It must not wait
 // behind dependency installation or fan out into builds that cannot land.
 func TestCIDocsMirrorPreflight(t *testing.T) {
+	t.Parallel()
 	type step struct {
 		Name            string `yaml:"name"`
 		Uses            string `yaml:"uses"`
@@ -3961,6 +4016,7 @@ func TestCIDocsMirrorPreflight(t *testing.T) {
 		{"test-e2e.yml", "agent-registration"},
 	} {
 		t.Run(site.workflow+"/"+site.job, func(t *testing.T) {
+			t.Parallel()
 			content, err := os.ReadFile(repoFile(".github", "workflows", site.workflow))
 			if err != nil {
 				t.Fatal(err)
@@ -3993,6 +4049,7 @@ func TestCIDocsMirrorPreflight(t *testing.T) {
 				{"missing-source", "", "# Orphan guide\n", "shipped copy has no repo source docs/GUIDE.md", 1},
 			} {
 				t.Run(fixture.name, func(t *testing.T) {
+					t.Parallel()
 					root := t.TempDir()
 					write := func(path string, data []byte) {
 						t.Helper()
@@ -4041,6 +4098,7 @@ func TestCIDocsMirrorPreflight(t *testing.T) {
 }
 
 func TestProviderPairDockerProofRunsBeforeFreezeAndOnExactCandidate(t *testing.T) {
+	t.Parallel()
 	const testName = "TestIntegrationProviderPairNetworkIsolation"
 	const helperImage = "alpine:3.24@sha256:294b683cb724975bec92580e1e685676bd4b50bda910ddb8c51d4cabeaec77e6"
 	const liveFlag = "PULSE_RUN_PROVIDER_PAIR_DOCKER_INTEGRATION: '1'"
@@ -4108,6 +4166,7 @@ func TestProviderPairDockerProofRunsBeforeFreezeAndOnExactCandidate(t *testing.T
 }
 
 func TestBenchmarkQualificationRetainsProvenance(t *testing.T) {
+	t.Parallel()
 	content, err := os.ReadFile(repoFile(".github", "workflows", "build-and-test.yml"))
 	if err != nil {
 		t.Fatal(err)
@@ -4156,6 +4215,7 @@ func TestBenchmarkQualificationRetainsProvenance(t *testing.T) {
 // A paired run names each package's cost only when its own budget stops it
 // before the step timeout does, and the step must end inside its job.
 func TestPairedBenchmarksStopInsideTheirBudget(t *testing.T) {
+	t.Parallel()
 	content, err := os.ReadFile(repoFile(".github", "workflows", "build-and-test.yml"))
 	if err != nil {
 		t.Fatal(err)
@@ -4186,6 +4246,7 @@ func TestPairedBenchmarksStopInsideTheirBudget(t *testing.T) {
 }
 
 func TestBackendAPIShardsKeepRequiredCheckExhaustive(t *testing.T) {
+	t.Parallel()
 	content, err := os.ReadFile(repoFile(".github", "workflows", "build-and-test.yml"))
 	if err != nil {
 		t.Fatal(err)
@@ -4517,6 +4578,7 @@ func assertInternalAPIShardSelectionExhaustive(t *testing.T, workflowShards int)
 // every-byte embed admission and terminal build/vet failures. This proves the
 // recipe and workflow wiring, not a real frontend/backend build.
 func TestFrontendCIRequiresSameCheckoutRealEmbedBackend(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "python3", repoFile("scripts", "tests", "test_frontend_real_embed.py"), "FrontendRealEmbed", "-v")
@@ -4533,6 +4595,7 @@ func TestFrontendCIRequiresSameCheckoutRealEmbedBackend(t *testing.T) {
 // and missing identity refusing admission before any artifact download.
 // Artifact transport and hosted overlap still need containing CI observations.
 func TestFrontendCIBuildTransferIsSourceBound(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "python3", repoFile("scripts", "tests", "test_frontend_real_embed.py"), "FrontendEmbedTransfer", "-v")
@@ -4547,6 +4610,7 @@ func TestFrontendCIBuildTransferIsSourceBound(t *testing.T) {
 // Keep the registered frontend security-proof route bound to the actual
 // workflow's complete inventory, runtime admission and audit/shard verdicts.
 func TestFrontendCIRequiresCompleteIsolatedUnitProof(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "python3", repoFile("scripts", "tests", "test_frontend_workflow_order.py"), "-v")
@@ -4559,6 +4623,7 @@ func TestFrontendCIRequiresCompleteIsolatedUnitProof(t *testing.T) {
 // silent-mutation policy also need credential-free PR/main admission, without
 // relaxing product runtime, dependency audit or receipt-only boundaries.
 func TestCIIssueMetadataUsesSourceOnlyTriageChecks(t *testing.T) {
+	t.Parallel()
 	// This suite now includes Git history and real workflow-shell controls.
 	// Keep the existing minute bound per discovered check, not shared across
 	// a growing inventory: native macOS exhausted the aggregate deadline while
@@ -4577,6 +4642,7 @@ func TestCIIssueMetadataUsesSourceOnlyTriageChecks(t *testing.T) {
 	}
 	for _, name := range names {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 			defer cancel()
 			cmd := exec.CommandContext(ctx, "python3", script, name, "-v")
@@ -4592,6 +4658,7 @@ func TestCIIssueMetadataUsesSourceOnlyTriageChecks(t *testing.T) {
 // The post-build root transaction receives only an exact-source identity and
 // synthetic binaries; native failure cannot hide or skip the existing audit.
 func TestFrontendCINativeUpdaterKeepsSecretFreeRequiredVerification(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "python3", repoFile("scripts", "tests", "test_auto_update_systemd.py"), "-v",
@@ -4605,6 +4672,7 @@ func TestFrontendCINativeUpdaterKeepsSecretFreeRequiredVerification(t *testing.T
 }
 
 func TestFrontendDependencySecurityAuditsAreRequired(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "python3", repoFile("scripts", "tests", "test_frontend_dependency_audit.py"), "-v")
@@ -4614,6 +4682,7 @@ func TestFrontendDependencySecurityAuditsAreRequired(t *testing.T) {
 }
 
 func TestReleaseCutGatesCriticalFrontendAndWindowsRuntimeProof(t *testing.T) {
+	t.Parallel()
 	content, err := os.ReadFile(repoFile(".github", "workflows", "create-release.yml"))
 	if err != nil {
 		t.Fatalf("read create-release.yml: %v", err)
@@ -4681,6 +4750,7 @@ func TestReleaseCutGatesCriticalFrontendAndWindowsRuntimeProof(t *testing.T) {
 }
 
 func TestCreateReleasePublishesPrivateProRuntime(t *testing.T) {
+	t.Parallel()
 	content, err := os.ReadFile(repoFile(".github", "workflows", "create-release.yml"))
 	if err != nil {
 		t.Fatalf("read create-release.yml: %v", err)
@@ -4783,6 +4853,7 @@ func TestCreateReleasePublishesPrivateProRuntime(t *testing.T) {
 }
 
 func TestReleaseBackendRaceGateUsesCompleteWorkerPartition(t *testing.T) {
+	t.Parallel()
 	makefileBytes, err := os.ReadFile(repoFile("Makefile"))
 	if err != nil {
 		t.Fatalf("read Makefile: %v", err)
@@ -4877,6 +4948,7 @@ func TestReleaseBackendRaceGateUsesCompleteWorkerPartition(t *testing.T) {
 }
 
 func TestHelmAgentRuntimePointsAtRealImage(t *testing.T) {
+	t.Parallel()
 	// The helm chart's agent.enabled=true workload used to default to
 	// ghcr.io/rcourtman/pulse-agent — an image that was never published.
 	// The chart now points at the main rcourtman/pulse image and uses an
@@ -4955,6 +5027,7 @@ func assertFileContainsAll(t *testing.T, path string, required ...string) {
 }
 
 func TestReleaseNotesGeneratorResolvesChannelSpecificComparisonRanges(t *testing.T) {
+	t.Parallel()
 	repo := t.TempDir()
 	runGit := func(args ...string) string {
 		t.Helper()
@@ -5080,6 +5153,7 @@ func TestReleaseNotesGeneratorResolvesChannelSpecificComparisonRanges(t *testing
 }
 
 func TestReleaseTriggersReevaluateVisualsInsteadOfTrustingSidecars(t *testing.T) {
+	t.Parallel()
 	for _, path := range []string{
 		repoFile("scripts", "trigger-release.sh"),
 		repoFile("scripts", "trigger-stable-patch.sh"),
@@ -5104,6 +5178,7 @@ func TestReleaseTriggersReevaluateVisualsInsteadOfTrustingSidecars(t *testing.T)
 }
 
 func TestReleaseRollbackGuidanceUsesServerUpdateHelper(t *testing.T) {
+	t.Parallel()
 	for _, path := range []string{
 		repoFile("scripts", "trigger-release.sh"),
 		repoFile("scripts", "release_control", "resolve_release_promotion.py"),
@@ -5157,6 +5232,7 @@ func TestReleaseRollbackGuidanceUsesServerUpdateHelper(t *testing.T) {
 }
 
 func TestCommittedReleaseVisualSidecarsCarrySelectionEvidence(t *testing.T) {
+	t.Parallel()
 	paths, err := filepath.Glob(repoFile("docs", "releases", "*.visuals.json"))
 	if err != nil {
 		t.Fatalf("glob release visual sidecars: %v", err)
@@ -5199,6 +5275,7 @@ func prereleaseChangelogHasSupportedBase(content, version, previousStable string
 }
 
 func TestPrereleaseChangelogSupportsIncrementalAndCumulativeBases(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name, version, content string
 		want                   bool
@@ -5214,6 +5291,7 @@ func TestPrereleaseChangelogSupportsIncrementalAndCumulativeBases(t *testing.T) 
 		{"conflicting comparisons", "6.6.0-beta.3", "This changelog describes the changes since `v6.5.0`\nThis changelog describes the changes since `v6.6.0-beta.2`", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			if got := prereleaseChangelogHasSupportedBase(tc.content, tc.version, "6.5.0"); got != tc.want {
 				t.Fatalf("supported base = %v, want %v", got, tc.want)
 			}
@@ -5310,8 +5388,10 @@ func workflowStepBlock(t *testing.T, jobBlock, step string) string {
 // The action's ESM migration must not turn privileged release jobs into cache
 // writers or change the application toolchain requested by release consumers.
 func TestReleaseNodeSetupKeepsExplicitCacheIsolation(t *testing.T) {
+	t.Parallel()
 	for _, name := range []string{"build-release-candidate.yml", "compile-release-payload.yml", "create-release.yml", "release-dry-run.yml"} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			content, err := os.ReadFile(repoFile(".github", "workflows", name))
 			if err != nil {
 				t.Fatal(err)
@@ -5348,6 +5428,7 @@ func TestReleaseNodeSetupKeepsExplicitCacheIsolation(t *testing.T) {
 }
 
 func TestInstallMCPFreeBSDSHA256Fallback(t *testing.T) {
+	t.Parallel()
 	content, err := os.ReadFile(repoFile("scripts", "install-mcp.sh"))
 	if err != nil {
 		t.Fatalf("read install-mcp.sh: %v", err)
@@ -5371,6 +5452,7 @@ func TestInstallMCPFreeBSDSHA256Fallback(t *testing.T) {
 // classifier. The stub supplies only Git's read results; Bash, grep, pipefail
 // and the downstream audit runner remain real.
 func TestFrontendChangeClassificationPreservesStrictAudit(t *testing.T) {
+	t.Parallel()
 	workflowBytes, err := os.ReadFile(repoFile(".github", "workflows", "build-and-test.yml"))
 	if err != nil {
 		t.Fatal(err)
@@ -5450,6 +5532,7 @@ func TestFrontendChangeClassificationPreservesStrictAudit(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			directory := t.TempDir()
 			bin := filepath.Join(directory, "bin")
 			if err := os.Mkdir(bin, 0700); err != nil {
@@ -5584,11 +5667,13 @@ func TestFrontendChangeClassificationPreservesStrictAudit(t *testing.T) {
 // existing strict/inherited verdict split. Quoting and production scope must
 // survive combining the formerly empty arrays into one nonempty argv vector.
 func TestNpmAuditNativeScopeArgumentsPreserveFindings(t *testing.T) {
+	t.Parallel()
 	const finding = `{"metadata":{"vulnerabilities":{"critical":1,"total":1}},"vulnerabilities":{"fixture":{"name":"fixture","severity":"critical"}}}`
 	for _, scope := range []string{"all", "production"} {
 		for _, extra := range [][]string{nil, {"--package-lock-only", "--fixture=two words", ""}} {
 			for _, require := range []string{"true", "false"} {
 				t.Run(scope+"/args="+strconv.Itoa(len(extra))+"/strict="+require, func(t *testing.T) {
+					t.Parallel()
 					directory := t.TempDir()
 					argvPath := filepath.Join(directory, "argv")
 					npmPath := filepath.Join(directory, "npm")
@@ -5639,6 +5724,7 @@ func TestNpmAuditNativeScopeArgumentsPreserveFindings(t *testing.T) {
 }
 
 func TestNpmAuditReportCleanupRemainsParentOwned(t *testing.T) {
+	t.Parallel()
 	runner, err := os.ReadFile(repoFile("scripts", "npm-audit-retry.sh"))
 	if err != nil {
 		t.Fatal(err)
@@ -5657,6 +5743,7 @@ func TestNpmAuditReportCleanupRemainsParentOwned(t *testing.T) {
 		{"legacy_counter_guard_rejected_before_initialization", `trap 'if [ "$BASH_SUBSHELL" -eq 0 ]; then rm -f "${report_file}"; fi' EXIT`, "BASH_SUBSHELL=0\n", 23},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			path := filepath.Join(t.TempDir(), "report")
 			// Install the exact source hook in the child explicitly to model
 			// the early-signal window, without timing a background process.
@@ -5685,6 +5772,7 @@ func TestNpmAuditReportCleanupRemainsParentOwned(t *testing.T) {
 }
 
 func TestCITestCompilationPreservesChecks(t *testing.T) {
+	t.Parallel()
 	workflowBytes, err := os.ReadFile(repoFile(".github", "workflows", "build-and-test.yml"))
 	if err != nil {
 		t.Fatal(err)
@@ -5727,6 +5815,7 @@ func TestCITestCompilationPreservesChecks(t *testing.T) {
 }
 
 func TestDockerModuleDownloadKeepsPinnedGraphAndBoundedRecovery(t *testing.T) {
+	t.Parallel()
 	assertFileContainsAll(t, repoFile("Dockerfile"),
 		"COPY go.mod go.sum ./\nCOPY scripts/go-mod-download.sh /usr/local/bin/pulse-go-mod-download",
 		"--mount=type=cache,id=pulse-go-mod,target=/go/pkg/mod",
@@ -5744,6 +5833,7 @@ func TestDockerModuleDownloadKeepsPinnedGraphAndBoundedRecovery(t *testing.T) {
 }
 
 func TestProviderMSPStartupWorkflowRequiresMountedDaemonAcceptance(t *testing.T) {
+	t.Parallel()
 	content, err := os.ReadFile(repoFile(".github", "workflows", "provider-msp-startup.yml"))
 	if err != nil {
 		t.Fatal(err)
@@ -5826,6 +5916,7 @@ func TestProviderMSPStartupWorkflowRequiresMountedDaemonAcceptance(t *testing.T)
 // daemon. Keep its fixture, exact source, read-only scope and negative controls
 // registered alongside the immutable-candidate packaging contract.
 func TestContainerPackagingProofIsReadOnlyAndSamePayload(t *testing.T) {
+	t.Parallel()
 	content, err := os.ReadFile(repoFile(".github", "workflows", "container-packaging.yml"))
 	if err != nil {
 		t.Fatal(err)
@@ -5873,6 +5964,7 @@ func TestContainerPackagingProofIsReadOnlyAndSamePayload(t *testing.T) {
 }
 
 func TestNativeMacOSContractPythonPrerequisite(t *testing.T) {
+	t.Parallel()
 	content, err := os.ReadFile(repoFile(".github", "workflows", "unified-agent-native.yml"))
 	if err != nil {
 		t.Fatal(err)
@@ -5927,6 +6019,7 @@ func TestNativeMacOSContractPythonPrerequisite(t *testing.T) {
 		{name: "preinstalled import failure", preinstalled: true, fault: "import"},
 	} {
 		t.Run(scenario.name, func(t *testing.T) {
+			t.Parallel()
 			fault := scenario.fault
 			root := t.TempDir()
 			tools := filepath.Join(root, "tools with spaces")
