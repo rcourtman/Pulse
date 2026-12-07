@@ -15,6 +15,7 @@ import (
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/operationaltrust"
 	"github.com/rcourtman/pulse-go-rewrite/internal/recovery"
+	pdb "github.com/rcourtman/pulse-go-rewrite/pkg/db"
 	"github.com/rs/zerolog/log"
 
 	_ "modernc.org/sqlite"
@@ -373,7 +374,7 @@ func Open(dbPath string) (*Store, error) {
 			"foreign_keys(ON)",
 		},
 	}.Encode()
-	db, err := sql.Open("sqlite", dsn)
+	db, err := pdb.OpenSQLite(dsn)
 	if err != nil {
 		return nil, fmt.Errorf("failed to open recovery db: %w", err)
 	}

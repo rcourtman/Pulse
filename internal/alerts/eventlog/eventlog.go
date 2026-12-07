@@ -193,7 +193,7 @@ func OpenInMemory() (*Store, error) {
 }
 
 func openDSN(dbPath, dsn string) (*Store, error) {
-	db, err := sql.Open("sqlite", dsn)
+	db, err := pdb.OpenSQLite(dsn)
 	if err != nil {
 		return nil, fmt.Errorf("open alert event log: %w", err)
 	}
@@ -219,7 +219,7 @@ func openDSN(dbPath, dsn string) (*Store, error) {
 		log.Error().Err(schemaErr).Msg("alert event database unavailable; retaining independent journal owner")
 	}
 	if dbPath != ":memory:" {
-		reader, err := sql.Open("sqlite", sqliteDSN(dbPath)+"&mode=ro&_pragma=query_only(1)")
+		reader, err := pdb.OpenSQLite(sqliteDSN(dbPath) + "&mode=ro&_pragma=query_only(1)")
 		if err != nil {
 			db.Close()
 			return nil, fmt.Errorf("open alert event reader: %w", err)

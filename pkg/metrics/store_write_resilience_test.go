@@ -922,3 +922,144 @@ func TestStoreDroppedBatchCountersAndErrorSummary(t *testing.T) {
 		t.Fatalf("lastWriteErrorText = %q, expected transaction error text", got)
 	}
 }
+
+// TestAvailabilityPredecessorLookupUsesIndexWithoutTempBTree verifies that both
+// new and migrated pre-existing metrics databases create the (target_id, id)
+// predecessor index and execute insertAvailabilityObservation's predecessor
+// lookup without a temporary B-tree or MakeRecord opcode.
+func TestAvailabilityPredecessorLookupUsesIndexWithoutTempBTree(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	dbPath := filepath.Join(dir, "metrics.db")
+
+	// Seed a legacy pre-existing database that has the old schema without
+	// idx_availability_observations_target_id.
+	legacyDB, err := sql.Open("sqlite", dbPath+"?_pragma=journal_mode(WAL)")
+	if err != nil {
+		t.Fatalf("open legacy db: %v", err)
+	}
+	if _, err := legacyDB.Exec(`
+		CREATE TABLE availability_observations (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			observation_id TEXT NOT NULL UNIQUE,
+			target_id TEXT NOT NULL,
+			config_revision INTEGER NOT NULL,
+			outcome TEXT NOT NULL CHECK(outcome IN ('reachable', 'unreachable', 'indeterminate')),
+			observed_at_ns INTEGER NOT NULL,
+			timeline_at_ns INTEGER NOT NULL,
+			ingested_at_ns INTEGER NOT NULL,
+			valid_until_ns INTEGER NOT NULL,
+			execution_source TEXT NOT NULL CHECK(execution_source IN ('local', 'assigned_agent')),
+			latency_millis INTEGER
+		);
+		CREATE INDEX idx_availability_observations_target_timeline
+			ON availability_observations(target_id, timeline_at_ns, id);
+		CREATE INDEX idx_availability_observations_retention
+			ON availability_observations(timeline_at_ns);
+	`); err != nil {
+		_ = legacyDB.Close()
+		t.Fatalf("create legacy table: %v", err)
+	}
+	base := time.Now().UTC().Add(-10 * time.Minute).Truncate(time.Second)
+	for i := 0; i < 5; i++ {
+		ts := base.Add(time.Duration(i) * time.Minute)
+		if _, err := legacyDB.Exec(`
+			INSERT INTO availability_observations (
+				observation_id, target_id, config_revision, outcome, observed_at_ns,
+				timeline_at_ns, ingested_at_ns, valid_until_ns, execution_source
+			) VALUES (?, 'target-legacy', 1, 'reachable', ?, ?, ?, ?, 'local')
+		`, "legacy-obs-"+string(rune('a'+i)), ts.UnixNano(), ts.UnixNano(), ts.UnixNano(), ts.Add(5*time.Minute).UnixNano()); err != nil {
+			_ = legacyDB.Close()
+			t.Fatalf("seed legacy row: %v", err)
+		}
+	}
+	if err := legacyDB.Close(); err != nil {
+		t.Fatalf("close legacy db: %v", err)
+	}
+
+	cfg := DefaultConfig(dir)
+	cfg.DBPath = dbPath
+	store, err := NewStore(cfg)
+	if err != nil {
+		t.Fatalf("NewStore on legacy db: %v", err)
+	}
+	defer store.Close()
+
+	if err := store.WaitForMaintenance(10 * time.Second); err != nil {
+		t.Fatalf("WaitForMaintenance: %v", err)
+	}
+
+	const predQuery = `
+		SELECT outcome, timeline_at_ns, valid_until_ns
+		FROM availability_observations
+		WHERE target_id = ? AND id < ?
+		ORDER BY id DESC LIMIT 1
+	`
+
+	rows, err := store.db.Query("EXPLAIN QUERY PLAN "+predQuery, "target-legacy", 100)
+	if err != nil {
+		t.Fatalf("EXPLAIN QUERY PLAN: %v", err)
+	}
+	var planLines []string
+	for rows.Next() {
+		var id, parent, notused int
+		var detail string
+		if err := rows.Scan(&id, &parent, &notused, &detail); err != nil {
+			_ = rows.Close()
+			t.Fatalf("scan plan: %v", err)
+		}
+		planLines = append(planLines, detail)
+	}
+	_ = rows.Close()
+	planText := strings.Join(planLines, "\n")
+	if !strings.Contains(planText, "idx_availability_observations_target_id") {
+		t.Fatalf("expected plan to use idx_availability_observations_target_id, got:\n%s", planText)
+	}
+	if strings.Contains(strings.ToUpper(planText), "TEMP B-TREE") {
+		t.Fatalf("predecessor lookup must not use a temporary B-tree, got:\n%s", planText)
+	}
+
+	opRows, err := store.db.Query("EXPLAIN "+predQuery, "target-legacy", 100)
+	if err != nil {
+		t.Fatalf("EXPLAIN: %v", err)
+	}
+	for opRows.Next() {
+		var addr, p1, p2, p3 int
+		var opcode string
+		var p4, p5, comment sql.NullString
+		if err := opRows.Scan(&addr, &opcode, &p1, &p2, &p3, &p4, &p5, &comment); err != nil {
+			_ = opRows.Close()
+			t.Fatalf("scan explain opcode: %v", err)
+		}
+		if opcode == "MakeRecord" {
+			_ = opRows.Close()
+			t.Fatalf("predecessor SELECT must not emit MakeRecord opcode (addr=%d)", addr)
+		}
+	}
+	_ = opRows.Close()
+
+	// Verify live availability insertion and duration aggregation still work
+	// cleanly with the new index in place.
+	nextTS := base.Add(6 * time.Minute)
+	if err := store.WriteAvailabilityObservationSync(AvailabilityObservation{
+		ObservationID:   "new-obs-1",
+		TargetID:        "target-legacy",
+		ConfigRevision:  1,
+		Outcome:         AvailabilityReachable,
+		ObservedAt:      nextTS,
+		TimelineAt:      nextTS,
+		IngestedAt:      nextTS,
+		ValidFor:        5 * time.Minute,
+		ExecutionSource: AvailabilitySourceLocal,
+	}); err != nil {
+		t.Fatalf("WriteAvailabilityObservationSync: %v", err)
+	}
+	raw, buckets, boundaries, err := store.AvailabilityHistoryRowCounts("target-legacy")
+	if err != nil {
+		t.Fatalf("AvailabilityHistoryRowCounts: %v", err)
+	}
+	if raw != 6 || buckets == 0 || boundaries == 0 {
+		t.Fatalf("unexpected availability counts after write: raw=%d buckets=%d boundaries=%d", raw, buckets, boundaries)
+	}
+}
