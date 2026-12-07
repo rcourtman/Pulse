@@ -526,6 +526,95 @@ View in Pulse: {{.AlertURL}}`,
 			Instructions: "1. In Mattermost, go to Integrations > Incoming Webhooks\n2. Create a new webhook and select the channel\n3. Copy the webhook URL and paste it here\n\nNote: This template uses Markdown formatting which is fully supported by Mattermost.",
 		},
 		{
+			Service:     "halopsa",
+			Label:       "HaloPSA",
+			Name:        "HaloPSA Ticket Webhook",
+			Description: "Create and update HaloPSA service tickets with client and resource context",
+			URLPattern:  "https://{your-tenant}.halopsa.com/api/tickets",
+			Method:      "POST",
+			Headers:     map[string]string{"Content-Type": "application/json"},
+			PayloadTemplate: `{
+				"summary": "{{if .TenantName}}[{{.TenantName | jsonString}}] {{end}}Pulse {{.Level | title | jsonString}}: {{.ResourceName | jsonString}} ({{.Type | jsonString}})",
+				"details": "{{.Message | jsonString}}\n\nResource: {{.ResourceName | jsonString}}\nNode: {{.Node | jsonString}}\nType: {{.Type | jsonString}}\nValue: {{.ValueFormatted | jsonString}} (threshold {{.ThresholdFormatted | jsonString}})\nDuration: {{.Duration | jsonString}}\nAlert ID: {{.ID | jsonString}}{{if .AlertURL}}\nPulse URL: {{.AlertURL | jsonString}}{{end}}",
+				"priority_id": {{if eq .Level "critical"}}1{{else if eq .Level "warning"}}2{{else}}3{{end}},
+				"event": "{{.Event | jsonString}}",
+				"pulse_alert_id": "{{.ID | jsonString}}",
+				"pulse_message_key": "{{.MessageKey | jsonString}}",
+				"pulse_level": "{{.Level | jsonString}}",
+				"pulse_resource": "{{.ResourceName | jsonString}}",
+				"pulse_node": "{{.Node | jsonString}}",{{if .TenantID}}
+				"client_id": "{{.TenantID | jsonString}}",
+				"client_name": "{{.TenantName | jsonString}}",{{end}}
+				"timestamp": "{{.Timestamp | jsonString}}",
+				"source": "pulse-monitoring"
+			}`,
+			ResolvedPayloadTemplate: `{
+				"summary": "{{if .TenantName}}[{{.TenantName | jsonString}}] {{end}}Resolved: {{.ResourceName | jsonString}} ({{.Type | jsonString}})",
+				"details": "{{.Message | jsonString}}\n\nResource: {{.ResourceName | jsonString}}\nNode: {{.Node | jsonString}}\nDuration: {{.Duration | jsonString}}\nResolved At: {{.ResolvedAt | jsonString}}\nAlert ID: {{.ID | jsonString}}{{if .AlertURL}}\nPulse URL: {{.AlertURL | jsonString}}{{end}}",
+				"event": "resolved",
+				"resolved": true,
+				"not_recovered": {{.NotRecovered}},
+				"pulse_alert_id": "{{.ID | jsonString}}",
+				"pulse_message_key": "{{.MessageKey | jsonString}}",
+				"pulse_resource": "{{.ResourceName | jsonString}}",
+				"pulse_node": "{{.Node | jsonString}}",{{if .TenantID}}
+				"client_id": "{{.TenantID | jsonString}}",
+				"client_name": "{{.TenantName | jsonString}}",{{end}}
+				"resolved_at": "{{.ResolvedAt | jsonString}}",
+				"timestamp": "{{.Timestamp | jsonString}}",
+				"source": "pulse-monitoring"
+			}`,
+			Instructions: "1. In HaloPSA, create an Incoming Webhook or API application with ticket permissions\n2. Paste your HaloPSA webhook or /api/tickets URL above\n3. Add an Authorization custom header (Bearer YOUR_TOKEN) or your runbook secret header\n4. Pulse tags each payload with client_id and client_name when sent from a client workspace so HaloPSA rules can map tickets to the right customer",
+		},
+		{
+			Service:     "connectwise",
+			Label:       "ConnectWise PSA",
+			Name:        "ConnectWise Manage Ticket Webhook",
+			Description: "Create and update ConnectWise PSA service tickets with client and resource context",
+			URLPattern:  "https://{region}.myconnectwise.net/v4_6_release/apis/3.0/service/tickets",
+			Method:      "POST",
+			Headers:     map[string]string{"Content-Type": "application/json"},
+			PayloadTemplate: `{
+				"summary": "{{if .TenantName}}[{{.TenantName | jsonString}}] {{end}}Pulse {{.Level | title | jsonString}}: {{.ResourceName | jsonString}} ({{.Type | jsonString}})",
+				"initialDescription": "{{.Message | jsonString}}\n\nResource: {{.ResourceName | jsonString}}\nNode: {{.Node | jsonString}}\nType: {{.Type | jsonString}}\nValue: {{.ValueFormatted | jsonString}} (threshold {{.ThresholdFormatted | jsonString}})\nDuration: {{.Duration | jsonString}}\nAlert ID: {{.ID | jsonString}}{{if .AlertURL}}\nPulse URL: {{.AlertURL | jsonString}}{{end}}",
+				"severity": "{{if eq .Level "critical"}}High{{else if eq .Level "warning"}}Medium{{else}}Low{{end}}",
+				"impact": "{{if eq .Level "critical"}}High{{else}}Medium{{end}}",
+				"priority": {
+					"name": "{{if eq .Level "critical"}}Priority 1 - Emergency Response{{else if eq .Level "warning"}}Priority 2 - Quick Response{{else}}Priority 3 - Normal Response{{end}}"
+				},
+				"source": {
+					"name": "Pulse Monitoring"
+				},{{if .TenantName}}
+				"company": {
+					"name": "{{.TenantName | jsonString}}"
+				},{{end}}
+				"event": "{{.Event | jsonString}}",
+				"pulse_alert_id": "{{.ID | jsonString}}",
+				"pulse_message_key": "{{.MessageKey | jsonString}}",{{if .TenantID}}
+				"tenant_id": "{{.TenantID | jsonString}}",{{end}}
+				"timestamp": "{{.Timestamp | jsonString}}"
+			}`,
+			ResolvedPayloadTemplate: `{
+				"summary": "{{if .TenantName}}[{{.TenantName | jsonString}}] {{end}}Resolved: {{.ResourceName | jsonString}} ({{.Type | jsonString}})",
+				"initialDescription": "{{.Message | jsonString}}\n\nResource: {{.ResourceName | jsonString}}\nNode: {{.Node | jsonString}}\nDuration: {{.Duration | jsonString}}\nResolved At: {{.ResolvedAt | jsonString}}\nAlert ID: {{.ID | jsonString}}{{if .AlertURL}}\nPulse URL: {{.AlertURL | jsonString}}{{end}}",
+				"event": "resolved",
+				"resolved": true,
+				"not_recovered": {{.NotRecovered}},
+				"source": {
+					"name": "Pulse Monitoring"
+				},{{if .TenantName}}
+				"company": {
+					"name": "{{.TenantName | jsonString}}"
+				},{{end}}
+				"pulse_alert_id": "{{.ID | jsonString}}",
+				"pulse_message_key": "{{.MessageKey | jsonString}}",{{if .TenantID}}
+				"tenant_id": "{{.TenantID | jsonString}}",{{end}}
+				"resolved_at": "{{.ResolvedAt | jsonString}}",
+				"timestamp": "{{.Timestamp | jsonString}}"
+			}`,
+			Instructions: "1. In ConnectWise PSA, create an API Member and generate Public and Private API keys, or configure an alert intake webhook URL\n2. Add custom headers for Authorization (Basic base64(company+publicKey:privateKey)) and clientId (your ConnectWise Client ID)\n3. Paste your service tickets or intake URL above\n4. Pulse populates company.name and tenant_id automatically from client workspaces so tickets route to the right client board",
+		},
+		{
 			Service:     "generic",
 			Label:       "Generic",
 			Name:        "Generic JSON Webhook",

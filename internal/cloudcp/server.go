@@ -74,7 +74,7 @@ func Run(ctx context.Context, version string) error {
 	dockerMgr, err = cpDocker.NewManager(cpDocker.ManagerConfig{
 		Image:                    cfg.PulseImage,
 		Network:                  cfg.DockerNetwork,
-		IsolateTenantNetworks:    cfg.IsMSPControlPlane(),
+		IsolateTenantNetworks:    cfg.IsolateTenantNetworks,
 		BaseDomain:               baseDomainFromURL(cfg.BaseURL),
 		TrialActivationPublicKey: cfg.TrialActivationPublicKey,
 		ControlPlaneBaseURL:      cfg.BaseURL,

@@ -123,6 +123,14 @@ func NewClient(cfg ClientConfig) (*Client, error) {
 // NewClientWithContext binds initial password authentication to its caller.
 // Later polling remains independent of this construction context.
 func NewClientWithContext(ctx context.Context, cfg ClientConfig) (*Client, error) {
+	return NewClientWithTransport(ctx, cfg, nil)
+}
+
+// NewClientWithTransport creates a PBS API client backed by an optional custom
+// http.RoundTripper (such as an outbound agent WebSocket proxy). When
+// transport is non-nil and no local credentials are provided, authentication
+// is delegated to the transport.
+func NewClientWithTransport(ctx context.Context, cfg ClientConfig, transport http.RoundTripper) (*Client, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -181,6 +189,8 @@ func NewClientWithContext(ctx context.Context, cfg ClientConfig) (*Client, error
 		if user == "" {
 			return nil, fmt.Errorf("could not parse user information from token name")
 		}
+	} else if transport != nil && cfg.User == "" && cfg.Password == "" {
+		// Outbound agent proxy injects its local read-only token on the host.
 	} else {
 		// Password authentication - user@realm format is required
 		parts := strings.Split(cfg.User, "@")
@@ -197,7 +207,15 @@ func NewClientWithContext(ctx context.Context, cfg ClientConfig) (*Client, error
 	if timeout <= 0 {
 		timeout = 60 * time.Second
 	}
-	httpClient := tlsutil.CreateHTTPClientWithTimeout(cfg.VerifySSL, cfg.Fingerprint, timeout)
+	var httpClient *http.Client
+	if transport != nil {
+		httpClient = &http.Client{
+			Transport: transport,
+			Timeout:   timeout,
+		}
+	} else {
+		httpClient = tlsutil.CreateHTTPClientWithTimeout(cfg.VerifySSL, cfg.Fingerprint, timeout)
+	}
 
 	client := &Client{
 		baseURL:    baseAPIURL.String(),

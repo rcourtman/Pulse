@@ -1341,6 +1341,7 @@ type AutoRegisterRequest struct {
 	ServerName        string   `json:"serverName,omitempty"`        // Hostname or IP
 	AuthToken         string   `json:"authToken,omitempty"`         // One-time setup token from setup/install flows
 	Source            string   `json:"source,omitempty"`            // "agent" or "script" - indicates how the node was registered
+	ProxyAgentID      string   `json:"proxyAgentId,omitempty"`      // Optional connected agent ID for outbound read-only API proxying
 	CheckRegistration bool     `json:"checkRegistration,omitempty"` // Check whether a matching registered node already exists without completing registration
 }
 
@@ -2886,8 +2887,14 @@ func (h *ConfigHandlers) handleCanonicalAutoRegister(w http.ResponseWriter, r *h
 	tokenValue := strings.TrimSpace(req.TokenValue)
 	serverName := strings.TrimSpace(req.ServerName)
 	registrationSource := strings.TrimSpace(req.Source)
+	proxyAgentID := strings.TrimSpace(req.ProxyAgentID)
 	hasTokenID := tokenID != ""
 	hasTokenValue := tokenValue != ""
+
+	if len(proxyAgentID) > 128 || strings.ContainsAny(proxyAgentID, "\x00\r\n") {
+		http.Error(w, "invalid proxyAgentId", http.StatusBadRequest)
+		return
+	}
 
 	if registrationSource == "" {
 		http.Error(w, "source is required", http.StatusBadRequest)
@@ -3059,6 +3066,10 @@ func (h *ConfigHandlers) handleCanonicalAutoRegister(w http.ResponseWriter, r *h
 		}
 	}
 	host, fingerprint, verifySSL := selectAutoRegisterHost(req.Type, candidateHosts, mayProbe)
+	effectiveProxyAgentID := ""
+	if registrationSource == "agent" && proxyAgentID != "" && fingerprint == "" {
+		effectiveProxyAgentID = proxyAgentID
+	}
 
 	log.Info().
 		Str("requestedHost", req.Host).
@@ -3139,6 +3150,7 @@ func (h *ConfigHandlers) handleCanonicalAutoRegister(w http.ResponseWriter, r *h
 			MonitorStorage:    true,
 			MonitorBackups:    true,
 			Source:            registrationSource,
+			ProxyAgentID:      effectiveProxyAgentID,
 		}
 		// Deduplicate by host to keep canonical auto-registration idempotent on reruns.
 		existingIndex, preserveHost, continuityMatch := findCanonicalAutoRegisterMatch("pve", incomingIdentity,
@@ -3278,6 +3290,11 @@ func (h *ConfigHandlers) handleCanonicalAutoRegister(w http.ResponseWriter, r *h
 				if pveNode.Source != "" {
 					inst.Source = pveNode.Source
 				}
+				if effectiveProxyAgentID != "" {
+					inst.ProxyAgentID = effectiveProxyAgentID
+				} else if registrationSource == "agent" && proxyAgentID != "" && fingerprint != "" {
+					inst.ProxyAgentID = ""
+				}
 				if fpToApply != "" &&
 					!(agentAuth && config.ProxmoxFingerprintsConflict(inst.Fingerprint, fpToApply)) {
 					inst.Fingerprint = fpToApply
@@ -3298,7 +3315,7 @@ func (h *ConfigHandlers) handleCanonicalAutoRegister(w http.ResponseWriter, r *h
 					refuseAgentAutoRegisterCredential(w, "pve", serverName, probeInstance.Name, fpErr)
 					return
 				}
-				if err := verifyAutoRegisterCredential(r.Context(), "pve", probeClientCfg); err != nil {
+				if err := h.verifyAutoRegisterCredentialForInstance(r.Context(), "pve", probeClientCfg, probeInstance.ProxyAgentID); err != nil {
 					refuseAgentAutoRegisterCredential(w, "pve", serverName, probeInstance.Name, err)
 					return
 				}
@@ -3486,6 +3503,7 @@ func (h *ConfigHandlers) handleCanonicalAutoRegister(w http.ResponseWriter, r *h
 			MonitorVerifyJobs: true,
 			MonitorPruneJobs:  true,
 			Source:            registrationSource,
+			ProxyAgentID:      effectiveProxyAgentID,
 		}
 		// Deduplicate by host to keep canonical auto-registration idempotent on reruns.
 		existingIndex, preserveHost, _ := findCanonicalAutoRegisterMatch("pbs", incomingIdentity,
@@ -3528,6 +3546,11 @@ func (h *ConfigHandlers) handleCanonicalAutoRegister(w http.ResponseWriter, r *h
 				if pbsNode.Source != "" {
 					inst.Source = pbsNode.Source
 				}
+				if effectiveProxyAgentID != "" {
+					inst.ProxyAgentID = effectiveProxyAgentID
+				} else if registrationSource == "agent" && proxyAgentID != "" && fingerprint != "" {
+					inst.ProxyAgentID = ""
+				}
 				if fpToApply != "" &&
 					!(agentAuth && config.ProxmoxFingerprintsConflict(inst.Fingerprint, fpToApply)) {
 					inst.Fingerprint = fpToApply
@@ -3541,7 +3564,7 @@ func (h *ConfigHandlers) handleCanonicalAutoRegister(w http.ResponseWriter, r *h
 			origName, origHost := current.Name, current.Host
 			probeInstance := applyPBSAutoRegisterUpdate(current)
 			if agentAuth {
-				if err := verifyAutoRegisterCredential(r.Context(), "pbs", proxmox.ClientConfig(config.CreatePBSConfig(&probeInstance))); err != nil {
+				if err := h.verifyAutoRegisterCredentialForInstance(r.Context(), "pbs", proxmox.ClientConfig(config.CreatePBSConfig(&probeInstance)), probeInstance.ProxyAgentID); err != nil {
 					refuseAgentAutoRegisterCredential(w, "pbs", serverName, probeInstance.Name, err)
 					return
 				}

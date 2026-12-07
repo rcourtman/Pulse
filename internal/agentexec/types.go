@@ -29,6 +29,7 @@ const (
 	MsgTypeDockerContainerObserveResult   MessageType = "docker_container_observe_result"
 	MsgTypeActionPreflightResult          MessageType = "action_preflight_result"
 	MsgTypeOperationQueryResult           MessageType = "agent_operation_query_result"
+	MsgTypeProxmoxAPIProxyResult          MessageType = "proxmox_api_proxy_result"
 
 	// Server -> Agent messages
 	MsgTypeRegistered               MessageType = "registered"
@@ -43,6 +44,7 @@ const (
 	MsgTypeDockerContainerObserve   MessageType = "docker_container_observe"
 	MsgTypeActionPreflight          MessageType = "action_preflight"
 	MsgTypeOperationQuery           MessageType = "agent_operation_query"
+	MsgTypeProxmoxAPIProxy          MessageType = "proxmox_api_proxy"
 	MsgTypeDeployPreflight          MessageType = "deploy_preflight"
 	MsgTypeDeployInstall            MessageType = "deploy_install"
 	MsgTypeDeployCancelJob          MessageType = "deploy_cancel"

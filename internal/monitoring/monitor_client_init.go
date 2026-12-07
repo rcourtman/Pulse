@@ -29,8 +29,8 @@ func (m *Monitor) initPVEClients(cfg *config.Config) {
 			Bool("hasToken", pve.TokenName != "").
 			Msg("Configuring PVE instance")
 
-		// Check if this is a cluster
-		if pve.IsCluster && len(pve.ClusterEndpoints) > 0 {
+		// Check if this is a cluster (unless routed through an outbound proxy agent)
+		if pve.IsCluster && len(pve.ClusterEndpoints) > 0 && m.agentProxyTransport(pve.ProxyAgentID, "pve") == nil {
 			endpoints, endpointFingerprints, conflictingEndpoints := m.buildClusterEndpointsForInit(pve)
 
 			log.Info().
@@ -57,10 +57,21 @@ func (m *Monitor) initPVEClients(cfg *config.Config) {
 			continue
 		}
 
-		// Create regular client
+		// Create regular client (or outbound agent-proxied client when ProxyAgentID is set)
 		clientConfig := config.CreateProxmoxConfig(&pve)
 		clientConfig.Timeout = cfg.ConnectionTimeout
-		client, err := newProxmoxClientFunc(context.Background(), clientConfig)
+		var (
+			client PVEClientInterface
+			err    error
+		)
+		if transport := m.agentProxyTransport(pve.ProxyAgentID, "pve"); transport != nil {
+			if clientConfig.Host == "" {
+				clientConfig.Host = "https://127.0.0.1:8006"
+			}
+			client, err = proxmox.NewClientWithTransport(context.Background(), clientConfig, transport)
+		} else {
+			client, err = newProxmoxClientFunc(context.Background(), clientConfig)
+		}
 		if err != nil {
 			monErr := errors.WrapConnectionError("create_pve_client", pve.Name, pveStartupFailureError(err))
 			log.Error().
@@ -124,7 +135,18 @@ func (m *Monitor) initPBSClients(cfg *config.Config) {
 
 		clientConfig := config.CreatePBSConfig(&pbsInst)
 		clientConfig.Timeout = 60 * time.Second // Very generous timeout for slow PBS servers
-		client, err := pbs.NewClient(clientConfig)
+		var (
+			client *pbs.Client
+			err    error
+		)
+		if transport := m.agentProxyTransport(pbsInst.ProxyAgentID, "pbs"); transport != nil {
+			if clientConfig.Host == "" {
+				clientConfig.Host = "https://127.0.0.1:8007"
+			}
+			client, err = pbs.NewClientWithTransport(context.Background(), clientConfig, transport)
+		} else {
+			client, err = pbs.NewClient(clientConfig)
+		}
 		if err != nil {
 			monErr := errors.WrapConnectionError("create_pbs_client", pbsInst.Name, err)
 			log.Error().

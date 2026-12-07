@@ -2638,7 +2638,8 @@ func (a *Agent) proxmoxDestinations() []proxmoxDestination {
 	destinations := []proxmoxDestination{{
 		name: "primary",
 		setup: NewProxmoxSetup(a.logger, a.httpClient, a.collector, a.trimmedPulseURL, a.cfg.APIToken,
-			a.cfg.ProxmoxType, a.hostname, a.currentReportIP(), a.stateDir, a.cfg.InsecureSkipVerify),
+			a.cfg.ProxmoxType, a.hostname, a.currentReportIP(), a.stateDir, a.cfg.InsecureSkipVerify).
+			WithAgentID(a.agentID),
 	}}
 	for _, observer := range a.observerReporters {
 		if !observer.target.ProvisionProxmox {

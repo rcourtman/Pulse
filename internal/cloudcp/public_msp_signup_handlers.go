@@ -15,31 +15,79 @@ import (
 
 const canonicalPublicMSPSignupPath = "/cloud/msp/signup"
 
-// mspTier represents an MSP plan tier for public signup. The three tiers
-// mirror the canonical MSP plan-version ladder in pkg/licensing (msp_starter /
-// msp_growth / msp_scale), each capped at a different number of client
-// workspaces.
+// mspTier represents an MSP plan tier for public hosted signup. The four tiers
+// mirror the canonical MSP plan-version ladder in pkg/licensing
+// (msp_solo / msp_starter / msp_growth / msp_scale), each capped at a
+// different number of isolated client workspaces.
 type mspTier string
 
 const (
+	mspTierSolo    mspTier = "solo"
 	mspTierStarter mspTier = "starter"
 	mspTierGrowth  mspTier = "growth"
 	mspTierScale   mspTier = "scale"
 )
 
+var orderedMSPTiers = []mspTier{
+	mspTierSolo,
+	mspTierStarter,
+	mspTierGrowth,
+	mspTierScale,
+}
+
 var validMSPTiers = map[mspTier]bool{
+	mspTierSolo:    true,
 	mspTierStarter: true,
 	mspTierGrowth:  true,
 	mspTierScale:   true,
 }
 
-// parseMSPTier normalizes a tier string from user input. Returns mspTierStarter
-// if the input is empty (default). Returns ("", false) if the input is a
-// non-empty but unrecognized tier.
+type mspTierOption struct {
+	Slug        string
+	Label       string
+	Workspaces  int
+	PriceCopy   string
+	Description string
+}
+
+var mspTierCatalog = map[mspTier]mspTierOption{
+	mspTierSolo: {
+		Slug:        string(mspTierSolo),
+		Label:       "Solo",
+		Workspaces:  3,
+		PriceCopy:   "$69/mo",
+		Description: "up to 3 client workspaces, $69/mo",
+	},
+	mspTierStarter: {
+		Slug:        string(mspTierStarter),
+		Label:       "Starter",
+		Workspaces:  5,
+		PriceCopy:   "$149/mo",
+		Description: "up to 5 client workspaces, $149/mo",
+	},
+	mspTierGrowth: {
+		Slug:        string(mspTierGrowth),
+		Label:       "Growth",
+		Workspaces:  15,
+		PriceCopy:   "$249/mo",
+		Description: "up to 15 client workspaces, $249/mo",
+	},
+	mspTierScale: {
+		Slug:        string(mspTierScale),
+		Label:       "Scale",
+		Workspaces:  40,
+		PriceCopy:   "$399/mo",
+		Description: "up to 40 client workspaces, $399/mo",
+	},
+}
+
+// parseMSPTier normalizes a tier string from user input. Returns ("", true) if
+// the input is empty so the caller can pick the lowest configured tier, or
+// ("", false) if the input is a non-empty unrecognized tier.
 func parseMSPTier(raw string) (mspTier, bool) {
 	t := mspTier(strings.ToLower(strings.TrimSpace(raw)))
 	if t == "" {
-		return mspTierStarter, true
+		return "", true
 	}
 	if validMSPTiers[t] {
 		return t, true
@@ -49,6 +97,8 @@ func parseMSPTier(raw string) (mspTier, bool) {
 
 func expectedPlanVersionForMSPTier(tier mspTier) string {
 	switch tier {
+	case mspTierSolo:
+		return "msp_solo"
 	case mspTierStarter:
 		return "msp_starter"
 	case mspTierGrowth:
@@ -67,6 +117,9 @@ func (h *PublicCloudSignupHandlers) priceIDForMSPTier(tier mspTier) (string, boo
 		return "", false
 	}
 	switch tier {
+	case mspTierSolo:
+		id := strings.TrimSpace(h.cfg.CloudMSPSoloPriceID)
+		return id, id != ""
 	case mspTierStarter:
 		id := strings.TrimSpace(h.cfg.CloudMSPStarterPriceID)
 		return id, id != ""
@@ -82,7 +135,7 @@ func (h *PublicCloudSignupHandlers) priceIDForMSPTier(tier mspTier) (string, boo
 }
 
 func isSelfServeMSPTier(tier mspTier) bool {
-	return tier == mspTierStarter
+	return validMSPTiers[tier]
 }
 
 func (h *PublicCloudSignupHandlers) selfServeMSPPriceIDForTier(tier mspTier) (string, bool) {
@@ -90,6 +143,43 @@ func (h *PublicCloudSignupHandlers) selfServeMSPPriceIDForTier(tier mspTier) (st
 		return "", false
 	}
 	return h.priceIDForMSPTier(tier)
+}
+
+func (h *PublicCloudSignupHandlers) configuredMSPTiers() []mspTierOption {
+	options := make([]mspTierOption, 0, len(orderedMSPTiers))
+	for _, tier := range orderedMSPTiers {
+		if _, ok := h.selfServeMSPPriceIDForTier(tier); ok {
+			options = append(options, mspTierCatalog[tier])
+		}
+	}
+	return options
+}
+
+func (h *PublicCloudSignupHandlers) defaultMSPTier() mspTier {
+	for _, tier := range orderedMSPTiers {
+		if _, ok := h.selfServeMSPPriceIDForTier(tier); ok {
+			return tier
+		}
+	}
+	return mspTierSolo
+}
+
+func (h *PublicCloudSignupHandlers) resolveMSPTier(raw string) (mspTier, bool) {
+	tier, ok := parseMSPTier(raw)
+	if !ok {
+		return "", false
+	}
+	if tier == "" {
+		return h.defaultMSPTier(), true
+	}
+	return tier, true
+}
+
+func (h *PublicCloudSignupHandlers) mspTrialDays() int {
+	if h.cfg == nil || h.cfg.CloudMSPTrialDays <= 0 {
+		return 0
+	}
+	return h.cfg.CloudMSPTrialDays
 }
 
 func validatePublicMSPSignupPriceID(tier mspTier, priceID string) error {
@@ -108,7 +198,7 @@ var publicMSPSignupPageTemplate = template.Must(template.New("public-msp-signup-
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Request Pulse MSP Access</title>
+  <title>Start Hosted Pulse MSP</title>
   <style nonce="{{.Nonce}}">
     :root { color-scheme: light; }
     body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background: linear-gradient(140deg, #f8fafc, #e2e8f0); color: #0f172a; }
@@ -119,7 +209,7 @@ var publicMSPSignupPageTemplate = template.Must(template.New("public-msp-signup-
     .error { background: #fef2f2; color: #991b1b; border: 1px solid #fecaca; border-radius: 8px; padding: 10px 12px; margin-bottom: 12px; font-size: 14px; }
     .note { background: #eff6ff; color: #1e3a8a; border: 1px solid #bfdbfe; border-radius: 8px; padding: 10px 12px; margin-bottom: 12px; font-size: 14px; }
     label { display: block; margin: 12px 0 6px; font-size: 14px; font-weight: 600; color: #0f172a; }
-    input { width: 100%; box-sizing: border-box; border: 1px solid #cbd5e1; border-radius: 8px; padding: 10px 12px; font-size: 15px; }
+    input[type="email"], input[type="text"] { width: 100%; box-sizing: border-box; border: 1px solid #cbd5e1; border-radius: 8px; padding: 10px 12px; font-size: 15px; }
     .cta { margin-top: 16px; border: 0; border-radius: 10px; background: #1d4ed8; color: #fff; font-size: 16px; font-weight: 600; padding: 12px 16px; width: 100%; cursor: pointer; }
     .cta:hover { background: #1e40af; }
     .fine { font-size: 12px; color: #64748b; margin-top: 12px; }
@@ -133,19 +223,31 @@ var publicMSPSignupPageTemplate = template.Must(template.New("public-msp-signup-
 <body>
   <div class="wrap">
     <div class="card">
-      <h1>Request Pulse MSP Access</h1>
-      <p>Run Pulse for multiple clients from one provider account. The provider-hosted model runs a Stripe-free control plane and one isolated Pulse runtime per client workspace. MSP is an explicit provider path, so ordinary self-hosted Pulse stays out of it unless you choose this model. Starter, Growth, and Scale have published prices, but access is request-assisted while rollout, reporting, hosting, and support expectations are sized with you.</p>
+      <h1>Start Hosted Pulse MSP</h1>
+      <p>Monitor every client from one provider portal with an isolated Pulse runtime per client workspace, hosted on Pulse Cloud with outbound agent collection and no VPN setup.</p>
       {{if .ErrorMessage}}<div class="error">{{.ErrorMessage}}</div>{{end}}
-      {{if .Cancelled}}<div class="note">The previous request was cancelled. You can start again below.</div>{{end}}
+      {{if .Cancelled}}<div class="note">Checkout was cancelled. You can pick a plan and continue below.</div>{{end}}
 
       {{if .Available}}
       <form method="POST" action="{{.FormAction}}">
-        <input type="hidden" name="tier" value="{{.Tier}}">
+        {{if gt (len .Tiers) 1}}
+        <label>Plan</label>
         <div class="tier-group">
-          <div class="tier-option"><strong>Starter</strong>, up to 5 client workspaces, $149/mo, request-assisted access</div>
-          <div class="tier-option"><strong>Growth</strong>, up to 15 client workspaces, $249/mo, request-assisted access</div>
-          <div class="tier-option"><strong>Scale</strong>, up to 40 client workspaces, $399/mo, request-assisted access</div>
+          {{range .Tiers}}
+          <label class="tier-option">
+            <input type="radio" name="tier" value="{{.Slug}}"{{if eq $.Tier .Slug}} checked{{end}}>
+            <span><strong>{{.Label}}</strong>, {{.Description}}</span>
+          </label>
+          {{end}}
         </div>
+        {{else}}
+        <input type="hidden" name="tier" value="{{.Tier}}">
+        {{range .Tiers}}
+        <div class="tier-group">
+          <div class="tier-option"><strong>{{.Label}}</strong>, {{.Description}}</div>
+        </div>
+        {{end}}
+        {{end}}
 
         <label for="email">Work Email</label>
         <input id="email" name="email" type="email" value="{{.Email}}" autocomplete="email" required>
@@ -153,17 +255,21 @@ var publicMSPSignupPageTemplate = template.Must(template.New("public-msp-signup-
         <label for="org_name">Company Name</label>
         <input id="org_name" name="org_name" type="text" value="{{.OrgName}}" autocomplete="organization" required>
 
-        <button class="cta" type="submit">Request Assisted Access</button>
+        <button class="cta" type="submit">{{if gt .TrialDays 0}}Start {{.TrialDays}}-Day Free Trial{{else}}Continue to Checkout{{end}}</button>
       </form>
 
-      <p class="fine">MSP is not open for public self-serve purchase yet. I will confirm the right tier, license-backed provider activation, and whether provider-hosted or Pulse-hosted operation fits before client data starts flowing. For Growth or Scale, email support@pulserelay.pro and include the tier you want and your expected client workspace count.</p>
+      {{if gt .TrialDays 0}}
+      <p class="fine">Includes a {{.TrialDays}}-day free trial through Stripe. Cancel before the trial ends to avoid any charge. Need more than 40 client workspaces? Email support@pulserelay.pro.</p>
+      {{else}}
+      <p class="fine">Billing starts on checkout confirmation through Stripe. Manage plan changes or cancellation anytime from your provider portal. Need more than 40 client workspaces? Email support@pulserelay.pro.</p>
+      {{end}}
       <ol>
-        <li>Confirm the expected client workspace count and hosting model.</li>
-        <li>Issue or verify the signed MSP license that sets the provider plan and client cap.</li>
-        <li>Set up the provider account so you can add client workspaces and hand off into each isolated Pulse runtime.</li>
+        <li>Complete Stripe checkout for your chosen client workspace tier.</li>
+        <li>Open the sign-in link sent to your work email to reach your provider portal.</li>
+        <li>Add your first client workspace and run the outbound agent install command on a client host.</li>
       </ol>
       {{else}}
-      <div class="note">Pulse MSP is not open for public self-serve purchase yet. Email support@pulserelay.pro and I will get you set up.</div>
+      <div class="note">Hosted Pulse MSP signup is not open yet. Email support@pulserelay.pro if you need access.</div>
       {{end}}
     </div>
   </div>
@@ -176,7 +282,7 @@ var publicMSPSignupCompleteTemplate = template.Must(template.New("public-msp-sig
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Pulse MSP Access Request Complete</title>
+  <title>Hosted Pulse MSP Setup</title>
   <style nonce="{{.Nonce}}">
     :root { color-scheme: light; }
     body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background: #f8fafc; color: #0f172a; }
@@ -189,9 +295,9 @@ var publicMSPSignupCompleteTemplate = template.Must(template.New("public-msp-sig
 <body>
   <div class="wrap">
     <div class="card">
-      <h1>Request received</h1>
-      <p>Your Pulse MSP access request has been received.</p>
-      <p>Watch your inbox for the next setup step. MSP access is request-assisted, and setup confirms the signed provider license, client workspace cap, and hosting boundary before rollout.</p>
+      <h1>Your provider portal is provisioning</h1>
+      <p>Check your inbox for your one-time sign-in link.</p>
+      <p>Once signed in, add your first client workspace and paste the outbound agent install command onto a client host to start collecting metrics.</p>
     </div>
   </div>
 </body>
@@ -201,24 +307,31 @@ var publicMSPSignupCompleteTemplate = template.Must(template.New("public-msp-sig
 type publicMSPSignupPageData struct {
 	Email        string
 	OrgName      string
-	Tier         string // selected tier slug ("starter", "growth", "scale")
+	Tier         string // selected tier slug ("solo", "starter", "growth", "scale")
+	Tiers        []mspTierOption
+	TrialDays    int
 	FormAction   string
 	ErrorMessage string
 	Cancelled    bool
 	Nonce        string
-	Available    bool // true if the gated MSP request path is configured
+	Available    bool
 }
 
-// newMSPSignupPageData seeds page data from the current public MSP buying
-// motion: all MSP plans are request-assisted while public launch is gated.
-func (h *PublicCloudSignupHandlers) newMSPSignupPageData() publicMSPSignupPageData {
-	_, starterConfigured := h.selfServeMSPPriceIDForTier(mspTierStarter)
-	data := publicMSPSignupPageData{
-		FormAction: canonicalPublicMSPSignupPath,
-		Available:  starterConfigured,
-		Tier:       string(mspTierStarter),
+func (h *PublicCloudSignupHandlers) newMSPSignupPageData(requestedTier string) publicMSPSignupPageData {
+	tiers := h.configuredMSPTiers()
+	selected := h.defaultMSPTier()
+	if parsed, ok := parseMSPTier(requestedTier); ok && parsed != "" {
+		if _, configured := h.selfServeMSPPriceIDForTier(parsed); configured {
+			selected = parsed
+		}
 	}
-	return data
+	return publicMSPSignupPageData{
+		FormAction: canonicalPublicMSPSignupPath,
+		Available:  len(tiers) > 0,
+		Tier:       string(selected),
+		Tiers:      tiers,
+		TrialDays:  h.mspTrialDays(),
+	}
 }
 
 func (h *PublicCloudSignupHandlers) renderMSPSignupPage(w http.ResponseWriter, r *http.Request, status int, data publicMSPSignupPageData) {
@@ -233,7 +346,7 @@ func (h *PublicCloudSignupHandlers) renderMSPSignupPage(w http.ResponseWriter, r
 func (h *PublicCloudSignupHandlers) HandleMSPSignupPage(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case http.MethodGet:
-		data := h.newMSPSignupPageData()
+		data := h.newMSPSignupPageData(r.URL.Query().Get("tier"))
 		data.Email = strings.TrimSpace(r.URL.Query().Get("email"))
 		data.OrgName = strings.TrimSpace(r.URL.Query().Get("org_name"))
 		data.Cancelled = strings.EqualFold(strings.TrimSpace(r.URL.Query().Get("cancelled")), "1")
@@ -248,14 +361,14 @@ func (h *PublicCloudSignupHandlers) HandleMSPSignupPage(w http.ResponseWriter, r
 		tierStr := strings.TrimSpace(r.FormValue("tier"))
 
 		renderErr := func(status int, msg string) {
-			data := h.newMSPSignupPageData()
+			data := h.newMSPSignupPageData(tierStr)
 			data.Email = email
 			data.OrgName = orgName
 			data.ErrorMessage = msg
 			h.renderMSPSignupPage(w, r, status, data)
 		}
 
-		tier, tierOK := parseMSPTier(tierStr)
+		tier, tierOK := h.resolveMSPTier(tierStr)
 		if !tierOK {
 			renderErr(http.StatusBadRequest, "Invalid plan tier selected.")
 			return
@@ -268,19 +381,15 @@ func (h *PublicCloudSignupHandlers) HandleMSPSignupPage(w http.ResponseWriter, r
 			renderErr(http.StatusBadRequest, "Company name must be 3-64 characters and cannot contain slashes.")
 			return
 		}
-		if !isSelfServeMSPTier(tier) {
-			renderErr(http.StatusBadRequest, "MSP Growth and Scale are request-assisted. Email support@pulserelay.pro with your client workspace count.")
-			return
-		}
 		if _, avail := h.selfServeMSPPriceIDForTier(tier); !avail {
-			renderErr(http.StatusBadRequest, "MSP Starter access is not currently available.")
+			renderErr(http.StatusBadRequest, fmt.Sprintf("MSP %s is not currently available.", mspTierCatalog[tier].Label))
 			return
 		}
 
 		checkoutURL, err := h.createMSPCheckout(email, orgName, tier)
 		if err != nil {
 			log.Warn().Err(err).Str("email", email).Str("tier", string(tier)).Msg("public msp signup checkout creation failed")
-			renderErr(http.StatusBadGateway, "Unable to start MSP access request. Please try again.")
+			renderErr(http.StatusBadGateway, "Unable to start MSP checkout. Please try again.")
 			return
 		}
 		http.Redirect(w, r, checkoutURL, http.StatusSeeOther)
@@ -304,11 +413,11 @@ func (h *PublicCloudSignupHandlers) HandleMSPSignupComplete(w http.ResponseWrite
 
 func (h *PublicCloudSignupHandlers) HandleMSPPublicSignup(w http.ResponseWriter, r *http.Request) {
 	h.servePublicSignupCheckout(w, r,
-		"Invalid plan tier. Must be one of: starter, growth, scale",
+		"Invalid plan tier. Must be one of: solo, starter, growth, scale",
 		"public msp signup API checkout creation failed",
-		"MSP access request created. Continue with the assisted setup instructions.",
+		"Hosted MSP checkout session created.",
 		func(tierRaw string) (bool, bool, func(email, orgName string) (string, error)) {
-			tier, ok := parseMSPTier(tierRaw)
+			tier, ok := h.resolveMSPTier(tierRaw)
 			if !ok {
 				return false, false, nil
 			}
@@ -339,16 +448,21 @@ func (h *PublicCloudSignupHandlers) createMSPCheckout(email, orgName string, tie
 		"org_name":  {orgName},
 		"tier":      {string(tier)},
 	})
-	return h.createImmediateCheckoutSession(email, priceID, successURL, cancelURL, h.buildMSPCheckoutMetadata(priceID, orgName))
+	trialDays := h.mspTrialDays()
+	return h.createSubscriptionCheckoutSession(email, priceID, successURL, cancelURL, h.buildMSPCheckoutMetadata(priceID, orgName, trialDays), trialDays)
 }
 
-func (h *PublicCloudSignupHandlers) buildMSPCheckoutMetadata(priceID, orgName string) map[string]string {
+func (h *PublicCloudSignupHandlers) buildMSPCheckoutMetadata(priceID, orgName string, trialDays int) map[string]string {
+	billingMode := checkoutBillingModeImmediate
+	if trialDays > 0 {
+		billingMode = checkoutBillingModeTrial
+	}
 	meta := map[string]string{
 		"account_kind":                 string(registry.AccountKindMSP),
 		"account_display_name":         orgName,
 		"display_name":                 orgName,
 		"signup_source":                "public_msp_signup",
-		checkoutBillingModeMetadataKey: checkoutBillingModeImmediate,
+		checkoutBillingModeMetadataKey: billingMode,
 	}
 	// Only accept msp_* plan versions on the MSP signup path. This is the
 	// mirror of the individual path's cloud_* guard: it prevents granting

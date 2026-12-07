@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"math"
 	"math/rand"
+	"net/http"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -224,6 +225,32 @@ func getNodeDisplayName(instance *config.PVEInstance, nodeName string) string {
 	}
 
 	return baseName
+}
+
+func (m *Monitor) SetAgentProxyTransportFactory(factory func(agentID, target string) http.RoundTripper) {
+	if m == nil {
+		return
+	}
+	m.mu.Lock()
+	m.agentProxyTransportFactory = factory
+	m.mu.Unlock()
+}
+
+func (m *Monitor) agentProxyTransport(agentID, target string) http.RoundTripper {
+	if m == nil {
+		return nil
+	}
+	agentID = strings.TrimSpace(agentID)
+	if agentID == "" {
+		return nil
+	}
+	m.mu.RLock()
+	factory := m.agentProxyTransportFactory
+	m.mu.RUnlock()
+	if factory == nil {
+		return nil
+	}
+	return factory(agentID, target)
 }
 
 func (m *Monitor) getInstanceConfig(instanceName string) *config.PVEInstance {
@@ -1307,6 +1334,7 @@ type Monitor struct {
 	mockUnifiedViewFixtureAt   time.Time // fixture freshness the published view was built from
 	mockUnifiedViewValid       bool
 	pveClients                 map[string]PVEClientInterface
+	agentProxyTransportFactory func(agentID, target string) http.RoundTripper
 	pveGuestPublicationMu      sync.RWMutex             // Orders guest/backup publication with connection/runtime replacement and retirement.
 	pveGuestPolls              map[string]*pveGuestPoll // Guarded by m.mu; canceled cycles retain ownership until completion unless the binding ends.
 	pbsClients                 map[string]*pbs.Client

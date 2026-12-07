@@ -34,6 +34,7 @@ type ProxmoxSetup struct {
 	stateDir           string          // directory for registration state files
 	retryBackoffs      []time.Duration // overridable for testing; nil uses defaults
 	monitorToken       string          // optional destination-scoped token name
+	agentID            string          // optional connected agent ID for outbound PVE/PBS API proxying
 	authoritative      bool            // primary destinations retain local-network HTTP compatibility
 	allowPlaintextHTTP bool            // explicit observer plaintext transport policy
 }
@@ -69,6 +70,7 @@ type autoRegisterRequest struct {
 	TokenID           string             `json:"tokenId,omitempty"`
 	TokenValue        string             `json:"tokenValue,omitempty"`
 	Source            autoRegisterSource `json:"source"`
+	ProxyAgentID      string             `json:"proxyAgentId,omitempty"`
 	CheckRegistration bool               `json:"checkRegistration,omitempty"`
 }
 
@@ -445,6 +447,14 @@ func (p *ProxmoxSetup) WithMonitorTokenName(tokenName string) *ProxmoxSetup {
 	return p
 }
 
+// WithAgentID attaches the agent's canonical ID so Pulse can bind outbound
+// read-only Proxmox/PBS WebSocket proxying when direct inbound polling is
+// unreachable behind NAT.
+func (p *ProxmoxSetup) WithAgentID(agentID string) *ProxmoxSetup {
+	p.agentID = strings.TrimSpace(agentID)
+	return p
+}
+
 // Run executes the Proxmox setup process:
 // 1. Detects Proxmox type (if not specified)
 // 2. Creates the monitoring user and API token
@@ -691,6 +701,9 @@ func (p *ProxmoxSetup) runForType(ctx context.Context, ptype proxmoxProductType)
 	}
 
 	p.logger.Info().Str("type", string(ptype)).Str("token_id", tokenID).Msg("Created Proxmox API token")
+	if saveErr := SaveLocalProxmoxProxyCredential(p.stateDir, string(ptype), tokenID, tokenValue); saveErr != nil {
+		p.logger.Warn().Err(saveErr).Str("type", string(ptype)).Msg("Failed to persist local Proxmox proxy credential")
+	}
 
 	// Register with Pulse
 	registered := false
@@ -1583,6 +1596,7 @@ func (p *ProxmoxSetup) registerWithPulse(ctx context.Context, ptype proxmoxProdu
 			TokenID:        tokenID,
 			TokenValue:     tokenValue,
 			Source:         autoRegisterSourceAgent,
+			ProxyAgentID:   strings.TrimSpace(p.agentID),
 		}
 
 		body, err := json.Marshal(payload)

@@ -750,6 +750,15 @@ func (r *Router) setupRoutes() {
 	}
 	if r.monitor != nil {
 		r.configureProxmoxGuestDockerDetection(r.monitor)
+		orgExec := r.agentExecServer.ForOrganization(r.monitor.GetOrgID())
+		r.monitor.SetAgentProxyTransportFactory(func(agentID, target string) http.RoundTripper {
+			return agentexec.NewProxmoxProxyRoundTripper(orgExec, agentID, target)
+		})
+	}
+	if r.configHandlers != nil {
+		r.configHandlers.SetAgentProxyTransportFactory(func(orgID, agentID, target string) http.RoundTripper {
+			return agentexec.NewProxmoxProxyRoundTripper(r.agentExecServer.ForOrganization(orgID), agentID, target)
+		})
 	}
 
 	// Deploy store and handlers for cluster agent deployment
@@ -1991,6 +2000,12 @@ func (r *Router) configureMonitorDependenciesLocked(m *monitoring.Monitor) {
 	// must still reach the same per-organization store used by recovery reads.
 	if r.recoveryHandlers != nil {
 		m.SetRecoveryManager(r.recoveryHandlers.manager)
+	}
+	if r.agentExecServer != nil {
+		orgExec := r.agentExecServer.ForOrganization(m.GetOrgID())
+		m.SetAgentProxyTransportFactory(func(agentID, target string) http.RoundTripper {
+			return agentexec.NewProxmoxProxyRoundTripper(orgExec, agentID, target)
+		})
 	}
 	// Tenant monitors must inherit the persisted instance-wide notification
 	// settings. System settings are stored globally, so without this a tenant
