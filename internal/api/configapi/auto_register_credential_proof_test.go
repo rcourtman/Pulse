@@ -50,6 +50,7 @@ func hostInstallGrant() map[string]string {
 // connection only to a token that connection accepts, asked at the connection's
 // saved address and never at one the caller chose.
 func TestInstallGrantChangesAnExistingConnectionOnlyToATokenItAccepts(t *testing.T) {
+	t.Parallel()
 	const attacker = "http://192.0.2.66:8006"
 	for name, tc := range map[string]struct {
 		request   AutoRegisterRequest
@@ -118,6 +119,7 @@ func TestInstallGrantChangesAnExistingConnectionOnlyToATokenItAccepts(t *testing
 // for the connection nothing shows that another address is the same host, so
 // the saved address stays.
 func TestInstallGrantAdoptsAConnectionThatAcceptsItsToken(t *testing.T) {
+	t.Parallel()
 	rawToken := "pve-real-install.12345678"
 	handler, cfg := agentAuthorityFixture(t, rawToken, hostInstallGrant())
 	acceptAutoRegisterCredentials(t, map[string]string{"https://pve-real.local:8006": "fresh-secret"})
@@ -158,6 +160,7 @@ func TestInstallGrantAdoptsAConnectionThatAcceptsItsToken(t *testing.T) {
 // A node that changed address keeps its certificate. A grant follows it there
 // when the new address presents the pinned certificate and accepts the token.
 func TestInstallGrantFollowsThePinnedCertificateToANewAddress(t *testing.T) {
+	t.Parallel()
 	const moved = "https://192.0.2.50:8006"
 	for name, tc := range map[string]struct {
 		accepted string
@@ -198,6 +201,7 @@ func TestInstallGrantFollowsThePinnedCertificateToANewAddress(t *testing.T) {
 // address admits later rotations, which still have to be accepted by the
 // connection.
 func TestRecordedAddressRotatesOnlyToATokenTheConnectionAccepts(t *testing.T) {
+	t.Parallel()
 	rawToken := "docker-host-install.12345678"
 	handler, cfg := agentAuthorityFixture(t, rawToken, hostInstallGrant())
 	acceptAutoRegisterCredentials(t, map[string]string{"https://pve-real.local:8006": "fresh-secret"})
@@ -238,6 +242,7 @@ func TestRecordedAddressRotatesOnlyToATokenTheConnectionAccepts(t *testing.T) {
 // concurrent node deletion from dropping the rotated token or writing it onto
 // a shifted neighbor.
 func TestAgentTokenAutoRegisterRelocatesSlotAfterConcurrentDeletion(t *testing.T) {
+	t.Parallel()
 	rawToken := "pve-second-agent.12345678"
 	handler, cfg := agentAuthorityFixture(t, rawToken, map[string]string{
 		proxmoxInstallRegistrationTypedKey(proxmoxInstallRegistrationHostKey, "pve"): "https://pve-second.local:8006",

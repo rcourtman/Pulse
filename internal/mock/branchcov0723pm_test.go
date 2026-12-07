@@ -181,6 +181,7 @@ func TestBranchcov0723pm_AvailabilityFixtures(t *testing.T) {
 // asserts the concrete ResourceChange contents projected from the controlled
 // fixture task and event.
 func TestBranchcov0723pm_FixtureGraphSupplementalChanges(t *testing.T) {
+	t.Parallel()
 	graph := branchcov0723pmVMwareFixtureGraph()
 	const wantResourceID = "vc-branchcov:host:host-1"
 
@@ -322,6 +323,7 @@ func TestBranchcov0723pm_FixtureGraphSupplementalChanges(t *testing.T) {
 // of 1024 (switch arms multiply by 1024; generateRealisticIO emits multiples
 // of 1024*1024 or 1024*1024/8), so that structural invariant is checked too.
 func TestBranchcov0723pm_GenerateMockHostRate(t *testing.T) {
+	t.Parallel()
 	const samples = 4000
 
 	multipleOf1024 := func(rate float64) bool {

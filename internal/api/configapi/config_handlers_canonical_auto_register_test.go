@@ -1145,6 +1145,7 @@ func TestHandleCanonicalAutoRegisterReturnsCanonicalStoredNodeIdentity(t *testin
 }
 
 func TestBuildAutoRegisterEventDataUsesCanonicalAutoRegisterTokenIdentity(t *testing.T) {
+	t.Parallel()
 	req := &AutoRegisterRequest{
 		Type:       "pbs",
 		Source:     "agent",
@@ -1168,6 +1169,7 @@ func TestBuildAutoRegisterEventDataUsesCanonicalAutoRegisterTokenIdentity(t *tes
 }
 
 func TestAutoRegisterWebSocketEventTypeDistinguishesCreatedFromExistingRefresh(t *testing.T) {
+	t.Parallel()
 	if got := autoRegisterWebSocketEventType(true); got != "node_auto_registered" {
 		t.Fatalf("created event type = %q, want node_auto_registered", got)
 	}
@@ -1870,6 +1872,7 @@ func TestHandleCanonicalAutoRegister_PBSKeepsExplicitVerifySSLWithoutPin(t *test
 // existing pin with a conflicting certificate, and never lowers VerifySSL even
 // when VerifySSLExplicit was not recorded yet (upgraded installs).
 func TestAgentTokenAutoRegisterKeepsChosenCAVerification(t *testing.T) {
+	t.Parallel()
 	const answering = "AA:BB:CC:DD"
 	for _, tc := range []struct {
 		name            string
@@ -1978,6 +1981,7 @@ func assertAutoRegisterSourcesUnchanged(t *testing.T, label string, cfg *config.
 // says about itself counts: not serverName, not candidate addresses, and not
 // a bound hostname, which a command-enabled agent may rebind.
 func TestAgentTokenAutoRegisterCannotChangeAnotherHostsConnection(t *testing.T) {
+	t.Parallel()
 	tokens := map[string]map[string]string{
 		"unregistered":    nil,
 		"bound hostname":  {"bound_hostname": "pve-real", "bound_agent_id": "agent-1"},
@@ -2028,6 +2032,7 @@ func TestAgentTokenAutoRegisterCannotChangeAnotherHostsConnection(t *testing.T) 
 // it is a standalone node, a cluster the node belongs to, or a PBS recorded
 // before per-type keys.
 func TestAgentTokenAutoRegisterUpdatesItsRecordedConnection(t *testing.T) {
+	t.Parallel()
 	rawToken := "pve-real-agent.12345678"
 	handler, cfg := agentAuthorityFixture(t, rawToken, map[string]string{
 		proxmoxInstallRegistrationTypedKey(proxmoxInstallRegistrationHostKey, "pve"): "https://pve-real.local:8006",
@@ -2253,6 +2258,7 @@ func TestHandleCanonicalAutoRegisterRefreshesClusterTokenOnlyForConfirmedMember(
 // Without an install grant, a token rotates its own connection's credentials
 // but never moves the stored address or re-pins it to another address.
 func TestAgentTokenAutoRegisterKeepsTheRecordedAddress(t *testing.T) {
+	t.Parallel()
 	rawToken := "pve-real-mover.12345678"
 	handler, cfg := agentAuthorityFixture(t, rawToken, map[string]string{
 		proxmoxInstallRegistrationTypedKey(proxmoxInstallRegistrationHostKey, "pve"): "https://pve-real.local:8006",
@@ -2281,6 +2287,7 @@ func TestAgentTokenAutoRegisterKeepsTheRecordedAddress(t *testing.T) {
 // An agent token, spent grant or fresh, never replaces a known pin with a
 // conflicting certificate on a cluster member, PVE connection, or PBS connection.
 func TestAgentTokenKeepsClusterMemberPinAtItsRegisteredAddress(t *testing.T) {
+	t.Parallel()
 	const registered = "https://192.0.2.66:8006"
 	tokens := map[string]map[string]string{
 		"spent grant": {proxmoxInstallRegistrationTypedKey(proxmoxInstallRegistrationHostKey, "pve"): registered},
@@ -2330,6 +2337,7 @@ func TestAgentTokenKeepsClusterMemberPinAtItsRegisteredAddress(t *testing.T) {
 
 // An agent token never replaces a conflicting TLS pin on top-level PVE or PBS connections.
 func TestAgentTokenKeepsTopLevelPinOnConflictingCertificate(t *testing.T) {
+	t.Parallel()
 	for _, nodeType := range []string{"pve", "pbs"} {
 		t.Run(nodeType, func(t *testing.T) {
 			rawToken := "repin-" + nodeType + ".12345678"
@@ -2365,6 +2373,7 @@ func TestAgentTokenKeepsTopLevelPinOnConflictingCertificate(t *testing.T) {
 // A setup token is issued by an admin for one node, so it still refreshes the
 // pin of the member it registers at that member's address.
 func TestSetupTokenRefreshesClusterMemberPinAtItsAddress(t *testing.T) {
+	t.Parallel()
 	handler, cfg := agentAuthorityFixture(t, "unused.12345678", nil)
 	cfg.PVEInstances[1].ClusterEndpoints[1].IPOverride = "192.0.2.66:8006"
 	cfg.PVEInstances[1].ClusterEndpoints[1].Fingerprint = "aa:aa"
@@ -2389,6 +2398,7 @@ func TestSetupTokenRefreshesClusterMemberPinAtItsAddress(t *testing.T) {
 // token without a grant, so the recorded address itself is what lets the
 // rotation keep it.
 func TestAgentTokenAutoRegisterRotatesItsRecordedConnectionUnderAnUnlistedName(t *testing.T) {
+	t.Parallel()
 	rawToken := "named-connection-agent.12345678"
 	handler, cfg := agentAuthorityFixture(t, rawToken, map[string]string{
 		proxmoxInstallRegistrationTypedKey(proxmoxInstallRegistrationHostKey, "pve"): "https://localhost:8006",
@@ -2411,6 +2421,7 @@ func TestAgentTokenAutoRegisterRotatesItsRecordedConnectionUnderAnUnlistedName(t
 // A connection another host's agent saved under a name it controls is not the
 // registering host merely because the name resolves to that host today.
 func TestHandleCanonicalAutoRegisterKeepsCredentialOffAnotherHostsUnpinnedName(t *testing.T) {
+	t.Parallel()
 	for _, nodeType := range []string{"pve", "pbs"} {
 		t.Run(nodeType, func(t *testing.T) {
 			stubAutoRegisterNetworkDeps(t)
@@ -2456,6 +2467,7 @@ func TestHandleCanonicalAutoRegisterKeepsCredentialOffAnotherHostsUnpinnedName(t
 // DHCP continuity (name + token ID) must clear previously recorded cluster
 // members when moving the host so planted endpoints cannot receive the new token.
 func TestHandleCanonicalAutoRegisterDHCPContinuityClearsClusterMembers(t *testing.T) {
+	t.Parallel()
 	stubAutoRegisterNetworkDeps(t)
 	fetchTLSFingerprint = func(string) (string, error) { return "AA:AA", nil }
 
@@ -2498,6 +2510,7 @@ func TestHandleCanonicalAutoRegisterDHCPContinuityClearsClusterMembers(t *testin
 // accept the change, so an agent does not rotate a credential it then cannot
 // register.
 func TestAgentTokenRegistrationCheckMatchesCompletionAuthority(t *testing.T) {
+	t.Parallel()
 	check := AutoRegisterRequest{
 		Type: "pve", Host: "https://pve-real.local:8006", ServerName: "pve-real", Source: "agent",
 		CheckRegistration: true,
@@ -2533,6 +2546,7 @@ func TestAgentTokenRegistrationCheckMatchesCompletionAuthority(t *testing.T) {
 // Ownership is per service: a token that owns one connection cannot reach
 // another connection on the same address but a different port.
 func TestAgentTokenOwnershipKeepsPortsDistinct(t *testing.T) {
+	t.Parallel()
 	rawToken := "proxy-port-agent.12345678"
 	handler, cfg := agentAuthorityFixture(t, rawToken, map[string]string{
 		proxmoxInstallRegistrationTypedKey(proxmoxInstallRegistrationHostKey, "pve"): "https://pve-real.local:8006",
@@ -2558,6 +2572,7 @@ func TestAgentTokenOwnershipKeepsPortsDistinct(t *testing.T) {
 // source's own address, even when the agent reached it through a fallback
 // candidate, so the same token can heal it later without a grant.
 func TestInstallGrantCheckRecordsTheMatchedSourceAddress(t *testing.T) {
+	t.Parallel()
 	stubAutoRegisterNetworkDeps(t)
 	rawToken := "install-fallback.12345678"
 	record := newTokenRecord(t, rawToken, []string{config.ScopeAgentReport}, map[string]string{

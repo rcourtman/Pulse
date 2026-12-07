@@ -28,6 +28,7 @@ func runAgentAutoRegister(t *testing.T, handler *ConfigHandlers, rawToken string
 }
 
 func TestAgentInstallCommandFirstRunRegistersProxmoxSource(t *testing.T) {
+	t.Parallel()
 	stubAutoRegisterNetworkDeps(t)
 
 	cfg := &config.Config{
@@ -99,6 +100,7 @@ func TestAgentInstallCommandFirstRunRegistersProxmoxSource(t *testing.T) {
 }
 
 func TestProxmoxInstallTokenExistingSourceCheckConsumesGrant(t *testing.T) {
+	t.Parallel()
 	rawToken := "install-existing-pve.12345678"
 	record := newTokenRecord(t, rawToken, []string{config.ScopeAgentReport}, map[string]string{
 		"install_type": "pve",
@@ -137,6 +139,7 @@ func TestProxmoxInstallTokenExistingSourceCheckConsumesGrant(t *testing.T) {
 }
 
 func TestOrdinaryAgentRegistrationCheckCannotCreateMissingSource(t *testing.T) {
+	t.Parallel()
 	rawToken := "ordinary-agent-registration-check.12345678"
 	record := newTokenRecord(t, rawToken, []string{config.ScopeAgentReport}, nil)
 	cfg := &config.Config{
@@ -165,6 +168,7 @@ func TestOrdinaryAgentRegistrationCheckCannotCreateMissingSource(t *testing.T) {
 }
 
 func TestProxmoxInstallTokenBootstrapsDeclaredSourceOnce(t *testing.T) {
+	t.Parallel()
 	stubAutoRegisterNetworkDeps(t)
 
 	for _, nodeType := range []string{"pve", "pbs"} {
@@ -237,6 +241,7 @@ func TestProxmoxInstallTokenBootstrapsDeclaredSourceOnce(t *testing.T) {
 }
 
 func TestProxmoxInstallTokenCannotBootstrapDifferentType(t *testing.T) {
+	t.Parallel()
 	stubAutoRegisterNetworkDeps(t)
 
 	rawToken := "install-pve-wrong-type.12345678"
@@ -263,6 +268,7 @@ func TestProxmoxInstallTokenCannotBootstrapDifferentType(t *testing.T) {
 }
 
 func TestProxmoxInstallTokenMalformedRequestDoesNotBindGrant(t *testing.T) {
+	t.Parallel()
 	rawToken := "install-pve-malformed.12345678"
 	record := newTokenRecord(t, rawToken, []string{config.ScopeAgentReport}, map[string]string{
 		"install_type": "pve",
@@ -291,6 +297,7 @@ func TestProxmoxInstallTokenMalformedRequestDoesNotBindGrant(t *testing.T) {
 }
 
 func TestProxmoxInstallTokenConcurrentBootstrapConsumesOneGrant(t *testing.T) {
+	t.Parallel()
 	stubAutoRegisterNetworkDeps(t)
 
 	rawToken := "install-pve-race.12345678"

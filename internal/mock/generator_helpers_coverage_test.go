@@ -8,6 +8,7 @@ import (
 )
 
 func TestKubernetesDeploymentHealthy(t *testing.T) {
+	t.Parallel()
 	testCases := []struct {
 		name       string
 		deployment models.KubernetesDeployment
@@ -50,6 +51,7 @@ func TestKubernetesDeploymentHealthy(t *testing.T) {
 }
 
 func TestClusterHasIssuesDetectsNodePodAndDeploymentProblems(t *testing.T) {
+	t.Parallel()
 	healthyNodes := []models.KubernetesNode{{Name: "node-1", Ready: true, Unschedulable: false}}
 	healthyPods := []models.KubernetesPod{{
 		Name:     "pod-1",
@@ -139,6 +141,7 @@ func TestClusterHasIssuesDetectsNodePodAndDeploymentProblems(t *testing.T) {
 }
 
 func TestNormalizeMockKubernetesNodeCapacityDefaultsAndBounds(t *testing.T) {
+	t.Parallel()
 	normalizeMockKubernetesNodeCapacity(nil)
 
 	node := &models.KubernetesNode{
@@ -165,6 +168,7 @@ func TestNormalizeMockKubernetesNodeCapacityDefaultsAndBounds(t *testing.T) {
 }
 
 func TestMockKubernetesPodIsActiveConditions(t *testing.T) {
+	t.Parallel()
 	testCases := []struct {
 		name string
 		pod  *models.KubernetesPod
@@ -188,6 +192,7 @@ func TestMockKubernetesPodIsActiveConditions(t *testing.T) {
 }
 
 func TestApplyMockKubernetesPodZeroUsageResetsUsageFields(t *testing.T) {
+	t.Parallel()
 	applyMockKubernetesPodZeroUsage(nil)
 
 	pod := &models.KubernetesPod{
@@ -216,6 +221,7 @@ func TestApplyMockKubernetesPodZeroUsageResetsUsageFields(t *testing.T) {
 }
 
 func TestServiceKeyUsesIDWhenPresent(t *testing.T) {
+	t.Parallel()
 	if got := serviceKey("svc-id", "svc-name"); got != "svc-id" {
 		t.Fatalf("expected service id to be preferred, got %q", got)
 	}
@@ -225,6 +231,7 @@ func TestServiceKeyUsesIDWhenPresent(t *testing.T) {
 }
 
 func TestRecalculateDockerServiceHealthHandlesStateTransitionsAndServiceAggregation(t *testing.T) {
+	t.Parallel()
 	now := time.Now().Truncate(time.Second)
 	started := now.Add(-time.Minute)
 	finished := now.Add(-30 * time.Second)
@@ -297,6 +304,7 @@ func TestRecalculateDockerServiceHealthHandlesStateTransitionsAndServiceAggregat
 }
 
 func TestRecalculateDockerServiceHealthOfflineMissingContainerMarksShutdown(t *testing.T) {
+	t.Parallel()
 	now := time.Now().Truncate(time.Second)
 	host := &models.DockerHost{
 		Status: "offline",
@@ -327,6 +335,7 @@ func TestRecalculateDockerServiceHealthOfflineMissingContainerMarksShutdown(t *t
 }
 
 func TestEnsureDockerSwarmInfoDefaultsAndManagerScope(t *testing.T) {
+	t.Parallel()
 	ensureDockerSwarmInfo(nil)
 
 	offlineWorker := &models.DockerHost{ID: "host-offline", Status: "offline"}

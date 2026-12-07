@@ -15,6 +15,7 @@ import (
 // to the addresses that administrator may enter on the settings routes, in
 // whichever section of the archive they appear and however they are spelled.
 func TestCheckTenantImportHoldsArchiveDestinationsToTenantOutboundPolicy(t *testing.T) {
+	t.Parallel()
 	instance := context.Background()
 	selfHosted := securityutil.WithTenantOutboundPolicy(context.Background(), securityutil.TenantOutboundPolicy{AllowPrivateNetworks: true})
 	cloud := securityutil.WithTenantOutboundPolicy(context.Background(), securityutil.TenantOutboundPolicy{})
@@ -94,6 +95,7 @@ func TestCheckTenantImportHoldsArchiveDestinationsToTenantOutboundPolicy(t *test
 // address an administrator enters is refused when it does not resolve, as it
 // is on the settings routes.
 func TestCheckTenantImportRefusesEnteredNamesThatDoNotResolve(t *testing.T) {
+	t.Parallel()
 	ctx := securityutil.WithTenantOutboundPolicy(context.Background(), securityutil.TenantOutboundPolicy{AllowPrivateNetworks: true})
 	unresolved := strings.Repeat("n", 64)
 	for name, archive := range map[string]config.ExportData{
@@ -113,6 +115,7 @@ func TestCheckTenantImportRefusesEnteredNamesThatDoNotResolve(t *testing.T) {
 // archive cannot introduce them. Restoring the targets an instance
 // administrator already saved adds nothing and stays possible.
 func TestCheckTenantImportKeepsAppriseCommandLineTargetsWithInstanceAdministrators(t *testing.T) {
+	t.Parallel()
 	tenant := securityutil.WithTenantOutboundPolicy(context.Background(), securityutil.TenantOutboundPolicy{AllowPrivateNetworks: true})
 	cli := notifications.AppriseConfig{Enabled: true, Mode: notifications.AppriseModeCLI, Targets: []string{"json://127.0.0.1:9922/chosen-by-tenant"}}
 	api := notifications.AppriseConfig{Enabled: true, Mode: notifications.AppriseModeHTTP, ServerURL: "https://apprise.example.com", Targets: cli.Targets}

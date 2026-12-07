@@ -16,6 +16,7 @@ import (
 // TestHandleGetNodes_MockMode_UsesReadState verifies that the mock-mode branch
 // of handleGetNodes uses ReadState typed accessors instead of GetState().
 func TestHandleGetNodes_MockMode_UsesReadState(t *testing.T) {
+	t.Parallel()
 	setMockModeForTest(t, true)
 
 	// Create a monitor with a resource store populated via ReadState.
@@ -105,6 +106,7 @@ func TestHandleGetNodes_MockMode_UsesReadState(t *testing.T) {
 // (no resource store wired), the handler returns an empty node list without
 // calling GetState(). This replaced the former GetState() fallback test.
 func TestHandleGetNodes_MockMode_NilReadState(t *testing.T) {
+	t.Parallel()
 	setMockModeForTest(t, true)
 
 	// Monitor with state but no resource store — GetUnifiedReadState() returns nil.
@@ -141,6 +143,7 @@ func TestHandleGetNodes_MockMode_NilReadState(t *testing.T) {
 // Ensure ConfigHandlers.getMonitor falls back to defaultMonitor when no
 // multi-tenant monitor is configured (used by mock-mode tests above).
 func TestConfigHandlers_getMonitor_Legacy(t *testing.T) {
+	t.Parallel()
 	monitor := &monitoring.Monitor{}
 	h := &ConfigHandlers{defaultMonitor: monitor}
 
@@ -154,6 +157,7 @@ func TestConfigHandlers_getMonitor_Legacy(t *testing.T) {
 // and the ReadState adapter with different names. Since the handler uses ReadState
 // exclusively (no GetState fallback), only ReadState names should appear.
 func TestHandleGetNodes_MockMode_ReadStateTakesPriority(t *testing.T) {
+	t.Parallel()
 	setMockModeForTest(t, true)
 
 	monitor := &monitoring.Monitor{}
@@ -214,6 +218,7 @@ func TestHandleGetNodes_MockMode_ReadStateTakesPriority(t *testing.T) {
 
 // Verify the MonitorAdapter satisfies ReadState when populated with PBS/PMG data.
 func TestMonitorAdapter_PBSPMGViews(t *testing.T) {
+	t.Parallel()
 	adapter := unifiedresources.NewMonitorAdapter(nil)
 	snapshot := models.StateSnapshot{
 		PBSInstances: []models.PBSInstance{
@@ -250,6 +255,7 @@ func TestMonitorAdapter_PBSPMGViews(t *testing.T) {
 }
 
 func TestNodeResponse_UsesCanonicalEmptyCollections(t *testing.T) {
+	t.Parallel()
 	payload, err := json.Marshal(EmptyNodeResponse())
 	if err != nil {
 		t.Fatalf("marshal empty node response: %v", err)

@@ -35,6 +35,7 @@ func postNodeConnectionTest(t *testing.T, h *ConfigHandlers, body map[string]str
 // reach a node, so counting it would inflate the failure share this counter
 // exists to measure.
 func TestNodeTestTallyIgnoresRequestsWithoutATarget(t *testing.T) {
+	t.Parallel()
 	dataPath := t.TempDir()
 	h := newTestConfigHandlers(t, &config.Config{DataPath: dataPath})
 
@@ -56,6 +57,7 @@ func TestNodeTestTallyIgnoresRequestsWithoutATarget(t *testing.T) {
 // an error did attempt to reach a node, and that attempt failed. Excluding it
 // would hide exactly the population this counter exists to find.
 func TestNodeTestTallyCountsUnusableHostAsFailedAttempt(t *testing.T) {
+	t.Parallel()
 	dataPath := t.TempDir()
 	h := newTestConfigHandlers(t, &config.Config{DataPath: dataPath})
 
@@ -76,6 +78,7 @@ func TestNodeTestTallyCountsUnusableHostAsFailedAttempt(t *testing.T) {
 // authenticates eagerly, so this fails during client construction rather than
 // on a later call, and it must still be counted.
 func TestNodeTestTallyCountsUnreachableTargetAsFailure(t *testing.T) {
+	t.Parallel()
 	dataPath := t.TempDir()
 	h := newTestConfigHandlers(t, &config.Config{DataPath: dataPath})
 
@@ -100,6 +103,7 @@ func TestNodeTestTallyCountsUnreachableTargetAsFailure(t *testing.T) {
 // real successful test would need a live Proxmox endpoint, so the mapping is
 // asserted directly.
 func TestNodeTestOutcomeRecorderTreatsImplicitStatusAsSuccess(t *testing.T) {
+	t.Parallel()
 	rec := newNodeTestOutcomeRecorder(httptest.NewRecorder())
 	if rec.failed() {
 		t.Fatal("implicit 200 reported as failure")

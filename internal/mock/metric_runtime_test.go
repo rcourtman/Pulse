@@ -12,6 +12,7 @@ import (
 )
 
 func TestSampleMetricSeriesMatchesCanonicalPointSampler(t *testing.T) {
+	t.Parallel()
 	start := time.Date(2026, time.July, 19, 12, 0, 0, 0, time.UTC)
 	timestamps := make([]time.Time, 0, 96)
 	for i := 0; i < 96; i++ {
@@ -45,12 +46,14 @@ func TestSampleMetricSeriesMatchesCanonicalPointSampler(t *testing.T) {
 }
 
 func TestSampleMetricSeriesEmptyInput(t *testing.T) {
+	t.Parallel()
 	if got := SampleMetricSeries("vm", "vm-1", "cpu", nil); got != nil {
 		t.Fatalf("empty series = %#v, want nil", got)
 	}
 }
 
 func TestMetricSamplerRemainsBoundToFixtureGraph(t *testing.T) {
+	t.Parallel()
 	previousRegistry := currentMetricRoleRegistry()
 	t.Cleanup(func() {
 		setMetricRoleRegistry(previousRegistry)
@@ -150,6 +153,7 @@ func TestCurrentMetricSamplerTracksGraphVersionWithoutGlobalPersonaLeak(t *testi
 }
 
 func TestCurrentMetricSamplerConcurrentSeriesRemainSnapshotBound(t *testing.T) {
+	t.Parallel()
 	graph := FixtureGraph{State: models.StateSnapshot{Containers: []models.Container{{ID: "neutral-155", Name: "backup-orchestrator"}}}}
 	backup := NewMetricSampler(graph)
 	graph.State.Containers[0].Name = "database-primary"

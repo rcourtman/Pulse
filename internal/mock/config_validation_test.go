@@ -77,6 +77,7 @@ func TestSetMockConfigNormalizesInvalidValues(t *testing.T) {
 }
 
 func TestBuildFixtureStateAllowsZeroGuestConfig(t *testing.T) {
+	t.Parallel()
 	cfg := DefaultConfig
 	cfg.NodeCount = 3
 	cfg.VMsPerNode = 0
