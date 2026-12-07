@@ -6,7 +6,7 @@
  * a collapsible investigation thread.
  */
 
-import { Component, createSignal, createMemo, Show, For } from 'solid-js';
+import { Component, createSignal, createMemo, createUniqueId, Show, For } from 'solid-js';
 import {
   getInvestigation,
   reinvestigateFinding,
@@ -78,6 +78,7 @@ export const InvestigationSection: Component<InvestigationSectionProps> = (props
   const [showThread, setShowThread] = createSignal(false);
   const [reinvestigating, setReinvestigating] = createSignal(false);
   const [cooldownUntil, setCooldownUntil] = createSignal(0);
+  const threadPanelId = createUniqueId();
   const investigationRecord = createMemo(() =>
     buildPatrolInvestigationRecordPresentation(props.investigationRecord),
   );
@@ -145,7 +146,7 @@ export const InvestigationSection: Component<InvestigationSectionProps> = (props
     // retained answer may miss a newer run or queued fix. Retry the read, not
     // the investigation, until its current state is known.
     if (!investigationQuery.resolvedOnce() || investigationQuery.error()) return false;
-    if (Date.now() < cooldownUntil()) return false;
+    if (now() < cooldownUntil()) return false;
     const inv = investigation();
     if (!inv) return true; // No investigation yet
     if (inv.status === 'running') return false;
@@ -218,14 +219,19 @@ export const InvestigationSection: Component<InvestigationSectionProps> = (props
             type="button"
             onClick={handleReinvestigate}
             disabled={reinvestigating()}
-            class="flex items-center gap-1 whitespace-nowrap px-2 py-1 text-xs font-medium text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-900/25 rounded-sm transition-colors disabled:opacity-50"
+            class="flex min-h-11 items-center gap-1 whitespace-nowrap rounded-sm px-2 py-1 text-xs font-medium text-blue-700 transition-colors hover:bg-blue-50 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-50 dark:text-blue-400 dark:hover:bg-blue-900/25 sm:min-h-0"
           >
-            <RefreshCwIcon class={`w-3 h-3 ${reinvestigating() ? 'animate-spin' : ''}`} />
+            <RefreshCwIcon
+              class={`h-3 w-3 ${reinvestigating() ? 'motion-safe:animate-spin' : ''}`}
+              aria-hidden="true"
+            />
             Re-investigate
           </button>
         </Show>
-        <Show when={!canReinvestigate() && Date.now() < cooldownUntil()}>
-          <span class="text-xs text-muted">Re-investigation started</span>
+        <Show when={!canReinvestigate() && now() < cooldownUntil()}>
+          <span role="status" class="text-xs text-muted">
+            Re-investigation started
+          </span>
         </Show>
       </div>
 
@@ -245,6 +251,8 @@ export const InvestigationSection: Component<InvestigationSectionProps> = (props
           </p>
           <Button
             size="sm"
+            variant="secondary"
+            class="mt-2 min-h-11 sm:min-h-0"
             disabled={investigationQuery.loading()}
             onClick={(e) => {
               e.stopPropagation();
@@ -302,7 +310,7 @@ export const InvestigationSection: Component<InvestigationSectionProps> = (props
           investigationSectionState().text
         }
       >
-        <div class="flex items-center gap-2 text-xs text-muted py-2">
+        <div role="status" class="flex items-center gap-2 text-xs text-muted py-2">
           <LoadingSpinner size="sm" />
           {investigationSectionState().text}
         </div>
@@ -355,7 +363,7 @@ export const InvestigationSection: Component<InvestigationSectionProps> = (props
             data-testid="patrol-investigation-record-detail"
           >
             <summary
-              class="cursor-pointer text-xs font-medium text-muted"
+              class="flex min-h-11 cursor-pointer items-center rounded-sm text-xs font-medium text-muted focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0"
               classList={{ hidden: !hasVerdict() }}
             >
               Full investigation
@@ -403,10 +411,9 @@ export const InvestigationSection: Component<InvestigationSectionProps> = (props
               <div class="mt-2">
                 <div class="text-[10px] font-medium uppercase text-muted">Impact</div>
                 <p
-                  class="mt-1 text-xs"
+                  class="mt-1 text-xs text-muted"
                   classList={{
-                    'text-muted': Boolean(investigationRecord().impact),
-                    'italic ': !investigationRecord().impact,
+                    italic: !investigationRecord().impact,
                   }}
                 >
                   {investigationRecord().impact || 'Impact not assessed'}
@@ -441,7 +448,7 @@ export const InvestigationSection: Component<InvestigationSectionProps> = (props
                 <div class="text-[10px] font-medium uppercase text-muted">Rollback</div>
                 <Show
                   when={investigationRecord().rollbackSummaries.length > 0}
-                  fallback={<p class="mt-1 text-xs italic">Rollback not specified</p>}
+                  fallback={<p class="mt-1 text-xs italic text-muted">Rollback not specified</p>}
                 >
                   <ul class="mt-1 space-y-1 text-xs text-muted">
                     <For each={investigationRecord().rollbackSummaries}>
@@ -544,18 +551,21 @@ export const InvestigationSection: Component<InvestigationSectionProps> = (props
             {/* Show thread toggle */}
             <button
               type="button"
+              aria-expanded={showThread()}
+              aria-controls={threadPanelId}
               onClick={(e) => {
                 e.stopPropagation();
                 setShowThread(!showThread());
               }}
-              class="text-xs text-blue-600 dark:text-blue-400 hover:underline flex items-center gap-1"
+              class="inline-flex min-h-11 items-center gap-1 rounded-sm px-1 text-xs font-medium text-blue-700 hover:underline focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 dark:text-blue-400 sm:min-h-0"
             >
               {showThread() ? 'Hide investigation thread' : 'Show investigation thread'}
               <svg
-                class={`w-3 h-3 transition-transform ${showThread() ? 'rotate-90' : ''}`}
+                class={`h-3 w-3 transition-transform motion-reduce:transition-none ${showThread() ? 'rotate-90' : ''}`}
                 fill="none"
                 stroke="currentColor"
                 viewBox="0 0 24 24"
+                aria-hidden="true"
               >
                 <path
                   stroke-linecap="round"
@@ -568,11 +578,13 @@ export const InvestigationSection: Component<InvestigationSectionProps> = (props
 
             {/* Investigation messages (lazy loaded) */}
             <Show when={showThread()}>
-              <InvestigationMessages
-                findingId={props.findingId}
-                sessionId={sessionId()}
-                live={investigationActive()}
-              />
+              <div id={threadPanelId}>
+                <InvestigationMessages
+                  findingId={props.findingId}
+                  sessionId={sessionId()}
+                  live={investigationActive()}
+                />
+              </div>
             </Show>
           </div>
         )}

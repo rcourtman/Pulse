@@ -84,9 +84,9 @@ describe('PatrolObjectivesPanel', () => {
     );
   });
 
-  it('shows truthful coverage and supports pause, edit, and delete controls', async () => {
+  it('shows truthful coverage and supports pause, edit, and inline delete confirmation controls', async () => {
     api.get.mockResolvedValue([objective]);
-    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true);
     render(() => <PatrolObjectivesPanel />);
 
     expect(await screen.findByText('Keep cameras available')).toBeInTheDocument();
@@ -107,7 +107,15 @@ describe('PatrolObjectivesPanel', () => {
     await waitFor(() => expect(editButton).toHaveFocus());
 
     fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    expect(confirmSpy).not.toHaveBeenCalled();
+    expect(screen.getByText('Stop watching this outcome?')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(api.remove).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm delete' }));
     await waitFor(() => expect(api.remove).toHaveBeenCalledWith('objective-1', 3));
+    expect(confirmSpy).not.toHaveBeenCalled();
   });
 
   it('does not present a healthy proxy signal as full objective coverage', async () => {
@@ -138,7 +146,8 @@ describe('PatrolObjectivesPanel', () => {
   it('does not convert a failed objectives read into a broken Patrol route', async () => {
     api.get.mockRejectedValue(new Error('offline'));
     render(() => <PatrolObjectivesPanel />);
-    expect(await screen.findByText('Patrol objectives could not be loaded.')).toBeInTheDocument();
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('Patrol objectives could not be loaded.');
     expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
   });
 });

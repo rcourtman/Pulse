@@ -16,11 +16,13 @@ import ArrowRightIcon from 'lucide-solid/icons/arrow-right';
 import { Component, For, Show, createMemo, createSignal } from 'solid-js';
 import { AIAPI, type InvestigationSession } from '@/api/ai';
 import { Button, ButtonLink } from '@/components/shared/Button';
+import { InlineNotice } from '@/components/shared/InlineNotice';
 import { createNonSuspendingQuery } from '@/hooks/createNonSuspendingQuery';
 import { LoadingSpinner } from '@/components/shared/LoadingSpinner';
 import { MetadataBadge } from '@/components/shared/MetadataBadge';
 import { buildActionReviewPath } from '@/features/actions/actionRouting';
 import { useResolvedResource } from '@/features/platformNavigation/useResolvedResource';
+import { getAPIReadAccessErrorMessage } from '@/utils/apiAccessError';
 import type { ActionAuditState, PatrolActionReference } from '@/types/actionAudit';
 
 interface ApprovalSectionProps {
@@ -199,10 +201,38 @@ export const ApprovalSection: Component<ApprovalSectionProps> = (props) => {
   return (
     <Show when={shouldShow()}>
       <div class="mt-3 border-t border-border-subtle pt-3">
+        <Show when={investigationQuery.error()}>
+          <InlineNotice role="alert" tone="warning" aria-label="Action read failed" class="mb-2">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <div class="min-w-0 flex-1 space-y-0.5">
+                <p class="font-medium">Could not load the proposed action.</p>
+                <p class="text-xs">
+                  {getAPIReadAccessErrorMessage(investigationQuery.error()) ??
+                    (action()
+                      ? 'Showing previously loaded action details. Their current status may be out of date.'
+                      : 'The proposed action could not be read. This does not mean no action exists.')}
+                </p>
+              </div>
+              <Button
+                size="sm"
+                variant="secondary"
+                class="min-h-11 shrink-0 sm:min-h-0"
+                disabled={investigationQuery.loading()}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  void investigationQuery.refetch();
+                }}
+              >
+                {investigationQuery.loading() ? 'Retrying…' : 'Retry'}
+              </Button>
+            </div>
+          </InlineNotice>
+        </Show>
+
         <Show
           when={investigationQuery.resolvedOnce()}
           fallback={
-            <div class="flex items-center gap-2 text-sm text-muted">
+            <div role="status" class="flex items-center gap-2 text-sm text-muted">
               <LoadingSpinner size="sm" />
               Loading the proposed action…
             </div>
@@ -211,17 +241,19 @@ export const ApprovalSection: Component<ApprovalSectionProps> = (props) => {
           <Show
             when={action()}
             fallback={
-              <div class="space-y-3">
-                <div>
-                  <div class="text-sm font-medium text-base-content">
-                    Action details unavailable
-                  </div>
-                  <div class="mt-1 text-sm text-muted">
-                    This investigation predates the typed action lifecycle or its action record is
-                    no longer available. It cannot be approved or executed from legacy fix data.
+              <Show when={!investigationQuery.error()}>
+                <div class="space-y-3">
+                  <div>
+                    <div class="text-sm font-medium text-base-content">
+                      Action details unavailable
+                    </div>
+                    <div class="mt-1 text-sm text-muted">
+                      This investigation predates the typed action lifecycle or its action record is
+                      no longer available. It cannot be approved or executed from legacy fix data.
+                    </div>
                   </div>
                 </div>
-              </div>
+              </Show>
             }
           >
             {(currentAction) => {
@@ -269,7 +301,7 @@ export const ApprovalSection: Component<ApprovalSectionProps> = (props) => {
 
                   <Show when={(preflight()?.safetyChecks?.length || 0) > 0}>
                     <details class="rounded-sm border border-border bg-surface-alt px-2 py-1.5 text-xs">
-                      <summary class="cursor-pointer font-medium text-muted">
+                      <summary class="flex min-h-11 cursor-pointer items-center rounded-sm font-medium text-muted focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0">
                         Safety and verification
                       </summary>
                       <ul class="mt-2 list-disc space-y-1 pl-4 text-muted">
@@ -283,8 +315,8 @@ export const ApprovalSection: Component<ApprovalSectionProps> = (props) => {
                     <div
                       class={`text-sm font-medium ${
                         verificationStatus() === 'verified'
-                          ? 'text-green-600 dark:text-green-400'
-                          : 'text-amber-700 dark:text-amber-300'
+                          ? 'text-green-700 dark:text-green-400'
+                          : 'text-amber-800 dark:text-amber-300'
                       }`}
                     >
                       {verificationStatus() === 'verified'
@@ -293,7 +325,7 @@ export const ApprovalSection: Component<ApprovalSectionProps> = (props) => {
                     </div>
                   </Show>
                   <Show when={currentAction().state === 'failed'}>
-                    <div class="text-sm font-medium text-red-600 dark:text-red-400">
+                    <div class="text-sm font-medium text-red-700 dark:text-red-400">
                       The action failed before verification.
                     </div>
                   </Show>
@@ -318,6 +350,7 @@ export const ApprovalSection: Component<ApprovalSectionProps> = (props) => {
                       <Button
                         variant="primary"
                         size="sm"
+                        class="min-h-11 sm:min-h-0"
                         isLoading={reviewBusy()}
                         onClick={(event) => {
                           event.stopPropagation();
@@ -331,7 +364,7 @@ export const ApprovalSection: Component<ApprovalSectionProps> = (props) => {
                       href={buildActionReviewPath(currentAction().action_id)}
                       variant={canReviewInPlace() ? 'ghost' : 'primary'}
                       size="sm"
-                      class="gap-1.5"
+                      class="min-h-11 gap-1.5 sm:min-h-0"
                     >
                       {actionHubLabel(currentAction().state)}
                       <ArrowRightIcon class="h-3.5 w-3.5" aria-hidden="true" />

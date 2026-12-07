@@ -30,9 +30,13 @@ describe('RunToolCallTrace', () => {
         <RunToolCallTrace runId="run-pending" toolCallCount={1} />
       </Suspense>
     ));
-    fireEvent.click(screen.getByRole('button', { name: /Tool calls \(1\)/ }));
+    const toggle = screen.getByRole('button', { name: /Tool calls \(1\)/ });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(toggle.getAttribute('aria-controls')).toBeTruthy();
 
-    expect(screen.getByText(getToolCallsLoadingState())).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent(getToolCallsLoadingState());
     expect(screen.queryByText('Loading view...')).not.toBeInTheDocument();
 
     finishRead({
@@ -89,6 +93,41 @@ describe('RunToolCallTrace', () => {
     expect(
       await screen.findByText('Tool call details not available for this run.'),
     ).toBeInTheDocument();
+  });
+
+  it('surfaces a read error with Retry instead of claiming tool calls are unavailable', async () => {
+    getPatrolRunWithToolCallsMock.mockRejectedValueOnce(new Error('gateway timeout'));
+    getPatrolRunWithToolCallsMock.mockResolvedValueOnce({
+      id: 'run-retry',
+      tool_calls: [
+        {
+          id: 'call-1',
+          tool_name: 'ssh_execute',
+          input: '{"command":"df -h"}',
+          output: '/dev/sda1 80%',
+          success: true,
+          duration_ms: 33,
+        },
+      ],
+    });
+
+    render(() => <RunToolCallTrace runId="run-retry" toolCallCount={1} />);
+
+    fireEvent.click(screen.getByRole('button', { name: /Tool calls \(1\)/ }));
+
+    const alert = await screen.findByRole('alert', { name: 'Tool calls read failed' });
+    expect(alert).toHaveTextContent('Could not load tool calls.');
+    expect(
+      screen.queryByText('Tool call details not available for this run.'),
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    const callButton = await screen.findByRole('button', { name: /ssh_execute/ });
+    expect(callButton).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(callButton);
+    expect(callButton).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByLabelText('ssh_execute input')).toHaveAttribute('tabindex', '0');
+    expect(screen.getByLabelText('ssh_execute output')).toHaveAttribute('tabindex', '0');
   });
 
   it('renders the verified column with the right state per tool call', async () => {
