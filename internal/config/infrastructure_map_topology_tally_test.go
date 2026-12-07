@@ -3,6 +3,7 @@ package config_test
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -74,27 +75,36 @@ func (f *controllableTopologyFS) MkdirAll(path string, perm os.FileMode) error {
 	return os.MkdirAll(path, perm)
 }
 
-func waitForGoroutineBlockedIn(t *testing.T, fnSubstr string, errCh <-chan error) {
-	t.Helper()
+func waitForTopologyWriterBlocked(testName string, done <-chan struct{}) error {
 	deadline := time.Now().Add(2 * time.Second)
 	buf := make([]byte, 1<<18)
 	for time.Now().Before(deadline) {
 		select {
-		case err := <-errCh:
-			t.Fatalf("concurrent writer finished before snapshot released lock (err=%v)", err)
+		case <-done:
+			return errors.New("concurrent writer finished before snapshot released lock")
 		default:
 		}
 		n := runtime.Stack(buf, true)
-		stacks := strings.Split(string(buf[:n]), "\n\n")
-		for _, g := range stacks {
-			if strings.Contains(g, fnSubstr) &&
-				(strings.Contains(g, "sync.runtime_Semacquire") || strings.Contains(g, "semacquire")) {
-				return
+		if n == len(buf) {
+			// Other parallel tests can fill the buffer before our writer's
+			// stack appears. Reuse the larger buffer on subsequent samples.
+			buf = make([]byte, 2*len(buf))
+			continue
+		}
+		for g := range bytes.SplitSeq(buf[:n], []byte("\n\n")) {
+			// Match this test's writer, not another test calling the same
+			// method, and require the wait to be on the snapshot's RWMutex.
+			if bytes.Contains(g, []byte("."+testName+".")) &&
+				bytes.Contains(g, []byte(".RecordInfrastructureMapTopologyReadDay(")) &&
+				bytes.Contains(g, []byte("[sync.RWMutex.Lock]")) {
+				return nil
 			}
 		}
-		runtime.Gosched()
+		// Avoid a tight loop of stop-the-world stack dumps while the
+		// writer and other parallel tests are trying to make progress.
+		time.Sleep(5 * time.Millisecond)
 	}
-	t.Fatalf("timed out waiting for goroutine to block on lock in %s", fnSubstr)
+	return errors.New("timed out waiting for concurrent topology writer to block on the lock")
 }
 
 func TestInfrastructureMapTopologyTallyRejectedByBrowserRecorder(t *testing.T) {
@@ -606,7 +616,8 @@ func TestInfrastructureMapTopologyTallySnapshotSingleCriticalSection(t *testing.
 		t.Fatalf("seed day1: %v", err)
 	}
 
-	writerErrCh := make(chan error, 1)
+	writerDone := make(chan struct{})
+	var writerErr, overlapErr error
 	sawDegradedRead := false
 
 	fs := &controllableTopologyFS{}
@@ -614,18 +625,19 @@ func TestInfrastructureMapTopologyTallySnapshotSingleCriticalSection(t *testing.
 		if strings.HasSuffix(name, "infrastructure_map_topology_tally.degraded.json") && !sawDegradedRead {
 			sawDegradedRead = true
 			go func() {
-				writerErrCh <- p.RecordInfrastructureMapTopologyReadDay(day2, false, true, false)
+				writerErr = p.RecordInfrastructureMapTopologyReadDay(day2, false, true, false)
+				close(writerDone)
 			}()
-			waitForGoroutineBlockedIn(t, "RecordInfrastructureMapTopologyReadDay", writerErrCh)
+			overlapErr = waitForTopologyWriterBlocked(t.Name(), writerDone)
 		}
 	}
 	fs.onStat = triggerConcurrentWriter
 	fs.onReadFile = func(name string) {
 		triggerConcurrentWriter(name)
-		if strings.HasSuffix(name, "infrastructure_map_topology_tally.json") && sawDegradedRead {
+		if strings.HasSuffix(name, "infrastructure_map_topology_tally.json") && sawDegradedRead && overlapErr == nil {
 			select {
-			case err := <-writerErrCh:
-				t.Fatalf("concurrent writer committed between degraded check and tally read (err=%v)", err)
+			case <-writerDone:
+				overlapErr = fmt.Errorf("concurrent writer finished between degraded check and tally read (err=%v)", writerErr)
 			default:
 			}
 		}
@@ -633,6 +645,19 @@ func TestInfrastructureMapTopologyTallySnapshotSingleCriticalSection(t *testing.
 	p.SetFileSystem(fs)
 
 	tally, avail, err := p.LoadInfrastructureMapTopologyTallySnapshot(day2, 30)
+	// Report callback failures only after the snapshot releases its lock so
+	// the writer can finish even when an assertion fails.
+	if !sawDegradedRead {
+		t.Fatal("snapshot did not reach the degraded-state check")
+	}
+	select {
+	case <-writerDone:
+	case <-time.After(2 * time.Second):
+		t.Fatal("concurrent writer did not finish after snapshot returned")
+	}
+	if overlapErr != nil {
+		t.Fatal(overlapErr)
+	}
 	if err != nil || !avail || tally == nil {
 		t.Fatalf("snapshot: avail=%v err=%v", avail, err)
 	}
@@ -640,8 +665,8 @@ func TestInfrastructureMapTopologyTallySnapshotSingleCriticalSection(t *testing.
 		t.Fatalf("snapshot read days = %d, want 1 (pre-writer consistent view)", got)
 	}
 
-	if writeErr := <-writerErrCh; writeErr != nil {
-		t.Fatalf("concurrent writer failed after lock release: %v", writeErr)
+	if writerErr != nil {
+		t.Fatalf("concurrent writer failed after lock release: %v", writerErr)
 	}
 
 	fs.onStat = nil
