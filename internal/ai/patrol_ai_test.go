@@ -7,6 +7,7 @@ import (
 // --- DeepSeek marker tests ---
 
 func TestCleanThinkingTokens_DeepSeek(t *testing.T) {
+	t.Parallel()
 	input := "Some analysis\n<｜end▁of▁thinking｜>\nActual content here"
 	result := CleanThinkingTokens(input)
 	if containsSubstr(result, "end▁of▁thinking") {
@@ -18,6 +19,7 @@ func TestCleanThinkingTokens_DeepSeek(t *testing.T) {
 }
 
 func TestCleanThinkingTokens_DeepSeekMarkers(t *testing.T) {
+	t.Parallel()
 	input := `## Analysis Summary
 
 <｜end▁of▁thinking｜>
@@ -54,6 +56,7 @@ After comprehensive analysis of your infrastructure, I identified several issues
 }
 
 func TestCleanThinkingTokens_ASCIIVariant(t *testing.T) {
+	t.Parallel()
 	input := `Some content<|end_of_thinking|>
 
 Now, let's check something.
@@ -70,6 +73,7 @@ Now, let's check something.
 // --- Block-level tag tests ---
 
 func TestCleanThinkingTokens_ThinkBlock(t *testing.T) {
+	t.Parallel()
 	input := "Before content\n<think>This is internal reasoning\nthat spans multiple lines</think>\nAfter content"
 	result := CleanThinkingTokens(input)
 	if containsSubstr(result, "internal reasoning") {
@@ -84,6 +88,7 @@ func TestCleanThinkingTokens_ThinkBlock(t *testing.T) {
 }
 
 func TestCleanThinkingTokens_ThoughtBlock(t *testing.T) {
+	t.Parallel()
 	input := "Start\n<thought>Some deep thought process here</thought>\nEnd"
 	result := CleanThinkingTokens(input)
 	if containsSubstr(result, "deep thought") {
@@ -98,6 +103,7 @@ func TestCleanThinkingTokens_ThoughtBlock(t *testing.T) {
 }
 
 func TestCleanThinkingTokens_ReasoningBlock(t *testing.T) {
+	t.Parallel()
 	input := "Start\n<|reasoning|>Internal reasoning here<|/reasoning|>\nEnd"
 	result := CleanThinkingTokens(input)
 	if containsSubstr(result, "Internal reasoning") {
@@ -112,6 +118,7 @@ func TestCleanThinkingTokens_ReasoningBlock(t *testing.T) {
 }
 
 func TestCleanThinkingTokens_CaseInsensitiveBlocks(t *testing.T) {
+	t.Parallel()
 	input := "Before\n<THINK>uppercase thinking</THINK>\nAfter"
 	result := CleanThinkingTokens(input)
 	if containsSubstr(result, "uppercase thinking") {
@@ -123,6 +130,7 @@ func TestCleanThinkingTokens_CaseInsensitiveBlocks(t *testing.T) {
 }
 
 func TestCleanThinkingTokens_MultipleBlocks(t *testing.T) {
+	t.Parallel()
 	input := "<think>first block</think>content between<think>second block</think>final content"
 	result := CleanThinkingTokens(input)
 	if containsSubstr(result, "first block") || containsSubstr(result, "second block") {
@@ -134,6 +142,7 @@ func TestCleanThinkingTokens_MultipleBlocks(t *testing.T) {
 }
 
 func TestCleanThinkingTokens_UnclosedBlock(t *testing.T) {
+	t.Parallel()
 	input := "Start content<think>unclosed block with no end"
 	result := CleanThinkingTokens(input)
 	if !containsSubstr(result, "Start content") {
@@ -147,6 +156,7 @@ func TestCleanThinkingTokens_UnclosedBlock(t *testing.T) {
 // --- Reasoning pattern tests ---
 
 func TestCleanThinkingTokens_ReasoningPatterns(t *testing.T) {
+	t.Parallel()
 	input := `## Analysis
 
 Let's check the CPU usage.
@@ -171,6 +181,7 @@ Now, I need to look at memory.
 // --- Edge case tests ---
 
 func TestCleanThinkingTokens_NoMarkers(t *testing.T) {
+	t.Parallel()
 	input := `## Clean Analysis
 
 This is a normal response without any thinking tokens.
@@ -187,6 +198,7 @@ This is a normal response without any thinking tokens.
 }
 
 func TestCleanThinkingTokens_EmptyContent(t *testing.T) {
+	t.Parallel()
 	result := CleanThinkingTokens("")
 	if result != "" {
 		t.Errorf("Empty string should return empty, got: %q", result)
@@ -205,6 +217,7 @@ func containsSubstr(s, substr string) bool {
 }
 
 func TestCleanThinkingTokens_DeepSeekDSMLFormat(t *testing.T) {
+	t.Parallel()
 	// This test verifies that DeepSeek's internal function call format is removed.
 	// When DeepSeek doesn't properly use the function calling API, it outputs
 	// its internal markup like <｜DSML｜function_calls> into visible responses.
@@ -233,6 +246,7 @@ func TestCleanThinkingTokens_DeepSeekDSMLFormat(t *testing.T) {
 }
 
 func TestCleanThinkingTokens_DeepSeekDSMLFormatASCII(t *testing.T) {
+	t.Parallel()
 	// Test the ASCII variant of DSML markers
 	input := `Command completed successfully.
 

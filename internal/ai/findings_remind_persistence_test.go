@@ -13,6 +13,7 @@ import (
 // persistence time, so every restart silently forgot every operator
 // "fix later" promise and the deadline never re-surfaced the finding.
 func TestFindingsPersistenceAdapter_PreservesRemindAt(t *testing.T) {
+	t.Parallel()
 	tmp := t.TempDir()
 	persistence := config.NewConfigPersistence(tmp)
 	adapter := NewFindingsPersistenceAdapter(persistence)

@@ -14,6 +14,7 @@ import "testing"
 // are syntactically valid JSON, yet isValidJSON returns false for them because
 // the fast-reject only admits object/array roots. See GLM_REPORT.md.
 func TestIsValidJSON(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name string
 		in   string

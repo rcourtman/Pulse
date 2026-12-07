@@ -147,6 +147,7 @@ func (r *replacedResourceRig) activeFindings() []*Finding {
 // old container must not take in a report about the new one: its investigation
 // is finished, so the new container's crash would never be investigated.
 func TestPatrolFindingOnRemovedContainerDoesNotAbsorbItsReplacement(t *testing.T) {
+	t.Parallel()
 	rig := newReplacedResourceRig(t)
 	oldContainer := strings.Repeat("054d", 16)
 	newContainer := strings.Repeat("fac7", 16)
@@ -196,6 +197,7 @@ func TestPatrolFindingOnRemovedContainerDoesNotAbsorbItsReplacement(t *testing.T
 // The same container reported again stays one finding, whatever key the model
 // picks for it the second time.
 func TestPatrolFindingOnPresentContainerStillAbsorbsARepeatReport(t *testing.T) {
+	t.Parallel()
 	rig := newReplacedResourceRig(t)
 	container := strings.Repeat("054d", 16)
 	id := rig.setContainers(models.DockerContainer{ID: container, Name: replacedTestContainerName, State: "exited", ExitCode: 139})[replacedTestContainerName]
@@ -236,6 +238,7 @@ func TestPatrolFindingOnPresentContainerStillAbsorbsARepeatReport(t *testing.T) 
 // alive today only when the finding's own ID still names something. Once that
 // ID is gone the name is not enough.
 func TestSeedFindingsClosesRegistryIDFindingWhenOnlyTheNameRemains(t *testing.T) {
+	t.Parallel()
 	rig := newReplacedResourceRig(t)
 	ids := rig.setContainers(
 		models.DockerContainer{ID: strings.Repeat("fac7", 16), Name: replacedTestContainerName, State: "running"},
@@ -274,6 +277,7 @@ func TestSeedFindingsClosesRegistryIDFindingWhenOnlyTheNameRemains(t *testing.T)
 // A model that miscopies a registry ID still names the resource. The report is
 // filed under the real ID, so it is not closed as removed by the next run.
 func TestPatrolFindingAdapterRepairsMiscopiedRegistryIDOnAFullRun(t *testing.T) {
+	t.Parallel()
 	rig := newReplacedResourceRig(t)
 	ids := rig.setContainers(models.DockerContainer{ID: strings.Repeat("fac7", 16), Name: replacedTestContainerName, State: "running"})
 	realID := ids[replacedTestContainerName]
@@ -316,6 +320,7 @@ func describeFindings(findings []*Finding) string {
 
 // The form Patrol treats as a registry ID is the form the registry mints.
 func TestPatrolRegistryMintedResourceIDMatchesTheRegistry(t *testing.T) {
+	t.Parallel()
 	for _, id := range []string{
 		unifiedresources.SourceSpecificID(unifiedresources.ResourceTypeAppContainer, unifiedresources.SourceDocker, "host/container"),
 		unifiedresources.SourceSpecificID(unifiedresources.ResourceTypePhysicalDisk, unifiedresources.SourceAgent, "host/serial"),

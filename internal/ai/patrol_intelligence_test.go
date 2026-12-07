@@ -52,6 +52,7 @@ func (m *mockGuestProber) PingGuests(ctx context.Context, agentID string, ips []
 // --- Tests ---
 
 func TestGatherGuestIntelligence_Reachability(t *testing.T) {
+	t.Parallel()
 	prober := &mockGuestProber{
 		agents: map[string]string{"pve1": "agent-1"},
 		results: map[string]map[string]PingResult{
@@ -83,6 +84,7 @@ func TestGatherGuestIntelligence_Reachability(t *testing.T) {
 }
 
 func TestGatherGuestIntelligence_StoppedGuestsNotPinged(t *testing.T) {
+	t.Parallel()
 	prober := &mockGuestProber{
 		agents:  map[string]string{"pve1": "agent-1"},
 		results: map[string]map[string]PingResult{},
@@ -106,6 +108,7 @@ func TestGatherGuestIntelligence_StoppedGuestsNotPinged(t *testing.T) {
 }
 
 func TestGatherGuestIntelligence_NoAgentOnNode(t *testing.T) {
+	t.Parallel()
 	prober := &mockGuestProber{
 		agents: map[string]string{}, // no agents connected
 	}
@@ -128,6 +131,7 @@ func TestGatherGuestIntelligence_NoAgentOnNode(t *testing.T) {
 }
 
 func TestGatherGuestIntelligence_NoIPAddress(t *testing.T) {
+	t.Parallel()
 	prober := &mockGuestProber{
 		agents: map[string]string{"pve1": "agent-1"},
 	}
@@ -150,6 +154,7 @@ func TestGatherGuestIntelligence_NoIPAddress(t *testing.T) {
 }
 
 func TestGatherGuestIntelligence_ProberError(t *testing.T) {
+	t.Parallel()
 	prober := &mockGuestProber{
 		agents: map[string]string{"pve1": "agent-1"},
 		err:    fmt.Errorf("connection refused"),
@@ -174,6 +179,7 @@ func TestGatherGuestIntelligence_ProberError(t *testing.T) {
 }
 
 func TestGatherGuestIntelligence_NilProber(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 	// No prober set
 
@@ -192,6 +198,7 @@ func TestGatherGuestIntelligence_NilProber(t *testing.T) {
 }
 
 func TestGatherGuestIntelligence_TemplatesSkipped(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 
 	ps.SetReadState(&mockReadState{
@@ -213,6 +220,7 @@ func TestGatherGuestIntelligence_TemplatesSkipped(t *testing.T) {
 }
 
 func TestGatherGuestIntelligence_NilReadState(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 	// ReadState not wired — should return empty map without panic.
 
@@ -225,6 +233,7 @@ func TestGatherGuestIntelligence_NilReadState(t *testing.T) {
 // --- agent-exec ping probe helper tests ---
 
 func TestCanonicalPingIP(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name string
 		raw  string
@@ -249,6 +258,7 @@ func TestCanonicalPingIP(t *testing.T) {
 }
 
 func TestCanonicalPingIPRejectsInvalidTargets(t *testing.T) {
+	t.Parallel()
 	for _, raw := range []string{"", "example.com", "10.0.0.1; rm -rf /"} {
 		t.Run(raw, func(t *testing.T) {
 			if _, err := canonicalPingIP(raw); err == nil {
@@ -259,6 +269,7 @@ func TestCanonicalPingIPRejectsInvalidTargets(t *testing.T) {
 }
 
 func TestPingCommandForIP(t *testing.T) {
+	t.Parallel()
 	if got := pingCommandForIP("10.0.0.1"); got != "ping -c 1 -W 1 10.0.0.1" {
 		t.Fatalf("pingCommandForIP() = %q", got)
 	}
@@ -267,6 +278,7 @@ func TestPingCommandForIP(t *testing.T) {
 // --- formatReachable / formatService / reachableFromIntel tests ---
 
 func TestFormatReachable(t *testing.T) {
+	t.Parallel()
 	trueVal := true
 	falseVal := false
 
@@ -282,6 +294,7 @@ func TestFormatReachable(t *testing.T) {
 }
 
 func TestReachableFromIntel(t *testing.T) {
+	t.Parallel()
 	if got := reachableFromIntel(nil); got != nil {
 		t.Error("reachableFromIntel(nil) should be nil")
 	}
@@ -295,6 +308,7 @@ func TestReachableFromIntel(t *testing.T) {
 // --- buildServiceHealthIssues tests ---
 
 func TestBuildServiceHealthIssues_Empty(t *testing.T) {
+	t.Parallel()
 	if got := buildServiceHealthIssues(nil); got != "" {
 		t.Errorf("expected empty string for nil issues, got %q", got)
 	}
@@ -304,6 +318,7 @@ func TestBuildServiceHealthIssues_Empty(t *testing.T) {
 }
 
 func TestBuildServiceHealthIssues_WithIssues(t *testing.T) {
+	t.Parallel()
 	issues := []serviceHealthIssue{
 		{name: "mail-relay", service: "Postfix", node: "pve1"},
 		{name: "unknown-vm", service: "VM", node: "pve2"},
@@ -324,6 +339,7 @@ func TestBuildServiceHealthIssues_WithIssues(t *testing.T) {
 // --- DetectReachabilitySignals tests ---
 
 func TestDetectReachabilitySignals_UnreachableGuest(t *testing.T) {
+	t.Parallel()
 	falseVal := false
 	trueVal := true
 	intel := map[string]*GuestIntelligence{
@@ -359,6 +375,7 @@ func TestDetectReachabilitySignals_UnreachableGuest(t *testing.T) {
 }
 
 func TestDetectReachabilitySignals_AllReachable(t *testing.T) {
+	t.Parallel()
 	trueVal := true
 	intel := map[string]*GuestIntelligence{
 		"qemu/100": {Reachable: &trueVal},
@@ -372,6 +389,7 @@ func TestDetectReachabilitySignals_AllReachable(t *testing.T) {
 }
 
 func TestDetectReachabilitySignals_NilIntel(t *testing.T) {
+	t.Parallel()
 	signals := DetectReachabilitySignals(nil)
 	if len(signals) != 0 {
 		t.Fatalf("expected 0 signals for nil intel, got %d", len(signals))
@@ -379,6 +397,7 @@ func TestDetectReachabilitySignals_NilIntel(t *testing.T) {
 }
 
 func TestDetectReachabilitySignals_NoReachabilityData(t *testing.T) {
+	t.Parallel()
 	intel := map[string]*GuestIntelligence{
 		"qemu/100": {Reachable: nil},
 	}
@@ -392,6 +411,7 @@ func TestDetectReachabilitySignals_NoReachabilityData(t *testing.T) {
 // --- Enriched seed context tests ---
 
 func TestSeedResourceInventory_WithIntelligence(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 	cfg := DefaultPatrolConfig()
 	cfg.AnalyzeGuests = true
@@ -439,6 +459,7 @@ func TestSeedResourceInventory_WithIntelligence(t *testing.T) {
 }
 
 func TestSeedResourceInventory_NilIntelligence(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 	cfg := DefaultPatrolConfig()
 	cfg.AnalyzeGuests = true
@@ -457,6 +478,7 @@ func TestSeedResourceInventory_NilIntelligence(t *testing.T) {
 }
 
 func TestSeedResourceInventory_QuietMode_AllReachable(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 	cfg := DefaultPatrolConfig()
 	cfg.AnalyzeGuests = true
@@ -481,6 +503,7 @@ func TestSeedResourceInventory_QuietMode_AllReachable(t *testing.T) {
 }
 
 func TestSeedResourceInventory_QuietMode_Unreachable(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 	cfg := DefaultPatrolConfig()
 	cfg.AnalyzeGuests = true
@@ -506,6 +529,7 @@ func TestSeedResourceInventory_QuietMode_Unreachable(t *testing.T) {
 }
 
 func TestSeedResourceInventory_QuietMode_NoReachabilityData(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 	cfg := DefaultPatrolConfig()
 	cfg.AnalyzeGuests = true
@@ -526,6 +550,7 @@ func TestSeedResourceInventory_QuietMode_NoReachabilityData(t *testing.T) {
 }
 
 func TestSeedResourceInventory_HealthIssuesFallbackType(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 	cfg := DefaultPatrolConfig()
 	cfg.AnalyzeGuests = true
@@ -587,6 +612,7 @@ func patrolGuestByName(t *testing.T, intel map[string]*GuestIntelligence, name s
 // A guest's address means nothing from another machine's network, so a probe from a
 // same-named machine would report a healthy guest unreachable (#2681).
 func TestGatherGuestIntelligence_SameNamedNodesProbeThroughTheirOwnAgents(t *testing.T) {
+	t.Parallel()
 	both := []agentexec.ConnectedAgent{{AgentID: "agent-home", Hostname: "pmx1"}, {AgentID: "agent-hetzner", Hostname: "pmx1"}}
 
 	t.Run("both up", func(t *testing.T) {
@@ -621,6 +647,7 @@ func TestGatherGuestIntelligence_SameNamedNodesProbeThroughTheirOwnAgents(t *tes
 }
 
 func TestVerifyGuestReachabilityState_SameNamedNodeUsesItsOwnAgent(t *testing.T) {
+	t.Parallel()
 	both := []agentexec.ConnectedAgent{{AgentID: "agent-home", Hostname: "pmx1"}, {AgentID: "agent-hetzner", Hostname: "pmx1"}}
 	guestID := ur.ProxmoxGuestCanonicalID(ur.ResourceTypeVM, "hetzner", 100)
 	state := newPatrolRuntimeState(models.StateSnapshot{})

@@ -14,6 +14,7 @@ import (
 )
 
 func TestFindingsPersistenceAdapterRecoveryResetDoesNotCertifyAbsence(t *testing.T) {
+	t.Parallel()
 	for _, withSuppression := range []bool{false, true} {
 		t.Run(fmt.Sprint(withSuppression), func(t *testing.T) {
 			dir := t.TempDir()
@@ -42,6 +43,7 @@ func TestFindingsPersistenceAdapterRecoveryResetDoesNotCertifyAbsence(t *testing
 }
 
 func TestNewFindingsPersistenceAdapter(t *testing.T) {
+	t.Parallel()
 	tmp := t.TempDir()
 	persistence := config.NewConfigPersistence(tmp)
 
@@ -55,6 +57,7 @@ func TestNewFindingsPersistenceAdapter(t *testing.T) {
 }
 
 func TestFindingJSONCanonicalOutput(t *testing.T) {
+	t.Parallel()
 	finding := Finding{
 		ID:              "finding-1",
 		Severity:        FindingSeverityWarning,
@@ -101,6 +104,7 @@ func TestFindingJSONCanonicalOutput(t *testing.T) {
 }
 
 func TestFindingsPersistenceAdapter_SaveAndLoad(t *testing.T) {
+	t.Parallel()
 	tmp := t.TempDir()
 	persistence := config.NewConfigPersistence(tmp)
 	adapter := NewFindingsPersistenceAdapter(persistence)
@@ -187,6 +191,7 @@ func TestFindingsPersistenceAdapter_SaveAndLoad(t *testing.T) {
 }
 
 func TestFindingsPersistenceAdapter_LoadEmpty(t *testing.T) {
+	t.Parallel()
 	tmp := t.TempDir()
 	persistence := config.NewConfigPersistence(tmp)
 	adapter := NewFindingsPersistenceAdapter(persistence)
@@ -202,6 +207,7 @@ func TestFindingsPersistenceAdapter_LoadEmpty(t *testing.T) {
 }
 
 func TestFindingsPersistenceAdapter_SaveEmpty(t *testing.T) {
+	t.Parallel()
 	tmp := t.TempDir()
 	persistence := config.NewConfigPersistence(tmp)
 	adapter := NewFindingsPersistenceAdapter(persistence)
@@ -214,6 +220,7 @@ func TestFindingsPersistenceAdapter_SaveEmpty(t *testing.T) {
 }
 
 func TestFindingsPersistenceAdapter_LoadError(t *testing.T) {
+	t.Parallel()
 	tmp := t.TempDir()
 	persistence := config.NewConfigPersistence(tmp)
 	adapter := NewFindingsPersistenceAdapter(persistence)
@@ -229,6 +236,7 @@ func TestFindingsPersistenceAdapter_LoadError(t *testing.T) {
 }
 
 func TestFindingsPersistenceAdapter_PreservesAllFields(t *testing.T) {
+	t.Parallel()
 	tmp := t.TempDir()
 	persistence := config.NewConfigPersistence(tmp)
 	adapter := NewFindingsPersistenceAdapter(persistence)
@@ -340,6 +348,7 @@ func TestFindingsPersistenceAdapter_PreservesAllFields(t *testing.T) {
 // are properly persisted across restarts. This was a bug where DismissedReason, UserNote,
 // TimesRaised, and Suppressed fields were not being saved to disk.
 func TestFindingsPersistenceAdapter_PreservesDismissals(t *testing.T) {
+	t.Parallel()
 	tmp := t.TempDir()
 	persistence := config.NewConfigPersistence(tmp)
 	adapter := NewFindingsPersistenceAdapter(persistence)

@@ -9,6 +9,7 @@ import (
 )
 
 func TestStampCapacityForecasts_AttachesToCapacityFindingByResourceID(t *testing.T) {
+	t.Parallel()
 	store := NewFindingsStore()
 	f := &Finding{
 		ID:           "f1",
@@ -49,6 +50,7 @@ func TestStampCapacityForecasts_AttachesToCapacityFindingByResourceID(t *testing
 }
 
 func TestStampCapacityForecasts_DoesNotAttachToNonCapacityUnrelatedResource(t *testing.T) {
+	t.Parallel()
 	store := NewFindingsStore()
 	// A reliability finding on a node (neither capacity category nor storage/disk
 	// resource type) must not receive a storage utilization forecast.
@@ -79,6 +81,7 @@ func TestStampCapacityForecasts_DoesNotAttachToNonCapacityUnrelatedResource(t *t
 }
 
 func TestStampCapacityForecasts_StorageResourceStampsRegardlessOfCategory(t *testing.T) {
+	t.Parallel()
 	store := NewFindingsStore()
 	// A storage resource finding categorized as "general" still concerns the
 	// underlying utilization, so the forecast applies.
@@ -109,6 +112,7 @@ func TestStampCapacityForecasts_StorageResourceStampsRegardlessOfCategory(t *tes
 }
 
 func TestStampCapacityForecasts_SkipsResolvedAndUnchanged(t *testing.T) {
+	t.Parallel()
 	store := NewFindingsStore()
 	active := &Finding{
 		ID: "a", Key: "k", Severity: FindingSeverityWarning, Category: FindingCategoryCapacity,
@@ -148,6 +152,7 @@ func TestStampCapacityForecasts_SkipsResolvedAndUnchanged(t *testing.T) {
 }
 
 func TestForecastMoreUrgent(t *testing.T) {
+	t.Parallel()
 	filling := CapacityForecast{DaysToFull: 5, DailyChange: 2}
 	fillingLater := CapacityForecast{DaysToFull: 30, DailyChange: 0.5}
 	stable := CapacityForecast{DaysToFull: -1, DailyChange: 0}
@@ -180,6 +185,7 @@ func mustForecastMap(seeds []seedForecast) map[string]CapacityForecast {
 }
 
 func TestSeedPrecompute_StorageForecastQueriesMetricsTargetID(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 	ps := NewPatrolService(nil, nil)
 

@@ -8,12 +8,14 @@ import (
 )
 
 func TestNewMetricsHistoryAdapter_Nil(t *testing.T) {
+	t.Parallel()
 	if NewMetricsHistoryAdapter(nil) != nil {
 		t.Fatal("expected nil adapter when history is nil")
 	}
 }
 
 func TestMetricsHistoryAdapter_NilHistory(t *testing.T) {
+	t.Parallel()
 	adapter := &MetricsHistoryAdapter{}
 
 	if got := adapter.GetNodeMetrics("node-1", "cpu", time.Hour); got != nil {
@@ -31,6 +33,7 @@ func TestMetricsHistoryAdapter_NilHistory(t *testing.T) {
 }
 
 func TestMetricsHistoryAdapter_Conversions(t *testing.T) {
+	t.Parallel()
 	history := monitoring.NewMetricsHistory(10, 24*time.Hour)
 	adapter := NewMetricsHistoryAdapter(history)
 	if adapter == nil {
@@ -70,6 +73,7 @@ func TestMetricsHistoryAdapter_Conversions(t *testing.T) {
 }
 
 func TestMetricsHistoryAdapter_ConvertHelpers(t *testing.T) {
+	t.Parallel()
 	if convertMetricPoints(nil) != nil {
 		t.Fatal("expected nil when converting nil points")
 	}

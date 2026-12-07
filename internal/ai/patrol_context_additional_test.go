@@ -8,6 +8,7 @@ import (
 )
 
 func TestPatrolService_buildSeedContext_QuietSummary(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 	ps.SetConfig(PatrolConfig{
 		Enabled:      true,
@@ -36,6 +37,7 @@ func TestPatrolService_buildSeedContext_QuietSummary(t *testing.T) {
 }
 
 func TestPatrolService_buildSeedContext_ScopeSection(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 	scope := &PatrolScope{
 		Reason:          TriggerReasonAlertFired,
@@ -81,6 +83,7 @@ func TestPatrolService_buildSeedContext_ScopeSection(t *testing.T) {
 }
 
 func TestPatrolService_buildSeedContext_TypeScopedEffectiveScopeSection(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 	scope := &PatrolScope{
 		ResourceTypes: []string{"node"},

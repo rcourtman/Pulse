@@ -8,6 +8,7 @@ import (
 )
 
 func TestServiceCheckBudgetUsesCurrentAnthropicRates(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name      string
 		model     string

@@ -168,6 +168,7 @@ func listAlertRunFindings(findings []*Finding) string {
 // model writes about the fault and files no finding, the alert must still be
 // investigated: Pulse opens the finding from the alert.
 func TestAlertRunWithoutAFindingOpensOneFromTheAlert(t *testing.T) {
+	t.Parallel()
 	rig := newAlertRunRig(t, config.PatrolAutonomyApproval)
 
 	run := rig.run(rig.firedScope())
@@ -224,6 +225,7 @@ func TestAlertRunWithoutAFindingOpensOneFromTheAlert(t *testing.T) {
 // Watch only never investigates, so a finding there would only repeat the
 // alert. The run still must not claim that all is clear.
 func TestAlertRunWithoutAFindingStaysQuietInWatchOnly(t *testing.T) {
+	t.Parallel()
 	rig := newAlertRunRig(t, config.PatrolAutonomyMonitor)
 
 	run := rig.run(rig.firedScope())
@@ -241,6 +243,7 @@ func TestAlertRunWithoutAFindingStaysQuietInWatchOnly(t *testing.T) {
 }
 
 func TestAlertRunWithoutAFindingKeepsTheModelsJudgment(t *testing.T) {
+	t.Parallel()
 	// Pulse cannot tell a stop from a fault it should open: the container
 	// exited with SIGTERM, as `docker stop` leaves it.
 	t.Run("a warning that stayed active", func(t *testing.T) {
@@ -343,6 +346,7 @@ func TestAlertRunWithoutAFindingKeepsTheModelsJudgment(t *testing.T) {
 
 // The operator's answer to the finding holds across episodes.
 func TestAlertRunDoesNotReopenADismissedAlertFinding(t *testing.T) {
+	t.Parallel()
 	rig := newAlertRunRig(t, config.PatrolAutonomyApproval)
 	rig.run(rig.firedScope())
 	active := rig.active()
@@ -367,6 +371,7 @@ func TestAlertRunDoesNotReopenADismissedAlertFinding(t *testing.T) {
 // follow-up question, to be asked if the run ends in prose and records
 // nothing. A run with no active alert on its resource asks nothing.
 func TestAlertRunHandsTheLoopAFindingDecisionQuestion(t *testing.T) {
+	t.Parallel()
 	rig := newAlertRunRig(t, config.PatrolAutonomyApproval)
 
 	rig.run(PatrolScope{ResourceIDs: []string{rig.containerID}, Reason: TriggerReasonManual, NoStream: true})
@@ -402,6 +407,7 @@ func TestAlertRunHandsTheLoopAFindingDecisionQuestion(t *testing.T) {
 // the active alert system" and filed that the container had never been backed
 // up.
 func TestManualRunOnAResourceWithAnActiveAlertIsAskedAboutTheAlert(t *testing.T) {
+	t.Parallel()
 	rig := newAlertRunRig(t, config.PatrolAutonomyMonitor)
 	rig.ps.SetActionCapabilityLookup(func(_ context.Context, resourceID string) (aicontracts.ActionCapabilityCatalog, error) {
 		if resourceID != rig.containerID {

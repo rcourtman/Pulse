@@ -21,6 +21,7 @@ func raisedNVMeThresholds() *mockThresholdProvider {
 }
 
 func TestDiskTemperatureLimitsFollowTheAlertPolicy(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name     string
 		provider ThresholdProvider
@@ -63,6 +64,7 @@ func diskTemperatureTriageState(provider ThresholdProvider) patrolRuntimeState {
 // a Temp cell colour rather than a finding. An NVMe at 63C is not hot; a SATA
 // disk at 56C is.
 func TestTriageDiskTemperatureFollowsTheAlertPolicy(t *testing.T) {
+	t.Parallel()
 	temperatureFlag := func(flags []TriageFlag, id string) *TriageFlag {
 		return triageFindFlag(flags, func(f TriageFlag) bool {
 			return f.ResourceID == id && strings.Contains(f.Reason, "Disk temperature")
@@ -105,6 +107,7 @@ func TestTriageDiskTemperatureFollowsTheAlertPolicy(t *testing.T) {
 // The seed's disk issue list and finding verification share the policy: a
 // disk is an issue from the trigger and recovers below the clear value.
 func TestPatrolDiskHeatIssueAndRecoveryFollowTheAlertPolicy(t *testing.T) {
+	t.Parallel()
 	issues := map[string]bool{}
 	for _, row := range patrolPhysicalDiskRows(diskTemperatureTriageState(nil), nil) {
 		issues[row.id] = patrolPhysicalDiskHealthIssue(row)
@@ -133,6 +136,7 @@ func TestPatrolDiskHeatIssueAndRecoveryFollowTheAlertPolicy(t *testing.T) {
 }
 
 func TestResourceContextListsDisksHotByTheAlertPolicy(t *testing.T) {
+	t.Parallel()
 	registry := unifiedresources.NewRegistry(nil)
 	now := time.Now()
 	registry.IngestSnapshot(models.StateSnapshot{PhysicalDisks: []models.PhysicalDisk{
@@ -169,6 +173,7 @@ func TestResourceContextListsDisksHotByTheAlertPolicy(t *testing.T) {
 // A Patrol run judges disk heat by the thresholds the user configured, through
 // both ways a run builds its state.
 func TestPatrolRunStateCarriesTheConfiguredDiskTemperaturePolicy(t *testing.T) {
+	t.Parallel()
 	snapshot := models.StateSnapshot{PhysicalDisks: []models.PhysicalDisk{
 		{ID: "nvme-72", DevPath: "/dev/nvme0n1", Type: "nvme", Health: "PASSED", Wearout: 90, Temperature: 72},
 	}}
@@ -194,6 +199,7 @@ func TestPatrolRunStateCarriesTheConfiguredDiskTemperaturePolicy(t *testing.T) {
 // A scoped Patrol run filters its state; the filter must keep the configured
 // thresholds, or a scoped run would judge heat by the factory triggers.
 func TestScopedPatrolStateKeepsTheConfiguredDiskTemperaturePolicy(t *testing.T) {
+	t.Parallel()
 	state := diskTemperatureTriageState(raisedNVMeThresholds())
 	scoped := filterPatrolStateByScopeState(state, PatrolScope{ResourceIDs: []string{"nvme-72"}})
 	if got := scoped.diskTemperatureLimits(alerts.DiskTemperatureHost{}, "nvme"); got.trigger != 75 || got.clear != 70 {
@@ -207,6 +213,7 @@ func TestScopedPatrolStateKeepsTheConfiguredDiskTemperaturePolicy(t *testing.T) 
 // The alert threshold provider can arrive before Patrol exists; Patrol must
 // still start with it.
 func TestPatrolStartsWithAThresholdProviderSetBeforeIt(t *testing.T) {
+	t.Parallel()
 	s := NewService(nil, nil)
 	s.SetPatrolThresholdProvider(raisedNVMeThresholds())
 	s.SetStateProvider(&mockStateProvider{})
@@ -221,6 +228,7 @@ func TestPatrolStartsWithAThresholdProviderSetBeforeIt(t *testing.T) {
 
 // A heat finding recovers at the clear value, where its alert recovers.
 func TestDiskHeatRecoversAtTheClearValue(t *testing.T) {
+	t.Parallel()
 	limits := diskTemperatureLimitsFor(nil, alerts.DiskTemperatureHost{}, "nvme")
 	if !limits.cooled(65) || limits.cooled(66) {
 		t.Fatalf("nvme limits %+v: want 65C cooled and 66C still warm", limits)
@@ -235,6 +243,7 @@ func TestDiskHeatRecoversAtTheClearValue(t *testing.T) {
 // With no current reading (standby, a silent agent) a disk last seen hot has
 // not shown that it cooled, so heat recovery is unknown rather than proven.
 func TestDiskHeatRecoveryNeedsACurrentReading(t *testing.T) {
+	t.Parallel()
 	retained := &diskinventory.CollectionStatus{Temperature: diskinventory.Unavailable("smartctl", "disk is in standby")}
 	state := newPatrolRuntimeState(models.StateSnapshot{PhysicalDisks: []models.PhysicalDisk{
 		{ID: "sata-retained-hot", DevPath: "/dev/sda", Type: "sata", Health: "PASSED", Wearout: -1, Temperature: 56, Collection: retained},
@@ -282,6 +291,7 @@ func overriddenAgentDisksRegistry(t *testing.T) (*unifiedresources.ResourceRegis
 // NVMe at 76C is under its 80C override, agent-plain's at 72C is over the
 // NVMe trigger of 70C.
 func TestPatrolJudgesAgentDisksByTheAgentDiskTemperatureOverride(t *testing.T) {
+	t.Parallel()
 	registry, provider := overriddenAgentDisksRegistry(t)
 	state := newPatrolRuntimeStateWithProviders(models.StateSnapshot{}, nil, unifiedresources.NewUnifiedAIAdapter(registry))
 	state.thresholdProvider = provider
@@ -317,6 +327,7 @@ func TestPatrolJudgesAgentDisksByTheAgentDiskTemperatureOverride(t *testing.T) {
 // directly, or the storage pool an Unraid array or cache disk hangs off. A
 // disk on a machine with no agent gets the hostless policy.
 func TestPhysicalDiskTemperatureHostFollowsTheParentChain(t *testing.T) {
+	t.Parallel()
 	ref := func(id string) *string { return &id }
 	owners := map[string]unifiedresources.Resource{
 		"agent-1": {ID: "agent-1", Type: unifiedresources.ResourceTypeAgent, Agent: &unifiedresources.AgentData{
@@ -415,6 +426,7 @@ func trueNASHeatRegistry(t *testing.T) (*unifiedresources.ResourceRegistry, *Ale
 // and the 50C host override under the system ID reaches none of them. A
 // retained reading stays unjudged. Agent disks keep their host's override.
 func TestPatrolJudgesTrueNASDisksByTheirAlertTiers(t *testing.T) {
+	t.Parallel()
 	registry, provider, disks := trueNASHeatRegistry(t)
 	state := newPatrolRuntimeStateWithProviders(models.StateSnapshot{}, nil, unifiedresources.NewUnifiedAIAdapter(registry))
 	state.thresholdProvider = provider

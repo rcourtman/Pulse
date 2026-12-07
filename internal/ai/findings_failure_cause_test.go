@@ -9,6 +9,7 @@ import (
 )
 
 func TestFindingsStoreAdd_ReRaiseRefreshesFailureCause(t *testing.T) {
+	t.Parallel()
 	store := NewFindingsStore()
 	now := time.Now()
 
@@ -37,6 +38,7 @@ func TestFindingsStoreAdd_ReRaiseRefreshesFailureCause(t *testing.T) {
 }
 
 func TestResolvePatrolRuntimeFailureFinding_PreflightSuccessKeepsBudgetPause(t *testing.T) {
+	t.Parallel()
 	p := &PatrolService{findings: NewFindingsStore()}
 	budget := newPatrolRuntimeFailureFinding(patrolRuntimeFailureFromError(&CostBudgetExceededError{SpentUSD: 21, BudgetUSD: 20, Days: 30}), time.Now())
 	if !p.findings.Add(budget) {
@@ -61,6 +63,7 @@ func TestResolvePatrolRuntimeFailureFinding_PreflightSuccessKeepsBudgetPause(t *
 }
 
 func TestFindingsPersistence_RoundTripsFailureCause(t *testing.T) {
+	t.Parallel()
 	adapter := NewFindingsPersistenceAdapter(config.NewConfigPersistence(t.TempDir()))
 	budget := newPatrolRuntimeFailureFinding(patrolRuntimeFailureFromError(&CostBudgetExceededError{SpentUSD: 21, BudgetUSD: 20, Days: 30}), time.Now())
 	if err := adapter.SaveFindings(map[string]*Finding{budget.ID: budget}); err != nil {

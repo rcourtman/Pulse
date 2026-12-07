@@ -6,6 +6,7 @@ import (
 )
 
 func TestFinding_InvestigationMethods(t *testing.T) {
+	t.Parallel()
 	f := &Finding{
 		ID:    "finding-1",
 		Title: "Test Finding",
@@ -58,6 +59,7 @@ func TestFinding_InvestigationMethods(t *testing.T) {
 }
 
 func TestFindingsStore_UpdateInvestigation(t *testing.T) {
+	t.Parallel()
 	store := NewFindingsStore()
 	f := &Finding{
 		ID:    "finding-1",
@@ -95,6 +97,7 @@ func TestFindingsStore_UpdateInvestigation(t *testing.T) {
 }
 
 func TestFindingsStore_UpdateInvestigationOutcome(t *testing.T) {
+	t.Parallel()
 	store := NewFindingsStore()
 	f := &Finding{
 		ID:    "finding-1",
@@ -119,6 +122,7 @@ func TestFindingsStore_UpdateInvestigationOutcome(t *testing.T) {
 }
 
 func TestFinding_CanRetryInvestigation(t *testing.T) {
+	t.Parallel()
 	// 1. Fresh finding - should be able to retry
 	f1 := &Finding{ID: "f1", Title: "Fresh", InvestigationAttempts: 0}
 	if !f1.CanRetryInvestigation() {

@@ -12,6 +12,7 @@ import (
 // back to detected, and a "reminded" lifecycle event recorded. Future-
 // dated commitments must stay untouched.
 func TestSweepWillFixLaterReminders_PromotesPastDeadline(t *testing.T) {
+	t.Parallel()
 	store := NewFindingsStore()
 	now := time.Now()
 	past := now.Add(-30 * time.Minute)

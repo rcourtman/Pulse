@@ -14,6 +14,7 @@ import (
 )
 
 func TestProjectAttentionItemsUsesCanonicalLifecycleAndStableOrdering(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 7, 19, 1, 0, 0, 0, time.UTC)
 	active := []alerts.Alert{
 		attentionTestAlert("warning-old", operationaltrust.OperationalOpen, operationaltrust.SeverityWarning, now.Add(-2*time.Hour), now),
@@ -60,6 +61,7 @@ func TestProjectAttentionItemsUsesCanonicalLifecycleAndStableOrdering(t *testing
 }
 
 func TestProjectAttentionItemsDeduplicatesHistoryAndActiveByOperationalRecord(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 7, 19, 2, 0, 0, 0, time.UTC)
 	historical := attentionTestAlert(
 		"shared-record",
@@ -88,6 +90,7 @@ func TestProjectAttentionItemsDeduplicatesHistoryAndActiveByOperationalRecord(t 
 }
 
 func TestProjectAttentionItemsDoesNotReviveNonTerminalHistorySnapshots(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 7, 19, 2, 30, 0, 0, time.UTC)
 	orphanedOpen := attentionTestAlert(
 		"historical-open",
@@ -125,6 +128,7 @@ func TestProjectAttentionItemsDoesNotReviveNonTerminalHistorySnapshots(t *testin
 }
 
 func TestProjectAttentionItemsRepresentsUncertainEvidenceHonestly(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 7, 19, 3, 0, 0, 0, time.UTC)
 	stale := attentionTestAlert(
 		"stale",
@@ -167,6 +171,7 @@ func TestProjectAttentionItemsRepresentsUncertainEvidenceHonestly(t *testing.T) 
 }
 
 func TestAttentionFiltersAndPaginationCoverLifecycleStates(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 7, 19, 4, 0, 0, 0, time.UTC)
 	states := []operationaltrust.OperationalState{
 		operationaltrust.OperationalOpen,
@@ -236,6 +241,7 @@ func TestAttentionFiltersAndPaginationCoverLifecycleStates(t *testing.T) {
 }
 
 func TestProjectAttentionItemsProducesCurrentCalmEvaluation(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 7, 19, 5, 0, 0, 0, time.UTC)
 	projected := ProjectAttentionItems(nil, nil, nil, nil, now)
 	if !projected.Summary.Calm || projected.Summary.ActiveCount != 0 {
@@ -248,6 +254,7 @@ func TestProjectAttentionItemsProducesCurrentCalmEvaluation(t *testing.T) {
 }
 
 func TestProjectAttentionItemsLeadsHeldMetricAlertsWithTheLiveReading(t *testing.T) {
+	t.Parallel()
 	// minipc on 2026-10-06: the alert opened at 80°C and stayed open while the
 	// node read 71-76°C, and Patrol kept saying "Node temperature at 80.0°C".
 	now := time.Date(2026, 10, 6, 10, 52, 0, 0, time.UTC)
@@ -360,6 +367,7 @@ func TestProjectAttentionItemsLeadsHeldMetricAlertsWithTheLiveReading(t *testing
 }
 
 func TestAttentionMetricFormattingRoundsLikeTheFrontend(t *testing.T) {
+	t.Parallel()
 	// The frontend rounds with Number(value.toFixed(1)), which works from the
 	// float's exact value: 2.55 is stored just under 2.55 and reads 2.5.
 	cases := []struct{ got, want string }{
@@ -387,6 +395,7 @@ func TestAttentionMetricFormattingRoundsLikeTheFrontend(t *testing.T) {
 }
 
 func TestAttentionTitleProducesHumanReadableLabels(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name         string
 		alertType    string
@@ -579,6 +588,7 @@ func attentionTestPosture(
 }
 
 func TestProjectAttentionItemsCollapsesOpenResolvedChurnIntoFlapping(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 8, 10, 15, 0, 0, 0, time.UTC)
 	alert := attentionTestAlert("flapper", operationaltrust.OperationalOpen, operationaltrust.SeverityWarning, now.Add(-2*24*time.Hour), now)
 	from := operationaltrust.OperationalOpen
@@ -629,6 +639,7 @@ func TestProjectAttentionItemsCollapsesOpenResolvedChurnIntoFlapping(t *testing.
 }
 
 func TestProjectAttentionItemsLeavesSingleRecurrenceUnlabelled(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 8, 10, 15, 0, 0, 0, time.UTC)
 	alert := attentionTestAlert("recurred", operationaltrust.OperationalOpen, operationaltrust.SeverityWarning, now.Add(-24*time.Hour), now)
 	alert.Transitions = append(alert.Transitions,
@@ -655,6 +666,7 @@ func TestProjectAttentionItemsLeavesSingleRecurrenceUnlabelled(t *testing.T) {
 // current inventory, the ID Patrol findings and protection postures carry,
 // for every producer shape; the record keeps the alert's reference.
 func TestProjectAttentionItemsNamesTheUnifiedSubjectOfEveryAlertKind(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 10, 24, 8, 0, 0, 0, time.UTC)
 	containerID := strings.Repeat("ab12", 16)
 	snapshot := models.StateSnapshot{

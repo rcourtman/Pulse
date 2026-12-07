@@ -20,6 +20,7 @@ func (s *stubAlertManager) GetRecentlyResolved() []models.ResolvedAlert {
 func (s *stubAlertManager) ClearAlert(alertID string) bool { return true }
 
 func TestAlertManagerAdapter_NilManager(t *testing.T) {
+	t.Parallel()
 	a := NewAlertManagerAdapter(nil)
 	if got := a.GetActiveAlerts(); got != nil {
 		t.Fatalf("GetActiveAlerts = %+v, want nil", got)
@@ -36,6 +37,7 @@ func TestAlertManagerAdapter_NilManager(t *testing.T) {
 }
 
 func TestAlertManagerAdapter_ConvertsAndFilters(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 	active := []alerts.Alert{
 		{
@@ -114,6 +116,7 @@ func TestAlertManagerAdapter_ConvertsAndFilters(t *testing.T) {
 }
 
 func TestInferResourceType(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name      string
 		alertType string
@@ -157,6 +160,7 @@ func TestInferResourceType(t *testing.T) {
 }
 
 func TestNormalizeAlertResourceType(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name     string
 		input    string
@@ -193,6 +197,7 @@ func TestNormalizeAlertResourceType(t *testing.T) {
 }
 
 func TestFormatDuration(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name     string
 		duration time.Duration
@@ -221,6 +226,7 @@ func TestFormatDuration(t *testing.T) {
 }
 
 func TestAlertConversions_Nil(t *testing.T) {
+	t.Parallel()
 	if info := convertAlertFromManager(nil); info.ID != "" {
 		t.Fatalf("expected empty AlertInfo from nil manager alert, got %+v", info)
 	}

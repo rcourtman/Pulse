@@ -6,6 +6,7 @@ import (
 )
 
 func TestSanitizeError(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name     string
 		input    error

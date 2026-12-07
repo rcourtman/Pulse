@@ -24,6 +24,7 @@ func newClusterMember(idSuffix, resourceID, title string) *Finding {
 // findings on the same resource within the window do NOT produce a storm
 // finding through FindingsStore.Add.
 func TestStormEmit_BelowThresholdDoesNotEmit(t *testing.T) {
+	t.Parallel()
 	store := NewFindingsStore()
 	store.SetStormThrottler(newFindingStormThrottler())
 
@@ -41,6 +42,7 @@ func TestStormEmit_BelowThresholdDoesNotEmit(t *testing.T) {
 // TestStormEmit_ThirdEmissionEmitsStormFinding crosses threshold and
 // asserts the storm finding lands in the store with the expected shape.
 func TestStormEmit_ThirdEmissionEmitsStormFinding(t *testing.T) {
+	t.Parallel()
 	store := NewFindingsStore()
 	store.SetStormThrottler(newFindingStormThrottler())
 
@@ -77,6 +79,7 @@ func TestStormEmit_ThirdEmissionEmitsStormFinding(t *testing.T) {
 // emission inside the same window bumps TimesRaised rather than spawning
 // a duplicate storm finding.
 func TestStormEmit_FourthEmissionDoesNotDuplicate(t *testing.T) {
+	t.Parallel()
 	store := NewFindingsStore()
 	store.SetStormThrottler(newFindingStormThrottler())
 
@@ -106,6 +109,7 @@ func TestStormEmit_FourthEmissionDoesNotDuplicate(t *testing.T) {
 // trip a storm. This proves the cycle guard is reachable through Add and
 // not only through the unit-test direct call.
 func TestStormEmit_CycleGuardThroughAdd(t *testing.T) {
+	t.Parallel()
 	store := NewFindingsStore()
 	store.SetStormThrottler(newFindingStormThrottler())
 
@@ -122,6 +126,7 @@ func TestStormEmit_CycleGuardThroughAdd(t *testing.T) {
 // TestStormEmit_AIServiceFilterThroughAdd verifies findings against the
 // synthetic patrol-runtime resource never trip a storm.
 func TestStormEmit_AIServiceFilterThroughAdd(t *testing.T) {
+	t.Parallel()
 	store := NewFindingsStore()
 	store.SetStormThrottler(newFindingStormThrottler())
 
@@ -140,6 +145,7 @@ func TestStormEmit_AIServiceFilterThroughAdd(t *testing.T) {
 // The sentinel is dispatched through ResolveWithReason to prove that the
 // store resolves the storm finding under the throttler's contract.
 func TestStormEmit_ResolveSentinelAutoResolves(t *testing.T) {
+	t.Parallel()
 	store := NewFindingsStore()
 	tr := newFindingStormThrottler()
 	store.SetStormThrottler(tr)

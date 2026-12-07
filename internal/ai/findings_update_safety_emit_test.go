@@ -17,6 +17,7 @@ import (
 //
 //	resolve sentinel; ResolveWithReason marks the finding AutoResolved.
 func TestUpdateSafetyEmit_FullCycle(t *testing.T) {
+	t.Parallel()
 	store := NewFindingsStore()
 	w := newUpdateSafetyWatcher()
 	t0 := time.Now()
@@ -99,6 +100,7 @@ func TestUpdateSafetyEmit_FullCycle(t *testing.T) {
 // changes on two separate containers produce non-colliding finding IDs in the
 // store, and that resolving one does not affect the other.
 func TestUpdateSafetyEmit_TwoContainersDontCollideDedupKeys(t *testing.T) {
+	t.Parallel()
 	store := NewFindingsStore()
 	w := newUpdateSafetyWatcher()
 	t0 := time.Now()
@@ -179,6 +181,7 @@ func TestUpdateSafetyEmit_TwoContainersDontCollideDedupKeys(t *testing.T) {
 // Warning severity updates the existing record (TimesRaised advances, severity
 // escalates) rather than spawning a duplicate.
 func TestUpdateSafetyEmit_EscalationUpdatesExistingFinding(t *testing.T) {
+	t.Parallel()
 	store := NewFindingsStore()
 	w := newUpdateSafetyWatcher()
 	t0 := time.Now()

@@ -11,6 +11,7 @@ import (
 )
 
 func TestPatrolGuestMemoryReadingBoundaries(t *testing.T) {
+	t.Parallel()
 	at := time.Now().UTC().Add(-time.Minute)
 	obs := models.MemoryObservation{State: "current", Source: "available-field", ObservedAt: at}
 	for _, percent := range []float64{math.NaN(), math.Inf(1), math.Inf(-1), -1, 101} {
@@ -65,6 +66,7 @@ func TestPatrolGuestMemoryReadingBoundaries(t *testing.T) {
 }
 
 func TestPatrolGuestMemorySeedScopeAndOptOut(t *testing.T) {
+	t.Parallel()
 	at := time.Now().UTC().Add(-time.Minute)
 	snapshot := models.StateSnapshot{VMs: []models.VM{
 		{ID: "included", Name: "included", VMID: 100, Type: "qemu", Status: "running", Memory: patrolMemoryFixture(96, "current", "status-mem", at)},

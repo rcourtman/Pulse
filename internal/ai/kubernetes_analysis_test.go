@@ -18,6 +18,7 @@ import (
 // ========================================
 
 func TestTruncateKubernetesMessage(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name     string
 		input    string
@@ -64,6 +65,7 @@ func TestTruncateKubernetesMessage(t *testing.T) {
 // ========================================
 
 func TestFormatKubernetesAge(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name     string
 		duration time.Duration
@@ -131,6 +133,7 @@ func TestFormatKubernetesAge(t *testing.T) {
 // ========================================
 
 func TestIsK8sPodHealthy(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name       string
 		phase      string
@@ -204,6 +207,7 @@ func TestIsK8sPodHealthy(t *testing.T) {
 // ========================================
 
 func TestK8sPodReason(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name     string
 		pod      models.KubernetesPod
@@ -284,6 +288,7 @@ func kubeTestContains(s, substr string) bool {
 // ========================================
 
 func TestIsK8sDeploymentHealthy(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name                               string
 		desired, ready, available, updated int32
@@ -313,6 +318,7 @@ func TestIsK8sDeploymentHealthy(t *testing.T) {
 // ========================================
 
 func TestFormatPodIssueLine(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name     string
 		issue    podIssue
@@ -361,6 +367,7 @@ func TestFormatPodIssueLine(t *testing.T) {
 // ========================================
 
 func TestFormatPodIssues(t *testing.T) {
+	t.Parallel()
 	issues := []podIssue{
 		{namespace: "ns1", name: "pod1", reason: "reason1"},
 		{namespace: "ns2", name: "pod2", reason: "reason2"},
@@ -398,6 +405,7 @@ func TestFormatPodIssues(t *testing.T) {
 // ========================================
 
 func TestFormatPodRestarts(t *testing.T) {
+	t.Parallel()
 	t.Run("empty issues", func(t *testing.T) {
 		result := formatPodRestarts(nil, 10)
 		if result != nil {
@@ -467,6 +475,7 @@ func TestFormatPodRestarts(t *testing.T) {
 // ========================================
 
 func TestFindK8sCluster(t *testing.T) {
+	t.Parallel()
 	reg := unifiedresources.NewRegistry(nil)
 	reg.IngestSnapshot(models.StateSnapshot{
 		KubernetesClusters: []models.KubernetesCluster{
@@ -490,6 +499,7 @@ func TestFindK8sCluster(t *testing.T) {
 // ========================================
 
 func TestSummarizeK8sNodes(t *testing.T) {
+	t.Parallel()
 	reg := unifiedresources.NewRegistry(nil)
 	reg.IngestSnapshot(models.StateSnapshot{
 		KubernetesClusters: []models.KubernetesCluster{{
@@ -523,6 +533,7 @@ func TestSummarizeK8sNodes(t *testing.T) {
 }
 
 func TestSummarizeK8sNodes_Truncates(t *testing.T) {
+	t.Parallel()
 	nodes := make([]models.KubernetesNode, maxKubernetesNodeIssues+1)
 	for i := range nodes {
 		nodes[i] = models.KubernetesNode{Name: "node-" + string(rune('a'+i)), Ready: false}
@@ -557,6 +568,7 @@ func TestSummarizeK8sNodes_Truncates(t *testing.T) {
 // ========================================
 
 func TestSummarizeK8sPods(t *testing.T) {
+	t.Parallel()
 	reg := unifiedresources.NewRegistry(nil)
 	reg.IngestSnapshot(models.StateSnapshot{
 		KubernetesClusters: []models.KubernetesCluster{{
@@ -617,6 +629,7 @@ func TestSummarizeK8sPods(t *testing.T) {
 // ========================================
 
 func TestSummarizeK8sDeployments(t *testing.T) {
+	t.Parallel()
 	reg := unifiedresources.NewRegistry(nil)
 	reg.IngestSnapshot(models.StateSnapshot{
 		KubernetesClusters: []models.KubernetesCluster{{
@@ -650,6 +663,7 @@ func TestSummarizeK8sDeployments(t *testing.T) {
 }
 
 func TestSummarizeK8sDeployments_Truncates(t *testing.T) {
+	t.Parallel()
 	deployments := make([]models.KubernetesDeployment, maxKubernetesDeploymentIssues+1)
 	for i := range deployments {
 		deployments[i] = models.KubernetesDeployment{
@@ -696,6 +710,7 @@ func TestSummarizeK8sDeployments_Truncates(t *testing.T) {
 // ========================================
 
 func TestBuildK8sClusterContext(t *testing.T) {
+	t.Parallel()
 	now := time.Now().Add(-5 * time.Minute)
 	reg := unifiedresources.NewRegistry(nil)
 	reg.IngestSnapshot(models.StateSnapshot{
@@ -744,6 +759,7 @@ func TestBuildK8sClusterContext(t *testing.T) {
 // ========================================
 
 func TestAnalyzeKubernetesCluster_Errors(t *testing.T) {
+	t.Parallel()
 	svc := &Service{}
 
 	if _, err := svc.AnalyzeKubernetesCluster(context.Background(), ""); err == nil {
@@ -763,6 +779,7 @@ func TestAnalyzeKubernetesCluster_Errors(t *testing.T) {
 }
 
 func TestAnalyzeKubernetesCluster_Success(t *testing.T) {
+	t.Parallel()
 	tmp := t.TempDir()
 	persistence := config.NewConfigPersistence(tmp)
 	svc := NewService(persistence, nil)

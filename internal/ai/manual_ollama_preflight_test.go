@@ -29,6 +29,7 @@ import (
 )
 
 func TestManualOllamaBlessedModelPreflight(t *testing.T) {
+	t.Parallel()
 	base := os.Getenv("PULSE_MANUAL_OLLAMA_PREFLIGHT_URL")
 	if base == "" {
 		t.Skip("manual preflight: set PULSE_MANUAL_OLLAMA_PREFLIGHT_URL")
@@ -53,6 +54,7 @@ func TestManualOllamaBlessedModelPreflight(t *testing.T) {
 }
 
 func TestManualOllamaPatrolModelReadiness(t *testing.T) {
+	t.Parallel()
 	base := os.Getenv("PULSE_MANUAL_OLLAMA_PREFLIGHT_URL")
 	if base == "" {
 		t.Skip("manual readiness advisor: set PULSE_MANUAL_OLLAMA_PREFLIGHT_URL")

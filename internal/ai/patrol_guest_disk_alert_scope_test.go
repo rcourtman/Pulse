@@ -48,6 +48,7 @@ func guestDiskAlertFromManager(t *testing.T, guest any, instance string) models.
 // it starts must resolve to the guest that owns the filesystem, as a host
 // filesystem alert resolves to its host.
 func TestPatrolGuestFilesystemAlertScopeResolvesToItsGuest(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name         string
 		resourceType string

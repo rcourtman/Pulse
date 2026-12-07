@@ -14,6 +14,7 @@ import (
 )
 
 func TestService_QuickAnalysis(t *testing.T) {
+	t.Parallel()
 	svc := NewService(nil, nil)
 
 	// Case 1: No provider configured
@@ -76,6 +77,7 @@ func TestService_QuickAnalysis(t *testing.T) {
 }
 
 func TestService_QuickAnalysisSanitizesExternalModelRequest(t *testing.T) {
+	t.Parallel()
 	svc := NewService(nil, nil)
 	resource := unifiedresources.Resource{
 		ID:   "agent/pve-secret",
@@ -119,6 +121,7 @@ func TestService_QuickAnalysisSanitizesExternalModelRequest(t *testing.T) {
 }
 
 func TestService_RecordIncidentRunbook(t *testing.T) {
+	t.Parallel()
 	svc := NewService(nil, nil)
 	canonicalStore := unifiedresources.NewMemoryStore()
 	svc.resourceExportStore = canonicalStore
@@ -169,6 +172,7 @@ func TestService_RecordIncidentRunbook(t *testing.T) {
 }
 
 func TestService_SetIncidentStore_AttachesCanonicalTimelineProjection(t *testing.T) {
+	t.Parallel()
 	svc := NewService(nil, nil)
 	canonicalStore := unifiedresources.NewMemoryStore()
 
@@ -225,6 +229,7 @@ func TestService_SetIncidentStore_AttachesCanonicalTimelineProjection(t *testing
 }
 
 func TestAbsFloat(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		input    float64
 		expected float64
@@ -243,6 +248,7 @@ func TestAbsFloat(t *testing.T) {
 }
 
 func TestService_GetKnowledgeStore(t *testing.T) {
+	t.Parallel()
 	svc := NewService(nil, nil)
 	if svc.GetKnowledgeStore() != nil {
 		t.Error("Expected nil store initially")

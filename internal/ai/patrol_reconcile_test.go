@@ -20,6 +20,7 @@ func newTestPatrolWithFindings(findings []*Finding) *PatrolService {
 }
 
 func TestReconcileStaleFindings_ResolvesUnreported(t *testing.T) {
+	t.Parallel()
 	f := &Finding{
 		ID:           "find-1",
 		Severity:     FindingSeverityWarning,
@@ -59,6 +60,7 @@ func TestReconcileStaleFindings_ResolvesUnreported(t *testing.T) {
 }
 
 func TestReconcileStaleFindings_KeepsReported(t *testing.T) {
+	t.Parallel()
 	f := &Finding{
 		ID:           "find-1",
 		Severity:     FindingSeverityWarning,
@@ -89,6 +91,7 @@ func TestReconcileStaleFindings_KeepsReported(t *testing.T) {
 }
 
 func TestReconcileStaleFindings_KeepsExplicitlyResolved(t *testing.T) {
+	t.Parallel()
 	f := &Finding{
 		ID:           "find-1",
 		Severity:     FindingSeverityWarning,
@@ -117,6 +120,7 @@ func TestReconcileStaleFindings_KeepsExplicitlyResolved(t *testing.T) {
 }
 
 func TestReconcileStaleFindings_SkipsIfRunHadErrors(t *testing.T) {
+	t.Parallel()
 	f := &Finding{
 		ID:           "find-1",
 		Severity:     FindingSeverityWarning,
@@ -146,6 +150,7 @@ func TestReconcileStaleFindings_SkipsIfRunHadErrors(t *testing.T) {
 }
 
 func TestReconcileStaleFindings_SkipsUnseededFindings(t *testing.T) {
+	t.Parallel()
 	f1 := &Finding{
 		ID:           "find-1",
 		Severity:     FindingSeverityWarning,
@@ -192,6 +197,7 @@ func TestReconcileStaleFindings_SkipsUnseededFindings(t *testing.T) {
 }
 
 func TestReconcileStaleFindings_NoSeededFindings(t *testing.T) {
+	t.Parallel()
 	f := &Finding{
 		ID:           "find-1",
 		Severity:     FindingSeverityWarning,
@@ -223,6 +229,7 @@ func TestReconcileStaleFindings_NoSeededFindings(t *testing.T) {
 // bogus auto_resolved → re-detected → regressed cycles that polluted the trust
 // strip and inflated the regression counter.
 func TestReconcileStaleFindings_SkipsNonCurrentStateCategories(t *testing.T) {
+	t.Parallel()
 	nonEligible := []struct {
 		name     string
 		category FindingCategory
@@ -267,6 +274,7 @@ func TestReconcileStaleFindings_SkipsNonCurrentStateCategories(t *testing.T) {
 }
 
 func TestCategorySupportsStaleAutoResolve(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		category FindingCategory
 		want     bool
@@ -310,6 +318,7 @@ func newVerifierFinding(id, key string) *Finding {
 }
 
 func TestReconcileStaleFindings_VerifiedAutoClearResolvesFixedFinding(t *testing.T) {
+	t.Parallel()
 	f := newVerifierFinding("find-backup", "backup-failed")
 	p := newTestPatrolWithFindings([]*Finding{f})
 	p.verifyFixResolvedFn = func(ctx context.Context, resourceID, resourceType, findingKey, findingID string) (bool, error) {
@@ -337,6 +346,7 @@ func TestReconcileStaleFindings_VerifiedAutoClearResolvesFixedFinding(t *testing
 }
 
 func TestReconcileStaleFindings_VerifierStillDetectsKeepsActive(t *testing.T) {
+	t.Parallel()
 	f := newVerifierFinding("find-backup", "backup-failed")
 	p := newTestPatrolWithFindings([]*Finding{f})
 	p.verifyFixResolvedFn = func(ctx context.Context, resourceID, resourceType, findingKey, findingID string) (bool, error) {
@@ -352,6 +362,7 @@ func TestReconcileStaleFindings_VerifierStillDetectsKeepsActive(t *testing.T) {
 }
 
 func TestReconcileStaleFindings_VerifierInconclusiveFailsClosed(t *testing.T) {
+	t.Parallel()
 	f := newVerifierFinding("find-backup", "backup-failed")
 	p := newTestPatrolWithFindings([]*Finding{f})
 	p.verifyFixResolvedFn = func(ctx context.Context, resourceID, resourceType, findingKey, findingID string) (bool, error) {
@@ -367,6 +378,7 @@ func TestReconcileStaleFindings_VerifierInconclusiveFailsClosed(t *testing.T) {
 }
 
 func TestReconcileStaleFindings_NoVerifierEventFindingStaysActive(t *testing.T) {
+	t.Parallel()
 	// pbs-job-failed has no deterministic verifier and must not be mapped
 	// onto backup-failed; the finding stays active until LLM/operator resolve.
 	f := newVerifierFinding("find-pbs", "pbs-job-failed")
@@ -385,6 +397,7 @@ func TestReconcileStaleFindings_NoVerifierEventFindingStaysActive(t *testing.T) 
 }
 
 func TestReconcileStaleFindings_VerifiedAutoClearIsIdempotent(t *testing.T) {
+	t.Parallel()
 	// The no-noise invariant: repeating reconcile over unchanged state must
 	// not produce new resolves, lifecycle events, or resolve/re-detect cycles.
 	f := newVerifierFinding("find-backup", "backup-failed")
@@ -413,6 +426,7 @@ func TestReconcileStaleFindings_VerifiedAutoClearIsIdempotent(t *testing.T) {
 }
 
 func TestReconcileStaleFindings_VerificationCapDefersExcessCandidates(t *testing.T) {
+	t.Parallel()
 	findings := []*Finding{
 		newVerifierFinding("find-1", "backup-failed"),
 		newVerifierFinding("find-2", "backup-failed"),
@@ -447,6 +461,7 @@ func TestReconcileStaleFindings_VerificationCapDefersExcessCandidates(t *testing
 }
 
 func TestNormalizeFindingKey_CanonicalAliases(t *testing.T) {
+	t.Parallel()
 	cases := map[string]string{
 		"app-container-health-check-failed": "health-check-failed",
 		"high-cpu":                          "cpu-high",

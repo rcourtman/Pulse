@@ -14,6 +14,7 @@ import (
 // alert has nothing to look at then, and it must not leave a failed run in the
 // history for something the operator did on purpose.
 func TestRunScopedPatrolClearedAlertOnRemovedContainerRecordsNoRun(t *testing.T) {
+	t.Parallel()
 	removedContainer := strings.Repeat("ab12", 16)
 	removedAlertResource := alerts.DockerContainerResourceID("dock-agent-1", removedContainer, "web")
 	newService := func() *PatrolService {
@@ -75,6 +76,7 @@ func TestRunScopedPatrolClearedAlertOnRemovedContainerRecordsNoRun(t *testing.T)
 // the inventory still lists the container that the collected state no longer
 // has. Seen on a rig one second after each "Alert cleared".
 func TestRunScopedPatrolClearedAlertWhileTheInventoryStillListsTheContainer(t *testing.T) {
+	t.Parallel()
 	const dockerHost = "dock-agent-1"
 	container := models.DockerContainer{ID: strings.Repeat("ab12", 16), Name: "web", State: "exited", Status: "Exited (139) 2 minutes ago", ExitCode: 139}
 	hostWith := func(containers ...models.DockerContainer) models.DockerHost {

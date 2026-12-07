@@ -6,6 +6,7 @@ import (
 )
 
 func TestFinding_ShouldInvestigate(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 	old := now.Add(-2 * time.Hour)
 
@@ -78,6 +79,7 @@ func TestFinding_ShouldInvestigate(t *testing.T) {
 }
 
 func TestFindingInvestigationHelpers(t *testing.T) {
+	t.Parallel()
 	f := &Finding{}
 	f.InvestigationStatus = string(InvestigationStatusRunning)
 	if !f.IsBeingInvestigated() {
@@ -99,6 +101,7 @@ func TestFindingInvestigationHelpers(t *testing.T) {
 }
 
 func TestFinding_Getters(t *testing.T) {
+	t.Parallel()
 	ts := time.Now()
 	f := &Finding{
 		ID:                     "f1",

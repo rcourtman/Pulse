@@ -39,6 +39,7 @@ func (s *stubAlertProvider) GetAlertHistory(resourceID string, limit int) []Reso
 }
 
 func TestService_buildAlertContext(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 
 	s := &Service{}
@@ -106,6 +107,7 @@ func TestService_buildAlertContext(t *testing.T) {
 }
 
 func TestService_buildAlertContext_Empty(t *testing.T) {
+	t.Parallel()
 	s := &Service{}
 	if got := s.buildAlertContext(); got != "" {
 		t.Fatalf("expected empty string, got: %q", got)
@@ -117,6 +119,7 @@ func TestService_buildAlertContext_Empty(t *testing.T) {
 }
 
 func TestService_buildAlertContext_NoActiveWithResolved(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 	resolved := make([]ResolvedAlertInfo, 0, 6)
 	for i := 0; i < 6; i++ {
@@ -157,6 +160,7 @@ func TestService_buildAlertContext_NoActiveWithResolved(t *testing.T) {
 // alert handed to its Pulse agent must reach the prompt as a handover and not
 // as "resolved", which the model would read as the node being healthy.
 func TestService_buildAlertContext_HandoverIsNotARecovery(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 	summary := "Alert moved to pve1 (Host Agent). This is not a recovery: check the agent for the current reading."
 	adapter := NewAlertManagerAdapter(&stubAlertManager{resolved: []models.ResolvedAlert{
@@ -209,6 +213,7 @@ func TestService_buildAlertContext_HandoverIsNotARecovery(t *testing.T) {
 }
 
 func TestService_buildTargetAlertContext(t *testing.T) {
+	t.Parallel()
 	s := &Service{}
 	s.SetAlertProvider(&stubAlertProvider{
 		active: []AlertInfo{
@@ -227,6 +232,7 @@ func TestService_buildTargetAlertContext(t *testing.T) {
 }
 
 func TestService_buildTargetAlertContext_Empty(t *testing.T) {
+	t.Parallel()
 	s := &Service{}
 	if got := s.buildTargetAlertContext("node:pve1"); got != "" {
 		t.Fatalf("expected empty string with no provider, got: %q", got)
@@ -246,6 +252,7 @@ func TestService_buildTargetAlertContext_Empty(t *testing.T) {
 }
 
 func TestFormatTimeAgo(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 	if got := formatTimeAgo(now.Add(-10 * time.Second)); got != "just now" {
 		t.Fatalf("formatTimeAgo(<1m) = %q", got)
@@ -271,6 +278,7 @@ func TestFormatTimeAgo(t *testing.T) {
 }
 
 func TestGenerateAlertInvestigationPrompt(t *testing.T) {
+	t.Parallel()
 	out := GenerateAlertInvestigationPrompt(AlertInvestigationRequest{
 		Level:        "critical",
 		ResourceName: "pve1",
@@ -295,6 +303,7 @@ func TestGenerateAlertInvestigationPrompt(t *testing.T) {
 }
 
 func TestAlertInvestigationRequestJSONCanonicalOutput(t *testing.T) {
+	t.Parallel()
 	req := AlertInvestigationRequest{
 		AlertIdentifier: "instance:node:100::metric/cpu",
 		ResourceID:      "agent-1",

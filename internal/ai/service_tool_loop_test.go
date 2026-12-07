@@ -36,6 +36,7 @@ func requireServiceToolLoopFailure(t *testing.T, err error, reason ServiceToolLo
 }
 
 func TestService_Execute_RepeatedDeniedToolCallTerminatesBounded(t *testing.T) {
+	t.Parallel()
 	store := installEmptyServiceToolLoopApprovalStore(t)
 	dispatches := 0
 	svc := NewService(config.NewConfigPersistence(t.TempDir()), &mockAgentServer{
@@ -71,6 +72,7 @@ func TestService_Execute_RepeatedDeniedToolCallTerminatesBounded(t *testing.T) {
 }
 
 func TestServiceToolLoop_MaxIterationsBoundStreamingAndNonStreaming(t *testing.T) {
+	t.Parallel()
 	for _, streaming := range []bool{false, true} {
 		name := "non-streaming"
 		if streaming {
@@ -117,6 +119,7 @@ func TestServiceToolLoop_MaxIterationsBoundStreamingAndNonStreaming(t *testing.T
 }
 
 func TestServiceToolLoop_AllowsTerminalResponseAtProviderCallBudget(t *testing.T) {
+	t.Parallel()
 	for _, streaming := range []bool{false, true} {
 		name := "non-streaming"
 		if streaming {

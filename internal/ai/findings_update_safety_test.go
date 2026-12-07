@@ -29,6 +29,7 @@ func containerKey(hostID, cID string) string { return hostID + "/" + cID }
 // TestUpdateSafety_FirstObserveIsSilent verifies no findings are returned
 // on the very first observe trip (baseline-only).
 func TestUpdateSafety_FirstObserveIsSilent(t *testing.T) {
+	t.Parallel()
 	w := newUpdateSafetyWatcher()
 	now := time.Now()
 	hosts := []models.DockerHost{makeHost("h1", "c1", "sha256:aaa", 0)}
@@ -41,6 +42,7 @@ func TestUpdateSafety_FirstObserveIsSilent(t *testing.T) {
 // TestUpdateSafety_DigestChangeEmitsFinding verifies that a changed digest on
 // the second trip produces exactly one Info finding with the correct shape.
 func TestUpdateSafety_DigestChangeEmitsFinding(t *testing.T) {
+	t.Parallel()
 	w := newUpdateSafetyWatcher()
 	now := time.Now()
 	hosts1 := []models.DockerHost{makeHost("h1", "c1", "sha256:aaa", 0)}
@@ -78,6 +80,7 @@ func TestUpdateSafety_DigestChangeEmitsFinding(t *testing.T) {
 // RestartCount increases after a digest change, the next observe emits a
 // Warning-severity finding via the same dedup key.
 func TestUpdateSafety_RestartAfterDigestEscalatesToWarning(t *testing.T) {
+	t.Parallel()
 	w := newUpdateSafetyWatcher()
 	t0 := time.Now()
 
@@ -107,6 +110,7 @@ func TestUpdateSafety_RestartAfterDigestEscalatesToWarning(t *testing.T) {
 // verify window has elapsed with no new restarts, Observe returns a resolve
 // sentinel and no new findings.
 func TestUpdateSafety_StableWindowEmitsResolveSentinel(t *testing.T) {
+	t.Parallel()
 	w := newUpdateSafetyWatcher()
 	t0 := time.Now()
 
@@ -142,6 +146,7 @@ func TestUpdateSafety_StableWindowEmitsResolveSentinel(t *testing.T) {
 // second image update during the verification window restarts the window and
 // updates the existing finding evidence rather than resolving the old update.
 func TestUpdateSafety_SecondDigestChangeResetsVerificationWindow(t *testing.T) {
+	t.Parallel()
 	w := newUpdateSafetyWatcher()
 	t0 := time.Now()
 
@@ -178,6 +183,7 @@ func TestUpdateSafety_SecondDigestChangeResetsVerificationWindow(t *testing.T) {
 // TestUpdateSafety_EmptyDigestEmitsNothing verifies that containers with an
 // empty ImageDigest (agent not yet reporting one) are silently skipped.
 func TestUpdateSafety_EmptyDigestEmitsNothing(t *testing.T) {
+	t.Parallel()
 	w := newUpdateSafetyWatcher()
 	now := time.Now()
 
@@ -202,6 +208,7 @@ func TestUpdateSafety_EmptyDigestEmitsNothing(t *testing.T) {
 // TestUpdateSafety_TwoContainersDontCollide verifies that digest changes on
 // two different containers produce distinct, non-colliding dedup keys.
 func TestUpdateSafety_TwoContainersDontCollide(t *testing.T) {
+	t.Parallel()
 	w := newUpdateSafetyWatcher()
 	t0 := time.Now()
 
@@ -243,6 +250,7 @@ func TestUpdateSafety_TwoContainersDontCollide(t *testing.T) {
 // TestUpdateSafety_LRUPrunesUnseenStateAEntries verifies that state-A
 // snapshots for containers that disappear from the host list are evicted.
 func TestUpdateSafety_LRUPrunesUnseenStateAEntries(t *testing.T) {
+	t.Parallel()
 	w := newUpdateSafetyWatcher()
 	w.cap = 5
 	now := time.Now()
@@ -281,6 +289,7 @@ func TestUpdateSafety_LRUPrunesUnseenStateAEntries(t *testing.T) {
 // TestUpdateSafety_WindowNotElapsedNoResolve verifies that a stable digest
 // within the verify window does NOT emit a resolve sentinel.
 func TestUpdateSafety_WindowNotElapsedNoResolve(t *testing.T) {
+	t.Parallel()
 	w := newUpdateSafetyWatcher()
 	t0 := time.Now()
 

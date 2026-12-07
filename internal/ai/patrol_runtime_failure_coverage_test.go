@@ -11,6 +11,7 @@ import (
 // patrolRuntimeFailureFromError assigns the PatrolFailureCause that drives
 // the corresponding case label, ensuring no arm is left unexercised.
 func TestClassifyProviderConnectionFailure(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name               string
 		err                error
@@ -137,6 +138,7 @@ func TestClassifyProviderConnectionFailure(t *testing.T) {
 // no switch arm matches and Detail/Evidence stay empty (the
 // `if failure.Detail != ""` guard on Evidence is never entered).
 func TestPatrolRuntimeFailureFromError_NilErrorCoverage(t *testing.T) {
+	t.Parallel()
 	failure := patrolRuntimeFailureFromError(nil)
 
 	if failure.Title != "Pulse Patrol: Provider analysis error" {
@@ -160,6 +162,7 @@ func TestPatrolRuntimeFailureFromError_NilErrorCoverage(t *testing.T) {
 // exercising the empty/whitespace early-return branch, and pins exact output
 // for the rate-limit switch arm and the default redaction path.
 func TestSummarizePatrolRuntimeFailureDetail(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name string
 		raw  string

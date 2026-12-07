@@ -8,6 +8,7 @@ import (
 )
 
 func TestBaselineStoreAdapter(t *testing.T) {
+	t.Parallel()
 	store := baseline.NewStore(baseline.StoreConfig{
 		MinSamples: 1,
 	})
@@ -45,6 +46,7 @@ func TestBaselineStoreAdapter(t *testing.T) {
 }
 
 func TestBaselineStoreAdapter_NilStore(t *testing.T) {
+	t.Parallel()
 	adapter := &BaselineStoreAdapter{}
 	if _, _, _, ok := adapter.GetBaseline("r", "m"); ok {
 		t.Fatalf("expected ok=false")
@@ -55,12 +57,14 @@ func TestBaselineStoreAdapter_NilStore(t *testing.T) {
 }
 
 func TestBaselineStoreAdapter_NilFactory(t *testing.T) {
+	t.Parallel()
 	if NewBaselineStoreAdapter(nil) != nil {
 		t.Fatalf("expected nil adapter for nil store")
 	}
 }
 
 func TestBaselineStoreAdapter_MissingBaseline(t *testing.T) {
+	t.Parallel()
 	store := baseline.NewStore(baseline.StoreConfig{MinSamples: 1})
 	adapter := NewBaselineStoreAdapter(store)
 	if adapter == nil {

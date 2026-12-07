@@ -12,6 +12,7 @@ import (
 )
 
 func TestRunAIAnalysis_TriageQuietStillCallsLLM(t *testing.T) {
+	t.Parallel()
 	svc := NewService(config.NewConfigPersistence(t.TempDir()), nil)
 	svc.cfg = &config.AIConfig{Enabled: true, PatrolModel: "mock:model"}
 
@@ -61,6 +62,7 @@ func TestRunAIAnalysis_TriageQuietStillCallsLLM(t *testing.T) {
 }
 
 func TestBuildTriageSeedContext_FlaggedOnly(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 	state := triageIntegrationState(10)
 	flaggedIDs := map[string]bool{
@@ -87,6 +89,7 @@ func TestBuildTriageSeedContext_FlaggedOnly(t *testing.T) {
 }
 
 func TestBuildTriageSeedContext_UnionsExplicitScopeWithFlags(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 	state := triageIntegrationState(10)
 	triage := triageIntegrationResult(state, map[string]bool{"qemu/102": true})
@@ -112,6 +115,7 @@ func TestBuildTriageSeedContext_UnionsExplicitScopeWithFlags(t *testing.T) {
 }
 
 func TestBuildTriageSeedContext_SmallOutput(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 	state := triageIntegrationState(40)
 	flaggedIDs := map[string]bool{

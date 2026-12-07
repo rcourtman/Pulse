@@ -12,6 +12,7 @@ import (
 )
 
 func TestPatrolObjectiveStoreLifecycleAndOptimisticRevision(t *testing.T) {
+	t.Parallel()
 	store := NewInMemoryPatrolObjectiveStore()
 	now := time.Date(2026, 8, 13, 20, 0, 0, 0, time.UTC)
 	created, err := store.Create(CreatePatrolObjectiveInput{
@@ -65,6 +66,7 @@ func TestPatrolObjectiveStoreLifecycleAndOptimisticRevision(t *testing.T) {
 }
 
 func TestPatrolObjectiveStorePersistsEncrypted(t *testing.T) {
+	t.Parallel()
 	dataDir := t.TempDir()
 	store, err := NewPatrolObjectiveStore(dataDir)
 	if err != nil {
@@ -95,6 +97,7 @@ func TestPatrolObjectiveStorePersistsEncrypted(t *testing.T) {
 }
 
 func TestPatrolObjectiveStoreProposesEncryptedObserverWithoutClaimingCoverage(t *testing.T) {
+	t.Parallel()
 	dataDir := t.TempDir()
 	store, err := NewPatrolObjectiveStore(dataDir)
 	if err != nil {
@@ -163,6 +166,7 @@ func TestPatrolObjectiveStoreProposesEncryptedObserverWithoutClaimingCoverage(t 
 }
 
 func TestPatrolObjectiveStoreRejectsInvalidObserverProposalArtifact(t *testing.T) {
+	t.Parallel()
 	store := NewInMemoryPatrolObjectiveStore()
 	now := time.Now().UTC()
 	objective, err := store.Create(CreatePatrolObjectiveInput{Brief: "Keep playback smooth"}, now)
@@ -192,6 +196,7 @@ func TestPatrolObjectiveStoreRejectsInvalidObserverProposalArtifact(t *testing.T
 }
 
 func TestPatrolObjectiveStoreRejectsPlaintextPersistence(t *testing.T) {
+	t.Parallel()
 	dataDir := t.TempDir()
 	if _, err := NewPatrolObjectiveStore(dataDir); err != nil {
 		t.Fatalf("initialize encryption key: %v", err)
@@ -206,6 +211,7 @@ func TestPatrolObjectiveStoreRejectsPlaintextPersistence(t *testing.T) {
 }
 
 func TestPatrolObserverLifecycleDerivesCoverageFromHealthLease(t *testing.T) {
+	t.Parallel()
 	store := NewInMemoryPatrolObjectiveStore()
 	now := time.Date(2026, 8, 13, 20, 0, 0, 0, time.UTC)
 	objective, err := store.Create(CreatePatrolObjectiveInput{Brief: "Keep cameras online"}, now)
@@ -271,6 +277,7 @@ func TestPatrolObserverLifecycleDerivesCoverageFromHealthLease(t *testing.T) {
 }
 
 func TestPatrolObserverProxyStaysTruthfullyUncoveredWithHealthyLease(t *testing.T) {
+	t.Parallel()
 	store := NewInMemoryPatrolObjectiveStore()
 	now := time.Date(2026, 8, 14, 9, 0, 0, 0, time.UTC)
 	objective, err := store.Create(CreatePatrolObjectiveInput{Brief: "Keep playback smooth"}, now)
@@ -314,6 +321,7 @@ func TestPatrolObserverProxyStaysTruthfullyUncoveredWithHealthyLease(t *testing.
 }
 
 func TestPatrolObserverRejectsUnvalidatedInstallAndWritableArtifact(t *testing.T) {
+	t.Parallel()
 	store := NewInMemoryPatrolObjectiveStore()
 	now := time.Now().UTC()
 	objective, err := store.Create(CreatePatrolObjectiveInput{Brief: "Keep playback smooth"}, now)
@@ -343,6 +351,7 @@ func errorsIsPatrolObjectiveInvalid(err error) bool {
 }
 
 func TestPatrolSeedObjectivesRespectsScopedResourcesAndCoverageCaveat(t *testing.T) {
+	t.Parallel()
 	store := NewInMemoryPatrolObjectiveStore()
 	now := time.Now().UTC()
 	_, err := store.Create(CreatePatrolObjectiveInput{Brief: "Keep all backups usable"}, now)

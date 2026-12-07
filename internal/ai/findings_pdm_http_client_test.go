@@ -19,6 +19,7 @@ func (f pdmRoundTripperFunc) RoundTrip(req *http.Request) (*http.Response, error
 }
 
 func TestPDMHTTPClientResourceListUsesCurrentAPIAuthAndGroupedResponse(t *testing.T) {
+	t.Parallel()
 	const (
 		tokenID     = "root@pam!pulse"
 		tokenSecret = "secret-value"
@@ -94,6 +95,7 @@ func TestPDMHTTPClientResourceListUsesCurrentAPIAuthAndGroupedResponse(t *testin
 }
 
 func TestPDMHTTPClientNonSuccessErrorDoesNotExposeToken(t *testing.T) {
+	t.Parallel()
 	const tokenSecret = "do-not-leak"
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -121,6 +123,7 @@ func TestPDMHTTPClientNonSuccessErrorDoesNotExposeToken(t *testing.T) {
 }
 
 func TestPDMHTTPClientRejectsOversizedResourcesResponse(t *testing.T) {
+	t.Parallel()
 	client, err := newPDMHTTPClient(pdmAlertBridgeConfig{
 		APIURL:         "https://pdm.example.test",
 		APIToken:       "root@pam!pulse",
@@ -177,6 +180,7 @@ func TestPDMAlertBridgeConfigEnvActivation(t *testing.T) {
 }
 
 func TestPDMHTTPClientTLSVerificationDefaultsOn(t *testing.T) {
+	t.Parallel()
 	client, err := newPDMHTTPClient(pdmAlertBridgeConfig{
 		APIURL:         "https://pdm.example.test",
 		APIToken:       "root@pam!pulse",

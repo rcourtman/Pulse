@@ -22,6 +22,7 @@ import (
 )
 
 func TestServiceCommercialLogsUseSafeRemediationCopy(t *testing.T) {
+	t.Parallel()
 	source, err := os.ReadFile("service.go")
 	if err != nil {
 		t.Fatalf("read service.go: %v", err)
@@ -37,6 +38,7 @@ func TestServiceCommercialLogsUseSafeRemediationCopy(t *testing.T) {
 }
 
 func TestLegacyAssistantReadOnlyProjectionAndRuntimeAgree(t *testing.T) {
+	t.Parallel()
 	svc := &Service{cfg: &config.AIConfig{ControlLevel: config.ControlLevelReadOnly}}
 	projected := map[string]bool{}
 	for _, tool := range svc.getTools() {
@@ -62,6 +64,7 @@ func TestLegacyAssistantReadOnlyProjectionAndRuntimeAgree(t *testing.T) {
 }
 
 func TestService_GetToolInputDisplay(t *testing.T) {
+	t.Parallel()
 	svc := NewService(nil, nil)
 
 	tests := []struct {
@@ -134,6 +137,7 @@ func TestService_GetToolInputDisplay(t *testing.T) {
 }
 
 func TestService_GetTools(t *testing.T) {
+	t.Parallel()
 	svc := NewService(nil, nil)
 	svc.cfg = &config.AIConfig{Enabled: true, ControlLevel: config.ControlLevelControlled}
 
@@ -152,6 +156,7 @@ func TestService_GetTools(t *testing.T) {
 }
 
 func TestService_GetToolsUsesSharedLegacyUtilitySchemas(t *testing.T) {
+	t.Parallel()
 	svc := NewService(nil, nil)
 	svc.cfg = &config.AIConfig{ControlLevel: config.ControlLevelControlled}
 	tools := svc.getTools()
@@ -192,6 +197,7 @@ func TestService_GetToolsUsesSharedLegacyUtilitySchemas(t *testing.T) {
 }
 
 func TestService_GetToolsExcludesFindingLifecycleMutations(t *testing.T) {
+	t.Parallel()
 	svc := NewService(nil, nil)
 	svc.cfg = &config.AIConfig{ControlLevel: config.ControlLevelControlled}
 	tools := svc.getTools()
@@ -251,6 +257,7 @@ func providerSchemaRequiredValues(schema map[string]interface{}) []string {
 }
 
 func TestService_AcquireExecutionSlot_Blocked(t *testing.T) {
+	t.Parallel()
 	svc := NewService(nil, nil)
 
 	// Fill all slots (4 by default)
@@ -284,6 +291,7 @@ func TestService_AcquireExecutionSlot_Blocked(t *testing.T) {
 }
 
 func TestService_SetResourceURL(t *testing.T) {
+	t.Parallel()
 	svc := NewService(nil, nil)
 	mockMP := &mockMetadataProvider{}
 	svc.SetMetadataProvider(mockMP)
@@ -322,6 +330,7 @@ func TestService_SetResourceURL(t *testing.T) {
 // TestConvertMetricPoints tests the metric conversion logic
 
 func TestConvertMetricPoints(t *testing.T) {
+	t.Parallel()
 	// Since MetricsHistoryAdapter is just a wrapper, we test the conversion functions
 	now := time.Now()
 	monitoringPoints := []monitoring.MetricPoint{
@@ -339,12 +348,14 @@ func TestConvertMetricPoints(t *testing.T) {
 }
 
 func TestNewMetricsHistoryAdapter(t *testing.T) {
+	t.Parallel()
 	if NewMetricsHistoryAdapter(nil) != nil {
 		t.Error("Expected nil for nil history")
 	}
 }
 
 func TestService_HasAgentForTarget(t *testing.T) {
+	t.Parallel()
 	mockAgent := agentexec.ConnectedAgent{
 		AgentID:  "agent-1",
 		Hostname: "node-1",
@@ -383,6 +394,7 @@ func TestService_HasAgentForTarget(t *testing.T) {
 }
 
 func TestService_ExecuteOnAgent(t *testing.T) {
+	t.Parallel()
 	mockAgent := agentexec.ConnectedAgent{
 		AgentID:  "agent-1",
 		Hostname: "node-1",
@@ -424,6 +436,7 @@ func TestService_ExecuteOnAgent(t *testing.T) {
 }
 
 func TestService_RunCommandExtended(t *testing.T) {
+	t.Parallel()
 	mockAgent := agentexec.ConnectedAgent{
 		AgentID:  "agent-1",
 		Hostname: "node-1",
@@ -473,6 +486,7 @@ func TestService_RunCommandExtended(t *testing.T) {
 }
 
 func TestService_ExecuteStreamExtended(t *testing.T) {
+	t.Parallel()
 	mockAgent := agentexec.ConnectedAgent{
 		AgentID:  "agent-1",
 		Hostname: "node-1",
@@ -567,6 +581,7 @@ func TestService_ExecuteStreamExtended(t *testing.T) {
 }
 
 func TestApprovalNeededFromToolCall(t *testing.T) {
+	t.Parallel()
 	req := ExecuteRequest{
 		Context: map[string]interface{}{"node": "node-1"},
 	}
@@ -609,6 +624,7 @@ func TestApprovalNeededFromToolCall(t *testing.T) {
 }
 
 func TestService_ExecuteTool_FetchURL(t *testing.T) {
+	t.Parallel()
 	svc := NewService(nil, nil)
 	// We need to mock fetchURL or just let it fail and check the error handling
 
@@ -635,6 +651,7 @@ func TestService_ExecuteTool_FetchURL(t *testing.T) {
 }
 
 func TestFormatContextKey(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		key      string
 		expected string
@@ -653,6 +670,7 @@ func TestFormatContextKey(t *testing.T) {
 }
 
 func TestProviderDisplayName(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		provider string
 		expected string
@@ -671,12 +689,14 @@ func TestProviderDisplayName(t *testing.T) {
 }
 
 func TestService_SetBaselineStore(t *testing.T) {
+	t.Parallel()
 	svc := NewService(nil, nil)
 	// Just verify it doesn't panic
 	svc.SetBaselineStore(nil)
 }
 
 func TestService_GetDebugContext(t *testing.T) {
+	t.Parallel()
 	tmpDir := t.TempDir()
 	persistence := config.NewConfigPersistence(tmpDir)
 	svc := NewService(persistence, nil)
@@ -707,6 +727,7 @@ func TestService_GetDebugContext(t *testing.T) {
 }
 
 func TestService_LoadConfig(t *testing.T) {
+	t.Parallel()
 	tmpDir := t.TempDir()
 	persistence := config.NewConfigPersistence(tmpDir)
 	svc := NewService(persistence, nil)
@@ -748,6 +769,7 @@ func TestService_LoadConfig(t *testing.T) {
 }
 
 func TestService_EnforceBudget(t *testing.T) {
+	t.Parallel()
 	svc := NewService(nil, nil)
 	svc.cfg = &config.AIConfig{
 		CostBudgetUSD30d: 1.0,
@@ -777,6 +799,7 @@ func TestService_EnforceBudget(t *testing.T) {
 }
 
 func TestService_GetModelForRequest(t *testing.T) {
+	t.Parallel()
 	svc := NewService(nil, nil)
 	svc.cfg = &config.AIConfig{
 		Enabled:     true,
@@ -811,6 +834,7 @@ func TestService_GetModelForRequest(t *testing.T) {
 }
 
 func TestService_ExecuteTool_RunCommand(t *testing.T) {
+	t.Parallel()
 	dispatched := false
 	mockAgentServer := &mockAgentServer{
 		agents: []agentexec.ConnectedAgent{
@@ -852,6 +876,7 @@ func TestService_ExecuteTool_RunCommand(t *testing.T) {
 }
 
 func TestService_ExecuteTool_SetResourceURLBlockedBeforeStore(t *testing.T) {
+	t.Parallel()
 	svc := NewService(nil, nil)
 
 	// Mock metadata provider
@@ -880,6 +905,7 @@ func TestService_ExecuteTool_SetResourceURLBlockedBeforeStore(t *testing.T) {
 }
 
 func TestService_PatrolManagement(t *testing.T) {
+	t.Parallel()
 	svc := NewService(nil, nil)
 
 	// Mock components
@@ -988,6 +1014,7 @@ func TestService_StartPatrolHonorsDevBackgroundAIGuard(t *testing.T) {
 }
 
 func TestService_LookupNodeForVMID_Extended(t *testing.T) {
+	t.Parallel()
 	svc := NewService(nil, nil)
 
 	snapshot := models.StateSnapshot{
@@ -1042,6 +1069,7 @@ func TestService_LookupNodeForVMID_Extended(t *testing.T) {
 }
 
 func TestService_BuildUserAnnotationsContext(t *testing.T) {
+	t.Parallel()
 	tmpDir := t.TempDir()
 	persistence := config.NewConfigPersistence(tmpDir)
 	svc := NewService(persistence, nil)
@@ -1082,6 +1110,7 @@ func TestService_BuildUserAnnotationsContext(t *testing.T) {
 }
 
 func TestService_TestConnection_Extended(t *testing.T) {
+	t.Parallel()
 	tmpDir := t.TempDir()
 	persistence := config.NewConfigPersistence(tmpDir)
 	svc := NewService(persistence, nil)
@@ -1095,6 +1124,7 @@ func TestService_TestConnection_Extended(t *testing.T) {
 }
 
 func TestService_ExecuteTool_ResolveFindingBlockedBeforeStore(t *testing.T) {
+	t.Parallel()
 	tmpDir := t.TempDir()
 	persistence := config.NewConfigPersistence(tmpDir)
 	svc := NewService(persistence, nil)
@@ -1140,6 +1170,7 @@ func TestService_ExecuteTool_ResolveFindingBlockedBeforeStore(t *testing.T) {
 }
 
 func TestService_ExecuteTool_SetResourceURLFailsClosedBeforeValidation(t *testing.T) {
+	t.Parallel()
 	svc := NewService(nil, nil)
 	mockMeta := &mockMetadataProvider{}
 	svc.metadataProvider = mockMeta
@@ -1167,6 +1198,7 @@ func TestService_ExecuteTool_SetResourceURLFailsClosedBeforeValidation(t *testin
 }
 
 func TestService_ExecuteTool_UnknownTool(t *testing.T) {
+	t.Parallel()
 	svc := NewService(nil, nil)
 
 	tc := providers.ToolCall{
@@ -1186,6 +1218,7 @@ func TestService_ExecuteTool_UnknownTool(t *testing.T) {
 }
 
 func TestService_ExecuteTool_FetchURL_EmptyURL(t *testing.T) {
+	t.Parallel()
 	svc := NewService(nil, nil)
 
 	tc := providers.ToolCall{
@@ -1205,6 +1238,7 @@ func TestService_ExecuteTool_FetchURL_EmptyURL(t *testing.T) {
 }
 
 func TestService_ExecuteTool_RunCommand_WithTargetHost(t *testing.T) {
+	t.Parallel()
 	mockAgent := agentexec.ConnectedAgent{
 		AgentID:  "agent-1",
 		Hostname: "target-node",
@@ -1252,6 +1286,7 @@ func TestService_ExecuteTool_RunCommand_WithTargetHost(t *testing.T) {
 }
 
 func TestService_HasAgentForTarget_WithUnifiedResourceProvider(t *testing.T) {
+	t.Parallel()
 	mockAgent := agentexec.ConnectedAgent{
 		AgentID:  "agent-1",
 		Hostname: "host-from-provider",
@@ -1305,6 +1340,7 @@ func TestService_HasAgentForTarget_WithUnifiedResourceProvider(t *testing.T) {
 }
 
 func TestService_HasAgentForTarget_HostFields(t *testing.T) {
+	t.Parallel()
 	mockAgent := agentexec.ConnectedAgent{
 		AgentID:  "agent-1",
 		Hostname: "myhost",
@@ -1332,6 +1368,7 @@ func TestService_HasAgentForTarget_HostFields(t *testing.T) {
 }
 
 func TestService_ListModelsWithCache_CacheHit(t *testing.T) {
+	t.Parallel()
 	tmpDir := t.TempDir()
 	persistence := config.NewConfigPersistence(tmpDir)
 	svc := NewService(persistence, nil)
@@ -1373,6 +1410,7 @@ func TestService_ListModelsWithCache_CacheHit(t *testing.T) {
 }
 
 func TestBuildModelsCacheKey_OllamaAuthFingerprint(t *testing.T) {
+	t.Parallel()
 	cfgA := &config.AIConfig{
 		Enabled:        true,
 		OllamaBaseURL:  "http://localhost:11434",
@@ -1398,6 +1436,7 @@ func TestBuildModelsCacheKey_OllamaAuthFingerprint(t *testing.T) {
 }
 
 func TestBuildModelsCacheKey_UsesKeyedCredentialIdentity(t *testing.T) {
+	t.Parallel()
 	cfg := &config.AIConfig{Enabled: true, OpenAIAPIKey: "provider-secret"}
 	first := buildModelsCacheKey(cfg)
 	second := buildModelsCacheKey(cfg)
@@ -1418,6 +1457,7 @@ func TestBuildModelsCacheKey_UsesKeyedCredentialIdentity(t *testing.T) {
 // This is acceptable as NewService should always be called with a valid persistence
 
 func TestProviderDisplayName_AllProviders(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		provider string
 		expected string
@@ -1442,6 +1482,7 @@ func TestProviderDisplayName_AllProviders(t *testing.T) {
 }
 
 func TestService_ExecuteOnAgent_VMIDExtraction(t *testing.T) {
+	t.Parallel()
 	mockAgent := agentexec.ConnectedAgent{
 		AgentID:  "agent-1",
 		Hostname: "node-1",
@@ -1500,6 +1541,7 @@ func TestService_ExecuteOnAgent_VMIDExtraction(t *testing.T) {
 }
 
 func TestService_ExecuteOnAgent_RejectsLegacyContainerTargetTypeAlias(t *testing.T) {
+	t.Parallel()
 	mockAgent := agentexec.ConnectedAgent{
 		AgentID:  "agent-1",
 		Hostname: "node-1",
@@ -1534,6 +1576,7 @@ func TestService_ExecuteOnAgent_RejectsLegacyContainerTargetTypeAlias(t *testing
 }
 
 func TestService_NormalizeExecuteTargetTypeUsesSharedActionTargetVocabulary(t *testing.T) {
+	t.Parallel()
 	valid, err := normalizeExecuteTargetType(" SYSTEM-CONTAINER ", "101", nil)
 	if err != nil {
 		t.Fatalf("normalizeExecuteTargetType returned error: %v", err)
@@ -1557,6 +1600,7 @@ func TestService_NormalizeExecuteTargetTypeUsesSharedActionTargetVocabulary(t *t
 }
 
 func TestService_ExecuteOnAgent_AcceptsSystemContainerTargetType(t *testing.T) {
+	t.Parallel()
 	mockAgent := agentexec.ConnectedAgent{
 		AgentID:  "agent-1",
 		Hostname: "node-1",
@@ -1597,6 +1641,7 @@ func TestService_ExecuteOnAgent_AcceptsSystemContainerTargetType(t *testing.T) {
 }
 
 func TestService_ExecuteOnAgent_RejectsLegacyGuestTargetType(t *testing.T) {
+	t.Parallel()
 	mockServer := &mockAgentServer{
 		agents: []agentexec.ConnectedAgent{
 			{AgentID: "agent-1", Hostname: "node-1"},
@@ -1615,6 +1660,7 @@ func TestService_ExecuteOnAgent_RejectsLegacyGuestTargetType(t *testing.T) {
 }
 
 func TestService_ExecuteOnAgent_RejectsLegacyTargetTypeAliases(t *testing.T) {
+	t.Parallel()
 	mockServer := &mockAgentServer{
 		agents: []agentexec.ConnectedAgent{
 			{AgentID: "agent-1", Hostname: "node-1"},
@@ -1635,6 +1681,7 @@ func TestService_ExecuteOnAgent_RejectsLegacyTargetTypeAliases(t *testing.T) {
 }
 
 func TestService_ExecuteOnAgent_RejectsContainerWithoutNumericVMID(t *testing.T) {
+	t.Parallel()
 	mockAgent := agentexec.ConnectedAgent{
 		AgentID:  "agent-1",
 		Hostname: "node-1",
@@ -1667,6 +1714,7 @@ func TestService_ExecuteOnAgent_RejectsContainerWithoutNumericVMID(t *testing.T)
 }
 
 func TestService_ExecuteOnAgent_AptNonInteractive(t *testing.T) {
+	t.Parallel()
 	mockAgent := agentexec.ConnectedAgent{
 		AgentID:  "agent-1",
 		Hostname: "node-1",
@@ -1716,6 +1764,7 @@ func TestService_ExecuteOnAgent_AptNonInteractive(t *testing.T) {
 }
 
 func TestService_ExecuteOnAgent_ResultHandling(t *testing.T) {
+	t.Parallel()
 	mockAgent := agentexec.ConnectedAgent{
 		AgentID:  "agent-1",
 		Hostname: "node-1",
@@ -1782,6 +1831,7 @@ func TestService_ExecuteOnAgent_ResultHandling(t *testing.T) {
 }
 
 func TestService_ExecuteOnAgent_RoutingClarification(t *testing.T) {
+	t.Parallel()
 	svc := NewService(nil, &mockAgentServer{
 		agents: []agentexec.ConnectedAgent{
 			{AgentID: "agent-1", Hostname: "host-1"},
@@ -1806,6 +1856,7 @@ func TestService_ExecuteOnAgent_RoutingClarification(t *testing.T) {
 }
 
 func TestService_ExecuteOnAgent_TargetIDExtractionOnly(t *testing.T) {
+	t.Parallel()
 	var capturedCmd agentexec.ExecuteCommandPayload
 	mockServer := &mockAgentServer{
 		agents: []agentexec.ConnectedAgent{{AgentID: "agent-1", Hostname: "host-1"}},
@@ -1841,6 +1892,7 @@ func TestService_ExecuteOnAgent_TargetIDExtractionOnly(t *testing.T) {
 // ============================================================================
 
 func TestApprovalNeededFromToolCall_Extended(t *testing.T) {
+	t.Parallel()
 	req := ExecuteRequest{
 		Context: map[string]interface{}{
 			"node": "node-1",
@@ -1897,6 +1949,7 @@ func TestApprovalNeededFromToolCall_Extended(t *testing.T) {
 // ============================================================================
 
 func TestService_getTools_Variants(t *testing.T) {
+	t.Parallel()
 	svc := NewService(nil, nil)
 
 	// Case 1: Generic provider
@@ -1930,6 +1983,7 @@ func TestService_getTools_Variants(t *testing.T) {
 // ============================================================================
 
 func TestService_ExecuteStream_BudgetExceeded(t *testing.T) {
+	t.Parallel()
 	tmpDir := t.TempDir()
 	persistence := config.NewConfigPersistence(tmpDir)
 	svc := NewService(persistence, nil)
@@ -1970,6 +2024,7 @@ func TestService_ExecuteStream_BudgetExceeded(t *testing.T) {
 }
 
 func TestService_ExecuteStream_ThinkingContent(t *testing.T) {
+	t.Parallel()
 	tmpDir := t.TempDir()
 	persistence := config.NewConfigPersistence(tmpDir)
 	svc := NewService(persistence, nil)
@@ -2007,6 +2062,7 @@ func TestService_ExecuteStream_ThinkingContent(t *testing.T) {
 }
 
 func TestService_ExecuteStream_PolicyBlock(t *testing.T) {
+	t.Parallel()
 	tmpDir := t.TempDir()
 	persistence := config.NewConfigPersistence(tmpDir)
 	svc := NewService(persistence, &mockAgentServer{})
@@ -2058,6 +2114,7 @@ func TestService_ExecuteStream_PolicyBlock(t *testing.T) {
 }
 
 func TestService_ExecuteStream_AutonomousRawCommandRequiresApproval(t *testing.T) {
+	t.Parallel()
 	tmpDir := t.TempDir()
 	store := installEmptyServiceToolLoopApprovalStore(t)
 	mutationPath := filepath.Join(tmpDir, "autonomous-raw-command")
@@ -2120,6 +2177,7 @@ func TestService_ExecuteStream_AutonomousRawCommandRequiresApproval(t *testing.T
 }
 
 func TestService_GetCostSummary_NoStore_Truncated(t *testing.T) {
+	t.Parallel()
 	svc := &Service{} // Store is nil
 	summary := svc.GetCostSummary(30)
 	if summary.Days != 30 {
@@ -2137,6 +2195,7 @@ func TestService_GetCostSummary_NoStore_Truncated(t *testing.T) {
 }
 
 func TestService_PatrolManagement_NilPatrol(t *testing.T) {
+	t.Parallel()
 	svc := &Service{}
 
 	// These should not panic when patrol is nil
@@ -2146,6 +2205,7 @@ func TestService_PatrolManagement_NilPatrol(t *testing.T) {
 }
 
 func TestSanitizeError_Extended(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		input    error
 		contains string
@@ -2176,6 +2236,7 @@ func TestSanitizeError_Extended(t *testing.T) {
 }
 
 func TestService_GetGuestID(t *testing.T) {
+	t.Parallel()
 	svc := NewService(nil, nil)
 
 	tests := []struct {
@@ -2198,6 +2259,7 @@ func TestService_GetGuestID(t *testing.T) {
 }
 
 func TestService_LogRemediation_WithPatrolService(t *testing.T) {
+	t.Parallel()
 	tmpDir, err := os.MkdirTemp("", "pulse-log-rem-patrol-*")
 	if err != nil {
 		t.Fatalf("Failed to create temp dir: %v", err)
@@ -2250,6 +2312,7 @@ func TestService_LogRemediation_WithPatrolService(t *testing.T) {
 }
 
 func TestService_LogRemediation_LongPromptTruncation(t *testing.T) {
+	t.Parallel()
 	tmpDir, err := os.MkdirTemp("", "pulse-log-rem-truncate-*")
 	if err != nil {
 		t.Fatalf("Failed to create temp dir: %v", err)
@@ -2294,6 +2357,7 @@ func TestService_LogRemediation_LongPromptTruncation(t *testing.T) {
 // ============================================================================
 
 func TestService_KnowledgeStore_NotConfigured(t *testing.T) {
+	t.Parallel()
 	svc := NewService(nil, nil)
 	// knowledgeStore is nil
 
@@ -2318,6 +2382,7 @@ func TestService_KnowledgeStore_NotConfigured(t *testing.T) {
 // ============================================================================
 
 func TestService_LoadConfig_WithDisabledAI(t *testing.T) {
+	t.Parallel()
 	tmpDir, err := os.MkdirTemp("", "pulse-loadconfig-disabled-*")
 	if err != nil {
 		t.Fatalf("Failed to create temp dir: %v", err)
@@ -2344,6 +2409,7 @@ func TestService_LoadConfig_WithDisabledAI(t *testing.T) {
 }
 
 func TestService_LoadConfig_ExplicitRouteMismatchLeavesProviderNil(t *testing.T) {
+	t.Parallel()
 	tmpDir, err := os.MkdirTemp("", "pulse-loadconfig-explicit-route-*")
 	if err != nil {
 		t.Fatalf("Failed to create temp dir: %v", err)
@@ -2373,6 +2439,7 @@ func TestService_LoadConfig_ExplicitRouteMismatchLeavesProviderNil(t *testing.T)
 }
 
 func TestService_LoadConfig_WithoutConfiguredProviderLeavesNil(t *testing.T) {
+	t.Parallel()
 	tmpDir, err := os.MkdirTemp("", "pulse-loadconfig-unconfigured-*")
 	if err != nil {
 		t.Fatalf("Failed to create temp dir: %v", err)
@@ -2400,6 +2467,7 @@ func TestService_LoadConfig_WithoutConfiguredProviderLeavesNil(t *testing.T) {
 }
 
 func TestService_LoadConfig_UnknownModelWithOllamaConfigured(t *testing.T) {
+	t.Parallel()
 	tmpDir, err := os.MkdirTemp("", "pulse-loadconfig-unknown-model-*")
 	if err != nil {
 		t.Fatalf("Failed to create temp dir: %v", err)
@@ -2431,6 +2499,7 @@ func TestService_LoadConfig_UnknownModelWithOllamaConfigured(t *testing.T) {
 }
 
 func TestService_LoadConfig_ExplicitRouteRequiresMatchingProvider(t *testing.T) {
+	t.Parallel()
 	tmpDir, err := os.MkdirTemp("", "pulse-loadconfig-explicit-route-variants-*")
 	if err != nil {
 		t.Fatalf("Failed to create temp dir: %v", err)
@@ -2495,6 +2564,7 @@ func TestService_LoadConfig_ExplicitRouteRequiresMatchingProvider(t *testing.T) 
 }
 
 func TestService_LoadConfig_NoProviders(t *testing.T) {
+	t.Parallel()
 	tmpDir, err := os.MkdirTemp("", "pulse-loadconfig-none-*")
 	if err != nil {
 		t.Fatalf("Failed to create temp dir: %v", err)
@@ -2521,6 +2591,7 @@ func TestService_LoadConfig_NoProviders(t *testing.T) {
 }
 
 func TestService_LoadConfig_PersistenceError(t *testing.T) {
+	t.Parallel()
 	tmpDir := t.TempDir()
 	persistence := config.NewConfigPersistence(tmpDir)
 
@@ -2537,6 +2608,7 @@ func TestService_LoadConfig_PersistenceError(t *testing.T) {
 }
 
 func TestService_LoadConfig_FallbackFailure(t *testing.T) {
+	t.Parallel()
 	tmpDir := t.TempDir()
 	persistence := config.NewConfigPersistence(tmpDir)
 
@@ -2572,6 +2644,7 @@ func TestService_LoadConfig_FallbackFailure(t *testing.T) {
 // ============================================================================
 
 func TestService_GetConfig_DefaultsWhenNil(t *testing.T) {
+	t.Parallel()
 	svc := NewService(nil, nil)
 	svc.cfg = nil
 
@@ -2582,6 +2655,7 @@ func TestService_GetConfig_DefaultsWhenNil(t *testing.T) {
 }
 
 func TestService_GetConfig_ReturnsCopy(t *testing.T) {
+	t.Parallel()
 	tmpDir, err := os.MkdirTemp("", "pulse-getconfig-*")
 	if err != nil {
 		t.Fatalf("Failed to create temp dir: %v", err)
@@ -2612,6 +2686,7 @@ func TestService_GetConfig_ReturnsCopy(t *testing.T) {
 // ============================================================================
 
 func TestService_IsAutonomous_Variations(t *testing.T) {
+	t.Parallel()
 	tmpDir, err := os.MkdirTemp("", "pulse-autonomous-*")
 	if err != nil {
 		t.Fatalf("Failed to create temp dir: %v", err)
@@ -2649,6 +2724,7 @@ func TestService_IsAutonomous_Variations(t *testing.T) {
 // ============================================================================
 
 func TestService_KnowledgeStore_Success(t *testing.T) {
+	t.Parallel()
 	tmpDir := t.TempDir()
 	store, _ := knowledge.NewStore(tmpDir)
 
@@ -2676,6 +2752,7 @@ func TestService_KnowledgeStore_Success(t *testing.T) {
 // ============================================================================
 
 func TestService_ListModelsWithCache_ProviderErrors(t *testing.T) {
+	t.Parallel()
 	tmpDir, err := os.MkdirTemp("", "pulse-listmodels-err-*")
 	if err != nil {
 		t.Fatalf("Failed to create temp dir: %v", err)
@@ -2701,6 +2778,7 @@ func TestService_ListModelsWithCache_ProviderErrors(t *testing.T) {
 }
 
 func TestService_ListModelsWithCache_DeepSeekCatalogFallback(t *testing.T) {
+	t.Parallel()
 	tmpDir := t.TempDir()
 	persistence := config.NewConfigPersistence(tmpDir)
 	if err := persistence.SaveAIConfig(config.AIConfig{
@@ -2748,6 +2826,7 @@ func TestService_ListModelsWithCache_DeepSeekCatalogFallback(t *testing.T) {
 // ============================================================================
 
 func TestService_GetDebugContext_Truncation(t *testing.T) {
+	t.Parallel()
 	tmpDir := t.TempDir()
 	persistence := config.NewConfigPersistence(tmpDir)
 	svc := NewService(persistence, nil)
@@ -2790,6 +2869,7 @@ func TestService_GetDebugContext_Truncation(t *testing.T) {
 }
 
 func TestService_GetDebugContext_ShortContext(t *testing.T) {
+	t.Parallel()
 	tmpDir := t.TempDir()
 	persistence := config.NewConfigPersistence(tmpDir)
 	svc := NewService(persistence, nil)
@@ -2804,6 +2884,7 @@ func TestService_GetDebugContext_ShortContext(t *testing.T) {
 }
 
 func TestService_ListModelsWithCache_ConfigErrors(t *testing.T) {
+	t.Parallel()
 	tmpDir := t.TempDir()
 	persistence := config.NewConfigPersistence(tmpDir)
 
@@ -2823,6 +2904,7 @@ func TestService_ListModelsWithCache_ConfigErrors(t *testing.T) {
 // ============================================================================
 
 func TestService_SetResourceURL_AppContainerType(t *testing.T) {
+	t.Parallel()
 	svc := NewService(nil, nil)
 	mockMeta := &mockMetadataProvider{}
 	svc.metadataProvider = mockMeta
@@ -2837,6 +2919,7 @@ func TestService_SetResourceURL_AppContainerType(t *testing.T) {
 }
 
 func TestService_SetResourceURL_AgentType(t *testing.T) {
+	t.Parallel()
 	svc := NewService(nil, nil)
 	mockMeta := &mockMetadataProvider{}
 	svc.metadataProvider = mockMeta
@@ -2851,6 +2934,7 @@ func TestService_SetResourceURL_AgentType(t *testing.T) {
 }
 
 func TestService_SetResourceURL_UnknownType(t *testing.T) {
+	t.Parallel()
 	svc := NewService(nil, nil)
 	mockMeta := &mockMetadataProvider{}
 	svc.metadataProvider = mockMeta
@@ -2862,6 +2946,7 @@ func TestService_SetResourceURL_UnknownType(t *testing.T) {
 }
 
 func TestService_SetResourceURL_NoMetadataProvider(t *testing.T) {
+	t.Parallel()
 	svc := NewService(nil, nil)
 	svc.metadataProvider = nil
 
@@ -2872,6 +2957,7 @@ func TestService_SetResourceURL_NoMetadataProvider(t *testing.T) {
 }
 
 func TestService_BuildUserAnnotationsContext_Variants(t *testing.T) {
+	t.Parallel()
 	tmpDir := t.TempDir()
 	persistence := config.NewConfigPersistence(tmpDir)
 	svc := NewService(persistence, nil)
@@ -2919,6 +3005,7 @@ func TestService_BuildUserAnnotationsContext_Variants(t *testing.T) {
 }
 
 func TestService_GetDebugContext_Extended(t *testing.T) {
+	t.Parallel()
 	tmpDir := t.TempDir()
 	persistence := config.NewConfigPersistence(tmpDir)
 	svc := NewService(persistence, nil)
@@ -2956,6 +3043,7 @@ func TestService_GetDebugContext_Extended(t *testing.T) {
 }
 
 func TestService_EnrichRequestFromFinding(t *testing.T) {
+	t.Parallel()
 	svc := NewService(nil, nil)
 
 	// Setup patrol service with a mock finding
@@ -3052,6 +3140,7 @@ func TestService_EnrichRequestFromFinding(t *testing.T) {
 // the system prompt includes proper routing instructions derived from the finding's node.
 // This is the integration test that would have caught the original bug.
 func TestService_FindingContextInSystemPrompt(t *testing.T) {
+	t.Parallel()
 	tmpDir := t.TempDir()
 	persistence := config.NewConfigPersistence(tmpDir)
 	svc := NewService(persistence, nil)
@@ -3107,6 +3196,7 @@ func TestService_FindingContextInSystemPrompt(t *testing.T) {
 }
 
 func TestService_BuildSystemPrompt_ApprovalBoundCommandHandoff(t *testing.T) {
+	t.Parallel()
 	svc := NewService(nil, nil)
 	prompt := svc.buildSystemPrompt(ExecuteRequest{RequireCommandApproval: true}, "")
 
@@ -3124,6 +3214,7 @@ func TestService_BuildSystemPrompt_ApprovalBoundCommandHandoff(t *testing.T) {
 // TestService_FindingContextCommandRouting verifies that commands route correctly
 // when ExecuteStream is called with a FindingID. This is an end-to-end test.
 func TestService_FindingContextCommandRouting(t *testing.T) {
+	t.Parallel()
 	// Track which agent the command was routed to
 	routedToAgent := ""
 

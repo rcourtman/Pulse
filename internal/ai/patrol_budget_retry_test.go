@@ -53,6 +53,7 @@ func (m *retryUsageMockChatService) GetExecutor() *tools.PulseToolExecutor {
 }
 
 func TestRunAIAnalysisState_RetainsRetryAttemptUsageAndAvoidsDoubleCounting(t *testing.T) {
+	t.Parallel()
 	for _, usageRecorded := range []bool{false, true} {
 		name := "unrecorded_fallback"
 		if usageRecorded {
@@ -138,6 +139,7 @@ func TestRunAIAnalysisState_RetainsRetryAttemptUsageAndAvoidsDoubleCounting(t *t
 }
 
 func TestRecordPatrolCircuitResult_IgnoresWrappedMidRunBudgetError(t *testing.T) {
+	t.Parallel()
 	cfg := circuit.DefaultConfig()
 	cfg.FailureThreshold = 1
 	cfg.InitialBackoff = time.Minute
@@ -154,6 +156,7 @@ func TestRecordPatrolCircuitResult_IgnoresWrappedMidRunBudgetError(t *testing.T)
 }
 
 func TestRunAIAnalysisState_FallbackPreservesPerTurnTierPricingForHaiku55(t *testing.T) {
+	t.Parallel()
 	costStore := cost.NewStore(30)
 	aiSvc := &Service{
 		cfg:       &config.AIConfig{PatrolModel: "anthropic:claude-haiku-5-5"},

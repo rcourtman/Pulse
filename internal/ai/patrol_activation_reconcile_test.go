@@ -9,6 +9,7 @@ import (
 )
 
 func TestReconcileActionableFindingBacklogIsBoundedAndPrioritizesCriticalFindings(t *testing.T) {
+	t.Parallel()
 	persistence := config.NewConfigPersistence(t.TempDir())
 	service := NewService(persistence, nil)
 	service.cfg = &config.AIConfig{Enabled: true, PatrolAutonomyLevel: config.PatrolAutonomyApproval}
@@ -50,6 +51,7 @@ func TestReconcileActionableFindingBacklogIsBoundedAndPrioritizesCriticalFinding
 }
 
 func TestReconcileActionableFindingBacklogDoesNothingInWatchOnly(t *testing.T) {
+	t.Parallel()
 	persistence := config.NewConfigPersistence(t.TempDir())
 	service := NewService(persistence, nil)
 	service.cfg = &config.AIConfig{Enabled: true, PatrolAutonomyLevel: config.PatrolAutonomyMonitor}
@@ -71,6 +73,7 @@ func TestReconcileActionableFindingBacklogDoesNothingInWatchOnly(t *testing.T) {
 }
 
 func TestReconcileActionableFindingBacklogUsesRemainingAdmissionCapacity(t *testing.T) {
+	t.Parallel()
 	persistence := config.NewConfigPersistence(t.TempDir())
 	service := NewService(persistence, nil)
 	service.cfg = &config.AIConfig{Enabled: true, PatrolAutonomyLevel: config.PatrolAutonomyApproval}

@@ -20,6 +20,7 @@ func newStormFinding(id, resourceID, title string) *Finding {
 }
 
 func TestStormThrottler_BelowThresholdReturnsNil(t *testing.T) {
+	t.Parallel()
 	tr := newFindingStormThrottler()
 	base := time.Now()
 
@@ -32,6 +33,7 @@ func TestStormThrottler_BelowThresholdReturnsNil(t *testing.T) {
 }
 
 func TestStormThrottler_CrossesThresholdEmitsStormFinding(t *testing.T) {
+	t.Parallel()
 	tr := newFindingStormThrottler()
 	base := time.Now()
 
@@ -72,6 +74,7 @@ func TestStormThrottler_CrossesThresholdEmitsStormFinding(t *testing.T) {
 }
 
 func TestStormThrottler_FiltersStormFindingSource(t *testing.T) {
+	t.Parallel()
 	tr := newFindingStormThrottler()
 	base := time.Now()
 	// Many emissions whose Source is the storm-finding source should NOT
@@ -86,6 +89,7 @@ func TestStormThrottler_FiltersStormFindingSource(t *testing.T) {
 }
 
 func TestStormThrottler_FiltersPatrolRuntimeResource(t *testing.T) {
+	t.Parallel()
 	tr := newFindingStormThrottler()
 	base := time.Now()
 	for i := 0; i < 10; i++ {
@@ -97,6 +101,7 @@ func TestStormThrottler_FiltersPatrolRuntimeResource(t *testing.T) {
 }
 
 func TestStormThrottler_FiltersEmptyResourceID(t *testing.T) {
+	t.Parallel()
 	tr := newFindingStormThrottler()
 	base := time.Now()
 	for i := 0; i < 10; i++ {
@@ -108,6 +113,7 @@ func TestStormThrottler_FiltersEmptyResourceID(t *testing.T) {
 }
 
 func TestStormThrottler_WindowEvictionPreventsFalsePositive(t *testing.T) {
+	t.Parallel()
 	tr := newFindingStormThrottler()
 	base := time.Now()
 	// Two emissions then a long pause; third emission outside window
@@ -121,6 +127,7 @@ func TestStormThrottler_WindowEvictionPreventsFalsePositive(t *testing.T) {
 }
 
 func TestStormThrottler_LRUEvictsOldestClusterAtCap(t *testing.T) {
+	t.Parallel()
 	tr := newFindingStormThrottler()
 	tr.cap = 3
 	base := time.Now()
@@ -142,6 +149,7 @@ func TestStormThrottler_LRUEvictsOldestClusterAtCap(t *testing.T) {
 }
 
 func TestStormThrottler_StormFindingPointsAtFreshestContributor(t *testing.T) {
+	t.Parallel()
 	tr := newFindingStormThrottler()
 	base := time.Now()
 	a := newStormFinding("a", "vm/400", "cpu pegged")
@@ -168,6 +176,7 @@ func TestStormThrottler_StormFindingPointsAtFreshestContributor(t *testing.T) {
 }
 
 func TestStormThrottler_ResolveSentinelAfterQuietWindow(t *testing.T) {
+	t.Parallel()
 	tr := newFindingStormThrottler()
 	base := time.Now()
 	// Cross threshold so the cluster has an emitted storm finding.
@@ -193,6 +202,7 @@ func TestStormThrottler_ResolveSentinelAfterQuietWindow(t *testing.T) {
 }
 
 func TestStormThrottler_RefreshesStormFindingWhileAboveThreshold(t *testing.T) {
+	t.Parallel()
 	tr := newFindingStormThrottler()
 	base := time.Now()
 	tr.observeLocked(newStormFinding("a", "vm/600", "x"), base)
@@ -217,6 +227,7 @@ func TestStormThrottler_RefreshesStormFindingWhileAboveThreshold(t *testing.T) {
 }
 
 func TestStormThrottler_NilReceiverNoPanic(t *testing.T) {
+	t.Parallel()
 	var tr *findingStormThrottler
 	if got := tr.observeLocked(newStormFinding("a", "vm/700", "x"), time.Now()); got != nil {
 		t.Errorf("nil throttler: want nil result, got %+v", got)
@@ -234,6 +245,7 @@ func clusterKeys(tr *findingStormThrottler) []string {
 }
 
 func TestStormThrottler_FlapBelowThresholdReturnsNil(t *testing.T) {
+	t.Parallel()
 	tr := newFindingStormThrottler()
 	base := time.Now()
 	f := newStormFinding("f1", "vm/100", "container exited")
@@ -246,6 +258,7 @@ func TestStormThrottler_FlapBelowThresholdReturnsNil(t *testing.T) {
 }
 
 func TestStormThrottler_FlapAtThresholdSummarisesWindow(t *testing.T) {
+	t.Parallel()
 	tr := newFindingStormThrottler()
 	base := time.Now()
 	f := newStormFinding("f1", "vm/100", "container exited")
@@ -273,6 +286,7 @@ func TestStormThrottler_FlapAtThresholdSummarisesWindow(t *testing.T) {
 }
 
 func TestStormThrottler_FlapWindowEvictionClearsLabel(t *testing.T) {
+	t.Parallel()
 	tr := newFindingStormThrottler()
 	base := time.Now()
 	f := newStormFinding("f1", "vm/100", "container exited")
@@ -288,6 +302,7 @@ func TestStormThrottler_FlapWindowEvictionClearsLabel(t *testing.T) {
 }
 
 func TestStormThrottler_FlapHydratesFromPersistedLifecycle(t *testing.T) {
+	t.Parallel()
 	tr := newFindingStormThrottler()
 	base := time.Now()
 	f := newStormFinding("f1", "vm/100", "container exited")
@@ -309,6 +324,7 @@ func TestStormThrottler_FlapHydratesFromPersistedLifecycle(t *testing.T) {
 }
 
 func TestStormThrottler_FlapTrackerLRUEvictsAtCap(t *testing.T) {
+	t.Parallel()
 	tr := newFindingStormThrottler()
 	tr.flapCap = 2
 	base := time.Now()
@@ -325,6 +341,7 @@ func TestStormThrottler_FlapTrackerLRUEvictsAtCap(t *testing.T) {
 }
 
 func TestStormThrottler_FlapIgnoresEmptyID(t *testing.T) {
+	t.Parallel()
 	tr := newFindingStormThrottler()
 	if got := tr.observeFlapLocked(&Finding{}, time.Now()); got != nil {
 		t.Fatalf("empty ID must not be tracked, got %+v", got)

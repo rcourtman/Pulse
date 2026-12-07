@@ -20,6 +20,7 @@ func (s *concurrencyRecordingOrchestrator) SetInvestigationConcurrencyLimit(maxC
 }
 
 func TestLoadConfigPublishesProviderAwareInvestigationLimits(t *testing.T) {
+	t.Parallel()
 	persistence := config.NewConfigPersistence(t.TempDir())
 	saved := config.NewDefaultAIConfig()
 	saved.PatrolModel = config.AIProviderCodexSubscription + ":gpt-5.6-luna"

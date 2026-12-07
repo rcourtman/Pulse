@@ -13,6 +13,7 @@ import (
 )
 
 func TestPersistedPatrolToolInputKeepsExpectedFindingJSONComplete(t *testing.T) {
+	t.Parallel()
 	payload, err := json.Marshal(map[string]string{
 		"description":    strings.Repeat("d", 4*1024),
 		"evidence":       strings.Repeat("e", 4*1024),
@@ -28,6 +29,7 @@ func TestPersistedPatrolToolInputKeepsExpectedFindingJSONComplete(t *testing.T) 
 }
 
 func TestSeedFormattingHelpers(t *testing.T) {
+	t.Parallel()
 	t.Run("formatBytes", func(t *testing.T) {
 		cases := []struct {
 			value int64
@@ -84,6 +86,7 @@ func TestSeedFormattingHelpers(t *testing.T) {
 }
 
 func TestSeedIsInScope(t *testing.T) {
+	t.Parallel()
 	if !seedIsInScope(nil, "anything") {
 		t.Fatal("seedIsInScope should return true for nil scope")
 	}
@@ -98,6 +101,7 @@ func TestSeedIsInScope(t *testing.T) {
 }
 
 func TestPatrolService_BuildScopedSet_WithCorrelation(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 
 	cfg := correlation.DefaultConfig()
@@ -130,6 +134,7 @@ func TestPatrolService_BuildScopedSet_WithCorrelation(t *testing.T) {
 }
 
 func TestPatrolService_BuildScopedSetForRuntime_TypeOnlyScope(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 
 	node := ur.NewNodeView(&ur.Resource{ID: "node-1", Name: "node-1", Type: ur.ResourceTypeAgent})
@@ -154,6 +159,7 @@ func TestPatrolService_BuildScopedSetForRuntime_TypeOnlyScope(t *testing.T) {
 }
 
 func TestPatrolService_BuildScopedSetForRuntime_TypeOnlyScopeWithCorrelation(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 
 	cfg := correlation.DefaultConfig()
@@ -192,6 +198,7 @@ func TestPatrolService_BuildScopedSetForRuntime_TypeOnlyScopeWithCorrelation(t *
 }
 
 func TestRunDeterministicTriageState_TypeOnlyScopeUsesRuntimeScopedSet(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 
 	changeDetector := newLegacyChangeDetector(t,
@@ -220,6 +227,7 @@ func TestRunDeterministicTriageState_TypeOnlyScopeUsesRuntimeScopedSet(t *testin
 }
 
 func TestRunDeterministicTriageState_TypeOnlyScopeIncludesCorrelatedRuntimeChange(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 
 	changeDetector := newLegacyChangeDetector(t,
@@ -268,6 +276,7 @@ func TestRunDeterministicTriageState_TypeOnlyScopeIncludesCorrelatedRuntimeChang
 }
 
 func TestPatrolService_SeedPreviousRun(t *testing.T) {
+	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 	ps.runHistoryStore = NewPatrolRunHistoryStore(10)
 
@@ -303,6 +312,7 @@ func TestPatrolService_SeedPreviousRun(t *testing.T) {
 }
 
 func TestPatrolMissingAssessmentIDsIncludesSeededAndQueriedFindings(t *testing.T) {
+	t.Parallel()
 	result := &AIAnalysisResult{
 		SeededFindingIDs:  []string{"seeded", "resolved-direct", "duplicate", "reported-existing"},
 		QueriedFindingIDs: []string{"queried", "duplicate", "new-this-run", "reported-existing"},

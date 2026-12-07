@@ -238,6 +238,7 @@ func TestIsBlockedFetchIP(t *testing.T) {
 // NAT64, 6to4, Teredo, ISATAP or IPv4-compatible address carries an internal
 // IPv4 destination past every net.IP predicate.
 func TestIsBlockedFetchIP_IPv6TransitionAddresses(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		ip      string
 		blocked bool
