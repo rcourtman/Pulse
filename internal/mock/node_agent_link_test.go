@@ -13,6 +13,7 @@ import (
 // that node alone. Mock data has to be shaped like a real node and its agent,
 // or every mock node reads as one whose agent cannot be confirmed.
 func TestMockNodesAndTheirAgentsLookLikeOneMachine(t *testing.T) {
+	t.Parallel()
 	state := buildFixtureState(DefaultConfig)
 	if len(state.Nodes) == 0 {
 		t.Fatal("no mock nodes")
@@ -69,6 +70,7 @@ func TestMockNodesAndTheirAgentsLookLikeOneMachine(t *testing.T) {
 }
 
 func TestMockNodeBridgeAddressesAreStablePerName(t *testing.T) {
+	t.Parallel()
 	if first, again := mockNodeBridgeAddresses("pve7"), mockNodeBridgeAddresses("pve7"); strings.Join(first, ",") != strings.Join(again, ",") {
 		t.Fatalf("pve7 got %v then %v", first, again)
 	}

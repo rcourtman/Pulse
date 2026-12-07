@@ -9,6 +9,7 @@ import (
 )
 
 func TestBuildFixtureStateIncludesStandaloneVMInventories(t *testing.T) {
+	t.Parallel()
 	cfg := DefaultConfig
 	cfg.NodeCount = 0
 	cfg.DockerHostCount = 0
@@ -76,6 +77,7 @@ func TestBuildFixtureStateIncludesStandaloneVMInventories(t *testing.T) {
 }
 
 func TestUnifiedResourceSnapshotProjectsStandaloneVMsAndHostParenting(t *testing.T) {
+	t.Parallel()
 	cfg := DefaultConfig
 	cfg.NodeCount = 2
 	cfg.DockerHostCount = 1
@@ -155,6 +157,7 @@ func TestUnifiedResourceSnapshotProjectsStandaloneVMsAndHostParenting(t *testing
 }
 
 func TestUpdateHostsRefreshesStandaloneVMInventories(t *testing.T) {
+	t.Parallel()
 	cfg := DefaultConfig
 	cfg.NodeCount = 0
 	cfg.DockerHostCount = 0

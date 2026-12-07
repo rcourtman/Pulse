@@ -5,6 +5,7 @@ import (
 )
 
 func TestExtractHostAndPort(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name     string
 		hostStr  string
@@ -206,6 +207,7 @@ func TestExtractHostAndPort(t *testing.T) {
 }
 
 func TestValidateIPAddress(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name string
 		ip   string
@@ -256,6 +258,7 @@ func TestValidateIPAddress(t *testing.T) {
 }
 
 func TestValidatePort(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name    string
 		portStr string
@@ -296,6 +299,7 @@ func TestValidatePort(t *testing.T) {
 }
 
 func TestDefaultPortForNodeType(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name     string
 		nodeType string
@@ -323,6 +327,7 @@ func TestDefaultPortForNodeType(t *testing.T) {
 }
 
 func TestNormalizeNodeHost(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name     string
 		rawHost  string
@@ -439,6 +444,7 @@ func TestNormalizeNodeHost(t *testing.T) {
 }
 
 func TestGenerateNodeID(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name     string
 		nodeType string

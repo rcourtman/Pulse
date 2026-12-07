@@ -14,6 +14,7 @@ import (
 )
 
 func TestBuildFixtureGraphAppliesCuratedDemoScenarioAcrossEstate(t *testing.T) {
+	t.Parallel()
 	cfg := DefaultConfig
 	cfg.RandomMetrics = false
 
@@ -95,6 +96,7 @@ func TestBuildFixtureGraphAppliesCuratedDemoScenarioAcrossEstate(t *testing.T) {
 }
 
 func TestDefaultDemoProxmoxEstateIsLargeMultiClusterAndBounded(t *testing.T) {
+	t.Parallel()
 	cfg := DefaultConfig
 	cfg.RandomMetrics = false
 
@@ -160,6 +162,7 @@ func TestDefaultDemoProxmoxEstateIsLargeMultiClusterAndBounded(t *testing.T) {
 }
 
 func TestCuratedDemoProtectionStoriesProduceRepresentativePostures(t *testing.T) {
+	t.Parallel()
 	cfg := DefaultConfig
 	cfg.RandomMetrics = false
 
@@ -245,6 +248,7 @@ func TestCuratedDemoProtectionStoriesProduceRepresentativePostures(t *testing.T)
 }
 
 func TestFixtureGraphUpdateMetricsKeepsProtectionCadenceAnchoredToRefresh(t *testing.T) {
+	t.Parallel()
 	cfg := DefaultConfig
 	cfg.RandomMetrics = true
 
@@ -293,6 +297,7 @@ func TestFixtureGraphUpdateMetricsKeepsProtectionCadenceAnchoredToRefresh(t *tes
 // degraded scenario, so four cluster screenshots don't look like four
 // copies of the same one.
 func TestKubernetesDemoClustersTellDistinctStories(t *testing.T) {
+	t.Parallel()
 	cfg := DefaultConfig
 	graph := buildFixtureGraph(cfg, time.Date(2026, time.April, 10, 12, 0, 0, 0, time.UTC))
 
@@ -400,6 +405,7 @@ func clusterHasNotReadyNode(cluster models.KubernetesCluster) bool {
 }
 
 func TestDemoScenarioStorageNamingHandlesScaledNodeCount(t *testing.T) {
+	t.Parallel()
 	cfg := DefaultConfig
 	cfg.NodeCount = 6
 	cfg.RandomMetrics = false
@@ -415,6 +421,7 @@ func TestDemoScenarioStorageNamingHandlesScaledNodeCount(t *testing.T) {
 }
 
 func TestFixtureGraphUpdateMetricsPreservesCuratedDemoScenario(t *testing.T) {
+	t.Parallel()
 	cfg := DefaultConfig
 	cfg.RandomMetrics = false
 
@@ -456,6 +463,7 @@ func TestFixtureGraphUpdateMetricsPreservesCuratedDemoScenario(t *testing.T) {
 // two after start and its containers changed state, and their place on the
 // map, under a page that was open.
 func TestDemoOfflineDockerHostIsPastTheStalenessThresholdFromTheStart(t *testing.T) {
+	t.Parallel()
 	cfg := DefaultConfig
 	cfg.RandomMetrics = false
 	// The registry's default for a Docker source.
@@ -500,6 +508,7 @@ func TestDemoOfflineDockerHostIsPastTheStalenessThresholdFromTheStart(t *testing
 }
 
 func TestFixtureGraphUpdateMetricsRestoresStableDemoInfrastructurePosture(t *testing.T) {
+	t.Parallel()
 	cfg := DefaultConfig
 	cfg.RandomMetrics = true
 
@@ -614,6 +623,7 @@ func dockerHostNameExists(graph FixtureGraph, want string) bool {
 // The demo estate has to state how its containers are connected in the shape
 // a real agent reports it, or the map has nothing true to draw there.
 func TestDemoDockerScenarioStatesHowContainersAreConnected(t *testing.T) {
+	t.Parallel()
 	cfg := DefaultConfig
 	cfg.RandomMetrics = false
 	now := time.Date(2026, time.April, 1, 12, 0, 0, 0, time.UTC)
@@ -1097,6 +1107,7 @@ func demoProxmoxNodeIsOffline(graph FixtureGraph, nodeName string) bool {
 }
 
 func TestDemoDockerContainerNamesAreUniquePerHost(t *testing.T) {
+	t.Parallel()
 	cfg := DefaultConfig
 	cfg.DockerHostCount = 3
 	cfg.DockerContainersPerHost = 8
@@ -1121,6 +1132,7 @@ func TestDemoDockerContainerNamesAreUniquePerHost(t *testing.T) {
 }
 
 func TestDemoKubernetesWorkloadNamesAreUniquePerNamespace(t *testing.T) {
+	t.Parallel()
 	curatedPods := map[string]struct{}{}
 	for _, profile := range demoKubernetesPodProfiles {
 		curatedPods[profile.Name] = struct{}{}

@@ -58,6 +58,7 @@ type platformSupportManifestEntry struct {
 }
 
 func TestPlatformSupportManifestMatchesSupportModel(t *testing.T) {
+	t.Parallel()
 	model := loadPlatformSupportModel(t)
 	manifest := loadPlatformSupportManifest(t)
 
@@ -182,6 +183,7 @@ func TestPlatformSupportManifestMatchesSupportModel(t *testing.T) {
 }
 
 func TestMockCoverageMatchesCurrentSupportedPlatformSet(t *testing.T) {
+	t.Parallel()
 	manifest := loadPlatformSupportManifest(t)
 	supported := manifestPlatformsByState(t, manifest, "supported")
 
@@ -207,6 +209,7 @@ func TestMockCoverageMatchesCurrentSupportedPlatformSet(t *testing.T) {
 }
 
 func TestVMwareFixturesRemainAdmittedAtPhase1Floor(t *testing.T) {
+	t.Parallel()
 	model := loadPlatformSupportModel(t)
 	manifest := loadPlatformSupportManifest(t)
 	supported := manifestPlatformsByState(t, manifest, "supported")
@@ -265,6 +268,7 @@ func TestVMwareFixturesRemainAdmittedAtPhase1Floor(t *testing.T) {
 }
 
 func TestUnraidRemainsInPresentationOnlyVocabularyAndAgentHostProfiles(t *testing.T) {
+	t.Parallel()
 	model := loadPlatformSupportModel(t)
 	manifest := loadPlatformSupportManifest(t)
 	supported := manifestPlatformsByState(t, manifest, "supported")
@@ -319,6 +323,7 @@ func TestUnraidRemainsInPresentationOnlyVocabularyAndAgentHostProfiles(t *testin
 }
 
 func TestPlatformSupportBackendProjectionMatchesSupportManifest(t *testing.T) {
+	t.Parallel()
 	manifest := loadPlatformSupportManifest(t)
 	profiles := platformsupport.AgentHostProfiles()
 

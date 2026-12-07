@@ -7,6 +7,7 @@ import (
 )
 
 func TestShouldPreserveExistingAutoRegisterHost(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name           string
 		existingHost   string
@@ -53,6 +54,7 @@ func TestShouldPreserveExistingAutoRegisterHost(t *testing.T) {
 // elsewhere tomorrow. localhost stands in for such a name: it shares resolved
 // identity with 127.0.0.1 and is absent from the incoming candidate list.
 func TestFindCanonicalAutoRegisterMatchKeepsCredentialWithRegisteringHost(t *testing.T) {
+	t.Parallel()
 	const (
 		incomingHost = "https://127.0.0.1:8006"
 		pin          = "AA:BB"
@@ -145,6 +147,7 @@ func TestFindCanonicalAutoRegisterMatchKeepsCredentialWithRegisteringHost(t *tes
 }
 
 func TestClusterMemberOverrideIdentity(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name  string
 		value string
@@ -167,6 +170,7 @@ func TestClusterMemberOverrideIdentity(t *testing.T) {
 }
 
 func TestFindCanonicalAutoRegisterClusterMember(t *testing.T) {
+	t.Parallel()
 	instances := []config.PVEInstance{
 		{
 			Name: "clusterA", Host: "https://192.0.2.10:8006", IsCluster: true,
@@ -222,6 +226,7 @@ func TestFindCanonicalAutoRegisterClusterMember(t *testing.T) {
 }
 
 func TestShouldAdoptClusterMemberAutoRegisterAddress(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name             string
 		existingOverride string

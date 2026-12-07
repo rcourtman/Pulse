@@ -10,6 +10,7 @@ import (
 )
 
 func TestConfigImportAdmissionScopeLifetimeAndCapacity(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 10, 25, 9, 0, 0, 0, time.UTC)
 	req := ImportConfigRequest{Data: "synthetic-ciphertext", Passphrase: "synthetic-passphrase"}
 	t.Run("default aliases, other org and different passphrase", func(t *testing.T) {
@@ -86,6 +87,7 @@ func TestConfigImportAdmissionScopeLifetimeAndCapacity(t *testing.T) {
 }
 
 func TestConfigImportAdmissionConcurrentRequestsHaveOneOwner(t *testing.T) {
+	t.Parallel()
 	var guard configImportRequests
 	var admitted atomic.Int32
 	var requests sync.WaitGroup
@@ -109,6 +111,7 @@ func TestConfigImportAdmissionConcurrentRequestsHaveOneOwner(t *testing.T) {
 }
 
 func TestConfigImportAdmissionFingerprintsAreGuardScoped(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 	req := ImportConfigRequest{Data: "synthetic-ciphertext", Passphrase: "synthetic-passphrase"}
 	var firstGuard, secondGuard configImportRequests
@@ -130,6 +133,7 @@ func TestConfigImportAdmissionFingerprintsAreGuardScoped(t *testing.T) {
 }
 
 func TestConfigImportAdmissionFingerprintsPreserveFieldBoundaries(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 	var guard configImportRequests
 	// The concatenated bytes are equal, but archive and passphrase differ.

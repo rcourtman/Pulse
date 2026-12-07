@@ -3,6 +3,7 @@ package configapi
 import "testing"
 
 func TestBuildPulseMonitorTokenName(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name       string
 		candidates []string
@@ -46,6 +47,7 @@ func TestBuildPulseMonitorTokenName(t *testing.T) {
 }
 
 func TestPulseTokenSlugTruncatesToMaxLen(t *testing.T) {
+	t.Parallel()
 	// 64 chars to ensure truncation path is exercised.
 	raw := "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890"
 	got := pulseTokenSlug(raw)
@@ -55,6 +57,7 @@ func TestPulseTokenSlugTruncatesToMaxLen(t *testing.T) {
 }
 
 func TestIsPulseAgentToken(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		tokenID string
 		want    bool

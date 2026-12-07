@@ -141,6 +141,7 @@ func TestHandleGetNodes_MockMode_NilReadState(t *testing.T) {
 // Ensure ConfigHandlers.getMonitor falls back to defaultMonitor when no
 // multi-tenant monitor is configured (used by mock-mode tests above).
 func TestConfigHandlers_getMonitor_Legacy(t *testing.T) {
+	t.Parallel()
 	monitor := &monitoring.Monitor{}
 	h := &ConfigHandlers{defaultMonitor: monitor}
 
@@ -214,6 +215,7 @@ func TestHandleGetNodes_MockMode_ReadStateTakesPriority(t *testing.T) {
 
 // Verify the MonitorAdapter satisfies ReadState when populated with PBS/PMG data.
 func TestMonitorAdapter_PBSPMGViews(t *testing.T) {
+	t.Parallel()
 	adapter := unifiedresources.NewMonitorAdapter(nil)
 	snapshot := models.StateSnapshot{
 		PBSInstances: []models.PBSInstance{
@@ -250,6 +252,7 @@ func TestMonitorAdapter_PBSPMGViews(t *testing.T) {
 }
 
 func TestNodeResponse_UsesCanonicalEmptyCollections(t *testing.T) {
+	t.Parallel()
 	payload, err := json.Marshal(EmptyNodeResponse())
 	if err != nil {
 		t.Fatalf("marshal empty node response: %v", err)

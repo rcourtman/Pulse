@@ -15,6 +15,7 @@ import (
 )
 
 func TestHandleImportConfigMetadataFailureDoesNotApplyOrSucceed(t *testing.T) {
+	t.Parallel()
 	for _, failure := range []string{"metadata_directory", "closed_store"} {
 		t.Run(failure, func(t *testing.T) {
 			const passphrase = "synthetic-import-validation-passphrase"

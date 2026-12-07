@@ -11,6 +11,7 @@ import (
 )
 
 func TestHandleDeleteNode(t *testing.T) {
+	t.Parallel()
 	// Setup temporary directory for config persistence
 	tempDir, err := os.MkdirTemp("", "pulse-delete-node-test")
 	if err != nil {

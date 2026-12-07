@@ -47,6 +47,7 @@ func newTestConfigHandlers(t *testing.T, cfg *config.Config) *ConfigHandlers {
 }
 
 func TestHandleAutoRegisterProxmoxInstallCheckBindsWithoutConsumingGrant(t *testing.T) {
+	t.Parallel()
 	rawToken := "proxmox-install-check.12345678"
 	record := newTokenRecord(t, rawToken, []string{config.ScopeAgentReport}, map[string]string{
 		"install_type": "pve",
@@ -692,6 +693,7 @@ func TestHandleAutoRegisterCheckRegistrationReturnsFalseForMissingNode(t *testin
 }
 
 func TestAutoRegisteredPVEInstanceExistsTreatsClusterEndpointAsRegisteredWhenPrimaryDisconnected(t *testing.T) {
+	t.Parallel()
 	instances := []config.PVEInstance{
 		{
 			Name:        "delly",
@@ -717,6 +719,7 @@ func TestAutoRegisteredPVEInstanceExistsTreatsClusterEndpointAsRegisteredWhenPri
 }
 
 func TestAutoRegisteredPVEInstanceExistsAllowsPrimaryDisconnectedRepair(t *testing.T) {
+	t.Parallel()
 	instances := []config.PVEInstance{
 		{
 			Name:        "delly",
@@ -1146,6 +1149,7 @@ func TestHandleAutoRegisterReturnsCanonicalNodeIdentity(t *testing.T) {
 }
 
 func TestBuildAutoRegisterEventDataUsesCanonicalIdentity(t *testing.T) {
+	t.Parallel()
 	req := &AutoRegisterRequest{
 		Type:       "pve",
 		Host:       "https://192.0.2.10:8006",
@@ -1705,6 +1709,7 @@ func TestAutoRegisterDuplicateHostnameSeparateNodes(t *testing.T) {
 
 // TestExtractHostIP verifies the IP extraction from host URLs.
 func TestExtractHostIP(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name     string
 		hostURL  string
@@ -1857,6 +1862,7 @@ func TestHandleAutoRegisterInstallGrantIsPerCanonicalType(t *testing.T) {
 }
 
 func TestAutoRegistrationEventsStayWithRequestOrganization(t *testing.T) {
+	t.Parallel()
 	for _, orgID := range []string{"org-a", "default", ""} {
 		t.Run("org="+orgID, func(t *testing.T) {
 			hub := websocket.NewHub(nil)

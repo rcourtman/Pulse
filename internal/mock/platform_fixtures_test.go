@@ -84,6 +84,7 @@ func TestUnifiedResourceSnapshotIncludesPlatformFixtures(t *testing.T) {
 }
 
 func TestGenerateDisksForNodeUsesStableRealisticHealthEvidence(t *testing.T) {
+	t.Parallel()
 	totals := map[string]int{}
 	reportedWearout := 0
 	unreportedWearout := 0
@@ -286,6 +287,7 @@ func TestSupplementalChangesNormalizesVMwareAlias(t *testing.T) {
 }
 
 func TestFixtureGraphProjectsAvailabilityFixturesAsNetworkEndpoints(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, time.May, 6, 12, 0, 0, 0, time.UTC)
 
 	graph := buildFixtureGraph(DefaultConfig, now)
@@ -343,6 +345,7 @@ func TestFixtureGraphProjectsAvailabilityFixturesAsNetworkEndpoints(t *testing.T
 }
 
 func TestAvailabilityFixtureRecordOmitsUnknownProbeTimes(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, time.May, 6, 12, 0, 0, 0, time.UTC)
 	record, ok := availabilityFixtureRecord(AvailabilityFixture{
 		Target: AvailabilityTargetFixture{
@@ -369,6 +372,7 @@ func TestAvailabilityFixtureRecordOmitsUnknownProbeTimes(t *testing.T) {
 }
 
 func TestFixtureGraphAttachesServiceAvailabilityFixturesToServiceResources(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, time.May, 6, 12, 0, 0, 0, time.UTC)
 
 	graph := buildFixtureGraph(DefaultConfig, now)
@@ -479,6 +483,7 @@ func TestFixtureGraphAttachesServiceAvailabilityFixturesToServiceResources(t *te
 // estate, so mock mode keeps the row the live rebuild keeps instead of the one
 // a pass per source happens to leave.
 func TestFixtureGraphAppliesManualLinksAtTheRebuildsBoundary(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, time.May, 6, 12, 0, 0, 0, time.UTC)
 	graph := buildFixtureGraph(DefaultConfig, now)
 	unlinked, _ := graph.UnifiedResourceSnapshot()
@@ -678,6 +683,7 @@ func hasChecksEdgeTo(check *unifiedresources.Resource, matchedID string) bool {
 }
 
 func TestBuildFixtureGraphRebasesPlatformFixtureTimestampsForDemoRuntime(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, time.March, 31, 17, 30, 0, 0, time.UTC)
 
 	graph := buildFixtureGraph(DefaultConfig, now)
@@ -703,6 +709,7 @@ func TestBuildFixtureGraphRebasesPlatformFixtureTimestampsForDemoRuntime(t *test
 }
 
 func TestFixtureGraphUpdateMetricsKeepsPlatformFixtureFreshnessCurrent(t *testing.T) {
+	t.Parallel()
 	cfg := DefaultConfig
 	cfg.RandomMetrics = false
 
@@ -730,6 +737,7 @@ func TestFixtureGraphUpdateMetricsKeepsPlatformFixtureFreshnessCurrent(t *testin
 }
 
 func TestBuildFixtureGraphRefreshesPlatformFixtureMetricsFromCanonicalModel(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, time.March, 31, 17, 30, 45, 0, time.UTC)
 
 	graph := buildFixtureGraph(DefaultConfig, now)
@@ -833,6 +841,7 @@ func TestBuildFixtureGraphRefreshesPlatformFixtureMetricsFromCanonicalModel(t *t
 }
 
 func TestBuildFixtureGraphRefreshesStateMetricsFromCanonicalModel(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, time.March, 31, 17, 30, 45, 0, time.UTC)
 
 	graph := buildFixtureGraph(DefaultConfig, now)
@@ -908,6 +917,7 @@ func TestBuildFixtureGraphRefreshesStateMetricsFromCanonicalModel(t *testing.T) 
 }
 
 func TestCloneTrueNASFixtureSnapshotIsolatesPoolHealthEvidence(t *testing.T) {
+	t.Parallel()
 	original := truenas.FixtureSnapshot{Pools: []truenas.Pool{{
 		Name: "tank",
 		Scan: &truenas.PoolScan{
@@ -937,6 +947,7 @@ func TestCloneTrueNASFixtureSnapshotIsolatesPoolHealthEvidence(t *testing.T) {
 }
 
 func TestFixtureGraphMetricCohortsBoundPVEChurnAndCoverTheEstate(t *testing.T) {
+	t.Parallel()
 	cfg := DefaultConfig
 	cfg.NodeCount = 10
 	cfg.VMsPerNode = 2
@@ -1232,6 +1243,7 @@ func TestFixtureGraphSlowTicksKeepProxmoxClusterSightingsFresh(t *testing.T) {
 }
 
 func TestFixtureGraphMetricCohortProducesSparseUnifiedResourceChanges(t *testing.T) {
+	t.Parallel()
 	cfg := DefaultConfig
 	cfg.NodeCount = 50
 	cfg.VMsPerNode = 10
@@ -1561,6 +1573,7 @@ func countCalls(fn *ast.FuncDecl, receiver, method string) int {
 }
 
 func TestFixtureGraphMatchesMonitorSupplementalFreshness(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	for _, age := range []time.Duration{0, 2 * time.Hour} {
 		t.Run(age.String(), func(t *testing.T) {

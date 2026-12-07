@@ -10,6 +10,7 @@ import (
 )
 
 func TestSanitizeInstallerURL(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name    string
 		input   string
@@ -197,6 +198,7 @@ func TestSanitizeInstallerURL(t *testing.T) {
 }
 
 func TestSanitizeSetupAuthToken(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name    string
 		input   string
