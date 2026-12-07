@@ -102,8 +102,36 @@ function brokerPasswordPrompt(dockerUpdate: DockerUpdateCommands): string | null
   return getBrokerRegistryLoginPrompt(dockerUpdate);
 }
 
+// The broker's commands set PULSE_IMAGE for that one command. Compose reads
+// the same variable from the project's .env on every later run, so without
+// this line a plain `docker compose up -d` recreates the container on the
+// compose file's default image: the community build after a switch, or the
+// previous Pro release after an update.
+const pinnedImageRef = /^[a-z0-9][a-z0-9._/:-]*@sha256:[a-f0-9]{64}$/;
+
+export function getDockerImageEnvLine({
+  image,
+  imageDigest,
+}: Pick<DockerUpdateCommands, 'image' | 'imageDigest'>): string | null {
+  if (typeof image !== 'string' || typeof imageDigest !== 'string') return null;
+  const ref = `${image.trim().toLowerCase()}@${imageDigest.trim().toLowerCase()}`;
+  return pinnedImageRef.test(ref) ? `PULSE_IMAGE=${ref}` : null;
+}
+
 function buildProDockerUpdateSteps(dockerUpdate: DockerUpdateCommands): UpdateInstallStep[] {
+  const envLine = getDockerImageEnvLine(dockerUpdate);
   return [
+    ...(envLine
+      ? [
+          {
+            id: 'docker-pro-env',
+            title: 'Save the new image in .env',
+            command: envLine,
+            commandCodeClass: proDockerCommandClass,
+            note: 'Put this line in the .env file beside your compose file, replacing any PULSE_IMAGE line already there. Without it, a later plain docker compose up -d puts this container back on the previous image.',
+          },
+        ]
+      : []),
     {
       id: 'docker-pro-pull',
       title: 'Pull the new Pulse Pro image (pinned to this release’s digest)',
@@ -172,7 +200,8 @@ export function buildUpdateInstallGuide(
       return {
         headerTitle: 'Update Available',
         headerSummary: `Version ${updateInfo?.latestVersion} is ready to install`,
-        introText: 'Run these two commands on the Docker host to update:',
+        introText:
+          'Run these steps on the Docker host, in the folder that holds your compose file:',
         steps: buildProDockerUpdateSteps(updateInfo.dockerUpdate),
         ...(updateInfo.dockerUpdate.loginCommand
           ? { registryLogin: { promptCommand: brokerPasswordPrompt(updateInfo.dockerUpdate) } }

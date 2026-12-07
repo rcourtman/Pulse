@@ -115,14 +115,17 @@ describe('buildUpdateInstallGuide — isProRuntime / dockerUpdate precedence', (
       'curl',
       true,
     );
-    expect(guide?.introText).toBe('Run these two commands on the Docker host to update:');
-    expect(guide?.steps[0]).toStrictEqual({
+    expect(guide?.introText).toBe(
+      'Run these steps on the Docker host, in the folder that holds your compose file:',
+    );
+    expect(guide?.steps[0]?.id).toBe('docker-pro-env');
+    expect(guide?.steps[1]).toStrictEqual({
       id: 'docker-pro-pull',
       title: 'Pull the new Pulse Pro image (pinned to this release\u2019s digest)',
       command: dockerUpdate.composePullCommand,
       commandCodeClass: expect.any(String),
     });
-    expect(guide?.steps[1]?.id).toBe('docker-pro-up');
+    expect(guide?.steps[2]?.id).toBe('docker-pro-up');
     expect(guide?.steps.some((s) => s.id === 'docker-pro-unavailable')).toBe(false);
   });
 });
@@ -284,8 +287,11 @@ describe('buildUpdateInstallGuide — broker sign-in guidance', () => {
       'curl',
       false,
     );
-    expect(guide?.steps).toHaveLength(2);
-    expect(guide?.steps.map((s) => s.id)).toStrictEqual(['docker-pro-pull', 'docker-pro-up']);
+    expect(guide?.steps.map((s) => s.id)).toStrictEqual([
+      'docker-pro-env',
+      'docker-pro-pull',
+      'docker-pro-up',
+    ]);
     expect(guide?.registryLogin).toBeUndefined();
   });
 
@@ -305,7 +311,7 @@ describe('buildUpdateInstallGuide — broker sign-in guidance', () => {
       'curl',
       false,
     );
-    expect(guide?.steps).toHaveLength(2);
+    expect(guide?.steps).toHaveLength(3);
     expect(guide?.registryLogin).toEqual({ promptCommand: null });
   });
 });

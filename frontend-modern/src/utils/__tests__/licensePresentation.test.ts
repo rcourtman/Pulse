@@ -706,7 +706,9 @@ describe('licensePresentation', () => {
       }),
     ).toMatchObject({
       title: 'Current plan: Pulse Pro',
-      body: expect.stringContaining('private Pulse Pro runtime'),
+      body: expect.stringContaining(
+        'running the community runtime. Switch it to Pulse Pro below to use Pro-only features',
+      ),
       supplementalBadges: ['Pro runtime missing'],
       privateRuntimeAction: {
         actionLabel: 'Open Pulse Pro downloads',
@@ -717,7 +719,9 @@ describe('licensePresentation', () => {
       label: 'Pulse Pro runtime',
       statusLabel: 'Needs attention',
       state: 'missing',
-      detail: expect.stringContaining('public Docker image'),
+      detail: expect.stringContaining(
+        'Switch it to Pulse Pro from the current plan card above. To install by hand instead, open https://pulserelay.pro/download.html',
+      ),
     });
     expect(
       getSelfHostedActivationSuccessPresentation({
@@ -728,11 +732,21 @@ describe('licensePresentation', () => {
     ).toMatchObject({
       title: 'Pulse Pro license is active',
       tone: expect.stringContaining('amber'),
-      body: expect.stringContaining('community runtime'),
+      body: expect.stringContaining(
+        'so switch it to Pulse Pro in the current plan card below before using Pro-only features',
+      ),
       highlightsLabel: 'Licensed capabilities',
-      actionLabel: 'Open Pulse Pro downloads',
-      actionUrl: 'https://pulserelay.pro/download.html',
     });
+    // The switch lives in the current plan card, so the activation notice
+    // carries no downloads button of its own to compete with it.
+    const activationNotice = getSelfHostedActivationSuccessPresentation({
+      entitlements,
+      displayableCapabilities: ['Pulse Relay (Mobile Connection)', 'Audit Logging'],
+      source: 'manual',
+    });
+    expect(activationNotice).not.toHaveProperty('actionLabel');
+    expect(activationNotice).not.toHaveProperty('actionUrl');
+    expect(activationNotice?.body).not.toContain('downloads');
   });
 
   it('surfaces active Pro licenses when runtime identity is missing', () => {
@@ -776,8 +790,6 @@ describe('licensePresentation', () => {
       tone: expect.stringContaining('amber'),
       body: expect.stringContaining('not reporting the private Pulse Pro runtime'),
       highlightsLabel: 'Licensed capabilities',
-      actionLabel: 'Open Pulse Pro downloads',
-      actionUrl: 'https://pulserelay.pro/download.html',
     });
   });
 

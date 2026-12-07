@@ -166,6 +166,16 @@ func proDockerUpdateCommands(manifest *proBrokerResponse) *DockerUpdateCommands 
 	if image == "" || pull == "" || up == "" || !dockerImageDigestRe.MatchString(digest) {
 		return nil
 	}
+	// The broker sends the image already pinned (image@sha256:...) and the
+	// same digest again in image_digest. Keep the image on its own so the
+	// pinned reference is built once; an image pinned to any other digest is
+	// refused like any other mismatch.
+	if base, pinned, isPinned := strings.Cut(image, "@"); isPinned {
+		if base == "" || strings.ToLower(pinned) != digest {
+			return nil
+		}
+		image = base
+	}
 	pinnedRef := image + "@" + digest
 	if !strings.Contains(pull, pinnedRef) || !strings.Contains(up, pinnedRef) {
 		return nil

@@ -4296,6 +4296,17 @@ Tokens and hostnames never establish CPU or installed-executable identity.
    browser and stored. The request itself keeps the full signed URL. Found
    2026-12-07, when a rejected broker link put the whole signed URL in the
    "Update Failed" dialog on a stable 6.10.0 install.
+   The broker's `docker.image` is already digest-pinned (`image@sha256:...`),
+   with the same digest again in `docker.image_digest`; the download page
+   prints it as the compose `image:` line. `proDockerUpdateCommands` in
+   `internal/updates/pro_update.go` must accept that form, carry the bare
+   image and the digest separately, and refuse an image pinned to any other
+   digest. Until 2026-12-07 it read the field as a bare image, built
+   `image@digest@digest`, matched neither compose command and dropped the
+   commands, so a Docker install was told the download service could not be
+   reached and a Pro container was told the license server had sent no update
+   commands. Test fixtures must use the broker's real form. Proof:
+   `TestProDockerUpdateCommandsImageForms`.
    The broker is dual-channel (pulse-pro side, 2026-07-22): the stable
    manifest slot answers every request by default, and a separate rc slot
    answers `channel=rc`. The Pro updater must send `channel=rc` on the broker

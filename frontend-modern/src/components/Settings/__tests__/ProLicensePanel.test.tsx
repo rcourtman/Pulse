@@ -1951,4 +1951,67 @@ describe('ProLicensePanel', () => {
     );
     expect(screen.getByRole('button', { name: 'Retry switch to Pulse Pro' })).toBeInTheDocument();
   });
+
+  it('points a Pro license on a community container at the switch and orders the Docker steps so the switch holds', async () => {
+    mockEntitlements = {
+      capabilities: ['update_alerts', 'sso', 'ai_patrol'],
+      limits: [],
+      subscription_state: 'active',
+      upgrade_reasons: [],
+      tier: 'pro',
+      plan_version: 'v6',
+      licensed_email: 'ops@example.com',
+      runtime: {
+        build: 'community',
+        label: 'Pulse Community runtime',
+        download_url: 'https://pulserelay.pro/download.html',
+      },
+    };
+    const digest = 'sha256:' + '5e'.repeat(32);
+    const pinnedRef = `license.pulserelay.pro/pulse-pro@${digest}`;
+    checkProRuntimeSwitchMock.mockResolvedValueOnce({
+      available: true,
+      currentVersion: '6.10.0',
+      version: 'v6.10.0',
+      installInPlace: false,
+      docker: {
+        version: 'v6.10.0',
+        image: 'license.pulserelay.pro/pulse-pro',
+        imageDigest: digest,
+        loginCommand: "docker login 'license.pulserelay.pro' --username 'pulse-pro'",
+        composePullCommand: `PULSE_IMAGE='${pinnedRef}' docker compose pull`,
+        composeUpCommand: `PULSE_IMAGE='${pinnedRef}' docker compose up -d`,
+      },
+    });
+
+    renderPanel();
+
+    const card = await screen.findByTestId('pro-runtime-switch-card');
+    await waitFor(() => {
+      expect(card).toHaveTextContent('Switch this container to Pulse Pro');
+    });
+
+    // The plan text sends the user to the card below, not to the download page.
+    expect(
+      screen.getByText(
+        /this install is running the community runtime\. Switch it to Pulse Pro below/,
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Open Pulse Pro downloads with your activation key/)).toBeNull();
+
+    // Sign-in comes before the pull, because a community container has never
+    // signed in to the registry. The image is saved in .env before the pull,
+    // because the broker's commands set PULSE_IMAGE for one command only.
+    const text = card.textContent ?? '';
+    const positions = [
+      "docker login license.pulserelay.pro --username 'pulse-pro'",
+      `PULSE_IMAGE=${pinnedRef}`,
+      `PULSE_IMAGE='${pinnedRef}' docker compose pull`,
+      `PULSE_IMAGE='${pinnedRef}' docker compose up -d`,
+    ].map((command) => text.indexOf(command));
+    expect(positions.every((position) => position >= 0)).toBe(true);
+    expect([...positions].sort((a, b) => a - b)).toEqual(positions);
+    expect(card).toHaveTextContent('puts this container back on the community image');
+    expect(card).not.toHaveTextContent('If the pull is denied');
+  });
 });

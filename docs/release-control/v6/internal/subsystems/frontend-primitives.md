@@ -8223,6 +8223,11 @@ model data plus customer-facing update status/action copy.
 `updatesSettingsModel.ts` also exports `getBrokerRegistryLoginPrompt` so
 Plans & Billing's Docker Pro runtime switch card reuses the exact same
 password-free registry login sanitizer without duplicating command parsing.
+It also exports `getDockerImageEnvLine`, the one builder of the
+`PULSE_IMAGE=image@sha256:...` line that both that card and the Pro Docker
+update steps tell the user to save in the compose project's `.env`, so a
+later plain `docker compose up -d` keeps the container on the image just
+pulled.
 `frontend-modern/src/components/Settings/UpdateHistorySection.tsx` joins that
 split as the presentation owner for the update history table and the
 rollback confirmation dialog: the panel shell mounts it as a section and must

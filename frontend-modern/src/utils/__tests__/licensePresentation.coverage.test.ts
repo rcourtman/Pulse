@@ -765,8 +765,9 @@ describe('getSelfHostedActivationSuccessPresentation - purchase + runtime mismat
     expect(result?.body).toContain('Checkout completed and the license is active');
     expect(result?.body).toContain('running the community runtime');
     expect(result?.highlightsLabel).toBe('Licensed capabilities');
-    expect(result?.actionLabel).toBe('Open Pulse Pro downloads');
-    expect(result?.actionUrl).toBe('https://pulserelay.pro/download.html');
+    expect(result?.body).toContain('switch it to Pulse Pro in the current plan card below');
+    expect(result).not.toHaveProperty('actionLabel');
+    expect(result).not.toHaveProperty('actionUrl');
   });
 });
 
