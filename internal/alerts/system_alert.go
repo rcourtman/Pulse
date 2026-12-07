@@ -43,6 +43,10 @@ const (
 	DeadManInterruptionAlertType = "deadman-interruption"
 	// DeadManStateAlertType reports loss of the durable restart-gap record.
 	DeadManStateAlertType = "deadman-state"
+
+	// MetricsPersistenceAlertType reports that the persistent metrics store
+	// has stopped saving historical metrics or availability observations.
+	MetricsPersistenceAlertType = "metrics-persistence"
 )
 
 // SystemAlertInput describes a system-scoped condition. Type is required and

@@ -6379,6 +6379,7 @@ func (r *Router) handleMetricsStoreStats(w http.ResponseWriter, req *http.Reques
 	if err := json.NewEncoder(w).Encode(map[string]interface{}{
 		"enabled":                   true,
 		"dbSize":                    stats.DBSize,
+		"countsAvailable":           stats.CountsAvailable,
 		"rawCount":                  stats.RawCount,
 		"minuteCount":               stats.MinuteCount,
 		"hourlyCount":               stats.HourlyCount,
@@ -6390,6 +6391,7 @@ func (r *Router) handleMetricsStoreStats(w http.ResponseWriter, req *http.Reques
 		"droppedBatches":            stats.DroppedBatches,
 		"writeStalled":              stats.WriteStalled,
 		"writeStallDurationSeconds": stats.WriteStallDurationSeconds,
+		"activeWritePhase":          stats.ActiveWritePhase,
 		"consecutiveWriteErrors":    stats.ConsecutiveWriteErrors,
 		"lastWriteError":            stats.LastWriteError,
 		"lastFlush":                 stats.LastFlush,

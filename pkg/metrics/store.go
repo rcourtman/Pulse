@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -144,6 +145,24 @@ const (
 	// WAL write lock indefinitely.
 	defaultWriteTxTimeout  = 45 * time.Second
 	shutdownWriteTxTimeout = 4 * time.Second
+	defaultShutdownTimeout = 5 * time.Second
+
+	// Maintenance operation budgets. All maintenance queries derive from the
+	// store's maintCtx so Close cancels them immediately.
+	maintenanceReadTimeout  = 30 * time.Second
+	maintenanceWriteTimeout = 2 * time.Minute
+	startupMaintenanceLimit = 30 * time.Minute
+	// startupMaintenanceMaxSuppression caps how long startup maintenance can
+	// suppress ingestion stall reporting so a hung startup migration cannot
+	// hide an indefinite write stall.
+	startupMaintenanceMaxSuppression = 35 * time.Minute
+
+	statsCountQueryTimeout = 5 * time.Second
+
+	// Independent stall watcher settings.
+	defaultStallCheckInterval = 30 * time.Second
+	maxStallStackBytes        = 32 * 1024
+	maxRawGoroutineStackBytes = 2 * 1024 * 1024
 
 	// DefaultIngestionStallAfter is how long an active ingestion write or an
 	// unbroken streak of write failures may persist before the store reports
@@ -295,6 +314,26 @@ var (
 	metricsClusteredMigrationHook func(string)
 )
 
+const (
+	writePhaseNone int32 = iota
+	writePhaseMetricsBatch
+	writePhaseAvailabilityBatch
+	writePhaseAvailabilityDelete
+)
+
+func writePhaseName(phase int32) string {
+	switch phase {
+	case writePhaseMetricsBatch:
+		return "metrics_batch"
+	case writePhaseAvailabilityBatch:
+		return "availability_batch"
+	case writePhaseAvailabilityDelete:
+		return "availability_delete"
+	default:
+		return ""
+	}
+}
+
 // Store provides persistent metrics storage
 type Store struct {
 	db *pdb.InstrumentedDB
@@ -328,22 +367,34 @@ type Store struct {
 	writeCh chan writeRequest
 	// queuedSamples counts metrics reserved for or sent to writeCh and not yet
 	// processed; senders reserve before sending and release on failure.
-	queuedSamples            atomic.Int64
-	maintenanceCh            chan maintenanceRequest
-	stopCh                   chan struct{}
-	doneCh                   chan struct{}
-	maintenanceDoneCh        chan struct{}
-	stopOnce                 sync.Once
-	stopping                 atomic.Bool
-	syncWaitWarnNano         atomic.Int64
-	clusteredMetrics         atomic.Bool
-	startupMaintenanceActive atomic.Bool
-	writeTxTimeout           atomic.Int64
-	ingestionStallAfter      atomic.Int64
+	queuedSamples               atomic.Int64
+	maintenanceCh               chan maintenanceRequest
+	stopCh                      chan struct{}
+	doneCh                      chan struct{}
+	maintenanceDoneCh           chan struct{}
+	stallWatcherDoneCh          chan struct{}
+	writeCtx                    context.Context
+	writeCancel                 context.CancelFunc
+	maintCtx                    context.Context
+	maintCancel                 context.CancelFunc
+	shutdownCancelMu            sync.Mutex
+	shutdownCancelTimer         *time.Timer
+	stopOnce                    sync.Once
+	stopping                    atomic.Bool
+	shutdownTimeoutNano         atomic.Int64
+	shutdownDeadlineNano        atomic.Int64
+	syncWaitWarnNano            atomic.Int64
+	clusteredMetrics            atomic.Bool
+	startupMaintenanceActive    atomic.Bool
+	startupMaintenanceStartNano atomic.Int64
+	writeTxTimeout              atomic.Int64
+	ingestionStallAfter         atomic.Int64
+	stallCheckIntervalNano      atomic.Int64
 
 	// Ingestion health tracking. Lock-free atomics keep the write path and
 	// watchdog probes free of SQLite or buffer lock contention.
 	activeWriteStartNano      atomic.Int64
+	activeWritePhase          atomic.Int32
 	lastWriteSuccessNano      atomic.Int64
 	lastRollupNano            atomic.Int64
 	lastRetentionNano         atomic.Int64
@@ -353,6 +404,14 @@ type Store struct {
 	firstConsecutiveErrorNano atomic.Int64
 	writeErrorMu              sync.Mutex
 	lastWriteError            string
+
+	// Stall watcher episode latch so one stall produces one bounded stack
+	// capture instead of repeating on every tick.
+	stallEpisodeLogged atomic.Bool
+	stallCheckResetCh  chan struct{}
+	stallHookMu        sync.Mutex
+	stallHook          func(stalled bool, health IngestionHealth, stacks string, truncated bool)
+	beforeWriteOpHook  func(phase int32)
 
 	// startupHook is captured once at construction so a store that outlives
 	// the test that built it never invokes a later test's hook.
@@ -420,6 +479,8 @@ func NewStore(config StoreConfig) (*Store, error) {
 	rawDB.SetConnMaxLifetime(0)
 
 	db := pdb.Wrap(rawDB, "metrics")
+	writeCtx, writeCancel := context.WithCancel(context.Background())
+	maintCtx, maintCancel := context.WithCancel(context.Background())
 
 	store := &Store{
 		db:                     db,
@@ -430,18 +491,28 @@ func NewStore(config StoreConfig) (*Store, error) {
 		stopCh:                 make(chan struct{}),
 		doneCh:                 make(chan struct{}),
 		maintenanceDoneCh:      make(chan struct{}),
+		stallWatcherDoneCh:     make(chan struct{}),
+		stallCheckResetCh:      make(chan struct{}, 1),
+		writeCtx:               writeCtx,
+		writeCancel:            writeCancel,
+		maintCtx:               maintCtx,
+		maintCancel:            maintCancel,
 		startupHook:            startupMaintenanceHook,
 		clusteredMigrationHook: metricsClusteredMigrationHook,
 	}
 
 	// Initialize schema
 	if err := store.initSchema(); err != nil {
+		writeCancel()
+		maintCancel()
 		db.Close()
 		return nil, fmt.Errorf("failed to initialize schema: %w", err)
 	}
 	store.migrateLegacyHostResourceType()
 
 	if err := hardenSQLiteArtifacts(config.DBPath); err != nil {
+		writeCancel()
+		maintCancel()
 		db.Close()
 		return nil, fmt.Errorf("failed to secure metrics db files: %w", err)
 	}
@@ -456,6 +527,8 @@ func NewStore(config StoreConfig) (*Store, error) {
 	}.Encode()}
 	statsDB, err := sql.Open("sqlite", statsURI.String())
 	if err != nil {
+		writeCancel()
+		maintCancel()
 		db.Close()
 		return nil, fmt.Errorf("failed to open metrics statistics reader: %w", err)
 	}
@@ -463,6 +536,8 @@ func NewStore(config StoreConfig) (*Store, error) {
 	statsDB.SetMaxIdleConns(1)
 	if err := statsDB.Ping(); err != nil {
 		statsDB.Close()
+		writeCancel()
+		maintCancel()
 		db.Close()
 		return nil, fmt.Errorf("failed to initialize metrics statistics reader: %w", err)
 	}
@@ -474,6 +549,7 @@ func NewStore(config StoreConfig) (*Store, error) {
 	// being drained (#1601).
 	go store.backgroundWorker()
 	go store.maintenanceWorker()
+	go store.stallWatcher()
 	store.enqueueMaintenance(store.runStartupMaintenance)
 
 	log.Info().
@@ -1150,24 +1226,21 @@ func (s *Store) runStartupMaintenance() {
 	// time by the deferred table migration and the auto-vacuum VACUUM.
 	// Without this a large legacy database drops every metric batch enqueued
 	// during the one-time upgrade (#2079 finding 5).
+	s.startupMaintenanceStartNano.Store(start.UnixNano())
 	s.startupMaintenanceActive.Store(true)
-	defer s.startupMaintenanceActive.Store(false)
+	defer func() {
+		s.startupMaintenanceActive.Store(false)
+		s.startupMaintenanceStartNano.Store(0)
+	}()
 
 	if s.startupHook != nil {
 		s.startupHook()
 	}
 
 	// Share the existing half-hour rewrite budget between physical layout
-	// and auto-vacuum, and interrupt both when the Store is closed.
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
+	// and auto-vacuum, derived from maintCtx so Close cancels immediately.
+	ctx, cancel := s.newMaintContext(startupMaintenanceLimit)
 	defer cancel()
-	go func() {
-		select {
-		case <-s.stopCh:
-			cancel()
-		case <-ctx.Done():
-		}
-	}()
 
 	if err := s.migrateClusteredMetrics(ctx); err != nil {
 		log.Warn().Err(err).Msg("Clustered metrics migration deferred until next startup")
@@ -1358,6 +1431,48 @@ func (s *Store) SetWriteTxTimeout(d time.Duration) {
 	s.writeTxTimeout.Store(int64(d))
 }
 
+// SetShutdownTimeout overrides how long Close waits for ingestion and
+// maintenance workers before timing out. Non-positive values restore 5s.
+func (s *Store) SetShutdownTimeout(d time.Duration) {
+	if s == nil {
+		return
+	}
+	s.shutdownTimeoutNano.Store(int64(d))
+}
+
+func (s *Store) shutdownTimeout() time.Duration {
+	if s != nil {
+		if d := time.Duration(s.shutdownTimeoutNano.Load()); d > 0 {
+			return d
+		}
+	}
+	return defaultShutdownTimeout
+}
+
+// SetStallCheckInterval overrides how often the independent stall watcher
+// inspects ingestion health. Non-positive values restore 30s.
+func (s *Store) SetStallCheckInterval(d time.Duration) {
+	if s == nil {
+		return
+	}
+	s.stallCheckIntervalNano.Store(int64(d))
+	if s.stallCheckResetCh != nil {
+		select {
+		case s.stallCheckResetCh <- struct{}{}:
+		default:
+		}
+	}
+}
+
+func (s *Store) stallCheckInterval() time.Duration {
+	if s != nil {
+		if d := time.Duration(s.stallCheckIntervalNano.Load()); d > 0 {
+			return d
+		}
+	}
+	return defaultStallCheckInterval
+}
+
 // SetIngestionStallAfter overrides how long an active write or unbroken write
 // error streak must persist before the store reports ingestion as stalled.
 // Non-positive values restore DefaultIngestionStallAfter.
@@ -1378,15 +1493,88 @@ func (s *Store) IngestionStallAfter() time.Duration {
 	return DefaultIngestionStallAfter
 }
 
+func (s *Store) baseWriteContext() context.Context {
+	if s != nil && s.writeCtx != nil {
+		return s.writeCtx
+	}
+	return context.Background()
+}
+
+func (s *Store) baseMaintContext() context.Context {
+	if s != nil && s.maintCtx != nil {
+		return s.maintCtx
+	}
+	return context.Background()
+}
+
+func (s *Store) newMaintContext(timeout time.Duration) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(s.baseMaintContext(), timeout)
+}
+
 func (s *Store) newWriteTxContext() (context.Context, context.CancelFunc) {
+	parent := s.baseWriteContext()
 	timeout := time.Duration(s.writeTxTimeout.Load())
 	if timeout <= 0 {
 		timeout = defaultWriteTxTimeout
 	}
-	if s.stopping.Load() && timeout > shutdownWriteTxTimeout {
-		timeout = shutdownWriteTxTimeout
+	if s.stopping.Load() {
+		if deadlineNS := s.shutdownDeadlineNano.Load(); deadlineNS > 0 {
+			remaining := time.Until(time.Unix(0, deadlineNS))
+			if remaining <= 0 {
+				ctx, cancel := context.WithCancel(parent)
+				cancel()
+				return ctx, cancel
+			}
+			if timeout > remaining {
+				timeout = remaining
+			}
+		} else if timeout > shutdownWriteTxTimeout {
+			timeout = shutdownWriteTxTimeout
+		}
 	}
-	return context.WithTimeout(context.Background(), timeout)
+	return context.WithTimeout(parent, timeout)
+}
+
+func (s *Store) sleepWriteBackoff(d time.Duration) bool {
+	timer := time.NewTimer(d)
+	defer timer.Stop()
+	select {
+	case <-timer.C:
+		return true
+	case <-s.stopCh:
+		return false
+	case <-s.baseWriteContext().Done():
+		return false
+	}
+}
+
+func (s *Store) setBeforeWriteOpHook(fn func(phase int32)) {
+	s.stallHookMu.Lock()
+	s.beforeWriteOpHook = fn
+	s.stallHookMu.Unlock()
+}
+
+func (s *Store) beginActiveWrite(phase int32) {
+	s.activeWritePhase.Store(phase)
+	s.activeWriteStartNano.Store(time.Now().UnixNano())
+	s.stallHookMu.Lock()
+	hook := s.beforeWriteOpHook
+	s.stallHookMu.Unlock()
+	if hook != nil {
+		hook(phase)
+	}
+}
+
+func (s *Store) endActiveWrite() {
+	s.activeWriteStartNano.Store(0)
+	s.activeWritePhase.Store(writePhaseNone)
+}
+
+func (s *Store) writeRetryAttempts() int {
+	if s.startupMaintenanceActive.Load() {
+		return startupMaintenanceBeginAttempts
+	}
+	return writeBatchBeginAttempts
 }
 
 func (s *Store) recordWriteSuccess(count int64) {
@@ -1421,16 +1609,23 @@ func (s *Store) lastWriteErrorText() string {
 }
 
 // IngestionStall reports whether the background write worker has stopped making
-// progress. Either a write batch running for at least after, or an unbroken
-// streak of write failures lasting at least after, counts as stalled once
-// startup maintenance has finished. The returned time is the latest evidence
-// that writes were making progress.
+// progress. Either a single write operation running for at least after, or an
+// unbroken streak of write failures lasting at least after, counts as stalled
+// once startup maintenance has finished (or exceeded its finite suppression
+// window). The returned time is the latest evidence that writes were making
+// progress.
 func (s *Store) IngestionStall(now time.Time, after time.Duration) (time.Time, bool) {
-	if s == nil || after <= 0 || s.stopping.Load() || s.startupMaintenanceActive.Load() {
+	if s == nil || after <= 0 || s.stopping.Load() {
 		return time.Time{}, false
 	}
 	if now.IsZero() {
 		now = time.Now()
+	}
+	if s.startupMaintenanceActive.Load() {
+		startNS := s.startupMaintenanceStartNano.Load()
+		if startNS == 0 || now.Sub(time.Unix(0, startNS).UTC()) < startupMaintenanceMaxSuppression {
+			return time.Time{}, false
+		}
 	}
 
 	var lastSuccess time.Time
@@ -1463,13 +1658,23 @@ func (s *Store) IngestionStall(now time.Time, after time.Duration) (time.Time, b
 	return time.Time{}, false
 }
 
+func (s *Store) shutdownDrainExpired() bool {
+	if !s.stopping.Load() {
+		return false
+	}
+	if s.baseWriteContext().Err() != nil {
+		return true
+	}
+	if deadlineNS := s.shutdownDeadlineNano.Load(); deadlineNS > 0 {
+		return time.Now().UnixNano() >= deadlineNS
+	}
+	return false
+}
+
 func (s *Store) processWriteRequests(requests []writeRequest) {
 	if len(requests) == 0 {
 		return
 	}
-
-	s.activeWriteStartNano.Store(time.Now().UnixNano())
-	defer s.activeWriteStartNano.Store(0)
 
 	combined := make([]bufferedMetric, 0)
 	doneChans := make([]chan struct{}, 0)
@@ -1482,20 +1687,34 @@ func (s *Store) processWriteRequests(requests []writeRequest) {
 			doneChans = append(doneChans, req.done)
 		}
 	}
+	defer func() {
+		for _, done := range doneChans {
+			close(done)
+		}
+	}()
 
 	if len(combined) > 0 {
-		s.writeBatch(combined)
+		if s.shutdownDrainExpired() {
+			s.recordWriteFailure(context.DeadlineExceeded, true)
+		} else {
+			s.writeBatch(combined)
+		}
 	}
 	for _, req := range requests {
 		if len(req.availability) > 0 {
-			s.writeAvailabilityBatch(req.availability)
+			if s.shutdownDrainExpired() {
+				s.recordWriteFailure(context.DeadlineExceeded, true)
+			} else {
+				s.writeAvailabilityBatch(req.availability)
+			}
 		}
 		if len(req.availabilityDeletes) > 0 {
-			s.deleteAvailabilityTargets(req.availabilityDeletes)
+			if s.shutdownDrainExpired() {
+				s.recordWriteFailure(context.DeadlineExceeded, false)
+			} else {
+				s.deleteAvailabilityTargets(req.availabilityDeletes)
+			}
 		}
-	}
-	for _, done := range doneChans {
-		close(done)
 	}
 }
 
@@ -1517,6 +1736,9 @@ func (s *Store) writeBatch(metrics []bufferedMetric) {
 			Msg("Coalesced duplicate metrics before write")
 	}
 
+	s.beginActiveWrite(writePhaseMetricsBatch)
+	defer s.endActiveWrite()
+
 	// Retry the whole transaction on SQLITE_BUSY with exponential backoff.
 	// BEGIN is deferred, so the write lock is actually contended at the first
 	// INSERT or at COMMIT. Retrying only Begin() would skip rows and commit an
@@ -1524,18 +1746,31 @@ func (s *Store) writeBatch(metrics []bufferedMetric) {
 	// write lock, extend the budget rather than dropping durable history
 	// during an upgrade (#2079 finding 5). The stopping check keeps shutdown
 	// from waiting out the extended budget.
-	maxAttempts := writeBatchBeginAttempts
-	if s.startupMaintenanceActive.Load() {
-		maxAttempts = startupMaintenanceBeginAttempts
-	}
+	maxAttempts := s.writeRetryAttempts()
 	for attempt := 0; attempt < maxAttempts; attempt++ {
-		retryable, err := s.writeBatchOnce(metrics)
+		retryable, written, rowErrors, firstRowErr, err := s.writeBatchOnce(metrics)
 		if err == nil {
-			s.recordWriteSuccess(int64(len(metrics)))
-			log.Debug().Int("input_count", inputCount).Int("count", len(metrics)).Msg("Wrote metrics batch")
+			if rowErrors > 0 {
+				if written > 0 {
+					s.lastWriteSuccessNano.Store(time.Now().UnixNano())
+					s.totalWrites.Add(int64(written))
+				}
+				partialErr := fmt.Errorf("%d of %d metric inserts failed: %w", rowErrors, len(metrics), firstRowErr)
+				s.recordWriteFailure(partialErr, false)
+				log.Error().Err(partialErr).
+					Str("component", "metrics_store").
+					Str("action", "write_batch_partial").
+					Int("written", written).
+					Int("failed", rowErrors).
+					Int64("consecutive_write_errors", s.consecutiveWriteErrors.Load()).
+					Msg("Metrics batch committed with row insert errors")
+				return
+			}
+			s.recordWriteSuccess(int64(written))
+			log.Debug().Int("input_count", inputCount).Int("count", written).Msg("Wrote metrics batch")
 			return
 		}
-		if !retryable || attempt == maxAttempts-1 || s.stopping.Load() {
+		if !retryable || attempt == maxAttempts-1 || s.stopping.Load() || s.baseWriteContext().Err() != nil {
 			s.recordWriteFailure(err, true)
 			log.Error().Err(err).
 				Str("component", "metrics_store").
@@ -1549,24 +1784,28 @@ func (s *Store) writeBatch(metrics []bufferedMetric) {
 		if backoff > maxWriteRetryBackoff {
 			backoff = maxWriteRetryBackoff
 		}
-		time.Sleep(backoff)
+		if !s.sleepWriteBackoff(backoff) {
+			s.recordWriteFailure(context.Canceled, true)
+			return
+		}
 	}
 }
 
 // writeBatchOnce commits one metrics transaction. It reports retryable=true
 // when the failure was a transient lock so the caller can retry the whole
-// batch instead of dropping it. A non-retryable per-row insert error is logged
-// and skipped, preserving the batch's other rows.
-func (s *Store) writeBatchOnce(metrics []bufferedMetric) (bool, error) {
+// batch instead of dropping it. Non-retryable per-row insert errors are counted
+// and surfaced so a partially failed or all-failed batch is never reported as
+// unqualified healthy persistence.
+func (s *Store) writeBatchOnce(metrics []bufferedMetric) (retryable bool, written int, rowErrors int, firstRowErr error, err error) {
 	ctx, cancel := s.newWriteTxContext()
 	defer cancel()
 
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) || ctx.Err() != nil {
-			return false, fmt.Errorf("begin metrics transaction timed out: %w", err)
+			return false, 0, 0, nil, fmt.Errorf("begin metrics transaction timed out: %w", err)
 		}
-		return isRetryableWriteError(err), fmt.Errorf("begin metrics transaction: %w", err)
+		return isRetryableWriteError(err), 0, 0, nil, fmt.Errorf("begin metrics transaction: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
 
@@ -1581,22 +1820,27 @@ func (s *Store) writeBatchOnce(metrics []bufferedMetric) (bool, error) {
 	`)
 	if err != nil {
 		if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) || ctx.Err() != nil {
-			return false, fmt.Errorf("prepare metrics insert timed out: %w", err)
+			return false, 0, 0, nil, fmt.Errorf("prepare metrics insert timed out: %w", err)
 		}
-		return isRetryableWriteError(err), fmt.Errorf("prepare metrics insert: %w", err)
+		return isRetryableWriteError(err), 0, 0, nil, fmt.Errorf("prepare metrics insert: %w", err)
 	}
 	defer stmt.Close()
 
 	for _, m := range metrics {
 		_, err := stmt.ExecContext(ctx, m.resourceType, m.resourceID, m.metricType, m.value, m.timestamp.Unix(), string(m.tier))
 		if err == nil {
+			written++
 			continue
 		}
 		if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) || ctx.Err() != nil {
-			return false, fmt.Errorf("insert metric timed out: %w", err)
+			return false, 0, 0, nil, fmt.Errorf("insert metric timed out: %w", err)
 		}
 		if isRetryableWriteError(err) {
-			return true, fmt.Errorf("insert metric: %w", err)
+			return true, 0, 0, nil, fmt.Errorf("insert metric: %w", err)
+		}
+		rowErrors++
+		if firstRowErr == nil {
+			firstRowErr = err
 		}
 		log.Warn().Err(err).
 			Str("component", "metrics_store").
@@ -1608,13 +1852,17 @@ func (s *Store) writeBatchOnce(metrics []bufferedMetric) (bool, error) {
 			Msg("Failed to insert metric")
 	}
 
+	if written == 0 && rowErrors > 0 {
+		return false, 0, rowErrors, firstRowErr, fmt.Errorf("all %d metric inserts failed: %w", rowErrors, firstRowErr)
+	}
+
 	if err := tx.Commit(); err != nil {
 		if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) || ctx.Err() != nil {
-			return false, fmt.Errorf("commit metrics batch timed out: %w", err)
+			return false, 0, 0, nil, fmt.Errorf("commit metrics batch timed out: %w", err)
 		}
-		return isRetryableWriteError(err), fmt.Errorf("commit metrics batch: %w", err)
+		return isRetryableWriteError(err), 0, 0, nil, fmt.Errorf("commit metrics batch: %w", err)
 	}
-	return false, nil
+	return false, written, rowErrors, firstRowErr, nil
 }
 
 func coalesceMetricBatch(metrics []bufferedMetric) []bufferedMetric {
@@ -2917,8 +3165,14 @@ func rollupChunkWindow(bucketSize time.Duration) time.Duration {
 }
 
 func (s *Store) nextSourceRollupBucket(tier Tier, startBucket, cutoffBucket, bucketSecs int64) (int64, bool) {
+	if s.baseMaintContext().Err() != nil {
+		return 0, false
+	}
+	ctx, cancel := s.newMaintContext(maintenanceReadTimeout)
+	defer cancel()
+
 	var next sql.NullInt64
-	if err := s.db.QueryRow(`
+	if err := s.db.QueryRowContext(ctx, `
 		SELECT MIN(timestamp)
 		FROM metrics
 		WHERE tier = ? AND timestamp >= ? AND timestamp < ?
@@ -2937,7 +3191,13 @@ func (s *Store) nextSourceRollupBucket(tier Tier, startBucket, cutoffBucket, buc
 }
 
 func (s *Store) rollupTierWindow(fromTier, toTier Tier, bucketSecs, startTs, endTs int64) bool {
-	tx, err := s.db.Begin()
+	if s.baseMaintContext().Err() != nil {
+		return false
+	}
+	ctx, cancel := s.newMaintContext(maintenanceWriteTimeout)
+	defer cancel()
+
+	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		log.Error().Err(err).Str("tier", string(fromTier)).Msg("Failed to begin rollup transaction")
 		return false
@@ -2963,7 +3223,7 @@ func (s *Store) rollupTierWindow(fromTier, toTier Tier, bucketSecs, startTs, end
 	if s.clusteredMetrics.Load() {
 		query = clusteredMetricsRollupSQL
 	}
-	_, err = tx.Exec(query, params...)
+	_, err = tx.ExecContext(ctx, query, params...)
 	if err != nil {
 		log.Warn().Err(err).
 			Str("from", string(fromTier)).
@@ -2984,17 +3244,20 @@ func (s *Store) rollupTierWindow(fromTier, toTier Tier, bucketSecs, startTs, end
 
 // rollupCandidate aggregates a single resource/metric from one tier to another
 func (s *Store) rollupCandidate(resourceType, resourceID, metricType string, fromTier, toTier Tier, bucketSecs, startTs, endTs int64) {
-	if startTs >= endTs {
+	if startTs >= endTs || s.baseMaintContext().Err() != nil {
 		return
 	}
-	itx, err := s.db.Begin()
+	ctx, cancel := s.newMaintContext(maintenanceWriteTimeout)
+	defer cancel()
+
+	itx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return
 	}
 	defer func() { _ = itx.Rollback() }()
 
 	// Aggregate data into buckets
-	_, err = itx.Exec(`
+	_, err = itx.ExecContext(ctx, `
 		INSERT OR IGNORE INTO metrics (resource_type, resource_id, metric_type, value, min_value, max_value, timestamp, tier)
 		SELECT 
 			resource_type, 
@@ -3030,8 +3293,14 @@ func (s *Store) rollupCandidate(resourceType, resourceID, metricType string, fro
 }
 
 func (s *Store) getMetaInt(key string) (int64, bool) {
+	if s.baseMaintContext().Err() != nil {
+		return 0, false
+	}
+	ctx, cancel := s.newMaintContext(maintenanceReadTimeout)
+	defer cancel()
+
 	var value string
-	err := s.db.QueryRow(`SELECT value FROM metrics_meta WHERE key = ?`, key).Scan(&value)
+	err := s.db.QueryRowContext(ctx, `SELECT value FROM metrics_meta WHERE key = ?`, key).Scan(&value)
 	if err == sql.ErrNoRows {
 		return 0, false
 	}
@@ -3048,7 +3317,13 @@ func (s *Store) getMetaInt(key string) (int64, bool) {
 }
 
 func (s *Store) setMetaInt(key string, value int64) error {
-	_, err := s.db.Exec(`
+	if err := s.baseMaintContext().Err(); err != nil {
+		return err
+	}
+	ctx, cancel := s.newMaintContext(maintenanceReadTimeout)
+	defer cancel()
+
+	_, err := s.db.ExecContext(ctx, `
 		INSERT INTO metrics_meta (key, value)
 		VALUES (?, ?)
 		ON CONFLICT(key) DO UPDATE SET value = excluded.value
@@ -3057,8 +3332,14 @@ func (s *Store) setMetaInt(key string, value int64) error {
 }
 
 func (s *Store) getMaxTimestampForTier(tier Tier) (int64, bool) {
+	if s.baseMaintContext().Err() != nil {
+		return 0, false
+	}
+	ctx, cancel := s.newMaintContext(maintenanceReadTimeout)
+	defer cancel()
+
 	var maxTs sql.NullInt64
-	if err := s.db.QueryRow(`SELECT MAX(timestamp) FROM metrics WHERE tier = ?`, string(tier)).Scan(&maxTs); err != nil {
+	if err := s.db.QueryRowContext(ctx, `SELECT MAX(timestamp) FROM metrics WHERE tier = ?`, string(tier)).Scan(&maxTs); err != nil {
 		log.Warn().Err(err).Str("tier", string(tier)).Msg("Failed to read metrics max timestamp")
 		return 0, false
 	}
@@ -3114,8 +3395,13 @@ func (s *Store) runRetention() {
 	var totalDeleted int64
 	pruneFailed := false
 	for _, t := range tiers {
+		if s.baseMaintContext().Err() != nil {
+			return
+		}
 		cutoff := now.Add(-t.retention).Unix()
-		result, err := s.db.Exec(`DELETE FROM metrics WHERE tier = ? AND timestamp < ?`, string(t.tier), cutoff)
+		ctx, cancel := s.newMaintContext(maintenanceWriteTimeout)
+		result, err := s.db.ExecContext(ctx, `DELETE FROM metrics WHERE tier = ? AND timestamp < ?`, string(t.tier), cutoff)
+		cancel()
 		if err != nil {
 			pruneFailed = true
 			log.Warn().Err(err).Str("tier", string(t.tier)).Msg("Failed to prune metrics")
@@ -3157,8 +3443,14 @@ const maxReclaimPages = 50000
 // free pages over ~60MB of live data) even though row retention is working.
 // Draining proportionally to the freelist, capped, fixes that.
 func (s *Store) reclaimFreePages() {
+	if s.baseMaintContext().Err() != nil {
+		return
+	}
+	readCtx, readCancel := s.newMaintContext(maintenanceReadTimeout)
 	var freelist int64
-	if err := s.db.QueryRow(`PRAGMA freelist_count`).Scan(&freelist); err != nil {
+	err := s.db.QueryRowContext(readCtx, `PRAGMA freelist_count`).Scan(&freelist)
+	readCancel()
+	if err != nil {
 		log.Debug().Err(err).Msg("Failed to read freelist_count")
 		return
 	}
@@ -3171,12 +3463,19 @@ func (s *Store) reclaimFreePages() {
 	if pages > maxReclaimPages {
 		pages = maxReclaimPages
 	}
-	if _, err := s.db.Exec(fmt.Sprintf(`PRAGMA incremental_vacuum(%d)`, pages)); err != nil {
+	vacCtx, vacCancel := s.newMaintContext(maintenanceWriteTimeout)
+	if _, err := s.db.ExecContext(vacCtx, fmt.Sprintf(`PRAGMA incremental_vacuum(%d)`, pages)); err != nil {
 		log.Debug().Err(err).Msg("Incremental vacuum failed")
 	}
-	if _, err := s.db.Exec(`PRAGMA wal_checkpoint(TRUNCATE)`); err != nil {
+	vacCancel()
+	if s.baseMaintContext().Err() != nil {
+		return
+	}
+	chkCtx, chkCancel := s.newMaintContext(maintenanceWriteTimeout)
+	if _, err := s.db.ExecContext(chkCtx, `PRAGMA wal_checkpoint(TRUNCATE)`); err != nil {
 		log.Debug().Err(err).Msg("WAL checkpoint failed")
 	}
+	chkCancel()
 }
 
 // SetMaxOpenConns sets the maximum number of open connections to the database.
@@ -3185,32 +3484,82 @@ func (s *Store) SetMaxOpenConns(n int) {
 	s.db.SetMaxIdleConns(n)
 }
 
-// Close shuts down the store gracefully
+// Close shuts down the store gracefully within one shared shutdown deadline.
+// Maintenance operations are cancelled immediately, and any active or draining
+// write transaction is cancelled before the shutdown timer expires so Close
+// cannot leave a stuck writer unnoticed.
 func (s *Store) Close() error {
+	budget := s.shutdownTimeout()
+	writeDrainBudget := shutdownWriteTxTimeout
+	if budget <= writeDrainBudget {
+		writeDrainBudget = (budget * 4) / 5
+		if writeDrainBudget < 20*time.Millisecond {
+			writeDrainBudget = budget
+		}
+	}
+
 	s.stopOnce.Do(func() {
 		s.stopping.Store(true)
+		s.shutdownDeadlineNano.Store(time.Now().Add(writeDrainBudget).UnixNano())
+		if s.maintCancel != nil {
+			s.maintCancel()
+		}
 		close(s.stopCh)
+		if s.writeCancel != nil {
+			timer := time.AfterFunc(writeDrainBudget, s.writeCancel)
+			s.shutdownCancelMu.Lock()
+			s.shutdownCancelTimer = timer
+			s.shutdownCancelMu.Unlock()
+		}
 	})
 
-	// Wait for both the ingestion and maintenance workers to finish before
-	// closing the shared database pool.
-	shutdownTimer := time.NewTimer(5 * time.Second)
+	defer func() {
+		s.shutdownCancelMu.Lock()
+		if s.shutdownCancelTimer != nil {
+			s.shutdownCancelTimer.Stop()
+			s.shutdownCancelTimer = nil
+		}
+		s.shutdownCancelMu.Unlock()
+		if s.writeCancel != nil {
+			s.writeCancel()
+		}
+		if s.maintCancel != nil {
+			s.maintCancel()
+		}
+	}()
+
+	// Wait for ingestion, maintenance, and stall-watcher workers within one
+	// shared shutdown budget before closing the shared database pool.
+	shutdownTimer := time.NewTimer(budget)
 	defer shutdownTimer.Stop()
+
+	var shutdownErr error
 
 	select {
 	case <-s.doneCh:
 	case <-shutdownTimer.C:
+		if s.writeCancel != nil {
+			s.writeCancel()
+		}
 		log.Warn().Msg("Metrics store ingestion shutdown timed out")
-		return s.closeDatabases()
+		return errors.Join(fmt.Errorf("metrics store ingestion shutdown timed out"), s.closeDatabases())
 	}
 
 	select {
 	case <-s.maintenanceDoneCh:
 	case <-shutdownTimer.C:
 		log.Warn().Msg("Metrics store maintenance shutdown timed out")
+		shutdownErr = fmt.Errorf("metrics store maintenance shutdown timed out")
 	}
 
-	return s.closeDatabases()
+	if s.stallWatcherDoneCh != nil {
+		select {
+		case <-s.stallWatcherDoneCh:
+		case <-shutdownTimer.C:
+		}
+	}
+
+	return errors.Join(shutdownErr, s.closeDatabases())
 }
 
 func (s *Store) closeDatabases() error {
@@ -3305,9 +3654,208 @@ func (s *Store) Clear() error {
 	return nil
 }
 
+// IngestionHealth holds the zero-SQL health snapshot for the metrics ingestion
+// pipeline. Reading it never executes a SQLite query, so alerts and watchdogs
+// remain responsive even when SQLite connections are slow or blocked.
+type IngestionHealth struct {
+	TotalWrites               int64     `json:"totalWrites"`
+	BufferSize                int       `json:"bufferSize"`
+	WriteQueueDepth           int       `json:"writeQueueDepth"`
+	WriteQueueCapacity        int       `json:"writeQueueCapacity"`
+	DroppedBatches            int64     `json:"droppedBatches"`
+	WriteStalled              bool      `json:"writeStalled"`
+	WriteStallDurationSeconds float64   `json:"writeStallDurationSeconds,omitempty"`
+	ActiveWritePhase          string    `json:"activeWritePhase,omitempty"`
+	ConsecutiveWriteErrors    int64     `json:"consecutiveWriteErrors"`
+	LastWriteError            string    `json:"lastWriteError,omitempty"`
+	LastFlush                 time.Time `json:"lastFlush"`
+	LastRollup                time.Time `json:"lastRollup"`
+	LastRetention             time.Time `json:"lastRetention"`
+}
+
+// IngestionHealth returns the current ingestion health without querying SQLite.
+func (s *Store) IngestionHealth() IngestionHealth {
+	if s == nil {
+		return IngestionHealth{}
+	}
+	health := IngestionHealth{
+		TotalWrites:            s.totalWrites.Load(),
+		WriteQueueDepth:        len(s.writeCh),
+		WriteQueueCapacity:     cap(s.writeCh),
+		DroppedBatches:         s.droppedBatches.Load(),
+		ActiveWritePhase:       writePhaseName(s.activeWritePhase.Load()),
+		ConsecutiveWriteErrors: s.consecutiveWriteErrors.Load(),
+		LastWriteError:         s.lastWriteErrorText(),
+	}
+
+	if ns := s.lastWriteSuccessNano.Load(); ns > 0 {
+		health.LastFlush = time.Unix(0, ns).UTC()
+	}
+	if ns := s.lastRollupNano.Load(); ns > 0 {
+		health.LastRollup = time.Unix(0, ns).UTC()
+	}
+	if ns := s.lastRetentionNano.Load(); ns > 0 {
+		health.LastRetention = time.Unix(0, ns).UTC()
+	}
+
+	now := time.Now()
+	if stalledAt, stalled := s.IngestionStall(now, s.IngestionStallAfter()); stalled {
+		health.WriteStalled = true
+		if d := now.Sub(stalledAt); d > 0 {
+			health.WriteStallDurationSeconds = d.Seconds()
+		}
+	}
+
+	s.bufferMu.Lock()
+	health.BufferSize = len(s.buffer)
+	s.bufferMu.Unlock()
+
+	return health
+}
+
+func (s *Store) stallWatcher() {
+	defer close(s.stallWatcherDoneCh)
+
+	for {
+		interval := s.stallCheckInterval()
+		timer := time.NewTimer(interval)
+		select {
+		case <-s.stopCh:
+			timer.Stop()
+			return
+		case <-s.stallCheckResetCh:
+			timer.Stop()
+		case <-timer.C:
+			s.evaluateStallWatcher()
+		}
+	}
+}
+
+func (s *Store) setStallHook(fn func(stalled bool, health IngestionHealth, stacks string, truncated bool)) {
+	s.stallHookMu.Lock()
+	s.stallHook = fn
+	s.stallHookMu.Unlock()
+}
+
+func (s *Store) evaluateStallWatcher() {
+	if s == nil || s.stopping.Load() {
+		return
+	}
+	health := s.IngestionHealth()
+	if health.WriteStalled {
+		if !s.stallEpisodeLogged.CompareAndSwap(false, true) {
+			return
+		}
+		stacks, truncated := captureMetricsStallStacks(maxStallStackBytes)
+		event := log.Error().
+			Str("component", "metrics_store").
+			Str("action", "ingestion_stalled").
+			Str("active_write_phase", health.ActiveWritePhase).
+			Float64("stall_duration_seconds", health.WriteStallDurationSeconds).
+			Time("last_write_success", health.LastFlush).
+			Int("write_queue_depth", health.WriteQueueDepth).
+			Int("write_queue_capacity", health.WriteQueueCapacity).
+			Int64("dropped_batches", health.DroppedBatches).
+			Int64("consecutive_write_errors", health.ConsecutiveWriteErrors).
+			Str("last_write_error", health.LastWriteError).
+			Bool("stacks_truncated", truncated).
+			Str("goroutine_stacks", stacks)
+		if s.db != nil && s.db.DB != nil {
+			pool := s.db.DB.Stats()
+			event = event.
+				Int("db_open_conns", pool.OpenConnections).
+				Int("db_in_use", pool.InUse).
+				Int("db_idle", pool.Idle).
+				Int64("db_wait_count", pool.WaitCount).
+				Dur("db_wait_duration", pool.WaitDuration)
+		}
+		event.Msg("Metrics store ingestion stalled")
+
+		s.stallHookMu.Lock()
+		hook := s.stallHook
+		s.stallHookMu.Unlock()
+		if hook != nil {
+			hook(true, health, stacks, truncated)
+		}
+		return
+	}
+
+	if s.stallEpisodeLogged.CompareAndSwap(true, false) {
+		log.Info().
+			Str("component", "metrics_store").
+			Str("action", "ingestion_recovered").
+			Time("last_write_success", health.LastFlush).
+			Int64("total_writes", health.TotalWrites).
+			Int64("dropped_batches", health.DroppedBatches).
+			Msg("Metrics store ingestion recovered from stall")
+
+		s.stallHookMu.Lock()
+		hook := s.stallHook
+		s.stallHookMu.Unlock()
+		if hook != nil {
+			hook(false, health, "", false)
+		}
+	}
+}
+
+// captureMetricsStallStacks snapshots running goroutines and retains complete
+// goroutine blocks referencing the metrics store, database/sql, or the SQLite
+// driver (including their runtime, libc, and syscall frames). Both raw capture
+// and filtered output are strictly bounded.
+func captureMetricsStallStacks(maxBytes int) (string, bool) {
+	if maxBytes <= 0 {
+		maxBytes = maxStallStackBytes
+	}
+
+	rawTruncated := false
+	size := 64 * 1024
+	var raw []byte
+	for {
+		buf := make([]byte, size)
+		n := runtime.Stack(buf, true)
+		if n < len(buf) {
+			raw = buf[:n]
+			break
+		}
+		if size >= maxRawGoroutineStackBytes {
+			raw = buf[:n]
+			rawTruncated = true
+			break
+		}
+		size *= 2
+		if size > maxRawGoroutineStackBytes {
+			size = maxRawGoroutineStackBytes
+		}
+	}
+
+	filtered, outputTruncated := filterMetricsStallStacks(string(raw), maxBytes)
+	return filtered, rawTruncated || outputTruncated
+}
+
+func filterMetricsStallStacks(raw string, maxBytes int) (string, bool) {
+	if maxBytes <= 0 {
+		maxBytes = maxStallStackBytes
+	}
+	blocks := strings.Split(raw, "\n\n")
+	var kept []string
+	for _, block := range blocks {
+		if strings.Contains(block, "pkg/metrics") ||
+			strings.Contains(block, "database/sql") ||
+			strings.Contains(block, "modernc.org/sqlite") {
+			kept = append(kept, block)
+		}
+	}
+	joined := strings.Join(kept, "\n\n")
+	if len(joined) <= maxBytes {
+		return joined, false
+	}
+	return joined[:maxBytes], true
+}
+
 // Stats holds metrics store statistics
 type Stats struct {
 	DBSize                    int64     `json:"dbSize"`
+	CountsAvailable           bool      `json:"countsAvailable"`
 	RawCount                  int64     `json:"rawCount"`
 	MinuteCount               int64     `json:"minuteCount"`
 	HourlyCount               int64     `json:"hourlyCount"`
@@ -3319,6 +3867,7 @@ type Stats struct {
 	DroppedBatches            int64     `json:"droppedBatches"`
 	WriteStalled              bool      `json:"writeStalled"`
 	WriteStallDurationSeconds float64   `json:"writeStallDurationSeconds,omitempty"`
+	ActiveWritePhase          string    `json:"activeWritePhase,omitempty"`
 	ConsecutiveWriteErrors    int64     `json:"consecutiveWriteErrors"`
 	LastWriteError            string    `json:"lastWriteError,omitempty"`
 	LastFlush                 time.Time `json:"lastFlush"`
@@ -3326,68 +3875,65 @@ type Stats struct {
 	LastRetention             time.Time `json:"lastRetention"`
 }
 
-// GetStats returns storage statistics
+// GetStats returns storage statistics. Ingestion health fields come from the
+// zero-SQL snapshot and tier counts are queried with a short bounded timeout so
+// callers never hang on a slow statistics connection.
 func (s *Store) GetStats() Stats {
+	health := s.IngestionHealth()
 	stats := Stats{
-		TotalWrites:            s.totalWrites.Load(),
-		WriteQueueDepth:        len(s.writeCh),
-		WriteQueueCapacity:     cap(s.writeCh),
-		DroppedBatches:         s.droppedBatches.Load(),
-		ConsecutiveWriteErrors: s.consecutiveWriteErrors.Load(),
-		LastWriteError:         s.lastWriteErrorText(),
+		TotalWrites:               health.TotalWrites,
+		BufferSize:                health.BufferSize,
+		WriteQueueDepth:           health.WriteQueueDepth,
+		WriteQueueCapacity:        health.WriteQueueCapacity,
+		DroppedBatches:            health.DroppedBatches,
+		WriteStalled:              health.WriteStalled,
+		WriteStallDurationSeconds: health.WriteStallDurationSeconds,
+		ActiveWritePhase:          health.ActiveWritePhase,
+		ConsecutiveWriteErrors:    health.ConsecutiveWriteErrors,
+		LastWriteError:            health.LastWriteError,
+		LastFlush:                 health.LastFlush,
+		LastRollup:                health.LastRollup,
+		LastRetention:             health.LastRetention,
 	}
 
-	if ns := s.lastWriteSuccessNano.Load(); ns > 0 {
-		stats.LastFlush = time.Unix(0, ns).UTC()
-	}
-	if ns := s.lastRollupNano.Load(); ns > 0 {
-		stats.LastRollup = time.Unix(0, ns).UTC()
-	}
-	if ns := s.lastRetentionNano.Load(); ns > 0 {
-		stats.LastRetention = time.Unix(0, ns).UTC()
-	}
-
-	now := time.Now()
-	if stalledAt, stalled := s.IngestionStall(now, s.IngestionStallAfter()); stalled {
-		stats.WriteStalled = true
-		if d := now.Sub(stalledAt); d > 0 {
-			stats.WriteStallDurationSeconds = d.Seconds()
-		}
-	}
-
-	// Count by tier
+	// Count by tier with a short bounded context so GetStats never blocks
+	// indefinitely on SQLite.
 	if s.statsDB != nil {
-		rows, err := s.statsDB.Query(`SELECT tier, COUNT(*) FROM metrics GROUP BY tier`)
+		ctx, cancel := context.WithTimeout(s.baseMaintContext(), statsCountQueryTimeout)
+		rows, err := s.statsDB.QueryContext(ctx, `SELECT tier, COUNT(*) FROM metrics GROUP BY tier`)
 		if err == nil {
-			defer rows.Close()
+			scanFailed := false
 			for rows.Next() {
 				var tier string
 				var count int64
-				if err := rows.Scan(&tier, &count); err == nil {
-					switch tier {
-					case "raw":
-						stats.RawCount = count
-					case "minute":
-						stats.MinuteCount = count
-					case "hourly":
-						stats.HourlyCount = count
-					case "daily":
-						stats.DailyCount = count
-					}
+				if scanErr := rows.Scan(&tier, &count); scanErr != nil {
+					scanFailed = true
+					break
+				}
+				switch tier {
+				case "raw":
+					stats.RawCount = count
+				case "minute":
+					stats.MinuteCount = count
+				case "hourly":
+					stats.HourlyCount = count
+				case "daily":
+					stats.DailyCount = count
 				}
 			}
+			rowsErr := rows.Err()
+			_ = rows.Close()
+			if !scanFailed && rowsErr == nil {
+				stats.CountsAvailable = true
+			}
 		}
+		cancel()
 	}
 
 	// Get database size
 	if fi, err := os.Stat(s.config.DBPath); err == nil {
 		stats.DBSize = fi.Size()
 	}
-
-	// Get buffer size
-	s.bufferMu.Lock()
-	stats.BufferSize = len(s.buffer)
-	s.bufferMu.Unlock()
 
 	return stats
 }
