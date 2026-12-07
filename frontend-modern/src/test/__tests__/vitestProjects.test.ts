@@ -345,4 +345,94 @@ describe('vitest project partitioning and conditional setup helpers', () => {
     expect(jsdomSharedFiles).toEqual([]);
     expect(jsdomSolidSharedFiles).toEqual(['src/components/__tests__/Badge.test.tsx']);
   });
+
+  it('ignores lexically shadowed local DOM-global names while catching real global reads and globalThis access', () => {
+    const root = createFixtureRoot({
+      'src/utils/shadowed.ts': [
+        'export function describeWindow(seconds?: number): string {',
+        '  const window = seconds ?? 0;',
+        '  return window > 0 ? `${window}s` : "now";',
+        '}',
+        'export function formatNode(node: string): string {',
+        '  return node.trim();',
+        '}',
+        'export function readBeforeShadow(): number {',
+        '  const window = globalThis.window.innerWidth;',
+        '  return window;',
+        '}',
+        'export function readWindowInInit(): number {',
+        '  const width = window.innerWidth;',
+        '  return width;',
+        '}',
+        'export function shadowOwnInit(): number {',
+        '  const window = window.innerWidth;',
+        '  return window;',
+        '}',
+      ].join('\n'),
+      'src/utils/__tests__/shadowedLocal.test.ts':
+        "import { describeWindow, formatNode } from '@/utils/shadowed';\nexport const out = [describeWindow(30), formatNode(' a ')];\n",
+      'src/utils/__tests__/globalThisRead.test.ts':
+        "import { readBeforeShadow } from '@/utils/shadowed';\nexport const out = readBeforeShadow();\n",
+      'src/utils/__tests__/realWindowRead.test.ts':
+        "import { readWindowInInit } from '@/utils/shadowed';\nexport const out = readWindowInInit();\n",
+      'src/utils/__tests__/shadowOwnInit.test.ts':
+        "import { shadowOwnInit } from '@/utils/shadowed';\nexport const out = shadowOwnInit();\n",
+    });
+
+    const { nodeFiles } = partitionVitestFiles(root);
+    expect(nodeFiles).toEqual(['src/utils/__tests__/shadowedLocal.test.ts']);
+  });
+
+  it('shares read-only temperature and self-cleaning relativeTimeClock deps while isolating temperatureStore mutations', () => {
+    const root = createFixtureRoot({
+      'src/utils/localStorage.ts':
+        'export const STORAGE_KEYS = { TEMPERATURE_UNIT: "temp" };\nexport const read = () => localStorage.getItem("temp");\n',
+      'src/utils/temperature.ts': [
+        'import { createRoot, createSignal } from "solid-js";',
+        'import { STORAGE_KEYS } from "./localStorage";',
+        'export const temperatureStore = createRoot(() => { const [unit, setUnit] = createSignal("celsius"); return { unit, setUnit }; });',
+        'export const formatTemperature = (c: number) => `${c}°C (${STORAGE_KEYS.TEMPERATURE_UNIT})`;',
+      ].join('\n'),
+      'src/utils/relativeTimeClock.ts': [
+        'import { createSignal, onCleanup } from "solid-js";',
+        'const [tick] = createSignal(0);',
+        'export const useRelativeTimeNow = () => { onCleanup(() => {}); return () => tick(); };',
+      ].join('\n'),
+      'src/utils/tempPanel.ts': [
+        'import { temperatureStore } from "./temperature";',
+        'export const switchUnit = () => temperatureStore.setUnit("fahrenheit");',
+      ].join('\n'),
+      'src/utils/__tests__/readOnlyTemp.test.ts':
+        "import { formatTemperature } from '@/utils/temperature';\nexport const out = formatTemperature(42);\n",
+      'src/utils/__tests__/mutatesTemp.test.ts':
+        "import { temperatureStore } from '@/utils/temperature';\ntemperatureStore.setUnit('fahrenheit');\n",
+      'src/utils/__tests__/callsTempMutator.test.ts':
+        "import { switchUnit } from '@/utils/tempPanel';\nexport const out = switchUnit;\n",
+      'src/components/TempBadge.tsx': [
+        'import { formatTemperature } from "@/utils/temperature";',
+        'import { useRelativeTimeNow } from "@/utils/relativeTimeClock";',
+        'export function TempBadge() { const now = useRelativeTimeNow(); return <span>{formatTemperature(now())}</span>; }',
+      ].join('\n'),
+      'src/components/__tests__/TempBadge.test.tsx': [
+        'import { render, screen } from "@solidjs/testing-library";',
+        'import { TempBadge } from "../TempBadge";',
+        'export const check = () => { render(() => <TempBadge />); return screen.getByText(/°C/); };',
+      ].join('\n'),
+      'src/components/__tests__/TempBadgeMutates.test.tsx': [
+        'import { render } from "@solidjs/testing-library";',
+        'import { temperatureStore } from "@/utils/temperature";',
+        'import { TempBadge } from "../TempBadge";',
+        'export const check = () => { temperatureStore.setUnit("fahrenheit"); render(() => <TempBadge />); };',
+      ].join('\n'),
+    });
+
+    const { nodeSharedFiles, nodeIsolatedFiles, jsdomSolidSharedFiles } =
+      partitionVitestFiles(root);
+    expect(nodeSharedFiles).toEqual(['src/utils/__tests__/readOnlyTemp.test.ts']);
+    expect(nodeIsolatedFiles).toEqual([
+      'src/utils/__tests__/callsTempMutator.test.ts',
+      'src/utils/__tests__/mutatesTemp.test.ts',
+    ]);
+    expect(jsdomSolidSharedFiles).toEqual(['src/components/__tests__/TempBadge.test.tsx']);
+  });
 });
