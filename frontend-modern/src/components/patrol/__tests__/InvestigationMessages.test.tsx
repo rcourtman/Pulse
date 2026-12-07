@@ -332,4 +332,30 @@ describe('InvestigationMessages', () => {
     expect(screen.queryByText('completed')).not.toBeInTheDocument();
     expect(screen.queryByText('failed')).not.toBeInTheDocument();
   });
+
+  it('exposes role=status while loading and makes the transcript container keyboard-scrollable', async () => {
+    let finishRead: (value: unknown) => void = () => {};
+    getMessages.mockReturnValue(
+      new Promise((resolve) => {
+        finishRead = resolve;
+      }),
+    );
+
+    render(() => <InvestigationMessages findingId="finding-a11y" />);
+    expect(await screen.findByRole('status')).toHaveTextContent('Loading messages...');
+
+    finishRead({
+      messages: [
+        {
+          id: 'a11y-1',
+          role: 'assistant',
+          content: 'Verified journald errors.',
+          timestamp: '1',
+        },
+      ],
+    });
+    expect(await screen.findByText('Verified journald errors.')).toBeVisible();
+    const transcript = screen.getByLabelText('Investigation messages');
+    expect(transcript).toHaveAttribute('tabindex', '0');
+  });
 });

@@ -13,7 +13,8 @@
 import { Component, createSignal, createEffect, Show, For, createMemo } from 'solid-js';
 import { useLocation } from '@solidjs/router';
 import { Card } from '@/components/shared/Card';
-import { ButtonLink } from '@/components/shared/Button';
+import { Button, ButtonLink } from '@/components/shared/Button';
+import { InlineNotice } from '@/components/shared/InlineNotice';
 import { PATROL_SUPPRESSION_RULES_PATH } from '@/features/patrol/PatrolSuppressionRules';
 import { FormSelect } from '@/components/shared/FormSelect';
 import { LoadingSpinner } from '@/components/shared/LoadingSpinner';
@@ -619,7 +620,11 @@ export const FindingsPanel: Component<FindingsPanelProps> = (props) => {
     if (!target) {
       return;
     }
-    target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    const prefersReducedMotion =
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    target.scrollIntoView({ behavior: prefersReducedMotion ? 'auto' : 'smooth', block: 'start' });
     setExpandedId(targetId.replace('finding-', ''));
     setLastHashScrolled(hash);
   };
@@ -910,7 +915,7 @@ export const FindingsPanel: Component<FindingsPanelProps> = (props) => {
       getFindingPatrolWorkflowPresentation(
         finding,
         aiIntelligenceStore.patrolPendingApprovals,
-        Date.now(),
+        now(),
         aiIntelligenceStore.approvalsReadState,
       );
     const patrolActionableState = () =>
@@ -1121,7 +1126,12 @@ export const FindingsPanel: Component<FindingsPanelProps> = (props) => {
                   >
                     <Show
                       when={finding.investigationStatus === 'running'}
-                      fallback={<span class="h-2 w-2 rounded-full bg-current animate-pulse" />}
+                      fallback={
+                        <span
+                          class="h-2 w-2 rounded-full bg-current motion-safe:animate-pulse"
+                          aria-hidden="true"
+                        />
+                      }
                     >
                       <LoadingSpinner size="xs" />
                     </Show>
@@ -1187,7 +1197,7 @@ export const FindingsPanel: Component<FindingsPanelProps> = (props) => {
                 {recency.label} {formatTime(recency.timestamp)}
               </Show>
               <Show when={finding.status === 'resolved' && finding.resolvedAt}>
-                <span class="ml-2 text-green-600 dark:text-green-400">
+                <span class="ml-2 text-emerald-700 dark:text-emerald-300">
                   {' · '}
                   {getResolutionReason(finding)}
                 </span>
@@ -1211,7 +1221,7 @@ export const FindingsPanel: Component<FindingsPanelProps> = (props) => {
                 })()}
               >
                 <span
-                  class="ml-2 text-blue-600 dark:text-blue-400"
+                  class="ml-2 text-blue-700 dark:text-blue-300"
                   title="Auto-suppressed by Pulse based on operator-set state for this resource."
                 >
                   {' · '}auto:{' '}
@@ -1226,7 +1236,7 @@ export const FindingsPanel: Component<FindingsPanelProps> = (props) => {
                 )}
               >
                 {(reminder) => (
-                  <span class="ml-2 text-amber-600 dark:text-amber-400" title={reminder().title}>
+                  <span class="ml-2 text-amber-700 dark:text-amber-300" title={reminder().title}>
                     {' · '}
                     {reminder().label}
                   </span>
@@ -1234,7 +1244,7 @@ export const FindingsPanel: Component<FindingsPanelProps> = (props) => {
               </Show>
               <Show when={getFindingSnoozePresentation(finding, now())}>
                 {(snooze) => (
-                  <span class="ml-2 text-blue-500 dark:text-blue-400" title={snooze().title}>
+                  <span class="ml-2 text-blue-700 dark:text-blue-300" title={snooze().title}>
                     {' · '}
                     {snooze().label}
                   </span>
@@ -1268,7 +1278,7 @@ export const FindingsPanel: Component<FindingsPanelProps> = (props) => {
                 <button
                   type="button"
                   onClick={toggleExpanded}
-                  class="rounded-sm bg-amber-600 px-2 py-1 text-xs font-semibold text-white transition-colors hover:bg-amber-700"
+                  class="inline-flex min-h-11 items-center rounded-sm bg-amber-700 px-2.5 py-1 text-xs font-semibold text-white transition-colors hover:bg-amber-800 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-1 sm:min-h-0 dark:focus-visible:ring-offset-surface"
                   classList={{
                     'max-w-28': aiIntelligenceStore.approvalsReadState !== 'ready',
                     'whitespace-normal': aiIntelligenceStore.approvalsReadState !== 'ready',
@@ -1284,7 +1294,7 @@ export const FindingsPanel: Component<FindingsPanelProps> = (props) => {
                 <a
                   href={action().href}
                   onClick={(e) => e.stopPropagation()}
-                  class="inline-flex items-center rounded-sm bg-blue-600 px-2 py-1 text-xs font-semibold text-white transition-colors hover:bg-blue-700"
+                  class="inline-flex min-h-11 items-center rounded-sm bg-blue-600 px-2 py-1 text-xs font-semibold text-white transition-colors hover:bg-blue-700 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-1 sm:min-h-0 dark:focus-visible:ring-offset-surface"
                 >
                   {action().label}
                 </a>
@@ -1295,11 +1305,18 @@ export const FindingsPanel: Component<FindingsPanelProps> = (props) => {
                 <button
                   type="button"
                   onClick={(e) => handleAcknowledge(finding, e)}
-                  class="p-1 text-slate-400 hover:text-muted"
+                  class="inline-flex min-h-11 min-w-11 items-center justify-center rounded-sm p-1.5 text-muted transition-colors hover:bg-surface-hover hover:text-base-content focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-50 sm:min-h-0 sm:min-w-0"
+                  aria-label={`Acknowledge ${title.label}`}
                   title="Acknowledge"
                   disabled={actionLoading() === finding.id}
                 >
-                  <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <svg
+                    class="w-4 h-4"
+                    fill="none"
+                    stroke="currentColor"
+                    viewBox="0 0 24 24"
+                    aria-hidden="true"
+                  >
                     <path
                       stroke-linecap="round"
                       stroke-linejoin="round"
@@ -1313,11 +1330,18 @@ export const FindingsPanel: Component<FindingsPanelProps> = (props) => {
                 <button
                   type="button"
                   onClick={(e) => handleSnooze(finding, 24, e)}
-                  class="p-1 text-slate-400 hover:text-muted"
+                  class="inline-flex min-h-11 min-w-11 items-center justify-center rounded-sm p-1.5 text-muted transition-colors hover:bg-surface-hover hover:text-base-content focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-50 sm:min-h-0 sm:min-w-0"
+                  aria-label={`Snooze ${title.label} for 24 hours`}
                   title="Snooze 24h"
                   disabled={actionLoading() === finding.id}
                 >
-                  <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <svg
+                    class="w-4 h-4"
+                    fill="none"
+                    stroke="currentColor"
+                    viewBox="0 0 24 24"
+                    aria-hidden="true"
+                  >
                     <path
                       stroke-linecap="round"
                       stroke-linejoin="round"
@@ -1331,11 +1355,18 @@ export const FindingsPanel: Component<FindingsPanelProps> = (props) => {
                 <button
                   type="button"
                   onClick={(e) => handleStartDismiss(finding, 'will_fix_later', e)}
-                  class="p-1 text-slate-400 hover:text-muted"
+                  class="inline-flex min-h-11 min-w-11 items-center justify-center rounded-sm p-1.5 text-muted transition-colors hover:bg-surface-hover hover:text-base-content focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-50 sm:min-h-0 sm:min-w-0"
+                  aria-label={`Dismiss ${title.label}`}
                   title="Dismiss"
                   disabled={actionLoading() === finding.id}
                 >
-                  <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <svg
+                    class="w-4 h-4"
+                    fill="none"
+                    stroke="currentColor"
+                    viewBox="0 0 24 24"
+                    aria-hidden="true"
+                  >
                     <path
                       stroke-linecap="round"
                       stroke-linejoin="round"
@@ -1535,7 +1566,7 @@ export const FindingsPanel: Component<FindingsPanelProps> = (props) => {
                 class="mt-3 rounded-sm border border-border-subtle"
                 data-testid="patrol-finding-first-look"
               >
-                <summary class="cursor-pointer px-2 py-1.5 text-xs font-medium text-muted">
+                <summary class="flex min-h-11 cursor-pointer items-center rounded-sm px-2 py-1.5 text-xs font-medium text-muted focus:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500 sm:min-h-0">
                   First look, before the investigation
                 </summary>
                 <div class="border-t border-border-subtle px-2 py-2">{firstLook()}</div>
@@ -1653,7 +1684,7 @@ export const FindingsPanel: Component<FindingsPanelProps> = (props) => {
               <button
                 type="button"
                 onClick={(e) => handleSaveNote(finding, e)}
-                class="px-3 py-1 text-xs font-medium rounded-sm bg-blue-600 hover:bg-blue-700 text-white disabled:opacity-50"
+                class="inline-flex min-h-11 items-center rounded-sm bg-blue-600 px-3 py-1 text-xs font-medium text-white hover:bg-blue-700 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-50 sm:min-h-0"
                 disabled={actionLoading() === finding.id}
               >
                 Save
@@ -1661,7 +1692,7 @@ export const FindingsPanel: Component<FindingsPanelProps> = (props) => {
               <button
                 type="button"
                 onClick={handleCancelNote}
-                class="px-3 py-1 text-xs font-medium rounded-sm border border-border hover:bg-surface-hover"
+                class="inline-flex min-h-11 items-center rounded-sm border border-border px-3 py-1 text-xs font-medium text-base-content hover:bg-surface-hover focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0"
               >
                 Cancel
               </button>
@@ -1675,6 +1706,7 @@ export const FindingsPanel: Component<FindingsPanelProps> = (props) => {
               fill="none"
               stroke="currentColor"
               viewBox="0 0 24 24"
+              aria-hidden="true"
             >
               <path
                 stroke-linecap="round"
@@ -1687,10 +1719,17 @@ export const FindingsPanel: Component<FindingsPanelProps> = (props) => {
             <button
               type="button"
               onClick={(e) => handleStartEditNote(finding, e)}
-              class="p-1 hover:text-base-content shrink-0"
+              class="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-sm p-1.5 text-muted transition-colors hover:bg-surface-hover hover:text-base-content focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0 sm:min-w-0"
+              aria-label={`Edit note for ${getFindingTitlePresentation(finding).label}`}
               title="Edit note"
             >
-              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <svg
+                class="w-3.5 h-3.5"
+                fill="none"
+                stroke="currentColor"
+                viewBox="0 0 24 24"
+                aria-hidden="true"
+              >
                 <path
                   stroke-linecap="round"
                   stroke-linejoin="round"
@@ -1711,7 +1750,7 @@ export const FindingsPanel: Component<FindingsPanelProps> = (props) => {
               <a
                 href={action().href}
                 onClick={(e) => e.stopPropagation()}
-                class="inline-flex items-center gap-1 rounded-sm bg-blue-600 px-3 py-1.5 font-semibold text-white transition-colors hover:bg-blue-700"
+                class="inline-flex min-h-11 items-center gap-1 rounded-sm bg-blue-600 px-3 py-1.5 font-semibold text-white transition-colors hover:bg-blue-700 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-1 sm:min-h-0 dark:focus-visible:ring-offset-surface"
               >
                 {action().label}
               </a>
@@ -1733,7 +1772,7 @@ export const FindingsPanel: Component<FindingsPanelProps> = (props) => {
               type="button"
               onClick={(e) => handleInvestigate(finding, e)}
               disabled={actionLoading() === finding.id}
-              class="inline-flex items-center gap-1 rounded-sm bg-blue-600 px-3 py-1.5 font-semibold text-white transition-colors hover:bg-blue-700 disabled:opacity-50"
+              class="inline-flex min-h-11 items-center gap-1 rounded-sm bg-blue-600 px-3 py-1.5 font-semibold text-white transition-colors hover:bg-blue-700 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-1 disabled:opacity-50 sm:min-h-0 dark:focus-visible:ring-offset-surface"
               title="Have Patrol investigate this finding"
             >
               {actionLoading() === finding.id ? 'Investigating…' : 'Investigate'}
@@ -1761,7 +1800,7 @@ export const FindingsPanel: Component<FindingsPanelProps> = (props) => {
                   props.onPatrolModeNudgeAction?.();
                 }}
                 disabled={props.patrolModeNudgeBusy}
-                class="inline-flex items-center gap-1 rounded-sm bg-blue-600 px-3 py-1.5 font-semibold text-white transition-colors hover:bg-blue-700 disabled:opacity-50"
+                class="inline-flex min-h-11 items-center gap-1 rounded-sm bg-blue-600 px-3 py-1.5 font-semibold text-white transition-colors hover:bg-blue-700 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-1 disabled:opacity-50 sm:min-h-0 dark:focus-visible:ring-offset-surface"
                 title="Switch Patrol to Ask first so it can investigate and prepare fixes for your approval"
               >
                 {props.patrolModeNudgeBusy ? 'Switching…' : modeNudge!.actionLabel}
@@ -1776,7 +1815,7 @@ export const FindingsPanel: Component<FindingsPanelProps> = (props) => {
               onClick={(e) => e.stopPropagation()}
               onToggle={(event) => setManageOpenId(event.currentTarget.open ? finding.id : null)}
             >
-              <summary class="list-none cursor-pointer rounded-sm border border-border bg-surface px-3 py-1.5 font-medium text-base-content hover:bg-surface-hover focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500">
+              <summary class="inline-flex min-h-11 list-none cursor-pointer items-center rounded-sm border border-border bg-surface px-3 py-1.5 font-medium text-base-content hover:bg-surface-hover focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0">
                 Resolve or dismiss
               </summary>
               <div class="mt-1 flex min-w-48 flex-col gap-1 rounded-sm border border-border bg-surface p-1 shadow-xs">
@@ -1784,7 +1823,7 @@ export const FindingsPanel: Component<FindingsPanelProps> = (props) => {
                   <button
                     type="button"
                     onClick={(e) => handleStartEditNote(finding, e)}
-                    class="rounded-sm px-2 py-1 text-left hover:bg-surface-hover"
+                    class="flex min-h-11 items-center rounded-sm px-2 py-1 text-left hover:bg-surface-hover focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0"
                   >
                     Add Note
                   </button>
@@ -1792,7 +1831,7 @@ export const FindingsPanel: Component<FindingsPanelProps> = (props) => {
                 <button
                   type="button"
                   onClick={(e) => handleCopyFindingSummary(finding, e)}
-                  class="rounded-sm px-2 py-1 text-left hover:bg-surface-hover"
+                  class="flex min-h-11 items-center rounded-sm px-2 py-1 text-left hover:bg-surface-hover focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0"
                 >
                   Copy summary
                 </button>
@@ -1801,7 +1840,7 @@ export const FindingsPanel: Component<FindingsPanelProps> = (props) => {
                     <button
                       type="button"
                       onClick={(e) => handleAcknowledge(finding, e)}
-                      class="rounded-sm px-2 py-1 text-left hover:bg-surface-hover disabled:opacity-50"
+                      class="flex min-h-11 items-center rounded-sm px-2 py-1 text-left hover:bg-surface-hover focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-50 sm:min-h-0"
                       disabled={actionLoading() === finding.id}
                     >
                       Acknowledge
@@ -1811,7 +1850,7 @@ export const FindingsPanel: Component<FindingsPanelProps> = (props) => {
                     <button
                       type="button"
                       onClick={(e) => handleResolve(finding, e)}
-                      class="rounded-sm px-2 py-1 text-left text-emerald-700 hover:bg-emerald-50 disabled:opacity-50 dark:text-emerald-300 dark:hover:bg-emerald-900/25"
+                      class="flex min-h-11 items-center rounded-sm px-2 py-1 text-left text-emerald-700 hover:bg-emerald-50 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-50 sm:min-h-0 dark:text-emerald-300 dark:hover:bg-emerald-900/25"
                       disabled={actionLoading() === finding.id}
                     >
                       Mark resolved
@@ -1821,7 +1860,7 @@ export const FindingsPanel: Component<FindingsPanelProps> = (props) => {
                     <button
                       type="button"
                       onClick={(e) => handleSnooze(finding, 1, e)}
-                      class="rounded-sm px-2 py-1 text-left hover:bg-surface-hover disabled:opacity-50"
+                      class="flex min-h-11 items-center rounded-sm px-2 py-1 text-left hover:bg-surface-hover focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-50 sm:min-h-0"
                       disabled={actionLoading() === finding.id}
                     >
                       Snooze 1h
@@ -1829,7 +1868,7 @@ export const FindingsPanel: Component<FindingsPanelProps> = (props) => {
                     <button
                       type="button"
                       onClick={(e) => handleSnooze(finding, 24, e)}
-                      class="rounded-sm px-2 py-1 text-left hover:bg-surface-hover disabled:opacity-50"
+                      class="flex min-h-11 items-center rounded-sm px-2 py-1 text-left hover:bg-surface-hover focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-50 sm:min-h-0"
                       disabled={actionLoading() === finding.id}
                     >
                       Snooze 24h
@@ -1837,7 +1876,7 @@ export const FindingsPanel: Component<FindingsPanelProps> = (props) => {
                     <button
                       type="button"
                       onClick={(e) => handleSnooze(finding, 168, e)}
-                      class="rounded-sm px-2 py-1 text-left hover:bg-surface-hover disabled:opacity-50"
+                      class="flex min-h-11 items-center rounded-sm px-2 py-1 text-left hover:bg-surface-hover focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-50 sm:min-h-0"
                       disabled={actionLoading() === finding.id}
                     >
                       Snooze 7d
@@ -1847,7 +1886,7 @@ export const FindingsPanel: Component<FindingsPanelProps> = (props) => {
                     <button
                       type="button"
                       onClick={(e) => handleStartDismiss(finding, 'not_an_issue', e)}
-                      class="rounded-sm px-2 py-1 text-left text-red-600 hover:bg-red-50 disabled:opacity-50 dark:text-red-400 dark:hover:bg-red-900/25"
+                      class="flex min-h-11 items-center rounded-sm px-2 py-1 text-left text-red-700 hover:bg-red-50 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-50 sm:min-h-0 dark:text-red-300 dark:hover:bg-red-900/25"
                       disabled={actionLoading() === finding.id}
                     >
                       Dismiss: Not an issue
@@ -1855,7 +1894,7 @@ export const FindingsPanel: Component<FindingsPanelProps> = (props) => {
                     <button
                       type="button"
                       onClick={(e) => handleStartDismiss(finding, 'expected_behavior', e)}
-                      class="rounded-sm px-2 py-1 text-left hover:bg-surface-hover disabled:opacity-50"
+                      class="flex min-h-11 items-center rounded-sm px-2 py-1 text-left hover:bg-surface-hover focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-50 sm:min-h-0"
                       disabled={actionLoading() === finding.id}
                     >
                       Remember as expected
@@ -1863,7 +1902,7 @@ export const FindingsPanel: Component<FindingsPanelProps> = (props) => {
                     <button
                       type="button"
                       onClick={(e) => handleStartDismiss(finding, 'will_fix_later', e)}
-                      class="rounded-sm px-2 py-1 text-left hover:bg-surface-hover disabled:opacity-50"
+                      class="flex min-h-11 items-center rounded-sm px-2 py-1 text-left hover:bg-surface-hover focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-50 sm:min-h-0"
                       disabled={actionLoading() === finding.id}
                     >
                       Dismiss: Later
@@ -1871,7 +1910,7 @@ export const FindingsPanel: Component<FindingsPanelProps> = (props) => {
                     <button
                       type="button"
                       onClick={(e) => handleStartCreateRule(finding, e)}
-                      class="rounded-sm px-2 py-1 text-left hover:bg-surface-hover disabled:opacity-50"
+                      class="flex min-h-11 items-center rounded-sm px-2 py-1 text-left hover:bg-surface-hover focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-50 sm:min-h-0"
                       disabled={
                         actionLoading() === finding.id ||
                         !getFindingSuppressionRuleScope(finding).canCreate
@@ -1890,7 +1929,7 @@ export const FindingsPanel: Component<FindingsPanelProps> = (props) => {
                   <button
                     type="button"
                     onClick={(e) => handleReopen(finding, e)}
-                    class="rounded-sm px-2 py-1 text-left text-blue-700 hover:bg-blue-50 disabled:opacity-50 dark:text-blue-300 dark:hover:bg-blue-900/25"
+                    class="flex min-h-11 items-center rounded-sm px-2 py-1 text-left text-blue-700 hover:bg-blue-50 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-50 sm:min-h-0 dark:text-blue-300 dark:hover:bg-blue-900/25"
                     disabled={actionLoading() === finding.id}
                   >
                     Reopen finding
@@ -1942,7 +1981,7 @@ export const FindingsPanel: Component<FindingsPanelProps> = (props) => {
               <button
                 type="button"
                 onClick={(e) => handleConfirmCreateRule(finding, e)}
-                class="px-3 py-1 text-xs font-medium rounded-sm bg-blue-600 hover:bg-blue-700 text-white disabled:opacity-50"
+                class="inline-flex min-h-11 items-center rounded-sm bg-blue-600 px-3 py-1 text-xs font-medium text-white hover:bg-blue-700 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-50 sm:min-h-0"
                 disabled={actionLoading() === finding.id || !createRuleDescription().trim()}
               >
                 Create rule
@@ -1950,7 +1989,7 @@ export const FindingsPanel: Component<FindingsPanelProps> = (props) => {
               <button
                 type="button"
                 onClick={handleCancelCreateRule}
-                class="px-3 py-1 text-xs font-medium rounded-sm border border-border hover:bg-surface-hover"
+                class="inline-flex min-h-11 items-center rounded-sm border border-border px-3 py-1 text-xs font-medium text-base-content hover:bg-surface-hover focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0"
               >
                 Cancel
               </button>
@@ -2021,14 +2060,14 @@ export const FindingsPanel: Component<FindingsPanelProps> = (props) => {
                 type="button"
                 onClick={(e) => handleConfirmDismiss(finding.id, e)}
                 disabled={actionLoading() === finding.id}
-                class="px-2.5 py-1 text-xs font-medium text-white bg-red-600 hover:bg-red-700 disabled:bg-red-400 rounded-sm transition-colors"
+                class="inline-flex min-h-11 items-center rounded-sm bg-red-600 px-2.5 py-1 text-xs font-medium text-white transition-colors hover:bg-red-700 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 disabled:bg-red-400 sm:min-h-0"
               >
                 Confirm Dismiss
               </button>
               <button
                 type="button"
                 onClick={handleCancelDismiss}
-                class="px-2.5 py-1 text-xs font-medium text-muted hover:bg-surface-hover rounded-sm transition-colors"
+                class="inline-flex min-h-11 items-center rounded-sm border border-border px-2.5 py-1 text-xs font-medium text-base-content transition-colors hover:bg-surface-hover focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0"
               >
                 Cancel
               </button>
@@ -2095,14 +2134,36 @@ export const FindingsPanel: Component<FindingsPanelProps> = (props) => {
 
       {/* Loading/Error states */}
       <Show when={shouldShowLoadingState()}>
-        <div class="p-4 text-sm text-muted flex items-center gap-2">
+        <div role="status" class="p-4 text-sm text-muted flex items-center gap-2">
           <LoadingSpinner size="md" />
           Loading findings...
         </div>
       </Show>
 
       <Show when={sourceFindingsError() && !sourceFindingsLoading()}>
-        <div class="p-4 text-sm text-red-600 dark:text-red-400">{sourceFindingsError()}</div>
+        <InlineNotice tone="danger" role="alert" data-testid="findings-load-error">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <span class="min-w-0 flex-1">{sourceFindingsError()}</span>
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              class="min-h-11 shrink-0 sm:min-h-0"
+              onClick={() => {
+                if (isPatrolFindingsSource()) {
+                  const f = filter();
+                  void aiIntelligenceStore.loadPatrolFindings(
+                    f === 'resolved' || f === 'all' ? { includeResolved: true } : undefined,
+                  );
+                } else {
+                  void aiIntelligenceStore.loadFindings();
+                }
+              }}
+            >
+              Retry
+            </Button>
+          </div>
+        </InlineNotice>
       </Show>
 
       <Show when={!shouldShowLoadingState()}>
@@ -2169,6 +2230,25 @@ export const FindingsPanel: Component<FindingsPanelProps> = (props) => {
                     }
                   >
                     {emptyStateCopy().title}
+                  </Show>
+                  <Show
+                    when={
+                      filter() !== 'active' &&
+                      props.runSnapshot === undefined &&
+                      props.showControls !== false
+                    }
+                  >
+                    <div class="mt-3 flex justify-center">
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="sm"
+                        class="min-h-11 sm:min-h-0"
+                        onClick={() => setFilter('active')}
+                      >
+                        Show active findings
+                      </Button>
+                    </div>
                   </Show>
                 </div>
               </Show>
@@ -2258,9 +2338,9 @@ export const FindingsPanel: Component<FindingsPanelProps> = (props) => {
                       type="button"
                       aria-label={`Close review panel for ${title().label}`}
                       onClick={closeReviewPanel}
-                      class="rounded-sm p-1.5 text-muted transition-colors hover:bg-surface-hover hover:text-base-content focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500"
+                      class="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-sm p-1.5 text-muted transition-colors hover:bg-surface-hover hover:text-base-content focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0 sm:min-w-0"
                     >
-                      <XIcon class="h-4 w-4" />
+                      <XIcon class="h-4 w-4" aria-hidden="true" />
                     </button>
                   </div>
                   <div class="max-h-[calc(100vh-12rem)] overflow-y-auto px-4 pb-4">

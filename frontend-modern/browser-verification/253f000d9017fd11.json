@@ -1,0 +1,59 @@
+{
+  "version": 1,
+  "base_sha": "1c2468fdd88d525ea4a172262308804b1f551ed7",
+  "verified_at": "2026-12-07T19:55:13Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/AI/FindingsPanel.tsx",
+    "frontend-modern/src/components/patrol/InvestigationMessages.tsx",
+    "frontend-modern/src/components/patrol/RemediationStatus.tsx",
+    "frontend-modern/src/features/patrol/PatrolIntelligenceWorkspace.tsx",
+    "frontend-modern/src/features/patrol/PatrolSetupPanel.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/AI/FindingsPanel.tsx": "12e6faefa05cc331ea8301ae5f8d2e55ace43274abc2651835eadab6e6121ef9",
+    "frontend-modern/src/components/patrol/InvestigationMessages.tsx": "057ff54f8f81babd553b4d7f53015abed4682c21450aa3930a9d46b19e4a49a6",
+    "frontend-modern/src/components/patrol/RemediationStatus.tsx": "39e45c2feb069d16e1335192776c6214a3fe1ce0d5f56f3e173e81c9b3b91332",
+    "frontend-modern/src/features/patrol/PatrolIntelligenceWorkspace.tsx": "48736685dce19e0903951a83d2fcc7a7c2f87d19a7a1d042e368c29b10a7fb39",
+    "frontend-modern/src/features/patrol/PatrolSetupPanel.tsx": "13078537866eeb1794f608d7f58873533e5ba4f997912b8a286b7f7f63c515e9"
+  },
+  "routes": [
+    "/patrol/activity"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900,
+      "theme": "light"
+    },
+    {
+      "width": 1440,
+      "height": 900,
+      "theme": "dark"
+    },
+    {
+      "width": 390,
+      "height": 900,
+      "theme": "light"
+    },
+    {
+      "width": 390,
+      "height": 900,
+      "theme": "dark"
+    }
+  ],
+  "states": [
+    "Verified matched before/after Vite builds across desktop (1440x900) and mobile (390x900) in both light and dark themes: open Patrol findings review panel with expanded Resolve or dismiss menu and open investigation message transcript.",
+    "Verified matched before/after empty non-active filter state (Resolved filter with zero resolved findings) showing Show active findings recovery button.",
+    "Verified matched before/after findings load error state (HTTP 500 on /api/ai/findings) showing role=alert InlineNotice with right-aligned Retry recovery button on desktop and 44px touch target on mobile.",
+    "Measured 0 page errors, 0 unhandled API calls, and 0px horizontal overflow across all 16 captures; inspected all paired PNG captures directly via multimodal read_file."
+  ],
+  "page_errors": 0,
+  "interactions": [
+    "Served matched baseline (1c2468fdd8) and post-change Vite builds offline via pulse-worker-browser with synthetic Patrol REST fixtures (no live backend).",
+    "Expanded Finding options and history, opened Review issue for nginx on web-02, expanded the investigation thread, verified tabindex=0 on Investigation messages, verified accessible Edit note label, WCAG AA contrast on Dismiss: Not an issue (rgb(185, 28, 28) light / rgb(252, 165, 165) dark), and 44px mobile touch targets on Edit note, Close review panel, and Resolve or dismiss menu items.",
+    "Switched to Resolved filter with zero items, clicked Show active findings, and verified recovery back to the active findings list.",
+    "Triggered HTTP 500 on /api/ai/findings, verified role=alert InlineNotice and Retry button, clicked Retry, and verified findings loaded cleanly."
+  ],
+  "browser": "Playwright / Chromium 141.0.7390.37 via pulse-worker-browser"
+}
