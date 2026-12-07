@@ -4288,6 +4288,14 @@ Tokens and hostnames never establish CPU or installed-executable identity.
    broker manifest sha256, and refusing GitHub-shaped download URLs outright.
    Public release metadata is consulted separately, without private credentials,
    only to identify a newer published release still awaiting Pro delivery.
+   The broker's download and sidecar URLs are signed: the query string is a
+   short-lived credential. `internal/updates` must name a failed download in
+   errors, update status, update history and log lines by scheme, host and
+   path only (`displayURL` and `withDisplayURL` in
+   `internal/updates/display_url.go`), because that text is shown in the
+   browser and stored. The request itself keeps the full signed URL. Found
+   2026-12-07, when a rejected broker link put the whole signed URL in the
+   "Update Failed" dialog on a stable 6.10.0 install.
    The broker is dual-channel (pulse-pro side, 2026-07-22): the stable
    manifest slot answers every request by default, and a separate rc slot
    answers `channel=rc`. The Pro updater must send `channel=rc` on the broker
